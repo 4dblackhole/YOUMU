@@ -121,7 +121,13 @@ else {
 
 $resourcePackPath = $packPath.Replace('\', '/')
 if (-not ('YOUMUAssetHasher' -as [type])) {
-    Add-Type -TypeDefinition @'
+    # MSBuild passes the C++ LibraryPath as LIB. Without the .NET Framework SDK it holds the relative
+    # path 'lib\um\x64', and the C# compiler behind Add-Type reports that warning (CS1668) as an error.
+    # This class needs no library from LIB, so LIB is empty only while it compiles.
+    $msbuildLib = $env:LIB
+    $env:LIB = $null
+    try {
+        Add-Type -TypeDefinition @'
 public static class YOUMUAssetHasher {
     public static string Hash(string path) {
         ulong value = 14695981039346656037UL;
@@ -131,6 +137,10 @@ public static class YOUMUAssetHasher {
     }
 }
 '@
+    }
+    finally {
+        $env:LIB = $msbuildLib
+    }
 }
 $cacheHash = [YOUMUAssetHasher]::Hash($packPath)
 if (-not (Test-Path -LiteralPath $hashPath) -or [IO.File]::ReadAllText($hashPath) -ne $cacheHash) {
