@@ -12,13 +12,47 @@ Enter-YoumuDevShell
 if (-not $env:FMOD_ROOT) { throw 'FMOD_ROOT를 설정하세요(Presentation 러너가 FMOD import library를 링크합니다).' }
 if ($NoBuildCache) { $env:YOUMU_TEST_BUILD_CACHE = '0' }
 . (Join-Path $PSScriptRoot 'TestBuildCache.ps1')
+
+# 테스트하는 동안 이 워크트리의 게임·테스트 exe 소리를 그 앱 볼륨으로 줄입니다(TestAudioVolume.ps1, Windows 전체 볼륨은 그대로).
+# 크기는 YOUMU_TEST_AUDIO_VOLUME(0~1, 기본 0.1)이고 1이면 감시를 띄우지 않습니다. 감시 프로세스는 이 스크립트가 소유합니다.
+function Start-TestAudioVolume {
+    $level = 0.1
+    if ($env:YOUMU_TEST_AUDIO_VOLUME) {
+        $level = [double]::Parse($env:YOUMU_TEST_AUDIO_VOLUME, [Globalization.CultureInfo]::InvariantCulture)
+        if ($level -lt 0 -or $level -gt 1) { throw "YOUMU_TEST_AUDIO_VOLUME은 0~1이어야 합니다: $env:YOUMU_TEST_AUDIO_VOLUME" }
+    }
+    # 돌려주는 값은 감시 프로세스 하나뿐이어야 하므로 안내 줄은 Write-Host로 씁니다.
+    if ($level -ge 1) { Write-Host 'test app volume: unchanged (YOUMU_TEST_AUDIO_VOLUME=1)'; return $null }
+    $log = Join-Path $script:VerifyLogDir 'test-audio-volume.log'
+    Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $PSScriptRoot 'TestAudioVolume.ps1')`"",
+        '-Root', "`"$($script:RepoRoot.TrimEnd('\'))`"", '-Level', $level.ToString([Globalization.CultureInfo]::InvariantCulture),
+        '-OwnerProcessId', $PID, '-Log', "`"$log`"")
+    $watch = Start-Process -FilePath powershell -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    # C# 도우미를 컴파일하는 1~2초 동안 시작한 테스트는 줄어들지 않으므로 준비 줄을 기다립니다(최대 20초).
+    $deadline = (Get-Date).AddSeconds(20)
+    while ((Get-Date) -lt $deadline -and -not $watch.HasExited) {
+        if ((Test-Path -LiteralPath $log) -and (Select-String -LiteralPath $log -Pattern 'watching' -Quiet)) { break }
+        Start-Sleep -Milliseconds 100
+    }
+    if ($watch.HasExited) { Write-Host "test app volume: the watcher stopped at start (log: $log)"; return $null }
+    Write-Host "test app volume: $([int]($level * 100))% while testing (log: $log)"
+    return $watch
+}
+
+function Stop-TestAudioVolume($Watch) {
+    if ($null -eq $Watch -or $Watch.HasExited) { return }
+    Stop-Process -Id $Watch.Id -Force -ErrorAction SilentlyContinue
+}
 $Runners = @($Runners | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 if ($AllRunners) {
     $Runners = @(Get-ChildItem -LiteralPath (Join-Path $script:RepoRoot 'Tests\Presentation') -Filter 'Run*.ps1' |
         ForEach-Object { $_.BaseName.Substring(3) } | Where-Object { $_ -ne 'GameplayTimingProbe' } | Sort-Object)
 }
 $lock = Enter-VerifyLock -Kind Engine
+$audioWatch = $null
 try {
+    $audioWatch = Start-TestAudioVolume
     $failed = @()
     if ($Core) {
         $log = Join-Path $script:VerifyLogDir "logic-$Configuration.log"
@@ -56,6 +90,9 @@ try {
         else { $failed += $runner; "FAIL $runner ($([int]$watch.Elapsed.TotalSeconds)s)"; Get-Content $log -Tail 12 }
     }
 }
-finally { Exit-VerifyLock $lock }
+finally {
+    Stop-TestAudioVolume $audioWatch
+    Exit-VerifyLock $lock
+}
 if ($failed.Count) { "FAILED: $($failed -join ', ')"; exit 1 }
 'ALL PASSED'
