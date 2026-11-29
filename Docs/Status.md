@@ -2,15 +2,18 @@
 
 이 문서는 "지금 어디까지 왔나"만 적습니다. 동작 계약은 [기능 문서](README.md), 결정의 이유는
 [설계 결정](Design/Decisions.md), 일하는 방법은 [작업 방식](Contributing/Workflow.md)에 있습니다.
-지휘 세션이 PR을 병합할 때마다 이 문서를 함께 고칩니다. 날짜별 완료 기록은 남기지 않고 Git 이력을 봅니다.
+구현된 것·진행 중·미구현·알려진 문제가 바뀐 병합에서만 고칩니다. 날짜별 완료 기록은 남기지 않고 Git 이력을 봅니다.
 
-## 기준 커밋
+## 지금 커밋 보기
 
-| 저장소 | main | 비고 |
-| --- | --- | --- |
-| YOUMU | `31443a6` (#187) | 게임 |
-| PhantomCore | `f178421` (#51) | YOUMU의 `Dependencies/PhantomCore` gitlink와 같음 |
-| OsuTaikoConverter | `a8c2c2e` (#11) | YOUMU 솔루션이 형제 폴더로 참조 |
+커밋 번호는 병합 때마다 바뀌어 이 문서에 적으면 곧 낡으므로 적지 않습니다. 아래 명령으로 봅니다.
+
+```powershell
+git -C YOUMU log -1 --oneline origin/main
+git -C YOUMU ls-files -s Dependencies/PhantomCore   # 엔진 gitlink, PhantomCore의 origin/main과 같아야 함
+git -C PhantomCore log -1 --oneline origin/main
+git -C OsuTaikoConverter log -1 --oneline origin/main   # YOUMU 솔루션이 형제 폴더로 참조
+```
 
 ## 한눈에
 
@@ -37,10 +40,7 @@
 
 ## 진행 중
 
-- 열린 PR: 없음.
-- 문서 재정리(사용자 승인, 4단계): ① 진행 상황·작업 방식 문서, 검증 도구(`Scripts/Verify`), 세 저장소 AGENTS 한국어화,
-  엔진 AudioOutput 복원 ② 구조 그림(클래스·실행 흐름) ③ 폴더 재배치(`Architecture`·`Contributing`·`Design`·`Features`·
-  `Formats`)와 통합, 남은 영어 문서 한국어화 ④ 저장소 밖 메모 정리. 네 단계를 모두 마쳤습니다(④는 저장소 밖 정리라 PR 없음).
+- 열린 PR은 `gh pr list -R 4dblackhole/YOUMU`와 `gh pr list -R 4dblackhole/PhantomCore`로 봅니다.
 
 ## 미구현·보류
 
@@ -64,5 +64,5 @@
 
 ## 요청이 들어오는 곳
 
-사용자 요청은 사용자 파일 `TODOLIST.txt`(git 무시)와 대화로 들어옵니다. 지휘 세션이 복잡도에 맞는 작업 세션에 배정합니다
-([작업 방식](Contributing/Workflow.md)).
+사용자 요청은 사용자 파일 `TODOLIST.txt`(git 무시)와 대화로 들어옵니다. 지휘 세션이 직접 하거나 필요할 때 작업 세션에 맡깁니다.
+사용자가 답하거나 직접 해 볼 것은 저장소 밖의 `확인사항.md` 하나에 모읍니다([작업 방식](Contributing/Workflow.md#세션-인계)).
