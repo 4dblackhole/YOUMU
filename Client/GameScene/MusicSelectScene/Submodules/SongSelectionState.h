@@ -62,6 +62,11 @@ class SongSelectionState final
     [[nodiscard]] std::vector<std::size_t> VisiblePatternIndices(std::size_t catalogIndex) const;
     [[nodiscard]] std::size_t VisiblePatternCount(std::size_t catalogIndex) const noexcept;
   private:
+    // The three steps of RebuildVisibleSongs.
+    void FilterVisibleSongs();
+    void SortVisibleSongs();
+    // Focuses the song that had the focus if it is still listed, and keeps its chart when that is still shown.
+    void RestoreFocus(std::optional<std::size_t> previousCatalogIndex, std::size_t previousPatternIndex);
     using SelectionPaths = std::pair<std::filesystem::path, std::filesystem::path>;
     [[nodiscard]] SelectionPaths CurrentSelectionPaths() const;
     void RestoreSelection(const SelectionPaths& paths);
