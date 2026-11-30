@@ -37,7 +37,8 @@ void SongSelectionState::RebuildVisibleSongs()
                 const auto &patterns = catalog_.songs[index].patterns;
                 for (std::size_t pattern = 0; pattern < patterns.size(); ++pattern)
                 {
-                    const bool inFolder = !folder || folder->charts.contains(patterns[pattern].chartHash);
+                    const auto &hash = patterns[pattern].chartHash;
+                    const bool inFolder = !folder || (hash && folder->charts.contains(*hash));
                     if (inFolder && filter_.Matches(catalog_.songs[index], patterns[pattern]))
                         filteredPatterns_[index].push_back(pattern);
                 }
