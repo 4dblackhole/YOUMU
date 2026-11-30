@@ -15,7 +15,7 @@ class GameplayStatisticsView final
 {
   public:
     void Initialize(PhantomCore::ScreenVisual2DManager &visuals, PhantomCore::Visual2DNode &root,
-                    PhantomCore::Visual2DNode &inputPanel, TextCatalog &texts);
+                    PhantomCore::Visual2DNode &inputPanel, const TextCatalog &texts);
     void SetLayout(float width, PhantomCore::Size inputPanel);
     // Canvas bounds reserved for the accuracy text: the line below the score inside the top-right panel.
     // The width fits 100.00% so the panel never changes size during play.

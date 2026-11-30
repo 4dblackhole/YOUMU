@@ -15,7 +15,7 @@ class TaikoResultView final : public IResultView
 {
   public:
     TaikoResultView(const TaikoPlayResult &result, PhantomCore::ScreenVisual2DManager &visuals,
-                    TextCatalog &texts, ResultViewContext context = {});
+                    const TextCatalog &texts, ResultViewContext context = {});
     ~TaikoResultView() override;
     void Initialize(const PhantomCore::EngineServices &services) override;
     void SetVisible(bool visible) noexcept override;
@@ -66,7 +66,7 @@ class TaikoResultView final : public IResultView
     void ProcessPointer(const PhantomCore::InputState &input);
     const TaikoPlayResult &result_;
     PhantomCore::ScreenVisual2DManager &visuals_;
-    TextCatalog &texts_;
+    const TextCatalog &texts_;
     ResultViewContext context_;
     PhantomCore::ImageHandle sky_, leftScrim_, rightScrim_, banner_, bottomBar_, modeBadge_, modeIcon_;
     PhantomCore::ImageHandle rankRing_, rankImage_;

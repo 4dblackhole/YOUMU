@@ -24,7 +24,7 @@ class RhythmTestScene final : public PhantomCore::GameScene
                              PhantomCore::AudioPlaybackManager &playback,
                              PhantomCore::ScreenVisual2DManager &screenVisuals,
                              bool debugMode,
-                             TextCatalog &texts,
+                             const TextCatalog &texts,
                              std::unique_ptr<IPlayResult> &pendingResult,
                              // Where the loading screen saves a changed background brightness; tests may omit it.
                              OptionSettings *options = nullptr);
@@ -75,7 +75,7 @@ class RhythmTestScene final : public PhantomCore::GameScene
     std::unique_ptr<GameplayPresenter> view_;
     std::unique_ptr<GameplayPauseMenu> pauseMenu_;
     PhantomCore::ScreenVisual2DManager &visuals_;
-    TextCatalog &texts_;
+    const TextCatalog &texts_;
     GameplayLaunchRequest launch_;
     AudioVolumes appliedVolumes_;
     PhantomCore::ScreenCanvasHandle loadingCanvas_;

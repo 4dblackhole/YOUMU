@@ -17,7 +17,7 @@ enum class SongRecordAction { None, OpenFilter, PageChanged, OpenRecord };
 class SongRecordView final
 {
 public:
-    SongRecordView(TextCatalog& texts, PhantomCore::ScreenVisual2DManager& visuals,
+    SongRecordView(const TextCatalog& texts, PhantomCore::ScreenVisual2DManager& visuals,
                    std::filesystem::path database = {})
         : texts_(texts), visuals_(visuals), database_(std::move(database)) {}
     void InitializeContent(PhantomCore::Visual2DNode& panel);
@@ -73,9 +73,9 @@ private:
     void ShowPager(bool visible);
     void ShowMessage(bool visible);
     void SetMessage(std::wstring message);
-    TextCatalog& texts_;
+    const TextCatalog& texts_;
     PhantomCore::ScreenVisual2DManager& visuals_;
-    std::filesystem::path database_;
+    const std::filesystem::path database_;
     RecordFilterPanel filterPanel_;
     RecordFilter filter_;
     std::future<Page> job_;

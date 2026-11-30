@@ -5,4 +5,4 @@
 #include <memory>
 std::unique_ptr<IResultView> CreateResultView(const IPlayResult &result,
                                               PhantomCore::ScreenVisual2DManager &visuals,
-                                              TextCatalog &texts, ResultViewContext context = {});
+                                              const TextCatalog &texts, ResultViewContext context = {});

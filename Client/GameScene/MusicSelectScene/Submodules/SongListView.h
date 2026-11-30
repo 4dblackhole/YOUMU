@@ -41,8 +41,8 @@ class SongListView final
         PhantomCore::Rect anchor{};
     };
 
-    SongListView(PhantomCore::ScreenVisual2DManager &visuals, SongSelectionState &selection, TextCatalog &texts,
-                 bool editor) noexcept
+    SongListView(PhantomCore::ScreenVisual2DManager &visuals, const SongSelectionState &selection,
+                 const TextCatalog &texts, bool editor) noexcept
         : visuals_(visuals), selection_(selection), texts_(texts), editor_(editor)
     {
     }
@@ -104,9 +104,9 @@ class SongListView final
     [[nodiscard]] float VisibleBottom() const noexcept;
 
     PhantomCore::ScreenVisual2DManager &visuals_;
-    SongSelectionState &selection_;
-    TextCatalog &texts_;
-    bool editor_{};
+    const SongSelectionState &selection_;
+    const TextCatalog &texts_;
+    const bool editor_{};
     // Borrowed from MusicSelectView (Attach, SetTooltip), which owns the Canvas, its nodes, the router and the
     // tooltip and calls Shutdown before releasing them.
     PhantomCore::Visual2DCanvas *canvas_{};
