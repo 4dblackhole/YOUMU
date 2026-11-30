@@ -70,13 +70,9 @@ void GameplayAudioRouter::Shutdown() noexcept
                 sound.clip.reset();
                 continue;
             }
-            try
-            {
-                audioSystem_->RetireClip(std::move(sound.clip));
-            }
-            catch (...)
-            { /* Shutdown releases remaining handles while the audio service is alive. */
-            }
+            // A clip still decoding (the whole song as PCM, its time-stretch with Accelerate) stops now instead of
+            // finishing work nobody uses (risk report item 8); one a voice still plays is kept for that voice.
+            audioSystem_->DiscardClip(std::move(sound.clip));
         }
     clips_.clear();
     loadedFiles_ = {};
