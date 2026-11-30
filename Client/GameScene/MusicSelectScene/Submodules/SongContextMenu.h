@@ -35,6 +35,8 @@ class SongContextMenu final
     void RefreshTexts();
 
   private:
+    // Borrowed at Initialize from MusicSelectView, which keeps the Canvas (owner of these nodes) and the texts
+    // until it calls Shutdown.
     PhantomCore::Visual2DCanvas *canvas_{};
     TextCatalog *texts_{};
     PhantomCore::Visual2DNode *plate_{};

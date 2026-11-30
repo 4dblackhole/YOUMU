@@ -52,6 +52,7 @@ class GameplayLoadingSettings final
     PhantomCore::ScreenVisual2DManager &visuals_;
     TextCatalog &texts_;
     PhantomCore::ScreenCanvasHandle handle_;
+    // handle_'s Canvas owns these; Shutdown forgets them before releasing it.
     PhantomCore::Visual2DNode *plate_{};
     PhantomCore::Visual2DNode *track_{};
     PhantomCore::Visual2DNode *fill_{};

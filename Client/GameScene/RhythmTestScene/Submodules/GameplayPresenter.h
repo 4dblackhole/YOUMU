@@ -102,7 +102,11 @@ class GameplayPresenter final
     PhantomCore::ScreenVisual2DManager &screenVisuals_;
     TextCatalog &texts_;
     PhantomCore::ScreenCanvasHandle canvasHandle_;
+    // canvasHandle_ owns the Canvas and every node of this presenter and its views; Shutdown forgets them before
+    // releasing it.
     PhantomCore::Visual2DCanvas *canvas_{};
+    // The session controller's, which outlives this view: RhythmTestScene declares controller_ before view_
+    // and shuts view_ down first.
     const PlaySession *session_{};
     LaneKeyBeam keyBeam_;
     GameplayJudgementView judgementView_;

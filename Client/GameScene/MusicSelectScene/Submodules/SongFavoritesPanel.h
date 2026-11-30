@@ -39,6 +39,8 @@ class SongFavoritesPanel final
     void ExportCollection();
     void ShowSelected();
     void MoveList(int delta);
+    // Borrowed at Initialize from MusicSelectView, which keeps the Canvas (owner of these nodes) and the texts
+    // until it calls Shutdown.
     PhantomCore::Visual2DCanvas *canvas_{};
     TextCatalog *texts_{};
     PhantomCore::Visual2DNode *overlay_{}, *panel_{}, *title_{}, *pattern_{}, *list_{}, *status_{};

@@ -48,6 +48,8 @@ class OsuImportPanel final
     void MoveList(int delta);
     void Answer(bool import);
     [[nodiscard]] std::wstring RowText(const OsuImportDifficulty &difficulty) const;
+    // Borrowed at Initialize from MusicSelectView, which keeps the Canvas (owner of these nodes) and the texts
+    // until it calls Shutdown.
     PhantomCore::Visual2DCanvas *canvas_{};
     TextCatalog *texts_{};
     PhantomCore::Visual2DNode *overlay_{}, *panel_{}, *title_{}, *folder_{}, *list_{}, *status_{};

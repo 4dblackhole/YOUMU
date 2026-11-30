@@ -46,6 +46,7 @@ class SongBackgroundPreview final
     std::vector<Shown> recent_; // Oldest first; the last one is on screen.
     PhantomCore::Size previewImageSize_{};
     PhantomCore::Point chartBackgroundOffset_{};
+    // Nodes of MusicSelectView's Canvas, which owns them; it calls Reset before releasing that Canvas.
     PhantomCore::Visual2DNode *chartBackground_{};
     PhantomCore::Visual2DNode *preview_{};
     PhantomCore::Visual2DNode *previewImage_{};

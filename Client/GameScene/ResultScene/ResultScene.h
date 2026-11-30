@@ -52,7 +52,7 @@ class ResultScene final : public PhantomCore::GameScene
     PhantomCore::ScreenVisual2DManager &visuals_;
     TextCatalog &texts_;
     PhantomCore::ScreenCanvasHandle recordStatusCanvas_;
-    PhantomCore::Visual2DNode *recordStatus_{};
+    PhantomCore::Visual2DNode *recordStatus_{}; // recordStatusCanvas_'s; Shutdown forgets it before releasing it.
     std::filesystem::path recordPath_;
     std::string recordError_;
     // A failed save asks on the record status Canvas, above the result, until it is answered.

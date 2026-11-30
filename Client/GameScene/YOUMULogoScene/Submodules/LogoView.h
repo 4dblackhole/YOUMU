@@ -60,12 +60,15 @@ class LogoView final
     std::uint32_t width_{1280};
     std::uint32_t height_{720};
     PhantomCore::ScreenVisual2DManager &screenVisuals_;
+    // Borrowed from YOUMUGame through the title Scene; YOUMUGame outlives its Scenes (the engine's Shutdown
+    // destroys them before it).
     TextCatalog &texts_;
     OptionsPanel options_;
     UiTooltip tooltip_;
     std::uint64_t textRevision_{};
     std::uint64_t skinRevision_{};
     PhantomCore::ScreenCanvasHandle canvasHandle_;
+    // canvasHandle_ owns the Canvas and every node below (player_'s too); Shutdown forgets them before releasing it.
     PhantomCore::Visual2DCanvas *canvas_{};
     PhantomCore::Visual2DInputRouter inputRouter_;
     std::optional<PhantomCore::Point> canvasPointer_;

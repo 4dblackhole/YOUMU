@@ -81,7 +81,7 @@ class TaikoResultView final : public IResultView
     PhantomCore::ImageHandle chartBackground_;
     PhantomCore::Size chartBackgroundSize_{};
     PhantomCore::ScreenCanvasHandle canvasHandle_;
-    PhantomCore::Visual2DCanvas *canvas_{};
+    PhantomCore::Visual2DCanvas *canvas_{}; // canvasHandle_'s; Shutdown forgets it before releasing it.
     PhantomCore::Visual2DInputRouter router_;
     UiTooltip tooltip_;
     PhantomCore::NodeId contentId_{}, backId_{}, retryId_{}, backgroundId_{}, frameId_{}, tooltipId_{};
