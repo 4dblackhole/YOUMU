@@ -89,7 +89,7 @@ bool GameplayPresenter::PrepareAssets(const EngineServices &services)
     }
     if (backgroundPath_.empty() || backgroundPrepared_)
         return true;
-    const std::array background{backgroundPath_};
+    const std::span background{&backgroundPath_, 1};
     const bool backgroundReady = services.visual2DRendering.PrepareImages(background, error);
     if (!error.empty())
     {

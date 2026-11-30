@@ -1,7 +1,7 @@
 #include "SongBackgroundPreview.h"
 #include "Presentation/BackgroundLayout.h"
 #include "SongSelectLayout.h"
-#include <array>
+#include <span>
 #include <string>
 #include <utility>
 
@@ -64,7 +64,7 @@ void SongBackgroundPreview::Update()
     if (rendering_ != nullptr)
     {
         std::string error;
-        const std::array paths{previewPath_};
+        const std::span paths{&previewPath_, 1};
         const bool ready = rendering_->PrepareImages(paths, error);
         if (!error.empty())
         {
@@ -85,7 +85,7 @@ void SongBackgroundPreview::DropPending() noexcept
         return;
     try
     {
-        const std::array paths{previewPath_};
+        const std::span paths{&previewPath_, 1};
         rendering_->ReleasePreparedImages(paths);
     }
     catch (const std::exception &)
