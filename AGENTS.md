@@ -4,8 +4,8 @@
 
 ## 시작과 범위
 
-- 지금 상태는 `Docs/Status.md`, 일하는 절차(역할·브랜치·PR·병합 요청·검증 잠금)는
-  `Docs/Contributing/Workflow.md`에서 먼저 확인합니다.
+- 항상 읽는 것은 이 파일과 `Docs/Status.md`(지금 상태)입니다. 일하는 절차(역할·브랜치·PR·병합 요청·검증 잠금·세션 인계)는
+  처음일 때 `Docs/Contributing/Workflow.md`에서 확인합니다. 그 밖의 문서는 맡은 일에 필요할 때만 읽습니다.
 - 기능을 바꾸기 전에 `Docs/Design/Principles.md`와 `Docs/Design/Decisions.md`의 관련 ID를 읽고,
   이어서 `Docs/README.md`에서 해당 기능 문서를 찾습니다. 소스·테스트 소유는 `Docs/Contributing/ChangeImpactMap.md`입니다.
   선언과 직접 호출부부터 읽고 검색을 넓힙니다. 모든 문서나 SDK를 읽지 않습니다.
@@ -62,9 +62,10 @@
 ## 검증과 문서
 
 - 바꾼 코드와 직접 호출부의 정확성·수명·오류 처리·경계·변환·동시성·중복·읽기 쉬운 책임을 검토합니다.
-- `Docs/Contributing/Verification.md`를 따릅니다. 코드 변경은 Debug/Release x64 솔루션 빌드, 로직·카탈로그 테스트, 구성마다 smoke 4종,
-  관련 회귀, 영향 받는 Client 소유 C++ 프로젝트의 MSVC Code Analysis 또는 clang-tidy(실제 include·define·C++ 설정)가
-  필요합니다. 파싱 오류는 실패입니다. `Scripts/Verify`의 스크립트가 이 절차와 공유 잠금을 처리합니다.
+- `Docs/Contributing/Verification.md`의 검사 단계를 따릅니다. PR 전에는 바꾼 범위의 대상 검사를 합니다. main 병합 전에는
+  Debug/Release x64 솔루션 빌드, 로직·카탈로그 테스트, 구성마다 smoke 4종, 관련 회귀, 영향 받는 Client 소유 C++ 프로젝트의
+  MSVC Code Analysis 또는 clang-tidy(실제 include·define·C++ 설정)가 필요하고, 데모를 갱신하기 전에는 GPU 장시간 시험을
+  더합니다. 파싱 오류는 실패입니다. `Scripts/Verify`의 스크립트가 이 절차와 공유 잠금을 처리합니다.
 - 코드·프로젝트 변경은 `Scripts/CheckArchitecture.ps1`, 모든 변경은 `git diff --check`를 실행합니다.
   문서만 바꾸면 C++ 빌드 대신 diff·링크 검사(`Scripts/Verify/check_links.py`)를 합니다.
 - 새 진단은 고치고 기존 지적은 따로 보고합니다. 검사를 통과하려고 경고를 일괄 수정하거나 억제하지 않습니다.
@@ -79,10 +80,12 @@
 
 - 작업은 최신 `origin/main`에서 만든 작업 브랜치(`<세션>/<주제>`)와 자기 워크트리에서 합니다. 주 체크아웃은 읽기만 하고,
   다른 세션의 폴더·브랜치·잠금 파일은 건드리지 않습니다. 관련 없는 변경은 보존합니다.
-- 검증한 뒤 브랜치를 push하고 PR을 열고, 지휘 세션에 병합 요청을 보냅니다(형식은 `Docs/Contributing/Workflow.md`).
-  main에 직접 커밋·push하지 않고 자기 PR을 병합하지 않습니다.
-- 지휘 세션은 병합 묶음을 `Scripts/Verify/VerifyAll.ps1`로 검증한 뒤 main에 병합·push하고, PR이 MERGED가 된 뒤에
-  원격 작업 브랜치를 지우며, `Docs/Status.md`를 갱신합니다.
+- 검증한 뒤 브랜치를 push하고 PR을 엽니다. 동작과 그 문서는 같은 PR에 넣습니다. 작업 세션은 지휘 세션에 병합 요청을 보내고
+  (형식은 `Docs/Contributing/Workflow.md`) 자기 PR을 병합하지 않습니다. main에 직접 커밋·push하지 않습니다.
+- 지휘 세션은 자기 PR을 포함한 병합 묶음을 `Scripts/Verify/VerifyAll.ps1`로 검증한 뒤 main에 병합·push하고, PR이 MERGED가 된 뒤에
+  원격 작업 브랜치를 지웁니다. `Docs/Status.md`는 구현·진행 중·미구현·알려진 문제가 바뀐 병합에서만 고칩니다.
+- 세션을 넘길 때는 인계 문서 파일을 만들지 않고 `Docs/Contributing/Workflow.md`의 세션 인계 형식으로 첫 메시지 하나에 적습니다.
+  병합된 작업의 워크트리는 세션을 보관하기 전에 지웁니다.
 - 엔진 변경은 엔진 저장소 PR을 먼저 병합하고, YOUMU PR에서 Client gitlink를 그 커밋으로 올립니다.
   `git ls-files -s Dependencies/PhantomCore`가 서브모듈 HEAD와 같은지 확인합니다. 병합 뒤에는 main을 fast-forward하고
   서브모듈을 재귀적으로 sync/update합니다.

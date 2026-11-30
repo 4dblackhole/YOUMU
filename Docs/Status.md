@@ -2,15 +2,18 @@
 
 이 문서는 "지금 어디까지 왔나"만 적습니다. 동작 계약은 [기능 문서](README.md), 결정의 이유는
 [설계 결정](Design/Decisions.md), 일하는 방법은 [작업 방식](Contributing/Workflow.md)에 있습니다.
-지휘 세션이 PR을 병합할 때마다 이 문서를 함께 고칩니다. 날짜별 완료 기록은 남기지 않고 Git 이력을 봅니다.
+구현된 것·진행 중·미구현·알려진 문제가 바뀐 병합에서만 고칩니다. 날짜별 완료 기록은 남기지 않고 Git 이력을 봅니다.
 
-## 기준 커밋
+## 지금 커밋 보기
 
-| 저장소 | main | 비고 |
-| --- | --- | --- |
-| YOUMU | `567b9db` (#192) | 게임 |
-| PhantomCore | `a86f692` (#53) | YOUMU의 `Dependencies/PhantomCore` gitlink와 같음 |
-| OsuTaikoConverter | `a8c2c2e` (#11) | YOUMU 솔루션이 형제 폴더로 참조 |
+커밋 번호는 병합 때마다 바뀌어 이 문서에 적으면 곧 낡으므로 적지 않습니다. 아래 명령으로 봅니다.
+
+```powershell
+git -C YOUMU log -1 --oneline origin/main
+git -C YOUMU ls-files -s Dependencies/PhantomCore   # 엔진 gitlink, PhantomCore의 origin/main과 같아야 함
+git -C PhantomCore log -1 --oneline origin/main
+git -C OsuTaikoConverter log -1 --oneline origin/main   # YOUMU 솔루션이 형제 폴더로 참조
+```
 
 ## 한눈에
 
@@ -37,10 +40,7 @@
 
 ## 진행 중
 
-- 열린 PR: 없음.
-- 문서 재정리(사용자 승인, 4단계): ① 진행 상황·작업 방식 문서, 검증 도구(`Scripts/Verify`), 세 저장소 AGENTS 한국어화,
-  엔진 AudioOutput 복원 ② 구조 그림(클래스·실행 흐름) ③ 폴더 재배치(`Architecture`·`Contributing`·`Design`·`Features`·
-  `Formats`)와 통합, 남은 영어 문서 한국어화 ④ 저장소 밖 메모 정리. 네 단계를 모두 마쳤습니다(④는 저장소 밖 정리라 PR 없음).
+- 열린 PR은 `gh pr list -R 4dblackhole/YOUMU`와 `gh pr list -R 4dblackhole/PhantomCore`로 봅니다.
 
 ## 미구현·보류
 
@@ -55,6 +55,12 @@
 - UI-02의 작은 남은 항목([UI 리디자인](Design/UI.md)의 "미구현" 표시): 기록 조회 실패 화면(지금은 오류 한 줄),
   검색 결과가 없을 때 기록·정보 칸 유지, 패턴이 없는 곡의 `+` 금빛 밑줄.
 - 곡 선택의 작은 남은 항목([SongSelect](Features/SongSelect.md)): 키보드 포커스 그림, 옵션 서랍·즐겨찾기 패널의 새 배치.
+- 크래시 해결 뒤로 미룬 것(사용자 결정 11-25):
+  - 엔진 자체 컨트롤(검색 칸·패널 컨트롤을 Windows 입력 상자 대신 엔진으로). 시작할 때 정할 것: 범위와 순서, 한글 입력 방식,
+    후보창, 편집 기능 범위, 엔진으로 옮길 컨트롤, 엔진의 기존 ComboBox.
+  - 코드 구조 원칙 위반 정리. 필요 없는 동적 할당부터 하고, 판정 쪽 코드는 건드리지 않습니다.
+  - 작은 멈칫 줄이기: 결과 화면을 나갈 때 기록 쓰기를 최대 2초 기다릴 수 있음, Ctrl+O 옵션 창 여닫기 약 110ms,
+    결과 화면의 배경 그림 디코드를 뒤 스레드로(멈칫 20ms → 약 7ms, 곡 선택의 배경은 #192에서 옮김).
 
 ## 알려진 문제·주의
 
@@ -62,12 +68,11 @@
   원인 후보였던 descriptor heap 전환과 같은 상태의 반복 bind를 PhantomCore #52가 없앴습니다(이미지·글자·mesh가 heap 하나를
   쓰고, 한 프레임의 heap 변경은 1번). 그 GPU에서는 아직 확인하지 않았습니다. 이 PC(RTX 5060 Ti)에서 `--stress=cycle`(곡 선택→플레이→결과
   10분 115회)과 `--stress=editor`(편집·undo·redo 5분)를 돌렸을 때 memory·handles·vram은 늘지 않았고 heap 변경은 늘 1이었습니다.
-
 - 검증 도구는 `Scripts/Verify`가 기준입니다. 저장소 밖의 옛 사본(`build/ui02`)은 모든 세션이 새 도구로 바꾼 뒤 지웁니다.
   그때까지는 새 도구가 옛 잠금 폴더(`build/ui02/locks`)를 함께 쓰므로 두 도구가 동시에 돌아도 잠금은 하나입니다
   ([작업 방식](Contributing/Workflow.md#검증과-공유-잠금)).
 
 ## 요청이 들어오는 곳
 
-사용자 요청은 사용자 파일 `TODOLIST.txt`(git 무시)와 대화로 들어옵니다. 지휘 세션이 복잡도에 맞는 작업 세션에 배정합니다
-([작업 방식](Contributing/Workflow.md)).
+사용자 요청은 사용자 파일 `TODOLIST.txt`(git 무시)와 대화로 들어옵니다. 지휘 세션이 직접 하거나 필요할 때 작업 세션에 맡깁니다.
+사용자가 답하거나 직접 해 볼 것은 저장소 밖의 `확인사항.md` 하나에 모읍니다([작업 방식](Contributing/Workflow.md#세션-인계)).
