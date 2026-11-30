@@ -57,7 +57,7 @@ class TaikoEditorMode final : public IEditorMode
     std::vector<AudioMarker> AudioMarkers(const IEditorDocument &) const override;
 
   private:
-    std::optional<MusicalPosition> SnapPosition(IEditorContext &, PhantomCore::Point) const;
+    std::optional<MusicalPosition> SnapPosition(const IEditorContext &, PhantomCore::Point) const;
     // Areas lent by the last build; input hit-tests against what was drawn.
     EditorModeAreas areas_;
     std::optional<MusicalPosition> selectionAnchor_;
@@ -113,8 +113,8 @@ class TaikoEditorMode final : public IEditorMode
     };
     std::vector<RangeEdgeHit> rangeEdgeHits_;
     // The note (head, tail or long-note body) under the point, as the selection tool would pick it.
-    [[nodiscard]] const NoteHit *NoteHitAt(IEditorContext &, PhantomCore::Point) const;
-    [[nodiscard]] std::optional<std::size_t> NoteAt(IEditorContext &, PhantomCore::Point) const;
+    [[nodiscard]] const NoteHit *NoteHitAt(const IEditorContext &, PhantomCore::Point) const;
+    [[nodiscard]] std::optional<std::size_t> NoteAt(const IEditorContext &, PhantomCore::Point) const;
     std::vector<std::pair<PhantomCore::Point, MusicalPosition>> overviewGrid_;
     std::vector<std::pair<float, MusicalPosition>> realtimeGrid_;
     std::optional<MusicalPosition> pending_;
