@@ -3,6 +3,7 @@
 #include "Common/RhythmTypes.h"
 
 #include <cstdint>
+#include <optional>
 
 class RhythmTimer final
 {
@@ -47,6 +48,14 @@ public:
         std::uint64_t dspClock) const noexcept;
 
 private:
+    // One instant on both clocks and the DSP sample rate (positive).
+    struct DspAnchor
+    {
+        RhythmTime timelinePosition{};
+        std::uint64_t clock{};
+        int sampleRate{};
+    };
+
     [[nodiscard]] RhythmDuration ElapsedSinceAnchor(
         std::int64_t performanceCounterTicks) const noexcept;
 
@@ -56,7 +65,6 @@ private:
     std::int64_t counterAnchor_{};
     std::int64_t counterFrequency_{};
 
-    RhythmTime dspTimelineAnchor_{};
-    std::uint64_t dspClockAnchor_{};
-    int dspSampleRate_{};
+    // Empty until AnchorDspClock receives a positive sample rate.
+    std::optional<DspAnchor> dspAnchor_;
 };
