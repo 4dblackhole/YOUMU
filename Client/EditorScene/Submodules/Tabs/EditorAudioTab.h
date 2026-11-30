@@ -2,6 +2,7 @@
 #include "EditorTabBase.h"
 #include <map>
 #include <tuple>
+#include <utility>
 
 // Audio: music waveform, music FFT spectrogram and expected-hit spectrogram on one time axis, with the
 // metronome, visible range and pattern offset controls. Spectrum tiles are retained nodes above the surface.
@@ -67,6 +68,45 @@ class EditorAudioTab final : public EditorTabBase
     };
     std::optional<AudioColumnsKey> audioColumnsKey_;
     std::vector<WaveformPeak> musicColumns_;
+    // A pixel image of the renderer, released when its tile drops or replaces it.
+    class SpectrumImage final
+    {
+      public:
+        SpectrumImage() noexcept = default;
+        SpectrumImage(PhantomCore::ScreenVisual2DManager &visuals, PhantomCore::ImageHandle image) noexcept
+            : visuals_(image ? &visuals : nullptr), image_(image)
+        {
+        }
+        SpectrumImage(SpectrumImage &&other) noexcept
+            : visuals_(std::exchange(other.visuals_, nullptr)), image_(std::exchange(other.image_, {}))
+        {
+        }
+        SpectrumImage &operator=(SpectrumImage &&other) noexcept
+        {
+            if (this != &other)
+            {
+                Reset();
+                visuals_ = std::exchange(other.visuals_, nullptr);
+                image_ = std::exchange(other.image_, {});
+            }
+            return *this;
+        }
+        ~SpectrumImage() { Reset(); }
+        void Reset() noexcept
+        {
+            if (visuals_)
+                visuals_->ReleaseImage(image_);
+            visuals_ = nullptr;
+            image_ = {};
+        }
+        [[nodiscard]] PhantomCore::ImageHandle Get() const noexcept { return image_; }
+        explicit operator bool() const noexcept { return static_cast<bool>(image_); }
+
+      private:
+        // The game's screen manager, which outlives the tab; set only while an image is held.
+        PhantomCore::ScreenVisual2DManager *visuals_{};
+        PhantomCore::ImageHandle image_{};
+    };
     struct AudioTile
     {
         // A child of the track root, removed when the tile is dropped.
@@ -76,11 +116,10 @@ class EditorAudioTab final : public EditorTabBase
         // Levels on screen (overview or detail) and the texture holding them; rectangles when it is empty.
         // The detail levels are shared like `detail`; an overview tile is this tile's only.
         std::shared_ptr<const SpectrumTile> levels;
-        PhantomCore::ImageHandle image;
+        SpectrumImage image;
     };
     void ShowSpectrumTile(AudioTile &, std::shared_ptr<const SpectrumTile> levels, PhantomCore::Rect rect,
                           std::size_t visibleColumns);
-    void ReleaseSpectrumImage(AudioTile &) noexcept;
     [[nodiscard]] bool CanRetrySpectrumImage(const AudioTile &) const noexcept;
     // Set when the renderer has no pixel images; tiles then always draw rectangles.
     bool spectrumImagesUnsupported_{};

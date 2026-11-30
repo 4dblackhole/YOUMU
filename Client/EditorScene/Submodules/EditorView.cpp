@@ -344,31 +344,46 @@ EditorModeAreas EditorView::Areas() const noexcept
     return areas;
 }
 
-void EditorView::BuildContent()
+void EditorView::BeginBuild()
 {
-    const auto current = static_cast<std::size_t>(state_.Tab());
-    for (std::size_t index = 0; index < tabs_.size(); ++index)
-        tabs_[index]->Show(index == current);
     controls.clear();
     divisionRect_.reset();
     fieldRects_.clear();
     fields_.Begin();
-    // Native editors would sit above a modal, so fields beneath one are drawn only.
-    fieldsCovered_ = curves_.has_value() || findOpen_ || alert_.IsOpen();
     visual->Clear();
-    Box({0, 0, frame_.width, layout::Height}, ui_colors::theme::Surface);
-    CurrentTab().Build();
+}
+
+void EditorView::DrawShell()
+{
     DrawTabs();
     SyncInputControls();
     DrawFooter();
-    fieldsCovered_ = alert_.IsOpen();
-    DrawCurvesDialog();
-    DrawFindDialog();
+}
+
+void EditorView::EndBuild()
+{
     DrawLetterbox();
     fields_.End();
     visual->Finish();
     textRevision_ = texts_.Revision();
     state_.FinishBuild();
+}
+
+void EditorView::BuildContent()
+{
+    const auto current = static_cast<std::size_t>(state_.Tab());
+    for (std::size_t index = 0; index < tabs_.size(); ++index)
+        tabs_[index]->Show(index == current);
+    BeginBuild();
+    // Native editors would sit above a modal, so fields beneath one are drawn only.
+    fieldsCovered_ = curves_.has_value() || findOpen_ || alert_.IsOpen();
+    Box({0, 0, frame_.width, layout::Height}, ui_colors::theme::Surface);
+    CurrentTab().Build();
+    DrawShell();
+    fieldsCovered_ = alert_.IsOpen();
+    DrawCurvesDialog();
+    DrawFindDialog();
+    EndBuild();
 }
 
 void EditorView::Build()
@@ -393,24 +408,14 @@ void EditorView::Build()
         buildFailed_ = true;
         for (auto &tab : tabs_)
             tab->BuildFailed();
-        controls.clear();
-        divisionRect_.reset();
-        fieldRects_.clear();
-        fields_.Begin();
-        visual->Clear();
+        BeginBuild();
         sliderInput_.Reset(*canvas.Get());
         divisionSliderNode_->SetVisible(false);
         sliderInput_.InvalidateHitTest();
         Box({0, 0, frame_.width, layout::Height}, ui_colors::theme::Surface);
         Label({24, layout::BodyTop + 16, frame_.width - 48, 24}, Wide(state_.Status()),
               {14, ui_colors::theme::Danger, TextAlignment::Leading, 700});
-        DrawTabs();
-        SyncInputControls();
-        DrawFooter();
-        DrawLetterbox();
-        fields_.End();
-        visual->Finish();
-        state_.FinishBuild();
-        textRevision_ = texts_.Revision();
+        DrawShell();
+        EndBuild();
     }
 }

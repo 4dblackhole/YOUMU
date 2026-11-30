@@ -102,6 +102,12 @@ class EditorView final : public IEditorModeCanvas
     void DrawLetterbox();
     [[nodiscard]] PhantomCore::TextInputBounds ScreenBounds(PhantomCore::Rect) const noexcept;
 
+    // One build: BeginBuild drops the last build's packets, controls and field declarations; DrawShell draws
+    // the tab bar and the footer with their inputs; EndBuild draws the letterbox and publishes the build.
+    // A failed build runs the same three around its error line.
+    void BeginBuild();
+    void DrawShell();
+    void EndBuild();
     // Shell: tabs, footer and the shared time controls.
     void BuildContent();
     void DrawTabs();
