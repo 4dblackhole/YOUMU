@@ -14,6 +14,8 @@
 #include <functional>
 #include <utility>
 
+class ChartParser;
+
 struct SongCatalogPattern
 {
     std::filesystem::path patternPath;
@@ -77,8 +79,17 @@ public:
         ProgressHandler progress = {});
 
   private:
+    using DiscoveredFiles = std::map<std::filesystem::path, std::filesystem::directory_entry>;
     void ReadIndex(const std::filesystem::path &root);
     void WriteIndex(const std::filesystem::path &root);
+    void PruneDeletedCache(const DiscoveredFiles &discovered);
+    [[nodiscard]] std::optional<SongCatalogEntry> LoadMusicEntry(
+        const std::filesystem::directory_entry &file, const ChartParser &parser, SongCatalogLoadResult &result);
+    [[nodiscard]] std::optional<SongCatalogPattern> LoadPatternEntry(
+        const std::filesystem::directory_entry &file, const DiscoveredFiles &discovered, const ChartParser &parser,
+        SongCatalogLoadResult &result);
+    [[nodiscard]] bool AttachPatternEffect(SongCatalogPattern &pattern, const PatternDocument &document,
+        const DiscoveredFiles &discovered, const ChartParser &parser, SongCatalogLoadResult &result);
     PatternNoteCounter countNotes_;
     bool metadataOnly_{};
     std::filesystem::path cacheFile_;
