@@ -74,15 +74,13 @@ class MusicSelectScene final : public PhantomCore::GameScene
     void RefreshCatalog();
     [[nodiscard]] bool PollPatternLoad(PhantomCore::SceneManager &scenes);
     [[nodiscard]] bool PollEditorLoad(PhantomCore::SceneManager &scenes);
-    // The one launch selection, shared by YOUMUGame and the Scenes and Scene factories it registers.
     std::shared_ptr<GameplayLaunchStore> launchRequest_;
-    const SongSelectPurpose purpose_;
-    // Borrowed from YOUMUGame, which outlives its Scenes: the engine's Shutdown destroys them before it.
+    SongSelectPurpose purpose_;
     OptionSettings &options_;
     TextCatalog &texts_;
     // Game song select borrows the library the title shares; editor song select owns its own.
     std::shared_ptr<SongLibrary> library_;
-    SongSelectionState &selection_; // library_'s, declared before it so it outlives this reference.
+    SongSelectionState &selection_;
     std::unique_ptr<MusicSelectView> view_;
     bool active_{};
     bool firstEntry_{true};
