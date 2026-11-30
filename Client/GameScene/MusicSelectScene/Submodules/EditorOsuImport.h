@@ -1,4 +1,5 @@
 #pragma once
+#include <chrono>
 #include <filesystem>
 #include <future>
 #include <memory>
@@ -30,21 +31,35 @@ struct OsuImportScan
     bool success{};
     std::string message; // Why the folder could not be read at all.
     std::vector<OsuImportDifficulty> difficulties;
+    bool cancelled{};    // The user cancelled; nothing is listed and nothing reached Songs.
 };
 struct EditorOsuImportResult
 {
     bool success{};      // Every chosen difficulty reached Songs.
     bool changed{};      // At least one did, so the song list must be read again.
     std::string message; // One line per difficulty that failed.
+    bool cancelled{};    // Stopped by the user after the difficulty being placed then.
+};
+// What a running import has done: .osu files converted, or chosen difficulties placed into Songs.
+struct OsuImportProgress
+{
+    std::size_t done{};
+    std::size_t total{};
+    std::wstring current; // The file being converted or the difficulty being placed; empty between them.
 };
 
 // Imports an osu! song folder in two background steps with the user's choice between them:
 // a scan converts every .osu into a private temporary folder and checks it, then the chosen
 // difficulties are placed into Songs. The osu! folder itself is only read.
 // Workers own copied paths, their child processes and the temporary folder, never Scene/audio/UI objects.
+// Each converter runs in a kill-on-close Job object: Cancel or the time limit ends it at once, and it never outlives
+// the game. Destruction cancels first, so the wait for the workers is a few milliseconds, never a converter's run.
 class EditorOsuImport final
 {
   public:
+    // A converter that has not finished one .osu file in this time is stopped and that file fails (user 11-30).
+    static constexpr std::chrono::minutes ConverterTimeLimit{10};
+
     EditorOsuImport();
     ~EditorOsuImport();
     void StartScan(std::filesystem::path folder, std::filesystem::path songsRoot);
@@ -54,6 +69,11 @@ class EditorOsuImport final
     std::optional<EditorOsuImportResult> PollPlacement();
     // Forgets the finished scan and deletes its temporary folder. No job may be running.
     void Discard() noexcept;
+    // Stops the running step: a scan ends its converter now and lists nothing, a placement stops after the
+    // difficulty it is copying. The step still reports through PollScan/PollPlacement, marked cancelled.
+    void Cancel() noexcept;
+    // The running step, or nothing when no step runs.
+    [[nodiscard]] std::optional<OsuImportProgress> Progress() const;
     [[nodiscard]] bool Busy() const noexcept
     {
         return scan_.valid() || placement_.valid();

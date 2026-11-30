@@ -68,6 +68,13 @@ class GameplayPresenter final
     {
         return backgroundWarning_;
     }
+    // The first skin image that did not decode and why; it shows the Default Skin image or nothing.
+    [[nodiscard]] std::string_view SkinWarning() const noexcept
+    {
+        return skinWarning_;
+    }
+    // Drops decoded images this screen asked for and never registered (the Scene ended before it used them).
+    void ReleasePreparedImages(PhantomCore::Visual2DRenderSystem &rendering) const;
     [[nodiscard]] RhythmTime InitialTimelineTime() const;
     void UpdateInputPresentation(const PhantomCore::InputState &input, const double deltaSeconds);
 
@@ -104,8 +111,17 @@ class GameplayPresenter final
     GameplayStatisticsView statisticsView_;
     GameplayNoteView noteView_;
     GameplayHighlightView highlightView_;
-    std::vector<std::filesystem::path> preparingImages_;
+    // A skin image to prepare, and the Default Skin image that replaces it after it failed.
+    struct SkinImage
+    {
+        std::filesystem::path skin;
+        std::filesystem::path fallback;
+    };
+    void ReplaceSkinImage(SkinImage &image, const std::string &error);
+    std::vector<SkinImage> preparingImages_;
     std::size_t preparedImages_{};
+    std::string skinWarning_;
+    PhantomCore::ImageHandle placeholder_{};
     bool backgroundPrepared_{};
     GameplayInputView inputView_;
     PhantomCore::Visual2DNode *background_{};

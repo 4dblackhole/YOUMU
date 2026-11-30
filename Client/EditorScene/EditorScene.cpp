@@ -13,7 +13,7 @@ EditorScene::EditorScene(ScreenVisual2DManager &visuals,
 {
     if (!request)
         throw std::invalid_argument("Editor requires a launch store.");
-    workspace_ = std::make_unique<EditorWorkspace>(request->Snapshot());
+    workspace_ = std::make_unique<EditorWorkspace>(request->Snapshot(), nullptr, request->TakeValidatedDocument());
     appliedVolumes_ = workspace_->StartVolumes();
     view_ = std::make_unique<EditorView>(visuals, *workspace_, texts);
 }

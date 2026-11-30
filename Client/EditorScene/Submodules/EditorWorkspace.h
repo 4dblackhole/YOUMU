@@ -14,8 +14,10 @@ class EditorWorkspace final : public IEditorContext
     {
         RhythmTime begin{}, end{};
     };
-    explicit EditorWorkspace(GameplayLaunchRequest selected, std::unique_ptr<IEditorMode> mode = {})
-        : request_(std::move(selected)), mode_(std::move(mode))
+    // A document song select already opened for this request is used as is; without one Initialize opens it.
+    explicit EditorWorkspace(GameplayLaunchRequest selected, std::unique_ptr<IEditorMode> mode = {},
+                             std::unique_ptr<IEditorDocument> opened = {})
+        : request_(std::move(selected)), editor_(std::move(opened)), mode_(std::move(mode))
     {
     }
     // Injected modes/documents use the same owner and editing boundary.
