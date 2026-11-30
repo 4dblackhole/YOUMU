@@ -36,10 +36,12 @@ class GameplaySessionController final
 {
   public:
     // workers: the game client's chart load workers, used when no validated session came with the request.
+    // skin: the game client's selection, lent to the audio session; it outlives every Scene.
     GameplaySessionController(GameplayLaunchRequest request, PhantomCore::AudioPlaybackManager &playback,
-                              ChartLoadWorkers &workers, bool debug, std::unique_ptr<PlaySession> prepared = {})
+                              const SkinSetSelection &skin, ChartLoadWorkers &workers, bool debug,
+                              std::unique_ptr<PlaySession> prepared = {})
         : launchRequest_(std::move(request)), session_(std::move(prepared)), sessionFactory_(workers),
-          audio_(playback), debugMode_(debug)
+          audio_(playback, skin), debugMode_(debug)
     {
     }
     ~GameplaySessionController()

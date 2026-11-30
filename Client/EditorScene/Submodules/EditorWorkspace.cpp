@@ -24,7 +24,7 @@ void EditorWorkspace::Initialize()
 }
 void EditorWorkspace::UpdateAnalysis()
 {
-    const bool sourceChanged = analysis_.Update(Document(), *mode_, request_, status_);
+    const bool sourceChanged = analysis_.Update(Document(), *mode_, skin_, request_, status_);
     if (analysis_.PollSpectrum(status_) || sourceChanged)
         RequestRebuild();
 }
@@ -77,7 +77,7 @@ void EditorWorkspace::PrepareAudioPreview()
     analysis_.CacheAudioMarkers(Document(), *mode_);
     const double end = std::max(Document().NoteTimeRange().second.count() / 1'000'000.0,
                                 analysis_.MusicDurationSeconds().value_or(8.0));
-    metronome_.Prepare(Document(), end, analysis_.Files(), analysis_.FilesRevision(), analysis_.Markers());
+    metronome_.Prepare(skin_, Document(), end, analysis_.Files(), analysis_.FilesRevision(), analysis_.Markers());
 }
 void EditorWorkspace::SetPatternOffset(double milliseconds)
 {

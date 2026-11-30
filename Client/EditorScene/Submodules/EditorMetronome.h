@@ -1,4 +1,5 @@
 #pragma once
+#include "App/SkinSetSelection.h"
 #include "Editing/IEditorDocument.h"
 #include "Modes/IEditorAudioSource.h"
 #include <map>
@@ -20,7 +21,8 @@ class EditorMetronome final
     {
         return enabled_;
     }
-    void Prepare(const IEditorDocument &, double endSeconds,
+    // skin: where the click sounds come from.
+    void Prepare(const SkinSetSelection &skin, const IEditorDocument &, double endSeconds,
                  const std::map<std::string, std::filesystem::path> &, std::uint64_t filesRevision,
                  const std::vector<AudioMarker> &);
     const auto &Files() const noexcept

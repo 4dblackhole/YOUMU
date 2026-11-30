@@ -59,10 +59,10 @@ namespace
     constexpr float MinimumTickScreenDistance = 2.0F;
 }
 
-void GameplayNoteView::AppendImagePaths(std::vector<std::filesystem::path> &paths)
+void GameplayNoteView::AppendImagePaths(const SkinSetSelection &skin, std::vector<std::filesystem::path> &paths)
 {
     for (const auto file : NoteImageKeys)
-        paths.push_back(InGameSkinAssetPath(file));
+        paths.push_back(InGameSkinAssetPath(skin, file));
 }
 
 void GameplayNoteView::Attach(Visual2DCanvas &canvas, Visual2DNode &laneRoot)
@@ -279,7 +279,7 @@ ImageHandle GameplayNoteView::NoteImage(std::wstring_view file)
     const auto found = noteImages_.find(file);
     if (found != noteImages_.end())
         return found->second;
-    const auto image = visuals_->RegisterImage(InGameSkinAssetPath(file));
+    const auto image = visuals_->RegisterImage(InGameSkinAssetPath(skin_, file));
     noteImages_.emplace(file, image);
     return image;
 }

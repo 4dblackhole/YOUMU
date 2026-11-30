@@ -26,7 +26,7 @@ bool GameplayPresenter::PrepareAssets(const EngineServices &services)
     if (preparingImages_.empty())
     {
         std::vector<std::filesystem::path> paths;
-        GameplayNoteView::AppendImagePaths(paths);
+        GameplayNoteView::AppendImagePaths(skin_, paths);
         for (const auto file : {L"Gear.Band",
                                 L"Hud.ScorePanel",
                                 L"Hud.JudgeCountsPanel",
@@ -63,7 +63,7 @@ bool GameplayPresenter::PrepareAssets(const EngineServices &services)
                                 L"Judgements.Recovery.PERFECT",
                                 L"Judgements.Recovery.GREAT",
                                 L"Judgements.Recovery.GOOD"})
-            paths.push_back(InGameSkinAssetPath(file));
+            paths.push_back(InGameSkinAssetPath(skin_, file));
         for (auto &path : paths)
             preparingImages_.push_back({std::move(path), {}});
     }
@@ -111,7 +111,7 @@ void GameplayPresenter::ReplaceSkinImage(SkinImage &image, const std::string &er
         skinWarning_ = failed.filename().string() + ": " + error;
     if (image.fallback.empty())
     {
-        image.fallback = SkinSetSelection::Instance().DefaultImageFor(image.skin);
+        image.fallback = skin_.DefaultImageFor(image.skin);
         if (!image.fallback.empty())
             return;
     }

@@ -15,14 +15,16 @@ class EditorWorkspace final : public IEditorContext
         RhythmTime begin{}, end{};
     };
     // A document song select already opened for this request is used as is; without one Initialize opens it.
-    explicit EditorWorkspace(GameplayLaunchRequest selected, std::unique_ptr<IEditorMode> mode = {},
-                             std::unique_ptr<IEditorDocument> opened = {})
-        : request_(std::move(selected)), editor_(std::move(opened)), mode_(std::move(mode))
+    // skin: the game client's selection (hit sounds and the metronome), which outlives every Scene.
+    explicit EditorWorkspace(const SkinSetSelection &skin, GameplayLaunchRequest selected,
+                             std::unique_ptr<IEditorMode> mode = {}, std::unique_ptr<IEditorDocument> opened = {})
+        : skin_(skin), request_(std::move(selected)), editor_(std::move(opened)), mode_(std::move(mode))
     {
     }
     // Injected modes/documents use the same owner and editing boundary.
-    EditorWorkspace(std::unique_ptr<IEditorMode> mode, std::unique_ptr<IEditorDocument> document)
-        : editor_(std::move(document)), mode_(std::move(mode))
+    EditorWorkspace(const SkinSetSelection &skin, std::unique_ptr<IEditorMode> mode,
+                    std::unique_ptr<IEditorDocument> document)
+        : skin_(skin), editor_(std::move(document)), mode_(std::move(mode))
     {
     }
     void Initialize();
@@ -235,6 +237,7 @@ class EditorWorkspace final : public IEditorContext
     bool rebuild_{true};
     std::string status_;
     std::filesystem::path savedPath_;
+    const SkinSetSelection &skin_; // The game client's; it outlives the workspace (see the constructor).
     GameplayLaunchRequest request_;
     std::unique_ptr<IEditorDocument> editor_;
     std::unique_ptr<IEditorMode> mode_;

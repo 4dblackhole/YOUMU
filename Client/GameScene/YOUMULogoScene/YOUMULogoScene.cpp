@@ -11,8 +11,10 @@ using namespace PhantomCore;
 YOUMULogoScene::YOUMULogoScene(ScreenVisual2DManager &visuals,
                                          TextCatalog &texts,
                                          OptionSettings &options,
+                                         SkinSetSelection &skin,
                                          std::shared_ptr<SongLibrary> library)
-    : library_(std::move(library)), options_(options), view_(std::make_unique<LogoView>(visuals, texts, options))
+    : library_(std::move(library)), options_(options),
+      view_(std::make_unique<LogoView>(visuals, texts, options, skin))
 {
     if (!library_)
         throw std::invalid_argument("The title requires a song library.");

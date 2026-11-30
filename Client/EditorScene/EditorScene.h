@@ -1,5 +1,6 @@
 #pragma once
 #include "App/OptionSettings.h"
+#include "App/SkinSetSelection.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "PhantomCore.h"
 #include "Texts/TextCatalog.h"
@@ -12,10 +13,10 @@ class EditorView;
 class EditorScene final : public PhantomCore::GameScene
 {
   public:
-    // analysis: the game client's audio analysis worker (it outlives every Scene).
+    // analysis: the game client's audio analysis worker, skin its skin selection (both outlive every Scene).
     EditorScene(PhantomCore::ScreenVisual2DManager &visuals,
                 std::shared_ptr<GameplayLaunchStore> request, AudioAnalysisWorker &analysis,
-                TextCatalog &texts, const OptionSettings *options = nullptr);
+                TextCatalog &texts, const SkinSetSelection &skin, const OptionSettings *options = nullptr);
     ~EditorScene() override;
     void Initialize(const PhantomCore::EngineServices &services) override;
     void Update(const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &scenes) override;

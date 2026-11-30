@@ -101,8 +101,10 @@ namespace
       public:
         TitleHarness()
             : options_(fs::temp_directory_path() / L"youmu-title-player-tests" / L"unused.ini"),
-              services_{meshes_, textRendering_, renderer_, audio_, 1280, 720}, view_(visuals_, texts_, options_)
+              services_{meshes_, textRendering_, renderer_, audio_, 1280, 720}, view_(visuals_, texts_, options_, skin_)
         {
+            // Selected like the game client selects its one at start.
+            skin_.Initialize(L"Default Skin");
             visuals_.Initialize(renderer_, {1280, 720});
             view_.Initialize(services_);
             view_.BeginScene();
@@ -147,6 +149,7 @@ namespace
         TextCatalog texts_;
         OptionSettings options_;
         EngineServices services_;
+        SkinSetSelection skin_; // The harness's own, lent to the view; declared before it.
         LogoView view_;
         InputState input_;
     };
@@ -284,7 +287,6 @@ int wmain()
     {
         std::string error;
         Check(InitializeBuiltInAssets(error), error.c_str());
-        SkinSetSelection::Instance().Initialize(L"Default Skin");
         EmptyLibraryDisablesThePlayer();
         SongPlayerKeysAndButtons();
         std::cout << "Title player keys, buttons, seek drag, empty state and Space/Enter split passed.\n";
