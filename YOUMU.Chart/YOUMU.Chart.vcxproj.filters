@@ -22,6 +22,7 @@
     <ClInclude Include="Editing\ChartEditor.h"><Filter>Editing</Filter></ClInclude>
     <ClInclude Include="Model\Submodules\ChartTypes.h"><Filter>Model\Submodules</Filter></ClInclude>
     <ClInclude Include="Model\Submodules\CompiledChart.h"><Filter>Model\Submodules</Filter></ClInclude>
+    <ClInclude Include="Model\Submodules\EditError.h"><Filter>Model\Submodules</Filter></ClInclude>
     <ClInclude Include="Model\Submodules\EffectDocument.h"><Filter>Model\Submodules</Filter></ClInclude>
     <ClInclude Include="Model\Submodules\MusicDocument.h"><Filter>Model\Submodules</Filter></ClInclude>
     <ClInclude Include="Model\Submodules\NotationText.h"><Filter>Model\Submodules</Filter></ClInclude>
