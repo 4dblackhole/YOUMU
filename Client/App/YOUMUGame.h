@@ -55,9 +55,12 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     bool rhythmDebugMode_{};
     std::string initialSceneId_;
     std::shared_ptr<GameplayLaunchStore> launchRequest_;
+    // The play Scene's result exit: RhythmTestScene keeps a reference and fills it (lent as texts_ is, below).
     std::unique_ptr<IPlayResult> pendingResult_;
     // The pending result came from a record (song select), so the result screen does not save it.
     bool pendingResultRecorded_{};
+    // Lent to the Scenes and their factories. Those sit in the base's SceneManager, which C++ destroys after these
+    // members, but the engine always calls SceneGameClient::Shutdown first, and it destroys every Scene and factory.
     TextCatalog texts_;
     OptionSettings optionSettings_;
     // Declared after optionSettings_, which every SongLibrary borrows, so the library goes first.

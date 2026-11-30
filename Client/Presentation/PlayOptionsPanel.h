@@ -65,6 +65,8 @@ class PlayOptionsPanel final
     PhantomCore::Visual2DCanvas *canvas_{};
     TextCatalog *texts_{};
     UiModal modal_;
+    // These node pointers (to flags_) borrow nodes of the host's Canvas, which owns them; the host calls Shutdown
+    // before it releases the Canvas, and only Initialize uses them again.
     std::array<PhantomCore::Visual2DNode *, 3> headings_{};
     std::array<PhantomCore::Visual2DNode *, 2> columnRules_{}, units_{}, rateUnits_{};
     std::array<PhantomCore::Visual2DNode *, 2> subRules_{};

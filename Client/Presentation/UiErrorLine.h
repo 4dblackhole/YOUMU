@@ -65,6 +65,7 @@ class UiErrorLine final
 
     PhantomCore::ScreenVisual2DManager &visuals_;
     PhantomCore::ScreenCanvasHandle handle_;
+    // Nodes of handle_'s Canvas, which owns them; Shutdown forgets them as it releases the Canvas.
     PhantomCore::Visual2DNode *plate_{}, *mark_{}, *icon_{}, *kind_{}, *chip_{}, *location_{}, *cause_{};
     ScreenErrorText text_;
     bool shown_{};
