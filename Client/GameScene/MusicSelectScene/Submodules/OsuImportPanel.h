@@ -3,6 +3,7 @@
 #include "PhantomCore.h"
 #include "Texts/TextCatalog.h"
 #include <optional>
+#include <utility>
 
 // What the user answered in the difficulty list.
 struct OsuImportChoice
@@ -13,12 +14,20 @@ struct OsuImportChoice
 
 // Modal list of the difficulties found in an osu! song folder. Difficulties that can be imported
 // start checked; the others show why they cannot and stay unchecked.
+// While the converter runs (and while the chosen ones are placed) the same panel shows the progress: a bar that fills
+// by the files done, the count, the current file and Cancel (Esc) (rhythmgameUI redesign `#ov-osuConvert`).
 class OsuImportPanel final
 {
   public:
     void Initialize(PhantomCore::Visual2DCanvas &canvas, TextCatalog &texts);
     void Shutdown() noexcept;
     void Open(std::wstring folder, std::vector<OsuImportDifficulty> difficulties);
+    // Shows or updates the progress state; Open replaces it with the list.
+    void ShowProgress(const std::wstring &folder, const OsuImportProgress &progress);
+    void HideProgress() noexcept;
+    [[nodiscard]] bool ShowsProgress() const noexcept { return progress_ && IsVisible(); }
+    // True once after Cancel was pressed in the progress state.
+    [[nodiscard]] bool TakeCancel() noexcept { return std::exchange(cancelRequested_, false); }
     // Closing an open list without an answer counts as Cancel, so its owner always learns the
     // import ended and can drop the converted files.
     void Close() noexcept;
@@ -32,6 +41,8 @@ class OsuImportPanel final
   private:
     PhantomCore::Visual2DNode &Button(PhantomCore::Visual2DNode &parent, std::string name);
     void Layout();
+    void LayoutProgress(float width);
+    void ShowListParts(bool shown);
     void RefreshRows();
     void RefreshStatus();
     void MoveList(int delta);
@@ -41,6 +52,10 @@ class OsuImportPanel final
     TextCatalog *texts_{};
     PhantomCore::Visual2DNode *overlay_{}, *panel_{}, *title_{}, *folder_{}, *list_{}, *status_{};
     PhantomCore::Visual2DNode *import_{}, *cancel_{}, *previous_{}, *next_{};
+    PhantomCore::Visual2DNode *barTrack_{}, *barFill_{}, *count_{};
+    OsuImportProgress shownProgress_;
+    bool progress_{};
+    bool cancelRequested_{};
     std::vector<std::pair<PhantomCore::NodeId, std::size_t>> rowIds_, checkIds_;
     std::vector<OsuImportDifficulty> difficulties_;
     std::vector<bool> checked_;

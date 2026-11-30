@@ -97,7 +97,7 @@
 [09:21:38.016]   graphics memory 50 of 2520 MB, 30 MB in system memory
 [09:21:38.016]   device removed data was off (Option.ini [Diagnostics] DeviceRemovedData=1 turns it on)
 recent statistics, 1 seconds, oldest first:
-      1s fps  315 ups   1787 draws  54/ 54 longest   69261 us vram   50/2520 MB memory   135 MB handles   463 text  3 pages    0 new  0 evicted YOUMU.Lobby
+      1s fps  315 ups   1787 draws  54/ 54 longest   69261 us vram   50/2520 MB memory   135 MB handles   463 heap 1 changes  6/64 blocks   0/256 targets text  3 pages    0 new  0 evicted YOUMU.Lobby
 [09:21:38.117] fatal error: IDXGISwapChain4::Present failed with HRESULT 0x887A0005.
 [09:21:38.119] exit code 1
 ```
@@ -119,6 +119,9 @@ recent statistics, 1 seconds, oldest first:
 | `longest … us` | 그 1초에서 가장 길었던 메인 루프 한 바퀴(마이크로초). 한 번의 끊김이 여기에 보입니다 |
 | `vram 50/2520 MB` | 게임이 쓰는 그래픽 메모리 / Windows가 허용하는 예산 |
 | `memory`, `handles` | 프로세스가 잡은 메모리와 커널 핸들 수. 계속 늘면 해제되지 않는 것이 있다는 뜻입니다 |
+| `heap 1 changes` | 그 1초에서 한 프레임의 descriptor heap 변경이 가장 많았던 수. 이미지·글자·mesh가 heap 하나를 쓰므로 1이 정상입니다 |
+| `6/64 blocks` | 텍스처 heap의 64칸 묶음 중 쓰는 수 / 전체(텍스처 묶음, mesh 재질 묶음, 글자 아틀라스). 다 차면 새 이미지 묶음을 만들 수 없습니다 |
+| `0/256 targets` | render target이 하나씩 쓰는 칸 / 전체. 다 차면 그다음 render target은 64칸 묶음 하나를 씁니다 |
 | `text 3 pages 0 new 0 evicted` | 화면 글자 아틀라스의 장 수(한도 16), 그 1초에 새로 구운 글자 수, 다시 쓰려고 비운 장 수. 화면이 그대로인데 `new`·`evicted`가 계속 나오면 아틀라스가 모자라 글자를 되풀이해 굽는 것입니다 |
 | 마지막 칸 | 그때의 Scene ID |
 
@@ -281,6 +284,17 @@ MSBuild 속성 `YoumuGraphicsSwitches`를 `false`로 빌드하면(`msbuild YOUMU
 | `--log-dir=<폴더>` | 로그를 `Data/Logs` 대신 준 폴더에, 덤프를 `<폴더>/Crash`에 씁니다(따옴표로 감싼 경로 가능). 시험이 사용자의 폴더를 건드리지 않게 합니다 |
 
 `Tests/Presentation/RunCrashDiagnosticsTests.ps1`이 이 인자와 `--diagnostics=watch`로 게임을 숨김 창으로 여섯 번 돌려 로그 내용과 덤프 파일을 확인합니다.
+
+## 스트레스 실행
+
+`--stress=cycle` 또는 `--stress=editor`는 한 동작을 빠르게 되풀이하고 `--stress-seconds=<초>`(기본 600) 뒤에 끝나는 숨은 시험 경로입니다.
+일반 실행은 이 경로를 타지 않습니다. `--diagnostics=watch`와 함께 띄우면 1초 통계 줄로 memory·handles·vram·heap 변경·draw가
+늘어나는지 봅니다. 10초마다 `stress: …` 줄에 되풀이한 횟수를 적습니다(`Client/Diagnostics/StressDriver`).
+
+| 인자 | 하는 일 |
+| --- | --- |
+| `--stress=cycle` | 곡 선택 → 플레이 → 결과 → 곡 선택. Songs의 패턴을 차례로 고르고, 곡 선택과 같은 `PlaySessionLoader`·`SetValidated` 길로 플레이에 들어가 1.5초 뒤 Retire(일시정지의 Retire와 같음), 결과에서 0.3초 뒤 곡 선택으로 돌아갑니다. 결과는 실제 기록 DB에 저장되므로 `--log-dir`와 시험용 폴더의 exe로 돌립니다 |
+| `--stress=editor` | 에디터에서 노트 256개를 한 프레임에 하나씩 넣고, 모두 Undo, 모두 Redo를 네 번 되풀이한 뒤 에디터 곡 선택에 나갔다가 다음 채보로 다시 들어갑니다 |
 
 ## smoke의 예외 검사
 

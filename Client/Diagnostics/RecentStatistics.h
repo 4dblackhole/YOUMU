@@ -21,6 +21,13 @@ struct StatisticsSample
     std::uint32_t graphicsBudgetMb{};
     std::uint32_t processMemoryMb{};
     std::uint32_t handles{};
+    // The most descriptor heap changes in one frame of that second, and the texture heap at its end: blocks of 64
+    // descriptors and render-target descriptors in use, each against its capacity.
+    std::uint32_t peakHeapChanges{};
+    std::uint32_t descriptorBlocks{};
+    std::uint32_t descriptorBlockCapacity{};
+    std::uint32_t renderTargetDescriptors{};
+    std::uint32_t renderTargetDescriptorCapacity{};
     // Screen text: glyph atlas pages, and the glyphs rasterized and pages emptied for reuse in that second.
     std::uint32_t textAtlasPages{};
     std::uint32_t textGlyphRasterizations{};
