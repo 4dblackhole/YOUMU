@@ -293,16 +293,23 @@ void PlayRecordStore::Save(const PlayRecord &r) const
     integer(28, o.maxStrokes);
     Check(db.get(), sqlite3_step(s.get()));
 }
-void PlayRecordStore::ValidateQuery(std::string_view condition)
+std::optional<std::string> PlayRecordStore::ValidateQuery(std::string_view condition)
 {
-    static_cast<void>(RecordCondition::Parse(condition));
+    auto parsed = RecordCondition::Parse(condition);
+    if (auto *problem = std::get_if<std::string>(&parsed))
+        return std::move(*problem);
+    return std::nullopt;
 }
 std::vector<PlayRecord> PlayRecordStore::Query(const std::filesystem::path &pattern, std::string_view mode,
-                                               std::string_view condition, std::size_t offset, std::size_t limit) const
+                                               std::string_view conditionText, std::size_t offset,
+                                               std::size_t limit) const
 {
     if (!limit || limit > 100 || offset > static_cast<std::size_t>(std::numeric_limits<int>::max()))
         throw std::invalid_argument("Invalid record page.");
-    const auto expression = RecordCondition::Parse(condition);
+    const auto condition = RecordCondition::Parse(conditionText);
+    if (const auto *problem = std::get_if<std::string>(&condition))
+        throw std::invalid_argument(*problem);
+    const auto &expression = std::get<RecordCondition>(condition);
     if (!std::filesystem::exists(path_))
         return {};
     auto db = Open(path_);

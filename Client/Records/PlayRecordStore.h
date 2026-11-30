@@ -2,6 +2,7 @@
 #include "Mode/Results/IPlayResult.h"
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -40,8 +41,9 @@ class PlayRecordStore final
     }
     void Save(const PlayRecord &record) const;
     // Supported conditions: named option comparisons, AND/OR/NOT, parentheses.
-    // Unknown fields, arbitrary SQL and ill-typed values are rejected.
-    static void ValidateQuery(std::string_view condition);
+    // Unknown fields, arbitrary SQL and ill-typed values are rejected: this says why, and Query throws
+    // std::invalid_argument with the same message.
+    [[nodiscard]] static std::optional<std::string> ValidateQuery(std::string_view condition);
     std::vector<PlayRecord> Query(const std::filesystem::path &pattern, std::string_view mode,
                                   std::string_view condition, std::size_t offset, std::size_t limit) const;
     // The saved result detail of record `id`; empty when the record keeps none or is gone.
