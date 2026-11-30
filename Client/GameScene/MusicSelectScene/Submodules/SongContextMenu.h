@@ -23,7 +23,7 @@ class SongContextMenu final
   public:
     static constexpr float Width = 200, RowHeight = 30, Padding = 4, RuleGap = 9;
 
-    void Initialize(PhantomCore::Visual2DCanvas &canvas, TextCatalog &texts);
+    void Initialize(PhantomCore::Visual2DCanvas &canvas, const TextCatalog &texts);
     void Shutdown() noexcept;
     // at is a Canvas point; the plate is kept inside the Canvas.
     void Open(PhantomCore::Point at, std::vector<SongMenuItem> items);
@@ -38,7 +38,7 @@ class SongContextMenu final
     // Borrowed at Initialize from MusicSelectView, which keeps the Canvas (owner of these nodes) and the texts
     // until it calls Shutdown.
     PhantomCore::Visual2DCanvas *canvas_{};
-    TextCatalog *texts_{};
+    const TextCatalog *texts_{};
     PhantomCore::Visual2DNode *plate_{};
     std::vector<SongMenuItem> items_;
     std::vector<std::pair<PhantomCore::Visual2DNode *, SongMenuItem>> rows_;

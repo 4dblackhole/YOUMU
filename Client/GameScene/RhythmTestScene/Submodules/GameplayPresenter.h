@@ -22,7 +22,7 @@ class GameplayPresenter final
 {
   public:
     GameplayPresenter(PhantomCore::ScreenVisual2DManager &visuals,
-                      TextCatalog &texts)
+                      const TextCatalog &texts)
         : screenVisuals_(visuals), texts_(texts)
     {
     }
@@ -100,7 +100,7 @@ class GameplayPresenter final
     std::uint32_t width_{1280};
     std::uint32_t height_{720};
     PhantomCore::ScreenVisual2DManager &screenVisuals_;
-    TextCatalog &texts_;
+    const TextCatalog &texts_;
     PhantomCore::ScreenCanvasHandle canvasHandle_;
     // canvasHandle_ owns the Canvas and every node of this presenter and its views; Shutdown forgets them before
     // releasing it.

@@ -76,7 +76,7 @@ class MusicSelectScene final : public PhantomCore::GameScene
     [[nodiscard]] bool PollEditorLoad(PhantomCore::SceneManager &scenes);
     // The one launch selection, shared by YOUMUGame and the Scenes and Scene factories it registers.
     std::shared_ptr<GameplayLaunchStore> launchRequest_;
-    SongSelectPurpose purpose_;
+    const SongSelectPurpose purpose_;
     // Borrowed from YOUMUGame, which outlives its Scenes: the engine's Shutdown destroys them before it.
     OptionSettings &options_;
     TextCatalog &texts_;

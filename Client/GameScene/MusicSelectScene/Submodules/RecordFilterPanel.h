@@ -11,7 +11,7 @@
 class RecordFilterPanel final
 {
   public:
-    void Initialize(PhantomCore::Visual2DCanvas &canvas, TextCatalog &texts, PhantomCore::IWindowControl *window,
+    void Initialize(PhantomCore::Visual2DCanvas &canvas, const TextCatalog &texts, PhantomCore::IWindowControl *window,
                     PhantomCore::ScreenVisual2DManager *visuals = nullptr);
     void Open(const RecordFilter &filter);
     void Close() noexcept;
@@ -38,7 +38,7 @@ class RecordFilterPanel final
     // Borrowed at Initialize from SongRecordView, whose owner keeps the Canvas (owner of these nodes) and the
     // texts until Shutdown.
     PhantomCore::Visual2DCanvas *canvas_{};
-    TextCatalog *texts_{};
+    const TextCatalog *texts_{};
     UiModal modal_;
     PhantomCore::Visual2DNode *optionsHeading_{}, *rangesHeading_{}, *resultsHeading_{}, *minimum_{}, *maximum_{};
     std::array<PhantomCore::Visual2DNode *, ChoiceCount> choiceLabels_{};
