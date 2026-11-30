@@ -5,6 +5,7 @@
 #include <Windows.h>
 #include <algorithm>
 #include <limits>
+#include <optional>
 #include <system_error>
 
 namespace fs = std::filesystem;
@@ -44,29 +45,81 @@ namespace
         const std::string_view maker = metadata.makers.empty() ? std::string_view{} : metadata.makers.front();
         return song / SongLayout::ChartFolder / SongLayout::FolderName(maker, metadata.name);
     }
+    // The handle CreateFileW returned, closed when it leaves scope.
+    class FileHandle final
+    {
+      public:
+        explicit FileHandle(HANDLE handle) noexcept : handle_(handle) {}
+        FileHandle(const FileHandle &) = delete;
+        FileHandle &operator=(const FileHandle &) = delete;
+        ~FileHandle()
+        {
+            if (Valid())
+                CloseHandle(handle_);
+        }
+        [[nodiscard]] bool Valid() const noexcept { return handle_ != INVALID_HANDLE_VALUE; }
+        [[nodiscard]] HANDLE Get() const noexcept { return handle_; }
+
+      private:
+        const HANDLE handle_;
+    };
+    // Creates the file and writes and flushes every byte. Returns the error to report when a byte did not reach
+    // the disk; the handle is closed on return, so the caller can remove the file.
+    std::optional<DWORD> WriteAndFlush(const fs::path &path, const std::string &bytes)
+    {
+        const FileHandle file{
+            CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr)};
+        if (!file.Valid())
+            throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
+        DWORD count{};
+        const bool writeSucceeded =
+            WriteFile(file.Get(), bytes.data(), static_cast<DWORD>(bytes.size()), &count, nullptr);
+        const bool written = writeSucceeded && count == bytes.size();
+        const DWORD error = writeSucceeded ? ERROR_WRITE_FAULT : GetLastError();
+        const bool flushed = written && FlushFileBuffers(file.Get());
+        const DWORD flushError = flushed ? ERROR_SUCCESS : GetLastError();
+        if (written && flushed)
+            return std::nullopt;
+        return written ? flushError : error;
+    }
     void WriteNewFile(const fs::path &path, const std::string &bytes)
     {
         if (bytes.size() > (std::numeric_limits<DWORD>::max)())
             throw std::length_error("The new chart exceeds the file writer's size range.");
-        const HANDLE file =
-            CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (file == INVALID_HANDLE_VALUE)
-            throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
-        DWORD count{};
-        const bool writeSucceeded =
-            WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &count, nullptr);
-        const bool written = writeSucceeded && count == bytes.size();
-        const DWORD error = writeSucceeded ? ERROR_WRITE_FAULT : GetLastError();
-        const bool flushed = written && FlushFileBuffers(file);
-        const DWORD flushError = flushed ? ERROR_SUCCESS : GetLastError();
-        CloseHandle(file);
-        if (!written || !flushed)
+        if (const auto failed = WriteAndFlush(path, bytes))
         {
             std::error_code ignored;
             fs::remove(path, ignored); // Only the file created by this call.
-            throw std::system_error(static_cast<int>(written ? flushError : error), std::system_category());
+            throw std::system_error(static_cast<int>(*failed), std::system_category());
         }
     }
+    // Removes what Create made when a later step fails: the YMP, then the folder, which is removed
+    // non-recursively so unrelated files are never removed. Commit keeps both.
+    class CreationRollback final
+    {
+      public:
+        CreationRollback(const fs::path &folder, const fs::path &pattern) noexcept : folder_(folder), pattern_(pattern) {}
+        CreationRollback(const CreationRollback &) = delete;
+        CreationRollback &operator=(const CreationRollback &) = delete;
+        ~CreationRollback()
+        {
+            if (committed_ || !folderCreated_)
+                return;
+            std::error_code ignored;
+            if (patternWritten_)
+                fs::remove(pattern_, ignored);
+            fs::remove(folder_, ignored);
+        }
+        void FolderCreated() noexcept { folderCreated_ = true; }
+        void PatternWritten() noexcept { patternWritten_ = true; }
+        void Commit() noexcept { committed_ = true; }
+
+      private:
+        // Locals of Create, declared before this guard.
+        const fs::path &folder_;
+        const fs::path &pattern_;
+        bool folderCreated_{}, patternWritten_{}, committed_{};
+    };
 } // namespace
 SongCatalogPattern Create(const fs::path &songsRoot, const SongCatalogEntry &song,
                                  const PatternDocument &metadata)
@@ -104,27 +157,14 @@ SongCatalogPattern Create(const fs::path &songsRoot, const SongCatalogEntry &son
     // Validate the same timing/automation invariants used when opening the editor.
     static_cast<void>(ChartEditor(pattern, effects));
     SongCatalogPattern result{pattern.sourcePath, effects.sourcePath, pattern};
-    bool directoryCreated = false, patternWritten = false;
-    try
-    {
-        fs::create_directories(folder.parent_path());
-        directoryCreated = fs::create_directory(folder);
-        if (!directoryCreated)
-            throw Error(Failure::ExistingFolder, "The chart set folder already exists.");
-        WriteNewFile(pattern.sourcePath, patternText);
-        patternWritten = true;
-        WriteNewFile(effects.sourcePath, effectText);
-    }
-    catch (...)
-    {
-        if (directoryCreated)
-        {
-            std::error_code ignored;
-            if (patternWritten)
-                fs::remove(pattern.sourcePath, ignored);
-            fs::remove(folder, ignored); // Non-recursive: unrelated files are never removed.
-        }
-        throw;
-    }
+    CreationRollback rollback{folder, pattern.sourcePath};
+    fs::create_directories(folder.parent_path());
+    if (!fs::create_directory(folder))
+        throw Error(Failure::ExistingFolder, "The chart set folder already exists.");
+    rollback.FolderCreated();
+    WriteNewFile(pattern.sourcePath, patternText);
+    rollback.PatternWritten();
+    WriteNewFile(effects.sourcePath, effectText);
+    rollback.Commit();
     return result;
 }
