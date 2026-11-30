@@ -16,7 +16,14 @@ void SongSelectionState::RebuildVisibleSongs()
     {
         previousCatalogIndex = visibleSongIndices_[focusedSongPosition_];
     }
+    FilterVisibleSongs();
+    SortVisibleSongs();
+    RestoreFocus(previousCatalogIndex, previousPatternIndex);
+}
 
+// Search, the collection tab and the filter: the songs to list and, while charts are filtered, their charts.
+void SongSelectionState::FilterVisibleSongs()
+{
     const auto terms = SplitSearchTerms(searchText_);
     const auto *folder = favorites_.Values().Find(favoriteFolder_);
     if (!folder) favoriteFolder_ = 0;
@@ -47,7 +54,10 @@ void SongSelectionState::RebuildVisibleSongs()
             visibleSongIndices_.push_back(index);
         }
     }
+}
 
+void SongSelectionState::SortVisibleSongs()
+{
     // Runtime difficulty is uncalculated. Preserve catalog order until its
     // calculation is defined rather than deriving it from note count or JudgeLevel.
     if (sortMode_ == SortMode::BaseBpm)
@@ -74,7 +84,11 @@ void SongSelectionState::RebuildVisibleSongs()
         std::stable_sort(visibleSongIndices_.begin(), visibleSongIndices_.end(),
             [&keys](const auto left, const auto right) { return keys[left] < keys[right]; });
     }
+}
 
+void SongSelectionState::RestoreFocus(const std::optional<std::size_t> previousCatalogIndex,
+                                      const std::size_t previousPatternIndex)
+{
     focusedSongPosition_ = 0;
     if (previousCatalogIndex.has_value())
     {
