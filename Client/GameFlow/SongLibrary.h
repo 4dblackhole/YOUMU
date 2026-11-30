@@ -57,6 +57,8 @@ class SongLibrary final
     [[nodiscard]] const std::filesystem::path &CatalogRoot() const noexcept { return catalogRoot_; }
 
   private:
+    // Borrowed for the library's whole life: the game declares its OptionSettings before the libraries, and the
+    // editor's library goes with the Scenes, which SceneGameClient::Shutdown destroys before the game.
     OptionSettings &options_;
     SongSelectionState selection_;
     SongPreviewController player_;

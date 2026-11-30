@@ -55,12 +55,13 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     bool rhythmDebugMode_{};
     std::string initialSceneId_;
     std::shared_ptr<GameplayLaunchStore> launchRequest_;
-    std::shared_ptr<SongLibrary> songLibrary_;
     std::unique_ptr<IPlayResult> pendingResult_;
     // The pending result came from a record (song select), so the result screen does not save it.
     bool pendingResultRecorded_{};
     TextCatalog texts_;
     OptionSettings optionSettings_;
+    // Declared after optionSettings_, which every SongLibrary borrows, so the library goes first.
+    std::shared_ptr<SongLibrary> songLibrary_;
     PerformanceBand performanceBand_;
     PhantomCore::IRenderRateControl *renderRateControl_{}; // Engine-owned.
     VolumeOverlay volumeOverlay_;
