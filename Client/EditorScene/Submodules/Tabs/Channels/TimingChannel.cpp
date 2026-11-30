@@ -1,4 +1,5 @@
 #include "TimingChannel.h"
+#include "../../EditorTimingKinds.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -70,7 +71,8 @@ void TimingChannel::DrawPanel(Rect body)
     const auto &text = Texts();
     const auto &timing = state_.Document().Timing();
     auto &form = state_.timingForm;
-    const bool cut = form.kind == EditorTimingKind::Delay && !form.delay.empty() && form.delay.front() == '-';
+    const auto &kind = TimingKind(form.kind);
+    const bool cut = kind.Cuts(form);
     // The form keeps its height; the list takes what remains above it.
     const float formHeight = 36 + 54 * 2 + (cut ? 34 : 0) + ActionHeight + 18;
     const auto visibleRows = static_cast<std::size_t>(std::max(3.0F, (body.height - formHeight - 26) / RowHeight));
@@ -104,21 +106,8 @@ void TimingChannel::DrawPanel(Rect body)
                         auto &edited = state_.timingForm;
                         edited.measure = std::to_string(t.position.measure + 1);
                         edited.fraction = Fraction(t.position.fraction);
-                        if (t.type == TimingDirectiveType::Bpm)
-                        {
-                            edited.kind = EditorTimingKind::Bpm;
-                            edited.bpm = std::format("{:g}", t.value);
-                        }
-                        else if (t.type == TimingDirectiveType::MeasureLength)
-                        {
-                            edited.kind = EditorTimingKind::MeasureLength;
-                            edited.measureLength = MeasureLengthText(t.ratio);
-                        }
-                        else
-                        {
-                            edited.kind = EditorTimingKind::Delay;
-                            edited.delay = std::format("{:g}", t.value);
-                        }
+                        edited.kind = TimingKindOf(t.type);
+                        TimingKind(edited.kind).Load(edited, t);
                         state_.RequestRebuild();
                     },
                     removes ? theme::Danger : theme::Ink);
@@ -139,18 +128,13 @@ void TimingChannel::DrawPanel(Rect body)
     // Measure and beat leave room for the current-position button at the row's end.
     const float position = (body.width - 8 - 8 - PositionButtonWidth) * .5F;
     Field({body.x, formTop, position, 32}, text.startMeasure.data(), form.measure);
-    const bool lengthOnly = form.kind == EditorTimingKind::MeasureLength;
+    const bool lengthOnly = !kind.HasBeat();
     if (!lengthOnly)
         Field({body.x + position + 8, formTop, position, 32}, text.changePosition.data(), form.fraction);
     CursorPositionButton({body.x + (position + 8) * (lengthOnly ? 1.0F : 2.0F), formTop, PositionButtonWidth, 32},
                          form.measure, lengthOnly ? nullptr : &form.fraction);
     formTop += 54;
-    if (form.kind == EditorTimingKind::Bpm)
-        Field({body.x, formTop, half, 32}, texts_.Get("Editor.bpm").data(), form.bpm);
-    else if (form.kind == EditorTimingKind::MeasureLength)
-        Field({body.x, formTop, half, 32}, text.measureLength.data(), form.measureLength);
-    else
-        Field({body.x, formTop, half, 32}, texts_.Get("Editor.delayMilliseconds").data(), form.delay);
+    Field({body.x, formTop, half, 32}, kind.ValueCaption(texts_, text).data(), kind.Value(form));
     if (cut)
     {
         // The field may hold a half-typed value such as "-"; it then reads as no cut.

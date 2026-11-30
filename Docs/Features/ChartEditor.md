@@ -165,6 +165,7 @@ offset은 적용하지 않습니다. offset이 놓는 위치는 플레이 화면
 `EditorComposeChannels`는 채널 줄 돌기·잘린 구간·구간 선택을 맡습니다. Compose 채널마다 `Tabs/Channels`의 `IComposeChannel`
 구현(`NotesChannel`·`MusicChannel`·`TimingChannel`, 효과 목록 패널을 함께 쓰는 `EffectChannel`의 `ScrollSpeed`·`Volume`·`AudioEffects`·
 `HitSounds`·`Zones`)이 머리 값·채널 줄·편집 패널을 맡고, `ComposeChannel`이 채널들의 공통 그리기를 묶습니다.
+Timing 폼의 값 칸과 Workspace의 Add/Apply는 `EditorTimingKinds`의 종류(BPM·마디 길이·Delay)마다 나뉩니다.
 `EditorAudioTab`(`EditorAudioSelection`·`EditorAudioControls`)은 Audio 탭을, `EditorMetadataTab`은 모드의 Metadata 그리기를 맡습니다.
 `EditorTabDrawing`은 탭과 그 부분이 쓰는 Workspace·문구와 View의 그리기 전달을 묶고, `EditorTabBase`가 이를 탭 계약과 잇습니다.
 새 탭은 `IEditorTab`을 구현하고
