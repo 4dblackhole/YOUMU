@@ -24,19 +24,23 @@ UiScrollbar::~UiScrollbar()
         *self_ = nullptr;
 }
 
-void UiScrollbar::Attach(Visual2DNode &parent, std::string name, const Axis axis)
+void UiScrollbar::Attach(Visual2DNode &parent, std::string name, const Axis axis, const Events events)
 {
     axis_ = axis;
     if (self_)
         *self_ = nullptr;
-    self_ = std::make_shared<UiScrollbar *>(this);
+    self_.reset();
     rail_ = &parent.CreateChild(std::move(name));
     rail_->AddComponent<RectangleCollider2DComponent>();
-    rail_->AddComponent<PointerReceiverComponent>(
-        [self = self_](Visual2DNode &, const PointerEvent &event, std::vector<Action> &) {
-            if (*self != nullptr)
-                (*self)->OnPointer(event);
-        });
+    if (events == Events::Own)
+    {
+        self_ = std::make_shared<UiScrollbar *>(this);
+        rail_->AddComponent<PointerReceiverComponent>(
+            [self = self_](Visual2DNode &, const PointerEvent &event, std::vector<Action> &) {
+                if (*self != nullptr)
+                    (*self)->OnPointer(event);
+            });
+    }
     track_ = &CreateSprite(*rail_, {}, {}, "Rail");
     Fill(*track_, Rail);
     thumb_ = &CreateSprite(*rail_, {}, {}, "Thumb");
@@ -45,12 +49,6 @@ void UiScrollbar::Attach(Visual2DNode &parent, std::string name, const Axis axis
     dragging_ = false;
     Paint(false);
     rail_->SetVisible(false);
-}
-
-void UiScrollbar::FollowPointerEvents(std::function<void(float)> scrolled, std::function<void(float)> wheel)
-{
-    scrolled_ = std::move(scrolled);
-    wheel_ = std::move(wheel);
 }
 
 void UiScrollbar::Detach() noexcept
@@ -170,21 +168,25 @@ float UiScrollbar::DragOffset(const Point canvasPointer)
 
 void UiScrollbar::OnPointer(const PointerEvent &event)
 {
-    if (rail_ == nullptr)
-        return;
+    // Hosts that call Track: a press starts the drag, and Track follows it every frame.
+    if (rail_ != nullptr && event.type == PointerEventType::Press && event.button == PointerButton::Left)
+        BeginDrag(event.canvasPosition);
+}
+
+UiScrollbar::PointerResult UiScrollbar::Follow(const PointerEvent &event)
+{
+    PointerResult result;
     if (event.type == PointerEventType::Press && event.button == PointerButton::Left)
         BeginDrag(event.canvasPosition);
-    if (!scrolled_)
-        return;
-    // Event-following hosts: the router keeps sending moves to the pressed strip until release.
+    // The router keeps sending moves to the pressed strip until release.
     if (event.type == PointerEventType::Release)
         dragging_ = false;
-    if (event.type == PointerEventType::Wheel && wheel_)
-        wheel_(event.wheelDelta);
+    if (event.type == PointerEventType::Wheel)
+        result.wheel = event.wheelDelta;
     const bool moved = event.type == PointerEventType::Press || event.type == PointerEventType::Move;
     if (dragging_ && moved)
-        scrolled_(DragOffset(event.canvasPosition));
-    Paint(event.type != PointerEventType::Leave && OnThumb(event.canvasPosition));
+        result.offset = DragOffset(event.canvasPosition);
+    return result;
 }
 
 std::optional<float> UiScrollbar::Track(const std::optional<Point> canvasPointer, const bool leftButtonDown)

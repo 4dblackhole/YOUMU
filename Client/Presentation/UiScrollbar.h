@@ -3,7 +3,6 @@
 #include "PhantomCore.h"
 
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -22,6 +21,20 @@ class UiScrollbar final
         Vertical,
         Horizontal,
     };
+    // Who receives the strip's pointer events: the strip itself (hosts that call Track every frame), or the
+    // host's own handler on RailNode, which passes each one to FollowPointerEvent (a drop-down list).
+    enum class Events : std::uint8_t
+    {
+        Own,
+        FromHost,
+    };
+    // What one pointer event on an event-following strip asks of its host: a new offset while dragging, and the
+    // wheel turn it received (0 for none).
+    struct PointerResult
+    {
+        std::optional<float> offset;
+        float wheel{};
+    };
     static constexpr float GrabWidth = 12, HorizontalGrabWidth = 8, MinimumThumb = 32;
     static constexpr PhantomCore::Color Rail = {0.122F, 0.298F, 0.6F, 0.07F};
     static constexpr PhantomCore::Color Thumb = {0.122F, 0.298F, 0.6F, 0.42F};
@@ -35,7 +48,8 @@ class UiScrollbar final
     UiScrollbar &operator=(const UiScrollbar &) = delete;
 
     // Creates the strip under parent. The parent's tree owns the nodes.
-    void Attach(PhantomCore::Visual2DNode &parent, std::string name, Axis axis = Axis::Vertical);
+    void Attach(PhantomCore::Visual2DNode &parent, std::string name, Axis axis = Axis::Vertical,
+                Events events = Events::Own);
     // Forgets the nodes when the host removes or rebuilds its tree.
     void Detach() noexcept;
     void SetZIndex(std::int32_t zIndex) noexcept;
@@ -46,9 +60,16 @@ class UiScrollbar final
     // Follows a drag that started on the strip. Call once per frame after the input router with the
     // pointer in Canvas coordinates; returns the offset the drag asks for.
     [[nodiscard]] std::optional<float> Track(std::optional<PhantomCore::Point> canvasPointer, bool leftButtonDown);
-    // For a host without a per-frame pointer (a drop-down list): the strip follows its drag through
-    // its own pointer events and reports each new offset, and hands on the wheel it receives.
-    void FollowPointerEvents(std::function<void(float)> scrolled, std::function<void(float)> wheel = {});
+    // For a host without a per-frame pointer (a drop-down list, attached with Events::FromHost): the host's handler
+    // on RailNode passes every pointer event here with `apply`, which gets the result before the bar is painted for
+    // the event. `apply` is only called, never kept, so a host can own the strip without a reference cycle.
+    template <typename Apply> void FollowPointerEvent(const PhantomCore::PointerEvent &event, Apply &&apply)
+    {
+        if (rail_ == nullptr)
+            return;
+        apply(Follow(event));
+        Paint(event.type != PhantomCore::PointerEventType::Leave && OnThumb(event.canvasPosition));
+    }
     // Ends a drag without moving, e.g. when the host closes.
     void Release() noexcept;
 
@@ -60,6 +81,8 @@ class UiScrollbar final
   private:
     void BeginDrag(PhantomCore::Point canvasPointer);
     void OnPointer(const PhantomCore::PointerEvent &event);
+    // The drag and wheel of one event for FollowPointerEvent.
+    [[nodiscard]] PointerResult Follow(const PhantomCore::PointerEvent &event);
     [[nodiscard]] bool OnThumb(PhantomCore::Point canvasPointer) const;
     [[nodiscard]] float DragOffset(PhantomCore::Point canvasPointer);
     void Layout();
@@ -69,8 +92,7 @@ class UiScrollbar final
     [[nodiscard]] float Travel() const noexcept;
 
     PhantomCore::Visual2DNode *rail_{}, *track_{}, *thumb_{};
-    std::function<void(float)> scrolled_, wheel_;
-    // The rail's pointer handler reaches the scrollbar through this; cleared when it goes.
+    // The rail's own pointer handler (Events::Own) reaches the scrollbar through this; cleared when it goes.
     std::shared_ptr<UiScrollbar *> self_;
     Axis axis_{Axis::Vertical};
     PhantomCore::Rect bounds_{};
