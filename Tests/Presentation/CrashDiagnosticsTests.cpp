@@ -227,6 +227,11 @@ namespace
         performance.textAtlasPages = 16;
         performance.textGlyphRasterizations = 37;
         performance.textAtlasEvictions = 2;
+        performance.peakDescriptorHeapBindsPerFrame = 1;
+        performance.textureDescriptorBlocks = 9;
+        performance.textureDescriptorBlockCapacity = 64;
+        performance.renderTargetDescriptors = 3;
+        performance.renderTargetDescriptorCapacity = 256;
         performance.longestLoopSeconds = 0.0021;
         diagnostics->AddSample(performance, 12.0, "Lobby");
         diagnostics->OnEngineRecord("window: 1920x1080 Windowed, display 360 Hz, render rate Display");
@@ -261,6 +266,8 @@ namespace
         // Once for the lost device (the fatal error that follows does not repeat it), once for the stall.
         Check(Count(text, "recent statistics, 1 seconds") == 2, "The statistics follow each ending once.");
         Check(text.find("fps  360 ups  14000") != std::string::npos, "A statistics line carries the sample.");
+        Check(text.find("heap 1 changes  9/64 blocks   3/256 targets") != std::string::npos,
+              "A statistics line carries the heap changes and the texture heap usage.");
         Check(text.find("longest    2100 us") != std::string::npos, "The longest loop pass is in microseconds.");
         Check(text.find("text 16 pages   37 new  2 evicted") != std::string::npos,
               "A statistics line carries the glyph atlas counters.");

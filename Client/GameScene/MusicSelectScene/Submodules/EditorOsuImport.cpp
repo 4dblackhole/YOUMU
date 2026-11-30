@@ -10,8 +10,10 @@
 #include <cwctype>
 #include <fstream>
 #include <memory>
+#include <mutex>
 #include <shobjidl.h>
 #include <stdexcept>
+#include <stop_token>
 #include <system_error>
 #include <vector>
 
@@ -99,7 +101,60 @@ namespace
             throw std::runtime_error("Cannot read converter output.");
         return text;
     }
-    DWORD Run(const fs::path &exe, std::wstring command, const fs::path &directory)
+    // How a converter run ended. A cancelled or timed-out converter was terminated with its Job object.
+    struct RunEnd
+    {
+        enum class Kind
+        {
+            Exited,
+            TimedOut,
+            Cancelled,
+        };
+        Kind kind{Kind::Exited};
+        DWORD code{};
+    };
+    // A Job object that kills its processes when its last handle closes, so a converter never outlives this run
+    // (or the game, if the game ends first).
+    HANDLE CreateKillOnCloseJob()
+    {
+        const HANDLE job = CreateJobObjectW(nullptr, nullptr);
+        if (!job)
+            throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits)))
+        {
+            const auto error = GetLastError();
+            CloseHandle(job);
+            throw std::system_error(static_cast<int>(error), std::system_category());
+        }
+        return job;
+    }
+    // Waits for the converter in short slices, so Cancel and the time limit act within one slice.
+    RunEnd WaitForConverter(const HANDLE process, const HANDLE job, const std::stop_token stop)
+    {
+        constexpr DWORD SliceMilliseconds = 50;
+        const auto deadline = std::chrono::steady_clock::now() + EditorOsuImport::ConverterTimeLimit;
+        for (;;)
+        {
+            const DWORD waited = WaitForSingleObject(process, SliceMilliseconds);
+            if (waited == WAIT_OBJECT_0)
+                break;
+            if (waited != WAIT_TIMEOUT)
+                throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
+            const bool cancelled = stop.stop_requested();
+            if (!cancelled && std::chrono::steady_clock::now() < deadline)
+                continue;
+            TerminateJobObject(job, 1);
+            static_cast<void>(WaitForSingleObject(process, 5000));
+            return {cancelled ? RunEnd::Kind::Cancelled : RunEnd::Kind::TimedOut, 1};
+        }
+        DWORD code{};
+        if (!GetExitCodeProcess(process, &code))
+            throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
+        return {RunEnd::Kind::Exited, code};
+    }
+    RunEnd Run(const fs::path &exe, std::wstring command, const fs::path &directory, const std::stop_token stop)
     {
         SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
         Handle output(CreateFileW((directory / L"stdout").c_str(), GENERIC_WRITE, FILE_SHARE_READ, &security,
@@ -129,18 +184,23 @@ namespace
         startup.StartupInfo.hStdError = errors.Get();
         startup.StartupInfo.hStdInput = input.Get();
         startup.lpAttributeList = attributes;
+        Handle job(CreateKillOnCloseJob());
         PROCESS_INFORMATION process{};
+        // Suspended until it is in the Job object, so not even its first instruction runs outside it.
         if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, TRUE,
-                            CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr, &startup.StartupInfo,
-                            &process))
+                            CREATE_NO_WINDOW | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr,
+                            &startup.StartupInfo, &process))
             throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
         Handle processHandle(process.hProcess), threadHandle(process.hThread);
-        if (WaitForSingleObject(processHandle.Get(), INFINITE) != WAIT_OBJECT_0)
+        if (!AssignProcessToJobObject(job.Get(), processHandle.Get()))
+        {
+            const auto error = GetLastError();
+            TerminateProcess(processHandle.Get(), 1);
+            throw std::system_error(static_cast<int>(error), std::system_category());
+        }
+        if (ResumeThread(threadHandle.Get()) == static_cast<DWORD>(-1))
             throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
-        DWORD code{};
-        if (!GetExitCodeProcess(processHandle.Get(), &code))
-            throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
-        return code;
+        return WaitForConverter(processHandle.Get(), job.Get(), stop);
     }
     std::string Utf8(const fs::path &path)
     {
@@ -202,6 +262,16 @@ struct EditorOsuImport::Session
     // Parallel to the scan's difficulties; a failed difficulty keeps an empty chart.
     std::vector<ConvertedOsuChart> charts;
     std::vector<std::string> labels;
+    std::stop_source cancel;
+    // The worker writes it and the owner thread reads it while the step runs.
+    std::mutex progressMutex;
+    OsuImportProgress progress;
+
+    void Report(const std::size_t done, const std::size_t total, std::wstring current)
+    {
+        const std::lock_guard lock(progressMutex);
+        progress = {done, total, std::move(current)};
+    }
 };
 
 namespace
@@ -223,7 +293,18 @@ namespace
             fs::create_directories(output);
             const auto command = Quote(exe.native()) + L" --input " + Quote(map.native()) + L" --output-dir " +
                                  Quote(output.native());
-            const auto code = Run(exe, command, work);
+            const auto end = Run(exe, command, work, session.cancel.get_token());
+            if (end.kind == RunEnd::Kind::Cancelled)
+            {
+                row.problem = "Cancelled.";
+                return row;
+            }
+            if (end.kind == RunEnd::Kind::TimedOut)
+            {
+                row.problem = "The converter did not finish within 10 minutes and was stopped.";
+                return row;
+            }
+            const auto code = end.code;
             if (code != 0)
             {
                 row.problem = ReadCapture(work / L"stderr");
@@ -261,8 +342,20 @@ namespace
                 return {false, "The folder holds no .osu file: " + Utf8(folder), {}};
             }
             OsuImportScan scan{true, {}, {}};
+            // Cancel is checked before every file and ends the converter that is running.
             for (const auto &map : maps)
+            {
+                session.Report(scan.difficulties.size(), maps.size(), map.filename().native());
+                if (session.cancel.stop_requested())
+                    break;
                 scan.difficulties.push_back(ConvertDifficulty(session, exe, map));
+            }
+            if (session.cancel.stop_requested())
+            {
+                work.Cancelled();
+                return {false, {}, {}, true};
+            }
+            session.Report(maps.size(), maps.size(), {});
             return scan;
         }
         catch (const std::exception &error)
@@ -271,12 +364,22 @@ namespace
             return {false, error.what(), {}};
         }
     }
-    EditorOsuImportResult Place(const EditorOsuImport::Session &session, const std::vector<std::size_t> &chosen)
+    EditorOsuImportResult Place(EditorOsuImport::Session &session, const std::vector<std::size_t> &chosen)
     {
         PhantomCore::BackgroundWork work("place converted charts");
         EditorOsuImportResult result{true, false, {}};
-        for (const auto index : chosen)
+        // Cancel is checked between difficulties, so a song folder is never left half copied.
+        for (std::size_t done = 0; done < chosen.size(); ++done)
         {
+            const auto index = chosen[done];
+            const auto label = index < session.labels.size() ? session.labels[index] : std::string{"?"};
+            const auto wideLabel = song_select::DecodeDisplayText(label);
+            session.Report(done, chosen.size(), wideLabel);
+            if (session.cancel.stop_requested())
+            {
+                result.cancelled = true;
+                break;
+            }
             try
             {
                 (void)PlaceConvertedOsuChart(session.songsRoot, session.charts.at(index));
@@ -285,11 +388,12 @@ namespace
             catch (const std::exception &error)
             {
                 result.success = false;
-                const auto label = index < session.labels.size() ? session.labels[index] : std::string{"?"};
                 result.message += label + ": " + error.what() + "\n";
             }
         }
-        if (!result.success)
+        if (result.cancelled)
+            work.Cancelled();
+        else if (!result.success)
             work.Failed();
         return result;
     }
@@ -321,7 +425,24 @@ std::optional<std::filesystem::path> SelectOsuFolder(const TextCatalog &texts)
 }
 
 EditorOsuImport::EditorOsuImport() = default;
-EditorOsuImport::~EditorOsuImport() = default;
+// The futures below wait for their workers when they are destroyed; cancelling first ends a running converter, so
+// that wait is one wait slice rather than the rest of a conversion (risk report item 9).
+EditorOsuImport::~EditorOsuImport()
+{
+    Cancel();
+}
+void EditorOsuImport::Cancel() noexcept
+{
+    if (session_)
+        static_cast<void>(session_->cancel.request_stop());
+}
+std::optional<OsuImportProgress> EditorOsuImport::Progress() const
+{
+    if (!Busy() || !session_)
+        return {};
+    const std::lock_guard lock(session_->progressMutex);
+    return session_->progress;
+}
 
 void EditorOsuImport::StartScan(std::filesystem::path folder, std::filesystem::path songsRoot)
 {
@@ -329,6 +450,7 @@ void EditorOsuImport::StartScan(std::filesystem::path folder, std::filesystem::p
         throw std::logic_error("An osu! import is already running.");
     session_ = std::make_shared<Session>();
     session_->songsRoot = std::move(songsRoot);
+    session_->Report(0, 0, {});
     scan_ = std::async(std::launch::async,
                        [session = session_, folder = std::move(folder)] { return Scan(*session, folder); });
 }
@@ -349,6 +471,7 @@ void EditorOsuImport::StartPlacement(std::vector<std::size_t> chosen)
 {
     if (Busy() || !session_)
         throw std::logic_error("An osu! import can place difficulties only after its scan finished.");
+    session_->Report(0, chosen.size(), {});
     placement_ = std::async(std::launch::async,
                             [session = session_, chosen = std::move(chosen)] { return Place(*session, chosen); });
 }

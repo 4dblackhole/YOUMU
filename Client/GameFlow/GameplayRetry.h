@@ -1,0 +1,52 @@
+#pragma once
+#include "App/GameDataPaths.h"
+#include "GameFlow/GameplayLaunchStore.h"
+#include "GameFlow/PlaySessionLoader.h"
+#include "GameFlow/YOUMUSceneIds.h"
+#include "GameScene/ResultScene/IResultRetry.h"
+#include "Records/LocalOffsetStore.h"
+#include "PhantomCore.h"
+#include <memory>
+#include <stdexcept>
+#include <utility>
+
+// Retry from the result screen (after a play or from a record) starts the play the way song select does:
+// PlaySessionLoader opens the chart on a worker and the play Scene is entered only with that validated
+// session (GameplayLaunchStore::SetValidated). A chart that no longer opens stays on the result screen.
+class GameplayRetry final : public IResultRetry
+{
+  public:
+    // The store is shared with the Scenes that read the next launch (see YOUMUGame::RegisterScenes).
+    GameplayRetry(std::shared_ptr<GameplayLaunchStore> store, GameplayLaunchRequest played)
+        : store_(std::move(store)), played_(std::move(played))
+    {
+        if (!store_)
+            throw std::invalid_argument("Retry requires a launch store.");
+    }
+
+    [[nodiscard]] Progress Advance(PhantomCore::SceneManager &scenes) override
+    {
+        if (!loader_.Busy())
+        {
+            // A retry owns a fresh session; the local offset may have changed during the attempt.
+            played_.localOffsetMs = LocalOffsetStore(LocalOffsetFilePath()).Get(played_.patternPath);
+            loader_.Start(played_);
+        }
+        auto loaded = loader_.Poll();
+        if (!loaded)
+            return {};
+        if (!loaded->Succeeded())
+            return {Progress::State::Failed,
+                    loaded->diagnostics.empty() ? std::string{} : loaded->diagnostics.front().message};
+        store_->SetValidated(played_, std::move(loaded->session));
+        if (!scenes.ChangeScene(RhythmTestSceneId))
+            throw std::runtime_error("Failed to retry the completed pattern.");
+        return {Progress::State::Entered, {}};
+    }
+    void Cancel() noexcept override { loader_.Cancel(); }
+
+  private:
+    std::shared_ptr<GameplayLaunchStore> store_;
+    GameplayLaunchRequest played_;
+    PlaySessionLoader loader_;
+};

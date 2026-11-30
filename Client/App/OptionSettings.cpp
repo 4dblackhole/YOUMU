@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 using namespace PhantomCore;
 
@@ -115,8 +116,8 @@ namespace
         const auto &graphics = values.graphics;
         return std::string("\r\n\r\n[Diagnostics]"
                            "\r\n; Read when the game starts. A comment needs a line of its own that starts with ; or #."
-                           "\r\n; An invalid value in this section makes the game ignore the whole file"
-                           " and use the defaults."
+                           "\r\n; An invalid value is replaced by its default; the file as it was read is kept"
+                           " as Option.ini.bad."
                            "\r\n; DeviceRemovedData: 0 off, 1 record the GPU's last finished work if the device is lost"
                            " (D3D12 DRED, a little slower). Default 0."
                            "\r\nDeviceRemovedData=") +
@@ -331,7 +332,9 @@ namespace
         });
     }
 
-    void Validate(const OptionValues &values)
+    // Every check of one value or of a value with its own group; the restart key against the play keys is apart,
+    // because a file may name a new restart key before the play keys that move out of its way.
+    void ValidateFields(const OptionValues &values)
     {
         if (!IsSupportedLanguage(values.language))
             throw std::runtime_error("Invalid language option.");
@@ -388,6 +391,11 @@ namespace
                     throw std::runtime_error("Invalid mode input keys.");
             }
         }
+    }
+
+    void ValidateRestartKey(const OptionValues &values)
+    {
+        const auto layouts = AvailableInputLayouts();
         // The restart key is held during play, so no play key of any installed mode may share it.
         if (IsReservedGameControlKey(values.restartKey))
             throw std::runtime_error("The restart key is reserved for another game control.");
@@ -399,6 +407,47 @@ namespace
             if (UsesKey(resolved, values.restartKey))
                 throw std::runtime_error("The restart key cannot also be a play key.");
         }
+    }
+
+    void Validate(const OptionValues &values)
+    {
+        ValidateFields(values);
+        ValidateRestartKey(values);
+    }
+
+    // The restart key and the play keys are checked together after the whole file: a clash gives the restart key
+    // its default first, then the play keys theirs.
+    void RepairRestartKey(OptionValues &values, std::vector<std::string> &problems)
+    {
+        try
+        {
+            ValidateRestartKey(values);
+            return;
+        }
+        catch (const std::exception &error)
+        {
+            problems.push_back(std::string("Controls.RestartKey: ") + error.what());
+        }
+        const auto defaults = DefaultValues();
+        values.restartKey = defaults.restartKey;
+        try
+        {
+            ValidateRestartKey(values);
+            return;
+        }
+        catch (const std::exception &)
+        {
+            values.modeKeys = defaults.modeKeys;
+        }
+    }
+
+    // Problems are joined on separate lines for the options panel and the log.
+    [[nodiscard]] std::string JoinProblems(const std::vector<std::string> &problems)
+    {
+        std::string text;
+        for (const auto &problem : problems)
+            text += (text.empty() ? "" : "\n") + problem;
+        return text;
     }
 
     void ReadValue(OptionValues &values, const std::string_view section,
@@ -507,6 +556,20 @@ namespace
 
 }
 
+namespace
+{
+    [[nodiscard]] bool FlushToDisk(const std::filesystem::path &path) noexcept
+    {
+        const HANDLE handle = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+                                          FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (handle == INVALID_HANDLE_VALUE)
+            return false;
+        const bool flushed = FlushFileBuffers(handle) != FALSE;
+        CloseHandle(handle);
+        return flushed;
+    }
+}
+
 std::string GraphicsAdapterSetting(const GraphicsDeviceDiagnosticsConfig &graphics)
 {
     if (graphics.adapter == GraphicsAdapterRequest::Warp)
@@ -548,11 +611,20 @@ bool OptionSettings::Load(std::string &error)
         }
         std::ifstream file(path_, std::ios::binary);
         if (!file) throw std::runtime_error("Unable to read Option.ini.");
+        // A value that cannot be used keeps its default and the rest of the file still counts (risk report
+        // item 11). The file as it was read is kept as Option.ini.bad before the next save replaces it.
+        std::vector<std::string> problems;
         std::string section, line;
         bool firstLine = true;
+        std::size_t lineNumber = 0;
         while (std::getline(file, line))
         {
-            if (line.size() > 8192) throw std::runtime_error("Option.ini line is too long.");
+            ++lineNumber;
+            if (line.size() > 8192)
+            {
+                problems.push_back("line " + std::to_string(lineNumber) + " is too long");
+                continue;
+            }
             std::string_view text = line;
             if (firstLine && text.starts_with("\xEF\xBB\xBF")) text.remove_prefix(3);
             firstLine = false;
@@ -565,16 +637,36 @@ bool OptionSettings::Load(std::string &error)
             }
             const auto separator = text.find('=');
             if (separator == std::string_view::npos)
-                throw std::runtime_error("Option.ini entry is missing '='.");
-            ReadValue(candidate, section, Trim(text.substr(0, separator)),
-                      Trim(text.substr(separator + 1)));
+            {
+                problems.push_back("line " + std::to_string(lineNumber) + " is missing '='");
+                continue;
+            }
+            const auto key = Trim(text.substr(0, separator));
+            const OptionValues before = candidate;
+            try
+            {
+                ReadValue(candidate, section, key, Trim(text.substr(separator + 1)));
+                ValidateFields(candidate);
+            }
+            catch (const std::exception &invalid)
+            {
+                candidate = before;
+                problems.push_back(section + "." + std::string(key) + ": " + invalid.what());
+            }
         }
-        if (!file.eof()) throw std::runtime_error("Unable to finish reading Option.ini.");
+        if (!file.eof())
+            problems.push_back("the rest of the file could not be read");
+        file.close();
+        RepairRestartKey(candidate, problems);
         Validate(candidate);
         values_ = std::move(candidate);
-        loadWarning_.clear();
+        loadWarning_ = JoinProblems(problems);
         ++revision_;
-        return true;
+        if (problems.empty())
+            return true;
+        KeepUnreadFile();
+        error = loadWarning_;
+        return false;
     }
     catch (const std::exception &exception)
     {
@@ -582,7 +674,25 @@ bool OptionSettings::Load(std::string &error)
         loadWarning_ = error;
         values_ = DefaultValues();
         ++revision_;
+        KeepUnreadFile();
         return false;
+    }
+}
+
+// The next save rewrites Option.ini from the values in use, so a file with values that could not be used is copied
+// to Option.ini.bad first: the user can still see or restore what was there. A failed copy only costs that copy.
+void OptionSettings::KeepUnreadFile() noexcept
+{
+    try
+    {
+        auto bad = path_;
+        bad += L".bad";
+        std::error_code ignored;
+        if (std::filesystem::exists(path_, ignored))
+            std::filesystem::copy_file(path_, bad, std::filesystem::copy_options::overwrite_existing, ignored);
+    }
+    catch (const std::exception &)
+    {
     }
 }
 
@@ -627,8 +737,10 @@ bool OptionSettings::Save(const OptionValues &values, std::string &error)
             }
         }
         file.close();
-        if (!file || !MoveFileExW(temporary.c_str(), path_.c_str(),
-                                 MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        // The new contents reach the disk before the rename publishes them, so a power cut leaves the old file or
+        // the new one, never an empty Option.ini.
+        if (!file || !FlushToDisk(temporary) ||
+            !MoveFileExW(temporary.c_str(), path_.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
             throw std::runtime_error("Unable to save Option.ini beside the executable.");
         values_ = std::move(candidate);
         loadWarning_.clear();

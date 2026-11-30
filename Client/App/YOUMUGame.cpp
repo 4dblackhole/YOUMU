@@ -3,6 +3,7 @@
 #include "App/AssetPaths.h"
 #include "Catalog/SongCatalog.h"
 #include "EditorScene/EditorScene.h"
+#include "GameFlow/GameplayRetry.h"
 #include "GameFlow/SongLibrary.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include "GameScene/YOUMULogoScene/YOUMULogoScene.h"
@@ -15,6 +16,7 @@
 #include "Diagnostics/GameDiagnostics.h"
 #include "Diagnostics/GameLog.h"
 #include "Diagnostics/GraphicsSwitches.h"
+#include "Diagnostics/StressDriver.h"
 #include "Records/LocalOffsetStore.h"
 #include "Records/PlayRecordStore.h"
 
@@ -102,6 +104,8 @@ YOUMUGame::YOUMUGame(const bool smokeTest, std::string initialSceneId, const boo
     GameplayLaunchRequest initialRequest;
     initialRequest.songsRoot = optionSettings_.SongsRoot();
     launchRequest_->Set(std::move(initialRequest));
+    if (launch_.stress != DiagnosticsLaunchOptions::StressRoutine::None)
+        stress_.emplace(launch_.stress, launch_.stressSeconds, launchRequest_, optionSettings_.SongsRoot());
     texts_.SetLanguage(optionSettings_.Values().language);
     // A run with a window tells the player where the record of a fatal error is; a hidden run shows nothing.
     if (diagnostics_ && !smokeTest_)
@@ -243,17 +247,10 @@ std::unique_ptr<GameScene> YOUMUGame::CreateResultScene()
     const bool realPlay = !smokeTest_ && !rhythmDebugMode_;
     if (realPlay && !recorded && launch.IsValid())
         display.recordDatabase = PlayRecordDatabasePath();
-    ResultScene::RetryHandler retry;
+    // A retry restores the played selection without retaining any note, timer or voice from the completed session.
+    std::unique_ptr<IResultRetry> retry;
     if (display.canRetry)
-        retry = [store = launchRequest_, snapshot = std::move(launch)](SceneManager &scenes) mutable
-        {
-            // A retry owns a fresh session; restore the played selection without
-            // retaining any note, timer or voice from the completed session. The local
-            // offset may have changed during the attempt, so read the stored one again.
-            snapshot.localOffsetMs = LocalOffsetStore(LocalOffsetFilePath()).Get(snapshot.patternPath);
-            store->Set(snapshot);
-            return scenes.ChangeScene(RhythmTestSceneId);
-        };
+        retry = std::make_unique<GameplayRetry>(launchRequest_, std::move(launch));
     return std::make_unique<ResultScene>(std::move(pendingResult_), ScreenVisuals(), texts_, std::move(display),
                                          std::move(retry));
 }
@@ -297,6 +294,8 @@ void YOUMUGame::OnClientUpdated(const UpdateContext &context)
     }
     RecordDiagnostics(context, measured);
     FailOnceForTest(context);
+    if (stress_)
+        stress_->Update(context, Scenes());
     performanceBand_.Update();
     volumeOverlay_.Update(context.input, context.deltaSeconds);
 }

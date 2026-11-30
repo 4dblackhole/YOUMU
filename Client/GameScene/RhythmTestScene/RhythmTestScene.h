@@ -36,6 +36,9 @@ class RhythmTestScene final : public PhantomCore::GameScene
     void Render(const PhantomCore::RenderContext &context) override;
     void OnResize(std::uint32_t width, std::uint32_t height) override;
     void Shutdown() noexcept override;
+    // The hidden stress route only (StressDriver): ends a started attempt the way Esc then Retire does, and the
+    // next Update shows the result. False while the attempt has not started yet.
+    bool RetireForStress(const PhantomCore::UpdateContext &context);
 
   private:
     void ShowResult(PhantomCore::SceneManager &scenes);
@@ -63,6 +66,7 @@ class RhythmTestScene final : public PhantomCore::GameScene
     void SavePauseChoice() noexcept;
     // Follows volume changes saved while playing (Alt+wheel); the attempt started with the launch request's.
     void FollowSavedVolumes();
+    void ReleasePreparedImages() noexcept;
     std::unique_ptr<IPlayResult> &pendingResult_;
     std::vector<std::unique_ptr<IHpGauge>> hpGauges_;
     std::unique_ptr<GameplaySessionController> controller_;

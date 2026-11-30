@@ -33,6 +33,16 @@ void MusicSelectView::OpenOsuImportPanel(std::wstring folder, std::vector<OsuImp
     inputRouter_.Reset(*canvas_);
     UpdateSearchInputVisibility();
 }
+void MusicSelectView::ShowOsuProgress(const std::wstring &folder, const OsuImportProgress &progress)
+{
+    const bool opening = !osuImportPanel_.ShowsProgress();
+    osuImportPanel_.ShowProgress(folder, progress);
+    if (!opening)
+        return;
+    SetSearchFocus(false);
+    inputRouter_.Reset(*canvas_);
+    UpdateSearchInputVisibility();
+}
 bool MusicSelectView::ProcessOsuImportPanel(const InputState &input)
 {
     if (!osuImportPanel_.IsVisible())

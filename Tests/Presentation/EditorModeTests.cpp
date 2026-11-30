@@ -8,6 +8,8 @@
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorMode.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorNoteInspector.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorTool.h"
+#include "GameFlow/GameplayLaunchStore.h"
+#include "GameScene/MusicSelectScene/Submodules/EditorDocumentLoader.h"
 #include "Parsing/ChartParser.h"
 #include "Presentation/BackgroundLayout.h"
 #include "Presentation/NativeInputFonts.h"
@@ -1455,6 +1457,48 @@ Dip: 1-3*u*(1-u)
     }
 
     // New difficulty: Metadata only until Create, which writes the pair and continues on it.
+    // Risk report item 2: song select opens the chart the way the editor will, on a worker, and keeps a chart that
+    // does not open instead of letting the editor Scene throw. A chart with no notes still opens (play rejects it).
+    void TestEditorDocumentLoader()
+    {
+        namespace fs = std::filesystem;
+        const ScopedTestFolder fixture(fs::temp_directory_path() / L"youmu-editor-loader", L"open");
+        const auto broken = fixture.Path() / L"broken.ymp";
+        const auto empty = fixture.Path() / L"empty.ymp";
+        std::ofstream(broken, std::ios::binary) << "[Metadata]\nBase BPM: 120\n[Difficulty]\nMode: Mania\n";
+        std::ofstream(empty, std::ios::binary) << "[Metadata]\nBase BPM: 120\n[Difficulty]\nMode: Taiko\n";
+        const auto open = [](const fs::path &path)
+        {
+            GameplayLaunchRequest request;
+            request.patternPath = path;
+            request.mode = "Taiko";
+            EditorDocumentLoader loader;
+            loader.Start(request);
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+            std::optional<EditorDocumentLoader::Result> result;
+            while (!result && std::chrono::steady_clock::now() < deadline)
+            {
+                result = loader.Poll();
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            }
+            Check(result.has_value(), "The editor chart load finishes on its worker.");
+            return std::move(*result);
+        };
+        const auto failed = open(broken);
+        Check(!failed.document && !failed.error.empty(), "A chart the editor cannot open returns its error.");
+        const auto opened = open(empty);
+        Check(opened.document && opened.error.empty(), "A chart with no notes opens in the editor.");
+        auto store = std::make_shared<GameplayLaunchStore>();
+        GameplayLaunchRequest request;
+        request.patternPath = empty;
+        request.mode = "Taiko";
+        store->SetValidatedDocument(request, std::make_unique<ChartEditor>(PatternDocument{}));
+        EditorWorkspace workspace(store->Snapshot(), nullptr, store->TakeValidatedDocument());
+        workspace.Initialize();
+        Check(!store->TakeValidatedDocument() && workspace.Document().Notes().empty(),
+              "The editor takes the document song select opened instead of parsing the chart again.");
+    }
+
     void TestNewDifficultyDraft()
     {
         namespace fs = std::filesystem;
@@ -1759,6 +1803,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestSeekAndEffectEdits();
     TestInspectorMusicalTiming();
     TestRealtimeIgnoresScrollEffects();
+    TestEditorDocumentLoader();
     TestNewDifficultyDraft();
     auto mode = std::make_unique<ProbeMode>();
     auto *probe = mode.get();

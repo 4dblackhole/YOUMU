@@ -38,8 +38,8 @@ namespace
 
 ResultScene::ResultScene(std::unique_ptr<IPlayResult> result,
                          ScreenVisual2DManager &visuals, TextCatalog &texts,
-                         ResultViewContext context, RetryHandler retry)
-    : result_(std::move(result)), retry_(std::move(retry)), visuals_(visuals), texts_(texts)
+                         ResultViewContext context, std::unique_ptr<IResultRetry> retry)
+    : result_(std::move(result)), retry_(std::move(retry)), visuals_(visuals), texts_(texts), retryError_(visuals)
 {
     if (!result_)
         throw std::invalid_argument("Result Scene requires a play result.");
@@ -83,6 +83,10 @@ void ResultScene::BeginScene()
 }
 void ResultScene::EndScene() noexcept
 {
+    if (retry_)
+        retry_->Cancel();
+    retrying_ = false;
+    retryError_.Hide();
     view_->SetVisible(false);
     static_cast<void>(recordStatusCanvas_.SetVisible(false));
 }
@@ -149,11 +153,40 @@ void ResultScene::Update(const UpdateContext &context, SceneManager &scenes)
         return;
     }
     UpdateRecordStatus();
+    if (AdvanceRetry(scenes, context.deltaSeconds))
+        return;
     const auto action = view_->Update(context.input, context.deltaSeconds);
-    if (action == ResultAction::Retry && (!retry_ || !retry_(scenes)))
-        throw std::runtime_error("Failed to retry the completed pattern.");
+    if (action == ResultAction::Retry && retry_)
+    {
+        retryError_.Hide();
+        retrying_ = true;
+        static_cast<void>(AdvanceRetry(scenes, 0.0));
+        return;
+    }
     if (action == ResultAction::Back && !scenes.ChangeScene(LobbySceneId))
         throw std::runtime_error("Failed to return from Result to song select.");
+}
+bool ResultScene::AdvanceRetry(SceneManager &scenes, const double deltaSeconds)
+{
+    if (!retrying_)
+        return false;
+    const auto progress = retry_->Advance(scenes);
+    switch (progress.state)
+    {
+    case IResultRetry::Progress::State::Loading:
+        // The result keeps animating but takes no input while the chart opens.
+        static_cast<void>(view_->Update(InputState{}, deltaSeconds));
+        return true;
+    case IResultRetry::Progress::State::Entered:
+        retrying_ = false;
+        return true;
+    case IResultRetry::Progress::State::Failed:
+        break;
+    }
+    retrying_ = false;
+    retryError_.Present({std::wstring(texts_.Get("Result.retryFailed")), {}, DecodeError(progress.error)}, width_,
+                        height_);
+    return false;
 }
 void ResultScene::Render(const RenderContext &)
 {
@@ -163,6 +196,7 @@ void ResultScene::OnResize(std::uint32_t width, std::uint32_t height)
     width_ = width;
     height_ = height;
     recordAlertInput_.InvalidateHitTest();
+    retryError_.OnResize(width, height);
     view_->OnResize(width, height);
 }
 void ResultScene::Shutdown() noexcept
@@ -170,6 +204,9 @@ void ResultScene::Shutdown() noexcept
     if (auto *canvas = recordStatusCanvas_.Get())
         recordAlertInput_.Reset(*canvas);
     recordAlert_.Shutdown();
+    if (retry_)
+        retry_->Cancel();
+    retryError_.Shutdown();
     recordStatus_ = nullptr;
     recordStatusCanvas_.Reset();
     view_->Shutdown();
