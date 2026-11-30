@@ -69,11 +69,20 @@ namespace
         text.SetText(value);
     }
 
-    [[nodiscard]] bool SameSong(const TitlePlayerDisplay &left, const TitlePlayerDisplay &right)
+    [[nodiscard]] bool SameSong(const std::optional<TitlePlayerSong> &left, const std::optional<TitlePlayerSong> &right)
     {
-        if (left.hasSong != right.hasSong)
+        if (left.has_value() != right.has_value())
             return false;
-        return left.title == right.title && left.artist == right.artist;
+        if (!left)
+            return true;
+        return left->title == right->title && left->artist == right->artist;
+    }
+
+    // No song has no album art.
+    [[nodiscard]] bool SameArtwork(const std::optional<TitlePlayerSong> &left, const std::optional<TitlePlayerSong> &right)
+    {
+        const std::filesystem::path none;
+        return (left ? left->artwork : none) == (right ? right->artwork : none);
     }
 
     void SetIconAlpha(Visual2DNode &icon, const Color color, const bool enabled)
@@ -197,19 +206,19 @@ void TitlePlayerView::Layout(const Size board)
 
 void TitlePlayerView::SetDisplay(const TitlePlayerDisplay &display)
 {
-    const bool songChanged = !SameSong(display, display_);
-    const bool artworkChanged = display.artwork != display_.artwork;
-    const bool playingChanged = display.playing != display_.playing;
+    const bool songChanged = !SameSong(display.song, display_.song);
+    const bool artworkChanged = !SameArtwork(display.song, display_.song);
+    const bool playingChanged = display.playback.playing != display_.playback.playing;
     display_ = display;
-    if (!display_.hasSong)
+    if (!display_.song)
         seekDrag_.reset();
     if (songChanged)
         ApplySong();
     // Song select releases backgrounds it no longer keeps; a released album art registers again.
     if (artworkChanged || songChanged || ArtworkReleased())
-        ApplyArtwork(display_.hasSong ? display_.artwork : std::filesystem::path{});
+        ApplyArtwork(display_.song ? display_.song->artwork : std::filesystem::path{});
     if ((playingChanged || songChanged) && playIcon_ != nullptr)
-        RequireComponent<SpriteVisualComponent>(*playIcon_).SetImage(display_.playing ? pauseImage_ : playImage_);
+        RequireComponent<SpriteVisualComponent>(*playIcon_).SetImage(display_.playback.playing ? pauseImage_ : playImage_);
     ApplyProgress();
 }
 
@@ -218,9 +227,9 @@ void TitlePlayerView::ApplySong()
     if (titleLabel_ == nullptr)
         return;
     // Without a song the art is an empty box, the text is blank and the controls are off.
-    const bool enabled = display_.hasSong;
-    SetCaption(*titleLabel_, enabled ? display_.title : std::wstring{});
-    SetCaption(*artistLabel_, enabled ? display_.artist : std::wstring{});
+    const bool enabled = display_.song.has_value();
+    SetCaption(*titleLabel_, enabled ? display_.song->title : std::wstring{});
+    SetCaption(*artistLabel_, enabled ? display_.song->artist : std::wstring{});
     musicIcon_->SetVisible(enabled);
     RequireComponent<SpriteVisualComponent>(*musicIcon_).SetTint(ui_colors::sky::Accent);
     for (auto *node : {playButton_, stopButton_, nextButton_, seekTrack_})
@@ -228,7 +237,7 @@ void TitlePlayerView::ApplySong()
     SetIconAlpha(*playIcon_, ui_colors::White, enabled);
     SetIconAlpha(*stopIcon_, ui_colors::theme::InkSoft, enabled);
     SetIconAlpha(*nextIcon_, ui_colors::theme::InkSoft, enabled);
-    RequireComponent<SpriteVisualComponent>(*playIcon_).SetImage(display_.playing ? pauseImage_ : playImage_);
+    RequireComponent<SpriteVisualComponent>(*playIcon_).SetImage(display_.playback.playing ? pauseImage_ : playImage_);
 }
 
 bool TitlePlayerView::ArtworkReleased() const noexcept
@@ -290,10 +299,11 @@ void TitlePlayerView::ApplyProgress()
 {
     if (seekFill_ == nullptr)
         return;
-    const auto duration = display_.hasSong ? display_.durationMicroseconds.value_or(0) : 0;
+    const bool hasSong = display_.song.has_value();
+    const auto duration = hasSong ? display_.playback.durationMicroseconds.value_or(0) : 0;
     const auto shown = seekDrag_ && duration > 0
                            ? static_cast<std::uint64_t>(static_cast<double>(*seekDrag_) * static_cast<double>(duration))
-                           : display_.positionMicroseconds;
+                           : display_.playback.positionMicroseconds;
     const float ratio = duration > 0 ? std::clamp(static_cast<float>(static_cast<double>(shown) / static_cast<double>(duration)), 0.0F, 1.0F)
                                      : 0.0F;
     const float fillWidth = SeekBounds.width * ratio;
@@ -305,14 +315,14 @@ void TitlePlayerView::ApplyProgress()
         seekFill_->SetBounds(TopLeft({left, SeekBounds.y + SeekFillTop, fillWidth, SeekFillHeight}, boardHeight_));
         RequireComponent<SpriteVisualComponent>(*seekFill_).SetUvTransform({ratio, 1.0F}, {0.0F, 0.0F});
     }
-    seekKnob_->SetVisible(display_.hasSong && duration > 0);
+    seekKnob_->SetVisible(hasSong && duration > 0);
     seekKnob_->SetBounds(TopLeft({left + fillWidth - SeekKnobSize.width * 0.5F, SeekBounds.y + SeekKnobTop,
                                   SeekKnobSize.width, SeekKnobSize.height},
                                  boardHeight_));
 
-    auto elapsed = display_.hasSong ? FormatPlayerTime(shown) : std::wstring{};
-    auto length = display_.hasSong && duration > 0 ? FormatPlayerTime(duration) : std::wstring{};
-    if (display_.hasSong && duration == 0)
+    auto elapsed = hasSong ? FormatPlayerTime(shown) : std::wstring{};
+    auto length = hasSong && duration > 0 ? FormatPlayerTime(duration) : std::wstring{};
+    if (hasSong && duration == 0)
         length = L"-:--";
     if (elapsed != elapsedText_)
     {
@@ -328,7 +338,7 @@ void TitlePlayerView::ApplyProgress()
 
 std::optional<TitlePlayerRequest> TitlePlayerView::ProcessAction(const Action &action) const
 {
-    if (action.type != ActionType::Clicked || !display_.hasSong || playButton_ == nullptr)
+    if (action.type != ActionType::Clicked || !display_.song || playButton_ == nullptr)
         return std::nullopt;
     if (action.source == playButton_->Id())
         return TitlePlayerRequest{TitlePlayerAction::TogglePlay};
@@ -343,7 +353,7 @@ std::optional<TitlePlayerRequest> TitlePlayerView::ProcessSeekPointer(const Inpu
                                                                       const std::optional<Point> canvasPointer,
                                                                       const NodeId hovered)
 {
-    const bool seekable = display_.hasSong && display_.durationMicroseconds.value_or(0) > 0;
+    const bool seekable = display_.song && display_.playback.durationMicroseconds.value_or(0) > 0;
     if (!seekable || seekTrack_ == nullptr)
     {
         CancelSeek();

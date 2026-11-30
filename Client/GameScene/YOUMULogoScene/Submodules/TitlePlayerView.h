@@ -5,16 +5,28 @@
 #include <optional>
 #include <string>
 
-// What the title player shows for the shared song library's current song.
-struct TitlePlayerDisplay
+// The song the title player shows; it changes only when the library focuses another song or chart.
+struct TitlePlayerSong
 {
-    bool hasSong{};
     std::wstring title;
     std::wstring artist;
     std::filesystem::path artwork;
+};
+
+// Where the current song is; it changes every frame while it plays.
+struct TitlePlayerPlayback
+{
     bool playing{};
     std::uint64_t positionMicroseconds{};
     std::optional<std::uint64_t> durationMicroseconds;
+};
+
+// What the title player shows for the shared song library's current song. Without a song the playback
+// stays at its defaults.
+struct TitlePlayerDisplay
+{
+    std::optional<TitlePlayerSong> song;
+    TitlePlayerPlayback playback;
 };
 
 enum class TitlePlayerAction : std::uint8_t
@@ -51,7 +63,7 @@ class TitlePlayerView final
                                                                        std::optional<PhantomCore::Point> canvasPointer,
                                                                        PhantomCore::NodeId hovered);
     void CancelSeek() noexcept;
-    [[nodiscard]] bool HasSong() const noexcept { return display_.hasSong; }
+    [[nodiscard]] bool HasSong() const noexcept { return display_.song.has_value(); }
     // The transport buttons, for their tooltips.
     [[nodiscard]] const PhantomCore::Visual2DNode *PlayButton() const noexcept { return playButton_; }
     [[nodiscard]] const PhantomCore::Visual2DNode *StopButton() const noexcept { return stopButton_; }
