@@ -3,6 +3,7 @@
 #include "PhantomCore.h"
 #include "Texts/TextCatalog.h"
 #include "App/OptionSettings.h"
+#include "Submodules/LogoView.h"
 
 #include <array>
 #include <cstddef>
@@ -13,7 +14,6 @@
 // centered at every viewport aspect ratio, while one Canvas tree owns the
 // mouse/keyboard menu, its movable selection cursor and the music player.
 // The player plays the song library the game song select shares.
-class LogoView;
 class SongLibrary;
 struct TitlePlayerRequest;
 class YOUMULogoScene final : public PhantomCore::GameScene
@@ -43,7 +43,7 @@ class YOUMULogoScene final : public PhantomCore::GameScene
     // The title player shows the song in the chosen notation. Borrowed from YOUMUGame, which outlives its
     // Scenes: the engine's Shutdown destroys them before it.
     OptionSettings &options_;
-    std::unique_ptr<LogoView> view_;
+    LogoView view_;
     // Game Start hands the song to song select; every other exit silences it.
     bool keepPlaybackOnExit_{};
 };
