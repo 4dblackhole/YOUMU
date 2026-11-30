@@ -104,11 +104,6 @@ void SongFavoritesPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &t
     Text(*next_, L"↓");
     ApplyButtonStyle(*apply_, AccentBlue, AccentHover, PureWhite);
     overlay_->SetVisible(false);
-    picker_ = [this](const bool save, const std::wstring &suggestedName)
-    {
-        const auto title = std::wstring{texts_->Get(save ? "Favorites.export" : "Favorites.import")};
-        return ShowCollectionFileDialog(save, suggestedName, title, std::wstring{texts_->Get("Favorites.fileType")});
-    };
     RefreshTexts();
     Layout();
 }
@@ -276,9 +271,17 @@ void SongFavoritesPanel::ShowSelected()
     if (index < first_) first_ = index;
     else if (index >= first_ + Rows) first_ = index + 1 - Rows;
 }
+std::optional<std::filesystem::path> SongFavoritesPanel::PickFile(const bool save,
+                                                                  const std::wstring &suggestedName) const
+{
+    if (picker_)
+        return picker_(save, suggestedName);
+    const auto title = std::wstring{texts_->Get(save ? "Favorites.export" : "Favorites.import")};
+    return ShowCollectionFileDialog(save, suggestedName, title, std::wstring{texts_->Get("Favorites.fileType")});
+}
 void SongFavoritesPanel::ImportCollection()
 {
-    const auto path = picker_ ? picker_(false, L"") : std::nullopt;
+    const auto path = PickFile(false, L"");
     discardKeys_ = waitRelease_ = true;
     if (!path) return;
     auto collection = SongFavorites::ReadCollectionFile(*path);
@@ -297,7 +300,7 @@ void SongFavoritesPanel::ExportCollection()
 {
     const auto *folder = draft_.Find(selected_);
     if (!folder) return;
-    const auto path = picker_ ? picker_(true, SongFavorites::CollectionFileStem(folder->name) + L".json") : std::nullopt;
+    const auto path = PickFile(true, SongFavorites::CollectionFileStem(folder->name) + L".json");
     discardKeys_ = waitRelease_ = true;
     if (!path) return;
     SongFavorites::WriteCollectionFile(*path, *folder);

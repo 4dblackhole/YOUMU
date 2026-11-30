@@ -356,12 +356,17 @@ void SongFavorites::MoveLegacyFile()
         for (const auto &key : legacy.patternPaths)
         {
             // A chart that is gone has no hash; favorites.v1.json still lists it.
+            const auto chart = WidePath(key);
+            std::error_code unreadable;
+            if (!std::filesystem::exists(chart, unreadable))
+                continue;
             try
             {
-                collection.charts.emplace(ChartFileHash(WidePath(key)), SongCollectionChart{});
+                collection.charts.emplace(ChartFileHash(chart), SongCollectionChart{});
             }
             catch (const std::exception &)
             {
+                // Removed or unreadable after the check: skipped like a missing chart.
             }
         }
         candidate.Merge(std::move(collection));
@@ -422,9 +427,14 @@ bool SongFavorites::Load(std::string &error)
 bool SongFavorites::Save(SongFavoritesValues candidate, std::string &error)
 {
     error.clear();
+    // Collections that did not load are never overwritten; the load warning says why.
+    if (blocked_)
+    {
+        error = loadWarning_;
+        return false;
+    }
     try
     {
-        if (blocked_) throw std::runtime_error(loadWarning_);
         ValidateSongFavorites(candidate);
         if (directory_.empty())
         {
