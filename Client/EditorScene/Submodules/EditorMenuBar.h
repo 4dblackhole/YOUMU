@@ -73,7 +73,8 @@ class EditorMenuBar final
     EditorMenuDocument document_;
     float width_{1280};
     Menu open_{Menu::None};
-    int selected_{-1}, hovered_{-1};
+    // The row keyboard selection and the pointer mark in the open menu; none while nothing is marked.
+    std::optional<std::size_t> selected_, hovered_;
     bool hoverFile_{}, hoverEdit_{}, labelsInitialized_{}, dirty_{};
     std::uint64_t textRevision_{};
 };
