@@ -93,6 +93,8 @@ class UiTooltip final
     // The key chips of the shown hint in order, with the separators between them.
     std::vector<std::wstring> keyTexts_;
     std::vector<std::wstring> separatorTexts_;
+    // Layout's widths of those, kept so a shown hint lays out every frame without allocating.
+    std::vector<float> chipWidths_, separatorWidths_;
     std::map<PhantomCore::NodeId, TooltipText> hints_;
     // Hinted lines that take no pointer themselves (SetLine).
     std::set<PhantomCore::NodeId> lines_;

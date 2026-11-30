@@ -28,10 +28,8 @@ namespace
 
 OptionsPanel::OptionsPanel(TextCatalog &texts, OptionSettings &options, ScreenVisual2DManager *visuals)
     // The categories see the panel only as OptionsContext, a private base converted here inside the class.
-    : categories_{std::make_unique<OptionsGeneral>(static_cast<OptionsContext &>(*this)),
-                  std::make_unique<OptionsDisplay>(static_cast<OptionsContext &>(*this)),
-                  std::make_unique<OptionsAudio>(static_cast<OptionsContext &>(*this)),
-                  std::make_unique<OptionsInput>(static_cast<OptionsContext &>(*this))},
+    : generalSection_(static_cast<OptionsContext &>(*this)), displaySection_(static_cast<OptionsContext &>(*this)),
+      audioSection_(static_cast<OptionsContext &>(*this)), inputSection_(static_cast<OptionsContext &>(*this)),
       texts_(texts), options_(options), visuals_(visuals)
 {
 }
@@ -260,7 +258,7 @@ OptionsCategory *OptionsPanel::ModalCategory() const noexcept
     const auto shown = std::ranges::find_if(categories_, [](const auto &category) {
         return category->VisibleModal() != nullptr;
     });
-    return shown == categories_.end() ? nullptr : shown->get();
+    return shown == categories_.end() ? nullptr : *shown;
 }
 
 bool OptionsPanel::HandleKey(std::uint16_t virtualKey, Visual2DInputRouter &inputRouter)

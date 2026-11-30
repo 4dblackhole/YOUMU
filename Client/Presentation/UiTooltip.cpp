@@ -372,17 +372,18 @@ void UiTooltip::Layout()
     const bool hasLabel = label_->IsVisible(), hasNote = note_->IsVisible();
     const float labelWidth = hasLabel ? TextWidth(*label_, textSize_) : 0.0F;
     const float noteWidth = hasNote ? TextWidth(*note_, textSize_) : 0.0F;
-    std::vector<float> chipWidths(keyTexts_.size()), separatorWidths(separatorTexts_.size());
+    chipWidths_.assign(keyTexts_.size(), 0.0F);
+    separatorWidths_.assign(separatorTexts_.size(), 0.0F);
     float keysWidth = 0;
     for (std::size_t i = 0; i < keyTexts_.size(); ++i)
     {
-        chipWidths[i] = std::max(ChipMinWidth, TextWidth(*chips_[i].text, ChipSize) + ChipPadding * 2);
-        keysWidth += chipWidths[i];
+        chipWidths_[i] = std::max(ChipMinWidth, TextWidth(*chips_[i].text, ChipSize) + ChipPadding * 2);
+        keysWidth += chipWidths_[i];
     }
     for (std::size_t i = 0; i < separatorTexts_.size(); ++i)
     {
-        separatorWidths[i] = separatorTexts_[i] == L"/" ? 14.0F : 8.0F;
-        keysWidth += separatorWidths[i];
+        separatorWidths_[i] = separatorTexts_[i] == L"/" ? 14.0F : 8.0F;
+        keysWidth += separatorWidths_[i];
     }
     float contentWidth = labelWidth;
     if (hasNote)
@@ -415,14 +416,14 @@ void UiTooltip::Layout()
     for (std::size_t i = 0; i < keyTexts_.size(); ++i)
     {
         auto &chip = chips_[i];
-        chip.plate->SetBounds({x, bottom + PaddingY, chipWidths[i], ChipHeight});
-        chip.line->SetBounds({0, 0, chipWidths[i], 2});
-        chip.text->SetBounds({0, 0, chipWidths[i], ChipHeight});
-        x += chipWidths[i];
+        chip.plate->SetBounds({x, bottom + PaddingY, chipWidths_[i], ChipHeight});
+        chip.line->SetBounds({0, 0, chipWidths_[i], 2});
+        chip.text->SetBounds({0, 0, chipWidths_[i], ChipHeight});
+        x += chipWidths_[i];
         if (i < separatorTexts_.size())
         {
-            separators_[i]->SetBounds({x, bottom, separatorWidths[i], height});
-            x += separatorWidths[i];
+            separators_[i]->SetBounds({x, bottom, separatorWidths_[i], height});
+            x += separatorWidths_[i];
         }
     }
 }
