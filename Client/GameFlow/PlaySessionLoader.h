@@ -10,13 +10,15 @@
 class PlaySessionLoader final
 {
   public:
+    // The workers belong to the game client, which outlives every loader (see ChartLoadWorkers).
+    explicit PlaySessionLoader(ChartLoadWorkers &workers) noexcept : workers_(workers) {}
     bool Busy() const noexcept { return job_.Busy(); }
     void Cancel() noexcept { job_.Cancel(); }
     void Start(GameplayLaunchRequest request)
     {
         if (Busy())
             throw std::logic_error("A pattern load is already in progress.");
-        job_ = StartChartLoad([request = std::move(request)](std::stop_token stop)
+        job_ = StartChartLoad(workers_, [request = std::move(request)](std::stop_token stop)
         {
             PhantomCore::BackgroundWork work("load chart");
             try
@@ -62,5 +64,6 @@ class PlaySessionLoader final
         work.Cancelled();
         return ModeLoadResult::Cancelled();
     }
+    ChartLoadWorkers &workers_;
     ChartLoadJob<ModeLoadResult> job_;
 };

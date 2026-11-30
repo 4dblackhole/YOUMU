@@ -9,14 +9,27 @@
 #include <type_traits>
 #include <utility>
 
-// Process-owned workers execute copied paths/domain data. Callers poll and
-// cancel on their owner thread; work must not capture Scene/engine observers.
-void EnqueueChartLoad(std::stop_token cancellation,
-                      std::function<void(std::stop_token)> operation);
+// Two worker threads for chart, catalog and editor document loads. The game client (YOUMUGame) owns one for the
+// process as a value member and lends it to the Scenes and loaders it creates; they never outlive it. Work runs on
+// copied paths and domain data and must not capture Scene or engine observers. Destruction stops the threads:
+// queued work that has not started is dropped (its job reads as cancelled), running work sees its stop token.
+class ChartLoadWorkers final
+{
+public:
+    ChartLoadWorkers();
+    ~ChartLoadWorkers();
+    ChartLoadWorkers(const ChartLoadWorkers&) = delete;
+    ChartLoadWorkers& operator=(const ChartLoadWorkers&) = delete;
+    void Enqueue(std::stop_token cancellation, std::function<void(std::stop_token)> operation);
+
+private:
+    struct State;
+    std::unique_ptr<State> state_;
+};
 
 template<class Result> class ChartLoadJob;
 template<class Work>
-auto StartChartLoad(Work work) -> ChartLoadJob<std::invoke_result_t<Work&, std::stop_token>>;
+auto StartChartLoad(ChartLoadWorkers& workers, Work work) -> ChartLoadJob<std::invoke_result_t<Work&, std::stop_token>>;
 
 template<class Result> class ChartLoadJob final
 {
@@ -58,7 +71,7 @@ public:
 
 private:
     template<class Work>
-    friend auto StartChartLoad(Work work)
+    friend auto StartChartLoad(ChartLoadWorkers& workers, Work work)
         -> ChartLoadJob<std::invoke_result_t<Work&, std::stop_token>>;
 
     ChartLoadJob(std::stop_source cancellation, std::future<Result> result) noexcept
@@ -69,7 +82,7 @@ private:
 };
 
 template<class Work>
-auto StartChartLoad(Work work) -> ChartLoadJob<std::invoke_result_t<Work&, std::stop_token>>
+auto StartChartLoad(ChartLoadWorkers& workers, Work work) -> ChartLoadJob<std::invoke_result_t<Work&, std::stop_token>>
 {
     using Result = std::invoke_result_t<Work&, std::stop_token>;
     static_assert(!std::is_void_v<Result> && !std::is_reference_v<Result>,
@@ -78,7 +91,7 @@ auto StartChartLoad(Work work) -> ChartLoadJob<std::invoke_result_t<Work&, std::
     auto result = task->get_future();
     std::stop_source cancellation;
     const auto token = cancellation.get_token();
-    EnqueueChartLoad(token, [task, cancellation](std::stop_token workerStop) mutable
+    workers.Enqueue(token, [task, cancellation](std::stop_token workerStop) mutable
     {
         std::stop_callback stopWithWorker(workerStop, [cancellation]() mutable noexcept
         {

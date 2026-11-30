@@ -5,14 +5,16 @@
 #include "Texts/TextCatalog.h"
 #include <memory>
 
+class AudioAnalysisWorker;
 class EditorWorkspace;
 class EditorView;
 
 class EditorScene final : public PhantomCore::GameScene
 {
   public:
+    // analysis: the game client's audio analysis worker (it outlives every Scene).
     EditorScene(PhantomCore::ScreenVisual2DManager &visuals,
-                std::shared_ptr<GameplayLaunchStore> request,
+                std::shared_ptr<GameplayLaunchStore> request, AudioAnalysisWorker &analysis,
                 TextCatalog &texts, const OptionSettings *options = nullptr);
     ~EditorScene() override;
     void Initialize(const PhantomCore::EngineServices &services) override;
@@ -25,6 +27,7 @@ class EditorScene final : public PhantomCore::GameScene
 
   private:
     std::unique_ptr<EditorWorkspace> workspace_;
+    AudioAnalysisWorker &analysis_;
     std::unique_ptr<EditorView> view_;
     // Volume changes saved while editing (Alt+wheel) reach the playback; it started with the launch request's.
     const OptionSettings *options_{};
