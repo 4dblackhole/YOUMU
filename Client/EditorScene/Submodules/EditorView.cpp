@@ -273,9 +273,10 @@ void EditorView::DrawSwitch(Rect row, std::wstring caption, bool on, std::functi
 
 void EditorView::Field(Rect r, const wchar_t *label, std::string &value)
 {
-    InputField(r, label, Wide(value), [this, &value](const std::string &typed) {
+    InputField(r, label, Wide(value), [this, &value](const std::string &typed) -> std::optional<std::string> {
         value = typed;
         state_.RequestRebuild();
+        return std::nullopt;
     }, true);
 }
 
@@ -293,7 +294,7 @@ TextInputBounds EditorView::ScreenBounds(Rect r) const noexcept
 }
 
 void EditorView::InputField(Rect r, std::wstring label, std::wstring text, EditorTextFields::Commit commit, bool number,
-                            bool showLabel, EditorTextFields::Commit typing)
+                            bool showLabel, EditorTextFields::Typing typing)
 {
     if (showLabel && !label.empty())
         Label({r.x, r.y - 18, r.width, 16}, label, {12, ui_colors::theme::Caption, TextAlignment::Leading, 600});
@@ -315,7 +316,12 @@ void EditorView::InputField(Rect r, std::wstring label, std::wstring text, Edito
     Control(r, [this, label, text, commit] {
         if (auto edited = EditText(label, Utf8(text), Texts()))
         {
-            commit(*edited);
+            // A click's action is the last step of its Update, so a rejection is shown as Update shows a throw.
+            if (auto rejected = commit(*edited))
+            {
+                state_.SetStatus(std::move(*rejected));
+                return;
+            }
             state_.RequestRebuild();
         }
     });

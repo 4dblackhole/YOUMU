@@ -316,9 +316,10 @@ void EffectChannel::DrawExcludeChips(Rect row)
     // Other divisors as quarter note ÷ n, separated by |.
     const Rect custom{x, row.y + 18, row.x + row.width - x, 28};
     InputField(custom, std::wstring(texts_.Get("Editor.exclude")), Wide(state_.effectForm.excluded),
-               [this](const std::string &typed) {
+               [this](const std::string &typed) -> std::optional<std::string> {
                    state_.effectForm.excluded = typed;
                    state_.RequestRebuild();
+                   return std::nullopt;
                },
                true, false);
 }
