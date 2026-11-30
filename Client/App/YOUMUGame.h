@@ -6,12 +6,14 @@
 #include "Texts/TextCatalog.h"
 #include "App/OptionSettings.h"
 #include "Diagnostics/LaunchDiagnostics.h"
+#include "Diagnostics/StressDriver.h"
 #include "Mode/Results/IPlayResult.h"
 #include "Presentation/PerformanceBand.h"
 #include "Presentation/VolumeOverlay.h"
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 class SongLibrary;
@@ -66,6 +68,8 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     std::uint64_t lastPerformanceMeasurementIndex_{};
     GameDiagnostics *diagnostics_{}; // Owned by wWinMain; null when nothing is recorded.
     DiagnosticsLaunchOptions launch_;
+    // Only a --stress=... run has one (hidden test route).
+    std::optional<StressDriver> stress_;
     std::string loggedScene_;
     bool failedForTest_{};
 };
