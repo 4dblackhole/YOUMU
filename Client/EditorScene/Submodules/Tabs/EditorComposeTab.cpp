@@ -25,7 +25,8 @@ namespace
 
 void EditorComposeTab::Build()
 {
-    const bool realtime = state_.Score().realtime && !state_.Score().preview;
+    const auto view = state_.Score().View();
+    const bool realtime = view == ComposeView::Realtime;
     if (realtime)
     {
         DrawHeads();
@@ -41,7 +42,7 @@ void EditorComposeTab::Build()
         Box({areas.judgeX - 1, layout::TrackTop, 2, layout::ChannelsBottom - layout::TrackTop}, theme::Sun);
         Box({areas.judgeX - 4, layout::TrackTop, 8, 4}, theme::Sun);
     }
-    if (state_.Mode().HasPendingPlacement() && !state_.Score().preview)
+    if (state_.Mode().HasPendingPlacement() && view != ComposeView::Preview)
         Label({layout::HeadWidth + 12, layout::FooterTop - 30, ContentRight() - layout::HeadWidth - 24, 24},
               std::wstring(Texts().finishLongNote), {13, theme::Brand, TextAlignment::Leading, 700});
     DrawPanel();
@@ -55,26 +56,30 @@ void EditorComposeTab::DrawToolRow()
     Box({0, layout::BodyTop, frame_.width, layout::ToolRowHeight}, {1, 1, 1, .5F});
     Box({0, layout::TrackTop - 1, frame_.width, 1}, theme::RuleStrong);
     float x = layout::ViewTabsLeft;
-    const auto &score = state_.Score();
-    const std::array<std::string_view, 3> views{"Editor.realtime", "Editor.overview", "Editor.preview"};
+    const auto current = state_.Score().View();
+    // View tab captions in ComposeView order.
+    const std::array<std::string_view, ComposeViewCount> views{"Editor.realtime", "Editor.overview", "Editor.preview"};
     for (std::size_t i = 0; i < views.size(); ++i)
     {
+        const auto view = static_cast<ComposeView>(i);
         const std::wstring caption(texts_.Get(views[i]));
         const float w = EstimateTextWidth(caption, 14) + 2;
         const Rect r{x, layout::BodyTop, w, 40};
-        const bool on = i == 2 ? score.preview : !score.preview && score.realtime == (i == 0);
+        const bool on = view == current;
         Label(r, caption, {14, on ? theme::BrandText : theme::Caption, TextAlignment::Leading, 800});
         if (on)
             Box({r.x, r.y + r.height - 3, r.width, 3}, theme::Brand);
-        Control(r, [this, i] { i == 2 ? state_.SetPreview() : state_.SetRealtime(i == 0); });
+        Control(r, [this, view] {
+            view == ComposeView::Preview ? state_.SetPreview() : state_.SetRealtime(view == ComposeView::Realtime);
+        });
         x += w + layout::ViewTabGap;
     }
     // Preview is read-only: no note tools or beat grid.
-    if (score.preview)
+    if (current == ComposeView::Preview)
         return;
     state_.Mode().DrawTools(view_, state_, texts_);
     DrawBeatControl();
-    if (!score.realtime)
+    if (current == ComposeView::Score)
         DrawLineBreakToggle();
 }
 
@@ -276,7 +281,7 @@ void EditorComposeTab::Wheel(int direction, std::optional<Point> point, bool con
     if (overPanel)
         state_.listOffset = static_cast<std::size_t>(
             std::max<std::int64_t>(0, static_cast<std::int64_t>(state_.listOffset) + direction));
-    else if (control && state_.Score().realtime)
+    else if (control && state_.Score().View() == ComposeView::Realtime)
         StepSpacing(-direction);
     else
         state_.Mode().ScrollScore(state_, direction);

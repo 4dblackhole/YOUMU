@@ -200,14 +200,12 @@ void EditorWorkspace::SetDivision(std::int64_t division)
 }
 void EditorWorkspace::SetRealtime(bool realtime)
 {
-    score_.realtime = realtime;
-    score_.preview = false;
+    score_.Show(realtime ? ComposeView::Realtime : ComposeView::Score);
     RequestRebuild();
 }
 void EditorWorkspace::SetPreview()
 {
-    score_.realtime = false;
-    score_.preview = true;
+    score_.Show(ComposeView::Preview);
     mode_->CancelInteraction();
     RequestRebuild();
 }
