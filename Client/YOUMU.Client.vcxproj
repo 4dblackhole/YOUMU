@@ -238,7 +238,9 @@
     <ClInclude Include="EditorScene\Submodules\EditorView.h" />
     <ClInclude Include="EditorScene\Submodules\EditorVisual.h" />
     <ClCompile Include="EditorScene\Submodules\EditorWorkspace.cpp" />
+    <ClCompile Include="EditorScene\Submodules\EditorTimingKinds.cpp" />
     <ClInclude Include="EditorScene\Submodules\EditorWorkspace.h" />
+    <ClInclude Include="EditorScene\Submodules\EditorTimingKinds.h" />
     <ClInclude Include="EditorScene\Submodules\EditorFindReplace.h" />
     <ClCompile Include="EditorScene\Submodules\EditorPlayback.cpp" />
     <ClInclude Include="EditorScene\Submodules\EditorPlayback.h" />

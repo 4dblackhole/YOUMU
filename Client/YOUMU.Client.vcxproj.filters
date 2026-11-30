@@ -140,7 +140,9 @@
     <ClInclude Include="EditorScene\Submodules\EditorView.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
     <ClInclude Include="EditorScene\Submodules\EditorVisual.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
     <ClCompile Include="EditorScene\Submodules\EditorWorkspace.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
+    <ClCompile Include="EditorScene\Submodules\EditorTimingKinds.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
     <ClInclude Include="EditorScene\Submodules\EditorWorkspace.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
+    <ClInclude Include="EditorScene\Submodules\EditorTimingKinds.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
     <ClInclude Include="EditorScene\Submodules\EditorFindReplace.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
     <ClCompile Include="EditorScene\Submodules\EditorPlayback.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
     <ClInclude Include="EditorScene\Submodules\EditorPlayback.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
