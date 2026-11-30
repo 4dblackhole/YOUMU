@@ -97,7 +97,9 @@ class UiTooltip final
     // Hinted lines that take no pointer themselves (SetLine).
     std::set<PhantomCore::NodeId> lines_;
     PhantomCore::NodeId armed_{}, dismissed_{};
-    double waitSeconds_{}, clock_{}, hiddenAt_{-1.0};
+    double waitSeconds_{}, clock_{};
+    // When a shown hint was last hidden; empty until one was, so the first hint waits the full delay.
+    std::optional<double> hiddenAt_;
     bool shown_{};
     float laidOutWidth_{};
     // Lines of the shown label once a long name is broken to the plate width.
