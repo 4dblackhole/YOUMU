@@ -38,5 +38,6 @@ class SongFavoriteTabs final
     UiScrollbar scrollbar_;
     std::vector<Tab> tabs_;
     float offset_{}, extent_{};
-    std::uint64_t revision_{~std::uint64_t{}}, textRevision_{}, selected_{};
+    std::optional<std::uint64_t> revision_; // The collections' revision the tabs show; none before the first Refresh.
+    std::uint64_t textRevision_{}, selected_{};
 };

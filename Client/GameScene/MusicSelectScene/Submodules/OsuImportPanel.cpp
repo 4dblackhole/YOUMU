@@ -84,15 +84,17 @@ void OsuImportPanel::ShowProgress(const std::wstring &folder, const OsuImportPro
     if (!overlay_)
         return;
     const bool opening = !ShowsProgress();
-    const bool sameCount = progress.done == shownProgress_.done && progress.total == shownProgress_.total;
-    const bool sameText = folder == folderName_ && progress.current == shownProgress_.current;
-    if (!opening && sameCount && sameText)
-        return;
+    if (!opening)
+    {
+        const bool sameCount = progress.done == progress_->done && progress.total == progress_->total;
+        const bool sameText = folder == folderName_ && progress.current == progress_->current;
+        if (sameCount && sameText)
+            return;
+    }
     folderName_ = folder;
-    shownProgress_ = progress;
+    progress_ = progress;
     if (opening)
     {
-        progress_ = true;
         cancelRequested_ = false;
         // The Enter or click that started the step must not cancel it.
         waitRelease_ = true;
@@ -105,14 +107,14 @@ void OsuImportPanel::HideProgress() noexcept
 {
     if (!progress_)
         return;
-    progress_ = false;
+    progress_.reset();
     cancelRequested_ = false;
     if (overlay_)
         overlay_->SetVisible(false);
 }
 void OsuImportPanel::Open(std::wstring folder, std::vector<OsuImportDifficulty> difficulties)
 {
-    progress_ = false;
+    progress_.reset();
     folderName_ = std::move(folder);
     difficulties_ = std::move(difficulties);
     checked_.assign(difficulties_.size(), false);
@@ -140,7 +142,7 @@ void OsuImportPanel::Shutdown() noexcept
     if (overlay_) overlay_->SetVisible(false);
     overlay_ = panel_ = nullptr;
     barTrack_ = barFill_ = count_ = nullptr;
-    progress_ = false;
+    progress_.reset();
     canvas_ = nullptr;
     texts_ = nullptr;
     rowIds_.clear();
@@ -188,10 +190,9 @@ void OsuImportPanel::LayoutProgress(const float width)
     folder_->SetClipRect({0, 0, width - 48, 24});
     const float barWidth = width - 48;
     barTrack_->SetBounds({24, 96, barWidth, ProgressBarHeight});
-    const float shown = shownProgress_.total == 0
+    const float shown = progress_->total == 0
         ? 0.0F
-        : static_cast<float>(std::min(shownProgress_.done, shownProgress_.total)) /
-              static_cast<float>(shownProgress_.total);
+        : static_cast<float>(std::min(progress_->done, progress_->total)) / static_cast<float>(progress_->total);
     barFill_->SetBounds({0, 0, barWidth * shown, ProgressBarHeight});
     count_->SetBounds({24, 60, 72, 26});
     status_->SetBounds({96, 60, width - 120, 26});
@@ -212,8 +213,8 @@ void OsuImportPanel::RefreshTexts()
     for (auto *node : {folder_, status_}) texts_->ApplyFont(RequireComponent<TextVisualComponent>(*node));
     if (progress_)
     {
-        Text(*count_, std::to_wstring(shownProgress_.done) + L" / " + std::to_wstring(shownProgress_.total));
-        Text(*status_, shownProgress_.current);
+        Text(*count_, std::to_wstring(progress_->done) + L" / " + std::to_wstring(progress_->total));
+        Text(*status_, progress_->current);
         texts_->ApplyFont(RequireComponent<TextVisualComponent>(*status_));
         RequireComponent<TextVisualComponent>(*status_).SetTextColor(MutedBlue);
         return;
