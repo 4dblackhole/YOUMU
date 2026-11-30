@@ -77,8 +77,6 @@ namespace
         std::mutex mutex_;
         std::condition_variable_any wake_;
         std::deque<Operation> operations_;
-        // Their threads capture this. Declared last, so they are joined before the queue, lock and
-        // condition they use are destroyed.
         std::array<std::jthread, 2> workers_;
     };
 }
