@@ -28,10 +28,10 @@ class StressDriver final
     [[nodiscard]] bool LoadPatterns();
     [[nodiscard]] GameplayLaunchRequest NextRequest();
 
-    DiagnosticsLaunchOptions::StressRoutine routine_;
-    double seconds_;
+    const DiagnosticsLaunchOptions::StressRoutine routine_;
+    const double seconds_;
     std::shared_ptr<GameplayLaunchStore> store_;
-    std::filesystem::path songsRoot_;
+    const std::filesystem::path songsRoot_;
     std::vector<GameplayLaunchRequest> patterns_;
     bool patternsLoaded_{};
     std::size_t next_{};
