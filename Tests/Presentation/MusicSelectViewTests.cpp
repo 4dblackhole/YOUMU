@@ -599,6 +599,18 @@ namespace
         Check(!missing.success && !missing.message.empty(), "An unreadable folder fails the scan with a reason.");
         importer.Discard();
         Check(!importer.Busy(), "A finished import holds no job.");
+        // Risk report item 9: Cancel ends the running converter, lists nothing and leaves Songs as it was.
+        {
+            const auto before = SongCatalog{}.Load(root).PatternCount();
+            importer.StartScan(source, root);
+            Check(importer.Progress().has_value(), "A running scan reports its progress.");
+            importer.Cancel();
+            const auto cancelled = await([&] { return importer.PollScan(); });
+            Check(cancelled.cancelled && cancelled.difficulties.empty(), "A cancelled scan lists nothing.");
+            importer.Discard();
+            Check(!importer.Busy() && !importer.Progress() && SongCatalog{}.Load(root).PatternCount() == before,
+                  "A cancelled scan holds no job and changes nothing in Songs.");
+        }
     }
     // What a node shows: the colour its sprite draws at this moment and where it is.
     std::array<float, 8> Look(Visual2DNode &node)

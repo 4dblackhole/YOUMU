@@ -69,10 +69,7 @@ void MusicSelectScene::BeginScene()
 void MusicSelectScene::EndScene() noexcept
 {
     active_ = false;
-    pendingLaunch_.reset();
-    patternLoader_.Cancel();
-    // A record still loading when song select closes is dropped when its worker finishes.
-    pendingRecordLaunch_.reset();
+    CancelLaunches();
     if (!keepPlaybackOnExit_)
         library_->ReleaseAudio();
     keepPlaybackOnExit_ = false;
@@ -107,23 +104,28 @@ void MusicSelectScene::Update(const UpdateContext &context, SceneManager &scenes
             throw std::runtime_error("Failed to return to the title Scene.");
     }
     else if (command == SongSelectCommand::Launch)
-        StartSelectedPattern(scenes);
+        StartSelectedPattern();
     else if (command == SongSelectCommand::CreateDifficulty)
-        CreateDifficulty(scenes);
+    {
+        if (CreateDifficulty(scenes))
+            return;
+    }
     else if (command == SongSelectCommand::ConvertOsu)
         ConvertOsu();
     else if (command == SongSelectCommand::OpenRecord)
         OpenRecord();
     else if (command == SongSelectCommand::EditPattern)
-        OpenSelectedInEditor(scenes);
+        OpenSelectedInEditor();
     else if (command == SongSelectCommand::DeleteFiles)
         DeleteApproved();
     else if (command == SongSelectCommand::OpenFolder)
         OpenSongFolder();
     if (command == SongSelectCommand::Back)
         return;
-    PollPatternLoad(scenes);
-    PollRecordOpen(scenes);
+    // A load that requested a Scene change ends this Update, so a second one cannot follow it.
+    if (PollPatternLoad(scenes) || PollEditorLoad(scenes))
+        return;
+    static_cast<void>(PollRecordOpen(scenes));
 }
 void MusicSelectScene::ConvertOsu()
 {
@@ -149,6 +151,13 @@ void MusicSelectScene::ConvertOsu()
 }
 void MusicSelectScene::PollOsuImport()
 {
+    // The panel shows the running step; its Cancel stops the converter at once (risk report item 9).
+    if (const auto progress = osuImport_.Progress())
+    {
+        view_->ShowOsuProgress(osuImportFolder_, *progress);
+        if (view_->TakeOsuCancel())
+            osuImport_.Cancel();
+    }
     if (auto scan = osuImport_.PollScan())
         ShowOsuScan(std::move(*scan));
     if (const auto choice = view_->TakeOsuImportChoice())
@@ -165,8 +174,14 @@ void MusicSelectScene::ShowImportAlert(const char *messageKey, const std::string
 void MusicSelectScene::ShowOsuScan(OsuImportScan scan)
 {
     // Nothing reached Songs yet, so the song cards only unlock again.
+    view_->HideOsuProgress();
     selection_.catalogLoading_ = false;
     view_->RebuildVisibleSongs();
+    if (scan.cancelled)
+    {
+        osuImport_.Discard();
+        return;
+    }
     if (scan.success)
     {
         view_->OpenOsuImportPanel(osuImportFolder_, std::move(scan.difficulties));
@@ -188,6 +203,7 @@ void MusicSelectScene::AnswerOsuImport(const OsuImportChoice &choice)
 }
 void MusicSelectScene::FinishOsuImport(const EditorOsuImportResult &result)
 {
+    view_->HideOsuProgress();
     // Imported difficulties appear in the list without a completion message.
     if (result.changed)
         RefreshCatalog();
@@ -196,16 +212,18 @@ void MusicSelectScene::FinishOsuImport(const EditorOsuImportResult &result)
         selection_.catalogLoading_ = false;
         view_->RebuildVisibleSongs();
     }
-    // The alert carries one line per difficulty that failed.
-    if (!result.success)
+    // The alert carries one line per difficulty that failed; a Cancel alone is no failure.
+    if (!result.success && !result.message.empty())
         ShowImportAlert(result.changed ? "MusicSelect.importPartialMessage" : "MusicSelect.importFailedMessage",
                         result.message);
 }
-void MusicSelectScene::CreateDifficulty(SceneManager &scenes)
+bool MusicSelectScene::CreateDifficulty(SceneManager &scenes)
 {
     // The editor song select's + and both song selects' right-click menus start a new difficulty.
-    if (selection_.catalogLoading_ || selection_.focusedSongPosition_ >= selection_.visibleSongIndices_.size())
-        return;
+    if (selection_.catalogLoading_ || LaunchBusy())
+        return false;
+    if (selection_.focusedSongPosition_ >= selection_.visibleSongIndices_.size())
+        return false;
     const auto &song = selection_.catalog_.songs[selection_.visibleSongIndices_[selection_.focusedSongPosition_]];
     library_->ReleaseAudio();
     // No file exists until the editor's Create; leaving before it leaves the song unchanged.
@@ -219,18 +237,34 @@ void MusicSelectScene::CreateDifficulty(SceneManager &scenes)
     launchRequest_->Set(std::move(request));
     if (!scenes.ChangeScene(EditorSceneId))
         throw std::runtime_error("Failed to enter the editor scene.");
+    return true;
 }
-void MusicSelectScene::OpenSelectedInEditor(SceneManager &scenes)
+void MusicSelectScene::OpenSelectedInEditor()
 {
-    if (osuImport_.Busy() || patternLoader_.Busy())
+    if (LaunchBusy())
         return;
-    auto request = SelectedLaunchRequest();
-    if (!request)
-        return;
+    if (auto request = SelectedLaunchRequest())
+        StartEditorLoad(std::move(*request));
+}
+void MusicSelectScene::StartEditorLoad(GameplayLaunchRequest request)
+{
     selection_.ClearLaunchError();
-    launchRequest_->Set(std::move(*request));
-    if (!scenes.ChangeScene(EditorSceneId))
-        throw std::runtime_error("Failed to enter the editor scene.");
+    pendingEditorLaunch_ = request;
+    editorLoader_.Start(std::move(request));
+}
+bool MusicSelectScene::LaunchBusy() const noexcept
+{
+    const bool loading = patternLoader_.Busy() || editorLoader_.Busy();
+    return loading || osuImport_.Busy() || recordOpen_.valid();
+}
+void MusicSelectScene::CancelLaunches() noexcept
+{
+    pendingLaunch_.reset();
+    patternLoader_.Cancel();
+    pendingEditorLaunch_.reset();
+    editorLoader_.Cancel();
+    // A record still loading is dropped when its worker finishes.
+    pendingRecordLaunch_.reset();
 }
 void MusicSelectScene::DeleteApproved()
 {
@@ -239,8 +273,7 @@ void MusicSelectScene::DeleteApproved()
         return;
     // The preview may hold the song's audio open; the list scans Songs again afterwards.
     library_->ReleaseAudio();
-    pendingLaunch_.reset();
-    patternLoader_.Cancel();
+    CancelLaunches();
     try
     {
         RecyclePaths(deletion->paths);
@@ -278,7 +311,7 @@ void MusicSelectScene::OnResize(std::uint32_t width, std::uint32_t height)
 }
 void MusicSelectScene::Shutdown() noexcept
 {
-    patternLoader_.Cancel();
+    CancelLaunches();
     library_->Shutdown();
     view_->Shutdown();
 }
@@ -332,79 +365,92 @@ std::optional<GameplayLaunchRequest> MusicSelectScene::SelectedLaunchRequest(std
     return request;
 }
 
-bool MusicSelectScene::StartSelectedPattern(SceneManager &scenes)
+void MusicSelectScene::StartSelectedPattern()
 {
-    if (osuImport_.Busy() || patternLoader_.Busy())
-        return false;
+    if (LaunchBusy())
+        return;
     auto selected = SelectedLaunchRequest();
     if (!selected)
-        return false;
-    auto request = std::move(*selected);
+        return;
     if (purpose_ == SongSelectPurpose::Editor)
     {
-        selection_.ClearLaunchError();
-        launchRequest_->Set(request);
-        if (!scenes.ChangeScene(EditorSceneId))
-        {
-            throw std::runtime_error("Failed to enter the editor scene.");
-        }
-        return true;
+        StartEditorLoad(std::move(*selected));
+        return;
     }
-
     selection_.ClearLaunchError();
-    pendingLaunch_ = request;
-    patternLoader_.Start(std::move(request));
-    return true;
+    pendingLaunch_ = *selected;
+    patternLoader_.Start(std::move(*selected));
 }
 
-void MusicSelectScene::PollPatternLoad(SceneManager &scenes)
+bool MusicSelectScene::SelectionStillIs(const GameplayLaunchRequest &request) const
 {
-    if (pendingLaunch_)
+    const auto position = selection_.focusedSongPosition_;
+    const auto &indices = selection_.visibleSongIndices_;
+    if (position >= indices.size())
+        return false;
+    const auto &song = selection_.catalog_.songs[indices[position]];
+    const auto pattern = selection_.selectedPatternIndex_;
+    return pattern < song.patterns.size() && song.patterns[pattern].patternPath == request.patternPath;
+}
+
+bool MusicSelectScene::PollPatternLoad(SceneManager &scenes)
+{
+    // Navigation remains responsive. A different selection cancels this launch.
+    if (pendingLaunch_ && !SelectionStillIs(*pendingLaunch_))
     {
-        const auto position = selection_.focusedSongPosition_;
-        const auto& indices = selection_.visibleSongIndices_;
-        const auto* song = position < indices.size() ? &selection_.catalog_.songs[indices[position]] : nullptr;
-        const auto pattern = selection_.selectedPatternIndex_;
-        if (!song || pattern >= song->patterns.size() ||
-            song->patterns[pattern].patternPath != pendingLaunch_->patternPath)
-        {
-            patternLoader_.Cancel();
-            pendingLaunch_.reset();
-            return;
-        }
+        patternLoader_.Cancel();
+        pendingLaunch_.reset();
+        return false;
     }
     auto loaded = patternLoader_.Poll();
     if (!loaded || !pendingLaunch_)
-        return;
+        return false;
     auto request = std::move(*pendingLaunch_);
     pendingLaunch_.reset();
-    // Navigation remains responsive. A different selection cancels this launch.
-    if (selection_.focusedSongPosition_ >= selection_.visibleSongIndices_.size())
-        return;
-    const auto &song = selection_.catalog_.songs[selection_.visibleSongIndices_[selection_.focusedSongPosition_]];
-    if (selection_.selectedPatternIndex_ >= song.patterns.size() ||
-        song.patterns[selection_.selectedPatternIndex_].patternPath != request.patternPath)
-        return;
     if (!loaded->Succeeded())
     {
         selection_.SetLaunchError(SongSelectionState::LaunchErrorKind::Pattern,
             loaded->diagnostics.empty() ? std::string{} : loaded->diagnostics.front().message);
         view_->RefreshSelectionPresentation();
-        return;
+        return false;
     }
     launchRequest_->SetValidated(std::move(request), std::move(loaded->session));
     if (!scenes.ChangeScene(RhythmTestSceneId))
-    {
         throw std::runtime_error("Failed to enter transient gameplay.");
+    return true;
+}
+
+bool MusicSelectScene::PollEditorLoad(SceneManager &scenes)
+{
+    if (pendingEditorLaunch_ && !SelectionStillIs(*pendingEditorLaunch_))
+    {
+        editorLoader_.Cancel();
+        pendingEditorLaunch_.reset();
+        return false;
     }
+    auto loaded = editorLoader_.Poll();
+    if (!loaded || !pendingEditorLaunch_)
+        return false;
+    auto request = std::move(*pendingEditorLaunch_);
+    pendingEditorLaunch_.reset();
+    if (!loaded->document)
+    {
+        // The same error line as a chart that does not play.
+        selection_.SetLaunchError(SongSelectionState::LaunchErrorKind::Pattern, loaded->error);
+        view_->RefreshSelectionPresentation();
+        return false;
+    }
+    launchRequest_->SetValidatedDocument(std::move(request), std::move(loaded->document));
+    if (!scenes.ChangeScene(EditorSceneId))
+        throw std::runtime_error("Failed to enter the editor scene.");
+    return true;
 }
 
 void MusicSelectScene::OpenRecord()
 {
     auto record = view_->TakeOpenedRecord();
-    // One record at a time, and not while a play is starting.
-    const bool busy = recordOpen_.valid() || patternLoader_.Busy();
-    if (!record || !openRecordedResult_ || busy)
+    // One record at a time, and not while a play or the editor is starting.
+    if (!record || !openRecordedResult_ || LaunchBusy())
         return;
     std::string patternName;
     pendingRecordLaunch_ = SelectedLaunchRequest(&patternName);
@@ -422,10 +468,10 @@ void MusicSelectScene::OpenRecord()
                              });
 }
 
-void MusicSelectScene::PollRecordOpen(SceneManager &scenes)
+bool MusicSelectScene::PollRecordOpen(SceneManager &scenes)
 {
     if (!recordOpen_.valid() || recordOpen_.wait_for(std::chrono::seconds{0}) != std::future_status::ready)
-        return;
+        return false;
     auto request = std::exchange(pendingRecordLaunch_, std::nullopt);
     std::unique_ptr<IPlayResult> result;
     try
@@ -437,22 +483,22 @@ void MusicSelectScene::PollRecordOpen(SceneManager &scenes)
         view_->ShowAlert({AlertKind::Error, std::wstring(texts_.Get("Records.openFailedTitle")),
                           std::wstring(texts_.Get("Records.openFailedMessage")), DecodeDisplayText(error.what()),
                           {{std::wstring(texts_.Get("Alert.ok")), true}}});
-        return;
+        return false;
     }
     if (!request)
-        return;
+        return false;
     // Retry plays the selected pattern, like Retry after a play.
     launchRequest_->Set(std::move(*request));
     openRecordedResult_(std::move(result));
     if (!scenes.ChangeScene(ResultSceneId))
         throw std::runtime_error("Failed to open the record's result.");
+    return true;
 }
 
 void MusicSelectScene::RefreshCatalog()
 {
     if (!library_->RefreshCatalog()) return;
-    pendingLaunch_.reset();
-    patternLoader_.Cancel();
+    CancelLaunches();
     if (active_)
         view_->RebuildVisibleSongs();
 }

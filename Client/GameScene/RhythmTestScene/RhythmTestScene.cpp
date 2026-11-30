@@ -203,12 +203,32 @@ void RhythmTestScene::BeginScene()
 }
 void RhythmTestScene::EndScene() noexcept
 {
+    ReleasePreparedImages();
     SaveLocalOffset();
     SavePauseChoice();
     view_->SetVisible(false);
     errorLine_.Hide();
     screenFade_.Present(0.0, 0, 0);
     static_cast<void>(loadingCanvas_.SetVisible(false));
+}
+// Decoded images this attempt asked for and never registered are dropped with it (risk report item 6).
+void RhythmTestScene::ReleasePreparedImages() noexcept
+{
+    if (!services_)
+        return;
+    try
+    {
+        view_->ReleasePreparedImages(services_->visual2DRendering);
+        if (!launch_.backgroundPath.empty())
+        {
+            const std::array background{launch_.backgroundPath};
+            services_->visual2DRendering.ReleasePreparedImages(background);
+        }
+    }
+    catch (const std::exception &)
+    {
+        // Without memory for the list the images stay prepared: a memory cost, not a wrong image.
+    }
 }
 void RhythmTestScene::FollowSavedVolumes()
 {
@@ -414,6 +434,9 @@ void RhythmTestScene::PresentScreenError()
         if (presentationReady_ && !view_->BackgroundWarning().empty())
             line = {std::wstring(text.errorBackground), launch_.backgroundPath.wstring(),
                     Utf8ToWide(view_->BackgroundWarning(), text.audioInitializationFailed)};
+        // A skin image that did not decode was replaced; the play goes on and the line says which one.
+        else if (!view_->SkinWarning().empty())
+            line = {std::wstring(text.errorSkin), {}, Utf8ToWide(view_->SkinWarning(), text.audioInitializationFailed)};
         break;
     }
     errorLine_.Present(line, services_->windowWidth, services_->windowHeight);
@@ -451,6 +474,14 @@ void RhythmTestScene::UpdatePauseMenu(const UpdateContext &context, SceneManager
     default:
         break;
     }
+}
+bool RhythmTestScene::RetireForStress(const UpdateContext &context)
+{
+    if (!presentationReady_ || !controller_->AttemptStarted())
+        return false;
+    controller_->OpenPauseMenu(context);
+    controller_->RetireFromPause();
+    return true;
 }
 void RhythmTestScene::ShowResult(SceneManager &scenes)
 {

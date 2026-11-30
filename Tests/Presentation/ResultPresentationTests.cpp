@@ -1,5 +1,6 @@
 #include <Windows.h>
 #include "YOUMUAssets.h"
+#include "GameFlow/GameplayRetry.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include "GameScene/ResultScene/ResultScene.h"
 #include "GameScene/ResultScene/Submodules/ResultViewFactory.h"
@@ -857,6 +858,32 @@ namespace
         scene.Shutdown();
     }
     // A folder where the database file belongs makes every save fail until it is removed.
+    // Risk report item 3: Retry opens the played chart again through PlaySessionLoader like song select, so a chart
+    // that no longer opens fails on the result screen instead of throwing from the play Scene.
+    void TestRetryOfBrokenChart()
+    {
+        const auto directory = std::filesystem::temp_directory_path() /
+            ("YOUMU-retry-broken-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        std::filesystem::create_directories(directory);
+        struct Cleanup { std::filesystem::path path; ~Cleanup() { std::error_code e; std::filesystem::remove_all(path, e); } } cleanup{directory};
+        GameplayLaunchRequest played;
+        played.patternPath = directory / "gone.ymp"; // Deleted while the result was on screen.
+        played.mode = "Taiko";
+        auto store = std::make_shared<GameplayLaunchStore>();
+        GameplayRetry retry(store, played);
+        SceneManager manager;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+        auto progress = retry.Advance(manager);
+        while (progress.state == IResultRetry::Progress::State::Loading && std::chrono::steady_clock::now() < deadline)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            progress = retry.Advance(manager);
+        }
+        Check(progress.state == IResultRetry::Progress::State::Failed && !progress.error.empty(),
+              "Retry of a chart that no longer opens fails with its cause.");
+        Check(!store->TakeValidatedSession(), "A failed Retry hands no session to the play Scene.");
+    }
+
     void TestResultRecordSaveFailure()
     {
         const auto directory=std::filesystem::temp_directory_path()/
@@ -943,6 +970,22 @@ namespace
         {
         }
     };
+    // The production Retry loads the played chart (GameplayRetry); this fixture hands over an in-memory session.
+    class FixtureRetry final : public IResultRetry
+    {
+      public:
+        explicit FixtureRetry(std::function<void()> prepare) : prepare_(std::move(prepare)) {}
+        [[nodiscard]] Progress Advance(SceneManager &manager) override
+        {
+            prepare_();
+            Check(manager.ChangeScene(RhythmTestSceneId), "Retry queues the play Scene.");
+            return {Progress::State::Entered, {}};
+        }
+        void Cancel() noexcept override {}
+
+      private:
+        std::function<void()> prepare_;
+    };
     class TransitionGame final : public SceneGameClient
     {
       public:
@@ -987,11 +1030,7 @@ namespace
                                            return std::make_unique<ResultScene>(
                                                std::move(pending_), ScreenVisuals(), texts_,
                                                std::move(display),
-                                               [this](SceneManager &manager)
-                                               {
-                                                   PrepareSession();
-                                                   return manager.ChangeScene(RhythmTestSceneId);
-                                               });
+                                               std::make_unique<FixtureRetry>([this] { PrepareSession(); }));
                                        }),
                   "Register production Result Scene.");
             Check(scenes.RegisterScene<ReturnRoute>(std::string(LobbySceneId),
@@ -1125,6 +1164,7 @@ int main()
         Check(InitializeBuiltInAssets(error), error.c_str());
         TestResultRecordSaving();
         TestResultRecordSaveFailure();
+        TestRetryOfBrokenChart();
         TestFailureOverlay();
         TestControlUsageOverlay();
         TestHpCurveGeometry();

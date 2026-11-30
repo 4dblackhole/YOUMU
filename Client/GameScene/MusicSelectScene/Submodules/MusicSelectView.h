@@ -67,6 +67,10 @@ class MusicSelectView final
     // (Import with the checked ones, or Cancel) is taken once with TakeOsuImportChoice.
     void OpenOsuImportPanel(std::wstring folder, std::vector<OsuImportDifficulty> difficulties);
     [[nodiscard]] std::optional<OsuImportChoice> TakeOsuImportChoice() { return osuImportPanel_.TakeChoice(); }
+    // The running conversion or placement in the same panel (bar, count, current file, Cancel).
+    void ShowOsuProgress(const std::wstring &folder, const OsuImportProgress &progress);
+    void HideOsuProgress() noexcept { osuImportPanel_.HideProgress(); }
+    [[nodiscard]] bool TakeOsuCancel() noexcept { return osuImportPanel_.TakeCancel(); }
     // The record whose row was clicked (SongSelectCommand::OpenRecord), taken once.
     [[nodiscard]] std::optional<PlayRecord> TakeOpenedRecord() noexcept { return records_.TakeOpenedRecord(); }
     // Collection import/export asks this for files; tests answer without the Windows dialog.

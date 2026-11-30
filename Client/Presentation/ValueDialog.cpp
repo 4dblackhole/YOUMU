@@ -21,6 +21,22 @@ namespace
             SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), TRUE);
         return control;
     }
+    // The choice field holds the selected index as decimal digits. This runs inside the dialog procedure, where an
+    // exception would end the process, so anything else selects the first choice instead of throwing.
+    WPARAM ChoiceIndex(const std::wstring &value) noexcept
+    {
+        constexpr WPARAM limit = 100000;
+        WPARAM index = 0;
+        for (const wchar_t digit : value)
+        {
+            if (digit < L'0' || digit > L'9')
+                return 0;
+            index = index * 10 + static_cast<WPARAM>(digit - L'0');
+            if (index > limit)
+                return 0;
+        }
+        return index;
+    }
     INT_PTR CALLBACK Procedure(HWND dialog, UINT message, WPARAM w, LPARAM l)
     {
         auto *state = reinterpret_cast<DialogState *>(GetWindowLongPtrW(dialog, DWLP_USER));
@@ -53,7 +69,7 @@ namespace
                                           width / 2, y, width / 2 - 12, 160, id);
                         for (const auto &choice : field.choices)
                             SendMessageW(control, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(choice.c_str()));
-                        SendMessageW(control, CB_SETCURSEL, std::stoul(field.value), 0);
+                        SendMessageW(control, CB_SETCURSEL, ChoiceIndex(field.value), 0);
                     }
                     else
                         control = Control(dialog, L"EDIT", field.value, WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL,

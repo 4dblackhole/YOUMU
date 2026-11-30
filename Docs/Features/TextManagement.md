@@ -381,7 +381,7 @@ EXE와 같은 폴더에 `Option.ini`가 없으면 처음 실행할 때 생성합
 `;`/`#`로 시작하는 주석과 UTF-8 BOM을 읽습니다. 다음은 키와 예시이며 Language의 첫 실행 값은 ko/ja/en입니다.
 
 - 주석은 줄 하나를 차지해야 합니다(앞의 공백은 괜찮음). 값 뒤에 붙인 `; ...`는 값의 일부로 읽혀, 그 키가 받지 않는 값이면
-  파일 전체를 읽지 못한 것이 됩니다.
+  그 키만 기본값으로 읽습니다(아래 잘못된 값 처리).
 - 저장할 때 파일 전체를 다시 쓰므로, 손으로 넣은 주석은 다음 저장 때 사라집니다.
 - 옵션 창에 항목이 없는 `[Diagnostics]`에는 게임이 키마다 받는 값과 기본값을 적은 영어(ASCII) 주석 한 줄을 그 키 바로 위에 씁니다.
   섹션 맨 위의 두 줄은 시작할 때 읽는다는 것과 주석·틀린 값의 규칙입니다. 이 주석은 빌드 속성과 상관없이 같습니다.
@@ -430,7 +430,7 @@ RewindMeasures=4
 
 [Diagnostics]
 ; Read when the game starts. A comment needs a line of its own that starts with ; or #.
-; An invalid value in this section makes the game ignore the whole file and use the defaults.
+; An invalid value is replaced by its default; the file as it was read is kept as Option.ini.bad.
 ; DeviceRemovedData: 0 off, 1 record the GPU's last finished work if the device is lost (D3D12 DRED, a little slower). Default 0.
 DeviceRemovedData=0
 ; The keys below are crash experiments. Builds made with /p:YoumuGraphicsSwitches=false ignore them.
@@ -463,9 +463,9 @@ RenderRateOverrideHz=0
   - 화면을 가득 채워도 창 모드처럼 표시합니다(사용자 지시). 다른 창들과 같이 Windows가 화면을 합성하므로 어느 프레임 제한에서도
     화면이 찢어지지 않습니다. 그림을 모니터에 바로 내보내는 전용 전체 화면은 없습니다. 엔진이 게임 화면의 오른쪽 아래 1픽셀을
     검게 덮어 이 상태를 유지하므로, 화면을 가득 채웠을 때 그 1픽셀은 게임 그림이 아닙니다.
-- `Display/KeyBeamOpacity`: 모든 모드의 키빔 불투명도, 0~100 정수 %. 누락 시 100(기존 모습). 범위 밖은 오류입니다.
+- `Display/KeyBeamOpacity`: 모든 모드의 키빔 불투명도, 0~100 정수 %. 누락 시 100(기존 모습). 범위 밖은 그 키만 기본값입니다.
 - `Display/BackgroundBrightness`: 플레이·로딩 화면 배경의 밝기, 0(검정)~100(그림 그대로) 정수 %. osu!의 background dim과 같은 기능입니다
-  (사용자 지시). 누락 시 100(기존 모습). 범위 밖은 오류입니다. 로딩 화면의 플레이 설정 판에서 바꿔도 여기에 저장됩니다.
+  (사용자 지시). 누락 시 100(기존 모습). 범위 밖은 그 키만 기본값입니다. 로딩 화면의 플레이 설정 판에서 바꿔도 여기에 저장됩니다.
   옵션의 슬라이더는 음량과 같은 모양이며 놓을 때 저장합니다.
 - `Display/WindowX,WindowY`: 게임 화면(client 영역)의 왼쪽 위가 그 모니터의 왼쪽 위에서 떨어진 픽셀. 두 줄이 모두 없으면
   모드의 기본 배치(테두리 없음은 가운데)를 쓰고, 한 줄만 있으면 다른 축은 0입니다. 숫자가 아니면 오류입니다. 모니터가 여러 대여도
@@ -500,7 +500,7 @@ RenderRateOverrideHz=0
   (D3D12 DRED). 모든 그리기에 비용이 조금 붙으므로 그래픽 문제를 쫓을 때만 켭니다. 엔진은 시작할 때만 읽고, 옵션 창에는 항목이 없습니다.
   자세한 내용은 [크래시 진단 기록](CrashDiagnostics.md)에 있습니다.
 - `GraphicsValidation`, `GraphicsAdapter`, `AllowTearing`, `SwapChainBuffers`, `WaitableSwapChain`, `RenderRateOverrideHz`: 그래픽 장치 시험 설정입니다.
-  누락 시 위 기본값(지금까지의 동작)이고 범위 밖은 오류입니다. 엔진은 시작할 때만 읽고, 옵션 창에는 항목이 없으며, 이 설정을 무시하게
+  누락 시 위 기본값(지금까지의 동작)이고 범위 밖은 그 키만 기본값입니다. 엔진은 시작할 때만 읽고, 옵션 창에는 항목이 없으며, 이 설정을 무시하게
   만든 빌드에서는 값이 있어도 쓰지 않습니다. 값의 뜻은 [크래시 진단 기록](CrashDiagnostics.md#그래픽-장치-시험-설정)에 있습니다.
 - `DspBufferLength`: FMOD 믹서 버퍼 길이(샘플), 128·256·512·1024 중 하나이며 버퍼 개수는 4로 고정입니다. 누락 시 256.
   옵션 Audio 섹션의 `Audio buffer` 드롭다운으로 고르면 바로 저장하지만, 엔진은 시작할 때만 읽습니다(클립이 남아 있는 동안
@@ -509,13 +509,16 @@ RenderRateOverrideHz=0
   찾아 복원하며, 장치가 사라지면 기본 장치를 유지합니다. 다른 출력 방식으로 fallback한
   경우에는 이전 방식의 드라이버 번호/이름을 적용하지 않습니다.
   번호만 직접 지정하려면 `DriverName`을 비워둡니다.
-- `MasterVolume`, `MusicVolume`, `EffectsVolume`: 0–100 정수 백분율, 기본 100. 범위를 벗어나면 읽기 오류로
-  기본 설정과 경고를 씁니다. 적용 범위는 [음량](#음량)입니다.
+- `MasterVolume`, `MusicVolume`, `EffectsVolume`: 0–100 정수 백분율, 기본 100. 범위를 벗어나면 그 키만
+  기본값과 경고를 씁니다. 적용 범위는 [음량](#음량)입니다.
 
 선택이 성공하면 임시 파일을 기록한 뒤 기존 파일을 원자적으로 교체합니다.
 쓰기 실패는 기존 저장 값과 언어를 보존하고 변경한 오디오 선택의 복구를 시도합니다.
 장치 문제로 복구도 실패하면 그 오류를 함께 표시합니다.
-잘못된 값/미설치 미들웨어, 읽기 오류 또는 최초 파일 생성 실패는 기본 설정으로
-복구하여 실행을 계속합니다. 원본 INI는 임의로 덮어쓰지 않으며 옵션 패널에 원인과
-기본값 사용 경고를 표시합니다. 이후 사용자의 설정 저장이 성공하면 경고를 지웁니다.
-설정은 Option.ini만 사용하며 최초 생성에는 위 기본값을 사용합니다.
+잘못된 값(범위 밖, 형식 오류, 미설치 미들웨어, `=` 없는 줄, 8192바이트를 넘는 줄)은 그 키만 기본값으로 읽고
+파일의 다른 키는 그대로 씁니다. 다시 시작 키와 연주 키의 충돌은 파일을 다 읽은 뒤 보며, 다시 시작 키를 먼저 기본값으로
+돌리고 그래도 겹치면 연주 키를 기본값으로 돌립니다. 파일을 열지 못하거나 최초 파일 생성에 실패하면 모든 값이 기본값입니다.
+어느 경우든 실행을 계속하고, 옵션 패널에 기본값을 쓴 키와 원인을 한 줄씩 보여 줍니다. 다음 저장이 Option.ini를 다시 쓰므로
+그 전에 읽은 파일을 `Option.ini.bad`로 복사해 둡니다. 이후 사용자의 설정 저장이 성공하면 경고를 지웁니다.
+저장은 임시 파일을 디스크까지 내린(`FlushFileBuffers`) 뒤에 이름을 바꾸므로, 전원이 꺼져도 예전 파일이나 새 파일 중
+하나가 남고 빈 Option.ini가 되지 않습니다. 설정은 Option.ini만 사용하며 최초 생성에는 위 기본값을 사용합니다.

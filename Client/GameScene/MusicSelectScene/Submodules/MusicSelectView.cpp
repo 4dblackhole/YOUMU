@@ -10,6 +10,7 @@ void MusicSelectView::Initialize(const EngineServices &services)
 {
     width_ = services.windowWidth;
     height_ = services.windowHeight;
+    artwork_.Initialize(services.visual2DRendering);
     canvasHandle_ = screenVisuals_.CreateOwnedCanvas(
         {layout::CanvasSize, CanvasScaleMode::FixedHeight});
     canvas_ = canvasHandle_.Get();
@@ -71,6 +72,7 @@ SongSelectCommand MusicSelectView::Update(const InputState &input,
     command_ = SongSelectCommand::None;
     if (!canvas_)
         return command_;
+    artwork_.Update();
     if (ProcessAlert(input))
     {
         UpdateSearchInputVisibility();

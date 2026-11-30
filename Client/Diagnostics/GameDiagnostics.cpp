@@ -76,6 +76,11 @@ void GameDiagnostics::AddSample(const PerformanceStatistics &performance, const 
     sample.textAtlasPages = Clamped(performance.textAtlasPages);
     sample.textGlyphRasterizations = Clamped(performance.textGlyphRasterizations);
     sample.textAtlasEvictions = Clamped(performance.textAtlasEvictions);
+    sample.peakHeapChanges = Clamped(performance.peakDescriptorHeapBindsPerFrame);
+    sample.descriptorBlocks = Clamped(performance.textureDescriptorBlocks);
+    sample.descriptorBlockCapacity = Clamped(performance.textureDescriptorBlockCapacity);
+    sample.renderTargetDescriptors = Clamped(performance.renderTargetDescriptors);
+    sample.renderTargetDescriptorCapacity = Clamped(performance.renderTargetDescriptorCapacity);
     ReadProcess(sample);
     SetScene(sample, scene);
     recent_.Add(sample);
