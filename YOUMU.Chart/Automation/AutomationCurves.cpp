@@ -2,14 +2,13 @@
 #include "Automation/InterpolationExpression.h"
 #include <array>
 #include <cmath>
-#include <stdexcept>
 
 namespace
 {
     class StepCurve final : public IAutomationCurve
     {
       public:
-        [[nodiscard]] double Evaluate(const EffectCommand &c, double u) const override
+        [[nodiscard]] InterpolationResult Evaluate(const EffectCommand &c, double u) const noexcept override
         {
             return u >= 1 ? c.endValue : c.beginValue;
         }
@@ -18,7 +17,7 @@ namespace
     class LinearCurve final : public IAutomationCurve
     {
       public:
-        [[nodiscard]] double Evaluate(const EffectCommand &c, double u) const override
+        [[nodiscard]] InterpolationResult Evaluate(const EffectCommand &c, double u) const noexcept override
         {
             return std::lerp(c.beginValue, c.endValue, u);
         }
@@ -32,7 +31,7 @@ namespace
     class SmoothstepCurve final : public IAutomationCurve
     {
       public:
-        [[nodiscard]] double Evaluate(const EffectCommand &c, double u) const override
+        [[nodiscard]] InterpolationResult Evaluate(const EffectCommand &c, double u) const noexcept override
         {
             return std::lerp(c.beginValue, c.endValue, u * u * (3 - 2 * u));
         }
@@ -41,7 +40,7 @@ namespace
     class ExponentialCurve final : public IAutomationCurve
     {
       public:
-        [[nodiscard]] double Evaluate(const EffectCommand &c, double u) const override
+        [[nodiscard]] InterpolationResult Evaluate(const EffectCommand &c, double u) const noexcept override
         {
             return std::pow(c.beginValue, 1 - u) * std::pow(c.endValue, u);
         }
@@ -58,7 +57,7 @@ namespace
     class HarmonicCurve final : public IAutomationCurve
     {
       public:
-        [[nodiscard]] double Evaluate(const EffectCommand &c, double u) const override
+        [[nodiscard]] InterpolationResult Evaluate(const EffectCommand &c, double u) const noexcept override
         {
             return c.beginValue * c.endValue / ((1 - u) * c.endValue + u * c.beginValue);
         }
@@ -76,11 +75,11 @@ namespace
     class ExpressionCurve final : public IAutomationCurve
     {
       public:
-        [[nodiscard]] double Evaluate(const EffectCommand &c, double u) const override
+        [[nodiscard]] InterpolationResult Evaluate(const EffectCommand &c, double u) const noexcept override
         {
             if (!c.interpolation)
-                throw std::invalid_argument("Unresolved interpolation function.");
-            return c.interpolation->Evaluate(u, c.beginValue, c.endValue);
+                return InterpolationFault::Unresolved;
+            return c.interpolation->TryEvaluate(u, c.beginValue, c.endValue);
         }
     };
 
@@ -88,7 +87,7 @@ namespace
     class UnknownCurve final : public IAutomationCurve
     {
       public:
-        [[nodiscard]] double Evaluate(const EffectCommand &c, double u) const override
+        [[nodiscard]] InterpolationResult Evaluate(const EffectCommand &c, double u) const noexcept override
         {
             return std::lerp(c.beginValue, c.endValue, u);
         }
