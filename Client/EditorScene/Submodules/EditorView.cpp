@@ -354,7 +354,7 @@ void EditorView::BuildContent()
     fieldRects_.clear();
     fields_.Begin();
     // Native editors would sit above a modal, so fields beneath one are drawn only.
-    fieldsCovered_ = curvesOpen_ || findOpen_ || alert_.IsOpen();
+    fieldsCovered_ = curves_.has_value() || findOpen_ || alert_.IsOpen();
     visual->Clear();
     Box({0, 0, frame_.width, layout::Height}, ui_colors::theme::Surface);
     CurrentTab().Build();
