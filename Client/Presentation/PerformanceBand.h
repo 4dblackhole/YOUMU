@@ -50,6 +50,7 @@ class PerformanceBand final
 
     PhantomCore::ScreenCanvasHandle canvas_;
     TextCatalog *texts_{};
+    // These and parts_ hold nodes of canvas_, which owns them; Shutdown forgets them as it releases canvas_.
     PhantomCore::Visual2DNode *band_{}, *body_{}, *slant_{};
     std::vector<Segment> segments_;
     std::vector<Parts> parts_;

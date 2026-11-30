@@ -75,6 +75,8 @@ class UiAlert final
 
     PhantomCore::Visual2DCanvas *canvas_{};
     PhantomCore::ScreenVisual2DManager *visuals_{};
+    // These and buttons_ hold nodes of the host's Canvas, which owns them; the host calls Shutdown, which
+    // forgets them, before it releases the Canvas.
     PhantomCore::Visual2DNode *scrim_{}, *panel_{}, *band_{}, *icon_{}, *title_{}, *message_{};
     PhantomCore::Visual2DNode *detailBox_{}, *detailLine_{}, *detailView_{}, *detail_{}, *rule_{};
     std::vector<Button> buttons_;

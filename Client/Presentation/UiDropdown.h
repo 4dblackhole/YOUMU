@@ -58,13 +58,15 @@ class UiDropdownComponent final : public PhantomCore::Visual2DComponent
     bool expanded_{}, rowsDirty_{true};
     float scroll_{}, rowHeight_{34}, viewportHeight_{}, contentHeight_{};
     PhantomCore::Size laidOutBox_{};
-    // Box parts: the value and a chevron of two short bars (no image, so it needs no skin).
+    // Box parts: the value and a chevron of two short bars (no image, so it needs no skin). Children of the box
+    // node, which owns them and this component, so they live as long as it does.
     PhantomCore::Visual2DNode *value_{}, *arrowLeft_{}, *arrowRight_{};
     PhantomCore::Color valueColour_{};
     // Open list on the Canvas root, kept and reused; the link tells either side when the other goes.
     PhantomCore::Visual2DNode *scrim_{}, *popup_{}, *popupLine_{}, *viewport_{}, *content_{};
     UiScrollbar scrollbar_;
     UiDropdownLink *link_{};
+    // Rows of the open list under content_; Detach forgets them with it.
     std::vector<Row> rows_;
 };
 
