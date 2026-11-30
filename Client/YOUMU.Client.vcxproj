@@ -401,7 +401,15 @@
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorMetadata.cpp" /></ItemGroup>
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorMode.cpp" /></ItemGroup>
   <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorMode.h" /></ItemGroup>
+  <ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoComposeView.h" />
+  <ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorNoteLook.h" />
+  <ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoRealtimeView.h" />
+  <ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoScoreView.h" />
+  <ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoPreviewView.h" />
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorScore.cpp" /></ItemGroup>
+  <ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoRealtimeView.cpp" />
+  <ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoScoreView.cpp" />
+  <ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoPreviewView.cpp" />
   <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorTool.h" /></ItemGroup>
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorTools.cpp" /></ItemGroup>
   <ItemGroup><ClCompile Include="Texts\EditorScene\Taiko\TaikoEditorTexts.cpp" /></ItemGroup>
