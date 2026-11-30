@@ -10,6 +10,27 @@ namespace
     constexpr int EnterAttempts = 4000;
 }
 
+// Releases busy_ at the end of the scope that got it; a scope that did not get it reads anyway and releases
+// nothing.
+class RecentStatistics::Hold final
+{
+  public:
+    explicit Hold(const RecentStatistics &statistics) noexcept
+        : busy_(statistics.Enter() ? &statistics.busy_ : nullptr)
+    {
+    }
+    ~Hold()
+    {
+        if (busy_ != nullptr)
+            busy_->clear(std::memory_order_release);
+    }
+    Hold(const Hold &) = delete;
+    Hold &operator=(const Hold &) = delete;
+
+  private:
+    std::atomic_flag *const busy_; // Borrowed for one call on the statistics that own it.
+};
+
 bool RecentStatistics::Enter() const noexcept
 {
     for (int attempt = 0; attempt < EnterAttempts; ++attempt)
@@ -23,23 +44,19 @@ bool RecentStatistics::Enter() const noexcept
 
 void RecentStatistics::Add(const StatisticsSample &sample) noexcept
 {
-    const bool entered = Enter();
+    const Hold hold(*this);
     samples_[next_] = sample;
     next_ = (next_ + 1) % Capacity;
     count_ = std::min(count_ + 1, Capacity);
-    if (entered)
-        busy_.clear(std::memory_order_release);
 }
 
 std::size_t RecentStatistics::Snapshot(std::array<StatisticsSample, Capacity> &samples) const noexcept
 {
-    const bool entered = Enter();
+    const Hold hold(*this);
     const std::size_t count = std::min(count_, Capacity);
     const std::size_t oldest = (next_ + Capacity - count) % Capacity;
     for (std::size_t index = 0; index < count; ++index)
         samples[index] = samples_[(oldest + index) % Capacity];
-    if (entered)
-        busy_.clear(std::memory_order_release);
     return count;
 }
 

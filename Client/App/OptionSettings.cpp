@@ -8,6 +8,7 @@
 #include <cctype>
 #include <charconv>
 #include <fstream>
+#include <memory>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
@@ -558,15 +559,24 @@ namespace
 
 namespace
 {
+    // Closes a file handle when its scope ends.
+    struct HandleCloser
+    {
+        void operator()(const HANDLE handle) const noexcept
+        {
+            CloseHandle(handle);
+        }
+    };
+    using UniqueHandle = std::unique_ptr<void, HandleCloser>;
+
     [[nodiscard]] bool FlushToDisk(const std::filesystem::path &path) noexcept
     {
-        const HANDLE handle = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+        const HANDLE opened = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
                                           FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (handle == INVALID_HANDLE_VALUE)
+        if (opened == INVALID_HANDLE_VALUE)
             return false;
-        const bool flushed = FlushFileBuffers(handle) != FALSE;
-        CloseHandle(handle);
-        return flushed;
+        const UniqueHandle handle(opened);
+        return FlushFileBuffers(handle.get()) != FALSE;
     }
 }
 

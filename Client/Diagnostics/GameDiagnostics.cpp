@@ -11,12 +11,23 @@
 
 #include <cstdio>
 #include <fstream>
+#include <memory>
 
 using namespace PhantomCore;
 
 namespace
 {
     constexpr std::uint64_t BytesPerMegabyte = 1024ULL * 1024ULL;
+
+    // Closes a file handle when its scope ends.
+    struct HandleCloser
+    {
+        void operator()(const HANDLE handle) const noexcept
+        {
+            CloseHandle(handle);
+        }
+    };
+    using UniqueHandle = std::unique_ptr<void, HandleCloser>;
 
     [[nodiscard]] std::uint32_t Megabytes(const std::uint64_t bytes) noexcept
     {
@@ -46,16 +57,16 @@ namespace
     // the symbols of the build. Hundreds of megabytes; written for a device loss only. Returns the bytes written.
     [[nodiscard]] std::uint64_t WriteProcessMemory(const std::filesystem::path &path) noexcept
     {
-        const HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (file == INVALID_HANDLE_VALUE)
+        const HANDLE opened = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (opened == INVALID_HANDLE_VALUE)
             return 0;
+        const UniqueHandle file(opened);
         const auto type = static_cast<MINIDUMP_TYPE>(MiniDumpWithFullMemory | MiniDumpWithHandleData |
                                                      MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules);
         const BOOL written =
-            MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), file, type, nullptr, nullptr, nullptr);
+            MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), file.get(), type, nullptr, nullptr, nullptr);
         LARGE_INTEGER size{};
-        const BOOL sized = GetFileSizeEx(file, &size);
-        CloseHandle(file);
+        const BOOL sized = GetFileSizeEx(file.get(), &size);
         return written && sized ? static_cast<std::uint64_t>(size.QuadPart) : 0;
     }
 } // namespace
