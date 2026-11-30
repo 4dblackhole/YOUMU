@@ -36,6 +36,32 @@ namespace
     {
         Check(db, sqlite3_exec(db, sql, nullptr, nullptr, nullptr));
     }
+    // BEGIN IMMEDIATE until Commit; a statement in between that throws rolls the transaction back here instead of
+    // leaving it to the connection's close.
+    class Transaction final
+    {
+      public:
+        explicit Transaction(sqlite3 *db) : db_(db)
+        {
+            Execute(db_, "BEGIN IMMEDIATE");
+        }
+        ~Transaction()
+        {
+            if (!committed_)
+                static_cast<void>(sqlite3_exec(db_, "ROLLBACK", nullptr, nullptr, nullptr));
+        }
+        Transaction(const Transaction &) = delete;
+        Transaction &operator=(const Transaction &) = delete;
+        void Commit()
+        {
+            Execute(db_, "COMMIT");
+            committed_ = true;
+        }
+
+      private:
+        sqlite3 *db_; // Borrowed for one scope inside Open, which owns the connection.
+        bool committed_{};
+    };
     Database Connect(const std::filesystem::path &path)
     {
         std::filesystem::create_directories(path.parent_path());
@@ -140,7 +166,7 @@ namespace
         DeleteSetAsideDatabases(path);
         if (schema == 0)
         {
-            Execute(db.get(), "BEGIN IMMEDIATE");
+            Transaction transaction(db.get());
             Execute(db.get(),
                     "CREATE TABLE IF NOT EXISTS Plays (Id INTEGER PRIMARY KEY, PlayedAt INTEGER NOT NULL, Pattern TEXT "
                     "NOT NULL, Mode TEXT NOT NULL, Accuracy INTEGER NOT NULL, TotalNotes INTEGER NOT NULL, "
@@ -154,7 +180,7 @@ namespace
                     "MaxStrokes INTEGER NOT NULL DEFAULT 2)");
             Execute(db.get(), "CREATE INDEX IF NOT EXISTS PatternHistory ON Plays(Pattern, Mode, Id DESC)");
             Execute(db.get(), std::format("PRAGMA user_version={}", PlayRecordStore::SchemaVersion).c_str());
-            Execute(db.get(), "COMMIT");
+            transaction.Commit();
         }
         return db;
     }
