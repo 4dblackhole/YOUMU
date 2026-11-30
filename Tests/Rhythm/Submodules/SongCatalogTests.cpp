@@ -94,7 +94,7 @@ namespace tests
                 if (pattern.effectPath)
                     effect = ChartParser{}.ParseEffectFile(*pattern.effectPath).document;
                 ChartEditor editing(copy, effect);
-                editing.Save();
+                RequireSaved(editing.Save());
                 const auto reloaded = ChartParser{}.ParsePatternFile(copy.sourcePath);
                 Require(reloaded.Succeeded() &&
                             ChartEditor::WritePattern(reloaded.document) ==

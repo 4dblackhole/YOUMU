@@ -11,13 +11,19 @@
 #include <set>
 #include <span>
 #include <string>
+#include <variant>
 
 // Editable source beats are exact rationals. Recompile the prefix sums and
 // note timestamps only after an edit, never during drawing or hit testing.
 class ChartEditor final : public IEditorDocument
 {
   public:
+    // Throws std::invalid_argument with the EditError of a document that breaks a rule (loading a file).
     ChartEditor(PatternDocument pattern, EffectDocument effects = {}, RhythmDuration runtimeOffset = {});
+    // The same construction for a document the user is editing, where a broken rule is an expected value.
+    [[nodiscard]] static std::variant<ChartEditor, EditError> TryCreate(PatternDocument pattern,
+                                                                        EffectDocument effects = {},
+                                                                        RhythmDuration runtimeOffset = {});
     ChartEditor(const ChartEditor &);
     ChartEditor &operator=(const ChartEditor &);
     ChartEditor(ChartEditor &&) noexcept = default;
@@ -53,16 +59,19 @@ class ChartEditor final : public IEditorDocument
     {
         return revision_;
     }
-    void Replace(PatternDocument pattern, EffectDocument effects) override;
-    void ReplaceTiming(std::vector<TimingDirective> timing) override;
-    void ReplaceEffects(EffectDocument effects) override;
-    void AddNote(MusicalPosition position, int keyType, std::optional<MusicalPosition> end = {},
-                 std::vector<std::string> extra = {}, std::span<const std::size_t> replaced = {}) override;
+    [[nodiscard]] std::optional<EditError> Replace(PatternDocument pattern, EffectDocument effects) override;
+    [[nodiscard]] std::optional<EditError> ReplaceTiming(std::vector<TimingDirective> timing) override;
+    [[nodiscard]] std::optional<EditError> ReplaceEffects(EffectDocument effects) override;
+    [[nodiscard]] std::optional<EditError> AddNote(MusicalPosition position, int keyType,
+                                                   std::optional<MusicalPosition> end = {},
+                                                   std::vector<std::string> extra = {},
+                                                   std::span<const std::size_t> replaced = {}) override;
     std::optional<EditorNoteSelection> FindNote(std::size_t sourceOrder) const override;
-    void UpdateNote(std::size_t sourceOrder, PatternNote head, std::optional<MusicalPosition> end) override;
+    [[nodiscard]] std::optional<EditError> UpdateNote(std::size_t sourceOrder, PatternNote head,
+                                                      std::optional<MusicalPosition> end) override;
     void DeleteNote(std::size_t sourceOrder) override;
-    void SetMeasureLength(std::int64_t measure, Rational length) override;
-    void Save() override;
+    [[nodiscard]] std::optional<EditError> SetMeasureLength(std::int64_t measure, Rational length) override;
+    [[nodiscard]] std::optional<EditError> Save() override;
     bool CanUndo() const noexcept override
     {
         return !undo_.empty();
@@ -77,6 +86,12 @@ class ChartEditor final : public IEditorDocument
     [[nodiscard]] static std::string WriteEffects(const EffectDocument &effects);
 
   private:
+    // Members are initialized but the documents are not yet checked; Finish checks them and builds the trees.
+    struct Unchecked
+    {
+    };
+    ChartEditor(Unchecked, PatternDocument pattern, EffectDocument effects, RhythmDuration runtimeOffset);
+    [[nodiscard]] std::optional<EditError> Finish();
     struct HistoryState
     {
         std::vector<PatternNote> notes;          // Only changed source events, never a full note snapshot.
@@ -103,8 +118,8 @@ class ChartEditor final : public IEditorDocument
     void PublishReplacement(ChartEditor &&);
     HistoryList undo_, redo_;
     std::uint64_t historyState_{}, savedHistoryState_{}, nextHistoryState_{1};
-    void InitializeEventTrees();
-    CompiledPatternNote CompileNote(PatternNote) const;
+    [[nodiscard]] std::optional<EditError> InitializeEventTrees();
+    [[nodiscard]] std::variant<CompiledPatternNote, EditError> CompileNote(PatternNote) const;
     void InvalidateNoteSnapshots() noexcept;
     void EraseNote(std::size_t) noexcept;
     std::vector<std::size_t> ReplacedNoteIds(std::span<const std::size_t>) const;

@@ -207,42 +207,43 @@ namespace
         {
             return score.Revision();
         }
-        void Replace(PatternDocument p, EffectDocument e) override
+        std::optional<EditError> Replace(PatternDocument p, EffectDocument e) override
         {
-            score.Replace(std::move(p), std::move(e));
+            return score.Replace(std::move(p), std::move(e));
         }
-        void AddNote(MusicalPosition p, int key, std::optional<MusicalPosition> end,
-                     std::vector<std::string> extra, std::span<const std::size_t> replaced) override
+        std::optional<EditError> AddNote(MusicalPosition p, int key, std::optional<MusicalPosition> end,
+                                         std::vector<std::string> extra, std::span<const std::size_t> replaced) override
         {
-            score.AddNote(p, key, end, std::move(extra), replaced);
+            return score.AddNote(p, key, end, std::move(extra), replaced);
         }
-        void ReplaceTiming(std::vector<TimingDirective> timing) override
+        std::optional<EditError> ReplaceTiming(std::vector<TimingDirective> timing) override
         {
-            score.ReplaceTiming(std::move(timing));
+            return score.ReplaceTiming(std::move(timing));
         }
-        void ReplaceEffects(EffectDocument effects) override
+        std::optional<EditError> ReplaceEffects(EffectDocument effects) override
         {
-            score.ReplaceEffects(std::move(effects));
+            return score.ReplaceEffects(std::move(effects));
         }
         std::optional<EditorNoteSelection> FindNote(std::size_t id) const override
         {
             return score.FindNote(id);
         }
-        void UpdateNote(std::size_t id, PatternNote note, std::optional<MusicalPosition> end) override
+        std::optional<EditError> UpdateNote(std::size_t id, PatternNote note, std::optional<MusicalPosition> end) override
         {
-            score.UpdateNote(id, std::move(note), end);
+            return score.UpdateNote(id, std::move(note), end);
         }
         void DeleteNote(std::size_t order) override
         {
             score.DeleteNote(order);
         }
-        void SetMeasureLength(std::int64_t measure, Rational length) override
+        std::optional<EditError> SetMeasureLength(std::int64_t measure, Rational length) override
         {
-            score.SetMeasureLength(measure, length);
+            return score.SetMeasureLength(measure, length);
         }
-        void Save() override
+        std::optional<EditError> Save() override
         {
             saved = true;
+            return std::nullopt;
         }
     };
     class ProbeMode final : public IEditorMode
@@ -549,7 +550,7 @@ namespace
         for (const auto &[measure, fraction, key] : std::vector<std::tuple<std::int64_t, Rational, int>>{
                  {1, {1, 8}, Don}, {1, {2, 8}, Don}, {3, {0, 1}, Don}, {3, {1, 8}, Don}, {3, {2, 8}, Don},
                  {3, {3, 8}, Don}, {3, {4, 8}, Kat}, {5, {0, 1}, Kat}, {5, {1, 8}, Don}, {5, {2, 8}, Don}})
-            chart.AddNote({measure, fraction}, key);
+            ThrowIfRejected(chart.AddNote({measure, fraction}, key));
         NotePattern find{2, 16, 0, 3, {{1, Don}, {2, Don}}};
         auto matches = FindNotePattern(chart, find, std::nullopt);
         Check(matches.size() == 1 && matches.front().begin == Rational{1, 1} && matches.front().notes.size() == 2,
@@ -559,19 +560,19 @@ namespace
 
         ChartEditor overlap(PatternDocument{});
         for (const auto fraction : {Rational{0, 1}, Rational{2, 16}, Rational{4, 16}})
-            overlap.AddNote({0, fraction}, Don);
+            ThrowIfRejected(overlap.AddNote({0, fraction}, Don));
         const NotePattern spaced{4, 16, 0, 2, {{0, Don}, {2, Don}}};
         matches = FindNotePattern(overlap, spaced, std::nullopt);
         Check(matches.size() == 1 && matches.front().begin == Rational{},
               "Matches go from the start and never share a note with an earlier match.");
 
         // Replace with a longer pattern: d k d over _ d d _, and the kat after it lands on a don outside the window.
-        chart.AddNote({1, {4, 8}}, Don);
+        ThrowIfRejected(chart.AddNote({1, {4, 8}}, Don));
         matches = FindNotePattern(chart, find, std::nullopt);
         Check(matches.size() == 1, "A note after the trailing blank must not stop the match.");
         const NotePattern replacement{2, 16, 0, 4, {{1, Don}, {2, Kat}, {3, Don}, {4, Kat}}};
         const auto before = chart.Notes().size();
-        chart.Replace(ReplaceNotePattern(chart, replacement, matches), chart.Effects());
+        ThrowIfRejected(chart.Replace(ReplaceNotePattern(chart, replacement, matches), chart.Effects()));
         std::vector<std::pair<Rational, int>> measure2;
         for (const auto &note : chart.Notes())
             if (note.note.position.measure == 1)
@@ -1190,7 +1191,7 @@ namespace
         EffectDocument effects;
         effects.hitSounds = {{"own", "own.wav"}, {"don", "don.wav"}, {"kat", "kat.wav"}};
         effects.hitSoundChanges = {{{0, {}}, "don", 1}, {{0, {}}, "kat", 2}};
-        purpleDocument.Replace(purple, effects);
+        ThrowIfRejected(purpleDocument.Replace(purple, effects));
         const auto changed = editorMode->AudioMarkers(purpleDocument);
         auto changedPlay = TaikoMode{}.CreateSession(purple, effects);
         Check(changedPlay.Succeeded(), "Explicit Taiko sound override fixture failed to load.");
@@ -1200,14 +1201,14 @@ namespace
                   changed[1].sound == changedKat.audioCues.front().sound,
               "Timed sound overrides diverged between preview/play.");
         purple.notes.front().hitSound = "own";
-        purpleDocument.Replace(purple, effects);
+        ThrowIfRejected(purpleDocument.Replace(purple, effects));
         const auto assigned = editorMode->AudioMarkers(purpleDocument);
         Check(assigned[0].sound == "Chart.HitSound.own" && assigned[1].sound == assigned[0].sound,
               "Explicit hit sound must override both default Purple sounds.");
 
         auto invalid = parsed.document;
         invalid.notes.front().extraData = {"Action = Kat", "TickDivision = 1025"};
-        document.Replace(invalid, {});
+        ThrowIfRejected(document.Replace(invalid, {}));
         bool rejected = false;
         try
         {

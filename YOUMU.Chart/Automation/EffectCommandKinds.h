@@ -1,6 +1,8 @@
 #pragma once
+#include "Model/Submodules/EditError.h"
 #include "Model/Submodules/EffectDocument.h"
 #include <iosfwd>
+#include <optional>
 
 // What one EffectCommandType means in a YME: the target and options its line takes, the values it allows and
 // how the editor writes it back. EffectCommandType stays the stored tag; the section and command names that
@@ -24,12 +26,14 @@ class IEffectCommandKind
         return false;
     }
 
-    // Validation: throws for a finite value, or a target set in memory, that this kind cannot play.
-    virtual void ValidateValue(double) const
+    // Validation: the error for a finite value, or a target set in memory, that this kind cannot play.
+    [[nodiscard]] virtual std::optional<EditError> CheckValue(double) const
     {
+        return std::nullopt;
     }
-    virtual void ValidateTarget(const EffectCommand &) const
+    [[nodiscard]] virtual std::optional<EditError> CheckTarget(const EffectCommand &) const
     {
+        return std::nullopt;
     }
 
     // Writing: the command name and its target token after '#', then a zone state's own options.

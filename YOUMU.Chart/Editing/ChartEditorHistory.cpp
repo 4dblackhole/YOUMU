@@ -172,7 +172,13 @@ void ChartEditor::RestoreNotes(const HistoryState &target, const HistoryState &r
     std::vector<std::size_t> excluded(changed.begin(), changed.end());
     std::vector<CompiledPatternNote> compiled;
     for (const auto &source : target.notes)
-        compiled.push_back(CompileNote(source));
+    {
+        // The state was valid when it was recorded, so failing to compile it again is a real error.
+        auto note = CompileNote(source);
+        if (const auto *error = std::get_if<EditError>(&note))
+            throw std::invalid_argument(error->message);
+        compiled.push_back(std::move(std::get<CompiledPatternNote>(note)));
+    }
     ApplyNotePatch(excluded, compiled);
 }
 
