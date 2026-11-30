@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iomanip>
 #include <limits>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <span>
@@ -87,6 +88,59 @@ namespace
         bool ownsMutex_{};
     };
 
+    struct CoTaskMemDeleter
+    {
+        void operator()(wchar_t* value) const noexcept
+        {
+            CoTaskMemFree(value);
+        }
+    };
+
+    // Owns a staging folder until it is renamed into place; removes what is left of it when the
+    // installation stops part-way.
+    class StagingDirectory final
+    {
+    public:
+        explicit StagingDirectory(std::filesystem::path path) noexcept
+            : path_(std::move(path))
+        {
+        }
+
+        ~StagingDirectory()
+        {
+            if (published_)
+            {
+                return;
+            }
+            try
+            {
+                std::error_code ignored;
+                std::filesystem::remove_all(path_, ignored);
+            }
+            catch (...)
+            {
+                // Cleanup is best effort; the failure that stopped the installation is the one reported.
+            }
+        }
+
+        StagingDirectory(const StagingDirectory&) = delete;
+        StagingDirectory& operator=(const StagingDirectory&) = delete;
+
+        [[nodiscard]] const std::filesystem::path& Path() const noexcept
+        {
+            return path_;
+        }
+
+        void MarkPublished() noexcept
+        {
+            published_ = true;
+        }
+
+    private:
+        std::filesystem::path path_;
+        bool published_{};
+    };
+
     [[nodiscard]] std::filesystem::path FindAssetExecutableDirectory()
     {
         std::wstring buffer(512, L'\0');
@@ -122,18 +176,14 @@ namespace
             KF_FLAG_CREATE,
             nullptr,
             &value);
-        if (FAILED(result) || value == nullptr)
+        // The caller frees the string whether or not the call succeeded.
+        const std::unique_ptr<wchar_t, CoTaskMemDeleter> owned(value);
+        if (FAILED(result) || owned == nullptr)
         {
-            if (value != nullptr)
-            {
-                CoTaskMemFree(value);
-            }
             throw std::runtime_error(
                 "Unable to locate the local application-data directory.");
         }
-        std::filesystem::path path(value);
-        CoTaskMemFree(value);
-        return path;
+        return std::filesystem::path(owned.get());
     }
 
     [[nodiscard]] std::span<const std::byte> EmbeddedPack()
@@ -402,37 +452,29 @@ namespace
             return destination;
         }
 
-        const std::filesystem::path staging = cache /
-            (hash + ".tmp." + std::to_string(GetCurrentProcessId()));
-        try
+        StagingDirectory staging(cache /
+            (hash + ".tmp." + std::to_string(GetCurrentProcessId())));
+        std::filesystem::create_directories(cache);
+        std::filesystem::remove_all(staging.Path());
+        std::filesystem::create_directories(staging.Path());
+        for (const PackEntry& entry : entries)
         {
-            std::filesystem::create_directories(cache);
-            std::filesystem::remove_all(staging);
-            std::filesystem::create_directories(staging);
-            for (const PackEntry& entry : entries)
-            {
-                WriteEntry(staging / entry.relativePath, bytes, entry);
-            }
-            {
-                std::ofstream marker(
-                    staging / ".complete",
-                    std::ios::binary | std::ios::trunc);
-                marker << hash << '\n';
-                if (!marker)
-                {
-                    throw std::runtime_error(
-                        "Unable to finalize the built-in asset cache.");
-                }
-            }
-            std::filesystem::remove_all(destination);
-            std::filesystem::rename(staging, destination);
+            WriteEntry(staging.Path() / entry.relativePath, bytes, entry);
         }
-        catch (...)
         {
-            std::error_code ignored;
-            std::filesystem::remove_all(staging, ignored);
-            throw;
+            std::ofstream marker(
+                staging.Path() / ".complete",
+                std::ios::binary | std::ios::trunc);
+            marker << hash << '\n';
+            if (!marker)
+            {
+                throw std::runtime_error(
+                    "Unable to finalize the built-in asset cache.");
+            }
         }
+        std::filesystem::remove_all(destination);
+        std::filesystem::rename(staging.Path(), destination);
+        staging.MarkPublished();
         return destination;
     }
 
