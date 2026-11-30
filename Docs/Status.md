@@ -60,10 +60,14 @@ git -C OsuTaikoConverter log -1 --oneline origin/main   # YOUMU 솔루션이 형
     후보창, 편집 기능 범위, 엔진으로 옮길 컨트롤, 엔진의 기존 ComboBox.
   - 코드 구조 원칙 위반 정리. 필요 없는 동적 할당부터 하고, 판정 쪽 코드는 건드리지 않습니다.
   - 작은 멈칫 줄이기: 결과 화면을 나갈 때 기록 쓰기를 최대 2초 기다릴 수 있음, Ctrl+O 옵션 창 여닫기 약 110ms,
-    배경 그림 디코드를 뒤 스레드로(멈칫 20ms → 약 7ms).
+    결과 화면의 배경 그림 디코드를 뒤 스레드로(멈칫 20ms → 약 7ms, 곡 선택의 배경은 #192에서 옮김).
 
 ## 알려진 문제·주의
 
+- GTX 1060(Pascal)에서 렌더 속도 x2로 이미지와 글자가 번갈아 나오는 화면을 그리면 GPU가 멈췄습니다(device hung).
+  원인 후보였던 descriptor heap 전환과 같은 상태의 반복 bind를 PhantomCore #52가 없앴습니다(이미지·글자·mesh가 heap 하나를
+  쓰고, 한 프레임의 heap 변경은 1번). 그 GPU에서는 아직 확인하지 않았습니다. 이 PC(RTX 5060 Ti)에서 `--stress=cycle`(곡 선택→플레이→결과
+  10분 115회)과 `--stress=editor`(편집·undo·redo 5분)를 돌렸을 때 memory·handles·vram은 늘지 않았고 heap 변경은 늘 1이었습니다.
 - 검증 도구는 `Scripts/Verify`가 기준입니다. 저장소 밖의 옛 사본(`build/ui02`)은 모든 세션이 새 도구로 바꾼 뒤 지웁니다.
   그때까지는 새 도구가 옛 잠금 폴더(`build/ui02/locks`)를 함께 쓰므로 두 도구가 동시에 돌아도 잠금은 하나입니다
   ([작업 방식](Contributing/Workflow.md#검증과-공유-잠금)).

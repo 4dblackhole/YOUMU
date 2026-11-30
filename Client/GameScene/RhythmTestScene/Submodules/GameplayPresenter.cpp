@@ -1,5 +1,7 @@
 #include "GameplayPresenter.h"
 #include "GameplaySupport.h"
+#include "App/SkinSetSelection.h"
+#include <utility>
 
 using namespace PhantomCore;
 
@@ -23,7 +25,8 @@ bool GameplayPresenter::PrepareAssets(const EngineServices &services)
 {
     if (preparingImages_.empty())
     {
-        GameplayNoteView::AppendImagePaths(preparingImages_);
+        std::vector<std::filesystem::path> paths;
+        GameplayNoteView::AppendImagePaths(paths);
         for (const auto file : {L"Gear.Band",
                                 L"Hud.ScorePanel",
                                 L"Hud.JudgeCountsPanel",
@@ -60,18 +63,28 @@ bool GameplayPresenter::PrepareAssets(const EngineServices &services)
                                 L"Judgements.Recovery.PERFECT",
                                 L"Judgements.Recovery.GREAT",
                                 L"Judgements.Recovery.GOOD"})
-            preparingImages_.push_back(InGameSkinAssetPath(file));
+            paths.push_back(InGameSkinAssetPath(file));
+        for (auto &path : paths)
+            preparingImages_.push_back({std::move(path), {}});
     }
     // The engine decodes one request at a time, so one image per request lets the loading bar count them.
     std::string error;
     while (preparedImages_ < preparingImages_.size())
     {
-        const std::span next{&preparingImages_[preparedImages_], 1};
+        auto &image = preparingImages_[preparedImages_];
+        const auto &path = image.fallback.empty() ? image.skin : image.fallback;
+        const std::span next{&path, 1};
         const bool ready = services.visual2DRendering.PrepareImages(next, error);
         if (!error.empty())
-            throw std::runtime_error(error);
+        {
+            ReplaceSkinImage(image, error);
+            continue;
+        }
         if (!ready)
             return false;
+        // The skin path now shows the Default Skin image it fell back to.
+        if (!image.fallback.empty())
+            static_cast<void>(screenVisuals_.AliasImage(image.skin, screenVisuals_.RegisterImage(image.fallback)));
         ++preparedImages_;
     }
     if (backgroundPath_.empty() || backgroundPrepared_)
@@ -86,6 +99,43 @@ bool GameplayPresenter::PrepareAssets(const EngineServices &services)
     }
     backgroundPrepared_ = backgroundReady;
     return backgroundReady;
+}
+
+// A skin image that does not decode (a broken file in a user skin, a built-in file a virus scanner took away) does
+// not stop the play: the Default Skin image of the same name is tried, then a transparent placeholder takes the
+// path, and the error line names the image. The views register skin paths, so they draw the replacement.
+void GameplayPresenter::ReplaceSkinImage(SkinImage &image, const std::string &error)
+{
+    const auto &failed = image.fallback.empty() ? image.skin : image.fallback;
+    if (skinWarning_.empty())
+        skinWarning_ = failed.filename().string() + ": " + error;
+    if (image.fallback.empty())
+    {
+        image.fallback = SkinSetSelection::Instance().DefaultImageFor(image.skin);
+        if (!image.fallback.empty())
+            return;
+    }
+    if (!placeholder_)
+    {
+        constexpr std::array<std::uint8_t, 4> transparent{};
+        placeholder_ = screenVisuals_.CreatePixelImage(1, 1, transparent);
+    }
+    static_cast<void>(screenVisuals_.AliasImage(image.skin, placeholder_));
+    ++preparedImages_;
+}
+
+void GameplayPresenter::ReleasePreparedImages(Visual2DRenderSystem &rendering) const
+{
+    std::vector<std::filesystem::path> paths;
+    for (const auto &image : preparingImages_)
+    {
+        paths.push_back(image.skin);
+        if (!image.fallback.empty())
+            paths.push_back(image.fallback);
+    }
+    if (!backgroundPath_.empty())
+        paths.push_back(backgroundPath_);
+    rendering.ReleasePreparedImages(paths);
 }
 
 void GameplayPresenter::OnResize(const std::uint32_t width, const std::uint32_t height)
@@ -114,6 +164,10 @@ void GameplayPresenter::Shutdown() noexcept
     noteView_.Shutdown();
     highlightView_.Shutdown();
     preparingImages_.clear();
+    preparedImages_ = 0;
+    // Releasing the placeholder also forgets the skin paths that showed it, so the next play tries them again.
+    if (placeholder_)
+        screenVisuals_.ReleaseImage(std::exchange(placeholder_, {}));
     inputView_.Shutdown();
     background_ = nullptr;
     scrollGearRoot_ = nullptr;

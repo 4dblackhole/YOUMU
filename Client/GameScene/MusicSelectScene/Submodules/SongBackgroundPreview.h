@@ -8,17 +8,21 @@ class SongBackgroundPreview final
   public:
     // Chart backgrounds stay registered while they are among the last RecentBackgrounds shown here; older ones
     // are released, so browsing many songs keeps a bounded number of textures (graphics memory, and the engine's
-    // 1,024 image descriptors that every screen shares).
+    // texture descriptor heap that every screen shares).
     static constexpr std::size_t RecentBackgrounds = 64;
 
     explicit SongBackgroundPreview(PhantomCore::ScreenVisual2DManager &visuals) : visuals_(visuals)
     {
         recent_.reserve(RecentBackgrounds + 1);
     }
+    // The renderer decodes chart backgrounds on its worker. It is the engine's, which outlives every Scene view.
+    void Initialize(PhantomCore::Visual2DRenderSystem &rendering) noexcept { rendering_ = &rendering; }
     void CreateBackground(PhantomCore::Visual2DNode &board);
     // The jacket frame is a skinned sprite; the square-cropped chart BG sits inside it.
     void BindPreview(PhantomCore::Visual2DNode &frame, PhantomCore::Visual2DNode &image);
+    // Starts showing a chart background; Update shows it once it is decoded (at once without a renderer).
     void SetImage(const std::filesystem::path &path, PhantomCore::Size viewport, double offsetX = 0, double offsetY = 0);
+    void Update();
     void LayoutBackground(PhantomCore::Size viewport);
     // bounds: the picture square in its parent's coordinates.
     void LayoutPreview(PhantomCore::Rect bounds);
@@ -31,6 +35,9 @@ class SongBackgroundPreview final
         PhantomCore::ImageHandle image;
     };
     void LayoutImage();
+    void Show(PhantomCore::Size viewport);
+    // Forgets a picture still being decoded for the previous selection.
+    void DropPending() noexcept;
     void Remember(const std::filesystem::path &path, PhantomCore::ImageHandle image);
 
     PhantomCore::ScreenVisual2DManager &visuals_;
@@ -42,4 +49,7 @@ class SongBackgroundPreview final
     PhantomCore::Visual2DNode *chartBackground_{};
     PhantomCore::Visual2DNode *preview_{};
     PhantomCore::Visual2DNode *previewImage_{};
+    PhantomCore::Visual2DRenderSystem *rendering_{};
+    bool pending_{}; // previewPath_ is being decoded.
+    PhantomCore::Size pendingViewport_{};
 };

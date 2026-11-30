@@ -806,6 +806,12 @@ namespace
                 return inner_.PrepareImages(asked, error);
             }
             Size GetImageSize(ImageHandle image) const noexcept override { return inner_.GetImageSize(image); }
+            // The play screen's placeholder for a skin image that did not decode is a pixel image.
+            ImageHandle CreatePixelImage(std::uint32_t w, std::uint32_t h, std::span<const std::uint8_t> rgba8) override
+            { return inner_.CreatePixelImage(w, h, rgba8); }
+            void ReleaseImage(ImageHandle image) noexcept override { inner_.ReleaseImage(image); }
+            void ReleasePreparedImages(std::span<const std::filesystem::path> paths) override
+            { inner_.ReleasePreparedImages(paths); }
             void SubmitScreen(const Visual2DCanvas &canvas, const RenderContext &ctx, Point origin, std::uint32_t z) override
             { inner_.SubmitScreen(canvas, ctx, origin, z); }
             void SubmitPlane(const Visual2DCanvas &canvas, const RenderContext &ctx, const Float4x4 &world,
@@ -887,9 +893,15 @@ namespace
             }
             catch (const std::runtime_error &error)
             {
-                Check(skin_, "A broken chart BG must not stop the play screen.");
-                Check(std::string_view{error.what()}.size() > 0 && !ErrorLocation(),
-                      "A broken skin image stops the scene with its error, before any play screen.");
+                std::fprintf(stderr, "%s\n", error.what());
+                Check(false, "A broken image must not stop the play screen (risk report item 6).");
+            }
+            playback_.Update();
+            visuals_.Update(ctx.deltaSeconds);
+            if (skin_ && ErrorKind() == L"Skin image")
+            {
+                // The play goes on with a replacement; the line names the image and the loading BG keeps its own.
+                Check(!ErrorLocation(), "A skin image warning names no file location.");
                 const auto *loading = visuals_.FindCanvas(1);
                 const auto *background = loading ? Find(loading->Root(), "Loading.Background") : nullptr;
                 const auto *sprite = background ? background->GetComponent<SpriteVisualComponent>() : nullptr;
@@ -898,11 +910,9 @@ namespace
                 verified_ = true;
                 return false;
             }
-            playback_.Update();
-            visuals_.Update(ctx.deltaSeconds);
             if (const auto location = ErrorLocation())
             {
-                Check(!skin_, "A broken skin image must stop the scene.");
+                Check(!skin_, "A broken skin image is replaced, never shown as a chart BG error.");
                 Check(*location == broken_.wstring(), "The error line names the broken chart BG.");
                 verified_ = true;
                 return false;
@@ -931,6 +941,19 @@ namespace
         }
 
       private:
+        // The error line's kind caption once one was presented, or empty.
+        [[nodiscard]] std::wstring ErrorKind() const
+        {
+            for (ScreenCanvasId id = 1; id <= 64; ++id)
+            {
+                const auto *canvas = visuals_.FindCanvas(id);
+                const auto *kind = canvas ? Find(canvas->Root(), "Hud.Error.Kind") : nullptr;
+                const auto text = kind ? kind->GetComponent<TextVisualComponent>()->Text() : std::wstring_view{};
+                if (!text.empty())
+                    return std::wstring(text);
+            }
+            return {};
+        }
         // The error line's location once one was presented (the line's own Canvas is created on first use).
         [[nodiscard]] std::optional<std::wstring> ErrorLocation() const
         {
@@ -2078,7 +2101,7 @@ int main(int argc, char **argv)
             bool verified{};
             Check(Run(std::make_unique<BrokenImageClient>(verified, brokenSkin)) == 0 && verified,
                   "A broken image must settle the loading screen as before.");
-            std::puts(brokenSkin ? "A broken skin image stops the scene and the loading BG keeps its image."
+            std::puts(brokenSkin ? "A broken skin image is replaced, the play goes on and the loading BG keeps its image."
                                  : "A broken chart BG only warns on the error line.");
             return 0;
         }
