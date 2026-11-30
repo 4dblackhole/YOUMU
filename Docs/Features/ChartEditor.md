@@ -413,6 +413,7 @@ timeline·시간 인덱스·시간에 의존하는 속도 캐시만 재생성하
 `EditorScene`은 ScreenVisual2DManager의 Canvas에 draw packet component를 등록합니다.
 박자 디바이더는 같은 Canvas의 엔진 `CreateSlider`와 `Visual2DInputRouter`를 사용합니다.
 16:9보다 좁은 화면은 1280×720 배치를 같은 비율로 줄입니다.
+분석과 스펙트로그램 타일은 worker 스레드 하나(`AudioAnalysisWorker`)에서 돕니다. 게임 클라이언트(`YOUMUGame`)가 하나를 값 멤버로 소유하고(싱글턴이 아님) 에디터 Scene이 열릴 때마다 workspace에 빌려줍니다(`InitializeAnalysis`). 에디터를 나가도 그 스레드를 기다리지 않습니다.
 `EditorAudioAnalysis`는 실제 음악/히트사운드 PCM을 디코딩하고
 2048-point Hann FFT를 계산합니다. 96개 로그 주파수 구간은 20Hz부터 최대
 20kHz(파일의 Nyquist 이하)까지이며, 색상은 −90~0dBFS 범위입니다.
