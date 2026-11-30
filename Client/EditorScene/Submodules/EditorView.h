@@ -182,7 +182,6 @@ class EditorView final : public IEditorModeCanvas
     std::optional<PhantomCore::Rect> divisionRect_;
     bool buildFailed_{};
     bool leaveRequested_{};
-    bool curvesOpen_{};
     bool findOpen_{};
     struct FindDraft
     {
@@ -198,14 +197,15 @@ class EditorView final : public IEditorModeCanvas
     } find_;
     // True while building layers under a modal (the Curves dialog or the alert).
     bool fieldsCovered_{};
-    // Draft of the YME [Interpolation] table while the Curves dialog is open.
+    // Draft of the YME [Interpolation] table; it exists while the Curves dialog is open.
     struct CurvesDraft
     {
         std::map<std::string, std::string, std::less<>> table;
         // Current name -> name in the document, so renamed curves keep their effects.
         std::map<std::string, std::string, std::less<>> origins;
         std::string selected;
-    } curves_;
+    };
+    std::optional<CurvesDraft> curves_;
     std::optional<PhantomCore::Point> lastPointer_;
     // The previous left press (QPC ticks, design point) for double-click detection.
     struct PointerPress

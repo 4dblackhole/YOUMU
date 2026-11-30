@@ -45,14 +45,27 @@ class EditorAudioTab final : public EditorTabBase
     // Each node's pointer receiver calls back into this tab. The tab outlives them: EditorView declares its
     // canvas after tabs_, so the canvas and its nodes are destroyed first (Shutdown resets it earlier still).
     std::array<PhantomCore::Visual2DNode *, 3> audioSelectionNodes_{};
-    std::optional<RhythmTime> audioSelectionAnchor_;
-    double audioSelectionViewBegin_{}, audioSelectionViewWindow_{};
+    // A drag across the tracks: its anchor, and the time mapping frozen at the press so playback cannot move it.
+    struct SelectionDrag
+    {
+        RhythmTime anchor;
+        double viewBegin, viewWindow;
+    };
+    std::optional<SelectionDrag> selectionDrag_;
     // Waveform, music spectrum and expected-hit spectrum.
     std::array<PhantomCore::Rect, 3> audioTracks_{};
-    using AudioColumnsKey = std::tuple<double, double, double, std::uint64_t, std::size_t, std::size_t>;
+    // What the shown tiles and waveform columns were built from; any change rebuilds them.
+    struct AudioColumnsKey
+    {
+        double window, minimumHz, maximumHz;
+        std::uint64_t analysisRevision;
+        std::size_t columns, bands;
+        // Compared, never dereferenced: the document the expected-hit tiles were built from.
+        const IEditorDocument *document;
+        std::uint64_t documentRevision;
+        bool operator==(const AudioColumnsKey &) const = default;
+    };
     std::optional<AudioColumnsKey> audioColumnsKey_;
-    const IEditorDocument *audioColumnsDocument_{};
-    std::uint64_t audioColumnsDocumentRevision_{};
     std::vector<WaveformPeak> musicColumns_;
     struct AudioTile
     {

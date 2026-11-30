@@ -200,7 +200,7 @@ void EditorAudioTab::Shutdown() noexcept
     audioOverlays_.fill(nullptr);
     audioColumnsKey_.reset();
     audioSelectionNodes_.fill(nullptr);
-    audioSelectionAnchor_.reset();
+    selectionDrag_.reset();
     node = nullptr;
 }
 
@@ -228,7 +228,7 @@ void EditorAudioTab::BuildFailed() noexcept
             root->SetVisible(false);
     for (auto *track : audioSelectionNodes_)
         track->SetVisible(false);
-    audioSelectionAnchor_.reset();
+    selectionDrag_.reset();
 }
 
 void EditorAudioTab::SyncInput(bool usable)
@@ -349,9 +349,9 @@ void EditorAudioTab::UpdateAudioTiles(double begin, double minimumHz, double max
     const double tileSeconds = columnSeconds * TileColumns;
     const auto first = static_cast<std::int64_t>(std::floor(begin / tileSeconds));
     const auto last = static_cast<std::int64_t>(std::floor((begin + state_.audioWindow) / tileSeconds));
-    const AudioColumnsKey key{state_.audioWindow, minimumHz, maximumHz, state_.Analysis().Revision(), columns, bands};
-    const bool invalidate = audioColumnsKey_ != key || audioColumnsDocument_ != &state_.Document() ||
-                            audioColumnsDocumentRevision_ != state_.Document().Revision();
+    const AudioColumnsKey key{state_.audioWindow, minimumHz, maximumHz, state_.Analysis().Revision(), columns, bands,
+                              &state_.Document(), state_.Document().Revision()};
+    const bool invalidate = audioColumnsKey_ != key;
     const auto requestAt = [&](std::size_t track, std::int64_t index) {
         return EditorSpectrumRequest{track, {static_cast<double>(index) * tileSeconds, tileSeconds,
                                              TileColumns, bands, minimumHz, maximumHz}};
@@ -407,8 +407,6 @@ void EditorAudioTab::UpdateAudioTiles(double begin, double minimumHz, double max
     }
     UpdateWaveformColumns(begin, columns);
     audioColumnsKey_ = key;
-    audioColumnsDocument_ = &state_.Document();
-    audioColumnsDocumentRevision_ = state_.Document().Revision();
 }
 
 void EditorAudioTab::LayoutAudioTracks()

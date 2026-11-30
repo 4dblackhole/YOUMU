@@ -29,9 +29,8 @@ class TaikoEditorMode final : public IEditorMode
     bool CancelInteraction() noexcept override;
     void CloseToolMenu() noexcept override
     {
-        popup_ = -1;
-        selectionAnchor_.reset();
-        selecting_ = false;
+        popup_.reset();
+        selectionDrag_.reset();
     }
     bool OpenToolMenu(PhantomCore::Point) override;
     void DrawTools(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) override;
@@ -60,9 +59,15 @@ class TaikoEditorMode final : public IEditorMode
     std::optional<MusicalPosition> SnapPosition(const IEditorContext &, PhantomCore::Point) const;
     // Areas lent by the last build; input hit-tests against what was drawn.
     EditorModeAreas areas_;
-    std::optional<MusicalPosition> selectionAnchor_;
-    PhantomCore::Point selectionStart_{};
-    bool selecting_{};
+    // A press of the selection tool on the score or lane: the range's fixed end, where the press began, and
+    // whether the pointer has moved far enough to select a range.
+    struct SelectionDrag
+    {
+        MusicalPosition anchor;
+        PhantomCore::Point start;
+        bool moved{};
+    };
+    std::optional<SelectionDrag> selectionDrag_;
     void DrawOverview(IEditorModeCanvas &, IEditorContext &, const TextCatalog &);
     void DrawRealtime(IEditorModeCanvas &, IEditorContext &, const TextCatalog &);
     void DrawPreview(IEditorModeCanvas &, IEditorContext &);
@@ -118,7 +123,9 @@ class TaikoEditorMode final : public IEditorMode
     std::vector<std::pair<PhantomCore::Point, MusicalPosition>> overviewGrid_;
     std::vector<std::pair<float, MusicalPosition>> realtimeGrid_;
     std::optional<MusicalPosition> pending_;
-    int tool_{0}, popup_{-1};
+    int tool_{0};
+    // The group slot (a groupTools_ index, which is the Group value) whose variant menu is open.
+    std::optional<std::size_t> popup_;
     void ActivateGroup(IEditorContext &, std::size_t);
     std::array<int, 6> groupTools_{1, 3, 11, 12, 15, 17};
 };

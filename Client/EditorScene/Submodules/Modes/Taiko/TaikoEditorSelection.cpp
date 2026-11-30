@@ -56,37 +56,31 @@ bool TaikoEditorMode::BeginScoreSelection(IEditorContext &state, Point point)
     const auto edge = std::ranges::find_if(rangeEdgeHits_, [point](const auto &hit) { return hit.bounds.Contains(point); });
     if (edge != rangeEdgeHits_.end() && !NoteHitAt(state, point))
     {
-        selectionAnchor_ = edge->otherEdge;
-        selectionStart_ = point;
-        selecting_ = true;
+        selectionDrag_ = SelectionDrag{edge->otherEdge, point, true};
         return true;
     }
     const auto position = SnapPosition(state, point);
     if (!position)
         return false;
     EditScore(state, point, false);
-    selectionAnchor_ = position;
-    selectionStart_ = point;
-    selecting_ = false;
+    selectionDrag_ = SelectionDrag{*position, point, false};
     return true;
 }
 
 bool TaikoEditorMode::UpdateScoreSelection(IEditorContext &state, Point point, bool released)
 {
-    if (!selectionAnchor_)
+    if (!selectionDrag_)
         return false;
-    selecting_ |= std::hypot(point.x - selectionStart_.x, point.y - selectionStart_.y) >= 4;
-    if (selecting_)
+    auto &drag = *selectionDrag_;
+    drag.moved |= std::hypot(point.x - drag.start.x, point.y - drag.start.y) >= 4;
+    if (drag.moved)
         if (const auto end = SnapPosition(state, point))
         {
             inspector_.Clear();
-            state.SelectNoteRange(*selectionAnchor_, *end);
+            state.SelectNoteRange(drag.anchor, *end);
         }
     if (released)
-    {
-        selectionAnchor_.reset();
-        selecting_ = false;
-    }
+        selectionDrag_.reset();
     return true;
 }
 

@@ -55,39 +55,38 @@ namespace
 
 void EditorView::OpenCurves()
 {
-    curves_ = {};
-    curves_.table = state_.Document().Effects().interpolations;
-    for (const auto &[name, expression] : curves_.table)
-        curves_.origins.emplace(name, name);
-    curves_.selected = state_.effectForm.curve == AutomationCurve::Expression ? state_.effectForm.curveName
+    CurvesDraft draft;
+    draft.table = state_.Document().Effects().interpolations;
+    for (const auto &[name, expression] : draft.table)
+        draft.origins.emplace(name, name);
+    draft.selected = state_.effectForm.curve == AutomationCurve::Expression ? state_.effectForm.curveName
                        : state_.effectForm.curve == AutomationCurve::Exponential ? "Exponential"
                        : state_.effectForm.curve == AutomationCurve::Harmonic    ? "Harmonic"
                                                                                  : "Linear";
-    curvesOpen_ = true;
+    curves_ = std::move(draft);
     state_.RequestRebuild();
 }
 
 void EditorView::CloseCurves()
 {
-    curvesOpen_ = false;
-    curves_ = {};
+    curves_.reset();
     state_.RequestRebuild();
 }
 
 void EditorView::ApplyCurves()
 {
-    for (const auto &[name, expression] : curves_.table)
+    for (const auto &[name, expression] : curves_->table)
         if (!ValidName(name) || Validate(expression))
             throw std::invalid_argument("Fix the marked curve before applying.");
     auto effects = state_.Document().Effects();
-    effects.interpolations = curves_.table;
+    effects.interpolations = curves_->table;
     // Renamed curves follow their effects; effects of a deleted curve fall back to Linear.
     for (auto &command : effects.commands)
     {
         if (command.curve != AutomationCurve::Expression)
             continue;
-        const auto renamed = std::ranges::find_if(curves_.origins, [&](const auto &entry) { return entry.second == command.curveName; });
-        if (renamed != curves_.origins.end())
+        const auto renamed = std::ranges::find_if(curves_->origins, [&](const auto &entry) { return entry.second == command.curveName; });
+        if (renamed != curves_->origins.end())
             command.curveName = renamed->first;
         else
         {
@@ -98,18 +97,18 @@ void EditorView::ApplyCurves()
     state_.Replace(state_.Document().Pattern(), std::move(effects));
     // The panel's form takes the chosen curve.
     auto &form = state_.effectForm;
-    const auto builtIn = std::ranges::find(BuiltIns, curves_.selected);
+    const auto builtIn = std::ranges::find(BuiltIns, curves_->selected);
     form.curve = builtIn == BuiltIns.begin()       ? AutomationCurve::Linear
                  : builtIn == BuiltIns.begin() + 1 ? AutomationCurve::Exponential
                  : builtIn == BuiltIns.begin() + 2 ? AutomationCurve::Harmonic
                                                    : AutomationCurve::Expression;
-    form.curveName = builtIn == BuiltIns.end() ? curves_.selected : std::string{};
+    form.curveName = builtIn == BuiltIns.end() ? curves_->selected : std::string{};
     CloseCurves();
 }
 
 void EditorView::DrawCurvesDialog()
 {
-    if (!curvesOpen_)
+    if (!curves_)
         return;
     // The scrim owns clicks outside the dialog.
     Box({0, 0, frame_.width, layout::Height}, ui_colors::Rgb(0x142F5E, .42F));
@@ -129,7 +128,7 @@ void EditorView::DrawCurvesDialog()
     Box({dialog.x + 24, y, ListWidth, 1}, theme::Rule);
     const auto row = [&](const std::string &name, std::wstring caption, bool bad) {
         const Rect r{dialog.x + 24, y, ListWidth, RowHeight};
-        const bool on = curves_.selected == name;
+        const bool on = curves_->selected == name;
         if (on)
         {
             Box(r, White);
@@ -140,34 +139,34 @@ void EditorView::DrawCurvesDialog()
             Label({r.x + 12, r.y, r.width - 20, r.height}, std::move(caption), {11, theme::Caption, TextAlignment::Trailing, 600});
         Box({r.x, r.y + r.height - 1, r.width, 1}, theme::Rule);
         Control(r, [this, name] {
-            curves_.selected = name;
+            curves_->selected = name;
             state_.RequestRebuild();
         });
         y += RowHeight;
     };
     for (std::size_t i = 0; i < BuiltIns.size(); ++i)
         row(std::string(BuiltIns[i]), {}, false);
-    for (const auto &[name, expression] : curves_.table)
+    for (const auto &[name, expression] : curves_->table)
         row(name, {}, !ValidName(name) || Validate(expression).has_value());
     Button({dialog.x + 24, y + 6, 84, 30}, std::wstring(texts_.Get("Editor.add")), [this] {
         std::string name = "Curve";
-        for (int i = 1; curves_.table.contains(name); ++i)
+        for (int i = 1; curves_->table.contains(name); ++i)
             name = "Curve" + std::to_string(i);
-        curves_.table.emplace(name, "From + (To - From) * u");
-        curves_.selected = name;
+        curves_->table.emplace(name, "From + (To - From) * u");
+        curves_->selected = name;
         state_.RequestRebuild();
     });
 
     // Editor: name and expression, check result, insertion chips and a preview.
     const float left = dialog.x + 24 + ListWidth + 20, editWidth = dialog.x + dialog.width - 24 - left;
-    const auto builtIn = std::ranges::find(BuiltIns, curves_.selected);
+    const auto builtIn = std::ranges::find(BuiltIns, curves_->selected);
     const bool readOnly = builtIn != BuiltIns.end();
-    const auto entry = curves_.table.find(curves_.selected);
+    const auto entry = curves_->table.find(curves_->selected);
     const std::string expression = readOnly ? std::string(BuiltInFormulas[static_cast<std::size_t>(builtIn - BuiltIns.begin())])
-                             : entry != curves_.table.end() ? entry->second
+                             : entry != curves_->table.end() ? entry->second
                                                             : std::string{};
     float top = listTop;
-    const bool editable = !readOnly && entry != curves_.table.end();
+    const bool editable = !readOnly && entry != curves_->table.end();
     const auto readOnlyField = [this](Rect field, std::wstring caption, std::wstring value) {
         Label({field.x, field.y - 20, field.width, 18}, std::move(caption), {12, theme::Caption, TextAlignment::Leading, 600});
         Box(field, ui_colors::Rgb(0xEAF1FA));
@@ -179,29 +178,29 @@ void EditorView::DrawCurvesDialog()
     if (editable)
     {
         // A rename takes effect on Enter or leaving the field; the expression is checked as it is typed.
-        InputField(nameField, std::wstring(texts_.Get("Editor.curveName")), Wide(curves_.selected),
+        InputField(nameField, std::wstring(texts_.Get("Editor.curveName")), Wide(curves_->selected),
                    [this](const std::string &typed) { RenameCurve(typed); });
         InputField(expressionField, std::wstring(texts_.Get("Editor.curveExpression")), Wide(expression),
                    [this](const std::string &typed) {
-                       curves_.table[curves_.selected] = typed;
+                       curves_->table[curves_->selected] = typed;
                        state_.RequestRebuild();
                    },
                    false, true,
                    [this](const std::string &typed) {
-                       curves_.table[curves_.selected] = typed;
+                       curves_->table[curves_->selected] = typed;
                        state_.RequestRebuild();
                    });
     }
     else
     {
-        readOnlyField(nameField, std::wstring(texts_.Get("Editor.curveName")), Wide(curves_.selected));
+        readOnlyField(nameField, std::wstring(texts_.Get("Editor.curveName")), Wide(curves_->selected));
         readOnlyField(expressionField, std::wstring(texts_.Get("Editor.curveExpression")), Wide(expression));
     }
     top += 118;
     if (!readOnly)
     {
         const auto problem = Validate(expression);
-        const bool nameOk = ValidName(curves_.selected);
+        const bool nameOk = ValidName(curves_->selected);
         std::wstring status = !nameOk     ? std::wstring(texts_.Get("Editor.curveNameError"))
                               : problem   ? Wide(problem->message)
                                           : std::wstring(texts_.Get("Editor.curveValid"));
@@ -215,7 +214,7 @@ void EditorView::DrawCurvesDialog()
             const std::wstring caption = chip.size() > 6 ? L"Bezier" : Wide(std::string(chip));
             const float w = std::max(26.0F, EstimateTextWidth(caption, 12) + 14);
             Button({x, top + 22, w, 26}, caption, [this, chip] {
-                auto &text = curves_.table[curves_.selected];
+                auto &text = curves_->table[curves_->selected];
                 text += (text.empty() || text.back() == ' ' ? "" : " ") + std::string(chip);
                 state_.RequestRebuild();
             });
@@ -268,11 +267,11 @@ void EditorView::DrawCurvesDialog()
 
     // Actions: Delete (own curves) at the left, Cancel and Apply at the right.
     const float actions = dialog.y + dialog.height - 52;
-    if (!readOnly && entry != curves_.table.end())
+    if (!readOnly && entry != curves_->table.end())
         Button({dialog.x + 24, actions, 84, 32}, std::wstring(Texts().remove), [this] {
-            curves_.table.erase(curves_.selected);
-            std::erase_if(curves_.origins, [this](const auto &origin) { return origin.first == curves_.selected; });
-            curves_.selected = "Linear";
+            curves_->table.erase(curves_->selected);
+            std::erase_if(curves_->origins, [this](const auto &origin) { return origin.first == curves_->selected; });
+            curves_->selected = "Linear";
             state_.RequestRebuild();
         });
     Button({dialog.x + dialog.width - 24 - 96 - 8 - 96, actions, 96, 32}, std::wstring(Texts().cancel), [this] { CloseCurves(); });
@@ -282,19 +281,19 @@ void EditorView::DrawCurvesDialog()
 
 void EditorView::RenameCurve(const std::string &name)
 {
-    if (name == curves_.selected)
+    if (name == curves_->selected)
         return;
-    if (curves_.table.contains(name) || std::ranges::find(BuiltIns, name) != BuiltIns.end())
+    if (curves_->table.contains(name) || std::ranges::find(BuiltIns, name) != BuiltIns.end())
         throw std::invalid_argument("A curve with this name already exists.");
-    auto curve = curves_.table.extract(curves_.selected);
+    auto curve = curves_->table.extract(curves_->selected);
     curve.key() = name;
-    curves_.table.insert(std::move(curve));
+    curves_->table.insert(std::move(curve));
     // origins maps the current name to the name in the document, so references can follow.
-    if (auto origin = curves_.origins.extract(curves_.selected))
+    if (auto origin = curves_->origins.extract(curves_->selected))
     {
         origin.key() = name;
-        curves_.origins.insert(std::move(origin));
+        curves_->origins.insert(std::move(origin));
     }
-    curves_.selected = name;
+    curves_->selected = name;
     state_.RequestRebuild();
 }

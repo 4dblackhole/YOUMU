@@ -38,7 +38,7 @@ void TaikoEditorNoteInspector::Select(const IEditorDocument &document, std::size
 {
     selected_ = document.FindNote(id);
     draftChanged_ = false;
-    revision_ = 0;
+    revision_.reset();
     Refresh(document);
 }
 bool TaikoEditorNoteInspector::Clear() noexcept
@@ -226,6 +226,6 @@ void TaikoEditorNoteInspector::Apply(IEditorContext &state)
     const auto id = head.sourceOrder;
     state.UpdateNote(id, std::move(head), end);
     draftChanged_ = false;
-    revision_ = 0;
+    revision_.reset();
     Refresh(state.Document());
 }
