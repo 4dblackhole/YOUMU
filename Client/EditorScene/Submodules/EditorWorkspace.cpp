@@ -372,7 +372,11 @@ void EditorWorkspace::Save()
     {
         // Create writes the pair, then the editor continues on the files it wrote.
         auto hitSounds = Document().Effects().hitSounds;
-        auto opened = mode_->CreateDocument(Document(), request_);
+        auto created = mode_->CreateDocument(Document(), request_);
+        // EditorView::SaveDocument picks the status line or the alert from the Error a refusal throws.
+        if (auto *failure = std::get_if<CreationFailure>(&created))
+            throw Error(std::move(*failure));
+        auto opened = std::get<GameplayLaunchRequest>(std::move(created));
         auto document = mode_->OpenDocument(opened);
         request_ = std::move(opened);
         editor_ = std::move(document);

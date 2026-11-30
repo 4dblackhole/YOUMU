@@ -43,11 +43,15 @@ std::unique_ptr<IEditorDocument> TaikoEditorMode::NewDocument(const GameplayLaun
                                          RhythmDuration{static_cast<std::int64_t>(request.globalOffsetMs) * 1000});
 }
 
-GameplayLaunchRequest TaikoEditorMode::CreateDocument(const IEditorDocument &draft, const GameplayLaunchRequest &request) const
+std::variant<GameplayLaunchRequest, CreationFailure> TaikoEditorMode::CreateDocument(
+    const IEditorDocument &draft, const GameplayLaunchRequest &request) const
 {
     if (!request.editorNewDifficulty)
         throw std::invalid_argument("A new difficulty needs its song.");
-    const auto created = Create(request.songsRoot, *request.editorNewDifficulty, draft.Pattern());
+    auto result = TryCreate(request.songsRoot, *request.editorNewDifficulty, draft.Pattern());
+    if (auto *failure = std::get_if<CreationFailure>(&result))
+        return std::move(*failure);
+    const auto &created = std::get<SongCatalogPattern>(result);
     auto opened = request;
     opened.patternPath = created.patternPath;
     opened.effectPath = created.effectPath;
