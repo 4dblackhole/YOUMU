@@ -11,6 +11,7 @@
 #include "Submodules/LoadingStartWait.h"
 #include <memory>
 
+class ChartLoadWorkers;
 class GameplaySessionController;
 class GameplayPresenter;
 class GameplayPauseMenu;
@@ -18,8 +19,10 @@ class OptionSettings;
 class RhythmTestScene final : public PhantomCore::GameScene
 {
   public:
+    // workers: the game client's chart load workers (they outlive every Scene).
     explicit RhythmTestScene(std::shared_ptr<GameplayLaunchStore> launchRequest,
                              PhantomCore::AudioPlaybackManager &playback,
+                             ChartLoadWorkers &workers,
                              PhantomCore::ScreenVisual2DManager &screenVisuals,
                              bool debugMode,
                              TextCatalog &texts,

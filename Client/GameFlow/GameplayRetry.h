@@ -17,8 +17,9 @@ class GameplayRetry final : public IResultRetry
 {
   public:
     // The store is shared with the Scenes that read the next launch (see YOUMUGame::RegisterScenes).
-    GameplayRetry(std::shared_ptr<GameplayLaunchStore> store, GameplayLaunchRequest played)
-        : store_(std::move(store)), played_(std::move(played))
+    // workers: the game client's chart load workers (they outlive the result Scene that owns this retry).
+    GameplayRetry(std::shared_ptr<GameplayLaunchStore> store, GameplayLaunchRequest played, ChartLoadWorkers &workers)
+        : store_(std::move(store)), played_(std::move(played)), loader_(workers)
     {
         if (!store_)
             throw std::invalid_argument("Retry requires a launch store.");

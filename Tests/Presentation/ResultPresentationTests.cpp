@@ -870,7 +870,8 @@ namespace
         played.patternPath = directory / "gone.ymp"; // Deleted while the result was on screen.
         played.mode = "Taiko";
         auto store = std::make_shared<GameplayLaunchStore>();
-        GameplayRetry retry(store, played);
+        ChartLoadWorkers workers;
+        GameplayRetry retry(store, played, workers);
         SceneManager manager;
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
         auto progress = retry.Advance(manager);
@@ -1012,7 +1013,8 @@ namespace
             PrepareSession();
             Check(scenes.RegisterScene<RhythmTestScene>(std::string(RhythmTestSceneId),
                                                         SceneRetention::DestroyOnExit, launch_,
-                                                        std::ref(AudioPlayback()), std::ref(ScreenVisuals()), false,
+                                                        std::ref(AudioPlayback()), std::ref(workers_),
+                                                        std::ref(ScreenVisuals()), false,
                                                         std::ref(texts_), std::ref(pending_)),
                   "Register production gameplay Scene.");
             Check(scenes.RegisterScene(std::string(ResultSceneId),
@@ -1150,6 +1152,7 @@ namespace
         bool returnRequested_{};
         std::size_t sessionCreations_{};
         std::size_t resultCreations_{};
+        ChartLoadWorkers workers_;
         std::shared_ptr<GameplayLaunchStore> launch_;
         std::unique_ptr<IPlayResult> pending_;
         const IPlayResult *resultData_{};

@@ -7,9 +7,9 @@
 using namespace PhantomCore;
 
 EditorScene::EditorScene(ScreenVisual2DManager &visuals,
-                         std::shared_ptr<GameplayLaunchStore> request,
+                         std::shared_ptr<GameplayLaunchStore> request, AudioAnalysisWorker &analysis,
                          TextCatalog &texts, const OptionSettings *options)
-    : options_(options)
+    : analysis_(analysis), options_(options)
 {
     if (!request)
         throw std::invalid_argument("Editor requires a launch store.");
@@ -21,6 +21,7 @@ EditorScene::~EditorScene() = default;
 void EditorScene::Initialize(const EngineServices &services)
 {
     workspace_->Initialize();
+    workspace_->InitializeAnalysis(analysis_);
     workspace_->InitializePlayback(services.audio);
     view_->Initialize(services);
 }

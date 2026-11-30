@@ -27,6 +27,8 @@ class EditorWorkspace final : public IEditorContext
     }
     void Initialize();
     void UpdateAnalysis();
+    // The game client's analysis worker; without it the Audio tab analyses nothing.
+    void InitializeAnalysis(AudioAnalysisWorker &worker) noexcept { analysis_.UseWorker(worker); }
     void InitializePlayback(PhantomCore::AudioSystem &audio) noexcept
     {
         playback_.Initialize(audio);

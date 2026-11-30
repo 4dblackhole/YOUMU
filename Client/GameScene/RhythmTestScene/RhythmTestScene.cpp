@@ -52,7 +52,7 @@ namespace
 } // namespace
 
 RhythmTestScene::RhythmTestScene(std::shared_ptr<GameplayLaunchStore> request,
-                                 AudioPlaybackManager &playback,
+                                 AudioPlaybackManager &playback, ChartLoadWorkers &workers,
                                  ScreenVisual2DManager &visuals, bool debug,
                                  TextCatalog &texts,
                                  std::unique_ptr<IPlayResult> &pendingResult,
@@ -60,7 +60,7 @@ RhythmTestScene::RhythmTestScene(std::shared_ptr<GameplayLaunchStore> request,
     : pendingResult_(pendingResult),
       controller_(std::make_unique<GameplaySessionController>(
           request ? request->Snapshot() : throw std::invalid_argument("Gameplay requires a launch store."), playback,
-          debug, request ? request->TakeValidatedSession() : nullptr)),
+          workers, debug, request ? request->TakeValidatedSession() : nullptr)),
       view_(std::make_unique<GameplayPresenter>(visuals, texts)),
       pauseMenu_(std::make_unique<GameplayPauseMenu>(visuals, texts)),
       visuals_(visuals), texts_(texts), launch_(request->Snapshot()), appliedVolumes_(launch_.volumes), errorLine_(visuals),

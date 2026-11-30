@@ -2315,7 +2315,8 @@ int main()
         TestSongListCommonParts(SongSelectPurpose::Gameplay);
         TestSongListCommonParts(SongSelectPurpose::Editor);
         TestPerformanceBand();
-        SongCatalogLoader loader;
+        ChartLoadWorkers workers;
+        SongCatalogLoader loader(workers);
         loader.Refresh(UserSongs());
         const auto first = AwaitCatalog(loader);
         Check(!first.songs.empty(), "Worker must publish the real catalog.");
@@ -2324,7 +2325,7 @@ int main()
         const auto &pattern = playable->patterns.front();
         Check(pattern.pattern.notes.empty() && pattern.noteCount.has_value(),
               "Runtime catalog loading must publish compact metadata with the logical note count.");
-        PlaySessionLoader sessions;
+        PlaySessionLoader sessions(workers);
         sessions.Start({pattern.patternPath, pattern.effectPath, playable->audioPath, pattern.pattern.mode});
         Check(sessions.Busy(), "A session worker must retain its job until publication.");
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};

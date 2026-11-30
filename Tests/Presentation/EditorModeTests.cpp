@@ -346,7 +346,10 @@ namespace
             std::filesystem::path(__FILE__).parent_path().parent_path() / "Rhythm/Fixtures/Audio/OppositePhase.ogg";
         auto mode = std::make_unique<ProbeMode>();
         mode->audioFiles = {{"Music", fixture}, {"ProbeCue", fixture}};
+        // The test owns the analysis worker the way the game client does and lends it to the workspace.
+        AudioAnalysisWorker analysisWorker;
         EditorWorkspace state(std::move(mode), std::make_unique<ProbeDocument>());
+        state.InitializeAnalysis(analysisWorker);
         state.UpdateAnalysis();
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
         while (state.Analysis().Running() && std::chrono::steady_clock::now() < deadline)
@@ -1467,12 +1470,13 @@ Dip: 1-3*u*(1-u)
         const auto empty = fixture.Path() / L"empty.ymp";
         std::ofstream(broken, std::ios::binary) << "[Metadata]\nBase BPM: 120\n[Difficulty]\nMode: Mania\n";
         std::ofstream(empty, std::ios::binary) << "[Metadata]\nBase BPM: 120\n[Difficulty]\nMode: Taiko\n";
-        const auto open = [](const fs::path &path)
+        ChartLoadWorkers workers;
+        const auto open = [&workers](const fs::path &path)
         {
             GameplayLaunchRequest request;
             request.patternPath = path;
             request.mode = "Taiko";
-            EditorDocumentLoader loader;
+            EditorDocumentLoader loader(workers);
             loader.Start(request);
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
             std::optional<EditorDocumentLoader::Result> result;

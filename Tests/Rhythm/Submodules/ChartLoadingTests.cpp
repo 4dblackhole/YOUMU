@@ -90,13 +90,15 @@ namespace tests
 
     void TestChartLoadJobLifetime()
     {
+        // The test owns its workers, as the game client does; they outlive every job below.
+        ChartLoadWorkers workers;
         const auto started = std::make_shared<std::promise<void>>();
         auto began = started->get_future();
         const auto release = std::make_shared<std::promise<void>>();
         const auto gate = release->get_future().share();
         const auto observedStop = std::make_shared<std::promise<bool>>();
         auto stopped = observedStop->get_future();
-        auto job = StartChartLoad([started, gate, observedStop](std::stop_token stop)
+        auto job = StartChartLoad(workers, [started, gate, observedStop](std::stop_token stop)
         {
             started->set_value();
             gate.wait();
@@ -112,9 +114,9 @@ namespace tests
             "Cancel must release the caller without waiting for its running worker.");
         Require(stopped.wait_for(std::chrono::seconds{5}) == std::future_status::ready && stopped.get(),
             "Canceled work must receive its stop signal while owning its copied data.");
-        auto success = StartChartLoad([](std::stop_token) { return 42; });
+        auto success = StartChartLoad(workers, [](std::stop_token) { return 42; });
         Require(WaitForLoad(success) == 42 && !success.Busy(), "Polling must deliver one owned result.");
-        auto failure = StartChartLoad([](std::stop_token) -> int { throw std::runtime_error("load failure"); });
+        auto failure = StartChartLoad(workers, [](std::stop_token) -> int { throw std::runtime_error("load failure"); });
         bool propagated = false;
         try { static_cast<void>(WaitForLoad(failure)); }
         catch (const std::runtime_error& error) { propagated = std::string_view(error.what()) == "load failure"; }
