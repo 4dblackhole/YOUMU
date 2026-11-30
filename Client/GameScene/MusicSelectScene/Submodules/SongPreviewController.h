@@ -13,7 +13,6 @@ class SongPreviewController final
 {
     struct PreviewSlot
     {
-        // Shared with the engine voice that AudioPlaybackManager::Play starts from it.
         std::shared_ptr<PhantomCore::AudioClip> clip;
         PhantomCore::AudioPlaybackId playbackId{PhantomCore::InvalidAudioPlaybackId};
         std::filesystem::path audioPath;
@@ -94,6 +93,5 @@ class SongPreviewController final
     float volumeScale_{1.0F}, appliedVolumeScale_{1.0F};
     // A failed file is retried on Play, another song or a scene entry, never every Update.
     bool trackFailed_{};
-    // Stopped clips still loading or playing, shared with the engine until polling sees them safe to release.
     std::vector<std::shared_ptr<PhantomCore::AudioClip>> retiredClips_;
 };
