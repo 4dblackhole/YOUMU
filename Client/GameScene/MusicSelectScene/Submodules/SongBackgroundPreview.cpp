@@ -1,6 +1,9 @@
 #include "SongBackgroundPreview.h"
 #include "Presentation/BackgroundLayout.h"
 #include "SongSelectLayout.h"
+#include <array>
+#include <string>
+#include <utility>
 
 using namespace PhantomCore;
 
@@ -36,6 +39,8 @@ void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size vie
         LayoutBackground(viewport);
         return;
     }
+    // A picture still being decoded for the previous selection is dropped before the path changes.
+    DropPending();
     previewPath_ = path;
     previewHandle_ = {};
     previewImageSize_ = {};
@@ -46,6 +51,51 @@ void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size vie
     BindSkinImage(*preview_, visuals_, "MusicSelect", "Detail.JacketEmpty");
     if (path.empty())
         return;
+    // The picture is decoded on the engine's worker (a large PNG no longer stops song select); Update shows it.
+    pending_ = true;
+    pendingViewport_ = viewport;
+    Update();
+}
+
+void SongBackgroundPreview::Update()
+{
+    if (!pending_)
+        return;
+    if (rendering_ != nullptr)
+    {
+        std::string error;
+        const std::array paths{previewPath_};
+        const bool ready = rendering_->PrepareImages(paths, error);
+        if (!error.empty())
+        {
+            // Missing/corrupt artwork keeps the empty jacket until the selected path changes.
+            pending_ = false;
+            return;
+        }
+        if (!ready)
+            return;
+    }
+    pending_ = false;
+    Show(pendingViewport_);
+}
+
+void SongBackgroundPreview::DropPending() noexcept
+{
+    if (!std::exchange(pending_, false) || rendering_ == nullptr)
+        return;
+    try
+    {
+        const std::array paths{previewPath_};
+        rendering_->ReleasePreparedImages(paths);
+    }
+    catch (const std::exception &)
+    {
+        // The decoded picture stays prepared; it is used if this song is selected again.
+    }
+}
+
+void SongBackgroundPreview::Show(const Size viewport)
+{
     try
     {
         const auto image = visuals_.RegisterImage(previewPath_);
@@ -123,6 +173,7 @@ void SongBackgroundPreview::LayoutPreview(const Rect bounds)
 
 void SongBackgroundPreview::Reset() noexcept
 {
+    DropPending();
     previewPath_.clear();
     previewHandle_ = {};
     recent_.clear();

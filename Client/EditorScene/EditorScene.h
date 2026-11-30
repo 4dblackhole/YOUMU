@@ -20,6 +20,8 @@ class EditorScene final : public PhantomCore::GameScene
     void Render(const PhantomCore::RenderContext &) override;
     void OnResize(std::uint32_t width, std::uint32_t height) override;
     void Shutdown() noexcept override;
+    // The hidden stress route only (StressDriver) edits the document through the workspace the view shows.
+    [[nodiscard]] EditorWorkspace *StressWorkspace() noexcept { return workspace_.get(); }
 
   private:
     std::unique_ptr<EditorWorkspace> workspace_;

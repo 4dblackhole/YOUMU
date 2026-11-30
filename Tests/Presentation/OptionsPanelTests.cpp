@@ -399,6 +399,18 @@ namespace
         OptionSettings invalid(folder / "invalid.ini");
         Check(!invalid.Load(error) && invalid.Values().driverIndex == -1,
               "Malformed settings must not publish a partial candidate.");
+        // Risk report item 11: one unusable value keeps its default; the other values of the file still count, and
+        // the file as read is kept beside it before a save rewrites it.
+        {
+            std::ofstream file(folder / "one-bad.ini");
+            file << "[Audio]\nDriverIndex=-5\nMusicVolume=40\nno separator here\n[Display]\nKeyBeamOpacity=30\n";
+        }
+        OptionSettings oneBad(folder / "one-bad.ini");
+        Check(!oneBad.Load(error) && oneBad.Values().driverIndex == -1 && oneBad.Values().volumes.music == 40,
+              "An unusable value keeps its default while the other values of the file are read.");
+        Check(oneBad.Values().keyBeamOpacity == 30 && oneBad.LoadWarning().find("Audio.DriverIndex") != std::string::npos,
+              "The warning names each value that kept its default.");
+        Check(std::filesystem::exists(folder / "one-bad.ini.bad"), "The file as read is kept as Option.ini.bad.");
         values.driverName = "bad\nentry";
         Check(!restored.Save(values, error) && restored.Values().driverName == "Headphones",
               "INI line injection must be rejected without changing values.");
