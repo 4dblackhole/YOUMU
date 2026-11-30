@@ -2,8 +2,7 @@
 #include "EditorAudioTab.h"
 #include "Presentation/UiFonts.h"
 #include <algorithm>
-#include <iomanip>
-#include <sstream>
+#include <format>
 #include <stdexcept>
 using namespace PhantomCore;
 
@@ -32,9 +31,7 @@ namespace
 
     std::wstring Decimal(const double value, const int precision)
     {
-        std::wostringstream text;
-        text << std::fixed << std::setprecision(precision) << value;
-        return text.str();
+        return std::format(L"{:.{}f}", value, precision);
     }
 
     using SourceBands = std::array<std::size_t, SpectrumBandCount>;
