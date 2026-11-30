@@ -225,8 +225,8 @@ PlayRecord PlayRecord::From(const IPlayResult &result)
     r.judgeLevel = s.judgementLevel;
     r.options = s.playOptions;
     r.globalOffset = s.globalOffset;
-    if (IsSupportedPlayGameMode(r.mode))
-        r.detail = CreatePlayGameMode(r.mode)->SaveResultDetail(result);
+    if (const auto mode = TryCreatePlayGameMode(r.mode))
+        r.detail = mode->SaveResultDetail(result);
     return r;
 }
 std::unique_ptr<IPlayResult> PlayRecord::LoadResult(std::string patternName) const
@@ -238,7 +238,10 @@ std::unique_ptr<IPlayResult> PlayRecord::LoadResult(std::string patternName) con
 }
 std::unique_ptr<IPlayResult> PlayRecord::LoadKeptResult(std::string patternName) const
 {
-    if (detail.empty() || !IsSupportedPlayGameMode(mode))
+    if (detail.empty())
+        return nullptr;
+    const auto reader = TryCreatePlayGameMode(mode);
+    if (!reader)
         return nullptr;
     PlayResultSummary s;
     s.patternPath = patternPath;
@@ -252,7 +255,7 @@ std::unique_ptr<IPlayResult> PlayRecord::LoadKeptResult(std::string patternName)
     s.playOptions = options;
     s.globalOffset = globalOffset;
     s.pauseMenuUsed = pauseMenuUsed;
-    return CreatePlayGameMode(mode)->LoadResult(std::move(s), detail);
+    return reader->LoadResult(std::move(s), detail);
 }
 void PlayRecordStore::Save(const PlayRecord &r) const
 {
