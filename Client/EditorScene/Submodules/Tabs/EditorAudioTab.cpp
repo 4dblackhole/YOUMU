@@ -211,6 +211,7 @@ void EditorAudioTab::Resize()
 
 void EditorAudioTab::Show(bool current)
 {
+    shown_ = current;
     if (!current)
         state_.Analysis().StopSpectrum();
     for (auto *root : audioRoots_)

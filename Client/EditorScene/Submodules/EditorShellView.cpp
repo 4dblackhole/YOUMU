@@ -33,8 +33,7 @@ void EditorView::DrawTabs()
     {
         const auto tab = static_cast<EditorTab>(i);
         const bool on = state_.Tab() == tab;
-        // A new difficulty has only Metadata until it is created.
-        const bool locked = state_.Creating() && tab != EditorTab::Metadata;
+        const bool locked = state_.Creating() && !OpensWhileCreating(tab);
         const std::wstring caption(texts_.Get(tabs_[i]->CaptionKey()));
         const float tabWidth = EstimateTextWidth(caption, 15) + 2;
         const Rect r{x, layout::TabsTop + 4, tabWidth, 40};

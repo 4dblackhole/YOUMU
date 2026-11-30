@@ -39,6 +39,9 @@ class EditorAudioTab final : public EditorTabBase
     void DrawAudioSelection(double begin);
     void DrawAudioSpectrum(std::size_t track, double minimumHz, double maximumHz);
 
+    // Whether the last build showed this tab (Show); its pointer input works only then.
+    bool shown_{};
+
     // The game's screen manager, which outlives every scene and so this tab.
     PhantomCore::ScreenVisual2DManager &visuals;
     // The nodes below are owned by EditorView's canvas; Shutdown clears them before the view resets it.

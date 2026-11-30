@@ -24,7 +24,7 @@ void EditorAudioTab::InitializeAudioSelection()
 
 void EditorAudioTab::UpdateAudioSelection(Visual2DNode &target, const PointerEvent &event)
 {
-    if (state_.Tab() != EditorTab::Audio || view_.BuildFailed())
+    if (!shown_ || view_.BuildFailed())
         return;
     const bool press = event.type == PointerEventType::Press && event.button == PointerButton::Left;
     const bool release = event.type == PointerEventType::Release && event.button == PointerButton::Left;
