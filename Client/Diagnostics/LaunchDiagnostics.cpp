@@ -1,4 +1,6 @@
 #include "Diagnostics/LaunchDiagnostics.h"
+#include <charconv>
+#include <string>
 
 namespace
 {
@@ -29,6 +31,20 @@ DiagnosticsLaunchOptions ParseDiagnosticsLaunchOptions(const std::wstring_view c
     options.throwException = commandLine.find(L"--crash-test=exception") != std::wstring_view::npos;
     options.crash = commandLine.find(L"--crash-test=crash") != std::wstring_view::npos;
     options.watch = commandLine.find(L"--diagnostics=watch") != std::wstring_view::npos;
+    const auto stress = SwitchValue(commandLine, L"--stress=");
+    if (stress == L"cycle")
+        options.stress = DiagnosticsLaunchOptions::StressRoutine::Cycle;
+    else if (stress == L"editor")
+        options.stress = DiagnosticsLaunchOptions::StressRoutine::Editor;
+    const auto seconds = SwitchValue(commandLine, L"--stress-seconds=");
+    double parsed{};
+    std::string narrow;
+    for (const wchar_t c : seconds)
+        narrow.push_back(c < 128 ? static_cast<char>(c) : '?');
+    const auto [end, error] = std::from_chars(narrow.data(), narrow.data() + narrow.size(), parsed);
+    const bool valid = error == std::errc{} && end == narrow.data() + narrow.size();
+    if (valid && parsed > 0)
+        options.stressSeconds = parsed;
     return options;
 }
 

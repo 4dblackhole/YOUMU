@@ -100,11 +100,14 @@ class OptionSettings final
     [[nodiscard]] std::filesystem::path SongsRoot() const;
     [[nodiscard]] std::uint64_t Revision() const noexcept { return revision_; }
     [[nodiscard]] const std::string &LoadWarning() const noexcept { return loadWarning_; }
-    // Failure publishes defaults and a warning without overwriting the original INI.
+    // A value that cannot be used keeps its default (a missing or unreadable file: every value) and false is
+    // returned with the warning; the file as read is copied to Option.ini.bad, since the next save rewrites it.
     [[nodiscard]] bool Load(std::string &error);
     [[nodiscard]] bool Save(const OptionValues &values, std::string &error);
 
   private:
+    void KeepUnreadFile() noexcept;
+
     std::filesystem::path path_;
     OptionValues values_;
     std::string loadWarning_;
