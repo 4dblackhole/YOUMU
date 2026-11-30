@@ -174,7 +174,7 @@ void UiTooltip::Update(const double deltaSeconds, const InputState &input, const
     {
         Hide();
         armed_ = target;
-        const bool warm = hiddenAt_ >= 0.0 && clock_ - hiddenAt_ < WarmSeconds;
+        const bool warm = hiddenAt_ && clock_ - *hiddenAt_ < WarmSeconds;
         waitSeconds_ = warm ? WarmDelaySeconds : DelaySeconds;
     }
     if (!shown_)
