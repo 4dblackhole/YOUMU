@@ -253,7 +253,7 @@ namespace
     }
 } // namespace
 
-// Shared by the object and its worker. The worker fills `charts` and the object reads it only
+// Owned by the object and borrowed by its worker. The worker fills `charts` and the object reads it only
 // after that worker's future is ready, so no lock is needed.
 struct EditorOsuImport::Session
 {
@@ -448,11 +448,11 @@ void EditorOsuImport::StartScan(std::filesystem::path folder, std::filesystem::p
 {
     if (Busy())
         throw std::logic_error("An osu! import is already running.");
-    session_ = std::make_shared<Session>();
+    session_ = std::make_unique<Session>();
     session_->songsRoot = std::move(songsRoot);
     session_->Report(0, 0, {});
     scan_ = std::async(std::launch::async,
-                       [session = session_, folder = std::move(folder)] { return Scan(*session, folder); });
+                       [&session = *session_, folder = std::move(folder)] { return Scan(session, folder); });
 }
 std::optional<OsuImportScan> EditorOsuImport::PollScan()
 {
@@ -473,7 +473,7 @@ void EditorOsuImport::StartPlacement(std::vector<std::size_t> chosen)
         throw std::logic_error("An osu! import can place difficulties only after its scan finished.");
     session_->Report(0, chosen.size(), {});
     placement_ = std::async(std::launch::async,
-                            [session = session_, chosen = std::move(chosen)] { return Place(*session, chosen); });
+                            [&session = *session_, chosen = std::move(chosen)] { return Place(session, chosen); });
 }
 std::optional<EditorOsuImportResult> EditorOsuImport::PollPlacement()
 {
