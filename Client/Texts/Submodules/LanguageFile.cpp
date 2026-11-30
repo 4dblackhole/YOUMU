@@ -5,7 +5,7 @@
 #include <iterator>
 #include <limits>
 #include <optional>
-#include <stdexcept>
+#include <variant>
 
 namespace
 {
@@ -28,41 +28,49 @@ namespace
     {
         return !value.empty() && std::ranges::all_of(value, IsIdentifierCharacter);
     }
-    std::wstring Decode(std::string_view value)
+    // The decoded text, or the problem that discards it. A translator edits these files, so a problem is
+    // expected and is reported as a value.
+    using Decoded = std::variant<std::wstring, std::string>;
+    [[nodiscard]] const std::string *ProblemOf(const Decoded &decoded) noexcept
+    {
+        return std::get_if<std::string>(&decoded);
+    }
+
+    Decoded Decode(std::string_view value)
     {
         if (value.empty())
-            return {};
+            return std::wstring{};
         if (value.size() > static_cast<std::size_t>((std::numeric_limits<int>::max)()))
-            throw std::runtime_error("Language file is too large to decode.");
+            return std::string("Language file is too large to decode.");
         const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(),
                                               static_cast<int>(value.size()), nullptr, 0);
         if (count <= 0 || value.find('\0') != value.npos)
-            throw std::runtime_error("Language file must contain valid UTF-8 without NUL.");
+            return std::string("Language file must contain valid UTF-8 without NUL.");
         std::wstring result(static_cast<std::size_t>(count), L'\0');
         if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()),
                                 result.data(), count) != count)
-            throw std::runtime_error("Could not decode the language file.");
+            return std::string("Could not decode the language file.");
         return result;
     }
-    std::wstring Value(std::string_view value)
+    Decoded Value(std::string_view value)
     {
         value = Trim(value);
         if (!value.starts_with('"'))
             return Decode(value);
         if (value.size() < 2 || !value.ends_with('"'))
-            throw std::runtime_error("Quoted value is not closed.");
+            return std::string("Quoted value is not closed.");
         value = value.substr(1, value.size() - 2);
         std::string decoded;
         for (std::size_t i = 0; i < value.size(); ++i)
         {
             if (value[i] == '"')
-                throw std::runtime_error("Quote inside a value must be escaped.");
+                return std::string("Quote inside a value must be escaped.");
             if (value[i] != '\\')
                 decoded += value[i];
             else
             {
                 if (++i == value.size())
-                    throw std::runtime_error("Incomplete escape in a quoted value.");
+                    return std::string("Incomplete escape in a quoted value.");
                 switch (value[i])
                 {
                 case 'n':
@@ -81,7 +89,7 @@ namespace
                     decoded += '"';
                     break;
                 default:
-                    throw std::runtime_error("Unknown escape in a quoted value.");
+                    return std::string("Unknown escape in a quoted value.");
                 }
             }
         }
@@ -139,6 +147,34 @@ namespace
     }
 } // namespace
 
+namespace
+{
+    // One section or key=value line. Returns why the line is discarded, or nothing when it is used.
+    [[nodiscard]] std::optional<std::string> ReadLine(LanguageFile &file, std::string &section,
+                                                      const std::string_view line)
+    {
+        if (line.starts_with('['))
+        {
+            section.clear();
+            if (!line.ends_with(']') || !Identifier(Trim(line.substr(1, line.size() - 2))))
+                return "Invalid INI section.";
+            section = Trim(line.substr(1, line.size() - 2));
+            return std::nullopt;
+        }
+        const auto equals = line.find('=');
+        const auto key = Trim(line.substr(0, equals));
+        if (section.empty() || equals == line.npos || !Identifier(key))
+            return "Expected a section and key=value.";
+        const auto identity = section + "." + std::string(key);
+        auto value = Value(line.substr(equals + 1));
+        if (const auto *problem = ProblemOf(value))
+            return *problem;
+        if (!file.entries.emplace(identity, std::move(std::get<std::wstring>(value))).second)
+            return "Duplicate translation key: " + identity;
+        return std::nullopt;
+    }
+} // namespace
+
 LanguageFile ParseLanguageFile(std::string_view source, std::string_view name)
 {
     LanguageFile file;
@@ -146,14 +182,14 @@ LanguageFile ParseLanguageFile(std::string_view source, std::string_view name)
         source.remove_prefix(3);
     // Encoding errors invalidate the file, while syntax/value errors only
     // discard their own entry. Each remaining key can still fall back.
-    try
     {
-        static_cast<void>(Decode(source));
-    }
-    catch (const std::runtime_error &error)
-    {
-        file.diagnostics.emplace_back(std::string(name) + ": " + error.what());
-        return file;
+        // Only checked; the decoded copy goes at the end of this block.
+        const Decoded whole = Decode(source);
+        if (const auto *problem = ProblemOf(whole))
+        {
+            file.diagnostics.emplace_back(std::string(name) + ": " + *problem);
+            return file;
+        }
     }
     std::string section;
     std::size_t lineNumber{};
@@ -165,29 +201,9 @@ LanguageFile ParseLanguageFile(std::string_view source, std::string_view name)
         ++lineNumber;
         if (line.empty() || line.starts_with(';') || line.starts_with('#'))
             continue;
-        try
-        {
-            if (line.starts_with('['))
-            {
-                section.clear();
-                if (!line.ends_with(']') || !Identifier(Trim(line.substr(1, line.size() - 2))))
-                    throw std::runtime_error("Invalid INI section.");
-                section = Trim(line.substr(1, line.size() - 2));
-                continue;
-            }
-            const auto equals = line.find('=');
-            const auto key = Trim(line.substr(0, equals));
-            if (section.empty() || equals == line.npos || !Identifier(key))
-                throw std::runtime_error("Expected a section and key=value.");
-            const auto identity = section + "." + std::string(key);
-            if (!file.entries.emplace(identity, Value(line.substr(equals + 1))).second)
-                throw std::runtime_error("Duplicate translation key: " + identity);
-        }
-        catch (const std::runtime_error &error)
-        {
-            file.diagnostics.emplace_back(std::string(name) + ":" + std::to_string(lineNumber) + ": " +
-                                          error.what());
-        }
+        const auto problem = ReadLine(file, section, line);
+        if (problem)
+            file.diagnostics.emplace_back(std::string(name) + ":" + std::to_string(lineNumber) + ": " + *problem);
     }
     return file;
 }
