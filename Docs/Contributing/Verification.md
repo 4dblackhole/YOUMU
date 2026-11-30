@@ -14,8 +14,43 @@ ripgrep(`rg`), Python 3이 필요합니다. `Scripts/CheckArchitecture.ps1`은 `
 `FmodRoot`는 `FMOD_ROOT` 또는 `Directory.Build.props`의 기본 설치 경로를 사용합니다.
 Presentation 실행기에는 `-FmodRoot`를 전달하거나 `FMOD_ROOT`를 설정합니다.
 
-코드 변경은 두 구성의 솔루션 빌드, 로직·카탈로그, 네 smoke, 변경 기능의 회귀,
+코드 변경은 main에 병합되기 전에 두 구성의 솔루션 빌드, 로직·카탈로그, 네 smoke, 변경 기능의 회귀,
 실제 프로젝트 설정의 정적 분석, 아키텍처 검사와 조건식 검사를 완료합니다.
+
+### 검사 단계
+
+검사는 때에 따라 넓어집니다. 앞 단계를 줄이지 않고, 같은 검사를 단계마다 되풀이하지 않습니다.
+
+| 언제 | 무엇을 | 명령 |
+| --- | --- | --- |
+| 문서만 바꿨을 때 | 링크·앵커, 공백 | `python Scripts/Verify/check_links.py`, `git diff --check` |
+| PR 전(대상 검사) | 바꾼 범위의 빌드, 로직·smoke, 바꾼 기능의 러너, 조건식, 코드·프로젝트를 바꿨으면 아키텍처 | `Build.ps1`, `Test.ps1 -Core -Runners <관련 러너>`, `count_conditions.py --check`, `Scripts/CheckArchitecture.ps1` |
+| main 병합 전(전체) | 위 단락의 전체 | `VerifyAll.ps1` |
+| 데모 갱신 전 | 병합 전 검사에 더해 [GPU 장시간 시험](#gpu-장시간-시험) | 아래 |
+
+### GPU 장시간 시험
+
+엔진 `2d601bc`(10-14)가 들인 GPU 멈춤(device lost)은 6주 동안 어떤 자동 검사에도 걸리지 않았습니다.
+몇 초짜리 smoke로는 몇 분 뒤에 나는 멈춤을 잡지 못하므로, 데모를 갱신하기 전에 아래를 돌리고 결과를 데모 갱신 보고에 적습니다.
+
+1. 직전 데모 이후 엔진의 그리기(Visual2D·text·mesh·swap chain·descriptor)가 바뀌었으면, 엔진 저장소의 Release x64 빌드로
+   부하 client를 돌립니다. 첫 줄은 이력 탐색에서 원인 commit을 15~56초 만에 멈추게 한 것과 같은 부하
+   (한 문장 안에서 glyph atlas page가 번갈아 나오는 큰 글자)입니다.
+
+   ```powershell
+   # PhantomCore 저장소에서
+   bin\x64\Release\PhantomCore.StressClient.exe --out build\stress\text-mixed --kind text --draws 40 --glyphs 20 --mixed 12 --font-size 48 --rate double --seconds 1800
+   bin\x64\Release\PhantomCore.StressClient.exe --out build\stress\image --kind image2 --rate double --seconds 600
+   bin\x64\Release\PhantomCore.StressClient.exe --out build\stress\mesh --kind meshtex2 --rate double --seconds 600
+   ```
+
+   `--out` 폴더에 `loss.txt`가 생기면 device lost입니다. 데모를 갱신하지 않고 원인을 먼저 봅니다.
+   다른 무거운 검사와 겹치지 않게 돌립니다.
+2. 데모 후보 빌드(시험용 폴더의 exe, `--log-dir`)를 감시 모드로 숨은 스트레스 경로에 돌립니다
+   ([크래시 진단 기록](../Features/CrashDiagnostics.md)의 `--stress=`). 곡 선택 → 플레이 → 결과를 빠르게 되풀이하는
+   `--stress=cycle`(10분)과 에디터의 편집·undo·redo를 되풀이하는 `--stress=editor`(5분)에서 감시 로그의 memory·handles·
+   vram·heap 변경이 늘지 않아야 합니다. 사람이 30분 동안 직접 플레이하는 시험은 하지 않습니다(사용자 결정 11-30: 렌더 속도와
+   상관없이 재현되던 멈춤은 이 반복 부하로 보고, 장시간 손 플레이는 필요 없음).
 
 ### 검증 스크립트
 

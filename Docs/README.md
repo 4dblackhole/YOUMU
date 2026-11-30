@@ -6,7 +6,7 @@
 
 | 독자 | 읽는 순서 |
 | --- | --- |
-| 처음 참여하는 사람·AI 세션 | [진행 상황](Status.md) → [작업 방식](Contributing/Workflow.md) → [전체 구조](Architecture/Overview.md) → 아래 표에서 맡은 기능 |
+| 처음 참여하는 사람·AI 세션 | 루트 [AGENTS.md](../AGENTS.md)와 [진행 상황](Status.md)만 먼저, 그다음 맡은 일에 필요한 문서([작업 방식](Contributing/Workflow.md#처음-읽는-것)의 표) |
 | 기능을 고치는 사람 | [설계 기준](Design/Principles.md)·관련 [결정 ID](Design/Decisions.md) → 해당 기능 문서 → [변경 영향 지도](Contributing/ChangeImpactMap.md) → [빌드와 검증](Contributing/Verification.md) |
 | 구조를 이해하려는 사람 | [전체 구조](Architecture/Overview.md) → [실행 흐름](Architecture/ExecutionFlow.md) → [플레이 구조](Architecture/Gameplay.md) → 엔진 [EngineOverview](../Dependencies/PhantomCore/Docs/EngineOverview.md) |
 | 스킨·그림을 만드는 사람 | [자산·스킨](Features/Assets.md) → [UI 리디자인의 스킨 부품](Design/UI.md#스킨-부품) → [Penpot 참고](Design/References.md) |
