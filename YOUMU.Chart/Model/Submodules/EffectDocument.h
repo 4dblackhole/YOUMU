@@ -41,6 +41,8 @@ struct EffectCommand
     std::optional<MusicalPosition> endPosition;
     std::string customCommand;
     std::string curveName;
+    // Immutable compiled Expression curve (null for the built-in curves). Shared by every command naming the curve
+    // and by the copies of the document that editor history and CompiledEffectCommand keep.
     std::shared_ptr<const InterpolationExpression> interpolation;
     std::vector<std::size_t> excludedDivisions;
 };
