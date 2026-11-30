@@ -56,6 +56,15 @@ namespace
     {
         return {bounds.x, parentHeight - bounds.y - bounds.height, bounds.width, bounds.height};
     }
+    // Drops the pointer handler of a node this object made, so an event that still reaches the node calls
+    // nothing of an object that has forgotten it.
+    void ClearPointerHandler(Visual2DNode *node) noexcept
+    {
+        if (node == nullptr)
+            return;
+        if (auto *receiver = node->GetComponent<PointerReceiverComponent>())
+            receiver->SetHandler({});
+    }
     template <typename Component> Component &Require(Visual2DNode &node)
     {
         auto *component = node.GetComponent<Component>();
@@ -169,7 +178,11 @@ void UiAlert::Initialize(Visual2DCanvas &canvas, ScreenVisual2DManager *visuals)
 
 void UiAlert::Shutdown() noexcept
 {
-    // The nodes belong to the Canvas, which its host releases.
+    // The nodes belong to the Canvas, which its host releases after this call. Their handlers reach this alert, so
+    // they go first.
+    ClearPointerHandler(detailView_);
+    for (const auto &button : buttons_)
+        ClearPointerHandler(button.node);
     canvas_ = nullptr;
     visuals_ = nullptr;
     scrim_ = panel_ = band_ = icon_ = title_ = message_ = nullptr;

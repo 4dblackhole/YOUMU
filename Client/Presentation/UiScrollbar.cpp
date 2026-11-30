@@ -41,7 +41,8 @@ void UiScrollbar::Attach(Visual2DNode &parent, std::string name, const Axis axis
     Fill(*track_, Rail);
     thumb_ = &CreateSprite(*rail_, {}, {}, "Thumb");
     thumb_->SetZIndex(1);
-    painted_ = dragging_ = false;
+    painted_.reset();
+    dragging_ = false;
     Paint(false);
     rail_->SetVisible(false);
 }
@@ -57,7 +58,8 @@ void UiScrollbar::Detach() noexcept
     if (self_)
         *self_ = nullptr;
     rail_ = track_ = thumb_ = nullptr;
-    dragging_ = painted_ = false;
+    dragging_ = false;
+    painted_.reset();
 }
 
 void UiScrollbar::SetZIndex(const std::int32_t zIndex) noexcept
@@ -210,16 +212,15 @@ void UiScrollbar::Paint(const bool hovered) noexcept
 {
     if (thumb_ == nullptr)
         return;
-    const auto state = static_cast<std::uint8_t>(dragging_ ? 2 : hovered ? 1 : 0);
-    if (painted_ && paintedState_ == state)
+    const PaintState state = dragging_ ? PaintState::Held : hovered ? PaintState::Pointed : PaintState::Resting;
+    if (painted_ == state)
         return;
-    const Color colour = state == 2 ? ThumbHeld : state == 1 ? ThumbHovered : Thumb;
+    const Color colour = state == PaintState::Held ? ThumbHeld : state == PaintState::Pointed ? ThumbHovered : Thumb;
     if (auto *sprite = thumb_->GetComponent<SpriteVisualComponent>())
     {
         VisualStyle style{};
         style.normal = style.hovered = style.pressed = style.disabled = colour;
         sprite->SetStyle(style);
     }
-    painted_ = true;
-    paintedState_ = state;
+    painted_ = state;
 }
