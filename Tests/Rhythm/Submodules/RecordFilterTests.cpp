@@ -8,14 +8,18 @@ namespace tests
 {
     void TestRecordFilters()
     {
-        Require(ParseRecordFilter({}).Query().empty(), "Unspecified record conditions impose no limits.");
+        // A draft that is not a filter yields why instead of the filter.
+        const auto parsed = [](const RecordFilterDraft &source) { return std::get<RecordFilter>(ParseRecordFilter(source)); };
+        const auto refused = [](const RecordFilterDraft &source)
+        { return std::holds_alternative<std::string>(ParseRecordFilter(source)); };
+        Require(parsed({}).Query().empty(), "Unspecified record conditions impose no limits.");
         RecordFilterDraft draft;
         draft.choices[0] = 2;
         draft.choices[1] = 1;
         draft.choices[8] = 1; // Cleared.
         draft.choices[RecordFilterFlagCount] = 2;
         draft.values = {L"60", L"70", L"1.5", L"1.5", L"240", L"240", L"35", L"35", L"18446744073709551615"};
-        auto filter = ParseRecordFilter(draft);
+        auto filter = parsed(draft);
         Require(filter.flags[0] == false && filter.flags[1] == true && !filter.flags[2],
                 "False, true and unlimited are distinct choices; BPM uses the stored unit.");
         Require(filter.scrollUnit == 1, "False, true and unlimited are distinct choices; BPM uses the stored unit.");
@@ -48,21 +52,21 @@ namespace tests
         results.choices = {};
         results.choices[1] = 1;
         results.choices[8] = 2;
-        Require(PlayRecordStore(database).Query(pattern, "Taiko", ParseRecordFilter(results).Query(), 0, 20).size() == 2,
+        Require(PlayRecordStore(database).Query(pattern, "Taiko", parsed(results).Query(), 0, 20).size() == 2,
                 "Cleared and Completed choices filter real history.");
         results.choices[7] = 1;
-        Require(PlayRecordStore(database).Query(pattern, "Taiko", ParseRecordFilter(results).Query(), 0, 20).size() == 1,
+        Require(PlayRecordStore(database).Query(pattern, "Taiko", parsed(results).Query(), 0, 20).size() == 1,
                 "Completed narrows the not-cleared random plays to the finished one.");
         results.choices = {};
         results.choices[9] = 1;
-        Require(PlayRecordStore(database).Query(pattern, "Taiko", ParseRecordFilter(results).Query(), 0, 20).empty(),
+        Require(PlayRecordStore(database).Query(pattern, "Taiko", parsed(results).Query(), 0, 20).empty(),
                 "No stored play used the pause menu.");
         // A switched-off value row keeps its value but stops limiting the records.
         auto switched = draft;
         Require(switched.ToggleRow(0) && !switched.IsRowOn(0), "A row with values can be switched off.");
         switched.SetValue(1, L"71");
         Require(!switched.IsRowOn(0), "Editing a switched-off row keeps it off.");
-        filter = ParseRecordFilter(switched);
+        filter = parsed(switched);
         Require(PlayRecordStore(database).Query(pattern, "Taiko", filter.Query(), 0, 20).size() == 4 &&
                     !FormatRecordFilter(filter).IsRowOn(0) && FormatRecordFilter(filter).values[1] == L"71",
                 "Switched-off JudgeLevel bounds no longer limit records and survive reopening.");
@@ -75,10 +79,7 @@ namespace tests
             {8,L"1.5"}, {0,L"６０"}, {1,L"60x"}}})
         {
             auto invalid = draft; invalid.values[index] = value;
-            bool rejected{};
-            try { static_cast<void>(ParseRecordFilter(invalid)); }
-            catch (const std::invalid_argument &) { rejected = true; }
-            Require(rejected, "Invalid numeric drafts cannot become committed record conditions.");
+            Require(refused(invalid), "Invalid numeric drafts cannot become committed record conditions.");
         }
         Require(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 20).size() == 8,
                 "Filter queries preserve stored records.");
@@ -86,22 +87,19 @@ namespace tests
         record.options.maxStrokes = 3;
         PlayRecordStore(database).Save(record);
         RecordFilterDraft strokes;
-        Require(PlayRecordStore(database).Query(pattern, "Taiko", ParseRecordFilter(strokes).Query(), 0, 20).size() == 9,
+        Require(PlayRecordStore(database).Query(pattern, "Taiko", parsed(strokes).Query(), 0, 20).size() == 9,
                 "Any stroke count keeps every record.");
         strokes.maxStrokes = 3;
-        const auto byStrokes = ParseRecordFilter(strokes);
+        const auto byStrokes = parsed(strokes);
         const auto three = PlayRecordStore(database).Query(pattern, "Taiko", byStrokes.Query(), 0, 20);
         Require(byStrokes.maxStrokes == 3 && three.size() == 1 && three[0].options.maxStrokes == 3,
                 "A stroke count shows only the records played with it.");
         strokes.maxStrokes = 2;
-        Require(PlayRecordStore(database).Query(pattern, "Taiko", ParseRecordFilter(strokes).Query(), 0, 20).size() == 8,
+        Require(PlayRecordStore(database).Query(pattern, "Taiko", parsed(strokes).Query(), 0, 20).size() == 8,
                 "Two strokes finds the default-count records.");
         Require(FormatRecordFilter(byStrokes).maxStrokes == 3, "Reopening keeps the chosen stroke count.");
         strokes.maxStrokes = 5;
-        bool rejected{};
-        try { static_cast<void>(ParseRecordFilter(strokes)); }
-        catch (const std::invalid_argument &) { rejected = true; }
-        Require(rejected, "A stroke count outside 1-4 is rejected.");
+        Require(refused(strokes), "A stroke count outside 1-4 is rejected.");
 
         // Deleting one record removes that row only; a second delete finds nothing, and a missing database
         // is left missing.
