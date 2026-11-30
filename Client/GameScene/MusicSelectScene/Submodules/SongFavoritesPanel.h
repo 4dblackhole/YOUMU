@@ -27,7 +27,7 @@ class SongFavoritesPanel final
     void ProcessInput(const PhantomCore::InputState &input, std::optional<PhantomCore::Point> pointer);
     [[nodiscard]] std::optional<SongFavoritesValues> TakeApplied();
     void ShowError(std::string error);
-    // The Windows file dialogs by default; tests answer without a window.
+    // Replaces the Windows file dialogs; tests answer without a window.
     void SetFilePicker(CollectionFilePicker picker) { picker_ = std::move(picker); }
 
   private:
@@ -35,6 +35,8 @@ class SongFavoritesPanel final
     void Layout();
     void RefreshRows();
     void EditName(bool create);
+    // The set picker's answer, or the Windows file dialog's without one.
+    [[nodiscard]] std::optional<std::filesystem::path> PickFile(bool save, const std::wstring &suggestedName) const;
     void ImportCollection();
     void ExportCollection();
     void ShowSelected();
