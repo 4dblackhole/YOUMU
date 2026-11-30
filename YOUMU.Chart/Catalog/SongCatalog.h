@@ -88,6 +88,8 @@ public:
         using Parsed = ParseResult<Document>;
         std::filesystem::file_time_type modified;
         std::uintmax_t size{};
+        // Shared by the cache and the copy ParseChangedFile returns to Load: a hit hands out the document without
+        // copying it, and the cache may replace or erase the entry while Load still reads the document.
         std::shared_ptr<const ParseResult<Document>> parsed;
         std::optional<std::size_t> noteCount;
         std::optional<std::pair<double, double>> bpmRange;
