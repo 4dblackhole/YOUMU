@@ -966,7 +966,7 @@ const std::array savePaths{pattern_.sourcePath, effectPath, patternTemp, effectT
 ValidateSavePaths(savePaths);
 const std::string patternText = WritePattern(savedPattern);
 const std::string effectText = WriteEffects(Effects());
-ChartParser parser;
+const ChartParser parser;
 const auto parsedPattern = parser.ParsePattern(patternText);
 const auto parsedEffects = parser.ParseEffect(effectText);
 const bool reparsed = parsedPattern.Succeeded() && parsedEffects.Succeeded();

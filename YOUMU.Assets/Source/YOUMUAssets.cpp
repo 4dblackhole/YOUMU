@@ -449,7 +449,7 @@ namespace
 
     [[nodiscard]] std::filesystem::path RequireBuiltInRoot()
     {
-        std::scoped_lock lock(assetMutex);
+        const std::scoped_lock lock(assetMutex);
         if (installedRoot.empty())
         {
             throw std::logic_error(
@@ -478,7 +478,7 @@ bool InitializeBuiltInAssets(std::string& errorMessage) noexcept
 {
     try
     {
-        std::scoped_lock lock(assetMutex);
+        const std::scoped_lock lock(assetMutex);
         if (!installedRoot.empty())
         {
             errorMessage.clear();
@@ -505,7 +505,7 @@ bool InitializeBuiltInAssets(std::string& errorMessage) noexcept
 
 bool BuiltInAssetsInitialized() noexcept
 {
-    std::scoped_lock lock(assetMutex);
+    const std::scoped_lock lock(assetMutex);
     return !installedRoot.empty();
 }
 

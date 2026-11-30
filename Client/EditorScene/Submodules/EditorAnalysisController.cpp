@@ -44,7 +44,7 @@ namespace
         void Enqueue(std::function<void()> operation)
         {
             {
-                std::scoped_lock lock(mutex_);
+                const std::scoped_lock lock(mutex_);
                 operations_.push_back(std::move(operation));
             }
             wake_.notify_one();

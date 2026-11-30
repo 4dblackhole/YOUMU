@@ -16,7 +16,7 @@ using namespace editor_ui;
 std::unique_ptr<IEditorDocument> TaikoEditorMode::OpenDocument(
     const GameplayLaunchRequest &request) const
 {
-    ChartParser parser;
+    const ChartParser parser;
     auto p = parser.ParsePatternFile(request.patternPath);
     ParseResult<EffectDocument> e;
     if (request.effectPath)
