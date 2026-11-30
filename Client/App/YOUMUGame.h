@@ -40,7 +40,7 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
 
   private:
     std::unique_ptr<PhantomCore::GameScene> CreateResultScene();
-    void RestoreSavedAudioDriver(PhantomCore::AudioSystem &audio) const;
+    void RestoreSavedAudioDriver(PhantomCore::AudioSystem &audio);
     void SaveDraggedWindowPosition();
     void RecordDiagnostics(const PhantomCore::UpdateContext &context, bool measured);
     void FailOnceForTest(const PhantomCore::UpdateContext &context);
@@ -50,28 +50,24 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     // DeviceRemovedData=1 chose the device removed data instead (the two are not used together).
     [[nodiscard]] bool GpuCrashDumps() const noexcept;
 
-    const bool smokeTest_{};
+    bool smokeTest_{};
     bool showPerformanceOverlay_{};
-    const bool rhythmDebugMode_{};
-    const std::string initialSceneId_;
+    bool rhythmDebugMode_{};
+    std::string initialSceneId_;
     std::shared_ptr<GameplayLaunchStore> launchRequest_;
-    // The play Scene's result exit: RhythmTestScene keeps a reference and fills it (lent as texts_ is, below).
+    std::shared_ptr<SongLibrary> songLibrary_;
     std::unique_ptr<IPlayResult> pendingResult_;
     // The pending result came from a record (song select), so the result screen does not save it.
     bool pendingResultRecorded_{};
-    // Lent to the Scenes and their factories. Those sit in the base's SceneManager, which C++ destroys after these
-    // members, but the engine always calls SceneGameClient::Shutdown first, and it destroys every Scene and factory.
     TextCatalog texts_;
     OptionSettings optionSettings_;
-    // Declared after optionSettings_, which every SongLibrary borrows, so the library goes first.
-    std::shared_ptr<SongLibrary> songLibrary_;
     PerformanceBand performanceBand_;
     PhantomCore::IRenderRateControl *renderRateControl_{}; // Engine-owned.
     VolumeOverlay volumeOverlay_;
     PhantomCore::IWindowControl *windowControl_{};         // Engine-owned; null in offscreen runs.
     std::uint64_t lastPerformanceMeasurementIndex_{};
-    GameDiagnostics *const diagnostics_{}; // Owned by wWinMain; null when nothing is recorded.
-    const DiagnosticsLaunchOptions launch_;
+    GameDiagnostics *diagnostics_{}; // Owned by wWinMain; null when nothing is recorded.
+    DiagnosticsLaunchOptions launch_;
     // Only a --stress=... run has one (hidden test route).
     std::optional<StressDriver> stress_;
     std::string loggedScene_;
