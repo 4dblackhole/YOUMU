@@ -267,19 +267,28 @@ void EditorView::UpdateTimelineNavigation(const InputState &input, bool keyboard
 
 void EditorView::ExecuteMenuAction(EditorMenuAction action)
 {
-    switch (action)
+    // What each menu intent runs; the menu bar only names the intent (EditorMenuBar knows no view).
+    struct MenuCommand
     {
-    case EditorMenuAction::Save: SaveDocument(); break;
-    case EditorMenuAction::Undo: state_.Undo(); break;
-    case EditorMenuAction::Redo: state_.Redo(); break;
-    case EditorMenuAction::Copy: state_.CopySelection(); break;
-    case EditorMenuAction::Paste: Paste(false); break;
-    case EditorMenuAction::PasteWithBlanks: Paste(true); break;
-    case EditorMenuAction::FindReplace: OpenFind(); break;
-    case EditorMenuAction::OpenYmmFolder: OpenDocumentFolder(state_.MusicMetadataPath()); break;
-    case EditorMenuAction::OpenYmpFolder: OpenDocumentFolder(state_.Document().SourcePath()); break;
-    case EditorMenuAction::OpenYmeFolder: OpenDocumentFolder(state_.Document().Effects().sourcePath); break;
-    }
+        EditorMenuAction action;
+        void (*run)(EditorView &);
+    };
+    static constexpr std::array commands{
+        MenuCommand{EditorMenuAction::Save, [](EditorView &view) { view.SaveDocument(); }},
+        MenuCommand{EditorMenuAction::Undo, [](EditorView &view) { view.state_.Undo(); }},
+        MenuCommand{EditorMenuAction::Redo, [](EditorView &view) { view.state_.Redo(); }},
+        MenuCommand{EditorMenuAction::Copy, [](EditorView &view) { view.state_.CopySelection(); }},
+        MenuCommand{EditorMenuAction::Paste, [](EditorView &view) { view.Paste(false); }},
+        MenuCommand{EditorMenuAction::PasteWithBlanks, [](EditorView &view) { view.Paste(true); }},
+        MenuCommand{EditorMenuAction::FindReplace, [](EditorView &view) { view.OpenFind(); }},
+        MenuCommand{EditorMenuAction::OpenYmmFolder,
+                    [](EditorView &view) { view.OpenDocumentFolder(view.state_.MusicMetadataPath()); }},
+        MenuCommand{EditorMenuAction::OpenYmpFolder,
+                    [](EditorView &view) { view.OpenDocumentFolder(view.state_.Document().SourcePath()); }},
+        MenuCommand{EditorMenuAction::OpenYmeFolder,
+                    [](EditorView &view) { view.OpenDocumentFolder(view.state_.Document().Effects().sourcePath); }}};
+    if (const auto command = std::ranges::find(commands, action, &MenuCommand::action); command != commands.end())
+        command->run(*this);
 }
 
 void EditorView::OpenDocumentFolder(const std::filesystem::path &path)
