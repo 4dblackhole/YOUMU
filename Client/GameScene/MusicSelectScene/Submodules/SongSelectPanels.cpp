@@ -20,20 +20,17 @@ namespace
         const MusicSelectTextSet &text)
     {
         using Kind = SongSelectionState::LaunchErrorKind;
-        if (selection.launchErrorKind_ == Kind::None)
+        if (!selection.launchError_)
         {
             return {};
         }
 
-        const std::wstring_view prefix =
-            selection.launchErrorKind_ == Kind::Catalog        ? text.catalogErrorPrefix
-            : selection.launchErrorKind_ == Kind::UnsupportedMode
-                ? text.unsupportedModePrefix
-                : text.patternErrorPrefix;
+        const auto &error = *selection.launchError_;
+        const std::wstring_view prefix = error.kind == Kind::Catalog           ? text.catalogErrorPrefix
+                                         : error.kind == Kind::UnsupportedMode ? text.unsupportedModePrefix
+                                                                               : text.patternErrorPrefix;
         const std::wstring detail =
-            selection.launchErrorDetail_.empty()
-                ? std::wstring(text.unknownChartError)
-                : DecodeDisplayText(selection.launchErrorDetail_);
+            error.detail.empty() ? std::wstring(text.unknownChartError) : DecodeDisplayText(error.detail);
         return std::wstring(prefix) + detail;
     }
 
