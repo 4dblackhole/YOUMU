@@ -37,12 +37,14 @@ enum class SongSelectCommand
 class MusicSelectView final
 {
   public:
+    // skin: the game client's selection, which outlives every Scene; the options panel changes it.
     MusicSelectView(PhantomCore::ScreenVisual2DManager &visuals, SongSelectionState &state,
                     SongSelectPurpose purpose, TextCatalog &texts,
-                    OptionSettings &options, std::filesystem::path recordDatabase = {})
+                    OptionSettings &options, SkinSetSelection &skin, std::filesystem::path recordDatabase = {})
         : selection_(state), purpose_(purpose), screenVisuals_(visuals), texts_(texts),
-          settings_(options), options_(texts, options, &visuals), records_(texts, visuals, std::move(recordDatabase)),
-          artwork_(visuals), songList_(visuals, state, texts, purpose == SongSelectPurpose::Editor)
+          settings_(options), skin_(skin), options_(texts, options, skin, &visuals),
+          records_(texts, visuals, skin, std::move(recordDatabase)), favoriteTabs_(skin), alert_(skin),
+          artwork_(visuals, skin), songList_(visuals, skin, state, texts, purpose == SongSelectPurpose::Editor)
     {
     }
     void SetVisible(bool visible)
@@ -152,6 +154,7 @@ class MusicSelectView final
     PhantomCore::ScreenVisual2DManager &screenVisuals_;
     TextCatalog &texts_;
     OptionSettings &settings_;
+    const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
     OptionsPanel options_;
     PlayOptionsPanel playOptionsPanel_;
     SongFilterPanel filterPanel_;

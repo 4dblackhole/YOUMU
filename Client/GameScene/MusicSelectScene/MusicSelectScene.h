@@ -4,6 +4,7 @@
 #include "Submodules/SongSelectPurpose.h"
 #include "Texts/TextCatalog.h"
 #include "App/OptionSettings.h"
+#include "App/SkinSetSelection.h"
 #include "Submodules/EditorDocumentLoader.h"
 #include "Submodules/EditorOsuImport.h"
 #include "Submodules/OsuImportPanel.h"
@@ -32,6 +33,7 @@ class MusicSelectScene final : public PhantomCore::GameScene
                               SongSelectPurpose purpose,
                               TextCatalog &texts,
                               OptionSettings &options,
+                              SkinSetSelection &skin,
                               RecordedResultHandler openRecordedResult = {});
 
     ~MusicSelectScene() override;

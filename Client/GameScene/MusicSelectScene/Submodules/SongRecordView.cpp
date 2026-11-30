@@ -108,7 +108,7 @@ void SongRecordView::InitializeContent(Visual2DNode& panel)
     panel_ = &panel;
     auto &selector = CreateDropdown(panel, {}, {std::wstring(text.personalRecord)}, "RecordSelector");
     selector_ = &selector;
-    ApplySkinPart(selector, visuals_, "Records.Selector", theme::Surface);
+    ApplySkinPart(selector, visuals_, skin_, "Records.Selector", theme::Surface);
     RequireDropdown(selector).SetValueStyle(13.0F, 600, theme::Ink);
     // Icon-only controls; their names stay available to tooltips.
     const auto button = [this, &panel](const wchar_t *icon, const char *name,
@@ -117,7 +117,7 @@ void SongRecordView::InitializeContent(Visual2DNode& panel)
         ApplySpriteStyle(node, theme::Surface, PureWhite);
         SetCornerRadius(node, 2.0F);
         auto &glyph = CreateSprite(node, {(ControlSize - 18.0F) * 0.5F, (ControlSize - 18.0F) * 0.5F, 18.0F, 18.0F},
-                                   visuals_.RegisterImage(Common(icon)), "Icon");
+                                   visuals_.RegisterImage(Common(skin_, icon)), "Icon");
         RequireComponent<SpriteVisualComponent>(glyph).SetTint(theme::BrandText);
         if (glyphOut) *glyphOut = &glyph;
         return &node;
@@ -125,8 +125,8 @@ void SongRecordView::InitializeContent(Visual2DNode& panel)
     // The magnifier; the button inverts while a filter is on.
     queryButton_ = button(L"Icons.search", "RecordQuery", &queryIcon_);
     RefreshQueryButton();
-    strokesIcon_ = visuals_.RegisterImage(Result(L"Options.MaxStrokes"));
-    statusBand_ = visuals_.RegisterImage(SkinSetSelection::Instance().Image("MusicSelect", "Records.Band"));
+    strokesIcon_ = visuals_.RegisterImage(Result(skin_, L"Options.MaxStrokes"));
+    statusBand_ = visuals_.RegisterImage(skin_.Image("MusicSelect", "Records.Band"));
     pagerPlate_ = &CreatePanel(panel, {}, "RecordPagerPlate");
     ApplyFlatStyle(*pagerPlate_, theme::SurfacePlate);
     SetCornerRadius(*pagerPlate_, 0.0F);
@@ -136,7 +136,7 @@ void SongRecordView::InitializeContent(Visual2DNode& panel)
     rows_ = &panel.CreateChild("RecordRows");
     // NO RECORD, loading and lookup errors use a row plate of their own.
     messagePlate_ = &CreatePanel(panel, {}, "RecordMessagePlate");
-    ApplySkinPart(*messagePlate_, visuals_, "Records.Row", theme::SurfacePlate, 0.0F);
+    ApplySkinPart(*messagePlate_, visuals_, skin_, "Records.Row", theme::SurfacePlate, 0.0F);
     emptyMessage_ = &CreateNumber(panel, {}, std::wstring(text.noRecord), 20.0F, 700, theme::Caption, "NoRecord",
                                   TextAlignment::Center, false);
 }
@@ -152,7 +152,7 @@ void SongRecordView::RefreshQueryButton()
 
 void SongRecordView::InitializeFilter(Visual2DCanvas& canvas, IWindowControl* window)
 {
-    filterPanel_.Initialize(canvas, texts_, window, &visuals_);
+    filterPanel_.Initialize(canvas, texts_, skin_, window, &visuals_);
 }
 
 void SongRecordView::Layout()
@@ -399,7 +399,7 @@ void SongRecordView::Show(const std::vector<LoadedRecord> &records)
         shownRecords_.emplace_back(row.Id(), r);
         if (tooltip_ != nullptr)
             tooltip_->Set(row, RecordTooltip(r, records[i].judgements, texts_));
-        ApplySkinPart(row, visuals_, "Records.Row", theme::SurfacePlate, 0.0F);
+        ApplySkinPart(row, visuals_, skin_, "Records.Row", theme::SurfacePlate, 0.0F);
         static_cast<void>(CreateNumber(row, {ContentLeft, 7.0F, 48.0F, 38.0F}, std::wstring(RankName(r.accuracy)), 20.0F,
                                        800, theme::BrandText, "Rank", TextAlignment::Center));
         // The play's status is a band along the plate's slanted right end, in the colour its chip had

@@ -11,12 +11,12 @@ namespace
     constexpr float GlowBase = 0.4F, GlowPulse = 0.25F, RingGrowth = 3.0F / 51.0F;
 }
 
-void GameplayHighlightView::Initialize(ScreenVisual2DManager &visuals, Visual2DNode &laneRoot,
-                                  Visual2DNode &judgementCircle, const ImageHandle circleImage)
+void GameplayHighlightView::Initialize(ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+                                  Visual2DNode &laneRoot, Visual2DNode &judgementCircle, const ImageHandle circleImage)
 {
     Shutdown();
-    const auto glowImage = visuals.RegisterImage(InGameSkinAssetPath(L"Highlight.Glow"));
-    const auto ringImage = visuals.RegisterImage(InGameSkinAssetPath(L"Highlight.Ring"));
+    const auto glowImage = visuals.RegisterImage(InGameSkinAssetPath(skin, L"Highlight.Glow"));
+    const auto ringImage = visuals.RegisterImage(InGameSkinAssetPath(skin, L"Highlight.Ring"));
     glowSize_ = ScaledImageSize(visuals, glowImage);
     ringSize_ = ScaledImageSize(visuals, ringImage);
     circleSize_ = judgementCircle.NodeSize();

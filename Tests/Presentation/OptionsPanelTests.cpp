@@ -430,7 +430,8 @@ namespace
         Check(clip != nullptr, "Test clip must load.");
 
         Visual2DCanvas canvas;
-        OptionsPanel panel(texts, settings);
+        SkinSetSelection skinSelection;
+        OptionsPanel panel(texts, settings, skinSelection);
         panel.Initialize(canvas, audio);
         panel.Toggle();
         panel.Update(0.2);
@@ -593,7 +594,8 @@ namespace
         TextCatalog texts;
         Visual2DCanvas canvas;
         TestWindow window;
-        OptionsPanel panel(texts, settings);
+        SkinSetSelection skinSelection;
+        OptionsPanel panel(texts, settings, skinSelection);
         panel.Initialize(canvas, audio, &window);
         panel.Toggle();
         panel.Update(.2);
@@ -904,7 +906,8 @@ namespace
         Visual2DCanvas canvas;
         Visual2DInputRouter router;
         auto &under = CreateButton(canvas.Root(), {-300, 200, 80, 40}, L"", "Under");
-        UiAlert alert;
+        SkinSetSelection skinSelection;
+        UiAlert alert(skinSelection);
         alert.Initialize(canvas, nullptr);
         const InputState idle;
         InputState enter, escape;
@@ -1013,7 +1016,8 @@ namespace
         TextCatalog texts("Client/Texts/Languages");
         Visual2DCanvas canvas;
         Visual2DInputRouter router;
-        OptionsPanel panel(texts, settings);
+        SkinSetSelection skinSelection;
+        OptionsPanel panel(texts, settings, skinSelection);
         panel.Initialize(canvas, audio);
         panel.Toggle(); panel.Update(.2);
         auto &viewport = FindNode(canvas.Root(), "Options.Viewport");
@@ -1362,7 +1366,8 @@ namespace
         TextCatalog texts;
         Visual2DCanvas canvas;
         Visual2DInputRouter router;
-        OptionsPanel panel(texts, settings);
+        SkinSetSelection skinSelection;
+        OptionsPanel panel(texts, settings, skinSelection);
         panel.Initialize(canvas, audio);
         panel.Toggle();
         panel.Update(.2);

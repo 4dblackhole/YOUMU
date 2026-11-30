@@ -53,8 +53,8 @@ void GameplayStatisticsView::Value::Set(std::uint64_t value)
     node->GetComponent<TextVisualComponent>()->SetText(std::to_wstring(value));
     shown = value;
 }
-void GameplayStatisticsView::Initialize(ScreenVisual2DManager &visuals, Visual2DNode &root,
-                                        Visual2DNode &inputPanel, TextCatalog &texts)
+void GameplayStatisticsView::Initialize(ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+                                        Visual2DNode &root, Visual2DNode &inputPanel, TextCatalog &texts)
 {
     Shutdown();
     using namespace ui_colors::theme;
@@ -62,10 +62,10 @@ void GameplayStatisticsView::Initialize(ScreenVisual2DManager &visuals, Visual2D
     const std::wstring comboCaption(texts.Get("Gameplay.combo"));
     comboLabel_ = &Text(inputPanel, "Hud.ComboLabel", comboCaption, ui_fonts::Text(comboCaption), 13, 700, InkSoft,
                         TextAlignment::Center);
-    scorePanel_ = &CreateSprite(root, {}, visuals.RegisterImage(InGame(L"Hud.ScorePanel")), "Hud.ScorePanel");
+    scorePanel_ = &CreateSprite(root, {}, visuals.RegisterImage(InGame(skin, L"Hud.ScorePanel")), "Hud.ScorePanel");
     scorePanel_->SetZIndex(4);
     score_.node = &Number(*scorePanel_, "Hud.Score", 30, Ink, TextAlignment::Trailing);
-    countsPanel_ = &CreateSprite(root, {}, visuals.RegisterImage(InGame(L"Hud.JudgeCountsPanel")), "Hud.JudgeCountsPanel");
+    countsPanel_ = &CreateSprite(root, {}, visuals.RegisterImage(InGame(skin, L"Hud.JudgeCountsPanel")), "Hud.JudgeCountsPanel");
     countsPanel_->SetZIndex(4);
     const std::array<std::wstring_view, 8> names{
         texts.Get("Judgements.MAX"), texts.Get("Judgements.PERFECT"), texts.Get("Judgements.GREAT"),

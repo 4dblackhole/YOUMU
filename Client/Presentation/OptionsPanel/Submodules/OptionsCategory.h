@@ -1,5 +1,6 @@
 #pragma once
 #include "App/OptionSettings.h"
+#include "App/SkinSetSelection.h"
 #include "PhantomCore.h"
 #include "Texts/TextCatalog.h"
 
@@ -36,6 +37,8 @@ class OptionsContext
 
     [[nodiscard]] virtual TextCatalog &Texts() const noexcept = 0;
     [[nodiscard]] virtual OptionSettings &Settings() const noexcept = 0;
+    // The skin selection the game client owns; the Display category changes it.
+    [[nodiscard]] virtual SkinSetSelection &Skin() const noexcept = 0;
     [[nodiscard]] virtual PhantomCore::ScreenVisual2DManager *Visuals() const noexcept = 0;
     [[nodiscard]] virtual PhantomCore::AudioSystem &Audio() const noexcept = 0;
     // Null in offscreen contexts (tests, captures): window options then show the saved values.

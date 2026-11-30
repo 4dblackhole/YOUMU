@@ -150,7 +150,8 @@ namespace
             if (purpose == SongSelectPurpose::Editor) state.sortMode_ = SongSelectionState::SortMode::BaseBpm;
             // The view is about 10 KB. Every test keeps it on the heap: with it on the stack a function
             // sits close to the 16 KB frame the analyser allows (C6262).
-            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options);
+            SkinSetSelection skinSelection;
+            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection);
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
             auto *canvas = visuals.FindCanvas(1);
@@ -257,7 +258,8 @@ namespace
         state.catalog_.songs[0].music.names = {"Alpha", "Alpha Alias"};
         state.catalog_.songs[0].patterns[0].pattern.name = "Konpaku Sariel Extremely Long Inner Oni Remix Edition";
         state.RebuildVisibleSongs();
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options);
+        SkinSetSelection skinSelection;
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection);
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         auto *canvas = visuals.FindCanvas(1);
@@ -406,7 +408,8 @@ namespace
             song.patterns[0].patternPath = options.SongsRoot() / L"Panel regression/Chart/Set/panel.ymp";
             selection.catalog_.songs.push_back(std::move(song));
         }
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,purpose,texts,options);
+        SkinSetSelection skinSelection;
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,purpose,texts,options,skinSelection);
         auto &view = *viewOwner;
         view.Initialize({meshes,textRendering,renderer,audio,1280,720});
         view.SetVisible(true);
@@ -696,7 +699,8 @@ namespace
         TextCatalog texts("Client/Texts/Languages");
         OptionSettings options("build/osu-import-panel-unused.ini");
         SongSelectionState state;
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, SongSelectPurpose::Editor, texts, options);
+        SkinSetSelection skinSelection;
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, SongSelectPurpose::Editor, texts, options, skinSelection);
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         auto *canvas = visuals.FindCanvas(1);
@@ -776,7 +780,8 @@ namespace
         {
             selection.SelectVisibleSong(0);
             selection.selectedPatternIndex_ = 0;
-            const auto clickableOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options);
+            SkinSetSelection skinSelection;
+            const auto clickableOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection);
             auto &clickable = *clickableOwner;
             clickable.Initialize(services);
             auto *canvas = visuals.FindCanvas(purpose == SongSelectPurpose::Gameplay ? 2 : 3);
@@ -842,7 +847,8 @@ namespace
                 other.patterns.resize(1);
                 state.catalog_.songs.push_back(std::move(other));
             }
-            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options);
+            SkinSetSelection skinSelection;
+            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection);
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
             auto *canvas = visuals.FindCanvas(1);
@@ -961,7 +967,8 @@ namespace
             values.SetMembership(1, key, true);
             std::string error;
             Check(state.favorites_.Save(values, error), "Seed in-memory favorites.");
-            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options);
+            SkinSetSelection skinSelection;
+            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection);
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
             auto *canvas = visuals.FindCanvas(1);
@@ -1094,7 +1101,8 @@ namespace
             for (std::size_t i = 0; i < 3; ++i) song.patterns[i].noteCount = 100 * i;
             state.catalog_.songs.push_back(std::move(song));
             state.filter_.minimumNotes = 100;
-            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options);
+            SkinSetSelection skinSelection;
+            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection);
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
             auto *canvas = visuals.FindCanvas(1);
@@ -1185,7 +1193,8 @@ namespace
             song.patterns.resize(2);
             song.patterns[0].pattern.hpLevel = HpLevel{17.25};
             selection.catalog_.songs.push_back(std::move(song));
-            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options);
+            SkinSetSelection skinSelection;
+            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection);
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
             auto *canvas = visuals.FindCanvas(1);
@@ -1260,7 +1269,8 @@ namespace
             song.patterns.push_back(std::move(pattern));
         }
         selection.catalog_.songs.push_back(std::move(song));
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options);
+        SkinSetSelection skinSelection;
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection);
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         auto *canvas = visuals.FindCanvas(1);
@@ -1408,7 +1418,8 @@ namespace
         ScreenVisual2DManager visuals;
         visuals.Initialize(renderer, {1280, 720});
         Visual2DCanvas canvas{{1280, 720}};
-        SongBackgroundPreview preview(visuals);
+        SkinSetSelection skin;
+        SongBackgroundPreview preview(visuals, skin);
         preview.CreateBackground(canvas.Root());
         auto &frame = CreateSprite(canvas.Root(), {}, {}, "Frame");
         auto &image = CreateSprite(frame, {}, {}, "Image");
@@ -1468,7 +1479,8 @@ namespace
         pattern.patternPath = options.SongsRoot() / L"Re-entry test/Chart/Set/reentry.ymp";
         song.patterns.push_back(std::move(pattern));
         selection.catalog_.songs.push_back(std::move(song));
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options);
+        SkinSetSelection skinSelection;
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection);
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         view.RebuildVisibleSongs();
@@ -1521,7 +1533,8 @@ namespace
         song.patterns.front().pattern.baseBpm = 150.0;
         selection.selectedDurationMicroseconds_ = 125'000'000;
         selection.catalog_.songs.push_back(std::move(song));
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options);
+        SkinSetSelection skinSelection;
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection);
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         auto *canvas = visuals.FindCanvas(1);
@@ -1727,7 +1740,8 @@ namespace
             selection.catalog_.songs.push_back(std::move(extra));
         }
         selection.searchText_=L"Record";
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,SongSelectPurpose::Gameplay,texts,options,database);
+        SkinSetSelection skinSelection;
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,SongSelectPurpose::Gameplay,texts,options,skinSelection,database);
         auto &view = *viewOwner;
         view.Initialize({meshes,textRendering,renderer,audio,1280,720});auto *canvas=visuals.FindCanvas(1);
         Check(canvas!=nullptr,"Record history owns its selection canvas.");InputState input;
@@ -2001,8 +2015,9 @@ namespace
         pattern.pattern.name = "Recorded";
         song.patterns.push_back(pattern);
         selection.catalog_.songs.push_back(std::move(song));
+        SkinSetSelection skinSelection;
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, SongSelectPurpose::Gameplay, texts,
-                                                                 options, database);
+                                                                 options, skinSelection, database);
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         auto *canvas = visuals.FindCanvas(1);
@@ -2176,7 +2191,8 @@ namespace
         state.sortMode_ = SongSelectionState::SortMode::Title;
         state.RebuildVisibleSongs();
         state.SelectVisibleSong(1);
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, SongSelectPurpose::Gameplay, texts, options);
+        SkinSetSelection skinSelection;
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, SongSelectPurpose::Gameplay, texts, options, skinSelection);
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         auto *canvas = visuals.FindCanvas(1);
@@ -2230,7 +2246,8 @@ namespace
         song.patterns.resize(1);
         state.catalog_.songs.push_back(std::move(song));
         state.RebuildVisibleSongs();
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, SongSelectPurpose::Gameplay, texts, options);
+        SkinSetSelection skinSelection;
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, SongSelectPurpose::Gameplay, texts, options, skinSelection);
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         auto *canvas = visuals.FindCanvas(1);
@@ -2380,8 +2397,9 @@ int main()
             song.patterns.resize(2);
             selection.catalog_.songs.push_back(std::move(song));
         }
+        SkinSetSelection skinSelection;
         const auto viewOwner =
-            std::make_unique<MusicSelectView>(visuals, selection, SongSelectPurpose::Gameplay, texts, options);
+            std::make_unique<MusicSelectView>(visuals, selection, SongSelectPurpose::Gameplay, texts, options, skinSelection);
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         auto *canvas = visuals.FindCanvas(1);
@@ -2417,7 +2435,7 @@ int main()
         TestDifficultyClick(visuals, selection, texts, options, {meshes, textRendering, renderer, audio, 1280, 720});
         selection.catalog_.songs[0].patterns.clear();
         const auto editorOwner =
-            std::make_unique<MusicSelectView>(visuals, selection, SongSelectPurpose::Editor, texts, options);
+            std::make_unique<MusicSelectView>(visuals, selection, SongSelectPurpose::Editor, texts, options, skinSelection);
         auto &editor = *editorOwner;
         editor.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         canvas = visuals.FindCanvas(4);

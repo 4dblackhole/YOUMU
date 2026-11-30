@@ -5,12 +5,6 @@
 #include <algorithm>
 #include <utility>
 
-SkinSetSelection &SkinSetSelection::Instance() noexcept
-{
-    static SkinSetSelection selection;
-    return selection;
-}
-
 std::filesystem::path SkinSetSelection::SkinsRoot()
 {
     return UserAssetRoot() / L"Skins";
