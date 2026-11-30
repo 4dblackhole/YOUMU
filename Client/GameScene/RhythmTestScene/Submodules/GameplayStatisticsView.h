@@ -30,6 +30,7 @@ class GameplayStatisticsView final
         std::optional<std::uint64_t> shown;
         void Set(std::uint64_t value);
     };
+    // Nodes of GameplayPresenter's Canvas, which owns them; the presenter calls Shutdown before releasing it.
     Value combo_, score_;
     std::array<Value, 8> counts_;
     std::array<PhantomCore::Visual2DNode *, 8> labels_{}, dots_{};

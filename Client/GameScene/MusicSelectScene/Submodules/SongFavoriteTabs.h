@@ -29,6 +29,8 @@ class SongFavoriteTabs final
     void Layout();
     void RevealSelected();
     void AddTab(std::uint64_t id, std::wstring name, bool selected, float &x);
+    // Borrowed at Initialize from MusicSelectView, which keeps the Canvas (owner of these nodes), the texts and
+    // the visuals until it calls Shutdown.
     TextCatalog *texts_{};
     PhantomCore::ScreenVisual2DManager *visuals_{};
     PhantomCore::Visual2DNode *root_{}, *viewport_{}, *content_{}, *manage_{};

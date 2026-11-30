@@ -107,6 +107,8 @@ class SongListView final
     SongSelectionState &selection_;
     TextCatalog &texts_;
     bool editor_{};
+    // Borrowed from MusicSelectView (Attach, SetTooltip), which owns the Canvas, its nodes, the router and the
+    // tooltip and calls Shutdown before releasing them.
     PhantomCore::Visual2DCanvas *canvas_{};
     PhantomCore::Visual2DInputRouter *router_{};
     PhantomCore::Visual2DNode *viewport_{};

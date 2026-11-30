@@ -35,6 +35,8 @@ class RecordFilterPanel final
     void UpdateInputs();
     void TryApply();
     void Reset();
+    // Borrowed at Initialize from SongRecordView, whose owner keeps the Canvas (owner of these nodes) and the
+    // texts until Shutdown.
     PhantomCore::Visual2DCanvas *canvas_{};
     TextCatalog *texts_{};
     UiModal modal_;

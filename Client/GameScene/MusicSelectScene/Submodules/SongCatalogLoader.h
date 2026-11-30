@@ -102,6 +102,8 @@ private:
             hash = (hash ^ static_cast<std::uint64_t>(std::towlower(character))) * 1099511628211ULL;
         return std::filesystem::path{directory} / L"YOUMU" / L"SongCatalog" / (std::to_string(hash) + ".bin");
     }
+    // Shared with the job: Cancel does not wait for the worker, so a cancelled generation keeps its own
+    // until it finishes there.
     std::shared_ptr<SongCatalog> cache_;
     std::shared_ptr<Progress> progress_;
     ChartLoadJob<SongCatalogLoadResult> job_;

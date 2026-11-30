@@ -97,6 +97,7 @@ class GameplayNoteView final
     PhantomCore::Visual2DCanvas *canvas_{};
     PhantomCore::Visual2DNode *laneRoot_{};
     PhantomCore::Visual2DNode *noteRoot_{};
+    // The session controller's; GameplayPresenter shuts this view down before the session ends.
     const PlaySession *session_{};
     std::unordered_map<NoteId, NoteVisualLayers> noteVisuals_;
     GameplayNoteVisibility visibility_;

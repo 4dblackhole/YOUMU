@@ -34,6 +34,8 @@ class SongFilterPanel final
     void TryApply();
     void Reset();
     [[nodiscard]] bool RowAvailable(std::size_t row) const noexcept;
+    // Borrowed at Initialize from MusicSelectView, which keeps the Canvas (owner of these nodes) and the texts
+    // until it calls Shutdown.
     PhantomCore::Visual2DCanvas *canvas_{};
     TextCatalog *texts_{};
     UiModal modal_;

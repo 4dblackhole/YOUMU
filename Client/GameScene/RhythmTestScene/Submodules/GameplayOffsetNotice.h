@@ -31,6 +31,7 @@ class GameplayOffsetNotice final
   private:
     PhantomCore::ScreenVisual2DManager &visuals_;
     PhantomCore::ScreenCanvasHandle handle_;
+    // handle_'s Canvas owns these; Shutdown forgets them before releasing it.
     PhantomCore::Visual2DNode *plate_{};
     PhantomCore::Visual2DNode *label_{};
     double elapsed_{};

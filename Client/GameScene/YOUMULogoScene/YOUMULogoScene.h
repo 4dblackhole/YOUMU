@@ -38,8 +38,11 @@ class YOUMULogoScene final : public PhantomCore::GameScene
     void ShowPlayer();
     void RunMenuItem(std::size_t index, PhantomCore::SceneManager &scenes);
 
+    // Shared with YOUMUGame and game song select, so a song keeps playing and stays selected between them.
     std::shared_ptr<SongLibrary> library_;
-    OptionSettings &options_; // The title player shows the song in the chosen notation.
+    // The title player shows the song in the chosen notation. Borrowed from YOUMUGame, which outlives its
+    // Scenes: the engine's Shutdown destroys them before it.
+    OptionSettings &options_;
     std::unique_ptr<LogoView> view_;
     // Game Start hands the song to song select; every other exit silences it.
     bool keepPlaybackOnExit_{};
