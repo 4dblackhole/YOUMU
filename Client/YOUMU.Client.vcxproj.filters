@@ -55,6 +55,8 @@
     <ClInclude Include="Diagnostics\GameDiagnostics.h"><Filter>Diagnostics</Filter></ClInclude>
     <ClCompile Include="Diagnostics\LaunchDiagnostics.cpp"><Filter>Diagnostics</Filter></ClCompile>
     <ClInclude Include="Diagnostics\LaunchDiagnostics.h"><Filter>Diagnostics</Filter></ClInclude>
+    <ClCompile Include="Diagnostics\StressDriver.cpp"><Filter>Diagnostics</Filter></ClCompile>
+    <ClInclude Include="Diagnostics\StressDriver.h"><Filter>Diagnostics</Filter></ClInclude>
     <ClCompile Include="Diagnostics\GraphicsSwitches.cpp"><Filter>Diagnostics</Filter></ClCompile>
     <ClInclude Include="Diagnostics\GraphicsSwitches.h"><Filter>Diagnostics</Filter></ClInclude>
     <ClCompile Include="EditorScene\Submodules\EditorForms.cpp">
@@ -122,6 +124,7 @@
     <ClInclude Include="GameFlow\YOUMUSceneIds.h"><Filter>GameFlow</Filter></ClInclude>
     <ClInclude Include="GameFlow\GameplayLaunchRequest.h"><Filter>GameFlow</Filter></ClInclude>
     <ClInclude Include="GameFlow\GameplayLaunchStore.h"><Filter>GameFlow</Filter></ClInclude>
+    <ClInclude Include="GameFlow\GameplayRetry.h"><Filter>GameFlow</Filter></ClInclude>
     <ClCompile Include="GameScene\YOUMULogoScene\YOUMULogoScene.cpp"><Filter>GameScene\YOUMULogoScene</Filter></ClCompile>
     <ClInclude Include="GameScene\YOUMULogoScene\YOUMULogoScene.h"><Filter>GameScene\YOUMULogoScene</Filter></ClInclude>
     <ClCompile Include="GameScene\YOUMULogoScene\Submodules\LogoInput.cpp"><Filter>GameScene\YOUMULogoScene\Submodules</Filter></ClCompile>
@@ -145,6 +148,7 @@
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongContextMenu.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\EditorOsuImport.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\OsuImportValidation.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>
+    <ClInclude Include="GameScene\MusicSelectScene\Submodules\EditorDocumentLoader.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\EditorOsuImport.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\OsuImportValidation.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\OsuSongPlacement.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>
@@ -294,6 +298,7 @@
     <Filter Include="GameScene\ResultScene\Submodules\Taiko" />
     <Filter Include="Texts\GameScene\ResultScene" />
     <ClCompile Include="GameScene\ResultScene\ResultScene.cpp"><Filter>GameScene\ResultScene</Filter></ClCompile>
+    <ClInclude Include="GameScene\ResultScene\IResultRetry.h"><Filter>GameScene\ResultScene</Filter></ClInclude>
     <ClInclude Include="GameScene\ResultScene\ResultScene.h"><Filter>GameScene\ResultScene</Filter></ClInclude>
     <ClInclude Include="GameScene\ResultScene\Submodules\IResultView.h"><Filter>GameScene\ResultScene\Submodules</Filter></ClInclude>
     <ClCompile Include="GameScene\ResultScene\Submodules\ResultViewFactory.cpp"><Filter>GameScene\ResultScene\Submodules</Filter></ClCompile>

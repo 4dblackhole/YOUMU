@@ -72,6 +72,23 @@ std::filesystem::path SkinSetSelection::Resolve(const std::filesystem::path &rel
     return ResolveSkinAsset(SkinsRoot() / currentName_, relativePath);
 }
 
+std::filesystem::path SkinSetSelection::DefaultImageFor(const std::filesystem::path &image) const
+{
+    static_cast<void>(Image("InGame", ""));
+    const auto key = std::ranges::find_if(images_->paths, [&image](const auto &entry) { return entry.second == image; });
+    if (key == images_->paths.end())
+        return {};
+    if (!defaultImages_)
+    {
+        const auto defaults = BuiltInAssetRoot() / L"assets/skins/Default Skin";
+        defaultImages_ = LoadSkinImages(defaults, defaults);
+    }
+    const auto fallback = defaultImages_->paths.find(key->first);
+    if (fallback == defaultImages_->paths.end() || fallback->second == image)
+        return {};
+    return fallback->second;
+}
+
 std::filesystem::path SkinSetSelection::Image(std::string_view scene, std::string_view key) const
 {
     if (!images_)

@@ -36,6 +36,18 @@ struct DiagnosticsLaunchOptions
     // statistics goes to the log as it comes. It is the one switch here that
     // players use: the launcher file next to the game passes it.
     bool watch{};
+    // --stress=cycle | --stress=editor with --stress-seconds=<n> (default 600): a hidden test route that repeats one
+    // routine fast and then quits. cycle goes song select -> play -> result -> song select; editor adds, undoes and
+    // redoes notes and re-enters the editor. Pair it with --diagnostics=watch to log every second. A normal run
+    // never takes this route.
+    enum class StressRoutine
+    {
+        None,
+        Cycle,
+        Editor,
+    };
+    StressRoutine stress{StressRoutine::None};
+    double stressSeconds{600.0};
 
     [[nodiscard]] const char *CrashTestName() const noexcept;
     // "watch" or "normal", for the log.
