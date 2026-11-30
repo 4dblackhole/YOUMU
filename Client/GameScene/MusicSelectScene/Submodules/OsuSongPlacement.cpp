@@ -423,39 +423,60 @@ namespace
         RequireParsed(music.Succeeded() && music.document.audioFile == plan.audioName,
                       "The renamed music metadata failed parsing.");
     }
-    // Music first, then the complete chart pair. Only folders this import created are removed
-    // again, and only while they are empty.
+    // Until Commit, the destructor takes back what a Publish already put into Songs: the music it moved,
+    // then the chart and song folders it created (removed only while they are empty).
+    class PublishRollback final
+    {
+      public:
+        PublishRollback(const OsuPlacement &plan, const fs::path &musicFolder, const fs::path &chartFolder,
+                        const bool songCreated) noexcept
+            : plan_(plan), musicFolder_(musicFolder), chartFolder_(chartFolder), songCreated_(songCreated)
+        {
+        }
+        ~PublishRollback()
+        {
+            if (committed_)
+                return;
+            std::error_code ignored;
+            if (musicPublished)
+            {
+                fs::remove(plan_.musicFile, ignored);
+                fs::remove(musicFolder_ / plan_.audioName, ignored);
+                fs::remove(musicFolder_, ignored);
+            }
+            if (chartCreated)
+                fs::remove(chartFolder_, ignored);
+            if (songCreated_)
+                fs::remove(plan_.songFolder, ignored);
+        }
+        PublishRollback(const PublishRollback &) = delete;
+        PublishRollback &operator=(const PublishRollback &) = delete;
+        void Commit() noexcept
+        {
+            committed_ = true;
+        }
+        bool musicPublished{}, chartCreated{};
+
+      private:
+        // The caller's, declared before this guard.
+        const OsuPlacement &plan_;
+        const fs::path &musicFolder_, &chartFolder_;
+        bool songCreated_{}, committed_{};
+    };
+    // Music first, then the complete chart pair.
     void Publish(const OsuPlacement &plan, const fs::path &stage)
     {
         const auto musicFolder = plan.musicFile.parent_path(), patternFolder = plan.patternFile.parent_path();
         const auto chartFolder = patternFolder.parent_path();
-        const bool songCreated = fs::create_directories(plan.songFolder);
-        bool chartCreated = false, musicPublished = false;
-        try
+        PublishRollback rollback(plan, musicFolder, chartFolder, fs::create_directories(plan.songFolder));
+        if (plan.newSong)
         {
-            if (plan.newSong)
-            {
-                fs::rename(stage / L"music", musicFolder);
-                musicPublished = true;
-            }
-            chartCreated = fs::create_directory(chartFolder);
-            fs::rename(stage / L"pattern", patternFolder);
+            fs::rename(stage / L"music", musicFolder);
+            rollback.musicPublished = true;
         }
-        catch (...)
-        {
-            std::error_code ignored;
-            if (musicPublished)
-            {
-                fs::remove(plan.musicFile, ignored);
-                fs::remove(musicFolder / plan.audioName, ignored);
-                fs::remove(musicFolder, ignored);
-            }
-            if (chartCreated)
-                fs::remove(chartFolder, ignored);
-            if (songCreated)
-                fs::remove(plan.songFolder, ignored);
-            throw;
-        }
+        rollback.chartCreated = fs::create_directory(chartFolder);
+        fs::rename(stage / L"pattern", patternFolder);
+        rollback.Commit();
     }
     [[noreturn]] void FailFileSystem(const fs::filesystem_error &error)
     {
