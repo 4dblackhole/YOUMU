@@ -3,11 +3,7 @@
 #include "App/OptionSettings.h"
 #include "App/SkinSetSelection.h"
 #include "PhantomCore.h"
-#include "Presentation/OptionsPanel/Submodules/OptionsAudio.h"
 #include "Presentation/OptionsPanel/Submodules/OptionsCategory.h"
-#include "Presentation/OptionsPanel/Submodules/OptionsDisplay.h"
-#include "Presentation/OptionsPanel/Submodules/OptionsGeneral.h"
-#include "Presentation/OptionsPanel/Submodules/OptionsInput.h"
 #include "Presentation/UiTooltip.h"
 #include "Presentation/UiScrollbar.h"
 #include "Texts/TextCatalog.h"
@@ -117,15 +113,8 @@ class OptionsPanel final : private OptionsContext
     static constexpr float AnimationSeconds = 0.2F;
     static constexpr float RailExpandDelaySeconds = 0.3F;
 
-    // Sections in order; each owns its controls. Members of the panel, whose life they share; declared first, they
-    // only keep the reference to this OptionsContext while the rest of the panel is built.
-    OptionsGeneral generalSection_;
-    OptionsDisplay displaySection_;
-    OptionsAudio audioSection_;
-    OptionsInput inputSection_;
-    // The four above in order, for the loops that visit every section.
-    const std::array<OptionsCategory *, SectionCount> categories_{&generalSection_, &displaySection_, &audioSection_,
-                                                                  &inputSection_};
+    // Sections in order; each owns its controls.
+    std::array<std::unique_ptr<OptionsCategory>, SectionCount> categories_;
 
     // Frame. These and the other node pointers (sections_, icons_) borrow nodes of the host's Canvas, which owns
     // them; the host calls Shutdown, which forgets them, before it releases the Canvas.
