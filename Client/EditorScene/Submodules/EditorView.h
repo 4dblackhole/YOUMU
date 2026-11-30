@@ -108,6 +108,7 @@ class EditorView final : public IEditorModeCanvas
     void BeginBuild();
     void DrawShell();
     void EndBuild();
+    void FindChartFiles();
     // Shell: tabs, footer and the shared time controls.
     void BuildContent();
     void DrawTabs();
@@ -186,6 +187,9 @@ class EditorView final : public IEditorModeCanvas
     editor_layout::Frame frame_{};
     PhantomCore::Rect timelineRect_{};
     std::optional<PhantomCore::Rect> divisionRect_;
+    // The chart's BG (empty when the file is missing) and the song's YMM, looked up on disk once at the start
+    // of each content build; Areas hands them to every caller of that build.
+    std::filesystem::path buildBackground_, buildMusicMetadata_;
     bool buildFailed_{};
     bool leaveRequested_{};
     bool findOpen_{};

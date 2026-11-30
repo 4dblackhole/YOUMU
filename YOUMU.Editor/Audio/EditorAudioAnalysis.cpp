@@ -541,7 +541,9 @@ void AccumulateAudioSpectrum(SpectrumTile &output, const AudioPcm &audio, const 
     const auto bands = MapDetailBands(region, audio.sampleRate, WindowAtLeast(columnSamples * ZoomWindowColumns));
     const double tileFirst = std::max(0.0, region.begin - offset) * audio.sampleRate;
     const double tileLast = std::min(duration, region.begin + region.seconds - offset) * audio.sampleRate;
-    DetailScratch scratch;
+    // The worker calls this once per expected hit in a tile; the FFT buffers are reused per thread instead.
+    // Every user overwrites them before reading (FillSpectrumWindow, AnalyzeWindow), so old values never show.
+    thread_local DetailScratch scratch;
     WindowSpectraSet set{};
     PrepareWindowSpectra(set, bands, pcm, columnSamples, static_cast<std::int64_t>(tileFirst),
                          static_cast<std::int64_t>(std::ceil(tileLast)), scratch, stop);

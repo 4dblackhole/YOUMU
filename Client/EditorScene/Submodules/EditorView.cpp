@@ -329,15 +329,8 @@ EditorModeAreas EditorView::Areas() const noexcept
     areas.judgeX = layout::HeadWidth + layout::JudgeOffset;
     areas.score = {0, layout::TrackTop, right, layout::FooterTop - layout::TrackTop};
     areas.body = {0, layout::BodyTop, frame_.width, layout::BodyHeight};
-    // The chart's BG for Preview and the Metadata thumbnail, from the song folder's BG folder.
-    {
-        std::error_code error;
-        auto path =
-            SongLayout::BackgroundPath(state_.Request().SongFolder(), state_.Document().Pattern().backgroundFile);
-        if (std::filesystem::is_regular_file(path, error))
-            areas.background = std::move(path);
-    }
-    areas.musicMetadata = state_.MusicMetadataPath();
+    areas.background = buildBackground_;
+    areas.musicMetadata = buildMusicMetadata_;
     areas.tools.y = layout::BodyTop;
     if (state_.Panel() == EditorPanel::Notes)
         areas.inspector = PanelBody();
@@ -369,8 +362,18 @@ void EditorView::EndBuild()
     state_.FinishBuild();
 }
 
+void EditorView::FindChartFiles()
+{
+    // The chart's BG for Preview and the Metadata thumbnail, from the song folder's BG folder.
+    std::error_code error;
+    auto path = SongLayout::BackgroundPath(state_.Request().SongFolder(), state_.Document().Pattern().backgroundFile);
+    buildBackground_ = std::filesystem::is_regular_file(path, error) ? std::move(path) : std::filesystem::path{};
+    buildMusicMetadata_ = state_.MusicMetadataPath();
+}
+
 void EditorView::BuildContent()
 {
+    FindChartFiles();
     const auto current = static_cast<std::size_t>(state_.Tab());
     for (std::size_t index = 0; index < tabs_.size(); ++index)
         tabs_[index]->Show(index == current);
