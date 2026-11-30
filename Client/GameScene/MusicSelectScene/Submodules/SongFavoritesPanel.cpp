@@ -249,19 +249,29 @@ void SongFavoritesPanel::EditName(bool create)
     if (!create && !folder) return;
     std::vector<DialogValue> fields{{std::wstring{texts_->Get("Favorites.name")}, create ? L"" : folder->name}};
     const bool accepted = ShowValueDialog(std::wstring{texts_->Get(create ? "Favorites.create" : "Favorites.rename")}, fields,
-        std::wstring{texts_->Get("Favorites.ok")}, std::wstring{texts_->Get("Favorites.cancel")}, [&]
+        std::wstring{texts_->Get("Favorites.ok")}, std::wstring{texts_->Get("Favorites.cancel")},
+        [&]() -> std::optional<std::string>
         {
-            fields[0].value = SongFavoritesValues::FolderName(fields[0].value);
-            draft_.RequireNameAvailable(fields[0].value, create ? 0 : selected_);
+            auto name = SongFavoritesValues::CheckFolderName(fields[0].value);
+            if (auto *problem = std::get_if<std::string>(&name)) return std::move(*problem);
+            fields[0].value = std::move(std::get<std::wstring>(name));
+            return draft_.NameProblem(fields[0].value, create ? 0 : selected_);
         });
     discardKeys_ = waitRelease_ = true;
     if (!accepted) return;
+    // The dialog checked the name; a problem here is still shown rather than lost.
     if (create)
     {
-        selected_ = draft_.Create(std::move(fields[0].value));
+        auto created = draft_.Create(std::move(fields[0].value));
+        if (auto *problem = std::get_if<std::string>(&created)) { ShowError(std::move(*problem)); return; }
+        selected_ = std::get<std::uint64_t>(created);
         first_ = draft_.folders.size() > Rows ? draft_.folders.size() - Rows : 0;
     }
-    else draft_.Rename(selected_, std::move(fields[0].value));
+    else if (auto problem = draft_.Rename(selected_, std::move(fields[0].value)))
+    {
+        ShowError(std::move(*problem));
+        return;
+    }
     RefreshRows();
 }
 void SongFavoritesPanel::ShowSelected()
@@ -337,11 +347,14 @@ bool SongFavoritesPanel::ProcessAction(const Action &action)
         for (const auto &[node, id] : memberIds_) if (action.source == node && !chartHash_.empty())
         {
             const auto *folder = draft_.Find(id);
-            if (folder) draft_.SetMembership(id, chartHash_, !folder->charts.contains(chartHash_), label_);
+            const auto problem =
+                folder ? draft_.SetMembership(id, chartHash_, !folder->charts.contains(chartHash_), label_) : std::nullopt;
+            if (problem) { ShowError(*problem); return true; }
             RefreshRows();
             return true;
         }
     }
+    // Reading or writing a collection file fails for real: a damaged file or a write error.
     catch (const std::exception &exception) { ShowError(exception.what()); return true; }
     return false;
 }

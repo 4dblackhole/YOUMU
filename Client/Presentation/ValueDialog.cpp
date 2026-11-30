@@ -9,7 +9,7 @@ namespace
     {
         const std::wstring &title, &ok, &cancel;
         std::vector<DialogValue> &fields;
-        const std::function<void()> &validate;
+        const DialogValidator &validate;
         std::vector<HWND> controls;
         bool accepted{};
     };
@@ -129,6 +129,11 @@ namespace
         }
         if (message == WM_COMMAND && state && LOWORD(w) == IDOK)
         {
+            const auto refuse = [&](const std::string &text) {
+                const std::wstring wide(text.begin(), text.end());
+                MessageBoxW(dialog, wide.c_str(), state->title.c_str(), MB_OK | MB_ICONERROR);
+            };
+            // An exception would end the process here, so a real error (out of memory) is shown like a refusal.
             try
             {
                 for (std::size_t i = 0; i < state->fields.size(); ++i)
@@ -136,15 +141,17 @@ namespace
                     auto &field = state->fields[i];
                     ControlFor(field.kind).read(state->controls[i], field.value);
                 }
-                state->validate();
+                if (const auto problem = state->validate())
+                {
+                    refuse(*problem);
+                    return TRUE;
+                }
                 state->accepted = true;
                 EndDialog(dialog, IDOK);
             }
             catch (const std::exception &error)
             {
-                const std::string text = error.what();
-                const std::wstring wide(text.begin(), text.end());
-                MessageBoxW(dialog, wide.c_str(), state->title.c_str(), MB_OK | MB_ICONERROR);
+                refuse(error.what());
             }
             return TRUE;
         }
@@ -157,7 +164,7 @@ namespace
     }
 } // namespace
 bool ShowValueDialog(const std::wstring &title, std::vector<DialogValue> &fields, const std::wstring &ok,
-                     const std::wstring &cancel, const std::function<void()> &validate)
+                     const std::wstring &cancel, const DialogValidator &validate)
 {
     if (fields.empty() || fields.size() > 18)
         throw std::invalid_argument("Invalid dialog field count.");

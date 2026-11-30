@@ -177,23 +177,32 @@ bool SongFavoritesValues::SameName(std::wstring_view first, std::wstring_view se
     return fits && CompareStringOrdinal(first.data(), static_cast<int>(first.size()), second.data(),
                                         static_cast<int>(second.size()), TRUE) == CSTR_EQUAL;
 }
-std::wstring SongFavoritesValues::FolderName(std::wstring_view name)
+std::variant<std::wstring, std::string> SongFavoritesValues::CheckFolderName(std::wstring_view name)
 {
     while (!name.empty() && std::iswspace(name.front())) name.remove_prefix(1);
     while (!name.empty() && std::iswspace(name.back())) name.remove_suffix(1);
     if (name.empty() || std::ranges::any_of(name, [](wchar_t ch) { return ch < 32; }))
-        throw std::invalid_argument("Enter a collection name without control characters.");
+        return "Enter a collection name without control characters.";
     return std::wstring{name};
 }
-void SongFavoritesValues::RequireNameAvailable(std::wstring_view name, std::uint64_t except) const
+std::wstring SongFavoritesValues::FolderName(std::wstring_view name)
+{
+    auto checked = CheckFolderName(name);
+    if (const auto *problem = std::get_if<std::string>(&checked)) throw std::invalid_argument(*problem);
+    return std::move(std::get<std::wstring>(checked));
+}
+std::optional<std::string> SongFavoritesValues::NameProblem(std::wstring_view name, std::uint64_t except) const
 {
     const auto *found = FindName(name);
-    if (found && found->id != except) throw std::invalid_argument("Another collection already has this name.");
+    if (found && found->id != except) return "Another collection already has this name.";
+    return std::nullopt;
 }
-std::uint64_t SongFavoritesValues::Create(std::wstring name)
+std::variant<std::uint64_t, std::string> SongFavoritesValues::Create(std::wstring name)
 {
-    name = FolderName(name);
-    RequireNameAvailable(name);
+    auto checked = CheckFolderName(name);
+    if (auto *problem = std::get_if<std::string>(&checked)) return std::move(*problem);
+    name = std::move(std::get<std::wstring>(checked));
+    if (auto problem = NameProblem(name)) return std::move(*problem);
     if (nextId == 0 || nextId == std::numeric_limits<std::uint64_t>::max())
         throw std::overflow_error("Collection ID capacity reached.");
     const auto id = nextId;
@@ -201,24 +210,29 @@ std::uint64_t SongFavoritesValues::Create(std::wstring name)
     ++nextId;
     return id;
 }
-void SongFavoritesValues::Rename(std::uint64_t id, std::wstring name)
+std::optional<std::string> SongFavoritesValues::Rename(std::uint64_t id, std::wstring name)
 {
     auto *folder = Find(id);
-    if (!folder) throw std::invalid_argument("The collection does not exist.");
-    name = FolderName(name);
-    RequireNameAvailable(name, id);
+    if (!folder) return "The collection does not exist.";
+    auto checked = CheckFolderName(name);
+    if (auto *problem = std::get_if<std::string>(&checked)) return std::move(*problem);
+    name = std::move(std::get<std::wstring>(checked));
+    if (auto problem = NameProblem(name, id)) return problem;
     folder->name = std::move(name);
+    return std::nullopt;
 }
 void SongFavoritesValues::Remove(std::uint64_t id)
 {
     std::erase_if(folders, [id](const auto &folder) { return folder.id == id; });
 }
-void SongFavoritesValues::SetMembership(std::uint64_t id, const std::string &chartHash, bool member, SongCollectionChart label)
+std::optional<std::string> SongFavoritesValues::SetMembership(std::uint64_t id, const std::string &chartHash, bool member,
+                                                              SongCollectionChart label)
 {
     auto *folder = Find(id);
-    if (!folder || !IsChartHash(chartHash)) throw std::invalid_argument("Select a pattern and a collection.");
+    if (!folder || !IsChartHash(chartHash)) return "Select a pattern and a collection.";
     if (member) folder->charts.insert_or_assign(chartHash, std::move(label));
     else folder->charts.erase(chartHash);
+    return std::nullopt;
 }
 std::uint64_t SongFavoritesValues::Merge(SongFavoriteFolder collection)
 {
@@ -229,7 +243,8 @@ std::uint64_t SongFavoritesValues::Merge(SongFavoriteFolder collection)
         JoinCharts(*into, collection);
         return into->id;
     }
-    const auto id = Create(collection.name);
+    // The name is a valid folder name and no collection has it, so Create takes it.
+    const auto id = std::get<std::uint64_t>(Create(collection.name));
     Find(id)->charts = std::move(collection.charts);
     return id;
 }
