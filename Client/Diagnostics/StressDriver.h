@@ -18,7 +18,7 @@ class StressDriver final
   public:
     // The store is the one the Scenes share (YOUMUGame owns it with them).
     StressDriver(DiagnosticsLaunchOptions::StressRoutine routine, double seconds,
-                 std::shared_ptr<GameplayLaunchStore> store, std::filesystem::path songsRoot);
+                 std::shared_ptr<GameplayLaunchStore> store, std::filesystem::path songsRoot, ChartLoadWorkers &workers);
     void Update(const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &scenes);
 
   private:

@@ -24,8 +24,9 @@ namespace
 } // namespace
 
 StressDriver::StressDriver(const DiagnosticsLaunchOptions::StressRoutine routine, const double seconds,
-                           std::shared_ptr<GameplayLaunchStore> store, std::filesystem::path songsRoot)
-    : routine_(routine), seconds_(seconds), store_(std::move(store)), songsRoot_(std::move(songsRoot))
+                           std::shared_ptr<GameplayLaunchStore> store, std::filesystem::path songsRoot,
+                           ChartLoadWorkers &workers)
+    : routine_(routine), seconds_(seconds), store_(std::move(store)), songsRoot_(std::move(songsRoot)), loader_(workers)
 {
 }
 

@@ -27,6 +27,8 @@ class MusicSelectScene final : public PhantomCore::GameScene
     explicit MusicSelectScene(PhantomCore::ScreenVisual2DManager &screenVisuals,
                               std::shared_ptr<SongLibrary> library,
                               std::shared_ptr<GameplayLaunchStore> launchRequest,
+                              // The game client's chart load workers (they outlive every Scene).
+                              ChartLoadWorkers &workers,
                               SongSelectPurpose purpose,
                               TextCatalog &texts,
                               OptionSettings &options,

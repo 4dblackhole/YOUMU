@@ -14,6 +14,8 @@
 class SongCatalogLoader final
 {
 public:
+    // The workers belong to the game client, which outlives every song library.
+    explicit SongCatalogLoader(ChartLoadWorkers& workers) noexcept : workers_(workers) {}
     bool Refresh(const std::filesystem::path& root)
     {
         if (job_.Busy() && loadingRoot_ == root) return false;
@@ -29,7 +31,7 @@ public:
         progress_ = std::make_shared<Progress>();
         const auto cache = cache_;
         const auto progress = progress_;
-        job_ = StartChartLoad([cache, progress, root](std::stop_token stop)
+        job_ = StartChartLoad(workers_, [cache, progress, root](std::stop_token stop)
         {
             PhantomCore::BackgroundWork work("read song list");
             auto result = cache->Load(root, stop, [progress, stop](SongCatalogEntry entry)
@@ -102,6 +104,7 @@ private:
             hash = (hash ^ static_cast<std::uint64_t>(std::towlower(character))) * 1099511628211ULL;
         return std::filesystem::path{directory} / L"YOUMU" / L"SongCatalog" / (std::to_string(hash) + ".bin");
     }
+    ChartLoadWorkers& workers_;
     std::shared_ptr<SongCatalog> cache_;
     std::shared_ptr<Progress> progress_;
     ChartLoadJob<SongCatalogLoadResult> job_;

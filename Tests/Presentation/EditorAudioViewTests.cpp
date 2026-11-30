@@ -560,17 +560,21 @@ int main(int argc, char** argv)
             preview.Shutdown();
         }
         // Cancellation must leave the shared queue available for the next real
-        // analysis, including when the requesting editor has been destroyed.
+        // analysis, including when the requesting editor has been destroyed. The test owns the worker the way
+        // the game client does and lends it to each workspace.
+        AudioAnalysisWorker analysisWorker;
         for (int attempt = 0; attempt < 8; ++attempt)
         {
             EditorWorkspace cancelled(launch);
             cancelled.Initialize();
+            cancelled.InitializeAnalysis(analysisWorker);
             cancelled.UpdateAnalysis();
             cancelled.Analysis().Stop();
             Check(!cancelled.Analysis().Running(), "Stopped worker must detach its editor immediately");
         }
         EditorWorkspace state(launch);
         state.Initialize();
+        state.InitializeAnalysis(analysisWorker);
         Check(state.MusicMetadataPath() == song.metadataPath.lexically_normal() &&
               state.Document().SourcePath() == selected.patternPath,
               "Folder actions must resolve the currently edited YMM/YMP/YME paths.");

@@ -2,6 +2,8 @@
 
 #include "PhantomCore.h"
 
+#include "EditorScene/Submodules/EditorAnalysisController.h"
+#include "GameFlow/ChartLoadJob.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "Texts/TextCatalog.h"
 #include "App/OptionSettings.h"
@@ -54,6 +56,12 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     bool showPerformanceOverlay_{};
     bool rhythmDebugMode_{};
     std::string initialSceneId_;
+    // One per process, owned here instead of a singleton: chart, song list and editor document loads. Declared
+    // before everything that borrows it (song libraries, the stress driver); the Scenes that borrow it are
+    // destroyed in Shutdown, before any member.
+    ChartLoadWorkers chartLoads_;
+    // One per process for the editor's audio analysis, lent to each editor Scene.
+    AudioAnalysisWorker editorAnalysis_;
     std::shared_ptr<GameplayLaunchStore> launchRequest_;
     std::shared_ptr<SongLibrary> songLibrary_;
     std::unique_ptr<IPlayResult> pendingResult_;
