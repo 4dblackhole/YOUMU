@@ -3,7 +3,6 @@
 #include "GameFlow/GameplayFeedback.h"
 #include "GameplayNoteVisibility.h"
 #include "PhantomCore.h"
-#include "Texts/TextCatalog.h"
 
 #include <filesystem>
 #include <map>
@@ -22,7 +21,7 @@ class GameplayNoteView final
     static void AppendImagePaths(std::vector<std::filesystem::path> &paths);
 
     void Attach(PhantomCore::Visual2DCanvas &canvas, PhantomCore::Visual2DNode &laneRoot);
-    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, TextCatalog &texts, const PlaySession &session);
+    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, const PlaySession &session);
     // Lane width and judgement position in lane-local pixels. The lane root's
     // current height is the visible travel length.
     void SetLaneLayout(float laneWidth, float judgementLocalY);
@@ -93,7 +92,6 @@ class GameplayNoteView final
     void PresentCompletionEffect(RhythmTime time);
 
     PhantomCore::ScreenVisual2DManager *visuals_{};
-    TextCatalog *texts_{};
     PhantomCore::Visual2DCanvas *canvas_{};
     PhantomCore::Visual2DNode *laneRoot_{};
     PhantomCore::Visual2DNode *noteRoot_{};

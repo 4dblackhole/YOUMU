@@ -17,7 +17,7 @@ namespace
     }
 }
 
-void SongFavoriteTabs::Initialize(Visual2DNode &parent, ScreenVisual2DManager &visuals, TextCatalog &texts)
+void SongFavoriteTabs::Initialize(Visual2DNode &parent, ScreenVisual2DManager &visuals, const TextCatalog &texts)
 {
     texts_ = &texts;
     visuals_ = &visuals;

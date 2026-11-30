@@ -37,7 +37,7 @@ namespace
 } // namespace
 
 ResultScene::ResultScene(std::unique_ptr<IPlayResult> result,
-                         ScreenVisual2DManager &visuals, TextCatalog &texts,
+                         ScreenVisual2DManager &visuals, const TextCatalog &texts,
                          ResultViewContext context, std::unique_ptr<IResultRetry> retry)
     : result_(std::move(result)), retry_(std::move(retry)), visuals_(visuals), texts_(texts), retryError_(visuals)
 {

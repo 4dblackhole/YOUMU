@@ -148,7 +148,7 @@ class MusicSelectView final
     void RefreshSelection();
     // The Scene's song library owns it and outlives this view (MusicSelectScene declares it before view_).
     SongSelectionState &selection_;
-    SongSelectPurpose purpose_;
+    const SongSelectPurpose purpose_;
     SongSelectCommand command_{};
     PhantomCore::ScreenVisual2DManager &screenVisuals_;
     // Borrowed from YOUMUGame through the Scene; YOUMUGame outlives its Scenes (the engine's Shutdown destroys

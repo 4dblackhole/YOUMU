@@ -12,7 +12,7 @@ class GameplayProgressView final
 {
   public:
     void Initialize(PhantomCore::ScreenVisual2DManager &visuals, PhantomCore::Visual2DNode &parent,
-                    const PlaySession &session, TextCatalog &texts);
+                    const PlaySession &session, const TextCatalog &texts);
     [[nodiscard]] float Height() const noexcept
     {
         return height_;
@@ -23,7 +23,7 @@ class GameplayProgressView final
 
   private:
     void CacheLastNoteTime(const PlaySession &session);
-    void CreateTimeLabels(TextCatalog &texts);
+    void CreateTimeLabels();
     void UpdateFillLayout();
 
     PhantomCore::Visual2DNode *root_{};

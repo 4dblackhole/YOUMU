@@ -13,7 +13,7 @@ using CollectionFilePicker =
 class SongFavoritesPanel final
 {
   public:
-    void Initialize(PhantomCore::Visual2DCanvas &canvas, TextCatalog &texts);
+    void Initialize(PhantomCore::Visual2DCanvas &canvas, const TextCatalog &texts);
     void Shutdown() noexcept;
     // chartHash is the selected pattern's (empty without one); label goes into collection files.
     // known labels fill charts that do not have one yet, so exported files name them.
@@ -42,7 +42,7 @@ class SongFavoritesPanel final
     // Borrowed at Initialize from MusicSelectView, which keeps the Canvas (owner of these nodes) and the texts
     // until it calls Shutdown.
     PhantomCore::Visual2DCanvas *canvas_{};
-    TextCatalog *texts_{};
+    const TextCatalog *texts_{};
     PhantomCore::Visual2DNode *overlay_{}, *panel_{}, *title_{}, *pattern_{}, *list_{}, *status_{};
     PhantomCore::Visual2DNode *create_{}, *rename_{}, *remove_{}, *apply_{}, *close_{}, *previous_{}, *next_{};
     PhantomCore::Visual2DNode *import_{}, *export_{};

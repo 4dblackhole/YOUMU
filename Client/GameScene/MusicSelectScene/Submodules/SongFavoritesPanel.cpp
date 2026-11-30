@@ -65,7 +65,7 @@ Visual2DNode &SongFavoritesPanel::Button(Visual2DNode &parent, std::string name)
     texts_->ApplyFont(text);
     return node;
 }
-void SongFavoritesPanel::Initialize(Visual2DCanvas &canvas, TextCatalog &texts)
+void SongFavoritesPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts)
 {
     canvas_ = &canvas;
     texts_ = &texts;

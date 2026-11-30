@@ -8,7 +8,8 @@
 class SongFavoriteTabs final
 {
   public:
-    void Initialize(PhantomCore::Visual2DNode &parent, PhantomCore::ScreenVisual2DManager &visuals, TextCatalog &texts);
+    void Initialize(PhantomCore::Visual2DNode &parent, PhantomCore::ScreenVisual2DManager &visuals,
+                    const TextCatalog &texts);
     void Shutdown() noexcept;
     void SetBounds(PhantomCore::Rect bounds);
     void Refresh(const SongFavorites &favorites, std::uint64_t selected);
@@ -31,7 +32,7 @@ class SongFavoriteTabs final
     void AddTab(std::uint64_t id, std::wstring name, bool selected, float &x);
     // Borrowed at Initialize from MusicSelectView, which keeps the Canvas (owner of these nodes), the texts and
     // the visuals until it calls Shutdown.
-    TextCatalog *texts_{};
+    const TextCatalog *texts_{};
     PhantomCore::ScreenVisual2DManager *visuals_{};
     PhantomCore::Visual2DNode *root_{}, *viewport_{}, *content_{}, *manage_{};
     UiScrollbar scrollbar_;

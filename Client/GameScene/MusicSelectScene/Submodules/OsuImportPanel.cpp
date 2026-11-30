@@ -32,7 +32,7 @@ Visual2DNode &OsuImportPanel::Button(Visual2DNode &parent, std::string name)
     texts_->ApplyFont(text);
     return node;
 }
-void OsuImportPanel::Initialize(Visual2DCanvas &canvas, TextCatalog &texts)
+void OsuImportPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts)
 {
     canvas_ = &canvas;
     texts_ = &texts;

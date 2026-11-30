@@ -50,7 +50,7 @@ void GameplayProgressView::CacheLastNoteTime(const PlaySession &session)
 void GameplayProgressView::Initialize(ScreenVisual2DManager &visuals,
                                       Visual2DNode &parent,
                                       const PlaySession &session,
-                                      TextCatalog &texts)
+                                      const TextCatalog &)
 {
     CacheLastNoteTime(session);
     displayedSeconds_ = -1;
@@ -76,11 +76,11 @@ void GameplayProgressView::Initialize(ScreenVisual2DManager &visuals,
     fill_->SetZIndex(1);
     marker_ = &CreateSprite(*root_, {}, marker, "Progress.Marker");
     marker_->SetZIndex(2);
-    CreateTimeLabels(texts);
+    CreateTimeLabels();
     Update(RhythmTime::min());
 }
 
-void GameplayProgressView::CreateTimeLabels(TextCatalog &)
+void GameplayProgressView::CreateTimeLabels()
 {
     const auto total = FormatSeconds(std::max(endTime_.count(), std::int64_t{}) / 1'000'000);
     labelWidth_ = std::max(40.0F, static_cast<float>(total.size()) * 7.0F);

@@ -17,7 +17,7 @@ void GameplayPresenter::Initialize(const EngineServices &services,
     if (!canvas_)
         throw std::runtime_error("Failed to create the gameplay screen Canvas.");
     CreatePresentation();
-    noteView_.Initialize(screenVisuals_, texts_, session);
+    noteView_.Initialize(screenVisuals_, session);
     noteView_.SetLaneLayout(laneWidth_, judgementLocalY_);
 }
 
