@@ -146,15 +146,19 @@ class MusicSelectView final
     void SelectPattern(const std::size_t index);
     bool IsEditorSongSelect() const noexcept;
     void RefreshSelection();
+    // The Scene's song library owns it and outlives this view (MusicSelectScene declares it before view_).
     SongSelectionState &selection_;
     SongSelectPurpose purpose_;
     SongSelectCommand command_{};
     PhantomCore::ScreenVisual2DManager &screenVisuals_;
+    // Borrowed from YOUMUGame through the Scene; YOUMUGame outlives its Scenes (the engine's Shutdown destroys
+    // them before it).
     TextCatalog &texts_;
     OptionSettings &settings_;
     OptionsPanel options_;
     PlayOptionsPanel playOptionsPanel_;
     SongFilterPanel filterPanel_;
+    // Borrows tooltip_ (SetTooltip), declared after it and so destroyed first; it has no destructor that uses it.
     SongRecordView records_;
     SongFavoriteTabs favoriteTabs_;
     SongFavoritesPanel favoritesPanel_;
@@ -168,6 +172,8 @@ class MusicSelectView final
     std::optional<std::int64_t> pendingRecordDeletion_;
     std::optional<std::filesystem::path> folderToOpen_;
     SongBackgroundPreview artwork_;
+    // Borrows tooltip_, inputRouter_ and canvas_ (Attach), declared after it and so destroyed first; it has no
+    // destructor that uses them, and Shutdown forgets the router and Canvas.
     SongListView songList_;
     std::uint64_t textRevision_{};
     std::uint32_t width_{1280};
@@ -177,6 +183,8 @@ class MusicSelectView final
     std::unique_ptr<PhantomCore::ITextInput> searchInput_;
     PhantomCore::Visual2DNode *importButton_{}, *importLabel_{}, *importHelp_{};
     PhantomCore::ScreenCanvasHandle canvasHandle_;
+    // canvasHandle_ owns the Canvas and every node of this view and its panels; Shutdown forgets them before
+    // releasing it.
     PhantomCore::Visual2DCanvas *canvas_{};
     PhantomCore::Visual2DInputRouter inputRouter_;
     std::optional<PhantomCore::Point> canvasPointer_;

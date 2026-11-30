@@ -81,7 +81,7 @@ private:
     std::future<Page> job_;
     std::optional<std::int64_t> pendingDelete_;
     std::optional<std::string> deleteError_;
-    UiTooltip *tooltip_{};
+    UiTooltip *tooltip_{}; // MusicSelectView's (SetTooltip); it outlives this view's use of it.
     std::filesystem::path pattern_;
     std::string mode_, query_;
     std::size_t offset_{};
