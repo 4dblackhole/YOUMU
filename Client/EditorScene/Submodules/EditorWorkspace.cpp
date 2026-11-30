@@ -213,7 +213,7 @@ void EditorWorkspace::SetPreview()
 }
 void EditorWorkspace::SelectTab(EditorTab value)
 {
-    if (creating_ && value != EditorTab::Metadata)
+    if (creating_ && !OpensWhileCreating(value))
         return;
     tab_ = value;
     listOffset = 0;

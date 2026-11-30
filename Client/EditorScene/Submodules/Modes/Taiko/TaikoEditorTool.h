@@ -27,7 +27,8 @@ constexpr Tool Define(TaikoNoteType type, Group group)
     return {static_cast<int>(type), type, group};
 }
 using Type = TaikoNoteType;
-// 18 identifies an editor tool only. Both Buzz tools serialize persisted ID 17.
+// The Kat Buzz tool's ID, an editor tool only. Both Buzz tools serialize persisted ID 17 (Buzz).
+inline constexpr int KatBuzzTool = 18;
 inline constexpr std::array Tools{
     Define(Type::Don, Group::Small),
     Define(Type::Kat, Group::Small),
@@ -41,7 +42,7 @@ inline constexpr std::array Tools{
     Define(Type::Balloon, Group::Focus),
     Define(Type::DengDeng, Group::Focus),
     Define(Type::Buzz, Group::Buzz),
-    Tool{18, Type::Buzz, Group::Buzz, TaikoAction::Kat},
+    Tool{KatBuzzTool, Type::Buzz, Group::Buzz, TaikoAction::Kat},
 };
 constexpr const Tool *Find(int id) noexcept
 {
