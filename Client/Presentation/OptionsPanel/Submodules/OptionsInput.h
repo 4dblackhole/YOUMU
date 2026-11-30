@@ -54,6 +54,13 @@ class OptionsInput final : public OptionsCategory
 
     void CreateRestartKeyControl();
     void CreateKeyOverlay(const ModeInputLayout &layout, const ModeKeyOverlay &description);
+    // The parts of one overlay, in the order CreateKeyOverlay makes them.
+    void CreateKeyCard(KeyOverlay &overlay, const ModeInputLayout &layout, const std::string &prefix);
+    void CreateKeyModal(KeyOverlay &overlay, const std::string &prefix);
+    void CreateKeyStatus(KeyOverlay &overlay, const std::string &prefix);
+    void CreateKeyFaces(KeyOverlay &overlay, const ModeKeyOverlay &description, std::size_t columns, float width,
+                        const std::string &prefix);
+    void CreateKeySlots(KeyOverlay &overlay, const ModeInputLayout &layout, float width);
     void RefreshRestartKeyControl();
     void RefreshKeyControls();
     void RefreshKeyOverlay(KeyOverlay &overlay);

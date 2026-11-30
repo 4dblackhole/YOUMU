@@ -121,13 +121,10 @@ void OptionsInput::Create()
     }
 }
 
-void OptionsInput::CreateKeyOverlay(const ModeInputLayout &layout, const ModeKeyOverlay &description)
+// The Input section card: the mode name above, the key summary inside.
+void OptionsInput::CreateKeyCard(KeyOverlay &overlay, const ModeInputLayout &layout, const std::string &prefix)
 {
-    const std::string prefix(description.nodePrefix);
-    KeyOverlay overlay{&description, layout.modeId};
     auto &content = context_.Content();
-
-    // Input section card: the mode name above, the key summary inside.
     const float top = context_.NextField(KeyCardHeight);
     modeLabels_.push_back(&CreateFieldLabel(content, top, "Options.Keys." + layout.modeId));
     overlay.open = &CreateButton(
@@ -144,8 +141,11 @@ void OptionsInput::CreateKeyOverlay(const ModeInputLayout &layout, const ModeKey
     StyleNumber(RequireComponent<TextVisualComponent>(*overlay.openSummary), 12, 500, ui_colors::theme::Caption,
                 TextAlignment::Leading, false);
     context_.CreateIcon(*overlay.open, {274, 23, 18, 18}, "Icons.chev-right", ui_colors::theme::BrandText, "Chevron");
+}
 
-    // Modal: a scrim over the whole canvas and the centred panel above it.
+// The modal: a scrim over the whole canvas and the centred panel above it.
+void OptionsInput::CreateKeyModal(KeyOverlay &overlay, const std::string &prefix)
+{
     auto &root = context_.Canvas().Root();
     overlay.scrim = &CreatePanel(root, {}, prefix + ".KeysScrim");
     overlay.scrim->SetZIndex(199);
@@ -160,8 +160,11 @@ void OptionsInput::CreateKeyOverlay(const ModeInputLayout &layout, const ModeKey
                                   prefix + ".CloseKeys");
     SetColors(*overlay.close, Transparent, ui_colors::Rgb(0x1F4C99, .08F), ui_colors::Rgb(0x1F4C99, .16F), Transparent);
     context_.CreateIcon(*overlay.close, {6, 6, 20, 20}, "Icons.x", ui_colors::theme::BrandText, "Icon");
+}
 
-    // Waiting and error notices sit on a strip that extends the panel downward.
+// Waiting and error notices sit on a strip that extends the panel downward.
+void OptionsInput::CreateKeyStatus(KeyOverlay &overlay, const std::string &prefix)
+{
     overlay.status = &CreatePanel(*overlay.panel, {0, -StatusHeight, ModalWidth, StatusHeight}, prefix + ".Status");
     SetPanelColor(*overlay.status, ModalColor);
     auto &statusBar = CreateSprite(*overlay.status, TopLeft({ModalPadding, 0, 3, 30}, StatusHeight), {}, "Bar");
@@ -172,10 +175,12 @@ void OptionsInput::CreateKeyOverlay(const ModeInputLayout &layout, const ModeKey
                                                 L"", "Text");
     StyleCaption(RequireComponent<TextVisualComponent>(statusText), 13, 600, ui_colors::theme::Brand);
     overlay.status->SetVisible(false);
+}
 
-    // Column heads reuse the gameplay input panel's key faces, scaled to one height.
-    const auto columns = layout.bindings.size();
-    const float width = ColumnWidth(columns);
+// Column heads reuse the gameplay input panel's key faces, scaled to one height.
+void OptionsInput::CreateKeyFaces(KeyOverlay &overlay, const ModeKeyOverlay &description, const std::size_t columns,
+                                  const float width, const std::string &prefix)
+{
     float faceTop = 0, faceHeight = 0;
     for (std::size_t i = 0; i < description.faces.size(); ++i)
     {
@@ -198,8 +203,12 @@ void OptionsInput::CreateKeyOverlay(const ModeInputLayout &layout, const ModeKey
         RequireComponent<SpriteVisualComponent>(key).SetTint(face.tint);
         overlay.faces[i] = &key;
     }
+}
 
-    // Slots keep their slot number, including empty auxiliary keys.
+// Slots keep their slot number, including empty auxiliary keys.
+void OptionsInput::CreateKeySlots(KeyOverlay &overlay, const ModeInputLayout &layout, const float width)
+{
+    const auto columns = layout.bindings.size();
     overlay.firstRow = keyRows_.size();
     for (std::size_t column = 0; column < columns; ++column)
     {
@@ -228,6 +237,19 @@ void OptionsInput::CreateKeyOverlay(const ModeInputLayout &layout, const ModeKey
             keyRows_.push_back(std::move(row));
         }
     }
+}
+
+void OptionsInput::CreateKeyOverlay(const ModeInputLayout &layout, const ModeKeyOverlay &description)
+{
+    const std::string prefix(description.nodePrefix);
+    KeyOverlay overlay{&description, layout.modeId};
+    CreateKeyCard(overlay, layout, prefix);
+    CreateKeyModal(overlay, prefix);
+    CreateKeyStatus(overlay, prefix);
+    const auto columns = layout.bindings.size();
+    const float width = ColumnWidth(columns);
+    CreateKeyFaces(overlay, description, columns, width, prefix);
+    CreateKeySlots(overlay, layout, width);
     overlay.rowCount = keyRows_.size() - overlay.firstRow;
     overlay.scrim->SetVisible(false);
     overlay.panel->SetVisible(false);
