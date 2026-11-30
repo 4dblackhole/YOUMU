@@ -433,22 +433,13 @@ namespace
         return std::nullopt;
     }
 
-    // The mode's layout with the saved keys, or why the saved keys do not fit it. ResolveInputLayout (YOUMU.Modes)
-    // reports that by throwing; until it can report it as a value, this is where it is caught.
-    [[nodiscard]] Problem ResolveSavedLayout(ModeInputLayout layout, const OptionValues &values,
-                                             ModeInputLayout &resolved)
+    // The mode's layout with the saved keys, or why the saved keys do not fit it.
+    [[nodiscard]] std::variant<ModeInputLayout, std::string> ResolveSavedLayout(ModeInputLayout layout,
+                                                                                const OptionValues &values)
     {
         const auto saved = values.modeKeys.find(layout.modeId);
-        try
-        {
-            resolved = ResolveInputLayout(std::move(layout),
-                                          saved == values.modeKeys.end() ? InputKeyOverrides{} : saved->second);
-        }
-        catch (const std::invalid_argument &invalid)
-        {
-            return invalid.what();
-        }
-        return std::nullopt;
+        return ResolveInputLayout(std::move(layout),
+                                  saved == values.modeKeys.end() ? InputKeyOverrides{} : saved->second);
     }
 
     [[nodiscard]] Problem ValidateRestartKey(const OptionValues &values)
@@ -459,10 +450,10 @@ namespace
             return "The restart key is reserved for another game control.";
         for (auto layout : layouts)
         {
-            ModeInputLayout resolved;
-            if (auto problem = ResolveSavedLayout(std::move(layout), values, resolved))
-                return problem;
-            if (UsesKey(resolved, values.restartKey))
+            const auto resolved = ResolveSavedLayout(std::move(layout), values);
+            if (const auto *problem = std::get_if<std::string>(&resolved))
+                return *problem;
+            if (UsesKey(std::get<ModeInputLayout>(resolved), values.restartKey))
                 return "The restart key cannot also be a play key.";
         }
         return std::nullopt;
