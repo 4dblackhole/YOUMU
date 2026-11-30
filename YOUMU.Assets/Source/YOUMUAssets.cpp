@@ -11,6 +11,7 @@
 #include <iomanip>
 #include <limits>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -41,7 +42,8 @@ namespace
     };
 
     std::mutex assetMutex;
-    std::filesystem::path installedRoot;
+    // Empty until InitializeBuiltInAssets installs the pack; assetMutex guards it.
+    std::optional<std::filesystem::path> installedRoot;
 
     class ScopedMutex final
     {
@@ -450,12 +452,12 @@ namespace
     [[nodiscard]] std::filesystem::path RequireBuiltInRoot()
     {
         const std::scoped_lock lock(assetMutex);
-        if (installedRoot.empty())
+        if (!installedRoot.has_value())
         {
             throw std::logic_error(
                 "Built-in assets have not been initialized.");
         }
-        return installedRoot;
+        return *installedRoot;
     }
 
     [[nodiscard]] std::filesystem::path ResolveBuiltInFile(
@@ -479,7 +481,7 @@ bool InitializeBuiltInAssets(std::string& errorMessage) noexcept
     try
     {
         const std::scoped_lock lock(assetMutex);
-        if (!installedRoot.empty())
+        if (installedRoot.has_value())
         {
             errorMessage.clear();
             return true;
@@ -506,7 +508,7 @@ bool InitializeBuiltInAssets(std::string& errorMessage) noexcept
 bool BuiltInAssetsInitialized() noexcept
 {
     const std::scoped_lock lock(assetMutex);
-    return !installedRoot.empty();
+    return installedRoot.has_value();
 }
 
 std::filesystem::path BuiltInAssetRoot()
