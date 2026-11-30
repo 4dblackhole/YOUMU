@@ -19,7 +19,7 @@ struct OsuImportChoice
 class OsuImportPanel final
 {
   public:
-    void Initialize(PhantomCore::Visual2DCanvas &canvas, TextCatalog &texts);
+    void Initialize(PhantomCore::Visual2DCanvas &canvas, const TextCatalog &texts);
     void Shutdown() noexcept;
     void Open(std::wstring folder, std::vector<OsuImportDifficulty> difficulties);
     // Shows or updates the progress state; Open replaces it with the list.
@@ -48,13 +48,15 @@ class OsuImportPanel final
     void MoveList(int delta);
     void Answer(bool import);
     [[nodiscard]] std::wstring RowText(const OsuImportDifficulty &difficulty) const;
+    // Borrowed at Initialize from MusicSelectView, which keeps the Canvas (owner of these nodes) and the texts
+    // until it calls Shutdown.
     PhantomCore::Visual2DCanvas *canvas_{};
-    TextCatalog *texts_{};
+    const TextCatalog *texts_{};
     PhantomCore::Visual2DNode *overlay_{}, *panel_{}, *title_{}, *folder_{}, *list_{}, *status_{};
     PhantomCore::Visual2DNode *import_{}, *cancel_{}, *previous_{}, *next_{};
     PhantomCore::Visual2DNode *barTrack_{}, *barFill_{}, *count_{};
-    OsuImportProgress shownProgress_;
-    bool progress_{};
+    // The running step shown instead of the list, or none while the list (or nothing) is shown.
+    std::optional<OsuImportProgress> progress_;
     bool cancelRequested_{};
     std::vector<std::pair<PhantomCore::NodeId, std::size_t>> rowIds_, checkIds_;
     std::vector<OsuImportDifficulty> difficulties_;

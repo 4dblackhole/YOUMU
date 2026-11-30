@@ -106,7 +106,7 @@ namespace
 
 void GameplayJudgementView::Initialize(ScreenVisual2DManager &visuals, Visual2DCanvas &canvas,
                                        Visual2DNode &judgementCircle, const AccuracyRange &baseRange,
-                                       TextCatalog &texts)
+                                       const TextCatalog &texts)
 {
     if (guide_ != nullptr)
         throw std::logic_error("Judgement view is already initialized.");
@@ -120,7 +120,7 @@ void GameplayJudgementView::Initialize(ScreenVisual2DManager &visuals, Visual2DC
     Reset();
 }
 
-void GameplayJudgementView::CreateTimingGuide(Visual2DNode &root, TextCatalog &texts)
+void GameplayJudgementView::CreateTimingGuide(Visual2DNode &root, const TextCatalog &texts)
 {
     guide_ = &root.CreateChild("Hud.JudgementGuide");
     guide_->SetPosition({0.0F, -BarBelowGear});
@@ -163,7 +163,7 @@ void GameplayJudgementView::CreateTimingBands()
     }
 }
 
-void GameplayJudgementView::CreateTimingCaptions(TextCatalog &texts)
+void GameplayJudgementView::CreateTimingCaptions(const TextCatalog &texts)
 {
     // EARLY and LATE sit in the panel's wings, aligned with its inner edges.
     const auto &text = Gameplay(texts);
@@ -182,7 +182,7 @@ void GameplayJudgementView::CreateTimingCaptions(TextCatalog &texts)
     }
 }
 
-void GameplayJudgementView::CreateAverageError(TextCatalog &texts)
+void GameplayJudgementView::CreateAverageError(const TextCatalog &texts)
 {
     const auto &text = Gameplay(texts);
     averageEmpty_ = std::wstring(text.averageErrorEmpty);

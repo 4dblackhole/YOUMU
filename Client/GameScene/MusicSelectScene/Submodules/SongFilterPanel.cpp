@@ -49,7 +49,7 @@ namespace
     }
 } // namespace
 
-void SongFilterPanel::Initialize(Visual2DCanvas &canvas, TextCatalog &texts, IWindowControl *window,
+void SongFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts, IWindowControl *window,
                                  ScreenVisual2DManager *visuals)
 {
     canvas_ = &canvas;

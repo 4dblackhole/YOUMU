@@ -5,7 +5,7 @@ using namespace PhantomCore;
 
 std::unique_ptr<IResultView> CreateResultView(const IPlayResult &result,
                                               ScreenVisual2DManager &visuals,
-                                              TextCatalog &texts, ResultViewContext context)
+                                              const TextCatalog &texts, ResultViewContext context)
 {
     if (const auto *taiko = dynamic_cast<const TaikoPlayResult *>(&result))
         return std::make_unique<TaikoResultView>(*taiko, visuals, texts, std::move(context));

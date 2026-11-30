@@ -4,6 +4,8 @@
 #include "PhantomCore.h"
 #include "Texts/TextCatalog.h"
 
+#include <optional>
+
 class PlaySession;
 
 // Caches the last compiled note/tail time and owns only progress presentation.
@@ -12,7 +14,7 @@ class GameplayProgressView final
 {
   public:
     void Initialize(PhantomCore::ScreenVisual2DManager &visuals, PhantomCore::Visual2DNode &parent,
-                    const PlaySession &session, TextCatalog &texts);
+                    const PlaySession &session, const TextCatalog &texts);
     [[nodiscard]] float Height() const noexcept
     {
         return height_;
@@ -23,7 +25,7 @@ class GameplayProgressView final
 
   private:
     void CacheLastNoteTime(const PlaySession &session);
-    void CreateTimeLabels(TextCatalog &texts);
+    void CreateTimeLabels();
     void UpdateFillLayout();
 
     PhantomCore::Visual2DNode *root_{};
@@ -32,12 +34,11 @@ class GameplayProgressView final
     PhantomCore::Visual2DNode *marker_{};
     PhantomCore::Visual2DNode *currentLabel_{};
     PhantomCore::Visual2DNode *totalLabel_{};
-    RhythmTime endTime_{};
-    std::int64_t displayedSeconds_{-1};
+    std::optional<RhythmTime> endTime_; // The last note's end; none without playable notes.
+    std::optional<std::int64_t> displayedSeconds_; // None until the label first shows a time.
     float height_{};
     float trackHeight_{};
     PhantomCore::Size markerSize_{};
     float labelWidth_{};
     float fraction_{};
-    bool hasNotes_{};
 };

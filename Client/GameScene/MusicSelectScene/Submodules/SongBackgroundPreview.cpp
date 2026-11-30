@@ -1,7 +1,7 @@
 #include "SongBackgroundPreview.h"
 #include "Presentation/BackgroundLayout.h"
 #include "SongSelectLayout.h"
-#include <array>
+#include <span>
 #include <string>
 #include <utility>
 
@@ -52,40 +52,38 @@ void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size vie
     if (path.empty())
         return;
     // The picture is decoded on the engine's worker (a large PNG no longer stops song select); Update shows it.
-    pending_ = true;
     pendingViewport_ = viewport;
     Update();
 }
 
 void SongBackgroundPreview::Update()
 {
-    if (!pending_)
+    if (!pendingViewport_)
         return;
     if (rendering_ != nullptr)
     {
         std::string error;
-        const std::array paths{previewPath_};
+        const std::span paths{&previewPath_, 1};
         const bool ready = rendering_->PrepareImages(paths, error);
         if (!error.empty())
         {
             // Missing/corrupt artwork keeps the empty jacket until the selected path changes.
-            pending_ = false;
+            pendingViewport_.reset();
             return;
         }
         if (!ready)
             return;
     }
-    pending_ = false;
-    Show(pendingViewport_);
+    Show(*std::exchange(pendingViewport_, std::nullopt));
 }
 
 void SongBackgroundPreview::DropPending() noexcept
 {
-    if (!std::exchange(pending_, false) || rendering_ == nullptr)
+    if (!std::exchange(pendingViewport_, std::nullopt) || rendering_ == nullptr)
         return;
     try
     {
-        const std::array paths{previewPath_};
+        const std::span paths{&previewPath_, 1};
         rendering_->ReleasePreparedImages(paths);
     }
     catch (const std::exception &)
