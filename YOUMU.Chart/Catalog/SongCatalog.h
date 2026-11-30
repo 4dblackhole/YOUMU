@@ -71,18 +71,19 @@ public:
     // note/timing/effect bodies. Gameplay must still load the selected pattern.
     [[nodiscard]] static SongCatalog MetadataIndex(
         std::filesystem::path cacheFile, PatternNoteCounter countNotes);
+    // Updates the parse caches and the disk index, so one catalog runs one Load at a time.
     [[nodiscard]] SongCatalogLoadResult Load(
         const std::filesystem::path& songsRoot, std::stop_token stop = {},
-        ProgressHandler progress = {}) const;
+        ProgressHandler progress = {});
 
   private:
-    void ReadIndex(const std::filesystem::path &root) const;
-    void WriteIndex(const std::filesystem::path &root) const;
+    void ReadIndex(const std::filesystem::path &root);
+    void WriteIndex(const std::filesystem::path &root);
     PatternNoteCounter countNotes_;
     bool metadataOnly_{};
     std::filesystem::path cacheFile_;
-    mutable std::filesystem::path cachedRoot_;
-    mutable bool cacheDirty_{};
+    std::filesystem::path cachedRoot_;
+    bool cacheDirty_{};
     template <class Document> struct CachedDocument
     {
         using Parsed = ParseResult<Document>;
@@ -97,7 +98,7 @@ public:
         // Pattern files only: ChartFileHash of the bytes that were parsed.
         std::string contentHash;
     };
-    mutable std::map<std::filesystem::path, CachedDocument<MusicDocument>> musicCache_;
-    mutable std::map<std::filesystem::path, CachedDocument<PatternDocument>> patternCache_;
-    mutable std::map<std::filesystem::path, CachedDocument<EffectDocument>> effectCache_;
+    std::map<std::filesystem::path, CachedDocument<MusicDocument>> musicCache_;
+    std::map<std::filesystem::path, CachedDocument<PatternDocument>> patternCache_;
+    std::map<std::filesystem::path, CachedDocument<EffectDocument>> effectCache_;
 };

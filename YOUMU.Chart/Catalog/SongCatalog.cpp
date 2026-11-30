@@ -351,7 +351,7 @@ namespace
 // and returns a cancelled result; files parsed before the stop stay valid entries of the cache.
 SongCatalogLoadResult SongCatalog::Load(
     const std::filesystem::path& songsRoot, std::stop_token stop,
-    ProgressHandler progress) const
+    ProgressHandler progress)
 {
     if (ChartLoadStopped(stop))
         return CancelledCatalog();

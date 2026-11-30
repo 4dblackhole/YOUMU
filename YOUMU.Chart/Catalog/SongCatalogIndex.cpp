@@ -211,7 +211,7 @@ SongCatalog SongCatalog::MetadataIndex(
     return catalog;
 }
 
-void SongCatalog::ReadIndex(const std::filesystem::path &root) const
+void SongCatalog::ReadIndex(const std::filesystem::path &root)
 {
     try
     {
@@ -239,7 +239,7 @@ void SongCatalog::ReadIndex(const std::filesystem::path &root) const
     catch (...) { /* An optional, disposable index must never prevent source loading. */ }
 }
 
-void SongCatalog::WriteIndex(const std::filesystem::path &root) const
+void SongCatalog::WriteIndex(const std::filesystem::path &root)
 {
     std::filesystem::path temporary;
     try
