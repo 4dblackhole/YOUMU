@@ -221,7 +221,7 @@ namespace tests
         Require(state.selectedPatternIndex_ == 2, "Folder navigation skips hidden original indices.");
         state.SelectPattern(1);
         Require(state.selectedPatternIndex_ == 2, "Nonmember patterns cannot be selected.");
-        state.filter_.minimumNotes = 150;
+        state.filter_.notes.minimum = 150;
         state.searchText_ = L"angel dream";
         state.RebuildVisibleSongs();
         Require(state.visibleSongIndices_ == std::vector<std::size_t>{0} &&

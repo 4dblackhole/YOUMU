@@ -44,7 +44,7 @@ class SongFilterPanel final
     std::array<PhantomCore::Visual2DNode *, SongFilterRangeCount> dashes_{};
     std::array<PhantomCore::Visual2DNode *, FieldCount> fields_{};
     std::array<std::unique_ptr<PhantomCore::ITextInput>, FieldCount> inputs_;
-    std::vector<std::string> modes_;
+    std::vector<std::optional<std::string>> modes_; // Dropdown order; the first, empty one is every mode.
     SongFilterDraft draft_;
     SongFilterError error_{};
     std::optional<SongFilter> applied_;
