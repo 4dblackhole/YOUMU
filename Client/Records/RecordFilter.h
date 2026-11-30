@@ -1,4 +1,5 @@
 #pragma once
+#include "Mode/PlayOptions.h"
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -13,7 +14,7 @@ inline constexpr std::size_t RecordFilterValueRowCount = 5;
 struct RecordFilter
 {
     std::array<std::optional<bool>, RecordFilterFlagCount> flags;
-    std::optional<int> scrollUnit; // Empty: all; 0: x; 1: BPM.
+    std::optional<PlayOptions::ScrollUnit> scrollUnit; // Empty: all units.
     std::optional<int> maxStrokes; // Empty: all stroke counts; 1..4: only records played with that count.
     std::optional<double> minimumJudgeLevel, maximumJudgeLevel;
     std::optional<double> minimumAccelerate, maximumAccelerate;
@@ -34,8 +35,9 @@ struct RecordFilter
 };
 struct RecordFilterDraft
 {
+    // The drop-downs' indices: each flag is Any, On or Off; the last entry is the scroll unit, Any, x or BPM.
     std::array<std::size_t, RecordFilterFlagCount + 1> choices{};
-    std::size_t maxStrokes{}; // 0: Any; 1..4: that stroke count.
+    std::size_t maxStrokes{}; // The stroke count drop-down's index: 0 is Any, 1..4 that stroke count.
     // Minimum/maximum pairs: JudgeLevel, Accelerate, ScrollSpeed, probability; then seed.
     std::array<std::wstring, 9> values;
     std::array<bool, RecordFilterValueRowCount> switchedOff{};

@@ -63,7 +63,9 @@ std::optional<std::string> RecordFilter::Problem() const
              RangeProblem(minimumRandomProbability, maximumRandomProbability, 0, 100,
                           "Random probability must be within 0-100%.")})
         if (problem) return problem;
-    if (scrollUnit && *scrollUnit != 0 && *scrollUnit != 1) return "Invalid scroll unit.";
+    const bool knownUnit = !scrollUnit || *scrollUnit == PlayOptions::ScrollUnit::Multiplier ||
+                           *scrollUnit == PlayOptions::ScrollUnit::Bpm;
+    if (!knownUnit) return "Invalid scroll unit.";
     const bool strokesInRange =
         !maxStrokes || (*maxStrokes >= PlayOptions::MinimumStrokes && *maxStrokes <= PlayOptions::MaximumStrokes);
     if (!strokesInRange) return "Max strokes must be within 1-4.";
@@ -89,7 +91,8 @@ std::string RecordFilter::ConditionText() const
     static_assert(names.size() == RecordFilterFlagCount);
     for (std::size_t i = 0; i < flags.size(); ++i)
         if (flags[i]) add(std::string{names[i]} + (*flags[i] ? " = true" : " = false"));
-    if (scrollUnit) add("ScrollUnit = " + std::to_string(*scrollUnit));
+    // The stored column holds 0 for x and 1 for BPM (PlayRecordStore).
+    if (scrollUnit) add(*scrollUnit == PlayOptions::ScrollUnit::Bpm ? "ScrollUnit = 1" : "ScrollUnit = 0");
     if (maxStrokes) add("MaxStrokes = " + std::to_string(*maxStrokes));
     const auto range = [&](std::size_t row, const char *name, const std::optional<double> &minimum,
                            const std::optional<double> &maximum)
@@ -130,7 +133,9 @@ RecordFilterDraft FormatRecordFilter(const RecordFilter &filter)
     RecordFilterDraft draft;
     for (std::size_t i = 0; i < filter.flags.size(); ++i)
         draft.choices[i] = !filter.flags[i] ? 0 : *filter.flags[i] ? 1 : 2;
-    draft.choices[RecordFilterFlagCount] = filter.scrollUnit ? static_cast<std::size_t>(*filter.scrollUnit + 1) : 0;
+    // The scroll unit choices are Any, x and BPM.
+    const auto unitChoice = filter.scrollUnit == PlayOptions::ScrollUnit::Bpm ? 2 : 1;
+    draft.choices[RecordFilterFlagCount] = filter.scrollUnit ? static_cast<std::size_t>(unitChoice) : 0;
     draft.maxStrokes = filter.maxStrokes ? static_cast<std::size_t>(*filter.maxStrokes) : 0;
     draft.values = {Text(filter.minimumJudgeLevel), Text(filter.maximumJudgeLevel),
         Text(filter.minimumAccelerate), Text(filter.maximumAccelerate), Text(filter.minimumScrollSpeed), Text(filter.maximumScrollSpeed),
@@ -148,7 +153,9 @@ std::variant<RecordFilter, std::string> ParseRecordFilter(const RecordFilterDraf
         if (draft.choices[i]) filter.flags[i] = draft.choices[i] == 1;
     }
     if (draft.choices[RecordFilterFlagCount] > 2) return "Invalid scroll unit.";
-    if (draft.choices[RecordFilterFlagCount]) filter.scrollUnit = static_cast<int>(draft.choices[RecordFilterFlagCount] - 1);
+    if (draft.choices[RecordFilterFlagCount])
+        filter.scrollUnit = draft.choices[RecordFilterFlagCount] == 2 ? PlayOptions::ScrollUnit::Bpm
+                                                                      : PlayOptions::ScrollUnit::Multiplier;
     if (draft.maxStrokes) filter.maxStrokes = static_cast<int>(draft.maxStrokes);
     // The value fields in order: the first that is not a number is the problem.
     const std::array<std::optional<double> *, 8> bounds{&filter.minimumJudgeLevel, &filter.maximumJudgeLevel,
