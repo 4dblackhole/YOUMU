@@ -28,8 +28,9 @@
 class PlayOptionsPanel final
 {
   public:
-    void Initialize(PhantomCore::Visual2DCanvas &canvas, TextCatalog &texts, PhantomCore::IWindowControl *window,
-                    PhantomCore::ScreenVisual2DManager *visuals = nullptr);
+    // skin is read only here (the modal's icons).
+    void Initialize(PhantomCore::Visual2DCanvas &canvas, TextCatalog &texts, const SkinSetSelection &skin,
+                    PhantomCore::IWindowControl *window, PhantomCore::ScreenVisual2DManager *visuals = nullptr);
     void Open(const PlayOptions &options);
     // Done/Esc validates and publishes the edited options.
     void Close();

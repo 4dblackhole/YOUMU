@@ -48,6 +48,7 @@ void GameplayProgressView::CacheLastNoteTime(const PlaySession &session)
 }
 
 void GameplayProgressView::Initialize(ScreenVisual2DManager &visuals,
+                                      const SkinSetSelection &skin,
                                       Visual2DNode &parent,
                                       const PlaySession &session,
                                       TextCatalog &texts)
@@ -55,8 +56,8 @@ void GameplayProgressView::Initialize(ScreenVisual2DManager &visuals,
     CacheLastNoteTime(session);
     displayedSeconds_ = -1;
     fraction_ = 0;
-    const auto image = [&visuals](const wchar_t *name)
-    { return visuals.RegisterImage(InGame(std::wstring{L"Progress."} + name)); };
+    const auto image = [&visuals, &skin](const wchar_t *name)
+    { return visuals.RegisterImage(InGame(skin, std::wstring{L"Progress."} + name)); };
     const auto background = image(L"Background");
     const auto track = image(L"Track");
     const auto fill = image(L"Fill");

@@ -4,7 +4,7 @@
 using namespace PhantomCore;
 
 void GameplayInputView::Initialize(
-    ScreenVisual2DManager& visuals, Visual2DNode& inputPanel)
+    ScreenVisual2DManager& visuals, const SkinSetSelection& skin, Visual2DNode& inputPanel)
 {
     Shutdown();
     const Size inputPanelSize = inputPanel.NodeSize();
@@ -21,8 +21,8 @@ void GameplayInputView::Initialize(
         {{172.0F, 68.0F, 39.0F, 70.0F}, InputKeyBaseColors[3], L"KeyButtonRightKat"},
     }};
 
-    keyLightImage_ = visuals.RegisterImage(InGameSkinAssetPath(L"KeyLight"));
-    keyPressFlashImage_ = visuals.RegisterImage(InGameSkinAssetPath(L"KeyPressFlash"));
+    keyLightImage_ = visuals.RegisterImage(InGameSkinAssetPath(skin, L"KeyLight"));
+    keyPressFlashImage_ = visuals.RegisterImage(InGameSkinAssetPath(skin, L"KeyPressFlash"));
     const auto lightSize = ScaledImageSize(visuals, keyLightImage_);
     const auto pressFlashSize = ScaledImageSize(visuals, keyPressFlashImage_);
     for (std::size_t index = 0; index < keys.size(); ++index)
@@ -41,7 +41,7 @@ void GameplayInputView::Initialize(
         glow.SetZIndex(1);
         keyGlows_[index] = &glow;
 
-        const auto keyImage = visuals.RegisterImage(InGameSkinAssetPath(keys[index].image));
+        const auto keyImage = visuals.RegisterImage(InGameSkinAssetPath(skin, keys[index].image));
         auto &face = CreateSprite(inputPanel, bounds, keyImage, "Input.Key.Face");
         RequireComponent<SpriteVisualComponent>(face).SetTint(keys[index].baseColor);
         face.SetZIndex(2);

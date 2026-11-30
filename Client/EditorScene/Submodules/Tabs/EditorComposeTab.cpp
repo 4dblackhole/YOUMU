@@ -235,7 +235,7 @@ void EditorComposeTab::DrawHeads()
     const float laneTop = layout::LaneTop, laneHeight = layout::LaneHeight;
     const bool notesOpen = state_.Panel() == Channel::Notes;
     Box({0, laneTop, layout::HeadWidth, laneHeight}, theme::Brand);
-    Image({0, laneTop, layout::HeadWidth, laneHeight}, EditorSound(L"LaneHead.png"), White);
+    Image({0, laneTop, layout::HeadWidth, laneHeight}, EditorSound(view_.Skin(), L"LaneHead.png"), White);
     const Rect button{0, laneTop, layout::HeadButtonWidth, laneHeight};
     Box(button, notesOpen ? theme::Brand : Color{1, 1, 1, .1F});
     if (notesOpen)

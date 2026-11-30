@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PhantomCore.h"
+#include "App/SkinSetSelection.h"
 #include "Mode/ModeInputLayout.h"
 #include <array>
 
@@ -9,7 +10,7 @@
 class GameplayInputView final
 {
 public:
-    void Initialize(PhantomCore::ScreenVisual2DManager& visuals,
+    void Initialize(PhantomCore::ScreenVisual2DManager& visuals, const SkinSetSelection& skin,
         PhantomCore::Visual2DNode& inputPanel);
     void Update(const ModeInputLayout& layout, const PhantomCore::InputState& input,
         double deltaSeconds);

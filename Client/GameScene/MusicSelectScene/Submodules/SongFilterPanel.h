@@ -10,8 +10,9 @@
 class SongFilterPanel final
 {
   public:
-    void Initialize(PhantomCore::Visual2DCanvas &canvas, TextCatalog &texts, PhantomCore::IWindowControl *window,
-                    PhantomCore::ScreenVisual2DManager *visuals = nullptr);
+    // skin is read only here (the modal's icons).
+    void Initialize(PhantomCore::Visual2DCanvas &canvas, TextCatalog &texts, const SkinSetSelection &skin,
+                    PhantomCore::IWindowControl *window, PhantomCore::ScreenVisual2DManager *visuals = nullptr);
     void Open(const SongFilter &filter, const SongCatalogLoadResult &catalog);
     void Close() noexcept;
     void Shutdown() noexcept;

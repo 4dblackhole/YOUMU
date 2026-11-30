@@ -144,7 +144,8 @@ void EditorAnalysisController::Stop() noexcept
 }
 
 bool EditorAnalysisController::Update(const IEditorDocument &document, const IEditorAudioSource &mode,
-                                      const GameplayLaunchRequest &request, std::string &status)
+                                      const SkinSetSelection &skin, const GameplayLaunchRequest &request,
+                                      std::string &status)
 {
     // Without a worker (a workspace that never got one) nothing is analysed.
     if (worker_ == nullptr)
@@ -152,7 +153,7 @@ bool EditorAnalysisController::Update(const IEditorDocument &document, const IEd
     if (analysisDirty)
     {
         analysisDirty = false;
-        auto files = mode.AudioFiles(document, request);
+        auto files = mode.AudioFiles(document, request, skin);
         if (files != analysisFiles)
         {
             ClearSpectrum();

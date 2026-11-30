@@ -7,11 +7,11 @@
 #include <string>
 #include <vector>
 
+// The selected skin set and its image table. The game client (YOUMUGame) owns one as a value member and lends it
+// to the Scenes and views it creates, which never outlive it; Options changes it through Select.
 class SkinSetSelection final
 {
   public:
-    [[nodiscard]] static SkinSetSelection &Instance() noexcept;
-
     void Initialize(const std::wstring &savedName = L"Default Skin");
     [[nodiscard]] std::vector<std::wstring> AvailableNames() const;
     [[nodiscard]] const std::wstring &CurrentName() const noexcept;

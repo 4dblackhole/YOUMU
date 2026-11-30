@@ -52,7 +52,7 @@ class EditorAnalysisController final
         analysisDirty = true;
     }
     void Stop() noexcept;
-    bool Update(const IEditorDocument &, const IEditorAudioSource &,
+    bool Update(const IEditorDocument &, const IEditorAudioSource &, const SkinSetSelection &skin,
                 const GameplayLaunchRequest &, std::string &status);
     // Starts the missing tiles and cancels work nobody asks for any more. Finished tiles are kept
     // across zoom and seek until the analysed files or, for expected hits, the chart change.

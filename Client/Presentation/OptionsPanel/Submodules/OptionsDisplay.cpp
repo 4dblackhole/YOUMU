@@ -48,7 +48,7 @@ void OptionsDisplay::Create()
 
 void OptionsDisplay::CreateSkinControls()
 {
-    skinNames_ = SkinSetSelection::Instance().AvailableNames();
+    skinNames_ = context_.Skin().AvailableNames();
     skinCombo_ = &CreateComboField("Skin", skinLabel_, skinNames_);
 }
 
@@ -56,7 +56,7 @@ void OptionsDisplay::Refresh()
 {
     SetCaption(*skinLabel_, std::wstring(Options(context_.Texts()).skin));
     auto &skinCombo = RequireDropdown(*skinCombo_);
-    const auto selected = std::ranges::find(skinNames_, SkinSetSelection::Instance().CurrentName());
+    const auto selected = std::ranges::find(skinNames_, context_.Skin().CurrentName());
     if (selected != skinNames_.end())
         skinCombo.SetSelectedIndex(static_cast<std::size_t>(selected - skinNames_.begin()));
     for (auto &slider : sliders_)
@@ -66,7 +66,7 @@ void OptionsDisplay::Refresh()
 
 void OptionsDisplay::RefreshSkinSets()
 {
-    skinNames_ = SkinSetSelection::Instance().AvailableNames();
+    skinNames_ = context_.Skin().AvailableNames();
     if (skinCombo_ == nullptr)
         return;
     RequireDropdown(*skinCombo_).SetItems(skinNames_);
@@ -154,7 +154,7 @@ bool OptionsDisplay::SelectSkin(const std::size_t index)
     if (context_.Save(candidate))
     {
         std::string error;
-        if (!SkinSetSelection::Instance().Select(candidate.skinSet, error))
+        if (!context_.Skin().Select(candidate.skinSet, error))
         {
             context_.SetStatus(OptionsStatus::SaveFailed);
             context_.StatusDetail() = std::move(error);

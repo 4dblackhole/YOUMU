@@ -95,7 +95,7 @@ void UiErrorLine::Build()
     mark_ = &CreatePanel(*plate_, {0.0F, 0.0F, MarkWidth, Height}, "Hud.Error.Mark");
     Paint(*mark_, ui_colors::theme::Danger);
     icon_ = &CreateSprite(*plate_, {PaddingLeft, Height - PaddingY - 1.0F - IconSize, IconSize, IconSize},
-                          visuals_.RegisterImage(Common(L"Icons.alert")), "Hud.Error.Icon");
+                          visuals_.RegisterImage(Common(skin_, L"Icons.alert")), "Hud.Error.Icon");
     Paint(*icon_, ui_colors::theme::Danger);
     kind_ = &CreateLabel(*plate_, {}, L"", "Hud.Error.Kind");
     Style(*kind_, ui_fonts::Text(), TextSize, 800, ui_colors::theme::Danger);

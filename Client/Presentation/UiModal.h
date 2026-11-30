@@ -1,5 +1,6 @@
 #pragma once
 #include "PhantomCore.h"
+#include "App/SkinSetSelection.h"
 #include "Presentation/UiColors.h"
 #include <array>
 #include <cstdint>
@@ -25,7 +26,8 @@ class UiModal final
     static constexpr float FooterGap = 16, FooterPadding = 16, ButtonHeight = 40, BottomPadding = 24;
     static constexpr float BodyBottomSpace = FooterGap + 1 + FooterPadding + ButtonHeight + BottomPadding;
 
-    void Create(PhantomCore::Visual2DCanvas &canvas, Setup setup);
+    // skin is read only while the modal is created (its icons).
+    void Create(PhantomCore::Visual2DCanvas &canvas, const SkinSetSelection &skin, Setup setup);
     void Forget() noexcept;
     void SetTexts(std::wstring_view title, std::wstring_view reset, std::wstring_view cancel, std::wstring_view primary);
     // An empty text hides the error line.
@@ -99,7 +101,8 @@ namespace ui_modal
     // A skin line icon tinted to a caption colour; transparent when the icon or the skin is missing.
     [[nodiscard]] PhantomCore::Visual2DNode &CreateIcon(PhantomCore::Visual2DNode &parent, std::string name,
                                                         PhantomCore::ScreenVisual2DManager *visuals,
-                                                        const wchar_t *key, PhantomCore::Color tint);
+                                                        const SkinSetSelection &skin, const wchar_t *key,
+                                                        PhantomCore::Color tint);
 
     // Puts a native edit over a field (canvas bounds include the modal scale) with the field's own face and size,
     // so the value looks the same whether the edit covers the field or is hidden (number: the registered Barlow

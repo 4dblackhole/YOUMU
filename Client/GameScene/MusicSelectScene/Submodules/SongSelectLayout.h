@@ -221,7 +221,8 @@ namespace song_select
     // Without the image the fallback colour keeps the control visible.
     // Parts that touch a screen edge or another part pass a zero radius so no corner is cut.
     inline void ApplySkinPart(PhantomCore::Visual2DNode &node, PhantomCore::ScreenVisual2DManager &visuals,
-                              const std::string_view key, const PhantomCore::Color fallback,
+                              const SkinSetSelection &skin, const std::string_view key,
+                              const PhantomCore::Color fallback,
                               const float cornerRadius = 2.0F)
     {
         PhantomCore::VisualStyle style{};
@@ -229,7 +230,7 @@ namespace song_select
         style.disabled = {fallback.red, fallback.green, fallback.blue, fallback.alpha * 0.45F};
         SetSkinBaseStyle(node, style);
         RequireComponent<PhantomCore::SpriteVisualComponent>(node).SetCornerRadius(cornerRadius);
-        BindSkinPart(node, visuals, "MusicSelect", std::string(key));
+        BindSkinPart(node, visuals, skin, "MusicSelect", std::string(key));
     }
 
     [[nodiscard]] inline std::int64_t LatestPointerTimestamp(

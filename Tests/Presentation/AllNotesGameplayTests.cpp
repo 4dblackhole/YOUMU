@@ -44,7 +44,7 @@ namespace
     {
       public:
         ReplayGame(bool &verified, std::size_t &frames, bool effects, std::string songFilter, bool fullResult)
-            : presenter_(visuals_, texts_), audio_(playback_), verified_(verified), frames_(frames), effects_(effects), songFilter_(std::move(songFilter)), fullResult_(fullResult)
+            : presenter_(visuals_, texts_, skin_), audio_(playback_), verified_(verified), frames_(frames), effects_(effects), songFilter_(std::move(songFilter)), fullResult_(fullResult)
         {
         }
 
@@ -181,7 +181,7 @@ namespace
                     result_ = session_->TakeResult(PlayEndReason::Completed, time);
                     presenter_.Shutdown();
                     audio_.Shutdown();
-                    resultView_ = CreateResultView(*result_, visuals_, texts_, resultContext_);
+                    resultView_ = CreateResultView(*result_, visuals_, texts_, skin_, resultContext_);
                     resultView_->Initialize(*services_);
                     resultView_->SetVisible(true);
                     resultStartedSeconds_ = context.totalSeconds;
@@ -237,7 +237,7 @@ namespace
             for (const auto &sound : TaikoPresentation.hitSounds)
             {
                 const std::vector<SoundId> ids(sound.soundIds.begin(), sound.soundIds.end());
-                Require(audio_.RegisterSoundAliases(ids, ModeHitSound(TaikoPresentation.hitSoundFolder, sound.file),
+                Require(audio_.RegisterSoundAliases(ids, ModeHitSound(skin_, TaikoPresentation.hitSoundFolder, sound.file),
                                                     error, AudioLoadMode::SampleAsync),
                         "Sample registration: " + error);
             }
@@ -253,6 +253,8 @@ namespace
         AudioPlaybackManager playback_;
         ScreenVisual2DManager visuals_;
         TextCatalog texts_;
+        // The skin selection the fixture lends, as the game client does; declared before what borrows it.
+        SkinSetSelection skin_;
         std::unique_ptr<PlaySession> session_;
         std::unique_ptr<tests::AllNotesReplay> replay_;
         GameplayPresenter presenter_;

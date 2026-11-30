@@ -1,4 +1,5 @@
 #pragma once
+#include "App/SkinSetSelection.h"
 #include "GameFlow/GameplayLaunchRequest.h"
 #include "IEditorAudioSource.h"
 #include "IEditorContext.h"
@@ -37,6 +38,8 @@ class IEditorModeCanvas
   public:
     virtual ~IEditorModeCanvas() = default;
     virtual EditorModeAreas Areas() const noexcept { return {}; }
+    // The skin selection the common view was lent (the game client's); a mode resolves its skin images with it.
+    [[nodiscard]] virtual const SkinSetSelection &Skin() const noexcept = 0;
     // Device pixels per local drawing unit, including the editor's layout scale.
     virtual float PixelScale() const noexcept { return 1; }
     virtual void Box(PhantomCore::Rect, PhantomCore::Color, float radius = 0) = 0;

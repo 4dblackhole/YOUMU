@@ -337,7 +337,7 @@ void TaikoEditorMode::DrawPreview(IEditorModeCanvas &canvas, IEditorContext &sta
     const Rect lane{panelLeft + laneHeight, panelTop, area.x + area.width - panelLeft - laneHeight, laneHeight};
     const float judgeX = lane.x + laneHeight * .5F, centerY = panelTop + laneHeight * .5F;
     canvas.Box({area.x, gearTop, area.width, 160}, ui_colors::theme::Brand);
-    canvas.Image({panelLeft, panelTop, laneHeight, laneHeight}, SkinImage(L"InputPanel"), ui_colors::Rgb(0xBAD1ED));
+    canvas.Image({panelLeft, panelTop, laneHeight, laneHeight}, SkinImage(canvas.Skin(), L"InputPanel"), ui_colors::Rgb(0xBAD1ED));
     canvas.Box(lane, ui_colors::Rgb(0x080818));
 
     const auto now = Microseconds(state.TimeMilliseconds());
@@ -362,7 +362,7 @@ void TaikoEditorMode::DrawPreview(IEditorModeCanvas &canvas, IEditorContext &sta
         canvas.Box({x - 1, lane.y, 2, lane.height}, ui_colors::Rgb(0xC7D9E6, .5F));
     }
     const float judgement = 144 * k;
-    canvas.Image({judgeX - judgement * .5F, centerY - judgement * .5F, judgement, judgement}, SkinImage(L"JudgementCircle"),
+    canvas.Image({judgeX - judgement * .5F, centerY - judgement * .5F, judgement, judgement}, SkinImage(canvas.Skin(), L"JudgementCircle"),
                  White);
 
     // The automatic performance: notes reached in the last 90 ms light their keys; the combo counts them.
@@ -396,11 +396,12 @@ void TaikoEditorMode::DrawPreview(IEditorModeCanvas &canvas, IEditorContext &sta
         auto tint = face.tint;
         if (lit[i])
         {
-            canvas.Image({bounds.x - 10 * k * .5F, bounds.y - 10 * k * .5F, 49 * k, 80 * k}, SkinImage(L"KeyLight"), face.tint);
+            canvas.Image({bounds.x - 10 * k * .5F, bounds.y - 10 * k * .5F, 49 * k, 80 * k}, SkinImage(canvas.Skin(), L"KeyLight"), face.tint);
             tint = {std::min(1.0F, tint.red * 1.38F + .1F), std::min(1.0F, tint.green * 1.38F + .1F),
                     std::min(1.0F, tint.blue * 1.38F + .1F), 1};
         }
-        canvas.Image(bounds, SkinImage(std::wstring(face.skinImage.begin(), face.skinImage.end())), tint);
+        canvas.Image(bounds, SkinImage(canvas.Skin(), std::wstring(face.skinImage.begin(), face.skinImage.end())),
+                     tint);
     }
     // Combo under the keys, centred on the panel.
     const auto comboText = std::to_wstring(combo);
@@ -524,7 +525,7 @@ void TaikoEditorMode::DrawRealtime(IEditorModeCanvas &canvas, IEditorContext &st
     }
     const float judgement = 144 * editor_layout::LaneScale;
     canvas.Image({areas_.judgeX - judgement * .5F, centerY - judgement * .5F, judgement, judgement},
-                 SkinImage(L"JudgementCircle"), White);
+                 SkinImage(canvas.Skin(), L"JudgementCircle"), White);
     std::optional<float> headX;
     std::optional<PatternNote> realtimeHead;
     const auto visibleNotes = PlayableInSourceOrder(state.Document().NotesInTimeRange(visibleBegin, visibleEnd));
@@ -691,11 +692,11 @@ std::wstring TaikoEditorMode::LongNoteCaption(const IEditorDocument &document, c
     return name + L" | " + (count ? std::to_wstring(*count) : L"?") + L" " + std::wstring(text.hits);
 }
 
-const std::filesystem::path &TaikoEditorMode::SkinImage(std::wstring_view file)
+const std::filesystem::path &TaikoEditorMode::SkinImage(const SkinSetSelection &skin, std::wstring_view file)
 {
     // Path resolution can probe external skin files. Do it once per selected
     // skin revision; the common renderer continues to own/caches image handles.
-    const auto revision = SkinSetSelection::Instance().Revision();
+    const auto revision = skin.Revision();
     if (skinRevision_ != revision)
     {
         skinImagePaths_.clear();
@@ -704,7 +705,7 @@ const std::filesystem::path &TaikoEditorMode::SkinImage(std::wstring_view file)
     const auto cached = skinImagePaths_.find(file);
     if (cached != skinImagePaths_.end())
         return cached->second;
-    return skinImagePaths_.emplace(std::wstring(file), InGame(file)).first->second;
+    return skinImagePaths_.emplace(std::wstring(file), InGame(skin, file)).first->second;
 }
 
 void TaikoEditorMode::Circle(IEditorModeCanvas &canvas, float x, float y, int type, float radius)
@@ -719,9 +720,9 @@ void TaikoEditorMode::Circle(IEditorModeCanvas &canvas, float x, float y, int ty
     // Balloon/DengDeng art is the plate as its top square with the knot or handle below (128 x 160).
     const float height = custom ? radius * 2.5F : radius * 2;
     const Rect bounds{x - radius, y - radius, radius * 2, height};
-    canvas.Image(bounds, SkinImage(file), custom ? White : color);
+    canvas.Image(bounds, SkinImage(canvas.Skin(), file), custom ? White : color);
     if (!custom)
-        canvas.Image(bounds, SkinImage(big ? L"bigcircleoverlay" : L"noteoverlay"), White);
+        canvas.Image(bounds, SkinImage(canvas.Skin(), big ? L"bigcircleoverlay" : L"noteoverlay"), White);
 }
 
 void TaikoEditorMode::LongNoteIcon(IEditorModeCanvas &canvas, Rect button, int type, float radius)

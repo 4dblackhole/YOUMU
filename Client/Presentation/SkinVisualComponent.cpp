@@ -5,9 +5,9 @@
 
 using namespace PhantomCore;
 
-SkinVisualComponent::SkinVisualComponent(ScreenVisual2DManager &visuals, std::string scene, std::string key,
-                                         VisualStyle base, float radius)
-    : visuals_(visuals), scene_(std::move(scene)), key_(std::move(key)), base_(base), radius_(radius)
+SkinVisualComponent::SkinVisualComponent(ScreenVisual2DManager &visuals, const SkinSetSelection &skin, std::string scene,
+                                         std::string key, VisualStyle base, float radius)
+    : visuals_(visuals), skin_(skin), scene_(std::move(scene)), key_(std::move(key)), base_(base), radius_(radius)
 {
 }
 void SkinVisualComponent::Configure(std::string key, std::string decoration)
@@ -36,7 +36,7 @@ void SkinVisualComponent::Update(double)
 }
 bool SkinVisualComponent::Refresh()
 {
-    const auto &skin = SkinSetSelection::Instance();
+    const auto &skin = skin_;
     if (loaded_ && revision_ == skin.Revision())
         return false;
     const auto load = [&](const std::string &key)
@@ -82,8 +82,8 @@ void SkinVisualComponent::Apply()
             if (child->Name() == decoration_)
                 child->SetVisible(!image);
 }
-void BindSkinImage(Visual2DNode &node, ScreenVisual2DManager &visuals, std::string scene, std::string key,
-                   std::string decoration)
+void BindSkinImage(Visual2DNode &node, ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+                   std::string scene, std::string key, std::string decoration)
 {
     auto *binding = node.GetComponent<SkinVisualComponent>();
     if (!binding)
@@ -91,14 +91,15 @@ void BindSkinImage(Visual2DNode &node, ScreenVisual2DManager &visuals, std::stri
         const auto *sprite = node.GetComponent<SpriteVisualComponent>();
         if (!sprite)
             throw std::logic_error("A skin image binding requires a sprite component.");
-        binding = &node.AddComponent<SkinVisualComponent>(visuals, std::move(scene), key, sprite->Style(),
+        binding = &node.AddComponent<SkinVisualComponent>(visuals, skin, std::move(scene), key, sprite->Style(),
                                                           sprite->CornerRadius());
     }
     binding->Configure(std::move(key), std::move(decoration));
 }
-void BindSkinPart(Visual2DNode &node, ScreenVisual2DManager &visuals, std::string scene, std::string key)
+void BindSkinPart(Visual2DNode &node, ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+                  std::string scene, std::string key)
 {
-    BindSkinImage(node, visuals, std::move(scene), std::move(key));
+    BindSkinImage(node, visuals, skin, std::move(scene), std::move(key));
     node.GetComponent<SkinVisualComponent>()->UseImageOpacity();
 }
 void SetSkinBaseStyle(Visual2DNode &node, const VisualStyle &style)

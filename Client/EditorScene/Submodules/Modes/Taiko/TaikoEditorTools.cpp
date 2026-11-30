@@ -72,7 +72,7 @@ void TaikoEditorMode::DrawTools(IEditorModeCanvas &canvas, IEditorContext &state
     areas_ = canvas.Areas();
     const auto strip = areas_.tools;
     canvas.Box(strip, ui_colors::theme::BrandDeep);
-    canvas.Image(strip, EditorSound(L"ToolStrip.png"), White);
+    canvas.Image(strip, EditorSound(canvas.Skin(), L"ToolStrip.png"), White);
     // Q selects; W..U pick a note group, and pressing the current one cycles its variants.
     const auto drawButton = [&](std::size_t index, bool on, wchar_t key) {
         const auto r = ToolButton(strip, index);
@@ -86,7 +86,7 @@ void TaikoEditorMode::DrawTools(IEditorModeCanvas &canvas, IEditorContext &state
         return r;
     };
     const auto select = drawButton(0, tool_ == 0, L'Q');
-    canvas.Image({select.x + 12, select.y + 10, 24, 24}, SkinSetSelection::Instance().Resolve(L"Editor/SelectionTool.png"),
+    canvas.Image({select.x + 12, select.y + 10, 24, 24}, canvas.Skin().Resolve(L"Editor/SelectionTool.png"),
                  White);
     canvas.Region(select, [&state] { state.SelectTool(0); });
     for (std::size_t i = 0; i < groupTools_.size(); ++i)

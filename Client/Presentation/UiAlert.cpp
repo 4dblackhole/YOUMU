@@ -224,8 +224,7 @@ void UiAlert::Show(AlertContent content)
     Paint(*detailLine_, colour);
     // The skin's white line icon, tinted; without the skin it stays out rather than drawing a square.
     const auto path = visuals_ != nullptr
-                          ? SkinSetSelection::Instance().Image("Common", content_.kind == AlertKind::Info ? "Icons.info"
-                                                                                                          : "Icons.alert")
+                          ? skin_.Image("Common", content_.kind == AlertKind::Info ? "Icons.info" : "Icons.alert")
                           : std::filesystem::path{};
     Paint(*icon_, path.empty() ? Transparent : IconColour(content_.kind));
     if (!path.empty())

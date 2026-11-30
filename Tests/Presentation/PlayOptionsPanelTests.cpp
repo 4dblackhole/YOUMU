@@ -71,7 +71,8 @@ namespace
         auto &canvas = *canvasOwner;
         TextCatalog texts("Client/Texts/Languages"); texts.SetLanguage(Language::Japanese);
         Window window;
-        PlayOptionsPanel panel; panel.Initialize(canvas, texts, &window); panel.SetViewport(720);
+        SkinSetSelection skin;
+        PlayOptionsPanel panel; panel.Initialize(canvas, texts, skin, &window); panel.SetViewport(720);
         panel.Open({});
         Check(window.edits.size() == 5 && window.edits[0]->visible && window.edits[1]->visible,
               "Only active fields appear after opening.");
@@ -110,7 +111,7 @@ namespace
         }
         {
             auto bareOwner = std::make_unique<Visual2DCanvas>(Size{1280, 720}, CanvasScaleMode::Fixed);
-            PlayOptionsPanel bare; bare.Initialize(*bareOwner, texts, nullptr); bare.SetViewport(720);
+            PlayOptionsPanel bare; bare.Initialize(*bareOwner, texts, skin, nullptr); bare.SetViewport(720);
             PlayOptions shown;
             shown.random = true;
             shown.judgeLevel = JudgeLevel(75);
@@ -213,7 +214,7 @@ namespace
             SongCatalogEntry song; song.music.names = {"Alpha"}; song.patterns.resize(1);
             song.patterns[0].noteCount = 10; song.patterns[0].pattern.mode = "Taiko";
             selection_.catalog_.songs.push_back(song); selection_.searchText_ = L"Alpha";
-            view_ = std::make_unique<MusicSelectView>(visuals_, selection_, SongSelectPurpose::Gameplay, texts_, options_,
+            view_ = std::make_unique<MusicSelectView>(visuals_, selection_, SongSelectPurpose::Gameplay, texts_, options_, skin_,
                 "build/play-options-panel-20261105/native-records.sqlite3");
             view_->Initialize(services); canvas_ = visuals_.FindCanvas(1);
             Check(canvas_ != nullptr, "Native play options share the song selection Canvas.");
@@ -315,7 +316,9 @@ namespace
         }
         Report &report_; HWND parent_{}, firstEdit_{}; Visual2DCanvas *canvas_{};
         ScreenVisual2DManager visuals_; SongSelectionState selection_; TextCatalog texts_{"Client/Texts/Languages"};
-        OptionSettings options_{"build/play-options-panel-20261105/unused-options.ini"}; std::unique_ptr<MusicSelectView> view_;
+        OptionSettings options_{"build/play-options-panel-20261105/unused-options.ini"};
+        SkinSetSelection skin_; // The fixture's own, lent to the view; declared before it.
+        std::unique_ptr<MusicSelectView> view_;
     };
 }
 

@@ -132,6 +132,9 @@ namespace
         float PixelScale() const noexcept override { return deviceScale; }
         EditorModeAreas areas;
         EditorModeAreas Areas() const noexcept override { return areas; }
+        // The canvas's own selection, standing in for the one the game client lends the common view.
+        SkinSetSelection skin;
+        const SkinSetSelection &Skin() const noexcept override { return skin; }
         std::vector<Rect> contained;
         void ContainedImage(Rect r, const std::filesystem::path &, Color) override
         {
@@ -327,7 +330,7 @@ namespace
             return L"PROBE SOUND HELP";
         }
         std::map<std::string, std::filesystem::path> AudioFiles(
-            const IEditorDocument &, const GameplayLaunchRequest &) const override
+            const IEditorDocument &, const GameplayLaunchRequest &, const SkinSetSelection &) const override
         {
             return audioFiles;
         }
@@ -348,7 +351,8 @@ namespace
         mode->audioFiles = {{"Music", fixture}, {"ProbeCue", fixture}};
         // The test owns the analysis worker the way the game client does and lends it to the workspace.
         AudioAnalysisWorker analysisWorker;
-        EditorWorkspace state(std::move(mode), std::make_unique<ProbeDocument>());
+        SkinSetSelection skin;
+        EditorWorkspace state(skin, std::move(mode), std::make_unique<ProbeDocument>());
         state.InitializeAnalysis(analysisWorker);
         state.UpdateAnalysis();
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
@@ -363,7 +367,7 @@ namespace
         state.audioWindow = 2;
         state.Seek(0);
         state.SelectTab(EditorTab::Audio);
-        EditorView view(visuals, state, texts);
+        EditorView view(visuals, state, texts, skin);
         view.Initialize(services);
         visuals.Render({});
 
@@ -413,7 +417,8 @@ namespace
         }
         for (const int id : {1, 2, 3, 4, 5, 11, 12, 13, 14, 15, 16, 17, 18})
         {
-            EditorWorkspace state(CreateEditorMode("Taiko"),
+            SkinSetSelection skin;
+            EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                                   std::make_unique<ChartEditor>(PatternDocument{}));
             state.SelectTool(id);
             state.PlaceNote({0, {}});
@@ -438,7 +443,8 @@ namespace
                                                                 : "Taiko.Don.Hit"),
                   "Taiko hit-sound mapping changed.");
         }
-        EditorWorkspace state(CreateEditorMode("Taiko"),
+        SkinSetSelection skin;
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                               std::make_unique<ChartEditor>(PatternDocument{}));
         state.SetRealtime(false);
         state.SelectTool(1);
@@ -492,7 +498,8 @@ namespace
     // and a gold edge of the dragged range moves that edge.
     void TestTaikoScoreInteractions()
     {
-        EditorWorkspace state(CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(PatternDocument{}));
+        SkinSetSelection skin;
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(PatternDocument{}));
         state.SetRealtime(false);
         state.SelectTool(1);
         state.PlaceNote({0, {1, 4}});
@@ -590,7 +597,8 @@ namespace
     // one lane). The replacement is one Undo step; the same ordinary note is kept.
     void TestTaikoPlacementConflicts()
     {
-        EditorWorkspace state(CreateEditorMode("Taiko"),
+        SkinSetSelection skin;
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                               std::make_unique<ChartEditor>(PatternDocument{}));
         const auto keys = [&state]
         {
@@ -677,7 +685,8 @@ namespace
     // The --- toggle starts a row at the cursor's measure or removes that break, as one Undo step.
     void TestScoreSystemBreaks()
     {
-        EditorWorkspace state(CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(PatternDocument{}));
+        SkinSetSelection skin;
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(PatternDocument{}));
         state.SetRealtime(false);
         const auto seekMeasure = [&state](std::int64_t measure) {
             state.Seek(static_cast<double>(state.Document().Timeline().Compile({measure, {}}).count()) / 1000.0 + 1);
@@ -731,7 +740,8 @@ namespace
         pattern.notes = {{{0, {3, 4}}, 1}, {{1, {1, 4}}, 2}};
         pattern.timing = {{{0, {3, 4}}, TimingDirectiveType::Bpm, 120},
                           {{1, {1, 4}}, TimingDirectiveType::DelayMilliseconds, -1500}};
-        EditorWorkspace state(CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        SkinSetSelection skin;
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
         state.SetRealtime(false);
         state.SelectTool(0);
         RecordingCanvas overview;
@@ -785,7 +795,8 @@ namespace
         pattern.mode = "Taiko";
         pattern.baseBpm = 120;
         pattern.timing = {{{0, {}}, TimingDirectiveType::Bpm, 120}};
-        EditorWorkspace state(CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        SkinSetSelection skin;
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
         state.OpenPanel(EditorPanel::Timing);
         Check(state.Focus() == EditorFocus::Timing && state.Tab() == EditorTab::Compose,
               "The Timing panel must own the timing list.");
@@ -880,7 +891,8 @@ namespace
     {
         PatternDocument pattern;
         pattern.baseBpm = 120;
-        EditorWorkspace state(CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        SkinSetSelection skin;
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
         Check(state.Score().realtime, "Compose must open on the Realtime view.");
         // The score view seeks to a clicked beat; the realtime lane keeps the cursor.
         state.SetRealtime(false);
@@ -940,7 +952,8 @@ namespace
         {
             PatternDocument pattern;
             pattern.baseBpm = 120;
-            EditorWorkspace state(CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+            SkinSetSelection skin;
+            EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
             state.SelectTool(1);
             state.SetRealtime(true);
             state.SetRealtimeZoom(zoom);
@@ -1014,7 +1027,8 @@ namespace
         PatternDocument source;
         source.baseBpm = 120;
         source.notes = {{{0, {}}, 1}, {{0, {1, 4}}, 2}, {{1, {}}, 2}, {{1, {1, 8}}, 1}, {{1, {1, 4}}, 1}};
-        EditorWorkspace state(CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(source));
+        SkinSetSelection skin;
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(source));
         state.SetRealtime(false);
         state.SelectTool(0);
         RecordingCanvas canvas;
@@ -1124,7 +1138,8 @@ namespace
         PatternDocument pattern;
         pattern.baseBpm = 120;
         pattern.notes = {{{0, {1, 8}}, 1, 0}, {{0, {1, 4}}, 11, 1}, {{1, {1, 2}}, 11, 2}};
-        EditorWorkspace state(CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        SkinSetSelection skin;
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
         const auto revision = state.Document().Revision();
         state.SeekLastNote();
         Check(state.TimeMilliseconds() == 3000, "First X must include the last long-note tail.");
@@ -1149,7 +1164,7 @@ namespace
         state.SeekLastNote();
         Check(state.TimeMilliseconds() == 3000 && state.Document().Revision() == revision,
               "Manual seeking must reset X without editing the score.");
-        EditorWorkspace empty(CreateEditorMode("Taiko"),
+        EditorWorkspace empty(skin, CreateEditorMode("Taiko"),
                               std::make_unique<ChartEditor>(PatternDocument{}));
         empty.SeekLastNote();
         Check(empty.TimeMilliseconds() == 0, "An empty chart must have a zero last-note destination.");
@@ -1226,7 +1241,8 @@ namespace
 
     void TestSeekAndEffectEdits()
     {
-        EditorWorkspace state(CreateEditorMode("Taiko"),
+        SkinSetSelection skin;
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                               std::make_unique<ChartEditor>(PatternDocument{}));
         state.FinishBuild();
         state.SetDivision(8);
@@ -1296,7 +1312,8 @@ namespace
 
     void TestInspectorMusicalTiming()
     {
-        EditorWorkspace state(CreateEditorMode("Taiko"),
+        SkinSetSelection skin;
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                               std::make_unique<ChartEditor>(PatternDocument{}));
         state.AddNote({0, {}}, 12, MusicalPosition{0, {1, 4}});
         const auto id = state.Document().Notes().front().note.sourceOrder;
@@ -1413,8 +1430,9 @@ Dip: 1-3*u*(1-u)
 1,0/1,Area,9,0/1,#ScrollSpeed Separate,From=1,To=1,Curve=Dip
 )");
         Check(parsed.Succeeded(), "Realtime scroll-effect regression fixture must parse.");
-        EditorWorkspace baseline(CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
-        EditorWorkspace state(CreateEditorMode("Taiko"),
+        SkinSetSelection skin;
+        EditorWorkspace baseline(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                               std::make_unique<ChartEditor>(pattern, parsed.document));
         Check(state.Document().Notes().back().scrollMultiplier < 1 &&
                   state.Document().ScrollDistance(RhythmTime{1'000'000}, {}) > 1'000'000,
@@ -1497,7 +1515,8 @@ Dip: 1-3*u*(1-u)
         request.patternPath = empty;
         request.mode = "Taiko";
         store->SetValidatedDocument(request, std::make_unique<ChartEditor>(PatternDocument{}));
-        EditorWorkspace workspace(store->Snapshot(), nullptr, store->TakeValidatedDocument());
+        SkinSetSelection skin;
+        EditorWorkspace workspace(skin, store->Snapshot(), nullptr, store->TakeValidatedDocument());
         workspace.Initialize();
         Check(!store->TakeValidatedDocument() && workspace.Document().Notes().empty(),
               "The editor takes the document song select opened instead of parsing the chart again.");
@@ -1522,7 +1541,8 @@ Dip: 1-3*u*(1-u)
         request.editorNewDifficulty =
             std::make_shared<const SongCatalogEntry>(SongCatalogEntry{music, request.musicPath, parsedMusic.document, {}});
         const auto draftOf = [&](const char *name) {
-            auto state = std::make_unique<EditorWorkspace>(request);
+            SkinSetSelection skin;
+            auto state = std::make_unique<EditorWorkspace>(skin, request);
             state->Initialize();
             auto pattern = state->Document().Pattern();
             pattern.name = name;
@@ -1572,7 +1592,8 @@ Dip: 1-3*u*(1-u)
         const std::array<std::vector<int>, 6> groups{{{1, 2}, {3, 4, 5}, {11, 13}, {12, 14}, {15, 16}, {17, 18}}};
         for (std::size_t group = 0; group < groups.size(); ++group)
         {
-            EditorWorkspace state(CreateEditorMode("Taiko"),
+            SkinSetSelection skin;
+            EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                                   std::make_unique<ChartEditor>(PatternDocument{}));
             state.SelectTool(0);
             for (std::size_t variant = 0; variant <= groups[group].size(); ++variant)
@@ -1689,7 +1710,8 @@ namespace
         PatternDocument pattern;
         pattern.backgroundOffsetX = 30;
         pattern.backgroundOffsetY = -20;
-        EditorWorkspace state(CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        SkinSetSelection skin;
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
         RecordingCanvas preview;
         preview.areas.background = "Chart BG.png";
         state.SetPreview();
@@ -1724,7 +1746,8 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestVorbisAudioView(visuals, services, texts, packets);
     {
         TestTaikoToolGroups(texts);
-        EditorWorkspace state(CreateEditorMode("Taiko"),
+        SkinSetSelection skin;
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                               std::make_unique<ChartEditor>(PatternDocument{}));
         state.AddNote({0, {}}, 15, MusicalPosition{0, {1, 2}}, {"HitCount=4", "Custom=keep"});
         const auto id = state.Document().Notes().front().note.sourceOrder;
@@ -1774,7 +1797,8 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     {
         PatternDocument pattern;
         pattern.notes = {{{0, {}}, 11, 1, {}, {"HitCount=6"}}, {{40, {}}, 11, 2}};
-        EditorWorkspace state(CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        SkinSetSelection skin;
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
         state.SetRealtime(false);
         state.SelectTool(0);
         RecordingCanvas score;
@@ -1811,7 +1835,8 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestNewDifficultyDraft();
     auto mode = std::make_unique<ProbeMode>();
     auto *probe = mode.get();
-    EditorWorkspace state(GameplayLaunchRequest{}, std::move(mode));
+    SkinSetSelection skin;
+    EditorWorkspace state(skin, GameplayLaunchRequest{}, std::move(mode));
     state.Initialize();
     state.UpdateAnalysis();
     Check(!state.Analysis().Running(), "A mode without audio sources must not start the worker.");
@@ -1831,7 +1856,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     state.PlaceNote({3, {}});
     state.Analysis().CacheAudioMarkers(state.Document(), state.Mode());
     Check(probe->markerCalls == 2, "An edit must invalidate the mode marker cache.");
-    EditorView view(visuals, state, texts);
+    EditorView view(visuals, state, texts, skin);
     view.Initialize(services);
     const auto hasText = [&](std::wstring_view text)
     { return std::ranges::any_of(packets(), [text](const auto &p) { return p.text && p.text->value == text; }); };

@@ -8,14 +8,15 @@ using namespace PhantomCore;
 
 EditorScene::EditorScene(ScreenVisual2DManager &visuals,
                          std::shared_ptr<GameplayLaunchStore> request, AudioAnalysisWorker &analysis,
-                         TextCatalog &texts, const OptionSettings *options)
+                         TextCatalog &texts, const SkinSetSelection &skin, const OptionSettings *options)
     : analysis_(analysis), options_(options)
 {
     if (!request)
         throw std::invalid_argument("Editor requires a launch store.");
-    workspace_ = std::make_unique<EditorWorkspace>(request->Snapshot(), nullptr, request->TakeValidatedDocument());
+    workspace_ =
+        std::make_unique<EditorWorkspace>(skin, request->Snapshot(), nullptr, request->TakeValidatedDocument());
     appliedVolumes_ = workspace_->StartVolumes();
-    view_ = std::make_unique<EditorView>(visuals, *workspace_, texts);
+    view_ = std::make_unique<EditorView>(visuals, *workspace_, texts, skin);
 }
 EditorScene::~EditorScene() = default;
 void EditorScene::Initialize(const EngineServices &services)

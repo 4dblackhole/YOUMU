@@ -190,7 +190,8 @@ namespace
         visuals.Initialize(renderer, {1920, 1080});
         state.SelectTab(EditorTab::Audio);
         state.Seek(state.Document().Notes().front().timing.count() / 1000.0 + 1000);
-        EditorView view(visuals, state, texts);
+        SkinSetSelection skin;
+        EditorView view(visuals, state, texts, skin);
         view.Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
         const auto build = [&] {
             view.Build();
@@ -278,7 +279,8 @@ namespace
             "Base BPM: 120\nJudgeLevel: 50\nHP: 9\n[Pattern]\n0/1,1,0\n1/2,2,0\n";
         GameplayLaunchRequest request{set / "Pattern.ymp", {}, music / "Music.wav", "Taiko"};
         request.songsRoot = root;
-        auto workspace = std::make_unique<EditorWorkspace>(request);
+        SkinSetSelection skin;
+        auto workspace = std::make_unique<EditorWorkspace>(skin, request);
         workspace->Initialize();
         workspace->AddNote({2, {}}, 1);
         workspace->Save();
@@ -403,7 +405,8 @@ int main(int argc, char** argv)
         PatternDocument pattern;
         pattern.baseBpm = 120;
         pattern.patternOffsetMilliseconds = -500;
-        EditorWorkspace range(CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        SkinSetSelection skin;
+        EditorWorkspace range(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
         range.AddNote({0, {}}, 1);
         range.AddNote({1, {}}, 2);
         Check(range.TimelineRangeMilliseconds() == std::pair{-500.0, 1500.0},
@@ -565,14 +568,14 @@ int main(int argc, char** argv)
         AudioAnalysisWorker analysisWorker;
         for (int attempt = 0; attempt < 8; ++attempt)
         {
-            EditorWorkspace cancelled(launch);
+            EditorWorkspace cancelled(skin, launch);
             cancelled.Initialize();
             cancelled.InitializeAnalysis(analysisWorker);
             cancelled.UpdateAnalysis();
             cancelled.Analysis().Stop();
             Check(!cancelled.Analysis().Running(), "Stopped worker must detach its editor immediately");
         }
-        EditorWorkspace state(launch);
+        EditorWorkspace state(skin, launch);
         state.Initialize();
         state.InitializeAnalysis(analysisWorker);
         Check(state.MusicMetadataPath() == song.metadataPath.lexically_normal() &&
@@ -651,7 +654,7 @@ int main(int argc, char** argv)
         TextRenderSystem textRendering;
         AudioSystem audio;
         TextCatalog texts(std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() / "Client/Texts/Languages");
-        EditorView view(visuals, state, texts);
+        EditorView view(visuals, state, texts, skin);
         view.Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
         const auto hasText = [&](const std::wstring_view text)
         {

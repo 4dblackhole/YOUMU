@@ -14,8 +14,10 @@ class IResultView;
 class ResultScene final : public PhantomCore::GameScene
 {
   public:
+    // skin: the game client's selection, which outlives every Scene.
     ResultScene(std::unique_ptr<IPlayResult> result, PhantomCore::ScreenVisual2DManager &visuals,
-                TextCatalog &texts, ResultViewContext context = {}, std::unique_ptr<IResultRetry> retry = {});
+                TextCatalog &texts, const SkinSetSelection &skin, ResultViewContext context = {},
+                std::unique_ptr<IResultRetry> retry = {});
     ~ResultScene() override;
     void Initialize(const PhantomCore::EngineServices &services) override;
     void BeginScene() override;

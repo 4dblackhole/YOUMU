@@ -10,9 +10,9 @@ using namespace logo_ui;
 
 namespace
 {
-    [[nodiscard]] ImageHandle SkinImage(ScreenVisual2DManager &visuals, const char *key)
+    [[nodiscard]] ImageHandle SkinImage(ScreenVisual2DManager &visuals, const SkinSetSelection &skin, const char *key)
     {
-        const auto path = SkinSetSelection::Instance().Image("Logo", key);
+        const auto path = skin.Image("Logo", key);
         return path.empty() ? ImageHandle{} : visuals.RegisterImage(path);
     }
 } // namespace
@@ -74,21 +74,22 @@ void LogoView::CreateMenu()
 
 void LogoView::RefreshSkinImages()
 {
-    const auto revision = SkinSetSelection::Instance().Revision();
+    const auto revision = skin_.Revision();
     if (revision == skinRevision_ || background_ == nullptr || selectionCursor_ == nullptr)
         return;
     auto &sky = RequireComponent<SpriteVisualComponent>(*background_);
-    const auto background = SkinImage(screenVisuals_, "Background");
+    const auto background = SkinImage(screenVisuals_, skin_, "Background");
     sky.SetImage(background);
     // An authored sky keeps its own colours; without one the flat sky colour remains.
     sky.SetTint(background ? ui_colors::White : ui_colors::sky::Background);
-    const auto feather = SkinImage(screenVisuals_, "Sky.Feather");
+    const auto feather = SkinImage(screenVisuals_, skin_, "Sky.Feather");
     for (auto *node : feathers_)
     {
         RequireComponent<SpriteVisualComponent>(*node).SetImage(feather);
         node->SetVisible(static_cast<bool>(feather));
     }
-    RequireComponent<SpriteVisualComponent>(*selectionCursor_).SetImage(SkinImage(screenVisuals_, "SelectionCursor"));
+    RequireComponent<SpriteVisualComponent>(*selectionCursor_)
+        .SetImage(SkinImage(screenVisuals_, skin_, "SelectionCursor"));
     for (auto *button : menuButtons_)
         button->GetComponent<SkinVisualComponent>()->Update(0);
     skinRevision_ = revision;

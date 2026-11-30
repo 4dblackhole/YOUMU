@@ -15,9 +15,9 @@ namespace
     constexpr float ClearMarkerRise = 6;
 } // namespace
 
-void GameplayHpView::Initialize(ScreenVisual2DManager &visuals, Visual2DNode &parent)
+void GameplayHpView::Initialize(ScreenVisual2DManager &visuals, const SkinSetSelection &skin, Visual2DNode &parent)
 {
-    const auto image = [&visuals](const wchar_t *key) { return visuals.RegisterImage(InGame(key)); };
+    const auto image = [&visuals, &skin](const wchar_t *key) { return visuals.RegisterImage(InGame(skin, key)); };
     lowImage_ = image(L"Hud.HpGauge.FillLow");
     clearImage_ = image(L"Hud.HpGauge.FillClear");
     frame_ = &CreateSprite(parent, {0, 0, FrameWidth, FrameHeight}, image(L"Hud.HpGauge.Frame"), "Hud.HP.Frame");

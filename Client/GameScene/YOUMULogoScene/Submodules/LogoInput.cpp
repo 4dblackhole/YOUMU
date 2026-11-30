@@ -129,7 +129,7 @@ void LogoView::SetSelectedMenuItem(const std::size_t index)
     selectedMenuIndex_ = index;
     for (std::size_t buttonIndex = 0; buttonIndex < menuButtons_.size(); ++buttonIndex)
     {
-        ApplyButtonSelectionStyle(*menuButtons_[buttonIndex], screenVisuals_, buttonIndex == selectedMenuIndex_);
+        ApplyButtonSelectionStyle(*menuButtons_[buttonIndex], screenVisuals_, skin_, buttonIndex == selectedMenuIndex_);
     }
     // The chosen item slides right, so the buttons move and hit-testing must follow.
     LayoutMenu();

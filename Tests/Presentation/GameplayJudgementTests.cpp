@@ -196,7 +196,8 @@ namespace
         auto &lane = canvas.Root().CreateChild("Lane");
         lane.Transform().SetRotationRollPitchYaw(0.0F, 0.0F, -HalfPi);
         auto &circle = CreateSprite(lane, {30.0F, 40.0F, 96.0F, 96.0F}, {}, "Circle");
-        GameplayJudgementView view;
+        SkinSetSelection skin;
+        GameplayJudgementView view(skin);
         TextCatalog texts;
         const AccuracyRange base;
         view.Initialize(visuals, canvas, circle, base, texts);
@@ -349,7 +350,7 @@ namespace
 
         Visual2DCanvas strictCanvas;
         auto &strictCircle = CreateSprite(strictCanvas.Root(), {0.0F, 0.0F, 96.0F, 96.0F}, {}, "Circle");
-        GameplayJudgementView strictView;
+        GameplayJudgementView strictView(skin);
         strictView.Initialize(visuals, strictCanvas, strictCircle, AccuracyRange{"strict", 100}, texts);
         Check(Near(Node(strictCanvas.Root(), "Judgement.Band.4").NodeSize().width, 189.0F),
               "JudgeLevel 100 must halve the base BAD band length.");
@@ -405,9 +406,10 @@ namespace
         TextRenderSystem textRendering;
         AudioSystem audio;
         TextCatalog texts;
-        GameplayPresenter presenter(visuals, texts);
+        SkinSetSelection skin;
+        GameplayPresenter presenter(visuals, texts, skin);
         // Any built-in picture serves as the chart background here.
-        const auto chartBackground = Result(L"Background.Sky");
+        const auto chartBackground = Result(skin, L"Background.Sky");
         presenter.ConfigureBackground(chartBackground, 70, -25);
         presenter.Initialize({meshes, textRendering, renderer, audio, 1280, 720}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
@@ -549,7 +551,7 @@ namespace
                           {{1, {}}, TimingDirectiveType::DelayMilliseconds, 500}};
         loaded = TaikoMode{}.CreateSession(pattern);
         Check(loaded.Succeeded(), "Compiled BPM/delay progress fixture must load.");
-        view.Initialize(visuals, canvas.Root(), *loaded.session, texts);
+        view.Initialize(visuals, skin, canvas.Root(), *loaded.session, texts);
         view.SetLayout({0, 0, 1200, view.Height()});
         const auto nodes = NodeCount(canvas.Root());
         const auto loads = renderer.loads;
@@ -574,7 +576,7 @@ namespace
             pattern.patternOffsetMilliseconds = offset;
             loaded = TaikoMode{}.CreateSession(pattern);
             Check(loaded.Succeeded(), "Zero/negative note fixture must load.");
-            view.Initialize(visuals, edgeCanvas.Root(), empty ? emptySession : *loaded.session, texts);
+            view.Initialize(visuals, skin, edgeCanvas.Root(), empty ? emptySession : *loaded.session, texts);
             view.SetLayout({0, 0, 1200, view.Height()});
             const auto noteTime = loaded.session->Gear().Lanes().front()->Notes().front()->Timing();
             view.Update(noteTime - RhythmDuration{1});
@@ -607,7 +609,8 @@ namespace
         TextRenderSystem textRendering;
         AudioSystem audio;
         TextCatalog texts;
-        GameplayPresenter presenter(visuals, texts);
+        SkinSetSelection skin;
+        GameplayPresenter presenter(visuals, texts, skin);
         presenter.Initialize({meshes, textRendering, renderer, audio, 1280, 720}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         presenter.UpdatePresentation({});
@@ -667,7 +670,8 @@ namespace
         TextRenderSystem textRendering;
         AudioSystem audio;
         TextCatalog texts;
-        GameplayPresenter presenter(visuals, texts);
+        SkinSetSelection skin;
+        GameplayPresenter presenter(visuals, texts, skin);
         presenter.Initialize({meshes, textRendering, renderer, audio, 1280, 720}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         for (const auto viewport : {Size{1280, 720}, Size{1920, 1080}, Size{2560, 1080}})
@@ -723,7 +727,8 @@ namespace
             TextRenderSystem textRendering;
             AudioSystem audio;
             TextCatalog texts;
-            GameplayPresenter presenter(visuals, texts);
+            SkinSetSelection skin;
+            GameplayPresenter presenter(visuals, texts, skin);
             presenter.Initialize({meshes, textRendering, renderer, audio, 1280, 720}, *loaded.session);
             auto &root = visuals.FindCanvas(1)->Root();
             presenter.UpdatePresentation({});
@@ -790,7 +795,8 @@ namespace
         TextRenderSystem textRendering;
         AudioSystem audio;
         TextCatalog texts;
-        GameplayPresenter presenter(visuals, texts);
+        SkinSetSelection skin;
+        GameplayPresenter presenter(visuals, texts, skin);
         presenter.Initialize({meshes, textRendering, renderer, audio, 1280, 720}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         for (const char first : {'C', 'D'})
@@ -824,7 +830,8 @@ namespace
         AssetRenderer renderer;
         ScreenVisual2DManager visuals;
         visuals.Initialize(renderer, {1280, 720});
-        UiErrorLine line(visuals);
+        SkinSetSelection skin;
+        UiErrorLine line(visuals, skin);
         Check(line.Canvas() == nullptr, "The error line must not create its Canvas before a diagnostic.");
         line.Present({L"Effect file", L"quality-regression.yme:4", L"[HitSound] invalid value"}, 1280, 720);
         auto &root = line.Canvas()->Root();
@@ -870,7 +877,8 @@ namespace
         TextRenderSystem textRendering;
         AudioSystem audio;
         TextCatalog texts;
-        GameplayPresenter presenter(visuals, texts);
+        SkinSetSelection skin;
+        GameplayPresenter presenter(visuals, texts, skin);
         presenter.Initialize({meshes, textRendering, renderer, audio, 1280, 720}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         const auto &timeline = loaded.session->Timeline();
@@ -917,7 +925,8 @@ namespace
         TextRenderSystem textRendering;
         AudioSystem audio;
         TextCatalog texts;
-        GameplayPresenter presenter(visuals, texts);
+        SkinSetSelection skin;
+        GameplayPresenter presenter(visuals, texts, skin);
         presenter.Initialize({meshes, textRendering, renderer, audio, 1280, 720}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         NoteProcessResult rollover;
@@ -982,7 +991,8 @@ namespace
         TextRenderSystem textRendering;
         AudioSystem audio;
         TextCatalog texts;
-        GameplayPresenter presenter(visuals, texts);
+        SkinSetSelection skin;
+        GameplayPresenter presenter(visuals, texts, skin);
         presenter.Initialize({meshes, textRendering, renderer, audio, 1280, 720}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         const auto visibleTicks = [&]
@@ -1096,7 +1106,8 @@ namespace
         TextRenderSystem textRendering;
         AudioSystem audio;
         TextCatalog texts;
-        GameplayPresenter presenter(visuals, texts);
+        SkinSetSelection skin;
+        GameplayPresenter presenter(visuals, texts, skin);
         presenter.Initialize({meshes, textRendering, renderer, audio, 1280, 720}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         const auto hit = [&](char key, std::int64_t time)
@@ -1174,8 +1185,9 @@ namespace
         visuals.Initialize(renderer, {1280.0F, 720.0F});
         Visual2DCanvas canvas;
         const auto baseline = NodeCount(canvas.Root());
+        SkinSetSelection skin;
         GameplayHpView view;
-        view.Initialize(visuals, canvas.Root());
+        view.Initialize(visuals, skin, canvas.Root());
         view.SetLayout(1280, 160);
         auto &frame = Node(canvas.Root(), "Hud.HP.Frame");
         auto &fill = Node(canvas.Root(), "Hud.HP.Fill");

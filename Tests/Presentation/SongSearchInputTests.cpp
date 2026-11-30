@@ -59,7 +59,7 @@ namespace
             other.patterns[0].pattern.baseBpm = 90;
             other.patterns[0].pattern.mode = "Taiko";
             state_.catalog_.songs = {song, other};
-            view_ = std::make_unique<MusicSelectView>(visuals_, state_, SongSelectPurpose::Gameplay, texts_, options_);
+            view_ = std::make_unique<MusicSelectView>(visuals_, state_, SongSelectPurpose::Gameplay, texts_, options_, skin_);
             view_->Initialize(services);
             const HWND parent = FindWindowW(nullptr, L"YOUMU.NativeSearch.Test");
             DWORD process{};
@@ -363,6 +363,7 @@ namespace
         SongSelectionState state_;
         TextCatalog texts_;
         OptionSettings options_{"build/native-search-unused.ini"};
+        SkinSetSelection skin_; // The fixture's own, lent to the view; declared before it.
         std::unique_ptr<MusicSelectView> view_;
     };
 }
