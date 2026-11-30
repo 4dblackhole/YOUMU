@@ -33,6 +33,7 @@ class EditorSpectrumCache final
     struct Entry
     {
         EditorSpectrumRequest request;
+        // Shared with the Audio tab's tile on screen, which keeps drawing a tile this cache evicted.
         std::shared_ptr<const SpectrumTile> tile;
         std::size_t bytes{};
     };
