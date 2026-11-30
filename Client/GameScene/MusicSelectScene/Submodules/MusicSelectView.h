@@ -120,6 +120,14 @@ class MusicSelectView final
     void ProcessPointer(const PhantomCore::InputState &input);
     bool ProcessAlert(const PhantomCore::InputState &input);
     bool ProcessActions();
+    // One Canvas action: the answer ProcessActions returns, or empty when no control here took it. The groups
+    // are tried in this order: Options and Play options, the song browser's tabs, buttons and selectors (only
+    // while Options is closed), then for clicks the records, footer and search field, and the song list.
+    [[nodiscard]] std::optional<bool> ProcessAction(const PhantomCore::Action &action);
+    [[nodiscard]] std::optional<bool> ProcessOptionsAction(const PhantomCore::Action &action);
+    [[nodiscard]] std::optional<bool> ProcessBrowserAction(const PhantomCore::Action &action);
+    [[nodiscard]] std::optional<bool> ProcessFooterAction(const PhantomCore::Action &action);
+    [[nodiscard]] std::optional<bool> ProcessListAction(const PhantomCore::Action &action);
     bool ProcessFilterPanel(const PhantomCore::InputState &input);
     bool ProcessFavoritesPanel(const PhantomCore::InputState &input);
     void OpenFavoritesPanel();
