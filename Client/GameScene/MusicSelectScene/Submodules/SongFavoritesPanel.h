@@ -15,9 +15,10 @@ class SongFavoritesPanel final
   public:
     void Initialize(PhantomCore::Visual2DCanvas &canvas, const TextCatalog &texts);
     void Shutdown() noexcept;
-    // chartHash is the selected pattern's (empty without one); label goes into collection files.
-    // known labels fill charts that do not have one yet, so exported files name them.
-    void Open(const SongFavorites &favorites, std::string chartHash, SongCollectionChart label, std::wstring name,
+    // chartHash is the selected pattern's (empty without one or when it has no hash); label goes into
+    // collection files. known labels fill charts that do not have one yet, so exported files name them.
+    void Open(const SongFavorites &favorites, std::optional<std::string> chartHash, SongCollectionChart label,
+              std::wstring name,
               const std::map<std::string, SongCollectionChart> &known = {});
     void Close() noexcept;
     void SetViewport();
@@ -52,7 +53,8 @@ class SongFavoritesPanel final
     SongFavoritesValues draft_;
     std::optional<SongFavoritesValues> applied_;
     CollectionFilePicker picker_;
-    std::string chartHash_, error_;
+    std::optional<std::string> chartHash_; // The open pattern's; membership buttons need it.
+    std::string error_;
     SongCollectionChart label_;
     std::wstring patternName_, notice_;
     std::uint64_t selected_{};
