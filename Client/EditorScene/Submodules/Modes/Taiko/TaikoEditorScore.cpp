@@ -572,7 +572,7 @@ void TaikoEditorMode::DrawRealtime(IEditorModeCanvas &canvas, IEditorContext &st
     }
 }
 
-const TaikoEditorMode::NoteHit *TaikoEditorMode::NoteHitAt(IEditorContext &state, Point point) const
+const TaikoEditorMode::NoteHit *TaikoEditorMode::NoteHitAt(const IEditorContext &state, Point point) const
 {
     const auto nearest = std::ranges::min_element(noteHits_, {}, [point](const NoteHit &n)
                                                   { return std::hypot(n.point.x - point.x, n.point.y - point.y); });
@@ -582,7 +582,7 @@ const TaikoEditorMode::NoteHit *TaikoEditorMode::NoteHitAt(IEditorContext &state
     return &*nearest;
 }
 
-std::optional<std::size_t> TaikoEditorMode::NoteAt(IEditorContext &state, Point point) const
+std::optional<std::size_t> TaikoEditorMode::NoteAt(const IEditorContext &state, Point point) const
 {
     if (const auto *hit = NoteHitAt(state, point))
         return hit->order;

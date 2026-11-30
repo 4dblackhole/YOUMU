@@ -8,7 +8,7 @@ using namespace PhantomCore;
 
 using namespace taiko_editor_layout;
 
-std::optional<MusicalPosition> TaikoEditorMode::SnapPosition(IEditorContext &state, Point point) const
+std::optional<MusicalPosition> TaikoEditorMode::SnapPosition(const IEditorContext &state, Point point) const
 {
     if (state.Score().realtime)
     {
