@@ -1,5 +1,6 @@
 #include "ValueDialog.h"
 #include <Windows.h>
+#include <array>
 #include <stdexcept>
 
 namespace
@@ -37,6 +38,65 @@ namespace
         }
         return index;
     }
+
+    // Each kind of field: the control that shows its value on a row, and how the value is read back on OK.
+    struct FieldControl
+    {
+        HWND (*create)(HWND dialog, const DialogValue &field, int width, int y, int id);
+        void (*read)(HWND control, std::wstring &value);
+    };
+    // The label left of a text or choice control.
+    void Label(HWND dialog, const DialogValue &field, const int width, const int y)
+    {
+        Control(dialog, L"STATIC", field.label, 0, 12, y + 4, width / 2 - 20, 24, 0);
+    }
+    HWND CreateText(HWND dialog, const DialogValue &field, const int width, const int y, const int id)
+    {
+        Label(dialog, field, width, y);
+        return Control(dialog, L"EDIT", field.value, WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, width / 2, y,
+                       width / 2 - 12, 25, id);
+    }
+    void ReadText(HWND control, std::wstring &value)
+    {
+        const int size = GetWindowTextLengthW(control);
+        value.resize(static_cast<std::size_t>(size) + 1);
+        GetWindowTextW(control, value.data(), size + 1);
+        value.resize(static_cast<std::size_t>(size));
+    }
+    HWND CreateCheck(HWND dialog, const DialogValue &field, const int width, const int y, const int id)
+    {
+        HWND control = Control(dialog, L"BUTTON", field.label, WS_TABSTOP | BS_AUTOCHECKBOX, 12, y, width - 24, 25, id);
+        SendMessageW(control, BM_SETCHECK, field.value == L"1" ? BST_CHECKED : BST_UNCHECKED, 0);
+        return control;
+    }
+    void ReadCheck(HWND control, std::wstring &value)
+    {
+        value = SendMessageW(control, BM_GETCHECK, 0, 0) == BST_CHECKED ? L"1" : L"0";
+    }
+    HWND CreateChoice(HWND dialog, const DialogValue &field, const int width, const int y, const int id)
+    {
+        Label(dialog, field, width, y);
+        HWND control = Control(dialog, L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, width / 2, y,
+                               width / 2 - 12, 160, id);
+        for (const auto &choice : field.choices)
+            SendMessageW(control, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(choice.c_str()));
+        SendMessageW(control, CB_SETCURSEL, ChoiceIndex(field.value), 0);
+        return control;
+    }
+    void ReadChoice(HWND control, std::wstring &value)
+    {
+        value = std::to_wstring(SendMessageW(control, CB_GETCURSEL, 0, 0));
+    }
+    // Indexed by DialogValue::Kind.
+    constexpr std::array<FieldControl, 3> FieldControls{
+        FieldControl{CreateText, ReadText}, FieldControl{CreateCheck, ReadCheck}, FieldControl{CreateChoice, ReadChoice}};
+    static_assert(static_cast<std::size_t>(DialogValue::Kind::Text) == 0 &&
+                  static_cast<std::size_t>(DialogValue::Kind::Check) == 1 &&
+                  static_cast<std::size_t>(DialogValue::Kind::Choice) == 2);
+    [[nodiscard]] const FieldControl &ControlFor(const DialogValue::Kind kind) noexcept
+    {
+        return FieldControls[static_cast<std::size_t>(kind)];
+    }
     INT_PTR CALLBACK Procedure(HWND dialog, UINT message, WPARAM w, LPARAM l)
     {
         auto *state = reinterpret_cast<DialogState *>(GetWindowLongPtrW(dialog, DWLP_USER));
@@ -53,28 +113,7 @@ namespace
                 const auto &field = state->fields[i];
                 const int y = 12 + static_cast<int>(i) * 30;
                 const int id = 100 + static_cast<int>(i);
-                HWND control{};
-                if (field.kind == DialogValue::Kind::Check)
-                {
-                    control = Control(dialog, L"BUTTON", field.label, WS_TABSTOP | BS_AUTOCHECKBOX, 12, y, width - 24,
-                                      25, id);
-                    SendMessageW(control, BM_SETCHECK, field.value == L"1" ? BST_CHECKED : BST_UNCHECKED, 0);
-                }
-                else
-                {
-                    Control(dialog, L"STATIC", field.label, 0, 12, y + 4, width / 2 - 20, 24, 0);
-                    if (field.kind == DialogValue::Kind::Choice)
-                    {
-                        control = Control(dialog, L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL,
-                                          width / 2, y, width / 2 - 12, 160, id);
-                        for (const auto &choice : field.choices)
-                            SendMessageW(control, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(choice.c_str()));
-                        SendMessageW(control, CB_SETCURSEL, ChoiceIndex(field.value), 0);
-                    }
-                    else
-                        control = Control(dialog, L"EDIT", field.value, WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL,
-                                          width / 2, y, width / 2 - 12, 25, id);
-                }
+                HWND control = ControlFor(field.kind).create(dialog, field, width, y, id);
                 if (!control)
                 {
                     EndDialog(dialog, -1);
@@ -95,18 +134,7 @@ namespace
                 for (std::size_t i = 0; i < state->fields.size(); ++i)
                 {
                     auto &field = state->fields[i];
-                    HWND control = state->controls[i];
-                    if (field.kind == DialogValue::Kind::Check)
-                        field.value = SendMessageW(control, BM_GETCHECK, 0, 0) == BST_CHECKED ? L"1" : L"0";
-                    else if (field.kind == DialogValue::Kind::Choice)
-                        field.value = std::to_wstring(SendMessageW(control, CB_GETCURSEL, 0, 0));
-                    else
-                    {
-                        const int size = GetWindowTextLengthW(control);
-                        field.value.resize(static_cast<std::size_t>(size) + 1);
-                        GetWindowTextW(control, field.value.data(), size + 1);
-                        field.value.resize(static_cast<std::size_t>(size));
-                    }
+                    ControlFor(field.kind).read(state->controls[i], field.value);
                 }
                 state->validate();
                 state->accepted = true;
