@@ -54,7 +54,7 @@ namespace
 RhythmTestScene::RhythmTestScene(std::shared_ptr<GameplayLaunchStore> request,
                                  AudioPlaybackManager &playback,
                                  ScreenVisual2DManager &visuals, bool debug,
-                                 const TextCatalog &texts,
+                                 TextCatalog &texts,
                                  std::unique_ptr<IPlayResult> &pendingResult,
                                  OptionSettings *options)
     : pendingResult_(pendingResult),
