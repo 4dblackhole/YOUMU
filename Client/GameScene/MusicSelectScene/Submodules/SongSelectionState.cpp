@@ -194,14 +194,12 @@ std::vector<std::size_t> SongSelectionState::VisiblePatternIndices(std::size_t c
 
 void SongSelectionState::SetLaunchError(const LaunchErrorKind kind, std::string detail)
 {
-    launchErrorKind_ = kind;
-    launchErrorDetail_ = std::move(detail);
+    launchError_ = LaunchError{kind, std::move(detail)};
 }
 
 void SongSelectionState::ClearLaunchError() noexcept
 {
-    launchErrorKind_ = LaunchErrorKind::None;
-    launchErrorDetail_.clear();
+    launchError_.reset();
 }
 
 SongSelectionState::SelectionPaths SongSelectionState::CurrentSelectionPaths() const

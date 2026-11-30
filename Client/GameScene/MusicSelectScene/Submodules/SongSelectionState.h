@@ -5,6 +5,7 @@
 #include "SongFavorites.h"
 #include "Mode/PlayOptions.h"
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -21,10 +22,15 @@ class SongSelectionState final
 
     enum class LaunchErrorKind : std::uint8_t
     {
-        None,
         Catalog,
         UnsupportedMode,
         Pattern,
+    };
+    // Why the last start failed, shown in the song panel.
+    struct LaunchError
+    {
+        LaunchErrorKind kind{};
+        std::string detail; // UTF-8; empty when the failure gave no text.
     };
 
     PlayOptions playOptions_;
@@ -42,8 +48,7 @@ class SongSelectionState final
     SongFilter filter_;
     SongFavorites favorites_;
     std::uint64_t favoriteFolder_{}; // Zero selects All.
-    LaunchErrorKind launchErrorKind_{LaunchErrorKind::None};
-    std::string launchErrorDetail_;
+    std::optional<LaunchError> launchError_; // Empty while nothing failed.
 
     void RebuildVisibleSongs();
     void MergeCatalogProgress(std::vector<SongCatalogEntry> entries);
