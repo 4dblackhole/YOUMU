@@ -1,28 +1,17 @@
 #include "Automation/EffectValidation.h"
 #include "Automation/AutomationCurves.h"
+#include "Automation/EffectCommandKinds.h"
 #include "Automation/InterpolationExpression.h"
 #include "Timing/MusicalTimeline.h"
 #include <cmath>
 #include <limits>
 #include <stdexcept>
-#include <string_view>
-
-namespace
-{
-[[nodiscard]] bool IsHitSoundBus(std::string_view target)
-{
-    return target == "HitSound" || target == "TickSound" || target == "UserInputFeedback";
-}
-} // namespace
 
 void ValidateEffectValue(EffectCommandType type, double value)
 {
     if (!std::isfinite(value))
         throw std::invalid_argument("Effect value must be finite.");
-    if ((type == EffectCommandType::ScrollSpeed || type == EffectCommandType::NoteSpeed) && value <= 0)
-        throw std::invalid_argument("Scroll speed must be positive.");
-    if (type == EffectCommandType::BusVolume && value < 0)
-        throw std::invalid_argument("Volume cannot be negative.");
+    EffectCommandKindFor(type).ValidateValue(value);
 }
 
 void ValidateEffectCommand(const EffectCommand &command)
@@ -34,8 +23,7 @@ void ValidateEffectCommand(const EffectCommand &command)
     if (command.durationMilliseconds * 1000 >=
         static_cast<double>(std::numeric_limits<RhythmDuration::rep>::max()))
         throw std::invalid_argument("Effect duration exceeds the microsecond clock range.");
-    if (command.type == EffectCommandType::BusVolume && !IsHitSoundBus(command.target))
-        throw std::invalid_argument("Volume targets hit sounds, not Music/UI.");
+    EffectCommandKindFor(command.type).ValidateTarget(command);
     if (command.endPosition && *command.endPosition <= command.position)
         throw std::invalid_argument("Area end must follow its start.");
     const bool nonPositiveEndpoint = command.beginValue <= 0 || command.endValue <= 0;
