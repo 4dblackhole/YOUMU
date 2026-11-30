@@ -3,6 +3,7 @@
 #include "IEditorAudioSource.h"
 #include "IEditorContext.h"
 #include "../EditorLayout.h"
+#include "../EditorPatternCreation.h"
 #include "PhantomCore.h"
 #include "Texts/TextCatalog.h"
 #include <functional>
@@ -85,12 +86,13 @@ class IEditorMode : public IEditorAudioSource
     virtual std::unique_ptr<IEditorDocument> OpenDocument(
         const GameplayLaunchRequest &) const = 0;
     // New difficulty: an unsaved draft for the request's song, then Create writes its files and
-    // returns the request that opens them. Modes without creation reject both.
+    // returns the request that opens them, or why it wrote nothing. Modes without creation reject both.
     virtual std::unique_ptr<IEditorDocument> NewDocument(const GameplayLaunchRequest &) const
     {
         throw std::logic_error("This editor mode cannot create a difficulty.");
     }
-    virtual GameplayLaunchRequest CreateDocument(const IEditorDocument &, const GameplayLaunchRequest &) const
+    virtual std::variant<GameplayLaunchRequest, CreationFailure> CreateDocument(const IEditorDocument &,
+                                                                                const GameplayLaunchRequest &) const
     {
         throw std::logic_error("This editor mode cannot create a difficulty.");
     }
