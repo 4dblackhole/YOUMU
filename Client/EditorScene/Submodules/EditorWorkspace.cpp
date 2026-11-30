@@ -207,8 +207,8 @@ void EditorWorkspace::SetFirstMeasure(std::int64_t measure)
 }
 void EditorWorkspace::SetDivision(std::int64_t division)
 {
-    if (division < 1 || division > 1024)
-        throw std::invalid_argument("Division must be 1..1024.");
+    if (auto refused = EditorScoreState::CheckDivision(division))
+        throw std::invalid_argument(*refused);
     score_.division = static_cast<int>(division);
     RequestRebuild();
 }

@@ -79,8 +79,8 @@ void TestEditorTextFieldFonts()
     EditorTextFields fields;
     fields.Initialize(&window);
     fields.Begin();
-    fields.Declare("Base BPM", {0, 0, 120, 24}, 15, L"120", [](const std::string &) {}, true);
-    fields.Declare("Title", {0, 40, 240, 24}, 15, L"Song", [](const std::string &) {}, false);
+    fields.Declare("Base BPM", {0, 0, 120, 24}, 15, L"120", [](const std::string &) -> std::optional<std::string> { return std::nullopt; }, true);
+    fields.Declare("Title", {0, 40, 240, 24}, 15, L"Song", [](const std::string &) -> std::optional<std::string> { return std::nullopt; }, false);
     fields.End();
     if (window.inputs.size() != 2)
         throw std::runtime_error("Each declared editor field gets one native input.");
