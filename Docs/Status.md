@@ -8,8 +8,8 @@
 
 | 저장소 | main | 비고 |
 | --- | --- | --- |
-| YOUMU | `b30979b` (#189) | 게임 |
-| PhantomCore | `c6fef49` (#52) | YOUMU의 `Dependencies/PhantomCore` gitlink와 같음 |
+| YOUMU | `567b9db` (#192) | 게임 |
+| PhantomCore | `a86f692` (#53) | YOUMU의 `Dependencies/PhantomCore` gitlink와 같음 |
 | OsuTaikoConverter | `a8c2c2e` (#11) | YOUMU 솔루션이 형제 폴더로 참조 |
 
 ## 한눈에
@@ -60,7 +60,8 @@
 
 - GTX 1060(Pascal)에서 렌더 속도 x2로 이미지와 글자가 번갈아 나오는 화면을 그리면 GPU가 멈췄습니다(device hung).
   원인 후보였던 descriptor heap 전환과 같은 상태의 반복 bind를 PhantomCore #52가 없앴습니다(이미지·글자·mesh가 heap 하나를
-  쓰고, 한 프레임의 heap 변경은 1번). 그 GPU에서는 아직 확인하지 않았습니다.
+  쓰고, 한 프레임의 heap 변경은 1번). 그 GPU에서는 아직 확인하지 않았습니다. 이 PC(RTX 5060 Ti)에서 `--stress=cycle`(곡 선택→플레이→결과
+  10분 115회)과 `--stress=editor`(편집·undo·redo 5분)를 돌렸을 때 memory·handles·vram은 늘지 않았고 heap 변경은 늘 1이었습니다.
 
 - 검증 도구는 `Scripts/Verify`가 기준입니다. 저장소 밖의 옛 사본(`build/ui02`)은 모든 세션이 새 도구로 바꾼 뒤 지웁니다.
   그때까지는 새 도구가 옛 잠금 폴더(`build/ui02/locks`)를 함께 쓰므로 두 도구가 동시에 돌아도 잠금은 하나입니다
