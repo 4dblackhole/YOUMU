@@ -53,5 +53,6 @@ std::size_t cursor_{}, depth_{};
 std::vector<Instruction> code_;
 };
 double EvaluateInterpolation(const EffectCommand &command, double progress);
+// Each [Interpolation] entry, compiled once; ResolveInterpolation shares it with every command naming it.
 using CompiledInterpolations = std::map<std::string, std::shared_ptr<const InterpolationExpression>, std::less<>>;
 void ResolveInterpolation(EffectCommand &command, const CompiledInterpolations &expressions);

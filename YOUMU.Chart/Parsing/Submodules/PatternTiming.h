@@ -7,8 +7,8 @@ inline void ParseStandaloneTimingCommand(const std::string_view line,
                                          const std::filesystem::path &source,
                                          ParseResult<PatternDocument> &result)
 {
-    ParsedCommand command;
-    if (!TryParseCommand(line, command))
+    const std::optional<ParsedCommand> command = ParseCommand(line);
+    if (!command)
     {
         AddDiagnostic(
             result.diagnostics, source, lineNumber,
@@ -16,10 +16,10 @@ inline void ParseStandaloneTimingCommand(const std::string_view line,
         return;
     }
 
-    if (command.name != "measure")
+    if (command->name != "measure")
     {
         AddDiagnostic(result.diagnostics, source, lineNumber,
-                      "Unsupported YMP timing command: #" + command.name);
+                      "Unsupported YMP timing command: #" + command->name);
         return;
     }
 
@@ -27,14 +27,14 @@ inline void ParseStandaloneTimingCommand(const std::string_view line,
     directive.position = {measure, Rational{0, 1}};
     directive.type = TimingDirectiveType::MeasureLength;
     directive.source = {source, lineNumber, 1};
-    if (NormalizeCommand(command.argument) == "c")
+    if (NormalizeCommand(command->argument) == "c")
     {
         directive.ratio = Rational{1, 1};
     }
     else
     {
         MusicalPosition ratioPosition;
-        if (!TryParseMusicalPosition(command.argument, 0, ratioPosition) ||
+        if (!TryParseMusicalPosition(command->argument, 0, ratioPosition) ||
             ratioPosition.fraction <= Rational{0, 1})
         {
             AddDiagnostic(result.diagnostics, source, lineNumber,
@@ -69,8 +69,8 @@ inline void ParsePositionedTimingCommand(const std::string_view line,
         return;
     }
 
-    ParsedCommand command;
-    if (!TryParseCommand(fields[1], command))
+    const std::optional<ParsedCommand> command = ParseCommand(fields[1]);
+    if (!command)
     {
         AddDiagnostic(result.diagnostics, source, lineNumber,
                       "A positioned timing command requires '#command value' with whitespace "
@@ -81,10 +81,10 @@ inline void ParsePositionedTimingCommand(const std::string_view line,
     TimingDirective directive;
     directive.position = position;
     directive.source = {source, lineNumber, 1};
-    if (command.name == "bpm")
+    if (command->name == "bpm")
     {
         directive.type = TimingDirectiveType::Bpm;
-        if (!ParseDouble(command.argument, directive.value) || !IsFinite(directive.value) ||
+        if (!ParseDouble(command->argument, directive.value) || !IsFinite(directive.value) ||
             directive.value <= 0.0)
         {
             AddDiagnostic(result.diagnostics, source, lineNumber,
@@ -92,17 +92,17 @@ inline void ParsePositionedTimingCommand(const std::string_view line,
             return;
         }
     }
-    else if (command.name == "delay")
+    else if (command->name == "delay")
     {
         directive.type = TimingDirectiveType::DelayMilliseconds;
-        if (!ParseDouble(command.argument, directive.value) || !IsFinite(directive.value))
+        if (!ParseDouble(command->argument, directive.value) || !IsFinite(directive.value))
         {
             AddDiagnostic(result.diagnostics, source, lineNumber,
                           "#delay requires a finite millisecond value.");
             return;
         }
     }
-    else if (command.name == "measure")
+    else if (command->name == "measure")
     {
         AddDiagnostic(result.diagnostics, source, lineNumber,
                       "#measure must be a standalone command for the current measure.");
@@ -111,7 +111,7 @@ inline void ParsePositionedTimingCommand(const std::string_view line,
     else
     {
         AddDiagnostic(result.diagnostics, source, lineNumber,
-                      "Unsupported YMP timing command: #" + command.name);
+                      "Unsupported YMP timing command: #" + command->name);
         return;
     }
     result.document.timing.push_back(std::move(directive));
