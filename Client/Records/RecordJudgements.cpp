@@ -7,7 +7,8 @@ std::vector<std::pair<std::string_view, std::size_t>> RecordJudgementCounts(cons
         return {};
     try
     {
-        const auto result = record.LoadResult();
+        // No result (a mode that is not installed) or another mode's result has no counts to show.
+        const auto result = record.LoadKeptResult();
         const auto *taiko = dynamic_cast<const TaikoPlayResult *>(result.get());
         if (taiko == nullptr)
             return {};
