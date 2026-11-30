@@ -1,4 +1,5 @@
 #pragma once
+#include "Model/Submodules/EditError.h"
 #include "Timing/MusicalTimeline.h"
 #include <optional>
 #include <span>
@@ -12,6 +13,8 @@ struct EditorNoteSelection
 
 // Common editable score projection. A format adapter keeps its original
 // source data and owns validation/serialization; Save must not discard it.
+// An edit the document's rules reject returns its EditError and changes nothing; only real failures
+// (I/O, exhausted IDs, a note ID that no longer exists) throw.
 class IEditorDocument
 {
   public:
@@ -40,18 +43,21 @@ class IEditorDocument
     { return static_cast<long double>(target.count()) - static_cast<long double>(current.count()); }
     virtual bool Dirty() const noexcept = 0;
     virtual std::uint64_t Revision() const noexcept = 0;
-    virtual void Replace(PatternDocument pattern, EffectDocument effects) = 0;
-    virtual void ReplaceTiming(std::vector<TimingDirective> timing) = 0;
-    virtual void ReplaceEffects(EffectDocument effects) = 0;
+    [[nodiscard]] virtual std::optional<EditError> Replace(PatternDocument pattern, EffectDocument effects) = 0;
+    [[nodiscard]] virtual std::optional<EditError> ReplaceTiming(std::vector<TimingDirective> timing) = 0;
+    [[nodiscard]] virtual std::optional<EditError> ReplaceEffects(EffectDocument effects) = 0;
     // Removes the replaced notes (with their long-note partners) and adds the
     // new note as one edit. The mode decides which notes a placement replaces.
-    virtual void AddNote(MusicalPosition position, int keyType, std::optional<MusicalPosition> end = {},
-                         std::vector<std::string> extra = {}, std::span<const std::size_t> replaced = {}) = 0;
+    [[nodiscard]] virtual std::optional<EditError> AddNote(MusicalPosition position, int keyType,
+                                                           std::optional<MusicalPosition> end = {},
+                                                           std::vector<std::string> extra = {},
+                                                           std::span<const std::size_t> replaced = {}) = 0;
     // Returns copies with stable IDs; selecting a tail resolves its head.
     virtual std::optional<EditorNoteSelection> FindNote(std::size_t sourceOrder) const = 0;
-    virtual void UpdateNote(std::size_t sourceOrder, PatternNote head, std::optional<MusicalPosition> end) = 0;
+    [[nodiscard]] virtual std::optional<EditError> UpdateNote(std::size_t sourceOrder, PatternNote head,
+                                                              std::optional<MusicalPosition> end) = 0;
     virtual void DeleteNote(std::size_t sourceOrder) = 0;
-    virtual void SetMeasureLength(std::int64_t measure, Rational length) = 0;
+    [[nodiscard]] virtual std::optional<EditError> SetMeasureLength(std::int64_t measure, Rational length) = 0;
     virtual bool CanUndo() const noexcept
     {
         return false;
@@ -66,5 +72,6 @@ class IEditorDocument
     virtual void Redo()
     {
     }
-    virtual void Save() = 0;
+    // A missing save path or recovery files left by an interrupted save are an EditError; I/O failures throw.
+    [[nodiscard]] virtual std::optional<EditError> Save() = 0;
 };
