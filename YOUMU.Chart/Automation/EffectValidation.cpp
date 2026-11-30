@@ -1,4 +1,5 @@
 #include "Automation/EffectValidation.h"
+#include "Automation/AutomationCurves.h"
 #include "Automation/InterpolationExpression.h"
 #include "Timing/MusicalTimeline.h"
 #include <cmath>
@@ -11,11 +12,6 @@ namespace
 [[nodiscard]] bool IsHitSoundBus(std::string_view target)
 {
     return target == "HitSound" || target == "TickSound" || target == "UserInputFeedback";
-}
-
-[[nodiscard]] bool RequiresPositiveEndpoints(AutomationCurve curve)
-{
-    return curve == AutomationCurve::Exponential || curve == AutomationCurve::Harmonic;
 }
 } // namespace
 
@@ -43,7 +39,7 @@ void ValidateEffectCommand(const EffectCommand &command)
     if (command.endPosition && *command.endPosition <= command.position)
         throw std::invalid_argument("Area end must follow its start.");
     const bool nonPositiveEndpoint = command.beginValue <= 0 || command.endValue <= 0;
-    if (command.endPosition && RequiresPositiveEndpoints(command.curve) && nonPositiveEndpoint)
+    if (command.endPosition && CurveFor(command.curve).RequiresPositiveEndpoints() && nonPositiveEndpoint)
         throw std::invalid_argument("Exponential/Harmonic endpoints must be positive.");
     if (command.endPosition)
     {
