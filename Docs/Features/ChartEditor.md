@@ -311,6 +311,7 @@ EditorScene
   EditorWorkspace
     IEditorMode                 도구/배치/그리기/좌표/히트사운드 정책
       Modes/Taiko/TaikoEditorMode
+        TaikoComposeView        Compose 보기(ComposeView)마다 그리기·좌표→위치(Realtime/Score/Preview)
     IEditorDocument             공통 편집용 데이터와 파일 형식별 수정/저장
       ChartEditor               현재 YMP/YME 구현
     EditorAnalysisController    IEditorAudioSource의 파일/marker 비동기 분석
