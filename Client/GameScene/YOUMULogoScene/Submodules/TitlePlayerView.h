@@ -80,6 +80,7 @@ class TitlePlayerView final
     std::wstring lengthText_;
     float boardHeight_{720.0F};
     float originX_{};
+    // Nodes of the board's Canvas, which owns them; LogoView calls Reset before releasing that Canvas.
     PhantomCore::Visual2DNode *artworkBox_{};
     PhantomCore::Visual2DNode *artworkImage_{};
     PhantomCore::Visual2DNode *artworkFrame_{};

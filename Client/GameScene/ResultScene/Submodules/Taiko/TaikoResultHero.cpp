@@ -52,7 +52,8 @@ void TaikoResultView::BuildHero(Visual2DNode &root)
                                                 RingOuterRadius, pixelsPerUnit > 0 ? std::max(1.0F / pixelsPerUnit, 0.25F) : 1.0F);
     auto &slices = root.CreateChild("Result.RingSlices");
     slices.SetSize({columns_.width, Height});
-    slices.AddComponent<taiko_result_ui::RectangleBatchVisual>(ring_.rectangles);
+    // The batch keeps the geometry; ring_ keeps only the slices, for the pointer.
+    slices.AddComponent<taiko_result_ui::RectangleBatchVisual>(std::move(ring_.rectangles));
 
     constexpr Rect rankBox{-118, 260, 236, 118};
     const auto nativeSize = visuals_.GetImageSize(rankImage_);

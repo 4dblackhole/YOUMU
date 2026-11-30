@@ -12,7 +12,7 @@
 class GameplayPauseMenu final
 {
   public:
-    GameplayPauseMenu(PhantomCore::ScreenVisual2DManager &visuals, TextCatalog &texts)
+    GameplayPauseMenu(PhantomCore::ScreenVisual2DManager &visuals, const TextCatalog &texts)
         : visuals_(visuals), texts_(texts)
     {
     }
@@ -48,7 +48,7 @@ class GameplayPauseMenu final
                                        std::uint16_t weight);
     void AnimatePreparing();
     PhantomCore::ScreenVisual2DManager &visuals_;
-    TextCatalog &texts_;
+    const TextCatalog &texts_;
     PhantomCore::ScreenCanvasHandle handle_;
     PhantomCore::Visual2DInputRouter router_;
     std::array<PhantomCore::NodeId, 4> rows_{}, frames_{}, captions_{};

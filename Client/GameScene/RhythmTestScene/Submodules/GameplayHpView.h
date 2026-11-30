@@ -28,6 +28,7 @@ class GameplayHpView final
 
   private:
     void Apply();
+    // Nodes of GameplayPresenter's Canvas, which owns them; the presenter calls Shutdown before releasing it.
     PhantomCore::Visual2DNode *frame_{}, *fill_{}, *clearMarker_{}, *lock_{};
     PhantomCore::ImageHandle lowImage_{}, clearImage_{};
     GameplayHpState state_{};

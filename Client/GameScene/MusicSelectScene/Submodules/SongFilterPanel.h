@@ -10,7 +10,7 @@
 class SongFilterPanel final
 {
   public:
-    void Initialize(PhantomCore::Visual2DCanvas &canvas, TextCatalog &texts, PhantomCore::IWindowControl *window,
+    void Initialize(PhantomCore::Visual2DCanvas &canvas, const TextCatalog &texts, PhantomCore::IWindowControl *window,
                     PhantomCore::ScreenVisual2DManager *visuals = nullptr);
     void Open(const SongFilter &filter, const SongCatalogLoadResult &catalog);
     void Close() noexcept;
@@ -34,8 +34,10 @@ class SongFilterPanel final
     void TryApply();
     void Reset();
     [[nodiscard]] bool RowAvailable(std::size_t row) const noexcept;
+    // Borrowed at Initialize from MusicSelectView, which keeps the Canvas (owner of these nodes) and the texts
+    // until it calls Shutdown.
     PhantomCore::Visual2DCanvas *canvas_{};
-    TextCatalog *texts_{};
+    const TextCatalog *texts_{};
     UiModal modal_;
     PhantomCore::Visual2DNode *modeLabel_{}, *mode_{}, *minimum_{}, *maximum_{};
     std::array<PhantomCore::Visual2DNode *, SongFilterRowCount> switches_{}, labels_{};
