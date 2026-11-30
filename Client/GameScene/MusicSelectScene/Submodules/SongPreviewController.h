@@ -80,7 +80,6 @@ class SongPreviewController final
     void FadeOutCurrent() noexcept;
     void ReleaseSlots() noexcept;
     void StopPreviewSlot(PreviewSlot &slot) noexcept;
-    void PollRetiredClips();
     [[nodiscard]] PreviewSlot *CurrentSlot() noexcept;
 
     PhantomCore::AudioPlaybackManager &audioPlayback_;
@@ -93,5 +92,4 @@ class SongPreviewController final
     float volumeScale_{1.0F}, appliedVolumeScale_{1.0F};
     // A failed file is retried on Play, another song or a scene entry, never every Update.
     bool trackFailed_{};
-    std::vector<std::shared_ptr<PhantomCore::AudioClip>> retiredClips_;
 };
