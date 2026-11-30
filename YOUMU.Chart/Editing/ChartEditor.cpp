@@ -1,4 +1,5 @@
 #include "Editing/ChartEditor.h"
+#include "Automation/AutomationCurves.h"
 #include "Automation/EffectValidation.h"
 #include "Parsing/ChartParser.h"
 
@@ -136,9 +137,7 @@ if (c.type == EffectCommandType::SyncopationZone || c.type == EffectCommandType:
 }
 else if (c.endPosition)
 {
-    const auto curve = !c.curveName.empty() ? c.curveName :
-        c.curve == AutomationCurve::Linear ? "Linear" : c.curve == AutomationCurve::Exponential ? "Exponential" :
-        c.curve == AutomationCurve::Harmonic ? "Harmonic" : "";
+    const std::string_view curve = !c.curveName.empty() ? std::string_view{c.curveName} : CurveFor(c.curve).Name();
     if (curve.empty()) throw std::invalid_argument("Area requires a registered or built-in curve.");
     out << ", From=" << Shortest{c.beginValue} << ", To=" << Shortest{c.endValue} << ", Curve=" << curve;
 }

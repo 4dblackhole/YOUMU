@@ -1,3 +1,4 @@
+#include "Automation/AutomationCurves.h"
 #include "Automation/EffectValidation.h"
 #include "Automation/InterpolationExpression.h"
 #include "Parsing/Submodules/ParserSupport.h"
@@ -58,10 +59,6 @@ return section == "Speed" || section == "Sounds" || section == "Zone";
 [[nodiscard]] bool IsKnownSection(std::string_view section)
 {
 return section == "Interpolation" || section == "HitSounds" || IsCommandSection(section);
-}
-[[nodiscard]] bool IsBuiltInCurveName(std::string_view name)
-{
-return name == "Linear" || name == "Exponential" || name == "Harmonic";
 }
 void SetCommandKind(EffectCommand &c, std::string_view section, std::string_view commandText)
 {
@@ -221,7 +218,7 @@ for (const auto &[lineNumber, raw] : EnumerateLines(utf8))
         }
         else if (section == "Interpolation")
         {
-            const bool usableName = !key.empty() && !IsBuiltInCurveName(key);
+            const bool usableName = !key.empty() && !BuiltInCurveNamed(key);
             if (!usableName || value.empty() || !document.interpolations.emplace(std::string(key), std::string(value)).second)
                 throw std::invalid_argument("An interpolation requires a unique "
                                             "non-reserved name and expression.");
