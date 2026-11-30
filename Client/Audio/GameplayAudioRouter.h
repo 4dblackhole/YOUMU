@@ -71,6 +71,8 @@ public:
 private:
     struct RegisteredSound
     {
+        // Shared with the engine, whose playback keeps a clip until its voice ends (Play, Restart and
+        // RetireClip take it as shared_ptr), and with the aliased sound ids that use the same file.
         std::shared_ptr<PhantomCore::AudioClip> clip;
         bool restartWhilePlaying{};
     };
@@ -97,8 +99,12 @@ private:
 
     float musicPitch_{1.0F}, hitSoundPitch_{1.0F};
     float musicVolume_{1.0F}, effectsVolume_{1.0F}, musicFade_{1.0F};
+    // Borrowed from Initialize to Shutdown; null while uninitialized. The engine shuts the client (and the Scene
+    // that owns this router) down before it shuts the audio system down.
     PhantomCore::AudioSystem* audioSystem_{};
+    // Borrowed: SceneGameClient declares its playback manager before its Scenes, so it outlives every router.
     PhantomCore::AudioPlaybackManager& playback_;
+    // Shared with the engine's playback, which keeps a voice's bus until the voice ends.
     std::map<std::string, std::shared_ptr<PhantomCore::AudioBus>, std::less<>>
         buses_;
     std::map<std::string, RegisteredSound, std::less<>> clips_;

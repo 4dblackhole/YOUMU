@@ -59,6 +59,7 @@ class VolumeOverlay final
     PhantomCore::ScreenCanvasHandle canvas_;
     OptionSettings *options_{};
     PhantomCore::IWindowControl *window_{};
+    // This and meters_ hold nodes of canvas_, which owns them; Shutdown forgets them as it releases canvas_.
     PhantomCore::Visual2DNode *panel_{};
     std::array<Meter, 3> meters_{};
     double visibleSeconds_{};

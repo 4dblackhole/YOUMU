@@ -74,6 +74,8 @@ auto StartChartLoad(Work work) -> ChartLoadJob<std::invoke_result_t<Work&, std::
     using Result = std::invoke_result_t<Work&, std::stop_token>;
     static_assert(!std::is_void_v<Result> && !std::is_reference_v<Result>,
                   "Chart load jobs return owned data.");
+    // Shared only so the queued closure is copyable, as std::function requires (C++20 has no
+    // move_only_function); once this returns, that closure holds the one reference.
     auto task = std::make_shared<std::packaged_task<Result(std::stop_token)>>(std::move(work));
     auto result = task->get_future();
     std::stop_source cancellation;

@@ -85,6 +85,8 @@ class UiTooltip final
     [[nodiscard]] PhantomCore::Visual2DNode &SeparatorAt(std::size_t index);
 
     PhantomCore::Visual2DCanvas *canvas_{};
+    // These, chips_ and separators_ hold nodes of the host's Canvas, which owns them; the host calls Shutdown,
+    // which forgets them, before it releases the Canvas.
     PhantomCore::Visual2DNode *root_{}, *arrow_{}, *plate_{}, *label_{}, *note_{};
     std::vector<Chip> chips_;
     std::vector<PhantomCore::Visual2DNode *> separators_;

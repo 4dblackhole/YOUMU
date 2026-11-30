@@ -69,6 +69,8 @@ class OptionsInput final : public OptionsCategory
     void CaptureRestartKey(std::uint16_t key);
 
     std::vector<ModeInputLayout> inputLayouts_;
+    // The rows, overlays and labels hold nodes of the options panel's Canvas, which owns them; Shutdown forgets
+    // them before the Canvas goes.
     std::vector<KeyRow> keyRows_;
     std::vector<KeyOverlay> keyOverlays_;
     std::vector<PhantomCore::Visual2DNode *> modeLabels_;

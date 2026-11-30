@@ -45,9 +45,12 @@ struct GameplayLaunchRequest
     PlayOptions playOptions;
     std::wstring patternTitle;
     // Editor only: create a difficulty for this song; patternPath stays empty until Create.
+    // Shared, not copied: the entry never changes, and every copy of the request (each Snapshot) points at it
+    // instead of copying its pattern list.
     std::shared_ptr<const SongCatalogEntry> editorNewDifficulty;
     // Measurement only (Tests/Presentation/GameplayTimingProbe.cpp): a non-owning observer of
-    // the clock anchors, clock reads and immediate cues. The game never sets it.
+    // the clock anchors, clock reads and immediate cues. The game never sets it. The measurement's
+    // results own the probe and outlive the client that runs the session.
     IGameplayTimingProbe *timingProbe{};
 
     // The song folder this request works in (SongLayout): the pattern's own, or the song a
