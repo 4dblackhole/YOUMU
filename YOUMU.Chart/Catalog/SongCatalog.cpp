@@ -136,11 +136,13 @@ namespace
             {
                 try
                 {
-                    contentHash = ChartFileHash(path);
+                    // An unreadable file has already failed parsing; it simply has no identity.
+                    if (auto hash = TryChartFileHash(path))
+                        contentHash = std::move(*hash);
                 }
                 catch (const std::exception &)
                 {
-                    // An unreadable file has already failed parsing; it simply has no identity.
+                    // Hashing itself failed (CNG); the pattern still keeps its entry, without an identity.
                 }
                 if (parsed.Succeeded() && countNotes)
                     noteCount = countNotes(parsed.document);
