@@ -4,7 +4,7 @@
 
 using namespace PhantomCore;
 
-SongLibrary::SongLibrary(AudioPlaybackManager &playback, const OptionSettings &options)
+SongLibrary::SongLibrary(AudioPlaybackManager &playback, OptionSettings &options)
     : options_(options), player_(playback)
 {
     // Collections sit in the Asset folder to be shared; favorites.json beside Option.ini is the old file.
