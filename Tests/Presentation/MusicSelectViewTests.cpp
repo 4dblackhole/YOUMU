@@ -953,11 +953,11 @@ namespace
                 song.patterns[i].chartHash = ChartBytesHash("favorite-view-" + std::to_string(i));
                 song.patterns[i].noteCount = (i + 1) * 100;
             }
-            const auto key = song.patterns[2].chartHash;
+            const auto key = *song.patterns[2].chartHash;
             state.catalog_.songs.push_back(std::move(song));
             SongFavoritesValues values;
             for (std::size_t i = 0; i < 12; ++i) static_cast<void>(values.Create(L"Folder " + std::to_wstring(i + 1)));
-            static_cast<void>(values.SetMembership(1, state.catalog_.songs[0].patterns[0].chartHash, true));
+            static_cast<void>(values.SetMembership(1, *state.catalog_.songs[0].patterns[0].chartHash, true));
             static_cast<void>(values.SetMembership(1, key, true));
             std::string error;
             Check(state.favorites_.Save(values, error), "Seed in-memory favorites.");

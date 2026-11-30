@@ -208,9 +208,9 @@ namespace tests
         SongFavoritesValues values;
         const auto first = std::get<std::uint64_t>(values.Create(L"Practice"));
         const auto second = std::get<std::uint64_t>(values.Create(L"Empty"));
-        static_cast<void>(values.SetMembership(first, song.patterns[0].chartHash, true));
-        static_cast<void>(values.SetMembership(first, song.patterns[2].chartHash, true));
-        static_cast<void>(values.SetMembership(first, other.patterns[0].chartHash, true));
+        static_cast<void>(values.SetMembership(first, *song.patterns[0].chartHash, true));
+        static_cast<void>(values.SetMembership(first, *song.patterns[2].chartHash, true));
+        static_cast<void>(values.SetMembership(first, *other.patterns[0].chartHash, true));
         std::string error;
         Require(state.favorites_.Save(values, error), "Seed favorite selection.");
         state.favoriteFolder_ = first;
