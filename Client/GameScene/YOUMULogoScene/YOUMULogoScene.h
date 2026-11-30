@@ -8,13 +8,18 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
+#include <optional>
+#include <string>
+#include <vector>
 
 // Presents the YOUMU title screen. The authored image panels remain
 // centered at every viewport aspect ratio, while one Canvas tree owns the
 // mouse/keyboard menu, its movable selection cursor and the music player.
 // The player plays the song library the game song select shares.
 class SongLibrary;
+struct SongCatalogEntry;
 struct TitlePlayerRequest;
 class YOUMULogoScene final : public PhantomCore::GameScene
 {
@@ -34,6 +39,19 @@ class YOUMULogoScene final : public PhantomCore::GameScene
     void Shutdown() noexcept override;
 
   private:
+    // The catalog text the player's title and artist were decoded from.
+    struct PlayerTextSource
+    {
+        std::filesystem::path metadataPath;
+        std::string romanizedName;
+        std::string romanizedArtist;
+        std::vector<std::string> names;
+        std::vector<std::string> artists;
+        TextNotation notation{};
+
+        [[nodiscard]] bool Matches(const SongCatalogEntry &song, TextNotation shown) const noexcept;
+    };
+
     void ApplyPlayerRequest(const TitlePlayerRequest &request);
     void ShowPlayer();
     void RunMenuItem(std::size_t index, PhantomCore::SceneManager &scenes);
@@ -44,6 +62,10 @@ class YOUMULogoScene final : public PhantomCore::GameScene
     // Scenes: the engine's Shutdown destroys them before it.
     OptionSettings &options_;
     LogoView view_;
+    // What the player shows, updated in place each frame. The title and artist are decoded again only when
+    // playerText_ no longer matches the focused song, so a playing song costs no text work per frame.
+    TitlePlayerDisplay player_;
+    std::optional<PlayerTextSource> playerText_; // Empty while there is no song.
     // Game Start hands the song to song select; every other exit silences it.
     bool keepPlaybackOnExit_{};
 };
