@@ -18,13 +18,11 @@ class OptionSettings;
 class RhythmTestScene final : public PhantomCore::GameScene
 {
   public:
-    // launchRequest is used only while constructing (its snapshot, the validated session it hands over);
-    // the Scene keeps no share of it.
     explicit RhythmTestScene(std::shared_ptr<GameplayLaunchStore> launchRequest,
                              PhantomCore::AudioPlaybackManager &playback,
                              PhantomCore::ScreenVisual2DManager &screenVisuals,
                              bool debugMode,
-                             const TextCatalog &texts,
+                             TextCatalog &texts,
                              std::unique_ptr<IPlayResult> &pendingResult,
                              // Where the loading screen saves a changed background brightness; tests may omit it.
                              OptionSettings *options = nullptr);
@@ -75,11 +73,10 @@ class RhythmTestScene final : public PhantomCore::GameScene
     std::unique_ptr<GameplayPresenter> view_;
     std::unique_ptr<GameplayPauseMenu> pauseMenu_;
     PhantomCore::ScreenVisual2DManager &visuals_;
-    const TextCatalog &texts_;
+    TextCatalog &texts_;
     GameplayLaunchRequest launch_;
     AudioVolumes appliedVolumes_;
     PhantomCore::ScreenCanvasHandle loadingCanvas_;
-    // loadingCanvas_'s Canvas owns these; Shutdown forgets them before releasing it.
     PhantomCore::Visual2DNode *loadingBackground_{};
     PhantomCore::Visual2DNode *loadingCard_{};
     PhantomCore::Visual2DNode *loadingBarPiece_{};
