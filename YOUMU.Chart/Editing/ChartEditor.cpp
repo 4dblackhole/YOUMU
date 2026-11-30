@@ -1,4 +1,6 @@
 #include "Editing/ChartEditor.h"
+#include "Automation/AutomationCurves.h"
+#include "Automation/EffectCommandKinds.h"
 #include "Automation/EffectValidation.h"
 #include "Parsing/ChartParser.h"
 
@@ -112,33 +114,13 @@ void WriteEffect(std::ostream &out, const EffectCommand &c)
 WritePosition(out, c.position);
 if (c.endPosition) { out << ", Area, "; WritePosition(out, *c.endPosition); }
 out << ", #";
-switch (c.type)
-{
-case EffectCommandType::ScrollSpeed: out << "ScrollSpeed Whole"; break;
-case EffectCommandType::NoteSpeed: out << "ScrollSpeed Separate"; break;
-case EffectCommandType::BusVolume: out << "Volume " << c.target; break;
-case EffectCommandType::ReverbSend: out << "ReverbSend " << c.target; break;
-case EffectCommandType::LowPassCutoff: out << "LowPassCutoff " << c.target; break;
-case EffectCommandType::HighPassCutoff: out << "HighPassCutoff " << c.target; break;
-case EffectCommandType::MeasureLineVisible: out << "MeasureLineVisible"; break;
-case EffectCommandType::SyncopationZone: out << "Syncopation"; break;
-case EffectCommandType::Highlight: out << "Highlight"; break;
-default: throw std::invalid_argument("Unsupported YME effect.");
-}
-if (c.type == EffectCommandType::SyncopationZone || c.type == EffectCommandType::Highlight)
-{
-    out << (c.endValue >= .5 ? " ON" : " OFF");
-    if (!c.excludedDivisions.empty())
-    {
-        out << ", Exclude=";
-        for (std::size_t i = 0; i < c.excludedDivisions.size(); ++i) out << (i ? "|" : "") << c.excludedDivisions[i];
-    }
-}
+const auto &kind = EffectCommandKindFor(c.type);
+kind.WriteCommand(out, c);
+if (!kind.TakesValues())
+    kind.WriteStateOptions(out, c);
 else if (c.endPosition)
 {
-    const auto curve = !c.curveName.empty() ? c.curveName :
-        c.curve == AutomationCurve::Linear ? "Linear" : c.curve == AutomationCurve::Exponential ? "Exponential" :
-        c.curve == AutomationCurve::Harmonic ? "Harmonic" : "";
+    const std::string_view curve = !c.curveName.empty() ? std::string_view{c.curveName} : CurveFor(c.curve).Name();
     if (curve.empty()) throw std::invalid_argument("Area requires a registered or built-in curve.");
     out << ", From=" << Shortest{c.beginValue} << ", To=" << Shortest{c.endValue} << ", Curve=" << curve;
 }
@@ -946,6 +928,131 @@ for (const auto group : {"Speed", "Sounds", "Zone"})
 return out.str();
 }
 
+namespace
+{
+// The files one save touches: the two targets, their staged copies and the backups kept until both are installed.
+struct SavePaths
+{
+    std::filesystem::path pattern, effect, patternTemp, effectTemp, patternBackup, effectBackup;
+};
+
+SavePaths BuildSavePaths(const std::filesystem::path &patternPath, const std::filesystem::path &effectFile)
+{
+SavePaths paths;
+paths.pattern = patternPath;
+paths.effect = (patternPath.parent_path() / effectFile).lexically_normal();
+paths.patternTemp = paths.pattern;
+paths.patternTemp += L".editor.tmp";
+paths.effectTemp = paths.effect;
+paths.effectTemp += L".editor.tmp";
+paths.patternBackup = paths.pattern;
+paths.patternBackup += L".editor.bak";
+paths.effectBackup = paths.effect;
+paths.effectBackup += L".editor.bak";
+const std::array all{paths.pattern, paths.effect, paths.patternTemp, paths.effectTemp, paths.patternBackup,
+                     paths.effectBackup};
+ValidateSavePaths(all);
+return paths;
+}
+
+// The texts must read back as the same documents before any file is touched.
+void VerifyRoundTrip(const std::string &patternText, const std::string &effectText)
+{
+const ChartParser parser;
+const auto parsedPattern = parser.ParsePattern(patternText);
+const auto parsedEffects = parser.ParseEffect(effectText);
+const bool reparsed = parsedPattern.Succeeded() && parsedEffects.Succeeded();
+if (!reparsed || ChartEditor::WritePattern(parsedPattern.document) != patternText ||
+    ChartEditor::WriteEffects(parsedEffects.document) != effectText)
+    throw std::runtime_error("Serialized chart failed validation; originals were not modified.");
+}
+
+// Stages and installs both files. Dropped before Commit, it undoes what it did: removes the installed files,
+// puts the backups back and deletes the staged copies, in that order.
+class SaveTransaction final
+{
+  public:
+    explicit SaveTransaction(const SavePaths &paths) noexcept : paths_(paths) {}
+    ~SaveTransaction()
+    {
+        if (!committed_)
+            RollBack();
+    }
+    SaveTransaction(const SaveTransaction &) = delete;
+    SaveTransaction &operator=(const SaveTransaction &) = delete;
+
+    void Stage(const std::string &patternText, const std::string &effectText) const
+    {
+        WriteFile(paths_.patternTemp, patternText);
+        WriteFile(paths_.effectTemp, effectText);
+    }
+    void Install()
+    {
+        if (std::filesystem::exists(paths_.pattern))
+        {
+            std::filesystem::rename(paths_.pattern, paths_.patternBackup);
+            backedPattern_ = true;
+        }
+        if (std::filesystem::exists(paths_.effect))
+        {
+            std::filesystem::rename(paths_.effect, paths_.effectBackup);
+            backedEffect_ = true;
+        }
+        std::filesystem::rename(paths_.patternTemp, paths_.pattern);
+        installedPattern_ = true;
+        std::filesystem::rename(paths_.effectTemp, paths_.effect);
+        installedEffect_ = true;
+    }
+    // Both files are in place: the backups are no longer needed.
+    void Commit() noexcept
+    {
+        committed_ = true;
+        std::error_code ignored;
+        if (backedPattern_)
+            std::filesystem::remove(paths_.patternBackup, ignored);
+        if (backedEffect_)
+            std::filesystem::remove(paths_.effectBackup, ignored);
+    }
+
+  private:
+    void RollBack() const noexcept
+    {
+        std::error_code ignored;
+        if (installedPattern_)
+            std::filesystem::remove(paths_.pattern, ignored);
+        if (installedEffect_)
+            std::filesystem::remove(paths_.effect, ignored);
+        if (backedPattern_)
+            std::filesystem::rename(paths_.patternBackup, paths_.pattern, ignored);
+        if (backedEffect_)
+            std::filesystem::rename(paths_.effectBackup, paths_.effect, ignored);
+        std::filesystem::remove(paths_.patternTemp, ignored);
+        std::filesystem::remove(paths_.effectTemp, ignored);
+    }
+
+    const SavePaths &paths_; // Borrowed from InstallFiles, whose paths outlive the transaction.
+    bool backedPattern_{}, backedEffect_{}, installedPattern_{}, installedEffect_{};
+    bool committed_{};
+};
+
+void InstallFiles(const SavePaths &paths, const std::string &patternText, const std::string &effectText)
+{
+if (!paths.effect.parent_path().empty()) std::filesystem::create_directories(paths.effect.parent_path());
+
+// Stage both files first and retain recoverable backups if any replace
+// fails. Existing backups are never overwritten.
+for (const auto &path : {paths.patternTemp, paths.effectTemp, paths.patternBackup, paths.effectBackup})
+    if (std::filesystem::exists(path))
+        throw std::runtime_error("Editor recovery files exist; recover/remove them before saving.");
+SaveTransaction transaction(paths);
+// Staging can fail after creating either temporary file. It belongs to
+// the same rollback boundary as installing the two completed files.
+transaction.Stage(patternText, effectText);
+transaction.Install();
+transaction.Commit();
+}
+} // namespace
+
 void ChartEditor::Save()
 {
 if (pattern_.sourcePath.empty())
@@ -953,79 +1060,15 @@ if (pattern_.sourcePath.empty())
 auto savedPattern = Pattern();
 if (savedPattern.effectFile.empty())
     savedPattern.effectFile = pattern_.sourcePath.stem().wstring() + L".yme";
-auto effectPath = (pattern_.sourcePath.parent_path() / savedPattern.effectFile).lexically_normal();
-auto patternTemp = pattern_.sourcePath;
-patternTemp += L".editor.tmp";
-auto effectTemp = effectPath;
-effectTemp += L".editor.tmp";
-auto patternBackup = pattern_.sourcePath;
-patternBackup += L".editor.bak";
-auto effectBackup = effectPath;
-effectBackup += L".editor.bak";
-const std::array savePaths{pattern_.sourcePath, effectPath, patternTemp, effectTemp, patternBackup, effectBackup};
-ValidateSavePaths(savePaths);
+auto paths = BuildSavePaths(pattern_.sourcePath, savedPattern.effectFile);
 const std::string patternText = WritePattern(savedPattern);
 const std::string effectText = WriteEffects(Effects());
-const ChartParser parser;
-const auto parsedPattern = parser.ParsePattern(patternText);
-const auto parsedEffects = parser.ParseEffect(effectText);
-const bool reparsed = parsedPattern.Succeeded() && parsedEffects.Succeeded();
-if (!reparsed || WritePattern(parsedPattern.document) != patternText ||
-    WriteEffects(parsedEffects.document) != effectText)
-    throw std::runtime_error("Serialized chart failed validation; originals were not modified.");
+VerifyRoundTrip(patternText, effectText);
 auto historyPaths = PrepareSavedHistoryPaths(savedPattern.effectFile);
-if (!effectPath.parent_path().empty()) std::filesystem::create_directories(effectPath.parent_path());
-
-// Stage both files first and retain recoverable backups if any replace
-// fails. Existing backups are never overwritten.
-for (const auto &path : {patternTemp, effectTemp, patternBackup, effectBackup})
-    if (std::filesystem::exists(path))
-        throw std::runtime_error("Editor recovery files exist; recover/remove them before saving.");
-bool backedPattern = false, backedEffect = false, installedPattern = false, installedEffect = false;
-try
-{
-    // Staging can fail after creating either temporary file. It belongs to
-    // the same rollback boundary as installing the two completed files.
-    WriteFile(patternTemp, patternText);
-    WriteFile(effectTemp, effectText);
-    if (std::filesystem::exists(pattern_.sourcePath))
-    {
-        std::filesystem::rename(pattern_.sourcePath, patternBackup);
-        backedPattern = true;
-    }
-    if (std::filesystem::exists(effectPath))
-    {
-        std::filesystem::rename(effectPath, effectBackup);
-        backedEffect = true;
-    }
-    std::filesystem::rename(patternTemp, pattern_.sourcePath);
-    installedPattern = true;
-    std::filesystem::rename(effectTemp, effectPath);
-    installedEffect = true;
-}
-catch (...)
-{
-    std::error_code ignored;
-    if (installedPattern)
-        std::filesystem::remove(pattern_.sourcePath, ignored);
-    if (installedEffect)
-        std::filesystem::remove(effectPath, ignored);
-    if (backedPattern)
-        std::filesystem::rename(patternBackup, pattern_.sourcePath, ignored);
-    if (backedEffect)
-        std::filesystem::rename(effectBackup, effectPath, ignored);
-    std::filesystem::remove(patternTemp, ignored);
-    std::filesystem::remove(effectTemp, ignored);
-    throw;
-}
-std::error_code ignored;
-if (backedPattern)
-    std::filesystem::remove(patternBackup, ignored);
-if (backedEffect)
-    std::filesystem::remove(effectBackup, ignored);
+InstallFiles(paths, patternText, effectText);
 // Publication cannot allocate after the on-disk transaction has committed.
 pattern_.effectFile.swap(savedPattern.effectFile);
-effects_.sourcePath.swap(effectPath);
+effects_.sourcePath.swap(paths.effect);
 for (auto &[target, value] : historyPaths)
     target->swap(value);
 dirty_ = false;

@@ -1,4 +1,5 @@
 #include "Automation/InterpolationExpression.h"
+#include "Automation/AutomationCurves.h"
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -9,20 +10,16 @@
 void ResolveInterpolation(EffectCommand &command, const CompiledInterpolations &expressions)
 {
 command.interpolation.reset();
-if (command.curveName == "Linear")
-    command.curve = AutomationCurve::Linear;
-else if (command.curveName == "Exponential")
-    command.curve = AutomationCurve::Exponential;
-else if (command.curveName == "Harmonic")
-    command.curve = AutomationCurve::Harmonic;
-else
+if (const auto builtIn = BuiltInCurveNamed(command.curveName))
 {
-    const auto definition = expressions.find(command.curveName);
-    if (definition == expressions.end())
-        throw std::invalid_argument("Undefined interpolation function.");
-    command.curve = AutomationCurve::Expression;
-    command.interpolation = definition->second;
+    command.curve = *builtIn;
+    return;
 }
+const auto definition = expressions.find(command.curveName);
+if (definition == expressions.end())
+    throw std::invalid_argument("Undefined interpolation function.");
+command.curve = AutomationCurve::Expression;
+command.interpolation = definition->second;
 }
 namespace
 {
@@ -250,24 +247,7 @@ for (const auto instruction : code_)
 }
 return stack[0];
 }
-double EvaluateInterpolation(const EffectCommand &c, double u)
+double EvaluateInterpolation(const EffectCommand &command, double progress)
 {
-u = std::clamp(u, 0.0, 1.0);
-switch (c.curve)
-{
-case AutomationCurve::Step:
-    return u >= 1 ? c.endValue : c.beginValue;
-case AutomationCurve::Smoothstep:
-    return std::lerp(c.beginValue, c.endValue, u * u * (3 - 2 * u));
-case AutomationCurve::Exponential:
-    return std::pow(c.beginValue, 1 - u) * std::pow(c.endValue, u);
-case AutomationCurve::Harmonic:
-    return c.beginValue * c.endValue / ((1 - u) * c.endValue + u * c.beginValue);
-case AutomationCurve::Expression:
-    if (!c.interpolation)
-        throw std::invalid_argument("Unresolved interpolation function.");
-    return c.interpolation->Evaluate(u, c.beginValue, c.endValue);
-default:
-    return std::lerp(c.beginValue, c.endValue, u);
-}
+return CurveFor(command.curve).Evaluate(command, std::clamp(progress, 0.0, 1.0));
 }

@@ -1,3 +1,5 @@
+#include "Automation/AutomationCurves.h"
+#include "Automation/EffectCommandKinds.h"
 #include "Automation/EffectValidation.h"
 #include "Automation/InterpolationExpression.h"
 #include "Parsing/Submodules/ParserSupport.h"
@@ -16,27 +18,6 @@ return position;
 [[nodiscard]] bool IsScrollSpeedTarget(std::string_view target)
 {
 return target == "Whole" || target == "Separate";
-}
-[[nodiscard]] bool IsAudioBusCommand(EffectCommandType type)
-{
-switch (type)
-{
-case EffectCommandType::BusVolume:
-case EffectCommandType::ReverbSend:
-case EffectCommandType::LowPassCutoff:
-case EffectCommandType::HighPassCutoff:
-    return true;
-default:
-    return false;
-}
-}
-[[nodiscard]] bool IsHitSoundBus(std::string_view target)
-{
-return target == "HitSound" || target == "TickSound" || target == "UserInputFeedback";
-}
-[[nodiscard]] bool IsAudioBus(std::string_view target)
-{
-return target == "Music" || IsHitSoundBus(target) || target == "UI";
 }
 // A point takes Value; an area takes From and To.
 [[nodiscard]] bool IsValueOption(std::string_view key, bool area)
@@ -58,10 +39,6 @@ return section == "Speed" || section == "Sounds" || section == "Zone";
 [[nodiscard]] bool IsKnownSection(std::string_view section)
 {
 return section == "Interpolation" || section == "HitSounds" || IsCommandSection(section);
-}
-[[nodiscard]] bool IsBuiltInCurveName(std::string_view name)
-{
-return name == "Linear" || name == "Exponential" || name == "Harmonic";
 }
 void SetCommandKind(EffectCommand &c, std::string_view section, std::string_view commandText)
 {
@@ -106,24 +83,8 @@ if (fields[2] == "Area")
     commandIndex = 5;
 }
 SetCommandKind(c, section, fields[commandIndex]);
-const bool flag = c.type == EffectCommandType::SyncopationZone || c.type == EffectCommandType::Highlight;
-if (flag)
-{
-    if (c.endPosition || (c.target != "ON" && c.target != "OFF"))
-        throw std::invalid_argument("Zone state requires a point and ON/OFF.");
-    c.beginValue = c.endValue = c.target == "ON" ? 1 : 0;
-    c.target.clear();
-}
-else if (IsAudioBusCommand(c.type))
-{
-    if (c.type == EffectCommandType::BusVolume && !IsHitSoundBus(c.target))
-        throw std::invalid_argument("Volume targets hit sounds: HitSound, "
-                                    "TickSound or UserInputFeedback.");
-    if (!IsAudioBus(c.target))
-        throw std::invalid_argument("Unknown audio bus.");
-}
-else if (c.type == EffectCommandType::MeasureLineVisible && !c.target.empty())
-    throw std::invalid_argument("MeasureLineVisible has no target.");
+const auto &kind = EffectCommandKindFor(c.type);
+kind.AcceptParsedTarget(c);
 std::set<std::string> seen;
 for (std::size_t i = commandIndex + 1; i < fields.size(); ++i)
 {
@@ -134,7 +95,7 @@ for (std::size_t i = commandIndex + 1; i < fields.size(); ++i)
     const auto value = Trim(fields[i].substr(equal + 1));
     if (!seen.insert(key).second)
         throw std::invalid_argument("Duplicate effect option.");
-    if (key == "Exclude" && c.type == EffectCommandType::SyncopationZone && c.endValue == 1)
+    if (key == "Exclude" && kind.AcceptsExclude(c))
     {
         for (const auto item : Split(value, '|'))
         {
@@ -146,7 +107,7 @@ for (std::size_t i = commandIndex + 1; i < fields.size(); ++i)
     }
     else if (key == "Curve" && c.endPosition)
         c.curveName = std::string(value);
-    else if (!flag && IsValueOption(key, c.endPosition.has_value()))
+    else if (kind.TakesValues() && IsValueOption(key, c.endPosition.has_value()))
     {
         double number{};
         if (!ParseDouble(value, number) || !std::isfinite(number))
@@ -161,7 +122,7 @@ for (std::size_t i = commandIndex + 1; i < fields.size(); ++i)
     else
         throw std::invalid_argument("Unsupported option for this effect.");
 }
-if (!flag && !HasRequiredValueOptions(seen, c.endPosition.has_value()))
+if (kind.TakesValues() && !HasRequiredValueOptions(seen, c.endPosition.has_value()))
     throw std::invalid_argument("Point requires Value; Area requires From, To and Curve.");
 return c;
 }
@@ -221,7 +182,7 @@ for (const auto &[lineNumber, raw] : EnumerateLines(utf8))
         }
         else if (section == "Interpolation")
         {
-            const bool usableName = !key.empty() && !IsBuiltInCurveName(key);
+            const bool usableName = !key.empty() && !BuiltInCurveNamed(key);
             if (!usableName || value.empty() || !document.interpolations.emplace(std::string(key), std::string(value)).second)
                 throw std::invalid_argument("An interpolation requires a unique "
                                             "non-reserved name and expression.");
