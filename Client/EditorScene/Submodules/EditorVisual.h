@@ -35,6 +35,8 @@ class EditorVisual final : public PhantomCore::Visual2DComponent
     }
   private:
     std::vector<PhantomCore::DrawPacket> packets_;
+    // Shared with the last batch packet in packets_ (DrawPacket::rectangles is a shared handle). It is filled
+    // only until Finish or the next AddPacket; the renderer copies the handle when it appends the packets.
     std::shared_ptr<std::vector<PhantomCore::RectanglePrimitive>> pendingRectangles_;
 };
 struct Control

@@ -49,9 +49,11 @@ class EditorTabBase : public IEditorTab
     [[nodiscard]] float ContentRight() const noexcept { return view_.ContentRight(); }
     [[nodiscard]] PhantomCore::Rect PanelBody() const noexcept { return view_.PanelBody(); }
 
+    // The view owns this tab (EditorView::tabs_), so it outlives it; the view's own references to the
+    // workspace and texts outlive the view (EditorView).
     EditorView &view_;
     EditorWorkspace &state_;
     TextCatalog &texts_;
-    // The view's current frame; it changes with the window size.
+    // The view's current frame (a member of the view); it changes with the window size.
     const editor_layout::Frame &frame_;
 };
