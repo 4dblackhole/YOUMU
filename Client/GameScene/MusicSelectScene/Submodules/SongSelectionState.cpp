@@ -189,6 +189,16 @@ void SongSelectionState::SelectPattern(std::size_t index)
     ClearLaunchError();
 }
 
+void SongSelectionState::ClampSelection() noexcept
+{
+    if (visibleSongIndices_.empty())
+        return;
+    focusedSongPosition_ = std::min(focusedSongPosition_, visibleSongIndices_.size() - 1);
+    const auto &patterns = catalog_.songs[visibleSongIndices_[focusedSongPosition_]].patterns;
+    if (!patterns.empty())
+        selectedPatternIndex_ = std::min(selectedPatternIndex_, patterns.size() - 1);
+}
+
 std::size_t SongSelectionState::VisiblePatternCount(std::size_t catalogIndex) const noexcept
 {
     if (catalogIndex >= catalog_.songs.size()) return 0;

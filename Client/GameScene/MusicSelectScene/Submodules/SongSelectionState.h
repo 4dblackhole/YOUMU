@@ -57,6 +57,8 @@ class SongSelectionState final
     void MoveDifficultyFocus(const int delta);
     void SelectVisibleSong(const std::size_t visiblePosition);
     void SelectPattern(std::size_t index);
+    // Keeps the focus inside the visible songs and the selected chart inside the focused song's charts.
+    void ClampSelection() noexcept;
     void SetLaunchError(LaunchErrorKind kind, std::string detail);
     void ClearLaunchError() noexcept;
     [[nodiscard]] std::vector<std::size_t> VisiblePatternIndices(std::size_t catalogIndex) const;
