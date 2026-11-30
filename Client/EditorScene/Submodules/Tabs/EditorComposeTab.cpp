@@ -3,6 +3,7 @@
 #include "EditorComposeTab.h"
 #include <algorithm>
 #include <format>
+#include <span>
 #include <sstream>
 using namespace PhantomCore;
 
@@ -13,21 +14,6 @@ using layout::Channel;
 
 namespace
 {
-    struct ChannelInfo
-    {
-        Channel channel;
-        std::wstring_view icon;
-        std::string_view caption;
-    };
-    constexpr std::array Channels{
-        ChannelInfo{Channel::Music, L"volume", "Editor.channelMusic"},
-        ChannelInfo{Channel::Timing, L"clock", "Editor.channelTiming"},
-        ChannelInfo{Channel::ScrollSpeed, L"sliders", "Editor.channelScrollSpeed"},
-        ChannelInfo{Channel::Volume, L"volume", "Editor.channelVolume"},
-        ChannelInfo{Channel::AudioEffects, L"fx", "Editor.channelAudioEffects"},
-        ChannelInfo{Channel::HitSounds, L"drum", "Editor.channelHitSounds"},
-        ChannelInfo{Channel::Zones, L"zones", "Editor.channelZones"},
-    };
     std::wstring PositionLabel(const MusicalTimeline &timeline, double milliseconds)
     {
         const auto whole = std::max(0.0L, timeline.WholeNotesAtTime(Microseconds(milliseconds)));
@@ -127,97 +113,11 @@ void EditorComposeTab::DrawBeatControl()
                true, false);
 }
 
-std::wstring EditorComposeTab::HeadValue(Channel channel) const
+MusicalPosition EditorComposeTab::HeadPosition() const
 {
-    const auto &document = state_.Document();
-    const auto &timeline = document.Timeline();
+    const auto &timeline = state_.Document().Timeline();
     const auto whole = std::max(0.0L, timeline.WholeNotesAtTime(Microseconds(state_.TimeMilliseconds())));
-    const auto position = timeline.PositionAtWholeNotes(
-        Rational{static_cast<std::int64_t>(std::floor(whole * 1024)), 1024});
-    switch (channel)
-    {
-    case Channel::Notes:
-        return std::to_wstring(std::ranges::count_if(document.Pattern().notes,
-                                                     [](const PatternNote &note) { return note.actionType != 2; }));
-    case Channel::Music:
-        return std::format(L"{:g} ms", document.Pattern().patternOffsetMilliseconds);
-    case Channel::Timing:
-    {
-        double bpm = timeline.BaseBpm();
-        std::optional<MusicalPosition> latest;
-        for (const auto &directive : document.Timing())
-        {
-            const bool before = directive.type == TimingDirectiveType::Bpm && directive.position <= position;
-            if (before && (!latest || *latest <= directive.position))
-            {
-                latest = directive.position;
-                bpm = directive.value;
-            }
-        }
-        // Lengths read in quarter notes, as in the Timing panel (4/4, 3/4 ...).
-        return std::format(L"{:g} · {}", bpm, Wide(MeasureLengthText(timeline.MeasureLength(position.measure))));
-    }
-    case Channel::ScrollSpeed:
-        return std::format(L"×{:.2f}", document.EffectValueAt(EffectCommandType::ScrollSpeed, position));
-    case Channel::Volume:
-        return std::format(L"{}%", std::lround(AutomationValueAt(EffectCommandType::BusVolume, "HitSound", 1) * 100));
-    case Channel::AudioEffects:
-    {
-        // Only effects away from their neutral value are listed.
-        std::wstring text;
-        const auto append = [&text](std::wstring part) { text += (text.empty() ? L"" : L" · ") + part; };
-        const double reverb = AutomationValueAt(EffectCommandType::ReverbSend, {}, 0);
-        const double lowPass = AutomationValueAt(EffectCommandType::LowPassCutoff, {}, 20000);
-        const double highPass = AutomationValueAt(EffectCommandType::HighPassCutoff, {}, 20);
-        if (reverb != 0)
-            append(std::format(L"Rev {:.2f}", reverb));
-        if (lowPass != 20000)
-            append(std::format(L"LP {}", std::lround(lowPass)));
-        if (highPass != 20)
-            append(std::format(L"HP {}", std::lround(highPass)));
-        return text.empty() ? L"—" : text;
-    }
-    case Channel::HitSounds:
-    {
-        // The current sound of each key: the latest change at or before the cursor.
-        std::wstring text;
-        for (const auto &choice : state_.Mode().SoundChoices(texts_))
-        {
-            std::string sound = "Def";
-            std::optional<MusicalPosition> latest;
-            for (const auto &change : document.Effects().hitSoundChanges)
-            {
-                const bool applies = change.keyType == choice.keyType && change.position <= position;
-                if (applies && (!latest || *latest <= change.position))
-                {
-                    latest = change.position;
-                    sound = change.soundIndex;
-                }
-            }
-            text += (text.empty() ? L"" : L" · ") + Wide(sound);
-        }
-        return text;
-    }
-    default:
-        return {};
-    }
-}
-
-void EditorComposeTab::DrawChannelHead(Channel channel, std::wstring_view icon, std::wstring name, std::wstring value)
-{
-    const float top = layout::ChannelTop(channel), h = layout::ChannelHeight(channel);
-    const bool open = state_.Panel() == channel;
-    const Rect button{0, top, layout::HeadButtonWidth, h};
-    Box(button, open ? theme::Brand : ui_colors::Rgb(0x1F4C99, .08F));
-    if (open)
-        Box({0, top, 4, h}, theme::Sun);
-    Icon({9, top + (h - 18) * .5F, 18, 18}, icon, open ? White : theme::Brand);
-    // The whole head row, icon and caption alike, opens or closes the channel's panel.
-    Control({0, top, layout::HeadWidth, h}, [this, channel, open] { open ? state_.ClosePanel() : state_.OpenPanel(channel); });
-    Label({layout::HeadButtonWidth + 8, top, layout::HeadWidth - layout::HeadButtonWidth - 70, h}, std::move(name),
-          {13, theme::Ink, TextAlignment::Leading, 700});
-    Label({layout::HeadWidth - 70, top, 60, h}, std::move(value), {14, theme::Brand, TextAlignment::Trailing, 800, true});
-    Box({0, top + h - 1, layout::HeadWidth, 1}, theme::Rule);
+    return timeline.PositionAtWholeNotes(Rational{static_cast<std::int64_t>(std::floor(whole * 1024)), 1024});
 }
 
 void EditorComposeTab::DrawHeads()
@@ -247,7 +147,7 @@ void EditorComposeTab::DrawHeads()
     Control({layout::HeadButtonWidth, laneTop, layout::HeadWidth - layout::HeadButtonWidth, 40}, toggleNotes);
     const float left = layout::HeadButtonWidth + 8, right = layout::HeadWidth - 10;
     Label({left, laneTop + 10, 80, 20}, std::wstring(texts_.Get("Editor.channelNotes")), {14, White, TextAlignment::Leading, 700});
-    Label({right - 60, laneTop + 10, 60, 20}, HeadValue(Channel::Notes), {14, theme::Sun, TextAlignment::Trailing, 800, true});
+    Label({right - 60, laneTop + 10, 60, 20}, notes_.HeadValue({}), {14, theme::Sun, TextAlignment::Trailing, 800, true});
     Label({left, laneTop + 78, 100, 16}, std::wstring(Texts().realtimeZoom), {12, {1, 1, 1, .62F}, TextAlignment::Leading, 700});
     const float controlTop = laneTop + laneHeight - 14 - 28;
     const Rect narrower{left, controlTop, 30, 28}, wider{right - 30, controlTop, 30, 28};
@@ -260,33 +160,10 @@ void EditorComposeTab::DrawHeads()
     Control(narrower, [this] { StepSpacing(-1); });
     Control(wider, [this] { StepSpacing(1); });
 
-    for (const auto &info : Channels)
-        DrawChannelHead(info.channel, info.icon, std::wstring(texts_.Get(info.caption)), HeadValue(info.channel));
-    DrawZoneHeads();
-}
-
-void EditorComposeTab::DrawZoneHeads()
-{
-    // Zones carries three rows in its head: Syncopation, Highlight and bar lines with their current state.
-    constexpr float top = layout::ChannelTop(Channel::Zones), h = layout::ChannelHeight(Channel::Zones);
-    Box({layout::HeadButtonWidth + 1, top, layout::HeadWidth - layout::HeadButtonWidth - 2, h - 1}, ui_colors::Rgb(0xF5F9FE));
-    const std::array<std::tuple<std::string_view, EffectCommandType, Color>, 3> rows{
-        std::tuple{std::string_view{"Editor.zoneSyncopation"}, EffectCommandType::SyncopationZone, ui_colors::Rgb(0xA640E6)},
-        std::tuple{std::string_view{"Editor.zoneHighlight"}, EffectCommandType::Highlight, ui_colors::Rgb(0xF29A1E)},
-        std::tuple{std::string_view{"Editor.zoneBarLines"}, EffectCommandType::MeasureLineVisible, theme::Brand}};
-    const float rowHeight = 18, first = top + (h - rowHeight * 3) * .5F;
-    for (std::size_t i = 0; i < rows.size(); ++i)
-    {
-        const auto &[key, type, color] = rows[i];
-        const float y = first + rowHeight * static_cast<float>(i);
-        const bool bars = type == EffectCommandType::MeasureLineVisible;
-        const bool on = AutomationValueAt(type, {}, bars ? 1 : 0) >= .5;
-        Box({layout::HeadButtonWidth + 8, y + 3.5F, 3, 11}, color);
-        Label({layout::HeadButtonWidth + 17, y, 90, rowHeight}, std::wstring(texts_.Get(key)),
-              {12, theme::Ink, TextAlignment::Leading, 700});
-        Label({layout::HeadWidth - 50, y, 40, rowHeight}, on ? L"On" : L"Off",
-              {13, theme::Brand, TextAlignment::Trailing, 800, true});
-    }
+    // The lane's head (Notes) is drawn above with its spacing controls; the other channels follow in order.
+    const auto cursor = HeadPosition();
+    for (auto *channel : std::span(channels_).subspan(1))
+        channel->DrawHead(cursor);
 }
 
 void EditorComposeTab::StepSpacing(int direction)
@@ -382,18 +259,9 @@ void EditorComposeTab::DrawPanel()
 {
     if (!state_.Panel())
         return;
-    const auto panel = *state_.Panel();
-    const auto info = std::ranges::find(Channels, panel, &ChannelInfo::channel);
-    DrawPanelHeader(std::wstring(texts_.Get(info == Channels.end() ? "Editor.channelNotes" : info->caption)));
-    const auto body = PanelBody();
-    if (panel == Channel::Notes)
-        state_.Mode().DrawNotePanel(view_, state_, texts_);
-    else if (panel == Channel::Music)
-        DrawMusicPanel(body);
-    else if (panel == Channel::Timing)
-        DrawTimingPanel(body);
-    else
-        DrawEffectPanel(body, panel);
+    auto &channel = *channels_[static_cast<std::size_t>(*state_.Panel())];
+    DrawPanelHeader(std::wstring(texts_.Get(channel.CaptionKey())));
+    channel.DrawPanel(PanelBody());
 }
 
 void EditorComposeTab::UpdateKeys(const InputState &input)

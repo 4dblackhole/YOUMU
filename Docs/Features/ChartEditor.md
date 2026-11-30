@@ -161,10 +161,13 @@ offset은 적용하지 않습니다. offset이 놓는 위치는 플레이 화면
 `Submodules/EditorWorkspace`는 문서와 모드의 수명 및 공통 편집 상태를,
 `EditorView`는 즉시 모드 화면 구성과 입력 사각형, 탭 배열을, `EditorShellView`는 탭 바와 아래 띠를,
 `EditorCurvesDialog`는 곡선 편집 창을, `EditorFindDialog`는 찾기·바꾸기 창을 맡습니다.
-탭 본문은 `Submodules/Tabs`의 `IEditorTab` 구현이 탭마다 따로 맡습니다. `EditorComposeTab`은 도구 줄·레인 머리·채널 머리를,
-`EditorComposeChannels`는 채널 그림·잘린 구간·구간 선택을, `EditorComposePanels`는 편집 패널을,
+탭 본문은 `Submodules/Tabs`의 `IEditorTab` 구현이 탭마다 따로 맡습니다. `EditorComposeTab`은 도구 줄·레인 머리·채널 순서를,
+`EditorComposeChannels`는 채널 줄 돌기·잘린 구간·구간 선택을 맡습니다. Compose 채널마다 `Tabs/Channels`의 `IComposeChannel`
+구현(`NotesChannel`·`MusicChannel`·`TimingChannel`, 효과 목록 패널을 함께 쓰는 `EffectChannel`의 `ScrollSpeed`·`Volume`·`AudioEffects`·
+`HitSounds`·`Zones`)이 머리 값·채널 줄·편집 패널을 맡고, `ComposeChannel`이 채널들의 공통 그리기를 묶습니다.
 `EditorAudioTab`(`EditorAudioSelection`·`EditorAudioControls`)은 Audio 탭을, `EditorMetadataTab`은 모드의 Metadata 그리기를 맡습니다.
-`EditorTabBase`는 탭이 쓰는 Workspace·문구와 View의 그리기 전달을 묶습니다. 새 탭은 `IEditorTab`을 구현하고
+`EditorTabDrawing`은 탭과 그 부분이 쓰는 Workspace·문구와 View의 그리기 전달을 묶고, `EditorTabBase`가 이를 탭 계약과 잇습니다.
+새 탭은 `IEditorTab`을 구현하고
 `EditorTab`과 View의 탭 배열에 한 칸을 더합니다. 패턴 일치와 바꾼 패턴 계산은 화면과 분리된 `EditorFindReplace`가 맡습니다.
 `EditorTextFields`는 화면 위 Windows 입력칸의 풀과 확정/취소를 소유합니다.
 `EditorInput`은 공통 입력을 연결하고 남은 키·휠·포인터를 현재 탭에 넘기며, 모드별 좌표 해석은 모드 객체에 위임합니다.
@@ -314,7 +317,8 @@ EditorScene
     EditorPlayback              revision별 Clip/cue, DSP 기준 재생/seek/정지
   EditorView                    즉시 모드 화면 구성(탭 바·아래 띠·곡선 창·찾기 창)과 탭 배열
     IEditorTab                  탭 본문의 그리기·입력 계약(EditorTab 순서로 하나씩)
-      Tabs/EditorComposeTab     도구 줄·채널 머리·Compose 채널·편집 패널
+      Tabs/EditorComposeTab     도구 줄·레인 머리·채널 순서
+        IComposeChannel         채널마다 머리 값·채널 줄·편집 패널(Tabs/Channels)
       Tabs/EditorAudioTab       파형·스펙트럼·선택 영역
       Tabs/EditorMetadataTab    모드의 Metadata 그리기
     EditorMenuBar               Canvas 상단 파일/편집 메뉴와 입력 점유 상태
