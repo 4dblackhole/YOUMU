@@ -55,8 +55,8 @@ class OsuImportPanel final
     PhantomCore::Visual2DNode *overlay_{}, *panel_{}, *title_{}, *folder_{}, *list_{}, *status_{};
     PhantomCore::Visual2DNode *import_{}, *cancel_{}, *previous_{}, *next_{};
     PhantomCore::Visual2DNode *barTrack_{}, *barFill_{}, *count_{};
-    OsuImportProgress shownProgress_;
-    bool progress_{};
+    // The running step shown instead of the list, or none while the list (or nothing) is shown.
+    std::optional<OsuImportProgress> progress_;
     bool cancelRequested_{};
     std::vector<std::pair<PhantomCore::NodeId, std::size_t>> rowIds_, checkIds_;
     std::vector<OsuImportDifficulty> difficulties_;
