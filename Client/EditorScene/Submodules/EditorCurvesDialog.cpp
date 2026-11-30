@@ -179,11 +179,12 @@ void EditorView::DrawCurvesDialog()
     {
         // A rename takes effect on Enter or leaving the field; the expression is checked as it is typed.
         InputField(nameField, std::wstring(texts_.Get("Editor.curveName")), Wide(curves_->selected),
-                   [this](const std::string &typed) { RenameCurve(typed); });
+                   [this](const std::string &typed) { return RenameCurve(typed); });
         InputField(expressionField, std::wstring(texts_.Get("Editor.curveExpression")), Wide(expression),
-                   [this](const std::string &typed) {
+                   [this](const std::string &typed) -> std::optional<std::string> {
                        curves_->table[curves_->selected] = typed;
                        state_.RequestRebuild();
+                       return std::nullopt;
                    },
                    false, true,
                    [this](const std::string &typed) {
@@ -279,12 +280,12 @@ void EditorView::DrawCurvesDialog()
            [this] { ApplyCurves(); }, true);
 }
 
-void EditorView::RenameCurve(const std::string &name)
+std::optional<std::string> EditorView::RenameCurve(const std::string &name)
 {
     if (name == curves_->selected)
-        return;
+        return std::nullopt;
     if (curves_->table.contains(name) || std::ranges::find(BuiltIns, name) != BuiltIns.end())
-        throw std::invalid_argument("A curve with this name already exists.");
+        return "A curve with this name already exists.";
     auto curve = curves_->table.extract(curves_->selected);
     curve.key() = name;
     curves_->table.insert(std::move(curve));
@@ -296,4 +297,5 @@ void EditorView::RenameCurve(const std::string &name)
     }
     curves_->selected = name;
     state_.RequestRebuild();
+    return std::nullopt;
 }

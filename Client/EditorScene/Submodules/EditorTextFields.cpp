@@ -12,7 +12,7 @@ void EditorTextFields::Begin() noexcept
 }
 
 void EditorTextFields::Declare(const std::string &key, TextInputBounds screen, std::uint32_t fontPixels,
-                               const std::wstring &text, Commit commit, bool number, Commit typing)
+                               const std::wstring &text, Commit commit, bool number, Typing typing)
 {
     if (!window_)
         return;
@@ -57,14 +57,16 @@ std::optional<std::string> EditorTextFields::CommitField(Field &field)
     if (!field.edited || field.typed == field.shown)
         return std::nullopt;
     field.edited = false;
+    // Keep rejected text in the editor so it can be corrected.
     try
     {
-        field.commit(editor_ui::Utf8(field.typed));
-        return std::nullopt;
+        auto rejected = field.commit(editor_ui::Utf8(field.typed));
+        field.edited = rejected.has_value();
+        return rejected;
     }
     catch (const std::exception &error)
     {
-        // Keep the rejected text in the editor so it can be corrected.
+        // The edits a commit submits to IEditorContext still reject by throwing.
         field.edited = true;
         return error.what();
     }

@@ -3,6 +3,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 
 // Inline single-line editors for the chart editor's fields. The view declares each
@@ -15,15 +16,17 @@ class EditorTextFields final
   public:
     // A field keeps its callbacks until the next build declares it again, so they run in a later Update.
     // What they capture must outlive that: the view, the workspace and its forms, the mode, the texts.
-    using Commit = std::function<void(const std::string &)>;
+    // A commit returns why it rejects the text (a typo, a value out of range), or nothing when it takes it.
+    using Commit = std::function<std::optional<std::string>(const std::string &)>;
+    using Typing = std::function<void(const std::string &)>;
     void Initialize(PhantomCore::IWindowControl *window) noexcept { window_ = window; }
     void Begin() noexcept;
     // `screen` is in window pixels; `text` is the document's current value. `typing`, when given,
     // receives the text after every change, before the commit.
     void Declare(const std::string &key, PhantomCore::TextInputBounds screen, std::uint32_t fontPixels,
-                 const std::wstring &text, Commit commit, bool number, Commit typing = {});
+                 const std::wstring &text, Commit commit, bool number, Typing typing = {});
     void End() noexcept;
-    // Polls the editors; a commit that throws leaves the field's text for correction.
+    // Polls the editors; a rejected commit leaves the field's text for correction.
     // Returns the error of a rejected commit, if any.
     [[nodiscard]] std::optional<std::string> Update();
     [[nodiscard]] bool Editing() const noexcept;
@@ -38,7 +41,8 @@ class EditorTextFields final
     {
         std::unique_ptr<PhantomCore::ITextInput> input;
         std::wstring shown, typed;
-        Commit commit, typing;
+        Commit commit;
+        Typing typing;
         bool declared{}, focused{}, edited{};
     };
     std::optional<std::string> CommitField(Field &);

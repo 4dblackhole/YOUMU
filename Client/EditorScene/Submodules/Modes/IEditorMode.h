@@ -53,9 +53,11 @@ class IEditorModeCanvas
         Image(r, image, tint);
     }
     virtual void Button(PhantomCore::Rect, std::wstring, std::function<void()>, bool selected = false) = 0;
-    // A labelled single-line field; `commit` receives the typed text (UTF-8) and may throw to reject it.
-    virtual void TextField(PhantomCore::Rect r, std::wstring label, std::wstring text,
-                           std::function<void(const std::string &)> commit, bool number = false)
+    // A labelled single-line field; `commit` receives the typed text (UTF-8) and returns why it rejects it,
+    // or nothing when it takes it. The view shows a rejection in the status line and keeps the text.
+    using FieldCommit = std::function<std::optional<std::string>(const std::string &)>;
+    virtual void TextField(PhantomCore::Rect r, std::wstring label, std::wstring text, FieldCommit commit,
+                           bool number = false)
     {
         // Without inline editors the caption sits above and the value reads as a button.
         static_cast<void>(number);
