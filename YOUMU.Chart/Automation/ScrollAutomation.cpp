@@ -37,7 +37,7 @@ for (std::size_t i = 0; i < track.size(); ++i)
     if (next > holdBegin)
     {
         const double value = c.command.endValue;
-        Piece p{holdBegin, next, cumulative_, value, value, value};
+        const Piece p{holdBegin, next, cumulative_, value, value, value};
         pieces_.push_back(p);
         cumulative_ += Integral(p, 1);
         minimum_ = std::min(minimum_, value);
@@ -58,9 +58,9 @@ const auto value = [&c](long double time) {
     return v;
 };
 const long double mid = (begin + end) / 2;
-Piece p{begin, end, cumulative_, value(begin), value(mid), value(end)};
-Piece left{begin, mid, 0, p.first, value((begin + mid) / 2), p.middle};
-Piece right{mid, end, 0, p.middle, value((mid + end) / 2), p.last};
+const Piece p{begin, end, cumulative_, value(begin), value(mid), value(end)};
+const Piece left{begin, mid, 0, p.first, value((begin + mid) / 2), p.middle};
+const Piece right{mid, end, 0, p.middle, value((mid + end) / 2), p.last};
 const long double error = std::abs(Integral(p, 1) - Integral(left, 1) - Integral(right, 1));
 if (error > .001L && depth < 20)
 {

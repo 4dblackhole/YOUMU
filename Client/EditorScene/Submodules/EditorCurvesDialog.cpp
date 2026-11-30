@@ -163,7 +163,7 @@ void EditorView::DrawCurvesDialog()
     const auto builtIn = std::ranges::find(BuiltIns, curves_.selected);
     const bool readOnly = builtIn != BuiltIns.end();
     const auto entry = curves_.table.find(curves_.selected);
-    std::string expression = readOnly ? std::string(BuiltInFormulas[static_cast<std::size_t>(builtIn - BuiltIns.begin())])
+    const std::string expression = readOnly ? std::string(BuiltInFormulas[static_cast<std::size_t>(builtIn - BuiltIns.begin())])
                              : entry != curves_.table.end() ? entry->second
                                                             : std::string{};
     float top = listTop;
