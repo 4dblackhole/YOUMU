@@ -157,7 +157,7 @@ namespace
                "\r\n; RenderRateOverrideHz: 0 off, or 10 to 5000 used in place of the display refresh rate by"
                " [Display] RenderRate. Default 0."
                "\r\nRenderRateOverrideHz=" +
-               std::to_string(values.renderRateOverrideHz) + "\r\n";
+               std::to_string(values.renderRateOverrideHz.value_or(0)) + "\r\n";
     }
 
     std::optional<std::string_view> RenderRateName(const RenderRateMode mode)
@@ -402,9 +402,10 @@ namespace
             return "The Rewind measure count must be 1..65535.";
         if (auto problem = ValidateGraphicsSwitches(values.graphics))
             return problem;
-        const bool overrideInRange = values.renderRateOverrideHz >= MinRenderRateOverrideHz &&
-                                     values.renderRateOverrideHz <= MaxRenderRateOverrideHz;
-        if (values.renderRateOverrideHz != 0 && !overrideInRange)
+        const auto overrideHz = values.renderRateOverrideHz;
+        const bool overrideInRange =
+            !overrideHz || (*overrideHz >= MinRenderRateOverrideHz && *overrideHz <= MaxRenderRateOverrideHz);
+        if (!overrideInRange)
             return "RenderRateOverrideHz must be 0 or 10..5000.";
         if (!OutputName(values.audioOutput))
             return "Invalid audio output option.";
@@ -580,7 +581,14 @@ namespace
         if (key == "DeviceRemovedData")
             return ReadFlag(values.deviceRemovedData, value, "DeviceRemovedData");
         if (key == "RenderRateOverrideHz")
-            return ReadInto(values.renderRateOverrideHz, value);
+        {
+            // The file writes 0 for no override.
+            std::uint32_t hz{};
+            if (auto problem = ReadInto(hz, value))
+                return problem;
+            values.renderRateOverrideHz = hz == 0 ? std::nullopt : std::optional{hz};
+            return std::nullopt;
+        }
         return ReadGraphicsSwitch(values.graphics, key, value);
     }
 
