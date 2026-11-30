@@ -13,6 +13,8 @@
 class EditorTextFields final
 {
   public:
+    // A field keeps its callbacks until the next build declares it again, so they run in a later Update.
+    // What they capture must outlive that: the view, the workspace and its forms, the mode, the texts.
     using Commit = std::function<void(const std::string &)>;
     void Initialize(PhantomCore::IWindowControl *window) noexcept { window_ = window; }
     void Begin() noexcept;
@@ -40,6 +42,7 @@ class EditorTextFields final
         bool declared{}, focused{}, edited{};
     };
     std::optional<std::string> CommitField(Field &);
+    // The engine's window, which outlives the scene; Shutdown clears it with the fields.
     PhantomCore::IWindowControl *window_{};
     std::map<std::string, Field, std::less<>> fields_;
 };

@@ -154,13 +154,17 @@ class EditorView final : public IEditorModeCanvas
     void ConfirmLeave();
     bool UpdateAlert(const PhantomCore::InputState &input);
 
+    // The game owns the screen manager and the texts, which outlive every scene.
     PhantomCore::ScreenVisual2DManager &visuals;
+    // EditorScene declares its workspace before this view, so the workspace is destroyed after it.
     EditorWorkspace &state_;
     TextCatalog &texts_;
     // One page per EditorTab, in tab bar order.
     std::array<std::unique_ptr<IEditorTab>, EditorTabCount> tabs_;
     std::uint64_t textRevision_{};
+    // Declared after tabs_: the canvas, whose nodes call back into the tabs, is destroyed first.
     PhantomCore::ScreenCanvasHandle canvas;
+    // The nodes and the visual below are owned by `canvas`; Shutdown clears them together with resetting it.
     PhantomCore::Visual2DNode *node{};
     PhantomCore::Visual2DNode *divisionSliderNode_{};
     PhantomCore::Visual2DNode *timelineSliderNode_{};
