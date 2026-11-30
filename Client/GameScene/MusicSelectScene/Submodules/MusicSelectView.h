@@ -108,6 +108,14 @@ class MusicSelectView final
     void UpdateLetterbox(PhantomCore::Size canvasSize, const song_select::SongSelectFrame &frame);
     void UpdateSheetLayout(const song_select::SongSelectFrame &frame);
     void RefreshSearchPresentation();
+    // The parts of RefreshSelectionPresentation (SongSelectPanels.cpp): the Go error bubble, the song half and
+    // the chart half of the details, and the stat cells.
+    void PresentLaunchError();
+    void ClearSongPresentation();
+    void ClearPatternPresentation();
+    void PresentSong(const SongCatalogEntry &song);
+    void PresentPattern(const SongCatalogPattern &selected);
+    void PresentStats(const SongCatalogPattern &selected);
     [[nodiscard]] PhantomCore::PointerInput CanvasPointerInput(const PhantomCore::InputState &input);
     void ProcessPointer(const PhantomCore::InputState &input);
     bool ProcessAlert(const PhantomCore::InputState &input);
