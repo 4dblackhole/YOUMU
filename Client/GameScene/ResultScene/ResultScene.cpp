@@ -110,15 +110,16 @@ void ResultScene::UpdateRecordStatus()
         return;
     auto &text = *recordStatus_->GetComponent<TextVisualComponent>();
     const bool saving = recordWrite_.valid();
-    auto status = std::wstring(texts_.Get(saving ? "Records.saving"
-                                          : recordError_.empty() ? "Records.saved" : "Records.saveError"));
+    // Compared as a view, so an unchanged line costs no string each frame.
+    const auto status = texts_.Get(saving ? "Records.saving"
+                                   : recordError_.empty() ? "Records.saved" : "Records.saveError");
     if (text.Text() == status)
         return;
     // Saved is green, a failed save red; the result itself stays on screen.
     text.SetTextColor(saving ? ui_colors::theme::Caption
                       : recordError_.empty() ? ui_colors::theme::Ok : ui_colors::theme::Danger);
     text.SetFont(ui_fonts::Text(status));
-    text.SetText(std::move(status));
+    text.SetText(std::wstring(status));
 }
 void ResultScene::UpdateRecordAlert(const InputState &input)
 {
