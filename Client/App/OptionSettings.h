@@ -106,7 +106,7 @@ class OptionSettings final
     [[nodiscard]] bool Save(const OptionValues &values, std::string &error);
 
   private:
-    void KeepUnreadFile() noexcept;
+    void KeepUnreadFile() const noexcept;
 
     std::filesystem::path path_;
     OptionValues values_;

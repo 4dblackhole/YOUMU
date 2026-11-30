@@ -40,7 +40,7 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
 
   private:
     std::unique_ptr<PhantomCore::GameScene> CreateResultScene();
-    void RestoreSavedAudioDriver(PhantomCore::AudioSystem &audio);
+    void RestoreSavedAudioDriver(PhantomCore::AudioSystem &audio) const;
     void SaveDraggedWindowPosition();
     void RecordDiagnostics(const PhantomCore::UpdateContext &context, bool measured);
     void FailOnceForTest(const PhantomCore::UpdateContext &context);
@@ -50,10 +50,10 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     // DeviceRemovedData=1 chose the device removed data instead (the two are not used together).
     [[nodiscard]] bool GpuCrashDumps() const noexcept;
 
-    bool smokeTest_{};
+    const bool smokeTest_{};
     bool showPerformanceOverlay_{};
-    bool rhythmDebugMode_{};
-    std::string initialSceneId_;
+    const bool rhythmDebugMode_{};
+    const std::string initialSceneId_;
     std::shared_ptr<GameplayLaunchStore> launchRequest_;
     // The play Scene's result exit: RhythmTestScene keeps a reference and fills it (lent as texts_ is, below).
     std::unique_ptr<IPlayResult> pendingResult_;
@@ -70,8 +70,8 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     VolumeOverlay volumeOverlay_;
     PhantomCore::IWindowControl *windowControl_{};         // Engine-owned; null in offscreen runs.
     std::uint64_t lastPerformanceMeasurementIndex_{};
-    GameDiagnostics *diagnostics_{}; // Owned by wWinMain; null when nothing is recorded.
-    DiagnosticsLaunchOptions launch_;
+    GameDiagnostics *const diagnostics_{}; // Owned by wWinMain; null when nothing is recorded.
+    const DiagnosticsLaunchOptions launch_;
     // Only a --stress=... run has one (hidden test route).
     std::optional<StressDriver> stress_;
     std::string loggedScene_;

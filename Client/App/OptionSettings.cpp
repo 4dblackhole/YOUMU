@@ -681,7 +681,7 @@ bool OptionSettings::Load(std::string &error)
 
 // The next save rewrites Option.ini from the values in use, so a file with values that could not be used is copied
 // to Option.ini.bad first: the user can still see or restore what was there. A failed copy only costs that copy.
-void OptionSettings::KeepUnreadFile() noexcept
+void OptionSettings::KeepUnreadFile() const noexcept
 {
     try
     {

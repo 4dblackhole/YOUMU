@@ -21,7 +21,7 @@ class SongLibrary final
         SongSelect,
     };
 
-    SongLibrary(PhantomCore::AudioPlaybackManager &playback, OptionSettings &options);
+    SongLibrary(PhantomCore::AudioPlaybackManager &playback, const OptionSettings &options);
     SongLibrary(const SongLibrary &) = delete;
     SongLibrary &operator=(const SongLibrary &) = delete;
 
@@ -59,7 +59,7 @@ class SongLibrary final
   private:
     // Borrowed for the library's whole life: the game declares its OptionSettings before the libraries, and the
     // editor's library goes with the Scenes, which SceneGameClient::Shutdown destroys before the game.
-    OptionSettings &options_;
+    const OptionSettings &options_;
     SongSelectionState selection_;
     SongPreviewController player_;
     SongCatalogLoader catalogLoader_;

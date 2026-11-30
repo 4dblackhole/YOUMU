@@ -21,7 +21,7 @@ class PerformanceBand final
 #endif
     static constexpr float Height = 24;
 
-    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, TextCatalog &texts);
+    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, const TextCatalog &texts);
     void Shutdown() noexcept;
     void SetVisible(bool visible) noexcept;
     [[nodiscard]] bool IsVisible() const noexcept { return visible_; }
@@ -49,7 +49,7 @@ class PerformanceBand final
     void Layout();
 
     PhantomCore::ScreenCanvasHandle canvas_;
-    TextCatalog *texts_{};
+    const TextCatalog *texts_{};
     // These and parts_ hold nodes of canvas_, which owns them; Shutdown forgets them as it releases canvas_.
     PhantomCore::Visual2DNode *band_{}, *body_{}, *slant_{};
     std::vector<Segment> segments_;
