@@ -50,7 +50,7 @@ void RecentStatistics::WriteToLog() const noexcept
     static std::array<StatisticsSample, Capacity> samples;
     const std::size_t count = Snapshot(samples);
     char line[256];
-    int length = std::snprintf(line, sizeof(line), "recent statistics, %u seconds, oldest first:\r\n",
+    const int length = std::snprintf(line, sizeof(line), "recent statistics, %u seconds, oldest first:\r\n",
                                static_cast<unsigned>(count));
     if (length > 0)
         game_log::WriteRaw(line, static_cast<std::size_t>(length));

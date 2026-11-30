@@ -506,7 +506,7 @@ void TaikoEditorMode::DrawRealtime(IEditorModeCanvas &canvas, IEditorContext &st
         float lastDrawnX = -std::numeric_limits<float>::infinity();
         for (int i = 0; i < count; ++i)
         {
-            MusicalPosition p{m, {i, subdivisionsPerWholeNote}};
+            const MusicalPosition p{m, {i, subdivisionsPerWholeNote}};
             if (!timeline.IsPositionActive(p))
                 continue;
             const float x = axis.X(timeline.Compile(p));

@@ -26,7 +26,7 @@ namespace
                                                                   const std::wstring &title, const std::wstring &fileType)
     {
         const HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-        struct ComScope
+        const struct ComScope
         {
             HRESULT result;
             ~ComScope()

@@ -153,7 +153,7 @@ void EditorComposeTab::DrawChannels()
                           float topValue, bool logarithmic) {
         const float top = layout::ChannelTop(channel) + 6, bottom = layout::ChannelTop(channel) + layout::ChannelHeight(channel) - 6;
         const auto yOf = [&](double value) {
-            double t = logarithmic ? std::log(std::clamp(value, 20.0, 20000.0) / 20.0) / std::log(1000.0)
+            const double t = logarithmic ? std::log(std::clamp(value, 20.0, 20000.0) / 20.0) / std::log(1000.0)
                                    : (value - bottomValue) / (topValue - bottomValue);
             return bottom - static_cast<float>(std::clamp(t, 0.0, 1.0)) * (bottom - top);
         };
