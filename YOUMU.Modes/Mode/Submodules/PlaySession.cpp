@@ -105,8 +105,7 @@ void PlaySession::SetEffects(std::vector<CompiledEffectCommand> effects)
     automationTime_.reset();
     automationValues_.clear();
     automationLastValues_.swap(lastValues);
-    automationError_.clear();
-    automationErrorLocationLength_ = 0;
+    automationFault_.reset();
     ++presentationRevision_;
 }
 
@@ -365,14 +364,15 @@ double PlaySession::EvaluateTrack(std::size_t effectIndex, std::size_t trackInde
 
 void PlaySession::RecordAutomationError(const CompiledEffectCommand &effect, const std::string_view cause) const
 {
-    if (!automationError_.empty())
+    if (automationFault_)
         return;
     const auto path = effect.command.source.file.generic_u8string();
-    automationError_ = std::string(reinterpret_cast<const char *>(path.data()), path.size()) + ":" +
+    std::string text = std::string(reinterpret_cast<const char *>(path.data()), path.size()) + ":" +
                        std::to_string(effect.command.source.line);
-    automationErrorLocationLength_ = automationError_.size();
-    automationError_ += " [" + effect.command.target + "] ";
-    automationError_ += cause;
+    const std::size_t locationLength = text.size();
+    text += " [" + effect.command.target + "] ";
+    text += cause;
+    automationFault_ = AutomationFault{std::move(text), locationLength};
 }
 
 void PlaySession::Reset() noexcept
@@ -396,8 +396,7 @@ void PlaySession::ResetNoteState(bool resetHp) noexcept
     lastNoteAccuracy_.reset();
     automationTime_.reset();
     std::ranges::fill(automationLastValues_, std::nullopt);
-    automationError_.clear();
-    automationErrorLocationLength_ = 0;
+    automationFault_.reset();
 }
 
 bool PlaySession::IsHighlightActive(RhythmTime time) const
