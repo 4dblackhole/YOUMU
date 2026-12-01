@@ -41,7 +41,8 @@ InputRouter를 Reset한 뒤 `canvasHandle_.Reset()`을 호출한다. 초기화 �
 소멸 시에도 이동 전용 handle이 Canvas 등록을 자동 해제한다. Canvas Update, 창 크기 반영,
 `SubmitScreen`은 `SceneGameClient`가 자동으로 수행하므로 Scene의 `Render`에서는
 호출하지 않는다. 이미지 경로는 정규화 후 대소문자 구분 없이 Client 수명 동안 한 번 등록되며 실제 GPU 자원은
-엔진 Visual2D backend 캐시가 소유한다.
+엔진 Visual2D backend 캐시가 소유한다. 내장 스킨처럼 반드시 있는 파일은 `RegisterImage`(실패하면 예외), 곡 배경·
+아트워크처럼 없거나 깨질 수 있는 파일은 `TryRegisterImage`를 쓰고 돌아온 이유(`std::string`)에 따라 대체 화면을 보인다.
 
 Canvas는 렌더링되지 않는 앵커 노드 아홉 개를 항상 소유한다.
 
@@ -130,7 +131,8 @@ sprite.AddComponent<PhantomCore::PointerReceiverComponent>(
 
 `TextVisualComponent::SetFont`와 `ComboBoxBehaviorComponent::SetFont`에는
 backend-neutral `TextFont`를 전달합니다. `Default`는 renderer 기본 글꼴,
-`System`은 설치된 글꼴 family, `File`은 실행 파일 기준 글꼴 경로를 뜻합니다.
+`System`은 설치된 글꼴 family, `File`은 실행 파일 기준 글꼴 경로, `Memory`는 빌린 글꼴 파일 bytes(`bytes`,
+renderer보다 오래 살아야 함)를 뜻합니다.
 게임의 언어별 선택은 `Client/Texts/TextCatalog.*`에서 관리합니다.
 
 ```cpp

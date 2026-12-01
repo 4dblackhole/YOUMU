@@ -535,8 +535,15 @@ std::optional<BuiltInAssets> BuiltInAssets::Install(std::string &error) noexcept
         std::filesystem::path root = InstallPack(bytes, entries, hash);
         std::filesystem::path executableDirectory = FindAssetExecutableDirectory();
         std::filesystem::path userAssetRoot = FindUserAssetRoot(executableDirectory);
+        std::vector<EmbeddedFile> embedded;
+        embedded.reserve(entries.size());
+        // ParsePack checked that every range lies inside the pack.
+        for (const PackEntry &entry : entries)
+            embedded.push_back({entry.relativePath, bytes.subspan(static_cast<std::size_t>(entry.offset),
+                                                                  static_cast<std::size_t>(entry.size))});
         error.clear();
-        return BuiltInAssets(std::move(root), std::move(executableDirectory), std::move(userAssetRoot));
+        return BuiltInAssets(std::move(root), std::move(executableDirectory), std::move(userAssetRoot),
+                             std::move(embedded));
     }
     catch (const std::exception &exception)
     {
@@ -551,9 +558,9 @@ std::optional<BuiltInAssets> BuiltInAssets::Install(std::string &error) noexcept
 }
 
 BuiltInAssets::BuiltInAssets(std::filesystem::path root, std::filesystem::path executableDirectory,
-                             std::filesystem::path userAssetRoot) noexcept
+                             std::filesystem::path userAssetRoot, std::vector<EmbeddedFile> embedded) noexcept
     : root_(std::move(root)), executableDirectory_(std::move(executableDirectory)),
-      userAssetRoot_(std::move(userAssetRoot))
+      userAssetRoot_(std::move(userAssetRoot)), embedded_(std::move(embedded))
 {
 }
 
@@ -565,6 +572,16 @@ std::filesystem::path BuiltInAssets::UserSongsRoot() const
 std::filesystem::path BuiltInAssets::Resolve(const std::filesystem::path &relativePath) const
 {
     return ResolveBuiltInFile(root_, relativePath);
+}
+
+std::span<const std::byte> BuiltInAssets::Embedded(const std::filesystem::path &relativePath) const
+{
+    ValidateRelativePath(relativePath);
+    // Paths compare element by element, so either separator finds the pack's forward-slash path.
+    const auto found = std::ranges::find(embedded_, relativePath, &EmbeddedFile::relativePath);
+    if (found == embedded_.end())
+        throw std::runtime_error("A required built-in asset is missing from the pack.");
+    return found->bytes;
 }
 
 std::filesystem::path BuiltInAssets::ResolveSkin(const std::filesystem::path &preferredSkinRoot,

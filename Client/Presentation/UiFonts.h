@@ -12,8 +12,10 @@
 //
 // The game client (YOUMUGame) owns one as a value member, built from the built-in assets it borrows, and lends it by
 // const reference to the Scenes and views it creates, which are destroyed in Shutdown before any member. Tests make
-// their own. Views ask for a face on every Update; each face is resolved once here (resolving checks the file on
-// disk) and never changes, because the built-in pack does not change during a run.
+// their own. Views ask for a face on every Update; each face is found once here and never changes.
+// Each face is a Memory font that borrows its bytes from the executable's RCDATA pack (BuiltInAssets::Embedded), not
+// a file of the pack cache, so a cache file removed during the run cannot take a face away. The executable's image
+// owns those bytes for the whole process, longer than the renderer that keeps the fonts made from them.
 class UiFonts final
 {
   public:
@@ -23,7 +25,7 @@ class UiFonts final
         std::uint16_t weight;
     };
 
-    // Throws only when a face is missing from the pack cache, which BuiltInAssets::Install checked complete.
+    // Throws only when a face is missing from the pack, which the build makes.
     explicit UiFonts(const BuiltInAssets &assets)
         : latin_(BuiltIn(assets, L"assets\\fonts\\Nunito.ttf")),
           cjk_(BuiltIn(assets, L"assets\\fonts\\NotoSansKR.ttf")),
@@ -60,7 +62,7 @@ class UiFonts final
         return {numberMedium_, 500};
     }
 
-    // The shipped faces by name, for the native inputs and the tests.
+    // The shipped faces, for the native inputs and the tests.
     [[nodiscard]] const PhantomCore::TextFont &Latin() const noexcept { return latin_; }
     [[nodiscard]] const PhantomCore::TextFont &Cjk() const noexcept { return cjk_; }
     [[nodiscard]] const PhantomCore::TextFont &NumberMedium() const noexcept { return numberMedium_; }
@@ -68,7 +70,7 @@ class UiFonts final
   private:
     [[nodiscard]] static PhantomCore::TextFont BuiltIn(const BuiltInAssets &assets, const wchar_t *file)
     {
-        return {PhantomCore::TextFontSource::File, assets.Resolve(file).wstring()};
+        return {PhantomCore::TextFontSource::Memory, {}, assets.Embedded(file)};
     }
 
     const PhantomCore::TextFont latin_;
