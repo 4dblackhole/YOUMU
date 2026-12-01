@@ -24,14 +24,35 @@ Presentation 실행기에는 `-FmodRoot`를 전달하거나 `FMOD_ROOT`를 설�
 | 언제 | 무엇을 | 명령 |
 | --- | --- | --- |
 | 문서만 바꿨을 때 | 링크·앵커, 공백 | `python Scripts/Verify/check_links.py`, `git diff --check` |
-| PR 전(대상 검사) | 바꾼 범위의 빌드, 로직·smoke, 바꾼 기능의 러너, 조건식, 코드·프로젝트를 바꿨으면 아키텍처 | `Build.ps1`, `Test.ps1 -Core -Runners <관련 러너>`, `count_conditions.py --check`, `Scripts/CheckArchitecture.ps1` |
+| PR 전(대상 검사) | 바꾼 범위의 빌드, 로직·smoke, 바꾼 기능의 러너, 조건식, [스타일 검사](#스타일-검사), 코드·프로젝트를 바꿨으면 아키텍처 | `Build.ps1`, `Test.ps1 -Core -Runners <관련 러너>`, `count_conditions.py --check`, `check_style.py --changed`, `Scripts/CheckArchitecture.ps1` |
+| 기능을 새로 만들거나 바꿨을 때 | 그 기능을 빠르게 되풀이하는 [대상 스트레스](#장시간-시험은-관련-변경이-있을-때만) | 아래 |
 | main 병합 전(전체) | 위 단락의 전체 | `VerifyAll.ps1` |
-| 데모 갱신 전 | 병합 전 검사에 더해 [GPU 장시간 시험](#gpu-장시간-시험) | 아래 |
+| 데모 갱신 전 | 병합 전 검사. 병합된 변경이 그 경로를 바꿨을 때만 [GPU 장시간 시험](#gpu-장시간-시험)과 `--stress` 경로 | 아래 |
+
+### 장시간 시험은 관련 변경이 있을 때만
+
+사용자 결정(12-02)의 요지는 다음과 같습니다.
+- 스트레스 시험처럼 자원이나 시간이 오래 걸리는 시험은 그 기능이나 코드를 바꿨을 때만 돌립니다.
+- 처음 일시정지-재개를 구현했을 때처럼, 바꾼 기능을 빠르게 되풀이하도록 잠깐 고쳐 확인합니다. 그때는 F1을 누르고 있으면 일시정지-재개가 빠르게 되풀이되게 했습니다.
+- 확인할 것은 자원 해제·재할당, 음악 재생, 버벅임입니다.
+
+- **대상 스트레스가 기본입니다.** 새 기능이나 바꾼 기능은 PR 전에 그 동작만 빠르게 되풀이하는 시험으로 확인합니다.
+  - 방법은 임시 코드(커밋하지 않음)나 숨은 디버그 경로입니다.
+  - 볼 것: 자원 해제·재할당(memory·handles·vram), 음악 재생, 버벅임. 결과는 PR 본문의 "검사"에 적습니다.
+  - 이미 있는 경로가 그 동작을 되풀이하면(`--stress=cycle`·`--stress=editor`, 아래 2) 그것을 씁니다.
+- **전체 장시간 시험은 그 경로가 바뀌었을 때만 돌립니다.** 데모를 갱신할 때 아래 1·2는, 직전 데모 이후 병합된 변경이 그 시험이 덮는 경로를 바꿨을 때만 돌립니다.
+  - 그리기(엔진 Visual2D·text·mesh·swap chain·descriptor) → 1
+  - 곡 선택 → 플레이 → 결과, 플레이의 오디오 → 2의 `--stress=cycle`
+  - 에디터 → 2의 `--stress=editor`
+  - 문서, 테스트, 검사 스크립트, 이 경로를 지나지 않는 코드만 바뀌었으면 건너뜁니다.
+  - 건너뛴 시험은 데모 갱신 보고에 이유와 함께 적습니다(예: "StressClient 건너뜀: 엔진 그리기 변경 없음").
+- 일반 병합 검사(빌드, `VerifyAll.ps1`, 엔진이 바뀌면 엔진 검증)는 그대로 모든 병합에서 돌립니다.
 
 ### GPU 장시간 시험
 
 엔진 `2d601bc`(10-14)가 들인 GPU 멈춤(device lost)은 6주 동안 어떤 자동 검사에도 걸리지 않았습니다.
-몇 초짜리 smoke로는 몇 분 뒤에 나는 멈춤을 잡지 못하므로, 데모를 갱신하기 전에 아래를 돌리고 결과를 데모 갱신 보고에 적습니다.
+몇 초짜리 smoke로는 몇 분 뒤에 나는 멈춤을 잡지 못합니다. 그래서 그 경로가 바뀐 데모를 갱신하기 전에는 아래를 돌리고, 결과를 데모 갱신 보고에 적습니다.
+무엇이 바뀌었을 때 돌리는지는 [위](#장시간-시험은-관련-변경이-있을-때만)에 있습니다.
 
 1. 직전 데모 이후 엔진의 그리기(Visual2D·text·mesh·swap chain·descriptor)가 바뀌었으면, 엔진 저장소의 Release x64 빌드로
    부하 client를 돌립니다. 첫 줄은 이력 탐색에서 원인 commit을 15~56초 만에 멈추게 한 것과 같은 부하
@@ -59,7 +80,7 @@ Presentation 실행기에는 `-FmodRoot`를 전달하거나 `FMOD_ROOT`를 설�
 잠금과 세션 이름 설정은 [작업 방식](Workflow.md#검증과-공유-잠금)에 있습니다. 로그는 `build/verify/`입니다.
 
 ```powershell
-# 전체: Debug/Release 빌드·로직·smoke·러너 → 두 구성 Client 코드 분석 → 아키텍처 → 조건식
+# 전체: Debug/Release 빌드·로직·smoke·러너 → 두 구성 Client 코드 분석 → 아키텍처 → 조건식 → 스타일(YOUMU·엔진)
 powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/VerifyAll.ps1
 # 러너를 골라서(쉼표로 구분), 분석을 빼고
 powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/VerifyAll.ps1 -Runners "GameplayPauseTests,ResultPresentationTests" -SkipAnalysis
@@ -67,6 +88,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/VerifyAll.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Build.ps1 -Configuration Release
 powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Configuration Debug -Core -Runners GameplayPauseTests
 python Scripts/Verify/count_conditions.py --check
+python Scripts/Verify/check_style.py --changed
 python Scripts/Verify/check_links.py
 ```
 
@@ -113,6 +135,61 @@ python Scripts/Verify/check_links.py
 - 러너를 `Test.ps1` 없이 직접 실행하거나 Visual Studio에서 솔루션을 빌드할 때는 적용되지 않습니다. 관문과 같은 결과를 보려면 스크립트를 씁니다.
 - 엔진과 변환기는 다른 저장소의 코드지만 이 솔루션에서 함께 빌드하므로 같은 규칙을 받습니다. 거기서 경고가 나면 그 저장소에서 고칩니다. 그 저장소 자체의 검증 절차는 이 설정과 무관합니다.
 - 표준 라이브러리나 외부 헤더 줄에 찍히는 경고도 우리 코드가 원인이면 우리 코드를 고칩니다. 경고를 끄는 옵션이나 `#pragma`로 덮지 않습니다.
+
+### 스타일 검사
+
+`Scripts/Verify/check_style.py`는 [코드 구조 원칙](../Design/Principles.md#코드-구조-원칙)을 어긴 자리 가운데 기계적으로 찾을 수 있는 것을 셉니다(사용자 요청 12-02).
+엔진 저장소에 같은 파일이 있고, 저장소마다 `style-config.json`이 범위를 정합니다.
+- YOUMU 범위: Client와 도메인 라이브러리. Tests, 서드파티, 자산, 생성 파일은 뺍니다.
+- `VerifyAll.ps1`은 YOUMU와 서브모듈 엔진의 검사를 둘 다 돌립니다.
+- 도메인 CI도 YOUMU 검사를 돌립니다.
+
+| 규칙 | 세는 것 |
+| --- | --- |
+| `singleton-instance` | `static ... Instance(` 접근자 |
+| `static-local` | 함수 안의 가변 `static` 객체(`const`·`constexpr` 아님) |
+| `global-mutable` | namespace 범위의 가변 변수, 클래스의 가변 `static` 데이터 멤버 |
+| `shared-ptr-reason` | `shared_ptr`를 담는 클래스 멤버·namespace 변수인데 그 선언이나 바로 윗줄에 주석이 없음 |
+| `raw-pointer-member` | 클래스의 raw pointer 데이터 멤버인데 그 선언이나 바로 윗줄에 주석이 없음 |
+| `raw-new`, `release` | `new` 식, `.release()` |
+| `throw`, `catch` | `throw`, `catch (` |
+| `mutable` | 클래스의 `mutable` 데이터 멤버 |
+| `const-cast` | `const_cast<` |
+| `bool-out-error` | bool을 돌려주며 const가 아닌 `std::string&`/`std::wstring&` 인자를 받는 함수 |
+| `sentinel-default` | 클래스 멤버의 `{-1}`·`= -1` 기본값 |
+| `enum-switch` | `switch (` |
+
+**기준치(ratchet)**
+- 처음 도입할 때 남아 있던 자리는 파일·규칙별 기준치(`style-baseline.json`)로 둡니다. 그래서 검사가 바로 실패하지 않습니다.
+- 어느 파일이든 기준치보다 늘면 실패합니다. 새 파일의 기준치는 0입니다.
+- 줄면 검사가 `--update-baseline`을 안내합니다. 낮춘 기준치는 같은 PR에 커밋합니다.
+- `--update-baseline`은 기준치를 낮추기만 하고, 늘리거나 새 파일을 더하지 않습니다.
+
+**정말 필요한 자리**
+- 실제 오류에 쓰는 `throw`, OS API가 요구하는 `const_cast` 같은 자리입니다.
+- 그 줄이나 바로 윗줄에 `// style-allow(규칙): 이유`를 답니다. 그러면 그 자리는 세지 않습니다.
+- 폴더 단위 예외는 `style-config.json`의 `allow`에 이유와 함께 둡니다.
+
+```powershell
+python Scripts/Verify/check_style.py --changed        # PR 전: origin/main과 다른 파일과 새 파일만
+python Scripts/Verify/check_style.py                  # 전체(VerifyAll이 돌림)
+python Scripts/Verify/check_style.py --list throw     # 지금 잡히는 자리
+python Scripts/Verify/check_style.py --update-baseline
+python Scripts/Verify/check_style.py --self-test      # 규칙마다 일부러 넣은 위반을 잡는지
+```
+
+문법을 정확히 분석하지 않으므로 오탐이 적은 쪽으로 좁혔습니다. 아래는 잡지 못합니다. 리뷰에서 봅니다.
+- **트리 참조(순환)**: 서로를 가리키는 객체, 자기를 담은 콜백, `shared_ptr` 고리는 찾지 않습니다.
+- **필요 없는 동적 할당**
+  - `new`만 셉니다.
+  - `make_unique`·`make_shared`·`vector` 성장, 프레임마다 되풀이되는 할당은 보지 않습니다.
+- **`enum-switch`**: 모든 `switch`를 셉니다. enum인지, 동작이 갈리는지는 가리지 않습니다.
+- **`global-mutable`**: `T g(1);`처럼 괄호로 초기화한 전역은 함수 선언과 구별하지 못해 놓칩니다. 지역 변수의 공동 소유도 보지 않습니다.
+- **비소유 참조 멤버**: `T &member_`, `span`·`string_view` 멤버의 수명 근거는 보지 않습니다. raw pointer 멤버만 봅니다.
+- **주석 규칙**: 주석이 있는지만 봅니다. 그 내용이 소유자와 수명을 맞게 설명하는지는 보지 않습니다.
+- **오류 반환**: `bool` + out 오류 인자 말고 다른 모양의 out 인자(`T&` 결과), 0·`INT64_MIN` 같은 sentinel은 보지 않습니다.
+- **예외**: `throw`가 정상 실행 경로인지 실제 오류인지 가리지 않습니다. 정상 실행에서 예외가 0인지는 smoke가 확인합니다.
+- **`const` 기본**: 이 검사는 보지 않습니다. clang-tidy `misc-const-correctness`로 따로 봅니다.
 
 ### 직접 실행
 
