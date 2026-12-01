@@ -1,7 +1,7 @@
+#include "TaikoSoundPolicy.h"
 #include "TaikoBuildSupport.h"
-#include "TaikoSessionBuilder.h"
 
-std::unique_ptr<const INoteSoundPolicy> TaikoSessionBuilder::MakeTapSoundPolicy(std::string soundId)
+std::unique_ptr<const INoteSoundPolicy> MakeTapSoundPolicy(std::string soundId)
 {
     auto policy = std::make_unique<MappedNoteSoundPolicy>();
     policy->Bind(
@@ -9,7 +9,7 @@ std::unique_ptr<const INoteSoundPolicy> TaikoSessionBuilder::MakeTapSoundPolicy(
     return policy;
 }
 
-std::unique_ptr<const INoteSoundPolicy> TaikoSessionBuilder::MakeBigSoundPolicy(std::string soundId)
+std::unique_ptr<const INoteSoundPolicy> MakeBigSoundPolicy(std::string soundId)
 {
     auto policy = std::make_unique<MappedNoteSoundPolicy>();
     policy->Bind(SoundBinding{.eventType = NoteEventType::HitAccepted,
@@ -20,7 +20,7 @@ std::unique_ptr<const INoteSoundPolicy> TaikoSessionBuilder::MakeBigSoundPolicy(
     return policy;
 }
 
-std::unique_ptr<const INoteSoundPolicy> TaikoSessionBuilder::MakeTickSoundPolicy(const std::string &soundId)
+std::unique_ptr<const INoteSoundPolicy> MakeTickSoundPolicy(const std::string &soundId)
 {
     auto policy = std::make_unique<MappedNoteSoundPolicy>();
     for (const TaikoAction action : {TaikoAction::Don, TaikoAction::Kat})
@@ -33,7 +33,7 @@ std::unique_ptr<const INoteSoundPolicy> TaikoSessionBuilder::MakeTickSoundPolicy
     return policy;
 }
 
-std::unique_ptr<const INoteSoundPolicy> TaikoSessionBuilder::MakeBalloonSoundPolicy(std::string soundId)
+std::unique_ptr<const INoteSoundPolicy> MakeBalloonSoundPolicy(std::string soundId)
 {
     auto policy = std::make_unique<MappedNoteSoundPolicy>();
     policy->Bind(SoundBinding{
@@ -44,7 +44,7 @@ std::unique_ptr<const INoteSoundPolicy> TaikoSessionBuilder::MakeBalloonSoundPol
     return policy;
 }
 
-std::unique_ptr<const INoteSoundPolicy> TaikoSessionBuilder::MakeAlternatingSoundPolicy(
+std::unique_ptr<const INoteSoundPolicy> MakeAlternatingSoundPolicy(
     const std::string &soundId)
 {
     auto policy = std::make_unique<MappedNoteSoundPolicy>();

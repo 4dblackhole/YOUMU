@@ -1,4 +1,5 @@
 #include "Taiko/Results/TaikoResultCollector.h"
+#include "Taiko/Submodules/TaikoNoteKinds.h"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -7,7 +8,7 @@ namespace
 {
 [[nodiscard]] bool CountsAcceptedTicks(TaikoNoteType type) noexcept
 {
-    return type == TaikoNoteType::TickRoll || type == TaikoNoteType::BigTickRoll || type == TaikoNoteType::Buzz;
+    return TaikoNoteKindOf(static_cast<int>(type)).CountsAcceptedTicks();
 }
 // A long note whose timing head settled as a BAD (late BAD, early BAD or POOR), or that has body ticks and took
 // none of them, breaks the combo. Only a Buzz has both a timing head and body ticks; rolls have neither.
@@ -31,11 +32,7 @@ namespace
 
 TaikoResultGroup ResultGroup(TaikoNoteType type) noexcept
 {
-    const auto *definition = FindTaikoNote(static_cast<int>(type));
-    if (definition && definition->longNote)
-        return TaikoResultGroup::Roll;
-    return type == TaikoNoteType::Don || type == TaikoNoteType::Kat ? TaikoResultGroup::Normal
-                                                                    : TaikoResultGroup::Big;
+    return TaikoNoteKindOf(static_cast<int>(type)).ResultGroup();
 }
 TaikoResultCollector::TaikoResultCollector(PlayResultSummary summary, std::size_t reserveNotes)
     : result_(std::make_unique<TaikoPlayResult>())

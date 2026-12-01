@@ -92,7 +92,8 @@ classDiagram
 | `HoldInputRule` | Buzz |
 | `TimedSequenceInputRule` | 풍선(동 반복)·뎅뎅(동·캇 교대) |
 
-근거: `YOUMU.Modes/Taiko/Submodules/TaikoSessionBuilder.cpp`, `TaikoLongNoteFactory.cpp`. 세부 판정은 [Rules](../Features/Gameplay/Rules.md#교체-가능한-노트-규칙).
+근거: `YOUMU.Modes/Taiko/Submodules/TaikoNoteKinds.cpp`(일반 노트), `TaikoLongNoteFactory.cpp`(롱노트). 노트 종류마다
+`ITaikoNoteKind` 구현이 규칙·사운드·Mirror/Random·미리듣기·결과 그룹을 정하고, `TaikoNoteDefinitions` 표가 그 구현을 가리킵니다. 세부 판정은 [Rules](../Features/Gameplay/Rules.md#교체-가능한-노트-규칙).
 
 ### 화면 부품
 

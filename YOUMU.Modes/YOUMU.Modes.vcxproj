@@ -29,10 +29,13 @@
     <ClInclude Include="Taiko\Submodules\TaikoInputBinding.h" />
     <ClCompile Include="Taiko\Submodules\TaikoLongNoteFactory.cpp" />
     <ClInclude Include="Taiko\Submodules\TaikoNoteDefinition.h" />
+    <ClCompile Include="Taiko\Submodules\TaikoNoteKinds.cpp" />
+    <ClInclude Include="Taiko\Submodules\TaikoNoteKinds.h" />
     <ClCompile Include="Taiko\Submodules\TaikoSessionBuilder.cpp" />
     <ClInclude Include="Taiko\Submodules\TaikoSessionBuilder.h" />
     <ClInclude Include="Taiko\Submodules\TaikoSoundIds.h" />
     <ClCompile Include="Taiko\Submodules\TaikoSoundPolicy.cpp" />
+    <ClInclude Include="Taiko\Submodules\TaikoSoundPolicy.h" />
     <ClCompile Include="Taiko\TaikoMode.cpp" />
     <ClInclude Include="Taiko\TaikoMode.h" />
   </ItemGroup>

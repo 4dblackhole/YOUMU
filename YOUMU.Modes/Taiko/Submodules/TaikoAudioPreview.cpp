@@ -1,28 +1,35 @@
 #include "TaikoAudioPreview.h"
 #include "TaikoChartAudio.h"
 #include "TaikoChartNotes.h"
-#include "TaikoNoteOptions.h"
+#include "TaikoNoteKinds.h"
 #include <algorithm>
-#include <stdexcept>
 
 namespace
 {
-    std::size_t PreviewTickDivision(const PatternNote &head)
+    // Resolves each cue's sound as play would: the chart's own sound, then timed overrides.
+    class PreviewCues final : public ITaikoPreviewCues
     {
-        std::vector<Diagnostic> diagnostics;
-        const auto division = ReadPositiveOption(head, TickDivision, 16, diagnostics);
-        if (!division)
-            throw std::invalid_argument(diagnostics.front().message);
-        return *division;
-    }
-    TaikoAction BuzzAction(const PatternNote &head)
-    {
-        std::vector<Diagnostic> diagnostics;
-        const auto action = ReadBuzzAction(head, diagnostics);
-        if (!action)
-            throw std::invalid_argument(diagnostics.front().message);
-        return *action;
-    }
+      public:
+        PreviewCues(const EffectDocument &effects, const MusicalTimeline &timeline,
+                    std::vector<TaikoPreviewCue> &cues) noexcept
+            : effects_(effects), timeline_(timeline), cues_(cues)
+        {
+        }
+        void Append(const PatternNote &source, const TaikoAction action, const RhythmTime time,
+                    const bool big) override
+        {
+            PatternNote note = source;
+            if (effects_.hitSounds.contains(note.hitSound))
+                note.hitSound = ChartSoundId(note.hitSound);
+            cues_.push_back({time, ResolveSound(NoteSound(note, action, big), time, effects_, timeline_)});
+        }
+
+      private:
+        // Borrowed from BuildTaikoAudioPreview's arguments and result for that call.
+        const EffectDocument &effects_;
+        const MusicalTimeline &timeline_;
+        std::vector<TaikoPreviewCue> &cues_;
+    };
 } // namespace
 std::vector<TaikoPreviewCue> BuildTaikoAudioPreview(const PatternDocument &,
                                                     const EffectDocument &effects,
@@ -30,18 +37,11 @@ std::vector<TaikoPreviewCue> BuildTaikoAudioPreview(const PatternDocument &,
                                                     const std::vector<CompiledPatternNote> &notes)
 {
     std::vector<TaikoPreviewCue> cues;
-    const auto append = [&](PatternNote note, TaikoAction action, RhythmTime time,
-                            bool big = false) {
-        if (effects.hitSounds.contains(note.hitSound))
-            note.hitSound = ChartSoundId(note.hitSound);
-        cues.push_back(
-            {time, ResolveSound(NoteSound(note, action, big), time, effects, timeline)});
-    };
+    PreviewCues writer(effects, timeline, cues);
     std::optional<CompiledPatternNote> head;
     for (const auto &compiled : PlayableInSourceOrder(notes))
     {
         const auto &note = compiled.note;
-        const auto type = static_cast<TaikoNoteType>(note.keyType);
         const auto action = static_cast<TaikoPatternAction>(note.actionType);
         if (action == TaikoPatternAction::LongNoteStart)
         {
@@ -53,30 +53,13 @@ std::vector<TaikoPreviewCue> BuildTaikoAudioPreview(const PatternDocument &,
         {
             if (!head || head->note.keyType != note.keyType)
                 continue;
-            const auto input = type == TaikoNoteType::Buzz ? BuzzAction(head->note) : TaikoAction::Don;
-            append(head->note, input, head->timing);
-            if (type == TaikoNoteType::TickRoll || type == TaikoNoteType::BigTickRoll ||
-                type == TaikoNoteType::Buzz)
-            {
-                const auto ticks =
-                    timeline.CompileSubdivisions(head->note.position, note.position, PreviewTickDivision(head->note));
-                // The first tick/head was emitted once above. TickRoll's
-                // freely chosen input is represented by Don in the preview.
-                const std::size_t firstBodyTick =
-                    head->positionActive && !ticks.empty() && ticks.front() == head->timing ? 1 : 0;
-                for (std::size_t i = firstBodyTick; i < ticks.size(); ++i)
-                    append(head->note, input, ticks[i]);
-            }
+            TaikoNoteKindOf(note.keyType).AppendLongPreview(*head, compiled, timeline, writer);
             head.reset();
             continue;
         }
         if (action != TaikoPatternAction::Down || head)
             continue;
-        const auto input =
-            type == TaikoNoteType::Kat || type == TaikoNoteType::BigKat ? TaikoAction::Kat : TaikoAction::Don;
-        append(note, input, compiled.timing, type == TaikoNoteType::BigDon || type == TaikoNoteType::BigKat);
-        if (type == TaikoNoteType::Purple)
-            append(note, TaikoAction::Kat, compiled.timing);
+        TaikoNoteKindOf(note.keyType).AppendTapPreview(note, compiled.timing, writer);
     }
     std::ranges::stable_sort(cues, {}, &TaikoPreviewCue::time);
     return cues;

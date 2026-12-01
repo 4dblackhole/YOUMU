@@ -41,7 +41,7 @@
 | 화면 오류 줄·로딩 준비 실패 흐름·준비 막대 | `Client/Presentation/UiErrorLine`, RhythmTestScene(PresentScreenError·PresentLoadingScreen·LoadingFraction), 준비 막대의 파일 수(`App/FileProgress`, GameplayPresenter::PreparedImages, GameplayAudioRouter::LoadedFiles), GameplaySessionController(ErrorSource·AttemptStarted·PreparationFailed), PlaySession(AutomationErrorLocation), GameplayPauseMenu(SetPreparationFailed) | RunGameplayJudgementTests(TestScreenErrorLine), RunGameplayPauseTests, RunLanguageFileTests |
 | 판정 인디케이터·판정 글자 | GameplayJudgementView, GameplayFeedbackVisuals | GameplayJudgementTests |
 | 정확도·POOR·Buzz·물리 키 유지 | `YOUMU.Rhythm/Note`, Judgement, Lane; `Modes/Mode/Submodules/PlaySession` | AccuracyTests, InputOrderingTests, BuzzReplayTests, PlayPauseTests |
-| Taiko 노트 종류·사운드 정책 | `YOUMU.Modes/Taiko/Submodules`: TaikoNoteDefinition, SessionBuilder, LongNoteFactory, SoundPolicy, NoteOptions | TaikoModeTests, SoundPolicyTests, EditorModeTests |
+| Taiko 노트 종류·사운드 정책 | `YOUMU.Modes/Taiko/Submodules`: TaikoNoteDefinition, TaikoNoteKinds(종류별 `ITaikoNoteKind`), SessionBuilder, LongNoteFactory, SoundPolicy, NoteOptions | TaikoModeTests, SoundPolicyTests, EditorModeTests |
 | 판정 난이도·JudgeLevel | `Rhythm/Judgement`, PatternDocument/Parser, TaikoSessionBuilder | RhythmCoreTests, ChartParserTests, NewDifficultyTests |
 | HP 체력·게이지(틀·채움·클리어 표시·자물쇠)·게이지 선택·빈 채보 진입 | `Rhythm/Gauge`(HpGaugeKind 목록과 클리어 기준), RhythmTestScene의 게이지 생성, PlaySession/Results, TaikoSessionBuilder, GameplayHpView, PlaySessionLoader | HpGaugeTests, SongCatalogTests, GameplayJudgementTests, GameplayPauseTests |
 | 플레이 옵션·모드 옵션·배속·Random·메트로놈·HP gauge·선곡 배지 | PlayOptions, `Mode/ModeOptions`(모드 옵션 정의·값, `IPlayGameMode::OptionDefinitions`), `Taiko/TaikoModeOptions`(Max strokes), TaikoNoteTransform/SessionBuilder, RhythmTimer, GameplayAudioRouter, PlayOptionsPanel/PlayOptionsLayout, SongSelectPanels/Layout(배지), TaikoResultHero(모드·옵션 타일) | PlayOptionsTests, RunMusicSelectViewTests(PlayOptionsPanelTests 포함), GameplayPauseTests, RunResultPresentationTests |
@@ -80,7 +80,7 @@
 | --- | --- | --- |
 | 저장소와 프로젝트 의존 · 층 | [Overview](../Architecture/Overview.md#저장소와-프로젝트-의존) | 각 `.vcxproj`의 `ProjectReference`, `Scripts/CheckArchitecture.ps1` |
 | 화면(Scene) 클래스와 수명 | [Overview](../Architecture/Overview.md#화면scene) | `Client/App/YOUMUGame.*`, `Client/GameFlow/YOUMUSceneIds.h`, 각 Scene 헤더 |
-| 플레이 클래스 · 노트 규칙 · 화면 부품 | [Gameplay](../Architecture/Gameplay.md#클래스) | RhythmTestScene, GameplaySessionController, GameplayAudioSession, GameplayPresenter, PlaySession, ScrollGear/Lane/RuleBasedNote, TaikoSessionBuilder·TaikoLongNoteFactory |
+| 플레이 클래스 · 노트 규칙 · 화면 부품 | [Gameplay](../Architecture/Gameplay.md#클래스) | RhythmTestScene, GameplaySessionController, GameplayAudioSession, GameplayPresenter, PlaySession, ScrollGear/Lane/RuleBasedNote, TaikoSessionBuilder·TaikoNoteKinds·TaikoLongNoteFactory |
 | 플레이 상태 전이 | [Gameplay](../Architecture/Gameplay.md#상태-전이) | `PlayState`, GameplaySessionController, GameplayInput(재시작 키·ESC), GameplayPause |
 | 프로그램 실행 순서도 | [ExecutionFlow](../Architecture/ExecutionFlow.md) | `Client/App/Main.cpp`, YOUMUGame, 각 Scene의 `ChangeScene` |
 | 플레이 한 프레임 | [ExecutionFlow](../Architecture/ExecutionFlow.md#플레이-한-프레임) | `RhythmTestScene::Update/Render`, GameplaySessionController, GameplayInput |
