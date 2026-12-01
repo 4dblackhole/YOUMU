@@ -1,0 +1,674 @@
+{
+ "Client/App/Main.cpp": {
+  "catch": 1
+ },
+ "Client/App/OptionSettings.cpp": {
+  "bool-out-error": 2,
+  "catch": 3,
+  "enum-switch": 5,
+  "throw": 1
+ },
+ "Client/App/OptionSettings.h": {
+  "bool-out-error": 2,
+  "sentinel-default": 1
+ },
+ "Client/App/SkinSetSelection.cpp": {
+  "bool-out-error": 1
+ },
+ "Client/App/SkinSetSelection.h": {
+  "bool-out-error": 1,
+  "mutable": 2
+ },
+ "Client/App/YOUMUGame.cpp": {
+  "enum-switch": 2,
+  "throw": 3
+ },
+ "Client/Audio/GameplayAudioRouter.cpp": {
+  "bool-out-error": 4,
+  "catch": 1,
+  "enum-switch": 2
+ },
+ "Client/Audio/GameplayAudioRouter.h": {
+  "bool-out-error": 4,
+  "raw-pointer-member": 1,
+  "shared-ptr-reason": 2
+ },
+ "Client/Audio/SampleRestartGate.h": {
+  "raw-pointer-member": 2
+ },
+ "Client/Diagnostics/CrashDumpLog.cpp": {
+  "enum-switch": 1
+ },
+ "Client/Diagnostics/GameDiagnostics.cpp": {
+  "catch": 4
+ },
+ "Client/Diagnostics/GameDiagnostics.h": {
+  "raw-pointer-member": 1
+ },
+ "Client/Diagnostics/GameLog.cpp": {
+  "catch": 2,
+  "global-mutable": 3
+ },
+ "Client/Diagnostics/RecentStatistics.h": {
+  "mutable": 2
+ },
+ "Client/Diagnostics/StressDriver.cpp": {
+  "throw": 1
+ },
+ "Client/EditorScene/EditorScene.cpp": {
+  "catch": 1
+ },
+ "Client/EditorScene/Submodules/EditorAlerts.cpp": {
+  "catch": 2
+ },
+ "Client/EditorScene/Submodules/EditorAnalysisController.cpp": {
+  "catch": 9,
+  "shared-ptr-reason": 2
+ },
+ "Client/EditorScene/Submodules/EditorAnalysisController.h": {
+  "raw-pointer-member": 1,
+  "shared-ptr-reason": 3
+ },
+ "Client/EditorScene/Submodules/EditorClipboard.cpp": {
+  "throw": 2
+ },
+ "Client/EditorScene/Submodules/EditorFindReplace.cpp": {
+  "throw": 2
+ },
+ "Client/EditorScene/Submodules/EditorForms.cpp": {
+  "throw": 1
+ },
+ "Client/EditorScene/Submodules/EditorForms.h": {
+  "enum-switch": 1
+ },
+ "Client/EditorScene/Submodules/EditorInput.cpp": {
+  "catch": 1,
+  "throw": 3
+ },
+ "Client/EditorScene/Submodules/EditorMenuBar.cpp": {
+  "throw": 2
+ },
+ "Client/EditorScene/Submodules/EditorMenuBar.h": {
+  "raw-pointer-member": 4
+ },
+ "Client/EditorScene/Submodules/EditorPatternCreation.cpp": {
+  "throw": 4
+ },
+ "Client/EditorScene/Submodules/EditorPlayback.cpp": {
+  "catch": 3,
+  "throw": 1
+ },
+ "Client/EditorScene/Submodules/EditorPlayback.h": {
+  "raw-pointer-member": 1,
+  "shared-ptr-reason": 2
+ },
+ "Client/EditorScene/Submodules/EditorSelection.cpp": {
+  "throw": 1
+ },
+ "Client/EditorScene/Submodules/EditorTextDialog.cpp": {
+  "throw": 1
+ },
+ "Client/EditorScene/Submodules/EditorTextFields.cpp": {
+  "catch": 1,
+  "throw": 1
+ },
+ "Client/EditorScene/Submodules/EditorTime.h": {
+  "throw": 4
+ },
+ "Client/EditorScene/Submodules/EditorValueParsing.h": {
+  "throw": 3
+ },
+ "Client/EditorScene/Submodules/EditorView.cpp": {
+  "catch": 1,
+  "throw": 2
+ },
+ "Client/EditorScene/Submodules/EditorView.h": {
+  "raw-pointer-member": 3
+ },
+ "Client/EditorScene/Submodules/EditorWorkspace.cpp": {
+  "catch": 1,
+  "throw": 1
+ },
+ "Client/EditorScene/Submodules/Modes/EditorModeFactory.cpp": {
+  "throw": 1
+ },
+ "Client/EditorScene/Submodules/Modes/IEditorMode.h": {
+  "throw": 2
+ },
+ "Client/EditorScene/Submodules/Modes/Taiko/TaikoEditorAudio.cpp": {
+  "throw": 1
+ },
+ "Client/EditorScene/Submodules/Modes/Taiko/TaikoEditorMode.cpp": {
+  "throw": 5
+ },
+ "Client/EditorScene/Submodules/Modes/Taiko/TaikoRealtimeView.cpp": {
+  "enum-switch": 1
+ },
+ "Client/EditorScene/Submodules/Tabs/Channels/EffectChannel.cpp": {
+  "raw-pointer-member": 2
+ },
+ "Client/EditorScene/Submodules/Tabs/EditorAudioTab.cpp": {
+  "catch": 2
+ },
+ "Client/GameFlow/ChartLoadJob.cpp": {
+  "catch": 1,
+  "throw": 1
+ },
+ "Client/GameFlow/GameplayRetry.h": {
+  "throw": 1
+ },
+ "Client/GameFlow/PlaySessionLoader.h": {
+  "catch": 1,
+  "throw": 1
+ },
+ "Client/GameFlow/Submodules/GameplayPause.cpp": {
+  "throw": 2
+ },
+ "Client/GameFlow/Submodules/GameplaySessionController.cpp": {
+  "enum-switch": 1,
+  "throw": 1
+ },
+ "Client/GameFlow/Submodules/GameplaySessionFactory.cpp": {
+  "throw": 4
+ },
+ "Client/GameScene/MusicSelectScene/MusicSelectScene.cpp": {
+  "catch": 2,
+  "throw": 5
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/EditorDocumentLoader.h": {
+  "catch": 1,
+  "throw": 1
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/EditorOsuImport.cpp": {
+  "catch": 5,
+  "throw": 16
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/MusicSelectView.cpp": {
+  "throw": 3
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/MusicSelectView.h": {
+  "raw-pointer-member": 32
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/OsuImportPanel.h": {
+  "raw-pointer-member": 4
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/OsuImportValidation.cpp": {
+  "enum-switch": 1,
+  "throw": 4
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/OsuSongPlacement.cpp": {
+  "catch": 3,
+  "throw": 1
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/RecordFilterPanel.cpp": {
+  "throw": 1
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/RecordFilterPanel.h": {
+  "raw-pointer-member": 3
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/SongBackgroundPreview.cpp": {
+  "catch": 2
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/SongBackgroundPreview.h": {
+  "raw-pointer-member": 3
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/SongCatalogLoader.h": {
+  "catch": 1,
+  "shared-ptr-reason": 2
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/SongContextMenu.cpp": {
+  "enum-switch": 1
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/SongContextMenu.h": {
+  "raw-pointer-member": 2
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/SongFavoriteTabs.h": {
+  "raw-pointer-member": 2
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/SongFavorites.cpp": {
+  "bool-out-error": 2,
+  "catch": 5,
+  "throw": 10
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/SongFavorites.h": {
+  "bool-out-error": 2
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/SongFavoritesJson.cpp": {
+  "enum-switch": 1,
+  "throw": 1
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/SongFavoritesPanel.cpp": {
+  "catch": 1,
+  "throw": 1
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/SongFavoritesPanel.h": {
+  "raw-pointer-member": 4
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/SongFilterPanel.cpp": {
+  "enum-switch": 1,
+  "throw": 1
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/SongFilterPanel.h": {
+  "raw-pointer-member": 2
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/SongListView.h": {
+  "raw-pointer-member": 8
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/SongPreviewController.cpp": {
+  "catch": 1
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/SongPreviewController.h": {
+  "raw-pointer-member": 1,
+  "shared-ptr-reason": 1
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/SongRecordView.cpp": {
+  "catch": 3
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/SongRecordView.h": {
+  "raw-pointer-member": 3
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/SongSelectInput.cpp": {
+  "enum-switch": 1
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/SongSelectLayout.h": {
+  "throw": 1
+ },
+ "Client/GameScene/MusicSelectScene/Submodules/SongSelectMenu.cpp": {
+  "catch": 1,
+  "enum-switch": 1
+ },
+ "Client/GameScene/ResultScene/ResultScene.cpp": {
+  "enum-switch": 1,
+  "throw": 3
+ },
+ "Client/GameScene/ResultScene/Submodules/ResultViewFactory.cpp": {
+  "throw": 1
+ },
+ "Client/GameScene/ResultScene/Submodules/Taiko/TaikoResultBatchVisual.h": {
+  "shared-ptr-reason": 1
+ },
+ "Client/GameScene/ResultScene/Submodules/Taiko/TaikoResultHero.cpp": {
+  "throw": 2
+ },
+ "Client/GameScene/ResultScene/Submodules/Taiko/TaikoResultPanels.cpp": {
+  "throw": 1
+ },
+ "Client/GameScene/ResultScene/Submodules/Taiko/TaikoResultView.cpp": {
+  "catch": 1,
+  "throw": 1
+ },
+ "Client/GameScene/RhythmTestScene/RhythmTestScene.cpp": {
+  "catch": 5,
+  "enum-switch": 3,
+  "throw": 3
+ },
+ "Client/GameScene/RhythmTestScene/RhythmTestScene.h": {
+  "raw-pointer-member": 3
+ },
+ "Client/GameScene/RhythmTestScene/Submodules/GameplayJudgementView.cpp": {
+  "throw": 1
+ },
+ "Client/GameScene/RhythmTestScene/Submodules/GameplayJudgementView.h": {
+  "raw-pointer-member": 6
+ },
+ "Client/GameScene/RhythmTestScene/Submodules/GameplayLayout.cpp": {
+  "catch": 1,
+  "throw": 1
+ },
+ "Client/GameScene/RhythmTestScene/Submodules/GameplayLoadingSettings.cpp": {
+  "throw": 1
+ },
+ "Client/GameScene/RhythmTestScene/Submodules/GameplayLoadingSettings.h": {
+  "raw-pointer-member": 7,
+  "sentinel-default": 1
+ },
+ "Client/GameScene/RhythmTestScene/Submodules/GameplayNoteView.cpp": {
+  "throw": 2
+ },
+ "Client/GameScene/RhythmTestScene/Submodules/GameplayNoteView.h": {
+  "raw-pointer-member": 14
+ },
+ "Client/GameScene/RhythmTestScene/Submodules/GameplayOffsetNotice.cpp": {
+  "throw": 1
+ },
+ "Client/GameScene/RhythmTestScene/Submodules/GameplayOffsetNotice.h": {
+  "raw-pointer-member": 1
+ },
+ "Client/GameScene/RhythmTestScene/Submodules/GameplayPauseMenu.cpp": {
+  "throw": 1
+ },
+ "Client/GameScene/RhythmTestScene/Submodules/GameplayPresenter.cpp": {
+  "throw": 1
+ },
+ "Client/GameScene/RhythmTestScene/Submodules/GameplayPresenter.h": {
+  "raw-pointer-member": 8
+ },
+ "Client/GameScene/RhythmTestScene/Submodules/GameplayProgressView.cpp": {
+  "throw": 2
+ },
+ "Client/GameScene/RhythmTestScene/Submodules/GameplayProgressView.h": {
+  "raw-pointer-member": 6
+ },
+ "Client/GameScene/RhythmTestScene/Submodules/GameplayScreenFade.cpp": {
+  "throw": 1
+ },
+ "Client/GameScene/RhythmTestScene/Submodules/GameplayStatisticsView.h": {
+  "raw-pointer-member": 2
+ },
+ "Client/GameScene/RhythmTestScene/Submodules/GameplaySupport.h": {
+  "enum-switch": 1,
+  "throw": 2
+ },
+ "Client/GameScene/YOUMULogoScene/Submodules/LogoStyle.h": {
+  "throw": 1
+ },
+ "Client/GameScene/YOUMULogoScene/Submodules/LogoView.cpp": {
+  "throw": 1
+ },
+ "Client/GameScene/YOUMULogoScene/Submodules/LogoView.h": {
+  "raw-pointer-member": 3
+ },
+ "Client/GameScene/YOUMULogoScene/Submodules/TitlePlayerView.cpp": {
+  "catch": 1
+ },
+ "Client/GameScene/YOUMULogoScene/Submodules/TitlePlayerView.h": {
+  "raw-pointer-member": 4
+ },
+ "Client/GameScene/YOUMULogoScene/YOUMULogoScene.cpp": {
+  "enum-switch": 1,
+  "throw": 2
+ },
+ "Client/Presentation/LaneKeyBeam.cpp": {
+  "throw": 1
+ },
+ "Client/Presentation/LaneKeyBeam.h": {
+  "raw-pointer-member": 1
+ },
+ "Client/Presentation/MarqueeTextComponent.cpp": {
+  "throw": 2
+ },
+ "Client/Presentation/ModePresentation.h": {
+  "raw-pointer-member": 1
+ },
+ "Client/Presentation/NativeInputFonts.cpp": {
+  "const-cast": 1
+ },
+ "Client/Presentation/OptionsPanel.cpp": {
+  "throw": 1
+ },
+ "Client/Presentation/OptionsPanel.h": {
+  "raw-pointer-member": 7
+ },
+ "Client/Presentation/OptionsPanel/Submodules/OptionsAudio.h": {
+  "raw-pointer-member": 2
+ },
+ "Client/Presentation/OptionsPanel/Submodules/OptionsDisplay.cpp": {
+  "catch": 1
+ },
+ "Client/Presentation/OptionsPanel/Submodules/OptionsDisplay.h": {
+  "raw-pointer-member": 6
+ },
+ "Client/Presentation/OptionsPanel/Submodules/OptionsGeneral.h": {
+  "raw-pointer-member": 1
+ },
+ "Client/Presentation/OptionsPanel/Submodules/OptionsInput.cpp": {
+  "throw": 1
+ },
+ "Client/Presentation/OptionsPanel/Submodules/OptionsInput.h": {
+  "raw-pointer-member": 6
+ },
+ "Client/Presentation/OptionsPanel/Submodules/OptionsPanelStyle.h": {
+  "enum-switch": 1,
+  "throw": 1
+ },
+ "Client/Presentation/OptionsPanel/Submodules/OptionsPercentSlider.h": {
+  "raw-pointer-member": 1
+ },
+ "Client/Presentation/OptionsPanel/Submodules/OptionsRail.cpp": {
+  "throw": 1
+ },
+ "Client/Presentation/PerformanceBand.cpp": {
+  "throw": 3
+ },
+ "Client/Presentation/PerformanceBand.h": {
+  "raw-pointer-member": 1
+ },
+ "Client/Presentation/PlayOptionsPanel.cpp": {
+  "enum-switch": 1,
+  "throw": 2
+ },
+ "Client/Presentation/PlayOptionsPanel.h": {
+  "raw-pointer-member": 7
+ },
+ "Client/Presentation/SkinVisualComponent.cpp": {
+  "throw": 3
+ },
+ "Client/Presentation/UiAlert.cpp": {
+  "enum-switch": 2,
+  "throw": 3
+ },
+ "Client/Presentation/UiAlert.h": {
+  "raw-pointer-member": 3
+ },
+ "Client/Presentation/UiDropdown.cpp": {
+  "shared-ptr-reason": 1,
+  "throw": 2
+ },
+ "Client/Presentation/UiDropdown.h": {
+  "raw-pointer-member": 1
+ },
+ "Client/Presentation/UiErrorLine.cpp": {
+  "throw": 2
+ },
+ "Client/Presentation/UiModal.cpp": {
+  "enum-switch": 1,
+  "throw": 2
+ },
+ "Client/Presentation/UiModal.h": {
+  "raw-pointer-member": 3
+ },
+ "Client/Presentation/UiScrollbar.cpp": {
+  "throw": 1
+ },
+ "Client/Presentation/UiScrollbar.h": {
+  "raw-pointer-member": 1
+ },
+ "Client/Presentation/UiTooltip.cpp": {
+  "throw": 1
+ },
+ "Client/Presentation/UiTooltip.h": {
+  "raw-pointer-member": 2
+ },
+ "Client/Presentation/ValueDialog.cpp": {
+  "catch": 1,
+  "throw": 2
+ },
+ "Client/Presentation/VolumeOverlay.cpp": {
+  "throw": 3
+ },
+ "Client/Presentation/VolumeOverlay.h": {
+  "raw-pointer-member": 2
+ },
+ "Client/Records/LocalOffsetStore.cpp": {
+  "bool-out-error": 1
+ },
+ "Client/Records/LocalOffsetStore.h": {
+  "bool-out-error": 1
+ },
+ "Client/Records/PlayRecordStore.cpp": {
+  "throw": 15
+ },
+ "Client/Records/RecordCondition.cpp": {
+  "enum-switch": 1,
+  "raw-pointer-member": 1
+ },
+ "Client/Records/RecordFilter.cpp": {
+  "throw": 1
+ },
+ "Client/Records/RecordJudgements.cpp": {
+  "catch": 1
+ },
+ "Client/Records/RecordWriter.cpp": {
+  "catch": 2,
+  "shared-ptr-reason": 1
+ },
+ "Client/Texts/Submodules/LanguageFile.cpp": {
+  "enum-switch": 1
+ },
+ "Client/Texts/TextCatalog.cpp": {
+  "enum-switch": 1,
+  "throw": 1
+ },
+ "YOUMU.Assets/Source/YOUMUAssets.cpp": {
+  "catch": 5,
+  "throw": 24
+ },
+ "YOUMU.Chart/Automation/EffectCommandKinds.cpp": {
+  "throw": 5
+ },
+ "YOUMU.Chart/Automation/EffectValidation.cpp": {
+  "throw": 1
+ },
+ "YOUMU.Chart/Automation/InterpolationExpression.cpp": {
+  "enum-switch": 3,
+  "throw": 3
+ },
+ "YOUMU.Chart/Automation/ScrollAutomation.cpp": {
+  "throw": 2
+ },
+ "YOUMU.Chart/Catalog/ChartHash.cpp": {
+  "const-cast": 1,
+  "raw-pointer-member": 1,
+  "throw": 2
+ },
+ "YOUMU.Chart/Catalog/SongCatalog.cpp": {
+  "catch": 5
+ },
+ "YOUMU.Chart/Catalog/SongCatalogIndex.cpp": {
+  "catch": 2,
+  "throw": 11
+ },
+ "YOUMU.Chart/Editing/ChartEditor.cpp": {
+  "throw": 13
+ },
+ "YOUMU.Chart/Editing/ChartEditor.h": {
+  "mutable": 9
+ },
+ "YOUMU.Chart/Editing/ChartEditorHistory.cpp": {
+  "throw": 2
+ },
+ "YOUMU.Chart/Parsing/Submodules/EffectParser.cpp": {
+  "catch": 2,
+  "throw": 18
+ },
+ "YOUMU.Chart/Parsing/Submodules/ParserSupport.h": {
+  "bool-out-error": 1,
+  "catch": 1
+ },
+ "YOUMU.Chart/Timing/MetronomeBeats.h": {
+  "throw": 1
+ },
+ "YOUMU.Chart/Timing/MusicalTimeline.cpp": {
+  "throw": 20
+ },
+ "YOUMU.Chart/Utility/RationalNumber.cpp": {
+  "throw": 5
+ },
+ "YOUMU.Editor/Audio/EditorAudioAnalysis.cpp": {
+  "raw-pointer-member": 2,
+  "throw": 5
+ },
+ "YOUMU.Editor/Audio/Submodules/AudioDecode.cpp": {
+  "throw": 2
+ },
+ "YOUMU.Modes/Mode/ModeInputLayout.cpp": {
+  "enum-switch": 1,
+  "throw": 2
+ },
+ "YOUMU.Modes/Mode/PlayGameMode.cpp": {
+  "throw": 1
+ },
+ "YOUMU.Modes/Mode/PlayOptions.h": {
+  "throw": 3
+ },
+ "YOUMU.Modes/Mode/Submodules/PlaySession.cpp": {
+  "throw": 11
+ },
+ "YOUMU.Modes/Mode/Submodules/PlaySession.h": {
+  "mutable": 6
+ },
+ "YOUMU.Modes/Mode/Submodules/PlaySessionSeeking.cpp": {
+  "throw": 1
+ },
+ "YOUMU.Modes/Taiko/Results/TaikoResultArchive.cpp": {
+  "throw": 2
+ },
+ "YOUMU.Modes/Taiko/Results/TaikoResultCollector.cpp": {
+  "throw": 2
+ },
+ "YOUMU.Modes/Taiko/Submodules/TaikoChartAudio.h": {
+  "raw-pointer-member": 1
+ },
+ "YOUMU.Modes/Taiko/Submodules/TaikoLongNoteFactory.cpp": {
+  "throw": 2
+ },
+ "YOUMU.Modes/Taiko/TaikoMode.cpp": {
+  "catch": 1
+ },
+ "YOUMU.Rhythm/Common/InternedName.cpp": {
+  "static-local": 1
+ },
+ "YOUMU.Rhythm/Gauge/BasicHpGauge.cpp": {
+  "throw": 1
+ },
+ "YOUMU.Rhythm/Gauge/HpLevel.h": {
+  "throw": 1
+ },
+ "YOUMU.Rhythm/Gauge/HpNoteKinds.cpp": {
+  "enum-switch": 2
+ },
+ "YOUMU.Rhythm/Judgement/AccuracyRange.cpp": {
+  "throw": 3
+ },
+ "YOUMU.Rhythm/Judgement/JudgeLevel.h": {
+  "throw": 1
+ },
+ "YOUMU.Rhythm/Lane/Lane.cpp": {
+  "const-cast": 1,
+  "throw": 4
+ },
+ "YOUMU.Rhythm/Note/Submodules/DrumRollInputRule.cpp": {
+  "throw": 1
+ },
+ "YOUMU.Rhythm/Note/Submodules/HoldInputRule.cpp": {
+  "throw": 1
+ },
+ "YOUMU.Rhythm/Note/Submodules/NoteAccuracyKinds.cpp": {
+  "enum-switch": 1
+ },
+ "YOUMU.Rhythm/Note/Submodules/NoteTypes.cpp": {
+  "throw": 1
+ },
+ "YOUMU.Rhythm/Note/Submodules/RuleBasedNote.cpp": {
+  "throw": 1
+ },
+ "YOUMU.Rhythm/Note/Submodules/RuleHelpers.h": {
+  "enum-switch": 1
+ },
+ "YOUMU.Rhythm/Note/Submodules/SequenceInputRule.cpp": {
+  "throw": 1
+ },
+ "YOUMU.Rhythm/Note/Submodules/TickRollInputRule.cpp": {
+  "throw": 1
+ },
+ "YOUMU.Rhythm/Note/Submodules/TimedSequenceInputRule.cpp": {
+  "throw": 1
+ },
+ "YOUMU.Rhythm/Scroll/ScrollGear.cpp": {
+  "const-cast": 1,
+  "throw": 1
+ },
+ "YOUMU.Rhythm/Time/RhythmTimer.cpp": {
+  "throw": 1
+ }
+}
