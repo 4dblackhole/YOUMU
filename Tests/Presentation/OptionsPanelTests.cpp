@@ -566,9 +566,9 @@ namespace
             return true;
         }
         // A 1920x1080 monitor: centred without a position, and a position is kept on the monitor.
-        WindowResolution MonitorSize() const noexcept override
+        std::optional<WindowResolution> MonitorSize() const noexcept override
         {
-            return {1920, 1080};
+            return WindowResolution{1920, 1080};
         }
         WindowPosition Position() const noexcept override
         {
