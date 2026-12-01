@@ -29,10 +29,8 @@ std::size_t PlaySession::PlayableNoteCount() const noexcept
     return count;
 }
 
-void PlaySession::SetHpGauges(std::span<IHpGauge *const> gauges)
+void PlaySession::SetHpGauges(std::span<const std::reference_wrapper<IHpGauge>> gauges)
 {
-    for (const auto *gauge : gauges)
-        if (!gauge) throw std::invalid_argument("A borrowed HP gauge cannot be null.");
     hpGauges_.assign(gauges.begin(), gauges.end());
 }
 
@@ -387,7 +385,7 @@ void PlaySession::Reset() noexcept
 void PlaySession::ResetNoteState(bool resetHp) noexcept
 {
     if (resetHp)
-        for (auto *gauge : hpGauges_) gauge->Reset();
+        for (IHpGauge &gauge : hpGauges_) gauge.Reset();
     gear_.Reset();
     heldPhysicalKeys_.clear();
     heldActions_.clear();
@@ -409,7 +407,7 @@ bool PlaySession::IsHighlightActive(RhythmTime time) const
 void PlaySession::AccumulateAccuracy(const NoteProcessResult &result, bool keyPressed)
 {
     if (!hpDisabled_)
-        for (auto *gauge : hpGauges_) gauge->Consume(result, keyPressed);
+        for (IHpGauge &gauge : hpGauges_) gauge.Consume(result, keyPressed);
     if (resultCollector_) resultCollector_->Consume(result, keyPressed);
     for (const NoteAccuracy &accuracy : result.finalizedAccuracies)
     {
@@ -459,10 +457,10 @@ std::unique_ptr<IPlayResult> PlaySession::TakeResult(PlayEndReason reason, Rhyth
     if (!resultCollector_) throw std::logic_error("The mode has no result collector.");
     std::vector<HpGaugeState> hp;
     hp.reserve(hpGauges_.size());
-    for (const auto *gauge : hpGauges_) hp.push_back(gauge->State());
+    for (const IHpGauge &gauge : hpGauges_) hp.push_back(gauge.State());
     std::optional<std::vector<HpHistoryPoint>> history;
     if (!hpGauges_.empty())
-        if (const auto points = hpGauges_.front()->History())
+        if (const auto points = hpGauges_.front().get().History())
             history.emplace(points->begin(), points->end());
     return resultCollector_->TakeResult(reason, time, Score(), std::move(hp), std::move(history));
 }
