@@ -8,6 +8,7 @@
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorMode.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorNoteInspector.h"
+#include "EditorScene/Submodules/Modes/Taiko/TaikoEditorPlacement.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorTool.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoPlayableNotes.h"
 #include "EditorScene/Submodules/Tabs/Channels/ComposeAutomationTrack.h"
@@ -712,6 +713,14 @@ namespace
         Accept(state.PlaceNote({5, {}}));
         Check(keys() == Notes{{{0, {}}, 2}, {{3, {1, 2}}, 12}, {{5, {}}, 12}},
               "A roll overlapping another roll must replace it.");
+        // Play drops a long note that starts on the end of an earlier one (GAME-06), so an edit that would make one
+        // is refused; a start after that end is accepted.
+        Check(CheckPlacement(state.Document(), {5, {}}, 11, MusicalPosition{6, {}}).has_value(),
+              "A long note starting on the end of another must be refused.");
+        Check(!CheckPlacement(state.Document(), {5, {1, 4}}, 11, MusicalPosition{6, {}}).has_value(),
+              "A long note starting after the end of another must be accepted.");
+        Check(CheckPlacement(state.Document(), {2, {}}, 11, MusicalPosition{3, {1, 2}}).has_value(),
+              "A long note ending on the start of another must be refused.");
 
         // A zero-length second click is still rejected and keeps the first endpoint.
         const auto kept = state.Document().Revision();
@@ -1702,8 +1711,9 @@ namespace
     }
 
     // The crop keeps the image ratio, covers the visible part and follows the authored offset.
-    // The Compose views' cached pairing must keep exactly what pairing each range keeps, and count the Preview
-    // combo as the whole chart up to the cursor does; a chart with overlapping long notes pairs per range.
+    // The Compose views keep in each range what play keeps of the whole chart (GAME-06: a long note overlapping an
+    // earlier one is dropped even when the earlier one is outside the range), and count the Preview combo as the
+    // whole chart up to the cursor does.
     void TestPlayableNotesMatchRangePairing()
     {
         for (const bool overlapping : {false, true})
@@ -1722,19 +1732,35 @@ namespace
             }
             // A delay inside the long note at measure 13 puts its tail before its head; play drops both.
             pattern.timing.push_back({{13, {1, 2}}, TimingDirectiveType::DelayMilliseconds, -1500});
+            // A head without a tail inside the roll at measure 9, and a roll starting inside it that ends past it.
+            std::vector<std::size_t> overlapped;
             if (overlapping)
+            {
+                overlapped = {id, id + 1, id + 2};
                 pattern.notes.push_back({{9, {1, 2}}, 12, 1, {}, {}, {}, id++});
+                pattern.notes.push_back({{9, {5, 8}}, 11, 1, {}, {}, {}, id++});
+                pattern.notes.push_back({{10, {1, 8}}, 11, 2, {}, {}, {}, id++});
+            }
             ChartEditor document(pattern);
             TaikoPlayableNotes playable;
             std::vector<const CompiledPatternNote *> found;
+            constexpr RhythmTime Earliest{std::numeric_limits<RhythmTime::rep>::min() / 2};
+            constexpr RhythmTime Latest{std::numeric_limits<RhythmTime::rep>::max()};
+            // What play keeps of the whole chart, in authored order.
+            document.NotesInTimeRange(Earliest, Latest, found);
+            std::vector<CompiledPatternNote> copies;
+            for (const auto *note : found)
+                copies.push_back(*note);
+            const auto kept = PlayableInSourceOrder(std::move(copies));
+            for (const auto dropped : overlapped)
+                Check(std::ranges::none_of(kept, [dropped](const auto &note) { return note.note.sourceOrder == dropped; }),
+                      "A long note starting inside an earlier one must be dropped with its tail.");
             const auto pairedRange = [&](RhythmTime begin, RhythmTime end) {
                 document.NotesInTimeRange(begin, end, found);
-                std::vector<CompiledPatternNote> copies;
-                for (const auto *note : found)
-                    copies.push_back(*note);
                 std::vector<std::size_t> ids;
-                for (const auto &note : PlayableInSourceOrder(std::move(copies)))
-                    ids.push_back(note.note.sourceOrder);
+                for (const auto &note : kept)
+                    if (std::ranges::any_of(found, [&note](const auto *in) { return in->note.sourceOrder == note.note.sourceOrder; }))
+                        ids.push_back(note.note.sourceOrder);
                 return ids;
             };
             const auto [first, last] = document.NoteTimeRange().value();
@@ -1746,30 +1772,22 @@ namespace
                     for (const auto *note : playable.InTimeRange(document, {1, document.Revision()}, begin, begin + length))
                         ids.push_back(note->note.sourceOrder);
                     Check(ids == pairedRange(begin, begin + length),
-                          "The cached Taiko pairing must keep what pairing the range keeps.");
+                          "The cached Taiko pairing must keep in a range what play keeps of the whole chart.");
                 }
             for (auto now = first - RhythmDuration{step}; now <= last + RhythmDuration{step}; now += RhythmDuration{step})
             {
                 const auto reached = playable.ReachedBy(document, {1, document.Revision()}, now);
-                Check(reached.has_value() != overlapping, "Only a chart without overlapping long notes counts by time.");
-                if (!reached)
-                    continue;
                 // The Preview's former count: every kept head and ordinary note up to now, in authored order.
                 int count = 0;
                 std::optional<RhythmTime> lastReached;
-                document.NotesInTimeRange(RhythmTime{std::numeric_limits<RhythmTime::rep>::min() / 2},
-                                          now + RhythmDuration{10'000'000}, found);
-                std::vector<CompiledPatternNote> copies;
-                for (const auto *note : found)
-                    copies.push_back(*note);
-                for (const auto &note : PlayableInSourceOrder(std::move(copies)))
+                for (const auto &note : kept)
                 {
                     if (note.note.actionType == 2 || note.timing > now)
                         continue;
                     ++count;
                     lastReached = note.timing;
                 }
-                Check(reached->count == count && reached->last == lastReached,
+                Check(reached.count == count && reached.last == lastReached,
                       "The Preview combo must count the notes the whole chart reaches by the cursor.");
             }
         }
