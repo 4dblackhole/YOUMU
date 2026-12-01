@@ -18,7 +18,7 @@ void PlaySession::RewindJudgements(RhythmTime target)
     ResetNoteState(!hpDisabled_);
     if (resultCollector_)
         resultCollector_->ResetJudgements();
-    lastRecordedHeldKeys_.clear();
+    lastRecordedHeldKeys_.Clear();
     for (const auto &step : judgementHistory_)
     {
         NoteProcessResult result;
@@ -37,10 +37,10 @@ void PlaySession::RewindJudgements(RhythmTime target)
     }
     // Catch up to the open left boundary without grading target-time notes.
     const auto before = target - RhythmDuration{1};
-    lastRecordedHeldKeys_ = heldPhysicalKeys_;
+    lastRecordedHeldKeys_ = HeldKeySet();
     auto result = gear_.Update(before, heldActions_);
     if (!result.events.empty() || !result.finalizedAccuracies.empty())
-        judgementHistory_.push_back({before, {}, heldPhysicalKeys_});
+        judgementHistory_.push_back({before, {}, lastRecordedHeldKeys_});
     AccumulateAccuracy(result);
 }
 void PlaySession::RetireRemaining(RhythmTime time)

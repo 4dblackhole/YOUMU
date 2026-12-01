@@ -67,13 +67,15 @@ void PlaySession::SetInputMapping(std::map<PhysicalKey, NoteAction> mapping)
     for (const auto &[key, action] : mapping)
         if (!actionLanes_.empty() && !actionLanes_.contains(action))
             throw std::invalid_argument("An input key has no matching action in the mode layout.");
+    for (const auto &[key, action] : mapping)
+        if (key >= PhysicalKeySet::Capacity)
+            throw std::invalid_argument("An input key must be a Virtual-Key below 256.");
     heldActions_.reserve(mapping.size());
     heldPhysicalKeys_.reserve(mapping.size());
-    lastRecordedHeldKeys_.reserve(mapping.size());
     inputMapping_ = std::move(mapping);
     heldPhysicalKeys_.clear();
     heldActions_.clear();
-    lastRecordedHeldKeys_.clear();
+    lastRecordedHeldKeys_.Clear();
 }
 
 void PlaySession::SetFreeInputCue(const NoteAction action, AudioCueRequest cue)
@@ -244,10 +246,11 @@ NoteProcessResult PlaySession::Update(
     NoteProcessResult result = gear_.Update(time, heldActions_);
     // Do not record every unlimited-loop update. Keep only state-changing
     // updates and held-state edges, sufficient to reproduce long-note ticks.
-    if (!result.events.empty() || !result.finalizedAccuracies.empty() || heldPhysicalKeys_ != lastRecordedHeldKeys_)
+    const auto held = HeldKeySet();
+    if (!result.events.empty() || !result.finalizedAccuracies.empty() || held != lastRecordedHeldKeys_)
     {
-        judgementHistory_.push_back({time, {}, heldPhysicalKeys_});
-        lastRecordedHeldKeys_ = heldPhysicalKeys_;
+        judgementHistory_.push_back({time, {}, held});
+        lastRecordedHeldKeys_ = held;
     }
     AccumulateAccuracy(result);
     ResolveSoundOverrides(result);
@@ -264,11 +267,26 @@ void PlaySession::ApplyPhysicalInput(const PhysicalKey key, const InputEdge edge
 
 void PlaySession::ResolveHeldActions(const std::span<const PhysicalKey> heldPhysicalKeys)
 {
-    heldPhysicalKeys_.clear();
+    PhysicalKeySet held;
     for (const auto &[key, action] : inputMapping_)
         if (std::ranges::find(heldPhysicalKeys, key) != heldPhysicalKeys.end())
+            held.Insert(key);
+    ResolveHeldActions(held);
+}
+void PlaySession::ResolveHeldActions(const PhysicalKeySet &keys)
+{
+    heldPhysicalKeys_.clear();
+    for (const auto &[key, action] : inputMapping_)
+        if (keys.Contains(key))
             heldPhysicalKeys_.push_back(key);
     RefreshHeldActions();
+}
+PhysicalKeySet PlaySession::HeldKeySet() const
+{
+    PhysicalKeySet held;
+    for (const auto key : heldPhysicalKeys_)
+        held.Insert(key);
+    return held;
 }
 void PlaySession::RefreshHeldActions()
 {
@@ -358,7 +376,7 @@ void PlaySession::Reset() noexcept
     if (resultCollector_)
         resultCollector_->Reset();
     judgementHistory_.clear();
-    lastRecordedHeldKeys_.clear();
+    lastRecordedHeldKeys_.Clear();
     hpDisabled_ = false;
 }
 void PlaySession::ResetNoteState(bool resetHp) noexcept
