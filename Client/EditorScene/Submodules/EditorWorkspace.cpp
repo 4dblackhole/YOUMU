@@ -85,7 +85,7 @@ void EditorWorkspace::UpdatePlayback()
         return;
     }
     playback_.Update(metronome_.Files(), analysis_.FilesRevision(), metronome_.Cues(), metronome_.CueRevision(),
-                     Document().NoteTimeRange().second);
+                     Document().NoteTimeRange().value_or(std::pair{RhythmTime{}, RhythmTime{}}).second);
     const auto time = playback_.Position();
     timeMs_ = time.count() / 1000.0;
     if (!playback_.Active() ||
@@ -101,7 +101,8 @@ void EditorWorkspace::UpdatePlayback()
 void EditorWorkspace::PrepareAudioPreview()
 {
     analysis_.CacheAudioMarkers(Document(), DocumentKey(), *mode_);
-    const double end = std::max(Document().NoteTimeRange().second.count() / 1'000'000.0,
+    const auto notes = Document().NoteTimeRange();
+    const double end = std::max(notes ? notes->second.count() / 1'000'000.0 : 0.0,
                                 analysis_.MusicDurationSeconds().value_or(8.0));
     metronome_.Prepare(skin_, Document(), DocumentKey(), end, analysis_.Files(), analysis_.FilesRevision(), analysis_.Markers());
 }
@@ -134,7 +135,9 @@ std::optional<EditError> EditorWorkspace::SetPlaybackRate(double rate)
 std::optional<EditError> EditorWorkspace::SeekFirstNote()
 {
     const bool zero = nextZToZero_;
-    if (auto refused = Seek(zero ? 0 : Document().NoteTimeRange().first.count() / 1000.0))
+    // Zero, or the first note; a chart without notes also seeks zero.
+    const auto notes = zero ? std::nullopt : Document().NoteTimeRange();
+    if (auto refused = Seek(notes ? notes->first.count() / 1000.0 : 0))
         return refused;
     nextZToZero_ = !zero;
     return std::nullopt;
@@ -142,7 +145,8 @@ std::optional<EditError> EditorWorkspace::SeekFirstNote()
 std::optional<EditError> EditorWorkspace::SeekLastNote()
 {
     const bool musicEnd = nextXToMusicEnd_;
-    double milliseconds = Document().NoteTimeRange().second.count() / 1000.0;
+    const auto notes = Document().NoteTimeRange();
+    double milliseconds = notes ? notes->second.count() / 1000.0 : 0;
     if (musicEnd)
     {
         const auto duration = analysis_.MusicDurationSeconds();
@@ -397,7 +401,7 @@ std::optional<EditError> EditorWorkspace::ApplyEffectRow()
 std::pair<double, double> EditorWorkspace::TimelineRangeMilliseconds() const
 {
     double begin = 0, end = 1;
-    const auto [first, last] = Document().NoteTimeRange();
+    const auto [first, last] = Document().NoteTimeRange().value_or(std::pair{RhythmTime{}, RhythmTime{}});
     begin = std::min(begin, first.count() / 1000.0);
     end = std::max(end, last.count() / 1000.0);
     if (const auto music = analysis_.Data().sounds.find("Music"); music != analysis_.Data().sounds.end())
