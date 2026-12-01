@@ -915,7 +915,7 @@ namespace
         SkinSetSelection skin{assets};
         const TestCatalogs catalogs{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
-        Check(state.Score().realtime, "Compose must open on the Realtime view.");
+        Check(state.Score().View() == ComposeView::Realtime, "Compose must open on the Realtime view.");
         // The score view seeks to a clicked beat; the realtime lane keeps the cursor.
         state.SetRealtime(false);
         Accept(state.PlaceNote({0, {1, 4}}));
@@ -1026,7 +1026,7 @@ namespace
             Check(state.TimeMilliseconds() == 0 && state.Document().Revision() == revision,
                   "Realtime wheel must clamp at the chart start and preserve the score.");
             state.SetRealtime(false);
-            Check(!state.Score().realtime && !state.Score().preview, "The score view must be selected for the wheel check.");
+            Check(state.Score().View() == ComposeView::Score, "The score view must be selected for the wheel check.");
             Accept(state.Mode().ScrollScore(state, 1));
             Check(state.TimeMilliseconds() == 125,
                   "Score wheel must advance the same one-division grid step as the realtime view, not one measure.");
@@ -1264,7 +1264,7 @@ namespace
         Check(badDivision && state.Score().division == 8 && !state.NeedsRebuild(),
               "Rejected grid settings must not change state or request a rebuild.");
         state.SetRealtime(true);
-        Check(state.Score().realtime && state.NeedsRebuild(), "View mode changes must request a rebuild.");
+        Check(state.Score().View() == ComposeView::Realtime && state.NeedsRebuild(), "View mode changes must request a rebuild.");
         Accept(state.Seek(-1000));
         for (const double invalid :
              {1e12, 1e100, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()})
