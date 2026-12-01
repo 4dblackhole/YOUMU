@@ -2,7 +2,6 @@
 
 #include "Note/Submodules/INoteRule.h"
 #include <optional>
-#include <unordered_set>
 #include <vector>
 
 class HoldInputRule final : public INoteRule
@@ -44,8 +43,8 @@ class HoldInputRule final : public INoteRule
     bool held_{};
     std::optional<NoteAction> rejectedAction_;
     bool rejectedHeld_{};
-    std::unordered_set<PhysicalKey> heldPhysicalKeys_;
-    std::unordered_set<PhysicalKey> rejectedPhysicalKeys_;
+    PhysicalKeySet heldPhysicalKeys_;
+    PhysicalKeySet rejectedPhysicalKeys_;
     void ApplyHeldInput(const RhythmInputEvent &input);
     void AdvanceTicks(const NoteRuleContext &context, RhythmTime time,
                       NoteProcessResult &output);
