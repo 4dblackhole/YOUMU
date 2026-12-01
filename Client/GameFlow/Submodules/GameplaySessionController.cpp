@@ -265,5 +265,5 @@ void GameplaySessionController::ConsumeResult(NoteProcessResult result, bool pre
     audio_.PlayNow(result.audioCues);
     if (probe != nullptr)
         probe->AfterImmediateCues(result.audioCues);
-    feedback_.push_back({false, pressed, std::move(result)});
+    feedback_.push_back(GameplayNoteFeedback{pressed, std::move(result)});
 }

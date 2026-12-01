@@ -1241,9 +1241,11 @@ namespace
                 focus && focus->Timing() == RhythmTime{100'000} && focus->State() == NoteState::Pending;
             Check(controller.Session().FinalizedNoteCount() == 1 && focusPending &&
                       std::ranges::any_of(controller.Feedback(),
-                                          [](const auto &feedback)
+                                          [](const GameplayFeedback &feedback)
                                           {
-                                              return std::ranges::any_of(feedback.result.events,
+                                              const auto *note = std::get_if<GameplayNoteFeedback>(&feedback);
+                                              return note != nullptr &&
+                                                     std::ranges::any_of(note->result.events,
                                                                          [](const auto &event)
                                                                          { return event.type == NoteEventType::Missed; });
                                           }),
@@ -1320,8 +1322,9 @@ namespace
                 Check(controller.Time() == frozen - RhythmDuration{250'000}, "Key 1 must move backwards at 1x.");
                 const auto noRepeatedMiss = [&]
                 {
-                    return std::ranges::none_of(controller.Feedback(), [](const auto &feedback) {
-                        return std::ranges::any_of(feedback.result.events, [](const auto &event) {
+                    return std::ranges::none_of(controller.Feedback(), [](const GameplayFeedback &feedback) {
+                        const auto *note = std::get_if<GameplayNoteFeedback>(&feedback);
+                        return note != nullptr && std::ranges::any_of(note->result.events, [](const auto &event) {
                             return event.type == NoteEventType::Missed;
                         });
                     });

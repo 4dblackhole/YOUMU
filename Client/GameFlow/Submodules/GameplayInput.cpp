@@ -6,7 +6,7 @@ using namespace PhantomCore;
 
 void GameplaySessionController::ResetTimeline()
 {
-    feedback_.push_back({true});
+    feedback_.push_back(GameplayVisualReset{});
     restartHoldStart_.reset();
     session_->Reset();
     audio_.PauseMusicAndStopSamples();
@@ -173,7 +173,7 @@ void GameplaySessionController::ProcessDebugTimeline(const InputState &input,
     audio_.PauseMusicAndStopSamples();
     if (after < before)
     {
-        feedback_.push_back({true});
+        feedback_.push_back(GameplayVisualReset{});
         session_->RewindJudgements(after);
         audio_.ResetAutomation();
     }
