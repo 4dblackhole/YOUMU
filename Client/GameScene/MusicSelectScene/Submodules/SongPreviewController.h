@@ -14,7 +14,8 @@ class SongPreviewController final
     struct PreviewSlot
     {
         std::shared_ptr<PhantomCore::AudioClip> clip;
-        PhantomCore::AudioPlaybackId playbackId{PhantomCore::InvalidAudioPlaybackId};
+        // Empty until the slot's voice starts and after it stops.
+        std::optional<PhantomCore::AudioPlaybackId> playbackId;
         std::filesystem::path audioPath;
         float volume{};
         float targetVolume{};
@@ -81,6 +82,8 @@ class SongPreviewController final
     void ReleaseSlots() noexcept;
     void StopPreviewSlot(PreviewSlot &slot) noexcept;
     [[nodiscard]] PreviewSlot *CurrentSlot() noexcept;
+    // The slot's voice, or null when it has none or the manager dropped it.
+    [[nodiscard]] PhantomCore::AudioVoice *FindVoice(const PreviewSlot &slot) noexcept;
 
     PhantomCore::AudioPlaybackManager &audioPlayback_;
     PhantomCore::AudioSystem *audioSystem_{};

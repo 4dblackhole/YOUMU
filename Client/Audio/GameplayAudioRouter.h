@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <set>
 #include <string>
@@ -87,6 +88,8 @@ private:
         const PhantomCore::AudioPlaybackSettings& settings) const noexcept;
     [[nodiscard]] PhantomCore::AudioBus* FindBus(
         std::string_view id) noexcept;
+    // The prepared music voice, or null when there is none or the manager let it go.
+    [[nodiscard]] PhantomCore::AudioVoice* FindMusicVoice() noexcept;
     [[nodiscard]] PhantomCore::AudioEffect* EnsureEffect(
         std::string_view busId,
         PhantomCore::AudioEffectType type);
@@ -109,7 +112,8 @@ private:
         std::less<>> effects_;
     // Only IDs for this play session. Voice ownership belongs to the Client.
     std::vector<PhantomCore::AudioPlaybackId> voices_;
-    PhantomCore::AudioPlaybackId musicVoice_{PhantomCore::InvalidAudioPlaybackId};
+    // Empty while no music voice is prepared or playing.
+    std::optional<PhantomCore::AudioPlaybackId> musicVoice_;
     bool musicPositioned_{};
     bool musicPastEnd_{};
     // Aliased SoundIds share this entry by their common AudioClip address.
