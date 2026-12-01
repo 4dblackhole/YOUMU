@@ -97,6 +97,11 @@ class TaikoEditorMode final : public IEditorMode
     TaikoPlayableNotes playable_;
     // Metadata: an empty Chart by row added but not yet named.
     bool addingMaker_{};
+    // Metadata's first column (TaikoEditorMetadata.cpp): the pattern's values, with the Chart by rows between them.
+    void DrawPatternColumn(IEditorModeCanvas &, IEditorContext &, const TextCatalog &, float x, float width, float top);
+    // Returns where the next field starts below the rows and their Add button.
+    [[nodiscard]] float DrawMakers(IEditorModeCanvas &, IEditorContext &, const TextCatalog &, float x, float width,
+                                   float y);
     void Circle(IEditorModeCanvas &, float x, float y, int type, float radius);
     // A long-note tool's button icon: its head at the left and the body running right, as in the lane.
     void LongNoteIcon(IEditorModeCanvas &, PhantomCore::Rect button, int type, float radius);

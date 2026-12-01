@@ -1,5 +1,7 @@
 #pragma once
 #include "TaikoComposeView.h"
+#include "TaikoPlayableNotes.h"
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -20,6 +22,17 @@ class TaikoPreviewView final : public TaikoComposeView
     [[nodiscard]] bool SeeksOnPlace() const noexcept override { return true; }
 
   private:
+    // The steps of Draw, in drawing order (TaikoPreviewView.cpp defines the shared types).
+    struct Gear;
+    struct Scroll;
+    struct AutoPlay;
+    [[nodiscard]] static Gear DrawGear(TaikoEditorMode &mode, IEditorModeCanvas &canvas);
+    static void DrawMeasureLines(IEditorModeCanvas &canvas, const Gear &gear, const Scroll &scroll);
+    [[nodiscard]] static AutoPlay Perform(std::span<const CompiledPatternNote *const> notes,
+                                          const std::optional<TaikoPlayableNotes::Reached> &reached, RhythmTime now);
+    static void DrawKeys(TaikoEditorMode &mode, IEditorModeCanvas &canvas, const Gear &gear, const AutoPlay &play);
+    void DrawNotes(TaikoEditorMode &mode, IEditorModeCanvas &canvas, const Gear &gear, const Scroll &scroll,
+                   std::span<const CompiledPatternNote *const> notes);
     // Storage reused by every Draw for the heads it draws; the pointers borrow that Draw's notes only.
     std::vector<std::pair<const CompiledPatternNote *, float>> heads_;
 };
