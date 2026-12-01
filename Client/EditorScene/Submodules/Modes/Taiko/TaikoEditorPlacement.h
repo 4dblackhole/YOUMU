@@ -92,21 +92,13 @@ inline bool IsSameOrdinaryNote(const IEditorDocument &document, std::span<const 
              endTime,
              1,
              document.Timeline().IsPositionActive(*end)});
-    notes = PlayableInSourceOrder(std::move(notes));
-    std::optional<int> activeLongType;
-    for (const auto &compiled : notes)
-    {
-        const auto &note = compiled.note;
-        if (note.actionType == 1)
-        {
-            if (activeLongType)
-                return EditError{"Taiko long notes cannot overlap another long note."};
-            activeLongType = note.keyType;
-        }
-        else if (note.actionType == 2 && activeLongType == note.keyType)
-            activeLongType.reset();
-        else if (note.actionType == 0 && activeLongType)
+    // Play's long-note rule (GAME-06): a long note that starts at or before the end of an earlier one, its end
+    // included, would be dropped, and so would an ordinary note inside a long note.
+    const auto chart = ResolveTaikoNotes(std::move(notes));
+    if (std::ranges::any_of(chart.roles, [](const auto &role) { return role.fate == LongNoteFate::Overlapped; }))
+        return EditError{"Taiko long notes cannot overlap another long note."};
+    for (std::size_t i = 0; i < chart.notes.size(); ++i)
+        if (chart.notes[i].note.actionType == 0 && chart.insideLongNote[i])
             return EditError{"A Taiko ordinary note cannot be placed inside a long note."};
-    }
     return std::nullopt;
 }
