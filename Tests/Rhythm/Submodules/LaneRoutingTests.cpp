@@ -20,7 +20,7 @@ namespace tests
         session.SetInputMapping({{'C', 1}, {'M', 2}});
 
         Require(HasEvent(session.ProcessInput('M', InputEdge::Pressed, start), NoteEventType::HitAccepted) &&
-                    left.Notes().front()->State() == NoteState::Pending,
+                    left.Notes().front().State() == NoteState::Pending,
                 "Pressing the right key must reach only the right lane.");
         Require(HasEvent(session.ProcessInput('C', InputEdge::Pressed, start), NoteEventType::HitAccepted),
                 "Both lanes must accept simultaneous heads.");
@@ -31,8 +31,8 @@ namespace tests
         static_cast<void>(session.Update(end));
 
         const auto checkAccuracy = [&] {
-            const auto &leftAccuracy = left.Notes().front()->Accuracy();
-            const auto &rightAccuracy = right.Notes().front()->Accuracy();
+            const auto &leftAccuracy = left.Notes().front().Accuracy();
+            const auto &rightAccuracy = right.Notes().front().Accuracy();
             Require(leftAccuracy.finalized && rightAccuracy.finalized && leftAccuracy.acceptedHits == 1,
                     "The right release must stop its ticks while the left hold continues.");
             Require(rightAccuracy.acceptedHits == 1 && leftAccuracy.acceptedTicks == 3 &&

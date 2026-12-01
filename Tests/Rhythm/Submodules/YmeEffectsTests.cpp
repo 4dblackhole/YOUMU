@@ -174,7 +174,7 @@ Ramp: From+(To-From)*u
                 const auto playable = PlayableInSourceOrder(editor.Notes());
                 auto loaded = TaikoMode{}.CreateSession(pattern);
                 Require(loaded.Succeeded(), "All Taiko long types must support negative-delay endpoint rules.");
-                const auto &notes = loaded.session->Gear().Lanes().front()->Notes();
+                const auto &notes = loaded.session->Gear().Lanes().front().Notes();
                 const auto preview = BuildTaikoAudioPreview(pattern, {}, editor.Timeline(), editor.Notes());
                 if (i == 4)
                 {
@@ -185,9 +185,9 @@ Ramp: From+(To-From)*u
                     continue;
                 }
                 const auto oldHeadTime = editor.Timeline().Compile(begin), oldTailTime = editor.Timeline().Compile(end);
-                Require(playable.size() == 2 && notes.size() == 1 && notes.front()->Timing() == oldHeadTime,
+                Require(playable.size() == 2 && notes.size() == 1 && notes.front().Timing() == oldHeadTime,
                         "Masked/equal long endpoints must keep their historical time in play, editor and preview.");
-                Require(loaded.session->FindNotePresentation(notes.front()->Id())->endTime == oldTailTime &&
+                Require(loaded.session->FindNotePresentation(notes.front().Id())->endTime == oldTailTime &&
                         std::ranges::any_of(preview, [&](const auto &cue) { return cue.time == oldHeadTime; }),
                         "Masked/equal long endpoints must keep their historical time in play, editor and preview.");
             }
@@ -525,30 +525,30 @@ void TestYmeEffects(const std::filesystem::path &songsRoot)
     auto loaded = TaikoMode{}.LoadSession(path);
     Require(loaded.Succeeded(), "YMP Effect file must resolve without an explicit caller override.");
     auto &session = *loaded.session;
-    const auto &notes = session.Gear().Lanes().front()->Notes();
+    const auto &notes = session.Gear().Lanes().front().Notes();
     Require(notes.size() == 15, "The effect fixture must contain all 15 logical notes.");
     Require(session.HitSoundFiles().at("Chart.HitSound.1") ==
                 (effectPath.parent_path() / "Sounds/don.wav").lexically_normal(),
             "Sound paths must use the YME directory, which differs from the YMP "
             "directory.");
-    const auto &normal = notes[0]->Profile();
-    const auto &sync = notes[1]->Profile();
+    const auto &normal = notes[0].Profile();
+    const auto &sync = notes[1].Profile();
     Require(&normal != &sync && sync.Id() == "Taiko.Syncopation",
             "Eligible notes must reference the dedicated AccuracyRange object.");
     for (const std::size_t index : {1u, 3u, 5u, 7u})
-        Require(&notes[index]->Profile() == &sync, "Syncopated taps and Buzz must share one range, including the "
+        Require(&notes[index].Profile() == &sync, "Syncopated taps and Buzz must share one range, including the "
                                                    "long-note head.");
     for (const std::size_t index : {0u, 2u, 4u, 6u, 8u, 14u})
-        Require(&notes[index]->Profile() == &normal, "Quarter/eighth/sixteenth ticks and OFF-region notes must retain "
+        Require(&notes[index].Profile() == &normal, "Quarter/eighth/sixteenth ticks and OFF-region notes must retain "
                                                      "the default range.");
     for (const std::size_t index : {0u, 1u})
     {
         auto isolated = pattern.document;
         isolated.notes = {pattern.document.notes[index]};
         auto trial = TaikoMode{}.CreateSession(isolated, effects.document);
-        const auto &note = trial.session->Gear().Lanes().front()->Notes().front();
+        const auto &note = trial.session->Gear().Lanes().front().Notes().front();
         const auto late =
-            note->Timing() + normal.HalfWindow(JudgementGrade::Good) + RhythmDuration{9'000};
+            note.Timing() + normal.HalfWindow(JudgementGrade::Good) + RhythmDuration{9'000};
         const auto hit = trial.session->ProcessInput(index == 0 ? 'C' : 'D', InputEdge::Pressed, late);
         Require(!hit.events.empty() && hit.events.back().judgement.grade ==
                                            (index == 0 ? JudgementGrade::Bad : JudgementGrade::Good),
@@ -582,9 +582,9 @@ void TestYmeEffects(const std::filesystem::path &songsRoot)
     Require(std::abs(session.ScrollDistance(time(4), time(3)) - static_cast<long double>((time(4) - time(3)).count()) * 1.5L) < .01L,
             "Whole Linear ramp must integrate velocity to preserve continuous "
             "note positions.");
-    const auto separate = session.FindNotePresentation(notes[1]->Id())->scrollMultiplier;
+    const auto separate = session.FindNotePresentation(notes[1].Id())->scrollMultiplier;
     Require(std::abs(separate - (1 + .5 / 12)) < 1e-6 &&
-                session.FindNotePresentation(notes[7]->Id())->scrollMultiplier == 2,
+                session.FindNotePresentation(notes[7].Id())->scrollMultiplier == 2,
             "Separate must assign note/head multipliers without baking Whole "
             "into them.");
     Require(std::abs(session.ScrollDistance(time(6), middle - RhythmDuration{1}) -
@@ -605,7 +605,7 @@ void TestYmeEffects(const std::filesystem::path &songsRoot)
     auto cues = session.ProcessInput('C', InputEdge::Pressed, time(2));
     Require(cues.audioCues.front().sound == "Chart.HitSound.2", "Timed Don change must route to the YME sound index.");
     session.Reset();
-    cues = session.ProcessInput('C', InputEdge::Pressed, notes[8]->Timing());
+    cues = session.ProcessInput('C', InputEdge::Pressed, notes[8].Timing());
     Require(cues.audioCues.back().sound == "Chart.HitSound.1",
             "Explicit note sound must retain precedence over timed defaults.");
     ChartEditor editor(pattern.document, effects.document);

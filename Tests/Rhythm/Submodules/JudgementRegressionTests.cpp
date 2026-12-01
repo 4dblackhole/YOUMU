@@ -205,11 +205,11 @@ namespace tests
         {
             std::vector<NoteScriptInfo> notes;
             for (const auto &lane : session.Gear().Lanes())
-                for (const auto &note : lane->Notes())
+                for (const auto &note : lane.Notes())
                 {
-                    const auto &view = *session.FindNotePresentation(note->Id());
-                    notes.push_back({note->Timing(), view.hasEndTime ? view.endTime : note->Timing(), view.visualKind,
-                                     note->Accuracy().target, view.tickTimes});
+                    const auto &view = *session.FindNotePresentation(note.Id());
+                    notes.push_back({note.Timing(), view.hasEndTime ? view.endTime : note.Timing(), view.visualKind,
+                                     note.Accuracy().target, view.tickTimes});
                 }
             std::ranges::stable_sort(notes, {}, &NoteScriptInfo::timing);
             return notes;
@@ -556,10 +556,10 @@ DipNearThird: (u-0.30078)^2-0.000008
                                  const RhythmTime end)
         {
             for (const auto &lane : session.Gear().Lanes())
-                for (const auto &note : lane->Notes())
+                for (const auto &note : lane.Notes())
                 {
-                    trace.Line("N {} {} {}", note->Id(), note->Timing().count(), static_cast<int>(note->State()));
-                    TraceAccuracy(trace, "N", note->Accuracy());
+                    trace.Line("N {} {} {}", note.Id(), note.Timing().count(), static_cast<int>(note.State()));
+                    TraceAccuracy(trace, "N", note.Accuracy());
                 }
             const auto result = session.TakeResult(reason, end);
             Require(result != nullptr, "Every regression case must produce a result.");
@@ -601,10 +601,10 @@ DipNearThird: (u-0.30078)^2-0.000008
             auto &session = *loaded.session;
             std::vector<HpNoteDefinition> hpNotes;
             for (const auto &lane : session.Gear().Lanes())
-                for (const auto &note : lane->Notes())
-                    hpNotes.push_back({note->Id(), note->Accuracy().target,
-                                       note->Profile().HalfWindow(JudgementGrade::Great),
-                                       note->Profile().HalfWindow(JudgementGrade::Good)});
+                for (const auto &note : lane.Notes())
+                    hpNotes.push_back({note.Id(), note.Accuracy().target,
+                                       note.Profile().HalfWindow(JudgementGrade::Great),
+                                       note.Profile().HalfWindow(JudgementGrade::Good)});
             // The session borrows the gauge for this case only; both end with it, the gauge first.
             BasicHpGauge gauge(session.HealthLevel(), hpNotes);
             const std::array<IHpGauge *, 1> gauges{&gauge};

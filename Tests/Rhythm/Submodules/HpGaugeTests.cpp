@@ -14,10 +14,10 @@ namespace tests
         {
             std::vector<HpNoteDefinition> notes;
             for (const auto &lane : session.Gear().Lanes())
-                for (const auto &note : lane->Notes())
-                    notes.push_back({note->Id(), note->Accuracy().target,
-                                     note->Profile().HalfWindow(JudgementGrade::Great),
-                                     note->Profile().HalfWindow(JudgementGrade::Good)});
+                for (const auto &note : lane.Notes())
+                    notes.push_back({note.Id(), note.Accuracy().target,
+                                     note.Profile().HalfWindow(JudgementGrade::Great),
+                                     note.Profile().HalfWindow(JudgementGrade::Good)});
             return BasicHpGauge(session.HealthLevel(), notes);
         }
         void Bind(PlaySession &session, IHpGauge &gauge)

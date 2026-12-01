@@ -12,7 +12,7 @@ namespace tests
             auto loaded = TaikoMode{}.CreateSession(pattern);
             Require(loaded.Succeeded(), "Either-start DengDeng fixture must load.");
             auto &session = *loaded.session;
-            const auto &note = *session.Gear().Lanes().front()->Notes().front();
+            const auto &note = session.Gear().Lanes().front().Notes().front();
             const char other = first == 'C' ? 'D' : 'C';
             const auto reject = [&](char key, std::int64_t us, std::size_t count, InputEdge edge)
             {
@@ -83,7 +83,7 @@ namespace tests
             auto loaded = TaikoMode{}.CreateSession(pattern);
             Require(loaded.Succeeded(), "Count-only interval fixture must load.");
             auto &session = *loaded.session;
-            const auto &note = *session.Gear().Lanes().front()->Notes().front();
+            const auto &note = session.Gear().Lanes().front().Notes().front();
             const auto ungraded = [](const NoteProcessResult &result)
             {
                 return std::ranges::all_of(result.events, [](const auto &event)
@@ -123,7 +123,7 @@ namespace tests
             auto loaded = TaikoMode{}.CreateSession(MakeLongPattern(
                 type, type == TaikoNoteType::Buzz ? std::vector<std::string>{"Action=Don"} : std::vector<std::string>{}));
             Require(loaded.Succeeded(), "Timing-based long-note fixture must load.");
-            const auto &note = *loaded.session->Gear().Lanes().front()->Notes().front();
+            const auto &note = loaded.session->Gear().Lanes().front().Notes().front();
             Require(note.Preview({RhythmTime{20'000}, 1, 'C'}).grade == JudgementGrade::Great,
                     "TickRoll and Buzz must retain their start timing judgement.");
         }
@@ -161,14 +161,14 @@ namespace tests
         Require(HasEvent(insideGood, NoteEventType::TickAccepted),
                 "TickRoll must cap each tick to one hit and use the Good window.");
 
-        Require(tickRoll.session->Gear().Lanes().front()->Notes().front()->ProcessedTickCount() == 2,
+        Require(tickRoll.session->Gear().Lanes().front().Notes().front().ProcessedTickCount() == 2,
                 "An accepted early tick must count as processed before its scheduled time.");
         const auto tickSnapshot =
             tickRoll.session->Gear().BuildSnapshot(RhythmTime{71'000}, RhythmDuration{2'000'000});
         Require(tickSnapshot.notes.front().processedTicks == 2,
                 "Rendering must receive the rule's processed tick prefix.");
         tickRoll.session->Reset();
-        Require(tickRoll.session->Gear().Lanes().front()->Notes().front()->ProcessedTickCount() == 0,
+        Require(tickRoll.session->Gear().Lanes().front().Notes().front().ProcessedTickCount() == 0,
                 "Reset must restore all tick markers.");
 
         ModeLoadResult bigTickRoll = taiko.CreateSession(
@@ -198,7 +198,7 @@ Mode: Taiko
             ChartParser{}.ParsePattern(BareBalloonPattern, "bare-balloon.ymp");
         ModeLoadResult parsedBalloon = taiko.CreateSession(parsedBareBalloon.document);
         Require(parsedBareBalloon.Succeeded() && parsedBalloon.Succeeded() &&
-                    parsedBalloon.session->Gear().Lanes().front()->Notes().front()->Progress() ==
+                    parsedBalloon.session->Gear().Lanes().front().Notes().front().Progress() ==
                         NoteProgress{0, 8},
                 "The YMP parser and Taiko mode must preserve a bare Balloon "
                 "ExtraData count.");
@@ -206,7 +206,7 @@ Mode: Taiko
         ModeLoadResult balloon =
             taiko.CreateSession(MakeLongPattern(TaikoNoteType::Balloon, {"3"}));
         Require(balloon.Succeeded() &&
-                    balloon.session->Gear().Lanes().front()->Notes().front()->Progress() ==
+                    balloon.session->Gear().Lanes().front().Notes().front().Progress() ==
                         NoteProgress{0, 3},
                 "Balloon must accept a bare ExtraData hit count.");
         const ScrollGearSnapshot initialBalloonSnapshot =
@@ -242,7 +242,7 @@ Mode: Taiko
         defaultBalloonPattern.notes.back().position.fraction = Rational{1, 4};
         ModeLoadResult defaultBalloon = taiko.CreateSession(defaultBalloonPattern);
         Require(defaultBalloon.Succeeded() &&
-                    defaultBalloon.session->Gear().Lanes().front()->Notes().front()->Progress() ==
+                    defaultBalloon.session->Gear().Lanes().front().Notes().front().Progress() ==
                         NoteProgress{0, 3},
                 "An unspecified quarter-note Balloon must default to "
                 "ceil(1/4 * 12) = 3 hits.");
@@ -363,7 +363,7 @@ Mode: Taiko
                 auto loaded = TaikoMode{}.CreateSession(MakeLongPattern(type, {"TickDivision=16", "Action=Don"}));
                 Require(loaded.Succeeded(), "Closed-tail fixture must load.");
                 auto &session = *loaded.session;
-                const auto &note = *session.Gear().Lanes().front()->Notes().front();
+                const auto &note = session.Gear().Lanes().front().Notes().front();
                 const auto &view = *session.FindNotePresentation(note.Id());
                 const bool buzz = type == TaikoNoteType::Buzz;
                 Require(view.tickTimes.size() == (buzz ? 8 : 9) && view.tickTimes.back() == view.endTime,
@@ -425,8 +425,8 @@ Mode: Taiko
         TaikoMode taiko;
         ModeLoadResult loaded = taiko.CreateSession(pattern);
         Require(loaded.Succeeded(), "Taiko mode must create the long-note session.");
-        const auto &notes = loaded.session->Gear().Lanes().front()->Notes();
-        Require(notes.size() == 1 && notes.front()->Timing() == RhythmTime::zero(),
+        const auto &notes = loaded.session->Gear().Lanes().front().Notes();
+        Require(notes.size() == 1 && notes.front().Timing() == RhythmTime::zero(),
                 "A duplicate LNStart must not replace the first active head.");
         Require(loaded.diagnostics.size() == 1 && loaded.diagnostics.front().severity == DiagnosticSeverity::Warning,
                 "Every ignored duplicate head must produce a nonfatal diagnostic.");
@@ -436,7 +436,7 @@ Mode: Taiko
         pattern.notes.push_back({{1, {}}, type, start, {}, {}, {{}, 70, 1}});
         const auto malformed = taiko.CreateSession(pattern);
         Require(malformed.Succeeded() && malformed.diagnostics.size() == 5 &&
-                    malformed.session->Gear().Lanes().front()->Notes().size() == 1,
+                    malformed.session->Gear().Lanes().front().Notes().size() == 1,
                 "Orphan/mismatched ends, swallowed taps and unclosed heads must each be diagnosed without changing "
                 "play policy.");
         for (const auto line : {40u, 50u, 60u, 70u})
@@ -472,7 +472,7 @@ Mode: Taiko
         ModeLoadResult loaded = taiko.CreateSession(pattern);
         Require(loaded.Succeeded(), "Taiko mode must create a mixed session.");
         Require(loaded.session->Gear().LaneCount() == 1 &&
-                    loaded.session->Gear().Lanes().front()->Notes().size() == 5,
+                    loaded.session->Gear().Lanes().front().Notes().size() == 5,
                 "Don, Kat, large notes and rolls must share one ordered Lane.");
         Require(loaded.session->FindNotePresentation(1)->visualKind == NoteVisualKind::Don &&
                 loaded.session->FindNotePresentation(4)->visualKind == NoteVisualKind::BigKat &&

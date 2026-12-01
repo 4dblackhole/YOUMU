@@ -14,7 +14,7 @@ namespace tests
             auto loaded = TaikoMode{}.CreateSession(pattern);
             Require(loaded.Succeeded(), "Dense Buzz fixture must load through TaikoMode.");
             auto &session = *loaded.session;
-            const auto &note = *session.Gear().Lanes().front()->Notes().front();
+            const auto &note = session.Gear().Lanes().front().Notes().front();
             const auto &view = *session.FindNotePresentation(note.Id());
             const auto press = note.Timing() + delay;
             const PhysicalKey key = kat ? PhysicalKey{'D'} : PhysicalKey{'C'};

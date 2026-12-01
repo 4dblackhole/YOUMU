@@ -55,7 +55,7 @@ void GameplayPresenter::UpdateDebugPresentation(const RhythmTime time)
     std::wstring debug(text.focusNone);
     if (session_->Gear().LaneCount() > 0)
     {
-        if (const auto *note = session_->Gear().Lanes().front()->CurrentNote())
+        if (const auto *note = session_->Gear().Lanes().front().CurrentNote())
         {
             debug = std::wstring(text.focusPrefix) + note->DebugText();
         }

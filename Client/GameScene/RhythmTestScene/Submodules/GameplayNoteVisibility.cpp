@@ -7,8 +7,8 @@
 void GameplayNoteVisibility::Bind(const ScrollGear &gear)
 {
     for (const auto &lane : gear.Lanes())
-        for (const auto &note : lane->Notes())
-            models_.emplace(note->Id(), note.get());
+        for (const auto &note : lane.Notes())
+            models_.emplace(note.Id(), &note);
 }
 
 void GameplayNoteVisibility::Reset() noexcept

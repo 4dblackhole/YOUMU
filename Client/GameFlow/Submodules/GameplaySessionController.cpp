@@ -40,9 +40,9 @@ void GameplaySessionController::InitializeSession()
     heldKeys_.reserve(session_->InputMapping().size());
     playbackRate_ = session_->Options().accelerate;
     firstNoteTime_ = RhythmTime::max();
-    for (const auto &lane : session_->Gear().Lanes())
-        if (lane != nullptr && !lane->Notes().empty())
-            firstNoteTime_ = std::min(firstNoteTime_, lane->Notes().front()->Timing());
+    for (const Lane &lane : session_->Gear().Lanes())
+        if (!lane.Notes().empty())
+            firstNoteTime_ = std::min(firstNoteTime_, lane.Notes().front().Timing());
     time_ = initialTime_;
     sessionInitialized_ = true;
 }
@@ -259,8 +259,8 @@ bool GameplaySessionController::IsPatternComplete() const noexcept
     {
         return false;
     }
-    return std::ranges::all_of(session_->Gear().Lanes(), [](const std::unique_ptr<Lane> &lane)
-                               { return lane != nullptr && lane->CurrentNote() == nullptr; });
+    return std::ranges::all_of(session_->Gear().Lanes(), [](const Lane &lane)
+                               { return lane.CurrentNote() == nullptr; });
 }
 
 void GameplaySessionController::ConsumeResult(NoteProcessResult result, bool pressed)
