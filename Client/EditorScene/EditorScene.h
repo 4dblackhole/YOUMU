@@ -14,10 +14,11 @@ class EditorView;
 class EditorScene final : public PhantomCore::GameScene
 {
   public:
+    // request is read only here: the launch and its validated document are taken on construction.
     // analysis: the game client's audio analysis worker, skin and fonts its skin selection and fonts (all outlive
     // every Scene).
     EditorScene(PhantomCore::ScreenVisual2DManager &visuals,
-                std::shared_ptr<GameplayLaunchStore> request, AudioAnalysisWorker &analysis,
+                GameplayLaunchStore &request, AudioAnalysisWorker &analysis,
                 TextCatalog &texts, const SkinSetSelection &skin, const UiFonts &fonts,
                 const OptionSettings *options = nullptr);
     ~EditorScene() override;

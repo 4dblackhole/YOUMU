@@ -90,8 +90,9 @@ YOUMUGame::YOUMUGame(const BuiltInAssets &assets, const bool smokeTest, std::str
                      const bool rhythmDebugMode, GameDiagnostics *diagnostics, DiagnosticsLaunchOptions launch)
     : smokeTest_(smokeTest), showPerformanceOverlay_(smokeTest), rhythmDebugMode_(rhythmDebugMode),
       initialSceneId_(std::move(initialSceneId)), assets_(assets), fonts_(assets), skins_(assets),
-      launchRequest_(std::make_shared<GameplayLaunchStore>()), texts_(assets),
-      optionSettings_(OptionSettings::NextToExecutable(assets), assets), performanceBand_(fonts_),
+      texts_(assets), optionSettings_(OptionSettings::NextToExecutable(assets), assets),
+      titleLibrary_(AudioPlayback(), optionSettings_, assets_, chartLoads_),
+      editorLibrary_(AudioPlayback(), optionSettings_, assets_, chartLoads_), performanceBand_(fonts_),
       volumeOverlay_(fonts_), diagnostics_(diagnostics), launch_(std::move(launch))
 {
     std::string error;
@@ -104,9 +105,9 @@ YOUMUGame::YOUMUGame(const BuiltInAssets &assets, const bool smokeTest, std::str
         diagnostics_->Watch();
     GameplayLaunchRequest initialRequest;
     initialRequest.songsRoot = optionSettings_.SongsRoot();
-    launchRequest_->Set(std::move(initialRequest));
+    launchStore_.Set(std::move(initialRequest));
     if (launch_.stress != DiagnosticsLaunchOptions::StressRoutine::None)
-        stress_.emplace(launch_.stress, launch_.stressSeconds, launchRequest_, optionSettings_.SongsRoot(), chartLoads_);
+        stress_.emplace(launch_.stress, launch_.stressSeconds, launchStore_, optionSettings_.SongsRoot(), chartLoads_);
     texts_.SetLanguage(optionSettings_.Values().language);
     // A run with a window tells the player where the record of a fatal error is; a hidden run shows nothing.
     if (diagnostics_ && !smokeTest_)
@@ -191,12 +192,8 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
                                                         song->patterns.front().effectPath, song->audioPath,
                                                         song->patterns.front().pattern.mode};
         smokeRequest.songsRoot = optionSettings_.SongsRoot();
-        launchRequest_->Set(std::move(smokeRequest));
+        launchStore_.Set(std::move(smokeRequest));
     }
-    // The title and the game song select share one song library, so a song keeps playing and
-    // stays selected between them. Editor song select keeps its own list and preview.
-    songLibrary_ = std::make_shared<SongLibrary>(AudioPlayback(), optionSettings_, assets_, chartLoads_);
-    auto editorSongLibrary = std::make_shared<SongLibrary>(AudioPlayback(), optionSettings_, assets_, chartLoads_);
     // Registration stops at the first failure.
     const auto requireRegistered = [](const bool registered)
     {
@@ -206,10 +203,12 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
     requireRegistered(scenes.RegisterScene<YOUMULogoScene>(std::string(LogoSceneId),
                                                            SceneRetention::KeepAlive, std::ref(ScreenVisuals()),
                                                            std::ref(texts_), std::ref(optionSettings_),
-                                                           std::ref(skins_), std::cref(fonts_), songLibrary_));
+                                                           std::ref(skins_), std::cref(fonts_),
+                                                           std::ref(titleLibrary_)));
     requireRegistered(scenes.RegisterScene<MusicSelectScene>(std::string(LobbySceneId),
                                                              SceneRetention::KeepAlive, std::ref(ScreenVisuals()),
-                                                             songLibrary_, launchRequest_, std::ref(chartLoads_),
+                                                             std::ref(titleLibrary_), std::ref(launchStore_),
+                                                             std::ref(chartLoads_),
                                                              SongSelectPurpose::Gameplay,
                                                              std::ref(texts_), std::ref(optionSettings_),
                                                              std::ref(skins_), std::cref(fonts_), std::cref(assets_),
@@ -221,20 +220,21 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
                                                                  })));
     requireRegistered(scenes.RegisterScene<MusicSelectScene>(std::string(EditorSongSelectSceneId),
                                                              SceneRetention::KeepAlive, std::ref(ScreenVisuals()),
-                                                             std::move(editorSongLibrary), launchRequest_,
+                                                             std::ref(editorLibrary_), std::ref(launchStore_),
                                                              std::ref(chartLoads_), SongSelectPurpose::Editor,
                                                              std::ref(texts_),
                                                              std::ref(optionSettings_), std::ref(skins_),
                                                              std::cref(fonts_), std::cref(assets_)));
     requireRegistered(scenes.RegisterScene<EditorScene>(std::string(EditorSceneId),
                                                         SceneRetention::DestroyOnExit, std::ref(ScreenVisuals()),
-                                                        launchRequest_, std::ref(editorAnalysis_), std::ref(texts_),
+                                                        std::ref(launchStore_), std::ref(editorAnalysis_),
+                                                        std::ref(texts_),
                                                         std::cref(skins_), std::cref(fonts_), &optionSettings_));
     requireRegistered(scenes.RegisterScene<RhythmTestScene>(std::string(RhythmTestSceneId),
                                                             // Gameplay routes keep only their factory while inactive.
                                                             // The concrete mode Scene is constructed on entry and
                                                             // destroyed as soon as it transfers its result.
-                                                            SceneRetention::DestroyOnExit, launchRequest_,
+                                                            SceneRetention::DestroyOnExit, std::ref(launchStore_),
                                                             std::ref(AudioPlayback()), std::ref(chartLoads_),
                                                             std::ref(ScreenVisuals()), std::cref(skins_),
                                                             std::cref(fonts_), std::cref(assets_), rhythmDebugMode_,
@@ -246,7 +246,7 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
 
 std::unique_ptr<GameScene> YOUMUGame::CreateResultScene()
 {
-    auto launch = launchRequest_->Snapshot();
+    auto launch = launchStore_.Snapshot();
     ResultViewContext display{launch.songTitle, launch.patternCreator, launch.IsValid(), launch.songArtist};
     display.backgroundPath = launch.backgroundPath;
     display.backgroundOffsetX = launch.backgroundOffsetX;
@@ -259,7 +259,7 @@ std::unique_ptr<GameScene> YOUMUGame::CreateResultScene()
     // A retry restores the played selection without retaining any note, timer or voice from the completed session.
     std::unique_ptr<IResultRetry> retry;
     if (display.canRetry)
-        retry = std::make_unique<GameplayRetry>(launchRequest_, std::move(launch), chartLoads_,
+        retry = std::make_unique<GameplayRetry>(launchStore_, std::move(launch), chartLoads_,
                                                 LocalOffsetFilePath(assets_.ExecutableDirectory()));
     return std::make_unique<ResultScene>(std::move(pendingResult_), ScreenVisuals(), texts_, skins_, fonts_, records_,
                                          std::move(display), std::move(retry));
