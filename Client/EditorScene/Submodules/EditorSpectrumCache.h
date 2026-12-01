@@ -33,6 +33,7 @@ class EditorSpectrumCache final
     struct Entry
     {
         EditorSpectrumRequest request;
+        // Shared with the Audio tab's tile on screen, which keeps drawing a tile this cache evicted.
         std::shared_ptr<const SpectrumTile> tile;
         std::size_t bytes{};
     };
@@ -40,6 +41,6 @@ class EditorSpectrumCache final
     void Remove(Order::iterator entry) noexcept;
     Order recent_; // the front was shown most recently
     std::map<EditorSpectrumRequest, Order::iterator> entries_;
-    std::size_t byteLimit_{};
+    const std::size_t byteLimit_;
     std::size_t bytes_{};
 };

@@ -85,17 +85,23 @@ class UiTooltip final
     [[nodiscard]] PhantomCore::Visual2DNode &SeparatorAt(std::size_t index);
 
     PhantomCore::Visual2DCanvas *canvas_{};
+    // These, chips_ and separators_ hold nodes of the host's Canvas, which owns them; the host calls Shutdown,
+    // which forgets them, before it releases the Canvas.
     PhantomCore::Visual2DNode *root_{}, *arrow_{}, *plate_{}, *label_{}, *note_{};
     std::vector<Chip> chips_;
     std::vector<PhantomCore::Visual2DNode *> separators_;
     // The key chips of the shown hint in order, with the separators between them.
     std::vector<std::wstring> keyTexts_;
     std::vector<std::wstring> separatorTexts_;
+    // Layout's widths of those, kept so a shown hint lays out every frame without allocating.
+    std::vector<float> chipWidths_, separatorWidths_;
     std::map<PhantomCore::NodeId, TooltipText> hints_;
     // Hinted lines that take no pointer themselves (SetLine).
     std::set<PhantomCore::NodeId> lines_;
     PhantomCore::NodeId armed_{}, dismissed_{};
-    double waitSeconds_{}, clock_{}, hiddenAt_{-1.0};
+    double waitSeconds_{}, clock_{};
+    // When a shown hint was last hidden; empty until one was, so the first hint waits the full delay.
+    std::optional<double> hiddenAt_;
     bool shown_{};
     float laidOutWidth_{};
     // Lines of the shown label once a long name is broken to the plate width.

@@ -11,12 +11,16 @@ void EditorTextFields::Begin() noexcept
         field.declared = false;
 }
 
-void EditorTextFields::Declare(const std::string &key, TextInputBounds screen, std::uint32_t fontPixels,
-                               const std::wstring &text, Commit commit, bool number, Commit typing)
+void EditorTextFields::Declare(std::string_view key, TextInputBounds screen, std::uint32_t fontPixels,
+                               const std::wstring &text, Commit commit, bool number, Typing typing)
 {
     if (!window_)
         return;
-    auto [entry, created] = fields_.try_emplace(key);
+    // A field declared again in every build is found without building its key.
+    auto entry = fields_.find(key);
+    const bool created = entry == fields_.end();
+    if (created)
+        entry = fields_.emplace(std::string(key), Field{}).first;
     auto &field = entry->second;
     if (created)
     {
@@ -52,25 +56,27 @@ void EditorTextFields::End() noexcept
         }
 }
 
-std::optional<std::string> EditorTextFields::CommitField(Field &field)
+std::optional<std::string> EditorTextFields::CommitField(Field &field, const EditorActionContext &context)
 {
     if (!field.edited || field.typed == field.shown)
         return std::nullopt;
     field.edited = false;
+    // Keep rejected text in the editor so it can be corrected.
     try
     {
-        field.commit(editor_ui::Utf8(field.typed));
-        return std::nullopt;
+        auto rejected = field.commit(context, editor_ui::Utf8(field.typed));
+        field.edited = rejected.has_value();
+        return rejected;
     }
     catch (const std::exception &error)
     {
-        // Keep the rejected text in the editor so it can be corrected.
+        // The edits a commit submits to IEditorContext still reject by throwing.
         field.edited = true;
         return error.what();
     }
 }
 
-std::optional<std::string> EditorTextFields::Update()
+std::optional<std::string> EditorTextFields::Update(const EditorActionContext &context)
 {
     std::optional<std::string> error;
     for (auto &[key, field] : fields_)
@@ -83,7 +89,7 @@ std::optional<std::string> EditorTextFields::Update()
             field.typed = std::move(text);
             field.edited = true;
             if (field.typing)
-                field.typing(editor_ui::Utf8(field.typed));
+                field.typing(context, editor_ui::Utf8(field.typed));
         }
         if (field.input->TakeCancel())
         {
@@ -96,7 +102,7 @@ std::optional<std::string> EditorTextFields::Update()
         const bool left = field.focused && !focused;
         field.focused = focused;
         if (field.input->TakeSubmit() || left)
-            if (auto failed = CommitField(field))
+            if (auto failed = CommitField(field, context))
                 error = std::move(failed);
     }
     return error;
@@ -110,7 +116,7 @@ bool EditorTextFields::Editing() const noexcept
     return false;
 }
 
-std::optional<std::string> EditorTextFields::BlurAll()
+std::optional<std::string> EditorTextFields::BlurAll(const EditorActionContext &context)
 {
     std::optional<std::string> error;
     for (auto &[key, field] : fields_)
@@ -118,7 +124,7 @@ std::optional<std::string> EditorTextFields::BlurAll()
         if (!field.input)
             continue;
         if (field.focused)
-            if (auto failed = CommitField(field))
+            if (auto failed = CommitField(field, context))
                 error = std::move(failed);
         field.input->Blur();
         field.focused = false;

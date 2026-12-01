@@ -71,7 +71,7 @@ void ChartLoadWorkers::Enqueue(std::stop_token cancellation, std::function<void(
     if (!operation)
         throw std::invalid_argument("A chart load operation is required.");
     {
-        std::scoped_lock lock(state_->mutex);
+        const std::scoped_lock lock(state_->mutex);
         state_->operations.push_back({std::move(cancellation), std::move(operation)});
     }
     state_->wake.notify_one();

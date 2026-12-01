@@ -55,6 +55,7 @@ class OptionsAudio final : public OptionsCategory
                            PhantomCore::NodeId hoveredNode);
 
     std::array<OptionsPercentSlider, VolumeSliderCount> volumes_{};
+    // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
     PhantomCore::Visual2DNode *middlewareLabel_{}, *outputLabel_{}, *driverLabel_{}, *bufferLabel_{};
     PhantomCore::Visual2DNode *middlewareCombo_{}, *outputCombo_{}, *driverCombo_{}, *bufferCombo_{};
     std::vector<int> driverIndices_;

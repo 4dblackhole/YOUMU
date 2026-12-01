@@ -59,8 +59,11 @@ class EditorMenuBar final
     void RefreshHighlight();
     void LayoutDocument();
 
+    // Between Initialize and Shutdown: the editor node of EditorView's canvas, and the game's texts, which
+    // outlive every scene. Shutdown clears every node pointer before the view resets the canvas.
     PhantomCore::Visual2DNode *parent_{};
     TextCatalog *texts_{};
+    // Nodes created under parent_, owned by the canvas.
     PhantomCore::Visual2DNode *bar_{}, *file_{}, *edit_{}, *popup_{};
     PhantomCore::Visual2DNode *title_{}, *artist_{}, *pattern_{}, *dirtyDot_{}, *modeBadge_{}, *modeLabel_{};
     PhantomCore::Visual2DNode *newBadge_{}, *newLabel_{};
@@ -70,7 +73,8 @@ class EditorMenuBar final
     EditorMenuDocument document_;
     float width_{1280};
     Menu open_{Menu::None};
-    int selected_{-1}, hovered_{-1};
+    // The row keyboard selection and the pointer mark in the open menu; none while nothing is marked.
+    std::optional<std::size_t> selected_, hovered_;
     bool hoverFile_{}, hoverEdit_{}, labelsInitialized_{}, dirty_{};
     std::uint64_t textRevision_{};
 };

@@ -8,13 +8,36 @@
 #include <fstream>
 #include <limits>
 #include <stdexcept>
+#include <system_error>
 #include <type_traits>
+#include <utility>
 
 namespace
 {
     constexpr std::uint64_t Magic = 0x315844494d554f59; // YOUMIDX1
     constexpr std::size_t MaximumBytes = 256 * 1024 * 1024;
     constexpr std::uint32_t MaximumItems = 1'000'000;
+
+    // Owns a staged index file until it replaces the index; removes it on every other way out of WriteIndex.
+    class TemporaryFile final
+    {
+      public:
+        explicit TemporaryFile(std::filesystem::path path) noexcept : path_(std::move(path)) {}
+        ~TemporaryFile()
+        {
+            if (path_.empty()) return;
+            std::error_code ignored;
+            std::filesystem::remove(path_, ignored);
+        }
+        TemporaryFile(const TemporaryFile &) = delete;
+        TemporaryFile &operator=(const TemporaryFile &) = delete;
+        [[nodiscard]] const std::filesystem::path &Path() const noexcept { return path_; }
+        // The file was renamed into place; nothing is left to remove.
+        void Release() noexcept { path_.clear(); }
+
+      private:
+        std::filesystem::path path_;
+    };
 
     std::uint64_t Checksum(std::string_view bytes)
     {
@@ -147,7 +170,8 @@ namespace
             if (entry.bpmRange) { out.Number(entry.bpmRange->first); out.Number(entry.bpmRange->second); }
             out.Number(static_cast<std::uint8_t>(entry.chartLengthSeconds.has_value()));
             if (entry.chartLengthSeconds) out.Number(*entry.chartLengthSeconds);
-            out.Text(entry.contentHash);
+            // The index stores a missing hash as empty text.
+            out.Text(entry.contentHash ? std::string_view{*entry.contentHash} : std::string_view{});
             Write(out, entry.parsed->document);
             out.Count(entry.parsed->diagnostics.size());
             for (const auto &d : entry.parsed->diagnostics)
@@ -176,9 +200,13 @@ namespace
             if (in.Number<std::uint8_t>()) bpmRange = {in.Number<double>(), in.Number<double>()};
             std::optional<double> chartLength;
             if (in.Number<std::uint8_t>()) chartLength = in.Number<double>();
-            auto contentHash = in.Text();
-            if (!contentHash.empty() && !IsChartHash(contentHash))
-                throw std::runtime_error("Invalid catalog chart hash.");
+            auto hashText = in.Text();
+            std::optional<std::string> contentHash;
+            if (!hashText.empty())
+            {
+                if (!IsChartHash(hashText)) throw std::runtime_error("Invalid catalog chart hash.");
+                contentHash = std::move(hashText);
+            }
             auto parsed = std::make_shared<typename Cache::mapped_type::Parsed>();
             parsed->document.sourcePath = path;
             Read(in, parsed->document);
@@ -211,7 +239,7 @@ SongCatalog SongCatalog::MetadataIndex(
     return catalog;
 }
 
-void SongCatalog::ReadIndex(const std::filesystem::path &root) const
+void SongCatalog::ReadIndex(const std::filesystem::path &root)
 {
     try
     {
@@ -239,9 +267,10 @@ void SongCatalog::ReadIndex(const std::filesystem::path &root) const
     catch (...) { /* An optional, disposable index must never prevent source loading. */ }
 }
 
-void SongCatalog::WriteIndex(const std::filesystem::path &root) const
+void SongCatalog::WriteIndex(const std::filesystem::path &root)
 {
-    std::filesystem::path temporary;
+    // The index is disposable: a folder, file or rename that fails returns early and leaves it dirty for the next
+    // scan. Only a real error (an oversized collection, memory) throws, and it is dropped here for the same reason.
     try
     {
         if (cacheFile_.empty()) return;
@@ -255,13 +284,16 @@ void SongCatalog::WriteIndex(const std::filesystem::path &root) const
         header.Number(Magic); header.Number(SongCatalogCacheSchema); header.Number(SongCatalogParserRevision);
         header.Number(Checksum(payload.bytes));
         if (payload.bytes.size() + header.bytes.size() > MaximumBytes) return;
-        std::filesystem::create_directories(cacheFile_.parent_path());
+        std::error_code error;
+        std::filesystem::create_directories(cacheFile_.parent_path(), error);
+        if (error) return;
         static std::atomic<std::uint64_t> sequence{};
-        temporary = cacheFile_;
-        temporary += "." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
-                     "." + std::to_string(sequence.fetch_add(1)) + ".tmp";
+        auto temporaryPath = cacheFile_;
+        temporaryPath += "." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
+                         "." + std::to_string(sequence.fetch_add(1)) + ".tmp";
+        TemporaryFile temporary(std::move(temporaryPath));
         {
-            std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
+            std::ofstream file(temporary.Path(), std::ios::binary | std::ios::trunc);
             file.write(header.bytes.data(), static_cast<std::streamsize>(header.bytes.size()));
             for (std::size_t offset = 0; offset < payload.bytes.size();)
             {
@@ -270,22 +302,22 @@ void SongCatalog::WriteIndex(const std::filesystem::path &root) const
                 offset += size;
             }
             file.close();
-            if (!file) throw std::runtime_error("Could not write catalog cache.");
+            if (!file) return;
         }
-        std::error_code error;
-        std::filesystem::rename(temporary, cacheFile_, error);
+        std::filesystem::rename(temporary.Path(), cacheFile_, error);
         if (error)
         {
             // Windows rename doesn't replace an existing file. A concurrent
             // reader may rebuild during this gap; it never receives partial data.
             std::filesystem::remove(cacheFile_, error);
-            std::filesystem::rename(temporary, cacheFile_);
+            std::filesystem::rename(temporary.Path(), cacheFile_, error);
+            if (error) return;
         }
+        temporary.Release();
         cacheDirty_ = false;
     }
     catch (...)
     {
-        std::error_code ignored;
-        if (!temporary.empty()) std::filesystem::remove(temporary, ignored);
+        // The TemporaryFile has already removed its file while unwinding.
     }
 }

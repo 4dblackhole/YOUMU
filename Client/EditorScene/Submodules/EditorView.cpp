@@ -8,6 +8,7 @@
 #include "Tabs/EditorMetadataTab.h"
 #include <algorithm>
 #include <format>
+#include <iterator>
 #include <cwctype>
 #include <sstream>
 using namespace PhantomCore;
@@ -74,6 +75,7 @@ void EditorView::Shutdown() noexcept
     alert_.Shutdown();
     menuBar_.Shutdown();
     fields_.Shutdown();
+    textContents_.Clear();
     fieldRects_.clear();
     for (auto &tab : tabs_)
         tab->Shutdown();
@@ -186,10 +188,13 @@ void EditorView::Text(Rect r, std::wstring text, float size, Color color)
     p.type = DrawPacketType::Text;
     p.bounds = ToNode(r);
     p.color = color;
-    auto font = ui_fonts::Text(text);
-    p.text = std::make_shared<TextContent>(
-        TextContent{std::move(text), std::move(font), size, TextAlignment::Leading, {}, 600});
+    p.text = textContents_.Get(text, {size, TextAlignment::Leading, 600, false});
     visual->AddPacket(std::move(p));
+}
+
+TextContentHandle EditorView::SharedText(std::wstring_view text, const EditorTextStyle &style)
+{
+    return textContents_.Get(text, {style.size, style.alignment, style.weight, style.number});
 }
 
 void EditorView::Label(Rect r, std::wstring text, EditorTextStyle style)
@@ -200,18 +205,7 @@ void EditorView::Label(Rect r, std::wstring text, EditorTextStyle style)
     p.type = DrawPacketType::Text;
     p.bounds = ToNode({r.x, r.y + (r.height - line) * .5F, r.width, line});
     p.color = style.color;
-    TextFont font;
-    std::uint16_t weight = style.weight;
-    if (style.number)
-    {
-        auto face = ui_fonts::Number(style.weight);
-        font = std::move(face.font);
-        weight = face.weight;
-    }
-    else
-        font = ui_fonts::Text(text);
-    p.text = std::make_shared<TextContent>(
-        TextContent{std::move(text), std::move(font), style.size, style.alignment, {}, weight});
+    p.text = SharedText(text, style);
     visual->AddPacket(std::move(p));
 }
 
@@ -233,12 +227,36 @@ EditorTextSet EditorView::Texts() const noexcept
     return Editor(texts_);
 }
 
-void EditorView::Control(Rect r, std::function<void()> action)
+void EditorView::Control(Rect r, EditorAction action)
 {
     controls.push_back({r, std::move(action)});
 }
 
+void EditorView::Button(Rect r, std::wstring text, EditorAction action, bool selected)
+{
+    DrawButton(r, std::move(text), selected);
+    Control(r, std::move(action));
+}
+
 void EditorView::Button(Rect r, std::wstring text, std::function<void()> action, bool selected)
+{
+    DrawButton(r, std::move(text), selected);
+    Region(r, std::move(action));
+}
+
+void EditorView::Region(Rect r, std::function<void()> action)
+{
+    Control(r, [action = std::move(action)](const EditorActionContext &) { action(); });
+}
+
+void EditorView::TextField(Rect r, std::wstring label, std::wstring text, FieldCommit commit, bool number)
+{
+    InputField(r, std::move(label), std::move(text),
+               [commit = std::move(commit)](const EditorActionContext &, const std::string &typed) { return commit(typed); },
+               number);
+}
+
+void EditorView::DrawButton(Rect r, std::wstring text, bool selected)
 {
     // Modes use this for their own buttons: flat, cobalt when selected.
     Box(r, selected ? ui_colors::theme::Brand : White);
@@ -255,15 +273,14 @@ void EditorView::Button(Rect r, std::wstring text, std::function<void()> action,
         --size;
     Label({r.x + 4, r.y, r.width - 8, r.height}, std::move(text),
           {size, selected ? White : ui_colors::theme::BrandText, TextAlignment::Center, 700});
-    Control(r, std::move(action));
 }
 
-void EditorView::FlatButton(Rect r, std::wstring text, std::function<void()> action, bool primary)
+void EditorView::FlatButton(Rect r, std::wstring text, EditorAction action, bool primary)
 {
     Button(r, std::move(text), std::move(action), primary);
 }
 
-void EditorView::DrawSwitch(Rect row, std::wstring caption, bool on, std::function<void()> toggle)
+void EditorView::DrawSwitch(Rect row, std::wstring caption, bool on, EditorAction toggle)
 {
     Label({row.x, row.y, row.width - 56, row.height}, std::move(caption), {14, theme::Ink, TextAlignment::Leading, 600});
     const Rect track{row.x + row.width - 44, row.y + (row.height - 24) * .5F, 44, 24};
@@ -272,12 +289,16 @@ void EditorView::DrawSwitch(Rect row, std::wstring caption, bool on, std::functi
     Control(row, std::move(toggle));
 }
 
-void EditorView::Field(Rect r, const wchar_t *label, std::string &value)
+void EditorView::Field(Rect r, std::wstring_view label, std::string &value)
 {
-    InputField(r, label, Wide(value), [this, &value](const std::string &typed) {
-        value = typed;
-        state_.RequestRebuild();
-    }, true);
+    // The value is a draft in the workspace's forms, which outlive the field's commit.
+    InputField(r, std::wstring(label), Wide(value),
+               [&value](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
+                   value = typed;
+                   context.state.RequestRebuild();
+                   return std::nullopt;
+               },
+               true);
 }
 
 TextInputBounds EditorView::ScreenBounds(Rect r) const noexcept
@@ -294,7 +315,7 @@ TextInputBounds EditorView::ScreenBounds(Rect r) const noexcept
 }
 
 void EditorView::InputField(Rect r, std::wstring label, std::wstring text, EditorTextFields::Commit commit, bool number,
-                            bool showLabel, EditorTextFields::Commit typing)
+                            bool showLabel, EditorTextFields::Typing typing)
 {
     if (showLabel && !label.empty())
         Label({r.x, r.y - 18, r.width, 16}, label, {12, ui_colors::theme::Caption, TextAlignment::Leading, 600});
@@ -305,19 +326,25 @@ void EditorView::InputField(Rect r, std::wstring label, std::wstring text, Edito
         // The native editor sits inside the underline, inset from the box.
         const Rect inner{r.x + 6, r.y + 4, r.width - 12, r.height - 8};
         const auto font = static_cast<std::uint32_t>(std::max(1.0F, std::round(15 * PixelScale())));
-        fields_.Declare(std::format("{}@{:.0f},{:.0f}", Utf8(label), r.x, r.y), ScreenBounds(inner), font, text,
-                        std::move(commit), number, std::move(typing));
+        fieldKey_.clear();
+        std::format_to(std::back_inserter(fieldKey_), "{}@{:.0f},{:.0f}", Utf8(label), r.x, r.y);
+        fields_.Declare(fieldKey_, ScreenBounds(inner), font, text, std::move(commit), number, std::move(typing));
         fieldRects_.push_back(r);
         return;
     }
     Label({r.x + 8, r.y, r.width - 16, r.height}, text, {15, ui_colors::theme::Ink, TextAlignment::Leading, 600, number});
     if (fieldsCovered_)
         return;
-    Control(r, [this, label, text, commit] {
-        if (auto edited = EditText(label, Utf8(text), Texts()))
+    Control(r, [label, text, commit](const EditorActionContext &context) {
+        if (auto edited = EditText(label, Utf8(text), context.view.Texts()))
         {
-            commit(*edited);
-            state_.RequestRebuild();
+            // A click's action is the last step of its Update, so a rejection is shown as Update shows a throw.
+            if (auto rejected = commit(context, *edited))
+            {
+                context.state.SetStatus(std::move(*rejected));
+                return;
+            }
+            context.state.RequestRebuild();
         }
     });
 }
@@ -330,46 +357,65 @@ EditorModeAreas EditorView::Areas() const noexcept
     areas.judgeX = layout::HeadWidth + layout::JudgeOffset;
     areas.score = {0, layout::TrackTop, right, layout::FooterTop - layout::TrackTop};
     areas.body = {0, layout::BodyTop, frame_.width, layout::BodyHeight};
-    // The chart's BG for Preview and the Metadata thumbnail, from the song folder's BG folder.
-    {
-        std::error_code error;
-        auto path =
-            SongLayout::BackgroundPath(state_.Request().SongFolder(), state_.Document().Pattern().backgroundFile);
-        if (std::filesystem::is_regular_file(path, error))
-            areas.background = std::move(path);
-    }
-    areas.musicMetadata = state_.MusicMetadataPath();
+    areas.background = buildBackground_;
+    areas.musicMetadata = buildMusicMetadata_;
     areas.tools.y = layout::BodyTop;
     if (state_.Panel() == EditorPanel::Notes)
         areas.inspector = PanelBody();
     return areas;
 }
 
-void EditorView::BuildContent()
+void EditorView::BeginBuild()
 {
-    const auto current = static_cast<std::size_t>(state_.Tab());
-    for (std::size_t index = 0; index < tabs_.size(); ++index)
-        tabs_[index]->Show(index == current);
     controls.clear();
     divisionRect_.reset();
     fieldRects_.clear();
     fields_.Begin();
-    // Native editors would sit above a modal, so fields beneath one are drawn only.
-    fieldsCovered_ = curvesOpen_ || findOpen_ || alert_.IsOpen();
     visual->Clear();
-    Box({0, 0, frame_.width, layout::Height}, ui_colors::theme::Surface);
-    CurrentTab().Build();
+}
+
+void EditorView::DrawShell()
+{
     DrawTabs();
     SyncInputControls();
     DrawFooter();
-    fieldsCovered_ = alert_.IsOpen();
-    DrawCurvesDialog();
-    DrawFindDialog();
+}
+
+void EditorView::EndBuild()
+{
     DrawLetterbox();
     fields_.End();
     visual->Finish();
+    textContents_.EndBuild();
     textRevision_ = texts_.Revision();
     state_.FinishBuild();
+}
+
+void EditorView::FindChartFiles()
+{
+    // The chart's BG for Preview and the Metadata thumbnail, from the song folder's BG folder.
+    std::error_code error;
+    auto path = SongLayout::BackgroundPath(state_.Request().SongFolder(), state_.Document().Pattern().backgroundFile);
+    buildBackground_ = std::filesystem::is_regular_file(path, error) ? std::move(path) : std::filesystem::path{};
+    buildMusicMetadata_ = state_.MusicMetadataPath();
+}
+
+void EditorView::BuildContent()
+{
+    FindChartFiles();
+    const auto current = static_cast<std::size_t>(state_.Tab());
+    for (std::size_t index = 0; index < tabs_.size(); ++index)
+        tabs_[index]->Show(index == current);
+    BeginBuild();
+    // Native editors would sit above a modal, so fields beneath one are drawn only.
+    fieldsCovered_ = curves_.has_value() || findOpen_ || alert_.IsOpen();
+    Box({0, 0, frame_.width, layout::Height}, ui_colors::theme::Surface);
+    CurrentTab().Build();
+    DrawShell();
+    fieldsCovered_ = alert_.IsOpen();
+    DrawCurvesDialog();
+    DrawFindDialog();
+    EndBuild();
 }
 
 void EditorView::Build()
@@ -394,24 +440,14 @@ void EditorView::Build()
         buildFailed_ = true;
         for (auto &tab : tabs_)
             tab->BuildFailed();
-        controls.clear();
-        divisionRect_.reset();
-        fieldRects_.clear();
-        fields_.Begin();
-        visual->Clear();
+        BeginBuild();
         sliderInput_.Reset(*canvas.Get());
         divisionSliderNode_->SetVisible(false);
         sliderInput_.InvalidateHitTest();
         Box({0, 0, frame_.width, layout::Height}, ui_colors::theme::Surface);
         Label({24, layout::BodyTop + 16, frame_.width - 48, 24}, Wide(state_.Status()),
               {14, ui_colors::theme::Danger, TextAlignment::Leading, 700});
-        DrawTabs();
-        SyncInputControls();
-        DrawFooter();
-        DrawLetterbox();
-        fields_.End();
-        visual->Finish();
-        state_.FinishBuild();
-        textRevision_ = texts_.Revision();
+        DrawShell();
+        EndBuild();
     }
 }

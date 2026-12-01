@@ -20,7 +20,7 @@ class GameplayJudgementView final
     }
     void Initialize(PhantomCore::ScreenVisual2DManager &visuals, PhantomCore::Visual2DCanvas &canvas,
                     PhantomCore::Visual2DNode &judgementCircle, const AccuracyRange &baseRange,
-                    TextCatalog &texts);
+                    const TextCatalog &texts);
     void OnResize(float logicalWidth);
     // Centres the guide horizontally on the screen (zero at Canvas x 0) below the gear.
     void SetGuidePlacement(float gearBottom);
@@ -45,11 +45,11 @@ class GameplayJudgementView final
         float quickFadeFrom{};     // alpha at the moment the early fade began
         bool alive{};
     };
-    void CreateTimingGuide(PhantomCore::Visual2DNode &root, TextCatalog &texts);
+    void CreateTimingGuide(PhantomCore::Visual2DNode &root, const TextCatalog &texts);
     void CreateTimingPanel();
     void CreateTimingBands();
-    void CreateTimingCaptions(TextCatalog &texts);
-    void CreateAverageError(TextCatalog &texts);
+    void CreateTimingCaptions(const TextCatalog &texts);
+    void CreateAverageError(const TextCatalog &texts);
     void CreateHitLines();
     void LayoutTimingPanel(float halfWidth);
     void CreateJudgementImages(PhantomCore::ScreenVisual2DManager &visuals,

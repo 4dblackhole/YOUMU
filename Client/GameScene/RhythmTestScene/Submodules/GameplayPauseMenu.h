@@ -14,7 +14,8 @@ class GameplayPauseMenu final
 {
   public:
     // skin: the game client's selection, which outlives every Scene and the menus they own.
-    GameplayPauseMenu(PhantomCore::ScreenVisual2DManager &visuals, TextCatalog &texts, const SkinSetSelection &skin)
+    GameplayPauseMenu(PhantomCore::ScreenVisual2DManager &visuals, const TextCatalog &texts,
+                      const SkinSetSelection &skin)
         : visuals_(visuals), texts_(texts), skin_(skin)
     {
     }
@@ -50,7 +51,7 @@ class GameplayPauseMenu final
                                        std::uint16_t weight);
     void AnimatePreparing();
     PhantomCore::ScreenVisual2DManager &visuals_;
-    TextCatalog &texts_;
+    const TextCatalog &texts_;
     const SkinSetSelection &skin_; // The game client's; it outlives the menu (see the constructor).
     PhantomCore::ScreenCanvasHandle handle_;
     PhantomCore::Visual2DInputRouter router_;

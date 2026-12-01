@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
@@ -184,25 +185,29 @@ struct ParsedCommand
     std::string_view argument;
 };
 
-[[nodiscard]] inline bool TryParseCommand(std::string_view value, ParsedCommand &output)
+// A '#command value' field; empty unless whitespace and a value follow a non-empty command name.
+[[nodiscard]] inline std::optional<ParsedCommand> ParseCommand(std::string_view value)
 {
     value = Trim(value);
     const std::size_t separator = value.find_first_of(" \t");
     if (separator == std::string_view::npos)
     {
-        return false;
+        return std::nullopt;
     }
 
     const std::string_view token = value.substr(0, separator);
     const std::string_view argument = Trim(value.substr(separator));
     if (token.size() <= 1 || token.front() != '#' || argument.empty())
     {
-        return false;
+        return std::nullopt;
     }
 
-    output.name = NormalizeCommand(token);
-    output.argument = argument;
-    return !output.name.empty();
+    ParsedCommand command{NormalizeCommand(token), argument};
+    if (command.name.empty())
+    {
+        return std::nullopt;
+    }
+    return command;
 }
 
 [[nodiscard]] inline bool IsFinite(const double value) noexcept
