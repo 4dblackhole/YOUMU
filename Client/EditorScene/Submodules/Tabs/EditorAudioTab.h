@@ -70,6 +70,8 @@ class EditorAudioTab final : public EditorTabBase
     };
     std::optional<AudioColumnsKey> audioColumnsKey_;
     std::vector<WaveformPeak> musicColumns_;
+    // The tile requests of the last build; refilled by every build so its capacity is kept.
+    std::vector<EditorSpectrumRequest> spectrumRequests_;
     // A pixel image of the renderer, released when its tile drops or replaces it.
     class SpectrumImage final
     {
