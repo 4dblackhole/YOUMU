@@ -1,4 +1,5 @@
 #include "EditorModeTests.h"
+#include "DrawPacketQueries.h"
 #include "Editing/ChartEditor.h"
 #include "EditorScene/Submodules/EditorPatternCreation.h"
 #include "EditorScene/Submodules/EditorFindReplace.h"
@@ -406,7 +407,7 @@ namespace
                     const bool inRows = y >= top && y < bottom;
                     const bool inColumns = corner.x >= 24 - 640 && corner.x < 1256 - 640;
                     const bool inBand = inRows && inColumns;
-                    return packet.type == DrawPacketType::Rectangle && inBand && colored;
+                    return std::holds_alternative<RectanglePacket>(packet.content) && inBand && colored;
                 });
         };
         // Track rows of the 16:9 frame: waveform 1.2, music 1, expected hits .8 of the space below the tools.
@@ -1984,7 +1985,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     EditorView view(visuals, state, texts, skin, fonts);
     view.Initialize(services);
     const auto hasText = [&](std::wstring_view text)
-    { return std::ranges::any_of(packets(), [text](const auto &p) { return p.text && p.text->value == text; }); };
+    { return std::ranges::any_of(packets(), [text](const auto &p) { return PacketText(p) && PacketText(p)->value == text; }); };
     visuals.Render({});
     Check(hasText(L"PROBE TOOL") && hasText(L"PROBE CHART") && !hasText(L"DON"),
           "Common view rendered Taiko instead of the selected mode.");

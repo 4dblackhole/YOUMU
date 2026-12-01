@@ -309,8 +309,8 @@ bool OptionsPanel::ProcessInput(const InputState &input, const std::optional<Poi
     {
         bool consumed = false;
         for (const auto &event : input.Events())
-            if (event.type == InputEventType::KeyPressed)
-                consumed |= HandleKey(event.code, inputRouter);
+            if (const auto *press = std::get_if<InputEvent::KeyPress>(&event.kind))
+                consumed |= HandleKey(press->virtualKey, inputRouter);
         if (consumed)
             return true;
     }
@@ -328,15 +328,16 @@ bool OptionsPanel::ProcessInput(const InputState &input, const std::optional<Poi
     bool consumedKey = false;
     for (const auto &event : input.Events())
     {
-        const bool pointerEvent = event.type == InputEventType::MouseMoved ||
-                                  event.type == InputEventType::MouseButtonPressed;
+        const bool pointerEvent = event.Type() == InputEventType::MouseMoved ||
+                                  event.Type() == InputEventType::MouseButtonPressed;
         if (pointerEvent)
             railKeyboard_ = false;
-        if (!targetOpen_ || event.type != InputEventType::KeyPressed)
+        const auto *press = std::get_if<InputEvent::KeyPress>(&event.kind);
+        if (!targetOpen_ || press == nullptr)
             continue;
-        if (event.code == VK_UP || event.code == VK_DOWN)
+        if (press->virtualKey == VK_UP || press->virtualKey == VK_DOWN)
         {
-            StepSection(event.code == VK_UP ? -1 : 1);
+            StepSection(press->virtualKey == VK_UP ? -1 : 1);
             consumedKey = true;
         }
     }
@@ -410,7 +411,7 @@ bool OptionsPanel::ProcessAction(const Action &action)
         return false;
     if (!CanProcessAction(action.source))
         return false;
-    if (action.type == ActionType::Clicked)
+    if (action.Type() == ActionType::Clicked)
     {
         if (action.source == close_->Id())
         {

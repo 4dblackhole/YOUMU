@@ -158,12 +158,12 @@ std::wstring OptionsAudio::Notice() const
 
 bool OptionsAudio::ProcessAction(const Action &action)
 {
-    if (action.type == ActionType::Clicked && action.source == offsetField_->Id())
+    if (action.Type() == ActionType::Clicked && action.source == offsetField_->Id())
     {
         StartOffsetEdit();
         return true;
     }
-    if (action.type != ActionType::SelectionChanged)
+    if (action.Type() != ActionType::SelectionChanged)
         return false;
     return SelectDevice(action);
 }
@@ -172,12 +172,16 @@ bool OptionsAudio::SelectDevice(const Action &action)
 {
     if (action.source == middlewareCombo_->Id())
         return true; // FMOD is the sole installed middleware.
-    if (action.source == outputCombo_->Id() && action.selectedIndex < Outputs.size())
-        SelectOutput(Outputs[action.selectedIndex]);
-    else if (action.source == driverCombo_->Id() && action.selectedIndex < driverIndices_.size())
-        SelectDriver(driverIndices_[action.selectedIndex]);
-    else if (action.source == bufferCombo_->Id() && action.selectedIndex < DspBufferLengths.size())
-        SelectBuffer(action.selectedIndex);
+    const auto selected = action.SelectedIndex();
+    if (!selected)
+        return false;
+    const std::size_t index = *selected;
+    if (action.source == outputCombo_->Id() && index < Outputs.size())
+        SelectOutput(Outputs[index]);
+    else if (action.source == driverCombo_->Id() && index < driverIndices_.size())
+        SelectDriver(driverIndices_[index]);
+    else if (action.source == bufferCombo_->Id() && index < DspBufferLengths.size())
+        SelectBuffer(index);
     else
         return false;
     context_.RefreshTexts();
