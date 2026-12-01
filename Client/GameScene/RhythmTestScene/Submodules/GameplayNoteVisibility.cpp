@@ -40,7 +40,7 @@ void GameplayNoteVisibility::Rebuild(const PlaySession &session, float pixelsPer
         const double speed = info ? info->scrollMultiplier : 1;
         const auto start = session.ScrollDistance(model->Timing(), {});
         const auto endTime =
-            info && info->hasEndTime ? std::max(info->endTime, model->ExpireTime()) : model->ExpireTime();
+            info && info->endTime ? std::max(*info->endTime, model->ExpireTime()) : model->ExpireTime();
         const auto end = session.ScrollDistance(endTime, {});
         const auto margin = travelDistance / (scale * speed);
         notes.push_back({start - margin, end + margin, id});
