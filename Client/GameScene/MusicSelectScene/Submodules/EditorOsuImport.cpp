@@ -15,6 +15,7 @@
 #include <stdexcept>
 #include <stop_token>
 #include <system_error>
+#include <variant>
 #include <vector>
 #include <wrl/client.h>
 
@@ -298,14 +299,23 @@ namespace
                     row.problem = "Converter failed (exit " + std::to_string(code) + ").";
                 return row;
             }
-            auto chart = ValidateConvertedOsuResult(ReadCapture(work / L"stdout"), output);
+            auto validated = ValidateConvertedOsuResult(ReadCapture(work / L"stdout"), output);
+            if (auto *problem = std::get_if<std::string>(&validated))
+            {
+                row.problem = std::move(*problem);
+                return row;
+            }
+            auto chart = std::get<ConvertedOsuChart>(std::move(validated));
             chart.sourceFolder = map.parent_path();
             row.name = chart.pattern.name;
             row.maker = chart.pattern.makers.empty() ? std::string{} : chart.pattern.makers.front();
             const auto plan = PlanOsuPlacement(session.songsRoot, chart);
-            row.problem = plan.problem;
-            if (plan.problem.empty())
-                row.state = plan.chartExists ? Difficulty::State::AlreadyImported : Difficulty::State::Ready;
+            if (const auto *problem = std::get_if<std::string>(&plan))
+                row.problem = *problem;
+            else if (std::get<OsuPlacement>(plan).chartExists)
+                row.state = Difficulty::State::AlreadyImported;
+            else
+                row.state = Difficulty::State::Ready;
             session.labels.back() = row.name;
             session.charts.back() = std::move(chart);
         }
@@ -366,15 +376,22 @@ namespace
                 result.cancelled = true;
                 break;
             }
+            const auto fail = [&](const std::string_view problem) {
+                result.success = false;
+                result.message += label + ": " + std::string(problem) + "\n";
+            };
+            // A refusal comes back as the result; a file system or write failure is thrown.
             try
             {
-                (void)PlaceConvertedOsuChart(session.songsRoot, session.charts.at(index));
-                result.changed = true;
+                const auto placed = PlaceConvertedOsuChart(session.songsRoot, session.charts.at(index));
+                if (const auto *problem = std::get_if<std::string>(&placed))
+                    fail(*problem);
+                else
+                    result.changed = true;
             }
             catch (const std::exception &error)
             {
-                result.success = false;
-                result.message += label + ": " + error.what() + "\n";
+                fail(error.what());
             }
         }
         if (result.cancelled)

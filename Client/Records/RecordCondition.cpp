@@ -6,7 +6,6 @@
 #include <cmath>
 #include <cstdint>
 #include <optional>
-#include <stdexcept>
 #include <string_view>
 #include <unordered_map>
 
@@ -97,6 +96,11 @@ namespace
     constexpr FieldKind Flag{false, FlagValue, " CAST(? AS REAL)"};
     constexpr FieldKind Seed{false, SeedValue, " ?"};
 
+    constexpr const char *InvalidQuery =
+        "Invalid record query. Use option comparisons with AND, OR, NOT and parentheses.";
+
+    // Recursive descent over the condition. The first problem ends the parse: once `problem_` is set every
+    // step returns at once, so the message is the one the earliest failing token gives.
     class Parser
     {
       public:
@@ -104,21 +108,25 @@ namespace
         {
             Next();
         }
-        RecordCondition Run()
+        std::variant<RecordCondition, std::string> Run()
         {
             if (token_.empty())
-                return {"1", {}};
+                return RecordCondition{"1", {}};
             output_.sql = Expression(0);
             if (!token_.empty())
                 Fail();
+            if (problem_)
+                return std::move(*problem_);
             return std::move(output_);
         }
 
       private:
-        [[noreturn]] static void Fail()
+        // Keeps the first problem; the empty text it returns is never used.
+        std::string Fail(std::string problem = InvalidQuery)
         {
-            throw std::invalid_argument(
-                "Invalid record query. Use option comparisons with AND, OR, NOT and parentheses.");
+            if (!problem_)
+                problem_ = std::move(problem);
+            return {};
         }
         void Next()
         {
@@ -153,7 +161,7 @@ namespace
         std::string Expression(unsigned depth)
         {
             auto left = Conjunction(depth);
-            while (token_ == "or")
+            while (!problem_ && token_ == "or")
             {
                 Next();
                 left = "(" + left + " OR " + Conjunction(depth) + ")";
@@ -163,7 +171,7 @@ namespace
         std::string Conjunction(unsigned depth)
         {
             auto left = Term(depth);
-            while (token_ == "and")
+            while (!problem_ && token_ == "and")
             {
                 Next();
                 left = "(" + left + " AND " + Term(depth) + ")";
@@ -173,7 +181,7 @@ namespace
         std::string Term(unsigned depth)
         {
             if (depth >= 32 || ++terms_ > 128)
-                Fail();
+                return Fail();
             if (token_ == "not")
             {
                 Next();
@@ -183,8 +191,10 @@ namespace
             {
                 Next();
                 auto value = Expression(depth + 1);
+                if (problem_)
+                    return {};
                 if (token_ != ")")
-                    Fail();
+                    return Fail();
                 Next();
                 return "(" + value + ")";
             }
@@ -210,19 +220,19 @@ namespace
                 {"maxstrokes", {"MaxStrokes", &Number}}};
             const auto field = fields.find(token_);
             if (field == fields.end())
-                throw std::invalid_argument("Unknown record query field: " + token_);
+                return Fail("Unknown record query field: " + token_);
             const auto name = field->second.first;
             const FieldKind &kind = *field->second.second;
             Next();
             const auto op = token_;
             if (!IsEqualityOperator(op) && !IsOrderingOperator(op))
-                Fail();
+                return Fail();
             if (!kind.ordered && !IsEqualityOperator(op))
-                Fail();
+                return Fail();
             Next();
             auto value = kind.value(token_);
             if (!value)
-                Fail();
+                return Fail();
             output_.values.push_back(std::move(*value));
             Next();
             return "(" + name + " " + op + kind.placeholder + ")";
@@ -231,11 +241,12 @@ namespace
         std::string token_;
         unsigned terms_{};
         RecordCondition output_;
+        std::optional<std::string> problem_;
     };
 } // namespace
-RecordCondition RecordCondition::Parse(std::string_view condition)
+std::variant<RecordCondition, std::string> RecordCondition::Parse(std::string_view condition)
 {
     if (condition.size() > 2048)
-        throw std::invalid_argument("Record query is too long (maximum 2048 characters).");
+        return "Record query is too long (maximum 2048 characters).";
     return Parser(condition).Run();
 }

@@ -2,9 +2,11 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 // What a collection file says about a chart besides its hash, so a player who receives the file can
@@ -34,16 +36,24 @@ struct SongFavoritesValues
     [[nodiscard]] SongFavoriteFolder *Find(std::uint64_t id) noexcept;
     // Letter case does not tell two names apart: each name is also a file name.
     [[nodiscard]] const SongFavoriteFolder *FindName(std::wstring_view name) const noexcept;
-    std::uint64_t Create(std::wstring name);
-    void Rename(std::uint64_t id, std::wstring name);
+    // The new collection's id, or why the name cannot be used (UTF-8, shown to the player).
+    [[nodiscard]] std::variant<std::uint64_t, std::string> Create(std::wstring name);
+    // Why the collection cannot take the name; nothing when it was renamed.
+    [[nodiscard]] std::optional<std::string> Rename(std::uint64_t id, std::wstring name);
     void Remove(std::uint64_t id);
-    void SetMembership(std::uint64_t id, const std::string &chartHash, bool member, SongCollectionChart label = {});
+    // Why the chart cannot join or leave the collection (no such collection, not a chart hash).
+    [[nodiscard]] std::optional<std::string> SetMembership(std::uint64_t id, const std::string &chartHash, bool member,
+                                                           SongCollectionChart label = {});
     // A collection read from a file joins the one with the same name (its charts are added, labels kept
     // where this side had none); otherwise it becomes a new collection. Returns the id it ends up in.
     std::uint64_t Merge(SongFavoriteFolder collection);
-    // Throws when another collection already has the name.
-    void RequireNameAvailable(std::wstring_view name, std::uint64_t except = 0) const;
-    static std::wstring FolderName(std::wstring_view name);
+    // Why the name is taken by a collection other than `except`; nothing when it is free.
+    [[nodiscard]] std::optional<std::string> NameProblem(std::wstring_view name, std::uint64_t except = 0) const;
+    // The name without the spaces around it, or why it cannot name a collection.
+    [[nodiscard]] static std::variant<std::wstring, std::string> CheckFolderName(std::wstring_view name);
+    // The same for a name read from a collection file, where a bad name means a damaged file: throws
+    // std::invalid_argument with that message.
+    [[nodiscard]] static std::wstring FolderName(std::wstring_view name);
     [[nodiscard]] static bool SameName(std::wstring_view first, std::wstring_view second) noexcept;
 };
 

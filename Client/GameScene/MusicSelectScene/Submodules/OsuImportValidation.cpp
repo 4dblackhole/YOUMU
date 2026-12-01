@@ -2,6 +2,7 @@
 #include "Mode/PlayGameModeFactory.h"
 #include "Parsing/ChartParser.h"
 #include <Windows.h>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <cstdint>
@@ -231,13 +232,16 @@ namespace
         if (!std::filesystem::is_regular_file(file)) throw std::runtime_error("Converted file is missing.");
         return file;
     }
-    void CheckImportDiagnostics(const std::vector<Diagnostic> &diagnostics)
+    // The first diagnostic of a converted file or its play session: any of them refuses the chart.
+    std::optional<std::string> FirstDiagnostic(const std::vector<Diagnostic> &diagnostics)
     {
-        if (!diagnostics.empty()) throw std::runtime_error(diagnostics.front().message);
+        if (diagnostics.empty()) return std::nullopt;
+        return diagnostics.front().message;
     }
 }
 
-ConvertedOsuChart ValidateConvertedOsuResult(std::string_view output, const std::filesystem::path &outputFolder)
+std::variant<ConvertedOsuChart, std::string> ValidateConvertedOsuResult(std::string_view output,
+                                                                       const std::filesystem::path &outputFolder)
 {
     // Validate the producer result and saved references before constructing any
     // play session. All objects remain local to the import worker.
@@ -251,27 +255,28 @@ ConvertedOsuChart ValidateConvertedOsuResult(std::string_view output, const std:
     auto music = parser.ParseMusicFile(chart.musicFile);
     auto pattern = parser.ParsePatternFile(chart.patternFile);
     const auto effects = parser.ParseEffectFile(chart.effectFile);
-    CheckImportDiagnostics(music.diagnostics);
-    CheckImportDiagnostics(pattern.diagnostics);
-    CheckImportDiagnostics(effects.diagnostics);
+    const std::array<const std::vector<Diagnostic> *, 3> parsed{&music.diagnostics, &pattern.diagnostics,
+                                                                &effects.diagnostics};
+    for (const auto *diagnostics : parsed)
+        if (auto problem = FirstDiagnostic(*diagnostics)) return std::move(*problem);
     // The audio and the background are still where the osu! file names them; placing the
     // chart into a song folder checks and copies them.
     if (music.document.audioFile.empty())
-        throw std::runtime_error("Converted music metadata names no audio file.");
+        return "Converted music metadata names no audio file.";
     if (!std::filesystem::equivalent(chart.patternFile.parent_path() / pattern.document.effectFile, chart.effectFile) ||
         pattern.document.notes.size() != *files.noteRows)
         throw std::runtime_error("Converted file references or note rows do not match the result.");
 
     // Gameplay compatibility belongs to the Client. A converter success alone
     // does not guarantee the selected mode accepts every source object.
-    const auto mode = CreatePlayGameMode(pattern.document.mode);
-    if (!mode) throw std::runtime_error("Converted pattern uses an unsupported game mode.");
+    const auto mode = TryCreatePlayGameMode(pattern.document.mode);
+    if (!mode) return "Unsupported game mode: " + pattern.document.mode;
     const auto session = mode->CreateSession(pattern.document, effects.document);
-    CheckImportDiagnostics(session.diagnostics);
-    if (!session.Succeeded()) throw std::runtime_error("Converted pattern cannot create a play session.");
+    if (auto problem = FirstDiagnostic(session.diagnostics)) return std::move(*problem);
+    if (!session.Succeeded()) return "Converted pattern cannot create a play session.";
     std::size_t notes{};
     for (const auto &lane : session.session->Gear().Lanes()) notes += lane->Notes().size();
-    if (notes != *files.sourceObjects) throw std::runtime_error("YOUMU discarded one or more converted hit objects.");
+    if (notes != *files.sourceObjects) return "YOUMU discarded one or more converted hit objects.";
     chart.music = std::move(music.document);
     chart.pattern = std::move(pattern.document);
     return chart;

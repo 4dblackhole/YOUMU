@@ -5,6 +5,8 @@
 #include "Presentation/ModePresentation.h"
 #include "Presentation/SkinVisualComponent.h"
 #include <algorithm>
+#include <stdexcept>
+#include <variant>
 
 using namespace PhantomCore;
 
@@ -47,6 +49,15 @@ namespace
     {
         const auto saved = values.modeKeys.find(mode);
         return saved == values.modeKeys.end() ? InputKeyOverrides{} : saved->second;
+    }
+    // The layout with the keys of saved settings. Those always fit, since OptionSettings refuses to keep keys a
+    // layout does not take; a problem here is a program error and throws.
+    [[nodiscard]] ModeInputLayout ResolveSaved(const ModeInputLayout &layout, const OptionValues &values)
+    {
+        auto resolved = ResolveInputLayout(layout, SavedOverrides(values, layout.modeId));
+        if (const auto *problem = std::get_if<std::string>(&resolved))
+            throw std::invalid_argument(*problem);
+        return std::move(std::get<ModeInputLayout>(resolved));
     }
     // A newly assigned key leaves every other slot of the same mode that used it unassigned,
     // whichever binding or slot (primary included) that was. The changed bindings are saved too.
@@ -389,7 +400,7 @@ void OptionsInput::RefreshKeyControls()
     {
         if (auto *label = modeLabels_[i])
             SetCaption(*label, WideText(inputLayouts_[i].modeId));
-        const auto resolved = ResolveInputLayout(inputLayouts_[i], SavedOverrides(saved, inputLayouts_[i].modeId));
+        const auto resolved = ResolveSaved(inputLayouts_[i], saved);
         for (const auto &binding : resolved.bindings)
             for (std::size_t slot = 0; slot < binding.keys.size(); ++slot, ++rowIndex)
             {
@@ -417,7 +428,7 @@ void OptionsInput::RefreshKeyOverlay(KeyOverlay &overlay)
     SetCaption(*overlay.title, title);
     SetCaption(*overlay.openTitle, title);
     const auto layout = std::ranges::find(inputLayouts_, overlay.mode, &ModeInputLayout::modeId);
-    const auto resolved = ResolveInputLayout(*layout, SavedOverrides(context_.Settings().Values(), overlay.mode));
+    const auto resolved = ResolveSaved(*layout, context_.Settings().Values());
 
     // Card summary: main keys, then the first auxiliary keys.
     std::wstring mains, subs;
@@ -531,7 +542,7 @@ void OptionsInput::CaptureKey(std::uint16_t key)
     const auto &row = keyRows_.at(*captureRow_);
     auto candidate = context_.Settings().Values();
     const auto layout = std::ranges::find(inputLayouts_, row.mode, &ModeInputLayout::modeId);
-    auto resolved = ResolveInputLayout(*layout, SavedOverrides(candidate, row.mode));
+    auto resolved = ResolveSaved(*layout, candidate);
     const auto binding = std::ranges::find(resolved.bindings, row.binding, &ModeInputBinding::id);
     binding->keys[row.slot] = key;
     auto &savedKeys = candidate.modeKeys[row.mode];
