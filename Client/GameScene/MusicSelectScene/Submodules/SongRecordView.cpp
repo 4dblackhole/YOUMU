@@ -196,7 +196,7 @@ void SongRecordView::UpdateFilter(std::span<const Action> actions, const InputSt
 
 SongRecordAction SongRecordView::ProcessAction(const Action& action)
 {
-    if (action.type != ActionType::Clicked) return SongRecordAction::None;
+    if (action.Type() != ActionType::Clicked) return SongRecordAction::None;
     if (queryButton_ && action.source == queryButton_->Id()) return SongRecordAction::OpenFilter;
     if (previousButton_ && action.source == previousButton_->Id())
     {

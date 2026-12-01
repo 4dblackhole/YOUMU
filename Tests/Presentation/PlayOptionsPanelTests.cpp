@@ -27,9 +27,9 @@ namespace
             try { return Find(*child, name); } catch (const std::out_of_range &) {}
         throw std::out_of_range(std::string(name));
     }
-    Action ActionFor(Visual2DCanvas &canvas, std::string_view name, ActionType type = ActionType::Clicked)
+    Action ActionFor(Visual2DCanvas &canvas, std::string_view name, Action::Change change = Action::Clicked{})
     {
-        Action action; action.type = type; action.source = Find(canvas.Root(), name).Id(); return action;
+        Action action; action.change = change; action.source = Find(canvas.Root(), name).Id(); return action;
     }
     class Edit final : public ITextInput
     {

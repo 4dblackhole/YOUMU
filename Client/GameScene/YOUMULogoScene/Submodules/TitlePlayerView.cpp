@@ -343,7 +343,7 @@ void TitlePlayerView::ApplyProgress()
 
 std::optional<TitlePlayerRequest> TitlePlayerView::ProcessAction(const Action &action) const
 {
-    if (action.type != ActionType::Clicked || !display_.song || !nodes_)
+    if (action.Type() != ActionType::Clicked || !display_.song || !nodes_)
         return std::nullopt;
     if (action.source == nodes_->playButton->Id())
         return TitlePlayerRequest{TitlePlayerAction::TogglePlay};

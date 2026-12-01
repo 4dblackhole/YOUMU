@@ -87,7 +87,7 @@ bool LogoView::ApplyMenuActions()
             ApplyTexts();
             return true;
         }
-        if (action.type == ActionType::Clicked && action.source == menuButtonIds_[OptionIndex])
+        if (action.Type() == ActionType::Clicked && action.source == menuButtonIds_[OptionIndex])
         {
             options_.Toggle();
             return true;
@@ -101,7 +101,7 @@ bool LogoView::ApplyMenuActions()
             command_.player = request;
             return true;
         }
-        if (action.type != ActionType::Clicked)
+        if (action.Type() != ActionType::Clicked)
         {
             continue;
         }

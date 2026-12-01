@@ -572,7 +572,7 @@ void OptionsInput::StartCapture(const std::size_t row)
 
 bool OptionsInput::ProcessAction(const Action &action)
 {
-    if (action.type != ActionType::Clicked)
+    if (action.Type() != ActionType::Clicked)
         return false;
     if (auto *overlay = VisibleKeyOverlay())
         return ProcessOverlayAction(*overlay, action);
