@@ -90,18 +90,31 @@ EXE TargetName도 같은 속성에서 계산하며 Windows 파일명에 사용�
 
 ## 언어와 글꼴 추가
 
+`TextCatalog(const BuiltInAssets &)`는 `<외부 자산 루트>/Languages`를 생성자에서만 읽고 객체를 보관하지 않습니다.
+마지막 대체인 내장 영어 문구도 카탈로그마다 생성할 때 한 번 해석해 멤버로 가집니다(함수 안 static 없음).
+
 `TextCatalog.cpp`의 `LanguageProfile`은 언어 이름과 `TextFont`를 한 쌍으로
 관리합니다. 현재 세 언어는 Windows의 `Segoe UI`와 시스템 글꼴 fallback을 사용합니다. 시스템
 글꼴은 `TextFontSource::System`, 배포 글꼴 파일은 `TextFontSource::File`로
 지정할 수 있습니다. 파일 글꼴을 배포할 때는 글꼴 파일 옆에 라이선스를 함께 둡니다.
 
 엔진의 입력 상자(Windows EDIT)는 게임 렌더러가 아니라 GDI가 그리므로 설치된 글꼴과 이 프로세스가 등록한 글꼴만 씁니다.
-그래서 숫자 칸 입력 상자의 Barlow Semi Condensed Medium은 `Presentation/NativeInputFonts`가 내장 파일(`ui_fonts`가 한 번
-찾아 둔 경로)을 처음 쓸 때 이 프로세스에만 등록하고(`FR_PRIVATE`, 시스템 설치 없음) 종료 때 지웁니다. 등록하지 못하면 이름으로
+그래서 숫자 칸 입력 상자의 Barlow Semi Condensed Medium은 `Presentation/NativeInputFonts`가 내장 파일(호출한 화면이 빌린
+`UiFonts`가 찾아 둔 경로)을 처음 쓸 때 이 프로세스에만 등록하고(`FR_PRIVATE`, 시스템 설치 없음) 종료 때 지웁니다. Windows 쪽
+등록이 프로세스 전체에 걸리므로 그 등록을 되돌리는 객체만 프로세스 전역으로 둡니다. 등록하지 못하면 이름으로
 요청한 채 Windows의 대체 글꼴로 보이고 게임은 계속합니다. 글자 칸 입력 상자는 Segoe UI입니다.
 리절트는 Penpot 지정 글꼴인 내장 Noto Sans KR을 별도로 사용합니다.
-경로는 `Client/App/AssetPaths.h`의 `NotoSansKR()`, 굵기·크기는 TaikoResultView의 Label/Button 호출에서
+글꼴은 `UiFonts::Text`가 고르고, 굵기·크기는 TaikoResultView의 Label/Button 호출에서
 정하며 두 언어에 같은 글꼴을 적용합니다. 파일·라이선스는 [BuiltInAssets](Assets.md)에 있습니다.
+
+### UiFonts 소유권
+
+`Presentation/UiFonts.h`의 `UiFonts`는 내장 팩의 Nunito·Noto Sans KR·Barlow Semi Condensed 면을 생성할 때 한 번
+찾아 멤버로 가지며 실행 중 바뀌지 않습니다. 게임 클라이언트(`YOUMUGame`)가 빌린 `BuiltInAssets`로 하나를 값 멤버로
+만들고(`fonts_`, 이를 빌리는 성능 띠·음량 표시보다 먼저 선언), `SkinSetSelection`처럼 Scene과 그 View·공용 부품
+(UiTooltip·UiAlert·UiModal·UiDropdown·UiErrorLine·옵션 패널 등)에 const 참조로 빌려줍니다. 화면은
+`fonts.Text(문자열)`·`fonts.Number(굵기, 기울임)`을 부르고, Scene은 `SceneGameClient::Shutdown`에서 먼저 사라지므로
+빌린 참조가 소유자보다 오래 남지 않습니다. 테스트는 자기 `BuiltInAssets`로 `UiFonts`를 직접 만듭니다.
 
 언어를 추가할 때는 다음을 함께 변경합니다.
 
