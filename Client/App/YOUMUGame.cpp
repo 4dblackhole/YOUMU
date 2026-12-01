@@ -146,8 +146,8 @@ YOUMUGame::YOUMUGame(const BuiltInAssets &assets, const bool smokeTest, std::str
     GameplayLaunchRequest initialRequest;
     initialRequest.songsRoot = optionSettings_.SongsRoot();
     launchStore_.Set(std::move(initialRequest));
-    if (launch_.stress != DiagnosticsLaunchOptions::StressRoutine::None)
-        stress_.emplace(launch_.stress, launch_.stressSeconds, launchStore_, optionSettings_.SongsRoot(), chartLoads_);
+    if (launch_.stress)
+        stress_.emplace(*launch_.stress, launchStore_, optionSettings_.SongsRoot(), chartLoads_);
     texts_.SetLanguage(optionSettings_.Values().language);
     // A run with a window tells the player where the record of a fatal error is; a hidden run shows nothing.
     if (diagnostics_ && !smokeTest_)

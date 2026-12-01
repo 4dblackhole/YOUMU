@@ -23,9 +23,9 @@ namespace
     constexpr int EditorRoundsPerEntry = 4;
 } // namespace
 
-StressDriver::StressDriver(const DiagnosticsLaunchOptions::StressRoutine routine, const double seconds,
-                           GameplayLaunchStore &store, std::filesystem::path songsRoot, ChartLoadWorkers &workers)
-    : routine_(routine), seconds_(seconds), store_(store), songsRoot_(std::move(songsRoot)), loader_(workers)
+StressDriver::StressDriver(const DiagnosticsLaunchOptions::StressRun &run, GameplayLaunchStore &store,
+                           std::filesystem::path songsRoot, ChartLoadWorkers &workers)
+    : run_(run), store_(store), songsRoot_(std::move(songsRoot)), loader_(workers)
 {
 }
 
@@ -80,7 +80,7 @@ void StressDriver::Update(const UpdateContext &context, SceneManager &scenes)
         game_log::Write(std::format("stress: {:.0f}s, {} cycles, {} editor edits, scene {}", context.totalSeconds,
                                     cycles_, edits_, scene_));
     }
-    if (context.totalSeconds >= seconds_)
+    if (context.totalSeconds >= run_.seconds)
     {
         quitting_ = true;
         game_log::Write(std::format("stress: done after {:.0f}s, {} cycles, {} editor edits", context.totalSeconds,
@@ -95,7 +95,7 @@ void StressDriver::Update(const UpdateContext &context, SceneManager &scenes)
         scenes.Quit();
         return;
     }
-    if (routine_ == DiagnosticsLaunchOptions::StressRoutine::Cycle)
+    if (run_.routine == DiagnosticsLaunchOptions::StressRun::Routine::Cycle)
         UpdateCycle(context, scenes);
     else
         UpdateEditor(scenes);
