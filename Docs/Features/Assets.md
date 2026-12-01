@@ -2,7 +2,8 @@
 
 `YOUMU.Assets`는 배포에 필요한 기본 자산을 한 팩으로 만들고 RCDATA 101로
 `Y's Orchestral Unison - Melodic Ultimatum.exe`에 링크하는 전용 프로젝트입니다. 런타임 로더는 기존 PNG,
-글꼴, FMOD 파일 로더를 바꾸지 않고 실제 파일 경로를 제공합니다.
+FMOD 파일 로더를 바꾸지 않고 실제 파일 경로를 제공합니다. 내장 글꼴만 캐시 파일 대신 EXE의 RCDATA bytes에서
+바로 읽습니다([내장 글꼴](#내장-글꼴)).
 
 ## 포함 범위
 
@@ -39,7 +40,7 @@ Debug/Release 구성에 의존하지 않으며 개발자의 절대 경로를 EXE
 - 게임이 쓰는 사용자 데이터: EXE 옆 `Data/`(기록 DB는 `Data/Result/plays.sqlite3`, [PlayOptions](Gameplay/PlayOptions.md); 개별 오프셋은 `Data/LocalOffsets.txt`, [Audio](Gameplay/Audio.md#개별-오프셋)). 배포 묶음에 넣지 않고 실행 중 만들어집니다.
 
 개발용 폴더의 존재 여부로 구분하므로 배포 폴더는 저장소의 빌드 위치와 분리합니다.
-내장 글꼴과 누락 스킨의 기본본은 기존 RCDATA 캐시에서 읽습니다.
+누락 스킨의 기본본은 RCDATA 캐시 파일에서, 내장 글꼴은 EXE의 RCDATA bytes에서 읽습니다.
 
 Release 배포 폴더에는 `Y's Orchestral Unison - Melodic Ultimatum.exe`와 같은 위치의 `fmod.dll`이 필요합니다.
 기본 곡을 제공할 때는 개발용 Songs에서 제공할 곡만 골라 `Asset/Songs`에 넣습니다. 로고·기본 스킨·
@@ -150,9 +151,23 @@ FMOD DLL을 동봉할 수 있는 조건과 크레딧/로고는 [FMOD 라이선�
   먼저 사라지므로 빌린 참조가 소유자보다 오래 남지 않습니다.
 - 경로 해석은 멤버 함수 `Resolve`(팩 파일), `ResolveSkin`(사용자 스킨 우선, 파일마다 Default Skin으로 대체),
   `ResolveDefaultSkin`(외부 `Skins/Default Skin` 우선)입니다. 팩 파일이 실행 중 캐시에서 사라진 경우만 예외를 던집니다.
+- `Embedded`는 팩 파일의 bytes를 EXE 이미지의 RCDATA에서 그대로 빌려 줍니다(`std::span<const std::byte>`). 그 bytes는
+  EXE 이미지가 소유하고 프로세스가 끝날 때까지 살므로 `BuiltInAssets`와 그것을 빌리는 모든 것보다 오래 삽니다.
+  팩에 없는 파일만 예외를 던집니다.
 - `game_log`는 충돌 처리기가 쓰는 전역으로 남고, 게임 폴더 이름을 숨길 때 저장하지 않는 자유 함수
   `FindExecutableDirectory`를 씁니다. 로그 폴더도 같은 함수로 정하므로 로그가 내장 자산보다 먼저 열립니다.
 - 테스트는 `Tests/Presentation/TestAssets.h`의 `InstallTestAssets()`로 각자 객체를 만들어 같은 순서로 빌려줍니다.
+
+### 내장 글꼴
+
+`UiFonts`는 내장 글꼴 7개(Nunito, Noto Sans KR, Barlow Semi Condensed 다섯 face)를 캐시 파일 경로가 아니라
+`BuiltInAssets::Embedded`의 bytes로 만든 엔진 `TextFontSource::Memory` 글꼴로 가집니다. 엔진은 DirectWrite의
+메모리 loader로 그 bytes를 복사하지 않고 읽으므로, 실행 중 캐시의 글꼴 파일이 지워지거나 바뀌어도 글자는 그대로 그려집니다.
+엔진의 수명 계약(bytes가 글꼴 handle과 그 글꼴의 모든 레이아웃보다 오래 살 것)은 EXE 이미지가 프로세스 끝까지 살므로 지켜집니다.
+
+엔진이 그리지 않는 Win32 입력칸(`NativeInputFonts`)의 숫자 글꼴(Barlow Semi Condensed Medium)도 같은 bytes를
+`AddFontMemResourceEx`로 이 프로세스에만 등록합니다. 처음 숫자 입력칸이 만들어질 때 등록하고, 프로세스 끝의 정적 소멸에서
+RAII 객체가 `RemoveFontMemResourceEx`로 해제합니다. 스킨 이미지는 지금처럼 캐시 파일을 읽습니다.
 
 ## skin.ini와 씬별 이미지
 
@@ -289,7 +304,7 @@ Sprite의 알파 합성으로 덮습니다. 행(799×78)·값 선택기(258×54,
 
 곡 선택은 선택한 자산 루트의 `Songs`만 읽습니다. 곡을 캐시에서 다시 생성하지
 않으며, YMP의 `Effect file`이 참조하는 YME도 사용자가 직접 편집할 수 있습니다.
-히트사운드 표의 경로는 YME 폴더 기준입니다. 내장 글꼴은 캐시 경로에서
+히트사운드 표의 경로는 YME 폴더 기준입니다. 내장 글꼴은 EXE의 RCDATA bytes에서
 직접 읽으며 라이선스도 같은 팩에 보존됩니다.
 
 ### 판정 글자 그림

@@ -7,7 +7,10 @@
 #include <memory>
 #include <compare>
 #include <span>
+#include <optional>
 #include <stop_token>
+#include <string>
+#include <variant>
 #include <vector>
 
 inline constexpr std::size_t SpectrumBandCount = 96;
@@ -55,9 +58,14 @@ struct AudioAnalysis
 };
 using PcmConsumer = std::function<void(std::uint32_t channels, std::uint32_t sampleRate,
                                        std::span<const float> samples)>;
-using PcmReader = std::function<void(const std::filesystem::path&, std::stop_token, const PcmConsumer&)>;
-// Source decoding is supplied by the host; this domain owns only PCM/FFT.
-AudioAnalysis AnalyzeAudio(const std::filesystem::path &path, std::stop_token stop, const PcmReader &read);
+// The host's decoder. A source that cannot be opened (missing, locked, no access) is expected: the reader returns the
+// reason without calling the consumer. Data that does not decode throws.
+using PcmReader = std::function<std::optional<std::string>(const std::filesystem::path&, std::stop_token,
+                                                           const PcmConsumer&)>;
+// Source decoding is supplied by the host; this domain owns only PCM/FFT. A source that cannot be opened returns the
+// reader's reason; a cancelled analysis returns an empty AudioAnalysis.
+std::variant<AudioAnalysis, std::string> AnalyzeAudio(const std::filesystem::path &path, std::stop_token stop,
+                                                      const PcmReader &read);
 
 // Queries original sample extrema through the multiresolution peak pyramid.
 std::vector<WaveformPeak> BuildAudioWaveform(const AudioPcm &, double begin, double seconds, std::size_t columns);

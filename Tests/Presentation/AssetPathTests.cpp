@@ -1,11 +1,19 @@
 #include "App/OptionSettings.h"
+#include "Presentation/UiFonts.h"
 #include "TestAssets.h"
 #include "YOUMUAssets.h"
 
+#include <Windows.h>
+
+#include <algorithm>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
+#include <span>
 #include <stdexcept>
+#include <vector>
 
 namespace
 {
@@ -13,6 +21,39 @@ namespace
     {
         if (!condition)
             throw std::runtime_error(message);
+    }
+
+    // The built-in fonts come from the executable's own image, byte for byte the files the pack cache holds, so a
+    // cache file removed during a run cannot take a face away. The shared cache itself is not touched here.
+    void CheckEmbeddedFonts(const BuiltInAssets &assets)
+    {
+        const std::filesystem::path relative = L"assets\\fonts\\NotoSansKR.ttf";
+        const std::span<const std::byte> embedded = assets.Embedded(relative);
+        MEMORY_BASIC_INFORMATION region{};
+        Check(VirtualQuery(embedded.data(), &region, sizeof(region)) != 0, "The embedded font must be in memory.");
+        Check(region.AllocationBase == GetModuleHandleW(nullptr),
+              "The embedded font must be the executable's own bytes.");
+        std::ifstream cached(assets.Resolve(relative), std::ios::binary);
+        const std::vector<char> file{std::istreambuf_iterator<char>(cached), std::istreambuf_iterator<char>()};
+        const bool same = std::ranges::equal(embedded, file, [](std::byte left, char right)
+                                             { return left == static_cast<std::byte>(right); });
+        Check(!embedded.empty() && same, "The embedded font must match the pack's font file.");
+        Check(assets.Embedded(L"assets/fonts/NotoSansKR.ttf").data() == embedded.data(),
+              "Either separator must name the same embedded file.");
+
+        const UiFonts fonts{assets};
+        Check(fonts.Cjk().source == PhantomCore::TextFontSource::Memory && fonts.Cjk().bytes.data() == embedded.data(),
+              "The UI fonts must borrow the executable's bytes rather than name a cache file.");
+        bool missingThrows = false;
+        try
+        {
+            static_cast<void>(assets.Embedded(L"assets\\fonts\\Missing.ttf"));
+        }
+        catch (const std::runtime_error &)
+        {
+            missingThrows = true;
+        }
+        Check(missingThrows, "A file the pack does not have must be refused.");
     }
 } // namespace
 
@@ -51,6 +92,7 @@ int wmain(int argc, wchar_t *argv[])
               "Restoring the default Songs folder must reuse the development/deployment asset rule.");
         Check(assets.ResolveDefaultSkin(L"path-test.dat") == expectedAssets / L"Skins/Default Skin/path-test.dat",
               "External default skins must use the same root as Songs.");
+        CheckEmbeddedFonts(assets);
         std::cout << "Asset paths and Option.ini location passed.\n";
         return 0;
     }

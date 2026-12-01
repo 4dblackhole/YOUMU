@@ -9,6 +9,9 @@
 #include <memory>
 #include <numbers>
 #include <stdexcept>
+#include <string>
+#include <utility>
+#include <variant>
 #include <vector>
 
 namespace
@@ -391,10 +394,11 @@ namespace
     }
 } // namespace
 
-AudioAnalysis AnalyzeAudio(const std::filesystem::path &path, const std::stop_token stop, const PcmReader &read)
+std::variant<AudioAnalysis, std::string> AnalyzeAudio(const std::filesystem::path &path, const std::stop_token stop,
+                                                      const PcmReader &read)
 {
     if (stop.stop_requested())
-        return {};
+        return AudioAnalysis{};
     AudioAnalysis result;
     auto retained = std::make_unique<AudioPcm>();
     // Allocate FFT scratch once per source; reuse it across frames/channels
@@ -443,7 +447,8 @@ AudioAnalysis AnalyzeAudio(const std::filesystem::path &path, const std::stop_to
         }
     };
     DecodedAudio audio;
-    read(path, stop, [&](std::uint32_t channels, std::uint32_t rate, std::span<const float> samples)
+    std::optional<std::string> unopened = read(path, stop, [&](std::uint32_t channels, std::uint32_t rate,
+                                                               std::span<const float> samples)
     {
         const bool formatChanged = audio.rate != 0 && (audio.channels != channels || audio.rate != rate);
         if (channels == 0 || rate == 0 || formatChanged)
@@ -455,16 +460,18 @@ AudioAnalysis AnalyzeAudio(const std::filesystem::path &path, const std::stop_to
         retained->sampleRate = rate;
         retained->samples.insert(retained->samples.end(), samples.begin(), samples.end());
     });
+    if (unopened)
+        return std::move(*unopened);
     if (stop.stop_requested())
-        return {};
+        return AudioAnalysis{};
     if (audio.rate == 0)
         throw std::runtime_error("Analysis source returned no PCM format.");
     consume(audio, true);
     result.durationSeconds = static_cast<double>(audio.totalFrames) / audio.rate;
     BuildWaveformPyramid(*retained, stop);
-    if (stop.stop_requested()) return {};
+    if (stop.stop_requested()) return AudioAnalysis{};
     result.pcm = std::move(retained);
-    return result;
+    return std::move(result);
 }
 
 std::vector<WaveformPeak> BuildAudioWaveform(const AudioPcm &audio, const double begin,
