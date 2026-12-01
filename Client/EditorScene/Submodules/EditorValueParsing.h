@@ -99,17 +99,17 @@ template <class T> using Parsed = std::variant<T, std::string>;
     const auto oneBased = ParseInteger(measure);
     if (const auto *rejected = std::get_if<std::string>(&oneBased))
         return *rejected;
-    MusicalPosition result;
     const auto value = std::get<std::int64_t>(oneBased);
-    if (value < 1 || !TryParseMusicalPosition(fraction, value - 1, result))
+    const auto result = value < 1 ? std::nullopt : ParseMusicalPosition(fraction, value - 1);
+    if (!result)
         return std::string("Use a one-based measure and N/D without internal spaces.");
-    return result;
+    return *result;
 }
 inline MusicalPosition Position(const std::string &measure, const std::string &fraction)
 {
-    MusicalPosition result;
     const auto oneBased = Integer(measure);
-    if (oneBased < 1 || !TryParseMusicalPosition(fraction, oneBased - 1, result))
+    const auto result = oneBased < 1 ? std::nullopt : ParseMusicalPosition(fraction, oneBased - 1);
+    if (!result)
         throw std::invalid_argument("Use a one-based measure and N/D without internal spaces.");
-    return result;
+    return *result;
 }
