@@ -191,13 +191,10 @@ namespace
     {
         TitleHarness title;
         TitlePlayerDisplay song;
-        song.hasSong = true;
-        song.title = L"Angel Dream";
-        song.artist = L"Takahashi";
-        song.artwork = L"chart-background.png";
-        song.playing = true;
-        song.positionMicroseconds = 37'000'000;
-        song.durationMicroseconds = 104'000'000;
+        song.song = TitlePlayerSong{L"Angel Dream", L"Takahashi", L"chart-background.png"};
+        song.playback.playing = true;
+        song.playback.positionMicroseconds = 37'000'000;
+        song.playback.durationMicroseconds = 104'000'000;
 
         static_cast<void>(title.Frame(song, [](InputState &) {}));
         auto &root = title.Root();
@@ -220,7 +217,7 @@ namespace
             // Another song: the player keeps one album art, so the previous one is released.
             const auto previous = art.Style().normalImage.value;
             auto next = song;
-            next.artwork = L"next-background.png";
+            next.song->artwork = L"next-background.png";
             static_cast<void>(title.Frame(next, [](InputState &) {}));
             Check(title.Released(previous) && art.Style().normalImage.value == title.Loaded(),
                   "Changing songs releases the previous album art.");
@@ -261,7 +258,7 @@ namespace
         Check(!title.Click(song, SeekLeft - 20.0F, SeekY).player, "A click beside the bar does not seek.");
 
         auto unknownLength = song;
-        unknownLength.durationMicroseconds.reset();
+        unknownLength.playback.durationMicroseconds.reset();
         Check(!title.Click(unknownLength, SeekLeft + SeekWidth * 0.5F, SeekY).player,
               "The bar cannot seek before the song's length is known.");
 

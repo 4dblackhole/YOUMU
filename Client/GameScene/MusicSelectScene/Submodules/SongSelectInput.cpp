@@ -72,129 +72,157 @@ void MusicSelectView::ProcessPointer(const InputState &input)
 
 bool MusicSelectView::ProcessActions()
 {
+    // The first action a control answers ends the frame's action handling with that answer.
     for (const Action &action : canvas_->TakeActions())
-    {
-        if (options_.ProcessAction(action))
-        {
-            ApplyTexts();
-            songList_.Rebuild();
-            return true;
-        }
-        if (action.type == ActionType::Clicked && action.source == optionButtonId_)
-        {
-            SetSearchFocus(false);
-            options_.Toggle();
-            inputRouter_.Reset(*canvas_);
-            return true;
-        }
-        if (action.type == ActionType::Clicked && playOptionsButtonId_ != 0 && action.source == playOptionsButtonId_)
-        {
-            OpenPlayOptions();
-            return true;
-        }
-        if (options_.IsVisible())
-        {
-            continue;
-        }
-        if (auto folder = favoriteTabs_.ProcessAction(action))
-        {
-            selection_.favoriteFolder_ = *folder;
-            RebuildVisibleSongs();
-            return true;
-        }
-        if (favoriteTabs_.IsManageAction(action))
-        {
-            OpenFavoritesPanel();
-            return true;
-        }
-        if (importButton_ && action.type == ActionType::Clicked && action.source == importButton_->Id())
-        {
-            SetSearchFocus(false);
-            command_ = SongSelectCommand::ConvertOsu;
-            return true;
-        }
-        if (filterButton_ && action.type == ActionType::Clicked && action.source == filterButton_->Id())
-        {
-            SetSearchFocus(false);
-            filterPanel_.Open(selection_.filter_, selection_.catalog_);
-            return true;
-        }
-        if (action.type == ActionType::SelectionChanged && action.source == modeSelectorId_)
-        {
-            const auto modes = AvailableInputLayouts();
-            if (action.selectedIndex < modes.size()) selection_.selectedMode_ = modes[action.selectedIndex].modeId;
-            return true;
-        }
-        if (action.type == ActionType::SelectionChanged && action.source == sortSelectorId_)
-        {
-            selection_.sortMode_ = static_cast<SortMode>(
-                std::min<std::size_t>(action.selectedIndex, static_cast<std::size_t>(SortMode::BaseBpm)));
-            RebuildVisibleSongs();
-            return false;
-        }
-        if (action.type != ActionType::Clicked)
-        {
-            continue;
-        }
-        const auto recordAction = records_.ProcessAction(action);
-        if (recordAction == SongRecordAction::OpenFilter)
-        {
-            OpenRecordFilter(); return true;
-        }
-        if (recordAction == SongRecordAction::PageChanged) return true;
-        if (recordAction == SongRecordAction::OpenRecord)
-        {
-            command_ = SongSelectCommand::OpenRecord;
-            return true;
-        }
-        if (action.source == backButtonId_)
-        {
-            command_ = SongSelectCommand::Back;
-            return true;
-        }
-        if (action.source == goButtonId_)
-        {
-            command_ = SongSelectCommand::Launch;
-            return true;
-        }
-        if (action.source == searchFieldId_)
-        {
-            SetSearchFocus(true);
-            RefreshSearchPresentation();
-            return false;
-        }
-        const auto listAction = songList_.ProcessAction(action);
-        switch (listAction.kind)
-        {
-        case SongListView::ActionKind::CreateDifficultyClicked:
-            SetSearchFocus(false);
-            SelectVisibleSong(listAction.index);
-            RefreshSearchPresentation();
-            // The plus starts a new difficulty for its song; osu! import is the left column's button.
-            command_ = SongSelectCommand::CreateDifficulty;
-            return true;
-        case SongListView::ActionKind::SongClicked:
-            SetSearchFocus(false);
-            SelectVisibleSong(listAction.index);
-            RefreshSearchPresentation();
-            return false;
-        case SongListView::ActionKind::PatternClicked:
-        {
-            // Clicking another difficulty selects it; clicking the selected one starts it.
-            SetSearchFocus(false);
-            const bool start = selection_.selectedPatternIndex_ == listAction.index;
-            SelectPattern(listAction.index);
-            RefreshSearchPresentation();
-            if (!start)
-                return false;
-            command_ = SongSelectCommand::Launch;
-            return true;
-        }
-        case SongListView::ActionKind::None:
-            break;
-        }
-    }
+        if (const auto answer = ProcessAction(action))
+            return *answer;
     return false;
+}
+
+std::optional<bool> MusicSelectView::ProcessAction(const Action &action)
+{
+    if (const auto answer = ProcessOptionsAction(action))
+        return answer;
+    if (options_.IsVisible())
+        return std::nullopt;
+    if (const auto answer = ProcessBrowserAction(action))
+        return answer;
+    if (action.type != ActionType::Clicked)
+        return std::nullopt;
+    if (const auto answer = ProcessFooterAction(action))
+        return answer;
+    return ProcessListAction(action);
+}
+
+std::optional<bool> MusicSelectView::ProcessOptionsAction(const Action &action)
+{
+    if (options_.ProcessAction(action))
+    {
+        ApplyTexts();
+        songList_.Rebuild();
+        return true;
+    }
+    if (action.type == ActionType::Clicked && action.source == optionButtonId_)
+    {
+        SetSearchFocus(false);
+        options_.Toggle();
+        inputRouter_.Reset(*canvas_);
+        return true;
+    }
+    if (action.type == ActionType::Clicked && playOptionsButtonId_ != 0 && action.source == playOptionsButtonId_)
+    {
+        OpenPlayOptions();
+        return true;
+    }
+    return std::nullopt;
+}
+
+std::optional<bool> MusicSelectView::ProcessBrowserAction(const Action &action)
+{
+    if (auto folder = favoriteTabs_.ProcessAction(action))
+    {
+        selection_.favoriteFolder_ = *folder;
+        RebuildVisibleSongs();
+        return true;
+    }
+    if (favoriteTabs_.IsManageAction(action))
+    {
+        OpenFavoritesPanel();
+        return true;
+    }
+    if (importButton_ && action.type == ActionType::Clicked && action.source == importButton_->Id())
+    {
+        SetSearchFocus(false);
+        command_ = SongSelectCommand::ConvertOsu;
+        return true;
+    }
+    if (filterButton_ && action.type == ActionType::Clicked && action.source == filterButton_->Id())
+    {
+        SetSearchFocus(false);
+        filterPanel_.Open(selection_.filter_, selection_.catalog_);
+        return true;
+    }
+    if (action.type == ActionType::SelectionChanged && action.source == modeSelectorId_)
+    {
+        const auto modes = AvailableInputLayouts();
+        if (action.selectedIndex < modes.size()) selection_.selectedMode_ = modes[action.selectedIndex].modeId;
+        return true;
+    }
+    if (action.type == ActionType::SelectionChanged && action.source == sortSelectorId_)
+    {
+        selection_.sortMode_ = static_cast<SortMode>(
+            std::min<std::size_t>(action.selectedIndex, static_cast<std::size_t>(SortMode::BaseBpm)));
+        RebuildVisibleSongs();
+        return false;
+    }
+    return std::nullopt;
+}
+
+std::optional<bool> MusicSelectView::ProcessFooterAction(const Action &action)
+{
+    const auto recordAction = records_.ProcessAction(action);
+    if (recordAction == SongRecordAction::OpenFilter)
+    {
+        OpenRecordFilter(); return true;
+    }
+    if (recordAction == SongRecordAction::PageChanged) return true;
+    if (recordAction == SongRecordAction::OpenRecord)
+    {
+        command_ = SongSelectCommand::OpenRecord;
+        return true;
+    }
+    if (action.source == backButtonId_)
+    {
+        command_ = SongSelectCommand::Back;
+        return true;
+    }
+    if (action.source == goButtonId_)
+    {
+        command_ = SongSelectCommand::Launch;
+        return true;
+    }
+    if (action.source == searchFieldId_)
+    {
+        SetSearchFocus(true);
+        RefreshSearchPresentation();
+        return false;
+    }
+    return std::nullopt;
+}
+
+std::optional<bool> MusicSelectView::ProcessListAction(const Action &action)
+{
+    const auto listAction = songList_.ProcessAction(action);
+    switch (listAction.kind)
+    {
+    case SongListView::ActionKind::CreateDifficultyClicked:
+        SetSearchFocus(false);
+        SelectVisibleSong(listAction.index);
+        RefreshSearchPresentation();
+        // The plus starts a new difficulty for its song; osu! import is the left column's button.
+        command_ = SongSelectCommand::CreateDifficulty;
+        return true;
+    case SongListView::ActionKind::SongClicked:
+        SetSearchFocus(false);
+        SelectVisibleSong(listAction.index);
+        RefreshSearchPresentation();
+        return false;
+    case SongListView::ActionKind::PatternClicked:
+    {
+        // Clicking another difficulty selects it; clicking the selected one starts it.
+        SetSearchFocus(false);
+        const bool start = selection_.selectedPatternIndex_ == listAction.index;
+        SelectPattern(listAction.index);
+        RefreshSearchPresentation();
+        if (!start)
+            return false;
+        command_ = SongSelectCommand::Launch;
+        return true;
+    }
+    case SongListView::ActionKind::None:
+        break;
+    }
+    return std::nullopt;
 }
 
 void MusicSelectView::OpenPlayOptions()

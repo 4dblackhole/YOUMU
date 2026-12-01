@@ -208,9 +208,9 @@ namespace tests
         SongFavoritesValues values;
         const auto first = std::get<std::uint64_t>(values.Create(L"Practice"));
         const auto second = std::get<std::uint64_t>(values.Create(L"Empty"));
-        static_cast<void>(values.SetMembership(first, song.patterns[0].chartHash, true));
-        static_cast<void>(values.SetMembership(first, song.patterns[2].chartHash, true));
-        static_cast<void>(values.SetMembership(first, other.patterns[0].chartHash, true));
+        static_cast<void>(values.SetMembership(first, *song.patterns[0].chartHash, true));
+        static_cast<void>(values.SetMembership(first, *song.patterns[2].chartHash, true));
+        static_cast<void>(values.SetMembership(first, *other.patterns[0].chartHash, true));
         std::string error;
         Require(state.favorites_.Save(values, error), "Seed favorite selection.");
         state.favoriteFolder_ = first;
@@ -221,7 +221,7 @@ namespace tests
         Require(state.selectedPatternIndex_ == 2, "Folder navigation skips hidden original indices.");
         state.SelectPattern(1);
         Require(state.selectedPatternIndex_ == 2, "Nonmember patterns cannot be selected.");
-        state.filter_.minimumNotes = 150;
+        state.filter_.notes.minimum = 150;
         state.searchText_ = L"angel dream";
         state.RebuildVisibleSongs();
         Require(state.visibleSongIndices_ == std::vector<std::size_t>{0} &&
