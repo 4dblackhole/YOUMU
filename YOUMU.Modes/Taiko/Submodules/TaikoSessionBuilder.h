@@ -3,9 +3,11 @@
 #include "Model/Submodules/CompiledChart.h"
 #include "Note/Submodules/NoteSoundPolicy.h"
 #include <memory>
-#include <optional>
+#include <string>
 
 class EffectLookup;
+struct LongNoteRole;
+struct TaikoResolvedNotes;
 class TaikoNoteTransform;
 class TaikoResultCollector;
 
@@ -31,8 +33,6 @@ class TaikoSessionBuilder final
         const AccuracyRange &syncopationRange;
         std::vector<Diagnostic> &diagnostics;
         NoteId nextId{1};
-        // The long-note start waiting for its end.
-        std::optional<CompiledPatternNote> longNoteHead;
         // The Syncopation range inside a Syncopation zone, the default one elsewhere.
         [[nodiscard]] const AccuracyRange &RangeAt(MusicalPosition position) const;
     };
@@ -45,8 +45,12 @@ class TaikoSessionBuilder final
     // an undefined hit sound or for a NoteSpeed curve with no value at a note (EffectLookup::Value).
     [[nodiscard]] static bool ApplyNoteEffects(std::vector<CompiledPatternNote> &compiled, const EffectDocument &effects,
                                                const EffectLookup &effectLookup, std::vector<Diagnostic> &diagnostics);
-    static void OpenLongNote(const CompiledPatternNote &head, NoteBuild &build);
-    static void PairLongNote(const CompiledPatternNote &tail, NoteBuild &build);
+    // The head or tail chart.notes[index]: what the long-note rule made of it decides what play builds.
+    static void ReportOverlappedHead(std::size_t index, const TaikoResolvedNotes &chart, NoteBuild &build);
+    static void PairLongNote(std::size_t index, const TaikoResolvedNotes &chart, NoteBuild &build);
+    [[nodiscard]] static bool IsUnendedHead(const TaikoResolvedNotes &chart, std::size_t index);
+    [[nodiscard]] static std::string OverlappedLongNoteMessage(const TaikoResolvedNotes &chart,
+                                                               const LongNoteRole &role);
     static void AddTapNote(const CompiledPatternNote &compiledNote, NoteBuild &build);
     static void ConfigureInput(PlaySession &session, TaikoResultCollector &collector, ModeInputLayout inputLayout,
                                const PlayOptions &play);

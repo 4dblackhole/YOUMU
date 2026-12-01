@@ -6,7 +6,6 @@
 #include "TaikoEditorMode.h"
 #include "TaikoEditorNoteLook.h"
 #include <algorithm>
-#include <limits>
 using namespace PhantomCore;
 
 using namespace editor_ui;
@@ -62,10 +61,10 @@ void TaikoPreviewView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, co
     canvas.Image({gear.judgeX - judgement * .5F, gear.centerY - judgement * .5F, judgement, judgement},
                  mode.SkinImage(canvas.Skin(), L"JudgementCircle"), White);
 
-    // The chart's pairing counts the reached notes without visiting them when it can; then the notes before the
-    // last 90 ms are neither lit nor drawn, and the query starts there.
+    // The chart's pairing counts the reached notes without visiting them; the notes before the last 90 ms are
+    // neither lit nor drawn, and the query starts there.
     const auto reached = mode.playable_.ReachedBy(document, state.DocumentKey(), now);
-    const auto queryBegin = reached ? now - LightTime : RhythmTime{std::numeric_limits<RhythmTime::rep>::min() / 2};
+    const auto queryBegin = now - LightTime;
     const auto notes = mode.playable_.InTimeRange(document, state.DocumentKey(), queryBegin, now + RhythmDuration{10'000'000});
     const auto play = Perform(notes, reached, now);
     DrawKeys(mode, canvas, gear, play);
@@ -122,22 +121,16 @@ void TaikoPreviewView::DrawMeasureLines(IEditorModeCanvas &canvas, const Gear &g
 }
 
 TaikoPreviewView::AutoPlay TaikoPreviewView::Perform(std::span<const CompiledPatternNote *const> notes,
-                                                     const std::optional<TaikoPlayableNotes::Reached> &reached,
-                                                     RhythmTime now)
+                                                     const TaikoPlayableNotes::Reached &reached, RhythmTime now)
 {
     AutoPlay play;
-    play.combo = reached ? reached->count : 0;
-    play.lastHit = reached ? reached->last : std::nullopt;
+    play.combo = reached.count;
+    play.lastHit = reached.last;
     for (const auto *played : notes)
     {
         const auto &note = *played;
         if (note.note.actionType == 2 || note.timing > now)
             continue;
-        if (!reached)
-        {
-            ++play.combo;
-            play.lastHit = note.timing;
-        }
         if (now - note.timing >= LightTime)
             continue;
         const bool kat = note.note.keyType == static_cast<int>(TaikoNoteType::Kat) ||

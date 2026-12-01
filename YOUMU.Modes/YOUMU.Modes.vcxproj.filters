@@ -15,6 +15,7 @@
     <ClInclude Include="Taiko\Submodules\TaikoChartAudio.h">
       <Filter>Taiko\Submodules</Filter>
     </ClInclude>
+    <ClCompile Include="Taiko\Submodules\TaikoChartNotes.cpp"><Filter>Taiko\Submodules</Filter></ClCompile>
     <ClInclude Include="Taiko\Submodules\TaikoChartNotes.h">
       <Filter>Taiko\Submodules</Filter>
     </ClInclude>
