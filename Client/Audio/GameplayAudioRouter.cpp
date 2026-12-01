@@ -334,7 +334,7 @@ float GameplayAudioRouter::BusGain(const std::string_view busId) const noexcept
 
 void GameplayAudioRouter::ApplyBusVolume(const std::string_view busId, AudioBus &bus)
 {
-    const auto applied = appliedValues_.find(std::pair{EffectCommandType::BusVolume, std::string(busId)});
+    const auto applied = appliedValues_.find(std::pair{EffectCommandType::BusVolume, busId});
     const double automation = applied == appliedValues_.end() ? 1.0 : std::max(applied->second, 0.0);
     std::string error;
     if (!bus.SetVolume(static_cast<float>(automation) * BusGain(busId), error))
@@ -570,7 +570,11 @@ AudioEffect* GameplayAudioRouter::EnsureEffect(
         return nullptr;
     }
 
-    auto& busEffects = effects_[std::string(busId)];
+    // A bus seen before is found by its view; only its first effect copies the name.
+    auto busEntry = effects_.find(busId);
+    if (busEntry == effects_.end())
+        busEntry = effects_.try_emplace(std::string(busId)).first;
+    auto& busEffects = busEntry->second;
     const auto existing = busEffects.find(type);
     if (existing != busEffects.end())
     {
@@ -596,10 +600,18 @@ void GameplayAudioRouter::ApplyAutomationValue(
     const std::string_view target = value.target.empty()
         ? std::string_view{"HitSound"}
         : std::string_view{value.target};
-    const auto key = std::pair{value.type, std::string(target)};
-    if (const auto applied = appliedValues_.find(key);
-        applied != appliedValues_.end() && applied->second == value.value)
+    // Nothing below erases from appliedValues_, so `applied` stays valid until rememberApplied.
+    const auto applied = appliedValues_.find(std::pair{value.type, target});
+    if (applied != appliedValues_.end() && applied->second == value.value)
         return;
+    // Only a key seen for the first time copies the bus name.
+    const auto rememberApplied = [&]
+    {
+        if (applied != appliedValues_.end())
+            applied->second = value.value;
+        else
+            appliedValues_.emplace_hint(applied, std::pair{value.type, std::string(target)}, value.value);
+    };
     if (value.type == EffectCommandType::BusVolume)
     {
         if (AudioBus *const bus = FindBus(target); bus != nullptr)
@@ -608,7 +620,7 @@ void GameplayAudioRouter::ApplyAutomationValue(
             if (!bus->SetVolume(automation * BusGain(target), error))
                 lastError_ = std::move(error);
             else
-                appliedValues_.insert_or_assign(key, value.value);
+                rememberApplied();
         }
         return;
     }
@@ -639,7 +651,7 @@ void GameplayAudioRouter::ApplyAutomationValue(
     auto *effect = EnsureEffect(target, effectType);
     if (!effect)
         return;
-    const auto pending = bypassedEffects_.find({std::string(target), effectType});
+    const auto pending = bypassedEffects_.find(std::pair{target, effectType});
     if (pending != bypassedEffects_.end())
     {
         if (!effect->SetBypass(false, error))
@@ -654,7 +666,7 @@ void GameplayAudioRouter::ApplyAutomationValue(
         lastError_ = std::move(error);
     }
     else
-        appliedValues_.insert_or_assign(key, value.value);
+        rememberApplied();
 }
 
 void GameplayAudioRouter::PrepareAutomation(std::span<const CompiledEffectCommand> commands)
