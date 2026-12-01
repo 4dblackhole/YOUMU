@@ -5,6 +5,9 @@
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
 #include <algorithm>
+#include <string>
+#include <utility>
+#include <variant>
 
 using namespace PhantomCore;
 
@@ -36,9 +39,16 @@ void GameplayPresenter::CreatePresentation()
                                     "Background");
     if (!backgroundPath_.empty())
     {
-        try
+        // A background that does not load or has no size is a warning; the panel stays plain.
+        auto registered = screenVisuals_.TryRegisterImage(backgroundPath_);
+        if (auto *const failure = std::get_if<std::string>(&registered))
         {
-            backgroundImage_ = screenVisuals_.RegisterImage(backgroundPath_);
+            backgroundWarning_ = std::move(*failure);
+            backgroundImage_ = {};
+        }
+        else
+        {
+            backgroundImage_ = std::get<ImageHandle>(registered);
             backgroundSize_ = screenVisuals_.GetImageSize(backgroundImage_);
             if (backgroundSize_.width > 0 && backgroundSize_.height > 0)
                 RequireComponent<SpriteVisualComponent>(*background_).SetImage(backgroundImage_);
@@ -47,11 +57,6 @@ void GameplayPresenter::CreatePresentation()
                 backgroundWarning_ = "Background image has no size.";
                 backgroundImage_ = {};
             }
-        }
-        catch (const std::exception &error)
-        {
-            backgroundWarning_ = error.what();
-            backgroundImage_ = {};
         }
     }
     ApplyBackgroundBrightness();

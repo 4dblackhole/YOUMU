@@ -4,6 +4,7 @@
 #include <span>
 #include <string>
 #include <utility>
+#include <variant>
 
 using namespace PhantomCore;
 
@@ -94,31 +95,29 @@ void SongBackgroundPreview::DropPending() noexcept
 
 void SongBackgroundPreview::Show(const Size viewport)
 {
-    try
-    {
-        const auto image = visuals_.RegisterImage(previewPath_);
-        const auto size = visuals_.GetImageSize(image);
-        if (image.value == 0 || size.width <= 0 || size.height <= 0)
-            return;
-        previewHandle_ = image;
-        Remember(previewPath_, image);
-        previewImageSize_ = size;
-        auto &sprite = RequireComponent<SpriteVisualComponent>(*previewImage_);
-        sprite.SetImage(image);
-        sprite.SetTint(PureWhite);
-        auto &background = RequireComponent<SpriteVisualComponent>(*chartBackground_);
-        background.SetImage(image);
-        background.SetTint(PureWhite);
-        LayoutBackground(viewport);
-        chartBackground_->SetVisible(true);
-        LayoutImage();
-        previewImage_->SetVisible(true);
-        BindSkinImage(*preview_, visuals_, skin_, "MusicSelect", "Detail.Jacket");
-    }
-    catch (const std::exception &)
-    {
-        // Missing/corrupt artwork keeps the empty jacket until the selected path changes.
-    }
+    const auto registered = visuals_.TryRegisterImage(previewPath_);
+    const auto *const found = std::get_if<ImageHandle>(&registered);
+    // Missing/corrupt artwork keeps the empty jacket until the selected path changes.
+    if (found == nullptr)
+        return;
+    const ImageHandle image = *found;
+    const auto size = visuals_.GetImageSize(image);
+    if (image.value == 0 || size.width <= 0 || size.height <= 0)
+        return;
+    previewHandle_ = image;
+    Remember(previewPath_, image);
+    previewImageSize_ = size;
+    auto &sprite = RequireComponent<SpriteVisualComponent>(*previewImage_);
+    sprite.SetImage(image);
+    sprite.SetTint(PureWhite);
+    auto &background = RequireComponent<SpriteVisualComponent>(*chartBackground_);
+    background.SetImage(image);
+    background.SetTint(PureWhite);
+    LayoutBackground(viewport);
+    chartBackground_->SetVisible(true);
+    LayoutImage();
+    previewImage_->SetVisible(true);
+    BindSkinImage(*preview_, visuals_, skin_, "MusicSelect", "Detail.Jacket");
 }
 
 void SongBackgroundPreview::Remember(const std::filesystem::path &path, const ImageHandle image)
