@@ -1,5 +1,6 @@
 #include "GameplayNoteView.h"
 #include "GameplaySupport.h"
+#include "NoteLooks/NoteLooks.h"
 #include "Presentation/UiFonts.h"
 #include "ScreenMarkThinning.h"
 
@@ -30,19 +31,8 @@ namespace
                                                 L"DengDengProcessing",
                                                 L"Hud.HitCountBadge"};
 
-    // Balloon/DengDeng art is upright: the plate's centre is the note position and the knot or the
-    // handle hangs below it. The plate is the art's top square, so its centre is half the width
-    // below the top edge.
-    [[nodiscard]] Point PlatePivot(const Size art) noexcept
-    {
-        return {0.5F, 1.0F - art.width * 0.5F / art.height};
-    }
     // Centre of the processing art: 144 below the gear's bottom edge, which is the screen centre.
     constexpr Point FocusArtCentre{0.0F, -144.0F};
-    // A balloon grows from 72% to 110% while it is hit and pops to 140% while fading.
-    constexpr float BalloonStartScale = 0.72F, BalloonEndScale = 1.10F, BalloonPopScale = 1.40F;
-    // DengDeng turns once every 0.6 s.
-    constexpr float DengDengTurnMicroseconds = 600'000.0F;
 
     // Remaining-hit badge: navy block, gold mark, white slanted number. The focus badge hangs
     // 14 under the processing art; the roll badge sits right of the judgement circle on the lane top.
@@ -97,24 +87,24 @@ void GameplayNoteView::ResolveNoteArt(const ScreenVisual2DManager &visuals)
         const auto image = NoteImage(file);
         return NoteSprite{image, ScaledImageSize(visuals, image)};
     };
-    art_.note = sprite(L"note");
-    art_.noteOverlay = NoteImage(L"noteoverlay");
-    art_.bigNote = sprite(L"bignote");
-    art_.bigOverlay = NoteImage(L"bigcircleoverlay");
-    art_.body = sprite(L"LNBody");
-    art_.bodyOverlay = NoteImage(L"LNBodyOverlay");
-    art_.tail = sprite(L"LNTail");
-    art_.tailOverlay = NoteImage(L"LNTailOverlay");
-    art_.bigBody = sprite(L"BigLNBody");
-    art_.bigBodyOverlay = NoteImage(L"BigLNBodyOverlay");
-    art_.bigTail = sprite(L"BigLNTail");
-    art_.bigTailOverlay = NoteImage(L"BigLNTailOverlay");
+    art_.note.head = sprite(L"note");
+    art_.note.overlay = NoteImage(L"noteoverlay");
+    art_.bigNote.head = sprite(L"bignote");
+    art_.bigNote.overlay = NoteImage(L"bigcircleoverlay");
+    art_.parts.body = sprite(L"LNBody");
+    art_.parts.bodyOverlay = NoteImage(L"LNBodyOverlay");
+    art_.parts.tail = sprite(L"LNTail");
+    art_.parts.tailOverlay = NoteImage(L"LNTailOverlay");
+    art_.bigParts.body = sprite(L"BigLNBody");
+    art_.bigParts.bodyOverlay = NoteImage(L"BigLNBodyOverlay");
+    art_.bigParts.tail = sprite(L"BigLNTail");
+    art_.bigParts.tailOverlay = NoteImage(L"BigLNTailOverlay");
     art_.tick = sprite(L"TickMarker");
     art_.buzzTick = sprite(L"BuzzTickDiamond");
-    art_.balloon = sprite(L"Balloon");
-    art_.dengDeng = sprite(L"DengDeng");
-    art_.balloonProcessing = sprite(L"BalloonProcessing");
-    art_.dengDengProcessing = sprite(L"DengDengProcessing");
+    art_.balloon.head = sprite(L"Balloon");
+    art_.dengDeng.head = sprite(L"DengDeng");
+    art_.balloon.processing = sprite(L"BalloonProcessing");
+    art_.dengDeng.processing = sprite(L"DengDengProcessing");
     art_.counter = sprite(L"Hud.HitCountBadge");
 }
 
@@ -162,7 +152,7 @@ void GameplayNoteView::ApplyFeedback(const GameplayNoteFeedback &feedback)
             if (const auto *model = visibility_.Find(event.noteId))
                 CreateNoteVisual(*model);
         const auto visual = noteVisuals_.find(event.noteId);
-        if (visual != noteVisuals_.end() && visual->second.focusType != FocusNoteType::None)
+        if (visual != noteVisuals_.end() && visual->second.focus != nullptr)
             completionEffects_[event.noteId] = event.eventTime;
     }
 }
@@ -310,136 +300,35 @@ ImageHandle GameplayNoteView::NoteImage(std::wstring_view file)
     return image;
 }
 
-void GameplayNoteView::CreateNoteVisual(const INote &source)
+void GameplayNoteView::CreateNoteVisual(const INote &note)
 {
-    const auto *note = &source;
-    const NotePresentationInfo *presentation = session_->FindNotePresentation(note->Id());
+    const NotePresentationInfo *presentation = session_->FindNotePresentation(note.Id());
     const NoteVisualKind visualKind = presentation == nullptr ? NoteVisualKind::Don : presentation->visualKind;
-    const bool big = IsBigVisual(visualKind);
-    const bool balloon = visualKind == NoteVisualKind::Balloon;
-    const bool dengDeng = visualKind == NoteVisualKind::DengDeng;
-    const bool customHead = balloon || dengDeng;
-    const bool roll = (visualKind == NoteVisualKind::Roll || visualKind == NoteVisualKind::BigRoll) &&
-                      note->Progress().has_value();
-    const bool hasEndTime = presentation != nullptr && presentation->hasEndTime;
-    const bool longNote = hasEndTime && IsLongVisual(visualKind) && !customHead;
-    const bool bigLongParts = visualKind == NoteVisualKind::BigRoll;
-    const bool buzz = visualKind == NoteVisualKind::DonBuzz || visualKind == NoteVisualKind::KatBuzz;
-    const auto &head = balloon ? art_.balloon : (dengDeng ? art_.dengDeng : (big ? art_.bigNote : art_.note));
-    const float diameter = head.size.width;
-    const Color ambientColor = AmbientColor(visualKind);
+    const INoteLook &look = NoteLookFor(visualKind);
+    const float diameter = look.Head(art_).size.width;
 
     NoteVisualLayers layers;
-    layers.focusType = balloon ? FocusNoteType::Balloon : (dengDeng ? FocusNoteType::DengDeng : FocusNoteType::None);
-    layers.root = &noteRoot_->CreateChild(std::format("Lane.Note.{}", note->Id()));
+    layers.focus = look.Focus();
+    layers.root = &noteRoot_->CreateChild(std::format("Lane.Note.{}", note.Id()));
     layers.root->SetPivot({0.5F, 0.5F});
     layers.root->SetSize({diameter, diameter});
     layers.root->SetPosition({laneWidth_ * 0.5F, judgementLocalY_});
     layers.root->SetVisible(false);
     layers.diameter = diameter;
-    layers.timing = note->Timing();
-    if (presentation != nullptr && presentation->hasEndTime)
+    layers.timing = note.Timing();
+    const bool hasEndTime = presentation != nullptr && presentation->hasEndTime;
+    if (hasEndTime)
         layers.endTime = presentation->endTime;
 
     // Long-note parts first, then the head, then the HUD-level focus art and badge.
-    if (longNote)
-        CreateLongNoteParts(layers, bigLongParts, buzz, ambientColor);
-    CreateHead(layers, head, customHead, big, ambientColor);
-    if (customHead)
-        CreateFocusProcessing(layers, balloon, note->Id());
-    if (customHead || roll)
-        CreateHitCounter(layers, note->Id());
-    noteVisuals_.emplace(note->Id(), std::move(layers));
-}
-
-void GameplayNoteView::CreateLongNoteParts(NoteVisualLayers &layers, const bool bigParts, const bool buzz,
-                                           const Color ambientColor)
-{
-    // Body and tail are Ambient-colored and sit behind the circular
-    // head. The white head overlay is a separate untinted draw packet.
-    const auto &body = bigParts ? art_.bigBody : art_.body;
-    const auto bodyOverlay = bigParts ? art_.bigBodyOverlay : art_.bodyOverlay;
-    const auto &tail = bigParts ? art_.bigTail : art_.tail;
-    const auto tailOverlay = bigParts ? art_.bigTailOverlay : art_.tailOverlay;
-    const float diameter = layers.diameter;
-    layers.bodyWidth = body.size.width;
-    layers.tailWidth = tail.size.width;
-    layers.tailHeight = tail.size.height;
-    const float bodyX = (diameter - layers.bodyWidth) * 0.5F;
-    const float tailX = (diameter - layers.tailWidth) * 0.5F;
-    layers.body = &CreateSprite(*layers.root, {bodyX, diameter * 0.5F, layers.bodyWidth, 1.0F},
-                                body.image, "AmbientBody");
-    RequireComponent<SpriteVisualComponent>(*layers.body).SetTint(ambientColor);
-    layers.body->SetZIndex(0);
-    layers.bodyOverlay = &CreateSprite(*layers.root, {bodyX, diameter * 0.5F, layers.bodyWidth, 1.0F},
-                                       bodyOverlay, "BodyOverlay");
-    layers.bodyOverlay->SetZIndex(1);
-    layers.tail = &CreateSprite(*layers.root, {tailX, 0.0F, layers.tailWidth, layers.tailHeight},
-                                tail.image, "AmbientTail");
-    RequireComponent<SpriteVisualComponent>(*layers.tail).SetTint(ambientColor);
-    layers.tail->SetZIndex(2);
-    layers.tail->SetPivot({0.5F, 0.5F});
-    layers.tail->SetPosition({tailX + layers.tailWidth * 0.5F, layers.tailHeight * 0.5F});
-    layers.tailOverlay = &CreateSprite(*layers.root, {tailX, 0.0F, layers.tailWidth, layers.tailHeight},
-                                       tailOverlay, "TailOverlay");
-    layers.tailOverlay->SetZIndex(3);
-    layers.tailOverlay->SetPivot({0.5F, 0.5F});
-    layers.tailOverlay->SetPosition({tailX + layers.tailWidth * 0.5F, layers.tailHeight * 0.5F});
-
-    const auto &tick = buzz ? art_.buzzTick : art_.tick;
-    layers.tickImage = tick.image;
-    layers.tickSize = tick.size;
-}
-
-void GameplayNoteView::CreateHead(NoteVisualLayers &layers, const NoteSprite &head, const bool customHead,
-                                  const bool big, const Color ambientColor)
-{
-    const float diameter = layers.diameter;
-    layers.ambient = &CreateSprite(*layers.root, {0.0F, 0.0F, head.size.width, head.size.height}, head.image,
-                                   "AmbientHead");
-    RequireComponent<SpriteVisualComponent>(*layers.ambient)
-        .SetTint(customHead ? Color{1.0F, 1.0F, 1.0F, 1.0F} : ambientColor);
-    layers.ambient->SetZIndex(3);
-    if (customHead)
-    {
-        // Keep the art upright inside Taiko's clockwise-rotated lane, like the judgement wording.
-        layers.ambient->SetPivot(PlatePivot(head.size));
-        layers.ambient->SetPosition({diameter * 0.5F, diameter * 0.5F});
-        layers.ambient->Transform().SetRotationRollPitchYaw(0.0F, 0.0F, HalfPi);
-        return;
-    }
-    layers.overlay = &CreateSprite(*layers.root, {0.0F, 0.0F, head.size.width, head.size.height},
-                                   big ? art_.bigOverlay : art_.noteOverlay, "UntintedOverlay");
-    RequireComponent<SpriteVisualComponent>(*layers.overlay).SetTint({1.0F, 1.0F, 1.0F, 1.0F});
-    layers.overlay->SetZIndex(4);
-}
-
-void GameplayNoteView::CreateFocusProcessing(NoteVisualLayers &layers, const bool balloon, const NoteId id)
-{
-    const auto &processing = balloon ? art_.balloonProcessing : art_.dengDengProcessing;
-    layers.processingSize = processing.size;
-    layers.processing = &CreateSprite(canvas_->Root(),
-                                      {0.0F, 0.0F, layers.processingSize.width, layers.processingSize.height},
-                                      processing.image, std::format("Hud.NoteProcessing.{}", id));
-    layers.processing->SetPivot(PlatePivot(layers.processingSize));
-    layers.processing->SetZIndex(7);
-    layers.processing->SetVisible(false);
-}
-
-void GameplayNoteView::CreateHitCounter(NoteVisualLayers &layers, const NoteId id)
-{
-    const auto &counter = art_.counter;
-    layers.counter = &CreateSprite(canvas_->Root(), {0.0F, 0.0F, counter.size.width, counter.size.height},
-                                   counter.image, std::format("Hud.NoteCounter.{}", id));
-    layers.counter->SetZIndex(8);
-    layers.counter->SetVisible(false);
-    layers.counterText = &CreateLabel(*layers.counter, {}, L"", "RemainingHits");
-    auto &text = RequireComponent<TextVisualComponent>(*layers.counterText);
-    auto face = fonts_.Number(800);
-    text.SetFont(std::move(face.font));
-    text.SetFontWeight(face.weight);
-    text.SetTextColor({1.0F, 1.0F, 1.0F, 1.0F});
-    text.SetHorizontalAlignment(TextAlignment::Center);
+    look.CreateParts(layers, {.art = art_,
+                              .hudRoot = canvas_->Root(),
+                              .fonts = fonts_,
+                              .ambientColor = AmbientColor(visualKind),
+                              .id = note.Id(),
+                              .hasEndTime = hasEndTime,
+                              .hasProgress = note.Progress().has_value()});
+    noteVisuals_.emplace(note.Id(), std::move(layers));
 }
 
 void GameplayNoteView::HideTransientNoteVisuals()
@@ -502,7 +391,8 @@ void GameplayNoteView::UpdateNote(const INote &model, const RhythmTime time, con
     presentedNoteIds_.push_back(note.noteId);
     layers.presentedGeneration = presentationGeneration_;
     const NotePresentationInfo *presentation = session_->FindNotePresentation(note.noteId);
-    const bool focusNote = layers.focusType != FocusNoteType::None;
+    const IFocusNoteLook *const focus = layers.focus;
+    const bool focusNote = focus != nullptr;
     auto targetTime = layers.timing;
     const bool missed = note.state == NoteState::Missed;
     const bool completed = note.state == NoteState::Completed;
@@ -531,8 +421,8 @@ void GameplayNoteView::UpdateNote(const INote &model, const RhythmTime time, con
     // Only the earliest note being hit shows its counter or processing effect.
     if (countingHits && !focusClaimed)
     {
-        if (focusNote)
-            PresentFocusNoteProcessing(layers, *note.progress, time);
+        if (focus != nullptr)
+            PresentFocusNoteProcessing(layers, *focus, *note.progress, time);
         else
             PresentHitCounter(layers, *note.progress, false);
         focusClaimed = true;
@@ -596,31 +486,27 @@ void GameplayNoteView::PresentHitCounter(NoteVisualLayers &layers, const NotePro
     label.SetText(text);
 }
 
-void GameplayNoteView::PresentFocusArt(Visual2DNode &node, const NoteVisualLayers &layers, const float scale,
-                                       const RhythmTime time, const float alpha)
+void GameplayNoteView::PresentFocusArt(Visual2DNode &node, const NoteVisualLayers &layers,
+                                       const IFocusNoteLook &focus, const float scale, const RhythmTime time,
+                                       const float alpha)
 {
     node.SetSize({layers.processingSize.width * scale, layers.processingSize.height * scale});
     node.SetPosition(FocusArtCentre);
-    const float turns = layers.focusType == FocusNoteType::DengDeng
-                            ? static_cast<float>(time.count()) / DengDengTurnMicroseconds
-                            : 0.0F;
+    const float turns = focus.Turns(time);
     node.Transform().SetRotationRollPitchYaw(0.0F, 0.0F, -std::fmod(turns * TwoPi, TwoPi));
     RequireComponent<SpriteVisualComponent>(node).SetTint({1.0F, 1.0F, 1.0F, alpha});
     node.SetVisible(true);
 }
 
-void GameplayNoteView::PresentFocusNoteProcessing(NoteVisualLayers &layers, const NoteProgress &progress,
-                                                  const RhythmTime time)
+void GameplayNoteView::PresentFocusNoteProcessing(NoteVisualLayers &layers, const IFocusNoteLook &focus,
+                                                  const NoteProgress &progress, const RhythmTime time)
 {
     if (canvas_ == nullptr || layers.processing == nullptr || progress.required == 0)
         return;
 
     const float completion =
         std::clamp(static_cast<float>(progress.accepted) / static_cast<float>(progress.required), 0.0F, 1.0F);
-    const float scale = layers.focusType == FocusNoteType::Balloon
-                            ? BalloonStartScale + completion * (BalloonEndScale - BalloonStartScale)
-                            : 1.0F;
-    PresentFocusArt(*layers.processing, layers, scale, time, 1.0F);
+    PresentFocusArt(*layers.processing, layers, focus, focus.HitScale(completion), time, 1.0F);
     PresentHitCounter(layers, progress, true);
 }
 
@@ -644,18 +530,18 @@ void GameplayNoteView::PresentCompletionEffect(const RhythmTime time)
         return;
 
     const auto visual = noteVisuals_.find(selected->first);
-    if (visual == noteVisuals_.end() || visual->second.processing == nullptr)
+    if (visual == noteVisuals_.end())
         return;
     const NoteVisualLayers &layers = visual->second;
+    if (layers.processing == nullptr || layers.focus == nullptr)
+        return;
     presentedNoteIds_.push_back(selected->first);
     const float progress = std::clamp(static_cast<float>((time - selected->second).count()) /
                                           static_cast<float>(FocusSuccessDuration.count()),
                                       0.0F, 1.0F);
     // A finished balloon pops: the same art grows on and fades. DengDeng keeps turning and fades.
-    const float scale = layers.focusType == FocusNoteType::Balloon
-                            ? BalloonEndScale + progress * (BalloonPopScale - BalloonEndScale)
-                            : 1.0F;
-    PresentFocusArt(*layers.processing, layers, scale, time, 1.0F - progress);
+    PresentFocusArt(*layers.processing, layers, *layers.focus, layers.focus->FinishScale(progress), time,
+                    1.0F - progress);
 }
 
 void GameplayNoteView::RemoveUnusedNoteVisuals()

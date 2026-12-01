@@ -2,6 +2,7 @@
 
 #include "GameFlow/GameplayFeedback.h"
 #include "GameplayNoteVisibility.h"
+#include "NoteLooks/NoteParts.h"
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
 #include "Presentation/UiFonts.h"
@@ -38,74 +39,9 @@ class GameplayNoteView final
     void Shutdown() noexcept;
 
   private:
-    enum class FocusNoteType : std::uint8_t
-    {
-        None,
-        Balloon,
-        DengDeng,
-    };
-
-    struct TimedVisual
-    {
-        RhythmTime timing{};
-        PhantomCore::Visual2DNode *node{};
-    };
-
-    // A skin image and its in-game size.
-    struct NoteSprite
-    {
-        PhantomCore::ImageHandle image{};
-        PhantomCore::Size size{};
-    };
-
-    // Every image a note visual uses, with the sizes it needs, resolved once in Initialize.
-    struct NoteArt
-    {
-        NoteSprite note, bigNote, balloon, dengDeng;
-        PhantomCore::ImageHandle noteOverlay{}, bigOverlay{};
-        NoteSprite body, tail, bigBody, bigTail;
-        PhantomCore::ImageHandle bodyOverlay{}, tailOverlay{}, bigBodyOverlay{}, bigTailOverlay{};
-        NoteSprite tick, buzzTick;
-        NoteSprite balloonProcessing, dengDengProcessing, counter;
-    };
-
-    struct NoteVisualLayers
-    {
-        PhantomCore::Visual2DNode *root{};
-        PhantomCore::Visual2DNode *ambient{};
-        PhantomCore::Visual2DNode *overlay{};
-        PhantomCore::Visual2DNode *body{};
-        PhantomCore::Visual2DNode *bodyOverlay{};
-        PhantomCore::Visual2DNode *tail{};
-        PhantomCore::Visual2DNode *tailOverlay{};
-        PhantomCore::Visual2DNode *processing{};
-        PhantomCore::Visual2DNode *counter{};
-        PhantomCore::Visual2DNode *counterText{};
-        std::vector<TimedVisual> ticks;
-        PhantomCore::ImageHandle tickImage{};
-        PhantomCore::Size tickSize{};
-        RhythmTime timing{};
-        RhythmTime endTime{};
-        FocusNoteType focusType{FocusNoteType::None};
-        PhantomCore::Size processingSize{};
-        float diameter{};
-        float bodyWidth{};
-        float tailWidth{};
-        float tailHeight{};
-        std::uint64_t presentedGeneration{};
-    };
-
+    // Creates the note's nodes in the look of its NoteVisualKind (NoteLooks).
     void CreateNoteVisual(const INote &note);
     void ResolveNoteArt(const PhantomCore::ScreenVisual2DManager &visuals);
-    // Body and tail behind the head, in the normal or big long-note art, and the tick art they use.
-    void CreateLongNoteParts(NoteVisualLayers &layers, bool bigParts, bool buzz, PhantomCore::Color ambientColor);
-    // The head: tinted art with an untinted overlay, or upright balloon/DengDeng art without one.
-    void CreateHead(NoteVisualLayers &layers, const NoteSprite &head, bool customHead, bool big,
-                    PhantomCore::Color ambientColor);
-    // HUD-level processing art a balloon or DengDeng shows while it is hit.
-    void CreateFocusProcessing(NoteVisualLayers &layers, bool balloon, NoteId id);
-    // HUD-level remaining-hit badge.
-    void CreateHitCounter(NoteVisualLayers &layers, NoteId id);
     PhantomCore::ImageHandle NoteImage(std::wstring_view file);
     void UpdateTravelLayout();
     void UpdateMeasureLines(RhythmTime time, bool enabled);
@@ -121,9 +57,10 @@ class GameplayNoteView final
     void RemoveUnusedNoteVisuals();
     // focus: the badge under a balloon/DengDeng processing art; otherwise the roll badge on the lane.
     void PresentHitCounter(NoteVisualLayers &layers, const NoteProgress &progress, bool focus);
-    void PresentFocusArt(PhantomCore::Visual2DNode &node, const NoteVisualLayers &layers, float scale,
-                         RhythmTime time, float alpha);
-    void PresentFocusNoteProcessing(NoteVisualLayers &layers, const NoteProgress &progress, RhythmTime time);
+    void PresentFocusArt(PhantomCore::Visual2DNode &node, const NoteVisualLayers &layers, const IFocusNoteLook &focus,
+                         float scale, RhythmTime time, float alpha);
+    void PresentFocusNoteProcessing(NoteVisualLayers &layers, const IFocusNoteLook &focus, const NoteProgress &progress,
+                                    RhythmTime time);
     void PresentCompletionEffect(RhythmTime time);
 
     const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
