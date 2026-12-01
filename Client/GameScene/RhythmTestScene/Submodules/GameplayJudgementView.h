@@ -7,7 +7,7 @@
 #include "Texts/TextCatalog.h"
 #include <array>
 #include <cstdint>
-#include <limits>
+#include <optional>
 #include <string>
 
 // Owns the timing-guide and judgement-overlay presentation state. Canvas owns
@@ -42,8 +42,13 @@ class GameplayJudgementView final
         RhythmDuration error{};
         std::uint64_t order{};
         double age{};
-        double quickFadeAge{-1.0}; // >= 0 while a displaced line fades out early
-        float quickFadeFrom{};     // alpha at the moment the early fade began
+        // Set while a displaced line fades out early.
+        struct QuickFade
+        {
+            double age{};
+            float from{}; // alpha at the moment the early fade began
+        };
+        std::optional<QuickFade> quickFade;
         bool alive{};
     };
     void CreateTimingGuide(PhantomCore::Visual2DNode &root, const TextCatalog &texts);
@@ -81,9 +86,8 @@ class GameplayJudgementView final
     PhantomCore::Visual2DNode *averageValue_{};
     PhantomCore::Visual2DNode *averageUnit_{};
     std::wstring averageEmpty_;
-    // Shown mean in tenths of a millisecond; EmptyAverage while no hit line is drawn.
-    static constexpr std::int64_t EmptyAverage = std::numeric_limits<std::int64_t>::min();
-    std::int64_t shownAverage_{EmptyAverage};
+    // Shown mean in tenths of a millisecond; empty while no hit line is drawn.
+    std::optional<std::int64_t> shownAverage_;
     // Reused pool: at most 50 lines live at once, plus slots for displaced
     // lines that are still fading out. No per-hit node or image is created.
     std::array<HitLine, 64> hitLines_{};

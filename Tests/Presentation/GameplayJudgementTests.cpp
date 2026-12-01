@@ -545,7 +545,7 @@ namespace
         checkFraction(1);
         Check(currentText.Text() == totalText.Text(), "Post-roll must keep the completed time and progress.");
         loaded.session->Reset();
-        presenter.ApplyFeedback({.reset = true});
+        presenter.ApplyFeedback(GameplayVisualReset{});
         presenter.UpdatePresentation(RhythmTime{-1});
         checkFraction(0);
         presenter.Shutdown();
@@ -783,7 +783,7 @@ namespace
             presenter.UpdatePresentation(RhythmTime{1'500'000});
             Check(!counter.IsVisible(), "The hit counter must disappear at completion.");
             loaded.session->Reset();
-            presenter.ApplyFeedback({.reset = true});
+            presenter.ApplyFeedback(GameplayVisualReset{});
             presenter.UpdatePresentation(RhythmTime{500'000});
             Check(!Node(root, "Hud.NoteCounter.1").IsVisible() &&
                       loaded.session->Gear().Lanes().front()->Notes().front()->Progress() == NoteProgress{0, 3},
@@ -818,7 +818,7 @@ namespace
         for (const char first : {'C', 'D'})
         {
             loaded.session->Reset();
-            presenter.ApplyFeedback({.reset = true});
+            presenter.ApplyFeedback(GameplayVisualReset{});
             const char other = first == 'C' ? 'D' : 'C';
             const std::array<char, 5> keys{first, first, other, other, first};
             const std::array<std::size_t, 5> counts{1, 1, 2, 2, 3};
@@ -957,7 +957,7 @@ namespace
         rollover.events.push_back(Event(NoteEventType::Completed, JudgementGrade::Max));
         presenter.ApplyFeedback({.keyPressed = true, .result = rollover});
         CheckOverlay(root, "MAX");
-        presenter.ApplyFeedback({.reset = true});
+        presenter.ApplyFeedback(GameplayVisualReset{});
         CheckOverlay(root, "");
         NoteProcessResult empty;
         empty.events.push_back(Event(NoteEventType::InputRejected, JudgementGrade::Miss));
@@ -1059,7 +1059,7 @@ namespace
         presenter.AdvanceEffects(.2);
         CheckOverlay(root, "");
         loaded.session->Reset();
-        presenter.ApplyFeedback({.reset = true});
+        presenter.ApplyFeedback(GameplayVisualReset{});
         presenter.UpdatePresentation(RhythmTime{});
         Check(visibleTicks() == 4, "Reset must restore consumed tick sprites, including the tail.");
         // The untouched tail tick keeps its window past the tail, so the MISS shows at that window's late edge.
