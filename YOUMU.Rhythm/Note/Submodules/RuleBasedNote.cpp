@@ -1,4 +1,5 @@
 #include "Note/Submodules/RuleBasedNote.h"
+#include "Note/Submodules/NoteAccuracyKinds.h"
 #include "Note/Submodules/RuleHelpers.h"
 #include <algorithm>
 #include <format>
@@ -20,8 +21,7 @@ RuleBasedNote::RuleBasedNote(const NoteId id, const RhythmTime timing,
     }
     accuracy_.noteId = id_;
     accuracy_.target = rule_->AccuracyTarget();
-    if (accuracy_.target.kind == NoteAccuracyKind::TimingHits ||
-        accuracy_.target.kind == NoteAccuracyKind::Hold)
+    if (AccuracyKindOf(accuracy_.target.kind).KeepsHitScores())
     {
         accuracy_.hitScoreRates.Resize(accuracy_.target.hits);
     }
@@ -87,8 +87,7 @@ JudgementResult RuleBasedNote::Preview(const RhythmInputEvent &input) const noex
 {
     // Count-only intervals and a hold's body have no head timing grade.
     // Once accepted, the head must never gate or grade subsequent body input.
-    if (accuracy_.target.kind == NoteAccuracyKind::HitCount ||
-        (accuracy_.target.kind == NoteAccuracyKind::Hold && accuracy_.acceptedHits != 0))
+    if (!AccuracyKindOf(accuracy_.target.kind).GradesPressTiming(accuracy_))
         return {JudgementGrade::Unjudged, {}, 1.0};
     return profile_.Evaluate(timing_, input.time);
 }
@@ -247,21 +246,14 @@ void RuleBasedNote::AccumulateAccuracy(NoteProcessResult &result)
         }
         else if (event.type == NoteEventType::TickAccepted)
         {
-            if (accuracy_.target.kind == NoteAccuracyKind::HitCount)
-            {
-                ++accuracy_.acceptedHits;
-            }
-            else
-            {
-                ++accuracy_.acceptedTicks;
-            }
+            AccuracyKindOf(accuracy_.target.kind).CountAcceptedTick(accuracy_);
         }
         else if (event.type == NoteEventType::Completed || event.type == NoteEventType::Missed)
         {
             // A BAD, early BAD or POOR settles the timing target (every hit, or only a Buzz head) at zero. So does a
             // timing note missed with a hit untaken, such as a big note hit on one side only (user decision: MISS).
             const bool missedTimingNote =
-                event.type == NoteEventType::Missed && accuracy_.target.kind == NoteAccuracyKind::TimingHits;
+                event.type == NoteEventType::Missed && AccuracyKindOf(accuracy_.target.kind).IsTimingNote();
             if (rejected || missedTimingNote)
                 std::ranges::fill(accuracy_.hitScoreRates, 0.0);
             accuracy_.rejectedTiming = rejected;
@@ -278,7 +270,7 @@ void RuleBasedNote::AccumulateAccuracy(NoteProcessResult &result)
 
 bool RuleBasedNote::TookEveryHit(const bool rejected) const noexcept
 {
-    if (rejected || accuracy_.target.kind != NoteAccuracyKind::TimingHits)
+    if (rejected || !AccuracyKindOf(accuracy_.target.kind).IsTimingNote())
         return false;
     return accuracy_.acceptedHits >= accuracy_.target.hits;
 }
