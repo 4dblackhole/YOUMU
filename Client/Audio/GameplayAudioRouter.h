@@ -92,6 +92,14 @@ private:
         std::string_view id) noexcept;
     // The prepared music voice, or null when there is none or the manager let it go.
     [[nodiscard]] PhantomCore::AudioVoice* FindMusicVoice() noexcept;
+    // PrepareMusicAt's steps: forget a music voice that has stopped, seek the voice kept from an earlier
+    // prepare, or start a new paused voice at the source position.
+    void DropEndedMusicVoice();
+    [[nodiscard]] PhantomCore::AudioPreparationState PositionMusicVoice(std::uint64_t sourcePosition);
+    [[nodiscard]] PhantomCore::AudioPreparationState StartMusicVoice(
+        const std::shared_ptr<PhantomCore::AudioClip>& clip, std::uint64_t sourcePosition);
+    [[nodiscard]] PhantomCore::AudioPlaybackSettings PausedMusicSettings(std::uint64_t sourcePosition) const noexcept;
+    [[nodiscard]] std::shared_ptr<PhantomCore::AudioBus> MusicBus() const;
     [[nodiscard]] PhantomCore::AudioEffect* EnsureEffect(
         std::string_view busId,
         PhantomCore::AudioEffectType type);
