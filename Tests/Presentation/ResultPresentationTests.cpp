@@ -826,6 +826,24 @@ namespace
         data = taiko_result_ui::BuildGraphs(*taiko, scatter, histogram);
         Check(data.rectangles.size() == 2 && data.maximumBinCount == 0, "Empty graphs must not invent samples.");
     }
+    // Closing the game right after plays still keeps every queued record: the writer's destructor finishes them.
+    void TestRecordWriterFinishesQueuedSaves()
+    {
+        const auto directory=std::filesystem::temp_directory_path()/
+            ("YOUMU-record-writer-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        std::filesystem::create_directories(directory);
+        struct Cleanup { std::filesystem::path path; ~Cleanup(){std::error_code e;std::filesystem::remove_all(path,e);} } cleanup{directory};
+        const auto database=directory/"plays.sqlite3", patternPath=directory/"fixture.ymp";
+        PlayRecord record;record.patternPath=patternPath;record.mode="Taiko";record.totalNotes=record.processedNotes=1;
+        std::shared_ptr<const RecordSave> last;
+        {
+            RecordWriter writer;
+            for(int i=0;i<3;++i)
+                last=writer.Enqueue(database,record);
+        }
+        Check(last->Finished()&&last->Error().empty(),"The record writer finishes its queue before it is destroyed.");
+        Check(PlayRecordStore(database).Query(patternPath,"Taiko","",0,10).size()==3,"Every queued record is kept.");
+    }
     void TestResultRecordSaving()
     {
         const auto directory=std::filesystem::temp_directory_path()/
@@ -842,8 +860,8 @@ namespace
         Check(loaded.Succeeded(),"Result persistence fixture loads its actual session summary.");
         auto result=loaded.session->TakeResult(PlayEndReason::Interrupted,RhythmTime{});
         ResultViewContext display;display.recordDatabase=database;
-        SkinSetSelection skin;
-        ResultScene scene(std::move(result),visuals,texts,skin,display);
+        SkinSetSelection skin;RecordWriter writer;
+        ResultScene scene(std::move(result),visuals,texts,skin,writer,display);
         scene.Initialize({meshes,textRendering,renderer,audio,1280,720});scene.BeginScene();
         InputState input;SceneManager manager;
         const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds{5};
@@ -911,8 +929,8 @@ namespace
             auto loaded=TaikoMode(PlaySessionOptions{}).CreateSession(pattern);
             Check(loaded.Succeeded(),"Record failure fixture loads its actual session summary.");
             ResultViewContext display;display.recordDatabase=database;
-            SkinSetSelection skin;
-            ResultScene scene(loaded.session->TakeResult(PlayEndReason::Interrupted,RhythmTime{}),visuals,texts,skin,display);
+            SkinSetSelection skin;RecordWriter writer;
+            ResultScene scene(loaded.session->TakeResult(PlayEndReason::Interrupted,RhythmTime{}),visuals,texts,skin,writer,display);
             scene.Initialize({meshes,textRendering,renderer,audio,1280,720});scene.BeginScene();
             SceneManager manager;
             const auto &alert=scene.RecordAlert();
@@ -1037,7 +1055,7 @@ namespace
                                            display.backgroundOffsetX = played.backgroundOffsetX;
                                            display.backgroundOffsetY = played.backgroundOffsetY;
                                            return std::make_unique<ResultScene>(
-                                               std::move(pending_), ScreenVisuals(), texts_, skins_,
+                                               std::move(pending_), ScreenVisuals(), texts_, skins_, records_,
                                                std::move(display),
                                                std::make_unique<FixtureRetry>([this] { PrepareSession(); }));
                                        }),
@@ -1162,6 +1180,8 @@ namespace
         ChartLoadWorkers workers_;
         // The skin selection the fixture lends, as the game client does; declared before the Scenes borrow it.
         SkinSetSelection skins_;
+        // The record writer the Result Scene borrows, as the game client lends its own.
+        RecordWriter records_;
         std::shared_ptr<GameplayLaunchStore> launch_;
         std::unique_ptr<IPlayResult> pending_;
         const IPlayResult *resultData_{};
@@ -1174,6 +1194,7 @@ int main()
     {
         std::string error;
         Check(InitializeBuiltInAssets(error), error.c_str());
+        TestRecordWriterFinishesQueuedSaves();
         TestResultRecordSaving();
         TestResultRecordSaveFailure();
         TestRetryOfBrokenChart();

@@ -258,7 +258,7 @@ std::unique_ptr<GameScene> YOUMUGame::CreateResultScene()
     std::unique_ptr<IResultRetry> retry;
     if (display.canRetry)
         retry = std::make_unique<GameplayRetry>(launchRequest_, std::move(launch), chartLoads_);
-    return std::make_unique<ResultScene>(std::move(pendingResult_), ScreenVisuals(), texts_, skins_,
+    return std::make_unique<ResultScene>(std::move(pendingResult_), ScreenVisuals(), texts_, skins_, records_,
                                          std::move(display), std::move(retry));
 }
 

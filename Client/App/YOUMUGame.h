@@ -4,6 +4,7 @@
 
 #include "EditorScene/Submodules/EditorAnalysisController.h"
 #include "GameFlow/ChartLoadJob.h"
+#include "Records/RecordWriter.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "Texts/TextCatalog.h"
 #include "App/OptionSettings.h"
@@ -63,6 +64,9 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     ChartLoadWorkers chartLoads_;
     // One per process for the editor's audio analysis, lent to each editor Scene.
     AudioAnalysisWorker editorAnalysis_;
+    // One per process: saves play records off the main thread, lent to each result Scene. Its destructor
+    // finishes the saves still queued, so a record is kept even when the game closes right after a play.
+    RecordWriter records_;
     // One per process, owned here instead of a singleton: the selected skin set. Lent to the Scenes and views
     // created here, which are destroyed in Shutdown before any member; the options panel changes it.
     SkinSetSelection skins_;
