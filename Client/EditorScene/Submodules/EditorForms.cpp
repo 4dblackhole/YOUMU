@@ -49,7 +49,7 @@ std::variant<EffectDocument, EditError> EditorEffectForm::Apply(const EffectDocu
     const auto start = ParsePosition(startMeasure, startFraction);
     if (const auto *refused = std::get_if<std::string>(&start))
         return EditError{*refused};
-    const auto position = std::get<MusicalPosition>(start);
+    const auto &position = std::get<MusicalPosition>(start);
     if (const auto *sound = std::get_if<EditorHitSoundTarget>(&selection))
     {
         std::erase_if(effects.hitSoundChanges,
