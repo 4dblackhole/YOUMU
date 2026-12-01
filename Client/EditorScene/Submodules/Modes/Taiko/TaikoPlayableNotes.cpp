@@ -14,31 +14,6 @@ namespace
     {
         return std::pair{a->note.position, a->note.sourceOrder} < std::pair{b->note.position, b->note.sourceOrder};
     }
-
-    // True when each long-note head is followed in authored order by its own tail before any other head or tail.
-    // PlayableInSourceOrder then decides every note from the note alone (ordinary) or from its pair, and every range
-    // query holds whole pairs, so a range keeps what the whole chart keeps.
-    bool PairsIndependently(std::span<const CompiledPatternNote *const> inAuthoredOrder)
-    {
-        std::optional<int> open;
-        for (const auto *note : inAuthoredOrder)
-        {
-            const auto action = note->note.actionType;
-            if (action == 1)
-            {
-                if (open)
-                    return false;
-                open = note->note.keyType;
-            }
-            else if (action == 2 && open)
-            {
-                if (*open != note->note.keyType)
-                    return false;
-                open.reset();
-            }
-        }
-        return true;
-    }
 } // namespace
 
 void TaikoPlayableNotes::Refresh(const IEditorDocument &document, const EditorDocumentKey key)
@@ -49,10 +24,6 @@ void TaikoPlayableNotes::Refresh(const IEditorDocument &document, const EditorDo
     dropped_.clear();
     reached_.clear();
     document.NotesInTimeRange(EarliestTime, LatestTime, range_);
-    std::ranges::sort(range_, AuthoredBefore);
-    rangeIndependent_ = PairsIndependently(range_);
-    if (!rangeIndependent_)
-        return;
     std::vector<CompiledPatternNote> all;
     all.reserve(range_.size());
     for (const auto *note : range_)
@@ -91,29 +62,15 @@ std::span<const CompiledPatternNote *const> TaikoPlayableNotes::InTimeRange(cons
 {
     Refresh(document, key);
     document.NotesInTimeRange(begin, end, range_);
-    if (!rangeIndependent_)
-    {
-        copies_.clear();
-        copies_.reserve(range_.size());
-        for (const auto *note : range_)
-            copies_.push_back(*note);
-        copies_ = PlayableInSourceOrder(std::move(copies_));
-        range_.clear();
-        for (const auto &note : copies_)
-            range_.push_back(&note);
-        return range_;
-    }
     std::ranges::sort(range_, AuthoredBefore);
     std::erase_if(range_, [this](const auto *note) { return std::ranges::binary_search(dropped_, note->note.sourceOrder); });
     return range_;
 }
 
-std::optional<TaikoPlayableNotes::Reached> TaikoPlayableNotes::ReachedBy(const IEditorDocument &document,
-                                                                         const EditorDocumentKey key, RhythmTime now)
+TaikoPlayableNotes::Reached TaikoPlayableNotes::ReachedBy(const IEditorDocument &document,
+                                                          const EditorDocumentKey key, RhythmTime now)
 {
     Refresh(document, key);
-    if (!rangeIndependent_)
-        return std::nullopt;
     const auto end = std::ranges::upper_bound(reached_, now, {}, &ReachedNote::timing);
     if (end == reached_.begin())
         return Reached{};

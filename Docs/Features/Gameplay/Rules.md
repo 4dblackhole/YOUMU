@@ -1,16 +1,17 @@
 # 타이머·판정·노트 규칙
 
-설계 기준: [TIME-01](../../Design/Decisions.md#time-01-시간과-입력) 및
-[GAME-01~04](../../Design/Decisions.md#game-01-rpg-포커스).
+설계 기준: [TIME-01](../../Design/Decisions.md#time-01-시간과-입력),
+[GAME-01~04](../../Design/Decisions.md#game-01-rpg-포커스) 및 [GAME-06](../../Design/Decisions.md#game-06-한-레인의-롱노트-겹침).
 포커스·POOR·Buzz 변경 전에 각 결정의 조건·예외·재현 사례를 확인합니다.
 
 코드: `YOUMU.Rhythm/Note/Submodules/<규칙명>.*`, `Lane`, `Judgement`, `Time`.
 모드 조립: `YOUMU.Modes/Taiko/Submodules/TaikoSessionBuilder`, 종류별 규칙 `TaikoNoteKinds`(일반)·`TaikoLongNoteFactory`(롱노트).
 검증: `RhythmCoreTests`, `AccuracyTests`, `TaikoModeTests`.
 
-Taiko는 한 레인에서 먼저 열린 롱노트 head를 유지합니다. 열린 동안의 중복 head/일반
-노트, 짝 없는 tail 및 끝까지 닫히지 않은 head는 `ModeLoadResult.diagnostics`에
-원래 파일/행의 Warning을 남깁니다. 유효 노트의 기존 플레이 결과는 유지합니다.
+Taiko는 한 레인에서 롱노트가 겹치지 않습니다([GAME-06](../../Design/Decisions.md#game-06-한-레인의-롱노트-겹침)).
+tail은 같은 종류의 가장 먼저 열린 head와 짝지어지고, 시각상 가장 앞 롱노트를 남기며 시작이 그 끝 이하인(끝=시작 포함) 롱노트를
+끝 줄과 함께 지웁니다. 지운 롱노트, 남은 롱노트 안의 일반 노트, 짝 없는 tail, 끝까지 닫히지 않은 head는
+`ModeLoadResult.diagnostics`에 원래 파일/행의 Warning을 남깁니다. 유효 노트의 기존 플레이 결과는 유지합니다.
 새 배치가 겹치는 노트를 대체하는 규칙은 [Taiko 에디터](../ChartEditor.md)가 담당합니다.
 유지 중인 물리 키의 action 목록은 바인딩 설정 시 예약한 버퍼를 재사용합니다.
 PlaySession이 모든 mapped 물리 키를 소유하고, 각 입력 직후 해당 action의 유지 여부를

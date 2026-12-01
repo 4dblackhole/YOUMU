@@ -96,6 +96,7 @@ namespace tests
     void TestMusicalSubdivisionTicksFollowTempo();
     void TestTaikoClosedTailTicks();
     void TestLongNoteKeepsFirstHead();
+    void TestLongNoteOverlapRule();
     void TestTaikoUsesOneLaneForEveryNoteType();
     void TestTaikoInputBindings();
     void TestModeInputOverrides();
