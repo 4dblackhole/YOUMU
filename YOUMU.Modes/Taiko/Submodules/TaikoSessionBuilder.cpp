@@ -1,15 +1,13 @@
 #include "TaikoSessionBuilder.h"
 #include "Automation/EffectValidation.h"
 #include "Mode/Submodules/PlaySessionTypes.h"
-#include "Note/Submodules/CountedHitInputRule.h"
 #include "Note/Submodules/RuleBasedNote.h"
-#include "Note/Submodules/SequenceInputRule.h"
-#include "Note/Submodules/TapInputRule.h"
 #include "Parsing/LoadCancellation.h"
 #include "Taiko/Results/TaikoResultCollector.h"
 #include "Taiko/TaikoModeOptions.h"
 #include "TaikoBuildSupport.h"
 #include "TaikoChartNotes.h"
+#include "TaikoNoteKinds.h"
 #include "TaikoNoteTransform.h"
 
 namespace
@@ -197,36 +195,10 @@ void TaikoSessionBuilder::AddTapNote(const CompiledPatternNote &compiledNote, No
     const AccuracyRange &profile = build.RangeAt(source.position);
     build.transform.Apply(source);
     const TaikoNoteType type = static_cast<TaikoNoteType>(source.keyType);
-    const bool don = IsDonType(type);
-    const NoteAction requiredAction = ActionValue(don ? TaikoAction::Don : TaikoAction::Kat);
-    const bool big = type == TaikoNoteType::BigDon || type == TaikoNoteType::BigKat;
-    std::unique_ptr<INoteRule> rule =
-        big ? std::unique_ptr<INoteRule>(std::make_unique<CountedHitInputRule>(
-                  requiredAction, 2, JudgementGrade::Good))
-            : std::unique_ptr<INoteRule>(std::make_unique<TapInputRule>(requiredAction));
-    if (type == TaikoNoteType::Purple)
-    {
-        rule = std::make_unique<SequenceInputRule>(
-            std::vector<NoteAction>{ActionValue(TaikoAction::Don), ActionValue(TaikoAction::Kat)},
-            JudgementGrade::Good, true);
-    }
-    std::string soundId = NoteSound(source, don ? TaikoAction::Don : TaikoAction::Kat, big);
+    TaikoNoteParts parts = TaikoNoteKindOf(source.keyType).MakeTapNote(source);
     const NoteId noteId = build.nextId++;
-    std::unique_ptr<const INoteSoundPolicy> soundPolicy =
-        big ? MakeBigSoundPolicy(std::move(soundId)) : MakeTapSoundPolicy(std::move(soundId));
-    if (type == TaikoNoteType::Purple)
-    {
-        auto purplePolicy = std::make_unique<MappedNoteSoundPolicy>();
-        for (const TaikoAction inputAction : {TaikoAction::Don, TaikoAction::Kat})
-        {
-            purplePolicy->Bind(SoundBinding{.eventType = NoteEventType::HitAccepted,
-                                                    .cue = Cue(NoteSound(source, inputAction)),
-                                                    .inputAction = ActionValue(inputAction)});
-        }
-        soundPolicy = std::move(purplePolicy);
-    }
-    build.lane.AddNote(std::make_unique<RuleBasedNote>(noteId, compiledNote.timing, profile, std::move(rule),
-                                                       std::move(soundPolicy)));
+    build.lane.AddNote(std::make_unique<RuleBasedNote>(noteId, compiledNote.timing, profile, std::move(parts.rule),
+                                                       std::move(parts.soundPolicy)));
     build.session.SetNotePresentation(noteId, {TapVisualId(type), {}, false});
     build.session.SetNoteScrollMultiplier(noteId, compiledNote.scrollMultiplier);
     build.collector.RegisterNote(noteId, type, compiledNote.timing);
