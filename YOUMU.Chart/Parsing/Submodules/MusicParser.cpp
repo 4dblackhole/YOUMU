@@ -16,7 +16,11 @@ ParseResult<MusicDocument> ChartParser::ParseMusic(const std::string_view utf8,
         const auto [key, value] = SplitKeyValue(line);
         if (key == "Version")
         {
-            if (!ParseInteger(value, result.document.version))
+            if (const std::optional<int> version = ParseInteger<int>(value))
+            {
+                result.document.version = *version;
+            }
+            else
             {
                 AddDiagnostic(result.diagnostics, sourcePath, lineNumber,
                               "Version must be an integer.");
