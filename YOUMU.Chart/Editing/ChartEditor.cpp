@@ -2,6 +2,7 @@
 #include "Automation/AutomationCurves.h"
 #include "Automation/EffectCommandKinds.h"
 #include "Automation/EffectValidation.h"
+#include "Model/Submodules/LongNotePairing.h"
 #include "Parsing/ChartParser.h"
 
 #include <algorithm>
@@ -179,6 +180,16 @@ if (!note.hitSound.empty() && !effects.hitSounds.contains(note.hitSound))
 return std::nullopt;
 }
 
+// The YMP ActionType names the long-note endpoints: 1 starts a long note and 2 ends it (Docs/Formats/Ymp.md).
+[[nodiscard]] LongNoteEndpoint EndpointOf(const PatternNote &note)
+{
+if (note.actionType == 1)
+    return LongNoteEndpoint::Head;
+if (note.actionType == 2)
+    return LongNoteEndpoint::Tail;
+return LongNoteEndpoint::None;
+}
+
 [[nodiscard]] bool IsUsableBackgroundOffset(double offset)
 {
 return std::isfinite(offset) && std::abs(offset) <= std::numeric_limits<float>::max() / 4.0;
@@ -334,12 +345,10 @@ return *this;
 std::map<std::size_t, std::size_t> ChartEditor::BuildLongPartners(
 std::span<const std::size_t> excluded, std::span<const CompiledPatternNote> replacements) const
 {
-std::map<std::size_t, std::size_t> pairs;
 const std::set<std::size_t> excludedIds(excluded.begin(), excluded.end());
-std::map<std::size_t, const PatternNote *> replacementSources;
+std::map<std::size_t, const CompiledPatternNote *> replacementSources;
 for (const auto &note : replacements)
-    replacementSources.emplace(note.note.sourceOrder, &note.note);
-std::optional<std::size_t> head;
+    replacementSources.emplace(note.note.sourceOrder, &note);
 // Property edits stage only long endpoints. The existing add/delete paths
 // traverse their source tree directly and allocate no endpoint copy.
 decltype(longEndpoints_) changedEndpoints;
@@ -353,27 +362,31 @@ if (!replacements.empty())
             changedEndpoints.emplace(NoteKey{note.note.position, note.note.sourceOrder}, note.note.sourceOrder);
     endpoints = &changedEndpoints;
 }
-const auto source = [&](std::size_t id) -> const PatternNote &
+const auto source = [&](std::size_t id) -> const CompiledPatternNote &
 {
     const auto changed = replacementSources.find(id);
-    return changed != replacementSources.end() ? *changed->second : noteTree_.at(noteKeys_.at(id)).note;
+    return changed != replacementSources.end() ? *changed->second : noteTree_.at(noteKeys_.at(id));
 };
-// Match the serialized/playback endpoint order, including overlapping edits.
+// The endpoints in authored order, paired by the long-note rule play uses (Model/Submodules/LongNotePairing.h); the
+// chart is one lane. Every pair is kept, an Overlapped one too, so selection and deletion take a long note whole.
 // Ordinary notes never require this traversal.
+std::vector<std::size_t> ids;
+std::vector<LongNoteMark> marks;
+ids.reserve(endpoints->size());
+marks.reserve(endpoints->size());
 for (const auto &[key, id] : *endpoints)
 {
     if (replacements.empty() && excludedIds.contains(id))
         continue;
     const auto &note = source(id);
-    if (note.actionType == 1 && !head)
-        head = id;
-    else if (note.actionType == 2 && head && source(*head).keyType == note.keyType)
-    {
-        pairs.emplace(*head, id);
-        pairs.emplace(id, *head);
-        head.reset();
-    }
+    ids.push_back(id);
+    marks.push_back({EndpointOf(note.note), note.note.keyType, note.timing});
 }
+const auto roles = ResolveLongNotes(marks);
+std::map<std::size_t, std::size_t> pairs;
+for (std::size_t i = 0; i < roles.size(); ++i)
+    if (roles[i].partner)
+        pairs.emplace(ids[i], ids[*roles[i].partner]);
 return pairs;
 }
 
@@ -934,18 +947,15 @@ for (auto &note : pattern.notes)
 }
 // Carry endpoints independently, but never silently save a reversed or
 // zero-length pair. Keep the original document when the edit is invalid.
-std::optional<std::size_t> head;
-for (std::size_t i = 0; i < pattern.notes.size(); ++i)
+std::map<std::size_t, MusicalPosition> moved;
+for (const auto &note : pattern.notes)
+    if (longPartners_.contains(note.sourceOrder))
+        moved.emplace(note.sourceOrder, note.position);
+for (const auto &[id, partner] : longPartners_)
 {
-    const auto &note = pattern.notes[i];
-    if (note.actionType == 1 && !head)
-        head = i;
-    else if (note.actionType == 2 && head && pattern.notes[*head].keyType == note.keyType)
-    {
-        if (note.position <= pattern.notes[*head].position)
-            return EditError{"Measure change would reverse/collapse a long note. Move its endpoints first."};
-        head.reset();
-    }
+    const bool head = EndpointOf(noteTree_.at(noteKeys_.at(id)).note) == LongNoteEndpoint::Head;
+    if (head && moved.at(partner) <= moved.at(id))
+        return EditError{"Measure change would reverse/collapse a long note. Move its endpoints first."};
 }
 return Replace(std::move(pattern), Effects());
 }

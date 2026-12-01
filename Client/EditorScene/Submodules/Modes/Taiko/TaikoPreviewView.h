@@ -29,7 +29,7 @@ class TaikoPreviewView final : public TaikoComposeView
     [[nodiscard]] static Gear DrawGear(TaikoEditorMode &mode, IEditorModeCanvas &canvas);
     static void DrawMeasureLines(IEditorModeCanvas &canvas, const Gear &gear, const Scroll &scroll);
     [[nodiscard]] static AutoPlay Perform(std::span<const CompiledPatternNote *const> notes,
-                                          const std::optional<TaikoPlayableNotes::Reached> &reached, RhythmTime now);
+                                          const TaikoPlayableNotes::Reached &reached, RhythmTime now);
     static void DrawKeys(TaikoEditorMode &mode, IEditorModeCanvas &canvas, const Gear &gear, const AutoPlay &play);
     void DrawNotes(TaikoEditorMode &mode, IEditorModeCanvas &canvas, const Gear &gear, const Scroll &scroll,
                    std::span<const CompiledPatternNote *const> notes);

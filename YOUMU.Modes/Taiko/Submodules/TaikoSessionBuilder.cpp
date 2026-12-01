@@ -65,42 +65,44 @@ ModeLoadResult TaikoSessionBuilder::CreateSession(const PatternDocument &pattern
             return effect.command.type == EffectCommandType::NoteSpeed || effect.command.type == EffectCommandType::ScrollSpeed;
         });
     const EffectLookup effectLookup(compiledEffects);
-    auto compiled = PlayableInSourceOrder(timeline.CompileNotes(pattern));
+    auto chart = ResolveTaikoNotes(timeline.CompileNotes(pattern));
     if (ChartLoadStopped(stop))
         return ModeLoadResult::Cancelled();
-    auto collector = MakeCollector(pattern, options, judgeLevel, *session, compiled.size());
+    auto collector = MakeCollector(pattern, options, judgeLevel, *session, chart.notes.size());
     ConfigureHitSounds(*session, pattern, effects, timeline, result.diagnostics);
     if (!result.diagnostics.empty())
         return result;
-    if (!ApplyNoteEffects(compiled, effects, effectLookup, result.diagnostics))
+    if (!ApplyNoteEffects(chart.notes, effects, effectLookup, result.diagnostics))
         return result;
 
     NoteBuild build{*session, lane, *collector, transform, timeline, effectLookup,
                     defaultRange, syncopationRange, result.diagnostics};
-    for (const CompiledPatternNote &compiledNote : compiled)
+    for (std::size_t index = 0; index < chart.notes.size(); ++index)
     {
+        const CompiledPatternNote &compiledNote = chart.notes[index];
         const PatternNote &source = compiledNote.note;
         const TaikoPatternAction action = static_cast<TaikoPatternAction>(source.actionType);
         if (action == TaikoPatternAction::LongNoteStart)
-            OpenLongNote(compiledNote, build);
+            ReportOverlappedHead(index, chart, build);
         else if (action == TaikoPatternAction::LongNoteEnd)
-            PairLongNote(compiledNote, build);
+            PairLongNote(index, chart, build);
         else if (action != TaikoPatternAction::Down)
             build.diagnostics.push_back({DiagnosticSeverity::Warning, source.source,
                 "Ignored unsupported Taiko note action."});
         // Match the original RPG Lane transaction: while a long-note
         // head is waiting for its tail, ordinary Down events in that same
         // lane do not create a second focus target inside the roll.
-        else if (build.longNoteHead.has_value())
+        else if (chart.insideLongNote[index])
             build.diagnostics.push_back({DiagnosticSeverity::Warning, source.source,
                 "Ignored ordinary note inside an active long note."});
         else
             AddTapNote(compiledNote, build);
     }
 
-    if (build.longNoteHead)
-        result.diagnostics.push_back({DiagnosticSeverity::Warning, build.longNoteHead->note.source,
-            "Ignored long-note head without a matching end."});
+    for (std::size_t index = 0; index < chart.notes.size(); ++index)
+        if (IsUnendedHead(chart, index))
+            result.diagnostics.push_back({DiagnosticSeverity::Warning, chart.notes[index].note.source,
+                "Ignored long-note head without a matching end."});
     if (ChartLoadStopped(stop))
         return ModeLoadResult::Cancelled();
 
@@ -173,37 +175,57 @@ bool TaikoSessionBuilder::ApplyNoteEffects(std::vector<CompiledPatternNote> &com
     return true;
 }
 
-// The Taiko Lane treats a long note as one active head/tail
-// transaction per lane. Keeping that rule prevents a stray second
-// LNStart from replacing the real head before its matching tail.
-void TaikoSessionBuilder::OpenLongNote(const CompiledPatternNote &head, NoteBuild &build)
+bool TaikoSessionBuilder::IsUnendedHead(const TaikoResolvedNotes &chart, const std::size_t index)
 {
-    if (!build.longNoteHead.has_value())
-        build.longNoteHead = head;
-    else
-        build.diagnostics.push_back({DiagnosticSeverity::Warning, head.note.source,
-            "Ignored overlapping long-note start; the active long note keeps its original head."});
+    const bool head = chart.notes[index].note.actionType == static_cast<int>(TaikoPatternAction::LongNoteStart);
+    return head && chart.roles[index].fate == LongNoteFate::Unmatched;
 }
 
-void TaikoSessionBuilder::PairLongNote(const CompiledPatternNote &tail, NoteBuild &build)
+// The Taiko Lane treats a long note as one active head/tail transaction, so long notes never overlap in the lane
+// (GAME-06): the long-note rule keeps the earliest and removes a later one that starts at or before its end.
+// A Played head waits for its tail; a head no tail closes is reported after the loop.
+void TaikoSessionBuilder::ReportOverlappedHead(const std::size_t index, const TaikoResolvedNotes &chart,
+                                               NoteBuild &build)
 {
-    auto &head = build.longNoteHead;
-    if (!head.has_value() || head->note.keyType != tail.note.keyType)
+    const auto &role = chart.roles[index];
+    if (role.fate == LongNoteFate::Overlapped)
+        build.diagnostics.push_back({DiagnosticSeverity::Warning, chart.notes[index].note.source,
+                                     OverlappedLongNoteMessage(chart, role)});
+}
+
+std::string TaikoSessionBuilder::OverlappedLongNoteMessage(const TaikoResolvedNotes &chart, const LongNoteRole &role)
+{
+    std::string message = "Removed a long note that starts at or before the end of an earlier long note in the lane";
+    if (role.partner)
+        message += " (its end, line " + std::to_string(chart.notes[*role.partner].note.source.line) +
+                   ", is removed with it)";
+    return message + ".";
+}
+
+void TaikoSessionBuilder::PairLongNote(const std::size_t index, const TaikoResolvedNotes &chart, NoteBuild &build)
+{
+    const auto &role = chart.roles[index];
+    const auto &tail = chart.notes[index];
+    if (role.fate == LongNoteFate::Unmatched)
     {
         build.diagnostics.push_back({DiagnosticSeverity::Warning, tail.note.source,
             "Ignored long-note end without a matching active head."});
         return;
     }
+    // An Overlapped long note was reported at its head.
+    if (role.fate != LongNoteFate::Played)
+        return;
+    // A copy: Mirror and Random change the head of the note play builds, not the chart.
+    CompiledPatternNote head = chart.notes[*role.partner];
     const auto longNoteId = build.nextId;
-    build.transform.Apply(head->note);
-    AddLongNote(*head, tail, build.timeline, build.RangeAt(head->note.position), build.lane, build.session,
+    build.transform.Apply(head.note);
+    AddLongNote(head, tail, build.timeline, build.RangeAt(head.note.position), build.lane, build.session,
                 build.nextId, build.diagnostics);
     if (build.nextId > longNoteId)
     {
-        build.session.SetNoteScrollMultiplier(longNoteId, head->scrollMultiplier);
-        build.collector.RegisterNote(longNoteId, static_cast<TaikoNoteType>(head->note.keyType), head->timing);
+        build.session.SetNoteScrollMultiplier(longNoteId, head.scrollMultiplier);
+        build.collector.RegisterNote(longNoteId, static_cast<TaikoNoteType>(head.note.keyType), head.timing);
     }
-    head.reset();
 }
 
 void TaikoSessionBuilder::AddTapNote(const CompiledPatternNote &compiledNote, NoteBuild &build)
