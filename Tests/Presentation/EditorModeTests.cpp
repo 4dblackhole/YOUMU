@@ -1838,22 +1838,9 @@ namespace
         Check(std::ranges::none_of(metadata.images, [](const auto &image) { return image == "Chart BG.png"; }),
               "The Metadata thumbnail must not stretch the BG over its box.");
     }
-} // namespace
-
-void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &services,
-                     TextCatalog &texts,
-                     const std::function<const std::vector<DrawPacket> &()> &packets)
-{
-    // One set for the whole run of mode tests; each block below lends it to its own skin selection.
-    const BuiltInAssets assets = InstallTestAssets();
-    const TestCatalogs catalogs{assets};
-    TestChartBackgroundCrop();
-    TestChartBackgroundPreviews(texts);
-    TestPlayableNotesMatchRangePairing();
-    TestInitialSelectionAndRealtimeGrid();
-    TestVorbisAudioView(visuals, services, texts, packets);
+    // The inspector edits a long note's type and count, and both views show them.
+    void TestInspectorAcrossViews(const BuiltInAssets &assets, const TestCatalogs &catalogs)
     {
-        TestTaikoToolGroups(texts);
         SkinSetSelection skin{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                               std::make_unique<ChartEditor>(PatternDocument{}));
@@ -1894,6 +1881,9 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
         Check(rejected && state.Document().Revision() == revision,
               "Invalid inspector edits must preserve the document.");
     }
+
+    // A long body selected in either view resolves its head and keeps the audio cursor.
+    void TestLongBodySelection(const BuiltInAssets &assets, const TestCatalogs &catalogs)
     {
         PatternDocument pattern;
         pattern.notes = {{{0, {}}, 11, 1, {}, {"HitCount=6"}}, {{40, {}}, 11, 2}};
@@ -1917,6 +1907,23 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
         Check(std::ranges::find(score.labels, L"6") != score.labels.end() && state.TimeMilliseconds() == 8000,
               "Realtime body selection must preserve the audio cursor and resolve the head.");
     }
+} // namespace
+
+void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &services,
+                     TextCatalog &texts,
+                     const std::function<const std::vector<DrawPacket> &()> &packets)
+{
+    // One set for the whole run of mode tests; each test below lends it to its own skin selection.
+    const BuiltInAssets assets = InstallTestAssets();
+    const TestCatalogs catalogs{assets};
+    TestChartBackgroundCrop();
+    TestChartBackgroundPreviews(texts);
+    TestPlayableNotesMatchRangePairing();
+    TestInitialSelectionAndRealtimeGrid();
+    TestVorbisAudioView(visuals, services, texts, packets);
+    TestTaikoToolGroups(texts);
+    TestInspectorAcrossViews(assets, catalogs);
+    TestLongBodySelection(assets, catalogs);
     TestTaikoEditing();
     TestTaikoPlacementConflicts();
     TestFindReplacePatterns();
