@@ -430,9 +430,8 @@ JudgeLevel: 50
                     "Unsupported YMP effects must fail rather than silently discard automation.");
         }
 
-        MusicalPosition extendedPosition;
-        Require(TryParseMusicalPosition("18/8", 3, extendedPosition) &&
-                    extendedPosition.fraction == Rational{18, 8},
+        const auto extendedPosition = ParseMusicalPosition("18/8", 3);
+        Require(extendedPosition && extendedPosition->fraction == Rational{18, 8},
                 "Extended measures must accept positions beyond one whole.");
 
         constexpr std::string_view Effects = R"(

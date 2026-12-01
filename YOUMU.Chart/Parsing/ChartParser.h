@@ -5,6 +5,7 @@
 #include "Model/Submodules/EffectDocument.h"
 
 #include <filesystem>
+#include <optional>
 #include <string_view>
 
 // Parses one chart file or text at a time. A load that may be cancelled checks between files (see
@@ -30,7 +31,7 @@ public:
         std::filesystem::path source = {}) const;
 };
 
-[[nodiscard]] bool TryParseMusicalPosition(
+// "[measure,]N/D" without inner spaces; nothing when it is not a valid position.
+[[nodiscard]] std::optional<MusicalPosition> ParseMusicalPosition(
     std::string_view value,
-    std::int64_t implicitMeasure,
-    MusicalPosition& output) noexcept;
+    std::int64_t implicitMeasure) noexcept;
