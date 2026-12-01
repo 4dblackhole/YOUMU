@@ -77,7 +77,13 @@ class UiScrollbar final
     float viewport_{}, content_{}, offset_{}, thumbLength_{};
     // Distance from the bar's leading edge to the pointer while dragging.
     float grab_{};
-    bool dragging_{}, painted_{};
-    // 0 resting, 1 pointed, 2 held.
-    std::uint8_t paintedState_{};
+    bool dragging_{};
+    enum class PaintState : std::uint8_t
+    {
+        Resting,
+        Pointed,
+        Held,
+    };
+    // The thumb colour last painted; empty until the first paint after Attach or Detach.
+    std::optional<PaintState> painted_;
 };
