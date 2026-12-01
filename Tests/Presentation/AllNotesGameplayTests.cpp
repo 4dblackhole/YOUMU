@@ -9,6 +9,7 @@
 #include "TestAssets.h"
 #include <algorithm>
 #include <chrono>
+#include <optional>
 #include <thread>
 
 using namespace PhantomCore;
@@ -57,7 +58,7 @@ namespace
             if (fullResult_) { config.windowWidth = 1920; config.windowHeight = 1080; }
             config.renderRateOverrideHz = 60;
             // A shown full-result run keeps its 60 frames a second behind another window.
-            config.backgroundRenderRateHz = 0.0;
+            config.backgroundRenderRateHz = std::nullopt;
             config.audio.allowNoSoundFallback = false;
             return config;
         }
