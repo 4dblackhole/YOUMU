@@ -1,4 +1,5 @@
 #pragma once
+#include "Automation/InterpolationExpression.h"
 #include "Automation/ScrollAutomation.h"
 #include "Gauge/HpLevel.h"
 #include "Gauge/IHpGauge.h"
@@ -8,7 +9,9 @@
 #include "Mode/Results/PlayControlEvent.h"
 #include "Mode/Submodules/PlaySessionTypes.h"
 #include <algorithm>
+#include <deque>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 class PlaySession final
@@ -29,6 +32,8 @@ class PlaySession final
     // Empty documents remain valid for editor preview, but cannot enter gameplay.
     bool CanEnterGameplay() const noexcept { return PlayableNoteCount() != 0; }
     void SetHpGauges(std::span<IHpGauge *const> gauges);
+    // Keeps a judgement range for the notes this session's gear will hold; they borrow the returned reference.
+    const AccuracyRange &AddAccuracyRange(AccuracyRange range);
     ScrollGear &Gear() noexcept;
     [[nodiscard]] const ScrollGear &Gear() const noexcept;
     void SetTimeline(MusicalTimeline timeline);
@@ -44,6 +49,7 @@ class PlaySession final
     {
         return inputMapping_;
     }
+    // Throws std::invalid_argument for a key outside the Virtual-Key range (PhysicalKeySet).
     void SetInputMapping(std::map<PhysicalKey, NoteAction> mapping);
     void SetFreeInputCue(NoteAction action, AudioCueRequest cue);
     void SetEffects(std::vector<CompiledEffectCommand> effects);
@@ -119,21 +125,25 @@ class PlaySession final
     {
         RhythmTime time{};
         std::optional<RhythmInputEvent> input;
-        std::vector<PhysicalKey> heldKeys;
+        PhysicalKeySet heldKeys;
     };
     void ResetNoteState(bool resetHp = true) noexcept;
     void ApplyPhysicalInput(PhysicalKey key, InputEdge edge);
     void ResolveHeldActions(std::span<const PhysicalKey> keys);
+    void ResolveHeldActions(const PhysicalKeySet &keys);
+    [[nodiscard]] PhysicalKeySet HeldKeySet() const;
     void RefreshHeldActions();
     NoteProcessResult RouteLaneInput(const RhythmInputEvent &input);
     std::vector<JudgementStep> judgementHistory_;
-    std::vector<PhysicalKey> lastRecordedHeldKeys_;
+    PhysicalKeySet lastRecordedHeldKeys_;
     bool hpDisabled_{};
     void AccumulateAccuracy(const NoteProcessResult &result, bool keyPressed = false);
     void ResolveSoundOverrides(NoteProcessResult &result) const;
-    [[nodiscard]] static double Interpolate(const CompiledEffectCommand &command,
-                                            RhythmTime time);
+    [[nodiscard]] static InterpolationResult Interpolate(const CompiledEffectCommand &command,
+                                                         RhythmTime time) noexcept;
     double EvaluateTrack(std::size_t effectIndex, std::size_t trackIndex, RhythmTime time) const;
+    // Keeps only the first failure: "file:line [target] cause".
+    void RecordAutomationError(const CompiledEffectCommand &effect, std::string_view cause) const;
 
     PlayOptions playOptions_;
     HpLevel hpLevel_;
@@ -141,6 +151,8 @@ class PlaySession final
     double scrollMultiplier_{1.0};
     ModeInputLayout inputLayout_;
     std::map<NoteAction, std::size_t> actionLanes_;
+    // Declared before gear_ so the ranges outlive the notes that borrow them; a deque keeps their addresses.
+    std::deque<AccuracyRange> accuracyRanges_;
     ScrollGear gear_;
     std::optional<MusicalTimeline> timeline_;
     std::map<PhysicalKey, NoteAction> inputMapping_;

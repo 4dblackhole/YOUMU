@@ -1,8 +1,18 @@
 #include "Lane/Lane.h"
+#include "Note/Submodules/NoteAccuracyKinds.h"
 
 #include <algorithm>
 #include <stdexcept>
 #include <utility>
+
+namespace
+{
+// A note whose inputs are all timing hits has no live body to hold the focus.
+[[nodiscard]] bool IsTimingNote(const INote &note) noexcept
+{
+    return AccuracyKindOf(note.Accuracy().target.kind).IsTimingNote();
+}
+} // namespace
 
 Lane::Lane(const std::size_t id) noexcept
     : id_(id)
@@ -135,7 +145,7 @@ NoteProcessResult Lane::Update(
 std::size_t Lane::GoodFocusIndex(const RhythmTime time) const noexcept
 {
     const INote *current = CurrentNote();
-    if (!current || current->Accuracy().target.kind != NoteAccuracyKind::TimingHits)
+    if (!current || !IsTimingNote(*current))
         return currentIndex_;
     const auto judgement = current->Profile().Evaluate(current->Timing(), time);
     if (judgement.grade != JudgementGrade::Bad || judgement.signedError <= RhythmDuration::zero())
@@ -150,13 +160,13 @@ std::size_t Lane::GoodFocusIndex(const RhythmTime time) const noexcept
         [](const auto &note, RhythmTime boundary) { return note->Timing() < boundary; });
     // A live long-note body keeps its existing focus policy through the tail.
     for (auto note = first; note != candidate; ++note)
-        if ((*note)->Accuracy().target.kind != NoteAccuracyKind::TimingHits && time <= (*note)->ExpireTime())
+        if (!IsTimingNote(**note) && time <= (*note)->ExpireTime())
             return currentIndex_;
     for (auto note = candidate; note != notes_.end() && (*note)->Timing() <= upper; ++note)
     {
         if ((*note)->Profile().IsWithin(JudgementGrade::Good, (*note)->Timing(), time))
             return static_cast<std::size_t>(note - notes_.begin());
-        if ((*note)->Accuracy().target.kind != NoteAccuracyKind::TimingHits && time <= (*note)->ExpireTime())
+        if (!IsTimingNote(**note) && time <= (*note)->ExpireTime())
             break;
     }
     return currentIndex_;
@@ -210,9 +220,9 @@ const INote* Lane::CurrentNote() const noexcept
     return const_cast<Lane*>(this)->CurrentNote();
 }
 
-const std::vector<std::unique_ptr<INote>>& Lane::Notes() const noexcept
+ConstPointeeView<INote> Lane::Notes() const noexcept
 {
-    return notes_;
+    return notes_ | std::views::transform(ConstPointee{});
 }
 
 void Lane::AdvancePastTerminalNotes() noexcept

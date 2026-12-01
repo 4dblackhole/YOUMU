@@ -60,6 +60,14 @@ Debug 빌드에서는 실행 인자와 무관하게 좌측 상단에 현재 타�
 그 폴더에 함께 있는 로컬 곡·패턴의 연관,
 음악 파일 존재 여부와 모든 패턴의 단일-Lane 세션 생성까지 검증합니다.
 
+같은 옵션에서 `TestJudgementRegression`은 판정 회귀를 검사합니다(`JudgementRegressionTests.cpp`).
+- 내장 패턴 5개와 합성 채보 2개(밀집 혼합, 재생 중에만 깨지는 자동화 곡선)를 씁니다.
+- 플레이 옵션 7가지 × 입력 열 6가지로 플레이합니다. 입력 열은 정타, 이른·늦은·틀린 색·놓침·연타 수 변화, 무작위 연타, 일시정지, Rewind, Retire입니다.
+- 매 단계의 노트 이벤트, 히트사운드 큐, 정확도, 통계, HP, 자동화 값과 오류를 기록합니다. 끝의 결과 요약과 SaveDetail도 기록합니다.
+- 이 기록의 hash가 채보마다 고정한 값과 같아야 합니다. 값은 Debug·Release가 같습니다.
+- 판정·정확도·점수·HP·결과 코드를 정리할 때 동작이 그대로인지 확인하는 검사입니다. hash가 달라지면 상수를 고치지 말고 원인을 찾습니다.
+- `--trace-dir <폴더>`를 붙이면 채보마다 전체 기록을 파일로 남깁니다. 두 빌드의 파일을 비교해 어디가 달라졌는지 봅니다.
+
 ## 전체 노트와 짧은 Buzz 틱 재현
 
 `Client/Assets/Songs/Takahashi yoko - Angel Dream Handshaking/Chart/Unknown - All Notes Verification/angeldream [all notes test].ymp`는

@@ -49,7 +49,7 @@ bool GameplaySessionController::ContinueAt(const UpdateContext &context, RhythmT
     time_ = target;
     session_->RecordControl({action, from, target});
     audio_.ApplyAutomation(session_->EvaluateAutomation(target));
-    feedback_.push_back({true}); // Invalidate visuals only; Resume keeps domain state.
+    feedback_.push_back(GameplayVisualReset{}); // Invalidate visuals only; Resume keeps domain state.
     completedElapsedSeconds_ = 0;
     playbackRequested_ = true;
     playbackStart_.reset();

@@ -160,6 +160,8 @@ class GameplaySessionController final
     void PrepareGameplay(const PhantomCore::UpdateContext &context);
     void ScheduleGameplay(const PhantomCore::UpdateContext &context);
     void FailPlaybackPreparation();
+    // The scheduled start (startTicks, QPC) has come: the clock runs and input from then on is judged.
+    void EnterGameplay(std::int64_t startTicks);
     void EnterEnding(PlayEndReason reason);
     void PauseAt(std::int64_t ticks, bool menuShown);
     bool ContinueAt(const PhantomCore::UpdateContext &context, RhythmTime target,
@@ -173,6 +175,10 @@ class GameplaySessionController final
     void ToggleDebugTimeline(const PhantomCore::UpdateContext &context, std::int64_t ticks);
     void ProcessDebugTimeline(const PhantomCore::InputState &input, const PhantomCore::AudioClockSnapshot &clock,
                               const double deltaSeconds);
+    // QPC time of this frame's first ESC press since the clock started, if any.
+    [[nodiscard]] std::optional<std::int64_t> ExitTicks(const PhantomCore::InputState &input) const;
+    // Ends a running attempt 3 seconds after its last note (never in Debug).
+    void UpdateCompletion(double deltaSeconds);
     void ProcessRhythmInput(const PhantomCore::UpdateContext &context, std::optional<std::int64_t> exitTicks);
     void UpdateBeforeInput(const PhantomCore::InputState &input, std::size_t eventIndex,
                            RhythmTime time);
@@ -205,7 +211,7 @@ class GameplaySessionController final
     RhythmTime firstNoteTime_{RhythmTime::max()};
     double playbackRate_{1.0};
     bool playbackRequested_{};
-    bool debugMode_{};
+    const bool debugMode_;
     bool pauseMenuOpen_{};
     bool attemptStarted_{};
 };

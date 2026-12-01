@@ -14,6 +14,7 @@
 #include <set>
 #include <string_view>
 #include <utility>
+#include <variant>
 
 // Borrow the already compiled commands for this build. Equal-time entries
 // retain CompileEffects' musical-position/authored ordering.
@@ -35,17 +36,24 @@ class EffectLookup final
         const auto previous = std::prev(next);
         return previous->first.first == type ? previous->second : nullptr;
     }
-    double Value(EffectCommandType type, RhythmTime time, double fallback = 1) const
+    // The value at `time`, or the Error at the command's YME line when its curve has no value there: load-time
+    // validation samples only 129 points, so a curve may still fail at a note or a measure start.
+    [[nodiscard]] std::variant<double, Diagnostic> Value(EffectCommandType type, RhythmTime time,
+                                                         double fallback = 1) const
     {
         const auto *selected = Find(type, time);
         if (!selected)
             return fallback;
         if (selected->duration <= RhythmDuration::zero())
             return selected->command.endValue;
-        return EvaluateInterpolation(
+        const auto sample = TryEvaluateInterpolation(
             selected->command,
             static_cast<double>(static_cast<long double>(time.count()) - selected->timing.count()) /
                 static_cast<double>(selected->duration.count()));
+        if (const auto *fault = std::get_if<InterpolationFault>(&sample))
+            return Diagnostic{DiagnosticSeverity::Error, selected->command.source,
+                              std::string(InterpolationFaultMessage(*fault))};
+        return std::get<double>(sample);
     }
 
   private:
@@ -125,14 +133,9 @@ inline void ConfigureHitSounds(PlaySession &session, const PatternDocument &patt
 [[nodiscard]] inline AudioCueRequest Cue(std::string sound, std::string bus = "HitSound")
 {
     AudioCueRequest result;
-    result.sound = std::move(sound);
-    result.bus = std::move(bus);
+    result.sound = InternedName(sound);
+    result.bus = InternedName(bus);
     return result;
-}
-
-[[nodiscard]] inline bool IsDonType(const TaikoNoteType type) noexcept
-{
-    return type == TaikoNoteType::Don || type == TaikoNoteType::BigDon;
 }
 
 [[nodiscard]] inline NoteVisualKind LongNoteVisualId(TaikoNoteType type,
