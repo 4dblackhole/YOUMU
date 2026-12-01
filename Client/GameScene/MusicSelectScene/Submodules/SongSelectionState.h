@@ -4,10 +4,66 @@
 #include "SongFilter.h"
 #include "SongFavorites.h"
 #include "Mode/PlayOptions.h"
+#include <algorithm>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
+
+// The charts one song shows, as indices into its patterns: a filter's list, or every chart in order. It borrows
+// SongSelectionState's filter list, so it is used before the state rebuilds its visible songs.
+class VisiblePatternList final
+{
+  public:
+    // Every chart of a song that has count charts.
+    [[nodiscard]] static VisiblePatternList All(const std::size_t count) noexcept
+    {
+        return VisiblePatternList{std::nullopt, count};
+    }
+    [[nodiscard]] static VisiblePatternList Filtered(const std::span<const std::size_t> indices) noexcept
+    {
+        return VisiblePatternList{indices, indices.size()};
+    }
+    [[nodiscard]] std::size_t size() const noexcept
+    {
+        return count_;
+    }
+    [[nodiscard]] bool empty() const noexcept
+    {
+        return count_ == 0;
+    }
+    [[nodiscard]] std::size_t operator[](const std::size_t position) const noexcept
+    {
+        return filtered_ ? (*filtered_)[position] : position;
+    }
+    [[nodiscard]] std::size_t front() const noexcept
+    {
+        return (*this)[0];
+    }
+    [[nodiscard]] std::size_t back() const noexcept
+    {
+        return (*this)[count_ - 1];
+    }
+    // Where the chart is in the list; empty when the song does not show it.
+    [[nodiscard]] std::optional<std::size_t> PositionOf(const std::size_t index) const noexcept
+    {
+        if (!filtered_)
+            return index < count_ ? std::optional<std::size_t>{index} : std::nullopt;
+        const auto found = std::ranges::find(*filtered_, index);
+        if (found == filtered_->end())
+            return std::nullopt;
+        return static_cast<std::size_t>(found - filtered_->begin());
+    }
+
+  private:
+    VisiblePatternList(const std::optional<std::span<const std::size_t>> filtered, const std::size_t count) noexcept
+        : filtered_(filtered), count_(count)
+    {
+    }
+    std::optional<std::span<const std::size_t>> filtered_; // Empty when every chart is shown.
+    std::size_t count_{};
+};
 
 class SongSelectionState final
 {
@@ -61,6 +117,9 @@ class SongSelectionState final
     void ClampSelection() noexcept;
     void SetLaunchError(LaunchErrorKind kind, std::string detail);
     void ClearLaunchError() noexcept;
+    // The charts the song shows, without copying them.
+    [[nodiscard]] VisiblePatternList VisiblePatterns(std::size_t catalogIndex) const noexcept;
+    // A copy of VisiblePatterns, for a caller that keeps the list.
     [[nodiscard]] std::vector<std::size_t> VisiblePatternIndices(std::size_t catalogIndex) const;
     [[nodiscard]] std::size_t VisiblePatternCount(std::size_t catalogIndex) const noexcept;
   private:

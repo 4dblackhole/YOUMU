@@ -18,7 +18,9 @@
 #include "Gauge/HpGaugeKind.h"
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <format>
+#include <span>
 #include <stdexcept>
 #include <variant>
 
@@ -44,6 +46,12 @@ namespace
         if (request.songsRoot.empty())
             request.songsRoot = assets.UserSongsRoot();
         return request;
+    }
+
+    // The chart BG as the one-image list the image preparation takes, borrowed from the launch without a copy.
+    std::span<const std::filesystem::path> BackgroundPathList(const GameplayLaunchRequest &launch) noexcept
+    {
+        return {&launch.backgroundPath, 1};
     }
 
     constexpr float LoadingBarWidth = 420.0F;
@@ -82,28 +90,25 @@ RhythmTestScene::RhythmTestScene(GameplayLaunchStore &request,
                                  AudioPlaybackManager &playback, ChartLoadWorkers &workers,
                                  ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
                                  const UiFonts &fonts, const BuiltInAssets &assets, bool debug,
-                                 TextCatalog &texts,
+                                 const TextCatalog &texts,
                                  PlayResultSlot &results,
                                  OptionSettings *options)
-    : results_(results),
-      controller_(std::make_unique<GameplaySessionController>(
-          WithSongsRoot(request.Snapshot(), assets), playback, skin, workers, debug,
-          request.TakeValidatedSession())),
-      view_(std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts)),
-      pauseMenu_(std::make_unique<GameplayPauseMenu>(visuals, texts, skin, fonts)),
-      visuals_(visuals), texts_(texts), skin_(skin), fonts_(fonts), assets_(assets), launch_(request.Snapshot()),
+    : results_(results), launch_(request.Snapshot()),
+      controller_(WithSongsRoot(launch_, assets), playback, skin, workers, debug, request.TakeValidatedSession()),
+      view_(visuals, texts, skin, fonts), pauseMenu_(visuals, texts, skin, fonts),
+      visuals_(visuals), texts_(texts), skin_(skin), fonts_(fonts), assets_(assets),
       appliedVolumes_(launch_.volumes), errorLine_(visuals, skin, fonts), screenFade_(visuals),
       offsetNotice_(visuals, fonts), loadingSettings_(visuals, texts, fonts), options_(options)
 {
-    view_->ConfigureBackground(launch_.backgroundPath, launch_.backgroundOffsetX, launch_.backgroundOffsetY);
-    view_->ConfigureKeyBeamOpacity(launch_.keyBeamOpacity);
-    view_->ConfigureBackgroundBrightness(launch_.backgroundBrightness);
+    view_.ConfigureBackground(launch_.backgroundPath, launch_.backgroundOffsetX, launch_.backgroundOffsetY);
+    view_.ConfigureKeyBeamOpacity(launch_.keyBeamOpacity);
+    view_.ConfigureBackgroundBrightness(launch_.backgroundBrightness);
     if (options_ != nullptr)
     {
         GameplayPauseChoice saved;
         saved.leadIn = RhythmDuration{std::int64_t{options_->Values().pauseResumeLeadInMs} * 1'000};
         saved.measures = static_cast<std::size_t>(options_->Values().pauseRewindMeasures);
-        pauseMenu_->SetChoice(saved);
+        pauseMenu_.SetChoice(saved);
     }
 }
 RhythmTestScene::~RhythmTestScene() = default;
@@ -157,8 +162,7 @@ void RhythmTestScene::PrepareLoadingBackground()
 {
     if (loadingBackgroundReady_ || launch_.backgroundPath.empty() || !services_) return;
     std::string error;
-    const std::array paths{launch_.backgroundPath};
-    const bool ready = services_->visual2DRendering.PrepareImages(paths, error);
+    const bool ready = services_->visual2DRendering.PrepareImages(BackgroundPathList(launch_), error);
     if (!error.empty()) { loadingBackgroundReady_ = true; return; }
     if (!ready) return;
     try
@@ -198,20 +202,20 @@ bool RhythmTestScene::PreparePresentation()
 {
     if (presentationReady_)
         return true;
-    if (!controller_->PrepareSession())
+    if (!controller_.PrepareSession())
         return false;
     // Start both preparations before polling either. The playable screen must
     // never appear while cold hit samples are still being decoded.
-    const auto audio = controller_->PrepareAudioResources(services_->audio);
+    const auto audio = controller_.PrepareAudioResources(services_->audio);
     // The engine prepares one image request at a time and hands a failure to whichever caller polls next, so the
     // play screen's images start only after the loading BG has settled: each side then gets its own errors (a
     // broken chart BG only warns, a broken skin image stops the scene). The BG is first in line anyway.
     const bool backgroundSettled = loadingBackgroundReady_ || launch_.backgroundPath.empty();
-    const bool images = backgroundSettled && view_->PrepareAssets(*services_);
+    const bool images = backgroundSettled && view_.PrepareAssets(*services_);
     if (!images || audio == AudioPreparationState::Loading)
         return false;
-    view_->Initialize(*services_, controller_->Session());
-    const auto &session = controller_->Session();
+    view_.Initialize(*services_, controller_.Session());
+    const auto &session = controller_.Session();
     std::vector<HpNoteDefinition> hpNotes;
     hpNotes.reserve(session.PlayableNoteCount());
     for (const auto &lane : session.Gear().Lanes())
@@ -222,15 +226,15 @@ bool RhythmTestScene::PreparePresentation()
     hpGauges_.push_back(CreateHpGauge(launch_.playOptions.hpGauge, session.HealthLevel(), hpNotes));
     std::vector<std::reference_wrapper<IHpGauge>> borrowedGauges;
     for (const auto &gauge : hpGauges_) borrowedGauges.push_back(*gauge);
-    controller_->SetHpGauges(borrowedGauges);
-    controller_->Start(*services_, view_->InitialTimelineTime());
-    view_->SetVisible(false);
+    controller_.SetHpGauges(borrowedGauges);
+    controller_.Start(*services_, view_.InitialTimelineTime());
+    view_.SetVisible(false);
     presentationReady_ = true;
     return true;
 }
 void RhythmTestScene::BeginScene()
 {
-    view_->SetVisible(presentationReady_ && controller_->CurrentState() != PlayState::Loading);
+    view_.SetVisible(presentationReady_ && controller_.CurrentState() != PlayState::Loading);
     static_cast<void>(loadingCanvas_.SetVisible(true));
 }
 void RhythmTestScene::EndScene() noexcept
@@ -238,7 +242,7 @@ void RhythmTestScene::EndScene() noexcept
     ReleasePreparedImages();
     SaveLocalOffset();
     SavePauseChoice();
-    view_->SetVisible(false);
+    view_.SetVisible(false);
     errorLine_.Hide();
     screenFade_.Present(0.0, 0, 0);
     static_cast<void>(loadingCanvas_.SetVisible(false));
@@ -250,12 +254,9 @@ void RhythmTestScene::ReleasePreparedImages() noexcept
         return;
     try
     {
-        view_->ReleasePreparedImages(services_->visual2DRendering);
+        view_.ReleasePreparedImages(services_->visual2DRendering);
         if (!launch_.backgroundPath.empty())
-        {
-            const std::array background{launch_.backgroundPath};
-            services_->visual2DRendering.ReleasePreparedImages(background);
-        }
+            services_->visual2DRendering.ReleasePreparedImages(BackgroundPathList(launch_));
     }
     catch (const std::exception &)
     {
@@ -267,7 +268,7 @@ void RhythmTestScene::FollowSavedVolumes()
     if (options_ == nullptr || options_->Values().volumes == appliedVolumes_)
         return;
     appliedVolumes_ = options_->Values().volumes;
-    controller_->SetVolumes(appliedVolumes_);
+    controller_.SetVolumes(appliedVolumes_);
 }
 
 void RhythmTestScene::Update(const UpdateContext &context, SceneManager &scenes)
@@ -278,11 +279,11 @@ void RhythmTestScene::Update(const UpdateContext &context, SceneManager &scenes)
     {
         if (context.totalSeconds >= nextPreparationPoll_)
             nextPreparationPoll_ = context.totalSeconds + 0.002;
-        if (controller_->SessionReady() && context.input.WasKeyPressed(VK_ESCAPE))
-            controller_->OpenPauseMenu(context);
+        if (controller_.SessionReady() && context.input.WasKeyPressed(VK_ESCAPE))
+            controller_.OpenPauseMenu(context);
         UpdatePauseMenu(context, scenes);
         // A Retry chosen before the play screen exists still fades out first.
-        static_cast<void>(controller_->UpdatePendingRetry(context));
+        static_cast<void>(controller_.UpdatePendingRetry(context));
         UpdateLoadingSettings(context);
         PresentLoadingScreen();
         PresentScreenError();
@@ -290,28 +291,28 @@ void RhythmTestScene::Update(const UpdateContext &context, SceneManager &scenes)
         return;
     }
     UpdateLoadingSettings(context);
-    controller_->Update(context);
+    controller_.Update(context);
     PresentLocalOffset(context.deltaSeconds);
     PresentLoadingScreen();
     UpdatePauseMenu(context, scenes);
-    if (controller_->CurrentState() == PlayState::Gameplay)
-        view_->AdvanceEffects(context.deltaSeconds);
-    for (const auto &feedback : controller_->Feedback())
-        view_->ApplyFeedback(feedback);
-    if (controller_->CurrentState() == PlayState::Gameplay)
-        view_->UpdateInputPresentation(context.input, context.deltaSeconds);
+    if (controller_.CurrentState() == PlayState::Gameplay)
+        view_.AdvanceEffects(context.deltaSeconds);
+    for (const auto &feedback : controller_.Feedback())
+        view_.ApplyFeedback(feedback);
+    if (controller_.CurrentState() == PlayState::Gameplay)
+        view_.UpdateInputPresentation(context.input, context.deltaSeconds);
     PresentScreenError();
     PresentScreenFade();
-    if (controller_->ShouldShowResult())
+    if (controller_.ShouldShowResult())
         ShowResult(scenes);
 }
 void RhythmTestScene::PresentLocalOffset(const double deltaSeconds)
 {
-    const auto revision = controller_->LocalOffsetRevision();
+    const auto revision = controller_.LocalOffsetRevision();
     if (revision != shownOffsetRevision_ && services_)
     {
         shownOffsetRevision_ = revision;
-        const auto value = controller_->LocalOffsetMs();
+        const auto value = controller_.LocalOffsetMs();
         // An explicit plus for late, a typographic minus for early, no sign at zero.
         const auto sign = value > 0 ? std::wstring(L"+") : (value < 0 ? std::wstring(L"−") : std::wstring());
         const auto number = sign + std::to_wstring(value < 0 ? -value : value);
@@ -324,40 +325,40 @@ void RhythmTestScene::PresentLocalOffset(const double deltaSeconds)
 void RhythmTestScene::UpdateLoadingSettings(const UpdateContext &context)
 {
     const auto &input = context.input;
-    const bool started = controller_->AttemptStarted();
+    const bool started = controller_.AttemptStarted();
     if (attemptWasStarted_ && !started)
         loadingWait_.Begin(false);
     attemptWasStarted_ = started;
     // Only the loading screen (before the attempt's clock first runs) shows the plate, and not
     // under the pause menu; elsewhere the start is never held.
-    const bool loading = !started && !controller_->PauseMenuOpen();
+    const bool loading = !started && !controller_.PauseMenuOpen();
     if (!loading || !services_ || !launch_.IsValid())
     {
-        if (controller_->PauseMenuOpen())
+        if (controller_.PauseMenuOpen())
             loadingWait_.Interrupt();
         loadingSettings_.Hide();
-        controller_->SetStartHeld(false);
+        controller_.SetStartHeld(false);
         return;
     }
     loadingSettings_.Show(services_->windowWidth, services_->windowHeight);
     const auto interaction = loadingSettings_.Update(input);
     // The game window is active when this thread's window is the active one (another program takes it away).
     const LoadingStartWait::Frame frame{context.deltaSeconds, GetActiveWindow() != nullptr, interaction.holdStart};
-    controller_->SetStartHeld(loadingWait_.Update(input, frame));
+    controller_.SetStartHeld(loadingWait_.Update(input, frame));
     if (interaction.brightness)
         ApplyBackgroundBrightness(*interaction.brightness);
     if (interaction.brightnessCommitted)
         SaveBackgroundBrightness();
     // The buttons take the same step as the -/+ keys: 5 ms, Alt 1 ms, Shift 20 ms.
     if (interaction.offsetDirection != 0)
-        static_cast<void>(controller_->AdjustLocalOffset(interaction.offsetDirection *
+        static_cast<void>(controller_.AdjustLocalOffset(interaction.offsetDirection *
                                                          GameplaySessionController::LocalOffsetStepMs(input)));
-    loadingSettings_.SetValues(launch_.backgroundBrightness, controller_->LocalOffsetMs());
+    loadingSettings_.SetValues(launch_.backgroundBrightness, controller_.LocalOffsetMs());
 }
 void RhythmTestScene::ApplyBackgroundBrightness(const int percent)
 {
     launch_.backgroundBrightness = std::clamp(percent, 0, 100);
-    view_->ConfigureBackgroundBrightness(launch_.backgroundBrightness);
+    view_.ConfigureBackgroundBrightness(launch_.backgroundBrightness);
     if (loadingBackground_ != nullptr && loadingBackgroundImage_)
     {
         const float brightness = static_cast<float>(launch_.backgroundBrightness) / 100.0F;
@@ -383,13 +384,13 @@ void RhythmTestScene::SaveBackgroundBrightness() noexcept
 }
 void RhythmTestScene::SavePauseChoice() noexcept
 {
-    if (options_ == nullptr || !pauseMenu_->ChoiceChanged())
+    if (options_ == nullptr || !pauseMenu_.ChoiceChanged())
         return;
     try
     {
         auto values = options_->Values();
-        values.pauseResumeLeadInMs = static_cast<int>(pauseMenu_->Choice().leadIn.count() / 1'000);
-        values.pauseRewindMeasures = static_cast<int>(pauseMenu_->Choice().measures);
+        values.pauseResumeLeadInMs = static_cast<int>(pauseMenu_.Choice().leadIn.count() / 1'000);
+        values.pauseRewindMeasures = static_cast<int>(pauseMenu_.Choice().measures);
         if (values.pauseResumeLeadInMs == options_->Values().pauseResumeLeadInMs &&
             values.pauseRewindMeasures == options_->Values().pauseRewindMeasures)
             return;
@@ -404,12 +405,12 @@ void RhythmTestScene::SavePauseChoice() noexcept
 }
 void RhythmTestScene::SaveLocalOffset() noexcept
 {
-    if (!controller_ || !controller_->LocalOffsetChanged() || !launch_.IsValid())
+    if (!controller_.LocalOffsetChanged() || !launch_.IsValid())
         return;
     try
     {
         std::string error;
-        if (!LocalOffsetStore(LocalOffsetFilePath(assets_.ExecutableDirectory())).Set(launch_.patternPath, controller_->LocalOffsetMs(), error))
+        if (!LocalOffsetStore(LocalOffsetFilePath(assets_.ExecutableDirectory())).Set(launch_.patternPath, controller_.LocalOffsetMs(), error))
             OutputDebugStringA(("Local offset was not saved: " + error + "\n").c_str());
     }
     catch (const std::exception &failure)
@@ -420,16 +421,16 @@ void RhythmTestScene::SaveLocalOffset() noexcept
 void RhythmTestScene::PresentScreenFade()
 {
     if (services_)
-        screenFade_.Present(controller_->ScreenFade(), services_->windowWidth, services_->windowHeight);
+        screenFade_.Present(controller_.ScreenFade(), services_->windowWidth, services_->windowHeight);
 }
 void RhythmTestScene::PresentLoadingScreen()
 {
-    const bool loading = !controller_->AttemptStarted();
+    const bool loading = !controller_.AttemptStarted();
     if (presentationReady_)
-        view_->SetVisible(!loading);
+        view_.SetVisible(!loading);
     static_cast<void>(loadingCanvas_.SetVisible(loading));
     if (loadingCard_)
-        loadingCard_->SetVisible(!controller_->PauseMenuOpen());
+        loadingCard_->SetVisible(!controller_.PauseMenuOpen());
     FillLoadingBar(loadingBarPiece_, LoadingFraction());
 }
 float RhythmTestScene::LoadingFraction() const
@@ -437,70 +438,82 @@ float RhythmTestScene::LoadingFraction() const
     if (presentationReady_)
         return 1.0F;
     // The sounds and images to prepare are known once the chart is read, so until then nothing is ready.
-    if (!controller_->SessionReady())
+    if (!controller_.SessionReady())
         return 0.0F;
     FileProgress files{1, 1};
-    files += view_->PreparedImages();
-    files += controller_->LoadedAudioFiles();
+    files += view_.PreparedImages();
+    files += controller_.LoadedAudioFiles();
     return files.Fraction();
+}
+RhythmTestScene::ScreenErrorParts RhythmTestScene::CurrentScreenError() const
+{
+    const auto &text = Gameplay(texts_);
+    switch (controller_.ErrorSource())
+    {
+    case GameplayErrorSource::Effect:
+        return {text.errorEffect, controller_.Session().AutomationErrorLocation(),
+                controller_.Session().AutomationErrorCause()};
+    case GameplayErrorSource::Audio:
+        return {text.errorAudio, {}, controller_.ErrorMessage()};
+    default:
+        // The chart's BG is optional: without it the screen keeps its plain colour and says why.
+        if (presentationReady_ && !view_.BackgroundWarning().empty())
+            return {text.errorBackground, {}, view_.BackgroundWarning(), true};
+        // A skin image that did not decode was replaced; the play goes on and the line says which one.
+        if (!view_.SkinWarning().empty())
+            return {text.errorSkin, {}, view_.SkinWarning()};
+        return {};
+    }
+}
+ScreenErrorText RhythmTestScene::WidenScreenError(const ScreenErrorParts &parts) const
+{
+    const auto invalidText = Gameplay(texts_).audioInitializationFailed;
+    return {std::wstring(parts.kind),
+            parts.chartBackground ? launch_.backgroundPath.wstring() : Utf8ToWide(parts.location, invalidText),
+            Utf8ToWide(parts.cause, invalidText)};
 }
 void RhythmTestScene::PresentScreenError()
 {
     if (!services_)
         return;
-    const auto &text = Gameplay(texts_);
-    ScreenErrorText line;
-    switch (controller_->ErrorSource())
+    const auto parts = CurrentScreenError();
+    const auto revision = texts_.Revision();
+    if (!shownError_.Matches(parts, revision))
     {
-    case GameplayErrorSource::Effect:
-        line = {std::wstring(text.errorEffect),
-                Utf8ToWide(controller_->Session().AutomationErrorLocation(), text.audioInitializationFailed),
-                Utf8ToWide(controller_->Session().AutomationErrorCause(), text.audioInitializationFailed)};
-        break;
-    case GameplayErrorSource::Audio:
-        line = {std::wstring(text.errorAudio), {},
-                Utf8ToWide(controller_->ErrorMessage(), text.audioInitializationFailed)};
-        break;
-    default:
-        // The chart's BG is optional: without it the screen keeps its plain colour and says why.
-        if (presentationReady_ && !view_->BackgroundWarning().empty())
-            line = {std::wstring(text.errorBackground), launch_.backgroundPath.wstring(),
-                    Utf8ToWide(view_->BackgroundWarning(), text.audioInitializationFailed)};
-        // A skin image that did not decode was replaced; the play goes on and the line says which one.
-        else if (!view_->SkinWarning().empty())
-            line = {std::wstring(text.errorSkin), {}, Utf8ToWide(view_->SkinWarning(), text.audioInitializationFailed)};
-        break;
+        errorText_ = WidenScreenError(parts);
+        shownError_ = {std::wstring(parts.kind), std::string(parts.location), std::string(parts.cause),
+                       parts.chartBackground, revision};
     }
-    errorLine_.Present(line, services_->windowWidth, services_->windowHeight);
+    errorLine_.Present(errorText_, services_->windowWidth, services_->windowHeight);
 }
 void RhythmTestScene::UpdatePauseMenu(const UpdateContext &context, SceneManager &scenes)
 {
-    if (!controller_->PauseMenuOpen())
+    if (!controller_.PauseMenuOpen())
     {
-        pauseMenu_->Hide();
+        pauseMenu_.Hide();
         return;
     }
-    pauseMenu_->SetPreparationFailed(controller_->PreparationFailed());
-    pauseMenu_->Show(services_->windowWidth, services_->windowHeight, controller_->CanContinue(),
-                     controller_->Session().Timeline().MeasureSpans().size());
-    const auto choice = pauseMenu_->Update(context.input);
+    pauseMenu_.SetPreparationFailed(controller_.PreparationFailed());
+    pauseMenu_.Show(services_->windowWidth, services_->windowHeight, controller_.CanContinue(),
+                     controller_.Session().Timeline().MeasureSpans().size());
+    const auto choice = pauseMenu_.Update(context.input);
     switch (choice.action)
     {
     case GameplayPauseAction::Resume:
-        if (controller_->ResumeFromPause(context, choice.leadIn) && !controller_->PauseMenuOpen())
-            pauseMenu_->Hide();
+        if (controller_.ResumeFromPause(context, choice.leadIn) && !controller_.PauseMenuOpen())
+            pauseMenu_.Hide();
         break;
     case GameplayPauseAction::Rewind:
-        if (controller_->RewindFromPause(context, choice.measures) && !controller_->PauseMenuOpen())
-            pauseMenu_->Hide();
+        if (controller_.RewindFromPause(context, choice.measures) && !controller_.PauseMenuOpen())
+            pauseMenu_.Hide();
         break;
     case GameplayPauseAction::Retry:
-        controller_->RetryFromPause(context);
-        pauseMenu_->Hide();
+        controller_.RetryFromPause(context);
+        pauseMenu_.Hide();
         break;
     case GameplayPauseAction::Retire:
-        controller_->RetireFromPause();
-        pauseMenu_->Hide();
+        controller_.RetireFromPause();
+        pauseMenu_.Hide();
         ShowResult(scenes);
         break;
     default:
@@ -509,15 +522,15 @@ void RhythmTestScene::UpdatePauseMenu(const UpdateContext &context, SceneManager
 }
 bool RhythmTestScene::RetireForStress(const UpdateContext &context)
 {
-    if (!presentationReady_ || !controller_->AttemptStarted())
+    if (!presentationReady_ || !controller_.AttemptStarted())
         return false;
-    controller_->OpenPauseMenu(context);
-    controller_->RetireFromPause();
+    controller_.OpenPauseMenu(context);
+    controller_.RetireFromPause();
     return true;
 }
 void RhythmTestScene::ShowResult(SceneManager &scenes)
 {
-    results_.PutPlayed(controller_->TakeResult());
+    results_.PutPlayed(controller_.TakeResult());
     if (!scenes.ChangeScene(ResultSceneId))
         throw std::runtime_error("Failed to enter the Result Scene.");
 }
@@ -526,8 +539,8 @@ void RhythmTestScene::Render(const RenderContext &)
     if (presentationReady_)
     {
         const auto hp = hpGauges_.front()->State();
-        view_->UpdateHp({hp.percent, hp.clearPercent, controller_->HpDisabled()});
-        view_->UpdatePresentation(controller_->Time());
+        view_.UpdateHp({hp.percent, hp.clearPercent, controller_.HpDisabled()});
+        view_.UpdatePresentation(controller_.Time());
     }
 }
 void RhythmTestScene::OnResize(std::uint32_t width, std::uint32_t height)
@@ -537,17 +550,17 @@ void RhythmTestScene::OnResize(std::uint32_t width, std::uint32_t height)
         services_->windowWidth = width;
         services_->windowHeight = height;
     }
-    view_->OnResize(width, height);
+    view_.OnResize(width, height);
     errorLine_.OnResize(width, height);
     screenFade_.OnResize(width, height);
     offsetNotice_.OnResize(width, height);
     loadingSettings_.OnResize(width, height);
     UpdateLoadingBackgroundLayout();
-    pauseMenu_->OnResize(width, height);
+    pauseMenu_.OnResize(width, height);
 }
 void RhythmTestScene::Shutdown() noexcept
 {
-    pauseMenu_->Shutdown();
+    pauseMenu_.Shutdown();
     errorLine_.Shutdown();
     screenFade_.Shutdown();
     offsetNotice_.Shutdown();
@@ -558,8 +571,8 @@ void RhythmTestScene::Shutdown() noexcept
     loadingBackgroundSize_ = {};
     loadingCanvas_.Reset();
     loadingBackgroundReady_ = false;
-    view_->Shutdown(); // Release session observers before the session.
-    controller_->Shutdown();
+    view_.Shutdown(); // Release session observers before the session.
+    controller_.Shutdown();
     hpGauges_.clear();
     services_.reset();
     presentationReady_ = false;

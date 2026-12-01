@@ -13,6 +13,8 @@ class SongPreviewController final
 {
     struct PreviewSlot
     {
+        // Shared with the engine voice AudioPlaybackManager::Play starts from it; when the slot lets go,
+        // DiscardClip hands it to the audio system until its native work settles.
         std::shared_ptr<PhantomCore::AudioClip> clip;
         // Empty until the slot's voice starts and after it stops.
         std::optional<PhantomCore::AudioPlaybackId> playbackId;
