@@ -62,12 +62,10 @@
   "catch": 2
  },
  "Client/EditorScene/Submodules/EditorAnalysisController.cpp": {
-  "catch": 9,
-  "shared-ptr-reason": 2
+  "catch": 9
  },
  "Client/EditorScene/Submodules/EditorAnalysisController.h": {
-  "raw-pointer-member": 1,
-  "shared-ptr-reason": 3
+  "raw-pointer-member": 1
  },
  "Client/EditorScene/Submodules/EditorClipboard.cpp": {
   "throw": 2
@@ -97,10 +95,6 @@
  "Client/EditorScene/Submodules/EditorPlayback.cpp": {
   "catch": 3,
   "throw": 1
- },
- "Client/EditorScene/Submodules/EditorPlayback.h": {
-  "raw-pointer-member": 1,
-  "shared-ptr-reason": 2
  },
  "Client/EditorScene/Submodules/EditorSelection.cpp": {
   "throw": 1
