@@ -29,8 +29,8 @@ namespace tests
                         HasEvent(head, NoteEventType::HoldStarted) == withinGood,
                     "Buzz head must respect the inclusive GOOD boundary.");
             const std::array held{key};
-            log.Append(session.Update(view.endTime, held));
-            log.Append(session.Update(view.endTime + RhythmDuration{100'000}, held));
+            log.Append(session.Update(*view.endTime, held));
+            log.Append(session.Update(*view.endTime + RhythmDuration{100'000}, held));
             std::size_t index = 0, accepted = 0;
             for (const auto &event : log.events)
             {

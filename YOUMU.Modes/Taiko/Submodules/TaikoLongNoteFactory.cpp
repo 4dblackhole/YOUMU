@@ -282,5 +282,5 @@ void TaikoSessionBuilder::AddLongNote(const CompiledPatternNote &compiledHead,
     lane.AddNote(std::make_unique<RuleBasedNote>(noteId, begin, profile, std::move(parts->note.rule),
                                                  std::move(parts->note.soundPolicy)));
     session.SetNotePresentation(noteId,
-                                {LongNoteVisualId(type, parts->buzzAction), end, true, std::move(parts->tickTimes)});
+                                {LongNoteVisualId(type, parts->buzzAction), end, std::move(parts->tickTimes)});
 }

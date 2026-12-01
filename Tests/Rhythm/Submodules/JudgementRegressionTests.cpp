@@ -208,7 +208,7 @@ namespace tests
                 for (const auto &note : lane.Notes())
                 {
                     const auto &view = *session.FindNotePresentation(note.Id());
-                    notes.push_back({note.Timing(), view.hasEndTime ? view.endTime : note.Timing(), view.visualKind,
+                    notes.push_back({note.Timing(), view.endTime.value_or(note.Timing()), view.visualKind,
                                      note.Accuracy().target, view.tickTimes});
                 }
             std::ranges::stable_sort(notes, {}, &NoteScriptInfo::timing);

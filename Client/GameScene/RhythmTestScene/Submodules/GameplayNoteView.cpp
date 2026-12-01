@@ -321,7 +321,7 @@ void GameplayNoteView::CreateNoteVisual(const INote &source)
     const bool customHead = balloon || dengDeng;
     const bool roll = (visualKind == NoteVisualKind::Roll || visualKind == NoteVisualKind::BigRoll) &&
                       note->Progress().has_value();
-    const bool hasEndTime = presentation != nullptr && presentation->hasEndTime;
+    const bool hasEndTime = presentation != nullptr && presentation->endTime.has_value();
     const bool longNote = hasEndTime && IsLongVisual(visualKind) && !customHead;
     const bool bigLongParts = visualKind == NoteVisualKind::BigRoll;
     const bool buzz = visualKind == NoteVisualKind::DonBuzz || visualKind == NoteVisualKind::KatBuzz;
@@ -338,8 +338,8 @@ void GameplayNoteView::CreateNoteVisual(const INote &source)
     layers.root->SetVisible(false);
     layers.diameter = diameter;
     layers.timing = note->Timing();
-    if (presentation != nullptr && presentation->hasEndTime)
-        layers.endTime = presentation->endTime;
+    if (presentation != nullptr && presentation->endTime)
+        layers.endTime = *presentation->endTime;
 
     // Long-note parts first, then the head, then the HUD-level focus art and badge.
     if (longNote)
@@ -539,7 +539,7 @@ void GameplayNoteView::UpdateNote(const INote &model, const RhythmTime time, con
     }
 
     const bool hasLongNoteParts = layers.body != nullptr && layers.tail != nullptr;
-    if (presentation != nullptr && presentation->hasEndTime && hasLongNoteParts)
+    if (presentation != nullptr && presentation->endTime && hasLongNoteParts)
         UpdateLongNoteParts(layers, *presentation, time, targetTime, position.y, speed, note.processedTicks);
 }
 
