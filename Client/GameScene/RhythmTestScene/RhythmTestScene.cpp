@@ -220,8 +220,8 @@ bool RhythmTestScene::PreparePresentation()
                 note.Profile().HalfWindow(JudgementGrade::Great),
                 note.Profile().HalfWindow(JudgementGrade::Good)});
     hpGauges_.push_back(CreateHpGauge(launch_.playOptions.hpGauge, session.HealthLevel(), hpNotes));
-    std::vector<IHpGauge *> borrowedGauges;
-    for (const auto &gauge : hpGauges_) borrowedGauges.push_back(gauge.get());
+    std::vector<std::reference_wrapper<IHpGauge>> borrowedGauges;
+    for (const auto &gauge : hpGauges_) borrowedGauges.push_back(*gauge);
     controller_->SetHpGauges(borrowedGauges);
     controller_->Start(*services_, view_->InitialTimelineTime());
     view_->SetVisible(false);

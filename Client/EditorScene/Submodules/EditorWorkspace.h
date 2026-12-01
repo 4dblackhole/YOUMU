@@ -59,7 +59,8 @@ class EditorWorkspace final : public IEditorContext
         metronome_.SetEnabled(!metronome_.Enabled());
         RequestRebuild();
     }
-    void PrepareAudioPreview();
+    // The mode's marker error, which leaves the metronome as it was; nothing once the preview is ready.
+    [[nodiscard]] std::optional<std::string> PrepareAudioPreview();
     const EditorMetronome &Metronome() const noexcept
     {
         return metronome_;

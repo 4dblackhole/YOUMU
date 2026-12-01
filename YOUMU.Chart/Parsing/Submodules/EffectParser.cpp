@@ -10,10 +10,11 @@ namespace
 MusicalPosition Position(std::string_view measureText, std::string_view fraction)
 {
 std::int64_t measure{};
-MusicalPosition position;
-if (!ParseInteger(measureText, measure) || measure < 1 || !TryParseMusicalPosition(fraction, measure - 1, position))
+const bool oneBased = ParseInteger(measureText, measure) && measure >= 1;
+const auto position = oneBased ? ParseMusicalPosition(fraction, measure - 1) : std::nullopt;
+if (!position)
     throw std::invalid_argument("Expected a one-based measure and N/D position.");
-return position;
+return *position;
 }
 [[nodiscard]] bool IsScrollSpeedTarget(std::string_view target)
 {

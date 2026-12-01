@@ -40,7 +40,7 @@ class ChartEditor final : public IEditorDocument
     void NotesInMeasures(std::int64_t begin, std::int64_t end,
                          std::vector<const CompiledPatternNote *> &notes) const override;
     void NotesInTimeRange(RhythmTime begin, RhythmTime end, std::vector<const CompiledPatternNote *> &notes) const override;
-    std::pair<RhythmTime, RhythmTime> NoteTimeRange() const override;
+    std::optional<std::pair<RhythmTime, RhythmTime>> NoteTimeRange() const override;
     std::uint64_t AudioSourceRevision() const noexcept override { return audioSourceRevision_; }
     double EffectValueAt(EffectCommandType, MusicalPosition, double fallback = 1) const override;
     double CurveValueAt(const EffectCommand &command, double progress) const override;
