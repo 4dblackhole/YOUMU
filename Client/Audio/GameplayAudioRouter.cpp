@@ -237,54 +237,76 @@ AudioPreparationState GameplayAudioRouter::PrepareMusicAt(RhythmTime position)
     musicPastEnd_ = sourcePosition >= *duration;
     if (musicPastEnd_)
         return Preparation::Ready;
-    auto* voice = FindMusicVoice();
-    if (voice && !voice->IsPlaying())
-    {
-        static_cast<void>(playback_.Stop(*musicVoice_, error));
-        std::erase(voices_, *musicVoice_);
-        musicVoice_.reset();
-    }
+    DropEndedMusicVoice();
     if (musicVoice_)
+        return PositionMusicVoice(sourcePosition);
+    return StartMusicVoice(found->second.clip, sourcePosition);
+}
+
+void GameplayAudioRouter::DropEndedMusicVoice()
+{
+    const auto* voice = FindMusicVoice();
+    if (!voice || voice->IsPlaying())
+        return;
+    std::string ignoredError;
+    static_cast<void>(playback_.Stop(*musicVoice_, ignoredError));
+    std::erase(voices_, *musicVoice_);
+    musicVoice_.reset();
+}
+
+AudioPreparationState GameplayAudioRouter::PositionMusicVoice(const std::uint64_t sourcePosition)
+{
+    using Preparation = AudioPreparationState;
+    std::string error;
+    if (!musicPositioned_)
     {
-        if (!musicPositioned_)
+        if (!playback_.Restart(*musicVoice_, PausedMusicSettings(sourcePosition), MusicBus(), error))
         {
-            AudioPlaybackSettings settings;
-            settings.startPaused = true;
-            settings.pitch = musicPitch_;
-            settings.startPositionMicroseconds = sourcePosition;
-            const auto bus = buses_.find("Music");
-            if (!playback_.Restart(*musicVoice_, settings, bus == buses_.end() ? nullptr : bus->second, error))
-            {
-                lastError_ = std::move(error);
-                return Preparation::Failed;
-            }
-            musicPositioned_ = true;
-        }
-        voice = FindMusicVoice();
-        if (!voice)
-        {
-            lastError_ = "The prepared music voice is no longer available.";
+            lastError_ = std::move(error);
             return Preparation::Failed;
         }
-        const auto prepared = voice->PreparationState(error);
-        if (prepared == Preparation::Failed)
-            lastError_ = std::move(error);
-        return prepared;
+        musicPositioned_ = true;
     }
+    auto* const voice = FindMusicVoice();
+    if (!voice)
+    {
+        lastError_ = "The prepared music voice is no longer available.";
+        return Preparation::Failed;
+    }
+    const auto prepared = voice->PreparationState(error);
+    if (prepared == Preparation::Failed)
+        lastError_ = std::move(error);
+    return prepared;
+}
+
+AudioPreparationState GameplayAudioRouter::StartMusicVoice(const std::shared_ptr<AudioClip>& clip,
+                                                           const std::uint64_t sourcePosition)
+{
+    std::string error;
+    musicVoice_ = playback_.Play(clip, PausedMusicSettings(sourcePosition), MusicBus(), error);
+    if (!musicVoice_)
+    {
+        lastError_ = std::move(error);
+        return AudioPreparationState::Failed;
+    }
+    voices_.push_back(*musicVoice_);
+    musicPositioned_ = true;
+    return AudioPreparationState::Loading;
+}
+
+AudioPlaybackSettings GameplayAudioRouter::PausedMusicSettings(const std::uint64_t sourcePosition) const noexcept
+{
     AudioPlaybackSettings settings;
     settings.startPaused = true;
     settings.pitch = musicPitch_;
     settings.startPositionMicroseconds = sourcePosition;
+    return settings;
+}
+
+std::shared_ptr<AudioBus> GameplayAudioRouter::MusicBus() const
+{
     const auto bus = buses_.find("Music");
-    musicVoice_ = playback_.Play(found->second.clip, settings, bus == buses_.end() ? nullptr : bus->second, error);
-    if (!musicVoice_)
-    {
-        lastError_ = std::move(error);
-        return Preparation::Failed;
-    }
-    voices_.push_back(*musicVoice_);
-    musicPositioned_ = true;
-    return Preparation::Loading;
+    return bus == buses_.end() ? nullptr : bus->second;
 }
 
 bool GameplayAudioRouter::StartPreparedMusic(RhythmTime sourceStart, const RhythmTimer &timer)
