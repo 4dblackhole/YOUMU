@@ -16,7 +16,8 @@ namespace tests
         {
             Require(ids.insert(layout.modeId).second, "Each registered mode must be listed once: " + layout.modeId);
             Require(IsSupportedPlayGameMode(layout.modeId), "A listed layout must name a supported mode.");
-            const auto mode = CreatePlayGameMode(layout.modeId);
+            const auto mode = TryCreatePlayGameMode(layout.modeId);
+            Require(mode != nullptr, "A listed mode must construct: " + layout.modeId);
             Require(mode->Id() == layout.modeId && mode->InputLayout().modeId == layout.modeId,
                     "The registry id, the mode id and its layout id must agree: " + layout.modeId);
             Require(!layout.bindings.empty(), "A playable mode must declare at least one input binding.");
@@ -27,10 +28,7 @@ namespace tests
         for (const std::string_view unknown : {"", "Unknown", "taiko"})
         {
             Require(!IsSupportedPlayGameMode(unknown), "Mode ids are exact registry keys.");
-            bool rejected = false;
-            try { static_cast<void>(CreatePlayGameMode(unknown)); }
-            catch (const std::invalid_argument &) { rejected = true; }
-            Require(rejected, "Creating an unregistered mode must fail before a session exists.");
+            Require(!TryCreatePlayGameMode(unknown), "Creating an unregistered mode must fail before a session exists.");
         }
 
         PatternDocument unregistered;

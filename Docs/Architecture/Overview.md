@@ -138,7 +138,7 @@ classDiagram
     class YOUMUGame {
         TextCatalog
         OptionSettings
-        SongLibrary 공유본
+        SongLibrary 두 개
         GameplayLaunchStore
         대기 중 결과
     }

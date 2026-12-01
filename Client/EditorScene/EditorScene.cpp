@@ -7,15 +7,13 @@
 using namespace PhantomCore;
 
 EditorScene::EditorScene(ScreenVisual2DManager &visuals,
-                         std::shared_ptr<GameplayLaunchStore> request, AudioAnalysisWorker &analysis,
+                         GameplayLaunchStore &request, AudioAnalysisWorker &analysis,
                          TextCatalog &texts, const SkinSetSelection &skin, const UiFonts &fonts,
-                         const OptionSettings *options)
+                         const OptionSettings &options)
     : analysis_(analysis), options_(options)
 {
-    if (!request)
-        throw std::invalid_argument("Editor requires a launch store.");
     workspace_ =
-        std::make_unique<EditorWorkspace>(skin, request->Snapshot(), nullptr, request->TakeValidatedDocument());
+        std::make_unique<EditorWorkspace>(skin, request.Snapshot(), nullptr, request.TakeValidatedDocument());
     appliedVolumes_ = workspace_->StartVolumes();
     view_ = std::make_unique<EditorView>(visuals, *workspace_, texts, skin, fonts);
 }
@@ -42,10 +40,9 @@ void EditorScene::Update(const UpdateContext &context, SceneManager &scenes)
         static_cast<void>(scenes.ChangeScene(EditorSongSelectSceneId));
         return;
     }
-    const bool volumesChanged = options_ != nullptr && options_->Values().volumes != appliedVolumes_;
-    if (volumesChanged)
+    if (options_.Values().volumes != appliedVolumes_)
     {
-        appliedVolumes_ = options_->Values().volumes;
+        appliedVolumes_ = options_.Values().volumes;
         workspace_->SetVolumes(appliedVolumes_);
     }
     workspace_->UpdatePlayback();

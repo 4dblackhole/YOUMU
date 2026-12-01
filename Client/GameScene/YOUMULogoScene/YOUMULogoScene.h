@@ -10,7 +10,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -26,13 +25,13 @@ struct TitlePlayerRequest;
 class YOUMULogoScene final : public PhantomCore::GameScene
 {
   public:
-    // skin, fonts: the game client's, which outlive every Scene.
+    // skin, fonts, library: the game client's, which outlive every Scene.
     YOUMULogoScene(PhantomCore::ScreenVisual2DManager &screenVisuals,
                         TextCatalog &texts,
                         OptionSettings &options,
                         SkinSetSelection &skin,
                         const UiFonts &fonts,
-                        std::shared_ptr<SongLibrary> library);
+                        SongLibrary &library);
 
     ~YOUMULogoScene() override;
     void Initialize(const PhantomCore::EngineServices &services) override;
@@ -61,8 +60,9 @@ class YOUMULogoScene final : public PhantomCore::GameScene
     void ShowPlayer();
     void RunMenuItem(std::size_t index, PhantomCore::SceneManager &scenes);
 
-    // Shared with YOUMUGame and game song select, so a song keeps playing and stays selected between them.
-    std::shared_ptr<SongLibrary> library_;
+    // The game client's; game song select borrows the same one, so a song keeps playing and stays selected between
+    // them. The engine's Shutdown destroys the Scenes before the game client's members.
+    SongLibrary &library_;
     // The title player shows the song in the chosen notation. Borrowed from YOUMUGame, which outlives its
     // Scenes: the engine's Shutdown destroys them before it.
     OptionSettings &options_;
