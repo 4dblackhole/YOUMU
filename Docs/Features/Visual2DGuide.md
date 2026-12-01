@@ -107,14 +107,9 @@ sprite.AddComponent<PhantomCore::PointerReceiverComponent>(
        const PhantomCore::PointerEvent& event,
        std::vector<PhantomCore::Action>& actions)
     {
-        if (event.type == PhantomCore::PointerEventType::Click)
+        if (event.Type() == PhantomCore::PointerEventType::Click)
         {
-            actions.push_back({
-                PhantomCore::ActionType::Clicked,
-                node.Id(),
-                0.0F,
-                0,
-                event.timestampTicks});
+            actions.push_back({node.Id(), PhantomCore::Action::Clicked{}, event.timestampTicks});
         }
     });
 ```

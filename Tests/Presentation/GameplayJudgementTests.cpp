@@ -3,6 +3,7 @@
 #include "GameScene/RhythmTestScene/Submodules/GameplayJudgementView.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayPresenter.h"
 #include "TestAssets.h"
+#include "DrawPacketQueries.h"
 #include "Mode/Results/IPlayResultCollector.h"
 #include "Parsing/ChartParser.h"
 #include "Presentation/LaneKeyBeam.h"
@@ -425,7 +426,7 @@ namespace
         visuals.Update(0);
         const auto backgroundPackets = visuals.FindCanvas(1)->BuildDrawList();
         Check(std::ranges::any_of(backgroundPackets, [&](const auto &packet) {
-                  return packet.image.value == expectedBackground.value;
+                  return PacketImage(packet).value == expectedBackground.value;
               }), "The chart background must reach the draw list after a visual update.");
         auto &inputPanel = Node(root, "Input.Panel");
         std::size_t keyIndex = 0;

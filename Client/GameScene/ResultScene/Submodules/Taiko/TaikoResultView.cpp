@@ -291,10 +291,10 @@ ResultAction TaikoResultView::Update(const InputState &input, const double delta
     if (textRevision_ != texts_.Revision())
         Build();
     ProcessPointer(input);
-    tooltip_.Update(deltaSeconds, input, router_.HoveredNode());
+    tooltip_.Update(deltaSeconds, input, router_.HoveredNode().value_or(NodeId{}));
     for (const auto &action : canvas_->TakeActions())
     {
-        if (action.type != ActionType::Clicked)
+        if (action.Type() != ActionType::Clicked)
             continue;
         if (action.source == backId_)
             return ResultAction::Back;
