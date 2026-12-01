@@ -40,8 +40,12 @@ void GameplayPresenter::PresentJudgementFeedback(const GameplayFeedback &feedbac
 void GameplayPresenter::UpdateAccuracyPresentation()
 {
     const auto accuracy = session_->Accuracy();
+    // Runs every frame; the text is rebuilt only when the accuracy changes.
+    if (accuracy == shownAccuracy_)
+        return;
     RequireComponent<TextVisualComponent>(*accuracyIndicator_)
         .SetText(accuracy ? AccuracyText(*accuracy) : std::wstring(EmptyAccuracyText));
+    shownAccuracy_ = accuracy;
 }
 
 #if defined(_DEBUG)

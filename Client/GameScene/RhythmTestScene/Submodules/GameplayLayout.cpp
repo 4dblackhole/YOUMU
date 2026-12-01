@@ -74,6 +74,7 @@ void GameplayPresenter::CreatePresentation()
 
     // Accuracy is fixed in the top-right panel, a number without a label.
     accuracyIndicator_ = &CreateLabel(root, {}, std::wstring(EmptyAccuracyText), "Hud.Accuracy");
+    shownAccuracy_.reset();
     accuracyIndicator_->SetZIndex(5);
     auto &accuracyText = RequireComponent<TextVisualComponent>(*accuracyIndicator_);
     auto accuracyFace = fonts_.Number(800);
