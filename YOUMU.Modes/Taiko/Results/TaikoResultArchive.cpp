@@ -162,6 +162,10 @@ namespace
     };
 } // namespace
 
+std::string TaikoPlayResult::SaveDetail() const
+{
+    return SaveTaikoResultDetail(*this);
+}
 std::string SaveTaikoResultDetail(const TaikoPlayResult &result)
 {
     const auto &s = result.summary;

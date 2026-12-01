@@ -1714,7 +1714,7 @@ namespace
         record.totalNotes=record.processedNotes=1;
         // The newest Random play keeps a result detail: its row's tooltip lists the judgement counts.
         TaikoPlayResult judged;judged.judgements={5,4,3,2,1,0};judged.okCount=7;judged.poorCount=8;
-        const auto judgedDetail=CreatePlayGameMode("Taiko")->SaveResultDetail(judged);
+        const auto judgedDetail=judged.SaveDetail();
         for(int i=0;i<8;++i)
         {
             record.detail=i==6?judgedDetail:std::string{};record.pauseMenuUsed=i==6;record.maximumCombo=i==6?321:0;
