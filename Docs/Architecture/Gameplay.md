@@ -59,7 +59,8 @@ classDiagram
     Lane *-- INote
     INote <|.. RuleBasedNote
     RuleBasedNote *-- INoteRule
-    RuleBasedNote o-- AccuracyRange : 공유
+    PlaySession *-- AccuracyRange
+    RuleBasedNote o-- AccuracyRange : 빌림
     GameplayPresenter ..> PlaySession : 읽기만
 ```
 

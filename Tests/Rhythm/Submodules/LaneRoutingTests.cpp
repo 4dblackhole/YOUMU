@@ -8,7 +8,7 @@ namespace tests
         PlaySession session;
         auto &left = session.Gear().CreateLane();
         auto &right = session.Gear().CreateLane();
-        const auto profile = std::make_shared<AccuracyRange>();
+        const AccuracyRange &profile = session.AddAccuracyRange(AccuracyRange{});
         const RhythmTime start{100'000}, end{600'000};
         const std::vector<RhythmTime> ticks{RhythmTime{200'000}, RhythmTime{300'000}, RhythmTime{400'000}};
         left.AddNote(std::make_unique<RuleBasedNote>(1, start, profile,

@@ -85,7 +85,7 @@ namespace tests
         // Focus selection is time-based and must precede the key's colour check.
         Lane colour;
         colour.AddNote(MakeTap(1, {}, profile));
-        colour.AddNote(std::make_unique<RuleBasedNote>(2, RhythmTime{100'000}, profile,
+        colour.AddNote(std::make_unique<RuleBasedNote>(2, RhythmTime{100'000}, *profile,
                                                       std::make_unique<TapInputRule>(2)));
         colour.Finalize();
         const auto wrongColour = colour.ProcessInput({RhythmTime{60'000}, 1, 'C', InputEdge::Pressed});
@@ -186,7 +186,7 @@ namespace tests
         auto sound = std::make_shared<MappedNoteSoundPolicy>();
         sound->Bind(SoundBinding{.eventType = NoteEventType::TickAccepted,
                                          .cue = AudioCueRequest{.sound = "tick"}});
-        RuleBasedNote note(7, RhythmTime::zero(), profile,
+        RuleBasedNote note(7, RhythmTime::zero(), *profile,
                                    std::make_unique<HoldInputRule>(
                                        1, RhythmTime{30'000},
                                        std::vector<RhythmTime>{RhythmTime{10'000},
@@ -209,7 +209,7 @@ namespace tests
         ScrollGear gear;
         Lane &lane = gear.CreateLane();
         lane.AddNote(std::make_unique<RuleBasedNote>(
-            1, RhythmTime::zero(), profile,
+            1, RhythmTime::zero(), *profile,
             std::make_unique<TimedSequenceInputRule>(std::vector<NoteAction>{1}, 3,
                                                              RhythmTime{1'000'000})));
         gear.Finalize();
@@ -242,11 +242,11 @@ namespace tests
         ScrollGear gear;
         Lane &lane = gear.CreateLane();
         lane.AddNote(std::make_unique<RuleBasedNote>(
-            1, RhythmTime::zero(), profile,
+            1, RhythmTime::zero(), *profile,
             std::make_unique<TimedSequenceInputRule>(std::vector<NoteAction>{1}, 2,
                                                              RhythmTime{1'000'000})));
         lane.AddNote(std::make_unique<RuleBasedNote>(
-            2, RhythmTime{100'000}, profile,
+            2, RhythmTime{100'000}, *profile,
             std::make_unique<TimedSequenceInputRule>(std::vector<NoteAction>{1}, 2,
                                                              RhythmTime{100'000})));
         gear.Finalize();

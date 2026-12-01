@@ -14,7 +14,7 @@ namespace
 void TaikoSessionBuilder::AddLongNote(const CompiledPatternNote &compiledHead,
                                       const CompiledPatternNote &compiledTail,
                                       const MusicalTimeline &timeline,
-                                      const std::shared_ptr<const AccuracyRange> &profile,
+                                      const AccuracyRange &profile,
                                       Lane &lane, PlaySession &session, NoteId &nextId,
                                       std::vector<Diagnostic> &diagnostics)
 {

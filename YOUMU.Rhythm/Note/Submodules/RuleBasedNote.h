@@ -9,7 +9,8 @@
 class RuleBasedNote final : public INote
 {
   public:
-    RuleBasedNote(NoteId id, RhythmTime timing, std::shared_ptr<const AccuracyRange> profile,
+    // The note borrows profile; its owner (PlaySession::AddAccuracyRange, or a test's local) outlives the note.
+    RuleBasedNote(NoteId id, RhythmTime timing, const AccuracyRange &profile,
                   std::unique_ptr<INoteRule> rule,
                   std::shared_ptr<const INoteSoundPolicy> soundPolicy = {});
     ~RuleBasedNote() override;
@@ -49,7 +50,7 @@ class RuleBasedNote final : public INote
 
     const NoteId id_{};
     const RhythmTime timing_{};
-    std::shared_ptr<const AccuracyRange> profile_;
+    const AccuracyRange &profile_; // Borrowed: see the constructor.
     std::unique_ptr<INoteRule> rule_;
     std::shared_ptr<const INoteSoundPolicy> soundPolicy_;
     NoteAccuracy accuracy_;

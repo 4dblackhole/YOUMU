@@ -8,13 +8,13 @@
 #include <utility>
 
 RuleBasedNote::RuleBasedNote(const NoteId id, const RhythmTime timing,
-                             std::shared_ptr<const AccuracyRange> profile,
+                             const AccuracyRange &profile,
                              std::unique_ptr<INoteRule> rule,
                              std::shared_ptr<const INoteSoundPolicy> soundPolicy)
-    : id_(id), timing_(timing), profile_(std::move(profile)), rule_(std::move(rule)),
+    : id_(id), timing_(timing), profile_(profile), rule_(std::move(rule)),
       soundPolicy_(std::move(soundPolicy))
 {
-    if (profile_ == nullptr || rule_ == nullptr)
+    if (rule_ == nullptr)
     {
         throw std::invalid_argument("A rule-based note requires a profile and input rule.");
     }
@@ -80,7 +80,7 @@ std::wstring RuleBasedNote::DebugText() const
 
 const AccuracyRange &RuleBasedNote::Profile() const noexcept
 {
-    return *profile_;
+    return profile_;
 }
 
 JudgementResult RuleBasedNote::Preview(const RhythmInputEvent &input) const noexcept
@@ -90,7 +90,7 @@ JudgementResult RuleBasedNote::Preview(const RhythmInputEvent &input) const noex
     if (accuracy_.target.kind == NoteAccuracyKind::HitCount ||
         (accuracy_.target.kind == NoteAccuracyKind::Hold && accuracy_.acceptedHits != 0))
         return {JudgementGrade::Unjudged, {}, 1.0};
-    return profile_->Evaluate(timing_, input.time);
+    return profile_.Evaluate(timing_, input.time);
 }
 
 bool RuleBasedNote::CanAccept(const RhythmInputEvent &input) const noexcept
@@ -265,7 +265,7 @@ void RuleBasedNote::AccumulateAccuracy(NoteProcessResult &result)
             if (rejected || missedTimingNote)
                 std::ranges::fill(accuracy_.hitScoreRates, 0.0);
             accuracy_.rejectedTiming = rejected;
-            accuracy_.averageGrade = TookEveryHit(rejected) ? profile_->GradeForScore(accuracy_.Score())
+            accuracy_.averageGrade = TookEveryHit(rejected) ? profile_.GradeForScore(accuracy_.Score())
                                                             : JudgementGrade::Unjudged;
             event.leftAtEarlyBad = event.type == NoteEventType::Missed && retry_ == RetryReason::EarlyBad;
             event.leftAtPoor = event.type == NoteEventType::Missed && poorOnTimingTarget_;
@@ -285,7 +285,7 @@ bool RuleBasedNote::TookEveryHit(const bool rejected) const noexcept
 
 NoteRuleContext RuleBasedNote::Context() const noexcept
 {
-    return {id_, timing_, *profile_};
+    return {id_, timing_, profile_};
 }
 
 void RuleBasedNote::AppendAudioCues(NoteProcessResult &result) const

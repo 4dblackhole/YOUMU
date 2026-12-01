@@ -43,8 +43,8 @@ timestamp로 판정한 직후 즉시 재생하며 DSP 미래 예약을 사용하
 
 ## 판정과 점수
 
-`AccuracyRange`는 판정 등급별 범위와 점수 보간을 소유합니다. 노트는
-`shared_ptr<const AccuracyRange>`로 이를 공유합니다. 판정 레벨 50의 반범위는 다음과 같습니다.
+`AccuracyRange`는 판정 등급별 범위와 점수 보간을 소유합니다. 세션이 범위를 값으로 가지고
+(`PlaySession::AddAccuracyRange`), 노트는 `const AccuracyRange&`로 빌립니다. 판정 레벨 50의 반범위는 다음과 같습니다.
 
 | 등급 | ± 범위 |
 | --- | ---: |

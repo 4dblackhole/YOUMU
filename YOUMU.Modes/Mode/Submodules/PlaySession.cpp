@@ -7,6 +7,11 @@
 #include <stdexcept>
 #include <utility>
 
+const AccuracyRange &PlaySession::AddAccuracyRange(AccuracyRange range)
+{
+    return accuracyRanges_.emplace_back(std::move(range));
+}
+
 ScrollGear &PlaySession::Gear() noexcept
 {
     return gear_;

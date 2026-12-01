@@ -50,9 +50,9 @@ ModeLoadResult TaikoSessionBuilder::CreateSession(const PatternDocument &pattern
     session->SetHpLevel(pattern.hpLevel);
     session->SetPlayOptions(options.play, pattern.baseBpm);
     Lane &lane = session->Gear().CreateLane();
-    auto defaultRange = std::make_shared<const AccuracyRange>("Taiko.Default", judgeLevel);
-    auto syncopationRange = std::make_shared<const AccuracyRange>("Taiko.Syncopation", judgeLevel,
-        AccuracyRange::DefaultLevel50Bands(), RhythmDuration{10'000});
+    const AccuracyRange &defaultRange = session->AddAccuracyRange(AccuracyRange("Taiko.Default", judgeLevel));
+    const AccuracyRange &syncopationRange = session->AddAccuracyRange(AccuracyRange("Taiko.Syncopation", judgeLevel,
+        AccuracyRange::DefaultLevel50Bands(), RhythmDuration{10'000}));
 
     MusicalTimeline timeline(pattern, options.globalOffset);
     ValidateEffectPositions(effects, timeline);
@@ -100,7 +100,7 @@ ModeLoadResult TaikoSessionBuilder::CreateSession(const PatternDocument &pattern
     for (const CompiledPatternNote &compiledNote : compiled)
     {
         PatternNote source = compiledNote.note;
-        const auto profile =
+        const AccuracyRange &profile =
             UsesSyncopation(effectLookup, timeline, source.position) ? syncopationRange : defaultRange;
         TaikoNoteType type = static_cast<TaikoNoteType>(source.keyType);
         const TaikoPatternAction action = static_cast<TaikoPatternAction>(source.actionType);

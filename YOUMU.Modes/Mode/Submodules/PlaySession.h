@@ -9,6 +9,7 @@
 #include "Mode/Results/PlayControlEvent.h"
 #include "Mode/Submodules/PlaySessionTypes.h"
 #include <algorithm>
+#include <deque>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -31,6 +32,8 @@ class PlaySession final
     // Empty documents remain valid for editor preview, but cannot enter gameplay.
     bool CanEnterGameplay() const noexcept { return PlayableNoteCount() != 0; }
     void SetHpGauges(std::span<IHpGauge *const> gauges);
+    // Keeps a judgement range for the notes this session's gear will hold; they borrow the returned reference.
+    const AccuracyRange &AddAccuracyRange(AccuracyRange range);
     ScrollGear &Gear() noexcept;
     [[nodiscard]] const ScrollGear &Gear() const noexcept;
     void SetTimeline(MusicalTimeline timeline);
@@ -148,6 +151,8 @@ class PlaySession final
     double scrollMultiplier_{1.0};
     ModeInputLayout inputLayout_;
     std::map<NoteAction, std::size_t> actionLanes_;
+    // Declared before gear_ so the ranges outlive the notes that borrow them; a deque keeps their addresses.
+    std::deque<AccuracyRange> accuracyRanges_;
     ScrollGear gear_;
     std::optional<MusicalTimeline> timeline_;
     std::map<PhysicalKey, NoteAction> inputMapping_;
