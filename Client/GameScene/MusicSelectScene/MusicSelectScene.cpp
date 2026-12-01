@@ -26,8 +26,8 @@ MusicSelectScene::MusicSelectScene(ScreenVisual2DManager &visuals,
                                    PlayResultSlot *recordedResults)
     : launchRequest_(request), purpose_(purpose), options_(options), texts_(texts), assets_(assets), library_(library),
       selection_(library_.Selection()),
-      view_(std::make_unique<MusicSelectView>(visuals, selection_, purpose, texts, options, skin, fonts,
-                                              PlayRecordDatabasePath(assets.ExecutableDirectory()))),
+      view_(visuals, selection_, purpose, texts, options, skin, fonts,
+            PlayRecordDatabasePath(assets.ExecutableDirectory())),
       osuImport_(assets), patternLoader_(workers), editorLoader_(workers),
       recordedResults_(recordedResults)
 {
@@ -38,7 +38,7 @@ void MusicSelectScene::Initialize(const EngineServices &services)
 {
     // The title normally started the scan already; a direct entry (smoke routes) starts it here.
     library_.Initialize(services.audio);
-    view_->Initialize(services);
+    view_.Initialize(services);
 }
 void MusicSelectScene::BeginScene()
 {
@@ -49,10 +49,10 @@ void MusicSelectScene::BeginScene()
         RefreshCatalog();
     }
     firstEntry_ = false;
-    view_->RebuildVisibleSongs();
+    view_.RebuildVisibleSongs();
     active_ = true;
     keepPlaybackOnExit_ = false;
-    view_->SetVisible(true);
+    view_.SetVisible(true);
     // A song that failed to open is tried again on entry, not on every frame.
     if (library_.Player().TrackFailed())
         library_.Player().RestartTrack();
@@ -64,7 +64,7 @@ void MusicSelectScene::EndScene() noexcept
     if (!keepPlaybackOnExit_)
         library_.ReleaseAudio();
     keepPlaybackOnExit_ = false;
-    view_->SetVisible(false);
+    view_.SetVisible(false);
 }
 void MusicSelectScene::Update(const UpdateContext &context, SceneManager &scenes)
 {
@@ -72,8 +72,8 @@ void MusicSelectScene::Update(const UpdateContext &context, SceneManager &scenes
         RefreshCatalog();
     PollOsuImport();
     if (library_.PollCatalog())
-        view_->RefreshCatalogPresentation();
-    const auto command = view_->Update(context.input, context.deltaSeconds);
+        view_.RefreshCatalogPresentation();
+    const auto command = view_.Update(context.input, context.deltaSeconds);
     library_.UpdatePlayback(context.deltaSeconds, SongLibrary::Screen::SongSelect);
     // Length appears once the focused song's audio has opened.
     std::optional<std::uint64_t> duration;
@@ -81,11 +81,11 @@ void MusicSelectScene::Update(const UpdateContext &context, SceneManager &scenes
     const bool focusedHeard = focused != nullptr && focused->audioPath == library_.Player().CurrentTrack();
     if (focusedHeard)
         duration = library_.Player().State().DurationMicroseconds();
-    view_->SetNowPlaying(focusedHeard && library_.Player().State().IsPlaying());
+    view_.SetNowPlaying(focusedHeard && library_.Player().State().IsPlaying());
     if (duration != selection_.selectedDurationMicroseconds_)
     {
         selection_.selectedDurationMicroseconds_ = duration;
-        view_->RefreshSelectionPresentation();
+        view_.RefreshSelectionPresentation();
     }
     if (command == SongSelectCommand::Back)
     {
@@ -131,13 +131,13 @@ void MusicSelectScene::ConvertOsu()
             osuImport_.StartScan(*folder, library_.CatalogRoot());
             selection_.catalogLoading_ = true;
             selection_.ClearLaunchError();
-            view_->RebuildVisibleSongs();
+            view_.RebuildVisibleSongs();
         }
     }
     catch (const std::exception &error)
     {
         selection_.SetLaunchError(SongSelectionState::LaunchErrorKind::Pattern, error.what());
-        view_->RefreshSelectionPresentation();
+        view_.RefreshSelectionPresentation();
     }
 }
 void MusicSelectScene::PollOsuImport()
@@ -145,13 +145,13 @@ void MusicSelectScene::PollOsuImport()
     // The panel shows the running step; its Cancel stops the converter at once (risk report item 9).
     if (const auto progress = osuImport_.Progress())
     {
-        view_->ShowOsuProgress(osuImportFolder_, *progress);
-        if (view_->TakeOsuCancel())
+        view_.ShowOsuProgress(osuImportFolder_, *progress);
+        if (view_.TakeOsuCancel())
             osuImport_.Cancel();
     }
     if (auto scan = osuImport_.PollScan())
         ShowOsuScan(std::move(*scan));
-    if (const auto choice = view_->TakeOsuImportChoice())
+    if (const auto choice = view_.TakeOsuImportChoice())
         AnswerOsuImport(*choice);
     if (const auto result = osuImport_.PollPlacement())
         FinishOsuImport(*result);
@@ -162,15 +162,15 @@ void MusicSelectScene::ShowImportAlert(const char *messageKey, const std::string
 }
 void MusicSelectScene::ShowErrorAlert(const char *titleKey, const char *messageKey, const std::string_view detail)
 {
-    view_->ShowAlert({AlertKind::Error, std::wstring(texts_.Get(titleKey)), std::wstring(texts_.Get(messageKey)),
+    view_.ShowAlert({AlertKind::Error, std::wstring(texts_.Get(titleKey)), std::wstring(texts_.Get(messageKey)),
                       DecodeDisplayText(detail), {{std::wstring(texts_.Get("Alert.ok")), true}}});
 }
 void MusicSelectScene::ShowOsuScan(OsuImportScan scan)
 {
     // Nothing reached Songs yet, so the song cards only unlock again.
-    view_->HideOsuProgress();
+    view_.HideOsuProgress();
     selection_.catalogLoading_ = false;
-    view_->RebuildVisibleSongs();
+    view_.RebuildVisibleSongs();
     if (scan.cancelled)
     {
         osuImport_.Discard();
@@ -178,7 +178,7 @@ void MusicSelectScene::ShowOsuScan(OsuImportScan scan)
     }
     if (scan.success)
     {
-        view_->OpenOsuImportPanel(osuImportFolder_, std::move(scan.difficulties));
+        view_.OpenOsuImportPanel(osuImportFolder_, std::move(scan.difficulties));
         return;
     }
     osuImport_.Discard();
@@ -193,18 +193,18 @@ void MusicSelectScene::AnswerOsuImport(const OsuImportChoice &choice)
     }
     osuImport_.StartPlacement(choice.indices);
     selection_.catalogLoading_ = true;
-    view_->RebuildVisibleSongs();
+    view_.RebuildVisibleSongs();
 }
 void MusicSelectScene::FinishOsuImport(const EditorOsuImportResult &result)
 {
-    view_->HideOsuProgress();
+    view_.HideOsuProgress();
     // Imported difficulties appear in the list without a completion message.
     if (result.changed)
         RefreshCatalog();
     else
     {
         selection_.catalogLoading_ = false;
-        view_->RebuildVisibleSongs();
+        view_.RebuildVisibleSongs();
     }
     // The alert carries one line per difficulty that failed; a Cancel alone is no failure.
     if (!result.success && !result.message.empty())
@@ -262,7 +262,7 @@ void MusicSelectScene::CancelLaunches() noexcept
 }
 void MusicSelectScene::DeleteApproved()
 {
-    auto deletion = view_->TakeApprovedDeletion();
+    auto deletion = view_.TakeApprovedDeletion();
     if (!deletion || osuImport_.Busy())
         return;
     // The preview may hold the song's audio open; the list scans Songs again afterwards.
@@ -274,7 +274,7 @@ void MusicSelectScene::DeleteApproved()
 }
 void MusicSelectScene::OpenSongFolder()
 {
-    const auto folder = view_->TakeFolderToOpen();
+    const auto folder = view_.TakeFolderToOpen();
     if (!folder)
         return;
     if (const auto problem = TryOpenFolderInExplorer(*folder))
@@ -285,13 +285,13 @@ void MusicSelectScene::Render(const RenderContext &)
 }
 void MusicSelectScene::OnResize(std::uint32_t width, std::uint32_t height)
 {
-    view_->OnResize(width, height);
+    view_.OnResize(width, height);
 }
 void MusicSelectScene::Shutdown() noexcept
 {
     CancelLaunches();
     library_.Shutdown();
-    view_->Shutdown();
+    view_.Shutdown();
 }
 
 std::optional<GameplayLaunchRequest> MusicSelectScene::SelectedLaunchRequest(std::string *patternName)
@@ -314,7 +314,7 @@ std::optional<GameplayLaunchRequest> MusicSelectScene::SelectedLaunchRequest(std
     {
         selection_.SetLaunchError(SongSelectionState::LaunchErrorKind::UnsupportedMode,
                                    pattern.pattern.mode);
-        view_->RefreshSelectionPresentation();
+        view_.RefreshSelectionPresentation();
         return std::nullopt;
     }
     if (patternName)
@@ -389,7 +389,7 @@ bool MusicSelectScene::PollPatternLoad(SceneManager &scenes)
     {
         selection_.SetLaunchError(SongSelectionState::LaunchErrorKind::Pattern,
             loaded->diagnostics.empty() ? std::string{} : loaded->diagnostics.front().message);
-        view_->RefreshSelectionPresentation();
+        view_.RefreshSelectionPresentation();
         return false;
     }
     launchRequest_.SetValidated(std::move(request), std::move(loaded->session));
@@ -415,7 +415,7 @@ bool MusicSelectScene::PollEditorLoad(SceneManager &scenes)
     {
         // The same error line as a chart that does not play.
         selection_.SetLaunchError(SongSelectionState::LaunchErrorKind::Pattern, loaded->error);
-        view_->RefreshSelectionPresentation();
+        view_.RefreshSelectionPresentation();
         return false;
     }
     launchRequest_.SetValidatedDocument(std::move(request), std::move(loaded->document));
@@ -426,7 +426,7 @@ bool MusicSelectScene::PollEditorLoad(SceneManager &scenes)
 
 void MusicSelectScene::OpenRecord()
 {
-    auto record = view_->TakeOpenedRecord();
+    auto record = view_.TakeOpenedRecord();
     // One record at a time, and not while a play or the editor is starting.
     if (!record || recordedResults_ == nullptr || LaunchBusy())
         return;
@@ -482,5 +482,5 @@ void MusicSelectScene::RefreshCatalog()
     if (!library_.RefreshCatalog()) return;
     CancelLaunches();
     if (active_)
-        view_->RebuildVisibleSongs();
+        view_.RebuildVisibleSongs();
 }

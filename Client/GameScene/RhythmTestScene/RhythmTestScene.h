@@ -8,7 +8,10 @@
 #include "Texts/TextCatalog.h"
 #include "Mode/Results/IPlayResult.h"
 #include "Presentation/UiErrorLine.h"
+#include "GameFlow/GameplaySessionController.h"
 #include "Submodules/GameplayLoadingSettings.h"
+#include "Submodules/GameplayPauseMenu.h"
+#include "Submodules/GameplayPresenter.h"
 #include "Submodules/GameplayOffsetNotice.h"
 #include "Submodules/GameplayScreenFade.h"
 #include "Submodules/LoadingStartWait.h"
@@ -18,9 +21,6 @@
 #include <string_view>
 
 class ChartLoadWorkers;
-class GameplaySessionController;
-class GameplayPresenter;
-class GameplayPauseMenu;
 class OptionSettings;
 class RhythmTestScene final : public PhantomCore::GameScene
 {
@@ -119,9 +119,9 @@ class RhythmTestScene final : public PhantomCore::GameScene
     // Lent to controller_'s session as raw pointers. Declared before controller_ so they outlive it, and
     // Shutdown releases the session before clearing them.
     std::vector<std::unique_ptr<IHpGauge>> hpGauges_;
-    std::unique_ptr<GameplaySessionController> controller_;
-    std::unique_ptr<GameplayPresenter> view_;
-    std::unique_ptr<GameplayPauseMenu> pauseMenu_;
+    GameplaySessionController controller_;
+    GameplayPresenter view_;
+    GameplayPauseMenu pauseMenu_;
     PhantomCore::ScreenVisual2DManager &visuals_;
     const TextCatalog &texts_;
     const SkinSetSelection &skin_; // The game client's; it outlives this Scene (see the constructor).
