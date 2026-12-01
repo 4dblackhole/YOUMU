@@ -65,16 +65,35 @@ class TitlePlayerView final
     void CancelSeek() noexcept;
     [[nodiscard]] bool HasSong() const noexcept { return display_.song.has_value(); }
     // The transport buttons, for their tooltips.
-    [[nodiscard]] const PhantomCore::Visual2DNode *PlayButton() const noexcept { return playButton_; }
-    [[nodiscard]] const PhantomCore::Visual2DNode *StopButton() const noexcept { return stopButton_; }
-    [[nodiscard]] const PhantomCore::Visual2DNode *NextButton() const noexcept { return nextButton_; }
+    [[nodiscard]] const PhantomCore::Visual2DNode *PlayButton() const noexcept
+    {
+        return nodes_ ? nodes_->playButton : nullptr;
+    }
+    [[nodiscard]] const PhantomCore::Visual2DNode *StopButton() const noexcept
+    {
+        return nodes_ ? nodes_->stopButton : nullptr;
+    }
+    [[nodiscard]] const PhantomCore::Visual2DNode *NextButton() const noexcept
+    {
+        return nodes_ ? nodes_->nextButton : nullptr;
+    }
     [[nodiscard]] bool SeekDragging() const noexcept { return seekDrag_.has_value(); }
     void Reset() noexcept;
 
   private:
-    void CreateArtwork(PhantomCore::Visual2DNode &board);
-    void CreateInformation(PhantomCore::Visual2DNode &board);
-    void CreateControls(PhantomCore::Visual2DNode &board);
+    // Nodes of the board's Canvas, which owns them; LogoView calls Reset before releasing that Canvas.
+    struct Nodes
+    {
+        PhantomCore::Visual2DNode *artworkBox{}, *artworkImage{}, *artworkFrame{};
+        PhantomCore::Visual2DNode *musicIcon{}, *artistLabel{}, *titleLabel{}, *elapsedLabel{}, *lengthLabel{};
+        PhantomCore::Visual2DNode *seekTrack{}, *seekFill{}, *seekKnob{};
+        PhantomCore::Visual2DNode *playButton{}, *playIcon{}, *stopButton{}, *stopIcon{}, *nextButton{}, *nextIcon{};
+        PhantomCore::ImageHandle playImage{}, pauseImage{};
+    };
+
+    void CreateArtwork(PhantomCore::Visual2DNode &board, Nodes &nodes);
+    void CreateInformation(PhantomCore::Visual2DNode &board, Nodes &nodes);
+    void CreateControls(PhantomCore::Visual2DNode &board, Nodes &nodes);
     void ApplySong();
     void ApplyArtwork(const std::filesystem::path &path);
     [[nodiscard]] bool ArtworkReleased() const noexcept;
@@ -92,24 +111,6 @@ class TitlePlayerView final
     std::wstring lengthText_;
     float boardHeight_{720.0F};
     float originX_{};
-    // Nodes of the board's Canvas, which owns them; LogoView calls Reset before releasing that Canvas.
-    PhantomCore::Visual2DNode *artworkBox_{};
-    PhantomCore::Visual2DNode *artworkImage_{};
-    PhantomCore::Visual2DNode *artworkFrame_{};
-    PhantomCore::Visual2DNode *musicIcon_{};
-    PhantomCore::Visual2DNode *artistLabel_{};
-    PhantomCore::Visual2DNode *titleLabel_{};
-    PhantomCore::Visual2DNode *elapsedLabel_{};
-    PhantomCore::Visual2DNode *lengthLabel_{};
-    PhantomCore::Visual2DNode *seekTrack_{};
-    PhantomCore::Visual2DNode *seekFill_{};
-    PhantomCore::Visual2DNode *seekKnob_{};
-    PhantomCore::Visual2DNode *playButton_{};
-    PhantomCore::Visual2DNode *playIcon_{};
-    PhantomCore::Visual2DNode *stopButton_{};
-    PhantomCore::Visual2DNode *stopIcon_{};
-    PhantomCore::Visual2DNode *nextButton_{};
-    PhantomCore::Visual2DNode *nextIcon_{};
-    PhantomCore::ImageHandle playImage_{};
-    PhantomCore::ImageHandle pauseImage_{};
+    // Set by Create once every node exists, so each pointer in it is non-null; empty before and after Reset.
+    std::optional<Nodes> nodes_;
 };
