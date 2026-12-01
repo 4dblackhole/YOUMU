@@ -3,11 +3,12 @@
 #include "Presentation/UiModal.h"
 #include "Records/RecordFilter.h"
 #include "Texts/TextCatalog.h"
+#include <span>
 #include <vector>
 
-// Record filters (UI-02): Any/On/Off rows for the play options and the play results, an Any/1-4 row for the
-// stroke count, and value rows with a switch for the ranges and the seed. Apply commits a validated copy; Cancel, ✕, Escape and hiding the Scene
-// discard the edit.
+// Record filters (UI-02): Any/On/Off rows for the play options and the play results, an Any/value row for each of
+// the records' mode's options (Taiko: max strokes Any/1-4), and value rows with a switch for the ranges and the
+// seed. Apply commits a validated copy; Cancel, ✕, Escape and hiding the Scene discard the edit.
 class RecordFilterPanel final
 {
   public:
@@ -18,7 +19,8 @@ class RecordFilterPanel final
     // skin is read only here (the modal's icons).
     void Initialize(PhantomCore::Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
                     PhantomCore::IWindowControl *window, PhantomCore::ScreenVisual2DManager *visuals = nullptr);
-    void Open(const RecordFilter &filter);
+    // modeOptions: the records' mode's own options (IPlayGameMode::OptionDefinitions).
+    void Open(const RecordFilter &filter, std::vector<ModeOptionDefinition> modeOptions);
     void Close() noexcept;
     void Shutdown() noexcept;
     void SetViewport(std::uint32_t height);
@@ -31,8 +33,19 @@ class RecordFilterPanel final
   private:
     static constexpr std::size_t ChoiceCount = RecordFilterFlagCount + 1; // Flags, then the scroll unit.
     static constexpr std::size_t FieldCount = 9;
-    static constexpr std::size_t StrokeItemCount = 5; // Any, then 1..4.
-    void LayoutStrokes(float bodyHeight);
+    // The nodes of modeOptions_[i]: its label, then Any and one tab per value at the right end of the column
+    // over a rule.
+    struct ModeOptionRow
+    {
+        PhantomCore::Visual2DNode *label{}, *rule{};
+        std::vector<PhantomCore::Visual2DNode *> tabs;
+    };
+    // Replaces the mode option rows when the definitions differ from the shown ones.
+    void ShowModeOptions(std::vector<ModeOptionDefinition> modeOptions);
+    void RemoveModeOptionRows() noexcept;
+    [[nodiscard]] float BodyHeight() const noexcept;
+    void LayoutModeOptions(float bodyHeight);
+    [[nodiscard]] std::size_t ModeOptionTab(const ModeOptionDefinition &definition) const;
     void Layout();
     void RefreshValues();
     void RefreshRows();
@@ -50,8 +63,10 @@ class RecordFilterPanel final
     std::array<PhantomCore::Visual2DNode *, ChoiceCount> choiceLabels_{};
     std::array<std::array<PhantomCore::Visual2DNode *, 3>, ChoiceCount> choices_{};
     std::array<PhantomCore::Visual2DNode *, ChoiceCount> choiceRules_{};
-    PhantomCore::Visual2DNode *strokeLabel_{}, *strokeRule_{};
-    std::array<PhantomCore::Visual2DNode *, StrokeItemCount> strokeTabs_{};
+    // The records' mode's options and, in the same order, their rows (ShowModeOptions); the row nodes are
+    // borrowed like the ones above.
+    std::vector<ModeOptionDefinition> modeOptions_;
+    std::vector<ModeOptionRow> modeOptionRows_;
     std::array<PhantomCore::Visual2DNode *, RecordFilterValueRowCount> switches_{}, rowLabels_{};
     std::array<PhantomCore::Visual2DNode *, FieldCount> fields_{};
     std::array<std::unique_ptr<PhantomCore::ITextInput>, FieldCount> inputs_;

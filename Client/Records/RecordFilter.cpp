@@ -1,6 +1,8 @@
 #include "RecordFilter.h"
 #include "RecordCondition.h"
 #include "Mode/PlayOptions.h"
+#include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <format>
@@ -54,8 +56,16 @@ namespace
             return "Minimum must not exceed maximum.";
         return std::nullopt;
     }
+    // "Max strokes must be within 1-4.": the definition's name with a capital first letter.
+    std::string ModeOptionRangeProblem(const ModeOptionDefinition &definition)
+    {
+        auto name = definition.problemName;
+        if (!name.empty())
+            name.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(name.front())));
+        return std::format("{} must be within {}-{}.", name, definition.minimum, definition.maximum);
+    }
 }
-std::optional<std::string> RecordFilter::Problem() const
+std::optional<std::string> RecordFilter::Problem(const std::span<const ModeOptionDefinition> definitions) const
 {
     for (auto problem : {RangeProblem(minimumJudgeLevel, maximumJudgeLevel, 1, 100, "JudgeLevel must be within 1-100."),
              RangeProblem(minimumAccelerate, maximumAccelerate, .5, 2, "Playback rate must be within 0.5-2.0x."),
@@ -66,16 +76,19 @@ std::optional<std::string> RecordFilter::Problem() const
     const bool knownUnit = !scrollUnit || *scrollUnit == PlayOptions::ScrollUnit::Multiplier ||
                            *scrollUnit == PlayOptions::ScrollUnit::Bpm;
     if (!knownUnit) return "Invalid scroll unit.";
-    const bool strokesInRange =
-        !maxStrokes || (*maxStrokes >= PlayOptions::MinimumStrokes && *maxStrokes <= PlayOptions::MaximumStrokes);
-    if (!strokesInRange) return "Max strokes must be within 1-4.";
-    auto condition = RecordCondition::Parse(ConditionText());
+    for (const auto &[key, value] : modeOptions.All())
+    {
+        const auto *definition = FindModeOption(definitions, key);
+        if (definition == nullptr) return "Unknown mode option filter: " + key;
+        if (!definition->Contains(value)) return ModeOptionRangeProblem(*definition);
+    }
+    auto condition = RecordCondition::Parse(ConditionText(), definitions);
     if (auto *problem = std::get_if<std::string>(&condition)) return std::move(*problem);
     return std::nullopt;
 }
-std::string RecordFilter::Query() const
+std::string RecordFilter::Query(const std::span<const ModeOptionDefinition> definitions) const
 {
-    if (auto problem = Problem()) throw std::invalid_argument(*problem);
+    if (auto problem = Problem(definitions)) throw std::invalid_argument(*problem);
     return ConditionText();
 }
 std::string RecordFilter::ConditionText() const
@@ -93,7 +106,8 @@ std::string RecordFilter::ConditionText() const
         if (flags[i]) add(std::string{names[i]} + (*flags[i] ? " = true" : " = false"));
     // The stored column holds 0 for x and 1 for BPM (PlayRecordStore).
     if (scrollUnit) add(*scrollUnit == PlayOptions::ScrollUnit::Bpm ? "ScrollUnit = 1" : "ScrollUnit = 0");
-    if (maxStrokes) add("MaxStrokes = " + std::to_string(*maxStrokes));
+    // Mode option keys are fields of the condition language too (RecordCondition).
+    for (const auto &[key, value] : modeOptions.All()) add(key + " = " + std::to_string(value));
     const auto range = [&](std::size_t row, const char *name, const std::optional<double> &minimum,
                            const std::optional<double> &maximum)
     {
@@ -128,7 +142,7 @@ bool RecordFilterDraft::ToggleRow(const std::size_t row) noexcept
     switchedOff[row] = !switchedOff[row];
     return true;
 }
-RecordFilterDraft FormatRecordFilter(const RecordFilter &filter)
+RecordFilterDraft FormatRecordFilter(const RecordFilter &filter, const std::span<const ModeOptionDefinition> definitions)
 {
     RecordFilterDraft draft;
     for (std::size_t i = 0; i < filter.flags.size(); ++i)
@@ -136,7 +150,12 @@ RecordFilterDraft FormatRecordFilter(const RecordFilter &filter)
     // The scroll unit choices are Any, x and BPM.
     const auto unitChoice = filter.scrollUnit == PlayOptions::ScrollUnit::Bpm ? 2 : 1;
     draft.choices[RecordFilterFlagCount] = filter.scrollUnit ? static_cast<std::size_t>(unitChoice) : 0;
-    draft.maxStrokes = filter.maxStrokes ? static_cast<std::size_t>(*filter.maxStrokes) : 0;
+    for (const auto &definition : definitions)
+    {
+        const auto value = filter.modeOptions.Find(definition.key);
+        if (value && definition.Contains(*value))
+            draft.modeOptions[definition.key] = static_cast<std::size_t>(*value - definition.minimum) + 1;
+    }
     draft.values = {Text(filter.minimumJudgeLevel), Text(filter.maximumJudgeLevel),
         Text(filter.minimumAccelerate), Text(filter.maximumAccelerate), Text(filter.minimumScrollSpeed), Text(filter.maximumScrollSpeed),
         Text(filter.minimumRandomProbability), Text(filter.maximumRandomProbability), Text(filter.randomSeed)};
@@ -144,7 +163,8 @@ RecordFilterDraft FormatRecordFilter(const RecordFilter &filter)
         draft.switchedOff[row] = filter.switchedOff[row] && draft.HasValue(row);
     return draft;
 }
-std::variant<RecordFilter, std::string> ParseRecordFilter(const RecordFilterDraft &draft)
+std::variant<RecordFilter, std::string> ParseRecordFilter(const RecordFilterDraft &draft,
+                                                          const std::span<const ModeOptionDefinition> definitions)
 {
     RecordFilter filter;
     for (std::size_t i = 0; i < filter.flags.size(); ++i)
@@ -156,7 +176,15 @@ std::variant<RecordFilter, std::string> ParseRecordFilter(const RecordFilterDraf
     if (draft.choices[RecordFilterFlagCount])
         filter.scrollUnit = draft.choices[RecordFilterFlagCount] == 2 ? PlayOptions::ScrollUnit::Bpm
                                                                       : PlayOptions::ScrollUnit::Multiplier;
-    if (draft.maxStrokes) filter.maxStrokes = static_cast<int>(draft.maxStrokes);
+    for (const auto &[key, tab] : draft.modeOptions)
+    {
+        if (tab == 0) continue;
+        const auto *definition = FindModeOption(definitions, key);
+        if (definition == nullptr) return "Invalid filter choice.";
+        // A tab past the last value stands for one value past the maximum, which Problem names.
+        const auto values = static_cast<std::size_t>(definition->maximum - definition->minimum) + 1;
+        filter.modeOptions.Set(key, definition->minimum + static_cast<int>(std::min(tab, values + 1)) - 1);
+    }
     // The value fields in order: the first that is not a number is the problem.
     const std::array<std::optional<double> *, 8> bounds{&filter.minimumJudgeLevel, &filter.maximumJudgeLevel,
         &filter.minimumAccelerate, &filter.maximumAccelerate, &filter.minimumScrollSpeed, &filter.maximumScrollSpeed,
@@ -172,6 +200,6 @@ std::variant<RecordFilter, std::string> ParseRecordFilter(const RecordFilterDraf
     filter.randomSeed = std::get<std::optional<std::uint64_t>>(seed);
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
         filter.switchedOff[row] = draft.switchedOff[row] && draft.HasValue(row);
-    if (auto problem = filter.Problem()) return std::move(*problem);
+    if (auto problem = filter.Problem(definitions)) return std::move(*problem);
     return filter;
 }
