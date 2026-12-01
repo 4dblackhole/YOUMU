@@ -2,6 +2,7 @@
 #include "SongFavorites.h"
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
+#include "Presentation/UiFonts.h"
 #include "Presentation/UiScrollbar.h"
 #include "Texts/TextCatalog.h"
 #include <optional>
@@ -10,7 +11,7 @@ class SongFavoriteTabs final
 {
   public:
     // skin: the game client's selection, which outlives every Scene and the views they own.
-    explicit SongFavoriteTabs(const SkinSetSelection &skin) noexcept : skin_(skin) {}
+    SongFavoriteTabs(const SkinSetSelection &skin, const UiFonts &fonts) noexcept : skin_(skin), fonts_(fonts) {}
     void Initialize(PhantomCore::Visual2DNode &parent, PhantomCore::ScreenVisual2DManager &visuals, TextCatalog &texts);
     void Shutdown() noexcept;
     void SetBounds(PhantomCore::Rect bounds);
@@ -33,6 +34,7 @@ class SongFavoriteTabs final
     void RevealSelected();
     void AddTab(std::uint64_t id, std::wstring name, bool selected, float &x);
     const SkinSetSelection &skin_; // The game client's; it outlives the tabs (see the constructor).
+    const UiFonts &fonts_;         // The same.
     TextCatalog *texts_{};
     PhantomCore::ScreenVisual2DManager *visuals_{};
     PhantomCore::Visual2DNode *root_{}, *viewport_{}, *content_{}, *manage_{};

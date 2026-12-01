@@ -71,7 +71,7 @@ void OsuImportPanel::Initialize(Visual2DCanvas &canvas, TextCatalog &texts)
     ApplyFlatStyle(*barFill_, AccentBlue);
     count_ = label("OsuImport.ProgressCount", 17);
     // The count uses the number face, italic extra bold like the other counts of the game.
-    const auto countFace = ui_fonts::Number(800);
+    const auto countFace = fonts_.Number(800);
     auto &countText = RequireComponent<TextVisualComponent>(*count_);
     countText.SetFont(countFace.font);
     countText.SetFontWeight(countFace.weight);

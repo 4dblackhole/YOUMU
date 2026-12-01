@@ -26,14 +26,14 @@ namespace
     constexpr float StatusTextWidth = 282, StatusLineHeight = 18;
 } // namespace
 
-OptionsPanel::OptionsPanel(TextCatalog &texts, OptionSettings &options, SkinSetSelection &skin,
+OptionsPanel::OptionsPanel(TextCatalog &texts, OptionSettings &options, SkinSetSelection &skin, const UiFonts &fonts,
                            ScreenVisual2DManager *visuals)
     // The categories see the panel only as OptionsContext, a private base converted here inside the class.
     : categories_{std::make_unique<OptionsGeneral>(static_cast<OptionsContext &>(*this)),
                   std::make_unique<OptionsDisplay>(static_cast<OptionsContext &>(*this)),
                   std::make_unique<OptionsAudio>(static_cast<OptionsContext &>(*this)),
                   std::make_unique<OptionsInput>(static_cast<OptionsContext &>(*this))},
-      texts_(texts), options_(options), skin_(skin), visuals_(visuals)
+      tooltip_(fonts), texts_(texts), options_(options), skin_(skin), fonts_(fonts), visuals_(visuals)
 {
 }
 
@@ -67,7 +67,7 @@ void OptionsPanel::CreateFrame()
     panelId_ = panel_->Id();
 
     // Header: title and close button above the scrolling body.
-    title_ = &CreateCaption(*panel_, {BodyLeft + 24, 21, 240, 30}, 26, 900, HeadingColor, "Options.Title");
+    title_ = &CreateCaption(fonts_, *panel_, {BodyLeft + 24, 21, 240, 30}, 26, 900, HeadingColor, "Options.Title");
     close_ = &CreateButton(*panel_, TopLeft({PanelWidth - 46, 18, 32, 32}, PanelHeight), L"", "Options.Close");
     SetColors(*close_, Transparent, ui_colors::Rgb(0x1F4C99, .08F), ui_colors::Rgb(0x1F4C99, .16F), Transparent);
     CreateIcon(*close_, {6, 6, 20, 20}, "Icons.x", ui_colors::theme::BrandText, "Icon");
@@ -90,7 +90,7 @@ void OptionsPanel::CreateFrame()
     ApplyIcon(*statusIcon_, "Icons.alert");
     icons_.emplace_back(statusIcon_, "Icons.alert");
     statusLabel_ = &CreateLabel(*footer_, {}, L"", "Options.Status");
-    StyleCaption(RequireComponent<TextVisualComponent>(*statusLabel_), 13, 400, ui_colors::theme::Danger);
+    StyleCaption(fonts_, RequireComponent<TextVisualComponent>(*statusLabel_), 13, 400, ui_colors::theme::Danger);
     footer_->SetVisible(false);
 }
 
@@ -432,14 +432,14 @@ void OptionsPanel::RefreshTexts()
     if (panel_ == nullptr)
         return;
     const OptionTextSet &text = Options(texts_);
-    SetCaption(*title_, std::wstring(text.title));
+    SetCaption(fonts_, *title_, std::wstring(text.title));
     constexpr std::array SectionTextKeys{"Options.sections.General", "Options.sections.Display",
                                          "Options.sections.Audio", "Options.sections.Input"};
     for (std::size_t i = 0; i < sections_.size(); ++i)
     {
         const std::wstring name(texts_.Get(SectionTextKeys[i]));
-        SetCaption(*sections_[i].headerLabel, name);
-        SetCaption(*sections_[i].railLabel, name);
+        SetCaption(fonts_, *sections_[i].headerLabel, name);
+        SetCaption(fonts_, *sections_[i].railLabel, name);
         tooltip_.Set(*sections_[i].railButton, {name});
     }
     tooltip_.Set(*close_, {L"", L"Esc"});
@@ -495,7 +495,7 @@ void OptionsPanel::RefreshStatus()
 {
     bool error = false;
     const auto value = WrapText(StatusText(error), 13, StatusTextWidth);
-    SetCaption(*statusLabel_, value);
+    SetCaption(fonts_, *statusLabel_, value);
     const auto colour = error ? ui_colors::theme::Danger : WarningColor;
     RequireComponent<TextVisualComponent>(*statusLabel_).SetTextColor(colour);
     SetPanelColor(*statusBar_, colour);

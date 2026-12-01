@@ -49,9 +49,9 @@ void GameplayProgressView::CacheLastNoteTime(const PlaySession &session)
 
 void GameplayProgressView::Initialize(ScreenVisual2DManager &visuals,
                                       const SkinSetSelection &skin,
+                                      const UiFonts &fonts,
                                       Visual2DNode &parent,
-                                      const PlaySession &session,
-                                      TextCatalog &texts)
+                                      const PlaySession &session)
 {
     CacheLastNoteTime(session);
     displayedSeconds_ = -1;
@@ -77,11 +77,11 @@ void GameplayProgressView::Initialize(ScreenVisual2DManager &visuals,
     fill_->SetZIndex(1);
     marker_ = &CreateSprite(*root_, {}, marker, "Progress.Marker");
     marker_->SetZIndex(2);
-    CreateTimeLabels(texts);
+    CreateTimeLabels(fonts);
     Update(RhythmTime::min());
 }
 
-void GameplayProgressView::CreateTimeLabels(TextCatalog &)
+void GameplayProgressView::CreateTimeLabels(const UiFonts &fonts)
 {
     const auto total = FormatSeconds(std::max(endTime_.count(), std::int64_t{}) / 1'000'000);
     labelWidth_ = std::max(40.0F, static_cast<float>(total.size()) * 7.0F);
@@ -91,7 +91,7 @@ void GameplayProgressView::CreateTimeLabels(TextCatalog &)
     {
         label->SetZIndex(3);
         auto &text = RequireComponent<TextVisualComponent>(*label);
-        auto face = ui_fonts::Number(800, false);
+        auto face = fonts.Number(800, false);
         text.SetFont(std::move(face.font));
         text.SetFontWeight(face.weight);
         text.SetFontSize(12.0F);

@@ -581,20 +581,23 @@ std::string GraphicsAdapterSetting(const GraphicsDeviceDiagnosticsConfig &graphi
     return "Default";
 }
 
-OptionSettings::OptionSettings(std::filesystem::path path) : path_(std::move(path)), values_(DefaultValues()) {}
+OptionSettings::OptionSettings(std::filesystem::path path, const BuiltInAssets &assets)
+    : assets_(assets), path_(std::move(path)), values_(DefaultValues())
+{
+}
 
 std::filesystem::path OptionSettings::SongsRoot() const
 {
     if (values_.songsPath.empty())
-        return UserSongsRoot();
+        return assets_.UserSongsRoot();
     return (values_.songsPath.is_absolute() ? values_.songsPath
-                                            : AssetExecutableDirectory() / values_.songsPath)
+                                            : assets_.ExecutableDirectory() / values_.songsPath)
         .lexically_normal();
 }
 
-std::filesystem::path OptionSettings::NextToExecutable()
+std::filesystem::path OptionSettings::NextToExecutable(const BuiltInAssets &assets)
 {
-    return AssetExecutableDirectory() / L"Option.ini";
+    return assets.ExecutableDirectory() / L"Option.ini";
 }
 
 bool OptionSettings::Load(std::string &error)

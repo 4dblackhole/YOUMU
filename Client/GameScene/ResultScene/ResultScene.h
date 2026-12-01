@@ -14,10 +14,10 @@ class IResultView;
 class ResultScene final : public PhantomCore::GameScene
 {
   public:
-    // skin: the game client's selection, which outlives every Scene. records: the game client's record writer,
+    // skin, fonts: the game client's, which outlive every Scene. records: the game client's record writer,
     // which also outlives every Scene; the save is queued there, so leaving this Scene never waits for it.
     ResultScene(std::unique_ptr<IPlayResult> result, PhantomCore::ScreenVisual2DManager &visuals,
-                TextCatalog &texts, const SkinSetSelection &skin, RecordWriter &records,
+                TextCatalog &texts, const SkinSetSelection &skin, const UiFonts &fonts, RecordWriter &records,
                 ResultViewContext context = {}, std::unique_ptr<IResultRetry> retry = {});
     ~ResultScene() override;
     void Initialize(const PhantomCore::EngineServices &services) override;
@@ -56,6 +56,7 @@ class ResultScene final : public PhantomCore::GameScene
     std::shared_ptr<const RecordSave> recordWrite_;
     PhantomCore::ScreenVisual2DManager &visuals_;
     TextCatalog &texts_;
+    const UiFonts &fonts_; // The game client's; it outlives every Scene.
     PhantomCore::ScreenCanvasHandle recordStatusCanvas_;
     PhantomCore::Visual2DNode *recordStatus_{};
     std::filesystem::path recordPath_;

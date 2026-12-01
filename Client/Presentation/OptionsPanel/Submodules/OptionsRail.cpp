@@ -40,7 +40,7 @@ void OptionsPanel::CreateRail()
         section.railIcon = &CreateIcon(*section.railButton, {20, (RailButtonHeight - RailIconSize) * 0.5F,
                                                              RailIconSize, RailIconSize},
                                        SectionIcons[i], RailIdleColor, "Icon");
-        section.railLabel = &CreateCaption(*section.railButton, {62, 0, RailExpandedWidth - 74, RailButtonHeight}, 15,
+        section.railLabel = &CreateCaption(fonts_, *section.railButton, {62, 0, RailExpandedWidth - 74, RailButtonHeight}, 15,
                                            800, ui_colors::White, "Label");
     }
     ApplyRailWidth();
@@ -92,7 +92,7 @@ void OptionsPanel::CreateSectionHeader(const std::size_t index)
     section.headerIcon = &CreateIcon(*content_, {ContentLeft, headerTop + 2, 22, 22}, SectionIcons[index],
                                      ui_colors::theme::Brand,
                                      std::string("Options.Section.") + SectionNames[index] + ".Icon");
-    section.headerLabel = &CreateCaption(*content_, {ContentLeft + 32, headerTop, FieldWidth - 32, SectionHeaderHeight},
+    section.headerLabel = &CreateCaption(fonts_, *content_, {ContentLeft + 32, headerTop, FieldWidth - 32, SectionHeaderHeight},
                                          20, 900, HeadingColor,
                                          std::string("Options.Section.") + SectionNames[index]);
 }

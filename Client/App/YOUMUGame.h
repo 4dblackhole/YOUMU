@@ -11,8 +11,10 @@
 #include "App/SkinSetSelection.h"
 #include "Diagnostics/LaunchDiagnostics.h"
 #include "Diagnostics/StressDriver.h"
+#include "YOUMUAssets.h"
 #include "Mode/Results/IPlayResult.h"
 #include "Presentation/PerformanceBand.h"
+#include "Presentation/UiFonts.h"
 #include "Presentation/VolumeOverlay.h"
 
 #include <cstdint>
@@ -28,9 +30,10 @@ class GameDiagnostics;
 class YOUMUGame final : public PhantomCore::SceneGameClient
 {
   public:
-    // diagnostics receives the engine's records and the one-second samples; it is owned by wWinMain and may
-    // be null (no records). launch carries the hidden switches that fail on purpose.
-    YOUMUGame(bool smokeTest, std::string initialSceneId, bool rhythmDebugMode = false,
+    // assets: the built-in assets wWinMain owns and installed before the game; they outlive it. diagnostics
+    // receives the engine's records and the one-second samples; it is owned by wWinMain and may be null (no
+    // records). launch carries the hidden switches that fail on purpose.
+    YOUMUGame(const BuiltInAssets &assets, bool smokeTest, std::string initialSceneId, bool rhythmDebugMode = false,
               GameDiagnostics *diagnostics = nullptr, DiagnosticsLaunchOptions launch = {});
 
     [[nodiscard]] PhantomCore::EngineConfig GetEngineConfig() const override;
@@ -58,6 +61,12 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     bool showPerformanceOverlay_{};
     bool rhythmDebugMode_{};
     std::string initialSceneId_;
+    // Borrowed from wWinMain, which declares it before the game and destroys it after Run returns.
+    const BuiltInAssets &assets_;
+    // One per process, owned here instead of a singleton: the UI faces, resolved once from the built-in assets.
+    // Declared before everything that borrows it (the performance band, the volume overlay); the Scenes and views
+    // that borrow it are destroyed in Shutdown, before any member.
+    const UiFonts fonts_;
     // One per process, owned here instead of a singleton: chart, song list and editor document loads. Declared
     // before everything that borrows it (song libraries, the stress driver); the Scenes that borrow it are
     // destroyed in Shutdown, before any member.

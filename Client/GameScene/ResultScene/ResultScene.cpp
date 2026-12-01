@@ -38,10 +38,11 @@ namespace
 
 ResultScene::ResultScene(std::unique_ptr<IPlayResult> result,
                          ScreenVisual2DManager &visuals, TextCatalog &texts, const SkinSetSelection &skin,
-                         RecordWriter &records, ResultViewContext context, std::unique_ptr<IResultRetry> retry)
+                         const UiFonts &fonts, RecordWriter &records, ResultViewContext context,
+                         std::unique_ptr<IResultRetry> retry)
     : result_(std::move(result)), retry_(std::move(retry)), records_(records), visuals_(visuals), texts_(texts),
-      recordAlert_(skin),
-      retryError_(visuals, skin)
+      fonts_(fonts), recordAlert_(skin, fonts),
+      retryError_(visuals, skin, fonts)
 {
     if (!result_)
         throw std::invalid_argument("Result Scene requires a play result.");
@@ -49,7 +50,7 @@ ResultScene::ResultScene(std::unique_ptr<IPlayResult> result,
     if (!recordPath_.empty())
         StartRecordWrite();
     context.canRetry = context.canRetry && static_cast<bool>(retry_);
-    view_ = CreateResultView(*result_, visuals, texts, skin, std::move(context));
+    view_ = CreateResultView(*result_, visuals, texts, skin, fonts, std::move(context));
 }
 ResultScene::~ResultScene() = default;
 void ResultScene::StartRecordWrite()
@@ -116,7 +117,7 @@ void ResultScene::UpdateRecordStatus()
     // Saved is green, a failed save red; the result itself stays on screen.
     text.SetTextColor(saving ? ui_colors::theme::Caption
                       : recordError_.empty() ? ui_colors::theme::Ok : ui_colors::theme::Danger);
-    text.SetFont(ui_fonts::Text(status));
+    text.SetFont(fonts_.Text(status));
     text.SetText(std::move(status));
 }
 void ResultScene::UpdateRecordAlert(const InputState &input)

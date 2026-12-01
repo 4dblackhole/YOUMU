@@ -21,10 +21,11 @@
 class GameplayPresenter final
 {
   public:
-    // skin: the game client's selection, which outlives every Scene and the views they own.
-    GameplayPresenter(PhantomCore::ScreenVisual2DManager &visuals,
-                      TextCatalog &texts, const SkinSetSelection &skin)
-        : screenVisuals_(visuals), texts_(texts), skin_(skin), judgementView_(skin), noteView_(skin)
+    // skin, fonts: the game client's, which outlive every Scene and the views they own.
+    GameplayPresenter(PhantomCore::ScreenVisual2DManager &visuals, TextCatalog &texts, const SkinSetSelection &skin,
+                      const UiFonts &fonts)
+        : screenVisuals_(visuals), texts_(texts), skin_(skin), fonts_(fonts), judgementView_(skin, fonts),
+          noteView_(skin, fonts)
     {
     }
     void Initialize(const PhantomCore::EngineServices &services,
@@ -103,6 +104,7 @@ class GameplayPresenter final
     PhantomCore::ScreenVisual2DManager &screenVisuals_;
     TextCatalog &texts_;
     const SkinSetSelection &skin_; // The game client's; it outlives the presenter (see the constructor).
+    const UiFonts &fonts_;         // The same.
     PhantomCore::ScreenCanvasHandle canvasHandle_;
     PhantomCore::Visual2DCanvas *canvas_{};
     const PlaySession *session_{};

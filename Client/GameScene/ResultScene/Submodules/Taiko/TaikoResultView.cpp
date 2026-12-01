@@ -26,8 +26,10 @@ namespace
 } // namespace
 
 TaikoResultView::TaikoResultView(const TaikoPlayResult &result, ScreenVisual2DManager &visuals,
-                                 TextCatalog &texts, const SkinSetSelection &skin, ResultViewContext context)
-    : result_(result), visuals_(visuals), texts_(texts), skin_(skin), context_(std::move(context))
+                                 TextCatalog &texts, const SkinSetSelection &skin, const UiFonts &fonts,
+                                 ResultViewContext context)
+    : result_(result), visuals_(visuals), texts_(texts), skin_(skin), fonts_(fonts), context_(std::move(context)),
+      tooltip_(fonts)
 {
 }
 TaikoResultView::~TaikoResultView()
@@ -90,7 +92,7 @@ void TaikoResultView::Initialize(const EngineServices &services)
 }
 Visual2DNode &TaikoResultView::Label(Visual2DNode &root, Rect designBounds, std::wstring text, TextStyle style)
 {
-    auto font = ui_fonts::Text(text);
+    auto font = fonts_.Text(text);
     auto &label = CreateLabel(root, Bounds(designBounds), std::move(text), "Result.Label");
     auto &component = *label.GetComponent<TextVisualComponent>();
     component.SetFont(std::move(font));
@@ -106,7 +108,7 @@ Visual2DNode &TaikoResultView::NumberLabel(Visual2DNode &root, Rect designBounds
 {
     auto &label = CreateLabel(root, Bounds(designBounds), std::move(text), "Result.Number");
     auto &component = *label.GetComponent<TextVisualComponent>();
-    auto face = ui_fonts::Number(style.weight, italic);
+    auto face = fonts_.Number(style.weight, italic);
     component.SetFont(std::move(face.font));
     component.SetFontSize(style.size);
     component.SetFontWeight(face.weight);
@@ -148,7 +150,7 @@ Visual2DNode &TaikoResultView::Button(Visual2DNode &root, Rect designBounds, std
                                "Result.ButtonIcon");
     glyph.GetComponent<SpriteVisualComponent>()->SetTint(textColor);
     const float textLeft = contentLeft + iconSize + gap;
-    auto font = ui_fonts::Text(title);
+    auto font = fonts_.Text(title);
     auto &caption = CreateLabel(button, {textLeft, 0, std::max(designBounds.width - textLeft, 1.0F), designBounds.height},
                                 std::move(title), "Result.ButtonText");
     auto &text = *caption.GetComponent<TextVisualComponent>();
