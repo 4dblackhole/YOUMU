@@ -53,6 +53,16 @@ class TaikoPlayResult final : public IPlayResult
     {
         return summary;
     }
+    // MAX..BAD, then the long-note OK, MISS and the empty-hit POOR.
+    std::vector<JudgementCount> JudgementCounts() const override
+    {
+        return {{"Judgements.MAX", judgements[0]}, {"Judgements.PERFECT", judgements[1]},
+                {"Judgements.GREAT", judgements[2]}, {"Judgements.GOOD", judgements[3]},
+                {"Judgements.BAD", judgements[4]}, {"Judgements.OK", okCount},
+                {"Judgements.MISS", judgements[5]}, {"Judgements.POOR", poorCount}};
+    }
+    // TaikoResultArchive's text (SaveTaikoResultDetail).
+    std::string SaveDetail() const override;
     PlayResultSummary summary;
     std::vector<TaikoNoteResult> notes;
     std::array<TaikoGroupResult, static_cast<std::size_t>(TaikoResultGroup::Count)> groups{};

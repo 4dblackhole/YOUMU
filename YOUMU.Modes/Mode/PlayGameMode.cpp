@@ -12,10 +12,6 @@ bool ModeLoadResult::Succeeded() const noexcept
     });
 }
 
-std::string IPlayGameMode::SaveResultDetail(const IPlayResult &) const
-{
-    return {};
-}
 std::unique_ptr<IPlayResult> IPlayGameMode::LoadResult(PlayResultSummary, std::string_view) const
 {
     throw std::runtime_error("This game mode keeps no result detail.");
