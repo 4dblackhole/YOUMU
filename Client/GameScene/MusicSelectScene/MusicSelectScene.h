@@ -92,7 +92,7 @@ class MusicSelectScene final : public PhantomCore::GameScene
     [[nodiscard]] bool PollPatternLoad(PhantomCore::SceneManager &scenes);
     [[nodiscard]] bool PollEditorLoad(PhantomCore::SceneManager &scenes);
     GameplayLaunchStore &launchRequest_; // The game client's (see the constructor).
-    SongSelectPurpose purpose_;
+    const SongSelectPurpose purpose_;
     // The game client's; the engine's Shutdown destroys the Scenes before its members, and no destructor here uses
     // them.
     OptionSettings &options_;
