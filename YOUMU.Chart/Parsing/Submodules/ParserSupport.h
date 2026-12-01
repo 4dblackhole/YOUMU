@@ -81,6 +81,7 @@
     return true;
 }
 
+// Only MusicalPositionParser still reads this bool form; remove it once that parser uses the optional one below.
 template <typename IntegerType>
 [[nodiscard]] inline bool ParseInteger(const std::string_view value,
                                        IntegerType &output) noexcept
@@ -89,23 +90,6 @@ template <typename IntegerType>
     const auto [end, error] =
         std::from_chars(trimmed.data(), trimmed.data() + trimmed.size(), output);
     return error == std::errc{} && end == trimmed.data() + trimmed.size();
-}
-
-[[nodiscard]] inline bool ParseDouble(const std::string_view value, double &output) noexcept
-{
-    try
-    {
-        const std::string owned(Trim(value));
-        char *end = nullptr;
-        output = std::strtod(owned.c_str(), &end);
-        // An embedded NUL is not the end of the supplied numeric field.
-        return end != owned.c_str() && end == owned.c_str() + owned.size();
-    }
-    catch (const std::exception &)
-    {
-        // Keep the failure-return contract if the temporary string cannot be allocated.
-        return false;
-    }
 }
 
 // The whole trimmed field as an integer of IntegerType; nothing when any of it is not part of the number or the
