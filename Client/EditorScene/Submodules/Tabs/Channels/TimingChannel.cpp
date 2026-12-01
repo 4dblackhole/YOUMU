@@ -128,14 +128,14 @@ void TimingChannel::DrawPanel(Rect body)
     const float half = (body.width - 8) * .5F;
     // Measure and beat leave room for the current-position button at the row's end.
     const float position = (body.width - 8 - 8 - PositionButtonWidth) * .5F;
-    Field({body.x, formTop, position, 32}, text.startMeasure.data(), form.measure);
+    Field({body.x, formTop, position, 32}, text.startMeasure, form.measure);
     const bool lengthOnly = !kind.HasBeat();
     if (!lengthOnly)
-        Field({body.x + position + 8, formTop, position, 32}, text.changePosition.data(), form.fraction);
+        Field({body.x + position + 8, formTop, position, 32}, text.changePosition, form.fraction);
     CursorPositionButton({body.x + (position + 8) * (lengthOnly ? 1.0F : 2.0F), formTop, PositionButtonWidth, 32},
                          form.measure, lengthOnly ? nullptr : &form.fraction);
     formTop += 54;
-    Field({body.x, formTop, half, 32}, kind.ValueCaption(texts_, text).data(), kind.Value(form));
+    Field({body.x, formTop, half, 32}, kind.ValueCaption(texts_, text), kind.Value(form));
     if (cut)
     {
         // The field may hold a half-typed value such as "-"; it then reads as no cut.
