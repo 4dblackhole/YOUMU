@@ -98,7 +98,7 @@ bool EditorView::SaveDocument()
     catch (const std::exception &error)
     {
         const auto path = state_.Document().SourcePath();
-        std::string detail = path.empty() ? std::string{} : Utf8(path.wstring()) + "\n";
+        const std::string detail = path.empty() ? std::string{} : Utf8(path.wstring()) + "\n";
         ShowFailure(AlertKind::Error, creating ? "Editor.createFailedTitle" : "Editor.saveFailedTitle",
                     creating ? "MusicSelect.createDifficultyError" : "Editor.saveFailedMessage", detail + error.what());
     }

@@ -22,7 +22,7 @@ namespace
 
     std::wstring KeyName(std::uint16_t key, const TextCatalog &catalog)
     {
-        UINT scan = MapVirtualKeyW(key, MAPVK_VK_TO_VSC_EX);
+        const UINT scan = MapVirtualKeyW(key, MAPVK_VK_TO_VSC_EX);
         LONG flags = static_cast<LONG>((scan & 0xff) << 16);
         if ((scan & 0xff00) != 0)
             flags |= 1 << 24;

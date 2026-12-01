@@ -247,7 +247,7 @@ ConvertedOsuChart ValidateConvertedOsuResult(std::string_view output, const std:
     chart.musicFile = ImportedPath(files.music, root);
     chart.patternFile = ImportedPath(files.pattern, root);
     chart.effectFile = ImportedPath(files.effects, root);
-    ChartParser parser;
+    const ChartParser parser;
     auto music = parser.ParseMusicFile(chart.musicFile);
     auto pattern = parser.ParsePatternFile(chart.patternFile);
     const auto effects = parser.ParseEffectFile(chart.effectFile);

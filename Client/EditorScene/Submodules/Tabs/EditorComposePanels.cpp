@@ -542,7 +542,7 @@ void EditorComposeTab::DrawCurveRow(Rect row)
         return curve.first == draft.curve && (curve.first != AutomationCurve::Expression || curve.second == draft.curveName);
     });
     const auto &text = Texts();
-    std::wstring name = current == curves.end() || current->first == AutomationCurve::Expression
+    const std::wstring name = current == curves.end() || current->first == AutomationCurve::Expression
                             ? Wide(draft.curveName)
                             : std::wstring(text.curves[static_cast<std::size_t>(current - curves.begin())]);
     const float buttonWidth = 84;

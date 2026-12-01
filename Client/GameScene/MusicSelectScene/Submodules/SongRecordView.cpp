@@ -361,7 +361,7 @@ std::optional<PlayRecord> SongRecordView::RecordAt(const NodeId hovered) const
 
 std::wstring SongRecordView::DescribeRecord(const PlayRecord &record) const
 {
-    std::wstring text = std::wstring(RankName(record.accuracy)) + L" · " + ScoreText(record.score) + L" · " +
+    const std::wstring text = std::wstring(RankName(record.accuracy)) + L" · " + ScoreText(record.score) + L" · " +
                         AccuracyText(record.accuracy) + L"\n" + std::wstring(texts_.Get(StatusKey(record))) +
                         OptionTokens(record);
     const auto played =
