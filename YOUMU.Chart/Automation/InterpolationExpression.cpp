@@ -6,20 +6,53 @@
 #include <cmath>
 #include <cstdlib>
 #include <stdexcept>
+#include <utility>
 
+std::string_view InterpolationFaultMessage(InterpolationFault fault) noexcept
+{
+switch (fault)
+{
+case InterpolationFault::BezierControlX:
+    return "Bezier control point X must be in [0,1].";
+case InterpolationFault::Unresolved:
+    return "Unresolved interpolation function.";
+case InterpolationFault::NonFinite:
+default:
+    return "Interpolation result must be finite.";
+}
+}
+namespace
+{
+[[noreturn]] void ThrowFault(InterpolationFault fault)
+{
+throw std::invalid_argument(std::string(InterpolationFaultMessage(fault)));
+}
+double ValueOrThrow(const InterpolationResult &result)
+{
+if (const auto *fault = std::get_if<InterpolationFault>(&result))
+    ThrowFault(*fault);
+return std::get<double>(result);
+}
+} // namespace
 void ResolveInterpolation(EffectCommand &command, const CompiledInterpolations &expressions)
+{
+if (const auto error = TryResolveInterpolation(command, expressions))
+    throw std::invalid_argument(error->message);
+}
+std::optional<EditError> TryResolveInterpolation(EffectCommand &command, const CompiledInterpolations &expressions)
 {
 command.interpolation.reset();
 if (const auto builtIn = BuiltInCurveNamed(command.curveName))
 {
     command.curve = *builtIn;
-    return;
+    return std::nullopt;
 }
 const auto definition = expressions.find(command.curveName);
 if (definition == expressions.end())
-    throw std::invalid_argument("Undefined interpolation function.");
+    return EditError{"Undefined interpolation function."};
 command.curve = AutomationCurve::Expression;
 command.interpolation = definition->second;
+return std::nullopt;
 }
 namespace
 {
@@ -32,10 +65,11 @@ return 3 * v * v * t * a + 3 * v * t * t * b + t * t * t;
 {
 return value < 0 || value > 1;
 }
-double Bezier(double u, double x1, double y1, double x2, double y2)
+// The eased value, or nullopt when a control point's X leaves [0,1].
+std::optional<double> Bezier(double u, double x1, double y1, double x2, double y2) noexcept
 {
 if (IsOutsideUnitInterval(x1) || IsOutsideUnitInterval(x2))
-    throw std::invalid_argument("Bezier control point X must be in [0,1].");
+    return std::nullopt;
 if (u <= 0 || u >= 1)
     return u;
 double low = 0, high = 1;
@@ -52,20 +86,33 @@ return Cubic((low + high) * .5, y1, y2);
 } // namespace
 InterpolationExpression::InterpolationExpression(std::string_view expression) : source_(expression)
 {
+if (const auto issue = Compile())
+    throw InterpolationSyntaxError(issue->message, issue->position);
+}
+std::variant<InterpolationExpression, InterpolationSyntaxIssue> InterpolationExpression::Parse(std::string_view expression)
+{
+InterpolationExpression parsed(Unparsed{}, expression);
+if (auto issue = parsed.Compile())
+    return std::move(*issue);
+return std::move(parsed);
+}
+std::optional<InterpolationSyntaxIssue> InterpolationExpression::Compile()
+{
 if (source_.empty() || source_.size() > 4096)
-    throw InterpolationSyntaxError("Interpolation expression is empty or too long.", 0);
+    return InterpolationSyntaxIssue{"Interpolation expression is empty or too long.", 0};
 // Parse errors report where the parser stopped, so an editor can point at it.
-try
-{
-    Sum();
+Sum();
+if (!Failed())
     Take(' ');
+if (!Failed() && cursor_ != source_.size())
+    Fail("Unexpected interpolation token.");
+return std::exchange(issue_, std::nullopt);
 }
-catch (const std::invalid_argument &error)
+void InterpolationExpression::Fail(std::string message)
 {
-    throw InterpolationSyntaxError(error.what(), cursor_);
-}
-if (cursor_ != source_.size())
-    throw InterpolationSyntaxError("Unexpected interpolation token.", cursor_);
+// The first issue stands; the parse unwinds without moving it.
+if (!issue_)
+    issue_ = InterpolationSyntaxIssue{std::move(message), cursor_};
 }
 bool InterpolationExpression::Take(char character)
 {
@@ -79,23 +126,28 @@ return true;
 void InterpolationExpression::Emit(Op op, double value)
 {
 if (code_.size() >= 256)
-    throw std::invalid_argument("Interpolation expression is too complex.");
+{
+    Fail("Interpolation expression is too complex.");
+    return;
+}
 code_.push_back({op, value});
 }
 void InterpolationExpression::Sum()
 {
 Product();
-for (;;)
+while (!Failed())
 {
     if (Take('+'))
     {
         Product();
-        Emit(Op::Add);
+        if (!Failed())
+            Emit(Op::Add);
     }
     else if (Take('-'))
     {
         Product();
-        Emit(Op::Subtract);
+        if (!Failed())
+            Emit(Op::Subtract);
     }
     else
         break;
@@ -104,17 +156,19 @@ for (;;)
 void InterpolationExpression::Product()
 {
 Unary();
-for (;;)
+while (!Failed())
 {
     if (Take('*'))
     {
         Unary();
-        Emit(Op::Multiply);
+        if (!Failed())
+            Emit(Op::Multiply);
     }
     else if (Take('/'))
     {
         Unary();
-        Emit(Op::Divide);
+        if (!Failed())
+            Emit(Op::Divide);
     }
     else
         break;
@@ -123,11 +177,15 @@ for (;;)
 void InterpolationExpression::Unary()
 {
 if (++depth_ > 64)
-    throw std::invalid_argument("Interpolation nesting is too deep.");
+{
+    Fail("Interpolation nesting is too deep.");
+    return;
+}
 if (Take('-'))
 {
     Unary();
-    Emit(Op::Negate);
+    if (!Failed())
+        Emit(Op::Negate);
 }
 else if (Take('+'))
     Unary();
@@ -138,10 +196,13 @@ else
 void InterpolationExpression::Power()
 {
 Primary();
+if (Failed())
+    return;
 if (Take('^'))
 {
     Unary();
-    Emit(Op::Power);
+    if (!Failed())
+        Emit(Op::Power);
 }
 }
 void InterpolationExpression::Primary()
@@ -149,8 +210,8 @@ void InterpolationExpression::Primary()
 if (Take('('))
 {
     Sum();
-    if (!Take(')'))
-        throw std::invalid_argument("Missing interpolation closing parenthesis.");
+    if (!Failed() && !Take(')'))
+        Fail("Missing interpolation closing parenthesis.");
     return;
 }
 if (cursor_ < source_.size() &&
@@ -159,7 +220,10 @@ if (cursor_ < source_.size() &&
     char *end{};
     const double value = std::strtod(source_.c_str() + cursor_, &end);
     if (end == source_.c_str() + cursor_ || !std::isfinite(value))
-        throw std::invalid_argument("Invalid interpolation number.");
+    {
+        Fail("Invalid interpolation number.");
+        return;
+    }
     cursor_ = static_cast<std::size_t>(end - source_.c_str());
     Emit(Op::Number, value);
     return;
@@ -180,17 +244,29 @@ else if (name == "Bezier" && Take('('))
     for (int i = 0; i < 5; ++i)
     {
         if (i && !Take(','))
-            throw std::invalid_argument("Bezier requires five arguments.");
+        {
+            Fail("Bezier requires five arguments.");
+            return;
+        }
         Sum();
+        if (Failed())
+            return;
     }
     if (!Take(')'))
-        throw std::invalid_argument("Bezier requires five arguments.");
+    {
+        Fail("Bezier requires five arguments.");
+        return;
+    }
     Emit(Op::Bezier);
 }
 else
-    throw std::invalid_argument("Unknown interpolation variable/function: " + name);
+    Fail("Unknown interpolation variable/function: " + name);
 }
 double InterpolationExpression::Evaluate(double progress, double from, double to) const
+{
+return ValueOrThrow(TryEvaluate(progress, from, to));
+}
+InterpolationResult InterpolationExpression::TryEvaluate(double progress, double from, double to) const noexcept
 {
 std::array<double, 256> stack{};
 std::size_t count{};
@@ -214,10 +290,15 @@ for (const auto instruction : code_)
         stack[count - 1] = -stack[count - 1];
         break;
     case Op::Bezier:
+    {
         count -= 4;
-        stack[count - 1] =
+        const auto eased =
             Bezier(stack[count - 1], stack[count], stack[count + 1], stack[count + 2], stack[count + 3]);
+        if (!eased)
+            return InterpolationFault::BezierControlX;
+        stack[count - 1] = *eased;
         break;
+    }
     default:
         const double right = stack[--count];
         double &left = stack[count - 1];
@@ -243,11 +324,15 @@ for (const auto instruction : code_)
         }
     }
     if (!count || !std::isfinite(stack[count - 1]))
-        throw std::invalid_argument("Interpolation result must be finite.");
+        return InterpolationFault::NonFinite;
 }
 return stack[0];
 }
 double EvaluateInterpolation(const EffectCommand &command, double progress)
+{
+return ValueOrThrow(TryEvaluateInterpolation(command, progress));
+}
+InterpolationResult TryEvaluateInterpolation(const EffectCommand &command, double progress) noexcept
 {
 return CurveFor(command.curve).Evaluate(command, std::clamp(progress, 0.0, 1.0));
 }

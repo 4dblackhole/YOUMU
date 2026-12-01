@@ -92,11 +92,12 @@ void TaikoEditorNoteInspector::Field(IEditorModeCanvas &canvas, IEditorContext &
 {
     static_cast<void>(catalog);
     canvas.TextField({x, y + 20, width, 32}, std::wstring(label), Wide(value),
-                     [this, &state, &value](const std::string &typed)
+                     [this, &state, &value](const std::string &typed) -> std::optional<std::string>
                      {
                          value = typed;
                          draftChanged_ = true;
                          state.RequestRebuild();
+                         return std::nullopt;
                      },
                      true);
 }

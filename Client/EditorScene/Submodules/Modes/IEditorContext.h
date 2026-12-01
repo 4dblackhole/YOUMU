@@ -1,8 +1,11 @@
 #pragma once
 #include "Editing/IEditorDocument.h"
 #include <array>
+#include <optional>
 #include <set>
 #include <span>
+#include <stdexcept>
+#include <string>
 
 // The Compose views, in view tab order: the realtime lane, the score rows and the read-only play Preview.
 enum class ComposeView
@@ -37,7 +40,22 @@ struct EditorScoreState
     static constexpr double MaximumRealtimeZoom = 4;
     static constexpr std::array<double, 9> SpacingLevels{.25, .35, .5, .7, 1, 1.4, 2, 2.8, 4};
     double realtimeZoom{.5};
+    // Why a typed beat division cannot be used, or nothing when the score can show it.
+    [[nodiscard]] static std::optional<std::string> CheckDivision(std::int64_t value)
+    {
+        if (value < 1 || value > 1024)
+            return "Division must be 1..1024.";
+        return std::nullopt;
+    }
 };
+
+// A context's edits reject by throwing std::invalid_argument, which the view shows in the status line. The
+// document reports the same rejection as an EditError value; this turns it into that exception.
+inline void ThrowIfRejected(std::optional<EditError> error)
+{
+    if (error)
+        throw std::invalid_argument(std::move(error->message));
+}
 
 // Modes can inspect the score and submit edits, but cannot access the worker,
 // launch request, other mode, or common view's internal rebuild flag.

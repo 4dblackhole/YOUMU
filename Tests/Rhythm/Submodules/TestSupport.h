@@ -21,6 +21,7 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -43,6 +44,19 @@ namespace tests
         {
             throw std::runtime_error(message);
         }
+    }
+
+    // ChartEditor returns a rejected edit as an EditError. These read it back as the exception the checks
+    // catch: std::invalid_argument for an edit, std::runtime_error for a refused save.
+    inline void RequireEdit(std::optional<EditError> error)
+    {
+        if (error)
+            throw std::invalid_argument(error->message);
+    }
+    inline void RequireSaved(std::optional<EditError> error)
+    {
+        if (error)
+            throw std::runtime_error(error->message);
     }
 
     class TemporaryDirectory final

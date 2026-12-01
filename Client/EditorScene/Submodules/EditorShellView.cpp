@@ -112,7 +112,14 @@ void EditorView::DrawTimeInput(Rect rect)
         return;
     }
     InputField(rect, std::wstring(Texts().currentTime), std::format(L"{:g}", state_.TimeMilliseconds()),
-               [this](const std::string &typed) { state_.Seek(Number(typed)); }, true, false);
+               [this](const std::string &typed) -> std::optional<std::string> {
+                   const auto milliseconds = ParseNumber(typed);
+                   if (const auto *rejected = std::get_if<std::string>(&milliseconds))
+                       return *rejected;
+                   state_.Seek(std::get<double>(milliseconds));
+                   return std::nullopt;
+               },
+               true, false);
 }
 
 void EditorView::DrawPlaybackRateControl(float x)

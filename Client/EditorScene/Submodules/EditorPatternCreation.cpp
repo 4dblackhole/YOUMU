@@ -26,22 +26,23 @@ namespace
             return false;
         return std::ranges::none_of(name, [](unsigned char c) { return c < 32; });
     }
-    fs::path DifficultyName(std::string_view name)
+    std::variant<fs::path, CreationFailure> DifficultyName(std::string_view name)
     {
         if (!IsFilenameComponent(name))
-            throw Error(Failure::InvalidName, "Difficulty name must be one valid filename component.");
-        const auto path = fs::path(std::u8string(reinterpret_cast<const char8_t *>(name.data()), name.size()));
+            return CreationFailure{Failure::InvalidName, "Difficulty name must be one valid filename component."};
+        auto path = fs::path(std::u8string(reinterpret_cast<const char8_t *>(name.data()), name.size()));
         const bool dotPath = path == L"." || path == L"..";
         if (path.has_root_path() || path != path.filename() || dotPath)
-            throw Error(Failure::InvalidName, "Difficulty name must not be a path.");
+            return CreationFailure{Failure::InvalidName, "Difficulty name must not be a path."};
         return path;
     }
     // Chart/<first maker - difficulty name>/ of the song folder that holds the YMM.
-    fs::path ChartSetFolder(const fs::path &music, const PatternDocument &metadata)
+    std::variant<fs::path, CreationFailure> ChartSetFolder(const fs::path &music, const PatternDocument &metadata)
     {
         const auto song = SongLayout::SongFolderOfMusic(music);
         if (song.empty())
-            throw Error(Failure::InvalidMetadata, "The selected song's YMM is not in a song folder's Music folder.");
+            return CreationFailure{Failure::InvalidMetadata,
+                                   "The selected song's YMM is not in a song folder's Music folder."};
         const std::string_view maker = metadata.makers.empty() ? std::string_view{} : metadata.makers.front();
         return song / SongLayout::ChartFolder / SongLayout::FolderName(maker, metadata.name);
     }
@@ -124,12 +125,26 @@ namespace
 SongCatalogPattern Create(const fs::path &songsRoot, const SongCatalogEntry &song,
                                  const PatternDocument &metadata)
 {
+    auto created = TryCreate(songsRoot, song, metadata);
+    if (auto *failure = std::get_if<CreationFailure>(&created))
+        throw Error(std::move(*failure));
+    return std::get<SongCatalogPattern>(std::move(created));
+}
+std::variant<SongCatalogPattern, CreationFailure> TryCreate(const fs::path &songsRoot, const SongCatalogEntry &song,
+                                                            const PatternDocument &metadata)
+{
     const auto root = fs::absolute(songsRoot).lexically_normal();
     const auto music = fs::absolute(song.metadataPath).lexically_normal();
-    const auto name = DifficultyName(metadata.name);
+    auto difficulty = DifficultyName(metadata.name);
+    if (auto *failure = std::get_if<CreationFailure>(&difficulty))
+        return std::move(*failure);
+    const auto name = std::get<fs::path>(std::move(difficulty));
     if (!Within(music, root) || !ChartParser{}.ParseMusicFile(music).Succeeded())
-        throw Error(Failure::InvalidMetadata, "The selected song's YMM is unavailable.");
-    const auto folder = ChartSetFolder(music, metadata);
+        return CreationFailure{Failure::InvalidMetadata, "The selected song's YMM is unavailable."};
+    auto chartSet = ChartSetFolder(music, metadata);
+    if (auto *failure = std::get_if<CreationFailure>(&chartSet))
+        return std::move(*failure);
+    const auto folder = std::get<fs::path>(std::move(chartSet));
     const auto filename = music.stem().wstring() + L" [" + name.wstring() + L"]";
     PatternDocument pattern;
     pattern.sourcePath = folder / (filename + L".ymp");
@@ -153,14 +168,16 @@ SongCatalogPattern Create(const fs::path &songsRoot, const SongCatalogEntry &son
     const auto effectText = ChartEditor::WriteEffects(effects);
     const auto parsed = ChartParser{}.ParsePattern(patternText, pattern.sourcePath);
     if (!parsed.Succeeded() || ChartEditor::WritePattern(parsed.document) != patternText)
-        throw Error(Failure::InvalidMetadata, "Metadata must round-trip through the YMP format.");
-    // Validate the same timing/automation invariants used when opening the editor.
-    static_cast<void>(ChartEditor(pattern, effects));
+        return CreationFailure{Failure::InvalidMetadata, "Metadata must round-trip through the YMP format."};
+    // Validate the same timing/automation invariants used when opening the editor. The draft met them on
+    // every edit, so this stops nothing in practice; its alert matches the one an exception here opened.
+    if (auto opened = ChartEditor::TryCreate(pattern, effects); auto *error = std::get_if<EditError>(&opened))
+        return CreationFailure{Failure::InvalidMetadata, std::move(error->message)};
     SongCatalogPattern result{pattern.sourcePath, effects.sourcePath, pattern};
     CreationRollback rollback{folder, pattern.sourcePath};
     fs::create_directories(folder.parent_path());
     if (!fs::create_directory(folder))
-        throw Error(Failure::ExistingFolder, "The chart set folder already exists.");
+        return CreationFailure{Failure::ExistingFolder, "The chart set folder already exists."};
     rollback.FolderCreated();
     WriteNewFile(pattern.sourcePath, patternText);
     rollback.PatternWritten();

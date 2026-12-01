@@ -203,11 +203,11 @@ Mode: Taiko
         const auto id = pattern.notes[2].sourceOrder;
         Require(editor.FindNote(id) && !editor.FindNote(id)->head.positionActive,
                 "An inactive source node must retain its stable ID and historical timestamp.");
-        editor.AddNote({0, {7, 8}}, 1);
-        editor.ReplaceTiming({});
+        RequireEdit(editor.AddNote({0, {7, 8}}, 1));
+        RequireEdit(editor.ReplaceTiming({}));
         Require(std::ranges::all_of(editor.Notes(), &CompiledPatternNote::positionActive),
                 "Removing the delay must restore source nodes and editor time indices.");
-        editor.ReplaceTiming(pattern.timing);
+        RequireEdit(editor.ReplaceTiming(pattern.timing));
         Require(!editor.FindNote(id)->head.positionActive,
                 "Timing replacement must rebuild visibility without replacing source ownership.");
 
@@ -512,7 +512,7 @@ Version: 1
         ChartEditor editor(pattern);
         auto renamed = editor.Pattern();
         renamed.romanizedName = "Changed";
-        editor.Replace(renamed, editor.Effects());
+        RequireEdit(editor.Replace(renamed, editor.Effects()));
         Require(editor.Dirty() && editor.Pattern().romanizedName == "Changed", "A romanized line edit is a document change.");
         editor.Undo();
         Require(editor.Pattern().romanizedName == "Soflan(^^)" && editor.Pattern().romanizedMaker == "Konpaku Sariel",
