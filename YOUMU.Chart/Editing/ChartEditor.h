@@ -37,8 +37,9 @@ class ChartEditor final : public IEditorDocument
     }
     [[nodiscard]] const std::vector<CompiledPatternNote> &Notes() const override;
     const std::vector<TimingDirective> &Timing() const override;
-    std::vector<CompiledPatternNote> NotesInMeasures(std::int64_t begin, std::int64_t end) const override;
-    std::vector<CompiledPatternNote> NotesInTimeRange(RhythmTime begin, RhythmTime end) const override;
+    void NotesInMeasures(std::int64_t begin, std::int64_t end,
+                         std::vector<const CompiledPatternNote *> &notes) const override;
+    void NotesInTimeRange(RhythmTime begin, RhythmTime end, std::vector<const CompiledPatternNote *> &notes) const override;
     std::pair<RhythmTime, RhythmTime> NoteTimeRange() const override;
     std::uint64_t AudioSourceRevision() const noexcept override { return audioSourceRevision_; }
     double EffectValueAt(EffectCommandType, MusicalPosition, double fallback = 1) const override;
@@ -125,7 +126,8 @@ class ChartEditor final : public IEditorDocument
     std::vector<std::size_t> ReplacedNoteIds(std::span<const std::size_t>) const;
     std::map<std::size_t, std::size_t> BuildLongPartners(
         std::span<const std::size_t> excluded = {}, std::span<const CompiledPatternNote> replacements = {}) const;
-    std::vector<CompiledPatternNote> IncludeLongNotePartners(std::map<std::size_t, const CompiledPatternNote *>) const;
+    // Adds the partners of the notes found so far, then sorts them in (timing, source ID) order without repeats.
+    void IncludeLongNotePartners(std::vector<const CompiledPatternNote *> &notes) const;
     void EnsureLongIntervalIndices() const;
     using NoteKey = std::pair<MusicalPosition, std::size_t>;
     using TimeKey = std::pair<RhythmTime, std::size_t>;

@@ -43,7 +43,7 @@ namespace tests
         }
         ChartEditor editor(pattern);
         const auto query = [&]
-        { return editor.NotesInTimeRange(RhythmTime{1'000'000}, RhythmTime{1'100'000}); };
+        { return NotesInTimeRange(editor, RhythmTime{1'000'000}, RhythmTime{1'100'000}); };
         Require(query().size() == 2, "A viewport between both endpoints must retain its long note.");
         editor.DeleteNote(1);
         Require(query().empty(), "Deleting through a tail must invalidate the interval projection.");
@@ -52,10 +52,10 @@ namespace tests
         auto head = selected->head.note;
         head.position = {0, {}};
         RequireEdit(editor.UpdateNote(2, head, MusicalPosition{1, {1, 2}}));
-        Require(query().size() == 2 && query().front().note.sourceOrder == 2,
+        Require(query().size() == 2 && query().front()->note.sourceOrder == 2,
                 "Moving a long note into the viewport must refresh its interval without changing its ID.");
         RequireEdit(editor.ReplaceTiming({{{0, {}}, TimingDirectiveType::Bpm, 240}}));
-        Require(editor.NotesInTimeRange(RhythmTime{1'600'000}, RhythmTime{1'700'000}).empty(),
+        Require(NotesInTimeRange(editor, RhythmTime{1'600'000}, RhythmTime{1'700'000}).empty(),
                 "Tempo edits must invalidate cached interval endpoints.");
     }
 

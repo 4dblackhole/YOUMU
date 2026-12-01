@@ -69,8 +69,9 @@ void EditorComposeTab::DrawToolRow()
         Label(r, caption, {14, on ? theme::BrandText : theme::Caption, TextAlignment::Leading, 800});
         if (on)
             Box({r.x, r.y + r.height - 3, r.width, 3}, theme::Brand);
-        Control(r, [this, view] {
-            view == ComposeView::Preview ? state_.SetPreview() : state_.SetRealtime(view == ComposeView::Realtime);
+        Control(r, [view](const EditorActionContext &context) {
+            view == ComposeView::Preview ? context.state.SetPreview()
+                                         : context.state.SetRealtime(view == ComposeView::Realtime);
         });
         x += w + layout::ViewTabGap;
     }
@@ -88,7 +89,7 @@ void EditorComposeTab::DrawLineBreakToggle()
     // --- starts a new score row at the cursor's measure; lit while that measure already starts one.
     const float middle = layout::BodyTop + layout::ToolRowHeight * .5F;
     Button({layout::LineBreakLeft, middle - 16, layout::LineBreakWidth, 32},
-           L"---  " + std::wstring(texts_.Get("Editor.lineBreak")), [this] { state_.ToggleSystemBreak(); },
+           L"---  " + std::wstring(texts_.Get("Editor.lineBreak")), [](const EditorActionContext &context) { context.state.ToggleSystemBreak(); },
            state_.HasSystemBreakAtCursor());
 }
 
@@ -111,7 +112,7 @@ void EditorComposeTab::DrawBeatControl()
     const Rect input{x + 16, middle - 16, 84, 32};
     const bool custom = state_.Score().division > 16;
     InputField(input, std::wstring(Texts().beatDivisionDialog), custom ? std::to_wstring(state_.Score().division) : L"",
-               [this](const std::string &typed) -> std::optional<std::string> {
+               [](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
                    if (typed.empty())
                        return std::nullopt;
                    const auto division = ParseInteger(typed);
@@ -119,7 +120,7 @@ void EditorComposeTab::DrawBeatControl()
                        return *rejected;
                    if (auto refused = EditorScoreState::CheckDivision(std::get<std::int64_t>(division)))
                        return refused;
-                   state_.SetDivision(std::get<std::int64_t>(division));
+                   context.state.SetDivision(std::get<std::int64_t>(division));
                    return std::nullopt;
                },
                true, false);
@@ -154,7 +155,9 @@ void EditorComposeTab::DrawHeads()
         Box({0, laneTop, 4, laneHeight}, theme::Sun);
     Icon({9, laneTop + (laneHeight - 18) * .5F, 18, 18}, L"music", White);
     // The icon column and the caption row open the Notes panel; the spacing controls below keep their own clicks.
-    const auto toggleNotes = [this, notesOpen] { notesOpen ? state_.ClosePanel() : state_.OpenPanel(Channel::Notes); };
+    const auto toggleNotes = [notesOpen](const EditorActionContext &context) {
+        notesOpen ? context.state.ClosePanel() : context.state.OpenPanel(Channel::Notes);
+    };
     Control(button, toggleNotes);
     Control({layout::HeadButtonWidth, laneTop, layout::HeadWidth - layout::HeadButtonWidth, 40}, toggleNotes);
     const float left = layout::HeadButtonWidth + 8, right = layout::HeadWidth - 10;
@@ -169,8 +172,8 @@ void EditorComposeTab::DrawHeads()
     Label(wider, L"+", {16, White, TextAlignment::Center, 800});
     Label({narrower.x + 30, controlTop, wider.x - narrower.x - 30, 28},
           std::format(L"{}%", std::lround(state_.Score().realtimeZoom * 100)), {16, White, TextAlignment::Center, 800, true});
-    Control(narrower, [this] { StepSpacing(-1); });
-    Control(wider, [this] { StepSpacing(1); });
+    Control(narrower, [](const EditorActionContext &context) { StepSpacing(context.state, -1); });
+    Control(wider, [](const EditorActionContext &context) { StepSpacing(context.state, 1); });
 
     // The lane's head (Notes) is drawn above with its spacing controls; the other channels follow in order.
     const auto cursor = HeadPosition();
@@ -178,10 +181,10 @@ void EditorComposeTab::DrawHeads()
         channel->DrawHead(cursor);
 }
 
-void EditorComposeTab::StepSpacing(int direction)
+void EditorComposeTab::StepSpacing(EditorWorkspace &state, int direction)
 {
     const auto &levels = EditorScoreState::SpacingLevels;
-    const double current = state_.Score().realtimeZoom;
+    const double current = state.Score().realtimeZoom;
     // Move to the next listed level beyond the current spacing.
     auto next = direction > 0 ? std::ranges::upper_bound(levels, current + 1e-9)
                               : std::ranges::lower_bound(levels, current - 1e-9);
@@ -193,7 +196,7 @@ void EditorComposeTab::StepSpacing(int direction)
     }
     if (next == levels.end())
         return;
-    state_.SetRealtimeZoom(*next);
+    state.SetRealtimeZoom(*next);
 }
 
 void EditorComposeTab::DrawRuler()
@@ -247,9 +250,9 @@ void EditorComposeTab::DrawRuler()
                 Label({x + 5, ruler.y + 2, 60, 16}, std::to_wstring(m + 1), {13, theme::Brand, TextAlignment::Leading, 800, true});
         }
     }
-    Control(ruler, [this, axis] {
-        if (const auto &pointer = view_.LastPointer())
-            state_.Seek(axis.TimeAt(pointer->x).count() / 1000.0);
+    Control(ruler, [axis](const EditorActionContext &context) {
+        if (const auto &pointer = context.view.LastPointer())
+            context.state.Seek(axis.TimeAt(pointer->x).count() / 1000.0);
     });
 }
 
@@ -264,7 +267,7 @@ void EditorComposeTab::DrawPanelHeader(std::wstring title)
           {16, theme::Ink, TextAlignment::Leading, 900});
     const Rect close{frame_.width - 44, layout::TrackTop + 8, 32, 32};
     Icon({close.x + 7, close.y + 7, 18, 18}, L"x", theme::InkSoft);
-    Control(close, [this] { state_.ClosePanel(); });
+    Control(close, [](const EditorActionContext &context) { context.state.ClosePanel(); });
 }
 
 void EditorComposeTab::DrawPanel()
@@ -289,7 +292,7 @@ void EditorComposeTab::Wheel(int direction, std::optional<Point> point, bool con
         state_.listOffset = static_cast<std::size_t>(
             std::max<std::int64_t>(0, static_cast<std::int64_t>(state_.listOffset) + direction));
     else if (control && state_.Score().View() == ComposeView::Realtime)
-        StepSpacing(-direction);
+        StepSpacing(state_, -direction);
     else
         state_.Mode().ScrollScore(state_, direction);
 }
