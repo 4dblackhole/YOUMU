@@ -145,7 +145,7 @@ EngineConfig YOUMUGame::GetEngineConfig() const
     // The mixer buffer is chosen in the options and only read here, at start.
     config.audio.dspBufferLength = optionSettings_.Values().dspBufferLength;
     // Restore the named device after enumeration instead of trusting a stale index.
-    config.audio.driverIndex = -1;
+    config.audio.driverIndex.reset();
     config.audio.fallBackToWasapi = true;
     config.audio.allowNoSoundFallback = true;
     config.showWindow = !smokeTest_;
