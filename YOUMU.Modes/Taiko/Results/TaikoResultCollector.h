@@ -33,6 +33,16 @@ class TaikoResultCollector final : public IPlayResultCollector
         CountedBad,
         Poor,
     };
+    // What the collector has seen of one registered note, reset with the judgements.
+    struct NoteTally
+    {
+        bool comboEligible{true};
+        // A note missed while left at an early BAD settles as a BAD.
+        bool settlesAsBad{};
+        // The note took a POOR press (counted once, unless a BAD came first).
+        bool poorCounted{};
+        NoteFault fault{NoteFault::None};
+    };
     void ConsumeEvent(const NoteEvent &event, bool keyPressed);
     void FinalizeNote(const NoteAccuracy &accuracy, bool retired = false);
     void CountOnceAtSettle(const NoteAccuracy &accuracy, std::size_t index, bool retired);
@@ -41,12 +51,7 @@ class TaikoResultCollector final : public IPlayResultCollector
     void Summarize();
     std::unique_ptr<TaikoPlayResult> result_;
     std::unordered_map<NoteId, std::size_t> noteIndices_;
-    std::vector<bool> comboEligible_;
-    // Notes missed while left at an early BAD settle as a BAD.
-    std::vector<bool> settlesAsBad_;
-    // The note took a POOR press (counted once, unless a BAD came first).
-    std::vector<bool> poorCounted_;
-    std::vector<NoteFault> noteFaults_;
+    std::vector<NoteTally> tallies_; // Indexed like result_->notes.
     std::size_t combo_{};
     RhythmDuration timingErrorSum_{}; // Running sum of result_->timingErrors.
 };
