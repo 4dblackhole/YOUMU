@@ -43,23 +43,23 @@ void MusicChannel::DrawPanel(Rect body)
     const auto offset = state_.Document().Pattern().patternOffsetMilliseconds;
     Label({body.x, body.y, 60, 32}, std::wstring(texts_.Get("Editor.offset")), {13, theme::InkSoft, TextAlignment::Leading, 700});
     const Rect minus{body.x + 64, body.y, 40, 32}, value{body.x + 108, body.y, 92, 32}, plus{body.x + 204, body.y, 40, 32};
-    Button(minus, std::wstring(texts_.Get("Editor.offsetDecrease")), [this] {
-        state_.SetPatternOffset(state_.Document().Pattern().patternOffsetMilliseconds - 1);
+    Button(minus, std::wstring(texts_.Get("Editor.offsetDecrease")), [](const EditorActionContext &context) {
+        context.state.SetPatternOffset(context.state.Document().Pattern().patternOffsetMilliseconds - 1);
     });
     InputField(value, std::wstring(Texts().offsetMilliseconds), std::format(L"{:g}", offset),
-               [this](const std::string &typed) -> std::optional<std::string> {
+               [](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
                    const auto milliseconds = ParseNumber(typed);
                    if (const auto *rejected = std::get_if<std::string>(&milliseconds))
                        return *rejected;
-                   state_.SetPatternOffset(std::get<double>(milliseconds));
+                   context.state.SetPatternOffset(std::get<double>(milliseconds));
                    return std::nullopt;
                },
                true, false);
-    Button(plus, std::wstring(texts_.Get("Editor.offsetIncrease")), [this] {
-        state_.SetPatternOffset(state_.Document().Pattern().patternOffsetMilliseconds + 1);
+    Button(plus, std::wstring(texts_.Get("Editor.offsetIncrease")), [](const EditorActionContext &context) {
+        context.state.SetPatternOffset(context.state.Document().Pattern().patternOffsetMilliseconds + 1);
     });
     DrawSwitch({body.x, body.y + 48, body.width, 32}, std::wstring(texts_.Get("Editor.metronome")),
-               state_.Metronome().Enabled(), [this] { state_.ToggleMetronome(); });
+               state_.Metronome().Enabled(), [](const EditorActionContext &context) { context.state.ToggleMetronome(); });
     Button({body.x, body.y + 96, 96, 32}, std::wstring(texts_.Get("Editor.tabs.1")),
-           [this] { state_.SelectTab(EditorTab::Audio); });
+           [](const EditorActionContext &context) { context.state.SelectTab(EditorTab::Audio); });
 }

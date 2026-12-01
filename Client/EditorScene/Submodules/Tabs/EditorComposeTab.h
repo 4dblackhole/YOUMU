@@ -41,7 +41,8 @@ class EditorComposeTab final : public EditorTabBase
     void DrawRuler();
     void DrawPanelHeader(std::wstring title);
     void DrawPanel();
-    void StepSpacing(int direction);
+    // Steps the realtime spacing; the spacing buttons run it with their context's workspace.
+    static void StepSpacing(EditorWorkspace &state, int direction);
     // The cursor's position at 1/1024-note steps, for the head values.
     [[nodiscard]] MusicalPosition HeadPosition() const;
 

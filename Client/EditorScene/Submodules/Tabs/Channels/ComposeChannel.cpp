@@ -32,7 +32,7 @@ void ComposeChannel::DrawHead(MusicalPosition cursor)
     Icon({9, top + (h - 18) * .5F, 18, 18}, icon_, open ? White : theme::Brand);
     // The whole head row, icon and caption alike, opens or closes the channel's panel.
     Control({0, top, layout::HeadWidth, h},
-            [this, open] { open ? state_.ClosePanel() : state_.OpenPanel(channel_); });
+            [channel = channel_, open](const EditorActionContext &context) { open ? context.state.ClosePanel() : context.state.OpenPanel(channel); });
     Label({layout::HeadButtonWidth + 8, top, layout::HeadWidth - layout::HeadButtonWidth - 70, h},
           std::move(name), {13, theme::Ink, TextAlignment::Leading, 700});
     Label({layout::HeadWidth - 70, top, 60, h}, std::move(value), {14, theme::Brand, TextAlignment::Trailing, 800, true});
@@ -107,7 +107,7 @@ void ComposeChannel::DrawListHeader(Rect body, std::span<const std::pair<std::ws
 }
 
 void ComposeChannel::DrawListRow(Rect row, std::span<const std::pair<std::wstring, float>> cells, bool selected,
-                                 bool primary, std::function<void()> select, Color color)
+                                 bool primary, EditorAction select, Color color)
 {
     if (selected)
     {
@@ -124,8 +124,8 @@ void ComposeChannel::DrawListRow(Rect row, std::span<const std::pair<std::wstrin
     Control(row, std::move(select));
 }
 
-float ComposeChannel::DrawPanelActions(Rect body, std::size_t selected, std::function<void()> remove,
-                                       std::function<void()> add, std::function<void()> apply)
+float ComposeChannel::DrawPanelActions(Rect body, std::size_t selected, EditorAction remove, EditorAction add,
+                                       EditorAction apply)
 {
     const float y = body.y + body.height - ActionHeight;
     Box({body.x - 20, y - 10, body.width + 40, 1}, theme::Rule);
@@ -151,12 +151,12 @@ float ComposeChannel::DrawPanelActions(Rect body, std::size_t selected, std::fun
 }
 
 void ComposeChannel::Segmented(Rect row, std::span<const std::wstring> options, std::size_t selected,
-                               std::function<void(std::size_t)> choose)
+                               std::function<void(const EditorActionContext &, std::size_t)> choose)
 {
     const float gap = 4, w = (row.width - gap * static_cast<float>(options.size() - 1)) / static_cast<float>(options.size());
     for (std::size_t i = 0; i < options.size(); ++i)
         Button({row.x + (w + gap) * static_cast<float>(i), row.y, w, row.height}, options[i],
-               [choose, i] { choose(i); }, i == selected);
+               [choose, i](const EditorActionContext &context) { choose(context, i); }, i == selected);
 }
 
 void ComposeChannel::CursorPositionButton(Rect r, std::string &measure, std::string *fraction)
@@ -168,11 +168,11 @@ void ComposeChannel::CursorPositionButton(Rect r, std::string &measure, std::str
     Box({r.x + r.width - 1, r.y, 1, r.height}, theme::RuleStrong);
     Icon({r.x + (r.width - 16) * .5F, r.y + (r.height - 16) * .5F, 16, 16}, L"clock", theme::Brand);
     // The fields are drafts in the workspace forms, which outlive this frame's callbacks.
-    Control(r, [this, &measure, fraction] {
-        const auto position = state_.CursorGridPosition();
+    Control(r, [&measure, fraction](const EditorActionContext &context) {
+        const auto position = context.state.CursorGridPosition();
         measure = std::to_string(position.measure + 1);
         if (fraction)
             *fraction = Fraction(position.fraction);
-        state_.RequestRebuild();
+        context.state.RequestRebuild();
     });
 }

@@ -99,7 +99,7 @@ bool EditorView::Update(const UpdateContext &context)
                 Build();
             return leave;
         }
-        if (auto rejected = fields_.Update())
+        if (auto rejected = fields_.Update(ActionContext()))
             state_.SetStatus(*rejected);
         const auto menu = UpdateMenu(input);
         if (menu.action)
@@ -200,7 +200,7 @@ void EditorView::UpdatePointer(const UpdateContext &context)
         if (control != controls.rend())
         {
             auto action = control->click;
-            action();
+            action(ActionContext());
         }
         return;
     }
@@ -211,7 +211,7 @@ void EditorView::UpdatePointer(const UpdateContext &context)
         return;
     const bool doubleClick = IsDoubleClick(input, *point);
     if (std::ranges::none_of(fieldRects_, [&](const Rect &r) { return r.Contains(*point); }))
-        if (auto rejected = fields_.BlurAll())
+        if (auto rejected = fields_.BlurAll(ActionContext()))
             state_.SetStatus(*rejected);
     // A press that grabbed a slider belongs to that slider.
     const auto captured = sliderInput_.CapturedNode();
@@ -222,7 +222,7 @@ void EditorView::UpdatePointer(const UpdateContext &context)
     if (found != controls.rend())
     {
         auto action = found->click;
-        action();
+        action(ActionContext());
         return;
     }
     if (!buildFailed_)

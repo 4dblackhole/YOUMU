@@ -53,12 +53,13 @@ class ComposeChannel : public IComposeChannel, protected EditorTabDrawing
     // Panel parts shared by the list panels.
     void DrawListHeader(PhantomCore::Rect body, std::span<const std::pair<std::wstring_view, float>> columns);
     void DrawListRow(PhantomCore::Rect row, std::span<const std::pair<std::wstring, float>> cells, bool selected,
-                     bool primary, std::function<void()> select, PhantomCore::Color color = editor_ui::Ink);
+                     bool primary, EditorAction select, PhantomCore::Color color = editor_ui::Ink);
     // The panel's last row: Delete at the left, Add and Apply at the right; returns the row's top.
-    float DrawPanelActions(PhantomCore::Rect body, std::size_t selected, std::function<void()> remove,
-                           std::function<void()> add, std::function<void()> apply);
+    float DrawPanelActions(PhantomCore::Rect body, std::size_t selected, EditorAction remove, EditorAction add,
+                           EditorAction apply);
+    // `choose` runs with the index of the option pressed.
     void Segmented(PhantomCore::Rect row, std::span<const std::wstring> options, std::size_t selected,
-                   std::function<void(std::size_t)> choose);
+                   std::function<void(const EditorActionContext &, std::size_t)> choose);
     // A clock button beside position fields: fills them with the Beat tick nearest the cursor.
     void CursorPositionButton(PhantomCore::Rect r, std::string &measure, std::string *fraction);
 

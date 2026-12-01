@@ -56,7 +56,7 @@ void EditorTextFields::End() noexcept
         }
 }
 
-std::optional<std::string> EditorTextFields::CommitField(Field &field)
+std::optional<std::string> EditorTextFields::CommitField(Field &field, const EditorActionContext &context)
 {
     if (!field.edited || field.typed == field.shown)
         return std::nullopt;
@@ -64,7 +64,7 @@ std::optional<std::string> EditorTextFields::CommitField(Field &field)
     // Keep rejected text in the editor so it can be corrected.
     try
     {
-        auto rejected = field.commit(editor_ui::Utf8(field.typed));
+        auto rejected = field.commit(context, editor_ui::Utf8(field.typed));
         field.edited = rejected.has_value();
         return rejected;
     }
@@ -76,7 +76,7 @@ std::optional<std::string> EditorTextFields::CommitField(Field &field)
     }
 }
 
-std::optional<std::string> EditorTextFields::Update()
+std::optional<std::string> EditorTextFields::Update(const EditorActionContext &context)
 {
     std::optional<std::string> error;
     for (auto &[key, field] : fields_)
@@ -89,7 +89,7 @@ std::optional<std::string> EditorTextFields::Update()
             field.typed = std::move(text);
             field.edited = true;
             if (field.typing)
-                field.typing(editor_ui::Utf8(field.typed));
+                field.typing(context, editor_ui::Utf8(field.typed));
         }
         if (field.input->TakeCancel())
         {
@@ -102,7 +102,7 @@ std::optional<std::string> EditorTextFields::Update()
         const bool left = field.focused && !focused;
         field.focused = focused;
         if (field.input->TakeSubmit() || left)
-            if (auto failed = CommitField(field))
+            if (auto failed = CommitField(field, context))
                 error = std::move(failed);
     }
     return error;
@@ -116,7 +116,7 @@ bool EditorTextFields::Editing() const noexcept
     return false;
 }
 
-std::optional<std::string> EditorTextFields::BlurAll()
+std::optional<std::string> EditorTextFields::BlurAll(const EditorActionContext &context)
 {
     std::optional<std::string> error;
     for (auto &[key, field] : fields_)
@@ -124,7 +124,7 @@ std::optional<std::string> EditorTextFields::BlurAll()
         if (!field.input)
             continue;
         if (field.focused)
-            if (auto failed = CommitField(field))
+            if (auto failed = CommitField(field, context))
                 error = std::move(failed);
         field.input->Blur();
         field.focused = false;

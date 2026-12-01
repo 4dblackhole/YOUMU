@@ -29,8 +29,9 @@ class EffectChannel : public ComposeChannel
     [[nodiscard]] std::wstring EffectLabel(const EditorEffectSelection &) const;
 
   private:
-    void SelectEffectRow(std::size_t);
-    void SelectEffectType(const EditorEffectSelection &);
+    // Run from the panel's controls with the view's context (EditorActionContext).
+    static void SelectEffectRow(const EditorActionContext &, std::size_t);
+    static void SelectEffectType(EditorWorkspace &, const EditorEffectSelection &);
     void DrawExcludeChips(PhantomCore::Rect row);
     void DrawCurveRow(PhantomCore::Rect row);
 };

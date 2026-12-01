@@ -39,8 +39,8 @@ void VolumeChannel::DrawBusRow(Rect row)
 {
     const std::array<std::wstring, 3> names{L"HitSound", L"TickSound", L"UserInputFeedback"};
     const auto found = std::ranges::find(names, Wide(state_.effectForm.audioBus));
-    Segmented(row, names, static_cast<std::size_t>(found - names.begin()), [this, names](std::size_t i) {
-        state_.effectForm.audioBus = Utf8(names[i]);
-        state_.RequestRebuild();
+    Segmented(row, names, static_cast<std::size_t>(found - names.begin()), [names](const EditorActionContext &context, std::size_t i) {
+        context.state.effectForm.audioBus = Utf8(names[i]);
+        context.state.RequestRebuild();
     });
 }

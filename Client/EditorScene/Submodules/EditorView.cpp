@@ -226,12 +226,36 @@ EditorTextSet EditorView::Texts() const noexcept
     return Editor(texts_);
 }
 
-void EditorView::Control(Rect r, std::function<void()> action)
+void EditorView::Control(Rect r, EditorAction action)
 {
     controls.push_back({r, std::move(action)});
 }
 
+void EditorView::Button(Rect r, std::wstring text, EditorAction action, bool selected)
+{
+    DrawButton(r, std::move(text), selected);
+    Control(r, std::move(action));
+}
+
 void EditorView::Button(Rect r, std::wstring text, std::function<void()> action, bool selected)
+{
+    DrawButton(r, std::move(text), selected);
+    Region(r, std::move(action));
+}
+
+void EditorView::Region(Rect r, std::function<void()> action)
+{
+    Control(r, [action = std::move(action)](const EditorActionContext &) { action(); });
+}
+
+void EditorView::TextField(Rect r, std::wstring label, std::wstring text, FieldCommit commit, bool number)
+{
+    InputField(r, std::move(label), std::move(text),
+               [commit = std::move(commit)](const EditorActionContext &, const std::string &typed) { return commit(typed); },
+               number);
+}
+
+void EditorView::DrawButton(Rect r, std::wstring text, bool selected)
 {
     // Modes use this for their own buttons: flat, cobalt when selected.
     Box(r, selected ? ui_colors::theme::Brand : White);
@@ -248,15 +272,14 @@ void EditorView::Button(Rect r, std::wstring text, std::function<void()> action,
         --size;
     Label({r.x + 4, r.y, r.width - 8, r.height}, std::move(text),
           {size, selected ? White : ui_colors::theme::BrandText, TextAlignment::Center, 700});
-    Control(r, std::move(action));
 }
 
-void EditorView::FlatButton(Rect r, std::wstring text, std::function<void()> action, bool primary)
+void EditorView::FlatButton(Rect r, std::wstring text, EditorAction action, bool primary)
 {
     Button(r, std::move(text), std::move(action), primary);
 }
 
-void EditorView::DrawSwitch(Rect row, std::wstring caption, bool on, std::function<void()> toggle)
+void EditorView::DrawSwitch(Rect row, std::wstring caption, bool on, EditorAction toggle)
 {
     Label({row.x, row.y, row.width - 56, row.height}, std::move(caption), {14, theme::Ink, TextAlignment::Leading, 600});
     const Rect track{row.x + row.width - 44, row.y + (row.height - 24) * .5F, 44, 24};
@@ -267,11 +290,14 @@ void EditorView::DrawSwitch(Rect row, std::wstring caption, bool on, std::functi
 
 void EditorView::Field(Rect r, const wchar_t *label, std::string &value)
 {
-    InputField(r, label, Wide(value), [this, &value](const std::string &typed) -> std::optional<std::string> {
-        value = typed;
-        state_.RequestRebuild();
-        return std::nullopt;
-    }, true);
+    // The value is a draft in the workspace's forms, which outlive the field's commit.
+    InputField(r, label, Wide(value),
+               [&value](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
+                   value = typed;
+                   context.state.RequestRebuild();
+                   return std::nullopt;
+               },
+               true);
 }
 
 TextInputBounds EditorView::ScreenBounds(Rect r) const noexcept
@@ -308,16 +334,16 @@ void EditorView::InputField(Rect r, std::wstring label, std::wstring text, Edito
     Label({r.x + 8, r.y, r.width - 16, r.height}, text, {15, ui_colors::theme::Ink, TextAlignment::Leading, 600, number});
     if (fieldsCovered_)
         return;
-    Control(r, [this, label, text, commit] {
-        if (auto edited = EditText(label, Utf8(text), Texts()))
+    Control(r, [label, text, commit](const EditorActionContext &context) {
+        if (auto edited = EditText(label, Utf8(text), context.view.Texts()))
         {
             // A click's action is the last step of its Update, so a rejection is shown as Update shows a throw.
-            if (auto rejected = commit(*edited))
+            if (auto rejected = commit(context, *edited))
             {
-                state_.SetStatus(std::move(*rejected));
+                context.state.SetStatus(std::move(*rejected));
                 return;
             }
-            state_.RequestRebuild();
+            context.state.RequestRebuild();
         }
     });
 }
