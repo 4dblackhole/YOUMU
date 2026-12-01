@@ -50,6 +50,8 @@ namespace tests
     void TestShortestNumberText();
     void TestRuntimeAutomationRecovery();
     void TestEditorCompiledSpeedBounds();
+    void TestEditorCurveFallback();
+    void TestNoteSpeedFaultDiagnostic();
     void TestEffectValidationConsistency();
     void TestYmeEffects(const std::filesystem::path &songsRoot);
     void TestSceneStateBoundaries();
