@@ -105,19 +105,23 @@ std::optional<EditError> EditorWorkspace::SetPatternOffset(double milliseconds)
     pattern.patternOffsetMilliseconds = milliseconds;
     return Replace(std::move(pattern), Document().Effects());
 }
-void EditorWorkspace::TogglePlayback()
+std::optional<EditError> EditorWorkspace::TogglePlayback()
 {
-    playback_.Toggle();
+    if (auto failed = playback_.Toggle())
+        return EditError{std::move(*failed)};
     timeMs_ = playback_.Position().count() / 1000.0;
     nextZToZero_ = false;
     nextXToMusicEnd_ = false;
     RequestRebuild();
+    return std::nullopt;
 }
-void EditorWorkspace::SetPlaybackRate(double rate)
+std::optional<EditError> EditorWorkspace::SetPlaybackRate(double rate)
 {
-    playback_.SetRate(rate);
+    if (auto failed = playback_.SetRate(rate))
+        return EditError{std::move(*failed)};
     timeMs_ = playback_.Position().count() / 1000.0;
     RequestRebuild();
+    return std::nullopt;
 }
 std::optional<EditError> EditorWorkspace::SeekFirstNote()
 {
@@ -221,7 +225,8 @@ std::optional<EditError> EditorWorkspace::Seek(double milliseconds)
     const auto measure = FindMeasureNearTime(Document().Timeline(), milliseconds);
     if (const auto *refused = std::get_if<std::string_view>(&measure))
         return EditError{std::string(*refused)};
-    playback_.Seek(Microseconds(milliseconds));
+    if (auto failed = playback_.Seek(Microseconds(milliseconds)))
+        return EditError{std::move(*failed)};
     timeMs_ = milliseconds;
     nextZToZero_ = false;
     nextXToMusicEnd_ = false;
