@@ -8,6 +8,7 @@
 #include "Tabs/EditorMetadataTab.h"
 #include <algorithm>
 #include <format>
+#include <iterator>
 #include <cwctype>
 #include <sstream>
 using namespace PhantomCore;
@@ -73,6 +74,7 @@ void EditorView::Shutdown() noexcept
     alert_.Shutdown();
     menuBar_.Shutdown();
     fields_.Shutdown();
+    textContents_.Clear();
     fieldRects_.clear();
     for (auto &tab : tabs_)
         tab->Shutdown();
@@ -185,10 +187,13 @@ void EditorView::Text(Rect r, std::wstring text, float size, Color color)
     p.type = DrawPacketType::Text;
     p.bounds = ToNode(r);
     p.color = color;
-    auto font = ui_fonts::Text(text);
-    p.text = std::make_shared<TextContent>(
-        TextContent{std::move(text), std::move(font), size, TextAlignment::Leading, {}, 600});
+    p.text = textContents_.Get(text, {size, TextAlignment::Leading, 600, false});
     visual->AddPacket(std::move(p));
+}
+
+TextContentHandle EditorView::SharedText(std::wstring_view text, const EditorTextStyle &style)
+{
+    return textContents_.Get(text, {style.size, style.alignment, style.weight, style.number});
 }
 
 void EditorView::Label(Rect r, std::wstring text, EditorTextStyle style)
@@ -199,18 +204,7 @@ void EditorView::Label(Rect r, std::wstring text, EditorTextStyle style)
     p.type = DrawPacketType::Text;
     p.bounds = ToNode({r.x, r.y + (r.height - line) * .5F, r.width, line});
     p.color = style.color;
-    TextFont font;
-    std::uint16_t weight = style.weight;
-    if (style.number)
-    {
-        auto face = ui_fonts::Number(style.weight);
-        font = std::move(face.font);
-        weight = face.weight;
-    }
-    else
-        font = ui_fonts::Text(text);
-    p.text = std::make_shared<TextContent>(
-        TextContent{std::move(text), std::move(font), style.size, style.alignment, {}, weight});
+    p.text = SharedText(text, style);
     visual->AddPacket(std::move(p));
 }
 
@@ -305,8 +299,9 @@ void EditorView::InputField(Rect r, std::wstring label, std::wstring text, Edito
         // The native editor sits inside the underline, inset from the box.
         const Rect inner{r.x + 6, r.y + 4, r.width - 12, r.height - 8};
         const auto font = static_cast<std::uint32_t>(std::max(1.0F, std::round(15 * PixelScale())));
-        fields_.Declare(std::format("{}@{:.0f},{:.0f}", Utf8(label), r.x, r.y), ScreenBounds(inner), font, text,
-                        std::move(commit), number, std::move(typing));
+        fieldKey_.clear();
+        std::format_to(std::back_inserter(fieldKey_), "{}@{:.0f},{:.0f}", Utf8(label), r.x, r.y);
+        fields_.Declare(fieldKey_, ScreenBounds(inner), font, text, std::move(commit), number, std::move(typing));
         fieldRects_.push_back(r);
         return;
     }
@@ -364,6 +359,7 @@ void EditorView::EndBuild()
     DrawLetterbox();
     fields_.End();
     visual->Finish();
+    textContents_.EndBuild();
     textRevision_ = texts_.Revision();
     state_.FinishBuild();
 }

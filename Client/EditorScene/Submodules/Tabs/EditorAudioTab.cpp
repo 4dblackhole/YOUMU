@@ -427,13 +427,11 @@ void EditorAudioTab::DrawAudioSpectrum(std::size_t track, const double minimumHz
                                ? Decimal(frequency / 1000, 0) + std::wstring(texts_.Get("Common.kilohertzSuffix"))
                                : Decimal(frequency, 0) + std::wstring(texts_.Get("Common.hertzSuffix"));
         const float top = std::clamp(y - 8, rect.y, rect.y + rect.height - 16) - rect.y;
-        auto face = ui_fonts::Number(700);
         DrawPacket packet{};
         packet.type = DrawPacketType::Text;
         packet.bounds = {rect.width - 52, rect.height - top - 15, 46, 15};
         packet.color = {1, 1, 1, .7F};
-        packet.text = std::make_shared<TextContent>(
-            TextContent{label, std::move(face.font), 11, TextAlignment::Trailing, {}, face.weight});
+        packet.text = view_.SharedText(label, {11, packet.color, TextAlignment::Trailing, 700, true});
         overlay.AddPacket(std::move(packet));
     }
 }
@@ -540,8 +538,7 @@ void EditorAudioTab::Build()
         packet.type = DrawPacketType::Text;
         packet.bounds = {14, rect.height - 26, captionWidth, 20};
         packet.color = {1, 1, 1, .88F};
-        packet.text = std::make_shared<TextContent>(
-            TextContent{caption, ui_fonts::Text(caption), 12, TextAlignment::Leading, {}, 700});
+        packet.text = view_.SharedText(caption, {12, packet.color, TextAlignment::Leading, 700});
         overlay.AddPacket(std::move(packet));
         overlay.Finish();
     }
