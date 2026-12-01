@@ -72,7 +72,7 @@ bool GameplayPresenter::PrepareAssets(const EngineServices &services)
     while (preparedImages_ < preparingImages_.size())
     {
         auto &image = preparingImages_[preparedImages_];
-        const auto &path = image.fallback.empty() ? image.skin : image.fallback;
+        const auto &path = image.fallback ? *image.fallback : image.skin;
         const std::span next{&path, 1};
         const bool ready = services.visual2DRendering.PrepareImages(next, error);
         if (!error.empty())
@@ -83,8 +83,8 @@ bool GameplayPresenter::PrepareAssets(const EngineServices &services)
         if (!ready)
             return false;
         // The skin path now shows the Default Skin image it fell back to.
-        if (!image.fallback.empty())
-            static_cast<void>(screenVisuals_.AliasImage(image.skin, screenVisuals_.RegisterImage(image.fallback)));
+        if (image.fallback)
+            static_cast<void>(screenVisuals_.AliasImage(image.skin, screenVisuals_.RegisterImage(*image.fallback)));
         ++preparedImages_;
     }
     if (backgroundPath_.empty() || backgroundPrepared_)
@@ -106,14 +106,18 @@ bool GameplayPresenter::PrepareAssets(const EngineServices &services)
 // path, and the error line names the image. The views register skin paths, so they draw the replacement.
 void GameplayPresenter::ReplaceSkinImage(SkinImage &image, const std::string &error)
 {
-    const auto &failed = image.fallback.empty() ? image.skin : image.fallback;
+    const auto &failed = image.fallback ? *image.fallback : image.skin;
     if (skinWarning_.empty())
         skinWarning_ = failed.filename().string() + ": " + error;
-    if (image.fallback.empty())
+    if (!image.fallback)
     {
-        image.fallback = skin_.DefaultImageFor(image.skin);
-        if (!image.fallback.empty())
+        // DefaultImageFor returns an empty path when the Default Skin has no other image for it.
+        auto fallback = skin_.DefaultImageFor(image.skin);
+        if (!fallback.empty())
+        {
+            image.fallback = std::move(fallback);
             return;
+        }
     }
     if (!placeholder_)
     {
@@ -130,8 +134,8 @@ void GameplayPresenter::ReleasePreparedImages(Visual2DRenderSystem &rendering) c
     for (const auto &image : preparingImages_)
     {
         paths.push_back(image.skin);
-        if (!image.fallback.empty())
-            paths.push_back(image.fallback);
+        if (image.fallback)
+            paths.push_back(*image.fallback);
     }
     if (!backgroundPath_.empty())
         paths.push_back(backgroundPath_);
