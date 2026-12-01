@@ -21,8 +21,9 @@ class OptionSettings;
 class RhythmTestScene final : public PhantomCore::GameScene
 {
   public:
+    // launchRequest is read only here: the launch and its validated session are taken on construction.
     // workers: the game client's chart load workers (they outlive every Scene).
-    explicit RhythmTestScene(std::shared_ptr<GameplayLaunchStore> launchRequest,
+    explicit RhythmTestScene(GameplayLaunchStore &launchRequest,
                              PhantomCore::AudioPlaybackManager &playback,
                              ChartLoadWorkers &workers,
                              PhantomCore::ScreenVisual2DManager &screenVisuals,

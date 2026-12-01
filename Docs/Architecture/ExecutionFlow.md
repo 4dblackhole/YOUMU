@@ -52,9 +52,10 @@ Scene 클래스와 수명 정책은 [전체 구조](Overview.md#화면scene), �
 3. `Run`이 `GetEngineConfig`를 읽어 창, 렌더러, Raw Input과 오디오를
    초기화합니다. 창 제목은 공통 `Texts/GameIdentity.h`의 `GameName`을 사용합니다.
 4. `RegisterScenes`가 Logo, Lobby, EditorSongSelect, Editor, RhythmTest, Result route를 등록합니다.
-   이때 Logo와 Lobby가 함께 쓸 `SongLibrary`(곡 목록·선택 상태·미리듣기)를 만들어 `YOUMUGame`이 보관하고,
-   EditorSongSelect에는 따로 하나를 만들어 넘깁니다. 목록 탐색은 그 `SongLibrary`를 처음 Initialize한
-   Scene(보통 Logo, smoke는 Lobby/EditorSongSelect)에서 시작합니다.
+   `YOUMUGame`은 Logo와 Lobby가 함께 쓸 `SongLibrary`(곡 목록·선택 상태·미리듣기)와 EditorSongSelect용
+   `SongLibrary`, 다음 실행을 담는 `GameplayLaunchStore`를 값 멤버로 소유하고 Scene에는 참조로 빌려줍니다.
+   엔진이 `YOUMUGame` 소멸 전에 `Shutdown`으로 Scene을 먼저 지우므로 빌린 참조가 소유자보다 오래 남지 않습니다.
+   목록 탐색은 그 `SongLibrary`를 처음 Initialize한 Scene(보통 Logo, smoke는 Lobby/EditorSongSelect)에서 시작합니다.
 5. `SceneManager`가 최초 Scene을 활성화하고 `Initialize`를 한 번 호출합니다.
    Client 초기화 hook은 첫 update/render 전에 현재 출력 장치 목록에서 저장된
    드라이버를 찾아 적용합니다. 출력 방식이 fallback됐으면 다른 API의 장치 번호를 사용하지 않습니다.

@@ -24,9 +24,8 @@ namespace
 } // namespace
 
 StressDriver::StressDriver(const DiagnosticsLaunchOptions::StressRoutine routine, const double seconds,
-                           std::shared_ptr<GameplayLaunchStore> store, std::filesystem::path songsRoot,
-                           ChartLoadWorkers &workers)
-    : routine_(routine), seconds_(seconds), store_(std::move(store)), songsRoot_(std::move(songsRoot)), loader_(workers)
+                           GameplayLaunchStore &store, std::filesystem::path songsRoot, ChartLoadWorkers &workers)
+    : routine_(routine), seconds_(seconds), store_(store), songsRoot_(std::move(songsRoot)), loader_(workers)
 {
 }
 
@@ -126,7 +125,7 @@ void StressDriver::UpdateCycle(const UpdateContext &context, SceneManager &scene
                             (loaded->diagnostics.empty() ? std::string{} : loaded->diagnostics.front().message));
             return;
         }
-        store_->SetValidated(patterns_[(next_ - 1) % patterns_.size()], std::move(loaded->session));
+        store_.SetValidated(patterns_[(next_ - 1) % patterns_.size()], std::move(loaded->session));
         Enter(scenes, RhythmTestSceneId);
         return;
     }
@@ -152,7 +151,7 @@ void StressDriver::UpdateEditor(SceneManager &scenes)
     {
         if (sceneChangeRequested_)
             return;
-        store_->Set(NextRequest());
+        store_.Set(NextRequest());
         Enter(scenes, EditorSceneId);
         editorPhase_ = 0;
         editorStep_ = 0;

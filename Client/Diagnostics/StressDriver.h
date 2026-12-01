@@ -5,7 +5,6 @@
 #include "PhantomCore.h"
 #include <cstdint>
 #include <filesystem>
-#include <memory>
 #include <string>
 #include <vector>
 
@@ -16,9 +15,10 @@
 class StressDriver final
 {
   public:
-    // The store is the one the Scenes share (YOUMUGame owns it with them).
-    StressDriver(DiagnosticsLaunchOptions::StressRoutine routine, double seconds,
-                 std::shared_ptr<GameplayLaunchStore> store, std::filesystem::path songsRoot, ChartLoadWorkers &workers);
+    // store: the launch store the game client lends its Scenes; workers: its chart load workers. The game client
+    // declares both before the driver, so they outlive it.
+    StressDriver(DiagnosticsLaunchOptions::StressRoutine routine, double seconds, GameplayLaunchStore &store,
+                 std::filesystem::path songsRoot, ChartLoadWorkers &workers);
     void Update(const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &scenes);
 
   private:
@@ -30,7 +30,7 @@ class StressDriver final
 
     DiagnosticsLaunchOptions::StressRoutine routine_;
     double seconds_;
-    std::shared_ptr<GameplayLaunchStore> store_;
+    GameplayLaunchStore &store_; // The game client's (see the constructor).
     std::filesystem::path songsRoot_;
     std::vector<GameplayLaunchRequest> patterns_;
     bool patternsLoaded_{};

@@ -908,7 +908,7 @@ namespace
         GameplayLaunchRequest played;
         played.patternPath = directory / "gone.ymp"; // Deleted while the result was on screen.
         played.mode = "Taiko";
-        auto store = std::make_shared<GameplayLaunchStore>();
+        GameplayLaunchStore store;
         ChartLoadWorkers workers;
         const BuiltInAssets assets = InstallTestAssets();
         GameplayRetry retry(store, played, workers, LocalOffsetFilePath(assets.ExecutableDirectory()));
@@ -922,7 +922,7 @@ namespace
         }
         Check(progress.state == IResultRetry::Progress::State::Failed && !progress.error.empty(),
               "Retry of a chart that no longer opens fails with its cause.");
-        Check(!store->TakeValidatedSession(), "A failed Retry hands no session to the play Scene.");
+        Check(!store.TakeValidatedSession(), "A failed Retry hands no session to the play Scene.");
     }
 
     void TestResultRecordSaveFailure()
@@ -1052,10 +1052,9 @@ namespace
         }
         void RegisterScenes(SceneManager &scenes) override
         {
-            launch_ = std::make_shared<GameplayLaunchStore>();
             PrepareSession();
             Check(scenes.RegisterScene<RhythmTestScene>(std::string(RhythmTestSceneId),
-                                                        SceneRetention::DestroyOnExit, launch_,
+                                                        SceneRetention::DestroyOnExit, std::ref(launch_),
                                                         std::ref(AudioPlayback()), std::ref(workers_),
                                                         std::ref(ScreenVisuals()), std::cref(skins_),
                                                         std::cref(fonts_), std::cref(assets_), false,
@@ -1068,7 +1067,7 @@ namespace
                                            ++resultCreations_;
                                            resultData_ = pending_.get();
                                            Check(resultData_ != nullptr, "Factory requires moved play data.");
-                                           const auto played = launch_->Snapshot();
+                                           const auto played = launch_.Snapshot();
                                            ResultViewContext display{L"Retry fixture", L"Regression", true};
                                            display.backgroundPath = played.backgroundPath;
                                            display.backgroundOffsetX = played.backgroundOffsetX;
@@ -1188,7 +1187,7 @@ namespace
             request.backgroundPath = assets_.ResolveDefaultSkin(L"InGame/InputPanel.png");
             request.backgroundOffsetX = 70;
             request.backgroundOffsetY = -25;
-            launch_->SetValidated(std::move(request), std::move(loaded.session));
+            launch_.SetValidated(std::move(request), std::move(loaded.session));
             ++sessionCreations_;
         }
         bool &verified_;
@@ -1204,7 +1203,7 @@ namespace
         SkinSetSelection skins_{assets_};
         // The record writer the Result Scene borrows, as the game client lends its own.
         RecordWriter records_;
-        std::shared_ptr<GameplayLaunchStore> launch_;
+        GameplayLaunchStore launch_;
         std::unique_ptr<IPlayResult> pending_;
         const IPlayResult *resultData_{};
         TextCatalog texts_{assets_};
