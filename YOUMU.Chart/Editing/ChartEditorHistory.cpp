@@ -180,6 +180,8 @@ void ChartEditor::Undo()
 {
     if (undo_.empty())
         return;
+    // Borrows the last undo_ node. RestoreHistory may hand the lists to a replacement editor and back
+    // (PublishReplacement); that moves list nodes without destroying them, so the node outlives the call.
     const auto &edit = undo_.back();
     RestoreHistory(edit.before, edit.after, edit.beforeId);
     redo_.splice(redo_.end(), undo_, std::prev(undo_.end()));
@@ -189,6 +191,7 @@ void ChartEditor::Redo()
 {
     if (redo_.empty())
         return;
+    // Borrows the last redo_ node, which outlives RestoreHistory as in Undo.
     const auto &edit = redo_.back();
     RestoreHistory(edit.after, edit.before, edit.afterId);
     undo_.splice(undo_.end(), redo_, std::prev(redo_.end()));
