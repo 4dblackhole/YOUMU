@@ -953,11 +953,11 @@ namespace
                 song.patterns[i].chartHash = ChartBytesHash("favorite-view-" + std::to_string(i));
                 song.patterns[i].noteCount = (i + 1) * 100;
             }
-            const auto key = song.patterns[2].chartHash;
+            const auto key = *song.patterns[2].chartHash;
             state.catalog_.songs.push_back(std::move(song));
             SongFavoritesValues values;
             for (std::size_t i = 0; i < 12; ++i) static_cast<void>(values.Create(L"Folder " + std::to_wstring(i + 1)));
-            static_cast<void>(values.SetMembership(1, state.catalog_.songs[0].patterns[0].chartHash, true));
+            static_cast<void>(values.SetMembership(1, *state.catalog_.songs[0].patterns[0].chartHash, true));
             static_cast<void>(values.SetMembership(1, key, true));
             std::string error;
             Check(state.favorites_.Save(values, error), "Seed in-memory favorites.");
@@ -1093,7 +1093,7 @@ namespace
             song.patterns.resize(3);
             for (std::size_t i = 0; i < 3; ++i) song.patterns[i].noteCount = 100 * i;
             state.catalog_.songs.push_back(std::move(song));
-            state.filter_.minimumNotes = 100;
+            state.filter_.notes.minimum = 100;
             const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options);
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -1130,7 +1130,7 @@ namespace
             static_cast<void>(view.Update(input, 0));
             Click(*canvas, *Find(canvas->Root(), "SongFilter.Apply"));
             static_cast<void>(view.Update(input, 0));
-            Check(!state.filter_.IsActive() && state.filter_.minimumNotes == 100 && Find(canvas->Root(), "Difficulty.0"),
+            Check(!state.filter_.IsActive() && state.filter_.notes.minimum == 100 && Find(canvas->Root(), "Difficulty.0"),
                   "Switching a row off keeps its value but stops it filtering.");
             Click(*canvas, *button);
             static_cast<void>(view.Update(input, 0));

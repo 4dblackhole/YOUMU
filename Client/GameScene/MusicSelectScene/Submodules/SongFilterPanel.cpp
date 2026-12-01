@@ -104,8 +104,8 @@ void SongFilterPanel::Open(const SongFilter &filter, const SongCatalogLoadResult
     applied_.reset();
     difficultyAvailable_ = false;
     std::set<std::string> modes;
-    if (!filter.mode.empty())
-        modes.insert(filter.mode);
+    if (filter.mode)
+        modes.insert(*filter.mode);
     for (const auto &song : catalog.songs)
         for (const auto &entry : song.patterns)
         {
@@ -114,7 +114,7 @@ void SongFilterPanel::Open(const SongFilter &filter, const SongCatalogLoadResult
             if (entry.calculatedDifficulty && std::isfinite(*entry.calculatedDifficulty))
                 difficultyAvailable_ = true;
         }
-    modes_ = {""};
+    modes_ = {std::nullopt};
     modes_.insert(modes_.end(), modes.begin(), modes.end());
     modal_.SetVisible(true);
     RefreshTexts();
@@ -207,7 +207,7 @@ void SongFilterPanel::RefreshTexts()
     std::vector<std::wstring> items;
     items.push_back(std::wstring{texts_->Get("SongFilter.allModes")});
     for (std::size_t i = 1; i < modes_.size(); ++i)
-        items.push_back(song_select::DecodeDisplayText(modes_[i]));
+        items.push_back(song_select::DecodeDisplayText(*modes_[i]));
     auto &combo = RequireDropdown(*mode_);
     combo.SetItems(std::move(items));
     const auto selected = std::ranges::find(modes_, draft_.mode);

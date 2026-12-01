@@ -78,22 +78,39 @@ void YOUMULogoScene::ApplyPlayerRequest(const TitlePlayerRequest &request)
     }
 }
 
+bool YOUMULogoScene::PlayerTextSource::Matches(const SongCatalogEntry &song, const TextNotation shown) const noexcept
+{
+    const auto &music = song.music;
+    if (notation != shown || metadataPath != song.metadataPath)
+        return false;
+    if (romanizedName != music.romanizedName || romanizedArtist != music.romanizedArtist)
+        return false;
+    return names == music.names && artists == music.artists;
+}
+
 void YOUMULogoScene::ShowPlayer()
 {
-    TitlePlayerDisplay display;
     const auto *song = library_->FocusedSong();
-    if (song != nullptr)
+    if (song == nullptr)
     {
-        const auto &state = library_->Player().State();
-        display.hasSong = true;
-        display.title = song_select::SongTitle(*song, options_.Values().notation);
-        display.artist = song_select::SongArtist(*song, options_.Values().notation);
-        display.artwork = library_->FocusedArtwork();
-        display.playing = state.IsPlaying();
-        display.positionMicroseconds = state.PositionMicroseconds();
-        display.durationMicroseconds = state.DurationMicroseconds();
+        player_ = {};
+        playerText_.reset();
+        view_.SetPlayer(player_);
+        return;
     }
-    view_.SetPlayer(display);
+    const auto notation = options_.Values().notation;
+    if (!playerText_ || !playerText_->Matches(*song, notation))
+    {
+        auto title = song_select::SongTitle(*song, notation);
+        auto artist = song_select::SongArtist(*song, notation);
+        player_.song = TitlePlayerSong{std::move(title), std::move(artist), {}};
+        playerText_ = PlayerTextSource{song->metadataPath, song->music.romanizedName, song->music.romanizedArtist,
+                                       song->music.names, song->music.artists, notation};
+    }
+    player_.song->artwork = library_->FocusedArtwork();
+    const auto &state = library_->Player().State();
+    player_.playback = {state.IsPlaying(), state.PositionMicroseconds(), state.DurationMicroseconds()};
+    view_.SetPlayer(player_);
 }
 
 void YOUMULogoScene::RunMenuItem(const std::size_t index, SceneManager &scenes)

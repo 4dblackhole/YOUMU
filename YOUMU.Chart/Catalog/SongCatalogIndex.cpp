@@ -170,7 +170,8 @@ namespace
             if (entry.bpmRange) { out.Number(entry.bpmRange->first); out.Number(entry.bpmRange->second); }
             out.Number(static_cast<std::uint8_t>(entry.chartLengthSeconds.has_value()));
             if (entry.chartLengthSeconds) out.Number(*entry.chartLengthSeconds);
-            out.Text(entry.contentHash);
+            // The index stores a missing hash as empty text.
+            out.Text(entry.contentHash ? std::string_view{*entry.contentHash} : std::string_view{});
             Write(out, entry.parsed->document);
             out.Count(entry.parsed->diagnostics.size());
             for (const auto &d : entry.parsed->diagnostics)
@@ -199,9 +200,13 @@ namespace
             if (in.Number<std::uint8_t>()) bpmRange = {in.Number<double>(), in.Number<double>()};
             std::optional<double> chartLength;
             if (in.Number<std::uint8_t>()) chartLength = in.Number<double>();
-            auto contentHash = in.Text();
-            if (!contentHash.empty() && !IsChartHash(contentHash))
-                throw std::runtime_error("Invalid catalog chart hash.");
+            auto hashText = in.Text();
+            std::optional<std::string> contentHash;
+            if (!hashText.empty())
+            {
+                if (!IsChartHash(hashText)) throw std::runtime_error("Invalid catalog chart hash.");
+                contentHash = std::move(hashText);
+            }
             auto parsed = std::make_shared<typename Cache::mapped_type::Parsed>();
             parsed->document.sourcePath = path;
             Read(in, parsed->document);
