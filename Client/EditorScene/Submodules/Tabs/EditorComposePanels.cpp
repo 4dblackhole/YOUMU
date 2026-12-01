@@ -219,14 +219,9 @@ void EditorComposeTab::DrawTimingPanel(Rect body)
         Field({body.x, formTop, half, 32}, texts_.Get("Editor.delayMilliseconds").data(), form.delay);
     if (cut)
     {
-        double removed = 0;
-        try
-        {
-            removed = -Number(form.delay);
-        }
-        catch (const std::exception &)
-        {
-        }
+        // The field may hold a half-typed value such as "-"; it then reads as no cut.
+        const auto delay = TryNumber(form.delay);
+        const double removed = delay ? -*delay : 0;
         Icon({body.x, formTop + 42, 15, 15}, L"alert", theme::Danger);
         Text({body.x + 20, formTop + 40, body.width - 20, 34},
              WrapCaption(texts_.Format("Editor.delayCutFormat", removed), 12, body.width - 20), 12, theme::Danger);
@@ -488,13 +483,9 @@ void EditorComposeTab::DrawExcludeChips(Rect row)
     for (std::size_t start = 0; start < draft.excluded.size();)
     {
         const auto end = std::min(draft.excluded.find('|', start), draft.excluded.size());
-        try
-        {
-            divisions.push_back(static_cast<std::size_t>(Integer(draft.excluded.substr(start, end - start))));
-        }
-        catch (const std::exception &)
-        {
-        }
+        // Parts that are not integers (yet) are left out.
+        if (const auto division = TryInteger(draft.excluded.substr(start, end - start)))
+            divisions.push_back(static_cast<std::size_t>(*division));
         start = end + 1;
     }
     Label({row.x, row.y - 2, row.width, 16}, std::wstring(texts_.Get("Editor.excludeHelp")),

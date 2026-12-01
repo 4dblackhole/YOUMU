@@ -102,6 +102,13 @@ class EditorView final : public IEditorModeCanvas
     void DrawLetterbox();
     [[nodiscard]] PhantomCore::TextInputBounds ScreenBounds(PhantomCore::Rect) const noexcept;
 
+    // One build: BeginBuild drops the last build's packets, controls and field declarations; DrawShell draws
+    // the tab bar and the footer with their inputs; EndBuild draws the letterbox and publishes the build.
+    // A failed build runs the same three around its error line.
+    void BeginBuild();
+    void DrawShell();
+    void EndBuild();
+    void FindChartFiles();
     // Shell: tabs, footer and the shared time controls.
     void BuildContent();
     void DrawTabs();
@@ -154,13 +161,17 @@ class EditorView final : public IEditorModeCanvas
     void ConfirmLeave();
     bool UpdateAlert(const PhantomCore::InputState &input);
 
+    // The game owns the screen manager and the texts, which outlive every scene.
     PhantomCore::ScreenVisual2DManager &visuals;
+    // EditorScene declares its workspace before this view, so the workspace is destroyed after it.
     EditorWorkspace &state_;
     TextCatalog &texts_;
     // One page per EditorTab, in tab bar order.
     std::array<std::unique_ptr<IEditorTab>, EditorTabCount> tabs_;
     std::uint64_t textRevision_{};
+    // Declared after tabs_: the canvas, whose nodes call back into the tabs, is destroyed first.
     PhantomCore::ScreenCanvasHandle canvas;
+    // The nodes and the visual below are owned by `canvas`; Shutdown clears them together with resetting it.
     PhantomCore::Visual2DNode *node{};
     PhantomCore::Visual2DNode *divisionSliderNode_{};
     PhantomCore::Visual2DNode *timelineSliderNode_{};
@@ -176,9 +187,11 @@ class EditorView final : public IEditorModeCanvas
     editor_layout::Frame frame_{};
     PhantomCore::Rect timelineRect_{};
     std::optional<PhantomCore::Rect> divisionRect_;
+    // The chart's BG (empty when the file is missing) and the song's YMM, looked up on disk once at the start
+    // of each content build; Areas hands them to every caller of that build.
+    std::filesystem::path buildBackground_, buildMusicMetadata_;
     bool buildFailed_{};
     bool leaveRequested_{};
-    bool curvesOpen_{};
     bool findOpen_{};
     struct FindDraft
     {
@@ -194,14 +207,15 @@ class EditorView final : public IEditorModeCanvas
     } find_;
     // True while building layers under a modal (the Curves dialog or the alert).
     bool fieldsCovered_{};
-    // Draft of the YME [Interpolation] table while the Curves dialog is open.
+    // Draft of the YME [Interpolation] table; it exists while the Curves dialog is open.
     struct CurvesDraft
     {
         std::map<std::string, std::string, std::less<>> table;
         // Current name -> name in the document, so renamed curves keep their effects.
         std::map<std::string, std::string, std::less<>> origins;
         std::string selected;
-    } curves_;
+    };
+    std::optional<CurvesDraft> curves_;
     std::optional<PhantomCore::Point> lastPointer_;
     // The previous left press (QPC ticks, design point) for double-click detection.
     struct PointerPress

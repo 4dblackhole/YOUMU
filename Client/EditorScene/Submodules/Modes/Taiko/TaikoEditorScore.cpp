@@ -22,6 +22,56 @@ namespace
 {
     constexpr Color Don{1, .33F, .43F, 1}, Kat{.10F, .76F, .82F, 1}, Gold{.96F, .80F, .29F, 1};
 
+    // How the editor draws a note, by visual tool ID: a persisted key type, or KatBuzzTool.
+    enum class NoteHue
+    {
+        Don,
+        Kat,
+        Purple,
+        Gold
+    };
+    struct NoteLook
+    {
+        int tool;
+        NoteHue hue;
+        bool big{}, focus{}, buzz{};
+    };
+    constexpr NoteLook Look(TaikoNoteType type, NoteHue hue, bool big = false, bool focus = false,
+                            bool buzz = false) noexcept
+    {
+        return {static_cast<int>(type), hue, big, focus, buzz};
+    }
+    constexpr std::array NoteLooks{
+        Look(TaikoNoteType::Don, NoteHue::Don),
+        Look(TaikoNoteType::Kat, NoteHue::Kat),
+        Look(TaikoNoteType::BigDon, NoteHue::Don, true),
+        Look(TaikoNoteType::BigKat, NoteHue::Kat, true),
+        Look(TaikoNoteType::Purple, NoteHue::Purple, true),
+        Look(TaikoNoteType::Roll, NoteHue::Gold),
+        Look(TaikoNoteType::TickRoll, NoteHue::Gold),
+        Look(TaikoNoteType::BigRoll, NoteHue::Gold, true),
+        Look(TaikoNoteType::BigTickRoll, NoteHue::Gold, true),
+        Look(TaikoNoteType::Balloon, NoteHue::Gold, false, true),
+        Look(TaikoNoteType::DengDeng, NoteHue::Gold, false, true),
+        Look(TaikoNoteType::Buzz, NoteHue::Don, false, false, true),
+        NoteLook{KatBuzzTool, NoteHue::Kat, false, false, true}};
+    constexpr NoteLook LookOf(int tool) noexcept
+    {
+        for (const auto &look : NoteLooks)
+            if (look.tool == tool)
+                return look;
+        // An ID no tool makes (a hand-edited YMP) keeps the colour of the IDs around it: 6..10 lie with the rolls.
+        const bool amongRolls =
+            tool > static_cast<int>(TaikoNoteType::Purple) && tool < static_cast<int>(TaikoNoteType::Roll);
+        return {tool, amongRolls ? NoteHue::Gold : NoteHue::Don};
+    }
+    // Rolls drawn with the big body.
+    constexpr bool IsBigRoll(int keyType) noexcept
+    {
+        const auto look = LookOf(keyType);
+        return look.big && look.hue == NoteHue::Gold;
+    }
+
     Color RealtimeTickColor(const Rational &fraction)
     {
         // Reduced positions give the coarsest matching note value priority.
@@ -71,18 +121,12 @@ namespace
                     ScorePurple = ui_colors::Rgb(0xA640E6), ScoreGold = ui_colors::Rgb(0xFFA31F);
     Color ScoreColor(int visualTool)
     {
-        if (visualTool == 2 || visualTool == 4 || visualTool == 18)
-            return ScoreKat;
-        if (visualTool == 5)
-            return ScorePurple;
-        if (visualTool > 5 && visualTool < 17)
-            return ScoreGold;
-        return ScoreDon;
+        constexpr std::array<Color, 4> hues{ScoreDon, ScoreKat, ScorePurple, ScoreGold};
+        return hues[static_cast<std::size_t>(LookOf(visualTool).hue)];
     }
     bool IsBig(int keyType)
     {
-        const bool bigDonKat = keyType >= 3 && keyType <= 5;
-        return bigDonKat || keyType == 13 || keyType == 14;
+        return LookOf(keyType).big;
     }
 } // namespace
 
@@ -215,7 +259,7 @@ void TaikoEditorMode::DrawOverview(IEditorModeCanvas &canvas, IEditorContext &st
         canvas.Box({point->x - radius - 1, point->y - radius - 1, (radius + 1) * 2, (radius + 1) * 2}, White, radius + 1);
         canvas.Box({point->x - radius + 1, point->y - radius + 1, (radius - 1) * 2, (radius - 1) * 2}, ScoreColor(visual),
                    radius - 1);
-        if (n.keyType == 17)
+        if (n.keyType == static_cast<int>(TaikoNoteType::Buzz))
             canvas.Box({point->x - radius * .2F, point->y - radius * .55F, radius * .4F, radius * 1.1F}, White, 1);
         noteHits_.push_back({*point, n.sourceOrder, n.position});
     }
@@ -256,7 +300,7 @@ void TaikoEditorMode::DrawScoreBodies(IEditorModeCanvas &canvas, IEditorContext 
             canvas.Box({body.x, body.y + body.height - 1.5F, body.width, 1.5F}, {1, 1, 1, .9F});
             bodyHits_.push_back({body, head->sourceOrder});
         }
-        const bool focus = head->keyType == 15 || head->keyType == 16;
+        const bool focus = LookOf(head->keyType).focus;
         if (const auto tail = ScorePoint(timeline, n.position); tail && !focus)
             canvas.Box({tail->x - thickness * .5F, tail->y - thickness * .5F, thickness, thickness}, color, thickness * .5F);
         std::vector<Diagnostic> diagnostics;
@@ -270,7 +314,7 @@ void TaikoEditorMode::DrawScoreBodies(IEditorModeCanvas &canvas, IEditorContext 
             {
                 if (const auto tick = ScorePoint(timeline, position))
                 {
-                    if (head->keyType == 17)
+                    if (head->keyType == static_cast<int>(TaikoNoteType::Buzz))
                         canvas.Box({tick->x - 1.2F, tick->y - thickness * .38F, 2.4F, thickness * .76F}, White, 1);
                     else
                         canvas.Box({tick->x - 1.8F, tick->y - 1.8F, 3.6F, 3.6F}, White, 1.8F);
@@ -379,7 +423,8 @@ void TaikoEditorMode::DrawPreview(IEditorModeCanvas &canvas, IEditorContext &sta
         lastHit = note.timing;
         if (now - note.timing >= RhythmDuration{90'000})
             continue;
-        const bool kat = note.note.keyType == 2 || note.note.keyType == 4;
+        const bool kat = note.note.keyType == static_cast<int>(TaikoNoteType::Kat) ||
+                         note.note.keyType == static_cast<int>(TaikoNoteType::BigKat);
         const bool both = IsBig(note.note.keyType);
         const bool left = note.note.sourceOrder % 2 == 1;
         if (both || left)
@@ -428,9 +473,9 @@ void TaikoEditorMode::DrawPreview(IEditorModeCanvas &canvas, IEditorContext &sta
             if (note.timing >= now)
             {
                 const float start = std::max(judgeX, open->second);
-                const bool big = head->note.keyType == 13 || head->note.keyType == 14;
+                const bool big = IsBigRoll(head->note.keyType);
                 const float thickness = EditorTimeAxis::NormalHeadDiameter * (big ? 1.5F : 1) * .75F;
-                if (end > start && head->note.keyType != 15 && head->note.keyType != 16)
+                if (end > start && !LookOf(head->note.keyType).focus)
                     canvas.Box({start, centerY - thickness * .5F, std::min(end, lane.x + lane.width) - start, thickness},
                                ui_colors::Rgb(0xFFA31F), thickness * .5F);
                 heads.emplace_back(head, start);
@@ -541,7 +586,7 @@ void TaikoEditorMode::DrawRealtime(IEditorModeCanvas &canvas, IEditorContext &st
         if (n.note.actionType == 2 && headX && realtimeHead->keyType == n.note.keyType)
         {
             const float left = std::max(*headX, lane.x), end = std::min(x, right);
-            const bool big = realtimeHead->keyType == 13 || realtimeHead->keyType == 14;
+            const bool big = IsBigRoll(realtimeHead->keyType);
             const float thickness = (big ? bigRadius : normalRadius) * 1.5F;
             if (end > left)
             {
@@ -572,7 +617,7 @@ void TaikoEditorMode::DrawRealtime(IEditorModeCanvas &canvas, IEditorContext &st
     }
 }
 
-const TaikoEditorMode::NoteHit *TaikoEditorMode::NoteHitAt(IEditorContext &state, Point point) const
+const TaikoEditorMode::NoteHit *TaikoEditorMode::NoteHitAt(const IEditorContext &state, Point point) const
 {
     const auto nearest = std::ranges::min_element(noteHits_, {}, [point](const NoteHit &n)
                                                   { return std::hypot(n.point.x - point.x, n.point.y - point.y); });
@@ -582,7 +627,7 @@ const TaikoEditorMode::NoteHit *TaikoEditorMode::NoteHitAt(IEditorContext &state
     return &*nearest;
 }
 
-std::optional<std::size_t> TaikoEditorMode::NoteAt(IEditorContext &state, Point point) const
+std::optional<std::size_t> TaikoEditorMode::NoteAt(const IEditorContext &state, Point point) const
 {
     if (const auto *hit = NoteHitAt(state, point))
         return hit->order;
@@ -663,7 +708,7 @@ int TaikoEditorMode::VisualTool(const PatternNote &note)
     {
         std::vector<Diagnostic> diagnostics;
         if (ReadBuzzAction(note, diagnostics) == TaikoAction::Kat)
-            return 18;
+            return KatBuzzTool;
     }
     return note.keyType;
 }
@@ -709,13 +754,15 @@ const std::filesystem::path &TaikoEditorMode::SkinImage(std::wstring_view file)
 
 void TaikoEditorMode::Circle(IEditorModeCanvas &canvas, float x, float y, int type, float radius)
 {
-    const bool custom = type == 15 || type == 16;
-    const bool big = IsBig(type);
-    const auto color = type == 2 || type == 4 || type == 18 ? Kat
-                       : type == 5                          ? Color{.65F, .30F, .85F, 1}
-                       : type > 5 && type < 17              ? Gold
-                                                            : Don;
-    const auto file = type == 15 ? L"Balloon" : type == 16 ? L"DengDeng" : big ? L"bignote" : L"note";
+    const auto look = LookOf(type);
+    const bool custom = look.focus;
+    const bool big = look.big;
+    constexpr std::array<Color, 4> hues{Don, Kat, Color{.65F, .30F, .85F, 1}, Gold};
+    const auto color = hues[static_cast<std::size_t>(look.hue)];
+    const auto file = type == static_cast<int>(TaikoNoteType::Balloon)    ? L"Balloon"
+                      : type == static_cast<int>(TaikoNoteType::DengDeng) ? L"DengDeng"
+                      : big                                               ? L"bignote"
+                                                                          : L"note";
     // Balloon/DengDeng art is the plate as its top square with the knot or handle below (128 x 160).
     const float height = custom ? radius * 2.5F : radius * 2;
     const Rect bounds{x - radius, y - radius, radius * 2, height};
@@ -729,8 +776,8 @@ void TaikoEditorMode::LongNoteIcon(IEditorModeCanvas &canvas, Rect button, int t
     // Rolls, balloons and buzzes read as long notes: a body as thick as the lane's, with a round end.
     const float y = button.y + 22, headX = button.x + 6 + radius, endX = button.x + button.width - 6;
     const float thickness = radius * 1.5F;
-    const bool buzz = type == 17 || type == 18;
-    const auto body = !buzz ? Gold : type == 18 ? Kat : Don;
+    const auto look = LookOf(type);
+    const auto body = !look.buzz ? Gold : look.hue == NoteHue::Kat ? Kat : Don;
     canvas.Box({headX, y - thickness * .5F, endX - headX, thickness}, body, thickness * .5F);
     Circle(canvas, headX, y, type, radius);
 }
