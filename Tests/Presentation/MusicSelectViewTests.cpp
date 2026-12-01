@@ -20,6 +20,7 @@
 #include "Presentation/MarqueeTextComponent.h"
 #include "Presentation/PerformanceBand.h"
 #include "Presentation/UiFonts.h"
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -532,17 +533,24 @@ namespace
         const auto guard = std::unique_ptr<fs::path, decltype(cleanup)>(new fs::path(directory), cleanup);
         const auto source = directory / L"123 Artist - Song", root = directory / L"Songs";
         fs::create_directory(source);
-        const auto map = [&](const char *file, const char *version, const int mode)
+        const auto map = [&](const char *file, const char *version, const int mode, const char *objects)
         {
             std::ofstream(source / file) << "osu file format v14\n[General]\nAudioFilename: audio.mp3\nMode: " << mode
                                          << "\n[Metadata]\nTitle:Song\nArtist:Artist\nCreator:Author\nVersion:" << version
                                          << "\n[Difficulty]\nSliderMultiplier:1.4\nSliderTickRate:1\nOverallDifficulty:5\n"
                                             "[Events]\n0,0,\"bg.png\",0,0\n"
-                                            "[TimingPoints]\n0,500,4,1,0,100,1,0\n[HitObjects]\n0,0,0,1,0\n";
+                                            "[TimingPoints]\n0,500,4,1,0,100,1,0\n[HitObjects]\n"
+                                         << objects;
         };
-        map("a [Oni].osu", "Oni", 1);
-        map("b [Hard].osu", "Hard", 1);
-        map("c [Standard].osu", "Standard", 0);
+        constexpr const char *oneNote = "0,0,0,1,0\n";
+        // GAME-06: the converter skips the note inside the first spinner and the spinner that starts at its end
+        // (end = start), so the Client's overlap rule leaves nothing to warn about: 5 objects, 2 skipped, 3 created.
+        constexpr const char *occupiedStarts = "0,0,0,1,0\n0,0,500,8,0,1500\n0,0,1000,1,0\n0,0,1500,8,0,2500\n"
+                                               "0,0,3000,1,0\n";
+        constexpr std::size_t occupiedStartsRows = 4; // two notes and one spinner's head and tail
+        map("a [Oni].osu", "Oni", 1, oneNote);
+        map("b [Hard].osu", "Hard", 1, occupiedStarts);
+        map("c [Standard].osu", "Standard", 0, oneNote);
         std::ofstream(source / "audio.mp3", std::ios::binary) << "audio fixture";
         std::ofstream(source / "bg.png", std::ios::binary) << "image fixture";
         const auto sourceFiles = [&]
@@ -614,6 +622,10 @@ namespace
         const auto merged = SongCatalog{}.Load(root);
         Check(merged.Succeeded() && merged.songs.size() == 1 && merged.PatternCount() == 2,
               "Another difficulty with the same audio joins the existing song.");
+        const auto &mergedPatterns = merged.songs.front().patterns;
+        const auto hard = std::ranges::find_if(mergedPatterns, [](const auto &entry) { return entry.pattern.name == "Hard"; });
+        Check(hard != mergedPatterns.end() && hard->pattern.notes.size() == occupiedStartsRows,
+              "A map whose objects start where earlier ones are imports with those objects skipped.");
         importer.StartScan(directory / "missing", root);
         const auto missing = await([&] { return importer.PollScan(); });
         Check(!missing.success && !missing.message.empty(), "An unreadable folder fails the scan with a reason.");

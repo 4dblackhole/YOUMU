@@ -45,11 +45,14 @@ namespace
         return out + '"';
     }
     // The converter's result for the three files it wrote into `folder`.
-    std::string Manifest(const fs::path &folder, std::string_view objects = "1", std::string_view rows = "2")
+    // An empty `skipped` leaves the field out, as a converter that predates it does.
+    std::string Manifest(const fs::path &folder, std::string_view objects = "1", std::string_view rows = "2",
+                         std::string_view skipped = {})
     {
+        const auto skippedField = skipped.empty() ? std::string{} : ",\"skippedObjects\":" + std::string(skipped);
         return "{\"version\":1,\"success\":true,\"files\":{\"ymm\":" + JsonPath(folder / L"맵 [Oni].ymm") +
                ",\"ymp\":" + JsonPath(folder / L"맵 [Oni].ymp") + ",\"yme\":" + JsonPath(folder / L"맵 [Oni].yme") +
-               "},\"sourceObjects\":" + std::string(objects) + ",\"noteRows\":" + std::string(rows) +
+               "},\"sourceObjects\":" + std::string(objects) + skippedField + ",\"noteRows\":" + std::string(rows) +
                ",\"warnings\":[{\"extra\":[true,false,null,-0.5e2]}]}";
     }
     // A chart that cannot be played comes back as a problem; a converter that broke its contract throws.
@@ -109,6 +112,13 @@ namespace
         // One long note has two serialized rows, but one playable/source object.
         Rejected(Manifest(folder, "2"), folder);
         Rejected(Manifest(folder, "1", "3"), folder);
+        // Objects the converter skipped because an earlier one occupies their start (GAME-06) have no rows; the
+        // objects it created must all play.
+        Validated(ValidateConvertedOsuResult(Manifest(folder, "2", "2", "1"), folder));
+        Validated(ValidateConvertedOsuResult(Manifest(folder, "1", "2", "0"), folder));
+        Rejected(Manifest(folder, "2", "2", "0"), folder);
+        Rejected(Manifest(folder, "3", "2", "1"), folder);
+        Rejected(Manifest(folder, "1", "2", "2"), folder);
         auto overlap = pattern;
         overlap.notes.insert(overlap.notes.begin() + 1, {.position = {0, {1, 8}}, .keyType = 1, .actionType = 0});
         Write(patternFile, ChartEditor::WritePattern(overlap));
