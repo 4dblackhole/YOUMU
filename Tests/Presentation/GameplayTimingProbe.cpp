@@ -399,14 +399,15 @@ namespace
                 bucket.maxMicroseconds = std::max(bucket.maxMicroseconds, microseconds);
             }
             iteration_ = {now, begin, end, Qpc(), 0, 0, recorder.lastTime, recorder.running};
-            if (ctx.performance.hasMeasurement && ctx.performance.measurementIndex != lastMeasurement_)
+            if (ctx.performance && ctx.performance->measurementIndex != lastMeasurement_)
             {
-                lastMeasurement_ = ctx.performance.measurementIndex;
+                const PerformanceStatistics &performance = *ctx.performance;
+                lastMeasurement_ = performance.measurementIndex;
                 if (recorder.running)
-                    results_.performance.push_back({recorder.lastTime, ctx.performance.framesPerSecond,
-                                                    ctx.performance.updatesPerSecond,
-                                                    ctx.performance.drawCallsPerFrame,
-                                                    ctx.performance.peakDrawCallsPerFrame});
+                    results_.performance.push_back({recorder.lastTime, performance.framesPerSecond,
+                                                    performance.updatesPerSecond,
+                                                    performance.drawCallsPerFrame,
+                                                    performance.peakDrawCallsPerFrame});
             }
             if (ctx.totalSeconds > options_.maxSeconds)
                 return false;

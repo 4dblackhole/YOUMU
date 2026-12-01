@@ -168,7 +168,7 @@ namespace
         Check(line.find("validation 2, adapter WARP, tearing 0, buffers 3, waitable 1, render rate override 300") !=
                   std::string::npos,
               "The log line shows what Option.ini asks for.");
-        const double rate = RenderRateOverrideForRun(values);
+        const std::optional<double> rate = RenderRateOverrideForRun(values);
         if (expectAllowed)
         {
             Check(SameSwitches(forRun, ExperimentSwitches()) && !saysIgnored, "A normal build passes the switches on.");
@@ -176,7 +176,7 @@ namespace
             return;
         }
         Check(SameSwitches(forRun, {}), "A build without the switches gives the engine its defaults whatever Option.ini says.");
-        Check(rate == 0.0, "A build without the switches keeps the display rate whatever Option.ini says.");
+        Check(!rate, "A build without the switches keeps the display rate whatever Option.ini says.");
         Check(saysIgnored, "The log line says the build ignores the switches.");
     }
 } // namespace

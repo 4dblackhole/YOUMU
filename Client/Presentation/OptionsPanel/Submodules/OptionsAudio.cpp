@@ -111,7 +111,8 @@ void OptionsAudio::RefreshDeviceControls()
         names.emplace_back(text.noDrivers);
     driver.SetItems(std::move(names));
     driverCombo_->SetEnabled(!driverIndices_.empty());
-    const auto selected = std::ranges::find(driverIndices_, audio.ActiveDriverIndex());
+    const std::optional<int> active = audio.ActiveDriverIndex();
+    const auto selected = active ? std::ranges::find(driverIndices_, *active) : driverIndices_.end();
     if (selected != driverIndices_.end())
         driver.SetSelectedIndex(static_cast<std::size_t>(selected - driverIndices_.begin()));
 
@@ -197,7 +198,7 @@ void OptionsAudio::SelectBuffer(const std::size_t index)
     static_cast<void>(context_.Save(candidate));
 }
 
-std::string OptionsAudio::DriverName(const int index) const
+std::string OptionsAudio::DriverName(const std::optional<int> index) const
 {
     for (const auto &driver : context_.Audio().OutputDrivers())
         if (driver.driverIndex == index)
@@ -205,12 +206,12 @@ std::string OptionsAudio::DriverName(const int index) const
     return {};
 }
 
-void OptionsAudio::RestoreAudio(const AudioOutputBackend output, const int driver, std::string &error)
+void OptionsAudio::RestoreAudio(const AudioOutputBackend output, const std::optional<int> driver, std::string &error)
 {
     auto &audio = context_.Audio();
     std::string restorationError;
     if (!audio.SetOutputBackend(output, restorationError) ||
-        (driver >= 0 && !audio.SetOutputDriver(driver, restorationError)))
+        (driver && !audio.SetOutputDriver(*driver, restorationError)))
         error += " | Could not restore the previous audio selection: " + restorationError;
 }
 
@@ -218,7 +219,7 @@ void OptionsAudio::SelectOutput(const AudioOutputBackend output)
 {
     auto &audio = context_.Audio();
     const auto previousOutput = audio.RequestedOutput();
-    const int previousDriver = audio.ActiveDriverIndex();
+    const std::optional<int> previousDriver = audio.ActiveDriverIndex();
     auto candidate = context_.Settings().Values();
     candidate.audioOutput = output;
     if (!audio.SetOutputBackend(output, context_.StatusDetail()))
@@ -227,8 +228,10 @@ void OptionsAudio::SelectOutput(const AudioOutputBackend output)
         context_.SetStatus(OptionsStatus::AudioFailed);
         return;
     }
-    candidate.driverIndex = audio.ActiveDriverIndex();
-    candidate.driverName = DriverName(candidate.driverIndex);
+    const std::optional<int> activeDriver = audio.ActiveDriverIndex();
+    // The saved settings keep -1 for "no device in use".
+    candidate.driverIndex = activeDriver.value_or(-1);
+    candidate.driverName = DriverName(activeDriver);
     if (!context_.Save(candidate))
         RestoreAudio(previousOutput, previousDriver, context_.StatusDetail());
 }
@@ -236,7 +239,7 @@ void OptionsAudio::SelectOutput(const AudioOutputBackend output)
 void OptionsAudio::SelectDriver(const int index)
 {
     auto &audio = context_.Audio();
-    const int previousDriver = audio.ActiveDriverIndex();
+    const std::optional<int> previousDriver = audio.ActiveDriverIndex();
     auto candidate = context_.Settings().Values();
     candidate.audioOutput = audio.RequestedOutput();
     candidate.driverIndex = index;
