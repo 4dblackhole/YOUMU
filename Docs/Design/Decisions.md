@@ -329,7 +329,19 @@ YOUMU의 적용 코드는 [Lane](../../YOUMU.Rhythm/Lane/Lane.cpp)의 ResolveFoc
 - 끝 줄이 없는 시작 줄은 예전처럼 플레이하지 않고 Warning을 남기며 채보 끝까지 레인을 차지합니다(뒤 롱노트는 겹침으로 지우고 뒤
   일반 노트는 무시). 음수 delay로 끝이 시작보다 앞서는 롱노트는 예전처럼 경고 없이 빠지고 레인을 차지하지 않습니다.
 - 지운 롱노트마다 시작 줄을 가리키는 Warning 진단을 남기고(메시지에 끝 줄 번호) 로드는 막지 않습니다. osu! 가져오기는 진단이 하나라도
-  있으면 그 난이도를 거절하므로([CONV-01](#conv-01-변환과-검증)) 겹친 롱노트(끝=시작 포함)가 있는 변환 결과는 가져오지 않습니다.
+  있으면 그 난이도를 거절합니다([CONV-01](#conv-01-변환과-검증)). 그래서 변환기가 겹침을 만들지 않습니다(아래 변환기 규칙).
+- 변환기 규칙: 사용자 결정(2026-12-02, 원문: "A입니다 노트를 생성할 위치에 이미 다른 노트가 점유중인경우 생성을 스킵해주세요").
+  osu! 변환기는 격자에 맞춘 뒤 오브젝트를 시작 시각 순서(같으면 원본 순서)로 만들고, 시작이 이미 만든 오브젝트가 차지한 위치에
+  있으면 그 오브젝트를 만들지 않습니다. 일반 노트는 자기 시각을, 롱노트(연타·큰 연타·뎅뎅)는 시작부터 끝까지를 끝 포함으로
+  차지합니다. 그래서 롱노트 끝과 같은 시각에서 시작하는 롱노트·일반 노트, 롱노트 안에서 시작하는 일반 노트, 같은 틱의 두 번째
+  노트를 건너뜁니다. 건너뛴 오브젝트는 아무것도 차지하지 않고, 앞 노트를 줄이지 않으며, 변환 결과에 진단을 남기지 않습니다.
+  같은 위치는 기록할 YMP 위치를 `MusicalTimeline`으로 컴파일한 정수 마이크로초로 판단합니다(로더의 겹침 판단과 같은 시각,
+  부동소수 비교 없음). 변환기 JSON v1의 `skippedObjects`가 건너뛴 수이고 `OsuImportValidation`은 실제 세션의 노트 수를
+  `sourceObjects - skippedObjects`와 비교합니다. 가져오기의 진단 0 규칙은 그대로입니다.
+- 로더 규칙과의 관계: 위 로더 규칙(겹친 롱노트를 지우고 Warning)은 손으로 쓴 YMP를 위해 그대로 둡니다. 변환기 규칙은 변환 결과가
+  그 규칙에 걸리지 않게 미리 만들지 않는 것이고, 일반 노트도 건너뛴다는 점(로더는 롱노트 안의 일반 노트를 무시만 함)이 다릅니다.
+  상세: [osu! 가져오기](../Features/OsuImport.md#차지된-위치의-노트),
+  [변환기 README](https://github.com/4dblackhole/OsuTaikoConverter/blob/main/README.md#차지된-위치의-노트).
 - 원본: 파일은 고치지 않습니다([FMT-01](#fmt-01-파일-형식과-편집-원본)의 원본 보존, 음수 delay로 가린 노트와 같은 방식). 에디터는 지운
   롱노트를 문서에 그대로 두고 저장해도 남깁니다. Compose의 악보·실시간·Preview 보기와 예상 히트사운드는 플레이처럼 그것을 빼고
   보여 줍니다. 문서의 짝(선택·삭제·구간 조회)도 같은 짝 규칙을 씁니다. 배치·속성 편집이 겹침(끝=시작 포함)을 만들면 거절하고,
@@ -340,7 +352,8 @@ YOUMU의 적용 코드는 [Lane](../../YOUMU.Rhythm/Lane/Lane.cpp)의 ResolveFoc
 상세: [Rules](../Features/Gameplay/Rules.md), [YMP](../Formats/Ymp.md#일반-노트와-롱노트), [ChartEditor](../Features/ChartEditor.md).
 검증: [TestLongNoteOverlapRule·TestLongNoteKeepsFirstHead](../../Tests/Rhythm/Submodules/TaikoModeTests.cpp),
 [EditorModeTests](../../Tests/Presentation/EditorModeTests.cpp)(TestPlayableNotesMatchRangePairing·TestTaikoPlacementConflicts),
-[TestJudgementRegression](../../Tests/Rhythm/Submodules/JudgementRegressionTests.cpp).
+[TestJudgementRegression](../../Tests/Rhythm/Submodules/JudgementRegressionTests.cpp); 변환기 규칙은 변환기의 TestOccupiedPositionsSkipped·CLI 테스트와
+[OsuImportValidationTests](../../Tests/Presentation/OsuImportValidationTests.cpp)·[MusicSelectViewTests](../../Tests/Presentation/MusicSelectViewTests.cpp)(실제 변환기로 끝=시작 채보 가져오기).
 
 ## PERF-01 밀집 틱의 표시와 소리
 
