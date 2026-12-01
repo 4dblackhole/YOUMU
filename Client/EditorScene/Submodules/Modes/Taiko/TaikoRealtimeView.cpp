@@ -103,7 +103,7 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, c
     std::optional<float> headX;
     // Borrowed from the visible notes, which live until this Draw returns.
     const PatternNote *realtimeHead{};
-    const auto visibleNotes = mode.playable_.InTimeRange(state.Document(), visibleBegin, visibleEnd);
+    const auto visibleNotes = mode.playable_.InTimeRange(state.Document(), state.DocumentKey(), visibleBegin, visibleEnd);
     heads_.clear();
     for (const auto *visible : visibleNotes)
     {

@@ -41,12 +41,11 @@ namespace
     }
 } // namespace
 
-void TaikoPlayableNotes::Refresh(const IEditorDocument &document)
+void TaikoPlayableNotes::Refresh(const IEditorDocument &document, const EditorDocumentKey key)
 {
-    if (document_ == &document && revision_ == document.Revision())
+    if (document_ == key)
         return;
-    document_ = &document;
-    revision_ = document.Revision();
+    document_ = key;
     dropped_.clear();
     reached_.clear();
     document.NotesInTimeRange(EarliestTime, LatestTime, range_);
@@ -87,9 +86,10 @@ void TaikoPlayableNotes::Refresh(const IEditorDocument &document)
 }
 
 std::span<const CompiledPatternNote *const> TaikoPlayableNotes::InTimeRange(const IEditorDocument &document,
+                                                                            const EditorDocumentKey key,
                                                                             RhythmTime begin, RhythmTime end)
 {
-    Refresh(document);
+    Refresh(document, key);
     document.NotesInTimeRange(begin, end, range_);
     if (!rangeIndependent_)
     {
@@ -109,9 +109,9 @@ std::span<const CompiledPatternNote *const> TaikoPlayableNotes::InTimeRange(cons
 }
 
 std::optional<TaikoPlayableNotes::Reached> TaikoPlayableNotes::ReachedBy(const IEditorDocument &document,
-                                                                         RhythmTime now)
+                                                                         const EditorDocumentKey key, RhythmTime now)
 {
-    Refresh(document);
+    Refresh(document, key);
     if (!rangeIndependent_)
         return std::nullopt;
     const auto end = std::ranges::upper_bound(reached_, now, {}, &ReachedNote::timing);

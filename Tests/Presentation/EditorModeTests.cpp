@@ -1688,14 +1688,14 @@ namespace
                 for (const auto length : {RhythmDuration{}, RhythmDuration{step}, RhythmDuration{step * 7}})
                 {
                     std::vector<std::size_t> ids;
-                    for (const auto *note : playable.InTimeRange(document, begin, begin + length))
+                    for (const auto *note : playable.InTimeRange(document, {1, document.Revision()}, begin, begin + length))
                         ids.push_back(note->note.sourceOrder);
                     Check(ids == pairedRange(begin, begin + length),
                           "The cached Taiko pairing must keep what pairing the range keeps.");
                 }
             for (auto now = first - RhythmDuration{step}; now <= last + RhythmDuration{step}; now += RhythmDuration{step})
             {
-                const auto reached = playable.ReachedBy(document, now);
+                const auto reached = playable.ReachedBy(document, {1, document.Revision()}, now);
                 Check(reached.has_value() != overlapping, "Only a chart without overlapping long notes counts by time.");
                 if (!reached)
                     continue;
@@ -1887,12 +1887,12 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
           "Alternative mode tools/vertical coordinates did not reach the document adapter.");
     AcceptSave(state.Save());
     Check(static_cast<const ProbeDocument &>(state.Document()).saved, "Save bypassed the selected format adapter.");
-    state.Analysis().CacheAudioMarkers(state.Document(), state.Mode());
-    state.Analysis().CacheAudioMarkers(state.Document(), state.Mode());
+    state.Analysis().CacheAudioMarkers(state.Document(), state.DocumentKey(), state.Mode());
+    state.Analysis().CacheAudioMarkers(state.Document(), state.DocumentKey(), state.Mode());
     Check(probe->markerCalls == 1 && state.Analysis().Markers().front().sound == "ProbeCue",
           "Common analysis must use the mode marker policy and cache the document revision.");
     Accept(state.PlaceNote({3, {}}));
-    state.Analysis().CacheAudioMarkers(state.Document(), state.Mode());
+    state.Analysis().CacheAudioMarkers(state.Document(), state.DocumentKey(), state.Mode());
     Check(probe->markerCalls == 2, "An edit must invalidate the mode marker cache.");
     EditorView view(visuals, state, texts, skin, fonts);
     view.Initialize(services);

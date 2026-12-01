@@ -64,9 +64,8 @@ class EditorAudioTab final : public EditorTabBase
         double window, minimumHz, maximumHz;
         std::uint64_t analysisRevision;
         std::size_t columns, bands;
-        // Compared, never dereferenced: the document the expected-hit tiles were built from.
-        const IEditorDocument *document;
-        std::uint64_t documentRevision;
+        // The document and edit the expected-hit tiles were built from.
+        EditorDocumentKey document;
         bool operator==(const AudioColumnsKey &) const = default;
     };
     std::optional<AudioColumnsKey> audioColumnsKey_;

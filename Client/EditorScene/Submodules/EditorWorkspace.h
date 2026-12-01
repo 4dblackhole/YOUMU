@@ -98,6 +98,10 @@ class EditorWorkspace final : public IEditorContext
     {
         return *editor_;
     }
+    EditorDocumentKey DocumentKey() const noexcept override
+    {
+        return {documentGeneration_, editor_->Revision()};
+    }
     IEditorMode &Mode() noexcept
     {
         return *mode_;
@@ -318,6 +322,8 @@ class EditorWorkspace final : public IEditorContext
     const SkinSetSelection &skin_; // The game client's; it outlives the workspace (see the constructor).
     GameplayLaunchRequest request_;
     std::unique_ptr<IEditorDocument> editor_;
+    // Counts the documents editor_ has held (EditorDocumentKey); Create's replacement starts the next one.
+    std::uint64_t documentGeneration_{1};
     std::unique_ptr<IEditorMode> mode_;
     EditorAnalysisController analysis_;
     EditorPlayback playback_;

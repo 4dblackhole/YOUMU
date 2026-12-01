@@ -219,15 +219,15 @@ std::optional<double> EditorAnalysisController::MusicDurationSeconds() const
     return music == analysis_->sounds.end() ? std::nullopt : std::optional{music->second.durationSeconds};
 }
 
-void EditorAnalysisController::CacheAudioMarkers(const IEditorDocument &document, const IEditorAudioSource &mode)
+void EditorAnalysisController::CacheAudioMarkers(const IEditorDocument &document, const EditorDocumentKey key,
+                                                 const IEditorAudioSource &mode)
 {
-    if (audioMarkerDocument == &document && audioMarkerMode == &mode && audioMarkerRevision == document.Revision())
+    if (audioMarkerDocument_ == key && audioMarkerMode == &mode)
         return;
     auto markers = mode.AudioMarkers(document);
     audioMarkers = std::move(markers);
-    audioMarkerDocument = &document;
+    audioMarkerDocument_ = key;
     audioMarkerMode = &mode;
-    audioMarkerRevision = document.Revision();
 }
 
 void EditorAnalysisController::StopSpectrum() noexcept
@@ -241,7 +241,7 @@ void EditorAnalysisController::ClearSpectrum() noexcept
     StopSpectrum();
     spectrumTiles_.Clear();
     spectrumMarkers_.reset();
-    spectrumDocument_ = nullptr;
+    spectrumDocument_.reset();
 }
 
 // Tiles belong to one analysis result; expected-hit tiles also to one set of chart markers.
@@ -252,8 +252,7 @@ void EditorAnalysisController::RefreshSpectrumSources()
         ClearSpectrum();
         spectrumAnalysisRevision_ = analysisRevision_;
     }
-    const bool markersChanged =
-        spectrumDocument_ != audioMarkerDocument || spectrumMarkerRevision_ != audioMarkerRevision;
+    const bool markersChanged = spectrumDocument_ != audioMarkerDocument_;
     if (!markersChanged && spectrumMarkers_) return;
     // The music does not depend on the chart: only the expected hits are analysed again.
     for (auto it = spectrumJobs_.begin(); it != spectrumJobs_.end();)
@@ -264,8 +263,7 @@ void EditorAnalysisController::RefreshSpectrumSources()
         }
         else ++it;
     for (std::size_t track = MusicTrack + 1; track < TrackCount; ++track) spectrumTiles_.ClearTrack(track);
-    spectrumDocument_ = audioMarkerDocument;
-    spectrumMarkerRevision_ = audioMarkerRevision;
+    spectrumDocument_ = audioMarkerDocument_;
     spectrumMarkers_ = std::make_shared<const std::vector<AudioMarker>>(audioMarkers);
 }
 

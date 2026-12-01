@@ -340,7 +340,7 @@ void EditorAudioTab::UpdateAudioTiles(double begin, double minimumHz, double max
     const auto first = static_cast<std::int64_t>(std::floor(begin / tileSeconds));
     const auto last = static_cast<std::int64_t>(std::floor((begin + state_.AudioWindow()) / tileSeconds));
     const AudioColumnsKey key{state_.AudioWindow(), minimumHz, maximumHz, state_.Analysis().Revision(), columns, bands,
-                              &state_.Document(), state_.Document().Revision()};
+                              state_.DocumentKey()};
     const bool invalidate = audioColumnsKey_ != key;
     const auto requestAt = [&](std::size_t track, std::int64_t index) {
         return EditorSpectrumRequest{track, {static_cast<double>(index) * tileSeconds, tileSeconds,
@@ -489,7 +489,7 @@ void EditorAudioTab::Build()
     }
     catch (const std::exception &error)
     {
-        state_.Analysis().ClearMarkers(state_.Document().Revision());
+        state_.Analysis().ClearMarkers();
         state_.SetStatus(error.what());
     }
 
