@@ -19,8 +19,7 @@ class EditorVisual final : public PhantomCore::Visual2DComponent
         {
             pendingRectangles_ = NextBatch();
             PhantomCore::DrawPacket batch;
-            batch.type = PhantomCore::DrawPacketType::RectangleBatch;
-            batch.rectangles = pendingRectangles_;
+            batch.content = PhantomCore::RectangleBatchPacket{pendingRectangles_};
             packets_.push_back(std::move(batch));
         }
         pendingRectangles_->push_back({bounds, color, radius});
@@ -56,7 +55,7 @@ class EditorVisual final : public PhantomCore::Visual2DComponent
     // nothing else holds it.
     std::vector<std::shared_ptr<std::vector<PhantomCore::RectanglePrimitive>>> batches_;
     std::size_t usedBatches_{};
-    // Shared with the last batch packet in packets_ (DrawPacket::rectangles is a shared handle). It is filled
+    // Shared with the last batch packet in packets_ (RectangleBatchPacket::rectangles is a shared handle). It is filled
     // only until Finish or the next AddPacket; the renderer copies the handle when it appends the packets.
     std::shared_ptr<std::vector<PhantomCore::RectanglePrimitive>> pendingRectangles_;
 };

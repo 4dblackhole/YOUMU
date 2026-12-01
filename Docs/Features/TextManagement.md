@@ -133,7 +133,7 @@ TextCatalog는 문구와 글꼴 선택을 소유하고, 엔진 TextVisual/ComboB
 `TextContent` payload를 게시합니다. 문자열·글꼴·굵기·크기·정렬이 바뀔 때 payload를
 교체하며 색상·위치·clip 변경에는 같은 payload를 유지합니다. D3D12 renderer가
 글꼴과 배치 handle을 유지하므로 Client에 DirectWrite 객체나 아틀라스 UV를 저장하지 않습니다.
-직접 DrawPacket을 만드는 에디터도 `packet.text`에 이 payload를 전달합니다.
+직접 DrawPacket을 만드는 에디터도 `TextPacket`의 `text`에 이 payload를 전달합니다.
 자세한 배치·측정·아틀라스 수명은
 [엔진 텍스트 계약](../../Dependencies/PhantomCore/Docs/TextRendering.md)에 있습니다.
 긴 제목은 원본 Unicode와 같은 payload를 유지하고 실제 측정 폭이 영역을 넘을 때만
