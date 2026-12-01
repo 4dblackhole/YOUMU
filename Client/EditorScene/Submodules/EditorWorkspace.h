@@ -225,27 +225,69 @@ class EditorWorkspace final : public IEditorContext
         std::optional<PatternNote> tail;
         Rational headOffset, tailOffset;
     };
+    // What Copy took from one list (EditorFocus order), each item offset from the start of the copied span.
+    struct NoteClip
+    {
+        std::vector<ClipboardNote> notes;
+        [[nodiscard]] bool Empty() const noexcept { return notes.empty(); }
+    };
+    struct TimingClip
+    {
+        std::vector<ClipboardEvent<TimingDirective>> timing;
+        [[nodiscard]] bool Empty() const noexcept { return timing.empty(); }
+    };
+    struct EffectClip
+    {
+        std::vector<ClipboardEvent<EffectCommand>> commands;
+        std::vector<ClipboardEvent<HitSoundChange>> sounds;
+        [[nodiscard]] bool Empty() const noexcept { return commands.empty() && sounds.empty(); }
+    };
     struct Clipboard
     {
-        EditorFocus focus{EditorFocus::Notes};
         Rational length;
-        std::vector<ClipboardNote> notes;
-        std::vector<ClipboardEvent<TimingDirective>> timing;
-        std::vector<ClipboardEvent<EffectCommand>> effects;
-        std::vector<ClipboardEvent<HitSoundChange>> sounds;
+        std::variant<NoteClip, TimingClip, EffectClip> items;
     };
-    [[nodiscard]] std::optional<EditError> PasteNotes(const Clipboard &, MusicalPosition, bool);
-    [[nodiscard]] std::optional<EditError> PasteTiming(const Clipboard &, MusicalPosition, bool);
-    [[nodiscard]] std::optional<EditError> PasteEffects(const Clipboard &, MusicalPosition, bool);
+    // The rows selected in a timing or effect list and the row Shift+click extends from.
+    struct ListSelection
+    {
+        std::set<std::size_t> rows;
+        std::optional<std::size_t> anchor;
+    };
+    // Copy, Paste, Delete and row selection of one document list (EditorFocus), chosen by the open panel.
+    // The kinds are stateless (EditorClipboard.cpp): the workspace keeps the selections and the clipboard.
+    class ListKind
+    {
+      public:
+        virtual ~ListKind() = default;
+        // The selection as a clip; none when nothing is selected.
+        [[nodiscard]] virtual std::optional<Clipboard> Copy(const EditorWorkspace &) const = 0;
+        [[nodiscard]] virtual bool Holds(const Clipboard &) const noexcept = 0;
+        // Writes a clip this kind holds at `anchor` as one edit (all or nothing).
+        [[nodiscard]] virtual std::optional<EditError> Paste(EditorWorkspace &, const Clipboard &, MusicalPosition anchor,
+                                                             bool includeBlanks) const = 0;
+        // Removes the selected items from the copies; false when nothing is selected.
+        [[nodiscard]] virtual bool Erase(const EditorWorkspace &, PatternDocument &, EffectDocument &) const = 0;
+        // The workspace's row selection of this list and its row count; the note list has none (notes are
+        // selected on the score).
+        [[nodiscard]] virtual ListSelection EditorWorkspace::*Rows() const noexcept { return nullptr; }
+        [[nodiscard]] virtual std::size_t RowCount(const IEditorDocument &) const noexcept { return 0; }
+    };
+    class NoteList;
+    class TimingList;
+    class EffectList;
+    static const NoteList noteList_;
+    static const TimingList timingList_;
+    static const EffectList effectList_;
+    [[nodiscard]] const ListKind &CurrentList() const noexcept;
     void ClearEditSelection();
     [[nodiscard]] std::optional<EditError> ReplaceTiming(std::vector<TimingDirective>);
     [[nodiscard]] std::optional<EditError> ReplaceEffects(EffectDocument);
     // The effect form's result: its refusal, or the effects it drafted.
     [[nodiscard]] std::optional<EditError> WriteDraftedEffects(std::variant<EffectDocument, EditError> drafted);
-    std::set<std::size_t> selectedNotes_, selectedTiming_, selectedEffects_;
+    std::set<std::size_t> selectedNotes_;
     std::optional<std::pair<MusicalPosition, MusicalPosition>>
         noteSelectionRange_;
-    std::optional<std::size_t> timingSelectionAnchor_, effectSelectionAnchor_;
+    ListSelection timingRows_, effectRows_;
     std::optional<Clipboard> clipboard_;
     void DocumentChanged();
     EditorTab tab_{EditorTab::Compose};
