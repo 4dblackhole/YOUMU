@@ -170,6 +170,11 @@ bool YOUMUGame::GpuCrashDumps() const noexcept
 
 EngineConfig YOUMUGame::GetEngineConfig() const
 {
+    // A smoke run ends itself after a few frames; any other run runs until the player leaves.
+    const auto smokeFrames = [this](const std::uint64_t frames) -> std::optional<std::uint64_t>
+    {
+        return smokeTest_ ? std::optional<std::uint64_t>(frames) : std::nullopt;
+    };
     EngineConfig config;
     config.windowTitle = GameName;
     // A watch mode run says so in its title, so the player sees which way the game was started.
@@ -186,11 +191,11 @@ EngineConfig YOUMUGame::GetEngineConfig() const
     // The mixer buffer is chosen in the options and only read here, at start.
     config.audio.dspBufferLength = optionSettings_.Values().dspBufferLength;
     // Restore the named device after enumeration instead of trusting a stale index.
-    config.audio.driverIndex = -1;
+    config.audio.driverIndex.reset();
     config.audio.fallBackToWasapi = true;
     config.audio.allowNoSoundFallback = true;
     config.showWindow = !smokeTest_;
-    config.autoExitAfterRenderedFrames = smokeTest_ ? 3 : 0;
+    config.autoExitAfterRenderedFrames = smokeFrames(3);
 
     config.diagnostics.sink = diagnostics_;
     config.diagnostics.graphicsDeviceRemovedData = DeviceRemovedData();
@@ -202,20 +207,20 @@ EngineConfig YOUMUGame::GetEngineConfig() const
     if (launch_.removeGraphicsDevice)
     {
         config.diagnostics.removeGraphicsDeviceAfterRenderedFrames = DeviceTestFrames;
-        config.autoExitAfterRenderedFrames = 0;
+        config.autoExitAfterRenderedFrames.reset();
     }
     if (launch_.hangGraphicsDevice)
     {
         config.diagnostics.hangGraphicsDeviceAfterRenderedFrames = DeviceTestFrames;
-        config.autoExitAfterRenderedFrames = 0;
+        config.autoExitAfterRenderedFrames.reset();
     }
     if (launch_.stallMainLoop)
     {
         config.diagnostics.mainLoopStallSeconds = StallTestLimitSeconds;
-        config.autoExitAfterRenderedFrames = smokeTest_ ? StallTestFrames : 0;
+        config.autoExitAfterRenderedFrames = smokeFrames(StallTestFrames);
     }
     if (launch_.throwException || launch_.crash)
-        config.autoExitAfterRenderedFrames = smokeTest_ ? FailTestFrames : 0;
+        config.autoExitAfterRenderedFrames = smokeFrames(FailTestFrames);
     return config;
 }
 
@@ -312,12 +317,12 @@ void YOUMUGame::OnClientUpdated(const UpdateContext &context)
         showPerformanceOverlay_ = !showPerformanceOverlay_;
         performanceBand_.SetVisible(showPerformanceOverlay_);
     }
-    const bool measured = context.performance.hasMeasurement &&
-                          context.performance.measurementIndex != lastPerformanceMeasurementIndex_;
+    const bool measured = context.performance.has_value() &&
+                          context.performance->measurementIndex != lastPerformanceMeasurementIndex_;
     if (measured)
     {
-        performanceBand_.Refresh(context.performance);
-        lastPerformanceMeasurementIndex_ = context.performance.measurementIndex;
+        performanceBand_.Refresh(*context.performance);
+        lastPerformanceMeasurementIndex_ = context.performance->measurementIndex;
     }
     RecordDiagnostics(context, measured);
     FailOnceForTest(context);
@@ -338,7 +343,7 @@ void YOUMUGame::RecordDiagnostics(const UpdateContext &context, const bool measu
         game_log::Write("scene: " + loggedScene_);
     }
     if (measured && diagnostics_)
-        diagnostics_->AddSample(context.performance, context.totalSeconds, scene);
+        diagnostics_->AddSample(*context.performance, context.totalSeconds, scene);
 }
 
 // The hidden crash tests, half a second into the run and once: an Update that does not come back for a while
@@ -370,8 +375,10 @@ void YOUMUGame::FailOnceForTest(const UpdateContext &context)
 // A framed window the user dragged starts in the same place next time.
 void YOUMUGame::SaveDraggedWindowPosition()
 {
-    WindowPosition position{};
-    if (!windowControl_ || !windowControl_->TakeUserMove(position))
+    if (!windowControl_)
+        return;
+    const std::optional<WindowPosition> position = windowControl_->TakeUserMove();
+    if (!position)
         return;
     auto candidate = optionSettings_.Values();
     candidate.windowPosition = position;
