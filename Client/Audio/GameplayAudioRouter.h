@@ -72,6 +72,8 @@ public:
 private:
     struct RegisteredSound
     {
+        // Shared with AudioPlaybackManager, which keeps the clip of every voice it plays until that voice ends, and
+        // with the other SoundIds aliasing the same file; Shutdown hands the last router copy to DiscardClip.
         std::shared_ptr<PhantomCore::AudioClip> clip;
         bool restartWhilePlaying{};
     };
@@ -90,6 +92,14 @@ private:
         std::string_view id) noexcept;
     // The prepared music voice, or null when there is none or the manager let it go.
     [[nodiscard]] PhantomCore::AudioVoice* FindMusicVoice() noexcept;
+    // PrepareMusicAt's steps: forget a music voice that has stopped, seek the voice kept from an earlier
+    // prepare, or start a new paused voice at the source position.
+    void DropEndedMusicVoice();
+    [[nodiscard]] PhantomCore::AudioPreparationState PositionMusicVoice(std::uint64_t sourcePosition);
+    [[nodiscard]] PhantomCore::AudioPreparationState StartMusicVoice(
+        const std::shared_ptr<PhantomCore::AudioClip>& clip, std::uint64_t sourcePosition);
+    [[nodiscard]] PhantomCore::AudioPlaybackSettings PausedMusicSettings(std::uint64_t sourcePosition) const noexcept;
+    [[nodiscard]] std::shared_ptr<PhantomCore::AudioBus> MusicBus() const;
     [[nodiscard]] PhantomCore::AudioEffect* EnsureEffect(
         std::string_view busId,
         PhantomCore::AudioEffectType type);
@@ -100,8 +110,13 @@ private:
 
     float musicPitch_{1.0F}, hitSoundPitch_{1.0F};
     float musicVolume_{1.0F}, effectsVolume_{1.0F}, musicFade_{1.0F};
+    // Engine-owned; set by Initialize and null after Shutdown, so it also marks an initialized router. The engine
+    // shuts audio down only after the Client's Shutdown has destroyed every Scene and with it this router.
     PhantomCore::AudioSystem* audioSystem_{};
+    // SceneGameClient's; declared before its Scenes, so it outlives this router and every play session.
     PhantomCore::AudioPlaybackManager& playback_;
+    // Shared with AudioPlaybackManager, which keeps the bus of every voice it plays until that voice ends, so a bus
+    // lives as long as any voice routed through it.
     std::map<std::string, std::shared_ptr<PhantomCore::AudioBus>, std::less<>>
         buses_;
     std::map<std::string, RegisteredSound, std::less<>> clips_;
@@ -123,7 +138,22 @@ private:
         sampleVoices_;
     // Keyed by the same clip address as sampleVoices_.
     SampleRestartGate restartGate_;
+    // Order a (bus, effect) or (command, bus) key like std::pair, but also take the bus as a string_view, so the
+    // per-frame automation lookups build no string.
+    struct BypassedEffectLess
+    {
+        using is_transparent = void;
+        using View = std::pair<std::string_view, PhantomCore::AudioEffectType>;
+        [[nodiscard]] bool operator()(const View& left, const View& right) const noexcept { return left < right; }
+    };
+    struct AppliedValueLess
+    {
+        using is_transparent = void;
+        using View = std::pair<EffectCommandType, std::string_view>;
+        [[nodiscard]] bool operator()(const View& left, const View& right) const noexcept { return left < right; }
+    };
+
     std::string lastError_;
-    std::set<std::pair<std::string, PhantomCore::AudioEffectType>> bypassedEffects_;
-    std::map<std::pair<EffectCommandType, std::string>, double> appliedValues_;
+    std::set<std::pair<std::string, PhantomCore::AudioEffectType>, BypassedEffectLess> bypassedEffects_;
+    std::map<std::pair<EffectCommandType, std::string>, double, AppliedValueLess> appliedValues_;
 };

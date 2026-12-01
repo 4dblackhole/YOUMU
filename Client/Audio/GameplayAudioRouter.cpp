@@ -8,6 +8,21 @@
 
 using namespace PhantomCore;
 
+namespace
+{
+// The bus effect an automation command drives; empty for commands that are not bus effects.
+std::optional<AudioEffectType> EffectTypeOf(const EffectCommandType command) noexcept
+{
+    switch (command)
+    {
+    case EffectCommandType::ReverbSend: return AudioEffectType::Reverb;
+    case EffectCommandType::LowPassCutoff: return AudioEffectType::LowPass;
+    case EffectCommandType::HighPassCutoff: return AudioEffectType::HighPass;
+    default: return std::nullopt;
+    }
+}
+} // namespace
+
 GameplayAudioRouter::GameplayAudioRouter(
     AudioPlaybackManager& playback) noexcept
     : playback_(playback)
@@ -222,54 +237,76 @@ AudioPreparationState GameplayAudioRouter::PrepareMusicAt(RhythmTime position)
     musicPastEnd_ = sourcePosition >= *duration;
     if (musicPastEnd_)
         return Preparation::Ready;
-    auto* voice = FindMusicVoice();
-    if (voice && !voice->IsPlaying())
-    {
-        static_cast<void>(playback_.Stop(*musicVoice_, error));
-        std::erase(voices_, *musicVoice_);
-        musicVoice_.reset();
-    }
+    DropEndedMusicVoice();
     if (musicVoice_)
+        return PositionMusicVoice(sourcePosition);
+    return StartMusicVoice(found->second.clip, sourcePosition);
+}
+
+void GameplayAudioRouter::DropEndedMusicVoice()
+{
+    const auto* voice = FindMusicVoice();
+    if (!voice || voice->IsPlaying())
+        return;
+    std::string ignoredError;
+    static_cast<void>(playback_.Stop(*musicVoice_, ignoredError));
+    std::erase(voices_, *musicVoice_);
+    musicVoice_.reset();
+}
+
+AudioPreparationState GameplayAudioRouter::PositionMusicVoice(const std::uint64_t sourcePosition)
+{
+    using Preparation = AudioPreparationState;
+    std::string error;
+    if (!musicPositioned_)
     {
-        if (!musicPositioned_)
+        if (!playback_.Restart(*musicVoice_, PausedMusicSettings(sourcePosition), MusicBus(), error))
         {
-            AudioPlaybackSettings settings;
-            settings.startPaused = true;
-            settings.pitch = musicPitch_;
-            settings.startPositionMicroseconds = sourcePosition;
-            const auto bus = buses_.find("Music");
-            if (!playback_.Restart(*musicVoice_, settings, bus == buses_.end() ? nullptr : bus->second, error))
-            {
-                lastError_ = std::move(error);
-                return Preparation::Failed;
-            }
-            musicPositioned_ = true;
-        }
-        voice = FindMusicVoice();
-        if (!voice)
-        {
-            lastError_ = "The prepared music voice is no longer available.";
+            lastError_ = std::move(error);
             return Preparation::Failed;
         }
-        const auto prepared = voice->PreparationState(error);
-        if (prepared == Preparation::Failed)
-            lastError_ = std::move(error);
-        return prepared;
+        musicPositioned_ = true;
     }
+    auto* const voice = FindMusicVoice();
+    if (!voice)
+    {
+        lastError_ = "The prepared music voice is no longer available.";
+        return Preparation::Failed;
+    }
+    const auto prepared = voice->PreparationState(error);
+    if (prepared == Preparation::Failed)
+        lastError_ = std::move(error);
+    return prepared;
+}
+
+AudioPreparationState GameplayAudioRouter::StartMusicVoice(const std::shared_ptr<AudioClip>& clip,
+                                                           const std::uint64_t sourcePosition)
+{
+    std::string error;
+    musicVoice_ = playback_.Play(clip, PausedMusicSettings(sourcePosition), MusicBus(), error);
+    if (!musicVoice_)
+    {
+        lastError_ = std::move(error);
+        return AudioPreparationState::Failed;
+    }
+    voices_.push_back(*musicVoice_);
+    musicPositioned_ = true;
+    return AudioPreparationState::Loading;
+}
+
+AudioPlaybackSettings GameplayAudioRouter::PausedMusicSettings(const std::uint64_t sourcePosition) const noexcept
+{
     AudioPlaybackSettings settings;
     settings.startPaused = true;
     settings.pitch = musicPitch_;
     settings.startPositionMicroseconds = sourcePosition;
+    return settings;
+}
+
+std::shared_ptr<AudioBus> GameplayAudioRouter::MusicBus() const
+{
     const auto bus = buses_.find("Music");
-    musicVoice_ = playback_.Play(found->second.clip, settings, bus == buses_.end() ? nullptr : bus->second, error);
-    if (!musicVoice_)
-    {
-        lastError_ = std::move(error);
-        return Preparation::Failed;
-    }
-    voices_.push_back(*musicVoice_);
-    musicPositioned_ = true;
-    return Preparation::Loading;
+    return bus == buses_.end() ? nullptr : bus->second;
 }
 
 bool GameplayAudioRouter::StartPreparedMusic(RhythmTime sourceStart, const RhythmTimer &timer)
@@ -334,7 +371,7 @@ float GameplayAudioRouter::BusGain(const std::string_view busId) const noexcept
 
 void GameplayAudioRouter::ApplyBusVolume(const std::string_view busId, AudioBus &bus)
 {
-    const auto applied = appliedValues_.find(std::pair{EffectCommandType::BusVolume, std::string(busId)});
+    const auto applied = appliedValues_.find(std::pair{EffectCommandType::BusVolume, busId});
     const double automation = applied == appliedValues_.end() ? 1.0 : std::max(applied->second, 0.0);
     std::string error;
     if (!bus.SetVolume(static_cast<float>(automation) * BusGain(busId), error))
@@ -441,7 +478,10 @@ void GameplayAudioRouter::Route(
 SampleRestartGate::Request GameplayAudioRouter::RestartRequest(const AudioClip *const clip, const AudioBus *const bus,
                                                                const AudioPlaybackSettings &settings) const noexcept
 {
-    return {clip, bus, settings.volume, settings.pitch, audioSystem_->DspClock()};
+    // The engine reports 0 while it cannot read the mixer clock.
+    const std::uint64_t dspClock = audioSystem_->DspClock();
+    return {clip, bus, settings.volume, settings.pitch,
+            dspClock != 0 ? std::optional{dspClock} : std::nullopt};
 }
 
 void GameplayAudioRouter::RestartSample(const AudioPlaybackId id, const AudioClip *const clip,
@@ -570,7 +610,11 @@ AudioEffect* GameplayAudioRouter::EnsureEffect(
         return nullptr;
     }
 
-    auto& busEffects = effects_[std::string(busId)];
+    // A bus seen before is found by its view; only its first effect copies the name.
+    auto busEntry = effects_.find(busId);
+    if (busEntry == effects_.end())
+        busEntry = effects_.try_emplace(std::string(busId)).first;
+    auto& busEffects = busEntry->second;
     const auto existing = busEffects.find(type);
     if (existing != busEffects.end())
     {
@@ -596,10 +640,18 @@ void GameplayAudioRouter::ApplyAutomationValue(
     const std::string_view target = value.target.empty()
         ? std::string_view{"HitSound"}
         : std::string_view{value.target};
-    const auto key = std::pair{value.type, std::string(target)};
-    if (const auto applied = appliedValues_.find(key);
-        applied != appliedValues_.end() && applied->second == value.value)
+    // Nothing below erases from appliedValues_, so `applied` stays valid until rememberApplied.
+    const auto applied = appliedValues_.find(std::pair{value.type, target});
+    if (applied != appliedValues_.end() && applied->second == value.value)
         return;
+    // Only a key seen for the first time copies the bus name.
+    const auto rememberApplied = [&]
+    {
+        if (applied != appliedValues_.end())
+            applied->second = value.value;
+        else
+            appliedValues_.emplace_hint(applied, std::pair{value.type, std::string(target)}, value.value);
+    };
     if (value.type == EffectCommandType::BusVolume)
     {
         if (AudioBus *const bus = FindBus(target); bus != nullptr)
@@ -608,38 +660,24 @@ void GameplayAudioRouter::ApplyAutomationValue(
             if (!bus->SetVolume(automation * BusGain(target), error))
                 lastError_ = std::move(error);
             else
-                appliedValues_.insert_or_assign(key, value.value);
+                rememberApplied();
         }
         return;
     }
 
-    AudioEffectType effectType{};
-    AudioEffectParameter parameter{};
-    float parameterValue = static_cast<float>(value.value);
-    switch (value.type)
-    {
-    case EffectCommandType::ReverbSend:
-        effectType = AudioEffectType::Reverb;
-        parameter = AudioEffectParameter::WetLevelDb;
-        parameterValue = static_cast<float>(
-            -80.0 + std::clamp(value.value, 0.0, 1.0) * 80.0);
-        break;
-    case EffectCommandType::LowPassCutoff:
-        effectType = AudioEffectType::LowPass;
-        parameter = AudioEffectParameter::CutoffHz;
-        break;
-    case EffectCommandType::HighPassCutoff:
-        effectType = AudioEffectType::HighPass;
-        parameter = AudioEffectParameter::CutoffHz;
-        break;
-    default:
+    const std::optional<AudioEffectType> effectType = EffectTypeOf(value.type);
+    if (!effectType)
         return;
-    }
+    // Reverb takes a 0..1 send as -80..0 dB of wet level; the filters take the cutoff in Hz as written.
+    const bool reverb = *effectType == AudioEffectType::Reverb;
+    const AudioEffectParameter parameter = reverb ? AudioEffectParameter::WetLevelDb : AudioEffectParameter::CutoffHz;
+    const float parameterValue = reverb ? static_cast<float>(-80.0 + std::clamp(value.value, 0.0, 1.0) * 80.0)
+                                        : static_cast<float>(value.value);
 
-    auto *effect = EnsureEffect(target, effectType);
+    auto *effect = EnsureEffect(target, *effectType);
     if (!effect)
         return;
-    const auto pending = bypassedEffects_.find({std::string(target), effectType});
+    const auto pending = bypassedEffects_.find(std::pair{target, *effectType});
     if (pending != bypassedEffects_.end())
     {
         if (!effect->SetBypass(false, error))
@@ -654,21 +692,17 @@ void GameplayAudioRouter::ApplyAutomationValue(
         lastError_ = std::move(error);
     }
     else
-        appliedValues_.insert_or_assign(key, value.value);
+        rememberApplied();
 }
 
 void GameplayAudioRouter::PrepareAutomation(std::span<const CompiledEffectCommand> commands)
 {
     for (const auto &compiled : commands)
     {
-        AudioEffectType type;
-        switch (compiled.command.type)
-        {
-        case EffectCommandType::ReverbSend: type = AudioEffectType::Reverb; break;
-        case EffectCommandType::LowPassCutoff: type = AudioEffectType::LowPass; break;
-        case EffectCommandType::HighPassCutoff: type = AudioEffectType::HighPass; break;
-        default: continue;
-        }
+        const std::optional<AudioEffectType> effectType = EffectTypeOf(compiled.command.type);
+        if (!effectType)
+            continue;
+        const AudioEffectType type = *effectType;
         const auto target = compiled.command.target.empty() ? std::string{"HitSound"} : compiled.command.target;
         if (const auto bus = effects_.find(target); bus != effects_.end() && bus->second.contains(type))
             continue;
