@@ -74,14 +74,19 @@ void EditorWorkspace::UpdatePlayback()
 {
     if (!playback_.Active())
         return;
+    std::optional<std::string> failed;
     try
     {
-        PrepareAudioPreview();
+        failed = PrepareAudioPreview();
     }
     catch (const std::exception &error)
     {
+        failed = error.what();
+    }
+    if (failed)
+    {
         playback_.Pause();
-        SetStatus(error.what());
+        SetStatus(std::move(*failed));
         return;
     }
     playback_.Update(metronome_.Files(), analysis_.FilesRevision(), metronome_.Cues(), metronome_.CueRevision(),
@@ -98,13 +103,15 @@ void EditorWorkspace::UpdatePlayback()
     if (!playback_.Error().empty() && status_ != playback_.Error())
         SetStatus(playback_.Error());
 }
-void EditorWorkspace::PrepareAudioPreview()
+std::optional<std::string> EditorWorkspace::PrepareAudioPreview()
 {
-    analysis_.CacheAudioMarkers(Document(), DocumentKey(), *mode_);
+    if (auto failed = analysis_.CacheAudioMarkers(Document(), DocumentKey(), *mode_))
+        return failed;
     const auto notes = Document().NoteTimeRange();
     const double end = std::max(notes ? notes->second.count() / 1'000'000.0 : 0.0,
                                 analysis_.MusicDurationSeconds().value_or(8.0));
     metronome_.Prepare(skin_, Document(), DocumentKey(), end, analysis_.Files(), analysis_.FilesRevision(), analysis_.Markers());
+    return std::nullopt;
 }
 std::optional<EditError> EditorWorkspace::SetPatternOffset(double milliseconds)
 {
