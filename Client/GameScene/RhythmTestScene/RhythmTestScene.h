@@ -83,6 +83,8 @@ class RhythmTestScene final : public PhantomCore::GameScene
     void FollowSavedVolumes();
     void ReleasePreparedImages() noexcept;
     PlayResultSlot &results_; // The game client's (see the constructor).
+    // Lent to controller_'s session as raw pointers. Declared before controller_ so they outlive it, and
+    // Shutdown releases the session before clearing them.
     std::vector<std::unique_ptr<IHpGauge>> hpGauges_;
     std::unique_ptr<GameplaySessionController> controller_;
     std::unique_ptr<GameplayPresenter> view_;
