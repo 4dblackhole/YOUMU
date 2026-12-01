@@ -1,9 +1,9 @@
 #include "Note/Submodules/NoteTypes.h"
+#include "Note/Submodules/NoteAccuracyKinds.h"
 #include "Note/Submodules/RuleHelpers.h"
 #include <algorithm>
 #include <format>
 #include <iterator>
-#include <numeric>
 #include <stdexcept>
 #include <utility>
 
@@ -25,30 +25,30 @@ void NoteProcessResult::Append(NoteProcessResult other)
     AppendMoved(finalizedAccuracies, other.finalizedAccuracies);
 }
 
+HitScoreRates::HitScoreRates(const std::span<const double> rates)
+{
+    Resize(rates.size());
+    std::ranges::copy(rates, rates_.begin());
+}
+
+void HitScoreRates::Resize(const std::size_t count)
+{
+    if (count > MaximumHits)
+        throw std::invalid_argument("A note takes at most eight timing hits.");
+    if (count > count_)
+        std::fill(rates_.begin() + static_cast<std::ptrdiff_t>(count_),
+                  rates_.begin() + static_cast<std::ptrdiff_t>(count), 0.0);
+    count_ = count;
+}
+
 AccuracyScore NoteAccuracy::Score() const noexcept
 {
-    const auto ratio = [](std::size_t accepted, std::size_t required) {
-        return required == 0 ? 0.0
-                             : std::min(1.0, static_cast<double>(accepted) /
-                                                 static_cast<double>(required));
-    };
-    const double timing = hitScoreRates.empty() ? 0.0
-                                                : std::accumulate(hitScoreRates.begin(),
-                                                                  hitScoreRates.end(), 0.0) /
-                                                      static_cast<double>(hitScoreRates.size());
-    switch (target.kind)
-    {
-    case NoteAccuracyKind::TimingHits:
-        return AccuracyScore::FromRate(timing);
-    case NoteAccuracyKind::HitCount:
-        return AccuracyScore::FromRate(ratio(acceptedHits, target.hits));
-    case NoteAccuracyKind::Ticks:
-        return AccuracyScore::FromRate(ratio(acceptedTicks, target.ticks));
-    case NoteAccuracyKind::Hold:
-        return AccuracyScore::FromRate(target.ticks == 0 ? timing
-                                 : 0.5 * timing + 0.5 * ratio(acceptedTicks, target.ticks));
-    }
-    return {};
+    return AccuracyKindOf(target.kind).Score(*this);
+}
+
+bool NoteAccuracy::JudgesTiming() const noexcept
+{
+    return AccuracyKindOf(target.kind).JudgesTiming(*this);
 }
 
 JudgementGrade NoteAccuracy::CompletionGrade() const noexcept
@@ -76,18 +76,7 @@ std::wstring NoteAccuracy::DebugText() const
         result += std::format(L"Hit{}={:.6f}%{}  ", index + 1, hitScoreRates[index] * 100.0,
                               index < acceptedHits ? L"" : L" (unfilled)");
     }
-    if (target.kind == NoteAccuracyKind::HitCount)
-    {
-        result += std::format(L"Hits={}/{}  ", acceptedHits, target.hits);
-    }
-    if (target.kind == NoteAccuracyKind::Hold || target.kind == NoteAccuracyKind::Ticks)
-    {
-        const double ratio =
-            target.ticks == 0 ? 0.0 : 100.0 * static_cast<double>(acceptedTicks) / static_cast<double>(target.ticks);
-        result +=
-            std::format(L"Ticks={}/{} ({:.6f}%){}  ", acceptedTicks, target.ticks, ratio,
-                        target.kind == NoteAccuracyKind::Hold ? L" [head/ticks 50:50]" : L"");
-    }
+    AccuracyKindOf(target.kind).AppendDebugText(*this, result);
     return result +
            std::format(L"{}={:.6f}%", finalized ? L"Final" : L"Current", ScoreRate() * 100.0);
 }

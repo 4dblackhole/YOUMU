@@ -573,10 +573,11 @@ namespace
                 return ModeLoadResult::Cancelled();
             auto session = std::make_unique<PlaySession>();
             session->SetTimeline(MusicalTimeline(pattern, {}));
+            const AccuracyRange &profile = session->AddAccuracyRange(AccuracyRange{});
             session->Gear().CreateLane().AddNote(std::make_unique<RuleBasedNote>(
-                1, RhythmTime{}, std::make_shared<const AccuracyRange>(), std::make_unique<TapInputRule>(1)));
+                1, RhythmTime{}, profile, std::make_unique<TapInputRule>(1)));
             session->Gear().CreateLane().AddNote(std::make_unique<RuleBasedNote>(
-                2, RhythmTime{500'000}, std::make_shared<const AccuracyRange>(), std::make_unique<TapInputRule>(1)));
+                2, RhythmTime{500'000}, profile, std::make_unique<TapInputRule>(1)));
             session->Gear().Finalize();
             session->SetInputLayout(InputLayout());
             session->SetResultCollector(std::make_unique<ProbeCollector>());
@@ -1236,14 +1237,16 @@ namespace
                                    ctx.updateIndex, empty, ctx.audio, {}});
                 std::this_thread::sleep_for(std::chrono::milliseconds{1});
             }
-            const auto *focus = controller.Session().Gear().Lanes().front()->CurrentNote();
+            const auto *focus = controller.Session().Gear().Lanes().front().CurrentNote();
             const bool focusPending =
                 focus && focus->Timing() == RhythmTime{100'000} && focus->State() == NoteState::Pending;
             Check(controller.Session().FinalizedNoteCount() == 1 && focusPending &&
                       std::ranges::any_of(controller.Feedback(),
-                                          [](const auto &feedback)
+                                          [](const GameplayFeedback &feedback)
                                           {
-                                              return std::ranges::any_of(feedback.result.events,
+                                              const auto *note = std::get_if<GameplayNoteFeedback>(&feedback);
+                                              return note != nullptr &&
+                                                     std::ranges::any_of(note->result.events,
                                                                          [](const auto &event)
                                                                          { return event.type == NoteEventType::Missed; });
                                           }),
@@ -1320,8 +1323,9 @@ namespace
                 Check(controller.Time() == frozen - RhythmDuration{250'000}, "Key 1 must move backwards at 1x.");
                 const auto noRepeatedMiss = [&]
                 {
-                    return std::ranges::none_of(controller.Feedback(), [](const auto &feedback) {
-                        return std::ranges::any_of(feedback.result.events, [](const auto &event) {
+                    return std::ranges::none_of(controller.Feedback(), [](const GameplayFeedback &feedback) {
+                        const auto *note = std::get_if<GameplayNoteFeedback>(&feedback);
+                        return note != nullptr && std::ranges::any_of(note->result.events, [](const auto &event) {
                             return event.type == NoteEventType::Missed;
                         });
                     });

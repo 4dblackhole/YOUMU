@@ -1,4 +1,5 @@
 #include "Note/Submodules/RuleBasedNote.h"
+#include "Note/Submodules/NoteAccuracyKinds.h"
 #include "Note/Submodules/RuleHelpers.h"
 #include <algorithm>
 #include <format>
@@ -8,22 +9,21 @@
 #include <utility>
 
 RuleBasedNote::RuleBasedNote(const NoteId id, const RhythmTime timing,
-                             std::shared_ptr<const AccuracyRange> profile,
+                             const AccuracyRange &profile,
                              std::unique_ptr<INoteRule> rule,
-                             std::shared_ptr<const INoteSoundPolicy> soundPolicy)
-    : id_(id), timing_(timing), profile_(std::move(profile)), rule_(std::move(rule)),
+                             std::unique_ptr<const INoteSoundPolicy> soundPolicy)
+    : id_(id), timing_(timing), profile_(profile), rule_(std::move(rule)),
       soundPolicy_(std::move(soundPolicy))
 {
-    if (profile_ == nullptr || rule_ == nullptr)
+    if (rule_ == nullptr)
     {
         throw std::invalid_argument("A rule-based note requires a profile and input rule.");
     }
     accuracy_.noteId = id_;
     accuracy_.target = rule_->AccuracyTarget();
-    if (accuracy_.target.kind == NoteAccuracyKind::TimingHits ||
-        accuracy_.target.kind == NoteAccuracyKind::Hold)
+    if (AccuracyKindOf(accuracy_.target.kind).KeepsHitScores())
     {
-        accuracy_.hitScoreRates.resize(accuracy_.target.hits);
+        accuracy_.hitScoreRates.Resize(accuracy_.target.hits);
     }
 }
 
@@ -80,17 +80,16 @@ std::wstring RuleBasedNote::DebugText() const
 
 const AccuracyRange &RuleBasedNote::Profile() const noexcept
 {
-    return *profile_;
+    return profile_;
 }
 
 JudgementResult RuleBasedNote::Preview(const RhythmInputEvent &input) const noexcept
 {
     // Count-only intervals and a hold's body have no head timing grade.
     // Once accepted, the head must never gate or grade subsequent body input.
-    if (accuracy_.target.kind == NoteAccuracyKind::HitCount ||
-        (accuracy_.target.kind == NoteAccuracyKind::Hold && accuracy_.acceptedHits != 0))
+    if (!AccuracyKindOf(accuracy_.target.kind).GradesPressTiming(accuracy_))
         return {JudgementGrade::Unjudged, {}, 1.0};
-    return profile_->Evaluate(timing_, input.time);
+    return profile_.Evaluate(timing_, input.time);
 }
 
 bool RuleBasedNote::CanAccept(const RhythmInputEvent &input) const noexcept
@@ -104,7 +103,7 @@ NoteProcessResult RuleBasedNote::ProcessInput(const RhythmInputEvent &input)
     NoteProcessResult result;
     const JudgementResult judgement = Preview(input);
     const bool judgesTiming = JudgesTiming();
-    const bool retrying = retryAfterEarlyBad_ || retryAfterPoor_;
+    const bool retrying = retry_.has_value();
     // Asked before the rule changes state: a later hit of a large note must not see its own first hit.
     const bool wrongPress = IsWrongPress(input);
     if (!wrongPress && WaitsForGoodAfterPoor(input, judgement))
@@ -122,8 +121,7 @@ NoteProcessResult RuleBasedNote::ProcessInput(const RhythmInputEvent &input)
     if (judgesTiming && input.edge == InputEdge::Pressed && std::ranges::any_of(result.events, IsPoor))
     {
         poorOnTimingTarget_ = true;
-        retryAfterPoor_ = true;
-        retryAfterEarlyBad_ = false;
+        retry_ = RetryReason::Poor;
     }
     MarkTimingOutcome(result, judgesTiming, retrying);
     // A right colour too late for a note that only takes GOOD or better is a timing mistake like an early BAD
@@ -184,7 +182,7 @@ void RuleBasedNote::MarkTimingOutcome(NoteProcessResult &result, const bool judg
         return event.type == NoteEventType::HitAccepted;
     });
     if (answered)
-        retryAfterEarlyBad_ = retryAfterPoor_ = false;
+        retry_.reset();
 }
 
 bool RuleBasedNote::IsWrongPress(const RhythmInputEvent &input) const noexcept
@@ -213,8 +211,7 @@ void RuleBasedNote::RecordEarlyBad() noexcept
     if (!JudgesTiming() || poorOnTimingTarget_)
         return;
     badOnTimingTarget_ = true;
-    retryAfterEarlyBad_ = true;
-    retryAfterPoor_ = false;
+    retry_ = RetryReason::EarlyBad;
 }
 
 void RuleBasedNote::Reset() noexcept
@@ -227,7 +224,7 @@ void RuleBasedNote::Reset() noexcept
     accuracy_.rejectedTiming = false;
     accuracy_.averageGrade = JudgementGrade::Unjudged;
     poorOnTimingTarget_ = badOnTimingTarget_ = false;
-    retryAfterEarlyBad_ = retryAfterPoor_ = false;
+    retry_.reset();
 }
 
 void RuleBasedNote::AccumulateAccuracy(NoteProcessResult &result)
@@ -249,27 +246,20 @@ void RuleBasedNote::AccumulateAccuracy(NoteProcessResult &result)
         }
         else if (event.type == NoteEventType::TickAccepted)
         {
-            if (accuracy_.target.kind == NoteAccuracyKind::HitCount)
-            {
-                ++accuracy_.acceptedHits;
-            }
-            else
-            {
-                ++accuracy_.acceptedTicks;
-            }
+            AccuracyKindOf(accuracy_.target.kind).CountAcceptedTick(accuracy_);
         }
         else if (event.type == NoteEventType::Completed || event.type == NoteEventType::Missed)
         {
             // A BAD, early BAD or POOR settles the timing target (every hit, or only a Buzz head) at zero. So does a
             // timing note missed with a hit untaken, such as a big note hit on one side only (user decision: MISS).
             const bool missedTimingNote =
-                event.type == NoteEventType::Missed && accuracy_.target.kind == NoteAccuracyKind::TimingHits;
+                event.type == NoteEventType::Missed && AccuracyKindOf(accuracy_.target.kind).IsTimingNote();
             if (rejected || missedTimingNote)
                 std::ranges::fill(accuracy_.hitScoreRates, 0.0);
             accuracy_.rejectedTiming = rejected;
-            accuracy_.averageGrade = TookEveryHit(rejected) ? profile_->GradeForScore(accuracy_.Score())
+            accuracy_.averageGrade = TookEveryHit(rejected) ? profile_.GradeForScore(accuracy_.Score())
                                                             : JudgementGrade::Unjudged;
-            event.leftAtEarlyBad = event.type == NoteEventType::Missed && retryAfterEarlyBad_;
+            event.leftAtEarlyBad = event.type == NoteEventType::Missed && retry_ == RetryReason::EarlyBad;
             event.leftAtPoor = event.type == NoteEventType::Missed && poorOnTimingTarget_;
             accuracy_.finalized = true;
             result.finalizedAccuracies.push_back(accuracy_);
@@ -280,14 +270,14 @@ void RuleBasedNote::AccumulateAccuracy(NoteProcessResult &result)
 
 bool RuleBasedNote::TookEveryHit(const bool rejected) const noexcept
 {
-    if (rejected || accuracy_.target.kind != NoteAccuracyKind::TimingHits)
+    if (rejected || !AccuracyKindOf(accuracy_.target.kind).IsTimingNote())
         return false;
     return accuracy_.acceptedHits >= accuracy_.target.hits;
 }
 
 NoteRuleContext RuleBasedNote::Context() const noexcept
 {
-    return {id_, timing_, *profile_};
+    return {id_, timing_, profile_};
 }
 
 void RuleBasedNote::AppendAudioCues(NoteProcessResult &result) const

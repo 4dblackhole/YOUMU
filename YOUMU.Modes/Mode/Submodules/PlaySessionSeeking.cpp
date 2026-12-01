@@ -18,7 +18,7 @@ void PlaySession::RewindJudgements(RhythmTime target)
     ResetNoteState(!hpDisabled_);
     if (resultCollector_)
         resultCollector_->ResetJudgements();
-    lastRecordedHeldKeys_.clear();
+    lastRecordedHeldKeys_.Clear();
     for (const auto &step : judgementHistory_)
     {
         NoteProcessResult result;
@@ -37,29 +37,25 @@ void PlaySession::RewindJudgements(RhythmTime target)
     }
     // Catch up to the open left boundary without grading target-time notes.
     const auto before = target - RhythmDuration{1};
-    lastRecordedHeldKeys_ = heldPhysicalKeys_;
+    lastRecordedHeldKeys_ = HeldKeySet();
     auto result = gear_.Update(before, heldActions_);
     if (!result.events.empty() || !result.finalizedAccuracies.empty())
-        judgementHistory_.push_back({before, {}, heldPhysicalKeys_});
+        judgementHistory_.push_back({before, {}, lastRecordedHeldKeys_});
     AccumulateAccuracy(result);
 }
 void PlaySession::RetireRemaining(RhythmTime time)
 {
-    for (auto &lane : gear_.Lanes())
-        for (const auto &note : lane->Notes())
+    gear_.RetireRemaining(time, [this](const NoteProcessResult &result)
+    {
+        if (!hpDisabled_)
+            for (auto *gauge : hpGauges_) gauge->Consume(result, false);
+        for (const auto &accuracy : result.finalizedAccuracies)
         {
-            if (note->Accuracy().finalized)
-                continue;
-            const auto result = note->MarkMissed(time);
-            if (!hpDisabled_)
-                for (auto *gauge : hpGauges_) gauge->Consume(result, false);
-            for (const auto &accuracy : result.finalizedAccuracies)
-            {
-                if (resultCollector_)
-                    resultCollector_->RecordRetirement(accuracy);
-                ++finalizedNoteCount_; // Zero contribution, including partially played long notes.
-            }
+            if (resultCollector_)
+                resultCollector_->RecordRetirement(accuracy);
+            ++finalizedNoteCount_; // Zero contribution, including partially played long notes.
         }
+    });
     static_cast<void>(gear_.Update(time)); // Advance each lane past its terminal notes.
     lastNoteAccuracy_.reset();
 }

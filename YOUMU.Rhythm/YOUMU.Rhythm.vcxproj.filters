@@ -8,6 +8,8 @@
     <Filter Include="Note\Submodules" />
     <Filter Include="Scroll" />
     <Filter Include="Time" />
+    <ClCompile Include="Common\InternedName.cpp"><Filter>Common</Filter></ClCompile>
+    <ClInclude Include="Common\InternedName.h"><Filter>Common</Filter></ClInclude>
     <ClInclude Include="Common\RhythmTypes.h"><Filter>Common</Filter></ClInclude>
     <ClCompile Include="Judgement\AccuracyRange.cpp"><Filter>Judgement</Filter></ClCompile>
     <ClCompile Include="Lane\Lane.cpp"><Filter>Lane</Filter></ClCompile>
@@ -23,6 +25,8 @@
     <ClInclude Include="Note\Submodules\INoteRule.h"><Filter>Note\Submodules</Filter></ClInclude>
     <ClCompile Include="Note\Submodules\NoteSoundPolicy.cpp"><Filter>Note\Submodules</Filter></ClCompile>
     <ClInclude Include="Note\Submodules\NoteSoundPolicy.h"><Filter>Note\Submodules</Filter></ClInclude>
+    <ClCompile Include="Note\Submodules\NoteAccuracyKinds.cpp"><Filter>Note\Submodules</Filter></ClCompile>
+    <ClInclude Include="Note\Submodules\NoteAccuracyKinds.h"><Filter>Note\Submodules</Filter></ClInclude>
     <ClCompile Include="Note\Submodules\NoteTypes.cpp"><Filter>Note\Submodules</Filter></ClCompile>
     <ClInclude Include="Note\Submodules\NoteTypes.h"><Filter>Note\Submodules</Filter></ClInclude>
     <ClCompile Include="Note\Submodules\RuleBasedNote.cpp"><Filter>Note\Submodules</Filter></ClCompile>
@@ -54,6 +58,8 @@
     <ClInclude Include="Gauge\HpGaugeKind.h"><Filter>Gauge</Filter></ClInclude>
     <ClInclude Include="Gauge\BasicHpGauge.h"><Filter>Gauge</Filter></ClInclude>
     <ClCompile Include="Gauge\BasicHpGauge.cpp"><Filter>Gauge</Filter></ClCompile>
+    <ClInclude Include="Gauge\HpNoteKinds.h"><Filter>Gauge</Filter></ClInclude>
+    <ClCompile Include="Gauge\HpNoteKinds.cpp"><Filter>Gauge</Filter></ClCompile>
   </ItemGroup>
   <ItemGroup><ClInclude Include="Gauge\HpLevel.h"><Filter>Gauge</Filter></ClInclude></ItemGroup>
 </Project>

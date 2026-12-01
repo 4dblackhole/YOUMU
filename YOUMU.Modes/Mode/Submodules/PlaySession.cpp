@@ -7,6 +7,11 @@
 #include <stdexcept>
 #include <utility>
 
+const AccuracyRange &PlaySession::AddAccuracyRange(AccuracyRange range)
+{
+    return accuracyRanges_.emplace_back(std::move(range));
+}
+
 ScrollGear &PlaySession::Gear() noexcept
 {
     return gear_;
@@ -20,7 +25,7 @@ const ScrollGear &PlaySession::Gear() const noexcept
 std::size_t PlaySession::PlayableNoteCount() const noexcept
 {
     std::size_t count = 0;
-    for (const auto &lane : gear_.Lanes()) count += lane->Notes().size();
+    for (const Lane &lane : gear_.Lanes()) count += lane.Notes().size();
     return count;
 }
 
@@ -67,13 +72,15 @@ void PlaySession::SetInputMapping(std::map<PhysicalKey, NoteAction> mapping)
     for (const auto &[key, action] : mapping)
         if (!actionLanes_.empty() && !actionLanes_.contains(action))
             throw std::invalid_argument("An input key has no matching action in the mode layout.");
+    for (const auto &[key, action] : mapping)
+        if (key >= PhysicalKeySet::Capacity)
+            throw std::invalid_argument("An input key must be a Virtual-Key below 256.");
     heldActions_.reserve(mapping.size());
     heldPhysicalKeys_.reserve(mapping.size());
-    lastRecordedHeldKeys_.reserve(mapping.size());
     inputMapping_ = std::move(mapping);
     heldPhysicalKeys_.clear();
     heldActions_.clear();
-    lastRecordedHeldKeys_.clear();
+    lastRecordedHeldKeys_.Clear();
 }
 
 void PlaySession::SetFreeInputCue(const NoteAction action, AudioCueRequest cue)
@@ -142,7 +149,7 @@ void PlaySession::ResolveSoundOverrides(NoteProcessResult &result) const
     // handles held ticks emitted together and backward debug seeking.
     for (auto &cue : result.audioCues)
     {
-        const auto found = soundOverrides_.find(cue.sound);
+        const auto found = soundOverrides_.find(cue.sound.View());
         if (found == soundOverrides_.end())
             continue;
         const auto &changes = found->second;
@@ -244,10 +251,11 @@ NoteProcessResult PlaySession::Update(
     NoteProcessResult result = gear_.Update(time, heldActions_);
     // Do not record every unlimited-loop update. Keep only state-changing
     // updates and held-state edges, sufficient to reproduce long-note ticks.
-    if (!result.events.empty() || !result.finalizedAccuracies.empty() || heldPhysicalKeys_ != lastRecordedHeldKeys_)
+    const auto held = HeldKeySet();
+    if (!result.events.empty() || !result.finalizedAccuracies.empty() || held != lastRecordedHeldKeys_)
     {
-        judgementHistory_.push_back({time, {}, heldPhysicalKeys_});
-        lastRecordedHeldKeys_ = heldPhysicalKeys_;
+        judgementHistory_.push_back({time, {}, held});
+        lastRecordedHeldKeys_ = held;
     }
     AccumulateAccuracy(result);
     ResolveSoundOverrides(result);
@@ -264,11 +272,26 @@ void PlaySession::ApplyPhysicalInput(const PhysicalKey key, const InputEdge edge
 
 void PlaySession::ResolveHeldActions(const std::span<const PhysicalKey> heldPhysicalKeys)
 {
-    heldPhysicalKeys_.clear();
+    PhysicalKeySet held;
     for (const auto &[key, action] : inputMapping_)
         if (std::ranges::find(heldPhysicalKeys, key) != heldPhysicalKeys.end())
+            held.Insert(key);
+    ResolveHeldActions(held);
+}
+void PlaySession::ResolveHeldActions(const PhysicalKeySet &keys)
+{
+    heldPhysicalKeys_.clear();
+    for (const auto &[key, action] : inputMapping_)
+        if (keys.Contains(key))
             heldPhysicalKeys_.push_back(key);
     RefreshHeldActions();
+}
+PhysicalKeySet PlaySession::HeldKeySet() const
+{
+    PhysicalKeySet held;
+    for (const auto key : heldPhysicalKeys_)
+        held.Insert(key);
+    return held;
 }
 void PlaySession::RefreshHeldActions()
 {
@@ -322,25 +345,34 @@ double PlaySession::EvaluateTrack(std::size_t effectIndex, std::size_t trackInde
     // sample, including a first query that seeks directly into a failure.
     if (!lastValue)
         lastValue = effect.command.beginValue;
-    try
+    // A failed sample is expected while playing (load-time validation samples only 129 points), so it is a value:
+    // the track keeps its last good value and the session remembers the first failure.
+    const auto sample = Interpolate(effect, time);
+    if (const auto *fault = std::get_if<InterpolationFault>(&sample))
     {
-        const auto value = Interpolate(effect, time);
-        ValidateEffectValue(effect.command.type, value);
-        lastValue = value;
-        return value;
-    }
-    catch (const std::exception &error)
-    {
-        if (automationError_.empty())
-        {
-            const auto path = effect.command.source.file.generic_u8string();
-            automationError_ = std::string(reinterpret_cast<const char *>(path.data()), path.size()) + ":" +
-                               std::to_string(effect.command.source.line);
-            automationErrorLocationLength_ = automationError_.size();
-            automationError_ += " [" + effect.command.target + "] " + error.what();
-        }
+        RecordAutomationError(effect, InterpolationFaultMessage(*fault));
         return *lastValue;
     }
+    const double value = std::get<double>(sample);
+    if (const auto error = CheckEffectValue(effect.command.type, value))
+    {
+        RecordAutomationError(effect, error->message);
+        return *lastValue;
+    }
+    lastValue = value;
+    return value;
+}
+
+void PlaySession::RecordAutomationError(const CompiledEffectCommand &effect, const std::string_view cause) const
+{
+    if (!automationError_.empty())
+        return;
+    const auto path = effect.command.source.file.generic_u8string();
+    automationError_ = std::string(reinterpret_cast<const char *>(path.data()), path.size()) + ":" +
+                       std::to_string(effect.command.source.line);
+    automationErrorLocationLength_ = automationError_.size();
+    automationError_ += " [" + effect.command.target + "] ";
+    automationError_ += cause;
 }
 
 void PlaySession::Reset() noexcept
@@ -349,7 +381,7 @@ void PlaySession::Reset() noexcept
     if (resultCollector_)
         resultCollector_->Reset();
     judgementHistory_.clear();
-    lastRecordedHeldKeys_.clear();
+    lastRecordedHeldKeys_.Clear();
     hpDisabled_ = false;
 }
 void PlaySession::ResetNoteState(bool resetHp) noexcept
@@ -441,9 +473,9 @@ const std::optional<NoteAccuracy> &PlaySession::LastNoteAccuracy() const noexcep
     return lastNoteAccuracy_;
 }
 
-double PlaySession::Interpolate(const CompiledEffectCommand &command, RhythmTime time)
+InterpolationResult PlaySession::Interpolate(const CompiledEffectCommand &command, RhythmTime time) noexcept
 {
     if (command.duration <= RhythmDuration::zero()) return command.command.endValue;
-    return EvaluateInterpolation(command.command,
+    return TryEvaluateInterpolation(command.command,
         static_cast<double>((time - command.timing).count()) / static_cast<double>(command.duration.count()));
 }

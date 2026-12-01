@@ -50,6 +50,8 @@ namespace tests
     void TestShortestNumberText();
     void TestRuntimeAutomationRecovery();
     void TestEditorCompiledSpeedBounds();
+    void TestEditorCurveFallback();
+    void TestNoteSpeedFaultDiagnostic();
     void TestEffectValidationConsistency();
     void TestYmeEffects(const std::filesystem::path &songsRoot);
     void TestSceneStateBoundaries();
@@ -89,6 +91,8 @@ namespace tests
     void TestTickAndHoldAccuracy();
     void TestDenseBuzzLateGoodHead();
     void TestAngelDreamAllNotesReplay(const std::filesystem::path &songsRoot);
+    void TestJudgementRegression(const std::filesystem::path &songsRoot,
+                                 const std::optional<std::filesystem::path> &traceDirectory);
     void TestMusicalSubdivisionTicksFollowTempo();
     void TestTaikoClosedTailTicks();
     void TestLongNoteKeepsFirstHead();

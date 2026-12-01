@@ -150,10 +150,8 @@ void GameplayNoteView::Shutdown() noexcept
     visuals_ = nullptr;
 }
 
-void GameplayNoteView::ApplyFeedback(const GameplayFeedback &feedback)
+void GameplayNoteView::ApplyFeedback(const GameplayNoteFeedback &feedback)
 {
-    if (feedback.reset)
-        completionEffects_.clear();
     // A completed focus note keeps its burst/processing effect visible for
     // FocusSuccessDuration even after the note itself leaves the lane.
     for (const NoteEvent &event : feedback.result.events)
@@ -202,13 +200,13 @@ void GameplayNoteView::UpdateTravelLayout()
     // Ticks retain their chart spacing when the window width changes.
     for (const auto &lane : session_->Gear().Lanes())
     {
-        for (const auto &note : lane->Notes())
+        for (const auto &note : lane.Notes())
         {
-            const auto found = noteVisuals_.find(note->Id());
+            const auto found = noteVisuals_.find(note.Id());
             if (found == noteVisuals_.end())
                 continue;
             const NoteVisualLayers &layers = found->second;
-            const auto *presentation = session_->FindNotePresentation(note->Id());
+            const auto *presentation = session_->FindNotePresentation(note.Id());
             const float speed = presentation == nullptr ? 1.0F : static_cast<float>(presentation->scrollMultiplier);
             for (const TimedVisual &tick : layers.ticks)
             {

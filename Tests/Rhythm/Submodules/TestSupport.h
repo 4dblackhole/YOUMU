@@ -34,7 +34,7 @@ namespace tests
         NoteId id, RhythmTime time,
         const std::shared_ptr<const AccuracyRange> &profile)
     {
-        return std::make_unique<RuleBasedNote>(id, time, profile,
+        return std::make_unique<RuleBasedNote>(id, time, *profile,
                                                        std::make_unique<TapInputRule>(1));
     }
 

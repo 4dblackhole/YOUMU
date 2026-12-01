@@ -85,7 +85,7 @@ namespace tests
         // Focus selection is time-based and must precede the key's colour check.
         Lane colour;
         colour.AddNote(MakeTap(1, {}, profile));
-        colour.AddNote(std::make_unique<RuleBasedNote>(2, RhythmTime{100'000}, profile,
+        colour.AddNote(std::make_unique<RuleBasedNote>(2, RhythmTime{100'000}, *profile,
                                                       std::make_unique<TapInputRule>(2)));
         colour.Finalize();
         const auto wrongColour = colour.ProcessInput({RhythmTime{60'000}, 1, 'C', InputEdge::Pressed});
@@ -134,7 +134,7 @@ namespace tests
                     std::ranges::count(first.events, NoteEventType::Completed, &NoteEvent::type) == 1 &&
                     !HasEvent(first, NoteEventType::Missed),
                     "Overlapping judgement windows must accept only one note per pressed edge.");
-            Require(overlap.CurrentIndex() == 1 && overlap.Notes()[1]->State() == NoteState::Pending,
+            Require(overlap.CurrentIndex() == 1 && overlap.Notes()[1].State() == NoteState::Pending,
                     "Overlapping judgement windows must accept only one note per pressed edge.");
             Require(!HasEvent(overlap.Update({}), NoteEventType::Missed),
                     "Advancing focus after a hit must not miss the still-open next note.");
@@ -183,15 +183,15 @@ namespace tests
     void TestHoldTicksAreExactlyOnce()
     {
         auto profile = std::make_shared<AccuracyRange>();
-        auto sound = std::make_shared<MappedNoteSoundPolicy>();
+        auto sound = std::make_unique<MappedNoteSoundPolicy>();
         sound->Bind(SoundBinding{.eventType = NoteEventType::TickAccepted,
                                          .cue = AudioCueRequest{.sound = "tick"}});
-        RuleBasedNote note(7, RhythmTime::zero(), profile,
+        RuleBasedNote note(7, RhythmTime::zero(), *profile,
                                    std::make_unique<HoldInputRule>(
                                        1, RhythmTime{30'000},
                                        std::vector<RhythmTime>{RhythmTime{10'000},
                                                                        RhythmTime{20'000}}),
-                                   sound);
+                                   std::move(sound));
         static_cast<void>(
             note.ProcessInput({RhythmTime::zero(), 1, 'C', InputEdge::Pressed}));
         const std::array<NoteAction, 1> held{1};
@@ -209,7 +209,7 @@ namespace tests
         ScrollGear gear;
         Lane &lane = gear.CreateLane();
         lane.AddNote(std::make_unique<RuleBasedNote>(
-            1, RhythmTime::zero(), profile,
+            1, RhythmTime::zero(), *profile,
             std::make_unique<TimedSequenceInputRule>(std::vector<NoteAction>{1}, 3,
                                                              RhythmTime{1'000'000})));
         gear.Finalize();
@@ -242,11 +242,11 @@ namespace tests
         ScrollGear gear;
         Lane &lane = gear.CreateLane();
         lane.AddNote(std::make_unique<RuleBasedNote>(
-            1, RhythmTime::zero(), profile,
+            1, RhythmTime::zero(), *profile,
             std::make_unique<TimedSequenceInputRule>(std::vector<NoteAction>{1}, 2,
                                                              RhythmTime{1'000'000})));
         lane.AddNote(std::make_unique<RuleBasedNote>(
-            2, RhythmTime{100'000}, profile,
+            2, RhythmTime{100'000}, *profile,
             std::make_unique<TimedSequenceInputRule>(std::vector<NoteAction>{1}, 2,
                                                              RhythmTime{100'000})));
         gear.Finalize();

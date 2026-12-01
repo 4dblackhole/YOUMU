@@ -264,18 +264,18 @@ namespace
             inputs.push_back({time + RhythmDuration{1}, key, false});
         };
         for (const auto &lane : session.Gear().Lanes())
-            for (const auto &note : lane->Notes())
+            for (const auto &note : lane.Notes())
             {
-                const auto *view = session.FindNotePresentation(note->Id());
+                const auto *view = session.FindNotePresentation(note.Id());
                 if (view == nullptr)
                     continue;
                 const auto key = KeyFor(view->visualKind);
-                const auto &target = note->Accuracy().target;
-                end = std::max(end, view->hasEndTime ? view->endTime : note->Timing());
+                const auto &target = note.Accuracy().target;
+                end = std::max(end, view->hasEndTime ? view->endTime : note.Timing());
                 if (target.kind == NoteAccuracyKind::Hold)
                 {
-                    buzz.push_back({note->Timing(), view->endTime, view->tickTimes.size()});
-                    inputs.push_back({note->Timing(), key, true});
+                    buzz.push_back({note.Timing(), view->endTime, view->tickTimes.size()});
+                    inputs.push_back({note.Timing(), key, true});
                     inputs.push_back({view->endTime + RhythmDuration{1}, key, false});
                 }
                 else if (target.kind == NoteAccuracyKind::Ticks)
@@ -288,15 +288,15 @@ namespace
                     for (std::size_t hit = 0; hit < target.hits; ++hit)
                     {
                         const bool alternate = view->visualKind == NoteVisualKind::DengDeng && hit % 2 != 0;
-                        tap(note->Timing() + RhythmDuration{static_cast<long long>(hit) * 80'000},
+                        tap(note.Timing() + RhythmDuration{static_cast<long long>(hit) * 80'000},
                             alternate ? std::uint16_t{'D'} : std::uint16_t{'C'});
                     }
                 }
                 else
                 {
-                    tap(note->Timing(), key);
+                    tap(note.Timing(), key);
                     if (target.hits == 2)
-                        tap(note->Timing(), key == 'C' ? std::uint16_t{'M'} : std::uint16_t{'K'});
+                        tap(note.Timing(), key == 'C' ? std::uint16_t{'M'} : std::uint16_t{'K'});
                 }
             }
         std::ranges::stable_sort(inputs, {}, &PlannedInput::time);

@@ -39,5 +39,5 @@ struct MeasureLinePresentationInfo
 struct TimedSoundOverride
 {
     RhythmTime time{};
-    SoundId sound;
+    InternedName sound;
 };

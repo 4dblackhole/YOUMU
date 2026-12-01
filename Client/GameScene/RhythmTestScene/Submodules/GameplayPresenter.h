@@ -12,7 +12,9 @@
 #include "GameplayNoteView.h"
 #include "GameplayInputView.h"
 #include "GameplayHighlightView.h"
+#include "Judgement/AccuracyScore.h"
 #include <array>
+#include <optional>
 
 // Composes the gameplay screen: background, scroll gear and lane and HUD views.
 // Each view owns its own nodes and state; the presenter places them and forwards
@@ -63,6 +65,9 @@ class GameplayPresenter final
     void OnResize(const std::uint32_t width, const std::uint32_t height);
     void Shutdown() noexcept;
     void ApplyFeedback(const GameplayFeedback &feedback);
+    void ApplyFeedback(const GameplayNoteFeedback &feedback);
+    // Drops the key beams, judgement words, hit lines, highlight and completion effects.
+    void ApplyFeedback(GameplayVisualReset) noexcept;
     void UpdatePresentation(const RhythmTime time);
     void UpdateHp(const GameplayHpState &state) { hpView_.Update(state); }
     // Why the chart's BG could not be shown (the screen keeps its plain colour), or empty.
@@ -98,7 +103,7 @@ class GameplayPresenter final
 #if defined(_DEBUG)
     void UpdateDebugPresentation(RhythmTime time);
 #endif
-    void PresentJudgementFeedback(const GameplayFeedback &feedback);
+    void PresentJudgementFeedback(const GameplayNoteFeedback &feedback);
     std::uint32_t width_{1280};
     std::uint32_t height_{720};
     PhantomCore::ScreenVisual2DManager &screenVisuals_;
@@ -141,6 +146,8 @@ class GameplayPresenter final
     std::vector<PhantomCore::Visual2DNode *> laneTiles_;
     PhantomCore::ImageHandle laneImage_{};
     PhantomCore::Visual2DNode *accuracyIndicator_{};
+    // The accuracy accuracyIndicator_ shows; empty while it shows EmptyAccuracyText, as it does when created.
+    std::optional<AccuracyScore> shownAccuracy_;
 #if defined(_DEBUG)
     PhantomCore::Visual2DNode *noteDebugLabel_{};
 #endif

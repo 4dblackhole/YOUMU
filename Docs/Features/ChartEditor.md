@@ -418,6 +418,11 @@ Taiko Compose 보기는 `TaikoPlayableNotes`가 revision마다 한 번 플레이
 채보 전체에 적용해 둔 결과로 구간을 거르고, Preview 콤보는 시간순 표의 이진 탐색으로 셉니다.
 롱노트가 겹치는 채보는 구간에 따라 짝이 달라지므로 예전처럼 구간 사본에 짝 규칙을 적용합니다.
 화면 밖 마디와 같은 픽셀에 겹치는 보조선은 그리기를 줄이되 스냅 위치는 유지합니다.
+자동화 표시 값(`EffectValueAt`, Compose 채널의 `CurveValueAt`)도 `IEditorDocument`의 필수 구현이며 예외를 던지지 않습니다.
+YME 곡선이 로드 검증 표본(129점) 사이에서 값을 내지 못하면 플레이처럼 그 곡선의 마지막 정상값, 없으면 `From`을 돌려주고
+첫 실패를 `AutomationError`(`경로:행 [대상] 오류`)에 남깁니다. `ChartEditor`는 이 기억(`AutomationFallback`)을 명령의 소유자로서
+가지며 revision이 바뀌면 비웁니다. Workspace는 탭을 그린 뒤 같은 build의 상태 줄에 실패를 한 번만 보여 주고, 같은 문구는 다시
+보이지 않습니다. 노트에 저장하는 Separate 배율은 표시 값이 아니므로 편집에서 값이 없으면 기존처럼 그 편집을 멈춥니다.
 박자/이펙트 입력은 이름 있는 `EditorTimingForm`/`EditorEffectForm`으로 관리합니다.
 이펙트 선택은 자동화 종류 또는 모드의 사운드 키를 저장하므로 사운드 목록의 순서와
 개수에 의존하지 않습니다. 지원 자동화의 순환·표시·버스 입력은 한 정의 표를 사용합니다.

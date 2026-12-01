@@ -551,7 +551,23 @@ double MusicalTimeline::EffectValueAt(const EffectDocument &effects, EffectComma
     return selected ? EffectValueAt(*selected, position) : defaultValue;
 }
 
+double MusicalTimeline::EffectValueAt(const EffectDocument &effects, EffectCommandType type,
+                                      MusicalPosition position, AutomationFallback &fallback,
+                                      double defaultValue) const
+{
+    const auto *selected = FindEffectAt(effects, type, position);
+    return selected ? fallback.Resolve(*selected, TryEffectValueAt(*selected, position)) : defaultValue;
+}
+
 double MusicalTimeline::EffectValueAt(const EffectCommand &c, MusicalPosition position) const
+{
+    const auto sample = TryEffectValueAt(c, position);
+    if (const auto *fault = std::get_if<InterpolationFault>(&sample))
+        throw std::invalid_argument(std::string(InterpolationFaultMessage(*fault)));
+    return std::get<double>(sample);
+}
+
+InterpolationResult MusicalTimeline::TryEffectValueAt(const EffectCommand &c, MusicalPosition position) const
 {
     const auto duration =
         c.endPosition
@@ -560,7 +576,7 @@ double MusicalTimeline::EffectValueAt(const EffectCommand &c, MusicalPosition po
                   static_cast<RhythmDuration::rep>(std::llround(c.durationMilliseconds * 1000))};
     if (duration <= RhythmDuration::zero())
         return c.endValue;
-    return EvaluateInterpolation(
+    return TryEvaluateInterpolation(
         c, static_cast<double>(static_cast<long double>(Compile(position).count()) - Compile(c.position).count()) /
                static_cast<double>(duration.count()));
 }

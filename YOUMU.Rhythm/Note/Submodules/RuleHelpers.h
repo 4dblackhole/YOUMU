@@ -1,6 +1,8 @@
 #pragma once
 #include "Note/Submodules/INoteRule.h"
+#include <algorithm>
 #include <string_view>
+#include <vector>
 
 [[nodiscard]] inline NoteEvent MakeEvent(const NoteRuleContext &context,
                                          const NoteEventType type, const NoteState before,
@@ -17,6 +19,13 @@
                                                    const RhythmTime time) noexcept
 {
     return {JudgementGrade::Miss, time - context.noteTime, 0.0};
+}
+
+// Rules keep their tick times in chronological order, sorted once when the rule is built.
+[[nodiscard]] inline std::vector<RhythmTime> SortedTimes(std::vector<RhythmTime> times)
+{
+    std::ranges::sort(times);
+    return times;
 }
 
 [[nodiscard]] inline bool IsTerminal(const NoteState state) noexcept

@@ -27,15 +27,9 @@ std::size_t ScrollGear::LaneCount() const noexcept
     return lanes_.size();
 }
 
-std::vector<std::unique_ptr<Lane>>& ScrollGear::Lanes() noexcept
+ConstPointeeView<Lane> ScrollGear::Lanes() const noexcept
 {
-    return lanes_;
-}
-
-const std::vector<std::unique_ptr<Lane>>&
-ScrollGear::Lanes() const noexcept
-{
-    return lanes_;
+    return lanes_ | std::views::transform(ConstPointee{});
 }
 
 void ScrollGear::Finalize()
@@ -84,7 +78,7 @@ ScrollGearSnapshot ScrollGear::BuildSnapshot(
          ++laneIndex)
     {
         const Lane& lane = *lanes_[laneIndex];
-        const auto& notes = lane.Notes();
+        const auto& notes = lane.notes_;
         std::size_t firstIndex = std::min(lane.CurrentIndex(), notes.size());
         while (firstIndex > 0 &&
             time <= lane.latestExpireThrough_[firstIndex - 1] + pastDuration)

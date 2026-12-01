@@ -69,13 +69,9 @@ void GameplaySessionController::PrepareGameplay(const UpdateContext &context)
             return;
         // QPC and DSP were scheduled for the same future instant. Frames that
         // arrive after it retain the actual elapsed time rather than restarting.
-        timer_.Resume(playbackStart_->performanceCounterTicks);
-        gameplayStartTicks_ = playbackStart_->performanceCounterTicks;
-        playbackStart_.reset();
-        playbackRequested_ = false;
-        pauseMenuOpen_ = false;
-        state_ = PlayState::Gameplay;
-        attemptStarted_ = true;
+        const auto startTicks = playbackStart_->performanceCounterTicks;
+        timer_.Resume(startTicks);
+        EnterGameplay(startTicks);
         return;
     }
     const auto prepared = audio_.PrepareMusicAt(context.totalSeconds, time_, debugMode_);
@@ -127,14 +123,21 @@ void GameplaySessionController::ScheduleGameplay(const UpdateContext &context)
     {
         if (!ReferenceTimeDebug)
             timer_.Resume(start.performanceCounterTicks);
-        gameplayStartTicks_ = start.performanceCounterTicks;
-        playbackRequested_ = false;
-        pauseMenuOpen_ = false;
-        state_ = PlayState::Gameplay;
-        attemptStarted_ = true;
+        EnterGameplay(start.performanceCounterTicks);
     }
     else
         playbackStart_ = start;
+}
+
+void GameplaySessionController::EnterGameplay(const std::int64_t startTicks)
+{
+    // Input before the clock started (during Loading or Pause) is never judged.
+    gameplayStartTicks_ = startTicks;
+    playbackStart_.reset();
+    playbackRequested_ = false;
+    pauseMenuOpen_ = false;
+    state_ = PlayState::Gameplay;
+    attemptStarted_ = true;
 }
 
 void GameplaySessionController::EnterEnding(PlayEndReason reason)

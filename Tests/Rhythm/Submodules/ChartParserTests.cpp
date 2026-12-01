@@ -178,7 +178,7 @@ Mode: Taiko
                 "The delayed note must appear at the effective measure start without changing its beat.");
         const auto playable = PlayableInSourceOrder(editor.Notes());
         auto play = TaikoMode{}.CreateSession(editor.Pattern());
-        Require(play.Succeeded() && playable.size() == 3 && play.session->Gear().Lanes().front()->Notes().size() == 3,
+        Require(play.Succeeded() && playable.size() == 3 && play.session->Gear().Lanes().front().Notes().size() == 3,
                 "The overwritten interval includes its earlier boundary, excludes its new endpoint, and removes taps.");
         Require(!timeline.IsPositionActive({0, {1, 2}}) && !timeline.IsPositionActive({1, {}}) &&
                 timeline.IsPositionActive({1, {1, 4}}),

@@ -32,7 +32,7 @@ namespace tests
         Lane boundary;
         boundary.AddNote(MakeTap(1, {}, profile));
         boundary.Finalize();
-        const auto end = boundary.Notes().front()->ExpireTime();
+        const auto end = boundary.Notes().front().ExpireTime();
         Require(!HasEvent(boundary.ProcessInput({end, 2, 'D', InputEdge::Pressed}), NoteEventType::Missed),
                 "The exact expiry boundary remains closed.");
         Require(HasEvent(boundary.ProcessInput({end + RhythmDuration{1}, 1, 'C', InputEdge::Pressed}),
@@ -52,7 +52,7 @@ namespace tests
             const auto result = session.ProcessInput('C', InputEdge::Pressed, RhythmTime{1'001'000});
             Require(HasEvent(result, NoteEventType::HitAccepted) && session.FinalizedNoteCount() == 2,
                     "A held long tail must complete before the next timestamped head.");
-            Require(session.Gear().Lanes().front()->Notes().front()->Accuracy().acceptedTicks == 4,
+            Require(session.Gear().Lanes().front().Notes().front().Accuracy().acceptedTicks == 4,
                     "Expiry must use the preceding held state for every remaining long-note tick.");
         }
     }
@@ -84,9 +84,9 @@ namespace tests
             Require(HasEvent(pausedRelease, NoteEventType::TickAccepted),
                     "Resume must use the restored physical state.");
             session.RewindJudgements(RhythmTime{800'000});
-            const auto &accuracy = session.Gear().Lanes().front()->Notes().front()->Accuracy();
+            const auto &accuracy = session.Gear().Lanes().front().Notes().front().Accuracy();
             Require(accuracy.acceptedTicks == 2 &&
-                        session.Gear().Lanes().front()->Notes().front()->ProcessedTickCount() == 3,
+                        session.Gear().Lanes().front().Notes().front().ProcessedTickCount() == 3,
                     "Rewind must reproduce physical snapshots and exactly-once tick decisions.");
         }
     }

@@ -106,24 +106,32 @@ void TaikoResultView::UpdateRingTooltip(std::optional<Point> pointer)
         hoveredSlice_.reset();
         return;
     }
+    constexpr float height = 26;
+    // While the pointer stays on the same slice only the tooltip moves; its text is written on entering a slice.
+    const bool sameSlice = hoveredSlice_ && hoveredSlice_->judgement == slice->judgement;
+    const float width = sameSlice ? hoveredSlice_->width : WriteRingTooltipText(*tooltip, *slice, height);
+    const float x = std::clamp(local.x - width * 0.5F, 4.0F, columns_.width - width - 4.0F);
+    tooltip->SetBounds({x, local.y + 12, width, height});
+    tooltip->SetVisible(true);
+    hoveredSlice_ = HoveredSlice{slice->judgement, width};
+}
+float TaikoResultView::WriteRingTooltipText(Visual2DNode &tooltip, const taiko_result_ui::RingSlice &slice,
+                                            const float height) const
+{
     // The ring was built from the result's own judgement order, so the slice index names the same judgement.
     const auto judgements = result_.JudgementCounts();
     std::size_t total = 0;
     for (const auto &entry : ring_.slices)
         total += entry.count;
     // Same truncation as accuracy: the share never rounds up.
-    const auto hundredths = total ? slice->count * 10'000 / total : 0;
-    auto text = std::format(L"{} {} · {}.{:02}%", texts_.Get(judgements.at(slice->judgement).key), slice->count, hundredths / 100,
+    const auto hundredths = total ? slice.count * 10'000 / total : 0;
+    auto text = std::format(L"{} {} · {}.{:02}%", texts_.Get(judgements.at(slice.judgement).key), slice.count, hundredths / 100,
                             hundredths % 100);
     const float width = EstimateTextWidth(text, 12) + 20;
-    constexpr float height = 26;
-    const float x = std::clamp(local.x - width * 0.5F, 4.0F, columns_.width - width - 4.0F);
-    tooltip->SetBounds({x, local.y + 12, width, height});
-    auto &caption = *tooltip->Children().front();
+    auto &caption = *tooltip.Children().front();
     caption.SetBounds({0, 0, width, height});
     caption.GetComponent<TextVisualComponent>()->SetText(std::move(text));
-    tooltip->SetVisible(true);
-    hoveredSlice_ = slice->judgement;
+    return width;
 }
 void TaikoResultView::BuildOptions(Visual2DNode &root)
 {

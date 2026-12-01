@@ -49,6 +49,9 @@ class TaikoResultView final : public IResultView
     void BuildGraphLabels(PhantomCore::Visual2DNode &root, const taiko_result_ui::GraphData &data);
     void BuildActions(PhantomCore::Visual2DNode &root);
     void UpdateRingTooltip(std::optional<PhantomCore::Point> pointer);
+    // Writes the slice's judgement, count and share into the tooltip's caption; returns the tooltip width.
+    float WriteRingTooltipText(PhantomCore::Visual2DNode &tooltip, const taiko_result_ui::RingSlice &slice,
+                               float height) const;
     // Registers a shared tooltip hint; the node starts taking the pointer if it did not.
     void Hint(PhantomCore::Visual2DNode &node, TooltipText text);
     // Latin captions and user text. The face follows the string (Nunito or Noto Sans KR).
@@ -95,7 +98,13 @@ class TaikoResultView final : public IResultView
     // Content root placement: Canvas position of its bottom-left corner and its scale.
     PhantomCore::Point contentOrigin_{};
     float contentScale_{1};
-    std::optional<std::size_t> hoveredSlice_;
+    // The ring slice under the pointer and its tooltip's width; Build forgets it, so a language change rewrites the text.
+    struct HoveredSlice
+    {
+        std::size_t judgement{};
+        float width{};
+    };
+    std::optional<HoveredSlice> hoveredSlice_;
     std::uint64_t textRevision_{};
     std::uint32_t width_{}, height_{};
 };

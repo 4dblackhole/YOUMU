@@ -22,7 +22,7 @@ namespace tests
         Require(!s.CanUseHp(), "The first pause menu must disable HP for this attempt.");
         s.RewindJudgements(RhythmTime{500'000});
         s.RecordControl({PlayControlType::Rewind, RhythmTime{800'000}, RhythmTime{500'000}});
-        Require(s.FinalizedNoteCount() == 1 && s.Gear().Lanes().front()->CurrentNote()->Timing().count() == 500'000,
+        Require(s.FinalizedNoteCount() == 1 && s.Gear().Lanes().front().CurrentNote()->Timing().count() == 500'000,
                 "Rewind must retain earlier grades and undo target-time grades.");
         static_cast<void>(s.ProcessInput('C', InputEdge::Pressed, RhythmTime{510'000}));
         static_cast<void>(s.ProcessInput('C', InputEdge::Released, RhythmTime{510'001}));
@@ -57,7 +57,7 @@ namespace tests
         static_cast<void>(s.Update(RhythmTime{250'000}, held));
         static_cast<void>(s.Update(RhythmTime{500'000}, held));
         s.RewindJudgements(RhythmTime{400'000});
-        Require(s.Gear().Lanes().front()->Notes().front()->ProcessedTickCount() == 1,
+        Require(s.Gear().Lanes().front().Notes().front().ProcessedTickCount() == 1,
                 "Rewind inside a long note must preserve the head and earlier tick, not reset the whole note.");
         static_cast<void>(s.Update(RhythmTime{500'000}, held));
         auto result = s.TakeResult(PlayEndReason::Interrupted, RhythmTime{550'000});

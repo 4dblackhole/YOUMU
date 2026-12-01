@@ -36,10 +36,10 @@ void GameplayProgressView::CacheLastNoteTime(const PlaySession &session)
     // Use surviving playable notes, not authored measure count, expiry windows
     // or processing state. A long note may end after the latest normal head.
     for (const auto &lane : session.Gear().Lanes())
-        for (const auto &note : lane->Notes())
+        for (const auto &note : lane.Notes())
         {
-            endTime_ = endTime_ ? std::max(*endTime_, note->Timing()) : note->Timing();
-            const auto *presentation = session.FindNotePresentation(note->Id());
+            endTime_ = endTime_ ? std::max(*endTime_, note.Timing()) : note.Timing();
+            const auto *presentation = session.FindNotePresentation(note.Id());
             if (presentation && presentation->hasEndTime)
                 endTime_ = std::max(*endTime_, presentation->endTime);
         }
