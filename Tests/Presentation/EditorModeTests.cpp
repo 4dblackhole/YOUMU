@@ -8,12 +8,14 @@
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorMode.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorNoteInspector.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorTool.h"
+#include "EditorScene/Submodules/Modes/Taiko/TaikoPlayableNotes.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "GameScene/MusicSelectScene/Submodules/EditorDocumentLoader.h"
 #include "Parsing/ChartParser.h"
 #include "Presentation/BackgroundLayout.h"
 #include "Presentation/NativeInputFonts.h"
 #include "ScopedTestFolder.h"
+#include "Taiko/Submodules/TaikoChartNotes.h"
 #include "TestAssets.h"
 #include "Taiko/TaikoMode.h"
 #include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
@@ -82,8 +84,8 @@ void TestEditorTextFieldFonts()
     EditorTextFields fields{fonts};
     fields.Initialize(&window);
     fields.Begin();
-    fields.Declare("Base BPM", {0, 0, 120, 24}, 15, L"120", [](const std::string &) {}, true);
-    fields.Declare("Title", {0, 40, 240, 24}, 15, L"Song", [](const std::string &) {}, false);
+    fields.Declare("Base BPM", {0, 0, 120, 24}, 15, L"120", [](const EditorActionContext &, const std::string &) -> std::optional<std::string> { return std::nullopt; }, true);
+    fields.Declare("Title", {0, 40, 240, 24}, 15, L"Song", [](const EditorActionContext &, const std::string &) -> std::optional<std::string> { return std::nullopt; }, false);
     fields.End();
     if (window.inputs.size() != 2)
         throw std::runtime_error("Each declared editor field gets one native input.");
@@ -119,6 +121,15 @@ namespace
     constexpr float JudgeX = 184 + 152 * .62F, LaneY = 236, ScoreLeft = 40, MeasureWidth = 300, ScoreY = 173.5F;
     // At spacing 1 a whole note at Base BPM spans 16 sixteenths of 85% of the 128 * 152 / 228 head.
     constexpr float WholeNotePixels = 128 * (152 / 228.0F) * 16 * .85F;
+
+    // The editor's range queries fill a caller's buffer; the checks read a fresh one.
+    std::vector<const CompiledPatternNote *> NotesInMeasures(const IEditorDocument &document, std::int64_t begin,
+                                                             std::int64_t end)
+    {
+        std::vector<const CompiledPatternNote *> notes;
+        document.NotesInMeasures(begin, end, notes);
+        return notes;
+    }
 
     void Check(bool value, const char *message)
     {
@@ -201,55 +212,57 @@ namespace
         {
             return score.Dirty();
         }
-        std::vector<CompiledPatternNote> NotesInMeasures(std::int64_t begin, std::int64_t end) const override
+        void NotesInMeasures(std::int64_t begin, std::int64_t end,
+                             std::vector<const CompiledPatternNote *> &notes) const override
         {
-            return score.NotesInMeasures(begin, end);
+            score.NotesInMeasures(begin, end, notes);
         }
-        std::vector<CompiledPatternNote> NotesInTimeRange(RhythmTime begin,
-                                                                 RhythmTime end) const override
+        void NotesInTimeRange(RhythmTime begin, RhythmTime end,
+                              std::vector<const CompiledPatternNote *> &notes) const override
         {
-            return score.NotesInTimeRange(begin, end);
+            score.NotesInTimeRange(begin, end, notes);
         }
         std::uint64_t Revision() const noexcept override
         {
             return score.Revision();
         }
-        void Replace(PatternDocument p, EffectDocument e) override
+        std::optional<EditError> Replace(PatternDocument p, EffectDocument e) override
         {
-            score.Replace(std::move(p), std::move(e));
+            return score.Replace(std::move(p), std::move(e));
         }
-        void AddNote(MusicalPosition p, int key, std::optional<MusicalPosition> end,
-                     std::vector<std::string> extra, std::span<const std::size_t> replaced) override
+        std::optional<EditError> AddNote(MusicalPosition p, int key, std::optional<MusicalPosition> end,
+                                         std::vector<std::string> extra, std::span<const std::size_t> replaced) override
         {
-            score.AddNote(p, key, end, std::move(extra), replaced);
+            return score.AddNote(p, key, end, std::move(extra), replaced);
         }
-        void ReplaceTiming(std::vector<TimingDirective> timing) override
+        std::optional<EditError> ReplaceTiming(std::vector<TimingDirective> timing) override
         {
-            score.ReplaceTiming(std::move(timing));
+            return score.ReplaceTiming(std::move(timing));
         }
-        void ReplaceEffects(EffectDocument effects) override
+        std::optional<EditError> ReplaceEffects(EffectDocument effects) override
         {
-            score.ReplaceEffects(std::move(effects));
+            return score.ReplaceEffects(std::move(effects));
         }
         std::optional<EditorNoteSelection> FindNote(std::size_t id) const override
         {
             return score.FindNote(id);
         }
-        void UpdateNote(std::size_t id, PatternNote note, std::optional<MusicalPosition> end) override
+        std::optional<EditError> UpdateNote(std::size_t id, PatternNote note, std::optional<MusicalPosition> end) override
         {
-            score.UpdateNote(id, std::move(note), end);
+            return score.UpdateNote(id, std::move(note), end);
         }
         void DeleteNote(std::size_t order) override
         {
             score.DeleteNote(order);
         }
-        void SetMeasureLength(std::int64_t measure, Rational length) override
+        std::optional<EditError> SetMeasureLength(std::int64_t measure, Rational length) override
         {
-            score.SetMeasureLength(measure, length);
+            return score.SetMeasureLength(measure, length);
         }
-        void Save() override
+        std::optional<EditError> Save() override
         {
             saved = true;
+            return std::nullopt;
         }
     };
     class ProbeMode final : public IEditorMode
@@ -570,7 +583,7 @@ namespace
         for (const auto &[measure, fraction, key] : std::vector<std::tuple<std::int64_t, Rational, int>>{
                  {1, {1, 8}, Don}, {1, {2, 8}, Don}, {3, {0, 1}, Don}, {3, {1, 8}, Don}, {3, {2, 8}, Don},
                  {3, {3, 8}, Don}, {3, {4, 8}, Kat}, {5, {0, 1}, Kat}, {5, {1, 8}, Don}, {5, {2, 8}, Don}})
-            chart.AddNote({measure, fraction}, key);
+            ThrowIfRejected(chart.AddNote({measure, fraction}, key));
         NotePattern find{2, 16, 0, 3, {{1, Don}, {2, Don}}};
         auto matches = FindNotePattern(chart, find, std::nullopt);
         Check(matches.size() == 1 && matches.front().begin == Rational{1, 1} && matches.front().notes.size() == 2,
@@ -580,19 +593,19 @@ namespace
 
         ChartEditor overlap(PatternDocument{});
         for (const auto fraction : {Rational{0, 1}, Rational{2, 16}, Rational{4, 16}})
-            overlap.AddNote({0, fraction}, Don);
+            ThrowIfRejected(overlap.AddNote({0, fraction}, Don));
         const NotePattern spaced{4, 16, 0, 2, {{0, Don}, {2, Don}}};
         matches = FindNotePattern(overlap, spaced, std::nullopt);
         Check(matches.size() == 1 && matches.front().begin == Rational{},
               "Matches go from the start and never share a note with an earlier match.");
 
         // Replace with a longer pattern: d k d over _ d d _, and the kat after it lands on a don outside the window.
-        chart.AddNote({1, {4, 8}}, Don);
+        ThrowIfRejected(chart.AddNote({1, {4, 8}}, Don));
         matches = FindNotePattern(chart, find, std::nullopt);
         Check(matches.size() == 1, "A note after the trailing blank must not stop the match.");
         const NotePattern replacement{2, 16, 0, 4, {{1, Don}, {2, Kat}, {3, Don}, {4, Kat}}};
         const auto before = chart.Notes().size();
-        chart.Replace(ReplaceNotePattern(chart, replacement, matches), chart.Effects());
+        ThrowIfRejected(chart.Replace(ReplaceNotePattern(chart, replacement, matches), chart.Effects()));
         std::vector<std::pair<Rational, int>> measure2;
         for (const auto &note : chart.Notes())
             if (note.note.position.measure == 1)
@@ -1233,7 +1246,7 @@ namespace
         EffectDocument effects;
         effects.hitSounds = {{"own", "own.wav"}, {"don", "don.wav"}, {"kat", "kat.wav"}};
         effects.hitSoundChanges = {{{0, {}}, "don", 1}, {{0, {}}, "kat", 2}};
-        purpleDocument.Replace(purple, effects);
+        ThrowIfRejected(purpleDocument.Replace(purple, effects));
         const auto changed = editorMode->AudioMarkers(purpleDocument);
         auto changedPlay = TaikoMode{}.CreateSession(purple, effects);
         Check(changedPlay.Succeeded(), "Explicit Taiko sound override fixture failed to load.");
@@ -1243,14 +1256,14 @@ namespace
                   changed[1].sound == changedKat.audioCues.front().sound,
               "Timed sound overrides diverged between preview/play.");
         purple.notes.front().hitSound = "own";
-        purpleDocument.Replace(purple, effects);
+        ThrowIfRejected(purpleDocument.Replace(purple, effects));
         const auto assigned = editorMode->AudioMarkers(purpleDocument);
         Check(assigned[0].sound == "Chart.HitSound.own" && assigned[1].sound == assigned[0].sound,
               "Explicit hit sound must override both default Purple sounds.");
 
         auto invalid = parsed.document;
         invalid.notes.front().extraData = {"Action = Kat", "TickDivision = 1025"};
-        document.Replace(invalid, {});
+        ThrowIfRejected(document.Replace(invalid, {}));
         bool rejected = false;
         try
         {
@@ -1441,7 +1454,7 @@ namespace
               state.Document().FindNote(id)->head.note.position == MusicalPosition{3, {3, 8}},
               "Changing variants must retain the paired end IDs and update both musical positions in the index.");
         Check(state.Document().FindNote(id)->tail->note.sourceOrder == selected.tail->note.sourceOrder &&
-              state.Document().NotesInMeasures(1, 3).empty() && state.Document().NotesInMeasures(3, 5).size() == 2,
+              NotesInMeasures(state.Document(), 1, 3).empty() && NotesInMeasures(state.Document(), 3, 5).size() == 2,
               "Changing variants must retain the paired end IDs and update both musical positions in the index.");
     }
 
@@ -1638,12 +1651,12 @@ Dip: 1-3*u*(1-u)
                 const int expected = groups[group][variant % groups[group].size()];
                 if (expected >= 11)
                     state.PlaceNote({static_cast<std::int64_t>(variant), {1, 4}});
-                const auto notes = state.Document().NotesInMeasures(static_cast<std::int64_t>(variant),
-                                                                    static_cast<std::int64_t>(variant + 1));
-                Check(notes.front().note.keyType == (expected == 18 ? 17 : expected),
+                const auto notes = NotesInMeasures(state.Document(), static_cast<std::int64_t>(variant),
+                                                   static_cast<std::int64_t>(variant + 1));
+                Check(notes.front()->note.keyType == (expected == 18 ? 17 : expected),
                       "Group cycling selected the wrong persisted note type.");
                 if (expected == 18)
-                    Check(notes.front().note.extraData[0] == "Action=Kat", "Kat Buzz cycle lost its action.");
+                    Check(notes.front()->note.extraData[0] == "Action=Kat", "Kat Buzz cycle lost its action.");
             }
             state.SelectTool(groups[group].front());
             RecordingCanvas palette;
@@ -1654,7 +1667,7 @@ Dip: 1-3*u*(1-u)
             const auto expected = groups[group][1];
             if (expected >= 11)
                 state.PlaceNote({measure, {1, 4}});
-            const auto head = state.Document().NotesInMeasures(measure, measure + 1).front().note;
+            const auto head = NotesInMeasures(state.Document(), measure, measure + 1).front()->note;
             Check(head.keyType == (expected == 18 ? 17 : expected),
                   "Pressing an active tool button must cycle its group.");
 
@@ -1713,6 +1726,79 @@ namespace
     }
 
     // The crop keeps the image ratio, covers the visible part and follows the authored offset.
+    // The Compose views' cached pairing must keep exactly what pairing each range keeps, and count the Preview
+    // combo as the whole chart up to the cursor does; a chart with overlapping long notes pairs per range.
+    void TestPlayableNotesMatchRangePairing()
+    {
+        for (const bool overlapping : {false, true})
+        {
+            PatternDocument pattern;
+            pattern.mode = "Taiko";
+            pattern.baseBpm = 120;
+            std::size_t id = 0;
+            for (std::int64_t m = 0; m < 24; ++m)
+            {
+                pattern.notes.push_back({{m, {}}, 1, 0, {}, {}, {}, id++});
+                if (m % 4 != 1)
+                    continue;
+                pattern.notes.push_back({{m, {1, 4}}, 11, 1, {}, {}, {}, id++});
+                pattern.notes.push_back({{m, {3, 4}}, 11, 2, {}, {}, {}, id++});
+            }
+            // A delay inside the long note at measure 13 puts its tail before its head; play drops both.
+            pattern.timing.push_back({{13, {1, 2}}, TimingDirectiveType::DelayMilliseconds, -1500});
+            if (overlapping)
+                pattern.notes.push_back({{9, {1, 2}}, 12, 1, {}, {}, {}, id++});
+            ChartEditor document(pattern);
+            TaikoPlayableNotes playable;
+            std::vector<const CompiledPatternNote *> found;
+            const auto pairedRange = [&](RhythmTime begin, RhythmTime end) {
+                document.NotesInTimeRange(begin, end, found);
+                std::vector<CompiledPatternNote> copies;
+                for (const auto *note : found)
+                    copies.push_back(*note);
+                std::vector<std::size_t> ids;
+                for (const auto &note : PlayableInSourceOrder(std::move(copies)))
+                    ids.push_back(note.note.sourceOrder);
+                return ids;
+            };
+            const auto [first, last] = document.NoteTimeRange();
+            const auto step = std::max<RhythmTime::rep>(1, (last - first).count() / 40);
+            for (auto begin = first - RhythmDuration{step}; begin <= last; begin += RhythmDuration{step})
+                for (const auto length : {RhythmDuration{}, RhythmDuration{step}, RhythmDuration{step * 7}})
+                {
+                    std::vector<std::size_t> ids;
+                    for (const auto *note : playable.InTimeRange(document, begin, begin + length))
+                        ids.push_back(note->note.sourceOrder);
+                    Check(ids == pairedRange(begin, begin + length),
+                          "The cached Taiko pairing must keep what pairing the range keeps.");
+                }
+            for (auto now = first - RhythmDuration{step}; now <= last + RhythmDuration{step}; now += RhythmDuration{step})
+            {
+                const auto reached = playable.ReachedBy(document, now);
+                Check(reached.has_value() != overlapping, "Only a chart without overlapping long notes counts by time.");
+                if (!reached)
+                    continue;
+                // The Preview's former count: every kept head and ordinary note up to now, in authored order.
+                int count = 0;
+                std::optional<RhythmTime> lastReached;
+                document.NotesInTimeRange(RhythmTime{std::numeric_limits<RhythmTime::rep>::min() / 2},
+                                          now + RhythmDuration{10'000'000}, found);
+                std::vector<CompiledPatternNote> copies;
+                for (const auto *note : found)
+                    copies.push_back(*note);
+                for (const auto &note : PlayableInSourceOrder(std::move(copies)))
+                {
+                    if (note.note.actionType == 2 || note.timing > now)
+                        continue;
+                    ++count;
+                    lastReached = note.timing;
+                }
+                Check(reached->count == count && reached->last == lastReached,
+                      "The Preview combo must count the notes the whole chart reaches by the cursor.");
+            }
+        }
+    }
+
     void TestChartBackgroundCrop()
     {
         const Size screen{1280, 720};
@@ -1779,6 +1865,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     const TestCatalogs catalogs{assets};
     TestChartBackgroundCrop();
     TestChartBackgroundPreviews(texts);
+    TestPlayableNotesMatchRangePairing();
     TestInitialSelectionAndRealtimeGrid();
     TestVorbisAudioView(visuals, services, texts, packets);
     {

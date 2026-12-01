@@ -26,6 +26,15 @@ namespace
     // 16:9 is the reference; a narrower canvas scales the modal like the song select board.
     constexpr float ReferenceWidth = 1280;
 
+    // Drops the pointer handler of a node this object made, so an event that still reaches the node calls
+    // nothing of an object that has forgotten it.
+    void ClearPointerHandler(Visual2DNode *node) noexcept
+    {
+        if (node == nullptr)
+            return;
+        if (auto *receiver = node->GetComponent<PointerReceiverComponent>())
+            receiver->SetHandler({});
+    }
     template <class T> T &Require(Visual2DNode &node)
     {
         auto *component = node.GetComponent<T>();
@@ -327,6 +336,9 @@ void UiModal::Create(Visual2DCanvas &canvas, const SkinSetSelection &skin, Setup
 
 void UiModal::Forget() noexcept
 {
+    // The host releases the Canvas after this call. The primary button's handler paints through this modal's
+    // pointers, so it goes before they are cleared.
+    ClearPointerHandler(primary_);
     canvas_ = nullptr;
     overlay_ = panel_ = band_ = sparkle_ = title_ = close_ = body_ = nullptr;
     status_ = statusBar_ = statusIcon_ = statusText_ = rule_ = nullptr;

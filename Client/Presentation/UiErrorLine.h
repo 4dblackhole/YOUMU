@@ -71,6 +71,7 @@ class UiErrorLine final
     const SkinSetSelection &skin_; // The game client's; it outlives the line (see the constructor).
     const UiFonts &fonts_;         // The same.
     PhantomCore::ScreenCanvasHandle handle_;
+    // Nodes of handle_'s Canvas, which owns them; Shutdown forgets them as it releases the Canvas.
     PhantomCore::Visual2DNode *plate_{}, *mark_{}, *icon_{}, *kind_{}, *chip_{}, *location_{}, *cause_{};
     ScreenErrorText text_;
     bool shown_{};

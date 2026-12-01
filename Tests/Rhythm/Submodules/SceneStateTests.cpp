@@ -19,8 +19,8 @@ namespace tests
         entry.pattern.tags = {"\xE6\x98\x9F"}; // A non-Latin pattern tag (U+661F).
         entry.chartLengthSeconds = 95.0;
         SongFilter filter;
-        filter.minimumHp = 12.5;
-        filter.maximumLength = 95.0;
+        filter.hp.minimum = 12.5;
+        filter.length.maximum = 95.0;
         filter.tag = L"cloud";
         Require(filter.IsActive() && filter.Matches(song, entry),
                 "HP and length bounds are inclusive, and a tag matches the song's tags ignoring case.");
@@ -30,10 +30,10 @@ namespace tests
         Require(!filter.Matches(song, entry), "A tag must equal one tag; part of a tag is not enough.");
         filter.switchedOff[static_cast<std::size_t>(SongFilterRow::Tag)] = true;
         Require(filter.Matches(song, entry), "A switched-off row keeps its value and does not filter.");
-        filter.maximumLength = 94.0;
+        filter.length.maximum = 94.0;
         Require(!filter.Matches(song, entry), "Other rows keep filtering.");
         entry.chartLengthSeconds.reset();
-        filter.maximumLength = 1000.0;
+        filter.length.maximum = 1000.0;
         Require(!filter.Matches(song, entry), "A chart without a known length is excluded by a length bound.");
 
         SongFilterDraft draft;
@@ -52,7 +52,7 @@ namespace tests
         draft.SetTag(L"Cloud");
         draft.ToggleRow(SongFilterRow::Tag);
         SongFilter parsed;
-        Require(ParseSongFilter(draft, parsed) == SongFilterError::None && parsed.minimumNotes == 900 &&
+        Require(ParseSongFilter(draft, parsed) == SongFilterError::None && parsed.notes.minimum == 900 &&
                 parsed.tag == L"Cloud",
                 "Applying keeps switched-off values for reopening while only switched-on rows filter.");
         Require(parsed.switchedOff[static_cast<std::size_t>(SongFilterRow::Tag)] &&
@@ -79,7 +79,7 @@ namespace tests
         auto unknown = song.patterns.front();
         unknown.noteCount.reset();
         SongFilter countFilter;
-        countFilter.minimumNotes = 0;
+        countFilter.notes.minimum = 0;
         Require(!countFilter.Matches(song, unknown) && SongFilter{}.Matches(song, unknown),
             "Unknown logical counts are excluded only when a note-count bound is active.");
         song.patterns[0].pattern.baseBpm = 90;
@@ -89,8 +89,8 @@ namespace tests
         state.catalog_.songs = {song, other, empty};
         Require(!song.patterns[0].calculatedDifficulty, "Runtime difficulty starts uncalculated.");
         state.filter_.mode = "Taiko";
-        state.filter_.minimumBpm = 140;
-        state.filter_.maximumNotes = 100;
+        state.filter_.bpm.minimum = 140;
+        state.filter_.notes.maximum = 100;
         state.RebuildVisibleSongs();
         Require(state.visibleSongIndices_ == std::vector<std::size_t>{0, 1} &&
                     state.VisiblePatternIndices(0) == std::vector<std::size_t>{2},
@@ -106,8 +106,8 @@ namespace tests
         state.searchText_ = L"angel dream";
         state.RebuildVisibleSongs();
         Require(state.visibleSongIndices_ == std::vector<std::size_t>{0}, "Metadata AND search composes with filters.");
-        state.filter_.minimumDifficulty = 0;
-        state.filter_.maximumDifficulty = 0;
+        state.filter_.difficulty.minimum = 0;
+        state.filter_.difficulty.maximum = 0;
         state.RebuildVisibleSongs();
         Require(state.visibleSongIndices_.empty(), "An unknown calculated difficulty is not zero.");
         state.catalog_.songs[0].patterns[2].calculatedDifficulty = 0;
@@ -126,14 +126,14 @@ namespace tests
         SongFilterDraft draft;
         draft.values = {L" 0 ", L"100", L"120.25", L"150", L"1", L"100", L"", L"", L"", L"", L"", L""};
         Require(ParseSongFilter(draft, parsed) == SongFilterError::None &&
-                    parsed.minimumNotes == 0 && parsed.minimumBpm == 120.25,
+                    parsed.notes.minimum == 0 && parsed.bpm.minimum == 120.25,
                 "Integer count and fractional range bounds accept whitespace and inclusive endpoints.");
         Require(FormatSongFilter(parsed).values == std::array<std::wstring, 12>{L"0", L"100", L"120.25", L"150", L"1", L"100", L"", L"", L"", L"", L"", L""},
                 "Committed filters round-trip into editable values.");
         for (const auto bad : {L"-1", L"1.5", L"184467440737095516160", L"日本語"})
         {
             draft.values[0] = bad;
-            Require(ParseSongFilter(draft, parsed) == SongFilterError::Notes && parsed.minimumNotes == 0,
+            Require(ParseSongFilter(draft, parsed) == SongFilterError::Notes && parsed.notes.minimum == 0,
                     "Invalid count is rejected without mutating the committed filter.");
         }
         draft = {};

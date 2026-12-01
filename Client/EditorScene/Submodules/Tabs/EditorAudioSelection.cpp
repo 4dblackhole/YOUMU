@@ -24,7 +24,7 @@ void EditorAudioTab::InitializeAudioSelection()
 
 void EditorAudioTab::UpdateAudioSelection(Visual2DNode &target, const PointerEvent &event)
 {
-    if (state_.Tab() != EditorTab::Audio || view_.BuildFailed())
+    if (!shown_ || view_.BuildFailed())
         return;
     const bool press = event.type == PointerEventType::Press && event.button == PointerButton::Left;
     const bool release = event.type == PointerEventType::Release && event.button == PointerButton::Left;
@@ -32,22 +32,21 @@ void EditorAudioTab::UpdateAudioSelection(Visual2DNode &target, const PointerEve
     if (!press && !release && !drag)
         return;
     if (press)
-    {
-        audioSelectionAnchor_.reset();
-        // Keep the coordinate mapping stable until release, even during playback.
-        audioSelectionViewBegin_ = state_.TimeMilliseconds() / 1000.0 - state_.audioWindow * .25;
-        audioSelectionViewWindow_ = state_.audioWindow;
-    }
+        selectionDrag_.reset();
+    else if (!selectionDrag_)
+        return;
+    // Keep the coordinate mapping stable until release, even during playback.
+    const double viewBegin =
+        press ? state_.TimeMilliseconds() / 1000.0 - state_.audioWindow * .25 : selectionDrag_->viewBegin;
+    const double viewWindow = press ? state_.audioWindow : selectionDrag_->viewWindow;
     const double fraction =
         std::clamp(static_cast<double>(event.localPosition.x) / std::max(1.0F, audioTracks_[0].width), 0.0, 1.0);
-    const auto time =
-        Microseconds((audioSelectionViewBegin_ + audioSelectionViewWindow_ * fraction) * 1000.0);
+    const auto time = Microseconds((viewBegin + viewWindow * fraction) * 1000.0);
     if (press)
-        audioSelectionAnchor_ = time;
-    if (audioSelectionAnchor_)
-        state_.SelectAudioRange(*audioSelectionAnchor_, time);
+        selectionDrag_ = SelectionDrag{time, viewBegin, viewWindow};
+    state_.SelectAudioRange(selectionDrag_->anchor, time);
     if (release)
-        audioSelectionAnchor_.reset();
+        selectionDrag_.reset();
 }
 
 void EditorAudioTab::DrawAudioSelection(const double begin)

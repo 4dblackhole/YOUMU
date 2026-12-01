@@ -1,0 +1,162 @@
+#include "TaikoRealtimeView.h"
+#include "../../EditorSupport.h"
+#include "../../EditorTimeAxis.h"
+#include "Taiko/Submodules/TaikoChartNotes.h"
+#include "TaikoEditorMode.h"
+#include "TaikoEditorNoteLook.h"
+#include <algorithm>
+#include <cmath>
+#include <limits>
+using namespace PhantomCore;
+
+using namespace editor_ui;
+using namespace taiko_note_look;
+
+namespace
+{
+    Color RealtimeTickColor(const Rational &fraction)
+    {
+        // Reduced positions give the coarsest matching note value priority.
+        switch (fraction.Denominator())
+        {
+        case 1: case 2: case 4: return White;
+        case 8: return {1, .2F, .2F, 1};
+        case 16: return {.2F, .5F, 1, 1};
+        case 32: return {1, .9F, .1F, 1};
+        case 64: return {.65F, .65F, .65F, 1};
+        case 3: case 6: case 12: return {.15F, 1, .3F, 1};
+        case 24: return {.8F, .35F, 1, 1};
+        default: return {1, .55F, .1F, 1};
+        }
+    }
+} // namespace
+
+void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IEditorContext &state,
+                             const TextCatalog &catalog)
+{
+    const auto labels = TaikoEditor(catalog);
+    const auto &timeline = state.Document().Timeline();
+    const auto lane = mode.areas_.lane;
+    const float right = lane.x + lane.width, centerY = lane.y + lane.height * .5F;
+    const int subdivisionsPerWholeNote = state.Score().division * 4;
+    const float pixelScale = std::max(.001F, canvas.PixelScale());
+    // Bar lines are 5 and grid ticks 2 device pixels wide at any window size.
+    const float tickWidth = 2.0F / pixelScale, measureWidth = 5.0F / pixelScale;
+    // The editor's time axis stays uniform across Whole and Separate speed effects.
+    const auto axis =
+        EditorTimeAxis::Realtime(timeline, state.Score().realtimeZoom, mode.areas_.judgeX, state.TimeMilliseconds());
+    const float normalRadius = EditorTimeAxis::NormalHeadDiameter * .5F, bigRadius = normalRadius * 1.5F;
+    canvas.Box(lane, {.031F, .031F, .094F, 1});
+    if (const auto &range = state.NoteSelectionRange(); range)
+    {
+        const float first = axis.X(timeline.Compile(range->first));
+        const float last = axis.X(timeline.Compile(range->second));
+        const float left = std::clamp(std::min(first, last), lane.x, right);
+        const float end = std::clamp(std::max(first, last), lane.x, right);
+        canvas.Box({left, lane.y, std::max(2.0F, end - left), lane.height}, {.3F, .61F, 1, .18F});
+        // The common view draws the gold edges over the ruler and lane; they are grabbed here.
+        for (const auto &[x, otherEdge] : {std::pair{first, range->second}, std::pair{last, range->first}})
+            if (x >= lane.x && x <= right)
+                mode.rangeEdgeHits_.push_back({{x - 5, lane.y, 10, lane.height}, otherEdge});
+    }
+    const auto currentMeasure = MeasureNearTime(timeline, state.TimeMilliseconds());
+    const auto gridBegin = std::max<std::int64_t>(0, currentMeasure - 1);
+    const auto visibleBegin = axis.TimeAt(lane.x - bigRadius);
+    const auto visibleEnd = axis.TimeAt(right + bigRadius);
+    // Drawing and input share the same visible snap positions.
+    for (std::int64_t m = gridBegin; m < std::min(currentMeasure + 64, MaximumMeasureCount); ++m)
+    {
+        const int count = static_cast<int>(
+            std::min(4096.0L, std::ceil(timeline.MeasureLength(m).Value() * subdivisionsPerWholeNote)));
+        const auto span = timeline.MeasureSpan(m);
+        if (span.begin > visibleEnd)
+            break;
+        if (span.end < visibleBegin)
+            continue;
+        const float barX = axis.X(span.begin);
+        const bool barInLane = barX >= lane.x && barX <= right;
+        if (span.end > span.begin && barInLane &&
+            state.Document().EffectValueAt(EffectCommandType::MeasureLineVisible, span.sourceBegin) >= .5)
+            canvas.Box({barX - measureWidth * .5F, lane.y, measureWidth, lane.height}, {1, 1, 1, .85F});
+        float lastDrawnX = -std::numeric_limits<float>::infinity();
+        for (int i = 0; i < count; ++i)
+        {
+            const MusicalPosition p{m, {i, subdivisionsPerWholeNote}};
+            if (!timeline.IsPositionActive(p))
+                continue;
+            const float x = axis.X(timeline.Compile(p));
+            if (x < lane.x || x > right)
+                continue;
+            if (i != 0 && std::abs(x - lastDrawnX) >= tickWidth)
+            {
+                auto color = RealtimeTickColor(p.fraction);
+                color.alpha = .55F;
+                canvas.Box({x - tickWidth * .5F, lane.y + lane.height * .18F, tickWidth, lane.height * .64F}, color);
+                lastDrawnX = x;
+            }
+            grid_.push_back({x, p});
+        }
+    }
+    const float judgement = 144 * editor_layout::LaneScale;
+    canvas.Image({mode.areas_.judgeX - judgement * .5F, centerY - judgement * .5F, judgement, judgement},
+                 mode.SkinImage(canvas.Skin(), L"JudgementCircle"), White);
+    std::optional<float> headX;
+    // Borrowed from the visible notes, which live until this Draw returns.
+    const PatternNote *realtimeHead{};
+    const auto visibleNotes = mode.playable_.InTimeRange(state.Document(), visibleBegin, visibleEnd);
+    heads_.clear();
+    for (const auto *visible : visibleNotes)
+    {
+        const auto &n = *visible;
+        const float x = axis.X(n.timing);
+        if (n.note.actionType == 1 && !headX)
+        {
+            headX = x;
+            realtimeHead = &n.note;
+        }
+        if (n.note.actionType == 2 && headX && realtimeHead->keyType == n.note.keyType)
+        {
+            const float left = std::max(*headX, lane.x), end = std::min(x, right);
+            const bool big = IsBigRoll(realtimeHead->keyType);
+            const float thickness = (big ? bigRadius : normalRadius) * 1.5F;
+            if (end > left)
+            {
+                const Rect body{left, centerY - thickness * .5F, end - left, thickness};
+                canvas.Box(body, Gold, thickness * .5F);
+                if (realtimeHead)
+                    mode.bodyHits_.push_back({body, realtimeHead->sourceOrder});
+            }
+            if (realtimeHead && *headX >= lane.x && *headX <= right - 120)
+                canvas.Text({*headX - 40, centerY - (big ? bigRadius : normalRadius) - 22, 220, 18},
+                            mode.LongNoteCaption(state.Document(), *realtimeHead, n.note, labels), 12, White);
+            headX.reset();
+        }
+        heads_.emplace_back(&n, x);
+    }
+    for (const auto &[source, x] : heads_)
+    {
+        const auto &n = *source;
+        const bool big = IsBig(n.note.keyType);
+        const float radius = big ? bigRadius : normalRadius;
+        if (x < lane.x + radius || x > right - radius)
+            continue;
+        if (mode.inspector_.IsSelected(n.note.sourceOrder) || state.SelectedNoteIds().contains(n.note.sourceOrder))
+            canvas.Box({x - radius - 5, centerY - radius - 5, (radius + 5) * 2, (radius + 5) * 2},
+                       ui_colors::theme::Sun, radius + 5);
+        mode.Circle(canvas, x, centerY, TaikoEditorMode::VisualTool(n.note), radius);
+        mode.noteHits_.push_back({{x, centerY}, n.note.sourceOrder, n.note.position});
+    }
+}
+
+float TaikoRealtimeView::HitRadius() const noexcept
+{
+    return EditorTimeAxis::NormalHeadDiameter * .5F + 2;
+}
+
+std::optional<MusicalPosition> TaikoRealtimeView::PlacePosition(Point point) const
+{
+    if (grid_.empty())
+        return {};
+    return std::ranges::min_element(grid_, {}, [point](const auto &grid) { return std::abs(grid.first - point.x); })
+        ->second;
+}

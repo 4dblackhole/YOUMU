@@ -25,7 +25,8 @@ class GameplayLoadingSettings final
     };
 
     // fonts: the game client's, which outlives every Scene and the settings they own.
-    GameplayLoadingSettings(PhantomCore::ScreenVisual2DManager &visuals, TextCatalog &texts, const UiFonts &fonts)
+    GameplayLoadingSettings(PhantomCore::ScreenVisual2DManager &visuals, const TextCatalog &texts,
+                            const UiFonts &fonts)
         : visuals_(visuals), texts_(texts), fonts_(fonts)
     {
     }
@@ -52,9 +53,10 @@ class GameplayLoadingSettings final
     [[nodiscard]] int BrightnessAt(PhantomCore::Point pointer) const;
 
     PhantomCore::ScreenVisual2DManager &visuals_;
-    TextCatalog &texts_;
+    const TextCatalog &texts_;
     const UiFonts &fonts_;
     PhantomCore::ScreenCanvasHandle handle_;
+    // handle_'s Canvas owns these; Shutdown forgets them before releasing it.
     PhantomCore::Visual2DNode *plate_{};
     PhantomCore::Visual2DNode *track_{};
     PhantomCore::Visual2DNode *fill_{};

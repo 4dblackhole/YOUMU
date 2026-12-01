@@ -81,5 +81,8 @@ class GameplayAudioSession final
     PhantomCore::AudioPreparationState resources_{PhantomCore::AudioPreparationState::Loading};
     double nextPoll_{};
     std::size_t metronomeCursor_{};
+    // Built once: a beat only sets the time, so scheduling one copies no sound name.
+    AudioCueRequest metronomeAccent_{.sound = "Gameplay.Metronome.Accent", .bus = "UI"};
+    AudioCueRequest metronomeBeat_{.sound = "Gameplay.Metronome.Beat", .bus = "UI"};
     RhythmDuration musicLead_{};
 };

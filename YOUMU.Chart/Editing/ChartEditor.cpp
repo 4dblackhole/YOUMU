@@ -1,4 +1,6 @@
 #include "Editing/ChartEditor.h"
+#include "Automation/AutomationCurves.h"
+#include "Automation/EffectCommandKinds.h"
 #include "Automation/EffectValidation.h"
 #include "Parsing/ChartParser.h"
 
@@ -13,6 +15,7 @@
 #include <span>
 #include <sstream>
 #include <stdexcept>
+#include <variant>
 #include <vector>
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -112,33 +115,13 @@ void WriteEffect(std::ostream &out, const EffectCommand &c)
 WritePosition(out, c.position);
 if (c.endPosition) { out << ", Area, "; WritePosition(out, *c.endPosition); }
 out << ", #";
-switch (c.type)
-{
-case EffectCommandType::ScrollSpeed: out << "ScrollSpeed Whole"; break;
-case EffectCommandType::NoteSpeed: out << "ScrollSpeed Separate"; break;
-case EffectCommandType::BusVolume: out << "Volume " << c.target; break;
-case EffectCommandType::ReverbSend: out << "ReverbSend " << c.target; break;
-case EffectCommandType::LowPassCutoff: out << "LowPassCutoff " << c.target; break;
-case EffectCommandType::HighPassCutoff: out << "HighPassCutoff " << c.target; break;
-case EffectCommandType::MeasureLineVisible: out << "MeasureLineVisible"; break;
-case EffectCommandType::SyncopationZone: out << "Syncopation"; break;
-case EffectCommandType::Highlight: out << "Highlight"; break;
-default: throw std::invalid_argument("Unsupported YME effect.");
-}
-if (c.type == EffectCommandType::SyncopationZone || c.type == EffectCommandType::Highlight)
-{
-    out << (c.endValue >= .5 ? " ON" : " OFF");
-    if (!c.excludedDivisions.empty())
-    {
-        out << ", Exclude=";
-        for (std::size_t i = 0; i < c.excludedDivisions.size(); ++i) out << (i ? "|" : "") << c.excludedDivisions[i];
-    }
-}
+const auto &kind = EffectCommandKindFor(c.type);
+kind.WriteCommand(out, c);
+if (!kind.TakesValues())
+    kind.WriteStateOptions(out, c);
 else if (c.endPosition)
 {
-    const auto curve = !c.curveName.empty() ? c.curveName :
-        c.curve == AutomationCurve::Linear ? "Linear" : c.curve == AutomationCurve::Exponential ? "Exponential" :
-        c.curve == AutomationCurve::Harmonic ? "Harmonic" : "";
+    const std::string_view curve = !c.curveName.empty() ? std::string_view{c.curveName} : CurveFor(c.curve).Name();
     if (curve.empty()) throw std::invalid_argument("Area requires a registered or built-in curve.");
     out << ", From=" << Shortest{c.beginValue} << ", To=" << Shortest{c.endValue} << ", Curve=" << curve;
 }
@@ -164,11 +147,11 @@ if (next == index.begin() || std::prev(next)->first.first != type)
 return timeline.EffectValueAt(*std::prev(next)->second, position);
 }
 
-double ValidatedNoteSpeed(double speed)
+std::optional<EditError> CheckNoteSpeed(double speed)
 {
 if (!std::isfinite(speed) || speed <= 0)
-    throw std::invalid_argument("Combined note speed must be positive and finite.");
-return speed;
+    return EditError{"Combined note speed must be positive and finite."};
+return std::nullopt;
 }
 
 bool IsValidPosition(MusicalPosition position, const MusicalTimeline &timeline)
@@ -177,12 +160,14 @@ return position.measure >= 0 && position.measure < MaximumMeasureCount && positi
     position.fraction < timeline.MeasureLength(position.measure);
 }
 
-void ValidateNote(const PatternNote &note, const EffectDocument &effects, const MusicalTimeline &timeline)
+std::optional<EditError> CheckNote(const PatternNote &note, const EffectDocument &effects,
+                                   const MusicalTimeline &timeline)
 {
 if (!IsValidPosition(note.position, timeline))
-    throw std::invalid_argument("Note is outside its measure.");
+    return EditError{"Note is outside its measure."};
 if (!note.hitSound.empty() && !effects.hitSounds.contains(note.hitSound))
-    throw std::invalid_argument("Note references an undefined YME hit sound index.");
+    return EditError{"Note references an undefined YME hit sound index."};
+return std::nullopt;
 }
 
 [[nodiscard]] bool IsUsableBackgroundOffset(double offset)
@@ -201,41 +186,67 @@ if (position.measure < 0 || position.measure >= MaximumMeasureCount)
 return position.fraction == timeline.MeasureLength(position.measure);
 }
 
-void Validate(const PatternDocument &pattern, const EffectDocument &effects, const MusicalTimeline &timeline)
+// The first rule the documents break, checked before an edit publishes anything.
+std::optional<EditError> CheckDocument(const PatternDocument &pattern, const EffectDocument &effects,
+                                       const MusicalTimeline &timeline)
 {
 const auto background = pattern.backgroundFile.lexically_normal();
 const bool escapesBackgroundFolder =
     background.has_root_path() || std::ranges::find(background, std::filesystem::path{".."}) != background.end();
 if (escapesBackgroundFolder || !IsUsableBackgroundOffset(pattern.backgroundOffsetX) ||
     !IsUsableBackgroundOffset(pattern.backgroundOffsetY))
-    throw std::invalid_argument("Background requires a path relative to the song folder's BG folder and finite 2D offsets.");
+    return EditError{"Background requires a path relative to the song folder's BG folder and finite 2D offsets."};
 const auto validPosition = [&timeline](MusicalPosition p) {
     return IsValidPosition(p, timeline);
 };
 for (const auto &note : pattern.notes)
-    ValidateNote(note, effects, timeline);
+    if (auto error = CheckNote(note, effects, timeline))
+        return error;
 for (const auto &directive : pattern.timing)
     if (!validPosition(directive.position) && !IsMeasureEndDelay(directive, timeline))
-        throw std::invalid_argument("Move the out-of-measure timing directive before changing this signature.");
-ValidateEffectDocument(effects);
-ValidateEffectPositions(effects, timeline);
+        return EditError{"Move the out-of-measure timing directive before changing this signature."};
+if (auto error = CheckEffectDocument(effects))
+    return error;
+return CheckEffectPositions(effects, timeline);
 }
 } // namespace
 
 ChartEditor::ChartEditor(PatternDocument pattern, EffectDocument effects, RhythmDuration runtimeOffset)
+: ChartEditor(Unchecked{}, std::move(pattern), std::move(effects), runtimeOffset)
+{
+if (const auto error = Finish())
+    throw std::invalid_argument(error->message);
+}
+
+ChartEditor::ChartEditor(Unchecked, PatternDocument pattern, EffectDocument effects, RhythmDuration runtimeOffset)
 : pattern_(std::move(pattern)), effects_(std::move(effects)), runtimeOffset_(runtimeOffset),
   timeline_(pattern_, runtimeOffset_)
 {
-ResolveEffectInterpolations(effects_);
 if (effects_.sourcePath.empty() && !pattern_.sourcePath.empty())
     effects_.sourcePath = pattern_.sourcePath.parent_path() / (pattern_.effectFile.empty()
         ? std::filesystem::path(pattern_.sourcePath.stem().wstring() + L".yme") : pattern_.effectFile);
-Validate(pattern_, effects_, timeline_);
-scroll_ = ScrollAutomation(timeline_.CompileEffects(effects_));
-InitializeEventTrees();
 }
 
-void ChartEditor::InitializeEventTrees()
+std::variant<ChartEditor, EditError> ChartEditor::TryCreate(PatternDocument pattern, EffectDocument effects,
+                                                            RhythmDuration runtimeOffset)
+{
+ChartEditor created(Unchecked{}, std::move(pattern), std::move(effects), runtimeOffset);
+if (auto error = created.Finish())
+    return std::move(*error);
+return std::move(created);
+}
+
+std::optional<EditError> ChartEditor::Finish()
+{
+if (auto error = TryResolveEffectInterpolations(effects_))
+    return error;
+if (auto error = CheckDocument(pattern_, effects_, timeline_))
+    return error;
+scroll_ = ScrollAutomation(timeline_.CompileEffects(effects_));
+return InitializeEventTrees();
+}
+
+std::optional<EditError> ChartEditor::InitializeEventTrees()
 {
 for (auto &directive : pattern_.timing)
     timingTree_.emplace(directive.position, std::move(directive));
@@ -269,7 +280,10 @@ for (auto &source : pattern_.notes)
             throw std::overflow_error("Note ID space exhausted.");
         source.sourceOrder = nextNoteId_++;
     }
-    auto note = CompileNote(std::move(source));
+    auto compiled = CompileNote(std::move(source));
+    if (auto *error = std::get_if<EditError>(&compiled))
+        return std::move(*error);
+    auto &note = std::get<CompiledPatternNote>(compiled);
     const auto id = note.note.sourceOrder;
     const NoteKey key{note.note.position, id};
     noteKeys_.emplace(id, key);
@@ -281,6 +295,7 @@ for (auto &source : pattern_.notes)
 }
 longPartners_ = BuildLongPartners();
 pattern_.notes.clear();
+return std::nullopt;
 }
 
 ChartEditor::ChartEditor(const ChartEditor &source)
@@ -353,14 +368,16 @@ for (const auto &[key, id] : *endpoints)
 return pairs;
 }
 
-CompiledPatternNote ChartEditor::CompileNote(PatternNote note) const
+std::variant<CompiledPatternNote, EditError> ChartEditor::CompileNote(PatternNote note) const
 {
 if (!IsValidPosition(note.position, timeline_))
-    throw std::invalid_argument("Note is outside its measure.");
+    return EditError{"Note is outside its measure."};
 const auto time = timeline_.Compile(note.position);
-const auto speed = ValidatedNoteSpeed(EffectValueAt(EffectCommandType::NoteSpeed, note.position));
+const auto speed = EffectValueAt(EffectCommandType::NoteSpeed, note.position);
+if (auto error = CheckNoteSpeed(speed))
+    return std::move(*error);
 const bool active = timeline_.IsPositionActive(note.position);
-return {std::move(note), time, speed, active};
+return CompiledPatternNote{std::move(note), time, speed, active};
 }
 
 const std::vector<TimingDirective> &ChartEditor::Timing() const
@@ -436,47 +453,48 @@ return timeIndex_.empty() ? std::pair{RhythmTime{}, RhythmTime{}}
     : std::pair{timeIndex_.begin()->first.first, timeIndex_.rbegin()->first.first};
 }
 
-std::vector<CompiledPatternNote> ChartEditor::IncludeLongNotePartners(
-std::map<std::size_t, const CompiledPatternNote *> selected) const
+void ChartEditor::IncludeLongNotePartners(std::vector<const CompiledPatternNote *> &notes) const
 {
-for (auto it = selected.begin(); it != selected.end(); ++it)
-    if (const auto partner = longPartners_.find(it->first); partner != longPartners_.end())
-        selected.emplace(partner->second, &noteTree_.at(noteKeys_.at(partner->second)));
-std::vector<CompiledPatternNote> result;
-result.reserve(selected.size());
-for (const auto &[id, note] : selected)
-    result.push_back(*note);
-std::ranges::sort(result, [](const auto &a, const auto &b) {
-    return TimeKey{a.timing, a.note.sourceOrder} < TimeKey{b.timing, b.note.sourceOrder};
+// Pairs are symmetric, so the partners of the notes found by the range are all that is missing.
+const auto found = notes.size();
+for (std::size_t i = 0; i < found; ++i)
+    if (const auto partner = longPartners_.find(notes[i]->note.sourceOrder); partner != longPartners_.end())
+        notes.push_back(&noteTree_.at(noteKeys_.at(partner->second)));
+// A source ID names one note, so equal keys are the same pointer and land next to each other.
+std::ranges::sort(notes, [](const auto *a, const auto *b) {
+    return TimeKey{a->timing, a->note.sourceOrder} < TimeKey{b->timing, b->note.sourceOrder};
 });
-return result;
+const auto repeated = std::ranges::unique(notes);
+notes.erase(repeated.begin(), repeated.end());
 }
 
-std::vector<CompiledPatternNote> ChartEditor::NotesInMeasures(std::int64_t begin, std::int64_t end) const
+void ChartEditor::NotesInMeasures(std::int64_t begin, std::int64_t end,
+                                  std::vector<const CompiledPatternNote *> &notes) const
 {
+notes.clear();
 if (end <= begin)
-    return {};
-std::map<std::size_t, const CompiledPatternNote *> selected;
+    return;
 for (auto it = noteTree_.lower_bound({{begin, {}}, 0});
      it != noteTree_.end() && it->first.first.measure < end; ++it)
-    selected.emplace(it->first.second, &it->second);
+    notes.push_back(&it->second);
 EnsureLongIntervalIndices();
 longMeasureIntervals_.Visit(begin, end - 1,
-                            [&](std::size_t head) { selected.emplace(head, &noteTree_.at(noteKeys_.at(head))); });
-return IncludeLongNotePartners(std::move(selected));
+                            [&](std::size_t head) { notes.push_back(&noteTree_.at(noteKeys_.at(head))); });
+IncludeLongNotePartners(notes);
 }
 
-std::vector<CompiledPatternNote> ChartEditor::NotesInTimeRange(RhythmTime begin, RhythmTime end) const
+void ChartEditor::NotesInTimeRange(RhythmTime begin, RhythmTime end,
+                                   std::vector<const CompiledPatternNote *> &notes) const
 {
+notes.clear();
 if (end < begin)
-    return {};
-std::map<std::size_t, const CompiledPatternNote *> selected;
+    return;
 for (auto it = timeIndex_.lower_bound({begin, 0}); it != timeIndex_.end() && it->first.first <= end; ++it)
-    selected.emplace(it->first.second, &noteTree_.at(it->second));
+    notes.push_back(&noteTree_.at(it->second));
 EnsureLongIntervalIndices();
 longTimeIntervals_.Visit(begin, end,
-                         [&](std::size_t head) { selected.emplace(head, &noteTree_.at(noteKeys_.at(head))); });
-return IncludeLongNotePartners(std::move(selected));
+                         [&](std::size_t head) { notes.push_back(&noteTree_.at(noteKeys_.at(head))); });
+IncludeLongNotePartners(notes);
 }
 
 void ChartEditor::EnsureLongIntervalIndices() const
@@ -508,12 +526,16 @@ dirty_ = true;
 ++revision_;
 }
 
-void ChartEditor::Replace(PatternDocument pattern, EffectDocument effects)
+std::optional<EditError> ChartEditor::Replace(PatternDocument pattern, EffectDocument effects)
 {
-ChartEditor replacement(std::move(pattern), std::move(effects), runtimeOffset_);
+auto created = TryCreate(std::move(pattern), std::move(effects), runtimeOffset_);
+if (auto *error = std::get_if<EditError>(&created))
+    return std::move(*error);
+auto &replacement = std::get<ChartEditor>(created);
 auto history = ReplacementHistory(replacement);
 PublishReplacement(std::move(replacement));
 CommitHistory(history);
+return std::nullopt;
 }
 
 void ChartEditor::ReplaceData(PatternDocument pattern, EffectDocument effects)
@@ -534,7 +556,7 @@ TransferHistory(replacement);
 *this = std::move(replacement);
 }
 
-void ChartEditor::ReplaceTiming(std::vector<TimingDirective> timing)
+std::optional<EditError> ChartEditor::ReplaceTiming(std::vector<TimingDirective> timing)
 {
 // Only the timing map and timestamp-dependent caches change. Note IDs,
 // musical-position trees, long-note pairs and sound sources keep their ownership.
@@ -547,7 +569,8 @@ if (!noteTree_.empty())
     timingPattern.notes.push_back({noteTree_.rbegin()->second.note.position});
 MusicalTimeline timeline(timingPattern, runtimeOffset_);
 const auto &effects = Effects();
-Validate(timingPattern, effects, timeline);
+if (auto error = CheckDocument(timingPattern, effects, timeline))
+    return error;
 ScrollAutomation scroll(timeline.CompileEffects(effects));
 decltype(timingTree_) timingTree;
 for (const auto &directive : timingPattern.timing)
@@ -570,10 +593,13 @@ decltype(timeIndex_) times;
 decltype(noteSpeedIndex_) speedIndex;
 for (auto &[key, note] : noteTree_)
 {
-    ValidateNote(note.note, effects, timeline);
+    if (auto error = CheckNote(note.note, effects, timeline))
+        return error;
     const auto time = timeline.Compile(note.note.position);
-    const auto speed = ValidatedNoteSpeed(
-        IndexedEffectValue(effectsByTime, timeline, EffectCommandType::NoteSpeed, note.note.position));
+    const auto speed =
+        IndexedEffectValue(effectsByTime, timeline, EffectCommandType::NoteSpeed, note.note.position);
+    if (auto error = CheckNoteSpeed(speed))
+        return error;
     times.emplace(TimeKey{time, key.second}, key);
     speedIndex.emplace(speed, key.second);
     updates.push_back({&note, time, speed, timeline.IsPositionActive(note.note.position)});
@@ -600,14 +626,17 @@ for (const auto &update : updates)
 timingDirty_ = notesDirty_ = dirty_ = true;
 ++revision_;
 CommitHistory(history);
+return std::nullopt;
 }
 
-void ChartEditor::ReplaceEffects(EffectDocument effects)
+std::optional<EditError> ChartEditor::ReplaceEffects(EffectDocument effects)
 {
-ResolveEffectInterpolations(effects);
+if (auto error = TryResolveEffectInterpolations(effects))
+    return error;
 if (effects.sourcePath.empty())
     effects.sourcePath = effects_.sourcePath;
-Validate(Pattern(), effects, timeline_);
+if (auto error = CheckDocument(Pattern(), effects, timeline_))
+    return error;
 HistoryState before, after;
 before.effects = Effects();
 after.effects = effects;
@@ -629,7 +658,9 @@ decltype(noteSpeedIndex_) speedIndex;
 speeds.reserve(noteTree_.size());
 for (auto &[key, note] : noteTree_)
 {
-    const auto speed = ValidatedNoteSpeed(IndexedEffectValue(index, timeline_, EffectCommandType::NoteSpeed, key.first));
+    const auto speed = IndexedEffectValue(index, timeline_, EffectCommandType::NoteSpeed, key.first);
+    if (auto error = CheckNoteSpeed(speed))
+        return error;
     speeds.emplace_back(&note, speed);
     speedIndex.emplace(speed, key.second);
 }
@@ -655,19 +686,29 @@ effectsDirty_ = notesDirty_ = dirty_ = true;
 audioSourceRevision_ += sourcesChanged;
 ++revision_;
 CommitHistory(history);
+return std::nullopt;
 }
 
-void ChartEditor::AddNote(MusicalPosition position, int keyType, std::optional<MusicalPosition> end,
-                      std::vector<std::string> extra, std::span<const std::size_t> replaced)
+std::optional<EditError> ChartEditor::AddNote(MusicalPosition position, int keyType,
+                                              std::optional<MusicalPosition> end, std::vector<std::string> extra,
+                                              std::span<const std::size_t> replaced)
 {
 if (end && *end <= position)
-    throw std::invalid_argument("Long note end must follow its start.");
+    return EditError{"Long note end must follow its start."};
 if (nextNoteId_ > std::numeric_limits<std::size_t>::max() - 2)
     throw std::overflow_error("Note ID space exhausted.");
-auto head = CompileNote({position, keyType, end ? 1 : 0, {}, std::move(extra), {}, nextNoteId_});
+auto compiledHead = CompileNote({position, keyType, end ? 1 : 0, {}, std::move(extra), {}, nextNoteId_});
+if (auto *error = std::get_if<EditError>(&compiledHead))
+    return std::move(*error);
+auto &head = std::get<CompiledPatternNote>(compiledHead);
 std::optional<CompiledPatternNote> tail;
 if (end)
-    tail = CompileNote({*end, keyType, 2, {}, {}, {}, nextNoteId_ + 1});
+{
+    auto compiledTail = CompileNote({*end, keyType, 2, {}, {}, {}, nextNoteId_ + 1});
+    if (auto *error = std::get_if<EditError>(&compiledTail))
+        return std::move(*error);
+    tail = std::move(std::get<CompiledPatternNote>(compiledTail));
+}
 const auto removed = ReplacedNoteIds(replaced);
 HistoryState before, after;
 for (const auto id : removed)
@@ -682,6 +723,7 @@ if (tail)
 ApplyNotePatch(removed, changed);
 nextNoteId_ += end ? 2 : 1;
 CommitHistory(history);
+return std::nullopt;
 }
 
 std::vector<std::size_t> ChartEditor::ReplacedNoteIds(std::span<const std::size_t> replaced) const
@@ -775,7 +817,7 @@ if (const auto partner = longPartners_.find(id); partner != longPartners_.end())
 return result;
 }
 
-void ChartEditor::UpdateNote(std::size_t id, PatternNote head, std::optional<MusicalPosition> end)
+std::optional<EditError> ChartEditor::UpdateNote(std::size_t id, PatternNote head, std::optional<MusicalPosition> end)
 {
 const auto selected = FindNote(id);
 if (!selected)
@@ -784,8 +826,12 @@ id = selected->head.note.sourceOrder;
 head.sourceOrder = id;
 head.source = selected->head.note.source;
 head.actionType = end ? 1 : 0;
-ValidateNote(head, Effects(), timeline_);
-std::vector<CompiledPatternNote> changed{CompileNote(std::move(head))};
+if (auto error = CheckNote(head, Effects(), timeline_))
+    return error;
+auto compiledHead = CompileNote(std::move(head));
+if (auto *error = std::get_if<EditError>(&compiledHead))
+    return std::move(*error);
+std::vector<CompiledPatternNote> changed{std::move(std::get<CompiledPatternNote>(compiledHead))};
 std::optional<std::size_t> oldTail;
 if (selected->tail)
     oldTail = selected->tail->note.sourceOrder;
@@ -799,10 +845,14 @@ if (end)
     tail.keyType = changed.front().note.keyType;
     tail.actionType = 2;
     tail.sourceOrder = oldTail.value_or(nextNoteId_);
-    ValidateNote(tail, Effects(), timeline_);
-    changed.push_back(CompileNote(std::move(tail)));
+    if (auto error = CheckNote(tail, Effects(), timeline_))
+        return error;
+    auto compiledTail = CompileNote(std::move(tail));
+    if (auto *error = std::get_if<EditError>(&compiledTail))
+        return std::move(*error);
+    changed.push_back(std::move(std::get<CompiledPatternNote>(compiledTail)));
     if (*end <= changed.front().note.position)
-        throw std::invalid_argument("Long note end must follow its start in musical position.");
+        return EditError{"Long note end must follow its start in musical position."};
 }
 const std::array excluded{id, oldTail.value_or(id)};
 HistoryState before, after;
@@ -815,6 +865,7 @@ auto history = PrepareHistory(std::move(before), std::move(after));
 ApplyNotePatch(excluded, changed);
 nextNoteId_ += needsId;
 CommitHistory(history);
+return std::nullopt;
 }
 
 void ChartEditor::DeleteNote(std::size_t sourceOrder)
@@ -834,10 +885,10 @@ ApplyNotePatch(excluded, {});
 CommitHistory(history);
 }
 
-void ChartEditor::SetMeasureLength(std::int64_t measure, Rational length)
+std::optional<EditError> ChartEditor::SetMeasureLength(std::int64_t measure, Rational length)
 {
 if (measure < 0 || measure >= MaximumMeasureCount || length <= Rational{})
-    throw std::invalid_argument("Invalid measure length.");
+    return EditError{"Invalid measure length."};
 auto pattern = Pattern();
 std::erase_if(pattern.timing, [measure](const TimingDirective &d) {
     return d.type == TimingDirectiveType::MeasureLength && d.position.measure == measure;
@@ -860,12 +911,11 @@ for (std::size_t i = 0; i < pattern.notes.size(); ++i)
     else if (note.actionType == 2 && head && pattern.notes[*head].keyType == note.keyType)
     {
         if (note.position <= pattern.notes[*head].position)
-            throw std::invalid_argument(
-                "Measure change would reverse/collapse a long note. Move its endpoints first.");
+            return EditError{"Measure change would reverse/collapse a long note. Move its endpoints first."};
         head.reset();
     }
 }
-Replace(std::move(pattern), Effects());
+return Replace(std::move(pattern), Effects());
 }
 
 std::string ChartEditor::WritePattern(const PatternDocument &pattern)
@@ -946,88 +996,154 @@ for (const auto group : {"Speed", "Sounds", "Zone"})
 return out.str();
 }
 
-void ChartEditor::Save()
+namespace
 {
-if (pattern_.sourcePath.empty())
-    throw std::runtime_error("No YMP save path.");
-auto savedPattern = Pattern();
-if (savedPattern.effectFile.empty())
-    savedPattern.effectFile = pattern_.sourcePath.stem().wstring() + L".yme";
-auto effectPath = (pattern_.sourcePath.parent_path() / savedPattern.effectFile).lexically_normal();
-auto patternTemp = pattern_.sourcePath;
-patternTemp += L".editor.tmp";
-auto effectTemp = effectPath;
-effectTemp += L".editor.tmp";
-auto patternBackup = pattern_.sourcePath;
-patternBackup += L".editor.bak";
-auto effectBackup = effectPath;
-effectBackup += L".editor.bak";
-const std::array savePaths{pattern_.sourcePath, effectPath, patternTemp, effectTemp, patternBackup, effectBackup};
-ValidateSavePaths(savePaths);
-const std::string patternText = WritePattern(savedPattern);
-const std::string effectText = WriteEffects(Effects());
-ChartParser parser;
+// The files one save touches: the two targets, their staged copies and the backups kept until both are installed.
+struct SavePaths
+{
+    std::filesystem::path pattern, effect, patternTemp, effectTemp, patternBackup, effectBackup;
+};
+
+SavePaths BuildSavePaths(const std::filesystem::path &patternPath, const std::filesystem::path &effectFile)
+{
+SavePaths paths;
+paths.pattern = patternPath;
+paths.effect = (patternPath.parent_path() / effectFile).lexically_normal();
+paths.patternTemp = paths.pattern;
+paths.patternTemp += L".editor.tmp";
+paths.effectTemp = paths.effect;
+paths.effectTemp += L".editor.tmp";
+paths.patternBackup = paths.pattern;
+paths.patternBackup += L".editor.bak";
+paths.effectBackup = paths.effect;
+paths.effectBackup += L".editor.bak";
+const std::array all{paths.pattern, paths.effect, paths.patternTemp, paths.effectTemp, paths.patternBackup,
+                     paths.effectBackup};
+ValidateSavePaths(all);
+return paths;
+}
+
+// The texts must read back as the same documents before any file is touched.
+void VerifyRoundTrip(const std::string &patternText, const std::string &effectText)
+{
+const ChartParser parser;
 const auto parsedPattern = parser.ParsePattern(patternText);
 const auto parsedEffects = parser.ParseEffect(effectText);
 const bool reparsed = parsedPattern.Succeeded() && parsedEffects.Succeeded();
-if (!reparsed || WritePattern(parsedPattern.document) != patternText ||
-    WriteEffects(parsedEffects.document) != effectText)
+if (!reparsed || ChartEditor::WritePattern(parsedPattern.document) != patternText ||
+    ChartEditor::WriteEffects(parsedEffects.document) != effectText)
     throw std::runtime_error("Serialized chart failed validation; originals were not modified.");
-auto historyPaths = PrepareSavedHistoryPaths(savedPattern.effectFile);
-if (!effectPath.parent_path().empty()) std::filesystem::create_directories(effectPath.parent_path());
+}
+
+// Stages and installs both files. Dropped before Commit, it undoes what it did: removes the installed files,
+// puts the backups back and deletes the staged copies, in that order.
+class SaveTransaction final
+{
+  public:
+    explicit SaveTransaction(const SavePaths &paths) noexcept : paths_(paths) {}
+    ~SaveTransaction()
+    {
+        if (!committed_)
+            RollBack();
+    }
+    SaveTransaction(const SaveTransaction &) = delete;
+    SaveTransaction &operator=(const SaveTransaction &) = delete;
+
+    void Stage(const std::string &patternText, const std::string &effectText) const
+    {
+        WriteFile(paths_.patternTemp, patternText);
+        WriteFile(paths_.effectTemp, effectText);
+    }
+    void Install()
+    {
+        if (std::filesystem::exists(paths_.pattern))
+        {
+            std::filesystem::rename(paths_.pattern, paths_.patternBackup);
+            backedPattern_ = true;
+        }
+        if (std::filesystem::exists(paths_.effect))
+        {
+            std::filesystem::rename(paths_.effect, paths_.effectBackup);
+            backedEffect_ = true;
+        }
+        std::filesystem::rename(paths_.patternTemp, paths_.pattern);
+        installedPattern_ = true;
+        std::filesystem::rename(paths_.effectTemp, paths_.effect);
+        installedEffect_ = true;
+    }
+    // Both files are in place: the backups are no longer needed.
+    void Commit() noexcept
+    {
+        committed_ = true;
+        std::error_code ignored;
+        if (backedPattern_)
+            std::filesystem::remove(paths_.patternBackup, ignored);
+        if (backedEffect_)
+            std::filesystem::remove(paths_.effectBackup, ignored);
+    }
+
+  private:
+    void RollBack() const noexcept
+    {
+        std::error_code ignored;
+        if (installedPattern_)
+            std::filesystem::remove(paths_.pattern, ignored);
+        if (installedEffect_)
+            std::filesystem::remove(paths_.effect, ignored);
+        if (backedPattern_)
+            std::filesystem::rename(paths_.patternBackup, paths_.pattern, ignored);
+        if (backedEffect_)
+            std::filesystem::rename(paths_.effectBackup, paths_.effect, ignored);
+        std::filesystem::remove(paths_.patternTemp, ignored);
+        std::filesystem::remove(paths_.effectTemp, ignored);
+    }
+
+    const SavePaths &paths_; // Borrowed from InstallFiles, whose paths outlive the transaction.
+    bool backedPattern_{}, backedEffect_{}, installedPattern_{}, installedEffect_{};
+    bool committed_{};
+};
+
+// Recovery files left by an interrupted save are reported, not overwritten; I/O failures throw.
+std::optional<EditError> InstallFiles(const SavePaths &paths, const std::string &patternText,
+                                      const std::string &effectText)
+{
+if (!paths.effect.parent_path().empty()) std::filesystem::create_directories(paths.effect.parent_path());
 
 // Stage both files first and retain recoverable backups if any replace
 // fails. Existing backups are never overwritten.
-for (const auto &path : {patternTemp, effectTemp, patternBackup, effectBackup})
+for (const auto &path : {paths.patternTemp, paths.effectTemp, paths.patternBackup, paths.effectBackup})
     if (std::filesystem::exists(path))
-        throw std::runtime_error("Editor recovery files exist; recover/remove them before saving.");
-bool backedPattern = false, backedEffect = false, installedPattern = false, installedEffect = false;
-try
-{
-    // Staging can fail after creating either temporary file. It belongs to
-    // the same rollback boundary as installing the two completed files.
-    WriteFile(patternTemp, patternText);
-    WriteFile(effectTemp, effectText);
-    if (std::filesystem::exists(pattern_.sourcePath))
-    {
-        std::filesystem::rename(pattern_.sourcePath, patternBackup);
-        backedPattern = true;
-    }
-    if (std::filesystem::exists(effectPath))
-    {
-        std::filesystem::rename(effectPath, effectBackup);
-        backedEffect = true;
-    }
-    std::filesystem::rename(patternTemp, pattern_.sourcePath);
-    installedPattern = true;
-    std::filesystem::rename(effectTemp, effectPath);
-    installedEffect = true;
+        return EditError{"Editor recovery files exist; recover/remove them before saving."};
+SaveTransaction transaction(paths);
+// Staging can fail after creating either temporary file. It belongs to
+// the same rollback boundary as installing the two completed files.
+transaction.Stage(patternText, effectText);
+transaction.Install();
+transaction.Commit();
+return std::nullopt;
 }
-catch (...)
+} // namespace
+
+std::optional<EditError> ChartEditor::Save()
 {
-    std::error_code ignored;
-    if (installedPattern)
-        std::filesystem::remove(pattern_.sourcePath, ignored);
-    if (installedEffect)
-        std::filesystem::remove(effectPath, ignored);
-    if (backedPattern)
-        std::filesystem::rename(patternBackup, pattern_.sourcePath, ignored);
-    if (backedEffect)
-        std::filesystem::rename(effectBackup, effectPath, ignored);
-    std::filesystem::remove(patternTemp, ignored);
-    std::filesystem::remove(effectTemp, ignored);
-    throw;
-}
-std::error_code ignored;
-if (backedPattern)
-    std::filesystem::remove(patternBackup, ignored);
-if (backedEffect)
-    std::filesystem::remove(effectBackup, ignored);
+if (pattern_.sourcePath.empty())
+    return EditError{"No YMP save path."};
+auto savedPattern = Pattern();
+if (savedPattern.effectFile.empty())
+    savedPattern.effectFile = pattern_.sourcePath.stem().wstring() + L".yme";
+auto paths = BuildSavePaths(pattern_.sourcePath, savedPattern.effectFile);
+const std::string patternText = WritePattern(savedPattern);
+const std::string effectText = WriteEffects(Effects());
+VerifyRoundTrip(patternText, effectText);
+auto historyPaths = PrepareSavedHistoryPaths(savedPattern.effectFile);
+if (auto error = InstallFiles(paths, patternText, effectText))
+    return error;
 // Publication cannot allocate after the on-disk transaction has committed.
 pattern_.effectFile.swap(savedPattern.effectFile);
-effects_.sourcePath.swap(effectPath);
+effects_.sourcePath.swap(paths.effect);
 for (auto &[target, value] : historyPaths)
     target->swap(value);
 dirty_ = false;
 savedHistoryState_ = historyState_;
+return std::nullopt;
 }

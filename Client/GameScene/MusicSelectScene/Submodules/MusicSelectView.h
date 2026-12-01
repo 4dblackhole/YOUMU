@@ -113,10 +113,26 @@ class MusicSelectView final
     void UpdateLetterbox(PhantomCore::Size canvasSize, const song_select::SongSelectFrame &frame);
     void UpdateSheetLayout(const song_select::SongSelectFrame &frame);
     void RefreshSearchPresentation();
+    // The parts of RefreshSelectionPresentation (SongSelectPanels.cpp): the Go error bubble, the song half and
+    // the chart half of the details, and the stat cells.
+    void PresentLaunchError();
+    void ClearSongPresentation();
+    void ClearPatternPresentation();
+    void PresentSong(const SongCatalogEntry &song);
+    void PresentPattern(const SongCatalogPattern &selected);
+    void PresentStats(const SongCatalogPattern &selected);
     [[nodiscard]] PhantomCore::PointerInput CanvasPointerInput(const PhantomCore::InputState &input);
     void ProcessPointer(const PhantomCore::InputState &input);
     bool ProcessAlert(const PhantomCore::InputState &input);
     bool ProcessActions();
+    // One Canvas action: the answer ProcessActions returns, or empty when no control here took it. The groups
+    // are tried in this order: Options and Play options, the song browser's tabs, buttons and selectors (only
+    // while Options is closed), then for clicks the records, footer and search field, and the song list.
+    [[nodiscard]] std::optional<bool> ProcessAction(const PhantomCore::Action &action);
+    [[nodiscard]] std::optional<bool> ProcessOptionsAction(const PhantomCore::Action &action);
+    [[nodiscard]] std::optional<bool> ProcessBrowserAction(const PhantomCore::Action &action);
+    [[nodiscard]] std::optional<bool> ProcessFooterAction(const PhantomCore::Action &action);
+    [[nodiscard]] std::optional<bool> ProcessListAction(const PhantomCore::Action &action);
     bool ProcessFilterPanel(const PhantomCore::InputState &input);
     bool ProcessFavoritesPanel(const PhantomCore::InputState &input);
     void OpenFavoritesPanel();
@@ -151,10 +167,13 @@ class MusicSelectView final
     void SelectPattern(const std::size_t index);
     bool IsEditorSongSelect() const noexcept;
     void RefreshSelection();
+    // The Scene's song library owns it and outlives this view (MusicSelectScene declares it before view_).
     SongSelectionState &selection_;
-    SongSelectPurpose purpose_;
+    const SongSelectPurpose purpose_;
     SongSelectCommand command_{};
     PhantomCore::ScreenVisual2DManager &screenVisuals_;
+    // Borrowed from YOUMUGame through the Scene; YOUMUGame outlives its Scenes (the engine's Shutdown destroys
+    // them before it).
     TextCatalog &texts_;
     OptionSettings &settings_;
     const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
@@ -162,6 +181,7 @@ class MusicSelectView final
     OptionsPanel options_;
     PlayOptionsPanel playOptionsPanel_;
     SongFilterPanel filterPanel_;
+    // Borrows tooltip_ (SetTooltip), declared after it and so destroyed first; it has no destructor that uses it.
     SongRecordView records_;
     SongFavoriteTabs favoriteTabs_;
     SongFavoritesPanel favoritesPanel_;
@@ -175,6 +195,8 @@ class MusicSelectView final
     std::optional<std::int64_t> pendingRecordDeletion_;
     std::optional<std::filesystem::path> folderToOpen_;
     SongBackgroundPreview artwork_;
+    // Borrows tooltip_, inputRouter_ and canvas_ (Attach), declared after it and so destroyed first; it has no
+    // destructor that uses them, and Shutdown forgets the router and Canvas.
     SongListView songList_;
     std::uint64_t textRevision_{};
     std::uint32_t width_{1280};
@@ -184,6 +206,8 @@ class MusicSelectView final
     std::unique_ptr<PhantomCore::ITextInput> searchInput_;
     PhantomCore::Visual2DNode *importButton_{}, *importLabel_{}, *importHelp_{};
     PhantomCore::ScreenCanvasHandle canvasHandle_;
+    // canvasHandle_ owns the Canvas and every node of this view and its panels; Shutdown forgets them before
+    // releasing it.
     PhantomCore::Visual2DCanvas *canvas_{};
     PhantomCore::Visual2DInputRouter inputRouter_;
     std::optional<PhantomCore::Point> canvasPointer_;

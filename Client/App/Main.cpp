@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <exception>
+#include <filesystem>
 #include <format>
 #include <memory>
 #include <optional>
@@ -151,6 +152,53 @@ namespace
         if (showWindow)
             MessageBoxW(nullptr, message.c_str(), GameName, MB_OK | MB_ICONERROR);
     }
+
+    // What the command line asks the game to start on.
+    struct LaunchRoute
+    {
+        std::string initialScene;
+        bool smokeTest{};
+        bool rhythmDebugMode{};
+    };
+
+    [[nodiscard]] LaunchRoute RouteFor(const std::wstring_view commandLine)
+    {
+        const auto has = [commandLine](const std::wstring_view option)
+        { return commandLine.find(option) != std::wstring_view::npos; };
+        const bool basicSmokeTest = has(L"--smoke-test");
+        const bool smokeLobby = has(L"--smoke-lobby");
+        const bool smokeGameplay = has(L"--smoke-gameplay");
+        const bool smokeEditor = has(L"--smoke-editor");
+        const bool rhythmDebugMode = has(L"--rhythm-debug");
+        const bool smokeRoute = smokeLobby || smokeGameplay || smokeEditor;
+        LaunchRoute route{std::string(LogoSceneId), smokeRoute || basicSmokeTest, rhythmDebugMode};
+        if (smokeLobby)
+            route.initialScene = LobbySceneId;
+        else if (smokeGameplay)
+            route.initialScene = RhythmTestSceneId;
+        else if (smokeEditor)
+            route.initialScene = EditorSceneId;
+        else if (rhythmDebugMode)
+            route.initialScene = RhythmTestSceneId;
+        return route;
+    }
+
+    // Dump files go to crashDirectory: <game>/Data/Crash, or under --log-dir. Without them the game runs on, like
+    // it runs without a log.
+    void StartCrashDumps(std::optional<CrashDumpService> &dumps, CrashDumpLog &dumpLog, GameDiagnostics &diagnostics,
+                         const std::filesystem::path &crashDirectory)
+    {
+        try
+        {
+            dumps.emplace(crashDirectory, L"youmu", KeptCrashDumps, &dumpLog);
+            diagnostics.UseDumps(&*dumps);
+            diagnostics.UseGpuDumpDirectory(crashDirectory);
+        }
+        catch (const std::exception &error)
+        {
+            game_log::Write(std::string("crash dumps are off: ") + error.what());
+        }
+    }
 }
 
 int WINAPI wWinMain(
@@ -184,38 +232,10 @@ int WINAPI wWinMain(
 
     // The executable selects the requested Client route. Run owns the Win32,
     // D3D12, input, and audio lifetime around that object.
-    const bool basicSmokeTest =
-        commandLine.find(L"--smoke-test") != std::wstring_view::npos;
+    LaunchRoute route = RouteFor(commandLine);
+    const bool smokeTest = route.smokeTest;
 
-    const bool smokeLobby =
-        commandLine.find(L"--smoke-lobby") != std::wstring_view::npos;
-    const bool smokeGameplay =
-        commandLine.find(L"--smoke-gameplay") != std::wstring_view::npos;
-    const bool smokeEditor =
-        commandLine.find(L"--smoke-editor") != std::wstring_view::npos;
-    const bool rhythmDebugMode =
-        commandLine.find(L"--rhythm-debug") != std::wstring_view::npos;
-    const bool smokeRoute = smokeLobby || smokeGameplay || smokeEditor;
-    const bool smokeTest = smokeRoute || basicSmokeTest;
-    std::string initialScene(LogoSceneId);
-    if (smokeLobby)
-    {
-        initialScene = LobbySceneId;
-    }
-    else if (smokeGameplay)
-    {
-        initialScene = RhythmTestSceneId;
-    }
-    else if (smokeEditor)
-    {
-        initialScene = EditorSceneId;
-    }
-    else if (rhythmDebugMode)
-    {
-        initialScene = RhythmTestSceneId;
-    }
-
-    LogStart(initialScene, smokeTest, launch);
+    LogStart(route.initialScene, smokeTest, launch);
     // Declared before Run and destroyed after it: the engine keeps a pointer for the whole run.
     // On the heap: it holds two copies of the recent statistics, too large for wWinMain's stack. Still owned here
     // alone, for the whole run.
@@ -224,27 +244,16 @@ int WINAPI wWinMain(
     // the dump of a stalled loop: it is declared after both, so it goes first.
     CrashDumpLog dumpLog(diagnostics->Recent());
     std::optional<CrashDumpService> dumps;
-    try
-    {
-        const std::filesystem::path crashDirectory = launch.logDirectory.empty()
-                                                         ? GameCrashDirectory(assets->ExecutableDirectory())
-                                                         : launch.logDirectory / L"Crash";
-        dumps.emplace(crashDirectory, L"youmu", KeptCrashDumps, &dumpLog);
-        diagnostics->UseDumps(&*dumps);
-        diagnostics->UseGpuDumpDirectory(crashDirectory);
-    }
-    catch (const std::exception &error)
-    {
-        // The game runs without dump files, like it runs without a log.
-        game_log::Write(std::string("crash dumps are off: ") + error.what());
-    }
+    StartCrashDumps(dumps, dumpLog, *diagnostics,
+                    launch.logDirectory.empty() ? GameCrashDirectory(assets->ExecutableDirectory())
+                                                : launch.logDirectory / L"Crash");
 
     // Specialized hidden routes exercise catalog widgets and layered Taiko
     // assets without changing the normal executable's Logo entry point.
     try
     {
-        const int exitCode = Run(std::make_unique<YOUMUGame>(*assets, smokeTest, std::move(initialScene),
-                                                             rhythmDebugMode, diagnostics.get(), launch));
+        const int exitCode = Run(std::make_unique<YOUMUGame>(*assets, smokeTest, std::move(route.initialScene),
+                                                             route.rhythmDebugMode, diagnostics.get(), launch));
         game_log::WriteNow(std::format("exit code {}", exitCode));
         if (exitCode == EXIT_SUCCESS && thrown && thrown->Count() != 0)
         {

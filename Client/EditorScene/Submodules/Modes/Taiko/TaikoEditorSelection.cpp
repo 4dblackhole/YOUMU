@@ -8,91 +8,49 @@ using namespace PhantomCore;
 
 using namespace taiko_editor_layout;
 
-std::optional<MusicalPosition> TaikoEditorMode::SnapPosition(IEditorContext &state, Point point) const
-{
-    if (state.Score().realtime)
-    {
-        if (realtimeGrid_.empty())
-            return {};
-        return std::ranges::min_element(realtimeGrid_, {},
-                                        [point](const auto &grid) { return std::abs(grid.first - point.x); })
-            ->second;
-    }
-    if (overviewGrid_.empty())
-        return {};
-    // Dragging past a row edge keeps snapping inside the nearest drawn measure.
-    const ScoreCell *nearest = nullptr;
-    float distance = std::numeric_limits<float>::infinity();
-    for (const auto &cell : scoreCells_)
-    {
-        const float dx = std::max({cell.bandLeft - point.x, 0.0F, point.x - cell.bandRight});
-        const float dy = std::max({cell.top - point.y, 0.0F, point.y - (cell.laneTop + cell.laneHeight)});
-        if (dx + dy < distance)
-        {
-            distance = dx + dy;
-            nearest = &cell;
-        }
-    }
-    if (!nearest)
-        return {};
-    const auto measure = nearest->measure;
-    const auto x = std::clamp(point.x, nearest->x0, nearest->x0 + nearest->width);
-    const auto begin =
-        std::ranges::lower_bound(overviewGrid_, measure, {}, [](const auto &g) { return g.second.measure; });
-    const auto end =
-        std::ranges::upper_bound(overviewGrid_, measure, {}, [](const auto &g) { return g.second.measure; });
-    if (begin == end)
-        return {};
-    return std::min_element(begin, end, [x](const auto &a, const auto &b)
-                            { return std::abs(a.first.x - x) < std::abs(b.first.x - x); })
-        ->second;
-}
-
 bool TaikoEditorMode::BeginScoreSelection(IEditorContext &state, Point point)
 {
-    if (tool_ != 0 || state.Score().preview || !(state.Score().realtime ? areas_.lane : areas_.score).Contains(point))
+    if (tool_ != 0)
+        return false;
+    const auto area = View(state).EditArea(areas_);
+    if (!area || !area->Contains(point))
         return false;
     // A gold edge of the selected range moves that edge; a note drawn on the edge keeps its own click.
     const auto edge = std::ranges::find_if(rangeEdgeHits_, [point](const auto &hit) { return hit.bounds.Contains(point); });
     if (edge != rangeEdgeHits_.end() && !NoteHitAt(state, point))
     {
-        selectionAnchor_ = edge->otherEdge;
-        selectionStart_ = point;
-        selecting_ = true;
+        selectionDrag_ = SelectionDrag{edge->otherEdge, point, true};
         return true;
     }
-    const auto position = SnapPosition(state, point);
+    const auto position = View(state).DragPosition(point);
     if (!position)
         return false;
     EditScore(state, point, false);
-    selectionAnchor_ = position;
-    selectionStart_ = point;
-    selecting_ = false;
+    selectionDrag_ = SelectionDrag{*position, point, false};
     return true;
 }
 
 bool TaikoEditorMode::UpdateScoreSelection(IEditorContext &state, Point point, bool released)
 {
-    if (!selectionAnchor_)
+    if (!selectionDrag_)
         return false;
-    selecting_ |= std::hypot(point.x - selectionStart_.x, point.y - selectionStart_.y) >= 4;
-    if (selecting_)
-        if (const auto end = SnapPosition(state, point))
+    auto &drag = *selectionDrag_;
+    drag.moved |= std::hypot(point.x - drag.start.x, point.y - drag.start.y) >= 4;
+    if (drag.moved)
+        if (const auto end = View(state).DragPosition(point))
         {
             inspector_.Clear();
-            state.SelectNoteRange(*selectionAnchor_, *end);
+            state.SelectNoteRange(drag.anchor, *end);
         }
     if (released)
-    {
-        selectionAnchor_.reset();
-        selecting_ = false;
-    }
+        selectionDrag_.reset();
     return true;
 }
 
 void TaikoEditorMode::ActivateScore(IEditorContext &state, Point point)
 {
-    if (state.Score().preview)
+    // A read-only view (Preview) has no notes to pick.
+    if (!View(state).EditArea(areas_))
         return;
     // A head or tail moves the cursor to that endpoint; a long-note body to its head.
     std::optional<MusicalPosition> position;
@@ -109,7 +67,8 @@ void TaikoEditorMode::ActivateScore(IEditorContext &state, Point point)
 
 void TaikoEditorMode::ToggleScoreNote(IEditorContext &state, Point point)
 {
-    if (state.Score().preview)
+    // A read-only view (Preview) has no notes to pick.
+    if (!View(state).EditArea(areas_))
         return;
     const auto order = NoteAt(state, point);
     const auto note = order ? state.Document().FindNote(*order) : std::nullopt;
