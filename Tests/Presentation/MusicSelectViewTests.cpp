@@ -381,7 +381,6 @@ namespace
         measured.updatesPerSecond = 1000;
         measured.drawCallsPerFrame = 87;
         measured.peakDrawCallsPerFrame = 120;
-        measured.hasMeasurement = true;
         band.Refresh(measured);
         band.SetVisible(true);
         band.Update();

@@ -65,7 +65,8 @@ class EditorPlayback final
         std::shared_ptr<PhantomCore::AudioClip> clip;
         std::vector<RhythmTime> times;
         std::size_t cursor{};
-        PhantomCore::AudioPlaybackId voice{};
+        // Empty while this track has no voice in voices_.
+        std::optional<PhantomCore::AudioPlaybackId> voice;
         std::optional<std::uint64_t> scheduledDspClock;
     };
     // Where a started playback is anchored: the source position it started from and the DSP clock it maps to.
@@ -100,7 +101,8 @@ class EditorPlayback final
     PhantomCore::AudioSystem *audio_{};
     PhantomCore::AudioPlaybackManager voices_;
     std::shared_ptr<PhantomCore::AudioClip> music_;
-    PhantomCore::AudioPlaybackId musicVoice_{};
+    // Empty while no music voice is prepared or playing.
+    std::optional<PhantomCore::AudioPlaybackId> musicVoice_;
     std::map<std::filesystem::path, SoundTrack> tracks_;
     std::map<std::string, std::filesystem::path> soundPaths_;
     std::optional<std::uint64_t> filesRevision_, cueRevision_;

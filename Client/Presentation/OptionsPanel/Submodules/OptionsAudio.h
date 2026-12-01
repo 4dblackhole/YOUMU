@@ -3,6 +3,7 @@
 #include "OptionsPercentSlider.h"
 
 #include <array>
+#include <optional>
 
 // Audio: the master, music and effects volumes, the middleware, output, driver and mixer buffer, and the
 // global offset (typed or dragged). Output and driver changes are applied to the audio system first and put
@@ -44,8 +45,9 @@ class OptionsAudio final : public OptionsCategory
     void SelectBuffer(std::size_t index);
     // The saved buffer differs from the running mixer's, so a restart is still needed.
     [[nodiscard]] bool BufferAwaitsRestart() const noexcept;
-    void RestoreAudio(PhantomCore::AudioOutputBackend output, int driver, std::string &error);
-    [[nodiscard]] std::string DriverName(int index) const;
+    // An empty driver keeps the output's default device.
+    void RestoreAudio(PhantomCore::AudioOutputBackend output, std::optional<int> driver, std::string &error);
+    [[nodiscard]] std::string DriverName(std::optional<int> index) const;
     void StartOffsetEdit();
     void EditOffset(std::uint16_t key);
     void ApplyOffset();
