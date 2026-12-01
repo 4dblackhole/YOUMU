@@ -3,51 +3,44 @@
 
 #include <Windows.h>
 
-#include <string>
-#include <utility>
+#include <cstddef>
+#include <span>
 
 namespace
 {
-    // A font file registered for this process only (FR_PRIVATE) while the object lives.
-    class PrivateFontFile final
+    // A font registered from its bytes in memory while the object lives. AddFontMemResourceEx registrations are
+    // private to this process; nothing is installed and no file on disk is read.
+    class PrivateMemoryFont final
     {
       public:
-        explicit PrivateFontFile(std::wstring path) noexcept : path_(std::move(path))
+        explicit PrivateMemoryFont(const std::span<const std::byte> bytes) noexcept
         {
-            registered_ = !path_.empty() && AddFontResourceExW(path_.c_str(), FR_PRIVATE, nullptr) > 0;
+            if (bytes.empty() || bytes.size() > MAXDWORD)
+                return;
+            DWORD registeredFaces = 0;
+            // GDI only reads the bytes; the parameter is not const for historical reasons.
+            handle_ = AddFontMemResourceEx(const_cast<std::byte *>(bytes.data()), static_cast<DWORD>(bytes.size()),
+                                           nullptr, &registeredFaces);
         }
-        ~PrivateFontFile()
+        ~PrivateMemoryFont()
         {
-            if (registered_)
-                RemoveFontResourceExW(path_.c_str(), FR_PRIVATE, nullptr);
+            if (handle_ != nullptr)
+                RemoveFontMemResourceEx(handle_);
         }
-        PrivateFontFile(const PrivateFontFile &) = delete;
-        PrivateFontFile &operator=(const PrivateFontFile &) = delete;
+        PrivateMemoryFont(const PrivateMemoryFont &) = delete;
+        PrivateMemoryFont &operator=(const PrivateMemoryFont &) = delete;
 
       private:
-        std::wstring path_;
-        bool registered_{};
+        HANDLE handle_{};
     };
-
-    // The same file UiFonts resolved for the game's own number text.
-    [[nodiscard]] std::wstring NumberFontFile(const UiFonts &fonts) noexcept
-    {
-        try
-        {
-            return fonts.NumberMedium().value;
-        }
-        catch (...)
-        {
-            return {};
-        }
-    }
 } // namespace
 
 std::wstring_view native_input_fonts::Number(const UiFonts &fonts) noexcept
 {
     // Kept global on purpose: Windows holds a private font registration for the whole process, so the object that
     // undoes it is process-wide too. Registered on the first number input; removed in static destruction at exit,
-    // after the Client and its inputs. It copies the path, so it borrows nothing from fonts.
-    [[maybe_unused]] static const PrivateFontFile font(NumberFontFile(fonts));
+    // after the Client and its inputs. It reads the bytes UiFonts borrows from the executable's RCDATA pack, which
+    // live until the process ends, so they outlive this registration.
+    [[maybe_unused]] static const PrivateMemoryFont font(fonts.NumberMedium().bytes);
     return NumberFamily;
 }

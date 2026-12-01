@@ -125,11 +125,11 @@ namespace
             shown.judgeLevel = JudgeLevel(75);
             bare.Open(shown, TaikoOptionDefinitions());
             const auto font = [&](std::string_view field) {
-                return Find(bareOwner->Root(), field).GetComponent<TextVisualComponent>()->Font().value;
+                return Find(bareOwner->Root(), field).GetComponent<TextVisualComponent>()->Font();
             };
             for (const auto *field : {"PlayOptions.scrollSpeed.Field", "PlayOptions.accelerate.Field",
                                       "PlayOptions.judgeLevel.Field", "PlayOptions.seed.Field", "PlayOptions.probability.Field"})
-                Check(font(field) == fonts.NumberMedium().value, "A number field keeps the number face with its value.");
+                Check(font(field) == fonts.NumberMedium(), "A number field keeps the number face with its value.");
             bare.Shutdown();
         }
         for (std::size_t i = 0; i < window.edits.size(); ++i)
