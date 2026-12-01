@@ -80,7 +80,7 @@ void TaikoEditorMode::SelectTool(int value)
 void TaikoEditorMode::PlaceNote(IEditorContext &state, MusicalPosition p)
 {
     // Realtime selection and placement keep the cursor and second-click grid fixed.
-    if (!state.Score().realtime)
+    if (View(state).SeeksOnPlace())
         state.Seek(state.Document().Timeline().Compile(p).count() / 1000.0);
     if (tool_ == 0)
     {
