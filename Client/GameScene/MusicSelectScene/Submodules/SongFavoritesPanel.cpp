@@ -26,7 +26,7 @@ namespace
                                                                   const std::wstring &title, const std::wstring &fileType)
     {
         const HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-        struct ComScope
+        const struct ComScope
         {
             HRESULT result;
             ~ComScope()
@@ -65,7 +65,7 @@ Visual2DNode &SongFavoritesPanel::Button(Visual2DNode &parent, std::string name)
     texts_->ApplyFont(text);
     return node;
 }
-void SongFavoritesPanel::Initialize(Visual2DCanvas &canvas, TextCatalog &texts)
+void SongFavoritesPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts)
 {
     canvas_ = &canvas;
     texts_ = &texts;
@@ -104,16 +104,12 @@ void SongFavoritesPanel::Initialize(Visual2DCanvas &canvas, TextCatalog &texts)
     Text(*next_, L"↓");
     ApplyButtonStyle(*apply_, AccentBlue, AccentHover, PureWhite);
     overlay_->SetVisible(false);
-    picker_ = [this](const bool save, const std::wstring &suggestedName)
-    {
-        const auto title = std::wstring{texts_->Get(save ? "Favorites.export" : "Favorites.import")};
-        return ShowCollectionFileDialog(save, suggestedName, title, std::wstring{texts_->Get("Favorites.fileType")});
-    };
     RefreshTexts();
     Layout();
 }
-void SongFavoritesPanel::Open(const SongFavorites &favorites, std::string chartHash, SongCollectionChart label,
-                              std::wstring name, const std::map<std::string, SongCollectionChart> &known)
+void SongFavoritesPanel::Open(const SongFavorites &favorites, std::optional<std::string> chartHash,
+                              SongCollectionChart label, std::wstring name,
+                              const std::map<std::string, SongCollectionChart> &known)
 {
     draft_ = favorites.Values();
     for (auto &folder : draft_.folders)
@@ -187,7 +183,7 @@ void SongFavoritesPanel::RefreshTexts()
         Text(*node, std::wstring{texts_->Get(key)});
         texts_->ApplyFont(RequireComponent<TextVisualComponent>(*node));
     }
-    Text(*pattern_, chartHash_.empty() ? std::wstring{texts_->Get("Favorites.noPattern")} :
+    Text(*pattern_, !chartHash_ ? std::wstring{texts_->Get("Favorites.noPattern")} :
         std::wstring{texts_->Get("Favorites.pattern")} + patternName_);
     // An error wins over the last import/export notice, which wins over the hint.
     std::wstring status = notice_.empty() ? std::wstring{texts_->Get("Favorites.hint")} : notice_;
@@ -212,8 +208,8 @@ void SongFavoritesPanel::RefreshRows()
         const float y = 175 - static_cast<float>(row) * 35;
         auto &member = Button(*list_, "Favorites.Member." + std::to_string(folder.id));
         member.SetBounds({0, y, 30, 30});
-        member.SetEnabled(!chartHash_.empty());
-        const bool checked = !chartHash_.empty() && folder.charts.contains(chartHash_);
+        member.SetEnabled(chartHash_.has_value());
+        const bool checked = chartHash_ && folder.charts.contains(*chartHash_);
         Text(member, checked ? L"✓" : L"");
         ApplyButtonStyle(member, checked ? AccentBlue : PaleBlue, FocusBlue, checked ? PureWhite : DeepBlue);
         auto &name = Button(*list_, "Favorites.Folder." + std::to_string(folder.id));
@@ -254,19 +250,29 @@ void SongFavoritesPanel::EditName(bool create)
     if (!create && !folder) return;
     std::vector<DialogValue> fields{{std::wstring{texts_->Get("Favorites.name")}, create ? L"" : folder->name}};
     const bool accepted = ShowValueDialog(std::wstring{texts_->Get(create ? "Favorites.create" : "Favorites.rename")}, fields,
-        std::wstring{texts_->Get("Favorites.ok")}, std::wstring{texts_->Get("Favorites.cancel")}, [&]
+        std::wstring{texts_->Get("Favorites.ok")}, std::wstring{texts_->Get("Favorites.cancel")},
+        [&]() -> std::optional<std::string>
         {
-            fields[0].value = SongFavoritesValues::FolderName(fields[0].value);
-            draft_.RequireNameAvailable(fields[0].value, create ? 0 : selected_);
+            auto name = SongFavoritesValues::CheckFolderName(fields[0].value);
+            if (auto *problem = std::get_if<std::string>(&name)) return std::move(*problem);
+            fields[0].value = std::move(std::get<std::wstring>(name));
+            return draft_.NameProblem(fields[0].value, create ? 0 : selected_);
         });
     discardKeys_ = waitRelease_ = true;
     if (!accepted) return;
+    // The dialog checked the name; a problem here is still shown rather than lost.
     if (create)
     {
-        selected_ = draft_.Create(std::move(fields[0].value));
+        auto created = draft_.Create(std::move(fields[0].value));
+        if (auto *problem = std::get_if<std::string>(&created)) { ShowError(std::move(*problem)); return; }
+        selected_ = std::get<std::uint64_t>(created);
         first_ = draft_.folders.size() > Rows ? draft_.folders.size() - Rows : 0;
     }
-    else draft_.Rename(selected_, std::move(fields[0].value));
+    else if (auto problem = draft_.Rename(selected_, std::move(fields[0].value)))
+    {
+        ShowError(std::move(*problem));
+        return;
+    }
     RefreshRows();
 }
 void SongFavoritesPanel::ShowSelected()
@@ -276,9 +282,17 @@ void SongFavoritesPanel::ShowSelected()
     if (index < first_) first_ = index;
     else if (index >= first_ + Rows) first_ = index + 1 - Rows;
 }
+std::optional<std::filesystem::path> SongFavoritesPanel::PickFile(const bool save,
+                                                                  const std::wstring &suggestedName) const
+{
+    if (picker_)
+        return picker_(save, suggestedName);
+    const auto title = std::wstring{texts_->Get(save ? "Favorites.export" : "Favorites.import")};
+    return ShowCollectionFileDialog(save, suggestedName, title, std::wstring{texts_->Get("Favorites.fileType")});
+}
 void SongFavoritesPanel::ImportCollection()
 {
-    const auto path = picker_ ? picker_(false, L"") : std::nullopt;
+    const auto path = PickFile(false, L"");
     discardKeys_ = waitRelease_ = true;
     if (!path) return;
     auto collection = SongFavorites::ReadCollectionFile(*path);
@@ -297,7 +311,7 @@ void SongFavoritesPanel::ExportCollection()
 {
     const auto *folder = draft_.Find(selected_);
     if (!folder) return;
-    const auto path = picker_ ? picker_(true, SongFavorites::CollectionFileStem(folder->name) + L".json") : std::nullopt;
+    const auto path = PickFile(true, SongFavorites::CollectionFileStem(folder->name) + L".json");
     discardKeys_ = waitRelease_ = true;
     if (!path) return;
     SongFavorites::WriteCollectionFile(*path, *folder);
@@ -331,14 +345,17 @@ bool SongFavoritesPanel::ProcessAction(const Action &action)
             RefreshRows();
             return true;
         }
-        for (const auto &[node, id] : memberIds_) if (action.source == node && !chartHash_.empty())
+        for (const auto &[node, id] : memberIds_) if (action.source == node && chartHash_)
         {
             const auto *folder = draft_.Find(id);
-            if (folder) draft_.SetMembership(id, chartHash_, !folder->charts.contains(chartHash_), label_);
+            const auto problem = folder ? draft_.SetMembership(id, *chartHash_, !folder->charts.contains(*chartHash_), label_)
+                                        : std::nullopt;
+            if (problem) { ShowError(*problem); return true; }
             RefreshRows();
             return true;
         }
     }
+    // Reading or writing a collection file fails for real: a damaged file or a write error.
     catch (const std::exception &exception) { ShowError(exception.what()); return true; }
     return false;
 }

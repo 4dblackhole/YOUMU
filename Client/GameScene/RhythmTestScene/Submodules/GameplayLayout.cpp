@@ -40,9 +40,13 @@ void GameplayPresenter::CreatePresentation()
         {
             backgroundImage_ = screenVisuals_.RegisterImage(backgroundPath_);
             backgroundSize_ = screenVisuals_.GetImageSize(backgroundImage_);
-            if (backgroundSize_.width <= 0 || backgroundSize_.height <= 0)
-                throw std::runtime_error("Background image has no size.");
-            RequireComponent<SpriteVisualComponent>(*background_).SetImage(backgroundImage_);
+            if (backgroundSize_.width > 0 && backgroundSize_.height > 0)
+                RequireComponent<SpriteVisualComponent>(*background_).SetImage(backgroundImage_);
+            else
+            {
+                backgroundWarning_ = "Background image has no size.";
+                backgroundImage_ = {};
+            }
         }
         catch (const std::exception &error)
         {

@@ -12,6 +12,11 @@ enum class EditorTab
     Metadata
 };
 inline constexpr std::size_t EditorTabCount = 3;
+// A new difficulty opens only Metadata until Create writes its files.
+[[nodiscard]] constexpr bool OpensWhileCreating(EditorTab tab) noexcept
+{
+    return tab == EditorTab::Metadata;
+}
 
 // The right panel edits one Compose channel; the channel decides which
 // document list Copy, Paste and Delete act on.

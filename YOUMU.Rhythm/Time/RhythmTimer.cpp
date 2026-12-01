@@ -61,7 +61,10 @@ void RhythmTimer::Seek(
 void RhythmTimer::ShiftTimeline(const RhythmDuration delta) noexcept
 {
     timelineAnchor_ += delta;
-    dspTimelineAnchor_ += delta;
+    if (dspAnchor_)
+    {
+        dspAnchor_->timelinePosition += delta;
+    }
 }
 
 RhythmTimer::State RhythmTimer::CurrentState() const noexcept
@@ -88,35 +91,39 @@ void RhythmTimer::AnchorDspClock(
     const std::uint64_t dspClock,
     const int sampleRate) noexcept
 {
-    dspTimelineAnchor_ = timelinePosition;
-    dspClockAnchor_ = dspClock;
-    dspSampleRate_ = std::max(sampleRate, 0);
+    if (sampleRate <= 0)
+    {
+        dspAnchor_.reset();
+        return;
+    }
+    dspAnchor_ = DspAnchor{timelinePosition, dspClock, sampleRate};
 }
 
 bool RhythmTimer::HasDspAnchor() const noexcept
 {
-    return dspSampleRate_ > 0;
+    return dspAnchor_.has_value();
 }
 
 std::uint64_t RhythmTimer::ToDspClock(
     const RhythmTime timelinePosition) const noexcept
 {
-    if (!HasDspAnchor())
+    if (!dspAnchor_)
     {
         return 0;
     }
+    const DspAnchor& anchor = *dspAnchor_;
 
     const long double samples =
         static_cast<long double>(
-            (timelinePosition - dspTimelineAnchor_).count()) *
-        static_cast<long double>(dspSampleRate_) / (1'000'000.0L * playbackRate_);
+            (timelinePosition - anchor.timelinePosition).count()) *
+        static_cast<long double>(anchor.sampleRate) / (1'000'000.0L * playbackRate_);
     if (samples < 0.0L &&
-        static_cast<long double>(dspClockAnchor_) < -samples)
+        static_cast<long double>(anchor.clock) < -samples)
     {
         return 0;
     }
     const long double clock =
-        static_cast<long double>(dspClockAnchor_) + samples;
+        static_cast<long double>(anchor.clock) + samples;
     return static_cast<std::uint64_t>(std::clamp<long double>(
         clock,
         0.0L,
@@ -127,17 +134,18 @@ std::uint64_t RhythmTimer::ToDspClock(
 RhythmTime RhythmTimer::FromDspClock(
     const std::uint64_t dspClock) const noexcept
 {
-    if (!HasDspAnchor())
+    if (!dspAnchor_)
     {
         return RhythmTime::zero();
     }
+    const DspAnchor& anchor = *dspAnchor_;
     const long double sampleDelta =
         static_cast<long double>(dspClock) -
-        static_cast<long double>(dspClockAnchor_);
+        static_cast<long double>(anchor.clock);
     const auto microseconds = static_cast<RhythmTime::rep>(
         sampleDelta * 1'000'000.0L * playbackRate_ /
-        static_cast<long double>(dspSampleRate_));
-    return dspTimelineAnchor_ + RhythmTime{microseconds};
+        static_cast<long double>(anchor.sampleRate));
+    return anchor.timelinePosition + RhythmTime{microseconds};
 }
 
 RhythmDuration RhythmTimer::ElapsedSinceAnchor(
