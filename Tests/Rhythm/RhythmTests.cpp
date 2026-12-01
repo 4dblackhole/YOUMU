@@ -86,6 +86,8 @@ int main(const int argumentCount, char *arguments[])
         {"TestShortestNumberText", TestShortestNumberText},
         {"TestRuntimeAutomationRecovery", TestRuntimeAutomationRecovery},
         {"TestEditorCompiledSpeedBounds", TestEditorCompiledSpeedBounds},
+        {"TestEditorCurveFallback", TestEditorCurveFallback},
+        {"TestNoteSpeedFaultDiagnostic", TestNoteSpeedFaultDiagnostic},
         {"TestEffectValidationConsistency", TestEffectValidationConsistency},
         {"TestSceneStateBoundaries", TestSceneStateBoundaries},
         {"TestMusicPlayerTransport", TestMusicPlayerTransport},
