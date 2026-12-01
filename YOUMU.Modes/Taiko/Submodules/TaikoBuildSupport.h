@@ -130,11 +130,6 @@ inline void ConfigureHitSounds(PlaySession &session, const PatternDocument &patt
     return result;
 }
 
-[[nodiscard]] inline bool IsDonType(const TaikoNoteType type) noexcept
-{
-    return type == TaikoNoteType::Don || type == TaikoNoteType::BigDon;
-}
-
 [[nodiscard]] inline NoteVisualKind LongNoteVisualId(TaikoNoteType type,
                                                      std::optional<TaikoAction> buzzAction = std::nullopt) noexcept
 {

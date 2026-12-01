@@ -31,10 +31,13 @@
     <ClInclude Include="Taiko\Submodules\TaikoInputBinding.h"><Filter>Taiko\Submodules</Filter></ClInclude>
     <ClCompile Include="Taiko\Submodules\TaikoLongNoteFactory.cpp"><Filter>Taiko\Submodules</Filter></ClCompile>
     <ClInclude Include="Taiko\Submodules\TaikoNoteDefinition.h"><Filter>Taiko\Submodules</Filter></ClInclude>
+    <ClCompile Include="Taiko\Submodules\TaikoNoteKinds.cpp"><Filter>Taiko\Submodules</Filter></ClCompile>
+    <ClInclude Include="Taiko\Submodules\TaikoNoteKinds.h"><Filter>Taiko\Submodules</Filter></ClInclude>
     <ClCompile Include="Taiko\Submodules\TaikoSessionBuilder.cpp"><Filter>Taiko\Submodules</Filter></ClCompile>
     <ClInclude Include="Taiko\Submodules\TaikoSessionBuilder.h"><Filter>Taiko\Submodules</Filter></ClInclude>
     <ClInclude Include="Taiko\Submodules\TaikoSoundIds.h"><Filter>Taiko\Submodules</Filter></ClInclude>
     <ClCompile Include="Taiko\Submodules\TaikoSoundPolicy.cpp"><Filter>Taiko\Submodules</Filter></ClCompile>
+    <ClInclude Include="Taiko\Submodules\TaikoSoundPolicy.h"><Filter>Taiko\Submodules</Filter></ClInclude>
     <ClCompile Include="Taiko\TaikoMode.cpp"><Filter>Taiko</Filter></ClCompile>
     <ClInclude Include="Taiko\TaikoMode.h"><Filter>Taiko</Filter></ClInclude>
   </ItemGroup>

@@ -28,26 +28,41 @@ enum class TaikoPatternAction : int
     LongNoteEnd = 2,
 };
 
+class ITaikoNoteKind;
+
+// Each type's behaviour (TaikoNoteKinds.h); the kinds live for the whole process.
+[[nodiscard]] const ITaikoNoteKind &TaikoDonKind() noexcept;
+[[nodiscard]] const ITaikoNoteKind &TaikoKatKind() noexcept;
+[[nodiscard]] const ITaikoNoteKind &TaikoBigDonKind() noexcept;
+[[nodiscard]] const ITaikoNoteKind &TaikoBigKatKind() noexcept;
+[[nodiscard]] const ITaikoNoteKind &TaikoPurpleKind() noexcept;
+[[nodiscard]] const ITaikoNoteKind &TaikoRollKind() noexcept;
+[[nodiscard]] const ITaikoNoteKind &TaikoTickRollKind() noexcept;
+[[nodiscard]] const ITaikoNoteKind &TaikoBalloonKind() noexcept;
+[[nodiscard]] const ITaikoNoteKind &TaikoDengDengKind() noexcept;
+[[nodiscard]] const ITaikoNoteKind &TaikoBuzzKind() noexcept;
+
 struct TaikoNoteDefinition
 {
     TaikoNoteType type;
     NoteVisualKind visual;
     bool longNote;
+    const ITaikoNoteKind &(*kind)() noexcept;
 };
 
 inline constexpr std::array TaikoNoteDefinitions{
-    TaikoNoteDefinition{TaikoNoteType::Don, NoteVisualKind::Don, false},
-    TaikoNoteDefinition{TaikoNoteType::Kat, NoteVisualKind::Kat, false},
-    TaikoNoteDefinition{TaikoNoteType::BigDon, NoteVisualKind::BigDon, false},
-    TaikoNoteDefinition{TaikoNoteType::BigKat, NoteVisualKind::BigKat, false},
-    TaikoNoteDefinition{TaikoNoteType::Purple, NoteVisualKind::Purple, false},
-    TaikoNoteDefinition{TaikoNoteType::Roll, NoteVisualKind::Roll, true},
-    TaikoNoteDefinition{TaikoNoteType::TickRoll, NoteVisualKind::Roll, true},
-    TaikoNoteDefinition{TaikoNoteType::BigRoll, NoteVisualKind::BigRoll, true},
-    TaikoNoteDefinition{TaikoNoteType::BigTickRoll, NoteVisualKind::BigRoll, true},
-    TaikoNoteDefinition{TaikoNoteType::Balloon, NoteVisualKind::Balloon, true},
-    TaikoNoteDefinition{TaikoNoteType::DengDeng, NoteVisualKind::DengDeng, true},
-    TaikoNoteDefinition{TaikoNoteType::Buzz, NoteVisualKind::DonBuzz, true},
+    TaikoNoteDefinition{TaikoNoteType::Don, NoteVisualKind::Don, false, &TaikoDonKind},
+    TaikoNoteDefinition{TaikoNoteType::Kat, NoteVisualKind::Kat, false, &TaikoKatKind},
+    TaikoNoteDefinition{TaikoNoteType::BigDon, NoteVisualKind::BigDon, false, &TaikoBigDonKind},
+    TaikoNoteDefinition{TaikoNoteType::BigKat, NoteVisualKind::BigKat, false, &TaikoBigKatKind},
+    TaikoNoteDefinition{TaikoNoteType::Purple, NoteVisualKind::Purple, false, &TaikoPurpleKind},
+    TaikoNoteDefinition{TaikoNoteType::Roll, NoteVisualKind::Roll, true, &TaikoRollKind},
+    TaikoNoteDefinition{TaikoNoteType::TickRoll, NoteVisualKind::Roll, true, &TaikoTickRollKind},
+    TaikoNoteDefinition{TaikoNoteType::BigRoll, NoteVisualKind::BigRoll, true, &TaikoRollKind},
+    TaikoNoteDefinition{TaikoNoteType::BigTickRoll, NoteVisualKind::BigRoll, true, &TaikoTickRollKind},
+    TaikoNoteDefinition{TaikoNoteType::Balloon, NoteVisualKind::Balloon, true, &TaikoBalloonKind},
+    TaikoNoteDefinition{TaikoNoteType::DengDeng, NoteVisualKind::DengDeng, true, &TaikoDengDengKind},
+    TaikoNoteDefinition{TaikoNoteType::Buzz, NoteVisualKind::DonBuzz, true, &TaikoBuzzKind},
 };
 
 [[nodiscard]] constexpr const TaikoNoteDefinition *FindTaikoNote(int persistedId) noexcept

@@ -5,7 +5,7 @@
 포커스·POOR·Buzz 변경 전에 각 결정의 조건·예외·재현 사례를 확인합니다.
 
 코드: `YOUMU.Rhythm/Note/Submodules/<규칙명>.*`, `Lane`, `Judgement`, `Time`.
-모드 조립: `YOUMU.Modes/Taiko/Submodules/TaikoSessionBuilder`, `TaikoLongNoteFactory`.
+모드 조립: `YOUMU.Modes/Taiko/Submodules/TaikoSessionBuilder`, 종류별 규칙 `TaikoNoteKinds`(일반)·`TaikoLongNoteFactory`(롱노트).
 검증: `RhythmCoreTests`, `AccuracyTests`, `TaikoModeTests`.
 
 Taiko는 한 레인에서 먼저 열린 롱노트 head를 유지합니다. 열린 동안의 중복 head/일반
