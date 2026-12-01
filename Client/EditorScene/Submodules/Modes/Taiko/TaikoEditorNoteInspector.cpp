@@ -38,7 +38,7 @@ void TaikoEditorNoteInspector::Select(const IEditorDocument &document, std::size
 {
     selected_ = document.FindNote(id);
     draftChanged_ = false;
-    revision_ = 0;
+    revision_.reset();
     Refresh(document);
 }
 bool TaikoEditorNoteInspector::Clear() noexcept
@@ -69,11 +69,11 @@ void TaikoEditorNoteInspector::Refresh(const IEditorDocument &document)
     draft_.endMeasure = selected_->tail ? std::to_string(selected_->tail->note.position.measure + 1) : "";
     draft_.endBeat = selected_->tail ? Fraction(selected_->tail->note.position.fraction) : "";
     draft_.tool = note.keyType;
-    if (note.keyType == 17)
+    if (note.keyType == static_cast<int>(TaikoNoteType::Buzz))
     {
         std::vector<Diagnostic> diagnostics;
         if (ReadBuzzAction(note, diagnostics) == TaikoAction::Kat)
-            draft_.tool = 18;
+            draft_.tool = KatBuzzTool;
     }
     draft_.hitCount = std::string(FindOption(note, "HitCount").value_or(""));
     if (draft_.hitCount.empty())
@@ -163,7 +163,7 @@ void TaikoEditorNoteInspector::Draw(IEditorModeCanvas &canvas, IEditorContext &s
         {
             auto count = state.Document().Timeline().CountSubdivisions(head.note.position,
                                                                        selected_->tail->note.position, *division);
-            if (head.note.keyType == 17 && count != 0)
+            if (head.note.keyType == static_cast<int>(TaikoNoteType::Buzz) && count != 0)
                 --count;
             canvas.Text({body.x, y, body.width, 20}, std::wstring(text.tickCount) + L" " + std::to_wstring(count), 13,
                         ui_colors::theme::InkSoft);
@@ -211,8 +211,8 @@ void TaikoEditorNoteInspector::Apply(IEditorContext &state)
         ValidateCount(draft_.tickDivision, false);
         SetOption(head, "TickDivision", draft_.tickDivision);
     }
-    if (head.keyType == 17)
-        SetOption(head, "Action", draft_.tool == 18 ? "Kat" : "Don");
+    if (head.keyType == static_cast<int>(TaikoNoteType::Buzz))
+        SetOption(head, "Action", draft_.tool == KatBuzzTool ? "Kat" : "Don");
     if (UsesHitCount(draft_.tool))
     {
         if (!end)
@@ -226,6 +226,6 @@ void TaikoEditorNoteInspector::Apply(IEditorContext &state)
     const auto id = head.sourceOrder;
     state.UpdateNote(id, std::move(head), end);
     draftChanged_ = false;
-    revision_ = 0;
+    revision_.reset();
     Refresh(state.Document());
 }

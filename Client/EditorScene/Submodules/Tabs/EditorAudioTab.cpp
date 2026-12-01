@@ -2,8 +2,7 @@
 #include "EditorAudioTab.h"
 #include "Presentation/UiFonts.h"
 #include <algorithm>
-#include <iomanip>
-#include <sstream>
+#include <format>
 #include <stdexcept>
 using namespace PhantomCore;
 
@@ -32,9 +31,7 @@ namespace
 
     std::wstring Decimal(const double value, const int precision)
     {
-        std::wostringstream text;
-        text << std::fixed << std::setprecision(precision) << value;
-        return text.str();
+        return std::format(L"{:.{}f}", value, precision);
     }
 
     using SourceBands = std::array<std::size_t, SpectrumBandCount>;
@@ -190,17 +187,14 @@ void EditorAudioTab::Initialize(Visual2DNode &editorNode)
 void EditorAudioTab::Shutdown() noexcept
 {
     state_.Analysis().StopSpectrum();
+    // Dropping the tiles releases their images.
     for (auto &tiles : audioTiles_)
-    {
-        for (auto &entry : tiles)
-            ReleaseSpectrumImage(entry.second);
         tiles.clear();
-    }
     audioRoots_.fill(nullptr);
     audioOverlays_.fill(nullptr);
     audioColumnsKey_.reset();
     audioSelectionNodes_.fill(nullptr);
-    audioSelectionAnchor_.reset();
+    selectionDrag_.reset();
     node = nullptr;
 }
 
@@ -214,6 +208,7 @@ void EditorAudioTab::Resize()
 
 void EditorAudioTab::Show(bool current)
 {
+    shown_ = current;
     if (!current)
         state_.Analysis().StopSpectrum();
     for (auto *root : audioRoots_)
@@ -228,7 +223,7 @@ void EditorAudioTab::BuildFailed() noexcept
             root->SetVisible(false);
     for (auto *track : audioSelectionNodes_)
         track->SetVisible(false);
-    audioSelectionAnchor_.reset();
+    selectionDrag_.reset();
 }
 
 void EditorAudioTab::SyncInput(bool usable)
@@ -267,7 +262,8 @@ void EditorAudioTab::PrepareAudioTrack(std::size_t track, Rect rect, std::int64_
         // Retain one neighbouring tile on each side for short back-seeks.
         if (invalidate || it->first < first - 1 || it->first > last + 1)
         {
-            ReleaseSpectrumImage(it->second);
+            // The image is released before the node that draws it is removed.
+            it->second.image.Reset();
             static_cast<void>(audioRoots_[track]->RemoveChild(it->second.node->Id()));
             it = tiles.erase(it);
         }
@@ -277,12 +273,6 @@ void EditorAudioTab::PrepareAudioTrack(std::size_t track, Rect rect, std::int64_
             ++it;
         }
     }
-}
-
-void EditorAudioTab::ReleaseSpectrumImage(AudioTile &tile) noexcept
-{
-    visuals.ReleaseImage(tile.image);
-    tile.image = {};
 }
 
 bool EditorAudioTab::CanRetrySpectrumImage(const AudioTile &tile) const noexcept
@@ -296,7 +286,7 @@ void EditorAudioTab::ShowSpectrumTile(AudioTile &tile, std::shared_ptr<const Spe
                                   const std::size_t visibleColumns)
 {
     // One texture per tile replaces thousands of rectangles; rectangles stay the fallback.
-    ReleaseSpectrumImage(tile);
+    tile.image.Reset();
     auto &geometry = *tile.node->GetComponent<EditorVisual>();
     geometry.Clear();
     tile.levels = std::move(levels);
@@ -306,8 +296,8 @@ void EditorAudioTab::ShowSpectrumTile(AudioTile &tile, std::shared_ptr<const Spe
         try
         {
             const auto pixels = SpectrumPixels(source);
-            tile.image = visuals.CreatePixelImage(static_cast<std::uint32_t>(source.columns),
-                                                  static_cast<std::uint32_t>(source.bands), pixels);
+            tile.image = SpectrumImage(visuals, visuals.CreatePixelImage(static_cast<std::uint32_t>(source.columns),
+                                                                         static_cast<std::uint32_t>(source.bands), pixels));
             spectrumImagesUnsupported_ = !tile.image;
         }
         catch (const std::length_error &)
@@ -326,7 +316,7 @@ void EditorAudioTab::ShowSpectrumTile(AudioTile &tile, std::shared_ptr<const Spe
     // Same extent as the rectangles, including their .1 overlap that hides seams between tiles.
     packet.bounds = {0, 0, static_cast<float>(source.columns) * rect.width / static_cast<float>(visibleColumns) + .1F,
                      rect.height};
-    packet.image = tile.image;
+    packet.image = tile.image.Get();
     packet.color = {1, 1, 1, 1};
     geometry.AddPacket(std::move(packet));
 }
@@ -349,9 +339,9 @@ void EditorAudioTab::UpdateAudioTiles(double begin, double minimumHz, double max
     const double tileSeconds = columnSeconds * TileColumns;
     const auto first = static_cast<std::int64_t>(std::floor(begin / tileSeconds));
     const auto last = static_cast<std::int64_t>(std::floor((begin + state_.audioWindow) / tileSeconds));
-    const AudioColumnsKey key{state_.audioWindow, minimumHz, maximumHz, state_.Analysis().Revision(), columns, bands};
-    const bool invalidate = audioColumnsKey_ != key || audioColumnsDocument_ != &state_.Document() ||
-                            audioColumnsDocumentRevision_ != state_.Document().Revision();
+    const AudioColumnsKey key{state_.audioWindow, minimumHz, maximumHz, state_.Analysis().Revision(), columns, bands,
+                              &state_.Document(), state_.Document().Revision()};
+    const bool invalidate = audioColumnsKey_ != key;
     const auto requestAt = [&](std::size_t track, std::int64_t index) {
         return EditorSpectrumRequest{track, {static_cast<double>(index) * tileSeconds, tileSeconds,
                                              TileColumns, bands, minimumHz, maximumHz}};
@@ -407,8 +397,6 @@ void EditorAudioTab::UpdateAudioTiles(double begin, double minimumHz, double max
     }
     UpdateWaveformColumns(begin, columns);
     audioColumnsKey_ = key;
-    audioColumnsDocument_ = &state_.Document();
-    audioColumnsDocumentRevision_ = state_.Document().Revision();
 }
 
 void EditorAudioTab::LayoutAudioTracks()
