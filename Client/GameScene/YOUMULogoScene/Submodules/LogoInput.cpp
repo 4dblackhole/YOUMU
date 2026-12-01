@@ -32,7 +32,7 @@ void LogoView::UpdateSelectionFromPointer(const InputState &input)
         return;
     }
 
-    const NodeId hovered = inputRouter_.HoveredNode();
+    const NodeId hovered = inputRouter_.HoveredNode().value_or(NodeId{});
     for (std::size_t index = 0; index < menuButtonIds_.size(); ++index)
     {
         if (hovered == menuButtonIds_[index])
