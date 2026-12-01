@@ -54,18 +54,12 @@ namespace tests
         Require(!TaikoMode(options).CreateSession(pattern).Succeeded(),
                 "Conflicting bindings must fail before play.");
         // A different mode supplies different actions/key counts through the same contract.
-        const auto other = ResolveInputLayout({"SevenKeys", {{"Lane1", "Lane 1", 7, {'S'}}}}, {{"Lane1", {'A'}}});
+        const auto other =
+            std::get<ModeInputLayout>(ResolveInputLayout({"SevenKeys", {{"Lane1", "Lane 1", 7, {'S'}}}}, {{"Lane1", {'A'}}}));
         Require(other.bindings.front().action == 7 && other.bindings.front().keys.front() == 'A',
                 "Binding resolution does not assume Taiko actions or four rows.");
-        bool emptyPrimaryRejected = false;
-        try
-        {
-            static_cast<void>(ResolveInputLayout({"SevenKeys", {{"Lane1", "Lane 1", 7, {'S'}}}}, {{"Lane1", {0}}}));
-        }
-        catch (const std::invalid_argument &)
-        {
-            emptyPrimaryRejected = true;
-        }
+        const bool emptyPrimaryRejected = std::holds_alternative<std::string>(
+            ResolveInputLayout({"SevenKeys", {{"Lane1", "Lane 1", 7, {'S'}}}}, {{"Lane1", {0}}}));
         Require(emptyPrimaryRejected, "A layout that does not allow unassigned keys still requires its primary key.");
     }
 
