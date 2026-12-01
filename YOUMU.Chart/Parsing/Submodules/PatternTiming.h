@@ -83,23 +83,26 @@ inline void ParsePositionedTimingCommand(const std::string_view line,
     if (command->name == "bpm")
     {
         directive.type = TimingDirectiveType::Bpm;
-        if (!ParseDouble(command->argument, directive.value) || !IsFinite(directive.value) ||
-            directive.value <= 0.0)
+        const std::optional<double> bpm = ParseDouble(command->argument);
+        if (!bpm || !IsFinite(*bpm) || *bpm <= 0.0)
         {
             AddDiagnostic(result.diagnostics, source, lineNumber,
                           "#bpm requires a finite value greater than zero.");
             return;
         }
+        directive.value = *bpm;
     }
     else if (command->name == "delay")
     {
         directive.type = TimingDirectiveType::DelayMilliseconds;
-        if (!ParseDouble(command->argument, directive.value) || !IsFinite(directive.value))
+        const std::optional<double> delay = ParseDouble(command->argument);
+        if (!delay || !IsFinite(*delay))
         {
             AddDiagnostic(result.diagnostics, source, lineNumber,
                           "#delay requires a finite millisecond value.");
             return;
         }
+        directive.value = *delay;
     }
     else if (command->name == "measure")
     {
