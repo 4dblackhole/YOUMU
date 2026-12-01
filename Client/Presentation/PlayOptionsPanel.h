@@ -28,6 +28,10 @@
 class PlayOptionsPanel final
 {
   public:
+    // fonts: the game client's (or a test's), which outlives every view and so this panel.
+    explicit PlayOptionsPanel(const UiFonts &fonts) noexcept : fonts_(fonts), modal_(fonts) {}
+    PlayOptionsPanel(const PlayOptionsPanel &) = delete;
+    PlayOptionsPanel &operator=(const PlayOptionsPanel &) = delete;
     // skin is read only here (the modal's icons).
     void Initialize(PhantomCore::Visual2DCanvas &canvas, TextCatalog &texts, const SkinSetSelection &skin,
                     PhantomCore::IWindowControl *window, PhantomCore::ScreenVisual2DManager *visuals = nullptr);
@@ -63,9 +67,10 @@ class PlayOptionsPanel final
     void SetFlag(Flag flag, bool value);
     bool &FlagValue(Flag flag);
     [[nodiscard]] float ColumnHeight(std::size_t column) const noexcept;
+    const UiFonts &fonts_;
+    UiModal modal_;
     PhantomCore::Visual2DCanvas *canvas_{};
     TextCatalog *texts_{};
-    UiModal modal_;
     std::array<PhantomCore::Visual2DNode *, 3> headings_{};
     std::array<PhantomCore::Visual2DNode *, 2> columnRules_{}, units_{}, rateUnits_{};
     std::array<PhantomCore::Visual2DNode *, 2> subRules_{};

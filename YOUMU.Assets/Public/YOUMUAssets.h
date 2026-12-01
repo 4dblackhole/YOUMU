@@ -1,34 +1,62 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <string>
 
 inline constexpr int BuiltInAssetResourceId = 101;
 
-// Installs the executable's RCDATA pack into a versioned per-user cache.
-// Calling this more than once is safe. It must succeed before resolving
-// any built-in asset paths.
-// On failure, returns false; the error may be empty if allocating its text also failed.
-[[nodiscard]] bool InitializeBuiltInAssets(
-    std::string& errorMessage) noexcept;
+// The folder of the running executable, asked of Windows on every call. Nothing is kept, so this is not state:
+// it is for code that runs before BuiltInAssets exists (the game log names the game folder with it, and wWinMain
+// places the log). Everything later borrows BuiltInAssets::ExecutableDirectory. Empty when Windows cannot say.
+[[nodiscard]] std::filesystem::path FindExecutableDirectory() noexcept;
 
-[[nodiscard]] bool BuiltInAssetsInitialized() noexcept;
-[[nodiscard]] std::filesystem::path BuiltInAssetRoot();
-[[nodiscard]] std::filesystem::path AssetExecutableDirectory();
+// The folder of the user's loose assets (Songs, Skins, Languages, ...) for an executable in executableDirectory:
+// ../../../Client/Assets relative to it when that directory exists (a development build), otherwise Asset beside it
+// (a deployed copy). Looked up again on every call; BuiltInAssets keeps the answer it got at Install.
+[[nodiscard]] std::filesystem::path FindUserAssetRoot(const std::filesystem::path &executableDirectory);
 
-// Uses ../../../Client/Assets relative to the executable when that directory
-// exists; deployed copies use Asset beside the executable. Selected once.
-[[nodiscard]] std::filesystem::path UserAssetRoot();
-[[nodiscard]] std::filesystem::path UserSongsRoot();
+// The executable's built-in asset pack installed in a versioned per-user cache, and the folders the game reads
+// loose files from. One per process: wWinMain owns it, declared before the game client, and lends it by const
+// reference to everything that resolves an asset path (the game client, its skin selection and fonts, the Scenes
+// and their views), all of which it outlives. Nothing in it changes after Install, so any thread may read it.
+class BuiltInAssets final
+{
+  public:
+    // Installs the RCDATA pack into the per-user cache, or reuses a complete earlier install, and finds the folders.
+    // On failure returns nothing and error says why; the error may be empty if allocating its text also failed.
+    [[nodiscard]] static std::optional<BuiltInAssets> Install(std::string &error) noexcept;
 
-[[nodiscard]] std::filesystem::path ResolveBuiltInAsset(
-    const std::filesystem::path& relativePath);
+    BuiltInAssets(const BuiltInAssets &) = delete;
+    BuiltInAssets &operator=(const BuiltInAssets &) = delete;
+    // Moves only hand a new object to its owner (out of Install); nothing borrows it before that.
+    BuiltInAssets(BuiltInAssets &&) noexcept = default;
+    BuiltInAssets &operator=(BuiltInAssets &&) noexcept = default;
+    ~BuiltInAssets() = default;
 
-// Returns a user-provided file when it exists, otherwise the matching
-// file from the embedded Default Skin. The fallback is selected per file
-// so partial user skins remain usable.
-[[nodiscard]] std::filesystem::path ResolveSkinAsset(
-    const std::filesystem::path& preferredSkinRoot,
-    const std::filesystem::path& relativePath);
-[[nodiscard]] std::filesystem::path ResolveDefaultSkinAsset(
-    const std::filesystem::path& relativePath);
+    // The installed pack: <LocalAppData>/YOUMU/BuiltInAssets/<hash>.
+    [[nodiscard]] const std::filesystem::path &Root() const noexcept { return root_; }
+    [[nodiscard]] const std::filesystem::path &ExecutableDirectory() const noexcept { return executableDirectory_; }
+    // FindUserAssetRoot's answer at Install, kept for the whole run.
+    [[nodiscard]] const std::filesystem::path &UserAssetRoot() const noexcept { return userAssetRoot_; }
+    [[nodiscard]] std::filesystem::path UserSongsRoot() const;
+
+    // A file of the pack; throws when the path leaves the pack or the file is gone from the cache (which Install
+    // checked complete, so only a cache damaged during the run gets there).
+    [[nodiscard]] std::filesystem::path Resolve(const std::filesystem::path &relativePath) const;
+
+    // Returns a user-provided file when it exists, otherwise the matching file from the embedded Default Skin.
+    // The fallback is selected per file so partial user skins remain usable.
+    [[nodiscard]] std::filesystem::path ResolveSkin(const std::filesystem::path &preferredSkinRoot,
+                                                    const std::filesystem::path &relativePath) const;
+    // The loose Default Skin under the user asset root first, then the embedded one, per file.
+    [[nodiscard]] std::filesystem::path ResolveDefaultSkin(const std::filesystem::path &relativePath) const;
+
+  private:
+    BuiltInAssets(std::filesystem::path root, std::filesystem::path executableDirectory,
+                  std::filesystem::path userAssetRoot) noexcept;
+
+    std::filesystem::path root_;
+    std::filesystem::path executableDirectory_;
+    std::filesystem::path userAssetRoot_;
+};

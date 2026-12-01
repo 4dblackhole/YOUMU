@@ -1,6 +1,7 @@
 #pragma once
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
+#include "Presentation/UiFonts.h"
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -40,8 +41,9 @@ class TitlePlayerView final
 {
   public:
     // skin: the game client's selection, which outlives every Scene and the views they own.
-    TitlePlayerView(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin) noexcept
-        : visuals_(visuals), skin_(skin)
+    TitlePlayerView(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+                    const UiFonts &fonts) noexcept
+        : visuals_(visuals), skin_(skin), fonts_(fonts)
     {
     }
 
@@ -77,6 +79,7 @@ class TitlePlayerView final
 
     PhantomCore::ScreenVisual2DManager &visuals_;
     const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
+    const UiFonts &fonts_;         // The same.
     TitlePlayerDisplay display_;
     std::optional<float> seekDrag_;
     PhantomCore::Size artworkImageSize_{};

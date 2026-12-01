@@ -33,10 +33,10 @@ namespace
         visual.SetHorizontalAlignment(alignment);
         return node;
     }
-    Visual2DNode &Number(Visual2DNode &parent, std::string name, float size, Color color, TextAlignment alignment,
-                         bool italic = true)
+    Visual2DNode &Number(const UiFonts &fonts, Visual2DNode &parent, std::string name, float size, Color color,
+                         TextAlignment alignment, bool italic = true)
     {
-        auto face = ui_fonts::Number(800, italic);
+        auto face = fonts.Number(800, italic);
         return Text(parent, std::move(name), L"0", std::move(face.font), size, face.weight, color, alignment);
     }
     // Count dots keep the established judgement colours.
@@ -54,17 +54,17 @@ void GameplayStatisticsView::Value::Set(std::uint64_t value)
     shown = value;
 }
 void GameplayStatisticsView::Initialize(ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
-                                        Visual2DNode &root, Visual2DNode &inputPanel, TextCatalog &texts)
+                                        const UiFonts &fonts, Visual2DNode &root, Visual2DNode &inputPanel, TextCatalog &texts)
 {
     Shutdown();
     using namespace ui_colors::theme;
-    combo_.node = &Number(inputPanel, "Hud.Combo", 26, Ink, TextAlignment::Center);
+    combo_.node = &Number(fonts, inputPanel, "Hud.Combo", 26, Ink, TextAlignment::Center);
     const std::wstring comboCaption(texts.Get("Gameplay.combo"));
-    comboLabel_ = &Text(inputPanel, "Hud.ComboLabel", comboCaption, ui_fonts::Text(comboCaption), 13, 700, InkSoft,
+    comboLabel_ = &Text(inputPanel, "Hud.ComboLabel", comboCaption, fonts.Text(comboCaption), 13, 700, InkSoft,
                         TextAlignment::Center);
     scorePanel_ = &CreateSprite(root, {}, visuals.RegisterImage(InGame(skin, L"Hud.ScorePanel")), "Hud.ScorePanel");
     scorePanel_->SetZIndex(4);
-    score_.node = &Number(*scorePanel_, "Hud.Score", 30, Ink, TextAlignment::Trailing);
+    score_.node = &Number(fonts, *scorePanel_, "Hud.Score", 30, Ink, TextAlignment::Trailing);
     countsPanel_ = &CreateSprite(root, {}, visuals.RegisterImage(InGame(skin, L"Hud.JudgeCountsPanel")), "Hud.JudgeCountsPanel");
     countsPanel_->SetZIndex(4);
     const std::array<std::wstring_view, 8> names{
@@ -78,10 +78,10 @@ void GameplayStatisticsView::Initialize(ScreenVisual2DManager &visuals, const Sk
         auto &dot = *dots_[i]->GetComponent<SpriteVisualComponent>();
         dot.SetTint(CountColor(i));
         dot.SetCornerRadius(3);
-        auto face = ui_fonts::Number(700, false);
+        auto face = fonts.Number(700, false);
         labels_[i] = &Text(*countsPanel_, "Hud.JudgementLabel" + name, std::wstring(names[i]), std::move(face.font), 12,
                            face.weight, InkSoft, TextAlignment::Leading);
-        counts_[i].node = &Number(*countsPanel_, "Hud.JudgementCount" + name, 14, Ink, TextAlignment::Trailing, false);
+        counts_[i].node = &Number(fonts, *countsPanel_, "Hud.JudgementCount" + name, 14, Ink, TextAlignment::Trailing, false);
     }
 }
 void GameplayStatisticsView::SetLayout(float width, Size inputPanel)

@@ -18,10 +18,12 @@ enum class SongRecordAction { None, OpenFilter, PageChanged, OpenRecord };
 class SongRecordView final
 {
 public:
-    // skin: the game client's selection, which outlives every Scene and the views they own.
+    // skin, fonts: the game client's, which outlive every Scene and the views they own. database: the record file,
+    // <game>/Data/Result/plays.sqlite3 in the game (GameDataPaths.h) or a test's own.
     SongRecordView(TextCatalog& texts, PhantomCore::ScreenVisual2DManager& visuals, const SkinSetSelection& skin,
-                   std::filesystem::path database = {})
-        : texts_(texts), visuals_(visuals), skin_(skin), database_(std::move(database)) {}
+                   const UiFonts& fonts, std::filesystem::path database)
+        : texts_(texts), visuals_(visuals), skin_(skin), fonts_(fonts), database_(std::move(database)),
+          filterPanel_(fonts) {}
     void InitializeContent(PhantomCore::Visual2DNode& panel);
     void InitializeFilter(PhantomCore::Visual2DCanvas& canvas, PhantomCore::IWindowControl* window);
     void Layout();
@@ -78,6 +80,7 @@ private:
     TextCatalog& texts_;
     PhantomCore::ScreenVisual2DManager& visuals_;
     const SkinSetSelection& skin_; // The game client's; it outlives the view (see the constructor).
+    const UiFonts& fonts_;         // The same.
     std::filesystem::path database_;
     RecordFilterPanel filterPanel_;
     RecordFilter filter_;

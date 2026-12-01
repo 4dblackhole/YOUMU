@@ -2,6 +2,7 @@
 // and whether the build passes them to the engine. RunGraphicsSwitchesTests.ps1 builds this twice, with
 // YOUMU_GRAPHICS_SWITCHES=1 and =0, and runs each with "allowed" or "blocked".
 #include "App/OptionSettings.h"
+#include "TestAssets.h"
 #include "Diagnostics/GraphicsSwitches.h"
 #include <algorithm>
 #include <filesystem>
@@ -32,7 +33,8 @@ namespace
     bool Load(const std::filesystem::path &path, const std::string_view text, OptionValues &values)
     {
         WriteFile(path, text);
-        OptionSettings settings(path);
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings settings(path, assets);
         std::string error;
         const bool loaded = settings.Load(error);
         values = settings.Values();
@@ -94,10 +96,11 @@ namespace
         Check(Load(ini, Experiment, values), "The experiment switches load.");
         values.graphics.adapter = GraphicsAdapterRequest::Name;
         values.graphics.adapterName = "Intel(R) UHD";
-        OptionSettings settings(ini);
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings settings(ini, assets);
         std::string error;
         Check(settings.Save(values, error), "The switches are saved with the rest of Option.ini.");
-        OptionSettings reread(ini);
+        OptionSettings reread(ini, assets);
         Check(reread.Load(error) && SameSwitches(reread.Values().graphics, values.graphics),
               "Saved switches read back the same.");
         Check(reread.Values().renderRateOverrideHz == 300, "The saved render rate override reads back the same.");
@@ -125,7 +128,8 @@ namespace
     {
         OptionValues values;
         Check(Load(ini, Experiment, values), "The experiment switches load.");
-        OptionSettings settings(ini);
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings settings(ini, assets);
         std::string error;
         Check(settings.Save(values, error), "Option.ini with the experiment switches is saved.");
         const std::string diagnostics = DiagnosticsText(ReadFile(ini));
@@ -141,7 +145,7 @@ namespace
         const bool ascii = std::ranges::all_of(diagnostics, isAscii);
         Check(ascii, "The [Diagnostics] comments are ASCII.");
 
-        OptionSettings reread(ini);
+        OptionSettings reread(ini, assets);
         Check(reread.Load(error) && reread.LoadWarning().empty(), "A saved file with its comments loads without a warning.");
         const bool same = SameSwitches(reread.Values().graphics, values.graphics) && reread.Values().deviceRemovedData;
         Check(same && reread.Values().renderRateOverrideHz == 300, "The saved values read back the same past the comments.");

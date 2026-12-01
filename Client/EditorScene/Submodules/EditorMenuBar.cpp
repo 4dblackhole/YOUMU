@@ -44,19 +44,19 @@ namespace
             throw std::logic_error("Editor menu node is missing a component.");
         return *component;
     }
-    void SetText(Visual2DNode &node, std::wstring value, float size, std::uint16_t weight, Color color,
-                 bool number = false)
+    void SetText(const UiFonts &fonts, Visual2DNode &node, std::wstring value, float size, std::uint16_t weight,
+                 Color color, bool number = false)
     {
         auto &label = Require<TextVisualComponent>(node);
         if (number)
         {
-            auto face = ui_fonts::Number(weight);
+            auto face = fonts.Number(weight);
             label.SetFont(std::move(face.font));
             label.SetFontWeight(face.weight);
         }
         else
         {
-            label.SetFont(ui_fonts::Text(value));
+            label.SetFont(fonts.Text(value));
             label.SetFontWeight(weight);
         }
         label.SetFontSize(size);
@@ -170,14 +170,14 @@ void EditorMenuBar::Refresh(bool dirty)
     const auto items = Items(open_ == Menu::Edit);
     popup_->SetBounds({open_ == Menu::Edit ? FileWidth : 0.0F, -ItemHeight * static_cast<float>(items.size()) - 2,
                        MenuWidth, ItemHeight * static_cast<float>(items.size()) + 2});
-    SetText(*file_, std::wstring(texts_->Get("Editor.fileMenu")), 14, 700, {1, 1, 1, .82F});
-    SetText(*edit_, std::wstring(texts_->Get("Editor.editMenu")), 14, 700, {1, 1, 1, .82F});
-    SetText(*title_, document_.title, 15, 800, White);
-    SetText(*artist_, document_.artist.empty() ? std::wstring{} : L"· " + document_.artist, 14, 600, {1, 1, 1, .72F});
-    SetText(*pattern_, document_.pattern.empty() ? std::wstring{} : L"[" + document_.pattern + L"]", 14, 800,
+    SetText(fonts_, *file_, std::wstring(texts_->Get("Editor.fileMenu")), 14, 700, {1, 1, 1, .82F});
+    SetText(fonts_, *edit_, std::wstring(texts_->Get("Editor.editMenu")), 14, 700, {1, 1, 1, .82F});
+    SetText(fonts_, *title_, document_.title, 15, 800, White);
+    SetText(fonts_, *artist_, document_.artist.empty() ? std::wstring{} : L"· " + document_.artist, 14, 600, {1, 1, 1, .72F});
+    SetText(fonts_, *pattern_, document_.pattern.empty() ? std::wstring{} : L"[" + document_.pattern + L"]", 14, 800,
             theme::Sun);
-    SetText(*modeLabel_, document_.mode, 12, 800, White, true);
-    SetText(*newLabel_, std::wstring(texts_->Get("Editor.newBadge")), 12, 800, theme::BrandDeep, true);
+    SetText(fonts_, *modeLabel_, document_.mode, 12, 800, White, true);
+    SetText(fonts_, *newLabel_, std::wstring(texts_->Get("Editor.newBadge")), 12, 800, theme::BrandDeep, true);
     dirtyDot_->SetVisible(dirty);
     LayoutDocument();
     for (std::size_t i = 0; i < rows_.size(); ++i)
@@ -189,8 +189,8 @@ void EditorMenuBar::Refresh(bool dirty)
         row.node->SetBounds({1, 1 + ItemHeight * static_cast<float>(items.size() - 1 - i), MenuWidth - 2, ItemHeight});
         row.caption->SetBounds({14, 7, MenuWidth - 120, 20});
         row.shortcut->SetBounds({MenuWidth - 112, 8, 96, 18});
-        SetText(*row.caption, std::wstring(texts_->Get(items[i].label)), 14, 600, theme::Ink);
-        SetText(*row.shortcut, std::wstring(items[i].shortcut), 12, 600, theme::Caption, true);
+        SetText(fonts_, *row.caption, std::wstring(texts_->Get(items[i].label)), 14, 600, theme::Ink);
+        SetText(fonts_, *row.shortcut, std::wstring(items[i].shortcut), 12, 600, theme::Caption, true);
     }
     dirty_ = dirty;
     textRevision_ = texts_->Revision();

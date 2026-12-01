@@ -428,7 +428,7 @@ void GameplayNoteView::CreateNoteVisual(const INote &source)
         layers.counter->SetVisible(false);
         layers.counterText = &CreateLabel(*layers.counter, {}, L"", "RemainingHits");
         auto &text = RequireComponent<TextVisualComponent>(*layers.counterText);
-        auto face = ui_fonts::Number(800);
+        auto face = fonts_.Number(800);
         text.SetFont(std::move(face.font));
         text.SetFontWeight(face.weight);
         text.SetTextColor({1.0F, 1.0F, 1.0F, 1.0F});

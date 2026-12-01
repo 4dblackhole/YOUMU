@@ -42,7 +42,7 @@ namespace game_log
         // the shorter name says more.
         void RememberHiddenFolders()
         {
-            hiddenFolders[0] = {ToUtf8(AssetExecutableDirectory().lexically_normal().wstring()), "<game>"};
+            hiddenFolders[0] = {ToUtf8(FindExecutableDirectory().lexically_normal().wstring()), "<game>"};
             hiddenFolders[1] = {ToUtf8(UserProfileFolder()), "%USERPROFILE%"};
         }
 

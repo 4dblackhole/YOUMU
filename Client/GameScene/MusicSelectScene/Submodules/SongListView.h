@@ -42,10 +42,10 @@ class SongListView final
         PhantomCore::Rect anchor{};
     };
 
-    // skin: the game client's selection, which outlives every Scene and the views they own.
-    SongListView(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+    // skin, fonts: the game client's, which outlive every Scene and the views they own.
+    SongListView(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin, const UiFonts &fonts,
                  SongSelectionState &selection, TextCatalog &texts, bool editor) noexcept
-        : visuals_(visuals), skin_(skin), selection_(selection), texts_(texts), editor_(editor)
+        : visuals_(visuals), skin_(skin), fonts_(fonts), selection_(selection), texts_(texts), editor_(editor)
     {
     }
 
@@ -107,6 +107,7 @@ class SongListView final
 
     PhantomCore::ScreenVisual2DManager &visuals_;
     const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
+    const UiFonts &fonts_;         // The same.
     SongSelectionState &selection_;
     TextCatalog &texts_;
     bool editor_{};

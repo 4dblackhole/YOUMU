@@ -1,6 +1,7 @@
 #pragma once
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
+#include "Presentation/UiFonts.h"
 #include "Mode/Submodules/PlaySession.h"
 #include "Texts/TextCatalog.h"
 #include <array>
@@ -15,7 +16,8 @@
 class GameplayStatisticsView final
 {
   public:
-    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+    // fonts is read only here (each text's face).
+    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin, const UiFonts &fonts,
                     PhantomCore::Visual2DNode &root, PhantomCore::Visual2DNode &inputPanel, TextCatalog &texts);
     void SetLayout(float width, PhantomCore::Size inputPanel);
     // Canvas bounds reserved for the accuracy text: the line below the score inside the top-right panel.

@@ -88,13 +88,18 @@ struct OptionValues
 // The GraphicsAdapter value as Option.ini writes it: "Default", "WARP", the adapter number, or the name part.
 [[nodiscard]] std::string GraphicsAdapterSetting(const PhantomCore::GraphicsDeviceDiagnosticsConfig &graphics);
 
+class BuiltInAssets;
+
 // Owns the persistent values, independently of the panel and audio handles.
 // A successful atomic file replacement is required before publishing a change.
 class OptionSettings final
 {
   public:
-    explicit OptionSettings(std::filesystem::path path);
-    [[nodiscard]] static std::filesystem::path NextToExecutable();
+    // Borrows assets for the executable folder (relative Songs paths) and the default Songs folder. Their owner
+    // (wWinMain in the game, the test itself in tests) is declared before this object's owner and outlives it.
+    OptionSettings(std::filesystem::path path, const BuiltInAssets &assets);
+    // <game>/Option.ini.
+    [[nodiscard]] static std::filesystem::path NextToExecutable(const BuiltInAssets &assets);
     [[nodiscard]] const std::filesystem::path &Path() const noexcept { return path_; }
     [[nodiscard]] const OptionValues &Values() const noexcept { return values_; }
     [[nodiscard]] std::filesystem::path SongsRoot() const;
@@ -108,6 +113,7 @@ class OptionSettings final
   private:
     void KeepUnreadFile() noexcept;
 
+    const BuiltInAssets &assets_;
     std::filesystem::path path_;
     OptionValues values_;
     std::string loadWarning_;

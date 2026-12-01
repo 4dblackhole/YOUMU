@@ -2,6 +2,7 @@
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
 #include "Presentation/UiColors.h"
+#include "Presentation/UiFonts.h"
 #include <array>
 #include <cstdint>
 #include <string>
@@ -25,6 +26,11 @@ class UiModal final
     static constexpr float Padding = 24, BodyTop = 81, StatusGap = 12, StatusHeight = 30;
     static constexpr float FooterGap = 16, FooterPadding = 16, ButtonHeight = 40, BottomPadding = 24;
     static constexpr float BodyBottomSpace = FooterGap + 1 + FooterPadding + ButtonHeight + BottomPadding;
+
+    // fonts: the game client's (or a test's), which outlives every view and so the modal it owns.
+    explicit UiModal(const UiFonts &fonts) noexcept : fonts_(fonts) {}
+    UiModal(const UiModal &) = delete;
+    UiModal &operator=(const UiModal &) = delete;
 
     // skin is read only while the modal is created (its icons).
     void Create(PhantomCore::Visual2DCanvas &canvas, const SkinSetSelection &skin, Setup setup);
@@ -50,6 +56,7 @@ class UiModal final
   private:
     void LayoutFooter(float panelHeight);
     void LayoutPrimary(float right, float top);
+    const UiFonts &fonts_;
     PhantomCore::Visual2DCanvas *canvas_{};
     PhantomCore::Visual2DNode *overlay_{}, *panel_{}, *band_{}, *sparkle_{}, *title_{}, *close_{}, *body_{};
     PhantomCore::Visual2DNode *status_{}, *statusBar_{}, *statusIcon_{}, *statusText_{}, *rule_{};
@@ -73,18 +80,21 @@ namespace ui_modal
     }
     void Place(PhantomCore::Visual2DNode &node, PhantomCore::Rect topLeftBounds, float parentHeight);
 
-    // Captions are English (Nunito); a localized string picks Noto Sans KR by itself.
-    [[nodiscard]] PhantomCore::Visual2DNode &CreateText(PhantomCore::Visual2DNode &parent, std::string name, float size,
-                                                        std::uint16_t weight, PhantomCore::Color color);
-    void SetText(PhantomCore::Visual2DNode &node, std::wstring_view text);
+    // Captions are English (Nunito); a localized string picks Noto Sans KR by itself. The helpers that set a face
+    // take the fonts their caller borrowed from the game client.
+    [[nodiscard]] PhantomCore::Visual2DNode &CreateText(const UiFonts &fonts, PhantomCore::Visual2DNode &parent,
+                                                        std::string name, float size, std::uint16_t weight,
+                                                        PhantomCore::Color color);
+    void SetText(const UiFonts &fonts, PhantomCore::Visual2DNode &node, std::wstring_view text);
     // Rough caption width for button sizing (Nunito, Latin).
     [[nodiscard]] float EstimateWidth(std::wstring_view text, float size) noexcept;
 
     // A text box: its own text shows the value when no native edit covers it. A number field draws Barlow Semi
     // Condensed (the game's number face), a text field Nunito or Noto Sans KR by its text.
-    [[nodiscard]] PhantomCore::Visual2DNode &CreateField(PhantomCore::Visual2DNode &parent, std::string name, bool number);
+    [[nodiscard]] PhantomCore::Visual2DNode &CreateField(const UiFonts &fonts, PhantomCore::Visual2DNode &parent,
+                                                         std::string name, bool number);
     // A field's own text; a number field keeps its number face whatever the text is.
-    void SetFieldText(PhantomCore::Visual2DNode &field, std::wstring_view text, bool number);
+    void SetFieldText(const UiFonts &fonts, PhantomCore::Visual2DNode &field, std::wstring_view text, bool number);
     void PlaceField(PhantomCore::Visual2DNode &field, PhantomCore::Rect topLeftBounds, float parentHeight);
     void StyleField(PhantomCore::Visual2DNode &field, bool focused, bool enabled);
 
@@ -93,8 +103,8 @@ namespace ui_modal
     void SetSwitch(PhantomCore::Visual2DNode &node, bool on, bool enabled);
 
     // One item of an underline tab group; the selected one is cobalt with a 3px underline.
-    [[nodiscard]] PhantomCore::Visual2DNode &CreateTab(PhantomCore::Visual2DNode &parent, std::string name,
-                                                       std::wstring_view text, float size);
+    [[nodiscard]] PhantomCore::Visual2DNode &CreateTab(const UiFonts &fonts, PhantomCore::Visual2DNode &parent,
+                                                       std::string name, std::wstring_view text, float size);
     void SetTabSelected(PhantomCore::Visual2DNode &node, bool selected);
 
     [[nodiscard]] PhantomCore::Visual2DNode &CreateRule(PhantomCore::Visual2DNode &parent, std::string name);
@@ -107,6 +117,6 @@ namespace ui_modal
     // Puts a native edit over a field (canvas bounds include the modal scale) with the field's own face and size,
     // so the value looks the same whether the edit covers the field or is hidden (number: the registered Barlow
     // face, see NativeInputFonts.h).
-    void PlaceTextInput(PhantomCore::ITextInput &input, const PhantomCore::Visual2DNode &field,
+    void PlaceTextInput(const UiFonts &fonts, PhantomCore::ITextInput &input, const PhantomCore::Visual2DNode &field,
                         const PhantomCore::Visual2DCanvas &canvas, std::uint32_t windowHeight, float scale, bool number);
 } // namespace ui_modal

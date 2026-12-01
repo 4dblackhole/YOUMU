@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+class BuiltInAssets;
+
 class TextCatalog;
 
 // Folder dialog for an osu! song folder (the folder that holds the .osu files and their audio).
@@ -60,7 +62,9 @@ class EditorOsuImport final
     // A converter that has not finished one .osu file in this time is stopped and that file fails (user 11-30).
     static constexpr std::chrono::minutes ConverterTimeLimit{10};
 
-    EditorOsuImport();
+    // The converter is an external program kept under the user asset root: Client/Assets/Submodules in the
+    // repository and Asset/Submodules beside the EXE in a deployment. assets is read only here.
+    explicit EditorOsuImport(const BuiltInAssets &assets);
     ~EditorOsuImport();
     void StartScan(std::filesystem::path folder, std::filesystem::path songsRoot);
     std::optional<OsuImportScan> PollScan();
@@ -82,6 +86,7 @@ class EditorOsuImport final
     struct Session;
 
   private:
+    std::filesystem::path converter_;
     std::shared_ptr<Session> session_;
     std::future<OsuImportScan> scan_;
     std::future<EditorOsuImportResult> placement_;

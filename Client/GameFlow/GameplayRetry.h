@@ -1,11 +1,11 @@
 #pragma once
-#include "App/GameDataPaths.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "GameFlow/PlaySessionLoader.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include "GameScene/ResultScene/IResultRetry.h"
 #include "Records/LocalOffsetStore.h"
 #include "PhantomCore.h"
+#include <filesystem>
 #include <memory>
 #include <stdexcept>
 #include <utility>
@@ -18,8 +18,10 @@ class GameplayRetry final : public IResultRetry
   public:
     // The store is shared with the Scenes that read the next launch (see YOUMUGame::RegisterScenes).
     // workers: the game client's chart load workers (they outlive the result Scene that owns this retry).
-    GameplayRetry(std::shared_ptr<GameplayLaunchStore> store, GameplayLaunchRequest played, ChartLoadWorkers &workers)
-        : store_(std::move(store)), played_(std::move(played)), loader_(workers)
+    // localOffsets: the local offset file (GameDataPaths.h).
+    GameplayRetry(std::shared_ptr<GameplayLaunchStore> store, GameplayLaunchRequest played, ChartLoadWorkers &workers,
+                  std::filesystem::path localOffsets)
+        : store_(std::move(store)), played_(std::move(played)), loader_(workers), localOffsets_(std::move(localOffsets))
     {
         if (!store_)
             throw std::invalid_argument("Retry requires a launch store.");
@@ -30,7 +32,7 @@ class GameplayRetry final : public IResultRetry
         if (!loader_.Busy())
         {
             // A retry owns a fresh session; the local offset may have changed during the attempt.
-            played_.localOffsetMs = LocalOffsetStore(LocalOffsetFilePath()).Get(played_.patternPath);
+            played_.localOffsetMs = LocalOffsetStore(localOffsets_).Get(played_.patternPath);
             loader_.Start(played_);
         }
         auto loaded = loader_.Poll();
@@ -50,4 +52,5 @@ class GameplayRetry final : public IResultRetry
     std::shared_ptr<GameplayLaunchStore> store_;
     GameplayLaunchRequest played_;
     PlaySessionLoader loader_;
+    std::filesystem::path localOffsets_;
 };
