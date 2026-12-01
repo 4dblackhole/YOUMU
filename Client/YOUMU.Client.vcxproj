@@ -404,6 +404,8 @@
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorNoteInspector.cpp" /></ItemGroup>
   <ItemGroup>
     <ClCompile Include="GameScene\ResultScene\ResultScene.cpp" />
+    <ClInclude Include="Records\RecordWriter.h" />
+    <ClCompile Include="Records\RecordWriter.cpp" />
     <ClInclude Include="GameScene\ResultScene\ResultScene.h" />
     <ClInclude Include="GameScene\ResultScene\IResultRetry.h" />
     <ClInclude Include="GameScene\ResultScene\Submodules\IResultView.h" />

@@ -4,20 +4,21 @@
 #include "Mode/Results/IPlayResult.h"
 #include "Presentation/UiAlert.h"
 #include "Presentation/UiErrorLine.h"
+#include "Records/RecordWriter.h"
 #include "Submodules/IResultView.h"
 #include "Texts/TextCatalog.h"
 #include <filesystem>
 #include <functional>
 #include <memory>
-#include <future>
 class IResultView;
 class ResultScene final : public PhantomCore::GameScene
 {
   public:
-    // skin: the game client's selection, which outlives every Scene.
+    // skin: the game client's selection, which outlives every Scene. records: the game client's record writer,
+    // which also outlives every Scene; the save is queued there, so leaving this Scene never waits for it.
     ResultScene(std::unique_ptr<IPlayResult> result, PhantomCore::ScreenVisual2DManager &visuals,
-                TextCatalog &texts, const SkinSetSelection &skin, ResultViewContext context = {},
-                std::unique_ptr<IResultRetry> retry = {});
+                TextCatalog &texts, const SkinSetSelection &skin, RecordWriter &records,
+                ResultViewContext context = {}, std::unique_ptr<IResultRetry> retry = {});
     ~ResultScene() override;
     void Initialize(const PhantomCore::EngineServices &services) override;
     void BeginScene() override;
@@ -50,7 +51,9 @@ class ResultScene final : public PhantomCore::GameScene
     std::unique_ptr<IResultView> view_;
     std::unique_ptr<IResultRetry> retry_;
     bool retrying_{};
-    std::future<std::string> recordWrite_;
+    RecordWriter &records_;
+    // The queued save of this result; empty when there is nothing to save. Polled each Update.
+    std::shared_ptr<const RecordSave> recordWrite_;
     PhantomCore::ScreenVisual2DManager &visuals_;
     TextCatalog &texts_;
     PhantomCore::ScreenCanvasHandle recordStatusCanvas_;

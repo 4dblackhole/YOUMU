@@ -1,0 +1,85 @@
+#include "Records/RecordWriter.h"
+#include "PhantomCore.h"
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <thread>
+
+// The queue and the thread that serves it. The thread borrows this state, which RecordWriter keeps behind a
+// unique_ptr until it is joined, so it never moves under the thread.
+struct RecordWriter::State
+{
+    struct Job
+    {
+        std::filesystem::path database;
+        PlayRecord record;
+        std::shared_ptr<RecordSave> status;
+    };
+
+    // Waits for a job; false once closing and nothing is left, so every queued save runs before the thread ends.
+    bool WaitAndPop(Job &job)
+    {
+        std::unique_lock lock(mutex);
+        wake.wait(lock, [this] { return closing || !jobs.empty(); });
+        if (jobs.empty())
+            return false;
+        job = std::move(jobs.front());
+        jobs.pop_front();
+        return true;
+    }
+    static void Save(Job &job) noexcept
+    {
+        PhantomCore::BackgroundWork work("save record");
+        try
+        {
+            PlayRecordStore(job.database).Save(job.record);
+        }
+        catch (const std::exception &error)
+        {
+            work.Failed();
+            try { job.status->error_ = error.what(); }
+            catch (...) { /* Without room for the text the save still reports that it ended. */ }
+        }
+        job.status->finished_.store(true, std::memory_order_release);
+    }
+    void Run() noexcept
+    {
+        Job job;
+        while (WaitAndPop(job))
+            Save(job);
+    }
+
+    std::mutex mutex;
+    std::condition_variable wake;
+    std::deque<Job> jobs;
+    bool closing{};
+    // Last, so the thread is joined before the queue it reads is destroyed.
+    std::thread thread;
+};
+
+RecordWriter::RecordWriter() : state_(std::make_unique<State>())
+{
+    state_->thread = std::thread([state = state_.get()] { state->Run(); });
+}
+
+RecordWriter::~RecordWriter()
+{
+    {
+        std::scoped_lock lock(state_->mutex);
+        state_->closing = true;
+    }
+    state_->wake.notify_all();
+    if (state_->thread.joinable())
+        state_->thread.join();
+}
+
+std::shared_ptr<const RecordSave> RecordWriter::Enqueue(std::filesystem::path database, PlayRecord record)
+{
+    auto status = std::make_shared<RecordSave>();
+    {
+        std::scoped_lock lock(state_->mutex);
+        state_->jobs.push_back({std::move(database), std::move(record), status});
+    }
+    state_->wake.notify_one();
+    return status;
+}
