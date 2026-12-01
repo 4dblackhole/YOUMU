@@ -58,6 +58,8 @@ class RecentStatistics final
     // Held for a few nanoseconds. A reader that cannot get it (the adding
     // thread died inside Add) reads anyway rather than wait forever.
     [[nodiscard]] bool Enter() const noexcept;
+    // Holds busy_ for one scope when Enter got it.
+    class Hold;
 
     mutable std::atomic_flag busy_;
     std::array<StatisticsSample, Capacity> samples_{};
