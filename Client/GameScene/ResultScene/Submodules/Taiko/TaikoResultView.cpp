@@ -294,7 +294,7 @@ ResultAction TaikoResultView::Update(const InputState &input, const double delta
     tooltip_.Update(deltaSeconds, input, router_.HoveredNode());
     for (const auto &action : canvas_->TakeActions())
     {
-        if (action.type != ActionType::Clicked)
+        if (action.Type() != ActionType::Clicked)
             continue;
         if (action.source == backId_)
             return ResultAction::Back;

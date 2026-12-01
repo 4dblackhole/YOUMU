@@ -27,8 +27,8 @@ void EditorView::UpdateSliders(const UpdateContext &context)
     bool timeChanged = false;
     for (const auto &action : canvas.Get()->TakeActions())
     {
-        changed |= action.source == divisionSliderNode_->Id() && action.type == ActionType::ValueChanged;
-        timeChanged |= action.source == timelineSliderNode_->Id() && action.type == ActionType::ValueChanged;
+        changed |= action.source == divisionSliderNode_->Id() && action.Type() == ActionType::ValueChanged;
+        timeChanged |= action.source == timelineSliderNode_->Id() && action.Type() == ActionType::ValueChanged;
     }
     // A direct-input value above 16 can share the slider's end position.
     if (pointer.leftButtonPressed && sliderInput_.CapturedNode() == divisionSliderNode_->Id())

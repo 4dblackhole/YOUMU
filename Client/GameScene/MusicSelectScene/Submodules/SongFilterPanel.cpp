@@ -298,13 +298,14 @@ bool SongFilterPanel::ProcessAction(const Action &action)
 {
     if (!IsVisible())
         return false;
-    if (action.type == ActionType::SelectionChanged && action.source == mode_->Id())
+    const auto selected = action.SelectedIndex();
+    if (selected && action.source == mode_->Id())
     {
-        if (action.selectedIndex < modes_.size())
-            draft_.mode = modes_[action.selectedIndex];
+        if (*selected < modes_.size())
+            draft_.mode = modes_[*selected];
         return true;
     }
-    if (action.type != ActionType::Clicked)
+    if (action.Type() != ActionType::Clicked)
         return false;
     if (modal_.IsPrimary(action.source))
     {

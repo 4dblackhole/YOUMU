@@ -143,7 +143,7 @@ void GameplayPauseMenu::ProcessActions(GameplayPauseChoice &result)
     const auto actions = handle_.Get()->TakeActions();
     for (const auto &action : actions)
     {
-        if (action.type != ActionType::Clicked)
+        if (action.Type() != ActionType::Clicked)
             continue;
         for (std::size_t i = 0; i < rows_.size(); ++i)
         {

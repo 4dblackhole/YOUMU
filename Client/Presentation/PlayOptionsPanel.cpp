@@ -347,14 +347,14 @@ bool PlayOptionsPanel::ProcessAction(const Action &action)
     if (!IsVisible() || !modal_.Owns(action.source))
         return false;
     SynchronizeText();
-    if (action.type == ActionType::SelectionChanged && action.source == gauge_->Id())
+    if (const auto selected = action.SelectedIndex(); selected && action.source == gauge_->Id())
     {
-        if (action.selectedIndex < HpGauges.size())
-            draft_.hpGauge = HpGauges[action.selectedIndex].kind;
+        if (*selected < HpGauges.size())
+            draft_.hpGauge = HpGauges[*selected].kind;
         RefreshTexts();
         return true;
     }
-    if (action.type != ActionType::Clicked)
+    if (action.Type() != ActionType::Clicked)
         return false;
     if (modal_.IsPrimary(action.source))
     {

@@ -449,7 +449,7 @@ void UiDropdownComponent::Choose(const std::size_t index, std::vector<Action> &a
         return;
     selected_ = index;
     Collapse();
-    actions.push_back(Action{ActionType::SelectionChanged, Owner().Id(), static_cast<float>(index), index, timestamp});
+    actions.push_back(Action{Owner().Id(), Action::SelectionChanged{index}, timestamp});
 }
 
 Visual2DNode &CreateDropdown(const UiFonts &fonts, Visual2DNode &parent, const Rect bounds,

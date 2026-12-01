@@ -410,7 +410,7 @@ bool OptionsPanel::ProcessAction(const Action &action)
         return false;
     if (!CanProcessAction(action.source))
         return false;
-    if (action.type == ActionType::Clicked)
+    if (action.Type() == ActionType::Clicked)
     {
         if (action.source == close_->Id())
         {
