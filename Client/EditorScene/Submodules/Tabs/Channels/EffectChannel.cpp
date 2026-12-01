@@ -204,8 +204,8 @@ void EffectChannel::DrawPanel(Rect body)
     const float third = (body.width - 16) / 3;
     // Measure and beat give up room for the current-position button; the value column stays put.
     const float position = third - (PositionButtonWidth + 8) * .5F;
-    Field({body.x, formTop, position, 32}, text.startMeasure.data(), draft.startMeasure);
-    Field({body.x + position + 8, formTop, position, 32}, text.startBeat.data(), draft.startFraction);
+    Field({body.x, formTop, position, 32}, text.startMeasure, draft.startMeasure);
+    Field({body.x + position + 8, formTop, position, 32}, text.startBeat, draft.startFraction);
     CursorPositionButton({body.x + (position + 8) * 2, formTop, PositionButtonWidth, 32}, draft.startMeasure,
                          &draft.startFraction);
     if (toggle)
@@ -220,7 +220,7 @@ void EffectChannel::DrawPanel(Rect body)
                   });
     }
     else
-        Field({body.x + (third + 8) * 2, formTop, third, 32}, sound ? text.hitSoundIndex.data() : text.startValue.data(),
+        Field({body.x + (third + 8) * 2, formTop, third, 32}, sound ? text.hitSoundIndex : text.startValue,
               draft.beginValue);
     formTop += 54;
     if (exclude)
@@ -246,11 +246,11 @@ void EffectChannel::DrawPanel(Rect body)
     if (area)
     {
         formTop += 18;
-        Field({body.x, formTop, position, 32}, text.endMeasureOptional.data(), draft.endMeasure);
-        Field({body.x + position + 8, formTop, position, 32}, text.endBeatOptional.data(), draft.endFraction);
+        Field({body.x, formTop, position, 32}, text.endMeasureOptional, draft.endMeasure);
+        Field({body.x + position + 8, formTop, position, 32}, text.endBeatOptional, draft.endFraction);
         CursorPositionButton({body.x + (position + 8) * 2, formTop, PositionButtonWidth, 32}, draft.endMeasure,
                              &draft.endFraction);
-        Field({body.x + (third + 8) * 2, formTop, third, 32}, text.endValue.data(), draft.endValue);
+        Field({body.x + (third + 8) * 2, formTop, third, 32}, text.endValue, draft.endValue);
         formTop += 40;
         DrawCurveRow({body.x, formTop, body.width, 30});
     }

@@ -288,10 +288,10 @@ void EditorView::DrawSwitch(Rect row, std::wstring caption, bool on, EditorActio
     Control(row, std::move(toggle));
 }
 
-void EditorView::Field(Rect r, const wchar_t *label, std::string &value)
+void EditorView::Field(Rect r, std::wstring_view label, std::string &value)
 {
     // The value is a draft in the workspace's forms, which outlive the field's commit.
-    InputField(r, label, Wide(value),
+    InputField(r, std::wstring(label), Wide(value),
                [&value](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
                    value = typed;
                    context.state.RequestRebuild();
