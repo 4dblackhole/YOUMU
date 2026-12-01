@@ -50,7 +50,7 @@ class RhythmTestScene final : public PhantomCore::GameScene
     RhythmTestScene(GameplayLaunchStore &launchRequest, PhantomCore::AudioPlaybackManager &playback,
                     ChartLoadWorkers &workers, PhantomCore::ScreenVisual2DManager &screenVisuals,
                     const SkinSetSelection &skin, const UiFonts &fonts, const BuiltInAssets &assets, bool debugMode,
-                    TextCatalog &texts, PlayResultSlot &results);
+                    const TextCatalog &texts, PlayResultSlot &results);
 
     ~RhythmTestScene() override;
 
@@ -70,7 +70,7 @@ class RhythmTestScene final : public PhantomCore::GameScene
     RhythmTestScene(GameplayLaunchStore &launchRequest, PhantomCore::AudioPlaybackManager &playback,
                     ChartLoadWorkers &workers, PhantomCore::ScreenVisual2DManager &screenVisuals,
                     const SkinSetSelection &skin, const UiFonts &fonts, const BuiltInAssets &assets, bool debugMode,
-                    TextCatalog &texts, PlayResultSlot &results, OptionSettings *options);
+                    const TextCatalog &texts, PlayResultSlot &results, OptionSettings *options);
 
     void ShowResult(PhantomCore::SceneManager &scenes);
     void UpdatePauseMenu(const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &scenes);
