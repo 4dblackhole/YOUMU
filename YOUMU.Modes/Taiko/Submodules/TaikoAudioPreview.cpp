@@ -45,28 +45,23 @@ TaikoAudioPreview BuildTaikoAudioPreview(const PatternDocument &,
     std::vector<TaikoPreviewCue> cues;
     std::optional<std::string> error;
     PreviewCues writer(effects, timeline, cues, error);
-    std::optional<CompiledPatternNote> head;
-    for (const auto &compiled : PlayableInSourceOrder(notes))
+    // The notes and long notes play builds (TaikoSessionBuilder::CreateSession), without its diagnostics.
+    const auto chart = ResolveTaikoNotes(notes);
+    for (std::size_t index = 0; index < chart.notes.size(); ++index)
     {
+        const auto &compiled = chart.notes[index];
         const auto &note = compiled.note;
+        const auto &role = chart.roles[index];
         const auto action = static_cast<TaikoPatternAction>(note.actionType);
-        if (action == TaikoPatternAction::LongNoteStart)
+        if (action == TaikoPatternAction::LongNoteEnd && role.fate == LongNoteFate::Played)
         {
-            if (!head)
-                head = compiled;
-            continue;
-        }
-        if (action == TaikoPatternAction::LongNoteEnd)
-        {
-            if (!head || head->note.keyType != note.keyType)
-                continue;
-            TaikoNoteKindOf(note.keyType).AppendLongPreview(*head, compiled, timeline, writer);
+            const auto &head = chart.notes[*role.partner];
+            TaikoNoteKindOf(note.keyType).AppendLongPreview(head, compiled, timeline, writer);
             if (error)
                 return {{}, std::move(error)};
-            head.reset();
             continue;
         }
-        if (action != TaikoPatternAction::Down || head)
+        if (action != TaikoPatternAction::Down || chart.insideLongNote[index])
             continue;
         TaikoNoteKindOf(note.keyType).AppendTapPreview(note, compiled.timing, writer);
     }
