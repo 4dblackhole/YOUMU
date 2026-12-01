@@ -61,6 +61,9 @@ class RecentStatistics final
 
     mutable std::atomic_flag busy_;
     std::array<StatisticsSample, Capacity> samples_{};
+    // WriteToLog copies the samples here: a handler that runs on a nearly exhausted stack still has room.
+    // Two threads ending the run at once would only interleave their lines.
+    mutable std::array<StatisticsSample, Capacity> logCopy_{};
     std::size_t next_{};
     std::size_t count_{};
 };

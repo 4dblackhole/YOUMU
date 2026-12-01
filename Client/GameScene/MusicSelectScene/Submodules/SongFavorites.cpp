@@ -15,7 +15,8 @@ namespace
 {
     void ReplaceFile(const std::filesystem::path &path, const std::string &source)
     {
-        static std::atomic_uint64_t sequence{};
+        // CREATE_NEW refuses a name another writer holds, so counting attempts is enough to find a free one.
+        std::uint64_t attempt = 0;
         std::filesystem::path temporary;
         HANDLE file = INVALID_HANDLE_VALUE;
         bool created = false;
@@ -24,7 +25,7 @@ namespace
             do
             {
                 temporary = path;
-                temporary += L"." + std::to_wstring(GetCurrentProcessId()) + L"." + std::to_wstring(++sequence) + L".tmp";
+                temporary += L"." + std::to_wstring(GetCurrentProcessId()) + L"." + std::to_wstring(++attempt) + L".tmp";
                 file = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
             } while (file == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_EXISTS);
             if (file == INVALID_HANDLE_VALUE) throw std::runtime_error("Cannot create a temporary collection file.");
