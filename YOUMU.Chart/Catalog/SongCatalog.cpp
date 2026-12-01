@@ -131,14 +131,13 @@ namespace
             std::optional<std::size_t> noteCount;
             std::optional<std::pair<double, double>> bpmRange;
             std::optional<double> chartLength;
-            std::string contentHash;
+            std::optional<std::string> contentHash;
             if constexpr (requires { parsed.document.notes; })
             {
                 try
                 {
                     // An unreadable file has already failed parsing; it simply has no identity.
-                    if (auto hash = TryChartFileHash(path))
-                        contentHash = std::move(*hash);
+                    contentHash = TryChartFileHash(path);
                 }
                 catch (const std::exception &)
                 {
@@ -552,7 +551,7 @@ std::optional<SongCatalogPattern> SongCatalog::LoadPatternEntry(
     std::optional<std::size_t> noteCount;
     std::optional<std::pair<double, double>> bpmRange;
     std::optional<double> chartLength;
-    std::string chartHash;
+    std::optional<std::string> chartHash;
     try
     {
         InvalidateChangedPatternEffect(patternCache_, effectCache_, path);

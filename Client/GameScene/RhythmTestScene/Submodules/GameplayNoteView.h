@@ -44,6 +44,24 @@ class GameplayNoteView final
         PhantomCore::Visual2DNode *node{};
     };
 
+    // A skin image and its in-game size.
+    struct NoteSprite
+    {
+        PhantomCore::ImageHandle image{};
+        PhantomCore::Size size{};
+    };
+
+    // Every image a note visual uses, with the sizes it needs, resolved once in Initialize.
+    struct NoteArt
+    {
+        NoteSprite note, bigNote, balloon, dengDeng;
+        PhantomCore::ImageHandle noteOverlay{}, bigOverlay{};
+        NoteSprite body, tail, bigBody, bigTail;
+        PhantomCore::ImageHandle bodyOverlay{}, tailOverlay{}, bigBodyOverlay{}, bigTailOverlay{};
+        NoteSprite tick, buzzTick;
+        NoteSprite balloonProcessing, dengDengProcessing, counter;
+    };
+
     struct NoteVisualLayers
     {
         PhantomCore::Visual2DNode *root{};
@@ -71,6 +89,16 @@ class GameplayNoteView final
     };
 
     void CreateNoteVisual(const INote &note);
+    void ResolveNoteArt(const PhantomCore::ScreenVisual2DManager &visuals);
+    // Body and tail behind the head, in the normal or big long-note art, and the tick art they use.
+    void CreateLongNoteParts(NoteVisualLayers &layers, bool bigParts, bool buzz, PhantomCore::Color ambientColor);
+    // The head: tinted art with an untinted overlay, or upright balloon/DengDeng art without one.
+    void CreateHead(NoteVisualLayers &layers, const NoteSprite &head, bool customHead, bool big,
+                    PhantomCore::Color ambientColor);
+    // HUD-level processing art a balloon or DengDeng shows while it is hit.
+    void CreateFocusProcessing(NoteVisualLayers &layers, bool balloon, NoteId id);
+    // HUD-level remaining-hit badge.
+    void CreateHitCounter(NoteVisualLayers &layers, NoteId id);
     PhantomCore::ImageHandle NoteImage(std::wstring_view file);
     void UpdateTravelLayout();
     void UpdateMeasureLines(RhythmTime time, bool enabled);
@@ -100,6 +128,7 @@ class GameplayNoteView final
     std::unordered_map<NoteId, NoteVisualLayers> noteVisuals_;
     GameplayNoteVisibility visibility_;
     std::map<std::wstring, PhantomCore::ImageHandle, std::less<>> noteImages_;
+    NoteArt art_;
     std::vector<NoteId> presentedNoteIds_;
     std::uint64_t presentationGeneration_{};
     std::unordered_map<NoteId, RhythmTime> completionEffects_;
