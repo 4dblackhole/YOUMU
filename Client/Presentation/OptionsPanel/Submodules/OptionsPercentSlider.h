@@ -34,6 +34,7 @@ class OptionsPercentSlider final
     void Save(OptionsContext &context);
 
     Binding binding_{};
+    // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
     PhantomCore::Visual2DNode *label_{}, *track_{}, *fill_{}, *knob_{}, *value_{};
     float trackWidth_{}, trackHeight_{};
     // The dragged value until the release saves it; empty while no drag is in progress.

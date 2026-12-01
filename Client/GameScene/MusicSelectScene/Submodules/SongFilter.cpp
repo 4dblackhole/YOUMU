@@ -25,18 +25,12 @@ namespace
             return {};
         return text.substr(first, text.find_last_not_of(Blank) - first + 1);
     }
-    template <class T> bool InRange(T value, const std::optional<T> &minimum, const std::optional<T> &maximum)
-    {
-        const bool aboveMinimum = !minimum || value >= *minimum;
-        return aboveMinimum && (!maximum || value <= *maximum);
-    }
     // An unknown or non-finite value never satisfies a bound (an uncalculated difficulty, a chart without notes).
-    bool InOptionalRange(const std::optional<double> &value, const std::optional<double> &minimum,
-                         const std::optional<double> &maximum)
+    bool InOptionalRange(const std::optional<double> &value, const SongFilterRange<double> &range)
     {
         if (!value || !std::isfinite(*value))
             return false;
-        return InRange(*value, minimum, maximum);
+        return range.Contains(*value);
     }
     template <class T> bool Read(std::wstring_view text, std::optional<T> &result)
     {
@@ -63,27 +57,28 @@ namespace
         result = value;
         return true;
     }
-    bool ReadPair(const SongFilterDraft &draft, const SongFilterRow row, std::optional<double> &minimum,
-                  std::optional<double> &maximum)
+    // The row's minimum and maximum fields; the maximum is not read when the minimum fails.
+    template <class T> bool ReadRange(const SongFilterDraft &draft, const SongFilterRow row, SongFilterRange<T> &range)
     {
         const auto first = Index(row) * 2;
-        return Read(draft.values[first], minimum) && Read(draft.values[first + 1], maximum);
-    }
-    template <class T> bool Reversed(const std::optional<T> &minimum, const std::optional<T> &maximum)
-    {
-        return minimum && maximum && *minimum > *maximum;
-    }
-    template <class T> bool HasBound(const std::optional<T> &minimum, const std::optional<T> &maximum)
-    {
-        return minimum || maximum;
+        return Read(draft.values[first], range.minimum) && Read(draft.values[first + 1], range.maximum);
     }
     bool IsNegative(const std::optional<double> &value)
     {
         return value && *value < 0;
     }
+    bool HasNegative(const SongFilterRange<double> &range)
+    {
+        return IsNegative(range.minimum) || IsNegative(range.maximum);
+    }
     bool IsOutside(const std::optional<double> &value, double minimum, double maximum)
     {
         return value && (*value < minimum || *value > maximum);
+    }
+    // A bound outside 1-100, the scale JudgeLevel and HP use.
+    bool IsOutsideLevelScale(const SongFilterRange<double> &range)
+    {
+        return IsOutside(range.minimum, 1.0, 100.0) || IsOutside(range.maximum, 1.0, 100.0);
     }
     template <class T> std::wstring Text(const std::optional<T> &value)
     {
@@ -101,31 +96,25 @@ namespace
     }
     SongFilterError ParseRanges(const SongFilterDraft &draft, SongFilter &parsed)
     {
-        const auto notes = Index(SongFilterRow::Notes) * 2;
-        if (!Read(draft.values[notes], parsed.minimumNotes) || !Read(draft.values[notes + 1], parsed.maximumNotes))
+        if (!ReadRange(draft, SongFilterRow::Notes, parsed.notes))
             return SongFilterError::Notes;
-        const bool bpmRead = ReadPair(draft, SongFilterRow::Bpm, parsed.minimumBpm, parsed.maximumBpm);
-        if (!bpmRead || IsNegative(parsed.minimumBpm) || IsNegative(parsed.maximumBpm))
+        if (!ReadRange(draft, SongFilterRow::Bpm, parsed.bpm) || HasNegative(parsed.bpm))
             return SongFilterError::Bpm;
-        const bool judgeRead = ReadPair(draft, SongFilterRow::JudgeLevel, parsed.minimumJudgeLevel, parsed.maximumJudgeLevel);
-        if (!judgeRead || IsOutside(parsed.minimumJudgeLevel, 1.0, 100.0) || IsOutside(parsed.maximumJudgeLevel, 1.0, 100.0))
+        if (!ReadRange(draft, SongFilterRow::JudgeLevel, parsed.judgeLevel) || IsOutsideLevelScale(parsed.judgeLevel))
             return SongFilterError::JudgeLevel;
-        if (!ReadPair(draft, SongFilterRow::Difficulty, parsed.minimumDifficulty, parsed.maximumDifficulty))
+        if (!ReadRange(draft, SongFilterRow::Difficulty, parsed.difficulty))
             return SongFilterError::Difficulty;
-        const bool hpRead = ReadPair(draft, SongFilterRow::Hp, parsed.minimumHp, parsed.maximumHp);
-        if (!hpRead || IsOutside(parsed.minimumHp, 1.0, 100.0) || IsOutside(parsed.maximumHp, 1.0, 100.0))
+        if (!ReadRange(draft, SongFilterRow::Hp, parsed.hp) || IsOutsideLevelScale(parsed.hp))
             return SongFilterError::Hp;
-        const bool lengthRead = ReadPair(draft, SongFilterRow::Length, parsed.minimumLength, parsed.maximumLength);
-        if (!lengthRead || IsNegative(parsed.minimumLength) || IsNegative(parsed.maximumLength))
+        if (!ReadRange(draft, SongFilterRow::Length, parsed.length) || HasNegative(parsed.length))
             return SongFilterError::Length;
         return SongFilterError::None;
     }
     bool AnyReversed(const SongFilter &parsed)
     {
-        const bool counts = Reversed(parsed.minimumNotes, parsed.maximumNotes) || Reversed(parsed.minimumBpm, parsed.maximumBpm);
-        const bool levels = Reversed(parsed.minimumJudgeLevel, parsed.maximumJudgeLevel) ||
-                            Reversed(parsed.minimumDifficulty, parsed.maximumDifficulty);
-        const bool rest = Reversed(parsed.minimumHp, parsed.maximumHp) || Reversed(parsed.minimumLength, parsed.maximumLength);
+        const bool counts = parsed.notes.IsReversed() || parsed.bpm.IsReversed();
+        const bool levels = parsed.judgeLevel.IsReversed() || parsed.difficulty.IsReversed();
+        const bool rest = parsed.hp.IsReversed() || parsed.length.IsReversed();
         return counts || levels || rest;
     }
 } // namespace
@@ -134,29 +123,18 @@ bool SongFilter::IsRowActive(const SongFilterRow row) const noexcept
 {
     if (switchedOff[Index(row)])
         return false;
-    switch (row)
-    {
-    case SongFilterRow::Notes:
-        return HasBound(minimumNotes, maximumNotes);
-    case SongFilterRow::Bpm:
-        return HasBound(minimumBpm, maximumBpm);
-    case SongFilterRow::JudgeLevel:
-        return HasBound(minimumJudgeLevel, maximumJudgeLevel);
-    case SongFilterRow::Difficulty:
-        return HasBound(minimumDifficulty, maximumDifficulty);
-    case SongFilterRow::Hp:
-        return HasBound(minimumHp, maximumHp);
-    case SongFilterRow::Length:
-        return HasBound(minimumLength, maximumLength);
-    case SongFilterRow::Tag:
+    if (row == SongFilterRow::Tag)
         return !tag.empty();
-    }
-    return false;
+    // In SongFilterRow order.
+    const std::array<bool, SongFilterRangeCount> bounded{notes.HasBound(),      bpm.HasBound(), judgeLevel.HasBound(),
+                                                         difficulty.HasBound(), hp.HasBound(),  length.HasBound()};
+    const auto index = Index(row);
+    return index < bounded.size() && bounded[index];
 }
 
 bool SongFilter::IsActive() const noexcept
 {
-    if (!mode.empty())
+    if (mode)
         return true;
     for (std::size_t row = 0; row < SongFilterRowCount; ++row)
         if (IsRowActive(static_cast<SongFilterRow>(row)))
@@ -167,19 +145,19 @@ bool SongFilter::IsActive() const noexcept
 bool SongFilter::Matches(const SongCatalogEntry &song, const SongCatalogPattern &entry) const
 {
     const auto &pattern = entry.pattern;
-    if (!mode.empty() && mode != pattern.mode)
+    if (mode && *mode != pattern.mode)
         return false;
-    if (IsRowActive(SongFilterRow::Notes) && (!entry.noteCount || !InRange(*entry.noteCount, minimumNotes, maximumNotes)))
+    if (IsRowActive(SongFilterRow::Notes) && (!entry.noteCount || !notes.Contains(*entry.noteCount)))
         return false;
-    if (IsRowActive(SongFilterRow::Bpm) && !InOptionalRange(pattern.baseBpm, minimumBpm, maximumBpm))
+    if (IsRowActive(SongFilterRow::Bpm) && !InOptionalRange(pattern.baseBpm, bpm))
         return false;
-    if (IsRowActive(SongFilterRow::JudgeLevel) && !InRange(pattern.judgementLevel.Value(), minimumJudgeLevel, maximumJudgeLevel))
+    if (IsRowActive(SongFilterRow::JudgeLevel) && !judgeLevel.Contains(pattern.judgementLevel.Value()))
         return false;
-    if (IsRowActive(SongFilterRow::Difficulty) && !InOptionalRange(entry.calculatedDifficulty, minimumDifficulty, maximumDifficulty))
+    if (IsRowActive(SongFilterRow::Difficulty) && !InOptionalRange(entry.calculatedDifficulty, difficulty))
         return false;
-    if (IsRowActive(SongFilterRow::Hp) && !InRange(pattern.hpLevel.Value(), minimumHp, maximumHp))
+    if (IsRowActive(SongFilterRow::Hp) && !hp.Contains(pattern.hpLevel.Value()))
         return false;
-    if (IsRowActive(SongFilterRow::Length) && !InOptionalRange(entry.chartLengthSeconds, minimumLength, maximumLength))
+    if (IsRowActive(SongFilterRow::Length) && !InOptionalRange(entry.chartLengthSeconds, length))
         return false;
     return !IsRowActive(SongFilterRow::Tag) || HasTag(song, entry, tag);
 }
@@ -222,10 +200,10 @@ SongFilterDraft FormatSongFilter(const SongFilter &filter)
 {
     SongFilterDraft draft;
     draft.mode = filter.mode;
-    draft.values = {Text(filter.minimumNotes), Text(filter.maximumNotes), Text(filter.minimumBpm), Text(filter.maximumBpm),
-                    Text(filter.minimumJudgeLevel), Text(filter.maximumJudgeLevel), Text(filter.minimumDifficulty),
-                    Text(filter.maximumDifficulty), Text(filter.minimumHp), Text(filter.maximumHp),
-                    Text(filter.minimumLength), Text(filter.maximumLength)};
+    draft.values = {Text(filter.notes.minimum),      Text(filter.notes.maximum),      Text(filter.bpm.minimum),
+                    Text(filter.bpm.maximum),        Text(filter.judgeLevel.minimum), Text(filter.judgeLevel.maximum),
+                    Text(filter.difficulty.minimum), Text(filter.difficulty.maximum), Text(filter.hp.minimum),
+                    Text(filter.hp.maximum),         Text(filter.length.minimum),     Text(filter.length.maximum)};
     draft.tag = filter.tag;
     for (std::size_t row = 0; row < SongFilterRowCount; ++row)
         draft.switchedOff[row] = filter.switchedOff[row] && draft.HasValue(static_cast<SongFilterRow>(row));

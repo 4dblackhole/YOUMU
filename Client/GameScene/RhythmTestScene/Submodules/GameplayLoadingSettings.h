@@ -23,7 +23,7 @@ class GameplayLoadingSettings final
         std::int32_t offsetDirection{};        // A -/+ button press: -1 or 1; the scene applies the step.
     };
 
-    GameplayLoadingSettings(PhantomCore::ScreenVisual2DManager &visuals, TextCatalog &texts)
+    GameplayLoadingSettings(PhantomCore::ScreenVisual2DManager &visuals, const TextCatalog &texts)
         : visuals_(visuals), texts_(texts)
     {
     }
@@ -50,8 +50,9 @@ class GameplayLoadingSettings final
     [[nodiscard]] int BrightnessAt(PhantomCore::Point pointer) const;
 
     PhantomCore::ScreenVisual2DManager &visuals_;
-    TextCatalog &texts_;
+    const TextCatalog &texts_;
     PhantomCore::ScreenCanvasHandle handle_;
+    // handle_'s Canvas owns these; Shutdown forgets them before releasing it.
     PhantomCore::Visual2DNode *plate_{};
     PhantomCore::Visual2DNode *track_{};
     PhantomCore::Visual2DNode *fill_{};

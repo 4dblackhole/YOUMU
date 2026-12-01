@@ -49,6 +49,8 @@ class EffectLookup final
     }
 
   private:
+    // Points into the vector given to the constructor, which must outlive the lookup and not be resized.
+    // CreateSession hands that vector to the session (SetEffects) only after its last lookup.
     std::map<std::pair<EffectCommandType, RhythmTime>, const CompiledEffectCommand *> index_;
 };
 inline bool UsesSyncopation(const EffectLookup &effects, const MusicalTimeline &timeline,

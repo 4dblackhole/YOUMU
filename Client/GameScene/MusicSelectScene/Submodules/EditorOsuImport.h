@@ -82,7 +82,9 @@ class EditorOsuImport final
     struct Session;
 
   private:
-    std::shared_ptr<Session> session_;
+    // Owned here; the running step's worker borrows it. It outlives that worker: the futures below are
+    // destroyed first and wait for it (std::async), and it is replaced or reset only while no step runs.
+    std::unique_ptr<Session> session_;
     std::future<OsuImportScan> scan_;
     std::future<EditorOsuImportResult> placement_;
 };

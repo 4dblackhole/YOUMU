@@ -19,7 +19,7 @@ namespace
 void MusicSelectView::OpenFavoritesPanel()
 {
     SetSearchFocus(false);
-    std::string chartHash;
+    std::optional<std::string> chartHash;
     SongCollectionChart label;
     std::wstring name;
     if (!selection_.catalogLoading_ && selection_.focusedSongPosition_ < selection_.visibleSongIndices_.size())
@@ -42,7 +42,8 @@ void MusicSelectView::OpenFavoritesPanel()
     std::map<std::string, SongCollectionChart> known;
     for (const auto &song : selection_.catalog_.songs)
         for (const auto &entry : song.patterns)
-            if (unlabeled.contains(entry.chartHash)) known.emplace(entry.chartHash, CollectionLabel(song, entry));
+            if (entry.chartHash && unlabeled.contains(*entry.chartHash))
+                known.emplace(*entry.chartHash, CollectionLabel(song, entry));
     favoritesPanel_.Open(selection_.favorites_, std::move(chartHash), std::move(label), std::move(name), known);
 }
 void MusicSelectView::SetCollectionFilePicker(CollectionFilePicker picker)

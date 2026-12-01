@@ -24,32 +24,31 @@ UiScrollbar::~UiScrollbar()
         *self_ = nullptr;
 }
 
-void UiScrollbar::Attach(Visual2DNode &parent, std::string name, const Axis axis)
+void UiScrollbar::Attach(Visual2DNode &parent, std::string name, const Axis axis, const Events events)
 {
     axis_ = axis;
     if (self_)
         *self_ = nullptr;
-    self_ = std::make_shared<UiScrollbar *>(this);
+    self_.reset();
     rail_ = &parent.CreateChild(std::move(name));
     rail_->AddComponent<RectangleCollider2DComponent>();
-    rail_->AddComponent<PointerReceiverComponent>(
-        [self = self_](Visual2DNode &, const PointerEvent &event, std::vector<Action> &) {
-            if (*self != nullptr)
-                (*self)->OnPointer(event);
-        });
+    if (events == Events::Own)
+    {
+        self_ = std::make_shared<UiScrollbar *>(this);
+        rail_->AddComponent<PointerReceiverComponent>(
+            [self = self_](Visual2DNode &, const PointerEvent &event, std::vector<Action> &) {
+                if (*self != nullptr)
+                    (*self)->OnPointer(event);
+            });
+    }
     track_ = &CreateSprite(*rail_, {}, {}, "Rail");
     Fill(*track_, Rail);
     thumb_ = &CreateSprite(*rail_, {}, {}, "Thumb");
     thumb_->SetZIndex(1);
-    painted_ = dragging_ = false;
+    painted_.reset();
+    dragging_ = false;
     Paint(false);
     rail_->SetVisible(false);
-}
-
-void UiScrollbar::FollowPointerEvents(std::function<void(float)> scrolled, std::function<void(float)> wheel)
-{
-    scrolled_ = std::move(scrolled);
-    wheel_ = std::move(wheel);
 }
 
 void UiScrollbar::Detach() noexcept
@@ -57,7 +56,8 @@ void UiScrollbar::Detach() noexcept
     if (self_)
         *self_ = nullptr;
     rail_ = track_ = thumb_ = nullptr;
-    dragging_ = painted_ = false;
+    dragging_ = false;
+    painted_.reset();
 }
 
 void UiScrollbar::SetZIndex(const std::int32_t zIndex) noexcept
@@ -168,21 +168,25 @@ float UiScrollbar::DragOffset(const Point canvasPointer)
 
 void UiScrollbar::OnPointer(const PointerEvent &event)
 {
-    if (rail_ == nullptr)
-        return;
+    // Hosts that call Track: a press starts the drag, and Track follows it every frame.
+    if (rail_ != nullptr && event.type == PointerEventType::Press && event.button == PointerButton::Left)
+        BeginDrag(event.canvasPosition);
+}
+
+UiScrollbar::PointerResult UiScrollbar::Follow(const PointerEvent &event)
+{
+    PointerResult result;
     if (event.type == PointerEventType::Press && event.button == PointerButton::Left)
         BeginDrag(event.canvasPosition);
-    if (!scrolled_)
-        return;
-    // Event-following hosts: the router keeps sending moves to the pressed strip until release.
+    // The router keeps sending moves to the pressed strip until release.
     if (event.type == PointerEventType::Release)
         dragging_ = false;
-    if (event.type == PointerEventType::Wheel && wheel_)
-        wheel_(event.wheelDelta);
+    if (event.type == PointerEventType::Wheel)
+        result.wheel = event.wheelDelta;
     const bool moved = event.type == PointerEventType::Press || event.type == PointerEventType::Move;
     if (dragging_ && moved)
-        scrolled_(DragOffset(event.canvasPosition));
-    Paint(event.type != PointerEventType::Leave && OnThumb(event.canvasPosition));
+        result.offset = DragOffset(event.canvasPosition);
+    return result;
 }
 
 std::optional<float> UiScrollbar::Track(const std::optional<Point> canvasPointer, const bool leftButtonDown)
@@ -210,16 +214,15 @@ void UiScrollbar::Paint(const bool hovered) noexcept
 {
     if (thumb_ == nullptr)
         return;
-    const auto state = static_cast<std::uint8_t>(dragging_ ? 2 : hovered ? 1 : 0);
-    if (painted_ && paintedState_ == state)
+    const PaintState state = dragging_ ? PaintState::Held : hovered ? PaintState::Pointed : PaintState::Resting;
+    if (painted_ == state)
         return;
-    const Color colour = state == 2 ? ThumbHeld : state == 1 ? ThumbHovered : Thumb;
+    const Color colour = state == PaintState::Held ? ThumbHeld : state == PaintState::Pointed ? ThumbHovered : Thumb;
     if (auto *sprite = thumb_->GetComponent<SpriteVisualComponent>())
     {
         VisualStyle style{};
         style.normal = style.hovered = style.pressed = style.disabled = colour;
         sprite->SetStyle(style);
     }
-    painted_ = true;
-    paintedState_ = state;
+    painted_ = state;
 }

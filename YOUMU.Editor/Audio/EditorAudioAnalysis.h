@@ -50,7 +50,8 @@ struct AudioAnalysis
     unsigned int sampleRate{};
     double minimumFrequencyHz{20}, maximumFrequencyHz{};
     std::vector<SpectrumFrame> frames;
-    std::shared_ptr<const AudioPcm> pcm;
+    // The decoded source, owned by this analysis; the batch that holds the analysis is what gets shared.
+    std::unique_ptr<const AudioPcm> pcm;
 };
 using PcmConsumer = std::function<void(std::uint32_t channels, std::uint32_t sampleRate,
                                        std::span<const float> samples)>;

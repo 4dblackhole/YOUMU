@@ -32,8 +32,10 @@ void EditorWorkspace::SelectNoteRange(MusicalPosition begin, MusicalPosition end
     if (end < begin)
         std::swap(begin, end);
     std::set<std::size_t> ids, visited;
-    for (const auto &candidate : Document().NotesInMeasures(begin.measure, end.measure + 1))
-        if (const auto note = Document().FindNote(candidate.note.sourceOrder))
+    std::vector<const CompiledPatternNote *> candidates;
+    Document().NotesInMeasures(begin.measure, end.measure + 1, candidates);
+    for (const auto *candidate : candidates)
+        if (const auto note = Document().FindNote(candidate->note.sourceOrder))
         {
             if (!visited.insert(note->head.note.sourceOrder).second)
                 continue;

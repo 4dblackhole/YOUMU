@@ -11,6 +11,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <variant>
 
 namespace
 {
@@ -51,12 +52,30 @@ namespace
                "},\"sourceObjects\":" + std::string(objects) + ",\"noteRows\":" + std::string(rows) +
                ",\"warnings\":[{\"extra\":[true,false,null,-0.5e2]}]}";
     }
+    // A chart that cannot be played comes back as a problem; a converter that broke its contract throws.
     void Rejected(std::string_view output, const fs::path &folder)
     {
         bool rejected{};
-        try { static_cast<void>(ValidateConvertedOsuResult(output, folder)); }
+        try { rejected = std::holds_alternative<std::string>(ValidateConvertedOsuResult(output, folder)); }
         catch (const std::exception &) { rejected = true; }
         Check(rejected, "Invalid result was accepted.");
+    }
+    ConvertedOsuChart Validated(std::variant<ConvertedOsuChart, std::string> result)
+    {
+        if (const auto *problem = std::get_if<std::string>(&result)) throw std::runtime_error(*problem);
+        return std::get<ConvertedOsuChart>(std::move(result));
+    }
+    // The plan or placement of a chart that is expected to fit.
+    OsuPlacement Placed(std::variant<OsuPlacement, std::string> result)
+    {
+        if (const auto *problem = std::get_if<std::string>(&result)) throw std::runtime_error(*problem);
+        return std::get<OsuPlacement>(std::move(result));
+    }
+    // Why a plan refused the chart; empty when it did not.
+    std::string PlanProblem(const std::variant<OsuPlacement, std::string> &result)
+    {
+        const auto *problem = std::get_if<std::string>(&result);
+        return problem ? *problem : std::string{};
     }
     PatternDocument LongNotePattern()
     {
@@ -81,7 +100,7 @@ namespace
         Write(patternFile, ChartEditor::WritePattern(pattern));
         Write(folder / L"맵 [Oni].yme", ChartEditor::WriteEffects({}));
         const auto valid = Manifest(folder);
-        const auto chart = ValidateConvertedOsuResult(valid, folder);
+        const auto chart = Validated(ValidateConvertedOsuResult(valid, folder));
         Check(chart.music.audioFile == fs::path("audio/song.mp3") && chart.pattern.name == "Oni" &&
               fs::equivalent(chart.patternFile, patternFile),
               "A valid result returns the parsed chart; the audio it names is not required here.");
@@ -144,14 +163,19 @@ namespace
             pattern.backgroundOffsetX = 15;
             Write(converted / L"맵 [Oni].ymp", ChartEditor::WritePattern(pattern));
             Write(converted / L"맵 [Oni].yme", ChartEditor::WriteEffects({}));
-            auto chart = ValidateConvertedOsuResult(Manifest(converted), converted);
+            auto chart = Validated(ValidateConvertedOsuResult(Manifest(converted), converted));
             chart.sourceFolder = folder;
             return chart;
         }
     };
+    // A placement refuses the chart by returning why, or fails for real by throwing.
     template <typename Function> std::string Fails(Function function)
     {
-        try { function(); }
+        try
+        {
+            const auto result = function();
+            if (const auto *problem = std::get_if<std::string>(&result)) return *problem;
+        }
         catch (const std::exception &error) { return error.what(); }
         throw std::runtime_error("Expected placement failure.");
     }
@@ -189,11 +213,11 @@ namespace
         };
         const auto before = sourceFiles();
 
-        const auto plan = PlanOsuPlacement(songs, source.Convert());
-        Check(plan.problem.empty() && plan.newSong && !plan.chartExists,
+        const auto plan = Placed(PlanOsuPlacement(songs, source.Convert()));
+        Check(plan.newSong && !plan.chartExists,
               "Planning a placement reports a new song and writes nothing.");
         Check(!fs::exists(songs), "Planning a placement reports a new song and writes nothing.");
-        const auto first = PlaceConvertedOsuChart(songs, source.Convert());
+        const auto first = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
         const auto song = HashFolder(songs, "audio fixture"), music = song / "Music";
         const auto set = song / "Chart" / "Test author - Oni";
         Check(first.songFolder == song && song.filename().native().size() == 64,
@@ -221,14 +245,14 @@ namespace
               "The background is copied into the song's BG folder and the osu! folder is left untouched.");
         Check(!fs::exists(songs / ".osu-import.lock"), "A finished placement removes its lock marker.");
 
-        Check(PlanOsuPlacement(songs, source.Convert()).chartExists, "An existing chart set is reported by the plan.");
+        Check(Placed(PlanOsuPlacement(songs, source.Convert())).chartExists, "An existing chart set is reported by the plan.");
         const auto pattern = Read(first.patternFile);
-        Fails([&] { PlaceConvertedOsuChart(songs, source.Convert()); });
+        Fails([&] { return PlaceConvertedOsuChart(songs, source.Convert()); });
         Check(Read(first.patternFile) == pattern, "An existing chart set is never replaced.");
 
         const auto musicTime = fs::last_write_time(first.musicFile), imageTime = fs::last_write_time(song / "BG/bg.png");
         source.version = "Hard";
-        const auto second = PlaceConvertedOsuChart(songs, source.Convert());
+        const auto second = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
         Check(!second.newSong && second.musicFile == first.musicFile && Patterns(songs) == 2,
               "Another difficulty reuses the existing YMM, byte-identical audio and identical background.");
         Check(fs::last_write_time(first.musicFile) == musicTime && fs::last_write_time(song / "BG/bg.png") == imageTime,
@@ -238,9 +262,9 @@ namespace
         // own in the folder named after its audio, beside the first one.
         source.version = "Sped up";
         Write(source.folder / "audio/song.mp3", "audi0 fixture");
-        const auto otherPlan = PlanOsuPlacement(songs, source.Convert());
-        Check(otherPlan.problem.empty() && otherPlan.newSong, "Other audio under the same Artist - Title is a new song.");
-        const auto other = PlaceConvertedOsuChart(songs, source.Convert());
+        const auto otherPlan = Placed(PlanOsuPlacement(songs, source.Convert()));
+        Check(otherPlan.newSong, "Other audio under the same Artist - Title is a new song.");
+        const auto other = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
         const auto otherSong = HashFolder(songs, "audi0 fixture");
         Check(other.songFolder == otherSong && other.musicFile == otherSong / "Music" / "Test.ymm" &&
                   Read(otherSong / "Music" / "Test.mp3") == "audi0 fixture",
@@ -253,7 +277,7 @@ namespace
         // Identical audio under another title joins the registered song instead of duplicating it.
         source.version = "Third";
         source.title = "Different";
-        const auto shared = PlaceConvertedOsuChart(songs, source.Convert());
+        const auto shared = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
         Check(shared.musicFile == first.musicFile && !shared.newSong &&
                   shared.patternFile == song / "Chart" / "Test author - Third" / "Different [Third].ymp",
               "Identical audio under another title joins the registered song; its chart keeps its own Title.");
@@ -269,7 +293,7 @@ namespace
         Write(legacy / "Music/Legacy artist - Legacy.mp3", "legacy recording");
         Write(source.folder / "audio/song.mp3", "legacy recording");
         source.version = "Legacy";
-        const auto joined = PlaceConvertedOsuChart(songs, source.Convert());
+        const auto joined = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
         Check(!joined.newSong && joined.songFolder == legacy && !fs::exists(HashFolder(songs, "legacy recording")),
               "Audio already in a song folder from before joins that folder, whatever its name.");
         Check(joined.patternFile == legacy / "Chart" / "Test author - Legacy" / "Test [Legacy].ymp",
@@ -282,9 +306,9 @@ namespace
         fs::create_directories(planted);
         fs::copy(music, planted / "Music");
         source.version = "Planted";
-        Check(!PlanOsuPlacement(songs, source.Convert()).problem.empty(),
+        Check(!PlanProblem(PlanOsuPlacement(songs, source.Convert())).empty(),
               "A hash folder holding other audio is a problem for that difficulty.");
-        Fails([&] { PlaceConvertedOsuChart(songs, source.Convert()); });
+        Fails([&] { return PlaceConvertedOsuChart(songs, source.Convert()); });
         Check(Read(planted / "Music" / "Test.mp3") == "audio fixture" && !fs::exists(planted / "Chart"),
               "A hash folder holding other audio keeps its music and gets no chart.");
         fs::remove_all(planted);
@@ -293,27 +317,27 @@ namespace
         // A background with the same name but other bytes is a conflict that keeps both sides intact.
         source.version = "Clash";
         Write(source.folder / "nested/bg.png", "image B");
-        Fails([&] { PlaceConvertedOsuChart(songs, source.Convert()); });
+        Fails([&] { return PlaceConvertedOsuChart(songs, source.Convert()); });
         Check(Read(song / "BG/bg.png") == "image A" && !fs::exists(song / "Chart" / "Test author - Clash"),
               "A conflicting background preserves the existing image and publishes no chart.");
         Write(source.folder / "other.jpg", "image C");
         source.background = "other.jpg";
-        static_cast<void>(PlaceConvertedOsuChart(songs, source.Convert()));
+        static_cast<void>(Placed(PlaceConvertedOsuChart(songs, source.Convert())));
         Check(Read(song / "BG/bg.png") == "image A" && Read(song / "BG/other.jpg") == "image C" && Patterns(songs) == 5,
               "Another image name on another difficulty keeps both images.");
 
         // Missing or escaping source files never reach Songs.
         source.version = "Missing";
         source.background = "missing.png";
-        Fails([&] { PlaceConvertedOsuChart(songs, source.Convert()); });
+        Fails([&] { return PlaceConvertedOsuChart(songs, source.Convert()); });
         auto escaping = source.Convert();
         Write(base / "outside.png", "outside");
         escaping.pattern.backgroundFile = "../outside.png";
-        Fails([&] { PlaceConvertedOsuChart(songs, escaping); });
+        Fails([&] { return PlaceConvertedOsuChart(songs, escaping); });
         source.background = "other.jpg";
         source.audio = "absent.mp3";
-        Check(!PlanOsuPlacement(songs, source.Convert()).problem.empty(), "Missing audio is reported by the plan.");
-        Fails([&] { PlaceConvertedOsuChart(songs, source.Convert()); });
+        Check(!PlanProblem(PlanOsuPlacement(songs, source.Convert())).empty(), "Missing audio is reported by the plan.");
+        Fails([&] { return PlaceConvertedOsuChart(songs, source.Convert()); });
         source.audio = "audio/song.mp3";
         Check(!fs::exists(song / "Chart" / "Test author - Missing") && Patterns(songs) == 5,
               "A chart whose audio or image cannot be copied is not published.");
@@ -357,7 +381,7 @@ namespace
         for (int i = 0; i < 100; ++i)
             source.title += ". ";
         source.title += "end";
-        const auto longTitle = PlaceConvertedOsuChart(songs, source.Convert());
+        const auto longTitle = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
         Check(longTitle.songFolder == HashFolder(songs, "long title audio") &&
                   longTitle.musicFile.filename() == "x....ymm" && longTitle.audioName == "x....mp3",
               "A long Title is shortened with three dots in the YMM and audio names; the folder never is.");
@@ -381,7 +405,7 @@ namespace
         {
             Write(source.folder / "audio/song.mp3", audio);
             source.title = title;
-            const auto placed = PlaceConvertedOsuChart(songs, source.Convert());
+            const auto placed = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
             Check(WholeSurrogates(placed.musicFile.filename().native()) &&
                       WholeSurrogates(placed.patternFile.filename().native()),
                   "Shortening never splits a surrogate pair.");
@@ -395,7 +419,7 @@ namespace
         // Chart set folder 243 characters: the chart path leaves 11 for the stem, "Test [V...]".
         const auto setRoom = 226 - HashFolder(songs, "version audio").native().size();
         source.version = std::string(setRoom - 4, 'V');
-        const auto longVersion = PlaceConvertedOsuChart(songs, source.Convert());
+        const auto longVersion = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
         const auto stem = longVersion.patternFile.stem().native();
         Check(stem == L"Test [V...]" && WithinWindowsLimits(longVersion) &&
                   longVersion.patternFile.parent_path().filename() == FromUtf8("Test author - " + source.version),
@@ -407,7 +431,7 @@ namespace
         Write(source.folder / "audio/song.mp3", "root audio");
         source.title = "Long title words";
         const auto deepSongs = base / std::wstring(150 - base.native().size() - 1, L'r');
-        const auto deep = PlaceConvertedOsuChart(deepSongs, source.Convert());
+        const auto deep = Placed(PlaceConvertedOsuChart(deepSongs, source.Convert()));
         Check(deep.songFolder == HashFolder(deepSongs, "root audio") && WithinWindowsLimits(deep),
               "A long Songs root shortens the chart names and keeps the hash folder.");
         Check(deep.musicFile.filename() == "Long title words.ymm" &&
@@ -415,17 +439,17 @@ namespace
               "A long Songs root shortens the chart names and keeps the hash folder.");
         source.title = "T";
         const auto edgeSongs = base / std::wstring(158 - base.native().size() - 1, L's');
-        const auto edge = PlaceConvertedOsuChart(edgeSongs, source.Convert());
+        const auto edge = Placed(PlaceConvertedOsuChart(edgeSongs, source.Convert()));
         const auto edgeSet = edge.patternFile.parent_path();
         Check(edgeSet.native().size() == 247 && fs::is_directory(edgeSet),
               "A chart set folder of 247 characters is created.");
         Check(edge.patternFile.native().size() == 259 && fs::exists(edge.patternFile),
               "A chart path of 259 characters is created.");
         const auto overSongs = base / std::wstring(159 - base.native().size() - 1, L't');
-        const auto overProblem = PlanOsuPlacement(overSongs, source.Convert()).problem;
+        const auto overProblem = PlanProblem(PlanOsuPlacement(overSongs, source.Convert()));
         Check(overProblem.find("Windows allows 247 for a folder") != std::string::npos,
               "A chart set folder of 248 characters is a clear problem of the plan.");
-        Fails([&] { PlaceConvertedOsuChart(overSongs, source.Convert()); });
+        Fails([&] { return PlaceConvertedOsuChart(overSongs, source.Convert()); });
         Check(!fs::exists(HashFolder(overSongs, "root audio")), "A refused chart writes nothing.");
         NoStagingLeft(base);
     }
@@ -441,7 +465,7 @@ namespace
         source.title = "Song:Name";
         source.titleUnicode.clear();
         source.version = "CON";
-        const auto named = PlaceConvertedOsuChart(songs, source.Convert());
+        const auto named = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
         Check(named.songFolder == HashFolder(songs, "first recording") &&
                   named.musicFile.filename() == "Song_Name.ymm" &&
                   named.patternFile.parent_path().filename() == "Test author - CON",
@@ -456,14 +480,14 @@ namespace
         source.artist = "아티스트";
         source.title = "곡";
         source.version = "Oni";
-        const auto unicode = PlaceConvertedOsuChart(songs, source.Convert());
+        const auto unicode = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
         Check(unicode.musicFile.filename() == fs::path(L"곡.ymm") && Patterns(songs) == 2,
               "A song without a Roman notation is named by its first notation.");
         // The romanized lines name the files when they are filled in.
         Write(source.folder / "audio/song.mp3", "romanized recording");
         source.romanizedTitle = "Kyoku";
         source.romanizedArtist = "Artist R";
-        const auto romanized = PlaceConvertedOsuChart(songs, source.Convert());
+        const auto romanized = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
         const auto romanizedMusic = ChartParser{}.ParseMusicFile(romanized.musicFile);
         Check(romanized.musicFile.filename() == "Kyoku.ymm" && romanized.patternFile.filename() == "Kyoku [Oni].ymp" &&
                   romanizedMusic.Succeeded(),
@@ -478,9 +502,9 @@ namespace
         // shortened).
         Write(source.folder / "audio/song.mp3", "long recording");
         source.version = std::string(250, 'L');
-        const auto longPlan = PlanOsuPlacement(songs, source.Convert());
-        Check(longPlan.problem.find("Windows allows") != std::string::npos, "A too long path is a problem of the plan.");
-        Fails([&] { PlaceConvertedOsuChart(songs, source.Convert()); });
+        const auto longPlan = PlanProblem(PlanOsuPlacement(songs, source.Convert()));
+        Check(longPlan.find("Windows allows") != std::string::npos, "A too long path is a problem of the plan.");
+        Fails([&] { return PlaceConvertedOsuChart(songs, source.Convert()); });
         Check(!fs::exists(HashFolder(songs, "long recording")) && Patterns(songs) == 2,
               "A too long path publishes nothing.");
         source.version = "Oni";
@@ -490,7 +514,7 @@ namespace
         source.artist = "Lock";
         source.title = "Song";
         Write(songs / ".osu-import.lock", "user file");
-        Fails([&] { PlaceConvertedOsuChart(songs, source.Convert()); });
+        Fails([&] { return PlaceConvertedOsuChart(songs, source.Convert()); });
         Check(Read(songs / ".osu-import.lock") == "user file" && !fs::exists(HashFolder(songs, "third recording")),
               "An occupied lock path refuses the import and preserves the file.");
         fs::remove(songs / ".osu-import.lock");
@@ -499,7 +523,7 @@ namespace
         // song's music is not published either.
         const auto occupied = HashFolder(songs, "third recording") / "Chart" / "Test author - Oni";
         Write(occupied / "user.txt", "preserve");
-        Fails([&] { PlaceConvertedOsuChart(songs, source.Convert()); });
+        Fails([&] { return PlaceConvertedOsuChart(songs, source.Convert()); });
         Check(Read(occupied / "user.txt") == "preserve" && !fs::exists(HashFolder(songs, "third recording") / "Music"),
               "A refused chart set must preserve user files and never publish its new music.");
 
@@ -511,7 +535,7 @@ namespace
         source.artist = "Rollback";
         const auto blocked = HashFolder(songs, "fourth recording");
         Write(blocked / "Chart", "not a folder");
-        Fails([&] { PlaceConvertedOsuChart(songs, source.Convert()); });
+        Fails([&] { return PlaceConvertedOsuChart(songs, source.Convert()); });
         std::size_t entries{};
         for (const auto &entry : fs::recursive_directory_iterator(blocked))
             entries += entry.path().filename() == "Chart" ? 0 : 1;
@@ -530,7 +554,7 @@ int wmain(int count, wchar_t *arguments[])
     {
         if (count == 3)
         {
-            static_cast<void>(ValidateConvertedOsuResult(Read(arguments[1]), arguments[2]));
+            static_cast<void>(Validated(ValidateConvertedOsuResult(Read(arguments[1]), arguments[2])));
             std::cout << "Saved converter result accepted by YOUMU.\n";
             return 0;
         }

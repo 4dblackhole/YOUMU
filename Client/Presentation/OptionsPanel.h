@@ -119,7 +119,8 @@ class OptionsPanel final : private OptionsContext
     // Sections in order; each owns its controls.
     std::array<std::unique_ptr<OptionsCategory>, SectionCount> categories_;
 
-    // Frame.
+    // Frame. These and the other node pointers (sections_, icons_) borrow nodes of the host's Canvas, which owns
+    // them; the host calls Shutdown, which forgets them, before it releases the Canvas.
     PhantomCore::Visual2DNode *panel_{}, *rail_{}, *title_{}, *close_{}, *headerRule_{};
     PhantomCore::Visual2DNode *viewport_{}, *content_{};
     UiScrollbar scrollbar_;

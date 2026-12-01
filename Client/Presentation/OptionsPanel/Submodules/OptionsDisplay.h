@@ -66,6 +66,7 @@ class OptionsDisplay final : public OptionsCategory
     void EditPosition(std::uint16_t key);
     void ApplyPosition(std::optional<PhantomCore::WindowPosition> position);
 
+    // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
     PhantomCore::Visual2DNode *skinLabel_{}, *skinCombo_{};
     std::vector<std::wstring> skinNames_;
     PhantomCore::Visual2DNode *resolutionLabel_{}, *resolutionCombo_{};
