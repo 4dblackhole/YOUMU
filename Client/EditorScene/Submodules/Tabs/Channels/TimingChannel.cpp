@@ -86,7 +86,7 @@ void TimingChannel::DrawPanel(Rect body)
     for (std::size_t i = 0; i < timing.size(); ++i)
     {
         selected += state_.IsListRowSelected(i) ? 1 : 0;
-        if (i < state_.listOffset || i >= state_.listOffset + visibleRows)
+        if (i < state_.ListOffset() || i >= state_.ListOffset() + visibleRows)
             continue;
         const auto &t = timing[i];
         const auto type = t.type == TimingDirectiveType::Bpm             ? std::wstring(texts_.Get("Editor.bpm"))
@@ -103,7 +103,8 @@ void TimingChannel::DrawPanel(Rect body)
         DrawListRow({body.x, y, body.width, RowHeight}, cells, state_.IsListRowSelected(i), state_.ListAnchor() == i,
                     [t, i](const EditorActionContext &context) {
                         auto &state = context.state;
-                        state.SelectListRow(i, context.view.ToggleSelection(), context.view.RangeSelection());
+                        if (state.ReportRefusal(state.SelectListRow(i, context.view.ToggleSelection(), context.view.RangeSelection())))
+                            return;
                         auto &edited = state.timingForm;
                         edited.measure = std::to_string(t.position.measure + 1);
                         edited.fraction = Fraction(t.position.fraction);
@@ -145,6 +146,7 @@ void TimingChannel::DrawPanel(Rect body)
         Text({body.x + 20, formTop + 40, body.width - 20, 34},
              WrapCaption(texts_.Format("Editor.delayCutFormat", removed), 12, body.width - 20), 12, theme::Danger);
     }
-    DrawPanelActions(body, selected, [](const EditorActionContext &context) { context.state.DeleteSelection(); },
-                     [](const EditorActionContext &context) { context.state.AddTiming(); }, [](const EditorActionContext &context) { context.state.ApplyTimingRow(); });
+    DrawPanelActions(body, selected, [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.DeleteSelection()); },
+                     [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.AddTiming()); },
+                     [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.ApplyTimingRow()); });
 }

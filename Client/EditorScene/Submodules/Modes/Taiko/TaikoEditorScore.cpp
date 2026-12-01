@@ -20,14 +20,14 @@ using namespace editor_ui;
 using namespace taiko_editor_layout;
 using namespace taiko_note_look;
 
-void TaikoEditorMode::ScrollScore(IEditorContext &state, int direction)
+std::optional<EditError> TaikoEditorMode::ScrollScore(IEditorContext &state, int direction)
 {
     // Every Compose sub view (Realtime, Score, Preview) steps one grid division, the same step the Audio view uses.
-    state.Seek(StepEditorTimeline(state.Document().Timeline(), state.TimeMilliseconds(),
-                                  state.Score().division, direction).count() / 1000.0);
+    return state.Seek(StepEditorTimeline(state.Document().Timeline(), state.TimeMilliseconds(),
+                                         state.Score().division, direction).count() / 1000.0);
 }
 
-void TaikoEditorMode::DrawChart(IEditorModeCanvas &canvas, IEditorContext &state,
+void TaikoEditorMode::DrawChart(IEditorModeCanvas &canvas, const IEditorContext &state,
                                 const TextCatalog &catalog)
 {
     areas_ = canvas.Areas();
@@ -59,12 +59,12 @@ std::optional<std::size_t> TaikoEditorMode::NoteAt(const IEditorContext &state, 
     return std::nullopt;
 }
 
-void TaikoEditorMode::EditScore(IEditorContext &state, Point point, bool erase)
+std::optional<EditError> TaikoEditorMode::EditScore(IEditorContext &state, Point point, bool erase)
 {
     auto &view = View(state);
     const auto area = view.EditArea(areas_);
     if (!area || !area->Contains(point))
-        return;
+        return std::nullopt;
     const auto *nearest = NoteHitAt(state, point);
     const bool hitsNote = nearest != nullptr;
     if (erase || tool_ == 0)
@@ -80,10 +80,10 @@ void TaikoEditorMode::EditScore(IEditorContext &state, Point point, bool erase)
                 state.SelectNotes(ids);
             }
             state.RequestRebuild();
-            return;
+            return std::nullopt;
         }
         if (erase)
-            return;
+            return std::nullopt;
         const auto body =
             std::ranges::find_if(bodyHits_, [point](const auto &hit) { return hit.bounds.Contains(point); });
         if (body != bodyHits_.end())
@@ -92,14 +92,15 @@ void TaikoEditorMode::EditScore(IEditorContext &state, Point point, bool erase)
             const std::array ids{body->order};
             state.SelectNotes(ids);
             state.RequestRebuild();
-            return;
+            return std::nullopt;
         }
         if (inspector_.Clear())
             state.RequestRebuild();
         state.SelectNotes({});
     }
     if (const auto p = view.PlacePosition(point))
-        PlaceNote(state, *p);
+        return PlaceNote(state, *p);
+    return std::nullopt;
 }
 
 int TaikoEditorMode::VisualTool(const PatternNote &note)

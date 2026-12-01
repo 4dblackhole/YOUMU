@@ -21,7 +21,8 @@ namespace
     }
 } // namespace
 
-void EditorMetronome::Prepare(const SkinSetSelection &skin, const IEditorDocument &document, double endSeconds,
+void EditorMetronome::Prepare(const SkinSetSelection &skin, const IEditorDocument &document, const EditorDocumentKey key,
+                              double endSeconds,
                               const std::map<std::string, std::filesystem::path> &files, std::uint64_t filesRevision,
                               const std::vector<AudioMarker> &markers)
 {
@@ -34,7 +35,7 @@ void EditorMetronome::Prepare(const SkinSetSelection &skin, const IEditorDocumen
         filesRevision_ = filesRevision;
     }
     const bool gridChanged =
-        document_ != &document || documentRevision_ != document.Revision() || endSeconds_ != endSeconds;
+        document_ != key || endSeconds_ != endSeconds;
     if (!gridChanged && preparedEnabled_ == enabled_)
         return;
     // Publish complete caches only after compilation succeeds. No tempo integration per frame.
@@ -46,8 +47,7 @@ void EditorMetronome::Prepare(const SkinSetSelection &skin, const IEditorDocumen
     std::ranges::stable_sort(cues, {}, &AudioMarker::seconds);
     beats_ = std::move(beats);
     cues_ = std::move(cues);
-    document_ = &document;
-    documentRevision_ = document.Revision();
+    document_ = key;
     endSeconds_ = endSeconds;
     preparedEnabled_ = enabled_;
     ++cueRevision_;

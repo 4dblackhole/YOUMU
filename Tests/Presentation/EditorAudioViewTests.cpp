@@ -83,6 +83,17 @@ namespace
         if (!condition)
             throw std::runtime_error(message);
     }
+    // An edit the test expects the workspace to take; a refusal fails the test with its reason.
+    void Accept(std::optional<EditError> refused)
+    {
+        if (refused)
+            throw std::runtime_error(refused->message);
+    }
+    void AcceptSave(const std::optional<EditorWorkspace::SaveRefusal> &refused)
+    {
+        if (refused)
+            throw std::runtime_error("Save was refused.");
+    }
     class RecordingRenderer final : public Visual2DRenderSystem
     {
       public:
@@ -191,7 +202,7 @@ namespace
         ScreenVisual2DManager visuals;
         visuals.Initialize(renderer, {1920, 1080});
         state.SelectTab(EditorTab::Audio);
-        state.Seek(state.Document().Notes().front().timing.count() / 1000.0 + 1000);
+        Accept(state.Seek(state.Document().Notes().front().timing.count() / 1000.0 + 1000));
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
@@ -250,17 +261,16 @@ namespace
 
         // A zoom rebuilds every tile and must give back the old textures.
         const auto before = renderer.alive;
-        const auto oldWindow = state.audioWindow;
-        state.audioWindow /= 2;
+        state.ZoomAudioIn();
         view.Build();
         Check(std::ranges::none_of(before, [&](const auto &entry) { return renderer.alive.contains(entry.first); }),
               "Changing audio zoom must release the previous tile textures.");
-        state.audioWindow = oldWindow;
+        state.ZoomAudioOut();
         build();
 
         // Out of slots, the remaining tiles draw rectangles and turn into textures once slots return.
         renderer.capacity = renderer.alive.size() / 2;
-        state.audioWindow /= 2;
+        state.ZoomAudioIn();
         view.Build();
         Check(renderer.alive.size() == renderer.capacity && countBatches() > 0,
               "Tiles without a free slot must fall back to rectangles.");
@@ -268,7 +278,7 @@ namespace
         view.Build();
         Check(countBatches() == 0 && renderer.alive.size() == static_cast<std::size_t>(countImages()),
               "Fallback tiles must retry a texture when slots are free again.");
-        state.audioWindow = oldWindow;
+        state.ZoomAudioOut();
         view.Shutdown();
         Check(renderer.alive.empty(), "Shutting the editor view down must release every tile texture.");
     }
@@ -291,8 +301,8 @@ namespace
         SkinSetSelection skin{assets};
         auto workspace = std::make_unique<EditorWorkspace>(skin, request);
         workspace->Initialize();
-        workspace->AddNote({2, {}}, 1);
-        workspace->Save();
+        Accept(workspace->AddNote({2, {}}, 1));
+        AcceptSave(workspace->Save());
         Check(!workspace->Document().Dirty() && workspace->Request().effectPath.has_value() &&
                   *workspace->Request().effectPath == workspace->Document().Effects().sourcePath,
               "A successful save must publish the actual YME selected by Save.");
@@ -345,7 +355,7 @@ namespace
         const auto bounds = track->BoundsInCanvas();
         const auto revision = state.Document().Revision();
         const double firstMs = state.TimeMilliseconds();
-        const double lastMs = firstMs + state.audioWindow * 500;
+        const double lastMs = firstMs + state.AudioWindow() * 500;
         const auto oldGeometry = SpectrumGeometry(canvas.Root());
         Visual2DInputRouter router;
         PointerInput pointer;
@@ -394,7 +404,7 @@ namespace
         pointer.leftButtonReleased = true;
         router.Process(canvas, pointer);
         Check(std::abs(state.SelectedAudioRange()->begin.count() / 1000.0 -
-                       (state.TimeMilliseconds() - state.audioWindow * 250)) <= .005 &&
+                       (state.TimeMilliseconds() - state.AudioWindow() * 250)) <= .005 &&
                   state.Document().Revision() == revision,
               "Selection must clamp outside drags and leave chart content and revision unchanged.");
     }
@@ -418,8 +428,8 @@ int main(int argc, char** argv)
         pattern.patternOffsetMilliseconds = -500;
         SkinSetSelection skin{assets};
         EditorWorkspace range(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
-        range.AddNote({0, {}}, 1);
-        range.AddNote({1, {}}, 2);
+        Accept(range.AddNote({0, {}}, 1));
+        Accept(range.AddNote({1, {}}, 2));
         Check(range.TimelineRangeMilliseconds() == std::pair{-500.0, 1500.0},
               "Timeline must include negative notes and the last note.");
 
@@ -616,14 +626,14 @@ int main(int argc, char** argv)
             Check(attack != music.frames.end(), "Requested timing song has no measurable attack.");
             const double onsetBucket = static_cast<double>(attack - music.frames.begin()) *
                                        music.secondsPerFrame * 1000;
-            state.SeekFirstNote();
+            Accept(state.SeekFirstNote());
             const double firstNote = state.TimeMilliseconds();
             Check(firstNote >= onsetBucket && firstNote < onsetBucket + music.secondsPerFrame * 1000,
                   "The first note must fall inside the editor waveform's first attack interval.");
             std::cout << "Canonical editor timing: first_note_ms=" << firstNote
                       << " waveform_attack_bucket_ms=" << onsetBucket
                       << " spectrum_frame_ms=" << music.secondsPerFrame * 1000 << '\n';
-            state.Seek(0);
+            Accept(state.Seek(0));
         }
         const auto musicDuration = state.Analysis().MusicDurationSeconds();
         if (!musicDuration)
@@ -632,28 +642,20 @@ int main(int argc, char** argv)
         const double lastNoteMs = state.Document().NoteTimeRange().second.count() / 1000.0;
         Check(std::abs(lastNoteMs - musicEndMs) > 1,
               "The real chart must have distinct music/note ends for X testing.");
-        state.SeekLastNote();
+        Accept(state.SeekLastNote());
         Check(state.TimeMilliseconds() == lastNoteMs, "First X must seek the real chart's last note.");
-        state.SeekLastNote();
+        Accept(state.SeekLastNote());
         Check(state.TimeMilliseconds() == musicEndMs, "Second X must seek the music end.");
-        state.SeekLastNote();
+        Accept(state.SeekLastNote());
         Check(state.TimeMilliseconds() == lastNoteMs, "Third X must return to the last note.");
         state.Analysis().Invalidate();
         Check(!state.Analysis().MusicDurationSeconds(), "Invalidated analysis must not provide a stale end position.");
-        bool pending = false;
-        try
-        {
-            state.SeekLastNote();
-        }
-        catch (const std::runtime_error &)
-        {
-            pending = true;
-        }
+        const bool pending = state.SeekLastNote().has_value();
         Check(pending && state.TimeMilliseconds() == lastNoteMs, "An unavailable end must not move the cursor.");
         state.UpdateAnalysis(); // Unchanged files can reuse their completed analysis.
-        state.SeekLastNote();
+        Accept(state.SeekLastNote());
         Check(state.TimeMilliseconds() == musicEndMs, "Retry must retain the second-X destination.");
-        state.Seek(0);
+        Accept(state.Seek(0));
         const auto [begin, end] = state.TimelineRangeMilliseconds();
         Check(end >= state.Analysis().Data().sounds.at("Music").durationSeconds * 1000,
               "Timeline must include the entire music file.");
@@ -680,7 +682,7 @@ int main(int argc, char** argv)
         Check(hasText(L"Compose") && hasText(L"Notes") && hasText(L"Scroll speed"),
               "Compose must stack the channel heads without the audio analysis tracks.");
         Check(!hasText(L"Waveform"), "Compose must stack the channel heads without the audio analysis tracks.");
-        state.Seek(state.Document().Notes().front().timing.count() / 1000.0 + 1000);
+        Accept(state.Seek(state.Document().Notes().front().timing.count() / 1000.0 + 1000));
         state.SelectTab(EditorTab::Audio);
         view.Build();
         visuals.Render({});
@@ -711,7 +713,7 @@ int main(int argc, char** argv)
         if (canvas == nullptr)
             throw std::runtime_error("Editor Canvas missing");
         const auto geometryBefore = SpectrumGeometry(canvas->Root());
-        state.Seek(state.TimeMilliseconds() + 16);
+        Accept(state.Seek(state.TimeMilliseconds() + 16));
         view.Build();
         const auto geometryAfter = SpectrumGeometry(canvas->Root());
         const auto reused = std::ranges::count_if(
@@ -739,8 +741,8 @@ int main(int argc, char** argv)
         waitDetails();
         const auto visibleColumns = static_cast<std::size_t>(std::ceil((1280.0F - 48) * 1.5F));
         const auto detailBands = static_cast<std::size_t>(std::ceil(trackUnit * 1.5F));
-        const double tileSeconds = state.audioWindow / visibleColumns * 128;
-        const double viewBegin = state.TimeMilliseconds() / 1000 - state.audioWindow * .25;
+        const double tileSeconds = state.AudioWindow() / visibleColumns * 128;
+        const double viewBegin = state.TimeMilliseconds() / 1000 - state.AudioWindow() * .25;
         const auto tileIndex = static_cast<std::int64_t>(std::floor(viewBegin / tileSeconds));
         const EditorSpectrumRequest detailRequest{0, {tileIndex * tileSeconds, tileSeconds,
             128, detailBands, 20, state.Analysis().Data().sounds.at("Music").maximumFrequencyHz}};
@@ -749,12 +751,11 @@ int main(int argc, char** argv)
               "The Client must display PCM spectrum tiles at physical pixel resolution.");
         Check(detail->levels.size() == 128 * detailBands,
               "The Client must display PCM spectrum tiles at physical pixel resolution.");
-        state.Seek(state.TimeMilliseconds() + 1);
+        Accept(state.Seek(state.TimeMilliseconds() + 1));
         view.Build();
         Check(state.Analysis().Spectrum(detailRequest) == detail,
               "A small seek must reuse the same completed PCM tile.");
-        const auto oldWindow = state.audioWindow;
-        state.audioWindow /= 2;
+        state.ZoomAudioIn();
         view.Build();
         const auto zoomed = SpectrumGeometry(canvas->Root());
         Check(std::ranges::none_of(zoomed,
@@ -765,7 +766,7 @@ int main(int argc, char** argv)
                                                                   { return PacketBatch(old) == PacketBatch(packet); });
                                    }),
               "Changing audio zoom must invalidate the cached tile resolution.");
-        state.audioWindow = oldWindow;
+        state.ZoomAudioOut();
         view.Build();
         Check(state.Analysis().Spectrum(detailRequest) == detail && !state.Analysis().SpectrumRunning(),
               "Returning to an earlier visible range must reuse its finished tiles without analysing again.");
@@ -781,8 +782,8 @@ int main(int argc, char** argv)
         Check(slider->IsVisible(), "Audio timeline slider hidden");
         InputState input;
         const auto navigationRevision = state.Document().Revision();
-        state.Seek(0);
-        state.SetDivision(4);
+        Accept(state.Seek(0));
+        Accept(state.SetDivision(4));
         InputStateTestAccess::Wheel(input, -1);
         Check(!view.Update({0, 0, 1, input, audio, {}}), "Audio wheel unexpectedly left the editor.");
         const auto nextTime = state.Document().Timeline().Compile({0, {1, 16}}).count() / 1000.0;
@@ -846,7 +847,7 @@ int main(int argc, char** argv)
         Check(state.PlaybackRate() == .25, "The − step must stop at quarter speed.");
         clickFrame(rateLeft + 30 + 31, rateY);
         Check(state.PlaybackRate() == 1.0, "Clicking the rate value must return to 1.00x.");
-        state.SetPlaybackRate(1);
+        Accept(state.SetPlaybackRate(1));
         // Channel heads: the caption beside the icon opens and closes the panel like the icon does.
         {
             namespace layout = editor_layout;
@@ -869,7 +870,7 @@ int main(int argc, char** argv)
             clickAt(layout::HeadButtonWidth + 8 + 15, layout::LaneTop + layout::LaneHeight - 28);
             Check(state.Panel() == EditorPanel::Notes && state.Score().realtimeZoom < zoom,
                   "The lane head's spacing − must keep its own click.");
-            state.SetRealtimeZoom(zoom);
+            Accept(state.SetRealtimeZoom(zoom));
             state.ClosePanel();
         }
         // The clock button beside a panel's position fields types in the Beat tick nearest the cursor.
@@ -887,7 +888,7 @@ int main(int argc, char** argv)
                 clickFrame(left.x + 640 + buttonOffset + 16, 360 - left.y + 10 + 16);
             };
             const auto seek = [&](MusicalPosition position) {
-                state.Seek(state.Document().Timeline().Compile(position).count() / 1000.0);
+                Accept(state.Seek(state.Document().Timeline().Compile(position).count() / 1000.0));
             };
             // Effect forms: measure and beat each give up 20px of their third, so the button starts 170.67px in.
             const float effectOffset = ((editor_layout::InspectorWidth - 40 - 16) / 3 - 20 + 8) * 2;
@@ -911,7 +912,7 @@ int main(int argc, char** argv)
             Check(state.timingForm.measure == "3" && state.timingForm.fraction == "1/4",
                   "The Timing panel's clock button must type the cursor's measure and beat.");
             state.ClosePanel();
-            state.Seek(0);
+            Accept(state.Seek(0));
         }
         // A hit-sound Volume Area: the Curve button cycles Linear → Exponential → Harmonic and wraps.
         // Its click runs after the frame that listed the curves, so it must not hold an iterator into it.
@@ -948,7 +949,7 @@ int main(int argc, char** argv)
             form.startFraction = "0/1";
             form.beginValue = "0.25";
             form.endValue = "1";
-            state.ApplyEffect();
+            Accept(state.ApplyEffect());
             const auto &commands = state.Document().Effects().commands;
             const auto volume = std::ranges::find_if(commands, [](const EffectCommand &command) {
                 return command.type == EffectCommandType::BusVolume && command.position == MusicalPosition{1, {}};
@@ -969,7 +970,7 @@ int main(int argc, char** argv)
             state.ClosePanel();
             state.SelectTool(0);
             const double noteMs = static_cast<double>(state.Document().Notes().front().timing.count()) / 1000.0;
-            state.Seek(noteMs + 5);
+            Accept(state.Seek(noteMs + 5));
             view.Build();
             // Judge line and lane centre of the 16:9 frame with no panel open, in window pixels.
             const int judgeX = static_cast<int>((184 + 152 * .62F) * 1.5F), laneY = static_cast<int>(236 * 1.5F);
@@ -983,13 +984,13 @@ int main(int argc, char** argv)
             Check(state.TimeMilliseconds() == noteMs + 5, "A single click on a note must not move the cursor.");
             press(10'000'000 + 1'000'000);
             Check(state.TimeMilliseconds() == noteMs, "A double-click on a note must move the cursor to it.");
-            state.Seek(noteMs + 5);
+            Accept(state.Seek(noteMs + 5));
             press(10'000'000 + 2'000'000);
             press(10'000'000 + 2'000'000 + 20'000'000);
             Check(state.TimeMilliseconds() == noteMs + 5, "Presses two seconds apart must not count as a double-click.");
             state.SelectNotes({});
             static_cast<void>(state.Mode().CancelInteraction());
-            state.Seek(0);
+            Accept(state.Seek(0));
             state.SelectTab(EditorTab::Audio);
             view.Build();
         }
@@ -1009,7 +1010,7 @@ int main(int argc, char** argv)
             };
             state.SelectNotes({});
             state.ClosePanel();
-            state.AddNote({7, {1, 8}}, 1);
+            Accept(state.AddNote({7, {1, 8}}, 1));
             Check(state.Document().Dirty(), "The alert fixture needs an unsaved edit.");
             bool left = false;
             for (int i = 0; i < 3 && !alertOpen(); ++i)
@@ -1062,8 +1063,8 @@ int main(int argc, char** argv)
         Check(visuals.CanvasCount() == 0, "Editor Canvas survived shutdown");
         state.SetRealtime(false);
         TestSpectrumTextures(state, meshes, textRendering, audio, texts, [&] {
-            const double seconds = state.audioWindow / visibleColumns * 128;
-            const double first = std::floor((state.TimeMilliseconds() / 1000 - state.audioWindow * .25) / seconds);
+            const double seconds = state.AudioWindow() / visibleColumns * 128;
+            const double first = std::floor((state.TimeMilliseconds() / 1000 - state.AudioWindow() * .25) / seconds);
             return state.Analysis().Spectrum({0, {first * seconds, seconds, 128, detailBands, 20,
                                                   state.Analysis().Data().sounds.at("Music").maximumFrequencyHz}});
         });

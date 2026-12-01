@@ -89,7 +89,7 @@ void EditorComposeTab::DrawLineBreakToggle()
     // --- starts a new score row at the cursor's measure; lit while that measure already starts one.
     const float middle = layout::BodyTop + layout::ToolRowHeight * .5F;
     Button({layout::LineBreakLeft, middle - 16, layout::LineBreakWidth, 32},
-           L"---  " + std::wstring(texts_.Get("Editor.lineBreak")), [](const EditorActionContext &context) { context.state.ToggleSystemBreak(); },
+           L"---  " + std::wstring(texts_.Get("Editor.lineBreak")), [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.ToggleSystemBreak()); },
            state_.HasSystemBreakAtCursor());
 }
 
@@ -120,7 +120,8 @@ void EditorComposeTab::DrawBeatControl()
                        return *rejected;
                    if (auto refused = EditorScoreState::CheckDivision(std::get<std::int64_t>(division)))
                        return refused;
-                   context.state.SetDivision(std::get<std::int64_t>(division));
+                   if (auto refused = context.state.SetDivision(std::get<std::int64_t>(division)))
+                       return std::move(refused->message);
                    return std::nullopt;
                },
                true, false);
@@ -196,7 +197,7 @@ void EditorComposeTab::StepSpacing(EditorWorkspace &state, int direction)
     }
     if (next == levels.end())
         return;
-    state.SetRealtimeZoom(*next);
+    state.ReportRefusal(state.SetRealtimeZoom(*next));
 }
 
 void EditorComposeTab::DrawRuler()
@@ -252,7 +253,7 @@ void EditorComposeTab::DrawRuler()
     }
     Control(ruler, [axis](const EditorActionContext &context) {
         if (const auto &pointer = context.view.LastPointer())
-            context.state.Seek(axis.TimeAt(pointer->x).count() / 1000.0);
+            context.state.ReportRefusal(context.state.Seek(axis.TimeAt(pointer->x).count() / 1000.0));
     });
 }
 
@@ -289,12 +290,11 @@ void EditorComposeTab::Wheel(int direction, std::optional<Point> point, bool con
     // Over the open panel the wheel scrolls its list; elsewhere Ctrl changes the realtime spacing.
     const bool overPanel = point && state_.Panel() && point->x >= frame_.width - layout::InspectorWidth;
     if (overPanel)
-        state_.listOffset = static_cast<std::size_t>(
-            std::max<std::int64_t>(0, static_cast<std::int64_t>(state_.listOffset) + direction));
+        state_.ScrollList(direction);
     else if (control && state_.Score().View() == ComposeView::Realtime)
         StepSpacing(state_, -direction);
     else
-        state_.Mode().ScrollScore(state_, direction);
+        state_.ReportRefusal(state_.Mode().ScrollScore(state_, direction));
 }
 
 bool EditorComposeTab::UpdatePointer(const InputState &input, Point point)
@@ -305,8 +305,8 @@ bool EditorComposeTab::UpdatePointer(const InputState &input, Point point)
     {
         if (state_.Mode().OpenToolMenu(point))
             state_.RequestRebuild();
-        else
-            state_.Mode().EditScore(state_, point, true);
+        else if (state_.ReportRefusal(state_.Mode().EditScore(state_, point, true)))
+            return true; // The refused erase was this press; nothing else takes it.
     }
     return false;
 }
@@ -320,7 +320,8 @@ void EditorComposeTab::Press(const InputState &input, Point point, bool doubleCl
         return;
     }
     if (!state_.Mode().BeginScoreSelection(state_, point))
-        state_.Mode().EditScore(state_, point, false);
+        if (state_.ReportRefusal(state_.Mode().EditScore(state_, point, false)))
+            return;
     if (doubleClick)
-        state_.Mode().ActivateScore(state_, point);
+        state_.ReportRefusal(state_.Mode().ActivateScore(state_, point));
 }
