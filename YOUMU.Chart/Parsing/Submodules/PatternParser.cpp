@@ -132,8 +132,14 @@ void ParseMetadataField(const std::string_view line, const std::string &section,
     }
     else if (key == "Base BPM")
     {
-        if (!ParseDouble(value, result.document.baseBpm) ||
-            !IsFinite(result.document.baseBpm))
+        // An invalid field still sets the tempo to the number it starts with ("-5x" reads as -5), so
+        // FinishPattern also reports a tempo that is not greater than zero.
+        const std::optional<DoublePrefix> bpm = ReadDoublePrefix(value);
+        if (bpm)
+        {
+            result.document.baseBpm = bpm->value;
+        }
+        if (!bpm || !bpm->wholeField || !IsFinite(result.document.baseBpm))
         {
             AddDiagnostic(result.diagnostics, sourcePath, lineNumber,
                           "Base BPM requires a finite numeric value.");
