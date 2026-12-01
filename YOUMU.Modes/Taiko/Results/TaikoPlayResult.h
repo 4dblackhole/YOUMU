@@ -61,6 +61,8 @@ class TaikoPlayResult final : public IPlayResult
                 {"Judgements.BAD", judgements[4]}, {"Judgements.OK", okCount},
                 {"Judgements.MISS", judgements[5]}, {"Judgements.POOR", poorCount}};
     }
+    // TaikoResultArchive's text (SaveTaikoResultDetail).
+    std::string SaveDetail() const override;
     PlayResultSummary summary;
     std::vector<TaikoNoteResult> notes;
     std::array<TaikoGroupResult, static_cast<std::size_t>(TaikoResultGroup::Count)> groups{};
