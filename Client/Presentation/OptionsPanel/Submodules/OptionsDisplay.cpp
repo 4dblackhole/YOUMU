@@ -124,12 +124,13 @@ void OptionsDisplay::RefreshControls()
 
 bool OptionsDisplay::ProcessAction(const Action &action)
 {
-    if (action.type == ActionType::Clicked)
+    if (action.Type() == ActionType::Clicked)
         return ProcessPositionAction(action);
-    if (action.type != ActionType::SelectionChanged)
+    const auto selected = action.SelectedIndex();
+    if (!selected)
         return false;
     if (action.source == skinCombo_->Id())
-        return SelectSkin(action.selectedIndex);
+        return SelectSkin(*selected);
     // The window and text choices end any number being typed first.
     const std::array choices{std::pair{resolutionCombo_, &OptionsDisplay::SelectResolution},
                              std::pair{windowModeCombo_, &OptionsDisplay::SelectWindowMode},
@@ -139,7 +140,7 @@ bool OptionsDisplay::ProcessAction(const Action &action)
         if (action.source == combo->Id())
         {
             context_.CancelKeyboardEdit();
-            (this->*select)(action.selectedIndex);
+            (this->*select)(*selected);
             return true;
         }
     return false;

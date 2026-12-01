@@ -315,7 +315,7 @@ void UiModal::Create(Visual2DCanvas &canvas, const SkinSetSelection &skin, Setup
     };
     Require<PointerReceiverComponent>(*primary_)
         .SetHandler([paintPrimary](Visual2DNode &, const PointerEvent &event, std::vector<Action> &) {
-            switch (event.type)
+            switch (event.Type())
             {
             case PointerEventType::Enter:
             case PointerEventType::Release:

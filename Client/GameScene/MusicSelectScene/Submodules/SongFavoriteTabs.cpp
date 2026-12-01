@@ -130,13 +130,13 @@ void SongFavoriteTabs::TrackScrollbar(const std::optional<Point> canvasPointer, 
 }
 std::optional<std::uint64_t> SongFavoriteTabs::ProcessAction(const Action &action)
 {
-    if (action.type == ActionType::Clicked)
+    if (action.Type() == ActionType::Clicked)
         for (const auto &tab : tabs_) if (action.source == tab.node) return tab.folder;
     return std::nullopt;
 }
 bool SongFavoriteTabs::IsManageAction(const Action &action) const noexcept
 {
-    return manage_ && action.type == ActionType::Clicked && action.source == manage_->Id();
+    return manage_ && action.Type() == ActionType::Clicked && action.source == manage_->Id();
 }
 bool SongFavoriteTabs::Scroll(Point position, float wheel)
 {

@@ -1,6 +1,7 @@
 #include <Windows.h>
 #include "YOUMUAssets.h"
 #include "TestAssets.h"
+#include "DrawPacketQueries.h"
 #include "GameFlow/GameplaySessionController.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayLoadingSettings.h"
 #include "GameScene/RhythmTestScene/Submodules/LoadingStartWait.h"
@@ -209,7 +210,7 @@ namespace
         static_cast<void>(menu.Update(input));
         const auto packets = canvas->BuildDrawList();
         Check(std::ranges::any_of(packets,
-                                  [](const auto &packet) { return packet.text && packet.text->value == L"Resume"; }),
+                                  [](const auto &packet) { return PacketText(packet) && PacketText(packet)->value == L"Resume"; }),
               "Pause menu must use the current language.");
         menu.Show(1280, 720, false, 12);
         const auto *waiting = Find(canvas->Root(), "Pause.Preparing");
