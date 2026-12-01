@@ -158,9 +158,12 @@ void MusicSelectScene::PollOsuImport()
 }
 void MusicSelectScene::ShowImportAlert(const char *messageKey, const std::string &detail)
 {
-    view_->ShowAlert({AlertKind::Error, std::wstring(texts_.Get("MusicSelect.importFailedTitle")),
-                      std::wstring(texts_.Get(messageKey)), DecodeDisplayText(detail),
-                      {{std::wstring(texts_.Get("Alert.ok")), true}}});
+    ShowErrorAlert("MusicSelect.importFailedTitle", messageKey, detail);
+}
+void MusicSelectScene::ShowErrorAlert(const char *titleKey, const char *messageKey, const std::string_view detail)
+{
+    view_->ShowAlert({AlertKind::Error, std::wstring(texts_.Get(titleKey)), std::wstring(texts_.Get(messageKey)),
+                      DecodeDisplayText(detail), {{std::wstring(texts_.Get("Alert.ok")), true}}});
 }
 void MusicSelectScene::ShowOsuScan(OsuImportScan scan)
 {
@@ -265,16 +268,8 @@ void MusicSelectScene::DeleteApproved()
     // The preview may hold the song's audio open; the list scans Songs again afterwards.
     library_.ReleaseAudio();
     CancelLaunches();
-    try
-    {
-        RecyclePaths(deletion->paths);
-    }
-    catch (const std::exception &error)
-    {
-        view_->ShowAlert({AlertKind::Error, std::wstring(texts_.Get("SongMenu.deleteFailedTitle")),
-                          std::wstring(texts_.Get("SongMenu.deleteFailedMessage")), DecodeDisplayText(error.what()),
-                          {{std::wstring(texts_.Get("Alert.ok")), true}}});
-    }
+    if (const auto problem = TryRecyclePaths(deletion->paths))
+        ShowErrorAlert("SongMenu.deleteFailedTitle", "SongMenu.deleteFailedMessage", *problem);
     RefreshCatalog();
 }
 void MusicSelectScene::OpenSongFolder()
@@ -282,16 +277,8 @@ void MusicSelectScene::OpenSongFolder()
     const auto folder = view_->TakeFolderToOpen();
     if (!folder)
         return;
-    try
-    {
-        OpenFolderInExplorer(*folder);
-    }
-    catch (const std::exception &error)
-    {
-        view_->ShowAlert({AlertKind::Error, std::wstring(texts_.Get("SongMenu.openFolderFailedTitle")),
-                          std::wstring(texts_.Get("SongMenu.openFolderFailedMessage")), DecodeDisplayText(error.what()),
-                          {{std::wstring(texts_.Get("Alert.ok")), true}}});
-    }
+    if (const auto problem = TryOpenFolderInExplorer(*folder))
+        ShowErrorAlert("SongMenu.openFolderFailedTitle", "SongMenu.openFolderFailedMessage", *problem);
 }
 void MusicSelectScene::Render(const RenderContext &)
 {
@@ -455,7 +442,7 @@ void MusicSelectScene::OpenRecord()
                              {
                                  const PhantomCore::BackgroundWork work("open record");
                                  record.detail = PlayRecordStore(database).LoadDetail(record.id);
-                                 return record.LoadResult(std::move(name));
+                                 return record.LoadKeptResult(std::move(name));
                              });
 }
 
@@ -471,9 +458,13 @@ bool MusicSelectScene::PollRecordOpen(SceneManager &scenes)
     }
     catch (const std::exception &error)
     {
-        view_->ShowAlert({AlertKind::Error, std::wstring(texts_.Get("Records.openFailedTitle")),
-                          std::wstring(texts_.Get("Records.openFailedMessage")), DecodeDisplayText(error.what()),
-                          {{std::wstring(texts_.Get("Alert.ok")), true}}});
+        // A damaged detail or a database that cannot be read.
+        ShowErrorAlert("Records.openFailedTitle", "Records.openFailedMessage", error.what());
+        return false;
+    }
+    if (!result)
+    {
+        ShowErrorAlert("Records.openFailedTitle", "Records.openFailedMessage", "This record keeps no result detail.");
         return false;
     }
     if (!request)

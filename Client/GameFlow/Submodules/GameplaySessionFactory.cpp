@@ -37,9 +37,10 @@ std::unique_ptr<PlaySession> GameplaySessionFactory::Create(const GameplayLaunch
     {
         return debugMode ? CreateLongNoteDebugSession() : CreateDemoSession();
     }
-    auto mode = CreatePlayGameMode(
-        request.mode,
-        {request.CompiledOffset(), request.inputKeys, request.playOptions});
+    const auto mode =
+        TryCreatePlayGameMode(request.mode, {request.CompiledOffset(), request.inputKeys, request.playOptions});
+    if (!mode)
+        throw std::invalid_argument("Unsupported game mode: " + request.mode);
     return TakeLoadedSession(mode->LoadSession(request.patternPath, request.effectPath));
 }
 
