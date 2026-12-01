@@ -46,6 +46,7 @@ class PlaySession final
     {
         return inputMapping_;
     }
+    // Throws std::invalid_argument for a key outside the Virtual-Key range (PhysicalKeySet).
     void SetInputMapping(std::map<PhysicalKey, NoteAction> mapping);
     void SetFreeInputCue(NoteAction action, AudioCueRequest cue);
     void SetEffects(std::vector<CompiledEffectCommand> effects);
@@ -121,15 +122,17 @@ class PlaySession final
     {
         RhythmTime time{};
         std::optional<RhythmInputEvent> input;
-        std::vector<PhysicalKey> heldKeys;
+        PhysicalKeySet heldKeys;
     };
     void ResetNoteState(bool resetHp = true) noexcept;
     void ApplyPhysicalInput(PhysicalKey key, InputEdge edge);
     void ResolveHeldActions(std::span<const PhysicalKey> keys);
+    void ResolveHeldActions(const PhysicalKeySet &keys);
+    [[nodiscard]] PhysicalKeySet HeldKeySet() const;
     void RefreshHeldActions();
     NoteProcessResult RouteLaneInput(const RhythmInputEvent &input);
     std::vector<JudgementStep> judgementHistory_;
-    std::vector<PhysicalKey> lastRecordedHeldKeys_;
+    PhysicalKeySet lastRecordedHeldKeys_;
     bool hpDisabled_{};
     void AccumulateAccuracy(const NoteProcessResult &result, bool keyPressed = false);
     void ResolveSoundOverrides(NoteProcessResult &result) const;
