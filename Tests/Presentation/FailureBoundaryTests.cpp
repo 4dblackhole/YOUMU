@@ -36,11 +36,10 @@ void Require(bool condition, const char *message)
 void TestNumericAllocationFailure()
 {
     const std::string number = "120." + std::string(64, '0');
-    double value{};
     bool accepted{};
     {
         FailAllocationsAfter failure{0};
-        accepted = ParseDouble(number, value);
+        accepted = ParseDouble(number).has_value();
     }
     Require(!accepted && deniedAllocations != 0,
             "Numeric allocation failure must return false from the noexcept parser.");
