@@ -94,65 +94,68 @@ namespace
 
 void TitlePlayerView::Create(Visual2DNode &board)
 {
-    CreateArtwork(board);
-    CreateInformation(board);
-    CreateControls(board);
+    Nodes nodes;
+    CreateArtwork(board, nodes);
+    CreateInformation(board, nodes);
+    CreateControls(board, nodes);
+    nodes_ = nodes;
     ApplySong();
 }
 
-void TitlePlayerView::CreateArtwork(Visual2DNode &board)
+void TitlePlayerView::CreateArtwork(Visual2DNode &board, Nodes &nodes)
 {
-    artworkBox_ = &CreatePanel(board, {}, "YOUMU.PlayerArtworkEmpty");
-    auto &box = RequireComponent<SpriteVisualComponent>(*artworkBox_);
+    nodes.artworkBox = &CreatePanel(board, {}, "YOUMU.PlayerArtworkEmpty");
+    auto &box = RequireComponent<SpriteVisualComponent>(*nodes.artworkBox);
     box.SetTint(EmptyArtwork);
     box.SetCornerRadius(0.0F);
-    artworkImage_ = &CreateSprite(board, {}, {}, "YOUMU.PlayerArtwork");
-    RequireComponent<SpriteVisualComponent>(*artworkImage_).SetTint(ui_colors::White);
-    artworkImage_->SetVisible(false);
-    artworkFrame_ = &CreateSprite(board, {}, {}, "YOUMU.PlayerArtworkFrame");
-    BindPart(*artworkFrame_, visuals_, "Player.ArtFrame", ui_colors::White);
-    for (auto *node : {artworkBox_, artworkImage_, artworkFrame_})
+    nodes.artworkImage = &CreateSprite(board, {}, {}, "YOUMU.PlayerArtwork");
+    RequireComponent<SpriteVisualComponent>(*nodes.artworkImage).SetTint(ui_colors::White);
+    nodes.artworkImage->SetVisible(false);
+    nodes.artworkFrame = &CreateSprite(board, {}, {}, "YOUMU.PlayerArtworkFrame");
+    BindPart(*nodes.artworkFrame, visuals_, "Player.ArtFrame", ui_colors::White);
+    for (auto *node : {nodes.artworkBox, nodes.artworkImage, nodes.artworkFrame})
         node->SetZIndex(10);
 }
 
-void TitlePlayerView::CreateInformation(Visual2DNode &board)
+void TitlePlayerView::CreateInformation(Visual2DNode &board, Nodes &nodes)
 {
-    musicIcon_ = &CreateSprite(board, {}, IconImage(visuals_, L"Icons.music"), "YOUMU.PlayerMusicIcon");
-    artistLabel_ = &CreateLabel(board, {}, L"", "YOUMU.PlayerArtist");
-    StyleLabel(*artistLabel_, ui_fonts::Text(), 15.0F, 700, ui_colors::theme::Caption);
-    titleLabel_ = &CreateLabel(board, {}, L"", "YOUMU.PlayerTitle");
-    StyleLabel(*titleLabel_, ui_fonts::Text(), 30.0F, 900, ui_colors::theme::Ink);
+    nodes.musicIcon = &CreateSprite(board, {}, IconImage(visuals_, L"Icons.music"), "YOUMU.PlayerMusicIcon");
+    nodes.artistLabel = &CreateLabel(board, {}, L"", "YOUMU.PlayerArtist");
+    StyleLabel(*nodes.artistLabel, ui_fonts::Text(), 15.0F, 700, ui_colors::theme::Caption);
+    nodes.titleLabel = &CreateLabel(board, {}, L"", "YOUMU.PlayerTitle");
+    StyleLabel(*nodes.titleLabel, ui_fonts::Text(), 30.0F, 900, ui_colors::theme::Ink);
     const auto number = ui_fonts::Number(700, false);
-    elapsedLabel_ = &CreateLabel(board, {}, L"", "YOUMU.PlayerElapsed");
-    StyleLabel(*elapsedLabel_, number.font, 15.0F, number.weight, ui_colors::theme::InkSoft);
-    lengthLabel_ = &CreateLabel(board, {}, L"", "YOUMU.PlayerLength");
-    StyleLabel(*lengthLabel_, number.font, 15.0F, number.weight, ui_colors::theme::InkSoft, TextAlignment::Trailing);
+    nodes.elapsedLabel = &CreateLabel(board, {}, L"", "YOUMU.PlayerElapsed");
+    StyleLabel(*nodes.elapsedLabel, number.font, 15.0F, number.weight, ui_colors::theme::InkSoft);
+    nodes.lengthLabel = &CreateLabel(board, {}, L"", "YOUMU.PlayerLength");
+    StyleLabel(*nodes.lengthLabel, number.font, 15.0F, number.weight, ui_colors::theme::InkSoft, TextAlignment::Trailing);
 
     // The bar is the click and drag target; fill and knob only show the position.
-    seekTrack_ = &CreateSprite(board, {}, {}, "YOUMU.PlayerSeek");
-    BindPart(*seekTrack_, visuals_, "Player.SeekTrack", SeekTrackFallback);
-    seekTrack_->AddComponent<RectangleCollider2DComponent>();
-    seekTrack_->AddComponent<PointerReceiverComponent>();
-    seekFill_ = &CreateSprite(board, {}, {}, "YOUMU.PlayerSeekFill");
-    BindPart(*seekFill_, visuals_, "Player.SeekFill", ui_colors::theme::Brand);
-    seekKnob_ = &CreateSprite(board, {}, {}, "YOUMU.PlayerSeekKnob");
-    BindPart(*seekKnob_, visuals_, "Player.SeekKnob", ui_colors::theme::Ink);
-    for (auto *node : {musicIcon_, artistLabel_, titleLabel_, elapsedLabel_, lengthLabel_, seekTrack_})
+    nodes.seekTrack = &CreateSprite(board, {}, {}, "YOUMU.PlayerSeek");
+    BindPart(*nodes.seekTrack, visuals_, "Player.SeekTrack", SeekTrackFallback);
+    nodes.seekTrack->AddComponent<RectangleCollider2DComponent>();
+    nodes.seekTrack->AddComponent<PointerReceiverComponent>();
+    nodes.seekFill = &CreateSprite(board, {}, {}, "YOUMU.PlayerSeekFill");
+    BindPart(*nodes.seekFill, visuals_, "Player.SeekFill", ui_colors::theme::Brand);
+    nodes.seekKnob = &CreateSprite(board, {}, {}, "YOUMU.PlayerSeekKnob");
+    BindPart(*nodes.seekKnob, visuals_, "Player.SeekKnob", ui_colors::theme::Ink);
+    for (auto *node :
+         {nodes.musicIcon, nodes.artistLabel, nodes.titleLabel, nodes.elapsedLabel, nodes.lengthLabel, nodes.seekTrack})
         node->SetZIndex(10);
-    seekFill_->SetZIndex(11);
-    seekKnob_->SetZIndex(12);
+    nodes.seekFill->SetZIndex(11);
+    nodes.seekKnob->SetZIndex(12);
 }
 
-void TitlePlayerView::CreateControls(Visual2DNode &board)
+void TitlePlayerView::CreateControls(Visual2DNode &board, Nodes &nodes)
 {
-    playImage_ = IconImage(visuals_, L"Icons.play");
-    pauseImage_ = IconImage(visuals_, L"Icons.pause");
+    nodes.playImage = IconImage(visuals_, L"Icons.play");
+    nodes.pauseImage = IconImage(visuals_, L"Icons.pause");
 
-    playButton_ = &CreateButton(board, {}, L"", "YOUMU.PlayerPlay");
-    BindPart(*playButton_, visuals_, "Player.PlayButton", ui_colors::theme::Brand);
-    playIcon_ = &CreateSprite(*playButton_, {(PlayBounds.width - PlayIconSize) * 0.5F, (PlayBounds.height - PlayIconSize) * 0.5F,
+    nodes.playButton = &CreateButton(board, {}, L"", "YOUMU.PlayerPlay");
+    BindPart(*nodes.playButton, visuals_, "Player.PlayButton", ui_colors::theme::Brand);
+    nodes.playIcon = &CreateSprite(*nodes.playButton, {(PlayBounds.width - PlayIconSize) * 0.5F, (PlayBounds.height - PlayIconSize) * 0.5F,
                                              PlayIconSize, PlayIconSize},
-                              playImage_, "Icon");
+                              nodes.playImage, "Icon");
 
     // Stop and next are bare icons that light up on hover, as in the mockup.
     const auto iconButton = [this, &board](const char *name) -> Visual2DNode & {
@@ -165,41 +168,41 @@ void TitlePlayerView::CreateControls(Visual2DNode &board)
         RequireComponent<SpriteVisualComponent>(button).SetCornerRadius(2.0F);
         return button;
     };
-    stopButton_ = &iconButton("YOUMU.PlayerStop");
+    nodes.stopButton = &iconButton("YOUMU.PlayerStop");
     // The skin has no stop icon; a filled square reads as stop next to the line icons.
-    stopIcon_ = &CreatePanel(*stopButton_, {(StopBounds.width - StopGlyphSize) * 0.5F, (StopBounds.height - StopGlyphSize) * 0.5F,
+    nodes.stopIcon = &CreatePanel(*nodes.stopButton, {(StopBounds.width - StopGlyphSize) * 0.5F, (StopBounds.height - StopGlyphSize) * 0.5F,
                                             StopGlyphSize, StopGlyphSize},
                              "Icon");
-    RequireComponent<SpriteVisualComponent>(*stopIcon_).SetCornerRadius(1.0F);
-    nextButton_ = &iconButton("YOUMU.PlayerNext");
-    nextIcon_ = &CreateSprite(*nextButton_, {(NextBounds.width - ButtonIconSize) * 0.5F, (NextBounds.height - ButtonIconSize) * 0.5F,
+    RequireComponent<SpriteVisualComponent>(*nodes.stopIcon).SetCornerRadius(1.0F);
+    nodes.nextButton = &iconButton("YOUMU.PlayerNext");
+    nodes.nextIcon = &CreateSprite(*nodes.nextButton, {(NextBounds.width - ButtonIconSize) * 0.5F, (NextBounds.height - ButtonIconSize) * 0.5F,
                                              ButtonIconSize, ButtonIconSize},
                               IconImage(visuals_, L"Icons.next"), "Icon");
-    for (auto *node : {playButton_, stopButton_, nextButton_})
+    for (auto *node : {nodes.playButton, nodes.stopButton, nodes.nextButton})
         node->SetZIndex(10);
 }
 
 void TitlePlayerView::Layout(const Size board)
 {
-    if (artworkBox_ == nullptr)
+    if (!nodes_)
         return;
     boardHeight_ = board.height;
     originX_ = (board.width - ReferenceSize.width) * 0.5F;
     const auto place = [this](Visual2DNode &node, const Rect bounds) {
         node.SetBounds(TopLeft({bounds.x + originX_, bounds.y, bounds.width, bounds.height}, boardHeight_));
     };
-    place(*artworkBox_, ArtworkBounds);
-    place(*artworkImage_, ArtworkBounds);
-    place(*artworkFrame_, ArtworkFrameBounds);
-    place(*musicIcon_, MusicIconBounds);
-    place(*artistLabel_, ArtistBounds);
-    place(*titleLabel_, TitleBounds);
-    place(*elapsedLabel_, ElapsedBounds);
-    place(*lengthLabel_, LengthBounds);
-    place(*seekTrack_, SeekBounds);
-    place(*playButton_, PlayBounds);
-    place(*stopButton_, StopBounds);
-    place(*nextButton_, NextBounds);
+    place(*nodes_->artworkBox, ArtworkBounds);
+    place(*nodes_->artworkImage, ArtworkBounds);
+    place(*nodes_->artworkFrame, ArtworkFrameBounds);
+    place(*nodes_->musicIcon, MusicIconBounds);
+    place(*nodes_->artistLabel, ArtistBounds);
+    place(*nodes_->titleLabel, TitleBounds);
+    place(*nodes_->elapsedLabel, ElapsedBounds);
+    place(*nodes_->lengthLabel, LengthBounds);
+    place(*nodes_->seekTrack, SeekBounds);
+    place(*nodes_->playButton, PlayBounds);
+    place(*nodes_->stopButton, StopBounds);
+    place(*nodes_->nextButton, NextBounds);
     LayoutArtworkImage();
     ApplyProgress();
 }
@@ -217,27 +220,27 @@ void TitlePlayerView::SetDisplay(const TitlePlayerDisplay &display)
     // Song select releases backgrounds it no longer keeps; a released album art registers again.
     if (artworkChanged || songChanged || ArtworkReleased())
         ApplyArtwork(display_.song ? display_.song->artwork : std::filesystem::path{});
-    if ((playingChanged || songChanged) && playIcon_ != nullptr)
-        RequireComponent<SpriteVisualComponent>(*playIcon_).SetImage(display_.playback.playing ? pauseImage_ : playImage_);
+    if ((playingChanged || songChanged) && nodes_)
+        RequireComponent<SpriteVisualComponent>(*nodes_->playIcon).SetImage(display_.playback.playing ? nodes_->pauseImage : nodes_->playImage);
     ApplyProgress();
 }
 
 void TitlePlayerView::ApplySong()
 {
-    if (titleLabel_ == nullptr)
+    if (!nodes_)
         return;
     // Without a song the art is an empty box, the text is blank and the controls are off.
     const bool enabled = display_.song.has_value();
-    SetCaption(*titleLabel_, enabled ? display_.song->title : std::wstring{});
-    SetCaption(*artistLabel_, enabled ? display_.song->artist : std::wstring{});
-    musicIcon_->SetVisible(enabled);
-    RequireComponent<SpriteVisualComponent>(*musicIcon_).SetTint(ui_colors::sky::Accent);
-    for (auto *node : {playButton_, stopButton_, nextButton_, seekTrack_})
+    SetCaption(*nodes_->titleLabel, enabled ? display_.song->title : std::wstring{});
+    SetCaption(*nodes_->artistLabel, enabled ? display_.song->artist : std::wstring{});
+    nodes_->musicIcon->SetVisible(enabled);
+    RequireComponent<SpriteVisualComponent>(*nodes_->musicIcon).SetTint(ui_colors::sky::Accent);
+    for (auto *node : {nodes_->playButton, nodes_->stopButton, nodes_->nextButton, nodes_->seekTrack})
         node->SetEnabled(enabled);
-    SetIconAlpha(*playIcon_, ui_colors::White, enabled);
-    SetIconAlpha(*stopIcon_, ui_colors::theme::InkSoft, enabled);
-    SetIconAlpha(*nextIcon_, ui_colors::theme::InkSoft, enabled);
-    RequireComponent<SpriteVisualComponent>(*playIcon_).SetImage(display_.playback.playing ? pauseImage_ : playImage_);
+    SetIconAlpha(*nodes_->playIcon, ui_colors::White, enabled);
+    SetIconAlpha(*nodes_->stopIcon, ui_colors::theme::InkSoft, enabled);
+    SetIconAlpha(*nodes_->nextIcon, ui_colors::theme::InkSoft, enabled);
+    RequireComponent<SpriteVisualComponent>(*nodes_->playIcon).SetImage(display_.playback.playing ? nodes_->pauseImage : nodes_->playImage);
 }
 
 bool TitlePlayerView::ArtworkReleased() const noexcept
@@ -247,7 +250,7 @@ bool TitlePlayerView::ArtworkReleased() const noexcept
 
 void TitlePlayerView::ApplyArtwork(const std::filesystem::path &path)
 {
-    if (artworkImage_ == nullptr)
+    if (!nodes_)
         return;
     const bool released = ArtworkReleased();
     if (path == artworkPath_ && !released)
@@ -259,9 +262,9 @@ void TitlePlayerView::ApplyArtwork(const std::filesystem::path &path)
     artworkPath_ = path;
     artworkHandle_ = {};
     artworkImageSize_ = {};
-    auto &sprite = RequireComponent<SpriteVisualComponent>(*artworkImage_);
+    auto &sprite = RequireComponent<SpriteVisualComponent>(*nodes_->artworkImage);
     sprite.SetImage({});
-    artworkImage_->SetVisible(false);
+    nodes_->artworkImage->SetVisible(false);
     if (path.empty())
         return;
     try
@@ -274,7 +277,7 @@ void TitlePlayerView::ApplyArtwork(const std::filesystem::path &path)
         artworkHandle_ = image;
         sprite.SetImage(image);
         LayoutArtworkImage();
-        artworkImage_->SetVisible(true);
+        nodes_->artworkImage->SetVisible(true);
     }
     catch (const std::exception &)
     {
@@ -284,20 +287,20 @@ void TitlePlayerView::ApplyArtwork(const std::filesystem::path &path)
 
 void TitlePlayerView::LayoutArtworkImage()
 {
-    if (artworkImage_ == nullptr || artworkImageSize_.width <= 0 || artworkImageSize_.height <= 0)
+    if (!nodes_ || artworkImageSize_.width <= 0 || artworkImageSize_.height <= 0)
         return;
     // Cover the square from the middle of the chart background, like the song select jacket.
     const auto scale = std::max(ArtworkBounds.width / artworkImageSize_.width,
                                 ArtworkBounds.height / artworkImageSize_.height);
     const Float2 uvScale{ArtworkBounds.width / (artworkImageSize_.width * scale),
                          ArtworkBounds.height / (artworkImageSize_.height * scale)};
-    RequireComponent<SpriteVisualComponent>(*artworkImage_).SetUvTransform(
+    RequireComponent<SpriteVisualComponent>(*nodes_->artworkImage).SetUvTransform(
         uvScale, {(1 - uvScale.x) * .5F, (1 - uvScale.y) * .5F});
 }
 
 void TitlePlayerView::ApplyProgress()
 {
-    if (seekFill_ == nullptr)
+    if (!nodes_)
         return;
     const bool hasSong = display_.song.has_value();
     const auto duration = hasSong ? display_.playback.durationMicroseconds.value_or(0) : 0;
@@ -308,15 +311,15 @@ void TitlePlayerView::ApplyProgress()
                                      : 0.0F;
     const float fillWidth = SeekBounds.width * ratio;
     const float left = SeekBounds.x + originX_;
-    seekFill_->SetVisible(fillWidth > 0.0F);
+    nodes_->seekFill->SetVisible(fillWidth > 0.0F);
     if (fillWidth > 0.0F)
     {
         // The fill shows the part of its image that has played, cropped from the left.
-        seekFill_->SetBounds(TopLeft({left, SeekBounds.y + SeekFillTop, fillWidth, SeekFillHeight}, boardHeight_));
-        RequireComponent<SpriteVisualComponent>(*seekFill_).SetUvTransform({ratio, 1.0F}, {0.0F, 0.0F});
+        nodes_->seekFill->SetBounds(TopLeft({left, SeekBounds.y + SeekFillTop, fillWidth, SeekFillHeight}, boardHeight_));
+        RequireComponent<SpriteVisualComponent>(*nodes_->seekFill).SetUvTransform({ratio, 1.0F}, {0.0F, 0.0F});
     }
-    seekKnob_->SetVisible(hasSong && duration > 0);
-    seekKnob_->SetBounds(TopLeft({left + fillWidth - SeekKnobSize.width * 0.5F, SeekBounds.y + SeekKnobTop,
+    nodes_->seekKnob->SetVisible(hasSong && duration > 0);
+    nodes_->seekKnob->SetBounds(TopLeft({left + fillWidth - SeekKnobSize.width * 0.5F, SeekBounds.y + SeekKnobTop,
                                   SeekKnobSize.width, SeekKnobSize.height},
                                  boardHeight_));
 
@@ -327,24 +330,24 @@ void TitlePlayerView::ApplyProgress()
     if (elapsed != elapsedText_)
     {
         elapsedText_ = std::move(elapsed);
-        RequireComponent<TextVisualComponent>(*elapsedLabel_).SetText(elapsedText_);
+        RequireComponent<TextVisualComponent>(*nodes_->elapsedLabel).SetText(elapsedText_);
     }
     if (length != lengthText_)
     {
         lengthText_ = std::move(length);
-        RequireComponent<TextVisualComponent>(*lengthLabel_).SetText(lengthText_);
+        RequireComponent<TextVisualComponent>(*nodes_->lengthLabel).SetText(lengthText_);
     }
 }
 
 std::optional<TitlePlayerRequest> TitlePlayerView::ProcessAction(const Action &action) const
 {
-    if (action.type != ActionType::Clicked || !display_.song || playButton_ == nullptr)
+    if (action.type != ActionType::Clicked || !display_.song || !nodes_)
         return std::nullopt;
-    if (action.source == playButton_->Id())
+    if (action.source == nodes_->playButton->Id())
         return TitlePlayerRequest{TitlePlayerAction::TogglePlay};
-    if (action.source == stopButton_->Id())
+    if (action.source == nodes_->stopButton->Id())
         return TitlePlayerRequest{TitlePlayerAction::Stop};
-    if (action.source == nextButton_->Id())
+    if (action.source == nodes_->nextButton->Id())
         return TitlePlayerRequest{TitlePlayerAction::Next};
     return std::nullopt;
 }
@@ -354,12 +357,12 @@ std::optional<TitlePlayerRequest> TitlePlayerView::ProcessSeekPointer(const Inpu
                                                                       const NodeId hovered)
 {
     const bool seekable = display_.song && display_.playback.durationMicroseconds.value_or(0) > 0;
-    if (!seekable || seekTrack_ == nullptr)
+    if (!seekable || !nodes_)
     {
         CancelSeek();
         return std::nullopt;
     }
-    const bool pressedOnBar = input.WasMouseButtonPressed(MouseButton::Left) && hovered == seekTrack_->Id();
+    const bool pressedOnBar = input.WasMouseButtonPressed(MouseButton::Left) && hovered == nodes_->seekTrack->Id();
     if (pressedOnBar && canvasPointer)
         seekDrag_ = SeekRatioAt(*canvasPointer);
     if (!seekDrag_)
@@ -383,7 +386,7 @@ void TitlePlayerView::CancelSeek() noexcept
 
 float TitlePlayerView::SeekRatioAt(const Point canvasPointer) const
 {
-    const Rect bar = seekTrack_->BoundsInCanvas();
+    const Rect bar = nodes_->seekTrack->BoundsInCanvas();
     if (bar.width <= 0.0F)
         return 0.0F;
     return std::clamp((canvasPointer.x - bar.x) / bar.width, 0.0F, 1.0F);
@@ -397,9 +400,5 @@ void TitlePlayerView::Reset() noexcept
     elapsedText_.clear();
     lengthText_.clear();
     display_ = {};
-    artworkBox_ = artworkImage_ = artworkFrame_ = musicIcon_ = nullptr;
-    artistLabel_ = titleLabel_ = elapsedLabel_ = lengthLabel_ = nullptr;
-    seekTrack_ = seekFill_ = seekKnob_ = nullptr;
-    playButton_ = playIcon_ = stopButton_ = stopIcon_ = nextButton_ = nextIcon_ = nullptr;
-    playImage_ = pauseImage_ = {};
+    nodes_.reset();
 }
