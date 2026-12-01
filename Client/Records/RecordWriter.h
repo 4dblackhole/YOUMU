@@ -1,0 +1,48 @@
+#pragma once
+#include "Records/PlayRecordStore.h"
+#include <atomic>
+#include <filesystem>
+#include <memory>
+#include <string>
+
+// How one queued record save ended. The writer fills it on its thread; the Scene that queued the save reads it.
+class RecordSave final
+{
+  public:
+    // True once the save has ended, whether it kept the record or not.
+    [[nodiscard]] bool Finished() const noexcept
+    {
+        return finished_.load(std::memory_order_acquire);
+    }
+    // Why the save failed; empty when it kept the record. Read only after Finished.
+    [[nodiscard]] const std::string &Error() const noexcept
+    {
+        return error_;
+    }
+
+  private:
+    friend class RecordWriter;
+    std::string error_;
+    std::atomic<bool> finished_{};
+};
+
+// Saves play records on one worker thread, so leaving the result screen never waits for SQLite. The game client
+// (YOUMUGame) owns one for the process as a value member and lends it to each result Scene, which is destroyed
+// before it. A record is never dropped: destruction takes no new saves, finishes every queued one and then joins.
+// That wait is bounded by the store's busy timeout per queued save.
+class RecordWriter final
+{
+  public:
+    RecordWriter();
+    ~RecordWriter();
+    RecordWriter(const RecordWriter &) = delete;
+    RecordWriter &operator=(const RecordWriter &) = delete;
+
+    // Queues one save into database. The caller may keep the returned status to show the outcome; dropping it does
+    // not cancel the save. A failed save is also logged as a failed background work piece named "save record".
+    [[nodiscard]] std::shared_ptr<const RecordSave> Enqueue(std::filesystem::path database, PlayRecord record);
+
+  private:
+    struct State;
+    std::unique_ptr<State> state_;
+};
