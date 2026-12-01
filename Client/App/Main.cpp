@@ -31,6 +31,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 
 using namespace PhantomCore;
 
@@ -185,19 +186,16 @@ namespace
 
     // Dump files go to crashDirectory: <game>/Data/Crash, or under --log-dir. Without them the game runs on, like
     // it runs without a log.
-    void StartCrashDumps(std::optional<CrashDumpService> &dumps, CrashDumpLog &dumpLog, GameDiagnostics &diagnostics,
-                         const std::filesystem::path &crashDirectory)
+    void UseCrashDumps(std::variant<CrashDumpService, std::string> &dumps, GameDiagnostics &diagnostics,
+                       const std::filesystem::path &crashDirectory)
     {
-        try
+        if (const std::string *const failure = std::get_if<std::string>(&dumps))
         {
-            dumps.emplace(crashDirectory, L"youmu", KeptCrashDumps, &dumpLog);
-            diagnostics.UseDumps(&*dumps);
-            diagnostics.UseGpuDumpDirectory(crashDirectory);
+            game_log::Write("crash dumps are off: " + *failure);
+            return;
         }
-        catch (const std::exception &error)
-        {
-            game_log::Write(std::string("crash dumps are off: ") + error.what());
-        }
+        diagnostics.UseDumps(&std::get<CrashDumpService>(dumps));
+        diagnostics.UseGpuDumpDirectory(crashDirectory);
     }
 }
 
@@ -243,10 +241,12 @@ int WINAPI wWinMain(
     // From here a crash leaves a dump file. The service tells dumpLog, and the diagnostics ask the service for
     // the dump of a stalled loop: it is declared after both, so it goes first.
     CrashDumpLog dumpLog(diagnostics->Recent());
-    std::optional<CrashDumpService> dumps;
-    StartCrashDumps(dumps, dumpLog, *diagnostics,
-                    launch.logDirectory.empty() ? GameCrashDirectory(assets->ExecutableDirectory())
-                                                : launch.logDirectory / L"Crash");
+    const std::filesystem::path crashDirectory = launch.logDirectory.empty()
+                                                     ? GameCrashDirectory(assets->ExecutableDirectory())
+                                                     : launch.logDirectory / L"Crash";
+    std::variant<CrashDumpService, std::string> dumps =
+        CrashDumpService::Start(crashDirectory, L"youmu", KeptCrashDumps, &dumpLog);
+    UseCrashDumps(dumps, *diagnostics, crashDirectory);
 
     // Specialized hidden routes exercise catalog widgets and layered Taiko
     // assets without changing the normal executable's Logo entry point.
