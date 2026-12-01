@@ -217,7 +217,7 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
                                                     layout::DifficultyHeight},
                                            std::wstring(text.noDifficulties), 14.0F, 700, PureWhite,
                                            "NoDifficulties", TextAlignment::Leading, false));
-        const auto visiblePatterns = selection_.VisiblePatternIndices(row.catalogIndex);
+        const auto visiblePatterns = selection_.VisiblePatterns(row.catalogIndex);
         for (std::size_t patternRow = 0; patternRow < visiblePatterns.size(); ++patternRow)
         {
             const auto index = visiblePatterns[patternRow];

@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <numeric>
 #include <ranges>
 
 using namespace song_select;
@@ -100,13 +99,13 @@ void SongSelectionState::RestoreFocus(const std::optional<std::size_t> previousC
         }
     }
     const auto patterns = focusedSongPosition_ < visibleSongIndices_.size()
-        ? VisiblePatternIndices(visibleSongIndices_[focusedSongPosition_]) : std::vector<std::size_t>{};
+        ? VisiblePatterns(visibleSongIndices_[focusedSongPosition_]) : VisiblePatternList::All(0);
     // The same song keeps its difficulty (coming back from a play focuses the chart that was played);
     // otherwise the first visible difficulty is selected.
     const bool sameSong = previousCatalogIndex.has_value() &&
                           focusedSongPosition_ < visibleSongIndices_.size() &&
                           visibleSongIndices_[focusedSongPosition_] == *previousCatalogIndex;
-    const bool keepsPattern = sameSong && std::ranges::find(patterns, previousPatternIndex) != patterns.end();
+    const bool keepsPattern = sameSong && patterns.PositionOf(previousPatternIndex).has_value();
     selectedPatternIndex_ = keepsPattern ? previousPatternIndex : (patterns.empty() ? 0 : patterns.front());
 }
 
@@ -128,9 +127,8 @@ void SongSelectionState::MoveDifficultyFocus(const int delta)
     {
         return;
     }
-    const auto patterns = VisiblePatternIndices(visibleSongIndices_[focusedSongPosition_]);
-    const auto found = std::ranges::find(patterns, selectedPatternIndex_);
-    const auto position = found == patterns.end() ? 0 : static_cast<std::size_t>(found - patterns.begin());
+    const auto patterns = VisiblePatterns(visibleSongIndices_[focusedSongPosition_]);
+    const auto position = patterns.PositionOf(selectedPatternIndex_).value_or(0);
     if (delta < 0)
     {
         if (!patterns.empty() && position > 0)
@@ -142,7 +140,7 @@ void SongSelectionState::MoveDifficultyFocus(const int delta)
         {
             // Moving up from a song's first difficulty lands on the previous song's last one.
             SelectVisibleSong(focusedSongPosition_ - 1);
-            const auto previous = VisiblePatternIndices(visibleSongIndices_[focusedSongPosition_]);
+            const auto previous = VisiblePatterns(visibleSongIndices_[focusedSongPosition_]);
             if (!previous.empty())
             {
                 SelectPattern(previous.back());
@@ -168,7 +166,7 @@ void SongSelectionState::SelectVisibleSong(const std::size_t visiblePosition)
         return;
     }
     focusedSongPosition_ = visiblePosition;
-    const auto patterns = VisiblePatternIndices(visibleSongIndices_[focusedSongPosition_]);
+    const auto patterns = VisiblePatterns(visibleSongIndices_[focusedSongPosition_]);
     selectedPatternIndex_ = patterns.empty() ? 0 : patterns.front();
     ClearLaunchError();
 }
@@ -180,11 +178,8 @@ void SongSelectionState::SelectPattern(std::size_t index)
     const auto &patterns = catalog_.songs[visibleSongIndices_[focusedSongPosition_]].patterns;
     if (index >= patterns.size())
         return;
-    if (patternsFiltered_)
-    {
-        const auto visible = VisiblePatternIndices(visibleSongIndices_[focusedSongPosition_]);
-        if (std::ranges::find(visible, index) == visible.end()) return;
-    }
+    if (!VisiblePatterns(visibleSongIndices_[focusedSongPosition_]).PositionOf(index))
+        return;
     selectedPatternIndex_ = index;
     ClearLaunchError();
 }
@@ -201,18 +196,23 @@ void SongSelectionState::ClampSelection() noexcept
 
 std::size_t SongSelectionState::VisiblePatternCount(std::size_t catalogIndex) const noexcept
 {
-    if (catalogIndex >= catalog_.songs.size()) return 0;
-    if (!patternsFiltered_) return catalog_.songs[catalogIndex].patterns.size();
-    return catalogIndex < filteredPatterns_.size() ? filteredPatterns_[catalogIndex].size() : 0;
+    return VisiblePatterns(catalogIndex).size();
+}
+
+VisiblePatternList SongSelectionState::VisiblePatterns(std::size_t catalogIndex) const noexcept
+{
+    if (catalogIndex >= catalog_.songs.size()) return VisiblePatternList::All(0);
+    if (!patternsFiltered_) return VisiblePatternList::All(catalog_.songs[catalogIndex].patterns.size());
+    if (catalogIndex >= filteredPatterns_.size()) return VisiblePatternList::Filtered({});
+    return VisiblePatternList::Filtered(filteredPatterns_[catalogIndex]);
 }
 
 std::vector<std::size_t> SongSelectionState::VisiblePatternIndices(std::size_t catalogIndex) const
 {
-    if (catalogIndex >= catalog_.songs.size()) return {};
-    if (patternsFiltered_)
-        return catalogIndex < filteredPatterns_.size() ? filteredPatterns_[catalogIndex] : std::vector<std::size_t>{};
-    std::vector<std::size_t> indices(catalog_.songs[catalogIndex].patterns.size());
-    std::iota(indices.begin(), indices.end(), std::size_t{0});
+    const auto visible = VisiblePatterns(catalogIndex);
+    std::vector<std::size_t> indices(visible.size());
+    for (std::size_t position = 0; position < indices.size(); ++position)
+        indices[position] = visible[position];
     return indices;
 }
 
@@ -244,12 +244,12 @@ void SongSelectionState::RestoreSelection(const SelectionPaths& paths)
         const auto& song = catalog_.songs[visibleSongIndices_[position]];
         if (song.metadataPath != paths.first) continue;
         focusedSongPosition_ = position;
-        const auto visiblePatterns = VisiblePatternIndices(visibleSongIndices_[position]);
+        const auto visiblePatterns = VisiblePatterns(visibleSongIndices_[position]);
         selectedPatternIndex_ = visiblePatterns.empty() ? 0 : visiblePatterns.front();
-        for (const auto index : VisiblePatternIndices(visibleSongIndices_[position]))
-            if (song.patterns[index].patternPath == paths.second)
+        for (std::size_t row = 0; row < visiblePatterns.size(); ++row)
+            if (song.patterns[visiblePatterns[row]].patternPath == paths.second)
             {
-                selectedPatternIndex_ = index;
+                selectedPatternIndex_ = visiblePatterns[row];
                 break;
             }
         break;
