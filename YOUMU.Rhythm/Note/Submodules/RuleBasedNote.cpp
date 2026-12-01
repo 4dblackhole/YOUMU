@@ -23,7 +23,7 @@ RuleBasedNote::RuleBasedNote(const NoteId id, const RhythmTime timing,
     if (accuracy_.target.kind == NoteAccuracyKind::TimingHits ||
         accuracy_.target.kind == NoteAccuracyKind::Hold)
     {
-        accuracy_.hitScoreRates.resize(accuracy_.target.hits);
+        accuracy_.hitScoreRates.Resize(accuracy_.target.hits);
     }
 }
 

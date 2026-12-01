@@ -25,6 +25,22 @@ void NoteProcessResult::Append(NoteProcessResult other)
     AppendMoved(finalizedAccuracies, other.finalizedAccuracies);
 }
 
+HitScoreRates::HitScoreRates(const std::span<const double> rates)
+{
+    Resize(rates.size());
+    std::ranges::copy(rates, rates_.begin());
+}
+
+void HitScoreRates::Resize(const std::size_t count)
+{
+    if (count > MaximumHits)
+        throw std::invalid_argument("A note takes at most eight timing hits.");
+    if (count > count_)
+        std::fill(rates_.begin() + static_cast<std::ptrdiff_t>(count_),
+                  rates_.begin() + static_cast<std::ptrdiff_t>(count), 0.0);
+    count_ = count;
+}
+
 AccuracyScore NoteAccuracy::Score() const noexcept
 {
     const auto ratio = [](std::size_t accepted, std::size_t required) {

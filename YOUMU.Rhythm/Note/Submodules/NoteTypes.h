@@ -3,8 +3,11 @@
 #include "Common/RhythmTypes.h"
 #include "Judgement/AccuracyRange.h"
 #include "Judgement/AccuracyScore.h"
+#include <array>
 #include <cstddef>
+#include <initializer_list>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -133,12 +136,39 @@ struct NoteAccuracyTarget
     std::size_t ticks{};
 };
 
+// The timing score of each hit of a note, in hit order. A note takes at most MaximumHits timing hits (a big or
+// purple note takes two), so the rates live inline and copying a finished note's accuracy does not allocate.
+class HitScoreRates final
+{
+  public:
+    static constexpr std::size_t MaximumHits = 8;
+    HitScoreRates() noexcept = default;
+    // Throw std::invalid_argument for more than MaximumHits rates.
+    HitScoreRates(std::initializer_list<double> rates) : HitScoreRates(std::span<const double>{rates}) {}
+    explicit HitScoreRates(std::span<const double> rates);
+    // Keeps the first rates and sets added ones to zero; throws std::invalid_argument beyond MaximumHits.
+    void Resize(std::size_t count);
+    [[nodiscard]] std::size_t size() const noexcept { return count_; }
+    [[nodiscard]] bool empty() const noexcept { return count_ == 0; }
+    [[nodiscard]] double *begin() noexcept { return rates_.data(); }
+    [[nodiscard]] double *end() noexcept { return rates_.data() + count_; }
+    [[nodiscard]] const double *begin() const noexcept { return rates_.data(); }
+    [[nodiscard]] const double *end() const noexcept { return rates_.data() + count_; }
+    [[nodiscard]] double front() const noexcept { return rates_[0]; }
+    [[nodiscard]] double &operator[](std::size_t index) noexcept { return rates_[index]; }
+    [[nodiscard]] double operator[](std::size_t index) const noexcept { return rates_[index]; }
+
+  private:
+    std::array<double, MaximumHits> rates_{};
+    std::size_t count_{};
+};
+
 // A logical note contributes once, independently of its number of inputs.
 struct NoteAccuracy
 {
     NoteId noteId{};
     NoteAccuracyTarget target;
-    std::vector<double> hitScoreRates;
+    HitScoreRates hitScoreRates;
     std::size_t acceptedHits{};
     std::size_t acceptedTicks{};
     bool finalized{};
