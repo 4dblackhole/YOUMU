@@ -97,9 +97,10 @@ class RhythmTestScene final : public PhantomCore::GameScene
     GameplayLaunchRequest launch_;
     AudioVolumes appliedVolumes_;
     PhantomCore::ScreenCanvasHandle loadingCanvas_;
+    // loadingCanvas_'s Canvas owns these; Shutdown forgets them before releasing it.
     PhantomCore::Visual2DNode *loadingBackground_{};
-    PhantomCore::Visual2DNode *loadingCard_{};
-    PhantomCore::Visual2DNode *loadingBarPiece_{};
+    PhantomCore::Visual2DNode *loadingCard_{};     // The same.
+    PhantomCore::Visual2DNode *loadingBarPiece_{}; // The same.
     PhantomCore::Size loadingBackgroundSize_{};
     bool loadingBackgroundReady_{};
     bool loadingBackgroundImage_{}; // The chart BG is drawn (brightness applies), not the plain colour.
