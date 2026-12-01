@@ -150,9 +150,9 @@ bool LogoView::HasPointerActivity(const InputState &input) noexcept
 {
     for (const InputEvent &event : input.Events())
     {
-        if (event.type == InputEventType::MouseMoved ||
-            event.type == InputEventType::MouseButtonPressed ||
-            event.type == InputEventType::MouseButtonReleased)
+        if (event.Type() == InputEventType::MouseMoved ||
+            event.Type() == InputEventType::MouseButtonPressed ||
+            event.Type() == InputEventType::MouseButtonReleased)
         {
             return true;
         }
@@ -165,9 +165,9 @@ std::int64_t LogoView::LatestPointerTimestamp(const InputState &input) noexcept
     std::int64_t result{};
     for (const InputEvent &event : input.Events())
     {
-        if (event.type == InputEventType::MouseMoved ||
-            event.type == InputEventType::MouseButtonPressed ||
-            event.type == InputEventType::MouseButtonReleased)
+        if (event.Type() == InputEventType::MouseMoved ||
+            event.Type() == InputEventType::MouseButtonPressed ||
+            event.Type() == InputEventType::MouseButtonReleased)
         {
             result = event.performanceCounterTicks;
         }
