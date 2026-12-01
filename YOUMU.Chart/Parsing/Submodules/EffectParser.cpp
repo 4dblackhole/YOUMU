@@ -9,9 +9,9 @@ namespace
 {
 MusicalPosition Position(std::string_view measureText, std::string_view fraction)
 {
-std::int64_t measure{};
-const bool oneBased = ParseInteger(measureText, measure) && measure >= 1;
-const auto position = oneBased ? ParseMusicalPosition(fraction, measure - 1) : std::nullopt;
+const std::optional<std::int64_t> measure = ParseInteger<std::int64_t>(measureText);
+const bool oneBased = measure && *measure >= 1;
+const auto position = oneBased ? ParseMusicalPosition(fraction, *measure - 1) : std::nullopt;
 if (!position)
     throw std::invalid_argument("Expected a one-based measure and N/D position.");
 return *position;
@@ -100,25 +100,25 @@ for (std::size_t i = commandIndex + 1; i < fields.size(); ++i)
     {
         for (const auto item : Split(value, '|'))
         {
-            std::size_t division{};
-            if (!ParseInteger(item, division) || !division || division > 1024)
+            const std::optional<std::size_t> division = ParseInteger<std::size_t>(item);
+            if (!division || *division == 0 || *division > 1024)
                 throw std::invalid_argument("Exclude requires beat divisors 1..1024 separated by |.");
-            c.excludedDivisions.push_back(division);
+            c.excludedDivisions.push_back(*division);
         }
     }
     else if (key == "Curve" && c.endPosition)
         c.curveName = std::string(value);
     else if (kind.TakesValues() && IsValueOption(key, c.endPosition.has_value()))
     {
-        double number{};
-        if (!ParseDouble(value, number) || !std::isfinite(number))
+        const std::optional<double> number = ParseDouble(value);
+        if (!number || !std::isfinite(*number))
             throw std::invalid_argument("Effect value must be finite.");
         if (key == "To")
-            c.endValue = number;
+            c.endValue = *number;
         else
-            c.beginValue = number;
+            c.beginValue = *number;
         if (key == "Value")
-            c.endValue = number;
+            c.endValue = *number;
     }
     else
         throw std::invalid_argument("Unsupported option for this effect.");
@@ -172,7 +172,10 @@ for (const auto &[lineNumber, raw] : EnumerateLines(utf8))
         const auto [key, value] = SplitKeyValue(line);
         if (section.empty() && key == "Version")
         {
-            if (!ParseInteger(value, document.version) || document.version != 1)
+            const std::optional<int> version = ParseInteger<int>(value);
+            if (version)
+                document.version = *version;
+            if (!version || *version != 1)
                 throw std::invalid_argument("YME Version must be 1.");
         }
         else if (section == "HitSounds")
