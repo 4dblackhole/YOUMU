@@ -21,10 +21,10 @@ class SongLibrary final
         SongSelect,
     };
 
-    // The workers belong to the game client, which outlives every library. assets is read only here (the
-    // Collections folder).
-    SongLibrary(PhantomCore::AudioPlaybackManager &playback, OptionSettings &options, const BuiltInAssets &assets,
-                ChartLoadWorkers &workers);
+    // The playback manager, the options and the workers belong to the game client, which declares them before its
+    // libraries, so they outlive every library. assets is read only here (the Collections folder).
+    SongLibrary(PhantomCore::AudioPlaybackManager &playback, const OptionSettings &options,
+                const BuiltInAssets &assets, ChartLoadWorkers &workers);
     SongLibrary(const SongLibrary &) = delete;
     SongLibrary &operator=(const SongLibrary &) = delete;
 
@@ -60,7 +60,7 @@ class SongLibrary final
     [[nodiscard]] const std::filesystem::path &CatalogRoot() const noexcept { return catalogRoot_; }
 
   private:
-    OptionSettings &options_;
+    const OptionSettings &options_; // Only read: the Songs folder (see the constructor).
     SongSelectionState selection_;
     SongPreviewController player_;
     SongCatalogLoader catalogLoader_;

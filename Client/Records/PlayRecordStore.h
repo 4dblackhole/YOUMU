@@ -26,9 +26,6 @@ struct PlayRecord
     // pattern name the caller knows. Null when the record keeps no detail (none was saved, the record is
     // gone, or its mode is not installed); throws when the detail is damaged.
     [[nodiscard]] std::unique_ptr<IPlayResult> LoadKeptResult(std::string patternName = {}) const;
-    // The same, throwing std::runtime_error when there is no detail as well. Kept for MusicSelectScene until
-    // it moves to LoadKeptResult.
-    [[nodiscard]] std::unique_ptr<IPlayResult> LoadResult(std::string patternName = {}) const;
 };
 class PlayRecordStore final
 {

@@ -12,17 +12,15 @@ YOUMULogoScene::YOUMULogoScene(ScreenVisual2DManager &visuals,
                                          OptionSettings &options,
                                          SkinSetSelection &skin,
                                          const UiFonts &fonts,
-                                         std::shared_ptr<SongLibrary> library)
-    : library_(std::move(library)), options_(options), view_(visuals, texts, options, skin, fonts)
+                                         SongLibrary &library)
+    : library_(library), options_(options), view_(visuals, texts, options, skin, fonts)
 {
-    if (!library_)
-        throw std::invalid_argument("The title requires a song library.");
 }
 YOUMULogoScene::~YOUMULogoScene() = default;
 void YOUMULogoScene::Initialize(const EngineServices &services)
 {
     // The first title entry starts scanning the Songs folder.
-    library_->Initialize(services.audio);
+    library_.Initialize(services.audio);
     view_.Initialize(services);
 }
 void YOUMULogoScene::BeginScene()
@@ -34,22 +32,22 @@ void YOUMULogoScene::BeginScene()
 void YOUMULogoScene::EndScene() noexcept
 {
     if (!keepPlaybackOnExit_)
-        library_->ReleaseAudio();
+        library_.ReleaseAudio();
     keepPlaybackOnExit_ = false;
     view_.EndScene();
 }
 void YOUMULogoScene::Update(const UpdateContext &context,
                                  SceneManager &scenes)
 {
-    if (library_->SongsRootChanged())
-        library_->RefreshCatalog();
-    library_->PollCatalog();
-    library_->ChooseTitleTrack();
+    if (library_.SongsRootChanged())
+        library_.RefreshCatalog();
+    library_.PollCatalog();
+    library_.ChooseTitleTrack();
     ShowPlayer();
     const auto command = view_.Update(context.input, context.deltaSeconds);
     if (command.player)
         ApplyPlayerRequest(*command.player);
-    library_->UpdatePlayback(context.deltaSeconds, SongLibrary::Screen::Title);
+    library_.UpdatePlayback(context.deltaSeconds, SongLibrary::Screen::Title);
     ShowPlayer();
     if (command.menu)
         RunMenuItem(*command.menu, scenes);
@@ -57,7 +55,7 @@ void YOUMULogoScene::Update(const UpdateContext &context,
 
 void YOUMULogoScene::ApplyPlayerRequest(const TitlePlayerRequest &request)
 {
-    auto &player = library_->Player();
+    auto &player = library_.Player();
     switch (request.action)
     {
     case TitlePlayerAction::TogglePlay:
@@ -67,10 +65,10 @@ void YOUMULogoScene::ApplyPlayerRequest(const TitlePlayerRequest &request)
         player.Stop();
         break;
     case TitlePlayerAction::Next:
-        library_->StepTrack(1);
+        library_.StepTrack(1);
         break;
     case TitlePlayerAction::Previous:
-        library_->PreviousTrack();
+        library_.PreviousTrack();
         break;
     case TitlePlayerAction::Seek:
         if (const auto duration = player.State().DurationMicroseconds())
@@ -92,7 +90,7 @@ bool YOUMULogoScene::PlayerTextSource::Matches(const SongCatalogEntry &song, con
 
 void YOUMULogoScene::ShowPlayer()
 {
-    const auto *song = library_->FocusedSong();
+    const auto *song = library_.FocusedSong();
     if (song == nullptr)
     {
         player_ = {};
@@ -109,8 +107,8 @@ void YOUMULogoScene::ShowPlayer()
         playerText_ = PlayerTextSource{song->metadataPath, song->music.romanizedName, song->music.romanizedArtist,
                                        song->music.names, song->music.artists, notation};
     }
-    player_.song->artwork = library_->FocusedArtwork();
-    const auto &state = library_->Player().State();
+    player_.song->artwork = library_.FocusedArtwork();
+    const auto &state = library_.Player().State();
     player_.playback = {state.IsPlaying(), state.PositionMicroseconds(), state.DurationMicroseconds()};
     view_.SetPlayer(player_);
 }
@@ -155,6 +153,6 @@ void YOUMULogoScene::OnResize(std::uint32_t width, std::uint32_t height)
 }
 void YOUMULogoScene::Shutdown() noexcept
 {
-    library_->Shutdown();
+    library_.Shutdown();
     view_.Shutdown();
 }
