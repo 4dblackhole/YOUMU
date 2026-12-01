@@ -316,7 +316,7 @@ namespace
             config.windowHeight = options_.height;
             config.showWindow = true;
             // The probe measures frame timing; it must not slow to the background cap behind another window.
-            config.backgroundRenderRateHz = 0.0;
+            config.backgroundRenderRateHz = std::nullopt;
             config.audio.allowNoSoundFallback = false;
             return config;
         }
