@@ -20,8 +20,7 @@ namespace taiko_result_ui
             if (rectangles_->empty())
                 return;
             PhantomCore::DrawPacket packet;
-            packet.type = PhantomCore::DrawPacketType::RectangleBatch;
-            packet.rectangles = rectangles_;
+            packet.content = PhantomCore::RectangleBatchPacket{rectangles_};
             output.push_back(std::move(packet));
         }
 

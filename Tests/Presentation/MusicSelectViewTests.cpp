@@ -3,6 +3,7 @@
 #include "App/AssetPaths.h"
 #include "App/GameDataPaths.h"
 #include "TestAssets.h"
+#include "DrawPacketQueries.h"
 #include "Catalog/ChartHash.h"
 #include "SongSearchInputTests.h"
 #include "GameScene/MusicSelectScene/Submodules/EditorOsuImport.h"
@@ -2341,13 +2342,13 @@ int main()
             auto &marquee = label.AddComponent<MarqueeTextComponent>(unicode, 0.28);
             marquee.Update(0);
             const auto initial = canvas.BuildDrawList();
-            const auto source = initial.back().text;
+            const auto *source = PacketText(initial.back());
             source->measuredSize = Size{180, 20};
             marquee.Update(1.3);
             const auto moved = canvas.BuildDrawList();
-            if (moved.size() != 2 || moved[0].text != source || moved[1].text != source)
+            if (moved.size() != 2 || PacketText(moved[0]) != source || PacketText(moved[1]) != source)
                 throw std::runtime_error("Marquee must preserve its Unicode content and share its repeated layout.");
-            if (moved[0].textOffset.x >= 0 || moved[1].textOffset.x <= 0 || source->value != unicode)
+            if (PacketTextOffset(moved[0]).x >= 0 || PacketTextOffset(moved[1]).x <= 0 || source->value != unicode)
                 throw std::runtime_error("Marquee must preserve its Unicode content and share its repeated layout.");
             if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, source->value.data(),
                                     static_cast<int>(source->value.size()), nullptr, 0, nullptr, nullptr) <= 0)
@@ -2355,11 +2356,11 @@ int main()
             label.SetSize({300, 30});
             marquee.Update(0);
             const auto resized = canvas.BuildDrawList();
-            if (resized.size() != 1 || resized[0].textOffset.x != 0 || !label.ClipRect())
+            if (resized.size() != 1 || PacketTextOffset(resized[0]).x != 0 || !label.ClipRect())
                 throw std::runtime_error("A resized label must stop scrolling when the full title fits.");
             marquee.SetText(L"Short");
             marquee.Update(0);
-            if (canvas.BuildDrawList().back().text->value != L"Short")
+            if (PacketText(canvas.BuildDrawList().back())->value != L"Short")
                 throw std::runtime_error("Marquee content replacement failed.");
         }
         TestMetadataLines();

@@ -23,7 +23,7 @@ class EditorTextCache
         bool number{};
         bool operator==(const Style &) const = default;
     };
-    // Shared because DrawPacket::text is a shared handle: the renderer holds a copy while it draws the packet.
+    // Shared because TextPacket::text is a shared handle: the renderer holds a copy while it draws the packet.
     [[nodiscard]] PhantomCore::TextContentHandle Get(std::wstring_view text, Style style);
     // Drops the contents the build that just ended did not use.
     void EndBuild();
