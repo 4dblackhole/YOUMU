@@ -314,14 +314,13 @@
   "throw": 1
  },
  "Client/GameScene/RhythmTestScene/Submodules/GameplayLoadingSettings.h": {
-  "raw-pointer-member": 7,
-  "sentinel-default": 1
+  "raw-pointer-member": 7
  },
  "Client/GameScene/RhythmTestScene/Submodules/GameplayNoteView.cpp": {
   "throw": 2
  },
  "Client/GameScene/RhythmTestScene/Submodules/GameplayNoteView.h": {
-  "raw-pointer-member": 14
+  "raw-pointer-member": 3
  },
  "Client/GameScene/RhythmTestScene/Submodules/GameplayOffsetNotice.cpp": {
   "throw": 1
