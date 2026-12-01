@@ -10,6 +10,7 @@
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorNoteInspector.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorTool.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoPlayableNotes.h"
+#include "EditorScene/Submodules/Tabs/Channels/ComposeAutomationTrack.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "GameScene/MusicSelectScene/Submodules/EditorDocumentLoader.h"
 #include "Parsing/ChartParser.h"
@@ -23,6 +24,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -223,6 +225,18 @@ namespace
         bool Dirty() const noexcept override
         {
             return score.Dirty();
+        }
+        double EffectValueAt(EffectCommandType type, MusicalPosition position, double fallback) const override
+        {
+            return score.EffectValueAt(type, position, fallback);
+        }
+        double CurveValueAt(const EffectCommand &command, double progress) const override
+        {
+            return score.CurveValueAt(command, progress);
+        }
+        std::string_view AutomationError() const noexcept override
+        {
+            return score.AutomationError();
         }
         void NotesInMeasures(std::int64_t begin, std::int64_t end,
                              std::vector<const CompiledPatternNote *> &notes) const override
@@ -1253,6 +1267,54 @@ namespace
               "Editor/play must reject the same out-of-range TickDivision.");
     }
 
+    // A Volume curve that fails only at u = 0.1 (200 ms), which no load-time sample (u = k/128) hits.
+    [[nodiscard]] EffectDocument UnsampledVolumeFailure()
+    {
+        const auto parsed = ChartParser{}.ParseEffect(R"([Interpolation]
+Singular: 1/(u-0.1)^2
+[Sounds]
+1,0/1,Area,2,0/1,#Volume HitSound,From=0.5,To=0.5,Curve=Singular
+)",
+                                                      "curve-failure.yme");
+        Check(parsed.Succeeded(), "The curve failure fixture must pass load-time validation.");
+        return parsed.document;
+    }
+
+    void TestCurveFailureStatus(ScreenVisual2DManager &visuals, const EngineServices &services, TextCatalog &texts)
+    {
+        PatternDocument pattern;
+        pattern.mode = "Taiko";
+        pattern.baseBpm = 120;
+        const auto effects = UnsampledVolumeFailure();
+        {
+            // The Compose lanes sample through TrackValueAt: From before any good value, then the last good one.
+            const ChartEditor document(pattern, effects);
+            const auto track = BuildAutomationTrack(document, EffectCommandType::BusVolume, "HitSound", false);
+            const double good = 1 / ((.05 - .1) * (.05 - .1));
+            Check(TrackValueAt(track, RhythmTime{200'000}, 1) == .5 &&
+                      std::abs(TrackValueAt(track, RhythmTime{100'000}, 1) - good) < 1e-6 &&
+                      std::abs(TrackValueAt(track, RhythmTime{200'000}, 1) - good) < 1e-6,
+                  "A lane must draw a failing curve at its last good value, else its From value, without throwing.");
+        }
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        const UiFonts fonts{assets};
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern, effects));
+        state.Initialize();
+        // The Volume head shows the value at the cursor, which sits on the failing point.
+        Accept(state.Seek(200));
+        EditorView view(visuals, state, texts, skin, fonts);
+        view.Initialize(services);
+        Check(state.Status() == "curve-failure.yme:4 [HitSound] Interpolation result must be finite.",
+              "A curve failure must reach the status line with its YME line instead of failing the build.");
+        state.SetStatus("Later status.");
+        view.Build();
+        view.Build();
+        Check(state.Status() == "Later status.", "A curve failure drawn again must not be reported again.");
+        view.Shutdown();
+        Check(visuals.CanvasCount() == 0, "The curve failure view must release its canvases.");
+    }
+
     void TestSeekAndEffectEdits()
     {
         const BuiltInAssets assets = InstallTestAssets();
@@ -1776,22 +1838,9 @@ namespace
         Check(std::ranges::none_of(metadata.images, [](const auto &image) { return image == "Chart BG.png"; }),
               "The Metadata thumbnail must not stretch the BG over its box.");
     }
-} // namespace
-
-void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &services,
-                     TextCatalog &texts,
-                     const std::function<const std::vector<DrawPacket> &()> &packets)
-{
-    // One set for the whole run of mode tests; each block below lends it to its own skin selection.
-    const BuiltInAssets assets = InstallTestAssets();
-    const TestCatalogs catalogs{assets};
-    TestChartBackgroundCrop();
-    TestChartBackgroundPreviews(texts);
-    TestPlayableNotesMatchRangePairing();
-    TestInitialSelectionAndRealtimeGrid();
-    TestVorbisAudioView(visuals, services, texts, packets);
+    // The inspector edits a long note's type and count, and both views show them.
+    void TestInspectorAcrossViews(const BuiltInAssets &assets, const TestCatalogs &catalogs)
     {
-        TestTaikoToolGroups(texts);
         SkinSetSelection skin{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                               std::make_unique<ChartEditor>(PatternDocument{}));
@@ -1832,6 +1881,9 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
         Check(rejected && state.Document().Revision() == revision,
               "Invalid inspector edits must preserve the document.");
     }
+
+    // A long body selected in either view resolves its head and keeps the audio cursor.
+    void TestLongBodySelection(const BuiltInAssets &assets, const TestCatalogs &catalogs)
     {
         PatternDocument pattern;
         pattern.notes = {{{0, {}}, 11, 1, {}, {"HitCount=6"}}, {{40, {}}, 11, 2}};
@@ -1855,6 +1907,23 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
         Check(std::ranges::find(score.labels, L"6") != score.labels.end() && state.TimeMilliseconds() == 8000,
               "Realtime body selection must preserve the audio cursor and resolve the head.");
     }
+} // namespace
+
+void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &services,
+                     TextCatalog &texts,
+                     const std::function<const std::vector<DrawPacket> &()> &packets)
+{
+    // One set for the whole run of mode tests; each test below lends it to its own skin selection.
+    const BuiltInAssets assets = InstallTestAssets();
+    const TestCatalogs catalogs{assets};
+    TestChartBackgroundCrop();
+    TestChartBackgroundPreviews(texts);
+    TestPlayableNotesMatchRangePairing();
+    TestInitialSelectionAndRealtimeGrid();
+    TestVorbisAudioView(visuals, services, texts, packets);
+    TestTaikoToolGroups(texts);
+    TestInspectorAcrossViews(assets, catalogs);
+    TestLongBodySelection(assets, catalogs);
     TestTaikoEditing();
     TestTaikoPlacementConflicts();
     TestFindReplacePatterns();
@@ -1871,6 +1940,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestRealtimeIgnoresScrollEffects();
     TestEditorDocumentLoader();
     TestNewDifficultyDraft();
+    TestCurveFailureStatus(visuals, services, texts);
     auto mode = std::make_unique<ProbeMode>();
     auto *probe = mode.get();
     SkinSetSelection skin{assets};

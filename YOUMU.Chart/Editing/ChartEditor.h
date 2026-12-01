@@ -43,6 +43,8 @@ class ChartEditor final : public IEditorDocument
     std::pair<RhythmTime, RhythmTime> NoteTimeRange() const override;
     std::uint64_t AudioSourceRevision() const noexcept override { return audioSourceRevision_; }
     double EffectValueAt(EffectCommandType, MusicalPosition, double fallback = 1) const override;
+    double CurveValueAt(const EffectCommand &command, double progress) const override;
+    [[nodiscard]] std::string_view AutomationError() const noexcept override;
     double MinimumScrollMultiplier() const override
     {
         const auto minimum = noteSpeedIndex_.empty()
@@ -148,6 +150,13 @@ class ChartEditor final : public IEditorDocument
     // Compiled-time lookup is independent of the owning musical-position tree. It borrows commands owned by
     // effectTree_: map nodes keep their addresses through swap and move, and the copy constructor rebuilds it.
     std::map<std::pair<EffectCommandType, RhythmTime>, const EffectCommand *> effectIndex_;
+    // What the display values (EffectValueAt, CurveValueAt) remember: each curve's last good value and the first
+    // failure. The document keeps it because its keys are this document's commands (in effectTree_ and the Effects()
+    // snapshot); DisplayFallback clears it once Revision moves on, so no key outlives its command, and a copy starts
+    // empty. The const queries update it, as PlaySession's const EvaluateAutomation does its track values.
+    mutable AutomationFallback displayFallback_;
+    mutable std::uint64_t displayFallbackRevision_{};
+    [[nodiscard]] AutomationFallback &DisplayFallback() const;
     mutable PatternDocument pattern_;
     mutable EffectDocument effects_;
     RhythmDuration runtimeOffset_{}; // Session option; never serialized as chart data.

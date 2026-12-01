@@ -2,14 +2,17 @@
 
 #include "Note/Submodules/INote.h"
 #include "Note/Submodules/NoteSoundPolicy.h"
+#include <cstdint>
 #include <memory>
+#include <optional>
 
 class RuleBasedNote final : public INote
 {
   public:
-    RuleBasedNote(NoteId id, RhythmTime timing, std::shared_ptr<const AccuracyRange> profile,
+    // The note borrows profile; its owner (PlaySession::AddAccuracyRange, or a test's local) outlives the note.
+    RuleBasedNote(NoteId id, RhythmTime timing, const AccuracyRange &profile,
                   std::unique_ptr<INoteRule> rule,
-                  std::shared_ptr<const INoteSoundPolicy> soundPolicy = {});
+                  std::unique_ptr<const INoteSoundPolicy> soundPolicy = {});
     ~RuleBasedNote() override;
     [[nodiscard]] const NoteAccuracy &Accuracy() const noexcept override;
 
@@ -45,15 +48,20 @@ class RuleBasedNote final : public INote
     void AppendAudioCues(NoteProcessResult &result) const;
     void AccumulateAccuracy(NoteProcessResult &result);
 
-    NoteId id_{};
-    RhythmTime timing_{};
-    std::shared_ptr<const AccuracyRange> profile_;
+    const NoteId id_{};
+    const RhythmTime timing_{};
+    const AccuracyRange &profile_; // Borrowed: see the constructor.
     std::unique_ptr<INoteRule> rule_;
-    std::shared_ptr<const INoteSoundPolicy> soundPolicy_;
+    std::unique_ptr<const INoteSoundPolicy> soundPolicy_;
     NoteAccuracy accuracy_;
     bool poorOnTimingTarget_{};
     // A late BAD or an early BAD on the timing target: the note settles as a BAD (accuracy zero).
     bool badOnTimingTarget_{};
-    // The last rejection waiting for a retry of the same hit: an early BAD or a POOR.
-    bool retryAfterEarlyBad_{}, retryAfterPoor_{};
+    // The last rejection waiting for a retry of the same hit.
+    enum class RetryReason : std::uint8_t
+    {
+        EarlyBad,
+        Poor,
+    };
+    std::optional<RetryReason> retry_;
 };

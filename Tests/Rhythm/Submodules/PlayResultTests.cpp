@@ -408,7 +408,7 @@ namespace tests
             accuracy.target = {kind, hits, ticks};
             accuracy.acceptedHits = acceptedHits;
             accuracy.acceptedTicks = acceptedTicks;
-            accuracy.hitScoreRates = std::move(rates);
+            accuracy.hitScoreRates = HitScoreRates(rates);
             return accuracy.CompletionGrade();
         };
         Require(grade(NoteAccuracyKind::HitCount, 3, 0, 0, 0) == JudgementGrade::Miss,

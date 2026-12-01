@@ -6,7 +6,7 @@
 
 using namespace PhantomCore;
 
-void GameplayPresenter::PresentJudgementFeedback(const GameplayFeedback &feedback)
+void GameplayPresenter::PresentJudgementFeedback(const GameplayNoteFeedback &feedback)
 {
 
     // Match the key beam's input priority. A passive miss or a duplicate
@@ -40,8 +40,12 @@ void GameplayPresenter::PresentJudgementFeedback(const GameplayFeedback &feedbac
 void GameplayPresenter::UpdateAccuracyPresentation()
 {
     const auto accuracy = session_->Accuracy();
+    // Runs every frame; the text is rebuilt only when the accuracy changes.
+    if (accuracy == shownAccuracy_)
+        return;
     RequireComponent<TextVisualComponent>(*accuracyIndicator_)
         .SetText(accuracy ? AccuracyText(*accuracy) : std::wstring(EmptyAccuracyText));
+    shownAccuracy_ = accuracy;
 }
 
 #if defined(_DEBUG)
@@ -51,7 +55,7 @@ void GameplayPresenter::UpdateDebugPresentation(const RhythmTime time)
     std::wstring debug(text.focusNone);
     if (session_->Gear().LaneCount() > 0)
     {
-        if (const auto *note = session_->Gear().Lanes().front()->CurrentNote())
+        if (const auto *note = session_->Gear().Lanes().front().CurrentNote())
         {
             debug = std::wstring(text.focusPrefix) + note->DebugText();
         }

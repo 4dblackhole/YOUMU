@@ -86,7 +86,7 @@ namespace
                 : "Unknown - All Notes Verification/angeldream [all notes test].ymp"));
             Require(loaded.Succeeded(), "All-notes gameplay chart must load.");
             session_ = std::move(loaded.session);
-            Require(!effects_ || session_->Gear().Lanes().front()->Notes().size() == 15,
+            Require(!effects_ || session_->Gear().Lanes().front().Notes().size() == 15,
                     "Effects replay must load the effect fixture, not the all-notes fixture.");
             std::cout << (effects_ ? "Replay fixture: YME effects\n" : "Replay fixture: all notes\n");
             replay_ = std::make_unique<tests::AllNotesReplay>(*session_, !effects_ && songFilter_.empty());
@@ -101,7 +101,7 @@ namespace
                             attack = sourceFrames + i / channels;
                     sourceFrames += samples.size() / channels;
                 });
-                const auto note = session_->Gear().Lanes().front()->Notes().front()->Timing();
+                const auto note = session_->Gear().Lanes().front().Notes().front().Timing();
                 const double attackMs = static_cast<double>(attack) * 1000 / sourceRate;
                 Require(std::abs(note.count() / 1000.0 - attackMs) < 1,
                         "Actual gameplay note timing must match the normalized PCM attack within 1 ms.");
@@ -195,8 +195,8 @@ namespace
                 Require(NoteRootCount(visuals_.FindCanvas(1)->Root()) == 0,
                         "Expired note subtrees must not accumulate during play.");
                 session_->Reset();
-                presenter_.ApplyFeedback({.reset = true});
-                presenter_.UpdatePresentation(session_->Gear().Lanes().front()->Notes().front()->Timing());
+                presenter_.ApplyFeedback(GameplayVisualReset{});
+                presenter_.UpdatePresentation(session_->Gear().Lanes().front().Notes().front().Timing());
                 Require(NoteRootCount(visuals_.FindCanvas(1)->Root()) > 0,
                         "Reset/backward presentation must recreate visible notes from cached images.");
                 verified_ = true;

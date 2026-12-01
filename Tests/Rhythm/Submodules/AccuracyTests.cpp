@@ -116,7 +116,7 @@ namespace tests
             Require(HasEvent(early, NoteEventType::InputRejected) && early.finalizedAccuracies.empty() &&
                         bad(session.Statistics()) == 0,
                     "An early BAD keeps the note and counts nothing until it settles.");
-            const auto &lane = *session.Gear().Lanes().front();
+            const auto &lane = session.Gear().Lanes().front();
             Require(lane.CurrentIndex() == 0, "An early BAD keeps the focus on its note.");
             // More right-colour presses inside the same early BAD window keep the focus too (user decision: "early bad
             // 일때 올바른색으로 다시 쳤을 경우에 포커스를 그대로 유지해야합니다").
@@ -464,7 +464,7 @@ namespace tests
             static_cast<void>(session->ProcessInput('D', InputEdge::Pressed, RhythmTime{180'000}));
             static_cast<void>(session->ProcessInput('C', InputEdge::Pressed, RhythmTime{185'000}));
             Require(counts(session->Statistics(), 1, 0, 0), "A BAD-range press after a POOR counts no BAD.");
-            Require(session->Gear().Lanes().front()->CurrentIndex() == 1,
+            Require(session->Gear().Lanes().front().CurrentIndex() == 1,
                     "That press keeps the focus on the POOR note.");
             const auto answered = session->ProcessInput('C', InputEdge::Pressed, RhythmTime{250'000});
             const NoteEvent *hit = firstHit(answered);
@@ -534,7 +534,7 @@ namespace tests
             static_cast<void>(session->ProcessInput('K', InputEdge::Pressed, RhythmTime{70'000}));
             const auto next = session->ProcessInput('C', InputEdge::Pressed, RhythmTime{95'000});
             const NoteEvent *hit = firstHit(next);
-            Require(hit != nullptr && !hit->recovery && hit->noteId == session->Gear().Lanes().front()->Notes()[1]->Id(),
+            Require(hit != nullptr && !hit->recovery && hit->noteId == session->Gear().Lanes().front().Notes()[1].Id(),
                     "The press inside the next note's GOOD goes to that note, not a BAD on the POOR note.");
             Require(counts(session->Statistics(), 1, 0, 0) && session->Statistics().combo == 1,
                     "The POOR note ends as its POOR and the next note starts a combo.");
@@ -773,7 +773,7 @@ namespace tests
                 log.Append(loaded.session->ProcessInput('C', InputEdge::Released, RhythmTime{i * Interval + 5'000}));
             }
             log.Append(loaded.session->ProcessInput('M', InputEdge::Released, RhythmTime{Tail + 10'000}));
-            Require(log.finalizedAccuracies.empty() && loaded.session->Gear().Lanes().front()->CurrentIndex() == 0,
+            Require(log.finalizedAccuracies.empty() && loaded.session->Gear().Lanes().front().CurrentIndex() == 0,
                     "A release after the tail neither takes the last tick nor ends the roll.");
             log.Append(loaded.session->ProcessInput('C', InputEdge::Pressed, RhythmTime{Tail + 20'000}));
             log.Append(loaded.session->Update(RhythmTime{Tail + 30'000}));
@@ -841,7 +841,7 @@ namespace tests
             return std::move(loaded.session);
         };
         const auto noteId = [](const auto &play, std::size_t index) {
-            return play->Gear().Lanes().front()->Notes()[index]->Id();
+            return play->Gear().Lanes().front().Notes()[index].Id();
         };
         const auto rollTicks = [&](const auto &play, const NoteProcessResult &log) {
             const auto found = std::ranges::find(log.finalizedAccuracies, noteId(play, 0), &NoteAccuracy::noteId);
@@ -890,7 +890,7 @@ namespace tests
             auto log = play->ProcessInput('C', InputEdge::Pressed, RhythmTime{Tail - 30'000});
             Require(rollTicks(play, log) == 9 && HasEvent(log, NoteEventType::Completed),
                     "Taking the last tick before the tail ends the roll at once.");
-            Require(play->Gear().Lanes().front()->CurrentIndex() == 1, "The next note takes the focus.");
+            Require(play->Gear().Lanes().front().CurrentIndex() == 1, "The next note takes the focus.");
             log.Append(play->ProcessInput(settled.press, InputEdge::Pressed, RhythmTime{Tail - 10'000}));
             const NoteEvent *hit = nextHit(play, log);
             Require(hit != nullptr && IsAtLeastAsAccurateAs(hit->judgement.grade, JudgementGrade::Good),
@@ -949,7 +949,7 @@ namespace tests
         session.SetInputMapping({{'C', 1}, {'M', 1}});
         auto &lane = session.Gear().CreateLane();
         lane.AddNote(std::make_unique<RuleBasedNote>(
-            1, RhythmTime{0}, profile,
+            1, RhythmTime{0}, *profile,
             std::make_unique<CountedHitInputRule>(1, 2)));
         lane.AddNote(MakeTap(2, RhythmTime{200'000}, profile));
         session.Gear().Finalize();
@@ -966,7 +966,7 @@ namespace tests
         Require(second.finalizedAccuracies.size() == 1 && bigAccuracyRate && bigAccuracy,
                 "Big accuracy must preserve both interpolated hits and their mean.");
         Require(std::abs(*bigAccuracyRate - bigRate) < 1e-9 &&
-                bigAccuracy->hitScoreRates == std::vector<double>{1.0, hit2},
+                std::ranges::equal(bigAccuracy->hitScoreRates, std::vector<double>{1.0, hit2}),
                 "Big accuracy must preserve both interpolated hits and their mean.");
         static_cast<void>(session.Update(RhythmTime{400'000}));
         static_cast<void>(session.Update(RhythmTime{500'000}));
@@ -1062,9 +1062,9 @@ namespace tests
             Require(loaded.Succeeded() && loaded.session->Gear()
                                                   .Lanes()
                                                   .front()
-                                                  ->Notes()
+                                                  .Notes()
                                                   .front()
-                                                  ->Accuracy()
+                                                  .Accuracy()
                                                   .target.hits == 2,
                     "All counted defaults must use exact ceil(1/7 * 12) = 2.");
             const auto invalid = TaikoMode{}.CreateSession(MakeLongPattern(type, {"0"}));
@@ -1111,7 +1111,7 @@ namespace tests
                     "Each TickRoll tick, including head, is binary within inclusive Good.");
         }
         // The missed tail tick keeps its window past the tail, so the roll settles at that window's late edge.
-        const auto &rollNote = *tickRoll.session->Gear().Lanes().front()->Notes().front();
+        const auto &rollNote = tickRoll.session->Gear().Lanes().front().Notes().front();
         static_cast<void>(tickRoll.session->Update(
             RhythmTime{1'000'000} + rollNote.Profile().HalfWindow(JudgementGrade::Good)));
         Require(tickRoll.session->AccuracyRate() == AccuracyScore::FromUnits(22'222'222).Rate(),
@@ -1124,7 +1124,7 @@ namespace tests
             ticks.emplace_back(tick * 100'000);
         }
         RuleBasedNote hold(
-            1, {}, profile,
+            1, {}, *profile,
             std::make_unique<HoldInputRule>(1, RhythmTime{10'100'000}, ticks));
         // Default interpolation: 14,166 us is approximately 96 percent.
         static_cast<void>(
