@@ -11,8 +11,8 @@ void EditorAudioTab::DrawAudioTools()
     // Metronome, visible range and pattern offset share one row above the tracks.
     const float top = editor_layout::BodyTop + 10, middle = top + 20;
     DrawSwitch({24, top, 150, 40}, std::wstring(texts_.Get("Editor.metronome")), state_.Metronome().Enabled(),
-               [this] { state_.ToggleMetronome(); });
-    const auto step = [this](float x, std::wstring caption, std::function<void()> action) {
+               [](const EditorActionContext &context) { context.state.ToggleMetronome(); });
+    const auto step = [this](float x, std::wstring caption, EditorAction action) {
         const Rect r{x, middle - 13, 26, 26};
         Box(r, {1, 1, 1, .85F});
         Box({r.x, r.y + r.height - 2, r.width, 2}, ui_colors::Rgb(0x9CCBFA));
@@ -20,15 +20,15 @@ void EditorAudioTab::DrawAudioTools()
         Control(r, std::move(action));
     };
     const float zoomX = 24 + 150 + 28;
-    step(zoomX, L"−", [this] {
-        state_.audioWindow = std::min(120.0, state_.audioWindow * 2);
-        state_.RequestRebuild();
+    step(zoomX, L"−", [](const EditorActionContext &context) {
+        context.state.audioWindow = std::min(120.0, context.state.audioWindow * 2);
+        context.state.RequestRebuild();
     });
     Label({zoomX + 28, middle - 10, 50, 20}, std::format(L"{:.1f} s", state_.audioWindow),
           {13, theme::Ink, TextAlignment::Center, 800, true});
-    step(zoomX + 80, L"+", [this] {
-        state_.audioWindow = std::max(.25, state_.audioWindow / 2);
-        state_.RequestRebuild();
+    step(zoomX + 80, L"+", [](const EditorActionContext &context) {
+        context.state.audioWindow = std::max(.25, context.state.audioWindow / 2);
+        context.state.RequestRebuild();
     });
 
     const float right = frame_.width - 24;
@@ -37,18 +37,18 @@ void EditorAudioTab::DrawAudioTools()
     Label({minusX - 60, middle - 10, 54, 20}, std::wstring(texts_.Get("Editor.offset")),
           {13, theme::InkSoft, TextAlignment::Trailing, 700});
     const auto offsetStep = [this, &step](float x, std::string_view key, double delta) {
-        step(x, std::wstring(texts_.Get(key)), [this, delta] {
-            state_.SetPatternOffset(state_.Document().Pattern().patternOffsetMilliseconds + delta);
+        step(x, std::wstring(texts_.Get(key)), [delta](const EditorActionContext &context) {
+            context.state.SetPatternOffset(context.state.Document().Pattern().patternOffsetMilliseconds + delta);
         });
     };
     offsetStep(minusX, "Editor.offsetDecrease", -1);
     const Rect value{valueX, middle - 16, 92, 32};
     InputField(value, std::wstring(Texts().offsetMilliseconds), std::format(L"{:g}", offset),
-               [this](const std::string &typed) -> std::optional<std::string> {
+               [](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
                    const auto milliseconds = ParseNumber(typed);
                    if (const auto *rejected = std::get_if<std::string>(&milliseconds))
                        return *rejected;
-                   state_.SetPatternOffset(std::get<double>(milliseconds));
+                   context.state.SetPatternOffset(std::get<double>(milliseconds));
                    return std::nullopt;
                },
                true, false);

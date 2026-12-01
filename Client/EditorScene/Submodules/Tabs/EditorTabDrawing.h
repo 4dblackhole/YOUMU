@@ -25,11 +25,12 @@ class EditorTabDrawing
     {
         view_.Image(r, path, tint);
     }
-    void Button(PhantomCore::Rect r, std::wstring text, std::function<void()> action, bool selected = false)
+    // Actions take the view's context when they run and capture no tab or channel (EditorActionContext).
+    void Button(PhantomCore::Rect r, std::wstring text, EditorAction action, bool selected = false)
     {
         view_.Button(r, std::move(text), std::move(action), selected);
     }
-    void Control(PhantomCore::Rect r, std::function<void()> action) { view_.Control(r, std::move(action)); }
+    void Control(PhantomCore::Rect r, EditorAction action) { view_.Control(r, std::move(action)); }
     void Field(PhantomCore::Rect r, const wchar_t *label, std::string &value) { view_.Field(r, label, value); }
     void InputField(PhantomCore::Rect r, std::wstring label, std::wstring text, EditorTextFields::Commit commit,
                     bool number = false, bool showLabel = true, EditorTextFields::Typing typing = {})
@@ -37,7 +38,7 @@ class EditorTabDrawing
         view_.InputField(r, std::move(label), std::move(text), std::move(commit), number, showLabel,
                          std::move(typing));
     }
-    void DrawSwitch(PhantomCore::Rect row, std::wstring caption, bool on, std::function<void()> toggle)
+    void DrawSwitch(PhantomCore::Rect row, std::wstring caption, bool on, EditorAction toggle)
     {
         view_.DrawSwitch(row, std::move(caption), on, std::move(toggle));
     }
