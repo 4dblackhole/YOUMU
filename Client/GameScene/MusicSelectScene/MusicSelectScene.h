@@ -10,6 +10,7 @@
 #include "YOUMUAssets.h"
 #include "Submodules/EditorDocumentLoader.h"
 #include "Submodules/EditorOsuImport.h"
+#include "Submodules/MusicSelectView.h"
 #include "Submodules/OsuImportPanel.h"
 #include "GameFlow/PlaySessionLoader.h"
 #include "Mode/Results/IPlayResult.h"
@@ -19,7 +20,6 @@
 #include <string>
 #include <string_view>
 
-class MusicSelectView;
 class SongLibrary;
 class SongSelectionState;
 
@@ -101,7 +101,7 @@ class MusicSelectScene final : public PhantomCore::GameScene
     // The game client's: game song select borrows the one the title also borrows, editor song select its own.
     SongLibrary &library_;
     SongSelectionState &selection_;
-    std::unique_ptr<MusicSelectView> view_;
+    MusicSelectView view_;
     bool active_{};
     bool firstEntry_{true};
     // Returning to the title keeps the song playing; every other exit silences it.
