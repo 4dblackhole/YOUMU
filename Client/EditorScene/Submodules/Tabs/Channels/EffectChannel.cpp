@@ -68,19 +68,20 @@ std::wstring EffectChannel::EffectLabel(const EditorEffectSelection &selection) 
     return std::to_wstring(key);
 }
 
-void EffectChannel::SelectEffectRow(std::size_t row)
+void EffectChannel::SelectEffectRow(const EditorActionContext &context, std::size_t row)
 {
-    state_.SelectListRow(row, view_.ToggleSelection(), view_.RangeSelection());
-    auto draft = state_.effectForm;
-    draft.Load(state_.Document().Effects(), row);
+    auto &state = context.state;
+    state.SelectListRow(row, context.view.ToggleSelection(), context.view.RangeSelection());
+    auto draft = state.effectForm;
+    draft.Load(state.Document().Effects(), row);
     if (const auto *sound = std::get_if<EditorHitSoundTarget>(&draft.selection))
     {
-        const auto choices = state_.Mode().SoundChoices(texts_);
+        const auto choices = state.Mode().SoundChoices(context.texts);
         if (std::ranges::find(choices, sound->keyType, &EditorSoundChoice::keyType) == choices.end())
             throw std::runtime_error("This sound target is not supported by the selected editor mode.");
     }
-    state_.effectForm = std::move(draft);
-    state_.RequestRebuild();
+    state.effectForm = std::move(draft);
+    state.RequestRebuild();
 }
 
 void EffectChannel::DrawPanel(Rect body)
@@ -159,7 +160,7 @@ void EffectChannel::DrawPanel(Rect body)
             std::pair{position, positionWidth}, std::pair{label, typeWidth},
             std::pair{value, body.width - positionWidth - typeWidth}};
         DrawListRow({body.x, y, body.width, RowHeight}, cells, state_.IsListRowSelected(row),
-                    state_.ListAnchor() == row, [this, row] { SelectEffectRow(row); });
+                    state_.ListAnchor() == row, [row](const EditorActionContext &context) { SelectEffectRow(context, row); });
         y += RowHeight;
     }
     if (rows.empty())
@@ -169,7 +170,8 @@ void EffectChannel::DrawPanel(Rect body)
     if (!editable)
     {
         // A mode without sound choices has nothing to edit here; rows can still be deleted.
-        DrawPanelActions(body, selected, [this] { state_.DeleteSelection(); }, [] {}, [] {});
+        DrawPanelActions(body, selected, [](const EditorActionContext &context) { context.state.DeleteSelection(); }, [](const EditorActionContext &) {},
+                         [](const EditorActionContext &) {});
         return;
     }
     if (typeSelector)
@@ -188,8 +190,8 @@ void EffectChannel::DrawPanel(Rect body)
                 current = same ? i : current;
             }
         }
-        Segmented({body.x, formTop, body.width, 30}, names, current, [this, types](std::size_t i) {
-            SelectEffectType(types[i]);
+        Segmented({body.x, formTop, body.width, 30}, names, current, [types](const EditorActionContext &context, std::size_t i) {
+            SelectEffectType(context.state, types[i]);
         });
         formTop += 36;
     }
@@ -202,8 +204,8 @@ void EffectChannel::DrawPanel(Rect body)
     const float third = (body.width - 16) / 3;
     // Measure and beat give up room for the current-position button; the value column stays put.
     const float position = third - (PositionButtonWidth + 8) * .5F;
-    Field({body.x, formTop, position, 32}, text.startMeasure.data(), draft.startMeasure);
-    Field({body.x + position + 8, formTop, position, 32}, text.startBeat.data(), draft.startFraction);
+    Field({body.x, formTop, position, 32}, text.startMeasure, draft.startMeasure);
+    Field({body.x + position + 8, formTop, position, 32}, text.startBeat, draft.startFraction);
     CursorPositionButton({body.x + (position + 8) * 2, formTop, PositionButtonWidth, 32}, draft.startMeasure,
                          &draft.startFraction);
     if (toggle)
@@ -211,21 +213,22 @@ void EffectChannel::DrawPanel(Rect body)
         const std::array<std::wstring, 2> states{std::wstring(texts_.Get("Editor.toggleOn")),
                                                  std::wstring(texts_.Get("Editor.toggleOff"))};
         Segmented({body.x + (third + 8) * 2, formTop, third, 32}, states, draft.beginValue == "1" ? 0 : 1,
-                  [this](std::size_t i) {
-                      state_.effectForm.beginValue = state_.effectForm.endValue = i == 0 ? "1" : "0";
-                      state_.RequestRebuild();
+                  [](const EditorActionContext &context, std::size_t i) {
+                      auto &form = context.state.effectForm;
+                      form.beginValue = form.endValue = i == 0 ? "1" : "0";
+                      context.state.RequestRebuild();
                   });
     }
     else
-        Field({body.x + (third + 8) * 2, formTop, third, 32}, sound ? text.hitSoundIndex.data() : text.startValue.data(),
+        Field({body.x + (third + 8) * 2, formTop, third, 32}, sound ? text.hitSoundIndex : text.startValue,
               draft.beginValue);
     formTop += 54;
     if (exclude)
         DrawExcludeChips({body.x, formTop, body.width, 52});
     if (definition && definition->area)
     {
-        DrawSwitch({body.x, formTop, body.width, 28}, std::wstring(texts_.Get("Editor.area")), area, [this, area] {
-            auto &edited = state_.effectForm;
+        DrawSwitch({body.x, formTop, body.width, 28}, std::wstring(texts_.Get("Editor.area")), area, [area](const EditorActionContext &context) {
+            auto &edited = context.state.effectForm;
             if (area)
             {
                 edited.endMeasure.clear();
@@ -236,28 +239,28 @@ void EffectChannel::DrawPanel(Rect body)
                 edited.endMeasure = std::to_string(Integer(edited.startMeasure) + 1);
                 edited.endFraction = "0/1";
             }
-            state_.RequestRebuild();
+            context.state.RequestRebuild();
         });
         formTop += 32;
     }
     if (area)
     {
         formTop += 18;
-        Field({body.x, formTop, position, 32}, text.endMeasureOptional.data(), draft.endMeasure);
-        Field({body.x + position + 8, formTop, position, 32}, text.endBeatOptional.data(), draft.endFraction);
+        Field({body.x, formTop, position, 32}, text.endMeasureOptional, draft.endMeasure);
+        Field({body.x + position + 8, formTop, position, 32}, text.endBeatOptional, draft.endFraction);
         CursorPositionButton({body.x + (position + 8) * 2, formTop, PositionButtonWidth, 32}, draft.endMeasure,
                              &draft.endFraction);
-        Field({body.x + (third + 8) * 2, formTop, third, 32}, text.endValue.data(), draft.endValue);
+        Field({body.x + (third + 8) * 2, formTop, third, 32}, text.endValue, draft.endValue);
         formTop += 40;
         DrawCurveRow({body.x, formTop, body.width, 30});
     }
-    DrawPanelActions(body, selected, [this] { state_.DeleteSelection(); }, [this] { state_.ApplyEffect(); },
-                     [this] { state_.ApplyEffectRow(); });
+    DrawPanelActions(body, selected, [](const EditorActionContext &context) { context.state.DeleteSelection(); },
+                     [](const EditorActionContext &context) { context.state.ApplyEffect(); }, [](const EditorActionContext &context) { context.state.ApplyEffectRow(); });
 }
 
-void EffectChannel::SelectEffectType(const EditorEffectSelection &selection)
+void EffectChannel::SelectEffectType(EditorWorkspace &state, const EditorEffectSelection &selection)
 {
-    auto &draft = state_.effectForm;
+    auto &draft = state.effectForm;
     draft.selection = selection;
     // Each kind keeps its own target convention.
     if (const auto *type = std::get_if<EffectCommandType>(&selection))
@@ -274,7 +277,7 @@ void EffectChannel::SelectEffectType(const EditorEffectSelection &selection)
         if (const auto *definition = FindEffectDefinition(*type); definition && definition->value == EditorEffectValue::Toggle)
             draft.beginValue = draft.endValue = draft.beginValue == "0" ? "0" : "1";
     }
-    state_.RequestRebuild();
+    state.RequestRebuild();
 }
 
 void EffectChannel::DrawExcludeChips(Rect row)
@@ -299,7 +302,7 @@ void EffectChannel::DrawExcludeChips(Rect row)
         const Rect chip{x, row.y + 18, 44, 28};
         Box(chip, on ? ui_colors::Rgb(0xA640E6) : Color{1, 1, 1, .8F});
         Label(chip, L"1/" + std::to_wstring(division * 4), {13, on ? White : theme::InkSoft, TextAlignment::Center, 800, true});
-        Control(chip, [this, division, divisions] {
+        Control(chip, [division, divisions](const EditorActionContext &context) {
             auto next = divisions;
             if (const auto found = std::ranges::find(next, division); found != next.end())
                 next.erase(found);
@@ -308,17 +311,17 @@ void EffectChannel::DrawExcludeChips(Rect row)
             std::string joined;
             for (const auto value : next)
                 joined += (joined.empty() ? "" : "|") + std::to_string(value);
-            state_.effectForm.excluded = std::move(joined);
-            state_.RequestRebuild();
+            context.state.effectForm.excluded = std::move(joined);
+            context.state.RequestRebuild();
         });
         x += 48;
     }
     // Other divisors as quarter note ÷ n, separated by |.
     const Rect custom{x, row.y + 18, row.x + row.width - x, 28};
     InputField(custom, std::wstring(texts_.Get("Editor.exclude")), Wide(state_.effectForm.excluded),
-               [this](const std::string &typed) -> std::optional<std::string> {
-                   state_.effectForm.excluded = typed;
-                   state_.RequestRebuild();
+               [](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
+                   context.state.effectForm.excluded = typed;
+                   context.state.RequestRebuild();
                    return std::nullopt;
                },
                true, false);
@@ -343,11 +346,11 @@ void EffectChannel::DrawCurveRow(Rect row)
     Label({row.x, row.y, 44, row.height}, std::wstring(texts_.Get("Editor.curve")), {12, theme::Caption, TextAlignment::Leading, 700});
     // The click runs after this frame's list is gone: capture the next index, never an iterator into it.
     const auto next = current == curves.end() ? 0 : static_cast<std::size_t>(current - curves.begin() + 1) % curves.size();
-    Button({row.x + 48, row.y, row.width - 48 - buttonWidth - 8, row.height}, name, [this, choice = curves[next]] {
-        state_.effectForm.curve = choice.first;
-        state_.effectForm.curveName = choice.second;
-        state_.RequestRebuild();
+    Button({row.x + 48, row.y, row.width - 48 - buttonWidth - 8, row.height}, name, [choice = curves[next]](const EditorActionContext &context) {
+        context.state.effectForm.curve = choice.first;
+        context.state.effectForm.curveName = choice.second;
+        context.state.RequestRebuild();
     });
     Button({row.x + row.width - buttonWidth, row.y, buttonWidth, row.height}, std::wstring(texts_.Get("Editor.curvesButton")),
-           [this] { view_.OpenCurves(); });
+           [](const EditorActionContext &context) { context.view.OpenCurves(); });
 }

@@ -1,6 +1,7 @@
 #pragma once
 #include "../IEditorMode.h"
 #include "TaikoEditorNoteInspector.h"
+#include "TaikoPlayableNotes.h"
 #include "TaikoPreviewView.h"
 #include "TaikoRealtimeView.h"
 #include "TaikoScoreView.h"
@@ -92,6 +93,8 @@ class TaikoEditorMode final : public IEditorMode
     TaikoPreviewView preview_;
     // The views above in ComposeView order (borrowed from this mode's own members).
     const std::array<TaikoComposeView *, ComposeViewCount> views_{&realtime_, &score_, &preview_};
+    // The notes the views draw, paired as play pairs them.
+    TaikoPlayableNotes playable_;
     // Metadata: an empty Chart by row added but not yet named.
     bool addingMaker_{};
     void Circle(IEditorModeCanvas &, float x, float y, int type, float radius);

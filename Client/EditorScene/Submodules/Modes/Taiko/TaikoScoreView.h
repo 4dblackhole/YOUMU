@@ -1,6 +1,7 @@
 #pragma once
 #include "TaikoComposeView.h"
 #include <cstdint>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -30,7 +31,7 @@ class TaikoScoreView final : public TaikoComposeView
     [[nodiscard]] const Cell *CellAt(std::int64_t measure) const;
     [[nodiscard]] const Cell *CellNear(PhantomCore::Point) const;
     [[nodiscard]] std::optional<PhantomCore::Point> PointOf(const MusicalTimeline &, MusicalPosition) const;
-    void DrawBodies(TaikoEditorMode &, IEditorModeCanvas &, IEditorContext &, const std::vector<CompiledPatternNote> &);
+    void DrawBodies(TaikoEditorMode &, IEditorModeCanvas &, IEditorContext &, std::span<const CompiledPatternNote *const>);
     void DrawRangeAndCursor(TaikoEditorMode &, IEditorModeCanvas &, IEditorContext &);
 
     // The cells and grid positions of the last build; input hit-tests against what was drawn.

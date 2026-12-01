@@ -253,7 +253,7 @@ namespace tests
         Require(editor.Notes().front().timing == RhythmTime{900'000} &&
                 editor.Notes().front().note.sourceOrder == noteId && editor.AudioSourceRevision() == sourceRevision,
                 "Partial timing edits must preserve note IDs/sources and rebuild exact time queries.");
-        Require(editor.NotesInTimeRange(RhythmTime{900'000}, RhythmTime{900'000}).size() == 1,
+        Require(NotesInTimeRange(editor, RhythmTime{900'000}, RhythmTime{900'000}).size() == 1,
                 "Partial timing edits must preserve note IDs/sources and rebuild exact time queries.");
         const auto revision = editor.Revision();
         bool rejected = false;
@@ -275,7 +275,7 @@ namespace tests
         effects.commands.push_back(speed);
         RequireEdit(editor.ReplaceEffects(effects));
         Require(editor.Notes().front().scrollMultiplier == .5 && editor.AudioSourceRevision() == sourceRevision &&
-                editor.NotesInMeasures(2, 3).size() == 2,
+                NotesInMeasures(editor, 2, 3).size() == 2,
                 "Partial effect edits must keep time indices/pairs and update note speed.");
         Require(editor.Notes().front().timing == RhythmTime{900'000},
                 "Partial effect edits must keep time indices/pairs and update note speed.");

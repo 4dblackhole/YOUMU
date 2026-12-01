@@ -25,4 +25,6 @@ class TaikoRealtimeView final : public TaikoComposeView
   private:
     // The drawn grid positions of the last build by x; input snaps to what was drawn.
     std::vector<std::pair<float, MusicalPosition>> grid_;
+    // Storage reused by every Draw for its heads; the pointers borrow that Draw's visible notes only.
+    std::vector<std::pair<const CompiledPatternNote *, float>> heads_;
 };

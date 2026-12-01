@@ -396,7 +396,7 @@ AudioAnalysis AnalyzeAudio(const std::filesystem::path &path, const std::stop_to
     if (stop.stop_requested())
         return {};
     AudioAnalysis result;
-    auto retained = std::make_shared<AudioPcm>();
+    auto retained = std::make_unique<AudioPcm>();
     // Allocate FFT scratch once per source; reuse it across frames/channels
     // instead of growing the worker stack or allocating on every FFT.
     const auto spectrumScratch = std::make_unique<std::array<std::complex<float>, Window>>();

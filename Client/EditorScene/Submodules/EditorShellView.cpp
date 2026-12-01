@@ -39,7 +39,7 @@ void EditorView::DrawTabs()
         if (on)
             Box({r.x, r.y + r.height - 3, r.width, 3}, theme::Brand);
         if (!locked)
-            Control(r, [this, tab] { state_.SelectTab(tab); });
+            Control(r, [tab](const EditorActionContext &context) { context.state.SelectTab(tab); });
         x += tabWidth + layout::TabGap;
     }
     // Status and the last saved file read at the right end of the tab bar.
@@ -61,14 +61,14 @@ void EditorView::DrawFooter()
     Slanted(back, 0, layout::Slant, theme::BrandDeep);
     Icon({28, top + 23, 18, 18}, L"arrow-left", White);
     Label({54, top, 80, layout::FooterHeight}, std::wstring(texts_.Get("Editor.back")), {18, White, TextAlignment::Leading, 800});
-    Control(back, [this] { leaveRequested_ = true; });
+    Control(back, [](const EditorActionContext &context) { context.view.leaveRequested_ = true; });
 
     const Rect save{frame_.width - layout::SaveWidth, top, layout::SaveWidth, layout::FooterHeight};
     Slanted(save, layout::Slant, 0, theme::Brand);
     Label({save.x + 40, top, save.width - 64, layout::FooterHeight},
           std::wstring(state_.Creating() ? texts_.Get("Editor.create") : Texts().save),
           {22, White, TextAlignment::Center, 900});
-    Control(save, [this] { SaveDocument(); });
+    Control(save, [](const EditorActionContext &context) { context.view.SaveDocument(); });
 
     DrawTransport({layout::BackWidth + 12, top, save.x - layout::BackWidth - 32, layout::FooterHeight});
 }
@@ -78,7 +78,7 @@ void EditorView::DrawTransport(Rect area)
     const float middle = area.y + area.height * .5F;
     const Rect play{area.x, middle - layout::PlaySize * .5F, layout::PlaySize, layout::PlaySize};
     Icon({play.x + 12, play.y + 12, 20, 20}, state_.Playing() ? L"pause" : L"play", theme::InkSoft);
-    Control(play, [this] { state_.TogglePlayback(); });
+    Control(play, [](const EditorActionContext &context) { context.state.TogglePlayback(); });
 
     DrawTimeInput({play.x + play.width + 12, middle - layout::ControlHeight * .5F, layout::TimeWidth,
                    layout::ControlHeight});
@@ -105,18 +105,19 @@ void EditorView::DrawTimeInput(Rect rect)
         Box({rect.x, rect.y + rect.height - 2, rect.width, 2}, ui_colors::Rgb(0xB5CFF5));
         Label(rect, TimeLabel(state_.TimeMilliseconds()), {17, theme::Ink, TextAlignment::Center, 800, true});
         if (!state_.Playing())
-            Control(rect, [this] {
-                if (auto value = EditText(std::wstring(Texts().currentTime), std::to_string(state_.TimeMilliseconds()), Texts()))
-                    state_.Seek(Number(*value));
+            Control(rect, [](const EditorActionContext &context) {
+                const auto texts = context.view.Texts();
+                if (auto value = EditText(std::wstring(texts.currentTime), std::to_string(context.state.TimeMilliseconds()), texts))
+                    context.state.Seek(Number(*value));
             });
         return;
     }
     InputField(rect, std::wstring(Texts().currentTime), std::format(L"{:g}", state_.TimeMilliseconds()),
-               [this](const std::string &typed) -> std::optional<std::string> {
+               [](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
                    const auto milliseconds = ParseNumber(typed);
                    if (const auto *rejected = std::get_if<std::string>(&milliseconds))
                        return *rejected;
-                   state_.Seek(std::get<double>(milliseconds));
+                   context.state.Seek(std::get<double>(milliseconds));
                    return std::nullopt;
                },
                true, false);
@@ -142,9 +143,9 @@ void EditorView::DrawPlaybackRateControl(float x)
           {17, changed ? theme::Brand : theme::Ink, TextAlignment::Center, 800, true});
     if (changed)
         Box({value.x + 1, top + layout::ControlHeight - 4, value.width - 2, 3}, theme::Sun);
-    Control(slower, [this] { StepPlaybackRate(-1, shiftDown_); });
-    Control(faster, [this] { StepPlaybackRate(1, shiftDown_); });
-    Control(value, [this] { state_.SetPlaybackRate(1); });
+    Control(slower, [](const EditorActionContext &context) { context.view.StepPlaybackRate(-1, context.view.shiftDown_); });
+    Control(faster, [](const EditorActionContext &context) { context.view.StepPlaybackRate(1, context.view.shiftDown_); });
+    Control(value, [](const EditorActionContext &context) { context.state.SetPlaybackRate(1); });
 }
 
 void EditorView::StepPlaybackRate(int direction, bool coarse)
