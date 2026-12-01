@@ -5,6 +5,7 @@
 #include "Presentation/NativeInputFonts.h"
 #include "Presentation/UiFonts.h"
 #include "TestAssets.h"
+#include "Taiko/TaikoModeOptions.h"
 #include <Windows.h>
 #include <cmath>
 #include <iostream>
@@ -76,7 +77,7 @@ namespace
         const UiFonts fonts{assets};
         SkinSetSelection skin{assets};
         PlayOptionsPanel panel{fonts}; panel.Initialize(canvas, texts, skin, &window); panel.SetViewport(720);
-        panel.Open({});
+        panel.Open({}, TaikoOptionDefinitions());
         Check(window.edits.size() == 5 && window.edits[0]->visible && window.edits[1]->visible,
               "Only active fields appear after opening.");
         Check(!window.edits[2]->visible && !window.edits[3]->visible, "Only active fields appear after opening.");
@@ -118,7 +119,7 @@ namespace
             PlayOptions shown;
             shown.random = true;
             shown.judgeLevel = JudgeLevel(75);
-            bare.Open(shown);
+            bare.Open(shown, TaikoOptionDefinitions());
             const auto font = [&](std::string_view field) {
                 return Find(bareOwner->Root(), field).GetComponent<TextVisualComponent>()->Font().value;
             };
@@ -144,11 +145,12 @@ namespace
               "Done preserves every independent existing option and uint64 precision.");
         Check(applied->judgeLevel == JudgeLevel{60} && applied->hpGauge == HpGaugeKind::Default,
               "Done preserves every independent existing option and uint64 precision.");
-        Check(applied->maxStrokes == 3, "Done applies the chosen max strokes.");
-        Check(ChangedPlayOptionCount(*applied) == 9 && ChangedPlayOptionCount({}) == 0,
+        Check(TaikoMaxStrokes(*applied) == 3, "Done applies the chosen max strokes.");
+        Check(ChangedPlayOptionCount(*applied, TaikoOptionDefinitions()) == 9 &&
+                  ChangedPlayOptionCount({}, TaikoOptionDefinitions()) == 0 && ChangedPlayOptionCount(*applied, {}) == 8,
               "The Play options badge counts changed option groups; a plain play shows none.");
         Check(!panel.TakeApplied(), "A successful close publishes once.");
-        const auto open = [&] { panel.Open(*applied); };
+        const auto open = [&] { panel.Open(*applied, TaikoOptionDefinitions()); };
         open();
         for (const auto &value : {L"0", L"nan", L"inf", L"garbage"})
         {
@@ -185,7 +187,7 @@ namespace
         Check(defaults->randomAttemptProbability == 1 && !defaults->preserveMusicPitch &&
               defaults->preserveHitSoundPitch,
               "Native Esc applies every existing default, including hidden fields and chart JudgeLevel.");
-        Check(!defaults->judgeLevel && defaults->maxStrokes == 2,
+        Check(!defaults->judgeLevel && TaikoMaxStrokes(*defaults) == 2,
               "Native Esc applies every existing default, including hidden fields and chart JudgeLevel.");
         open();
         Check(!panel.ProcessAction(ActionFor(canvas, "PlayOptions.hitPitch")), "Hidden pitch controls reject stale actions.");

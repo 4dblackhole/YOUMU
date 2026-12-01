@@ -52,6 +52,12 @@ std::unique_ptr<IPlayGameMode> CreatePlayGameMode(std::string_view id, PlaySessi
     throw std::invalid_argument("Unsupported game mode: " + std::string(id));
 }
 
+std::vector<ModeOptionDefinition> ModeOptionDefinitions(std::string_view id)
+{
+    const auto mode = TryCreatePlayGameMode(id);
+    return mode ? mode->OptionDefinitions() : std::vector<ModeOptionDefinition>{};
+}
+
 std::optional<std::size_t> CountPlayableNotes(
     const PatternDocument& pattern, const EffectDocument& effects, std::stop_token stop)
 {

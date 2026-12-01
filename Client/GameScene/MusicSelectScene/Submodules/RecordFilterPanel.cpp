@@ -16,7 +16,8 @@ namespace
     constexpr float MaximumLeft = MinimumLeft + FieldWidth + 8;
     constexpr float ResultsTop = RangeTop + RangePitch * static_cast<float>(RecordFilterValueRowCount) + 12;
     constexpr std::size_t ResultFlagBegin = 7; // Completed, Cleared, PauseMenuUsed sit under the ranges.
-    constexpr float BodyHeight =
+    // The body's height with the results' last row; more mode option rows than fit beside it make it taller.
+    constexpr float FixedBodyHeight =
         ResultsTop + ChoiceTop + ChoicePitch * static_cast<float>(RecordFilterFlagCount - ResultFlagBegin - 1) + ChoiceHeight;
     constexpr std::array ChoiceKeys{"PlayOptions.mirror", "PlayOptions.random", "PlayOptions.metronome",
                                     "PlayOptions.ignoreScroll", "PlayOptions.musicPitch", "PlayOptions.hitPitch",
@@ -29,7 +30,7 @@ namespace
     constexpr std::array<std::wstring_view, 9> Placeholders{L"1.00", L"100.00", L"0.5", L"2.0", L"", L"", L"0", L"100",
                                                             L"uint64"};
 
-    // Choice rows: options from the top of the left column, then the scroll unit and the stroke count; results
+    // Choice rows: options from the top of the left column, then the scroll unit and the mode options; results
     // under the ranges.
     struct ChoicePlace
     {
@@ -42,8 +43,13 @@ namespace
         const std::size_t slot = index == RecordFilterFlagCount ? ResultFlagBegin : index;
         return {0, ChoiceTop + ChoicePitch * static_cast<float>(slot)};
     }
-    constexpr float StrokeTop = ChoiceTop + ChoicePitch * static_cast<float>(ResultFlagBegin + 1);
-    static_assert(StrokeTop + ChoiceHeight <= BodyHeight, "The stroke row fits in the left column.");
+    // The first mode option row, under the scroll unit; the next ones follow ChoicePitch apart.
+    constexpr float ModeOptionTop = ChoiceTop + ChoicePitch * static_cast<float>(ResultFlagBegin + 1);
+    static_assert(ModeOptionTop + ChoiceHeight <= FixedBodyHeight, "One mode option row fits in the left column.");
+    [[nodiscard]] float ModeOptionY(const std::size_t row) noexcept
+    {
+        return ModeOptionTop + ChoicePitch * static_cast<float>(row);
+    }
     [[nodiscard]] float RangeY(const std::size_t row) noexcept
     {
         return RangeTop + RangePitch * static_cast<float>(row);
@@ -70,10 +76,9 @@ void RecordFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &te
         for (std::size_t item = 0; item < 3; ++item)
             choices_[i][item] = &CreateTab(fonts_, body, name + "." + std::to_string(item), {}, 12);
     }
-    strokeLabel_ = &CreateText(fonts_, body, "RecordFilter.MaxStrokes.Label", 13, 600, Ink);
-    strokeRule_ = &CreateRule(body, "RecordFilter.MaxStrokes.Rule");
-    for (std::size_t item = 0; item < StrokeItemCount; ++item)
-        strokeTabs_[item] = &CreateTab(fonts_, body, "RecordFilter.MaxStrokes." + std::to_string(item), {}, 12);
+    // The mode option rows are made by Open for the records' mode (ShowModeOptions).
+    modeOptions_.clear();
+    modeOptionRows_.clear();
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
     {
         switches_[row] = &CreateSwitch(body, "RecordFilter.Switch." + std::to_string(row));
@@ -94,9 +99,61 @@ void RecordFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &te
     Layout();
 }
 
-void RecordFilterPanel::Open(const RecordFilter &filter)
+void RecordFilterPanel::ShowModeOptions(std::vector<ModeOptionDefinition> modeOptions)
 {
-    draft_ = FormatRecordFilter(filter);
+    if (modeOptions == modeOptions_ || !canvas_)
+        return;
+    RemoveModeOptionRows();
+    modeOptions_ = std::move(modeOptions);
+    auto &body = modal_.Body();
+    for (const auto &definition : modeOptions_)
+    {
+        const auto name = "RecordFilter." + ModeOptionNodeName(definition.key); // RecordFilter.MaxStrokes
+        ModeOptionRow row;
+        row.label = &CreateText(fonts_, body, name + ".Label", 13, 600, Ink);
+        row.rule = &CreateRule(body, name + ".Rule");
+        // Tab 0 is Any, tab i the value minimum + i - 1 (RecordFilterDraft::modeOptions).
+        const auto tabs = static_cast<std::size_t>(definition.maximum - definition.minimum) + 2;
+        for (std::size_t item = 0; item < tabs; ++item)
+            row.tabs.push_back(&CreateTab(fonts_, body, name + "." + std::to_string(item), {}, 12));
+        modeOptionRows_.push_back(std::move(row));
+    }
+}
+
+void RecordFilterPanel::RemoveModeOptionRows() noexcept
+{
+    if (canvas_)
+    {
+        auto &body = modal_.Body();
+        for (const auto &row : modeOptionRows_)
+        {
+            static_cast<void>(body.RemoveChild(row.label->Id()));
+            static_cast<void>(body.RemoveChild(row.rule->Id()));
+            for (const auto *tab : row.tabs)
+                static_cast<void>(body.RemoveChild(tab->Id()));
+        }
+    }
+    modeOptionRows_.clear();
+    modeOptions_.clear();
+}
+
+float RecordFilterPanel::BodyHeight() const noexcept
+{
+    if (modeOptionRows_.empty())
+        return FixedBodyHeight;
+    return std::max(FixedBodyHeight, ModeOptionY(modeOptionRows_.size() - 1) + ChoiceHeight);
+}
+
+std::size_t RecordFilterPanel::ModeOptionTab(const ModeOptionDefinition &definition) const
+{
+    const auto found = draft_.modeOptions.find(definition.key);
+    return found == draft_.modeOptions.end() ? 0 : found->second;
+}
+
+void RecordFilterPanel::Open(const RecordFilter &filter, std::vector<ModeOptionDefinition> modeOptions)
+{
+    ShowModeOptions(std::move(modeOptions));
+    draft_ = FormatRecordFilter(filter, modeOptions_);
     error_.clear();
     applied_.reset();
     modal_.SetVisible(true);
@@ -121,6 +178,9 @@ void RecordFilterPanel::Shutdown() noexcept
     Close();
     for (auto &input : inputs_)
         input.reset();
+    // The Canvas that owns the mode option nodes is going away with the others; only the pointers are dropped.
+    modeOptionRows_.clear();
+    modeOptions_.clear();
     modal_.Forget();
     canvas_ = nullptr;
     texts_ = nullptr;
@@ -137,8 +197,8 @@ void RecordFilterPanel::Layout()
 {
     if (!canvas_ || height_ == 0)
         return;
-    modal_.Layout(BodyHeight);
-    const float h = BodyHeight;
+    const float h = BodyHeight();
+    modal_.Layout(h);
     Place(*optionsHeading_, {0, 0, ColumnWidth, HeadingHeight}, h);
     Place(*rangesHeading_, {RightLeft, 0, ColumnWidth, HeadingHeight}, h);
     Place(*resultsHeading_, {RightLeft, ResultsTop, ColumnWidth, HeadingHeight}, h);
@@ -162,7 +222,7 @@ void RecordFilterPanel::Layout()
         }
         Place(*choiceRules_[i], {tabsLeft, place.top + TabHeight - 1, place.left + ColumnWidth - tabsLeft, 1}, h);
     }
-    LayoutStrokes(h);
+    LayoutModeOptions(h);
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
     {
         const float top = RangeY(row);
@@ -178,21 +238,26 @@ void RecordFilterPanel::Layout()
     UpdateInputs();
 }
 
-void RecordFilterPanel::LayoutStrokes(const float h)
+void RecordFilterPanel::LayoutModeOptions(const float h)
 {
     // Same look as the choice rows: label on the left, tabs at the right end of the column over a rule.
-    Place(*strokeLabel_, {0, StrokeTop, ColumnWidth - 160, ChoiceHeight}, h);
-    float right = ColumnWidth;
-    float tabsLeft = right;
-    for (std::size_t item = StrokeItemCount; item-- > 0;)
+    for (std::size_t index = 0; index < modeOptionRows_.size(); ++index)
     {
-        auto &tab = *strokeTabs_[item];
-        const float width = std::max(EstimateWidth(tab.GetComponent<TextVisualComponent>()->Text(), 12) + 4, 18.0F);
-        Place(tab, {right - width, StrokeTop, width, TabHeight}, h);
-        tabsLeft = right - width;
-        right -= width + TabGap;
+        const auto &row = modeOptionRows_[index];
+        const float top = ModeOptionY(index);
+        Place(*row.label, {0, top, ColumnWidth - 160, ChoiceHeight}, h);
+        float right = ColumnWidth;
+        float tabsLeft = right;
+        for (std::size_t item = row.tabs.size(); item-- > 0;)
+        {
+            auto &tab = *row.tabs[item];
+            const float width = std::max(EstimateWidth(tab.GetComponent<TextVisualComponent>()->Text(), 12) + 4, 18.0F);
+            Place(tab, {right - width, top, width, TabHeight}, h);
+            tabsLeft = right - width;
+            right -= width + TabGap;
+        }
+        Place(*row.rule, {tabsLeft, top + TabHeight - 1, ColumnWidth - tabsLeft, 1}, h);
     }
-    Place(*strokeRule_, {tabsLeft, StrokeTop + TabHeight - 1, ColumnWidth - tabsLeft, 1}, h);
 }
 
 void RecordFilterPanel::UpdateInputs()
@@ -228,10 +293,15 @@ void RecordFilterPanel::RefreshTexts()
         for (std::size_t item = 0; item < 3; ++item)
             SetText(fonts_, *choices_[i][item], items[item]);
     }
-    SetText(fonts_, *strokeLabel_, texts_->Get("PlayOptions.maxStrokes"));
-    SetText(fonts_, *strokeTabs_[0], flagItems[0]);
-    for (std::size_t item = 1; item < StrokeItemCount; ++item)
-        SetText(fonts_, *strokeTabs_[item], std::to_wstring(item));
+    for (std::size_t index = 0; index < modeOptionRows_.size(); ++index)
+    {
+        const auto &definition = modeOptions_[index];
+        const auto &row = modeOptionRows_[index];
+        SetText(fonts_, *row.label, texts_->Get("PlayOptions." + definition.textKey));
+        SetText(fonts_, *row.tabs.front(), flagItems[0]);
+        for (std::size_t item = 1; item < row.tabs.size(); ++item)
+            SetText(fonts_, *row.tabs[item], std::to_wstring(definition.minimum + static_cast<int>(item) - 1));
+    }
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
         SetText(fonts_, *rowLabels_[row], texts_->Get(RowKeys[row]));
     modal_.SetStatus(error_.empty() ? std::wstring{}
@@ -259,8 +329,13 @@ void RecordFilterPanel::RefreshRows()
     for (std::size_t i = 0; i < ChoiceCount; ++i)
         for (std::size_t item = 0; item < 3; ++item)
             SetTabSelected(*choices_[i][item], draft_.choices[i] == item);
-    for (std::size_t item = 0; item < StrokeItemCount; ++item)
-        SetTabSelected(*strokeTabs_[item], draft_.maxStrokes == item);
+    for (std::size_t index = 0; index < modeOptionRows_.size(); ++index)
+    {
+        const auto tab = ModeOptionTab(modeOptions_[index]);
+        const auto &tabs = modeOptionRows_[index].tabs;
+        for (std::size_t item = 0; item < tabs.size(); ++item)
+            SetTabSelected(*tabs[item], tab == item);
+    }
     for (std::size_t i = 0; i < fields_.size(); ++i)
         StyleField(*fields_[i], inputs_[i] && inputs_[i]->HasFocus(), true);
 }
@@ -286,7 +361,7 @@ void RecordFilterPanel::TryApply()
         if (input)
             input->Blur();
     SynchronizeText();
-    auto parsed = ParseRecordFilter(draft_);
+    auto parsed = ParseRecordFilter(draft_, modeOptions_);
     if (auto *problem = std::get_if<std::string>(&parsed))
     {
         error_ = std::move(*problem);
@@ -335,13 +410,17 @@ bool RecordFilterPanel::ProcessAction(const Action &action)
                 RefreshRows();
                 return true;
             }
-    for (std::size_t item = 0; item < StrokeItemCount; ++item)
-        if (action.source == strokeTabs_[item]->Id())
-        {
-            draft_.maxStrokes = item;
-            RefreshRows();
-            return true;
-        }
+    for (std::size_t index = 0; index < modeOptionRows_.size(); ++index)
+    {
+        const auto &tabs = modeOptionRows_[index].tabs;
+        for (std::size_t item = 0; item < tabs.size(); ++item)
+            if (action.source == tabs[item]->Id())
+            {
+                draft_.modeOptions[modeOptions_[index].key] = item;
+                RefreshRows();
+                return true;
+            }
+    }
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
         if (action.source == switches_[row]->Id())
         {

@@ -7,6 +7,7 @@
 #include "Note/Submodules/TapInputRule.h"
 #include "Parsing/LoadCancellation.h"
 #include "Taiko/Results/TaikoResultCollector.h"
+#include "Taiko/TaikoModeOptions.h"
 #include "TaikoBuildSupport.h"
 #include "TaikoChartNotes.h"
 #include "TaikoNoteTransform.h"
@@ -198,7 +199,7 @@ ModeLoadResult TaikoSessionBuilder::CreateSession(const PatternDocument &pattern
         return ModeLoadResult::Cancelled();
 
     // Max strokes: only each column's first assigned keys play; the key overlay follows the same layout.
-    inputLayout = LimitKeysPerBinding(std::move(inputLayout), static_cast<std::size_t>(options.play.maxStrokes));
+    inputLayout = LimitKeysPerBinding(std::move(inputLayout), static_cast<std::size_t>(TaikoMaxStrokes(options.play)));
     std::map<PhysicalKey, NoteAction> inputMapping;
     for (const auto &binding : inputLayout.bindings)
         for (const auto key : binding.keys)

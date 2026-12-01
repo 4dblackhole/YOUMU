@@ -1,5 +1,6 @@
 #include "Records/RecordFilter.h"
 #include "Records/PlayRecordStore.h"
+#include "Taiko/TaikoModeOptions.h"
 #include "TestSupport.h"
 #include <algorithm>
 #include <limits>
@@ -83,23 +84,32 @@ namespace tests
         }
         Require(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 20).size() == 8,
                 "Filter queries preserve stored records.");
-        // Max strokes: Any keeps every count; a count shows only the records played with it.
-        record.options.maxStrokes = 3;
+        // Max strokes, a Taiko mode option: Any keeps every count; a count shows only the records played with it.
+        const auto taiko = TaikoOptionDefinitions();
+        const auto parsedFor = [&](const RecordFilterDraft &source)
+        { return std::get<RecordFilter>(ParseRecordFilter(source, taiko)); };
+        SetTaikoMaxStrokes(record.options, 3);
         PlayRecordStore(database).Save(record);
         RecordFilterDraft strokes;
-        Require(PlayRecordStore(database).Query(pattern, "Taiko", parsed(strokes).Query(), 0, 20).size() == 9,
+        Require(PlayRecordStore(database).Query(pattern, "Taiko", parsedFor(strokes).Query(taiko), 0, 20).size() == 9,
                 "Any stroke count keeps every record.");
-        strokes.maxStrokes = 3;
-        const auto byStrokes = parsed(strokes);
-        const auto three = PlayRecordStore(database).Query(pattern, "Taiko", byStrokes.Query(), 0, 20);
-        Require(byStrokes.maxStrokes == 3 && three.size() == 1 && three[0].options.maxStrokes == 3,
+        strokes.modeOptions["maxStrokes"] = 3;
+        const auto byStrokes = parsedFor(strokes);
+        const auto three = PlayRecordStore(database).Query(pattern, "Taiko", byStrokes.Query(taiko), 0, 20);
+        Require(byStrokes.modeOptions.Find("maxStrokes") == 3 && byStrokes.Query(taiko) == "(maxStrokes = 3)",
+                "A stroke count filters on the maxStrokes mode option.");
+        Require(three.size() == 1 && TaikoMaxStrokes(three[0].options) == 3,
                 "A stroke count shows only the records played with it.");
-        strokes.maxStrokes = 2;
-        Require(PlayRecordStore(database).Query(pattern, "Taiko", parsed(strokes).Query(), 0, 20).size() == 8,
+        strokes.modeOptions["maxStrokes"] = 2;
+        Require(PlayRecordStore(database).Query(pattern, "Taiko", parsedFor(strokes).Query(taiko), 0, 20).size() == 8,
                 "Two strokes finds the default-count records.");
-        Require(FormatRecordFilter(byStrokes).maxStrokes == 3, "Reopening keeps the chosen stroke count.");
-        strokes.maxStrokes = 5;
-        Require(refused(strokes), "A stroke count outside 1-4 is rejected.");
+        Require(FormatRecordFilter(byStrokes, taiko).modeOptions.at("maxStrokes") == 3,
+                "Reopening keeps the chosen stroke count.");
+        strokes.modeOptions["maxStrokes"] = 5;
+        Require(std::get<std::string>(ParseRecordFilter(strokes, taiko)) == "Max strokes must be within 1-4.",
+                "A stroke count outside 1-4 is rejected.");
+        Require(refused(strokes) && byStrokes.Problem().has_value(),
+                "A mode option filter needs the mode that declares it.");
 
         // Deleting one record removes that row only; a second delete finds nothing, and a missing database
         // is left missing.

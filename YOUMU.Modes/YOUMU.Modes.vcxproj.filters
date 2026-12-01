@@ -56,6 +56,10 @@
   <ItemGroup><ClCompile Include="Mode\PlayGameModeFactory.cpp"><Filter>Mode</Filter></ClCompile></ItemGroup>
   <ItemGroup>
     <ClInclude Include="Mode\PlayOptions.h"><Filter>Mode</Filter></ClInclude>
+    <ClInclude Include="Mode\ModeOptions.h"><Filter>Mode</Filter></ClInclude>
+    <ClCompile Include="Mode\ModeOptions.cpp"><Filter>Mode</Filter></ClCompile>
+    <ClInclude Include="Taiko\TaikoModeOptions.h"><Filter>Taiko</Filter></ClInclude>
+    <ClCompile Include="Taiko\TaikoModeOptions.cpp"><Filter>Taiko</Filter></ClCompile>
     <ClInclude Include="Taiko\Submodules\TaikoNoteTransform.h"><Filter>Taiko\Submodules</Filter></ClInclude>
   </ItemGroup>
 </Project>

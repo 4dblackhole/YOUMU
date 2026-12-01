@@ -53,6 +53,10 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Mode\PlayOptions.h" />
+    <ClInclude Include="Mode\ModeOptions.h" />
+    <ClCompile Include="Mode\ModeOptions.cpp" />
+    <ClInclude Include="Taiko\TaikoModeOptions.h" />
+    <ClCompile Include="Taiko\TaikoModeOptions.cpp" />
     <ClInclude Include="Taiko\Submodules\TaikoNoteTransform.h" />
   </ItemGroup>
 </Project>

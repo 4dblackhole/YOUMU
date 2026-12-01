@@ -10,6 +10,8 @@
 // GameplaySessionFactory, which the owned-workers work is changing; they move to TryCreatePlayGameMode after it.
 [[nodiscard]] std::unique_ptr<IPlayGameMode> CreatePlayGameMode(std::string_view id,
                                                                 PlaySessionOptions options = {});
+// The play options mode `id` declares (IPlayGameMode::OptionDefinitions); none for a mode this build lacks.
+[[nodiscard]] std::vector<ModeOptionDefinition> ModeOptionDefinitions(std::string_view id);
 
 // Uses the same mode construction as gameplay; unsupported/invalid charts stay unknown, and so does a count
 // whose stop was requested (the caller that cancelled checks its own token).

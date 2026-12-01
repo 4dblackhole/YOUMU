@@ -1,4 +1,5 @@
 #include "Presentation/UiFonts.h"
+#include "Taiko/TaikoModeOptions.h"
 #include "TaikoResultBatchVisual.h"
 #include "TaikoResultLayout.h"
 #include "TaikoResultView.h"
@@ -181,9 +182,9 @@ void TaikoResultView::BuildOptions(Visual2DNode &root)
         tiles.push_back({"ignoreScrollEffects", optionImages_.ignoreScrollEffects, text("Result.optionIgnoreScroll"),
                          {option("ignoreScroll")}});
     // The default stroke count is a plain play; another one shows the afterimage icon and the count.
-    if (o.maxStrokes != PlayOptions{}.maxStrokes)
-        tiles.push_back({"maxStrokes", optionImages_.maxStrokes, std::to_wstring(o.maxStrokes),
-                         {option("maxStrokes"), {}, std::format(L"{} {}", option("maxStrokesRange"), o.maxStrokes)}});
+    if (const int strokes = TaikoMaxStrokes(o); strokes != TaikoDefaultStrokes)
+        tiles.push_back({"maxStrokes", optionImages_.maxStrokes, std::to_wstring(strokes),
+                         {option("maxStrokes"), {}, std::format(L"{} {}", option("maxStrokesRange"), strokes)}});
     // The default gauge is a plain play; another chosen gauge shows its name (HP-02 has none yet).
     if (const auto *gauge = FindHpGauge(o.hpGauge); gauge && o.hpGauge != HpGaugeKind::Default)
         tiles.push_back({"hpGauge", {}, std::wstring(gauge->name.begin(), gauge->name.end()), {option("hpGauge")},
