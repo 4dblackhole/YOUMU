@@ -81,17 +81,6 @@
     return true;
 }
 
-// Only MusicalPositionParser still reads this bool form; remove it once that parser uses the optional one below.
-template <typename IntegerType>
-[[nodiscard]] inline bool ParseInteger(const std::string_view value,
-                                       IntegerType &output) noexcept
-{
-    const std::string_view trimmed = Trim(value);
-    const auto [end, error] =
-        std::from_chars(trimmed.data(), trimmed.data() + trimmed.size(), output);
-    return error == std::errc{} && end == trimmed.data() + trimmed.size();
-}
-
 // The whole trimmed field as an integer of IntegerType; nothing when any of it is not part of the number or the
 // number does not fit. Whether the value is usable (a range, a sign) is the caller's check.
 template <typename IntegerType>
