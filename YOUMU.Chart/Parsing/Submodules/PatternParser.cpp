@@ -53,7 +53,8 @@ void ParsePatternNoteLine(const std::string_view line, const std::int64_t measur
         return;
     }
     PatternNote note;
-    if (!TryParseMusicalPosition(fields[0], measure, note.position) ||
+    const auto position = ParseMusicalPosition(fields[0], measure);
+    if (!position ||
         !ParseInteger(fields[1], note.keyType) ||
         !ParseInteger(fields[2], note.actionType))
     {
@@ -62,6 +63,7 @@ void ParsePatternNoteLine(const std::string_view line, const std::int64_t measur
             "The pattern note contains an invalid position or integer field.");
         return;
     }
+    note.position = *position;
     if (fields.size() > 3)
         note.hitSound = std::string(fields[3]);
     for (std::size_t index = 4; index < fields.size(); ++index)

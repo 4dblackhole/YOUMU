@@ -379,10 +379,10 @@ namespace
         {
             return audioFiles;
         }
-        std::vector<AudioMarker> AudioMarkers(const IEditorDocument &) const override
+        AudioMarkerList AudioMarkers(const IEditorDocument &) const override
         {
             ++markerCalls;
-            return {{.5, "ProbeCue"}};
+            return {{{.5, "ProbeCue"}}, std::nullopt};
         }
     };
 
@@ -482,7 +482,7 @@ namespace
             if (id == 18)
                 Check(notes.front().note.extraData == std::vector<std::string>{"Action=Kat", "TickDivision=16"},
                       "Kat Buzz options changed.");
-            const auto markers = state.Mode().AudioMarkers(state.Document());
+            const auto markers = state.Mode().AudioMarkers(state.Document()).markers;
             const bool tickRoll = id == 12 || id == 14;
             const bool tickBuzz = id == 17 || id == 18;
             const bool hasTicks = tickRoll || tickBuzz;
@@ -1206,7 +1206,7 @@ namespace
         Check(parsed.Succeeded(), "Spaced Buzz regression chart failed to parse.");
         ChartEditor document(parsed.document);
         auto editorMode = CreateEditorMode("Taiko");
-        const auto markers = editorMode->AudioMarkers(document);
+        const auto markers = editorMode->AudioMarkers(document).markers;
         auto play = TaikoMode{}.CreateSession(document.Pattern());
         Check(play.Succeeded(), "Spaced options failed to load in play.");
         const auto hit = play.session->ProcessInput('D', InputEdge::Pressed, {});
@@ -1222,7 +1222,7 @@ namespace
         purple.mode = "Taiko";
         purple.notes.push_back({{0, {}}, 5, 0});
         ChartEditor purpleDocument(purple);
-        const auto purpleMarkers = editorMode->AudioMarkers(purpleDocument);
+        const auto purpleMarkers = editorMode->AudioMarkers(purpleDocument).markers;
         auto purplePlay = TaikoMode{}.CreateSession(purple);
         Check(purplePlay.Succeeded(), "Explicit Taiko Purple fixture failed to load.");
         const auto don = purplePlay.session->ProcessInput('C', InputEdge::Pressed, {});
@@ -1237,7 +1237,7 @@ namespace
         effects.hitSounds = {{"own", "own.wav"}, {"don", "don.wav"}, {"kat", "kat.wav"}};
         effects.hitSoundChanges = {{{0, {}}, "don", 1}, {{0, {}}, "kat", 2}};
         Accept(purpleDocument.Replace(purple, effects));
-        const auto changed = editorMode->AudioMarkers(purpleDocument);
+        const auto changed = editorMode->AudioMarkers(purpleDocument).markers;
         auto changedPlay = TaikoMode{}.CreateSession(purple, effects);
         Check(changedPlay.Succeeded(), "Explicit Taiko sound override fixture failed to load.");
         const auto changedDon = changedPlay.session->ProcessInput('C', InputEdge::Pressed, {});
@@ -1247,23 +1247,15 @@ namespace
               "Timed sound overrides diverged between preview/play.");
         purple.notes.front().hitSound = "own";
         Accept(purpleDocument.Replace(purple, effects));
-        const auto assigned = editorMode->AudioMarkers(purpleDocument);
+        const auto assigned = editorMode->AudioMarkers(purpleDocument).markers;
         Check(assigned[0].sound == "Chart.HitSound.own" && assigned[1].sound == assigned[0].sound,
               "Explicit hit sound must override both default Purple sounds.");
 
         auto invalid = parsed.document;
         invalid.notes.front().extraData = {"Action = Kat", "TickDivision = 1025"};
         Accept(document.Replace(invalid, {}));
-        bool rejected = false;
-        try
-        {
-            static_cast<void>(editorMode->AudioMarkers(document));
-        }
-        catch (const std::invalid_argument &)
-        {
-            rejected = true;
-        }
-        Check(rejected && !TaikoMode{}.CreateSession(invalid).Succeeded(),
+        const auto rejected = editorMode->AudioMarkers(document);
+        Check(rejected.error && rejected.markers.empty() && !TaikoMode{}.CreateSession(invalid).Succeeded(),
               "Editor/play must reject the same out-of-range TickDivision.");
     }
 
@@ -1745,7 +1737,7 @@ namespace
                     ids.push_back(note.note.sourceOrder);
                 return ids;
             };
-            const auto [first, last] = document.NoteTimeRange();
+            const auto [first, last] = document.NoteTimeRange().value();
             const auto step = std::max<RhythmTime::rep>(1, (last - first).count() / 40);
             for (auto begin = first - RhythmDuration{step}; begin <= last; begin += RhythmDuration{step})
                 for (const auto length : {RhythmDuration{}, RhythmDuration{step}, RhythmDuration{step * 7}})
@@ -1958,12 +1950,12 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
           "Alternative mode tools/vertical coordinates did not reach the document adapter.");
     AcceptSave(state.Save());
     Check(static_cast<const ProbeDocument &>(state.Document()).saved, "Save bypassed the selected format adapter.");
-    state.Analysis().CacheAudioMarkers(state.Document(), state.DocumentKey(), state.Mode());
-    state.Analysis().CacheAudioMarkers(state.Document(), state.DocumentKey(), state.Mode());
+    static_cast<void>(state.Analysis().CacheAudioMarkers(state.Document(), state.DocumentKey(), state.Mode()));
+    static_cast<void>(state.Analysis().CacheAudioMarkers(state.Document(), state.DocumentKey(), state.Mode()));
     Check(probe->markerCalls == 1 && state.Analysis().Markers().front().sound == "ProbeCue",
           "Common analysis must use the mode marker policy and cache the document revision.");
     Accept(state.PlaceNote({3, {}}));
-    state.Analysis().CacheAudioMarkers(state.Document(), state.DocumentKey(), state.Mode());
+    static_cast<void>(state.Analysis().CacheAudioMarkers(state.Document(), state.DocumentKey(), state.Mode()));
     Check(probe->markerCalls == 2, "An edit must invalidate the mode marker cache.");
     EditorView view(visuals, state, texts, skin, fonts);
     view.Initialize(services);

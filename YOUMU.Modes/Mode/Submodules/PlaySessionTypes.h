@@ -17,8 +17,8 @@
 struct NotePresentationInfo
 {
     NoteVisualKind visualKind{NoteVisualKind::Unknown};
-    RhythmTime endTime{};
-    bool hasEndTime{};
+    // A long note's tail; nothing for a tap.
+    std::optional<RhythmTime> endTime;
     std::vector<RhythmTime> tickTimes;
     double scrollMultiplier{1};
 };

@@ -36,7 +36,7 @@ namespace tests
                     const bool dense = view.tickTimes.size() > RegularBuzzBodyTicks;
                     const auto press = note.Timing() + RhythmDuration{dense ? 50'000 : 0};
                     inputs_.push_back({press, key, InputEdge::Pressed});
-                    inputs_.push_back({view.endTime + RhythmDuration{1}, key, InputEdge::Released});
+                    inputs_.push_back({*view.endTime + RhythmDuration{1}, key, InputEdge::Released});
                 }
                 else if (target.kind == NoteAccuracyKind::Ticks)
                 {
@@ -60,7 +60,7 @@ namespace tests
                                                : key == 'C'                                    ? 'M'
                                                                                                : 'K');
                 }
-                end_ = std::max(end_, view.hasEndTime ? view.endTime : note.Timing());
+                end_ = std::max(end_, view.endTime.value_or(note.Timing()));
             }
             // TickRoll uses the same skin appearance as Roll (also for BigRoll).
             if (requireAllKinds) Require(kinds.size() == 11, "Chart must exercise every Taiko visual kind.");

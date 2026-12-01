@@ -40,8 +40,8 @@ void GameplayProgressView::CacheLastNoteTime(const PlaySession &session)
         {
             endTime_ = endTime_ ? std::max(*endTime_, note.Timing()) : note.Timing();
             const auto *presentation = session.FindNotePresentation(note.Id());
-            if (presentation && presentation->hasEndTime)
-                endTime_ = std::max(*endTime_, presentation->endTime);
+            if (presentation && presentation->endTime)
+                endTime_ = std::max(*endTime_, *presentation->endTime);
         }
 }
 
