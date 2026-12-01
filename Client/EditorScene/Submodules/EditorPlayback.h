@@ -98,6 +98,8 @@ class EditorPlayback final
     [[nodiscard]] std::optional<std::string> PauseVoices();
     void ClearSources() noexcept;
 
+    // The engine's (EngineServices), lent by Initialize; the editor Scene calls Shutdown, which clears it, before the
+    // engine shuts its services down. Empty before Initialize and after Shutdown.
     PhantomCore::AudioSystem *audio_{};
     PhantomCore::AudioPlaybackManager voices_;
     std::shared_ptr<PhantomCore::AudioClip> music_;
