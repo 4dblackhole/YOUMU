@@ -96,6 +96,8 @@ void GameplaySessionController::Update(const UpdateContext &context)
         return;
     }
     const auto previousState = state_;
+    // A closed lifecycle: the helpers below change state_ in the middle of their work (restart, ESC, a Debug
+    // freeze, a resume that starts at once) and re-read it right away, so they stay controller members.
     switch (state_)
     {
     case PlayState::Loading:
@@ -127,14 +129,7 @@ void GameplaySessionController::UpdateGameplay(const UpdateContext &context)
     ProcessDebugTimeline(context.input, clock, context.deltaSeconds);
     // Freeze gameplay at ESC's timestamp, not at the later frame
     // clock. Inputs after ESC must not turn unfinished notes into hits/misses.
-    std::optional<std::int64_t> exitTicks;
-    for (const auto &event : context.input.Events())
-        if (event.Type() == InputEventType::KeyPressed && event.Key() == VK_ESCAPE &&
-            event.performanceCounterTicks >= gameplayStartTicks_)
-        {
-            exitTicks = event.performanceCounterTicks;
-            break;
-        }
+    const auto exitTicks = ExitTicks(context.input);
     ProcessRhythmInput(context, exitTicks);
     if (state_ != PlayState::Gameplay)
     {
@@ -159,15 +154,26 @@ void GameplaySessionController::UpdateGameplay(const UpdateContext &context)
             PauseAt(*exitTicks, true);
         return;
     }
+    UpdateCompletion(context.deltaSeconds);
+}
+std::optional<std::int64_t> GameplaySessionController::ExitTicks(const InputState &input) const
+{
+    for (const auto &event : input.Events())
+        if (event.Type() == InputEventType::KeyPressed && event.Key() == VK_ESCAPE &&
+            event.performanceCounterTicks >= gameplayStartTicks_)
+            return event.performanceCounterTicks;
+    return std::nullopt;
+}
+void GameplaySessionController::UpdateCompletion(const double deltaSeconds)
+{
     // Completion is only detected while the song clock runs without the pause menu.
     if (pauseMenuOpen_ || timer_.CurrentState() != RhythmTimer::State::Running)
         return;
-    if (!debugMode_ && IsPatternComplete())
-    {
-        completedElapsedSeconds_ += context.deltaSeconds;
-        if (completedElapsedSeconds_ >= 3.0)
-            EnterEnding(PlayEndReason::Completed);
-    }
+    if (debugMode_ || !IsPatternComplete())
+        return;
+    completedElapsedSeconds_ += deltaSeconds;
+    if (completedElapsedSeconds_ >= 3.0)
+        EnterEnding(PlayEndReason::Completed);
 }
 std::string_view GameplaySessionController::ErrorMessage() const noexcept
 {
@@ -265,5 +271,5 @@ void GameplaySessionController::ConsumeResult(NoteProcessResult result, bool pre
     audio_.PlayNow(result.audioCues);
     if (probe != nullptr)
         probe->AfterImmediateCues(result.audioCues);
-    feedback_.push_back({false, pressed, std::move(result)});
+    feedback_.push_back(GameplayNoteFeedback{pressed, std::move(result)});
 }

@@ -178,6 +178,7 @@ void GameplayPresenter::Shutdown() noexcept
     laneTiles_.clear();
     laneImage_ = {};
     accuracyIndicator_ = nullptr;
+    shownAccuracy_.reset();
 #if defined(_DEBUG)
     noteDebugLabel_ = nullptr;
 #endif
@@ -188,16 +189,26 @@ void GameplayPresenter::Shutdown() noexcept
 
 void GameplayPresenter::ApplyFeedback(const GameplayFeedback &feedback)
 {
-    if (feedback.reset)
-    {
-        keyBeam_.Reset();
-        judgementView_.Reset();
-        highlightView_.Reset();
-    }
+    if (const auto *const note = std::get_if<GameplayNoteFeedback>(&feedback))
+        ApplyFeedback(*note);
+    else
+        ApplyFeedback(GameplayVisualReset{});
+}
+
+void GameplayPresenter::ApplyFeedback(const GameplayNoteFeedback &feedback)
+{
     if (feedback.keyPressed)
         keyBeam_.OnKeyPressed(feedback.result);
     PresentJudgementFeedback(feedback);
     noteView_.ApplyFeedback(feedback);
+}
+
+void GameplayPresenter::ApplyFeedback(GameplayVisualReset) noexcept
+{
+    keyBeam_.Reset();
+    judgementView_.Reset();
+    highlightView_.Reset();
+    noteView_.ClearCompletionEffects();
 }
 
 void GameplayPresenter::UpdatePresentation(const RhythmTime time)

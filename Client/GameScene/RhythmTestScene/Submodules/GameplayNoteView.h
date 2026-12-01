@@ -31,7 +31,8 @@ class GameplayNoteView final
     // Lane width and judgement position in lane-local pixels. The lane root's
     // current height is the visible travel length.
     void SetLaneLayout(float laneWidth, float judgementLocalY);
-    void ApplyFeedback(const GameplayFeedback &feedback);
+    void ApplyFeedback(const GameplayNoteFeedback &feedback);
+    void ClearCompletionEffects() noexcept { completionEffects_.clear(); }
     void Update(RhythmTime time);
     [[nodiscard]] RhythmTime InitialTimelineTime() const;
     void Shutdown() noexcept;

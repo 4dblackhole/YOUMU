@@ -74,9 +74,9 @@ namespace
     }
 
     // A line counts toward the mean while it is drawn and not being pushed out early.
-    bool CountsTowardAverage(bool alive, double quickFadeAge) noexcept
+    bool CountsTowardAverage(bool alive, bool fadingEarly) noexcept
     {
-        return alive && quickFadeAge < 0.0;
+        return alive && !fadingEarly;
     }
 
     // Only real timing judgements get a hit line. Roll/count-only ticks have no
@@ -194,7 +194,7 @@ void GameplayJudgementView::CreateAverageError(const TextCatalog &texts)
     averageUnit_->GetComponent<TextVisualComponent>()->SetText(std::wstring(text.averageErrorUnit));
     averageUnit_->SetBounds({AverageUnitLeft, TabTop - TabHeight - AverageUnitDrop, 40.0F, TabHeight});
     averageValue_->GetComponent<TextVisualComponent>()->SetText(averageEmpty_);
-    shownAverage_ = EmptyAverage;
+    shownAverage_.reset();
 }
 
 void GameplayJudgementView::CreateHitLines()
@@ -300,11 +300,11 @@ void GameplayJudgementView::AnimateLine(HitLine &line, const double delta)
         width = LineThickness * (1.0 - std::pow(progress, 5.0));
         line.alive = progress < 1.0;
     }
-    if (line.quickFadeAge >= 0.0)
+    if (line.quickFade)
     {
-        line.quickFadeAge += delta;
-        const double remaining = std::max(1.0 - line.quickFadeAge / LineQuickFadeSeconds, 0.0);
-        alpha = std::min(alpha, static_cast<double>(line.quickFadeFrom) * remaining);
+        line.quickFade->age += delta;
+        const double remaining = std::max(1.0 - line.quickFade->age / LineQuickFadeSeconds, 0.0);
+        alpha = std::min(alpha, static_cast<double>(line.quickFade->from) * remaining);
         line.alive = line.alive && remaining > 0.0;
     }
     auto color = line.color;
@@ -320,7 +320,7 @@ void GameplayJudgementView::RetireOldestLiveLine()
     std::size_t live = 0;
     for (auto &line : hitLines_)
     {
-        if (!line.alive || line.quickFadeAge >= 0.0)
+        if (!line.alive || line.quickFade)
             continue;
         ++live;
         if (oldest == nullptr || line.order < oldest->order)
@@ -328,8 +328,8 @@ void GameplayJudgementView::RetireOldestLiveLine()
     }
     if (live < MaxLiveLines || oldest == nullptr)
         return;
-    oldest->quickFadeFrom = oldest->node->GetComponent<SpriteVisualComponent>()->Style().normal.alpha;
-    oldest->quickFadeAge = 0.0;
+    const float from = oldest->node->GetComponent<SpriteVisualComponent>()->Style().normal.alpha;
+    oldest->quickFade = HitLine::QuickFade{0.0, from};
 }
 
 GameplayJudgementView::HitLine &GameplayJudgementView::FreeOrOldestLine()
@@ -353,7 +353,7 @@ void GameplayJudgementView::AddHitLine(const RhythmDuration error, const Color c
     line.error = error;
     line.order = nextLineOrder_++;
     line.age = 0.0;
-    line.quickFadeAge = -1.0;
+    line.quickFade.reset();
     line.alive = true;
     // Newer lines draw above older ones.
     line.node->SetZIndex(7 + static_cast<int>(std::min<std::uint64_t>(line.order, 1'000'000'000)));
@@ -394,7 +394,7 @@ void GameplayJudgementView::RefreshAverageError()
     std::int64_t count = 0;
     for (const auto &line : hitLines_)
     {
-        if (!CountsTowardAverage(line.alive, line.quickFadeAge))
+        if (!CountsTowardAverage(line.alive, line.quickFade.has_value()))
             continue;
         sum += line.error.count();
         ++count;
@@ -403,10 +403,9 @@ void GameplayJudgementView::RefreshAverageError()
     std::optional<std::int64_t> tenths;
     if (count > 0)
         tenths = std::llround(static_cast<double>(sum) / static_cast<double>(count) / 100.0);
-    const std::int64_t shown = tenths.value_or(EmptyAverage);
-    if (shown == shownAverage_)
+    if (tenths == shownAverage_)
         return;
-    shownAverage_ = shown;
+    shownAverage_ = tenths;
     std::wstring text = averageEmpty_;
     if (tenths)
     {
@@ -461,7 +460,7 @@ void GameplayJudgementView::Reset() noexcept
     {
         line.error = {};
         line.alive = false;
-        line.quickFadeAge = -1.0;
+        line.quickFade.reset();
         if (line.node != nullptr)
             line.node->SetVisible(false);
     }
@@ -484,7 +483,7 @@ void GameplayJudgementView::Shutdown() noexcept
     labels_.fill(nullptr);
     averageValue_ = nullptr;
     averageUnit_ = nullptr;
-    shownAverage_ = EmptyAverage;
+    shownAverage_.reset();
     hitLines_ = {};
     judgementImages_.fill(nullptr);
 }

@@ -195,7 +195,7 @@ namespace
                 Require(NoteRootCount(visuals_.FindCanvas(1)->Root()) == 0,
                         "Expired note subtrees must not accumulate during play.");
                 session_->Reset();
-                presenter_.ApplyFeedback({.reset = true});
+                presenter_.ApplyFeedback(GameplayVisualReset{});
                 presenter_.UpdatePresentation(session_->Gear().Lanes().front()->Notes().front()->Timing());
                 Require(NoteRootCount(visuals_.FindCanvas(1)->Root()) > 0,
                         "Reset/backward presentation must recreate visible notes from cached images.");
