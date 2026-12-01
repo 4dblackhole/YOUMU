@@ -72,6 +72,8 @@ public:
 private:
     struct RegisteredSound
     {
+        // Shared with AudioPlaybackManager, which keeps the clip of every voice it plays until that voice ends, and
+        // with the other SoundIds aliasing the same file; Shutdown hands the last router copy to DiscardClip.
         std::shared_ptr<PhantomCore::AudioClip> clip;
         bool restartWhilePlaying{};
     };
@@ -102,6 +104,8 @@ private:
     float musicVolume_{1.0F}, effectsVolume_{1.0F}, musicFade_{1.0F};
     PhantomCore::AudioSystem* audioSystem_{};
     PhantomCore::AudioPlaybackManager& playback_;
+    // Shared with AudioPlaybackManager, which keeps the bus of every voice it plays until that voice ends, so a bus
+    // lives as long as any voice routed through it.
     std::map<std::string, std::shared_ptr<PhantomCore::AudioBus>, std::less<>>
         buses_;
     std::map<std::string, RegisteredSound, std::less<>> clips_;
