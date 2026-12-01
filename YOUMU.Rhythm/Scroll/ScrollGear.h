@@ -56,5 +56,6 @@ public:
         RhythmDuration pastDuration = RhythmDuration::zero()) const;
 
 private:
+    // A heap Lane each, so the Lane& that CreateLane returns stays valid when later lanes grow the vector.
     std::vector<std::unique_ptr<Lane>> lanes_;
 };

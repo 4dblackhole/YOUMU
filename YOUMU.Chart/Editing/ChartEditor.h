@@ -128,7 +128,8 @@ class ChartEditor final : public IEditorDocument
     std::multimap<MusicalPosition, TimingDirective> timingTree_;
     std::multimap<MusicalPosition, EffectCommand> effectTree_;
     std::multimap<MusicalPosition, HitSoundChange> soundChangeTree_;
-    // Compiled-time lookup is independent of the owning musical-position tree.
+    // Compiled-time lookup is independent of the owning musical-position tree. It borrows commands owned by
+    // effectTree_: map nodes keep their addresses through swap and move, and the copy constructor rebuilds it.
     std::map<std::pair<EffectCommandType, RhythmTime>, const EffectCommand *> effectIndex_;
     mutable PatternDocument pattern_;
     mutable EffectDocument effects_;
