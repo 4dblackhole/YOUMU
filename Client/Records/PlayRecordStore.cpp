@@ -225,8 +225,8 @@ PlayRecord PlayRecord::From(const IPlayResult &result)
     r.judgeLevel = s.judgementLevel;
     r.options = s.playOptions;
     r.globalOffset = s.globalOffset;
-    if (const auto mode = TryCreatePlayGameMode(r.mode))
-        r.detail = mode->SaveResultDetail(result);
+    // The result writes its own detail; the record's mode reads it back in LoadResult.
+    r.detail = result.SaveDetail();
     return r;
 }
 std::unique_ptr<IPlayResult> PlayRecord::LoadResult(std::string patternName) const

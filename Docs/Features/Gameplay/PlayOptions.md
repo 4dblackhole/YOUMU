@@ -96,7 +96,7 @@ HP gauge는 기본이 아닐 때만 게이지 이름 타일로 나타납니다.
 저장하지 않습니다. Pause Retry로 결과 없이 초기화한 중간 시도는 별도 저장하지 않습니다.
 완료·연습·중단을 구분하고, 기존 pauseMenuUsed 클리어 자격 규칙을 유지합니다.
 정확도는 기존 0.000001% 정수 단위로 보존합니다. 스키마 2부터 SCORE·최대 콤보와 모드의 결과 상세
-(`IPlayGameMode::SaveResultDetail`, Taiko는 `TaikoResultArchive`: 판정·틱 개수, 노트 그룹 정확도, 타이밍 표본과 통계,
+(`IPlayResult::SaveDetail`, Taiko는 `TaikoResultArchive`: 판정·틱 개수, 노트 그룹 정확도, 타이밍 표본과 통계,
 HP 게이지와 곡선, 종료 사유·시각, 제어 표지)를 함께 저장해 결과 화면을 다시 만들 수 있습니다(`PlayRecord::LoadResult`).
 노트별 결과·입력 기록·키 배치는 저장하지 않습니다(리플레이 미구현). 목록 조회는 상세를 읽지 않고
 `PlayRecordStore::LoadDetail`이 기록 하나의 상세만 읽습니다.
