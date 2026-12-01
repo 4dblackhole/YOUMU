@@ -150,10 +150,8 @@ void GameplayNoteView::Shutdown() noexcept
     visuals_ = nullptr;
 }
 
-void GameplayNoteView::ApplyFeedback(const GameplayFeedback &feedback)
+void GameplayNoteView::ApplyFeedback(const GameplayNoteFeedback &feedback)
 {
-    if (feedback.reset)
-        completionEffects_.clear();
     // A completed focus note keeps its burst/processing effect visible for
     // FocusSuccessDuration even after the note itself leaves the lane.
     for (const NoteEvent &event : feedback.result.events)
