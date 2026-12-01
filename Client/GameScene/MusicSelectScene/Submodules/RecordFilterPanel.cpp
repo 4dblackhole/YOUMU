@@ -347,10 +347,12 @@ void RecordFilterPanel::SynchronizeText()
     bool changed = false;
     for (std::size_t i = 0; i < inputs_.size(); ++i)
     {
-        std::wstring text;
-        if (!inputs_[i] || !inputs_[i]->TakeText(text))
+        if (!inputs_[i])
             continue;
-        draft_.SetValue(i, std::move(text));
+        std::optional<std::wstring> text = inputs_[i]->TakeText();
+        if (!text)
+            continue;
+        draft_.SetValue(i, std::move(*text));
         changed = true;
     }
     if (changed)

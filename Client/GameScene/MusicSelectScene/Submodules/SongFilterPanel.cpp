@@ -253,13 +253,15 @@ void SongFilterPanel::SynchronizeText()
     bool changed = false;
     for (std::size_t i = 0; i < inputs_.size(); ++i)
     {
-        std::wstring text;
-        if (!inputs_[i] || !inputs_[i]->TakeText(text))
+        if (!inputs_[i])
+            continue;
+        std::optional<std::wstring> text = inputs_[i]->TakeText();
+        if (!text)
             continue;
         if (i + 1 == inputs_.size())
-            draft_.SetTag(std::move(text));
+            draft_.SetTag(std::move(*text));
         else
-            draft_.SetValue(i, std::move(text));
+            draft_.SetValue(i, std::move(*text));
         changed = true;
     }
     if (changed)

@@ -21,9 +21,11 @@ PhantomCore::GraphicsDeviceDiagnosticsConfig GraphicsSwitchesForRun(const Option
     return GraphicsSwitchesAllowed() ? values.graphics : PhantomCore::GraphicsDeviceDiagnosticsConfig{};
 }
 
-double RenderRateOverrideForRun(const OptionValues &values) noexcept
+std::optional<double> RenderRateOverrideForRun(const OptionValues &values) noexcept
 {
-    return GraphicsSwitchesAllowed() ? static_cast<double>(values.renderRateOverrideHz.value_or(0)) : 0.0;
+    if (!GraphicsSwitchesAllowed() || !values.renderRateOverrideHz)
+        return std::nullopt;
+    return static_cast<double>(*values.renderRateOverrideHz);
 }
 
 std::string DescribeGraphicsSwitches(const OptionValues &values)

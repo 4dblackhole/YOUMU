@@ -22,10 +22,10 @@ void BackgroundWorkLog::OnBackgroundWork(const BackgroundWorkEvent &event) noexc
 {
     char line[192];
     int result = 0;
-    if (event.finished)
+    if (event.end)
     {
         result = std::snprintf(line, sizeof(line), "work ended: %s, %s after %.1f ms (thread %u)", event.name,
-                               BackgroundWorkOutcomeName(event.outcome), event.milliseconds, event.threadId);
+                               BackgroundWorkOutcomeName(event.end->outcome), event.end->milliseconds, event.threadId);
     }
     else
         result = std::snprintf(line, sizeof(line), "work started: %s (thread %u)", event.name, event.threadId);

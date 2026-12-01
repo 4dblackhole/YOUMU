@@ -46,7 +46,11 @@ namespace
         void Focus(bool) noexcept override { focused = visible; }
         void Blur() noexcept override { focused = false; }
         bool HasFocus() const noexcept override { return focused; }
-        bool TakeText(std::wstring &value) override { if (!std::exchange(dirty, false)) return false; value = text; return true; }
+        std::optional<std::wstring> TakeText() override
+        {
+            if (!std::exchange(dirty, false)) return std::nullopt;
+            return text;
+        }
         bool TakeSubmit() noexcept override { return std::exchange(submit, false); }
         bool TakeCancel() noexcept override { return std::exchange(cancel, false); }
     };
