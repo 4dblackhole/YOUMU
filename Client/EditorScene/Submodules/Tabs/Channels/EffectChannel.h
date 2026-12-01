@@ -27,15 +27,20 @@ class EffectChannel : public ComposeChannel
     [[nodiscard]] virtual bool ChoosesBus() const noexcept { return false; }
     virtual void DrawBusRow(PhantomCore::Rect row) { static_cast<void>(row); }
 
-    [[nodiscard]] std::wstring EffectLabel(const EditorEffectSelection &) const;
+    // choices: the mode's sound choices, which name a hit sound target.
+    [[nodiscard]] std::wstring EffectLabel(const EditorEffectSelection &,
+                                           std::span<const EditorSoundChoice> choices) const;
 
   private:
     // The panel's steps: the form's shape decides the list's height; the list, then the form under it.
     struct FormShape;
     [[nodiscard]] FormShape ShapeOf(const std::vector<EditorEffectSelection> &types) const;
     // Draws the visible rows of this channel's list; returns how many of all its rows are selected.
-    [[nodiscard]] std::size_t DrawRows(PhantomCore::Rect body, std::span<const std::size_t> rows, std::size_t visibleRows);
-    void DrawTypeSelector(PhantomCore::Rect row, const std::vector<EditorEffectSelection> &types, const FormShape &);
+    // choices: the mode's sound choices, asked once for the whole panel.
+    [[nodiscard]] std::size_t DrawRows(PhantomCore::Rect body, std::span<const std::size_t> rows, std::size_t visibleRows,
+                                       std::span<const EditorSoundChoice> choices);
+    void DrawTypeSelector(PhantomCore::Rect row, const std::vector<EditorEffectSelection> &types, const FormShape &,
+                          std::span<const EditorSoundChoice> choices);
     // Start position and value, Exclude, the Area switch and the Area's end with its curve.
     void DrawFormFields(PhantomCore::Rect body, float formTop, const FormShape &);
     // Run from the panel's controls with the view's context (EditorActionContext).
