@@ -80,7 +80,7 @@ auto StartChartLoad(Work work) -> ChartLoadJob<std::invoke_result_t<Work&, std::
     const auto token = cancellation.get_token();
     EnqueueChartLoad(token, [task, cancellation](std::stop_token workerStop) mutable
     {
-        std::stop_callback stopWithWorker(workerStop, [cancellation]() mutable noexcept
+        const std::stop_callback stopWithWorker(workerStop, [cancellation]() mutable noexcept
         {
             static_cast<void>(cancellation.request_stop());
         });

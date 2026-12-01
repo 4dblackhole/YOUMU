@@ -127,7 +127,7 @@ bool OptionsGeneral::SelectLanguage(const std::size_t index)
 void OptionsGeneral::ChooseSongsFolder()
 {
     const HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    struct ComScope
+    const struct ComScope
     {
         HRESULT result;
         ~ComScope()

@@ -73,7 +73,7 @@ void EditorComposeTab::DrawToolRow()
     const std::array<std::string_view, 3> views{"Editor.realtime", "Editor.overview", "Editor.preview"};
     for (std::size_t i = 0; i < views.size(); ++i)
     {
-        std::wstring caption(texts_.Get(views[i]));
+        const std::wstring caption(texts_.Get(views[i]));
         const float w = EstimateTextWidth(caption, 14) + 2;
         const Rect r{x, layout::BodyTop, w, 40};
         const bool on = i == 2 ? score.preview : !score.preview && score.realtime == (i == 0);
