@@ -137,6 +137,19 @@ class EditorView final : public IEditorModeCanvas
     // Returns why the name is refused, or nothing once the selected curve has it.
     [[nodiscard]] std::optional<std::string> RenameCurve(const std::string &name);
     void DrawCurvesDialog();
+    // The curve the dialog edits: a built-in (read-only, its index) or the YME's own, and its expression.
+    struct CurveChoice
+    {
+        std::optional<std::size_t> builtIn;
+        std::string expression;
+        // An own curve that exists in the draft table.
+        bool editable{};
+    };
+    void DrawCurveList(PhantomCore::Rect dialog, float listTop);
+    // Name and expression fields, the check line and the insertion chips; returns where the preview starts.
+    [[nodiscard]] float DrawCurveEditor(PhantomCore::Rect area, const CurveChoice &);
+    void DrawCurvePreview(PhantomCore::Rect plot, const CurveChoice &);
+    void DrawCurveActions(PhantomCore::Rect dialog, const CurveChoice &);
     // Find/Replace dialog: two pattern lanes, matches in the range selected when it opened.
     void OpenFind();
     void CloseFind();
