@@ -4,7 +4,6 @@
 #include <shellapi.h>
 #include <algorithm>
 #include <set>
-#include <stdexcept>
 #include <string>
 
 #pragma comment(lib, "shell32.lib")
@@ -134,16 +133,4 @@ std::optional<std::string> TryOpenFolderInExplorer(const std::filesystem::path &
     if (result <= 32)
         return "Could not open the folder (ShellExecute error " + std::to_string(result) + ").";
     return std::nullopt;
-}
-
-void RecyclePaths(const std::vector<std::filesystem::path> &paths)
-{
-    if (auto problem = TryRecyclePaths(paths))
-        throw std::runtime_error(*problem);
-}
-
-void OpenFolderInExplorer(const std::filesystem::path &folder)
-{
-    if (auto problem = TryOpenFolderInExplorer(folder))
-        throw std::runtime_error(*problem);
 }
