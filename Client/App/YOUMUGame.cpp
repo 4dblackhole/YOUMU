@@ -132,8 +132,8 @@ YOUMUGame::YOUMUGame(const BuiltInAssets &assets, const bool smokeTest, std::str
       initialSceneId_(std::move(initialSceneId)), assets_(assets), fonts_(assets), skins_(assets),
       texts_(assets), optionSettings_(OptionSettings::NextToExecutable(assets), assets),
       titleLibrary_(AudioPlayback(), optionSettings_, assets_, chartLoads_),
-      editorLibrary_(AudioPlayback(), optionSettings_, assets_, chartLoads_), performanceBand_(fonts_),
-      volumeOverlay_(fonts_), diagnostics_(diagnostics), launch_(std::move(launch))
+      editorLibrary_(AudioPlayback(), optionSettings_, assets_, chartLoads_), performanceBand_(fonts_, texts_),
+      volumeOverlay_(fonts_, optionSettings_), diagnostics_(diagnostics), launch_(std::move(launch))
 {
     std::string error;
     // Invalid/unwritable settings must not prevent startup. The options panel
@@ -264,7 +264,8 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
                                                         SceneRetention::DestroyOnExit, std::ref(ScreenVisuals()),
                                                         std::ref(launchStore_), std::ref(editorAnalysis_),
                                                         std::ref(texts_),
-                                                        std::cref(skins_), std::cref(fonts_), &optionSettings_));
+                                                        std::cref(skins_), std::cref(fonts_),
+                                                        std::cref(optionSettings_)));
     requireRegistered(scenes.RegisterScene<RhythmTestScene>(std::string(RhythmTestSceneId),
                                                             // Gameplay routes keep only their factory while inactive.
                                                             // The concrete mode Scene is constructed on entry and
@@ -294,10 +295,10 @@ void YOUMUGame::OnClientInitialized(const EngineServices &services)
     windowControl_ = services.windowControl;
     // The performance band is Client presentation, so the game owns it and
     // chooses F7 independently from Engine scheduling.
-    performanceBand_.Initialize(ScreenVisuals(), texts_);
+    performanceBand_.Initialize(ScreenVisuals());
     performanceBand_.SetVisible(showPerformanceOverlay_);
     // Alt+wheel volume on every screen; it runs after the screens, which ignore the wheel while Alt is held.
-    volumeOverlay_.Initialize(ScreenVisuals(), optionSettings_, services.windowControl);
+    volumeOverlay_.Initialize(ScreenVisuals(), services.windowControl);
 }
 
 void YOUMUGame::OnClientUpdated(const UpdateContext &context)

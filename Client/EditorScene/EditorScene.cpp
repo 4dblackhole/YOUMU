@@ -9,7 +9,7 @@ using namespace PhantomCore;
 EditorScene::EditorScene(ScreenVisual2DManager &visuals,
                          GameplayLaunchStore &request, AudioAnalysisWorker &analysis,
                          TextCatalog &texts, const SkinSetSelection &skin, const UiFonts &fonts,
-                         const OptionSettings *options)
+                         const OptionSettings &options)
     : analysis_(analysis), options_(options)
 {
     workspace_ =
@@ -40,10 +40,9 @@ void EditorScene::Update(const UpdateContext &context, SceneManager &scenes)
         static_cast<void>(scenes.ChangeScene(EditorSongSelectSceneId));
         return;
     }
-    const bool volumesChanged = options_ != nullptr && options_->Values().volumes != appliedVolumes_;
-    if (volumesChanged)
+    if (options_.Values().volumes != appliedVolumes_)
     {
-        appliedVolumes_ = options_->Values().volumes;
+        appliedVolumes_ = options_.Values().volumes;
         workspace_->SetVolumes(appliedVolumes_);
     }
     workspace_->UpdatePlayback();

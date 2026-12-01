@@ -22,12 +22,12 @@ class PerformanceBand final
 #endif
     static constexpr float Height = 24;
 
-    // fonts: the game client's (a member declared before the band) or a test's; it outlives the band.
-    explicit PerformanceBand(const UiFonts &fonts) noexcept : fonts_(fonts) {}
+    // fonts, texts: the game client's (members declared before the band) or a test's; they outlive the band.
+    PerformanceBand(const UiFonts &fonts, const TextCatalog &texts) noexcept : fonts_(fonts), texts_(texts) {}
     PerformanceBand(const PerformanceBand &) = delete;
     PerformanceBand &operator=(const PerformanceBand &) = delete;
 
-    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, const TextCatalog &texts);
+    void Initialize(PhantomCore::ScreenVisual2DManager &visuals);
     void Shutdown() noexcept;
     void SetVisible(bool visible) noexcept;
     [[nodiscard]] bool IsVisible() const noexcept { return visible_; }
@@ -55,8 +55,8 @@ class PerformanceBand final
     void Layout();
 
     const UiFonts &fonts_;
+    const TextCatalog &texts_;
     PhantomCore::ScreenCanvasHandle canvas_;
-    const TextCatalog *texts_{};
     // These and parts_ hold nodes of canvas_, which owns them; Shutdown forgets them as it releases canvas_.
     PhantomCore::Visual2DNode *band_{}, *body_{}, *slant_{};
     std::vector<Segment> segments_;
