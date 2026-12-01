@@ -31,19 +31,10 @@ namespace
     };
     std::optional<Check> Validate(const std::string &expression)
     {
-        try
-        {
-            static_cast<void>(InterpolationExpression(expression));
-            return std::nullopt;
-        }
-        catch (const InterpolationSyntaxError &error)
-        {
-            return Check{error.what(), error.Position()};
-        }
-        catch (const std::exception &error)
-        {
-            return Check{error.what(), std::nullopt};
-        }
+        const auto parsed = InterpolationExpression::Parse(expression);
+        if (const auto *issue = std::get_if<InterpolationSyntaxIssue>(&parsed))
+            return Check{issue->message, issue->position};
+        return std::nullopt;
     }
     bool ValidName(const std::string &name)
     {
@@ -75,9 +66,13 @@ void EditorView::CloseCurves()
 
 void EditorView::ApplyCurves()
 {
+    // Apply runs as a click's last step, so the refusal is shown where Update shows a throw.
     for (const auto &[name, expression] : curves_->table)
         if (!ValidName(name) || Validate(expression))
-            throw std::invalid_argument("Fix the marked curve before applying.");
+        {
+            state_.SetStatus("Fix the marked curve before applying.");
+            return;
+        }
     auto effects = state_.Document().Effects();
     effects.interpolations = curves_->table;
     // Renamed curves follow their effects; effects of a deleted curve fall back to Linear.
@@ -179,11 +174,12 @@ void EditorView::DrawCurvesDialog()
     {
         // A rename takes effect on Enter or leaving the field; the expression is checked as it is typed.
         InputField(nameField, std::wstring(texts_.Get("Editor.curveName")), Wide(curves_->selected),
-                   [this](const std::string &typed) { RenameCurve(typed); });
+                   [this](const std::string &typed) { return RenameCurve(typed); });
         InputField(expressionField, std::wstring(texts_.Get("Editor.curveExpression")), Wide(expression),
-                   [this](const std::string &typed) {
+                   [this](const std::string &typed) -> std::optional<std::string> {
                        curves_->table[curves_->selected] = typed;
                        state_.RequestRebuild();
+                       return std::nullopt;
                    },
                    false, true,
                    [this](const std::string &typed) {
@@ -233,19 +229,18 @@ void EditorView::DrawCurvesDialog()
     for (float t = 0; t < 1; t += .04F)
         Box({plot.x + plot.width * t, plot.y + plot.height * (1 - t) - 1, 3, 1.5F}, ui_colors::Rgb(0x1F4C99, .35F));
     std::optional<InterpolationExpression> compiled;
-    if (!readOnly && !Validate(expression))
-        compiled.emplace(expression);
+    if (!readOnly)
+        if (auto parsed = InterpolationExpression::Parse(expression); std::holds_alternative<InterpolationExpression>(parsed))
+            compiled.emplace(std::move(std::get<InterpolationExpression>(parsed)));
+    // A point where the curve has no value (a singularity, a Bezier X out of range) leaves a gap.
     const auto sample = [&](double u) -> std::optional<double> {
-        try
-        {
-            if (readOnly)
-                return BuiltIn(static_cast<std::size_t>(builtIn - BuiltIns.begin()), u) - 1;
-            if (compiled)
-                return compiled->Evaluate(u, 0, 1);
-        }
-        catch (const std::exception &)
-        {
-        }
+        if (readOnly)
+            return BuiltIn(static_cast<std::size_t>(builtIn - BuiltIns.begin()), u) - 1;
+        if (!compiled)
+            return std::nullopt;
+        const auto value = compiled->TryEvaluate(u, 0, 1);
+        if (const auto *number = std::get_if<double>(&value))
+            return *number;
         return std::nullopt;
     };
     std::optional<float> previous;
@@ -279,12 +274,12 @@ void EditorView::DrawCurvesDialog()
            [this] { ApplyCurves(); }, true);
 }
 
-void EditorView::RenameCurve(const std::string &name)
+std::optional<std::string> EditorView::RenameCurve(const std::string &name)
 {
     if (name == curves_->selected)
-        return;
+        return std::nullopt;
     if (curves_->table.contains(name) || std::ranges::find(BuiltIns, name) != BuiltIns.end())
-        throw std::invalid_argument("A curve with this name already exists.");
+        return "A curve with this name already exists.";
     auto curve = curves_->table.extract(curves_->selected);
     curve.key() = name;
     curves_->table.insert(std::move(curve));
@@ -296,4 +291,5 @@ void EditorView::RenameCurve(const std::string &name)
     }
     curves_->selected = name;
     state_.RequestRebuild();
+    return std::nullopt;
 }

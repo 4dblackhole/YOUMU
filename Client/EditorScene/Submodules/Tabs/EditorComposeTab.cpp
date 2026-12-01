@@ -111,9 +111,16 @@ void EditorComposeTab::DrawBeatControl()
     const Rect input{x + 16, middle - 16, 84, 32};
     const bool custom = state_.Score().division > 16;
     InputField(input, std::wstring(Texts().beatDivisionDialog), custom ? std::to_wstring(state_.Score().division) : L"",
-               [this](const std::string &typed) {
-                   if (!typed.empty())
-                       state_.SetDivision(Integer(typed));
+               [this](const std::string &typed) -> std::optional<std::string> {
+                   if (typed.empty())
+                       return std::nullopt;
+                   const auto division = ParseInteger(typed);
+                   if (const auto *rejected = std::get_if<std::string>(&division))
+                       return *rejected;
+                   if (auto refused = EditorScoreState::CheckDivision(std::get<std::int64_t>(division)))
+                       return refused;
+                   state_.SetDivision(std::get<std::int64_t>(division));
+                   return std::nullopt;
                },
                true, false);
 }

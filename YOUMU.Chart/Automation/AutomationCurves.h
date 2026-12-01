@@ -1,4 +1,5 @@
 #pragma once
+#include "Automation/InterpolationExpression.h"
 #include "Model/Submodules/EffectDocument.h"
 #include <optional>
 #include <string_view>
@@ -9,8 +10,8 @@ class IAutomationCurve
 {
   public:
     virtual ~IAutomationCurve() = default;
-    // progress is already clamped to [0,1].
-    [[nodiscard]] virtual double Evaluate(const EffectCommand &command, double progress) const = 0;
+    // progress is already clamped to [0,1]. Only an expression curve can fault (InterpolationExpression.h).
+    [[nodiscard]] virtual InterpolationResult Evaluate(const EffectCommand &command, double progress) const noexcept = 0;
     // A curve that takes powers of or divides by its endpoints needs both of them positive.
     [[nodiscard]] virtual bool RequiresPositiveEndpoints() const noexcept
     {

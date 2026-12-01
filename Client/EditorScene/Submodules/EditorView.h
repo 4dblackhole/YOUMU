@@ -66,7 +66,7 @@ class EditorView final : public IEditorModeCanvas
     // A labelled inline field over `r`; without a window it falls back to the popup editor.
     // Under an open modal layer the value is drawn only, since native editors would sit above it.
     void InputField(PhantomCore::Rect r, std::wstring label, std::wstring text, EditorTextFields::Commit commit,
-                    bool number = false, bool showLabel = true, EditorTextFields::Commit typing = {});
+                    bool number = false, bool showLabel = true, EditorTextFields::Typing typing = {});
     void DrawSwitch(PhantomCore::Rect row, std::wstring caption, bool on, std::function<void()> toggle);
     [[nodiscard]] EditorTextSet Texts() const noexcept;
     // The beat division slider sits over the rectangle a tab drew for it in this build; hidden otherwise.
@@ -90,8 +90,8 @@ class EditorView final : public IEditorModeCanvas
     void Text(PhantomCore::Rect r, std::wstring text, float size = 20, PhantomCore::Color color = editor_ui::Ink) override;
     void Button(PhantomCore::Rect r, std::wstring text, std::function<void()> action, bool selected = false) override;
     void Region(PhantomCore::Rect r, std::function<void()> action) override { Control(r, std::move(action)); }
-    void TextField(PhantomCore::Rect r, std::wstring label, std::wstring text,
-                   std::function<void(const std::string &)> commit, bool number) override
+    void TextField(PhantomCore::Rect r, std::wstring label, std::wstring text, FieldCommit commit,
+                   bool number) override
     {
         InputField(r, std::move(label), std::move(text), std::move(commit), number);
     }
@@ -123,7 +123,8 @@ class EditorView final : public IEditorModeCanvas
 
     void CloseCurves();
     void ApplyCurves();
-    void RenameCurve(const std::string &name);
+    // Returns why the name is refused, or nothing once the selected curve has it.
+    [[nodiscard]] std::optional<std::string> RenameCurve(const std::string &name);
     void DrawCurvesDialog();
     // Find/Replace dialog: two pattern lanes, matches in the range selected when it opened.
     void OpenFind();

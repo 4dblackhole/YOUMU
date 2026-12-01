@@ -39,11 +39,11 @@ namespace tests
         PatternDocument pattern;
         pattern.sourcePath = folder.Path() / L"한글 악보.ymp";
         ChartEditor editor(pattern);
-        editor.AddNote({0, {}}, 1);
-        editor.Save();
+        RequireEdit(editor.AddNote({0, {}}, 1));
+        RequireSaved(editor.Save());
         const auto effectPath = editor.Effects().sourcePath;
         const auto originalPattern = ReadFile(pattern.sourcePath), originalEffect = ReadFile(effectPath);
-        editor.AddNote({1, {}}, 2);
+        RequireEdit(editor.AddNote({1, {}}, 2));
         const auto revision = editor.Revision();
         for (const auto &lockedPath : {pattern.sourcePath, effectPath})
         {
@@ -52,7 +52,7 @@ namespace tests
                 RenameLock lock(lockedPath);
                 try
                 {
-                    editor.Save();
+                    RequireSaved(editor.Save());
                 }
                 catch (const std::filesystem::filesystem_error &)
                 {
@@ -75,7 +75,7 @@ namespace tests
         bool refused = false;
         try
         {
-            editor.Save();
+            RequireSaved(editor.Save());
         }
         catch (const std::runtime_error &)
         {
@@ -84,16 +84,16 @@ namespace tests
         Require(refused && ReadFile(recovery) == "existing recovery data",
                 "A save must preserve recovery files created before the transaction.");
         std::filesystem::remove(recovery);
-        editor.Save();
+        RequireSaved(editor.Save());
         Require(!editor.Dirty() && ChartParser{}.ParsePatternFile(pattern.sourcePath).document.notes.size() == 2,
                 "A save must succeed after its transient failure is resolved.");
         pattern = editor.Pattern();
         pattern.effectFile = pattern.sourcePath.filename();
-        editor.Replace(pattern, editor.Effects());
+        RequireEdit(editor.Replace(pattern, editor.Effects()));
         refused = false;
         try
         {
-            editor.Save();
+            RequireSaved(editor.Save());
         }
         catch (const std::invalid_argument &)
         {
@@ -119,10 +119,10 @@ namespace tests
         {
             const auto original = ReadFile(pattern.sourcePath);
             ChartEditor editor(pattern);
-            editor.AddNote({0, {}}, 1);
+            RequireEdit(editor.AddNote({0, {}}, 1));
             const auto revision = editor.Revision();
             bool refused = false;
-            try { editor.Save(); }
+            try { RequireSaved(editor.Save()); }
             catch (const std::invalid_argument &) { refused = true; }
             Require(refused && editor.Dirty() && editor.Revision() == revision,
                     "Save-path aliases must be rejected before changing files, dirty state or document.");
@@ -244,12 +244,12 @@ namespace tests
     void TestChartPartialEdits()
     {
         ChartEditor editor(PatternDocument{});
-        editor.AddNote({1, {}}, 1);
-        editor.AddNote({2, {}}, 11, MusicalPosition{3, {}});
+        RequireEdit(editor.AddNote({1, {}}, 1));
+        RequireEdit(editor.AddNote({2, {}}, 11, MusicalPosition{3, {}}));
         const auto sourceRevision = editor.AudioSourceRevision();
         const auto noteId = editor.Notes().front().note.sourceOrder;
-        editor.ReplaceTiming({{{0, {}}, TimingDirectiveType::Bpm, 240},
-                              {{1, {}}, TimingDirectiveType::DelayMilliseconds, -100}});
+        RequireEdit(editor.ReplaceTiming({{{0, {}}, TimingDirectiveType::Bpm, 240},
+                                          {{1, {}}, TimingDirectiveType::DelayMilliseconds, -100}}));
         Require(editor.Notes().front().timing == RhythmTime{900'000} &&
                 editor.Notes().front().note.sourceOrder == noteId && editor.AudioSourceRevision() == sourceRevision,
                 "Partial timing edits must preserve note IDs/sources and rebuild exact time queries.");
@@ -259,7 +259,7 @@ namespace tests
         bool rejected = false;
         try
         {
-            editor.ReplaceTiming({{{0, {}}, TimingDirectiveType::Bpm, -1}});
+            RequireEdit(editor.ReplaceTiming({{{0, {}}, TimingDirectiveType::Bpm, -1}}));
         }
         catch (const std::invalid_argument &)
         {
@@ -273,7 +273,7 @@ namespace tests
         speed.type = EffectCommandType::NoteSpeed;
         speed.beginValue = speed.endValue = .5;
         effects.commands.push_back(speed);
-        editor.ReplaceEffects(effects);
+        RequireEdit(editor.ReplaceEffects(effects));
         Require(editor.Notes().front().scrollMultiplier == .5 && editor.AudioSourceRevision() == sourceRevision &&
                 editor.NotesInMeasures(2, 3).size() == 2,
                 "Partial effect edits must keep time indices/pairs and update note speed.");
@@ -284,7 +284,7 @@ namespace tests
         rejected = false;
         try
         {
-            editor.ReplaceEffects(effects);
+            RequireEdit(editor.ReplaceEffects(effects));
         }
         catch (const std::invalid_argument &)
         {
@@ -293,7 +293,7 @@ namespace tests
         Require(rejected && editor.Revision() == effectRevision && editor.Notes().front().scrollMultiplier == .5,
                 "Failed effects must preserve the owning tree and lookup pointers.");
         auto copy = editor;
-        editor.ReplaceEffects({});
+        RequireEdit(editor.ReplaceEffects({}));
         Require(copy.EffectValueAt(EffectCommandType::NoteSpeed, {2, {}}) == .5 &&
                     editor.EffectValueAt(EffectCommandType::NoteSpeed, {2, {}}) == 1,
                 "Effect transactions and copies must not leave dangling lookup pointers.");
