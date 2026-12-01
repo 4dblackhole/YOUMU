@@ -1,4 +1,6 @@
 #include "Editing/ChartEditor.h"
+#include "Automation/AutomationCurves.h"
+#include "Automation/EffectCommandKinds.h"
 #include "Automation/EffectValidation.h"
 #include "Parsing/ChartParser.h"
 
@@ -112,33 +114,13 @@ void WriteEffect(std::ostream &out, const EffectCommand &c)
 WritePosition(out, c.position);
 if (c.endPosition) { out << ", Area, "; WritePosition(out, *c.endPosition); }
 out << ", #";
-switch (c.type)
-{
-case EffectCommandType::ScrollSpeed: out << "ScrollSpeed Whole"; break;
-case EffectCommandType::NoteSpeed: out << "ScrollSpeed Separate"; break;
-case EffectCommandType::BusVolume: out << "Volume " << c.target; break;
-case EffectCommandType::ReverbSend: out << "ReverbSend " << c.target; break;
-case EffectCommandType::LowPassCutoff: out << "LowPassCutoff " << c.target; break;
-case EffectCommandType::HighPassCutoff: out << "HighPassCutoff " << c.target; break;
-case EffectCommandType::MeasureLineVisible: out << "MeasureLineVisible"; break;
-case EffectCommandType::SyncopationZone: out << "Syncopation"; break;
-case EffectCommandType::Highlight: out << "Highlight"; break;
-default: throw std::invalid_argument("Unsupported YME effect.");
-}
-if (c.type == EffectCommandType::SyncopationZone || c.type == EffectCommandType::Highlight)
-{
-    out << (c.endValue >= .5 ? " ON" : " OFF");
-    if (!c.excludedDivisions.empty())
-    {
-        out << ", Exclude=";
-        for (std::size_t i = 0; i < c.excludedDivisions.size(); ++i) out << (i ? "|" : "") << c.excludedDivisions[i];
-    }
-}
+const auto &kind = EffectCommandKindFor(c.type);
+kind.WriteCommand(out, c);
+if (!kind.TakesValues())
+    kind.WriteStateOptions(out, c);
 else if (c.endPosition)
 {
-    const auto curve = !c.curveName.empty() ? c.curveName :
-        c.curve == AutomationCurve::Linear ? "Linear" : c.curve == AutomationCurve::Exponential ? "Exponential" :
-        c.curve == AutomationCurve::Harmonic ? "Harmonic" : "";
+    const std::string_view curve = !c.curveName.empty() ? std::string_view{c.curveName} : CurveFor(c.curve).Name();
     if (curve.empty()) throw std::invalid_argument("Area requires a registered or built-in curve.");
     out << ", From=" << Shortest{c.beginValue} << ", To=" << Shortest{c.endValue} << ", Curve=" << curve;
 }
