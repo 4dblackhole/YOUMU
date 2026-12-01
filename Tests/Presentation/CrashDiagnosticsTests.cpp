@@ -6,6 +6,7 @@
 #include "ScopedTestFolder.h"
 #include "YOUMUAssets.h"
 
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -14,6 +15,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -55,30 +57,64 @@ namespace
 
     void TestLaunchOptions()
     {
+        using CrashTest = DiagnosticsLaunchOptions::CrashTest;
         const auto plain = ParseDiagnosticsLaunchOptions(LR"("C:\Games\game.exe" --smoke-lobby)");
-        const bool nothing = plain.logDirectory.empty() && !plain.removeGraphicsDevice && !plain.stallMainLoop;
+        const bool nothing = plain.logDirectory.empty() && !plain.crashTest && !plain.crashTestError;
         Check(nothing, "A command line without the hidden switches must ask for nothing.");
 
         const auto device = ParseDiagnosticsLaunchOptions(LR"(game.exe --crash-test=device --log-dir=C:\Temp\logs)");
-        Check(device.removeGraphicsDevice && !device.stallMainLoop, "--crash-test=device must be read alone.");
+        Check(device.crashTest == CrashTest::RemoveGraphicsDevice, "--crash-test=device must be read.");
         Check(device.logDirectory == LR"(C:\Temp\logs)", "An unquoted --log-dir ends at the end of the line.");
 
         const auto stall =
             ParseDiagnosticsLaunchOptions(LR"(game.exe --log-dir="C:\Temp\my logs" --crash-test=stall --smoke-lobby)");
-        Check(stall.stallMainLoop && !stall.removeGraphicsDevice, "--crash-test=stall must be read alone.");
+        Check(stall.crashTest == CrashTest::StallMainLoop, "--crash-test=stall must be read.");
         Check(stall.logDirectory == LR"(C:\Temp\my logs)", "A quoted --log-dir keeps its spaces and loses its quotes.");
 
-        const auto thrown = ParseDiagnosticsLaunchOptions(L"game.exe --crash-test=exception");
-        const auto crashed = ParseDiagnosticsLaunchOptions(L"game.exe --crash-test=crash");
-        Check(thrown.throwException && !thrown.crash, "--crash-test=exception must be read alone.");
-        Check(crashed.crash && !crashed.throwException, "--crash-test=crash must be read alone.");
-        const bool named = std::string_view(plain.CrashTestName()) == "none" &&
-                           std::string_view(device.CrashTestName()) == "device" &&
-                           std::string_view(crashed.CrashTestName()) == "crash";
-        Check(named, "Each crash test has its name for the log.");
+        // Each of the five, given once, is read as itself with its name for the log, and is no error.
+        struct OneCrashTest
+        {
+            std::wstring_view commandLine;
+            CrashTest test;
+            std::string_view name;
+        };
+        constexpr auto singles = std::to_array<OneCrashTest>({
+            {L"game.exe --crash-test=device", CrashTest::RemoveGraphicsDevice, "device"},
+            {L"game.exe --crash-test=gpu-hang", CrashTest::HangGraphicsDevice, "gpu-hang"},
+            {L"game.exe --smoke-lobby --crash-test=stall", CrashTest::StallMainLoop, "stall"},
+            {L"game.exe --crash-test=exception --smoke-lobby", CrashTest::ThrowException, "exception"},
+            {L"game.exe --crash-test=crash", CrashTest::Crash, "crash"},
+        });
+        for (const OneCrashTest &one : singles)
+        {
+            const auto options = ParseDiagnosticsLaunchOptions(one.commandLine);
+            Check(options.crashTest == one.test, "One --crash-test= must be read as that test.");
+            Check(!options.crashTestError, "One known crash test is no error.");
+            Check(std::string_view(options.CrashTestName()) == one.name, "Each crash test has its name for the log.");
+        }
+        Check(std::string_view(plain.CrashTestName()) == "none", "A run without a crash test logs none.");
+
+        // A run fails one way: two tests, the same test twice and an unknown name each run none and say why.
+        const auto several = ParseDiagnosticsLaunchOptions(L"game.exe --crash-test=device --crash-test=stall");
+        Check(!several.crashTest && several.crashTestError, "Two crash tests must be an error that runs neither.");
+        Check(several.crashTestError->starts_with("--crash-test= was given 2 times; a run takes one crash test: "),
+              "Two crash tests must say how many were given.");
+        const auto twice = ParseDiagnosticsLaunchOptions(L"game.exe --crash-test=stall --crash-test=stall");
+        Check(!twice.crashTest && twice.crashTestError, "The same crash test twice must be an error too.");
+        Check(twice.crashTestError->starts_with("--crash-test= was given 2 times"),
+              "The same crash test twice must be reported like two tests.");
+        const auto unknown = ParseDiagnosticsLaunchOptions(L"game.exe --crash-test=devices --smoke-lobby");
+        Check(!unknown.crashTest && unknown.crashTestError, "An unknown crash test name must be an error.");
+        Check(*unknown.crashTestError ==
+                  "--crash-test=devices is not a crash test; a run takes one of device, gpu-hang, stall, exception "
+                  "or crash",
+              "An unknown crash test name must be named with the ones there are.");
+        const auto empty = ParseDiagnosticsLaunchOptions(L"game.exe --crash-test=");
+        Check(!empty.crashTest && empty.crashTestError, "An empty crash test name must be an error.");
+        Check(std::string_view(several.CrashTestName()) == "none", "A run with a crash test error runs none.");
 
         const auto watched = ParseDiagnosticsLaunchOptions(LR"("C:\Games\game.exe" --diagnostics=watch)");
-        Check(watched.watch && !watched.crash, "--diagnostics=watch must be read alone.");
+        Check(watched.watch && !watched.crashTest, "--diagnostics=watch must be read alone.");
         Check(!plain.watch && !device.watch, "A run without --diagnostics=watch is a normal run.");
         const bool modes = std::string_view(watched.ModeName()) == "watch" &&
                            std::string_view(plain.ModeName()) == "normal";

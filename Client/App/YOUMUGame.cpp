@@ -204,22 +204,23 @@ EngineConfig YOUMUGame::GetEngineConfig() const
     config.renderRateOverrideHz = RenderRateOverrideForRun(optionSettings_.Values());
     config.diagnostics.mainLoopStallSeconds = GameDiagnostics::StallSeconds(launch_.watch);
     // The hidden crash tests need more than a smoke run's three frames.
-    if (launch_.removeGraphicsDevice)
+    using CrashTest = DiagnosticsLaunchOptions::CrashTest;
+    if (launch_.crashTest == CrashTest::RemoveGraphicsDevice)
     {
         config.diagnostics.removeGraphicsDeviceAfterRenderedFrames = DeviceTestFrames;
         config.autoExitAfterRenderedFrames.reset();
     }
-    if (launch_.hangGraphicsDevice)
+    if (launch_.crashTest == CrashTest::HangGraphicsDevice)
     {
         config.diagnostics.hangGraphicsDeviceAfterRenderedFrames = DeviceTestFrames;
         config.autoExitAfterRenderedFrames.reset();
     }
-    if (launch_.stallMainLoop)
+    if (launch_.crashTest == CrashTest::StallMainLoop)
     {
         config.diagnostics.mainLoopStallSeconds = StallTestLimitSeconds;
         config.autoExitAfterRenderedFrames = smokeFrames(StallTestFrames);
     }
-    if (launch_.throwException || launch_.crash)
+    if (launch_.crashTest == CrashTest::ThrowException || launch_.crashTest == CrashTest::Crash)
         config.autoExitAfterRenderedFrames = smokeFrames(FailTestFrames);
     return config;
 }
@@ -353,17 +354,18 @@ void YOUMUGame::FailOnceForTest(const UpdateContext &context)
     if (failedForTest_ || context.totalSeconds < 0.5)
         return;
     failedForTest_ = true;
-    if (launch_.stallMainLoop)
+    using CrashTest = DiagnosticsLaunchOptions::CrashTest;
+    if (launch_.crashTest == CrashTest::StallMainLoop)
     {
         game_log::Write("crash test: holding one Update");
         Sleep(StallTestHoldMilliseconds);
     }
-    if (launch_.throwException)
+    if (launch_.crashTest == CrashTest::ThrowException)
     {
         game_log::Write("crash test: throwing from Update");
         throw std::runtime_error("Crash test: an exception thrown on purpose.");
     }
-    if (launch_.crash)
+    if (launch_.crashTest == CrashTest::Crash)
     {
         game_log::WriteNow("crash test: faulting in Update");
         // A test must not leave a Windows error box on screen. This is the only place that asks for that.
