@@ -154,7 +154,7 @@ void RecordFilterPanel::Open(const RecordFilter &filter, std::vector<ModeOptionD
 {
     ShowModeOptions(std::move(modeOptions));
     draft_ = FormatRecordFilter(filter, modeOptions_);
-    error_.clear();
+    error_.reset();
     applied_.reset();
     modal_.SetVisible(true);
     RefreshTexts();
@@ -306,9 +306,9 @@ void RecordFilterPanel::RefreshTexts()
     }
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
         SetText(fonts_, *rowLabels_[row], texts_->Get(RowKeys[row]));
-    modal_.SetStatus(error_.empty() ? std::wstring{}
-                                    : std::wstring{texts_->Get("RecordFilter.error")} +
-                                          song_select::DecodeDisplayText(error_));
+    modal_.SetStatus(!error_ ? std::wstring{}
+                             : std::wstring{texts_->Get("RecordFilter.error")} +
+                                   song_select::DecodeDisplayText(*error_));
     if (IsVisible())
         Layout();
 }
@@ -382,7 +382,7 @@ void RecordFilterPanel::Reset()
         if (input)
             input->Blur();
     draft_ = {};
-    error_.clear();
+    error_.reset();
     RefreshValues();
     RefreshTexts();
 }

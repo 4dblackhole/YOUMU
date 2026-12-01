@@ -10,6 +10,8 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <string>
 class IResultView;
 class ResultScene final : public PhantomCore::GameScene
 {
@@ -60,7 +62,8 @@ class ResultScene final : public PhantomCore::GameScene
     PhantomCore::ScreenCanvasHandle recordStatusCanvas_;
     PhantomCore::Visual2DNode *recordStatus_{}; // recordStatusCanvas_'s; Shutdown forgets it before releasing it.
     std::filesystem::path recordPath_;
-    std::string recordError_;
+    // Why the last finished save failed; none while saving or after it kept the record.
+    std::optional<std::string> recordError_;
     // A failed save asks on the record status Canvas, above the result, until it is answered.
     UiAlert recordAlert_;
     PhantomCore::Visual2DInputRouter recordAlertInput_;
