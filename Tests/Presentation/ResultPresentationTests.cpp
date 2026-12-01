@@ -1,5 +1,6 @@
 #include <Windows.h>
 #include "YOUMUAssets.h"
+#include "DrawPacketQueries.h"
 #include "App/GameDataPaths.h"
 #include "TestAssets.h"
 #include "GameFlow/GameplayRetry.h"
@@ -123,7 +124,7 @@ namespace
     {
         const auto packets = canvas.BuildDrawList();
         return std::ranges::any_of(packets, [&](const auto &packet)
-                                   { return packet.text && packet.text->value.find(text) != std::wstring::npos; });
+                                   { return PacketText(packet) && PacketText(packet)->value.find(text) != std::wstring::npos; });
     }
     const Visual2DNode *FindNode(const Visual2DNode &node, std::string_view name)
     {
@@ -370,7 +371,7 @@ namespace
                           "Result preserves image aspect and applies the 720-height authored offsets on its 720-height Canvas.");
                 }
                 const auto packets = canvas->BuildDrawList();
-                Check(!packets.empty() && packets.front().image.value == sprite->Style().normalImage.value,
+                Check(!packets.empty() && PacketImage(packets.front()).value == sprite->Style().normalImage.value,
                       "Selected BG reaches the draw list behind result UI.");
             }
             texts.SetLanguage(Language::English);
@@ -732,8 +733,8 @@ namespace
                            720 - layout::RingCenterY - layout::RingOuterRadius, layout::RingOuterRadius * 2,
                            layout::RingOuterRadius * 2};
         for (const auto &packet : packets)
-            if (packet.type == DrawPacketType::RectangleBatch)
-                for (const auto &primitive : *packet.rectangles)
+            if (const auto *batch = PacketBatch(packet))
+                for (const auto &primitive : *batch)
                 {
                     const bool inHistogramOrScatter =
                         inside(primitive.bounds, layout::Bounds(layout::HistogramPlot(columns))) ||
@@ -742,7 +743,7 @@ namespace
                               inside(primitive.bounds, ringBox),
                           "Graph samples, the HP clear line and ring slices must stay inside their plots.");
                 }
-        Check(std::ranges::count(packets, DrawPacketType::RectangleBatch, &DrawPacket::type) == 2 &&
+        Check(std::ranges::count_if(packets, [](const auto &packet) { return PacketBatch(packet) != nullptr; }) == 2 &&
                   packets.size() < 260,
               "Large result graphs use one batch and the judgement ring another, with constant widget count.");
         InputState input;
