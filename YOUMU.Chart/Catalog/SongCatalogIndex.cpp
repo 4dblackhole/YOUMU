@@ -6,8 +6,10 @@
 #include <chrono>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <limits>
 #include <stdexcept>
+#include <thread>
 #include <type_traits>
 
 namespace
@@ -256,10 +258,12 @@ void SongCatalog::WriteIndex(const std::filesystem::path &root) const
         header.Number(Checksum(payload.bytes));
         if (payload.bytes.size() + header.bytes.size() > MaximumBytes) return;
         std::filesystem::create_directories(cacheFile_.parent_path());
-        static std::atomic<std::uint64_t> sequence{};
+        // The time, the writing thread and this catalog keep temporary names apart without a shared counter:
+        // one thread writes one index at a time, and catalogs alive at once have different addresses.
         temporary = cacheFile_;
-        temporary += "." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
-                     "." + std::to_string(sequence.fetch_add(1)) + ".tmp";
+        temporary += "." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "." +
+                     std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) + "." +
+                     std::to_string(reinterpret_cast<std::uintptr_t>(this)) + ".tmp";
         {
             std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
             file.write(header.bytes.data(), static_cast<std::streamsize>(header.bytes.size()));
