@@ -39,6 +39,16 @@ struct EditorScoreState
     ComposeView view_{ComposeView::Realtime};
 };
 
+// Which document, and which edit of it, a cache was built from. The workspace numbers the documents it holds
+// (Create replaces the draft with the created file), so a later document never matches an earlier one's key,
+// even where its allocation reuses the earlier address and its revision count starts over.
+struct EditorDocumentKey
+{
+    std::uint64_t generation{};
+    std::uint64_t revision{};
+    bool operator==(const EditorDocumentKey &) const = default;
+};
+
 // Modes can inspect the score and submit edits, but cannot access the worker,
 // launch request, other mode, or common view's internal rebuild flag.
 // An edit the document or the context refuses (an overlapping note, a time out of range) returns its EditError and
@@ -48,6 +58,7 @@ class IEditorContext
   public:
     virtual ~IEditorContext() = default;
     virtual const IEditorDocument &Document() const noexcept = 0;
+    [[nodiscard]] virtual EditorDocumentKey DocumentKey() const noexcept = 0;
     virtual const EditorScoreState &Score() const noexcept = 0;
     [[nodiscard]] virtual std::optional<EditError> SetFirstMeasure(std::int64_t) = 0;
     virtual double TimeMilliseconds() const noexcept = 0;

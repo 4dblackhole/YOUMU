@@ -29,7 +29,7 @@ void TestEditorMetronome()
     const BuiltInAssets assets = InstallTestAssets();
     const SkinSetSelection skin{assets};
     EditorMetronome metronome;
-    metronome.Prepare(skin, document, 4, files, 1, hits);
+    metronome.Prepare(skin, document, {1, document.Revision()}, 4, files, 1, hits);
     check(metronome.Cues().size() == 1 && metronome.Files().size() == 4,
           "Disabled metronome adds sources, but no playback or analysis hits.");
     check(metronome.Beats().size() >= 5 && metronome.Beats()[0].seconds == .2 && metronome.Beats()[1].seconds == .7,
@@ -41,22 +41,22 @@ void TestEditorMetronome()
           "Click timing must reflect BPM, delay, chart/global offsets and measure accents.");
     const auto revision = metronome.CueRevision();
     const auto *cached = metronome.Beats().data();
-    metronome.Prepare(skin, document, 4, files, 1, hits);
+    metronome.Prepare(skin, document, {1, document.Revision()}, 4, files, 1, hits);
     check(metronome.CueRevision() == revision && cached == metronome.Beats().data(), "Reuse unchanged beat cache.");
     metronome.SetEnabled(true);
-    metronome.Prepare(skin, document, 4, files, 1, hits);
+    metronome.Prepare(skin, document, {1, document.Revision()}, 4, files, 1, hits);
     check(metronome.CueRevision() != revision && metronome.Cues().size() == metronome.Beats().size() + 1 &&
               hits.size() == 1,
           "Toggle adds playback cues without altering analysis hits.");
     pattern.timing = {{{0, {3, 4}}, TimingDirectiveType::DelayMilliseconds, -750}};
     accept(document.Replace(pattern, {}));
-    metronome.Prepare(skin, document, 4, files, 1, hits);
+    metronome.Prepare(skin, document, {1, document.Revision()}, 4, files, 1, hits);
     check(metronome.Beats()[0].seconds == .2 && metronome.Beats()[1].seconds == .7 &&
           metronome.Beats()[2].seconds == .95, "Negative delay must remove invaded ticks and advance surviving beats.");
     check(metronome.Beats()[3].seconds == 1.45,
           "Negative delay must remove invaded ticks and advance surviving beats.");
     accept(document.SetMeasureLength(0, Rational{3, 4}));
-    metronome.Prepare(skin, document, 4, files, 1, hits);
+    metronome.Prepare(skin, document, {1, document.Revision()}, 4, files, 1, hits);
     check(std::ranges::any_of(metronome.Beats(), [](const auto &beat) { return beat.accent && beat.seconds > .2; }),
           "Measure edits must rebuild accents.");
 }

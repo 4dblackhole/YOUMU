@@ -5,6 +5,7 @@
 #include "EditorSpectrumCache.h"
 #include "GameFlow/GameplayLaunchRequest.h"
 #include "Modes/IEditorAudioSource.h"
+#include "Modes/IEditorContext.h"
 #include <map>
 #include <memory>
 #include <optional>
@@ -70,7 +71,8 @@ class EditorAnalysisController final
     // Cancels unfinished tile work; finished tiles stay available.
     void StopSpectrum() noexcept;
     bool SpectrumRunning() const noexcept;
-    void CacheAudioMarkers(const IEditorDocument &, const IEditorAudioSource &);
+    // key: which document and edit the markers come from (EditorWorkspace::DocumentKey).
+    void CacheAudioMarkers(const IEditorDocument &, EditorDocumentKey key, const IEditorAudioSource &);
     const AnalysisBatch &Data() const noexcept
     {
         static const AnalysisBatch empty;
@@ -88,11 +90,11 @@ class EditorAnalysisController final
         return job_ != nullptr;
     }
     std::uint64_t Revision() const noexcept { return analysisRevision_; }
-    void ClearMarkers(std::uint64_t revision)
+    // No markers, from no document: the next CacheAudioMarkers asks the mode again.
+    void ClearMarkers() noexcept
     {
         audioMarkers.clear();
-        audioMarkerRevision = revision;
-        audioMarkerDocument = nullptr;
+        audioMarkerDocument_.reset();
         audioMarkerMode = nullptr;
     }
 
@@ -106,8 +108,9 @@ class EditorAnalysisController final
     std::map<EditorSpectrumRequest, std::shared_ptr<EditorSpectrumJob>> spectrumJobs_;
     EditorSpectrumCache spectrumTiles_;
     std::shared_ptr<const std::vector<AudioMarker>> spectrumMarkers_;
-    std::uint64_t spectrumAnalysisRevision_{}, spectrumMarkerRevision_{};
-    const IEditorDocument *spectrumDocument_{};
+    std::uint64_t spectrumAnalysisRevision_{};
+    // The markers the expected-hit tiles were analysed with (none: no document, or cleared markers).
+    std::optional<EditorDocumentKey> spectrumDocument_;
     bool analysisDirty{true};
     std::shared_ptr<EditorAnalysisJob> job_;
     std::shared_ptr<const AnalysisBatch> analysis_;
@@ -116,7 +119,7 @@ class EditorAnalysisController final
     std::uint64_t analyzedFilesRevision_{};
     std::map<std::string, std::filesystem::path> analysisFiles;
     std::vector<AudioMarker> audioMarkers;
-    std::uint64_t audioMarkerRevision{};
-    const IEditorDocument *audioMarkerDocument{};
+    std::optional<EditorDocumentKey> audioMarkerDocument_;
+    // Compared, never dereferenced: the workspace keeps one mode for its whole life.
     const IEditorAudioSource *audioMarkerMode{};
 };

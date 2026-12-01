@@ -125,7 +125,7 @@ void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, cons
             canvas.Box({x0, laneTop + lane + 1, cellWidth, 3}, ui_colors::theme::Sun);
     }
 
-    const auto visibleNotes = mode.playable_.InTimeRange(state.Document(), timeline.MeasureSpan(first).begin,
+    const auto visibleNotes = mode.playable_.InTimeRange(state.Document(), state.DocumentKey(), timeline.MeasureSpan(first).begin,
                                                          timeline.MeasureSpan(last).begin);
     DrawBodies(mode, canvas, state, visibleNotes);
     // Heads back to front, so an earlier note overlaps a later one as in the wiki scores.

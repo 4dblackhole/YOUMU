@@ -64,9 +64,9 @@ void TaikoPreviewView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, co
 
     // The chart's pairing counts the reached notes without visiting them when it can; then the notes before the
     // last 90 ms are neither lit nor drawn, and the query starts there.
-    const auto reached = mode.playable_.ReachedBy(document, now);
+    const auto reached = mode.playable_.ReachedBy(document, state.DocumentKey(), now);
     const auto queryBegin = reached ? now - LightTime : RhythmTime{std::numeric_limits<RhythmTime::rep>::min() / 2};
-    const auto notes = mode.playable_.InTimeRange(document, queryBegin, now + RhythmDuration{10'000'000});
+    const auto notes = mode.playable_.InTimeRange(document, state.DocumentKey(), queryBegin, now + RhythmDuration{10'000'000});
     const auto play = Perform(notes, reached, now);
     DrawKeys(mode, canvas, gear, play);
     DrawNotes(mode, canvas, gear, scroll, notes);
