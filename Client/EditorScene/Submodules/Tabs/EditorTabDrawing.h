@@ -32,7 +32,7 @@ class EditorTabDrawing
     void Control(PhantomCore::Rect r, std::function<void()> action) { view_.Control(r, std::move(action)); }
     void Field(PhantomCore::Rect r, const wchar_t *label, std::string &value) { view_.Field(r, label, value); }
     void InputField(PhantomCore::Rect r, std::wstring label, std::wstring text, EditorTextFields::Commit commit,
-                    bool number = false, bool showLabel = true, EditorTextFields::Commit typing = {})
+                    bool number = false, bool showLabel = true, EditorTextFields::Typing typing = {})
     {
         view_.InputField(r, std::move(label), std::move(text), std::move(commit), number, showLabel,
                          std::move(typing));

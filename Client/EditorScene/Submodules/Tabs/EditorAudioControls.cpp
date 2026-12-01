@@ -44,7 +44,14 @@ void EditorAudioTab::DrawAudioTools()
     offsetStep(minusX, "Editor.offsetDecrease", -1);
     const Rect value{valueX, middle - 16, 92, 32};
     InputField(value, std::wstring(Texts().offsetMilliseconds), std::format(L"{:g}", offset),
-               [this](const std::string &typed) { state_.SetPatternOffset(Number(typed)); }, true, false);
+               [this](const std::string &typed) -> std::optional<std::string> {
+                   const auto milliseconds = ParseNumber(typed);
+                   if (const auto *rejected = std::get_if<std::string>(&milliseconds))
+                       return *rejected;
+                   state_.SetPatternOffset(std::get<double>(milliseconds));
+                   return std::nullopt;
+               },
+               true, false);
     offsetStep(plusX, "Editor.offsetIncrease", 1);
 }
 

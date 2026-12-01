@@ -119,8 +119,8 @@ namespace tests
             const auto result = loaded.session->TakeResult(PlayEndReason::Interrupted, {});
             Require(result->Summary().globalOffset == shift, "Replay summary retains the offset used by this attempt.");
             auto copy = editor;
-            copy.ReplaceTiming(pattern.timing);
-            copy.Replace(pattern, parsed.document);
+            RequireEdit(copy.ReplaceTiming(pattern.timing));
+            RequireEdit(copy.Replace(pattern, parsed.document));
             Require(copy.Notes()[0].timing == editor.Notes()[0].timing, "Copy and edits preserve runtime offset.");
             Require(ChartEditor::WritePattern(copy.Pattern()) == ChartEditor::WritePattern(pattern),
                     "Saved YMP never contains global offset.");

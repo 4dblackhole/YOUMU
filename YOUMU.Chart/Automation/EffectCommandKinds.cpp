@@ -23,10 +23,11 @@ namespace
         explicit constexpr ScrollSpeedKind(std::string_view target) noexcept : target_(target)
         {
         }
-        void ValidateValue(double value) const override
+        [[nodiscard]] std::optional<EditError> CheckValue(double value) const override
         {
             if (value <= 0)
-                throw std::invalid_argument("Scroll speed must be positive.");
+                return EditError{"Scroll speed must be positive."};
+            return std::nullopt;
         }
         void WriteCommand(std::ostream &out, const EffectCommand &) const override
         {
@@ -47,15 +48,17 @@ namespace
                 throw std::invalid_argument("Volume targets hit sounds: HitSound, "
                                             "TickSound or UserInputFeedback.");
         }
-        void ValidateValue(double value) const override
+        [[nodiscard]] std::optional<EditError> CheckValue(double value) const override
         {
             if (value < 0)
-                throw std::invalid_argument("Volume cannot be negative.");
+                return EditError{"Volume cannot be negative."};
+            return std::nullopt;
         }
-        void ValidateTarget(const EffectCommand &command) const override
+        [[nodiscard]] std::optional<EditError> CheckTarget(const EffectCommand &command) const override
         {
             if (!IsHitSoundBus(command.target))
-                throw std::invalid_argument("Volume targets hit sounds, not Music/UI.");
+                return EditError{"Volume targets hit sounds, not Music/UI."};
+            return std::nullopt;
         }
         void WriteCommand(std::ostream &out, const EffectCommand &command) const override
         {

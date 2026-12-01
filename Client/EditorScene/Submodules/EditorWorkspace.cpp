@@ -164,18 +164,18 @@ void EditorWorkspace::ToggleSystemBreak()
 }
 void EditorWorkspace::Replace(PatternDocument pattern, EffectDocument effects)
 {
-    editor_->Replace(std::move(pattern), std::move(effects));
+    ThrowIfRejected(editor_->Replace(std::move(pattern), std::move(effects)));
     DocumentChanged();
 }
 void EditorWorkspace::AddNote(MusicalPosition position, int keyType, std::optional<MusicalPosition> end,
                               std::vector<std::string> extra, std::span<const std::size_t> replaced)
 {
-    editor_->AddNote(position, keyType, end, std::move(extra), replaced);
+    ThrowIfRejected(editor_->AddNote(position, keyType, end, std::move(extra), replaced));
     DocumentChanged();
 }
 void EditorWorkspace::UpdateNote(std::size_t id, PatternNote note, std::optional<MusicalPosition> end)
 {
-    editor_->UpdateNote(id, std::move(note), end);
+    ThrowIfRejected(editor_->UpdateNote(id, std::move(note), end));
     DocumentChanged();
 }
 void EditorWorkspace::DeleteNote(std::size_t order)
@@ -185,7 +185,7 @@ void EditorWorkspace::DeleteNote(std::size_t order)
 }
 void EditorWorkspace::SetMeasureLength(std::int64_t measure, Rational length)
 {
-    editor_->SetMeasureLength(measure, length);
+    ThrowIfRejected(editor_->SetMeasureLength(measure, length));
     DocumentChanged();
 }
 void EditorWorkspace::Seek(double milliseconds)
@@ -207,8 +207,8 @@ void EditorWorkspace::SetFirstMeasure(std::int64_t measure)
 }
 void EditorWorkspace::SetDivision(std::int64_t division)
 {
-    if (division < 1 || division > 1024)
-        throw std::invalid_argument("Division must be 1..1024.");
+    if (auto refused = EditorScoreState::CheckDivision(division))
+        throw std::invalid_argument(*refused);
     score_.division = static_cast<int>(division);
     RequestRebuild();
 }
@@ -259,13 +259,13 @@ void EditorWorkspace::RemoveTiming(std::size_t row)
     if (row >= timing.size())
         throw std::out_of_range("Timing row no longer exists.");
     timing.erase(timing.begin() + row);
-    editor_->ReplaceTiming(std::move(timing));
+    ThrowIfRejected(editor_->ReplaceTiming(std::move(timing)));
     DocumentChanged();
 }
 void EditorWorkspace::ApplyBpm()
 {
     const auto directive = *TimingKind(EditorTimingKind::Bpm).Directive(timingForm);
-    editor_->ReplaceTiming(Written(Document().Timing(), directive));
+    ThrowIfRejected(editor_->ReplaceTiming(Written(Document().Timing(), directive)));
     DocumentChanged();
 }
 void EditorWorkspace::ApplyMeasureLength()
@@ -275,7 +275,7 @@ void EditorWorkspace::ApplyMeasureLength()
 void EditorWorkspace::ApplyDelay()
 {
     const auto directive = *TimingKind(EditorTimingKind::Delay).Directive(timingForm);
-    editor_->ReplaceTiming(Written(Document().Timing(), directive));
+    ThrowIfRejected(editor_->ReplaceTiming(Written(Document().Timing(), directive)));
     DocumentChanged();
 }
 void EditorWorkspace::AddTiming()
@@ -306,7 +306,7 @@ void EditorWorkspace::ApplyTimingRow()
     }
     auto replaced = timing;
     replaced.erase(replaced.begin() + static_cast<std::ptrdiff_t>(*row));
-    editor_->ReplaceTiming(Written(std::move(replaced), *directive));
+    ThrowIfRejected(editor_->ReplaceTiming(Written(std::move(replaced), *directive)));
     DocumentChanged();
 }
 void EditorWorkspace::RemoveEffect(std::size_t row)
@@ -321,12 +321,12 @@ void EditorWorkspace::RemoveEffect(std::size_t row)
             throw std::out_of_range("Effect row no longer exists.");
         effects.hitSoundChanges.erase(effects.hitSoundChanges.begin() + row);
     }
-    editor_->ReplaceEffects(std::move(effects));
+    ThrowIfRejected(editor_->ReplaceEffects(std::move(effects)));
     DocumentChanged();
 }
 void EditorWorkspace::ApplyEffect()
 {
-    editor_->ReplaceEffects(effectForm.Apply(Document().Effects()));
+    ThrowIfRejected(editor_->ReplaceEffects(effectForm.Apply(Document().Effects())));
     DocumentChanged();
 }
 void EditorWorkspace::ApplyEffectRow()
@@ -345,7 +345,7 @@ void EditorWorkspace::ApplyEffectRow()
                                       static_cast<std::ptrdiff_t>(*row - effects.commands.size()));
     else
         throw std::out_of_range("Effect row no longer exists.");
-    editor_->ReplaceEffects(effectForm.Apply(effects));
+    ThrowIfRejected(editor_->ReplaceEffects(effectForm.Apply(effects)));
     DocumentChanged();
 }
 std::pair<double, double> EditorWorkspace::TimelineRangeMilliseconds() const
@@ -372,7 +372,11 @@ void EditorWorkspace::Save()
     {
         // Create writes the pair, then the editor continues on the files it wrote.
         auto hitSounds = Document().Effects().hitSounds;
-        auto opened = mode_->CreateDocument(Document(), request_);
+        auto created = mode_->CreateDocument(Document(), request_);
+        // EditorView::SaveDocument picks the status line or the alert from the Error a refusal throws.
+        if (auto *failure = std::get_if<CreationFailure>(&created))
+            throw Error(std::move(*failure));
+        auto opened = std::get<GameplayLaunchRequest>(std::move(created));
         auto document = mode_->OpenDocument(opened);
         request_ = std::move(opened);
         editor_ = std::move(document);
@@ -385,12 +389,14 @@ void EditorWorkspace::Save()
         {
             auto effects = Document().Effects();
             effects.hitSounds = std::move(hitSounds);
-            editor_->Replace(Document().Pattern(), std::move(effects));
+            ThrowIfRejected(editor_->Replace(Document().Pattern(), std::move(effects)));
         }
         DocumentChanged();
     }
+    // Save keeps reporting a refused save by throwing: EditorView::SaveDocument opens its failure alert from that.
     if (write)
-        editor_->Save();
+        if (auto refused = editor_->Save())
+            throw std::runtime_error(refused->message);
     const auto &effectPath = Document().Effects().sourcePath;
     request_.effectPath = effectPath.empty() ? std::nullopt : std::optional{effectPath};
     SetStatus({});
