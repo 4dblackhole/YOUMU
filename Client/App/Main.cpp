@@ -234,6 +234,13 @@ int WINAPI wWinMain(
     const bool smokeTest = route.smokeTest;
 
     LogStart(route.initialScene, smokeTest, launch);
+    // A crash test asked for wrongly (several, or an unknown name) cannot check what was meant: the run reports it
+    // like any other startup error and ends before the window, so no test runs.
+    if (launch.crashTestError)
+    {
+        ReportStartupError(launch.crashTestError->c_str(), !smokeTest, &*assets);
+        return EXIT_FAILURE;
+    }
     // Declared before Run and destroyed after it: the engine keeps a pointer for the whole run.
     // On the heap: it holds two copies of the recent statistics, too large for wWinMain's stack. Still owned here
     // alone, for the whole run.
