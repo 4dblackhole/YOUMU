@@ -79,15 +79,54 @@ void EffectChannel::SelectEffectRow(const EditorActionContext &context, std::siz
     {
         const auto choices = state.Mode().SoundChoices(context.texts);
         if (std::ranges::find(choices, sound->keyType, &EditorSoundChoice::keyType) == choices.end())
-            throw std::runtime_error("This sound target is not supported by the selected editor mode.");
+        {
+            // The row stays selected; the form keeps what it had.
+            state.SetStatus("This sound target is not supported by the selected editor mode.");
+            return;
+        }
     }
     state.effectForm = std::move(draft);
     state.RequestRebuild();
 }
 
+// What the form under the list shows for the selected kind; the list gets the panel height the form leaves.
+struct EffectChannel::FormShape
+{
+    const EffectCommandType *type{};
+    const EditorEffectDefinition *definition{};
+    bool sound{}, editable{}, toggle{}, area{}, exclude{}, targets{}, typeSelector{};
+    [[nodiscard]] float Height() const noexcept
+    {
+        float height = ActionHeight + 18 + 54;
+        height += typeSelector ? 36 : 0;
+        height += targets ? 36 : 0;
+        height += definition && definition->area ? 32 : 0;
+        height += area ? 54 + 36 : 0;
+        height += exclude ? 58 : 0;
+        return height;
+    }
+};
+
+EffectChannel::FormShape EffectChannel::ShapeOf(const std::vector<EditorEffectSelection> &types) const
+{
+    const auto &draft = state_.effectForm;
+    FormShape shape;
+    shape.type = std::get_if<EffectCommandType>(&draft.selection);
+    shape.sound = std::holds_alternative<EditorHitSoundTarget>(draft.selection);
+    shape.definition = shape.type ? FindEffectDefinition(*shape.type) : nullptr;
+    // A command kind edits through its definition; a hit sound target needs none.
+    shape.editable = Holds(draft.selection) && (shape.sound || shape.definition);
+    shape.toggle = shape.definition && shape.definition->value == EditorEffectValue::Toggle;
+    shape.area = !draft.endMeasure.empty() || !draft.endFraction.empty();
+    shape.exclude = shape.toggle && *shape.type == EffectCommandType::SyncopationZone && draft.beginValue == "1";
+    shape.targets = ChoosesBus();
+    // Hit sounds always name the target, even for a mode with a single sound choice.
+    shape.typeSelector = types.size() > 1 || shape.sound;
+    return shape;
+}
+
 void EffectChannel::DrawPanel(Rect body)
 {
-    const auto &text = Texts();
     const auto &effects = state_.Document().Effects();
     const auto total = effects.commands.size() + effects.hitSoundChanges.size();
     std::vector<std::size_t> rows;
@@ -100,25 +139,38 @@ void EffectChannel::DrawPanel(Rect body)
     // A form left on another channel's type starts on this channel's first type.
     if (!Holds(draft.selection) && !types.empty())
         draft.selection = types.front();
-    const auto *type = std::get_if<EffectCommandType>(&draft.selection);
-    const bool sound = std::holds_alternative<EditorHitSoundTarget>(draft.selection);
-    const auto *definition = type ? FindEffectDefinition(*type) : nullptr;
-    // A command kind edits through its definition; a hit sound target needs none.
-    const bool editable = Holds(draft.selection) && (sound || definition);
-    const bool toggle = definition && definition->value == EditorEffectValue::Toggle;
-    const bool area = !draft.endMeasure.empty() || !draft.endFraction.empty();
-    const bool exclude = toggle && *type == EffectCommandType::SyncopationZone && draft.beginValue == "1";
-    const bool targets = ChoosesBus();
-    float formHeight = ActionHeight + 18 + 54;
-    // Hit sounds always name the target, even for a mode with a single sound choice.
-    const bool typeSelector = types.size() > 1 || sound;
-    formHeight += typeSelector ? 36 : 0;
-    formHeight += targets ? 36 : 0;
-    formHeight += definition && definition->area ? 32 : 0;
-    formHeight += area ? 54 + 36 : 0;
-    formHeight += exclude ? 58 : 0;
-    const auto visibleRows = static_cast<std::size_t>(std::max(3.0F, (body.height - formHeight - 26) / RowHeight));
+    const auto shape = ShapeOf(types);
+    const auto visibleRows = static_cast<std::size_t>(std::max(3.0F, (body.height - shape.Height() - 26) / RowHeight));
+    const auto selected = DrawRows(body, rows, visibleRows);
 
+    float formTop = body.y + 26 + RowHeight * static_cast<float>(visibleRows) + 12;
+    if (!shape.editable)
+    {
+        // A mode without sound choices has nothing to edit here; rows can still be deleted.
+        DrawPanelActions(body, selected, [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.DeleteSelection()); }, [](const EditorActionContext &) {},
+                         [](const EditorActionContext &) {});
+        return;
+    }
+    if (shape.typeSelector)
+    {
+        DrawTypeSelector({body.x, formTop, body.width, 30}, types, shape);
+        formTop += 36;
+    }
+    if (shape.targets)
+    {
+        DrawBusRow({body.x, formTop, body.width, 30});
+        formTop += 36;
+    }
+    formTop += 18;
+    DrawFormFields(body, formTop, shape);
+    DrawPanelActions(body, selected, [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.DeleteSelection()); },
+                     [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.ApplyEffect()); },
+                     [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.ApplyEffectRow()); });
+}
+
+std::size_t EffectChannel::DrawRows(Rect body, std::span<const std::size_t> rows, std::size_t visibleRows)
+{
+    const auto &effects = state_.Document().Effects();
     const float positionWidth = 96, typeWidth = KindColumnWidth();
     const std::array<std::pair<std::wstring_view, float>, 3> columns{
         std::pair{texts_.Get("Editor.position"), positionWidth}, std::pair{texts_.Get(KindColumnKey()), typeWidth},
@@ -166,42 +218,35 @@ void EffectChannel::DrawPanel(Rect body)
     }
     if (rows.empty())
         Label({body.x + 8, y, body.width, RowHeight}, L"—", {15, theme::Caption});
+    return selected;
+}
 
-    float formTop = body.y + 26 + RowHeight * static_cast<float>(visibleRows) + 12;
-    if (!editable)
+void EffectChannel::DrawTypeSelector(Rect row, const std::vector<EditorEffectSelection> &types, const FormShape &shape)
+{
+    const auto &draft = state_.effectForm;
+    std::vector<std::wstring> names;
+    std::size_t current = 0;
+    for (std::size_t i = 0; i < types.size(); ++i)
     {
-        // A mode without sound choices has nothing to edit here; rows can still be deleted.
-        DrawPanelActions(body, selected, [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.DeleteSelection()); }, [](const EditorActionContext &) {},
-                         [](const EditorActionContext &) {});
-        return;
-    }
-    if (typeSelector)
-    {
-        std::vector<std::wstring> names;
-        std::size_t current = 0;
-        for (std::size_t i = 0; i < types.size(); ++i)
+        names.push_back(EffectLabel(types[i]));
+        if (types[i].index() == draft.selection.index())
         {
-            names.push_back(EffectLabel(types[i]));
-            if (types[i].index() == draft.selection.index())
-            {
-                const auto *candidate = std::get_if<EffectCommandType>(&types[i]);
-                const bool same = candidate ? *candidate == *type
-                                            : std::get<EditorHitSoundTarget>(types[i]).keyType ==
-                                                  std::get<EditorHitSoundTarget>(draft.selection).keyType;
-                current = same ? i : current;
-            }
+            const auto *candidate = std::get_if<EffectCommandType>(&types[i]);
+            const bool same = candidate ? *candidate == *shape.type
+                                        : std::get<EditorHitSoundTarget>(types[i]).keyType ==
+                                              std::get<EditorHitSoundTarget>(draft.selection).keyType;
+            current = same ? i : current;
         }
-        Segmented({body.x, formTop, body.width, 30}, names, current, [types](const EditorActionContext &context, std::size_t i) {
-            SelectEffectType(context.state, types[i]);
-        });
-        formTop += 36;
     }
-    if (targets)
-    {
-        DrawBusRow({body.x, formTop, body.width, 30});
-        formTop += 36;
-    }
-    formTop += 18;
+    Segmented(row, names, current, [types](const EditorActionContext &context, std::size_t i) {
+        SelectEffectType(context.state, types[i]);
+    });
+}
+
+void EffectChannel::DrawFormFields(Rect body, float formTop, const FormShape &shape)
+{
+    const auto &text = Texts();
+    auto &draft = state_.effectForm;
     const float third = (body.width - 16) / 3;
     // Measure and beat give up room for the current-position button; the value column stays put.
     const float position = third - (PositionButtonWidth + 8) * .5F;
@@ -209,7 +254,7 @@ void EffectChannel::DrawPanel(Rect body)
     Field({body.x + position + 8, formTop, position, 32}, text.startBeat, draft.startFraction);
     CursorPositionButton({body.x + (position + 8) * 2, formTop, PositionButtonWidth, 32}, draft.startMeasure,
                          &draft.startFraction);
-    if (toggle)
+    if (shape.toggle)
     {
         const std::array<std::wstring, 2> states{std::wstring(texts_.Get("Editor.toggleOn")),
                                                  std::wstring(texts_.Get("Editor.toggleOff"))};
@@ -221,12 +266,13 @@ void EffectChannel::DrawPanel(Rect body)
                   });
     }
     else
-        Field({body.x + (third + 8) * 2, formTop, third, 32}, sound ? text.hitSoundIndex : text.startValue,
+        Field({body.x + (third + 8) * 2, formTop, third, 32}, shape.sound ? text.hitSoundIndex : text.startValue,
               draft.beginValue);
     formTop += 54;
-    if (exclude)
+    if (shape.exclude)
         DrawExcludeChips({body.x, formTop, body.width, 52});
-    if (definition && definition->area)
+    const bool area = shape.area;
+    if (shape.definition && shape.definition->area)
     {
         DrawSwitch({body.x, formTop, body.width, 28}, std::wstring(texts_.Get("Editor.area")), area, [area](const EditorActionContext &context) {
             auto &edited = context.state.effectForm;
@@ -244,20 +290,17 @@ void EffectChannel::DrawPanel(Rect body)
         });
         formTop += 32;
     }
-    if (area)
-    {
-        formTop += 18;
-        Field({body.x, formTop, position, 32}, text.endMeasureOptional, draft.endMeasure);
-        Field({body.x + position + 8, formTop, position, 32}, text.endBeatOptional, draft.endFraction);
-        CursorPositionButton({body.x + (position + 8) * 2, formTop, PositionButtonWidth, 32}, draft.endMeasure,
-                             &draft.endFraction);
-        Field({body.x + (third + 8) * 2, formTop, third, 32}, text.endValue, draft.endValue);
-        formTop += 40;
-        DrawCurveRow({body.x, formTop, body.width, 30});
-    }
-    DrawPanelActions(body, selected, [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.DeleteSelection()); },
-                     [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.ApplyEffect()); },
-                     [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.ApplyEffectRow()); });
+    if (!area)
+        return;
+    // The end of an Area: its position and value, and the curve between the two.
+    formTop += 18;
+    Field({body.x, formTop, position, 32}, text.endMeasureOptional, draft.endMeasure);
+    Field({body.x + position + 8, formTop, position, 32}, text.endBeatOptional, draft.endFraction);
+    CursorPositionButton({body.x + (position + 8) * 2, formTop, PositionButtonWidth, 32}, draft.endMeasure,
+                         &draft.endFraction);
+    Field({body.x + (third + 8) * 2, formTop, third, 32}, text.endValue, draft.endValue);
+    formTop += 40;
+    DrawCurveRow({body.x, formTop, body.width, 30});
 }
 
 void EffectChannel::SelectEffectType(EditorWorkspace &state, const EditorEffectSelection &selection)
