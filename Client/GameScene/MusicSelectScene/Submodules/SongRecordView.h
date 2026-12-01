@@ -59,7 +59,7 @@ private:
     struct LoadedRecord
     {
         PlayRecord record;
-        std::vector<std::pair<std::string_view, std::size_t>> judgements;
+        std::vector<JudgementCount> judgements;
     };
     // One worker run: a pending delete first, then the page read again.
     struct Page

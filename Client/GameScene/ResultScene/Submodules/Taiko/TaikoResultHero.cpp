@@ -43,9 +43,12 @@ void TaikoResultView::BuildHero(Visual2DNode &root)
     const float centerX = columns_.centerX + columns_.sideWidth * 0.5F;
     Image(root, {centerX - RingSize * 0.5F, RingCenterY - RingSize * 0.5F, RingSize, RingSize}, rankRing_,
           "Result.RankRing");
-    const std::array<std::size_t, taiko_result_ui::RingJudgementCount> counts{
-        result_.judgements[0], result_.judgements[1], result_.judgements[2], result_.judgements[3],
-        result_.judgements[4], result_.okCount,       result_.judgements[5], result_.poorCount};
+    const auto judgements = result_.JudgementCounts();
+    if (judgements.size() != taiko_result_ui::RingJudgementCount)
+        throw std::logic_error("Taiko result judgements must match the judgement ring.");
+    std::array<std::size_t, taiko_result_ui::RingJudgementCount> counts{};
+    for (std::size_t i = 0; i < counts.size(); ++i)
+        counts[i] = judgements[i].count;
     // One row per physical pixel keeps the band edge as fine as the screen allows.
     const float pixelsPerUnit = static_cast<float>(height_) / Height * contentScale_;
     ring_ = taiko_result_ui::BuildJudgementRing(counts, Markers, {centerX, Height - RingCenterY}, RingInnerRadius,
@@ -101,15 +104,14 @@ void TaikoResultView::UpdateRingTooltip(std::optional<Point> pointer)
         hoveredSlice_.reset();
         return;
     }
-    constexpr std::array<const char *, taiko_result_ui::RingJudgementCount> keys{
-        "Judgements.MAX", "Judgements.PERFECT", "Judgements.GREAT", "Judgements.GOOD",
-        "Judgements.BAD", "Judgements.OK",      "Judgements.MISS",  "Judgements.POOR"};
+    // The ring was built from the result's own judgement order, so the slice index names the same judgement.
+    const auto judgements = result_.JudgementCounts();
     std::size_t total = 0;
     for (const auto &entry : ring_.slices)
         total += entry.count;
     // Same truncation as accuracy: the share never rounds up.
     const auto hundredths = total ? slice->count * 10'000 / total : 0;
-    auto text = std::format(L"{} {} · {}.{:02}%", texts_.Get(keys[slice->judgement]), slice->count, hundredths / 100,
+    auto text = std::format(L"{} {} · {}.{:02}%", texts_.Get(judgements.at(slice->judgement).key), slice->count, hundredths / 100,
                             hundredths % 100);
     const float width = EstimateTextWidth(text, 12) + 20;
     constexpr float height = 26;
