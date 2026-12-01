@@ -205,7 +205,7 @@ class GameplaySessionController final
     RhythmTime firstNoteTime_{RhythmTime::max()};
     double playbackRate_{1.0};
     bool playbackRequested_{};
-    bool debugMode_{};
+    const bool debugMode_;
     bool pauseMenuOpen_{};
     bool attemptStarted_{};
 };
