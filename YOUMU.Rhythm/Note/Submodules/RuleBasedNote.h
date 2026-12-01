@@ -12,7 +12,7 @@ class RuleBasedNote final : public INote
     // The note borrows profile; its owner (PlaySession::AddAccuracyRange, or a test's local) outlives the note.
     RuleBasedNote(NoteId id, RhythmTime timing, const AccuracyRange &profile,
                   std::unique_ptr<INoteRule> rule,
-                  std::shared_ptr<const INoteSoundPolicy> soundPolicy = {});
+                  std::unique_ptr<const INoteSoundPolicy> soundPolicy = {});
     ~RuleBasedNote() override;
     [[nodiscard]] const NoteAccuracy &Accuracy() const noexcept override;
 
@@ -52,7 +52,7 @@ class RuleBasedNote final : public INote
     const RhythmTime timing_{};
     const AccuracyRange &profile_; // Borrowed: see the constructor.
     std::unique_ptr<INoteRule> rule_;
-    std::shared_ptr<const INoteSoundPolicy> soundPolicy_;
+    std::unique_ptr<const INoteSoundPolicy> soundPolicy_;
     NoteAccuracy accuracy_;
     bool poorOnTimingTarget_{};
     // A late BAD or an early BAD on the timing target: the note settles as a BAD (accuracy zero).
