@@ -224,6 +224,18 @@ namespace
         {
             return score.Dirty();
         }
+        double EffectValueAt(EffectCommandType type, MusicalPosition position, double fallback) const override
+        {
+            return score.EffectValueAt(type, position, fallback);
+        }
+        double CurveValueAt(const EffectCommand &command, double progress) const override
+        {
+            return score.CurveValueAt(command, progress);
+        }
+        std::string_view AutomationError() const noexcept override
+        {
+            return score.AutomationError();
+        }
         void NotesInMeasures(std::int64_t begin, std::int64_t end,
                              std::vector<const CompiledPatternNote *> &notes) const override
         {
