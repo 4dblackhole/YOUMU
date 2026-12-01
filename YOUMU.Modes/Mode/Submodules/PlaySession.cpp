@@ -149,7 +149,7 @@ void PlaySession::ResolveSoundOverrides(NoteProcessResult &result) const
     // handles held ticks emitted together and backward debug seeking.
     for (auto &cue : result.audioCues)
     {
-        const auto found = soundOverrides_.find(cue.sound);
+        const auto found = soundOverrides_.find(cue.sound.View());
         if (found == soundOverrides_.end())
             continue;
         const auto &changes = found->second;

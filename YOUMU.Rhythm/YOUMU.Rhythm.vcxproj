@@ -16,6 +16,8 @@
   <PropertyGroup><OutDir>$(BaseOutputPath)$(Platform)\$(Configuration)\</OutDir><IntDir>$(BaseIntermediateOutputPath)$(ProjectName)\$(Platform)\$(Configuration)\</IntDir></PropertyGroup>
   <ItemDefinitionGroup><ClCompile><AdditionalIncludeDirectories>$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories><WarningLevel>Level4</WarningLevel><SDLCheck>true</SDLCheck><ConformanceMode>true</ConformanceMode><LanguageStandard>stdcpp20</LanguageStandard><AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions></ClCompile></ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Common\InternedName.cpp" />
+    <ClInclude Include="Common\InternedName.h" />
     <ClInclude Include="Common\RhythmTypes.h" />
     <ClCompile Include="Judgement\AccuracyRange.cpp" />
     <ClCompile Include="Lane\Lane.cpp" />

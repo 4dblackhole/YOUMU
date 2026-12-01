@@ -125,8 +125,8 @@ inline void ConfigureHitSounds(PlaySession &session, const PatternDocument &patt
 [[nodiscard]] inline AudioCueRequest Cue(std::string sound, std::string bus = "HitSound")
 {
     AudioCueRequest result;
-    result.sound = std::move(sound);
-    result.bus = std::move(bus);
+    result.sound = InternedName(sound);
+    result.bus = InternedName(bus);
     return result;
 }
 

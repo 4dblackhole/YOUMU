@@ -99,7 +99,7 @@ namespace tests
                            event.inputAction ? static_cast<std::int64_t>(*event.inputAction) : -1, event.recovery,
                            event.leftAtEarlyBad, event.leftAtPoor, event.wrongPress);
             for (const auto &cue : result.audioCues)
-                trace.Line("C {} {} {} {} {} {} {} {}", cue.sound, cue.bus, cue.timelineTime.count(), cue.volume,
+                trace.Line("C {} {} {} {} {} {} {} {}", cue.sound.View(), cue.bus.View(), cue.timelineTime.count(), cue.volume,
                            cue.pitch, cue.pan, cue.reverbSend, cue.priority);
             for (const auto &accuracy : result.finalizedAccuracies)
                 TraceAccuracy(trace, "A", accuracy);

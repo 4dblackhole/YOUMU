@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Common/InternedName.h"
 #include "Common/RhythmTypes.h"
 #include "Judgement/AccuracyRange.h"
 #include "Judgement/AccuracyScore.h"
@@ -109,10 +110,11 @@ struct NoteEvent
     return IsEarlyBad(event) || IsLateBad(event);
 }
 
+// Interned names: copying a cue for a key press copies pointers, not strings.
 struct AudioCueRequest
 {
-    SoundId sound;
-    AudioBusId bus{"HitSound"};
+    InternedName sound;
+    InternedName bus{"HitSound"};
     RhythmTime timelineTime{};
     float volume{1.0F};
     float pitch{1.0F};
