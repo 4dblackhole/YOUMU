@@ -49,8 +49,9 @@ void CrashDumpLog::OnCrashDump(const CrashDumpReport &report) noexcept
     CopyFileName(report.dumpPath, name, sizeof(name));
     char line[256];
     const int length = std::snprintf(line, sizeof(line), "%s, code 0x%08X at 0x%llX, thread %u, dump %s%s",
-                                     Describe(report.reason), report.exceptionCode,
-                                     static_cast<unsigned long long>(report.exceptionAddress), report.threadId,
+                                     Describe(report.reason), report.exceptionCode.value_or(0),
+                                     static_cast<unsigned long long>(report.exceptionAddress.value_or(0)),
+                                     report.threadId,
                                      report.dumpWritten ? "written: " : "not written", report.dumpWritten ? name : "");
     if (length > 0)
         game_log::WritePlain(std::string_view(line, std::min(static_cast<std::size_t>(length), sizeof(line) - 1)));

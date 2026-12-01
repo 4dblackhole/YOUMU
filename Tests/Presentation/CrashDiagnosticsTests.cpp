@@ -237,8 +237,7 @@ namespace
         diagnostics->OnEngineRecord("window: 1920x1080 Windowed, display 360 Hz, render rate Display");
 
         GraphicsDeviceLossReport report;
-        report.operation = "IDXGISwapChain4::Present";
-        report.resultCode = 0x887A0005;
+        report.failedCall = FailedCall{"IDXGISwapChain4::Present", 0x887A0005};
         report.removedReason = 0x887A0006;
         report.removedReasonName = "DXGI_ERROR_DEVICE_HUNG";
         report.renderIndex = 4242;
