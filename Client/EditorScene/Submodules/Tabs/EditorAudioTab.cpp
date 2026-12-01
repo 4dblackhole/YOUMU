@@ -482,14 +482,19 @@ void EditorAudioTab::DrawAudioTimeRuler(const double begin)
 void EditorAudioTab::Build()
 {
     const auto &text = Texts();
+    std::optional<std::string> failed;
     try
     {
-        state_.PrepareAudioPreview();
+        failed = state_.PrepareAudioPreview();
     }
     catch (const std::exception &error)
     {
+        failed = error.what();
+    }
+    if (failed)
+    {
         state_.Analysis().ClearMarkers();
-        state_.SetStatus(error.what());
+        state_.SetStatus(std::move(*failed));
     }
 
     // Pool each source into the same visible time and frequency grid.

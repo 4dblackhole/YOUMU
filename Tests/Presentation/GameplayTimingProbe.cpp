@@ -271,12 +271,12 @@ namespace
                     continue;
                 const auto key = KeyFor(view->visualKind);
                 const auto &target = note.Accuracy().target;
-                end = std::max(end, view->hasEndTime ? view->endTime : note.Timing());
+                end = std::max(end, view->endTime.value_or(note.Timing()));
                 if (target.kind == NoteAccuracyKind::Hold)
                 {
-                    buzz.push_back({note.Timing(), view->endTime, view->tickTimes.size()});
+                    buzz.push_back({note.Timing(), *view->endTime, view->tickTimes.size()});
                     inputs.push_back({note.Timing(), key, true});
-                    inputs.push_back({view->endTime + RhythmDuration{1}, key, false});
+                    inputs.push_back({*view->endTime + RhythmDuration{1}, key, false});
                 }
                 else if (target.kind == NoteAccuracyKind::Ticks)
                 {

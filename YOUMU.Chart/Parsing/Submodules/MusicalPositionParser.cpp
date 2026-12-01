@@ -1,14 +1,14 @@
 #include "Parsing/Submodules/ParserSupport.h"
 
-bool TryParseMusicalPosition(std::string_view value, const std::int64_t implicitMeasure,
-                             MusicalPosition &output) noexcept
+std::optional<MusicalPosition> ParseMusicalPosition(std::string_view value,
+                                                    const std::int64_t implicitMeasure) noexcept
 {
     value = Trim(value);
     if (value.empty() || std::ranges::any_of(value, [](const char character) {
             return std::isspace(static_cast<unsigned char>(character)) != 0;
         }))
     {
-        return false;
+        return std::nullopt;
     }
     std::int64_t measure = implicitMeasure;
     const std::size_t measureSeparator = value.find(',');
@@ -16,7 +16,7 @@ bool TryParseMusicalPosition(std::string_view value, const std::int64_t implicit
     {
         if (!ParseInteger(value.substr(0, measureSeparator), measure))
         {
-            return false;
+            return std::nullopt;
         }
         value = Trim(value.substr(measureSeparator + 1));
     }
@@ -24,23 +24,22 @@ bool TryParseMusicalPosition(std::string_view value, const std::int64_t implicit
     const std::size_t slash = value.find('/');
     if (slash == std::string_view::npos || value.find('/', slash + 1) != std::string_view::npos)
     {
-        return false;
+        return std::nullopt;
     }
     std::int64_t numerator = 0;
     std::int64_t denominator = 0;
     if (!ParseInteger(value.substr(0, slash), numerator) ||
         !ParseInteger(value.substr(slash + 1), denominator))
     {
-        return false;
+        return std::nullopt;
     }
     if (denominator <= 0 || numerator < 0)
     {
-        return false;
+        return std::nullopt;
     }
     if (measure < 0 || measure >= MaximumMeasureCount)
     {
-        return false;
+        return std::nullopt;
     }
-    output = {measure, Rational{numerator, denominator}};
-    return true;
+    return MusicalPosition{measure, Rational{numerator, denominator}};
 }

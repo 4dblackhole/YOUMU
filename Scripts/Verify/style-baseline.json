@@ -584,10 +584,10 @@
   "throw": 3
  },
  "YOUMU.Modes/Mode/Submodules/PlaySession.cpp": {
-  "throw": 11
+  "throw": 10
  },
  "YOUMU.Modes/Mode/Submodules/PlaySession.h": {
-  "mutable": 6
+  "mutable": 5
  },
  "YOUMU.Modes/Mode/Submodules/PlaySessionSeeking.cpp": {
   "throw": 1
@@ -600,9 +600,6 @@
  },
  "YOUMU.Modes/Taiko/Submodules/TaikoChartAudio.h": {
   "raw-pointer-member": 1
- },
- "YOUMU.Modes/Taiko/Submodules/TaikoLongNoteFactory.cpp": {
-  "throw": 2
  },
  "YOUMU.Modes/Taiko/TaikoMode.cpp": {
   "catch": 1

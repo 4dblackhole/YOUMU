@@ -33,16 +33,15 @@ inline void ParseStandaloneTimingCommand(const std::string_view line,
     }
     else
     {
-        MusicalPosition ratioPosition;
-        if (!TryParseMusicalPosition(command->argument, 0, ratioPosition) ||
-            ratioPosition.fraction <= Rational{0, 1})
+        const auto ratioPosition = ParseMusicalPosition(command->argument, 0);
+        if (!ratioPosition || ratioPosition->fraction <= Rational{0, 1})
         {
             AddDiagnostic(result.diagnostics, source, lineNumber,
                           "#measure requires a positive N/D ratio or C without whitespace "
                           "inside the ratio.");
             return;
         }
-        directive.ratio = ratioPosition.fraction;
+        directive.ratio = ratioPosition->fraction;
     }
     result.document.timing.push_back(std::move(directive));
 }
@@ -61,8 +60,8 @@ inline void ParsePositionedTimingCommand(const std::string_view line,
         return;
     }
 
-    MusicalPosition position;
-    if (!TryParseMusicalPosition(fields[0], measure, position))
+    const auto position = ParseMusicalPosition(fields[0], measure);
+    if (!position)
     {
         AddDiagnostic(result.diagnostics, source, lineNumber,
                       "The timing directive requires N/D without whitespace inside the ratio.");
@@ -79,7 +78,7 @@ inline void ParsePositionedTimingCommand(const std::string_view line,
     }
 
     TimingDirective directive;
-    directive.position = position;
+    directive.position = *position;
     directive.source = {source, lineNumber, 1};
     if (command->name == "bpm")
     {

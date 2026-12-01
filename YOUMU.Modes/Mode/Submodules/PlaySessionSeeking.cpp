@@ -48,7 +48,7 @@ void PlaySession::RetireRemaining(RhythmTime time)
     gear_.RetireRemaining(time, [this](const NoteProcessResult &result)
     {
         if (!hpDisabled_)
-            for (auto *gauge : hpGauges_) gauge->Consume(result, false);
+            for (IHpGauge &gauge : hpGauges_) gauge.Consume(result, false);
         for (const auto &accuracy : result.finalizedAccuracies)
         {
             if (resultCollector_)

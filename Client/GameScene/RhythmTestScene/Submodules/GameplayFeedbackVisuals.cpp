@@ -24,7 +24,7 @@ void GameplayPresenter::PresentJudgementFeedback(const GameplayNoteFeedback &fee
         if (event.type != NoteEventType::Completed && event.type != NoteEventType::Missed)
             continue;
         const auto *presentation = session_->FindNotePresentation(event.noteId);
-        if (presentation == nullptr || !presentation->hasEndTime)
+        if (presentation == nullptr || !presentation->endTime)
             continue;
         const auto final = std::ranges::find(feedback.result.finalizedAccuracies, event.noteId, &NoteAccuracy::noteId);
         if (final == feedback.result.finalizedAccuracies.end())

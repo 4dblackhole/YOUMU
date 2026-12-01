@@ -22,7 +22,7 @@ namespace tests
         }
         void Bind(PlaySession &session, IHpGauge &gauge)
         {
-            const std::array<IHpGauge *, 1> gauges{&gauge};
+            const std::array<std::reference_wrapper<IHpGauge>, 1> gauges{gauge};
             session.SetHpGauges(gauges);
         }
         NoteEvent Event(NoteId id, NoteEventType type, JudgementGrade grade = JudgementGrade::Max,

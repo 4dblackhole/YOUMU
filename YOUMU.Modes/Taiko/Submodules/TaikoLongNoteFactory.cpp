@@ -7,7 +7,6 @@
 #include "TaikoNoteKinds.h"
 #include "TaikoSessionBuilder.h"
 #include "TaikoSoundPolicy.h"
-#include <stdexcept>
 
 namespace
 {
@@ -26,22 +25,22 @@ constexpr int DefaultLongNoteSubdivision = 12;
         diagnostics);
 }
 
-// The preview reads the same options as play, but has no diagnostics to report a bad one to.
-std::size_t PreviewTickDivision(const PatternNote &head)
+// The preview reads the same options as play and hands a bad one's diagnostic to the cues' Reject.
+[[nodiscard]] std::optional<std::size_t> PreviewTickDivision(const PatternNote &head, ITaikoPreviewCues &cues)
 {
     std::vector<Diagnostic> diagnostics;
     const auto division = ReadPositiveOption(head, TickDivision, 16, diagnostics);
     if (!division)
-        throw std::invalid_argument(diagnostics.front().message);
-    return *division;
+        cues.Reject(diagnostics.front().message);
+    return division;
 }
-TaikoAction PreviewBuzzAction(const PatternNote &head)
+[[nodiscard]] std::optional<TaikoAction> PreviewBuzzAction(const PatternNote &head, ITaikoPreviewCues &cues)
 {
     std::vector<Diagnostic> diagnostics;
     const auto action = ReadBuzzAction(head, diagnostics);
     if (!action)
-        throw std::invalid_argument(diagnostics.front().message);
-    return *action;
+        cues.Reject(diagnostics.front().message);
+    return action;
 }
 
 // The head cue, then one cue per body tick. A tick on the active head was already its cue.
@@ -49,8 +48,10 @@ void AppendTickedPreview(const CompiledPatternNote &head, const CompiledPatternN
                          const MusicalTimeline &timeline, const TaikoAction input, ITaikoPreviewCues &cues)
 {
     cues.Append(head.note, input, head.timing, false);
-    const auto ticks =
-        timeline.CompileSubdivisions(head.note.position, tail.note.position, PreviewTickDivision(head.note));
+    const auto division = PreviewTickDivision(head.note, cues);
+    if (!division)
+        return;
+    const auto ticks = timeline.CompileSubdivisions(head.note.position, tail.note.position, *division);
     const std::size_t firstBodyTick = head.positionActive && !ticks.empty() && ticks.front() == head.timing ? 1 : 0;
     for (std::size_t i = firstBodyTick; i < ticks.size(); ++i)
         cues.Append(head.note, input, ticks[i], false);
@@ -217,7 +218,8 @@ class BuzzKind final : public LongNoteKind
     void AppendLongPreview(const CompiledPatternNote &head, const CompiledPatternNote &tail,
                            const MusicalTimeline &timeline, ITaikoPreviewCues &cues) const override
     {
-        AppendTickedPreview(head, tail, timeline, PreviewBuzzAction(head.note), cues);
+        if (const auto action = PreviewBuzzAction(head.note, cues))
+            AppendTickedPreview(head, tail, timeline, *action, cues);
     }
     bool CountsAcceptedTicks() const noexcept override { return true; }
 };
@@ -282,5 +284,5 @@ void TaikoSessionBuilder::AddLongNote(const CompiledPatternNote &compiledHead,
     lane.AddNote(std::make_unique<RuleBasedNote>(noteId, begin, profile, std::move(parts->note.rule),
                                                  std::move(parts->note.soundPolicy)));
     session.SetNotePresentation(noteId,
-                                {LongNoteVisualId(type, parts->buzzAction), end, true, std::move(parts->tickTimes)});
+                                {LongNoteVisualId(type, parts->buzzAction), end, std::move(parts->tickTimes)});
 }

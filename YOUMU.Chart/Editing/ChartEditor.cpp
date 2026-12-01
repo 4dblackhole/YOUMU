@@ -478,10 +478,11 @@ if (displayFallbackRevision_ != revision_)
 return displayFallback_;
 }
 
-std::pair<RhythmTime, RhythmTime> ChartEditor::NoteTimeRange() const
+std::optional<std::pair<RhythmTime, RhythmTime>> ChartEditor::NoteTimeRange() const
 {
-return timeIndex_.empty() ? std::pair{RhythmTime{}, RhythmTime{}}
-    : std::pair{timeIndex_.begin()->first.first, timeIndex_.rbegin()->first.first};
+if (timeIndex_.empty())
+    return std::nullopt;
+return std::pair{timeIndex_.begin()->first.first, timeIndex_.rbegin()->first.first};
 }
 
 void ChartEditor::IncludeLongNotePartners(std::vector<const CompiledPatternNote *> &notes) const

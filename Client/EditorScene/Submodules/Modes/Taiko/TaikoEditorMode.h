@@ -62,7 +62,7 @@ class TaikoEditorMode final : public IEditorMode
     std::wstring_view SoundEffectHelp(const TextCatalog &) const override;
     std::map<std::string, std::filesystem::path> AudioFiles(const IEditorDocument &, const GameplayLaunchRequest &,
                                                             const SkinSetSelection &skin) const override;
-    std::vector<AudioMarker> AudioMarkers(const IEditorDocument &) const override;
+    AudioMarkerList AudioMarkers(const IEditorDocument &) const override;
 
   private:
     // The Compose views draw with the note art and fill the hit lists below (TaikoComposeView).

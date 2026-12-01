@@ -7,6 +7,7 @@
 #include "Timing/MusicalTimeline.h"
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 // The rule and sound policy that become one RuleBasedNote.
@@ -29,6 +30,8 @@ class ITaikoPreviewCues
 {
   public:
     virtual void Append(const PatternNote &note, TaikoAction action, RhythmTime time, bool big) = 0;
+    // An option the play build reports as a diagnostic; the preview stops at the first one.
+    virtual void Reject(std::string reason) = 0;
 
   protected:
     ~ITaikoPreviewCues() = default;
@@ -53,7 +56,7 @@ class ITaikoNoteKind
     // Called only for a note KatSide answered.
     virtual void SetKatSide(PatternNote &note, bool kat) const = 0;
     virtual void AppendTapPreview(const PatternNote &note, RhythmTime time, ITaikoPreviewCues &cues) const = 0;
-    // May throw std::invalid_argument for an option the play build reports as a diagnostic.
+    // Hands an option the play build reports as a diagnostic to cues.Reject instead of appending the rest.
     virtual void AppendLongPreview(const CompiledPatternNote &head, const CompiledPatternNote &tail,
                                    const MusicalTimeline &timeline, ITaikoPreviewCues &cues) const = 0;
     [[nodiscard]] virtual TaikoResultGroup ResultGroup() const noexcept = 0;

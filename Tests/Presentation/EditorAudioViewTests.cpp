@@ -641,7 +641,7 @@ int main(int argc, char** argv)
         if (!musicDuration)
             throw std::runtime_error("Current music duration is unavailable after analysis.");
         const double musicEndMs = *musicDuration * 1000;
-        const double lastNoteMs = state.Document().NoteTimeRange().second.count() / 1000.0;
+        const double lastNoteMs = state.Document().NoteTimeRange().value().second.count() / 1000.0;
         Check(std::abs(lastNoteMs - musicEndMs) > 1,
               "The real chart must have distinct music/note ends for X testing.");
         Accept(state.SeekLastNote());

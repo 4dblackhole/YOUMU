@@ -208,7 +208,7 @@ namespace tests
                 for (const auto &note : lane.Notes())
                 {
                     const auto &view = *session.FindNotePresentation(note.Id());
-                    notes.push_back({note.Timing(), view.hasEndTime ? view.endTime : note.Timing(), view.visualKind,
+                    notes.push_back({note.Timing(), view.endTime.value_or(note.Timing()), view.visualKind,
                                      note.Accuracy().target, view.tickTimes});
                 }
             std::ranges::stable_sort(notes, {}, &NoteScriptInfo::timing);
@@ -607,7 +607,7 @@ DipNearThird: (u-0.30078)^2-0.000008
                                        note.Profile().HalfWindow(JudgementGrade::Good)});
             // The session borrows the gauge for this case only; both end with it, the gauge first.
             BasicHpGauge gauge(session.HealthLevel(), hpNotes);
-            const std::array<IHpGauge *, 1> gauges{&gauge};
+            const std::array<std::reference_wrapper<IHpGauge>, 1> gauges{gauge};
             session.SetHpGauges(gauges);
 
             const auto notes = ScriptNotes(session);

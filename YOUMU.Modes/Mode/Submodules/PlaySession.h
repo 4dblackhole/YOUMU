@@ -10,6 +10,7 @@
 #include "Mode/Submodules/PlaySessionTypes.h"
 #include <algorithm>
 #include <deque>
+#include <functional>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -31,7 +32,7 @@ class PlaySession final
     std::size_t PlayableNoteCount() const noexcept;
     // Empty documents remain valid for editor preview, but cannot enter gameplay.
     bool CanEnterGameplay() const noexcept { return PlayableNoteCount() != 0; }
-    void SetHpGauges(std::span<IHpGauge *const> gauges);
+    void SetHpGauges(std::span<const std::reference_wrapper<IHpGauge>> gauges);
     // Keeps a judgement range for the notes this session's gear will hold; they borrow the returned reference.
     const AccuracyRange &AddAccuracyRange(AccuracyRange range);
     ScrollGear &Gear() noexcept;
@@ -86,16 +87,16 @@ class PlaySession final
         RhythmTime time) const;
     [[nodiscard]] std::string_view AutomationError() const noexcept
     {
-        return automationError_;
+        return automationFault_ ? std::string_view{automationFault_->text} : std::string_view{};
     }
     // The "file:line" prefix of AutomationError and the rest after it, for a display that names both.
     [[nodiscard]] std::string_view AutomationErrorLocation() const noexcept
     {
-        return std::string_view{automationError_}.substr(0, automationErrorLocationLength_);
+        return AutomationError().substr(0, automationFault_ ? automationFault_->locationLength : 0);
     }
     [[nodiscard]] std::string_view AutomationErrorCause() const noexcept
     {
-        const auto rest = std::string_view{automationError_}.substr(automationErrorLocationLength_);
+        const auto rest = AutomationError().substr(automationFault_ ? automationFault_->locationLength : 0);
         return rest.starts_with(' ') ? rest.substr(1) : rest;
     }
     void Reset() noexcept;
@@ -121,6 +122,12 @@ class PlaySession final
     [[nodiscard]] const std::optional<NoteAccuracy> &LastNoteAccuracy() const noexcept;
 
   private:
+    // The first automation failure: "file:line [target] cause" and the length of its "file:line" prefix.
+    struct AutomationFault
+    {
+        std::string text;
+        std::size_t locationLength{};
+    };
     struct JudgementStep
     {
         RhythmTime time{};
@@ -147,7 +154,7 @@ class PlaySession final
 
     PlayOptions playOptions_;
     HpLevel hpLevel_;
-    std::vector<IHpGauge *> hpGauges_; // Borrowed from the owning Scene.
+    std::vector<std::reference_wrapper<IHpGauge>> hpGauges_; // Borrowed from the owning Scene.
     double scrollMultiplier_{1.0};
     ModeInputLayout inputLayout_;
     std::map<NoteAction, std::size_t> actionLanes_;
@@ -167,8 +174,7 @@ class PlaySession final
     mutable std::vector<AutomationValue> automationValues_;
     mutable std::vector<std::pair<std::size_t, std::size_t>> automationIndices_;
     mutable std::vector<std::optional<double>> automationLastValues_;
-    mutable std::string automationError_;
-    mutable std::size_t automationErrorLocationLength_{};
+    mutable std::optional<AutomationFault> automationFault_;
     std::vector<MeasureLinePresentationInfo> measureLines_;
     std::map<SoundId, std::filesystem::path> hitSoundFiles_;
     std::map<SoundId, std::vector<TimedSoundOverride>, std::less<>> soundOverrides_;

@@ -190,10 +190,9 @@ namespace tests
         Require(SongCatalog{}.Load(folder.Path()).songs.size() == 2,
                 "Catalog sorting must support Unicode filename fallbacks without a title.");
 
-        MusicalPosition position;
-        Require(TryParseMusicalPosition("99999,0/1", 0, position) &&
-                    !TryParseMusicalPosition("100000,0/1", 0, position) &&
-                    !TryParseMusicalPosition("9223372036854775807,0/1", 0, position),
+        Require(ParseMusicalPosition("99999,0/1", 0) &&
+                    !ParseMusicalPosition("100000,0/1", 0) &&
+                    !ParseMusicalPosition("9223372036854775807,0/1", 0),
                 "Musical positions must enforce the 100,000-measure limit before allocation.");
         Require(parser.ParseEffect("[Zone]\n100000,0/1,#Highlight ON\n").Succeeded() &&
                     !parser.ParseEffect("[Zone]\n100001,0/1,#Highlight ON\n").Succeeded() &&
