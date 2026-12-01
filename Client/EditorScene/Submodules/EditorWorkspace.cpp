@@ -38,8 +38,14 @@ void EditorWorkspace::Initialize()
 }
 void EditorWorkspace::UpdateAnalysis()
 {
-    const bool sourceChanged = analysis_.Update(Document(), *mode_, skin_, request_, status_);
-    if (analysis_.PollSpectrum(status_) || sourceChanged)
+    // A failure replaces the status text as it is; the rebuild it requests shows it.
+    const auto source = analysis_.Update(Document(), *mode_, skin_, request_);
+    if (source.error)
+        status_ = *source.error;
+    const auto spectrum = analysis_.PollSpectrum();
+    if (spectrum.error)
+        status_ = *spectrum.error;
+    if (spectrum.changed || source.changed)
         RequestRebuild();
 }
 void EditorWorkspace::DocumentChanged()
