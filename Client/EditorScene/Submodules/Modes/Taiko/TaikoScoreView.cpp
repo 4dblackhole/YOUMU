@@ -50,7 +50,7 @@ std::optional<Point> TaikoScoreView::PointOf(const MusicalTimeline &timeline, Mu
                  cell->laneTop + cell->laneHeight * .5F};
 }
 
-void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IEditorContext &state, const TextCatalog &)
+void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, const IEditorContext &state, const TextCatalog &)
 {
     // Score: the pattern alone, four measures per row with every beat the same width (taiko wiki
     // style). A YMP system break (---) starts a new row early. It follows the cursor and keeps one
@@ -125,7 +125,7 @@ void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IEdi
             canvas.Box({x0, laneTop + lane + 1, cellWidth, 3}, ui_colors::theme::Sun);
     }
 
-    const auto visibleNotes = mode.playable_.InTimeRange(state.Document(), timeline.MeasureSpan(first).begin,
+    const auto visibleNotes = mode.playable_.InTimeRange(state.Document(), state.DocumentKey(), timeline.MeasureSpan(first).begin,
                                                          timeline.MeasureSpan(last).begin);
     DrawBodies(mode, canvas, state, visibleNotes);
     // Heads back to front, so an earlier note overlaps a later one as in the wiki scores.
@@ -152,7 +152,7 @@ void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IEdi
     DrawRangeAndCursor(mode, canvas, state);
 }
 
-void TaikoScoreView::DrawBodies(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IEditorContext &state,
+void TaikoScoreView::DrawBodies(TaikoEditorMode &mode, IEditorModeCanvas &canvas, const IEditorContext &state,
                                 std::span<const CompiledPatternNote *const> notes)
 {
     // Long notes: a bar of the note's height through the cells, a round tail, and tick marks.
@@ -213,7 +213,7 @@ void TaikoScoreView::DrawBodies(TaikoEditorMode &mode, IEditorModeCanvas &canvas
     }
 }
 
-void TaikoScoreView::DrawRangeAndCursor(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IEditorContext &state)
+void TaikoScoreView::DrawRangeAndCursor(TaikoEditorMode &mode, IEditorModeCanvas &canvas, const IEditorContext &state)
 {
     const auto &timeline = state.Document().Timeline();
     if (const auto &range = state.NoteSelectionRange())

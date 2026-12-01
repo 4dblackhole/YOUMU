@@ -103,18 +103,19 @@ class IEditorMode : public IEditorAudioSource
     virtual void HandleToolKeys(IEditorContext &, const PhantomCore::InputState &)
     {
     }
-    virtual void PlaceNote(IEditorContext &, MusicalPosition) = 0;
+    // The edits below return why the context or the mode refused them (IEditorContext), or nothing.
+    [[nodiscard]] virtual std::optional<EditError> PlaceNote(IEditorContext &, MusicalPosition) = 0;
     virtual bool HasPendingPlacement() const noexcept = 0;
     virtual bool CancelInteraction() noexcept = 0;
     virtual void CloseToolMenu() noexcept = 0;
     virtual bool OpenToolMenu(PhantomCore::Point) = 0;
     virtual void DrawTools(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) = 0;
-    virtual void DrawChart(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) = 0;
+    virtual void DrawChart(IEditorModeCanvas &, const IEditorContext &, const TextCatalog &) = 0;
     virtual void DrawToolMenu(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) = 0;
     // The note panel: the selected note's properties inside Areas().inspector.
     virtual void DrawNotePanel(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) {}
-    virtual void EditScore(IEditorContext &, PhantomCore::Point, bool erase) = 0;
-    virtual void ScrollScore(IEditorContext &, int direction) = 0;
+    [[nodiscard]] virtual std::optional<EditError> EditScore(IEditorContext &, PhantomCore::Point, bool erase) = 0;
+    [[nodiscard]] virtual std::optional<EditError> ScrollScore(IEditorContext &, int direction) = 0;
     virtual bool BeginScoreSelection(IEditorContext &, PhantomCore::Point)
     {
         return false;
@@ -124,8 +125,9 @@ class IEditorMode : public IEditorAudioSource
         return false;
     }
     // Double-click on the score or lane, after the first click's EditScore: move the cursor to the note there.
-    virtual void ActivateScore(IEditorContext &, PhantomCore::Point)
+    [[nodiscard]] virtual std::optional<EditError> ActivateScore(IEditorContext &, PhantomCore::Point)
     {
+        return std::nullopt;
     }
     // Find/Replace lanes: the persisted key the current tool places when it is a short note, and how a key is drawn.
     virtual std::optional<int> PatternKey() const noexcept

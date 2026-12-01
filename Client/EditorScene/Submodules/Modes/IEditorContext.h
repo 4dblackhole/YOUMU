@@ -4,7 +4,6 @@
 #include <optional>
 #include <set>
 #include <span>
-#include <stdexcept>
 #include <string>
 
 // The Compose views, in view tab order: the realtime lane, the score rows and the read-only play Preview.
@@ -20,21 +19,8 @@ struct EditorScoreState
 {
     int division{4};
     std::int64_t firstMeasure{};
-    // The current view as two flags (Show sets them together); code reads View(). They stay readable fields
-    // for the presentation tests, which check them directly.
-    bool realtime{true};
-    bool preview{};
-    [[nodiscard]] constexpr ComposeView View() const noexcept
-    {
-        if (preview)
-            return ComposeView::Preview;
-        return realtime ? ComposeView::Realtime : ComposeView::Score;
-    }
-    constexpr void Show(ComposeView view) noexcept
-    {
-        realtime = view == ComposeView::Realtime;
-        preview = view == ComposeView::Preview;
-    }
+    [[nodiscard]] constexpr ComposeView View() const noexcept { return view_; }
+    constexpr void Show(ComposeView view) noexcept { view_ = view; }
     // Note spacing of the realtime lane; 1 is the game's spacing at Base BPM.
     static constexpr double MinimumRealtimeZoom = .25;
     static constexpr double MaximumRealtimeZoom = 4;
@@ -47,37 +33,49 @@ struct EditorScoreState
             return "Division must be 1..1024.";
         return std::nullopt;
     }
+
+  private:
+    // Compose opens on the Realtime view.
+    ComposeView view_{ComposeView::Realtime};
 };
 
-// A context's edits reject by throwing std::invalid_argument, which the view shows in the status line. The
-// document reports the same rejection as an EditError value; this turns it into that exception.
-inline void ThrowIfRejected(std::optional<EditError> error)
+// Which document, and which edit of it, a cache was built from. The workspace numbers the documents it holds
+// (Create replaces the draft with the created file), so a later document never matches an earlier one's key,
+// even where its allocation reuses the earlier address and its revision count starts over.
+struct EditorDocumentKey
 {
-    if (error)
-        throw std::invalid_argument(std::move(error->message));
-}
+    std::uint64_t generation{};
+    std::uint64_t revision{};
+    bool operator==(const EditorDocumentKey &) const = default;
+};
 
 // Modes can inspect the score and submit edits, but cannot access the worker,
 // launch request, other mode, or common view's internal rebuild flag.
+// An edit the document or the context refuses (an overlapping note, a time out of range) returns its EditError and
+// changes nothing; the caller decides where it shows. Only real failures (I/O, exhausted note IDs) throw.
 class IEditorContext
 {
   public:
     virtual ~IEditorContext() = default;
     virtual const IEditorDocument &Document() const noexcept = 0;
+    [[nodiscard]] virtual EditorDocumentKey DocumentKey() const noexcept = 0;
     virtual const EditorScoreState &Score() const noexcept = 0;
-    virtual void SetFirstMeasure(std::int64_t) = 0;
+    [[nodiscard]] virtual std::optional<EditError> SetFirstMeasure(std::int64_t) = 0;
     virtual double TimeMilliseconds() const noexcept = 0;
-    virtual void Seek(double milliseconds) = 0;
+    [[nodiscard]] virtual std::optional<EditError> Seek(double milliseconds) = 0;
     virtual void SelectTool(int) = 0;
     virtual void SelectTimingPosition(MusicalPosition) = 0;
     virtual void RequestRebuild() noexcept = 0;
-    virtual void Replace(PatternDocument, EffectDocument) = 0;
-    virtual void AddNote(MusicalPosition, int keyType,
-                         std::optional<MusicalPosition> end = {},
-                         std::vector<std::string> extra = {},
-                         std::span<const std::size_t> replaced = {}) = 0;
-    virtual void UpdateNote(std::size_t, PatternNote,
-                            std::optional<MusicalPosition>) = 0;
+    // Shows a refusal in the status line, as the view does with one returned to it; true when there was one.
+    // For a mode's button actions, which return nothing to the view.
+    virtual bool ReportRefusal(std::optional<EditError> refused) = 0;
+    [[nodiscard]] virtual std::optional<EditError> Replace(PatternDocument, EffectDocument) = 0;
+    [[nodiscard]] virtual std::optional<EditError> AddNote(MusicalPosition, int keyType,
+                                                           std::optional<MusicalPosition> end = {},
+                                                           std::vector<std::string> extra = {},
+                                                           std::span<const std::size_t> replaced = {}) = 0;
+    [[nodiscard]] virtual std::optional<EditError> UpdateNote(std::size_t, PatternNote,
+                                                              std::optional<MusicalPosition>) = 0;
     virtual void DeleteNote(std::size_t sourceOrder) = 0;
     virtual const std::set<std::size_t> &SelectedNoteIds() const noexcept = 0;
     virtual void SelectNotes(std::span<const std::size_t>) = 0;

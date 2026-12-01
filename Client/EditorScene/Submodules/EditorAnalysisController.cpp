@@ -86,10 +86,11 @@ namespace
 {
     constexpr std::size_t MusicTrack = 0, TrackCount = 2;
 
-    void AnalyzeFiles(const std::shared_ptr<EditorAnalysisJob> &job,
+    // Borrows the job: the worker task that calls it holds the job's shared ownership.
+    void AnalyzeFiles(EditorAnalysisJob &job,
                       const std::map<std::string, std::filesystem::path> &files)
     {
-        const auto stop = job->cancellation.get_token();
+        const auto stop = job.cancellation.get_token();
         if (stop.stop_requested())
             return;
         auto result = std::make_shared<AnalysisBatch>();
@@ -106,8 +107,8 @@ namespace
                 result->errors += id + ": " + error.what() + "; ";
             }
         }
-        job->result = std::move(result);
-        job->ready.store(true, std::memory_order_release);
+        job.result = std::move(result);
+        job.ready.store(true, std::memory_order_release);
     }
 
     // Audio data is released on the worker, so the editor thread never frees a whole decoded song.
@@ -143,13 +144,12 @@ void EditorAnalysisController::Stop() noexcept
     ++analysisRevision_;
 }
 
-bool EditorAnalysisController::Update(const IEditorDocument &document, const IEditorAudioSource &mode,
-                                      const SkinSetSelection &skin, const GameplayLaunchRequest &request,
-                                      std::string &status)
+EditorAnalysisPoll EditorAnalysisController::Update(const IEditorDocument &document, const IEditorAudioSource &mode,
+                                                    const SkinSetSelection &skin, const GameplayLaunchRequest &request)
 {
     // Without a worker (a workspace that never got one) nothing is analysed.
     if (worker_ == nullptr)
-        return false;
+        return {};
     if (analysisDirty)
     {
         analysisDirty = false;
@@ -168,7 +168,7 @@ bool EditorAnalysisController::Update(const IEditorDocument &document, const IEd
                 BackgroundWork work("analyze editor sounds");
                 try
                 {
-                    AnalyzeFiles(next, files);
+                    AnalyzeFiles(*next, files);
                     // A cancelled analysis returns without a result.
                     if (!next->ready.load(std::memory_order_acquire))
                         work.Cancelled();
@@ -186,14 +186,15 @@ bool EditorAnalysisController::Update(const IEditorDocument &document, const IEd
         }
     }
     if (!job_ || !job_->ready.load(std::memory_order_acquire))
-        return false;
+        return {};
     if (job_->failure)
     {
+        EditorAnalysisPoll failed{true, {}};
         try { std::rethrow_exception(job_->failure); }
-        catch (const std::exception &error) { status = error.what(); }
-        catch (...) { status = "Audio analysis failed."; }
+        catch (const std::exception &error) { failed.error = error.what(); }
+        catch (...) { failed.error = "Audio analysis failed."; }
         job_.reset();
-        return true;
+        return failed;
     }
     ClearSpectrum();
     RetireAnalysis(worker_, std::move(analysis_));
@@ -202,8 +203,8 @@ bool EditorAnalysisController::Update(const IEditorDocument &document, const IEd
     ++analysisRevision_;
     job_.reset();
     if (!analysis_->errors.empty())
-        status = analysis_->errors;
-    return true;
+        return {true, analysis_->errors};
+    return {true, {}};
 }
 
 std::optional<double> EditorAnalysisController::MusicDurationSeconds() const
@@ -218,15 +219,15 @@ std::optional<double> EditorAnalysisController::MusicDurationSeconds() const
     return music == analysis_->sounds.end() ? std::nullopt : std::optional{music->second.durationSeconds};
 }
 
-void EditorAnalysisController::CacheAudioMarkers(const IEditorDocument &document, const IEditorAudioSource &mode)
+void EditorAnalysisController::CacheAudioMarkers(const IEditorDocument &document, const EditorDocumentKey key,
+                                                 const IEditorAudioSource &mode)
 {
-    if (audioMarkerDocument == &document && audioMarkerMode == &mode && audioMarkerRevision == document.Revision())
+    if (audioMarkerDocument_ == key && audioMarkerMode == &mode)
         return;
     auto markers = mode.AudioMarkers(document);
     audioMarkers = std::move(markers);
-    audioMarkerDocument = &document;
+    audioMarkerDocument_ = key;
     audioMarkerMode = &mode;
-    audioMarkerRevision = document.Revision();
 }
 
 void EditorAnalysisController::StopSpectrum() noexcept
@@ -240,7 +241,7 @@ void EditorAnalysisController::ClearSpectrum() noexcept
     StopSpectrum();
     spectrumTiles_.Clear();
     spectrumMarkers_.reset();
-    spectrumDocument_ = nullptr;
+    spectrumDocument_.reset();
 }
 
 // Tiles belong to one analysis result; expected-hit tiles also to one set of chart markers.
@@ -251,8 +252,7 @@ void EditorAnalysisController::RefreshSpectrumSources()
         ClearSpectrum();
         spectrumAnalysisRevision_ = analysisRevision_;
     }
-    const bool markersChanged =
-        spectrumDocument_ != audioMarkerDocument || spectrumMarkerRevision_ != audioMarkerRevision;
+    const bool markersChanged = spectrumDocument_ != audioMarkerDocument_;
     if (!markersChanged && spectrumMarkers_) return;
     // The music does not depend on the chart: only the expected hits are analysed again.
     for (auto it = spectrumJobs_.begin(); it != spectrumJobs_.end();)
@@ -263,8 +263,7 @@ void EditorAnalysisController::RefreshSpectrumSources()
         }
         else ++it;
     for (std::size_t track = MusicTrack + 1; track < TrackCount; ++track) spectrumTiles_.ClearTrack(track);
-    spectrumDocument_ = audioMarkerDocument;
-    spectrumMarkerRevision_ = audioMarkerRevision;
+    spectrumDocument_ = audioMarkerDocument_;
     spectrumMarkers_ = std::make_shared<const std::vector<AudioMarker>>(audioMarkers);
 }
 
@@ -366,21 +365,21 @@ bool EditorAnalysisController::StoreFinishedTiles()
     return stored;
 }
 
-bool EditorAnalysisController::PollSpectrum(std::string &status)
+EditorAnalysisPoll EditorAnalysisController::PollSpectrum()
 {
-    bool changed = StoreFinishedTiles();
+    EditorAnalysisPoll poll{StoreFinishedTiles(), {}};
     for (auto &[request, job] : spectrumJobs_)
     {
         const bool finished = job->ready.load(std::memory_order_acquire);
         if (!finished || job->reported) continue;
         // A tile that finished after the pass above is stored by the next poll; show each failure once.
         if (!job->failure) continue;
-        job->reported = changed = true;
+        job->reported = poll.changed = true;
         try { std::rethrow_exception(job->failure); }
-        catch (const std::exception &error) { status = error.what(); }
-        catch (...) { status = "Detailed audio analysis failed."; }
+        catch (const std::exception &error) { poll.error = error.what(); }
+        catch (...) { poll.error = "Detailed audio analysis failed."; }
     }
-    return changed;
+    return poll;
 }
 
 bool EditorAnalysisController::SpectrumRunning() const noexcept

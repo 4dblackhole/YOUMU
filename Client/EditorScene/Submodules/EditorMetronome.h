@@ -2,6 +2,7 @@
 #include "App/SkinSetSelection.h"
 #include "Editing/IEditorDocument.h"
 #include "Modes/IEditorAudioSource.h"
+#include "Modes/IEditorContext.h"
 #include <map>
 
 // Playback-only cues. Clicks never enter the hit-sound FFT analysis source.
@@ -22,7 +23,8 @@ class EditorMetronome final
         return enabled_;
     }
     // skin: where the click sounds come from.
-    void Prepare(const SkinSetSelection &skin, const IEditorDocument &, double endSeconds,
+    // key: which document and edit the beat grid is compiled from (EditorWorkspace::DocumentKey).
+    void Prepare(const SkinSetSelection &skin, const IEditorDocument &, EditorDocumentKey key, double endSeconds,
                  const std::map<std::string, std::filesystem::path> &, std::uint64_t filesRevision,
                  const std::vector<AudioMarker> &);
     const auto &Files() const noexcept
@@ -44,8 +46,8 @@ class EditorMetronome final
 
   private:
     bool enabled_{}, preparedEnabled_{};
-    const IEditorDocument *document_{};
-    std::uint64_t documentRevision_{}, cueRevision_{};
+    std::optional<EditorDocumentKey> document_;
+    std::uint64_t cueRevision_{};
     std::optional<std::uint64_t> filesRevision_;
     double endSeconds_{};
     std::map<std::string, std::filesystem::path> files_;

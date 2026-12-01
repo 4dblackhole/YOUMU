@@ -137,6 +137,17 @@ namespace
         if (!value)
             throw std::runtime_error(message);
     }
+    // An edit the test expects the document or the workspace to take; a refusal fails the test with its reason.
+    void Accept(std::optional<EditError> refused)
+    {
+        if (refused)
+            throw std::runtime_error(refused->message);
+    }
+    void AcceptSave(const std::optional<EditorWorkspace::SaveRefusal> &refused)
+    {
+        if (refused)
+            throw std::runtime_error("Save was refused.");
+    }
     class RecordingCanvas final : public IEditorModeCanvas
     {
       public:
@@ -286,10 +297,12 @@ namespace
         {
             selected = id;
         }
-        void PlaceNote(IEditorContext &state, MusicalPosition p) override
+        std::optional<EditError> PlaceNote(IEditorContext &state, MusicalPosition p) override
         {
-            state.AddNote(p, selected);
+            if (auto refused = state.AddNote(p, selected))
+                return refused;
             state.RequestRebuild();
+            return std::nullopt;
         }
         bool HasPendingPlacement() const noexcept override
         {
@@ -311,7 +324,7 @@ namespace
         {
             canvas.Button({30, 130, 60, 40}, L"PROBE TOOL", [&state] { state.SelectTool(70); });
         }
-        void DrawChart(IEditorModeCanvas &canvas, IEditorContext &, const TextCatalog &) override
+        void DrawChart(IEditorModeCanvas &canvas, const IEditorContext &, const TextCatalog &) override
         {
             ++chartCalls;
             if (failDrawing)
@@ -324,16 +337,16 @@ namespace
         void DrawToolMenu(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) override
         {
         }
-        void EditScore(IEditorContext &state, Point point, bool erase) override
+        std::optional<EditError> EditScore(IEditorContext &state, Point point, bool erase) override
         {
-            if (erase)
-                state.DeleteNote(0);
-            else
-                PlaceNote(state, {static_cast<std::int64_t>(point.y / 100), {}});
+            if (!erase)
+                return PlaceNote(state, {static_cast<std::int64_t>(point.y / 100), {}});
+            state.DeleteNote(0);
+            return std::nullopt;
         }
-        void ScrollScore(IEditorContext &state, int direction) override
+        std::optional<EditError> ScrollScore(IEditorContext &state, int direction) override
         {
-            state.SetFirstMeasure(state.Score().firstMeasure + direction);
+            return state.SetFirstMeasure(state.Score().firstMeasure + direction);
         }
         void DrawMetadata(IEditorModeCanvas &canvas, IEditorContext &, const TextCatalog &) override
         {
@@ -384,8 +397,10 @@ namespace
         Check(!state.Analysis().Running() && state.Analysis().Data().errors.empty() &&
                   !state.Analysis().Data().sounds.at("Music").frames.empty(),
               "The editor worker must publish real Ogg Vorbis analysis without codec errors.");
-        state.audioWindow = 2;
-        state.Seek(0);
+        // 8 s to 2 s.
+        state.ZoomAudioIn();
+        state.ZoomAudioIn();
+        Accept(state.Seek(0));
         state.SelectTab(EditorTab::Audio);
         EditorView view(visuals, state, texts, skin, fonts);
         view.Initialize(services);
@@ -442,11 +457,11 @@ namespace
             EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                                   std::make_unique<ChartEditor>(PatternDocument{}));
             state.SelectTool(id);
-            state.PlaceNote({0, {}});
+            Accept(state.PlaceNote({0, {}}));
             const bool isLong = id >= 11;
             Check(state.Mode().HasPendingPlacement() == isLong, "Taiko long-note placement changed.");
             if (isLong)
-                state.PlaceNote({0, {1, 4}});
+                Accept(state.PlaceNote({0, {1, 4}}));
             const auto &notes = state.Document().Notes();
             Check(notes.size() == (isLong ? 2 : 1) && notes.front().note.keyType == (id == 18 ? 17 : id),
                   "Taiko tool persisted the wrong note type.");
@@ -473,28 +488,28 @@ namespace
         state.SelectTool(1);
         RecordingCanvas canvas;
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
-        state.Mode().EditScore(state, {ScoreLeft + MeasureWidth * .25F, ScoreY}, false);
+        Accept(state.Mode().EditScore(state, {ScoreLeft + MeasureWidth * .25F, ScoreY}, false));
         Check(state.Document().Notes().front().note.position.fraction == Rational{1, 4},
               "Score click no longer snaps using quarter-note division.");
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
-        state.Mode().EditScore(state, {ScoreLeft + MeasureWidth * .25F, ScoreY}, true);
+        Accept(state.Mode().EditScore(state, {ScoreLeft + MeasureWidth * .25F, ScoreY}, true));
         Check(state.Document().Notes().empty(), "Mode-owned note hit testing did not delete the note.");
         state.SetRealtime(true);
         state.SelectTool(1);
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
         for (const Point outside : {Point{120, LaneY}, {1290, LaneY}, {JudgeX, 150}, {JudgeX, 320}})
-            state.Mode().EditScore(state, outside, false);
+            Accept(state.Mode().EditScore(state, outside, false));
         Check(state.Document().Notes().empty(), "Clicks outside the realtime lane must not place notes.");
-        state.Mode().EditScore(state, {JudgeX, LaneY}, false);
+        Accept(state.Mode().EditScore(state, {JudgeX, LaneY}, false));
         Check(state.Document().Notes().size() == 1, "A realtime lane click must still place a snapped note.");
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
-        state.Mode().EditScore(state, {120, LaneY}, true);
+        Accept(state.Mode().EditScore(state, {120, LaneY}, true));
         Check(state.Document().Notes().size() == 1, "Outside-lane deletion must not affect nearby notes.");
-        state.Mode().EditScore(state, {JudgeX, LaneY}, true);
+        Accept(state.Mode().EditScore(state, {JudgeX, LaneY}, true));
         Check(state.Document().Notes().empty(), "In-lane realtime deletion stopped working.");
-        state.Seek(123);
+        Accept(state.Seek(123));
         state.SelectTool(11);
-        state.PlaceNote({0, {1, 4}});
+        Accept(state.PlaceNote({0, {1, 4}}));
         Check(state.TimeMilliseconds() == 123 && state.Mode().CancelInteraction() &&
                   !state.Mode().HasPendingPlacement(),
               "Realtime long-note placement must preserve time and support cancellation.");
@@ -512,7 +527,7 @@ namespace
         Check(bodies(.96F, .80F) == 3 && bodies(1, .33F) == 1, "Long-note tool buttons must show a long-note body.");
         canvas.actions.front()();
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
-        state.Mode().EditScore(state, {700, LaneY}, false);
+        Accept(state.Mode().EditScore(state, {700, LaneY}, false));
         Check(state.Document().Notes().empty() && state.TimeMilliseconds() == 123,
               "Clicking empty realtime space with the selection tool must preserve the cursor and place no note.");
     }
@@ -527,23 +542,23 @@ namespace
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(PatternDocument{}));
         state.SetRealtime(false);
         state.SelectTool(1);
-        state.PlaceNote({0, {1, 4}});
-        state.PlaceNote({0, {3, 4}});
+        Accept(state.PlaceNote({0, {1, 4}}));
+        Accept(state.PlaceNote({0, {3, 4}}));
         const auto &notes = state.Document().Notes();
         const auto firstId = notes.front().note.sourceOrder, secondId = notes.back().note.sourceOrder;
         state.SelectTool(0);
-        state.Seek(0);
+        Accept(state.Seek(0));
         RecordingCanvas canvas;
         const auto redraw = [&] { state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean)); };
         const auto x = [](Rational fraction) { return ScoreLeft + MeasureWidth * static_cast<float>(fraction.Value()); };
         const Point first{x({1, 4}), ScoreY}, second{x({3, 4}), ScoreY};
 
         redraw();
-        state.Mode().ActivateScore(state, second);
+        Accept(state.Mode().ActivateScore(state, second));
         const double secondMs = static_cast<double>(state.Document().Timeline().Compile({0, {3, 4}}).count()) / 1000.0;
         Check(state.TimeMilliseconds() == secondMs, "Double-clicking a note must move the cursor to that note.");
         redraw();
-        state.Mode().ActivateScore(state, {x({1, 2}), ScoreY});
+        Accept(state.Mode().ActivateScore(state, {x({1, 2}), ScoreY}));
         Check(state.TimeMilliseconds() == secondMs, "Double-clicking empty score space must not move the cursor.");
 
         redraw();
@@ -584,7 +599,7 @@ namespace
         for (const auto &[measure, fraction, key] : std::vector<std::tuple<std::int64_t, Rational, int>>{
                  {1, {1, 8}, Don}, {1, {2, 8}, Don}, {3, {0, 1}, Don}, {3, {1, 8}, Don}, {3, {2, 8}, Don},
                  {3, {3, 8}, Don}, {3, {4, 8}, Kat}, {5, {0, 1}, Kat}, {5, {1, 8}, Don}, {5, {2, 8}, Don}})
-            ThrowIfRejected(chart.AddNote({measure, fraction}, key));
+            Accept(chart.AddNote({measure, fraction}, key));
         NotePattern find{2, 16, 0, 3, {{1, Don}, {2, Don}}};
         auto matches = FindNotePattern(chart, find, std::nullopt);
         Check(matches.size() == 1 && matches.front().begin == Rational{1, 1} && matches.front().notes.size() == 2,
@@ -594,19 +609,19 @@ namespace
 
         ChartEditor overlap(PatternDocument{});
         for (const auto fraction : {Rational{0, 1}, Rational{2, 16}, Rational{4, 16}})
-            ThrowIfRejected(overlap.AddNote({0, fraction}, Don));
+            Accept(overlap.AddNote({0, fraction}, Don));
         const NotePattern spaced{4, 16, 0, 2, {{0, Don}, {2, Don}}};
         matches = FindNotePattern(overlap, spaced, std::nullopt);
         Check(matches.size() == 1 && matches.front().begin == Rational{},
               "Matches go from the start and never share a note with an earlier match.");
 
         // Replace with a longer pattern: d k d over _ d d _, and the kat after it lands on a don outside the window.
-        ThrowIfRejected(chart.AddNote({1, {4, 8}}, Don));
+        Accept(chart.AddNote({1, {4, 8}}, Don));
         matches = FindNotePattern(chart, find, std::nullopt);
         Check(matches.size() == 1, "A note after the trailing blank must not stop the match.");
         const NotePattern replacement{2, 16, 0, 4, {{1, Don}, {2, Kat}, {3, Don}, {4, Kat}}};
         const auto before = chart.Notes().size();
-        ThrowIfRejected(chart.Replace(ReplaceNotePattern(chart, replacement, matches), chart.Effects()));
+        Accept(chart.Replace(ReplaceNotePattern(chart, replacement, matches), chart.Effects()));
         std::vector<std::pair<Rational, int>> measure2;
         for (const auto &note : chart.Notes())
             if (note.note.position.measure == 1)
@@ -636,13 +651,13 @@ namespace
         };
         using Notes = std::vector<std::pair<MusicalPosition, int>>;
         state.SelectTool(1);
-        state.PlaceNote({0, {}});
+        Accept(state.PlaceNote({0, {}}));
         const auto revision = state.Document().Revision();
-        state.PlaceNote({0, {}});
+        Accept(state.PlaceNote({0, {}}));
         Check(state.Document().Revision() == revision && keys() == Notes{{{0, {}}, 1}},
               "Placing the same note on itself must keep the existing note.");
         state.SelectTool(2);
-        state.PlaceNote({0, {}});
+        Accept(state.PlaceNote({0, {}}));
         Check(keys() == Notes{{{0, {}}, 2}}, "A note placed on an existing note must replace it, not stack.");
         state.Undo();
         Check(keys() == Notes{{{0, {}}, 1}}, "One Undo must restore the replaced note.");
@@ -653,10 +668,10 @@ namespace
                                                MusicalPosition{2, {}}})
         {
             state.SelectTool(11);
-            state.PlaceNote({1, {}});
-            state.PlaceNote({2, {}});
+            Accept(state.PlaceNote({1, {}}));
+            Accept(state.PlaceNote({2, {}}));
             state.SelectTool(1);
-            state.PlaceNote(position);
+            Accept(state.PlaceNote(position));
             Check(keys() == Notes{{{0, {}}, 2}, {position, 1}},
                   "An ordinary note touching a roll must replace the entire roll.");
             state.Undo();
@@ -666,45 +681,37 @@ namespace
 
         // A roll replaces the notes it covers, including one on its endpoints.
         state.SelectTool(1);
-        state.PlaceNote({3, {}});
-        state.PlaceNote({3, {1, 2}});
-        state.PlaceNote({4, {}});
-        state.PlaceNote({5, {}});
+        Accept(state.PlaceNote({3, {}}));
+        Accept(state.PlaceNote({3, {1, 2}}));
+        Accept(state.PlaceNote({4, {}}));
+        Accept(state.PlaceNote({5, {}}));
         state.SelectTool(11);
-        state.PlaceNote({4, {}});
-        state.PlaceNote({3, {}});
+        Accept(state.PlaceNote({4, {}}));
+        Accept(state.PlaceNote({3, {}}));
         Check(keys() == Notes{{{0, {}}, 2}, {{3, {}}, 11}, {{4, {}}, 11}, {{5, {}}, 1}},
               "A new roll must replace every note between and on its endpoints.");
         state.Undo();
         Check(state.Document().Notes().size() == 5, "One Undo must restore every note the roll replaced.");
         state.Redo();
         state.SelectTool(12);
-        state.PlaceNote({3, {1, 2}});
-        state.PlaceNote({5, {}});
+        Accept(state.PlaceNote({3, {1, 2}}));
+        Accept(state.PlaceNote({5, {}}));
         Check(keys() == Notes{{{0, {}}, 2}, {{3, {1, 2}}, 12}, {{5, {}}, 12}},
               "A roll overlapping another roll must replace it.");
 
         // A zero-length second click is still rejected and keeps the first endpoint.
         const auto kept = state.Document().Revision();
         state.SelectTool(11);
-        state.PlaceNote({6, {}});
-        bool rejected = false;
-        try
-        {
-            state.PlaceNote({6, {}});
-        }
-        catch (const std::invalid_argument &)
-        {
-            rejected = true;
-        }
+        Accept(state.PlaceNote({6, {}}));
+        const bool rejected = state.PlaceNote({6, {}}).has_value();
         Check(rejected && state.Document().Revision() == kept && state.Mode().HasPendingPlacement(),
               "Failed second endpoint must preserve the document and remain available for correction.");
         state.Mode().CancelInteraction();
-        state.SetFirstMeasure(MaximumMeasureCount - 1);
+        Accept(state.SetFirstMeasure(MaximumMeasureCount - 1));
         RecordingCanvas canvas;
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
         state.SetRealtime(true);
-        state.Seek(state.Document().Timeline().Compile({MaximumMeasureCount - 1, {}}).count() / 1000.0);
+        Accept(state.Seek(state.Document().Timeline().Compile({MaximumMeasureCount - 1, {}}).count() / 1000.0));
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
     }
 
@@ -718,11 +725,11 @@ namespace
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(PatternDocument{}));
         state.SetRealtime(false);
         const auto seekMeasure = [&state](std::int64_t measure) {
-            state.Seek(static_cast<double>(state.Document().Timeline().Compile({measure, {}}).count()) / 1000.0 + 1);
+            Accept(state.Seek(static_cast<double>(state.Document().Timeline().Compile({measure, {}}).count()) / 1000.0 + 1));
         };
         seekMeasure(2);
         Check(!state.HasSystemBreakAtCursor(), "A new chart has no system breaks.");
-        state.ToggleSystemBreak();
+        Accept(state.ToggleSystemBreak());
         Check(state.Document().Pattern().systemBreakMeasures == std::vector<std::int64_t>{2} &&
                   state.HasSystemBreakAtCursor(),
               "The --- toggle must make the cursor's measure start a score row.");
@@ -730,15 +737,15 @@ namespace
               "A system break must be saved as --- in the YMP.");
 
         // Row 1 now holds measures 1-2 only: a click where measure 3 used to be places nothing.
-        state.Seek(0);
+        Accept(state.Seek(0));
         state.SelectTool(1);
         RecordingCanvas canvas;
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
-        state.Mode().EditScore(state, {ScoreLeft + MeasureWidth * 1.25F, ScoreY}, false);
+        Accept(state.Mode().EditScore(state, {ScoreLeft + MeasureWidth * 1.25F, ScoreY}, false));
         Check(state.Document().Notes().size() == 1 && state.Document().Notes().front().note.position.measure == 1,
               "Measure 2 must still sit second in the first row.");
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
-        state.Mode().EditScore(state, {ScoreLeft + MeasureWidth * 2.25F, ScoreY}, false);
+        Accept(state.Mode().EditScore(state, {ScoreLeft + MeasureWidth * 2.25F, ScoreY}, false));
         Check(state.Document().Notes().size() == 1, "The row must end before the system break.");
 
         state.Undo();
@@ -746,18 +753,10 @@ namespace
         Check(state.Document().Pattern().systemBreakMeasures.empty(), "One Undo must remove the system break.");
         state.Redo();
         seekMeasure(2);
-        state.ToggleSystemBreak();
+        Accept(state.ToggleSystemBreak());
         Check(state.Document().Pattern().systemBreakMeasures.empty(), "The toggle must remove an existing break.");
         seekMeasure(0);
-        bool rejected = false;
-        try
-        {
-            state.ToggleSystemBreak();
-        }
-        catch (const std::invalid_argument &)
-        {
-            rejected = true;
-        }
+        const bool rejected = state.ToggleSystemBreak().has_value();
         Check(rejected, "Measure 1 always starts a row and takes no system break.");
     }
 
@@ -787,7 +786,7 @@ namespace
         Check(std::ranges::none_of(overview.labels, [](const auto &label) { return label.starts_with(L"BPM"); }),
               "The score must number its measures and mark the cut section without BPM captions.");
         // Beats keep uniform widths: the note at 1/4 of the second measure sits a quarter into it.
-        state.Mode().EditScore(state, {ScoreLeft + MeasureWidth * 1.25F, ScoreY}, false);
+        Accept(state.Mode().EditScore(state, {ScoreLeft + MeasureWidth * 1.25F, ScoreY}, false));
         RecordingCanvas selected;
         state.Mode().DrawNotePanel(selected, state, catalogs.Get(Language::English));
         Check(std::ranges::find(selected.labels, L"1/4") != selected.labels.end(),
@@ -796,14 +795,14 @@ namespace
         state.SelectNotes({});
         state.DeleteNote(state.Document().Pattern().notes.back().sourceOrder);
         state.Mode().DrawChart(selected, state, catalogs.Get(Language::English));
-        state.Mode().EditScore(state, {ScoreLeft + MeasureWidth, ScoreY}, false);
+        Accept(state.Mode().EditScore(state, {ScoreLeft + MeasureWidth, ScoreY}, false));
         Check(state.TimeMilliseconds() == 1000,
               "Overview snapping must use the visible delayed grid rather than the original uniform source spacing.");
         state.SetRealtime(true);
         EffectDocument effects;
         effects.commands.push_back(
             {.position = {0, {}}, .type = EffectCommandType::MeasureLineVisible, .endValue = 1});
-        state.Replace(state.Document().Pattern(), effects);
+        Accept(state.Replace(state.Document().Pattern(), effects));
         RecordingCanvas realtime;
         state.Mode().DrawChart(realtime, state, catalogs.Get(Language::English));
         Check(std::ranges::any_of(realtime.rectangles, [](const auto &rect)
@@ -811,7 +810,7 @@ namespace
                                            rect.width == 5; }),
               "Realtime must draw the clipped measure start at the judgement line.");
         state.SelectTool(1);
-        state.Mode().EditScore(state, {JudgeX, LaneY}, false);
+        Accept(state.Mode().EditScore(state, {JudgeX, LaneY}, false));
         Check(std::ranges::any_of(state.Document().Pattern().notes, [](const auto &note) {
                   return note.position == MusicalPosition{1, {1, 4}};
               }) && state.TimeMilliseconds() == 1000,
@@ -836,7 +835,7 @@ namespace
         state.timingForm.measure = "3";
         state.timingForm.fraction = "0/1";
         state.timingForm.delay = "-250";
-        state.AddTiming();
+        Accept(state.AddTiming());
         const auto delayRow = [&state]() -> std::optional<std::size_t> {
             const auto &timing = state.Document().Timing();
             for (std::size_t i = 0; i < timing.size(); ++i)
@@ -847,11 +846,11 @@ namespace
         Check(delayRow() && state.Document().Timing()[*delayRow()].value == -250,
               "Add must write a delay at the form's position.");
         const auto revision = state.Document().Revision();
-        state.SelectListRow(*delayRow(), false, false);
+        Accept(state.SelectListRow(*delayRow(), false, false));
         Check(state.ListAnchor() == delayRow(), "The clicked row is the anchor the form edits.");
         state.timingForm.fraction = "1/4";
         state.timingForm.delay = "125";
-        state.ApplyTimingRow();
+        Accept(state.ApplyTimingRow());
         Check(state.Document().Timing().size() == 2 && state.Document().Timing()[*delayRow()].value == 125 &&
                   state.Document().Timing()[*delayRow()].position == MusicalPosition{2, {1, 4}},
               "Apply must move and change the selected row instead of adding another.");
@@ -862,7 +861,7 @@ namespace
         state.timingForm.measure = "2";
         state.timingForm.fraction = "0/1";
         state.timingForm.bpm = "180";
-        state.AddTiming();
+        Accept(state.AddTiming());
         Check(state.Document().Timing().size() == 3, "Add must keep the other timing kinds.");
 
         state.OpenPanel(EditorPanel::Zones);
@@ -871,24 +870,16 @@ namespace
         form.startMeasure = "2";
         form.startFraction = "0/1";
         form.beginValue = form.endValue = "1";
-        state.ApplyEffect();
+        Accept(state.ApplyEffect());
         form.selection = EffectCommandType::SyncopationZone;
         form.excluded = "1|2";
-        state.ApplyEffect();
+        Accept(state.ApplyEffect());
         const auto written = ChartEditor::WriteEffects(state.Document().Effects());
         Check(written.find("#Highlight ON") != std::string::npos &&
                   written.find("#Syncopation ON, Exclude=1|2") != std::string::npos,
               "Zone toggles must write ON states and the Exclude divisors.");
         form.excluded = "0";
-        bool rejected = false;
-        try
-        {
-            state.ApplyEffect();
-        }
-        catch (const std::invalid_argument &)
-        {
-            rejected = true;
-        }
+        const bool rejected = state.ApplyEffect().has_value();
         Check(rejected, "Exclude divisors outside 1..1024 must be rejected.");
 
         state.OpenPanel(EditorPanel::AudioEffects);
@@ -903,17 +894,17 @@ namespace
         form.curve = AutomationCurve::Exponential;
         form.curveName.clear();
         form.excluded.clear();
-        state.ApplyEffect();
+        Accept(state.ApplyEffect());
         const auto &commands = state.Document().Effects().commands;
         const auto lowPass = std::ranges::find(commands, EffectCommandType::LowPassCutoff, &EffectCommand::type);
         Check(lowPass != commands.end() && lowPass->target == "Music" && lowPass->endPosition.has_value(),
               "Audio FX must keep its bus and Area.");
         const auto row = static_cast<std::size_t>(lowPass - commands.begin());
-        state.SelectListRow(row, false, false);
+        Accept(state.SelectListRow(row, false, false));
         form.Load(state.Document().Effects(), row);
         Check(form.audioBus == "Music" && form.endMeasure == "3", "Loading an Audio FX row must restore bus and Area.");
         form.beginValue = "1200";
-        state.ApplyEffectRow();
+        Accept(state.ApplyEffectRow());
         Check(std::ranges::count(state.Document().Effects().commands, EffectCommandType::LowPassCutoff,
                                  &EffectCommand::type) == 1,
               "Apply must replace the selected Audio FX row.");
@@ -927,10 +918,10 @@ namespace
         SkinSetSelection skin{assets};
         const TestCatalogs catalogs{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
-        Check(state.Score().realtime, "Compose must open on the Realtime view.");
+        Check(state.Score().View() == ComposeView::Realtime, "Compose must open on the Realtime view.");
         // The score view seeks to a clicked beat; the realtime lane keeps the cursor.
         state.SetRealtime(false);
-        state.PlaceNote({0, {1, 4}});
+        Accept(state.PlaceNote({0, {1, 4}}));
         Check(state.Document().Notes().empty() && !state.Mode().HasPendingPlacement() &&
                   state.TimeMilliseconds() == 500,
               "A new editor must select/seek without placing a note.");
@@ -952,10 +943,10 @@ namespace
             std::pair{16, Color{.65F, .65F, .65F, 1}}, std::pair{3, Color{.15F, 1, .3F, 1}},
             std::pair{6, Color{.8F, .35F, 1, 1}}, std::pair{5, Color{1, .55F, .1F, 1}}};
         state.SetRealtime(true);
-        state.Seek(0);
+        Accept(state.Seek(0));
         for (const auto &[division, expected] : cases)
         {
-            state.SetDivision(division);
+            Accept(state.SetDivision(division));
             RecordingCanvas grid;
             grid.deviceScale = .5F;
             state.Mode().DrawChart(grid, state, catalogs.Get(Language::English));
@@ -992,7 +983,7 @@ namespace
             EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
             state.SelectTool(1);
             state.SetRealtime(true);
-            state.SetRealtimeZoom(zoom);
+            Accept(state.SetRealtimeZoom(zoom));
             RecordingCanvas empty;
             state.Mode().DrawChart(empty, state, catalogs.Get(Language::English));
             Check(std::ranges::any_of(
@@ -1005,7 +996,7 @@ namespace
                   "Spacing must not resize the realtime lane.");
             // An eighth note stays inside the lane even at 400%.
             const float x = JudgeX + WholeNotePixels / 8 * static_cast<float>(zoom);
-            state.Mode().EditScore(state, {x, LaneY}, false);
+            Accept(state.Mode().EditScore(state, {x, LaneY}, false));
             Check(state.Document().Notes().size() == 1 &&
                       state.Document().Notes().front().note.position.fraction == Rational{1, 8},
                   "Realtime snapping must use the same zoomed time coordinates as drawing.");
@@ -1017,43 +1008,35 @@ namespace
                   }),
                   "Spacing must scale note distance without scaling the game-sized skin head.");
             const auto revision = state.Document().Revision();
-            state.SetRealtimeZoom(1);
+            Accept(state.SetRealtimeZoom(1));
             Check(state.Document().Revision() == revision && state.Document().Notes().front().timing.count() == 250'000,
                   "Spacing must not edit source beats or compiled note times.");
-            state.SeekFirstNote();
+            Accept(state.SeekFirstNote());
             Check(state.TimeMilliseconds() == 250, "First Z must seek to the first note.");
-            state.SeekFirstNote();
+            Accept(state.SeekFirstNote());
             Check(state.TimeMilliseconds() == 0, "Second Z must seek to zero.");
-            state.SeekFirstNote();
+            Accept(state.SeekFirstNote());
             Check(state.TimeMilliseconds() == 250, "Subsequent Z must return to the first note.");
-            state.Seek(100);
-            state.SeekFirstNote();
+            Accept(state.Seek(100));
+            Accept(state.SeekFirstNote());
             Check(state.TimeMilliseconds() == 250, "A manual seek must reset the consecutive-Z toggle.");
-            state.Seek(0);
-            state.Mode().ScrollScore(state, 1);
+            Accept(state.Seek(0));
+            Accept(state.Mode().ScrollScore(state, 1));
             Check(state.TimeMilliseconds() == 125,
                   "Realtime wheel must advance one selected sixteenth-note grid step.");
-            state.Mode().ScrollScore(state, -1);
-            state.Mode().ScrollScore(state, -1);
+            Accept(state.Mode().ScrollScore(state, -1));
+            Accept(state.Mode().ScrollScore(state, -1));
             Check(state.TimeMilliseconds() == 0 && state.Document().Revision() == revision,
                   "Realtime wheel must clamp at the chart start and preserve the score.");
             state.SetRealtime(false);
-            Check(!state.Score().realtime && !state.Score().preview, "The score view must be selected for the wheel check.");
-            state.Mode().ScrollScore(state, 1);
+            Check(state.Score().View() == ComposeView::Score, "The score view must be selected for the wheel check.");
+            Accept(state.Mode().ScrollScore(state, 1));
             Check(state.TimeMilliseconds() == 125,
                   "Score wheel must advance the same one-division grid step as the realtime view, not one measure.");
-            state.Mode().ScrollScore(state, -1);
+            Accept(state.Mode().ScrollScore(state, -1));
             Check(state.TimeMilliseconds() == 0, "Score wheel must step back by the same grid division.");
             state.SetRealtime(true);
-            bool rejected = false;
-            try
-            {
-                state.SetRealtimeZoom(std::numeric_limits<double>::infinity());
-            }
-            catch (const std::invalid_argument &)
-            {
-                rejected = true;
-            }
+            const bool rejected = state.SetRealtimeZoom(std::numeric_limits<double>::infinity()).has_value();
             Check(rejected && state.Score().realtimeZoom == 1, "Invalid zoom must preserve the current scale.");
         }
     }
@@ -1078,9 +1061,9 @@ namespace
                   state.NoteSelectionRange()->second.fraction == Rational{1, 4},
               "Drag selection must preserve its exact beat interval.");
         state.CopySelection();
-        state.Seek(2000);
+        Accept(state.Seek(2000));
         const auto before = ChartEditor::WritePattern(state.Document().Pattern());
-        state.PasteSelection(false);
+        Accept(state.PasteSelection(false));
         const auto pasted = ChartEditor::WritePattern(state.Document().Pattern());
         const auto &notes = state.Document().Notes();
         Check(notes.size() == 5 &&
@@ -1098,7 +1081,7 @@ namespace
         Check(ChartEditor::WritePattern(state.Document().Pattern()) == pasted,
               "One Redo restores the whole paste.");
         state.Undo();
-        state.PasteSelection(true);
+        Accept(state.PasteSelection(true));
         Check(state.Document().Notes().size() == 4 &&
                   std::ranges::none_of(state.Document().Notes(), [](const auto &n)
                                        { return n.note.position == MusicalPosition{1, {1, 8}}; }),
@@ -1110,8 +1093,8 @@ namespace
         // A copied selection retains blank margins even when it contains no note.
         state.SelectNoteRange({2, {}}, {2, {1, 4}});
         state.CopySelection();
-        state.Seek(2000);
-        state.PasteSelection(true);
+        Accept(state.Seek(2000));
+        Accept(state.PasteSelection(true));
         Check(state.Document().Notes().size() == 2,
               "An entirely blank copied interval must erase the destination interval.");
         state.Undo();
@@ -1122,16 +1105,16 @@ namespace
         state.timingForm.measure = "1";
         state.timingForm.fraction = "0/1";
         state.timingForm.bpm = "180";
-        state.ApplyBpm();
+        Accept(state.ApplyBpm());
         state.timingForm.fraction = "1/4";
         state.timingForm.bpm = "240";
-        state.ApplyBpm();
-        state.SelectListRow(0, false, false);
-        state.SelectListRow(1, false, true);
+        Accept(state.ApplyBpm());
+        Accept(state.SelectListRow(0, false, false));
+        Accept(state.SelectListRow(1, false, true));
         Check(state.IsListRowSelected(0) && state.IsListRowSelected(1), "Shift-click selects a timing range.");
         state.CopySelection();
-        state.Seek(state.Document().Timeline().Compile({1, {}}).count() / 1000.0);
-        state.PasteSelection(false);
+        Accept(state.Seek(state.Document().Timeline().Compile({1, {}}).count() / 1000.0));
+        Accept(state.PasteSelection(false));
         Check(state.Document().Timing().size() == 4, "Timing multi-paste must keep both copied BPM changes.");
         state.Undo();
         Check(state.Document().Timing().size() == 2, "Timing multi-paste is one undo action.");
@@ -1146,12 +1129,12 @@ namespace
         point.beginValue = point.endValue = .6;
         point.position = {0, {1, 4}};
         effects.commands.push_back(point);
-        state.Replace(state.Document().Pattern(), effects);
+        Accept(state.Replace(state.Document().Pattern(), effects));
         state.OpenPanel(EditorPanel::Volume);
-        state.SelectListRow(0, false, false);
-        state.SelectListRow(1, true, false);
+        Accept(state.SelectListRow(0, false, false));
+        Accept(state.SelectListRow(1, true, false));
         state.CopySelection();
-        state.PasteSelection(false);
+        Accept(state.PasteSelection(false));
         Check(state.Document().Effects().commands.size() == 4, "Ctrl-clicked effect rows must paste as a group.");
         state.Undo();
         Check(state.Document().Effects().commands.size() == 2, "Effect multi-paste must undo as a group.");
@@ -1159,7 +1142,7 @@ namespace
         metadata.name = "Changed";
         metadata.romanizedName = "Changed (romanized)";
         metadata.romanizedMaker = "Maker (romanized)";
-        state.Replace(metadata, state.Document().Effects());
+        Accept(state.Replace(metadata, state.Document().Effects()));
         state.Undo();
         Check(state.Document().Pattern().name.empty() && state.Document().Pattern().romanizedName.empty() &&
                   state.Document().Pattern().romanizedMaker.empty(),
@@ -1180,32 +1163,24 @@ namespace
         SkinSetSelection skin{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
         const auto revision = state.Document().Revision();
-        state.SeekLastNote();
+        Accept(state.SeekLastNote());
         Check(state.TimeMilliseconds() == 3000, "First X must include the last long-note tail.");
-        bool unavailable = false;
-        try
-        {
-            state.SeekLastNote();
-        }
-        catch (const std::runtime_error &)
-        {
-            unavailable = true;
-        }
+        const bool unavailable = state.SeekLastNote().has_value();
         Check(unavailable && state.TimeMilliseconds() == 3000,
               "Unavailable music duration must preserve the cursor and allow retrying the second X.");
-        state.SeekFirstNote();
+        Accept(state.SeekFirstNote());
         Check(state.TimeMilliseconds() == 250, "Z must reset X and seek the first note.");
-        state.SeekLastNote();
+        Accept(state.SeekLastNote());
         Check(state.TimeMilliseconds() == 3000, "Changing from Z to X must restart at the last note.");
-        state.SeekFirstNote();
+        Accept(state.SeekFirstNote());
         Check(state.TimeMilliseconds() == 250, "Changing from X to Z must restart at the first note.");
-        state.Seek(100);
-        state.SeekLastNote();
+        Accept(state.Seek(100));
+        Accept(state.SeekLastNote());
         Check(state.TimeMilliseconds() == 3000 && state.Document().Revision() == revision,
               "Manual seeking must reset X without editing the score.");
         EditorWorkspace empty(skin, CreateEditorMode("Taiko"),
                               std::make_unique<ChartEditor>(PatternDocument{}));
-        empty.SeekLastNote();
+        Accept(empty.SeekLastNote());
         Check(empty.TimeMilliseconds() == 0, "An empty chart must have a zero last-note destination.");
     }
 
@@ -1247,7 +1222,7 @@ namespace
         EffectDocument effects;
         effects.hitSounds = {{"own", "own.wav"}, {"don", "don.wav"}, {"kat", "kat.wav"}};
         effects.hitSoundChanges = {{{0, {}}, "don", 1}, {{0, {}}, "kat", 2}};
-        ThrowIfRejected(purpleDocument.Replace(purple, effects));
+        Accept(purpleDocument.Replace(purple, effects));
         const auto changed = editorMode->AudioMarkers(purpleDocument);
         auto changedPlay = TaikoMode{}.CreateSession(purple, effects);
         Check(changedPlay.Succeeded(), "Explicit Taiko sound override fixture failed to load.");
@@ -1257,14 +1232,14 @@ namespace
                   changed[1].sound == changedKat.audioCues.front().sound,
               "Timed sound overrides diverged between preview/play.");
         purple.notes.front().hitSound = "own";
-        ThrowIfRejected(purpleDocument.Replace(purple, effects));
+        Accept(purpleDocument.Replace(purple, effects));
         const auto assigned = editorMode->AudioMarkers(purpleDocument);
         Check(assigned[0].sound == "Chart.HitSound.own" && assigned[1].sound == assigned[0].sound,
               "Explicit hit sound must override both default Purple sounds.");
 
         auto invalid = parsed.document;
         invalid.notes.front().extraData = {"Action = Kat", "TickDivision = 1025"};
-        ThrowIfRejected(document.Replace(invalid, {}));
+        Accept(document.Replace(invalid, {}));
         bool rejected = false;
         try
         {
@@ -1285,35 +1260,19 @@ namespace
         EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                               std::make_unique<ChartEditor>(PatternDocument{}));
         state.FinishBuild();
-        state.SetDivision(8);
+        Accept(state.SetDivision(8));
         Check(state.Score().division == 8 && state.NeedsRebuild(), "Grid setting must request its own rebuild.");
         state.FinishBuild();
-        bool badDivision = false;
-        try
-        {
-            state.SetDivision(1025);
-        }
-        catch (const std::invalid_argument &)
-        {
-            badDivision = true;
-        }
+        const bool badDivision = state.SetDivision(1025).has_value();
         Check(badDivision && state.Score().division == 8 && !state.NeedsRebuild(),
               "Rejected grid settings must not change state or request a rebuild.");
         state.SetRealtime(true);
-        Check(state.Score().realtime && state.NeedsRebuild(), "View mode changes must request a rebuild.");
-        state.Seek(-1000);
+        Check(state.Score().View() == ComposeView::Realtime && state.NeedsRebuild(), "View mode changes must request a rebuild.");
+        Accept(state.Seek(-1000));
         for (const double invalid :
              {1e12, 1e100, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()})
         {
-            bool rejected = false;
-            try
-            {
-                state.Seek(invalid);
-            }
-            catch (const std::invalid_argument &)
-            {
-                rejected = true;
-            }
+            const bool rejected = state.Seek(invalid).has_value();
             Check(rejected && state.TimeMilliseconds() == -1000, "Invalid seek must preserve the previous time.");
         }
         state.effectForm.selection = EffectCommandType::ScrollSpeed;
@@ -1322,31 +1281,23 @@ namespace
         state.effectForm.endFraction = "0/4";
         state.effectForm.endValue = "3";
         state.effectForm.curve = AutomationCurve::Linear;
-        state.ApplyEffect();
+        Accept(state.ApplyEffect());
         state.effectForm.Load(state.Document().Effects(), 0);
         Check(state.effectForm.endMeasure == "2" && state.effectForm.endFraction == "0/1" &&
                   state.effectForm.curve == AutomationCurve::Linear,
               "Named effect fields lost the region/curve during row selection.");
         const auto revision = state.Document().Revision();
         state.effectForm.beginValue = "0";
-        bool rejected = false;
-        try
-        {
-            state.ApplyEffect();
-        }
-        catch (const std::invalid_argument &)
-        {
-            rejected = true;
-        }
+        const bool rejected = state.ApplyEffect().has_value();
         Check(rejected && state.Document().Revision() == revision &&
                   state.Document().Effects().commands.front().beginValue == 2,
               "Invalid effect draft must leave the document unchanged.");
-        state.RemoveEffect(0);
+        Accept(state.RemoveEffect(0));
         Check(state.Document().Effects().commands.empty(), "Effect row deletion failed.");
         state.timingForm.bpm = "180";
-        state.ApplyBpm();
+        Accept(state.ApplyBpm());
         Check(state.Document().Pattern().timing.front().value == 180, "Timing command failed.");
-        state.RemoveTiming(0);
+        Accept(state.RemoveTiming(0));
         Check(state.Document().Pattern().timing.empty(), "Timing deletion failed.");
     }
 
@@ -1357,21 +1308,13 @@ namespace
         const TestCatalogs catalogs{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                               std::make_unique<ChartEditor>(PatternDocument{}));
-        state.AddNote({0, {}}, 12, MusicalPosition{0, {1, 4}});
+        Accept(state.AddNote({0, {}}, 12, MusicalPosition{0, {1, 4}}));
         const auto id = state.Document().Notes().front().note.sourceOrder;
         TaikoEditorNoteInspector inspector;
         inspector.Select(state.Document(), id);
         inspector.Form().tool = 1;
         const auto initialRevision = state.Document().Revision();
-        bool groupRejected = false;
-        try
-        {
-            inspector.Apply(state);
-        }
-        catch (const std::exception &)
-        {
-            groupRejected = true;
-        }
+        const bool groupRejected = inspector.Apply(state).has_value();
         Check(groupRejected && state.Document().Revision() == initialRevision && state.Document().Notes().size() == 2,
               "Changing to another tool group must preserve the source note and its paired end.");
         inspector.Form().tool = 14;
@@ -1379,7 +1322,7 @@ namespace
         inspector.Form().startBeat = "1/8";
         inspector.Form().endMeasure = "3";
         inspector.Form().endBeat = "1/4";
-        inspector.Apply(state);
+        Accept(inspector.Apply(state));
         const auto selected = *state.Document().FindNote(id);
         Check(selected.head.note.position == MusicalPosition{1, {1, 8}} && selected.tail &&
               selected.tail->note.position == MusicalPosition{2, {1, 4}},
@@ -1404,7 +1347,7 @@ namespace
         state.timingForm.measure = "2";
         state.timingForm.fraction = "0/1";
         state.timingForm.bpm = "180";
-        state.ApplyBpm();
+        Accept(state.ApplyBpm());
         RecordingCanvas refreshed;
         inspector.Draw(refreshed, state, catalogs.Get(Language::English));
         Check(inspector.Form().startMeasure == "2" && inspector.Form().startBeat == "1/8" &&
@@ -1430,15 +1373,7 @@ namespace
                 draft.endMeasure = draft.startMeasure;
                 draft.endBeat = draft.startBeat;
             }
-            bool rejected = false;
-            try
-            {
-                inspector.Apply(state);
-            }
-            catch (const std::exception &)
-            {
-                rejected = true;
-            }
+            const bool rejected = inspector.Apply(state).has_value();
             Check(rejected && state.Document().Revision() == revision &&
                   state.Document().FindNote(id)->head.note.position == selected.head.note.position,
                   "Invalid musical fields must preserve both endpoints and all document caches.");
@@ -1450,7 +1385,7 @@ namespace
         inspector.Form().startMeasure = "4";
         inspector.Form().startBeat = "3/8";
         inspector.Form().endMeasure = "5";
-        inspector.Apply(state);
+        Accept(inspector.Apply(state));
         Check(state.Document().Notes().size() == 2 && state.Document().FindNote(id)->tail &&
               state.Document().FindNote(id)->head.note.position == MusicalPosition{3, {3, 8}},
               "Changing variants must retain the paired end IDs and update both musical positions in the index.");
@@ -1486,10 +1421,10 @@ Dip: 1-3*u*(1-u)
         for (const double zoom : {.25, .5, 1., 2., 4.})
             for (const double time : {0., 1000., 2500., 4500., 5500.})
             {
-                baseline.SetRealtimeZoom(zoom);
-                state.SetRealtimeZoom(zoom);
-                baseline.Seek(time);
-                state.Seek(time);
+                Accept(baseline.SetRealtimeZoom(zoom));
+                Accept(state.SetRealtimeZoom(zoom));
+                Accept(baseline.Seek(time));
+                Accept(state.Seek(time));
                 RecordingCanvas expected, actual;
                 baseline.Mode().DrawChart(expected, baseline, catalogs.Get(Language::Korean));
                 state.Mode().DrawChart(actual, state, catalogs.Get(Language::Korean));
@@ -1505,17 +1440,17 @@ Dip: 1-3*u*(1-u)
                           "Realtime notes, long bodies and grids must use the same time axis with or without effects.");
                 }
             }
-        state.SetRealtimeZoom(1);
-        state.Seek(5000);
+        Accept(state.SetRealtimeZoom(1));
+        Accept(state.Seek(5000));
         state.SelectTool(1);
         RecordingCanvas canvas;
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
-        state.Mode().EditScore(state, {JudgeX + WholeNotePixels / 2, LaneY}, true);
+        Accept(state.Mode().EditScore(state, {JudgeX + WholeNotePixels / 2, LaneY}, true));
         Check(state.Document().Notes().size() == 3,
               "Deleting at the uniform time coordinate must find the note despite its speed effects.");
         canvas.rectangles.clear();
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
-        state.Mode().EditScore(state, {JudgeX + WholeNotePixels / 2, LaneY}, false);
+        Accept(state.Mode().EditScore(state, {JudgeX + WholeNotePixels / 2, LaneY}, false));
         Check(state.Document().Notes().size() == 4 &&
                   state.Document().Notes().back().note.position == MusicalPosition{4, {}},
               "Placement must snap to the uniform time grid under Whole and custom Separate effects.");
@@ -1595,7 +1530,7 @@ Dip: 1-3*u*(1-u)
             pattern.makers = {"Tester"};
             auto effects = state->Document().Effects();
             effects.hitSounds["1"] = "custom.wav";
-            state->Replace(std::move(pattern), std::move(effects));
+            Accept(state->Replace(std::move(pattern), std::move(effects)));
             return state;
         };
 
@@ -1605,7 +1540,7 @@ Dip: 1-3*u*(1-u)
         Check(state->MusicMetadataPath() == music, "The draft must use the YMM of the song it will be created in.");
         state->SelectTab(EditorTab::Compose);
         Check(state->Tab() == EditorTab::Metadata, "Compose and Audio must wait for Create.");
-        state->Save();
+        AcceptSave(state->Save());
         const auto folder = songFolder / L"Chart/Tester - Fresh";
         Check(!state->Creating() && !state->Document().Dirty() && state->Document().SourcePath().parent_path() == folder,
               "Create must write the pair and continue editing the created file.");
@@ -1618,15 +1553,9 @@ Dip: 1-3*u*(1-u)
 
         // A refused Create leaves no files behind and keeps every typed value.
         auto duplicate = draftOf("Fresh");
-        bool refused{};
-        try
-        {
-            duplicate->Save();
-        }
-        catch (const Error &error)
-        {
-            refused = error.reason == Failure::ExistingFolder;
-        }
+        const auto saved = duplicate->Save();
+        const auto *failure = saved ? std::get_if<CreationFailure>(&*saved) : nullptr;
+        const bool refused = failure && failure->reason == Failure::ExistingFolder;
         Check(refused && duplicate->Creating() && duplicate->Document().Pattern().name == "Fresh",
               "A refused Create must keep the draft unchanged.");
         Check(duplicate->Document().Effects().hitSounds.contains("1"),
@@ -1648,10 +1577,10 @@ Dip: 1-3*u*(1-u)
                 Check(static_cast<TaikoEditorMode &>(state.Mode())
                           .HandleToolKey(state, static_cast<std::uint16_t>(keys[group])),
                       "A grouped hotkey must be handled by the mode.");
-                state.PlaceNote({static_cast<std::int64_t>(variant), {}});
+                Accept(state.PlaceNote({static_cast<std::int64_t>(variant), {}}));
                 const int expected = groups[group][variant % groups[group].size()];
                 if (expected >= 11)
-                    state.PlaceNote({static_cast<std::int64_t>(variant), {1, 4}});
+                    Accept(state.PlaceNote({static_cast<std::int64_t>(variant), {1, 4}}));
                 const auto notes = NotesInMeasures(state.Document(), static_cast<std::int64_t>(variant),
                                                    static_cast<std::int64_t>(variant + 1));
                 Check(notes.front()->note.keyType == (expected == 18 ? 17 : expected),
@@ -1664,10 +1593,10 @@ Dip: 1-3*u*(1-u)
             state.Mode().DrawTools(palette, state, texts);
             palette.actions[1 + group]();
             const auto measure = static_cast<std::int64_t>(groups[group].size() + 1);
-            state.PlaceNote({measure, {}});
+            Accept(state.PlaceNote({measure, {}}));
             const auto expected = groups[group][1];
             if (expected >= 11)
-                state.PlaceNote({measure, {1, 4}});
+                Accept(state.PlaceNote({measure, {1, 4}}));
             const auto head = NotesInMeasures(state.Document(), measure, measure + 1).front()->note;
             Check(head.keyType == (expected == 18 ? 17 : expected),
                   "Pressing an active tool button must cycle its group.");
@@ -1682,32 +1611,24 @@ Dip: 1-3*u*(1-u)
                 panel.actions.front()();
                 const int next = groups[group][(variant + 2) % groups[group].size()];
                 Check(inspector.Form().tool == next, "The inspector cycled outside its note category.");
-                inspector.Apply(state);
+                Accept(inspector.Apply(state));
                 Check(state.Document().FindNote(head.sourceOrder)->head.note.keyType == (next == 18 ? 17 : next),
                       "The inspector must apply each variant within its category.");
             }
             const auto revision = state.Document().Revision();
             inspector.Form().tool = groups[(group + 1) % groups.size()].front();
-            bool rejected = false;
-            try
-            {
-                inspector.Apply(state);
-            }
-            catch (const std::invalid_argument &)
-            {
-                rejected = true;
-            }
+            const bool rejected = inspector.Apply(state).has_value();
             Check(rejected && state.Document().Revision() == revision,
                   "Cross-category inspector drafts must not modify the chart.");
 
             state.SelectTool(11);
-            state.PlaceNote({100, {}});
+            Accept(state.PlaceNote({100, {}}));
             Check(state.Mode().HasPendingPlacement(), "Q test requires an unfinished long note.");
             Check(static_cast<TaikoEditorMode &>(state.Mode()).HandleToolKey(state, 'Q') &&
                       !state.Mode().HasPendingPlacement(),
                   "Q must activate selection and cancel an unfinished placement.");
             const auto notesBefore = state.Document().Notes().size();
-            state.PlaceNote({100, {}});
+            Accept(state.PlaceNote({100, {}}));
             Check(state.Document().Notes().size() == notesBefore && !state.Mode().HasPendingPlacement(),
                   "Q selection must not place another note or start another long note.");
         }
@@ -1768,14 +1689,14 @@ namespace
                 for (const auto length : {RhythmDuration{}, RhythmDuration{step}, RhythmDuration{step * 7}})
                 {
                     std::vector<std::size_t> ids;
-                    for (const auto *note : playable.InTimeRange(document, begin, begin + length))
+                    for (const auto *note : playable.InTimeRange(document, {1, document.Revision()}, begin, begin + length))
                         ids.push_back(note->note.sourceOrder);
                     Check(ids == pairedRange(begin, begin + length),
                           "The cached Taiko pairing must keep what pairing the range keeps.");
                 }
             for (auto now = first - RhythmDuration{step}; now <= last + RhythmDuration{step}; now += RhythmDuration{step})
             {
-                const auto reached = playable.ReachedBy(document, now);
+                const auto reached = playable.ReachedBy(document, {1, document.Revision()}, now);
                 Check(reached.has_value() != overlapping, "Only a chart without overlapping long notes counts by time.");
                 if (!reached)
                     continue;
@@ -1874,13 +1795,13 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
         SkinSetSelection skin{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                               std::make_unique<ChartEditor>(PatternDocument{}));
-        state.AddNote({0, {}}, 15, MusicalPosition{0, {1, 2}}, {"HitCount=4", "Custom=keep"});
+        Accept(state.AddNote({0, {}}, 15, MusicalPosition{0, {1, 2}}, {"HitCount=4", "Custom=keep"}));
         const auto id = state.Document().Notes().front().note.sourceOrder;
         TaikoEditorNoteInspector inspector;
         inspector.Select(state.Document(), id + 1);
         inspector.Form().tool = 16;
         inspector.Form().hitCount = "6";
-        inspector.Apply(state);
+        Accept(inspector.Apply(state));
         Check(state.Document().FindNote(id)->head.note.keyType == 16 &&
                   state.Document().FindNote(id)->tail->note.keyType == 16 &&
                   state.Document().FindNote(id)->head.note.extraData ==
@@ -1890,7 +1811,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
         state.SelectTool(0);
         RecordingCanvas score;
         state.Mode().DrawChart(score, state, catalogs.Get(Language::Korean));
-        state.Mode().EditScore(state, {ScoreLeft, ScoreY}, false);
+        Accept(state.Mode().EditScore(state, {ScoreLeft, ScoreY}, false));
         score.labels.clear();
         state.Mode().DrawChart(score, state, catalogs.Get(Language::Korean));
         state.Mode().DrawNotePanel(score, state, catalogs.Get(Language::Korean));
@@ -1907,15 +1828,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
               "A long-note head must show its required hit count in both views.");
         inspector.Form().hitCount = "0";
         const auto revision = state.Document().Revision();
-        bool rejected = false;
-        try
-        {
-            inspector.Apply(state);
-        }
-        catch (const std::invalid_argument &)
-        {
-            rejected = true;
-        }
+        const bool rejected = inspector.Apply(state).has_value();
         Check(rejected && state.Document().Revision() == revision,
               "Invalid inspector edits must preserve the document.");
     }
@@ -1928,15 +1841,15 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
         state.SelectTool(0);
         RecordingCanvas score;
         state.Mode().DrawChart(score, state, catalogs.Get(Language::English));
-        state.Mode().EditScore(state, {800, ScoreY}, false);
+        Accept(state.Mode().EditScore(state, {800, ScoreY}, false));
         score.labels.clear();
         state.Mode().DrawNotePanel(score, state, catalogs.Get(Language::English));
         Check(std::ranges::find(score.labels, L"6") != score.labels.end() && state.TimeMilliseconds() == 0,
               "A long body spanning the viewport must select its source without moving the cursor.");
         state.SetRealtime(true);
-        state.Seek(8000);
+        Accept(state.Seek(8000));
         state.Mode().DrawChart(score, state, catalogs.Get(Language::English));
-        state.Mode().EditScore(state, {800, LaneY}, false);
+        Accept(state.Mode().EditScore(state, {800, LaneY}, false));
         score.labels.clear();
         state.Mode().DrawNotePanel(score, state, catalogs.Get(Language::English));
         Check(std::ranges::find(score.labels, L"6") != score.labels.end() && state.TimeMilliseconds() == 8000,
@@ -1969,18 +1882,18 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     RecordingCanvas palette;
     state.Mode().DrawTools(palette, state, texts);
     palette.actions.front()();
-    state.Mode().EditScore(state, {625, 280}, false);
+    Accept(state.Mode().EditScore(state, {625, 280}, false));
     Check(state.Document().Notes().front().note.keyType == 70 &&
               state.Document().Notes().front().note.position.measure == 2,
           "Alternative mode tools/vertical coordinates did not reach the document adapter.");
-    state.Save();
+    AcceptSave(state.Save());
     Check(static_cast<const ProbeDocument &>(state.Document()).saved, "Save bypassed the selected format adapter.");
-    state.Analysis().CacheAudioMarkers(state.Document(), state.Mode());
-    state.Analysis().CacheAudioMarkers(state.Document(), state.Mode());
+    state.Analysis().CacheAudioMarkers(state.Document(), state.DocumentKey(), state.Mode());
+    state.Analysis().CacheAudioMarkers(state.Document(), state.DocumentKey(), state.Mode());
     Check(probe->markerCalls == 1 && state.Analysis().Markers().front().sound == "ProbeCue",
           "Common analysis must use the mode marker policy and cache the document revision.");
-    state.PlaceNote({3, {}});
-    state.Analysis().CacheAudioMarkers(state.Document(), state.Mode());
+    Accept(state.PlaceNote({3, {}}));
+    state.Analysis().CacheAudioMarkers(state.Document(), state.DocumentKey(), state.Mode());
     Check(probe->markerCalls == 2, "An edit must invalidate the mode marker cache.");
     EditorView view(visuals, state, texts, skin, fonts);
     view.Initialize(services);
