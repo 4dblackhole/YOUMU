@@ -127,7 +127,7 @@ bool TaikoEditorMode::OpenToolMenu(Point point)
     const auto *tool = Find(groupTools_[index - 1]);
     if (!tool || VariantCount(tool->group) < 2)
         return false;
-    popup_ = static_cast<int>(index - 1);
+    popup_ = index - 1;
     pending_.reset();
     return true;
 }
@@ -135,13 +135,13 @@ bool TaikoEditorMode::OpenToolMenu(Point point)
 void TaikoEditorMode::DrawToolMenu(IEditorModeCanvas &canvas, IEditorContext &state,
                                    const TextCatalog &catalog)
 {
-    if (popup_ < 0)
+    if (!popup_)
         return;
-    const auto anchor = ToolButton(areas_.tools, static_cast<std::size_t>(popup_) + 1);
-    const int current = groupTools_.at(static_cast<std::size_t>(popup_));
+    const auto anchor = ToolButton(areas_.tools, *popup_ + 1);
+    const int current = groupTools_.at(*popup_);
     std::size_t row = 0;
     for (const auto &tool : Tools)
-        if (static_cast<int>(tool.group) == popup_)
+        if (static_cast<std::size_t>(tool.group) == *popup_)
         {
             const PhantomCore::Rect r{anchor.x, anchor.y + anchor.height + 34 * static_cast<float>(row++), 208, 34};
             canvas.Button(r, std::wstring(Name(tool.id, TaikoEditor(catalog).toolVariants)),

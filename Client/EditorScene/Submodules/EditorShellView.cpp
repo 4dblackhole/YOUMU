@@ -1,8 +1,7 @@
 #include "EditorView.h"
 #include <algorithm>
 #include <cmath>
-#include <iomanip>
-#include <sstream>
+#include <format>
 using namespace PhantomCore;
 
 using namespace editor_ui;
@@ -15,12 +14,8 @@ namespace
     {
         const auto rounded = static_cast<std::int64_t>(std::llround(milliseconds));
         const auto absolute = rounded < 0 ? -rounded : rounded;
-        std::wostringstream text;
-        if (rounded < 0)
-            text << L'−';
-        text << absolute / 60'000 << L':' << std::setfill(L'0') << std::setw(2) << absolute / 1000 % 60 << L'.'
-             << std::setw(3) << absolute % 1000;
-        return text.str();
+        return std::format(L"{}{}:{:02}.{:03}", rounded < 0 ? L"−" : L"", absolute / 60'000, absolute / 1000 % 60,
+                           absolute % 1000);
     }
 } // namespace
 
@@ -33,8 +28,7 @@ void EditorView::DrawTabs()
     {
         const auto tab = static_cast<EditorTab>(i);
         const bool on = state_.Tab() == tab;
-        // A new difficulty has only Metadata until it is created.
-        const bool locked = state_.Creating() && tab != EditorTab::Metadata;
+        const bool locked = state_.Creating() && !OpensWhileCreating(tab);
         const std::wstring caption(texts_.Get(tabs_[i]->CaptionKey()));
         const float tabWidth = EstimateTextWidth(caption, 15) + 2;
         const Rect r{x, layout::TabsTop + 4, tabWidth, 40};

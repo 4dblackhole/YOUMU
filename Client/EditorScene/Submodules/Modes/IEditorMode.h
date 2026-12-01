@@ -32,6 +32,9 @@ struct EditorModeAreas
 
 // Drawing primitives supplied by the common view. A mode owns its layout,
 // tool palette and hit testing; it never retains this per-build drawing target.
+// Button, TextField and Region callbacks outlive the call: a click runs after the build, and a field's
+// commit stays until the next build. They may capture the mode, the context (the workspace) and the
+// TextCatalog, which all outlive the view; never a value local to the build.
 class IEditorModeCanvas
 {
   public:

@@ -58,25 +58,23 @@ GameplayLaunchRequest TaikoEditorMode::CreateDocument(const IEditorDocument &dra
 bool TaikoEditorMode::CancelInteraction() noexcept
 {
     const bool hadSelection = inspector_.Clear();
-    const bool hadPending = pending_.has_value() || popup_ >= 0;
-    const bool hadInteraction = hadPending || hadSelection || selectionAnchor_.has_value();
-    selectionAnchor_.reset();
-    selecting_ = false;
+    const bool hadPending = pending_.has_value() || popup_.has_value();
+    const bool hadInteraction = hadPending || hadSelection || selectionDrag_.has_value();
+    selectionDrag_.reset();
     pending_.reset();
-    popup_ = -1;
+    popup_.reset();
     return hadInteraction;
 }
 void TaikoEditorMode::SelectTool(int value)
 {
-    selectionAnchor_.reset();
-    selecting_ = false;
+    selectionDrag_.reset();
     tool_ = value;
     if (const auto *selected = Find(value))
     {
         groupTools_[static_cast<std::size_t>(selected->group)] = value;
     }
     pending_.reset();
-    popup_ = -1;
+    popup_.reset();
 }
 
 void TaikoEditorMode::PlaceNote(IEditorContext &state, MusicalPosition p)

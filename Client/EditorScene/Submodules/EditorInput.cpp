@@ -128,7 +128,7 @@ bool EditorView::UpdateKeyboard(const InputState &input)
     const bool controlDown = input.IsKeyDown(VK_LCONTROL) || input.IsKeyDown(VK_RCONTROL);
     const bool altDown = input.IsKeyDown(VK_LMENU) || input.IsKeyDown(VK_RMENU);
     bool leave = std::exchange(leaveRequested_, false);
-    if (curvesOpen_)
+    if (curves_)
     {
         // The Curves dialog is modal: Escape cancels it and nothing else reacts.
         if (input.WasKeyPressed(VK_ESCAPE))

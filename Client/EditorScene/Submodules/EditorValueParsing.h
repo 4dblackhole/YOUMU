@@ -1,6 +1,9 @@
 #pragma once
 #include "Parsing/ChartParser.h"
+#include <cerrno>
 #include <cmath>
+#include <cstdlib>
+#include <optional>
 #include <stdexcept>
 
 inline std::string Fraction(Rational beat)
@@ -27,6 +30,32 @@ inline std::int64_t Integer(const std::string &value)
     const auto result = std::stoll(value, &used);
     if (used != value.size())
         throw std::invalid_argument("Invalid integer.");
+    return result;
+}
+// The text Number accepts, as a value instead of an exception: it parses with std::strtod as std::stod
+// does, and fails where Number throws (no number, out of range, trailing text, not finite). For drafts
+// read on every build, where a half-typed value is normal.
+[[nodiscard]] inline std::optional<double> TryNumber(const std::string &value) noexcept
+{
+    const char *const begin = value.c_str();
+    char *end = nullptr;
+    errno = 0;
+    const double result = std::strtod(begin, &end);
+    const bool converted = end != begin && errno != ERANGE;
+    if (!converted || static_cast<std::size_t>(end - begin) != value.size() || !std::isfinite(result))
+        return std::nullopt;
+    return result;
+}
+// The text Integer accepts, as a value: std::strtoll in base 10 as std::stoll, failing where Integer throws.
+[[nodiscard]] inline std::optional<std::int64_t> TryInteger(const std::string &value) noexcept
+{
+    const char *const begin = value.c_str();
+    char *end = nullptr;
+    errno = 0;
+    const long long result = std::strtoll(begin, &end, 10);
+    const bool converted = end != begin && errno != ERANGE;
+    if (!converted || static_cast<std::size_t>(end - begin) != value.size())
+        return std::nullopt;
     return result;
 }
 inline MusicalPosition Position(const std::string &measure, const std::string &fraction)
