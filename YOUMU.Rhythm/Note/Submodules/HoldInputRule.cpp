@@ -23,8 +23,8 @@ void HoldInputRule::Reset() noexcept
     started_ = false;
     held_ = false;
     rejectedHeld_ = false;
-    heldPhysicalKeys_.clear();
-    rejectedPhysicalKeys_.clear();
+    heldPhysicalKeys_.Clear();
+    rejectedPhysicalKeys_.Clear();
 }
 
 NoteState HoldInputRule::State() const noexcept
@@ -54,10 +54,10 @@ void HoldInputRule::ApplyHeldInput(const RhythmInputEvent &input)
         return;
     auto &keys = rejected ? rejectedPhysicalKeys_ : heldPhysicalKeys_;
     if (input.edge == InputEdge::Pressed)
-        keys.insert(input.physicalKey);
+        keys.Insert(input.physicalKey);
     else
-        keys.erase(input.physicalKey);
-    (rejected ? rejectedHeld_ : held_) = input.actionHeldAfter.value_or(!keys.empty());
+        keys.Erase(input.physicalKey);
+    (rejected ? rejectedHeld_ : held_) = input.actionHeldAfter.value_or(!keys.Empty());
 }
 
 void HoldInputRule::ProcessInput(const NoteRuleContext &context, const RhythmInputEvent &input,
