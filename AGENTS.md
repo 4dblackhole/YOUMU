@@ -57,6 +57,9 @@
 - 구별되는 동작은 이름 있는 도우미로 뽑습니다. 길지만 응집된 함수는 코드를 되풀이하지 말고 의미 있는 단계와 필요한 순서를 설명합니다.
 - `if`/`while` 조건 하나에 `&&`/`||`는 두 개까지입니다. 더 길면 조기 반환, 이름 붙인 `bool`, 술어로 나누고
   평가 순서와 부작용을 유지합니다(`Scripts/Verify/count_conditions.py`·`count_expressions.py`가 0이어야 함).
+- `Scripts/Verify/check_style.py`가 위 원칙 가운데 기계적으로 찾을 수 있는 위반(싱글턴·전역 가변 상태, 이유 없는 `shared_ptr`·
+  raw pointer 멤버, `new`, 예외, `mutable`, `const_cast`, bool+out 오류, `-1` sentinel, `switch`)을 파일별 기준치보다 늘지 않게
+  막습니다. 정말 필요한 자리는 `// style-allow(규칙): 이유`를 답니다(`Docs/Contributing/Verification.md`의 스타일 검사).
 - FMOD SDK·import library·런타임 DLL은 커밋하지 않습니다. 재배포하는 글꼴 옆에 라이선스를 두고 서드파티 고지를 보존합니다.
 
 ## 검증과 문서
@@ -64,8 +67,11 @@
 - 바꾼 코드와 직접 호출부의 정확성·수명·오류 처리·경계·변환·동시성·중복·읽기 쉬운 책임을 검토합니다.
 - `Docs/Contributing/Verification.md`의 검사 단계를 따릅니다. PR 전에는 바꾼 범위의 대상 검사를 합니다. main 병합 전에는
   Debug/Release x64 솔루션 빌드, 로직·카탈로그 테스트, 구성마다 smoke 4종, 관련 회귀, 영향 받는 Client 소유 C++ 프로젝트의
-  MSVC Code Analysis 또는 clang-tidy(실제 include·define·C++ 설정)가 필요하고, 데모를 갱신하기 전에는 GPU 장시간 시험을
-  더합니다. 파싱 오류는 실패입니다. `Scripts/Verify`의 스크립트가 이 절차와 공유 잠금을 처리합니다.
+  MSVC Code Analysis 또는 clang-tidy(실제 include·define·C++ 설정)가 필요합니다. 파싱 오류는 실패입니다.
+  `Scripts/Verify`의 스크립트가 이 절차와 공유 잠금을 처리합니다.
+- 스트레스처럼 자원·시간이 오래 걸리는 시험은 관련 기능·코드를 바꿨을 때만 돌립니다(사용자 결정 12-02). 새 기능·바꾼 기능은
+  그 동작을 빠르게 되풀이하는 대상 스트레스(임시 코드나 숨은 디버그 경로)로 자원 해제·재할당, 음악 재생, 버벅임을 확인합니다.
+  데모 갱신 때의 GPU 장시간 시험과 `--stress` 경로는 병합된 변경이 그 경로를 바꿨을 때만 돌리고, 건너뛰면 이유를 보고에 적습니다.
 - 코드·프로젝트 변경은 `Scripts/CheckArchitecture.ps1`, 모든 변경은 `git diff --check`를 실행합니다.
   문서만 바꾸면 C++ 빌드 대신 diff·링크 검사(`Scripts/Verify/check_links.py`)를 합니다.
 - 새 진단은 고치고 기존 지적은 따로 보고합니다. 검사를 통과하려고 경고를 일괄 수정하거나 억제하지 않습니다.
