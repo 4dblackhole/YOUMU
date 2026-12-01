@@ -362,17 +362,17 @@ void GameplayAudioRouter::Route(
         timer != nullptr ? audioSystem_->DspClock() : 0;
     for (const AudioCueRequest& cue : cues)
     {
-        const auto sound = clips_.find(cue.sound);
+        const auto sound = clips_.find(cue.sound.View());
         if (sound == clips_.end())
         {
             lastError_ = "No AudioClip is registered for SoundId: " +
-                cue.sound;
+                std::string(cue.sound.View());
             continue;
         }
 
         AudioPlaybackSettings settings;
         settings.volume = std::max(cue.volume, 0.0F);
-        settings.pitch = std::max(cue.pitch * (cue.sound.starts_with("Gameplay.Metronome.") ? 1.0F : hitSoundPitch_), 0.01F);
+        settings.pitch = std::max(cue.pitch * (cue.sound.View().starts_with("Gameplay.Metronome.") ? 1.0F : hitSoundPitch_), 0.01F);
         if (timer != nullptr)
         {
             const std::uint64_t requestedClock =
@@ -382,7 +382,7 @@ void GameplayAudioRouter::Route(
                 settings.startDspClock = requestedClock;
         }
         std::string error;
-        const auto bus = buses_.find(cue.bus);
+        const auto bus = buses_.find(cue.bus.View());
         const std::shared_ptr<AudioBus> playbackBus =
             bus == buses_.end() ? nullptr : bus->second;
 

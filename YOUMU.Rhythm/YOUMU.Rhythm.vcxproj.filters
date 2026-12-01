@@ -8,6 +8,8 @@
     <Filter Include="Note\Submodules" />
     <Filter Include="Scroll" />
     <Filter Include="Time" />
+    <ClCompile Include="Common\InternedName.cpp"><Filter>Common</Filter></ClCompile>
+    <ClInclude Include="Common\InternedName.h"><Filter>Common</Filter></ClInclude>
     <ClInclude Include="Common\RhythmTypes.h"><Filter>Common</Filter></ClInclude>
     <ClCompile Include="Judgement\AccuracyRange.cpp"><Filter>Judgement</Filter></ClCompile>
     <ClCompile Include="Lane\Lane.cpp"><Filter>Lane</Filter></ClCompile>
