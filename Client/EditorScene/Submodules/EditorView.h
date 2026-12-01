@@ -63,14 +63,16 @@ class EditorView final : public IEditorModeCanvas
     void Icon(PhantomCore::Rect, std::wstring_view name, PhantomCore::Color);
     // A block whose left (positive) or right (negative) edge leans by the slant towards the bottom.
     void Slanted(PhantomCore::Rect, float leftLean, float rightLean, PhantomCore::Color);
-    void Control(PhantomCore::Rect, std::function<void()> action);
-    void FlatButton(PhantomCore::Rect, std::wstring, std::function<void()>, bool primary = false);
+    // Controls run their action after the build, with this view's context (EditorActionContext).
+    void Control(PhantomCore::Rect, EditorAction action);
+    void Button(PhantomCore::Rect r, std::wstring text, EditorAction action, bool selected = false);
+    void FlatButton(PhantomCore::Rect, std::wstring, EditorAction, bool primary = false);
     void Field(PhantomCore::Rect r, const wchar_t *label, std::string &value);
     // A labelled inline field over `r`; without a window it falls back to the popup editor.
     // Under an open modal layer the value is drawn only, since native editors would sit above it.
     void InputField(PhantomCore::Rect r, std::wstring label, std::wstring text, EditorTextFields::Commit commit,
                     bool number = false, bool showLabel = true, EditorTextFields::Typing typing = {});
-    void DrawSwitch(PhantomCore::Rect row, std::wstring caption, bool on, std::function<void()> toggle);
+    void DrawSwitch(PhantomCore::Rect row, std::wstring caption, bool on, EditorAction toggle);
     [[nodiscard]] EditorTextSet Texts() const noexcept;
     // The beat division slider sits over the rectangle a tab drew for it in this build; hidden otherwise.
     void PlaceDivisionSlider(PhantomCore::Rect rect) noexcept { divisionRect_ = rect; }
@@ -91,15 +93,16 @@ class EditorView final : public IEditorModeCanvas
     float PixelScale() const noexcept override;
     void Box(PhantomCore::Rect r, PhantomCore::Color color, float radius = 0) override;
     void Text(PhantomCore::Rect r, std::wstring text, float size = 20, PhantomCore::Color color = editor_ui::Ink) override;
+    // A mode's callbacks capture the mode and its context, which the view does not own (IEditorModeCanvas).
     void Button(PhantomCore::Rect r, std::wstring text, std::function<void()> action, bool selected = false) override;
-    void Region(PhantomCore::Rect r, std::function<void()> action) override { Control(r, std::move(action)); }
+    void Region(PhantomCore::Rect r, std::function<void()> action) override;
     void TextField(PhantomCore::Rect r, std::wstring label, std::wstring text, FieldCommit commit,
-                   bool number) override
-    {
-        InputField(r, std::move(label), std::move(text), std::move(commit), number);
-    }
+                   bool number) override;
 
   private:
+    [[nodiscard]] EditorActionContext ActionContext() noexcept { return {*this, state_, texts_}; }
+    // The button's face; the caller registers its control.
+    void DrawButton(PhantomCore::Rect r, std::wstring text, bool selected);
     [[nodiscard]] IEditorTab &CurrentTab() const noexcept;
     [[nodiscard]] std::optional<PhantomCore::Point> DesignPoint(const PhantomCore::InputState &) const;
     void DrawLetterbox();

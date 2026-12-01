@@ -190,28 +190,29 @@ void EditorView::DrawFindDialog()
     RefreshFindMatches();
     // The scrim owns clicks outside the dialog.
     Box({0, 0, frame_.width, layout::Height}, ui_colors::Rgb(0x142F5E, .42F));
-    Control({0, 0, frame_.width, layout::Height}, [] {});
+    Control({0, 0, frame_.width, layout::Height}, [](const EditorActionContext &) {});
     const Rect dialog{(frame_.width - DialogWidth) * .5F, (layout::Height - DialogHeight) * .5F, DialogWidth, DialogHeight};
     Box(dialog, theme::Surface);
-    Control(dialog, [] {});
+    Control(dialog, [](const EditorActionContext &) {});
     Label({dialog.x + 24, dialog.y + 16, 400, 28}, std::wstring(texts_.Get("Editor.menuFindReplace")),
           {18, theme::Ink, TextAlignment::Leading, 900});
     const Rect close{dialog.x + dialog.width - 44, dialog.y + 14, 32, 32};
     Icon({close.x + 7, close.y + 7, 18, 18}, L"x", theme::InkSoft);
-    Control(close, [this] { CloseFind(); });
+    Control(close, [](const EditorActionContext &context) { context.view.CloseFind(); });
 
     // Lane length in measures, shared by both lanes.
     const int measures = std::max(1, find_.find.cells / (find_.find.division * 4));
     const float stepperX = dialog.x + dialog.width - 44 - 8 - 120;
-    const auto resize = [this](int count) {
-        ResizePattern(find_.find, count);
-        ResizePattern(find_.replace, count);
-        find_.dirty = true;
-        state_.RequestRebuild();
+    const auto resize = [](const EditorActionContext &context, int count) {
+        auto &find = context.view.find_;
+        ResizePattern(find.find, count);
+        ResizePattern(find.replace, count);
+        find.dirty = true;
+        context.state.RequestRebuild();
     };
-    Button({stepperX, dialog.y + 14, 32, 32}, L"−", [resize, measures] { resize(std::max(1, measures - 1)); });
+    Button({stepperX, dialog.y + 14, 32, 32}, L"−", [resize, measures](const EditorActionContext &context) { resize(context, std::max(1, measures - 1)); });
     Label({stepperX + 32, dialog.y + 14, 56, 32}, std::to_wstring(measures), {15, theme::Brand, TextAlignment::Center, 800, true});
-    Button({stepperX + 88, dialog.y + 14, 32, 32}, L"+", [resize, measures] { resize(std::min(MaximumMeasures, measures + 1)); });
+    Button({stepperX + 88, dialog.y + 14, 32, 32}, L"+", [resize, measures](const EditorActionContext &context) { resize(context, std::min(MaximumMeasures, measures + 1)); });
 
     const Rect findLane{dialog.x + 24, dialog.y + 92, dialog.width - 48, LaneHeight};
     const Rect replaceLane{dialog.x + 24, dialog.y + 192, dialog.width - 48, LaneHeight};
@@ -224,17 +225,17 @@ void EditorView::DrawFindDialog()
     Label({dialog.x + 24 + 2 * 52, rowY, 120, 36},
           count == 0 ? std::wstring(L"0") : std::format(L"{} / {}", find_.current + 1, count),
           {16, theme::Brand, TextAlignment::Leading, 800, true});
-    Button({dialog.x + 24, rowY, 44, 36}, L"◀", [this, count] {
+    Button({dialog.x + 24, rowY, 44, 36}, L"◀", [count](const EditorActionContext &context) {
         if (count != 0)
-            ShowFindMatch(find_.current + count - 1);
+            context.view.ShowFindMatch(context.view.find_.current + count - 1);
     });
-    Button({dialog.x + 24 + 52, rowY, 44, 36}, L"▶", [this, count] {
+    Button({dialog.x + 24 + 52, rowY, 44, 36}, L"▶", [count](const EditorActionContext &context) {
         if (count != 0)
-            ShowFindMatch(find_.current + 1);
+            context.view.ShowFindMatch(context.view.find_.current + 1);
     });
     const float right = dialog.x + dialog.width - 24;
     FlatButton({right - 140 - 8 - 120, rowY, 120, 36}, std::wstring(texts_.Get("Editor.replaceOne")),
-               [this] { ReplaceFindMatches(false); });
+               [](const EditorActionContext &context) { context.view.ReplaceFindMatches(false); });
     FlatButton({right - 140, rowY, 140, 36}, std::wstring(texts_.Get("Editor.replaceAll")),
-               [this] { ReplaceFindMatches(true); }, true);
+               [](const EditorActionContext &context) { context.view.ReplaceFindMatches(true); }, true);
 }

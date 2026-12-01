@@ -1,4 +1,5 @@
 #pragma once
+#include "EditorAction.h"
 #include "PhantomCore.h"
 #include <functional>
 #include <vector>
@@ -62,5 +63,5 @@ class EditorVisual final : public PhantomCore::Visual2DComponent
 struct Control
 {
     PhantomCore::Rect rect;
-    std::function<void()> click;
+    EditorAction click;
 };

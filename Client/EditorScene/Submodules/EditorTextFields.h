@@ -1,4 +1,5 @@
 #pragma once
+#include "EditorAction.h"
 #include "PhantomCore.h"
 #include <functional>
 #include <map>
@@ -15,11 +16,12 @@
 class EditorTextFields final
 {
   public:
-    // A field keeps its callbacks until the next build declares it again, so they run in a later Update.
-    // What they capture must outlive that: the view, the workspace and its forms, the mode, the texts.
+    // A field keeps its callbacks until the next build declares it again, so they run in a later Update, which
+    // lends them the view's context. What they capture must outlive that: the workspace's forms, the mode, the
+    // texts; never the view or its tabs (EditorActionContext).
     // A commit returns why it rejects the text (a typo, a value out of range), or nothing when it takes it.
-    using Commit = std::function<std::optional<std::string>(const std::string &)>;
-    using Typing = std::function<void(const std::string &)>;
+    using Commit = EditorFieldCommit;
+    using Typing = EditorFieldTyping;
     void Initialize(PhantomCore::IWindowControl *window) noexcept { window_ = window; }
     void Begin() noexcept;
     // `screen` is in window pixels; `text` is the document's current value. `typing`, when given,
@@ -29,11 +31,11 @@ class EditorTextFields final
     void End() noexcept;
     // Polls the editors; a rejected commit leaves the field's text for correction.
     // Returns the error of a rejected commit, if any.
-    [[nodiscard]] std::optional<std::string> Update();
+    [[nodiscard]] std::optional<std::string> Update(const EditorActionContext &context);
     [[nodiscard]] bool Editing() const noexcept;
     // A click outside every field ends editing. The typed text is committed first, so the click
     // acts on the committed value; returns the error of a rejected commit, if any.
-    [[nodiscard]] std::optional<std::string> BlurAll();
+    [[nodiscard]] std::optional<std::string> BlurAll(const EditorActionContext &context);
     void Shutdown() noexcept;
     [[nodiscard]] bool Available() const noexcept { return window_ != nullptr; }
 
@@ -46,7 +48,7 @@ class EditorTextFields final
         Typing typing;
         bool declared{}, focused{}, edited{};
     };
-    std::optional<std::string> CommitField(Field &);
+    static std::optional<std::string> CommitField(Field &, const EditorActionContext &);
     // The engine's window, which outlives the scene; Shutdown clears it with the fields.
     PhantomCore::IWindowControl *window_{};
     std::map<std::string, Field, std::less<>> fields_;
