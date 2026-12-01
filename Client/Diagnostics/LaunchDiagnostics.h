@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <string_view>
 
 // Command-line switches for the records the game leaves. The crash tests make
@@ -39,15 +40,18 @@ struct DiagnosticsLaunchOptions
     // --stress=cycle | --stress=editor with --stress-seconds=<n> (default 600): a hidden test route that repeats one
     // routine fast and then quits. cycle goes song select -> play -> result -> song select; editor adds, undoes and
     // redoes notes and re-enters the editor. Pair it with --diagnostics=watch to log every second. A normal run
-    // never takes this route.
-    enum class StressRoutine
+    // never takes this route, so it has none.
+    struct StressRun
     {
-        None,
-        Cycle,
-        Editor,
+        enum class Routine
+        {
+            Cycle,
+            Editor,
+        };
+        Routine routine{};
+        double seconds{600.0};
     };
-    StressRoutine stress{StressRoutine::None};
-    double stressSeconds{600.0};
+    std::optional<StressRun> stress;
 
     [[nodiscard]] const char *CrashTestName() const noexcept;
     // "watch" or "normal", for the log.

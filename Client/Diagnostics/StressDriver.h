@@ -17,7 +17,7 @@ class StressDriver final
   public:
     // store: the launch store the game client lends its Scenes; workers: its chart load workers. The game client
     // declares both before the driver, so they outlive it.
-    StressDriver(DiagnosticsLaunchOptions::StressRoutine routine, double seconds, GameplayLaunchStore &store,
+    StressDriver(const DiagnosticsLaunchOptions::StressRun &run, GameplayLaunchStore &store,
                  std::filesystem::path songsRoot, ChartLoadWorkers &workers);
     void Update(const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &scenes);
 
@@ -28,10 +28,9 @@ class StressDriver final
     [[nodiscard]] bool LoadPatterns();
     [[nodiscard]] GameplayLaunchRequest NextRequest();
 
-    DiagnosticsLaunchOptions::StressRoutine routine_;
-    double seconds_;
+    const DiagnosticsLaunchOptions::StressRun run_;
     GameplayLaunchStore &store_; // The game client's (see the constructor).
-    std::filesystem::path songsRoot_;
+    const std::filesystem::path songsRoot_;
     std::vector<GameplayLaunchRequest> patterns_;
     bool patternsLoaded_{};
     std::size_t next_{};
