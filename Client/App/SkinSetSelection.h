@@ -1,6 +1,7 @@
 #pragma once
 
 #include "App/SkinManifest.h"
+#include "YOUMUAssets.h"
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -12,6 +13,12 @@
 class SkinSetSelection final
 {
   public:
+    // Borrows the built-in assets for the user skin folder and the Default Skin fallback. Their owner (wWinMain for
+    // the game, the test itself in tests) is declared before this selection's owner, so they outlive it.
+    explicit SkinSetSelection(const BuiltInAssets &assets) noexcept : assets_(assets) {}
+    SkinSetSelection(const SkinSetSelection &) = delete;
+    SkinSetSelection &operator=(const SkinSetSelection &) = delete;
+
     void Initialize(const std::wstring &savedName = L"Default Skin");
     [[nodiscard]] std::vector<std::wstring> AvailableNames() const;
     [[nodiscard]] const std::wstring &CurrentName() const noexcept;
@@ -24,8 +31,9 @@ class SkinSetSelection final
     [[nodiscard]] std::filesystem::path DefaultImageFor(const std::filesystem::path &image) const;
 
   private:
-    [[nodiscard]] static std::filesystem::path SkinsRoot();
+    [[nodiscard]] std::filesystem::path SkinsRoot() const;
 
+    const BuiltInAssets &assets_;
     std::wstring currentName_{L"Default Skin"};
     std::uint64_t revision_{};
     mutable std::optional<SkinImages> images_;

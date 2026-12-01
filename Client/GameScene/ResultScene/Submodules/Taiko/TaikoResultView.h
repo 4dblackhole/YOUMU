@@ -15,9 +15,10 @@ namespace taiko_result_ui
 class TaikoResultView final : public IResultView
 {
   public:
-    // skin: the game client's selection, which outlives every Scene and the views they own.
+    // skin, fonts: the game client's, which outlive every Scene and the views they own.
     TaikoResultView(const TaikoPlayResult &result, PhantomCore::ScreenVisual2DManager &visuals,
-                    const TextCatalog &texts, const SkinSetSelection &skin, ResultViewContext context = {});
+                    const TextCatalog &texts, const SkinSetSelection &skin, const UiFonts &fonts,
+                    ResultViewContext context = {});
     ~TaikoResultView() override;
     void Initialize(const PhantomCore::EngineServices &services) override;
     void SetVisible(bool visible) noexcept override;
@@ -70,6 +71,7 @@ class TaikoResultView final : public IResultView
     PhantomCore::ScreenVisual2DManager &visuals_;
     const TextCatalog &texts_;
     const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
+    const UiFonts &fonts_;         // The same.
     ResultViewContext context_;
     PhantomCore::ImageHandle sky_, leftScrim_, rightScrim_, banner_, bottomBar_, modeBadge_, modeIcon_;
     PhantomCore::ImageHandle rankRing_, rankImage_;

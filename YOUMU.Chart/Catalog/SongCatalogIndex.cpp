@@ -6,9 +6,11 @@
 #include <chrono>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <limits>
 #include <stdexcept>
 #include <system_error>
+#include <thread>
 #include <type_traits>
 #include <utility>
 
@@ -287,10 +289,12 @@ void SongCatalog::WriteIndex(const std::filesystem::path &root)
         std::error_code error;
         std::filesystem::create_directories(cacheFile_.parent_path(), error);
         if (error) return;
-        static std::atomic<std::uint64_t> sequence{};
+        // The time, the writing thread and this catalog keep temporary names apart without a shared counter:
+        // one thread writes one index at a time, and catalogs alive at once have different addresses.
         auto temporaryPath = cacheFile_;
-        temporaryPath += "." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
-                         "." + std::to_string(sequence.fetch_add(1)) + ".tmp";
+        temporaryPath += "." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "." +
+                         std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) + "." +
+                         std::to_string(reinterpret_cast<std::uintptr_t>(this)) + ".tmp";
         TemporaryFile temporary(std::move(temporaryPath));
         {
             std::ofstream file(temporary.Path(), std::ios::binary | std::ios::trunc);

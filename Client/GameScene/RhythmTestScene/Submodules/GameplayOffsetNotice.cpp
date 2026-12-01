@@ -37,7 +37,7 @@ void GameplayOffsetNotice::Show(std::wstring text, const std::uint32_t width, co
         label.SetHorizontalAlignment(TextAlignment::Center);
     }
     auto &label = *label_->GetComponent<TextVisualComponent>();
-    label.SetFont(ui_fonts::Text(text));
+    label.SetFont(fonts_.Text(text));
     label.SetText(std::move(text));
     elapsed_ = 0.0;
     Update(0.0);

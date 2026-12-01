@@ -4,6 +4,7 @@
     <Filter Include="App" />
     <Filter Include="Audio" />
     <Filter Include="Diagnostics" />
+    <Filter Include="Records" />
     <Filter Include="EditorScene" />
     <Filter Include="EditorScene\Submodules" />
     <Filter Include="GameFlow" />
@@ -337,6 +338,8 @@
     <Filter Include="GameScene\ResultScene\Submodules\Taiko" />
     <Filter Include="Texts\GameScene\ResultScene" />
     <ClCompile Include="GameScene\ResultScene\ResultScene.cpp"><Filter>GameScene\ResultScene</Filter></ClCompile>
+    <ClInclude Include="Records\RecordWriter.h"><Filter>Records</Filter></ClInclude>
+    <ClCompile Include="Records\RecordWriter.cpp"><Filter>Records</Filter></ClCompile>
     <ClInclude Include="GameScene\ResultScene\IResultRetry.h"><Filter>GameScene\ResultScene</Filter></ClInclude>
     <ClInclude Include="GameScene\ResultScene\ResultScene.h"><Filter>GameScene\ResultScene</Filter></ClInclude>
     <ClInclude Include="GameScene\ResultScene\Submodules\IResultView.h"><Filter>GameScene\ResultScene\Submodules</Filter></ClInclude>

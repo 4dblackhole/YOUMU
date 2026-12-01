@@ -4,6 +4,7 @@
 #include "App/AssetPaths.h"
 #include "GameScene/YOUMULogoScene/Submodules/LogoView.h"
 #include "YOUMUAssets.h"
+#include "TestAssets.h"
 #include <cmath>
 #include <filesystem>
 #include <iostream>
@@ -14,33 +15,34 @@
 
 namespace PhantomCore
 {
+    // What the test window last reported: the pointer position and the input clock. The harness owns one and lends
+    // it to each frame it builds, so nothing carries over between harnesses.
+    struct TestPointer
+    {
+        std::optional<std::pair<std::int32_t, std::int32_t>> last;
+        std::int64_t ticks{100};
+    };
+
     struct InputStateTestAccess
     {
         // A frame forgets whether the mouse is inside the window; the window reports it again each frame.
-        static void Begin(InputState &input)
+        static void Begin(InputState &input, const TestPointer &pointer)
         {
             input.BeginUpdate();
-            if (const auto &last = LastPointer())
-                input.SetMousePosition(last->first, last->second, true);
-        }
-        static std::optional<std::pair<std::int32_t, std::int32_t>> &LastPointer()
-        {
-            static std::optional<std::pair<std::int32_t, std::int32_t>> position;
-            return position;
+            if (pointer.last)
+                input.SetMousePosition(pointer.last->first, pointer.last->second, true);
         }
         static void Key(InputState &input, const std::uint16_t key, const bool down) { input.SetKey(key, down, 1); }
         // Window pixels with a top-left origin; a 1280x720 window maps them one to one onto the title board.
-        static void Pointer(InputState &input, const float x, const float y)
+        static void Pointer(InputState &input, TestPointer &pointer, const float x, const float y)
         {
-            LastPointer() = std::pair{static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)};
-            input.SetMousePosition(LastPointer()->first, LastPointer()->second, true);
+            pointer.last = std::pair{static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)};
+            input.SetMousePosition(pointer.last->first, pointer.last->second, true);
         }
         // Pointer events arrive in QPC order, so every button change gets a later timestamp.
-        static void Button(InputState &input, const bool down) { input.SetMouseButton(MouseButton::Left, down, ++Clock()); }
-        static std::int64_t &Clock()
+        static void Button(InputState &input, TestPointer &pointer, const bool down)
         {
-            static std::int64_t ticks = 100;
-            return ticks;
+            input.SetMouseButton(MouseButton::Left, down, ++pointer.ticks);
         }
     };
 } // namespace PhantomCore
@@ -100,8 +102,9 @@ namespace
     {
       public:
         TitleHarness()
-            : options_(fs::temp_directory_path() / L"youmu-title-player-tests" / L"unused.ini"),
-              services_{meshes_, textRendering_, renderer_, audio_, 1280, 720}, view_(visuals_, texts_, options_, skin_)
+            : options_(fs::temp_directory_path() / L"youmu-title-player-tests" / L"unused.ini", assets_),
+              services_{meshes_, textRendering_, renderer_, audio_, 1280, 720},
+              view_(visuals_, texts_, options_, skin_, fonts_)
         {
             // Selected like the game client selects its one at start.
             skin_.Initialize(L"Default Skin");
@@ -115,23 +118,23 @@ namespace
 
         template <typename Setup> LogoCommand Frame(const TitlePlayerDisplay &display, Setup setup)
         {
-            Access::Begin(input_);
-            setup(input_);
+            Access::Begin(input_, pointer_);
+            setup(input_, pointer_);
             view_.SetPlayer(display);
             return view_.Update(input_, 1.0 / 60.0);
         }
         LogoCommand Key(const TitlePlayerDisplay &display, const std::uint16_t key)
         {
-            const auto command = Frame(display, [key](InputState &input) { Access::Key(input, key, true); });
-            static_cast<void>(Frame(display, [key](InputState &input) { Access::Key(input, key, false); }));
+            const auto command = Frame(display, [key](InputState &input, TestPointer &) { Access::Key(input, key, true); });
+            static_cast<void>(Frame(display, [key](InputState &input, TestPointer &) { Access::Key(input, key, false); }));
             return command;
         }
         // Hover, press in the next frame and release in the one after, as a real click arrives.
         LogoCommand Click(const TitlePlayerDisplay &display, const float x, const float y)
         {
-            static_cast<void>(Frame(display, [x, y](InputState &input) { Access::Pointer(input, x, y); }));
-            const auto pressed = Frame(display, [](InputState &input) { Access::Button(input, true); });
-            const auto released = Frame(display, [](InputState &input) { Access::Button(input, false); });
+            static_cast<void>(Frame(display, [x, y](InputState &input, TestPointer &pointer) { Access::Pointer(input, pointer, x, y); }));
+            const auto pressed = Frame(display, [](InputState &input, TestPointer &pointer) { Access::Button(input, pointer, true); });
+            const auto released = Frame(display, [](InputState &input, TestPointer &pointer) { Access::Button(input, pointer, false); });
             Check(!pressed.player || !released.player, "One click reports one player request.");
             return pressed.player ? pressed : released;
         }
@@ -146,12 +149,16 @@ namespace
         MeshRenderSystem meshes_;
         TextRenderSystem textRendering_;
         AudioSystem audio_;
-        TextCatalog texts_;
+        // The harness's own assets, fonts, texts, options and skin selection, lent to the view; declared before it.
+        const BuiltInAssets assets_ = InstallTestAssets();
+        const UiFonts fonts_{assets_};
+        TextCatalog texts_{assets_};
         OptionSettings options_;
         EngineServices services_;
-        SkinSetSelection skin_; // The harness's own, lent to the view; declared before it.
+        SkinSetSelection skin_{assets_};
         LogoView view_;
         InputState input_;
+        TestPointer pointer_;
     };
 
     // Board coordinates of the UI-02 title player at 1280x720 (top-left origin).
@@ -199,7 +206,7 @@ namespace
         song.playback.positionMicroseconds = 37'000'000;
         song.playback.durationMicroseconds = 104'000'000;
 
-        static_cast<void>(title.Frame(song, [](InputState &) {}));
+        static_cast<void>(title.Frame(song, [](InputState &, TestPointer &) {}));
         auto &root = title.Root();
         Check(Text(root, "YOUMU.PlayerTitle") == L"Angel Dream" && Text(root, "YOUMU.PlayerArtist") == L"Takahashi",
               "The player shows the song's title and artist.");
@@ -213,7 +220,7 @@ namespace
             // Song select releases backgrounds it no longer keeps: the same song's art registers again.
             const auto before = title.Loaded();
             title.Visuals().ReleaseImage(art.Style().normalImage);
-            static_cast<void>(title.Frame(song, [](InputState &) {}));
+            static_cast<void>(title.Frame(song, [](InputState &, TestPointer &) {}));
             Check(title.Loaded() == before + 1 && art.Style().normalImage.value == before + 1 &&
                       Find(root, "YOUMU.PlayerArtwork").IsVisible(),
                   "Released album art is registered again for the same song.");
@@ -221,7 +228,7 @@ namespace
             const auto previous = art.Style().normalImage.value;
             auto next = song;
             next.song->artwork = L"next-background.png";
-            static_cast<void>(title.Frame(next, [](InputState &) {}));
+            static_cast<void>(title.Frame(next, [](InputState &, TestPointer &) {}));
             Check(title.Released(previous) && art.Style().normalImage.value == title.Loaded(),
                   "Changing songs releases the previous album art.");
         }
@@ -240,19 +247,21 @@ namespace
         Check(Is(title.Click(song, NextX, ButtonY), TitlePlayerAction::Next), "The next button goes to the next song.");
 
         // Drag: the bar follows the pointer while held and seeks only on release.
-        const auto pressed = title.Frame(song, [](InputState &input) {
-            Access::Pointer(input, SeekLeft + SeekWidth * 0.25F, SeekY);
-            Access::Button(input, true);
+        const auto pressed = title.Frame(song, [](InputState &input, TestPointer &pointer) {
+            Access::Pointer(input, pointer, SeekLeft + SeekWidth * 0.25F, SeekY);
+            Access::Button(input, pointer, true);
         });
         Check(!pressed.player && Text(root, "YOUMU.PlayerElapsed") == L"0:26",
               "Pressing the seek bar previews the position without seeking.");
-        const auto dragged = title.Frame(song, [](InputState &input) { Access::Pointer(input, SeekLeft + SeekWidth * 0.5F, SeekY + 30.0F); });
+        const auto dragged = title.Frame(song, [](InputState &input, TestPointer &pointer) {
+            Access::Pointer(input, pointer, SeekLeft + SeekWidth * 0.5F, SeekY + 30.0F);
+        });
         Check(!dragged.player && Text(root, "YOUMU.PlayerElapsed") == L"0:52",
               "Dragging keeps following the pointer, even off the bar.");
-        const auto released = title.Frame(song, [](InputState &input) { Access::Button(input, false); });
+        const auto released = title.Frame(song, [](InputState &input, TestPointer &pointer) { Access::Button(input, pointer, false); });
         Check(Is(released, TitlePlayerAction::Seek) && std::abs(released.player->seekRatio - 0.5F) < 0.01F,
               "Releasing seeks to where the drag ended.");
-        static_cast<void>(title.Frame(song, [](InputState &) {}));
+        static_cast<void>(title.Frame(song, [](InputState &, TestPointer &) {}));
         Check(Text(root, "YOUMU.PlayerElapsed") == L"0:37", "After the drag the bar shows the playing position again.");
 
         const auto clicked = title.Click(song, SeekLeft + SeekWidth * 0.75F, SeekY);
@@ -266,11 +275,11 @@ namespace
               "The bar cannot seek before the song's length is known.");
 
         // The options panel owns the keyboard while it is open.
-        static_cast<void>(title.Frame(song, [](InputState &input) {
+        static_cast<void>(title.Frame(song, [](InputState &input, TestPointer &) {
             Access::Key(input, VK_LCONTROL, true);
             Access::Key(input, 'O', true);
         }));
-        static_cast<void>(title.Frame(song, [](InputState &input) {
+        static_cast<void>(title.Frame(song, [](InputState &input, TestPointer &) {
             Access::Key(input, VK_LCONTROL, false);
             Access::Key(input, 'O', false);
         }));
@@ -282,8 +291,6 @@ int wmain()
 {
     try
     {
-        std::string error;
-        Check(InitializeBuiltInAssets(error), error.c_str());
         EmptyLibraryDisablesThePlayer();
         SongPlayerKeysAndButtons();
         std::cout << "Title player keys, buttons, seek drag, empty state and Space/Enter split passed.\n";

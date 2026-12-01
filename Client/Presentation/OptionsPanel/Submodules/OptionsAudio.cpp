@@ -64,12 +64,12 @@ void OptionsAudio::CreateOffsetControls()
     auto &content = context_.Content();
     const float contentHeight = context_.ContentHeight();
     const float top = context_.NextField(ControlHeight);
-    offsetLabel_ = &CreateFieldLabel(content, top, "Options.Offset.Label");
+    offsetLabel_ = &CreateFieldLabel(context_.Fonts(), content, top, "Options.Offset.Label");
     offsetField_ = &CreateButton(content, TopLeft({ContentLeft, top + ControlOffset, FieldBoxWidth, ControlHeight}, contentHeight),
                                  L"", "Options.Offset.Field");
-    StyleFieldButton(*offsetField_, true);
+    StyleFieldButton(context_.Fonts(), *offsetField_, true);
     AddFieldLine(content, *offsetField_, "Options.Offset.Line");
-    offsetUnit_ = &CreateCaption(content, {ContentLeft + FieldBoxWidth + 8, top + ControlOffset, 40, ControlHeight}, 13, 400,
+    offsetUnit_ = &CreateCaption(context_.Fonts(), content, {ContentLeft + FieldBoxWidth + 8, top + ControlOffset, 40, ControlHeight}, 13, 400,
                                  ui_colors::theme::Caption, "Options.Offset.Unit");
 }
 
@@ -88,7 +88,7 @@ void OptionsAudio::RefreshDeviceControls()
     const std::array labels{std::pair{middlewareLabel_, text.middleware}, std::pair{outputLabel_, text.output},
                             std::pair{driverLabel_, text.driver}, std::pair{bufferLabel_, text.buffer}};
     for (const auto &[node, value] : labels)
-        SetCaption(*node, std::wstring(value));
+        SetCaption(context_.Fonts(), *node, std::wstring(value));
 
     auto &output = RequireDropdown(*outputCombo_);
     std::vector<std::wstring> names;
@@ -128,8 +128,8 @@ void OptionsAudio::RefreshDeviceControls()
 
 void OptionsAudio::RefreshOffsetControls()
 {
-    SetCaption(*offsetLabel_, std::wstring(Options(context_.Texts()).globalOffset));
-    SetCaption(*offsetUnit_, L"ms");
+    SetCaption(context_.Fonts(), *offsetLabel_, std::wstring(Options(context_.Texts()).globalOffset));
+    SetCaption(context_.Fonts(), *offsetUnit_, L"ms");
     auto &text = RequireComponent<TextVisualComponent>(*offsetField_);
     if (offsetDrag_ && offsetDrag_->moving)
         text.SetText(std::to_wstring(offsetDrag_->value));

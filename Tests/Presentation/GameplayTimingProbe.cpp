@@ -15,8 +15,10 @@
 // Only the first read of each DSP mixer block is used, the read closest to that block's mix.
 #include <Windows.h>
 #include "YOUMUAssets.h"
+#include "TestAssets.h"
 #include "App/AssetPaths.h"
 #include "Catalog/SongCatalog.h"
+#include "GameFlow/ChartLoadJob.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "GameFlow/GameplayTimingProbe.h"
 #include "GameScene/RhythmTestScene/RhythmTestScene.h"
@@ -364,7 +366,7 @@ namespace
             request.timingProbe = &results_.recorder;
             auto store = std::make_shared<GameplayLaunchStore>();
             store->SetValidated(request, std::move(loaded.session));
-            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, false, texts_, result_);
+            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false, texts_, result_);
             scene_->Initialize(services);
             scene_->BeginScene();
         }
@@ -592,11 +594,14 @@ namespace
         ScreenVisual2DManager visuals_;
         // The chart load workers the fixture lends, as the game client does; declared before what borrows them.
         ChartLoadWorkers workers_;
-        // The skin selection the fixture lends, as the game client does; declared before what borrows it.
-        SkinSetSelection skins_;
+        // The assets, fonts and skin selection the fixture lends, as wWinMain and the game client do; declared
+        // before what borrows them.
+        const BuiltInAssets assets_ = InstallTestAssets();
+        const UiFonts fonts_{assets_};
+        SkinSetSelection skins_{assets_};
         AudioPlaybackManager playback_;
         SceneManager scenes_;
-        TextCatalog texts_;
+        TextCatalog texts_{assets_};
         std::unique_ptr<IPlayResult> result_;
         std::unique_ptr<RhythmTestScene> scene_;
     };
@@ -904,10 +909,11 @@ namespace
         std::printf("CSV and summary: %s\n", folder.string().c_str());
     }
 
-    Options ParseOptions(int argc, char **argv)
+    // defaultSongs: the Songs folder used when no --songs is given (the user asset root's).
+    Options ParseOptions(int argc, char **argv, const std::filesystem::path &defaultSongs)
     {
         Options options;
-        options.songsRoot = UserSongs();
+        options.songsRoot = defaultSongs;
         for (int i = 1; i < argc; ++i)
         {
             const std::string_view name = argv[i];
@@ -958,11 +964,8 @@ int main(int argc, char **argv)
 {
     try
     {
-        std::string assetError;
-        if (!InitializeBuiltInAssets(assetError))
-            throw std::runtime_error(assetError);
         Results results;
-        results.options = ParseOptions(argc, argv);
+        results.options = ParseOptions(argc, argv, InstallTestAssets().UserSongsRoot());
         const int code = Run(std::make_unique<ProbeClient>(results));
         if (code != 0)
             std::fprintf(stderr, "Engine run returned %d\n", code);

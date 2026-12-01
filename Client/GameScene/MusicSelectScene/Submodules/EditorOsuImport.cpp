@@ -62,12 +62,6 @@ namespace
         result.append(slashes * 2, L'\\');
         return result + L'\"';
     }
-    // The converter is an external program kept under the asset root: Client/Assets/Submodules in the
-    // repository and Asset/Submodules beside the EXE in a deployment.
-    fs::path ConverterPath()
-    {
-        return UserAssetRoot() / L"Submodules" / L"OsuTaikoConverter.exe";
-    }
     class Capture final
     {
       public:
@@ -325,12 +319,11 @@ namespace
         }
         return row;
     }
-    OsuImportScan Scan(EditorOsuImport::Session &session, const fs::path &folder)
+    OsuImportScan Scan(EditorOsuImport::Session &session, const fs::path &folder, const fs::path &exe)
     {
         PhantomCore::BackgroundWork work("convert osu! folder");
         try
         {
-            const auto exe = ConverterPath();
             const auto maps = OsuFiles(folder);
             if (maps.empty())
             {
@@ -424,7 +417,10 @@ std::optional<std::filesystem::path> SelectOsuFolder(const TextCatalog &texts)
     return fs::path(text.get());
 }
 
-EditorOsuImport::EditorOsuImport() = default;
+EditorOsuImport::EditorOsuImport(const BuiltInAssets &assets)
+    : converter_(assets.UserAssetRoot() / L"Submodules" / L"OsuTaikoConverter.exe")
+{
+}
 // The futures below wait for their workers when they are destroyed; cancelling first ends a running converter, so
 // that wait is one wait slice rather than the rest of a conversion (risk report item 9).
 EditorOsuImport::~EditorOsuImport()
@@ -452,7 +448,8 @@ void EditorOsuImport::StartScan(std::filesystem::path folder, std::filesystem::p
     session_->songsRoot = std::move(songsRoot);
     session_->Report(0, 0, {});
     scan_ = std::async(std::launch::async,
-                       [&session = *session_, folder = std::move(folder)] { return Scan(session, folder); });
+                       [&session = *session_, folder = std::move(folder), exe = converter_]
+                       { return Scan(session, folder, exe); });
 }
 std::optional<OsuImportScan> EditorOsuImport::PollScan()
 {

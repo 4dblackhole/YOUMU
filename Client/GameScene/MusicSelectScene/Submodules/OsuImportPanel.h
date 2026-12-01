@@ -1,6 +1,7 @@
 #pragma once
 #include "EditorOsuImport.h"
 #include "PhantomCore.h"
+#include "Presentation/UiFonts.h"
 #include "Texts/TextCatalog.h"
 #include <optional>
 #include <utility>
@@ -19,6 +20,10 @@ struct OsuImportChoice
 class OsuImportPanel final
 {
   public:
+    // fonts: the game client's, which outlives every view and so this panel.
+    explicit OsuImportPanel(const UiFonts &fonts) noexcept : fonts_(fonts) {}
+    OsuImportPanel(const OsuImportPanel &) = delete;
+    OsuImportPanel &operator=(const OsuImportPanel &) = delete;
     void Initialize(PhantomCore::Visual2DCanvas &canvas, const TextCatalog &texts);
     void Shutdown() noexcept;
     void Open(std::wstring folder, std::vector<OsuImportDifficulty> difficulties);
@@ -48,6 +53,7 @@ class OsuImportPanel final
     void MoveList(int delta);
     void Answer(bool import);
     [[nodiscard]] std::wstring RowText(const OsuImportDifficulty &difficulty) const;
+    const UiFonts &fonts_;
     // Borrowed at Initialize from MusicSelectView, which keeps the Canvas (owner of these nodes) and the texts
     // until it calls Shutdown.
     PhantomCore::Visual2DCanvas *canvas_{};

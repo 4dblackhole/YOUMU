@@ -98,24 +98,25 @@ namespace options_ui
         SetColors(node, FieldColor, FieldHoverColor, FieldPressedColor, FieldDisabledColor);
     }
 
-    // Caption text: Nunito, or Noto Sans KR when the string holds Hangul/Kana/Han.
-    inline void StyleCaption(PhantomCore::TextVisualComponent &text, const float size, const std::uint16_t weight,
-                             const PhantomCore::Color color,
+    // Caption text: Nunito, or Noto Sans KR when the string holds Hangul/Kana/Han. The helpers that set a face take
+    // the fonts the panel borrowed from the game client (OptionsContext::Fonts).
+    inline void StyleCaption(const UiFonts &fonts, PhantomCore::TextVisualComponent &text, const float size,
+                             const std::uint16_t weight, const PhantomCore::Color color,
                              const PhantomCore::TextAlignment alignment = PhantomCore::TextAlignment::Leading)
     {
-        text.SetFont(ui_fonts::Text(text.Text()));
+        text.SetFont(fonts.Text(text.Text()));
         text.SetFontSize(size);
         text.SetFontWeight(weight);
         text.SetTextColor(color);
         text.SetHorizontalAlignment(alignment);
     }
     // Number text: Barlow Semi Condensed.
-    inline void StyleNumber(PhantomCore::TextVisualComponent &text, const float size, const std::uint16_t weight,
-                            const PhantomCore::Color color,
+    inline void StyleNumber(const UiFonts &fonts, PhantomCore::TextVisualComponent &text, const float size,
+                            const std::uint16_t weight, const PhantomCore::Color color,
                             const PhantomCore::TextAlignment alignment = PhantomCore::TextAlignment::Leading,
                             const bool italic = true)
     {
-        auto face = ui_fonts::Number(weight, italic);
+        auto face = fonts.Number(weight, italic);
         text.SetFont(std::move(face.font));
         text.SetFontSize(size);
         text.SetFontWeight(face.weight);
@@ -123,41 +124,42 @@ namespace options_ui
         text.SetHorizontalAlignment(alignment);
     }
     // Replaces caption text and re-selects the face, because the new string may need CJK glyphs.
-    inline void SetCaption(PhantomCore::Visual2DNode &node, std::wstring value)
+    inline void SetCaption(const UiFonts &fonts, PhantomCore::Visual2DNode &node, std::wstring value)
     {
         auto &text = RequireComponent<PhantomCore::TextVisualComponent>(node);
-        text.SetFont(ui_fonts::Text(value));
+        text.SetFont(fonts.Text(value));
         text.SetText(std::move(value));
     }
     // Notices are broken to a width by the shared helper (Presentation/UiTextWrap.h).
     using ui_text::WrapText;
 
-    [[nodiscard]] inline PhantomCore::Visual2DNode &CreateCaption(PhantomCore::Visual2DNode &parent,
+    [[nodiscard]] inline PhantomCore::Visual2DNode &CreateCaption(const UiFonts &fonts, PhantomCore::Visual2DNode &parent,
                                                                   const PhantomCore::Rect topLeftBounds,
                                                                   const float size, const std::uint16_t weight,
                                                                   const PhantomCore::Color color, std::string name)
     {
         auto &label = PhantomCore::CreateLabel(parent, TopLeft(topLeftBounds, parent.NodeSize().height), L"",
                                                std::move(name));
-        StyleCaption(RequireComponent<PhantomCore::TextVisualComponent>(label), size, weight, color);
+        StyleCaption(fonts, RequireComponent<PhantomCore::TextVisualComponent>(label), size, weight, color);
         return label;
     }
     // A field caption: 13px semibold ink above its control.
-    [[nodiscard]] inline PhantomCore::Visual2DNode &CreateFieldLabel(PhantomCore::Visual2DNode &parent,
+    [[nodiscard]] inline PhantomCore::Visual2DNode &CreateFieldLabel(const UiFonts &fonts,
+                                                                     PhantomCore::Visual2DNode &parent,
                                                                      const float top, std::string name)
     {
-        return CreateCaption(parent, {ContentLeft, top, FieldWidth, LabelHeight}, 13, 600, LabelColor,
+        return CreateCaption(fonts, parent, {ContentLeft, top, FieldWidth, LabelHeight}, 13, 600, LabelColor,
                              std::move(name));
     }
     // A clickable field (path or number box): text from the left edge, clipped to the box.
-    inline void StyleFieldButton(PhantomCore::Visual2DNode &node, const bool number)
+    inline void StyleFieldButton(const UiFonts &fonts, PhantomCore::Visual2DNode &node, const bool number)
     {
         SetFieldColors(node);
         auto &text = RequireComponent<PhantomCore::TextVisualComponent>(node);
         if (number)
-            StyleNumber(text, 15, 700, HeadingColor, PhantomCore::TextAlignment::Leading, false);
+            StyleNumber(fonts, text, 15, 700, HeadingColor, PhantomCore::TextAlignment::Leading, false);
         else
-            StyleCaption(text, 14, 600, HeadingColor);
+            StyleCaption(fonts, text, 14, 600, HeadingColor);
         const auto size = node.NodeSize();
         text.SetContentBounds({12, 0, size.width - 24, size.height});
         node.SetClipRect({0, 0, size.width, size.height});

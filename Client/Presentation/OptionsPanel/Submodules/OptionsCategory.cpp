@@ -22,8 +22,8 @@ Visual2DNode &OptionsCategory::CreateComboField(const std::string &name, Visual2
 {
     auto &content = context_.Content();
     const float top = context_.NextField(ControlHeight);
-    label = &CreateFieldLabel(content, top, "Options." + name + ".Label");
-    auto &combo = CreateDropdown(
+    label = &CreateFieldLabel(context_.Fonts(), content, top, "Options." + name + ".Label");
+    auto &combo = CreateDropdown(context_.Fonts(), 
         content, TopLeft({ContentLeft, top + ControlOffset, FieldWidth, ControlHeight}, context_.ContentHeight()),
         std::move(items), "Options." + name + ".Combo");
     ConfigureCombo(combo);

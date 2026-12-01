@@ -2,6 +2,7 @@
 
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
+#include "Presentation/UiFonts.h"
 #include "Note/Submodules/NoteTypes.h"
 #include "Texts/TextCatalog.h"
 #include <array>
@@ -14,8 +15,8 @@
 class GameplayJudgementView final
 {
   public:
-    // skin: the game client's selection, which outlives every Scene and the views they own.
-    explicit GameplayJudgementView(const SkinSetSelection &skin) noexcept : skin_(skin)
+    // skin, fonts: the game client's, which outlive every Scene and the views they own.
+    GameplayJudgementView(const SkinSetSelection &skin, const UiFonts &fonts) noexcept : skin_(skin), fonts_(fonts)
     {
     }
     void Initialize(PhantomCore::ScreenVisual2DManager &visuals, PhantomCore::Visual2DCanvas &canvas,
@@ -68,6 +69,7 @@ class GameplayJudgementView final
     RhythmDuration displayHalfWindow_{};
     float pixelsPerMicrosecond_{};
     const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
+    const UiFonts &fonts_;         // The same.
     PhantomCore::ScreenVisual2DManager *visuals_{};
     PhantomCore::Visual2DNode *guide_{};
     // Hud.TimingPanel cut into left wing, filler, centre (with the tab),

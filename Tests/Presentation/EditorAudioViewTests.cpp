@@ -12,6 +12,7 @@
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
 #include "GameScene/MusicSelectScene/Submodules/SongPreviewController.h"
 #include "ScopedTestFolder.h"
+#include "TestAssets.h"
 #include <chrono>
 #include <cmath>
 #include <atomic>
@@ -190,8 +191,10 @@ namespace
         visuals.Initialize(renderer, {1920, 1080});
         state.SelectTab(EditorTab::Audio);
         state.Seek(state.Document().Notes().front().timing.count() / 1000.0 + 1000);
-        SkinSetSelection skin;
-        EditorView view(visuals, state, texts, skin);
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        const UiFonts fonts{assets};
+        EditorView view(visuals, state, texts, skin, fonts);
         view.Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
         const auto build = [&] {
             view.Build();
@@ -279,7 +282,8 @@ namespace
             "Base BPM: 120\nJudgeLevel: 50\nHP: 9\n[Pattern]\n0/1,1,0\n1/2,2,0\n";
         GameplayLaunchRequest request{set / "Pattern.ymp", {}, music / "Music.wav", "Taiko"};
         request.songsRoot = root;
-        SkinSetSelection skin;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
         auto workspace = std::make_unique<EditorWorkspace>(skin, request);
         workspace->Initialize();
         workspace->AddNote({2, {}}, 1);
@@ -394,8 +398,9 @@ int main(int argc, char** argv)
 {
     try
     {
-        std::string assetError;
-        Check(InitializeBuiltInAssets(assetError), assetError.c_str());
+        // The runner's own assets, for the tests below that take them; the tests above make their own.
+        const BuiltInAssets assets = InstallTestAssets();
+        const UiFonts fonts{assets};
         TestEditorMenu();
         TestEditorTextFieldFonts();
         TestEditorPlayback();
@@ -405,7 +410,7 @@ int main(int argc, char** argv)
         PatternDocument pattern;
         pattern.baseBpm = 120;
         pattern.patternOffsetMilliseconds = -500;
-        SkinSetSelection skin;
+        SkinSetSelection skin{assets};
         EditorWorkspace range(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
         range.AddNote({0, {}}, 1);
         range.AddNote({1, {}}, 2);
@@ -654,7 +659,7 @@ int main(int argc, char** argv)
         TextRenderSystem textRendering;
         AudioSystem audio;
         TextCatalog texts(std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() / "Client/Texts/Languages");
-        EditorView view(visuals, state, texts, skin);
+        EditorView view(visuals, state, texts, skin, fonts);
         view.Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
         const auto hasText = [&](const std::wstring_view text)
         {

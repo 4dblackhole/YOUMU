@@ -1,5 +1,6 @@
 #include <Windows.h>
 #include "YOUMUAssets.h"
+#include "TestAssets.h"
 #include "GameFlow/GameplaySessionController.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayLoadingSettings.h"
 #include "GameScene/RhythmTestScene/Submodules/LoadingStartWait.h"
@@ -93,9 +94,11 @@ namespace
         NullRenderer renderer;
         ScreenVisual2DManager visuals;
         visuals.Initialize(renderer, {1280, 720});
-        TextCatalog texts;
-        SkinSetSelection skin;
-        GameplayPauseMenu menu(visuals, texts, skin);
+        const BuiltInAssets assets = InstallTestAssets();
+        TextCatalog texts{assets};
+        SkinSetSelection skin{assets};
+        const UiFonts fonts{assets};
+        GameplayPauseMenu menu(visuals, texts, skin, fonts);
         menu.Show(1280, 720, false, 12);
         Check(menu.HandleKey(VK_RETURN).action == GameplayPauseAction::None, "Preparation must block Resume.");
         menu.Show(1280, 720, true, 12);
@@ -247,8 +250,10 @@ namespace
                           "Client/Texts/Languages");
         Check(texts.Diagnostics().empty(), "The shipped language files must parse.");
         texts.SetLanguage(Language::Korean);
-        SkinSetSelection skin;
-        GameplayPauseMenu menu(visuals, texts, skin);
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        const UiFonts fonts{assets};
+        GameplayPauseMenu menu(visuals, texts, skin, fonts);
         GameplayPauseChoice saved;
         saved.leadIn = RhythmDuration{};
         saved.measures = 30;
@@ -670,13 +675,13 @@ namespace
             auto loaded = TaikoMode(options).CreateSession(Pattern());
             Check(loaded.Succeeded(), "Cold-start fixture must load.");
             GameplayLaunchRequest request{"probe.ymp", {}, "probe-music.mp3", "Taiko"}; request.playOptions=options.play;
-            request.backgroundPath = ResolveDefaultSkinAsset(L"Result/Background/Sky.png");
+            request.backgroundPath = assets_.ResolveDefaultSkin(L"Result/Background/Sky.png");
             request.backgroundOffsetX = 80;
             request.backgroundOffsetY = -20;
             // The selection view has already registered this same BG in the shared manager.
             const auto selectedBackground = visuals_.RegisterImage(request.backgroundPath);
             store->SetValidated(request, std::move(loaded.session));
-            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, false, texts_, result_);
+            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false, texts_, result_);
             sampleDelayMs = 400;
             const EngineServices wrapped{services.meshRendering, services.textRendering, *rendering_, services.audio,
                 services.windowWidth, services.windowHeight};
@@ -788,11 +793,14 @@ namespace
         ScreenVisual2DManager visuals_;
         // The chart load workers the fixture lends, as the game client does; declared before what borrows them.
         ChartLoadWorkers workers_;
-        // The skin selection the fixture lends, as the game client does; declared before what borrows it.
-        SkinSetSelection skins_;
+        // The assets, fonts and skin selection the fixture lends, as wWinMain and the game client do; declared
+        // before what borrows them.
+        const BuiltInAssets assets_ = InstallTestAssets();
+        const UiFonts fonts_{assets_};
+        SkinSetSelection skins_{assets_};
         AudioPlaybackManager playback_;
         SceneManager scenes_;
-        TextCatalog texts_;
+        TextCatalog texts_{assets_};
         std::unique_ptr<IPlayResult> result_;
         std::unique_ptr<Rendering> rendering_;
         std::unique_ptr<RhythmTestScene> scene_;
@@ -868,14 +876,14 @@ namespace
             GameplayLaunchRequest request{"probe.ymp", {}, "probe-music.mp3", "Taiko"};
             // With a broken skin image the chart BG is a good, not yet prepared image, so the loading BG still
             // polls the shared slot while the play screen's images start.
-            request.backgroundPath = skin_ ? ResolveDefaultSkinAsset(L"Result/Background/Sky.png") : broken_;
+            request.backgroundPath = skin_ ? assets_.ResolveDefaultSkin(L"Result/Background/Sky.png") : broken_;
             rendering_ = std::make_unique<Rendering>(services.visual2DRendering, request.backgroundPath, broken_, skin_);
             visuals_.Initialize(*rendering_, {1280, 720});
             auto loaded = TaikoMode{}.CreateSession(Pattern());
             Check(loaded.Succeeded(), "Broken image fixture must load.");
             auto store = std::make_shared<GameplayLaunchStore>();
             store->SetValidated(request, std::move(loaded.session));
-            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, false, texts_, result_);
+            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false, texts_, result_);
             const EngineServices wrapped{services.meshRendering, services.textRendering, *rendering_, services.audio,
                                          services.windowWidth, services.windowHeight};
             scene_->Initialize(wrapped);
@@ -988,11 +996,14 @@ namespace
         ScreenVisual2DManager visuals_;
         // The chart load workers the fixture lends, as the game client does; declared before what borrows them.
         ChartLoadWorkers workers_;
-        // The skin selection the fixture lends, as the game client does; declared before what borrows it.
-        SkinSetSelection skins_;
+        // The assets, fonts and skin selection the fixture lends, as wWinMain and the game client do; declared
+        // before what borrows them.
+        const BuiltInAssets assets_ = InstallTestAssets();
+        const UiFonts fonts_{assets_};
+        SkinSetSelection skins_{assets_};
         AudioPlaybackManager playback_;
         SceneManager scenes_;
-        TextCatalog texts_;
+        TextCatalog texts_{assets_};
         std::unique_ptr<IPlayResult> result_;
         std::unique_ptr<Rendering> rendering_;
         std::unique_ptr<RhythmTestScene> scene_;
@@ -1029,7 +1040,7 @@ namespace
             Check(preparedLoads > loadsBefore, "Audio loading must start before presentation becomes ready.");
             controller_->Start(services, RhythmTime{12'240'000});
             Check(clipLoads == preparedLoads, "Starting after presentation must reuse already prepared audio clips.");
-            menu_ = std::make_unique<GameplayPauseMenu>(visuals_, texts_, skins_);
+            menu_ = std::make_unique<GameplayPauseMenu>(visuals_, texts_, skins_, fonts_);
         }
         bool Update(const UpdateContext &ctx) override
         {
@@ -1585,7 +1596,7 @@ namespace
         // right edge, vertically centred. Screen = canvas at 1280x720, so the layout's numbers are pixels.
         void CheckLoadingSettings()
         {
-            GameplayLoadingSettings settings(visuals_, texts_);
+            GameplayLoadingSettings settings(visuals_, texts_, fonts_);
             settings.Show(1280, 720);
             settings.SetValues(80, 15);
             InputState input;
@@ -1983,11 +1994,14 @@ namespace
         std::optional<EngineServices> services_;
         // The chart load workers the fixture lends, as the game client does; declared before what borrows them.
         ChartLoadWorkers workers_;
-        // The skin selection the fixture lends, as the game client does; declared before what borrows it.
-        SkinSetSelection skins_;
+        // The assets, fonts and skin selection the fixture lends, as wWinMain and the game client do; declared
+        // before what borrows them.
+        const BuiltInAssets assets_ = InstallTestAssets();
+        const UiFonts fonts_{assets_};
+        SkinSetSelection skins_{assets_};
         AudioPlaybackManager playback_;
         ScreenVisual2DManager visuals_;
-        TextCatalog texts_;
+        TextCatalog texts_{assets_};
         std::unique_ptr<GameplaySessionController> controller_;
         std::unique_ptr<GameplayPauseMenu> menu_;
     };
@@ -2078,7 +2092,8 @@ namespace
         pattern.mode = "Taiko";
         auto created = TaikoMode{}.CreateSession(pattern);
         AudioPlaybackManager playback;
-        SkinSetSelection skin;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
         GameplaySessionController controller({}, playback, skin, workers, false, std::move(created.session));
         bool rejected = false;
         try { controller.InitializeSession(); }
@@ -2108,8 +2123,6 @@ int main(int argc, char **argv)
 {
     try
     {
-        std::string error;
-        Check(InitializeBuiltInAssets(error), error.c_str());
         if (argc > 1 && (std::string_view{argv[1]} == "--cold-start" || std::string_view{argv[1]} == "--cold-start-options"))
         {
             bool verified{};

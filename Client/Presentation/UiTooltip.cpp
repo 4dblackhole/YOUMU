@@ -237,13 +237,13 @@ void UiTooltip::BuildContent(const TooltipText &text)
     auto shown = alone ? options_ui::WrapText(text.label, textSize_, maxWidth_ - PaddingX * 2) : text.label;
     labelLines_ = 1 + static_cast<int>(std::ranges::count(shown, L'\n'));
     auto &label = Require<TextVisualComponent>(*label_);
-    label.SetFont(ui_fonts::Text(shown));
+    label.SetFont(fonts_.Text(shown));
     label.SetFontSize(textSize_);
     label.SetText(std::move(shown));
     auto &note = Require<TextVisualComponent>(*note_);
     note.SetFontSize(textSize_);
     note.SetText(text.note);
-    note.SetFont(ui_fonts::Text(text.note));
+    note.SetFont(fonts_.Text(text.note));
     // "Ctrl+O" is one chord of chips joined by "+"; "Esc / Enter" offers alternatives.
     keyTexts_.clear();
     separatorTexts_.clear();
@@ -297,7 +297,7 @@ UiTooltip::Chip &UiTooltip::ChipAt(const std::size_t index)
         chip.line = &CreateSprite(*chip.plate, {}, {}, "Line");
         Paint(*chip.line, ChipLineColour);
         chip.text = &CreateLabel(*chip.plate, {}, L"", "Key");
-        auto face = ui_fonts::Number(700, true);
+        auto face = fonts_.Number(700, true);
         auto &text = Require<TextVisualComponent>(*chip.text);
         text.SetFont(std::move(face.font));
         text.SetFontWeight(face.weight);
@@ -344,7 +344,7 @@ Visual2DNode &UiTooltip::SeparatorAt(const std::size_t index)
     while (separators_.size() <= index)
     {
         auto &separator = Text(*root_, "KeySeparator", SeparatorColour, 600);
-        Require<TextVisualComponent>(separator).SetFont(ui_fonts::Text(L"+"));
+        Require<TextVisualComponent>(separator).SetFont(fonts_.Text(L"+"));
         Require<TextVisualComponent>(separator).SetFontSize(11);
         Require<TextVisualComponent>(separator).SetHorizontalAlignment(TextAlignment::Center);
         separators_.push_back(&separator);

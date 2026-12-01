@@ -1,13 +1,12 @@
 #include "App/SkinSetSelection.h"
-#include "YOUMUAssets.h"
 
 #include <Windows.h>
 #include <algorithm>
 #include <utility>
 
-std::filesystem::path SkinSetSelection::SkinsRoot()
+std::filesystem::path SkinSetSelection::SkinsRoot() const
 {
-    return UserAssetRoot() / L"Skins";
+    return assets_.UserAssetRoot() / L"Skins";
 }
 
 std::vector<std::wstring> SkinSetSelection::AvailableNames() const
@@ -63,7 +62,7 @@ bool SkinSetSelection::Select(const std::wstring &name, std::string &error)
 
 std::filesystem::path SkinSetSelection::Resolve(const std::filesystem::path &relativePath) const
 {
-    return ResolveSkinAsset(SkinsRoot() / currentName_, relativePath);
+    return assets_.ResolveSkin(SkinsRoot() / currentName_, relativePath);
 }
 
 std::filesystem::path SkinSetSelection::DefaultImageFor(const std::filesystem::path &image) const
@@ -74,7 +73,7 @@ std::filesystem::path SkinSetSelection::DefaultImageFor(const std::filesystem::p
         return {};
     if (!defaultImages_)
     {
-        const auto defaults = BuiltInAssetRoot() / L"assets/skins/Default Skin";
+        const auto defaults = assets_.Root() / L"assets/skins/Default Skin";
         defaultImages_ = LoadSkinImages(defaults, defaults);
     }
     const auto fallback = defaultImages_->paths.find(key->first);
@@ -87,7 +86,7 @@ std::filesystem::path SkinSetSelection::Image(std::string_view scene, std::strin
 {
     if (!images_)
     {
-        const auto defaults = BuiltInAssetRoot() / L"assets/skins/Default Skin";
+        const auto defaults = assets_.Root() / L"assets/skins/Default Skin";
         images_ = LoadSkinImages(SkinsRoot() / currentName_, defaults);
         for (const auto &diagnostic : images_->diagnostics)
             OutputDebugStringA((diagnostic + "\n").c_str());
