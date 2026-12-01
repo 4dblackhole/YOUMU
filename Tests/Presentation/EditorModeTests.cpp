@@ -1745,7 +1745,7 @@ namespace
                     ids.push_back(note.note.sourceOrder);
                 return ids;
             };
-            const auto [first, last] = document.NoteTimeRange();
+            const auto [first, last] = document.NoteTimeRange().value();
             const auto step = std::max<RhythmTime::rep>(1, (last - first).count() / 40);
             for (auto begin = first - RhythmDuration{step}; begin <= last; begin += RhythmDuration{step})
                 for (const auto length : {RhythmDuration{}, RhythmDuration{step}, RhythmDuration{step * 7}})

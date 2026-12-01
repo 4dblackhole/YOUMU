@@ -32,11 +32,13 @@ class IEditorDocument
     virtual void NotesInMeasures(std::int64_t, std::int64_t, std::vector<const CompiledPatternNote *> &notes) const = 0;
     virtual void NotesInTimeRange(RhythmTime, RhythmTime, std::vector<const CompiledPatternNote *> &notes) const = 0;
     virtual const std::vector<TimingDirective> &Timing() const { return Pattern().timing; }
-    virtual std::pair<RhythmTime, RhythmTime> NoteTimeRange() const
+    // The first and last note times; nothing for a document without notes.
+    virtual std::optional<std::pair<RhythmTime, RhythmTime>> NoteTimeRange() const
     {
         const auto &notes = Notes();
-        return notes.empty() ? std::pair{RhythmTime{}, RhythmTime{}}
-                             : std::pair{notes.front().timing, notes.back().timing};
+        if (notes.empty())
+            return std::nullopt;
+        return std::pair{notes.front().timing, notes.back().timing};
     }
     virtual std::uint64_t AudioSourceRevision() const noexcept { return Revision(); }
     // Display values, drawn every frame. Where a curve has no value (load-time validation samples only 129 points),
