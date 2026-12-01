@@ -12,6 +12,7 @@
 #include "Judgement/AccuracyRange.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "Taiko/Results/TaikoPlayResult.h"
+#include "Taiko/TaikoModeOptions.h"
 #include "Presentation/AccuracyText.h"
 #include "Presentation/RankName.h"
 #include "Presentation/ScoreText.h"
@@ -1762,7 +1763,7 @@ namespace
             record.detail=i==6?judgedDetail:std::string{};record.pauseMenuUsed=i==6;record.maximumCombo=i==6?321:0;
             record.options.random=i%2==0;record.judgeLevel=record.options.random?70:50;
             // One plain play used three strokes; every row shows its count, the default 2 included.
-            record.options.maxStrokes=i==3?3:2;
+            SetTaikoMaxStrokes(record.options,i==3?3:2);
             // The newest play was left early.
             record.completed=record.cleared=i!=7;
             record.accuracy=AccuracyScore::FromRate(.90+i*.001);record.score=static_cast<std::uint32_t>(90'000'000+i*1'000);
@@ -1845,7 +1846,7 @@ namespace
             // Newest first: the fifth row is the three-stroke play. Its count sits between the details and the date.
             const auto &shown=Find(canvas->Root(),"RecordRows")->Children();
             auto &three=*shown[4];
-            const auto *strokes=Find(three,"Strokes"), *icon=Find(three,"Strokes.Icon"), *two=Find(*shown[0],"Strokes");
+            const auto *strokes=Find(three,"MaxStrokes"), *icon=Find(three,"MaxStrokes.Icon"), *two=Find(*shown[0],"MaxStrokes");
             if(!strokes||!icon) throw std::runtime_error("A changed stroke count shows the afterimage icon and the count.");
             if(!two) throw std::runtime_error("The default two strokes show too.");
             Check(strokes->GetComponent<TextVisualComponent>()->Text()==L"3","A changed stroke count shows the afterimage icon and the count.");

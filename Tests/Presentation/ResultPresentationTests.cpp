@@ -12,6 +12,7 @@
 #include "GameScene/RhythmTestScene/RhythmTestScene.h"
 #include "Presentation/AccuracyText.h"
 #include "Taiko/TaikoMode.h"
+#include "Taiko/TaikoModeOptions.h"
 #include "Records/PlayRecordStore.h"
 #include <thread>
 #include <algorithm>
@@ -643,7 +644,7 @@ namespace
         auto &options=taiko->summary.playOptions;
         options.scrollSpeed=2;options.ignoreScrollEffects=true;options.metronome=true;options.mirror=true;
         options.random=true;options.randomSeed=987654321;options.randomAttemptProbability=.35;
-        options.accelerate=1.5;options.judgeLevel=60;options.maxStrokes=3;
+        options.accelerate=1.5;options.judgeLevel=60;SetTaikoMaxStrokes(options,3);
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
         auto view = CreateResultView(*result, visuals, texts, skin, fonts,
