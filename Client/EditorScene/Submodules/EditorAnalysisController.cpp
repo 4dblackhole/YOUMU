@@ -17,6 +17,7 @@ struct EditorAnalysisJob
 {
     std::stop_source cancellation;
     std::atomic<bool> ready{};
+    // Becomes the controller's shared analysis_ (see there); the worker writes it before it publishes `ready`.
     std::shared_ptr<const AnalysisBatch> result;
     std::exception_ptr failure;
 };
@@ -80,6 +81,7 @@ struct EditorSpectrumJob
 {
     std::stop_source cancellation;
     std::atomic<bool> ready{};
+    // Moves into the tile cache, which shares tiles with the Audio tab; written before `ready` is published.
     std::shared_ptr<const SpectrumTile> result;
     std::exception_ptr failure;
     bool reported{}; // a failure already shown; only read/written by the editor thread
