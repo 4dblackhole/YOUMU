@@ -12,7 +12,7 @@ using namespace editor_ui;
 #include "Taiko/Submodules/TaikoChartAudio.h"
 
 std::map<std::string, std::filesystem::path> TaikoEditorMode::AudioFiles(
-    const IEditorDocument &document, const GameplayLaunchRequest &request) const
+    const IEditorDocument &document, const GameplayLaunchRequest &request, const SkinSetSelection &skin) const
 {
     // The song's YMM is the one in the Music folder of the song folder being edited.
     const auto metadataPath = SongLayout::FindMusicMetadata(request.SongFolder()).path;
@@ -26,7 +26,7 @@ std::map<std::string, std::filesystem::path> TaikoEditorMode::AudioFiles(
               {KatHit, L"kat.wav"},
               {BigDonFirstHit, L"bigdon.wav"},
               {BigKatFirstHit, L"bigkat.wav"}}})
-        files[id] = ModeHitSound(TaikoPresentation.hitSoundFolder, file);
+        files[id] = ModeHitSound(skin, TaikoPresentation.hitSoundFolder, file);
     for (const auto &[id, path] : document.Effects().hitSounds)
         files[ChartSoundId(id)] = document.Effects().sourcePath.parent_path() / path;
     return files;

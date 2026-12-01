@@ -33,7 +33,9 @@ struct EditorTextStyle
 class EditorView final : public IEditorModeCanvas
 {
   public:
-    EditorView(PhantomCore::ScreenVisual2DManager &manager, EditorWorkspace &state, TextCatalog &texts);
+    // skin: the game client's selection, which outlives every Scene and the views they own.
+    EditorView(PhantomCore::ScreenVisual2DManager &manager, EditorWorkspace &state, TextCatalog &texts,
+               const SkinSetSelection &skin);
     ~EditorView() override;
     EditorView(const EditorView &) = delete;
     EditorView &operator=(const EditorView &) = delete;
@@ -88,6 +90,7 @@ class EditorView final : public IEditorModeCanvas
 
     // IEditorModeCanvas
     EditorModeAreas Areas() const noexcept override;
+    [[nodiscard]] const SkinSetSelection &Skin() const noexcept override { return skin_; }
     void Image(PhantomCore::Rect, const std::filesystem::path &, PhantomCore::Color) override;
     void ContainedImage(PhantomCore::Rect r, const std::filesystem::path &image, PhantomCore::Color tint) override;
     float PixelScale() const noexcept override;
@@ -173,6 +176,7 @@ class EditorView final : public IEditorModeCanvas
     // EditorScene declares its workspace before this view, so the workspace is destroyed after it.
     EditorWorkspace &state_;
     TextCatalog &texts_;
+    const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
     // One page per EditorTab, in tab bar order.
     std::array<std::unique_ptr<IEditorTab>, EditorTabCount> tabs_;
     std::uint64_t textRevision_{};

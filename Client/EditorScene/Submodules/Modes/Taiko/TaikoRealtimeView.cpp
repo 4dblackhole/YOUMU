@@ -99,7 +99,7 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, I
     }
     const float judgement = 144 * editor_layout::LaneScale;
     canvas.Image({mode.areas_.judgeX - judgement * .5F, centerY - judgement * .5F, judgement, judgement},
-                 mode.SkinImage(L"JudgementCircle"), White);
+                 mode.SkinImage(canvas.Skin(), L"JudgementCircle"), White);
     std::optional<float> headX;
     // Borrowed from the visible notes, which live until this Draw returns.
     const PatternNote *realtimeHead{};

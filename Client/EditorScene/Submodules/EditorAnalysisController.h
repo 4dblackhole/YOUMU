@@ -1,4 +1,6 @@
 #pragma once
+#include <functional>
+#include <memory>
 #include "Audio/EditorAudioAnalysis.h"
 #include "EditorSpectrumCache.h"
 #include "GameFlow/GameplayLaunchRequest.h"
@@ -14,10 +16,29 @@ struct AnalysisBatch
 };
 struct EditorAnalysisJob;
 struct EditorSpectrumJob;
+// One worker thread for editor audio analysis and spectrum tiles. The game client (YOUMUGame) owns one for the
+// process as a value member and lends it to each editor; leaving the editor never joins it. Jobs own only copied
+// paths and result state. Destruction stops the thread after the work it is running.
+class AudioAnalysisWorker final
+{
+  public:
+    AudioAnalysisWorker();
+    ~AudioAnalysisWorker();
+    AudioAnalysisWorker(const AudioAnalysisWorker &) = delete;
+    AudioAnalysisWorker &operator=(const AudioAnalysisWorker &) = delete;
+    void Enqueue(std::function<void()> operation);
+
+  private:
+    struct State;
+    std::unique_ptr<State> state_;
+};
+
 class EditorAnalysisController final
 {
   public:
     EditorAnalysisController() = default;
+    // Analysis runs only after this. The worker outlives the editor (the game client owns it).
+    void UseWorker(AudioAnalysisWorker &worker) noexcept { worker_ = &worker; }
     EditorAnalysisController(const EditorAnalysisController &) = delete;
     EditorAnalysisController &operator=(const EditorAnalysisController &) = delete;
     EditorAnalysisController(EditorAnalysisController &&) = delete;
@@ -31,7 +52,7 @@ class EditorAnalysisController final
         analysisDirty = true;
     }
     void Stop() noexcept;
-    bool Update(const IEditorDocument &, const IEditorAudioSource &,
+    bool Update(const IEditorDocument &, const IEditorAudioSource &, const SkinSetSelection &skin,
                 const GameplayLaunchRequest &, std::string &status);
     // Starts the missing tiles and cancels work nobody asks for any more. Finished tiles are kept
     // across zoom and seek until the analysed files or, for expected hits, the chart change.
@@ -69,6 +90,7 @@ class EditorAnalysisController final
     }
 
   private:
+    AudioAnalysisWorker *worker_{};
     void ClearSpectrum() noexcept;
     void RefreshSpectrumSources();
     void StartSpectrumJob(const EditorSpectrumRequest &);

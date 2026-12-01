@@ -70,9 +70,10 @@ namespace
         return mark;
     }
 
-    void StyleDifficulty(Visual2DNode &button, ScreenVisual2DManager &visuals, const bool selected)
+    void StyleDifficulty(Visual2DNode &button, ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+                         const bool selected)
     {
-        ApplySkinPart(button, visuals, selected ? "DifficultySelected" : "Difficulty",
+        ApplySkinPart(button, visuals, skin, selected ? "DifficultySelected" : "Difficulty",
                       selected ? PureWhite : TranslucentRow);
         const Color color = selected ? theme::Brand : PureWhite;
         RequireComponent<TextVisualComponent>(button).SetTextColor(color);
@@ -194,7 +195,8 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
     const float width = focused ? layout::SongWidth + layout::FocusedOutset : layout::SongWidth;
     auto &button = CreateButton(*content_, TopLeft({left, row.top, width, height}, content_->NodeSize().height), L"",
                                 std::format("Song.{}", row.visiblePosition));
-    ApplySkinPart(button, visuals_, focused ? "SongCardFocused" : "SongCard", focused ? theme::Brand : CardWhite);
+    ApplySkinPart(button, visuals_, skin_, focused ? "SongCardFocused" : "SongCard",
+                  focused ? theme::Brand : CardWhite);
 
     // One line each: the representative title and artist. The editor keeps room for its + button.
     const float textLeft = focused ? 34.0F : 28.0F;
@@ -233,7 +235,7 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
             static_cast<void>(CreateNumber(difficulty, {layout::DifficultyWidth - layout::DifficultyLevelInset - 48.0F, 0.0F, 48.0F, layout::DifficultyHeight},
                                            level ? std::format(L"{:.2f}", *level) : std::wstring(L"—"), 14.0F, 800,
                                            PureWhite, "Level", TextAlignment::Trailing));
-            StyleDifficulty(difficulty, visuals_, index == selection_.selectedPatternIndex_);
+            StyleDifficulty(difficulty, visuals_, skin_, index == selection_.selectedPatternIndex_);
             difficultyButtonIds_.push_back({difficulty.Id(), index});
         }
     }
@@ -340,9 +342,9 @@ NodeId SongListView::CreateDifficultyButton(Visual2DNode &card, const std::size_
         SetCornerRadius(button, 2.0F);
     }
     else
-        ApplySkinPart(button, visuals_, "AddDifficulty", PureWhite);
+        ApplySkinPart(button, visuals_, skin_, "AddDifficulty", PureWhite);
     auto &plus = CreateSprite(button, {(size - 16.0F) * 0.5F, (size - 16.0F) * 0.5F, 16.0F, 16.0F},
-                              visuals_.RegisterImage(Common(L"Icons.plus")), "Icon");
+                              visuals_.RegisterImage(Common(skin_, L"Icons.plus")), "Icon");
     RequireComponent<SpriteVisualComponent>(plus).SetTint(focused ? PureWhite : theme::BrandText);
     button.SetZIndex(3);
     button.SetEnabled(!selection_.catalogLoading_);
@@ -355,7 +357,7 @@ void SongListView::RefreshPatternSelection()
         return;
     for (const auto [id, patternIndex] : difficultyButtonIds_)
         if (auto *button = canvas_->FindNode(id))
-            StyleDifficulty(*button, visuals_, patternIndex == selection_.selectedPatternIndex_);
+            StyleDifficulty(*button, visuals_, skin_, patternIndex == selection_.selectedPatternIndex_);
 }
 
 SongListView::ActionResult SongListView::ProcessAction(const Action &action) const

@@ -5,9 +5,10 @@ using namespace PhantomCore;
 
 std::unique_ptr<IResultView> CreateResultView(const IPlayResult &result,
                                               ScreenVisual2DManager &visuals,
-                                              const TextCatalog &texts, ResultViewContext context)
+                                              const TextCatalog &texts, const SkinSetSelection &skin,
+                                              ResultViewContext context)
 {
     if (const auto *taiko = dynamic_cast<const TaikoPlayResult *>(&result))
-        return std::make_unique<TaikoResultView>(*taiko, visuals, texts, std::move(context));
+        return std::make_unique<TaikoResultView>(*taiko, visuals, texts, skin, std::move(context));
     throw std::invalid_argument("Unsupported result mode: " + std::string(result.ModeId()));
 }

@@ -21,7 +21,8 @@ class SongLibrary final
         SongSelect,
     };
 
-    SongLibrary(PhantomCore::AudioPlaybackManager &playback, OptionSettings &options);
+    // The workers belong to the game client, which outlives every library.
+    SongLibrary(PhantomCore::AudioPlaybackManager &playback, OptionSettings &options, ChartLoadWorkers &workers);
     SongLibrary(const SongLibrary &) = delete;
     SongLibrary &operator=(const SongLibrary &) = delete;
 

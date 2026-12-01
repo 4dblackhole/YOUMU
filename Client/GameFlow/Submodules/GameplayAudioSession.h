@@ -1,5 +1,6 @@
 #pragma once
 
+#include "App/SkinSetSelection.h"
 #include "Audio/GameplayAudioRouter.h"
 #include "GameFlow/GameplayLaunchRequest.h"
 #include "Mode/Submodules/PlaySession.h"
@@ -17,7 +18,11 @@
 class GameplayAudioSession final
 {
   public:
-    explicit GameplayAudioSession(PhantomCore::AudioPlaybackManager &playback) : router_(playback) {}
+    // skin: the game client's selection (hit sounds and the metronome), which outlives every play session.
+    GameplayAudioSession(PhantomCore::AudioPlaybackManager &playback, const SkinSetSelection &skin)
+        : router_(playback), skin_(skin)
+    {
+    }
 
     // Registers mode hit sounds, chart samples, the optional metronome and the
     // music track, then applies play options. Registration failures are kept
@@ -69,6 +74,7 @@ class GameplayAudioSession final
     static constexpr double PollIntervalSeconds = 0.002;
 
     GameplayAudioRouter router_;
+    const SkinSetSelection &skin_; // The game client's; it outlives the session (see the constructor).
     std::string error_;
     bool registered_{};
     bool musicRegistered_{};

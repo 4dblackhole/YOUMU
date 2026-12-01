@@ -1,6 +1,7 @@
 #pragma once
 #include "GameplayPauseAction.h"
 #include "PhantomCore.h"
+#include "App/SkinSetSelection.h"
 #include "Texts/TextCatalog.h"
 #include <array>
 #include <optional>
@@ -12,8 +13,10 @@
 class GameplayPauseMenu final
 {
   public:
-    GameplayPauseMenu(PhantomCore::ScreenVisual2DManager &visuals, const TextCatalog &texts)
-        : visuals_(visuals), texts_(texts)
+    // skin: the game client's selection, which outlives every Scene and the menus they own.
+    GameplayPauseMenu(PhantomCore::ScreenVisual2DManager &visuals, const TextCatalog &texts,
+                      const SkinSetSelection &skin)
+        : visuals_(visuals), texts_(texts), skin_(skin)
     {
     }
     ~GameplayPauseMenu()
@@ -49,6 +52,7 @@ class GameplayPauseMenu final
     void AnimatePreparing();
     PhantomCore::ScreenVisual2DManager &visuals_;
     const TextCatalog &texts_;
+    const SkinSetSelection &skin_; // The game client's; it outlives the menu (see the constructor).
     PhantomCore::ScreenCanvasHandle handle_;
     PhantomCore::Visual2DInputRouter router_;
     std::array<PhantomCore::NodeId, 4> rows_{}, frames_{}, captions_{};

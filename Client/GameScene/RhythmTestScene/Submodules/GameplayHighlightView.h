@@ -2,6 +2,7 @@
 
 #include "Mode/Submodules/PlaySession.h"
 #include "PhantomCore.h"
+#include "App/SkinSetSelection.h"
 
 #include <optional>
 
@@ -14,8 +15,9 @@ class GameplayHighlightView final
   public:
     static constexpr RhythmDuration FadeDuration{250'000};
 
-    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, PhantomCore::Visual2DNode &laneRoot,
-                    PhantomCore::Visual2DNode &judgementCircle, PhantomCore::ImageHandle circleImage);
+    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+                    PhantomCore::Visual2DNode &laneRoot, PhantomCore::Visual2DNode &judgementCircle,
+                    PhantomCore::ImageHandle circleImage);
     // Lane-local size; the glow is clipped to the lane so it never spills over the input panel.
     void SetLaneLayout(float laneWidth, float laneLength, float judgementLocalY);
     void Update(const PlaySession &session, RhythmTime time);

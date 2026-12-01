@@ -1,6 +1,7 @@
 #pragma once
 #include "SongFavorites.h"
 #include "PhantomCore.h"
+#include "App/SkinSetSelection.h"
 #include "Presentation/UiScrollbar.h"
 #include "Texts/TextCatalog.h"
 #include <optional>
@@ -8,6 +9,8 @@
 class SongFavoriteTabs final
 {
   public:
+    // skin: the game client's selection, which outlives every Scene and the views they own.
+    explicit SongFavoriteTabs(const SkinSetSelection &skin) noexcept : skin_(skin) {}
     void Initialize(PhantomCore::Visual2DNode &parent, PhantomCore::ScreenVisual2DManager &visuals,
                     const TextCatalog &texts);
     void Shutdown() noexcept;
@@ -30,6 +33,7 @@ class SongFavoriteTabs final
     void Layout();
     void RevealSelected();
     void AddTab(std::uint64_t id, std::wstring name, bool selected, float &x);
+    const SkinSetSelection &skin_; // The game client's; it outlives the tabs (see the constructor).
     // Borrowed at Initialize from MusicSelectView, which keeps the Canvas (owner of these nodes), the texts and
     // the visuals until it calls Shutdown.
     const TextCatalog *texts_{};

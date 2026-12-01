@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PhantomCore.h"
+#include "App/SkinSetSelection.h"
 #include "Note/Submodules/NoteTypes.h"
 #include "Texts/TextCatalog.h"
 #include <array>
@@ -13,6 +14,10 @@
 class GameplayJudgementView final
 {
   public:
+    // skin: the game client's selection, which outlives every Scene and the views they own.
+    explicit GameplayJudgementView(const SkinSetSelection &skin) noexcept : skin_(skin)
+    {
+    }
     void Initialize(PhantomCore::ScreenVisual2DManager &visuals, PhantomCore::Visual2DCanvas &canvas,
                     PhantomCore::Visual2DNode &judgementCircle, const AccuracyRange &baseRange,
                     const TextCatalog &texts);
@@ -62,6 +67,7 @@ class GameplayJudgementView final
     std::array<RhythmDuration, AccuracyRange::BandCount> halfWindows_{};
     RhythmDuration displayHalfWindow_{};
     float pixelsPerMicrosecond_{};
+    const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
     PhantomCore::ScreenVisual2DManager *visuals_{};
     PhantomCore::Visual2DNode *guide_{};
     // Hud.TimingPanel cut into left wing, filler, centre (with the tab),

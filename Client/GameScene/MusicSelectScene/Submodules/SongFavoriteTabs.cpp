@@ -29,7 +29,7 @@ void SongFavoriteTabs::Initialize(Visual2DNode &parent, ScreenVisual2DManager &v
     manage_ = &CreateButton(*root_, {}, L"", "Favorites.Manage");
     ApplySpriteStyle(*manage_, {1.0F, 1.0F, 1.0F, 0.0F}, {1.0F, 1.0F, 1.0F, 0.72F});
     auto &star = CreateSprite(*manage_, {(ManageWidth - 18.0F) * 0.5F, (TabHeight - 18.0F) * 0.5F, 18.0F, 18.0F},
-                              visuals.RegisterImage(Common(L"Icons.star")), "Icon");
+                              visuals.RegisterImage(Common(skin_, L"Icons.star")), "Icon");
     RequireComponent<SpriteVisualComponent>(star).SetTint(theme::BrandText);
 }
 void SongFavoriteTabs::Shutdown() noexcept
@@ -67,7 +67,7 @@ void SongFavoriteTabs::AddTab(std::uint64_t id, std::wstring name, bool selected
     style.normal = style.hovered = style.pressed = style.disabled = {1.0F, 1.0F, 1.0F, 0.0F};
     const auto underline = [this](const char *key)
     {
-        const auto path = SkinSetSelection::Instance().Image("MusicSelect", key);
+        const auto path = skin_.Image("MusicSelect", key);
         return path.empty() ? ImageHandle{} : visuals_->RegisterImage(path);
     };
     const auto chosen = underline("Category.Selected"), hovered = underline("Category.Hovered");

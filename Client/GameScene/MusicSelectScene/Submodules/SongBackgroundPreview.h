@@ -1,5 +1,6 @@
 #pragma once
 #include "PhantomCore.h"
+#include "App/SkinSetSelection.h"
 #include <filesystem>
 #include <optional>
 #include <vector>
@@ -12,7 +13,9 @@ class SongBackgroundPreview final
     // texture descriptor heap that every screen shares).
     static constexpr std::size_t RecentBackgrounds = 64;
 
-    explicit SongBackgroundPreview(PhantomCore::ScreenVisual2DManager &visuals) : visuals_(visuals)
+    // skin: the game client's selection, which outlives every Scene and the views they own.
+    SongBackgroundPreview(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin)
+        : visuals_(visuals), skin_(skin)
     {
         recent_.reserve(RecentBackgrounds + 1);
     }
@@ -42,6 +45,7 @@ class SongBackgroundPreview final
     void Remember(const std::filesystem::path &path, PhantomCore::ImageHandle image);
 
     PhantomCore::ScreenVisual2DManager &visuals_;
+    const SkinSetSelection &skin_; // The game client's; it outlives the preview (see the constructor).
     std::filesystem::path previewPath_;
     PhantomCore::ImageHandle previewHandle_;
     std::vector<Shown> recent_; // Oldest first; the last one is on screen.

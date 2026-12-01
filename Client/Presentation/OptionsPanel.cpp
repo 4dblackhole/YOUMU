@@ -26,13 +26,14 @@ namespace
     constexpr float StatusTextWidth = 282, StatusLineHeight = 18;
 } // namespace
 
-OptionsPanel::OptionsPanel(TextCatalog &texts, OptionSettings &options, ScreenVisual2DManager *visuals)
+OptionsPanel::OptionsPanel(TextCatalog &texts, OptionSettings &options, SkinSetSelection &skin,
+                           ScreenVisual2DManager *visuals)
     // The categories see the panel only as OptionsContext, a private base converted here inside the class.
     : categories_{std::make_unique<OptionsGeneral>(static_cast<OptionsContext &>(*this)),
                   std::make_unique<OptionsDisplay>(static_cast<OptionsContext &>(*this)),
                   std::make_unique<OptionsAudio>(static_cast<OptionsContext &>(*this)),
                   std::make_unique<OptionsInput>(static_cast<OptionsContext &>(*this))},
-      texts_(texts), options_(options), visuals_(visuals)
+      texts_(texts), options_(options), skin_(skin), visuals_(visuals)
 {
 }
 
@@ -96,7 +97,7 @@ void OptionsPanel::CreateFrame()
 void OptionsPanel::BindPart(Visual2DNode &node, std::string key)
 {
     if (visuals_)
-        BindSkinPart(node, *visuals_, "Options", std::move(key));
+        BindSkinPart(node, *visuals_, skin_, "Options", std::move(key));
 }
 
 Visual2DNode &OptionsPanel::CreateIcon(Visual2DNode &parent, const Rect bounds, std::string key, const Color tint,
@@ -122,7 +123,7 @@ void OptionsPanel::SetIconKey(Visual2DNode &icon, std::string key)
 
 void OptionsPanel::ApplyIcon(Visual2DNode &icon, const std::string &key)
 {
-    const auto path = visuals_ ? SkinSetSelection::Instance().Image("Common", key) : std::filesystem::path{};
+    const auto path = visuals_ ? skin_.Image("Common", key) : std::filesystem::path{};
     auto &sprite = RequireComponent<SpriteVisualComponent>(icon);
     // Without an icon image the node would draw a solid tinted square, so it stays transparent.
     auto style = sprite.Style();

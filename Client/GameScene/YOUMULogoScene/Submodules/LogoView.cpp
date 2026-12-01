@@ -8,8 +8,9 @@ using namespace PhantomCore;
 using namespace logo_ui;
 
 LogoView::LogoView(ScreenVisual2DManager &screenVisuals,
-                   TextCatalog &texts, OptionSettings &options) noexcept
-    : screenVisuals_(screenVisuals), texts_(texts), options_(texts, options, &screenVisuals), player_(screenVisuals)
+                   TextCatalog &texts, OptionSettings &options, SkinSetSelection &skin) noexcept
+    : screenVisuals_(screenVisuals), texts_(texts), skin_(skin), options_(texts, options, skin, &screenVisuals),
+      player_(screenVisuals, skin)
 {
 }
 

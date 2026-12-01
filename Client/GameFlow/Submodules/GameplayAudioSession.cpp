@@ -12,15 +12,15 @@ namespace
 {
     // Each skin file is decoded once and shared by its sound ids. A missing file
     // does not stop the others; the first failure is reported to the Scene.
-    void RegisterModeHitSounds(GameplayAudioRouter &router, const ModePresentation &presentation,
-                               std::string &errorMessage)
+    void RegisterModeHitSounds(GameplayAudioRouter &router, const SkinSetSelection &skin,
+                               const ModePresentation &presentation, std::string &errorMessage)
     {
         std::string firstError;
         for (const ModeHitSoundFile &sound : presentation.hitSounds)
         {
             const std::vector<SoundId> ids(sound.soundIds.begin(), sound.soundIds.end());
             std::string registrationError;
-            if (!router.RegisterSoundAliases(ids, ModeHitSound(presentation.hitSoundFolder, sound.file),
+            if (!router.RegisterSoundAliases(ids, ModeHitSound(skin, presentation.hitSoundFolder, sound.file),
                                              registrationError, AudioLoadMode::SampleAsync) &&
                 firstError.empty())
             {
@@ -46,7 +46,7 @@ void GameplayAudioSession::Register(AudioSystem &audio, const PlaySession &sessi
 
     std::string hitSoundError;
     if (const auto *presentation = FindModePresentation(session.InputLayout().modeId))
-        RegisterModeHitSounds(router_, *presentation, hitSoundError);
+        RegisterModeHitSounds(router_, skin_, *presentation, hitSoundError);
     router_.PrepareAutomation(session.Effects());
 
     // Decode chart resources once on session entry, never on a key press.
@@ -66,7 +66,7 @@ void GameplayAudioSession::Register(AudioSystem &audio, const PlaySession &sessi
         std::string error;
         for (const bool accent : {false, true})
             if (!router_.RegisterSound(accent ? "Gameplay.Metronome.Accent" : "Gameplay.Metronome.Beat",
-                EditorSound(accent ? L"MetronomeAccent.wav" : L"MetronomeBeat.wav"), AudioLoadMode::SampleAsync, error, false)
+                EditorSound(skin_, accent ? L"MetronomeAccent.wav" : L"MetronomeBeat.wav"), AudioLoadMode::SampleAsync, error, false)
                 && hitSoundError.empty()) hitSoundError = error;
     }
     std::string musicError;

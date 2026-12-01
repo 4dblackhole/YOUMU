@@ -1,5 +1,6 @@
 #pragma once
 #include "PhantomCore.h"
+#include "App/SkinSetSelection.h"
 #include "RecordFilterPanel.h"
 #include "Records/PlayRecordStore.h"
 #include "Texts/TextCatalog.h"
@@ -17,9 +18,10 @@ enum class SongRecordAction { None, OpenFilter, PageChanged, OpenRecord };
 class SongRecordView final
 {
 public:
-    SongRecordView(const TextCatalog& texts, PhantomCore::ScreenVisual2DManager& visuals,
+    // skin: the game client's selection, which outlives every Scene and the views they own.
+    SongRecordView(const TextCatalog& texts, PhantomCore::ScreenVisual2DManager& visuals, const SkinSetSelection& skin,
                    std::filesystem::path database = {})
-        : texts_(texts), visuals_(visuals), database_(std::move(database)) {}
+        : texts_(texts), visuals_(visuals), skin_(skin), database_(std::move(database)) {}
     void InitializeContent(PhantomCore::Visual2DNode& panel);
     void InitializeFilter(PhantomCore::Visual2DCanvas& canvas, PhantomCore::IWindowControl* window);
     void Layout();
@@ -75,6 +77,7 @@ private:
     void SetMessage(std::wstring message);
     const TextCatalog& texts_;
     PhantomCore::ScreenVisual2DManager& visuals_;
+    const SkinSetSelection& skin_; // The game client's; it outlives the view (see the constructor).
     const std::filesystem::path database_;
     RecordFilterPanel filterPanel_;
     RecordFilter filter_;

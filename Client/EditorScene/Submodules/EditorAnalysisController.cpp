@@ -18,6 +18,61 @@ struct EditorAnalysisJob
     std::exception_ptr failure;
 };
 
+// The worker thread and its queue. The thread borrows this state, which AudioAnalysisWorker keeps behind a
+// unique_ptr until it is joined.
+struct AudioAnalysisWorker::State
+{
+    void Run(std::stop_token stop)
+    {
+        while (!stop.stop_requested())
+        {
+            std::function<void()> operation;
+            if (!WaitAndDequeue(stop, operation))
+                break;
+            // Queue access has finished and its lock has left scope before
+            // running work, including destruction of retired audio data.
+            try { operation(); }
+            catch (...) { /* Keep the worker available if a cleanup task fails. */ }
+        }
+    }
+    bool WaitAndDequeue(std::stop_token stop, std::function<void()> &operation)
+    {
+        std::unique_lock lock(mutex);
+        if (!wake.wait(lock, stop, [this] { return !operations.empty(); }))
+            return false;
+        operation = std::move(operations.front());
+        operations.pop_front();
+        return true;
+    }
+    std::mutex mutex;
+    std::condition_variable_any wake;
+    std::deque<std::function<void()>> operations;
+    // Last, so the thread stops and joins before the queue it reads is destroyed.
+    std::jthread thread;
+};
+
+AudioAnalysisWorker::AudioAnalysisWorker() : state_(std::make_unique<State>())
+{
+    state_->thread = std::jthread([state = state_.get()](std::stop_token stop) { state->Run(stop); });
+}
+
+AudioAnalysisWorker::~AudioAnalysisWorker()
+{
+    static_cast<void>(state_->thread.request_stop());
+    state_->wake.notify_all();
+    if (state_->thread.joinable())
+        state_->thread.join();
+}
+
+void AudioAnalysisWorker::Enqueue(std::function<void()> operation)
+{
+    {
+        const std::scoped_lock lock(state_->mutex);
+        state_->operations.push_back(std::move(operation));
+    }
+    state_->wake.notify_one();
+}
+
 struct EditorSpectrumJob
 {
     std::stop_source cancellation;
@@ -30,61 +85,6 @@ struct EditorSpectrumJob
 namespace
 {
     constexpr std::size_t MusicTrack = 0, TrackCount = 2;
-
-    // One process-owned worker bounds concurrency. Jobs own only copied paths and
-    // result state, so exiting an editor never joins or leaves dangling observers.
-    class AudioAnalysisWorker final
-    {
-    public:
-        static AudioAnalysisWorker &Instance()
-        {
-            static AudioAnalysisWorker worker;
-            return worker;
-        }
-        void Enqueue(std::function<void()> operation)
-        {
-            {
-                const std::scoped_lock lock(mutex_);
-                operations_.push_back(std::move(operation));
-            }
-            wake_.notify_one();
-        }
-    private:
-        AudioAnalysisWorker() : thread_([this](std::stop_token stop) { Run(stop); }) {}
-        ~AudioAnalysisWorker()
-        {
-            thread_.request_stop();
-            wake_.notify_all();
-        }
-        void Run(std::stop_token stop)
-        {
-            while (!stop.stop_requested())
-            {
-                std::function<void()> operation;
-                if (!WaitAndDequeue(stop, operation))
-                    break;
-                // Queue access has finished and its lock has left scope before
-                // running work, including destruction of retired audio data.
-                try { operation(); }
-                catch (...) { /* Keep the worker available if a cleanup task fails. */ }
-            }
-        }
-        bool WaitAndDequeue(std::stop_token stop, std::function<void()> &operation)
-        {
-            std::unique_lock lock(mutex_);
-            if (!wake_.wait(lock, stop, [this] { return !operations_.empty(); }))
-                return false;
-            operation = std::move(operations_.front());
-            operations_.pop_front();
-            // Both the dequeue and cancellation paths release through the same
-            // RAII lifetime. No manual unlock is mixed with scope-based release.
-            return true;
-        }
-        std::mutex mutex_;
-        std::condition_variable_any wake_;
-        std::deque<std::function<void()>> operations_;
-        std::jthread thread_;
-    };
 
     void AnalyzeFiles(const std::shared_ptr<EditorAnalysisJob> &job,
                       const std::map<std::string, std::filesystem::path> &files)
@@ -110,13 +110,14 @@ namespace
         job->ready.store(true, std::memory_order_release);
     }
 
-    void RetireAnalysis(std::shared_ptr<const AnalysisBatch> result) noexcept
+    // Audio data is released on the worker, so the editor thread never frees a whole decoded song.
+    void RetireAnalysis(AudioAnalysisWorker *const worker, std::shared_ptr<const AnalysisBatch> result) noexcept
     {
-        if (!result)
+        if (!result || worker == nullptr)
             return;
         try
         {
-            AudioAnalysisWorker::Instance().Enqueue([result = std::move(result)] {});
+            worker->Enqueue([result = std::move(result)] {});
         }
         catch (...)
         {
@@ -132,10 +133,10 @@ void EditorAnalysisController::Stop() noexcept
     {
         job_->cancellation.request_stop();
         if (job_->ready.load(std::memory_order_acquire))
-            RetireAnalysis(std::move(job_->result));
+            RetireAnalysis(worker_, std::move(job_->result));
         job_.reset();
     }
-    RetireAnalysis(std::move(analysis_));
+    RetireAnalysis(worker_, std::move(analysis_));
     analysisFiles.clear();
     ++filesRevision_;
     analysisDirty = true;
@@ -143,12 +144,16 @@ void EditorAnalysisController::Stop() noexcept
 }
 
 bool EditorAnalysisController::Update(const IEditorDocument &document, const IEditorAudioSource &mode,
-                                      const GameplayLaunchRequest &request, std::string &status)
+                                      const SkinSetSelection &skin, const GameplayLaunchRequest &request,
+                                      std::string &status)
 {
+    // Without a worker (a workspace that never got one) nothing is analysed.
+    if (worker_ == nullptr)
+        return false;
     if (analysisDirty)
     {
         analysisDirty = false;
-        auto files = mode.AudioFiles(document, request);
+        auto files = mode.AudioFiles(document, request, skin);
         if (files != analysisFiles)
         {
             ClearSpectrum();
@@ -156,10 +161,10 @@ bool EditorAnalysisController::Update(const IEditorDocument &document, const IEd
             {
                 job_->cancellation.request_stop();
                 if (job_->ready.load(std::memory_order_acquire))
-                    RetireAnalysis(std::move(job_->result));
+                    RetireAnalysis(worker_, std::move(job_->result));
             }
             auto next = std::make_shared<EditorAnalysisJob>();
-            AudioAnalysisWorker::Instance().Enqueue([next, files] {
+            worker_->Enqueue([next, files] {
                 BackgroundWork work("analyze editor sounds");
                 try
                 {
@@ -191,7 +196,7 @@ bool EditorAnalysisController::Update(const IEditorDocument &document, const IEd
         return true;
     }
     ClearSpectrum();
-    RetireAnalysis(std::move(analysis_));
+    RetireAnalysis(worker_, std::move(analysis_));
     analysis_ = std::move(job_->result);
     analyzedFilesRevision_ = filesRevision_;
     ++analysisRevision_;
@@ -265,8 +270,10 @@ void EditorAnalysisController::RefreshSpectrumSources()
 
 void EditorAnalysisController::StartSpectrumJob(const EditorSpectrumRequest &request)
 {
+    if (worker_ == nullptr)
+        return;
     auto job = std::make_shared<EditorSpectrumJob>();
-    AudioAnalysisWorker::Instance().Enqueue([job, request, data = analysis_, markers = spectrumMarkers_] {
+    worker_->Enqueue([job, request, data = analysis_, markers = spectrumMarkers_] {
         const auto stop = job->cancellation.get_token();
         if (stop.stop_requested()) return;
         BackgroundWork work("draw editor spectrum");

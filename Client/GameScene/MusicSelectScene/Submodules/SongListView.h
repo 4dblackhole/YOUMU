@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PhantomCore.h"
+#include "App/SkinSetSelection.h"
 #include "Presentation/UiScrollbar.h"
 #include "Presentation/UiTooltip.h"
 #include "SongSelectionState.h"
@@ -41,9 +42,10 @@ class SongListView final
         PhantomCore::Rect anchor{};
     };
 
-    SongListView(PhantomCore::ScreenVisual2DManager &visuals, const SongSelectionState &selection,
-                 const TextCatalog &texts, bool editor) noexcept
-        : visuals_(visuals), selection_(selection), texts_(texts), editor_(editor)
+    // skin: the game client's selection, which outlives every Scene and the views they own.
+    SongListView(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+                 const SongSelectionState &selection, const TextCatalog &texts, bool editor) noexcept
+        : visuals_(visuals), skin_(skin), selection_(selection), texts_(texts), editor_(editor)
     {
     }
 
@@ -104,6 +106,7 @@ class SongListView final
     [[nodiscard]] float VisibleBottom() const noexcept;
 
     PhantomCore::ScreenVisual2DManager &visuals_;
+    const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
     const SongSelectionState &selection_;
     const TextCatalog &texts_;
     const bool editor_{};

@@ -52,18 +52,19 @@ namespace
 } // namespace
 
 RhythmTestScene::RhythmTestScene(std::shared_ptr<GameplayLaunchStore> request,
-                                 AudioPlaybackManager &playback,
-                                 ScreenVisual2DManager &visuals, bool debug,
+                                 AudioPlaybackManager &playback, ChartLoadWorkers &workers,
+                                 ScreenVisual2DManager &visuals, const SkinSetSelection &skin, bool debug,
                                  TextCatalog &texts,
                                  std::unique_ptr<IPlayResult> &pendingResult,
                                  OptionSettings *options)
     : pendingResult_(pendingResult),
       controller_(std::make_unique<GameplaySessionController>(
           request ? request->Snapshot() : throw std::invalid_argument("Gameplay requires a launch store."), playback,
-          debug, request ? request->TakeValidatedSession() : nullptr)),
-      view_(std::make_unique<GameplayPresenter>(visuals, texts)),
-      pauseMenu_(std::make_unique<GameplayPauseMenu>(visuals, texts)),
-      visuals_(visuals), texts_(texts), launch_(request->Snapshot()), appliedVolumes_(launch_.volumes), errorLine_(visuals),
+          skin, workers, debug, request ? request->TakeValidatedSession() : nullptr)),
+      view_(std::make_unique<GameplayPresenter>(visuals, texts, skin)),
+      pauseMenu_(std::make_unique<GameplayPauseMenu>(visuals, texts, skin)),
+      visuals_(visuals), texts_(texts), skin_(skin), launch_(request->Snapshot()), appliedVolumes_(launch_.volumes),
+      errorLine_(visuals, skin),
       screenFade_(visuals), offsetNotice_(visuals), loadingSettings_(visuals, texts), options_(options)
 {
     view_->ConfigureBackground(launch_.backgroundPath, launch_.backgroundOffsetX, launch_.backgroundOffsetY);
@@ -94,7 +95,7 @@ void RhythmTestScene::Initialize(const EngineServices &services)
     PrepareLoadingBackground();
     // Redesigned loading screen (UI-02): one band across the screen introduces the song
     // and chart. The band is wider than any supported aspect so it always reaches both edges.
-    const auto loadingImage = [this](const wchar_t *key) { return visuals_.RegisterImage(Loading(key)); };
+    const auto loadingImage = [this](const wchar_t *key) { return visuals_.RegisterImage(Loading(skin_, key)); };
     loadingCard_ = &root.CreateChild("Loading.Card");
     auto &card = *loadingCard_;
     static_cast<void>(CreateSprite(card, {-2000, -80, 4000, 160}, loadingImage(L"Card"), "Loading.TitlePlate"));

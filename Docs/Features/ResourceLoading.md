@@ -15,7 +15,7 @@
 | 소유자 | 책임 |
 | --- | --- |
 | `SongCatalogLoader` | 복사한 루트·파서 캐시의 작업 수명, 최신 루트의 부분/최종 결과만 게시 |
-| `ChartLoadJob` | 프로세스 소유 두 worker의 데이터 작업 큐, future Poll·협력 취소; Scene에서 join하지 않음 |
+| `ChartLoadJob` | 두 worker(`ChartLoadWorkers`)의 데이터 작업 큐, future Poll·협력 취소; Scene에서 join하지 않음. 게임 클라이언트(`YOUMUGame`)가 하나를 값 멤버로 소유하고 곡 목록·곡 선택·플레이·Retry·에디터 문서 로드에 참조로 빌려줌(싱글턴이 아님) |
 | `SongCatalog::MetadataIndex` | 목록용 메타데이터·노트 수·유효 BPM 범위·진단; 일반 `Load`는 전체 문서 API |
 | `SongCatalogIndex` | 버전·루트·체크섬을 검증하는 재생성 가능한 디스크 캐시 |
 | `PlaySessionLoader` | 선택 YMP/YME 파싱·검증·모드 세션 생성; 완료 future만 Poll로 이동 |

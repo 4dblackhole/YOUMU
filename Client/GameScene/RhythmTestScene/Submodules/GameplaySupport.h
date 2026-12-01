@@ -93,9 +93,9 @@ inline void SetColor(PhantomCore::Visual2DNode &node, const PhantomCore::Color c
 }
 
 [[nodiscard]] inline std::filesystem::path InGameSkinAssetPath(
-    const std::filesystem::path &file)
+    const SkinSetSelection &skin, const std::filesystem::path &file)
 {
-    return InGame(file);
+    return InGame(skin, file);
 }
 
 [[nodiscard]] inline std::wstring Utf8ToWide(const std::string_view value, const std::wstring_view invalidText)

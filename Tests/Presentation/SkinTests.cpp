@@ -127,10 +127,11 @@ namespace
                                  "Menu.Button.Hovered=hover.png\n[MusicSelect]\nBackground=background.png\n"
                                  "Panels.Sheet=panel.png\nBack=panel.png\nSongCardFocused=panel.png\n"
                                  "DifficultySelected=panel.png\n[InGame]\nnote=custom.png\n");
-        auto &selection = SkinSetSelection::Instance();
+        // The fixture's own selection, lent to the views below like the game client lends its one.
+        SkinSetSelection selection;
         selection.Initialize(L"Test Skin");
         Check(selection.CurrentName() == L"Test Skin", "The isolated custom skin must be selected.");
-        Check(InGame("note") == skin / "Play/custom.png",
+        Check(InGame(selection, "note") == skin / "Play/custom.png",
               "Gameplay and editor must use the manifest's shared image mapping.");
         Renderer renderer;
         ScreenVisual2DManager visuals;
@@ -141,7 +142,7 @@ namespace
         TextCatalog texts;
         OptionSettings options(skin / "unused.ini");
         const EngineServices services{meshes, textRendering, renderer, audio, 1280, 720};
-        LogoView logo(visuals, texts, options);
+        LogoView logo(visuals, texts, options, selection);
         logo.Initialize(services);
         logo.BeginScene();
         auto &logoRoot = visuals.FindCanvas(1)->Root();
@@ -162,7 +163,7 @@ namespace
         SongSelectionState songs;
         songs.catalog_ = SongCatalog{}.Load(repo / "Client/Assets/Songs");
         Check(!songs.catalog_.songs.empty(), "The skin integration test needs the real bundled song catalog.");
-        MusicSelectView music(visuals, songs, SongSelectPurpose::Gameplay, texts, options);
+        MusicSelectView music(visuals, songs, SongSelectPurpose::Gameplay, texts, options, selection);
         music.Initialize(services);
         music.SetVisible(true);
         auto &musicRoot = visuals.FindCanvas(2)->Root();

@@ -30,13 +30,14 @@ namespace
 
 MusicSelectScene::MusicSelectScene(ScreenVisual2DManager &visuals,
                                    std::shared_ptr<SongLibrary> library,
-                                   std::shared_ptr<GameplayLaunchStore> request, SongSelectPurpose purpose,
-                                   TextCatalog &texts, OptionSettings &options,
+                                   std::shared_ptr<GameplayLaunchStore> request, ChartLoadWorkers &workers,
+                                   SongSelectPurpose purpose,
+                                   TextCatalog &texts, OptionSettings &options, SkinSetSelection &skin,
                                    RecordedResultHandler openRecordedResult)
     : launchRequest_(std::move(request)), purpose_(purpose), options_(options), texts_(texts),
       library_(std::move(library)), selection_(RequireLibrary(library_).Selection()),
-      view_(std::make_unique<MusicSelectView>(visuals, selection_, purpose, texts, options)),
-      openRecordedResult_(std::move(openRecordedResult))
+      view_(std::make_unique<MusicSelectView>(visuals, selection_, purpose, texts, options, skin)),
+      patternLoader_(workers), editorLoader_(workers), openRecordedResult_(std::move(openRecordedResult))
 {
 }
 MusicSelectScene::~MusicSelectScene() = default;

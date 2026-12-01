@@ -54,7 +54,7 @@ void GameplayPauseMenu::Build()
     rootId_ = root.Id();
     // A hatched navy veil instead of blurred glass; an image sprite so it blends over the play screen.
     static_cast<void>(CreateSprite(root, {-size.width / 2, -size.height / 2, size.width, size.height},
-        visuals_.RegisterImage(InGame(L"PauseBackdrop")), "Pause.Dim"));
+        visuals_.RegisterImage(InGame(skin_, L"PauseBackdrop")), "Pause.Dim"));
     auto &menu = root.CreateChild("Pause.Panel");
     menu.SetSize({MenuWidth, MenuHeight});
     menu.SetPivot({.5F, .5F});
@@ -72,10 +72,10 @@ void GameplayPauseMenu::Build()
 
     // Thin progress band under the title while Resume/Rewind are still preparing.
     auto &prep = CreateSprite(menu, {0, MenuHeight - PrepTop - PrepHeight, PrepWidth, PrepHeight},
-                              visuals_.RegisterImage(InGame(L"Pause.PrepTrack")), "Pause.Preparing");
+                              visuals_.RegisterImage(InGame(skin_, L"Pause.PrepTrack")), "Pause.Preparing");
     prepId_ = prep.Id();
     auto &piece = CreateSprite(prep, {0, 0, PrepWidth * 0.25F, PrepHeight},
-                               visuals_.RegisterImage(InGame(L"Pause.PrepFill")), "Pause.PreparingPiece");
+                               visuals_.RegisterImage(InGame(skin_, L"Pause.PrepFill")), "Pause.PreparingPiece");
     piece.GetComponent<SpriteVisualComponent>()->SetUvTransform({0.25F, 1.0F}, {});
     prepPieceId_ = piece.Id();
 
@@ -84,10 +84,10 @@ void GameplayPauseMenu::Build()
     ruleSprite.SetTint({1, 1, 1, .5F});
     ruleSprite.SetCornerRadius(0);
 
-    rowImage_ = visuals_.RegisterImage(InGame(L"Pause.Row"));
-    rowSelectedImage_ = visuals_.RegisterImage(InGame(L"Pause.Row.Selected"));
-    stepperImage_ = visuals_.RegisterImage(InGame(L"Pause.Stepper"));
-    stepperSelectedImage_ = visuals_.RegisterImage(InGame(L"Pause.Stepper.Selected"));
+    rowImage_ = visuals_.RegisterImage(InGame(skin_, L"Pause.Row"));
+    rowSelectedImage_ = visuals_.RegisterImage(InGame(skin_, L"Pause.Row.Selected"));
+    stepperImage_ = visuals_.RegisterImage(InGame(skin_, L"Pause.Stepper"));
+    stepperSelectedImage_ = visuals_.RegisterImage(InGame(skin_, L"Pause.Stepper.Selected"));
     for (std::size_t i = 0; i < rows_.size(); ++i)
         BuildRow(menu, i);
     textRevision_ = texts_.Revision();

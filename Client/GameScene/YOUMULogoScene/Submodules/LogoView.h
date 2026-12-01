@@ -25,8 +25,9 @@ struct LogoCommand
 class LogoView final
 {
   public:
+    // skin: the game client's selection, which outlives every Scene; the options panel changes it.
     LogoView(PhantomCore::ScreenVisual2DManager &screenVisuals,
-             TextCatalog &texts, OptionSettings &options) noexcept;
+             TextCatalog &texts, OptionSettings &options, SkinSetSelection &skin) noexcept;
 
     void Initialize(const PhantomCore::EngineServices &services);
     void BeginScene();
@@ -63,6 +64,7 @@ class LogoView final
     // Borrowed from YOUMUGame through the title Scene; YOUMUGame outlives its Scenes (the engine's Shutdown
     // destroys them before it).
     TextCatalog &texts_;
+    const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
     OptionsPanel options_;
     UiTooltip tooltip_;
     std::uint64_t textRevision_{};

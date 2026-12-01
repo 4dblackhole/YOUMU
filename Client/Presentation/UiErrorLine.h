@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PhantomCore.h"
+#include "App/SkinSetSelection.h"
 
 #include <cstdint>
 #include <string>
@@ -30,7 +31,9 @@ class UiErrorLine final
     static constexpr std::uint32_t CanvasOrder = 11; // The pause menu's Canvas is 10.
     static constexpr float Top = 20.0F, Height = 37.0F, MaximumWidth = 720.0F, ScreenMargin = 32.0F;
 
-    explicit UiErrorLine(PhantomCore::ScreenVisual2DManager &visuals) : visuals_(visuals)
+    // skin: the game client's selection, which outlives every Scene and the error lines they own.
+    UiErrorLine(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin)
+        : visuals_(visuals), skin_(skin)
     {
     }
     ~UiErrorLine()
@@ -64,6 +67,7 @@ class UiErrorLine final
     void Layout();
 
     PhantomCore::ScreenVisual2DManager &visuals_;
+    const SkinSetSelection &skin_; // The game client's; it outlives the line (see the constructor).
     PhantomCore::ScreenCanvasHandle handle_;
     // Nodes of handle_'s Canvas, which owns them; Shutdown forgets them as it releases the Canvas.
     PhantomCore::Visual2DNode *plate_{}, *mark_{}, *icon_{}, *kind_{}, *chip_{}, *location_{}, *cause_{};

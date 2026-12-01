@@ -21,9 +21,10 @@
 class GameplayPresenter final
 {
   public:
+    // skin: the game client's selection, which outlives every Scene and the views they own.
     GameplayPresenter(PhantomCore::ScreenVisual2DManager &visuals,
-                      const TextCatalog &texts)
-        : screenVisuals_(visuals), texts_(texts)
+                      const TextCatalog &texts, const SkinSetSelection &skin)
+        : screenVisuals_(visuals), texts_(texts), skin_(skin), judgementView_(skin), noteView_(skin)
     {
     }
     void Initialize(const PhantomCore::EngineServices &services,
@@ -101,6 +102,7 @@ class GameplayPresenter final
     std::uint32_t height_{720};
     PhantomCore::ScreenVisual2DManager &screenVisuals_;
     const TextCatalog &texts_;
+    const SkinSetSelection &skin_; // The game client's; it outlives the presenter (see the constructor).
     PhantomCore::ScreenCanvasHandle canvasHandle_;
     // canvasHandle_ owns the Canvas and every node of this presenter and its views; Shutdown forgets them before
     // releasing it.

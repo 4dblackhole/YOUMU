@@ -1,5 +1,6 @@
 #pragma once
 #include "PhantomCore.h"
+#include "App/SkinSetSelection.h"
 
 // HP gauge of the redesign (UI-02), five skin parts: a constant frame, a fill
 // that switches from Low to Clear at the gauge's clear threshold, a clear marker
@@ -15,7 +16,8 @@ struct GameplayHpState
 class GameplayHpView final
 {
   public:
-    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, PhantomCore::Visual2DNode &parent);
+    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+                    PhantomCore::Visual2DNode &parent);
     // gearTop is the Canvas y of the gear's upper edge; the frame sits 16 above it.
     void SetLayout(float logicalWidth, float gearTop);
     void Update(const GameplayHpState &state);

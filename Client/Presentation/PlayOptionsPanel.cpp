@@ -44,13 +44,13 @@ namespace
     }
 } // namespace
 
-void PlayOptionsPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts, IWindowControl *window,
-                                  ScreenVisual2DManager *visuals)
+void PlayOptionsPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
+                                  IWindowControl *window, ScreenVisual2DManager *visuals)
 {
     canvas_ = &canvas;
     texts_ = &texts;
     visuals_ = visuals;
-    modal_.Create(canvas, {"PlayOptions", Width, false, false, visuals});
+    modal_.Create(canvas, skin, {"PlayOptions", Width, false, false, visuals});
     auto &body = modal_.Body();
     for (std::size_t i = 0; i < headings_.size(); ++i)
         headings_[i] = &CreateText(body, "PlayOptions.Group." + std::to_string(i), 14, 900, Ink);
@@ -70,7 +70,7 @@ void PlayOptionsPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &tex
     rateMore_ = &CreateButton(body, {}, L"", "PlayOptions.accelerate.More");
     rateMore_->GetComponent<SpriteVisualComponent>()->SetStyle(
         {{1, 1, 1, 0}, ui_colors::Rgb(0xFFFFFF, .8F), ui_colors::Rgb(0xE6EEFC), {1, 1, 1, 0}});
-    rateMoreIcon_ = &CreateIcon(*rateMore_, "Icon", visuals, L"Icons.plus", BrandText);
+    rateMoreIcon_ = &CreateIcon(*rateMore_, "Icon", visuals, skin, L"Icons.plus", BrandText);
     judgeUnit_ = &CreateText(body, "PlayOptions.judgeLevel.Unit", 13, 400, Caption);
     probabilityUnit_ = &CreateText(body, "PlayOptions.probability.Unit", 13, 400, Caption);
     SetText(*probabilityUnit_, L"%");

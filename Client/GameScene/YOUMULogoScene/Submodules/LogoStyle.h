@@ -57,7 +57,7 @@ namespace logo_ui
 
     // The skin supplies the slanted bar; without it the earlier flat colours remain.
     inline void ApplyButtonSelectionStyle(PhantomCore::Visual2DNode &button, PhantomCore::ScreenVisual2DManager &visuals,
-                                          const bool selected)
+                                          const SkinSetSelection &skin, const bool selected)
     {
         PhantomCore::VisualStyle style{};
         if (selected)
@@ -74,7 +74,7 @@ namespace logo_ui
         }
         SetSkinBaseStyle(button, style);
         // The bar image carries its own opacity; the fallback colour must not thin it again.
-        BindSkinPart(button, visuals, "Logo", selected ? "Menu.ButtonSelected" : "Menu.Button");
+        BindSkinPart(button, visuals, skin, "Logo", selected ? "Menu.ButtonSelected" : "Menu.Button");
         RequireComponent<PhantomCore::TextVisualComponent>(button).SetTextColor(selected ? ui_colors::White
                                                                                            : ui_colors::theme::Ink);
     }
