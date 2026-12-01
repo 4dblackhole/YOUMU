@@ -33,6 +33,8 @@
     <ClInclude Include="Note\Submodules\INoteRule.h" />
     <ClCompile Include="Note\Submodules\NoteSoundPolicy.cpp" />
     <ClInclude Include="Note\Submodules\NoteSoundPolicy.h" />
+    <ClCompile Include="Note\Submodules\NoteAccuracyKinds.cpp" />
+    <ClInclude Include="Note\Submodules\NoteAccuracyKinds.h" />
     <ClCompile Include="Note\Submodules\NoteTypes.cpp" />
     <ClInclude Include="Note\Submodules\NoteTypes.h" />
     <ClCompile Include="Note\Submodules\RuleBasedNote.cpp" />
@@ -65,5 +67,7 @@
     <ClInclude Include="Gauge\HpGaugeKind.h" />
     <ClInclude Include="Gauge\BasicHpGauge.h" />
     <ClCompile Include="Gauge\BasicHpGauge.cpp" />
+    <ClInclude Include="Gauge\HpNoteKinds.h" />
+    <ClCompile Include="Gauge\HpNoteKinds.cpp" />
   </ItemGroup>
 </Project>
