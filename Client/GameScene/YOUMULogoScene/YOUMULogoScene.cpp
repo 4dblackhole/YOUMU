@@ -1,5 +1,4 @@
 #include "YOUMULogoScene.h"
-#include "Submodules/LogoView.h"
 #include "GameFlow/SongLibrary.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include "GameScene/MusicSelectScene/Submodules/SongSelectionText.h"
@@ -12,7 +11,7 @@ YOUMULogoScene::YOUMULogoScene(ScreenVisual2DManager &visuals,
                                          TextCatalog &texts,
                                          OptionSettings &options,
                                          std::shared_ptr<SongLibrary> library)
-    : library_(std::move(library)), options_(options), view_(std::make_unique<LogoView>(visuals, texts, options))
+    : library_(std::move(library)), options_(options), view_(visuals, texts, options)
 {
     if (!library_)
         throw std::invalid_argument("The title requires a song library.");
@@ -22,12 +21,12 @@ void YOUMULogoScene::Initialize(const EngineServices &services)
 {
     // The first title entry starts scanning the Songs folder.
     library_->Initialize(services.audio);
-    view_->Initialize(services);
+    view_.Initialize(services);
 }
 void YOUMULogoScene::BeginScene()
 {
     keepPlaybackOnExit_ = false;
-    view_->BeginScene();
+    view_.BeginScene();
     ShowPlayer();
 }
 void YOUMULogoScene::EndScene() noexcept
@@ -35,7 +34,7 @@ void YOUMULogoScene::EndScene() noexcept
     if (!keepPlaybackOnExit_)
         library_->ReleaseAudio();
     keepPlaybackOnExit_ = false;
-    view_->EndScene();
+    view_.EndScene();
 }
 void YOUMULogoScene::Update(const UpdateContext &context,
                                  SceneManager &scenes)
@@ -45,7 +44,7 @@ void YOUMULogoScene::Update(const UpdateContext &context,
     library_->PollCatalog();
     library_->ChooseTitleTrack();
     ShowPlayer();
-    const auto command = view_->Update(context.input, context.deltaSeconds);
+    const auto command = view_.Update(context.input, context.deltaSeconds);
     if (command.player)
         ApplyPlayerRequest(*command.player);
     library_->UpdatePlayback(context.deltaSeconds, SongLibrary::Screen::Title);
@@ -94,7 +93,7 @@ void YOUMULogoScene::ShowPlayer()
         display.positionMicroseconds = state.PositionMicroseconds();
         display.durationMicroseconds = state.DurationMicroseconds();
     }
-    view_->SetPlayer(display);
+    view_.SetPlayer(display);
 }
 
 void YOUMULogoScene::RunMenuItem(const std::size_t index, SceneManager &scenes)
@@ -133,10 +132,10 @@ void YOUMULogoScene::Render(const RenderContext &)
 }
 void YOUMULogoScene::OnResize(std::uint32_t width, std::uint32_t height)
 {
-    view_->OnResize(width, height);
+    view_.OnResize(width, height);
 }
 void YOUMULogoScene::Shutdown() noexcept
 {
     library_->Shutdown();
-    view_->Shutdown();
+    view_.Shutdown();
 }

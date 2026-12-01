@@ -74,12 +74,11 @@ void GameplayNoteView::Attach(Visual2DCanvas &canvas, Visual2DNode &laneRoot)
     noteRoot_->SetZIndex(4);
 }
 
-void GameplayNoteView::Initialize(ScreenVisual2DManager &visuals, TextCatalog &texts, const PlaySession &session)
+void GameplayNoteView::Initialize(ScreenVisual2DManager &visuals, const PlaySession &session)
 {
     if (!laneRoot_)
         throw std::logic_error("Note visuals require a Lane root.");
     visuals_ = &visuals;
-    texts_ = &texts;
     session_ = &session;
     for (const auto file : NoteImageKeys)
         static_cast<void>(NoteImage(file));
@@ -118,7 +117,6 @@ void GameplayNoteView::Shutdown() noexcept
     laneRoot_ = nullptr;
     canvas_ = nullptr;
     session_ = nullptr;
-    texts_ = nullptr;
     visuals_ = nullptr;
 }
 

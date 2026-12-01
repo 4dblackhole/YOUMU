@@ -50,7 +50,7 @@ namespace
     }
 } // namespace
 
-void RecordFilterPanel::Initialize(Visual2DCanvas &canvas, TextCatalog &texts, IWindowControl *window,
+void RecordFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts, IWindowControl *window,
                                    ScreenVisual2DManager *visuals)
 {
     canvas_ = &canvas;
