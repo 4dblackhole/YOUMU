@@ -270,20 +270,27 @@ void TitlePlayerView::ApplyArtwork(const std::filesystem::path &path)
     nodes_->artworkImage->SetVisible(false);
     if (path.empty())
         return;
-    const auto registered = visuals_.TryRegisterImage(path);
-    const auto *const found = std::get_if<ImageHandle>(&registered);
-    // Missing or corrupt artwork keeps the empty box until the song changes.
-    if (found == nullptr)
-        return;
-    const ImageHandle image = *found;
-    const auto size = visuals_.GetImageSize(image);
-    if (image.value == 0 || size.width <= 0 || size.height <= 0)
-        return;
-    artworkImageSize_ = size;
-    artworkHandle_ = image;
-    sprite.SetImage(image);
-    LayoutArtworkImage();
-    nodes_->artworkImage->SetVisible(true);
+    try
+    {
+        const auto registered = visuals_.TryRegisterImage(path);
+        const auto *const found = std::get_if<ImageHandle>(&registered);
+        // Artwork that does not load keeps the empty box, like the failures caught below.
+        if (found == nullptr)
+            return;
+        const ImageHandle image = *found;
+        const auto size = visuals_.GetImageSize(image);
+        if (image.value == 0 || size.width <= 0 || size.height <= 0)
+            return;
+        artworkImageSize_ = size;
+        artworkHandle_ = image;
+        sprite.SetImage(image);
+        LayoutArtworkImage();
+        nodes_->artworkImage->SetVisible(true);
+    }
+    catch (const std::exception &)
+    {
+        // Missing or corrupt artwork keeps the empty box until the song changes.
+    }
 }
 
 void TitlePlayerView::LayoutArtworkImage()

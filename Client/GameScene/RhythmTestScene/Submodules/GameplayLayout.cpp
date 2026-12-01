@@ -39,24 +39,32 @@ void GameplayPresenter::CreatePresentation()
                                     "Background");
     if (!backgroundPath_.empty())
     {
-        // A background that does not load or has no size is a warning; the panel stays plain.
-        auto registered = screenVisuals_.TryRegisterImage(backgroundPath_);
-        if (auto *const failure = std::get_if<std::string>(&registered))
+        try
         {
-            backgroundWarning_ = std::move(*failure);
-            backgroundImage_ = {};
-        }
-        else
-        {
-            backgroundImage_ = std::get<ImageHandle>(registered);
-            backgroundSize_ = screenVisuals_.GetImageSize(backgroundImage_);
-            if (backgroundSize_.width > 0 && backgroundSize_.height > 0)
-                RequireComponent<SpriteVisualComponent>(*background_).SetImage(backgroundImage_);
-            else
+            // A background that does not load warns with the decoder's reason, as the catch below does.
+            auto registered = screenVisuals_.TryRegisterImage(backgroundPath_);
+            if (auto *const failure = std::get_if<std::string>(&registered))
             {
-                backgroundWarning_ = "Background image has no size.";
+                backgroundWarning_ = std::move(*failure);
                 backgroundImage_ = {};
             }
+            else
+            {
+                backgroundImage_ = std::get<ImageHandle>(registered);
+                backgroundSize_ = screenVisuals_.GetImageSize(backgroundImage_);
+                if (backgroundSize_.width > 0 && backgroundSize_.height > 0)
+                    RequireComponent<SpriteVisualComponent>(*background_).SetImage(backgroundImage_);
+                else
+                {
+                    backgroundWarning_ = "Background image has no size.";
+                    backgroundImage_ = {};
+                }
+            }
+        }
+        catch (const std::exception &error)
+        {
+            backgroundWarning_ = error.what();
+            backgroundImage_ = {};
         }
     }
     ApplyBackgroundBrightness();
