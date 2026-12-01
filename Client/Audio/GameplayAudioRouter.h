@@ -130,7 +130,22 @@ private:
         sampleVoices_;
     // Keyed by the same clip address as sampleVoices_.
     SampleRestartGate restartGate_;
+    // Order a (bus, effect) or (command, bus) key like std::pair, but also take the bus as a string_view, so the
+    // per-frame automation lookups build no string.
+    struct BypassedEffectLess
+    {
+        using is_transparent = void;
+        using View = std::pair<std::string_view, PhantomCore::AudioEffectType>;
+        [[nodiscard]] bool operator()(const View& left, const View& right) const noexcept { return left < right; }
+    };
+    struct AppliedValueLess
+    {
+        using is_transparent = void;
+        using View = std::pair<EffectCommandType, std::string_view>;
+        [[nodiscard]] bool operator()(const View& left, const View& right) const noexcept { return left < right; }
+    };
+
     std::string lastError_;
-    std::set<std::pair<std::string, PhantomCore::AudioEffectType>> bypassedEffects_;
-    std::map<std::pair<EffectCommandType, std::string>, double> appliedValues_;
+    std::set<std::pair<std::string, PhantomCore::AudioEffectType>, BypassedEffectLess> bypassedEffects_;
+    std::map<std::pair<EffectCommandType, std::string>, double, AppliedValueLess> appliedValues_;
 };
