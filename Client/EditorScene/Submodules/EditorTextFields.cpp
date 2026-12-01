@@ -70,7 +70,7 @@ std::optional<std::string> EditorTextFields::CommitField(Field &field, const Edi
     }
     catch (const std::exception &error)
     {
-        // The edits a commit submits to IEditorContext still reject by throwing.
+        // A real failure behind the commit (exhausted note IDs, a form a commit cannot parse) still throws.
         field.edited = true;
         return error.what();
     }

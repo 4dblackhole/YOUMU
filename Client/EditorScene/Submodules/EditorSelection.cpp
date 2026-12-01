@@ -52,18 +52,18 @@ void EditorWorkspace::SelectNoteRange(MusicalPosition begin, MusicalPosition end
     RequestRebuild();
 }
 
-void EditorWorkspace::SelectListRow(std::size_t row, bool toggle, bool range)
+std::optional<EditError> EditorWorkspace::SelectListRow(std::size_t row, bool toggle, bool range)
 {
     const auto focus = Focus();
     if (focus == EditorFocus::Notes)
-        return;
+        return std::nullopt;
     auto &selected = focus == EditorFocus::Timing ? selectedTiming_ : selectedEffects_;
     auto &anchor = focus == EditorFocus::Timing ? timingSelectionAnchor_ : effectSelectionAnchor_;
     const auto count = focus == EditorFocus::Timing
                            ? Document().Timing().size()
                            : Document().Effects().commands.size() + Document().Effects().hitSoundChanges.size();
     if (row >= count)
-        throw std::out_of_range("Selected editor row no longer exists.");
+        return EditError{"Selected editor row no longer exists."};
     if (range && anchor)
     {
         if (!toggle)
@@ -82,6 +82,7 @@ void EditorWorkspace::SelectListRow(std::size_t row, bool toggle, bool range)
         anchor = row;
     }
     RequestRebuild();
+    return std::nullopt;
 }
 
 bool EditorWorkspace::IsListRowSelected(std::size_t row) const noexcept
@@ -218,28 +219,32 @@ MusicalPosition EditorWorkspace::CursorGridPosition() const
     return timeline.PositionAtWholeNotes({static_cast<std::int64_t>(value), divisions});
 }
 
-void EditorWorkspace::PasteSelection(bool includeBlanks)
+std::optional<EditError> EditorWorkspace::PasteSelection(bool includeBlanks)
 {
     if (!clipboard_)
-        return;
+        return std::nullopt;
     const auto focus = Focus();
     if (clipboard_->focus != focus)
-        throw std::invalid_argument("Paste into the same kind of list as the copied items.");
+        return EditError{"Paste into the same kind of list as the copied items."};
     const bool noNotesOrTiming = clipboard_->notes.empty() && clipboard_->timing.empty();
     const bool noEffectsOrSounds = clipboard_->effects.empty() && clipboard_->sounds.empty();
     if (!includeBlanks && noNotesOrTiming && noEffectsOrSounds)
-        return;
+        return std::nullopt;
     const auto anchor = CursorGridPosition();
+    std::optional<EditError> refused;
     if (focus == EditorFocus::Notes)
-        PasteNotes(*clipboard_, anchor, includeBlanks);
+        refused = PasteNotes(*clipboard_, anchor, includeBlanks);
     else if (focus == EditorFocus::Timing)
-        PasteTiming(*clipboard_, anchor, includeBlanks);
+        refused = PasteTiming(*clipboard_, anchor, includeBlanks);
     else
-        PasteEffects(*clipboard_, anchor, includeBlanks);
+        refused = PasteEffects(*clipboard_, anchor, includeBlanks);
+    if (refused)
+        return refused;
     ClearEditSelection();
+    return std::nullopt;
 }
 
-void EditorWorkspace::DeleteSelection()
+std::optional<EditError> EditorWorkspace::DeleteSelection()
 {
     auto pattern = Document().Pattern();
     auto effects = Document().Effects();
@@ -247,24 +252,26 @@ void EditorWorkspace::DeleteSelection()
     if (focus == EditorFocus::Notes)
     {
         if (selectedNotes_.empty())
-            return;
+            return std::nullopt;
         std::erase_if(pattern.notes, [this](const auto &note) { return selectedNotes_.contains(note.sourceOrder); });
     }
     else if (focus == EditorFocus::Timing)
     {
         if (selectedTiming_.empty())
-            return;
+            return std::nullopt;
         std::size_t row = 0;
         std::erase_if(pattern.timing, [this, &row](const auto &) { return selectedTiming_.contains(row++); });
     }
     else
     {
         if (selectedEffects_.empty())
-            return;
+            return std::nullopt;
         std::size_t row = 0;
         std::erase_if(effects.commands, [this, &row](const auto &) { return selectedEffects_.contains(row++); });
         std::erase_if(effects.hitSoundChanges, [this, &row](const auto &) { return selectedEffects_.contains(row++); });
     }
-    Replace(std::move(pattern), std::move(effects));
+    if (auto refused = Replace(std::move(pattern), std::move(effects)))
+        return refused;
     ClearEditSelection();
+    return std::nullopt;
 }

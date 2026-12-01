@@ -236,8 +236,8 @@ void EditorAudioTab::Wheel(int direction, std::optional<Point> point, bool contr
 {
     static_cast<void>(point);
     static_cast<void>(control);
-    state_.Seek(StepEditorTimeline(state_.Document().Timeline(), state_.TimeMilliseconds(), state_.Score().division,
-                                   direction).count() / 1000.0);
+    state_.ReportRefusal(state_.Seek(StepEditorTimeline(state_.Document().Timeline(), state_.TimeMilliseconds(),
+                                                        state_.Score().division, direction).count() / 1000.0));
 }
 
 void EditorAudioTab::PrepareAudioTrack(std::size_t track, Rect rect, std::int64_t first, std::int64_t last,

@@ -38,7 +38,7 @@ void EditorAudioTab::DrawAudioTools()
           {13, theme::InkSoft, TextAlignment::Trailing, 700});
     const auto offsetStep = [this, &step](float x, std::string_view key, double delta) {
         step(x, std::wstring(texts_.Get(key)), [delta](const EditorActionContext &context) {
-            context.state.SetPatternOffset(context.state.Document().Pattern().patternOffsetMilliseconds + delta);
+            context.state.ReportRefusal(context.state.SetPatternOffset(context.state.Document().Pattern().patternOffsetMilliseconds + delta));
         });
     };
     offsetStep(minusX, "Editor.offsetDecrease", -1);
@@ -48,7 +48,8 @@ void EditorAudioTab::DrawAudioTools()
                    const auto milliseconds = ParseNumber(typed);
                    if (const auto *rejected = std::get_if<std::string>(&milliseconds))
                        return *rejected;
-                   context.state.SetPatternOffset(std::get<double>(milliseconds));
+                   if (auto refused = context.state.SetPatternOffset(std::get<double>(milliseconds)))
+                       return std::move(refused->message);
                    return std::nullopt;
                },
                true, false);
