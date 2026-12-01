@@ -297,7 +297,9 @@ void RecordFilterPanel::RefreshTexts()
     {
         const auto &definition = modeOptions_[index];
         const auto &row = modeOptionRows_[index];
-        SetText(fonts_, *row.label, texts_->Get("PlayOptions." + definition.textKey));
+        // The option's name as Play options shows it (ModeOptionDefinition::textKey).
+        const auto label = "PlayOptions." + definition.textKey;
+        SetText(fonts_, *row.label, texts_->Get(label));
         SetText(fonts_, *row.tabs.front(), flagItems[0]);
         for (std::size_t item = 1; item < row.tabs.size(); ++item)
             SetText(fonts_, *row.tabs[item], std::to_wstring(definition.minimum + static_cast<int>(item) - 1));
