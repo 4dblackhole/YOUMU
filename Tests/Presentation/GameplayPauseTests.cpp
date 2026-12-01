@@ -668,7 +668,7 @@ namespace
         {
             rendering_ = std::make_unique<Rendering>(services.visual2DRendering, shown_, intro_, introImage_);
             visuals_.Initialize(*rendering_, {1280, 720});
-            auto store = std::make_shared<GameplayLaunchStore>();
+            GameplayLaunchStore store;
             PlaySessionOptions options;
             if (accelerated_)
             { options.play.accelerate=1.5; options.play.preserveMusicPitch=true; options.play.preserveHitSoundPitch=false; }
@@ -680,7 +680,7 @@ namespace
             request.backgroundOffsetY = -20;
             // The selection view has already registered this same BG in the shared manager.
             const auto selectedBackground = visuals_.RegisterImage(request.backgroundPath);
-            store->SetValidated(request, std::move(loaded.session));
+            store.SetValidated(request, std::move(loaded.session));
             scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false, texts_, result_);
             sampleDelayMs = 400;
             const EngineServices wrapped{services.meshRendering, services.textRendering, *rendering_, services.audio,
@@ -881,8 +881,8 @@ namespace
             visuals_.Initialize(*rendering_, {1280, 720});
             auto loaded = TaikoMode{}.CreateSession(Pattern());
             Check(loaded.Succeeded(), "Broken image fixture must load.");
-            auto store = std::make_shared<GameplayLaunchStore>();
-            store->SetValidated(request, std::move(loaded.session));
+            GameplayLaunchStore store;
+            store.SetValidated(request, std::move(loaded.session));
             scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false, texts_, result_);
             const EngineServices wrapped{services.meshRendering, services.textRendering, *rendering_, services.audio,
                                          services.windowWidth, services.windowHeight};

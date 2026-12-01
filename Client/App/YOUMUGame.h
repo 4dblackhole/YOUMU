@@ -6,6 +6,7 @@
 #include "GameFlow/ChartLoadJob.h"
 #include "Records/RecordWriter.h"
 #include "GameFlow/GameplayLaunchStore.h"
+#include "GameFlow/SongLibrary.h"
 #include "Texts/TextCatalog.h"
 #include "App/OptionSettings.h"
 #include "App/SkinSetSelection.h"
@@ -22,7 +23,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-class SongLibrary;
 class GameDiagnostics;
 
 // The Client root for YOUMU.  The Engine owns the platform loop while
@@ -79,14 +79,20 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     // One per process, owned here instead of a singleton: the selected skin set. Lent to the Scenes and views
     // created here, which are destroyed in Shutdown before any member; the options panel changes it.
     SkinSetSelection skins_;
-    std::shared_ptr<GameplayLaunchStore> launchRequest_;
+    // The next play or editor launch. Lent to the Scenes, the retry a result Scene owns and the stress driver; the
+    // Scenes are destroyed in Shutdown, before any member, and the stress driver is declared after it.
+    GameplayLaunchStore launchStore_;
     std::unique_ptr<IPlayResult> pendingResult_;
     // The pending result came from a record (song select), so the result screen does not save it.
     bool pendingResultRecorded_{};
     TextCatalog texts_;
     OptionSettings optionSettings_;
-    // Borrows optionSettings_, so it is declared after it.
-    std::shared_ptr<SongLibrary> songLibrary_;
+    // The title and game song select share this one, so a song keeps playing and stays selected between them;
+    // editor song select keeps its own list and preview. Lent to those Scenes, which are destroyed in Shutdown before
+    // any member. Each borrows optionSettings_ and chartLoads_ (declared before them) and AudioPlayback() (a base
+    // member, so it outlives every member).
+    SongLibrary titleLibrary_;
+    SongLibrary editorLibrary_;
     PerformanceBand performanceBand_;
     PhantomCore::IRenderRateControl *renderRateControl_{}; // Engine-owned.
     VolumeOverlay volumeOverlay_;
