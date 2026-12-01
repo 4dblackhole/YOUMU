@@ -140,10 +140,13 @@ namespace
         std::wstring message(static_cast<std::size_t>(std::max(length, 1)), L'\0');
         if (length > 0)
             MultiByteToWideChar(CP_UTF8, 0, error, -1, message.data(), length);
-        else if (assets)
-            message = TextCatalog(*assets).Get("Startup.decodeError");
         else
-            message = TextCatalog(FindUserAssetRoot(FindExecutableDirectory()) / L"Languages").Get("Startup.decodeError");
+        {
+            // Without installed assets the folder rule is applied once more; one catalog either way.
+            const std::filesystem::path userAssets =
+                assets ? assets->UserAssetRoot() : FindUserAssetRoot(FindExecutableDirectory());
+            message = TextCatalog(userAssets / L"Languages").Get("Startup.decodeError");
+        }
         OutputDebugStringW(message.c_str());
         if (showWindow)
             MessageBoxW(nullptr, message.c_str(), GameName, MB_OK | MB_ICONERROR);
@@ -214,10 +217,12 @@ int WINAPI wWinMain(
 
     LogStart(initialScene, smokeTest, launch);
     // Declared before Run and destroyed after it: the engine keeps a pointer for the whole run.
-    GameDiagnostics diagnostics;
+    // On the heap: it holds two copies of the recent statistics, too large for wWinMain's stack. Still owned here
+    // alone, for the whole run.
+    const std::unique_ptr<GameDiagnostics> diagnostics = std::make_unique<GameDiagnostics>();
     // From here a crash leaves a dump file. The service tells dumpLog, and the diagnostics ask the service for
     // the dump of a stalled loop: it is declared after both, so it goes first.
-    CrashDumpLog dumpLog(diagnostics.Recent());
+    CrashDumpLog dumpLog(diagnostics->Recent());
     std::optional<CrashDumpService> dumps;
     try
     {
@@ -225,8 +230,8 @@ int WINAPI wWinMain(
                                                          ? GameCrashDirectory(assets->ExecutableDirectory())
                                                          : launch.logDirectory / L"Crash";
         dumps.emplace(crashDirectory, L"youmu", KeptCrashDumps, &dumpLog);
-        diagnostics.UseDumps(&*dumps);
-        diagnostics.UseGpuDumpDirectory(crashDirectory);
+        diagnostics->UseDumps(&*dumps);
+        diagnostics->UseGpuDumpDirectory(crashDirectory);
     }
     catch (const std::exception &error)
     {
@@ -239,7 +244,7 @@ int WINAPI wWinMain(
     try
     {
         const int exitCode = Run(std::make_unique<YOUMUGame>(*assets, smokeTest, std::move(initialScene),
-                                                             rhythmDebugMode, &diagnostics, launch));
+                                                             rhythmDebugMode, diagnostics.get(), launch));
         game_log::WriteNow(std::format("exit code {}", exitCode));
         if (exitCode == EXIT_SUCCESS && thrown && thrown->Count() != 0)
         {
