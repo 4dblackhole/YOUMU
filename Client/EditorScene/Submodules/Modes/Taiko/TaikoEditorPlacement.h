@@ -1,6 +1,7 @@
 #pragma once
 #include "Editing/IEditorDocument.h"
 #include "Taiko/Submodules/TaikoChartNotes.h"
+#include "Taiko/Submodules/TaikoNoteDefinition.h"
 #include <algorithm>
 #include <limits>
 #include <set>
@@ -98,7 +99,7 @@ inline bool IsSameOrdinaryNote(const IEditorDocument &document, std::span<const 
     if (std::ranges::any_of(chart.roles, [](const auto &role) { return role.fate == LongNoteFate::Overlapped; }))
         return EditError{"Taiko long notes cannot overlap another long note."};
     for (std::size_t i = 0; i < chart.notes.size(); ++i)
-        if (chart.notes[i].note.actionType == 0 && chart.insideLongNote[i])
+        if (chart.notes[i].note.actionType == static_cast<int>(TaikoPatternAction::Down) && chart.insideLongNote[i])
             return EditError{"A Taiko ordinary note cannot be placed inside a long note."};
     return std::nullopt;
 }
