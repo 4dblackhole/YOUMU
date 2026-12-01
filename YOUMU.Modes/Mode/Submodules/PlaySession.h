@@ -10,6 +10,7 @@
 #include "Mode/Submodules/PlaySessionTypes.h"
 #include <algorithm>
 #include <deque>
+#include <functional>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -31,7 +32,7 @@ class PlaySession final
     std::size_t PlayableNoteCount() const noexcept;
     // Empty documents remain valid for editor preview, but cannot enter gameplay.
     bool CanEnterGameplay() const noexcept { return PlayableNoteCount() != 0; }
-    void SetHpGauges(std::span<IHpGauge *const> gauges);
+    void SetHpGauges(std::span<const std::reference_wrapper<IHpGauge>> gauges);
     // Keeps a judgement range for the notes this session's gear will hold; they borrow the returned reference.
     const AccuracyRange &AddAccuracyRange(AccuracyRange range);
     ScrollGear &Gear() noexcept;
@@ -153,7 +154,7 @@ class PlaySession final
 
     PlayOptions playOptions_;
     HpLevel hpLevel_;
-    std::vector<IHpGauge *> hpGauges_; // Borrowed from the owning Scene.
+    std::vector<std::reference_wrapper<IHpGauge>> hpGauges_; // Borrowed from the owning Scene.
     double scrollMultiplier_{1.0};
     ModeInputLayout inputLayout_;
     std::map<NoteAction, std::size_t> actionLanes_;

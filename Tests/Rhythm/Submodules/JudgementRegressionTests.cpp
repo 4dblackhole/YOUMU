@@ -607,7 +607,7 @@ DipNearThird: (u-0.30078)^2-0.000008
                                        note.Profile().HalfWindow(JudgementGrade::Good)});
             // The session borrows the gauge for this case only; both end with it, the gauge first.
             BasicHpGauge gauge(session.HealthLevel(), hpNotes);
-            const std::array<IHpGauge *, 1> gauges{&gauge};
+            const std::array<std::reference_wrapper<IHpGauge>, 1> gauges{gauge};
             session.SetHpGauges(gauges);
 
             const auto notes = ScriptNotes(session);
