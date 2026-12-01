@@ -37,7 +37,7 @@ namespace
         for (const auto &path : deletion.paths)
             deleted.insert(Key(path));
         std::error_code error;
-        std::filesystem::directory_iterator entries(folder, error);
+        const std::filesystem::directory_iterator entries(folder, error);
         if (error)
             return;
         for (const auto &entry : entries)

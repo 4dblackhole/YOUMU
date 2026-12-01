@@ -641,7 +641,7 @@ void GameplayNoteView::PresentCompletionEffect(const RhythmTime time)
     const auto visual = noteVisuals_.find(selected->first);
     if (visual == noteVisuals_.end() || visual->second.processing == nullptr)
         return;
-    NoteVisualLayers &layers = visual->second;
+    const NoteVisualLayers &layers = visual->second;
     presentedNoteIds_.push_back(selected->first);
     const float progress = std::clamp(static_cast<float>((time - selected->second).count()) /
                                           static_cast<float>(FocusSuccessDuration.count()),

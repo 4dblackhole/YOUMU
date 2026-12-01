@@ -403,7 +403,7 @@ namespace
             text = WithHeaderValue(text, "BG", Utf8(background));
         WriteText(folder / plan.patternFile.filename(), text);
         fs::copy_file(chart.effectFile, folder / plan.effectFile.filename(), fs::copy_options::none);
-        ChartParser parser;
+        const ChartParser parser;
         const auto pattern = parser.ParsePatternFile(folder / plan.patternFile.filename());
         RequireParsed(pattern.Succeeded() && parser.ParseEffectFile(folder / plan.effectFile.filename()).Succeeded(),
                       "The renamed chart pair failed parsing.");
@@ -489,11 +489,11 @@ OsuPlacement PlaceConvertedOsuChart(const fs::path &songsRoot, const ConvertedOs
     {
         const auto root = fs::weakly_canonical(fs::absolute(songsRoot));
         // Declared before the staging owners so their rollback finishes before the root unlocks.
-        SongsImportLock lock(root);
+        const SongsImportLock lock(root);
         const auto plan = Resolve(root, chart);
         if (plan.chartExists)
             Fail("This chart set folder already exists: " + Utf8(plan.patternFile.parent_path()));
-        StagingFolder stage(root.parent_path());
+        const StagingFolder stage(root.parent_path());
         StagedBackground background(chart, plan.songFolder, stage.path);
         StageChart(chart, plan, background.Name(), stage.path);
         if (plan.newSong)

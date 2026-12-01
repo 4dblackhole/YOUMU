@@ -157,11 +157,11 @@ namespace
     RunEnd Run(const fs::path &exe, std::wstring command, const fs::path &directory, const std::stop_token stop)
     {
         SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
-        Handle output(CreateFileW((directory / L"stdout").c_str(), GENERIC_WRITE, FILE_SHARE_READ, &security,
+        const Handle output(CreateFileW((directory / L"stdout").c_str(), GENERIC_WRITE, FILE_SHARE_READ, &security,
                                   CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
-        Handle errors(CreateFileW((directory / L"stderr").c_str(), GENERIC_WRITE, FILE_SHARE_READ, &security,
+        const Handle errors(CreateFileW((directory / L"stderr").c_str(), GENERIC_WRITE, FILE_SHARE_READ, &security,
                                   CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
-        Handle input(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &security, OPEN_EXISTING, 0,
+        const Handle input(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &security, OPEN_EXISTING, 0,
                                  nullptr));
         SIZE_T size{};
         InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
@@ -184,14 +184,14 @@ namespace
         startup.StartupInfo.hStdError = errors.Get();
         startup.StartupInfo.hStdInput = input.Get();
         startup.lpAttributeList = attributes;
-        Handle job(CreateKillOnCloseJob());
+        const Handle job(CreateKillOnCloseJob());
         PROCESS_INFORMATION process{};
         // Suspended until it is in the Job object, so not even its first instruction runs outside it.
         if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, TRUE,
                             CREATE_NO_WINDOW | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr,
                             &startup.StartupInfo, &process))
             throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
-        Handle processHandle(process.hProcess), threadHandle(process.hThread);
+        const Handle processHandle(process.hProcess), threadHandle(process.hThread);
         if (!AssignProcessToJobObject(job.Get(), processHandle.Get()))
         {
             const auto error = GetLastError();

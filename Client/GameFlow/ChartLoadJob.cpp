@@ -23,7 +23,7 @@ namespace
             if (!operation)
                 throw std::invalid_argument("A chart load operation is required.");
             {
-                std::scoped_lock lock(mutex_);
+                const std::scoped_lock lock(mutex_);
                 operations_.push_back({std::move(cancellation), std::move(operation)});
             }
             wake_.notify_one();
