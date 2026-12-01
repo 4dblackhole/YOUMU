@@ -37,7 +37,7 @@ class UiDropdownComponent final : public PhantomCore::Visual2DComponent
     void SetValueStyle(float size, std::uint16_t weight, PhantomCore::Color colour);
 
     void Update(double elapsedSeconds) override;
-    void OnPointerEvent(const PhantomCore::PointerEvent &event, std::vector<PhantomCore::Action> &actions) override;
+    void OnPointerClick(const PhantomCore::PointerEvent &event, std::vector<PhantomCore::Action> &actions) override;
 
   private:
     friend class UiDropdownLink;

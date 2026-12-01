@@ -156,7 +156,7 @@ void UiTooltip::Update(const double deltaSeconds, const InputState &input, const
     // A press, the wheel or a key hides the hint until the pointer moves to another control.
     bool dismissed = input.MouseWheelDelta() != 0.0F;
     for (const auto &event : input.Events())
-        dismissed |= event.type == InputEventType::MouseButtonPressed || event.type == InputEventType::KeyPressed;
+        dismissed |= event.Type() == InputEventType::MouseButtonPressed || event.Type() == InputEventType::KeyPressed;
     if (dismissed)
     {
         Hide();

@@ -117,24 +117,24 @@ void UiDropdownComponent::Detach() noexcept
 void UiDropdownComponent::OnRowPointer(const std::size_t index, const PointerEvent &event,
                                        std::vector<Action> &actions)
 {
-    if (event.type == PointerEventType::Enter)
+    if (event.Type() == PointerEventType::Enter)
         SetActive(index);
-    else if (event.type == PointerEventType::Wheel)
-        ScrollBy(-event.wheelDelta * rowHeight_);
-    else if (event.type == PointerEventType::Click)
+    else if (const auto delta = event.WheelDelta())
+        ScrollBy(-*delta * rowHeight_);
+    else if (event.Type() == PointerEventType::Click)
         Choose(index, actions, event.timestampTicks);
 }
 
 void UiDropdownComponent::OnListPointer(const PointerEvent &event)
 {
-    if (event.type == PointerEventType::Wheel)
-        ScrollBy(-event.wheelDelta * rowHeight_);
+    if (const auto delta = event.WheelDelta())
+        ScrollBy(-*delta * rowHeight_);
 }
 
 void UiDropdownComponent::OnOutsidePointer(const PointerEvent &event)
 {
     // A press or the wheel outside the list closes it without a choice.
-    const bool closing = event.type == PointerEventType::Press || event.type == PointerEventType::Wheel;
+    const bool closing = event.Type() == PointerEventType::Press || event.Type() == PointerEventType::Wheel;
     if (closing)
         Collapse();
 }
@@ -142,7 +142,7 @@ void UiDropdownComponent::OnOutsidePointer(const PointerEvent &event)
 void UiDropdownComponent::OnScrollbarPointer(const PointerEvent &event)
 {
     scrollbar_.FollowPointerEvent(event, [this, &event](const UiScrollbar::PointerResult &result) {
-        if (event.type == PointerEventType::Wheel)
+        if (event.Type() == PointerEventType::Wheel)
             ScrollBy(-result.wheel * rowHeight_);
         if (result.offset)
         {
@@ -238,10 +238,10 @@ void UiDropdownComponent::Update(const double)
         LayoutPopup();
 }
 
-void UiDropdownComponent::OnPointerEvent(const PointerEvent &event, std::vector<Action> &)
+void UiDropdownComponent::OnPointerClick(const PointerEvent &, std::vector<Action> &)
 {
     // While open the scrim covers the box, so a click here always opens the list.
-    if (event.type == PointerEventType::Click && !expanded_)
+    if (!expanded_)
         Expand();
 }
 
@@ -449,7 +449,7 @@ void UiDropdownComponent::Choose(const std::size_t index, std::vector<Action> &a
         return;
     selected_ = index;
     Collapse();
-    actions.push_back(Action{ActionType::SelectionChanged, Owner().Id(), static_cast<float>(index), index, timestamp});
+    actions.push_back(Action{Owner().Id(), Action::SelectionChanged{index}, timestamp});
 }
 
 Visual2DNode &CreateDropdown(const UiFonts &fonts, Visual2DNode &parent, const Rect bounds,
@@ -496,10 +496,11 @@ bool ProcessDropdownKeys(Visual2DCanvas &canvas, const InputState &input)
     bool taken = false;
     for (const auto &event : input.Events())
     {
-        if (event.type != InputEventType::KeyPressed)
+        const auto *press = std::get_if<InputEvent::KeyPress>(&event.kind);
+        if (press == nullptr)
             continue;
         taken = true;
-        if (event.code == VK_ESCAPE || event.code == VK_TAB)
+        if (press->virtualKey == VK_ESCAPE || press->virtualKey == VK_TAB)
             open->Collapse();
     }
     return taken;

@@ -32,7 +32,7 @@ void LogoView::UpdateSelectionFromPointer(const InputState &input)
         return;
     }
 
-    const NodeId hovered = inputRouter_.HoveredNode();
+    const NodeId hovered = inputRouter_.HoveredNode().value_or(NodeId{});
     for (std::size_t index = 0; index < menuButtonIds_.size(); ++index)
     {
         if (hovered == menuButtonIds_[index])
@@ -87,7 +87,7 @@ bool LogoView::ApplyMenuActions()
             ApplyTexts();
             return true;
         }
-        if (action.type == ActionType::Clicked && action.source == menuButtonIds_[OptionIndex])
+        if (action.Type() == ActionType::Clicked && action.source == menuButtonIds_[OptionIndex])
         {
             options_.Toggle();
             return true;
@@ -101,7 +101,7 @@ bool LogoView::ApplyMenuActions()
             command_.player = request;
             return true;
         }
-        if (action.type != ActionType::Clicked)
+        if (action.Type() != ActionType::Clicked)
         {
             continue;
         }
@@ -150,9 +150,9 @@ bool LogoView::HasPointerActivity(const InputState &input) noexcept
 {
     for (const InputEvent &event : input.Events())
     {
-        if (event.type == InputEventType::MouseMoved ||
-            event.type == InputEventType::MouseButtonPressed ||
-            event.type == InputEventType::MouseButtonReleased)
+        if (event.Type() == InputEventType::MouseMoved ||
+            event.Type() == InputEventType::MouseButtonPressed ||
+            event.Type() == InputEventType::MouseButtonReleased)
         {
             return true;
         }
@@ -165,9 +165,9 @@ std::int64_t LogoView::LatestPointerTimestamp(const InputState &input) noexcept
     std::int64_t result{};
     for (const InputEvent &event : input.Events())
     {
-        if (event.type == InputEventType::MouseMoved ||
-            event.type == InputEventType::MouseButtonPressed ||
-            event.type == InputEventType::MouseButtonReleased)
+        if (event.Type() == InputEventType::MouseMoved ||
+            event.Type() == InputEventType::MouseButtonPressed ||
+            event.Type() == InputEventType::MouseButtonReleased)
         {
             result = event.performanceCounterTicks;
         }

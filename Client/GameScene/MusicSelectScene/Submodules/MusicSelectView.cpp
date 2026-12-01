@@ -117,7 +117,7 @@ SongSelectCommand MusicSelectView::Update(const InputState &input,
     // Hints rest while a panel, the options drawer or the right-click menu covers the screen.
     const bool covered = IsSelectionModalVisible() || options_.IsVisible() || songMenu_.IsOpen();
     songList_.RefreshNameHints();
-    tooltip_.Update(deltaSeconds, input, inputRouter_.HoveredNode(), !covered, canvasPointer_);
+    tooltip_.Update(deltaSeconds, input, inputRouter_.HoveredNode().value_or(NodeId{}), !covered, canvasPointer_);
     // Panels are processed in order; the first one that consumes input stops the rest.
     if (ProcessOsuImportPanel(input))
     {
@@ -131,7 +131,7 @@ SongSelectCommand MusicSelectView::Update(const InputState &input,
         UpdateSearchInputVisibility();
         return command_;
     }
-    if (options_.ProcessInput(input, canvasPointer_, inputRouter_.HoveredNode(), inputRouter_))
+    if (options_.ProcessInput(input, canvasPointer_, inputRouter_.HoveredNode().value_or(NodeId{}), inputRouter_))
     {
         static_cast<void>(canvas_->TakeActions());
         UpdateSearchInputVisibility();

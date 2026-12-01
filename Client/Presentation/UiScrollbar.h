@@ -68,7 +68,7 @@ class UiScrollbar final
         if (rail_ == nullptr)
             return;
         apply(Follow(event));
-        Paint(event.type != PhantomCore::PointerEventType::Leave && OnThumb(event.canvasPosition));
+        Paint(event.Type() != PhantomCore::PointerEventType::Leave && OnThumb(event.canvasPosition));
     }
     // Ends a drag without moving, e.g. when the host closes.
     void Release() noexcept;

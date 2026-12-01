@@ -161,12 +161,12 @@ float EditorView::PixelScale() const noexcept
 void EditorView::Image(Rect r, const std::filesystem::path &path, Color tint)
 {
     DrawPacket packet{};
-    packet.type = DrawPacketType::Image;
     packet.bounds = ToNode(r);
-    packet.image = visuals.RegisterImage(path);
-    if (packet.image.value == 0)
+    const ImageHandle image = visuals.RegisterImage(path);
+    if (image.value == 0)
         throw std::runtime_error("Editor skin image could not be loaded.");
     packet.color = tint;
+    packet.content = ImagePacket{image};
     visual->AddPacket(std::move(packet));
 }
 
@@ -186,10 +186,9 @@ void EditorView::Icon(Rect r, std::wstring_view name, Color tint)
 void EditorView::Text(Rect r, std::wstring text, float size, Color color)
 {
     DrawPacket p{};
-    p.type = DrawPacketType::Text;
     p.bounds = ToNode(r);
     p.color = color;
-    p.text = textContents_.Get(text, {size, TextAlignment::Leading, 600, false});
+    p.content = TextPacket{textContents_.Get(text, {size, TextAlignment::Leading, 600, false})};
     visual->AddPacket(std::move(p));
 }
 
@@ -203,10 +202,9 @@ void EditorView::Label(Rect r, std::wstring text, EditorTextStyle style)
     // Captions are laid out from the top of their box; centre one line in the rectangle.
     const float line = style.size * 1.36F;
     DrawPacket p{};
-    p.type = DrawPacketType::Text;
     p.bounds = ToNode({r.x, r.y + (r.height - line) * .5F, r.width, line});
     p.color = style.color;
-    p.text = SharedText(text, style);
+    p.content = TextPacket{SharedText(text, style)};
     visual->AddPacket(std::move(p));
 }
 

@@ -312,11 +312,10 @@ void EditorAudioTab::ShowSpectrumTile(AudioTile &tile, std::shared_ptr<const Spe
         return;
     }
     DrawPacket packet{};
-    packet.type = DrawPacketType::Image;
     // Same extent as the rectangles, including their .1 overlap that hides seams between tiles.
     packet.bounds = {0, 0, static_cast<float>(source.columns) * rect.width / static_cast<float>(visibleColumns) + .1F,
                      rect.height};
-    packet.image = tile.image.Get();
+    packet.content = ImagePacket{tile.image.Get()};
     packet.color = {1, 1, 1, 1};
     geometry.AddPacket(std::move(packet));
 }
@@ -428,10 +427,9 @@ void EditorAudioTab::DrawAudioSpectrum(std::size_t track, const double minimumHz
                                : Decimal(frequency, 0) + std::wstring(texts_.Get("Common.hertzSuffix"));
         const float top = std::clamp(y - 8, rect.y, rect.y + rect.height - 16) - rect.y;
         DrawPacket packet{};
-        packet.type = DrawPacketType::Text;
         packet.bounds = {rect.width - 52, rect.height - top - 15, 46, 15};
         packet.color = {1, 1, 1, .7F};
-        packet.text = view_.SharedText(label, {11, packet.color, TextAlignment::Trailing, 700, true});
+        packet.content = TextPacket{view_.SharedText(label, {11, packet.color, TextAlignment::Trailing, 700, true})};
         overlay.AddPacket(std::move(packet));
     }
 }
@@ -535,10 +533,9 @@ void EditorAudioTab::Build()
         auto &overlay = *audioOverlays_[track - 1];
         overlay.AddRectangle({8, rect.height - 26, captionWidth, 20}, {8 / 255.0F, 8 / 255.0F, 24 / 255.0F, .55F}, 0);
         DrawPacket packet{};
-        packet.type = DrawPacketType::Text;
         packet.bounds = {14, rect.height - 26, captionWidth, 20};
         packet.color = {1, 1, 1, .88F};
-        packet.text = view_.SharedText(caption, {12, packet.color, TextAlignment::Leading, 700});
+        packet.content = TextPacket{view_.SharedText(caption, {12, packet.color, TextAlignment::Leading, 700})};
         overlay.AddPacket(std::move(packet));
         overlay.Finish();
     }

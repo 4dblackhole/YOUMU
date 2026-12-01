@@ -201,16 +201,15 @@ namespace
     Action Select(Visual2DCanvas &canvas, std::string_view name, std::size_t index)
     {
         Action action;
-        action.type = ActionType::SelectionChanged;
+        action.change = Action::SelectionChanged{index};
         action.source = FindNode(canvas.Root(), name).Id();
-        action.selectedIndex = index;
         return action;
     }
     // A rail click scrolls the continuous body to that section.
     void Section(OptionsPanel &panel, Visual2DCanvas &canvas, std::string_view name)
     {
         Action action;
-        action.type = ActionType::Clicked;
+        action.change = Action::Clicked{};
         action.source = FindNode(canvas.Root(), std::string("Options.Rail.") + std::string(name)).Id();
         Check(panel.ProcessAction(action), "An options rail click must be consumed.");
     }
@@ -479,7 +478,7 @@ namespace
         Check(Combo(canvas, "Options.Output.Combo").IsExpanded(), "Output list must open through pointer input.");
         const auto actions = click({bounds.x + bounds.width / 2, bounds.y - 2.5F * 34.0F});
         Check(actions.size() == 1 && actions.front().source == FindNode(canvas.Root(), "Options.Output.Combo").Id() &&
-              actions.front().selectedIndex == 2,
+              actions.front().SelectedIndex() == std::size_t{2},
               "The ASIO popup row must receive clicks ahead of the driver field below it.");
         Check(panel.ProcessAction(actions.front()),
               "The ASIO popup row must receive clicks ahead of the driver field below it.");
@@ -612,7 +611,7 @@ namespace
         {
             Action action;
             action.source = FindNode(canvas.Root(), name).Id();
-            action.type = ActionType::Clicked;
+            action.change = Action::Clicked{};
             Check(panel.ProcessAction(action), "Option field click is consumed.");
         };
         Section(panel, canvas, "Display");
@@ -861,7 +860,7 @@ namespace
             hover.available = true;
             hover.position = {slot.x + 8.0F, slot.y + slot.height / 2};
             router.Process(canvas, hover);
-            static_cast<void>(panel.ProcessInput(InputState{}, hover.position, router.HoveredNode(), router));
+            static_cast<void>(panel.ProcessInput(InputState{}, hover.position, router.HoveredNode().value_or(NodeId{}), router));
         }
         Check(clear.IsVisible(), "Pointing at an assigned auxiliary slot shows its clear button.");
         click("Options.Key.Taiko.LeftDon.3.Clear");

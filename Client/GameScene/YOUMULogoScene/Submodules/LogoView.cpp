@@ -83,8 +83,8 @@ LogoCommand LogoView::Update(const InputState &input, const double deltaSeconds)
     if (!options_.OwnsKeyboard() && controlDown && input.WasKeyPressed(static_cast<std::uint16_t>('O')))
         options_.Toggle();
     ProcessPointer(input);
-    tooltip_.Update(deltaSeconds, input, inputRouter_.HoveredNode(), !options_.IsVisible());
-    if (options_.ProcessInput(input, canvasPointer_, inputRouter_.HoveredNode(), inputRouter_))
+    tooltip_.Update(deltaSeconds, input, inputRouter_.HoveredNode().value_or(NodeId{}), !options_.IsVisible());
+    if (options_.ProcessInput(input, canvasPointer_, inputRouter_.HoveredNode().value_or(NodeId{}), inputRouter_))
     {
         player_.CancelSeek();
         static_cast<void>(canvas_->TakeActions());
@@ -96,7 +96,7 @@ LogoCommand LogoView::Update(const InputState &input, const double deltaSeconds)
         player_.CancelSeek();
         return command_;
     }
-    if (auto seek = player_.ProcessSeekPointer(input, canvasPointer_, inputRouter_.HoveredNode()))
+    if (auto seek = player_.ProcessSeekPointer(input, canvasPointer_, inputRouter_.HoveredNode().value_or(NodeId{})))
         command_.player = seek;
     UpdateSelectionFromPointer(input);
     if (!handled)

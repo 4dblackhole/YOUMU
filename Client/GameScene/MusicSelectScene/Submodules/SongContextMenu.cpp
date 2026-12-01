@@ -110,7 +110,7 @@ bool SongContextMenu::Contains(const NodeId node) const noexcept
 
 std::optional<SongMenuItem> SongContextMenu::ProcessAction(const Action &action)
 {
-    if (!IsOpen() || action.type != ActionType::Clicked)
+    if (!IsOpen() || action.Type() != ActionType::Clicked)
         return std::nullopt;
     const auto row = std::ranges::find_if(rows_, [&](const auto &entry) { return entry.first->Id() == action.source; });
     if (row == rows_.end())

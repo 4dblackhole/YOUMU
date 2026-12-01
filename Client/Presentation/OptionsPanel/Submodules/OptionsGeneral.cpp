@@ -92,9 +92,9 @@ void OptionsGeneral::RefreshSongsControls()
 
 bool OptionsGeneral::ProcessAction(const Action &action)
 {
-    if (action.type == ActionType::SelectionChanged && action.source == languageCombo_->Id())
-        return SelectLanguage(action.selectedIndex);
-    if (action.type != ActionType::Clicked)
+    if (const auto selected = action.SelectedIndex(); selected && action.source == languageCombo_->Id())
+        return SelectLanguage(*selected);
+    if (action.Type() != ActionType::Clicked)
         return false;
     if (action.source == songsField_->Id() || action.source == songsBrowse_->Id())
     {
