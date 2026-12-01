@@ -2,7 +2,6 @@
 #include "App/AssetPaths.h"
 #include "LogoStyle.h"
 #include "Texts/GameScene/YOUMULogoScene/LogoTexts.h"
-#include <limits>
 using namespace PhantomCore;
 
 using namespace logo_ui;
@@ -32,7 +31,7 @@ void LogoView::Initialize(const EngineServices &services)
     CreateSky();
     CreateMenu();
     player_.Create(*board_);
-    skinRevision_ = (std::numeric_limits<std::uint64_t>::max)();
+    skinRevision_.reset();
     RefreshSkinImages();
     options_.Initialize(*canvas_, services.audio, services.windowControl);
     tooltip_.Initialize(*canvas_);

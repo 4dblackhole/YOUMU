@@ -20,6 +20,7 @@
 // The player plays the song library the game song select shares.
 class SongLibrary;
 struct SongCatalogEntry;
+struct SongCatalogPattern;
 class UiFonts;
 struct TitlePlayerRequest;
 class YOUMULogoScene final : public PhantomCore::GameScene
@@ -55,9 +56,18 @@ class YOUMULogoScene final : public PhantomCore::GameScene
 
         [[nodiscard]] bool Matches(const SongCatalogEntry &song, TextNotation shown) const noexcept;
     };
+    // The chart the player's artwork path was built from.
+    struct ArtworkSource
+    {
+        std::filesystem::path patternPath;
+        std::filesystem::path backgroundFile;
+
+        [[nodiscard]] bool Matches(const SongCatalogPattern &chart) const noexcept;
+    };
 
     void ApplyPlayerRequest(const TitlePlayerRequest &request);
     void ShowPlayer();
+    void ShowArtwork(const SongCatalogEntry &song);
     void RunMenuItem(std::size_t index, PhantomCore::SceneManager &scenes);
 
     // The game client's; game song select borrows the same one, so a song keeps playing and stays selected between
@@ -71,6 +81,9 @@ class YOUMULogoScene final : public PhantomCore::GameScene
     // playerText_ no longer matches the focused song, so a playing song costs no text work per frame.
     TitlePlayerDisplay player_;
     std::optional<PlayerTextSource> playerText_; // Empty while there is no song.
+    // The artwork path is built again only when the chart it comes from or that chart's BG file changes. Empty
+    // while there is no song, after the title and artist were decoded again, and for a song without charts.
+    std::optional<ArtworkSource> artworkSource_;
     // Game Start hands the song to song select; every other exit silences it.
     bool keepPlaybackOnExit_{};
 };
