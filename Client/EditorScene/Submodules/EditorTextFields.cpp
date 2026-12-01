@@ -11,12 +11,16 @@ void EditorTextFields::Begin() noexcept
         field.declared = false;
 }
 
-void EditorTextFields::Declare(const std::string &key, TextInputBounds screen, std::uint32_t fontPixels,
+void EditorTextFields::Declare(std::string_view key, TextInputBounds screen, std::uint32_t fontPixels,
                                const std::wstring &text, Commit commit, bool number, Typing typing)
 {
     if (!window_)
         return;
-    auto [entry, created] = fields_.try_emplace(key);
+    // A field declared again in every build is found without building its key.
+    auto entry = fields_.find(key);
+    const bool created = entry == fields_.end();
+    if (created)
+        entry = fields_.emplace(std::string(key), Field{}).first;
     auto &field = entry->second;
     if (created)
     {

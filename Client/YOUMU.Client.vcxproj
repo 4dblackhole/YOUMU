@@ -211,6 +211,8 @@
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\ZonesChannel.cpp" />
     <ClCompile Include="EditorScene\Submodules\EditorAlerts.cpp" />
     <ClCompile Include="EditorScene\Submodules\EditorCurvesDialog.cpp" />
+    <ClCompile Include="EditorScene\Submodules\EditorTextCache.cpp" />
+    <ClInclude Include="EditorScene\Submodules\EditorTextCache.h" />
     <ClCompile Include="EditorScene\Submodules\EditorTextFields.cpp" />
     <ClInclude Include="EditorScene\Submodules\EditorTextFields.h" />
     <ClInclude Include="EditorScene\Submodules\EditorSupport.h" />
