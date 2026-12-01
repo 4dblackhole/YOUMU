@@ -12,6 +12,7 @@ using namespace tests;
 int main(const int argumentCount, char *arguments[])
 {
     std::optional<std::filesystem::path> catalogRoot;
+    std::optional<std::filesystem::path> traceDirectory;
     std::string_view filter;
     bool listOnly = false;
     for (int i = 1; i < argumentCount; ++i)
@@ -19,13 +20,16 @@ int main(const int argumentCount, char *arguments[])
         const std::string_view argument = arguments[i];
         if (argument == "--catalog-root" && i + 1 < argumentCount)
             catalogRoot = std::filesystem::path(arguments[++i]);
+        else if (argument == "--trace-dir" && i + 1 < argumentCount)
+            traceDirectory = std::filesystem::path(arguments[++i]);
         else if (argument == "--filter" && i + 1 < argumentCount)
             filter = arguments[++i];
         else if (argument == "--list")
             listOnly = true;
         else
         {
-            std::cerr << "Usage: YOUMU.Rhythm.Tests [--catalog-root path] [--filter substring] [--list]\n";
+            std::cerr << "Usage: YOUMU.Rhythm.Tests [--catalog-root path] [--trace-dir path] [--filter substring] "
+                         "[--list]\n";
             return EXIT_FAILURE;
         }
     }
@@ -163,6 +167,7 @@ int main(const int argumentCount, char *arguments[])
         tests.push_back({"TestSongCatalog", [&] { TestSongCatalog(*catalogRoot); }});
         tests.push_back({"TestYmeEffects", [&] { TestYmeEffects(*catalogRoot); }});
         tests.push_back({"TestAngelDreamAllNotesReplay", [&] { TestAngelDreamAllNotesReplay(*catalogRoot); }});
+        tests.push_back({"TestJudgementRegression", [&] { TestJudgementRegression(*catalogRoot, traceDirectory); }});
     }
     std::size_t selected = 0, failures = 0;
     for (const auto &test : tests)
