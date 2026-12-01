@@ -19,21 +19,8 @@ struct EditorScoreState
 {
     int division{4};
     std::int64_t firstMeasure{};
-    // The current view as two flags (Show sets them together); code reads View(). They stay readable fields
-    // for the presentation tests, which check them directly.
-    bool realtime{true};
-    bool preview{};
-    [[nodiscard]] constexpr ComposeView View() const noexcept
-    {
-        if (preview)
-            return ComposeView::Preview;
-        return realtime ? ComposeView::Realtime : ComposeView::Score;
-    }
-    constexpr void Show(ComposeView view) noexcept
-    {
-        realtime = view == ComposeView::Realtime;
-        preview = view == ComposeView::Preview;
-    }
+    [[nodiscard]] constexpr ComposeView View() const noexcept { return view_; }
+    constexpr void Show(ComposeView view) noexcept { view_ = view; }
     // Note spacing of the realtime lane; 1 is the game's spacing at Base BPM.
     static constexpr double MinimumRealtimeZoom = .25;
     static constexpr double MaximumRealtimeZoom = 4;
@@ -46,6 +33,10 @@ struct EditorScoreState
             return "Division must be 1..1024.";
         return std::nullopt;
     }
+
+  private:
+    // Compose opens on the Realtime view.
+    ComposeView view_{ComposeView::Realtime};
 };
 
 // Modes can inspect the score and submit edits, but cannot access the worker,
