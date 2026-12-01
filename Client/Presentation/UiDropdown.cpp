@@ -117,24 +117,24 @@ void UiDropdownComponent::Detach() noexcept
 void UiDropdownComponent::OnRowPointer(const std::size_t index, const PointerEvent &event,
                                        std::vector<Action> &actions)
 {
-    if (event.type == PointerEventType::Enter)
+    if (event.Type() == PointerEventType::Enter)
         SetActive(index);
-    else if (event.type == PointerEventType::Wheel)
-        ScrollBy(-event.wheelDelta * rowHeight_);
-    else if (event.type == PointerEventType::Click)
+    else if (const auto delta = event.WheelDelta())
+        ScrollBy(-*delta * rowHeight_);
+    else if (event.Type() == PointerEventType::Click)
         Choose(index, actions, event.timestampTicks);
 }
 
 void UiDropdownComponent::OnListPointer(const PointerEvent &event)
 {
-    if (event.type == PointerEventType::Wheel)
-        ScrollBy(-event.wheelDelta * rowHeight_);
+    if (const auto delta = event.WheelDelta())
+        ScrollBy(-*delta * rowHeight_);
 }
 
 void UiDropdownComponent::OnOutsidePointer(const PointerEvent &event)
 {
     // A press or the wheel outside the list closes it without a choice.
-    const bool closing = event.type == PointerEventType::Press || event.type == PointerEventType::Wheel;
+    const bool closing = event.Type() == PointerEventType::Press || event.Type() == PointerEventType::Wheel;
     if (closing)
         Collapse();
 }
@@ -142,7 +142,7 @@ void UiDropdownComponent::OnOutsidePointer(const PointerEvent &event)
 void UiDropdownComponent::OnScrollbarPointer(const PointerEvent &event)
 {
     scrollbar_.FollowPointerEvent(event, [this, &event](const UiScrollbar::PointerResult &result) {
-        if (event.type == PointerEventType::Wheel)
+        if (event.Type() == PointerEventType::Wheel)
             ScrollBy(-result.wheel * rowHeight_);
         if (result.offset)
         {
