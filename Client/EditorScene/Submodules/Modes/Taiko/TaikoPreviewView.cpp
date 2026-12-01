@@ -12,7 +12,7 @@ using namespace PhantomCore;
 using namespace editor_ui;
 using namespace taiko_note_look;
 
-void TaikoPreviewView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IEditorContext &state, const TextCatalog &)
+void TaikoPreviewView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, const IEditorContext &state, const TextCatalog &)
 {
     const auto &document = state.Document();
     const auto &timeline = document.Timeline();
