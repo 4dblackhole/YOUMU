@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <string_view>
+#include <variant>
 
 using namespace PhantomCore;
 
@@ -59,22 +60,18 @@ void TaikoResultView::LoadAssets()
     creatorIcon_ = icon(L"Icons.pencil");
     chartBackground_ = {};
     chartBackgroundSize_ = {};
-    if (!context_.backgroundPath.empty())
+    if (context_.backgroundPath.empty())
+        return;
+    // A background that does not load leaves the result with the skin sky.
+    const auto registered = visuals_.TryRegisterImage(context_.backgroundPath);
+    const auto *const image = std::get_if<ImageHandle>(&registered);
+    if (image == nullptr)
+        return;
+    const auto size = visuals_.GetImageSize(*image);
+    if (*image && size.width > 0 && size.height > 0)
     {
-        try
-        {
-            const auto image = visuals_.RegisterImage(context_.backgroundPath);
-            const auto size = visuals_.GetImageSize(image);
-            if (image && size.width > 0 && size.height > 0)
-            {
-                chartBackground_ = image;
-                chartBackgroundSize_ = size;
-            }
-        }
-        catch (const std::exception &)
-        {
-            // The result remains available with the skin sky.
-        }
+        chartBackground_ = *image;
+        chartBackgroundSize_ = size;
     }
 }
 void TaikoResultView::Initialize(const EngineServices &services)
