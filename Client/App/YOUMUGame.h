@@ -6,6 +6,7 @@
 #include "GameFlow/ChartLoadJob.h"
 #include "Records/RecordWriter.h"
 #include "GameFlow/GameplayLaunchStore.h"
+#include "GameFlow/PlayResultSlot.h"
 #include "GameFlow/SongLibrary.h"
 #include "Texts/TextCatalog.h"
 #include "App/OptionSettings.h"
@@ -13,13 +14,11 @@
 #include "Diagnostics/LaunchDiagnostics.h"
 #include "Diagnostics/StressDriver.h"
 #include "YOUMUAssets.h"
-#include "Mode/Results/IPlayResult.h"
 #include "Presentation/PerformanceBand.h"
 #include "Presentation/UiFonts.h"
 #include "Presentation/VolumeOverlay.h"
 
 #include <cstdint>
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -46,7 +45,6 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     void OnClientShuttingDown() noexcept override;
 
   private:
-    std::unique_ptr<PhantomCore::GameScene> CreateResultScene();
     void RestoreSavedAudioDriver(PhantomCore::AudioSystem &audio);
     void SaveDraggedWindowPosition();
     void RecordDiagnostics(const PhantomCore::UpdateContext &context, bool measured);
@@ -82,9 +80,9 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     // The next play or editor launch. Lent to the Scenes, the retry a result Scene owns and the stress driver; the
     // Scenes are destroyed in Shutdown, before any member, and the stress driver is declared after it.
     GameplayLaunchStore launchStore_;
-    std::unique_ptr<IPlayResult> pendingResult_;
-    // The pending result came from a record (song select), so the result screen does not save it.
-    bool pendingResultRecorded_{};
+    // The result waiting for the next result Scene. The play Scene and game song select put their result here and
+    // the result Scene factory takes it; all of them are destroyed in Shutdown, before any member.
+    PlayResultSlot results_;
     TextCatalog texts_;
     OptionSettings optionSettings_;
     // The title and game song select share this one, so a song keeps playing and stays selected between them;

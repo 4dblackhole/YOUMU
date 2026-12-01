@@ -1065,7 +1065,8 @@ namespace
                                        [this]
                                        {
                                            ++resultCreations_;
-                                           resultData_ = pending_.get();
+                                           auto pending = pending_.Take();
+                                           resultData_ = pending.result.get();
                                            Check(resultData_ != nullptr, "Factory requires moved play data.");
                                            const auto played = launch_.Snapshot();
                                            ResultViewContext display{L"Retry fixture", L"Regression", true};
@@ -1073,7 +1074,7 @@ namespace
                                            display.backgroundOffsetX = played.backgroundOffsetX;
                                            display.backgroundOffsetY = played.backgroundOffsetY;
                                            return std::make_unique<ResultScene>(
-                                               std::move(pending_), ScreenVisuals(), texts_, skins_, fonts_, records_,
+                                               std::move(pending.result), ScreenVisuals(), texts_, skins_, fonts_, records_,
                                                std::move(display),
                                                std::make_unique<FixtureRetry>([this] { PrepareSession(); }));
                                        }),
@@ -1081,7 +1082,7 @@ namespace
             Check(scenes.RegisterScene<ReturnRoute>(std::string(LobbySceneId),
                                                     SceneRetention::KeepAlive),
                   "Register test return route.");
-            Check(resultCreations_ == 0 && !pending_, "Result construction must be deferred.");
+            Check(resultCreations_ == 0 && pending_.Empty(), "Result construction must be deferred.");
         }
         void OnClientUpdated(const UpdateContext &context) override
         {
@@ -1117,7 +1118,7 @@ namespace
                       summary.hpGauges.front().percent == 0,
                       "An automatic MISS must transfer its final HP and fail the clear gate.");
                 Check(!summary.IsCleared(), "An automatic MISS must transfer its final HP and fail the clear gate.");
-                Check(resultCreations_ == 1 && !pending_ && ScreenVisuals().CanvasCount() == 1,
+                Check(resultCreations_ == 1 && pending_.Empty() && ScreenVisuals().CanvasCount() == 1,
                       "The moved result must survive gameplay Scene/Canvas destruction.");
                 Check(!ScreenVisuals().FindCanvas(1),
                       "The moved result must survive gameplay Scene/Canvas destruction.");
@@ -1150,7 +1151,7 @@ namespace
             else if (Scenes().CurrentSceneId() == RhythmTestSceneId && retryRequested_ &&
                      !returnRequested_)
             {
-                Check(sessionCreations_ == 2 && resultCreations_ == 1 && !pending_,
+                Check(sessionCreations_ == 2 && resultCreations_ == 1 && pending_.Empty(),
                       "Retry must construct a fresh session and destroy the old Result Canvas.");
                 Check(!ScreenVisuals().FindCanvas(3),
                       "Retry must construct a fresh session and destroy the old Result Canvas.");
@@ -1204,7 +1205,7 @@ namespace
         // The record writer the Result Scene borrows, as the game client lends its own.
         RecordWriter records_;
         GameplayLaunchStore launch_;
-        std::unique_ptr<IPlayResult> pending_;
+        PlayResultSlot pending_;
         const IPlayResult *resultData_{};
         TextCatalog texts_{assets_};
     };

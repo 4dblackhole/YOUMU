@@ -65,9 +65,9 @@ RhythmTestScene::RhythmTestScene(GameplayLaunchStore &request,
                                  ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
                                  const UiFonts &fonts, const BuiltInAssets &assets, bool debug,
                                  TextCatalog &texts,
-                                 std::unique_ptr<IPlayResult> &pendingResult,
+                                 PlayResultSlot &results,
                                  OptionSettings *options)
-    : pendingResult_(pendingResult),
+    : results_(results),
       controller_(std::make_unique<GameplaySessionController>(
           WithSongsRoot(request.Snapshot(), assets), playback, skin, workers, debug,
           request.TakeValidatedSession())),
@@ -496,7 +496,7 @@ bool RhythmTestScene::RetireForStress(const UpdateContext &context)
 }
 void RhythmTestScene::ShowResult(SceneManager &scenes)
 {
-    pendingResult_ = controller_->TakeResult();
+    results_.PutPlayed(controller_->TakeResult());
     if (!scenes.ChangeScene(ResultSceneId))
         throw std::runtime_error("Failed to enter the Result Scene.");
 }

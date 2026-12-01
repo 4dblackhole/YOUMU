@@ -23,13 +23,13 @@ MusicSelectScene::MusicSelectScene(ScreenVisual2DManager &visuals,
                                    SongSelectPurpose purpose,
                                    TextCatalog &texts, OptionSettings &options, SkinSetSelection &skin,
                                    const UiFonts &fonts, const BuiltInAssets &assets,
-                                   RecordedResultHandler openRecordedResult)
+                                   PlayResultSlot *recordedResults)
     : launchRequest_(request), purpose_(purpose), options_(options), texts_(texts), assets_(assets), library_(library),
       selection_(library_.Selection()),
       view_(std::make_unique<MusicSelectView>(visuals, selection_, purpose, texts, options, skin, fonts,
                                               PlayRecordDatabasePath(assets.ExecutableDirectory()))),
       osuImport_(assets), patternLoader_(workers), editorLoader_(workers),
-      openRecordedResult_(std::move(openRecordedResult))
+      recordedResults_(recordedResults)
 {
 }
 MusicSelectScene::~MusicSelectScene() = default;
@@ -441,7 +441,7 @@ void MusicSelectScene::OpenRecord()
 {
     auto record = view_->TakeOpenedRecord();
     // One record at a time, and not while a play or the editor is starting.
-    if (!record || !openRecordedResult_ || LaunchBusy())
+    if (!record || recordedResults_ == nullptr || LaunchBusy())
         return;
     std::string patternName;
     pendingRecordLaunch_ = SelectedLaunchRequest(&patternName);
@@ -480,7 +480,7 @@ bool MusicSelectScene::PollRecordOpen(SceneManager &scenes)
         return false;
     // Retry plays the selected pattern, like Retry after a play.
     launchRequest_.Set(std::move(*request));
-    openRecordedResult_(std::move(result));
+    recordedResults_->PutRecorded(std::move(result));
     if (!scenes.ChangeScene(ResultSceneId))
         throw std::runtime_error("Failed to open the record's result.");
     return true;

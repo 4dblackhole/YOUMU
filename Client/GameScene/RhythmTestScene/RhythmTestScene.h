@@ -4,6 +4,7 @@
 #include "App/SkinSetSelection.h"
 #include "Presentation/UiFonts.h"
 #include "GameFlow/GameplayLaunchStore.h"
+#include "GameFlow/PlayResultSlot.h"
 #include "Texts/TextCatalog.h"
 #include "Mode/Results/IPlayResult.h"
 #include "Presentation/UiErrorLine.h"
@@ -35,7 +36,9 @@ class RhythmTestScene final : public PhantomCore::GameScene
                              const BuiltInAssets &assets,
                              bool debugMode,
                              TextCatalog &texts,
-                             std::unique_ptr<IPlayResult> &pendingResult,
+                             // Where the finished play's result goes for the result screen: the game client's, which
+                             // outlives every Scene.
+                             PlayResultSlot &results,
                              // Where the loading screen saves a changed background brightness; tests may omit it.
                              OptionSettings *options = nullptr);
 
@@ -79,7 +82,7 @@ class RhythmTestScene final : public PhantomCore::GameScene
     // Follows volume changes saved while playing (Alt+wheel); the attempt started with the launch request's.
     void FollowSavedVolumes();
     void ReleasePreparedImages() noexcept;
-    std::unique_ptr<IPlayResult> &pendingResult_;
+    PlayResultSlot &results_; // The game client's (see the constructor).
     std::vector<std::unique_ptr<IHpGauge>> hpGauges_;
     std::unique_ptr<GameplaySessionController> controller_;
     std::unique_ptr<GameplayPresenter> view_;
