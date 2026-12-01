@@ -217,9 +217,10 @@ void PlayOptionsPanel::SynchronizeText()
 {
     for (std::size_t i = 0; i < inputs_.size(); ++i)
     {
-        std::wstring text;
-        if (inputs_[i] && inputs_[i]->TakeText(text))
-            numbers_[i] = std::move(text);
+        if (!inputs_[i])
+            continue;
+        if (std::optional<std::wstring> text = inputs_[i]->TakeText())
+            numbers_[i] = std::move(*text);
     }
 }
 

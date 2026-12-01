@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 
 using namespace PhantomCore;
@@ -26,6 +27,11 @@ namespace
         if (microseconds <= static_cast<long double>(Time::min().count()))
             return Time::min();
         return Time{static_cast<Time::rep>(microseconds)};
+    }
+    // The voice an optional playback ID names; null when there is none or the manager let it go.
+    AudioVoice *FindVoice(AudioPlaybackManager &voices, const std::optional<AudioPlaybackId> id) noexcept
+    {
+        return id ? voices.FindVoice(*id) : nullptr;
     }
 } // namespace
 
@@ -72,7 +78,7 @@ std::optional<std::string> EditorPlayback::AdjustTrackRates(const double rate, c
     std::string error;
     for (auto &[path, track] : tracks_)
     {
-        auto *voice = voices_.FindVoice(track.voice);
+        auto *voice = FindVoice(voices_, track.voice);
         if (!voice || !voice->IsPlaying())
             continue;
         if (track.scheduledDspClock && *track.scheduledDspClock > mixedDspClock)
@@ -80,9 +86,9 @@ std::optional<std::string> EditorPlayback::AdjustTrackRates(const double rate, c
             const auto scheduled = *track.scheduledDspClock;
             // The queued hit has not sounded. Cancel and queue that same cue
             // again under the new clock mapping; never repeat an audible hit.
-            if (auto failed = Failure(voices_.Stop(track.voice, error), error))
+            if (auto failed = Failure(voices_.Stop(*track.voice, error), error))
                 return failed;
-            track.voice = 0;
+            track.voice.reset();
             track.scheduledDspClock.reset();
             // The mixer can advance during native control calls. Do not replay
             // a deadline already crossed by the time Stop completes.
@@ -127,7 +133,7 @@ std::optional<std::string> EditorPlayback::Retime(const double rate)
     const auto snapshot = audio_->CaptureClockSnapshot();
     const auto position = PositionAtDsp(*anchor_, snapshot.dspClock);
     std::string error;
-    auto *musicVoice = voices_.FindVoice(musicVoice_);
+    auto *musicVoice = FindVoice(voices_, musicVoice_);
     if (musicVoice && musicVoice->IsPlaying())
         if (auto failed = Failure(musicVoice->SetPitch(static_cast<float>(rate), error), error))
             return failed;
@@ -139,7 +145,7 @@ std::optional<std::string> EditorPlayback::Retime(const double rate)
     anchor_->dspClock = std::max(anchor_->dspClock, snapshot.dspClock);
     clock_.AnchorDspClock(Time{}, anchor_->dspClock, snapshot.sampleRate);
     if (musicVoice && musicVoice->IsPlaying() && position_ < Time{})
-        if (auto failed = Failure(musicVoice->SetDelay(DspClockAt(*anchor_, Time{}), 0, error), error))
+        if (auto failed = Failure(musicVoice->SetDelay(DspClockAt(*anchor_, Time{}), std::nullopt, error), error))
             return failed;
     // Retiming music precedes native Stop calls, which can let the mixer
     // cross a formerly queued hit's deadline while they execute. Whether a
@@ -150,12 +156,12 @@ std::optional<std::string> EditorPlayback::Retime(const double rate)
 void EditorPlayback::StopVoices() noexcept
 {
     voices_.StopAll();
-    musicVoice_ = 0;
+    musicVoice_.reset();
     anchor_.reset();
     primed_ = musicPositioned_ = false;
     for (auto &[path, track] : tracks_)
     {
-        track.voice = 0;
+        track.voice.reset();
         track.scheduledDspClock.reset();
     }
 }
@@ -182,15 +188,15 @@ void EditorPlayback::Pause() noexcept
 std::optional<std::string> EditorPlayback::PauseVoices()
 {
     std::string error;
-    if (auto *voice = voices_.FindVoice(musicVoice_); voice && voice->IsPlaying())
+    if (auto *voice = FindVoice(voices_, musicVoice_); voice && voice->IsPlaying())
         if (!voice->SetPaused(true, error) && voice->IsPlaying())
             return Failure(false, error);
     for (auto &[path, track] : tracks_)
     {
-        if (voices_.FindVoice(track.voice))
-            if (auto failed = Failure(voices_.Stop(track.voice, error), error))
+        if (FindVoice(voices_, track.voice))
+            if (auto failed = Failure(voices_.Stop(*track.voice, error), error))
                 return failed;
-        track.voice = 0;
+        track.voice.reset();
         track.scheduledDspClock.reset();
     }
     anchor_.reset();
@@ -264,13 +270,13 @@ std::optional<std::string> EditorPlayback::UpdateCues(const std::vector<AudioMar
 {
     for (auto &[path, track] : tracks_)
     {
-        if (voices_.FindVoice(track.voice))
+        if (FindVoice(voices_, track.voice))
         {
             std::string error;
-            if (auto failed = Failure(voices_.Stop(track.voice, error), error))
+            if (auto failed = Failure(voices_.Stop(*track.voice, error), error))
                 return failed;
         }
-        track.voice = 0;
+        track.voice.reset();
         track.scheduledDspClock.reset();
         track.times.clear();
     }
@@ -294,24 +300,25 @@ std::optional<std::string> EditorPlayback::UpdateCues(const std::vector<AudioMar
 std::optional<std::string> EditorPlayback::PrimeMusic()
 {
     std::string error;
-    const auto state = music_->LoadState(error);
+    const auto state = music_->Poll(error);
     if (state == AudioClipLoadState::Failed)
         return error;
     if (state != AudioClipLoadState::Ready && state != AudioClipLoadState::Playing)
         return std::nullopt;
-    std::uint64_t duration = 0;
-    if (auto failed = Failure(music_->GetDurationMicroseconds(duration, error), error))
+    const std::optional<std::uint64_t> sourceDuration = music_->GetDurationMicroseconds(error);
+    if (auto failed = Failure(sourceDuration.has_value(), error))
         return failed;
+    const std::uint64_t duration = *sourceDuration;
     if (duration == 0 || duration > static_cast<std::uint64_t>(Time::max().count()))
         return std::string("The music duration is outside the editor time range.");
     musicDuration_ = Time{static_cast<Time::rep>(duration)};
     if (position_ < *musicDuration_)
     {
-        auto *voice = voices_.FindVoice(musicVoice_);
+        auto *voice = FindVoice(voices_, musicVoice_);
         if (!voice || !voice->IsPlaying())
         {
             if (voice)
-                if (auto failed = Failure(voices_.Stop(musicVoice_, error), error))
+                if (auto failed = Failure(voices_.Stop(*musicVoice_, error), error))
                     return failed;
             AudioPlaybackSettings settings;
             settings.volume = musicVolume_;
@@ -319,7 +326,7 @@ std::optional<std::string> EditorPlayback::PrimeMusic()
             settings.startPaused = true;
             settings.startPositionMicroseconds = static_cast<std::uint64_t>(std::max(position_, Time{}).count());
             musicVoice_ = voices_.Play(music_, settings, nullptr, error);
-            if (auto failed = Failure(musicVoice_ != 0, error))
+            if (auto failed = Failure(musicVoice_.has_value(), error))
                 return failed;
             musicPositioned_ = true;
         }
@@ -331,7 +338,7 @@ std::optional<std::string> EditorPlayback::PrimeMusic()
 std::variant<bool, std::string> EditorPlayback::BeginPreparedPlayback()
 {
     std::string error;
-    const auto state = music_->LoadState(error);
+    const auto state = music_->Poll(error);
     if (state == AudioClipLoadState::Failed)
         return error;
     if (state != AudioClipLoadState::Ready && state != AudioClipLoadState::Playing)
@@ -346,12 +353,12 @@ std::variant<bool, std::string> EditorPlayback::BeginPreparedPlayback()
             settings.pitch = static_cast<float>(rate_);
             settings.startPaused = true;
             settings.startPositionMicroseconds = static_cast<std::uint64_t>(std::max(position_, Time{}).count());
-            if (auto failed = Failure(voices_.Restart(musicVoice_, settings, nullptr, error), error))
+            if (auto failed = Failure(voices_.Restart(*musicVoice_, settings, nullptr, error), error))
                 return *failed;
             musicPositioned_ = true;
             return false; // Anchor on a later poll, after the requested seek.
         }
-        auto *voice = voices_.FindVoice(musicVoice_);
+        auto *voice = FindVoice(voices_, musicVoice_);
         if (!voice)
             return std::string("The prepared music voice has stopped.");
         const auto prepared = voice->PreparationState(error);
@@ -370,12 +377,13 @@ std::variant<bool, std::string> EditorPlayback::BeginPreparedPlayback()
     clock_.AnchorDspClock(Time{}, anchor.dspClock, snapshot.sampleRate);
     if (hasMusic)
     {
-        auto *voice = voices_.FindVoice(musicVoice_);
+        auto *voice = FindVoice(voices_, musicVoice_);
         if (!voice)
             return std::string("The prepared music voice has stopped.");
         if (auto failed = Failure(voice->SetPitch(static_cast<float>(rate_), error), error))
             return *failed;
-        if (auto failed = Failure(voice->SetDelay(DspClockAt(anchor, std::max(position_, Time{})), 0, error), error))
+        if (auto failed =
+                Failure(voice->SetDelay(DspClockAt(anchor, std::max(position_, Time{})), std::nullopt, error), error))
             return *failed;
         if (auto failed = Failure(voice->SetPaused(false, error), error))
             return *failed;
@@ -411,15 +419,15 @@ std::optional<std::string> EditorPlayback::ScheduleHitSounds()
         settings.pitch = static_cast<float>(rate_);
         settings.startDspClock = DspClockAt(*anchor_, time);
         std::string error;
-        if (voices_.FindVoice(track.voice))
+        if (FindVoice(voices_, track.voice))
         {
-            if (auto failed = Failure(voices_.Restart(track.voice, settings, nullptr, error), error))
+            if (auto failed = Failure(voices_.Restart(*track.voice, settings, nullptr, error), error))
                 return failed;
         }
         else
         {
             track.voice = voices_.Play(track.clip, settings, nullptr, error);
-            if (auto failed = Failure(track.voice != 0, error))
+            if (auto failed = Failure(track.voice.has_value(), error))
                 return failed;
         }
         track.scheduledDspClock = settings.startDspClock;

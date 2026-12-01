@@ -36,10 +36,10 @@ void MusicSelectView::SetSearchFocus(bool focused, bool selectAll)
 void MusicSelectView::SynchronizeSearchText()
 {
     if (!searchInput_) return;
-    std::wstring text;
-    if (searchInput_->TakeText(text) && text != selection_.searchText_)
+    std::optional<std::wstring> text = searchInput_->TakeText();
+    if (text && *text != selection_.searchText_)
     {
-        selection_.searchText_ = std::move(text);
+        selection_.searchText_ = std::move(*text);
         RebuildVisibleSongs();
     }
     searchFocused_ = searchInput_->HasFocus();
