@@ -229,26 +229,18 @@ void TaikoResultCollector::Consume(const NoteProcessResult &result, bool keyPres
 {
     if (!result_)
         return;
-    std::unordered_map<NoteId, const NoteAccuracy *> completions;
-    if (result.finalizedAccuracies.size() > 1)
-    {
-        completions.reserve(result.finalizedAccuracies.size());
-        for (const auto &accuracy : result.finalizedAccuracies)
-            completions.emplace(accuracy.noteId, &accuracy);
-    }
+    const auto &finalized = result.finalizedAccuracies;
     for (const auto &event : result.events)
     {
         ConsumeEvent(event, keyPressed);
         // Complete in event order: one update can finish earlier notes before
         // rejecting a later input. A late POOR must remain a combo break.
-        if (event.type == NoteEventType::Completed || event.type == NoteEventType::Missed)
-        {
-            if (result.finalizedAccuracies.size() == 1 &&
-                result.finalizedAccuracies.front().noteId == event.noteId)
-                FinalizeNote(result.finalizedAccuracies.front());
-            else if (const auto accuracy = completions.find(event.noteId); accuracy != completions.end())
-                FinalizeNote(*accuracy->second);
-        }
+        // One update finishes only a few notes, so the first accuracy with the note's ID is found by a linear search.
+        if (event.type != NoteEventType::Completed && event.type != NoteEventType::Missed)
+            continue;
+        if (const auto accuracy = std::ranges::find(finalized, event.noteId, &NoteAccuracy::noteId);
+            accuracy != finalized.end())
+            FinalizeNote(*accuracy);
     }
     for (const auto &accuracy : result.finalizedAccuracies)
         FinalizeNote(accuracy);
