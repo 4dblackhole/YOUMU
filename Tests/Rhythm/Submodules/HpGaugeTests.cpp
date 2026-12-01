@@ -72,7 +72,7 @@ namespace tests
         ChartEditor editor(legacy.document);
         auto changed = editor.Pattern();
         changed.hpLevel = 17.25;
-        editor.Replace(changed, {});
+        RequireEdit(editor.Replace(changed, {}));
         editor.Undo();
         Require(editor.Pattern().hpLevel == HpLevel{9}, "Metadata undo must restore HP.");
         editor.Redo();

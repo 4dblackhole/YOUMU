@@ -12,8 +12,8 @@ namespace tests
             pattern.name = "Before";
             ChartEditor document(pattern);
             pattern.name = "After";
-            document.Replace(pattern, document.Effects());
-            document.Save();
+            RequireEdit(document.Replace(pattern, document.Effects()));
+            RequireSaved(document.Save());
             const auto savedText = ChartEditor::WritePattern(document.Pattern());
             document.Undo();
             Require(document.Dirty() && document.Pattern().name == "Before" &&
@@ -29,13 +29,13 @@ namespace tests
         void CheckReplacingAddNote()
         {
             ChartEditor document(PatternDocument{});
-            document.AddNote({0, {}}, 1);
-            document.AddNote({1, {}}, 11, MusicalPosition{2, {}});
+            RequireEdit(document.AddNote({0, {}}, 1));
+            RequireEdit(document.AddNote({1, {}}, 11, MusicalPosition{2, {}}));
             const auto don = document.Notes().front().note.sourceOrder;
             const auto roll = document.FindNote(don + 1);
             Require(roll && roll->tail.has_value(), "The roll fixture must have both endpoints.");
             const std::array replaced{don, roll->tail->note.sourceOrder};
-            document.AddNote({0, {}}, 12, MusicalPosition{1, {1, 2}}, {}, replaced);
+            RequireEdit(document.AddNote({0, {}}, 12, MusicalPosition{1, {1, 2}}, {}, replaced));
             const auto &notes = document.Notes();
             const bool replacedAll = !document.FindNote(don) && !document.FindNote(roll->head.note.sourceOrder);
             Require(replacedAll && notes.size() == 2 && notes.front().note.keyType == 12,
@@ -53,7 +53,7 @@ namespace tests
             bool rejected = false;
             try
             {
-                document.AddNote({3, {}}, 1, {}, {}, stale);
+                RequireEdit(document.AddNote({3, {}}, 1, {}, {}, stale));
             }
             catch (const std::out_of_range &)
             {
@@ -69,7 +69,7 @@ namespace tests
             CheckReplacingAddNote();
             ChartEditor bounded(PatternDocument{});
             for (int i = 0; i < 40; ++i)
-                bounded.AddNote({0, {i, 64}}, 1);
+                RequireEdit(bounded.AddNote({0, {i, 64}}, 1));
             for (int i = 0; i < 32; ++i)
                 bounded.Undo();
             Require(!bounded.CanUndo() && bounded.CanRedo() && bounded.Notes().size() == 8,
@@ -79,32 +79,32 @@ namespace tests
             Require(!bounded.CanRedo() && bounded.Notes().size() == 40, "Redo must restore all retained actions.");
 
             ChartEditor notes(PatternDocument{});
-            notes.AddNote({0, {1, 4}}, 1);
+            RequireEdit(notes.AddNote({0, {1, 4}}, 1));
             const auto id = notes.Notes().front().note.sourceOrder;
             notes.Undo();
             Require(!notes.Dirty() && notes.Notes().empty(), "Undo to the initial state restores clean status.");
             notes.Redo();
             auto changed = notes.Pattern();
             changed.notes.front().keyType = 2;
-            notes.Replace(changed, {});
+            RequireEdit(notes.Replace(changed, {}));
             notes.Undo();
             Require(notes.Notes().front().note.keyType == 1 && notes.FindNote(id).has_value(),
                     "Overwrite undo must restore the original Don and stable ID, not erase its slot.");
             notes.Redo();
             Require(notes.Notes().front().note.keyType == 2, "Overwrite redo must restore Kat.");
             notes.Undo();
-            notes.AddNote({0, {1, 2}}, 2);
+            RequireEdit(notes.AddNote({0, {1, 2}}, 2));
             Require(!notes.CanRedo(), "A new edit after Undo must clear the abandoned redo branch.");
 
             auto timing = notes.Timing();
             timing.push_back({{}, TimingDirectiveType::Bpm, 240});
-            notes.ReplaceTiming(timing);
+            RequireEdit(notes.ReplaceTiming(timing));
             EffectDocument effects;
             EffectCommand speed;
             speed.type = EffectCommandType::NoteSpeed;
             speed.beginValue = speed.endValue = 2;
             effects.commands.push_back(speed);
-            notes.ReplaceEffects(effects);
+            RequireEdit(notes.ReplaceEffects(effects));
             const auto compiled = notes.Notes().front().timing;
             notes.Undo();
             Require(notes.Notes().front().scrollMultiplier == 1 && notes.Notes().front().timing == compiled,
@@ -115,7 +115,7 @@ namespace tests
             bool failed = false;
             try
             {
-                notes.ReplaceTiming({{{}, TimingDirectiveType::Bpm, -1}});
+                RequireEdit(notes.ReplaceTiming({{{}, TimingDirectiveType::Bpm, -1}}));
             }
             catch (const std::invalid_argument &)
             {
@@ -129,13 +129,13 @@ namespace tests
                     "Timing/effects redo must recompile the original values.");
 
             ChartEditor longNotes(PatternDocument{});
-            longNotes.AddNote({0, {}}, 11, MusicalPosition{1, {}});
+            RequireEdit(longNotes.AddNote({0, {}}, 11, MusicalPosition{1, {}}));
             const auto head = longNotes.Notes().front().note.sourceOrder;
             longNotes.DeleteNote(head);
             longNotes.Undo();
             const auto restored = longNotes.FindNote(head);
             Require(restored && restored->tail.has_value() &&
-                        longNotes.NotesInTimeRange(RhythmTime{500'000}, RhythmTime{600'000}).size() ==
+                        NotesInTimeRange(longNotes, RhythmTime{500'000}, RhythmTime{600'000}).size() ==
                             2,
                     "Long-note undo must restore both endpoints and interval indices.");
             longNotes.Undo();
@@ -148,9 +148,9 @@ namespace tests
             PatternDocument pattern;
             pattern.sourcePath = saved.Path() / "history.ymp";
             ChartEditor document(pattern);
-            document.AddNote({0, {}}, 1);
-            document.Save();
-            document.AddNote({0, {1, 4}}, 2);
+            RequireEdit(document.AddNote({0, {}}, 1));
+            RequireSaved(document.Save());
+            RequireEdit(document.AddNote({0, {1, 4}}, 2));
             document.Undo();
             Require(!document.Dirty(), "Undo must recognize the most recently saved state.");
             document.Redo();
@@ -184,7 +184,7 @@ namespace tests
                 try
                 {
                     pattern.judgementLevel = level;
-                    document.Replace(pattern, {});
+                    RequireEdit(document.Replace(pattern, {}));
                 }
                 catch (const std::invalid_argument &)
                 {
@@ -194,7 +194,7 @@ namespace tests
                         "Invalid JudgeLevel edits must preserve the complete document.");
             }
             pattern.judgementLevel = 50.25;
-            document.Replace(pattern, {});
+            RequireEdit(document.Replace(pattern, {}));
             Require(document.Pattern().judgementLevel == 50.25 && document.Pattern().judgementLevel.Format() == "50.25",
                     "Fractional JudgeLevel must be editable.");
         }
@@ -212,13 +212,13 @@ namespace tests
             head.keyType = 17;
             head.position = {1, {1, 4}};
             head.extraData = {"Action=Kat", "TickDivision=64", "Custom=keep"};
-            document.UpdateNote(11, head, MusicalPosition{1, {3, 4}});
+            RequireEdit(document.UpdateNote(11, head, MusicalPosition{1, {3, 4}}));
             selected = document.FindNote(10);
             Require(selected->head.note.sourceOrder == 10 && selected->tail->note.sourceOrder == 11 &&
                     selected->tail->note.keyType == 17,
                     "Property edits must preserve IDs/unrelated notes and update both endpoints and range indices.");
-            Require(document.FindNote(12)->head.note.position.measure == 2 && document.NotesInMeasures(0, 1).empty() &&
-                    document.NotesInMeasures(1, 2).size() == 2,
+            Require(document.FindNote(12)->head.note.position.measure == 2 && NotesInMeasures(document, 0, 1).empty() &&
+                    NotesInMeasures(document, 1, 2).size() == 2,
                     "Property edits must preserve IDs/unrelated notes and update both endpoints and range indices.");
             const auto revision = document.Revision();
             auto invalid = selected->head.note;
@@ -226,7 +226,7 @@ namespace tests
             bool rejected = false;
             try
             {
-                document.UpdateNote(10, invalid, selected->tail->note.position);
+                RequireEdit(document.UpdateNote(10, invalid, selected->tail->note.position));
             }
             catch (const std::invalid_argument &)
             {
@@ -237,7 +237,7 @@ namespace tests
             rejected = false;
             try
             {
-                document.UpdateNote(10, selected->head.note, selected->head.note.position);
+                RequireEdit(document.UpdateNote(10, selected->head.note, selected->head.note.position));
             }
             catch (const std::invalid_argument &)
             {
@@ -249,11 +249,11 @@ namespace tests
             Require(reparsed.Succeeded() && reparsed.document.notes[0].extraData == head.extraData,
                     "Updated note options must survive serialization.");
             head.keyType = 2;
-            document.UpdateNote(10, head, {});
+            RequireEdit(document.UpdateNote(10, head, {}));
             Require(!document.FindNote(11) && !document.FindNote(10)->tail && document.FindNote(12),
                     "Converting a long note to a tap must remove only its tail.");
             head.keyType = 11;
-            document.UpdateNote(10, head, MusicalPosition{1, {3, 4}});
+            RequireEdit(document.UpdateNote(10, head, MusicalPosition{1, {3, 4}}));
             Require(document.FindNote(10)->tail->note.sourceOrder > 12,
                     "Converting a tap back to a long note must not reuse the old tail ID.");
         }
@@ -264,29 +264,29 @@ namespace tests
             source.notes = {{{0, {}}, 11, 1, {}, {}, {}, 90}, {{10, {}}, 11, 2, {}, {}, {}, 2}};
             ChartEditor indexed(source);
             Require(
-                indexed.NotesInMeasures(4, 5).size() == 2 &&
-                    indexed.NotesInTimeRange(RhythmTime{8'000'000}, RhythmTime{9'000'000}).size() == 2,
+                NotesInMeasures(indexed, 4, 5).size() == 2 &&
+                    NotesInTimeRange(indexed, RhythmTime{8'000'000}, RhythmTime{9'000'000}).size() == 2,
                 "Viewport queries must retain long notes whose endpoints both lie outside, regardless of ID order.");
-            indexed.AddNote({5, {1, 4}}, 1);
-            const auto addedId = indexed.NotesInMeasures(5, 6)[1].note.sourceOrder;
+            RequireEdit(indexed.AddNote({5, {1, 4}}, 1));
+            const auto addedId = NotesInMeasures(indexed, 5, 6)[1]->note.sourceOrder;
             indexed.DeleteNote(addedId);
-            indexed.Replace(indexed.Pattern(), indexed.Effects());
-            indexed.AddNote({5, {1, 4}}, 2);
+            RequireEdit(indexed.Replace(indexed.Pattern(), indexed.Effects()));
+            RequireEdit(indexed.AddNote({5, {1, 4}}, 2));
             Require(indexed.Pattern().notes[1].sourceOrder > addedId,
                     "Deleting and recompiling must not reuse IDs of removed notes.");
             const auto audioRevision = indexed.AudioSourceRevision();
-            const auto oldTime = indexed.NotesInMeasures(5, 6)[1].timing;
+            const auto oldTime = NotesInMeasures(indexed, 5, 6)[1]->timing;
             auto changed = indexed.Pattern();
             changed.timing.push_back({{1, {}}, TimingDirectiveType::Bpm, 240});
             changed.timing.push_back({{2, {}}, TimingDirectiveType::DelayMilliseconds, -100});
-            indexed.Replace(changed, indexed.Effects());
-            Require(indexed.NotesInMeasures(5, 6)[1].timing < oldTime && indexed.AudioSourceRevision() == audioRevision,
+            RequireEdit(indexed.Replace(changed, indexed.Effects()));
+            Require(NotesInMeasures(indexed, 5, 6)[1]->timing < oldTime && indexed.AudioSourceRevision() == audioRevision,
                     "BPM/delay edits must update time indices without invalidating unchanged audio sources.");
             const auto revisionBeforeFailure = indexed.Revision();
             bool rejectedEnd = false;
             try
             {
-                indexed.AddNote({1, {}}, 11, MusicalPosition{-1, {}});
+                RequireEdit(indexed.AddNote({1, {}}, 11, MusicalPosition{-1, {}}));
             }
             catch (const std::invalid_argument &)
             {
@@ -300,7 +300,7 @@ namespace tests
             changed = indexed.Pattern();
             auto soundEffects = indexed.Effects();
             soundEffects.hitSounds.emplace("custom", "custom.wav");
-            indexed.Replace(changed, soundEffects);
+            RequireEdit(indexed.Replace(changed, soundEffects));
             Require(indexed.AudioSourceRevision() == audioRevision + 1,
                     "Changing a sound source must invalidate audio file resolution.");
             EffectDocument effects;
@@ -308,9 +308,9 @@ namespace tests
             speed.type = EffectCommandType::NoteSpeed;
             speed.beginValue = speed.endValue = .5;
             effects.commands.push_back(speed);
-            indexed.Replace(indexed.Pattern(), effects);
+            RequireEdit(indexed.Replace(indexed.Pattern(), effects));
             auto copied = indexed;
-            indexed.Replace(indexed.Pattern(), {});
+            RequireEdit(indexed.Replace(indexed.Pattern(), {}));
             Require(copied.EffectValueAt(EffectCommandType::NoteSpeed, {3, {}}) == .5,
                     "Copied event trees must own independent effect lookup pointers.");
         }
@@ -324,19 +324,19 @@ namespace tests
         p.makers = {"테스트"};
         p.tags = {"editor"};
         ChartEditor editor(p);
-        editor.AddNote({0, {1, 4}}, 1);
-        editor.AddNote({0, {3, 4}}, 11, MusicalPosition{1, {3, 4}}, {"8"});
-        editor.SetMeasureLength(0, {2, 4});
+        RequireEdit(editor.AddNote({0, {1, 4}}, 1));
+        RequireEdit(editor.AddNote({0, {3, 4}}, 11, MusicalPosition{1, {3, 4}}, {"8"}));
+        RequireEdit(editor.SetMeasureLength(0, {2, 4}));
         Require(editor.Pattern().notes[0].position == MusicalPosition{0, {1, 4}} &&
                     editor.Pattern().notes[1].position == MusicalPosition{1, {1, 4}},
                 "Only overflowing note positions must carry into later measures with exact "
                 "remainders.");
         ChartEditor collapsed(p);
-        collapsed.AddNote({0, {3, 4}}, 11, MusicalPosition{1, {1, 4}});
+        RequireEdit(collapsed.AddNote({0, {3, 4}}, 11, MusicalPosition{1, {1, 4}}));
         bool rejected = false;
         try
         {
-            collapsed.SetMeasureLength(0, {2, 4});
+            RequireEdit(collapsed.SetMeasureLength(0, {2, 4}));
         }
         catch (const std::invalid_argument &)
         {
@@ -393,9 +393,9 @@ namespace tests
         speed.endPosition = MusicalPosition{1, {0, 1}};
         effects.commands.push_back(speed);
         effects.hitSoundChanges.push_back({{1, {1, 4}}, "1", 2});
-        editor.Replace(pattern, effects);
+        RequireEdit(editor.Replace(pattern, effects));
         const auto revision = editor.Revision();
-        editor.Replace(pattern, effects);
+        RequireEdit(editor.Replace(pattern, effects));
         Require(editor.Revision() == revision + 1, "Edits must invalidate dependent editor caches exactly once.");
         Require(std::abs(editor.Notes()[0].scrollMultiplier - (5.0 / 3.0)) < 1e-9,
                 "Separate speed must interpolate by compiled elapsed time across a "
@@ -410,7 +410,7 @@ namespace tests
         bool invalidRejected = false;
         try
         {
-            editor.Replace(pattern, invalidEffects);
+            RequireEdit(editor.Replace(pattern, invalidEffects));
         }
         catch (const std::invalid_argument &)
         {
@@ -432,8 +432,8 @@ namespace tests
 
         TemporaryDirectory directory("youmu-editor");
         pattern.sourcePath = directory.Path() / "edited.ymp";
-        editor.Replace(pattern, effects);
-        editor.Save();
+        RequireEdit(editor.Replace(pattern, effects));
+        RequireSaved(editor.Save());
         auto yme = pattern.sourcePath;
         yme.replace_extension(".yme");
         Require(std::filesystem::exists(yme) && !editor.Dirty(),
@@ -447,7 +447,7 @@ namespace tests
                 MusicalTimeline(parsed.document).CompileNotes(parsed.document)[0].timing == editor.Notes()[0].timing,
                 "Saving must preserve Unicode metadata, hit sound table and exact compiled note "
                 "timing.");
-        editor.Save();
+        RequireSaved(editor.Save());
         auto backup = pattern.sourcePath;
         backup += L".editor.bak";
         Require(!std::filesystem::exists(backup), "Successful save must clean its own backup.");

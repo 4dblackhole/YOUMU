@@ -21,12 +21,12 @@ namespace
         return key;
     }
 
-    void RequireInside(const std::filesystem::path &path, const std::filesystem::path &songsRoot)
+    constexpr const char *OutsideSongs = "The files to delete are not inside the Songs folder.";
+    [[nodiscard]] bool IsInside(const std::filesystem::path &path, const std::filesystem::path &songsRoot)
     {
         const auto root = Key(songsRoot), key = Key(path);
         const bool inside = key.size() > root.size() + 1 && key.starts_with(root + L"/");
-        if (path.empty() || songsRoot.empty() || !inside)
-            throw std::invalid_argument("The files to delete are not inside the Songs folder.");
+        return !path.empty() && !songsRoot.empty() && inside;
     }
 
     // The chart set folder replaces its files when nothing else is in it.
@@ -37,7 +37,7 @@ namespace
         for (const auto &path : deletion.paths)
             deleted.insert(Key(path));
         std::error_code error;
-        std::filesystem::directory_iterator entries(folder, error);
+        const std::filesystem::directory_iterator entries(folder, error);
         if (error)
             return;
         for (const auto &entry : entries)
@@ -47,11 +47,11 @@ namespace
     }
 } // namespace
 
-SongDeletion PlanDifficultyDeletion(const SongCatalogEntry &song, const std::size_t pattern,
-                                    const std::filesystem::path &songsRoot)
+std::variant<SongDeletion, std::string> PlanDifficultyDeletion(const SongCatalogEntry &song, const std::size_t pattern,
+                                                               const std::filesystem::path &songsRoot)
 {
     if (pattern >= song.patterns.size())
-        throw std::invalid_argument("The difficulty to delete does not exist.");
+        return "The difficulty to delete does not exist.";
     const auto &chosen = song.patterns[pattern];
     SongDeletion deletion;
     deletion.paths.push_back(chosen.patternPath);
@@ -67,17 +67,21 @@ SongDeletion PlanDifficultyDeletion(const SongCatalogEntry &song, const std::siz
             deletion.paths.push_back(*chosen.effectPath);
     }
     for (const auto &path : deletion.paths)
-        RequireInside(path, songsRoot);
+        if (!IsInside(path, songsRoot))
+            return OutsideSongs;
     FoldIntoChartSet(deletion);
-    RequireInside(deletion.paths.front(), songsRoot);
+    if (!IsInside(deletion.paths.front(), songsRoot))
+        return OutsideSongs;
     return deletion;
 }
 
-SongDeletion PlanSongDeletion(const SongCatalogEntry &song, const std::filesystem::path &songsRoot)
+std::variant<SongDeletion, std::string> PlanSongDeletion(const SongCatalogEntry &song,
+                                                         const std::filesystem::path &songsRoot)
 {
     const auto folder = SongLayout::SongFolderOfMusic(song.metadataPath);
-    RequireInside(folder, songsRoot);
-    return {{folder}, true};
+    if (!IsInside(folder, songsRoot))
+        return OutsideSongs;
+    return SongDeletion{{folder}, true};
 }
 
 std::wstring DeletionListing(const SongDeletion &deletion, const std::filesystem::path &songsRoot)
@@ -98,10 +102,10 @@ std::wstring DeletionListing(const SongDeletion &deletion, const std::filesystem
     return listing;
 }
 
-void RecyclePaths(const std::vector<std::filesystem::path> &paths)
+std::optional<std::string> TryRecyclePaths(const std::vector<std::filesystem::path> &paths)
 {
     if (paths.empty())
-        return;
+        return std::nullopt;
     // SHFileOperation takes the paths as one list ending in an empty string.
     std::wstring list;
     for (const auto &path : paths)
@@ -117,15 +121,29 @@ void RecyclePaths(const std::vector<std::filesystem::path> &paths)
     operation.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING;
     const int result = SHFileOperationW(&operation);
     if (operation.fAnyOperationsAborted)
-        throw std::runtime_error("Deleting was cancelled; some files may be left.");
+        return "Deleting was cancelled; some files may be left.";
     if (result != 0)
-        throw std::runtime_error("Could not move the files to the Recycle Bin (error " + std::to_string(result) + ").");
+        return "Could not move the files to the Recycle Bin (error " + std::to_string(result) + ").";
+    return std::nullopt;
 }
 
-void OpenFolderInExplorer(const std::filesystem::path &folder)
+std::optional<std::string> TryOpenFolderInExplorer(const std::filesystem::path &folder)
 {
     const auto result = reinterpret_cast<INT_PTR>(
         ShellExecuteW(GetActiveWindow(), L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
     if (result <= 32)
-        throw std::runtime_error("Could not open the folder (ShellExecute error " + std::to_string(result) + ").");
+        return "Could not open the folder (ShellExecute error " + std::to_string(result) + ").";
+    return std::nullopt;
+}
+
+void RecyclePaths(const std::vector<std::filesystem::path> &paths)
+{
+    if (auto problem = TryRecyclePaths(paths))
+        throw std::runtime_error(*problem);
+}
+
+void OpenFolderInExplorer(const std::filesystem::path &folder)
+{
+    if (auto problem = TryOpenFolderInExplorer(folder))
+        throw std::runtime_error(*problem);
 }

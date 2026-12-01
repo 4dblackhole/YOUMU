@@ -1,7 +1,12 @@
 #pragma once
 #include "Parsing/ChartParser.h"
+#include <cerrno>
 #include <cmath>
+#include <cstdlib>
+#include <optional>
 #include <stdexcept>
+#include <string>
+#include <variant>
 
 inline std::string Fraction(Rational beat)
 {
@@ -29,6 +34,65 @@ inline std::int64_t Integer(const std::string &value)
         throw std::invalid_argument("Invalid integer.");
     return result;
 }
+// The text Number accepts, as a value instead of an exception: it parses with std::strtod as std::stod
+// does, and fails where Number throws (no number, out of range, trailing text, not finite). For drafts
+// read on every build, where a half-typed value is normal.
+[[nodiscard]] inline std::optional<double> TryNumber(const std::string &value) noexcept
+{
+    const char *const begin = value.c_str();
+    char *end = nullptr;
+    errno = 0;
+    const double result = std::strtod(begin, &end);
+    const bool converted = end != begin && errno != ERANGE;
+    if (!converted || static_cast<std::size_t>(end - begin) != value.size() || !std::isfinite(result))
+        return std::nullopt;
+    return result;
+}
+// The text Integer accepts, as a value: std::strtoll in base 10 as std::stoll, failing where Integer throws.
+[[nodiscard]] inline std::optional<std::int64_t> TryInteger(const std::string &value) noexcept
+{
+    const char *const begin = value.c_str();
+    char *end = nullptr;
+    errno = 0;
+    const long long result = std::strtoll(begin, &end, 10);
+    const bool converted = end != begin && errno != ERANGE;
+    if (!converted || static_cast<std::size_t>(end - begin) != value.size())
+        return std::nullopt;
+    return result;
+}
+// A value typed into a field, or the message the editor shows for the text. Typos are normal while
+// typing, so the commits parse with these instead of Number/Integer/Position, which throw the same message.
+template <class T> using Parsed = std::variant<T, std::string>;
+// Number's checks in its order, with std::stod's own words for text strtod cannot read or that is out of range.
+[[nodiscard]] inline Parsed<double> ParseNumber(const std::string &value)
+{
+    const char *const begin = value.c_str();
+    char *end = nullptr;
+    errno = 0;
+    const double result = std::strtod(begin, &end);
+    if (end == begin)
+        return std::string("invalid stod argument");
+    if (errno == ERANGE)
+        return std::string("stod argument out of range");
+    if (static_cast<std::size_t>(end - begin) != value.size() || !std::isfinite(result))
+        return std::string("Invalid number.");
+    return result;
+}
+// Integer's checks in its order, with std::stoll's own words.
+[[nodiscard]] inline Parsed<std::int64_t> ParseInteger(const std::string &value)
+{
+    const char *const begin = value.c_str();
+    char *end = nullptr;
+    errno = 0;
+    const long long result = std::strtoll(begin, &end, 10);
+    if (end == begin)
+        return std::string("invalid stoll argument");
+    if (errno == ERANGE)
+        return std::string("stoll argument out of range");
+    if (static_cast<std::size_t>(end - begin) != value.size())
+        return std::string("Invalid integer.");
+    return std::int64_t{result};
+}
 inline MusicalPosition Position(const std::string &measure, const std::string &fraction)
 {
     MusicalPosition result;
@@ -36,8 +100,4 @@ inline MusicalPosition Position(const std::string &measure, const std::string &f
     if (oneBased < 1 || !TryParseMusicalPosition(fraction, oneBased - 1, result))
         throw std::invalid_argument("Use a one-based measure and N/D without internal spaces.");
     return result;
-}
-inline JudgeLevel ParseJudgeLevel(const std::string &value)
-{
-    return JudgeLevel{Number(value)};
 }

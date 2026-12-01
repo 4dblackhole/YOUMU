@@ -16,7 +16,7 @@ class ResultScene final : public PhantomCore::GameScene
   public:
     // skin: the game client's selection, which outlives every Scene.
     ResultScene(std::unique_ptr<IPlayResult> result, PhantomCore::ScreenVisual2DManager &visuals,
-                TextCatalog &texts, const SkinSetSelection &skin, ResultViewContext context = {},
+                const TextCatalog &texts, const SkinSetSelection &skin, ResultViewContext context = {},
                 std::unique_ptr<IResultRetry> retry = {});
     ~ResultScene() override;
     void Initialize(const PhantomCore::EngineServices &services) override;
@@ -52,9 +52,9 @@ class ResultScene final : public PhantomCore::GameScene
     bool retrying_{};
     std::future<std::string> recordWrite_;
     PhantomCore::ScreenVisual2DManager &visuals_;
-    TextCatalog &texts_;
+    const TextCatalog &texts_;
     PhantomCore::ScreenCanvasHandle recordStatusCanvas_;
-    PhantomCore::Visual2DNode *recordStatus_{};
+    PhantomCore::Visual2DNode *recordStatus_{}; // recordStatusCanvas_'s; Shutdown forgets it before releasing it.
     std::filesystem::path recordPath_;
     std::string recordError_;
     // A failed save asks on the record status Canvas, above the result, until it is answered.

@@ -3,6 +3,11 @@
 
 [[nodiscard]] std::vector<ModeInputLayout> AvailableInputLayouts();
 [[nodiscard]] bool IsSupportedPlayGameMode(std::string_view id) noexcept;
+// The mode a chart names, or null when no installed mode has that id (a chart for a mode this build lacks).
+[[nodiscard]] std::unique_ptr<IPlayGameMode> TryCreatePlayGameMode(std::string_view id,
+                                                                   PlaySessionOptions options = {});
+// The same, throwing std::invalid_argument for an unknown id. Kept for PlaySessionLoader and
+// GameplaySessionFactory, which the owned-workers work is changing; they move to TryCreatePlayGameMode after it.
 [[nodiscard]] std::unique_ptr<IPlayGameMode> CreatePlayGameMode(std::string_view id,
                                                                 PlaySessionOptions options = {});
 

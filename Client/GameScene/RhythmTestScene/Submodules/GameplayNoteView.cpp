@@ -74,12 +74,11 @@ void GameplayNoteView::Attach(Visual2DCanvas &canvas, Visual2DNode &laneRoot)
     noteRoot_->SetZIndex(4);
 }
 
-void GameplayNoteView::Initialize(ScreenVisual2DManager &visuals, TextCatalog &texts, const PlaySession &session)
+void GameplayNoteView::Initialize(ScreenVisual2DManager &visuals, const PlaySession &session)
 {
     if (!laneRoot_)
         throw std::logic_error("Note visuals require a Lane root.");
     visuals_ = &visuals;
-    texts_ = &texts;
     session_ = &session;
     for (const auto file : NoteImageKeys)
         static_cast<void>(NoteImage(file));
@@ -87,7 +86,36 @@ void GameplayNoteView::Initialize(ScreenVisual2DManager &visuals, TextCatalog &t
     pixelsPerWholeNote_ = normalSize.width * 16.0F * SixteenthSpacingInHeadDiameters;
     for (const auto file : {L"note", L"bignote", L"Balloon", L"DengDeng"})
         largestHeadRadius_ = std::max(largestHeadRadius_, ScaledImageSize(visuals, NoteImage(file)).width * .5F);
+    ResolveNoteArt(visuals);
     visibility_.Bind(session.Gear());
+}
+
+void GameplayNoteView::ResolveNoteArt(const ScreenVisual2DManager &visuals)
+{
+    const auto sprite = [&](const std::wstring_view file)
+    {
+        const auto image = NoteImage(file);
+        return NoteSprite{image, ScaledImageSize(visuals, image)};
+    };
+    art_.note = sprite(L"note");
+    art_.noteOverlay = NoteImage(L"noteoverlay");
+    art_.bigNote = sprite(L"bignote");
+    art_.bigOverlay = NoteImage(L"bigcircleoverlay");
+    art_.body = sprite(L"LNBody");
+    art_.bodyOverlay = NoteImage(L"LNBodyOverlay");
+    art_.tail = sprite(L"LNTail");
+    art_.tailOverlay = NoteImage(L"LNTailOverlay");
+    art_.bigBody = sprite(L"BigLNBody");
+    art_.bigBodyOverlay = NoteImage(L"BigLNBodyOverlay");
+    art_.bigTail = sprite(L"BigLNTail");
+    art_.bigTailOverlay = NoteImage(L"BigLNTailOverlay");
+    art_.tick = sprite(L"TickMarker");
+    art_.buzzTick = sprite(L"BuzzTickDiamond");
+    art_.balloon = sprite(L"Balloon");
+    art_.dengDeng = sprite(L"DengDeng");
+    art_.balloonProcessing = sprite(L"BalloonProcessing");
+    art_.dengDengProcessing = sprite(L"DengDengProcessing");
+    art_.counter = sprite(L"Hud.HitCountBadge");
 }
 
 void GameplayNoteView::SetLaneLayout(const float laneWidth, const float judgementLocalY)
@@ -107,6 +135,7 @@ void GameplayNoteView::Shutdown() noexcept
     noteVisuals_.clear();
     visibility_.Reset();
     noteImages_.clear();
+    art_ = {};
     presentationGeneration_ = 0;
     presentedNoteIds_.clear();
     completionEffects_.clear();
@@ -118,7 +147,6 @@ void GameplayNoteView::Shutdown() noexcept
     laneRoot_ = nullptr;
     canvas_ = nullptr;
     session_ = nullptr;
-    texts_ = nullptr;
     visuals_ = nullptr;
 }
 
@@ -287,42 +315,6 @@ ImageHandle GameplayNoteView::NoteImage(std::wstring_view file)
 void GameplayNoteView::CreateNoteVisual(const INote &source)
 {
     const auto *note = &source;
-    auto &visuals = *visuals_;
-    const auto noteImage = NoteImage(L"note");
-    const auto noteOverlay = NoteImage(L"noteoverlay");
-    const auto bigNoteImage = NoteImage(L"bignote");
-    const auto bigOverlay = NoteImage(L"bigcircleoverlay");
-    const auto bodyImage = NoteImage(L"LNBody");
-    const auto bodyOverlayImage = NoteImage(L"LNBodyOverlay");
-    const auto tailImage = NoteImage(L"LNTail");
-    const auto tailOverlayImage = NoteImage(L"LNTailOverlay");
-    const auto bigBodyImage = NoteImage(L"BigLNBody");
-    const auto bigBodyOverlayImage = NoteImage(L"BigLNBodyOverlay");
-    const auto bigTailImage = NoteImage(L"BigLNTail");
-    const auto bigTailOverlayImage = NoteImage(L"BigLNTailOverlay");
-    const auto tickImage = NoteImage(L"TickMarker");
-    const auto buzzTickImage = NoteImage(L"BuzzTickDiamond");
-    const auto balloonImage = NoteImage(L"Balloon");
-    const auto dengDengImage = NoteImage(L"DengDeng");
-    const auto balloonProcessingImage = NoteImage(L"BalloonProcessing");
-    const auto dengDengProcessingImage = NoteImage(L"DengDengProcessing");
-    const auto counterImage = NoteImage(L"Hud.HitCountBadge");
-
-    const auto noteSize = ScaledImageSize(visuals, noteImage);
-    pixelsPerWholeNote_ = noteSize.width * 16.0F * SixteenthSpacingInHeadDiameters;
-    const auto bigNoteSize = ScaledImageSize(visuals, bigNoteImage);
-    const auto bodySize = ScaledImageSize(visuals, bodyImage);
-    const auto tailSize = ScaledImageSize(visuals, tailImage);
-    const auto bigBodySize = ScaledImageSize(visuals, bigBodyImage);
-    const auto bigTailSize = ScaledImageSize(visuals, bigTailImage);
-    const auto tickSize = ScaledImageSize(visuals, tickImage);
-    const auto buzzTickSize = ScaledImageSize(visuals, buzzTickImage);
-    const auto balloonSize = ScaledImageSize(visuals, balloonImage);
-    const auto dengDengSize = ScaledImageSize(visuals, dengDengImage);
-    const auto balloonProcessingSize = ScaledImageSize(visuals, balloonProcessingImage);
-    const auto dengDengProcessingSize = ScaledImageSize(visuals, dengDengProcessingImage);
-    const auto counterSize = ScaledImageSize(visuals, counterImage);
-
     const NotePresentationInfo *presentation = session_->FindNotePresentation(note->Id());
     const NoteVisualKind visualKind = presentation == nullptr ? NoteVisualKind::Don : presentation->visualKind;
     const bool big = IsBigVisual(visualKind);
@@ -335,9 +327,8 @@ void GameplayNoteView::CreateNoteVisual(const INote &source)
     const bool longNote = hasEndTime && IsLongVisual(visualKind) && !customHead;
     const bool bigLongParts = visualKind == NoteVisualKind::BigRoll;
     const bool buzz = visualKind == NoteVisualKind::DonBuzz || visualKind == NoteVisualKind::KatBuzz;
-    const auto headImage = balloon ? balloonImage : (dengDeng ? dengDengImage : (big ? bigNoteImage : noteImage));
-    const auto headSize = balloon ? balloonSize : (dengDeng ? dengDengSize : (big ? bigNoteSize : noteSize));
-    const float diameter = headSize.width;
+    const auto &head = balloon ? art_.balloon : (dengDeng ? art_.dengDeng : (big ? art_.bigNote : art_.note));
+    const float diameter = head.size.width;
     const Color ambientColor = AmbientColor(visualKind);
 
     NoteVisualLayers layers;
@@ -352,45 +343,61 @@ void GameplayNoteView::CreateNoteVisual(const INote &source)
     if (presentation != nullptr && presentation->hasEndTime)
         layers.endTime = presentation->endTime;
 
+    // Long-note parts first, then the head, then the HUD-level focus art and badge.
+    if (longNote)
+        CreateLongNoteParts(layers, bigLongParts, buzz, ambientColor);
+    CreateHead(layers, head, customHead, big, ambientColor);
+    if (customHead)
+        CreateFocusProcessing(layers, balloon, note->Id());
+    if (customHead || roll)
+        CreateHitCounter(layers, note->Id());
+    noteVisuals_.emplace(note->Id(), std::move(layers));
+}
+
+void GameplayNoteView::CreateLongNoteParts(NoteVisualLayers &layers, const bool bigParts, const bool buzz,
+                                           const Color ambientColor)
+{
     // Body and tail are Ambient-colored and sit behind the circular
     // head. The white head overlay is a separate untinted draw packet.
-    if (longNote)
-    {
-        const auto selectedBodyImage = bigLongParts ? bigBodyImage : bodyImage;
-        const auto selectedBodyOverlayImage = bigLongParts ? bigBodyOverlayImage : bodyOverlayImage;
-        const auto selectedTailImage = bigLongParts ? bigTailImage : tailImage;
-        const auto selectedTailOverlayImage = bigLongParts ? bigTailOverlayImage : tailOverlayImage;
-        const auto selectedBodySize = bigLongParts ? bigBodySize : bodySize;
-        const auto selectedTailSize = bigLongParts ? bigTailSize : tailSize;
-        layers.bodyWidth = selectedBodySize.width;
-        layers.tailWidth = selectedTailSize.width;
-        layers.tailHeight = selectedTailSize.height;
-        const float bodyX = (diameter - layers.bodyWidth) * 0.5F;
-        const float tailX = (diameter - layers.tailWidth) * 0.5F;
-        layers.body = &CreateSprite(*layers.root, {bodyX, diameter * 0.5F, layers.bodyWidth, 1.0F},
-                                    selectedBodyImage, "AmbientBody");
-        RequireComponent<SpriteVisualComponent>(*layers.body).SetTint(ambientColor);
-        layers.body->SetZIndex(0);
-        layers.bodyOverlay = &CreateSprite(*layers.root, {bodyX, diameter * 0.5F, layers.bodyWidth, 1.0F},
-                                           selectedBodyOverlayImage, "BodyOverlay");
-        layers.bodyOverlay->SetZIndex(1);
-        layers.tail = &CreateSprite(*layers.root, {tailX, 0.0F, layers.tailWidth, layers.tailHeight},
-                                    selectedTailImage, "AmbientTail");
-        RequireComponent<SpriteVisualComponent>(*layers.tail).SetTint(ambientColor);
-        layers.tail->SetZIndex(2);
-        layers.tail->SetPivot({0.5F, 0.5F});
-        layers.tail->SetPosition({tailX + layers.tailWidth * 0.5F, layers.tailHeight * 0.5F});
-        layers.tailOverlay = &CreateSprite(*layers.root, {tailX, 0.0F, layers.tailWidth, layers.tailHeight},
-                                           selectedTailOverlayImage, "TailOverlay");
-        layers.tailOverlay->SetZIndex(3);
-        layers.tailOverlay->SetPivot({0.5F, 0.5F});
-        layers.tailOverlay->SetPosition({tailX + layers.tailWidth * 0.5F, layers.tailHeight * 0.5F});
+    const auto &body = bigParts ? art_.bigBody : art_.body;
+    const auto bodyOverlay = bigParts ? art_.bigBodyOverlay : art_.bodyOverlay;
+    const auto &tail = bigParts ? art_.bigTail : art_.tail;
+    const auto tailOverlay = bigParts ? art_.bigTailOverlay : art_.tailOverlay;
+    const float diameter = layers.diameter;
+    layers.bodyWidth = body.size.width;
+    layers.tailWidth = tail.size.width;
+    layers.tailHeight = tail.size.height;
+    const float bodyX = (diameter - layers.bodyWidth) * 0.5F;
+    const float tailX = (diameter - layers.tailWidth) * 0.5F;
+    layers.body = &CreateSprite(*layers.root, {bodyX, diameter * 0.5F, layers.bodyWidth, 1.0F},
+                                body.image, "AmbientBody");
+    RequireComponent<SpriteVisualComponent>(*layers.body).SetTint(ambientColor);
+    layers.body->SetZIndex(0);
+    layers.bodyOverlay = &CreateSprite(*layers.root, {bodyX, diameter * 0.5F, layers.bodyWidth, 1.0F},
+                                       bodyOverlay, "BodyOverlay");
+    layers.bodyOverlay->SetZIndex(1);
+    layers.tail = &CreateSprite(*layers.root, {tailX, 0.0F, layers.tailWidth, layers.tailHeight},
+                                tail.image, "AmbientTail");
+    RequireComponent<SpriteVisualComponent>(*layers.tail).SetTint(ambientColor);
+    layers.tail->SetZIndex(2);
+    layers.tail->SetPivot({0.5F, 0.5F});
+    layers.tail->SetPosition({tailX + layers.tailWidth * 0.5F, layers.tailHeight * 0.5F});
+    layers.tailOverlay = &CreateSprite(*layers.root, {tailX, 0.0F, layers.tailWidth, layers.tailHeight},
+                                       tailOverlay, "TailOverlay");
+    layers.tailOverlay->SetZIndex(3);
+    layers.tailOverlay->SetPivot({0.5F, 0.5F});
+    layers.tailOverlay->SetPosition({tailX + layers.tailWidth * 0.5F, layers.tailHeight * 0.5F});
 
-        layers.tickImage = buzz ? buzzTickImage : tickImage;
-        layers.tickSize = buzz ? buzzTickSize : tickSize;
-    }
+    const auto &tick = buzz ? art_.buzzTick : art_.tick;
+    layers.tickImage = tick.image;
+    layers.tickSize = tick.size;
+}
 
-    layers.ambient = &CreateSprite(*layers.root, {0.0F, 0.0F, headSize.width, headSize.height}, headImage,
+void GameplayNoteView::CreateHead(NoteVisualLayers &layers, const NoteSprite &head, const bool customHead,
+                                  const bool big, const Color ambientColor)
+{
+    const float diameter = layers.diameter;
+    layers.ambient = &CreateSprite(*layers.root, {0.0F, 0.0F, head.size.width, head.size.height}, head.image,
                                    "AmbientHead");
     RequireComponent<SpriteVisualComponent>(*layers.ambient)
         .SetTint(customHead ? Color{1.0F, 1.0F, 1.0F, 1.0F} : ambientColor);
@@ -398,43 +405,43 @@ void GameplayNoteView::CreateNoteVisual(const INote &source)
     if (customHead)
     {
         // Keep the art upright inside Taiko's clockwise-rotated lane, like the judgement wording.
-        layers.ambient->SetPivot(PlatePivot(headSize));
+        layers.ambient->SetPivot(PlatePivot(head.size));
         layers.ambient->SetPosition({diameter * 0.5F, diameter * 0.5F});
         layers.ambient->Transform().SetRotationRollPitchYaw(0.0F, 0.0F, HalfPi);
+        return;
     }
-    if (!customHead)
-    {
-        layers.overlay = &CreateSprite(*layers.root, {0.0F, 0.0F, headSize.width, headSize.height},
-                                       big ? bigOverlay : noteOverlay, "UntintedOverlay");
-        RequireComponent<SpriteVisualComponent>(*layers.overlay).SetTint({1.0F, 1.0F, 1.0F, 1.0F});
-        layers.overlay->SetZIndex(4);
-    }
-    if (customHead)
-    {
-        const auto processingImage = balloon ? balloonProcessingImage : dengDengProcessingImage;
-        layers.processingSize = balloon ? balloonProcessingSize : dengDengProcessingSize;
-        layers.processing = &CreateSprite(canvas_->Root(),
-                                          {0.0F, 0.0F, layers.processingSize.width, layers.processingSize.height},
-                                          processingImage, std::format("Hud.NoteProcessing.{}", note->Id()));
-        layers.processing->SetPivot(PlatePivot(layers.processingSize));
-        layers.processing->SetZIndex(7);
-        layers.processing->SetVisible(false);
-    }
-    if (customHead || roll)
-    {
-        layers.counter = &CreateSprite(canvas_->Root(), {0.0F, 0.0F, counterSize.width, counterSize.height},
-                                       counterImage, std::format("Hud.NoteCounter.{}", note->Id()));
-        layers.counter->SetZIndex(8);
-        layers.counter->SetVisible(false);
-        layers.counterText = &CreateLabel(*layers.counter, {}, L"", "RemainingHits");
-        auto &text = RequireComponent<TextVisualComponent>(*layers.counterText);
-        auto face = ui_fonts::Number(800);
-        text.SetFont(std::move(face.font));
-        text.SetFontWeight(face.weight);
-        text.SetTextColor({1.0F, 1.0F, 1.0F, 1.0F});
-        text.SetHorizontalAlignment(TextAlignment::Center);
-    }
-    noteVisuals_.emplace(note->Id(), std::move(layers));
+    layers.overlay = &CreateSprite(*layers.root, {0.0F, 0.0F, head.size.width, head.size.height},
+                                   big ? art_.bigOverlay : art_.noteOverlay, "UntintedOverlay");
+    RequireComponent<SpriteVisualComponent>(*layers.overlay).SetTint({1.0F, 1.0F, 1.0F, 1.0F});
+    layers.overlay->SetZIndex(4);
+}
+
+void GameplayNoteView::CreateFocusProcessing(NoteVisualLayers &layers, const bool balloon, const NoteId id)
+{
+    const auto &processing = balloon ? art_.balloonProcessing : art_.dengDengProcessing;
+    layers.processingSize = processing.size;
+    layers.processing = &CreateSprite(canvas_->Root(),
+                                      {0.0F, 0.0F, layers.processingSize.width, layers.processingSize.height},
+                                      processing.image, std::format("Hud.NoteProcessing.{}", id));
+    layers.processing->SetPivot(PlatePivot(layers.processingSize));
+    layers.processing->SetZIndex(7);
+    layers.processing->SetVisible(false);
+}
+
+void GameplayNoteView::CreateHitCounter(NoteVisualLayers &layers, const NoteId id)
+{
+    const auto &counter = art_.counter;
+    layers.counter = &CreateSprite(canvas_->Root(), {0.0F, 0.0F, counter.size.width, counter.size.height},
+                                   counter.image, std::format("Hud.NoteCounter.{}", id));
+    layers.counter->SetZIndex(8);
+    layers.counter->SetVisible(false);
+    layers.counterText = &CreateLabel(*layers.counter, {}, L"", "RemainingHits");
+    auto &text = RequireComponent<TextVisualComponent>(*layers.counterText);
+    auto face = ui_fonts::Number(800);
+    text.SetFont(std::move(face.font));
+    text.SetFontWeight(face.weight);
+    text.SetTextColor({1.0F, 1.0F, 1.0F, 1.0F});
+    text.SetHorizontalAlignment(TextAlignment::Center);
 }
 
 void GameplayNoteView::HideTransientNoteVisuals()
@@ -641,7 +648,7 @@ void GameplayNoteView::PresentCompletionEffect(const RhythmTime time)
     const auto visual = noteVisuals_.find(selected->first);
     if (visual == noteVisuals_.end() || visual->second.processing == nullptr)
         return;
-    NoteVisualLayers &layers = visual->second;
+    const NoteVisualLayers &layers = visual->second;
     presentedNoteIds_.push_back(selected->first);
     const float progress = std::clamp(static_cast<float>((time - selected->second).count()) /
                                           static_cast<float>(FocusSuccessDuration.count()),

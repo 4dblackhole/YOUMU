@@ -4,54 +4,34 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <numbers>
 #include <stdexcept>
 #include <Windows.h>
 
 using namespace PhantomCore;
 
-// Lives on the open list's full-canvas scrim and links it to its drop-down. Whichever goes first
-// tells the other, so neither keeps a dangling pointer.
+// Lives on the open list's full-canvas scrim. The Canvas owns the scrim and may destroy it before or after
+// the drop-down, so this reaches the drop-down only through its token (empty once the drop-down is gone) and
+// tells it when the list goes. The drop-down keeps no pointer to this.
 class UiDropdownLink final : public Visual2DComponent
 {
   public:
-    explicit UiDropdownLink(UiDropdownComponent *owner) noexcept : dropdown_(owner) {}
+    explicit UiDropdownLink(std::shared_ptr<UiDropdownComponent *> dropdown) noexcept : dropdown_(std::move(dropdown))
+    {
+    }
     ~UiDropdownLink() override
     {
-        if (dropdown_ != nullptr)
-            dropdown_->Detach();
+        if (*dropdown_ != nullptr)
+            (*dropdown_)->Detach();
     }
     UiDropdownLink(const UiDropdownLink &) = delete;
     UiDropdownLink &operator=(const UiDropdownLink &) = delete;
 
-    void Row(const std::size_t index, const PointerEvent &event, std::vector<Action> &actions)
-    {
-        if (dropdown_ == nullptr)
-            return;
-        if (event.type == PointerEventType::Enter)
-            dropdown_->SetActive(index);
-        else if (event.type == PointerEventType::Wheel)
-            dropdown_->ScrollBy(-event.wheelDelta * dropdown_->rowHeight_);
-        else if (event.type == PointerEventType::Click)
-            dropdown_->Choose(index, actions, event.timestampTicks);
-    }
-    void List(const PointerEvent &event)
-    {
-        if (dropdown_ != nullptr && event.type == PointerEventType::Wheel)
-            dropdown_->ScrollBy(-event.wheelDelta * dropdown_->rowHeight_);
-    }
-    // A press or the wheel outside the list closes it without a choice.
-    void Outside(const PointerEvent &event)
-    {
-        const bool closing = event.type == PointerEventType::Press || event.type == PointerEventType::Wheel;
-        if (dropdown_ != nullptr && closing)
-            dropdown_->Collapse();
-    }
-    [[nodiscard]] UiDropdownComponent *Dropdown() const noexcept { return dropdown_; }
+    [[nodiscard]] UiDropdownComponent *Dropdown() const noexcept { return *dropdown_; }
 
   private:
-    friend class UiDropdownComponent;
-    UiDropdownComponent *dropdown_{};
+    std::shared_ptr<UiDropdownComponent *> dropdown_;
 };
 
 namespace
@@ -111,15 +91,16 @@ namespace
 } // namespace
 
 UiDropdownComponent::UiDropdownComponent(std::vector<std::wstring> items)
-    : items_(std::move(items)), valueColour_(ui_colors::theme::Ink)
+    : items_(std::move(items)), valueColour_(ui_colors::theme::Ink),
+      self_(std::make_shared<UiDropdownComponent *>(this))
 {
 }
 
 UiDropdownComponent::~UiDropdownComponent()
 {
-    if (link_ == nullptr)
+    *self_ = nullptr;
+    if (scrim_ == nullptr)
         return;
-    link_->dropdown_ = nullptr;
     // The list stays on the Canvas root until the Canvas goes; it must not stay open without its box.
     scrim_->SetVisible(false);
 }
@@ -128,10 +109,47 @@ void UiDropdownComponent::Detach() noexcept
 {
     scrim_ = popup_ = popupLine_ = viewport_ = content_ = nullptr;
     scrollbar_.Detach();
-    link_ = nullptr;
     rows_.clear();
     rowsDirty_ = true;
     expanded_ = false;
+}
+
+void UiDropdownComponent::OnRowPointer(const std::size_t index, const PointerEvent &event,
+                                       std::vector<Action> &actions)
+{
+    if (event.type == PointerEventType::Enter)
+        SetActive(index);
+    else if (event.type == PointerEventType::Wheel)
+        ScrollBy(-event.wheelDelta * rowHeight_);
+    else if (event.type == PointerEventType::Click)
+        Choose(index, actions, event.timestampTicks);
+}
+
+void UiDropdownComponent::OnListPointer(const PointerEvent &event)
+{
+    if (event.type == PointerEventType::Wheel)
+        ScrollBy(-event.wheelDelta * rowHeight_);
+}
+
+void UiDropdownComponent::OnOutsidePointer(const PointerEvent &event)
+{
+    // A press or the wheel outside the list closes it without a choice.
+    const bool closing = event.type == PointerEventType::Press || event.type == PointerEventType::Wheel;
+    if (closing)
+        Collapse();
+}
+
+void UiDropdownComponent::OnScrollbarPointer(const PointerEvent &event)
+{
+    scrollbar_.FollowPointerEvent(event, [this, &event](const UiScrollbar::PointerResult &result) {
+        if (event.type == PointerEventType::Wheel)
+            ScrollBy(-result.wheel * rowHeight_);
+        if (result.offset)
+        {
+            scroll_ = *result.offset;
+            LayoutPopup();
+        }
+    });
 }
 
 void UiDropdownComponent::Attach()
@@ -268,27 +286,35 @@ void UiDropdownComponent::EnsurePopup()
     scrim_ = &CreatePanel(*root, {ScrimOrigin, ScrimOrigin, ScrimExtent, ScrimExtent}, "Dropdown.Scrim");
     scrim_->SetZIndex(260);
     Paint(*scrim_, Transparent);
-    link_ = &scrim_->AddComponent<UiDropdownLink>(this);
+    scrim_->AddComponent<UiDropdownLink>(self_);
     scrim_->AddComponent<RectangleCollider2DComponent>();
-    auto *link = link_;
+    // The list's handlers reach this drop-down through its token, like the link.
     scrim_->AddComponent<PointerReceiverComponent>(
-        [link](Visual2DNode &, const PointerEvent &event, std::vector<Action> &) { link->Outside(event); });
+        [self = self_](Visual2DNode &, const PointerEvent &event, std::vector<Action> &) {
+            if (*self != nullptr)
+                (*self)->OnOutsidePointer(event);
+        });
 
     popup_ = &CreatePanel(*scrim_, {}, "Dropdown.List");
     Paint(*popup_, ui_colors::White);
     popup_->AddComponent<RectangleCollider2DComponent>();
     popup_->AddComponent<PointerReceiverComponent>(
-        [link](Visual2DNode &, const PointerEvent &event, std::vector<Action> &) { link->List(event); });
+        [self = self_](Visual2DNode &, const PointerEvent &event, std::vector<Action> &) {
+            if (*self != nullptr)
+                (*self)->OnListPointer(event);
+        });
     popupLine_ = &CreateSprite(*popup_, {}, {}, "Line");
     Paint(*popupLine_, ui_colors::theme::Brand);
     viewport_ = &popup_->CreateChild("Viewport");
     content_ = &viewport_->CreateChild("Content");
-    scrollbar_.Attach(*popup_, "Scrollbar");
+    // The strip's events come here first, so the scrollbar this drop-down owns holds no callback into it.
+    scrollbar_.Attach(*popup_, "Scrollbar", UiScrollbar::Axis::Vertical, UiScrollbar::Events::FromHost);
+    scrollbar_.RailNode()->AddComponent<PointerReceiverComponent>(
+        [self = self_](Visual2DNode &, const PointerEvent &event, std::vector<Action> &) {
+            if (*self != nullptr)
+                (*self)->OnScrollbarPointer(event);
+        });
     scrollbar_.SetZIndex(2);
-    scrollbar_.FollowPointerEvents([this](const float offset) {
-        scroll_ = offset;
-        LayoutPopup();
-    }, [this](const float wheel) { ScrollBy(-wheel * rowHeight_); });
     scrim_->SetVisible(false);
 }
 
@@ -302,10 +328,10 @@ void UiDropdownComponent::BuildRows()
         row.node = &CreatePanel(*content_, {}, "Dropdown.Item");
         Paint(*row.node, Transparent);
         row.node->AddComponent<RectangleCollider2DComponent>();
-        auto *link = link_;
         row.node->AddComponent<PointerReceiverComponent>(
-            [link, index](Visual2DNode &, const PointerEvent &event, std::vector<Action> &actions) {
-                link->Row(index, event, actions);
+            [self = self_, index](Visual2DNode &, const PointerEvent &event, std::vector<Action> &actions) {
+                if (*self != nullptr)
+                    (*self)->OnRowPointer(index, event, actions);
             });
         row.bar = &CreateSprite(*row.node, {}, {}, "Bar");
         Paint(*row.bar, ui_colors::theme::Brand);

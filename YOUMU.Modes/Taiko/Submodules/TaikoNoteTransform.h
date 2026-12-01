@@ -9,7 +9,9 @@
 class TaikoNoteTransform final
 {
   public:
-    explicit TaikoNoteTransform(const PlayOptions &options) : options_(options), random_(options.randomSeed)
+    explicit TaikoNoteTransform(const PlayOptions &options)
+        : mirror_(options.mirror), randomize_(options.random),
+          randomAttemptProbability_(options.randomAttemptProbability), random_(options.randomSeed)
     {
     }
     void Apply(PatternNote &note)
@@ -28,13 +30,13 @@ class TaikoNoteTransform final
                 return;
             kat = EqualsInsensitive(*action, "Kat");
         }
-        if (options_.mirror)
+        if (mirror_)
             kat = !kat;
-        if (options_.random)
+        if (randomize_)
         {
             // Defined draws avoid implementation-specific uniform distributions.
             const double draw = static_cast<double>(random_() >> 11) * 0x1.0p-53;
-            if (draw < options_.randomAttemptProbability)
+            if (draw < randomAttemptProbability_)
                 kat = (random_() & 1) != 0;
         }
         if (buzz)
@@ -53,6 +55,8 @@ class TaikoNoteTransform final
     }
 
   private:
-    const PlayOptions &options_;
+    const bool mirror_;
+    const bool randomize_;
+    const double randomAttemptProbability_;
     std::mt19937_64 random_;
 };

@@ -13,11 +13,12 @@ using CollectionFilePicker =
 class SongFavoritesPanel final
 {
   public:
-    void Initialize(PhantomCore::Visual2DCanvas &canvas, TextCatalog &texts);
+    void Initialize(PhantomCore::Visual2DCanvas &canvas, const TextCatalog &texts);
     void Shutdown() noexcept;
-    // chartHash is the selected pattern's (empty without one); label goes into collection files.
-    // known labels fill charts that do not have one yet, so exported files name them.
-    void Open(const SongFavorites &favorites, std::string chartHash, SongCollectionChart label, std::wstring name,
+    // chartHash is the selected pattern's (empty without one or when it has no hash); label goes into
+    // collection files. known labels fill charts that do not have one yet, so exported files name them.
+    void Open(const SongFavorites &favorites, std::optional<std::string> chartHash, SongCollectionChart label,
+              std::wstring name,
               const std::map<std::string, SongCollectionChart> &known = {});
     void Close() noexcept;
     void SetViewport();
@@ -27,7 +28,7 @@ class SongFavoritesPanel final
     void ProcessInput(const PhantomCore::InputState &input, std::optional<PhantomCore::Point> pointer);
     [[nodiscard]] std::optional<SongFavoritesValues> TakeApplied();
     void ShowError(std::string error);
-    // The Windows file dialogs by default; tests answer without a window.
+    // Replaces the Windows file dialogs; tests answer without a window.
     void SetFilePicker(CollectionFilePicker picker) { picker_ = std::move(picker); }
 
   private:
@@ -35,12 +36,16 @@ class SongFavoritesPanel final
     void Layout();
     void RefreshRows();
     void EditName(bool create);
+    // The set picker's answer, or the Windows file dialog's without one.
+    [[nodiscard]] std::optional<std::filesystem::path> PickFile(bool save, const std::wstring &suggestedName) const;
     void ImportCollection();
     void ExportCollection();
     void ShowSelected();
     void MoveList(int delta);
+    // Borrowed at Initialize from MusicSelectView, which keeps the Canvas (owner of these nodes) and the texts
+    // until it calls Shutdown.
     PhantomCore::Visual2DCanvas *canvas_{};
-    TextCatalog *texts_{};
+    const TextCatalog *texts_{};
     PhantomCore::Visual2DNode *overlay_{}, *panel_{}, *title_{}, *pattern_{}, *list_{}, *status_{};
     PhantomCore::Visual2DNode *create_{}, *rename_{}, *remove_{}, *apply_{}, *close_{}, *previous_{}, *next_{};
     PhantomCore::Visual2DNode *import_{}, *export_{};
@@ -48,7 +53,8 @@ class SongFavoritesPanel final
     SongFavoritesValues draft_;
     std::optional<SongFavoritesValues> applied_;
     CollectionFilePicker picker_;
-    std::string chartHash_, error_;
+    std::optional<std::string> chartHash_; // The open pattern's; membership buttons need it.
+    std::string error_;
     SongCollectionChart label_;
     std::wstring patternName_, notice_;
     std::uint64_t selected_{};

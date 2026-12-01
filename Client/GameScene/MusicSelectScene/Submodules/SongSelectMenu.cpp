@@ -118,9 +118,20 @@ void MusicSelectView::AskToDelete(const SongCatalogEntry &song, const std::optio
 {
     const auto text = [this](const char *key) { return std::wstring(texts_.Get(key)); };
     const auto root = settings_.SongsRoot();
+    const auto showFailure = [&](const std::string &problem) {
+        ShowAlert({AlertKind::Error, text("SongMenu.deleteFailedTitle"), text("SongMenu.deleteFailedMessage"),
+                   DecodeDisplayText(problem), {{text("Alert.ok"), true}}});
+    };
+    // A real error (a path Windows cannot resolve) is reported the same way as a refused plan.
     try
     {
-        auto deletion = pattern ? PlanDifficultyDeletion(song, *pattern, root) : PlanSongDeletion(song, root);
+        auto planned = pattern ? PlanDifficultyDeletion(song, *pattern, root) : PlanSongDeletion(song, root);
+        if (const auto *refused = std::get_if<std::string>(&planned))
+        {
+            showFailure(*refused);
+            return;
+        }
+        auto &deletion = std::get<SongDeletion>(planned);
         // The detail names what goes: the song (and difficulty), then the paths under Songs.
         std::wstring name = SongTitle(song, selection_.notation_);
         if (pattern)
@@ -135,8 +146,7 @@ void MusicSelectView::AskToDelete(const SongCatalogEntry &song, const std::optio
     }
     catch (const std::exception &error)
     {
-        ShowAlert({AlertKind::Error, text("SongMenu.deleteFailedTitle"), text("SongMenu.deleteFailedMessage"),
-                   DecodeDisplayText(error.what()), {{text("Alert.ok"), true}}});
+        showFailure(error.what());
     }
 }
 

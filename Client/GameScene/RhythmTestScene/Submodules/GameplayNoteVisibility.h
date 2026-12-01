@@ -24,6 +24,7 @@ class GameplayNoteVisibility final
     }
 
   private:
+    // Notes of the bound session, which outlives this projection: GameplayNoteView resets it in Shutdown.
     std::unordered_map<NoteId, const INote *> models_;
     IntervalIndex<long double, NoteId> notes_;
     IntervalIndex<long double, std::size_t> measures_;

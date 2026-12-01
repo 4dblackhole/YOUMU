@@ -10,6 +10,8 @@
 #include <iterator>
 #include <stdexcept>
 #include <system_error>
+#include <utility>
+#include <variant>
 #include <vector>
 
 namespace
@@ -93,26 +95,37 @@ namespace
     class SongsImportLock final
     {
       public:
-        explicit SongsImportLock(const fs::path &songsRoot)
+        // The lock, or why it cannot be taken: another import holds it, or its path is occupied.
+        [[nodiscard]] static std::variant<SongsImportLock, std::string> Take(const fs::path &songsRoot)
         {
             fs::create_directories(songsRoot);
             const auto path = songsRoot / L".osu-import.lock";
-            handle_ = ::CreateFileW(path.c_str(), GENERIC_WRITE | DELETE, 0, nullptr, CREATE_NEW,
-                                    FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE,
-                                    nullptr);
-            if (handle_ == INVALID_HANDLE_VALUE)
-                Fail("Another import into this Songs folder is running, or its lock path is occupied (Windows error " +
-                     std::to_string(::GetLastError()) + "): " + Utf8(path));
+            const HANDLE handle =
+                ::CreateFileW(path.c_str(), GENERIC_WRITE | DELETE, 0, nullptr, CREATE_NEW,
+                              FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+            if (handle == INVALID_HANDLE_VALUE)
+                return "Another import into this Songs folder is running, or its lock path is occupied (Windows error " +
+                       std::to_string(::GetLastError()) + "): " + Utf8(path);
+            return SongsImportLock(handle);
         }
         ~SongsImportLock()
         {
-            ::CloseHandle(handle_);
+            if (handle_ != INVALID_HANDLE_VALUE)
+                ::CloseHandle(handle_);
+        }
+        // Moving hands the handle over; only the last owner closes it.
+        SongsImportLock(SongsImportLock &&other) noexcept : handle_(std::exchange(other.handle_, INVALID_HANDLE_VALUE))
+        {
         }
         SongsImportLock(const SongsImportLock &) = delete;
         SongsImportLock &operator=(const SongsImportLock &) = delete;
+        SongsImportLock &operator=(SongsImportLock &&) = delete;
 
       private:
-        HANDLE handle_{};
+        explicit SongsImportLock(const HANDLE handle) noexcept : handle_(handle)
+        {
+        }
+        HANDLE handle_{INVALID_HANDLE_VALUE};
     };
 
     // A private folder beside Songs (same volume), so the live catalog never sees half-written files.
@@ -146,20 +159,28 @@ namespace
     class StagedBackground final
     {
       public:
-        StagedBackground(const ConvertedOsuChart &chart, const fs::path &songFolder, const fs::path &stage)
+        StagedBackground() = default;
+        // Copies the chart's background, if it has one, into the stage. Why it cannot go into the song: the image
+        // is missing or outside the osu! song folder, or a different image already has its name.
+        [[nodiscard]] std::optional<std::string> Stage(const ConvertedOsuChart &chart, const fs::path &songFolder,
+                                                       const fs::path &stage)
         {
             const auto &relative = chart.pattern.backgroundFile;
             if (relative.empty())
-                return;
+                return std::nullopt;
             const auto sourceRoot = fs::canonical(chart.sourceFolder);
             const auto source = fs::weakly_canonical(sourceRoot / relative);
             if (!IsInside(source, sourceRoot) || !fs::is_regular_file(source))
-                Fail("Background image is missing or lies outside the osu! song folder: " + Utf8(relative));
+                return "Background image is missing or lies outside the osu! song folder: " + Utf8(relative);
             name_ = relative.filename();
             destination_ = songFolder / SongLayout::BackgroundFolder / name_;
             staged_ = stage / L"background.tmp";
             fs::copy_file(source, staged_, fs::copy_options::none);
-            reused_ = MatchesExisting();
+            const auto existing = Existing();
+            if (existing == Match::Different)
+                return DifferentImage();
+            reused_ = existing == Match::Same;
+            return std::nullopt;
         }
         ~StagedBackground()
         {
@@ -178,22 +199,27 @@ namespace
         {
             return name_;
         }
-        void Publish()
+        // Why the image cannot go in: a different one took its name meanwhile. A move that fails otherwise throws.
+        [[nodiscard]] std::optional<std::string> Publish()
         {
             if (name_.empty() || reused_)
-                return;
+                return std::nullopt;
             CreateParents();
             // Same-volume move that never replaces a file another import created meanwhile.
             if (::MoveFileExW(staged_.c_str(), destination_.c_str(), 0))
             {
                 published_ = true;
-                return;
+                return std::nullopt;
             }
             const auto code = ::GetLastError();
             const bool occupied = code == ERROR_ALREADY_EXISTS || code == ERROR_FILE_EXISTS;
-            if (!occupied || !MatchesExisting())
+            const auto existing = occupied ? Existing() : Match::Absent;
+            if (existing == Match::Different)
+                return DifferentImage();
+            if (existing == Match::Absent)
                 Fail("Cannot publish the background image (Windows error " + std::to_string(code) + ").");
             reused_ = true;
+            return std::nullopt;
         }
         void Commit() noexcept
         {
@@ -201,13 +227,24 @@ namespace
         }
 
       private:
-        bool MatchesExisting() const
+        // What already has the destination's name: nothing, this image, or something else.
+        enum class Match
+        {
+            Absent,
+            Same,
+            Different
+        };
+        [[nodiscard]] Match Existing() const
         {
             if (!fs::exists(destination_))
-                return false;
+                return Match::Absent;
             if (!fs::is_regular_file(destination_) || !SameContents(staged_, destination_))
-                Fail("A different background image already has this name: " + Utf8(destination_));
-            return true;
+                return Match::Different;
+            return Match::Same;
+        }
+        [[nodiscard]] std::string DifferentImage() const
+        {
+            return "A different background image already has this name: " + Utf8(destination_);
         }
         void CreateParents()
         {
@@ -223,18 +260,20 @@ namespace
         bool published_{}, reused_{}, committed_{};
     };
 
-    fs::path SourceAudio(const ConvertedOsuChart &chart)
+    // The chart's audio, or why it cannot be used: it is missing or outside the osu! song folder.
+    std::variant<fs::path, std::string> SourceAudio(const ConvertedOsuChart &chart)
     {
         const auto sourceRoot = fs::canonical(chart.sourceFolder);
-        const auto audio = fs::weakly_canonical(sourceRoot / chart.music.audioFile);
+        auto audio = fs::weakly_canonical(sourceRoot / chart.music.audioFile);
         if (!IsInside(audio, sourceRoot) || !fs::is_regular_file(audio))
-            Fail("Audio file is missing or lies outside the osu! song folder: " + Utf8(chart.music.audioFile));
+            return "Audio file is missing or lies outside the osu! song folder: " + Utf8(chart.music.audioFile);
         return audio;
     }
     // The YMM of a song folder that already holds byte-identical audio; empty for a new song. The folder named
     // after the audio's hash is looked at first; any other song folder (older names, folders made by hand) with
-    // the same audio is joined too.
-    fs::path FindSharedMusic(const fs::path &root, const fs::path &audio, const fs::path &hashFolder)
+    // the same audio is joined too. Why not, when the hash folder holds something else.
+    std::variant<fs::path, std::string> FindSharedMusic(const fs::path &root, const fs::path &audio,
+                                                        const fs::path &hashFolder)
     {
         const auto matches = [&](const fs::path &ymm) {
             const auto music = ChartParser{}.ParseMusicFile(ymm);
@@ -249,8 +288,8 @@ namespace
         {
             const auto existing = SongLayout::FindMusicMetadata(hashFolder);
             if (existing.status != SongLayout::MetadataStatus::Found || !matches(existing.path))
-                Fail("The song folder named after this audio's SHA-256 holds other audio or invalid metadata: " +
-                     Utf8(hashFolder));
+                return "The song folder named after this audio's SHA-256 holds other audio or invalid metadata: " +
+                       Utf8(hashFolder);
             return existing.path;
         }
         std::vector<fs::path> candidates;
@@ -311,35 +350,43 @@ namespace
     // What shortening cannot fix (a long chart set folder or background name, a long Songs path) is refused
     // before anything is written. The chart set folder moves into place whole, so a longer file inside it would
     // land where the game cannot open it.
-    void RequireShortPath(const fs::path &path, const bool folder)
+    std::optional<std::string> LongPathProblem(const fs::path &path, const bool folder)
     {
         const std::size_t limit = folder ? FolderLimit : FileLimit;
-        if (path.native().size() > limit)
-            Fail("This path would be " + std::to_string(path.native().size()) + " characters; Windows allows " +
-                 std::to_string(limit) + (folder ? " for a folder: " : " for a file: ") + Utf8(path));
+        if (path.native().size() <= limit)
+            return std::nullopt;
+        return "This path would be " + std::to_string(path.native().size()) + " characters; Windows allows " +
+               std::to_string(limit) + (folder ? " for a folder: " : " for a file: ") + Utf8(path);
     }
-    // Every folder and file this placement would create.
-    void RequireShortPaths(const OsuPlacement &plan, const fs::path &background)
+    // Every folder and file this placement would create; the first that is too long is the problem.
+    std::optional<std::string> LongPathsProblem(const OsuPlacement &plan, const fs::path &background)
     {
-        RequireShortPath(plan.patternFile.parent_path(), true);
-        RequireShortPath(plan.patternFile, false);
-        RequireShortPath(plan.effectFile, false);
+        std::vector<std::pair<fs::path, bool>> paths{
+            {plan.patternFile.parent_path(), true}, {plan.patternFile, false}, {plan.effectFile, false}};
         if (plan.newSong)
         {
-            RequireShortPath(plan.musicFile.parent_path(), true);
-            RequireShortPath(plan.musicFile, false);
-            RequireShortPath(plan.musicFile.parent_path() / plan.audioName, false);
+            paths.emplace_back(plan.musicFile.parent_path(), true);
+            paths.emplace_back(plan.musicFile, false);
+            paths.emplace_back(plan.musicFile.parent_path() / plan.audioName, false);
         }
-        if (background.empty())
-            return;
-        RequireShortPath(plan.songFolder / SongLayout::BackgroundFolder, true);
-        RequireShortPath(plan.songFolder / SongLayout::BackgroundFolder / background, false);
+        if (!background.empty())
+        {
+            paths.emplace_back(plan.songFolder / SongLayout::BackgroundFolder, true);
+            paths.emplace_back(plan.songFolder / SongLayout::BackgroundFolder / background, false);
+        }
+        for (const auto &[path, folder] : paths)
+            if (auto problem = LongPathProblem(path, folder))
+                return problem;
+        return std::nullopt;
     }
-    // root is canonical. Throws when the chart can never be placed; an existing chart set is reported instead.
-    OsuPlacement Resolve(const fs::path &root, const ConvertedOsuChart &chart)
+    // root is canonical. Why not, when the chart can never be placed; an existing chart set is reported in the plan.
+    std::variant<OsuPlacement, std::string> Resolve(const fs::path &root, const ConvertedOsuChart &chart)
     {
         OsuPlacement plan;
-        const auto audio = SourceAudio(chart);
+        auto source = SourceAudio(chart);
+        if (auto *problem = std::get_if<std::string>(&source))
+            return std::move(*problem);
+        const auto audio = std::get<fs::path>(std::move(source));
         // The files inside are named by the Title in romanized notation, by the same rule the screens use
         // (user decision 2026-11-23).
         const auto &music = chart.music;
@@ -351,7 +398,10 @@ namespace
         // A new song folder is named after its audio: the SHA-256 of the bytes, all 64 digits, never shortened (user
         // decision 2026-11-23). Other audio with the same title gets a folder of its own; nothing reads the name back.
         const auto hashFolder = root / FromUtf8(AudioFileHash(audio));
-        const auto shared = FindSharedMusic(root, audio, hashFolder);
+        auto found = FindSharedMusic(root, audio, hashFolder);
+        if (auto *problem = std::get_if<std::string>(&found))
+            return std::move(*problem);
+        const auto shared = std::get<fs::path>(std::move(found));
         plan.newSong = shared.empty();
         plan.songFolder = plan.newSong ? hashFolder : SongLayout::SongFolderOfMusic(shared);
         // The YMM and the audio take the Title, shortened when the path would pass the file limit.
@@ -374,14 +424,15 @@ namespace
         };
         // Lengths first: Windows cannot resolve a longer path either.
         placeChart(chartSetPath);
-        RequireShortPaths(plan, chart.pattern.backgroundFile.filename());
+        if (auto problem = LongPathsProblem(plan, chart.pattern.backgroundFile.filename()))
+            return std::move(*problem);
         const bool unnamed = stem.empty() || (plan.newSong && musicName.empty());
         if (unnamed)
-            Fail("Even shortened, this chart's file names do not fit within Windows' path limit: " +
-                 Utf8(chartSetPath));
+            return "Even shortened, this chart's file names do not fit within Windows' path limit: " +
+                   Utf8(chartSetPath);
         const auto chartSet = fs::weakly_canonical(plan.patternFile.parent_path());
         if (!IsInside(chartSet, root))
-            Fail("The chart set folder would lie outside Songs.");
+            return "The chart set folder would lie outside Songs.";
         placeChart(chartSet);
         plan.chartExists = fs::exists(chartSet);
         return plan;
@@ -403,7 +454,7 @@ namespace
             text = WithHeaderValue(text, "BG", Utf8(background));
         WriteText(folder / plan.patternFile.filename(), text);
         fs::copy_file(chart.effectFile, folder / plan.effectFile.filename(), fs::copy_options::none);
-        ChartParser parser;
+        const ChartParser parser;
         const auto pattern = parser.ParsePatternFile(folder / plan.patternFile.filename());
         RequireParsed(pattern.Succeeded() && parser.ParseEffectFile(folder / plan.effectFile.filename()).Succeeded(),
                       "The renamed chart pair failed parsing.");
@@ -416,46 +467,71 @@ namespace
     {
         const auto folder = stage / L"music";
         fs::create_directory(folder);
-        fs::copy_file(SourceAudio(chart), folder / plan.audioName, fs::copy_options::none);
+        // Resolve found the audio; if it is gone since, that is a real failure.
+        auto audio = SourceAudio(chart);
+        if (const auto *problem = std::get_if<std::string>(&audio))
+            Fail(*problem);
+        fs::copy_file(std::get<fs::path>(audio), folder / plan.audioName, fs::copy_options::none);
         WriteText(folder / plan.musicFile.filename(),
                   WithHeaderValue(ReadText(chart.musicFile), "File", Utf8(plan.audioName)));
         const auto music = ChartParser{}.ParseMusicFile(folder / plan.musicFile.filename());
         RequireParsed(music.Succeeded() && music.document.audioFile == plan.audioName,
                       "The renamed music metadata failed parsing.");
     }
-    // Music first, then the complete chart pair. Only folders this import created are removed
-    // again, and only while they are empty.
+    // Until Commit, the destructor takes back what a Publish already put into Songs: the music it moved,
+    // then the chart and song folders it created (removed only while they are empty).
+    class PublishRollback final
+    {
+      public:
+        PublishRollback(const OsuPlacement &plan, const fs::path &musicFolder, const fs::path &chartFolder,
+                        const bool songCreated) noexcept
+            : plan_(plan), musicFolder_(musicFolder), chartFolder_(chartFolder), songCreated_(songCreated)
+        {
+        }
+        ~PublishRollback()
+        {
+            if (committed_)
+                return;
+            std::error_code ignored;
+            if (musicPublished)
+            {
+                fs::remove(plan_.musicFile, ignored);
+                fs::remove(musicFolder_ / plan_.audioName, ignored);
+                fs::remove(musicFolder_, ignored);
+            }
+            if (chartCreated)
+                fs::remove(chartFolder_, ignored);
+            if (songCreated_)
+                fs::remove(plan_.songFolder, ignored);
+        }
+        PublishRollback(const PublishRollback &) = delete;
+        PublishRollback &operator=(const PublishRollback &) = delete;
+        void Commit() noexcept
+        {
+            committed_ = true;
+        }
+        bool musicPublished{}, chartCreated{};
+
+      private:
+        // The caller's, declared before this guard.
+        const OsuPlacement &plan_;
+        const fs::path &musicFolder_, &chartFolder_;
+        bool songCreated_{}, committed_{};
+    };
+    // Music first, then the complete chart pair.
     void Publish(const OsuPlacement &plan, const fs::path &stage)
     {
         const auto musicFolder = plan.musicFile.parent_path(), patternFolder = plan.patternFile.parent_path();
         const auto chartFolder = patternFolder.parent_path();
-        const bool songCreated = fs::create_directories(plan.songFolder);
-        bool chartCreated = false, musicPublished = false;
-        try
+        PublishRollback rollback(plan, musicFolder, chartFolder, fs::create_directories(plan.songFolder));
+        if (plan.newSong)
         {
-            if (plan.newSong)
-            {
-                fs::rename(stage / L"music", musicFolder);
-                musicPublished = true;
-            }
-            chartCreated = fs::create_directory(chartFolder);
-            fs::rename(stage / L"pattern", patternFolder);
+            fs::rename(stage / L"music", musicFolder);
+            rollback.musicPublished = true;
         }
-        catch (...)
-        {
-            std::error_code ignored;
-            if (musicPublished)
-            {
-                fs::remove(plan.musicFile, ignored);
-                fs::remove(musicFolder / plan.audioName, ignored);
-                fs::remove(musicFolder, ignored);
-            }
-            if (chartCreated)
-                fs::remove(chartFolder, ignored);
-            if (songCreated)
-                fs::remove(plan.songFolder, ignored);
-            throw;
-        }
+        rollback.chartCreated = fs::create_directory(chartFolder);
+        fs::rename(stage / L"pattern", patternFolder);
+        rollback.Commit();
     }
     [[noreturn]] void FailFileSystem(const fs::filesystem_error &error)
     {
@@ -463,42 +539,49 @@ namespace
     }
 } // namespace
 
-OsuPlacement PlanOsuPlacement(const fs::path &songsRoot, const ConvertedOsuChart &chart)
+std::variant<OsuPlacement, std::string> PlanOsuPlacement(const fs::path &songsRoot, const ConvertedOsuChart &chart)
 {
+    // A real failure while looking (a folder that cannot be read) is reported in the plan's place too, so that
+    // one difficulty's row says why instead of the whole scan failing.
     try
     {
         return Resolve(fs::weakly_canonical(fs::absolute(songsRoot)), chart);
     }
     catch (const fs::filesystem_error &error)
     {
-        OsuPlacement plan;
-        plan.problem = "File system error " + std::to_string(error.code().value()) + ": " + Utf8(error.path1());
-        return plan;
+        return "File system error " + std::to_string(error.code().value()) + ": " + Utf8(error.path1());
     }
     catch (const std::exception &error)
     {
-        OsuPlacement plan;
-        plan.problem = error.what();
-        return plan;
+        return std::string(error.what());
     }
 }
 
-OsuPlacement PlaceConvertedOsuChart(const fs::path &songsRoot, const ConvertedOsuChart &chart)
+std::variant<OsuPlacement, std::string> PlaceConvertedOsuChart(const fs::path &songsRoot,
+                                                               const ConvertedOsuChart &chart)
 {
     try
     {
         const auto root = fs::weakly_canonical(fs::absolute(songsRoot));
         // Declared before the staging owners so their rollback finishes before the root unlocks.
-        SongsImportLock lock(root);
-        const auto plan = Resolve(root, chart);
+        auto lock = SongsImportLock::Take(root);
+        if (auto *problem = std::get_if<std::string>(&lock))
+            return std::move(*problem);
+        auto resolved = Resolve(root, chart);
+        if (auto *problem = std::get_if<std::string>(&resolved))
+            return std::move(*problem);
+        const auto plan = std::get<OsuPlacement>(std::move(resolved));
         if (plan.chartExists)
-            Fail("This chart set folder already exists: " + Utf8(plan.patternFile.parent_path()));
-        StagingFolder stage(root.parent_path());
-        StagedBackground background(chart, plan.songFolder, stage.path);
+            return "This chart set folder already exists: " + Utf8(plan.patternFile.parent_path());
+        const StagingFolder stage(root.parent_path());
+        StagedBackground background;
+        if (auto problem = background.Stage(chart, plan.songFolder, stage.path))
+            return std::move(*problem);
         StageChart(chart, plan, background.Name(), stage.path);
         if (plan.newSong)
             StageMusic(chart, plan, stage.path);
-        background.Publish();
+        if (auto problem = background.Publish())
+            return std::move(*problem);
         Publish(plan, stage.path);
         background.Commit();
         return plan;

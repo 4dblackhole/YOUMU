@@ -3,6 +3,7 @@
 #include "Model/Submodules/PatternDocument.h"
 #include <filesystem>
 #include <string>
+#include <variant>
 
 // One difficulty as the converter left it: three files in one folder. Its YMM and YMP still
 // name the audio and the background as the osu! file does, relative to the osu! song folder.
@@ -22,8 +23,7 @@ struct OsuPlacement
     // False when a song folder with byte-identical audio already exists, whatever its name: the
     // chart joins it and that song's YMM and audio stay untouched.
     bool newSong{};
-    bool chartExists{};  // The chart set folder is already there; nothing would be written.
-    std::string problem; // UTF-8. Not empty when the chart cannot be placed for another reason.
+    bool chartExists{}; // The chart set folder is already there; nothing would be written.
 };
 
 // The Client owns everything between the converter's three files and a playable song folder:
@@ -34,9 +34,15 @@ struct OsuPlacement
 //                                               BG/<background file name>
 //   The Title (and then the Version) in file names is shortened with "..." to keep paths within what Windows
 //   opens without long-path support (folders 247, files 259 characters); what still does not fit is refused.
-[[nodiscard]] OsuPlacement PlanOsuPlacement(const std::filesystem::path &songsRoot, const ConvertedOsuChart &chart);
+// The plan, or why the chart cannot be placed (UTF-8): its audio or background is missing, a path stays too long,
+// a song folder named after the audio holds something else, or a file system error while looking.
+[[nodiscard]] std::variant<OsuPlacement, std::string> PlanOsuPlacement(const std::filesystem::path &songsRoot,
+                                                                      const ConvertedOsuChart &chart);
 
 // Holds the Songs import lock, stages every file outside Songs, checks the staged files and
 // publishes them. Existing files are never replaced and a failure removes only what this call
-// created. Throws std::runtime_error with a UTF-8 message.
-OsuPlacement PlaceConvertedOsuChart(const std::filesystem::path &songsRoot, const ConvertedOsuChart &chart);
+// created. Returns the placement, or why the chart was not placed: what PlanOsuPlacement refuses, another
+// import holding the lock, an existing chart set, or a different background with the same name (UTF-8). A file
+// system or write failure throws std::runtime_error with a UTF-8 message.
+[[nodiscard]] std::variant<OsuPlacement, std::string> PlaceConvertedOsuChart(const std::filesystem::path &songsRoot,
+                                                                            const ConvertedOsuChart &chart);

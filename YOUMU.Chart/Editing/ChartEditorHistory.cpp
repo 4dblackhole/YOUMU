@@ -172,7 +172,13 @@ void ChartEditor::RestoreNotes(const HistoryState &target, const HistoryState &r
     std::vector<std::size_t> excluded(changed.begin(), changed.end());
     std::vector<CompiledPatternNote> compiled;
     for (const auto &source : target.notes)
-        compiled.push_back(CompileNote(source));
+    {
+        // The state was valid when it was recorded, so failing to compile it again is a real error.
+        auto note = CompileNote(source);
+        if (const auto *error = std::get_if<EditError>(&note))
+            throw std::invalid_argument(error->message);
+        compiled.push_back(std::move(std::get<CompiledPatternNote>(note)));
+    }
     ApplyNotePatch(excluded, compiled);
 }
 
@@ -180,6 +186,8 @@ void ChartEditor::Undo()
 {
     if (undo_.empty())
         return;
+    // Borrows the last undo_ node. RestoreHistory may hand the lists to a replacement editor and back
+    // (PublishReplacement); that moves list nodes without destroying them, so the node outlives the call.
     const auto &edit = undo_.back();
     RestoreHistory(edit.before, edit.after, edit.beforeId);
     redo_.splice(redo_.end(), undo_, std::prev(undo_.end()));
@@ -189,6 +197,7 @@ void ChartEditor::Redo()
 {
     if (redo_.empty())
         return;
+    // Borrows the last redo_ node, which outlives RestoreHistory as in Undo.
     const auto &edit = redo_.back();
     RestoreHistory(edit.after, edit.before, edit.afterId);
     undo_.splice(undo_.end(), redo_, std::prev(redo_.end()));
