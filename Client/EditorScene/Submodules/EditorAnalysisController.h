@@ -105,14 +105,19 @@ class EditorAnalysisController final
     void StartSpectrumJob(const EditorSpectrumRequest &);
     bool StoreFinishedTiles();
     // Unfinished and failed tile work; a finished tile moves to spectrumTiles_.
+    // Each job is shared with its worker task, which may still run after the editor dropped it (cancelled).
     std::map<EditorSpectrumRequest, std::shared_ptr<EditorSpectrumJob>> spectrumJobs_;
     EditorSpectrumCache spectrumTiles_;
+    // A copy of audioMarkers shared with the expected-hit tile tasks that read it on the worker thread.
     std::shared_ptr<const std::vector<AudioMarker>> spectrumMarkers_;
     std::uint64_t spectrumAnalysisRevision_{};
     // The markers the expected-hit tiles were analysed with (none: no document, or cleared markers).
     std::optional<EditorDocumentKey> spectrumDocument_;
     bool analysisDirty{true};
+    // Shared with its worker task, which may still run after a newer analysis or Stop dropped it (cancelled).
     std::shared_ptr<EditorAnalysisJob> job_;
+    // Shared with the spectrum tile tasks reading its PCM on the worker; it is let go there (RetireAnalysis), so the
+    // editor thread never frees a decoded song.
     std::shared_ptr<const AnalysisBatch> analysis_;
     std::uint64_t analysisRevision_{};
     std::uint64_t filesRevision_{};
