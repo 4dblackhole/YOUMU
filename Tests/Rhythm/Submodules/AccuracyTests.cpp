@@ -949,7 +949,7 @@ namespace tests
         session.SetInputMapping({{'C', 1}, {'M', 1}});
         auto &lane = session.Gear().CreateLane();
         lane.AddNote(std::make_unique<RuleBasedNote>(
-            1, RhythmTime{0}, profile,
+            1, RhythmTime{0}, *profile,
             std::make_unique<CountedHitInputRule>(1, 2)));
         lane.AddNote(MakeTap(2, RhythmTime{200'000}, profile));
         session.Gear().Finalize();
@@ -1124,7 +1124,7 @@ namespace tests
             ticks.emplace_back(tick * 100'000);
         }
         RuleBasedNote hold(
-            1, {}, profile,
+            1, {}, *profile,
             std::make_unique<HoldInputRule>(1, RhythmTime{10'100'000}, ticks));
         // Default interpolation: 14,166 us is approximately 96 percent.
         static_cast<void>(
