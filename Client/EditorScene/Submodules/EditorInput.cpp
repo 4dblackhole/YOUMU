@@ -259,7 +259,7 @@ void EditorView::UpdateTimelineNavigation(const InputState &input, bool keyboard
     const bool control = input.IsKeyDown(VK_LCONTROL) || input.IsKeyDown(VK_RCONTROL);
     const bool modified = control || input.IsKeyDown(VK_LMENU) || input.IsKeyDown(VK_RMENU);
     if (keyboardAllowed && !modified && input.WasKeyPressed(VK_SPACE))
-        state_.TogglePlayback();
+        state_.ReportRefusal(state_.TogglePlayback());
     if (!pointerAllowed || SceneWheelDelta(input) == 0)
         return;
     const int direction = SceneWheelDelta(input) > 0 ? -1 : 1;

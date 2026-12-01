@@ -78,7 +78,7 @@ void EditorView::DrawTransport(Rect area)
     const float middle = area.y + area.height * .5F;
     const Rect play{area.x, middle - layout::PlaySize * .5F, layout::PlaySize, layout::PlaySize};
     Icon({play.x + 12, play.y + 12, 20, 20}, state_.Playing() ? L"pause" : L"play", theme::InkSoft);
-    Control(play, [](const EditorActionContext &context) { context.state.TogglePlayback(); });
+    Control(play, [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.TogglePlayback()); });
 
     DrawTimeInput({play.x + play.width + 12, middle - layout::ControlHeight * .5F, layout::TimeWidth,
                    layout::ControlHeight});
@@ -152,14 +152,14 @@ void EditorView::DrawPlaybackRateControl(float x)
         Box({value.x + 1, top + layout::ControlHeight - 4, value.width - 2, 3}, theme::Sun);
     Control(slower, [](const EditorActionContext &context) { context.view.StepPlaybackRate(-1, context.view.shiftDown_); });
     Control(faster, [](const EditorActionContext &context) { context.view.StepPlaybackRate(1, context.view.shiftDown_); });
-    Control(value, [](const EditorActionContext &context) { context.state.SetPlaybackRate(1); });
+    Control(value, [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.SetPlaybackRate(1)); });
 }
 
 void EditorView::StepPlaybackRate(int direction, bool coarse)
 {
     const double step = coarse ? .25 : .05;
     const double next = std::round((state_.PlaybackRate() + step * direction) * 20) / 20;
-    state_.SetPlaybackRate(std::clamp(next, EditorPlayback::MinimumRate, EditorPlayback::MaximumRate));
+    state_.ReportRefusal(state_.SetPlaybackRate(std::clamp(next, EditorPlayback::MinimumRate, EditorPlayback::MaximumRate)));
 }
 
 void EditorView::DrawTimeline(Rect rect)

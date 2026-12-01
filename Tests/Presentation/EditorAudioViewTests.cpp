@@ -843,7 +843,7 @@ int main(int argc, char** argv)
         Check(state.PlaybackRate() == .25, "The − step must stop at quarter speed.");
         clickFrame(rateLeft + 30 + 31, rateY);
         Check(state.PlaybackRate() == 1.0, "Clicking the rate value must return to 1.00x.");
-        state.SetPlaybackRate(1);
+        Accept(state.SetPlaybackRate(1));
         // Channel heads: the caption beside the icon opens and closes the panel like the icon does.
         {
             namespace layout = editor_layout;

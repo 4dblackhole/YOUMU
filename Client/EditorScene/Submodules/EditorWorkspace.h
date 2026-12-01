@@ -41,12 +41,12 @@ class EditorWorkspace final : public IEditorContext
     [[nodiscard]] const AudioVolumes &StartVolumes() const noexcept { return request_.volumes; }
     void ShutdownPlayback() noexcept { playback_.Shutdown(); }
     void UpdatePlayback();
-    void TogglePlayback();
+    [[nodiscard]] std::optional<EditError> TogglePlayback();
     bool Playing() const noexcept
     {
         return playback_.Active();
     }
-    void SetPlaybackRate(double rate);
+    [[nodiscard]] std::optional<EditError> SetPlaybackRate(double rate);
     double PlaybackRate() const noexcept { return playback_.Rate(); }
     void SelectAudioRange(RhythmTime anchor, RhythmTime end)
     {
