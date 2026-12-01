@@ -8,6 +8,21 @@
 
 using namespace PhantomCore;
 
+namespace
+{
+// The bus effect an automation command drives; empty for commands that are not bus effects.
+std::optional<AudioEffectType> EffectTypeOf(const EffectCommandType command) noexcept
+{
+    switch (command)
+    {
+    case EffectCommandType::ReverbSend: return AudioEffectType::Reverb;
+    case EffectCommandType::LowPassCutoff: return AudioEffectType::LowPass;
+    case EffectCommandType::HighPassCutoff: return AudioEffectType::HighPass;
+    default: return std::nullopt;
+    }
+}
+} // namespace
+
 GameplayAudioRouter::GameplayAudioRouter(
     AudioPlaybackManager& playback) noexcept
     : playback_(playback)
@@ -625,33 +640,19 @@ void GameplayAudioRouter::ApplyAutomationValue(
         return;
     }
 
-    AudioEffectType effectType{};
-    AudioEffectParameter parameter{};
-    float parameterValue = static_cast<float>(value.value);
-    switch (value.type)
-    {
-    case EffectCommandType::ReverbSend:
-        effectType = AudioEffectType::Reverb;
-        parameter = AudioEffectParameter::WetLevelDb;
-        parameterValue = static_cast<float>(
-            -80.0 + std::clamp(value.value, 0.0, 1.0) * 80.0);
-        break;
-    case EffectCommandType::LowPassCutoff:
-        effectType = AudioEffectType::LowPass;
-        parameter = AudioEffectParameter::CutoffHz;
-        break;
-    case EffectCommandType::HighPassCutoff:
-        effectType = AudioEffectType::HighPass;
-        parameter = AudioEffectParameter::CutoffHz;
-        break;
-    default:
+    const std::optional<AudioEffectType> effectType = EffectTypeOf(value.type);
+    if (!effectType)
         return;
-    }
+    // Reverb takes a 0..1 send as -80..0 dB of wet level; the filters take the cutoff in Hz as written.
+    const bool reverb = *effectType == AudioEffectType::Reverb;
+    const AudioEffectParameter parameter = reverb ? AudioEffectParameter::WetLevelDb : AudioEffectParameter::CutoffHz;
+    const float parameterValue = reverb ? static_cast<float>(-80.0 + std::clamp(value.value, 0.0, 1.0) * 80.0)
+                                        : static_cast<float>(value.value);
 
-    auto *effect = EnsureEffect(target, effectType);
+    auto *effect = EnsureEffect(target, *effectType);
     if (!effect)
         return;
-    const auto pending = bypassedEffects_.find(std::pair{target, effectType});
+    const auto pending = bypassedEffects_.find(std::pair{target, *effectType});
     if (pending != bypassedEffects_.end())
     {
         if (!effect->SetBypass(false, error))
@@ -673,14 +674,10 @@ void GameplayAudioRouter::PrepareAutomation(std::span<const CompiledEffectComman
 {
     for (const auto &compiled : commands)
     {
-        AudioEffectType type;
-        switch (compiled.command.type)
-        {
-        case EffectCommandType::ReverbSend: type = AudioEffectType::Reverb; break;
-        case EffectCommandType::LowPassCutoff: type = AudioEffectType::LowPass; break;
-        case EffectCommandType::HighPassCutoff: type = AudioEffectType::HighPass; break;
-        default: continue;
-        }
+        const std::optional<AudioEffectType> effectType = EffectTypeOf(compiled.command.type);
+        if (!effectType)
+            continue;
+        const AudioEffectType type = *effectType;
         const auto target = compiled.command.target.empty() ? std::string{"HitSound"} : compiled.command.target;
         if (const auto bus = effects_.find(target); bus != effects_.end() && bus->second.contains(type))
             continue;
