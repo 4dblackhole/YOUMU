@@ -37,14 +37,17 @@ enum class SongSelectCommand
 class MusicSelectView final
 {
   public:
-    // skin: the game client's selection, which outlives every Scene; the options panel changes it.
+    // skin, fonts: the game client's, which outlive every Scene; the options panel changes the skin.
+    // recordDatabase: the play record file the record list reads (GameDataPaths.h in the game).
     MusicSelectView(PhantomCore::ScreenVisual2DManager &visuals, SongSelectionState &state,
                     SongSelectPurpose purpose, TextCatalog &texts,
-                    OptionSettings &options, SkinSetSelection &skin, std::filesystem::path recordDatabase = {})
+                    OptionSettings &options, SkinSetSelection &skin, const UiFonts &fonts,
+                    std::filesystem::path recordDatabase)
         : selection_(state), purpose_(purpose), screenVisuals_(visuals), texts_(texts),
-          settings_(options), skin_(skin), options_(texts, options, skin, &visuals),
-          records_(texts, visuals, skin, std::move(recordDatabase)), favoriteTabs_(skin), alert_(skin),
-          artwork_(visuals, skin), songList_(visuals, skin, state, texts, purpose == SongSelectPurpose::Editor)
+          settings_(options), skin_(skin), fonts_(fonts), options_(texts, options, skin, fonts, &visuals),
+          playOptionsPanel_(fonts), filterPanel_(fonts), records_(texts, visuals, skin, fonts, std::move(recordDatabase)),
+          favoriteTabs_(skin, fonts), osuImportPanel_(fonts), tooltip_(fonts), alert_(skin, fonts),
+          artwork_(visuals, skin), songList_(visuals, skin, fonts, state, texts, purpose == SongSelectPurpose::Editor)
     {
     }
     void SetVisible(bool visible)
@@ -174,6 +177,7 @@ class MusicSelectView final
     TextCatalog &texts_;
     OptionSettings &settings_;
     const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
+    const UiFonts &fonts_;         // The same.
     OptionsPanel options_;
     PlayOptionsPanel playOptionsPanel_;
     SongFilterPanel filterPanel_;

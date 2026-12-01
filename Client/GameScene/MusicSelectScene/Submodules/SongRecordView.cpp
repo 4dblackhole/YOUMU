@@ -106,7 +106,7 @@ void SongRecordView::InitializeContent(Visual2DNode& panel)
 {
     const auto &text = MusicSelect(texts_);
     panel_ = &panel;
-    auto &selector = CreateDropdown(panel, {}, {std::wstring(text.personalRecord)}, "RecordSelector");
+    auto &selector = CreateDropdown(fonts_, panel, {}, {std::wstring(text.personalRecord)}, "RecordSelector");
     selector_ = &selector;
     ApplySkinPart(selector, visuals_, skin_, "Records.Selector", theme::Surface);
     RequireDropdown(selector).SetValueStyle(13.0F, 600, theme::Ink);
@@ -132,12 +132,12 @@ void SongRecordView::InitializeContent(Visual2DNode& panel)
     SetCornerRadius(*pagerPlate_, 0.0F);
     previousButton_ = button(L"Icons.chev-left", "RecordPrevious");
     nextButton_ = button(L"Icons.chev-right", "RecordNext");
-    pageLabel_ = &CreateNumber(panel, {}, L"", 13.0F, 500, theme::InkSoft, "RecordPage", TextAlignment::Center, false);
+    pageLabel_ = &CreateNumber(fonts_, panel, {}, L"", 13.0F, 500, theme::InkSoft, "RecordPage", TextAlignment::Center, false);
     rows_ = &panel.CreateChild("RecordRows");
     // NO RECORD, loading and lookup errors use a row plate of their own.
     messagePlate_ = &CreatePanel(panel, {}, "RecordMessagePlate");
     ApplySkinPart(*messagePlate_, visuals_, skin_, "Records.Row", theme::SurfacePlate, 0.0F);
-    emptyMessage_ = &CreateNumber(panel, {}, std::wstring(text.noRecord), 20.0F, 700, theme::Caption, "NoRecord",
+    emptyMessage_ = &CreateNumber(fonts_, panel, {}, std::wstring(text.noRecord), 20.0F, 700, theme::Caption, "NoRecord",
                                   TextAlignment::Center, false);
 }
 
@@ -293,7 +293,7 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
                                 [database, pattern = pattern_, mode = mode_, condition = query_, offset = offset_, deleteId]
                                 {
                                     const PhantomCore::BackgroundWork work("read records");
-                                    const PlayRecordStore store(database.empty() ? PlayRecordDatabasePath() : database);
+                                    const PlayRecordStore store(database);
                                     Page page;
                                     // The delete runs before the page is read again, on this worker, so the page
                                     // never shows it. A failure keeps the record and is reported.
@@ -344,10 +344,10 @@ void SongRecordView::SetMessage(std::wstring message)
 {
     // NO RECORD is a number-face line; loading and error sentences may need CJK glyphs.
     auto &text = RequireComponent<TextVisualComponent>(*emptyMessage_);
-    if (ui_fonts::NeedsCjkFace(message))
-        text.SetFont(ui_fonts::Text(message));
+    if (UiFonts::NeedsCjkFace(message))
+        text.SetFont(fonts_.Text(message));
     else
-        text.SetFont(ui_fonts::Number(700, false).font);
+        text.SetFont(fonts_.Number(700, false).font);
     text.SetFontSize(message.size() > 24 ? 13.0F : 20.0F);
     text.SetText(std::move(message));
 }
@@ -403,7 +403,7 @@ void SongRecordView::Show(const std::vector<LoadedRecord> &records)
         if (tooltip_ != nullptr)
             tooltip_->Set(row, RecordTooltip(r, records[i].judgements, texts_));
         ApplySkinPart(row, visuals_, skin_, "Records.Row", theme::SurfacePlate, 0.0F);
-        static_cast<void>(CreateNumber(row, {ContentLeft, 7.0F, 48.0F, 38.0F}, std::wstring(RankName(r.accuracy)), 20.0F,
+        static_cast<void>(CreateNumber(fonts_, row, {ContentLeft, 7.0F, 48.0F, 38.0F}, std::wstring(RankName(r.accuracy)), 20.0F,
                                        800, theme::BrandText, "Rank", TextAlignment::Center));
         // The play's status is a band along the plate's slanted right end, in the colour its chip had
         // (user decision 2026-11-22); the tooltip's first line names it.
@@ -412,10 +412,10 @@ void SongRecordView::Show(const std::vector<LoadedRecord> &records)
 
         // Top line: the score, then the options that change the play at the right end. Options that do
         // not fit beside the score go, last first, with "…" (FitOptions).
-        auto &score = CreateNumber(row, {mainLeft, 5.0F, 150.0F, 24.0F}, ScoreText(r.score), ScoreSize, 800, theme::Ink,
+        auto &score = CreateNumber(fonts_, row, {mainLeft, 5.0F, 150.0F, 24.0F}, ScoreText(r.score), ScoreSize, 800, theme::Ink,
                                    "Score");
         auto tokens = RecordOptionTokens(r.options);
-        auto &options = CreateNumber(row, {mainLeft, OptionTop, ContentRight - mainLeft, OptionHeight},
+        auto &options = CreateNumber(fonts_, row, {mainLeft, OptionTop, ContentRight - mainLeft, OptionHeight},
                                      JoinRecordOptions(tokens, tokens.size()), OptionSize, 700, theme::BrandText,
                                      "Options", TextAlignment::Trailing, false);
         optionLines_.push_back({&options, &score, std::move(tokens), 0});
@@ -426,11 +426,11 @@ void SongRecordView::Show(const std::vector<LoadedRecord> &records)
             std::chrono::sys_time<std::chrono::milliseconds>{std::chrono::milliseconds{r.playedAtMilliseconds}};
         auto date = std::format(L"{:%Y.%m.%d}", std::chrono::floor<std::chrono::days>(timestamp));
         const float accuracyRight = ShowStrokes(row, r, ContentRight - EstimateCaptionWidth(date, 13.0F));
-        static_cast<void>(CreateNumber(row, {mainLeft, 29.0F, std::max(accuracyRight - mainLeft, 1.0F), 18.0F},
+        static_cast<void>(CreateNumber(fonts_, row, {mainLeft, 29.0F, std::max(accuracyRight - mainLeft, 1.0F), 18.0F},
                                        AccuracyText(r.accuracy), 13.0F, 500, theme::Caption, "Accuracy",
                                        TextAlignment::Leading, false));
 
-        static_cast<void>(CreateNumber(row, {ContentRight - 84.0F, 29.0F, 84.0F, 18.0F}, std::move(date), 13.0F, 500,
+        static_cast<void>(CreateNumber(fonts_, row, {ContentRight - 84.0F, 29.0F, 84.0F, 18.0F}, std::move(date), 13.0F, 500,
                                        theme::Caption, "Date", TextAlignment::Trailing, false));
     }
 }
@@ -466,7 +466,7 @@ float SongRecordView::ShowStrokes(Visual2DNode &row, const PlayRecord &record, c
     auto &icon = CreateSprite(row, TopLeft({left, 31.0F, StrokeIconSize, StrokeIconSize}, RowHeight), strokesIcon_,
                               "Strokes.Icon");
     RequireComponent<SpriteVisualComponent>(icon).SetTint(theme::Caption);
-    static_cast<void>(CreateNumber(row, {left + StrokeIconSize + StrokeGap, 29.0F, countWidth, 18.0F}, std::move(count),
+    static_cast<void>(CreateNumber(fonts_, row, {left + StrokeIconSize + StrokeGap, 29.0F, countWidth, 18.0F}, std::move(count),
                                    13.0F, 500, theme::Caption, "Strokes", TextAlignment::Leading, false));
     return left - StrokeMargin;
 }

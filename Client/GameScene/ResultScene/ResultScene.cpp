@@ -38,9 +38,11 @@ namespace
 
 ResultScene::ResultScene(std::unique_ptr<IPlayResult> result,
                          ScreenVisual2DManager &visuals, const TextCatalog &texts, const SkinSetSelection &skin,
-                         ResultViewContext context, std::unique_ptr<IResultRetry> retry)
-    : result_(std::move(result)), retry_(std::move(retry)), visuals_(visuals), texts_(texts), recordAlert_(skin),
-      retryError_(visuals, skin)
+                         const UiFonts &fonts, RecordWriter &records, ResultViewContext context,
+                         std::unique_ptr<IResultRetry> retry)
+    : result_(std::move(result)), retry_(std::move(retry)), records_(records), visuals_(visuals), texts_(texts),
+      fonts_(fonts), recordAlert_(skin, fonts),
+      retryError_(visuals, skin, fonts)
 {
     if (!result_)
         throw std::invalid_argument("Result Scene requires a play result.");
@@ -48,17 +50,13 @@ ResultScene::ResultScene(std::unique_ptr<IPlayResult> result,
     if (!recordPath_.empty())
         StartRecordWrite();
     context.canRetry = context.canRetry && static_cast<bool>(retry_);
-    view_ = CreateResultView(*result_, visuals, texts, skin, std::move(context));
+    view_ = CreateResultView(*result_, visuals, texts, skin, fonts, std::move(context));
 }
 ResultScene::~ResultScene() = default;
 void ResultScene::StartRecordWrite()
 {
     recordError_.clear();
-    recordWrite_ = std::async(std::launch::async, [path = recordPath_, record = PlayRecord::From(*result_)] {
-        PhantomCore::BackgroundWork work("save record");
-        try { PlayRecordStore(path).Save(record); return std::string{}; }
-        catch (const std::exception &error) { work.Failed(); return std::string(error.what()); }
-    });
+    recordWrite_ = records_.Enqueue(recordPath_, PlayRecord::From(*result_));
 }
 void ResultScene::Initialize(const EngineServices &services)
 {
@@ -93,9 +91,10 @@ void ResultScene::EndScene() noexcept
 }
 void ResultScene::PollRecordWrite()
 {
-    if (!recordWrite_.valid() || recordWrite_.wait_for(std::chrono::seconds{0}) != std::future_status::ready)
+    if (!recordWrite_ || !recordWrite_->Finished())
         return;
-    recordError_ = recordWrite_.get();
+    recordError_ = recordWrite_->Error();
+    recordWrite_.reset();
     if (recordError_.empty() || !recordStatusCanvas_)
         return;
     // The status line only says the record was not kept; the alert names the file and the cause.
@@ -110,7 +109,7 @@ void ResultScene::UpdateRecordStatus()
     if (!recordStatus_)
         return;
     auto &text = *recordStatus_->GetComponent<TextVisualComponent>();
-    const bool saving = recordWrite_.valid();
+    const bool saving = recordWrite_ != nullptr;
     // Compared as a view, so an unchanged line costs no string each frame.
     const auto status = texts_.Get(saving ? "Records.saving"
                                    : recordError_.empty() ? "Records.saved" : "Records.saveError");
@@ -119,7 +118,7 @@ void ResultScene::UpdateRecordStatus()
     // Saved is green, a failed save red; the result itself stays on screen.
     text.SetTextColor(saving ? ui_colors::theme::Caption
                       : recordError_.empty() ? ui_colors::theme::Ok : ui_colors::theme::Danger);
-    text.SetFont(ui_fonts::Text(status));
+    text.SetFont(fonts_.Text(status));
     text.SetText(std::wstring(status));
 }
 void ResultScene::UpdateRecordAlert(const InputState &input)

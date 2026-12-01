@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PhantomCore.h"
+#include "Presentation/UiFonts.h"
 #include "Presentation/UiScrollbar.h"
 
 #include <memory>
@@ -17,7 +18,8 @@ class UiDropdownLink;
 class UiDropdownComponent final : public PhantomCore::Visual2DComponent
 {
   public:
-    explicit UiDropdownComponent(std::vector<std::wstring> items = {});
+    // fonts: the game client's (or a test's), which outlives every Canvas and so this component.
+    explicit UiDropdownComponent(const UiFonts &fonts, std::vector<std::wstring> items = {});
     ~UiDropdownComponent() override;
     UiDropdownComponent(const UiDropdownComponent &) = delete;
     UiDropdownComponent &operator=(const UiDropdownComponent &) = delete;
@@ -60,6 +62,7 @@ class UiDropdownComponent final : public PhantomCore::Visual2DComponent
     void OnOutsidePointer(const PhantomCore::PointerEvent &event);
     void OnScrollbarPointer(const PhantomCore::PointerEvent &event);
 
+    const UiFonts &fonts_;
     std::vector<std::wstring> items_;
     std::size_t selected_{}, active_{};
     bool expanded_{}, rowsDirty_{true};
@@ -80,8 +83,9 @@ class UiDropdownComponent final : public PhantomCore::Visual2DComponent
     std::shared_ptr<UiDropdownComponent *> self_;
 };
 
-[[nodiscard]] PhantomCore::Visual2DNode &CreateDropdown(PhantomCore::Visual2DNode &parent, PhantomCore::Rect bounds,
-                                                       std::vector<std::wstring> items, std::string name);
+[[nodiscard]] PhantomCore::Visual2DNode &CreateDropdown(const UiFonts &fonts, PhantomCore::Visual2DNode &parent,
+                                                       PhantomCore::Rect bounds, std::vector<std::wstring> items,
+                                                       std::string name);
 [[nodiscard]] UiDropdownComponent &RequireDropdown(PhantomCore::Visual2DNode &node);
 
 // While a drop-down of this Canvas is open no key reaches the screen behind it; Esc and Tab close it.

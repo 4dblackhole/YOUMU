@@ -3,6 +3,7 @@
 #include "Common/RhythmTypes.h"
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
+#include "Presentation/UiFonts.h"
 #include "Texts/TextCatalog.h"
 
 #include <optional>
@@ -14,8 +15,9 @@ class PlaySession;
 class GameplayProgressView final
 {
   public:
-    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
-                    PhantomCore::Visual2DNode &parent, const PlaySession &session, const TextCatalog &texts);
+    // fonts is read only here (the time labels' face).
+    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin, const UiFonts &fonts,
+                    PhantomCore::Visual2DNode &parent, const PlaySession &session);
     [[nodiscard]] float Height() const noexcept
     {
         return height_;
@@ -26,7 +28,7 @@ class GameplayProgressView final
 
   private:
     void CacheLastNoteTime(const PlaySession &session);
-    void CreateTimeLabels();
+    void CreateTimeLabels(const UiFonts &fonts);
     void UpdateFillLayout();
 
     PhantomCore::Visual2DNode *root_{};

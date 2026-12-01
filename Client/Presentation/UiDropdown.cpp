@@ -78,20 +78,20 @@ namespace
             width += size * (character >= 0x1100 ? 1.0F : (character == L' ' ? 0.3F : 0.58F));
         return width;
     }
-    void StyleText(TextVisualComponent &text, const std::wstring &value, const float size, const std::uint16_t weight,
-                   const Color colour)
+    void StyleText(const UiFonts &fonts, TextVisualComponent &text, const std::wstring &value, const float size,
+                   const std::uint16_t weight, const Color colour)
     {
         if (text.Text() != value)
             text.SetText(value);
-        text.SetFont(ui_fonts::Text(value));
+        text.SetFont(fonts.Text(value));
         text.SetFontSize(size);
         text.SetFontWeight(weight);
         text.SetTextColor(colour);
     }
 } // namespace
 
-UiDropdownComponent::UiDropdownComponent(std::vector<std::wstring> items)
-    : items_(std::move(items)), valueColour_(ui_colors::theme::Ink),
+UiDropdownComponent::UiDropdownComponent(const UiFonts &fonts, std::vector<std::wstring> items)
+    : fonts_(fonts), items_(std::move(items)), valueColour_(ui_colors::theme::Ink),
       self_(std::make_shared<UiDropdownComponent *>(this))
 {
 }
@@ -205,7 +205,7 @@ void UiDropdownComponent::RefreshBox()
     const std::wstring value = empty ? std::wstring(EmptyText) : items_[selected_];
     if (text.Text() != value)
         text.SetText(value);
-    text.SetFont(ui_fonts::Text(value));
+    text.SetFont(fonts_.Text(value));
     const bool muted = empty || !Owner().IsEnabled();
     text.SetTextColor(muted ? Color{0.294F, 0.380F, 0.518F, .6F} : valueColour_);
     const auto arrow = expanded_ ? ui_colors::theme::Brand : ui_colors::theme::Caption;
@@ -408,7 +408,7 @@ void UiDropdownComponent::RefreshRows()
     if (items_.empty())
     {
         auto &row = rows_.front();
-        StyleText(Require<TextVisualComponent>(*row.label), EmptyText, 14 * scale, 600,
+        StyleText(fonts_, Require<TextVisualComponent>(*row.label), EmptyText, 14 * scale, 600,
                   {0.294F, 0.380F, 0.518F, 1});
         row.bar->SetVisible(false);
         row.checkShort->SetVisible(false);
@@ -420,7 +420,7 @@ void UiDropdownComponent::RefreshRows()
     {
         auto &row = rows_[i];
         const bool chosen = i == selected_, pointed = i == active_;
-        StyleText(Require<TextVisualComponent>(*row.label), items_[i], 14 * scale, chosen ? 800 : 600,
+        StyleText(fonts_, Require<TextVisualComponent>(*row.label), items_[i], 14 * scale, chosen ? 800 : 600,
                   chosen ? ui_colors::theme::Brand : ui_colors::theme::Ink);
         row.checkShort->SetVisible(chosen);
         row.checkLong->SetVisible(chosen);
@@ -452,12 +452,13 @@ void UiDropdownComponent::Choose(const std::size_t index, std::vector<Action> &a
     actions.push_back(Action{ActionType::SelectionChanged, Owner().Id(), static_cast<float>(index), index, timestamp});
 }
 
-Visual2DNode &CreateDropdown(Visual2DNode &parent, const Rect bounds, std::vector<std::wstring> items, std::string name)
+Visual2DNode &CreateDropdown(const UiFonts &fonts, Visual2DNode &parent, const Rect bounds,
+                             std::vector<std::wstring> items, std::string name)
 {
     auto &node = CreatePanel(parent, bounds, std::move(name));
     node.AddComponent<RectangleCollider2DComponent>();
     node.AddComponent<PointerReceiverComponent>();
-    node.AddComponent<UiDropdownComponent>(std::move(items)).Attach();
+    node.AddComponent<UiDropdownComponent>(fonts, std::move(items)).Attach();
     return node;
 }
 

@@ -2,6 +2,7 @@
 
 #include "App/AudioVolumes.h"
 #include "App/OptionSettings.h"
+#include "Presentation/UiFonts.h"
 #include "PhantomCore.h"
 
 #include <algorithm>
@@ -40,6 +41,11 @@ class VolumeOverlay final
   public:
     static constexpr double ShowSeconds = 1.2;
 
+    // fonts: the game client's, a member declared before this overlay, so it outlives it.
+    explicit VolumeOverlay(const UiFonts &fonts) noexcept : fonts_(fonts) {}
+    VolumeOverlay(const VolumeOverlay &) = delete;
+    VolumeOverlay &operator=(const VolumeOverlay &) = delete;
+
     void Initialize(PhantomCore::ScreenVisual2DManager &visuals, OptionSettings &options,
                     PhantomCore::IWindowControl *window);
     void Shutdown() noexcept;
@@ -56,6 +62,7 @@ class VolumeOverlay final
     [[nodiscard]] VolumeTarget TargetAt(std::optional<PhantomCore::Point> pointer) const;
     void Refresh(VolumeTarget target);
 
+    const UiFonts &fonts_;
     PhantomCore::ScreenCanvasHandle canvas_;
     OptionSettings *options_{};
     PhantomCore::IWindowControl *window_{};

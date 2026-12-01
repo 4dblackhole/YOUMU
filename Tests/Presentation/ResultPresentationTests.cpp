@@ -1,5 +1,7 @@
 #include <Windows.h>
 #include "YOUMUAssets.h"
+#include "App/GameDataPaths.h"
+#include "TestAssets.h"
 #include "GameFlow/GameplayRetry.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include "GameScene/ResultScene/ResultScene.h"
@@ -176,8 +178,10 @@ namespace
             if (fixture.hpAvailable) result.summary.hpGauges.push_back(fixture.hp);
             result.summary.hpHistory = std::vector<HpHistoryPoint>{{RhythmTime{1'000'000}, fixture.hp.percent}};
             if (fixture.rewound) result.summary.controls.push_back({PlayControlType::Rewind, RhythmTime{2'000'000}, {}});
-            SkinSetSelection skin;
-            auto view = CreateResultView(result, visuals, texts, skin);
+            const BuiltInAssets assets = InstallTestAssets();
+            SkinSetSelection skin{assets};
+            const UiFonts fonts{assets};
+            auto view = CreateResultView(result, visuals, texts, skin, fonts);
             view->Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
             auto *canvas = visuals.FindCanvas(1);
             if (!canvas) throw std::runtime_error("Failure-overlay Canvas missing.");
@@ -235,8 +239,10 @@ namespace
                 result.summary.controls.push_back({PlayControlType::Pause, {}, {}, 0, false});
                 result.summary.controls.push_back({PlayControlType::Resume, RhythmTime{1'000'000}, {}});
             }
-            SkinSetSelection skin;
-            auto view = CreateResultView(result, visuals, texts, skin);
+            const BuiltInAssets assets = InstallTestAssets();
+            SkinSetSelection skin{assets};
+            const UiFonts fonts{assets};
+            auto view = CreateResultView(result, visuals, texts, skin, fonts);
             view->Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
             auto *canvas = visuals.FindCanvas(1);
             if (!canvas) throw std::runtime_error("Usage-overlay Canvas missing.");
@@ -310,8 +316,9 @@ namespace
     }
     void TestChartBackground()
     {
+        const BuiltInAssets assets = InstallTestAssets();
         for (const auto &path : std::array<std::filesystem::path, 5>{
-            ResolveDefaultSkinAsset(L"Result/Rank/SS.png"), ResolveDefaultSkinAsset(L"InGame/InputPanel.png"),
+            assets.ResolveDefaultSkin(L"Result/Rank/SS.png"), assets.ResolveDefaultSkin(L"InGame/InputPanel.png"),
             std::filesystem::path{"chart-bg-fail.png"}, std::filesystem::path{"chart-bg-zero.png"}, {}})
         {
             const bool assigned = !path.empty() && path.filename() != "chart-bg-fail.png" && path.filename() != "chart-bg-zero.png";
@@ -327,8 +334,9 @@ namespace
             context.backgroundPath = path;
             context.backgroundOffsetX = 70;
             context.backgroundOffsetY = -25;
-            SkinSetSelection skin;
-            auto view = CreateResultView(result, visuals, texts, skin, context);
+            SkinSetSelection skin{assets};
+            const UiFonts fonts{assets};
+            auto view = CreateResultView(result, visuals, texts, skin, fonts, context);
             context.backgroundPath = "later-selection.png";
             context.backgroundOffsetX = 999;
             view->Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
@@ -343,7 +351,7 @@ namespace
                 const auto *sprite = background->GetComponent<SpriteVisualComponent>();
                 if (!sprite) throw std::runtime_error("Result background sprite missing.");
                 const auto &loaded = renderer.ImagePath(sprite->Style().normalImage);
-                Check(loaded == (assigned ? path : ResolveDefaultSkinAsset(L"Result/Background/Sky.png")),
+                Check(loaded == (assigned ? path : assets.ResolveDefaultSkin(L"Result/Background/Sky.png")),
                       "Result uses the played chart BG snapshot, with skin fallback for absent or failed images.");
                 const auto size = canvas->LogicalSize();
                 const auto bounds = background->BoundsInCanvas();
@@ -370,7 +378,7 @@ namespace
             const auto *background = FindNode(canvas->Root(), "Result.Sky");
             if (!background) throw std::runtime_error("Rebuilt result BG missing.");
             Check(renderer.ImagePath(background->GetComponent<SpriteVisualComponent>()->Style().normalImage) ==
-                      (assigned ? path : ResolveDefaultSkinAsset(L"Result/Background/Sky.png")),
+                      (assigned ? path : assets.ResolveDefaultSkin(L"Result/Background/Sky.png")),
                   "Language rebuild retains the original result background snapshot.");
             view->Shutdown();
             Check(visuals.CanvasCount() == 0, "Result BG releases its Canvas without retaining gameplay objects.");
@@ -457,12 +465,14 @@ namespace
             NullRenderer renderer;
             ScreenVisual2DManager visuals;
             visuals.Initialize(renderer, {1280, 720});
-            TextCatalog texts;
+            const BuiltInAssets assets = InstallTestAssets();
+            TextCatalog texts{assets};
             MeshRenderSystem meshes;
             TextRenderSystem textRendering;
             AudioSystem audio;
-            SkinSetSelection skin;
-            auto view = CreateResultView(result, visuals, texts, skin);
+            SkinSetSelection skin{assets};
+            const UiFonts fonts{assets};
+            auto view = CreateResultView(result, visuals, texts, skin, fonts);
             view->Initialize({meshes, textRendering, renderer, audio, 1280, 720});
             auto *canvas = visuals.FindCanvas(1);
             if (!canvas)
@@ -625,7 +635,8 @@ namespace
         NullRenderer renderer;
         ScreenVisual2DManager visuals;
         visuals.Initialize(renderer, {1280, 720});
-        TextCatalog texts;
+        const BuiltInAssets assets = InstallTestAssets();
+        TextCatalog texts{assets};
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
@@ -633,8 +644,9 @@ namespace
         options.scrollSpeed=2;options.ignoreScrollEffects=true;options.metronome=true;options.mirror=true;
         options.random=true;options.randomSeed=987654321;options.randomAttemptProbability=.35;
         options.accelerate=1.5;options.judgeLevel=60;options.maxStrokes=3;
-        SkinSetSelection skin;
-        auto view = CreateResultView(*result, visuals, texts, skin,
+        SkinSetSelection skin{assets};
+        const UiFonts fonts{assets};
+        auto view = CreateResultView(*result, visuals, texts, skin, fonts,
                                      {L"Recorded song", L"Recorded creator", true, L"Recorded artist"});
         view->Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         view->SetVisible(true);
@@ -826,6 +838,24 @@ namespace
         data = taiko_result_ui::BuildGraphs(*taiko, scatter, histogram);
         Check(data.rectangles.size() == 2 && data.maximumBinCount == 0, "Empty graphs must not invent samples.");
     }
+    // Closing the game right after plays still keeps every queued record: the writer's destructor finishes them.
+    void TestRecordWriterFinishesQueuedSaves()
+    {
+        const auto directory=std::filesystem::temp_directory_path()/
+            ("YOUMU-record-writer-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        std::filesystem::create_directories(directory);
+        struct Cleanup { std::filesystem::path path; ~Cleanup(){std::error_code e;std::filesystem::remove_all(path,e);} } cleanup{directory};
+        const auto database=directory/"plays.sqlite3", patternPath=directory/"fixture.ymp";
+        PlayRecord record;record.patternPath=patternPath;record.mode="Taiko";record.totalNotes=record.processedNotes=1;
+        std::shared_ptr<const RecordSave> last;
+        {
+            RecordWriter writer;
+            for(int i=0;i<3;++i)
+                last=writer.Enqueue(database,record);
+        }
+        Check(last->Finished()&&last->Error().empty(),"The record writer finishes its queue before it is destroyed.");
+        Check(PlayRecordStore(database).Query(patternPath,"Taiko","",0,10).size()==3,"Every queued record is kept.");
+    }
     void TestResultRecordSaving()
     {
         const auto directory=std::filesystem::temp_directory_path()/
@@ -842,8 +872,10 @@ namespace
         Check(loaded.Succeeded(),"Result persistence fixture loads its actual session summary.");
         auto result=loaded.session->TakeResult(PlayEndReason::Interrupted,RhythmTime{});
         ResultViewContext display;display.recordDatabase=database;
-        SkinSetSelection skin;
-        ResultScene scene(std::move(result),visuals,texts,skin,display);
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};RecordWriter writer;
+        const UiFonts fonts{assets};
+        ResultScene scene(std::move(result),visuals,texts,skin,fonts,writer,display);
         scene.Initialize({meshes,textRendering,renderer,audio,1280,720});scene.BeginScene();
         InputState input;SceneManager manager;
         const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds{5};
@@ -877,7 +909,8 @@ namespace
         played.mode = "Taiko";
         auto store = std::make_shared<GameplayLaunchStore>();
         ChartLoadWorkers workers;
-        GameplayRetry retry(store, played, workers);
+        const BuiltInAssets assets = InstallTestAssets();
+        GameplayRetry retry(store, played, workers, LocalOffsetFilePath(assets.ExecutableDirectory()));
         SceneManager manager;
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
         auto progress = retry.Advance(manager);
@@ -911,8 +944,10 @@ namespace
             auto loaded=TaikoMode(PlaySessionOptions{}).CreateSession(pattern);
             Check(loaded.Succeeded(),"Record failure fixture loads its actual session summary.");
             ResultViewContext display;display.recordDatabase=database;
-            SkinSetSelection skin;
-            ResultScene scene(loaded.session->TakeResult(PlayEndReason::Interrupted,RhythmTime{}),visuals,texts,skin,display);
+            const BuiltInAssets assets = InstallTestAssets();
+            SkinSetSelection skin{assets};RecordWriter writer;
+            const UiFonts fonts{assets};
+            ResultScene scene(loaded.session->TakeResult(PlayEndReason::Interrupted,RhythmTime{}),visuals,texts,skin,fonts,writer,display);
             scene.Initialize({meshes,textRendering,renderer,audio,1280,720});scene.BeginScene();
             SceneManager manager;
             const auto &alert=scene.RecordAlert();
@@ -1021,7 +1056,8 @@ namespace
             Check(scenes.RegisterScene<RhythmTestScene>(std::string(RhythmTestSceneId),
                                                         SceneRetention::DestroyOnExit, launch_,
                                                         std::ref(AudioPlayback()), std::ref(workers_),
-                                                        std::ref(ScreenVisuals()), std::cref(skins_), false,
+                                                        std::ref(ScreenVisuals()), std::cref(skins_),
+                                                        std::cref(fonts_), std::cref(assets_), false,
                                                         std::ref(texts_), std::ref(pending_)),
                   "Register production gameplay Scene.");
             Check(scenes.RegisterScene(std::string(ResultSceneId),
@@ -1037,7 +1073,7 @@ namespace
                                            display.backgroundOffsetX = played.backgroundOffsetX;
                                            display.backgroundOffsetY = played.backgroundOffsetY;
                                            return std::make_unique<ResultScene>(
-                                               std::move(pending_), ScreenVisuals(), texts_, skins_,
+                                               std::move(pending_), ScreenVisuals(), texts_, skins_, fonts_, records_,
                                                std::move(display),
                                                std::make_unique<FixtureRetry>([this] { PrepareSession(); }));
                                        }),
@@ -1092,7 +1128,7 @@ namespace
                 const auto *background = FindNode(canvas->Root(), "Result.Sky");
                 if (!background) throw std::runtime_error("The played result BG must survive gameplay destruction.");
                 Check(background->GetComponent<SpriteVisualComponent>()->Style().normalImage.value ==
-                          ScreenVisuals().RegisterImage(ResolveDefaultSkinAsset(L"InGame/InputPanel.png")).value,
+                          ScreenVisuals().RegisterImage(assets_.ResolveDefaultSkin(L"InGame/InputPanel.png")).value,
                       "Actual Result rendering retains the played chart BG after gameplay Canvas destruction.");
                 const auto *retry = FindNode(canvas->Root(), "Result.Retry");
                 if (!retry)
@@ -1148,7 +1184,7 @@ namespace
             auto loaded = TaikoMode{}.CreateSession(pattern);
             Check(loaded.Succeeded(), "Transition fixture must load.");
             GameplayLaunchRequest request;
-            request.backgroundPath = ResolveDefaultSkinAsset(L"InGame/InputPanel.png");
+            request.backgroundPath = assets_.ResolveDefaultSkin(L"InGame/InputPanel.png");
             request.backgroundOffsetX = 70;
             request.backgroundOffsetY = -25;
             launch_->SetValidated(std::move(request), std::move(loaded.session));
@@ -1160,20 +1196,24 @@ namespace
         std::size_t sessionCreations_{};
         std::size_t resultCreations_{};
         ChartLoadWorkers workers_;
-        // The skin selection the fixture lends, as the game client does; declared before the Scenes borrow it.
-        SkinSetSelection skins_;
+        // The assets, fonts and skin selection the fixture lends, as wWinMain and the game client do; declared before
+        // the Scenes borrow them.
+        const BuiltInAssets assets_ = InstallTestAssets();
+        const UiFonts fonts_{assets_};
+        SkinSetSelection skins_{assets_};
+        // The record writer the Result Scene borrows, as the game client lends its own.
+        RecordWriter records_;
         std::shared_ptr<GameplayLaunchStore> launch_;
         std::unique_ptr<IPlayResult> pending_;
         const IPlayResult *resultData_{};
-        TextCatalog texts_;
+        TextCatalog texts_{assets_};
     };
 } // namespace
 int main()
 {
     try
     {
-        std::string error;
-        Check(InitializeBuiltInAssets(error), error.c_str());
+        TestRecordWriterFinishesQueuedSaves();
         TestResultRecordSaving();
         TestResultRecordSaveFailure();
         TestRetryOfBrokenChart();

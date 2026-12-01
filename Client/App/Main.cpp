@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
 #include <exception>
 #include <filesystem>
 #include <format>
@@ -131,7 +132,8 @@ namespace
         }
     }
 
-    void ReportStartupError(const char *error, const bool showWindow)
+    // assets is null when the error is that they could not be installed.
+    void ReportStartupError(const char *error, const bool showWindow, const BuiltInAssets *assets)
     {
         game_log::WriteNow(std::string("startup error: ") + error);
         // Both startup failure paths decode UTF-8 and use the shared game name.
@@ -140,7 +142,12 @@ namespace
         if (length > 0)
             MultiByteToWideChar(CP_UTF8, 0, error, -1, message.data(), length);
         else
-            message = TextCatalog{}.Get("Startup.decodeError");
+        {
+            // Without installed assets the folder rule is applied once more; one catalog either way.
+            const std::filesystem::path userAssets =
+                assets ? assets->UserAssetRoot() : FindUserAssetRoot(FindExecutableDirectory());
+            message = TextCatalog(userAssets / L"Languages").Get("Startup.decodeError");
+        }
         OutputDebugStringW(message.c_str());
         if (showWindow)
             MessageBoxW(nullptr, message.c_str(), GameName, MB_OK | MB_ICONERROR);
@@ -176,17 +183,16 @@ namespace
         return route;
     }
 
-    // Dump files go to <game>/Data/Crash, or under --log-dir. Without them the game runs on, like it runs
-    // without a log.
+    // Dump files go to crashDirectory: <game>/Data/Crash, or under --log-dir. Without them the game runs on, like
+    // it runs without a log.
     void StartCrashDumps(std::optional<CrashDumpService> &dumps, CrashDumpLog &dumpLog, GameDiagnostics &diagnostics,
-                         const std::filesystem::path &logDirectory)
+                         const std::filesystem::path &crashDirectory)
     {
         try
         {
-            dumps.emplace(logDirectory.empty() ? GameCrashDirectory() : logDirectory / L"Crash", L"youmu",
-                          KeptCrashDumps, &dumpLog);
+            dumps.emplace(crashDirectory, L"youmu", KeptCrashDumps, &dumpLog);
             diagnostics.UseDumps(&*dumps);
-            diagnostics.UseGpuDumpDirectory(logDirectory.empty() ? GameCrashDirectory() : logDirectory / L"Crash");
+            diagnostics.UseGpuDumpDirectory(crashDirectory);
         }
         catch (const std::exception &error)
         {
@@ -206,16 +212,21 @@ int WINAPI wWinMain(
     // The log comes first, so every later failure has somewhere to go.
     const std::wstring_view commandLine = GetCommandLineW();
     const DiagnosticsLaunchOptions launch = ParseDiagnosticsLaunchOptions(commandLine);
-    const game_log::Session log(launch.logDirectory.empty() ? GameLogDirectory() : launch.logDirectory,
+    // The game folder is asked of Windows here because the log comes before the built-in assets.
+    const game_log::Session log(launch.logDirectory.empty() ? GameLogDirectory(FindExecutableDirectory())
+                                                            : launch.logDirectory,
                                 game_log::KeptLogFiles);
     std::optional<ThrownExceptionWatch> thrown;
     if (WatchesThrows(commandLine))
         thrown.emplace();
 
+    // One per process, owned here instead of a global: the built-in asset pack and the asset folders. Declared
+    // before the game client and everything else that borrows it, so it outlives them all.
     std::string assetError;
-    if (!InitializeBuiltInAssets(assetError))
+    const std::optional<BuiltInAssets> assets = BuiltInAssets::Install(assetError);
+    if (!assets)
     {
-        ReportStartupError(assetError.c_str(), true);
+        ReportStartupError(assetError.c_str(), true, nullptr);
         return EXIT_FAILURE;
     }
 
@@ -226,19 +237,23 @@ int WINAPI wWinMain(
 
     LogStart(route.initialScene, smokeTest, launch);
     // Declared before Run and destroyed after it: the engine keeps a pointer for the whole run.
-    GameDiagnostics diagnostics;
+    // On the heap: it holds two copies of the recent statistics, too large for wWinMain's stack. Still owned here
+    // alone, for the whole run.
+    const std::unique_ptr<GameDiagnostics> diagnostics = std::make_unique<GameDiagnostics>();
     // From here a crash leaves a dump file. The service tells dumpLog, and the diagnostics ask the service for
     // the dump of a stalled loop: it is declared after both, so it goes first.
-    CrashDumpLog dumpLog(diagnostics.Recent());
+    CrashDumpLog dumpLog(diagnostics->Recent());
     std::optional<CrashDumpService> dumps;
-    StartCrashDumps(dumps, dumpLog, diagnostics, launch.logDirectory);
+    StartCrashDumps(dumps, dumpLog, *diagnostics,
+                    launch.logDirectory.empty() ? GameCrashDirectory(assets->ExecutableDirectory())
+                                                : launch.logDirectory / L"Crash");
 
     // Specialized hidden routes exercise catalog widgets and layered Taiko
     // assets without changing the normal executable's Logo entry point.
     try
     {
-        const int exitCode = Run(std::make_unique<YOUMUGame>(smokeTest, std::move(route.initialScene), route.rhythmDebugMode,
-                                                             &diagnostics, launch));
+        const int exitCode = Run(std::make_unique<YOUMUGame>(*assets, smokeTest, std::move(route.initialScene),
+                                                             route.rhythmDebugMode, diagnostics.get(), launch));
         game_log::WriteNow(std::format("exit code {}", exitCode));
         if (exitCode == EXIT_SUCCESS && thrown && thrown->Count() != 0)
         {
@@ -249,7 +264,7 @@ int WINAPI wWinMain(
     }
     catch (const std::exception &error)
     {
-        ReportStartupError(error.what(), !smokeTest);
+        ReportStartupError(error.what(), !smokeTest, &*assets);
         return EXIT_FAILURE;
     }
 }

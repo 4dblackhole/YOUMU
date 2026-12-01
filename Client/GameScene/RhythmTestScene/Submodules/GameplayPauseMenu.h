@@ -2,6 +2,7 @@
 #include "GameplayPauseAction.h"
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
+#include "Presentation/UiFonts.h"
 #include "Texts/TextCatalog.h"
 #include <array>
 #include <optional>
@@ -13,10 +14,10 @@
 class GameplayPauseMenu final
 {
   public:
-    // skin: the game client's selection, which outlives every Scene and the menus they own.
+    // skin, fonts: the game client's, which outlive every Scene and the menus they own.
     GameplayPauseMenu(PhantomCore::ScreenVisual2DManager &visuals, const TextCatalog &texts,
-                      const SkinSetSelection &skin)
-        : visuals_(visuals), texts_(texts), skin_(skin)
+                      const SkinSetSelection &skin, const UiFonts &fonts)
+        : visuals_(visuals), texts_(texts), skin_(skin), fonts_(fonts)
     {
     }
     ~GameplayPauseMenu()
@@ -53,6 +54,7 @@ class GameplayPauseMenu final
     PhantomCore::ScreenVisual2DManager &visuals_;
     const TextCatalog &texts_;
     const SkinSetSelection &skin_; // The game client's; it outlives the menu (see the constructor).
+    const UiFonts &fonts_;         // The same.
     PhantomCore::ScreenCanvasHandle handle_;
     PhantomCore::Visual2DInputRouter router_;
     std::array<PhantomCore::NodeId, 4> rows_{}, frames_{}, captions_{};

@@ -23,8 +23,8 @@
 class OptionsPanel final : private OptionsContext
 {
   public:
-    // skin: the game client's selection, which outlives the Scene views that own a panel; Display changes it.
-    OptionsPanel(TextCatalog &texts, OptionSettings &options, SkinSetSelection &skin,
+    // skin, fonts: the game client's, which outlive the Scene views that own a panel; Display changes the skin.
+    OptionsPanel(TextCatalog &texts, OptionSettings &options, SkinSetSelection &skin, const UiFonts &fonts,
                  PhantomCore::ScreenVisual2DManager *visuals = nullptr);
     ~OptionsPanel() override;
     OptionsPanel(const OptionsPanel &) = delete;
@@ -58,6 +58,7 @@ class OptionsPanel final : private OptionsContext
     [[nodiscard]] TextCatalog &Texts() const noexcept override { return texts_; }
     [[nodiscard]] OptionSettings &Settings() const noexcept override { return options_; }
     [[nodiscard]] SkinSetSelection &Skin() const noexcept override { return skin_; }
+    [[nodiscard]] const UiFonts &Fonts() const noexcept override { return fonts_; }
     [[nodiscard]] PhantomCore::ScreenVisual2DManager *Visuals() const noexcept override { return visuals_; }
     [[nodiscard]] PhantomCore::AudioSystem &Audio() const noexcept override { return *audio_; }
     [[nodiscard]] PhantomCore::IWindowControl *Window() const noexcept override { return window_; }
@@ -145,6 +146,7 @@ class OptionsPanel final : private OptionsContext
     TextCatalog &texts_;
     OptionSettings &options_;
     SkinSetSelection &skin_; // Owned by the game client, which outlives every Scene and its views.
+    const UiFonts &fonts_;   // The same.
     PhantomCore::ScreenVisual2DManager *visuals_{};
     PhantomCore::AudioSystem *audio_{};
     PhantomCore::IWindowControl *window_{};

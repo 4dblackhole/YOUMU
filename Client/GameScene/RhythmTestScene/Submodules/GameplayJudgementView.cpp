@@ -59,12 +59,12 @@ namespace
         node.GetComponent<SpriteVisualComponent>()->SetTint(color);
     }
 
-    Visual2DNode &NumberLabel(Visual2DNode &parent, std::string name, std::uint16_t weight, float size, Color color,
-                              TextAlignment alignment)
+    Visual2DNode &NumberLabel(const UiFonts &fonts, Visual2DNode &parent, std::string name, std::uint16_t weight,
+                              float size, Color color, TextAlignment alignment)
     {
         auto &node = CreateLabel(parent, {}, L"", std::move(name));
         auto &label = *node.GetComponent<TextVisualComponent>();
-        auto face = ui_fonts::Number(weight, true);
+        auto face = fonts.Number(weight, true);
         label.SetFont(std::move(face.font));
         label.SetFontWeight(face.weight);
         label.SetFontSize(size);
@@ -173,7 +173,7 @@ void GameplayJudgementView::CreateTimingCaptions(const TextCatalog &texts)
         labels_[index] =
             &CreateLabel(*guide_, {}, std::wstring(captions[index]), "Judgement.Caption." + std::to_string(index));
         auto &label = *labels_[index]->GetComponent<TextVisualComponent>();
-        auto face = ui_fonts::Number(700, false);
+        auto face = fonts_.Number(700, false);
         label.SetFont(std::move(face.font));
         label.SetFontWeight(face.weight);
         label.SetFontSize(12.0F);
@@ -186,10 +186,10 @@ void GameplayJudgementView::CreateAverageError(const TextCatalog &texts)
 {
     const auto &text = Gameplay(texts);
     averageEmpty_ = std::wstring(text.averageErrorEmpty);
-    averageValue_ = &NumberLabel(*guide_, "Judgement.Average", 800, 22.0F, Ink, TextAlignment::Trailing);
+    averageValue_ = &NumberLabel(fonts_, *guide_, "Judgement.Average", 800, 22.0F, Ink, TextAlignment::Trailing);
     const float numberWidth = AverageNumberRight - AverageNumberLeft;
     averageValue_->SetBounds({AverageNumberLeft, TabTop - TabHeight, numberWidth, TabHeight});
-    averageUnit_ = &NumberLabel(*guide_, "Judgement.AverageUnit", 700, 13.0F, ui_colors::theme::InkSoft,
+    averageUnit_ = &NumberLabel(fonts_, *guide_, "Judgement.AverageUnit", 700, 13.0F, ui_colors::theme::InkSoft,
                                 TextAlignment::Leading);
     averageUnit_->GetComponent<TextVisualComponent>()->SetText(std::wstring(text.averageErrorUnit));
     averageUnit_->SetBounds({AverageUnitLeft, TabTop - TabHeight - AverageUnitDrop, 40.0F, TabHeight});

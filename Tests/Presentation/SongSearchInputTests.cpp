@@ -1,6 +1,8 @@
 #include "MusicSelectTestInput.h"
 #include "SongSearchInputTests.h"
 #include "App/AssetPaths.h"
+#include "App/GameDataPaths.h"
+#include "TestAssets.h"
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
 #include <Windows.h>
 #include <algorithm>
@@ -52,14 +54,15 @@ namespace
             song.patterns[0].pattern.mode = "Taiko";
             // An absolute path replaces the song folder's BG folder, so the test can show a bundled image.
             song.patterns[0].patternPath = L"Songs/Angel Dream/Chart/Set/dream.ymp";
-            song.patterns[0].pattern.backgroundFile = ResolveDefaultSkinAsset(L"Result/Background/Sky.png");
+            song.patterns[0].pattern.backgroundFile = assets_.ResolveDefaultSkin(L"Result/Background/Sky.png");
             other.music.names = {"Other song"};
             other.patterns.resize(1);
             other.patterns[0].noteCount = 200;
             other.patterns[0].pattern.baseBpm = 90;
             other.patterns[0].pattern.mode = "Taiko";
             state_.catalog_.songs = {song, other};
-            view_ = std::make_unique<MusicSelectView>(visuals_, state_, SongSelectPurpose::Gameplay, texts_, options_, skin_);
+            view_ = std::make_unique<MusicSelectView>(visuals_, state_, SongSelectPurpose::Gameplay, texts_, options_, skin_,
+                                                      fonts_, PlayRecordDatabasePath(assets_.ExecutableDirectory()));
             view_->Initialize(services);
             const HWND parent = FindWindowW(nullptr, L"YOUMU.NativeSearch.Test");
             DWORD process{};
@@ -361,9 +364,13 @@ namespace
         HWND child_{};
         ScreenVisual2DManager visuals_;
         SongSelectionState state_;
-        TextCatalog texts_;
-        OptionSettings options_{"build/native-search-unused.ini"};
-        SkinSetSelection skin_; // The fixture's own, lent to the view; declared before it.
+        // The fixture's own assets, fonts and skin selection, lent to the texts, options and view; declared before
+        // them.
+        const BuiltInAssets assets_ = InstallTestAssets();
+        const UiFonts fonts_{assets_};
+        TextCatalog texts_{assets_};
+        OptionSettings options_{"build/native-search-unused.ini", assets_};
+        SkinSetSelection skin_{assets_};
         std::unique_ptr<MusicSelectView> view_;
     };
 }

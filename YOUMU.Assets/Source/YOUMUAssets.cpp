@@ -11,7 +11,6 @@
 #include <iomanip>
 #include <limits>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <span>
 #include <sstream>
@@ -41,10 +40,6 @@ namespace
         std::uint64_t offset{};
         std::uint64_t size{};
     };
-
-    std::mutex assetMutex;
-    // Empty until InitializeBuiltInAssets installs the pack; assetMutex guards it.
-    std::optional<std::filesystem::path> installedRoot;
 
     class ScopedMutex final
     {
@@ -491,23 +486,12 @@ namespace
         }
     }
 
-    [[nodiscard]] std::filesystem::path RequireBuiltInRoot()
-    {
-        const std::scoped_lock lock(assetMutex);
-        if (!installedRoot.has_value())
-        {
-            throw std::logic_error(
-                "Built-in assets have not been initialized.");
-        }
-        return *installedRoot;
-    }
-
     [[nodiscard]] std::filesystem::path ResolveBuiltInFile(
+        const std::filesystem::path& root,
         const std::filesystem::path& relativePath)
     {
         ValidateRelativePath(relativePath);
-        const std::filesystem::path path =
-            RequireBuiltInRoot() / relativePath;
+        const std::filesystem::path path = root / relativePath;
         std::error_code error;
         if (!std::filesystem::is_regular_file(path, error) || error)
         {
@@ -518,81 +502,73 @@ namespace
     }
 }
 
-bool InitializeBuiltInAssets(std::string& errorMessage) noexcept
+std::filesystem::path FindExecutableDirectory() noexcept
 {
     try
     {
-        const std::scoped_lock lock(assetMutex);
-        if (installedRoot.has_value())
-        {
-            errorMessage.clear();
-            return true;
-        }
-        const std::span<const std::byte> bytes = EmbeddedPack();
-        const std::vector<PackEntry> entries = ParsePack(bytes);
-        const std::string hash = PackHash();
-        installedRoot = InstallPack(bytes, entries, hash);
-        errorMessage.clear();
-        return true;
-    }
-    catch (const std::exception& exception)
-    {
-        StoreInitializationError(errorMessage, exception.what());
-        return false;
+        return FindAssetExecutableDirectory();
     }
     catch (...)
     {
-        StoreInitializationError(errorMessage, "Unknown built-in asset initialization error.");
-        return false;
+        // The callers (the log's hidden folders, the log's own folder) carry on without it.
+        return {};
     }
 }
 
-bool BuiltInAssetsInitialized() noexcept
+std::filesystem::path FindUserAssetRoot(const std::filesystem::path &executableDirectory)
 {
-    const std::scoped_lock lock(assetMutex);
-    return installedRoot.has_value();
+    const std::filesystem::path development =
+        (executableDirectory / L"../../../Client/Assets").lexically_normal();
+    std::error_code error;
+    if (std::filesystem::is_directory(development, error) && !error)
+        return development;
+    return executableDirectory / L"Asset";
 }
 
-std::filesystem::path BuiltInAssetRoot()
+std::optional<BuiltInAssets> BuiltInAssets::Install(std::string &error) noexcept
 {
-    return RequireBuiltInRoot();
-}
-
-std::filesystem::path AssetExecutableDirectory()
-{
-    static const std::filesystem::path directory = FindAssetExecutableDirectory();
-    return directory;
-}
-
-std::filesystem::path UserAssetRoot()
-{
-    static const std::filesystem::path root = []
+    try
     {
-        const std::filesystem::path executable = AssetExecutableDirectory();
-        const std::filesystem::path development =
-            (executable / L"../../../Client/Assets").lexically_normal();
-        std::error_code error;
-        if (std::filesystem::is_directory(development, error) && !error)
-            return development;
-        return executable / L"Asset";
-    }();
-    return root;
+        const std::span<const std::byte> bytes = EmbeddedPack();
+        const std::vector<PackEntry> entries = ParsePack(bytes);
+        const std::string hash = PackHash();
+        std::filesystem::path root = InstallPack(bytes, entries, hash);
+        std::filesystem::path executableDirectory = FindAssetExecutableDirectory();
+        std::filesystem::path userAssetRoot = FindUserAssetRoot(executableDirectory);
+        error.clear();
+        return BuiltInAssets(std::move(root), std::move(executableDirectory), std::move(userAssetRoot));
+    }
+    catch (const std::exception &exception)
+    {
+        StoreInitializationError(error, exception.what());
+        return std::nullopt;
+    }
+    catch (...)
+    {
+        StoreInitializationError(error, "Unknown built-in asset initialization error.");
+        return std::nullopt;
+    }
 }
 
-std::filesystem::path UserSongsRoot()
+BuiltInAssets::BuiltInAssets(std::filesystem::path root, std::filesystem::path executableDirectory,
+                             std::filesystem::path userAssetRoot) noexcept
+    : root_(std::move(root)), executableDirectory_(std::move(executableDirectory)),
+      userAssetRoot_(std::move(userAssetRoot))
 {
-    return UserAssetRoot() / L"Songs";
 }
 
-std::filesystem::path ResolveBuiltInAsset(
-    const std::filesystem::path& relativePath)
+std::filesystem::path BuiltInAssets::UserSongsRoot() const
 {
-    return ResolveBuiltInFile(relativePath);
+    return userAssetRoot_ / L"Songs";
 }
 
-std::filesystem::path ResolveSkinAsset(
-    const std::filesystem::path& preferredSkinRoot,
-    const std::filesystem::path& relativePath)
+std::filesystem::path BuiltInAssets::Resolve(const std::filesystem::path &relativePath) const
+{
+    return ResolveBuiltInFile(root_, relativePath);
+}
+
+std::filesystem::path BuiltInAssets::ResolveSkin(const std::filesystem::path &preferredSkinRoot,
+                                                 const std::filesystem::path &relativePath) const
 {
     ValidateRelativePath(relativePath);
     if (!preferredSkinRoot.empty())
@@ -606,13 +582,12 @@ std::filesystem::path ResolveSkinAsset(
         }
     }
     return ResolveBuiltInFile(
-        std::filesystem::path(DefaultSkinRelative) / relativePath);
+        root_, std::filesystem::path(DefaultSkinRelative) / relativePath);
 }
 
-std::filesystem::path ResolveDefaultSkinAsset(
-    const std::filesystem::path& relativePath)
+std::filesystem::path BuiltInAssets::ResolveDefaultSkin(const std::filesystem::path &relativePath) const
 {
     const std::filesystem::path looseDefaultSkin =
-        UserAssetRoot() / L"Skins" / L"Default Skin";
-    return ResolveSkinAsset(looseDefaultSkin, relativePath);
+        userAssetRoot_ / L"Skins" / L"Default Skin";
+    return ResolveSkin(looseDefaultSkin, relativePath);
 }

@@ -50,7 +50,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 - 모든 러너는 Debug와 Release 두 구성으로 돌립니다.
 - 실제 엔진을 띄우는 러너는 빌드나 다른 장치 테스트와 동시에 돌리지 않습니다(특히 GameplayPauseTests의 cold start·pause transport는
   고정된 준비 대기 한도를 씁니다).
-- 테스트 데이터는 git이 무시하는 `build/` 아래의 고유 임시 폴더에 두고 끝나면 지웁니다(`ScopedTestFolder.h`). 사용자의 Songs·스킨·
+- 내장 자산은 테스트마다 `TestAssets.h`의 `InstallTestAssets()`로 자기 `BuiltInAssets`를 만들고, 그 뒤에 선언한
+  `UiFonts`·`SkinSetSelection`·`TextCatalog`·`OptionSettings`에 빌려줍니다(게임의 wWinMain·YOUMUGame과 같은 순서). 이미 설치된 캐시는
+  검사만 합니다. AssetPathTests도 내장 팩 리소스를 링크합니다. FailureBoundaryTests만 리소스 없이 설치 실패를 봅니다.
+- 테스트 데이터는 git이 무시하는 `build/` 아래의 고유 임시 폴더에 두고 끝나면 지웁니다(`ScopedTestFolder.h`, 이름은 프로세스·시각·시도
+  번호로 만들고 폴더 사이에 공유하는 카운터는 두지 않습니다). 사용자의 Songs·스킨·
   Option.ini·기록 DB·내장 자산 캐시는 바꾸지 않습니다.
 - 러너는 합성한 입력 의도·그리기 기하·오디오 실행을 확인합니다. 실제 키보드·마우스 조작, 화면을 눈으로 보는 확인, 청음을 대신하지 않으므로
   완료 보고에서 구분합니다.

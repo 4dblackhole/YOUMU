@@ -110,7 +110,7 @@ void LogoView::ApplyTexts()
         auto &component =
             RequireComponent<TextVisualComponent>(*menuButtons_[index]);
         component.SetText(std::wstring(text.menu[index]));
-        component.SetFont(ui_fonts::Text(text.menu[index]));
+        component.SetFont(fonts_.Text(text.menu[index]));
     }
     options_.RefreshTexts();
     textRevision_ = texts_.Revision();
