@@ -47,8 +47,8 @@ class RuleBasedNote final : public INote
     void AppendAudioCues(NoteProcessResult &result) const;
     void AccumulateAccuracy(NoteProcessResult &result);
 
-    NoteId id_{};
-    RhythmTime timing_{};
+    const NoteId id_{};
+    const RhythmTime timing_{};
     std::shared_ptr<const AccuracyRange> profile_;
     std::unique_ptr<INoteRule> rule_;
     std::shared_ptr<const INoteSoundPolicy> soundPolicy_;

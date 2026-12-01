@@ -39,10 +39,10 @@ class TickRollInputRule final : public INoteRule
     [[nodiscard]] bool AllTicksSettled() const noexcept;
     void Complete(const NoteRuleContext &context, RhythmTime time, NoteProcessResult &output);
 
-    std::vector<NoteAction> acceptedActions_;
-    RhythmTime endTime_{};
-    std::vector<RhythmTime> tickTimes_;
-    JudgementGrade maximumGrade_{JudgementGrade::Good};
+    const std::vector<NoteAction> acceptedActions_;
+    const RhythmTime endTime_{};
+    const std::vector<RhythmTime> tickTimes_; // Chronological.
+    const JudgementGrade maximumGrade_{JudgementGrade::Good};
     NoteState state_{NoteState::Active};
     std::size_t nextTickIndex_{};
 };

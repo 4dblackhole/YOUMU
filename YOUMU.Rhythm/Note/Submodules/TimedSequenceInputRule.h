@@ -31,13 +31,13 @@ class TimedSequenceInputRule final : public INoteRule
     [[nodiscard]] std::optional<NoteProgress> Progress() const noexcept override;
 
   private:
-    std::vector<NoteAction> repeatingSequence_;
-    std::size_t requiredHitCount_{1};
-    RhythmTime endTime_{};
+    const std::vector<NoteAction> repeatingSequence_;
+    const std::size_t requiredHitCount_{1};
+    const RhythmTime endTime_{};
     NoteState state_{NoteState::Active};
     std::size_t acceptedHitCount_{};
     std::size_t nextActionIndex_{};
-    bool allowAnyStartingAction_{};
+    const bool allowAnyStartingAction_{};
 };
 
 // Caps a roll to one accepted press per authored tick. Each press is

@@ -8,12 +8,11 @@ HoldInputRule::HoldInputRule(const NoteAction requiredAction, const RhythmTime e
                              std::vector<RhythmTime> tickTimes,
                              const JudgementGrade startMaximumGrade,
                              const std::optional<NoteAction> rejectedAction)
-    : requiredAction_(requiredAction), endTime_(endTime), tickTimes_(std::move(tickTimes)),
+    : requiredAction_(requiredAction), endTime_(endTime), tickTimes_(SortedTimes(std::move(tickTimes))),
       startMaximumGrade_(startMaximumGrade), rejectedAction_(rejectedAction)
 {
     if (rejectedAction_ == requiredAction_)
         throw std::invalid_argument("A hold cannot reject its required action.");
-    std::ranges::sort(tickTimes_);
 }
 
 void HoldInputRule::Reset() noexcept
