@@ -14,10 +14,13 @@ std::optional<MusicalPosition> ParseMusicalPosition(std::string_view value,
     const std::size_t measureSeparator = value.find(',');
     if (measureSeparator != std::string_view::npos)
     {
-        if (!ParseInteger(value.substr(0, measureSeparator), measure))
+        const std::optional<std::int64_t> explicitMeasure =
+            ParseInteger<std::int64_t>(value.substr(0, measureSeparator));
+        if (!explicitMeasure)
         {
             return std::nullopt;
         }
+        measure = *explicitMeasure;
         value = Trim(value.substr(measureSeparator + 1));
     }
 
@@ -26,14 +29,13 @@ std::optional<MusicalPosition> ParseMusicalPosition(std::string_view value,
     {
         return std::nullopt;
     }
-    std::int64_t numerator = 0;
-    std::int64_t denominator = 0;
-    if (!ParseInteger(value.substr(0, slash), numerator) ||
-        !ParseInteger(value.substr(slash + 1), denominator))
+    const std::optional<std::int64_t> numerator = ParseInteger<std::int64_t>(value.substr(0, slash));
+    const std::optional<std::int64_t> denominator = ParseInteger<std::int64_t>(value.substr(slash + 1));
+    if (!numerator || !denominator)
     {
         return std::nullopt;
     }
-    if (denominator <= 0 || numerator < 0)
+    if (*denominator <= 0 || *numerator < 0)
     {
         return std::nullopt;
     }
@@ -41,5 +43,5 @@ std::optional<MusicalPosition> ParseMusicalPosition(std::string_view value,
     {
         return std::nullopt;
     }
-    return MusicalPosition{measure, Rational{numerator, denominator}};
+    return MusicalPosition{measure, Rational{*numerator, *denominator}};
 }
