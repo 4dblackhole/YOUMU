@@ -83,6 +83,8 @@ class RhythmTestScene final : public PhantomCore::GameScene
     void FollowSavedVolumes();
     void ReleasePreparedImages() noexcept;
     PlayResultSlot &results_; // The game client's (see the constructor).
+    // The launch store's snapshot, taken once; declared before controller_, which starts from a copy of it.
+    GameplayLaunchRequest launch_;
     // Lent to controller_'s session as raw pointers. Declared before controller_ so they outlive it, and
     // Shutdown releases the session before clearing them.
     std::vector<std::unique_ptr<IHpGauge>> hpGauges_;
@@ -94,7 +96,6 @@ class RhythmTestScene final : public PhantomCore::GameScene
     const SkinSetSelection &skin_; // The game client's; it outlives this Scene (see the constructor).
     const UiFonts &fonts_;         // The same.
     const BuiltInAssets &assets_;  // wWinMain's; it outlives the game client.
-    GameplayLaunchRequest launch_;
     AudioVolumes appliedVolumes_;
     PhantomCore::ScreenCanvasHandle loadingCanvas_;
     // loadingCanvas_'s Canvas owns these; Shutdown forgets them before releasing it.
