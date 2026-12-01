@@ -966,7 +966,7 @@ namespace tests
         Require(second.finalizedAccuracies.size() == 1 && bigAccuracyRate && bigAccuracy,
                 "Big accuracy must preserve both interpolated hits and their mean.");
         Require(std::abs(*bigAccuracyRate - bigRate) < 1e-9 &&
-                bigAccuracy->hitScoreRates == std::vector<double>{1.0, hit2},
+                std::ranges::equal(bigAccuracy->hitScoreRates, std::vector<double>{1.0, hit2}),
                 "Big accuracy must preserve both interpolated hits and their mean.");
         static_cast<void>(session.Update(RhythmTime{400'000}));
         static_cast<void>(session.Update(RhythmTime{500'000}));
