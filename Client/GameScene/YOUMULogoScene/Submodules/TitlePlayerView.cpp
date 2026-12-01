@@ -34,21 +34,23 @@ namespace
     constexpr Color SeekTrackFallback{.247F, .435F, .659F, 1.0F};
     constexpr float DisabledIconAlpha = 0.4F;
 
-    [[nodiscard]] ImageHandle IconImage(ScreenVisual2DManager &visuals, const wchar_t *name)
+    [[nodiscard]] ImageHandle IconImage(ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+                                        const wchar_t *name)
     {
-        const auto path = Common(name);
+        const auto path = Common(skin, name);
         return path.empty() ? ImageHandle{} : visuals.RegisterImage(path);
     }
 
     // A skinned part keeps its fallback colour only while the skin has no image for it.
-    void BindPart(Visual2DNode &node, ScreenVisual2DManager &visuals, const char *key, const Color fallback)
+    void BindPart(Visual2DNode &node, ScreenVisual2DManager &visuals, const SkinSetSelection &skin, const char *key,
+                  const Color fallback)
     {
         VisualStyle style{};
         style.normal = style.hovered = style.pressed = fallback;
         style.disabled = {fallback.red, fallback.green, fallback.blue, fallback.alpha * 0.45F};
         SetSkinBaseStyle(node, style);
         RequireComponent<SpriteVisualComponent>(node).SetCornerRadius(0.0F);
-        BindSkinImage(node, visuals, "Logo", key);
+        BindSkinImage(node, visuals, skin, "Logo", key);
     }
 
     void StyleLabel(Visual2DNode &node, const TextFont &font, const float size, const std::uint16_t weight,
@@ -112,14 +114,14 @@ void TitlePlayerView::CreateArtwork(Visual2DNode &board, Nodes &nodes)
     RequireComponent<SpriteVisualComponent>(*nodes.artworkImage).SetTint(ui_colors::White);
     nodes.artworkImage->SetVisible(false);
     nodes.artworkFrame = &CreateSprite(board, {}, {}, "YOUMU.PlayerArtworkFrame");
-    BindPart(*nodes.artworkFrame, visuals_, "Player.ArtFrame", ui_colors::White);
+    BindPart(*nodes.artworkFrame, visuals_, skin_, "Player.ArtFrame", ui_colors::White);
     for (auto *node : {nodes.artworkBox, nodes.artworkImage, nodes.artworkFrame})
         node->SetZIndex(10);
 }
 
 void TitlePlayerView::CreateInformation(Visual2DNode &board, Nodes &nodes)
 {
-    nodes.musicIcon = &CreateSprite(board, {}, IconImage(visuals_, L"Icons.music"), "YOUMU.PlayerMusicIcon");
+    nodes.musicIcon = &CreateSprite(board, {}, IconImage(visuals_, skin_, L"Icons.music"), "YOUMU.PlayerMusicIcon");
     nodes.artistLabel = &CreateLabel(board, {}, L"", "YOUMU.PlayerArtist");
     StyleLabel(*nodes.artistLabel, ui_fonts::Text(), 15.0F, 700, ui_colors::theme::Caption);
     nodes.titleLabel = &CreateLabel(board, {}, L"", "YOUMU.PlayerTitle");
@@ -132,13 +134,13 @@ void TitlePlayerView::CreateInformation(Visual2DNode &board, Nodes &nodes)
 
     // The bar is the click and drag target; fill and knob only show the position.
     nodes.seekTrack = &CreateSprite(board, {}, {}, "YOUMU.PlayerSeek");
-    BindPart(*nodes.seekTrack, visuals_, "Player.SeekTrack", SeekTrackFallback);
+    BindPart(*nodes.seekTrack, visuals_, skin_, "Player.SeekTrack", SeekTrackFallback);
     nodes.seekTrack->AddComponent<RectangleCollider2DComponent>();
     nodes.seekTrack->AddComponent<PointerReceiverComponent>();
     nodes.seekFill = &CreateSprite(board, {}, {}, "YOUMU.PlayerSeekFill");
-    BindPart(*nodes.seekFill, visuals_, "Player.SeekFill", ui_colors::theme::Brand);
+    BindPart(*nodes.seekFill, visuals_, skin_, "Player.SeekFill", ui_colors::theme::Brand);
     nodes.seekKnob = &CreateSprite(board, {}, {}, "YOUMU.PlayerSeekKnob");
-    BindPart(*nodes.seekKnob, visuals_, "Player.SeekKnob", ui_colors::theme::Ink);
+    BindPart(*nodes.seekKnob, visuals_, skin_, "Player.SeekKnob", ui_colors::theme::Ink);
     for (auto *node :
          {nodes.musicIcon, nodes.artistLabel, nodes.titleLabel, nodes.elapsedLabel, nodes.lengthLabel, nodes.seekTrack})
         node->SetZIndex(10);
@@ -148,11 +150,11 @@ void TitlePlayerView::CreateInformation(Visual2DNode &board, Nodes &nodes)
 
 void TitlePlayerView::CreateControls(Visual2DNode &board, Nodes &nodes)
 {
-    nodes.playImage = IconImage(visuals_, L"Icons.play");
-    nodes.pauseImage = IconImage(visuals_, L"Icons.pause");
+    nodes.playImage = IconImage(visuals_, skin_, L"Icons.play");
+    nodes.pauseImage = IconImage(visuals_, skin_, L"Icons.pause");
 
     nodes.playButton = &CreateButton(board, {}, L"", "YOUMU.PlayerPlay");
-    BindPart(*nodes.playButton, visuals_, "Player.PlayButton", ui_colors::theme::Brand);
+    BindPart(*nodes.playButton, visuals_, skin_, "Player.PlayButton", ui_colors::theme::Brand);
     nodes.playIcon = &CreateSprite(*nodes.playButton, {(PlayBounds.width - PlayIconSize) * 0.5F, (PlayBounds.height - PlayIconSize) * 0.5F,
                                              PlayIconSize, PlayIconSize},
                               nodes.playImage, "Icon");
@@ -177,7 +179,7 @@ void TitlePlayerView::CreateControls(Visual2DNode &board, Nodes &nodes)
     nodes.nextButton = &iconButton("YOUMU.PlayerNext");
     nodes.nextIcon = &CreateSprite(*nodes.nextButton, {(NextBounds.width - ButtonIconSize) * 0.5F, (NextBounds.height - ButtonIconSize) * 0.5F,
                                              ButtonIconSize, ButtonIconSize},
-                              IconImage(visuals_, L"Icons.next"), "Icon");
+                              IconImage(visuals_, skin_, L"Icons.next"), "Icon");
     for (auto *node : {nodes.playButton, nodes.stopButton, nodes.nextButton})
         node->SetZIndex(10);
 }

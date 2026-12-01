@@ -49,12 +49,12 @@ namespace
     }
 } // namespace
 
-void SongFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts, IWindowControl *window,
-                                 ScreenVisual2DManager *visuals)
+void SongFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
+                                 IWindowControl *window, ScreenVisual2DManager *visuals)
 {
     canvas_ = &canvas;
     texts_ = &texts;
-    modal_.Create(canvas, {"SongFilter", Width, true, true, visuals});
+    modal_.Create(canvas, skin, {"SongFilter", Width, true, true, visuals});
     auto &body = modal_.Body();
     modeLabel_ = &CreateText(body, "SongFilter.ModeLabel", 13, 600, Ink);
     mode_ = &CreateDropdown(body, {}, {}, "SongFilter.Mode");

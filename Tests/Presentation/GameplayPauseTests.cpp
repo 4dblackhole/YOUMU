@@ -94,7 +94,8 @@ namespace
         ScreenVisual2DManager visuals;
         visuals.Initialize(renderer, {1280, 720});
         TextCatalog texts;
-        GameplayPauseMenu menu(visuals, texts);
+        SkinSetSelection skin;
+        GameplayPauseMenu menu(visuals, texts, skin);
         menu.Show(1280, 720, false, 12);
         Check(menu.HandleKey(VK_RETURN).action == GameplayPauseAction::None, "Preparation must block Resume.");
         menu.Show(1280, 720, true, 12);
@@ -246,7 +247,8 @@ namespace
                           "Client/Texts/Languages");
         Check(texts.Diagnostics().empty(), "The shipped language files must parse.");
         texts.SetLanguage(Language::Korean);
-        GameplayPauseMenu menu(visuals, texts);
+        SkinSetSelection skin;
+        GameplayPauseMenu menu(visuals, texts, skin);
         GameplayPauseChoice saved;
         saved.leadIn = RhythmDuration{};
         saved.measures = 30;
@@ -666,7 +668,7 @@ namespace
             // The selection view has already registered this same BG in the shared manager.
             const auto selectedBackground = visuals_.RegisterImage(request.backgroundPath);
             store->SetValidated(request, std::move(loaded.session));
-            scene_ = std::make_unique<RhythmTestScene>(store, playback_, visuals_, false, texts_, result_);
+            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, false, texts_, result_);
             sampleDelayMs = 400;
             const EngineServices wrapped{services.meshRendering, services.textRendering, *rendering_, services.audio,
                 services.windowWidth, services.windowHeight};
@@ -776,6 +778,10 @@ namespace
         std::chrono::steady_clock::time_point coldBegin_{}, coldEnd_{};
         InputState input_;
         ScreenVisual2DManager visuals_;
+        // The chart load workers the fixture lends, as the game client does; declared before what borrows them.
+        ChartLoadWorkers workers_;
+        // The skin selection the fixture lends, as the game client does; declared before what borrows it.
+        SkinSetSelection skins_;
         AudioPlaybackManager playback_;
         SceneManager scenes_;
         TextCatalog texts_;
@@ -861,7 +867,7 @@ namespace
             Check(loaded.Succeeded(), "Broken image fixture must load.");
             auto store = std::make_shared<GameplayLaunchStore>();
             store->SetValidated(request, std::move(loaded.session));
-            scene_ = std::make_unique<RhythmTestScene>(store, playback_, visuals_, false, texts_, result_);
+            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, false, texts_, result_);
             const EngineServices wrapped{services.meshRendering, services.textRendering, *rendering_, services.audio,
                                          services.windowWidth, services.windowHeight};
             scene_->Initialize(wrapped);
@@ -972,6 +978,10 @@ namespace
         std::filesystem::path broken_;
         InputState input_;
         ScreenVisual2DManager visuals_;
+        // The chart load workers the fixture lends, as the game client does; declared before what borrows them.
+        ChartLoadWorkers workers_;
+        // The skin selection the fixture lends, as the game client does; declared before what borrows it.
+        SkinSetSelection skins_;
         AudioPlaybackManager playback_;
         SceneManager scenes_;
         TextCatalog texts_;
@@ -1001,7 +1011,7 @@ namespace
             session_ = loaded.session.get();
             visuals_.Initialize(services.visual2DRendering, {1280, 720});
             controller_ = std::make_unique<GameplaySessionController>(
-                GameplayLaunchRequest{"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, false,
+                GameplayLaunchRequest{"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, skins_, workers_, false,
                 std::move(loaded.session));
             controller_->InitializeSession();
             const auto loadsBefore = clipLoads;
@@ -1011,7 +1021,7 @@ namespace
             Check(preparedLoads > loadsBefore, "Audio loading must start before presentation becomes ready.");
             controller_->Start(services, RhythmTime{12'240'000});
             Check(clipLoads == preparedLoads, "Starting after presentation must reuse already prepared audio clips.");
-            menu_ = std::make_unique<GameplayPauseMenu>(visuals_, texts_);
+            menu_ = std::make_unique<GameplayPauseMenu>(visuals_, texts_, skins_);
         }
         bool Update(const UpdateContext &ctx) override
         {
@@ -1185,7 +1195,7 @@ namespace
             pattern.notes.push_back({.position = {0, {1, 20}}, .keyType = 2});
             auto loaded = TaikoMode{}.CreateSession(pattern);
             Check(loaded.Succeeded(), "Automatic focus fixture must load.");
-            GameplaySessionController controller({"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_,
+            GameplaySessionController controller({"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, skins_, workers_,
                                                    false, std::move(loaded.session));
             controller.InitializeSession();
             controller.Start(*services_, RhythmTime{});
@@ -1225,7 +1235,7 @@ namespace
                 pattern.notes.push_back({.position = {0, {}}, .keyType = 1});
                 auto loaded = TaikoMode(options).CreateSession(pattern);
                 Check(loaded.Succeeded(), "Debug timeline fixture must load.");
-                GameplaySessionController controller({"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_,
+                GameplaySessionController controller({"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, skins_, workers_,
                                                        false, std::move(loaded.session));
                 controller.InitializeSession();
                 controller.Start(*services_, RhythmTime{12'240'000});
@@ -1401,7 +1411,7 @@ namespace
             pattern.notes.push_back({.position = {0, {}}, .keyType = 1});
             auto loaded = TaikoMode(PlaySessionOptions{}).CreateSession(pattern);
             Check(loaded.Succeeded(), "Restart hold fixture must load.");
-            GameplaySessionController controller({"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, false,
+            GameplaySessionController controller({"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, skins_, workers_, false,
                                                    std::move(loaded.session));
             controller.InitializeSession();
             controller.Start(*services_, RhythmTime{-2'000'000});
@@ -1460,7 +1470,7 @@ namespace
             Check(loaded.Succeeded(), "Chosen restart key fixture must load.");
             GameplayLaunchRequest request{"probe.ymp", {}, "probe-music.mp3", "Taiko"};
             request.restartKey = VK_F8;
-            GameplaySessionController controller(request, playback_, false, std::move(loaded.session));
+            GameplaySessionController controller(request, playback_, skins_, workers_, false, std::move(loaded.session));
             controller.InitializeSession();
             controller.Start(*services_, RhythmTime{-2'000'000});
             WaitForGameplay(controller, ctx);
@@ -1500,7 +1510,7 @@ namespace
             Check(loaded.Succeeded(), "Local offset fixture must load.");
             GameplayLaunchRequest request{"probe.ymp", {}, "probe-music.mp3", "Taiko"};
             request.localOffsetMs = 10;
-            GameplaySessionController controller(request, playback_, false, std::move(loaded.session));
+            GameplaySessionController controller(request, playback_, skins_, workers_, false, std::move(loaded.session));
             controller.InitializeSession();
             controller.Start(*services_, RhythmTime{-2'000'000});
             WaitForGameplay(controller, ctx);
@@ -1545,7 +1555,7 @@ namespace
             late.notes.push_back({.position = {0, {}}, .keyType = 1});
             auto lateLoaded = TaikoMode(PlaySessionOptions{}).CreateSession(late);
             Check(lateLoaded.Succeeded(), "Late local offset fixture must load.");
-            GameplaySessionController after({"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, false,
+            GameplaySessionController after({"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, skins_, workers_, false,
                                             std::move(lateLoaded.session));
             after.InitializeSession();
             after.Start(*services_, RhythmTime{-30'000});
@@ -1679,7 +1689,7 @@ namespace
             pattern.notes.push_back({.position = {0, {}}, .keyType = 1});
             auto loaded = TaikoMode(PlaySessionOptions{}).CreateSession(pattern);
             Check(loaded.Succeeded(), "Held start fixture must load.");
-            GameplaySessionController controller({"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, false,
+            GameplaySessionController controller({"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, skins_, workers_, false,
                                                  std::move(loaded.session));
             controller.InitializeSession();
             controller.SetStartHeld(true);
@@ -1799,7 +1809,7 @@ namespace
         {
             auto loaded = TaikoMode{}.CreateSession(Pattern());
             Check(loaded.Succeeded(), "Failed-resource fixture must load its chart.");
-            GameplaySessionController failed({"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, false,
+            GameplaySessionController failed({"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, skins_, workers_, false,
                                              std::move(loaded.session));
             failed.InitializeSession();
             failSampleLoads = true;
@@ -1867,7 +1877,7 @@ namespace
         {
             auto created = ProbeMode{}.CreateSession({}, {});
             std::unique_ptr<GameplaySessionController> common = std::make_unique<GameplaySessionController>(
-                GameplayLaunchRequest{"probe.ymp", {}, "probe-music.mp3", "Probe"}, playback_, false,
+                GameplayLaunchRequest{"probe.ymp", {}, "probe-music.mp3", "Probe"}, playback_, skins_, workers_, false,
                 std::move(created.session));
             common->InitializeSession();
             Check(common->CurrentState() == PlayState::Loading, "Every mode must start in Loading.");
@@ -1906,7 +1916,7 @@ namespace
             {
                 auto created = ProbeMode{}.CreateSession({}, {});
                 GameplaySessionController controller(
-                    {"probe.ymp", {}, "probe-music.mp3", "Probe"}, playback_, false,
+                    {"probe.ymp", {}, "probe-music.mp3", "Probe"}, playback_, skins_, workers_, false,
                     std::move(created.session));
                 controller.InitializeSession();
                 controller.Start(*services_, RhythmTime{300'000});
@@ -1947,7 +1957,7 @@ namespace
             const auto start = loaded.session->Timeline().Compile({9, {3, 4}});
             const auto expected = loaded.session->Timeline().Compile({5, {}});
             GameplaySessionController example(
-                GameplayLaunchRequest{"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, false,
+                GameplayLaunchRequest{"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, skins_, workers_, false,
                 std::move(loaded.session));
             example.InitializeSession();
             example.Start(*services_, start);
@@ -1963,6 +1973,10 @@ namespace
         RhythmTime paused_{};
         PlaySession *session_{};
         std::optional<EngineServices> services_;
+        // The chart load workers the fixture lends, as the game client does; declared before what borrows them.
+        ChartLoadWorkers workers_;
+        // The skin selection the fixture lends, as the game client does; declared before what borrows it.
+        SkinSetSelection skins_;
         AudioPlaybackManager playback_;
         ScreenVisual2DManager visuals_;
         TextCatalog texts_;
@@ -2051,11 +2065,13 @@ namespace
     }
     void TestEmptyGameplayEntry()
     {
+        ChartLoadWorkers workers;
         PatternDocument pattern;
         pattern.mode = "Taiko";
         auto created = TaikoMode{}.CreateSession(pattern);
         AudioPlaybackManager playback;
-        GameplaySessionController controller({}, playback, false, std::move(created.session));
+        SkinSetSelection skin;
+        GameplaySessionController controller({}, playback, skin, workers, false, std::move(created.session));
         bool rejected = false;
         try { controller.InitializeSession(); }
         catch (const std::runtime_error &) { rejected = true; }
@@ -2069,7 +2085,7 @@ namespace
             ~Cleanup() { std::error_code ignored; std::filesystem::remove(path, ignored); }
         } cleanup{file};
         { std::ofstream out(file); out << "[Difficulty]\nMode: Taiko\nJudgeLevel: 50\nHP: 9\n[Pattern]\n"; }
-        PlaySessionLoader loader;
+        PlaySessionLoader loader(workers);
         loader.Start({file, {}, "unused.mp3", "Taiko"});
         std::optional<ModeLoadResult> loaded;
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};

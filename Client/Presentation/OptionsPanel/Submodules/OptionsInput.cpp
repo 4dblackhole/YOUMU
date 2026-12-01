@@ -333,7 +333,7 @@ void OptionsInput::RefreshKeyImages()
         {
             if (!overlay.faces[i])
                 continue;
-            const auto path = SkinSetSelection::Instance().Image("InGame", std::string(overlay.description->faces[i].skinImage));
+            const auto path = context_.Skin().Image("InGame", std::string(overlay.description->faces[i].skinImage));
             auto &sprite = RequireComponent<SpriteVisualComponent>(*overlay.faces[i]);
             overlay.faces[i]->SetVisible(!path.empty());
             if (!path.empty())

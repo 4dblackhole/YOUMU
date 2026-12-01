@@ -1,4 +1,5 @@
 #pragma once
+#include "App/SkinSetSelection.h"
 #include "Editing/IEditorDocument.h"
 #include "GameFlow/GameplayLaunchRequest.h"
 #include <map>
@@ -14,7 +15,8 @@ class IEditorAudioSource
 {
   public:
     virtual ~IEditorAudioSource() = default;
+    // The skin supplies the mode's built-in hit sounds.
     virtual std::map<std::string, std::filesystem::path> AudioFiles(
-        const IEditorDocument &, const GameplayLaunchRequest &) const = 0;
+        const IEditorDocument &, const GameplayLaunchRequest &, const SkinSetSelection &skin) const = 0;
     virtual std::vector<AudioMarker> AudioMarkers(const IEditorDocument &) const = 0;
 };

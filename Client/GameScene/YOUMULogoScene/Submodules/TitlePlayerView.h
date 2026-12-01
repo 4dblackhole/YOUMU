@@ -1,5 +1,6 @@
 #pragma once
 #include "PhantomCore.h"
+#include "App/SkinSetSelection.h"
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -50,7 +51,11 @@ struct TitlePlayerRequest
 class TitlePlayerView final
 {
   public:
-    explicit TitlePlayerView(PhantomCore::ScreenVisual2DManager &visuals) noexcept : visuals_(visuals) {}
+    // skin: the game client's selection, which outlives every Scene and the views they own.
+    TitlePlayerView(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin) noexcept
+        : visuals_(visuals), skin_(skin)
+    {
+    }
 
     void Create(PhantomCore::Visual2DNode &board);
     // Places the player above the menu, centred like it on boards wider than 16:9.
@@ -102,6 +107,7 @@ class TitlePlayerView final
     [[nodiscard]] float SeekRatioAt(PhantomCore::Point canvasPointer) const;
 
     PhantomCore::ScreenVisual2DManager &visuals_;
+    const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
     TitlePlayerDisplay display_;
     std::optional<float> seekDrag_;
     PhantomCore::Size artworkImageSize_{};

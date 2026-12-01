@@ -3,6 +3,7 @@
 #include "PhantomCore.h"
 #include "Texts/TextCatalog.h"
 #include "App/OptionSettings.h"
+#include "App/SkinSetSelection.h"
 #include "Submodules/LogoView.h"
 
 #include <array>
@@ -27,6 +28,7 @@ class YOUMULogoScene final : public PhantomCore::GameScene
     YOUMULogoScene(PhantomCore::ScreenVisual2DManager &screenVisuals,
                         TextCatalog &texts,
                         OptionSettings &options,
+                        SkinSetSelection &skin,
                         std::shared_ptr<SongLibrary> library);
 
     ~YOUMULogoScene() override;

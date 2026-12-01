@@ -29,7 +29,7 @@ void MusicSelectView::Initialize(const EngineServices &services)
     background_ = &CreatePanel(*board_, {0.0F, 0.0F, layout::CanvasSize.width, layout::CanvasSize.height}, "Background");
     ApplyFlatStyle(*background_, CanvasBlue);
     SetCornerRadius(*background_, 0.0F);
-    BindSkinImage(*background_, screenVisuals_, "MusicSelect", "Background");
+    BindSkinImage(*background_, screenVisuals_, skin_, "MusicSelect", "Background");
     artwork_.CreateBackground(*board_);
     CreateSheet();
     CreateLetterbox();
@@ -49,9 +49,9 @@ void MusicSelectView::Initialize(const EngineServices &services)
         if (!searchInput_) throw std::runtime_error("Failed to create song search input.");
         searchInput_->SetText(selection_.searchText_);
     }
-    filterPanel_.Initialize(*canvas_, texts_, services.windowControl, &screenVisuals_);
+    filterPanel_.Initialize(*canvas_, texts_, skin_, services.windowControl, &screenVisuals_);
     if (!IsEditorSongSelect())
-        playOptionsPanel_.Initialize(*canvas_, texts_, services.windowControl, &screenVisuals_);
+        playOptionsPanel_.Initialize(*canvas_, texts_, skin_, services.windowControl, &screenVisuals_);
     favoritesPanel_.Initialize(*canvas_, texts_);
     if (IsEditorSongSelect())
         osuImportPanel_.Initialize(*canvas_, texts_);

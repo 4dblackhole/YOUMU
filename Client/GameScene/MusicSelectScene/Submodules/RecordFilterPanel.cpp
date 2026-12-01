@@ -50,12 +50,12 @@ namespace
     }
 } // namespace
 
-void RecordFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts, IWindowControl *window,
-                                   ScreenVisual2DManager *visuals)
+void RecordFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
+                                   IWindowControl *window, ScreenVisual2DManager *visuals)
 {
     canvas_ = &canvas;
     texts_ = &texts;
-    modal_.Create(canvas, {"RecordFilter", Width, true, true, visuals});
+    modal_.Create(canvas, skin, {"RecordFilter", Width, true, true, visuals});
     auto &body = modal_.Body();
     optionsHeading_ = &CreateText(body, "RecordFilter.Options", 14, 900, Ink);
     rangesHeading_ = &CreateText(body, "RecordFilter.Ranges", 14, 900, Ink);

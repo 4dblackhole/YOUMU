@@ -176,7 +176,8 @@ namespace
             if (fixture.hpAvailable) result.summary.hpGauges.push_back(fixture.hp);
             result.summary.hpHistory = std::vector<HpHistoryPoint>{{RhythmTime{1'000'000}, fixture.hp.percent}};
             if (fixture.rewound) result.summary.controls.push_back({PlayControlType::Rewind, RhythmTime{2'000'000}, {}});
-            auto view = CreateResultView(result, visuals, texts);
+            SkinSetSelection skin;
+            auto view = CreateResultView(result, visuals, texts, skin);
             view->Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
             auto *canvas = visuals.FindCanvas(1);
             if (!canvas) throw std::runtime_error("Failure-overlay Canvas missing.");
@@ -234,7 +235,8 @@ namespace
                 result.summary.controls.push_back({PlayControlType::Pause, {}, {}, 0, false});
                 result.summary.controls.push_back({PlayControlType::Resume, RhythmTime{1'000'000}, {}});
             }
-            auto view = CreateResultView(result, visuals, texts);
+            SkinSetSelection skin;
+            auto view = CreateResultView(result, visuals, texts, skin);
             view->Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
             auto *canvas = visuals.FindCanvas(1);
             if (!canvas) throw std::runtime_error("Usage-overlay Canvas missing.");
@@ -325,7 +327,8 @@ namespace
             context.backgroundPath = path;
             context.backgroundOffsetX = 70;
             context.backgroundOffsetY = -25;
-            auto view = CreateResultView(result, visuals, texts, context);
+            SkinSetSelection skin;
+            auto view = CreateResultView(result, visuals, texts, skin, context);
             context.backgroundPath = "later-selection.png";
             context.backgroundOffsetX = 999;
             view->Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
@@ -458,7 +461,8 @@ namespace
             MeshRenderSystem meshes;
             TextRenderSystem textRendering;
             AudioSystem audio;
-            auto view = CreateResultView(result, visuals, texts);
+            SkinSetSelection skin;
+            auto view = CreateResultView(result, visuals, texts, skin);
             view->Initialize({meshes, textRendering, renderer, audio, 1280, 720});
             auto *canvas = visuals.FindCanvas(1);
             if (!canvas)
@@ -629,7 +633,8 @@ namespace
         options.scrollSpeed=2;options.ignoreScrollEffects=true;options.metronome=true;options.mirror=true;
         options.random=true;options.randomSeed=987654321;options.randomAttemptProbability=.35;
         options.accelerate=1.5;options.judgeLevel=60;options.maxStrokes=3;
-        auto view = CreateResultView(*result, visuals, texts,
+        SkinSetSelection skin;
+        auto view = CreateResultView(*result, visuals, texts, skin,
                                      {L"Recorded song", L"Recorded creator", true, L"Recorded artist"});
         view->Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         view->SetVisible(true);
@@ -837,7 +842,8 @@ namespace
         Check(loaded.Succeeded(),"Result persistence fixture loads its actual session summary.");
         auto result=loaded.session->TakeResult(PlayEndReason::Interrupted,RhythmTime{});
         ResultViewContext display;display.recordDatabase=database;
-        ResultScene scene(std::move(result),visuals,texts,display);
+        SkinSetSelection skin;
+        ResultScene scene(std::move(result),visuals,texts,skin,display);
         scene.Initialize({meshes,textRendering,renderer,audio,1280,720});scene.BeginScene();
         InputState input;SceneManager manager;
         const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds{5};
@@ -870,7 +876,8 @@ namespace
         played.patternPath = directory / "gone.ymp"; // Deleted while the result was on screen.
         played.mode = "Taiko";
         auto store = std::make_shared<GameplayLaunchStore>();
-        GameplayRetry retry(store, played);
+        ChartLoadWorkers workers;
+        GameplayRetry retry(store, played, workers);
         SceneManager manager;
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
         auto progress = retry.Advance(manager);
@@ -904,7 +911,8 @@ namespace
             auto loaded=TaikoMode(PlaySessionOptions{}).CreateSession(pattern);
             Check(loaded.Succeeded(),"Record failure fixture loads its actual session summary.");
             ResultViewContext display;display.recordDatabase=database;
-            ResultScene scene(loaded.session->TakeResult(PlayEndReason::Interrupted,RhythmTime{}),visuals,texts,display);
+            SkinSetSelection skin;
+            ResultScene scene(loaded.session->TakeResult(PlayEndReason::Interrupted,RhythmTime{}),visuals,texts,skin,display);
             scene.Initialize({meshes,textRendering,renderer,audio,1280,720});scene.BeginScene();
             SceneManager manager;
             const auto &alert=scene.RecordAlert();
@@ -1012,7 +1020,8 @@ namespace
             PrepareSession();
             Check(scenes.RegisterScene<RhythmTestScene>(std::string(RhythmTestSceneId),
                                                         SceneRetention::DestroyOnExit, launch_,
-                                                        std::ref(AudioPlayback()), std::ref(ScreenVisuals()), false,
+                                                        std::ref(AudioPlayback()), std::ref(workers_),
+                                                        std::ref(ScreenVisuals()), std::cref(skins_), false,
                                                         std::ref(texts_), std::ref(pending_)),
                   "Register production gameplay Scene.");
             Check(scenes.RegisterScene(std::string(ResultSceneId),
@@ -1028,7 +1037,7 @@ namespace
                                            display.backgroundOffsetX = played.backgroundOffsetX;
                                            display.backgroundOffsetY = played.backgroundOffsetY;
                                            return std::make_unique<ResultScene>(
-                                               std::move(pending_), ScreenVisuals(), texts_,
+                                               std::move(pending_), ScreenVisuals(), texts_, skins_,
                                                std::move(display),
                                                std::make_unique<FixtureRetry>([this] { PrepareSession(); }));
                                        }),
@@ -1150,6 +1159,9 @@ namespace
         bool returnRequested_{};
         std::size_t sessionCreations_{};
         std::size_t resultCreations_{};
+        ChartLoadWorkers workers_;
+        // The skin selection the fixture lends, as the game client does; declared before the Scenes borrow it.
+        SkinSetSelection skins_;
         std::shared_ptr<GameplayLaunchStore> launch_;
         std::unique_ptr<IPlayResult> pending_;
         const IPlayResult *resultData_{};

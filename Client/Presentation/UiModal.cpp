@@ -218,9 +218,9 @@ namespace ui_modal
     }
 
     Visual2DNode &CreateIcon(Visual2DNode &parent, std::string name, ScreenVisual2DManager *visuals,
-                             const wchar_t *key, const Color tint)
+                             const SkinSetSelection &skin, const wchar_t *key, const Color tint)
     {
-        auto &icon = CreateSprite(parent, {}, visuals ? visuals->RegisterImage(Common(key)) : ImageHandle{},
+        auto &icon = CreateSprite(parent, {}, visuals ? visuals->RegisterImage(Common(skin, key)) : ImageHandle{},
                                   std::move(name));
         // A style would replace the sprite's image, so the icon is only tinted. Without an image the sprite
         // would draw a tinted square, so it stays transparent.
@@ -252,7 +252,7 @@ namespace ui_modal
     }
 } // namespace ui_modal
 
-void UiModal::Create(Visual2DCanvas &canvas, Setup setup)
+void UiModal::Create(Visual2DCanvas &canvas, const SkinSetSelection &skin, Setup setup)
 {
     canvas_ = &canvas;
     width_ = setup.width;
@@ -272,20 +272,20 @@ void UiModal::Create(Visual2DCanvas &canvas, Setup setup)
     {
         close_ = &CreateButton(*panel_, {}, L"", prefix + ".Close");
         Paint(*close_, Transparent, HoverFill, PressedFill, Transparent);
-        auto &icon = CreateIcon(*close_, "Icon", setup.visuals, L"Icons.x", BrandText);
+        auto &icon = CreateIcon(*close_, "Icon", setup.visuals, skin, L"Icons.x", BrandText);
         icon.SetBounds({7, 7, 18, 18});
     }
     body_ = &panel_->CreateChild(prefix + ".Body");
     status_ = &panel_->CreateChild(prefix + ".Status");
     statusBar_ = &Fill(*status_, "Bar", Danger);
-    statusIcon_ = &CreateIcon(*status_, "Icon", setup.visuals, L"Icons.alert", Danger);
+    statusIcon_ = &CreateIcon(*status_, "Icon", setup.visuals, skin, L"Icons.alert", Danger);
     statusText_ = &CreateText(*status_, prefix + ".StatusText", 13, 600, Danger);
     status_->SetVisible(false);
     rule_ = &Fill(*panel_, "FooterRule", FooterRule);
 
     reset_ = &CreateButton(*panel_, {}, L"", prefix + ".Reset");
     Paint(*reset_, Transparent, ui_colors::Rgb(0x1F4C99, .08F), ui_colors::Rgb(0x1F4C99, .16F), Transparent);
-    resetIcon_ = &CreateIcon(*reset_, "Icon", setup.visuals, L"Icons.retry", BrandText);
+    resetIcon_ = &CreateIcon(*reset_, "Icon", setup.visuals, skin, L"Icons.retry", BrandText);
     resetText_ = &CreateText(*reset_, "Text", 14, 800, BrandText);
     if (setup.cancel)
     {

@@ -25,7 +25,7 @@ void SongBackgroundPreview::BindPreview(Visual2DNode &frame, Visual2DNode &image
 {
     preview_ = &frame;
     previewImage_ = &image;
-    BindSkinImage(frame, visuals_, "MusicSelect", "Detail.JacketEmpty");
+    BindSkinImage(frame, visuals_, skin_, "MusicSelect", "Detail.JacketEmpty");
 }
 
 void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size viewport,
@@ -48,7 +48,7 @@ void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size vie
     RequireComponent<SpriteVisualComponent>(*previewImage_).SetImage({});
     chartBackground_->SetVisible(false);
     RequireComponent<SpriteVisualComponent>(*chartBackground_).SetImage({});
-    BindSkinImage(*preview_, visuals_, "MusicSelect", "Detail.JacketEmpty");
+    BindSkinImage(*preview_, visuals_, skin_, "MusicSelect", "Detail.JacketEmpty");
     if (path.empty())
         return;
     // The picture is decoded on the engine's worker (a large PNG no longer stops song select); Update shows it.
@@ -113,7 +113,7 @@ void SongBackgroundPreview::Show(const Size viewport)
         chartBackground_->SetVisible(true);
         LayoutImage();
         previewImage_->SetVisible(true);
-        BindSkinImage(*preview_, visuals_, "MusicSelect", "Detail.Jacket");
+        BindSkinImage(*preview_, visuals_, skin_, "MusicSelect", "Detail.Jacket");
     }
     catch (const std::exception &)
     {

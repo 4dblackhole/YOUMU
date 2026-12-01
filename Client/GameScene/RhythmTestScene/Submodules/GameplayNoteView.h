@@ -3,6 +3,7 @@
 #include "GameFlow/GameplayFeedback.h"
 #include "GameplayNoteVisibility.h"
 #include "PhantomCore.h"
+#include "App/SkinSetSelection.h"
 
 #include <filesystem>
 #include <map>
@@ -17,8 +18,12 @@
 class GameplayNoteView final
 {
   public:
+    // skin: the game client's selection, which outlives every Scene and the views they own.
+    explicit GameplayNoteView(const SkinSetSelection &skin) noexcept : skin_(skin)
+    {
+    }
     // Skin images every note visual may use; the Scene prepares them first.
-    static void AppendImagePaths(std::vector<std::filesystem::path> &paths);
+    static void AppendImagePaths(const SkinSetSelection &skin, std::vector<std::filesystem::path> &paths);
 
     void Attach(PhantomCore::Visual2DCanvas &canvas, PhantomCore::Visual2DNode &laneRoot);
     void Initialize(PhantomCore::ScreenVisual2DManager &visuals, const PlaySession &session);
@@ -119,6 +124,7 @@ class GameplayNoteView final
     void PresentFocusNoteProcessing(NoteVisualLayers &layers, const NoteProgress &progress, RhythmTime time);
     void PresentCompletionEffect(RhythmTime time);
 
+    const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
     PhantomCore::ScreenVisual2DManager *visuals_{};
     PhantomCore::Visual2DCanvas *canvas_{};
     PhantomCore::Visual2DNode *laneRoot_{};

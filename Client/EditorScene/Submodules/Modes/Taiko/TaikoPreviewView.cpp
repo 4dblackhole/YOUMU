@@ -28,7 +28,8 @@ void TaikoPreviewView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IE
     const Rect lane{panelLeft + laneHeight, panelTop, area.x + area.width - panelLeft - laneHeight, laneHeight};
     const float judgeX = lane.x + laneHeight * .5F, centerY = panelTop + laneHeight * .5F;
     canvas.Box({area.x, gearTop, area.width, 160}, ui_colors::theme::Brand);
-    canvas.Image({panelLeft, panelTop, laneHeight, laneHeight}, mode.SkinImage(L"InputPanel"), ui_colors::Rgb(0xBAD1ED));
+    canvas.Image({panelLeft, panelTop, laneHeight, laneHeight}, mode.SkinImage(canvas.Skin(), L"InputPanel"),
+                 ui_colors::Rgb(0xBAD1ED));
     canvas.Box(lane, ui_colors::Rgb(0x080818));
 
     const auto now = Microseconds(state.TimeMilliseconds());
@@ -54,7 +55,7 @@ void TaikoPreviewView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IE
     }
     const float judgement = 144 * k;
     canvas.Image({judgeX - judgement * .5F, centerY - judgement * .5F, judgement, judgement},
-                 mode.SkinImage(L"JudgementCircle"), White);
+                 mode.SkinImage(canvas.Skin(), L"JudgementCircle"), White);
 
     // The automatic performance: notes reached in the last 90 ms light their keys; the combo counts every note
     // reached from the start. The chart's pairing counts them without visiting them when it can; then the notes
@@ -96,12 +97,13 @@ void TaikoPreviewView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IE
         auto tint = face.tint;
         if (lit[i])
         {
-            canvas.Image({bounds.x - 10 * k * .5F, bounds.y - 10 * k * .5F, 49 * k, 80 * k}, mode.SkinImage(L"KeyLight"),
+            canvas.Image({bounds.x - 10 * k * .5F, bounds.y - 10 * k * .5F, 49 * k, 80 * k}, mode.SkinImage(canvas.Skin(), L"KeyLight"),
                          face.tint);
             tint = {std::min(1.0F, tint.red * 1.38F + .1F), std::min(1.0F, tint.green * 1.38F + .1F),
                     std::min(1.0F, tint.blue * 1.38F + .1F), 1};
         }
-        canvas.Image(bounds, mode.SkinImage(std::wstring(face.skinImage.begin(), face.skinImage.end())), tint);
+        canvas.Image(bounds, mode.SkinImage(canvas.Skin(), std::wstring(face.skinImage.begin(), face.skinImage.end())),
+                     tint);
     }
     // Combo under the keys, centred on the panel.
     const auto comboText = std::to_wstring(combo);
