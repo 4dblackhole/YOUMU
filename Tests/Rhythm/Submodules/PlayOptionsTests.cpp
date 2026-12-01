@@ -657,7 +657,7 @@ namespace tests
         loaded.detail = PlayRecordStore(database).LoadDetail(loaded.id);
         Require(loaded.detail == record.detail && PlayRecordStore(database).LoadDetail(loaded.id + 1).empty(),
                 "The detail reads back byte for byte; a missing record has none.");
-        const auto restored = loaded.LoadResult();
+        const auto restored = loaded.LoadKeptResult();
         const auto *taiko = dynamic_cast<const TaikoPlayResult *>(restored.get());
         Require(taiko != nullptr, "A Taiko record restores a Taiko result.");
         const auto &r = taiko->summary;
@@ -695,15 +695,15 @@ namespace tests
         {
             auto damaged = loaded;
             damaged.detail = std::move(detail);
+            // No detail restores nothing; a damaged one throws.
             try
             {
-                static_cast<void>(damaged.LoadResult());
+                return damaged.LoadKeptResult() == nullptr;
             }
             catch (const std::runtime_error &)
             {
                 return true;
             }
-            return false;
         };
         auto badGrade = record.detail;
         badGrade.replace(badGrade.find(" 4 0\n"), 5, " 9 0\n");

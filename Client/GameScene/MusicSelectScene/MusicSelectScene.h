@@ -1,6 +1,7 @@
 #pragma once
 #include "PhantomCore.h"
 #include "GameFlow/GameplayLaunchStore.h"
+#include "GameFlow/PlayResultSlot.h"
 #include "Submodules/SongSelectPurpose.h"
 #include "Texts/TextCatalog.h"
 #include "App/OptionSettings.h"
@@ -12,11 +13,11 @@
 #include "Submodules/OsuImportPanel.h"
 #include "GameFlow/PlaySessionLoader.h"
 #include "Mode/Results/IPlayResult.h"
-#include <functional>
 #include <future>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 
 class MusicSelectView;
 class SongLibrary;
@@ -25,11 +26,11 @@ class SongSelectionState;
 class MusicSelectScene final : public PhantomCore::GameScene
 {
   public:
-    // Hands a record's restored result to the result screen (shown again, never saved again).
-    using RecordedResultHandler = std::function<void(std::unique_ptr<IPlayResult>)>;
     explicit MusicSelectScene(PhantomCore::ScreenVisual2DManager &screenVisuals,
-                              std::shared_ptr<SongLibrary> library,
-                              std::shared_ptr<GameplayLaunchStore> launchRequest,
+                              // The game client's song library (shared with the title for game song select) and
+                              // launch store, which outlive every Scene.
+                              SongLibrary &library,
+                              GameplayLaunchStore &launchRequest,
                               // The game client's chart load workers (they outlive every Scene).
                               ChartLoadWorkers &workers,
                               SongSelectPurpose purpose,
@@ -41,7 +42,10 @@ class MusicSelectScene final : public PhantomCore::GameScene
                               // wWinMain's built-in assets (data files, the osu! converter); they outlive the game
                               // client and so every Scene.
                               const BuiltInAssets &assets,
-                              RecordedResultHandler openRecordedResult = {});
+                              // Where an opened record's result goes for the result screen (shown again, never saved
+                              // again): the game client's, which outlives every Scene. Null when this song select
+                              // opens no record (editor song select).
+                              PlayResultSlot *recordedResults = nullptr);
 
     ~MusicSelectScene() override;
 
@@ -82,16 +86,20 @@ class MusicSelectScene final : public PhantomCore::GameScene
     void AnswerOsuImport(const OsuImportChoice &choice);
     void FinishOsuImport(const EditorOsuImportResult &result);
     void ShowImportAlert(const char *messageKey, const std::string &detail);
+    // An error alert with an OK button; detail is UTF-8.
+    void ShowErrorAlert(const char *titleKey, const char *messageKey, std::string_view detail);
     void RefreshCatalog();
     [[nodiscard]] bool PollPatternLoad(PhantomCore::SceneManager &scenes);
     [[nodiscard]] bool PollEditorLoad(PhantomCore::SceneManager &scenes);
-    std::shared_ptr<GameplayLaunchStore> launchRequest_;
+    GameplayLaunchStore &launchRequest_; // The game client's (see the constructor).
     SongSelectPurpose purpose_;
+    // The game client's; the engine's Shutdown destroys the Scenes before its members, and no destructor here uses
+    // them.
     OptionSettings &options_;
     TextCatalog &texts_;
     const BuiltInAssets &assets_; // wWinMain's; it outlives the game client.
-    // Game song select borrows the library the title shares; editor song select owns its own.
-    std::shared_ptr<SongLibrary> library_;
+    // The game client's: game song select borrows the one the title also borrows, editor song select its own.
+    SongLibrary &library_;
     SongSelectionState &selection_;
     std::unique_ptr<MusicSelectView> view_;
     bool active_{};
@@ -104,7 +112,7 @@ class MusicSelectScene final : public PhantomCore::GameScene
     std::optional<GameplayLaunchRequest> pendingLaunch_;
     EditorDocumentLoader editorLoader_;
     std::optional<GameplayLaunchRequest> pendingEditorLaunch_;
-    RecordedResultHandler openRecordedResult_;
+    PlayResultSlot *recordedResults_{}; // See the constructor.
     std::future<std::unique_ptr<IPlayResult>> recordOpen_;
     std::optional<GameplayLaunchRequest> pendingRecordLaunch_;
 };

@@ -60,21 +60,20 @@ namespace
     }
 } // namespace
 
-RhythmTestScene::RhythmTestScene(std::shared_ptr<GameplayLaunchStore> request,
+RhythmTestScene::RhythmTestScene(GameplayLaunchStore &request,
                                  AudioPlaybackManager &playback, ChartLoadWorkers &workers,
                                  ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
                                  const UiFonts &fonts, const BuiltInAssets &assets, bool debug,
                                  TextCatalog &texts,
-                                 std::unique_ptr<IPlayResult> &pendingResult,
+                                 PlayResultSlot &results,
                                  OptionSettings *options)
-    : pendingResult_(pendingResult),
+    : results_(results),
       controller_(std::make_unique<GameplaySessionController>(
-          request ? WithSongsRoot(request->Snapshot(), assets)
-                  : throw std::invalid_argument("Gameplay requires a launch store."),
-          playback, skin, workers, debug, request ? request->TakeValidatedSession() : nullptr)),
+          WithSongsRoot(request.Snapshot(), assets), playback, skin, workers, debug,
+          request.TakeValidatedSession())),
       view_(std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts)),
       pauseMenu_(std::make_unique<GameplayPauseMenu>(visuals, texts, skin, fonts)),
-      visuals_(visuals), texts_(texts), skin_(skin), fonts_(fonts), assets_(assets), launch_(request->Snapshot()),
+      visuals_(visuals), texts_(texts), skin_(skin), fonts_(fonts), assets_(assets), launch_(request.Snapshot()),
       appliedVolumes_(launch_.volumes), errorLine_(visuals, skin, fonts), screenFade_(visuals),
       offsetNotice_(visuals, fonts), loadingSettings_(visuals, texts, fonts), options_(options)
 {
@@ -497,7 +496,7 @@ bool RhythmTestScene::RetireForStress(const UpdateContext &context)
 }
 void RhythmTestScene::ShowResult(SceneManager &scenes)
 {
-    pendingResult_ = controller_->TakeResult();
+    results_.PutPlayed(controller_->TakeResult());
     if (!scenes.ChangeScene(ResultSceneId))
         throw std::runtime_error("Failed to enter the Result Scene.");
 }

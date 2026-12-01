@@ -364,8 +364,8 @@ namespace
             request.songsRoot = options_.songsRoot;
             request.playOptions = sessionOptions.play;
             request.timingProbe = &results_.recorder;
-            auto store = std::make_shared<GameplayLaunchStore>();
-            store->SetValidated(request, std::move(loaded.session));
+            GameplayLaunchStore store;
+            store.SetValidated(request, std::move(loaded.session));
             scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false, texts_, result_);
             scene_->Initialize(services);
             scene_->BeginScene();
@@ -602,7 +602,7 @@ namespace
         AudioPlaybackManager playback_;
         SceneManager scenes_;
         TextCatalog texts_{assets_};
-        std::unique_ptr<IPlayResult> result_;
+        PlayResultSlot result_;
         std::unique_ptr<RhythmTestScene> scene_;
     };
 

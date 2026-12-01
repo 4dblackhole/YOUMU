@@ -8,7 +8,9 @@ namespace tests
         PlaySessionOptions options;
         options.inputKeys["LeftDon"] = {'S', 'A'};
         auto pattern = MakeLongPattern(TaikoNoteType::Buzz, {"TickDivision=64", "Action=Don"});
-        auto loaded = CreatePlayGameMode("Taiko", options)->CreateSession(pattern);
+        const auto mode = TryCreatePlayGameMode("Taiko", options);
+        Require(mode != nullptr, "The Taiko mode must be installed.");
+        auto loaded = mode->CreateSession(pattern);
         Require(loaded.Succeeded(),
                 "Remapped mode must load: " +
                     (loaded.diagnostics.empty() ? std::string{} : loaded.diagnostics.front().message));

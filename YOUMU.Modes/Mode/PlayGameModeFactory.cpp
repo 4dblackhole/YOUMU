@@ -3,7 +3,6 @@
 #include "Taiko/TaikoMode.h"
 #include <algorithm>
 #include <array>
-#include <stdexcept>
 
 namespace
 {
@@ -44,12 +43,6 @@ std::unique_ptr<IPlayGameMode> TryCreatePlayGameMode(std::string_view id, PlaySe
     if (const auto *mode = FindMode(id))
         return mode->create(std::move(options));
     return nullptr;
-}
-std::unique_ptr<IPlayGameMode> CreatePlayGameMode(std::string_view id, PlaySessionOptions options)
-{
-    if (auto mode = TryCreatePlayGameMode(id, std::move(options)))
-        return mode;
-    throw std::invalid_argument("Unsupported game mode: " + std::string(id));
 }
 
 std::vector<ModeOptionDefinition> ModeOptionDefinitions(std::string_view id)

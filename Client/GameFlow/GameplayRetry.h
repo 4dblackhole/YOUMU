@@ -6,7 +6,6 @@
 #include "Records/LocalOffsetStore.h"
 #include "PhantomCore.h"
 #include <filesystem>
-#include <memory>
 #include <stdexcept>
 #include <utility>
 
@@ -16,15 +15,13 @@
 class GameplayRetry final : public IResultRetry
 {
   public:
-    // The store is shared with the Scenes that read the next launch (see YOUMUGame::RegisterScenes).
-    // workers: the game client's chart load workers (they outlive the result Scene that owns this retry).
+    // store: the game client's launch store, which the play Scene reads the next launch from. workers: the game
+    // client's chart load workers. Both outlive the result Scene that owns this retry.
     // localOffsets: the local offset file (GameDataPaths.h).
-    GameplayRetry(std::shared_ptr<GameplayLaunchStore> store, GameplayLaunchRequest played, ChartLoadWorkers &workers,
+    GameplayRetry(GameplayLaunchStore &store, GameplayLaunchRequest played, ChartLoadWorkers &workers,
                   std::filesystem::path localOffsets)
-        : store_(std::move(store)), played_(std::move(played)), loader_(workers), localOffsets_(std::move(localOffsets))
+        : store_(store), played_(std::move(played)), loader_(workers), localOffsets_(std::move(localOffsets))
     {
-        if (!store_)
-            throw std::invalid_argument("Retry requires a launch store.");
     }
 
     [[nodiscard]] Progress Advance(PhantomCore::SceneManager &scenes) override
@@ -41,7 +38,7 @@ class GameplayRetry final : public IResultRetry
         if (!loaded->Succeeded())
             return {Progress::State::Failed,
                     loaded->diagnostics.empty() ? std::string{} : loaded->diagnostics.front().message};
-        store_->SetValidated(played_, std::move(loaded->session));
+        store_.SetValidated(played_, std::move(loaded->session));
         if (!scenes.ChangeScene(RhythmTestSceneId))
             throw std::runtime_error("Failed to retry the completed pattern.");
         return {Progress::State::Entered, {}};
@@ -49,7 +46,9 @@ class GameplayRetry final : public IResultRetry
     void Cancel() noexcept override { loader_.Cancel(); }
 
   private:
-    std::shared_ptr<GameplayLaunchStore> store_;
+    // The game client's (see the constructor); the Scenes, and this retry with its result Scene, are destroyed in the
+    // engine's Shutdown, before the game client's members.
+    GameplayLaunchStore &store_;
     GameplayLaunchRequest played_;
     PlaySessionLoader loader_;
     std::filesystem::path localOffsets_;

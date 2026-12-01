@@ -6,23 +6,22 @@
 #include "GameFlow/ChartLoadJob.h"
 #include "Records/RecordWriter.h"
 #include "GameFlow/GameplayLaunchStore.h"
+#include "GameFlow/PlayResultSlot.h"
+#include "GameFlow/SongLibrary.h"
 #include "Texts/TextCatalog.h"
 #include "App/OptionSettings.h"
 #include "App/SkinSetSelection.h"
 #include "Diagnostics/LaunchDiagnostics.h"
 #include "Diagnostics/StressDriver.h"
 #include "YOUMUAssets.h"
-#include "Mode/Results/IPlayResult.h"
 #include "Presentation/PerformanceBand.h"
 #include "Presentation/UiFonts.h"
 #include "Presentation/VolumeOverlay.h"
 
 #include <cstdint>
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
-class SongLibrary;
 class GameDiagnostics;
 
 // The Client root for YOUMU.  The Engine owns the platform loop while
@@ -46,8 +45,7 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     void OnClientShuttingDown() noexcept override;
 
   private:
-    std::unique_ptr<PhantomCore::GameScene> CreateResultScene();
-    void RestoreSavedAudioDriver(PhantomCore::AudioSystem &audio);
+    void RestoreSavedAudioDriver(PhantomCore::AudioSystem &audio) const;
     void SaveDraggedWindowPosition();
     void RecordDiagnostics(const PhantomCore::UpdateContext &context, bool measured);
     void FailOnceForTest(const PhantomCore::UpdateContext &context);
@@ -57,10 +55,10 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     // DeviceRemovedData=1 chose the device removed data instead (the two are not used together).
     [[nodiscard]] bool GpuCrashDumps() const noexcept;
 
-    bool smokeTest_{};
+    const bool smokeTest_{};
     bool showPerformanceOverlay_{};
-    bool rhythmDebugMode_{};
-    std::string initialSceneId_;
+    const bool rhythmDebugMode_{};
+    const std::string initialSceneId_;
     // Borrowed from wWinMain, which declares it before the game and destroys it after Run returns.
     const BuiltInAssets &assets_;
     // One per process, owned here instead of a singleton: the UI faces, resolved once from the built-in assets.
@@ -79,21 +77,31 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     // One per process, owned here instead of a singleton: the selected skin set. Lent to the Scenes and views
     // created here, which are destroyed in Shutdown before any member; the options panel changes it.
     SkinSetSelection skins_;
-    std::shared_ptr<GameplayLaunchStore> launchRequest_;
-    std::unique_ptr<IPlayResult> pendingResult_;
-    // The pending result came from a record (song select), so the result screen does not save it.
-    bool pendingResultRecorded_{};
+    // The next play or editor launch. Lent to the Scenes, the retry a result Scene owns and the stress driver; the
+    // Scenes are destroyed in Shutdown, before any member, and the stress driver is declared after it.
+    GameplayLaunchStore launchStore_;
+    // The result waiting for the next result Scene. The play Scene and game song select put their result here and
+    // the result Scene factory takes it; all of them are destroyed in Shutdown, before any member.
+    PlayResultSlot results_;
+    // Lent to the Scenes and the views they create, which are destroyed in Shutdown before any member, and to the
+    // performance band declared after it.
     TextCatalog texts_;
+    // Lent to the Scenes and their views like texts_, and to the song libraries and the volume overlay declared
+    // after it.
     OptionSettings optionSettings_;
-    // Borrows optionSettings_, so it is declared after it.
-    std::shared_ptr<SongLibrary> songLibrary_;
+    // The title and game song select share this one, so a song keeps playing and stays selected between them;
+    // editor song select keeps its own list and preview. Lent to those Scenes, which are destroyed in Shutdown before
+    // any member. Each borrows optionSettings_ and chartLoads_ (declared before them) and AudioPlayback() (a base
+    // member, so it outlives every member).
+    SongLibrary titleLibrary_;
+    SongLibrary editorLibrary_;
     PerformanceBand performanceBand_;
     PhantomCore::IRenderRateControl *renderRateControl_{}; // Engine-owned.
     VolumeOverlay volumeOverlay_;
     PhantomCore::IWindowControl *windowControl_{};         // Engine-owned; null in offscreen runs.
     std::uint64_t lastPerformanceMeasurementIndex_{};
-    GameDiagnostics *diagnostics_{}; // Owned by wWinMain; null when nothing is recorded.
-    DiagnosticsLaunchOptions launch_;
+    GameDiagnostics *const diagnostics_{}; // Owned by wWinMain; null when nothing is recorded.
+    const DiagnosticsLaunchOptions launch_;
     // Only a --stress=... run has one (hidden test route).
     std::optional<StressDriver> stress_;
     std::string loggedScene_;

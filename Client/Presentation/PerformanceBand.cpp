@@ -52,9 +52,8 @@ namespace
     }
 } // namespace
 
-void PerformanceBand::Initialize(ScreenVisual2DManager &visuals, const TextCatalog &texts)
+void PerformanceBand::Initialize(ScreenVisual2DManager &visuals)
 {
-    texts_ = &texts;
     canvas_ = visuals.CreateOwnedCanvas({{1280, 720}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
     auto *canvas = canvas_.Get();
     if (canvas == nullptr)
@@ -81,7 +80,6 @@ void PerformanceBand::Shutdown() noexcept
     parts_.clear();
     segments_.clear();
     band_ = body_ = slant_ = nullptr;
-    texts_ = nullptr;
     canvas_.Reset();
 }
 
@@ -102,7 +100,7 @@ void PerformanceBand::Update()
 {
     if (band_ == nullptr || !visible_)
         return;
-    if (textRevision_ != texts_->Revision())
+    if (textRevision_ != texts_.Revision())
     {
         BuildSegments(last_.hasMeasurement ? &last_ : nullptr);
         return;
@@ -126,7 +124,7 @@ void PerformanceBand::BuildSegments(const PerformanceStatistics *performance)
     const auto value = [performance](const std::uint64_t PerformanceStatistics::*member) {
         return performance != nullptr ? std::to_wstring(performance->*member) : std::wstring(Unmeasured);
     };
-    const auto name = [this](const char *key) { return std::wstring(texts_->Get(key)); };
+    const auto name = [this](const char *key) { return std::wstring(texts_.Get(key)); };
     segments_ = {{name("Performance.fps"), value(&PerformanceStatistics::framesPerSecond), false},
                  {name("Performance.ups"), value(&PerformanceStatistics::updatesPerSecond), true}};
     if constexpr (ShowsDrawCalls)
@@ -134,7 +132,7 @@ void PerformanceBand::BuildSegments(const PerformanceStatistics *performance)
         segments_.push_back({name("Performance.draws"), value(&PerformanceStatistics::drawCallsPerFrame), true});
         segments_.push_back({name("Performance.peak"), value(&PerformanceStatistics::peakDrawCallsPerFrame), false});
     }
-    textRevision_ = texts_->Revision();
+    textRevision_ = texts_.Revision();
     const auto numberFace = fonts_.Number(800);
     while (parts_.size() < segments_.size())
     {
