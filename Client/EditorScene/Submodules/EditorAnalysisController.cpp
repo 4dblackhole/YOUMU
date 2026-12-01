@@ -6,7 +6,10 @@
 #include <deque>
 #include <functional>
 #include <mutex>
+#include <string>
 #include <thread>
+#include <utility>
+#include <variant>
 
 using namespace PhantomCore;
 
@@ -100,7 +103,11 @@ namespace
                 return;
             try
             {
-                result->sounds.emplace(id, AnalyzeAudio(path, stop, DecodeAudioPcm));
+                auto analyzed = AnalyzeAudio(path, stop, TryDecodeAudioPcm);
+                if (const std::string *const unopened = std::get_if<std::string>(&analyzed))
+                    result->errors += id + ": " + *unopened + "; ";
+                else
+                    result->sounds.emplace(id, std::get<AudioAnalysis>(std::move(analyzed)));
             }
             catch (const std::exception &error)
             {

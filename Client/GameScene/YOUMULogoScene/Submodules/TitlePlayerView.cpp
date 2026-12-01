@@ -3,6 +3,7 @@
 #include "GameScene/MusicSelectScene/Submodules/MusicPlayerState.h"
 #include "LogoStyle.h"
 #include <algorithm>
+#include <variant>
 using namespace PhantomCore;
 
 using namespace logo_ui;
@@ -271,7 +272,12 @@ void TitlePlayerView::ApplyArtwork(const std::filesystem::path &path)
         return;
     try
     {
-        const auto image = visuals_.RegisterImage(path);
+        const auto registered = visuals_.TryRegisterImage(path);
+        const auto *const found = std::get_if<ImageHandle>(&registered);
+        // Artwork that does not load keeps the empty box, like the failures caught below.
+        if (found == nullptr)
+            return;
+        const ImageHandle image = *found;
         const auto size = visuals_.GetImageSize(image);
         if (image.value == 0 || size.width <= 0 || size.height <= 0)
             return;

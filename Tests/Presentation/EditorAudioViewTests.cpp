@@ -24,6 +24,8 @@
 #include <span>
 #include <stdexcept>
 #include <thread>
+#include <string>
+#include <variant>
 
 using namespace PhantomCore;
 
@@ -98,9 +100,9 @@ namespace
     {
       public:
         std::vector<DrawPacket> packets;
-        ImageHandle LoadImageFile(const std::filesystem::path &) override
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &) override
         {
-            return {++imageId};
+            return ImageHandle{++imageId};
         }
         std::uint64_t imageId{};
         Size GetImageSize(ImageHandle) const noexcept override
@@ -139,9 +141,9 @@ namespace
         std::map<std::uint64_t, Pixels> alive;
         std::size_t capacity{1024};
         std::uint64_t nextId{1};
-        ImageHandle LoadImageFile(const std::filesystem::path &) override
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &) override
         {
-            return {nextId++};
+            return ImageHandle{nextId++};
         }
         Size GetImageSize(ImageHandle) const noexcept override
         {

@@ -30,6 +30,8 @@
 #include <memory>
 #include <thread>
 #include <atomic>
+#include <string>
+#include <variant>
 using namespace PhantomCore;
 
 void TestPlayOptionsPanel();
@@ -46,12 +48,12 @@ namespace
     {
       public:
         std::vector<std::filesystem::path> loaded;
-        ImageHandle LoadImageFile(const std::filesystem::path &path) override
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path) override
         {
             if (path.filename() == "preview-cpu-fail.jpg" || path.filename() == "preview-gpu-fail.jpg")
             {
                 loaded.push_back(path);
-                throw std::runtime_error("Cannot load image");
+                return std::string("Cannot load image");
             }
             const auto id = ++id_;
             if (path.filename().wstring().starts_with(L"preview-"))
@@ -59,7 +61,7 @@ namespace
                 loaded.push_back(path);
                 imageSizes_[id] = path.filename() == "preview-portrait.jpg" ? Size{900, 1600} : Size{1600, 900};
             }
-            return {id};
+            return ImageHandle{id};
         }
         Size GetImageSize(ImageHandle image) const noexcept override
         {
@@ -1159,11 +1161,11 @@ namespace
             const auto fieldFont = [&](std::size_t field) {
                 const auto *node = Find(canvas->Root(), "SongFilter.Field." + std::to_string(field));
                 if (!node) throw std::runtime_error("Song filter field missing.");
-                return node->GetComponent<TextVisualComponent>()->Font().value;
+                return node->GetComponent<TextVisualComponent>()->Font();
             };
-            Check(fieldFont(0) == fonts.NumberMedium().value && fieldFont(1) == fonts.NumberMedium().value,
+            Check(fieldFont(0) == fonts.NumberMedium() && fieldFont(1) == fonts.NumberMedium(),
                   "Song filter range fields show their numbers in the number face.");
-            Check(fieldFont(SongFilterRangeCount * 2) == fonts.Latin().value, "The tag field keeps the text face.");
+            Check(fieldFont(SongFilterRangeCount * 2) == fonts.Latin(), "The tag field keeps the text face.");
             Click(*canvas, *Find(canvas->Root(), "SongFilter.Switch.0"));
             static_cast<void>(view.Update(input, 0));
             Click(*canvas, *Find(canvas->Root(), "SongFilter.Apply"));
@@ -1419,12 +1421,12 @@ namespace
       public:
         std::map<std::filesystem::path, std::vector<std::uint64_t>> loads;
         std::vector<std::uint64_t> released;
-        ImageHandle LoadImageFile(const std::filesystem::path &path) override
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path) override
         {
             const auto id = ++id_;
             live_.insert(id);
             loads[path].push_back(id);
-            return {id};
+            return ImageHandle{id};
         }
         Size GetImageSize(ImageHandle image) const noexcept override
         {
@@ -1881,7 +1883,7 @@ namespace
         for (std::size_t field = 0; field < 2; ++field)
         {
             const auto *node = Find(canvas->Root(), "RecordFilter.Field." + std::to_string(field));
-            Check(node && node->GetComponent<TextVisualComponent>()->Font().value == fonts.NumberMedium().value,
+            Check(node && node->GetComponent<TextVisualComponent>()->Font() == fonts.NumberMedium(),
                   "Record filter fields show their numbers in the number face.");
         }
         Check(filter && filter->IsVisible() && rows()==6,"Record filtering opens separately and leaves records in their assigned area.");

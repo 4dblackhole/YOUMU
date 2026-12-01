@@ -5,6 +5,9 @@
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
 #include <algorithm>
+#include <string>
+#include <utility>
+#include <variant>
 
 using namespace PhantomCore;
 
@@ -38,14 +41,24 @@ void GameplayPresenter::CreatePresentation()
     {
         try
         {
-            backgroundImage_ = screenVisuals_.RegisterImage(backgroundPath_);
-            backgroundSize_ = screenVisuals_.GetImageSize(backgroundImage_);
-            if (backgroundSize_.width > 0 && backgroundSize_.height > 0)
-                RequireComponent<SpriteVisualComponent>(*background_).SetImage(backgroundImage_);
+            // A background that does not load warns with the decoder's reason, as the catch below does.
+            auto registered = screenVisuals_.TryRegisterImage(backgroundPath_);
+            if (auto *const failure = std::get_if<std::string>(&registered))
+            {
+                backgroundWarning_ = std::move(*failure);
+                backgroundImage_ = {};
+            }
             else
             {
-                backgroundWarning_ = "Background image has no size.";
-                backgroundImage_ = {};
+                backgroundImage_ = std::get<ImageHandle>(registered);
+                backgroundSize_ = screenVisuals_.GetImageSize(backgroundImage_);
+                if (backgroundSize_.width > 0 && backgroundSize_.height > 0)
+                    RequireComponent<SpriteVisualComponent>(*background_).SetImage(backgroundImage_);
+                else
+                {
+                    backgroundWarning_ = "Background image has no size.";
+                    backgroundImage_ = {};
+                }
             }
         }
         catch (const std::exception &error)
