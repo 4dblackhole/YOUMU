@@ -207,12 +207,32 @@ class EditorWorkspace final : public IEditorContext
     [[nodiscard]] std::optional<EditError> ApplyEffectRow();
     // The row that Shift+click extends from: the one the form below the list edits.
     [[nodiscard]] std::optional<std::size_t> ListAnchor() const noexcept;
-    double audioWindow{8.0};
+    // Seconds the Audio tab shows across its width; zooming doubles or halves them within 0.25..120 s.
+    [[nodiscard]] double AudioWindow() const noexcept { return audioWindow_; }
+    void ZoomAudioOut() noexcept
+    {
+        audioWindow_ = std::min(120.0, audioWindow_ * 2);
+        RequestRebuild();
+    }
+    void ZoomAudioIn() noexcept
+    {
+        audioWindow_ = std::max(.25, audioWindow_ / 2);
+        RequestRebuild();
+    }
+    // The first shown row of the open panel's list; the wheel moves it, a new panel or tab starts at the top.
+    [[nodiscard]] std::size_t ListOffset() const noexcept { return listOffset_; }
+    void ScrollList(int direction) noexcept
+    {
+        listOffset_ = static_cast<std::size_t>(std::max<std::int64_t>(0, static_cast<std::int64_t>(listOffset_) + direction));
+    }
+    // The Timing and effect panels' drafts. They are the workspace's so that a field's commit, which runs after
+    // the build that declared it, can write them (EditorAction.h); Add and Apply read them.
     EditorTimingForm timingForm;
     EditorEffectForm effectForm;
-    std::size_t listOffset{};
 
   private:
+    double audioWindow_{8.0};
+    std::size_t listOffset_{};
     template <class Event> struct ClipboardEvent
     {
         Event value;

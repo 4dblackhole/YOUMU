@@ -255,17 +255,16 @@ namespace
 
         // A zoom rebuilds every tile and must give back the old textures.
         const auto before = renderer.alive;
-        const auto oldWindow = state.audioWindow;
-        state.audioWindow /= 2;
+        state.ZoomAudioIn();
         view.Build();
         Check(std::ranges::none_of(before, [&](const auto &entry) { return renderer.alive.contains(entry.first); }),
               "Changing audio zoom must release the previous tile textures.");
-        state.audioWindow = oldWindow;
+        state.ZoomAudioOut();
         build();
 
         // Out of slots, the remaining tiles draw rectangles and turn into textures once slots return.
         renderer.capacity = renderer.alive.size() / 2;
-        state.audioWindow /= 2;
+        state.ZoomAudioIn();
         view.Build();
         Check(renderer.alive.size() == renderer.capacity && count(DrawPacketType::RectangleBatch) > 0,
               "Tiles without a free slot must fall back to rectangles.");
@@ -274,7 +273,7 @@ namespace
         Check(count(DrawPacketType::RectangleBatch) == 0 && renderer.alive.size() == static_cast<std::size_t>(
                                                                  count(DrawPacketType::Image)),
               "Fallback tiles must retry a texture when slots are free again.");
-        state.audioWindow = oldWindow;
+        state.ZoomAudioOut();
         view.Shutdown();
         Check(renderer.alive.empty(), "Shutting the editor view down must release every tile texture.");
     }
@@ -351,7 +350,7 @@ namespace
         const auto bounds = track->BoundsInCanvas();
         const auto revision = state.Document().Revision();
         const double firstMs = state.TimeMilliseconds();
-        const double lastMs = firstMs + state.audioWindow * 500;
+        const double lastMs = firstMs + state.AudioWindow() * 500;
         const auto oldGeometry = SpectrumGeometry(canvas.Root());
         Visual2DInputRouter router;
         PointerInput pointer;
@@ -399,7 +398,7 @@ namespace
         pointer.leftButtonReleased = true;
         router.Process(canvas, pointer);
         Check(std::abs(state.SelectedAudioRange()->begin.count() / 1000.0 -
-                       (state.TimeMilliseconds() - state.audioWindow * 250)) <= .005 &&
+                       (state.TimeMilliseconds() - state.AudioWindow() * 250)) <= .005 &&
                   state.Document().Revision() == revision,
               "Selection must clamp outside drags and leave chart content and revision unchanged.");
     }
@@ -736,8 +735,8 @@ int main(int argc, char** argv)
         waitDetails();
         const auto visibleColumns = static_cast<std::size_t>(std::ceil((1280.0F - 48) * 1.5F));
         const auto detailBands = static_cast<std::size_t>(std::ceil(trackUnit * 1.5F));
-        const double tileSeconds = state.audioWindow / visibleColumns * 128;
-        const double viewBegin = state.TimeMilliseconds() / 1000 - state.audioWindow * .25;
+        const double tileSeconds = state.AudioWindow() / visibleColumns * 128;
+        const double viewBegin = state.TimeMilliseconds() / 1000 - state.AudioWindow() * .25;
         const auto tileIndex = static_cast<std::int64_t>(std::floor(viewBegin / tileSeconds));
         const EditorSpectrumRequest detailRequest{0, {tileIndex * tileSeconds, tileSeconds,
             128, detailBands, 20, state.Analysis().Data().sounds.at("Music").maximumFrequencyHz}};
@@ -750,8 +749,7 @@ int main(int argc, char** argv)
         view.Build();
         Check(state.Analysis().Spectrum(detailRequest) == detail,
               "A small seek must reuse the same completed PCM tile.");
-        const auto oldWindow = state.audioWindow;
-        state.audioWindow /= 2;
+        state.ZoomAudioIn();
         view.Build();
         const auto zoomed = SpectrumGeometry(canvas->Root());
         Check(std::ranges::none_of(zoomed,
@@ -762,7 +760,7 @@ int main(int argc, char** argv)
                                                                   { return old.rectangles == packet.rectangles; });
                                    }),
               "Changing audio zoom must invalidate the cached tile resolution.");
-        state.audioWindow = oldWindow;
+        state.ZoomAudioOut();
         view.Build();
         Check(state.Analysis().Spectrum(detailRequest) == detail && !state.Analysis().SpectrumRunning(),
               "Returning to an earlier visible range must reuse its finished tiles without analysing again.");
@@ -1059,8 +1057,8 @@ int main(int argc, char** argv)
         Check(visuals.CanvasCount() == 0, "Editor Canvas survived shutdown");
         state.SetRealtime(false);
         TestSpectrumTextures(state, meshes, textRendering, audio, texts, [&] {
-            const double seconds = state.audioWindow / visibleColumns * 128;
-            const double first = std::floor((state.TimeMilliseconds() / 1000 - state.audioWindow * .25) / seconds);
+            const double seconds = state.AudioWindow() / visibleColumns * 128;
+            const double first = std::floor((state.TimeMilliseconds() / 1000 - state.AudioWindow() * .25) / seconds);
             return state.Analysis().Spectrum({0, {first * seconds, seconds, 128, detailBands, 20,
                                                   state.Analysis().Data().sounds.at("Music").maximumFrequencyHz}});
         });
