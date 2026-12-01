@@ -159,7 +159,7 @@ void StressDriver::UpdateEditor(SceneManager &scenes)
         return;
     }
     auto *editor = dynamic_cast<EditorScene *>(scenes.CurrentScene());
-    EditorWorkspace *workspace = editor != nullptr ? editor->StressWorkspace() : nullptr;
+    EditorWorkspace *const workspace = editor != nullptr ? &editor->StressWorkspace() : nullptr;
     if (workspace == nullptr || sceneChangeRequested_)
         return;
     const int round = editorPhase_ / 3;

@@ -62,6 +62,7 @@ class EditorPlayback final
   private:
     struct SoundTrack
     {
+        // Shared with voices_, which holds the clip of every voice it plays (AudioPlaybackManager::Play).
         std::shared_ptr<PhantomCore::AudioClip> clip;
         std::vector<RhythmTime> times;
         std::size_t cursor{};
@@ -98,8 +99,12 @@ class EditorPlayback final
     [[nodiscard]] std::optional<std::string> PauseVoices();
     void ClearSources() noexcept;
 
+    // The engine's (EngineServices), lent by Initialize; the editor Scene calls Shutdown, which clears it, before the
+    // engine shuts its services down. Empty before Initialize and after Shutdown.
     PhantomCore::AudioSystem *audio_{};
     PhantomCore::AudioPlaybackManager voices_;
+    // Shared with voices_ while the music voice plays; ClearSources hands it to AudioSystem::DiscardClip, which keeps
+    // a clip still loading until its native I/O settles.
     std::shared_ptr<PhantomCore::AudioClip> music_;
     // Empty while no music voice is prepared or playing.
     std::optional<PhantomCore::AudioPlaybackId> musicVoice_;

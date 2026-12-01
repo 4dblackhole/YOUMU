@@ -48,10 +48,12 @@ bool EffectChannel::Lists(std::size_t row) const
 
 std::wstring EffectChannel::KindCell(const EffectCommand &command) const
 {
-    return EffectLabel(command.type);
+    // A command is never a hit sound target, so no sound choice names it.
+    return EffectLabel(command.type, {});
 }
 
-std::wstring EffectChannel::EffectLabel(const EditorEffectSelection &selection) const
+std::wstring EffectChannel::EffectLabel(const EditorEffectSelection &selection,
+                                        const std::span<const EditorSoundChoice> choices) const
 {
     if (const auto *type = std::get_if<EffectCommandType>(&selection))
     {
@@ -62,7 +64,7 @@ std::wstring EffectChannel::EffectLabel(const EditorEffectSelection &selection) 
                                                            : std::wstring(Texts().effectTypes[definition->labelIndex]);
     }
     const int key = std::get<EditorHitSoundTarget>(selection).keyType;
-    for (const auto &choice : state_.Mode().SoundChoices(texts_))
+    for (const auto &choice : choices)
         if (choice.keyType == key)
             return choice.effectLabel;
     return std::to_wstring(key);
@@ -141,7 +143,8 @@ void EffectChannel::DrawPanel(Rect body)
         draft.selection = types.front();
     const auto shape = ShapeOf(types);
     const auto visibleRows = static_cast<std::size_t>(std::max(3.0F, (body.height - shape.Height() - 26) / RowHeight));
-    const auto selected = DrawRows(body, rows, visibleRows);
+    const auto choices = state_.Mode().SoundChoices(texts_);
+    const auto selected = DrawRows(body, rows, visibleRows, choices);
 
     float formTop = body.y + 26 + RowHeight * static_cast<float>(visibleRows) + 12;
     if (!shape.editable)
@@ -153,7 +156,7 @@ void EffectChannel::DrawPanel(Rect body)
     }
     if (shape.typeSelector)
     {
-        DrawTypeSelector({body.x, formTop, body.width, 30}, types, shape);
+        DrawTypeSelector({body.x, formTop, body.width, 30}, types, shape, choices);
         formTop += 36;
     }
     if (shape.targets)
@@ -168,7 +171,8 @@ void EffectChannel::DrawPanel(Rect body)
                      [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.ApplyEffectRow()); });
 }
 
-std::size_t EffectChannel::DrawRows(Rect body, std::span<const std::size_t> rows, std::size_t visibleRows)
+std::size_t EffectChannel::DrawRows(Rect body, std::span<const std::size_t> rows, std::size_t visibleRows,
+                                    const std::span<const EditorSoundChoice> choices)
 {
     const auto &effects = state_.Document().Effects();
     const float positionWidth = 96, typeWidth = KindColumnWidth();
@@ -177,7 +181,6 @@ std::size_t EffectChannel::DrawRows(Rect body, std::span<const std::size_t> rows
         std::pair{texts_.Get("Editor.value"), body.width - positionWidth - typeWidth}};
     DrawListHeader(body, columns);
     float y = body.y + 26;
-    const auto choices = state_.Mode().SoundChoices(texts_);
     std::size_t selected = 0;
     for (std::size_t index = 0; index < rows.size(); ++index)
     {
@@ -221,14 +224,15 @@ std::size_t EffectChannel::DrawRows(Rect body, std::span<const std::size_t> rows
     return selected;
 }
 
-void EffectChannel::DrawTypeSelector(Rect row, const std::vector<EditorEffectSelection> &types, const FormShape &shape)
+void EffectChannel::DrawTypeSelector(Rect row, const std::vector<EditorEffectSelection> &types, const FormShape &shape,
+                                     const std::span<const EditorSoundChoice> choices)
 {
     const auto &draft = state_.effectForm;
     std::vector<std::wstring> names;
     std::size_t current = 0;
     for (std::size_t i = 0; i < types.size(); ++i)
     {
-        names.push_back(EffectLabel(types[i]));
+        names.push_back(EffectLabel(types[i], choices));
         if (types[i].index() == draft.selection.index())
         {
             const auto *candidate = std::get_if<EffectCommandType>(&types[i]);
