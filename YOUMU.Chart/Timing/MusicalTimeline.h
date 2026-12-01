@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Automation/AutomationFallback.h"
 #include "Model/Submodules/CompiledChart.h"
 
 #include <cstddef>
@@ -52,9 +53,18 @@ class MusicalTimeline final
     [[nodiscard]] MeasureTimeSpan MeasureSpan(std::int64_t measure) const;
     [[nodiscard]] const EffectCommand *FindEffectAt(const EffectDocument &, EffectCommandType,
                                                     MusicalPosition) const;
+    // Throws std::invalid_argument where the curve has no value (EffectValueAt of the command below).
     [[nodiscard]] double EffectValueAt(const EffectDocument &effects, EffectCommandType type,
                                        MusicalPosition position, double defaultValue = 1) const;
+    // The display form: where the curve has no value, `fallback`'s last good value of it, else its From value
+    // (AutomationFallback), which also keeps the failure. It does not throw for one.
+    [[nodiscard]] double EffectValueAt(const EffectDocument &effects, EffectCommandType type,
+                                       MusicalPosition position, AutomationFallback &fallback,
+                                       double defaultValue = 1) const;
+    // Throws std::invalid_argument with InterpolationFaultMessage, as a compiled note speed does in an edit;
+    // TryEffectValueAt is the same evaluation as a value.
     [[nodiscard]] double EffectValueAt(const EffectCommand &, MusicalPosition) const;
+    [[nodiscard]] InterpolationResult TryEffectValueAt(const EffectCommand &, MusicalPosition) const;
 
   private:
     struct TimePoint

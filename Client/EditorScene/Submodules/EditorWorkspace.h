@@ -152,6 +152,10 @@ class EditorWorkspace final : public IEditorContext
         status_ = std::move(value);
         RequestRebuild();
     }
+    // A curve with no value where a view drew it was drawn at its last good value (IEditorDocument::EffectValueAt).
+    // The view calls this after drawing: each distinct failure goes to the status line once, not on every build
+    // that draws the same curve again.
+    void ReportAutomationError();
     void SelectTab(EditorTab value);
     // The right panel of Compose. Opening one moves Copy/Paste/Delete to its list.
     const std::optional<EditorPanel> &Panel() const noexcept
@@ -318,6 +322,8 @@ class EditorWorkspace final : public IEditorContext
     std::optional<EditorPanel> panel_;
     bool rebuild_{true};
     std::string status_;
+    // The last failure ReportAutomationError showed; the same text is not shown again.
+    std::string reportedAutomationError_;
     std::filesystem::path savedPath_;
     const SkinSetSelection &skin_; // The game client's; it outlives the workspace (see the constructor).
     GameplayLaunchRequest request_;

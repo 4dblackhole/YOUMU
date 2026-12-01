@@ -12,15 +12,20 @@
 
 namespace
 {
-    std::vector<MeasureLinePresentationInfo> BuildMeasureLines(const MusicalTimeline &timeline,
-                                                               const EffectLookup &effects)
+    // The lines, or the Error of a NoteSpeed curve with no value at a measure start (EffectLookup::Value).
+    std::variant<std::vector<MeasureLinePresentationInfo>, Diagnostic> BuildMeasureLines(
+        const MusicalTimeline &timeline, const EffectLookup &effects)
     {
         std::vector<MeasureLinePresentationInfo> result;
         result.reserve(timeline.MeasureSpans().size());
         for (const auto &span : timeline.MeasureSpans())
         {
-            if (span.end > span.begin)
-                result.push_back({span.begin, effects.Value(EffectCommandType::NoteSpeed, span.begin)});
+            if (span.end <= span.begin)
+                continue;
+            auto speed = effects.Value(EffectCommandType::NoteSpeed, span.begin);
+            if (auto *error = std::get_if<Diagnostic>(&speed))
+                return std::move(*error);
+            result.push_back({span.begin, std::get<double>(speed)});
         }
         return result;
     }
@@ -100,7 +105,13 @@ ModeLoadResult TaikoSessionBuilder::CreateSession(const PatternDocument &pattern
         return ModeLoadResult::Cancelled();
 
     ConfigureInput(*session, *collector, std::move(inputLayout), options.play);
-    session->SetMeasureLines(BuildMeasureLines(timeline, effectLookup));
+    auto measureLines = BuildMeasureLines(timeline, effectLookup);
+    if (auto *error = std::get_if<Diagnostic>(&measureLines))
+    {
+        result.diagnostics.push_back(std::move(*error));
+        return result;
+    }
+    session->SetMeasureLines(std::get<std::vector<MeasureLinePresentationInfo>>(std::move(measureLines)));
     session->SetEffects(std::move(compiledEffects));
     if (options.play.metronome && !timeline.MeasureSpans().empty())
         session->metronomeBeats = CompileQuarterBeats(timeline,
@@ -146,7 +157,13 @@ bool TaikoSessionBuilder::ApplyNoteEffects(std::vector<CompiledPatternNote> &com
                 "Note references an undefined YME hit sound index."});
             return false;
         }
-        note.scrollMultiplier = effectLookup.Value(EffectCommandType::NoteSpeed, note.timing);
+        auto speed = effectLookup.Value(EffectCommandType::NoteSpeed, note.timing);
+        if (auto *error = std::get_if<Diagnostic>(&speed))
+        {
+            diagnostics.push_back(std::move(*error));
+            return false;
+        }
+        note.scrollMultiplier = std::get<double>(speed);
         // Explicit per-note assignments take precedence over timed defaults.
         if (effects.hitSounds.contains(note.note.hitSound))
         {

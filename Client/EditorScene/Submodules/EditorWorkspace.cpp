@@ -48,6 +48,14 @@ void EditorWorkspace::UpdateAnalysis()
     if (spectrum.changed || source.changed)
         RequestRebuild();
 }
+void EditorWorkspace::ReportAutomationError()
+{
+    const auto error = Document().AutomationError();
+    if (error.empty() || error == reportedAutomationError_)
+        return;
+    reportedAutomationError_ = error;
+    SetStatus(reportedAutomationError_);
+}
 void EditorWorkspace::DocumentChanged()
 {
     timingRows_ = {};
