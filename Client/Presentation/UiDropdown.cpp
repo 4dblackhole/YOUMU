@@ -238,10 +238,10 @@ void UiDropdownComponent::Update(const double)
         LayoutPopup();
 }
 
-void UiDropdownComponent::OnPointerEvent(const PointerEvent &event, std::vector<Action> &)
+void UiDropdownComponent::OnPointerClick(const PointerEvent &, std::vector<Action> &)
 {
     // While open the scrim covers the box, so a click here always opens the list.
-    if (event.type == PointerEventType::Click && !expanded_)
+    if (!expanded_)
         Expand();
 }
 
