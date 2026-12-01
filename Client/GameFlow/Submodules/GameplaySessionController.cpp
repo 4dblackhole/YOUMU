@@ -15,13 +15,13 @@ namespace
         const auto events = input.Events();
         for (auto event = events.rbegin(); event != events.rend(); ++event)
         {
-            if (event->type == InputEventType::KeyPressed && event->code == VK_ESCAPE)
+            if (event->Type() == InputEventType::KeyPressed && event->Key() == VK_ESCAPE)
                 break;
-            if (event->code != key)
+            if (event->Key() != key)
                 continue;
-            if (event->type == InputEventType::KeyPressed)
+            if (event->Type() == InputEventType::KeyPressed)
                 down = false;
-            else if (event->type == InputEventType::KeyReleased)
+            else if (event->Type() == InputEventType::KeyReleased)
                 down = true;
         }
         return down;
@@ -129,7 +129,7 @@ void GameplaySessionController::UpdateGameplay(const UpdateContext &context)
     // clock. Inputs after ESC must not turn unfinished notes into hits/misses.
     std::optional<std::int64_t> exitTicks;
     for (const auto &event : context.input.Events())
-        if (event.type == InputEventType::KeyPressed && event.code == VK_ESCAPE &&
+        if (event.Type() == InputEventType::KeyPressed && event.Key() == VK_ESCAPE &&
             event.performanceCounterTicks >= gameplayStartTicks_)
         {
             exitTicks = event.performanceCounterTicks;

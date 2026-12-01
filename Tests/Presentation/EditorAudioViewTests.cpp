@@ -4,6 +4,7 @@
 #include "Catalog/SongCatalog.h"
 #include "Editing/ChartEditor.h"
 #include "EditorMenuTests.h"
+#include "DrawPacketQueries.h"
 #include "EditorAudioAnalysisIntegrationTests.h"
 #include "EditorMetronomeTests.h"
 #include "EditorModeTests.h"
@@ -220,13 +221,18 @@ namespace
         build();
         auto *canvas = visuals.FindCanvas(1);
         Check(canvas != nullptr, "Editor Canvas missing");
-        const auto count = [&](DrawPacketType type) {
-            return std::ranges::count_if(SpectrumGeometry(canvas->Root()), [&](const auto &packet) {
-                return packet.type == type;
+        const auto countImages = [&] {
+            return std::ranges::count_if(SpectrumGeometry(canvas->Root()), [](const auto &packet) {
+                return std::holds_alternative<ImagePacket>(packet.content);
             });
         };
-        const auto images = static_cast<std::size_t>(count(DrawPacketType::Image));
-        Check(images >= 8 && count(DrawPacketType::RectangleBatch) == 0,
+        const auto countBatches = [&] {
+            return std::ranges::count_if(SpectrumGeometry(canvas->Root()), [](const auto &packet) {
+                return std::holds_alternative<RectangleBatchPacket>(packet.content);
+            });
+        };
+        const auto images = static_cast<std::size_t>(countImages());
+        Check(images >= 8 && countBatches() == 0,
               "Every spectrum tile must draw one texture instead of rectangles.");
         Check(renderer.alive.size() == images, "Each texture must belong to a tile on screen.");
 
@@ -266,12 +272,11 @@ namespace
         renderer.capacity = renderer.alive.size() / 2;
         state.ZoomAudioIn();
         view.Build();
-        Check(renderer.alive.size() == renderer.capacity && count(DrawPacketType::RectangleBatch) > 0,
+        Check(renderer.alive.size() == renderer.capacity && countBatches() > 0,
               "Tiles without a free slot must fall back to rectangles.");
         renderer.capacity = 1024;
         view.Build();
-        Check(count(DrawPacketType::RectangleBatch) == 0 && renderer.alive.size() == static_cast<std::size_t>(
-                                                                 count(DrawPacketType::Image)),
+        Check(countBatches() == 0 && renderer.alive.size() == static_cast<std::size_t>(countImages()),
               "Fallback tiles must retry a texture when slots are free again.");
         state.ZoomAudioOut();
         view.Shutdown();
@@ -376,14 +381,15 @@ namespace
         const double begin = selected->begin.count() / 1000.0, end = selected->end.count() / 1000.0;
         const auto label = texts.Format("Editor.audioSelectionFormat", begin, end, end - begin);
         Check(std::ranges::any_of(renderer.packets, [&](const auto &packet) {
-                  return packet.text && packet.text->value == label;
+                  return PacketText(packet) && PacketText(packet)->value == label;
               }), "Selection start/end/duration must be displayed with localized millisecond formatting.");
         Check(std::ranges::count_if(renderer.packets, [](const auto &packet) {
-                  return packet.type == DrawPacketType::Rectangle && std::abs(packet.color.alpha - .24F) < .001F;
+                  return std::holds_alternative<RectanglePacket>(packet.content) &&
+                         std::abs(packet.color.alpha - .24F) < .001F;
               }) == 3, "The same selected interval must shade all three audio tracks.");
         const auto newGeometry = SpectrumGeometry(canvas.Root());
         Check(std::ranges::all_of(newGeometry, [&](const auto &packet) {
-                  return std::ranges::any_of(oldGeometry, [&](const auto &old) { return old.rectangles == packet.rectangles; });
+                  return std::ranges::any_of(oldGeometry, [&](const auto &old) { return PacketBatch(old) == PacketBatch(packet); });
               }), "Dragging a selection must reuse FFT tiles instead of rebuilding analysis geometry.");
 
         // Captured drags keep updating outside the hit rectangle and clamp to the viewport.
@@ -666,7 +672,7 @@ int main(int argc, char** argv)
         const auto hasText = [&](const std::wstring_view text)
         {
             return std::ranges::any_of(renderer.packets,
-                                       [&](const auto &packet) { return packet.text && packet.text->value == text; });
+                                       [&](const auto &packet) { return PacketText(packet) && PacketText(packet)->value == text; });
         };
         visuals.Render({});
         Check(hasText(L"File"), "Editor view must compose the English top menu.");
@@ -693,7 +699,7 @@ int main(int argc, char** argv)
                     const bool inBand = y >= top && y < bottom;
                     const bool inFrame = inBand && corner.x >= 24 - 640 && corner.x < 1256 - 640;
                     const bool tinted = packet.color.red > .3F && packet.color.green < .95F;
-                    return packet.type == DrawPacketType::Rectangle && inFrame && tinted;
+                    return std::holds_alternative<RectanglePacket>(packet.content) && inFrame && tinted;
                 });
         };
         // The frame's track rows: waveform 1.2, music 1, expected hits .8 of the body below the tool row.
@@ -714,8 +720,8 @@ int main(int argc, char** argv)
             geometryAfter,
             [&](const auto &packet)
             {
-                return packet.rectangles && std::ranges::any_of(geometryBefore, [&](const auto &old)
-                                                                { return old.rectangles == packet.rectangles; });
+                return PacketBatch(packet) && std::ranges::any_of(geometryBefore, [&](const auto &old)
+                                                              { return PacketBatch(old) == PacketBatch(packet); });
             });
         Check(reused >= 8, "Moving audio time must reuse both tracks' cached tile geometry.");
         const auto waitDetails = [&] {
@@ -755,9 +761,9 @@ int main(int argc, char** argv)
         Check(std::ranges::none_of(zoomed,
                                    [&](const auto &packet)
                                    {
-                                       return packet.rectangles &&
+                                       return PacketBatch(packet) &&
                                               std::ranges::any_of(geometryAfter, [&](const auto &old)
-                                                                  { return old.rectangles == packet.rectangles; });
+                                                                  { return PacketBatch(old) == PacketBatch(packet); });
                                    }),
               "Changing audio zoom must invalidate the cached tile resolution.");
         state.ZoomAudioOut();
@@ -873,7 +879,7 @@ int main(int argc, char** argv)
                 view.Build();
                 visuals.Render({});
                 const auto label = std::ranges::find_if(renderer.packets, [measureLabel](const auto &packet) {
-                    return packet.text && packet.text->value == measureLabel;
+                    return PacketText(packet) && PacketText(packet)->value == measureLabel;
                 });
                 Check(label != renderer.packets.end(), "The panel must label its measure field.");
                 const auto left = TransformPoint({label->bounds.x, label->bounds.y + label->bounds.height * .5F, 0},
@@ -924,7 +930,7 @@ int main(int argc, char** argv)
                 view.Build();
                 visuals.Render({});
                 const auto label = std::ranges::find_if(
-                    renderer.packets, [](const auto &packet) { return packet.text && packet.text->value == L"Curve"; });
+                    renderer.packets, [](const auto &packet) { return PacketText(packet) && PacketText(packet)->value == L"Curve"; });
                 Check(label != renderer.packets.end(), "The Volume Area panel must show its Curve row.");
                 const auto center = TransformPoint({label->bounds.x + label->bounds.width * .5F,
                                                     label->bounds.y + label->bounds.height * .5F, 0},

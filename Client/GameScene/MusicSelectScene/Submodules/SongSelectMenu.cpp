@@ -18,13 +18,13 @@ bool MusicSelectView::ProcessSongMenu(const InputState &input)
     if (canOpen)
     {
         // A record row has no menu: the right-click asks at once whether to delete that record (user request).
-        if (const auto record = records_.RecordAt(inputRouter_.HoveredNode()))
+        if (const auto record = records_.RecordAt(inputRouter_.HoveredNode().value_or(NodeId{})))
         {
             AskToDeleteRecord(*record);
             static_cast<void>(canvas_->TakeActions());
             return true;
         }
-        if (const auto target = songList_.ContextTargetAt(inputRouter_.HoveredNode()))
+        if (const auto target = songList_.ContextTargetAt(inputRouter_.HoveredNode().value_or(NodeId{})))
         {
             OpenSongMenu(*target);
             static_cast<void>(canvas_->TakeActions());
@@ -44,7 +44,7 @@ bool MusicSelectView::ProcessSongMenu(const InputState &input)
     }
     // A press anywhere but the menu, or Esc, closes it and does nothing else.
     const bool pressed = input.WasMouseButtonPressed(MouseButton::Left) || rightPressed;
-    const bool elsewhere = pressed && !songMenu_.Contains(inputRouter_.HoveredNode());
+    const bool elsewhere = pressed && !songMenu_.Contains(inputRouter_.HoveredNode().value_or(NodeId{}));
     if (elsewhere || input.WasKeyPressed(VK_ESCAPE))
     {
         songMenu_.Close();

@@ -37,14 +37,14 @@ bool GameplaySessionController::RestartHoldCompleted(const UpdateContext &contex
     // Follow the ordered press/release edges so the hold starts at the physical press time.
     for (const auto &event : input.Events())
     {
-        if (event.code != restartKey)
+        if (event.Key() != restartKey)
             continue;
-        if (event.type == InputEventType::KeyReleased)
+        if (event.Type() == InputEventType::KeyReleased)
         {
             restartHoldStart_.reset();
             continue;
         }
-        if (event.type != InputEventType::KeyPressed || restartHoldStart_)
+        if (event.Type() != InputEventType::KeyPressed || restartHoldStart_)
             continue;
         // A key still held from the previous restart, or from before the clock started, never counts.
         if (event.performanceCounterTicks <= restartHoldIgnoreTicks_)
@@ -90,14 +90,16 @@ void GameplaySessionController::ProcessLocalOffsetKeys(const InputState &input)
 {
     for (const auto &event : input.Events())
     {
-        if (event.type != InputEventType::KeyPressed)
+        const auto *press = std::get_if<InputEvent::KeyPress>(&event.kind);
+        if (press == nullptr)
             continue;
-        const bool plus = event.code == VK_OEM_PLUS || event.code == VK_ADD;
-        const bool minus = event.code == VK_OEM_MINUS || event.code == VK_SUBTRACT;
+        const std::uint16_t key = press->virtualKey;
+        const bool plus = key == VK_OEM_PLUS || key == VK_ADD;
+        const bool minus = key == VK_OEM_MINUS || key == VK_SUBTRACT;
         if (!plus && !minus)
             continue;
         // A key bound to the mode plays notes instead.
-        if (session_->InputMapping().contains(event.code))
+        if (session_->InputMapping().contains(key))
             continue;
         const auto step = LocalOffsetStepMs(input);
         static_cast<void>(AdjustLocalOffset(plus ? step : -step));
@@ -193,16 +195,17 @@ void GameplaySessionController::ProcessRhythmInput(const UpdateContext &context,
             continue;
         if (exitTicks && event.performanceCounterTicks > *exitTicks)
             break;
-        if (event.type == InputEventType::KeyPressed && event.code == VK_ESCAPE)
+        if (event.Type() == InputEventType::KeyPressed && event.Key() == VK_ESCAPE)
             break;
-        if (event.type != InputEventType::KeyPressed &&
-            event.type != InputEventType::KeyReleased)
+        // Only key presses and releases carry a key.
+        const auto key = event.Key();
+        if (!key)
         {
             continue;
         }
         if constexpr (ReferenceTimeDebug)
         {
-            if (event.type == InputEventType::KeyPressed && event.code == VK_SPACE)
+            if (event.Type() == InputEventType::KeyPressed && *key == VK_SPACE)
             {
                 // Process earlier edges on the running clock before freezing;
                 // later edges in this batch use the exact frozen chart time.
@@ -214,9 +217,9 @@ void GameplaySessionController::ProcessRhythmInput(const UpdateContext &context,
                 continue;
             }
         }
-        if (!session_->InputMapping().contains(event.code))
+        if (!session_->InputMapping().contains(*key))
             continue;
-        const auto edge = event.type == InputEventType::KeyPressed
+        const auto edge = event.Type() == InputEventType::KeyPressed
                               ? InputEdge::Pressed
                               : InputEdge::Released;
         const auto eventTime = timer_.Now(event.performanceCounterTicks);
@@ -225,7 +228,7 @@ void GameplaySessionController::ProcessRhythmInput(const UpdateContext &context,
             UpdateBeforeInput(input, eventIndex, eventTime);
             synchronized = true;
         }
-        NoteProcessResult result = session_->ProcessInput(event.code, edge, eventTime);
+        NoteProcessResult result = session_->ProcessInput(*key, edge, eventTime);
         ConsumeResult(std::move(result), edge == InputEdge::Pressed);
     }
 }
@@ -243,11 +246,11 @@ void GameplaySessionController::UpdateBeforeInput(const InputState &input,
     {
         bool down = input.IsKeyDown(key);
         for (auto event = remaining.rbegin(); event != remaining.rend(); ++event)
-            if (event->code == key)
+            if (event->Key() == key)
             {
-                if (event->type == InputEventType::KeyPressed)
+                if (event->Type() == InputEventType::KeyPressed)
                     down = false;
-                else if (event->type == InputEventType::KeyReleased)
+                else if (event->Type() == InputEventType::KeyReleased)
                     down = true;
             }
         if (down)

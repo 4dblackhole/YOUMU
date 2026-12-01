@@ -389,7 +389,7 @@ void RecordFilterPanel::Reset()
 
 bool RecordFilterPanel::ProcessAction(const Action &action)
 {
-    if (!IsVisible() || action.type != ActionType::Clicked)
+    if (!IsVisible() || action.Type() != ActionType::Clicked)
         return false;
     if (modal_.IsPrimary(action.source))
     {

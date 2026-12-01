@@ -321,7 +321,7 @@ void SongFavoritesPanel::ExportCollection()
 }
 bool SongFavoritesPanel::ProcessAction(const Action &action)
 {
-    if (!IsVisible() || action.type != ActionType::Clicked) return false;
+    if (!IsVisible() || action.Type() != ActionType::Clicked) return false;
     if (action.source == close_->Id()) { Close(); return true; }
     if (action.source == apply_->Id()) { applied_ = draft_; return true; }
     try

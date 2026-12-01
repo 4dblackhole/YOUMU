@@ -239,9 +239,9 @@ namespace song_select
         std::int64_t result{};
         for (const PhantomCore::InputEvent &event : input.Events())
         {
-            if (event.type == PhantomCore::InputEventType::MouseMoved ||
-                event.type == PhantomCore::InputEventType::MouseButtonPressed ||
-                event.type == PhantomCore::InputEventType::MouseButtonReleased)
+            if (event.Type() == PhantomCore::InputEventType::MouseMoved ||
+                event.Type() == PhantomCore::InputEventType::MouseButtonPressed ||
+                event.Type() == PhantomCore::InputEventType::MouseButtonReleased)
             {
                 result = event.performanceCounterTicks;
             }

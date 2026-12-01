@@ -168,8 +168,8 @@ void UiAlert::Initialize(Visual2DCanvas &canvas, ScreenVisual2DManager *visuals)
     detailView_->AddComponent<RectangleCollider2DComponent>();
     detailView_->AddComponent<PointerReceiverComponent>(
         [this](Visual2DNode &, const PointerEvent &event, std::vector<Action> &) {
-            if (event.type == PointerEventType::Wheel)
-                ScrollDetail(event.wheelDelta);
+            if (const auto delta = event.WheelDelta())
+                ScrollDetail(*delta);
         });
     detail_ = &Text(*detailView_, "Text");
     rule_ = &Fill(*panel_, "Alert.Rule", ui_colors::theme::Rule);
@@ -414,7 +414,7 @@ void UiAlert::Pointer(const std::size_t index, const PointerEvent &event)
 {
     if (index >= content_.buttons.size() || !IsOpen())
         return;
-    switch (event.type)
+    switch (event.Type())
     {
     case PointerEventType::Enter: hovered_ = index; break;
     case PointerEventType::Leave: hovered_.reset(); pressed_.reset(); break;
