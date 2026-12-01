@@ -454,6 +454,15 @@ Mode: Taiko
 
     namespace
     {
+        constexpr std::int64_t MicrosecondsPerSecond = 1'000'000;
+        // The fixture's chart lines that tests name: the removed long note B of the A-B-C chain.
+        constexpr std::size_t RemovedHeadLine = 3;
+        constexpr std::size_t RemovedTailLine = 7;
+        constexpr std::size_t InsideKeptLine = 2;
+        // The kept long note C, which only B overlaps.
+        constexpr std::size_t KeptChainHead = 6;
+        constexpr std::size_t KeptChainTail = 8;
+
         // A note on line `line` of overlap.ymp; the line is also its source ID, so authored order follows the file.
         PatternNote OverlapLine(const std::size_t line, const MusicalPosition position, const TaikoNoteType type,
                                 const TaikoPatternAction action = TaikoPatternAction::Down)
@@ -517,14 +526,23 @@ Mode: Taiko
 
     // GAME-06 (user decision 12-02): long notes in one lane never overlap. The earliest is kept; a later one that
     // starts at or before its end (end = start included) is removed with its tail and a Warning on its head line.
-    // A long note that overlaps only a removed one stays, and ordinary notes are left alone.
+    // Confirmed by the user ("맞습니다"): every Taiko note with a length is a long note and ordinary notes are left
+    // alone; a long note that overlaps only a removed one stays (A 0-4 s, B 3-6 s, C 5-8 s: only B goes).
     void TestLongNoteOverlapRule()
     {
         using enum LongNoteEndpoint;
-        const auto at = [](const double seconds) { return RhythmTime{static_cast<std::int64_t>(seconds * 1'000'000)}; };
+        const auto at = [](const double seconds)
+        { return RhythmTime{static_cast<std::int64_t>(seconds * MicrosecondsPerSecond)}; };
+        constexpr int Don = static_cast<int>(TaikoNoteType::Don);
+        constexpr int Roll = static_cast<int>(TaikoNoteType::Roll);
+        constexpr int TickRoll = static_cast<int>(TaikoNoteType::TickRoll);
+        constexpr int BigRoll = static_cast<int>(TaikoNoteType::BigRoll);
+        constexpr int BigTickRoll = static_cast<int>(TaikoNoteType::BigTickRoll);
+        constexpr int Balloon = static_cast<int>(TaikoNoteType::Balloon);
         // The rule itself: A 0-4 s, B 3-6 s, C 5-8 s, all of one key type, with an ordinary note between.
-        const std::vector<LongNoteMark> chain{{Head, 11, at(0)}, {Head, 11, at(3)}, {Tail, 11, at(4)}, {None, 1, at(4.5)},
-                                              {Head, 11, at(5)}, {Tail, 11, at(6)}, {Tail, 11, at(8)}};
+        const std::vector<LongNoteMark> chain{{Head, Roll, at(0)},    {Head, Roll, at(3)}, {Tail, Roll, at(4)},
+                                              {None, Don, at(4.5)},   {Head, Roll, at(5)}, {Tail, Roll, at(6)},
+                                              {Tail, Roll, at(8)}};
         const auto roles = ResolveLongNotes(chain);
         const auto fate = [&roles](const std::size_t i) { return roles[i].fate; };
         Require(fate(0) == LongNoteFate::Played && roles[0].partner == 2u && fate(2) == LongNoteFate::Played,
@@ -537,7 +555,8 @@ Mode: Taiko
         // End = start is an overlap, whatever the key types and whichever endpoint comes first in the file.
         for (const bool tailFirst : {true, false})
         {
-            std::vector<LongNoteMark> touching{{Head, 11, at(0)}, {Tail, 11, at(4)}, {Head, 15, at(4)}, {Tail, 15, at(6)}};
+            std::vector<LongNoteMark> touching{
+                {Head, Roll, at(0)}, {Tail, Roll, at(4)}, {Head, Balloon, at(4)}, {Tail, Balloon, at(6)}};
             if (!tailFirst)
                 std::swap(touching[1], touching[2]);
             const auto touchingRoles = ResolveLongNotes(touching);
@@ -549,8 +568,8 @@ Mode: Taiko
         // A tail before its head in time (a negative delay) plays nothing and holds no time; a head no tail closes
         // holds the lane to the end; a tail without a head is unmatched.
         const auto other = ResolveLongNotes(std::vector<LongNoteMark>{
-            {Head, 11, at(2)}, {Tail, 11, at(1)}, {Head, 12, at(1.5)}, {Tail, 12, at(3)}, {Tail, 13, at(3.5)},
-            {Head, 14, at(4)}, {Head, 11, at(5)}, {Tail, 11, at(6)}});
+            {Head, Roll, at(2)}, {Tail, Roll, at(1)}, {Head, TickRoll, at(1.5)}, {Tail, TickRoll, at(3)},
+            {Tail, BigRoll, at(3.5)}, {Head, BigTickRoll, at(4)}, {Head, Roll, at(5)}, {Tail, Roll, at(6)}});
         Require(other[0].fate == LongNoteFate::Reversed && other[1].fate == LongNoteFate::Reversed &&
                     other[2].fate == LongNoteFate::Played,
                 "A reversed long note must neither play nor remove the long note it encloses.");
@@ -561,13 +580,13 @@ Mode: Taiko
         // Play, the audio preview and the editor's views on the A-B-C chain, all Roll, from a file.
         const auto pattern = OverlapPattern({
             OverlapLine(1, {0, {}}, TaikoNoteType::Roll, TaikoPatternAction::LongNoteStart),     // A head, 0 s
-            OverlapLine(2, {0, {1, 2}}, TaikoNoteType::Don),                                       // inside A, 2 s
-            OverlapLine(3, {0, {3, 4}}, TaikoNoteType::Roll, TaikoPatternAction::LongNoteStart), // B head, 3 s
+            OverlapLine(InsideKeptLine, {0, {1, 2}}, TaikoNoteType::Don),                          // inside A, 2 s
+            OverlapLine(RemovedHeadLine, {0, {3, 4}}, TaikoNoteType::Roll, TaikoPatternAction::LongNoteStart), // B, 3 s
             OverlapLine(4, {1, {}}, TaikoNoteType::Roll, TaikoPatternAction::LongNoteEnd),       // A tail, 4 s
             OverlapLine(5, {1, {1, 8}}, TaikoNoteType::Don),                                       // inside B only
-            OverlapLine(6, {1, {1, 4}}, TaikoNoteType::Roll, TaikoPatternAction::LongNoteStart), // C head, 5 s
-            OverlapLine(7, {1, {1, 2}}, TaikoNoteType::Roll, TaikoPatternAction::LongNoteEnd),   // B tail, 6 s
-            OverlapLine(8, {2, {}}, TaikoNoteType::Roll, TaikoPatternAction::LongNoteEnd),       // C tail, 8 s
+            OverlapLine(KeptChainHead, {1, {1, 4}}, TaikoNoteType::Roll, TaikoPatternAction::LongNoteStart), // C, 5 s
+            OverlapLine(RemovedTailLine, {1, {1, 2}}, TaikoNoteType::Roll, TaikoPatternAction::LongNoteEnd), // 6 s
+            OverlapLine(KeptChainTail, {2, {}}, TaikoNoteType::Roll, TaikoPatternAction::LongNoteEnd), // C, 8 s
             OverlapLine(9, {2, {1, 4}}, TaikoNoteType::Don),                                       // after C, 9 s
         });
         const auto loaded = TaikoMode{}.CreateSession(pattern);
@@ -581,17 +600,19 @@ Mode: Taiko
         Require(PlayedLongNotes(loaded) == expected, "C must end at its own tail (8 s), not at B's (6 s).");
         Require(loaded.diagnostics.size() == 2, "Only the note inside A and the removed B must be reported.");
         const auto &removed = loaded.diagnostics.back();
-        Require(removed.severity == DiagnosticSeverity::Warning && removed.location.line == 3 &&
-                    removed.message.find("line 7") != std::string::npos,
+        const auto tailLineText = "line " + std::to_string(RemovedTailLine);
+        Require(removed.severity == DiagnosticSeverity::Warning && removed.location.line == RemovedHeadLine &&
+                    removed.message.find(tailLineText) != std::string::npos,
                 "The removed long note's Warning must point at its head line and name its tail line.");
-        Require(loaded.diagnostics.front().location.line == 2, "The ordinary note inside A stays ignored.");
+        Require(loaded.diagnostics.front().location.line == InsideKeptLine, "The ordinary note inside A stays ignored.");
 
         const ChartEditor editor(pattern);
         Require(DrawnLongNotes(editor) == expected, "The editor's views must draw the long notes play keeps.");
         Require(PreviewTimes(pattern, editor) == std::vector{at(0), at(4.5), at(5), at(9)},
                 "The audio preview must sound the notes play keeps.");
-        Require(editor.FindNote(7) && editor.FindNote(7)->head.note.sourceOrder == 3 &&
-                    editor.FindNote(6)->tail->note.sourceOrder == 8,
+        Require(editor.FindNote(RemovedTailLine) &&
+                    editor.FindNote(RemovedTailLine)->head.note.sourceOrder == RemovedHeadLine &&
+                    editor.FindNote(KeptChainHead)->tail->note.sourceOrder == KeptChainTail,
                 "The editor must pair each head with the tail play pairs it with.");
         const auto saved = ChartParser{}.ParsePattern(ChartEditor::WritePattern(editor.Pattern()));
         Require(saved.Succeeded() && saved.document.notes.size() == pattern.notes.size(),
