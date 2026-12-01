@@ -33,7 +33,7 @@ void TaikoSessionBuilder::AddLongNote(const CompiledPatternNote &compiledHead,
     // and sound policy remain backend-neutral rhythm objects.
     const TaikoNoteType type = static_cast<TaikoNoteType>(head.keyType);
     std::unique_ptr<INoteRule> rule;
-    std::shared_ptr<const INoteSoundPolicy> soundPolicy;
+    std::unique_ptr<const INoteSoundPolicy> soundPolicy;
     std::optional<TaikoAction> buzzAction;
     std::vector<RhythmTime> tickTimes;
     switch (type)
@@ -101,7 +101,7 @@ void TaikoSessionBuilder::AddLongNote(const CompiledPatternNote &compiledHead,
             rule = std::make_unique<HoldInputRule>(ActionValue(*buzzAction), end, tickTimes,
                 JudgementGrade::Good, ActionValue(*buzzAction == TaikoAction::Don ? TaikoAction::Kat : TaikoAction::Don));
             const std::string buzzSound = NoteSound(head, *buzzAction);
-            auto buzzPolicy = std::make_shared<MappedNoteSoundPolicy>();
+            auto buzzPolicy = std::make_unique<MappedNoteSoundPolicy>();
             buzzPolicy->Bind(
                 SoundBinding{.eventType = NoteEventType::HitAccepted, .cue = Cue(buzzSound)});
             buzzPolicy->Bind(SoundBinding{.eventType = NoteEventType::TickAccepted,

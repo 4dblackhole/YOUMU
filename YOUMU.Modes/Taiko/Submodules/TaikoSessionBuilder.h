@@ -16,14 +16,14 @@ class TaikoSessionBuilder final
                             const AccuracyRange &profile,
                             Lane &lane, PlaySession &session, NoteId &nextId,
                             std::vector<Diagnostic> &diagnostics);
-    [[nodiscard]] static std::shared_ptr<const INoteSoundPolicy> MakeTapSoundPolicy(
+    [[nodiscard]] static std::unique_ptr<const INoteSoundPolicy> MakeTapSoundPolicy(
         std::string soundId);
-    [[nodiscard]] static std::shared_ptr<const INoteSoundPolicy> MakeBigSoundPolicy(
+    [[nodiscard]] static std::unique_ptr<const INoteSoundPolicy> MakeBigSoundPolicy(
         std::string soundId);
-    [[nodiscard]] static std::shared_ptr<const INoteSoundPolicy> MakeTickSoundPolicy(
+    [[nodiscard]] static std::unique_ptr<const INoteSoundPolicy> MakeTickSoundPolicy(
         const std::string &soundId);
-    [[nodiscard]] static std::shared_ptr<const INoteSoundPolicy> MakeBalloonSoundPolicy(
+    [[nodiscard]] static std::unique_ptr<const INoteSoundPolicy> MakeBalloonSoundPolicy(
         std::string soundId);
-    [[nodiscard]] static std::shared_ptr<const INoteSoundPolicy> MakeAlternatingSoundPolicy(
+    [[nodiscard]] static std::unique_ptr<const INoteSoundPolicy> MakeAlternatingSoundPolicy(
         const std::string &soundId);
 };

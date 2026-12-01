@@ -183,7 +183,7 @@ namespace tests
     void TestHoldTicksAreExactlyOnce()
     {
         auto profile = std::make_shared<AccuracyRange>();
-        auto sound = std::make_shared<MappedNoteSoundPolicy>();
+        auto sound = std::make_unique<MappedNoteSoundPolicy>();
         sound->Bind(SoundBinding{.eventType = NoteEventType::TickAccepted,
                                          .cue = AudioCueRequest{.sound = "tick"}});
         RuleBasedNote note(7, RhythmTime::zero(), *profile,
@@ -191,7 +191,7 @@ namespace tests
                                        1, RhythmTime{30'000},
                                        std::vector<RhythmTime>{RhythmTime{10'000},
                                                                        RhythmTime{20'000}}),
-                                   sound);
+                                   std::move(sound));
         static_cast<void>(
             note.ProcessInput({RhythmTime::zero(), 1, 'C', InputEdge::Pressed}));
         const std::array<NoteAction, 1> held{1};
