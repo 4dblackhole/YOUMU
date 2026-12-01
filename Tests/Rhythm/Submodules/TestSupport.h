@@ -59,6 +59,22 @@ namespace tests
             throw std::runtime_error(error->message);
     }
 
+    // The editor's range queries fill a caller's buffer; the checks read a fresh one.
+    [[nodiscard]] inline std::vector<const CompiledPatternNote *> NotesInMeasures(const IEditorDocument &document,
+                                                                                std::int64_t begin, std::int64_t end)
+    {
+        std::vector<const CompiledPatternNote *> notes;
+        document.NotesInMeasures(begin, end, notes);
+        return notes;
+    }
+    [[nodiscard]] inline std::vector<const CompiledPatternNote *> NotesInTimeRange(const IEditorDocument &document,
+                                                                                 RhythmTime begin, RhythmTime end)
+    {
+        std::vector<const CompiledPatternNote *> notes;
+        document.NotesInTimeRange(begin, end, notes);
+        return notes;
+    }
+
     class TemporaryDirectory final
     {
       public:

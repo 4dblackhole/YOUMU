@@ -101,17 +101,18 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, I
     canvas.Image({mode.areas_.judgeX - judgement * .5F, centerY - judgement * .5F, judgement, judgement},
                  mode.SkinImage(L"JudgementCircle"), White);
     std::optional<float> headX;
-    std::optional<PatternNote> realtimeHead;
-    const auto visibleNotes = PlayableInSourceOrder(state.Document().NotesInTimeRange(visibleBegin, visibleEnd));
-    // Borrow from this frame's snapshot only until the head pass below.
-    std::vector<std::pair<const CompiledPatternNote *, float>> heads;
-    for (const auto &n : visibleNotes)
+    // Borrowed from the visible notes, which live until this Draw returns.
+    const PatternNote *realtimeHead{};
+    const auto visibleNotes = mode.playable_.InTimeRange(state.Document(), visibleBegin, visibleEnd);
+    heads_.clear();
+    for (const auto *visible : visibleNotes)
     {
+        const auto &n = *visible;
         const float x = axis.X(n.timing);
         if (n.note.actionType == 1 && !headX)
         {
             headX = x;
-            realtimeHead = n.note;
+            realtimeHead = &n.note;
         }
         if (n.note.actionType == 2 && headX && realtimeHead->keyType == n.note.keyType)
         {
@@ -130,9 +131,9 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, I
                             mode.LongNoteCaption(state.Document(), *realtimeHead, n.note, labels), 12, White);
             headX.reset();
         }
-        heads.emplace_back(&n, x);
+        heads_.emplace_back(&n, x);
     }
-    for (const auto &[source, x] : heads)
+    for (const auto &[source, x] : heads_)
     {
         const auto &n = *source;
         const bool big = IsBig(n.note.keyType);
