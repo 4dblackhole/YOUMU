@@ -67,7 +67,7 @@ AudioAnalysisWorker::~AudioAnalysisWorker()
 void AudioAnalysisWorker::Enqueue(std::function<void()> operation)
 {
     {
-        std::scoped_lock lock(state_->mutex);
+        const std::scoped_lock lock(state_->mutex);
         state_->operations.push_back(std::move(operation));
     }
     state_->wake.notify_one();

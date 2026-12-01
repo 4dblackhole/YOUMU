@@ -8,11 +8,14 @@
 #include <cstddef>
 #include <filesystem>
 #include <optional>
+#include <string>
 #include <vector>
 #include <map>
 #include <memory>
 #include <functional>
 #include <utility>
+
+class ChartParser;
 
 struct SongCatalogPattern
 {
@@ -27,7 +30,7 @@ struct SongCatalogPattern
     // Client-calculated value. Empty until calculation; not stored in YMP or the disk index.
     std::optional<double> calculatedDifficulty;
     // SHA-256 of the pattern file (ChartHash.h); empty when the file could not be read.
-    std::string chartHash;
+    std::optional<std::string> chartHash;
 };
 
 struct SongCatalogEntry
@@ -71,31 +74,44 @@ public:
     // note/timing/effect bodies. Gameplay must still load the selected pattern.
     [[nodiscard]] static SongCatalog MetadataIndex(
         std::filesystem::path cacheFile, PatternNoteCounter countNotes);
+    // Updates the parse caches and the disk index, so one catalog runs one Load at a time.
     [[nodiscard]] SongCatalogLoadResult Load(
         const std::filesystem::path& songsRoot, std::stop_token stop = {},
-        ProgressHandler progress = {}) const;
+        ProgressHandler progress = {});
 
   private:
-    void ReadIndex(const std::filesystem::path &root) const;
-    void WriteIndex(const std::filesystem::path &root) const;
+    using DiscoveredFiles = std::map<std::filesystem::path, std::filesystem::directory_entry>;
+    void ReadIndex(const std::filesystem::path &root);
+    void WriteIndex(const std::filesystem::path &root);
+    void PruneDeletedCache(const DiscoveredFiles &discovered);
+    [[nodiscard]] std::optional<SongCatalogEntry> LoadMusicEntry(
+        const std::filesystem::directory_entry &file, const ChartParser &parser, SongCatalogLoadResult &result);
+    [[nodiscard]] std::optional<SongCatalogPattern> LoadPatternEntry(
+        const std::filesystem::directory_entry &file, const DiscoveredFiles &discovered, const ChartParser &parser,
+        SongCatalogLoadResult &result);
+    [[nodiscard]] bool AttachPatternEffect(SongCatalogPattern &pattern, const PatternDocument &document,
+        const DiscoveredFiles &discovered, const ChartParser &parser, SongCatalogLoadResult &result);
     PatternNoteCounter countNotes_;
     bool metadataOnly_{};
     std::filesystem::path cacheFile_;
-    mutable std::filesystem::path cachedRoot_;
-    mutable bool cacheDirty_{};
+    std::filesystem::path cachedRoot_;
+    bool cacheDirty_{};
     template <class Document> struct CachedDocument
     {
         using Parsed = ParseResult<Document>;
         std::filesystem::file_time_type modified;
         std::uintmax_t size{};
+        // Shared by the cache and the copy ParseChangedFile returns to Load: a hit hands out the document without
+        // copying it, and the cache may replace or erase the entry while Load still reads the document.
         std::shared_ptr<const ParseResult<Document>> parsed;
         std::optional<std::size_t> noteCount;
         std::optional<std::pair<double, double>> bpmRange;
         std::optional<double> chartLengthSeconds;
-        // Pattern files only: ChartFileHash of the bytes that were parsed.
-        std::string contentHash;
+        // Pattern files only: ChartFileHash of the bytes that were parsed; empty when they could not be hashed.
+        // The disk index keeps an empty one as empty text.
+        std::optional<std::string> contentHash;
     };
-    mutable std::map<std::filesystem::path, CachedDocument<MusicDocument>> musicCache_;
-    mutable std::map<std::filesystem::path, CachedDocument<PatternDocument>> patternCache_;
-    mutable std::map<std::filesystem::path, CachedDocument<EffectDocument>> effectCache_;
+    std::map<std::filesystem::path, CachedDocument<MusicDocument>> musicCache_;
+    std::map<std::filesystem::path, CachedDocument<PatternDocument>> patternCache_;
+    std::map<std::filesystem::path, CachedDocument<EffectDocument>> effectCache_;
 };

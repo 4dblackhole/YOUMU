@@ -1,5 +1,4 @@
 #include "YOUMULogoScene.h"
-#include "Submodules/LogoView.h"
 #include "GameFlow/SongLibrary.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include "GameScene/MusicSelectScene/Submodules/SongSelectionText.h"
@@ -13,8 +12,7 @@ YOUMULogoScene::YOUMULogoScene(ScreenVisual2DManager &visuals,
                                          OptionSettings &options,
                                          SkinSetSelection &skin,
                                          std::shared_ptr<SongLibrary> library)
-    : library_(std::move(library)), options_(options),
-      view_(std::make_unique<LogoView>(visuals, texts, options, skin))
+    : library_(std::move(library)), options_(options), view_(visuals, texts, options, skin)
 {
     if (!library_)
         throw std::invalid_argument("The title requires a song library.");
@@ -24,12 +22,12 @@ void YOUMULogoScene::Initialize(const EngineServices &services)
 {
     // The first title entry starts scanning the Songs folder.
     library_->Initialize(services.audio);
-    view_->Initialize(services);
+    view_.Initialize(services);
 }
 void YOUMULogoScene::BeginScene()
 {
     keepPlaybackOnExit_ = false;
-    view_->BeginScene();
+    view_.BeginScene();
     ShowPlayer();
 }
 void YOUMULogoScene::EndScene() noexcept
@@ -37,7 +35,7 @@ void YOUMULogoScene::EndScene() noexcept
     if (!keepPlaybackOnExit_)
         library_->ReleaseAudio();
     keepPlaybackOnExit_ = false;
-    view_->EndScene();
+    view_.EndScene();
 }
 void YOUMULogoScene::Update(const UpdateContext &context,
                                  SceneManager &scenes)
@@ -47,7 +45,7 @@ void YOUMULogoScene::Update(const UpdateContext &context,
     library_->PollCatalog();
     library_->ChooseTitleTrack();
     ShowPlayer();
-    const auto command = view_->Update(context.input, context.deltaSeconds);
+    const auto command = view_.Update(context.input, context.deltaSeconds);
     if (command.player)
         ApplyPlayerRequest(*command.player);
     library_->UpdatePlayback(context.deltaSeconds, SongLibrary::Screen::Title);
@@ -81,22 +79,39 @@ void YOUMULogoScene::ApplyPlayerRequest(const TitlePlayerRequest &request)
     }
 }
 
+bool YOUMULogoScene::PlayerTextSource::Matches(const SongCatalogEntry &song, const TextNotation shown) const noexcept
+{
+    const auto &music = song.music;
+    if (notation != shown || metadataPath != song.metadataPath)
+        return false;
+    if (romanizedName != music.romanizedName || romanizedArtist != music.romanizedArtist)
+        return false;
+    return names == music.names && artists == music.artists;
+}
+
 void YOUMULogoScene::ShowPlayer()
 {
-    TitlePlayerDisplay display;
     const auto *song = library_->FocusedSong();
-    if (song != nullptr)
+    if (song == nullptr)
     {
-        const auto &state = library_->Player().State();
-        display.hasSong = true;
-        display.title = song_select::SongTitle(*song, options_.Values().notation);
-        display.artist = song_select::SongArtist(*song, options_.Values().notation);
-        display.artwork = library_->FocusedArtwork();
-        display.playing = state.IsPlaying();
-        display.positionMicroseconds = state.PositionMicroseconds();
-        display.durationMicroseconds = state.DurationMicroseconds();
+        player_ = {};
+        playerText_.reset();
+        view_.SetPlayer(player_);
+        return;
     }
-    view_->SetPlayer(display);
+    const auto notation = options_.Values().notation;
+    if (!playerText_ || !playerText_->Matches(*song, notation))
+    {
+        auto title = song_select::SongTitle(*song, notation);
+        auto artist = song_select::SongArtist(*song, notation);
+        player_.song = TitlePlayerSong{std::move(title), std::move(artist), {}};
+        playerText_ = PlayerTextSource{song->metadataPath, song->music.romanizedName, song->music.romanizedArtist,
+                                       song->music.names, song->music.artists, notation};
+    }
+    player_.song->artwork = library_->FocusedArtwork();
+    const auto &state = library_->Player().State();
+    player_.playback = {state.IsPlaying(), state.PositionMicroseconds(), state.DurationMicroseconds()};
+    view_.SetPlayer(player_);
 }
 
 void YOUMULogoScene::RunMenuItem(const std::size_t index, SceneManager &scenes)
@@ -135,10 +150,10 @@ void YOUMULogoScene::Render(const RenderContext &)
 }
 void YOUMULogoScene::OnResize(std::uint32_t width, std::uint32_t height)
 {
-    view_->OnResize(width, height);
+    view_.OnResize(width, height);
 }
 void YOUMULogoScene::Shutdown() noexcept
 {
     library_->Shutdown();
-    view_->Shutdown();
+    view_.Shutdown();
 }

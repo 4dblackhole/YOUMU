@@ -3,6 +3,7 @@
 #include "EditorLayout.h"
 #include "EditorMenuBar.h"
 #include "EditorSupport.h"
+#include "EditorTextCache.h"
 #include "EditorTextFields.h"
 #include "EditorVisual.h"
 #include "EditorWorkspace.h"
@@ -59,17 +60,21 @@ class EditorView final : public IEditorModeCanvas
     [[nodiscard]] PhantomCore::Rect PanelBody() const noexcept;
     void PlaceNode(PhantomCore::Visual2DNode &, PhantomCore::Rect) const;
     void Label(PhantomCore::Rect, std::wstring, EditorTextStyle = {});
+    // The content Label draws for the text and style, for a packet the caller adds to its own visual in this build.
+    [[nodiscard]] PhantomCore::TextContentHandle SharedText(std::wstring_view text, const EditorTextStyle &style);
     void Icon(PhantomCore::Rect, std::wstring_view name, PhantomCore::Color);
     // A block whose left (positive) or right (negative) edge leans by the slant towards the bottom.
     void Slanted(PhantomCore::Rect, float leftLean, float rightLean, PhantomCore::Color);
-    void Control(PhantomCore::Rect, std::function<void()> action);
-    void FlatButton(PhantomCore::Rect, std::wstring, std::function<void()>, bool primary = false);
-    void Field(PhantomCore::Rect r, const wchar_t *label, std::string &value);
+    // Controls run their action after the build, with this view's context (EditorActionContext).
+    void Control(PhantomCore::Rect, EditorAction action);
+    void Button(PhantomCore::Rect r, std::wstring text, EditorAction action, bool selected = false);
+    void FlatButton(PhantomCore::Rect, std::wstring, EditorAction, bool primary = false);
+    void Field(PhantomCore::Rect r, std::wstring_view label, std::string &value);
     // A labelled inline field over `r`; without a window it falls back to the popup editor.
     // Under an open modal layer the value is drawn only, since native editors would sit above it.
     void InputField(PhantomCore::Rect r, std::wstring label, std::wstring text, EditorTextFields::Commit commit,
-                    bool number = false, bool showLabel = true, EditorTextFields::Commit typing = {});
-    void DrawSwitch(PhantomCore::Rect row, std::wstring caption, bool on, std::function<void()> toggle);
+                    bool number = false, bool showLabel = true, EditorTextFields::Typing typing = {});
+    void DrawSwitch(PhantomCore::Rect row, std::wstring caption, bool on, EditorAction toggle);
     [[nodiscard]] EditorTextSet Texts() const noexcept;
     // The beat division slider sits over the rectangle a tab drew for it in this build; hidden otherwise.
     void PlaceDivisionSlider(PhantomCore::Rect rect) noexcept { divisionRect_ = rect; }
@@ -91,20 +96,28 @@ class EditorView final : public IEditorModeCanvas
     float PixelScale() const noexcept override;
     void Box(PhantomCore::Rect r, PhantomCore::Color color, float radius = 0) override;
     void Text(PhantomCore::Rect r, std::wstring text, float size = 20, PhantomCore::Color color = editor_ui::Ink) override;
+    // A mode's callbacks capture the mode and its context, which the view does not own (IEditorModeCanvas).
     void Button(PhantomCore::Rect r, std::wstring text, std::function<void()> action, bool selected = false) override;
-    void Region(PhantomCore::Rect r, std::function<void()> action) override { Control(r, std::move(action)); }
-    void TextField(PhantomCore::Rect r, std::wstring label, std::wstring text,
-                   std::function<void(const std::string &)> commit, bool number) override
-    {
-        InputField(r, std::move(label), std::move(text), std::move(commit), number);
-    }
+    void Region(PhantomCore::Rect r, std::function<void()> action) override;
+    void TextField(PhantomCore::Rect r, std::wstring label, std::wstring text, FieldCommit commit,
+                   bool number) override;
 
   private:
+    [[nodiscard]] EditorActionContext ActionContext() noexcept { return {*this, state_, texts_}; }
+    // The button's face; the caller registers its control.
+    void DrawButton(PhantomCore::Rect r, std::wstring text, bool selected);
     [[nodiscard]] IEditorTab &CurrentTab() const noexcept;
     [[nodiscard]] std::optional<PhantomCore::Point> DesignPoint(const PhantomCore::InputState &) const;
     void DrawLetterbox();
     [[nodiscard]] PhantomCore::TextInputBounds ScreenBounds(PhantomCore::Rect) const noexcept;
 
+    // One build: BeginBuild drops the last build's packets, controls and field declarations; DrawShell draws
+    // the tab bar and the footer with their inputs; EndBuild draws the letterbox and publishes the build.
+    // A failed build runs the same three around its error line.
+    void BeginBuild();
+    void DrawShell();
+    void EndBuild();
+    void FindChartFiles();
     // Shell: tabs, footer and the shared time controls.
     void BuildContent();
     void DrawTabs();
@@ -119,7 +132,8 @@ class EditorView final : public IEditorModeCanvas
 
     void CloseCurves();
     void ApplyCurves();
-    void RenameCurve(const std::string &name);
+    // Returns why the name is refused, or nothing once the selected curve has it.
+    [[nodiscard]] std::optional<std::string> RenameCurve(const std::string &name);
     void DrawCurvesDialog();
     // Find/Replace dialog: two pattern lanes, matches in the range selected when it opened.
     void OpenFind();
@@ -157,14 +171,18 @@ class EditorView final : public IEditorModeCanvas
     void ConfirmLeave();
     bool UpdateAlert(const PhantomCore::InputState &input);
 
+    // The game owns the screen manager and the texts, which outlive every scene.
     PhantomCore::ScreenVisual2DManager &visuals;
+    // EditorScene declares its workspace before this view, so the workspace is destroyed after it.
     EditorWorkspace &state_;
     TextCatalog &texts_;
     const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
     // One page per EditorTab, in tab bar order.
     std::array<std::unique_ptr<IEditorTab>, EditorTabCount> tabs_;
     std::uint64_t textRevision_{};
+    // Declared after tabs_: the canvas, whose nodes call back into the tabs, is destroyed first.
     PhantomCore::ScreenCanvasHandle canvas;
+    // The nodes and the visual below are owned by `canvas`; Shutdown clears them together with resetting it.
     PhantomCore::Visual2DNode *node{};
     PhantomCore::Visual2DNode *divisionSliderNode_{};
     PhantomCore::Visual2DNode *timelineSliderNode_{};
@@ -174,15 +192,21 @@ class EditorView final : public IEditorModeCanvas
     AlertPurpose alertPurpose_{};
     EditorMenuBar menuBar_;
     EditorTextFields fields_;
+    // Text contents of the last build, reused by the next one while their text and style stay the same.
+    EditorTextCache textContents_;
+    // Storage reused by every field declaration for its key.
+    std::string fieldKey_;
     // Rectangles of this build's fields: a click elsewhere ends typing.
     std::vector<PhantomCore::Rect> fieldRects_;
     EditorVisual *visual{};
     editor_layout::Frame frame_{};
     PhantomCore::Rect timelineRect_{};
     std::optional<PhantomCore::Rect> divisionRect_;
+    // The chart's BG (empty when the file is missing) and the song's YMM, looked up on disk once at the start
+    // of each content build; Areas hands them to every caller of that build.
+    std::filesystem::path buildBackground_, buildMusicMetadata_;
     bool buildFailed_{};
     bool leaveRequested_{};
-    bool curvesOpen_{};
     bool findOpen_{};
     struct FindDraft
     {
@@ -198,14 +222,15 @@ class EditorView final : public IEditorModeCanvas
     } find_;
     // True while building layers under a modal (the Curves dialog or the alert).
     bool fieldsCovered_{};
-    // Draft of the YME [Interpolation] table while the Curves dialog is open.
+    // Draft of the YME [Interpolation] table; it exists while the Curves dialog is open.
     struct CurvesDraft
     {
         std::map<std::string, std::string, std::less<>> table;
         // Current name -> name in the document, so renamed curves keep their effects.
         std::map<std::string, std::string, std::less<>> origins;
         std::string selected;
-    } curves_;
+    };
+    std::optional<CurvesDraft> curves_;
     std::optional<PhantomCore::Point> lastPointer_;
     // The previous left press (QPC ticks, design point) for double-click detection.
     struct PointerPress

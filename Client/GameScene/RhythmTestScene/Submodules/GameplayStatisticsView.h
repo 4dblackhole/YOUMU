@@ -16,7 +16,7 @@ class GameplayStatisticsView final
 {
   public:
     void Initialize(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
-                    PhantomCore::Visual2DNode &root, PhantomCore::Visual2DNode &inputPanel, TextCatalog &texts);
+                    PhantomCore::Visual2DNode &root, PhantomCore::Visual2DNode &inputPanel, const TextCatalog &texts);
     void SetLayout(float width, PhantomCore::Size inputPanel);
     // Canvas bounds reserved for the accuracy text: the line below the score inside the top-right panel.
     // The width fits 100.00% so the panel never changes size during play.
@@ -31,6 +31,7 @@ class GameplayStatisticsView final
         std::optional<std::uint64_t> shown;
         void Set(std::uint64_t value);
     };
+    // Nodes of GameplayPresenter's Canvas, which owns them; the presenter calls Shutdown before releasing it.
     Value combo_, score_;
     std::array<Value, 8> counts_;
     std::array<PhantomCore::Visual2DNode *, 8> labels_{}, dots_{};

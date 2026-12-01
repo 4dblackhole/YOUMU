@@ -1,5 +1,6 @@
 #pragma once
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -9,6 +10,9 @@
 [[nodiscard]] std::string ChartBytesHash(std::string_view bytes);
 // Throws std::runtime_error when the file cannot be read.
 [[nodiscard]] std::string ChartFileHash(const std::filesystem::path &path);
+// The same hash, or empty when the file cannot be opened or read (it may have been moved or deleted).
+// Throws only when hashing itself fails.
+[[nodiscard]] std::optional<std::string> TryChartFileHash(const std::filesystem::path &path);
 // An audio file's identity, in the same form: the SHA-256 of its bytes, read in chunks. Nothing writes it
 // into song files (FMT-01); the osu! import names the song folders it creates with it. Throws
 // std::runtime_error when the file cannot be read.

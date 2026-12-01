@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
+#include <string>
 
 // Value snapshot for one attempt. No option mutates a source chart.
 struct PlayOptions
@@ -37,7 +38,9 @@ struct PlayOptions
     int maxStrokes{2};
     static constexpr int MinimumStrokes = 1, MaximumStrokes = 4;
 
-    void Validate() const
+    // Why these options cannot be played, or nothing when they can. A player's typed values may fail this;
+    // Validate throws the same message for code that requires valid options.
+    [[nodiscard]] std::optional<std::string> Problem() const
     {
         const bool knownUnit = scrollUnit == ScrollUnit::Multiplier || scrollUnit == ScrollUnit::Bpm;
         const bool validScroll = knownUnit && std::isfinite(scrollSpeed) && scrollSpeed > 0;
@@ -49,12 +52,18 @@ struct PlayOptions
         const bool accelerateInRange = bpmAccelerate ? accelerate > 0 : multiplierInRange;
         const bool validAccelerate = knownAccelerateUnit && std::isfinite(accelerate) && accelerateInRange;
         if (!validScroll || !validProbability || !validAccelerate)
-            throw std::invalid_argument("Invalid play options: positive scroll speed, probability 0..1, Accelerate "
-                                        "0.5..2 (or a positive target BPM) required.");
+            return "Invalid play options: positive scroll speed, probability 0..1, Accelerate "
+                   "0.5..2 (or a positive target BPM) required.";
         if (FindHpGauge(hpGauge) == nullptr)
-            throw std::invalid_argument("Invalid play options: unknown HP gauge.");
+            return "Invalid play options: unknown HP gauge.";
         if (maxStrokes < MinimumStrokes || maxStrokes > MaximumStrokes)
-            throw std::invalid_argument("Invalid play options: max strokes 1..4 required.");
+            return "Invalid play options: max strokes 1..4 required.";
+        return std::nullopt;
+    }
+    void Validate() const
+    {
+        if (auto problem = Problem())
+            throw std::invalid_argument(*problem);
     }
     // The Accelerate multiplier for a chart. A target BPM is divided by the chart's base BPM and kept within
     // 0.5..2x, the range a multiplier may take.
