@@ -140,21 +140,26 @@ void GameDiagnostics::OnGraphicsDeviceLost(const GraphicsDeviceLossReport &repor
 {
     try
     {
-        const std::string operation = report.operation.empty() ? "an earlier call" : report.operation;
-        game_log::WriteNow(std::format("graphics device lost: {} failed with 0x{:08X}, reason {} (0x{:08X})", operation,
-                                       report.resultCode, report.removedReasonName, report.removedReason));
+        // A loss found while another failure was handled names no call.
+        const FailedCall failed = report.failedCall.value_or(FailedCall{"an earlier call", 0});
+        game_log::WriteNow(std::format("graphics device lost: {} failed with 0x{:08X}, reason {} (0x{:08X})",
+                                       failed.operation, failed.resultCode, report.removedReasonName,
+                                       report.removedReason));
         game_log::Write(std::format("  frame {}, back buffer {}x{}, {} draw calls in the last finished frame",
                                     report.renderIndex, report.width, report.height, report.lastFrameDrawCalls));
-        if (report.memory.available)
+        if (report.memory)
         {
             game_log::Write(std::format("  graphics memory {} of {} MB, {} MB in system memory",
-                                        Megabytes(report.memory.usageBytes), Megabytes(report.memory.budgetBytes),
-                                        Megabytes(report.memory.sharedUsageBytes)));
+                                        Megabytes(report.memory->usageBytes), Megabytes(report.memory->budgetBytes),
+                                        Megabytes(report.memory->sharedUsageBytes)));
         }
-        if (!report.extendedDataEnabled)
+        if (!report.extendedData)
             game_log::Write("  device removed data was off (Option.ini [Diagnostics] DeviceRemovedData=1 turns it on)");
-        for (const std::string &line : report.extendedData)
-            game_log::Write("  " + line);
+        else
+        {
+            for (const std::string &line : *report.extendedData)
+                game_log::Write("  " + line);
+        }
         if (!report.gpuCrashDumpStatus.empty())
             game_log::Write("  gpu crash dump: " + report.gpuCrashDumpStatus);
         WriteGpuCrashDump(report);
