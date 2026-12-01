@@ -8,6 +8,7 @@
 #include <chrono>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <stdexcept>
 #include <system_error>
 #include <utility>
@@ -269,11 +270,11 @@ namespace
             return "Audio file is missing or lies outside the osu! song folder: " + Utf8(chart.music.audioFile);
         return audio;
     }
-    // The YMM of a song folder that already holds byte-identical audio; empty for a new song. The folder named
+    // The YMM of a song folder that already holds byte-identical audio; none for a new song. The folder named
     // after the audio's hash is looked at first; any other song folder (older names, folders made by hand) with
     // the same audio is joined too. Why not, when the hash folder holds something else.
-    std::variant<fs::path, std::string> FindSharedMusic(const fs::path &root, const fs::path &audio,
-                                                        const fs::path &hashFolder)
+    std::variant<std::optional<fs::path>, std::string> FindSharedMusic(const fs::path &root, const fs::path &audio,
+                                                                       const fs::path &hashFolder)
     {
         const auto matches = [&](const fs::path &ymm) {
             const auto music = ChartParser{}.ParseMusicFile(ymm);
@@ -304,7 +305,9 @@ namespace
         }
         std::ranges::sort(candidates);
         const auto shared = std::ranges::find_if(candidates, matches);
-        return shared == candidates.end() ? fs::path{} : *shared;
+        if (shared == candidates.end())
+            return std::nullopt;
+        return *shared;
     }
     // Lengths count UTF-16 units, as Windows does. Without long-path support Windows creates folders up to 247
     // characters (CreateDirectory: under 248) and opens files up to 259. An import shortens its file names to stay
@@ -401,16 +404,16 @@ namespace
         auto found = FindSharedMusic(root, audio, hashFolder);
         if (auto *problem = std::get_if<std::string>(&found))
             return std::move(*problem);
-        const auto shared = std::get<fs::path>(std::move(found));
-        plan.newSong = shared.empty();
-        plan.songFolder = plan.newSong ? hashFolder : SongLayout::SongFolderOfMusic(shared);
+        const auto shared = std::get<std::optional<fs::path>>(std::move(found));
+        plan.newSong = !shared;
+        plan.songFolder = shared ? SongLayout::SongFolderOfMusic(*shared) : hashFolder;
         // The YMM and the audio take the Title, shortened when the path would pass the file limit.
         const auto extension = audio.extension().native();
         const auto musicFolder = plan.songFolder / SongLayout::MusicFolder;
         const auto musicName = Shortened(
             title, Room(FileLimit, musicFolder.native().size() + 1 + (std::max)(ExtensionPart, extension.size())));
         plan.audioName = musicName + extension;
-        plan.musicFile = plan.newSong ? musicFolder / (musicName + L".ymm") : shared;
+        plan.musicFile = shared ? *shared : musicFolder / (musicName + L".ymm");
         // The chart pair takes Title [Version], shortened to fit. Its chart set folder keeps the full Creator -
         // Version: shortened, two versions that differ only at the end would share one folder, and the second
         // would pass for already imported.

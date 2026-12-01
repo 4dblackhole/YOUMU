@@ -67,7 +67,7 @@ private:
     struct Page
     {
         std::vector<LoadedRecord> rows;
-        std::string deleteError;
+        std::optional<std::string> deleteError;
     };
     void Show(const std::vector<LoadedRecord>& records);
     // Takes the definitions and icons of the records' mode's options (Taiko: max strokes) when the selected mode
