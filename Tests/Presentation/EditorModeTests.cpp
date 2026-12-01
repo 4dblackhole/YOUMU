@@ -396,7 +396,9 @@ namespace
         Check(!state.Analysis().Running() && state.Analysis().Data().errors.empty() &&
                   !state.Analysis().Data().sounds.at("Music").frames.empty(),
               "The editor worker must publish real Ogg Vorbis analysis without codec errors.");
-        state.audioWindow = 2;
+        // 8 s to 2 s.
+        state.ZoomAudioIn();
+        state.ZoomAudioIn();
         Accept(state.Seek(0));
         state.SelectTab(EditorTab::Audio);
         EditorView view(visuals, state, texts, skin, fonts);

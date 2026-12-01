@@ -183,7 +183,7 @@ std::size_t EffectChannel::DrawRows(Rect body, std::span<const std::size_t> rows
     {
         const auto row = rows[index];
         selected += state_.IsListRowSelected(row) ? 1 : 0;
-        if (index < state_.listOffset || index >= state_.listOffset + visibleRows)
+        if (index < state_.ListOffset() || index >= state_.ListOffset() + visibleRows)
             continue;
         std::wstring position, label, value;
         if (row < effects.commands.size())

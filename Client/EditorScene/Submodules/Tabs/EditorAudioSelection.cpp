@@ -37,8 +37,8 @@ void EditorAudioTab::UpdateAudioSelection(Visual2DNode &target, const PointerEve
         return;
     // Keep the coordinate mapping stable until release, even during playback.
     const double viewBegin =
-        press ? state_.TimeMilliseconds() / 1000.0 - state_.audioWindow * .25 : selectionDrag_->viewBegin;
-    const double viewWindow = press ? state_.audioWindow : selectionDrag_->viewWindow;
+        press ? state_.TimeMilliseconds() / 1000.0 - state_.AudioWindow() * .25 : selectionDrag_->viewBegin;
+    const double viewWindow = press ? state_.AudioWindow() : selectionDrag_->viewWindow;
     const double fraction =
         std::clamp(static_cast<double>(event.localPosition.x) / std::max(1.0F, audioTracks_[0].width), 0.0, 1.0);
     const auto time = Microseconds((viewBegin + viewWindow * fraction) * 1000.0);
@@ -63,8 +63,8 @@ void EditorAudioTab::DrawAudioSelection(const double begin)
     const double lastMs = selection->end.count() / 1000.0;
     Label(line, texts_.Format("Editor.audioSelectionFormat", firstMs, lastMs, lastMs - firstMs),
           {12, ui_colors::theme::InkSoft, TextAlignment::Leading, 700});
-    const double first = (firstMs / 1000.0 - begin) / state_.audioWindow;
-    const double last = (lastMs / 1000.0 - begin) / state_.audioWindow;
+    const double first = (firstMs / 1000.0 - begin) / state_.AudioWindow();
+    const double last = (lastMs / 1000.0 - begin) / state_.AudioWindow();
     if (last < 0 || first > 1)
         return;
     const float left = static_cast<float>(std::clamp(first, 0.0, 1.0)) * waveform.width;

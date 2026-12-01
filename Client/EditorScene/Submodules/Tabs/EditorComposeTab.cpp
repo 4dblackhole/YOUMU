@@ -290,8 +290,7 @@ void EditorComposeTab::Wheel(int direction, std::optional<Point> point, bool con
     // Over the open panel the wheel scrolls its list; elsewhere Ctrl changes the realtime spacing.
     const bool overPanel = point && state_.Panel() && point->x >= frame_.width - layout::InspectorWidth;
     if (overPanel)
-        state_.listOffset = static_cast<std::size_t>(
-            std::max<std::int64_t>(0, static_cast<std::int64_t>(state_.listOffset) + direction));
+        state_.ScrollList(direction);
     else if (control && state_.Score().View() == ComposeView::Realtime)
         StepSpacing(state_, -direction);
     else

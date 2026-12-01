@@ -326,7 +326,7 @@ void EditorAudioTab::UpdateWaveformColumns(double begin, std::size_t columns)
     const auto &sounds = state_.Analysis().Data().sounds;
     const auto music = sounds.find("Music");
     musicColumns_ = music != sounds.end() && music->second.pcm
-                        ? BuildAudioWaveform(*music->second.pcm, begin, state_.audioWindow, columns)
+                        ? BuildAudioWaveform(*music->second.pcm, begin, state_.AudioWindow(), columns)
                         : std::vector<WaveformPeak>(columns);
 }
 
@@ -335,11 +335,11 @@ void EditorAudioTab::UpdateAudioTiles(double begin, double minimumHz, double max
     const auto &musicTrack = audioTracks_[1];
     const auto columns = static_cast<std::size_t>(std::clamp(std::ceil(musicTrack.width * PixelScale()), 128.0F, 4096.0F));
     const auto bands = static_cast<std::size_t>(std::clamp(std::ceil(musicTrack.height * PixelScale()), 32.0F, 512.0F));
-    const double columnSeconds = state_.audioWindow / static_cast<double>(columns);
+    const double columnSeconds = state_.AudioWindow() / static_cast<double>(columns);
     const double tileSeconds = columnSeconds * TileColumns;
     const auto first = static_cast<std::int64_t>(std::floor(begin / tileSeconds));
-    const auto last = static_cast<std::int64_t>(std::floor((begin + state_.audioWindow) / tileSeconds));
-    const AudioColumnsKey key{state_.audioWindow, minimumHz, maximumHz, state_.Analysis().Revision(), columns, bands,
+    const auto last = static_cast<std::int64_t>(std::floor((begin + state_.AudioWindow()) / tileSeconds));
+    const AudioColumnsKey key{state_.AudioWindow(), minimumHz, maximumHz, state_.Analysis().Revision(), columns, bands,
                               &state_.Document(), state_.Document().Revision()};
     const bool invalidate = audioColumnsKey_ != key;
     const auto requestAt = [&](std::size_t track, std::int64_t index) {
@@ -392,7 +392,7 @@ void EditorAudioTab::UpdateAudioTiles(double begin, double minimumHz, double max
                 ShowSpectrumTile(tile->second, tile->second.levels, rect, columns);
             tile->second.node->SetVisible(true);
             tile->second.node->SetPosition(
-                {static_cast<float>((index * tileSeconds - begin) / state_.audioWindow * rect.width), 0});
+                {static_cast<float>((index * tileSeconds - begin) / state_.AudioWindow() * rect.width), 0});
         }
     }
     UpdateWaveformColumns(begin, columns);
@@ -457,12 +457,12 @@ void EditorAudioTab::DrawAudioTimeRuler(const double begin)
 {
     // One time ruler and cursor align all three tracks to the editor time.
     const auto waveform = audioTracks_[0];
-    double step = std::pow(10.0, std::floor(std::log10(state_.audioWindow / 8)));
-    const double ratio = state_.audioWindow / (8 * step);
+    double step = std::pow(10.0, std::floor(std::log10(state_.AudioWindow() / 8)));
+    const double ratio = state_.AudioWindow() / (8 * step);
     step *= ratio > 5 ? 10 : ratio > 2 ? 5 : ratio > 1 ? 2 : 1;
-    for (double seconds = std::ceil(begin / step) * step; seconds <= begin + state_.audioWindow; seconds += step)
+    for (double seconds = std::ceil(begin / step) * step; seconds <= begin + state_.AudioWindow(); seconds += step)
     {
-        const float x = waveform.x + static_cast<float>((seconds - begin) / state_.audioWindow) * waveform.width;
+        const float x = waveform.x + static_cast<float>((seconds - begin) / state_.AudioWindow()) * waveform.width;
         Label({std::clamp(x + 4, waveform.x, waveform.x + waveform.width - 70), waveform.y + waveform.height - 18, 66, 16},
               Decimal(seconds, step < 1 ? 2 : 0) + std::wstring(texts_.Get("Common.secondsSuffix")),
               {11, {1, 1, 1, .6F}, TextAlignment::Leading, 700, true});
@@ -494,7 +494,7 @@ void EditorAudioTab::Build()
     }
 
     // Pool each source into the same visible time and frequency grid.
-    const double begin = state_.TimeMilliseconds() / 1000.0 - state_.audioWindow * .25;
+    const double begin = state_.TimeMilliseconds() / 1000.0 - state_.AudioWindow() * .25;
     double minimumHz = 20, maximumHz = 20'000, longestSound = 0;
     const auto &sounds = state_.Analysis().Data().sounds;
     if (!sounds.empty())

@@ -265,14 +265,14 @@ void EditorWorkspace::SelectTab(EditorTab value)
     if (creating_ && !OpensWhileCreating(value))
         return;
     tab_ = value;
-    listOffset = 0;
+    listOffset_ = 0;
     mode_->CloseToolMenu();
     RequestRebuild();
 }
 void EditorWorkspace::OpenPanel(EditorPanel panel)
 {
     if (panel_ != panel)
-        listOffset = 0;
+        listOffset_ = 0;
     panel_ = panel;
     tab_ = EditorTab::Compose;
     mode_->CloseToolMenu();
@@ -281,7 +281,7 @@ void EditorWorkspace::OpenPanel(EditorPanel panel)
 void EditorWorkspace::ClosePanel()
 {
     panel_.reset();
-    listOffset = 0;
+    listOffset_ = 0;
     RequestRebuild();
 }
 void EditorWorkspace::SelectTimingPosition(MusicalPosition p)

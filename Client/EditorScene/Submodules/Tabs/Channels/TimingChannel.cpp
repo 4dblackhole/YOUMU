@@ -86,7 +86,7 @@ void TimingChannel::DrawPanel(Rect body)
     for (std::size_t i = 0; i < timing.size(); ++i)
     {
         selected += state_.IsListRowSelected(i) ? 1 : 0;
-        if (i < state_.listOffset || i >= state_.listOffset + visibleRows)
+        if (i < state_.ListOffset() || i >= state_.ListOffset() + visibleRows)
             continue;
         const auto &t = timing[i];
         const auto type = t.type == TimingDirectiveType::Bpm             ? std::wstring(texts_.Get("Editor.bpm"))
