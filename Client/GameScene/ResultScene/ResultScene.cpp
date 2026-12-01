@@ -55,8 +55,8 @@ ResultScene::ResultScene(std::unique_ptr<IPlayResult> result,
 ResultScene::~ResultScene() = default;
 void ResultScene::StartRecordWrite()
 {
-    recordError_.clear();
-    recordWrite_ = records_.Enqueue(recordPath_, PlayRecord::From(*result_));
+    recordError_.reset();
+    recordWrite_ =records_.Enqueue(recordPath_, PlayRecord::From(*result_));
 }
 void ResultScene::Initialize(const EngineServices &services)
 {
@@ -93,14 +93,16 @@ void ResultScene::PollRecordWrite()
 {
     if (!recordWrite_ || !recordWrite_->Finished())
         return;
-    recordError_ = recordWrite_->Error();
+    // RecordSave reports a kept record as an empty error.
+    if (const auto &error = recordWrite_->Error(); !error.empty())
+        recordError_ = error;
     recordWrite_.reset();
-    if (recordError_.empty() || !recordStatusCanvas_)
+    if (!recordError_ || !recordStatusCanvas_)
         return;
     // The status line only says the record was not kept; the alert names the file and the cause.
     recordAlert_.Show({AlertKind::Error, std::wstring(texts_.Get("Records.saveFailedTitle")),
                        std::wstring(texts_.Get("Records.saveFailedMessage")),
-                       recordPath_.wstring() + L"\n" + DecodeError(recordError_),
+                       recordPath_.wstring() + L"\n" + DecodeError(*recordError_),
                        {{std::wstring(texts_.Get("Alert.close")), false, false, true},
                         {std::wstring(texts_.Get("Alert.retry")), true}}});
 }
@@ -112,12 +114,12 @@ void ResultScene::UpdateRecordStatus()
     const bool saving = recordWrite_ != nullptr;
     // Compared as a view, so an unchanged line costs no string each frame.
     const auto status = texts_.Get(saving ? "Records.saving"
-                                   : recordError_.empty() ? "Records.saved" : "Records.saveError");
+                                   : recordError_ ? "Records.saveError" : "Records.saved");
     if (text.Text() == status)
         return;
     // Saved is green, a failed save red; the result itself stays on screen.
     text.SetTextColor(saving ? ui_colors::theme::Caption
-                      : recordError_.empty() ? ui_colors::theme::Ok : ui_colors::theme::Danger);
+                      : recordError_ ? ui_colors::theme::Danger : ui_colors::theme::Ok);
     text.SetFont(fonts_.Text(status));
     text.SetText(std::wstring(status));
 }

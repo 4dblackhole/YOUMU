@@ -50,7 +50,8 @@ class GameplayLoadingSettings final
     void Create(std::uint32_t width, std::uint32_t height);
     void ShowBrightness(int percent);
     [[nodiscard]] std::optional<PhantomCore::Point> Pointer(const PhantomCore::InputState &input) const;
-    [[nodiscard]] int BrightnessAt(PhantomCore::Point pointer) const;
+    // The brightness under pointer on the slider; none while the track has no width.
+    [[nodiscard]] std::optional<int> BrightnessAt(PhantomCore::Point pointer) const;
 
     PhantomCore::ScreenVisual2DManager &visuals_;
     const TextCatalog &texts_;
@@ -66,7 +67,7 @@ class GameplayLoadingSettings final
     PhantomCore::Visual2DNode *plus_{};
     PhantomCore::Visual2DNode *offsetValue_{};
     std::uint32_t width_{}, height_{};
-    int shownBrightness_{-1};
+    std::optional<int> shownBrightness_; // None until the slider first shows a value.
     std::optional<std::int32_t> shownOffset_;
     bool visible_{};
     bool dragging_{};
