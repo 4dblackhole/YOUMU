@@ -180,12 +180,15 @@ if (!note.hitSound.empty() && !effects.hitSounds.contains(note.hitSound))
 return std::nullopt;
 }
 
-// The YMP ActionType names the long-note endpoints: 1 starts a long note and 2 ends it (Docs/Formats/Ymp.md).
+// The YMP ActionType values that name the long-note endpoints (Docs/Formats/Ymp.md).
+constexpr int YmpLongNoteStartAction = 1;
+constexpr int YmpLongNoteEndAction = 2;
+
 [[nodiscard]] LongNoteEndpoint EndpointOf(const PatternNote &note)
 {
-if (note.actionType == 1)
+if (note.actionType == YmpLongNoteStartAction)
     return LongNoteEndpoint::Head;
-if (note.actionType == 2)
+if (note.actionType == YmpLongNoteEndAction)
     return LongNoteEndpoint::Tail;
 return LongNoteEndpoint::None;
 }
