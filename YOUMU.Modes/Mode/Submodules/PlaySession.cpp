@@ -322,25 +322,34 @@ double PlaySession::EvaluateTrack(std::size_t effectIndex, std::size_t trackInde
     // sample, including a first query that seeks directly into a failure.
     if (!lastValue)
         lastValue = effect.command.beginValue;
-    try
+    // A failed sample is expected while playing (load-time validation samples only 129 points), so it is a value:
+    // the track keeps its last good value and the session remembers the first failure.
+    const auto sample = Interpolate(effect, time);
+    if (const auto *fault = std::get_if<InterpolationFault>(&sample))
     {
-        const auto value = Interpolate(effect, time);
-        ValidateEffectValue(effect.command.type, value);
-        lastValue = value;
-        return value;
-    }
-    catch (const std::exception &error)
-    {
-        if (automationError_.empty())
-        {
-            const auto path = effect.command.source.file.generic_u8string();
-            automationError_ = std::string(reinterpret_cast<const char *>(path.data()), path.size()) + ":" +
-                               std::to_string(effect.command.source.line);
-            automationErrorLocationLength_ = automationError_.size();
-            automationError_ += " [" + effect.command.target + "] " + error.what();
-        }
+        RecordAutomationError(effect, InterpolationFaultMessage(*fault));
         return *lastValue;
     }
+    const double value = std::get<double>(sample);
+    if (const auto error = CheckEffectValue(effect.command.type, value))
+    {
+        RecordAutomationError(effect, error->message);
+        return *lastValue;
+    }
+    lastValue = value;
+    return value;
+}
+
+void PlaySession::RecordAutomationError(const CompiledEffectCommand &effect, const std::string_view cause) const
+{
+    if (!automationError_.empty())
+        return;
+    const auto path = effect.command.source.file.generic_u8string();
+    automationError_ = std::string(reinterpret_cast<const char *>(path.data()), path.size()) + ":" +
+                       std::to_string(effect.command.source.line);
+    automationErrorLocationLength_ = automationError_.size();
+    automationError_ += " [" + effect.command.target + "] ";
+    automationError_ += cause;
 }
 
 void PlaySession::Reset() noexcept
@@ -441,9 +450,9 @@ const std::optional<NoteAccuracy> &PlaySession::LastNoteAccuracy() const noexcep
     return lastNoteAccuracy_;
 }
 
-double PlaySession::Interpolate(const CompiledEffectCommand &command, RhythmTime time)
+InterpolationResult PlaySession::Interpolate(const CompiledEffectCommand &command, RhythmTime time) noexcept
 {
     if (command.duration <= RhythmDuration::zero()) return command.command.endValue;
-    return EvaluateInterpolation(command.command,
+    return TryEvaluateInterpolation(command.command,
         static_cast<double>((time - command.timing).count()) / static_cast<double>(command.duration.count()));
 }

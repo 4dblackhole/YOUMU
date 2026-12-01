@@ -1,4 +1,5 @@
 #pragma once
+#include "Automation/InterpolationExpression.h"
 #include "Automation/ScrollAutomation.h"
 #include "Gauge/HpLevel.h"
 #include "Gauge/IHpGauge.h"
@@ -9,6 +10,7 @@
 #include "Mode/Submodules/PlaySessionTypes.h"
 #include <algorithm>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 class PlaySession final
@@ -131,9 +133,11 @@ class PlaySession final
     bool hpDisabled_{};
     void AccumulateAccuracy(const NoteProcessResult &result, bool keyPressed = false);
     void ResolveSoundOverrides(NoteProcessResult &result) const;
-    [[nodiscard]] static double Interpolate(const CompiledEffectCommand &command,
-                                            RhythmTime time);
+    [[nodiscard]] static InterpolationResult Interpolate(const CompiledEffectCommand &command,
+                                                         RhythmTime time) noexcept;
     double EvaluateTrack(std::size_t effectIndex, std::size_t trackIndex, RhythmTime time) const;
+    // Keeps only the first failure: "file:line [target] cause".
+    void RecordAutomationError(const CompiledEffectCommand &effect, std::string_view cause) const;
 
     PlayOptions playOptions_;
     HpLevel hpLevel_;
