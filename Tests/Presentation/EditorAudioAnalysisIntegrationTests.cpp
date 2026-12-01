@@ -2,6 +2,10 @@
 #include "EditorAudioAnalysisIntegrationTests.h"
 #include "../Rhythm/Submodules/TestSupport.h"
 #include <numbers>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <variant>
 
 using namespace PhantomCore;
 
@@ -9,6 +13,13 @@ namespace
 {
     using tests::Require;
     using tests::TemporaryDirectory;
+    // The fixtures exist; a reason means the test itself is broken.
+    AudioAnalysis Analyzed(std::variant<AudioAnalysis, std::string> analyzed)
+    {
+        if (const std::string *const unopened = std::get_if<std::string>(&analyzed))
+            throw std::runtime_error("Analysis source could not be opened: " + *unopened);
+        return std::get<AudioAnalysis>(std::move(analyzed));
+    }
     void VerifyToneAnalysis(const AudioAnalysis &analysis)
     {
         Require(analysis.sampleRate == 48'000 && analysis.frames.size() == 100 &&
@@ -66,25 +77,25 @@ namespace
             integer(static_cast<std::uint16_t>(-amplitude), 2);
         }
         wav.close();
-        VerifyToneAnalysis(AnalyzeAudio(path, {}, DecodeAudioPcm));
+        VerifyToneAnalysis(Analyzed(AnalyzeAudio(path, {}, TryDecodeAudioPcm)));
     }
 
     void TestVorbisAnalysis()
     {
         const auto fixture =
             std::filesystem::path(__FILE__).parent_path().parent_path() / "Rhythm/Fixtures/Audio/OppositePhase.ogg";
-        VerifyToneAnalysis(AnalyzeAudio(fixture, {}, DecodeAudioPcm));
+        VerifyToneAnalysis(Analyzed(AnalyzeAudio(fixture, {}, TryDecodeAudioPcm)));
         TemporaryDirectory directory("youmu-vorbis");
         for (const auto *name : {L"음원 解析.OGG", L"renamed.mp3"})
         {
             const auto path = directory.Path() / name;
             std::filesystem::copy_file(fixture, path);
-            VerifyToneAnalysis(AnalyzeAudio(path, {}, DecodeAudioPcm));
+            VerifyToneAnalysis(Analyzed(AnalyzeAudio(path, {}, TryDecodeAudioPcm)));
         }
 
         std::stop_source cancellation;
         cancellation.request_stop();
-        Require(AnalyzeAudio(fixture, cancellation.get_token(), DecodeAudioPcm).frames.empty(),
+        Require(Analyzed(AnalyzeAudio(fixture, cancellation.get_token(), TryDecodeAudioPcm)).frames.empty(),
                 "An already-cancelled analysis must not open or decode the file.");
         std::stop_source inFlight;
         std::size_t frames{};
@@ -109,13 +120,16 @@ namespace
         bool rejected = false;
         try
         {
-            static_cast<void>(AnalyzeAudio(broken, {}, DecodeAudioPcm));
+            static_cast<void>(AnalyzeAudio(broken, {}, TryDecodeAudioPcm));
         }
         catch (const std::runtime_error &error)
         {
             rejected = std::string_view(error.what()).find("Ogg Vorbis") != std::string_view::npos;
         }
         Require(rejected, "A truncated Ogg stream must report its decoder failure.");
+        const auto missing = AnalyzeAudio(directory.Path() / "missing.ogg", {}, TryDecodeAudioPcm);
+        Require(std::holds_alternative<std::string>(missing),
+                "A source that cannot be opened must be returned as a reason, not thrown.");
     }
 } // namespace
 
@@ -125,7 +139,7 @@ void RunEditorAudioAnalysisIntegrationTests(const std::filesystem::path &shipped
     TestStereoSpectrumFrequencyAndLevel();
     TestVorbisAnalysis();
     Require(std::filesystem::is_regular_file(shippedAudio), "Audio analysis requires the shipped song audio.");
-    const auto analysis = AnalyzeAudio(shippedAudio, {}, DecodeAudioPcm);
+    const auto analysis = Analyzed(AnalyzeAudio(shippedAudio, {}, TryDecodeAudioPcm));
     Require(analysis.durationSeconds > 1 && analysis.frames.size() > 100 &&
                 std::ranges::any_of(analysis.frames, [](const auto &f) { return f.peak > 0.01F; }),
             "The shipped MP3 must decode into real waveform/spectrum data.");
@@ -137,7 +151,7 @@ void RunEditorAudioAnalysisIntegrationTests(const std::filesystem::path &shipped
     if (std::filesystem::is_directory(soundsRoot))
         for (const auto *name : {"don.wav", "kat.wav", "bigdon.wav", "bigkat.wav"})
         {
-            const auto hit = AnalyzeAudio(soundsRoot / name, {}, DecodeAudioPcm);
+            const auto hit = Analyzed(AnalyzeAudio(soundsRoot / name, {}, TryDecodeAudioPcm));
             Require(!hit.frames.empty() &&
                         std::ranges::any_of(
                             hit.frames, [](const auto &frame)

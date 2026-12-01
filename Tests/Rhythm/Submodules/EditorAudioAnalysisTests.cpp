@@ -1,8 +1,24 @@
 #include "TestSupport.h"
 #include <numbers>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <variant>
 
 namespace tests
 {
+    namespace
+    {
+        // The injected readers always open; a reason means the test itself is broken.
+        AudioAnalysis Analyzed(std::variant<AudioAnalysis, std::string> analyzed)
+        {
+            if (const std::string *const unopened = std::get_if<std::string>(&analyzed))
+                throw std::runtime_error("Analysis source could not be opened: " + *unopened);
+            return std::get<AudioAnalysis>(std::move(analyzed));
+        }
+    } // namespace
+
     void TestEditorAudioAnalysis()
     {
         // The domain consumes injected PCM; codec/filesystem integration is
@@ -17,14 +33,16 @@ namespace tests
             samples[frame * channels + 1] = -value;
         }
         std::size_t reads{};
-        const PcmReader reader = [&](const std::filesystem::path &, std::stop_token stop, const PcmConsumer &consume) {
+        const PcmReader reader = [&](const std::filesystem::path &, std::stop_token stop,
+                                     const PcmConsumer &consume) -> std::optional<std::string> {
             ++reads;
             constexpr std::size_t chunk = 4096 * channels;
             const auto pcm = std::span<const float>(samples);
             for (std::size_t offset = 0; offset < pcm.size() && !stop.stop_requested(); offset += chunk)
                 consume(channels, rate, pcm.subspan(offset, std::min(chunk, pcm.size() - offset)));
+            return std::nullopt;
         };
-        const auto analysis = AnalyzeAudio({}, {}, reader);
+        const auto analysis = Analyzed(AnalyzeAudio({}, {}, reader));
         Require(reads == 1 && analysis.sampleRate == rate && analysis.frames.size() == 100,
                 "Analysis must retain injected PCM sample rate and exact duration.");
         Require(std::abs(analysis.durationSeconds - 1) < 1e-9,
@@ -47,13 +65,14 @@ namespace tests
         Require(analysis.pcm && analysis.pcm->samples == samples && !analysis.pcm->waveform.empty(),
                 "Analysis must retain immutable original PCM and its waveform pyramid.");
         const PcmReader fragmented = [&](const std::filesystem::path &, std::stop_token,
-                                         const PcmConsumer &consume) {
+                                         const PcmConsumer &consume) -> std::optional<std::string> {
             const auto pcm = std::span<const float>(samples);
             constexpr std::size_t chunk = 91 * channels;
             for (std::size_t offset = 0; offset < pcm.size(); offset += chunk)
                 consume(channels, rate, pcm.subspan(offset, std::min(chunk, pcm.size() - offset)));
+            return std::nullopt;
         };
-        const auto fragmentedAnalysis = AnalyzeAudio({}, {}, fragmented);
+        const auto fragmentedAnalysis = Analyzed(AnalyzeAudio({}, {}, fragmented));
         Require(fragmentedAnalysis.frames.size() == analysis.frames.size(),
                 "PCM chunk boundaries must not change the analysis time grid.");
         for (std::size_t index = 0; index < analysis.frames.size(); ++index)
@@ -175,7 +194,15 @@ namespace tests
         AccumulateAudioSpectrum(cancelled, *analysis.pcm, region, 0, stop.get_token());
         Require(std::ranges::all_of(cancelled.levels, [](auto value) { return value == 0; }),
                 "Cancelled detail work must not run FFTs or publish nonempty signal levels.");
-        Require(AnalyzeAudio({}, stop.get_token(), reader).frames.empty() && reads == 1,
+        Require(Analyzed(AnalyzeAudio({}, stop.get_token(), reader)).frames.empty() && reads == 1,
                 "An already-cancelled analysis must not invoke the PCM reader.");
+        const PcmReader unopened = [](const std::filesystem::path &, std::stop_token,
+                                      const PcmConsumer &) -> std::optional<std::string> {
+            return std::string("Could not open the source.");
+        };
+        const auto refused = AnalyzeAudio({}, {}, unopened);
+        Require(std::holds_alternative<std::string>(refused) &&
+                    std::get<std::string>(refused) == "Could not open the source.",
+                "A source the reader cannot open must return the reader's reason.");
     }
 }
