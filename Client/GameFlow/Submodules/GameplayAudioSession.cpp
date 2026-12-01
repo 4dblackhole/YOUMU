@@ -142,9 +142,7 @@ void GameplayAudioSession::ScheduleMetronome(const std::span<const MetronomeBeat
         const auto &beat = beats[metronomeCursor_++];
         // Missed update deadlines never cause a burst of catch-up clicks.
         if (beat.time < time) continue;
-        AudioCueRequest cue;
-        cue.sound = beat.accent ? "Gameplay.Metronome.Accent" : "Gameplay.Metronome.Beat";
-        cue.bus = "UI";
+        AudioCueRequest &cue = beat.accent ? metronomeAccent_ : metronomeBeat_;
         cue.timelineTime = beat.time;
         router_.Schedule(std::span<const AudioCueRequest>{&cue, 1}, timer);
     }
