@@ -68,13 +68,13 @@ RhythmTestScene::RhythmTestScene(GameplayLaunchStore &request,
                                  const TextCatalog &texts,
                                  PlayResultSlot &results,
                                  OptionSettings *options)
-    : results_(results),
+    : results_(results), launch_(request.Snapshot()),
       controller_(std::make_unique<GameplaySessionController>(
-          WithSongsRoot(request.Snapshot(), assets), playback, skin, workers, debug,
+          WithSongsRoot(launch_, assets), playback, skin, workers, debug,
           request.TakeValidatedSession())),
       view_(std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts)),
       pauseMenu_(std::make_unique<GameplayPauseMenu>(visuals, texts, skin, fonts)),
-      visuals_(visuals), texts_(texts), skin_(skin), fonts_(fonts), assets_(assets), launch_(request.Snapshot()),
+      visuals_(visuals), texts_(texts), skin_(skin), fonts_(fonts), assets_(assets),
       appliedVolumes_(launch_.volumes), errorLine_(visuals, skin, fonts), screenFade_(visuals),
       offsetNotice_(visuals, fonts), loadingSettings_(visuals, texts, fonts), options_(options)
 {
