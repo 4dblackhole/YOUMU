@@ -28,11 +28,11 @@ class CountedHitInputRule final : public INoteRule
     [[nodiscard]] RhythmTime ExpireTime(const NoteRuleContext &context) const noexcept override;
 
   private:
-    NoteAction requiredAction_{};
-    std::size_t requiredHitCount_{1};
-    JudgementGrade maximumGrade_{JudgementGrade::Good};
-    bool requireDistinctPhysicalKeys_{};
-    RhythmDuration maximumInterHitDuration_{RhythmDuration::max()};
+    const NoteAction requiredAction_{};
+    const std::size_t requiredHitCount_{1};
+    const JudgementGrade maximumGrade_{JudgementGrade::Good};
+    const bool requireDistinctPhysicalKeys_{};
+    const RhythmDuration maximumInterHitDuration_{RhythmDuration::max()};
     NoteState state_{NoteState::Pending};
     std::size_t acceptedHitCount_{};
     std::optional<RhythmTime> firstHitTime_; // Set by the first accepted hit.
