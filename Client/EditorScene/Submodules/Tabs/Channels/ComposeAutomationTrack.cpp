@@ -1,11 +1,10 @@
 #include "ComposeAutomationTrack.h"
-#include "Automation/InterpolationExpression.h"
 #include <algorithm>
 
 ComposeAutomationTrack BuildAutomationTrack(const IEditorDocument &document, EffectCommandType type,
                                             std::string_view target, bool anyTarget)
 {
-    ComposeAutomationTrack track;
+    ComposeAutomationTrack track{document, {}, {}};
     const auto &timeline = document.Timeline();
     for (const auto &command : document.Effects().commands)
     {
@@ -36,7 +35,7 @@ double TrackValueAt(const ComposeAutomationTrack &track, RhythmTime time, double
         if (command.endPosition && time < end && end > begin)
         {
             const double progress = static_cast<double>((time - begin).count()) / static_cast<double>((end - begin).count());
-            value = EvaluateInterpolation(command, std::clamp(progress, 0.0, 1.0));
+            value = track.document.CurveValueAt(command, std::clamp(progress, 0.0, 1.0));
         }
         else
             value = command.endPosition ? command.endValue : command.beginValue;
