@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <string>
 #include <string_view>
 
 // Command-line switches for the records the game leaves. The crash tests make
@@ -14,24 +15,34 @@ struct DiagnosticsLaunchOptions
     // <game>/Data/Logs, so a test never writes into a player's folder. Dump
     // files then go to <folder>/Crash instead of <game>/Data/Crash.
     std::filesystem::path logDirectory;
-    // --crash-test=device: the engine removes the graphics device after a
-    // few seconds' worth of frames.
-    bool removeGraphicsDevice{};
-    // --crash-test=gpu-hang: the engine draws one frame the GPU never finishes.
-    // Windows resets the graphics driver about two seconds later: the screen
-    // goes dark for a moment and other programs may lose their graphics
-    // devices. It is the only way to see a real GPU crash dump on purpose,
-    // and nothing but a person typing the switch runs it.
-    bool hangGraphicsDevice{};
-    // --crash-test=stall: one Update sleeps past a shortened stall limit.
-    bool stallMainLoop{};
-    // --crash-test=exception: one Update throws. The engine catches it and
-    // ends the run as a fatal error (log, error dialog, exit code 1).
-    bool throwException{};
-    // --crash-test=crash: one Update reads through a null pointer the way a
-    // real bug would. Nothing catches it: the dump service writes its file
-    // and Windows ends the process.
-    bool crash{};
+    // --crash-test=<name>: one run fails one way, so a run takes one name.
+    enum class CrashTest
+    {
+        // device: the engine removes the graphics device after a few
+        // seconds' worth of frames.
+        RemoveGraphicsDevice,
+        // gpu-hang: the engine draws one frame the GPU never finishes.
+        // Windows resets the graphics driver about two seconds later: the
+        // screen goes dark for a moment and other programs may lose their
+        // graphics devices. It is the only way to see a real GPU crash dump
+        // on purpose, and nothing but a person typing the switch runs it.
+        HangGraphicsDevice,
+        // stall: one Update sleeps past a shortened stall limit.
+        StallMainLoop,
+        // exception: one Update throws. The engine catches it and ends the
+        // run as a fatal error (log, error dialog, exit code 1).
+        ThrowException,
+        // crash: one Update reads through a null pointer the way a real bug
+        // would. Nothing catches it: the dump service writes its file and
+        // Windows ends the process.
+        Crash,
+    };
+    std::optional<CrashTest> crashTest;
+    // Why the command line's crash test cannot run: --crash-test= given more
+    // than once (the same name twice too, most likely a slip) or with a name
+    // that is none of the above. crashTest is then empty, and the game reports
+    // this as a startup error and ends before any test runs.
+    std::optional<std::string> crashTestError;
     // --diagnostics=watch: the watch mode, for this run only and without a
     // change to Option.ini. Device removed data is on and every second of
     // statistics goes to the log as it comes. It is the one switch here that

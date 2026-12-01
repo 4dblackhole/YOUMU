@@ -1,8 +1,8 @@
 param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug')
 # 크래시 진단 기록: 단위 검사(실행 인자, 최근 통계, 로그 파일 보관·폴더 이름 가림, 장치 끊김·치명적 오류·멈춤·크래시 줄,
 # 진행 중인 작업 줄, 감시 모드의 작업 시작·끝 줄)를 돌린 뒤,
-# 게임 exe를 숨김 창으로 여섯 번 실행해(정상, 감시 모드, 그래픽 장치 일부러 제거, Update 일부러 멈춤, 예외 던지기, 일부러 죽기)
-# 로그 파일의 내용과 덤프 파일을 확인합니다.
+# 게임 exe를 숨김 창으로 여덟 번 실행해(정상, 감시 모드, 그래픽 장치 일부러 제거, Update 일부러 멈춤, 예외 던지기, 일부러 죽기,
+# 크래시 시험 두 개, 알 수 없는 크래시 시험) 로그 파일의 내용과 덤프 파일을 확인합니다.
 # 로그와 덤프는 --log-dir로 build/ 아래 임시 폴더에 쓰므로 게임 폴더의 Data/Logs·Data/Crash를 건드리지 않습니다.
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -70,7 +70,14 @@ try {
         # 0xC0000005: 아무도 잡지 않은 접근 위반으로 Windows가 프로세스를 끝낸 종료 코드입니다.
         @{ Name = 'crash'; Arguments = @('--smoke-lobby', '--crash-test=crash'); ExitCode = -1073741819; Dump = 'crash'
            Expected = @('crash test crash', 'crash test: faulting in Update', 'crash: unhandled exception, code 0xC0000005 at 0x',
-               'dump written: youmu-', 'recent statistics, ') })
+               'dump written: youmu-', 'recent statistics, ') },
+        # 크래시 시험은 한 번에 하나입니다. 둘 이상이나 모르는 이름은 시작 오류로 알리고 창을 열기 전에 끝냅니다(어느 시험도 돌지 않음).
+        @{ Name = 'several'; Arguments = @('--smoke-lobby', '--crash-test=exception', '--crash-test=crash'); ExitCode = 1
+           Expected = @('crash test none', 'startup error: --crash-test= was given 2 times; a run takes one crash test: ')
+           Absent = @('scene: ', 'crash test: throwing', 'crash test: faulting', 'exit code') },
+        @{ Name = 'unknown'; Arguments = @('--smoke-lobby', '--crash-test=devices'); ExitCode = 1
+           Expected = @('crash test none', 'startup error: --crash-test=devices is not a crash test; a run takes one of device, ')
+           Absent = @('scene: ', 'crash test: throwing', 'crash test: faulting', 'exit code') })
     foreach ($run in $runs) {
         $logFolder = Join-Path $testRoot ('logs-' + $run.Name)
         $arguments = $run.Arguments + ('--log-dir="' + $logFolder + '"')

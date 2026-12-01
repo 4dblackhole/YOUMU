@@ -1,10 +1,31 @@
 #include "Diagnostics/LaunchDiagnostics.h"
+#include <algorithm>
+#include <array>
 #include <charconv>
+#include <format>
 #include <string>
 
 namespace
 {
     constexpr std::wstring_view LogDirectorySwitch = L"--log-dir=";
+    constexpr std::wstring_view CrashTestSwitch = L"--crash-test=";
+
+    using CrashTest = DiagnosticsLaunchOptions::CrashTest;
+    // The name after --crash-test=, which is also the log's name for the test. Each name is a literal, so data()
+    // ends with a null.
+    struct NamedCrashTest
+    {
+        CrashTest test;
+        std::string_view name;
+    };
+    constexpr auto CrashTests = std::to_array<NamedCrashTest>({
+        {CrashTest::RemoveGraphicsDevice, "device"},
+        {CrashTest::HangGraphicsDevice, "gpu-hang"},
+        {CrashTest::StallMainLoop, "stall"},
+        {CrashTest::ThrowException, "exception"},
+        {CrashTest::Crash, "crash"},
+    });
+    constexpr std::string_view CrashTestNames = "device, gpu-hang, stall, exception or crash";
 
     // The text after the switch: up to the closing quote when it starts with
     // one, otherwise up to the next space.
@@ -20,14 +41,21 @@ namespace
         return value.substr(0, value.find(quoted ? L'"' : L' '));
     }
 
+    // ASCII stays, anything else becomes '?': enough for a number or a name the switches know.
+    [[nodiscard]] std::string Narrow(const std::wstring_view text)
+    {
+        constexpr wchar_t FirstNonAscii = 0x80;
+        std::string narrow;
+        for (const wchar_t c : text)
+            narrow.push_back(c < FirstNonAscii ? static_cast<char>(c) : '?');
+        return narrow;
+    }
+
     // --stress-seconds=<n>: a positive number, or the default.
     [[nodiscard]] double ParseStressSeconds(const std::wstring_view commandLine, const double fallback)
     {
-        const auto seconds = SwitchValue(commandLine, L"--stress-seconds=");
         double parsed{};
-        std::string narrow;
-        for (const wchar_t c : seconds)
-            narrow.push_back(c < 128 ? static_cast<char>(c) : '?');
+        const std::string narrow = Narrow(SwitchValue(commandLine, L"--stress-seconds="));
         const auto [end, error] = std::from_chars(narrow.data(), narrow.data() + narrow.size(), parsed);
         const bool valid = error == std::errc{} && end == narrow.data() + narrow.size();
         return valid && parsed > 0 ? parsed : fallback;
@@ -48,17 +76,46 @@ namespace
         run.seconds = ParseStressSeconds(commandLine, run.seconds);
         return run;
     }
+
+    [[nodiscard]] std::size_t SwitchCount(const std::wstring_view commandLine, const std::wstring_view name)
+    {
+        std::size_t count = 0;
+        for (std::size_t at = commandLine.find(name); at != std::wstring_view::npos;
+             at = commandLine.find(name, at + name.size()))
+            ++count;
+        return count;
+    }
+
+    // The test --crash-test=<name> asks for; none when the name is no crash test's (or the switch is absent).
+    [[nodiscard]] std::optional<CrashTest> CrashTestNamed(const std::wstring_view commandLine)
+    {
+        const std::string name = Narrow(SwitchValue(commandLine, CrashTestSwitch));
+        const auto named = std::ranges::find(CrashTests, std::string_view(name), &NamedCrashTest::name);
+        return named == CrashTests.end() ? std::nullopt : std::optional<CrashTest>(named->test);
+    }
+
+    // A run fails one way only. Several --crash-test= switches, the same name twice included (most likely a slip
+    // on the command line), and an unknown name are errors; the game runs none of the tests then.
+    [[nodiscard]] std::optional<std::string> CrashTestError(const std::wstring_view commandLine)
+    {
+        const std::size_t given = SwitchCount(commandLine, CrashTestSwitch);
+        if (given > 1)
+            return std::format("--crash-test= was given {} times; a run takes one crash test: {}", given,
+                               CrashTestNames);
+        if (given == 0 || CrashTestNamed(commandLine))
+            return std::nullopt;
+        return std::format("--crash-test={} is not a crash test; a run takes one of {}",
+                           Narrow(SwitchValue(commandLine, CrashTestSwitch)), CrashTestNames);
+    }
 } // namespace
 
 DiagnosticsLaunchOptions ParseDiagnosticsLaunchOptions(const std::wstring_view commandLine)
 {
     DiagnosticsLaunchOptions options;
     options.logDirectory = SwitchValue(commandLine, LogDirectorySwitch);
-    options.removeGraphicsDevice = commandLine.find(L"--crash-test=device") != std::wstring_view::npos;
-    options.hangGraphicsDevice = commandLine.find(L"--crash-test=gpu-hang") != std::wstring_view::npos;
-    options.stallMainLoop = commandLine.find(L"--crash-test=stall") != std::wstring_view::npos;
-    options.throwException = commandLine.find(L"--crash-test=exception") != std::wstring_view::npos;
-    options.crash = commandLine.find(L"--crash-test=crash") != std::wstring_view::npos;
+    options.crashTestError = CrashTestError(commandLine);
+    if (!options.crashTestError)
+        options.crashTest = CrashTestNamed(commandLine);
     options.watch = commandLine.find(L"--diagnostics=watch") != std::wstring_view::npos;
     options.stress = ParseStressRun(commandLine);
     return options;
@@ -66,13 +123,7 @@ DiagnosticsLaunchOptions ParseDiagnosticsLaunchOptions(const std::wstring_view c
 
 const char *DiagnosticsLaunchOptions::CrashTestName() const noexcept
 {
-    if (removeGraphicsDevice)
-        return "device";
-    if (hangGraphicsDevice)
-        return "gpu-hang";
-    if (stallMainLoop)
-        return "stall";
-    if (throwException)
-        return "exception";
-    return crash ? "crash" : "none";
+    if (!crashTest)
+        return "none";
+    return std::ranges::find(CrashTests, *crashTest, &NamedCrashTest::test)->name.data();
 }

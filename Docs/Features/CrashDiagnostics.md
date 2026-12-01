@@ -283,7 +283,22 @@ MSBuild 속성 `YoumuGraphicsSwitches`를 `false`로 빌드하면(`msbuild YOUMU
 | `--crash-test=crash` | 시작 0.5초 뒤 Update가 접근 위반을 일으킵니다. 아무도 잡지 않으므로 `-crash.dmp`가 남고 Windows가 프로세스를 끝냅니다(종료 코드 0xC0000005) |
 | `--log-dir=<폴더>` | 로그를 `Data/Logs` 대신 준 폴더에, 덤프를 `<폴더>/Crash`에 씁니다(따옴표로 감싼 경로 가능). 시험이 사용자의 폴더를 건드리지 않게 합니다 |
 
-`Tests/Presentation/RunCrashDiagnosticsTests.ps1`이 이 인자와 `--diagnostics=watch`로 게임을 숨김 창으로 여섯 번 돌려 로그 내용과 덤프 파일을 확인합니다.
+`--crash-test=`는 한 실행에 하나만 받습니다. 한 실행은 한 가지 방법으로만 실패하기 때문입니다.
+
+- 둘 이상 주거나(같은 이름을 두 번 준 것도 포함) 위 다섯 이름이 아닌 값을 주면, 로그의 `start:`·`mode:` 줄 다음에
+  `startup error: --crash-test= was given 2 times; …` 또는 `startup error: --crash-test=<값> is not a crash test; …` 줄을 쓰고
+  창을 열기 전에 종료 코드 1로 끝납니다. 어느 시험도 돌지 않고 게임도 시작하지 않습니다. 다른 시작 오류와 같은 길이라서
+  smoke(`--smoke-*`)가 아닌 실행은 같은 문구의 오류 창도 띄웁니다. `start:` 줄의 크래시 시험은 `none`입니다.
+- 같은 이름을 두 번 준 것도 오류로 봅니다. 명령줄을 고치다 남은 실수일 가능성이 크고, 받아 주면 "둘 이상은 오류"에
+  예외가 하나 생겨 규칙이 덜 분명해집니다.
+- 게임을 그대로 시작하지 않고 끝내는 이유: 이 인자는 기록을 확인하려고 주는 것이라, 잘못 준 시험을 빼고 게임을 띄우면
+  손으로 시험한 사람은 왜 기록이 남지 않는지 알기 어렵고 자동 시험은 엉뚱한 실패로 보입니다. 바로 끝내면 로그 한 줄과
+  종료 코드로 원인이 드러납니다.
+- 지금까지 다른 숨은 인자(`--stress=` 등)는 모르는 값을 조용히 무시합니다. 잘못된 실행 인자를 알리는 길은 이것이 처음이라
+  시작 오류(`startup error:` 줄과 오류 창)를 그대로 씁니다.
+
+`Tests/Presentation/RunCrashDiagnosticsTests.ps1`이 이 인자와 `--diagnostics=watch`로 게임을 숨김 창으로 여덟 번 돌려 로그 내용과 덤프 파일을 확인합니다.
+그중 두 번은 크래시 시험을 둘 준 실행과 모르는 이름을 준 실행으로, 종료 코드 1과 `startup error:` 줄, Scene 줄이 없는 것을 봅니다.
 
 ## 스트레스 실행
 
@@ -310,7 +325,7 @@ smoke 경로(`--smoke-*`)는 로그를 연 바로 다음에 엔진의 `ThrownExc
 | `RecentStatistics` | 1초 표본 120개 고정 배열. 할당하지 않습니다 |
 | `GameDiagnostics` | 엔진의 받는 쪽(`IEngineDiagnosticSink`) 구현. 표본을 받아 보관하고 장치 끊김·치명적 오류·멈춤을 로그에 쓰며, 멈춤 때 덤프를 요청하고 치명적 오류 창을 띄웁니다 |
 | `CrashDumpLog` | 덤프 관찰자(`ICrashDumpObserver`) 구현. 덤프가 써지면 이유와 파일 이름 한 줄을, 크래시면 최근 통계까지 로그에 씁니다. 통계는 읽기만 합니다 |
-| `LaunchDiagnostics` | 숨은 실행 인자 읽기 |
+| `LaunchDiagnostics` | 숨은 실행 인자 읽기. 크래시 시험은 값 하나(`std::optional<CrashTest>`)이고, 잘못 준 경우는 오류 문구(`crashTestError`)로 돌려줍니다 |
 
 - 한 줄은 추가 전용으로 연 파일에 `WriteFile` 한 번으로 씁니다. 그래서 스레드끼리 줄이 섞이지 않고 잠금이 없습니다.
 - 멈춤은 엔진의 감시 스레드가 알립니다. 그 경로(`WritePlain`, `RecentStatistics::WriteToLog`)는 할당하지 않습니다. 멈춘 스레드가 힙을 쥐고 있을 수 있기 때문입니다.
