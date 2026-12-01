@@ -45,7 +45,7 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     void OnClientShuttingDown() noexcept override;
 
   private:
-    void RestoreSavedAudioDriver(PhantomCore::AudioSystem &audio);
+    void RestoreSavedAudioDriver(PhantomCore::AudioSystem &audio) const;
     void SaveDraggedWindowPosition();
     void RecordDiagnostics(const PhantomCore::UpdateContext &context, bool measured);
     void FailOnceForTest(const PhantomCore::UpdateContext &context);
@@ -55,10 +55,10 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     // DeviceRemovedData=1 chose the device removed data instead (the two are not used together).
     [[nodiscard]] bool GpuCrashDumps() const noexcept;
 
-    bool smokeTest_{};
+    const bool smokeTest_{};
     bool showPerformanceOverlay_{};
-    bool rhythmDebugMode_{};
-    std::string initialSceneId_;
+    const bool rhythmDebugMode_{};
+    const std::string initialSceneId_;
     // Borrowed from wWinMain, which declares it before the game and destroys it after Run returns.
     const BuiltInAssets &assets_;
     // One per process, owned here instead of a singleton: the UI faces, resolved once from the built-in assets.
@@ -83,7 +83,11 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     // The result waiting for the next result Scene. The play Scene and game song select put their result here and
     // the result Scene factory takes it; all of them are destroyed in Shutdown, before any member.
     PlayResultSlot results_;
+    // Lent to the Scenes and the views they create, which are destroyed in Shutdown before any member, and to the
+    // performance band declared after it.
     TextCatalog texts_;
+    // Lent to the Scenes and their views like texts_, and to the song libraries and the volume overlay declared
+    // after it.
     OptionSettings optionSettings_;
     // The title and game song select share this one, so a song keeps playing and stays selected between them;
     // editor song select keeps its own list and preview. Lent to those Scenes, which are destroyed in Shutdown before
@@ -96,8 +100,8 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     VolumeOverlay volumeOverlay_;
     PhantomCore::IWindowControl *windowControl_{};         // Engine-owned; null in offscreen runs.
     std::uint64_t lastPerformanceMeasurementIndex_{};
-    GameDiagnostics *diagnostics_{}; // Owned by wWinMain; null when nothing is recorded.
-    DiagnosticsLaunchOptions launch_;
+    GameDiagnostics *const diagnostics_{}; // Owned by wWinMain; null when nothing is recorded.
+    const DiagnosticsLaunchOptions launch_;
     // Only a --stress=... run has one (hidden test route).
     std::optional<StressDriver> stress_;
     std::string loggedScene_;

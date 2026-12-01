@@ -386,7 +386,7 @@ void YOUMUGame::OnClientShuttingDown() noexcept
     volumeOverlay_.Shutdown();
 }
 
-void YOUMUGame::RestoreSavedAudioDriver(AudioSystem &audio)
+void YOUMUGame::RestoreSavedAudioDriver(AudioSystem &audio) const
 {
     const auto &saved = optionSettings_.Values();
     if (audio.RequestedOutput() != saved.audioOutput ||
