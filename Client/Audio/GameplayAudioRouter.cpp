@@ -478,7 +478,10 @@ void GameplayAudioRouter::Route(
 SampleRestartGate::Request GameplayAudioRouter::RestartRequest(const AudioClip *const clip, const AudioBus *const bus,
                                                                const AudioPlaybackSettings &settings) const noexcept
 {
-    return {clip, bus, settings.volume, settings.pitch, audioSystem_->DspClock()};
+    // The engine reports 0 while it cannot read the mixer clock.
+    const std::uint64_t dspClock = audioSystem_->DspClock();
+    return {clip, bus, settings.volume, settings.pitch,
+            dspClock != 0 ? std::optional{dspClock} : std::nullopt};
 }
 
 void GameplayAudioRouter::RestartSample(const AudioPlaybackId id, const AudioClip *const clip,

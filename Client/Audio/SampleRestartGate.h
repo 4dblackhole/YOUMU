@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <unordered_map>
 
 // Drops an immediate restart that cannot change what the mixer plays.
@@ -19,8 +20,8 @@ class SampleRestartGate final
         const void *bus{};
         float volume{};
         float pitch{};
-        // The mixer clock read while routing this request; 0 means unknown.
-        std::uint64_t dspClock{};
+        // The mixer clock read while routing this request; empty when it is unknown.
+        std::optional<std::uint64_t> dspClock;
     };
 
     // True when the request must reach the voice; the gate then remembers it.

@@ -2,6 +2,7 @@
 #include "TestSupport.h"
 
 #include <cstdint>
+#include <optional>
 #include <set>
 
 namespace tests
@@ -12,7 +13,7 @@ namespace tests
         // linker cannot fold them into one address.
         int VoiceA{}, VoiceB{}, BusTick{}, BusHit{};
 
-        SampleRestartGate::Request At(std::uint64_t dspClock, const void *voice = &VoiceA, const void *bus = &BusTick,
+        SampleRestartGate::Request At(std::optional<std::uint64_t> dspClock, const void *voice = &VoiceA, const void *bus = &BusTick,
                                       float volume = 1.0F, float pitch = 1.0F)
         {
             return {voice, bus, volume, pitch, dspClock};
@@ -34,7 +35,8 @@ namespace tests
         Require(gate.Admit(At(960, &VoiceA, &BusHit, 0.5F, 1.5F)), "A different bus is applied.");
         Require(gate.Admit(At(960, &VoiceB)), "Another voice is judged on its own.");
 
-        Require(gate.Admit(At(0)) && gate.Admit(At(0)), "An unknown mixer clock never drops a restart.");
+        Require(gate.Admit(At(std::nullopt)) && gate.Admit(At(std::nullopt)),
+                "An unknown mixer clock never drops a restart.");
 
         gate.Remember(At(1440));
         Require(!gate.Admit(At(1440)), "A new voice started in this period already plays the request.");
