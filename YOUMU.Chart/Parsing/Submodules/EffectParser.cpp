@@ -7,11 +7,19 @@
 
 namespace
 {
+// YME counts measures from one; MusicalPosition counts them from zero.
+constexpr std::int64_t FirstYmeMeasure = 1;
+// The only YME format version this parser reads.
+constexpr int SupportedYmeVersion = 1;
+// Exclude takes beat divisors 1..1024 (the range its error message names).
+constexpr std::size_t SmallestExcludedDivision = 1;
+constexpr std::size_t LargestExcludedDivision = 1024;
+
 MusicalPosition Position(std::string_view measureText, std::string_view fraction)
 {
 const std::optional<std::int64_t> measure = ParseInteger<std::int64_t>(measureText);
-const bool oneBased = measure && *measure >= 1;
-const auto position = oneBased ? ParseMusicalPosition(fraction, *measure - 1) : std::nullopt;
+const bool oneBased = measure && *measure >= FirstYmeMeasure;
+const auto position = oneBased ? ParseMusicalPosition(fraction, *measure - FirstYmeMeasure) : std::nullopt;
 if (!position)
     throw std::invalid_argument("Expected a one-based measure and N/D position.");
 return *position;
@@ -101,7 +109,7 @@ for (std::size_t i = commandIndex + 1; i < fields.size(); ++i)
         for (const auto item : Split(value, '|'))
         {
             const std::optional<std::size_t> division = ParseInteger<std::size_t>(item);
-            if (!division || *division == 0 || *division > 1024)
+            if (!division || *division < SmallestExcludedDivision || *division > LargestExcludedDivision)
                 throw std::invalid_argument("Exclude requires beat divisors 1..1024 separated by |.");
             c.excludedDivisions.push_back(*division);
         }
@@ -175,7 +183,7 @@ for (const auto &[lineNumber, raw] : EnumerateLines(utf8))
             const std::optional<int> version = ParseInteger<int>(value);
             if (version)
                 document.version = *version;
-            if (!version || *version != 1)
+            if (!version || *version != SupportedYmeVersion)
                 throw std::invalid_argument("YME Version must be 1.");
         }
         else if (section == "HitSounds")
