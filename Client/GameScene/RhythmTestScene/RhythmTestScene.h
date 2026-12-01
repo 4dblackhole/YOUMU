@@ -39,8 +39,15 @@ class RhythmTestScene final : public PhantomCore::GameScene
                              // Where the finished play's result goes for the result screen: the game client's, which
                              // outlives every Scene.
                              PlayResultSlot &results,
-                             // Where the loading screen saves a changed background brightness; tests may omit it.
-                             OptionSettings *options = nullptr);
+                             // The game client's options, which outlive every Scene: the saved pause choice and
+                             // volumes are read from them, and a changed background brightness or pause choice is
+                             // saved to them.
+                             OptionSettings &options);
+    // Tests without options: nothing is read from or saved to them.
+    RhythmTestScene(GameplayLaunchStore &launchRequest, PhantomCore::AudioPlaybackManager &playback,
+                    ChartLoadWorkers &workers, PhantomCore::ScreenVisual2DManager &screenVisuals,
+                    const SkinSetSelection &skin, const UiFonts &fonts, const BuiltInAssets &assets, bool debugMode,
+                    TextCatalog &texts, PlayResultSlot &results);
 
     ~RhythmTestScene() override;
 
@@ -56,6 +63,12 @@ class RhythmTestScene final : public PhantomCore::GameScene
     bool RetireForStress(const PhantomCore::UpdateContext &context);
 
   private:
+    // Both public constructors build the Scene here; options is null only for tests.
+    RhythmTestScene(GameplayLaunchStore &launchRequest, PhantomCore::AudioPlaybackManager &playback,
+                    ChartLoadWorkers &workers, PhantomCore::ScreenVisual2DManager &screenVisuals,
+                    const SkinSetSelection &skin, const UiFonts &fonts, const BuiltInAssets &assets, bool debugMode,
+                    TextCatalog &texts, PlayResultSlot &results, OptionSettings *options);
+
     void ShowResult(PhantomCore::SceneManager &scenes);
     void UpdatePauseMenu(const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &scenes);
     bool PreparePresentation();
@@ -110,7 +123,7 @@ class RhythmTestScene final : public PhantomCore::GameScene
     GameplayLoadingSettings loadingSettings_;
     LoadingStartWait loadingWait_;
     bool attemptWasStarted_{}; // A Retry or restart brings the loading screen back.
-    OptionSettings *options_{};
+    OptionSettings *options_{}; // The game client's (see the constructors); null only in tests.
     std::uint64_t shownOffsetRevision_{};
     bool presentationReady_{};
     double nextPreparationPoll_{};

@@ -26,12 +26,10 @@
  "Client/Audio/GameplayAudioRouter.cpp": {
   "bool-out-error": 4,
   "catch": 1,
-  "enum-switch": 2
+  "enum-switch": 1
  },
  "Client/Audio/GameplayAudioRouter.h": {
-  "bool-out-error": 4,
-  "raw-pointer-member": 1,
-  "shared-ptr-reason": 2
+  "bool-out-error": 4
  },
  "Client/Audio/SampleRestartGate.h": {
   "raw-pointer-member": 2

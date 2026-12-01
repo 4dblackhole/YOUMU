@@ -12,7 +12,7 @@ namespace
     [[nodiscard]] bool SameMixerPeriod(const SampleRestartGate::Request &previous,
                                        const SampleRestartGate::Request &request) noexcept
     {
-        return request.dspClock != 0 && previous.dspClock == request.dspClock;
+        return request.dspClock.has_value() && previous.dspClock == request.dspClock;
     }
 }
 
