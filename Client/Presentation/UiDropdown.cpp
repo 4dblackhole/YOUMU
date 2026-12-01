@@ -496,10 +496,11 @@ bool ProcessDropdownKeys(Visual2DCanvas &canvas, const InputState &input)
     bool taken = false;
     for (const auto &event : input.Events())
     {
-        if (event.type != InputEventType::KeyPressed)
+        const auto *press = std::get_if<InputEvent::KeyPress>(&event.kind);
+        if (press == nullptr)
             continue;
         taken = true;
-        if (event.code == VK_ESCAPE || event.code == VK_TAB)
+        if (press->virtualKey == VK_ESCAPE || press->virtualKey == VK_TAB)
             open->Collapse();
     }
     return taken;
