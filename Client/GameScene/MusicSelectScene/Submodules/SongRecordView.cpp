@@ -77,7 +77,7 @@ namespace
     // option, the stroke count and the time it was played (UTC, like the row's date). Shown large to the
     // right of the row (user decision).
     [[nodiscard]] TooltipText RecordTooltip(const PlayRecord &record,
-                                            const std::vector<std::pair<std::string_view, std::size_t>> &judgements,
+                                            const std::vector<JudgementCount> &judgements,
                                             const TextCatalog &texts)
     {
         std::wstring text = std::wstring(texts.Get(StatusKey(record))) + L"\n" +
@@ -86,7 +86,7 @@ namespace
         for (std::size_t i = 0; i < judgements.size(); ++i)
         {
             text += i % 2 == 0 ? L"\n" : L" · ";
-            text += std::wstring(texts.Get(judgements[i].first)) + L" " + std::to_wstring(judgements[i].second);
+            text += std::wstring(texts.Get(judgements[i].key)) + L" " + std::to_wstring(judgements[i].count);
         }
         if (const auto options = OptionTokens(record); !options.empty())
             text += L"\n" + options.substr(3);
