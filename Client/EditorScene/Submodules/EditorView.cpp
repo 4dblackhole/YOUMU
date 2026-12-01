@@ -410,6 +410,8 @@ void EditorView::BuildContent()
     fieldsCovered_ = curves_.has_value() || findOpen_ || alert_.IsOpen();
     Box({0, 0, frame_.width, layout::Height}, ui_colors::theme::Surface);
     CurrentTab().Build();
+    // Before the footer, so a curve failure the tab just drew shows in this build's status line.
+    state_.ReportAutomationError();
     DrawShell();
     fieldsCovered_ = alert_.IsOpen();
     DrawCurvesDialog();

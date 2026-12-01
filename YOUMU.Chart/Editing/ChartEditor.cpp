@@ -138,13 +138,22 @@ for (const auto &[position, command] : commands)
 return minimum;
 }
 
-double IndexedEffectValue(const auto &index, const MusicalTimeline &timeline, EffectCommandType type,
-                      MusicalPosition position, double fallback = 1)
+// The command of `type` in effect at `position`, or none.
+const EffectCommand *FindIndexedEffect(const auto &index, const MusicalTimeline &timeline, EffectCommandType type,
+                                       MusicalPosition position)
 {
 const auto next = index.upper_bound({type, timeline.Compile(position)});
 if (next == index.begin() || std::prev(next)->first.first != type)
-    return fallback;
-return timeline.EffectValueAt(*std::prev(next)->second, position);
+    return nullptr;
+return std::prev(next)->second;
+}
+
+// Throws std::invalid_argument where the curve has no value (MusicalTimeline::EffectValueAt).
+double IndexedEffectValue(const auto &index, const MusicalTimeline &timeline, EffectCommandType type,
+                      MusicalPosition position, double fallback = 1)
+{
+const auto *command = FindIndexedEffect(index, timeline, type, position);
+return command ? timeline.EffectValueAt(*command, position) : fallback;
 }
 
 std::optional<EditError> CheckNoteSpeed(double speed)
@@ -373,7 +382,8 @@ std::variant<CompiledPatternNote, EditError> ChartEditor::CompileNote(PatternNot
 if (!IsValidPosition(note.position, timeline_))
     return EditError{"Note is outside its measure."};
 const auto time = timeline_.Compile(note.position);
-const auto speed = EffectValueAt(EffectCommandType::NoteSpeed, note.position);
+// A compiled speed is note data, not a display value: a curve with no value here stops the edit (it throws).
+const auto speed = IndexedEffectValue(effectIndex_, timeline_, EffectCommandType::NoteSpeed, note.position);
 if (auto error = CheckNoteSpeed(speed))
     return std::move(*error);
 const bool active = timeline_.IsPositionActive(note.position);
@@ -444,7 +454,28 @@ return notes_;
 
 double ChartEditor::EffectValueAt(EffectCommandType type, MusicalPosition position, double fallback) const
 {
-return IndexedEffectValue(effectIndex_, timeline_, type, position, fallback);
+const auto *command = FindIndexedEffect(effectIndex_, timeline_, type, position);
+return command ? DisplayFallback().Resolve(*command, timeline_.TryEffectValueAt(*command, position)) : fallback;
+}
+
+double ChartEditor::CurveValueAt(const EffectCommand &command, double progress) const
+{
+return DisplayFallback().Resolve(command, TryEvaluateInterpolation(command, progress));
+}
+
+std::string_view ChartEditor::AutomationError() const noexcept
+{
+return displayFallbackRevision_ == revision_ ? displayFallback_.Error() : std::string_view{};
+}
+
+AutomationFallback &ChartEditor::DisplayFallback() const
+{
+if (displayFallbackRevision_ != revision_)
+{
+    displayFallback_.Clear();
+    displayFallbackRevision_ = revision_;
+}
+return displayFallback_;
 }
 
 std::pair<RhythmTime, RhythmTime> ChartEditor::NoteTimeRange() const
