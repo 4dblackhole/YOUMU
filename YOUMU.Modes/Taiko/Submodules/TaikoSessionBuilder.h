@@ -42,7 +42,7 @@ class TaikoSessionBuilder final
                                                                              const PlaySession &session,
                                                                              std::size_t noteCount);
     // Gives each note its NoteSpeed multiplier and chart hit sound; false after the diagnostic for a note naming
-    // an undefined hit sound.
+    // an undefined hit sound or for a NoteSpeed curve with no value at a note (EffectLookup::Value).
     [[nodiscard]] static bool ApplyNoteEffects(std::vector<CompiledPatternNote> &compiled, const EffectDocument &effects,
                                                const EffectLookup &effectLookup, std::vector<Diagnostic> &diagnostics);
     static void OpenLongNote(const CompiledPatternNote &head, NoteBuild &build);
