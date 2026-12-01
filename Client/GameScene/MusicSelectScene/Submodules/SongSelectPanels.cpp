@@ -43,13 +43,13 @@ void MusicSelectView::CreateSheet()
     // Song details and the song list share one sheet; the record column stays a window onto
     // the chart BG. The editor's song select uses the same sheet without the record column.
     sheetEdge_ = &CreatePanel(*board_, {}, "SheetEdge");
-    ApplySkinPart(*sheetEdge_, screenVisuals_, "Panels.SheetEdge", {0.0F, 0.0F, 0.0F, 0.0F}, 0.0F);
+    ApplySkinPart(*sheetEdge_, screenVisuals_, skin_, "Panels.SheetEdge", {0.0F, 0.0F, 0.0F, 0.0F}, 0.0F);
     sheet_ = &CreatePanel(*board_, {}, "Sheet");
-    ApplySkinPart(*sheet_, screenVisuals_, "Panels.Sheet", theme::SurfaceSheet, 0.0F);
+    ApplySkinPart(*sheet_, screenVisuals_, skin_, "Panels.Sheet", theme::SurfaceSheet, 0.0F);
 
     // The image covers a 16:9 screen. A wider screen continues it with its right-most column.
     sheetExtension_ = &CreatePanel(*board_, {}, "SheetExtension");
-    ApplySkinPart(*sheetExtension_, screenVisuals_, "Panels.Sheet", theme::SurfaceSheet, 0.0F);
+    ApplySkinPart(*sheetExtension_, screenVisuals_, skin_, "Panels.Sheet", theme::SurfaceSheet, 0.0F);
     const float column = 1.0F / (layout::SheetImageWidth * 1.5F); // One source pixel at 1080p.
     RequireComponent<SpriteVisualComponent>(*sheetExtension_).SetUvTransform({column, 1.0F}, {1.0F - column * 2.0F, 0.0F});
     sheetExtension_->SetVisible(false);
@@ -83,13 +83,14 @@ void MusicSelectView::CreateSongInformationPanel()
     selectedArtistLabel_ =
         &CreateCaption(panel, {}, L"", 15.0F, 700, theme::InkSoft, "SelectedArtist", TextAlignment::Center);
     // A music note before the artist and a quill before the creator, in the light cobalt of the mock-up.
-    artistIcon_ = &CreateSprite(panel, {}, screenVisuals_.RegisterImage(Common(L"Icons.music")), "ArtistIcon");
+    artistIcon_ = &CreateSprite(panel, {}, screenVisuals_.RegisterImage(Common(skin_, L"Icons.music")), "ArtistIcon");
     RequireComponent<SpriteVisualComponent>(*artistIcon_).SetTint(theme::NameIcon);
     selectedSongLabel_ =
         &CreateCaption(panel, {}, L"", 30.0F, 900, theme::Ink, "SelectedSong", TextAlignment::Center);
     selectedCreatorLabel_ =
         &CreateCaption(panel, {}, L"", 14.0F, 700, theme::Ink, "SelectedCreator", TextAlignment::Center);
-    creatorIcon_ = &CreateSprite(panel, {}, screenVisuals_.RegisterImage(Common(L"Icons.pencil")), "CreatorIcon");
+    creatorIcon_ =
+        &CreateSprite(panel, {}, screenVisuals_.RegisterImage(Common(skin_, L"Icons.pencil")), "CreatorIcon");
     // The name lines take the pointer so their tooltips can list every name.
     for (auto *label : {selectedArtistLabel_, selectedSongLabel_, selectedCreatorLabel_})
     {
@@ -100,11 +101,11 @@ void MusicSelectView::CreateSongInformationPanel()
 
     // Cobalt parallelogram with the chart name and its difficulty value.
     difficultyBlock_ = &CreatePanel(panel, {}, "DifficultyInformation");
-    ApplySkinPart(*difficultyBlock_, screenVisuals_, "Detail.DifficultyBlock", theme::Brand);
+    ApplySkinPart(*difficultyBlock_, screenVisuals_, skin_, "Detail.DifficultyBlock", theme::Brand);
     selectedPatternLabel_ =
         &CreateCaption(*difficultyBlock_, {}, L"", 15.0F, 900, PureWhite, "SelectedDifficulty");
     levelBadge_ = &CreatePanel(*difficultyBlock_, {}, "LevelBadge");
-    ApplySkinPart(*levelBadge_, screenVisuals_, "Detail.LevelBadge", theme::Sun);
+    ApplySkinPart(*levelBadge_, screenVisuals_, skin_, "Detail.LevelBadge", theme::Sun);
     // The value comes from the catalog; a chart without a calculated difficulty shows a dash.
     static_cast<void>(CreateNumber(*levelBadge_, {0.0F, 0.0F, 40.0F, 22.0F}, L"—", 14.0F, 800, theme::BrandDeep,
                                    "SelectedLevel", TextAlignment::Center));
@@ -143,12 +144,12 @@ void MusicSelectView::CreateSongBrowser()
                                 "SearchField");
     searchField_ = &search;
     searchFieldId_ = search.Id();
-    ApplySkinPart(search, screenVisuals_, "SearchField", {1.0F, 1.0F, 1.0F, 0.74F});
+    ApplySkinPart(search, screenVisuals_, skin_, "SearchField", {1.0F, 1.0F, 1.0F, 0.74F});
     auto &searchText = RequireComponent<TextVisualComponent>(search);
     StyleText(searchText, 14.0F, 600, theme::Ink);
     // A magnifier leads the field; the song count sits at its right end.
     auto &magnifier = CreateSprite(search, {12.0F, (layout::SearchField.height - 16.0F) * 0.5F, 16.0F, 16.0F},
-                                   screenVisuals_.RegisterImage(Common(L"Icons.search")), "SearchIcon");
+                                   screenVisuals_.RegisterImage(Common(skin_, L"Icons.search")), "SearchIcon");
     RequireComponent<SpriteVisualComponent>(magnifier).SetTint(theme::Caption);
     searchText.SetContentBounds({36.0F, 0.0F, layout::SearchField.width - 36.0F - 84.0F, layout::SearchField.height});
     searchCountLabel_ = &CreateNumber(search, {layout::SearchField.width - 88.0F, 0.0F, 80.0F, layout::SearchField.height},
@@ -161,7 +162,7 @@ void MusicSelectView::CreateSongBrowser()
     sortSelector_ = &sort;
     sortSelectorId_ = sort.Id();
     sort.SetZIndex(10);
-    ApplySkinPart(sort, screenVisuals_, "SortSelector", {1.0F, 1.0F, 1.0F, 0.74F});
+    ApplySkinPart(sort, screenVisuals_, skin_, "SortSelector", {1.0F, 1.0F, 1.0F, 0.74F});
     auto &sortBehavior = RequireDropdown(sort);
     sortBehavior.SetSelectedIndex(static_cast<std::size_t>(selection_.sortMode_));
     sortBehavior.SetValueStyle(13.0F, 600, theme::Ink);
@@ -184,12 +185,12 @@ void MusicSelectView::CreateFooter()
 {
     const auto &text = MusicSelect(texts_);
     footerBar_ = &CreatePanel(*board_, {}, "FooterBar");
-    ApplySkinPart(*footerBar_, screenVisuals_, "BottomBar", {0.941F, 0.973F, 1.0F, 0.96F});
+    ApplySkinPart(*footerBar_, screenVisuals_, skin_, "BottomBar", {0.941F, 0.973F, 1.0F, 0.96F});
 
     const auto cell = [this](const std::string &name, const std::string_view key) -> Visual2DNode &
     {
         auto &button = CreateButton(*board_, {}, L"", name);
-        ApplySkinPart(button, screenVisuals_, key, {1.0F, 1.0F, 1.0F, 0.0F});
+        ApplySkinPart(button, screenVisuals_, skin_, key, {1.0F, 1.0F, 1.0F, 0.0F});
         return button;
     };
     if (!IsEditorSongSelect())
@@ -200,7 +201,7 @@ void MusicSelectView::CreateFooter()
         auto &selector = CreateDropdown(*board_, {}, std::move(modes), "GameModeSelect");
         modeSelector_ = &selector;
         modeSelectorId_ = selector.Id();
-        ApplySkinPart(selector, screenVisuals_, "ModeSelector", {1.0F, 1.0F, 1.0F, 0.0F});
+        ApplySkinPart(selector, screenVisuals_, skin_, "ModeSelector", {1.0F, 1.0F, 1.0F, 0.0F});
         RequireDropdown(selector).SetValueStyle(16.0F, 900, theme::BrandText);
 
         playOptionsButton_ = &cell("PlayOptions", "PlayOptions");
@@ -219,12 +220,12 @@ void MusicSelectView::CreateFooter()
     optionButtonId_ = optionButton_->Id();
     auto &gear = CreateSprite(*optionButton_,
                               {(layout::Gear.width - 20.0F) * 0.5F, (layout::Gear.height - 20.0F) * 0.5F, 20.0F, 20.0F},
-                              screenVisuals_.RegisterImage(Common(L"Icons.settings")), "OptionIcon");
+                              screenVisuals_.RegisterImage(Common(skin_, L"Icons.settings")), "OptionIcon");
     RequireComponent<SpriteVisualComponent>(gear).SetTint(theme::InkSoft);
 
     backButton_ = &CreateButton(*board_, {}, L"", "Back");
     backButtonId_ = backButton_->Id();
-    ApplySkinPart(*backButton_, screenVisuals_, "Back", theme::BrandDeep);
+    ApplySkinPart(*backButton_, screenVisuals_, skin_, "Back", theme::BrandDeep);
     backLabel_ = &CreateCaption(*backButton_, {}, std::wstring(text.back), 17.0F, 800, PureWhite, "Back.Label",
                                 TextAlignment::Center);
 
@@ -236,14 +237,14 @@ void MusicSelectView::CreateFooter()
         style.normal = style.hovered = style.pressed = theme::Brand;
         style.disabled = theme::Caption;
         SetSkinBaseStyle(*goButton_, style);
-        BindSkinImage(*goButton_, screenVisuals_, "MusicSelect", "Go");
+        BindSkinImage(*goButton_, screenVisuals_, skin_, "MusicSelect", "Go");
     }
     goLabel_ = &CreateCaption(*goButton_, {}, std::wstring(text.go), 30.0F, 900, PureWhite, "Go.Label",
                               TextAlignment::Center);
 
     // Launch failures appear in a bubble right above GO instead of inside the song details.
     goError_ = &CreatePanel(*board_, {}, "GoError");
-    ApplySkinPart(*goError_, screenVisuals_, "GoError", PureWhite);
+    ApplySkinPart(*goError_, screenVisuals_, skin_, "GoError", PureWhite);
     goError_->SetZIndex(20);
     goErrorLabel_ = &CreateCaption(*goError_, {}, L"", 12.0F, 700, theme::Danger, "GoError.Text");
     goError_->SetVisible(false);

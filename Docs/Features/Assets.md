@@ -211,6 +211,9 @@ UTF-8 BOM과 CRLF/LF를 허용합니다. `;`/`#`로 시작하는 전체 줄만 �
 타이틀 `Background`는 화면 전체에 표시하고 메뉴 네 항목은 같은 막대 그림을 씁니다(고른 항목은 `Menu.ButtonSelected`).
 
 `SkinSetSelection`은 INI와 파일 경로를 선택 revision당 한 번 캐시합니다.
+게임 클라이언트(`YOUMUGame`)가 하나를 값 멤버로 소유하고 Scene·화면에 참조로 빌려줍니다(싱글턴이 아님).
+`AssetPaths`의 `InGame`·`Common`·`Result`·`Loading`·`EditorSound`·`ModeHitSound`와 `BindSkinImage`·`BindSkinPart`는 이 선택을 인자로 받습니다.
+옵션 창의 스킨 변경만 그것을 바꿉니다(`Select`).
 프레임마다 파일을 읽거나 탐색하지 않습니다. 살아 있는 로고/곡 선택의 버튼·패널은 노드가
 `SkinVisualComponent`를 소유하며 스킨 변경 시 이미지/기본 디자인을 갱신합니다.
 INI를 편집했다면 재실행하거나 다른 스킨을 선택했다 돌아오면 다시 읽습니다.

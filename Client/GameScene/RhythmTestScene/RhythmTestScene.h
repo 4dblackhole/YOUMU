@@ -1,6 +1,7 @@
 #pragma once
 #include "PhantomCore.h"
 #include "App/OptionSettings.h"
+#include "App/SkinSetSelection.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "Texts/TextCatalog.h"
 #include "Mode/Results/IPlayResult.h"
@@ -11,6 +12,7 @@
 #include "Submodules/LoadingStartWait.h"
 #include <memory>
 
+class ChartLoadWorkers;
 class GameplaySessionController;
 class GameplayPresenter;
 class GameplayPauseMenu;
@@ -18,9 +20,13 @@ class OptionSettings;
 class RhythmTestScene final : public PhantomCore::GameScene
 {
   public:
+    // workers: the game client's chart load workers (they outlive every Scene).
     explicit RhythmTestScene(std::shared_ptr<GameplayLaunchStore> launchRequest,
                              PhantomCore::AudioPlaybackManager &playback,
+                             ChartLoadWorkers &workers,
                              PhantomCore::ScreenVisual2DManager &screenVisuals,
+                             // The game client's skin selection; it outlives every Scene.
+                             const SkinSetSelection &skin,
                              bool debugMode,
                              TextCatalog &texts,
                              std::unique_ptr<IPlayResult> &pendingResult,
@@ -74,6 +80,7 @@ class RhythmTestScene final : public PhantomCore::GameScene
     std::unique_ptr<GameplayPauseMenu> pauseMenu_;
     PhantomCore::ScreenVisual2DManager &visuals_;
     TextCatalog &texts_;
+    const SkinSetSelection &skin_; // The game client's; it outlives this Scene (see the constructor).
     GameplayLaunchRequest launch_;
     AudioVolumes appliedVolumes_;
     PhantomCore::ScreenCanvasHandle loadingCanvas_;

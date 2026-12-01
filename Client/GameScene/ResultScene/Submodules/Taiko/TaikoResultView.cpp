@@ -26,8 +26,8 @@ namespace
 } // namespace
 
 TaikoResultView::TaikoResultView(const TaikoPlayResult &result, ScreenVisual2DManager &visuals,
-                                 const TextCatalog &texts, ResultViewContext context)
-    : result_(result), visuals_(visuals), texts_(texts), context_(std::move(context))
+                                 const TextCatalog &texts, const SkinSetSelection &skin, ResultViewContext context)
+    : result_(result), visuals_(visuals), texts_(texts), skin_(skin), context_(std::move(context))
 {
 }
 TaikoResultView::~TaikoResultView()
@@ -36,8 +36,8 @@ TaikoResultView::~TaikoResultView()
 }
 void TaikoResultView::LoadAssets()
 {
-    const auto skin = [this](const std::wstring_view key) { return visuals_.RegisterImage(Result(key)); };
-    const auto icon = [this](const std::wstring_view key) { return visuals_.RegisterImage(Common(key)); };
+    const auto skin = [this](const std::wstring_view key) { return visuals_.RegisterImage(Result(skin_, key)); };
+    const auto icon = [this](const std::wstring_view key) { return visuals_.RegisterImage(Common(skin_, key)); };
     sky_ = skin(L"Background.Sky");
     leftScrim_ = skin(L"Panels.Left");
     rightScrim_ = skin(L"Panels.Right");
@@ -142,7 +142,7 @@ Visual2DNode &TaikoResultView::Button(Visual2DNode &root, Rect designBounds, std
     sprite.SetStyle(style);
     sprite.SetCornerRadius(0);
     const auto key = button.Name().substr(std::string_view("Result.").size()) + "Button";
-    BindSkinImage(button, visuals_, "Result", key);
+    BindSkinImage(button, visuals_, skin_, "Result", key);
     constexpr float iconSize = 18, gap = 8;
     auto &glyph = CreateSprite(button, {contentLeft, (designBounds.height - iconSize) * 0.5F, iconSize, iconSize}, icon,
                                "Result.ButtonIcon");

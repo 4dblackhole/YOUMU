@@ -4,6 +4,7 @@
 #include "Submodules/SongSelectPurpose.h"
 #include "Texts/TextCatalog.h"
 #include "App/OptionSettings.h"
+#include "App/SkinSetSelection.h"
 #include "Submodules/EditorDocumentLoader.h"
 #include "Submodules/EditorOsuImport.h"
 #include "Submodules/OsuImportPanel.h"
@@ -27,9 +28,12 @@ class MusicSelectScene final : public PhantomCore::GameScene
     explicit MusicSelectScene(PhantomCore::ScreenVisual2DManager &screenVisuals,
                               std::shared_ptr<SongLibrary> library,
                               std::shared_ptr<GameplayLaunchStore> launchRequest,
+                              // The game client's chart load workers (they outlive every Scene).
+                              ChartLoadWorkers &workers,
                               SongSelectPurpose purpose,
                               TextCatalog &texts,
                               OptionSettings &options,
+                              SkinSetSelection &skin,
                               RecordedResultHandler openRecordedResult = {});
 
     ~MusicSelectScene() override;

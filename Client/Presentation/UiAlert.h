@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PhantomCore.h"
+#include "App/SkinSetSelection.h"
 
 #include <array>
 #include <optional>
@@ -42,6 +43,11 @@ class UiAlert final
   public:
     static constexpr float Width = 480;
 
+    // skin: the game client's selection, which outlives every Scene and the alerts its views own.
+    explicit UiAlert(const SkinSetSelection &skin) noexcept : skin_(skin)
+    {
+    }
+
     // visuals may be null (tests); the icon is then left out.
     void Initialize(PhantomCore::Visual2DCanvas &canvas, PhantomCore::ScreenVisual2DManager *visuals);
     void Shutdown() noexcept;
@@ -73,6 +79,7 @@ class UiAlert final
     [[nodiscard]] float TextWidth(PhantomCore::Visual2DNode &node, float estimate) const;
     void Choose(std::size_t index) noexcept;
 
+    const SkinSetSelection &skin_; // The game client's; it outlives the alert (see the constructor).
     PhantomCore::Visual2DCanvas *canvas_{};
     PhantomCore::ScreenVisual2DManager *visuals_{};
     // These and buttons_ hold nodes of the host's Canvas, which owns them; the host calls Shutdown, which

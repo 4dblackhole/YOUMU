@@ -60,8 +60,8 @@ class TaikoEditorMode final : public IEditorMode
     void DrawMetadata(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) override;
     std::vector<EditorSoundChoice> SoundChoices(const TextCatalog &) const override;
     std::wstring_view SoundEffectHelp(const TextCatalog &) const override;
-    std::map<std::string, std::filesystem::path> AudioFiles(const IEditorDocument &,
-                                                            const GameplayLaunchRequest &) const override;
+    std::map<std::string, std::filesystem::path> AudioFiles(const IEditorDocument &, const GameplayLaunchRequest &,
+                                                            const SkinSetSelection &skin) const override;
     std::vector<AudioMarker> AudioMarkers(const IEditorDocument &) const override;
 
   private:
@@ -100,7 +100,7 @@ class TaikoEditorMode final : public IEditorMode
     void Circle(IEditorModeCanvas &, float x, float y, int type, float radius);
     // A long-note tool's button icon: its head at the left and the body running right, as in the lane.
     void LongNoteIcon(IEditorModeCanvas &, PhantomCore::Rect button, int type, float radius);
-    const std::filesystem::path &SkinImage(std::wstring_view);
+    const std::filesystem::path &SkinImage(const SkinSetSelection &skin, std::wstring_view);
     std::uint64_t skinRevision_{};
     std::map<std::wstring, std::filesystem::path, std::less<>> skinImagePaths_;
     static int VisualTool(const PatternNote &);

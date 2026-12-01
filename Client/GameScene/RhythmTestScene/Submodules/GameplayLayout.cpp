@@ -56,8 +56,8 @@ void GameplayPresenter::CreatePresentation()
     }
     ApplyBackgroundBrightness();
 
-    progressView_.Initialize(screenVisuals_, root, *session_, texts_);
-    hpView_.Initialize(screenVisuals_, root);
+    progressView_.Initialize(screenVisuals_, skin_, root, *session_, texts_);
+    hpView_.Initialize(screenVisuals_, skin_, root);
 
     // Accuracy is fixed in the top-right panel, a number without a label.
     accuracyIndicator_ = &CreateLabel(root, {}, std::wstring(EmptyAccuracyText), "Hud.Accuracy");
@@ -85,20 +85,20 @@ void GameplayPresenter::CreatePresentation()
     scrollGearRoot_ = &root.CreateChild("ScrollGear");
     // The cobalt band with its hatch runs from the screen's left edge to the right edge; the input
     // panel and the lane cover all of it except the 4 px border and the strip left of the panel.
-    scrollGearBorder_ = &CreateSprite(*scrollGearRoot_, {}, screenVisuals_.RegisterImage(InGameSkinAssetPath(L"Gear.Band")),
+    scrollGearBorder_ = &CreateSprite(*scrollGearRoot_, {}, screenVisuals_.RegisterImage(InGameSkinAssetPath(skin_, L"Gear.Band")),
                                       "ScrollGear.Border");
 
     CreateLaneVisuals(*scrollGearRoot_);
     inputPresentationRoot_ = &scrollGearRoot_->CreateChild("InputPresentation");
     inputPresentationRoot_->SetZIndex(2);
-    const auto inputPanelImage = screenVisuals_.RegisterImage(InGameSkinAssetPath(L"InputPanel"));
+    const auto inputPanelImage = screenVisuals_.RegisterImage(InGameSkinAssetPath(skin_, L"InputPanel"));
     inputPanelSize_ = ScaledImageSize(screenVisuals_, inputPanelImage);
     inputPanel_ = &CreateSprite(
         *inputPresentationRoot_, {0.0F, 0.0F, inputPanelSize_.width, inputPanelSize_.height},
         inputPanelImage, "Input.Panel");
     inputPanel_->SetZIndex(0);
-    inputView_.Initialize(screenVisuals_, *inputPanel_);
-    statisticsView_.Initialize(screenVisuals_, root, *inputPanel_, texts_);
+    inputView_.Initialize(screenVisuals_, skin_, *inputPanel_);
+    statisticsView_.Initialize(screenVisuals_, skin_, root, *inputPanel_, texts_);
 
     UpdatePresentationLayout();
 }
@@ -122,12 +122,12 @@ void GameplayPresenter::CreateLaneVisuals(Visual2DNode &gearRoot)
 
     CreateLaneSurface();
 
-    const auto beamImage = screenVisuals_.RegisterImage(InGameSkinAssetPath(L"LaneLight"));
+    const auto beamImage = screenVisuals_.RegisterImage(InGameSkinAssetPath(skin_, L"LaneLight"));
     keyBeam_.Initialize(*laneRoot_, beamImage, ScaledImageSize(screenVisuals_, beamImage));
 
     noteView_.Attach(*canvas_, *laneRoot_);
 
-    const auto judgementImage = screenVisuals_.RegisterImage(InGameSkinAssetPath(L"JudgementCircle"));
+    const auto judgementImage = screenVisuals_.RegisterImage(InGameSkinAssetPath(skin_, L"JudgementCircle"));
     const auto judgementSize = ScaledImageSize(screenVisuals_, judgementImage);
     auto &judgementLine = CreateSprite(
         *laneRoot_,
@@ -135,7 +135,7 @@ void GameplayPresenter::CreateLaneVisuals(Visual2DNode &gearRoot)
          judgementSize.width, judgementSize.height},
         judgementImage, "Lane.JudgementCircle");
     judgementLine.SetZIndex(3);
-    highlightView_.Initialize(screenVisuals_, *laneRoot_, judgementLine, judgementImage);
+    highlightView_.Initialize(screenVisuals_, skin_, *laneRoot_, judgementLine, judgementImage);
     JudgeLevel level;
     const auto &lanes = session_->Gear().Lanes();
     if (!lanes.empty() && !lanes.front()->Notes().empty())
@@ -153,7 +153,7 @@ void GameplayPresenter::CreateLaneSurface()
         throw std::logic_error("Lane background requires a Lane root.");
     }
 
-    laneImage_ = screenVisuals_.RegisterImage(InGameSkinAssetPath(L"Lane"));
+    laneImage_ = screenVisuals_.RegisterImage(InGameSkinAssetPath(skin_, L"Lane"));
     const auto tileSize = ScaledImageSize(screenVisuals_, laneImage_);
     laneWidth_ = tileSize.width;
     laneTileLength_ = tileSize.height;

@@ -21,15 +21,15 @@ namespace
     }
 } // namespace
 
-void EditorMetronome::Prepare(const IEditorDocument &document, double endSeconds,
+void EditorMetronome::Prepare(const SkinSetSelection &skin, const IEditorDocument &document, double endSeconds,
                               const std::map<std::string, std::filesystem::path> &files, std::uint64_t filesRevision,
                               const std::vector<AudioMarker> &markers)
 {
     if (filesRevision_ != filesRevision)
     {
         auto prepared = files;
-        prepared[BeatId] = EditorSound(L"MetronomeBeat.wav");
-        prepared[AccentId] = EditorSound(L"MetronomeAccent.wav");
+        prepared[BeatId] = EditorSound(skin, L"MetronomeBeat.wav");
+        prepared[AccentId] = EditorSound(skin, L"MetronomeAccent.wav");
         files_ = std::move(prepared);
         filesRevision_ = filesRevision;
     }

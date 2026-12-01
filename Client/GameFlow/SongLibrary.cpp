@@ -4,8 +4,8 @@
 
 using namespace PhantomCore;
 
-SongLibrary::SongLibrary(AudioPlaybackManager &playback, OptionSettings &options)
-    : options_(options), player_(playback)
+SongLibrary::SongLibrary(AudioPlaybackManager &playback, OptionSettings &options, ChartLoadWorkers &workers)
+    : options_(options), player_(playback), catalogLoader_(workers)
 {
     // Collections sit in the Asset folder to be shared; favorites.json beside Option.ini is the old file.
     selection_.favorites_ = SongFavorites{UserAssetRoot() / L"Collections", options.Path().parent_path() / L"favorites.json"};

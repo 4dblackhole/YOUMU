@@ -364,7 +364,7 @@ namespace
             request.timingProbe = &results_.recorder;
             auto store = std::make_shared<GameplayLaunchStore>();
             store->SetValidated(request, std::move(loaded.session));
-            scene_ = std::make_unique<RhythmTestScene>(store, playback_, visuals_, false, texts_, result_);
+            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, false, texts_, result_);
             scene_->Initialize(services);
             scene_->BeginScene();
         }
@@ -590,6 +590,10 @@ namespace
         Iteration iteration_;
         InputState input_;
         ScreenVisual2DManager visuals_;
+        // The chart load workers the fixture lends, as the game client does; declared before what borrows them.
+        ChartLoadWorkers workers_;
+        // The skin selection the fixture lends, as the game client does; declared before what borrows it.
+        SkinSetSelection skins_;
         AudioPlaybackManager playback_;
         SceneManager scenes_;
         TextCatalog texts_;

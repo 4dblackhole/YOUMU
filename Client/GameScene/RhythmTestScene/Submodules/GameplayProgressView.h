@@ -2,6 +2,7 @@
 
 #include "Common/RhythmTypes.h"
 #include "PhantomCore.h"
+#include "App/SkinSetSelection.h"
 #include "Texts/TextCatalog.h"
 
 #include <optional>
@@ -13,8 +14,8 @@ class PlaySession;
 class GameplayProgressView final
 {
   public:
-    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, PhantomCore::Visual2DNode &parent,
-                    const PlaySession &session, const TextCatalog &texts);
+    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+                    PhantomCore::Visual2DNode &parent, const PlaySession &session, const TextCatalog &texts);
     [[nodiscard]] float Height() const noexcept
     {
         return height_;

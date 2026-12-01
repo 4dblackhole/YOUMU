@@ -2,9 +2,12 @@
 
 #include "PhantomCore.h"
 
+#include "EditorScene/Submodules/EditorAnalysisController.h"
+#include "GameFlow/ChartLoadJob.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "Texts/TextCatalog.h"
 #include "App/OptionSettings.h"
+#include "App/SkinSetSelection.h"
 #include "Diagnostics/LaunchDiagnostics.h"
 #include "Diagnostics/StressDriver.h"
 #include "Mode/Results/IPlayResult.h"
@@ -54,13 +57,23 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     bool showPerformanceOverlay_{};
     bool rhythmDebugMode_{};
     std::string initialSceneId_;
+    // One per process, owned here instead of a singleton: chart, song list and editor document loads. Declared
+    // before everything that borrows it (song libraries, the stress driver); the Scenes that borrow it are
+    // destroyed in Shutdown, before any member.
+    ChartLoadWorkers chartLoads_;
+    // One per process for the editor's audio analysis, lent to each editor Scene.
+    AudioAnalysisWorker editorAnalysis_;
+    // One per process, owned here instead of a singleton: the selected skin set. Lent to the Scenes and views
+    // created here, which are destroyed in Shutdown before any member; the options panel changes it.
+    SkinSetSelection skins_;
     std::shared_ptr<GameplayLaunchStore> launchRequest_;
-    std::shared_ptr<SongLibrary> songLibrary_;
     std::unique_ptr<IPlayResult> pendingResult_;
     // The pending result came from a record (song select), so the result screen does not save it.
     bool pendingResultRecorded_{};
     TextCatalog texts_;
     OptionSettings optionSettings_;
+    // Borrows optionSettings_, so it is declared after it.
+    std::shared_ptr<SongLibrary> songLibrary_;
     PerformanceBand performanceBand_;
     PhantomCore::IRenderRateControl *renderRateControl_{}; // Engine-owned.
     VolumeOverlay volumeOverlay_;

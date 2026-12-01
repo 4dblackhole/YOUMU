@@ -17,8 +17,9 @@ using namespace editor_ui;
 namespace layout = editor_layout;
 namespace theme = ui_colors::theme;
 
-EditorView::EditorView(ScreenVisual2DManager &manager, EditorWorkspace &state, TextCatalog &texts)
-    : visuals(manager), state_(state), texts_(texts)
+EditorView::EditorView(ScreenVisual2DManager &manager, EditorWorkspace &state, TextCatalog &texts,
+                       const SkinSetSelection &skin)
+    : visuals(manager), state_(state), texts_(texts), skin_(skin), alert_(skin)
 {
     tabs_[static_cast<std::size_t>(EditorTab::Compose)] = std::make_unique<EditorComposeTab>(*this, state, texts);
     tabs_[static_cast<std::size_t>(EditorTab::Audio)] = std::make_unique<EditorAudioTab>(*this, state, texts, manager);
@@ -178,7 +179,7 @@ void EditorView::ContainedImage(Rect r, const std::filesystem::path &image, Colo
 
 void EditorView::Icon(Rect r, std::wstring_view name, Color tint)
 {
-    Image(r, Common(L"Icons." + std::wstring(name)), tint);
+    Image(r, Common(skin_, L"Icons." + std::wstring(name)), tint);
 }
 
 void EditorView::Text(Rect r, std::wstring text, float size, Color color)

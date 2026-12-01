@@ -137,11 +137,11 @@ std::wstring TaikoEditorMode::LongNoteCaption(const IEditorDocument &document, c
     return name + L" | " + (count ? std::to_wstring(*count) : L"?") + L" " + std::wstring(text.hits);
 }
 
-const std::filesystem::path &TaikoEditorMode::SkinImage(std::wstring_view file)
+const std::filesystem::path &TaikoEditorMode::SkinImage(const SkinSetSelection &skin, std::wstring_view file)
 {
     // Path resolution can probe external skin files. Do it once per selected
     // skin revision; the common renderer continues to own/caches image handles.
-    const auto revision = SkinSetSelection::Instance().Revision();
+    const auto revision = skin.Revision();
     if (skinRevision_ != revision)
     {
         skinImagePaths_.clear();
@@ -150,7 +150,7 @@ const std::filesystem::path &TaikoEditorMode::SkinImage(std::wstring_view file)
     const auto cached = skinImagePaths_.find(file);
     if (cached != skinImagePaths_.end())
         return cached->second;
-    return skinImagePaths_.emplace(std::wstring(file), InGame(file)).first->second;
+    return skinImagePaths_.emplace(std::wstring(file), InGame(skin, file)).first->second;
 }
 
 void TaikoEditorMode::Circle(IEditorModeCanvas &canvas, float x, float y, int type, float radius)
@@ -167,9 +167,9 @@ void TaikoEditorMode::Circle(IEditorModeCanvas &canvas, float x, float y, int ty
     // Balloon/DengDeng art is the plate as its top square with the knot or handle below (128 x 160).
     const float height = custom ? radius * 2.5F : radius * 2;
     const Rect bounds{x - radius, y - radius, radius * 2, height};
-    canvas.Image(bounds, SkinImage(file), custom ? White : color);
+    canvas.Image(bounds, SkinImage(canvas.Skin(), file), custom ? White : color);
     if (!custom)
-        canvas.Image(bounds, SkinImage(big ? L"bigcircleoverlay" : L"noteoverlay"), White);
+        canvas.Image(bounds, SkinImage(canvas.Skin(), big ? L"bigcircleoverlay" : L"noteoverlay"), White);
 }
 
 void TaikoEditorMode::LongNoteIcon(IEditorModeCanvas &canvas, Rect button, int type, float radius)
