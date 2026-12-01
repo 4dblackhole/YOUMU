@@ -101,14 +101,15 @@ void TimingChannel::DrawPanel(Rect body)
             std::pair{PositionCell(t.position), positionWidth}, std::pair{type, typeWidth},
             std::pair{value, body.width - positionWidth - typeWidth}};
         DrawListRow({body.x, y, body.width, RowHeight}, cells, state_.IsListRowSelected(i), state_.ListAnchor() == i,
-                    [this, t, i] {
-                        state_.SelectListRow(i, view_.ToggleSelection(), view_.RangeSelection());
-                        auto &edited = state_.timingForm;
+                    [t, i](const EditorActionContext &context) {
+                        auto &state = context.state;
+                        state.SelectListRow(i, context.view.ToggleSelection(), context.view.RangeSelection());
+                        auto &edited = state.timingForm;
                         edited.measure = std::to_string(t.position.measure + 1);
                         edited.fraction = Fraction(t.position.fraction);
                         edited.kind = TimingKindOf(t.type);
                         TimingKind(edited.kind).Load(edited, t);
-                        state_.RequestRebuild();
+                        state.RequestRebuild();
                     },
                     removes ? theme::Danger : theme::Ink);
         y += RowHeight;
@@ -119,22 +120,22 @@ void TimingChannel::DrawPanel(Rect body)
     float formTop = body.y + 26 + RowHeight * static_cast<float>(visibleRows) + 12;
     const std::array<std::wstring, 3> kinds{std::wstring(texts_.Get("Editor.bpm")), std::wstring(text.measureType),
                                             std::wstring(text.delayType)};
-    Segmented({body.x, formTop, body.width, 30}, kinds, static_cast<std::size_t>(form.kind), [this](std::size_t i) {
-        state_.timingForm.kind = static_cast<EditorTimingKind>(i);
-        state_.RequestRebuild();
+    Segmented({body.x, formTop, body.width, 30}, kinds, static_cast<std::size_t>(form.kind), [](const EditorActionContext &context, std::size_t i) {
+        context.state.timingForm.kind = static_cast<EditorTimingKind>(i);
+        context.state.RequestRebuild();
     });
     formTop += 36 + 18;
     const float half = (body.width - 8) * .5F;
     // Measure and beat leave room for the current-position button at the row's end.
     const float position = (body.width - 8 - 8 - PositionButtonWidth) * .5F;
-    Field({body.x, formTop, position, 32}, text.startMeasure.data(), form.measure);
+    Field({body.x, formTop, position, 32}, text.startMeasure, form.measure);
     const bool lengthOnly = !kind.HasBeat();
     if (!lengthOnly)
-        Field({body.x + position + 8, formTop, position, 32}, text.changePosition.data(), form.fraction);
+        Field({body.x + position + 8, formTop, position, 32}, text.changePosition, form.fraction);
     CursorPositionButton({body.x + (position + 8) * (lengthOnly ? 1.0F : 2.0F), formTop, PositionButtonWidth, 32},
                          form.measure, lengthOnly ? nullptr : &form.fraction);
     formTop += 54;
-    Field({body.x, formTop, half, 32}, kind.ValueCaption(texts_, text).data(), kind.Value(form));
+    Field({body.x, formTop, half, 32}, kind.ValueCaption(texts_, text), kind.Value(form));
     if (cut)
     {
         // The field may hold a half-typed value such as "-"; it then reads as no cut.
@@ -144,6 +145,6 @@ void TimingChannel::DrawPanel(Rect body)
         Text({body.x + 20, formTop + 40, body.width - 20, 34},
              WrapCaption(texts_.Format("Editor.delayCutFormat", removed), 12, body.width - 20), 12, theme::Danger);
     }
-    DrawPanelActions(body, selected, [this] { state_.DeleteSelection(); }, [this] { state_.AddTiming(); },
-                     [this] { state_.ApplyTimingRow(); });
+    DrawPanelActions(body, selected, [](const EditorActionContext &context) { context.state.DeleteSelection(); },
+                     [](const EditorActionContext &context) { context.state.AddTiming(); }, [](const EditorActionContext &context) { context.state.ApplyTimingRow(); });
 }

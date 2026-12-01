@@ -8,6 +8,7 @@
 #include "Tabs/EditorMetadataTab.h"
 #include <algorithm>
 #include <format>
+#include <iterator>
 #include <cwctype>
 #include <sstream>
 using namespace PhantomCore;
@@ -73,6 +74,7 @@ void EditorView::Shutdown() noexcept
     alert_.Shutdown();
     menuBar_.Shutdown();
     fields_.Shutdown();
+    textContents_.Clear();
     fieldRects_.clear();
     for (auto &tab : tabs_)
         tab->Shutdown();
@@ -185,10 +187,13 @@ void EditorView::Text(Rect r, std::wstring text, float size, Color color)
     p.type = DrawPacketType::Text;
     p.bounds = ToNode(r);
     p.color = color;
-    auto font = ui_fonts::Text(text);
-    p.text = std::make_shared<TextContent>(
-        TextContent{std::move(text), std::move(font), size, TextAlignment::Leading, {}, 600});
+    p.text = textContents_.Get(text, {size, TextAlignment::Leading, 600, false});
     visual->AddPacket(std::move(p));
+}
+
+TextContentHandle EditorView::SharedText(std::wstring_view text, const EditorTextStyle &style)
+{
+    return textContents_.Get(text, {style.size, style.alignment, style.weight, style.number});
 }
 
 void EditorView::Label(Rect r, std::wstring text, EditorTextStyle style)
@@ -199,18 +204,7 @@ void EditorView::Label(Rect r, std::wstring text, EditorTextStyle style)
     p.type = DrawPacketType::Text;
     p.bounds = ToNode({r.x, r.y + (r.height - line) * .5F, r.width, line});
     p.color = style.color;
-    TextFont font;
-    std::uint16_t weight = style.weight;
-    if (style.number)
-    {
-        auto face = ui_fonts::Number(style.weight);
-        font = std::move(face.font);
-        weight = face.weight;
-    }
-    else
-        font = ui_fonts::Text(text);
-    p.text = std::make_shared<TextContent>(
-        TextContent{std::move(text), std::move(font), style.size, style.alignment, {}, weight});
+    p.text = SharedText(text, style);
     visual->AddPacket(std::move(p));
 }
 
@@ -232,12 +226,36 @@ EditorTextSet EditorView::Texts() const noexcept
     return Editor(texts_);
 }
 
-void EditorView::Control(Rect r, std::function<void()> action)
+void EditorView::Control(Rect r, EditorAction action)
 {
     controls.push_back({r, std::move(action)});
 }
 
+void EditorView::Button(Rect r, std::wstring text, EditorAction action, bool selected)
+{
+    DrawButton(r, std::move(text), selected);
+    Control(r, std::move(action));
+}
+
 void EditorView::Button(Rect r, std::wstring text, std::function<void()> action, bool selected)
+{
+    DrawButton(r, std::move(text), selected);
+    Region(r, std::move(action));
+}
+
+void EditorView::Region(Rect r, std::function<void()> action)
+{
+    Control(r, [action = std::move(action)](const EditorActionContext &) { action(); });
+}
+
+void EditorView::TextField(Rect r, std::wstring label, std::wstring text, FieldCommit commit, bool number)
+{
+    InputField(r, std::move(label), std::move(text),
+               [commit = std::move(commit)](const EditorActionContext &, const std::string &typed) { return commit(typed); },
+               number);
+}
+
+void EditorView::DrawButton(Rect r, std::wstring text, bool selected)
 {
     // Modes use this for their own buttons: flat, cobalt when selected.
     Box(r, selected ? ui_colors::theme::Brand : White);
@@ -254,15 +272,14 @@ void EditorView::Button(Rect r, std::wstring text, std::function<void()> action,
         --size;
     Label({r.x + 4, r.y, r.width - 8, r.height}, std::move(text),
           {size, selected ? White : ui_colors::theme::BrandText, TextAlignment::Center, 700});
-    Control(r, std::move(action));
 }
 
-void EditorView::FlatButton(Rect r, std::wstring text, std::function<void()> action, bool primary)
+void EditorView::FlatButton(Rect r, std::wstring text, EditorAction action, bool primary)
 {
     Button(r, std::move(text), std::move(action), primary);
 }
 
-void EditorView::DrawSwitch(Rect row, std::wstring caption, bool on, std::function<void()> toggle)
+void EditorView::DrawSwitch(Rect row, std::wstring caption, bool on, EditorAction toggle)
 {
     Label({row.x, row.y, row.width - 56, row.height}, std::move(caption), {14, theme::Ink, TextAlignment::Leading, 600});
     const Rect track{row.x + row.width - 44, row.y + (row.height - 24) * .5F, 44, 24};
@@ -271,13 +288,16 @@ void EditorView::DrawSwitch(Rect row, std::wstring caption, bool on, std::functi
     Control(row, std::move(toggle));
 }
 
-void EditorView::Field(Rect r, const wchar_t *label, std::string &value)
+void EditorView::Field(Rect r, std::wstring_view label, std::string &value)
 {
-    InputField(r, label, Wide(value), [this, &value](const std::string &typed) -> std::optional<std::string> {
-        value = typed;
-        state_.RequestRebuild();
-        return std::nullopt;
-    }, true);
+    // The value is a draft in the workspace's forms, which outlive the field's commit.
+    InputField(r, std::wstring(label), Wide(value),
+               [&value](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
+                   value = typed;
+                   context.state.RequestRebuild();
+                   return std::nullopt;
+               },
+               true);
 }
 
 TextInputBounds EditorView::ScreenBounds(Rect r) const noexcept
@@ -305,24 +325,25 @@ void EditorView::InputField(Rect r, std::wstring label, std::wstring text, Edito
         // The native editor sits inside the underline, inset from the box.
         const Rect inner{r.x + 6, r.y + 4, r.width - 12, r.height - 8};
         const auto font = static_cast<std::uint32_t>(std::max(1.0F, std::round(15 * PixelScale())));
-        fields_.Declare(std::format("{}@{:.0f},{:.0f}", Utf8(label), r.x, r.y), ScreenBounds(inner), font, text,
-                        std::move(commit), number, std::move(typing));
+        fieldKey_.clear();
+        std::format_to(std::back_inserter(fieldKey_), "{}@{:.0f},{:.0f}", Utf8(label), r.x, r.y);
+        fields_.Declare(fieldKey_, ScreenBounds(inner), font, text, std::move(commit), number, std::move(typing));
         fieldRects_.push_back(r);
         return;
     }
     Label({r.x + 8, r.y, r.width - 16, r.height}, text, {15, ui_colors::theme::Ink, TextAlignment::Leading, 600, number});
     if (fieldsCovered_)
         return;
-    Control(r, [this, label, text, commit] {
-        if (auto edited = EditText(label, Utf8(text), Texts()))
+    Control(r, [label, text, commit](const EditorActionContext &context) {
+        if (auto edited = EditText(label, Utf8(text), context.view.Texts()))
         {
             // A click's action is the last step of its Update, so a rejection is shown as Update shows a throw.
-            if (auto rejected = commit(*edited))
+            if (auto rejected = commit(context, *edited))
             {
-                state_.SetStatus(std::move(*rejected));
+                context.state.SetStatus(std::move(*rejected));
                 return;
             }
-            state_.RequestRebuild();
+            context.state.RequestRebuild();
         }
     });
 }
@@ -364,6 +385,7 @@ void EditorView::EndBuild()
     DrawLetterbox();
     fields_.End();
     visual->Finish();
+    textContents_.EndBuild();
     textRevision_ = texts_.Revision();
     state_.FinishBuild();
 }
