@@ -3,6 +3,7 @@
 #include "EditorLayout.h"
 #include "EditorMenuBar.h"
 #include "EditorSupport.h"
+#include "EditorTextCache.h"
 #include "EditorTextFields.h"
 #include "EditorVisual.h"
 #include "EditorWorkspace.h"
@@ -57,6 +58,8 @@ class EditorView final : public IEditorModeCanvas
     [[nodiscard]] PhantomCore::Rect PanelBody() const noexcept;
     void PlaceNode(PhantomCore::Visual2DNode &, PhantomCore::Rect) const;
     void Label(PhantomCore::Rect, std::wstring, EditorTextStyle = {});
+    // The content Label draws for the text and style, for a packet the caller adds to its own visual in this build.
+    [[nodiscard]] PhantomCore::TextContentHandle SharedText(std::wstring_view text, const EditorTextStyle &style);
     void Icon(PhantomCore::Rect, std::wstring_view name, PhantomCore::Color);
     // A block whose left (positive) or right (negative) edge leans by the slant towards the bottom.
     void Slanted(PhantomCore::Rect, float leftLean, float rightLean, PhantomCore::Color);
@@ -182,6 +185,10 @@ class EditorView final : public IEditorModeCanvas
     AlertPurpose alertPurpose_{};
     EditorMenuBar menuBar_;
     EditorTextFields fields_;
+    // Text contents of the last build, reused by the next one while their text and style stay the same.
+    EditorTextCache textContents_;
+    // Storage reused by every field declaration for its key.
+    std::string fieldKey_;
     // Rectangles of this build's fields: a click elsewhere ends typing.
     std::vector<PhantomCore::Rect> fieldRects_;
     EditorVisual *visual{};

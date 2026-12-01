@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 
 // Inline single-line editors for the chart editor's fields. The view declares each
 // visible field while it builds; one native Windows editor per field is placed over
@@ -23,7 +24,7 @@ class EditorTextFields final
     void Begin() noexcept;
     // `screen` is in window pixels; `text` is the document's current value. `typing`, when given,
     // receives the text after every change, before the commit.
-    void Declare(const std::string &key, PhantomCore::TextInputBounds screen, std::uint32_t fontPixels,
+    void Declare(std::string_view key, PhantomCore::TextInputBounds screen, std::uint32_t fontPixels,
                  const std::wstring &text, Commit commit, bool number, Typing typing = {});
     void End() noexcept;
     // Polls the editors; a rejected commit leaves the field's text for correction.
