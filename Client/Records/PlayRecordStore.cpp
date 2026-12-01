@@ -304,13 +304,6 @@ PlayRecord PlayRecord::From(const IPlayResult &result)
     r.detail = result.SaveDetail();
     return r;
 }
-std::unique_ptr<IPlayResult> PlayRecord::LoadResult(std::string patternName) const
-{
-    auto result = LoadKeptResult(std::move(patternName));
-    if (!result)
-        throw std::runtime_error("This record keeps no result detail.");
-    return result;
-}
 std::unique_ptr<IPlayResult> PlayRecord::LoadKeptResult(std::string patternName) const
 {
     if (detail.empty())
