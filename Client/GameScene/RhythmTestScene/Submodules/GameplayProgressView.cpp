@@ -32,18 +32,16 @@ namespace
 
 void GameplayProgressView::CacheLastNoteTime(const PlaySession &session)
 {
-    endTime_ = {};
-    hasNotes_ = false;
+    endTime_.reset();
     // Use surviving playable notes, not authored measure count, expiry windows
     // or processing state. A long note may end after the latest normal head.
     for (const auto &lane : session.Gear().Lanes())
         for (const auto &note : lane->Notes())
         {
-            endTime_ = hasNotes_ ? std::max(endTime_, note->Timing()) : note->Timing();
-            hasNotes_ = true;
+            endTime_ = endTime_ ? std::max(*endTime_, note->Timing()) : note->Timing();
             const auto *presentation = session.FindNotePresentation(note->Id());
             if (presentation && presentation->hasEndTime)
-                endTime_ = std::max(endTime_, presentation->endTime);
+                endTime_ = std::max(*endTime_, presentation->endTime);
         }
 }
 
@@ -54,7 +52,7 @@ void GameplayProgressView::Initialize(ScreenVisual2DManager &visuals,
                                       const PlaySession &session)
 {
     CacheLastNoteTime(session);
-    displayedSeconds_ = -1;
+    displayedSeconds_.reset();
     fraction_ = 0;
     const auto image = [&visuals, &skin](const wchar_t *name)
     { return visuals.RegisterImage(InGame(skin, std::wstring{L"Progress."} + name)); };
@@ -83,7 +81,7 @@ void GameplayProgressView::Initialize(ScreenVisual2DManager &visuals,
 
 void GameplayProgressView::CreateTimeLabels(const UiFonts &fonts)
 {
-    const auto total = FormatSeconds(std::max(endTime_.count(), std::int64_t{}) / 1'000'000);
+    const auto total = FormatSeconds(std::max(endTime_.value_or(RhythmTime{}).count(), std::int64_t{}) / 1'000'000);
     labelWidth_ = std::max(40.0F, static_cast<float>(total.size()) * 7.0F);
     currentLabel_ = &CreateLabel(*root_, {}, L"", "Progress.CurrentTime");
     totalLabel_ = &CreateLabel(*root_, {}, total, "Progress.TotalTime");
@@ -139,12 +137,12 @@ void GameplayProgressView::Update(const RhythmTime time)
 {
     if (!root_)
         return;
-    const auto elapsed =
-        std::clamp(time, RhythmTime{}, std::max(endTime_, RhythmTime{}));
-    if (endTime_.count() > 0)
-        fraction_ = static_cast<float>(static_cast<double>(elapsed.count()) / static_cast<double>(endTime_.count()));
+    const auto end = endTime_.value_or(RhythmTime{});
+    const auto elapsed = std::clamp(time, RhythmTime{}, std::max(end, RhythmTime{}));
+    if (end.count() > 0)
+        fraction_ = static_cast<float>(static_cast<double>(elapsed.count()) / static_cast<double>(end.count()));
     else
-        fraction_ = hasNotes_ && time >= endTime_ ? 1.0F : 0.0F;
+        fraction_ = endTime_ && time >= end ? 1.0F : 0.0F;
     UpdateFillLayout();
     const auto seconds = elapsed.count() / 1'000'000;
     if (seconds != displayedSeconds_)
@@ -157,9 +155,8 @@ void GameplayProgressView::Update(const RhythmTime time)
 void GameplayProgressView::Shutdown() noexcept
 {
     root_ = track_ = fill_ = marker_ = currentLabel_ = totalLabel_ = nullptr;
-    endTime_ = {};
-    displayedSeconds_ = -1;
+    endTime_.reset();
+    displayedSeconds_.reset();
     height_ = trackHeight_ = labelWidth_ = fraction_ = 0;
     markerSize_ = {};
-    hasNotes_ = false;
 }

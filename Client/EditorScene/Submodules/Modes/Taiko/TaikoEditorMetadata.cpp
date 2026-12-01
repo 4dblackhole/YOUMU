@@ -54,7 +54,29 @@ namespace
         }
         return result;
     }
-    using Apply = std::function<void(PatternDocument &, const std::string &)>;
+    // Writes the typed text into the draft pattern, or returns why the text is rejected.
+    using Apply = std::function<std::optional<std::string>(PatternDocument &, const std::string &)>;
+    // A field that takes its text as typed.
+    template <class Set> Apply TextValue(Set set)
+    {
+        return [set](PatternDocument &d, const std::string &value) -> std::optional<std::string>
+        {
+            set(d, value);
+            return std::nullopt;
+        };
+    }
+    // A number field: a typo is rejected with the words Number throws for it.
+    template <class Set> Apply NumberValue(Set set)
+    {
+        return [set](PatternDocument &d, const std::string &value) -> std::optional<std::string>
+        {
+            const auto number = ParseNumber(value);
+            if (const auto *rejected = std::get_if<std::string>(&number))
+                return *rejected;
+            set(d, std::get<double>(number));
+            return std::nullopt;
+        };
+    }
 } // namespace
 
 void TaikoEditorMode::DrawMetadata(IEditorModeCanvas &canvas, IEditorContext &state,
@@ -82,12 +104,14 @@ void TaikoEditorMode::DrawMetadata(IEditorModeCanvas &canvas, IEditorContext &st
     const auto field = [&state, &canvas](PhantomCore::Rect r, std::wstring title, std::string value, Apply apply,
                                          bool number = false) {
         canvas.TextField({r.x, r.y + 20, r.width, 32}, std::move(title), Wide(value),
-                         [&state, apply](const std::string &typed)
+                         [&state, apply](const std::string &typed) -> std::optional<std::string>
                          {
                              auto p = state.Document().Pattern();
-                             apply(p, typed);
+                             if (auto rejected = apply(p, typed))
+                                 return rejected;
                              state.Replace(p, state.Document().Effects());
                              state.RequestRebuild();
+                             return std::nullopt;
                          },
                          number);
     };
@@ -97,12 +121,13 @@ void TaikoEditorMode::DrawMetadata(IEditorModeCanvas &canvas, IEditorContext &st
     // Each block starts with its romanized line, as in the file. An empty one is fine: the
     // romanized display then uses the text below it when that is already in Roman letters.
     field({x0, y, w0, 52}, std::wstring(catalog.Get("Editor.romanizedName")), p.romanizedName,
-          [](auto &d, const auto &value) { d.romanizedName = value; });
+          TextValue([](auto &d, const auto &value) { d.romanizedName = value; }));
     y += 62;
-    field({x0, y, w0, 52}, std::wstring(text.patternName), p.name, [](auto &d, const auto &value) { d.name = value; });
+    field({x0, y, w0, 52}, std::wstring(text.patternName), p.name,
+          TextValue([](auto &d, const auto &value) { d.name = value; }));
     y += 62;
     field({x0, y, w0, 52}, std::wstring(catalog.Get("Editor.romanizedMakers")), p.romanizedMaker,
-          [](auto &d, const auto &value) { d.romanizedMaker = value; });
+          TextValue([](auto &d, const auto &value) { d.romanizedMaker = value; }));
     y += 62;
     // Chart by: one row per creator; the first (★) is the one shown in song select and results.
     auto makers = p.makers;
@@ -114,7 +139,7 @@ void TaikoEditorMode::DrawMetadata(IEditorModeCanvas &canvas, IEditorContext &st
         const float rowY = y + 20 + 38 * static_cast<float>(i);
         // Only the first row carries the caption.
         canvas.TextField({x0, rowY, w0 - 38, 32}, i == 0 ? std::wstring(text.makers) : std::wstring{}, Wide(makers[i]),
-                         [this, &state, i](const std::string &typed)
+                         [this, &state, i](const std::string &typed) -> std::optional<std::string>
                          {
                              addingMaker_ = false;
                              auto d = state.Document().Pattern();
@@ -124,6 +149,7 @@ void TaikoEditorMode::DrawMetadata(IEditorModeCanvas &canvas, IEditorContext &st
                              std::erase_if(d.makers, [](const std::string &maker) { return maker.empty(); });
                              state.Replace(d, state.Document().Effects());
                              state.RequestRebuild();
+                             return std::nullopt;
                          });
         if (i == 0)
             canvas.Text({x0 + w0 - 28, rowY + 6, 20, 20}, L"★", 15, ui_colors::theme::Sun);
@@ -142,17 +168,18 @@ void TaikoEditorMode::DrawMetadata(IEditorModeCanvas &canvas, IEditorContext &st
         state.RequestRebuild();
     });
     y += 38;
-    field({x0, y, w0, 52}, std::wstring(text.tags), JoinTags(p.tags), [](auto &d, const auto &value) { d.tags = SplitTags(value); });
+    field({x0, y, w0, 52}, std::wstring(text.tags), JoinTags(p.tags),
+          TextValue([](auto &d, const auto &value) { d.tags = SplitTags(value); }));
     y += 62;
     field({x0, y, half0, 52}, std::wstring(catalog.Get("Editor.accuracyDifficulty")), p.judgementLevel.Format(),
-          [](auto &d, const auto &value) { d.judgementLevel = ParseJudgeLevel(value); }, true);
+          NumberValue([](auto &d, double value) { d.judgementLevel = JudgeLevel{value}; }), true);
     field({x0 + half0 + 10, y, half0, 52}, std::wstring(catalog.Get("Editor.hp")), p.hpLevel.Format(),
-          [](auto &d, const auto &value) { d.hpLevel = HpLevel{Number(value)}; }, true);
+          NumberValue([](auto &d, double value) { d.hpLevel = HpLevel{value}; }), true);
     y += 62;
     field({x0, y, half0, 52}, std::wstring(text.baseBpm), std::format("{:g}", p.baseBpm),
-          [](auto &d, const auto &value) { d.baseBpm = Number(value); }, true);
+          NumberValue([](auto &d, double value) { d.baseBpm = value; }), true);
     field({x0 + half0 + 10, y, half0, 52}, std::wstring(text.offsetMilliseconds), std::format("{:g}", p.patternOffsetMilliseconds),
-          [](auto &d, const auto &value) { d.patternOffsetMilliseconds = Number(value); }, true);
+          NumberValue([](auto &d, double value) { d.patternOffsetMilliseconds = value; }), true);
 
     const float x1 = lefts[1], w1 = widths[1];
     y = top + 36;
@@ -177,14 +204,14 @@ void TaikoEditorMode::DrawMetadata(IEditorModeCanvas &canvas, IEditorContext &st
         canvas.ContainedImage(thumbnail, preview, {1, 1, 1, 1});
     const float bgLeft = x1 + 140, bgWidth = w1 - 140;
     field({bgLeft, y, bgWidth, 52}, std::wstring(catalog.Get("Editor.backgroundFile")), Utf8(p.backgroundFile.wstring()),
-          [](auto &d, const auto &value) { d.backgroundFile = std::filesystem::path(Wide(value)); });
+          TextValue([](auto &d, const auto &value) { d.backgroundFile = std::filesystem::path(Wide(value)); }));
     y += 62;
     // BG offset: x and y in 1280x720 logical units.
     const float halfBg = (bgWidth - 10) * .5F;
     field({bgLeft, y, halfBg, 52}, L"x", std::format("{:g}", p.backgroundOffsetX),
-          [](auto &d, const auto &value) { d.backgroundOffsetX = Number(value); }, true);
+          NumberValue([](auto &d, double value) { d.backgroundOffsetX = value; }), true);
     field({bgLeft + halfBg + 10, y, halfBg, 52}, L"y", std::format("{:g}", p.backgroundOffsetY),
-          [](auto &d, const auto &value) { d.backgroundOffsetY = Number(value); }, true);
+          NumberValue([](auto &d, double value) { d.backgroundOffsetY = value; }), true);
 
     const float x2 = lefts[2], w2 = widths[2];
     y = top + 36;

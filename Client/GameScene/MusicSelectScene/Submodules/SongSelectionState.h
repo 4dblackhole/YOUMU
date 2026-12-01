@@ -5,6 +5,7 @@
 #include "SongFavorites.h"
 #include "Mode/PlayOptions.h"
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -21,10 +22,15 @@ class SongSelectionState final
 
     enum class LaunchErrorKind : std::uint8_t
     {
-        None,
         Catalog,
         UnsupportedMode,
         Pattern,
+    };
+    // Why the last start failed, shown in the song panel.
+    struct LaunchError
+    {
+        LaunchErrorKind kind{};
+        std::string detail; // UTF-8; empty when the failure gave no text.
     };
 
     PlayOptions playOptions_;
@@ -42,8 +48,7 @@ class SongSelectionState final
     SongFilter filter_;
     SongFavorites favorites_;
     std::uint64_t favoriteFolder_{}; // Zero selects All.
-    LaunchErrorKind launchErrorKind_{LaunchErrorKind::None};
-    std::string launchErrorDetail_;
+    std::optional<LaunchError> launchError_; // Empty while nothing failed.
 
     void RebuildVisibleSongs();
     void MergeCatalogProgress(std::vector<SongCatalogEntry> entries);
@@ -52,11 +57,18 @@ class SongSelectionState final
     void MoveDifficultyFocus(const int delta);
     void SelectVisibleSong(const std::size_t visiblePosition);
     void SelectPattern(std::size_t index);
+    // Keeps the focus inside the visible songs and the selected chart inside the focused song's charts.
+    void ClampSelection() noexcept;
     void SetLaunchError(LaunchErrorKind kind, std::string detail);
     void ClearLaunchError() noexcept;
     [[nodiscard]] std::vector<std::size_t> VisiblePatternIndices(std::size_t catalogIndex) const;
     [[nodiscard]] std::size_t VisiblePatternCount(std::size_t catalogIndex) const noexcept;
   private:
+    // The three steps of RebuildVisibleSongs.
+    void FilterVisibleSongs();
+    void SortVisibleSongs();
+    // Focuses the song that had the focus if it is still listed, and keeps its chart when that is still shown.
+    void RestoreFocus(std::optional<std::size_t> previousCatalogIndex, std::size_t previousPatternIndex);
     using SelectionPaths = std::pair<std::filesystem::path, std::filesystem::path>;
     [[nodiscard]] SelectionPaths CurrentSelectionPaths() const;
     void RestoreSelection(const SelectionPaths& paths);

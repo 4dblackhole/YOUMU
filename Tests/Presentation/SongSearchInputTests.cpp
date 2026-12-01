@@ -227,7 +227,7 @@ namespace
             setText(fields[0], L"200");
             setText(fields[1], L"100");
             click("SongFilter.Apply");
-            Check(overlay->IsVisible() && state_.filter_.minimumNotes == 100,
+            Check(overlay->IsVisible() && state_.filter_.notes.minimum == 100,
                   "Invalid reversed bounds keep the panel open and preserve committed conditions.");
             click("SongFilter.Reset");
             click("SongFilter.Apply");

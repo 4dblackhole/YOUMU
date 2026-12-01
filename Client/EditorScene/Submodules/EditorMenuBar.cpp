@@ -225,11 +225,12 @@ bool EditorMenuBar::UpdateKeyboard(const EditorMenuInput &input, EditorMenuInput
     else if (input.selectStep != 0)
     {
         const auto count = static_cast<int>(Items(open_ == Menu::Edit).size());
-        selected_ = (std::max(0, selected_) + input.selectStep + count) % count;
+        const auto current = static_cast<int>(selected_.value_or(0));
+        selected_ = static_cast<std::size_t>((current + input.selectStep + count) % count);
     }
     else if (input.accept)
     {
-        result.action = Items(open_ == Menu::Edit)[static_cast<std::size_t>(std::max(0, selected_))].action;
+        result.action = Items(open_ == Menu::Edit)[selected_.value_or(0)].action;
         SetOpen(Menu::None, false);
     }
     else
@@ -242,11 +243,11 @@ void EditorMenuBar::UpdatePointer(const EditorMenuInput &input, EditorMenuInputR
     const auto &point = input.pointer;
     hoverFile_ = point && file_->BoundsInCanvas().Contains(*point);
     hoverEdit_ = point && edit_->BoundsInCanvas().Contains(*point);
-    hovered_ = -1;
+    hovered_.reset();
     if (open_ != Menu::None && point)
         for (std::size_t i = 0; i < Items(open_ == Menu::Edit).size(); ++i)
             if (rows_[i].node->BoundsInCanvas().Contains(*point))
-                hovered_ = static_cast<int>(i);
+                hovered_ = i;
     result.consumePointer = (point && bar_->BoundsInCanvas().Contains(*point)) || open_ != Menu::None;
     if (!input.leftPressed && !input.rightPressed)
         return;
@@ -260,8 +261,8 @@ void EditorMenuBar::UpdatePointer(const EditorMenuInput &input, EditorMenuInputR
     {
         // A dismissal owns this click; it cannot edit the surface underneath.
         result.consumeKeyboard = result.consumePointer = true;
-        if (input.leftPressed && hovered_ >= 0)
-            result.action = Items(open_ == Menu::Edit)[static_cast<std::size_t>(hovered_)].action;
+        if (input.leftPressed && hovered_)
+            result.action = Items(open_ == Menu::Edit)[*hovered_].action;
         SetOpen(Menu::None, false);
     }
 }
@@ -283,8 +284,8 @@ EditorMenuInputResult EditorMenuBar::Update(const EditorMenuInput &input, bool d
 void EditorMenuBar::SetOpen(Menu menu, bool keyboardSelection)
 {
     open_ = menu;
-    selected_ = keyboardSelection ? 0 : -1;
-    hovered_ = -1;
+    selected_ = keyboardSelection ? std::optional<std::size_t>{0} : std::nullopt;
+    hovered_.reset();
     popup_->SetVisible(menu != Menu::None);
     labelsInitialized_ = false;
     Refresh(dirty_);
@@ -298,9 +299,10 @@ void EditorMenuBar::RefreshHighlight()
     };
     highlightMenu(*file_, open_ == Menu::File, hoverFile_);
     highlightMenu(*edit_, open_ == Menu::Edit, hoverEdit_);
+    const auto marked = hovered_ ? hovered_ : selected_;
     for (std::size_t i = 0; i < rows_.size(); ++i)
     {
-        const bool selected = static_cast<int>(i) == (hovered_ >= 0 ? hovered_ : selected_);
+        const bool selected = marked == i;
         Tint(*rows_[i].node, selected ? ui_colors::Rgb(0xE6EEFC) : White);
     }
 }
@@ -315,6 +317,7 @@ void EditorMenuBar::Shutdown() noexcept
     title_ = artist_ = pattern_ = dirtyDot_ = modeBadge_ = modeLabel_ = newBadge_ = newLabel_ = nullptr;
     rows_ = {};
     open_ = Menu::None;
-    selected_ = hovered_ = -1;
+    selected_.reset();
+    hovered_.reset();
     hoverFile_ = hoverEdit_ = labelsInitialized_ = false;
 }
