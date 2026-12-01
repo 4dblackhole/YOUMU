@@ -38,10 +38,8 @@ class IPlayGameMode
         const PatternDocument &pattern,
         const EffectDocument &effects = {},
         std::stop_token stop = {}) const = 0;
-    // The detail a local record keeps with its summary so the result screen can be shown again.
-    // A mode without a saved format keeps none (empty).
-    [[nodiscard]] virtual std::string SaveResultDetail(const IPlayResult &result) const;
-    // Rebuilds a recorded result from the summary its record restored and the saved detail.
+    // Rebuilds a recorded result from the summary its record restored and the detail its result saved
+    // (IPlayResult::SaveDetail).
     // Throws when the detail is damaged or the mode keeps none.
     [[nodiscard]] virtual std::unique_ptr<IPlayResult> LoadResult(PlayResultSummary summary,
                                                                   std::string_view detail) const;

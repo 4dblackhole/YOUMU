@@ -94,11 +94,6 @@ ModeLoadResult TaikoMode::CreateSession(const PatternDocument &pattern,
     }
 }
 
-std::string TaikoMode::SaveResultDetail(const IPlayResult &result) const
-{
-    const auto *taiko = dynamic_cast<const TaikoPlayResult *>(&result);
-    return taiko ? SaveTaikoResultDetail(*taiko) : std::string{};
-}
 std::unique_ptr<IPlayResult> TaikoMode::LoadResult(PlayResultSummary summary, std::string_view detail) const
 {
     return LoadTaikoResultDetail(std::move(summary), detail);

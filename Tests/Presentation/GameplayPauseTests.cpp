@@ -492,6 +492,10 @@ namespace
         {
             return {};
         }
+        std::string SaveDetail() const override
+        {
+            return {};
+        }
     };
     class ProbeCollector final : public IPlayResultCollector
     {

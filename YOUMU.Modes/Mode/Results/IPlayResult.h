@@ -72,4 +72,7 @@ class IPlayResult
     // The mode owns this list, so screens that show results never need the concrete result type.
     // Empty when the mode has no judgement counts to show.
     virtual std::vector<JudgementCount> JudgementCounts() const = 0;
+    // The detail a local record keeps with its summary so the result screen can be shown again; the mode's
+    // LoadResult reads it back. Empty when the mode keeps no saved format.
+    [[nodiscard]] virtual std::string SaveDetail() const = 0;
 };
