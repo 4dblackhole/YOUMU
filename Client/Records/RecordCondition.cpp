@@ -6,6 +6,8 @@
 #include <cmath>
 #include <cstdint>
 #include <optional>
+#include <span>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 
@@ -101,10 +103,21 @@ namespace
 
     // Recursive descent over the condition. The first problem ends the parse: once `problem_` is set every
     // step returns at once, so the message is the one the earliest failing token gives.
+    // A mode option's key as the lower-case word the tokenizer reads.
+    [[nodiscard]] std::string Lowered(std::string_view key)
+    {
+        std::string lowered;
+        for (const char ch : key)
+            lowered += static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        return lowered;
+    }
+
     class Parser
     {
       public:
-        explicit Parser(std::string_view source) : source_(source)
+        // modeOptions is borrowed for the parse only (RecordCondition::Parse).
+        Parser(std::string_view source, std::span<const ModeOptionDefinition> modeOptions)
+            : source_(source), modeOptions_(modeOptions)
         {
             Next();
         }
@@ -216,14 +229,27 @@ namespace
                 {"judgeoverride", {"JudgeOverride", &Flag}},
                 {"completed", {"Completed", &Flag}},
                 {"cleared", {"Cleared", &Flag}},
-                {"pausemenuused", {"PauseMenuUsed", &Flag}},
-                {"maxstrokes", {"MaxStrokes", &Number}}};
+                {"pausemenuused", {"PauseMenuUsed", &Flag}}};
             const auto field = fields.find(token_);
-            if (field == fields.end())
+            if (field != fields.end())
+            {
+                Next();
+                return Comparison(field->second.first, *field->second.second);
+            }
+            const auto *modeOption = FindModeOptionField(token_);
+            if (modeOption == nullptr)
                 return Fail("Unknown record query field: " + token_);
-            const auto name = field->second.first;
-            const FieldKind &kind = *field->second.second;
             Next();
+            // The key binds as a value, like the number; only the fixed text below becomes SQL.
+            output_.values.push_back(modeOption->key);
+            return Comparison("EXISTS (SELECT 1 FROM PlayModeOptions o WHERE o.PlayId = Plays.Id AND o.Key = ? AND "
+                              "o.Value",
+                              Number, ")");
+        }
+        // `<operator> <value>` after a field: the SQL comparison with the value bound to the kind's placeholder.
+        // `close` ends the field's own SQL (the mode option subquery's parenthesis).
+        std::string Comparison(const std::string &name, const FieldKind &kind, const char *close = "")
+        {
             const auto op = token_;
             if (!IsEqualityOperator(op) && !IsOrderingOperator(op))
                 return Fail();
@@ -235,18 +261,27 @@ namespace
                 return Fail();
             output_.values.push_back(std::move(*value));
             Next();
-            return "(" + name + " " + op + kind.placeholder + ")";
+            return "(" + name + " " + op + kind.placeholder + close + ")";
+        }
+        // The records' mode's option whose key is `word` in any case, or null.
+        [[nodiscard]] const ModeOptionDefinition *FindModeOptionField(const std::string &word) const
+        {
+            const auto found = std::ranges::find_if(modeOptions_, [&word](const ModeOptionDefinition &definition)
+                                                    { return Lowered(definition.key) == word; });
+            return found == modeOptions_.end() ? nullptr : &*found;
         }
         std::string_view source_;
+        std::span<const ModeOptionDefinition> modeOptions_;
         std::string token_;
         unsigned terms_{};
         RecordCondition output_;
         std::optional<std::string> problem_;
     };
 } // namespace
-std::variant<RecordCondition, std::string> RecordCondition::Parse(std::string_view condition)
+std::variant<RecordCondition, std::string> RecordCondition::Parse(std::string_view condition,
+                                                                  std::span<const ModeOptionDefinition> modeOptions)
 {
     if (condition.size() > 2048)
         return "Record query is too long (maximum 2048 characters).";
-    return Parser(condition).Run();
+    return Parser(condition, modeOptions).Run();
 }

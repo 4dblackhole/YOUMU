@@ -2,6 +2,7 @@
 #include "Records/PlayRecordStore.h"
 #include "Records/RecordOptionText.h"
 #include "Taiko/Results/TaikoPlayResult.h"
+#include "Taiko/TaikoModeOptions.h"
 #include "TestSupport.h"
 #include <algorithm>
 #include <array>
@@ -154,13 +155,14 @@ namespace tests
             strokes.inputKeys["LeftKat"] = {'D', 'F', 'G', 'H'};
             strokes.inputKeys["LeftDon"] = {0, 'V', 0, 'B'};
             const auto keysFor = [&](const int limit, const std::string &id) {
-                strokes.play.maxStrokes = limit;
+                SetTaikoMaxStrokes(strokes.play, limit);
                 auto session = TaikoMode(strokes).CreateSession(pattern);
                 Require(session.Succeeded(), "Max strokes 1..4 is a valid play option.");
                 const auto &bindings = session.session->InputLayout().bindings;
                 return std::ranges::find(bindings, id, &ModeInputBinding::id)->keys;
             };
-            Require(PlayOptions{}.maxStrokes == 2, "Max strokes starts at 2.");
+            Require(TaikoMaxStrokes(PlayOptions{}) == 2 && PlayOptions{}.modeOptions.Empty(),
+                    "Max strokes starts at 2; the common options hold no mode option until one is chosen.");
             Require(keysFor(2, "LeftKat") == std::vector<PhysicalKey>{'D', 'F', 0, 0},
                     "Two strokes keep the primary key and the first secondary key.");
             Require(keysFor(4, "LeftKat") == std::vector<PhysicalKey>{'D', 'F', 'G', 'H'},
@@ -168,20 +170,42 @@ namespace tests
             Require(keysFor(1, "LeftDon") == std::vector<PhysicalKey>{0, 'V', 0, 0},
                     "Empty slots do not count as strokes; the first assigned key stays.");
             const auto cuesFor = [&](const PhysicalKey key) {
-                strokes.play.maxStrokes = 3;
+                SetTaikoMaxStrokes(strokes.play, 3);
                 auto session = TaikoMode(strokes).CreateSession(pattern);
                 return session.session->ProcessInput(key, InputEdge::Pressed, RhythmTime{}).audioCues.size();
             };
             Require(cuesFor('G') > 0 && cuesFor('H') == 0, "A key beyond the limit plays nothing, not even a free hit.");
-            PlayOptions invalid;
-            bool lowRejected{}, highRejected{};
-            invalid.maxStrokes = 0;
-            try { invalid.Validate(); }
-            catch (const std::invalid_argument &) { lowRejected = true; }
-            invalid.maxStrokes = 5;
-            try { invalid.Validate(); }
-            catch (const std::invalid_argument &) { highRejected = true; }
-            Require(lowRejected && highRejected, "Max strokes stays within 1..4.");
+            // Taiko declares max strokes and checks it against that definition, as a value, not an exception.
+            const TaikoMode taiko;
+            const auto definitions = taiko.OptionDefinitions();
+            Require(definitions.size() == 1 && definitions[0].key == "maxStrokes", "Taiko declares max strokes.");
+            Require(definitions[0].minimum == 1 && definitions[0].maximum == 4 && definitions[0].defaultValue == 2,
+                    "Max strokes is 1..4, default 2.");
+            Require(definitions[0].textKey == "maxStrokes" && definitions[0].iconKey == L"Options.MaxStrokes" &&
+                        definitions[0].recordTextKey == "Records.stroke",
+                    "Max strokes keeps its label, range text, record text and icon.");
+            for (const int outside : {0, 5})
+            {
+                ModeOptionValues invalid;
+                invalid.Set("maxStrokes", outside);
+                const auto before = invalid;
+                const auto problem = taiko.PrepareOptions(invalid);
+                Require(problem == "Invalid play options: max strokes 1..4 required." && invalid == before,
+                        "Max strokes stays within 1..4; a refused value leaves the options as they were.");
+                PlaySessionOptions refused;
+                SetTaikoMaxStrokes(refused.play, outside);
+                const auto session = TaikoMode(refused).CreateSession(pattern);
+                Require(!session.Succeeded() && session.diagnostics.front().message == *problem,
+                        "A session with max strokes outside 1..4 fails with the same message.");
+            }
+            ModeOptionValues chosen;
+            chosen.Set("otherMode", 9);
+            Require(!taiko.PrepareOptions(chosen) && chosen.All().size() == 1 && chosen.Find("maxStrokes") == 2,
+                    "Preparing keeps only Taiko's own options and fills the default 2.");
+            PlaySessionOptions plain;
+            const auto played = TaikoMode(plain).CreateSession(pattern);
+            Require(played.Succeeded() && played.session->Options().modeOptions.Find("maxStrokes") == 2,
+                    "A session keeps the default max strokes it played with, for its result and record.");
             ModeInputLayout fixed{"Fixed", {{"A", "A", 1, {'A', 'S'}}}, false};
             bool fixedRejected{};
             try { static_cast<void>(LimitKeysPerBinding(fixed, 1)); }
@@ -433,6 +457,152 @@ namespace tests
         Require(std::ranges::all_of(setAside, exists), "A newer database leaves the files beside it too.");
     }
 
+    // Mode options live in their own table (schema 5). A schema 4 database (Max strokes as a Plays column) is
+    // migrated in place with every record; a fresh one round-trips the options; deleting a record removes its
+    // option rows; values outside the mode's range are refused when saved and reported when read.
+    void TestRecordModeOptions()
+    {
+        TemporaryDirectory directory("youmu-record-mode-options");
+        const auto pattern = directory.Path() / "pattern.ymp";
+        std::ofstream(pattern) << "fixture";
+        const auto run = [](const std::filesystem::path &file, const std::string &sql)
+        {
+            sqlite3 *raw{};
+            Require(sqlite3_open16(file.c_str(), &raw) == SQLITE_OK, "Record fixture opens.");
+            const int status = sqlite3_exec(raw, sql.c_str(), nullptr, nullptr, nullptr);
+            sqlite3_close_v2(raw);
+            Require(status == SQLITE_OK, "Record fixture SQL runs.");
+        };
+        const auto scalar = [](const std::filesystem::path &file, const char *sql)
+        {
+            sqlite3 *raw{};
+            sqlite3_stmt *statement{};
+            std::int64_t value = -1;
+            const bool opened = sqlite3_open16(file.c_str(), &raw) == SQLITE_OK;
+            if (opened && sqlite3_prepare_v2(raw, sql, -1, &statement, nullptr) == SQLITE_OK)
+            {
+                if (sqlite3_step(statement) == SQLITE_ROW)
+                    value = sqlite3_column_int64(statement, 0);
+            }
+            sqlite3_finalize(statement);
+            sqlite3_close_v2(raw);
+            return value;
+        };
+        // The store's pattern key: the canonical path in lower case (ASCII here).
+        auto key = std::filesystem::weakly_canonical(pattern).lexically_normal().generic_string();
+        for (auto &ch : key)
+            ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        const auto strokesOf = [](const PlayRecord &record) { return TaikoMaxStrokes(record.options); };
+
+        // Schema 4 as #189 left it: two Taiko plays with 1 and 3 strokes, and a play of a mode this build lacks.
+        const auto migrated = directory.Path() / "four" / "plays.sqlite3";
+        std::filesystem::create_directories(migrated.parent_path());
+        const auto play = [&](int id, const char *mode, int score, int strokes)
+        {
+            return "INSERT INTO Plays VALUES (" + std::to_string(id) + ", " + std::to_string(id) + ", '" + key +
+                   "', '" + mode + "', 98000000, 10, 10, 1, 1, 0, 70, 1, 0, 0, 0, 0, 0, '0', 100, 1, 0, 1, 0, 0, " +
+                   std::to_string(score) + ", 10, 0, 'detail', " + std::to_string(strokes) + ");";
+        };
+        run(migrated,
+            "CREATE TABLE Plays (Id INTEGER PRIMARY KEY, PlayedAt INTEGER NOT NULL, Pattern TEXT NOT NULL, Mode TEXT "
+            "NOT NULL, Accuracy INTEGER NOT NULL, TotalNotes INTEGER NOT NULL, ProcessedNotes INTEGER NOT NULL, "
+            "Completed INTEGER NOT NULL, Cleared INTEGER NOT NULL, PauseMenuUsed INTEGER NOT NULL, JudgeLevel REAL "
+            "NOT NULL, ScrollSpeed REAL NOT NULL, ScrollUnit INTEGER NOT NULL, IgnoreScrollEffects INTEGER NOT NULL, "
+            "Metronome INTEGER NOT NULL, Mirror INTEGER NOT NULL, Random INTEGER NOT NULL, RandomSeed TEXT NOT NULL, "
+            "RandomProbability REAL NOT NULL, Accelerate REAL NOT NULL, PreserveMusicPitch INTEGER NOT NULL, "
+            "PreserveHitSoundPitch INTEGER NOT NULL, JudgeOverride INTEGER NOT NULL, GlobalOffset INTEGER NOT NULL, "
+            "Score INTEGER NOT NULL, MaximumCombo INTEGER NOT NULL, HpGauge INTEGER NOT NULL, Detail TEXT NOT NULL, "
+            "MaxStrokes INTEGER NOT NULL DEFAULT 2);"
+            "CREATE INDEX PatternHistory ON Plays(Pattern, Mode, Id DESC);" +
+                play(1, "Taiko", 900000, 1) + play(2, "Taiko", 950000, 3) + play(3, "Drum", 10, 2) +
+                "PRAGMA user_version=4");
+        const auto records = PlayRecordStore(migrated).Query(pattern, "Taiko", "", 0, 10);
+        Require(records.size() == 2 && records[0].id == 2 && records[1].id == 1,
+                "Migrating schema 4 keeps every Taiko record with its id.");
+        Require(records[0].score == 950000 && records[1].score == 900000 && records[0].maximumCombo == 10,
+                "Migrated records keep their columns.");
+        Require(strokesOf(records[0]) == 3 && strokesOf(records[1]) == 1 &&
+                    records[0].options.modeOptions.All().size() == 1,
+                "Each Taiko record's max strokes becomes its maxStrokes mode option.");
+        Require(PlayRecordStore(migrated).LoadDetail(2) == "detail", "Migrated records keep their detail.");
+        Require(scalar(migrated, "PRAGMA user_version") == 5 && PlayRecordStore::SchemaVersion == 5,
+                "The migrated database is at schema 5.");
+        Require(scalar(migrated, "SELECT COUNT(*) FROM Plays") == 3 &&
+                    scalar(migrated, "SELECT COUNT(*) FROM PlayModeOptions") == 2,
+                "Records of other modes stay, without Taiko's option.");
+        Require(scalar(migrated, "SELECT COUNT(*) FROM pragma_table_info('Plays') WHERE name = 'MaxStrokes'") == 0 &&
+                    scalar(migrated, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'PatternHistory'") == 1,
+                "Plays loses the MaxStrokes column and keeps its history index.");
+        const auto three = PlayRecordStore(migrated).Query(pattern, "Taiko", "maxstrokes = 3", 0, 10);
+        Require(three.size() == 1 && three[0].id == 2, "maxstrokes = 3 finds the three-stroke record.");
+        Require(PlayRecordStore(migrated).Query(pattern, "Taiko", "MaxStrokes >= 1 AND maxStrokes != 3", 0, 10).size() ==
+                    1,
+                "Mode option fields compare like numbers, in any case.");
+        Require(PlayRecordStore(migrated).Query(pattern, "Taiko", "NOT (maxstrokes < 2) OR Mirror = true", 0, 10).size() ==
+                    1,
+                "Mode option fields combine with NOT, OR and the fixed fields.");
+        Require(PlayRecordStore(migrated).Query(pattern, "Drum", "", 0, 10).size() == 1,
+                "A record of a mode this build lacks is still read.");
+        Require(PlayRecordStore(migrated).Query(pattern, "Taiko", "", 0, 10).size() == 2,
+                "Opening a migrated database again changes nothing.");
+
+        // A fresh database starts at schema 5 and round-trips the options; a missing one is saved at its default.
+        const auto database = directory.Path() / "fresh" / "plays.sqlite3";
+        PlayRecord record;
+        record.patternPath = pattern;
+        record.mode = "Taiko";
+        SetTaikoMaxStrokes(record.options, 4);
+        PlayRecordStore(database).Save(record);
+        record.options.modeOptions = {};
+        PlayRecordStore(database).Save(record);
+        auto saved = PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10);
+        ModeOptionValues four;
+        four.Set("maxStrokes", 4);
+        Require(scalar(database, "PRAGMA user_version") == 5 &&
+                    scalar(database, "SELECT COUNT(*) FROM pragma_table_info('Plays') WHERE name = 'MaxStrokes'") == 0,
+                "A new database starts at schema 5 without the old column.");
+        Require(saved.size() == 2 && saved[1].options.modeOptions == four && strokesOf(saved[0]) == 2,
+                "Mode options round-trip; a record without one keeps the default it played with.");
+        Require(PlayRecordStore(database).Query(pattern, "Taiko", "maxstrokes = 2", 0, 10).size() == 1,
+                "The default is stored, so it can be queried.");
+
+        // Deleting a record takes its option rows with it, and only its own.
+        Require(PlayRecordStore(database).Delete(saved[1].id), "The four-stroke record is deleted.");
+        Require(scalar(database, "SELECT COUNT(*) FROM PlayModeOptions") == 1 &&
+                    scalar(database, ("SELECT COUNT(*) FROM PlayModeOptions WHERE PlayId = " +
+                                      std::to_string(saved[1].id)).c_str()) == 0,
+                "Deleting a record removes its option rows and keeps the others.");
+        PlayRecordStore(database).Save(record);
+        Require(PlayRecordStore(database).Query(pattern, "Taiko", "maxstrokes = 4", 0, 10).empty(),
+                "A later record never inherits a deleted record's options.");
+
+        // Values outside the mode's range are refused on save, and a damaged stored value is reported.
+        for (const int outside : {0, 5})
+        {
+            auto invalid = record;
+            SetTaikoMaxStrokes(invalid.options, outside);
+            bool refused{};
+            try { PlayRecordStore(database).Save(invalid); }
+            catch (const std::invalid_argument &error)
+            {
+                refused = std::string(error.what()) == "Invalid play options: max strokes 1..4 required.";
+            }
+            Require(refused, "A record with max strokes outside 1..4 is not saved.");
+        }
+        Require(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10).size() == 2,
+                "Refused records leave the stored ones as they were.");
+        Require(!PlayRecordStore::ValidateQuery("maxstrokes = 2", "Taiko") &&
+                    PlayRecordStore::ValidateQuery("maxstrokes = 2").has_value() &&
+                    PlayRecordStore::ValidateQuery("maxstrokes = two", "Taiko").has_value(),
+                "Mode option fields belong to the queried mode and take numbers.");
+        run(database, "UPDATE PlayModeOptions SET Value = 9");
+        bool reported{};
+        try { static_cast<void>(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10)); }
+        catch (const std::runtime_error &) { reported = true; }
+        Require(reported && scalar(database, "SELECT COUNT(*) FROM Plays") == 2,
+                "A stored value outside the range is reported and the records are kept.");
+    }
+
     void TestRecordResultDetail()
     {
         TemporaryDirectory directory("youmu-record-detail");
@@ -597,7 +767,7 @@ namespace tests
         every.mirror = every.random = every.ignoreScrollEffects = true;
         every.scrollSpeed = 2.0;
         every.metronome = every.preserveMusicPitch = true;
-        every.maxStrokes = 3;
+        SetTaikoMaxStrokes(every, 3);
         Require(RecordOptionTokens(every) == std::vector<std::wstring>{L"AC1.5x", L"JL", L"MR", L"RD", L"CS", L"SS2x"},
                 "Accelerate, judge level, Mirror, Random, constant speed and scroll speed; metronome, pitch and strokes stay out.");
         PlayOptions bpm;
