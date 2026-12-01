@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -83,6 +84,45 @@ namespace
                         deviceRemovedData ? "on" : "off"));
         // What Option.ini asks of the graphics device; the engine's own start record shows what it got.
         game_log::Write(DescribeGraphicsSwitches(values));
+    }
+
+    // What the result Scene factory borrows. Each is a game client member or ScreenVisuals() (a base member); the
+    // factory is kept by the SceneManager, which the engine's Shutdown clears before the game client's members are
+    // destroyed. It holds no pointer to the game client, so the client's SceneManager does not lead back to it.
+    struct ResultSceneSources
+    {
+        PlayResultSlot &results;
+        GameplayLaunchStore &launchStore;
+        ChartLoadWorkers &chartLoads;
+        ScreenVisual2DManager &visuals;
+        const TextCatalog &texts;
+        const SkinSetSelection &skins;
+        const UiFonts &fonts;
+        RecordWriter &records;
+        const BuiltInAssets &assets;
+        // A smoke or rhythm debug run saves no record.
+        bool realPlay{};
+    };
+
+    std::unique_ptr<GameScene> CreateResultScene(const ResultSceneSources &sources)
+    {
+        auto launch = sources.launchStore.Snapshot();
+        ResultViewContext display{launch.songTitle, launch.patternCreator, launch.IsValid(), launch.songArtist};
+        display.backgroundPath = launch.backgroundPath;
+        display.backgroundOffsetX = launch.backgroundOffsetX;
+        display.backgroundOffsetY = launch.backgroundOffsetY;
+        // A play saves its record once; a record opened from song select is only shown again.
+        auto taken = sources.results.Take();
+        if (sources.realPlay && !taken.recorded && launch.IsValid())
+            display.recordDatabase = PlayRecordDatabasePath(sources.assets.ExecutableDirectory());
+        // A retry restores the played selection without retaining any note, timer or voice from the completed
+        // session.
+        std::unique_ptr<IResultRetry> retry;
+        if (display.canRetry)
+            retry = std::make_unique<GameplayRetry>(sources.launchStore, std::move(launch), sources.chartLoads,
+                                                    LocalOffsetFilePath(sources.assets.ExecutableDirectory()));
+        return std::make_unique<ResultScene>(std::move(taken.result), sources.visuals, sources.texts, sources.skins,
+                                             sources.fonts, sources.records, std::move(display), std::move(retry));
     }
 } // namespace
 
@@ -212,12 +252,7 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
                                                              SongSelectPurpose::Gameplay,
                                                              std::ref(texts_), std::ref(optionSettings_),
                                                              std::ref(skins_), std::cref(fonts_), std::cref(assets_),
-                                                             MusicSelectScene::RecordedResultHandler(
-                                                                 [this](std::unique_ptr<IPlayResult> result)
-                                                                 {
-                                                                     pendingResult_ = std::move(result);
-                                                                     pendingResultRecorded_ = true;
-                                                                 })));
+                                                             &results_));
     requireRegistered(scenes.RegisterScene<MusicSelectScene>(std::string(EditorSongSelectSceneId),
                                                              SceneRetention::KeepAlive, std::ref(ScreenVisuals()),
                                                              std::ref(editorLibrary_), std::ref(launchStore_),
@@ -239,30 +274,11 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
                                                             std::ref(ScreenVisuals()), std::cref(skins_),
                                                             std::cref(fonts_), std::cref(assets_), rhythmDebugMode_,
                                                             std::ref(texts_),
-                                                            std::ref(pendingResult_), &optionSettings_));
+                                                            std::ref(results_), &optionSettings_));
+    const ResultSceneSources resultSources{results_, launchStore_, chartLoads_, ScreenVisuals(), texts_, skins_,
+                                           fonts_, records_, assets_, !smokeTest_ && !rhythmDebugMode_};
     requireRegistered(scenes.RegisterScene(std::string(ResultSceneId), SceneRetention::DestroyOnExit,
-                                           [this] { return CreateResultScene(); }));
-}
-
-std::unique_ptr<GameScene> YOUMUGame::CreateResultScene()
-{
-    auto launch = launchStore_.Snapshot();
-    ResultViewContext display{launch.songTitle, launch.patternCreator, launch.IsValid(), launch.songArtist};
-    display.backgroundPath = launch.backgroundPath;
-    display.backgroundOffsetX = launch.backgroundOffsetX;
-    display.backgroundOffsetY = launch.backgroundOffsetY;
-    // A play saves its record once; a record opened from song select is only shown again.
-    const bool recorded = std::exchange(pendingResultRecorded_, false);
-    const bool realPlay = !smokeTest_ && !rhythmDebugMode_;
-    if (realPlay && !recorded && launch.IsValid())
-        display.recordDatabase = PlayRecordDatabasePath(assets_.ExecutableDirectory());
-    // A retry restores the played selection without retaining any note, timer or voice from the completed session.
-    std::unique_ptr<IResultRetry> retry;
-    if (display.canRetry)
-        retry = std::make_unique<GameplayRetry>(launchStore_, std::move(launch), chartLoads_,
-                                                LocalOffsetFilePath(assets_.ExecutableDirectory()));
-    return std::make_unique<ResultScene>(std::move(pendingResult_), ScreenVisuals(), texts_, skins_, fonts_, records_,
-                                         std::move(display), std::move(retry));
+                                           [resultSources] { return CreateResultScene(resultSources); }));
 }
 
 std::string_view YOUMUGame::InitialSceneId() const noexcept
