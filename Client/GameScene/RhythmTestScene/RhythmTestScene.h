@@ -35,7 +35,7 @@ class RhythmTestScene final : public PhantomCore::GameScene
                              // They outlive the game client and so every Scene.
                              const BuiltInAssets &assets,
                              bool debugMode,
-                             TextCatalog &texts,
+                             const TextCatalog &texts,
                              // Where the finished play's result goes for the result screen: the game client's, which
                              // outlives every Scene.
                              PlayResultSlot &results,
@@ -90,7 +90,7 @@ class RhythmTestScene final : public PhantomCore::GameScene
     std::unique_ptr<GameplayPresenter> view_;
     std::unique_ptr<GameplayPauseMenu> pauseMenu_;
     PhantomCore::ScreenVisual2DManager &visuals_;
-    TextCatalog &texts_;
+    const TextCatalog &texts_;
     const SkinSetSelection &skin_; // The game client's; it outlives this Scene (see the constructor).
     const UiFonts &fonts_;         // The same.
     const BuiltInAssets &assets_;  // wWinMain's; it outlives the game client.

@@ -65,7 +65,7 @@ RhythmTestScene::RhythmTestScene(GameplayLaunchStore &request,
                                  AudioPlaybackManager &playback, ChartLoadWorkers &workers,
                                  ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
                                  const UiFonts &fonts, const BuiltInAssets &assets, bool debug,
-                                 TextCatalog &texts,
+                                 const TextCatalog &texts,
                                  PlayResultSlot &results,
                                  OptionSettings *options)
     : results_(results),
