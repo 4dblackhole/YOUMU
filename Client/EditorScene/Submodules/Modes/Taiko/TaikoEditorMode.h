@@ -1,6 +1,9 @@
 #pragma once
 #include "../IEditorMode.h"
 #include "TaikoEditorNoteInspector.h"
+#include "TaikoPreviewView.h"
+#include "TaikoRealtimeView.h"
+#include "TaikoScoreView.h"
 #include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
 #include <array>
 #include <cstdint>
@@ -10,6 +13,10 @@
 class TaikoEditorMode final : public IEditorMode
 {
   public:
+    TaikoEditorMode() = default;
+    // views_ points into this mode's own members.
+    TaikoEditorMode(const TaikoEditorMode &) = delete;
+    TaikoEditorMode &operator=(const TaikoEditorMode &) = delete;
     std::string_view Id() const noexcept override
     {
         return "Taiko";
@@ -56,7 +63,18 @@ class TaikoEditorMode final : public IEditorMode
     std::vector<AudioMarker> AudioMarkers(const IEditorDocument &) const override;
 
   private:
-    std::optional<MusicalPosition> SnapPosition(const IEditorContext &, PhantomCore::Point) const;
+    // The Compose views draw with the note art and fill the hit lists below (TaikoComposeView).
+    friend class TaikoRealtimeView;
+    friend class TaikoScoreView;
+    friend class TaikoPreviewView;
+    [[nodiscard]] TaikoComposeView &View(const IEditorContext &state) noexcept
+    {
+        return *views_[static_cast<std::size_t>(state.Score().View())];
+    }
+    [[nodiscard]] const TaikoComposeView &View(const IEditorContext &state) const noexcept
+    {
+        return *views_[static_cast<std::size_t>(state.Score().View())];
+    }
     // Areas lent by the last build; input hit-tests against what was drawn.
     EditorModeAreas areas_;
     // A press of the selection tool on the score or lane: the range's fixed end, where the press began, and
@@ -68,24 +86,13 @@ class TaikoEditorMode final : public IEditorMode
         bool moved{};
     };
     std::optional<SelectionDrag> selectionDrag_;
-    void DrawOverview(IEditorModeCanvas &, IEditorContext &, const TextCatalog &);
-    void DrawRealtime(IEditorModeCanvas &, IEditorContext &, const TextCatalog &);
-    void DrawPreview(IEditorModeCanvas &, IEditorContext &);
-    // One measure of the score view: its bar line x, number band top, lane band and width.
-    struct ScoreCell
-    {
-        std::int64_t measure{};
-        float x0{}, top{}, laneTop{}, width{}, laneHeight{}, bandLeft{}, bandRight{};
-    };
-    [[nodiscard]] const ScoreCell *ScoreCellAt(std::int64_t measure) const;
-    [[nodiscard]] const ScoreCell *ScoreCellNear(PhantomCore::Point) const;
-    [[nodiscard]] std::optional<PhantomCore::Point> ScorePoint(const MusicalTimeline &, MusicalPosition) const;
-    void DrawScoreBodies(IEditorModeCanvas &, IEditorContext &, const std::vector<CompiledPatternNote> &);
-    void DrawScoreRangeAndCursor(IEditorModeCanvas &, IEditorContext &);
-    std::vector<ScoreCell> scoreCells_;
+    TaikoRealtimeView realtime_;
+    TaikoScoreView score_;
+    TaikoPreviewView preview_;
+    // The views above in ComposeView order (borrowed from this mode's own members).
+    const std::array<TaikoComposeView *, ComposeViewCount> views_{&realtime_, &score_, &preview_};
     // Metadata: an empty Chart by row added but not yet named.
     bool addingMaker_{};
-    float scoreNormalRadius_{}, scoreBigRadius_{};
     void Circle(IEditorModeCanvas &, float x, float y, int type, float radius);
     // A long-note tool's button icon: its head at the left and the body running right, as in the lane.
     void LongNoteIcon(IEditorModeCanvas &, PhantomCore::Rect button, int type, float radius);
@@ -120,8 +127,6 @@ class TaikoEditorMode final : public IEditorMode
     // The note (head, tail or long-note body) under the point, as the selection tool would pick it.
     [[nodiscard]] const NoteHit *NoteHitAt(const IEditorContext &, PhantomCore::Point) const;
     [[nodiscard]] std::optional<std::size_t> NoteAt(const IEditorContext &, PhantomCore::Point) const;
-    std::vector<std::pair<PhantomCore::Point, MusicalPosition>> overviewGrid_;
-    std::vector<std::pair<float, MusicalPosition>> realtimeGrid_;
     std::optional<MusicalPosition> pending_;
     int tool_{0};
     // The group slot (a groupTools_ index, which is the Group value) whose variant menu is open.

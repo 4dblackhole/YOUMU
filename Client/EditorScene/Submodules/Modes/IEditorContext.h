@@ -4,13 +4,34 @@
 #include <set>
 #include <span>
 
+// The Compose views, in view tab order: the realtime lane, the score rows and the read-only play Preview.
+enum class ComposeView
+{
+    Realtime,
+    Score,
+    Preview
+};
+inline constexpr std::size_t ComposeViewCount = 3;
+
 struct EditorScoreState
 {
     int division{4};
     std::int64_t firstMeasure{};
+    // The current view as two flags (Show sets them together); code reads View(). They stay readable fields
+    // for the presentation tests, which check them directly.
     bool realtime{true};
-    // Preview: the read-only play view of Compose.
     bool preview{};
+    [[nodiscard]] constexpr ComposeView View() const noexcept
+    {
+        if (preview)
+            return ComposeView::Preview;
+        return realtime ? ComposeView::Realtime : ComposeView::Score;
+    }
+    constexpr void Show(ComposeView view) noexcept
+    {
+        realtime = view == ComposeView::Realtime;
+        preview = view == ComposeView::Preview;
+    }
     // Note spacing of the realtime lane; 1 is the game's spacing at Base BPM.
     static constexpr double MinimumRealtimeZoom = .25;
     static constexpr double MaximumRealtimeZoom = 4;

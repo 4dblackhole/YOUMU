@@ -4,7 +4,21 @@
 #include "EditorTime.h"
 #include "EditorValueParsing.h"
 #include "EditorSupport.h"
+#include "EditorTimingKinds.h"
 #include "Modes/EditorModeFactory.h"
+
+namespace
+{
+    // The timing with `directive` written at its position, replacing the one of its type there.
+    std::vector<TimingDirective> Written(std::vector<TimingDirective> timing, const TimingDirective &directive)
+    {
+        std::erase_if(timing, [&directive](const auto &d) {
+            return d.position == directive.position && d.type == directive.type;
+        });
+        timing.push_back(directive);
+        return timing;
+    }
+} // namespace
 
 void EditorWorkspace::Initialize()
 {
@@ -200,14 +214,12 @@ void EditorWorkspace::SetDivision(std::int64_t division)
 }
 void EditorWorkspace::SetRealtime(bool realtime)
 {
-    score_.realtime = realtime;
-    score_.preview = false;
+    score_.Show(realtime ? ComposeView::Realtime : ComposeView::Score);
     RequestRebuild();
 }
 void EditorWorkspace::SetPreview()
 {
-    score_.realtime = false;
-    score_.preview = true;
+    score_.Show(ComposeView::Preview);
     mode_->CancelInteraction();
     RequestRebuild();
 }
@@ -252,16 +264,8 @@ void EditorWorkspace::RemoveTiming(std::size_t row)
 }
 void EditorWorkspace::ApplyBpm()
 {
-    auto timing = Document().Timing();
-    const auto position = Position(timingForm.measure, timingForm.fraction);
-    const auto bpm = Number(timingForm.bpm);
-    if (bpm <= 0)
-        throw std::invalid_argument("BPM must be positive.");
-    std::erase_if(timing, [position](const auto &d) {
-        return d.position == position && d.type == TimingDirectiveType::Bpm;
-    });
-    timing.push_back({position, TimingDirectiveType::Bpm, bpm});
-    editor_->ReplaceTiming(std::move(timing));
+    const auto directive = *TimingKind(EditorTimingKind::Bpm).Directive(timingForm);
+    editor_->ReplaceTiming(Written(Document().Timing(), directive));
     DocumentChanged();
 }
 void EditorWorkspace::ApplyMeasureLength()
@@ -270,24 +274,13 @@ void EditorWorkspace::ApplyMeasureLength()
 }
 void EditorWorkspace::ApplyDelay()
 {
-    auto timing = Document().Timing();
-    const auto position = Position(timingForm.measure, timingForm.fraction);
-    const auto delay = Number(timingForm.delay);
-    std::erase_if(timing, [position](const auto &d) {
-        return d.position == position && d.type == TimingDirectiveType::DelayMilliseconds;
-    });
-    timing.push_back({position, TimingDirectiveType::DelayMilliseconds, delay});
-    editor_->ReplaceTiming(std::move(timing));
+    const auto directive = *TimingKind(EditorTimingKind::Delay).Directive(timingForm);
+    editor_->ReplaceTiming(Written(Document().Timing(), directive));
     DocumentChanged();
 }
 void EditorWorkspace::AddTiming()
 {
-    switch (timingForm.kind)
-    {
-    case EditorTimingKind::Bpm: ApplyBpm(); break;
-    case EditorTimingKind::MeasureLength: ApplyMeasureLength(); break;
-    case EditorTimingKind::Delay: ApplyDelay(); break;
-    }
+    TimingKind(timingForm.kind).Add(*this);
 }
 void EditorWorkspace::ApplyTimingRow()
 {
@@ -301,7 +294,8 @@ void EditorWorkspace::ApplyTimingRow()
     if (*row >= timing.size())
         throw std::out_of_range("Timing row no longer exists.");
     // A measure length keeps its carry rules; other kinds replace the row in one edit.
-    if (timingForm.kind == EditorTimingKind::MeasureLength)
+    const auto directive = TimingKind(timingForm.kind).Directive(timingForm);
+    if (!directive)
     {
         const bool sameMeasure = timing[*row].type == TimingDirectiveType::MeasureLength &&
                                  timing[*row].position.measure == Position(timingForm.measure, "0/1").measure;
@@ -312,15 +306,7 @@ void EditorWorkspace::ApplyTimingRow()
     }
     auto replaced = timing;
     replaced.erase(replaced.begin() + static_cast<std::ptrdiff_t>(*row));
-    const auto position = Position(timingForm.measure, timingForm.fraction);
-    const bool bpm = timingForm.kind == EditorTimingKind::Bpm;
-    const auto type = bpm ? TimingDirectiveType::Bpm : TimingDirectiveType::DelayMilliseconds;
-    const auto value = Number(bpm ? timingForm.bpm : timingForm.delay);
-    if (bpm && value <= 0)
-        throw std::invalid_argument("BPM must be positive.");
-    std::erase_if(replaced, [&](const auto &d) { return d.position == position && d.type == type; });
-    replaced.push_back({position, type, value});
-    editor_->ReplaceTiming(std::move(replaced));
+    editor_->ReplaceTiming(Written(std::move(replaced), *directive));
     DocumentChanged();
 }
 void EditorWorkspace::RemoveEffect(std::size_t row)
