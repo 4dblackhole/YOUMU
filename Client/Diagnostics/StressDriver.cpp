@@ -7,6 +7,7 @@
 #include "GameScene/RhythmTestScene/RhythmTestScene.h"
 #include "Mode/PlayGameModeFactory.h"
 #include <format>
+#include <stdexcept>
 #include <utility>
 
 using namespace PhantomCore;
@@ -172,7 +173,9 @@ void StressDriver::UpdateEditor(SceneManager &scenes)
     {
         // The first beat of measures far past the chart's own notes, Don: a valid position under any time
         // signature, and no existing note is replaced.
-        workspace->AddNote({1000 + static_cast<std::int64_t>(editorStep_), {}}, 1);
+        // A refusal here means the stress routine itself is wrong, so it stops the run as it always has.
+        if (const auto refused = workspace->AddNote({1000 + static_cast<std::int64_t>(editorStep_), {}}, 1))
+            throw std::invalid_argument(refused->message);
     }
     else if (phase == 1)
         workspace->Undo();

@@ -31,7 +31,7 @@ namespace
     }
 } // namespace
 
-void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IEditorContext &state,
+void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, const IEditorContext &state,
                              const TextCatalog &catalog)
 {
     const auto labels = TaikoEditor(catalog);
@@ -103,7 +103,7 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, I
     std::optional<float> headX;
     // Borrowed from the visible notes, which live until this Draw returns.
     const PatternNote *realtimeHead{};
-    const auto visibleNotes = mode.playable_.InTimeRange(state.Document(), visibleBegin, visibleEnd);
+    const auto visibleNotes = mode.playable_.InTimeRange(state.Document(), state.DocumentKey(), visibleBegin, visibleEnd);
     heads_.clear();
     for (const auto *visible : visibleNotes)
     {

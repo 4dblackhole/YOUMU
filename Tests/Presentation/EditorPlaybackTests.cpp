@@ -18,6 +18,12 @@ namespace
         if (!value)
             throw std::runtime_error(message);
     }
+    // A transport call the test expects to succeed; its failure fails the test with the reason.
+    void Accept(const std::optional<std::string> &failed)
+    {
+        if (failed)
+            throw std::runtime_error(*failed);
+    }
     // A controllable DSP clock makes cue deadlines, pre-roll and stalled UI
     // intervals deterministic without depending on a physical audio driver.
     std::uint64_t dspClock{};
@@ -238,9 +244,9 @@ namespace
         const std::map<std::string, std::filesystem::path> files{{"Music", "music"}, {"Don", "don"}};
         const std::vector<AudioMarker> cues{{0, "Don"}, {.01, "Don"}, {1, "Don"}};
         const auto update = [&] { playback.Update(files, 1, cues, 1, Time{3'000'000}); };
-        playback.Seek(Time{-100'000});
-        playback.SetRate(.5);
-        playback.Toggle();
+        Accept(playback.Seek(Time{-100'000}));
+        Accept(playback.SetRate(.5));
+        Accept(playback.Toggle());
         update();
         const auto music = probes.front();
         Check(music->settings.startDspClock == 10560 && music->settings.pitch == .5F,
@@ -250,7 +256,7 @@ namespace
         Check(playback.Position() == Time{-5'000} && probes.back()->settings.startDspClock == 10560,
               "A half-speed cue must share the delayed music deadline.");
         const auto queued = probes.back();
-        playback.SetRate(2);
+        Accept(playback.SetRate(2));
         Check(playback.Position() == Time{-5'000} && music->settings.startDspClock == 10200 &&
               music->settings.pitch == 2,
               "Live rate changes must keep source position, retime pre-roll and cancel only the pending cue.");
@@ -267,7 +273,7 @@ namespace
         update();
         const auto audible = probes.back();
         const auto playedCount = audible->deadlines.size();
-        playback.SetRate(.25);
+        Accept(playback.SetRate(.25));
         update();
         Check(audible->playing && audible->settings.pitch == .25F && audible->deadlines.size() == playedCount,
               "Changing rate during an audible sample must preserve its tail and never repeat its attack.");
@@ -277,29 +283,26 @@ namespace
         update();
         Check(playback.Position() == Time{260'000}, "One real second must advance 250 source ms at quarter speed.");
         playback.Pause();
-        playback.SetRate(1.5);
-        playback.Toggle();
+        Accept(playback.SetRate(1.5));
+        Accept(playback.Toggle());
         update();
         update();
         Check(music->settings.startPositionMicroseconds == 260'000 && music->settings.pitch == 1.5F && loads == 2,
               "Pause/resume must preserve the selected rate and absolute source seek position.");
         const auto futureStart = music->settings.startDspClock;
-        playback.SetRate(2);
+        Accept(playback.SetRate(2));
         Check(playback.Position() == Time{260'000} && music->settings.startDspClock == futureStart,
               "A rate change before the initial DSP lead expires must not advance the source cursor.");
         for (const double invalid : {0.0, 2.01, std::numeric_limits<double>::infinity(),
                                      std::numeric_limits<double>::quiet_NaN()})
         {
-            bool rejected = false;
-            try { playback.SetRate(invalid); }
-            catch (const std::invalid_argument &) { rejected = true; }
+            const bool rejected = playback.SetRate(invalid).has_value();
             Check(rejected && playback.Rate() == 2 && playback.Active(),
                   "Invalid rates must not modify the active transport.");
         }
         failPitch = true;
-        bool reported = false;
-        try { playback.SetRate(1); }
-        catch (const std::runtime_error &failure) { reported = std::string_view(failure.what()) == "rate probe failure"; }
+        const auto failure = playback.SetRate(1);
+        const bool reported = failure == "rate probe failure";
         failPitch = false;
         Check(reported && !playback.Active() && playback.Rate() == 2,
               "A native frequency failure must stop playback and report the error without publishing a new rate.");
@@ -319,14 +322,14 @@ namespace
         const std::map<std::string, std::filesystem::path> files{{"Music", "music"}, {"Don", "don"}};
         const std::vector<AudioMarker> cues{{0, "Don"}, {.01, "Don"}};
         const auto update = [&] { playback.Update(files, 1, cues, 1, Time{3'000'000}); };
-        playback.Seek(Time{-100'000});
-        playback.Toggle();
+        Accept(playback.Seek(Time{-100'000}));
+        Accept(playback.Toggle());
         update();
         dspClock = 5280; // Anchor 960 + 90 ms; the zero-time hit is queued for 5760.
         update();
         Check(probes.back()->settings.startDspClock == 5760, "Deadline probe did not queue the expected hit.");
         clockOnStop = 5761; // Simulate a mixer update during native Stop.
-        playback.SetRate(2);
+        Accept(playback.SetRate(2));
         clockOnStop = 0;
         update();
         Check(probes.back()->settings.startDspClock == 5760,
@@ -349,8 +352,8 @@ namespace
         const std::map<std::string, std::filesystem::path> files{{"Music", "music"}, {"Don", "don"}};
         const std::vector<AudioMarker> cues{{0, "Don"}};
         const auto update = [&] { playback.Update(files, 1, cues, 1, Time{3'000'000}); };
-        playback.Seek(Time{-100'000});
-        playback.Toggle();
+        Accept(playback.Seek(Time{-100'000}));
+        Accept(playback.Toggle());
         update();
         Check(probes.front()->path == "music" && probes.front()->settings.volume == .5F,
               "The editor's song plays at the player's music volume.");
@@ -378,7 +381,7 @@ namespace
             playback.Initialize(audio);
             const std::vector<AudioMarker> cues{{0, "Don"}, {.5, "Don"}};
             const auto update = [&] { playback.Update(files, 1, cues, 1, Time{3'000'000}); };
-            playback.Toggle();
+            Accept(playback.Toggle());
             update(); // Anchored at 960.
             dspClock = 24960; // The mixer reached the half-second hit; the snapshot trails by 5 ms.
             snapshotOffset = -240;
@@ -387,7 +390,7 @@ namespace
             Check(playback.Position() == Time{495'000} && hit->settings.startDspClock == 24960,
                   "The cursor must be read from the clock snapshot that anchored it.");
             const auto deadlines = hit->deadlines.size();
-            playback.SetRate(2);
+            Accept(playback.SetRate(2));
             Check(playback.Position() == Time{495'000} && hit->playing && hit->settings.pitch == 2,
                   "A rate change must keep the cursor and only retune a hit the mixer already reached.");
             Check(hit->deadlines.size() == deadlines,
@@ -406,15 +409,15 @@ namespace
             playback.Initialize(audio);
             const std::vector<AudioMarker> cues{{0, "Don"}, {.01, "Don"}};
             const auto update = [&] { playback.Update(files, 1, cues, 1, Time{3'000'000}); };
-            playback.Seek(Time{-100'000});
-            playback.Toggle();
+            Accept(playback.Seek(Time{-100'000}));
+            Accept(playback.Toggle());
             update();
             dspClock = 5280;
             update();
             const auto queued = probes.back();
             Check(queued->settings.startDspClock == 5760, "Snapshot probe did not queue the expected hit.");
             snapshotOffset = 600; // The snapshot is past the hit's deadline; the mixer is not.
-            playback.SetRate(2);
+            Accept(playback.SetRate(2));
             Check(!queued->playing && playback.Position() == Time{2'500},
                   "A hit the mixer has not reached must be cancelled for re-queueing, not only retuned.");
             update();
@@ -445,7 +448,7 @@ void TestEditorPlayback()
     const std::map<std::string, std::filesystem::path> files{{"Music", "music"}, {"Don", "don"}, {"Alias", "don"}};
     const std::vector<AudioMarker> cues{{0, "Don"}, {.005, "Alias"}, {.010, "Don"}, {1, "Don"}};
     const auto update = [&] { playback.Update(files, 1, cues, 1, Time{3'000'000}); };
-    playback.Toggle();
+    Accept(playback.Toggle());
     loadState = AudioClipLoadState::Loading;
     update();
     Check(playback.Active() && probes.empty() && loads == 2,
@@ -478,7 +481,7 @@ void TestEditorPlayback()
           "Pause must retain paused music while stopping transient samples.");
     Check(musicProbe->paused && !probes[1]->playing,
           "Pause must retain paused music while stopping transient samples.");
-    playback.Toggle();
+    Accept(playback.Toggle());
     update();
     Check(probes.size() == 2 && musicProbe->settings.startPositionMicroseconds == 500'000 && loads == 2,
           "Resume must seek the same music voice without loading sources again.");
@@ -494,13 +497,13 @@ void TestEditorPlayback()
     Check(!musicProbe->paused && musicProbe->settings.startDspClock == dspClock + 960,
           "A completed seek must anchor playback to the current DSP clock.");
     loadState = AudioClipLoadState::Ready;
-    playback.Seek(Time{-100'000});
+    Accept(playback.Seek(Time{-100'000}));
     update();
     update();
     Check(playback.Active() && musicProbe->settings.startPositionMicroseconds == 0 &&
               musicProbe->settings.startDspClock == dspClock + 5760,
           "Negative pre-roll must schedule the song at timeline zero.");
-    playback.Seek(Time{900'000});
+    Accept(playback.Seek(Time{900'000}));
     update();
     update(); // The requested source seek must finish before the new DSP anchor.
     const auto anchor = dspClock + 960;
@@ -511,18 +514,10 @@ void TestEditorPlayback()
     update();
     Check(!playback.Active() && playback.Position() == Time{3'000'000},
           "Playback must stop at the later of music end and final long-note tail.");
-    playback.Seek(Time{});
-    bool rejected = false;
-    try
-    {
-        playback.Seek(Time::min());
-    }
-    catch (const std::invalid_argument &)
-    {
-        rejected = true;
-    }
+    Accept(playback.Seek(Time{}));
+    const bool rejected = playback.Seek(Time::min()).has_value();
     Check(rejected && playback.Position() == Time{}, "Invalid seeking must preserve the playback position.");
-    playback.Toggle();
+    Accept(playback.Toggle());
     failDuration = true;
     update();
     Check(!playback.Active() && playback.Error() == "duration probe failure",
@@ -593,28 +588,28 @@ void TestEditorPlaybackWithFmod(const std::filesystem::path &musicPath)
     for (int attempt = 0; attempt < 12; ++attempt)
     {
         constexpr std::array rates{.25, .5, 1.0, 1.5, 2.0};
-        playback.SetRate(rates[static_cast<std::size_t>(attempt) % rates.size()]);
+        Accept(playback.SetRate(rates[static_cast<std::size_t>(attempt) % rates.size()]));
         // Cover ordinary Space pause/resume and seeks made while paused.
         if (attempt % 3 == 1)
-            playback.Seek(Time{1'000'000});
+            Accept(playback.Seek(Time{1'000'000}));
         if (attempt % 3 == 2)
-            playback.Seek(Time{-100'000});
+            Accept(playback.Seek(Time{-100'000}));
         const auto start = playback.Position();
-        playback.Toggle();
+        Accept(playback.Toggle());
         waitFor([&] { update(); return playback.Position() >= start + Time{100'000}; });
         Check(playback.Active(), "Repeated actual MP3 playback must remain active after preparing the seek.");
         const auto beforeRateChange = playback.Position();
-        playback.SetRate(playback.Rate() == 2 ? .5 : 2);
+        Accept(playback.SetRate(playback.Rate() == 2 ? .5 : 2));
         Check(playback.Active() && playback.Position() >= beforeRateChange &&
                   playback.Position() - beforeRateChange < Time{100'000},
               "Actual FMOD live rate changes must preserve position without a new source seek.");
-        playback.Toggle();
+        Accept(playback.Toggle());
         const auto paused = playback.Position();
         update();
         Check(!playback.Active() && playback.Position() == paused, "Space pause must freeze the actual music cursor.");
     }
-    playback.Seek(Time{static_cast<Time::rep>(duration - 300'000)});
-    playback.Toggle();
+    Accept(playback.Seek(Time{static_cast<Time::rep>(duration - 300'000)}));
+    Accept(playback.Toggle());
     waitFor(
         [&]
         {

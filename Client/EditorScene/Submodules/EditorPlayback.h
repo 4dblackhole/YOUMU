@@ -4,14 +4,19 @@
 #include "Time/RhythmTimer.h"
 #include <algorithm>
 #include <optional>
+#include <string>
+#include <variant>
 
 // Editor-only transport/audio owner. Sources and cues come from the mode;
 // no chart parsing, document mutation, or screen nodes live here.
+// The transport calls return why they could not act (a rate out of range, an audio backend failure) and Update
+// keeps a failure in Error() after it pauses; only real exceptions from the engine still throw.
 class EditorPlayback final
 {
   public:
     static constexpr double MinimumRate = .25, MaximumRate = 2.0;
-    void SetRate(double rate);
+    // A native failure while playing pauses before it returns; the rate stays the last one applied.
+    [[nodiscard]] std::optional<std::string> SetRate(double rate);
     double Rate() const noexcept
     {
         return rate_;
@@ -30,9 +35,9 @@ class EditorPlayback final
         musicVolume_ = std::max(music, 0.0F);
         effectsVolume_ = std::max(effects, 0.0F);
     }
-    void Toggle();
+    [[nodiscard]] std::optional<std::string> Toggle();
     void Pause() noexcept;
-    void Seek(RhythmTime time);
+    [[nodiscard]] std::optional<std::string> Seek(RhythmTime time);
     void Update(const std::map<std::string, std::filesystem::path> &files, std::uint64_t filesRevision,
                 const std::vector<AudioMarker> &markers, std::uint64_t documentRevision,
                 RhythmTime chartEnd);
@@ -64,17 +69,33 @@ class EditorPlayback final
         std::optional<PhantomCore::AudioPlaybackId> voice;
         std::optional<std::uint64_t> scheduledDspClock;
     };
-    void LoadSources(const std::map<std::string, std::filesystem::path> &files, std::uint64_t revision);
-    void UpdateCues(const std::vector<AudioMarker> &markers, std::uint64_t revision);
-    void PrimeMusic();
-    bool BeginPreparedPlayback();
+    // Where a started playback is anchored: the source position it started from and the DSP clock it maps to.
+    struct PlaybackAnchor
+    {
+        RhythmTime startPosition{};
+        std::uint64_t dspClock{};
+    };
+    // The steps of one Update; each returns why it stopped, or nothing.
+    [[nodiscard]] std::optional<std::string> Advance(const std::map<std::string, std::filesystem::path> &files,
+                                                     std::uint64_t filesRevision,
+                                                     const std::vector<AudioMarker> &markers,
+                                                     std::uint64_t documentRevision, RhythmTime chartEnd);
+    [[nodiscard]] std::optional<std::string> LoadSources(const std::map<std::string, std::filesystem::path> &files,
+                                                         std::uint64_t revision);
+    [[nodiscard]] std::optional<std::string> UpdateCues(const std::vector<AudioMarker> &markers,
+                                                        std::uint64_t revision);
+    [[nodiscard]] std::optional<std::string> PrimeMusic();
+    // Whether playback started (false: the music is still preparing), or why it could not.
+    [[nodiscard]] std::variant<bool, std::string> BeginPreparedPlayback();
     void UpdatePosition();
-    [[nodiscard]] RhythmTime PositionAtDsp(std::uint64_t dspClock) const noexcept;
-    [[nodiscard]] std::uint64_t DspClockAt(RhythmTime time) const noexcept;
-    void AdjustTrackRates(double rate, std::uint64_t mixedDspClock, std::string &error);
-    void ScheduleHitSounds();
+    [[nodiscard]] RhythmTime PositionAtDsp(const PlaybackAnchor &, std::uint64_t dspClock) const noexcept;
+    [[nodiscard]] std::uint64_t DspClockAt(const PlaybackAnchor &, RhythmTime time) const noexcept;
+    // SetRate while playing: re-anchors at the current source position and retimes the voices.
+    [[nodiscard]] std::optional<std::string> Retime(double rate);
+    [[nodiscard]] std::optional<std::string> AdjustTrackRates(double rate, std::uint64_t mixedDspClock);
+    [[nodiscard]] std::optional<std::string> ScheduleHitSounds();
     void StopVoices() noexcept;
-    void PauseVoices();
+    [[nodiscard]] std::optional<std::string> PauseVoices();
     void ClearSources() noexcept;
 
     PhantomCore::AudioSystem *audio_{};
@@ -87,10 +108,11 @@ class EditorPlayback final
     std::optional<std::uint64_t> filesRevision_, cueRevision_;
     std::optional<RhythmTime> musicDuration_;
     RhythmTimer clock_;
-    RhythmTime position_{}, startPosition_{}, end_{};
-    std::uint64_t dspAnchorClock_{};
+    RhythmTime position_{}, end_{};
+    // Set while the transport runs (from BeginPreparedPlayback until a pause or stop).
+    std::optional<PlaybackAnchor> anchor_;
     double rate_{1};
     float musicVolume_{1}, effectsVolume_{1};
-    bool wanted_{}, running_{}, primed_{}, musicPositioned_{};
+    bool wanted_{}, primed_{}, musicPositioned_{};
     std::string error_;
 };

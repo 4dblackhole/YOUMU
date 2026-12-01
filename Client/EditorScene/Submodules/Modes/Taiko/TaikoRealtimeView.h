@@ -9,7 +9,7 @@ class TaikoRealtimeView final : public TaikoComposeView
 {
   public:
     void ClearGrid() noexcept override { grid_.clear(); }
-    void Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IEditorContext &state, const TextCatalog &catalog) override;
+    void Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, const IEditorContext &state, const TextCatalog &catalog) override;
     [[nodiscard]] std::optional<PhantomCore::Rect> EditArea(const EditorModeAreas &areas) const noexcept override
     {
         return areas.lane;

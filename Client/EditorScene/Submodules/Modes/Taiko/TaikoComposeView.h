@@ -13,7 +13,7 @@ class TaikoComposeView
     virtual ~TaikoComposeView() = default;
     // Every build starts without the last build's snap positions, in every view.
     virtual void ClearGrid() noexcept {}
-    virtual void Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IEditorContext &state,
+    virtual void Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, const IEditorContext &state,
                       const TextCatalog &catalog) = 0;
     // Where presses edit the chart; none while the view is read-only.
     [[nodiscard]] virtual std::optional<PhantomCore::Rect> EditArea(const EditorModeAreas &areas) const noexcept = 0;

@@ -1,5 +1,6 @@
 #pragma once
 #include "ComposeChannel.h"
+#include <span>
 #include <vector>
 
 // A channel whose panel lists YME rows (automation commands or hit sound changes) above the effect form.
@@ -29,6 +30,14 @@ class EffectChannel : public ComposeChannel
     [[nodiscard]] std::wstring EffectLabel(const EditorEffectSelection &) const;
 
   private:
+    // The panel's steps: the form's shape decides the list's height; the list, then the form under it.
+    struct FormShape;
+    [[nodiscard]] FormShape ShapeOf(const std::vector<EditorEffectSelection> &types) const;
+    // Draws the visible rows of this channel's list; returns how many of all its rows are selected.
+    [[nodiscard]] std::size_t DrawRows(PhantomCore::Rect body, std::span<const std::size_t> rows, std::size_t visibleRows);
+    void DrawTypeSelector(PhantomCore::Rect row, const std::vector<EditorEffectSelection> &types, const FormShape &);
+    // Start position and value, Exclude, the Area switch and the Area's end with its curve.
+    void DrawFormFields(PhantomCore::Rect body, float formTop, const FormShape &);
     // Run from the panel's controls with the view's context (EditorActionContext).
     static void SelectEffectRow(const EditorActionContext &, std::size_t);
     static void SelectEffectType(EditorWorkspace &, const EditorEffectSelection &);

@@ -30,7 +30,7 @@ class TaikoEditorMode final : public IEditorMode
     void SelectTool(int) override;
     void HandleToolKeys(IEditorContext &, const PhantomCore::InputState &) override;
     bool HandleToolKey(IEditorContext &, std::uint16_t);
-    void PlaceNote(IEditorContext &, MusicalPosition) override;
+    std::optional<EditError> PlaceNote(IEditorContext &, MusicalPosition) override;
     bool HasPendingPlacement() const noexcept override
     {
         return pending_.has_value();
@@ -43,17 +43,17 @@ class TaikoEditorMode final : public IEditorMode
     }
     bool OpenToolMenu(PhantomCore::Point) override;
     void DrawTools(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) override;
-    void DrawChart(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) override;
+    void DrawChart(IEditorModeCanvas &, const IEditorContext &, const TextCatalog &) override;
     void DrawToolMenu(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) override;
     void DrawNotePanel(IEditorModeCanvas &canvas, IEditorContext &state, const TextCatalog &catalog) override
     {
         inspector_.Draw(canvas, state, catalog);
     }
-    void EditScore(IEditorContext &, PhantomCore::Point, bool erase) override;
-    void ScrollScore(IEditorContext &, int direction) override;
+    std::optional<EditError> EditScore(IEditorContext &, PhantomCore::Point, bool erase) override;
+    std::optional<EditError> ScrollScore(IEditorContext &, int direction) override;
     bool BeginScoreSelection(IEditorContext &, PhantomCore::Point) override;
     bool UpdateScoreSelection(IEditorContext &, PhantomCore::Point, bool released) override;
-    void ActivateScore(IEditorContext &, PhantomCore::Point) override;
+    std::optional<EditError> ActivateScore(IEditorContext &, PhantomCore::Point) override;
     void ToggleScoreNote(IEditorContext &, PhantomCore::Point) override;
     std::optional<int> PatternKey() const noexcept override;
     void DrawPatternNote(IEditorModeCanvas &, PhantomCore::Point center, float radius, int key) override;
@@ -97,6 +97,11 @@ class TaikoEditorMode final : public IEditorMode
     TaikoPlayableNotes playable_;
     // Metadata: an empty Chart by row added but not yet named.
     bool addingMaker_{};
+    // Metadata's first column (TaikoEditorMetadata.cpp): the pattern's values, with the Chart by rows between them.
+    void DrawPatternColumn(IEditorModeCanvas &, IEditorContext &, const TextCatalog &, float x, float width, float top);
+    // Returns where the next field starts below the rows and their Add button.
+    [[nodiscard]] float DrawMakers(IEditorModeCanvas &, IEditorContext &, const TextCatalog &, float x, float width,
+                                   float y);
     void Circle(IEditorModeCanvas &, float x, float y, int type, float radius);
     // A long-note tool's button icon: its head at the left and the body running right, as in the lane.
     void LongNoteIcon(IEditorModeCanvas &, PhantomCore::Rect button, int type, float radius);

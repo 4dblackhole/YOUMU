@@ -3,11 +3,35 @@
 #include "EditorWorkspace.h"
 #include <array>
 #include <format>
-#include <stdexcept>
 
 namespace
 {
-    class BpmKind final : public EditorTimingKindRules
+    // A kind whose change is one directive at a beat: Add writes it, Apply writes it over the selected row.
+    class PointKind : public EditorTimingKindRules
+    {
+      public:
+        std::optional<EditError> Add(EditorWorkspace &workspace) const override
+        {
+            return Write(workspace, std::nullopt);
+        }
+        std::optional<EditError> ReplaceRow(EditorWorkspace &workspace, std::size_t row) const override
+        {
+            return Write(workspace, row);
+        }
+
+      private:
+        // The directive the form writes, or why the typed text is refused.
+        [[nodiscard]] virtual Parsed<TimingDirective> Directive(const EditorTimingForm &form) const = 0;
+        std::optional<EditError> Write(EditorWorkspace &workspace, std::optional<std::size_t> row) const
+        {
+            const auto directive = Directive(workspace.timingForm);
+            if (const auto *refused = std::get_if<std::string>(&directive))
+                return EditError{*refused};
+            return workspace.WriteTiming(std::get<TimingDirective>(directive), row);
+        }
+    };
+
+    class BpmKind final : public PointKind
     {
       public:
         std::string &Value(EditorTimingForm &form) const noexcept override { return form.bpm; }
@@ -19,17 +43,23 @@ namespace
         {
             form.bpm = std::format("{:g}", directive.value);
         }
-        void Add(EditorWorkspace &workspace) const override { workspace.ApplyBpm(); }
-        std::optional<TimingDirective> Directive(const EditorTimingForm &form) const override
+
+      private:
+        Parsed<TimingDirective> Directive(const EditorTimingForm &form) const override
         {
-            const auto position = Position(form.measure, form.fraction);
-            const auto bpm = Number(form.bpm);
-            if (bpm <= 0)
-                throw std::invalid_argument("BPM must be positive.");
-            return TimingDirective{position, TimingDirectiveType::Bpm, bpm};
+            const auto position = ParsePosition(form.measure, form.fraction);
+            if (const auto *refused = std::get_if<std::string>(&position))
+                return *refused;
+            const auto bpm = ParseNumber(form.bpm);
+            if (const auto *refused = std::get_if<std::string>(&bpm))
+                return *refused;
+            if (std::get<double>(bpm) <= 0)
+                return std::string("BPM must be positive.");
+            return TimingDirective{std::get<MusicalPosition>(position), TimingDirectiveType::Bpm, std::get<double>(bpm)};
         }
     };
 
+    // A measure length moves the notes after it, so it keeps the document's carry rules instead of one write.
     class MeasureLengthKind final : public EditorTimingKindRules
     {
       public:
@@ -43,11 +73,30 @@ namespace
         {
             form.measureLength = MeasureLengthText(directive.ratio);
         }
-        void Add(EditorWorkspace &workspace) const override { workspace.ApplyMeasureLength(); }
-        std::optional<TimingDirective> Directive(const EditorTimingForm &) const override { return std::nullopt; }
+        std::optional<EditError> Add(EditorWorkspace &workspace) const override
+        {
+            return workspace.ApplyMeasureLength();
+        }
+        // A row of another kind, or of another measure, is removed first (its own edit); then the length applies.
+        std::optional<EditError> ReplaceRow(EditorWorkspace &workspace, std::size_t row) const override
+        {
+            const auto &replaced = workspace.Document().Timing()[row];
+            bool sameMeasure = false;
+            if (replaced.type == TimingDirectiveType::MeasureLength)
+            {
+                const auto at = ParsePosition(workspace.timingForm.measure, "0/1");
+                if (const auto *refused = std::get_if<std::string>(&at))
+                    return EditError{*refused};
+                sameMeasure = replaced.position.measure == std::get<MusicalPosition>(at).measure;
+            }
+            if (!sameMeasure)
+                if (auto refused = workspace.RemoveTiming(row))
+                    return refused;
+            return workspace.ApplyMeasureLength();
+        }
     };
 
-    class DelayKind final : public EditorTimingKindRules
+    class DelayKind final : public PointKind
     {
       public:
         std::string &Value(EditorTimingForm &form) const noexcept override { return form.delay; }
@@ -63,11 +112,18 @@ namespace
         {
             form.delay = std::format("{:g}", directive.value);
         }
-        void Add(EditorWorkspace &workspace) const override { workspace.ApplyDelay(); }
-        std::optional<TimingDirective> Directive(const EditorTimingForm &form) const override
+
+      private:
+        Parsed<TimingDirective> Directive(const EditorTimingForm &form) const override
         {
-            const auto position = Position(form.measure, form.fraction);
-            return TimingDirective{position, TimingDirectiveType::DelayMilliseconds, Number(form.delay)};
+            const auto position = ParsePosition(form.measure, form.fraction);
+            if (const auto *refused = std::get_if<std::string>(&position))
+                return *refused;
+            const auto delay = ParseNumber(form.delay);
+            if (const auto *refused = std::get_if<std::string>(&delay))
+                return *refused;
+            return TimingDirective{std::get<MusicalPosition>(position), TimingDirectiveType::DelayMilliseconds,
+                                   std::get<double>(delay)};
         }
     };
 

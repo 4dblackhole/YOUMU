@@ -40,14 +40,15 @@ void EditorView::UpdateSliders(const UpdateContext &context)
         const float value = divisionSliderNode_->GetComponent<SliderBehaviorComponent>()->Value();
         const int division = std::clamp(1 + static_cast<int>(std::lround(value * 15)), 1, 16);
         if (state_.Score().division != division)
-            state_.SetDivision(division);
+            if (state_.ReportRefusal(state_.SetDivision(division)))
+                return;
         SyncDivisionSlider();
     }
     if (timeChanged)
     {
         const auto [begin, end] = state_.TimelineRangeMilliseconds();
         const float value = timelineSliderNode_->GetComponent<SliderBehaviorComponent>()->Value();
-        state_.Seek(std::round(std::lerp(begin, end, static_cast<double>(value))));
+        state_.ReportRefusal(state_.Seek(std::round(std::lerp(begin, end, static_cast<double>(value)))));
     }
 }
 
@@ -161,21 +162,22 @@ bool EditorView::UpdateKeyboard(const InputState &input)
         ConfirmLeave();
         leave = false;
     }
-    if (input.WasKeyPressed(VK_DELETE))
-        state_.DeleteSelection();
+    // A refused key shows why in the status line and ends this frame's keys without leaving.
+    if (input.WasKeyPressed(VK_DELETE) && state_.ReportRefusal(state_.DeleteSelection()))
+        return false;
     if (!controlDown && !altDown)
     {
-        if (input.WasKeyPressed('Z'))
-            state_.SeekFirstNote();
-        if (input.WasKeyPressed('X'))
-            state_.SeekLastNote();
+        if (input.WasKeyPressed('Z') && state_.ReportRefusal(state_.SeekFirstNote()))
+            return false;
+        if (input.WasKeyPressed('X') && state_.ReportRefusal(state_.SeekLastNote()))
+            return false;
     }
     if (!controlDown && !altDown)
         CurrentTab().UpdateKeys(input);
-    if (input.WasKeyPressed(VK_LEFT))
-        state_.Seek(state_.TimeMilliseconds() - 1);
-    if (input.WasKeyPressed(VK_RIGHT))
-        state_.Seek(state_.TimeMilliseconds() + 1);
+    if (input.WasKeyPressed(VK_LEFT) && state_.ReportRefusal(state_.Seek(state_.TimeMilliseconds() - 1)))
+        return false;
+    if (input.WasKeyPressed(VK_RIGHT) && state_.ReportRefusal(state_.Seek(state_.TimeMilliseconds() + 1)))
+        return false;
     return leave;
 }
 
@@ -258,7 +260,7 @@ void EditorView::UpdateTimelineNavigation(const InputState &input, bool keyboard
     const bool control = input.IsKeyDown(VK_LCONTROL) || input.IsKeyDown(VK_RCONTROL);
     const bool modified = control || input.IsKeyDown(VK_LMENU) || input.IsKeyDown(VK_RMENU);
     if (keyboardAllowed && !modified && input.WasKeyPressed(VK_SPACE))
-        state_.TogglePlayback();
+        state_.ReportRefusal(state_.TogglePlayback());
     if (!pointerAllowed || SceneWheelDelta(input) == 0)
         return;
     const int direction = SceneWheelDelta(input) > 0 ? -1 : 1;

@@ -89,7 +89,9 @@ void EditorView::ApplyCurves()
             command.curveName.clear();
         }
     }
-    state_.Replace(state_.Document().Pattern(), std::move(effects));
+    // A refused table keeps the dialog open with the reason in the status line.
+    if (state_.ReportRefusal(state_.Replace(state_.Document().Pattern(), std::move(effects))))
+        return;
     // The panel's form takes the chosen curve.
     auto &form = state_.effectForm;
     const auto builtIn = std::ranges::find(BuiltIns, curves_->selected);
@@ -117,8 +119,27 @@ void EditorView::DrawCurvesDialog()
     Icon({close.x + 7, close.y + 7, 18, 18}, L"x", theme::InkSoft);
     Control(close, [](const EditorActionContext &context) { context.view.CloseCurves(); });
 
-    // List: built-ins (read-only, formula shown) then the YME's own curves.
     const float listTop = dialog.y + 64;
+    DrawCurveList(dialog, listTop);
+    // Editor: name and expression, check result, insertion chips and a preview.
+    const float left = dialog.x + 24 + ListWidth + 20, editWidth = dialog.x + dialog.width - 24 - left;
+    const auto builtIn = std::ranges::find(BuiltIns, curves_->selected);
+    const auto entry = curves_->table.find(curves_->selected);
+    CurveChoice choice;
+    if (builtIn != BuiltIns.end())
+        choice.builtIn = static_cast<std::size_t>(builtIn - BuiltIns.begin());
+    choice.expression = choice.builtIn ? std::string(BuiltInFormulas[*choice.builtIn])
+                        : entry != curves_->table.end() ? entry->second
+                                                        : std::string{};
+    choice.editable = !choice.builtIn && entry != curves_->table.end();
+    const float top = DrawCurveEditor({left, listTop, editWidth, 0}, choice);
+    DrawCurvePreview({left, top, editWidth, dialog.y + dialog.height - 72 - top}, choice);
+    DrawCurveActions(dialog, choice);
+}
+
+void EditorView::DrawCurveList(Rect dialog, float listTop)
+{
+    // Built-ins (read-only, formula shown) then the YME's own curves.
     float y = listTop;
     Box({dialog.x + 24, y, ListWidth, 1}, theme::Rule);
     const auto row = [&](const std::string &name, std::wstring caption, bool bad) {
@@ -152,17 +173,12 @@ void EditorView::DrawCurvesDialog()
         curves.selected = name;
         context.state.RequestRebuild();
     });
+}
 
-    // Editor: name and expression, check result, insertion chips and a preview.
-    const float left = dialog.x + 24 + ListWidth + 20, editWidth = dialog.x + dialog.width - 24 - left;
-    const auto builtIn = std::ranges::find(BuiltIns, curves_->selected);
-    const bool readOnly = builtIn != BuiltIns.end();
-    const auto entry = curves_->table.find(curves_->selected);
-    const std::string expression = readOnly ? std::string(BuiltInFormulas[static_cast<std::size_t>(builtIn - BuiltIns.begin())])
-                             : entry != curves_->table.end() ? entry->second
-                                                            : std::string{};
-    float top = listTop;
-    const bool editable = !readOnly && entry != curves_->table.end();
+float EditorView::DrawCurveEditor(Rect area, const CurveChoice &choice)
+{
+    const float left = area.x, editWidth = area.width;
+    float top = area.y;
     const auto readOnlyField = [this](Rect field, std::wstring caption, std::wstring value) {
         Label({field.x, field.y - 20, field.width, 18}, std::move(caption), {12, theme::Caption, TextAlignment::Leading, 600});
         Box(field, ui_colors::Rgb(0xEAF1FA));
@@ -171,12 +187,12 @@ void EditorView::DrawCurvesDialog()
     };
     const Rect nameField{left, top + 20, editWidth, 32};
     const Rect expressionField{left, top + 82, editWidth, 32};
-    if (editable)
+    if (choice.editable)
     {
         // A rename takes effect on Enter or leaving the field; the expression is checked as it is typed.
         InputField(nameField, std::wstring(texts_.Get("Editor.curveName")), Wide(curves_->selected),
                    [](const EditorActionContext &context, const std::string &typed) { return context.view.RenameCurve(typed); });
-        InputField(expressionField, std::wstring(texts_.Get("Editor.curveExpression")), Wide(expression),
+        InputField(expressionField, std::wstring(texts_.Get("Editor.curveExpression")), Wide(choice.expression),
                    [](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
                        auto &curves = *context.view.curves_;
                        curves.table[curves.selected] = typed;
@@ -193,53 +209,52 @@ void EditorView::DrawCurvesDialog()
     else
     {
         readOnlyField(nameField, std::wstring(texts_.Get("Editor.curveName")), Wide(curves_->selected));
-        readOnlyField(expressionField, std::wstring(texts_.Get("Editor.curveExpression")), Wide(expression));
+        readOnlyField(expressionField, std::wstring(texts_.Get("Editor.curveExpression")), Wide(choice.expression));
     }
     top += 118;
-    if (!readOnly)
+    if (choice.builtIn)
+        return top + 4;
+    const auto problem = Validate(choice.expression);
+    const bool nameOk = ValidName(curves_->selected);
+    std::wstring status = !nameOk     ? std::wstring(texts_.Get("Editor.curveNameError"))
+                          : problem   ? Wide(problem->message)
+                                      : std::wstring(texts_.Get("Editor.curveValid"));
+    if (problem && problem->position)
+        status += texts_.Format("Editor.curvePositionFormat", *problem->position + 1);
+    Label({left, top, editWidth, 18}, status, {12, nameOk && !problem ? theme::Ok : theme::Danger, TextAlignment::Leading, 700});
+    // Insertion chips append at the end of the expression.
+    float x = left;
+    for (const std::string_view chip : {"u", "From", "To", "+", "-", "*", "/", "^", "(", ")", "Bezier(u, 0.25, 0.1, 0.25, 1)"})
     {
-        const auto problem = Validate(expression);
-        const bool nameOk = ValidName(curves_->selected);
-        std::wstring status = !nameOk     ? std::wstring(texts_.Get("Editor.curveNameError"))
-                              : problem   ? Wide(problem->message)
-                                          : std::wstring(texts_.Get("Editor.curveValid"));
-        if (problem && problem->position)
-            status += texts_.Format("Editor.curvePositionFormat", *problem->position + 1);
-        Label({left, top, editWidth, 18}, status, {12, nameOk && !problem ? theme::Ok : theme::Danger, TextAlignment::Leading, 700});
-        // Insertion chips append at the end of the expression.
-        float x = left;
-        for (const std::string_view chip : {"u", "From", "To", "+", "-", "*", "/", "^", "(", ")", "Bezier(u, 0.25, 0.1, 0.25, 1)"})
-        {
-            const std::wstring caption = chip.size() > 6 ? L"Bezier" : Wide(std::string(chip));
-            const float w = std::max(26.0F, EstimateTextWidth(caption, 12) + 14);
-            Button({x, top + 22, w, 26}, caption, [chip](const EditorActionContext &context) {
-                auto &curves = *context.view.curves_;
-                auto &text = curves.table[curves.selected];
-                text += (text.empty() || text.back() == ' ' ? "" : " ") + std::string(chip);
-                context.state.RequestRebuild();
-            });
-            x += w + 4;
-        }
-        top += 56;
+        const std::wstring caption = chip.size() > 6 ? L"Bezier" : Wide(std::string(chip));
+        const float w = std::max(26.0F, EstimateTextWidth(caption, 12) + 14);
+        Button({x, top + 22, w, 26}, caption, [chip](const EditorActionContext &context) {
+            auto &curves = *context.view.curves_;
+            auto &text = curves.table[curves.selected];
+            text += (text.empty() || text.back() == ' ' ? "" : " ") + std::string(chip);
+            context.state.RequestRebuild();
+        });
+        x += w + 4;
     }
-    else
-        top += 4;
+    return top + 56;
+}
 
-    // Preview: From 0 to To 1 over u, the dashed diagonal is Linear.
-    const Rect plot{left, top, editWidth, dialog.y + dialog.height - 72 - top};
+void EditorView::DrawCurvePreview(Rect plot, const CurveChoice &choice)
+{
+    // From 0 to To 1 over u; the dashed diagonal is Linear.
     Box(plot, White);
     Box({plot.x, plot.y + plot.height - 1, plot.width, 1}, theme::RuleStrong);
     Box({plot.x, plot.y, 1, plot.height}, theme::RuleStrong);
     for (float t = 0; t < 1; t += .04F)
         Box({plot.x + plot.width * t, plot.y + plot.height * (1 - t) - 1, 3, 1.5F}, ui_colors::Rgb(0x1F4C99, .35F));
     std::optional<InterpolationExpression> compiled;
-    if (!readOnly)
-        if (auto parsed = InterpolationExpression::Parse(expression); std::holds_alternative<InterpolationExpression>(parsed))
+    if (!choice.builtIn)
+        if (auto parsed = InterpolationExpression::Parse(choice.expression); std::holds_alternative<InterpolationExpression>(parsed))
             compiled.emplace(std::move(std::get<InterpolationExpression>(parsed)));
     // A point where the curve has no value (a singularity, a Bezier X out of range) leaves a gap.
     const auto sample = [&](double u) -> std::optional<double> {
-        if (readOnly)
-            return BuiltIn(static_cast<std::size_t>(builtIn - BuiltIns.begin()), u) - 1;
+        if (choice.builtIn)
+            return BuiltIn(*choice.builtIn, u) - 1;
         if (!compiled)
             return std::nullopt;
         const auto value = compiled->TryEvaluate(u, 0, 1);
@@ -263,10 +278,13 @@ void EditorView::DrawCurvesDialog()
         Box({x - 1, std::min(from, yValue) - 1, plot.width / 96 + 1, std::abs(yValue - from) + 2.5F}, theme::Brand);
         previous = yValue;
     }
+}
 
-    // Actions: Delete (own curves) at the left, Cancel and Apply at the right.
+void EditorView::DrawCurveActions(Rect dialog, const CurveChoice &choice)
+{
+    // Delete (own curves) at the left, Cancel and Apply at the right.
     const float actions = dialog.y + dialog.height - 52;
-    if (!readOnly && entry != curves_->table.end())
+    if (choice.editable)
         Button({dialog.x + 24, actions, 84, 32}, std::wstring(Texts().remove), [](const EditorActionContext &context) {
             auto &curves = *context.view.curves_;
             curves.table.erase(curves.selected);

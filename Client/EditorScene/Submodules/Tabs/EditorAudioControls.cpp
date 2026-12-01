@@ -21,14 +21,12 @@ void EditorAudioTab::DrawAudioTools()
     };
     const float zoomX = 24 + 150 + 28;
     step(zoomX, L"−", [](const EditorActionContext &context) {
-        context.state.audioWindow = std::min(120.0, context.state.audioWindow * 2);
-        context.state.RequestRebuild();
+        context.state.ZoomAudioOut();
     });
-    Label({zoomX + 28, middle - 10, 50, 20}, std::format(L"{:.1f} s", state_.audioWindow),
+    Label({zoomX + 28, middle - 10, 50, 20}, std::format(L"{:.1f} s", state_.AudioWindow()),
           {13, theme::Ink, TextAlignment::Center, 800, true});
     step(zoomX + 80, L"+", [](const EditorActionContext &context) {
-        context.state.audioWindow = std::max(.25, context.state.audioWindow / 2);
-        context.state.RequestRebuild();
+        context.state.ZoomAudioIn();
     });
 
     const float right = frame_.width - 24;
@@ -38,7 +36,7 @@ void EditorAudioTab::DrawAudioTools()
           {13, theme::InkSoft, TextAlignment::Trailing, 700});
     const auto offsetStep = [this, &step](float x, std::string_view key, double delta) {
         step(x, std::wstring(texts_.Get(key)), [delta](const EditorActionContext &context) {
-            context.state.SetPatternOffset(context.state.Document().Pattern().patternOffsetMilliseconds + delta);
+            context.state.ReportRefusal(context.state.SetPatternOffset(context.state.Document().Pattern().patternOffsetMilliseconds + delta));
         });
     };
     offsetStep(minusX, "Editor.offsetDecrease", -1);
@@ -48,7 +46,8 @@ void EditorAudioTab::DrawAudioTools()
                    const auto milliseconds = ParseNumber(typed);
                    if (const auto *rejected = std::get_if<std::string>(&milliseconds))
                        return *rejected;
-                   context.state.SetPatternOffset(std::get<double>(milliseconds));
+                   if (auto refused = context.state.SetPatternOffset(std::get<double>(milliseconds)))
+                       return std::move(refused->message);
                    return std::nullopt;
                },
                true, false);
@@ -59,9 +58,9 @@ void EditorAudioTab::DrawAudioAlignment(double begin)
 {
     const auto waveform = audioTracks_[0];
     const auto hits = audioTracks_[2];
-    const double end = begin + state_.audioWindow;
+    const double end = begin + state_.AudioWindow();
     const auto xAt = [&](double seconds)
-    { return waveform.x + static_cast<float>((seconds - begin) / state_.audioWindow) * waveform.width; };
+    { return waveform.x + static_cast<float>((seconds - begin) / state_.AudioWindow()) * waveform.width; };
     const auto &beats = state_.Metronome().Beats();
     for (auto beat = std::ranges::lower_bound(beats, begin, {}, &EditorMetronome::Beat::seconds);
          beat != beats.end() && beat->seconds < end; ++beat)
