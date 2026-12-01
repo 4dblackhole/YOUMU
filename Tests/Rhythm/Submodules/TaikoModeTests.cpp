@@ -366,19 +366,19 @@ Mode: Taiko
                 const auto &note = session.Gear().Lanes().front().Notes().front();
                 const auto &view = *session.FindNotePresentation(note.Id());
                 const bool buzz = type == TaikoNoteType::Buzz;
-                Require(view.tickTimes.size() == (buzz ? 8 : 9) && view.tickTimes.back() == view.endTime,
+                Require(view.tickTimes.size() == (buzz ? 8 : 9) && view.tickTimes.back() == *view.endTime,
                         "TickRoll/BigTickRoll/Buzz must expose the aligned tail, with Buzz head excluded.");
                 NoteProcessResult log;
                 // A tick roll's missed tail tick keeps its window past the tail; a Buzz ends at its tail.
-                const auto settle = !buzz && missTail ? view.endTime + note.Profile().HalfWindow(JudgementGrade::Good)
-                                                      : view.endTime;
+                const auto settle = !buzz && missTail ? *view.endTime + note.Profile().HalfWindow(JudgementGrade::Good)
+                                                      : *view.endTime;
                 if (buzz)
                 {
                     log.Append(session.ProcessInput('C', InputEdge::Pressed, note.Timing()));
                     if (missTail)
-                        log.Append(session.ProcessInput('C', InputEdge::Released, view.endTime));
+                        log.Append(session.ProcessInput('C', InputEdge::Released, *view.endTime));
                     const std::array<PhysicalKey, 1> held{'C'};
-                    log.Append(session.Update(view.endTime, missTail ? std::span<const PhysicalKey>{} : held));
+                    log.Append(session.Update(*view.endTime, missTail ? std::span<const PhysicalKey>{} : held));
                 }
                 else
                 {
@@ -393,7 +393,7 @@ Mode: Taiko
                     log.events,
                     [&](const auto &event)
                     {
-                        return event.tickIndex == view.tickTimes.size() - 1 && event.eventTime == view.endTime &&
+                        return event.tickIndex == view.tickTimes.size() - 1 && event.eventTime == *view.endTime &&
                                event.type ==
                                    (missTail ? NoteEventType::TickMissed : NoteEventType::TickAccepted);
                     });
@@ -478,7 +478,7 @@ Mode: Taiko
                 loaded.session->FindNotePresentation(4)->visualKind == NoteVisualKind::BigKat &&
                 loaded.session->FindNotePresentation(5)->visualKind == NoteVisualKind::Roll,
                 "Every logical note must expose its mode-owned visual identity.");
-        Require(loaded.session->FindNotePresentation(5)->hasEndTime,
+        Require(loaded.session->FindNotePresentation(5)->endTime.has_value(),
                 "Every logical note must expose its mode-owned visual identity.");
     }
 
