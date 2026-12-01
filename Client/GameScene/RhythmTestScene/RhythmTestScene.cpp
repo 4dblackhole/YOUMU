@@ -20,6 +20,7 @@
 #include <cmath>
 #include <format>
 #include <stdexcept>
+#include <variant>
 
 using namespace PhantomCore;
 
@@ -145,18 +146,21 @@ void RhythmTestScene::PrepareLoadingBackground()
     if (!ready) return;
     try
     {
-        const auto image = visuals_.RegisterImage(launch_.backgroundPath);
-        const auto size = visuals_.GetImageSize(image);
-        if (size.width <= 0 || size.height <= 0)
-            throw std::runtime_error("Loading background image has no size.");
-        auto &sprite = *loadingBackground_->GetComponent<SpriteVisualComponent>();
-        // The loading screen shows the background at the play screen's brightness.
-        const float brightness = static_cast<float>(std::clamp(launch_.backgroundBrightness, 0, 100)) / 100.0F;
-        sprite.SetTint({brightness, brightness, brightness, 1});
-        loadingBackgroundImage_ = true;
-        sprite.SetImage(image);
-        loadingBackgroundSize_ = size;
-        UpdateLoadingBackgroundLayout();
+        // An image that does not load or has no size keeps the fallback, like the failures caught below.
+        const auto registered = visuals_.TryRegisterImage(launch_.backgroundPath);
+        const auto *const image = std::get_if<ImageHandle>(&registered);
+        const auto size = image != nullptr ? visuals_.GetImageSize(*image) : Size{};
+        if (image != nullptr && size.width > 0 && size.height > 0)
+        {
+            auto &sprite = *loadingBackground_->GetComponent<SpriteVisualComponent>();
+            // The loading screen shows the background at the play screen's brightness.
+            const float brightness = static_cast<float>(std::clamp(launch_.backgroundBrightness, 0, 100)) / 100.0F;
+            sprite.SetTint({brightness, brightness, brightness, 1});
+            loadingBackgroundImage_ = true;
+            sprite.SetImage(*image);
+            loadingBackgroundSize_ = size;
+            UpdateLoadingBackgroundLayout();
+        }
     }
     catch (const std::exception &)
     {

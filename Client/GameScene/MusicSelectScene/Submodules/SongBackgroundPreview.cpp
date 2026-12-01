@@ -4,6 +4,7 @@
 #include <span>
 #include <string>
 #include <utility>
+#include <variant>
 
 using namespace PhantomCore;
 
@@ -96,7 +97,12 @@ void SongBackgroundPreview::Show(const Size viewport)
 {
     try
     {
-        const auto image = visuals_.RegisterImage(previewPath_);
+        const auto registered = visuals_.TryRegisterImage(previewPath_);
+        const auto *const found = std::get_if<ImageHandle>(&registered);
+        // Artwork that does not load keeps the empty jacket, like the failures caught below.
+        if (found == nullptr)
+            return;
+        const ImageHandle image = *found;
         const auto size = visuals_.GetImageSize(image);
         if (image.value == 0 || size.width <= 0 || size.height <= 0)
             return;

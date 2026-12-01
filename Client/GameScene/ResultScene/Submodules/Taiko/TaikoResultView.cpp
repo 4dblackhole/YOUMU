@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <string_view>
+#include <variant>
 
 using namespace PhantomCore;
 
@@ -63,7 +64,10 @@ void TaikoResultView::LoadAssets()
     {
         try
         {
-            const auto image = visuals_.RegisterImage(context_.backgroundPath);
+            // A background that does not load is left out, like the failures caught below.
+            const auto registered = visuals_.TryRegisterImage(context_.backgroundPath);
+            const auto *const found = std::get_if<ImageHandle>(&registered);
+            const ImageHandle image = found != nullptr ? *found : ImageHandle{};
             const auto size = visuals_.GetImageSize(image);
             if (image && size.width > 0 && size.height > 0)
             {

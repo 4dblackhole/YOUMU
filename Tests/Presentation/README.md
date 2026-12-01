@@ -90,6 +90,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 - 실제 자산 라이브러리와 `OptionSettings`를 링크합니다. 같은 실행 파일을 격리한 개발·배포 폴더 트리에 복사하고 작업 폴더를 반대쪽 트리로 둔 채
   실행해, 외부 Songs·기본 스킨 경로와 Option.ini가 EXE 옆에 남는지 확인합니다.
 - 저장된 Songs 덮어쓰기는 작업 폴더가 다른 트리여도 EXE 기준으로 남고, 빈 값은 기본 탐색으로 돌아갑니다.
+- 내장 글꼴 bytes(`BuiltInAssets::Embedded`)가 EXE 이미지 안에 있고 캐시 파일과 같으며, `UiFonts`가 캐시 파일 대신 그 bytes를
+  빌리는지 확인합니다. 여러 세션이 함께 쓰는 캐시 파일을 지우는 시험은 하지 않습니다.
 - AngelDream의 YMP/YME 짝은 카탈로그 로직 테스트가 따로 봅니다.
 
 ## CrashDiagnosticsTests
