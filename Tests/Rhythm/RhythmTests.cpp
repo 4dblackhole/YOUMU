@@ -55,6 +55,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestPersistentRecordConditions", TestPersistentRecordConditions},
         {"TestOldRecordSchemaDeleted", TestOldRecordSchemaDeleted},
         {"TestRecordOldRulesDeleted", TestRecordOldRulesDeleted},
+        {"TestRecordModeOptions", TestRecordModeOptions},
         {"TestRecordResultDetail", TestRecordResultDetail},
         {"TestRecordOptionText", TestRecordOptionText},
         {"TestLocalOffsetStore", TestLocalOffsetStore},

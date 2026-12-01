@@ -59,7 +59,7 @@ namespace
         }
 
       private:
-        sqlite3 *db_; // Borrowed for one scope inside Open, which owns the connection.
+        sqlite3 *db_; // Borrowed for one scope; the function that opened the connection owns it.
         bool committed_{};
     };
     Database Connect(const std::filesystem::path &path)
@@ -145,10 +145,77 @@ namespace
             RemoveFile(file);
     }
     // Schemas 1..3 hold records judged by earlier rules; the user dropped them all (schema 1: no score,
-    // schema 2/3: before BAD recovery). The file is deleted and a fresh one starts.
+    // schema 2/3: before BAD recovery). The file is deleted and a fresh one starts. Schema 4 is migrated instead.
+    constexpr int MaxStrokesColumnSchema = 4;
     [[nodiscard]] bool IsOldSchema(int schema) noexcept
     {
-        return schema > 0 && schema < PlayRecordStore::SchemaVersion;
+        return schema > 0 && schema < MaxStrokesColumnSchema;
+    }
+    // The Plays columns of schema 5, in table order. Schema 4 had the same ones plus MaxStrokes at the end.
+    constexpr const char *PlaysColumns =
+        "Id, PlayedAt, Pattern, Mode, Accuracy, TotalNotes, ProcessedNotes, Completed, Cleared, PauseMenuUsed, "
+        "JudgeLevel, ScrollSpeed, ScrollUnit, IgnoreScrollEffects, Metronome, Mirror, Random, RandomSeed, "
+        "RandomProbability, Accelerate, PreserveMusicPitch, PreserveHitSoundPitch, JudgeOverride, GlobalOffset, "
+        "Score, MaximumCombo, HpGauge, Detail";
+    // CREATE TABLE <name> with the schema 5 Plays columns; `name` may start with IF NOT EXISTS.
+    [[nodiscard]] std::string CreatePlaysTable(std::string_view name)
+    {
+        return std::format(
+            "CREATE TABLE {} (Id INTEGER PRIMARY KEY, PlayedAt INTEGER NOT NULL, Pattern TEXT NOT NULL, Mode TEXT NOT "
+            "NULL, Accuracy INTEGER NOT NULL, TotalNotes INTEGER NOT NULL, ProcessedNotes INTEGER NOT NULL, Completed "
+            "INTEGER NOT NULL, Cleared INTEGER NOT NULL, PauseMenuUsed INTEGER NOT NULL, JudgeLevel REAL NOT NULL, "
+            "ScrollSpeed REAL NOT NULL, ScrollUnit INTEGER NOT NULL, IgnoreScrollEffects INTEGER NOT NULL, Metronome "
+            "INTEGER NOT NULL, Mirror INTEGER NOT NULL, Random INTEGER NOT NULL, RandomSeed TEXT NOT NULL, "
+            "RandomProbability REAL NOT NULL, Accelerate REAL NOT NULL, PreserveMusicPitch INTEGER NOT NULL, "
+            "PreserveHitSoundPitch INTEGER NOT NULL, JudgeOverride INTEGER NOT NULL, GlobalOffset INTEGER NOT NULL, "
+            "Score INTEGER NOT NULL, MaximumCombo INTEGER NOT NULL, HpGauge INTEGER NOT NULL, Detail TEXT NOT NULL)",
+            name);
+    }
+    // One row per option a play's mode declares. The store never turns foreign keys on, so the cascade is not
+    // relied on: Delete removes a play's rows itself.
+    constexpr const char *CreatePlayModeOptionsTable =
+        "CREATE TABLE IF NOT EXISTS PlayModeOptions (PlayId INTEGER NOT NULL REFERENCES Plays(Id) ON DELETE CASCADE, "
+        "Key TEXT NOT NULL, Value INTEGER NOT NULL, PRIMARY KEY(PlayId, Key))";
+    constexpr const char *CreatePatternHistoryIndex =
+        "CREATE INDEX IF NOT EXISTS PatternHistory ON Plays(Pattern, Mode, Id DESC)";
+    void SetSchema(sqlite3 *db)
+    {
+        Execute(db, std::format("PRAGMA user_version={}", PlayRecordStore::SchemaVersion).c_str());
+    }
+    // Schema 4 -> 5 in one transaction, keeping every record: Plays is rebuilt without MaxStrokes (copy into a new
+    // table, drop the old one, rename; no ALTER TABLE DROP COLUMN, which older SQLite lacks), and each Taiko play's
+    // stroke count becomes its maxStrokes option row. Another connection may have migrated first while this one
+    // waited for the write lock; the version is read again inside the transaction.
+    void MigrateMaxStrokesColumn(sqlite3 *db)
+    {
+        // Foreign keys stay off (SQLite's default, set again here in case a build turns them on): dropping the old
+        // Plays must not cascade into the option rows just copied. The pragma has no effect inside a transaction.
+        Execute(db, "PRAGMA foreign_keys=OFF");
+        Transaction transaction(db);
+        if (SchemaOf(db) != MaxStrokesColumnSchema)
+            return;
+        Execute(db, CreatePlaysTable("PlaysNew").c_str());
+        Execute(db, std::format("INSERT INTO PlaysNew ({0}) SELECT {0} FROM Plays", PlaysColumns).c_str());
+        Execute(db, CreatePlayModeOptionsTable);
+        Execute(db, "INSERT INTO PlayModeOptions (PlayId, Key, Value) SELECT Id, 'maxStrokes', MaxStrokes FROM Plays "
+                    "WHERE Mode = 'Taiko'");
+        Execute(db, "DROP TABLE Plays"); // Drops PatternHistory with it.
+        Execute(db, "ALTER TABLE PlaysNew RENAME TO Plays");
+        Execute(db, CreatePatternHistoryIndex);
+        SetSchema(db);
+        transaction.Commit();
+    }
+    void CreateSchema(sqlite3 *db)
+    {
+        Transaction transaction(db);
+        // Another connection may have created it while this one waited for the write lock.
+        if (SchemaOf(db) != 0)
+            return;
+        Execute(db, CreatePlaysTable("IF NOT EXISTS Plays").c_str());
+        Execute(db, CreatePlayModeOptionsTable);
+        Execute(db, CreatePatternHistoryIndex);
+        SetSchema(db);
+        transaction.Commit();
     }
     Database Open(const std::filesystem::path &path)
     {
@@ -161,27 +228,16 @@ namespace
             db = Connect(path);
             schema = SchemaOf(db.get());
         }
+        if (schema == MaxStrokesColumnSchema)
+        {
+            MigrateMaxStrokesColumn(db.get());
+            schema = SchemaOf(db.get());
+        }
         if (schema != 0 && schema != PlayRecordStore::SchemaVersion)
             throw std::runtime_error("Unsupported local record database version. Existing records were preserved.");
         DeleteSetAsideDatabases(path);
         if (schema == 0)
-        {
-            Transaction transaction(db.get());
-            Execute(db.get(),
-                    "CREATE TABLE IF NOT EXISTS Plays (Id INTEGER PRIMARY KEY, PlayedAt INTEGER NOT NULL, Pattern TEXT "
-                    "NOT NULL, Mode TEXT NOT NULL, Accuracy INTEGER NOT NULL, TotalNotes INTEGER NOT NULL, "
-                    "ProcessedNotes INTEGER NOT NULL, Completed INTEGER NOT NULL, Cleared INTEGER NOT NULL, "
-                    "PauseMenuUsed INTEGER NOT NULL, JudgeLevel REAL NOT NULL, ScrollSpeed REAL NOT NULL, ScrollUnit "
-                    "INTEGER NOT NULL, IgnoreScrollEffects INTEGER NOT NULL, Metronome INTEGER NOT NULL, Mirror "
-                    "INTEGER NOT NULL, Random INTEGER NOT NULL, RandomSeed TEXT NOT NULL, RandomProbability REAL NOT "
-                    "NULL, Accelerate REAL NOT NULL, PreserveMusicPitch INTEGER NOT NULL, PreserveHitSoundPitch "
-                    "INTEGER NOT NULL, JudgeOverride INTEGER NOT NULL, GlobalOffset INTEGER NOT NULL, Score INTEGER "
-                    "NOT NULL, MaximumCombo INTEGER NOT NULL, HpGauge INTEGER NOT NULL, Detail TEXT NOT NULL, "
-                    "MaxStrokes INTEGER NOT NULL DEFAULT 2)");
-            Execute(db.get(), "CREATE INDEX IF NOT EXISTS PatternHistory ON Plays(Pattern, Mode, Id DESC)");
-            Execute(db.get(), std::format("PRAGMA user_version={}", PlayRecordStore::SchemaVersion).c_str());
-            transaction.Commit();
-        }
+            CreateSchema(db.get());
         return db;
     }
     std::string PathKey(const std::filesystem::path &path)
@@ -203,6 +259,25 @@ namespace
         return text ? std::string(reinterpret_cast<const char *>(text),
                                   static_cast<std::size_t>(sqlite3_column_bytes(s, column)))
                     : std::string{};
+    }
+    // Play `id`'s option rows through `statement` (SELECT Key, Value ... WHERE PlayId=?), which is reset and reused
+    // for each play of a page.
+    ModeOptionValues ReadModeOptions(sqlite3 *db, sqlite3_stmt *statement, const std::int64_t id)
+    {
+        Check(db, sqlite3_reset(statement));
+        Check(db, sqlite3_bind_int64(statement, 1, id));
+        ModeOptionValues values;
+        int status{};
+        while ((status = sqlite3_step(statement)) == SQLITE_ROW)
+        {
+            const auto value = sqlite3_column_int64(statement, 1);
+            const bool fits = value >= std::numeric_limits<int>::min() && value <= std::numeric_limits<int>::max();
+            if (!fits)
+                throw std::runtime_error("Invalid stored mode option. Records were preserved.");
+            values.Set(ReadText(statement, 0), static_cast<int>(value));
+        }
+        Check(db, status);
+        return values;
     }
 } // namespace
 PlayRecord PlayRecord::From(const IPlayResult &result)
@@ -267,8 +342,17 @@ void PlayRecordStore::Save(const PlayRecord &r) const
     const bool countsFit = r.totalNotes <= largest && r.maximumCombo <= largest;
     if (r.processedNotes > r.totalNotes || !countsFit || judgeOverrideMismatch)
         throw std::invalid_argument("Inconsistent play record summary.");
+    // The record's mode's options, a missing one at its default, so that every record of a mode answers queries on
+    // each of its options.
+    auto modeOptions = r.options.modeOptions;
+    const auto definitions = ModeOptionDefinitions(r.mode);
+    FillModeOptionDefaults(modeOptions, definitions);
+    if (auto problem = ModeOptionProblem(modeOptions, definitions))
+        throw std::invalid_argument(*problem);
     auto db = Open(path_);
-    auto s = Prepare(db.get(), "INSERT INTO Plays VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+    // The play and its option rows are written together or not at all.
+    Transaction transaction(db.get());
+    auto s = Prepare(db.get(), "INSERT INTO Plays VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
     const auto integer = [&](int index, std::int64_t value)
     { Check(db.get(), sqlite3_bind_int64(s.get(), index, value)); };
     const auto number = [&](int index, double value) { Check(db.get(), sqlite3_bind_double(s.get(), index, value)); };
@@ -300,12 +384,26 @@ void PlayRecordStore::Save(const PlayRecord &r) const
     integer(25, static_cast<std::int64_t>(r.maximumCombo));
     integer(26, static_cast<std::int64_t>(o.hpGauge));
     Text(db.get(), s.get(), 27, r.detail);
-    integer(28, o.maxStrokes);
     Check(db.get(), sqlite3_step(s.get()));
+    const auto playId = sqlite3_last_insert_rowid(db.get());
+    auto option = Prepare(db.get(), "INSERT INTO PlayModeOptions (PlayId, Key, Value) VALUES (?, ?, ?)");
+    for (const auto &[key, value] : modeOptions.All())
+    {
+        Check(db.get(), sqlite3_reset(option.get()));
+        Check(db.get(), sqlite3_bind_int64(option.get(), 1, playId));
+        Text(db.get(), option.get(), 2, key);
+        Check(db.get(), sqlite3_bind_int64(option.get(), 3, value));
+        Check(db.get(), sqlite3_step(option.get()));
+    }
+    // Finalized before COMMIT, so that no statement keeps the write open.
+    option.reset();
+    s.reset();
+    transaction.Commit();
 }
-std::optional<std::string> PlayRecordStore::ValidateQuery(std::string_view condition)
+std::optional<std::string> PlayRecordStore::ValidateQuery(std::string_view condition, std::string_view mode)
 {
-    auto parsed = RecordCondition::Parse(condition);
+    const auto definitions = ModeOptionDefinitions(mode);
+    auto parsed = RecordCondition::Parse(condition, definitions);
     if (auto *problem = std::get_if<std::string>(&parsed))
         return std::move(*problem);
     return std::nullopt;
@@ -316,7 +414,9 @@ std::vector<PlayRecord> PlayRecordStore::Query(const std::filesystem::path &patt
 {
     if (!limit || limit > 100 || offset > static_cast<std::size_t>(std::numeric_limits<int>::max()))
         throw std::invalid_argument("Invalid record page.");
-    const auto condition = RecordCondition::Parse(conditionText);
+    // Records are read per mode, so the condition may name that mode's own options.
+    const auto definitions = ModeOptionDefinitions(mode);
+    const auto condition = RecordCondition::Parse(conditionText, definitions);
     if (const auto *problem = std::get_if<std::string>(&condition))
         throw std::invalid_argument(*problem);
     const auto &expression = std::get<RecordCondition>(condition);
@@ -328,7 +428,7 @@ std::vector<PlayRecord> PlayRecordStore::Query(const std::filesystem::path &patt
                      "SELECT Id, PlayedAt, Pattern, Mode, Accuracy, TotalNotes, ProcessedNotes, Completed, Cleared, "
                      "PauseMenuUsed, JudgeLevel, ScrollSpeed, ScrollUnit, IgnoreScrollEffects, Metronome, Mirror, Random, "
                      "RandomSeed, RandomProbability, Accelerate, PreserveMusicPitch, PreserveHitSoundPitch, JudgeOverride, "
-                     "GlobalOffset, Score, MaximumCombo, HpGauge, MaxStrokes FROM Plays WHERE Pattern=? AND Mode=? AND (" +
+                     "GlobalOffset, Score, MaximumCombo, HpGauge FROM Plays WHERE Pattern=? AND Mode=? AND (" +
                          expression.sql + ") ORDER BY Id DESC LIMIT ? OFFSET ?");
     Text(db.get(), s.get(), 1, PathKey(pattern));
     Text(db.get(), s.get(), 2, mode);
@@ -337,6 +437,7 @@ std::vector<PlayRecord> PlayRecordStore::Query(const std::filesystem::path &patt
         Text(db.get(), s.get(), index++, v);
     Check(db.get(), sqlite3_bind_int64(s.get(), index++, static_cast<sqlite3_int64>(limit)));
     Check(db.get(), sqlite3_bind_int64(s.get(), index, static_cast<sqlite3_int64>(offset)));
+    auto options = Prepare(db.get(), "SELECT Key, Value FROM PlayModeOptions WHERE PlayId=?");
     std::vector<PlayRecord> records;
     int status{};
     while ((status = sqlite3_step(s.get())) == SQLITE_ROW)
@@ -387,9 +488,11 @@ std::vector<PlayRecord> PlayRecordStore::Query(const std::filesystem::path &patt
         r.score = static_cast<std::uint32_t>(integer(24));
         r.maximumCombo = static_cast<std::size_t>(integer(25));
         o.hpGauge = static_cast<HpGaugeKind>(std::min<std::int64_t>(integer(26), 255));
-        if (integer(27) < PlayOptions::MinimumStrokes || integer(27) > PlayOptions::MaximumStrokes)
-            throw std::runtime_error("Invalid stored max strokes. Records were preserved.");
-        o.maxStrokes = static_cast<int>(integer(27));
+        o.modeOptions = ReadModeOptions(db.get(), options.get(), r.id);
+        // A record of the mode before it declared an option has none stored; it played at the default.
+        FillModeOptionDefaults(o.modeOptions, definitions);
+        if (ModeOptionProblem(o.modeOptions, definitions))
+            throw std::runtime_error("Invalid stored mode option. Records were preserved.");
         o.Validate();
         records.push_back(std::move(r));
     }
@@ -401,10 +504,21 @@ bool PlayRecordStore::Delete(const std::int64_t id) const
     if (!std::filesystem::exists(path_))
         return false;
     auto db = Open(path_);
-    auto s = Prepare(db.get(), "DELETE FROM Plays WHERE Id=?");
-    Check(db.get(), sqlite3_bind_int64(s.get(), 1, id));
-    Check(db.get(), sqlite3_step(s.get()));
-    return sqlite3_changes(db.get()) > 0;
+    // The option rows go with the play, in the same transaction: the store does not turn foreign keys on, so the
+    // schema's cascade is not relied on, and a later play could reuse the id.
+    Transaction transaction(db.get());
+    auto options = Prepare(db.get(), "DELETE FROM PlayModeOptions WHERE PlayId=?");
+    Check(db.get(), sqlite3_bind_int64(options.get(), 1, id));
+    Check(db.get(), sqlite3_step(options.get()));
+    auto play = Prepare(db.get(), "DELETE FROM Plays WHERE Id=?");
+    Check(db.get(), sqlite3_bind_int64(play.get(), 1, id));
+    Check(db.get(), sqlite3_step(play.get()));
+    const bool deleted = sqlite3_changes(db.get()) > 0;
+    // Finalized before COMMIT, so that no statement keeps the write open.
+    options.reset();
+    play.reset();
+    transaction.Commit();
+    return deleted;
 }
 
 std::string PlayRecordStore::LoadDetail(std::int64_t id) const

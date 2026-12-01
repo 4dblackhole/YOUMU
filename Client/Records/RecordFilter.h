@@ -1,8 +1,12 @@
 #pragma once
+#include "Mode/ModeOptions.h"
 #include "Mode/PlayOptions.h"
 #include <array>
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <variant>
 
@@ -15,7 +19,9 @@ struct RecordFilter
 {
     std::array<std::optional<bool>, RecordFilterFlagCount> flags;
     std::optional<PlayOptions::ScrollUnit> scrollUnit; // Empty: all units.
-    std::optional<int> maxStrokes; // Empty: all stroke counts; 1..4: only records played with that count.
+    // The records' mode's options (ModeOptionDefinition) the filter limits, by key: only records played with that
+    // value. A key left out keeps every value.
+    ModeOptionValues modeOptions;
     std::optional<double> minimumJudgeLevel, maximumJudgeLevel;
     std::optional<double> minimumAccelerate, maximumAccelerate;
     std::optional<double> minimumScrollSpeed, maximumScrollSpeed;
@@ -23,12 +29,13 @@ struct RecordFilter
     std::optional<std::uint64_t> randomSeed;
     // A switched-off value row keeps its values but does not limit the records.
     std::array<bool, RecordFilterValueRowCount> switchedOff{};
-    // Why the filter cannot become a record condition (a bound out of range, a minimum above its maximum),
-    // or nothing for a filter Query accepts.
-    [[nodiscard]] std::optional<std::string> Problem() const;
+    // Why the filter cannot become a record condition (a bound out of range, a minimum above its maximum, a mode
+    // option the records' mode does not declare or a value outside its range), or nothing for a filter Query
+    // accepts. `definitions` are the records' mode's option definitions.
+    [[nodiscard]] std::optional<std::string> Problem(std::span<const ModeOptionDefinition> definitions = {}) const;
     // The restricted condition text (RecordCondition) that PlayRecordStore binds as SQL parameters. Only for a
     // filter without a Problem; otherwise it throws std::invalid_argument with that problem.
-    [[nodiscard]] std::string Query() const;
+    [[nodiscard]] std::string Query(std::span<const ModeOptionDefinition> definitions = {}) const;
 
   private:
     [[nodiscard]] std::string ConditionText() const;
@@ -37,7 +44,8 @@ struct RecordFilterDraft
 {
     // The drop-downs' indices: each flag is Any, On or Off; the last entry is the scroll unit, Any, x or BPM.
     std::array<std::size_t, RecordFilterFlagCount + 1> choices{};
-    std::size_t maxStrokes{}; // The stroke count drop-down's index: 0 is Any, 1..4 that stroke count.
+    // Each mode option's tab by key: 0 (or a key left out) is Any, i the value minimum + i - 1 of its definition.
+    std::map<std::string, std::size_t, std::less<>> modeOptions;
     // Minimum/maximum pairs: JudgeLevel, Accelerate, ScrollSpeed, probability; then seed.
     std::array<std::wstring, 9> values;
     std::array<bool, RecordFilterValueRowCount> switchedOff{};
@@ -53,6 +61,9 @@ struct RecordFilterDraft
     bool ToggleRow(std::size_t row) noexcept;
     [[nodiscard]] static std::size_t RowOf(std::size_t valueIndex) noexcept { return valueIndex / 2; }
 };
-[[nodiscard]] RecordFilterDraft FormatRecordFilter(const RecordFilter &filter);
+// `definitions` (here and below): the records' mode's option definitions, which give the tabs their values.
+[[nodiscard]] RecordFilterDraft FormatRecordFilter(const RecordFilter &filter,
+                                                   std::span<const ModeOptionDefinition> definitions = {});
 // Builds a candidate atomically: the filter, or why the draft is not one (the first field that is wrong).
-[[nodiscard]] std::variant<RecordFilter, std::string> ParseRecordFilter(const RecordFilterDraft &draft);
+[[nodiscard]] std::variant<RecordFilter, std::string> ParseRecordFilter(
+    const RecordFilterDraft &draft, std::span<const ModeOptionDefinition> definitions = {});

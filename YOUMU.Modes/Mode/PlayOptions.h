@@ -1,6 +1,7 @@
 #pragma once
 #include "Gauge/HpGaugeKind.h"
 #include "Judgement/JudgeLevel.h"
+#include "Mode/ModeOptions.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -33,13 +34,12 @@ struct PlayOptions
     bool preserveHitSoundPitch{true};
     std::optional<JudgeLevel> judgeLevel;
     HpGaugeKind hpGauge{HpGaugeKind::Default};
-    // Taiko: how many of each column's assigned keys play, counted in slot order from the primary key
-    // (LimitKeysPerBinding). The other assigned keys do nothing during the attempt.
-    int maxStrokes{2};
-    static constexpr int MinimumStrokes = 1, MaximumStrokes = 4;
+    // Options a game mode declares for itself (IPlayGameMode::OptionDefinitions), such as Taiko's max strokes, by
+    // key. The mode checks them against its definitions and fills its defaults (IPlayGameMode::PrepareOptions).
+    ModeOptionValues modeOptions;
 
     // Why these options cannot be played, or nothing when they can. A player's typed values may fail this;
-    // Validate throws the same message for code that requires valid options.
+    // Validate throws the same message for code that requires valid options. Mode options are the mode's to check.
     [[nodiscard]] std::optional<std::string> Problem() const
     {
         const bool knownUnit = scrollUnit == ScrollUnit::Multiplier || scrollUnit == ScrollUnit::Bpm;
@@ -56,8 +56,6 @@ struct PlayOptions
                    "0.5..2 (or a positive target BPM) required.";
         if (FindHpGauge(hpGauge) == nullptr)
             return "Invalid play options: unknown HP gauge.";
-        if (maxStrokes < MinimumStrokes || maxStrokes > MaximumStrokes)
-            return "Invalid play options: max strokes 1..4 required.";
         return std::nullopt;
     }
     void Validate() const
