@@ -8,16 +8,19 @@
 #include "Texts/TextCatalog.h"
 #include "Mode/Results/IPlayResult.h"
 #include "Presentation/UiErrorLine.h"
+#include "GameFlow/GameplaySessionController.h"
 #include "Submodules/GameplayLoadingSettings.h"
+#include "Submodules/GameplayPauseMenu.h"
+#include "Submodules/GameplayPresenter.h"
 #include "Submodules/GameplayOffsetNotice.h"
 #include "Submodules/GameplayScreenFade.h"
 #include "Submodules/LoadingStartWait.h"
+#include <cstdint>
 #include <memory>
+#include <string>
+#include <string_view>
 
 class ChartLoadWorkers;
-class GameplaySessionController;
-class GameplayPresenter;
-class GameplayPauseMenu;
 class OptionSettings;
 class RhythmTestScene final : public PhantomCore::GameScene
 {
@@ -35,7 +38,7 @@ class RhythmTestScene final : public PhantomCore::GameScene
                              // They outlive the game client and so every Scene.
                              const BuiltInAssets &assets,
                              bool debugMode,
-                             TextCatalog &texts,
+                             const TextCatalog &texts,
                              // Where the finished play's result goes for the result screen: the game client's, which
                              // outlives every Scene.
                              PlayResultSlot &results,
@@ -79,6 +82,34 @@ class RhythmTestScene final : public PhantomCore::GameScene
     void PresentLoadingScreen();
     // Share of the attempt's files ready: the chart, then its sounds and the play screen's images.
     [[nodiscard]] float LoadingFraction() const;
+    // A screen error before its UTF-8 parts are widened: a caption of the text catalog, then the location and
+    // cause as reported, borrowed for one frame. The chart BG's location is its path instead.
+    struct ScreenErrorParts
+    {
+        std::wstring_view kind;
+        std::string_view location;
+        std::string_view cause;
+        bool chartBackground{};
+    };
+    // The parts the error line was last widened from, with the catalog revision of its captions.
+    struct ShownScreenError
+    {
+        std::wstring kind;
+        std::string location;
+        std::string cause;
+        bool chartBackground{};
+        std::uint64_t textRevision{};
+
+        [[nodiscard]] bool Matches(const ScreenErrorParts &parts, std::uint64_t revision) const noexcept
+        {
+            if (textRevision != revision || chartBackground != parts.chartBackground)
+                return false;
+            return kind == parts.kind && location == parts.location && cause == parts.cause;
+        }
+    };
+    [[nodiscard]] ScreenErrorParts CurrentScreenError() const;
+    [[nodiscard]] ScreenErrorText WidenScreenError(const ScreenErrorParts &parts) const;
+    // Widens the error again only when it changed, so a shown error costs no text work per frame.
     void PresentScreenError();
     // Black over everything while a restart darkens the screen (held restart key or a chosen Retry).
     void PresentScreenFade();
@@ -96,28 +127,32 @@ class RhythmTestScene final : public PhantomCore::GameScene
     void FollowSavedVolumes();
     void ReleasePreparedImages() noexcept;
     PlayResultSlot &results_; // The game client's (see the constructor).
-    // Lent to controller_'s session as raw pointers. Declared before controller_ so they outlive it, and
+    // The launch store's snapshot, taken once; declared before controller_, which starts from a copy of it.
+    GameplayLaunchRequest launch_;
+    // Lent to controller_'s session by reference. Declared before controller_ so they outlive it, and
     // Shutdown releases the session before clearing them.
     std::vector<std::unique_ptr<IHpGauge>> hpGauges_;
-    std::unique_ptr<GameplaySessionController> controller_;
-    std::unique_ptr<GameplayPresenter> view_;
-    std::unique_ptr<GameplayPauseMenu> pauseMenu_;
+    GameplaySessionController controller_;
+    GameplayPresenter view_;
+    GameplayPauseMenu pauseMenu_;
     PhantomCore::ScreenVisual2DManager &visuals_;
-    TextCatalog &texts_;
+    const TextCatalog &texts_;
     const SkinSetSelection &skin_; // The game client's; it outlives this Scene (see the constructor).
     const UiFonts &fonts_;         // The same.
     const BuiltInAssets &assets_;  // wWinMain's; it outlives the game client.
-    GameplayLaunchRequest launch_;
     AudioVolumes appliedVolumes_;
     PhantomCore::ScreenCanvasHandle loadingCanvas_;
+    // loadingCanvas_'s Canvas owns these; Shutdown forgets them before releasing it.
     PhantomCore::Visual2DNode *loadingBackground_{};
-    PhantomCore::Visual2DNode *loadingCard_{};
-    PhantomCore::Visual2DNode *loadingBarPiece_{};
+    PhantomCore::Visual2DNode *loadingCard_{};     // The same.
+    PhantomCore::Visual2DNode *loadingBarPiece_{}; // The same.
     PhantomCore::Size loadingBackgroundSize_{};
     bool loadingBackgroundReady_{};
     bool loadingBackgroundImage_{}; // The chart BG is drawn (brightness applies), not the plain colour.
     std::optional<PhantomCore::EngineServices> services_;
     UiErrorLine errorLine_;
+    ShownScreenError shownError_;
+    ScreenErrorText errorText_; // What errorLine_ shows, widened from shownError_.
     GameplayScreenFade screenFade_;
     GameplayOffsetNotice offsetNotice_;
     GameplayLoadingSettings loadingSettings_;

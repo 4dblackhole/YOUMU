@@ -69,7 +69,8 @@ class LogoView final
     OptionsPanel options_;
     UiTooltip tooltip_;
     std::uint64_t textRevision_{};
-    std::uint64_t skinRevision_{};
+    // The skin revision the images were applied for; empty until they are applied to the current Canvas.
+    std::optional<std::uint64_t> skinRevision_;
     PhantomCore::ScreenCanvasHandle canvasHandle_;
     // canvasHandle_ owns the Canvas and every node below (player_'s too); Shutdown forgets them before releasing it.
     PhantomCore::Visual2DCanvas *canvas_{};
