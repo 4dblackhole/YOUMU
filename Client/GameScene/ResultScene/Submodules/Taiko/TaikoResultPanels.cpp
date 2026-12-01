@@ -7,6 +7,7 @@
 #include <climits>
 #include <cmath>
 #include <numbers>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -123,17 +124,14 @@ void TaikoResultView::BuildHpGraph(Visual2DNode &root)
 }
 void TaikoResultView::BuildJudgements(Visual2DNode &root)
 {
-    const std::array<std::wstring_view, 8> names{texts_.Get("Judgements.MAX"),   texts_.Get("Judgements.PERFECT"),
-                                                 texts_.Get("Judgements.GREAT"), texts_.Get("Judgements.GOOD"),
-                                                 texts_.Get("Judgements.BAD"),   texts_.Get("Judgements.OK"),
-                                                 texts_.Get("Judgements.MISS"),  texts_.Get("Judgements.POOR")};
-    const std::array<std::size_t, 8> counts{result_.judgements[0], result_.judgements[1], result_.judgements[2],
-                                            result_.judgements[3], result_.judgements[4], result_.okCount,
-                                            result_.judgements[5], result_.poorCount};
+    // The result names its judgements in its own order; one marker colour each.
+    const auto judgements = result_.JudgementCounts();
+    if (judgements.size() != Markers.size())
+        throw std::logic_error("Taiko result judgements must match the judgement markers.");
     // Two columns of four: MAX..GOOD on the left, BAD..POOR on the right.
     constexpr float top = 346, rowHeight = 32, columnWidth = 160, columnStep = 180;
     constexpr float slant = -14.0F * std::numbers::pi_v<float> / 180.0F;
-    for (std::size_t i = 0; i < names.size(); ++i)
+    for (std::size_t i = 0; i < judgements.size(); ++i)
     {
         const float x = Margin + static_cast<float>(i / 4) * columnStep;
         const float y = top + static_cast<float>(i % 4) * rowHeight;
@@ -146,8 +144,9 @@ void TaikoResultView::BuildJudgements(Visual2DNode &root)
             mark.SetPosition({x + 4.5F, Height - (y + 16)});
             mark.Transform().SetRotationRollPitchYaw(0.0F, 0.0F, slant);
         }
-        NumberLabel(root, {x + 14, y, 96, rowHeight - 1}, std::wstring(names[i]), {14, 700, InkSoft});
-        NumberLabel(root, {x + 60, y, columnWidth - 60, rowHeight - 1}, std::to_wstring(counts[i]),
+        NumberLabel(root, {x + 14, y, 96, rowHeight - 1}, std::wstring(texts_.Get(judgements[i].key)),
+                    {14, 700, InkSoft});
+        NumberLabel(root, {x + 60, y, columnWidth - 60, rowHeight - 1}, std::to_wstring(judgements[i].count),
                     {22, 800, Ink, TextAlignment::Trailing});
         Fill(root, {x, y + rowHeight - 1, columnWidth, 1}, ui_colors::theme::Rule);
     }
