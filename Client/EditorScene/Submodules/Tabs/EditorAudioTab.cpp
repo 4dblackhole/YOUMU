@@ -345,7 +345,8 @@ void EditorAudioTab::UpdateAudioTiles(double begin, double minimumHz, double max
         return EditorSpectrumRequest{track, {static_cast<double>(index) * tileSeconds, tileSeconds,
                                              TileColumns, bands, minimumHz, maximumHz}};
     };
-    std::vector<EditorSpectrumRequest> requests;
+    auto &requests = spectrumRequests_;
+    requests.clear();
     // Queue visible tiles first. Neighbours are lower priority and only warm the cache.
     for (std::size_t track = 0; track < 2; ++track)
         for (auto index = first; index <= last; ++index) requests.push_back(requestAt(track, index));
