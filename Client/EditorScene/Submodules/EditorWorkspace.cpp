@@ -92,10 +92,10 @@ void EditorWorkspace::UpdatePlayback()
 }
 void EditorWorkspace::PrepareAudioPreview()
 {
-    analysis_.CacheAudioMarkers(Document(), *mode_);
+    analysis_.CacheAudioMarkers(Document(), DocumentKey(), *mode_);
     const double end = std::max(Document().NoteTimeRange().second.count() / 1'000'000.0,
                                 analysis_.MusicDurationSeconds().value_or(8.0));
-    metronome_.Prepare(skin_, Document(), end, analysis_.Files(), analysis_.FilesRevision(), analysis_.Markers());
+    metronome_.Prepare(skin_, Document(), DocumentKey(), end, analysis_.Files(), analysis_.FilesRevision(), analysis_.Markers());
 }
 std::optional<EditError> EditorWorkspace::SetPatternOffset(double milliseconds)
 {
@@ -417,6 +417,7 @@ std::optional<EditorWorkspace::SaveRefusal> EditorWorkspace::Save()
         auto document = mode_->OpenDocument(opened);
         request_ = std::move(opened);
         editor_ = std::move(document);
+        ++documentGeneration_;
         creating_ = false;
         audioSourceRevision_ = editor_->AudioSourceRevision();
         analysis_.Invalidate();
