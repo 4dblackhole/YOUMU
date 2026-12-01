@@ -183,11 +183,11 @@ std::optional<Point> GameplayLoadingSettings::Pointer(const InputState &input) c
                             {static_cast<float>(width_), static_cast<float>(height_)}, *canvas);
 }
 
-int GameplayLoadingSettings::BrightnessAt(const Point pointer) const
+std::optional<int> GameplayLoadingSettings::BrightnessAt(const Point pointer) const
 {
     const auto bounds = track_->BoundsInCanvas();
     if (bounds.width <= 0.0F)
-        return shownBrightness_;
+        return std::nullopt;
     const float fraction = std::clamp((pointer.x - bounds.x) / bounds.width, 0.0F, 1.0F);
     return static_cast<int>(std::lround(fraction * 100.0F));
 }
@@ -217,10 +217,10 @@ GameplayLoadingSettings::Interaction GameplayLoadingSettings::Update(const Input
     {
         if (pointer)
         {
-            const int percent = BrightnessAt(*pointer);
-            if (percent != shownBrightness_)
+            const auto percent = BrightnessAt(*pointer);
+            if (percent && percent != shownBrightness_)
             {
-                ShowBrightness(percent);
+                ShowBrightness(*percent);
                 result.brightness = percent;
             }
         }
@@ -247,7 +247,7 @@ void GameplayLoadingSettings::OnResize(const std::uint32_t width, const std::uin
 void GameplayLoadingSettings::Shutdown() noexcept
 {
     plate_ = track_ = fill_ = knob_ = brightnessValue_ = minus_ = plus_ = offsetValue_ = nullptr;
-    shownBrightness_ = -1;
+    shownBrightness_.reset();
     shownOffset_.reset();
     visible_ = false;
     dragging_ = false;
