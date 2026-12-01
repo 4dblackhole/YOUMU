@@ -60,18 +60,25 @@ void TaikoResultView::LoadAssets()
     creatorIcon_ = icon(L"Icons.pencil");
     chartBackground_ = {};
     chartBackgroundSize_ = {};
-    if (context_.backgroundPath.empty())
-        return;
-    // A background that does not load leaves the result with the skin sky.
-    const auto registered = visuals_.TryRegisterImage(context_.backgroundPath);
-    const auto *const image = std::get_if<ImageHandle>(&registered);
-    if (image == nullptr)
-        return;
-    const auto size = visuals_.GetImageSize(*image);
-    if (*image && size.width > 0 && size.height > 0)
+    if (!context_.backgroundPath.empty())
     {
-        chartBackground_ = *image;
-        chartBackgroundSize_ = size;
+        try
+        {
+            // A background that does not load is left out, like the failures caught below.
+            const auto registered = visuals_.TryRegisterImage(context_.backgroundPath);
+            const auto *const found = std::get_if<ImageHandle>(&registered);
+            const ImageHandle image = found != nullptr ? *found : ImageHandle{};
+            const auto size = visuals_.GetImageSize(image);
+            if (image && size.width > 0 && size.height > 0)
+            {
+                chartBackground_ = image;
+                chartBackgroundSize_ = size;
+            }
+        }
+        catch (const std::exception &)
+        {
+            // The result remains available with the skin sky.
+        }
     }
 }
 void TaikoResultView::Initialize(const EngineServices &services)
