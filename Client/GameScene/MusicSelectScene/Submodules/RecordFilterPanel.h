@@ -72,6 +72,6 @@ class RecordFilterPanel final
     std::array<std::unique_ptr<PhantomCore::ITextInput>, FieldCount> inputs_;
     RecordFilterDraft draft_;
     std::optional<RecordFilter> applied_;
-    std::string error_;
+    std::optional<std::string> error_;
     std::uint32_t height_{720};
 };

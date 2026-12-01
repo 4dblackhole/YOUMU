@@ -273,7 +273,7 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
         try
         {
             auto page = job_.get();
-            if (!page.deleteError.empty())
+            if (page.deleteError)
                 deleteError_ = std::move(page.deleteError);
             if (jobRevision_ == revision_ && !pattern_.empty())
                 Show(page.rows);
