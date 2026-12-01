@@ -52,11 +52,11 @@ void ParsePatternNoteLine(const std::string_view line, const std::int64_t measur
                       "A pattern note requires position, key type and action type.");
         return;
     }
+    const std::optional<int> keyType = ParseInteger<int>(fields[1]);
+    const std::optional<int> actionType = ParseInteger<int>(fields[2]);
     PatternNote note;
     const auto position = ParseMusicalPosition(fields[0], measure);
-    if (!position ||
-        !ParseInteger(fields[1], note.keyType) ||
-        !ParseInteger(fields[2], note.actionType))
+    if (!position || !keyType || !actionType)
     {
         AddDiagnostic(
             result.diagnostics, sourcePath, lineNumber,
@@ -64,6 +64,8 @@ void ParsePatternNoteLine(const std::string_view line, const std::int64_t measur
         return;
     }
     note.position = *position;
+    note.keyType = *keyType;
+    note.actionType = *actionType;
     if (fields.size() > 3)
         note.hitSound = std::string(fields[3]);
     for (std::size_t index = 4; index < fields.size(); ++index)
@@ -83,7 +85,11 @@ void ParseMetadataField(const std::string_view line, const std::string &section,
     const auto [key, value] = SplitKeyValue(line);
     if (key == "Version")
     {
-        if (!ParseInteger(value, result.document.version))
+        if (const std::optional<int> version = ParseInteger<int>(value))
+        {
+            result.document.version = *version;
+        }
+        else
         {
             AddDiagnostic(result.diagnostics, sourcePath, lineNumber,
                           "Version must be an integer.");
@@ -102,11 +108,14 @@ void ParseMetadataField(const std::string_view line, const std::string &section,
     else if (key == "offset")
     {
         const auto comma = value.find(',');
-        const bool parsed = comma != std::string_view::npos &&
-                            ParseDouble(Trim(value.substr(0, comma)), result.document.backgroundOffsetX) &&
-                            ParseDouble(Trim(value.substr(comma + 1)), result.document.backgroundOffsetY);
-        if (!parsed || !IsUsableBackgroundOffset(result.document.backgroundOffsetX) ||
-            !IsUsableBackgroundOffset(result.document.backgroundOffsetY))
+        const std::optional<double> x =
+            comma == std::string_view::npos ? std::nullopt : ParseDouble(value.substr(0, comma));
+        const std::optional<double> y = x ? ParseDouble(value.substr(comma + 1)) : std::nullopt;
+        if (x)
+            result.document.backgroundOffsetX = *x;
+        if (y)
+            result.document.backgroundOffsetY = *y;
+        if (!y || !IsUsableBackgroundOffset(*x) || !IsUsableBackgroundOffset(*y))
             AddDiagnostic(result.diagnostics, sourcePath, lineNumber,
                           "Background offset requires finite x, y values.");
     }
@@ -123,8 +132,12 @@ void ParseMetadataField(const std::string_view line, const std::string &section,
         result.document.mode = std::string(value);
     else if (key == "Pattern Offset")
     {
-        if (!ParseDouble(value, result.document.patternOffsetMilliseconds) ||
-            !IsFinite(result.document.patternOffsetMilliseconds))
+        const std::optional<double> offset = ParseDouble(value);
+        if (offset)
+        {
+            result.document.patternOffsetMilliseconds = *offset;
+        }
+        if (!offset || !IsFinite(*offset))
         {
             AddDiagnostic(result.diagnostics, sourcePath, lineNumber,
                           "Pattern Offset requires a finite millisecond value.");
@@ -132,8 +145,14 @@ void ParseMetadataField(const std::string_view line, const std::string &section,
     }
     else if (key == "Base BPM")
     {
-        if (!ParseDouble(value, result.document.baseBpm) ||
-            !IsFinite(result.document.baseBpm))
+        // An invalid field still sets the tempo to the number it starts with ("-5x" reads as -5), so
+        // FinishPattern also reports a tempo that is not greater than zero.
+        const std::optional<DoublePrefix> bpm = ReadDoublePrefix(value);
+        if (bpm)
+        {
+            result.document.baseBpm = bpm->value;
+        }
+        if (!bpm || !bpm->wholeField || !IsFinite(result.document.baseBpm))
         {
             AddDiagnostic(result.diagnostics, sourcePath, lineNumber,
                           "Base BPM requires a finite numeric value.");
@@ -141,23 +160,23 @@ void ParseMetadataField(const std::string_view line, const std::string &section,
     }
     else if (key == "JudgeLevel")
     {
-        double level{};
-        if (!ParseDouble(value, level) || !JudgeLevel::IsValid(level))
+        const std::optional<double> level = ParseDouble(value);
+        if (!level || !JudgeLevel::IsValid(*level))
         {
             AddDiagnostic(result.diagnostics, sourcePath, lineNumber,
                           "JudgeLevel must be 1.00..100.00 in steps of 0.01.");
         }
         else
-            result.document.judgementLevel = level;
+            result.document.judgementLevel = *level;
     }
     else if (key == "HP")
     {
-        double level{};
-        if (!ParseDouble(value, level) || !HpLevel::IsValid(level))
+        const std::optional<double> level = ParseDouble(value);
+        if (!level || !HpLevel::IsValid(*level))
             AddDiagnostic(result.diagnostics, sourcePath, lineNumber,
                           "HP must be 1.00..100.00 in steps of 0.01.");
         else
-            result.document.hpLevel = level;
+            result.document.hpLevel = *level;
     }
     else if (key == "Tags")
     {
