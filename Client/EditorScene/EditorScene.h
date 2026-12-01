@@ -4,12 +4,11 @@
 #include "Presentation/UiFonts.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "PhantomCore.h"
+#include "Submodules/EditorView.h"
+#include "Submodules/EditorWorkspace.h"
 #include "Texts/TextCatalog.h"
-#include <memory>
 
 class AudioAnalysisWorker;
-class EditorWorkspace;
-class EditorView;
 
 class EditorScene final : public PhantomCore::GameScene
 {
@@ -28,12 +27,13 @@ class EditorScene final : public PhantomCore::GameScene
     void OnResize(std::uint32_t width, std::uint32_t height) override;
     void Shutdown() noexcept override;
     // The hidden stress route only (StressDriver) edits the document through the workspace the view shows.
-    [[nodiscard]] EditorWorkspace &StressWorkspace() noexcept { return *workspace_; }
+    [[nodiscard]] EditorWorkspace &StressWorkspace() noexcept { return workspace_; }
 
   private:
-    std::unique_ptr<EditorWorkspace> workspace_;
+    // Declared before the view, which borrows it for its whole life and so is destroyed first.
+    EditorWorkspace workspace_;
     AudioAnalysisWorker &analysis_;
-    std::unique_ptr<EditorView> view_;
+    EditorView view_;
     // Volume changes saved while editing (Alt+wheel) reach the playback; it started with the launch request's.
     const OptionSettings &options_; // The game client's (see the constructor).
     AudioVolumes appliedVolumes_;
