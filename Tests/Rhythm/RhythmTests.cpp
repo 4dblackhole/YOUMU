@@ -128,6 +128,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestMusicalSubdivisionTicksFollowTempo", TestMusicalSubdivisionTicksFollowTempo},
         {"TestTaikoClosedTailTicks", TestTaikoClosedTailTicks},
         {"TestLongNoteKeepsFirstHead", TestLongNoteKeepsFirstHead},
+        {"TestLongNoteOverlapRule", TestLongNoteOverlapRule},
         {"TestTaikoUsesOneLaneForEveryNoteType", TestTaikoUsesOneLaneForEveryNoteType},
         {"TestTaikoInputBindings", TestTaikoInputBindings},
         {"TestModeInputOverrides", TestModeInputOverrides},
