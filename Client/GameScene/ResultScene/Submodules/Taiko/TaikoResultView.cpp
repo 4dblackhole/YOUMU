@@ -26,7 +26,7 @@ namespace
 } // namespace
 
 TaikoResultView::TaikoResultView(const TaikoPlayResult &result, ScreenVisual2DManager &visuals,
-                                 TextCatalog &texts, ResultViewContext context)
+                                 const TextCatalog &texts, ResultViewContext context)
     : result_(result), visuals_(visuals), texts_(texts), context_(std::move(context))
 {
 }

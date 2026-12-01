@@ -30,6 +30,7 @@ class GameplayHighlightView final
   private:
     void Present(float pulse);
 
+    // Nodes of GameplayPresenter's Canvas, which owns them; the presenter calls Shutdown before releasing it.
     PhantomCore::Visual2DNode *clip_{}, *glow_{}, *gold_{}, *ring_{};
     PhantomCore::Size glowSize_{}, ringSize_{}, circleSize_{};
     float judgementLocalY_{}, laneWidth_{}, strength_{};
