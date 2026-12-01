@@ -45,9 +45,8 @@ namespace
     }
 } // namespace
 
-void VolumeOverlay::Initialize(ScreenVisual2DManager &visuals, OptionSettings &options, IWindowControl *window)
+void VolumeOverlay::Initialize(ScreenVisual2DManager &visuals, IWindowControl *window)
 {
-    options_ = &options;
     window_ = window;
     canvas_ = visuals.CreateOwnedCanvas({{1280, 720}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
     auto *canvas = canvas_.Get();
@@ -88,7 +87,6 @@ void VolumeOverlay::Shutdown() noexcept
 {
     meters_ = {};
     panel_ = nullptr;
-    options_ = nullptr;
     window_ = nullptr;
     visibleSeconds_ = 0;
     canvas_.Reset();
@@ -124,12 +122,12 @@ void VolumeOverlay::Update(const InputState &input, const double deltaSeconds)
     if (IsAltDown(input) && wheel != 0.0F)
     {
         const auto target = TargetAt(CanvasPointer(input));
-        auto candidate = options_->Values();
+        auto candidate = options_.Values();
         candidate.volumes = StepVolume(candidate.volumes, target, wheel);
         std::string error;
         // A failed save keeps the saved volumes; the meters show what is in effect.
-        if (candidate.volumes != options_->Values().volumes)
-            static_cast<void>(options_->Save(candidate, error));
+        if (candidate.volumes != options_.Values().volumes)
+            static_cast<void>(options_.Save(candidate, error));
         visibleSeconds_ = ShowSeconds;
         Refresh(target);
         static_cast<void>(canvas_.SetVisible(true));
@@ -151,7 +149,7 @@ void VolumeOverlay::Update(const InputState &input, const double deltaSeconds)
 
 void VolumeOverlay::Refresh(const VolumeTarget target)
 {
-    const auto &volumes = options_->Values().volumes;
+    const auto &volumes = options_.Values().volumes;
     for (std::size_t i = 0; i < meters_.size(); ++i)
     {
         auto &meter = meters_[i];
