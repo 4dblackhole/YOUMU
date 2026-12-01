@@ -10,6 +10,10 @@
 class SongFilterPanel final
 {
   public:
+    // fonts: the game client's (or a test's), which outlives every view and so this panel.
+    explicit SongFilterPanel(const UiFonts &fonts) noexcept : fonts_(fonts), modal_(fonts) {}
+    SongFilterPanel(const SongFilterPanel &) = delete;
+    SongFilterPanel &operator=(const SongFilterPanel &) = delete;
     // skin is read only here (the modal's icons).
     void Initialize(PhantomCore::Visual2DCanvas &canvas, TextCatalog &texts, const SkinSetSelection &skin,
                     PhantomCore::IWindowControl *window, PhantomCore::ScreenVisual2DManager *visuals = nullptr);
@@ -37,6 +41,7 @@ class SongFilterPanel final
     [[nodiscard]] bool RowAvailable(std::size_t row) const noexcept;
     PhantomCore::Visual2DCanvas *canvas_{};
     TextCatalog *texts_{};
+    const UiFonts &fonts_;
     UiModal modal_;
     PhantomCore::Visual2DNode *modeLabel_{}, *mode_{}, *minimum_{}, *maximum_{};
     std::array<PhantomCore::Visual2DNode *, SongFilterRowCount> switches_{}, labels_{};

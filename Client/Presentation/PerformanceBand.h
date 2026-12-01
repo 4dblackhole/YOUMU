@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PhantomCore.h"
+#include "Presentation/UiFonts.h"
 #include "Texts/TextCatalog.h"
 
 #include <cstdint>
@@ -20,6 +21,11 @@ class PerformanceBand final
     static constexpr bool ShowsDrawCalls = false;
 #endif
     static constexpr float Height = 24;
+
+    // fonts: the game client's (a member declared before the band) or a test's; it outlives the band.
+    explicit PerformanceBand(const UiFonts &fonts) noexcept : fonts_(fonts) {}
+    PerformanceBand(const PerformanceBand &) = delete;
+    PerformanceBand &operator=(const PerformanceBand &) = delete;
 
     void Initialize(PhantomCore::ScreenVisual2DManager &visuals, TextCatalog &texts);
     void Shutdown() noexcept;
@@ -48,6 +54,7 @@ class PerformanceBand final
     void BuildSegments(const PhantomCore::PerformanceStatistics *performance);
     void Layout();
 
+    const UiFonts &fonts_;
     PhantomCore::ScreenCanvasHandle canvas_;
     TextCatalog *texts_{};
     PhantomCore::Visual2DNode *band_{}, *body_{}, *slant_{};

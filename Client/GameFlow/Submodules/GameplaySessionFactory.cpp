@@ -1,4 +1,3 @@
-#include "App/AssetPaths.h"
 #include "GameplaySessionFactory.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "Taiko/TaikoMode.h"
@@ -122,8 +121,8 @@ void GameplaySessionFactory::PrepareDebugLaunchRequest(GameplayLaunchRequest &re
     {
         return;
     }
-    const std::filesystem::path songs =
-        request.songsRoot.empty() ? UserSongs() : request.songsRoot;
+    // RhythmTestScene fills an empty songsRoot with the default Songs folder before the request gets here.
+    const std::filesystem::path &songs = request.songsRoot;
     const std::filesystem::path patternPath =
         songs / L"Takahashi yoko - Angel Dream Handshaking\\Chart\\Unknown - Long Notes Debug\\"
                 L"angeldream [long notes test].ymp";

@@ -54,7 +54,7 @@ void OptionsDisplay::CreateSkinControls()
 
 void OptionsDisplay::Refresh()
 {
-    SetCaption(*skinLabel_, std::wstring(Options(context_.Texts()).skin));
+    SetCaption(context_.Fonts(), *skinLabel_, std::wstring(Options(context_.Texts()).skin));
     auto &skinCombo = RequireDropdown(*skinCombo_);
     const auto selected = std::ranges::find(skinNames_, context_.Skin().CurrentName());
     if (selected != skinNames_.end())
@@ -78,7 +78,7 @@ void OptionsDisplay::RefreshControls()
     auto &texts = context_.Texts();
     const auto &saved = context_.Settings().Values();
     auto *window = context_.Window();
-    SetCaption(*resolutionLabel_, std::wstring(Options(texts).resolution));
+    SetCaption(context_.Fonts(), *resolutionLabel_, std::wstring(Options(texts).resolution));
     resolutions_.clear();
     const auto current = window ? window->ClientSize() : WindowResolution{saved.windowWidth, saved.windowHeight};
     try
@@ -100,7 +100,7 @@ void OptionsDisplay::RefreshControls()
     combo.SetItems(std::move(names));
     combo.SetSelectedIndex(static_cast<std::size_t>(std::ranges::find(resolutions_, current) - resolutions_.begin()));
     resolutionCombo_->SetEnabled(window != nullptr);
-    SetCaption(*windowModeLabel_, std::wstring(texts.Get("Options.windowMode")));
+    SetCaption(context_.Fonts(), *windowModeLabel_, std::wstring(texts.Get("Options.windowMode")));
     auto &windowMode = RequireDropdown(*windowModeCombo_);
     windowMode.SetItems({std::wstring(texts.Get("Options.windowModeWindowed")),
                          std::wstring(texts.Get("Options.windowModeBorderless"))});
@@ -108,11 +108,11 @@ void OptionsDisplay::RefreshControls()
     windowMode.SetSelectedIndex(shownMode == WindowMode::Borderless ? 1 : 0);
     windowModeCombo_->SetEnabled(window != nullptr);
     RefreshPositionControls();
-    SetCaption(*notationLabel_, std::wstring(texts.Get("Options.notation")));
+    SetCaption(context_.Fonts(), *notationLabel_, std::wstring(texts.Get("Options.notation")));
     auto &notation = RequireDropdown(*notationCombo_);
     notation.SetItems({std::wstring(texts.Get("Options.notationFirst")), std::wstring(texts.Get("Options.notationRomanized"))});
     notation.SetSelectedIndex(saved.notation == TextNotation::Romanized ? 1 : 0);
-    SetCaption(*renderRateLabel_, std::wstring(texts.Get("Options.renderRate")));
+    SetCaption(context_.Fonts(), *renderRateLabel_, std::wstring(texts.Get("Options.renderRate")));
     auto &renderRate = RequireDropdown(*renderRateCombo_);
     renderRate.SetItems({std::wstring(texts.Get("Options.renderRateDisplay")),
                          std::wstring(texts.Get("Options.renderRateDouble")),

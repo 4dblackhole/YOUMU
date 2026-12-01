@@ -57,31 +57,31 @@ void RecordFilterPanel::Initialize(Visual2DCanvas &canvas, TextCatalog &texts, c
     texts_ = &texts;
     modal_.Create(canvas, skin, {"RecordFilter", Width, true, true, visuals});
     auto &body = modal_.Body();
-    optionsHeading_ = &CreateText(body, "RecordFilter.Options", 14, 900, Ink);
-    rangesHeading_ = &CreateText(body, "RecordFilter.Ranges", 14, 900, Ink);
-    resultsHeading_ = &CreateText(body, "RecordFilter.Results", 14, 900, Ink);
-    minimum_ = &CreateText(body, "RecordFilter.Minimum", 13, 700, Caption);
-    maximum_ = &CreateText(body, "RecordFilter.Maximum", 13, 700, Caption);
+    optionsHeading_ = &CreateText(fonts_, body, "RecordFilter.Options", 14, 900, Ink);
+    rangesHeading_ = &CreateText(fonts_, body, "RecordFilter.Ranges", 14, 900, Ink);
+    resultsHeading_ = &CreateText(fonts_, body, "RecordFilter.Results", 14, 900, Ink);
+    minimum_ = &CreateText(fonts_, body, "RecordFilter.Minimum", 13, 700, Caption);
+    maximum_ = &CreateText(fonts_, body, "RecordFilter.Maximum", 13, 700, Caption);
     for (std::size_t i = 0; i < ChoiceCount; ++i)
     {
         const auto name = "RecordFilter.Choice." + std::to_string(i);
-        choiceLabels_[i] = &CreateText(body, name + ".Label", 13, 600, Ink);
+        choiceLabels_[i] = &CreateText(fonts_, body, name + ".Label", 13, 600, Ink);
         choiceRules_[i] = &CreateRule(body, name + ".Rule");
         for (std::size_t item = 0; item < 3; ++item)
-            choices_[i][item] = &CreateTab(body, name + "." + std::to_string(item), {}, 12);
+            choices_[i][item] = &CreateTab(fonts_, body, name + "." + std::to_string(item), {}, 12);
     }
-    strokeLabel_ = &CreateText(body, "RecordFilter.MaxStrokes.Label", 13, 600, Ink);
+    strokeLabel_ = &CreateText(fonts_, body, "RecordFilter.MaxStrokes.Label", 13, 600, Ink);
     strokeRule_ = &CreateRule(body, "RecordFilter.MaxStrokes.Rule");
     for (std::size_t item = 0; item < StrokeItemCount; ++item)
-        strokeTabs_[item] = &CreateTab(body, "RecordFilter.MaxStrokes." + std::to_string(item), {}, 12);
+        strokeTabs_[item] = &CreateTab(fonts_, body, "RecordFilter.MaxStrokes." + std::to_string(item), {}, 12);
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
     {
         switches_[row] = &CreateSwitch(body, "RecordFilter.Switch." + std::to_string(row));
-        rowLabels_[row] = &CreateText(body, "RecordFilter.RangeLabel." + std::to_string(row), 13, 600, Ink);
+        rowLabels_[row] = &CreateText(fonts_, body, "RecordFilter.RangeLabel." + std::to_string(row), 13, 600, Ink);
     }
     for (std::size_t i = 0; i < fields_.size(); ++i)
     {
-        fields_[i] = &CreateField(body, "RecordFilter.Field." + std::to_string(i), true);
+        fields_[i] = &CreateField(fonts_, body, "RecordFilter.Field." + std::to_string(i), true);
         if (!window)
             continue;
         inputs_[i] = window->CreateTextInput();
@@ -201,7 +201,7 @@ void RecordFilterPanel::UpdateInputs()
     {
         if (!inputs_[i])
             continue;
-        PlaceTextInput(*inputs_[i], *fields_[i], *canvas_, height_, modal_.Scale(), true);
+        PlaceTextInput(fonts_, *inputs_[i], *fields_[i], *canvas_, height_, modal_.Scale(), true);
         inputs_[i]->SetVisible(IsVisible());
     }
 }
@@ -212,28 +212,28 @@ void RecordFilterPanel::RefreshTexts()
         return;
     modal_.SetTexts(texts_->Get("RecordFilter.title"), texts_->Get("RecordFilter.reset"),
                     texts_->Get("RecordFilter.cancel"), texts_->Get("RecordFilter.apply"));
-    SetText(*optionsHeading_, texts_->Get("RecordFilter.options"));
-    SetText(*rangesHeading_, texts_->Get("RecordFilter.ranges"));
-    SetText(*resultsHeading_, texts_->Get("RecordFilter.results"));
-    SetText(*minimum_, texts_->Get("RecordFilter.minimum"));
-    SetText(*maximum_, texts_->Get("RecordFilter.maximum"));
+    SetText(fonts_, *optionsHeading_, texts_->Get("RecordFilter.options"));
+    SetText(fonts_, *rangesHeading_, texts_->Get("RecordFilter.ranges"));
+    SetText(fonts_, *resultsHeading_, texts_->Get("RecordFilter.results"));
+    SetText(fonts_, *minimum_, texts_->Get("RecordFilter.minimum"));
+    SetText(fonts_, *maximum_, texts_->Get("RecordFilter.maximum"));
     const std::array<std::wstring, 3> flagItems{std::wstring{texts_->Get("RecordFilter.any")},
                                                 std::wstring{texts_->Get("RecordFilter.on")},
                                                 std::wstring{texts_->Get("RecordFilter.off")}};
     const std::array<std::wstring, 3> unitItems{flagItems[0], L"x", L"BPM"};
     for (std::size_t i = 0; i < ChoiceCount; ++i)
     {
-        SetText(*choiceLabels_[i], texts_->Get(ChoiceKeys[i]));
+        SetText(fonts_, *choiceLabels_[i], texts_->Get(ChoiceKeys[i]));
         const auto &items = i == RecordFilterFlagCount ? unitItems : flagItems;
         for (std::size_t item = 0; item < 3; ++item)
-            SetText(*choices_[i][item], items[item]);
+            SetText(fonts_, *choices_[i][item], items[item]);
     }
-    SetText(*strokeLabel_, texts_->Get("PlayOptions.maxStrokes"));
-    SetText(*strokeTabs_[0], flagItems[0]);
+    SetText(fonts_, *strokeLabel_, texts_->Get("PlayOptions.maxStrokes"));
+    SetText(fonts_, *strokeTabs_[0], flagItems[0]);
     for (std::size_t item = 1; item < StrokeItemCount; ++item)
-        SetText(*strokeTabs_[item], std::to_wstring(item));
+        SetText(fonts_, *strokeTabs_[item], std::to_wstring(item));
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
-        SetText(*rowLabels_[row], texts_->Get(RowKeys[row]));
+        SetText(fonts_, *rowLabels_[row], texts_->Get(RowKeys[row]));
     modal_.SetStatus(error_.empty() ? std::wstring{}
                                     : std::wstring{texts_->Get("RecordFilter.error")} +
                                           song_select::DecodeDisplayText(error_));
@@ -245,7 +245,7 @@ void RecordFilterPanel::RefreshValues()
 {
     for (std::size_t i = 0; i < inputs_.size(); ++i)
     {
-        SetFieldText(*fields_[i], inputs_[i] ? std::wstring_view{} : std::wstring_view{draft_.values[i]}, true);
+        SetFieldText(fonts_, *fields_[i], inputs_[i] ? std::wstring_view{} : std::wstring_view{draft_.values[i]}, true);
         if (inputs_[i])
             inputs_[i]->SetText(draft_.values[i]);
     }

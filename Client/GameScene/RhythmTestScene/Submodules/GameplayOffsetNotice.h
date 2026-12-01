@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PhantomCore.h"
+#include "Presentation/UiFonts.h"
 
 #include <cstdint>
 #include <string>
@@ -13,7 +14,9 @@ class GameplayOffsetNotice final
   public:
     static constexpr std::uint32_t CanvasOrder = 13; // Above the screen fade (12).
 
-    explicit GameplayOffsetNotice(PhantomCore::ScreenVisual2DManager &visuals) : visuals_(visuals)
+    // fonts: the game client's, which outlives every Scene and the notices they own.
+    GameplayOffsetNotice(PhantomCore::ScreenVisual2DManager &visuals, const UiFonts &fonts)
+        : visuals_(visuals), fonts_(fonts)
     {
     }
     ~GameplayOffsetNotice()
@@ -30,6 +33,7 @@ class GameplayOffsetNotice final
 
   private:
     PhantomCore::ScreenVisual2DManager &visuals_;
+    const UiFonts &fonts_;
     PhantomCore::ScreenCanvasHandle handle_;
     PhantomCore::Visual2DNode *plate_{};
     PhantomCore::Visual2DNode *label_{};

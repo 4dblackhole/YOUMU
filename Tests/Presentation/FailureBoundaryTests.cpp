@@ -10,6 +10,8 @@
 namespace
 {
 // Only this single-threaded test executable replaces allocation. No asset pack is linked.
+// Kept at namespace scope on purpose: the replaced operator new below is a free function the runtime calls, so it
+// can reach no object a test owns.
 int allocationBudget = -1;
 int deniedAllocations = 0;
 
@@ -47,19 +49,18 @@ void TestNumericAllocationFailure()
 void TestAssetErrorAllocationFailure()
 {
     std::string error;
-    Require(!InitializeBuiltInAssets(error) && error.size() > 15,
+    Require(!BuiltInAssets::Install(error).has_value() && error.size() > 15,
             "The resource-free test must report missing assets before accessing the user's cache.");
     error.clear();
     error.shrink_to_fit();
-    bool initialized{};
+    bool installed{};
     {
         // Deny C++ allocations while the missing-resource error is reported.
         FailAllocationsAfter failure{0};
-        initialized = InitializeBuiltInAssets(error);
+        installed = BuiltInAssets::Install(error).has_value();
     }
-    Require(!initialized && deniedAllocations != 0 && error.empty(),
-            "An allocation failure while storing an asset error must return false with empty text.");
-    Require(!BuiltInAssetsInitialized(), "Failed initialization must not publish an asset root.");
+    Require(!installed && deniedAllocations != 0 && error.empty(),
+            "An allocation failure while storing an asset error must return nothing with empty text.");
 }
 } // namespace
 

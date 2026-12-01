@@ -49,7 +49,7 @@ void PlayOptionsPanel::Initialize(Visual2DCanvas &canvas, TextCatalog &texts, co
     modal_.Create(canvas, skin, {"PlayOptions", Width, false, false, visuals});
     auto &body = modal_.Body();
     for (std::size_t i = 0; i < headings_.size(); ++i)
-        headings_[i] = &CreateText(body, "PlayOptions.Group." + std::to_string(i), 14, 900, Ink);
+        headings_[i] = &CreateText(fonts_, body, "PlayOptions.Group." + std::to_string(i), 14, 900, Ink);
     for (std::size_t i = 0; i < columnRules_.size(); ++i)
         columnRules_[i] = &CreateRule(body, "PlayOptions.ColumnRule." + std::to_string(i));
     for (std::size_t i = 0; i < subRules_.size(); ++i)
@@ -58,38 +58,38 @@ void PlayOptionsPanel::Initialize(Visual2DCanvas &canvas, TextCatalog &texts, co
         subRules_[i]->GetComponent<SpriteVisualComponent>()->SetStyle(
             {FieldLine, FieldLine, FieldLine, FieldLine});
     }
-    units_[0] = &CreateTab(body, "PlayOptions.Unit.0", L"x", 13);
-    units_[1] = &CreateTab(body, "PlayOptions.Unit.1", L"BPM", 13);
-    rateUnits_[0] = &CreateTab(body, "PlayOptions.RateUnit.0", L"x", 13);
-    rateUnits_[1] = &CreateTab(body, "PlayOptions.RateUnit.1", L"BPM", 13);
-    rateRange_ = &CreateText(body, "PlayOptions.accelerate.Range", 12, 600, Caption);
+    units_[0] = &CreateTab(fonts_, body, "PlayOptions.Unit.0", L"x", 13);
+    units_[1] = &CreateTab(fonts_, body, "PlayOptions.Unit.1", L"BPM", 13);
+    rateUnits_[0] = &CreateTab(fonts_, body, "PlayOptions.RateUnit.0", L"x", 13);
+    rateUnits_[1] = &CreateTab(fonts_, body, "PlayOptions.RateUnit.1", L"BPM", 13);
+    rateRange_ = &CreateText(fonts_, body, "PlayOptions.accelerate.Range", 12, 600, Caption);
     rateMore_ = &CreateButton(body, {}, L"", "PlayOptions.accelerate.More");
     rateMore_->GetComponent<SpriteVisualComponent>()->SetStyle(
         {{1, 1, 1, 0}, ui_colors::Rgb(0xFFFFFF, .8F), ui_colors::Rgb(0xE6EEFC), {1, 1, 1, 0}});
     rateMoreIcon_ = &CreateIcon(*rateMore_, "Icon", visuals, skin, L"Icons.plus", BrandText);
-    judgeUnit_ = &CreateText(body, "PlayOptions.judgeLevel.Unit", 13, 400, Caption);
-    probabilityUnit_ = &CreateText(body, "PlayOptions.probability.Unit", 13, 400, Caption);
-    SetText(*probabilityUnit_, L"%");
-    gaugeLabel_ = &CreateText(body, "PlayOptions.HpGauge.Label", 13, 600, Ink);
-    gaugeClear_ = &CreateText(body, "PlayOptions.HpGauge.Clear", 12, 600, Caption);
+    judgeUnit_ = &CreateText(fonts_, body, "PlayOptions.judgeLevel.Unit", 13, 400, Caption);
+    probabilityUnit_ = &CreateText(fonts_, body, "PlayOptions.probability.Unit", 13, 400, Caption);
+    SetText(fonts_, *probabilityUnit_, L"%");
+    gaugeLabel_ = &CreateText(fonts_, body, "PlayOptions.HpGauge.Label", 13, 600, Ink);
+    gaugeClear_ = &CreateText(fonts_, body, "PlayOptions.HpGauge.Clear", 12, 600, Caption);
     std::vector<std::wstring> gauges;
     for (const auto &gauge : HpGauges)
         gauges.push_back(Wide(gauge.name));
-    gauge_ = &CreateDropdown(body, {}, std::move(gauges), "PlayOptions.HpGauge");
+    gauge_ = &CreateDropdown(fonts_, body, {}, std::move(gauges), "PlayOptions.HpGauge");
     gauge_->SetZIndex(20);
     gauge_->GetComponent<SpriteVisualComponent>()->SetStyle(
         {ui_colors::Rgb(0xFFFFFF, .74F), ui_colors::White, ui_colors::White, ui_colors::Rgb(0xFFFFFF, .74F)});
     RequireDropdown(*gauge_).SetValueStyle(14, 600, Ink);
-    strokeLabel_ = &CreateText(body, "PlayOptions.MaxStrokes.Label", 13, 600, Ink);
-    strokeRange_ = &CreateText(body, "PlayOptions.MaxStrokes.Range", 12, 600, Caption);
+    strokeLabel_ = &CreateText(fonts_, body, "PlayOptions.MaxStrokes.Label", 13, 600, Ink);
+    strokeRange_ = &CreateText(fonts_, body, "PlayOptions.MaxStrokes.Range", 12, 600, Caption);
     for (std::size_t i = 0; i < strokeTabs_.size(); ++i)
-        strokeTabs_[i] = &CreateTab(body, "PlayOptions.MaxStrokes." + std::to_string(i + 1), std::to_wstring(i + 1), 13);
+        strokeTabs_[i] = &CreateTab(fonts_, body, "PlayOptions.MaxStrokes." + std::to_string(i + 1), std::to_wstring(i + 1), 13);
     for (std::size_t i = 0; i < fields_.size(); ++i)
     {
         const auto name = std::string("PlayOptions.") + FieldKeys[i];
-        labels_[i] = &CreateText(body, name + ".Label", 13, 600, Ink);
+        labels_[i] = &CreateText(fonts_, body, name + ".Label", 13, 600, Ink);
         // Every field holds a number (the seed is a uint64), so all show the number face.
-        fields_[i] = &CreateField(body, name + ".Field", true);
+        fields_[i] = &CreateField(fonts_, body, name + ".Field", true);
         if (!window)
             continue;
         inputs_[i] = window->CreateTextInput();
@@ -103,7 +103,7 @@ void PlayOptionsPanel::Initialize(Visual2DCanvas &canvas, TextCatalog &texts, co
         auto &flag = flags_[i];
         flag.row = &CreateButton(body, {}, L"", std::string("PlayOptions.") + FlagKeys[i]);
         flag.row->GetComponent<SpriteVisualComponent>()->SetStyle({{1, 1, 1, 0}, {1, 1, 1, 0}, {1, 1, 1, 0}, {1, 1, 1, 0}});
-        flag.label = &CreateText(*flag.row, "Label", 14, 600, Ink);
+        flag.label = &CreateText(fonts_, *flag.row, "Label", 14, 600, Ink);
         flag.toggle = &CreateSwitch(*flag.row, "Switch");
         flag.rule = &CreateRule(*flag.row, "Rule");
     }
@@ -253,18 +253,18 @@ void PlayOptionsPanel::RefreshTexts()
     const auto get = [this](std::string_view key) { return texts_->Get(std::string("PlayOptions.") + std::string(key)); };
     modal_.SetTexts(get("title"), get("reset"), {}, get("done"));
     for (std::size_t i = 0; i < headings_.size(); ++i)
-        SetText(*headings_[i], get(GroupKeys[i]));
+        SetText(fonts_, *headings_[i], get(GroupKeys[i]));
     for (std::size_t i = 0; i < labels_.size(); ++i)
-        SetText(*labels_[i], get(FieldKeys[i]));
+        SetText(fonts_, *labels_[i], get(FieldKeys[i]));
     for (std::size_t i = 0; i < flags_.size(); ++i)
-        SetText(*flags_[i].label, get(FlagKeys[i]));
-    SetText(*rateRange_, get(draft_.accelerateUnit == PlayOptions::ScrollUnit::Bpm ? "accelerateBpmRange" : "accelerateRange"));
-    SetText(*judgeUnit_, get("judgeRange"));
-    SetText(*gaugeLabel_, get("hpGauge"));
-    SetText(*strokeLabel_, get("maxStrokes"));
-    SetText(*strokeRange_, get("maxStrokesRange"));
+        SetText(fonts_, *flags_[i].label, get(FlagKeys[i]));
+    SetText(fonts_, *rateRange_, get(draft_.accelerateUnit == PlayOptions::ScrollUnit::Bpm ? "accelerateBpmRange" : "accelerateRange"));
+    SetText(fonts_, *judgeUnit_, get("judgeRange"));
+    SetText(fonts_, *gaugeLabel_, get("hpGauge"));
+    SetText(fonts_, *strokeLabel_, get("maxStrokes"));
+    SetText(fonts_, *strokeRange_, get("maxStrokesRange"));
     const auto *gauge = FindHpGauge(draft_.hpGauge);
-    SetText(*gaugeClear_, texts_->Format("PlayOptions.clear", std::format(L"{:g}", gauge ? gauge->clearPercent : 0.0)));
+    SetText(fonts_, *gaugeClear_, texts_->Format("PlayOptions.clear", std::format(L"{:g}", gauge ? gauge->clearPercent : 0.0)));
     if (errorField_)
     {
         const std::wstring detail(error_.begin(), error_.end()); // Existing numeric/domain diagnostics are ASCII.

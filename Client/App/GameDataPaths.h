@@ -4,20 +4,22 @@
 
 // User data the game writes lives in the game folder (beside the EXE) so players can find,
 // back up and move it with the game: <game>/Data/...
+// Each path is built from gameFolder, the executable's folder: BuiltInAssets::ExecutableDirectory for code that
+// borrows the built-in assets, FindExecutableDirectory in wWinMain before they exist (the log's folder).
 
 // <game>/Data
-[[nodiscard]] std::filesystem::path GameDataDirectory();
+[[nodiscard]] std::filesystem::path GameDataDirectory(const std::filesystem::path &gameFolder);
 
 // <game>/Data/Result/plays.sqlite3. Records of the earlier per-user location
 // (%LOCALAPPDATA%/YOUMU/Records) are not read: they predate scores (schema 1) and the user chose
 // to start over. That folder is left as it is.
-[[nodiscard]] std::filesystem::path PlayRecordDatabasePath();
+[[nodiscard]] std::filesystem::path PlayRecordDatabasePath(const std::filesystem::path &gameFolder);
 
 // <game>/Data/LocalOffsets.txt: per-pattern local offsets (LocalOffsetStore).
-[[nodiscard]] std::filesystem::path LocalOffsetFilePath();
+[[nodiscard]] std::filesystem::path LocalOffsetFilePath(const std::filesystem::path &gameFolder);
 
 // <game>/Data/Logs: one log file per run (game_log).
-[[nodiscard]] std::filesystem::path GameLogDirectory();
+[[nodiscard]] std::filesystem::path GameLogDirectory(const std::filesystem::path &gameFolder);
 
 // <game>/Data/Crash: dump files written when the game dies or its main loop stalls.
-[[nodiscard]] std::filesystem::path GameCrashDirectory();
+[[nodiscard]] std::filesystem::path GameCrashDirectory(const std::filesystem::path &gameFolder);

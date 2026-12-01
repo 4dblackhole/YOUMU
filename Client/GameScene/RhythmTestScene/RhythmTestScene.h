@@ -2,6 +2,7 @@
 #include "PhantomCore.h"
 #include "App/OptionSettings.h"
 #include "App/SkinSetSelection.h"
+#include "Presentation/UiFonts.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "Texts/TextCatalog.h"
 #include "Mode/Results/IPlayResult.h"
@@ -25,8 +26,12 @@ class RhythmTestScene final : public PhantomCore::GameScene
                              PhantomCore::AudioPlaybackManager &playback,
                              ChartLoadWorkers &workers,
                              PhantomCore::ScreenVisual2DManager &screenVisuals,
-                             // The game client's skin selection; it outlives every Scene.
+                             // The game client's skin selection and fonts; they outlive every Scene.
                              const SkinSetSelection &skin,
+                             const UiFonts &fonts,
+                             // wWinMain's built-in assets: the default Songs folder and the local offset file.
+                             // They outlive the game client and so every Scene.
+                             const BuiltInAssets &assets,
                              bool debugMode,
                              TextCatalog &texts,
                              std::unique_ptr<IPlayResult> &pendingResult,
@@ -81,6 +86,8 @@ class RhythmTestScene final : public PhantomCore::GameScene
     PhantomCore::ScreenVisual2DManager &visuals_;
     TextCatalog &texts_;
     const SkinSetSelection &skin_; // The game client's; it outlives this Scene (see the constructor).
+    const UiFonts &fonts_;         // The same.
+    const BuiltInAssets &assets_;  // wWinMain's; it outlives the game client.
     GameplayLaunchRequest launch_;
     AudioVolumes appliedVolumes_;
     PhantomCore::ScreenCanvasHandle loadingCanvas_;

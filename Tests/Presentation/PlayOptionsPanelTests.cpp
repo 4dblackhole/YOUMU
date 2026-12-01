@@ -4,6 +4,7 @@
 #include "Presentation/UiDropdown.h"
 #include "Presentation/NativeInputFonts.h"
 #include "Presentation/UiFonts.h"
+#include "TestAssets.h"
 #include <Windows.h>
 #include <cmath>
 #include <iostream>
@@ -71,8 +72,10 @@ namespace
         auto &canvas = *canvasOwner;
         TextCatalog texts("Client/Texts/Languages"); texts.SetLanguage(Language::Japanese);
         Window window;
-        SkinSetSelection skin;
-        PlayOptionsPanel panel; panel.Initialize(canvas, texts, skin, &window); panel.SetViewport(720);
+        const BuiltInAssets assets = InstallTestAssets();
+        const UiFonts fonts{assets};
+        SkinSetSelection skin{assets};
+        PlayOptionsPanel panel{fonts}; panel.Initialize(canvas, texts, skin, &window); panel.SetViewport(720);
         panel.Open({});
         Check(window.edits.size() == 5 && window.edits[0]->visible && window.edits[1]->visible,
               "Only active fields appear after opening.");
@@ -106,12 +109,12 @@ namespace
         // game's number face at the field's own size. The field text keeps the same face when no input covers it.
         for (const auto *edit : window.edits)
         {
-            Check(edit->family == native_input_fonts::Number(), "Play option inputs use the registered Barlow face.");
+            Check(edit->family == native_input_fonts::NumberFamily, "Play option inputs use the registered Barlow face.");
             Check(edit->size == 15U, "A play option input uses its field's number size (15).");
         }
         {
             auto bareOwner = std::make_unique<Visual2DCanvas>(Size{1280, 720}, CanvasScaleMode::Fixed);
-            PlayOptionsPanel bare; bare.Initialize(*bareOwner, texts, skin, nullptr); bare.SetViewport(720);
+            PlayOptionsPanel bare{fonts}; bare.Initialize(*bareOwner, texts, skin, nullptr); bare.SetViewport(720);
             PlayOptions shown;
             shown.random = true;
             shown.judgeLevel = JudgeLevel(75);
@@ -121,7 +124,7 @@ namespace
             };
             for (const auto *field : {"PlayOptions.scrollSpeed.Field", "PlayOptions.accelerate.Field",
                                       "PlayOptions.judgeLevel.Field", "PlayOptions.seed.Field", "PlayOptions.probability.Field"})
-                Check(font(field) == ui_fonts::faces::NumberMedium().value, "A number field keeps the number face with its value.");
+                Check(font(field) == fonts.NumberMedium().value, "A number field keeps the number face with its value.");
             bare.Shutdown();
         }
         for (std::size_t i = 0; i < window.edits.size(); ++i)
@@ -215,7 +218,7 @@ namespace
             song.patterns[0].noteCount = 10; song.patterns[0].pattern.mode = "Taiko";
             selection_.catalog_.songs.push_back(song); selection_.searchText_ = L"Alpha";
             view_ = std::make_unique<MusicSelectView>(visuals_, selection_, SongSelectPurpose::Gameplay, texts_, options_, skin_,
-                "build/play-options-panel-20261105/native-records.sqlite3");
+                fonts_, "build/play-options-panel-20261105/native-records.sqlite3");
             view_->Initialize(services); canvas_ = visuals_.FindCanvas(1);
             Check(canvas_ != nullptr, "Native play options share the song selection Canvas.");
             parent_ = FindWindowW(nullptr, L"YOUMU.PlayOptions.Test");
@@ -316,8 +319,11 @@ namespace
         }
         Report &report_; HWND parent_{}, firstEdit_{}; Visual2DCanvas *canvas_{};
         ScreenVisual2DManager visuals_; SongSelectionState selection_; TextCatalog texts_{"Client/Texts/Languages"};
-        OptionSettings options_{"build/play-options-panel-20261105/unused-options.ini"};
-        SkinSetSelection skin_; // The fixture's own, lent to the view; declared before it.
+        // The fixture's own assets, fonts and skin selection, lent to the options and the view; declared before them.
+        const BuiltInAssets assets_ = InstallTestAssets();
+        const UiFonts fonts_{assets_};
+        OptionSettings options_{"build/play-options-panel-20261105/unused-options.ini", assets_};
+        SkinSetSelection skin_{assets_};
         std::unique_ptr<MusicSelectView> view_;
     };
 }

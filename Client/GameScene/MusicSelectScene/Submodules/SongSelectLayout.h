@@ -249,12 +249,13 @@ namespace song_select
         return result;
     }
 
-    // Caption text: Nunito, or Noto Sans KR when the string holds Hangul/Kana/Han.
-    inline void StyleText(PhantomCore::TextVisualComponent &text, const float size, const std::uint16_t weight,
-                          const PhantomCore::Color color,
+    // Caption text: Nunito, or Noto Sans KR when the string holds Hangul/Kana/Han. The helpers that set a face take
+    // the fonts the calling view borrowed from the game client.
+    inline void StyleText(const UiFonts &fonts, PhantomCore::TextVisualComponent &text, const float size,
+                          const std::uint16_t weight, const PhantomCore::Color color,
                           const PhantomCore::TextAlignment alignment = PhantomCore::TextAlignment::Leading)
     {
-        text.SetFont(ui_fonts::Text(text.Text()));
+        text.SetFont(fonts.Text(text.Text()));
         text.SetFontSize(size);
         text.SetFontWeight(weight);
         text.SetTextColor(color);
@@ -262,12 +263,12 @@ namespace song_select
     }
 
     // Number text: Barlow Semi Condensed, italic unless stated.
-    inline void StyleNumber(PhantomCore::TextVisualComponent &text, const float size, const std::uint16_t weight,
-                            const PhantomCore::Color color,
+    inline void StyleNumber(const UiFonts &fonts, PhantomCore::TextVisualComponent &text, const float size,
+                            const std::uint16_t weight, const PhantomCore::Color color,
                             const PhantomCore::TextAlignment alignment = PhantomCore::TextAlignment::Leading,
                             const bool italic = true)
     {
-        auto face = ui_fonts::Number(weight, italic);
+        auto face = fonts.Number(weight, italic);
         text.SetFont(std::move(face.font));
         text.SetFontSize(size);
         text.SetFontWeight(face.weight);
@@ -276,33 +277,33 @@ namespace song_select
     }
 
     // Replaces caption text and re-selects the face, because the new string may need CJK glyphs.
-    inline void SetCaption(PhantomCore::Visual2DNode &node, std::wstring value)
+    inline void SetCaption(const UiFonts &fonts, PhantomCore::Visual2DNode &node, std::wstring value)
     {
         auto &text = RequireComponent<PhantomCore::TextVisualComponent>(node);
-        text.SetFont(ui_fonts::Text(value));
+        text.SetFont(fonts.Text(value));
         text.SetText(std::move(value));
     }
 
     [[nodiscard]] inline PhantomCore::Visual2DNode &CreateCaption(
-        PhantomCore::Visual2DNode &parent, const PhantomCore::Rect topLeftBounds, std::wstring text,
+        const UiFonts &fonts, PhantomCore::Visual2DNode &parent, const PhantomCore::Rect topLeftBounds, std::wstring text,
         const float size, const std::uint16_t weight, const PhantomCore::Color color, std::string name,
         const PhantomCore::TextAlignment alignment = PhantomCore::TextAlignment::Leading)
     {
         auto &label = PhantomCore::CreateLabel(parent, TopLeft(topLeftBounds, parent.NodeSize().height),
                                                std::move(text), std::move(name));
-        StyleText(RequireComponent<PhantomCore::TextVisualComponent>(label), size, weight, color, alignment);
+        StyleText(fonts, RequireComponent<PhantomCore::TextVisualComponent>(label), size, weight, color, alignment);
         return label;
     }
 
     [[nodiscard]] inline PhantomCore::Visual2DNode &CreateNumber(
-        PhantomCore::Visual2DNode &parent, const PhantomCore::Rect topLeftBounds, std::wstring text,
+        const UiFonts &fonts, PhantomCore::Visual2DNode &parent, const PhantomCore::Rect topLeftBounds, std::wstring text,
         const float size, const std::uint16_t weight, const PhantomCore::Color color, std::string name,
         const PhantomCore::TextAlignment alignment = PhantomCore::TextAlignment::Leading,
         const bool italic = true)
     {
         auto &label = PhantomCore::CreateLabel(parent, TopLeft(topLeftBounds, parent.NodeSize().height),
                                                std::move(text), std::move(name));
-        StyleNumber(RequireComponent<PhantomCore::TextVisualComponent>(label), size, weight, color, alignment,
+        StyleNumber(fonts, RequireComponent<PhantomCore::TextVisualComponent>(label), size, weight, color, alignment,
                     italic);
         return label;
     }

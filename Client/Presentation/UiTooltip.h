@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PhantomCore.h"
+#include "Presentation/UiFonts.h"
 
 #include <map>
 #include <optional>
@@ -41,6 +42,11 @@ class UiTooltip final
 {
   public:
     static constexpr double DelaySeconds = 0.5, WarmSeconds = 0.3, WarmDelaySeconds = 0.06;
+
+    // fonts: the game client's (or a test's), which outlives every view and so the tooltip it owns.
+    explicit UiTooltip(const UiFonts &fonts) noexcept : fonts_(fonts) {}
+    UiTooltip(const UiTooltip &) = delete;
+    UiTooltip &operator=(const UiTooltip &) = delete;
 
     void Initialize(PhantomCore::Visual2DCanvas &canvas);
     void Shutdown() noexcept;
@@ -84,6 +90,7 @@ class UiTooltip final
     [[nodiscard]] Chip &ChipAt(std::size_t index);
     [[nodiscard]] PhantomCore::Visual2DNode &SeparatorAt(std::size_t index);
 
+    const UiFonts &fonts_;
     PhantomCore::Visual2DCanvas *canvas_{};
     PhantomCore::Visual2DNode *root_{}, *arrow_{}, *plate_{}, *label_{}, *note_{};
     std::vector<Chip> chips_;

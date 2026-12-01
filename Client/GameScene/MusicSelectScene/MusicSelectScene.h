@@ -5,6 +5,8 @@
 #include "Texts/TextCatalog.h"
 #include "App/OptionSettings.h"
 #include "App/SkinSetSelection.h"
+#include "Presentation/UiFonts.h"
+#include "YOUMUAssets.h"
 #include "Submodules/EditorDocumentLoader.h"
 #include "Submodules/EditorOsuImport.h"
 #include "Submodules/OsuImportPanel.h"
@@ -33,7 +35,12 @@ class MusicSelectScene final : public PhantomCore::GameScene
                               SongSelectPurpose purpose,
                               TextCatalog &texts,
                               OptionSettings &options,
+                              // The game client's skin selection and fonts; they outlive every Scene.
                               SkinSetSelection &skin,
+                              const UiFonts &fonts,
+                              // wWinMain's built-in assets (data files, the osu! converter); they outlive the game
+                              // client and so every Scene.
+                              const BuiltInAssets &assets,
                               RecordedResultHandler openRecordedResult = {});
 
     ~MusicSelectScene() override;
@@ -82,6 +89,7 @@ class MusicSelectScene final : public PhantomCore::GameScene
     SongSelectPurpose purpose_;
     OptionSettings &options_;
     TextCatalog &texts_;
+    const BuiltInAssets &assets_; // wWinMain's; it outlives the game client.
     // Game song select borrows the library the title shares; editor song select owns its own.
     std::shared_ptr<SongLibrary> library_;
     SongSelectionState &selection_;

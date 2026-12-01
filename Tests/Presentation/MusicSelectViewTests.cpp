@@ -1,6 +1,8 @@
 #include <Windows.h>
 #include "MusicSelectTestInput.h"
 #include "App/AssetPaths.h"
+#include "App/GameDataPaths.h"
+#include "TestAssets.h"
 #include "Catalog/ChartHash.h"
 #include "SongSearchInputTests.h"
 #include "GameScene/MusicSelectScene/Submodules/EditorOsuImport.h"
@@ -136,7 +138,8 @@ namespace
             TextRenderSystem textRendering;
             AudioSystem audio;
             TextCatalog texts("Client/Texts/Languages");
-            OptionSettings options("build/bpm-sort-unused.ini");
+            const BuiltInAssets assets = InstallTestAssets();
+            OptionSettings options("build/bpm-sort-unused.ini", assets);
             SongSelectionState state;
             for (const auto bpm : {200.0, 80.0, 80.0})
             {
@@ -150,8 +153,10 @@ namespace
             if (purpose == SongSelectPurpose::Editor) state.sortMode_ = SongSelectionState::SortMode::BaseBpm;
             // The view is about 10 KB. Every test keeps it on the heap: with it on the stack a function
             // sits close to the 16 KB frame the analyser allows (C6262).
-            SkinSetSelection skinSelection;
-            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection);
+            SkinSetSelection skinSelection{assets};
+            const UiFonts fonts{assets};
+            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection, fonts,
+                PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
             auto *canvas = visuals.FindCanvas(1);
@@ -245,7 +250,8 @@ namespace
         TextRenderSystem textRendering;
         AudioSystem audio;
         TextCatalog texts("Client/Texts/Languages");
-        OptionSettings options("build/common-parts-unused.ini");
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options("build/common-parts-unused.ini", assets);
         SongSelectionState state;
         for (int i = 0; i < 20; ++i)
         {
@@ -258,8 +264,10 @@ namespace
         state.catalog_.songs[0].music.names = {"Alpha", "Alpha Alias"};
         state.catalog_.songs[0].patterns[0].pattern.name = "Konpaku Sariel Extremely Long Inner Oni Remix Edition";
         state.RebuildVisibleSongs();
-        SkinSetSelection skinSelection;
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection);
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection, fonts,
+            PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         auto *canvas = visuals.FindCanvas(1);
@@ -357,7 +365,9 @@ namespace
         ScreenVisual2DManager visuals;
         visuals.Initialize(renderer, {1280, 720});
         TextCatalog texts("Client/Texts/Languages");
-        PerformanceBand band;
+        const BuiltInAssets assets = InstallTestAssets();
+        const UiFonts fonts{assets};
+        PerformanceBand band{fonts};
         band.Initialize(visuals, texts);
         const auto &segments = band.Segments();
         Check(!band.IsVisible() && segments.size() == (PerformanceBand::ShowsDrawCalls ? 4U : 2U),
@@ -396,8 +406,9 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
-        TextCatalog texts;
-        OptionSettings options("build/panel-opacity-unused.ini");
+        const BuiltInAssets assets = InstallTestAssets();
+        TextCatalog texts{assets};
+        OptionSettings options("build/panel-opacity-unused.ini", assets);
         SongSelectionState selection;
         for (const auto *image : {"preview-wide.jpg", "preview-unselected.jpg"})
         {
@@ -408,8 +419,10 @@ namespace
             song.patterns[0].patternPath = options.SongsRoot() / L"Panel regression/Chart/Set/panel.ymp";
             selection.catalog_.songs.push_back(std::move(song));
         }
-        SkinSetSelection skinSelection;
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,purpose,texts,options,skinSelection);
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,purpose,texts,options,skinSelection, fonts,
+            PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes,textRendering,renderer,audio,1280,720});
         view.SetVisible(true);
@@ -534,7 +547,8 @@ namespace
             return static_cast<std::size_t>(std::distance(fs::recursive_directory_iterator(source), {}));
         };
         Check(sourceFiles() == 5, "Fixture folder holds three maps, the audio and the image.");
-        EditorOsuImport importer;
+        const BuiltInAssets assets = InstallTestAssets();
+        EditorOsuImport importer{assets};
         const auto await = [&](const auto &poll)
         {
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{30};
@@ -697,10 +711,13 @@ namespace
         TextRenderSystem textRendering;
         AudioSystem audio;
         TextCatalog texts("Client/Texts/Languages");
-        OptionSettings options("build/osu-import-panel-unused.ini");
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options("build/osu-import-panel-unused.ini", assets);
         SongSelectionState state;
-        SkinSetSelection skinSelection;
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, SongSelectPurpose::Editor, texts, options, skinSelection);
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, SongSelectPurpose::Editor, texts, options, skinSelection, fonts,
+            PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         auto *canvas = visuals.FindCanvas(1);
@@ -780,8 +797,11 @@ namespace
         {
             selection.SelectVisibleSong(0);
             selection.selectedPatternIndex_ = 0;
-            SkinSetSelection skinSelection;
-            const auto clickableOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection);
+            const BuiltInAssets assets = InstallTestAssets();
+            SkinSetSelection skinSelection{assets};
+            const UiFonts fonts{assets};
+            const auto clickableOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection, fonts,
+                PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &clickable = *clickableOwner;
             clickable.Initialize(services);
             auto *canvas = visuals.FindCanvas(purpose == SongSelectPurpose::Gameplay ? 2 : 3);
@@ -831,7 +851,8 @@ namespace
             TextRenderSystem textRendering;
             AudioSystem audio;
             TextCatalog texts("Client/Texts/Languages");
-            OptionSettings options("build/metadata-lines-unused.ini");
+            const BuiltInAssets assets = InstallTestAssets();
+            OptionSettings options("build/metadata-lines-unused.ini", assets);
             SongSelectionState state;
             SongCatalogEntry song;
             song.music.names = {"Angel Dream", "", "天使の夢", "천사의 꿈", "Alias four", "Alias five"};
@@ -847,8 +868,10 @@ namespace
                 other.patterns.resize(1);
                 state.catalog_.songs.push_back(std::move(other));
             }
-            SkinSetSelection skinSelection;
-            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection);
+            SkinSetSelection skinSelection{assets};
+            const UiFonts fonts{assets};
+            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection, fonts,
+                PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
             auto *canvas = visuals.FindCanvas(1);
@@ -948,7 +971,8 @@ namespace
             TextRenderSystem textRendering;
             AudioSystem audio;
             TextCatalog texts("Client/Texts/Languages");
-            OptionSettings options("build/favorites-view-unused.ini");
+            const BuiltInAssets assets = InstallTestAssets();
+            OptionSettings options("build/favorites-view-unused.ini", assets);
             SongSelectionState state;
             SongCatalogEntry song;
             song.music.names = {"Favorite song"};
@@ -967,8 +991,10 @@ namespace
             values.SetMembership(1, key, true);
             std::string error;
             Check(state.favorites_.Save(values, error), "Seed in-memory favorites.");
-            SkinSetSelection skinSelection;
-            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection);
+            SkinSetSelection skinSelection{assets};
+            const UiFonts fonts{assets};
+            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection, fonts,
+                PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
             auto *canvas = visuals.FindCanvas(1);
@@ -1093,7 +1119,8 @@ namespace
             TextRenderSystem textRendering;
             AudioSystem audio;
             TextCatalog texts("Client/Texts/Languages");
-            OptionSettings options("build/song-filter-unused.ini");
+            const BuiltInAssets assets = InstallTestAssets();
+            OptionSettings options("build/song-filter-unused.ini", assets);
             SongSelectionState state;
             SongCatalogEntry song;
             song.music.names = {"Filtered song"};
@@ -1101,8 +1128,10 @@ namespace
             for (std::size_t i = 0; i < 3; ++i) song.patterns[i].noteCount = 100 * i;
             state.catalog_.songs.push_back(std::move(song));
             state.filter_.minimumNotes = 100;
-            SkinSetSelection skinSelection;
-            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection);
+            SkinSetSelection skinSelection{assets};
+            const UiFonts fonts{assets};
+            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection, fonts,
+                PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
             auto *canvas = visuals.FindCanvas(1);
@@ -1131,9 +1160,9 @@ namespace
                 if (!node) throw std::runtime_error("Song filter field missing.");
                 return node->GetComponent<TextVisualComponent>()->Font().value;
             };
-            Check(fieldFont(0) == ui_fonts::faces::NumberMedium().value && fieldFont(1) == ui_fonts::faces::NumberMedium().value,
+            Check(fieldFont(0) == fonts.NumberMedium().value && fieldFont(1) == fonts.NumberMedium().value,
                   "Song filter range fields show their numbers in the number face.");
-            Check(fieldFont(SongFilterRangeCount * 2) == ui_fonts::faces::Latin().value, "The tag field keeps the text face.");
+            Check(fieldFont(SongFilterRangeCount * 2) == fonts.Latin().value, "The tag field keeps the text face.");
             Click(*canvas, *Find(canvas->Root(), "SongFilter.Switch.0"));
             static_cast<void>(view.Update(input, 0));
             Click(*canvas, *Find(canvas->Root(), "SongFilter.Apply"));
@@ -1186,15 +1215,18 @@ namespace
             TextRenderSystem textRendering;
             AudioSystem audio;
             TextCatalog texts("Client/Texts/Languages");
-            OptionSettings options("build/hp-information-unused.ini");
+            const BuiltInAssets assets = InstallTestAssets();
+            OptionSettings options("build/hp-information-unused.ini", assets);
             SongSelectionState selection;
             SongCatalogEntry song;
             song.music.names = {"HP information"};
             song.patterns.resize(2);
             song.patterns[0].pattern.hpLevel = HpLevel{17.25};
             selection.catalog_.songs.push_back(std::move(song));
-            SkinSetSelection skinSelection;
-            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection);
+            SkinSetSelection skinSelection{assets};
+            const UiFonts fonts{assets};
+            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection, fonts,
+                PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
             auto *canvas = visuals.FindCanvas(1);
@@ -1251,9 +1283,10 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
-        TextCatalog texts;
+        const BuiltInAssets assets = InstallTestAssets();
+        TextCatalog texts{assets};
         texts.SetLanguage(Language::English);
-        OptionSettings options("build/song-menu-unused.ini");
+        OptionSettings options("build/song-menu-unused.ini", assets);
         SongSelectionState selection;
         const auto songFolder = options.SongsRoot() / L"Menu song";
         SongCatalogEntry song;
@@ -1269,8 +1302,10 @@ namespace
             song.patterns.push_back(std::move(pattern));
         }
         selection.catalog_.songs.push_back(std::move(song));
-        SkinSetSelection skinSelection;
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection);
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection, fonts,
+            PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         auto *canvas = visuals.FindCanvas(1);
@@ -1418,7 +1453,8 @@ namespace
         ScreenVisual2DManager visuals;
         visuals.Initialize(renderer, {1280, 720});
         Visual2DCanvas canvas{{1280, 720}};
-        SkinSetSelection skin;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
         SongBackgroundPreview preview(visuals, skin);
         preview.CreateBackground(canvas.Root());
         auto &frame = CreateSprite(canvas.Root(), {}, {}, "Frame");
@@ -1468,9 +1504,10 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
-        TextCatalog texts;
+        const BuiltInAssets assets = InstallTestAssets();
+        TextCatalog texts{assets};
         texts.SetLanguage(Language::English);
-        OptionSettings options("build/background-reentry-test-unused.ini");
+        OptionSettings options("build/background-reentry-test-unused.ini", assets);
         SongSelectionState selection;
         SongCatalogEntry song;
         song.music.names.push_back("Re-entry test");
@@ -1479,8 +1516,10 @@ namespace
         pattern.patternPath = options.SongsRoot() / L"Re-entry test/Chart/Set/reentry.ymp";
         song.patterns.push_back(std::move(pattern));
         selection.catalog_.songs.push_back(std::move(song));
-        SkinSetSelection skinSelection;
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection);
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection, fonts,
+            PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         view.RebuildVisibleSongs();
@@ -1513,9 +1552,10 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
-        TextCatalog texts;
+        const BuiltInAssets assets = InstallTestAssets();
+        TextCatalog texts{assets};
         texts.SetLanguage(Language::English);
-        OptionSettings options("build/background-test-unused.ini");
+        OptionSettings options("build/background-test-unused.ini", assets);
         SongSelectionState selection;
         SongCatalogEntry song;
         song.music.names.push_back("Background test");
@@ -1533,8 +1573,10 @@ namespace
         song.patterns.front().pattern.baseBpm = 150.0;
         selection.selectedDurationMicroseconds_ = 125'000'000;
         selection.catalog_.songs.push_back(std::move(song));
-        SkinSetSelection skinSelection;
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection);
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection, fonts,
+            PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         auto *canvas = visuals.FindCanvas(1);
@@ -1728,7 +1770,9 @@ namespace
         }
         Renderer renderer;ScreenVisual2DManager visuals;visuals.Initialize(renderer,{1280,720});
         MeshRenderSystem meshes;TextRenderSystem textRendering;AudioSystem audio;
-        TextCatalog texts("Client/Texts/Languages");OptionSettings options(directory/"Option.ini");
+        TextCatalog texts("Client/Texts/Languages");
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options(directory / "Option.ini", assets);
         SongSelectionState selection;SongCatalogEntry song;song.music.names.push_back("Record fixture");
         SongCatalogPattern pattern;pattern.patternPath=patternPath;pattern.pattern.mode="Taiko";pattern.pattern.name="Recorded";
         song.patterns.push_back(pattern);pattern.patternPath=directory/"other.ymp";song.patterns.push_back(pattern);
@@ -1740,8 +1784,9 @@ namespace
             selection.catalog_.songs.push_back(std::move(extra));
         }
         selection.searchText_=L"Record";
-        SkinSetSelection skinSelection;
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,SongSelectPurpose::Gameplay,texts,options,skinSelection,database);
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,SongSelectPurpose::Gameplay,texts,options,skinSelection,fonts,database);
         auto &view = *viewOwner;
         view.Initialize({meshes,textRendering,renderer,audio,1280,720});auto *canvas=visuals.FindCanvas(1);
         Check(canvas!=nullptr,"Record history owns its selection canvas.");InputState input;
@@ -1835,7 +1880,7 @@ namespace
         for (std::size_t field = 0; field < 2; ++field)
         {
             const auto *node = Find(canvas->Root(), "RecordFilter.Field." + std::to_string(field));
-            Check(node && node->GetComponent<TextVisualComponent>()->Font().value == ui_fonts::faces::NumberMedium().value,
+            Check(node && node->GetComponent<TextVisualComponent>()->Font().value == fonts.NumberMedium().value,
                   "Record filter fields show their numbers in the number face.");
         }
         Check(filter && filter->IsVisible() && rows()==6,"Record filtering opens separately and leaves records in their assigned area.");
@@ -2005,7 +2050,8 @@ namespace
         TextRenderSystem textRendering;
         AudioSystem audio;
         TextCatalog texts("Client/Texts/Languages");
-        OptionSettings options(directory / "Option.ini");
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options(directory / "Option.ini", assets);
         SongSelectionState selection;
         SongCatalogEntry song;
         song.music.names.push_back("Delete fixture");
@@ -2015,9 +2061,10 @@ namespace
         pattern.pattern.name = "Recorded";
         song.patterns.push_back(pattern);
         selection.catalog_.songs.push_back(std::move(song));
-        SkinSetSelection skinSelection;
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, SongSelectPurpose::Gameplay, texts,
-                                                                 options, skinSelection, database);
+                                                                 options, skinSelection, fonts, database);
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         auto *canvas = visuals.FindCanvas(1);
@@ -2169,7 +2216,8 @@ namespace
         TextCatalog texts("Client/Texts/Languages");
         const std::filesystem::path file = "build/notation-view-options.ini";
         std::filesystem::remove(file);
-        OptionSettings options(file);
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options(file, assets);
         SongSelectionState state;
         SongCatalogEntry kana, latin;
         kana.metadataPath = "build/notation/kana.ymm";
@@ -2191,8 +2239,10 @@ namespace
         state.sortMode_ = SongSelectionState::SortMode::Title;
         state.RebuildVisibleSongs();
         state.SelectVisibleSong(1);
-        SkinSetSelection skinSelection;
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, SongSelectPurpose::Gameplay, texts, options, skinSelection);
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, SongSelectPurpose::Gameplay, texts, options, skinSelection, fonts,
+            PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         auto *canvas = visuals.FindCanvas(1);
@@ -2239,15 +2289,18 @@ namespace
         TextRenderSystem textRendering;
         AudioSystem audio;
         TextCatalog texts("Client/Texts/Languages");
-        OptionSettings options("build/alert-unused.ini");
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options("build/alert-unused.ini", assets);
         SongSelectionState state;
         SongCatalogEntry song;
         song.music.names = {"Song"};
         song.patterns.resize(1);
         state.catalog_.songs.push_back(std::move(song));
         state.RebuildVisibleSongs();
-        SkinSetSelection skinSelection;
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, SongSelectPurpose::Gameplay, texts, options, skinSelection);
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, SongSelectPurpose::Gameplay, texts, options, skinSelection, fonts,
+            PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         auto *canvas = visuals.FindCanvas(1);
@@ -2308,8 +2361,6 @@ int main()
             if (canvas.BuildDrawList().back().text->value != L"Short")
                 throw std::runtime_error("Marquee content replacement failed.");
         }
-        std::string error;
-        Check(InitializeBuiltInAssets(error), error.c_str());
         TestMetadataLines();
         TestBaseBpmSortView();
         TestFilterProjection();
@@ -2334,7 +2385,8 @@ int main()
         TestPerformanceBand();
         ChartLoadWorkers workers;
         SongCatalogLoader loader(workers);
-        loader.Refresh(UserSongs());
+        const BuiltInAssets assets = InstallTestAssets();
+        loader.Refresh(assets.UserSongsRoot());
         const auto first = AwaitCatalog(loader);
         Check(!first.songs.empty(), "Worker must publish the real catalog.");
         const auto playable = std::ranges::find_if(first.songs, [](const auto &song) { return !song.patterns.empty(); });
@@ -2361,22 +2413,22 @@ int main()
             std::this_thread::sleep_for(std::chrono::milliseconds{1});
         Check(loaded && !loaded->Succeeded() && !loaded->diagnostics.empty(),
               "A failed pattern worker must return diagnostics instead of throwing on the UI thread.");
-        loader.Refresh(UserSongs());
+        loader.Refresh(assets.UserSongsRoot());
         const auto repeated = AwaitCatalog(loader);
         Check(first.songs.size() == repeated.songs.size() && first.PatternCount() == repeated.PatternCount(),
               "A retained parser cache must preserve catalog results.");
-        loader.Refresh(UserSongs() / "nonexistent-regression-directory");
+        loader.Refresh(assets.UserSongsRoot() / "nonexistent-regression-directory");
         const auto failed = AwaitCatalog(loader);
         Check(failed.songs.empty() && !failed.diagnostics.empty(),
               "Worker I/O errors must be published as diagnostics.");
-        loader.Refresh(UserSongs());
-        loader.Refresh(UserSongs() / "missing-new-root");
+        loader.Refresh(assets.UserSongsRoot());
+        loader.Refresh(assets.UserSongsRoot() / "missing-new-root");
         const auto superseded = AwaitCatalog(loader);
         Check(superseded.songs.empty() && !superseded.diagnostics.empty(),
               "A root change must discard the older pending catalog.");
-        loader.Refresh(UserSongs());
-        loader.Refresh(UserSongs() / "missing-new-root");
-        loader.Refresh(UserSongs());
+        loader.Refresh(assets.UserSongsRoot());
+        loader.Refresh(assets.UserSongsRoot() / "missing-new-root");
+        loader.Refresh(assets.UserSongsRoot());
         Check(!AwaitCatalog(loader).songs.empty(), "Switching back must cancel an obsolete queued root.");
 
         Renderer renderer;
@@ -2385,8 +2437,8 @@ int main()
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
-        TextCatalog texts;
-        OptionSettings options("build/performance-view-test-unused.ini");
+        TextCatalog texts{assets};
+        OptionSettings options("build/performance-view-test-unused.ini", assets);
         SongSelectionState selection;
         // Synthetic data stays in this test process; no song or settings file is written.
         for (int i = 0; i < 5000; ++i)
@@ -2397,9 +2449,11 @@ int main()
             song.patterns.resize(2);
             selection.catalog_.songs.push_back(std::move(song));
         }
-        SkinSetSelection skinSelection;
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
         const auto viewOwner =
-            std::make_unique<MusicSelectView>(visuals, selection, SongSelectPurpose::Gameplay, texts, options, skinSelection);
+            std::make_unique<MusicSelectView>(visuals, selection, SongSelectPurpose::Gameplay, texts, options, skinSelection, fonts,
+                PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         auto *canvas = visuals.FindCanvas(1);
@@ -2435,7 +2489,8 @@ int main()
         TestDifficultyClick(visuals, selection, texts, options, {meshes, textRendering, renderer, audio, 1280, 720});
         selection.catalog_.songs[0].patterns.clear();
         const auto editorOwner =
-            std::make_unique<MusicSelectView>(visuals, selection, SongSelectPurpose::Editor, texts, options, skinSelection);
+            std::make_unique<MusicSelectView>(visuals, selection, SongSelectPurpose::Editor, texts, options, skinSelection, fonts,
+                PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &editor = *editorOwner;
         editor.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         canvas = visuals.FindCanvas(4);

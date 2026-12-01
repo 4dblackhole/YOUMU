@@ -32,7 +32,7 @@ namespace
 Visual2DNode &GameplayPauseMenu::Label(Visual2DNode &parent, Rect bounds, std::wstring text,
                                           float size, Color color, std::uint16_t weight)
 {
-    auto font = ui_fonts::Text(text);
+    auto font = fonts_.Text(text);
     auto &node = CreateLabel(parent, bounds, std::move(text), "Pause.Label");
     auto &component = *node.GetComponent<TextVisualComponent>();
     component.SetFont(std::move(font));
@@ -64,7 +64,7 @@ void GameplayPauseMenu::Build()
     auto &title = CreateLabel(menu, {0, MenuHeight - TitleHeight, MenuWidth, TitleHeight},
                               std::wstring(Pause(texts_).title), "Pause.Title");
     auto &titleText = *title.GetComponent<TextVisualComponent>();
-    auto face = ui_fonts::Number(800);
+    auto face = fonts_.Number(800);
     titleText.SetFont(std::move(face.font));
     titleText.SetFontWeight(face.weight);
     titleText.SetFontSize(30);
@@ -136,7 +136,7 @@ void GameplayPauseMenu::BuildSelector(Visual2DNode &parent, std::size_t index)
     }
     auto &value = CreateLabel(selector, {36, 0, StepperWidth - 72, StepperHeight}, L"", "Pause.Value");
     auto &valueText = *value.GetComponent<TextVisualComponent>();
-    auto face = ui_fonts::Number(700, false);
+    auto face = fonts_.Number(700, false);
     valueText.SetFont(std::move(face.font));
     valueText.SetFontWeight(face.weight);
     valueText.SetFontSize(13);

@@ -200,7 +200,7 @@ namespace
             const DWORD profileLength = GetEnvironmentVariableW(L"USERPROFILE", profileFolder, MAX_PATH);
             Check(profileLength > 3 && profileLength < MAX_PATH, "The test needs the USERPROFILE folder.");
             const std::string profile = game_log::ToUtf8(profileFolder);
-            const std::string game = game_log::ToUtf8(AssetExecutableDirectory().wstring());
+            const std::string game = game_log::ToUtf8(FindExecutableDirectory().wstring());
             game_log::Write("songs " + profile + "\\Music\\Songs and " + game + "\\Data");
             game_log::WritePlain("plain line");
             game_log::WriteNow("last line");

@@ -2,6 +2,7 @@
 
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
+#include "Presentation/UiFonts.h"
 
 #include <array>
 #include <optional>
@@ -43,8 +44,8 @@ class UiAlert final
   public:
     static constexpr float Width = 480;
 
-    // skin: the game client's selection, which outlives every Scene and the alerts its views own.
-    explicit UiAlert(const SkinSetSelection &skin) noexcept : skin_(skin)
+    // skin, fonts: the game client's, which outlive every Scene and the alerts its views own.
+    UiAlert(const SkinSetSelection &skin, const UiFonts &fonts) noexcept : skin_(skin), fonts_(fonts)
     {
     }
 
@@ -80,6 +81,7 @@ class UiAlert final
     void Choose(std::size_t index) noexcept;
 
     const SkinSetSelection &skin_; // The game client's; it outlives the alert (see the constructor).
+    const UiFonts &fonts_;         // The same.
     PhantomCore::Visual2DCanvas *canvas_{};
     PhantomCore::ScreenVisual2DManager *visuals_{};
     PhantomCore::Visual2DNode *scrim_{}, *panel_{}, *band_{}, *icon_{}, *title_{}, *message_{};

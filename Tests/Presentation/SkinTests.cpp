@@ -1,4 +1,6 @@
 #include "App/AssetPaths.h"
+#include "App/GameDataPaths.h"
+#include "TestAssets.h"
 #include "App/SkinManifest.h"
 #include "GameScene/YOUMULogoScene/Submodules/LogoView.h"
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
@@ -128,7 +130,8 @@ namespace
                                  "Panels.Sheet=panel.png\nBack=panel.png\nSongCardFocused=panel.png\n"
                                  "DifficultySelected=panel.png\n[InGame]\nnote=custom.png\n");
         // The fixture's own selection, lent to the views below like the game client lends its one.
-        SkinSetSelection selection;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection selection{assets};
         selection.Initialize(L"Test Skin");
         Check(selection.CurrentName() == L"Test Skin", "The isolated custom skin must be selected.");
         Check(InGame(selection, "note") == skin / "Play/custom.png",
@@ -139,10 +142,11 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
-        TextCatalog texts;
-        OptionSettings options(skin / "unused.ini");
+        TextCatalog texts{assets};
+        OptionSettings options(skin / "unused.ini", assets);
         const EngineServices services{meshes, textRendering, renderer, audio, 1280, 720};
-        LogoView logo(visuals, texts, options, selection);
+        const UiFonts fonts{assets};
+        LogoView logo(visuals, texts, options, selection, fonts);
         logo.Initialize(services);
         logo.BeginScene();
         auto &logoRoot = visuals.FindCanvas(1)->Root();
@@ -163,7 +167,8 @@ namespace
         SongSelectionState songs;
         songs.catalog_ = SongCatalog{}.Load(repo / "Client/Assets/Songs");
         Check(!songs.catalog_.songs.empty(), "The skin integration test needs the real bundled song catalog.");
-        MusicSelectView music(visuals, songs, SongSelectPurpose::Gameplay, texts, options, selection);
+        MusicSelectView music(visuals, songs, SongSelectPurpose::Gameplay, texts, options, selection, fonts,
+                              PlayRecordDatabasePath(assets.ExecutableDirectory()));
         music.Initialize(services);
         music.SetVisible(true);
         auto &musicRoot = visuals.FindCanvas(2)->Root();
@@ -214,12 +219,11 @@ int wmain(int argc, wchar_t **argv)
     try
     {
         Check(argc == 2, "Expected repository root.");
-        std::string error;
-        Check(InitializeBuiltInAssets(error), error.c_str());
-        const auto root = UserAssetRoot();
-        Check(root == AssetExecutableDirectory() / "Asset",
+        const BuiltInAssets assets = InstallTestAssets();
+        const auto root = assets.UserAssetRoot();
+        Check(root == assets.ExecutableDirectory() / "Asset",
               "Skin fixtures must run in an isolated deployment directory.");
-        const auto defaults = BuiltInAssetRoot() / "assets/skins/Default Skin";
+        const auto defaults = assets.Root() / "assets/skins/Default Skin";
         ManifestChecks(root / "fixtures", defaults);
         ViewChecks(fs::path(argv[1]), root / "Skins/Test Skin", defaults);
         std::cout

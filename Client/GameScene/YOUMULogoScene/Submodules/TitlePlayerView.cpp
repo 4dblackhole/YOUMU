@@ -64,10 +64,10 @@ namespace
         text.SetHorizontalAlignment(alignment);
     }
 
-    void SetCaption(Visual2DNode &node, const std::wstring &value)
+    void SetCaption(const UiFonts &fonts, Visual2DNode &node, const std::wstring &value)
     {
         auto &text = RequireComponent<TextVisualComponent>(node);
-        text.SetFont(ui_fonts::Text(value));
+        text.SetFont(fonts.Text(value));
         text.SetText(value);
     }
 
@@ -112,10 +112,10 @@ void TitlePlayerView::CreateInformation(Visual2DNode &board)
 {
     musicIcon_ = &CreateSprite(board, {}, IconImage(visuals_, skin_, L"Icons.music"), "YOUMU.PlayerMusicIcon");
     artistLabel_ = &CreateLabel(board, {}, L"", "YOUMU.PlayerArtist");
-    StyleLabel(*artistLabel_, ui_fonts::Text(), 15.0F, 700, ui_colors::theme::Caption);
+    StyleLabel(*artistLabel_, fonts_.Text(), 15.0F, 700, ui_colors::theme::Caption);
     titleLabel_ = &CreateLabel(board, {}, L"", "YOUMU.PlayerTitle");
-    StyleLabel(*titleLabel_, ui_fonts::Text(), 30.0F, 900, ui_colors::theme::Ink);
-    const auto number = ui_fonts::Number(700, false);
+    StyleLabel(*titleLabel_, fonts_.Text(), 30.0F, 900, ui_colors::theme::Ink);
+    const auto number = fonts_.Number(700, false);
     elapsedLabel_ = &CreateLabel(board, {}, L"", "YOUMU.PlayerElapsed");
     StyleLabel(*elapsedLabel_, number.font, 15.0F, number.weight, ui_colors::theme::InkSoft);
     lengthLabel_ = &CreateLabel(board, {}, L"", "YOUMU.PlayerLength");
@@ -221,8 +221,8 @@ void TitlePlayerView::ApplySong()
         return;
     // Without a song the art is an empty box, the text is blank and the controls are off.
     const bool enabled = display_.hasSong;
-    SetCaption(*titleLabel_, enabled ? display_.title : std::wstring{});
-    SetCaption(*artistLabel_, enabled ? display_.artist : std::wstring{});
+    SetCaption(fonts_, *titleLabel_, enabled ? display_.title : std::wstring{});
+    SetCaption(fonts_, *artistLabel_, enabled ? display_.artist : std::wstring{});
     musicIcon_->SetVisible(enabled);
     RequireComponent<SpriteVisualComponent>(*musicIcon_).SetTint(ui_colors::sky::Accent);
     for (auto *node : {playButton_, stopButton_, nextButton_, seekTrack_})

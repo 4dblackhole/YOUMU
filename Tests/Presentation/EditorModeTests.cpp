@@ -14,6 +14,7 @@
 #include "Presentation/BackgroundLayout.h"
 #include "Presentation/NativeInputFonts.h"
 #include "ScopedTestFolder.h"
+#include "TestAssets.h"
 #include "Taiko/TaikoMode.h"
 #include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
 #include <algorithm>
@@ -75,8 +76,10 @@ namespace
 
 void TestEditorTextFieldFonts()
 {
+    const BuiltInAssets assets = InstallTestAssets();
+    const UiFonts fonts{assets};
     FontRecordingWindow window;
-    EditorTextFields fields;
+    EditorTextFields fields{fonts};
     fields.Initialize(&window);
     fields.Begin();
     fields.Declare("Base BPM", {0, 0, 120, 24}, 15, L"120", [](const std::string &) {}, true);
@@ -84,7 +87,7 @@ void TestEditorTextFieldFonts()
     fields.End();
     if (window.inputs.size() != 2)
         throw std::runtime_error("Each declared editor field gets one native input.");
-    if (window.inputs[0]->family != native_input_fonts::Number() || window.inputs[0]->size != 15)
+    if (window.inputs[0]->family != native_input_fonts::NumberFamily || window.inputs[0]->size != 15)
         throw std::runtime_error("An editor number input uses the registered Barlow face at its size.");
     if (window.inputs[1]->family != native_input_fonts::Text)
         throw std::runtime_error("An editor text input stays Segoe UI.");
@@ -94,19 +97,19 @@ void TestEditorTextFieldFonts()
 
 namespace
 {
-    const TextCatalog &TestCatalog(Language language)
+    // A Korean and an English catalog, made by each test that draws with them.
+    struct TestCatalogs
     {
-        struct Catalogs
+        TextCatalog ko, en;
+        explicit TestCatalogs(const BuiltInAssets &assets) : ko(assets), en(assets)
         {
-            TextCatalog ko, en;
-            Catalogs()
-            {
-                en.SetLanguage(Language::English);
-            }
-        };
-        static const Catalogs catalogs;
-        return language == Language::Korean ? catalogs.ko : catalogs.en;
-    }
+            en.SetLanguage(Language::English);
+        }
+        [[nodiscard]] const TextCatalog &Get(Language language) const noexcept
+        {
+            return language == Language::Korean ? ko : en;
+        }
+    };
 } // namespace
 namespace
 {
@@ -133,7 +136,8 @@ namespace
         EditorModeAreas areas;
         EditorModeAreas Areas() const noexcept override { return areas; }
         // The canvas's own selection, standing in for the one the game client lends the common view.
-        SkinSetSelection skin;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
         const SkinSetSelection &Skin() const noexcept override { return skin; }
         std::vector<Rect> contained;
         void ContainedImage(Rect r, const std::filesystem::path &, Color) override
@@ -351,7 +355,9 @@ namespace
         mode->audioFiles = {{"Music", fixture}, {"ProbeCue", fixture}};
         // The test owns the analysis worker the way the game client does and lends it to the workspace.
         AudioAnalysisWorker analysisWorker;
-        SkinSetSelection skin;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        const UiFonts fonts{assets};
         EditorWorkspace state(skin, std::move(mode), std::make_unique<ProbeDocument>());
         state.InitializeAnalysis(analysisWorker);
         state.UpdateAnalysis();
@@ -367,7 +373,7 @@ namespace
         state.audioWindow = 2;
         state.Seek(0);
         state.SelectTab(EditorTab::Audio);
-        EditorView view(visuals, state, texts, skin);
+        EditorView view(visuals, state, texts, skin, fonts);
         view.Initialize(services);
         visuals.Render({});
 
@@ -417,7 +423,8 @@ namespace
         }
         for (const int id : {1, 2, 3, 4, 5, 11, 12, 13, 14, 15, 16, 17, 18})
         {
-            SkinSetSelection skin;
+            const BuiltInAssets assets = InstallTestAssets();
+            SkinSetSelection skin{assets};
             EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                                   std::make_unique<ChartEditor>(PatternDocument{}));
             state.SelectTool(id);
@@ -443,28 +450,30 @@ namespace
                                                                 : "Taiko.Don.Hit"),
                   "Taiko hit-sound mapping changed.");
         }
-        SkinSetSelection skin;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        const TestCatalogs catalogs{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                               std::make_unique<ChartEditor>(PatternDocument{}));
         state.SetRealtime(false);
         state.SelectTool(1);
         RecordingCanvas canvas;
-        state.Mode().DrawChart(canvas, state, TestCatalog(Language::Korean));
+        state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
         state.Mode().EditScore(state, {ScoreLeft + MeasureWidth * .25F, ScoreY}, false);
         Check(state.Document().Notes().front().note.position.fraction == Rational{1, 4},
               "Score click no longer snaps using quarter-note division.");
-        state.Mode().DrawChart(canvas, state, TestCatalog(Language::Korean));
+        state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
         state.Mode().EditScore(state, {ScoreLeft + MeasureWidth * .25F, ScoreY}, true);
         Check(state.Document().Notes().empty(), "Mode-owned note hit testing did not delete the note.");
         state.SetRealtime(true);
         state.SelectTool(1);
-        state.Mode().DrawChart(canvas, state, TestCatalog(Language::Korean));
+        state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
         for (const Point outside : {Point{120, LaneY}, {1290, LaneY}, {JudgeX, 150}, {JudgeX, 320}})
             state.Mode().EditScore(state, outside, false);
         Check(state.Document().Notes().empty(), "Clicks outside the realtime lane must not place notes.");
         state.Mode().EditScore(state, {JudgeX, LaneY}, false);
         Check(state.Document().Notes().size() == 1, "A realtime lane click must still place a snapped note.");
-        state.Mode().DrawChart(canvas, state, TestCatalog(Language::Korean));
+        state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
         state.Mode().EditScore(state, {120, LaneY}, true);
         Check(state.Document().Notes().size() == 1, "Outside-lane deletion must not affect nearby notes.");
         state.Mode().EditScore(state, {JudgeX, LaneY}, true);
@@ -477,7 +486,7 @@ namespace
               "Realtime long-note placement must preserve time and support cancellation.");
         canvas.rectangles.clear();
         canvas.rectangleColors.clear();
-        state.Mode().DrawTools(canvas, state, TestCatalog(Language::English));
+        state.Mode().DrawTools(canvas, state, catalogs.Get(Language::English));
         // Roll, tick roll and balloon buttons draw a gold long-note body; the buzz body takes its Don/Kat colour.
         const auto bodies = [&canvas](float red, float green) {
             return std::ranges::count_if(std::views::iota(std::size_t{}, canvas.rectangles.size()), [&](std::size_t i) {
@@ -488,7 +497,7 @@ namespace
         };
         Check(bodies(.96F, .80F) == 3 && bodies(1, .33F) == 1, "Long-note tool buttons must show a long-note body.");
         canvas.actions.front()();
-        state.Mode().DrawChart(canvas, state, TestCatalog(Language::English));
+        state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
         state.Mode().EditScore(state, {700, LaneY}, false);
         Check(state.Document().Notes().empty() && state.TimeMilliseconds() == 123,
               "Clicking empty realtime space with the selection tool must preserve the cursor and place no note.");
@@ -498,7 +507,9 @@ namespace
     // and a gold edge of the dragged range moves that edge.
     void TestTaikoScoreInteractions()
     {
-        SkinSetSelection skin;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        const TestCatalogs catalogs{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(PatternDocument{}));
         state.SetRealtime(false);
         state.SelectTool(1);
@@ -509,7 +520,7 @@ namespace
         state.SelectTool(0);
         state.Seek(0);
         RecordingCanvas canvas;
-        const auto redraw = [&] { state.Mode().DrawChart(canvas, state, TestCatalog(Language::Korean)); };
+        const auto redraw = [&] { state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean)); };
         const auto x = [](Rational fraction) { return ScoreLeft + MeasureWidth * static_cast<float>(fraction.Value()); };
         const Point first{x({1, 4}), ScoreY}, second{x({3, 4}), ScoreY};
 
@@ -597,7 +608,9 @@ namespace
     // one lane). The replacement is one Undo step; the same ordinary note is kept.
     void TestTaikoPlacementConflicts()
     {
-        SkinSetSelection skin;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        const TestCatalogs catalogs{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                               std::make_unique<ChartEditor>(PatternDocument{}));
         const auto keys = [&state]
@@ -675,17 +688,19 @@ namespace
         state.Mode().CancelInteraction();
         state.SetFirstMeasure(MaximumMeasureCount - 1);
         RecordingCanvas canvas;
-        state.Mode().DrawChart(canvas, state, TestCatalog(Language::Korean));
+        state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
         state.SetRealtime(true);
         state.Seek(state.Document().Timeline().Compile({MaximumMeasureCount - 1, {}}).count() / 1000.0);
-        state.Mode().DrawChart(canvas, state, TestCatalog(Language::Korean));
+        state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
     }
 
     // Score rows start at measure 1 and at each YMP system break (---), then every four measures.
     // The --- toggle starts a row at the cursor's measure or removes that break, as one Undo step.
     void TestScoreSystemBreaks()
     {
-        SkinSetSelection skin;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        const TestCatalogs catalogs{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(PatternDocument{}));
         state.SetRealtime(false);
         const auto seekMeasure = [&state](std::int64_t measure) {
@@ -704,11 +719,11 @@ namespace
         state.Seek(0);
         state.SelectTool(1);
         RecordingCanvas canvas;
-        state.Mode().DrawChart(canvas, state, TestCatalog(Language::Korean));
+        state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
         state.Mode().EditScore(state, {ScoreLeft + MeasureWidth * 1.25F, ScoreY}, false);
         Check(state.Document().Notes().size() == 1 && state.Document().Notes().front().note.position.measure == 1,
               "Measure 2 must still sit second in the first row.");
-        state.Mode().DrawChart(canvas, state, TestCatalog(Language::Korean));
+        state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
         state.Mode().EditScore(state, {ScoreLeft + MeasureWidth * 2.25F, ScoreY}, false);
         Check(state.Document().Notes().size() == 1, "The row must end before the system break.");
 
@@ -740,12 +755,14 @@ namespace
         pattern.notes = {{{0, {3, 4}}, 1}, {{1, {1, 4}}, 2}};
         pattern.timing = {{{0, {3, 4}}, TimingDirectiveType::Bpm, 120},
                           {{1, {1, 4}}, TimingDirectiveType::DelayMilliseconds, -1500}};
-        SkinSetSelection skin;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        const TestCatalogs catalogs{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
         state.SetRealtime(false);
         state.SelectTool(0);
         RecordingCanvas overview;
-        state.Mode().DrawChart(overview, state, TestCatalog(Language::English));
+        state.Mode().DrawChart(overview, state, catalogs.Get(Language::English));
         // Cut positions are washed red in the score and never snap.
         const auto red = std::ranges::count_if(overview.rectangleColors, [](const auto &color) {
             return color.red > .85F && color.green < .35F && std::abs(color.alpha - .4F) < .01F;
@@ -758,13 +775,13 @@ namespace
         // Beats keep uniform widths: the note at 1/4 of the second measure sits a quarter into it.
         state.Mode().EditScore(state, {ScoreLeft + MeasureWidth * 1.25F, ScoreY}, false);
         RecordingCanvas selected;
-        state.Mode().DrawNotePanel(selected, state, TestCatalog(Language::English));
+        state.Mode().DrawNotePanel(selected, state, catalogs.Get(Language::English));
         Check(std::ranges::find(selected.labels, L"1/4") != selected.labels.end(),
               "A note at the shortened measure start must select its unchanged source fraction.");
         state.Mode().CancelInteraction();
         state.SelectNotes({});
         state.DeleteNote(state.Document().Pattern().notes.back().sourceOrder);
-        state.Mode().DrawChart(selected, state, TestCatalog(Language::English));
+        state.Mode().DrawChart(selected, state, catalogs.Get(Language::English));
         state.Mode().EditScore(state, {ScoreLeft + MeasureWidth, ScoreY}, false);
         Check(state.TimeMilliseconds() == 1000,
               "Overview snapping must use the visible delayed grid rather than the original uniform source spacing.");
@@ -774,7 +791,7 @@ namespace
             {.position = {0, {}}, .type = EffectCommandType::MeasureLineVisible, .endValue = 1});
         state.Replace(state.Document().Pattern(), effects);
         RecordingCanvas realtime;
-        state.Mode().DrawChart(realtime, state, TestCatalog(Language::English));
+        state.Mode().DrawChart(realtime, state, catalogs.Get(Language::English));
         Check(std::ranges::any_of(realtime.rectangles, [](const auto &rect)
                                   { return std::abs(rect.x + rect.width * .5F - JudgeX) < .01F && rect.y == 160 &&
                                            rect.width == 5; }),
@@ -795,7 +812,8 @@ namespace
         pattern.mode = "Taiko";
         pattern.baseBpm = 120;
         pattern.timing = {{{0, {}}, TimingDirectiveType::Bpm, 120}};
-        SkinSetSelection skin;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
         state.OpenPanel(EditorPanel::Timing);
         Check(state.Focus() == EditorFocus::Timing && state.Tab() == EditorTab::Compose,
@@ -891,7 +909,9 @@ namespace
     {
         PatternDocument pattern;
         pattern.baseBpm = 120;
-        SkinSetSelection skin;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        const TestCatalogs catalogs{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
         Check(state.Score().realtime, "Compose must open on the Realtime view.");
         // The score view seeks to a clicked beat; the realtime lane keeps the cursor.
@@ -901,7 +921,7 @@ namespace
                   state.TimeMilliseconds() == 500,
               "A new editor must select/seek without placing a note.");
         RecordingCanvas tools;
-        state.Mode().DrawTools(tools, state, TestCatalog(Language::English));
+        state.Mode().DrawTools(tools, state, catalogs.Get(Language::English));
         const bool selectLit = std::ranges::any_of(std::views::iota(std::size_t{}, tools.rectangles.size()), [&](auto i) {
             const auto &rect = tools.rectangles[i];
             const auto &color = tools.rectangleColors[i];
@@ -924,7 +944,7 @@ namespace
             state.SetDivision(division);
             RecordingCanvas grid;
             grid.deviceScale = .5F;
-            state.Mode().DrawChart(grid, state, TestCatalog(Language::English));
+            state.Mode().DrawChart(grid, state, catalogs.Get(Language::English));
             // Default spacing is 50%.
             const float tickX = JudgeX + WholeNotePixels * .5F / static_cast<float>(division * 4);
             bool foundTick = false, foundBar = false;
@@ -952,13 +972,15 @@ namespace
         {
             PatternDocument pattern;
             pattern.baseBpm = 120;
-            SkinSetSelection skin;
+            const BuiltInAssets assets = InstallTestAssets();
+            SkinSetSelection skin{assets};
+            const TestCatalogs catalogs{assets};
             EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
             state.SelectTool(1);
             state.SetRealtime(true);
             state.SetRealtimeZoom(zoom);
             RecordingCanvas empty;
-            state.Mode().DrawChart(empty, state, TestCatalog(Language::English));
+            state.Mode().DrawChart(empty, state, catalogs.Get(Language::English));
             Check(std::ranges::any_of(
                       empty.rectangles,
                       [](const auto &rect)
@@ -974,7 +996,7 @@ namespace
                       state.Document().Notes().front().note.position.fraction == Rational{1, 8},
                   "Realtime snapping must use the same zoomed time coordinates as drawing.");
             RecordingCanvas notes;
-            state.Mode().DrawChart(notes, state, TestCatalog(Language::English));
+            state.Mode().DrawChart(notes, state, catalogs.Get(Language::English));
             const float head = 128 * (152 / 228.0F);
             Check(std::ranges::any_of(notes.imageRectangles, [&](const auto &rect) {
                       return std::abs(rect.x + head * .5F - x) < .1F && std::abs(rect.width - head) < .01F;
@@ -1027,12 +1049,14 @@ namespace
         PatternDocument source;
         source.baseBpm = 120;
         source.notes = {{{0, {}}, 1}, {{0, {1, 4}}, 2}, {{1, {}}, 2}, {{1, {1, 8}}, 1}, {{1, {1, 4}}, 1}};
-        SkinSetSelection skin;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        const TestCatalogs catalogs{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(source));
         state.SetRealtime(false);
         state.SelectTool(0);
         RecordingCanvas canvas;
-        state.Mode().DrawChart(canvas, state, TestCatalog(Language::English));
+        state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
         Check(state.Mode().BeginScoreSelection(state, {ScoreLeft, ScoreY}), "Q must enable beat-range dragging.");
         Check(state.Mode().UpdateScoreSelection(state, {ScoreLeft + MeasureWidth * .25F, ScoreY}, true),
               "Dragging must complete on release.");
@@ -1138,7 +1162,8 @@ namespace
         PatternDocument pattern;
         pattern.baseBpm = 120;
         pattern.notes = {{{0, {1, 8}}, 1, 0}, {{0, {1, 4}}, 11, 1}, {{1, {1, 2}}, 11, 2}};
-        SkinSetSelection skin;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
         const auto revision = state.Document().Revision();
         state.SeekLastNote();
@@ -1241,7 +1266,8 @@ namespace
 
     void TestSeekAndEffectEdits()
     {
-        SkinSetSelection skin;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                               std::make_unique<ChartEditor>(PatternDocument{}));
         state.FinishBuild();
@@ -1312,7 +1338,9 @@ namespace
 
     void TestInspectorMusicalTiming()
     {
-        SkinSetSelection skin;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        const TestCatalogs catalogs{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                               std::make_unique<ChartEditor>(PatternDocument{}));
         state.AddNote({0, {}}, 12, MusicalPosition{0, {1, 4}});
@@ -1350,8 +1378,8 @@ namespace
         for (const auto language : {Language::Korean, Language::English})
         {
             RecordingCanvas panel;
-            inspector.Draw(panel, state, TestCatalog(language));
-            const auto &text = TaikoEditor(TestCatalog(language));
+            inspector.Draw(panel, state, catalogs.Get(language));
+            const auto &text = TaikoEditor(catalogs.Get(language));
             Check(std::ranges::find(panel.labels, std::wstring(text.beatPosition)) != panel.labels.end() &&
                       std::ranges::find(panel.labels, L"2250.000 ms") != panel.labels.end() &&
                       std::ranges::none_of(panel.buttonLabels,
@@ -1364,7 +1392,7 @@ namespace
         state.timingForm.bpm = "180";
         state.ApplyBpm();
         RecordingCanvas refreshed;
-        inspector.Draw(refreshed, state, TestCatalog(Language::English));
+        inspector.Draw(refreshed, state, catalogs.Get(Language::English));
         Check(inspector.Form().startMeasure == "2" && inspector.Form().startBeat == "1/8" &&
               state.Document().FindNote(id)->tail->note.sourceOrder == selected.tail->note.sourceOrder,
               "Timeline changes must refresh derived times while retaining source coordinates and paired IDs.");
@@ -1430,7 +1458,9 @@ Dip: 1-3*u*(1-u)
 1,0/1,Area,9,0/1,#ScrollSpeed Separate,From=1,To=1,Curve=Dip
 )");
         Check(parsed.Succeeded(), "Realtime scroll-effect regression fixture must parse.");
-        SkinSetSelection skin;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        const TestCatalogs catalogs{assets};
         EditorWorkspace baseline(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
         EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                               std::make_unique<ChartEditor>(pattern, parsed.document));
@@ -1447,8 +1477,8 @@ Dip: 1-3*u*(1-u)
                 baseline.Seek(time);
                 state.Seek(time);
                 RecordingCanvas expected, actual;
-                baseline.Mode().DrawChart(expected, baseline, TestCatalog(Language::Korean));
-                state.Mode().DrawChart(actual, state, TestCatalog(Language::Korean));
+                baseline.Mode().DrawChart(expected, baseline, catalogs.Get(Language::Korean));
+                state.Mode().DrawChart(actual, state, catalogs.Get(Language::Korean));
                 Check(actual.rectangles.size() == expected.rectangles.size(),
                       "Scroll effects must not change realtime note, long-body or grid visibility.");
                 for (std::size_t i = 0; i < expected.rectangles.size(); ++i)
@@ -1465,12 +1495,12 @@ Dip: 1-3*u*(1-u)
         state.Seek(5000);
         state.SelectTool(1);
         RecordingCanvas canvas;
-        state.Mode().DrawChart(canvas, state, TestCatalog(Language::Korean));
+        state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
         state.Mode().EditScore(state, {JudgeX + WholeNotePixels / 2, LaneY}, true);
         Check(state.Document().Notes().size() == 3,
               "Deleting at the uniform time coordinate must find the note despite its speed effects.");
         canvas.rectangles.clear();
-        state.Mode().DrawChart(canvas, state, TestCatalog(Language::Korean));
+        state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
         state.Mode().EditScore(state, {JudgeX + WholeNotePixels / 2, LaneY}, false);
         Check(state.Document().Notes().size() == 4 &&
                   state.Document().Notes().back().note.position == MusicalPosition{4, {}},
@@ -1515,7 +1545,8 @@ Dip: 1-3*u*(1-u)
         request.patternPath = empty;
         request.mode = "Taiko";
         store->SetValidatedDocument(request, std::make_unique<ChartEditor>(PatternDocument{}));
-        SkinSetSelection skin;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
         EditorWorkspace workspace(skin, store->Snapshot(), nullptr, store->TakeValidatedDocument());
         workspace.Initialize();
         Check(!store->TakeValidatedDocument() && workspace.Document().Notes().empty(),
@@ -1541,7 +1572,8 @@ Dip: 1-3*u*(1-u)
         request.editorNewDifficulty =
             std::make_shared<const SongCatalogEntry>(SongCatalogEntry{music, request.musicPath, parsedMusic.document, {}});
         const auto draftOf = [&](const char *name) {
-            SkinSetSelection skin;
+            const BuiltInAssets assets = InstallTestAssets();
+            SkinSetSelection skin{assets};
             auto state = std::make_unique<EditorWorkspace>(skin, request);
             state->Initialize();
             auto pattern = state->Document().Pattern();
@@ -1592,7 +1624,8 @@ Dip: 1-3*u*(1-u)
         const std::array<std::vector<int>, 6> groups{{{1, 2}, {3, 4, 5}, {11, 13}, {12, 14}, {15, 16}, {17, 18}}};
         for (std::size_t group = 0; group < groups.size(); ++group)
         {
-            SkinSetSelection skin;
+            const BuiltInAssets assets = InstallTestAssets();
+            SkinSetSelection skin{assets};
             EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                                   std::make_unique<ChartEditor>(PatternDocument{}));
             state.SelectTool(0);
@@ -1710,7 +1743,8 @@ namespace
         PatternDocument pattern;
         pattern.backgroundOffsetX = 30;
         pattern.backgroundOffsetY = -20;
-        SkinSetSelection skin;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
         RecordingCanvas preview;
         preview.areas.background = "Chart BG.png";
@@ -1740,13 +1774,16 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
                      TextCatalog &texts,
                      const std::function<const std::vector<DrawPacket> &()> &packets)
 {
+    // One set for the whole run of mode tests; each block below lends it to its own skin selection.
+    const BuiltInAssets assets = InstallTestAssets();
+    const TestCatalogs catalogs{assets};
     TestChartBackgroundCrop();
     TestChartBackgroundPreviews(texts);
     TestInitialSelectionAndRealtimeGrid();
     TestVorbisAudioView(visuals, services, texts, packets);
     {
         TestTaikoToolGroups(texts);
-        SkinSetSelection skin;
+        SkinSetSelection skin{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                               std::make_unique<ChartEditor>(PatternDocument{}));
         state.AddNote({0, {}}, 15, MusicalPosition{0, {1, 2}}, {"HitCount=4", "Custom=keep"});
@@ -1764,17 +1801,17 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
         state.SetRealtime(false);
         state.SelectTool(0);
         RecordingCanvas score;
-        state.Mode().DrawChart(score, state, TestCatalog(Language::Korean));
+        state.Mode().DrawChart(score, state, catalogs.Get(Language::Korean));
         state.Mode().EditScore(state, {ScoreLeft, ScoreY}, false);
         score.labels.clear();
-        state.Mode().DrawChart(score, state, TestCatalog(Language::Korean));
-        state.Mode().DrawNotePanel(score, state, TestCatalog(Language::Korean));
-        Check(std::ranges::find(score.labels, std::wstring(Name(16, TaikoEditor(TestCatalog(Language::Korean)).toolVariants))) !=
+        state.Mode().DrawChart(score, state, catalogs.Get(Language::Korean));
+        state.Mode().DrawNotePanel(score, state, catalogs.Get(Language::Korean));
+        Check(std::ranges::find(score.labels, std::wstring(Name(16, TaikoEditor(catalogs.Get(Language::Korean)).toolVariants))) !=
                   score.labels.end(),
               "Selecting a note must expose the note panel.");
         state.SetRealtime(true);
         score.images.clear();
-        state.Mode().DrawChart(score, state, TestCatalog(Language::Korean));
+        state.Mode().DrawChart(score, state, catalogs.Get(Language::Korean));
         Check(std::ranges::any_of(score.images, [](const auto &path) { return path.filename() == L"DengDeng.png"; }),
               "The realtime lane must draw the focus-note skin sprite.");
         Check(std::ranges::any_of(score.labels,
@@ -1797,23 +1834,23 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     {
         PatternDocument pattern;
         pattern.notes = {{{0, {}}, 11, 1, {}, {"HitCount=6"}}, {{40, {}}, 11, 2}};
-        SkinSetSelection skin;
+        SkinSetSelection skin{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
         state.SetRealtime(false);
         state.SelectTool(0);
         RecordingCanvas score;
-        state.Mode().DrawChart(score, state, TestCatalog(Language::English));
+        state.Mode().DrawChart(score, state, catalogs.Get(Language::English));
         state.Mode().EditScore(state, {800, ScoreY}, false);
         score.labels.clear();
-        state.Mode().DrawNotePanel(score, state, TestCatalog(Language::English));
+        state.Mode().DrawNotePanel(score, state, catalogs.Get(Language::English));
         Check(std::ranges::find(score.labels, L"6") != score.labels.end() && state.TimeMilliseconds() == 0,
               "A long body spanning the viewport must select its source without moving the cursor.");
         state.SetRealtime(true);
         state.Seek(8000);
-        state.Mode().DrawChart(score, state, TestCatalog(Language::English));
+        state.Mode().DrawChart(score, state, catalogs.Get(Language::English));
         state.Mode().EditScore(state, {800, LaneY}, false);
         score.labels.clear();
-        state.Mode().DrawNotePanel(score, state, TestCatalog(Language::English));
+        state.Mode().DrawNotePanel(score, state, catalogs.Get(Language::English));
         Check(std::ranges::find(score.labels, L"6") != score.labels.end() && state.TimeMilliseconds() == 8000,
               "Realtime body selection must preserve the audio cursor and resolve the head.");
     }
@@ -1835,7 +1872,8 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestNewDifficultyDraft();
     auto mode = std::make_unique<ProbeMode>();
     auto *probe = mode.get();
-    SkinSetSelection skin;
+    SkinSetSelection skin{assets};
+    const UiFonts fonts{assets};
     EditorWorkspace state(skin, GameplayLaunchRequest{}, std::move(mode));
     state.Initialize();
     state.UpdateAnalysis();
@@ -1856,7 +1894,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     state.PlaceNote({3, {}});
     state.Analysis().CacheAudioMarkers(state.Document(), state.Mode());
     Check(probe->markerCalls == 2, "An edit must invalidate the mode marker cache.");
-    EditorView view(visuals, state, texts, skin);
+    EditorView view(visuals, state, texts, skin, fonts);
     view.Initialize(services);
     const auto hasText = [&](std::wstring_view text)
     { return std::ranges::any_of(packets(), [text](const auto &p) { return p.text && p.text->value == text; }); };

@@ -1,4 +1,5 @@
 #include "App/OptionSettings.h"
+#include "TestAssets.h"
 #include "YOUMUAssets.h"
 
 #include <filesystem>
@@ -24,27 +25,31 @@ int wmain(int argc, wchar_t *argv[])
         const std::filesystem::path expectedAssets(argv[1]);
         const std::filesystem::path expectedExecutable(argv[2]);
 
-        Check(AssetExecutableDirectory() == expectedExecutable,
+        // The test owns its built-in assets the way wWinMain does and lends them to the options below.
+        const BuiltInAssets assets = InstallTestAssets();
+        Check(assets.ExecutableDirectory() == expectedExecutable,
               "Executable location must be independent of the working directory.");
-        Check(UserAssetRoot() == expectedAssets,
+        Check(FindExecutableDirectory() == expectedExecutable,
+              "The log's own query must find the same executable folder.");
+        Check(assets.UserAssetRoot() == expectedAssets && FindUserAssetRoot(expectedExecutable) == expectedAssets,
               "Development/deployment selection must follow executable-relative paths.");
-        Check(UserSongsRoot() == expectedAssets / L"Songs", "Songs must use the selected asset root.");
-        Check(OptionSettings::NextToExecutable() == expectedExecutable / L"Option.ini",
+        Check(assets.UserSongsRoot() == expectedAssets / L"Songs", "Songs must use the selected asset root.");
+        Check(OptionSettings::NextToExecutable(assets) == expectedExecutable / L"Option.ini",
               "Option.ini must remain beside the executable in both environments.");
         {
             std::ofstream ini(expectedExecutable / L"Option.ini", std::ios::binary);
             ini << "[General]\nSongsPath=../customSongs\n";
         }
-        OptionSettings options(OptionSettings::NextToExecutable());
+        OptionSettings options(OptionSettings::NextToExecutable(assets), assets);
         std::string error;
         Check(options.Load(error), error.c_str());
         Check(options.SongsRoot() == (expectedExecutable / L"../customSongs").lexically_normal(),
               "Configured relative Songs paths must stay executable-relative after moving the executable.");
         auto values = options.Values();
         values.songsPath.clear();
-        Check(options.Save(values, error) && options.SongsRoot() == UserSongsRoot(),
+        Check(options.Save(values, error) && options.SongsRoot() == assets.UserSongsRoot(),
               "Restoring the default Songs folder must reuse the development/deployment asset rule.");
-        Check(ResolveDefaultSkinAsset(L"path-test.dat") == expectedAssets / L"Skins/Default Skin/path-test.dat",
+        Check(assets.ResolveDefaultSkin(L"path-test.dat") == expectedAssets / L"Skins/Default Skin/path-test.dat",
               "External default skins must use the same root as Songs.");
         std::cout << "Asset paths and Option.ini location passed.\n";
         return 0;

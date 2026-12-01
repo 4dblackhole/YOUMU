@@ -29,7 +29,7 @@ void OptionsPercentSlider::Create(OptionsContext &context, const Binding binding
         trackWidth_ = InlineTrackWidth;
         trackHeight_ = InlineRowHeight;
         trackLeft = ContentLeft + InlineCaptionWidth;
-        label_ = &CreateCaption(content, {ContentLeft, controlTop, InlineCaptionWidth, InlineRowHeight}, 13, 600,
+        label_ = &CreateCaption(context.Fonts(), content, {ContentLeft, controlTop, InlineCaptionWidth, InlineRowHeight}, 13, 600,
                                 LabelColor, name + ".Label");
     }
     else
@@ -38,7 +38,7 @@ void OptionsPercentSlider::Create(OptionsContext &context, const Binding binding
         controlTop = top + ControlOffset;
         trackWidth_ = TrackWidth;
         trackHeight_ = ControlHeight;
-        label_ = &CreateFieldLabel(content, top, name + ".Label");
+        label_ = &CreateFieldLabel(context.Fonts(), content, top, name + ".Label");
     }
     const float valueLeft = trackLeft + trackWidth_ + ValueGap;
     const float valueWidth = ContentLeft + FieldWidth - valueLeft;
@@ -55,7 +55,7 @@ void OptionsPercentSlider::Create(OptionsContext &context, const Binding binding
     SetPanelColor(*knob_, ui_colors::theme::BrandDeep);
     value_ = &PhantomCore::CreateLabel(content, TopLeft({valueLeft, controlTop, valueWidth, trackHeight_}, contentHeight),
                                        L"", name + ".Value");
-    StyleNumber(RequireComponent<TextVisualComponent>(*value_), 15, 700, HeadingColor, TextAlignment::Trailing, false);
+    StyleNumber(context.Fonts(), RequireComponent<TextVisualComponent>(*value_), 15, 700, HeadingColor, TextAlignment::Trailing, false);
 }
 
 void OptionsPercentSlider::Show(const int percent)
@@ -72,7 +72,7 @@ void OptionsPercentSlider::Refresh(const OptionsContext &context)
 {
     if (track_ == nullptr)
         return;
-    SetCaption(*label_, std::wstring(context.Texts().Get(binding_.textKey)));
+    SetCaption(context.Fonts(), *label_, std::wstring(context.Texts().Get(binding_.textKey)));
     // A drag in progress shows its draft until the release saves it.
     Show(draft_ ? *draft_ : binding_.read(context.Settings().Values()));
 }

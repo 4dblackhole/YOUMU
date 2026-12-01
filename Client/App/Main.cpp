@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
 #include <exception>
 #include <format>
 #include <memory>
@@ -130,7 +131,8 @@ namespace
         }
     }
 
-    void ReportStartupError(const char *error, const bool showWindow)
+    // assets is null when the error is that they could not be installed.
+    void ReportStartupError(const char *error, const bool showWindow, const BuiltInAssets *assets)
     {
         game_log::WriteNow(std::string("startup error: ") + error);
         // Both startup failure paths decode UTF-8 and use the shared game name.
@@ -138,8 +140,10 @@ namespace
         std::wstring message(static_cast<std::size_t>(std::max(length, 1)), L'\0');
         if (length > 0)
             MultiByteToWideChar(CP_UTF8, 0, error, -1, message.data(), length);
+        else if (assets)
+            message = TextCatalog(*assets).Get("Startup.decodeError");
         else
-            message = TextCatalog{}.Get("Startup.decodeError");
+            message = TextCatalog(FindUserAssetRoot(FindExecutableDirectory()) / L"Languages").Get("Startup.decodeError");
         OutputDebugStringW(message.c_str());
         if (showWindow)
             MessageBoxW(nullptr, message.c_str(), GameName, MB_OK | MB_ICONERROR);
@@ -157,16 +161,21 @@ int WINAPI wWinMain(
     // The log comes first, so every later failure has somewhere to go.
     const std::wstring_view commandLine = GetCommandLineW();
     const DiagnosticsLaunchOptions launch = ParseDiagnosticsLaunchOptions(commandLine);
-    const game_log::Session log(launch.logDirectory.empty() ? GameLogDirectory() : launch.logDirectory,
+    // The game folder is asked of Windows here because the log comes before the built-in assets.
+    const game_log::Session log(launch.logDirectory.empty() ? GameLogDirectory(FindExecutableDirectory())
+                                                            : launch.logDirectory,
                                 game_log::KeptLogFiles);
     std::optional<ThrownExceptionWatch> thrown;
     if (WatchesThrows(commandLine))
         thrown.emplace();
 
+    // One per process, owned here instead of a global: the built-in asset pack and the asset folders. Declared
+    // before the game client and everything else that borrows it, so it outlives them all.
     std::string assetError;
-    if (!InitializeBuiltInAssets(assetError))
+    const std::optional<BuiltInAssets> assets = BuiltInAssets::Install(assetError);
+    if (!assets)
     {
-        ReportStartupError(assetError.c_str(), true);
+        ReportStartupError(assetError.c_str(), true, nullptr);
         return EXIT_FAILURE;
     }
 
@@ -212,11 +221,12 @@ int WINAPI wWinMain(
     std::optional<CrashDumpService> dumps;
     try
     {
-        dumps.emplace(launch.logDirectory.empty() ? GameCrashDirectory() : launch.logDirectory / L"Crash", L"youmu",
-                      KeptCrashDumps, &dumpLog);
+        const std::filesystem::path crashDirectory = launch.logDirectory.empty()
+                                                         ? GameCrashDirectory(assets->ExecutableDirectory())
+                                                         : launch.logDirectory / L"Crash";
+        dumps.emplace(crashDirectory, L"youmu", KeptCrashDumps, &dumpLog);
         diagnostics.UseDumps(&*dumps);
-        diagnostics.UseGpuDumpDirectory(launch.logDirectory.empty() ? GameCrashDirectory()
-                                                                    : launch.logDirectory / L"Crash");
+        diagnostics.UseGpuDumpDirectory(crashDirectory);
     }
     catch (const std::exception &error)
     {
@@ -228,8 +238,8 @@ int WINAPI wWinMain(
     // assets without changing the normal executable's Logo entry point.
     try
     {
-        const int exitCode = Run(std::make_unique<YOUMUGame>(smokeTest, std::move(initialScene), rhythmDebugMode,
-                                                             &diagnostics, launch));
+        const int exitCode = Run(std::make_unique<YOUMUGame>(*assets, smokeTest, std::move(initialScene),
+                                                             rhythmDebugMode, &diagnostics, launch));
         game_log::WriteNow(std::format("exit code {}", exitCode));
         if (exitCode == EXIT_SUCCESS && thrown && thrown->Count() != 0)
         {
@@ -240,7 +250,7 @@ int WINAPI wWinMain(
     }
     catch (const std::exception &error)
     {
-        ReportStartupError(error.what(), !smokeTest);
+        ReportStartupError(error.what(), !smokeTest, &*assets);
         return EXIT_FAILURE;
     }
 }

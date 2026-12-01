@@ -17,8 +17,9 @@ namespace layout = editor_layout;
 namespace theme = ui_colors::theme;
 
 EditorView::EditorView(ScreenVisual2DManager &manager, EditorWorkspace &state, TextCatalog &texts,
-                       const SkinSetSelection &skin)
-    : visuals(manager), state_(state), texts_(texts), skin_(skin), alert_(skin)
+                       const SkinSetSelection &skin, const UiFonts &fonts)
+    : visuals(manager), state_(state), texts_(texts), skin_(skin), fonts_(fonts), alert_(skin, fonts),
+      menuBar_(fonts), fields_(fonts)
 {
     tabs_[static_cast<std::size_t>(EditorTab::Compose)] = std::make_unique<EditorComposeTab>(*this, state, texts);
     tabs_[static_cast<std::size_t>(EditorTab::Audio)] = std::make_unique<EditorAudioTab>(*this, state, texts, manager);
@@ -186,7 +187,7 @@ void EditorView::Text(Rect r, std::wstring text, float size, Color color)
     p.type = DrawPacketType::Text;
     p.bounds = ToNode(r);
     p.color = color;
-    auto font = ui_fonts::Text(text);
+    auto font = fonts_.Text(text);
     p.text = std::make_shared<TextContent>(
         TextContent{std::move(text), std::move(font), size, TextAlignment::Leading, {}, 600});
     visual->AddPacket(std::move(p));
@@ -204,12 +205,12 @@ void EditorView::Label(Rect r, std::wstring text, EditorTextStyle style)
     std::uint16_t weight = style.weight;
     if (style.number)
     {
-        auto face = ui_fonts::Number(style.weight);
+        auto face = fonts_.Number(style.weight);
         font = std::move(face.font);
         weight = face.weight;
     }
     else
-        font = ui_fonts::Text(text);
+        font = fonts_.Text(text);
     p.text = std::make_shared<TextContent>(
         TextContent{std::move(text), std::move(font), style.size, style.alignment, {}, weight});
     visual->AddPacket(std::move(p));

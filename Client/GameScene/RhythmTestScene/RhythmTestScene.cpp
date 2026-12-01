@@ -1,5 +1,6 @@
 #include "RhythmTestScene.h"
 #include "App/AssetPaths.h"
+#include "YOUMUAssets.h"
 #include "App/GameDataPaths.h"
 #include "App/OptionSettings.h"
 #include "Records/LocalOffsetStore.h"
@@ -36,6 +37,14 @@ namespace
         throw std::invalid_argument("Unknown HP gauge.");
     }
 
+    // The debug route plays its built-in chart from the default Songs folder when the request names none.
+    GameplayLaunchRequest WithSongsRoot(GameplayLaunchRequest request, const BuiltInAssets &assets)
+    {
+        if (request.songsRoot.empty())
+            request.songsRoot = assets.UserSongsRoot();
+        return request;
+    }
+
     constexpr float LoadingBarWidth = 420.0F;
     constexpr float LoadingBarHeight = 6.0F;
 
@@ -53,19 +62,21 @@ namespace
 
 RhythmTestScene::RhythmTestScene(std::shared_ptr<GameplayLaunchStore> request,
                                  AudioPlaybackManager &playback, ChartLoadWorkers &workers,
-                                 ScreenVisual2DManager &visuals, const SkinSetSelection &skin, bool debug,
+                                 ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+                                 const UiFonts &fonts, const BuiltInAssets &assets, bool debug,
                                  TextCatalog &texts,
                                  std::unique_ptr<IPlayResult> &pendingResult,
                                  OptionSettings *options)
     : pendingResult_(pendingResult),
       controller_(std::make_unique<GameplaySessionController>(
-          request ? request->Snapshot() : throw std::invalid_argument("Gameplay requires a launch store."), playback,
-          skin, workers, debug, request ? request->TakeValidatedSession() : nullptr)),
-      view_(std::make_unique<GameplayPresenter>(visuals, texts, skin)),
-      pauseMenu_(std::make_unique<GameplayPauseMenu>(visuals, texts, skin)),
-      visuals_(visuals), texts_(texts), skin_(skin), launch_(request->Snapshot()), appliedVolumes_(launch_.volumes),
-      errorLine_(visuals, skin),
-      screenFade_(visuals), offsetNotice_(visuals), loadingSettings_(visuals, texts), options_(options)
+          request ? WithSongsRoot(request->Snapshot(), assets)
+                  : throw std::invalid_argument("Gameplay requires a launch store."),
+          playback, skin, workers, debug, request ? request->TakeValidatedSession() : nullptr)),
+      view_(std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts)),
+      pauseMenu_(std::make_unique<GameplayPauseMenu>(visuals, texts, skin, fonts)),
+      visuals_(visuals), texts_(texts), skin_(skin), fonts_(fonts), assets_(assets), launch_(request->Snapshot()),
+      appliedVolumes_(launch_.volumes), errorLine_(visuals, skin, fonts), screenFade_(visuals),
+      offsetNotice_(visuals, fonts), loadingSettings_(visuals, texts, fonts), options_(options)
 {
     view_->ConfigureBackground(launch_.backgroundPath, launch_.backgroundOffsetX, launch_.backgroundOffsetY);
     view_->ConfigureKeyBeamOpacity(launch_.keyBeamOpacity);
@@ -106,10 +117,10 @@ void RhythmTestScene::Initialize(const EngineServices &services)
     if (!launch_.patternCreator.empty())
         patternLine += L" · Chart by " + launch_.patternCreator;
     auto &pattern = CreateLabel(card, {-608, -22, 1216, 24}, patternLine, "Loading.Pattern");
-    const auto style = [](Visual2DNode &node, float size, std::uint16_t weight, Color color)
+    const auto style = [this](Visual2DNode &node, float size, std::uint16_t weight, Color color)
     {
         auto &text = *node.GetComponent<TextVisualComponent>();
-        text.SetFont(ui_fonts::Text(text.Text()));
+        text.SetFont(fonts_.Text(text.Text()));
         text.SetFontSize(size);
         text.SetFontWeight(weight);
         text.SetHorizontalAlignment(TextAlignment::Center);
@@ -378,7 +389,7 @@ void RhythmTestScene::SaveLocalOffset() noexcept
     try
     {
         std::string error;
-        if (!LocalOffsetStore(LocalOffsetFilePath()).Set(launch_.patternPath, controller_->LocalOffsetMs(), error))
+        if (!LocalOffsetStore(LocalOffsetFilePath(assets_.ExecutableDirectory())).Set(launch_.patternPath, controller_->LocalOffsetMs(), error))
             OutputDebugStringA(("Local offset was not saved: " + error + "\n").c_str());
     }
     catch (const std::exception &failure)

@@ -1,27 +1,26 @@
 #include "App/GameDataPaths.h"
-#include "YOUMUAssets.h"
 
-std::filesystem::path GameDataDirectory()
+std::filesystem::path GameDataDirectory(const std::filesystem::path &gameFolder)
 {
-    return AssetExecutableDirectory() / L"Data";
+    return gameFolder / L"Data";
 }
 
-std::filesystem::path PlayRecordDatabasePath()
+std::filesystem::path PlayRecordDatabasePath(const std::filesystem::path &gameFolder)
 {
-    return GameDataDirectory() / L"Result" / L"plays.sqlite3";
+    return GameDataDirectory(gameFolder) / L"Result" / L"plays.sqlite3";
 }
 
-std::filesystem::path LocalOffsetFilePath()
+std::filesystem::path LocalOffsetFilePath(const std::filesystem::path &gameFolder)
 {
-    return GameDataDirectory() / L"LocalOffsets.txt";
+    return GameDataDirectory(gameFolder) / L"LocalOffsets.txt";
 }
 
-std::filesystem::path GameLogDirectory()
+std::filesystem::path GameLogDirectory(const std::filesystem::path &gameFolder)
 {
-    return GameDataDirectory() / L"Logs";
+    return GameDataDirectory(gameFolder) / L"Logs";
 }
 
-std::filesystem::path GameCrashDirectory()
+std::filesystem::path GameCrashDirectory(const std::filesystem::path &gameFolder)
 {
-    return GameDataDirectory() / L"Crash";
+    return GameDataDirectory(gameFolder) / L"Crash";
 }

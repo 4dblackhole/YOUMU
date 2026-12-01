@@ -230,10 +230,10 @@ void UiAlert::Show(AlertContent content)
     if (!path.empty())
         Require<SpriteVisualComponent>(*icon_).SetImage(visuals_->RegisterImage(path));
 
-    StyleText(*title_, content_.title, ui_fonts::Text(content_.title), TitleSize, 900, ui_colors::theme::Ink,
+    StyleText(*title_, content_.title, fonts_.Text(content_.title), TitleSize, 900, ui_colors::theme::Ink,
               TextAlignment::Leading);
     const auto message = ui_text::WrapText(content_.message, MessageSize, BodyWidth);
-    StyleText(*message_, message, ui_fonts::Text(message), MessageSize, 500, ui_colors::theme::InkSoft,
+    StyleText(*message_, message, fonts_.Text(message), MessageSize, 500, ui_colors::theme::InkSoft,
               TextAlignment::Leading);
     StyleText(*detail_, ui_text::WrapText(content_.detail, DetailSize, DetailTextWidth),
               TextFont{TextFontSource::System, L"Consolas"}, DetailSize, 500, ui_colors::theme::Ink,
@@ -252,7 +252,7 @@ void UiAlert::Show(AlertContent content)
         const auto ink = button.primary ? ui_colors::White
                          : button.left  ? ui_colors::theme::Danger
                                         : ui_colors::theme::BrandText;
-        StyleText(*buttons_[i].label, button.label, ui_fonts::Text(button.label), ButtonTextSize, 800, ink,
+        StyleText(*buttons_[i].label, button.label, fonts_.Text(button.label), ButtonTextSize, 800, ink,
                   TextAlignment::Center);
         PaintButton(i);
     }

@@ -16,14 +16,17 @@
 // The player plays the song library the game song select shares.
 class LogoView;
 class SongLibrary;
+class UiFonts;
 struct TitlePlayerRequest;
 class YOUMULogoScene final : public PhantomCore::GameScene
 {
   public:
+    // skin, fonts: the game client's, which outlive every Scene.
     YOUMULogoScene(PhantomCore::ScreenVisual2DManager &screenVisuals,
                         TextCatalog &texts,
                         OptionSettings &options,
                         SkinSetSelection &skin,
+                        const UiFonts &fonts,
                         std::shared_ptr<SongLibrary> library);
 
     ~YOUMULogoScene() override;
