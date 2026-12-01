@@ -135,7 +135,7 @@ Scene 전환 자체는 공통 재생을 중단하지 않습니다. Client 갱신
   모든 레인이 끝났으면 즉시 Result 전환을 요청합니다. Retire 또는 모든 노트 처리 후 3초에도
   Result로 이동합니다. update가 끝난 다음 `EndScene → Shutdown → delete` 순서로
   gameplay 객체가 파기되므로 다음 곡이나 모드의 상태가 남지 않습니다.
-- `YOUMUGame`의 대기 슬롯으로 결과 unique_ptr를 이동하고 Result factory가 이를
+- `YOUMUGame`이 소유해 Scene에 빌려준 대기 슬롯(`PlayResultSlot`)으로 결과 unique_ptr를 이동하고 Result factory가 이를
   소비합니다. Result도 `DestroyOnExit`이며 `IResultView`가 모드별 표시를 맡습니다.
   결과 표시 context에는 플레이 선택 snapshot의 BG 경로·오프셋도 값으로 전달합니다.
   결과는 카탈로그/채보를 다시 읽거나 gameplay 객체를 유지하지 않고 같은 배경 이미지를 표시합니다.

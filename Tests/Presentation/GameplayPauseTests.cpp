@@ -801,7 +801,7 @@ namespace
         AudioPlaybackManager playback_;
         SceneManager scenes_;
         TextCatalog texts_{assets_};
-        std::unique_ptr<IPlayResult> result_;
+        PlayResultSlot result_;
         std::unique_ptr<Rendering> rendering_;
         std::unique_ptr<RhythmTestScene> scene_;
     };
@@ -1004,7 +1004,7 @@ namespace
         AudioPlaybackManager playback_;
         SceneManager scenes_;
         TextCatalog texts_{assets_};
-        std::unique_ptr<IPlayResult> result_;
+        PlayResultSlot result_;
         std::unique_ptr<Rendering> rendering_;
         std::unique_ptr<RhythmTestScene> scene_;
     };

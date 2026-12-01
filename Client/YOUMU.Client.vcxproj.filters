@@ -154,6 +154,7 @@
     <ClInclude Include="GameFlow\GameplayLaunchRequest.h"><Filter>GameFlow</Filter></ClInclude>
     <ClInclude Include="GameFlow\GameplayLaunchStore.h"><Filter>GameFlow</Filter></ClInclude>
     <ClInclude Include="GameFlow\GameplayRetry.h"><Filter>GameFlow</Filter></ClInclude>
+    <ClInclude Include="GameFlow\PlayResultSlot.h"><Filter>GameFlow</Filter></ClInclude>
     <ClCompile Include="GameScene\YOUMULogoScene\YOUMULogoScene.cpp"><Filter>GameScene\YOUMULogoScene</Filter></ClCompile>
     <ClInclude Include="GameScene\YOUMULogoScene\YOUMULogoScene.h"><Filter>GameScene\YOUMULogoScene</Filter></ClInclude>
     <ClCompile Include="GameScene\YOUMULogoScene\Submodules\LogoInput.cpp"><Filter>GameScene\YOUMULogoScene\Submodules</Filter></ClCompile>
