@@ -72,7 +72,9 @@ class EditorAnalysisController final
     void StopSpectrum() noexcept;
     bool SpectrumRunning() const noexcept;
     // key: which document and edit the markers come from (EditorWorkspace::DocumentKey).
-    void CacheAudioMarkers(const IEditorDocument &, EditorDocumentKey key, const IEditorAudioSource &);
+    // Returns the mode's marker error and keeps the previous markers and key when there is one.
+    [[nodiscard]] std::optional<std::string> CacheAudioMarkers(const IEditorDocument &, EditorDocumentKey key,
+                                                               const IEditorAudioSource &);
     const AnalysisBatch &Data() const noexcept
     {
         static const AnalysisBatch empty;

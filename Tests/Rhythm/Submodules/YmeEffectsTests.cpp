@@ -176,7 +176,7 @@ Ramp: From+(To-From)*u
                 auto loaded = TaikoMode{}.CreateSession(pattern);
                 Require(loaded.Succeeded(), "All Taiko long types must support negative-delay endpoint rules.");
                 const auto &notes = loaded.session->Gear().Lanes().front().Notes();
-                const auto preview = BuildTaikoAudioPreview(pattern, {}, editor.Timeline(), editor.Notes());
+                const auto preview = BuildTaikoAudioPreview(pattern, {}, editor.Timeline(), editor.Notes()).cues;
                 if (i == 4)
                 {
                     Require(playable.empty() && notes.empty() && preview.empty(),
@@ -231,7 +231,7 @@ Ramp: From+(To-From)*u
                     !loaded.session->IsHighlightActive(RhythmTime{3'000'000}),
                 "Retained Areas and excluded point state must agree between editor and gameplay.");
         const auto hit = loaded.session->ProcessInput('C', InputEdge::Pressed, RhythmTime{2'000'000});
-        const auto preview = BuildTaikoAudioPreview(pattern, effects, editor.Timeline(), editor.Notes());
+        const auto preview = BuildTaikoAudioPreview(pattern, effects, editor.Timeline(), editor.Notes()).cues;
         Require(!hit.audioCues.empty() && hit.audioCues.front().sound == "Chart.HitSound.3" && preview.size() == 1,
                 "A masked hit-sound change must not override the surviving point in play or audio preview.");
         Require(preview.front().sound == hit.audioCues.front().sound,

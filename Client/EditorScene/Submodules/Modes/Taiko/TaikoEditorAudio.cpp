@@ -32,13 +32,16 @@ std::map<std::string, std::filesystem::path> TaikoEditorMode::AudioFiles(
     return files;
 }
 
-std::vector<AudioMarker> TaikoEditorMode::AudioMarkers(const IEditorDocument &document) const
+AudioMarkerList TaikoEditorMode::AudioMarkers(const IEditorDocument &document) const
 {
+    auto preview =
+        BuildTaikoAudioPreview(document.Pattern(), document.Effects(), document.Timeline(), document.Notes());
+    if (preview.error)
+        return {{}, std::move(preview.error)};
     std::vector<AudioMarker> markers;
-    for (const auto &cue : BuildTaikoAudioPreview(document.Pattern(), document.Effects(),
-                                                                     document.Timeline(), document.Notes()))
+    for (const auto &cue : preview.cues)
         markers.push_back({cue.time.count() / 1e6, cue.sound});
-    return markers;
+    return {std::move(markers), std::nullopt};
 }
 
 std::vector<EditorSoundChoice> TaikoEditorMode::SoundChoices(const TextCatalog &catalog) const
