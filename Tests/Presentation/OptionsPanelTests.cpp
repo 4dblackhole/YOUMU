@@ -860,7 +860,7 @@ namespace
             hover.available = true;
             hover.position = {slot.x + 8.0F, slot.y + slot.height / 2};
             router.Process(canvas, hover);
-            static_cast<void>(panel.ProcessInput(InputState{}, hover.position, router.HoveredNode(), router));
+            static_cast<void>(panel.ProcessInput(InputState{}, hover.position, router.HoveredNode().value_or(NodeId{}), router));
         }
         Check(clear.IsVisible(), "Pointing at an assigned auxiliary slot shows its clear button.");
         click("Options.Key.Taiko.LeftDon.3.Clear");
