@@ -146,6 +146,7 @@ std::optional<bool> MusicSelectView::ProcessBrowserAction(const Action &action)
     {
         const auto modes = AvailableInputLayouts();
         if (action.selectedIndex < modes.size()) selection_.selectedMode_ = modes[action.selectedIndex].modeId;
+        RefreshPlayOptionsBadge(); // The badge counts the selected mode's own options.
         return true;
     }
     if (action.type == ActionType::SelectionChanged && action.source == sortSelectorId_)
@@ -228,8 +229,9 @@ std::optional<bool> MusicSelectView::ProcessListAction(const Action &action)
 void MusicSelectView::OpenPlayOptions()
 {
     SetSearchFocus(false);
+    // The panel shows the options of the mode the selector names besides the common ones.
     if (!options_.IsVisible())
-        playOptionsPanel_.Open(selection_.playOptions_);
+        playOptionsPanel_.Open(selection_.playOptions_, ModeOptionDefinitions(selection_.selectedMode_));
     inputRouter_.Reset(*canvas_);
 }
 

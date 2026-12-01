@@ -1,11 +1,14 @@
 #pragma once
 #include "Mode/ModeInputLayout.h"
+#include "Mode/ModeOptions.h"
 #include "Mode/Results/IPlayResult.h"
 #include "Mode/Submodules/PlaySession.h"
 #include <memory>
+#include <optional>
 #include <stop_token>
 #include <string>
 #include <string_view>
+#include <vector>
 
 struct ModeLoadResult
 {
@@ -43,4 +46,10 @@ class IPlayGameMode
     // Throws when the detail is damaged or the mode keeps none.
     [[nodiscard]] virtual std::unique_ptr<IPlayResult> LoadResult(PlayResultSummary summary,
                                                                   std::string_view detail) const;
+    // The integer play options this mode declares for itself (ModeOptionDefinition). The option panels, record
+    // filters and records show and store exactly these; a mode without any keeps the empty default.
+    [[nodiscard]] virtual std::vector<ModeOptionDefinition> OptionDefinitions() const;
+    // Turns the chosen mode options into the ones a session of this mode plays with: only this mode's keys, a
+    // missing one at its default. Says why a value is outside its range instead, leaving `values` as it was.
+    [[nodiscard]] std::optional<std::string> PrepareOptions(ModeOptionValues &values) const;
 };

@@ -84,10 +84,8 @@ void PlayOptionsPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &tex
     gauge_->GetComponent<SpriteVisualComponent>()->SetStyle(
         {ui_colors::Rgb(0xFFFFFF, .74F), ui_colors::White, ui_colors::White, ui_colors::Rgb(0xFFFFFF, .74F)});
     RequireDropdown(*gauge_).SetValueStyle(14, 600, Ink);
-    strokeLabel_ = &CreateText(fonts_, body, "PlayOptions.MaxStrokes.Label", 13, 600, Ink);
-    strokeRange_ = &CreateText(fonts_, body, "PlayOptions.MaxStrokes.Range", 12, 600, Caption);
-    for (std::size_t i = 0; i < strokeTabs_.size(); ++i)
-        strokeTabs_[i] = &CreateTab(fonts_, body, "PlayOptions.MaxStrokes." + std::to_string(i + 1), std::to_wstring(i + 1), 13);
+    // The mode option rows are made by Open for the mode it is given (ShowModeOptions).
+    modeOptionRows_.clear();
     for (std::size_t i = 0; i < fields_.size(); ++i)
     {
         const auto name = std::string("PlayOptions.") + FieldKeys[i];
@@ -136,8 +134,45 @@ void PlayOptionsPanel::SetFlag(const Flag flag, const bool value)
     SetSwitch(*flags_[flag].toggle, value, true);
 }
 
-void PlayOptionsPanel::Open(const PlayOptions &options)
+void PlayOptionsPanel::ShowModeOptions(std::vector<ModeOptionDefinition> modeOptions)
 {
+    const bool same = std::ranges::equal(modeOptions, modeOptionRows_, {}, {}, &ModeOptionRow::definition);
+    if (same || !canvas_)
+        return;
+    RemoveModeOptionRows();
+    auto &body = modal_.Body();
+    for (auto &definition : modeOptions)
+    {
+        ModeOptionRow row;
+        const auto name = "PlayOptions." + ModeOptionNodeName(definition.key); // PlayOptions.MaxStrokes
+        row.label = &CreateText(fonts_, body, name + ".Label", 13, 600, Ink);
+        row.range = &CreateText(fonts_, body, name + ".Range", 12, 600, Caption);
+        for (int value = definition.minimum; value <= definition.maximum; ++value)
+            row.tabs.push_back(&CreateTab(fonts_, body, name + "." + std::to_string(value), std::to_wstring(value), 13));
+        row.definition = std::move(definition);
+        modeOptionRows_.push_back(std::move(row));
+    }
+}
+
+void PlayOptionsPanel::RemoveModeOptionRows() noexcept
+{
+    if (canvas_)
+    {
+        auto &body = modal_.Body();
+        for (const auto &row : modeOptionRows_)
+        {
+            static_cast<void>(body.RemoveChild(row.label->Id()));
+            static_cast<void>(body.RemoveChild(row.range->Id()));
+            for (const auto *tab : row.tabs)
+                static_cast<void>(body.RemoveChild(tab->Id()));
+        }
+    }
+    modeOptionRows_.clear();
+}
+
+void PlayOptionsPanel::Open(const PlayOptions &options, std::vector<ModeOptionDefinition> modeOptions)
+{
+    ShowModeOptions(std::move(modeOptions));
     draft_ = options;
     overrideJudge_ = options.judgeLevel.has_value();
     applied_.reset();
@@ -268,6 +303,8 @@ void PlayOptionsPanel::Shutdown() noexcept
     for (auto &input : inputs_)
         input.reset();
     modal_.Forget();
+    // The Canvas that owns the mode option nodes is going away with the others; only the pointers are dropped.
+    modeOptionRows_.clear();
     canvas_ = nullptr;
     texts_ = nullptr;
     gauge_ = nullptr;
@@ -289,8 +326,11 @@ void PlayOptionsPanel::RefreshTexts()
     SetText(fonts_, *rateRange_, get(draft_.accelerateUnit == PlayOptions::ScrollUnit::Bpm ? "accelerateBpmRange" : "accelerateRange"));
     SetText(fonts_, *judgeUnit_, get("judgeRange"));
     SetText(fonts_, *gaugeLabel_, get("hpGauge"));
-    SetText(fonts_, *strokeLabel_, get("maxStrokes"));
-    SetText(fonts_, *strokeRange_, get("maxStrokesRange"));
+    for (const auto &row : modeOptionRows_)
+    {
+        SetText(fonts_, *row.label, get(row.definition.textKey));
+        SetText(fonts_, *row.range, get(row.definition.textKey + "Range"));
+    }
     const auto *gauge = FindHpGauge(draft_.hpGauge);
     SetText(fonts_, *gaugeClear_, texts_->Format("PlayOptions.clear", std::format(L"{:g}", gauge ? gauge->clearPercent : 0.0)));
     if (errorField_)
@@ -342,13 +382,14 @@ bool PlayOptionsPanel::ProcessAction(const Action &action)
             Layout();
             return true;
         }
-    for (std::size_t i = 0; i < strokeTabs_.size(); ++i)
-        if (action.source == strokeTabs_[i]->Id())
-        {
-            draft_.maxStrokes = static_cast<int>(i) + 1;
-            Layout();
-            return true;
-        }
+    for (const auto &row : modeOptionRows_)
+        for (std::size_t i = 0; i < row.tabs.size(); ++i)
+            if (action.source == row.tabs[i]->Id())
+            {
+                draft_.modeOptions.Set(row.definition.key, row.definition.minimum + static_cast<int>(i));
+                Layout();
+                return true;
+            }
     for (std::size_t i = 0; i < flags_.size(); ++i)
     {
         const bool row = action.source == flags_[i].row->Id();

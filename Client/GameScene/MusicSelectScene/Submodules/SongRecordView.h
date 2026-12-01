@@ -70,8 +70,11 @@ private:
         std::string deleteError;
     };
     void Show(const std::vector<LoadedRecord>& records);
-    // The afterimage icon and the stroke count left of the date; returns where the details line ends.
-    float ShowStrokes(PhantomCore::Visual2DNode &row, const PlayRecord &record, float dateLeft);
+    // Takes the definitions and icons of the records' mode's options (Taiko: max strokes) when the selected mode
+    // changes, and drops filters on options that mode does not declare.
+    void UseModeOptions(const std::string &mode);
+    // Each mode option's icon and value left of the date; returns where the details line ends.
+    float ShowModeOptions(PhantomCore::Visual2DNode &row, const PlayRecord &record, float dateLeft);
     // Drops options from a row's top line, one per frame, until the measured text fits beside the score.
     void FitOptions();
     void ShowPager(bool visible);
@@ -90,6 +93,9 @@ private:
     UiTooltip *tooltip_{}; // MusicSelectView's (SetTooltip); it outlives this view's use of it.
     std::filesystem::path pattern_;
     std::string mode_, query_;
+    // The selected mode's options and, in the same order, their icons (UseModeOptions).
+    std::vector<ModeOptionDefinition> modeOptions_;
+    std::vector<PhantomCore::ImageHandle> modeOptionIcons_;
     std::size_t offset_{};
     std::uint64_t revision_{1}, jobRevision_{}, displayRevision_{};
     bool next_{};
@@ -104,7 +110,7 @@ private:
         std::size_t shown{};
     };
     std::vector<OptionLine> optionLines_;
-    PhantomCore::ImageHandle strokesIcon_, statusBand_;
+    PhantomCore::ImageHandle statusBand_;
     PhantomCore::Visual2DNode *panel_{}, *selector_{}, *messagePlate_{}, *emptyMessage_{};
     PhantomCore::Visual2DNode *queryButton_{}, *queryIcon_{}, *pagerPlate_{}, *previousButton_{}, *nextButton_{}, *rows_{}, *pageLabel_{};
 };

@@ -23,6 +23,7 @@ namespace tests
     void TestPersistentRecordConditions();
     void TestOldRecordSchemaDeleted();
     void TestRecordOldRulesDeleted();
+    void TestRecordModeOptions();
     void TestRecordResultDetail();
     void TestRecordOptionText();
     void TestLocalOffsetStore();

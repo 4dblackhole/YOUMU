@@ -16,7 +16,7 @@ YMM/YMP/YME 파일은 수정하지 않습니다.
 선곡 하단 Play options는 게임 내 평평한 모달(폭 960, [UI-02](../../Design/Decisions.md#ui-02-ui-리디자인))을 엽니다.
 남색 막이 화면 전체를 덮고 가운데 창의 왼쪽 위에 제목, 바닥 왼쪽에 Reset, 오른쪽에 `Done` 하나가 있습니다(✕·Cancel 없음).
 본문은 Difficulty(Scroll speed·Accelerate·JudgeLevel 덮어쓰기·HP gauge), Layout(Mirror·Random), Assist(Ignore scroll effects·
-Metronome·Max strokes)의 세 열이고 열 사이에 가는 세로줄이 있습니다. Game mode는 선곡 화면에 남습니다. 펼친 내용이 늘면 창이 아래로
+Metronome, 그 아래 선곡 화면의 Game mode가 선언한 [모드 옵션](#모드-옵션), Taiko는 Max strokes)의 세 열이고 열 사이에 가는 세로줄이 있습니다. Game mode는 선곡 화면에 남습니다. 펼친 내용이 늘면 창이 아래로
 늘어나며 모두 펼쳐도 1280×720 안에 들어가므로 본문 스크롤은 없습니다. 16:9보다 좁은 화면에서는 곡 선택 화면처럼 창 전체를 줄입니다.
 여닫을 때의 움직임은 없습니다.
 
@@ -42,10 +42,12 @@ HP gauge는 고를 수 있는 HP 게이지 목록(`Gauge/HpGaugeKind.h`의 `HpGa
 
 **배지:** 선곡 하단 Play options 글자 오른쪽에 기본과 다른 옵션 수를 금빛 칸(18×18)으로 표시하고 0이면 숨깁니다.
 스크롤(단위나 값)·Accelerate·음정 유지(둘 중 하나)·JudgeLevel 덮어쓰기·Mirror·Random·Ignore scroll effects·Metronome·
-기본이 아닌 HP gauge·기본(2)이 아닌 Max strokes를 하나씩 셉니다(`ChangedPlayOptionCount`).
+기본이 아닌 HP gauge, 선곡 화면에서 고른 모드의 모드 옵션 중 기본값과 다른 것(Taiko: 기본 2가 아닌 Max strokes)을 하나씩 셉니다
+(`ChangedPlayOptionCount`).
 
 기본값은 스크롤 x/1, Accelerate 1.0, Mirror/Random/Ignore scroll effects/Metronome 꺼짐,
-Random 시드 0·시도 확률 100%, BGM 음정 유지 꺼짐(배속에 따라 음높이도 변함)·HIT 음정 유지 켜짐, JudgeLevel 덮어쓰기 없음, Max strokes 2입니다.
+Random 시드 0·시도 확률 100%, BGM 음정 유지 꺼짐(배속에 따라 음높이도 변함)·HIT 음정 유지 켜짐, JudgeLevel 덮어쓰기 없음이고,
+모드 옵션은 고른 값이 없어 각 정의의 기본값(Taiko Max strokes 2)입니다.
 패널을 다시 열면 마지막 적용값을 표시합니다. 실제 숫자 입력은 기존 엔진의 ITextInput을
 사용하며 접힘·드롭다운·창 축소에 맞춰 네이티브 입력의 표시와 위치·글자 크기도 갱신합니다.
 
@@ -83,8 +85,29 @@ EN/KO/JA 설명 언어를 따르고 기존 숫자/도메인 진단 원문은 유
   Assist 열의 밑줄 탭 `1`·`2`·`3`·`4`로 고르고 기본은 2(주 키와 첫 보조 키)입니다. 키 설정의 슬롯 순서대로
   할당된 키만 세며 빈 슬롯은 건너뜁니다. 넘는 키는 그 시도 동안 판정·자유 타격음·키 점등 모두 없습니다
   (`LimitKeysPerBinding`, 세션의 입력 레이아웃). 키 설정(`Option.ini`)은 바꾸지 않습니다. 판정·점수 규칙은 그대로입니다.
-  기록에는 `MaxStrokes`로 저장합니다.
+  Taiko의 [모드 옵션](#모드-옵션) `maxStrokes`이고(`Taiko/TaikoModeOptions.h`, 세션은 `TaikoMaxStrokes`로 읽음),
+  기록에는 `PlayModeOptions`의 `maxStrokes` 줄로 저장합니다.
   기록 필터의 Max strokes 탭(기본 Any)으로 한 개수의 기록만 볼 수 있습니다(사용자 결정 2026-11-22: 개수별로 나눠 보기).
+
+### 모드 옵션
+
+한 게임 모드에만 있는 정수 옵션(Taiko의 Max strokes)은 모드가 스스로 선언합니다. 공통 `PlayOptions`에는 모드별 필드를
+두지 않고 `modeOptions`(`ModeOptionValues`, 키 → 정수, 키 순서로 정렬)에 키로 담습니다. 선곡 화면은 모든 모드에 하나의
+`PlayOptions`를 쓰므로 여러 모드의 키가 함께 있을 수 있고, 고르지 않은 키는 없습니다(기본값으로 봄).
+
+- 선언: `IPlayGameMode::OptionDefinitions()`가 `ModeOptionDefinition` 목록을 돌려줍니다(기본 구현은 빈 목록).
+  정의는 키(`key`, 기록·조건식에서도 같은 이름), 문구 키(`textKey`: 이름 `PlayOptions.<textKey>`, 범위 설명
+  `PlayOptions.<textKey>Range`), 기록 툴팁 문구 키(`recordTextKey`), Result 스킨 아이콘 키(`iconKey`), 오류 문장의 이름(`problemName`),
+  최솟값·최댓값·기본값입니다. 모드 ID로는 `ModeOptionDefinitions(id)`(`PlayGameModeFactory`)가 찾고, 설치되지 않은 모드는 빈 목록입니다.
+  Taiko는 `maxStrokes`(`maxStrokes`/`maxStrokesRange`, `Records.stroke`, `Options.MaxStrokes`, 1..4, 기본 2) 하나를 선언합니다.
+- 검사: 모드가 자기 정의로 합니다. `IPlayGameMode::PrepareOptions`(`PrepareModeOptions`)는 그 모드의 키만 남기고 빠진 키를
+  기본값으로 채우며, 범위 밖 값은 오류 값(`Invalid play options: max strokes 1..4 required.`)으로 돌려주고 옵션을 바꾸지 않습니다.
+  `PlayOptions::Problem`은 공통 옵션만 검사합니다. Taiko 세션 생성은 준비한 옵션으로 세션을 만들고(결과·기록에 기본값까지
+  남음), 범위 밖이면 채보 첫 줄의 오류 진단으로 실패합니다.
+- 화면: Play options의 Assist 열, 기록 필터의 Options 열, 기록 줄과 툴팁은 현재 모드의 정의에서 줄과 탭을 만듭니다
+  (Play options·배지는 선곡 화면의 Game mode, 기록 쪽은 선택 패턴의 모드). Taiko에서는 예전과 같은 자리·문구·아이콘입니다.
+  노드 이름은 키의 첫 글자를 대문자로 쓴 이름입니다(`PlayOptions.MaxStrokes.3`, `RecordFilter.MaxStrokes.0`, 기록 줄의 `MaxStrokes`).
+  결과 화면은 모드별 화면이므로 Taiko 결과는 `TaikoMaxStrokes`로 타일을 만듭니다.
 
 결과 화면의 랭크 원 아래에는 적용한 옵션을 아이콘 타일로 표시합니다(모드는 왼쪽 위 배지)([결과 화면 배치](Results.md#화면-배치와-책임-경계)).
 타일에는 짧은 값을, 툴팁에는 옵션 이름과 설정(Random의 시도 확률과 시드, Accelerate의 음정 유지)을 둡니다.
@@ -103,14 +126,28 @@ HP 게이지와 곡선, 종료 사유·시각, 제어 표지)를 함께 저장�
 
 위치: 게임 폴더(EXE 옆)의 `Data/Result/plays.sqlite3`(사용자 지시: C 드라이브 안쪽이 아니라 게임 폴더에서 찾을 수 있게).
 개발 빌드는 `bin/x64/<구성>/Data/Result/`입니다. 테스트는 각자의 임시 DB 경로를 넘겨 이 경로를 쓰지 않습니다.
-Windows 내장 SQLite를 사용하며 `user_version=4`로 스키마를 확인합니다. 스키마 4의 열은 스키마 3과 같고
-(Max strokes `MaxStrokes` 1..4 포함), [BAD 복귀 판정](Rules.md#bad-복귀-판정) 규칙으로 판정한 기록만 담는다는 점이 다릅니다.
+Windows 내장 SQLite를 사용하며 `user_version=5`로 스키마를 확인합니다(`PlayRecordStore::SchemaVersion`).
+스키마 5는 [BAD 복귀 판정](Rules.md#bad-복귀-판정) 규칙으로 판정한 기록을 `Plays`에, 기록마다 그 모드의
+[모드 옵션](#모드-옵션)을 `PlayModeOptions(PlayId INTEGER NOT NULL REFERENCES Plays(Id) ON DELETE CASCADE, Key TEXT NOT NULL,
+Value INTEGER NOT NULL, PRIMARY KEY(PlayId, Key))`의 줄로 담습니다. `Plays`에는 모드별 열이 없습니다.
+저장(`Save`)은 기록과 옵션 줄을 한 트랜잭션으로 쓰고, 기록의 모드가 선언했지만 기록에 없는 옵션은 기본값으로 저장하며,
+범위 밖 값이면 저장하지 않고 오류를 냅니다. 조회는 옵션 줄을 `PlayOptions::modeOptions`로 읽고 범위 밖 저장값은 오류로 알리며
+기록을 보존합니다. 삭제는 같은 트랜잭션에서 그 기록의 옵션 줄을 먼저 지웁니다(저장소는 foreign key를 켜지 않으므로
+cascade에 기대지 않음, 지운 Id를 다음 기록이 다시 쓸 수 있음).
+
+스키마 4 DB(Max strokes가 `Plays.MaxStrokes` 열)는 열 때 한 트랜잭션으로 스키마 5로 옮기고 모든 기록을 그대로 둡니다
+(사용자 결정 2026-12-01: 기록을 Taiko에서 떼어 내고 기존 기록은 마이그레이션으로 보존). foreign key를 끈 채로 열 없는 새 표
+`PlaysNew`를 만들어 기록을 Id째 복사하고, `PlayModeOptions`를 만들어 `Mode = 'Taiko'`인 기록마다 `(Id, 'maxStrokes', MaxStrokes)`를
+넣은 뒤, 옛 `Plays`를 지우고 새 표 이름을 `Plays`로 바꾸어 색인 `PatternHistory`를 다시 만들고 `user_version=5`로 둡니다.
+오래된 SQLite에도 있도록 `ALTER TABLE DROP COLUMN`은 쓰지 않습니다. 실패하면 트랜잭션이 되돌려 스키마 4 그대로 남고,
+다른 연결이 먼저 옮겼으면 트랜잭션 안에서 버전을 다시 읽어 아무것도 하지 않습니다. 새 DB는 처음부터 스키마 5로 만듭니다.
+
 예전 규칙의 기록은 이어받지 않습니다(사용자 결정: "예전규칙기록 전부 삭제", 스키마 1은 2026-11-21 결정으로 점수가 없어 이미 버림).
-스키마 1~3 DB를 열면 그 파일과 딸린 `-journal`·`-wal`·`-shm` 파일을 지우고 빈 스키마 4 DB로 새로 시작합니다.
+스키마 1~3 DB를 열면 그 파일과 딸린 `-journal`·`-wal`·`-shm` 파일을 지우고 빈 스키마 5 DB로 새로 시작합니다.
 DB를 열 때 같은 폴더에서 이전 빌드가 옆에 둔 파일도 지웁니다. 이름이 정확히 `plays.v<숫자>.sqlite3` 또는
 `plays.v<숫자> (<숫자>).sqlite3`이거나 그 뒤에 `-journal`·`-wal`·`-shm`이 붙은 파일만 지우고, 다른 이름(예 `plays.backup.sqlite3`)은 그대로 둡니다.
 지우기가 실패하면 남은 파일은 그대로 두고 오류를 표시하며 게임은 기록 없이 계속합니다.
-스키마 4 DB를 그 전 빌드가 열면 지원하지 않는 버전 오류이며 파일은 그대로입니다. 더 새 스키마(5 이상) DB를 열 때도 오류를 표시하고 그 폴더의 파일을 지우지 않습니다.
+스키마 5 DB를 그 전 빌드가 열면 지원하지 않는 버전 오류이며 파일은 그대로입니다. 더 새 스키마(6 이상) DB를 열 때도 오류를 표시하고 그 폴더의 파일을 지우지 않습니다.
 예전 위치 `%LOCALAPPDATA%/YOUMU/Records/plays.sqlite3`(스키마 1)는 더 읽지 않으며 지우거나 바꾸지도 않습니다.
 그 밖의 지원하지 않는 버전이나 손상 데이터는 오류를 표시하고 보존합니다.
 캐시와 달리 원본에서 복구 가능한 데이터가 아니므로 자동 삭제/재생성하지 않습니다. 사용자가 곡 선택의 기록 줄을 우클릭해
@@ -132,7 +169,9 @@ DB를 열 때 같은 폴더에서 이전 빌드가 옆에 둔 파일도 지웁�
 
 기록칸의 Filter records는 별도 기록 필터 창(평평한 모달, 폭 760)을 엽니다. 기록은 기존 왼쪽 기록 영역에 표시합니다.
 왼쪽 Options 열은 Mirror, Random, Metronome, Ignore scroll effects, BGM/HIT 음정 유지, JudgeLevel 덮어쓰기 여부의
-Any/On/Off와 Scroll unit(Any/x/BPM), Max strokes(Any/1/2/3/4) 밑줄 탭입니다. 오른쪽 Ranges 열은 JudgeLevel(1..100), 재생속도(0.5..2.0x),
+Any/On/Off와 Scroll unit(Any/x/BPM), 그 아래 선택 패턴의 모드가 선언한 [모드 옵션](#모드-옵션)마다 Any와 값 탭(Taiko: Max strokes
+Any/1/2/3/4) 밑줄 탭입니다. 필터(`RecordFilter::modeOptions`)는 키별로 한 값을 고르고, 검사와 조건 텍스트는 그 모드의 정의로 합니다
+(범위 밖은 `Max strokes must be within 1-4.`). 선택 패턴의 모드가 바뀌면 그 모드가 선언하지 않은 키의 필터는 뺍니다. 오른쪽 Ranges 열은 JudgeLevel(1..100), 재생속도(0.5..2.0x),
 스크롤속도(양수), Random 시도 확률(0..100%)의 Min/Max와 Random 시드(uint64 정수 동등)이고, 그 아래 Results는
 Completed·Cleared·Pause menu used의 Any/On/Off입니다. 스크롤속도는 기록에 저장한 x/BPM 원래 값이며,
 단위를 한정하려면 Scroll unit을 함께 지정합니다.
@@ -151,6 +190,9 @@ Completed·Cleared·Pause menu used의 Any/On/Off입니다. 스크롤속도는 �
 사용자가 쓰는 문법은 아니지만 기록 조회의 안전 경계이므로 유지합니다. 필드 이름과 AND/OR/NOT/true/false는 대소문자를
 구분하지 않고, 괄호와 `=`, `==`, `!=`, `<>`, `<`, `<=`, `>`, `>=`를 지원합니다. 불리언과 시드에는 동등/부등 비교만 허용합니다.
 값은 SQL parameter로 바인딩하며 임의 SQL, 함수 호출, SELECT, 세미콜론, 알려지지 않은 필드는 거절합니다.
+기록은 패턴과 모드로 조회하므로 그 모드가 선언한 [모드 옵션](#모드-옵션) 키(대소문자 무시, Taiko는 `maxstrokes`)도 숫자 필드입니다.
+모드 옵션 비교는 `EXISTS (SELECT 1 FROM PlayModeOptions o WHERE o.PlayId = Plays.Id AND o.Key = ? AND o.Value <연산자> CAST(? AS REAL))`
+이며 키와 값 모두 parameter로 바인딩합니다. 모드 없이 검사하면(`PlayRecordStore::ValidateQuery`의 모드 생략) 모드 옵션 키는 알려지지 않은 필드입니다.
 
 | 필드 | 값 |
 | --- | --- |
@@ -163,7 +205,7 @@ Completed·Cleared·Pause menu used의 Any/On/Off입니다. 스크롤속도는 �
 | RandomProbability | 재배치 시도 확률, 0..100 |
 | RandomSeed | 0..18446744073709551615 정수; 정확한 동등 비교 |
 | PreserveMusicPitch, PreserveHitSoundPitch | true/false |
-| MaxStrokes | 1..4 열마다 쓴 키 수(스키마 2 기록은 2) |
+| 모드 옵션 키(Taiko `maxStrokes`) | 그 기록의 `PlayModeOptions` 값; Taiko는 1..4 열마다 쓴 키 수 |
 | JudgeOverride | 채보 JudgeLevel을 덮어썼는지 |
 | Completed, Cleared, PauseMenuUsed | 실제 결과 상태, true/false |
 

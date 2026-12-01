@@ -3,6 +3,7 @@
 #include "App/SkinSetSelection.h"
 #include "App/GameDataPaths.h"
 #include "Catalog/SongCatalog.h"
+#include "Mode/PlayGameModeFactory.h"
 #include "Presentation/AccuracyText.h"
 #include "Presentation/RankName.h"
 #include "Presentation/ScoreText.h"
@@ -15,6 +16,7 @@
 #include <algorithm>
 #include <chrono>
 #include <format>
+#include <span>
 
 using namespace PhantomCore;
 using namespace song_select;
@@ -30,9 +32,9 @@ namespace
     constexpr float RowWidth = 336.0F, RowHeight = 52.0F, RowPitch = 58.0F, RowsTop = 56.0F;
     constexpr float ContentLeft = 48.0F, ContentRight = 308.0F;
     constexpr float ControlSize = 32.0F, PagerTop = 560.0F, PagerCenter = 192.0F, PagerWidth = 124.0F;
-    // Max strokes on a row: the result tile's afterimage icon and the count, left of the date. Every row
-    // shows it, the default 2 included (user decision), so rankings with different counts read apart.
-    constexpr float StrokeIconSize = 14.0F, StrokeGap = 2.0F, StrokeMargin = 8.0F;
+    // Each mode option on a row (Taiko: max strokes): its icon and value, left of the date. Every row shows them,
+    // the default included (user decision), so rankings with different counts read apart.
+    constexpr float ModeIconSize = 14.0F, ModeGap = 2.0F, ModeMargin = 8.0F;
     // The options sit at the top right, after the score (osu!'s place for mods).
     constexpr float ScoreSize = 20.0F, OptionSize = 13.0F, OptionTop = 8.0F, OptionHeight = 18.0F, OptionGap = 8.0F;
 
@@ -74,11 +76,12 @@ namespace
 
     // What a row does not show (the mode is the selector's, so it is left out): the status the band's colour
     // stands for, the judge level the play used and its combo, the judgement counts two to a line, every
-    // option, the stroke count and the time it was played (UTC, like the row's date). Shown large to the
-    // right of the row (user decision).
+    // option, each mode option (Taiko: the stroke count) and the time it was played (UTC, like the row's date).
+    // Shown large to the right of the row (user decision).
     [[nodiscard]] TooltipText RecordTooltip(const PlayRecord &record,
                                             const std::vector<JudgementCount> &judgements,
-                                            const TextCatalog &texts)
+                                            const TextCatalog &texts,
+                                            std::span<const ModeOptionDefinition> modeOptions)
     {
         std::wstring text = std::wstring(texts.Get(StatusKey(record))) + L"\n" +
                             std::format(L"{} {:.2f} · {} {}", texts.Get("Records.judge"), record.judgeLevel.Value(),
@@ -90,7 +93,9 @@ namespace
         }
         if (const auto options = OptionTokens(record); !options.empty())
             text += L"\n" + options.substr(3);
-        text += std::format(L"\n{} {}", texts.Get("Records.stroke"), record.options.maxStrokes);
+        for (const auto &definition : modeOptions)
+            text += std::format(L"\n{} {}", texts.Get(definition.recordTextKey),
+                                ModeOptionValue(record.options.modeOptions, definition));
         const auto played = std::chrono::sys_time<std::chrono::milliseconds>{std::chrono::milliseconds{record.playedAtMilliseconds}};
         text += std::format(L"\n{:%Y.%m.%d %H:%M} UTC", std::chrono::floor<std::chrono::minutes>(played));
         if (record.pauseMenuUsed)
@@ -125,7 +130,6 @@ void SongRecordView::InitializeContent(Visual2DNode& panel)
     // The magnifier; the button inverts while a filter is on.
     queryButton_ = button(L"Icons.search", "RecordQuery", &queryIcon_);
     RefreshQueryButton();
-    strokesIcon_ = visuals_.RegisterImage(Result(skin_, L"Options.MaxStrokes"));
     statusBand_ = visuals_.RegisterImage(skin_.Image("MusicSelect", "Records.Band"));
     pagerPlate_ = &CreatePanel(panel, {}, "RecordPagerPlate");
     ApplyFlatStyle(*pagerPlate_, theme::SurfacePlate);
@@ -172,7 +176,7 @@ void SongRecordView::Layout()
 }
 
 void SongRecordView::SetViewport(std::uint32_t height) { filterPanel_.SetViewport(height); }
-void SongRecordView::OpenFilter() { filterPanel_.Open(filter_); }
+void SongRecordView::OpenFilter() { filterPanel_.Open(filter_, modeOptions_); }
 void SongRecordView::CloseFilter() { filterPanel_.Close(); }
 
 void SongRecordView::UpdateFilter(std::span<const Action> actions, const InputState& input)
@@ -181,7 +185,7 @@ void SongRecordView::UpdateFilter(std::span<const Action> actions, const InputSt
     filterPanel_.ProcessInput(input);
     if (auto applied = filterPanel_.TakeApplied())
     {
-        auto query = applied->Query();
+        auto query = applied->Query(modeOptions_);
         filter_ = std::move(*applied);
         query_ = std::move(query);
         offset_ = 0;
@@ -237,6 +241,8 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
     const auto &mode = selected ? selected->pattern.mode : noMode;
     if (pattern != pattern_ || mode != mode_)
     {
+        if (mode != mode_ && !mode.empty())
+            UseModeOptions(mode);
         pattern_ = pattern;
         mode_ = mode;
         offset_ = 0;
@@ -401,7 +407,7 @@ void SongRecordView::Show(const std::vector<LoadedRecord> &records)
                                  L"", "PlayRecord");
         shownRecords_.emplace_back(row.Id(), r);
         if (tooltip_ != nullptr)
-            tooltip_->Set(row, RecordTooltip(r, records[i].judgements, texts_));
+            tooltip_->Set(row, RecordTooltip(r, records[i].judgements, texts_, modeOptions_));
         ApplySkinPart(row, visuals_, skin_, "Records.Row", theme::SurfacePlate, 0.0F);
         static_cast<void>(CreateNumber(fonts_, row, {ContentLeft, 7.0F, 48.0F, 38.0F}, std::wstring(RankName(r.accuracy)), 20.0F,
                                        800, theme::BrandText, "Rank", TextAlignment::Center));
@@ -421,11 +427,11 @@ void SongRecordView::Show(const std::vector<LoadedRecord> &records)
         optionLines_.push_back({&options, &score, std::move(tokens), 0});
         optionLines_.back().shown = optionLines_.back().tokens.size();
 
-        // Bottom line: the accuracy, the stroke count and the date.
+        // Bottom line: the accuracy, the mode options and the date.
         const auto timestamp =
             std::chrono::sys_time<std::chrono::milliseconds>{std::chrono::milliseconds{r.playedAtMilliseconds}};
         auto date = std::format(L"{:%Y.%m.%d}", std::chrono::floor<std::chrono::days>(timestamp));
-        const float accuracyRight = ShowStrokes(row, r, ContentRight - EstimateCaptionWidth(date, 13.0F));
+        const float accuracyRight = ShowModeOptions(row, r, ContentRight - EstimateCaptionWidth(date, 13.0F));
         static_cast<void>(CreateNumber(fonts_, row, {mainLeft, 29.0F, std::max(accuracyRight - mainLeft, 1.0F), 18.0F},
                                        AccuracyText(r.accuracy), 13.0F, 500, theme::Caption, "Accuracy",
                                        TextAlignment::Leading, false));
@@ -457,18 +463,51 @@ void SongRecordView::FitOptions()
     }
 }
 
-float SongRecordView::ShowStrokes(Visual2DNode &row, const PlayRecord &record, const float dateLeft)
+void SongRecordView::UseModeOptions(const std::string &mode)
 {
-    // Returns where the details line must end: before the stroke count.
-    auto count = std::to_wstring(record.options.maxStrokes);
-    const float countWidth = EstimateCaptionWidth(count, 13.0F) + 2.0F;
-    const float left = dateLeft - StrokeMargin - countWidth - StrokeGap - StrokeIconSize;
-    auto &icon = CreateSprite(row, TopLeft({left, 31.0F, StrokeIconSize, StrokeIconSize}, RowHeight), strokesIcon_,
-                              "Strokes.Icon");
-    RequireComponent<SpriteVisualComponent>(icon).SetTint(theme::Caption);
-    static_cast<void>(CreateNumber(fonts_, row, {left + StrokeIconSize + StrokeGap, 29.0F, countWidth, 18.0F}, std::move(count),
-                                   13.0F, 500, theme::Caption, "Strokes", TextAlignment::Leading, false));
-    return left - StrokeMargin;
+    auto definitions = ModeOptionDefinitions(mode);
+    // Another mode with the same options (or the same mode again after no chart was selected) keeps what is here.
+    if (definitions == modeOptions_ && modeOptionIcons_.size() == modeOptions_.size())
+        return;
+    modeOptions_ = std::move(definitions);
+    modeOptionIcons_.clear();
+    for (const auto &definition : modeOptions_)
+        modeOptionIcons_.push_back(visuals_.RegisterImage(Result(skin_, definition.iconKey)));
+    // A filter on another mode's options does not apply to this mode's records: those keys are dropped.
+    const bool foreign = std::ranges::any_of(filter_.modeOptions.All(), [this](const auto &entry)
+                                             { return FindModeOption(modeOptions_, entry.first) == nullptr; });
+    if (!foreign)
+        return;
+    RecordFilter kept = filter_;
+    kept.modeOptions = {};
+    for (const auto &[key, value] : filter_.modeOptions.All())
+        if (FindModeOption(modeOptions_, key) != nullptr)
+            kept.modeOptions.Set(key, value);
+    filter_ = std::move(kept);
+    query_ = filter_.Query(modeOptions_);
+    RefreshQueryButton();
+}
+
+float SongRecordView::ShowModeOptions(Visual2DNode &row, const PlayRecord &record, const float dateLeft)
+{
+    // Right to left from the date, each option's icon and value; returns where the details line must end.
+    float right = dateLeft;
+    for (std::size_t index = modeOptions_.size(); index-- > 0;)
+    {
+        const auto &definition = modeOptions_[index];
+        const auto name = ModeOptionNodeName(definition.key); // MaxStrokes, MaxStrokes.Icon
+        auto value = std::to_wstring(ModeOptionValue(record.options.modeOptions, definition));
+        const float valueWidth = EstimateCaptionWidth(value, 13.0F) + 2.0F;
+        const float left = right - ModeMargin - valueWidth - ModeGap - ModeIconSize;
+        auto &icon = CreateSprite(row, TopLeft({left, 31.0F, ModeIconSize, ModeIconSize}, RowHeight),
+                                  modeOptionIcons_[index], name + ".Icon");
+        RequireComponent<SpriteVisualComponent>(icon).SetTint(theme::Caption);
+        static_cast<void>(CreateNumber(fonts_, row, {left + ModeIconSize + ModeGap, 29.0F, valueWidth, 18.0F},
+                                       std::move(value), 13.0F, 500, theme::Caption, name, TextAlignment::Leading,
+                                       false));
+        right = left;
+    }
+    return right == dateLeft ? right : right - ModeMargin;
 }
 
 void SongRecordView::RefreshTexts()
@@ -491,5 +530,9 @@ void SongRecordView::Shutdown() noexcept
     shownRecords_.clear();
     optionLines_.clear();
     openedRecord_.reset();
+    // The mode option icons are registered again (UseModeOptions) when a selection reaches the next content.
+    mode_.clear();
+    modeOptions_.clear();
+    modeOptionIcons_.clear();
     ++revision_;
 }

@@ -4,6 +4,7 @@
 #include "Parsing/LoadCancellation.h"
 #include "Taiko/Submodules/TaikoInputBinding.h"
 #include "Taiko/Submodules/TaikoSessionBuilder.h"
+#include "Taiko/TaikoModeOptions.h"
 #include "Taiko/Results/TaikoResultArchive.h"
 
 ModeInputLayout TaikoMode::InputLayout() const
@@ -93,7 +94,14 @@ ModeLoadResult TaikoMode::CreateSession(const PatternDocument &pattern,
         auto layout = ResolveInputLayout(InputLayout(), options_.inputKeys);
         if (auto *problem = std::get_if<std::string>(&layout))
             return failed(std::move(*problem));
-        return TaikoSessionBuilder::CreateSession(pattern, resolved, options_,
+        if (auto problem = options_.play.Problem())
+            return failed(std::move(*problem));
+        // The session plays (and its result and record keep) Taiko's own options, a missing one at its default.
+        // The copy is the session's; options_ keeps what the player chose.
+        PlaySessionOptions prepared = options_;
+        if (auto problem = PrepareOptions(prepared.play.modeOptions))
+            return failed(std::move(*problem));
+        return TaikoSessionBuilder::CreateSession(pattern, resolved, prepared,
                                                   std::move(std::get<ModeInputLayout>(layout)), stop);
     }
     catch (const std::exception &error)
@@ -105,4 +113,9 @@ ModeLoadResult TaikoMode::CreateSession(const PatternDocument &pattern,
 std::unique_ptr<IPlayResult> TaikoMode::LoadResult(PlayResultSummary summary, std::string_view detail) const
 {
     return LoadTaikoResultDetail(std::move(summary), detail);
+}
+
+std::vector<ModeOptionDefinition> TaikoMode::OptionDefinitions() const
+{
+    return TaikoOptionDefinitions();
 }

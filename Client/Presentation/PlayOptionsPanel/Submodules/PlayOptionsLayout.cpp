@@ -36,11 +36,15 @@ namespace
         const float switches = FirstTop + SwitchHeight * 2 + FieldGap;
         return random ? switches + RandomGap + (LabelHeight + 6 + FieldHeight) * 2 + 8 : switches;
     }
-    // Assist: Ignore scroll effects and Metronome switches, then the max strokes label and its 1..4 tabs.
-    constexpr float StrokeTabWidth = 28, StrokeTabHeight = 28;
-    [[nodiscard]] constexpr float AssistHeight() noexcept
+    // Assist: Ignore scroll effects and Metronome switches, then each mode option's label and its value tabs
+    // (Taiko: max strokes 1..4), FieldGap apart.
+    constexpr float ModeTabWidth = 28, ModeTabHeight = 28, ModeRowHeight = LabelHeight + 6 + ModeTabHeight;
+    [[nodiscard]] constexpr float AssistHeight(const std::size_t modeRows) noexcept
     {
-        return FirstTop + SwitchHeight * 2 + FieldGap + LabelHeight + 6 + StrokeTabHeight;
+        const float switches = FirstTop + SwitchHeight * 2 + FieldGap;
+        if (modeRows == 0)
+            return switches;
+        return switches + (ModeRowHeight + FieldGap) * static_cast<float>(modeRows) - FieldGap;
     }
 } // namespace
 
@@ -59,7 +63,7 @@ float PlayOptionsPanel::ColumnHeight(const std::size_t column) const noexcept
         return DifficultyHeight(rateExpanded_, overrideJudge_);
     if (column == 1)
         return LayoutHeight(randomDetails);
-    return AssistHeight();
+    return AssistHeight(modeOptionRows_.size());
 }
 
 void PlayOptionsPanel::PlaceSwitchRow(const Flag flag, const float left, const float top, const float width,
@@ -172,15 +176,20 @@ void PlayOptionsPanel::LayoutAssist(const float height)
     PlaceSwitchRow(IgnoreScroll, left, FirstTop, width, height);
     PlaceSwitchRow(Metronome, left, FirstTop + SwitchHeight + FieldGap, width, height);
     float top = FirstTop + SwitchHeight * 2 + FieldGap;
-    const float labelWidth = EstimateWidth(strokeLabel_->GetComponent<TextVisualComponent>()->Text(), 13);
-    Place(*strokeLabel_, {left, top, labelWidth + 4, LabelHeight}, height);
-    Place(*strokeRange_, {left + labelWidth + 8, top + 1, width - labelWidth - 8, 16}, height);
-    top += LabelHeight + 6;
-    for (std::size_t i = 0; i < strokeTabs_.size(); ++i)
+    for (const auto &row : modeOptionRows_)
     {
-        Place(*strokeTabs_[i], {left + (StrokeTabWidth + 8) * static_cast<float>(i), top, StrokeTabWidth,
-                                StrokeTabHeight}, height);
-        SetTabSelected(*strokeTabs_[i], draft_.maxStrokes == static_cast<int>(i) + 1);
+        const float labelWidth = EstimateWidth(row.label->GetComponent<TextVisualComponent>()->Text(), 13);
+        Place(*row.label, {left, top, labelWidth + 4, LabelHeight}, height);
+        Place(*row.range, {left + labelWidth + 8, top + 1, width - labelWidth - 8, 16}, height);
+        // The chosen value, or the default when none is chosen yet.
+        const int chosen = ModeOptionValue(draft_.modeOptions, row.definition);
+        for (std::size_t i = 0; i < row.tabs.size(); ++i)
+        {
+            Place(*row.tabs[i], {left + (ModeTabWidth + 8) * static_cast<float>(i), top + LabelHeight + 6, ModeTabWidth,
+                                 ModeTabHeight}, height);
+            SetTabSelected(*row.tabs[i], chosen == row.definition.minimum + static_cast<int>(i));
+        }
+        top += ModeRowHeight + FieldGap;
     }
 }
 
