@@ -141,7 +141,7 @@ namespace
         }
         int DriverCount() const noexcept override { return 6; }
         const std::vector<AudioDeviceInfo> &OutputDrivers() const noexcept override { return devices; }
-        int ActiveDriverIndex() const noexcept override { return driver; }
+        std::optional<int> ActiveDriverIndex() const noexcept override { return driver; }
         bool SetOutputDriver(int index, std::string &error) override
         {
             for (const auto &entry : devices)
@@ -176,8 +176,8 @@ namespace
     }
     class TestClip final : public IAudioClipBackend
     {
-        bool GetDurationMicroseconds(std::uint64_t& duration, std::string&) const override
-        { duration = 0; return true; }
+        std::optional<std::uint64_t> GetDurationMicroseconds(std::string&) const override
+        { return 0; }
         std::unique_ptr<IAudioVoiceBackend> Play(const AudioPlaybackSettings &,
             IAudioBusBackend *, std::string &) override { return {}; }
     };
@@ -566,9 +566,9 @@ namespace
             return true;
         }
         // A 1920x1080 monitor: centred without a position, and a position is kept on the monitor.
-        WindowResolution MonitorSize() const noexcept override
+        std::optional<WindowResolution> MonitorSize() const noexcept override
         {
-            return {1920, 1080};
+            return WindowResolution{1920, 1080};
         }
         WindowPosition Position() const noexcept override
         {
@@ -1011,8 +1011,9 @@ namespace
         Check(audio.SetOutputBackend(AudioOutputBackend::Wasapi, error), error.c_str());
         Check(audio.ActiveOutput() == AudioOutputBackend::Wasapi && !audio.OutputDrivers().empty(),
               "Actual FMOD must report WASAPI and its current drivers after switching.");
-        Check(audio.SetOutputDriver(audio.ActiveDriverIndex(), error), error.c_str());
-        Check(clip->IsValid() && clip->LoadState(error) == AudioClipLoadState::Ready,
+        const std::optional<int> activeDriver = audio.ActiveDriverIndex();
+        Check(activeDriver.has_value() && audio.SetOutputDriver(*activeDriver, error), error.c_str());
+        Check(clip->IsValid() && clip->Poll(error) == AudioClipLoadState::Ready,
               "A loaded native clip must remain usable after output/driver selection.");
         std::cout << "Actual FMOD Automatic -> WASAPI and driver selection passed (loaded clip retained).\n";
     }

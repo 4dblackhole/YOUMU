@@ -14,9 +14,9 @@
 // The engine's graphics settings for this run: Option.ini's, or the engine defaults where the build ignores them.
 [[nodiscard]] PhantomCore::GraphicsDeviceDiagnosticsConfig GraphicsSwitchesForRun(const OptionValues &values);
 
-// EngineConfig::renderRateOverrideHz for this run: Option.ini's RenderRateOverrideHz, or 0 (the display rate)
-// where the build ignores the switches.
-[[nodiscard]] double RenderRateOverrideForRun(const OptionValues &values) noexcept;
+// EngineConfig::renderRateOverrideHz for this run: Option.ini's RenderRateOverrideHz, or empty (the display rate)
+// where Option.ini sets none or the build ignores the switches.
+[[nodiscard]] std::optional<double> RenderRateOverrideForRun(const OptionValues &values) noexcept;
 
 // One log line: "graphics switches: validation 0, adapter Default, tearing 1, buffers 2, waitable 0, render rate
 // override 0", with "ignored by this build" before the values when they are not used.
