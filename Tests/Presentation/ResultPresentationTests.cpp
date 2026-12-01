@@ -908,7 +908,7 @@ namespace
         GameplayLaunchRequest played;
         played.patternPath = directory / "gone.ymp"; // Deleted while the result was on screen.
         played.mode = "Taiko";
-        auto store = std::make_shared<GameplayLaunchStore>();
+        GameplayLaunchStore store;
         ChartLoadWorkers workers;
         const BuiltInAssets assets = InstallTestAssets();
         GameplayRetry retry(store, played, workers, LocalOffsetFilePath(assets.ExecutableDirectory()));
@@ -922,7 +922,7 @@ namespace
         }
         Check(progress.state == IResultRetry::Progress::State::Failed && !progress.error.empty(),
               "Retry of a chart that no longer opens fails with its cause.");
-        Check(!store->TakeValidatedSession(), "A failed Retry hands no session to the play Scene.");
+        Check(!store.TakeValidatedSession(), "A failed Retry hands no session to the play Scene.");
     }
 
     void TestResultRecordSaveFailure()
@@ -1052,10 +1052,9 @@ namespace
         }
         void RegisterScenes(SceneManager &scenes) override
         {
-            launch_ = std::make_shared<GameplayLaunchStore>();
             PrepareSession();
             Check(scenes.RegisterScene<RhythmTestScene>(std::string(RhythmTestSceneId),
-                                                        SceneRetention::DestroyOnExit, launch_,
+                                                        SceneRetention::DestroyOnExit, std::ref(launch_),
                                                         std::ref(AudioPlayback()), std::ref(workers_),
                                                         std::ref(ScreenVisuals()), std::cref(skins_),
                                                         std::cref(fonts_), std::cref(assets_), false,
@@ -1066,15 +1065,16 @@ namespace
                                        [this]
                                        {
                                            ++resultCreations_;
-                                           resultData_ = pending_.get();
+                                           auto pending = pending_.Take();
+                                           resultData_ = pending.result.get();
                                            Check(resultData_ != nullptr, "Factory requires moved play data.");
-                                           const auto played = launch_->Snapshot();
+                                           const auto played = launch_.Snapshot();
                                            ResultViewContext display{L"Retry fixture", L"Regression", true};
                                            display.backgroundPath = played.backgroundPath;
                                            display.backgroundOffsetX = played.backgroundOffsetX;
                                            display.backgroundOffsetY = played.backgroundOffsetY;
                                            return std::make_unique<ResultScene>(
-                                               std::move(pending_), ScreenVisuals(), texts_, skins_, fonts_, records_,
+                                               std::move(pending.result), ScreenVisuals(), texts_, skins_, fonts_, records_,
                                                std::move(display),
                                                std::make_unique<FixtureRetry>([this] { PrepareSession(); }));
                                        }),
@@ -1082,7 +1082,7 @@ namespace
             Check(scenes.RegisterScene<ReturnRoute>(std::string(LobbySceneId),
                                                     SceneRetention::KeepAlive),
                   "Register test return route.");
-            Check(resultCreations_ == 0 && !pending_, "Result construction must be deferred.");
+            Check(resultCreations_ == 0 && pending_.Empty(), "Result construction must be deferred.");
         }
         void OnClientUpdated(const UpdateContext &context) override
         {
@@ -1118,7 +1118,7 @@ namespace
                       summary.hpGauges.front().percent == 0,
                       "An automatic MISS must transfer its final HP and fail the clear gate.");
                 Check(!summary.IsCleared(), "An automatic MISS must transfer its final HP and fail the clear gate.");
-                Check(resultCreations_ == 1 && !pending_ && ScreenVisuals().CanvasCount() == 1,
+                Check(resultCreations_ == 1 && pending_.Empty() && ScreenVisuals().CanvasCount() == 1,
                       "The moved result must survive gameplay Scene/Canvas destruction.");
                 Check(!ScreenVisuals().FindCanvas(1),
                       "The moved result must survive gameplay Scene/Canvas destruction.");
@@ -1151,7 +1151,7 @@ namespace
             else if (Scenes().CurrentSceneId() == RhythmTestSceneId && retryRequested_ &&
                      !returnRequested_)
             {
-                Check(sessionCreations_ == 2 && resultCreations_ == 1 && !pending_,
+                Check(sessionCreations_ == 2 && resultCreations_ == 1 && pending_.Empty(),
                       "Retry must construct a fresh session and destroy the old Result Canvas.");
                 Check(!ScreenVisuals().FindCanvas(3),
                       "Retry must construct a fresh session and destroy the old Result Canvas.");
@@ -1188,7 +1188,7 @@ namespace
             request.backgroundPath = assets_.ResolveDefaultSkin(L"InGame/InputPanel.png");
             request.backgroundOffsetX = 70;
             request.backgroundOffsetY = -25;
-            launch_->SetValidated(std::move(request), std::move(loaded.session));
+            launch_.SetValidated(std::move(request), std::move(loaded.session));
             ++sessionCreations_;
         }
         bool &verified_;
@@ -1204,8 +1204,8 @@ namespace
         SkinSetSelection skins_{assets_};
         // The record writer the Result Scene borrows, as the game client lends its own.
         RecordWriter records_;
-        std::shared_ptr<GameplayLaunchStore> launch_;
-        std::unique_ptr<IPlayResult> pending_;
+        GameplayLaunchStore launch_;
+        PlayResultSlot pending_;
         const IPlayResult *resultData_{};
         TextCatalog texts_{assets_};
     };

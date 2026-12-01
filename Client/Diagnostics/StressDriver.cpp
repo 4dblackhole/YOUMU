@@ -23,10 +23,9 @@ namespace
     constexpr int EditorRoundsPerEntry = 4;
 } // namespace
 
-StressDriver::StressDriver(const DiagnosticsLaunchOptions::StressRoutine routine, const double seconds,
-                           std::shared_ptr<GameplayLaunchStore> store, std::filesystem::path songsRoot,
-                           ChartLoadWorkers &workers)
-    : routine_(routine), seconds_(seconds), store_(std::move(store)), songsRoot_(std::move(songsRoot)), loader_(workers)
+StressDriver::StressDriver(const DiagnosticsLaunchOptions::StressRun &run, GameplayLaunchStore &store,
+                           std::filesystem::path songsRoot, ChartLoadWorkers &workers)
+    : run_(run), store_(store), songsRoot_(std::move(songsRoot)), loader_(workers)
 {
 }
 
@@ -81,7 +80,7 @@ void StressDriver::Update(const UpdateContext &context, SceneManager &scenes)
         game_log::Write(std::format("stress: {:.0f}s, {} cycles, {} editor edits, scene {}", context.totalSeconds,
                                     cycles_, edits_, scene_));
     }
-    if (context.totalSeconds >= seconds_)
+    if (context.totalSeconds >= run_.seconds)
     {
         quitting_ = true;
         game_log::Write(std::format("stress: done after {:.0f}s, {} cycles, {} editor edits", context.totalSeconds,
@@ -96,7 +95,7 @@ void StressDriver::Update(const UpdateContext &context, SceneManager &scenes)
         scenes.Quit();
         return;
     }
-    if (routine_ == DiagnosticsLaunchOptions::StressRoutine::Cycle)
+    if (run_.routine == DiagnosticsLaunchOptions::StressRun::Routine::Cycle)
         UpdateCycle(context, scenes);
     else
         UpdateEditor(scenes);
@@ -126,7 +125,7 @@ void StressDriver::UpdateCycle(const UpdateContext &context, SceneManager &scene
                             (loaded->diagnostics.empty() ? std::string{} : loaded->diagnostics.front().message));
             return;
         }
-        store_->SetValidated(patterns_[(next_ - 1) % patterns_.size()], std::move(loaded->session));
+        store_.SetValidated(patterns_[(next_ - 1) % patterns_.size()], std::move(loaded->session));
         Enter(scenes, RhythmTestSceneId);
         return;
     }
@@ -152,7 +151,7 @@ void StressDriver::UpdateEditor(SceneManager &scenes)
     {
         if (sceneChangeRequested_)
             return;
-        store_->Set(NextRequest());
+        store_.Set(NextRequest());
         Enter(scenes, EditorSceneId);
         editorPhase_ = 0;
         editorStep_ = 0;

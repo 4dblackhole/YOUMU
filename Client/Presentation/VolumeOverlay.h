@@ -41,13 +41,13 @@ class VolumeOverlay final
   public:
     static constexpr double ShowSeconds = 1.2;
 
-    // fonts: the game client's, a member declared before this overlay, so it outlives it.
-    explicit VolumeOverlay(const UiFonts &fonts) noexcept : fonts_(fonts) {}
+    // fonts, options: the game client's, members declared before this overlay, so they outlive it. Each change is
+    // saved through options.
+    VolumeOverlay(const UiFonts &fonts, OptionSettings &options) noexcept : fonts_(fonts), options_(options) {}
     VolumeOverlay(const VolumeOverlay &) = delete;
     VolumeOverlay &operator=(const VolumeOverlay &) = delete;
 
-    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, OptionSettings &options,
-                    PhantomCore::IWindowControl *window);
+    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, PhantomCore::IWindowControl *window);
     void Shutdown() noexcept;
     // Runs after the screens each frame.
     void Update(const PhantomCore::InputState &input, double deltaSeconds);
@@ -63,8 +63,8 @@ class VolumeOverlay final
     void Refresh(VolumeTarget target);
 
     const UiFonts &fonts_;
+    OptionSettings &options_;
     PhantomCore::ScreenCanvasHandle canvas_;
-    OptionSettings *options_{};
     PhantomCore::IWindowControl *window_{};
     // This and meters_ hold nodes of canvas_, which owns them; Shutdown forgets them as it releases canvas_.
     PhantomCore::Visual2DNode *panel_{};

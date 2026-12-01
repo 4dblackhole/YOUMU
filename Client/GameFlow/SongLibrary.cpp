@@ -4,7 +4,7 @@
 
 using namespace PhantomCore;
 
-SongLibrary::SongLibrary(AudioPlaybackManager &playback, OptionSettings &options, const BuiltInAssets &assets,
+SongLibrary::SongLibrary(AudioPlaybackManager &playback, const OptionSettings &options, const BuiltInAssets &assets,
                          ChartLoadWorkers &workers)
     : options_(options), player_(playback), catalogLoader_(workers)
 {

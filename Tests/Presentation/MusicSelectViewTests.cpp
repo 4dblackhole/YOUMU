@@ -368,8 +368,8 @@ namespace
         TextCatalog texts("Client/Texts/Languages");
         const BuiltInAssets assets = InstallTestAssets();
         const UiFonts fonts{assets};
-        PerformanceBand band{fonts};
-        band.Initialize(visuals, texts);
+        PerformanceBand band{fonts, texts};
+        band.Initialize(visuals);
         const auto &segments = band.Segments();
         Check(!band.IsVisible() && segments.size() == (PerformanceBand::ShowsDrawCalls ? 4U : 2U),
               "The hidden band holds FPS and UPS, and draw calls only in Debug builds.");
