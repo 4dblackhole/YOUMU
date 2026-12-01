@@ -33,15 +33,15 @@ class HoldInputRule final : public INoteRule
     }
 
   private:
-    NoteAction requiredAction_{};
-    RhythmTime endTime_{};
-    std::vector<RhythmTime> tickTimes_;
-    JudgementGrade startMaximumGrade_{JudgementGrade::Good};
+    const NoteAction requiredAction_{};
+    const RhythmTime endTime_{};
+    const std::vector<RhythmTime> tickTimes_; // Chronological.
+    const JudgementGrade startMaximumGrade_{JudgementGrade::Good};
     NoteState state_{NoteState::Pending};
     std::size_t nextTickIndex_{};
     bool started_{};
     bool held_{};
-    std::optional<NoteAction> rejectedAction_;
+    const std::optional<NoteAction> rejectedAction_;
     bool rejectedHeld_{};
     PhysicalKeySet heldPhysicalKeys_;
     PhysicalKeySet rejectedPhysicalKeys_;

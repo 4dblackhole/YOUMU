@@ -27,9 +27,9 @@ class DrumRollInputRule final : public INoteRule
     [[nodiscard]] std::optional<NoteProgress> Progress() const noexcept override;
 
   private:
-    std::vector<NoteAction> acceptedActions_;
-    RhythmTime endTime_{};
+    const std::vector<NoteAction> acceptedActions_;
+    const RhythmTime endTime_{};
     NoteState state_{NoteState::Active};
     std::size_t tickCount_{};
-    std::size_t requiredHitCount_{1};
+    const std::size_t requiredHitCount_{1};
 };

@@ -9,13 +9,12 @@ TickRollInputRule::TickRollInputRule(std::vector<NoteAction> acceptedActions,
                                      std::vector<RhythmTime> tickTimes,
                                      const JudgementGrade maximumGrade)
     : acceptedActions_(std::move(acceptedActions)), endTime_(endTime),
-      tickTimes_(std::move(tickTimes)), maximumGrade_(maximumGrade)
+      tickTimes_(SortedTimes(std::move(tickTimes))), maximumGrade_(maximumGrade)
 {
     if (acceptedActions_.empty())
     {
         throw std::invalid_argument("A tick roll requires at least one input action.");
     }
-    std::ranges::sort(tickTimes_);
 }
 
 void TickRollInputRule::Reset() noexcept

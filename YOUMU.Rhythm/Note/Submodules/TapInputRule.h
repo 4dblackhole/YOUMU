@@ -21,7 +21,7 @@ class TapInputRule final : public INoteRule
     [[nodiscard]] RhythmTime ExpireTime(const NoteRuleContext &context) const noexcept override;
 
   private:
-    NoteAction requiredAction_{};
-    JudgementGrade maximumGrade_{JudgementGrade::Bad};
+    const NoteAction requiredAction_{};
+    const JudgementGrade maximumGrade_{JudgementGrade::Bad};
     NoteState state_{NoteState::Pending};
 };
