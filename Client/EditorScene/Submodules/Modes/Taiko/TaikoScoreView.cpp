@@ -125,13 +125,13 @@ void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IEdi
             canvas.Box({x0, laneTop + lane + 1, cellWidth, 3}, ui_colors::theme::Sun);
     }
 
-    const auto visibleNotes = PlayableInSourceOrder(
-        state.Document().NotesInTimeRange(timeline.MeasureSpan(first).begin, timeline.MeasureSpan(last).begin));
+    const auto visibleNotes = mode.playable_.InTimeRange(state.Document(), timeline.MeasureSpan(first).begin,
+                                                         timeline.MeasureSpan(last).begin);
     DrawBodies(mode, canvas, state, visibleNotes);
     // Heads back to front, so an earlier note overlaps a later one as in the wiki scores.
     for (auto it = visibleNotes.rbegin(); it != visibleNotes.rend(); ++it)
     {
-        const auto &n = it->note;
+        const auto &n = (*it)->note;
         if (n.actionType == 2)
             continue;
         const auto point = PointOf(timeline, n.position);
@@ -153,17 +153,18 @@ void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IEdi
 }
 
 void TaikoScoreView::DrawBodies(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IEditorContext &state,
-                                const std::vector<CompiledPatternNote> &notes)
+                                std::span<const CompiledPatternNote *const> notes)
 {
     // Long notes: a bar of the note's height through the cells, a round tail, and tick marks.
     const auto &timeline = state.Document().Timeline();
-    std::optional<PatternNote> head;
-    for (const auto &compiled : notes)
+    // Borrowed from `notes`, which outlive this call.
+    const PatternNote *head{};
+    for (const auto *compiled : notes)
     {
-        const auto &n = compiled.note;
+        const auto &n = compiled->note;
         if (n.actionType == 1 && !head)
         {
-            head = n;
+            head = &n;
             continue;
         }
         if (n.actionType != 2 || !head || head->keyType != n.keyType)
@@ -208,7 +209,7 @@ void TaikoScoreView::DrawBodies(TaikoEditorMode &mode, IEditorModeCanvas &canvas
                 position = timeline.AddWholeNotes(position, step);
             }
         }
-        head.reset();
+        head = nullptr;
     }
 }
 

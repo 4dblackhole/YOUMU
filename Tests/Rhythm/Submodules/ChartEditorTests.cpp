@@ -135,7 +135,7 @@ namespace tests
             longNotes.Undo();
             const auto restored = longNotes.FindNote(head);
             Require(restored && restored->tail.has_value() &&
-                        longNotes.NotesInTimeRange(RhythmTime{500'000}, RhythmTime{600'000}).size() ==
+                        NotesInTimeRange(longNotes, RhythmTime{500'000}, RhythmTime{600'000}).size() ==
                             2,
                     "Long-note undo must restore both endpoints and interval indices.");
             longNotes.Undo();
@@ -217,8 +217,8 @@ namespace tests
             Require(selected->head.note.sourceOrder == 10 && selected->tail->note.sourceOrder == 11 &&
                     selected->tail->note.keyType == 17,
                     "Property edits must preserve IDs/unrelated notes and update both endpoints and range indices.");
-            Require(document.FindNote(12)->head.note.position.measure == 2 && document.NotesInMeasures(0, 1).empty() &&
-                    document.NotesInMeasures(1, 2).size() == 2,
+            Require(document.FindNote(12)->head.note.position.measure == 2 && NotesInMeasures(document, 0, 1).empty() &&
+                    NotesInMeasures(document, 1, 2).size() == 2,
                     "Property edits must preserve IDs/unrelated notes and update both endpoints and range indices.");
             const auto revision = document.Revision();
             auto invalid = selected->head.note;
@@ -264,23 +264,23 @@ namespace tests
             source.notes = {{{0, {}}, 11, 1, {}, {}, {}, 90}, {{10, {}}, 11, 2, {}, {}, {}, 2}};
             ChartEditor indexed(source);
             Require(
-                indexed.NotesInMeasures(4, 5).size() == 2 &&
-                    indexed.NotesInTimeRange(RhythmTime{8'000'000}, RhythmTime{9'000'000}).size() == 2,
+                NotesInMeasures(indexed, 4, 5).size() == 2 &&
+                    NotesInTimeRange(indexed, RhythmTime{8'000'000}, RhythmTime{9'000'000}).size() == 2,
                 "Viewport queries must retain long notes whose endpoints both lie outside, regardless of ID order.");
             RequireEdit(indexed.AddNote({5, {1, 4}}, 1));
-            const auto addedId = indexed.NotesInMeasures(5, 6)[1].note.sourceOrder;
+            const auto addedId = NotesInMeasures(indexed, 5, 6)[1]->note.sourceOrder;
             indexed.DeleteNote(addedId);
             RequireEdit(indexed.Replace(indexed.Pattern(), indexed.Effects()));
             RequireEdit(indexed.AddNote({5, {1, 4}}, 2));
             Require(indexed.Pattern().notes[1].sourceOrder > addedId,
                     "Deleting and recompiling must not reuse IDs of removed notes.");
             const auto audioRevision = indexed.AudioSourceRevision();
-            const auto oldTime = indexed.NotesInMeasures(5, 6)[1].timing;
+            const auto oldTime = NotesInMeasures(indexed, 5, 6)[1]->timing;
             auto changed = indexed.Pattern();
             changed.timing.push_back({{1, {}}, TimingDirectiveType::Bpm, 240});
             changed.timing.push_back({{2, {}}, TimingDirectiveType::DelayMilliseconds, -100});
             RequireEdit(indexed.Replace(changed, indexed.Effects()));
-            Require(indexed.NotesInMeasures(5, 6)[1].timing < oldTime && indexed.AudioSourceRevision() == audioRevision,
+            Require(NotesInMeasures(indexed, 5, 6)[1]->timing < oldTime && indexed.AudioSourceRevision() == audioRevision,
                     "BPM/delay edits must update time indices without invalidating unchanged audio sources.");
             const auto revisionBeforeFailure = indexed.Revision();
             bool rejectedEnd = false;
