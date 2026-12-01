@@ -157,7 +157,7 @@ namespace
                "\r\n; RenderRateOverrideHz: 0 off, or 10 to 5000 used in place of the display refresh rate by"
                " [Display] RenderRate. Default 0."
                "\r\nRenderRateOverrideHz=" +
-               std::to_string(values.renderRateOverrideHz) + "\r\n";
+               std::to_string(values.renderRateOverrideHz.value_or(0)) + "\r\n";
     }
 
     std::optional<std::string_view> RenderRateName(const RenderRateMode mode)
@@ -402,9 +402,10 @@ namespace
             return "The Rewind measure count must be 1..65535.";
         if (auto problem = ValidateGraphicsSwitches(values.graphics))
             return problem;
-        const bool overrideInRange = values.renderRateOverrideHz >= MinRenderRateOverrideHz &&
-                                     values.renderRateOverrideHz <= MaxRenderRateOverrideHz;
-        if (values.renderRateOverrideHz != 0 && !overrideInRange)
+        const auto overrideHz = values.renderRateOverrideHz;
+        const bool overrideInRange =
+            !overrideHz || (*overrideHz >= MinRenderRateOverrideHz && *overrideHz <= MaxRenderRateOverrideHz);
+        if (!overrideInRange)
             return "RenderRateOverrideHz must be 0 or 10..5000.";
         if (!OutputName(values.audioOutput))
             return "Invalid audio output option.";
@@ -433,22 +434,13 @@ namespace
         return std::nullopt;
     }
 
-    // The mode's layout with the saved keys, or why the saved keys do not fit it. ResolveInputLayout (YOUMU.Modes)
-    // reports that by throwing; until it can report it as a value, this is where it is caught.
-    [[nodiscard]] Problem ResolveSavedLayout(ModeInputLayout layout, const OptionValues &values,
-                                             ModeInputLayout &resolved)
+    // The mode's layout with the saved keys, or why the saved keys do not fit it.
+    [[nodiscard]] std::variant<ModeInputLayout, std::string> ResolveSavedLayout(ModeInputLayout layout,
+                                                                                const OptionValues &values)
     {
         const auto saved = values.modeKeys.find(layout.modeId);
-        try
-        {
-            resolved = ResolveInputLayout(std::move(layout),
-                                          saved == values.modeKeys.end() ? InputKeyOverrides{} : saved->second);
-        }
-        catch (const std::invalid_argument &invalid)
-        {
-            return invalid.what();
-        }
-        return std::nullopt;
+        return ResolveInputLayout(std::move(layout),
+                                  saved == values.modeKeys.end() ? InputKeyOverrides{} : saved->second);
     }
 
     [[nodiscard]] Problem ValidateRestartKey(const OptionValues &values)
@@ -459,10 +451,10 @@ namespace
             return "The restart key is reserved for another game control.";
         for (auto layout : layouts)
         {
-            ModeInputLayout resolved;
-            if (auto problem = ResolveSavedLayout(std::move(layout), values, resolved))
-                return problem;
-            if (UsesKey(resolved, values.restartKey))
+            const auto resolved = ResolveSavedLayout(std::move(layout), values);
+            if (const auto *problem = std::get_if<std::string>(&resolved))
+                return *problem;
+            if (UsesKey(std::get<ModeInputLayout>(resolved), values.restartKey))
                 return "The restart key cannot also be a play key.";
         }
         return std::nullopt;
@@ -589,7 +581,14 @@ namespace
         if (key == "DeviceRemovedData")
             return ReadFlag(values.deviceRemovedData, value, "DeviceRemovedData");
         if (key == "RenderRateOverrideHz")
-            return ReadInto(values.renderRateOverrideHz, value);
+        {
+            // The file writes 0 for no override.
+            std::uint32_t hz{};
+            if (auto problem = ReadInto(hz, value))
+                return problem;
+            values.renderRateOverrideHz = hz == 0 ? std::nullopt : std::optional{hz};
+            return std::nullopt;
+        }
         return ReadGraphicsSwitch(values.graphics, key, value);
     }
 

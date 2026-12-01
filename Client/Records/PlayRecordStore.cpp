@@ -225,14 +225,24 @@ PlayRecord PlayRecord::From(const IPlayResult &result)
     r.judgeLevel = s.judgementLevel;
     r.options = s.playOptions;
     r.globalOffset = s.globalOffset;
-    if (IsSupportedPlayGameMode(r.mode))
-        r.detail = CreatePlayGameMode(r.mode)->SaveResultDetail(result);
+    if (const auto mode = TryCreatePlayGameMode(r.mode))
+        r.detail = mode->SaveResultDetail(result);
     return r;
 }
 std::unique_ptr<IPlayResult> PlayRecord::LoadResult(std::string patternName) const
 {
-    if (detail.empty() || !IsSupportedPlayGameMode(mode))
+    auto result = LoadKeptResult(std::move(patternName));
+    if (!result)
         throw std::runtime_error("This record keeps no result detail.");
+    return result;
+}
+std::unique_ptr<IPlayResult> PlayRecord::LoadKeptResult(std::string patternName) const
+{
+    if (detail.empty())
+        return nullptr;
+    const auto reader = TryCreatePlayGameMode(mode);
+    if (!reader)
+        return nullptr;
     PlayResultSummary s;
     s.patternPath = patternPath;
     s.patternName = std::move(patternName);
@@ -245,7 +255,7 @@ std::unique_ptr<IPlayResult> PlayRecord::LoadResult(std::string patternName) con
     s.playOptions = options;
     s.globalOffset = globalOffset;
     s.pauseMenuUsed = pauseMenuUsed;
-    return CreatePlayGameMode(mode)->LoadResult(std::move(s), detail);
+    return reader->LoadResult(std::move(s), detail);
 }
 void PlayRecordStore::Save(const PlayRecord &r) const
 {
@@ -293,16 +303,23 @@ void PlayRecordStore::Save(const PlayRecord &r) const
     integer(28, o.maxStrokes);
     Check(db.get(), sqlite3_step(s.get()));
 }
-void PlayRecordStore::ValidateQuery(std::string_view condition)
+std::optional<std::string> PlayRecordStore::ValidateQuery(std::string_view condition)
 {
-    static_cast<void>(RecordCondition::Parse(condition));
+    auto parsed = RecordCondition::Parse(condition);
+    if (auto *problem = std::get_if<std::string>(&parsed))
+        return std::move(*problem);
+    return std::nullopt;
 }
 std::vector<PlayRecord> PlayRecordStore::Query(const std::filesystem::path &pattern, std::string_view mode,
-                                               std::string_view condition, std::size_t offset, std::size_t limit) const
+                                               std::string_view conditionText, std::size_t offset,
+                                               std::size_t limit) const
 {
     if (!limit || limit > 100 || offset > static_cast<std::size_t>(std::numeric_limits<int>::max()))
         throw std::invalid_argument("Invalid record page.");
-    const auto expression = RecordCondition::Parse(condition);
+    const auto condition = RecordCondition::Parse(conditionText);
+    if (const auto *problem = std::get_if<std::string>(&condition))
+        throw std::invalid_argument(*problem);
+    const auto &expression = std::get<RecordCondition>(condition);
     if (!std::filesystem::exists(path_))
         return {};
     auto db = Open(path_);

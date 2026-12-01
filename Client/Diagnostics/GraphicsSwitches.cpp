@@ -23,7 +23,7 @@ PhantomCore::GraphicsDeviceDiagnosticsConfig GraphicsSwitchesForRun(const Option
 
 double RenderRateOverrideForRun(const OptionValues &values) noexcept
 {
-    return GraphicsSwitchesAllowed() ? static_cast<double>(values.renderRateOverrideHz) : 0.0;
+    return GraphicsSwitchesAllowed() ? static_cast<double>(values.renderRateOverrideHz.value_or(0)) : 0.0;
 }
 
 std::string DescribeGraphicsSwitches(const OptionValues &values)
@@ -34,5 +34,5 @@ std::string DescribeGraphicsSwitches(const OptionValues &values)
            "validation " + std::to_string(static_cast<int>(graphics.validation)) + ", adapter " +
            GraphicsAdapterSetting(graphics) + ", tearing " + (graphics.allowTearing ? "1" : "0") + ", buffers " +
            std::to_string(graphics.swapChainBuffers) + ", waitable " + (graphics.waitableSwapChain ? "1" : "0") +
-           ", render rate override " + std::to_string(values.renderRateOverrideHz);
+           ", render rate override " + std::to_string(values.renderRateOverrideHz.value_or(0));
 }
