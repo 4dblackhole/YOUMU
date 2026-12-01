@@ -14,6 +14,12 @@ struct AnalysisBatch
     std::map<std::string, AudioAnalysis> sounds;
     std::string errors;
 };
+// What a poll of the analysis changed: whether the view must rebuild, and a failure to show in the status line.
+struct EditorAnalysisPoll
+{
+    bool changed{};
+    std::optional<std::string> error;
+};
 struct EditorAnalysisJob;
 struct EditorSpectrumJob;
 // One worker thread for editor audio analysis and spectrum tiles. The game client (YOUMUGame) owns one for the
@@ -52,14 +58,15 @@ class EditorAnalysisController final
         analysisDirty = true;
     }
     void Stop() noexcept;
-    bool Update(const IEditorDocument &, const IEditorAudioSource &, const SkinSetSelection &skin,
-                const GameplayLaunchRequest &, std::string &status);
+    // Starts analysis when the mode's files changed and takes a finished result.
+    [[nodiscard]] EditorAnalysisPoll Update(const IEditorDocument &, const IEditorAudioSource &,
+                                            const SkinSetSelection &skin, const GameplayLaunchRequest &);
     // Starts the missing tiles and cancels work nobody asks for any more. Finished tiles are kept
     // across zoom and seek until the analysed files or, for expected hits, the chart change.
     void PrepareSpectrumTiles(std::span<const EditorSpectrumRequest> requests);
     // The finished tile, marked as recently shown; empty while it is still being analysed.
     std::shared_ptr<const SpectrumTile> Spectrum(const EditorSpectrumRequest &);
-    bool PollSpectrum(std::string &status);
+    [[nodiscard]] EditorAnalysisPoll PollSpectrum();
     // Cancels unfinished tile work; finished tiles stay available.
     void StopSpectrum() noexcept;
     bool SpectrumRunning() const noexcept;
