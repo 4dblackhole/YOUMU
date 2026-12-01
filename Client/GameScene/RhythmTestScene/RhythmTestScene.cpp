@@ -61,6 +61,23 @@ namespace
     }
 } // namespace
 
+RhythmTestScene::RhythmTestScene(GameplayLaunchStore &request, AudioPlaybackManager &playback,
+                                 ChartLoadWorkers &workers, ScreenVisual2DManager &visuals,
+                                 const SkinSetSelection &skin, const UiFonts &fonts, const BuiltInAssets &assets,
+                                 const bool debug, TextCatalog &texts, PlayResultSlot &results,
+                                 OptionSettings &options)
+    : RhythmTestScene(request, playback, workers, visuals, skin, fonts, assets, debug, texts, results, &options)
+{
+}
+
+RhythmTestScene::RhythmTestScene(GameplayLaunchStore &request, AudioPlaybackManager &playback,
+                                 ChartLoadWorkers &workers, ScreenVisual2DManager &visuals,
+                                 const SkinSetSelection &skin, const UiFonts &fonts, const BuiltInAssets &assets,
+                                 const bool debug, TextCatalog &texts, PlayResultSlot &results)
+    : RhythmTestScene(request, playback, workers, visuals, skin, fonts, assets, debug, texts, results, nullptr)
+{
+}
+
 RhythmTestScene::RhythmTestScene(GameplayLaunchStore &request,
                                  AudioPlaybackManager &playback, ChartLoadWorkers &workers,
                                  ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
