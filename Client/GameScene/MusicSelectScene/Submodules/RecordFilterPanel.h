@@ -12,7 +12,7 @@ class RecordFilterPanel final
 {
   public:
     // skin is read only here (the modal's icons).
-    void Initialize(PhantomCore::Visual2DCanvas &canvas, TextCatalog &texts, const SkinSetSelection &skin,
+    void Initialize(PhantomCore::Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
                     PhantomCore::IWindowControl *window, PhantomCore::ScreenVisual2DManager *visuals = nullptr);
     void Open(const RecordFilter &filter);
     void Close() noexcept;
@@ -36,8 +36,10 @@ class RecordFilterPanel final
     void UpdateInputs();
     void TryApply();
     void Reset();
+    // Borrowed at Initialize from SongRecordView, whose owner keeps the Canvas (owner of these nodes) and the
+    // texts until Shutdown.
     PhantomCore::Visual2DCanvas *canvas_{};
-    TextCatalog *texts_{};
+    const TextCatalog *texts_{};
     UiModal modal_;
     PhantomCore::Visual2DNode *optionsHeading_{}, *rangesHeading_{}, *resultsHeading_{}, *minimum_{}, *maximum_{};
     std::array<PhantomCore::Visual2DNode *, ChoiceCount> choiceLabels_{};

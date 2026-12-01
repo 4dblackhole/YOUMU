@@ -19,7 +19,7 @@ class SongRecordView final
 {
 public:
     // skin: the game client's selection, which outlives every Scene and the views they own.
-    SongRecordView(TextCatalog& texts, PhantomCore::ScreenVisual2DManager& visuals, const SkinSetSelection& skin,
+    SongRecordView(const TextCatalog& texts, PhantomCore::ScreenVisual2DManager& visuals, const SkinSetSelection& skin,
                    std::filesystem::path database = {})
         : texts_(texts), visuals_(visuals), skin_(skin), database_(std::move(database)) {}
     void InitializeContent(PhantomCore::Visual2DNode& panel);
@@ -75,16 +75,16 @@ private:
     void ShowPager(bool visible);
     void ShowMessage(bool visible);
     void SetMessage(std::wstring message);
-    TextCatalog& texts_;
+    const TextCatalog& texts_;
     PhantomCore::ScreenVisual2DManager& visuals_;
     const SkinSetSelection& skin_; // The game client's; it outlives the view (see the constructor).
-    std::filesystem::path database_;
+    const std::filesystem::path database_;
     RecordFilterPanel filterPanel_;
     RecordFilter filter_;
     std::future<Page> job_;
     std::optional<std::int64_t> pendingDelete_;
     std::optional<std::string> deleteError_;
-    UiTooltip *tooltip_{};
+    UiTooltip *tooltip_{}; // MusicSelectView's (SetTooltip); it outlives this view's use of it.
     std::filesystem::path pattern_;
     std::string mode_, query_;
     std::size_t offset_{};

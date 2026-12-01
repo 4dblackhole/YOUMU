@@ -20,7 +20,8 @@ namespace tests
             Require(mode->Id() == layout.modeId && mode->InputLayout().modeId == layout.modeId,
                     "The registry id, the mode id and its layout id must agree: " + layout.modeId);
             Require(!layout.bindings.empty(), "A playable mode must declare at least one input binding.");
-            static_cast<void>(ResolveInputLayout(layout, {}));
+            Require(std::holds_alternative<ModeInputLayout>(ResolveInputLayout(layout, {})),
+                    "A mode's default layout must resolve: " + layout.modeId);
         }
 
         for (const std::string_view unknown : {"", "Unknown", "taiko"})

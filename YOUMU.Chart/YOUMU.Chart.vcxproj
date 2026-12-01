@@ -25,6 +25,7 @@
     <ClInclude Include="Editing\ChartEditor.h" />
     <ClInclude Include="Model\Submodules\ChartTypes.h" />
     <ClInclude Include="Model\Submodules\CompiledChart.h" />
+    <ClInclude Include="Model\Submodules\EditError.h" />
     <ClInclude Include="Model\Submodules\EffectDocument.h" />
     <ClInclude Include="Model\Submodules\MusicDocument.h" />
     <ClInclude Include="Model\Submodules\NotationText.h" />
@@ -51,6 +52,8 @@
   <ItemGroup><ClInclude Include="Automation\ScrollAutomation.h" /></ItemGroup>
   <ItemGroup><ClCompile Include="Automation\ScrollAutomation.cpp" /></ItemGroup>
   <ItemGroup><ClInclude Include="Automation\EffectValidation.h" /><ClCompile Include="Automation\EffectValidation.cpp" /></ItemGroup>
+  <ItemGroup><ClInclude Include="Automation\AutomationCurves.h" /><ClCompile Include="Automation\AutomationCurves.cpp" /></ItemGroup>
+  <ItemGroup><ClInclude Include="Automation\EffectCommandKinds.h" /><ClCompile Include="Automation\EffectCommandKinds.cpp" /></ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ItemGroup><ClCompile Include="Editing\ChartEditorHistory.cpp" /></ItemGroup>
   <ItemGroup>

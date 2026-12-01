@@ -150,7 +150,7 @@ namespace tests
         state.MergeCatalogProgress({other, song});
         Require(state.catalogLoading_ && state.catalog_.PatternCount() == 2 && state.selectedPatternIndex_ == 1,
                 "Progress must preserve selection/errors and deduplicate patterns.");
-        Require(state.launchErrorDetail_ == "retained error",
+        Require(state.launchError_ && state.launchError_->detail == "retained error",
                 "Progress must preserve selection/errors and deduplicate patterns.");
         SongCatalogLoadResult finished;
         song.patterns = {second, first};

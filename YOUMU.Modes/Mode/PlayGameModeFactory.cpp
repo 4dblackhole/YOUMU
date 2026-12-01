@@ -39,10 +39,16 @@ bool IsSupportedPlayGameMode(std::string_view id) noexcept
 {
     return FindMode(id) != nullptr;
 }
-std::unique_ptr<IPlayGameMode> CreatePlayGameMode(std::string_view id, PlaySessionOptions options)
+std::unique_ptr<IPlayGameMode> TryCreatePlayGameMode(std::string_view id, PlaySessionOptions options)
 {
     if (const auto *mode = FindMode(id))
         return mode->create(std::move(options));
+    return nullptr;
+}
+std::unique_ptr<IPlayGameMode> CreatePlayGameMode(std::string_view id, PlaySessionOptions options)
+{
+    if (auto mode = TryCreatePlayGameMode(id, std::move(options)))
+        return mode;
     throw std::invalid_argument("Unsupported game mode: " + std::string(id));
 }
 
@@ -50,8 +56,10 @@ std::optional<std::size_t> CountPlayableNotes(
     const PatternDocument& pattern, const EffectDocument& effects, std::stop_token stop)
 {
     // A cancelled count is no count either; the caller that cancelled checks its own stop token.
-    if (ChartLoadStopped(stop) || !IsSupportedPlayGameMode(pattern.mode)) return std::nullopt;
-    const auto result = CreatePlayGameMode(pattern.mode)->CreateSession(pattern, effects, stop);
+    if (ChartLoadStopped(stop)) return std::nullopt;
+    const auto mode = TryCreatePlayGameMode(pattern.mode);
+    if (!mode) return std::nullopt;
+    const auto result = mode->CreateSession(pattern, effects, stop);
     return result.Succeeded()
         ? std::optional{result.session->PlayableNoteCount()} : std::nullopt;
 }

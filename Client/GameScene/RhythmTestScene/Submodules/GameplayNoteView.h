@@ -4,7 +4,6 @@
 #include "GameplayNoteVisibility.h"
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
-#include "Texts/TextCatalog.h"
 
 #include <filesystem>
 #include <map>
@@ -27,7 +26,7 @@ class GameplayNoteView final
     static void AppendImagePaths(const SkinSetSelection &skin, std::vector<std::filesystem::path> &paths);
 
     void Attach(PhantomCore::Visual2DCanvas &canvas, PhantomCore::Visual2DNode &laneRoot);
-    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, TextCatalog &texts, const PlaySession &session);
+    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, const PlaySession &session);
     // Lane width and judgement position in lane-local pixels. The lane root's
     // current height is the visible travel length.
     void SetLaneLayout(float laneWidth, float judgementLocalY);
@@ -48,6 +47,24 @@ class GameplayNoteView final
     {
         RhythmTime timing{};
         PhantomCore::Visual2DNode *node{};
+    };
+
+    // A skin image and its in-game size.
+    struct NoteSprite
+    {
+        PhantomCore::ImageHandle image{};
+        PhantomCore::Size size{};
+    };
+
+    // Every image a note visual uses, with the sizes it needs, resolved once in Initialize.
+    struct NoteArt
+    {
+        NoteSprite note, bigNote, balloon, dengDeng;
+        PhantomCore::ImageHandle noteOverlay{}, bigOverlay{};
+        NoteSprite body, tail, bigBody, bigTail;
+        PhantomCore::ImageHandle bodyOverlay{}, tailOverlay{}, bigBodyOverlay{}, bigTailOverlay{};
+        NoteSprite tick, buzzTick;
+        NoteSprite balloonProcessing, dengDengProcessing, counter;
     };
 
     struct NoteVisualLayers
@@ -77,6 +94,16 @@ class GameplayNoteView final
     };
 
     void CreateNoteVisual(const INote &note);
+    void ResolveNoteArt(const PhantomCore::ScreenVisual2DManager &visuals);
+    // Body and tail behind the head, in the normal or big long-note art, and the tick art they use.
+    void CreateLongNoteParts(NoteVisualLayers &layers, bool bigParts, bool buzz, PhantomCore::Color ambientColor);
+    // The head: tinted art with an untinted overlay, or upright balloon/DengDeng art without one.
+    void CreateHead(NoteVisualLayers &layers, const NoteSprite &head, bool customHead, bool big,
+                    PhantomCore::Color ambientColor);
+    // HUD-level processing art a balloon or DengDeng shows while it is hit.
+    void CreateFocusProcessing(NoteVisualLayers &layers, bool balloon, NoteId id);
+    // HUD-level remaining-hit badge.
+    void CreateHitCounter(NoteVisualLayers &layers, NoteId id);
     PhantomCore::ImageHandle NoteImage(std::wstring_view file);
     void UpdateTravelLayout();
     void UpdateMeasureLines(RhythmTime time, bool enabled);
@@ -99,14 +126,15 @@ class GameplayNoteView final
 
     const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
     PhantomCore::ScreenVisual2DManager *visuals_{};
-    TextCatalog *texts_{};
     PhantomCore::Visual2DCanvas *canvas_{};
     PhantomCore::Visual2DNode *laneRoot_{};
     PhantomCore::Visual2DNode *noteRoot_{};
+    // The session controller's; GameplayPresenter shuts this view down before the session ends.
     const PlaySession *session_{};
     std::unordered_map<NoteId, NoteVisualLayers> noteVisuals_;
     GameplayNoteVisibility visibility_;
     std::map<std::wstring, PhantomCore::ImageHandle, std::less<>> noteImages_;
+    NoteArt art_;
     std::vector<NoteId> presentedNoteIds_;
     std::uint64_t presentationGeneration_{};
     std::unordered_map<NoteId, RhythmTime> completionEffects_;

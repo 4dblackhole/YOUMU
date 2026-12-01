@@ -18,18 +18,29 @@ enum class SongFilterRow : std::size_t
 inline constexpr std::size_t SongFilterRangeCount = static_cast<std::size_t>(SongFilterRow::Tag);
 inline constexpr std::size_t SongFilterRowCount = SongFilterRangeCount + 1;
 
+// One range row: inclusive bounds, each of which may be absent.
+template <class T> struct SongFilterRange
+{
+    std::optional<T> minimum, maximum;
+
+    [[nodiscard]] bool HasBound() const noexcept { return minimum || maximum; }
+    [[nodiscard]] bool IsReversed() const noexcept { return minimum && maximum && *minimum > *maximum; }
+    [[nodiscard]] bool Contains(const T value) const noexcept
+    {
+        const bool aboveMinimum = !minimum || value >= *minimum;
+        return aboveMinimum && (!maximum || value <= *maximum);
+    }
+};
+
 // Every row has a switch. A row with a value filters until its switch is turned off; the values stay so the
 // switch can turn the row back on. Bounds are inclusive and every active row is ANDed for the same pattern.
 struct SongFilter
 {
-    std::string mode;
-    std::optional<std::size_t> minimumNotes, maximumNotes;
-    std::optional<double> minimumBpm, maximumBpm;
-    std::optional<double> minimumJudgeLevel, maximumJudgeLevel;
-    std::optional<double> minimumDifficulty, maximumDifficulty;
-    std::optional<double> minimumHp, maximumHp;
-    std::optional<double> minimumLength, maximumLength; // Chart length in seconds.
-    std::wstring tag;                                   // One tag; matches the song's or the pattern's tags.
+    std::optional<std::string> mode; // Empty matches every mode.
+    SongFilterRange<std::size_t> notes;
+    SongFilterRange<double> bpm, judgeLevel, difficulty, hp;
+    SongFilterRange<double> length; // Chart length in seconds.
+    std::wstring tag;               // One tag; matches the song's or the pattern's tags.
     std::array<bool, SongFilterRowCount> switchedOff{};
     [[nodiscard]] bool IsActive() const noexcept;
     [[nodiscard]] bool IsRowActive(SongFilterRow row) const noexcept;
@@ -41,7 +52,7 @@ enum class SongFilterError { None, Notes, Bpm, JudgeLevel, Difficulty, Hp, Lengt
 // Panel text: minimum/maximum pairs for the range rows in SongFilterRow order, then the tag.
 struct SongFilterDraft
 {
-    std::string mode;
+    std::optional<std::string> mode; // Empty for every mode.
     std::array<std::wstring, SongFilterRangeCount * 2> values;
     std::wstring tag;
     std::array<bool, SongFilterRowCount> switchedOff{};

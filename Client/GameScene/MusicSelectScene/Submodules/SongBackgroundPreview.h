@@ -2,6 +2,7 @@
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
 #include <filesystem>
+#include <optional>
 #include <vector>
 
 class SongBackgroundPreview final
@@ -50,10 +51,11 @@ class SongBackgroundPreview final
     std::vector<Shown> recent_; // Oldest first; the last one is on screen.
     PhantomCore::Size previewImageSize_{};
     PhantomCore::Point chartBackgroundOffset_{};
+    // Nodes of MusicSelectView's Canvas, which owns them; it calls Reset before releasing that Canvas.
     PhantomCore::Visual2DNode *chartBackground_{};
     PhantomCore::Visual2DNode *preview_{};
     PhantomCore::Visual2DNode *previewImage_{};
     PhantomCore::Visual2DRenderSystem *rendering_{};
-    bool pending_{}; // previewPath_ is being decoded.
-    PhantomCore::Size pendingViewport_{};
+    // The viewport to show previewPath_ in once it is decoded, or none when no decode is awaited.
+    std::optional<PhantomCore::Size> pendingViewport_;
 };

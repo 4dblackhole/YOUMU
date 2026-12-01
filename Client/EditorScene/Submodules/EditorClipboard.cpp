@@ -96,7 +96,7 @@ void EditorWorkspace::PasteTiming(const Clipboard &copied, MusicalPosition ancho
                       return inBlankRange || replaced.contains({event.position, event.type});
                   });
     timing.insert(timing.end(), added.begin(), added.end());
-    editor_->ReplaceTiming(std::move(timing));
+    ThrowIfRejected(editor_->ReplaceTiming(std::move(timing)));
     DocumentChanged();
 }
 
@@ -152,6 +152,6 @@ void EditorWorkspace::PasteEffects(const Clipboard &copied, MusicalPosition anch
                   });
     effects.commands.insert(effects.commands.end(), addedCommands.begin(), addedCommands.end());
     effects.hitSoundChanges.insert(effects.hitSoundChanges.end(), addedSounds.begin(), addedSounds.end());
-    editor_->ReplaceEffects(std::move(effects));
+    ThrowIfRejected(editor_->ReplaceEffects(std::move(effects)));
     DocumentChanged();
 }

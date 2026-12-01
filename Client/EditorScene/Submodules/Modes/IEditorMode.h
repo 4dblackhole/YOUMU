@@ -4,6 +4,7 @@
 #include "IEditorAudioSource.h"
 #include "IEditorContext.h"
 #include "../EditorLayout.h"
+#include "../EditorPatternCreation.h"
 #include "PhantomCore.h"
 #include "Texts/TextCatalog.h"
 #include <functional>
@@ -33,6 +34,9 @@ struct EditorModeAreas
 
 // Drawing primitives supplied by the common view. A mode owns its layout,
 // tool palette and hit testing; it never retains this per-build drawing target.
+// Button, TextField and Region callbacks outlive the call: a click runs after the build, and a field's
+// commit stays until the next build. They may capture the mode, the context (the workspace) and the
+// TextCatalog, which all outlive the view; never a value local to the build.
 class IEditorModeCanvas
 {
   public:
@@ -53,9 +57,11 @@ class IEditorModeCanvas
         Image(r, image, tint);
     }
     virtual void Button(PhantomCore::Rect, std::wstring, std::function<void()>, bool selected = false) = 0;
-    // A labelled single-line field; `commit` receives the typed text (UTF-8) and may throw to reject it.
-    virtual void TextField(PhantomCore::Rect r, std::wstring label, std::wstring text,
-                           std::function<void(const std::string &)> commit, bool number = false)
+    // A labelled single-line field; `commit` receives the typed text (UTF-8) and returns why it rejects it,
+    // or nothing when it takes it. The view shows a rejection in the status line and keeps the text.
+    using FieldCommit = std::function<std::optional<std::string>(const std::string &)>;
+    virtual void TextField(PhantomCore::Rect r, std::wstring label, std::wstring text, FieldCommit commit,
+                           bool number = false)
     {
         // Without inline editors the caption sits above and the value reads as a button.
         static_cast<void>(number);
@@ -83,12 +89,13 @@ class IEditorMode : public IEditorAudioSource
     virtual std::unique_ptr<IEditorDocument> OpenDocument(
         const GameplayLaunchRequest &) const = 0;
     // New difficulty: an unsaved draft for the request's song, then Create writes its files and
-    // returns the request that opens them. Modes without creation reject both.
+    // returns the request that opens them, or why it wrote nothing. Modes without creation reject both.
     virtual std::unique_ptr<IEditorDocument> NewDocument(const GameplayLaunchRequest &) const
     {
         throw std::logic_error("This editor mode cannot create a difficulty.");
     }
-    virtual GameplayLaunchRequest CreateDocument(const IEditorDocument &, const GameplayLaunchRequest &) const
+    virtual std::variant<GameplayLaunchRequest, CreationFailure> CreateDocument(const IEditorDocument &,
+                                                                                const GameplayLaunchRequest &) const
     {
         throw std::logic_error("This editor mode cannot create a difficulty.");
     }

@@ -29,14 +29,15 @@ bool IsReservedGameControlKey(PhysicalKey key) noexcept
     }
 }
 
-ModeInputLayout ResolveInputLayout(ModeInputLayout layout, const InputKeyOverrides &overrides)
+std::variant<ModeInputLayout, std::string> ResolveInputLayout(ModeInputLayout layout,
+                                                              const InputKeyOverrides &overrides)
 {
     for (const auto &[id, keys] : overrides)
     {
         auto found = std::ranges::find(layout.bindings, id, &ModeInputBinding::id);
         if (found == layout.bindings.end() ||
             !HasValidKeyCount(found->keys.size(), keys.size(), layout.allowUnassignedKeys))
-            throw std::invalid_argument("Unknown input binding or incorrect key count: " + id);
+            return "Unknown input binding or incorrect key count: " + id;
         const auto slots = found->keys.size();
         found->keys = keys;
         found->keys.resize(slots, 0);
@@ -45,18 +46,18 @@ ModeInputLayout ResolveInputLayout(ModeInputLayout layout, const InputKeyOverrid
     for (const auto &binding : layout.bindings)
     {
         if (binding.keys.empty())
-            throw std::invalid_argument("An input binding needs at least one key slot.");
+            return "An input binding needs at least one key slot.";
         if (binding.keys.front() == 0 && !layout.allowUnassignedKeys)
-            throw std::invalid_argument("The primary key cannot be empty.");
+            return "The primary key cannot be empty.";
         for (const auto key : binding.keys)
         {
             if (key == 0 && layout.allowUnassignedKeys) continue;
             // Preserve the pause control and the global performance-display shortcut. The Client keeps its
             // configurable restart key apart from every play key itself.
             if (IsReservedGameControlKey(key))
-                throw std::invalid_argument("This key is reserved for game controls.");
+                return "This key is reserved for game controls.";
             if (!used.insert(key).second)
-                throw std::invalid_argument("Each input in a mode must use a different key.");
+                return "Each input in a mode must use a different key.";
         }
     }
     return layout;

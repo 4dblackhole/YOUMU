@@ -41,14 +41,15 @@ namespace tests
         std::string error;
         Require(store.Load(error) && !std::filesystem::exists(directory), "A missing folder loads as empty without creating it.");
         auto values = store.Values();
-        const auto first = values.Create(L" 練習 한글 \"A\" ");
-        const auto second = values.Create(L"Favorites 🎵");
-        bool rejected = false;
-        try { static_cast<void>(values.Create(L"FAVORITES 🎵")); } catch (const std::invalid_argument &) { rejected = true; }
-        Require(rejected, "Two collections cannot share a name, whatever the letter case.");
-        values.SetMembership(first, hash, true, {L"Angel Dream", L"Takahashi", L"Oni"});
-        values.SetMembership(second, hash, true);
-        values.SetMembership(second, other, true);
+        // A refused name yields why instead of the id.
+        const auto created = [](std::variant<std::uint64_t, std::string> result) { return std::get<std::uint64_t>(result); };
+        const auto first = created(values.Create(L" 練習 한글 \"A\" "));
+        const auto second = created(values.Create(L"Favorites 🎵"));
+        Require(std::holds_alternative<std::string>(values.Create(L"FAVORITES 🎵")),
+                "Two collections cannot share a name, whatever the letter case.");
+        static_cast<void>(values.SetMembership(first, hash, true, {L"Angel Dream", L"Takahashi", L"Oni"}));
+        static_cast<void>(values.SetMembership(second, hash, true));
+        static_cast<void>(values.SetMembership(second, other, true));
         Require(store.Save(values, error), "Save Unicode collections.");
         Require(JsonFiles(directory) == std::vector<std::wstring>{L"Favorites 🎵.json", L"練習 한글 _A_.json"},
                 "Each collection is its own file named after it; quotation marks become '_'.");
@@ -66,13 +67,13 @@ namespace tests
         Require(reload.Values().FindName(L"favorites 🎵")->charts.size() == 2, "A chart can be in several collections.");
 
         values = store.Values();
-        values.Rename(first, L"Renamed");
+        static_cast<void>(values.Rename(first, L"Renamed"));
         Require(store.Save(values, error) && JsonFiles(directory) == std::vector<std::wstring>{L"Favorites 🎵.json", L"Renamed.json"},
                 "Renaming writes the new file and removes the old one.");
-        values.Rename(first, L"RENAMED");
+        static_cast<void>(values.Rename(first, L"RENAMED"));
         Require(store.Save(values, error) && JsonFiles(directory).size() == 2, "A change of letter case keeps one file.");
         values.Remove(first);
-        Require(values.Create(L"New") > second && store.Save(values, error), "Deletion keeps other collections and never reuses ids.");
+        Require(created(values.Create(L"New")) > second && store.Save(values, error), "Deletion keeps other collections and never reuses ids.");
         Require(JsonFiles(directory) == std::vector<std::wstring>{L"Favorites 🎵.json", L"New.json"} &&
                 Read(pattern) == "chart bytes must remain untouched", "Deleting removes the file; charts are never rewritten.");
 
@@ -81,7 +82,7 @@ namespace tests
         values.nextId = 0;
         Require(!store.Save(values, error) && Read(directory / L"Favorites 🎵.json") == valid, "An invalid candidate writes nothing.");
         values = store.Values();
-        values.SetMembership(second, other, false);
+        static_cast<void>(values.SetMembership(second, other, false));
         HANDLE lock = CreateFileW((directory / L"Favorites 🎵.json").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                                   FILE_ATTRIBUTE_NORMAL, nullptr);
         Require(lock != INVALID_HANDLE_VALUE, "Lock a collection file for the write-failure regression.");
@@ -205,10 +206,11 @@ namespace tests
         other.patterns[0].chartHash = ChartBytesHash("other");
         state.catalog_.songs = {song, other, empty};
         SongFavoritesValues values;
-        const auto first = values.Create(L"Practice"), second = values.Create(L"Empty");
-        values.SetMembership(first, song.patterns[0].chartHash, true);
-        values.SetMembership(first, song.patterns[2].chartHash, true);
-        values.SetMembership(first, other.patterns[0].chartHash, true);
+        const auto first = std::get<std::uint64_t>(values.Create(L"Practice"));
+        const auto second = std::get<std::uint64_t>(values.Create(L"Empty"));
+        static_cast<void>(values.SetMembership(first, *song.patterns[0].chartHash, true));
+        static_cast<void>(values.SetMembership(first, *song.patterns[2].chartHash, true));
+        static_cast<void>(values.SetMembership(first, *other.patterns[0].chartHash, true));
         std::string error;
         Require(state.favorites_.Save(values, error), "Seed favorite selection.");
         state.favoriteFolder_ = first;
@@ -219,7 +221,7 @@ namespace tests
         Require(state.selectedPatternIndex_ == 2, "Folder navigation skips hidden original indices.");
         state.SelectPattern(1);
         Require(state.selectedPatternIndex_ == 2, "Nonmember patterns cannot be selected.");
-        state.filter_.minimumNotes = 150;
+        state.filter_.notes.minimum = 150;
         state.searchText_ = L"angel dream";
         state.RebuildVisibleSongs();
         Require(state.visibleSongIndices_ == std::vector<std::size_t>{0} &&

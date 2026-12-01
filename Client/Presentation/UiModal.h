@@ -51,6 +51,7 @@ class UiModal final
     void LayoutFooter(float panelHeight);
     void LayoutPrimary(float right, float top);
     PhantomCore::Visual2DCanvas *canvas_{};
+    // Nodes of the host's Canvas, which owns them; the host calls Forget before it releases the Canvas.
     PhantomCore::Visual2DNode *overlay_{}, *panel_{}, *band_{}, *sparkle_{}, *title_{}, *close_{}, *body_{};
     PhantomCore::Visual2DNode *status_{}, *statusBar_{}, *statusIcon_{}, *statusText_{}, *rule_{};
     PhantomCore::Visual2DNode *reset_{}, *resetIcon_{}, *resetText_{}, *cancel_{}, *primary_{}, *primaryText_{};

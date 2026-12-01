@@ -271,16 +271,7 @@ namespace tests
         for (const auto invalid : {"JudgeLevel >= 60; DELETE FROM Plays", "FakeOption = 1", "Random > true",
                                    "Random = 2", "JudgeLevel = nan", "(Random=true", "RandomSeed > 1"})
         {
-            bool rejected{};
-            try
-            {
-                PlayRecordStore::ValidateQuery(invalid);
-            }
-            catch (const std::invalid_argument &)
-            {
-                rejected = true;
-            }
-            Require(rejected, "Invalid query is rejected before execution.");
+            Require(PlayRecordStore::ValidateQuery(invalid).has_value(), "Invalid query is rejected before execution.");
         }
         Require(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10).size() == 2,
                 "Invalid queries never mutate stored records.");

@@ -19,7 +19,7 @@ namespace
 void EditorView::ShowAlert(AlertContent content, AlertPurpose purpose)
 {
     // A drag or typing in progress ends; the editor behind the alert takes no input.
-    if (auto rejected = fields_.BlurAll())
+    if (auto rejected = fields_.BlurAll(ActionContext()))
         state_.SetStatus(*rejected);
     sliderInput_.Reset(*canvas.Get());
     alertPurpose_ = purpose;
@@ -98,7 +98,7 @@ bool EditorView::SaveDocument()
     catch (const std::exception &error)
     {
         const auto path = state_.Document().SourcePath();
-        std::string detail = path.empty() ? std::string{} : Utf8(path.wstring()) + "\n";
+        const std::string detail = path.empty() ? std::string{} : Utf8(path.wstring()) + "\n";
         ShowFailure(AlertKind::Error, creating ? "Editor.createFailedTitle" : "Editor.saveFailedTitle",
                     creating ? "MusicSelect.createDifficultyError" : "Editor.saveFailedMessage", detail + error.what());
     }

@@ -34,7 +34,8 @@ class TaikoEditorNoteInspector final
     void PositionFields(IEditorModeCanvas &, IEditorContext &, const TextCatalog &, float y,
                         std::wstring_view label, std::string &measure, std::string &beat);
     std::optional<EditorNoteSelection> selected_;
-    std::uint64_t revision_{};
+    // The document revision the selection was last read at; none makes the next Refresh read it again.
+    std::optional<std::uint64_t> revision_;
     Draft draft_;
     bool draftChanged_{};
 };

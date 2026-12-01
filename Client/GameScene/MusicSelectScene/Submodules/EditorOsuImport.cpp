@@ -15,7 +15,9 @@
 #include <stdexcept>
 #include <stop_token>
 #include <system_error>
+#include <variant>
 #include <vector>
+#include <wrl/client.h>
 
 namespace
 {
@@ -113,22 +115,14 @@ namespace
         Kind kind{Kind::Exited};
         DWORD code{};
     };
-    // A Job object that kills its processes when its last handle closes, so a converter never outlives this run
+    // Makes a Job object kill its processes when its last handle closes, so a converter never outlives this run
     // (or the game, if the game ends first).
-    HANDLE CreateKillOnCloseJob()
+    void KillOnClose(const Handle &job)
     {
-        const HANDLE job = CreateJobObjectW(nullptr, nullptr);
-        if (!job)
-            throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits)))
-        {
-            const auto error = GetLastError();
-            CloseHandle(job);
-            throw std::system_error(static_cast<int>(error), std::system_category());
-        }
-        return job;
+        if (!SetInformationJobObject(job.Get(), JobObjectExtendedLimitInformation, &limits, sizeof(limits)))
+            throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
     }
     // Waits for the converter in short slices, so Cancel and the time limit act within one slice.
     RunEnd WaitForConverter(const HANDLE process, const HANDLE job, const std::stop_token stop)
@@ -157,11 +151,11 @@ namespace
     RunEnd Run(const fs::path &exe, std::wstring command, const fs::path &directory, const std::stop_token stop)
     {
         SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
-        Handle output(CreateFileW((directory / L"stdout").c_str(), GENERIC_WRITE, FILE_SHARE_READ, &security,
+        const Handle output(CreateFileW((directory / L"stdout").c_str(), GENERIC_WRITE, FILE_SHARE_READ, &security,
                                   CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
-        Handle errors(CreateFileW((directory / L"stderr").c_str(), GENERIC_WRITE, FILE_SHARE_READ, &security,
+        const Handle errors(CreateFileW((directory / L"stderr").c_str(), GENERIC_WRITE, FILE_SHARE_READ, &security,
                                   CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
-        Handle input(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &security, OPEN_EXISTING, 0,
+        const Handle input(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &security, OPEN_EXISTING, 0,
                                  nullptr));
         SIZE_T size{};
         InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
@@ -184,14 +178,15 @@ namespace
         startup.StartupInfo.hStdError = errors.Get();
         startup.StartupInfo.hStdInput = input.Get();
         startup.lpAttributeList = attributes;
-        Handle job(CreateKillOnCloseJob());
+        const Handle job(CreateJobObjectW(nullptr, nullptr));
+        KillOnClose(job);
         PROCESS_INFORMATION process{};
         // Suspended until it is in the Job object, so not even its first instruction runs outside it.
         if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, TRUE,
                             CREATE_NO_WINDOW | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr,
                             &startup.StartupInfo, &process))
             throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
-        Handle processHandle(process.hProcess), threadHandle(process.hThread);
+        const Handle processHandle(process.hProcess), threadHandle(process.hThread);
         if (!AssignProcessToJobObject(job.Get(), processHandle.Get()))
         {
             const auto error = GetLastError();
@@ -238,14 +233,6 @@ namespace
       private:
         bool initialized_;
     };
-    template <typename Interface> struct ComRelease
-    {
-        void operator()(Interface *pointer) const noexcept
-        {
-            pointer->Release();
-        }
-    };
-    template <typename Interface> using ComPointer = std::unique_ptr<Interface, ComRelease<Interface>>;
     void RequireDialog(const HRESULT result)
     {
         if (FAILED(result))
@@ -253,7 +240,7 @@ namespace
     }
 } // namespace
 
-// Shared by the object and its worker. The worker fills `charts` and the object reads it only
+// Owned by the object and borrowed by its worker. The worker fills `charts` and the object reads it only
 // after that worker's future is ready, so no lock is needed.
 struct EditorOsuImport::Session
 {
@@ -312,14 +299,23 @@ namespace
                     row.problem = "Converter failed (exit " + std::to_string(code) + ").";
                 return row;
             }
-            auto chart = ValidateConvertedOsuResult(ReadCapture(work / L"stdout"), output);
+            auto validated = ValidateConvertedOsuResult(ReadCapture(work / L"stdout"), output);
+            if (auto *problem = std::get_if<std::string>(&validated))
+            {
+                row.problem = std::move(*problem);
+                return row;
+            }
+            auto chart = std::get<ConvertedOsuChart>(std::move(validated));
             chart.sourceFolder = map.parent_path();
             row.name = chart.pattern.name;
             row.maker = chart.pattern.makers.empty() ? std::string{} : chart.pattern.makers.front();
             const auto plan = PlanOsuPlacement(session.songsRoot, chart);
-            row.problem = plan.problem;
-            if (plan.problem.empty())
-                row.state = plan.chartExists ? Difficulty::State::AlreadyImported : Difficulty::State::Ready;
+            if (const auto *problem = std::get_if<std::string>(&plan))
+                row.problem = *problem;
+            else if (std::get<OsuPlacement>(plan).chartExists)
+                row.state = Difficulty::State::AlreadyImported;
+            else
+                row.state = Difficulty::State::Ready;
             session.labels.back() = row.name;
             session.charts.back() = std::move(chart);
         }
@@ -380,15 +376,22 @@ namespace
                 result.cancelled = true;
                 break;
             }
+            const auto fail = [&](const std::string_view problem) {
+                result.success = false;
+                result.message += label + ": " + std::string(problem) + "\n";
+            };
+            // A refusal comes back as the result; a file system or write failure is thrown.
             try
             {
-                (void)PlaceConvertedOsuChart(session.songsRoot, session.charts.at(index));
-                result.changed = true;
+                const auto placed = PlaceConvertedOsuChart(session.songsRoot, session.charts.at(index));
+                if (const auto *problem = std::get_if<std::string>(&placed))
+                    fail(*problem);
+                else
+                    result.changed = true;
             }
             catch (const std::exception &error)
             {
-                result.success = false;
-                result.message += label + ": " + error.what() + "\n";
+                fail(error.what());
             }
         }
         if (result.cancelled)
@@ -402,9 +405,8 @@ namespace
 std::optional<std::filesystem::path> SelectOsuFolder(const TextCatalog &texts)
 {
     const ComApartment apartment;
-    IFileOpenDialog *created{};
-    RequireDialog(CoCreateInstance(__uuidof(FileOpenDialog), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&created)));
-    const ComPointer<IFileOpenDialog> dialog(created);
+    Microsoft::WRL::ComPtr<IFileOpenDialog> dialog;
+    RequireDialog(CoCreateInstance(__uuidof(FileOpenDialog), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)));
     DWORD options{};
     RequireDialog(dialog->GetOptions(&options));
     RequireDialog(dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST |
@@ -414,14 +416,12 @@ std::optional<std::filesystem::path> SelectOsuFolder(const TextCatalog &texts)
     if (shown == HRESULT_FROM_WIN32(ERROR_CANCELLED))
         return {};
     RequireDialog(shown);
-    IShellItem *chosen{};
-    RequireDialog(dialog->GetResult(&chosen));
-    const ComPointer<IShellItem> item(chosen);
-    PWSTR text{};
-    RequireDialog(item->GetDisplayName(SIGDN_FILESYSPATH, &text));
-    const fs::path folder(text);
-    CoTaskMemFree(text);
-    return folder;
+    Microsoft::WRL::ComPtr<IShellItem> item;
+    RequireDialog(dialog->GetResult(&item));
+    PWSTR raw{};
+    RequireDialog(item->GetDisplayName(SIGDN_FILESYSPATH, &raw));
+    const std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> text(raw, &CoTaskMemFree);
+    return fs::path(text.get());
 }
 
 EditorOsuImport::EditorOsuImport() = default;
@@ -448,11 +448,11 @@ void EditorOsuImport::StartScan(std::filesystem::path folder, std::filesystem::p
 {
     if (Busy())
         throw std::logic_error("An osu! import is already running.");
-    session_ = std::make_shared<Session>();
+    session_ = std::make_unique<Session>();
     session_->songsRoot = std::move(songsRoot);
     session_->Report(0, 0, {});
     scan_ = std::async(std::launch::async,
-                       [session = session_, folder = std::move(folder)] { return Scan(*session, folder); });
+                       [&session = *session_, folder = std::move(folder)] { return Scan(session, folder); });
 }
 std::optional<OsuImportScan> EditorOsuImport::PollScan()
 {
@@ -473,7 +473,7 @@ void EditorOsuImport::StartPlacement(std::vector<std::size_t> chosen)
         throw std::logic_error("An osu! import can place difficulties only after its scan finished.");
     session_->Report(0, chosen.size(), {});
     placement_ = std::async(std::launch::async,
-                            [session = session_, chosen = std::move(chosen)] { return Place(*session, chosen); });
+                            [&session = *session_, chosen = std::move(chosen)] { return Place(session, chosen); });
 }
 std::optional<EditorOsuImportResult> EditorOsuImport::PollPlacement()
 {

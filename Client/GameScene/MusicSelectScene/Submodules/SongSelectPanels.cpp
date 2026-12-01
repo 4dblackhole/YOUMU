@@ -20,20 +20,17 @@ namespace
         const MusicSelectTextSet &text)
     {
         using Kind = SongSelectionState::LaunchErrorKind;
-        if (selection.launchErrorKind_ == Kind::None)
+        if (!selection.launchError_)
         {
             return {};
         }
 
-        const std::wstring_view prefix =
-            selection.launchErrorKind_ == Kind::Catalog        ? text.catalogErrorPrefix
-            : selection.launchErrorKind_ == Kind::UnsupportedMode
-                ? text.unsupportedModePrefix
-                : text.patternErrorPrefix;
+        const auto &error = *selection.launchError_;
+        const std::wstring_view prefix = error.kind == Kind::Catalog           ? text.catalogErrorPrefix
+                                         : error.kind == Kind::UnsupportedMode ? text.unsupportedModePrefix
+                                                                               : text.patternErrorPrefix;
         const std::wstring detail =
-            selection.launchErrorDetail_.empty()
-                ? std::wstring(text.unknownChartError)
-                : DecodeDisplayText(selection.launchErrorDetail_);
+            error.detail.empty() ? std::wstring(text.unknownChartError) : DecodeDisplayText(error.detail);
         return std::wstring(prefix) + detail;
     }
 
@@ -342,52 +339,76 @@ void MusicSelectView::RefreshSelectionPresentation()
         return;
     }
 
-    const auto &text = MusicSelect(texts_);
-    const std::wstring launchError = LaunchErrorText(selection_, text);
+    PresentLaunchError();
+    selection_.ClampSelection();
+    if (selection_.visibleSongIndices_.empty())
+    {
+        artwork_.SetImage({}, board_->NodeSize());
+        ClearSongPresentation();
+        ClearPatternPresentation();
+        return;
+    }
+
+    const auto &song =
+        selection_.catalog_.songs[selection_.visibleSongIndices_[selection_.focusedSongPosition_]];
+    PresentSong(song);
+    if (song.patterns.empty())
+    {
+        artwork_.SetImage({}, board_->NodeSize());
+        ClearPatternPresentation();
+        return;
+    }
+
+    const auto &selected = song.patterns[selection_.selectedPatternIndex_];
+    PresentPattern(selected);
+    PresentStats(selected);
+    UpdateSongInformationLayout();
+}
+
+void MusicSelectView::PresentLaunchError()
+{
+    const std::wstring launchError = LaunchErrorText(selection_, MusicSelect(texts_));
     if (goError_ && goErrorLabel_)
     {
         goError_->SetVisible(!launchError.empty());
         SetCaption(*goErrorLabel_, launchError);
     }
-    // Empties the chart-dependent half of the details; the song half stays as set by the caller.
-    const auto clearPattern = [this]
-    {
-        difficultyBlock_->SetVisible(false);
-        SetCaption(*selectedPatternLabel_, L"");
-        SetCaption(*selectedCreatorLabel_, L"");
-        tooltip_.Set(*selectedCreatorLabel_, {});
-        creatorIcon_->SetVisible(false);
-        for (auto *value : statValues_)
-            if (value)
-                RequireComponent<TextVisualComponent>(*value).SetText(L"");
-        for (auto *bpm : {statCaptions_[0], statValues_[0]})
-            if (bpm)
-                tooltip_.Set(*bpm, {});
-        for (auto *caption : statCaptions_)
-            if (caption)
-                caption->SetVisible(false);
-        for (auto *rule : statRules_)
-            if (rule)
-                rule->SetVisible(false);
-        if (goButton_)
-            goButton_->SetEnabled(false);
-    };
-    if (selection_.visibleSongIndices_.empty())
-    {
-        artwork_.SetImage({}, board_->NodeSize());
-        SetCaption(*selectedSongLabel_, L"");
-        SetCaption(*selectedArtistLabel_, L"");
-        tooltip_.Set(*selectedSongLabel_, {});
-        tooltip_.Set(*selectedArtistLabel_, {});
-        artistIcon_->SetVisible(false);
-        clearPattern();
-        return;
-    }
+}
 
-    selection_.focusedSongPosition_ =
-        std::min(selection_.focusedSongPosition_, selection_.visibleSongIndices_.size() - 1);
-    const auto &song =
-        selection_.catalog_.songs[selection_.visibleSongIndices_[selection_.focusedSongPosition_]];
+void MusicSelectView::ClearSongPresentation()
+{
+    SetCaption(*selectedSongLabel_, L"");
+    SetCaption(*selectedArtistLabel_, L"");
+    tooltip_.Set(*selectedSongLabel_, {});
+    tooltip_.Set(*selectedArtistLabel_, {});
+    artistIcon_->SetVisible(false);
+}
+
+void MusicSelectView::ClearPatternPresentation()
+{
+    difficultyBlock_->SetVisible(false);
+    SetCaption(*selectedPatternLabel_, L"");
+    SetCaption(*selectedCreatorLabel_, L"");
+    tooltip_.Set(*selectedCreatorLabel_, {});
+    creatorIcon_->SetVisible(false);
+    for (auto *value : statValues_)
+        if (value)
+            RequireComponent<TextVisualComponent>(*value).SetText(L"");
+    for (auto *bpm : {statCaptions_[0], statValues_[0]})
+        if (bpm)
+            tooltip_.Set(*bpm, {});
+    for (auto *caption : statCaptions_)
+        if (caption)
+            caption->SetVisible(false);
+    for (auto *rule : statRules_)
+        if (rule)
+            rule->SetVisible(false);
+    if (goButton_)
+        goButton_->SetEnabled(false);
+}
+
+void MusicSelectView::PresentSong(const SongCatalogEntry &song)
+{
     // One notation is shown; the tooltips list every notation and search covers them all.
     const auto notation = selection_.notation_;
     SetCaption(*selectedSongLabel_, SongTitle(song, notation));
@@ -396,16 +417,11 @@ void MusicSelectView::RefreshSelectionPresentation()
     artistIcon_->SetVisible(!artist.empty());
     tooltip_.Set(*selectedSongLabel_, {AllNames(song.music.names, song.music.romanizedName)});
     tooltip_.Set(*selectedArtistLabel_, {AllNames(song.music.artists, song.music.romanizedArtist)});
-    if (song.patterns.empty())
-    {
-        artwork_.SetImage({}, board_->NodeSize());
-        clearPattern();
-        return;
-    }
+}
 
-    selection_.selectedPatternIndex_ =
-        std::min(selection_.selectedPatternIndex_, song.patterns.size() - 1);
-    const auto &selected = song.patterns[selection_.selectedPatternIndex_];
+void MusicSelectView::PresentPattern(const SongCatalogPattern &selected)
+{
+    const auto notation = selection_.notation_;
     artwork_.SetImage(SongLayout::BackgroundPathOfPattern(selected.patternPath, selected.pattern.backgroundFile),
                       board_->NodeSize(), selected.pattern.backgroundOffsetX,
                       selected.pattern.backgroundOffsetY);
@@ -419,7 +435,10 @@ void MusicSelectView::RefreshSelectionPresentation()
     creatorIcon_->SetVisible(!creator.empty());
     if (goButton_)
         goButton_->SetEnabled(true);
+}
 
+void MusicSelectView::PresentStats(const SongCatalogPattern &selected)
+{
     // The cell shows the YMP Base BPM, the speed Accelerate BPM and BPM scroll speed divide by; the
     // range of the valid timing sections (one value without BPM changes) is its tooltip.
     const bool knownBase = std::isfinite(selected.pattern.baseBpm) && selected.pattern.baseBpm > 0;
@@ -455,5 +474,4 @@ void MusicSelectView::RefreshSelectionPresentation()
     for (auto *rule : statRules_)
         if (rule)
             rule->SetVisible(true);
-    UpdateSongInformationLayout();
 }
