@@ -362,7 +362,7 @@ void SongListView::RefreshPatternSelection()
 
 SongListView::ActionResult SongListView::ProcessAction(const Action &action) const
 {
-    if (action.type != ActionType::Clicked)
+    if (action.Type() != ActionType::Clicked)
         return {};
     for (const auto &card : cards_)
     {

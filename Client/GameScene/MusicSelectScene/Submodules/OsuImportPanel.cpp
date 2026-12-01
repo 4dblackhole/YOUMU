@@ -294,7 +294,7 @@ void OsuImportPanel::Answer(const bool import)
 }
 bool OsuImportPanel::ProcessAction(const Action &action)
 {
-    if (!IsVisible() || action.type != ActionType::Clicked) return false;
+    if (!IsVisible() || action.Type() != ActionType::Clicked) return false;
     if (progress_)
     {
         if (action.source == cancel_->Id()) cancelRequested_ = true;

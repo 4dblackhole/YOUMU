@@ -169,21 +169,21 @@ float UiScrollbar::DragOffset(const Point canvasPointer)
 void UiScrollbar::OnPointer(const PointerEvent &event)
 {
     // Hosts that call Track: a press starts the drag, and Track follows it every frame.
-    if (rail_ != nullptr && event.type == PointerEventType::Press && event.button == PointerButton::Left)
+    if (rail_ != nullptr && event.Type() == PointerEventType::Press && event.Button() == PointerButton::Left)
         BeginDrag(event.canvasPosition);
 }
 
 UiScrollbar::PointerResult UiScrollbar::Follow(const PointerEvent &event)
 {
     PointerResult result;
-    if (event.type == PointerEventType::Press && event.button == PointerButton::Left)
+    if (event.Type() == PointerEventType::Press && event.Button() == PointerButton::Left)
         BeginDrag(event.canvasPosition);
     // The router keeps sending moves to the pressed strip until release.
-    if (event.type == PointerEventType::Release)
+    if (event.Type() == PointerEventType::Release)
         dragging_ = false;
-    if (event.type == PointerEventType::Wheel)
-        result.wheel = event.wheelDelta;
-    const bool moved = event.type == PointerEventType::Press || event.type == PointerEventType::Move;
+    if (const auto delta = event.WheelDelta())
+        result.wheel = *delta;
+    const bool moved = event.Type() == PointerEventType::Press || event.Type() == PointerEventType::Move;
     if (dragging_ && moved)
         result.offset = DragOffset(event.canvasPosition);
     return result;
