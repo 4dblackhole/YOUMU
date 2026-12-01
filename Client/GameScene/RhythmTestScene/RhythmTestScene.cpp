@@ -18,7 +18,9 @@
 #include "Gauge/HpGaugeKind.h"
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <format>
+#include <span>
 #include <stdexcept>
 #include <variant>
 
@@ -44,6 +46,12 @@ namespace
         if (request.songsRoot.empty())
             request.songsRoot = assets.UserSongsRoot();
         return request;
+    }
+
+    // The chart BG as the one-image list the image preparation takes, borrowed from the launch without a copy.
+    std::span<const std::filesystem::path> BackgroundPathList(const GameplayLaunchRequest &launch) noexcept
+    {
+        return {&launch.backgroundPath, 1};
     }
 
     constexpr float LoadingBarWidth = 420.0F;
@@ -140,8 +148,7 @@ void RhythmTestScene::PrepareLoadingBackground()
 {
     if (loadingBackgroundReady_ || launch_.backgroundPath.empty() || !services_) return;
     std::string error;
-    const std::array paths{launch_.backgroundPath};
-    const bool ready = services_->visual2DRendering.PrepareImages(paths, error);
+    const bool ready = services_->visual2DRendering.PrepareImages(BackgroundPathList(launch_), error);
     if (!error.empty()) { loadingBackgroundReady_ = true; return; }
     if (!ready) return;
     try
@@ -235,10 +242,7 @@ void RhythmTestScene::ReleasePreparedImages() noexcept
     {
         view_->ReleasePreparedImages(services_->visual2DRendering);
         if (!launch_.backgroundPath.empty())
-        {
-            const std::array background{launch_.backgroundPath};
-            services_->visual2DRendering.ReleasePreparedImages(background);
-        }
+            services_->visual2DRendering.ReleasePreparedImages(BackgroundPathList(launch_));
     }
     catch (const std::exception &)
     {
