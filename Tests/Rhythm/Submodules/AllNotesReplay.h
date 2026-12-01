@@ -17,24 +17,24 @@ namespace tests
       public:
         explicit AllNotesReplay(const PlaySession &session, bool requireAllKinds = true)
         {
-            const auto &notes = session.Gear().Lanes().front()->Notes();
+            const auto &notes = session.Gear().Lanes().front().Notes();
             expectedNoteCount_ = notes.size();
             if (requireAllKinds) Require(notes.size() == 19, "All-notes chart must contain 19 logical notes.");
             std::set<NoteVisualKind> kinds;
             for (const auto &note : notes)
             {
-                const auto &view = *session.FindNotePresentation(note->Id());
+                const auto &view = *session.FindNotePresentation(note.Id());
                 kinds.insert(view.visualKind);
                 const PhysicalKey key = view.visualKind == NoteVisualKind::Kat ||
                                                         view.visualKind == NoteVisualKind::BigKat ||
                                                         view.visualKind == NoteVisualKind::KatBuzz
                                                     ? PhysicalKey{'D'}
                                                     : PhysicalKey{'C'};
-                const auto &target = note->Accuracy().target;
+                const auto &target = note.Accuracy().target;
                 if (target.kind == NoteAccuracyKind::Hold)
                 {
                     const bool dense = view.tickTimes.size() > RegularBuzzBodyTicks;
-                    const auto press = note->Timing() + RhythmDuration{dense ? 50'000 : 0};
+                    const auto press = note.Timing() + RhythmDuration{dense ? 50'000 : 0};
                     inputs_.push_back({press, key, InputEdge::Pressed});
                     inputs_.push_back({view.endTime + RhythmDuration{1}, key, InputEdge::Released});
                 }
@@ -49,18 +49,18 @@ namespace tests
                     {
                         const auto action =
                             view.visualKind == NoteVisualKind::DengDeng && hit % 2 != 0 ? 'D' : 'C';
-                        AddTap(note->Timing() + RhythmDuration{static_cast<long long>(hit) * 80'000}, action);
+                        AddTap(note.Timing() + RhythmDuration{static_cast<long long>(hit) * 80'000}, action);
                     }
                 }
                 else
                 {
-                    AddTap(note->Timing(), key);
+                    AddTap(note.Timing(), key);
                     if (target.hits == 2)
-                        AddTap(note->Timing(), view.visualKind == NoteVisualKind::Purple ? 'D'
+                        AddTap(note.Timing(), view.visualKind == NoteVisualKind::Purple ? 'D'
                                                : key == 'C'                                    ? 'M'
                                                                                                : 'K');
                 }
-                end_ = std::max(end_, view.hasEndTime ? view.endTime : note->Timing());
+                end_ = std::max(end_, view.hasEndTime ? view.endTime : note.Timing());
             }
             // TickRoll uses the same skin appearance as Roll (also for BigRoll).
             if (requireAllKinds) Require(kinds.size() == 11, "Chart must exercise every Taiko visual kind.");
@@ -96,23 +96,23 @@ namespace tests
         {
             Require(session.FinalizedNoteCount() == expectedNoteCount_ && log_.finalizedAccuracies.size() == expectedNoteCount_,
                     "Every logical note must finalize exactly once.");
-            for (const auto &note : session.Gear().Lanes().front()->Notes())
+            for (const auto &note : session.Gear().Lanes().front().Notes())
             {
-                Require(note->State() == NoteState::Completed,
+                Require(note.State() == NoteState::Completed,
                         "Scripted inputs must complete every note type.");
-                const auto &accuracy = note->Accuracy();
+                const auto &accuracy = note.Accuracy();
                 if (accuracy.target.kind != NoteAccuracyKind::Hold)
                 {
                     Require(accuracy.ScoreRate() == 1.0, "Normal replay notes must score 100%.");
                     continue;
                 }
-                const auto &view = *session.FindNotePresentation(note->Id());
+                const auto &view = *session.FindNotePresentation(note.Id());
                 const auto press =
-                    note->Timing() + RhythmDuration{view.tickTimes.size() > RegularBuzzBodyTicks ? 50'000 : 0};
+                    note.Timing() + RhythmDuration{view.tickTimes.size() > RegularBuzzBodyTicks ? 50'000 : 0};
                 std::size_t index = 0, missed = 0;
                 for (const auto &event : log_.events)
                 {
-                    if (event.noteId != note->Id() || (event.type != NoteEventType::TickAccepted &&
+                    if (event.noteId != note.Id() || (event.type != NoteEventType::TickAccepted &&
                                                        event.type != NoteEventType::TickMissed))
                         continue;
                     Require(index < view.tickTimes.size() && event.tickIndex == index &&
@@ -127,11 +127,11 @@ namespace tests
                 Require(index == view.tickTimes.size() && accuracy.acceptedTicks == index - missed &&
                             accuracy.acceptedHits == 1,
                         "Late GOOD head must retain all missed and accepted body ticks.");
-                const auto head = note->Profile().Evaluate(note->Timing(), press);
+                const auto head = note.Profile().Evaluate(note.Timing(), press);
                 const double expected = (head.scoreRate + static_cast<double>(index - missed) / static_cast<double>(index)) * 0.5;
                 Require(std::abs(accuracy.ScoreRate() - AccuracyScore::FromRate(expected).Rate()) < 1e-9,
                         "Buzz score must combine head and complete tick denominator.");
-                std::cout << "Buzz " << note->Id() << ": " << missed << " missed / " << index << " ticks; accepted "
+                std::cout << "Buzz " << note.Id() << ": " << missed << " missed / " << index << " ticks; accepted "
                           << accuracy.acceptedTicks << '\n';
             }
             std::cout << "Gameplay replay verified: " << expectedNoteCount_ << " completed; accuracy " << *session.AccuracyRate() * 100 << "%\n";

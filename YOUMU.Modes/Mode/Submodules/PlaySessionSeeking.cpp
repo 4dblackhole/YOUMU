@@ -45,21 +45,17 @@ void PlaySession::RewindJudgements(RhythmTime target)
 }
 void PlaySession::RetireRemaining(RhythmTime time)
 {
-    for (auto &lane : gear_.Lanes())
-        for (const auto &note : lane->Notes())
+    gear_.RetireRemaining(time, [this](const NoteProcessResult &result)
+    {
+        if (!hpDisabled_)
+            for (auto *gauge : hpGauges_) gauge->Consume(result, false);
+        for (const auto &accuracy : result.finalizedAccuracies)
         {
-            if (note->Accuracy().finalized)
-                continue;
-            const auto result = note->MarkMissed(time);
-            if (!hpDisabled_)
-                for (auto *gauge : hpGauges_) gauge->Consume(result, false);
-            for (const auto &accuracy : result.finalizedAccuracies)
-            {
-                if (resultCollector_)
-                    resultCollector_->RecordRetirement(accuracy);
-                ++finalizedNoteCount_; // Zero contribution, including partially played long notes.
-            }
+            if (resultCollector_)
+                resultCollector_->RecordRetirement(accuracy);
+            ++finalizedNoteCount_; // Zero contribution, including partially played long notes.
         }
+    });
     static_cast<void>(gear_.Update(time)); // Advance each lane past its terminal notes.
     lastNoteAccuracy_.reset();
 }
