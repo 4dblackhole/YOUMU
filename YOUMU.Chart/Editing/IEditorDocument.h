@@ -26,8 +26,10 @@ class IEditorDocument
     virtual const std::vector<CompiledPatternNote> &Notes() const = 0;
     // Queries include long-note partners spanning the requested viewport.
     // Each adapter must implement its own indexed projection and pairing policy.
-    virtual std::vector<CompiledPatternNote> NotesInMeasures(std::int64_t, std::int64_t) const = 0;
-    virtual std::vector<CompiledPatternNote> NotesInTimeRange(RhythmTime, RhythmTime) const = 0;
+    // They replace `notes` with the matches in (timing, source ID) order, each once. The pointers borrow this
+    // document's notes until its next change (Revision); callers keep the vector to reuse its storage.
+    virtual void NotesInMeasures(std::int64_t, std::int64_t, std::vector<const CompiledPatternNote *> &notes) const = 0;
+    virtual void NotesInTimeRange(RhythmTime, RhythmTime, std::vector<const CompiledPatternNote *> &notes) const = 0;
     virtual const std::vector<TimingDirective> &Timing() const { return Pattern().timing; }
     virtual std::pair<RhythmTime, RhythmTime> NoteTimeRange() const
     {

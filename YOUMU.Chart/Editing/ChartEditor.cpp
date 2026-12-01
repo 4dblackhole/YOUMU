@@ -453,47 +453,48 @@ return timeIndex_.empty() ? std::pair{RhythmTime{}, RhythmTime{}}
     : std::pair{timeIndex_.begin()->first.first, timeIndex_.rbegin()->first.first};
 }
 
-std::vector<CompiledPatternNote> ChartEditor::IncludeLongNotePartners(
-std::map<std::size_t, const CompiledPatternNote *> selected) const
+void ChartEditor::IncludeLongNotePartners(std::vector<const CompiledPatternNote *> &notes) const
 {
-for (auto it = selected.begin(); it != selected.end(); ++it)
-    if (const auto partner = longPartners_.find(it->first); partner != longPartners_.end())
-        selected.emplace(partner->second, &noteTree_.at(noteKeys_.at(partner->second)));
-std::vector<CompiledPatternNote> result;
-result.reserve(selected.size());
-for (const auto &[id, note] : selected)
-    result.push_back(*note);
-std::ranges::sort(result, [](const auto &a, const auto &b) {
-    return TimeKey{a.timing, a.note.sourceOrder} < TimeKey{b.timing, b.note.sourceOrder};
+// Pairs are symmetric, so the partners of the notes found by the range are all that is missing.
+const auto found = notes.size();
+for (std::size_t i = 0; i < found; ++i)
+    if (const auto partner = longPartners_.find(notes[i]->note.sourceOrder); partner != longPartners_.end())
+        notes.push_back(&noteTree_.at(noteKeys_.at(partner->second)));
+// A source ID names one note, so equal keys are the same pointer and land next to each other.
+std::ranges::sort(notes, [](const auto *a, const auto *b) {
+    return TimeKey{a->timing, a->note.sourceOrder} < TimeKey{b->timing, b->note.sourceOrder};
 });
-return result;
+const auto repeated = std::ranges::unique(notes);
+notes.erase(repeated.begin(), repeated.end());
 }
 
-std::vector<CompiledPatternNote> ChartEditor::NotesInMeasures(std::int64_t begin, std::int64_t end) const
+void ChartEditor::NotesInMeasures(std::int64_t begin, std::int64_t end,
+                                  std::vector<const CompiledPatternNote *> &notes) const
 {
+notes.clear();
 if (end <= begin)
-    return {};
-std::map<std::size_t, const CompiledPatternNote *> selected;
+    return;
 for (auto it = noteTree_.lower_bound({{begin, {}}, 0});
      it != noteTree_.end() && it->first.first.measure < end; ++it)
-    selected.emplace(it->first.second, &it->second);
+    notes.push_back(&it->second);
 EnsureLongIntervalIndices();
 longMeasureIntervals_.Visit(begin, end - 1,
-                            [&](std::size_t head) { selected.emplace(head, &noteTree_.at(noteKeys_.at(head))); });
-return IncludeLongNotePartners(std::move(selected));
+                            [&](std::size_t head) { notes.push_back(&noteTree_.at(noteKeys_.at(head))); });
+IncludeLongNotePartners(notes);
 }
 
-std::vector<CompiledPatternNote> ChartEditor::NotesInTimeRange(RhythmTime begin, RhythmTime end) const
+void ChartEditor::NotesInTimeRange(RhythmTime begin, RhythmTime end,
+                                   std::vector<const CompiledPatternNote *> &notes) const
 {
+notes.clear();
 if (end < begin)
-    return {};
-std::map<std::size_t, const CompiledPatternNote *> selected;
+    return;
 for (auto it = timeIndex_.lower_bound({begin, 0}); it != timeIndex_.end() && it->first.first <= end; ++it)
-    selected.emplace(it->first.second, &noteTree_.at(it->second));
+    notes.push_back(&noteTree_.at(it->second));
 EnsureLongIntervalIndices();
 longTimeIntervals_.Visit(begin, end,
-                         [&](std::size_t head) { selected.emplace(head, &noteTree_.at(noteKeys_.at(head))); });
-return IncludeLongNotePartners(std::move(selected));
+                         [&](std::size_t head) { notes.push_back(&noteTree_.at(noteKeys_.at(head))); });
+IncludeLongNotePartners(notes);
 }
 
 void ChartEditor::EnsureLongIntervalIndices() const

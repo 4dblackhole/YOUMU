@@ -315,7 +315,7 @@ Dip: 1-3*u*(1-u)
                 "A custom curve minimum at an actual note must match gameplay, not its endpoints.");
     const auto end = RhythmTime{
         static_cast<long long>((1848 - 230 + 110) / (.0004896 * editor.MinimumScrollMultiplier()))};
-        Require(editor.NotesInTimeRange({}, end).size() == 1,
+        Require(NotesInTimeRange(editor, {}, end).size() == 1,
                 "The slow note at 8s must be retained in the visible realtime query.");
         ChartEditor copied(editor);
         Require(copied.MinimumScrollMultiplier() == .25, "Copy must rebuild the speed index.");

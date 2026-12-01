@@ -56,19 +56,27 @@ void TaikoPreviewView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IE
     canvas.Image({judgeX - judgement * .5F, centerY - judgement * .5F, judgement, judgement},
                  mode.SkinImage(L"JudgementCircle"), White);
 
-    // The automatic performance: notes reached in the last 90 ms light their keys; the combo counts them.
-    const auto notes = PlayableInSourceOrder(document.NotesInTimeRange(RhythmTime{std::numeric_limits<RhythmTime::rep>::min() / 2},
-                                                                       visibleEnd));
+    // The automatic performance: notes reached in the last 90 ms light their keys; the combo counts every note
+    // reached from the start. The chart's pairing counts them without visiting them when it can; then the notes
+    // before the last 90 ms are neither lit nor drawn, and the query starts there.
+    constexpr RhythmDuration LightTime{90'000};
+    const auto reached = mode.playable_.ReachedBy(document, now);
+    const auto queryBegin = reached ? now - LightTime : RhythmTime{std::numeric_limits<RhythmTime::rep>::min() / 2};
+    const auto notes = mode.playable_.InTimeRange(document, queryBegin, visibleEnd);
     std::array<bool, 4> lit{};
-    int combo = 0;
-    std::optional<RhythmTime> lastHit;
-    for (const auto &note : notes)
+    int combo = reached ? reached->count : 0;
+    std::optional<RhythmTime> lastHit = reached ? reached->last : std::nullopt;
+    for (const auto *played : notes)
     {
+        const auto &note = *played;
         if (note.note.actionType == 2 || note.timing > now)
             continue;
-        ++combo;
-        lastHit = note.timing;
-        if (now - note.timing >= RhythmDuration{90'000})
+        if (!reached)
+        {
+            ++combo;
+            lastHit = note.timing;
+        }
+        if (now - note.timing >= LightTime)
             continue;
         const bool kat = note.note.keyType == static_cast<int>(TaikoNoteType::Kat) ||
                          note.note.keyType == static_cast<int>(TaikoNoteType::BigKat);
@@ -79,7 +87,7 @@ void TaikoPreviewView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IE
         if (both || !left)
             lit[kat ? 3 : 2] = true;
     }
-    const auto faces = TaikoPresentation.keyOverlay->faces;
+    const auto &faces = TaikoPresentation.keyOverlay->faces;
     for (std::size_t i = 0; i < faces.size() && i < lit.size(); ++i)
     {
         const auto &face = faces[i];
@@ -105,9 +113,10 @@ void TaikoPreviewView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IE
 
     // Notes: passed ones disappear; a long note's head waits at the judgement circle while it lasts.
     std::optional<std::pair<const CompiledPatternNote *, float>> open;
-    std::vector<std::pair<const CompiledPatternNote *, float>> heads;
-    for (const auto &note : notes)
+    heads_.clear();
+    for (const auto *played : notes)
     {
+        const auto &note = *played;
         const auto &n = note.note;
         if (n.actionType == 1)
         {
@@ -126,15 +135,15 @@ void TaikoPreviewView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IE
                 if (end > start && !LookOf(head->note.keyType).focus)
                     canvas.Box({start, centerY - thickness * .5F, std::min(end, lane.x + lane.width) - start, thickness},
                                ui_colors::Rgb(0xFFA31F), thickness * .5F);
-                heads.emplace_back(head, start);
+                heads_.emplace_back(head, start);
             }
             open.reset();
             continue;
         }
         if (note.timing >= now)
-            heads.emplace_back(&note, xAt(note.timing, note.scrollMultiplier));
+            heads_.emplace_back(&note, xAt(note.timing, note.scrollMultiplier));
     }
-    for (auto it = heads.rbegin(); it != heads.rend(); ++it)
+    for (auto it = heads_.rbegin(); it != heads_.rend(); ++it)
     {
         const auto &[note, x] = *it;
         const float radius = EditorTimeAxis::NormalHeadDiameter * .5F * (IsBig(note->note.keyType) ? 1.5F : 1);
