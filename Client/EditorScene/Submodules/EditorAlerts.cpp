@@ -77,43 +77,57 @@ bool EditorView::UpdateAlert(const InputState &input)
 bool EditorView::SaveDocument()
 {
     const bool creating = state_.Creating();
-    try
-    {
-        state_.Save();
-        return true;
-    }
-    catch (const Error &error)
-    {
-        // A name or folder the user can change is a field problem, not a stopped operation.
-        const bool field = error.reason != Failure::InvalidMetadata;
-        if (field)
-        {
-            const auto key = error.reason == Failure::ExistingFolder ? "MusicSelect.createDifficultyExists"
-                                                                     : "MusicSelect.createDifficultyNameError";
-            state_.SetStatus(Utf8(std::wstring(texts_.Get(key))) + " (" + error.what() + ")");
-            return false;
-        }
-        ShowFailure(AlertKind::Error, "Editor.createFailedTitle", "MusicSelect.createDifficultyError", error.what());
-    }
-    catch (const std::exception &error)
+    // A refused or failed write names the document it was writing.
+    const auto showStopped = [this, creating](const std::string &reason)
     {
         const auto path = state_.Document().SourcePath();
         const std::string detail = path.empty() ? std::string{} : Utf8(path.wstring()) + "\n";
         ShowFailure(AlertKind::Error, creating ? "Editor.createFailedTitle" : "Editor.saveFailedTitle",
-                    creating ? "MusicSelect.createDifficultyError" : "Editor.saveFailedMessage", detail + error.what());
+                    creating ? "MusicSelect.createDifficultyError" : "Editor.saveFailedMessage", detail + reason);
+    };
+    std::optional<EditorWorkspace::SaveRefusal> refused;
+    try
+    {
+        refused = state_.Save();
     }
+    catch (const std::exception &error)
+    {
+        // An I/O failure stops the save like the document's refusal does.
+        showStopped(error.what());
+        return false;
+    }
+    if (!refused)
+        return true;
+    const auto *failure = std::get_if<CreationFailure>(&*refused);
+    if (!failure)
+    {
+        showStopped(std::get<EditError>(*refused).message);
+        return false;
+    }
+    // A name or folder the user can change is a field problem, not a stopped operation.
+    if (failure->reason == Failure::InvalidMetadata)
+    {
+        ShowFailure(AlertKind::Error, "Editor.createFailedTitle", "MusicSelect.createDifficultyError", failure->detail);
+        return false;
+    }
+    const auto key = failure->reason == Failure::ExistingFolder ? "MusicSelect.createDifficultyExists"
+                                                                : "MusicSelect.createDifficultyNameError";
+    state_.SetStatus(Utf8(std::wstring(texts_.Get(key))) + " (" + failure->detail + ")");
     return false;
 }
 
 void EditorView::Paste(bool includeBlanks)
 {
+    // The copied block is all-or-nothing, so a refusal or a failure changed nothing.
+    std::optional<EditError> refused;
     try
     {
-        state_.PasteSelection(includeBlanks);
+        refused = state_.PasteSelection(includeBlanks);
     }
     catch (const std::exception &error)
     {
-        // The copied block is all-or-nothing, so nothing changed.
-        ShowFailure(AlertKind::Warning, "Editor.pasteFailedTitle", "Editor.pasteFailedMessage", error.what());
+        refused = EditError{error.what()};
     }
+    if (refused)
+        ShowFailure(AlertKind::Warning, "Editor.pasteFailedTitle", "Editor.pasteFailedMessage", refused->message);
 }

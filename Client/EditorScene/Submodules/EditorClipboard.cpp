@@ -11,7 +11,7 @@ namespace
     }
 } // namespace
 
-void EditorWorkspace::PasteNotes(const Clipboard &copied, MusicalPosition anchor, bool includeBlanks)
+std::optional<EditError> EditorWorkspace::PasteNotes(const Clipboard &copied, MusicalPosition anchor, bool includeBlanks)
 {
     const auto &timeline = Document().Timeline();
     const auto pasteEnd = timeline.AddWholeNotes(anchor, copied.length);
@@ -70,10 +70,10 @@ void EditorWorkspace::PasteNotes(const Clipboard &copied, MusicalPosition anchor
     std::erase_if(pattern.notes, [&removed](const auto &note) { return removed.contains(note.sourceOrder); });
     pattern.notes.insert(pattern.notes.end(), added.begin(), added.end());
     // One replacement is one history action, including everything overwritten.
-    Replace(std::move(pattern), Document().Effects());
+    return Replace(std::move(pattern), Document().Effects());
 }
 
-void EditorWorkspace::PasteTiming(const Clipboard &copied, MusicalPosition anchor, bool includeBlanks)
+std::optional<EditError> EditorWorkspace::PasteTiming(const Clipboard &copied, MusicalPosition anchor, bool includeBlanks)
 {
     const auto &timeline = Document().Timeline();
     auto timing = Document().Timing();
@@ -85,7 +85,7 @@ void EditorWorkspace::PasteTiming(const Clipboard &copied, MusicalPosition ancho
         auto event = item.value;
         event.position = timeline.AddWholeNotes(anchor, item.offset);
         if (event.type == TimingDirectiveType::MeasureLength && event.position.fraction != Rational{})
-            throw std::invalid_argument("A measure-length change must be pasted at a measure start.");
+            return EditError{"A measure-length change must be pasted at a measure start."};
         replaced.emplace(event.position, event.type);
         added.push_back(std::move(event));
     }
@@ -96,11 +96,10 @@ void EditorWorkspace::PasteTiming(const Clipboard &copied, MusicalPosition ancho
                       return inBlankRange || replaced.contains({event.position, event.type});
                   });
     timing.insert(timing.end(), added.begin(), added.end());
-    ThrowIfRejected(editor_->ReplaceTiming(std::move(timing)));
-    DocumentChanged();
+    return ReplaceTiming(std::move(timing));
 }
 
-void EditorWorkspace::PasteEffects(const Clipboard &copied, MusicalPosition anchor, bool includeBlanks)
+std::optional<EditError> EditorWorkspace::PasteEffects(const Clipboard &copied, MusicalPosition anchor, bool includeBlanks)
 {
     const auto &timeline = Document().Timeline();
     auto effects = Document().Effects();
@@ -152,6 +151,5 @@ void EditorWorkspace::PasteEffects(const Clipboard &copied, MusicalPosition anch
                   });
     effects.commands.insert(effects.commands.end(), addedCommands.begin(), addedCommands.end());
     effects.hitSoundChanges.insert(effects.hitSoundChanges.end(), addedSounds.begin(), addedSounds.end());
-    ThrowIfRejected(editor_->ReplaceEffects(std::move(effects)));
-    DocumentChanged();
+    return ReplaceEffects(std::move(effects));
 }

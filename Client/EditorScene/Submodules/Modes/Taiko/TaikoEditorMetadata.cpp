@@ -109,7 +109,8 @@ void TaikoEditorMode::DrawMetadata(IEditorModeCanvas &canvas, IEditorContext &st
                              auto p = state.Document().Pattern();
                              if (auto rejected = apply(p, typed))
                                  return rejected;
-                             state.Replace(p, state.Document().Effects());
+                             if (auto refused = state.Replace(p, state.Document().Effects()))
+                                 return std::move(refused->message);
                              state.RequestRebuild();
                              return std::nullopt;
                          },
@@ -147,7 +148,8 @@ void TaikoEditorMode::DrawMetadata(IEditorModeCanvas &canvas, IEditorContext &st
                                  d.makers.resize(i + 1);
                              d.makers[i] = typed;
                              std::erase_if(d.makers, [](const std::string &maker) { return maker.empty(); });
-                             state.Replace(d, state.Document().Effects());
+                             if (auto refused = state.Replace(d, state.Document().Effects()))
+                                 return std::move(refused->message);
                              state.RequestRebuild();
                              return std::nullopt;
                          });
@@ -158,7 +160,8 @@ void TaikoEditorMode::DrawMetadata(IEditorModeCanvas &canvas, IEditorContext &st
                 auto d = state.Document().Pattern();
                 if (i < d.makers.size())
                     d.makers.erase(d.makers.begin() + static_cast<std::ptrdiff_t>(i));
-                state.Replace(d, state.Document().Effects());
+                if (state.ReportRefusal(state.Replace(d, state.Document().Effects())))
+                    return;
                 state.RequestRebuild();
             });
     }
@@ -237,10 +240,14 @@ void TaikoEditorMode::DrawMetadata(IEditorModeCanvas &canvas, IEditorContext &st
                       {
                           const auto parsed = ChartParser{}.ParseEffect("[HitSounds]\n" + *edited);
                           if (!parsed.Succeeded())
-                              throw std::invalid_argument("Invalid YME hit sound table.");
+                          {
+                              state.ReportRefusal(EditError{"Invalid YME hit sound table."});
+                              return;
+                          }
                           auto effects = state.Document().Effects();
                           effects.hitSounds = parsed.document.hitSounds;
-                          state.Replace(state.Document().Pattern(), std::move(effects));
+                          if (state.ReportRefusal(state.Replace(state.Document().Pattern(), std::move(effects))))
+                              return;
                           state.RequestRebuild();
                       }
                   });

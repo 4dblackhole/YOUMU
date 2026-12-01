@@ -89,7 +89,9 @@ void EditorView::ApplyCurves()
             command.curveName.clear();
         }
     }
-    state_.Replace(state_.Document().Pattern(), std::move(effects));
+    // A refused table keeps the dialog open with the reason in the status line.
+    if (state_.ReportRefusal(state_.Replace(state_.Document().Pattern(), std::move(effects))))
+        return;
     // The panel's form takes the chosen curve.
     auto &form = state_.effectForm;
     const auto builtIn = std::ranges::find(BuiltIns, curves_->selected);

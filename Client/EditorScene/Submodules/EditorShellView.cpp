@@ -107,8 +107,14 @@ void EditorView::DrawTimeInput(Rect rect)
         if (!state_.Playing())
             Control(rect, [](const EditorActionContext &context) {
                 const auto texts = context.view.Texts();
-                if (auto value = EditText(std::wstring(texts.currentTime), std::to_string(context.state.TimeMilliseconds()), texts))
-                    context.state.Seek(Number(*value));
+                const auto value = EditText(std::wstring(texts.currentTime), std::to_string(context.state.TimeMilliseconds()), texts);
+                if (!value)
+                    return;
+                const auto milliseconds = ParseNumber(*value);
+                if (const auto *rejected = std::get_if<std::string>(&milliseconds))
+                    context.state.SetStatus(*rejected);
+                else
+                    context.state.ReportRefusal(context.state.Seek(std::get<double>(milliseconds)));
             });
         return;
     }
@@ -117,7 +123,8 @@ void EditorView::DrawTimeInput(Rect rect)
                    const auto milliseconds = ParseNumber(typed);
                    if (const auto *rejected = std::get_if<std::string>(&milliseconds))
                        return *rejected;
-                   context.state.Seek(std::get<double>(milliseconds));
+                   if (auto refused = context.state.Seek(std::get<double>(milliseconds)))
+                       return std::move(refused->message);
                    return std::nullopt;
                },
                true, false);

@@ -103,7 +103,8 @@ void TimingChannel::DrawPanel(Rect body)
         DrawListRow({body.x, y, body.width, RowHeight}, cells, state_.IsListRowSelected(i), state_.ListAnchor() == i,
                     [t, i](const EditorActionContext &context) {
                         auto &state = context.state;
-                        state.SelectListRow(i, context.view.ToggleSelection(), context.view.RangeSelection());
+                        if (state.ReportRefusal(state.SelectListRow(i, context.view.ToggleSelection(), context.view.RangeSelection())))
+                            return;
                         auto &edited = state.timingForm;
                         edited.measure = std::to_string(t.position.measure + 1);
                         edited.fraction = Fraction(t.position.fraction);
@@ -145,6 +146,7 @@ void TimingChannel::DrawPanel(Rect body)
         Text({body.x + 20, formTop + 40, body.width - 20, 34},
              WrapCaption(texts_.Format("Editor.delayCutFormat", removed), 12, body.width - 20), 12, theme::Danger);
     }
-    DrawPanelActions(body, selected, [](const EditorActionContext &context) { context.state.DeleteSelection(); },
-                     [](const EditorActionContext &context) { context.state.AddTiming(); }, [](const EditorActionContext &context) { context.state.ApplyTimingRow(); });
+    DrawPanelActions(body, selected, [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.DeleteSelection()); },
+                     [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.AddTiming()); },
+                     [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.ApplyTimingRow()); });
 }

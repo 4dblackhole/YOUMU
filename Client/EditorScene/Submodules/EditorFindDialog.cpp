@@ -86,7 +86,8 @@ void EditorView::ShowFindMatch(const std::size_t index)
     // The match's notes become the selection, so both score views mark them; the cursor goes to the first.
     state_.SelectNotes(match.notes);
     if (const auto note = state_.Document().FindNote(match.notes.front()))
-        state_.Seek(static_cast<double>(note->head.timing.count()) / 1000.0);
+        if (state_.ReportRefusal(state_.Seek(static_cast<double>(note->head.timing.count()) / 1000.0)))
+            return;
     state_.RequestRebuild();
 }
 
@@ -96,12 +97,16 @@ void EditorView::ReplaceFindMatches(const bool all)
     if (find_.matches.empty())
         return;
     if (!find_.replace.Usable())
-        throw std::invalid_argument("Draw the replacement inside its window.");
+    {
+        state_.SetStatus("Draw the replacement inside its window.");
+        return;
+    }
     const auto &document = state_.Document();
     const std::span<const PatternMatch> matches =
         all ? std::span<const PatternMatch>{find_.matches} : std::span<const PatternMatch>{&find_.matches[find_.current], 1};
     // One Replace is one Undo step, however many matches it changes.
-    state_.Replace(ReplaceNotePattern(document, find_.replace, matches), document.Effects());
+    if (state_.ReportRefusal(state_.Replace(ReplaceNotePattern(document, find_.replace, matches), document.Effects())))
+        return;
     state_.SelectNotes({});
     find_.dirty = true;
     RefreshFindMatches();

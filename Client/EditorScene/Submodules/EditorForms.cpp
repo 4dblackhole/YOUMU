@@ -43,52 +43,68 @@ void EditorEffectForm::Load(const EffectDocument &effects, std::size_t row)
     }
     *this = std::move(draft);
 }
-EffectDocument EditorEffectForm::Apply(const EffectDocument &source) const
+std::variant<EffectDocument, EditError> EditorEffectForm::Apply(const EffectDocument &source) const
 {
     auto effects = source;
-    const auto position = Position(startMeasure, startFraction);
+    const auto start = ParsePosition(startMeasure, startFraction);
+    if (const auto *refused = std::get_if<std::string>(&start))
+        return EditError{*refused};
+    const auto position = std::get<MusicalPosition>(start);
     if (const auto *sound = std::get_if<EditorHitSoundTarget>(&selection))
     {
         std::erase_if(effects.hitSoundChanges,
                       [&](const auto &c) { return c.position == position && c.keyType == sound->keyType; });
         effects.hitSoundChanges.push_back({position, beginValue, sound->keyType});
+        return effects;
+    }
+    EffectCommand command;
+    command.position = position;
+    command.type = std::get<EffectCommandType>(selection);
+    const auto *definition = FindEffectDefinition(command.type);
+    if (!definition)
+        return EditError{"Unsupported automation type."};
+    command.target = definition->hasAudioBus ? audioBus : "";
+    if (definition->value == EditorEffectValue::Toggle)
+        return ApplyToggle(std::move(effects), std::move(command));
+    const auto begin = ParseNumber(beginValue);
+    if (const auto *refused = std::get_if<std::string>(&begin))
+        return EditError{*refused};
+    const auto end = ParseNumber(endValue);
+    if (const auto *refused = std::get_if<std::string>(&end))
+        return EditError{*refused};
+    command.beginValue = std::get<double>(begin);
+    command.endValue = std::get<double>(end);
+    command.curve = curve;
+    command.curveName = curveName;
+    if (command.curve == AutomationCurve::Expression)
+    {
+        const auto current = std::ranges::find_if(source.commands, [&](const auto &c) { return c.curveName == curveName; });
+        if (current != source.commands.end()) command.interpolation = current->interpolation;
+    }
+    if (!endMeasure.empty() || !endFraction.empty())
+    {
+        const auto finish = ParsePosition(endMeasure, endFraction);
+        if (const auto *refused = std::get_if<std::string>(&finish))
+            return EditError{*refused};
+        command.endPosition = std::get<MusicalPosition>(finish);
     }
     else
-    {
-        EffectCommand command;
-        command.position = position;
-        command.type = std::get<EffectCommandType>(selection);
-        const auto *definition = FindEffectDefinition(command.type);
-        if (!definition)
-            throw std::invalid_argument("Unsupported automation type.");
-        command.target = definition->hasAudioBus ? audioBus : "";
-        if (definition->value == EditorEffectValue::Toggle)
-            return ApplyToggle(std::move(effects), std::move(command));
-        command.beginValue = Number(beginValue);
-        command.endValue = Number(endValue);
-        command.curve = curve;
-        command.curveName = curveName;
-        if (command.curve == AutomationCurve::Expression)
-        {
-            const auto current = std::ranges::find_if(source.commands, [&](const auto &c) { return c.curveName == curveName; });
-            if (current != source.commands.end()) command.interpolation = current->interpolation;
-        }
-        if (!endMeasure.empty() || !endFraction.empty())
-            command.endPosition = Position(endMeasure, endFraction);
-        else
-            command.endValue = command.beginValue;
-        std::erase_if(effects.commands, [&](const auto &c) {
-            return c.position == position && c.type == command.type && c.target == command.target;
-        });
-        effects.commands.push_back(std::move(command));
-    }
+        command.endValue = command.beginValue;
+    std::erase_if(effects.commands, [&](const auto &c) {
+        return c.position == position && c.type == command.type && c.target == command.target;
+    });
+    effects.commands.push_back(std::move(command));
     return effects;
 }
 
-EffectDocument EditorEffectForm::ApplyToggle(EffectDocument effects, EffectCommand command) const
+std::variant<EffectDocument, EditError> EditorEffectForm::ApplyToggle(EffectDocument effects,
+                                                                      EffectCommand command) const
 {
     // On/Off states are points; Syncopation On may exclude notes on given grids.
-    const bool on = Number(beginValue) >= .5;
+    const auto state = ParseNumber(beginValue);
+    if (const auto *refused = std::get_if<std::string>(&state))
+        return EditError{*refused};
+    const bool on = std::get<double>(state) >= .5;
     command.beginValue = command.endValue = on ? 1 : 0;
     command.curve = AutomationCurve::Step;
     if (command.type == EffectCommandType::SyncopationZone && on && !excluded.empty())
@@ -97,10 +113,13 @@ EffectDocument EditorEffectForm::ApplyToggle(EffectDocument effects, EffectComma
         while (start <= excluded.size())
         {
             const auto end = std::min(excluded.find('|', start), excluded.size());
-            const auto division = Integer(excluded.substr(start, end - start));
-            if (division < 1 || division > 1024)
-                throw std::invalid_argument("Exclude requires beat divisors 1..1024 separated by |.");
-            command.excludedDivisions.push_back(static_cast<std::size_t>(division));
+            const auto division = ParseInteger(excluded.substr(start, end - start));
+            if (const auto *refused = std::get_if<std::string>(&division))
+                return EditError{*refused};
+            const auto divisor = std::get<std::int64_t>(division);
+            if (divisor < 1 || divisor > 1024)
+                return EditError{"Exclude requires beat divisors 1..1024 separated by |."};
+            command.excludedDivisions.push_back(static_cast<std::size_t>(divisor));
             start = end + 1;
         }
     }

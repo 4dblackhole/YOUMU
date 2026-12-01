@@ -330,6 +330,8 @@ EditorScene
 
 Workspace가 문서/모드/worker/재생 객체를 단독 소유합니다. 모드는 `IEditorContext`의 읽기 전용
 문서와 읽기 전용 악보 설정을 받고 Replace/AddNote/DeleteNote/Seek 등의 명령만 전달합니다.
+문서나 Workspace가 거절한 명령(겹치는 노트, 범위 밖 시각, 아직 모르는 음악 길이)은 `EditError` 값을 돌려주고 아무것도 바꾸지 않으며,
+View가 그 값으로 상태줄이나 알림을 고릅니다. 예외는 입출력 실패 같은 실제 오류에만 남습니다.
 다른 모드·진입 요청·분석 worker·공통 탭의 내부 재구축 플래그를 참조하지 않습니다.
 문서 수정 성공 후 Workspace가 분석 갱신과 화면 재구축을 연결합니다. worker는
 해석된 파일 목록이 바뀐 경우에만 재시작하고 marker는 문서 identity/revision으로 캐시합니다.

@@ -1,5 +1,6 @@
 #pragma once
 #include "EditorLayout.h"
+#include "Model/Submodules/EditError.h"
 #include "Model/Submodules/EffectDocument.h"
 #include <array>
 #include <variant>
@@ -124,8 +125,9 @@ class EditorEffectForm
     EditorEffectSelection selection{EffectCommandType::BusVolume};
     AutomationCurve curve{AutomationCurve::Linear};
     void Load(const EffectDocument &, std::size_t row);
-    [[nodiscard]] EffectDocument Apply(const EffectDocument &) const;
+    // The effects with the form written into them, or why the typed text is refused.
+    [[nodiscard]] std::variant<EffectDocument, EditError> Apply(const EffectDocument &) const;
 
   private:
-    [[nodiscard]] EffectDocument ApplyToggle(EffectDocument, EffectCommand) const;
+    [[nodiscard]] std::variant<EffectDocument, EditError> ApplyToggle(EffectDocument, EffectCommand) const;
 };

@@ -64,12 +64,19 @@ class EditorWorkspace final : public IEditorContext
     {
         return metronome_;
     }
-    void SetPatternOffset(double milliseconds);
-    void SeekFirstNote();
-    void SeekLastNote();
-    void SetRealtimeZoom(double factor);
+    // The edits and settings below return why they were refused (IEditorContext) and then change nothing; only
+    // real failures (I/O, exhausted note IDs) throw. The view shows a refusal in the status line or an alert.
+    [[nodiscard]] std::optional<EditError> SetPatternOffset(double milliseconds);
+    [[nodiscard]] std::optional<EditError> SeekFirstNote();
+    // The second X goes to the end of the music, which is unknown until audio analysis measured it.
+    [[nodiscard]] std::optional<EditError> SeekLastNote();
+    [[nodiscard]] std::optional<EditError> SetRealtimeZoom(double factor);
     void SelectTool(int value) override;
-    void Save();
+    bool ReportRefusal(std::optional<EditError> refused) override;
+    // Why Save stopped: a creation refused before it wrote anything (the view keeps a name or folder problem in
+    // the status line), or a refusal of the document after it (an alert).
+    using SaveRefusal = std::variant<CreationFailure, EditError>;
+    [[nodiscard]] std::optional<SaveRefusal> Save();
     // New difficulty: Metadata only until Create writes the files.
     bool Creating() const noexcept
     {
@@ -80,9 +87,9 @@ class EditorWorkspace final : public IEditorContext
     {
         return request_;
     }
-    void PlaceNote(MusicalPosition position);
+    [[nodiscard]] std::optional<EditError> PlaceNote(MusicalPosition position);
     [[nodiscard]] std::pair<double, double> TimelineRangeMilliseconds() const;
-    void Seek(double milliseconds) override;
+    std::optional<EditError> Seek(double milliseconds) override;
     double TimeMilliseconds() const noexcept override
     {
         return timeMs_;
@@ -103,12 +110,12 @@ class EditorWorkspace final : public IEditorContext
     {
         return score_;
     }
-    void SetFirstMeasure(std::int64_t) override;
-    void SetDivision(std::int64_t);
+    std::optional<EditError> SetFirstMeasure(std::int64_t) override;
+    [[nodiscard]] std::optional<EditError> SetDivision(std::int64_t);
     void SetRealtime(bool);
     // A YMP system break (---) makes the cursor's measure start a new score row; measure 1 always starts one.
     [[nodiscard]] bool HasSystemBreakAtCursor() const;
-    void ToggleSystemBreak();
+    [[nodiscard]] std::optional<EditError> ToggleSystemBreak();
     // Compose views: Realtime, Score or Preview (read-only).
     void SetPreview();
     void RequestRebuild() noexcept override
@@ -154,13 +161,11 @@ class EditorWorkspace final : public IEditorContext
         return panel_ ? FocusOf(*panel_) : EditorFocus::Notes;
     }
     void SelectTimingPosition(MusicalPosition) override;
-    void Replace(PatternDocument, EffectDocument) override;
-    void AddNote(MusicalPosition, int keyType,
-                 std::optional<MusicalPosition> end = {},
-                 std::vector<std::string> extra = {},
-                 std::span<const std::size_t> replaced = {}) override;
-    void UpdateNote(std::size_t, PatternNote,
-                    std::optional<MusicalPosition>) override;
+    std::optional<EditError> Replace(PatternDocument, EffectDocument) override;
+    std::optional<EditError> AddNote(MusicalPosition, int keyType, std::optional<MusicalPosition> end = {},
+                                     std::vector<std::string> extra = {},
+                                     std::span<const std::size_t> replaced = {}) override;
+    std::optional<EditError> UpdateNote(std::size_t, PatternNote, std::optional<MusicalPosition>) override;
     void DeleteNote(std::size_t sourceOrder) override;
     const std::set<std::size_t> &SelectedNoteIds() const noexcept override
     {
@@ -173,26 +178,33 @@ class EditorWorkspace final : public IEditorContext
     {
         return noteSelectionRange_;
     }
-    void SelectListRow(std::size_t row, bool toggle, bool range);
+    [[nodiscard]] std::optional<EditError> SelectListRow(std::size_t row, bool toggle, bool range);
     bool IsListRowSelected(std::size_t) const noexcept;
     void CopySelection();
-    void PasteSelection(bool includeBlanks);
+    // The copied block is all-or-nothing: a refusal leaves the document as it was.
+    [[nodiscard]] std::optional<EditError> PasteSelection(bool includeBlanks);
     // The Beat divider tick nearest the cursor: the paste destination and the panels' "current position".
     [[nodiscard]] MusicalPosition CursorGridPosition() const;
-    void DeleteSelection();
+    [[nodiscard]] std::optional<EditError> DeleteSelection();
     void Undo();
     void Redo();
-    void SetMeasureLength(std::int64_t, Rational);
-    void RemoveTiming(std::size_t);
-    void ApplyBpm();
-    void ApplyMeasureLength();
-    void ApplyDelay();
-    // Add writes the form at its position; Apply replaces the selected anchor row with it.
-    void AddTiming();
-    void ApplyTimingRow();
-    void RemoveEffect(std::size_t);
-    void ApplyEffect();
-    void ApplyEffectRow();
+    [[nodiscard]] std::optional<EditError> SetMeasureLength(std::int64_t, Rational);
+    [[nodiscard]] std::optional<EditError> RemoveTiming(std::size_t);
+    // The directive written at its position over the one of its type there, and over timing row `replacedRow`
+    // when given (an Apply); one edit.
+    [[nodiscard]] std::optional<EditError> WriteTiming(const TimingDirective &directive,
+                                                       std::optional<std::size_t> replacedRow = {});
+    // The form's BPM change at its position, whatever kind the form shows.
+    [[nodiscard]] std::optional<EditError> ApplyBpm();
+    // The form's measure length from its measure on, with the document's carry rules.
+    [[nodiscard]] std::optional<EditError> ApplyMeasureLength();
+    // Add writes the form at its position; Apply replaces the selected anchor row with it. The form's kind
+    // (EditorTimingKindRules) decides how.
+    [[nodiscard]] std::optional<EditError> AddTiming();
+    [[nodiscard]] std::optional<EditError> ApplyTimingRow();
+    [[nodiscard]] std::optional<EditError> RemoveEffect(std::size_t);
+    [[nodiscard]] std::optional<EditError> ApplyEffect();
+    [[nodiscard]] std::optional<EditError> ApplyEffectRow();
     // The row that Shift+click extends from: the one the form below the list edits.
     [[nodiscard]] std::optional<std::size_t> ListAnchor() const noexcept;
     double audioWindow{8.0};
@@ -222,10 +234,14 @@ class EditorWorkspace final : public IEditorContext
         std::vector<ClipboardEvent<EffectCommand>> effects;
         std::vector<ClipboardEvent<HitSoundChange>> sounds;
     };
-    void PasteNotes(const Clipboard &, MusicalPosition, bool);
-    void PasteTiming(const Clipboard &, MusicalPosition, bool);
-    void PasteEffects(const Clipboard &, MusicalPosition, bool);
+    [[nodiscard]] std::optional<EditError> PasteNotes(const Clipboard &, MusicalPosition, bool);
+    [[nodiscard]] std::optional<EditError> PasteTiming(const Clipboard &, MusicalPosition, bool);
+    [[nodiscard]] std::optional<EditError> PasteEffects(const Clipboard &, MusicalPosition, bool);
     void ClearEditSelection();
+    [[nodiscard]] std::optional<EditError> ReplaceTiming(std::vector<TimingDirective>);
+    [[nodiscard]] std::optional<EditError> ReplaceEffects(EffectDocument);
+    // The effect form's result: its refusal, or the effects it drafted.
+    [[nodiscard]] std::optional<EditError> WriteDraftedEffects(std::variant<EffectDocument, EditError> drafted);
     std::set<std::size_t> selectedNotes_, selectedTiming_, selectedEffects_;
     std::optional<std::pair<MusicalPosition, MusicalPosition>>
         noteSelectionRange_;

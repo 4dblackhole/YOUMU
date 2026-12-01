@@ -5,7 +5,6 @@
 #include <limits>
 #include <set>
 #include <span>
-#include <stdexcept>
 
 // Taiko has one lane, so a new note replaces every note whose authored span
 // [head, tail] shares a musical position with its own span. Returns each
@@ -41,16 +40,16 @@ inline bool IsSameOrdinaryNote(const IEditorDocument &document, std::span<const 
     return existing->head.note.position == position && existing->head.note.keyType == keyType;
 }
 
-// Validates the document as it will be after the replaced notes are removed.
-inline void ValidatePlacement(const IEditorDocument &document, MusicalPosition position, int keyType,
-                              std::optional<MusicalPosition> end = {},
-                              std::optional<std::size_t> editedId = {},
-                              std::span<const std::size_t> replaced = {})
+// Checks the document as it will be after the replaced notes are removed: why the placement is refused, or nothing.
+[[nodiscard]] inline std::optional<EditError> CheckPlacement(const IEditorDocument &document, MusicalPosition position,
+                                                             int keyType, std::optional<MusicalPosition> end = {},
+                                                             std::optional<std::size_t> editedId = {},
+                                                             std::span<const std::size_t> replaced = {})
 {
     const auto beginTime = document.Timeline().Compile(position);
     const auto endTime = end ? document.Timeline().Compile(*end) : beginTime;
     if (end && *end <= position)
-        throw std::invalid_argument("Long note end must follow its start in musical position.");
+        return EditError{"Long note end must follow its start in musical position."};
 
     // The range query includes both endpoints of every intersecting long note.
     // Edits keep their stable IDs; new notes follow existing equal-time notes.
@@ -101,12 +100,13 @@ inline void ValidatePlacement(const IEditorDocument &document, MusicalPosition p
         if (note.actionType == 1)
         {
             if (activeLongType)
-                throw std::invalid_argument("Taiko long notes cannot overlap another long note.");
+                return EditError{"Taiko long notes cannot overlap another long note."};
             activeLongType = note.keyType;
         }
         else if (note.actionType == 2 && activeLongType == note.keyType)
             activeLongType.reset();
         else if (note.actionType == 0 && activeLongType)
-            throw std::invalid_argument("A Taiko ordinary note cannot be placed inside a long note.");
+            return EditError{"A Taiko ordinary note cannot be placed inside a long note."};
     }
+    return std::nullopt;
 }

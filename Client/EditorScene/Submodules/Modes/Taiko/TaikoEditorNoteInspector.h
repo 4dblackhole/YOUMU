@@ -13,7 +13,8 @@ class TaikoEditorNoteInspector final
     bool Clear() noexcept;
     bool IsSelected(std::size_t id) const noexcept;
     void Draw(IEditorModeCanvas &, IEditorContext &, const TextCatalog &);
-    void Apply(IEditorContext &);
+    // Writes the draft to the selected note; returns why the draft or the document refused it, or nothing.
+    [[nodiscard]] std::optional<EditError> Apply(IEditorContext &);
     struct Draft
     {
         int tool{};

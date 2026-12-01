@@ -1,5 +1,6 @@
 #pragma once
 #include "EditorForms.h"
+#include "Model/Submodules/EditError.h"
 #include "Model/Submodules/PatternDocument.h"
 #include "Texts/EditorScene/EditorTexts.h"
 #include "Texts/TextCatalog.h"
@@ -23,11 +24,10 @@ class EditorTimingKindRules
     [[nodiscard]] virtual bool Cuts(const EditorTimingForm &) const noexcept { return false; }
     // The form for a directive of this kind.
     virtual void Load(EditorTimingForm &form, const TimingDirective &directive) const = 0;
-    // Add: the form written at its position (EditorWorkspace::ApplyBpm, ApplyMeasureLength or ApplyDelay).
-    virtual void Add(EditorWorkspace &workspace) const = 0;
-    // The directive the form writes, replacing the one of its type at its position; none when the kind keeps
-    // its own carry rules (a measure length moves the notes after it, EditorWorkspace::ApplyMeasureLength).
-    [[nodiscard]] virtual std::optional<TimingDirective> Directive(const EditorTimingForm &form) const = 0;
+    // Add: the workspace's form written at its position. Both return why the form or the document refused it.
+    [[nodiscard]] virtual std::optional<EditError> Add(EditorWorkspace &workspace) const = 0;
+    // Apply: the form replaces timing row `row`, which EditorWorkspace::ApplyTimingRow checked exists.
+    [[nodiscard]] virtual std::optional<EditError> ReplaceRow(EditorWorkspace &workspace, std::size_t row) const = 0;
 };
 
 [[nodiscard]] const EditorTimingKindRules &TimingKind(EditorTimingKind kind) noexcept;
