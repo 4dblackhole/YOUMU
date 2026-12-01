@@ -41,7 +41,7 @@ bool LoadingStartWait::Activity(const InputState &input) noexcept
     for (const auto &event : input.Events())
     {
         const bool release =
-            event.type == InputEventType::KeyReleased || event.type == InputEventType::MouseButtonReleased;
+            event.Type() == InputEventType::KeyReleased || event.Type() == InputEventType::MouseButtonReleased;
         if (!release)
             return true;
     }
