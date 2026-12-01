@@ -178,6 +178,7 @@ void GameplayPresenter::Shutdown() noexcept
     laneTiles_.clear();
     laneImage_ = {};
     accuracyIndicator_ = nullptr;
+    shownAccuracy_.reset();
 #if defined(_DEBUG)
     noteDebugLabel_ = nullptr;
 #endif
