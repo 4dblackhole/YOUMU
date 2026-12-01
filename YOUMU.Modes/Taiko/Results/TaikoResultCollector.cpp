@@ -45,20 +45,14 @@ TaikoResultCollector::TaikoResultCollector(PlayResultSummary summary, std::size_
     result_->timingErrors.reserve(reserveNotes);
     result_->summary.inputs.reserve(reserveNotes);
     noteIndices_.reserve(reserveNotes);
-    comboEligible_.reserve(reserveNotes);
-    settlesAsBad_.reserve(reserveNotes);
-    poorCounted_.reserve(reserveNotes);
-    noteFaults_.reserve(reserveNotes);
+    tallies_.reserve(reserveNotes);
 }
 void TaikoResultCollector::RegisterNote(NoteId id, TaikoNoteType type, RhythmTime time)
 {
     if (!result_ || !noteIndices_.emplace(id, result_->notes.size()).second)
         throw std::logic_error("Result note IDs must be unique.");
     result_->notes.push_back({id, type, time});
-    comboEligible_.push_back(true);
-    settlesAsBad_.push_back(false);
-    poorCounted_.push_back(false);
-    noteFaults_.push_back(NoteFault::None);
+    tallies_.emplace_back();
 }
 void TaikoResultCollector::RecordInput(const RhythmInputEvent &input)
 {
@@ -87,13 +81,14 @@ void TaikoResultCollector::ConsumeEvent(const NoteEvent &event, bool keyPressed)
     const auto found = noteIndices_.find(event.noteId);
     if (found == noteIndices_.end() || result_->notes[found->second].processed)
         return;
+    NoteTally &tally = tallies_[found->second];
     const auto grade = static_cast<std::size_t>(event.judgement.grade);
     if (event.type == NoteEventType::Completed || event.type == NoteEventType::Missed)
         result_->notes[found->second].finalState = event.stateAfter;
     const bool big = CountsOnceAtSettle(result_->notes[found->second].type);
     if (event.type == NoteEventType::Missed && event.leftAtEarlyBad)
     {
-        settlesAsBad_[found->second] = true;
+        tally.settlesAsBad = true;
         if (big)
             static_cast<void>(MarkNoteFault(found->second, NoteFault::Bad));
     }
@@ -103,19 +98,19 @@ void TaikoResultCollector::ConsumeEvent(const NoteEvent &event, bool keyPressed)
         // A hit on a note that already counted its POOR adds no count (user decision: POOR is a kind of BAD).
         const bool bad = event.recovery || event.judgement.grade == JudgementGrade::Bad;
         if (bad)
-            comboEligible_[found->second] = false;
+            tally.comboEligible = false;
         if (big)
         {
             if (bad) // Counted when the note settles.
                 static_cast<void>(MarkNoteFault(found->second, NoteFault::Bad));
         }
-        else if (poorCounted_[found->second])
-            comboEligible_[found->second] = false;
+        else if (tally.poorCounted)
+            tally.comboEligible = false;
         else
         {
             ++result_->judgements[bad ? static_cast<std::size_t>(JudgementGrade::Bad) : grade];
             if (bad) // A Buzz goes on after its head: a later POOR must not become a second count.
-                noteFaults_[found->second] = NoteFault::CountedBad;
+                tally.fault = NoteFault::CountedBad;
         }
         result_->timingErrors.push_back({event.noteId, event.hitIndex, event.eventTime, event.judgement.signedError,
                                          event.judgement.grade,
@@ -129,13 +124,13 @@ void TaikoResultCollector::ConsumeEvent(const NoteEvent &event, bool keyPressed)
         // BAD the one judged first is the note's result, for normal and big notes and a Buzz head alike.
         if (MarkNoteFault(found->second, NoteFault::Poor))
             ++result_->poorCount;
-        poorCounted_[found->second] = true;
-        comboEligible_[found->second] = false;
+        tally.poorCounted = true;
+        tally.comboEligible = false;
     }
     else if (keyPressed && IsRejectedBad(event))
     {
         // An early BAD, or a late one on a note that only takes GOOD or better, counts once the note settles.
-        comboEligible_[found->second] = false;
+        tally.comboEligible = false;
         static_cast<void>(MarkNoteFault(found->second, NoteFault::EarlyBad));
     }
     else if (event.type == NoteEventType::TickAccepted && CountsAcceptedTicks(result_->notes[found->second].type))
@@ -158,6 +153,7 @@ void TaikoResultCollector::FinalizeNote(const NoteAccuracy &accuracy, bool retir
     auto &note = result_->notes[found->second];
     if (note.processed)
         return;
+    const NoteTally &tally = tallies_[found->second];
     note.processed = true;
     note.accuracy = retired ? AccuracyScore{} : accuracy.Score();
     if (retired)
@@ -170,7 +166,7 @@ void TaikoResultCollector::FinalizeNote(const NoteAccuracy &accuracy, bool retir
     // completely unprocessed is a MISS (user decision). Retire still turns it into a MISS.
     // A Buzz also needs a clean head and at least one body tick (user decision).
     const bool longNoteProgressed = !retired && accuracy.HasProgress() && !LongNoteFailed(accuracy);
-    const bool shortNoteHit = note.finalState == NoteState::Completed && comboEligible_[found->second];
+    const bool shortNoteHit = note.finalState == NoteState::Completed && tally.comboEligible;
     const bool success = longNote ? longNoteProgressed : shortNoteHit;
     note.comboCounted = success;
     if (success)
@@ -184,13 +180,13 @@ void TaikoResultCollector::FinalizeNote(const NoteAccuracy &accuracy, bool retir
         ++result_->okCount;
     else if (CountsOnceAtSettle(note.type))
         CountOnceAtSettle(accuracy, found->second, retired);
-    else if (note.finalState == NoteState::Missed && settlesAsBad_[found->second])
+    else if (note.finalState == NoteState::Missed && tally.settlesAsBad)
         ++result_->judgements[static_cast<std::size_t>(JudgementGrade::Bad)];
-    else if (poorCounted_[found->second] && noteFaults_[found->second] == NoteFault::Bad)
+    else if (tally.poorCounted && tally.fault == NoteFault::Bad)
         ++result_->judgements[static_cast<std::size_t>(JudgementGrade::Bad)]; // An early BAD came before its POOR.
     else if (longNote && HeadAlreadyCountedBad(accuracy, retired))
         return; // A Buzz head BAD or recovery already counted as its BAD.
-    else if (poorCounted_[found->second])
+    else if (tally.poorCounted)
         return; // A note that took a POOR and was not hit after it ends as that POOR, not a MISS (user decision).
     else if (note.finalState == NoteState::Missed || longNote)
         ++result_->judgements[static_cast<std::size_t>(JudgementGrade::Miss)];
@@ -199,7 +195,7 @@ void TaikoResultCollector::CountOnceAtSettle(const NoteAccuracy &accuracy, std::
 {
     // One count for the note (user decisions): a POOR or a BAD counts only that, with no average, and of the two the one
     // judged first. Otherwise the grade of the average hit score, or a MISS for a note it did not finish.
-    const NoteFault fault = noteFaults_[index];
+    const NoteFault fault = tallies_[index].fault;
     if (fault == NoteFault::Poor)
         return; // Counted when it was pressed.
     // An early BAD with nothing after it is still pending, so a retired note is a MISS as a normal note is.
@@ -214,7 +210,7 @@ bool TaikoResultCollector::MarkNoteFault(std::size_t index, NoteFault fault)
 {
     // The first of a POOR and a BAD is the note's result (user decision).
     // A POOR or a BAD hit after an early BAD confirms that BAD; anything after a POOR changes nothing.
-    NoteFault &current = noteFaults_[index];
+    NoteFault &current = tallies_[index].fault;
     if (current == NoteFault::CountedBad)
         return false;
     if (current == NoteFault::None)
@@ -223,7 +219,7 @@ bool TaikoResultCollector::MarkNoteFault(std::size_t index, NoteFault fault)
         current = NoteFault::Bad;
     if (current != NoteFault::Poor || fault != NoteFault::Poor)
         return false;
-    return !poorCounted_[index]; // Count the first POOR press of a note whose result is that POOR.
+    return !tallies_[index].poorCounted; // Count the first POOR press of a note whose result is that POOR.
 }
 void TaikoResultCollector::Consume(const NoteProcessResult &result, bool keyPressed)
 {
@@ -272,10 +268,7 @@ void TaikoResultCollector::ResetJudgements() noexcept
     result_->judgements = {};
     result_->okCount = result_->poorCount = result_->acceptedTicks = result_->missedTicks = 0;
     combo_ = result_->summary.maximumCombo = 0;
-    std::fill(comboEligible_.begin(), comboEligible_.end(), true);
-    std::fill(settlesAsBad_.begin(), settlesAsBad_.end(), false);
-    std::fill(poorCounted_.begin(), poorCounted_.end(), false);
-    std::fill(noteFaults_.begin(), noteFaults_.end(), NoteFault::None);
+    std::fill(tallies_.begin(), tallies_.end(), NoteTally{});
 }
 PlayStatistics TaikoResultCollector::Statistics() const noexcept
 {
