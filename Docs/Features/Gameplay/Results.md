@@ -17,6 +17,9 @@ Replay 버튼은 꺼진 상태로만 표시하며 입력 로그의 재생 기능
   롱노트 테일, 음수 delay로 제외된 노트, 무시된 겹침 행은 별도 점수 항목이 아닙니다.
 - `TaikoResultCollector`는 판정·오차·완료 점수를 수집하고 종료 시 그룹/분산을 계산합니다.
   `IPlayResult`의 공통 요약과 `TaikoPlayResult`의 모드별 데이터를 반환합니다.
+- 판정 개수는 `IPlayResult::JudgementCounts()`가 모드의 표시 순서대로(`Judgements.*` 글자 키, 개수) 돌려줍니다.
+  결과 화면의 판정 표·링과 곡 선택 기록 툴팁(`Records/RecordJudgements`)이 이 목록을 쓰므로,
+  판정 이름과 순서는 모드 한 곳에만 있고 기록 쪽은 구체 결과 타입으로 캐스트하지 않습니다.
 - `RhythmTestScene`이 결과 `unique_ptr`를 루트의 대기 슬롯으로 이동합니다.
   미리 등록된 Result factory가 슬롯을 소비하여 새 `ResultScene`을 생성합니다.
   gameplay와 Result 모두 `DestroyOnExit`이며 다음 update에 전환을 적용합니다.

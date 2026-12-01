@@ -488,6 +488,14 @@ namespace
         {
             return summary;
         }
+        std::vector<JudgementCount> JudgementCounts() const override
+        {
+            return {};
+        }
+        std::string SaveDetail() const override
+        {
+            return {};
+        }
     };
     class ProbeCollector final : public IPlayResultCollector
     {
