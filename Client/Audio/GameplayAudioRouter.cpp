@@ -175,7 +175,7 @@ AudioPreparationState GameplayAudioRouter::PrepareResources()
             continue;
         ++loadedFiles_.total;
         std::string error;
-        const auto state = registered.clip->LoadState(error);
+        const auto state = registered.clip->Poll(error);
         if (state == AudioClipLoadState::Failed)
         {
             lastError_ = id + ": " + error;
@@ -204,7 +204,7 @@ AudioPreparationState GameplayAudioRouter::PrepareMusicAt(RhythmTime position)
         return Preparation::Failed;
     }
     std::string error;
-    const auto state = found->second.clip->LoadState(error);
+    const auto state = found->second.clip->Poll(error);
     if (state == AudioClipLoadState::Loading)
         return Preparation::Loading;
     if (state == AudioClipLoadState::Failed)
@@ -212,24 +212,24 @@ AudioPreparationState GameplayAudioRouter::PrepareMusicAt(RhythmTime position)
         lastError_ = std::move(error);
         return Preparation::Failed;
     }
-    std::uint64_t duration{};
-    if (!found->second.clip->GetDurationMicroseconds(duration, error))
+    const std::optional<std::uint64_t> duration = found->second.clip->GetDurationMicroseconds(error);
+    if (!duration)
     {
         lastError_ = std::move(error);
         return Preparation::Failed;
     }
     const auto sourcePosition = static_cast<std::uint64_t>(std::max(position.count(), RhythmTime::rep{}));
-    musicPastEnd_ = sourcePosition >= duration;
+    musicPastEnd_ = sourcePosition >= *duration;
     if (musicPastEnd_)
         return Preparation::Ready;
-    auto* voice = playback_.FindVoice(musicVoice_);
+    auto* voice = FindMusicVoice();
     if (voice && !voice->IsPlaying())
     {
-        static_cast<void>(playback_.Stop(musicVoice_, error));
-        std::erase(voices_, musicVoice_);
-        musicVoice_ = InvalidAudioPlaybackId;
+        static_cast<void>(playback_.Stop(*musicVoice_, error));
+        std::erase(voices_, *musicVoice_);
+        musicVoice_.reset();
     }
-    if (musicVoice_ != InvalidAudioPlaybackId)
+    if (musicVoice_)
     {
         if (!musicPositioned_)
         {
@@ -238,14 +238,14 @@ AudioPreparationState GameplayAudioRouter::PrepareMusicAt(RhythmTime position)
             settings.pitch = musicPitch_;
             settings.startPositionMicroseconds = sourcePosition;
             const auto bus = buses_.find("Music");
-            if (!playback_.Restart(musicVoice_, settings, bus == buses_.end() ? nullptr : bus->second, error))
+            if (!playback_.Restart(*musicVoice_, settings, bus == buses_.end() ? nullptr : bus->second, error))
             {
                 lastError_ = std::move(error);
                 return Preparation::Failed;
             }
             musicPositioned_ = true;
         }
-        voice = playback_.FindVoice(musicVoice_);
+        voice = FindMusicVoice();
         if (!voice)
         {
             lastError_ = "The prepared music voice is no longer available.";
@@ -262,28 +262,28 @@ AudioPreparationState GameplayAudioRouter::PrepareMusicAt(RhythmTime position)
     settings.startPositionMicroseconds = sourcePosition;
     const auto bus = buses_.find("Music");
     musicVoice_ = playback_.Play(found->second.clip, settings, bus == buses_.end() ? nullptr : bus->second, error);
-    if (musicVoice_ == InvalidAudioPlaybackId)
+    if (!musicVoice_)
     {
         lastError_ = std::move(error);
         return Preparation::Failed;
     }
-    voices_.push_back(musicVoice_);
+    voices_.push_back(*musicVoice_);
     musicPositioned_ = true;
     return Preparation::Loading;
 }
 
 bool GameplayAudioRouter::StartPreparedMusic(RhythmTime sourceStart, const RhythmTimer &timer)
 {
-    if (musicPastEnd_ || musicVoice_ == InvalidAudioPlaybackId)
+    if (musicPastEnd_ || !musicVoice_)
         return true; // No source audio remains beyond the song's end.
-    auto *voice = playback_.FindVoice(musicVoice_);
+    auto *voice = FindMusicVoice();
     std::string error;
     if (!voice)
     {
         lastError_ = "The prepared music voice is no longer available.";
         return false;
     }
-    if (!voice->SetDelay(timer.ToDspClock(sourceStart), 0, error) ||
+    if (!voice->SetDelay(timer.ToDspClock(sourceStart), std::nullopt, error) ||
         !voice->SetPaused(false, error))
     {
         lastError_ = std::move(error);
@@ -377,9 +377,9 @@ void GameplayAudioRouter::Route(
         {
             const std::uint64_t requestedClock =
                 timer->ToDspClock(cue.timelineTime);
-            settings.startDspClock = requestedClock > currentDspClock
-                ? requestedClock
-                : 0;
+            // A clock already mixed starts the sample at once.
+            if (requestedClock > currentDspClock)
+                settings.startDspClock = requestedClock;
         }
         std::string error;
         const auto bus = buses_.find(cue.bus);
@@ -414,16 +414,17 @@ void GameplayAudioRouter::Route(
             }
         }
 
-        const AudioPlaybackId voice = playback_.Play(
+        const std::optional<AudioPlaybackId> started = playback_.Play(
             sound->second.clip,
             settings,
             playbackBus,
             error);
-        if (voice == InvalidAudioPlaybackId)
+        if (!started)
         {
             lastError_ = std::move(error);
             continue;
         }
+        const AudioPlaybackId voice = *started;
         voices_.push_back(voice);
         if (sound->second.restartWhilePlaying)
         {
@@ -484,15 +485,15 @@ void GameplayAudioRouter::PauseMusicAndStopSamples()
                 if (voice->IsPlaying())
                     lastError_ = std::move(error);
                 static_cast<void>(playback_.Stop(id, error));
-                musicVoice_ = InvalidAudioPlaybackId;
+                musicVoice_.reset();
             }
         }
         else
             static_cast<void>(playback_.Stop(id, error));
     }
     std::erase_if(voices_, [this](auto id) { return id != musicVoice_ || !playback_.FindVoice(id); });
-    if (!playback_.FindVoice(musicVoice_))
-        musicVoice_ = InvalidAudioPlaybackId;
+    if (!FindMusicVoice())
+        musicVoice_.reset();
     musicPositioned_ = false;
     sampleVoices_.clear();
     restartGate_.Clear();
@@ -518,7 +519,7 @@ void GameplayAudioRouter::StopAllVoices() noexcept
         }
     }
     voices_.clear();
-    musicVoice_ = InvalidAudioPlaybackId;
+    musicVoice_.reset();
     musicPositioned_ = false;
     musicPastEnd_ = false;
     sampleVoices_.clear();
@@ -550,6 +551,11 @@ AudioBus* GameplayAudioRouter::FindBus(
 {
     const auto bus = buses_.find(id);
     return bus != buses_.end() ? bus->second.get() : nullptr;
+}
+
+AudioVoice* GameplayAudioRouter::FindMusicVoice() noexcept
+{
+    return musicVoice_ ? playback_.FindVoice(*musicVoice_) : nullptr;
 }
 
 AudioEffect* GameplayAudioRouter::EnsureEffect(

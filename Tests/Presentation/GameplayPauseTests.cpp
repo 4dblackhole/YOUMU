@@ -353,7 +353,7 @@ namespace
                     return false;
                 }
                 Check(std::chrono::steady_clock::now() >= state_->readyAt && settings.startPaused &&
-                          settings.startDspClock == 0,
+                          !settings.startDspClock,
                       "The target seek must wait for Play's internal seek and retain its paused voice.");
                 musicStarts.back() = settings;
                 state_->readyAt = std::chrono::steady_clock::now() + std::chrono::milliseconds{40};
@@ -383,7 +383,7 @@ namespace
         {
             return true;
         }
-        bool SetDelay(std::uint64_t start, std::uint64_t, std::string &) override
+        bool SetDelay(std::uint64_t start, std::optional<std::uint64_t>, std::string &) override
         {
             if (state_->music)
             {
@@ -414,7 +414,7 @@ namespace
             Check(state_->music, "Only BGM should be time-stretched for pitch preservation.");
             stretchRequests.push_back(rate); error.clear(); return true;
         }
-        AudioClipLoadState LoadState(std::string &error) const override
+        AudioClipLoadState Poll(std::string &error) override
         {
             if (!state_->music && failSampleLoads)
             {
@@ -425,10 +425,9 @@ namespace
             return std::chrono::steady_clock::now() < state_->readyAt ? AudioClipLoadState::Loading
                                                                       : AudioClipLoadState::Ready;
         }
-        bool GetDurationMicroseconds(std::uint64_t &duration, std::string &) const override
+        std::optional<std::uint64_t> GetDurationMicroseconds(std::string &) const override
         {
-            duration = 120'000'000;
-            return true;
+            return 120'000'000;
         }
         std::unique_ptr<IAudioVoiceBackend> Play(const AudioPlaybackSettings &settings, IAudioBusBackend *,
                                                     std::string &error) override
@@ -441,7 +440,7 @@ namespace
                     error = "Injected music preparation failure.";
                     return nullptr;
                 }
-                Check(settings.startPaused && settings.startDspClock == 0,
+                Check(settings.startPaused && !settings.startDspClock,
                       "Music must stay inaudible until source preparation completes.");
                 musicStarts.push_back(settings);
                 state_->readyAt = std::chrono::steady_clock::now() + std::chrono::milliseconds{40};
@@ -2028,8 +2027,9 @@ namespace
         auto clip = audio.LoadSound(path, AudioLoadMode::Stream, error);
         if (!clip)
             throw std::runtime_error(error);
-        std::uint64_t duration{};
-        Check(clip->GetDurationMicroseconds(duration, error), error.c_str());
+        const std::optional<std::uint64_t> sourceDuration = clip->GetDurationMicroseconds(error);
+        Check(sourceDuration.has_value(), error.c_str());
+        const std::uint64_t duration = sourceDuration.value_or(0);
         const RhythmTime nearEnd{static_cast<RhythmTime::rep>(duration - 100'000)};
         using Preparation = AudioPreparationState;
         for (const auto position : {RhythmTime{1'000'000}, RhythmTime{500'000}, RhythmTime{5'000'000},
@@ -2071,7 +2071,7 @@ namespace
         std::shared_ptr<AudioClip> pending = audio.LoadSound(path, AudioLoadMode::StreamAsyncAccurate, error);
         Check(pending != nullptr, error.c_str());
         const auto cancelDeadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
-        while (pending->LoadState(error) == AudioClipLoadState::Loading &&
+        while (pending->Poll(error) == AudioClipLoadState::Loading &&
                std::chrono::steady_clock::now() < cancelDeadline)
         {
             audio.Update();
@@ -2080,7 +2080,7 @@ namespace
         AudioPlaybackSettings pendingSettings;
         pendingSettings.startPaused = true;
         pendingSettings.startPositionMicroseconds = 20'000'000;
-        Check(playback.Play(pending, pendingSettings, nullptr, error) != 0, error.c_str());
+        Check(playback.Play(pending, pendingSettings, nullptr, error).has_value(), error.c_str());
         playback.StopAll();
         audio.RetireClip(std::move(pending));
         audio.Shutdown();

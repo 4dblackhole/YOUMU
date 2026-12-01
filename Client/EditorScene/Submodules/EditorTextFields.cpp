@@ -83,10 +83,9 @@ std::optional<std::string> EditorTextFields::Update(const EditorActionContext &c
     {
         if (!field.input || !field.declared)
             continue;
-        std::wstring text;
-        if (field.input->TakeText(text))
+        if (std::optional<std::wstring> text = field.input->TakeText())
         {
-            field.typed = std::move(text);
+            field.typed = std::move(*text);
             field.edited = true;
             if (field.typing)
                 field.typing(context, editor_ui::Utf8(field.typed));

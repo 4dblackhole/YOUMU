@@ -459,12 +459,12 @@ int main(int argc, char** argv)
             auto clip = previewAudio.LoadSound(song.audioPath, AudioLoadMode::StreamAsync, error);
             Check(clip != nullptr, error.c_str());
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
-            auto state = clip->LoadState(error);
+            auto state = clip->Poll(error);
             while (state == AudioClipLoadState::Loading && std::chrono::steady_clock::now() < deadline)
             {
                 previewAudio.Update();
                 std::this_thread::sleep_for(std::chrono::milliseconds{1});
-                state = clip->LoadState(error);
+                state = clip->Poll(error);
             }
             Check(state == AudioClipLoadState::Ready, "Async MP3 never became ready");
             auto voice = clip->Play({}, nullptr, error);

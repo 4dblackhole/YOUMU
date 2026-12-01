@@ -93,7 +93,7 @@ void PerformanceBand::Refresh(const PerformanceStatistics &performance)
 {
     last_ = performance;
     if (band_ != nullptr)
-        BuildSegments(&last_);
+        BuildSegments(&*last_);
 }
 
 void PerformanceBand::Update()
@@ -102,7 +102,7 @@ void PerformanceBand::Update()
         return;
     if (textRevision_ != texts_.Revision())
     {
-        BuildSegments(last_.hasMeasurement ? &last_ : nullptr);
+        BuildSegments(last_ ? &*last_ : nullptr);
         return;
     }
     // Measured glyph widths arrive a frame after a text changes.

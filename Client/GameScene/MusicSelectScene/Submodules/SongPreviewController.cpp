@@ -69,7 +69,7 @@ void SongPreviewController::LoadTrack()
     const std::size_t slotIndex =
         currentPreviewSlot_.has_value()
             ? 1U - *currentPreviewSlot_
-            : (previewSlots_[0].playbackId == InvalidAudioPlaybackId && !previewSlots_[0].clip ? 0U : 1U);
+            : (!previewSlots_[0].playbackId && !previewSlots_[0].clip ? 0U : 1U);
     PreviewSlot &slot = previewSlots_[slotIndex];
     StopPreviewSlot(slot);
 
@@ -93,7 +93,7 @@ void SongPreviewController::PollPendingTrack()
         return;
     auto &pending = previewSlots_[*pendingPreviewSlot_];
     std::string error;
-    const auto state = pending.clip->LoadState(error);
+    const auto state = pending.clip->Poll(error);
     if (state == AudioClipLoadState::Loading)
         return;
     const auto slotIndex = *pendingPreviewSlot_;
@@ -101,9 +101,8 @@ void SongPreviewController::PollPendingTrack()
     const bool current = pending.audioPath == trackPath_;
     if (current && state == AudioClipLoadState::Ready)
     {
-        std::uint64_t duration{};
-        if (pending.clip->GetDurationMicroseconds(duration, error))
-            transport_.SetDuration(duration);
+        if (const std::optional<std::uint64_t> duration = pending.clip->GetDurationMicroseconds(error))
+            transport_.SetDuration(*duration);
         PlayPendingPreview(slotIndex);
         return;
     }
@@ -125,8 +124,8 @@ void SongPreviewController::PlayPendingPreview(const std::size_t slotIndex)
     settings.startPositionMicroseconds = transport_.PositionMicroseconds();
     settings.startPaused = seeks || !transport_.IsPlaying();
     std::string errorMessage;
-    const AudioPlaybackId playbackId = audioPlayback_.Play(slot.clip, settings, nullptr, errorMessage);
-    if (playbackId == InvalidAudioPlaybackId)
+    const std::optional<AudioPlaybackId> playbackId = audioPlayback_.Play(slot.clip, settings, nullptr, errorMessage);
+    if (!playbackId)
     {
         trackFailed_ = true;
         transport_.Stop();
@@ -148,7 +147,7 @@ bool SongPreviewController::RestartVoice(PreviewSlot &slot)
     settings.startPositionMicroseconds = transport_.PositionMicroseconds();
     settings.startPaused = true;
     std::string errorMessage;
-    if (!audioPlayback_.Restart(slot.playbackId, settings, nullptr, errorMessage))
+    if (!slot.playbackId || !audioPlayback_.Restart(*slot.playbackId, settings, nullptr, errorMessage))
         return false;
     slot.awaitingPreparation = true;
     return true;
@@ -156,7 +155,7 @@ bool SongPreviewController::RestartVoice(PreviewSlot &slot)
 
 bool SongPreviewController::UpdatePreparation(PreviewSlot &slot)
 {
-    AudioVoice *const voice = audioPlayback_.FindVoice(slot.playbackId);
+    AudioVoice *const voice = FindVoice(slot);
     if (voice == nullptr)
         return true;
     std::string error;
@@ -187,7 +186,7 @@ void SongPreviewController::Play()
         if (slot->awaitingPreparation)
             return;
         std::string error;
-        AudioVoice *const voice = audioPlayback_.FindVoice(slot->playbackId);
+        AudioVoice *const voice = FindVoice(*slot);
         if (voice != nullptr && voice->SetPaused(false, error))
             return;
         StopPreviewSlot(*slot);
@@ -206,7 +205,7 @@ void SongPreviewController::Pause()
     if (auto *slot = CurrentSlot())
     {
         std::string error;
-        if (AudioVoice *const voice = audioPlayback_.FindVoice(slot->playbackId))
+        if (AudioVoice *const voice = FindVoice(*slot))
             static_cast<void>(voice->SetPaused(true, error));
     }
 }
@@ -228,7 +227,7 @@ void SongPreviewController::Stop()
     if (slot == nullptr)
         return;
     std::string error;
-    if (AudioVoice *const voice = audioPlayback_.FindVoice(slot->playbackId))
+    if (AudioVoice *const voice = FindVoice(*slot))
         static_cast<void>(voice->SetPaused(true, error));
     if (RestartVoice(*slot))
         return;
@@ -261,7 +260,7 @@ bool SongPreviewController::UpdatePreviewAudio(const double deltaSeconds, const 
     for (std::size_t index = 0; index < previewSlots_.size(); ++index)
     {
         PreviewSlot &slot = previewSlots_[index];
-        if (slot.playbackId == InvalidAudioPlaybackId)
+        if (!slot.playbackId)
             continue;
         const bool current = currentPreviewSlot_ == index;
         if (slot.awaitingPreparation && !UpdatePreparation(slot))
@@ -276,7 +275,7 @@ bool SongPreviewController::UpdatePreviewAudio(const double deltaSeconds, const 
             }
             continue;
         }
-        AudioVoice *const voice = audioPlayback_.FindVoice(slot.playbackId);
+        AudioVoice *const voice = FindVoice(slot);
         if (voice == nullptr)
         {
             // The manager drops a voice once its stream has played out.
@@ -341,7 +340,12 @@ SongPreviewController::PreviewSlot *SongPreviewController::CurrentSlot() noexcep
     if (!currentPreviewSlot_)
         return nullptr;
     auto &slot = previewSlots_[*currentPreviewSlot_];
-    return slot.playbackId == InvalidAudioPlaybackId ? nullptr : &slot;
+    return slot.playbackId ? &slot : nullptr;
+}
+
+AudioVoice *SongPreviewController::FindVoice(const PreviewSlot &slot) noexcept
+{
+    return slot.playbackId ? audioPlayback_.FindVoice(*slot.playbackId) : nullptr;
 }
 
 void SongPreviewController::ReleaseAudio() noexcept
@@ -374,12 +378,12 @@ void SongPreviewController::ReleaseSlots() noexcept
 
 void SongPreviewController::StopPreviewSlot(PreviewSlot &slot) noexcept
 {
-    if (slot.playbackId != InvalidAudioPlaybackId)
+    if (slot.playbackId)
     {
         try
         {
             std::string ignoredError;
-            static_cast<void>(audioPlayback_.Stop(slot.playbackId, ignoredError));
+            static_cast<void>(audioPlayback_.Stop(*slot.playbackId, ignoredError));
         }
         catch (...)
         {

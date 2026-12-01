@@ -5,6 +5,7 @@
 #include "Texts/TextCatalog.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -61,7 +62,8 @@ class PerformanceBand final
     PhantomCore::Visual2DNode *band_{}, *body_{}, *slant_{};
     std::vector<Segment> segments_;
     std::vector<Parts> parts_;
-    PhantomCore::PerformanceStatistics last_{};
+    // Empty until the engine's first sample arrives.
+    std::optional<PhantomCore::PerformanceStatistics> last_;
     std::uint64_t textRevision_{};
     float laidOutWidth_{};
     bool visible_{};

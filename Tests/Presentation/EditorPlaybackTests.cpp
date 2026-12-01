@@ -67,9 +67,9 @@ namespace
         {
             return devices;
         }
-        int ActiveDriverIndex() const noexcept override
+        std::optional<int> ActiveDriverIndex() const noexcept override
         {
-            return -1;
+            return std::nullopt;
         }
         bool SetOutputDriver(int, std::string &) override
         {
@@ -153,7 +153,7 @@ namespace
         {
             ++probe->restarts;
             probe->settings = settings;
-            probe->deadlines.push_back(settings.startDspClock);
+            probe->deadlines.push_back(settings.startDspClock.value_or(0));
             return true;
         }
         bool Stop(std::string &) override
@@ -182,7 +182,7 @@ namespace
             probe->settings.pitch = pitch;
             return true;
         }
-        bool SetDelay(std::uint64_t start, std::uint64_t, std::string &) override
+        bool SetDelay(std::uint64_t start, std::optional<std::uint64_t>, std::string &) override
         {
             probe->settings.startDspClock = start;
             return true;
@@ -197,16 +197,16 @@ namespace
         explicit Clip(std::filesystem::path value) : path(std::move(value))
         {
         }
-        AudioClipLoadState LoadState(std::string &) const override
+        AudioClipLoadState Poll(std::string &) override
         {
             return loadState;
         }
-        bool GetDurationMicroseconds(std::uint64_t &duration, std::string &error) const override
+        std::optional<std::uint64_t> GetDurationMicroseconds(std::string &error) const override
         {
-            duration = 2'000'000;
-            if (failDuration)
-                error = "duration probe failure";
-            return !failDuration;
+            if (!failDuration)
+                return 2'000'000;
+            error = "duration probe failure";
+            return std::nullopt;
         }
         std::unique_ptr<IAudioVoiceBackend> Play(const AudioPlaybackSettings &settings, IAudioBusBackend *,
                                                     std::string &) override
@@ -215,7 +215,7 @@ namespace
             probe->path = path;
             probe->settings = settings;
             probe->paused = settings.startPaused;
-            probe->deadlines.push_back(settings.startDspClock);
+            probe->deadlines.push_back(settings.startDspClock.value_or(0));
             probes.push_back(probe);
             return std::make_unique<Voice>(probe);
         }
@@ -485,7 +485,7 @@ void TestEditorPlayback()
     update();
     Check(probes.size() == 2 && musicProbe->settings.startPositionMicroseconds == 500'000 && loads == 2,
           "Resume must seek the same music voice without loading sources again.");
-    Check(musicProbe->paused && musicProbe->settings.startDspClock == 0,
+    Check(musicProbe->paused && !musicProbe->settings.startDspClock,
           "A requested source seek must remain paused without anchoring a stale DSP deadline.");
     loadState = AudioClipLoadState::Loading;
     dspClock += 48000;
@@ -549,9 +549,9 @@ void TestEditorPlaybackWithFmod(const std::filesystem::path &musicPath)
         }
         Check(ready(), "Actual FMOD playback did not reach the expected state.");
     };
-    waitFor([&] { return clip->LoadState(error) == AudioClipLoadState::Ready; });
-    std::uint64_t duration = 0;
-    Check(clip->GetDurationMicroseconds(duration, error) && duration > 1'000'000, "Actual music duration missing.");
+    waitFor([&] { return clip->Poll(error) == AudioClipLoadState::Ready; });
+    const std::uint64_t duration = clip->GetDurationMicroseconds(error).value_or(0);
+    Check(duration > 1'000'000, "Actual music duration missing.");
     AudioPlaybackSettings settings;
     settings.startPaused = true;
     settings.startPositionMicroseconds = duration - 100'000;
@@ -559,10 +559,10 @@ void TestEditorPlaybackWithFmod(const std::filesystem::path &musicPath)
     if (!voice)
         throw std::runtime_error(error);
     waitFor([&] { return voice->PreparationState(error) == AudioPreparationState::Ready; });
-    Check(voice->SetDelay(audio.DspClock() + 4800, 0, error) && voice->SetPaused(false, error), error.c_str());
+    Check(voice->SetDelay(audio.DspClock() + 4800, std::nullopt, error) && voice->SetPaused(false, error), error.c_str());
     waitFor([&] { return !voice->IsPlaying(); }); // Near-end seek must end rather than play the entire song.
     voice.reset();
-    waitFor([&] { return clip->LoadState(error) == AudioClipLoadState::Ready; });
+    waitFor([&] { return clip->Poll(error) == AudioClipLoadState::Ready; });
     settings.startPositionMicroseconds = duration - 1;
     voice = clip->Play(settings, nullptr, error);
     Check(voice != nullptr, "A position one microsecond before the source end must be accepted.");
@@ -570,7 +570,7 @@ void TestEditorPlaybackWithFmod(const std::filesystem::path &musicPath)
     Check(voice->SetPaused(false, error), error.c_str());
     waitFor([&] { return !voice->IsPlaying(); });
     voice.reset();
-    waitFor([&] { return clip->LoadState(error) == AudioClipLoadState::Ready; });
+    waitFor([&] { return clip->Poll(error) == AudioClipLoadState::Ready; });
     settings.startPositionMicroseconds = duration + 1'000'000;
     Check(!clip->Play(settings, nullptr, error) && !error.empty(), "FMOD must reject a position beyond the source.");
     audio.RetireClip(std::move(clip));

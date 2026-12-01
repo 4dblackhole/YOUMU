@@ -56,7 +56,7 @@ namespace
         void Focus(bool) noexcept override {}
         void Blur() noexcept override {}
         bool HasFocus() const noexcept override { return false; }
-        bool TakeText(std::wstring &) override { return false; }
+        std::optional<std::wstring> TakeText() override { return std::nullopt; }
         bool TakeSubmit() noexcept override { return false; }
         bool TakeCancel() noexcept override { return false; }
     };

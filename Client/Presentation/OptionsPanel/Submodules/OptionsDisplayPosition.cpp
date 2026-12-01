@@ -84,9 +84,8 @@ OptionsDisplay::PositionView OptionsDisplay::CurrentPosition() const
     const auto &saved = context_.Settings().Values();
     auto *window = context_.Window();
     view.size = window ? window->ClientSize() : WindowResolution{saved.windowWidth, saved.windowHeight};
-    view.monitor = window ? window->MonitorSize() : WindowResolution{};
-    if (view.monitor.width == 0 || view.monitor.height == 0)
-        view.monitor = view.size;
+    const std::optional<WindowResolution> monitor = window ? window->MonitorSize() : std::nullopt;
+    view.monitor = monitor.value_or(view.size);
     const WindowPosition centred{Travel(view.monitor.width, view.size.width) / 2,
                                  Travel(view.monitor.height, view.size.height) / 2};
     view.position = window ? window->Position() : saved.windowPosition.value_or(centred);

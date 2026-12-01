@@ -46,7 +46,7 @@ namespace
         bool SetPaused(bool, std::string& error) override { error.clear(); return true; }
         bool SetVolume(float, std::string& error) override { error.clear(); return true; }
         bool SetPitch(float, std::string& error) override { error.clear(); return true; }
-        bool SetDelay(std::uint64_t, std::uint64_t, std::string& error) override
+        bool SetDelay(std::uint64_t, std::optional<std::uint64_t>, std::string& error) override
         { error.clear(); return true; }
     private:
         std::shared_ptr<ClipProbe> probe_;
@@ -57,9 +57,9 @@ namespace
     public:
         explicit ProbeClip(std::shared_ptr<ClipProbe> probe) : probe_(std::move(probe)) {}
         ~ProbeClip() override { ++probe_->destroyed; }
-        bool GetDurationMicroseconds(std::uint64_t& duration, std::string& error) const override
-        { duration = 1'000'000; error.clear(); return true; }
-        AudioClipLoadState LoadState(std::string& error) const override
+        std::optional<std::uint64_t> GetDurationMicroseconds(std::string& error) const override
+        { error.clear(); return 1'000'000; }
+        AudioClipLoadState Poll(std::string& error) override
         { error.clear(); return probe_->state; }
         std::unique_ptr<IAudioVoiceBackend> Play(
             const AudioPlaybackSettings&, IAudioBusBackend*, std::string& error) override
@@ -111,7 +111,7 @@ namespace
         bool SetOutputBackend(AudioOutputBackend, std::string& error) override { error.clear(); return true; }
         int DriverCount() const noexcept override { return 0; }
         const std::vector<AudioDeviceInfo>& OutputDrivers() const noexcept override { return devices_; }
-        int ActiveDriverIndex() const noexcept override { return -1; }
+        std::optional<int> ActiveDriverIndex() const noexcept override { return std::nullopt; }
         bool SetOutputDriver(int, std::string&) override { return false; }
         int RequestedSampleRate() const noexcept override { return 48000; }
         int SampleRate() const noexcept override { return 48000; }
