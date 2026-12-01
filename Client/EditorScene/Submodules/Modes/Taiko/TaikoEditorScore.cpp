@@ -27,7 +27,7 @@ std::optional<EditError> TaikoEditorMode::ScrollScore(IEditorContext &state, int
                                          state.Score().division, direction).count() / 1000.0);
 }
 
-void TaikoEditorMode::DrawChart(IEditorModeCanvas &canvas, IEditorContext &state,
+void TaikoEditorMode::DrawChart(IEditorModeCanvas &canvas, const IEditorContext &state,
                                 const TextCatalog &catalog)
 {
     areas_ = canvas.Areas();

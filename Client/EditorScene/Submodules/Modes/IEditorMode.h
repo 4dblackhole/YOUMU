@@ -110,7 +110,7 @@ class IEditorMode : public IEditorAudioSource
     virtual void CloseToolMenu() noexcept = 0;
     virtual bool OpenToolMenu(PhantomCore::Point) = 0;
     virtual void DrawTools(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) = 0;
-    virtual void DrawChart(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) = 0;
+    virtual void DrawChart(IEditorModeCanvas &, const IEditorContext &, const TextCatalog &) = 0;
     virtual void DrawToolMenu(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) = 0;
     // The note panel: the selected note's properties inside Areas().inspector.
     virtual void DrawNotePanel(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) {}

@@ -11,7 +11,7 @@ class TaikoScoreView final : public TaikoComposeView
 {
   public:
     void ClearGrid() noexcept override { grid_.clear(); }
-    void Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IEditorContext &state, const TextCatalog &catalog) override;
+    void Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, const IEditorContext &state, const TextCatalog &catalog) override;
     [[nodiscard]] std::optional<PhantomCore::Rect> EditArea(const EditorModeAreas &areas) const noexcept override
     {
         return areas.score;
@@ -31,8 +31,8 @@ class TaikoScoreView final : public TaikoComposeView
     [[nodiscard]] const Cell *CellAt(std::int64_t measure) const;
     [[nodiscard]] const Cell *CellNear(PhantomCore::Point) const;
     [[nodiscard]] std::optional<PhantomCore::Point> PointOf(const MusicalTimeline &, MusicalPosition) const;
-    void DrawBodies(TaikoEditorMode &, IEditorModeCanvas &, IEditorContext &, std::span<const CompiledPatternNote *const>);
-    void DrawRangeAndCursor(TaikoEditorMode &, IEditorModeCanvas &, IEditorContext &);
+    void DrawBodies(TaikoEditorMode &, IEditorModeCanvas &, const IEditorContext &, std::span<const CompiledPatternNote *const>);
+    void DrawRangeAndCursor(TaikoEditorMode &, IEditorModeCanvas &, const IEditorContext &);
 
     // The cells and grid positions of the last build; input hit-tests against what was drawn.
     std::vector<Cell> cells_;

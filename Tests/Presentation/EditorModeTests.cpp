@@ -323,7 +323,7 @@ namespace
         {
             canvas.Button({30, 130, 60, 40}, L"PROBE TOOL", [&state] { state.SelectTool(70); });
         }
-        void DrawChart(IEditorModeCanvas &canvas, IEditorContext &, const TextCatalog &) override
+        void DrawChart(IEditorModeCanvas &canvas, const IEditorContext &, const TextCatalog &) override
         {
             ++chartCalls;
             if (failDrawing)

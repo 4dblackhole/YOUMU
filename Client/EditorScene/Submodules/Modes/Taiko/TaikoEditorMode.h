@@ -43,7 +43,7 @@ class TaikoEditorMode final : public IEditorMode
     }
     bool OpenToolMenu(PhantomCore::Point) override;
     void DrawTools(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) override;
-    void DrawChart(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) override;
+    void DrawChart(IEditorModeCanvas &, const IEditorContext &, const TextCatalog &) override;
     void DrawToolMenu(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) override;
     void DrawNotePanel(IEditorModeCanvas &canvas, IEditorContext &state, const TextCatalog &catalog) override
     {

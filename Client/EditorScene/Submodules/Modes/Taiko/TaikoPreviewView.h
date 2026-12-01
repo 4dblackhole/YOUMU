@@ -8,7 +8,7 @@
 class TaikoPreviewView final : public TaikoComposeView
 {
   public:
-    void Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, IEditorContext &state, const TextCatalog &catalog) override;
+    void Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, const IEditorContext &state, const TextCatalog &catalog) override;
     [[nodiscard]] std::optional<PhantomCore::Rect> EditArea(const EditorModeAreas &) const noexcept override
     {
         return std::nullopt;
