@@ -431,34 +431,46 @@ float RhythmTestScene::LoadingFraction() const
     files += controller_->LoadedAudioFiles();
     return files.Fraction();
 }
+RhythmTestScene::ScreenErrorParts RhythmTestScene::CurrentScreenError() const
+{
+    const auto &text = Gameplay(texts_);
+    switch (controller_->ErrorSource())
+    {
+    case GameplayErrorSource::Effect:
+        return {text.errorEffect, controller_->Session().AutomationErrorLocation(),
+                controller_->Session().AutomationErrorCause()};
+    case GameplayErrorSource::Audio:
+        return {text.errorAudio, {}, controller_->ErrorMessage()};
+    default:
+        // The chart's BG is optional: without it the screen keeps its plain colour and says why.
+        if (presentationReady_ && !view_->BackgroundWarning().empty())
+            return {text.errorBackground, {}, view_->BackgroundWarning(), true};
+        // A skin image that did not decode was replaced; the play goes on and the line says which one.
+        if (!view_->SkinWarning().empty())
+            return {text.errorSkin, {}, view_->SkinWarning()};
+        return {};
+    }
+}
+ScreenErrorText RhythmTestScene::WidenScreenError(const ScreenErrorParts &parts) const
+{
+    const auto invalidText = Gameplay(texts_).audioInitializationFailed;
+    return {std::wstring(parts.kind),
+            parts.chartBackground ? launch_.backgroundPath.wstring() : Utf8ToWide(parts.location, invalidText),
+            Utf8ToWide(parts.cause, invalidText)};
+}
 void RhythmTestScene::PresentScreenError()
 {
     if (!services_)
         return;
-    const auto &text = Gameplay(texts_);
-    ScreenErrorText line;
-    switch (controller_->ErrorSource())
+    const auto parts = CurrentScreenError();
+    const auto revision = texts_.Revision();
+    if (!shownError_.Matches(parts, revision))
     {
-    case GameplayErrorSource::Effect:
-        line = {std::wstring(text.errorEffect),
-                Utf8ToWide(controller_->Session().AutomationErrorLocation(), text.audioInitializationFailed),
-                Utf8ToWide(controller_->Session().AutomationErrorCause(), text.audioInitializationFailed)};
-        break;
-    case GameplayErrorSource::Audio:
-        line = {std::wstring(text.errorAudio), {},
-                Utf8ToWide(controller_->ErrorMessage(), text.audioInitializationFailed)};
-        break;
-    default:
-        // The chart's BG is optional: without it the screen keeps its plain colour and says why.
-        if (presentationReady_ && !view_->BackgroundWarning().empty())
-            line = {std::wstring(text.errorBackground), launch_.backgroundPath.wstring(),
-                    Utf8ToWide(view_->BackgroundWarning(), text.audioInitializationFailed)};
-        // A skin image that did not decode was replaced; the play goes on and the line says which one.
-        else if (!view_->SkinWarning().empty())
-            line = {std::wstring(text.errorSkin), {}, Utf8ToWide(view_->SkinWarning(), text.audioInitializationFailed)};
-        break;
+        errorText_ = WidenScreenError(parts);
+        shownError_ = {std::wstring(parts.kind), std::string(parts.location), std::string(parts.cause),
+                       parts.chartBackground, revision};
     }
-    errorLine_.Present(line, services_->windowWidth, services_->windowHeight);
+    errorLine_.Present(errorText_, services_->windowWidth, services_->windowHeight);
 }
 void RhythmTestScene::UpdatePauseMenu(const UpdateContext &context, SceneManager &scenes)
 {
