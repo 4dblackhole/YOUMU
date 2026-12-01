@@ -19,6 +19,9 @@ namespace
     {
         std::filesystem::path music, pattern, effects;
         std::optional<std::size_t> sourceObjects, noteRows;
+        // Source objects the converter did not create because an earlier one occupies their start (GAME-06).
+        // A converter that predates the field skips nothing.
+        std::size_t skippedObjects{};
     };
 
     // Reads only the bundled converter's JSON v1 result. Unknown fields remain
@@ -36,6 +39,7 @@ namespace
                 if (key == "version") version = Unsigned() == 1;
                 else if (key == "success") { Literal("true"); success = true; }
                 else if (key == "sourceObjects") result.sourceObjects = Unsigned();
+                else if (key == "skippedObjects") result.skippedObjects = Unsigned();
                 else if (key == "noteRows") result.noteRows = Unsigned();
                 else if (key == "files")
                 {
@@ -52,6 +56,7 @@ namespace
             Whitespace();
             if (!input_.empty() || !version || !success) Fail();
             if (!files || !result.sourceObjects || !result.noteRows) Fail();
+            if (result.skippedObjects > *result.sourceObjects) Fail();
             if (result.music.empty() || result.pattern.empty() || result.effects.empty()) Fail();
             return result;
         }
@@ -276,7 +281,8 @@ std::variant<ConvertedOsuChart, std::string> ValidateConvertedOsuResult(std::str
     if (!session.Succeeded()) return "Converted pattern cannot create a play session.";
     std::size_t notes{};
     for (const auto &lane : session.session->Gear().Lanes()) notes += lane.Notes().size();
-    if (notes != *files.sourceObjects) return "YOUMU discarded one or more converted hit objects.";
+    // The converter already left out the objects it skipped; every object it created must play.
+    if (notes != *files.sourceObjects - files.skippedObjects) return "YOUMU discarded one or more converted hit objects.";
     chart.music = std::move(music.document);
     chart.pattern = std::move(pattern.document);
     return chart;
