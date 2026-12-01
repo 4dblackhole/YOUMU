@@ -144,21 +144,29 @@ void RhythmTestScene::PrepareLoadingBackground()
     const bool ready = services_->visual2DRendering.PrepareImages(paths, error);
     if (!error.empty()) { loadingBackgroundReady_ = true; return; }
     if (!ready) return;
-    // An image that does not load or has no size keeps the loading Canvas's solid-color fallback.
+    try
+    {
+        // An image that does not load or has no size keeps the fallback, like the failures caught below.
+        const auto registered = visuals_.TryRegisterImage(launch_.backgroundPath);
+        const auto *const image = std::get_if<ImageHandle>(&registered);
+        const auto size = image != nullptr ? visuals_.GetImageSize(*image) : Size{};
+        if (image != nullptr && size.width > 0 && size.height > 0)
+        {
+            auto &sprite = *loadingBackground_->GetComponent<SpriteVisualComponent>();
+            // The loading screen shows the background at the play screen's brightness.
+            const float brightness = static_cast<float>(std::clamp(launch_.backgroundBrightness, 0, 100)) / 100.0F;
+            sprite.SetTint({brightness, brightness, brightness, 1});
+            loadingBackgroundImage_ = true;
+            sprite.SetImage(*image);
+            loadingBackgroundSize_ = size;
+            UpdateLoadingBackgroundLayout();
+        }
+    }
+    catch (const std::exception &)
+    {
+        // The loading Canvas already has a solid-color fallback.
+    }
     loadingBackgroundReady_ = true;
-    const auto registered = visuals_.TryRegisterImage(launch_.backgroundPath);
-    const auto *const image = std::get_if<ImageHandle>(&registered);
-    if (image == nullptr) return;
-    const auto size = visuals_.GetImageSize(*image);
-    if (size.width <= 0 || size.height <= 0) return;
-    auto &sprite = *loadingBackground_->GetComponent<SpriteVisualComponent>();
-    // The loading screen shows the background at the play screen's brightness.
-    const float brightness = static_cast<float>(std::clamp(launch_.backgroundBrightness, 0, 100)) / 100.0F;
-    sprite.SetTint({brightness, brightness, brightness, 1});
-    loadingBackgroundImage_ = true;
-    sprite.SetImage(*image);
-    loadingBackgroundSize_ = size;
-    UpdateLoadingBackgroundLayout();
 }
 void RhythmTestScene::UpdateLoadingBackgroundLayout()
 {
