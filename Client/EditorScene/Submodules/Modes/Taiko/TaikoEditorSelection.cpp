@@ -25,7 +25,9 @@ bool TaikoEditorMode::BeginScoreSelection(IEditorContext &state, Point point)
     const auto position = View(state).DragPosition(point);
     if (!position)
         return false;
-    EditScore(state, point, false);
+    // The press is this selection's either way; a refused cursor move shows and starts no drag.
+    if (state.ReportRefusal(EditScore(state, point, false)))
+        return true;
     selectionDrag_ = SelectionDrag{*position, point, false};
     return true;
 }
@@ -47,11 +49,11 @@ bool TaikoEditorMode::UpdateScoreSelection(IEditorContext &state, Point point, b
     return true;
 }
 
-void TaikoEditorMode::ActivateScore(IEditorContext &state, Point point)
+std::optional<EditError> TaikoEditorMode::ActivateScore(IEditorContext &state, Point point)
 {
     // A read-only view (Preview) has no notes to pick.
     if (!View(state).EditArea(areas_))
-        return;
+        return std::nullopt;
     // A head or tail moves the cursor to that endpoint; a long-note body to its head.
     std::optional<MusicalPosition> position;
     if (const auto *hit = NoteHitAt(state, point))
@@ -60,9 +62,11 @@ void TaikoEditorMode::ActivateScore(IEditorContext &state, Point point)
         if (const auto note = state.Document().FindNote(*order))
             position = note->head.note.position;
     if (!position)
-        return;
-    state.Seek(static_cast<double>(state.Document().Timeline().Compile(*position).count()) / 1000.0);
+        return std::nullopt;
+    if (auto refused = state.Seek(static_cast<double>(state.Document().Timeline().Compile(*position).count()) / 1000.0))
+        return refused;
     state.RequestRebuild();
+    return std::nullopt;
 }
 
 void TaikoEditorMode::ToggleScoreNote(IEditorContext &state, Point point)

@@ -81,15 +81,16 @@ void TaikoEditorMode::SelectTool(int value)
     popup_.reset();
 }
 
-void TaikoEditorMode::PlaceNote(IEditorContext &state, MusicalPosition p)
+std::optional<EditError> TaikoEditorMode::PlaceNote(IEditorContext &state, MusicalPosition p)
 {
     // Realtime selection and placement keep the cursor and second-click grid fixed.
     if (View(state).SeeksOnPlace())
-        state.Seek(state.Document().Timeline().Compile(p).count() / 1000.0);
+        if (auto refused = state.Seek(state.Document().Timeline().Compile(p).count() / 1000.0))
+            return refused;
     if (tool_ == 0)
     {
         state.RequestRebuild();
-        return;
+        return std::nullopt;
     }
     const auto *selected = Find(tool_);
     if (!selected)
@@ -105,8 +106,10 @@ void TaikoEditorMode::PlaceNote(IEditorContext &state, MusicalPosition p)
             const auto &begin = std::min(*pending_, p);
             const auto &end = std::max(*pending_, p);
             const auto replaced = OverlappedNotes(state.Document(), begin, end);
-            ValidatePlacement(state.Document(), begin, noteId, end, {}, replaced);
-            state.AddNote(begin, noteId, end, ExtraData(*selected), replaced);
+            if (auto refused = CheckPlacement(state.Document(), begin, noteId, end, {}, replaced))
+                return refused;
+            if (auto refused = state.AddNote(begin, noteId, end, ExtraData(*selected), replaced))
+                return refused;
             pending_.reset();
         }
     }
@@ -116,9 +119,12 @@ void TaikoEditorMode::PlaceNote(IEditorContext &state, MusicalPosition p)
         const auto replaced = OverlappedNotes(state.Document(), p, p);
         if (!IsSameOrdinaryNote(state.Document(), replaced, p, noteId))
         {
-            ValidatePlacement(state.Document(), p, noteId, {}, {}, replaced);
-            state.AddNote(p, noteId, {}, {}, replaced);
+            if (auto refused = CheckPlacement(state.Document(), p, noteId, {}, {}, replaced))
+                return refused;
+            if (auto refused = state.AddNote(p, noteId, {}, {}, replaced))
+                return refused;
         }
     }
     state.RequestRebuild();
+    return std::nullopt;
 }

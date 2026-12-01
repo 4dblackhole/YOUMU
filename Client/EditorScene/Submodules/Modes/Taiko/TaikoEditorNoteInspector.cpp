@@ -24,13 +24,18 @@ namespace
         if (!value.empty())
             note.extraData.push_back(std::string(name) + "=" + value);
     }
-    void ValidateCount(const std::string &value, bool allowAuto)
+    // Why a typed hit count or tick division is refused, or nothing.
+    std::optional<EditError> CheckCount(const std::string &value, bool allowAuto)
     {
         if (value.empty() && allowAuto)
-            return;
-        const auto count = Integer(value);
-        if (count < 1 || count > 1024)
-            throw std::invalid_argument("Note count/division must be 1..1024.");
+            return std::nullopt;
+        const auto count = ParseInteger(value);
+        if (const auto *rejected = std::get_if<std::string>(&count))
+            return EditError{*rejected};
+        const auto typed = std::get<std::int64_t>(count);
+        if (typed < 1 || typed > 1024)
+            return EditError{"Note count/division must be 1..1024."};
+        return std::nullopt;
     }
 } // namespace
 
@@ -171,8 +176,8 @@ void TaikoEditorNoteInspector::Draw(IEditorModeCanvas &canvas, IEditorContext &s
         }
     }
     const float actions = body.y + body.height - 32;
-    canvas.Button({body.x + body.width - 96, actions, 96, 32}, std::wstring(text.apply), [this, &state] { Apply(state); },
-                  true);
+    canvas.Button({body.x + body.width - 96, actions, 96, 32}, std::wstring(text.apply),
+                  [this, &state] { state.ReportRefusal(Apply(state)); }, true);
     canvas.Button({body.x + body.width - 96 - 8 - 96, actions, 96, 32}, std::wstring(text.resetDraft),
                   [this, &state]
                   {
@@ -180,36 +185,44 @@ void TaikoEditorNoteInspector::Draw(IEditorModeCanvas &canvas, IEditorContext &s
                       state.RequestRebuild();
                   });
 }
-void TaikoEditorNoteInspector::Apply(IEditorContext &state)
+std::optional<EditError> TaikoEditorNoteInspector::Apply(IEditorContext &state)
 {
     Refresh(state.Document());
     if (!selected_)
-        throw std::out_of_range("Selected note no longer exists.");
+        return EditError{"Selected note no longer exists."};
     const auto *tool = Find(draft_.tool);
     if (!tool)
-        throw std::invalid_argument("Unknown Taiko note type.");
+        return EditError{"Unknown Taiko note type."};
     const auto *sourceTool = Find(selected_->head.note.keyType);
     if (!sourceTool || tool->group != sourceTool->group)
-        throw std::invalid_argument("Note type changes must stay within the selected note's tool group.");
+        return EditError{"Note type changes must stay within the selected note's tool group."};
     auto head = selected_->head.note;
-    head.position = Position(draft_.startMeasure, draft_.startBeat);
+    const auto start = ParsePosition(draft_.startMeasure, draft_.startBeat);
+    if (const auto *rejected = std::get_if<std::string>(&start))
+        return EditError{*rejected};
+    head.position = std::get<MusicalPosition>(start);
     head.keyType = static_cast<int>(tool->note);
     head.hitSound = draft_.hitSound;
     std::optional<MusicalPosition> end;
     if (FindTaikoNote(head.keyType)->longNote)
     {
         if (draft_.endMeasure.empty() || draft_.endBeat.empty())
-            throw std::invalid_argument("A long note requires an end measure and beat.");
-        end = Position(draft_.endMeasure, draft_.endBeat);
+            return EditError{"A long note requires an end measure and beat."};
+        const auto typedEnd = ParsePosition(draft_.endMeasure, draft_.endBeat);
+        if (const auto *rejected = std::get_if<std::string>(&typedEnd))
+            return EditError{*rejected};
+        end = std::get<MusicalPosition>(typedEnd);
     }
     if (UsesHitCount(draft_.tool))
     {
-        ValidateCount(draft_.hitCount, true);
+        if (auto refused = CheckCount(draft_.hitCount, true))
+            return refused;
         SetOption(head, "HitCount", draft_.hitCount, true);
     }
     if (UsesTickDivision(draft_.tool))
     {
-        ValidateCount(draft_.tickDivision, false);
+        if (auto refused = CheckCount(draft_.tickDivision, false))
+            return refused;
         SetOption(head, "TickDivision", draft_.tickDivision);
     }
     if (head.keyType == static_cast<int>(TaikoNoteType::Buzz))
@@ -217,16 +230,19 @@ void TaikoEditorNoteInspector::Apply(IEditorContext &state)
     if (UsesHitCount(draft_.tool))
     {
         if (!end)
-            throw std::invalid_argument("A counted note requires an end position.");
+            return EditError{"A counted note requires an end position."};
         std::vector<Diagnostic> diagnostics;
         if (!ReadHitCount(head, state.Document().Timeline().CountSubdivisions(head.position, *end, 12),
                                    diagnostics))
-            throw std::invalid_argument(diagnostics.front().message);
+            return EditError{diagnostics.front().message};
     }
-    ValidatePlacement(state.Document(), head.position, head.keyType, end, head.sourceOrder);
+    if (auto refused = CheckPlacement(state.Document(), head.position, head.keyType, end, head.sourceOrder))
+        return refused;
     const auto id = head.sourceOrder;
-    state.UpdateNote(id, std::move(head), end);
+    if (auto refused = state.UpdateNote(id, std::move(head), end))
+        return refused;
     draftChanged_ = false;
     revision_.reset();
     Refresh(state.Document());
+    return std::nullopt;
 }

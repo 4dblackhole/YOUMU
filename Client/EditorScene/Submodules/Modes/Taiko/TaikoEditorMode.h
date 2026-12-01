@@ -30,7 +30,7 @@ class TaikoEditorMode final : public IEditorMode
     void SelectTool(int) override;
     void HandleToolKeys(IEditorContext &, const PhantomCore::InputState &) override;
     bool HandleToolKey(IEditorContext &, std::uint16_t);
-    void PlaceNote(IEditorContext &, MusicalPosition) override;
+    std::optional<EditError> PlaceNote(IEditorContext &, MusicalPosition) override;
     bool HasPendingPlacement() const noexcept override
     {
         return pending_.has_value();
@@ -49,11 +49,11 @@ class TaikoEditorMode final : public IEditorMode
     {
         inspector_.Draw(canvas, state, catalog);
     }
-    void EditScore(IEditorContext &, PhantomCore::Point, bool erase) override;
-    void ScrollScore(IEditorContext &, int direction) override;
+    std::optional<EditError> EditScore(IEditorContext &, PhantomCore::Point, bool erase) override;
+    std::optional<EditError> ScrollScore(IEditorContext &, int direction) override;
     bool BeginScoreSelection(IEditorContext &, PhantomCore::Point) override;
     bool UpdateScoreSelection(IEditorContext &, PhantomCore::Point, bool released) override;
-    void ActivateScore(IEditorContext &, PhantomCore::Point) override;
+    std::optional<EditError> ActivateScore(IEditorContext &, PhantomCore::Point) override;
     void ToggleScoreNote(IEditorContext &, PhantomCore::Point) override;
     std::optional<int> PatternKey() const noexcept override;
     void DrawPatternNote(IEditorModeCanvas &, PhantomCore::Point center, float radius, int key) override;

@@ -71,7 +71,8 @@ std::wstring EffectChannel::EffectLabel(const EditorEffectSelection &selection) 
 void EffectChannel::SelectEffectRow(const EditorActionContext &context, std::size_t row)
 {
     auto &state = context.state;
-    state.SelectListRow(row, context.view.ToggleSelection(), context.view.RangeSelection());
+    if (state.ReportRefusal(state.SelectListRow(row, context.view.ToggleSelection(), context.view.RangeSelection())))
+        return;
     auto draft = state.effectForm;
     draft.Load(state.Document().Effects(), row);
     if (const auto *sound = std::get_if<EditorHitSoundTarget>(&draft.selection))
@@ -170,7 +171,7 @@ void EffectChannel::DrawPanel(Rect body)
     if (!editable)
     {
         // A mode without sound choices has nothing to edit here; rows can still be deleted.
-        DrawPanelActions(body, selected, [](const EditorActionContext &context) { context.state.DeleteSelection(); }, [](const EditorActionContext &) {},
+        DrawPanelActions(body, selected, [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.DeleteSelection()); }, [](const EditorActionContext &) {},
                          [](const EditorActionContext &) {});
         return;
     }
@@ -254,8 +255,9 @@ void EffectChannel::DrawPanel(Rect body)
         formTop += 40;
         DrawCurveRow({body.x, formTop, body.width, 30});
     }
-    DrawPanelActions(body, selected, [](const EditorActionContext &context) { context.state.DeleteSelection(); },
-                     [](const EditorActionContext &context) { context.state.ApplyEffect(); }, [](const EditorActionContext &context) { context.state.ApplyEffectRow(); });
+    DrawPanelActions(body, selected, [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.DeleteSelection()); },
+                     [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.ApplyEffect()); },
+                     [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.ApplyEffectRow()); });
 }
 
 void EffectChannel::SelectEffectType(EditorWorkspace &state, const EditorEffectSelection &selection)

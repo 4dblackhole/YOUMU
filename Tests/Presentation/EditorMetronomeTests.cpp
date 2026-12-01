@@ -1,7 +1,6 @@
 #include "EditorMetronomeTests.h"
 #include "Editing/ChartEditor.h"
 #include "EditorScene/Submodules/EditorMetronome.h"
-#include "EditorScene/Submodules/Modes/IEditorContext.h"
 #include "TestAssets.h"
 #include <algorithm>
 #include <stdexcept>
@@ -13,6 +12,12 @@ void TestEditorMetronome()
     {
         if (!ok)
             throw std::runtime_error(message);
+    };
+    // An edit the test expects the document to take; a refusal fails the test with its reason.
+    const auto accept = [](std::optional<EditError> refused)
+    {
+        if (refused)
+            throw std::runtime_error(refused->message);
     };
     PatternDocument pattern;
     pattern.patternOffsetMilliseconds = 100;
@@ -44,13 +49,13 @@ void TestEditorMetronome()
               hits.size() == 1,
           "Toggle adds playback cues without altering analysis hits.");
     pattern.timing = {{{0, {3, 4}}, TimingDirectiveType::DelayMilliseconds, -750}};
-    ThrowIfRejected(document.Replace(pattern, {}));
+    accept(document.Replace(pattern, {}));
     metronome.Prepare(skin, document, 4, files, 1, hits);
     check(metronome.Beats()[0].seconds == .2 && metronome.Beats()[1].seconds == .7 &&
           metronome.Beats()[2].seconds == .95, "Negative delay must remove invaded ticks and advance surviving beats.");
     check(metronome.Beats()[3].seconds == 1.45,
           "Negative delay must remove invaded ticks and advance surviving beats.");
-    ThrowIfRejected(document.SetMeasureLength(0, Rational{3, 4}));
+    accept(document.SetMeasureLength(0, Rational{3, 4}));
     metronome.Prepare(skin, document, 4, files, 1, hits);
     check(std::ranges::any_of(metronome.Beats(), [](const auto &beat) { return beat.accent && beat.seconds > .2; }),
           "Measure edits must rebuild accents.");
