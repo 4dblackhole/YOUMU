@@ -14,10 +14,12 @@ inline std::vector<std::size_t> OverlappedNotes(const IEditorDocument &document,
                                                 MusicalPosition end)
 {
     std::set<std::size_t> ids;
-    for (const auto &candidate : document.NotesInMeasures(begin.measure, end.measure + 1))
+    std::vector<const CompiledPatternNote *> candidates;
+    document.NotesInMeasures(begin.measure, end.measure + 1, candidates);
+    for (const auto *candidate : candidates)
     {
-        const auto selected = document.FindNote(candidate.note.sourceOrder);
-        const auto &head = selected ? selected->head.note : candidate.note;
+        const auto selected = document.FindNote(candidate->note.sourceOrder);
+        const auto &head = selected ? selected->head.note : candidate->note;
         const auto last = selected && selected->tail ? selected->tail->note.position : head.position;
         if (last < begin || end < head.position)
             continue;
@@ -53,16 +55,22 @@ inline void ValidatePlacement(const IEditorDocument &document, MusicalPosition p
     // The range query includes both endpoints of every intersecting long note.
     // Edits keep their stable IDs; new notes follow existing equal-time notes.
     const auto edited = editedId ? document.FindNote(*editedId) : std::nullopt;
-    auto notes = document.NotesInTimeRange(std::min(beginTime, endTime), std::max(beginTime, endTime));
+    std::vector<const CompiledPatternNote *> found;
+    document.NotesInTimeRange(std::min(beginTime, endTime), std::max(beginTime, endTime), found);
     if (edited)
-        std::erase_if(notes,
-                      [&](const auto &note)
+        std::erase_if(found,
+                      [&](const auto *note)
                       {
-                          return note.note.sourceOrder == edited->head.note.sourceOrder ||
-                                 (edited->tail && note.note.sourceOrder == edited->tail->note.sourceOrder);
+                          return note->note.sourceOrder == edited->head.note.sourceOrder ||
+                                 (edited->tail && note->note.sourceOrder == edited->tail->note.sourceOrder);
                       });
-    std::erase_if(notes, [replaced](const auto &note)
-                  { return std::ranges::find(replaced, note.note.sourceOrder) != replaced.end(); });
+    std::erase_if(found, [replaced](const auto *note)
+                  { return std::ranges::find(replaced, note->note.sourceOrder) != replaced.end(); });
+    // The pairing below needs owned notes: it adds the placed ones and reorders them.
+    std::vector<CompiledPatternNote> notes;
+    notes.reserve(found.size() + 2);
+    for (const auto *note : found)
+        notes.push_back(*note);
     notes.push_back({{position,
                       keyType,
                       end ? 1 : 0,

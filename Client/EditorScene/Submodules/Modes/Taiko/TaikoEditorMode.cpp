@@ -16,7 +16,7 @@ using namespace editor_ui;
 std::unique_ptr<IEditorDocument> TaikoEditorMode::OpenDocument(
     const GameplayLaunchRequest &request) const
 {
-    ChartParser parser;
+    const ChartParser parser;
     auto p = parser.ParsePatternFile(request.patternPath);
     ParseResult<EffectDocument> e;
     if (request.effectPath)
@@ -43,11 +43,15 @@ std::unique_ptr<IEditorDocument> TaikoEditorMode::NewDocument(const GameplayLaun
                                          RhythmDuration{static_cast<std::int64_t>(request.globalOffsetMs) * 1000});
 }
 
-GameplayLaunchRequest TaikoEditorMode::CreateDocument(const IEditorDocument &draft, const GameplayLaunchRequest &request) const
+std::variant<GameplayLaunchRequest, CreationFailure> TaikoEditorMode::CreateDocument(
+    const IEditorDocument &draft, const GameplayLaunchRequest &request) const
 {
     if (!request.editorNewDifficulty)
         throw std::invalid_argument("A new difficulty needs its song.");
-    const auto created = Create(request.songsRoot, *request.editorNewDifficulty, draft.Pattern());
+    auto result = TryCreate(request.songsRoot, *request.editorNewDifficulty, draft.Pattern());
+    if (auto *failure = std::get_if<CreationFailure>(&result))
+        return std::move(*failure);
+    const auto &created = std::get<SongCatalogPattern>(result);
     auto opened = request;
     opened.patternPath = created.patternPath;
     opened.effectPath = created.effectPath;
@@ -58,31 +62,29 @@ GameplayLaunchRequest TaikoEditorMode::CreateDocument(const IEditorDocument &dra
 bool TaikoEditorMode::CancelInteraction() noexcept
 {
     const bool hadSelection = inspector_.Clear();
-    const bool hadPending = pending_.has_value() || popup_ >= 0;
-    const bool hadInteraction = hadPending || hadSelection || selectionAnchor_.has_value();
-    selectionAnchor_.reset();
-    selecting_ = false;
+    const bool hadPending = pending_.has_value() || popup_.has_value();
+    const bool hadInteraction = hadPending || hadSelection || selectionDrag_.has_value();
+    selectionDrag_.reset();
     pending_.reset();
-    popup_ = -1;
+    popup_.reset();
     return hadInteraction;
 }
 void TaikoEditorMode::SelectTool(int value)
 {
-    selectionAnchor_.reset();
-    selecting_ = false;
+    selectionDrag_.reset();
     tool_ = value;
     if (const auto *selected = Find(value))
     {
         groupTools_[static_cast<std::size_t>(selected->group)] = value;
     }
     pending_.reset();
-    popup_ = -1;
+    popup_.reset();
 }
 
 void TaikoEditorMode::PlaceNote(IEditorContext &state, MusicalPosition p)
 {
     // Realtime selection and placement keep the cursor and second-click grid fixed.
-    if (!state.Score().realtime)
+    if (View(state).SeeksOnPlace())
         state.Seek(state.Document().Timeline().Compile(p).count() / 1000.0);
     if (tool_ == 0)
     {

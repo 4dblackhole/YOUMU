@@ -7,5 +7,5 @@
 #include <memory>
 std::unique_ptr<IResultView> CreateResultView(const IPlayResult &result,
                                               PhantomCore::ScreenVisual2DManager &visuals,
-                                              TextCatalog &texts, const SkinSetSelection &skin,
+                                              const TextCatalog &texts, const SkinSetSelection &skin,
                                               const UiFonts &fonts, ResultViewContext context = {});

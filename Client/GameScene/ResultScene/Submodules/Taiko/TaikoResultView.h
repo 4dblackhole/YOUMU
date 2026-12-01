@@ -17,7 +17,7 @@ class TaikoResultView final : public IResultView
   public:
     // skin, fonts: the game client's, which outlive every Scene and the views they own.
     TaikoResultView(const TaikoPlayResult &result, PhantomCore::ScreenVisual2DManager &visuals,
-                    TextCatalog &texts, const SkinSetSelection &skin, const UiFonts &fonts,
+                    const TextCatalog &texts, const SkinSetSelection &skin, const UiFonts &fonts,
                     ResultViewContext context = {});
     ~TaikoResultView() override;
     void Initialize(const PhantomCore::EngineServices &services) override;
@@ -69,7 +69,7 @@ class TaikoResultView final : public IResultView
     void ProcessPointer(const PhantomCore::InputState &input);
     const TaikoPlayResult &result_;
     PhantomCore::ScreenVisual2DManager &visuals_;
-    TextCatalog &texts_;
+    const TextCatalog &texts_;
     const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
     const UiFonts &fonts_;         // The same.
     ResultViewContext context_;
@@ -86,7 +86,7 @@ class TaikoResultView final : public IResultView
     PhantomCore::ImageHandle chartBackground_;
     PhantomCore::Size chartBackgroundSize_{};
     PhantomCore::ScreenCanvasHandle canvasHandle_;
-    PhantomCore::Visual2DCanvas *canvas_{};
+    PhantomCore::Visual2DCanvas *canvas_{}; // canvasHandle_'s; Shutdown forgets it before releasing it.
     PhantomCore::Visual2DInputRouter router_;
     UiTooltip tooltip_;
     PhantomCore::NodeId contentId_{}, backId_{}, retryId_{}, backgroundId_{}, frameId_{}, tooltipId_{};

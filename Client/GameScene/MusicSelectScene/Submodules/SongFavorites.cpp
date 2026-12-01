@@ -10,47 +10,75 @@
 #include <iterator>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 
 namespace
 {
+    // Deletes the temporary file it names unless Keep is called once it took the real file's place.
+    class TemporaryFile final
+    {
+      public:
+        explicit TemporaryFile(const std::filesystem::path &path) noexcept : path_(path) {}
+        ~TemporaryFile()
+        {
+            if (!kept_) DeleteFileW(path_.c_str());
+        }
+        TemporaryFile(const TemporaryFile &) = delete;
+        TemporaryFile &operator=(const TemporaryFile &) = delete;
+        void Keep() noexcept { kept_ = true; }
+
+      private:
+        const std::filesystem::path &path_; // The caller's, declared before this guard.
+        bool kept_{};
+    };
+    // Closes the file it owns, at the latest when it goes out of scope.
+    class WrittenFile final
+    {
+      public:
+        explicit WrittenFile(const HANDLE file) noexcept : file_(file) {}
+        ~WrittenFile() { Close(); }
+        WrittenFile(const WrittenFile &) = delete;
+        WrittenFile &operator=(const WrittenFile &) = delete;
+        [[nodiscard]] HANDLE Get() const noexcept { return file_; }
+        void Close() noexcept
+        {
+            if (file_ != INVALID_HANDLE_VALUE) CloseHandle(std::exchange(file_, INVALID_HANDLE_VALUE));
+        }
+
+      private:
+        HANDLE file_;
+    };
+
     void ReplaceFile(const std::filesystem::path &path, const std::string &source)
     {
         // CREATE_NEW refuses a name another writer holds, so counting attempts is enough to find a free one.
         std::uint64_t attempt = 0;
         std::filesystem::path temporary;
-        HANDLE file = INVALID_HANDLE_VALUE;
-        bool created = false;
-        try
+        HANDLE created = INVALID_HANDLE_VALUE;
+        do
         {
-            do
-            {
-                temporary = path;
-                temporary += L"." + std::to_wstring(GetCurrentProcessId()) + L"." + std::to_wstring(++attempt) + L".tmp";
-                file = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-            } while (file == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_EXISTS);
-            if (file == INVALID_HANDLE_VALUE) throw std::runtime_error("Cannot create a temporary collection file.");
-            created = true;
-            std::size_t offset{};
-            while (offset < source.size())
-            {
-                const auto count = static_cast<DWORD>((std::min)(source.size() - offset, static_cast<std::size_t>(MAXDWORD)));
-                DWORD written{};
-                if (!WriteFile(file, source.data() + offset, count, &written, nullptr) || written == 0)
-                    throw std::runtime_error("Cannot write a collection file.");
-                offset += written;
-            }
-            if (!FlushFileBuffers(file)) throw std::runtime_error("Cannot flush a collection file.");
-            CloseHandle(file);
-            file = INVALID_HANDLE_VALUE;
-            if (!MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-                throw std::runtime_error("Cannot replace a collection file.");
-        }
-        catch (...)
+            temporary = path;
+            temporary += L"." + std::to_wstring(GetCurrentProcessId()) + L"." + std::to_wstring(++attempt) + L".tmp";
+            created = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        } while (created == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_EXISTS);
+        if (created == INVALID_HANDLE_VALUE) throw std::runtime_error("Cannot create a temporary collection file.");
+        // Declared in this order so a failure closes the file before it is deleted.
+        TemporaryFile removal(temporary);
+        WrittenFile file(created);
+        std::size_t offset{};
+        while (offset < source.size())
         {
-            if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
-            if (created) DeleteFileW(temporary.c_str());
-            throw;
+            const auto count = static_cast<DWORD>((std::min)(source.size() - offset, static_cast<std::size_t>(MAXDWORD)));
+            DWORD written{};
+            if (!WriteFile(file.Get(), source.data() + offset, count, &written, nullptr) || written == 0)
+                throw std::runtime_error("Cannot write a collection file.");
+            offset += written;
         }
+        if (!FlushFileBuffers(file.Get())) throw std::runtime_error("Cannot flush a collection file.");
+        file.Close();
+        if (!MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            throw std::runtime_error("Cannot replace a collection file.");
+        removal.Keep();
     }
 
     // Error texts are UTF-8; characters that cannot be converted become U+FFFD.
@@ -150,23 +178,32 @@ bool SongFavoritesValues::SameName(std::wstring_view first, std::wstring_view se
     return fits && CompareStringOrdinal(first.data(), static_cast<int>(first.size()), second.data(),
                                         static_cast<int>(second.size()), TRUE) == CSTR_EQUAL;
 }
-std::wstring SongFavoritesValues::FolderName(std::wstring_view name)
+std::variant<std::wstring, std::string> SongFavoritesValues::CheckFolderName(std::wstring_view name)
 {
     while (!name.empty() && std::iswspace(name.front())) name.remove_prefix(1);
     while (!name.empty() && std::iswspace(name.back())) name.remove_suffix(1);
     if (name.empty() || std::ranges::any_of(name, [](wchar_t ch) { return ch < 32; }))
-        throw std::invalid_argument("Enter a collection name without control characters.");
+        return "Enter a collection name without control characters.";
     return std::wstring{name};
 }
-void SongFavoritesValues::RequireNameAvailable(std::wstring_view name, std::uint64_t except) const
+std::wstring SongFavoritesValues::FolderName(std::wstring_view name)
+{
+    auto checked = CheckFolderName(name);
+    if (const auto *problem = std::get_if<std::string>(&checked)) throw std::invalid_argument(*problem);
+    return std::move(std::get<std::wstring>(checked));
+}
+std::optional<std::string> SongFavoritesValues::NameProblem(std::wstring_view name, std::uint64_t except) const
 {
     const auto *found = FindName(name);
-    if (found && found->id != except) throw std::invalid_argument("Another collection already has this name.");
+    if (found && found->id != except) return "Another collection already has this name.";
+    return std::nullopt;
 }
-std::uint64_t SongFavoritesValues::Create(std::wstring name)
+std::variant<std::uint64_t, std::string> SongFavoritesValues::Create(std::wstring name)
 {
-    name = FolderName(name);
-    RequireNameAvailable(name);
+    auto checked = CheckFolderName(name);
+    if (auto *problem = std::get_if<std::string>(&checked)) return std::move(*problem);
+    name = std::move(std::get<std::wstring>(checked));
+    if (auto problem = NameProblem(name)) return std::move(*problem);
     if (nextId == 0 || nextId == std::numeric_limits<std::uint64_t>::max())
         throw std::overflow_error("Collection ID capacity reached.");
     const auto id = nextId;
@@ -174,24 +211,29 @@ std::uint64_t SongFavoritesValues::Create(std::wstring name)
     ++nextId;
     return id;
 }
-void SongFavoritesValues::Rename(std::uint64_t id, std::wstring name)
+std::optional<std::string> SongFavoritesValues::Rename(std::uint64_t id, std::wstring name)
 {
     auto *folder = Find(id);
-    if (!folder) throw std::invalid_argument("The collection does not exist.");
-    name = FolderName(name);
-    RequireNameAvailable(name, id);
+    if (!folder) return "The collection does not exist.";
+    auto checked = CheckFolderName(name);
+    if (auto *problem = std::get_if<std::string>(&checked)) return std::move(*problem);
+    name = std::move(std::get<std::wstring>(checked));
+    if (auto problem = NameProblem(name, id)) return problem;
     folder->name = std::move(name);
+    return std::nullopt;
 }
 void SongFavoritesValues::Remove(std::uint64_t id)
 {
     std::erase_if(folders, [id](const auto &folder) { return folder.id == id; });
 }
-void SongFavoritesValues::SetMembership(std::uint64_t id, const std::string &chartHash, bool member, SongCollectionChart label)
+std::optional<std::string> SongFavoritesValues::SetMembership(std::uint64_t id, const std::string &chartHash, bool member,
+                                                              SongCollectionChart label)
 {
     auto *folder = Find(id);
-    if (!folder || !IsChartHash(chartHash)) throw std::invalid_argument("Select a pattern and a collection.");
+    if (!folder || !IsChartHash(chartHash)) return "Select a pattern and a collection.";
     if (member) folder->charts.insert_or_assign(chartHash, std::move(label));
     else folder->charts.erase(chartHash);
+    return std::nullopt;
 }
 std::uint64_t SongFavoritesValues::Merge(SongFavoriteFolder collection)
 {
@@ -202,7 +244,8 @@ std::uint64_t SongFavoritesValues::Merge(SongFavoriteFolder collection)
         JoinCharts(*into, collection);
         return into->id;
     }
-    const auto id = Create(collection.name);
+    // The name is a valid folder name and no collection has it, so Create takes it.
+    const auto id = std::get<std::uint64_t>(Create(collection.name));
     Find(id)->charts = std::move(collection.charts);
     return id;
 }
@@ -357,12 +400,17 @@ void SongFavorites::MoveLegacyFile()
         for (const auto &key : legacy.patternPaths)
         {
             // A chart that is gone has no hash; favorites.v1.json still lists it.
+            const auto chart = WidePath(key);
+            std::error_code unreadable;
+            if (!std::filesystem::exists(chart, unreadable))
+                continue;
             try
             {
-                collection.charts.emplace(ChartFileHash(WidePath(key)), SongCollectionChart{});
+                collection.charts.emplace(ChartFileHash(chart), SongCollectionChart{});
             }
             catch (const std::exception &)
             {
+                // Removed or unreadable after the check: skipped like a missing chart.
             }
         }
         candidate.Merge(std::move(collection));
@@ -423,9 +471,14 @@ bool SongFavorites::Load(std::string &error)
 bool SongFavorites::Save(SongFavoritesValues candidate, std::string &error)
 {
     error.clear();
+    // Collections that did not load are never overwritten; the load warning says why.
+    if (blocked_)
+    {
+        error = loadWarning_;
+        return false;
+    }
     try
     {
-        if (blocked_) throw std::runtime_error(loadWarning_);
         ValidateSongFavorites(candidate);
         if (directory_.empty())
         {

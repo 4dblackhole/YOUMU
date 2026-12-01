@@ -22,8 +22,8 @@ class GameplayPresenter final
 {
   public:
     // skin, fonts: the game client's, which outlive every Scene and the views they own.
-    GameplayPresenter(PhantomCore::ScreenVisual2DManager &visuals, TextCatalog &texts, const SkinSetSelection &skin,
-                      const UiFonts &fonts)
+    GameplayPresenter(PhantomCore::ScreenVisual2DManager &visuals, const TextCatalog &texts,
+                      const SkinSetSelection &skin, const UiFonts &fonts)
         : screenVisuals_(visuals), texts_(texts), skin_(skin), fonts_(fonts), judgementView_(skin, fonts),
           noteView_(skin, fonts)
     {
@@ -102,11 +102,15 @@ class GameplayPresenter final
     std::uint32_t width_{1280};
     std::uint32_t height_{720};
     PhantomCore::ScreenVisual2DManager &screenVisuals_;
-    TextCatalog &texts_;
+    const TextCatalog &texts_;
     const SkinSetSelection &skin_; // The game client's; it outlives the presenter (see the constructor).
     const UiFonts &fonts_;         // The same.
     PhantomCore::ScreenCanvasHandle canvasHandle_;
+    // canvasHandle_ owns the Canvas and every node of this presenter and its views; Shutdown forgets them before
+    // releasing it.
     PhantomCore::Visual2DCanvas *canvas_{};
+    // The session controller's, which outlives this view: RhythmTestScene declares controller_ before view_
+    // and shuts view_ down first.
     const PlaySession *session_{};
     LaneKeyBeam keyBeam_;
     GameplayJudgementView judgementView_;

@@ -8,6 +8,7 @@
 #include <cctype>
 #include <charconv>
 #include <fstream>
+#include <memory>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
@@ -36,31 +37,42 @@ namespace
         return value.substr(begin, end - begin + 1);
     }
 
-    std::wstring DecodeUtf8(const std::string_view value)
+    // Why a value cannot be used; empty when it can. A hand-edited Option.ini is expected to hold such values, so
+    // they are reported as values, not thrown.
+    using Problem = std::optional<std::string>;
+
+    constexpr const char *InvalidUtf8 = "Option.ini contains invalid UTF-8.";
+    constexpr const char *InvalidUnicode = "The option value is invalid Unicode.";
+    constexpr const char *InvalidInteger = "The option must be an integer within its valid range.";
+
+    // Empty for text that is not valid UTF-8.
+    std::optional<std::wstring> DecodeUtf8(const std::string_view value)
     {
-        if (value.empty()) return {};
+        if (value.empty()) return std::wstring{};
         const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
             value.data(), static_cast<int>(value.size()), nullptr, 0);
-        if (length <= 0) throw std::runtime_error("Option.ini contains invalid UTF-8.");
+        if (length <= 0) return std::nullopt;
         std::wstring result(static_cast<std::size_t>(length), L'\0');
         MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(),
             static_cast<int>(value.size()), result.data(), length);
         return result;
     }
 
-    std::string EncodeUtf8(const std::wstring &value)
+    // Empty for text that is not valid Unicode.
+    std::optional<std::string> EncodeUtf8(const std::wstring &value)
     {
-        if (value.empty()) return {};
+        if (value.empty()) return std::string{};
         const int length = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS,
             value.data(), static_cast<int>(value.size()), nullptr, 0, nullptr, nullptr);
-        if (length <= 0) throw std::runtime_error("The option value is invalid Unicode.");
+        if (length <= 0) return std::nullopt;
         std::string result(static_cast<std::size_t>(length), '\0');
         WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, value.data(),
             static_cast<int>(value.size()), result.data(), length, nullptr, nullptr);
         return result;
     }
 
-    std::string_view OutputName(const AudioOutputBackend output)
+    // Empty for an output the file cannot name (NoSound).
+    std::optional<std::string_view> OutputName(const AudioOutputBackend output)
     {
 
         switch (output)
@@ -68,26 +80,26 @@ namespace
         case AudioOutputBackend::Automatic: return "Automatic";
         case AudioOutputBackend::Wasapi: return "WASAPI";
         case AudioOutputBackend::Asio: return "ASIO";
-        default: throw std::runtime_error("Invalid audio output option.");
+        default: return std::nullopt;
         }
     }
 
-    std::string_view WindowModeName(const WindowMode mode)
+    std::optional<std::string_view> WindowModeName(const WindowMode mode)
     {
         switch (mode)
         {
         case WindowMode::Windowed: return "windowed";
         case WindowMode::Borderless: return "borderless";
-        default: throw std::runtime_error("Invalid window mode option.");
+        default: return std::nullopt;
         }
     }
 
-    WindowMode ReadWindowMode(const std::string_view value)
+    std::optional<WindowMode> ReadWindowMode(const std::string_view value)
     {
         for (const auto mode : {WindowMode::Windowed, WindowMode::Borderless})
-            if (value == WindowModeName(mode))
+            if (WindowModeName(mode) == value)
                 return mode;
-        throw std::runtime_error("WindowMode must be windowed or borderless.");
+        return std::nullopt;
     }
 
     // WindowX and WindowY are read one at a time; either one alone leaves the other axis at 0.
@@ -145,26 +157,26 @@ namespace
                "\r\n; RenderRateOverrideHz: 0 off, or 10 to 5000 used in place of the display refresh rate by"
                " [Display] RenderRate. Default 0."
                "\r\nRenderRateOverrideHz=" +
-               std::to_string(values.renderRateOverrideHz) + "\r\n";
+               std::to_string(values.renderRateOverrideHz.value_or(0)) + "\r\n";
     }
 
-    std::string_view RenderRateName(const RenderRateMode mode)
+    std::optional<std::string_view> RenderRateName(const RenderRateMode mode)
     {
         switch (mode)
         {
         case RenderRateMode::Display: return "display";
         case RenderRateMode::DisplayDouble: return "double";
         case RenderRateMode::Unlimited: return "unlimited";
-        default: throw std::runtime_error("Invalid render rate option.");
+        default: return std::nullopt;
         }
     }
 
-    RenderRateMode ReadRenderRate(const std::string_view value)
+    std::optional<RenderRateMode> ReadRenderRate(const std::string_view value)
     {
         for (const auto mode : {RenderRateMode::Display, RenderRateMode::DisplayDouble, RenderRateMode::Unlimited})
-            if (value == RenderRateName(mode))
+            if (RenderRateName(mode) == value)
                 return mode;
-        throw std::runtime_error("RenderRate must be display, double or unlimited.");
+        return std::nullopt;
     }
 
     bool IsSingleLine(const std::string_view value)
@@ -173,15 +185,25 @@ namespace
             std::string_view::npos;
     }
 
-    template <class Integer> Integer ReadInteger(std::string_view value)
+    template <class Integer> std::optional<Integer> ReadInteger(std::string_view value)
     {
         if (value.starts_with('+'))
             value.remove_prefix(1);
         Integer number{};
         const auto parsed = std::from_chars(value.data(), value.data() + value.size(), number);
         if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size())
-            throw std::runtime_error("The option must be an integer within its valid range.");
+            return std::nullopt;
         return number;
+    }
+
+    // Sets target from an integer value; target keeps its value when it is not one.
+    template <class Integer> [[nodiscard]] Problem ReadInto(Integer &target, const std::string_view value)
+    {
+        const auto number = ReadInteger<Integer>(value);
+        if (!number)
+            return InvalidInteger;
+        target = *number;
+        return std::nullopt;
     }
 
     // A missing, malformed or out-of-range pause entry keeps its default instead of failing the file.
@@ -197,23 +219,29 @@ namespace
 
     // [Diagnostics] switches fail the file when out of range, as DeviceRemovedData does: a mistyped experiment
     // should be noticed, not run as something else.
-    [[nodiscard]] bool ReadFlag(const std::string_view value, const char *key)
+    [[nodiscard]] Problem ReadFlag(bool &target, const std::string_view value, const char *key)
     {
-        const int flag = ReadInteger<int>(value);
-        if (flag != 0 && flag != 1)
-            throw std::runtime_error(std::string(key) + " must be 0 or 1.");
-        return flag == 1;
+        const auto flag = ReadInteger<int>(value);
+        if (!flag)
+            return InvalidInteger;
+        if (*flag != 0 && *flag != 1)
+            return std::string(key) + " must be 0 or 1.";
+        target = *flag == 1;
+        return std::nullopt;
     }
 
     constexpr std::array GraphicsValidationLevels{GraphicsValidation::Off, GraphicsValidation::DebugLayer,
                                                   GraphicsValidation::GpuBased};
 
-    [[nodiscard]] GraphicsValidation ReadGraphicsValidation(const std::string_view value)
+    [[nodiscard]] Problem ReadGraphicsValidation(GraphicsValidation &target, const std::string_view value)
     {
-        const int level = ReadInteger<int>(value);
-        if (level < 0 || level >= static_cast<int>(GraphicsValidationLevels.size()))
-            throw std::runtime_error("GraphicsValidation must be 0, 1 or 2.");
-        return GraphicsValidationLevels[static_cast<std::size_t>(level)];
+        const auto level = ReadInteger<int>(value);
+        if (!level)
+            return InvalidInteger;
+        if (*level < 0 || *level >= static_cast<int>(GraphicsValidationLevels.size()))
+            return "GraphicsValidation must be 0, 1 or 2.";
+        target = GraphicsValidationLevels[static_cast<std::size_t>(*level)];
+        return std::nullopt;
     }
 
     [[nodiscard]] bool SameAscii(const std::string_view left, const std::string_view right)
@@ -224,7 +252,7 @@ namespace
     }
 
     // Default, WARP (any case), an adapter number, or otherwise part of an adapter's name.
-    void ReadGraphicsAdapter(GraphicsDeviceDiagnosticsConfig &graphics, const std::string_view value)
+    [[nodiscard]] Problem ReadGraphicsAdapter(GraphicsDeviceDiagnosticsConfig &graphics, const std::string_view value)
     {
         graphics.adapterIndex = 0;
         graphics.adapterName.clear();
@@ -235,53 +263,55 @@ namespace
         else if (std::ranges::all_of(value, [](const char c) { return c >= '0' && c <= '9'; }))
         {
             graphics.adapter = GraphicsAdapterRequest::Index;
-            graphics.adapterIndex = ReadInteger<std::uint32_t>(value);
+            return ReadInto(graphics.adapterIndex, value);
         }
         else
         {
             graphics.adapter = GraphicsAdapterRequest::Name;
             graphics.adapterName = std::string(value);
         }
+        return std::nullopt;
     }
 
     // What Save writes must read back as the same switches.
-    void ValidateGraphicsSwitches(const GraphicsDeviceDiagnosticsConfig &graphics)
+    [[nodiscard]] Problem ValidateGraphicsSwitches(const GraphicsDeviceDiagnosticsConfig &graphics)
     {
         if (static_cast<std::size_t>(graphics.validation) >= GraphicsValidationLevels.size())
-            throw std::runtime_error("GraphicsValidation must be 0, 1 or 2.");
+            return "GraphicsValidation must be 0, 1 or 2.";
         if (graphics.swapChainBuffers != 2 && graphics.swapChainBuffers != 3)
-            throw std::runtime_error("SwapChainBuffers must be 2 or 3.");
+            return "SwapChainBuffers must be 2 or 3.";
         if (graphics.adapter != GraphicsAdapterRequest::Name)
-            return;
+            return std::nullopt;
         GraphicsDeviceDiagnosticsConfig readBack;
-        ReadGraphicsAdapter(readBack, graphics.adapterName);
+        if (auto problem = ReadGraphicsAdapter(readBack, graphics.adapterName))
+            return problem;
         const bool sameName = readBack.adapter == GraphicsAdapterRequest::Name && readBack.adapterName == graphics.adapterName;
         if (!sameName || !IsSingleLine(graphics.adapterName))
-            throw std::runtime_error("GraphicsAdapter must name part of an adapter on one line.");
+            return "GraphicsAdapter must name part of an adapter on one line.";
+        return std::nullopt;
     }
 
-    // Returns false for a key that is not one of the graphics switches.
-    bool ReadGraphicsSwitch(GraphicsDeviceDiagnosticsConfig &graphics, const std::string_view key,
-                            const std::string_view value)
+    // A key that is not one of the graphics switches is ignored.
+    [[nodiscard]] Problem ReadGraphicsSwitch(GraphicsDeviceDiagnosticsConfig &graphics, const std::string_view key,
+                                             const std::string_view value)
     {
         if (key == "GraphicsValidation")
-            graphics.validation = ReadGraphicsValidation(value);
-        else if (key == "GraphicsAdapter")
-            ReadGraphicsAdapter(graphics, value);
-        else if (key == "AllowTearing")
-            graphics.allowTearing = ReadFlag(value, "AllowTearing");
-        else if (key == "WaitableSwapChain")
-            graphics.waitableSwapChain = ReadFlag(value, "WaitableSwapChain");
-        else if (key == "SwapChainBuffers")
-        {
-            const auto buffers = ReadInteger<std::uint32_t>(value);
-            if (buffers != 2 && buffers != 3)
-                throw std::runtime_error("SwapChainBuffers must be 2 or 3.");
-            graphics.swapChainBuffers = buffers;
-        }
-        else
-            return false;
-        return true;
+            return ReadGraphicsValidation(graphics.validation, value);
+        if (key == "GraphicsAdapter")
+            return ReadGraphicsAdapter(graphics, value);
+        if (key == "AllowTearing")
+            return ReadFlag(graphics.allowTearing, value, "AllowTearing");
+        if (key == "WaitableSwapChain")
+            return ReadFlag(graphics.waitableSwapChain, value, "WaitableSwapChain");
+        if (key != "SwapChainBuffers")
+            return std::nullopt;
+        const auto buffers = ReadInteger<std::uint32_t>(value);
+        if (!buffers)
+            return InvalidInteger;
+        if (*buffers != 2 && *buffers != 3)
+            return "SwapChainBuffers must be 2 or 3.";
+        graphics.swapChainBuffers = *buffers;
+        return std::nullopt;
     }
 
     bool IsIdentifierCharacter(char c)
@@ -334,52 +364,62 @@ namespace
 
     // Every check of one value or of a value with its own group; the restart key against the play keys is apart,
     // because a file may name a new restart key before the play keys that move out of its way.
-    void ValidateFields(const OptionValues &values)
+    [[nodiscard]] Problem ValidateFields(const OptionValues &values)
     {
         if (!IsSupportedLanguage(values.language))
-            throw std::runtime_error("Invalid language option.");
+            return "Invalid language option.";
         const bool validMiddleware = IsSingleLine(values.audioMiddleware) && !values.audioMiddleware.empty();
         const bool validDriver = values.driverIndex >= -1 && IsSingleLine(values.driverName);
         if (!validMiddleware || !validDriver)
-            throw std::runtime_error("Invalid audio option.");
+            return "Invalid audio option.";
         const auto skin = EncodeUtf8(values.skinSet);
-        if (!IsSingleLine(EncodeUtf8(values.songsPath.wstring())))
-            throw std::runtime_error("Songs path must fit a single UTF-8 INI line.");
+        if (!skin)
+            return InvalidUnicode;
+        const auto songsPath = EncodeUtf8(values.songsPath.wstring());
+        if (!songsPath)
+            return InvalidUnicode;
+        if (!IsSingleLine(*songsPath))
+            return "Songs path must fit a single UTF-8 INI line.";
         if (!values.songsPath.is_absolute() && values.songsPath.has_root_path())
-            throw std::runtime_error("Songs path must be fully absolute or relative to the executable directory.");
-        const bool singleLineSkin = !skin.empty() && IsSingleLine(skin);
+            return "Songs path must be fully absolute or relative to the executable directory.";
+        const bool singleLineSkin = !skin->empty() && IsSingleLine(*skin);
         const bool dotSkin = values.skinSet == L"." || values.skinSet == L"..";
         if (!singleLineSkin || dotSkin || values.skinSet.find_first_of(L"/\\") != std::wstring::npos)
-            throw std::runtime_error("The skin option must name one folder.");
+            return "The skin option must name one folder.";
         if (values.audioMiddleware != "FMOD")
-            throw std::runtime_error("Only the FMOD audio middleware is installed.");
+            return "Only the FMOD audio middleware is installed.";
         if (!values.volumes.IsValid())
-            throw std::runtime_error("Volumes must be whole percentages within 0..100.");
+            return "Volumes must be whole percentages within 0..100.";
         if (std::ranges::find(DspBufferLengths, values.dspBufferLength) == DspBufferLengths.end())
-            throw std::runtime_error("DspBufferLength must be 128, 256, 512 or 1024 samples.");
+            return "DspBufferLength must be 128, 256, 512 or 1024 samples.";
         if (!AudioVolumes::IsValidPercent(values.keyBeamOpacity))
-            throw std::runtime_error("Key beam opacity must be a whole percentage within 0..100.");
+            return "Key beam opacity must be a whole percentage within 0..100.";
         if (!AudioVolumes::IsValidPercent(values.backgroundBrightness))
-            throw std::runtime_error("Background brightness must be a whole percentage within 0..100.");
+            return "Background brightness must be a whole percentage within 0..100.";
         if (!IsValidPauseResumeLeadInMs(values.pauseResumeLeadInMs))
-            throw std::runtime_error("The Resume lead-in must be 0..3000 ms in 500 ms steps.");
+            return "The Resume lead-in must be 0..3000 ms in 500 ms steps.";
         if (!IsValidPauseRewindMeasures(values.pauseRewindMeasures))
-            throw std::runtime_error("The Rewind measure count must be 1..65535.");
-        ValidateGraphicsSwitches(values.graphics);
-        const bool overrideInRange = values.renderRateOverrideHz >= MinRenderRateOverrideHz &&
-                                     values.renderRateOverrideHz <= MaxRenderRateOverrideHz;
-        if (values.renderRateOverrideHz != 0 && !overrideInRange)
-            throw std::runtime_error("RenderRateOverrideHz must be 0 or 10..5000.");
-        static_cast<void>(OutputName(values.audioOutput));
-        static_cast<void>(RenderRateName(values.renderRate));
-        static_cast<void>(WindowModeName(values.windowMode));
+            return "The Rewind measure count must be 1..65535.";
+        if (auto problem = ValidateGraphicsSwitches(values.graphics))
+            return problem;
+        const auto overrideHz = values.renderRateOverrideHz;
+        const bool overrideInRange =
+            !overrideHz || (*overrideHz >= MinRenderRateOverrideHz && *overrideHz <= MaxRenderRateOverrideHz);
+        if (!overrideInRange)
+            return "RenderRateOverrideHz must be 0 or 10..5000.";
+        if (!OutputName(values.audioOutput))
+            return "Invalid audio output option.";
+        if (!RenderRateName(values.renderRate))
+            return "Invalid render rate option.";
+        if (!WindowModeName(values.windowMode))
+            return "Invalid window mode option.";
         if (!IsValidWindowExtent(values.windowWidth) || !IsValidWindowExtent(values.windowHeight))
-            throw std::runtime_error("Window dimensions must be within 1..16384 pixels.");
+            return "Window dimensions must be within 1..16384 pixels.";
         const auto layouts = AvailableInputLayouts();
         for (const auto &[mode, bindings] : values.modeKeys)
         {
             if (!IsIdentifier(mode))
-                throw std::runtime_error("Invalid mode identifier.");
+                return "Invalid mode identifier.";
             const auto layout = std::ranges::find(layouts, mode, &ModeInputLayout::modeId);
             const bool allowUnassigned = layout != layouts.end() && layout->allowUnassignedKeys;
             for (const auto &[id, keys] : bindings)
@@ -388,57 +428,57 @@ namespace
                     std::ranges::any_of(keys, [allowUnassigned](const std::uint16_t key) {
                         return IsInvalidSavedKey(key, allowUnassigned);
                     }))
-                    throw std::runtime_error("Invalid mode input keys.");
+                    return "Invalid mode input keys.";
             }
         }
+        return std::nullopt;
     }
 
-    void ValidateRestartKey(const OptionValues &values)
+    // The mode's layout with the saved keys, or why the saved keys do not fit it.
+    [[nodiscard]] std::variant<ModeInputLayout, std::string> ResolveSavedLayout(ModeInputLayout layout,
+                                                                                const OptionValues &values)
+    {
+        const auto saved = values.modeKeys.find(layout.modeId);
+        return ResolveInputLayout(std::move(layout),
+                                  saved == values.modeKeys.end() ? InputKeyOverrides{} : saved->second);
+    }
+
+    [[nodiscard]] Problem ValidateRestartKey(const OptionValues &values)
     {
         const auto layouts = AvailableInputLayouts();
         // The restart key is held during play, so no play key of any installed mode may share it.
         if (IsReservedGameControlKey(values.restartKey))
-            throw std::runtime_error("The restart key is reserved for another game control.");
+            return "The restart key is reserved for another game control.";
         for (auto layout : layouts)
         {
-            const auto saved = values.modeKeys.find(layout.modeId);
-            const auto resolved = ResolveInputLayout(
-                std::move(layout), saved == values.modeKeys.end() ? InputKeyOverrides{} : saved->second);
-            if (UsesKey(resolved, values.restartKey))
-                throw std::runtime_error("The restart key cannot also be a play key.");
+            const auto resolved = ResolveSavedLayout(std::move(layout), values);
+            if (const auto *problem = std::get_if<std::string>(&resolved))
+                return *problem;
+            if (UsesKey(std::get<ModeInputLayout>(resolved), values.restartKey))
+                return "The restart key cannot also be a play key.";
         }
+        return std::nullopt;
     }
 
-    void Validate(const OptionValues &values)
+    [[nodiscard]] Problem Validate(const OptionValues &values)
     {
-        ValidateFields(values);
-        ValidateRestartKey(values);
+        if (auto problem = ValidateFields(values))
+            return problem;
+        return ValidateRestartKey(values);
     }
 
     // The restart key and the play keys are checked together after the whole file: a clash gives the restart key
     // its default first, then the play keys theirs.
     void RepairRestartKey(OptionValues &values, std::vector<std::string> &problems)
     {
-        try
-        {
-            ValidateRestartKey(values);
+        const auto problem = ValidateRestartKey(values);
+        if (!problem)
             return;
-        }
-        catch (const std::exception &error)
-        {
-            problems.push_back(std::string("Controls.RestartKey: ") + error.what());
-        }
+        problems.push_back(std::string("Controls.RestartKey: ") + *problem);
         const auto defaults = DefaultValues();
         values.restartKey = defaults.restartKey;
-        try
-        {
-            ValidateRestartKey(values);
-            return;
-        }
-        catch (const std::exception &)
-        {
+        if (ValidateRestartKey(values))
             values.modeKeys = defaults.modeKeys;
-        }
     }
 
     // Problems are joined on separate lines for the options panel and the log.
@@ -450,123 +490,183 @@ namespace
         return text;
     }
 
-    void ReadValue(OptionValues &values, const std::string_view section,
-                   const std::string_view key, const std::string_view value)
+    // Sets target from UTF-8 text; target keeps its value when the text is not UTF-8.
+    template <class Text> [[nodiscard]] Problem ReadText(Text &target, const std::string_view value)
+    {
+        auto text = DecodeUtf8(value);
+        if (!text)
+            return InvalidUtf8;
+        target = Text(std::move(*text));
+        return std::nullopt;
+    }
+
+    [[nodiscard]] Problem ReadGeneral(OptionValues &values, const std::string_view key, const std::string_view value)
+    {
+        if (key == "Language")
+        {
+            if (value == "ko") values.language = Language::Korean;
+            else if (value == "en") values.language = Language::English;
+            else if (value == "ja") values.language = Language::Japanese;
+            else return "Language must be ko, en or ja.";
+        }
+        else if (key == "SkinSet") return ReadText(values.skinSet, value);
+        else if (key == "GlobalOffsetMs")
+            return ReadInto(values.globalOffsetMs, value);
+        else if (key == "SongsPath")
+            return ReadText(values.songsPath, value);
+        return std::nullopt;
+    }
+
+    [[nodiscard]] Problem ReadDisplay(OptionValues &values, const std::string_view key, const std::string_view value)
+    {
+        if (key == "Width")
+            return ReadInto(values.windowWidth, value);
+        if (key == "Height")
+            return ReadInto(values.windowHeight, value);
+        if (key == "Notation")
+        {
+            if (value == "first") values.notation = TextNotation::First;
+            else if (value == "romanized") values.notation = TextNotation::Romanized;
+            else return "Notation must be first or romanized.";
+        }
+        else if (key == "KeyBeamOpacity")
+            return ReadInto(values.keyBeamOpacity, value);
+        else if (key == "BackgroundBrightness")
+            return ReadInto(values.backgroundBrightness, value);
+        else if (key == "RenderRate")
+        {
+            const auto rate = ReadRenderRate(value);
+            if (!rate)
+                return "RenderRate must be display, double or unlimited.";
+            values.renderRate = *rate;
+        }
+        else if (key == "WindowMode")
+        {
+            const auto mode = ReadWindowMode(value);
+            if (!mode)
+                return "WindowMode must be windowed or borderless.";
+            values.windowMode = *mode;
+        }
+        else if (key == "WindowX")
+            return ReadInto(PositionOf(values).x, value);
+        else if (key == "WindowY")
+            return ReadInto(PositionOf(values).y, value);
+        return std::nullopt;
+    }
+
+    // [Keys.<mode>] <binding>=<key>,<key>...
+    [[nodiscard]] Problem ReadKeys(OptionValues &values, const std::string_view mode, const std::string_view key,
+                                   const std::string_view value)
+    {
+        std::vector<std::uint16_t> keys;
+        auto remaining = value;
+        for (;;)
+        {
+            const auto comma = remaining.find(',');
+            const auto number = ReadInteger<std::uint16_t>(Trim(remaining.substr(0, comma)));
+            if (!number)
+                return InvalidInteger;
+            keys.push_back(*number);
+            if (comma == std::string_view::npos)
+                break;
+            remaining.remove_prefix(comma + 1);
+        }
+        values.modeKeys[std::string(mode)][std::string(key)] = std::move(keys);
+        return std::nullopt;
+    }
+
+    [[nodiscard]] Problem ReadDiagnostics(OptionValues &values, const std::string_view key,
+                                          const std::string_view value)
+    {
+        if (key == "DeviceRemovedData")
+            return ReadFlag(values.deviceRemovedData, value, "DeviceRemovedData");
+        if (key == "RenderRateOverrideHz")
+        {
+            // The file writes 0 for no override.
+            std::uint32_t hz{};
+            if (auto problem = ReadInto(hz, value))
+                return problem;
+            values.renderRateOverrideHz = hz == 0 ? std::nullopt : std::optional{hz};
+            return std::nullopt;
+        }
+        return ReadGraphicsSwitch(values.graphics, key, value);
+    }
+
+    [[nodiscard]] Problem ReadAudio(OptionValues &values, const std::string_view key, const std::string_view value)
+    {
+        if (key == "Middleware") values.audioMiddleware = value;
+        else if (key == "Output")
+        {
+
+            if (value == "Automatic") values.audioOutput = AudioOutputBackend::Automatic;
+            else if (value == "WASAPI") values.audioOutput = AudioOutputBackend::Wasapi;
+            else if (value == "ASIO") values.audioOutput = AudioOutputBackend::Asio;
+            else return "Output must be Automatic, WASAPI or ASIO.";
+        }
+        else if (key == "DriverIndex")
+        {
+            const auto result = std::from_chars(value.data(), value.data() + value.size(),
+                                                values.driverIndex);
+            if (result.ec != std::errc{} || result.ptr != value.data() + value.size())
+                return "DriverIndex must be an integer.";
+        }
+        else if (key == "DriverName") values.driverName = value;
+        else if (key == "MasterVolume") return ReadInto(values.volumes.master, value);
+        else if (key == "MusicVolume") return ReadInto(values.volumes.music, value);
+        else if (key == "EffectsVolume") return ReadInto(values.volumes.effects, value);
+        else if (key == "DspBufferLength") return ReadInto(values.dspBufferLength, value);
+        return std::nullopt;
+    }
+
+    // One key=value line of a section; a key no section knows is ignored.
+    [[nodiscard]] Problem ReadValue(OptionValues &values, const std::string_view section,
+                                    const std::string_view key, const std::string_view value)
     {
         if (section == "General")
-        {
-            if (key == "Language")
-            {
-                if (value == "ko") values.language = Language::Korean;
-                else if (value == "en") values.language = Language::English;
-                else if (value == "ja") values.language = Language::Japanese;
-                else throw std::runtime_error("Language must be ko, en or ja.");
-            }
-            else if (key == "SkinSet") values.skinSet = DecodeUtf8(value);
-            else if (key == "GlobalOffsetMs")
-                values.globalOffsetMs = ReadInteger<std::int32_t>(value);
-            else if (key == "SongsPath")
-                values.songsPath = std::filesystem::path(DecodeUtf8(value));
-        }
-        else if (section == "Display")
-        {
-            if (key == "Width")
-                values.windowWidth = ReadInteger<std::uint32_t>(value);
-            else if (key == "Height")
-                values.windowHeight = ReadInteger<std::uint32_t>(value);
-            else if (key == "Notation")
-            {
-                if (value == "first") values.notation = TextNotation::First;
-                else if (value == "romanized") values.notation = TextNotation::Romanized;
-                else throw std::runtime_error("Notation must be first or romanized.");
-            }
-            else if (key == "KeyBeamOpacity")
-                values.keyBeamOpacity = ReadInteger<int>(value);
-            else if (key == "BackgroundBrightness")
-                values.backgroundBrightness = ReadInteger<int>(value);
-            else if (key == "RenderRate")
-                values.renderRate = ReadRenderRate(value);
-            else if (key == "WindowMode")
-                values.windowMode = ReadWindowMode(value);
-            else if (key == "WindowX")
-                PositionOf(values).x = ReadInteger<std::int32_t>(value);
-            else if (key == "WindowY")
-                PositionOf(values).y = ReadInteger<std::int32_t>(value);
-        }
-        else if (section == "Controls")
-        {
-            if (key == "RestartKey")
-                values.restartKey = ReadInteger<std::uint16_t>(value);
-        }
-        else if (section == "Pause")
+            return ReadGeneral(values, key, value);
+        if (section == "Display")
+            return ReadDisplay(values, key, value);
+        if (section == "Controls")
+            return key == "RestartKey" ? ReadInto(values.restartKey, value) : std::nullopt;
+        if (section == "Pause")
         {
             if (key == "ResumeLeadInMs")
                 ReadPauseValue(values.pauseResumeLeadInMs, value, IsValidPauseResumeLeadInMs);
             else if (key == "RewindMeasures")
                 ReadPauseValue(values.pauseRewindMeasures, value, IsValidPauseRewindMeasures);
+            return std::nullopt;
         }
-        else if (section.starts_with("Keys."))
-        {
-            std::vector<std::uint16_t> keys;
-            auto remaining = value;
-            for (;;)
-            {
-                const auto comma = remaining.find(',');
-                keys.push_back(ReadInteger<std::uint16_t>(Trim(remaining.substr(0, comma))));
-                if (comma == std::string_view::npos)
-                    break;
-                remaining.remove_prefix(comma + 1);
-            }
-            values.modeKeys[std::string(section.substr(5))][std::string(key)] = std::move(keys);
-        }
-        else if (section == "Diagnostics")
-        {
-            if (key == "DeviceRemovedData")
-                values.deviceRemovedData = ReadFlag(value, "DeviceRemovedData");
-            else if (key == "RenderRateOverrideHz")
-                values.renderRateOverrideHz = ReadInteger<std::uint32_t>(value);
-            else
-                static_cast<void>(ReadGraphicsSwitch(values.graphics, key, value));
-        }
-        else if (section == "Audio")
-        {
-            if (key == "Middleware") values.audioMiddleware = value;
-            else if (key == "Output")
-            {
-
-                if (value == "Automatic") values.audioOutput = AudioOutputBackend::Automatic;
-                else if (value == "WASAPI") values.audioOutput = AudioOutputBackend::Wasapi;
-                else if (value == "ASIO") values.audioOutput = AudioOutputBackend::Asio;
-                else throw std::runtime_error("Output must be Automatic, WASAPI or ASIO.");
-            }
-            else if (key == "DriverIndex")
-            {
-                const auto result = std::from_chars(value.data(), value.data() + value.size(),
-                                                    values.driverIndex);
-                if (result.ec != std::errc{} || result.ptr != value.data() + value.size())
-                    throw std::runtime_error("DriverIndex must be an integer.");
-            }
-            else if (key == "DriverName") values.driverName = value;
-            else if (key == "MasterVolume") values.volumes.master = ReadInteger<int>(value);
-            else if (key == "MusicVolume") values.volumes.music = ReadInteger<int>(value);
-            else if (key == "EffectsVolume") values.volumes.effects = ReadInteger<int>(value);
-            else if (key == "DspBufferLength") values.dspBufferLength = ReadInteger<std::uint32_t>(value);
-        }
+        if (section.starts_with("Keys."))
+            return ReadKeys(values, section.substr(5), key, value);
+        if (section == "Diagnostics")
+            return ReadDiagnostics(values, key, value);
+        if (section == "Audio")
+            return ReadAudio(values, key, value);
+        return std::nullopt;
     }
 
 }
 
 namespace
 {
+    // Closes a file handle when its scope ends.
+    struct HandleCloser
+    {
+        void operator()(const HANDLE handle) const noexcept
+        {
+            CloseHandle(handle);
+        }
+    };
+    using UniqueHandle = std::unique_ptr<void, HandleCloser>;
+
     [[nodiscard]] bool FlushToDisk(const std::filesystem::path &path) noexcept
     {
-        const HANDLE handle = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+        const HANDLE opened = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
                                           FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (handle == INVALID_HANDLE_VALUE)
+        if (opened == INVALID_HANDLE_VALUE)
             return false;
-        const bool flushed = FlushFileBuffers(handle) != FALSE;
-        CloseHandle(handle);
-        return flushed;
+        const UniqueHandle handle(opened);
+        return FlushFileBuffers(handle.get()) != FALSE;
     }
 }
 
@@ -603,17 +703,26 @@ std::filesystem::path OptionSettings::NextToExecutable(const BuiltInAssets &asse
 bool OptionSettings::Load(std::string &error)
 {
     error.clear();
+    // Nothing of the file can be used: every value takes its default.
+    const auto unusable = [this, &error](std::string message) {
+        error = std::move(message);
+        loadWarning_ = error;
+        values_ = DefaultValues();
+        ++revision_;
+        KeepUnreadFile();
+        return false;
+    };
     try
     {
         auto candidate = DefaultValues();
         if (!std::filesystem::exists(path_))
         {
             if (!Save(candidate, error))
-                throw std::runtime_error(error);
+                return unusable(error);
             return true;
         }
         std::ifstream file(path_, std::ios::binary);
-        if (!file) throw std::runtime_error("Unable to read Option.ini.");
+        if (!file) return unusable("Unable to read Option.ini.");
         // A value that cannot be used keeps its default and the rest of the file still counts (risk report
         // item 11). The file as it was read is kept as Option.ini.bad before the next save replaces it.
         std::vector<std::string> problems;
@@ -646,22 +755,21 @@ bool OptionSettings::Load(std::string &error)
             }
             const auto key = Trim(text.substr(0, separator));
             const OptionValues before = candidate;
-            try
-            {
-                ReadValue(candidate, section, key, Trim(text.substr(separator + 1)));
-                ValidateFields(candidate);
-            }
-            catch (const std::exception &invalid)
+            auto problem = ReadValue(candidate, section, key, Trim(text.substr(separator + 1)));
+            if (!problem)
+                problem = ValidateFields(candidate);
+            if (problem)
             {
                 candidate = before;
-                problems.push_back(section + "." + std::string(key) + ": " + invalid.what());
+                problems.push_back(section + "." + std::string(key) + ": " + *problem);
             }
         }
         if (!file.eof())
             problems.push_back("the rest of the file could not be read");
         file.close();
         RepairRestartKey(candidate, problems);
-        Validate(candidate);
+        if (auto problem = Validate(candidate))
+            return unusable(std::move(*problem));
         values_ = std::move(candidate);
         loadWarning_ = JoinProblems(problems);
         ++revision_;
@@ -673,18 +781,13 @@ bool OptionSettings::Load(std::string &error)
     }
     catch (const std::exception &exception)
     {
-        error = exception.what();
-        loadWarning_ = error;
-        values_ = DefaultValues();
-        ++revision_;
-        KeepUnreadFile();
-        return false;
+        return unusable(exception.what());
     }
 }
 
 // The next save rewrites Option.ini from the values in use, so a file with values that could not be used is copied
 // to Option.ini.bad first: the user can still see or restore what was there. A failed copy only costs that copy.
-void OptionSettings::KeepUnreadFile() noexcept
+void OptionSettings::KeepUnreadFile() const noexcept
 {
     try
     {
@@ -706,22 +809,29 @@ bool OptionSettings::Save(const OptionValues &values, std::string &error)
     temporary += L".tmp";
     try
     {
-        Validate(values);
+        if (auto problem = Validate(values))
+        {
+            std::error_code ignored;
+            std::filesystem::remove(temporary, ignored);
+            error = std::move(*problem);
+            return false;
+        }
+        // Validate has checked that every name and text below can be written.
         // Allocate the publication candidate before replacing the persisted file.
         OptionValues candidate = values;
         std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
         const auto language = values.language == Language::Korean ? "ko" : values.language == Language::Japanese ? "ja" : "en";
         file << "[General]\r\nLanguage=" << language
-             << "\r\nSkinSet=" << EncodeUtf8(values.skinSet) << "\r\nGlobalOffsetMs=" << values.globalOffsetMs
-             << "\r\nSongsPath=" << EncodeUtf8(values.songsPath.wstring())
+             << "\r\nSkinSet=" << EncodeUtf8(values.skinSet).value() << "\r\nGlobalOffsetMs=" << values.globalOffsetMs
+             << "\r\nSongsPath=" << EncodeUtf8(values.songsPath.wstring()).value()
              << "\r\n\r\n[Display]\r\nWidth=" << values.windowWidth << "\r\nHeight=" << values.windowHeight
-             << "\r\nWindowMode=" << WindowModeName(values.windowMode) << WindowPositionLines(values)
+             << "\r\nWindowMode=" << WindowModeName(values.windowMode).value() << WindowPositionLines(values)
              << "\r\nNotation=" << (values.notation == TextNotation::Romanized ? "romanized" : "first")
              << "\r\nKeyBeamOpacity=" << values.keyBeamOpacity
              << "\r\nBackgroundBrightness=" << values.backgroundBrightness
-             << "\r\nRenderRate=" << RenderRateName(values.renderRate)
+             << "\r\nRenderRate=" << RenderRateName(values.renderRate).value()
              << "\r\n\r\n[Audio]\r\nMiddleware=" << values.audioMiddleware
-             << "\r\nOutput=" << OutputName(values.audioOutput) << "\r\nDriverIndex=" << values.driverIndex
+             << "\r\nOutput=" << OutputName(values.audioOutput).value() << "\r\nDriverIndex=" << values.driverIndex
              << "\r\nDriverName=" << values.driverName << "\r\nMasterVolume=" << values.volumes.master
              << "\r\nMusicVolume=" << values.volumes.music << "\r\nEffectsVolume=" << values.volumes.effects
              << "\r\nDspBufferLength=" << values.dspBufferLength

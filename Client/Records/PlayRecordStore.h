@@ -2,6 +2,7 @@
 #include "Mode/Results/IPlayResult.h"
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -22,7 +23,11 @@ struct PlayRecord
     std::string detail;
     static PlayRecord From(const IPlayResult &result);
     // The result screen's data again: these columns plus the mode's detail, with the chart's
-    // pattern name the caller knows. Throws when the detail is missing or damaged.
+    // pattern name the caller knows. Null when the record keeps no detail (none was saved, the record is
+    // gone, or its mode is not installed); throws when the detail is damaged.
+    [[nodiscard]] std::unique_ptr<IPlayResult> LoadKeptResult(std::string patternName = {}) const;
+    // The same, throwing std::runtime_error when there is no detail as well. Kept for MusicSelectScene until
+    // it moves to LoadKeptResult.
     [[nodiscard]] std::unique_ptr<IPlayResult> LoadResult(std::string patternName = {}) const;
 };
 class PlayRecordStore final
@@ -40,8 +45,9 @@ class PlayRecordStore final
     }
     void Save(const PlayRecord &record) const;
     // Supported conditions: named option comparisons, AND/OR/NOT, parentheses.
-    // Unknown fields, arbitrary SQL and ill-typed values are rejected.
-    static void ValidateQuery(std::string_view condition);
+    // Unknown fields, arbitrary SQL and ill-typed values are rejected: this says why, and Query throws
+    // std::invalid_argument with the same message.
+    [[nodiscard]] static std::optional<std::string> ValidateQuery(std::string_view condition);
     std::vector<PlayRecord> Query(const std::filesystem::path &pattern, std::string_view mode,
                                   std::string_view condition, std::size_t offset, std::size_t limit) const;
     // The saved result detail of record `id`; empty when the record keeps none or is gone.

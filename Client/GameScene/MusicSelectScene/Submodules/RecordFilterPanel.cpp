@@ -50,7 +50,7 @@ namespace
     }
 } // namespace
 
-void RecordFilterPanel::Initialize(Visual2DCanvas &canvas, TextCatalog &texts, const SkinSetSelection &skin,
+void RecordFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
                                    IWindowControl *window, ScreenVisual2DManager *visuals)
 {
     canvas_ = &canvas;
@@ -286,16 +286,15 @@ void RecordFilterPanel::TryApply()
         if (input)
             input->Blur();
     SynchronizeText();
-    try
+    auto parsed = ParseRecordFilter(draft_);
+    if (auto *problem = std::get_if<std::string>(&parsed))
     {
-        applied_ = ParseRecordFilter(draft_);
-        Close();
-    }
-    catch (const std::exception &exception)
-    {
-        error_ = exception.what();
+        error_ = std::move(*problem);
         RefreshTexts();
+        return;
     }
+    applied_ = std::move(std::get<RecordFilter>(parsed));
+    Close();
 }
 
 void RecordFilterPanel::Reset()

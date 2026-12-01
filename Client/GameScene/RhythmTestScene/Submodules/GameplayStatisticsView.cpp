@@ -54,7 +54,8 @@ void GameplayStatisticsView::Value::Set(std::uint64_t value)
     shown = value;
 }
 void GameplayStatisticsView::Initialize(ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
-                                        const UiFonts &fonts, Visual2DNode &root, Visual2DNode &inputPanel, TextCatalog &texts)
+                                        const UiFonts &fonts, Visual2DNode &root, Visual2DNode &inputPanel,
+                                        const TextCatalog &texts)
 {
     Shutdown();
     using namespace ui_colors::theme;

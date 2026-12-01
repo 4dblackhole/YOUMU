@@ -70,7 +70,7 @@ std::unique_ptr<PlaySession> GameplaySessionFactory::CreateDemoSession()
     AddPatternNote(pattern, 2, 1, 4, NoteType::TickRoll, Action::LongNoteStart);
     AddPatternNote(pattern, 3, 0, 1, NoteType::TickRoll, Action::LongNoteEnd);
 
-    TaikoMode mode;
+    const TaikoMode mode;
     ModeLoadResult result = mode.CreateSession(pattern);
     if (!result.Succeeded())
     {
@@ -106,7 +106,7 @@ std::unique_ptr<PlaySession> GameplaySessionFactory::CreateLongNoteDebugSession(
     addLong(3, 0, NoteType::Buzz, {"Action=Don", "TickDivision=16"});
     addLong(3, 2, NoteType::Buzz, {"Action=Kat", "TickDivision=16"});
 
-    TaikoMode mode;
+    const TaikoMode mode;
     ModeLoadResult result = mode.CreateSession(pattern);
     if (!result.Succeeded())
     {

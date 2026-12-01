@@ -52,7 +52,7 @@ namespace
     }
 } // namespace
 
-void PerformanceBand::Initialize(ScreenVisual2DManager &visuals, TextCatalog &texts)
+void PerformanceBand::Initialize(ScreenVisual2DManager &visuals, const TextCatalog &texts)
 {
     texts_ = &texts;
     canvas_ = visuals.CreateOwnedCanvas({{1280, 720}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});

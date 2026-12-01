@@ -78,19 +78,27 @@ ModeLoadResult TaikoMode::CreateSession(const PatternDocument &pattern,
 {
     if (ChartLoadStopped(stop))
         return ModeLoadResult::Cancelled();
+    // A problem that stops the session is reported at the chart's first line.
+    const auto failed = [&pattern](std::string message) {
+        ModeLoadResult result;
+        result.diagnostics.push_back({DiagnosticSeverity::Error, {pattern.sourcePath, 1, 1}, std::move(message)});
+        return result;
+    };
     try
     {
         auto resolved = effects;
         ResolveEffectInterpolations(resolved);
         ValidateEffectDocument(resolved);
+        // The player's keys may not fit the layout; that is reported like a chart problem.
+        auto layout = ResolveInputLayout(InputLayout(), options_.inputKeys);
+        if (auto *problem = std::get_if<std::string>(&layout))
+            return failed(std::move(*problem));
         return TaikoSessionBuilder::CreateSession(pattern, resolved, options_,
-                                                  ResolveInputLayout(InputLayout(), options_.inputKeys), stop);
+                                                  std::move(std::get<ModeInputLayout>(layout)), stop);
     }
     catch (const std::exception &error)
     {
-        ModeLoadResult result;
-        result.diagnostics.push_back({DiagnosticSeverity::Error, {pattern.sourcePath, 1, 1}, error.what()});
-        return result;
+        return failed(error.what());
     }
 }
 

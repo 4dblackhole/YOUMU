@@ -5,7 +5,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstdint>
-#include <stdexcept>
+#include <optional>
 #include <string_view>
 #include <unordered_map>
 
@@ -53,6 +53,54 @@ namespace
         return std::ranges::find(Operators, op) != Operators.end();
     }
 
+    // A flag is 0/1 or false/true and binds as 0 or 1.
+    [[nodiscard]] std::optional<std::string> FlagValue(const std::string &value)
+    {
+        if (value == "true")
+            return "1";
+        if (value == "false")
+            return "0";
+        if (value != "0" && value != "1")
+            return std::nullopt;
+        return value;
+    }
+    // A seed is an unsigned 64-bit number and binds as its decimal text.
+    [[nodiscard]] std::optional<std::string> SeedValue(const std::string &value)
+    {
+        std::uint64_t seed{};
+        const auto parsed = std::from_chars(value.data(), value.data() + value.size(), seed);
+        if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size())
+            return std::nullopt;
+        return std::to_string(seed);
+    }
+    // A number is any finite decimal and binds as written.
+    [[nodiscard]] std::optional<std::string> NumberValue(const std::string &value)
+    {
+        double number{};
+        const auto parsed = std::from_chars(value.data(), value.data() + value.size(), number);
+        const bool whole = parsed.ec == std::errc{} && parsed.ptr == value.data() + value.size();
+        if (!whole || !std::isfinite(number))
+            return std::nullopt;
+        return value;
+    }
+
+    // How one kind of record field is compared: whether it also takes <, <=, > and >=, its value as bound
+    // (nothing for a value it does not take), and the placeholder the value binds to.
+    struct FieldKind
+    {
+        bool ordered{};
+        std::optional<std::string> (*value)(const std::string &){};
+        const char *placeholder{};
+    };
+    constexpr FieldKind Number{true, NumberValue, " CAST(? AS REAL)"};
+    constexpr FieldKind Flag{false, FlagValue, " CAST(? AS REAL)"};
+    constexpr FieldKind Seed{false, SeedValue, " ?"};
+
+    constexpr const char *InvalidQuery =
+        "Invalid record query. Use option comparisons with AND, OR, NOT and parentheses.";
+
+    // Recursive descent over the condition. The first problem ends the parse: once `problem_` is set every
+    // step returns at once, so the message is the one the earliest failing token gives.
     class Parser
     {
       public:
@@ -60,21 +108,25 @@ namespace
         {
             Next();
         }
-        RecordCondition Run()
+        std::variant<RecordCondition, std::string> Run()
         {
             if (token_.empty())
-                return {"1", {}};
+                return RecordCondition{"1", {}};
             output_.sql = Expression(0);
             if (!token_.empty())
                 Fail();
+            if (problem_)
+                return std::move(*problem_);
             return std::move(output_);
         }
 
       private:
-        [[noreturn]] static void Fail()
+        // Keeps the first problem; the empty text it returns is never used.
+        std::string Fail(std::string problem = InvalidQuery)
         {
-            throw std::invalid_argument(
-                "Invalid record query. Use option comparisons with AND, OR, NOT and parentheses.");
+            if (!problem_)
+                problem_ = std::move(problem);
+            return {};
         }
         void Next()
         {
@@ -109,7 +161,7 @@ namespace
         std::string Expression(unsigned depth)
         {
             auto left = Conjunction(depth);
-            while (token_ == "or")
+            while (!problem_ && token_ == "or")
             {
                 Next();
                 left = "(" + left + " OR " + Conjunction(depth) + ")";
@@ -119,7 +171,7 @@ namespace
         std::string Conjunction(unsigned depth)
         {
             auto left = Term(depth);
-            while (token_ == "and")
+            while (!problem_ && token_ == "and")
             {
                 Next();
                 left = "(" + left + " AND " + Term(depth) + ")";
@@ -129,7 +181,7 @@ namespace
         std::string Term(unsigned depth)
         {
             if (depth >= 32 || ++terms_ > 128)
-                Fail();
+                return Fail();
             if (token_ == "not")
             {
                 Next();
@@ -139,81 +191,62 @@ namespace
             {
                 Next();
                 auto value = Expression(depth + 1);
+                if (problem_)
+                    return {};
                 if (token_ != ")")
-                    Fail();
+                    return Fail();
                 Next();
                 return "(" + value + ")";
             }
             // Fixed identifiers are the only SQL text produced from a name.
-            static const std::unordered_map<std::string, std::pair<std::string, char>> fields{
-                {"judgelevel", {"JudgeLevel", 'n'}},
-                {"random", {"Random", 'b'}},
-                {"mirror", {"Mirror", 'b'}},
-                {"metronome", {"Metronome", 'b'}},
-                {"accelerate", {"Accelerate", 'n'}},
-                {"scrollspeed", {"ScrollSpeed", 'n'}},
-                {"scrollunit", {"ScrollUnit", 'n'}},
-                {"scrollbpm", {"CASE WHEN ScrollUnit=1 THEN ScrollSpeed ELSE NULL END", 'n'}},
-                {"ignorescrolleffects", {"IgnoreScrollEffects", 'b'}},
-                {"randomprobability", {"RandomProbability", 'n'}},
-                {"randomseed", {"RandomSeed", 's'}},
-                {"preservemusicpitch", {"PreserveMusicPitch", 'b'}},
-                {"preservehitsoundpitch", {"PreserveHitSoundPitch", 'b'}},
-                {"judgeoverride", {"JudgeOverride", 'b'}},
-                {"completed", {"Completed", 'b'}},
-                {"cleared", {"Cleared", 'b'}},
-                {"pausemenuused", {"PauseMenuUsed", 'b'}},
-                {"maxstrokes", {"MaxStrokes", 'n'}}};
+            static const std::unordered_map<std::string, std::pair<std::string, const FieldKind *>> fields{
+                {"judgelevel", {"JudgeLevel", &Number}},
+                {"random", {"Random", &Flag}},
+                {"mirror", {"Mirror", &Flag}},
+                {"metronome", {"Metronome", &Flag}},
+                {"accelerate", {"Accelerate", &Number}},
+                {"scrollspeed", {"ScrollSpeed", &Number}},
+                {"scrollunit", {"ScrollUnit", &Number}},
+                {"scrollbpm", {"CASE WHEN ScrollUnit=1 THEN ScrollSpeed ELSE NULL END", &Number}},
+                {"ignorescrolleffects", {"IgnoreScrollEffects", &Flag}},
+                {"randomprobability", {"RandomProbability", &Number}},
+                {"randomseed", {"RandomSeed", &Seed}},
+                {"preservemusicpitch", {"PreserveMusicPitch", &Flag}},
+                {"preservehitsoundpitch", {"PreserveHitSoundPitch", &Flag}},
+                {"judgeoverride", {"JudgeOverride", &Flag}},
+                {"completed", {"Completed", &Flag}},
+                {"cleared", {"Cleared", &Flag}},
+                {"pausemenuused", {"PauseMenuUsed", &Flag}},
+                {"maxstrokes", {"MaxStrokes", &Number}}};
             const auto field = fields.find(token_);
             if (field == fields.end())
-                throw std::invalid_argument("Unknown record query field: " + token_);
+                return Fail("Unknown record query field: " + token_);
             const auto name = field->second.first;
-            const auto kind = field->second.second;
+            const FieldKind &kind = *field->second.second;
             Next();
             const auto op = token_;
             if (!IsEqualityOperator(op) && !IsOrderingOperator(op))
-                Fail();
-            if (kind != 'n' && !IsEqualityOperator(op))
-                Fail();
+                return Fail();
+            if (!kind.ordered && !IsEqualityOperator(op))
+                return Fail();
             Next();
-            std::string value = token_;
-            if (kind == 'b')
-            {
-                if (value == "true")
-                    value = "1";
-                else if (value == "false")
-                    value = "0";
-                else if (value != "0" && value != "1")
-                    Fail();
-            }
-            else if (kind == 's')
-            {
-                std::uint64_t seed{};
-                const auto parsed = std::from_chars(value.data(), value.data() + value.size(), seed);
-                if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size())
-                    Fail();
-                value = std::to_string(seed);
-            }
-            else
-            {
-                double number{};
-                const auto parsed = std::from_chars(value.data(), value.data() + value.size(), number);
-                if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size() || !std::isfinite(number))
-                    Fail();
-            }
-            output_.values.push_back(std::move(value));
+            auto value = kind.value(token_);
+            if (!value)
+                return Fail();
+            output_.values.push_back(std::move(*value));
             Next();
-            return "(" + name + " " + op + (kind == 's' ? " ?" : " CAST(? AS REAL)") + ")";
+            return "(" + name + " " + op + kind.placeholder + ")";
         }
         std::string_view source_;
         std::string token_;
         unsigned terms_{};
         RecordCondition output_;
+        std::optional<std::string> problem_;
     };
 } // namespace
-RecordCondition RecordCondition::Parse(std::string_view condition)
+std::variant<RecordCondition, std::string> RecordCondition::Parse(std::string_view condition)
 {
     if (condition.size() > 2048)
-        throw std::invalid_argument("Record query is too long (maximum 2048 characters).");
+        return "Record query is too long (maximum 2048 characters).";
     return Parser(condition).Run();
 }

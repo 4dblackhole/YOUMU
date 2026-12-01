@@ -36,6 +36,32 @@ namespace
     {
         Check(db, sqlite3_exec(db, sql, nullptr, nullptr, nullptr));
     }
+    // BEGIN IMMEDIATE until Commit; a statement in between that throws rolls the transaction back here instead of
+    // leaving it to the connection's close.
+    class Transaction final
+    {
+      public:
+        explicit Transaction(sqlite3 *db) : db_(db)
+        {
+            Execute(db_, "BEGIN IMMEDIATE");
+        }
+        ~Transaction()
+        {
+            if (!committed_)
+                static_cast<void>(sqlite3_exec(db_, "ROLLBACK", nullptr, nullptr, nullptr));
+        }
+        Transaction(const Transaction &) = delete;
+        Transaction &operator=(const Transaction &) = delete;
+        void Commit()
+        {
+            Execute(db_, "COMMIT");
+            committed_ = true;
+        }
+
+      private:
+        sqlite3 *db_; // Borrowed for one scope inside Open, which owns the connection.
+        bool committed_{};
+    };
     Database Connect(const std::filesystem::path &path)
     {
         std::filesystem::create_directories(path.parent_path());
@@ -140,7 +166,7 @@ namespace
         DeleteSetAsideDatabases(path);
         if (schema == 0)
         {
-            Execute(db.get(), "BEGIN IMMEDIATE");
+            Transaction transaction(db.get());
             Execute(db.get(),
                     "CREATE TABLE IF NOT EXISTS Plays (Id INTEGER PRIMARY KEY, PlayedAt INTEGER NOT NULL, Pattern TEXT "
                     "NOT NULL, Mode TEXT NOT NULL, Accuracy INTEGER NOT NULL, TotalNotes INTEGER NOT NULL, "
@@ -154,7 +180,7 @@ namespace
                     "MaxStrokes INTEGER NOT NULL DEFAULT 2)");
             Execute(db.get(), "CREATE INDEX IF NOT EXISTS PatternHistory ON Plays(Pattern, Mode, Id DESC)");
             Execute(db.get(), std::format("PRAGMA user_version={}", PlayRecordStore::SchemaVersion).c_str());
-            Execute(db.get(), "COMMIT");
+            transaction.Commit();
         }
         return db;
     }
@@ -205,8 +231,18 @@ PlayRecord PlayRecord::From(const IPlayResult &result)
 }
 std::unique_ptr<IPlayResult> PlayRecord::LoadResult(std::string patternName) const
 {
-    if (detail.empty() || !IsSupportedPlayGameMode(mode))
+    auto result = LoadKeptResult(std::move(patternName));
+    if (!result)
         throw std::runtime_error("This record keeps no result detail.");
+    return result;
+}
+std::unique_ptr<IPlayResult> PlayRecord::LoadKeptResult(std::string patternName) const
+{
+    if (detail.empty())
+        return nullptr;
+    const auto reader = TryCreatePlayGameMode(mode);
+    if (!reader)
+        return nullptr;
     PlayResultSummary s;
     s.patternPath = patternPath;
     s.patternName = std::move(patternName);
@@ -219,7 +255,7 @@ std::unique_ptr<IPlayResult> PlayRecord::LoadResult(std::string patternName) con
     s.playOptions = options;
     s.globalOffset = globalOffset;
     s.pauseMenuUsed = pauseMenuUsed;
-    return CreatePlayGameMode(mode)->LoadResult(std::move(s), detail);
+    return reader->LoadResult(std::move(s), detail);
 }
 void PlayRecordStore::Save(const PlayRecord &r) const
 {
@@ -267,16 +303,23 @@ void PlayRecordStore::Save(const PlayRecord &r) const
     integer(28, o.maxStrokes);
     Check(db.get(), sqlite3_step(s.get()));
 }
-void PlayRecordStore::ValidateQuery(std::string_view condition)
+std::optional<std::string> PlayRecordStore::ValidateQuery(std::string_view condition)
 {
-    static_cast<void>(RecordCondition::Parse(condition));
+    auto parsed = RecordCondition::Parse(condition);
+    if (auto *problem = std::get_if<std::string>(&parsed))
+        return std::move(*problem);
+    return std::nullopt;
 }
 std::vector<PlayRecord> PlayRecordStore::Query(const std::filesystem::path &pattern, std::string_view mode,
-                                               std::string_view condition, std::size_t offset, std::size_t limit) const
+                                               std::string_view conditionText, std::size_t offset,
+                                               std::size_t limit) const
 {
     if (!limit || limit > 100 || offset > static_cast<std::size_t>(std::numeric_limits<int>::max()))
         throw std::invalid_argument("Invalid record page.");
-    const auto expression = RecordCondition::Parse(condition);
+    const auto condition = RecordCondition::Parse(conditionText);
+    if (const auto *problem = std::get_if<std::string>(&condition))
+        throw std::invalid_argument(*problem);
+    const auto &expression = std::get<RecordCondition>(condition);
     if (!std::filesystem::exists(path_))
         return {};
     auto db = Open(path_);

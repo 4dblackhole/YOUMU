@@ -22,6 +22,7 @@
     <ClInclude Include="Editing\ChartEditor.h"><Filter>Editing</Filter></ClInclude>
     <ClInclude Include="Model\Submodules\ChartTypes.h"><Filter>Model\Submodules</Filter></ClInclude>
     <ClInclude Include="Model\Submodules\CompiledChart.h"><Filter>Model\Submodules</Filter></ClInclude>
+    <ClInclude Include="Model\Submodules\EditError.h"><Filter>Model\Submodules</Filter></ClInclude>
     <ClInclude Include="Model\Submodules\EffectDocument.h"><Filter>Model\Submodules</Filter></ClInclude>
     <ClInclude Include="Model\Submodules\MusicDocument.h"><Filter>Model\Submodules</Filter></ClInclude>
     <ClInclude Include="Model\Submodules\NotationText.h"><Filter>Model\Submodules</Filter></ClInclude>
@@ -47,6 +48,8 @@
   <ItemGroup><ClInclude Include="Automation\ScrollAutomation.h"><Filter>Automation</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClCompile Include="Automation\ScrollAutomation.cpp"><Filter>Automation</Filter></ClCompile></ItemGroup>
   <ItemGroup><ClInclude Include="Automation\EffectValidation.h"><Filter>Automation</Filter></ClInclude><ClCompile Include="Automation\EffectValidation.cpp"><Filter>Automation</Filter></ClCompile></ItemGroup>
+  <ItemGroup><ClInclude Include="Automation\AutomationCurves.h"><Filter>Automation</Filter></ClInclude><ClCompile Include="Automation\AutomationCurves.cpp"><Filter>Automation</Filter></ClCompile></ItemGroup>
+  <ItemGroup><ClInclude Include="Automation\EffectCommandKinds.h"><Filter>Automation</Filter></ClInclude><ClCompile Include="Automation\EffectCommandKinds.cpp"><Filter>Automation</Filter></ClCompile></ItemGroup>
   <ItemGroup><ClInclude Include="Utility\IntervalIndex.h"><Filter>Utility</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClCompile Include="Editing\ChartEditorHistory.cpp"><Filter>Editing</Filter></ClCompile></ItemGroup>
   <ItemGroup>

@@ -17,7 +17,7 @@ class ResultScene final : public PhantomCore::GameScene
     // skin, fonts: the game client's, which outlive every Scene. records: the game client's record writer,
     // which also outlives every Scene; the save is queued there, so leaving this Scene never waits for it.
     ResultScene(std::unique_ptr<IPlayResult> result, PhantomCore::ScreenVisual2DManager &visuals,
-                TextCatalog &texts, const SkinSetSelection &skin, const UiFonts &fonts, RecordWriter &records,
+                const TextCatalog &texts, const SkinSetSelection &skin, const UiFonts &fonts, RecordWriter &records,
                 ResultViewContext context = {}, std::unique_ptr<IResultRetry> retry = {});
     ~ResultScene() override;
     void Initialize(const PhantomCore::EngineServices &services) override;
@@ -55,10 +55,10 @@ class ResultScene final : public PhantomCore::GameScene
     // The queued save of this result; empty when there is nothing to save. Polled each Update.
     std::shared_ptr<const RecordSave> recordWrite_;
     PhantomCore::ScreenVisual2DManager &visuals_;
-    TextCatalog &texts_;
+    const TextCatalog &texts_;
     const UiFonts &fonts_; // The game client's; it outlives every Scene.
     PhantomCore::ScreenCanvasHandle recordStatusCanvas_;
-    PhantomCore::Visual2DNode *recordStatus_{};
+    PhantomCore::Visual2DNode *recordStatus_{}; // recordStatusCanvas_'s; Shutdown forgets it before releasing it.
     std::filesystem::path recordPath_;
     std::string recordError_;
     // A failed save asks on the record status Canvas, above the result, until it is answered.

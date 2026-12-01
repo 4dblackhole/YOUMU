@@ -138,7 +138,7 @@ bool GameplayAudioRouter::RegisterSoundAliases(const std::span<const SoundId> so
     {
         return false;
     }
-    std::shared_ptr<AudioClip> clip = std::move(loaded);
+    const std::shared_ptr<AudioClip> clip = std::move(loaded);
     for (const SoundId& soundId : soundIds)
     {
         clips_.insert_or_assign(

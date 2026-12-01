@@ -33,7 +33,7 @@ class PlayOptionsPanel final
     PlayOptionsPanel(const PlayOptionsPanel &) = delete;
     PlayOptionsPanel &operator=(const PlayOptionsPanel &) = delete;
     // skin is read only here (the modal's icons).
-    void Initialize(PhantomCore::Visual2DCanvas &canvas, TextCatalog &texts, const SkinSetSelection &skin,
+    void Initialize(PhantomCore::Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
                     PhantomCore::IWindowControl *window, PhantomCore::ScreenVisual2DManager *visuals = nullptr);
     void Open(const PlayOptions &options);
     // Done/Esc validates and publishes the edited options.
@@ -70,7 +70,9 @@ class PlayOptionsPanel final
     const UiFonts &fonts_;
     UiModal modal_;
     PhantomCore::Visual2DCanvas *canvas_{};
-    TextCatalog *texts_{};
+    const TextCatalog *texts_{};
+    // These node pointers (to flags_) borrow nodes of the host's Canvas, which owns them; the host calls Shutdown
+    // before it releases the Canvas, and only Initialize uses them again.
     std::array<PhantomCore::Visual2DNode *, 3> headings_{};
     std::array<PhantomCore::Visual2DNode *, 2> columnRules_{}, units_{}, rateUnits_{};
     std::array<PhantomCore::Visual2DNode *, 2> subRules_{};

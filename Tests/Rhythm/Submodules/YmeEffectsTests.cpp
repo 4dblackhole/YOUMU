@@ -121,7 +121,7 @@ Ramp: From+(To-From)*u
                 "Runtime volume and zone changes must follow the same delayed endpoint times as the editor.");
         Require(loaded.session->IsHighlightActive(RhythmTime{1'625'000}),
                 "Runtime volume and zone changes must follow the same delayed endpoint times as the editor.");
-        editor.ReplaceTiming({});
+        RequireEdit(editor.ReplaceTiming({}));
         Require(std::abs(editor.EffectValueAt(EffectCommandType::NoteSpeed, {0, {1, 2}}) - 1.5) < 1e-12,
                 "Timing replacement must rebuild the compiled effect lookup together with note times.");
 
@@ -143,10 +143,10 @@ Ramp: From+(To-From)*u
                 moved.EffectValueAt(EffectCommandType::NoteSpeed, {0, {3, 4}}) == 1 &&
                 !moved.Timeline().FindEffectAt(reordered, EffectCommandType::SyncopationZone, {0, {3, 4}}),
                 "An effect whose real start is still in the future must not apply merely because its beat is earlier.");
-        moved.ReplaceTiming({});
+        RequireEdit(moved.ReplaceTiming({}));
         Require(moved.Notes().back().scrollMultiplier == 2,
                 "Removing delay must restore the effect's real-time ordering.");
-        moved.ReplaceEffects(reordered);
+        RequireEdit(moved.ReplaceEffects(reordered));
         const ChartEditor copied(moved);
         Require(copied.Notes().back().scrollMultiplier == 2 &&
                     copied.EffectValueAt(EffectCommandType::NoteSpeed, {0, {3, 4}}) == 2,
@@ -238,11 +238,11 @@ Ramp: From+(To-From)*u
         const ChartEditor copy(editor);
         Require(copy.EffectValueAt(EffectCommandType::NoteSpeed, {1, {3, 4}}) == 3,
                 "Copying must preserve ownership of the retained Area's indexed command.");
-        editor.ReplaceTiming({});
+        RequireEdit(editor.ReplaceTiming({}));
         Require(editor.Timeline().CompileEffects(editor.Effects()).size() == effects.commands.size(),
                 "Removing the cut must restore all authored Areas and point commands.");
-        editor.ReplaceTiming(pattern.timing);
-        editor.ReplaceEffects(effects);
+        RequireEdit(editor.ReplaceTiming(pattern.timing));
+        RequireEdit(editor.ReplaceEffects(effects));
         Require(editor.Timeline().CompileEffects(editor.Effects()).size() == 3 &&
                     editor.EffectValueAt(EffectCommandType::NoteSpeed, {1, {3, 4}}) == 3,
                 "Timing/effect replacement must recompute Area validity and point visibility atomically.");
@@ -315,21 +315,21 @@ Dip: 1-3*u*(1-u)
                 "A custom curve minimum at an actual note must match gameplay, not its endpoints.");
     const auto end = RhythmTime{
         static_cast<long long>((1848 - 230 + 110) / (.0004896 * editor.MinimumScrollMultiplier()))};
-        Require(editor.NotesInTimeRange({}, end).size() == 1,
+        Require(NotesInTimeRange(editor, {}, end).size() == 1,
                 "The slow note at 8s must be retained in the visible realtime query.");
         ChartEditor copied(editor);
         Require(copied.MinimumScrollMultiplier() == .25, "Copy must rebuild the speed index.");
         const auto id = editor.Notes().front().note.sourceOrder;
         editor.DeleteNote(id);
         Require(editor.MinimumScrollMultiplier() == 1, "Deleting the minimum-speed note must update the index.");
-        editor.AddNote({4, {}}, 1);
+        RequireEdit(editor.AddNote({4, {}}, 1));
         Require(editor.MinimumScrollMultiplier() == .25, "Insertion must index the compiled speed.");
         auto changed = effects;
         changed.interpolations.at("Dip") = "1";
-        editor.ReplaceEffects(changed);
+        RequireEdit(editor.ReplaceEffects(changed));
         Require(editor.MinimumScrollMultiplier() == 1, "Replacing formulas must replace cached note speeds.");
-        editor.ReplaceEffects(effects);
-        editor.ReplaceTiming({{{2, {}}, TimingDirectiveType::Bpm, 240}});
+        RequireEdit(editor.ReplaceEffects(effects));
+        RequireEdit(editor.ReplaceTiming({{{2, {}}, TimingDirectiveType::Bpm, 240}}));
         Require(editor.MinimumScrollMultiplier() == editor.Notes().front().scrollMultiplier &&
                     editor.MinimumScrollMultiplier() != .25,
                 "Tempo edits must rebuild time-dependent note speed bounds transactionally.");
@@ -453,7 +453,7 @@ Soft: From + (To - From) * Bezier(u, 0.25, 0.1, 0.25, 1)
     ChartEditor edited({}, valid.document);
     auto changed = edited.Effects();
     changed.interpolations.at("Soft") = "From + (To - From) * u * u";
-    edited.Replace(edited.Pattern(), changed);
+    RequireEdit(edited.Replace(edited.Pattern(), changed));
     Require(std::abs(edited.EffectValueAt(EffectCommandType::NoteSpeed, {1, Rational{1, 2}}) - 1.25) <
                 1e-9,
             "Editing a registered formula must recompile the shared curve "

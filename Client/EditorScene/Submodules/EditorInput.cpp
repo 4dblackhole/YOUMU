@@ -99,7 +99,7 @@ bool EditorView::Update(const UpdateContext &context)
                 Build();
             return leave;
         }
-        if (auto rejected = fields_.Update())
+        if (auto rejected = fields_.Update(ActionContext()))
             state_.SetStatus(*rejected);
         const auto menu = UpdateMenu(input);
         if (menu.action)
@@ -128,7 +128,7 @@ bool EditorView::UpdateKeyboard(const InputState &input)
     const bool controlDown = input.IsKeyDown(VK_LCONTROL) || input.IsKeyDown(VK_RCONTROL);
     const bool altDown = input.IsKeyDown(VK_LMENU) || input.IsKeyDown(VK_RMENU);
     bool leave = std::exchange(leaveRequested_, false);
-    if (curvesOpen_)
+    if (curves_)
     {
         // The Curves dialog is modal: Escape cancels it and nothing else reacts.
         if (input.WasKeyPressed(VK_ESCAPE))
@@ -200,7 +200,7 @@ void EditorView::UpdatePointer(const UpdateContext &context)
         if (control != controls.rend())
         {
             auto action = control->click;
-            action();
+            action(ActionContext());
         }
         return;
     }
@@ -211,7 +211,7 @@ void EditorView::UpdatePointer(const UpdateContext &context)
         return;
     const bool doubleClick = IsDoubleClick(input, *point);
     if (std::ranges::none_of(fieldRects_, [&](const Rect &r) { return r.Contains(*point); }))
-        if (auto rejected = fields_.BlurAll())
+        if (auto rejected = fields_.BlurAll(ActionContext()))
             state_.SetStatus(*rejected);
     // A press that grabbed a slider belongs to that slider.
     const auto captured = sliderInput_.CapturedNode();
@@ -222,7 +222,7 @@ void EditorView::UpdatePointer(const UpdateContext &context)
     if (found != controls.rend())
     {
         auto action = found->click;
-        action();
+        action(ActionContext());
         return;
     }
     if (!buildFailed_)
@@ -267,19 +267,28 @@ void EditorView::UpdateTimelineNavigation(const InputState &input, bool keyboard
 
 void EditorView::ExecuteMenuAction(EditorMenuAction action)
 {
-    switch (action)
+    // What each menu intent runs; the menu bar only names the intent (EditorMenuBar knows no view).
+    struct MenuCommand
     {
-    case EditorMenuAction::Save: SaveDocument(); break;
-    case EditorMenuAction::Undo: state_.Undo(); break;
-    case EditorMenuAction::Redo: state_.Redo(); break;
-    case EditorMenuAction::Copy: state_.CopySelection(); break;
-    case EditorMenuAction::Paste: Paste(false); break;
-    case EditorMenuAction::PasteWithBlanks: Paste(true); break;
-    case EditorMenuAction::FindReplace: OpenFind(); break;
-    case EditorMenuAction::OpenYmmFolder: OpenDocumentFolder(state_.MusicMetadataPath()); break;
-    case EditorMenuAction::OpenYmpFolder: OpenDocumentFolder(state_.Document().SourcePath()); break;
-    case EditorMenuAction::OpenYmeFolder: OpenDocumentFolder(state_.Document().Effects().sourcePath); break;
-    }
+        EditorMenuAction action;
+        void (*run)(EditorView &);
+    };
+    static constexpr std::array commands{
+        MenuCommand{EditorMenuAction::Save, [](EditorView &view) { view.SaveDocument(); }},
+        MenuCommand{EditorMenuAction::Undo, [](EditorView &view) { view.state_.Undo(); }},
+        MenuCommand{EditorMenuAction::Redo, [](EditorView &view) { view.state_.Redo(); }},
+        MenuCommand{EditorMenuAction::Copy, [](EditorView &view) { view.state_.CopySelection(); }},
+        MenuCommand{EditorMenuAction::Paste, [](EditorView &view) { view.Paste(false); }},
+        MenuCommand{EditorMenuAction::PasteWithBlanks, [](EditorView &view) { view.Paste(true); }},
+        MenuCommand{EditorMenuAction::FindReplace, [](EditorView &view) { view.OpenFind(); }},
+        MenuCommand{EditorMenuAction::OpenYmmFolder,
+                    [](EditorView &view) { view.OpenDocumentFolder(view.state_.MusicMetadataPath()); }},
+        MenuCommand{EditorMenuAction::OpenYmpFolder,
+                    [](EditorView &view) { view.OpenDocumentFolder(view.state_.Document().SourcePath()); }},
+        MenuCommand{EditorMenuAction::OpenYmeFolder,
+                    [](EditorView &view) { view.OpenDocumentFolder(view.state_.Document().Effects().sourcePath); }}};
+    if (const auto command = std::ranges::find(commands, action, &MenuCommand::action); command != commands.end())
+        command->run(*this);
 }
 
 void EditorView::OpenDocumentFolder(const std::filesystem::path &path)

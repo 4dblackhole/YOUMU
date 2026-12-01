@@ -7,6 +7,8 @@
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
+#include <utility>
+#include <variant>
 
 #pragma comment(lib, "bcrypt.lib")
 
@@ -71,12 +73,19 @@ namespace
         HashHandles handles_;
     };
 
-    // Reads the file a megabyte at a time, so a long song never sits in memory whole.
-    [[nodiscard]] std::string FileHash(const std::filesystem::path &path, const char *what)
+    // The step ("open" or "read") that kept a file from being hashed. A file may vanish or become unreadable at
+    // any time, so this is a value, not a throw.
+    struct FileHashFailure
+    {
+        const char *step;
+    };
+
+    // Reads the file a megabyte at a time, so a long song never sits in memory whole. Only CNG failures throw.
+    [[nodiscard]] std::variant<std::string, FileHashFailure> HashFileBytes(const std::filesystem::path &path)
     {
         std::ifstream file(path, std::ios::binary);
         if (!file)
-            throw std::runtime_error(std::string("Cannot open the ") + what + " file to hash it.");
+            return FileHashFailure{"open"};
         Sha256 hash;
         std::string buffer(1U << 20, '\0');
         while (file)
@@ -85,8 +94,17 @@ namespace
             hash.Add(std::string_view(buffer.data(), static_cast<std::size_t>(file.gcount())));
         }
         if (file.bad())
-            throw std::runtime_error(std::string("Cannot read the ") + what + " file to hash it.");
+            return FileHashFailure{"read"};
         return hash.Finish();
+    }
+
+    [[nodiscard]] std::string FileHash(const std::filesystem::path &path, const char *what)
+    {
+        auto result = HashFileBytes(path);
+        if (auto *hash = std::get_if<std::string>(&result))
+            return std::move(*hash);
+        throw std::runtime_error(std::string("Cannot ") + std::get<FileHashFailure>(result).step + " the " + what +
+                                 " file to hash it.");
     }
 
     [[nodiscard]] bool IsHexDigit(const char ch) noexcept
@@ -105,6 +123,14 @@ std::string ChartBytesHash(const std::string_view bytes)
 std::string ChartFileHash(const std::filesystem::path &path)
 {
     return FileHash(path, "chart");
+}
+
+std::optional<std::string> TryChartFileHash(const std::filesystem::path &path)
+{
+    auto result = HashFileBytes(path);
+    if (auto *hash = std::get_if<std::string>(&result))
+        return std::move(*hash);
+    return std::nullopt;
 }
 
 std::string AudioFileHash(const std::filesystem::path &path)

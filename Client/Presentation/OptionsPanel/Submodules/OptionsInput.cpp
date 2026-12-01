@@ -5,6 +5,8 @@
 #include "Presentation/ModePresentation.h"
 #include "Presentation/SkinVisualComponent.h"
 #include <algorithm>
+#include <stdexcept>
+#include <variant>
 
 using namespace PhantomCore;
 
@@ -22,7 +24,7 @@ namespace
 
     std::wstring KeyName(std::uint16_t key, const TextCatalog &catalog)
     {
-        UINT scan = MapVirtualKeyW(key, MAPVK_VK_TO_VSC_EX);
+        const UINT scan = MapVirtualKeyW(key, MAPVK_VK_TO_VSC_EX);
         LONG flags = static_cast<LONG>((scan & 0xff) << 16);
         if ((scan & 0xff00) != 0)
             flags |= 1 << 24;
@@ -47,6 +49,15 @@ namespace
     {
         const auto saved = values.modeKeys.find(mode);
         return saved == values.modeKeys.end() ? InputKeyOverrides{} : saved->second;
+    }
+    // The layout with the keys of saved settings. Those always fit, since OptionSettings refuses to keep keys a
+    // layout does not take; a problem here is a program error and throws.
+    [[nodiscard]] ModeInputLayout ResolveSaved(const ModeInputLayout &layout, const OptionValues &values)
+    {
+        auto resolved = ResolveInputLayout(layout, SavedOverrides(values, layout.modeId));
+        if (const auto *problem = std::get_if<std::string>(&resolved))
+            throw std::invalid_argument(*problem);
+        return std::move(std::get<ModeInputLayout>(resolved));
     }
     // A newly assigned key leaves every other slot of the same mode that used it unassigned,
     // whichever binding or slot (primary included) that was. The changed bindings are saved too.
@@ -121,13 +132,10 @@ void OptionsInput::Create()
     }
 }
 
-void OptionsInput::CreateKeyOverlay(const ModeInputLayout &layout, const ModeKeyOverlay &description)
+// The Input section card: the mode name above, the key summary inside.
+void OptionsInput::CreateKeyCard(KeyOverlay &overlay, const ModeInputLayout &layout, const std::string &prefix)
 {
-    const std::string prefix(description.nodePrefix);
-    KeyOverlay overlay{&description, layout.modeId};
     auto &content = context_.Content();
-
-    // Input section card: the mode name above, the key summary inside.
     const float top = context_.NextField(KeyCardHeight);
     modeLabels_.push_back(&CreateFieldLabel(context_.Fonts(), content, top, "Options.Keys." + layout.modeId));
     overlay.open = &CreateButton(
@@ -144,8 +152,11 @@ void OptionsInput::CreateKeyOverlay(const ModeInputLayout &layout, const ModeKey
     StyleNumber(context_.Fonts(), RequireComponent<TextVisualComponent>(*overlay.openSummary), 12, 500, ui_colors::theme::Caption,
                 TextAlignment::Leading, false);
     context_.CreateIcon(*overlay.open, {274, 23, 18, 18}, "Icons.chev-right", ui_colors::theme::BrandText, "Chevron");
+}
 
-    // Modal: a scrim over the whole canvas and the centred panel above it.
+// The modal: a scrim over the whole canvas and the centred panel above it.
+void OptionsInput::CreateKeyModal(KeyOverlay &overlay, const std::string &prefix)
+{
     auto &root = context_.Canvas().Root();
     overlay.scrim = &CreatePanel(root, {}, prefix + ".KeysScrim");
     overlay.scrim->SetZIndex(199);
@@ -160,8 +171,11 @@ void OptionsInput::CreateKeyOverlay(const ModeInputLayout &layout, const ModeKey
                                   prefix + ".CloseKeys");
     SetColors(*overlay.close, Transparent, ui_colors::Rgb(0x1F4C99, .08F), ui_colors::Rgb(0x1F4C99, .16F), Transparent);
     context_.CreateIcon(*overlay.close, {6, 6, 20, 20}, "Icons.x", ui_colors::theme::BrandText, "Icon");
+}
 
-    // Waiting and error notices sit on a strip that extends the panel downward.
+// Waiting and error notices sit on a strip that extends the panel downward.
+void OptionsInput::CreateKeyStatus(KeyOverlay &overlay, const std::string &prefix)
+{
     overlay.status = &CreatePanel(*overlay.panel, {0, -StatusHeight, ModalWidth, StatusHeight}, prefix + ".Status");
     SetPanelColor(*overlay.status, ModalColor);
     auto &statusBar = CreateSprite(*overlay.status, TopLeft({ModalPadding, 0, 3, 30}, StatusHeight), {}, "Bar");
@@ -172,10 +186,12 @@ void OptionsInput::CreateKeyOverlay(const ModeInputLayout &layout, const ModeKey
                                                 L"", "Text");
     StyleCaption(context_.Fonts(), RequireComponent<TextVisualComponent>(statusText), 13, 600, ui_colors::theme::Brand);
     overlay.status->SetVisible(false);
+}
 
-    // Column heads reuse the gameplay input panel's key faces, scaled to one height.
-    const auto columns = layout.bindings.size();
-    const float width = ColumnWidth(columns);
+// Column heads reuse the gameplay input panel's key faces, scaled to one height.
+void OptionsInput::CreateKeyFaces(KeyOverlay &overlay, const ModeKeyOverlay &description, const std::size_t columns,
+                                  const float width, const std::string &prefix)
+{
     float faceTop = 0, faceHeight = 0;
     for (std::size_t i = 0; i < description.faces.size(); ++i)
     {
@@ -198,8 +214,12 @@ void OptionsInput::CreateKeyOverlay(const ModeInputLayout &layout, const ModeKey
         RequireComponent<SpriteVisualComponent>(key).SetTint(face.tint);
         overlay.faces[i] = &key;
     }
+}
 
-    // Slots keep their slot number, including empty auxiliary keys.
+// Slots keep their slot number, including empty auxiliary keys.
+void OptionsInput::CreateKeySlots(KeyOverlay &overlay, const ModeInputLayout &layout, const float width)
+{
+    const auto columns = layout.bindings.size();
     overlay.firstRow = keyRows_.size();
     for (std::size_t column = 0; column < columns; ++column)
     {
@@ -228,6 +248,19 @@ void OptionsInput::CreateKeyOverlay(const ModeInputLayout &layout, const ModeKey
             keyRows_.push_back(std::move(row));
         }
     }
+}
+
+void OptionsInput::CreateKeyOverlay(const ModeInputLayout &layout, const ModeKeyOverlay &description)
+{
+    const std::string prefix(description.nodePrefix);
+    KeyOverlay overlay{&description, layout.modeId};
+    CreateKeyCard(overlay, layout, prefix);
+    CreateKeyModal(overlay, prefix);
+    CreateKeyStatus(overlay, prefix);
+    const auto columns = layout.bindings.size();
+    const float width = ColumnWidth(columns);
+    CreateKeyFaces(overlay, description, columns, width, prefix);
+    CreateKeySlots(overlay, layout, width);
     overlay.rowCount = keyRows_.size() - overlay.firstRow;
     overlay.scrim->SetVisible(false);
     overlay.panel->SetVisible(false);
@@ -367,7 +400,7 @@ void OptionsInput::RefreshKeyControls()
     {
         if (auto *label = modeLabels_[i])
             SetCaption(context_.Fonts(), *label, WideText(inputLayouts_[i].modeId));
-        const auto resolved = ResolveInputLayout(inputLayouts_[i], SavedOverrides(saved, inputLayouts_[i].modeId));
+        const auto resolved = ResolveSaved(inputLayouts_[i], saved);
         for (const auto &binding : resolved.bindings)
             for (std::size_t slot = 0; slot < binding.keys.size(); ++slot, ++rowIndex)
             {
@@ -395,7 +428,7 @@ void OptionsInput::RefreshKeyOverlay(KeyOverlay &overlay)
     SetCaption(context_.Fonts(), *overlay.title, title);
     SetCaption(context_.Fonts(), *overlay.openTitle, title);
     const auto layout = std::ranges::find(inputLayouts_, overlay.mode, &ModeInputLayout::modeId);
-    const auto resolved = ResolveInputLayout(*layout, SavedOverrides(context_.Settings().Values(), overlay.mode));
+    const auto resolved = ResolveSaved(*layout, context_.Settings().Values());
 
     // Card summary: main keys, then the first auxiliary keys.
     std::wstring mains, subs;
@@ -509,7 +542,7 @@ void OptionsInput::CaptureKey(std::uint16_t key)
     const auto &row = keyRows_.at(*captureRow_);
     auto candidate = context_.Settings().Values();
     const auto layout = std::ranges::find(inputLayouts_, row.mode, &ModeInputLayout::modeId);
-    auto resolved = ResolveInputLayout(*layout, SavedOverrides(candidate, row.mode));
+    auto resolved = ResolveSaved(*layout, candidate);
     const auto binding = std::ranges::find(resolved.bindings, row.binding, &ModeInputBinding::id);
     binding->keys[row.slot] = key;
     auto &savedKeys = candidate.modeKeys[row.mode];

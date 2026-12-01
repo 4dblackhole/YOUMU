@@ -27,35 +27,27 @@ namespace tests
                          chart(L"Chart/Set1/oni.ymp", L"Chart/Set1/shared.yme"),
                          chart(L"Chart/Set2/easy.ymp", L"Chart/Set2/easy.yme")};
 
-        const auto hard = PlanDifficultyDeletion(song, 0, root);
+        // A plan that is refused holds why instead of the paths.
+        const auto planned = [](auto plan) { return std::get<SongDeletion>(plan); };
+        const auto hard = planned(PlanDifficultyDeletion(song, 0, root));
         Require(!hard.wholeSong && hard.paths == std::vector<std::filesystem::path>{folder / L"Chart/Set1/hard.ymp"},
                 "A YME another chart still uses stays when one difficulty goes.");
-        const auto easy = PlanDifficultyDeletion(song, 2, root);
+        const auto easy = planned(PlanDifficultyDeletion(song, 2, root));
         Require(easy.paths == std::vector<std::filesystem::path>{folder / L"Chart/Set2"},
                 "A chart set left empty goes as one folder.");
         Require(DeletionListing(easy, root) == L"Artist - Title/Chart/Set2/", "The listing shows paths under Songs.");
         WriteTextFile(folder / L"Chart/Set2/notes.txt", "user file");
-        Require(PlanDifficultyDeletion(song, 2, root).paths.size() == 2,
+        Require(planned(PlanDifficultyDeletion(song, 2, root)).paths.size() == 2,
                 "Other files in the chart set keep the folder; only the chart's files go.");
 
-        const auto whole = PlanSongDeletion(song, root);
+        const auto whole = planned(PlanSongDeletion(song, root));
         Require(whole.wholeSong && whole.paths == std::vector<std::filesystem::path>{folder}, "A song goes as its folder.");
         // Letter case does not decide what is inside Songs.
         std::wstring upper = root.wstring();
         CharUpperBuffW(upper.data(), static_cast<DWORD>(upper.size()));
-        Require(PlanSongDeletion(song, upper).paths.size() == 1, "Songs is compared without letter case.");
+        Require(planned(PlanSongDeletion(song, upper)).paths.size() == 1, "Songs is compared without letter case.");
 
-        const auto refused = [&](auto plan) {
-            try
-            {
-                static_cast<void>(plan());
-            }
-            catch (const std::invalid_argument &)
-            {
-                return true;
-            }
-            return false;
-        };
+        const auto refused = [&](auto plan) { return std::holds_alternative<std::string>(plan()); };
         SongCatalogEntry outside = song;
         outside.metadataPath = fixture.Path() / L"Elsewhere/Music/title.ymm";
         Require(refused([&] { return PlanSongDeletion(outside, root); }), "A song outside Songs is never deleted.");

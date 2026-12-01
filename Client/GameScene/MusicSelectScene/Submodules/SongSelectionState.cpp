@@ -16,7 +16,14 @@ void SongSelectionState::RebuildVisibleSongs()
     {
         previousCatalogIndex = visibleSongIndices_[focusedSongPosition_];
     }
+    FilterVisibleSongs();
+    SortVisibleSongs();
+    RestoreFocus(previousCatalogIndex, previousPatternIndex);
+}
 
+// Search, the collection tab and the filter: the songs to list and, while charts are filtered, their charts.
+void SongSelectionState::FilterVisibleSongs()
+{
     const auto terms = SplitSearchTerms(searchText_);
     const auto *folder = favorites_.Values().Find(favoriteFolder_);
     if (!folder) favoriteFolder_ = 0;
@@ -37,7 +44,8 @@ void SongSelectionState::RebuildVisibleSongs()
                 const auto &patterns = catalog_.songs[index].patterns;
                 for (std::size_t pattern = 0; pattern < patterns.size(); ++pattern)
                 {
-                    const bool inFolder = !folder || folder->charts.contains(patterns[pattern].chartHash);
+                    const auto &hash = patterns[pattern].chartHash;
+                    const bool inFolder = !folder || (hash && folder->charts.contains(*hash));
                     if (inFolder && filter_.Matches(catalog_.songs[index], patterns[pattern]))
                         filteredPatterns_[index].push_back(pattern);
                 }
@@ -46,7 +54,10 @@ void SongSelectionState::RebuildVisibleSongs()
             visibleSongIndices_.push_back(index);
         }
     }
+}
 
+void SongSelectionState::SortVisibleSongs()
+{
     // Runtime difficulty is uncalculated. Preserve catalog order until its
     // calculation is defined rather than deriving it from note count or JudgeLevel.
     if (sortMode_ == SortMode::BaseBpm)
@@ -73,7 +84,11 @@ void SongSelectionState::RebuildVisibleSongs()
         std::stable_sort(visibleSongIndices_.begin(), visibleSongIndices_.end(),
             [&keys](const auto left, const auto right) { return keys[left] < keys[right]; });
     }
+}
 
+void SongSelectionState::RestoreFocus(const std::optional<std::size_t> previousCatalogIndex,
+                                      const std::size_t previousPatternIndex)
+{
     focusedSongPosition_ = 0;
     if (previousCatalogIndex.has_value())
     {
@@ -174,6 +189,16 @@ void SongSelectionState::SelectPattern(std::size_t index)
     ClearLaunchError();
 }
 
+void SongSelectionState::ClampSelection() noexcept
+{
+    if (visibleSongIndices_.empty())
+        return;
+    focusedSongPosition_ = std::min(focusedSongPosition_, visibleSongIndices_.size() - 1);
+    const auto &patterns = catalog_.songs[visibleSongIndices_[focusedSongPosition_]].patterns;
+    if (!patterns.empty())
+        selectedPatternIndex_ = std::min(selectedPatternIndex_, patterns.size() - 1);
+}
+
 std::size_t SongSelectionState::VisiblePatternCount(std::size_t catalogIndex) const noexcept
 {
     if (catalogIndex >= catalog_.songs.size()) return 0;
@@ -193,14 +218,12 @@ std::vector<std::size_t> SongSelectionState::VisiblePatternIndices(std::size_t c
 
 void SongSelectionState::SetLaunchError(const LaunchErrorKind kind, std::string detail)
 {
-    launchErrorKind_ = kind;
-    launchErrorDetail_ = std::move(detail);
+    launchError_ = LaunchError{kind, std::move(detail)};
 }
 
 void SongSelectionState::ClearLaunchError() noexcept
 {
-    launchErrorKind_ = LaunchErrorKind::None;
-    launchErrorDetail_.clear();
+    launchError_.reset();
 }
 
 SongSelectionState::SelectionPaths SongSelectionState::CurrentSelectionPaths() const

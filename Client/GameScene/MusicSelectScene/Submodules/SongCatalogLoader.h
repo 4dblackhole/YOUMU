@@ -40,7 +40,7 @@ public:
                 if (ChartLoadStopped(stop))
                     return;
                 {
-                    std::scoped_lock lock(progress->mutex);
+                    const std::scoped_lock lock(progress->mutex);
                     progress->entries.push_back(std::move(entry));
                 }
                 progress->pending.store(true, std::memory_order_release);
@@ -63,7 +63,7 @@ public:
         if (!progress_ || !progress_->pending.exchange(false, std::memory_order_acq_rel))
             return {};
         std::vector<SongCatalogEntry> entries;
-        std::scoped_lock lock(progress_->mutex);
+        const std::scoped_lock lock(progress_->mutex);
         entries.swap(progress_->entries);
         return entries;
     }

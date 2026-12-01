@@ -70,12 +70,12 @@ namespace
     {
         OptionValues values;
         Check(Load(ini, "[General]\r\nLanguage=en\r\n", values), "A file without [Diagnostics] loads.");
-        Check(SameSwitches(values.graphics, {}) && values.renderRateOverrideHz == 0,
+        Check(SameSwitches(values.graphics, {}) && !values.renderRateOverrideHz,
               "Missing graphics switches keep the engine defaults.");
         Check(Load(ini, Experiment, values), "The experiment switches load.");
         Check(SameSwitches(values.graphics, ExperimentSwitches()) && values.deviceRemovedData,
               "Every graphics switch is read, WARP in any case.");
-        Check(values.renderRateOverrideHz == 300, "The render rate override is read.");
+        Check(values.renderRateOverrideHz == 300U, "The render rate override is read.");
 
         Check(Load(ini, "[Diagnostics]\r\nGraphicsAdapter=1\r\n", values), "An adapter number loads.");
         const bool index = values.graphics.adapter == GraphicsAdapterRequest::Index && values.graphics.adapterIndex == 1;
@@ -103,7 +103,7 @@ namespace
         OptionSettings reread(ini, assets);
         Check(reread.Load(error) && SameSwitches(reread.Values().graphics, values.graphics),
               "Saved switches read back the same.");
-        Check(reread.Values().renderRateOverrideHz == 300, "The saved render rate override reads back the same.");
+        Check(reread.Values().renderRateOverrideHz == 300U, "The saved render rate override reads back the same.");
         values.graphics.adapterName = "123";
         Check(!settings.Save(values, error), "An adapter name that would read back as a number is not saved.");
     }
@@ -148,7 +148,7 @@ namespace
         OptionSettings reread(ini, assets);
         Check(reread.Load(error) && reread.LoadWarning().empty(), "A saved file with its comments loads without a warning.");
         const bool same = SameSwitches(reread.Values().graphics, values.graphics) && reread.Values().deviceRemovedData;
-        Check(same && reread.Values().renderRateOverrideHz == 300, "The saved values read back the same past the comments.");
+        Check(same && reread.Values().renderRateOverrideHz == 300U, "The saved values read back the same past the comments.");
 
         Check(Load(ini, "[Diagnostics]\r\n; a note\r\n# another\r\n   ; indented\r\nGraphicsValidation=1\r\n", values),
               "Comment lines typed by hand load.");

@@ -31,7 +31,7 @@ namespace
     }
 } // namespace
 
-void SongContextMenu::Initialize(Visual2DCanvas &canvas, TextCatalog &texts)
+void SongContextMenu::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts)
 {
     canvas_ = &canvas;
     texts_ = &texts;

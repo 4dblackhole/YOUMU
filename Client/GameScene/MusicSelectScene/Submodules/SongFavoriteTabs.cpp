@@ -17,7 +17,7 @@ namespace
     }
 }
 
-void SongFavoriteTabs::Initialize(Visual2DNode &parent, ScreenVisual2DManager &visuals, TextCatalog &texts)
+void SongFavoriteTabs::Initialize(Visual2DNode &parent, ScreenVisual2DManager &visuals, const TextCatalog &texts)
 {
     texts_ = &texts;
     visuals_ = &visuals;
@@ -39,7 +39,7 @@ void SongFavoriteTabs::Shutdown() noexcept
     texts_ = nullptr;
     visuals_ = nullptr;
     tabs_.clear();
-    revision_ = ~std::uint64_t{};
+    revision_.reset();
 }
 void SongFavoriteTabs::SetBounds(Rect bounds)
 {

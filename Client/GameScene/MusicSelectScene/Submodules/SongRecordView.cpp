@@ -230,8 +230,11 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
 {
     if (!rows_)
         return;
-    const auto pattern = selected ? selected->patternPath : std::filesystem::path{};
-    const auto mode = selected ? selected->pattern.mode : std::string{};
+    // Compared in place and copied only when the selection changed: this runs every frame.
+    const std::filesystem::path noPattern;
+    const std::string noMode;
+    const auto &pattern = selected ? selected->patternPath : noPattern;
+    const auto &mode = selected ? selected->pattern.mode : noMode;
     if (pattern != pattern_ || mode != mode_)
     {
         pattern_ = pattern;
@@ -256,7 +259,7 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
         shownRecords_.clear();
         optionLines_.clear();
         // A song without a chart leaves the record column empty.
-        ShowMessage(!pattern.empty());
+        ShowMessage(!pattern_.empty());
         SetMessage(std::wstring(texts_.Get("Records.loading")));
     }
     if (job_.valid() && job_.wait_for(std::chrono::seconds{0}) == std::future_status::ready)
@@ -266,7 +269,7 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
             auto page = job_.get();
             if (!page.deleteError.empty())
                 deleteError_ = std::move(page.deleteError);
-            if (jobRevision_ == revision_ && !pattern.empty())
+            if (jobRevision_ == revision_ && !pattern_.empty())
                 Show(page.rows);
         }
         catch (const std::exception &error)
@@ -283,11 +286,11 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
     {
         jobRevision_ = revision_;
         const auto deleteId = std::exchange(pendingDelete_, std::nullopt);
-        if (pattern.empty() && !deleteId)
+        if (pattern_.empty() && !deleteId)
             return;
         const auto database = database_;
         job_ = std::async(std::launch::async,
-                                [database, pattern, mode, condition = query_, offset = offset_, deleteId]
+                                [database, pattern = pattern_, mode = mode_, condition = query_, offset = offset_, deleteId]
                                 {
                                     const PhantomCore::BackgroundWork work("read records");
                                     const PlayRecordStore store(database);
@@ -361,7 +364,7 @@ std::optional<PlayRecord> SongRecordView::RecordAt(const NodeId hovered) const
 
 std::wstring SongRecordView::DescribeRecord(const PlayRecord &record) const
 {
-    std::wstring text = std::wstring(RankName(record.accuracy)) + L" · " + ScoreText(record.score) + L" · " +
+    const std::wstring text = std::wstring(RankName(record.accuracy)) + L" · " + ScoreText(record.score) + L" · " +
                         AccuracyText(record.accuracy) + L"\n" + std::wstring(texts_.Get(StatusKey(record))) +
                         OptionTokens(record);
     const auto played =

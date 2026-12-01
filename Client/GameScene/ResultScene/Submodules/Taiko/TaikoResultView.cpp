@@ -26,7 +26,7 @@ namespace
 } // namespace
 
 TaikoResultView::TaikoResultView(const TaikoPlayResult &result, ScreenVisual2DManager &visuals,
-                                 TextCatalog &texts, const SkinSetSelection &skin, const UiFonts &fonts,
+                                 const TextCatalog &texts, const SkinSetSelection &skin, const UiFonts &fonts,
                                  ResultViewContext context)
     : result_(result), visuals_(visuals), texts_(texts), skin_(skin), fonts_(fonts), context_(std::move(context)),
       tooltip_(fonts)

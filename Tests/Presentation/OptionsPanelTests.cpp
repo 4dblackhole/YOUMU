@@ -1333,12 +1333,19 @@ namespace
               "A horizontal scrollbar is 8px with a 4px bar at its offset.");
         Check(tabThumb.x == -100, "A horizontal scrollbar is 8px with a 4px bar at its offset.");
 
-        // A host without a per-frame pointer follows the strip's own pointer events.
+        // A host without a per-frame pointer follows the strip's pointer events through its own handler.
         UiScrollbar list;
         std::optional<float> followed;
         float wheel = 0;
-        list.Attach(canvas.Root(), "List");
-        list.FollowPointerEvents([&followed](float value) { followed = value; }, [&wheel](float delta) { wheel += delta; });
+        list.Attach(canvas.Root(), "List", UiScrollbar::Axis::Vertical, UiScrollbar::Events::FromHost);
+        list.RailNode()->AddComponent<PointerReceiverComponent>(
+            [&](Visual2DNode &, const PointerEvent &event, std::vector<Action> &) {
+                list.FollowPointerEvent(event, [&](const UiScrollbar::PointerResult &result) {
+                    if (result.offset)
+                        followed = result.offset;
+                    wheel += result.wheel;
+                });
+            });
         list.SetRail({-500, -150, UiScrollbar::GrabWidth, 300});
         list.SetRange(300, 1200, 0);
         router.Process(canvas, Pointer({-494, 140}, true, true));

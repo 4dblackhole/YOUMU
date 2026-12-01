@@ -5,6 +5,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 // Stable identifiers belong to the mode. The first key is primary; the
@@ -33,8 +34,11 @@ struct PlaySessionOptions
 };
 // Keys no play input may use: outside the Virtual-Key range, ESC, Space and F7.
 [[nodiscard]] bool IsReservedGameControlKey(PhysicalKey key) noexcept;
-// Resolve and validate before publishing settings or constructing a session.
-[[nodiscard]] ModeInputLayout ResolveInputLayout(ModeInputLayout defaults, const InputKeyOverrides &overrides);
+// Resolve and validate before publishing settings or constructing a session: the layout with the player's keys,
+// or why those keys do not fit it (an unknown binding, a wrong key count, a reserved or repeated key).
+[[nodiscard]] std::variant<ModeInputLayout, std::string> ResolveInputLayout(ModeInputLayout defaults,
+                                                                            const InputKeyOverrides &overrides);
 // Keeps the first `keys` assigned keys of each binding, in slot order, and unassigns (0) the rest; the slot count
-// stays. Used for Taiko's max strokes play option.
+// stays. Used for Taiko's max strokes play option. Throws std::invalid_argument for 0 keys or a layout that would
+// have to unassign a slot it cannot leave empty; validated options on Taiko's layout never reach either.
 [[nodiscard]] ModeInputLayout LimitKeysPerBinding(ModeInputLayout layout, std::size_t keys);

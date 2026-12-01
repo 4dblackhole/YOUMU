@@ -4,6 +4,7 @@
 #include <charconv>
 #include <format>
 #include <utility>
+#include <variant>
 
 using namespace PhantomCore;
 using namespace ui_modal;
@@ -14,21 +15,24 @@ namespace
     constexpr std::array FieldKeys{"scrollSpeed", "accelerate", "judgeLevel", "seed", "probability"};
     constexpr std::array FlagKeys{"mirror", "random", "ignoreScroll", "metronome", "musicPitch", "hitPitch", "overrideJudge"};
     constexpr std::array GroupKeys{"difficultyGroup", "layoutGroup", "assistGroup"};
-    template <class T> T Number(const std::wstring &value)
+    // The number the field holds, or why its text is not one.
+    template <class T> std::variant<T, std::string> Number(const std::wstring &value)
     {
         std::string ascii;
         for (const auto ch : value)
         {
             if (ch > 127)
-                throw std::invalid_argument("Enter an ASCII number (decimal point: .).");
+                return "Enter an ASCII number (decimal point: .).";
             ascii.push_back(static_cast<char>(ch));
         }
         T number{};
         const auto parsed = std::from_chars(ascii.data(), ascii.data() + ascii.size(), number);
         if (parsed.ec != std::errc{} || parsed.ptr != ascii.data() + ascii.size())
-            throw std::invalid_argument("Enter a valid number (decimal point: .).");
+            return "Enter a valid number (decimal point: .).";
         return number;
     }
+    // The text JudgeLevel's constructor throws for a value it does not take.
+    constexpr const char *InvalidJudgeLevel = "JudgeLevel must be 1.00..100.00 in steps of 0.01.";
     [[nodiscard]] std::wstring Wide(const std::string_view text)
     {
         return {text.begin(), text.end()};
@@ -40,7 +44,7 @@ namespace
     }
 } // namespace
 
-void PlayOptionsPanel::Initialize(Visual2DCanvas &canvas, TextCatalog &texts, const SkinSetSelection &skin,
+void PlayOptionsPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
                                   IWindowControl *window, ScreenVisual2DManager *visuals)
 {
     canvas_ = &canvas;
@@ -194,34 +198,58 @@ void PlayOptionsPanel::Close()
             input->Blur();
     SynchronizeText();
     auto candidate = draft_;
-    // Validate each assignment to associate domain errors with the edited field.
+    // Each assignment is checked at once so that a domain problem names the edited field.
     Field field = Speed;
-    try
-    {
-        candidate.scrollSpeed = Number<double>(numbers_[field]);
-        candidate.Validate();
+    const auto problem = [&]() -> std::optional<std::string> {
+        auto speed = Number<double>(numbers_[field]);
+        if (auto *invalid = std::get_if<std::string>(&speed))
+            return std::move(*invalid);
+        candidate.scrollSpeed = std::get<double>(speed);
+        if (auto invalid = candidate.Problem())
+            return invalid;
         field = Rate;
-        candidate.accelerate = Number<double>(numbers_[field]);
-        candidate.Validate();
+        auto rate = Number<double>(numbers_[field]);
+        if (auto *invalid = std::get_if<std::string>(&rate))
+            return std::move(*invalid);
+        candidate.accelerate = std::get<double>(rate);
+        if (auto invalid = candidate.Problem())
+            return invalid;
         field = Seed;
-        candidate.randomSeed = Number<std::uint64_t>(numbers_[field]);
+        auto seed = Number<std::uint64_t>(numbers_[field]);
+        if (auto *invalid = std::get_if<std::string>(&seed))
+            return std::move(*invalid);
+        candidate.randomSeed = std::get<std::uint64_t>(seed);
         field = Probability;
-        candidate.randomAttemptProbability = Number<double>(numbers_[field]) / 100;
-        candidate.Validate();
+        auto probability = Number<double>(numbers_[field]);
+        if (auto *invalid = std::get_if<std::string>(&probability))
+            return std::move(*invalid);
+        candidate.randomAttemptProbability = std::get<double>(probability) / 100;
+        if (auto invalid = candidate.Problem())
+            return invalid;
         field = Judge;
-        candidate.judgeLevel = overrideJudge_ ? std::optional{JudgeLevel{Number<double>(numbers_[field])}} : std::nullopt;
+        candidate.judgeLevel = std::nullopt;
+        if (!overrideJudge_)
+            return std::nullopt;
+        auto level = Number<double>(numbers_[field]);
+        if (auto *invalid = std::get_if<std::string>(&level))
+            return std::move(*invalid);
+        if (!JudgeLevel::IsValid(std::get<double>(level)))
+            return InvalidJudgeLevel;
+        candidate.judgeLevel = JudgeLevel{std::get<double>(level)};
+        return std::nullopt;
+    }();
+    if (!problem)
+    {
         applied_ = candidate;
         Dismiss();
+        return;
     }
-    catch (const std::invalid_argument &exception)
-    {
-        error_ = exception.what();
-        errorField_ = field;
-        RefreshTexts();
-        Layout();
-        if (inputs_[field])
-            inputs_[field]->Focus(true);
-    }
+    error_ = *problem;
+    errorField_ = field;
+    RefreshTexts();
+    Layout();
+    if (inputs_[field])
+        inputs_[field]->Focus(true);
 }
 
 void PlayOptionsPanel::Dismiss() noexcept
