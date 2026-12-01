@@ -104,7 +104,7 @@ NoteProcessResult RuleBasedNote::ProcessInput(const RhythmInputEvent &input)
     NoteProcessResult result;
     const JudgementResult judgement = Preview(input);
     const bool judgesTiming = JudgesTiming();
-    const bool retrying = retryAfterEarlyBad_ || retryAfterPoor_;
+    const bool retrying = retry_.has_value();
     // Asked before the rule changes state: a later hit of a large note must not see its own first hit.
     const bool wrongPress = IsWrongPress(input);
     if (!wrongPress && WaitsForGoodAfterPoor(input, judgement))
@@ -122,8 +122,7 @@ NoteProcessResult RuleBasedNote::ProcessInput(const RhythmInputEvent &input)
     if (judgesTiming && input.edge == InputEdge::Pressed && std::ranges::any_of(result.events, IsPoor))
     {
         poorOnTimingTarget_ = true;
-        retryAfterPoor_ = true;
-        retryAfterEarlyBad_ = false;
+        retry_ = RetryReason::Poor;
     }
     MarkTimingOutcome(result, judgesTiming, retrying);
     // A right colour too late for a note that only takes GOOD or better is a timing mistake like an early BAD
@@ -184,7 +183,7 @@ void RuleBasedNote::MarkTimingOutcome(NoteProcessResult &result, const bool judg
         return event.type == NoteEventType::HitAccepted;
     });
     if (answered)
-        retryAfterEarlyBad_ = retryAfterPoor_ = false;
+        retry_.reset();
 }
 
 bool RuleBasedNote::IsWrongPress(const RhythmInputEvent &input) const noexcept
@@ -213,8 +212,7 @@ void RuleBasedNote::RecordEarlyBad() noexcept
     if (!JudgesTiming() || poorOnTimingTarget_)
         return;
     badOnTimingTarget_ = true;
-    retryAfterEarlyBad_ = true;
-    retryAfterPoor_ = false;
+    retry_ = RetryReason::EarlyBad;
 }
 
 void RuleBasedNote::Reset() noexcept
@@ -227,7 +225,7 @@ void RuleBasedNote::Reset() noexcept
     accuracy_.rejectedTiming = false;
     accuracy_.averageGrade = JudgementGrade::Unjudged;
     poorOnTimingTarget_ = badOnTimingTarget_ = false;
-    retryAfterEarlyBad_ = retryAfterPoor_ = false;
+    retry_.reset();
 }
 
 void RuleBasedNote::AccumulateAccuracy(NoteProcessResult &result)
@@ -269,7 +267,7 @@ void RuleBasedNote::AccumulateAccuracy(NoteProcessResult &result)
             accuracy_.rejectedTiming = rejected;
             accuracy_.averageGrade = TookEveryHit(rejected) ? profile_->GradeForScore(accuracy_.Score())
                                                             : JudgementGrade::Unjudged;
-            event.leftAtEarlyBad = event.type == NoteEventType::Missed && retryAfterEarlyBad_;
+            event.leftAtEarlyBad = event.type == NoteEventType::Missed && retry_ == RetryReason::EarlyBad;
             event.leftAtPoor = event.type == NoteEventType::Missed && poorOnTimingTarget_;
             accuracy_.finalized = true;
             result.finalizedAccuracies.push_back(accuracy_);

@@ -2,7 +2,9 @@
 
 #include "Note/Submodules/INote.h"
 #include "Note/Submodules/NoteSoundPolicy.h"
+#include <cstdint>
 #include <memory>
+#include <optional>
 
 class RuleBasedNote final : public INote
 {
@@ -54,6 +56,11 @@ class RuleBasedNote final : public INote
     bool poorOnTimingTarget_{};
     // A late BAD or an early BAD on the timing target: the note settles as a BAD (accuracy zero).
     bool badOnTimingTarget_{};
-    // The last rejection waiting for a retry of the same hit: an early BAD or a POOR.
-    bool retryAfterEarlyBad_{}, retryAfterPoor_{};
+    // The last rejection waiting for a retry of the same hit.
+    enum class RetryReason : std::uint8_t
+    {
+        EarlyBad,
+        Poor,
+    };
+    std::optional<RetryReason> retry_;
 };

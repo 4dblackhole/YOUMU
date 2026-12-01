@@ -20,7 +20,7 @@ void CountedHitInputRule::Reset() noexcept
 {
     state_ = NoteState::Pending;
     acceptedHitCount_ = 0;
-    firstHitTime_ = RhythmTime::zero();
+    firstHitTime_.reset();
     acceptedPhysicalKeys_.Clear();
 }
 
@@ -40,7 +40,7 @@ bool CountedHitInputRule::CanAccept(const NoteRuleContext &, const RhythmInputEv
     {
         return false;
     }
-    if (acceptedHitCount_ > 0 && input.time - firstHitTime_ > maximumInterHitDuration_)
+    if (firstHitTime_ && input.time - *firstHitTime_ > maximumInterHitDuration_)
     {
         return false;
     }
@@ -60,10 +60,8 @@ void CountedHitInputRule::ProcessInput(const NoteRuleContext &context,
     }
 
     const NoteState before = state_;
-    if (acceptedHitCount_ == 0)
-    {
+    if (!firstHitTime_)
         firstHitTime_ = input.time;
-    }
     if (requireDistinctPhysicalKeys_)
         acceptedPhysicalKeys_.Insert(input.physicalKey);
     const std::size_t acceptedIndex = acceptedHitCount_++;

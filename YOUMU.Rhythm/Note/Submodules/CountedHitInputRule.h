@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Note/Submodules/INoteRule.h"
+#include <optional>
 
 class CountedHitInputRule final : public INoteRule
 {
@@ -34,6 +35,6 @@ class CountedHitInputRule final : public INoteRule
     RhythmDuration maximumInterHitDuration_{RhythmDuration::max()};
     NoteState state_{NoteState::Pending};
     std::size_t acceptedHitCount_{};
-    RhythmTime firstHitTime_{};
-    PhysicalKeySet acceptedPhysicalKeys_; // Recorded only when the hits need distinct keys.
+    std::optional<RhythmTime> firstHitTime_; // Set by the first accepted hit.
+    PhysicalKeySet acceptedPhysicalKeys_;    // Recorded only when the hits need distinct keys.
 };
