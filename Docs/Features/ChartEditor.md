@@ -450,7 +450,9 @@ min/max 피라미드로 넓은 구간도 빠르게 조회하며, 블록 경계�
 분석 동안 불변 float PCM과 파형 피라미드를 메모리에 보관합니다. PCM 메모리는
 초당 sampleRate × channels × 4바이트이며 44.1kHz 스테레오 3분은 약 60.6MiB입니다.
 재생용 PCM과 별도 보관하므로 이전 개요 분석보다 메모리를 더 사용합니다.
-호스트의 EditorAnalysisController가 공개 엔진 `DecodeAudioPcm`을 분석 함수에 주입합니다.
+호스트의 EditorAnalysisController가 공개 엔진 `TryDecodeAudioPcm`을 분석 함수에 주입합니다. 열 수 없는 파일(없음, 잠김,
+권한 없음)은 예외가 아니라 그 이유로 돌아오고(`AnalyzeAudio`의 `std::variant<AudioAnalysis, std::string>`), 컨트롤러는 예전과 같은
+`<id>: <이유>; ` 문구로 분석 오류에 모읍니다. 데이터가 깨진 파일은 계속 예외로 알립니다.
 YOUMU.Editor는 엔진을 참조하지 않고 전달받은 interleaved PCM의 FFT/파형만 계산합니다.
 재생과 분석은 같은 디코더/원본 sample rate/샘플 0을 사용합니다. MP3는 dr_mp3의
 Info/LAME 패딩 처리를 적용하며 Vorbis/Windows 코덱은 기존 경로를 엔진에서 공유합니다.

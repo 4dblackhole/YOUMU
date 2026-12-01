@@ -8,6 +8,8 @@
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+#include <string>
+#include <variant>
 
 using namespace PhantomCore;
 
@@ -69,10 +71,10 @@ namespace
     class Renderer final : public Visual2DRenderSystem
     {
       public:
-        ImageHandle LoadImageFile(const fs::path &path) override
+        std::variant<ImageHandle, std::string> LoadImageFile(const fs::path &path) override
         {
             loaded.push_back(path);
-            return {loaded.size()};
+            return ImageHandle{loaded.size()};
         }
         Size GetImageSize(ImageHandle) const noexcept override
         {

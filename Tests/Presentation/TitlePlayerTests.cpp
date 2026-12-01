@@ -12,6 +12,8 @@
 #include <set>
 #include <utility>
 #include <stdexcept>
+#include <string>
+#include <variant>
 
 namespace PhantomCore
 {
@@ -63,7 +65,7 @@ namespace
     class Renderer final : public Visual2DRenderSystem
     {
       public:
-        ImageHandle LoadImageFile(const fs::path &) override { return {++loaded}; }
+        std::variant<ImageHandle, std::string> LoadImageFile(const fs::path &) override { return ImageHandle{++loaded}; }
         // A released image reports no size, as the D3D12 renderer's does.
         Size GetImageSize(ImageHandle image) const noexcept override
         {

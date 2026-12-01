@@ -26,6 +26,8 @@
 #include <fstream>
 #include <map>
 #include <stdexcept>
+#include <string>
+#include <variant>
 
 using namespace PhantomCore;
 
@@ -58,14 +60,14 @@ namespace
     class NullRenderer final : public Visual2DRenderSystem
     {
       public:
-        ImageHandle LoadImageFile(const std::filesystem::path &path) override
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path) override
         {
-            if (path.filename() == "chart-bg-fail.png") throw std::runtime_error("BG decode/upload failure fixture.");
+            if (path.filename() == "chart-bg-fail.png") return std::string("BG decode/upload failure fixture.");
             if (path.filename() == "chart-bg-zero.png")
             {
                 const auto id = ++imageId_;
                 images_.emplace(id, LoadedImage{Size{}, path});
-                return {id};
+                return ImageHandle{id};
             }
             std::ifstream file(path, std::ios::binary);
             std::array<unsigned char, 24> header{};
@@ -83,7 +85,7 @@ namespace
             const auto id = ++imageId_;
             images_.emplace(id,
                             LoadedImage{{static_cast<float>(dimension(16)), static_cast<float>(dimension(20))}, path});
-            return {id};
+            return ImageHandle{id};
         }
         Size GetImageSize(ImageHandle image) const noexcept override
         {

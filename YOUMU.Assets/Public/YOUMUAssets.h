@@ -1,8 +1,11 @@
 #pragma once
 
+#include <cstddef>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
+#include <vector>
 
 inline constexpr int BuiltInAssetResourceId = 101;
 
@@ -44,6 +47,10 @@ class BuiltInAssets final
     // A file of the pack; throws when the path leaves the pack or the file is gone from the cache (which Install
     // checked complete, so only a cache damaged during the run gets there).
     [[nodiscard]] std::filesystem::path Resolve(const std::filesystem::path &relativePath) const;
+    // The bytes of a file of the pack, read in place from the executable's RCDATA resource, so nothing on disk is
+    // involved. The executable's image owns them and they live until the process ends, longer than this object and
+    // anything that borrows them (the fonts read from them). Throws when the pack has no such file.
+    [[nodiscard]] std::span<const std::byte> Embedded(const std::filesystem::path &relativePath) const;
 
     // Returns a user-provided file when it exists, otherwise the matching file from the embedded Default Skin.
     // The fallback is selected per file so partial user skins remain usable.
@@ -53,10 +60,18 @@ class BuiltInAssets final
     [[nodiscard]] std::filesystem::path ResolveDefaultSkin(const std::filesystem::path &relativePath) const;
 
   private:
+    // One file of the RCDATA pack. The bytes are borrowed from the executable's image (see Embedded).
+    struct EmbeddedFile
+    {
+        std::filesystem::path relativePath;
+        std::span<const std::byte> bytes;
+    };
+
     BuiltInAssets(std::filesystem::path root, std::filesystem::path executableDirectory,
-                  std::filesystem::path userAssetRoot) noexcept;
+                  std::filesystem::path userAssetRoot, std::vector<EmbeddedFile> embedded) noexcept;
 
     std::filesystem::path root_;
     std::filesystem::path executableDirectory_;
     std::filesystem::path userAssetRoot_;
+    std::vector<EmbeddedFile> embedded_;
 };

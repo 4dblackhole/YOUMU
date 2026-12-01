@@ -18,6 +18,8 @@
 #include <limits>
 #include <map>
 #include <stdexcept>
+#include <string>
+#include <variant>
 
 using namespace PhantomCore;
 
@@ -76,7 +78,7 @@ namespace
       public:
         std::size_t loads{};
         std::map<std::uint64_t, std::filesystem::path> paths;
-        ImageHandle LoadImageFile(const std::filesystem::path &path) override
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path) override
         {
             // Read the real embedded/fallback PNG metadata, without a GPU.
             std::ifstream file(path, std::ios::binary);
@@ -94,7 +96,7 @@ namespace
             const auto id = ++loads;
             paths[id] = path;
             sizes_[id] = {static_cast<float>(dimension(16)), static_cast<float>(dimension(20))};
-            return {id};
+            return ImageHandle{id};
         }
         Size GetImageSize(const ImageHandle image) const noexcept override
         {

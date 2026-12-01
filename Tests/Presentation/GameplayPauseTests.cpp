@@ -24,6 +24,7 @@
 #include <initializer_list>
 #include <optional>
 #include <thread>
+#include <variant>
 
 using namespace PhantomCore;
 
@@ -56,9 +57,9 @@ namespace
     class NullRenderer final : public Visual2DRenderSystem
     {
       public:
-        ImageHandle LoadImageFile(const std::filesystem::path &) override
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &) override
         {
-            return {};
+            return ImageHandle{};
         }
         Size GetImageSize(ImageHandle) const noexcept override
         {
@@ -589,7 +590,10 @@ namespace
           public:
             Rendering(Visual2DRenderSystem &inner, bool &shown, bool &intro, bool &introImage)
                 : inner_(inner), shown_(shown), intro_(intro), introImage_(introImage), resumesBefore_(musicResumes) {}
-            ImageHandle LoadImageFile(const std::filesystem::path &path) override { return inner_.LoadImageFile(path); }
+            std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path) override
+            {
+                return inner_.LoadImageFile(path);
+            }
             bool PrepareImages(std::span<const std::filesystem::path> paths, std::string &error) override
             {
                 if (firstPreparation_)
@@ -818,7 +822,10 @@ namespace
             Rendering(Visual2DRenderSystem &inner, std::filesystem::path loadingBackground, std::filesystem::path broken,
                       bool skin)
                 : inner_(inner), loadingBackground_(std::move(loadingBackground)), broken_(std::move(broken)), skin_(skin) {}
-            ImageHandle LoadImageFile(const std::filesystem::path &path) override { return inner_.LoadImageFile(path); }
+            std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path) override
+            {
+                return inner_.LoadImageFile(path);
+            }
             bool PrepareImages(std::span<const std::filesystem::path> paths, std::string &error) override
             {
                 if (skin_ && !target_ && paths.front() != loadingBackground_)

@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 using namespace PhantomCore;
@@ -254,22 +255,19 @@ namespace
     // Default, WARP (any case), an adapter number, or otherwise part of an adapter's name.
     [[nodiscard]] Problem ReadGraphicsAdapter(GraphicsDeviceDiagnosticsConfig &graphics, const std::string_view value)
     {
-        graphics.adapterIndex = 0;
-        graphics.adapterName.clear();
         if (value.empty() || SameAscii(value, "Default"))
-            graphics.adapter = GraphicsAdapterRequest::Default;
+            graphics.adapter = DefaultAdapter{};
         else if (SameAscii(value, "WARP"))
-            graphics.adapter = GraphicsAdapterRequest::Warp;
+            graphics.adapter = WarpAdapter{};
         else if (std::ranges::all_of(value, [](const char c) { return c >= '0' && c <= '9'; }))
         {
-            graphics.adapter = GraphicsAdapterRequest::Index;
-            return ReadInto(graphics.adapterIndex, value);
+            AdapterIndex adapter;
+            if (auto problem = ReadInto(adapter.index, value))
+                return problem;
+            graphics.adapter = adapter;
         }
         else
-        {
-            graphics.adapter = GraphicsAdapterRequest::Name;
-            graphics.adapterName = std::string(value);
-        }
+            graphics.adapter = AdapterName{std::string(value)};
         return std::nullopt;
     }
 
@@ -280,13 +278,14 @@ namespace
             return "GraphicsValidation must be 0, 1 or 2.";
         if (graphics.swapChainBuffers != 2 && graphics.swapChainBuffers != 3)
             return "SwapChainBuffers must be 2 or 3.";
-        if (graphics.adapter != GraphicsAdapterRequest::Name)
+        const auto *named = std::get_if<AdapterName>(&graphics.adapter);
+        if (named == nullptr)
             return std::nullopt;
         GraphicsDeviceDiagnosticsConfig readBack;
-        if (auto problem = ReadGraphicsAdapter(readBack, graphics.adapterName))
+        if (auto problem = ReadGraphicsAdapter(readBack, named->part))
             return problem;
-        const bool sameName = readBack.adapter == GraphicsAdapterRequest::Name && readBack.adapterName == graphics.adapterName;
-        if (!sameName || !IsSingleLine(graphics.adapterName))
+        const bool sameName = readBack.adapter == graphics.adapter;
+        if (!sameName || !IsSingleLine(named->part))
             return "GraphicsAdapter must name part of an adapter on one line.";
         return std::nullopt;
     }
@@ -672,13 +671,14 @@ namespace
 
 std::string GraphicsAdapterSetting(const GraphicsDeviceDiagnosticsConfig &graphics)
 {
-    if (graphics.adapter == GraphicsAdapterRequest::Warp)
-        return "WARP";
-    if (graphics.adapter == GraphicsAdapterRequest::Index)
-        return std::to_string(graphics.adapterIndex);
-    if (graphics.adapter == GraphicsAdapterRequest::Name)
-        return graphics.adapterName;
-    return "Default";
+    struct Setting
+    {
+        std::string operator()(const DefaultAdapter &) const { return "Default"; }
+        std::string operator()(const WarpAdapter &) const { return "WARP"; }
+        std::string operator()(const AdapterIndex &adapter) const { return std::to_string(adapter.index); }
+        std::string operator()(const AdapterName &adapter) const { return adapter.part; }
+    };
+    return std::visit(Setting{}, graphics.adapter);
 }
 
 OptionSettings::OptionSettings(std::filesystem::path path, const BuiltInAssets &assets)
