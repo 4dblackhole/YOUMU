@@ -14,11 +14,16 @@
 class SongLibrary final
 {
   public:
-    // The title moves on to the next song when one ends; song select repeats it.
-    enum class Screen : std::uint8_t
+    // How the screen polling the library plays the focused song. The title moves on to the next song when one
+    // ends; song select repeats it, resumes it when paused and keeps it as the title's song.
+    struct Screen
     {
-        Title,
-        SongSelect,
+        bool choosesTrack{};
+        bool resumesTrack{};
+        SongPreviewController::EndBehavior atEnd{};
+
+        static const Screen Title;
+        static const Screen SongSelect;
     };
 
     // The playback manager, the options and the workers belong to the game client, which declares them before its
@@ -70,3 +75,8 @@ class SongLibrary final
     // Set once a song was picked for the title or heard in song select; a new Songs folder clears it.
     bool trackChosen_{};
 };
+
+inline constexpr SongLibrary::Screen SongLibrary::Screen::Title{
+    .choosesTrack = false, .resumesTrack = false, .atEnd = SongPreviewController::EndBehavior::Report};
+inline constexpr SongLibrary::Screen SongLibrary::Screen::SongSelect{
+    .choosesTrack = true, .resumesTrack = true, .atEnd = SongPreviewController::EndBehavior::Repeat};
