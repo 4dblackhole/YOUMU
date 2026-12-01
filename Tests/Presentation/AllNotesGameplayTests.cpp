@@ -6,6 +6,7 @@
 #include "GameScene/ResultScene/Submodules/ResultViewFactory.h"
 #include "Presentation/ModePresentation.h"
 #include "PhantomCore.h"
+#include "TestAssets.h"
 #include <algorithm>
 #include <chrono>
 #include <thread>
@@ -44,7 +45,7 @@ namespace
     {
       public:
         ReplayGame(bool &verified, std::size_t &frames, bool effects, std::string songFilter, bool fullResult)
-            : presenter_(visuals_, texts_, skin_), audio_(playback_), verified_(verified), frames_(frames), effects_(effects), songFilter_(std::move(songFilter)), fullResult_(fullResult)
+            : presenter_(visuals_, texts_, skin_, fonts_), audio_(playback_), verified_(verified), frames_(frames), effects_(effects), songFilter_(std::move(songFilter)), fullResult_(fullResult)
         {
         }
 
@@ -67,7 +68,7 @@ namespace
             visuals_.Initialize(services.visual2DRendering,
                                 {static_cast<float>(services.windowWidth),
                                  static_cast<float>(services.windowHeight)});
-            const auto root = UserSongs();
+            const auto root = assets_.UserSongsRoot();
             const auto catalog = SongCatalog{}.Load(root);
             const SongCatalogEntry *song = nullptr;
             for (const auto &entry : catalog.songs)
@@ -181,7 +182,7 @@ namespace
                     result_ = session_->TakeResult(PlayEndReason::Completed, time);
                     presenter_.Shutdown();
                     audio_.Shutdown();
-                    resultView_ = CreateResultView(*result_, visuals_, texts_, skin_, resultContext_);
+                    resultView_ = CreateResultView(*result_, visuals_, texts_, skin_, fonts_, resultContext_);
                     resultView_->Initialize(*services_);
                     resultView_->SetVisible(true);
                     resultStartedSeconds_ = context.totalSeconds;
@@ -252,9 +253,12 @@ namespace
 
         AudioPlaybackManager playback_;
         ScreenVisual2DManager visuals_;
-        TextCatalog texts_;
-        // The skin selection the fixture lends, as the game client does; declared before what borrows it.
-        SkinSetSelection skin_;
+        // The assets, fonts and skin selection the fixture lends, as wWinMain and the game client do; declared
+        // before what borrows them.
+        const BuiltInAssets assets_ = InstallTestAssets();
+        const UiFonts fonts_{assets_};
+        TextCatalog texts_{assets_};
+        SkinSetSelection skin_{assets_};
         std::unique_ptr<PlaySession> session_;
         std::unique_ptr<tests::AllNotesReplay> replay_;
         GameplayPresenter presenter_;
@@ -279,8 +283,6 @@ int main(int argc, char** argv)
 {
     try
     {
-        std::string error;
-        Require(InitializeBuiltInAssets(error), "Built-in assets: " + error);
         bool verified = false;
         std::size_t frames = 0;
 #if defined(TEST_YME_EFFECTS)

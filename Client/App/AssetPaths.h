@@ -1,18 +1,12 @@
 #pragma once
 
-#include "YOUMUAssets.h"
 #include "App/SkinSetSelection.h"
 
 #include <filesystem>
 
 // Runtime asset paths are centralized here so source code does not duplicate
 // directory strings when the asset layout changes. Skin paths read the skin selection the game client owns
-// (YOUMUGame); callers pass the one they were lent.
-
-[[nodiscard]] inline std::filesystem::path UserSongs()
-{
-    return UserSongsRoot();
-}
+// (YOUMUGame); callers pass the one they were lent. Folders outside the skin come from BuiltInAssets.
 
 [[nodiscard]] inline std::filesystem::path EditorSound(const SkinSetSelection &skin, const std::filesystem::path &file)
 {

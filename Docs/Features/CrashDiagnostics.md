@@ -139,7 +139,7 @@ recent statistics, 1 seconds, oldest first:
 | `load chart` | 고른 채보를 읽고 플레이 세션을 만듦 | PlaySessionLoader |
 | `read records` | 곡 선택의 기록 목록 조회(삭제 포함) | SongRecordView |
 | `open record` | 기록 하나를 열어 결과 화면을 준비 | MusicSelectScene |
-| `save record` | 결과 화면에서 기록 저장 | ResultScene |
+| `save record` | 결과 화면에서 기록 저장 | RecordWriter(YOUMUGame 소유, ResultScene이 큐에 넣음) |
 | `convert osu! folder`, `place converted charts` | osu! 폴더 변환과 Songs로 옮기기 | EditorOsuImport |
 | `analyze editor sounds`, `draw editor spectrum` | 편집기의 소리 분석과 스펙트럼 조각 | EditorAnalysisController |
 | `prepare images`, `read sound`, `stretch sound` | 그림 디코딩, 소리 파일 읽기, 속도 변환 | 엔진 |

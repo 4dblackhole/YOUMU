@@ -39,7 +39,7 @@ void OptionsDisplay::CreatePositionControls()
     const float contentHeight = context_.ContentHeight();
     const float top = context_.NextField(PositionControlHeight);
     const float boxTop = top + ControlOffset;
-    positionLabel_ = &CreateFieldLabel(content, top, "Options.Position.Label");
+    positionLabel_ = &CreateFieldLabel(context_.Fonts(), content, top, "Options.Position.Label");
     positionBox_ = &CreatePanel(content, TopLeft({ContentLeft, boxTop, FieldWidth, PositionBoxHeight}, contentHeight),
                                 "Options.Position.Box");
     SetPanelColor(*positionBox_, PositionBoxColor);
@@ -54,13 +54,13 @@ void OptionsDisplay::CreatePositionControls()
     for (std::size_t axis = 0; axis < positionFields_.size(); ++axis)
     {
         const std::string name = std::string("Options.Position.") + PositionAxisNames[axis];
-        auto &letter = CreateCaption(content, {left, rowTop, PositionAxisWidth, ControlHeight}, 13, 600, LabelColor,
+        auto &letter = CreateCaption(context_.Fonts(), content, {left, rowTop, PositionAxisWidth, ControlHeight}, 13, 600, LabelColor,
                                      name + ".Label");
-        SetCaption(letter, axis == 0 ? L"X" : L"Y");
+        SetCaption(context_.Fonts(), letter, axis == 0 ? L"X" : L"Y");
         positionFields_[axis] = &CreateButton(
             content, TopLeft({left + PositionAxisWidth, rowTop, PositionNumberWidth, ControlHeight}, contentHeight), L"",
             name);
-        StyleFieldButton(*positionFields_[axis], true);
+        StyleFieldButton(context_.Fonts(), *positionFields_[axis], true);
         AddFieldLine(content, *positionFields_[axis], name + ".Line");
         left += PositionAxisWidth + PositionNumberWidth + PositionAxisGap;
     }
@@ -71,7 +71,7 @@ void OptionsDisplay::CreatePositionControls()
                 contentHeight),
         L"", "Options.Position.Center");
     SetColors(*positionCenter_, ui_colors::Rgb(0xFFFFFF, .72F), FieldHoverColor, FieldPressedColor, FieldDisabledColor);
-    StyleCaption(RequireComponent<TextVisualComponent>(*positionCenter_), 13, 800, ui_colors::theme::BrandText,
+    StyleCaption(context_.Fonts(), RequireComponent<TextVisualComponent>(*positionCenter_), 13, 800, ui_colors::theme::BrandText,
                  TextAlignment::Center);
     AddFieldLine(content, *positionCenter_, "Options.Position.CenterLine");
 }
@@ -123,8 +123,8 @@ void OptionsDisplay::ShowPosition(const PositionView &view, const WindowPosition
 void OptionsDisplay::RefreshPositionControls()
 {
     const auto &texts = context_.Texts();
-    SetCaption(*positionLabel_, std::wstring(texts.Get("Options.screenPosition")));
-    SetCaption(*positionCenter_, std::wstring(texts.Get("Options.screenPositionCenter")));
+    SetCaption(context_.Fonts(), *positionLabel_, std::wstring(texts.Get("Options.screenPosition")));
+    SetCaption(context_.Fonts(), *positionCenter_, std::wstring(texts.Get("Options.screenPositionCenter")));
     const auto view = CurrentPosition();
     // The area around the picture is black in Borderless and the desktop otherwise.
     auto *window = context_.Window();

@@ -62,9 +62,7 @@ std::size_t RecentStatistics::Snapshot(std::array<StatisticsSample, Capacity> &s
 
 void RecentStatistics::WriteToLog() const noexcept
 {
-    // Static: a handler that runs on a nearly exhausted stack still has room.
-    // Two threads ending the run at once would only interleave their lines.
-    static std::array<StatisticsSample, Capacity> samples;
+    auto &samples = logCopy_;
     const std::size_t count = Snapshot(samples);
     char line[256];
     const int length = std::snprintf(line, sizeof(line), "recent statistics, %u seconds, oldest first:\r\n",

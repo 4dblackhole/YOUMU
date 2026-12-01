@@ -68,7 +68,8 @@ Scene 클래스와 수명 정책은 [전체 구조](Overview.md#화면scene), �
 
 `SceneGameClient`는 SceneManager, 공통 AudioPlaybackManager와 화면
 ScreenVisual2DManager를 함께 소유합니다. `YOUMUGame`은 여기에 Client 소유
-`TextCatalog`를 두고 Scene factory를 통해 View/Presenter에 전달합니다. 이 객체의
+`TextCatalog`와 `UiFonts`를 두고 Scene factory를 통해 View/Presenter에 전달합니다. 내장 자산(`BuiltInAssets`)은
+`wWinMain`이 게임 클라이언트보다 먼저 만들어 소유하고 `YOUMUGame`에 빌려줍니다. 이 객체의
 현재 언어와 글꼴 profile은 KeepAlive/DestroyOnExit Scene 전환과 관계없이 유지됩니다.
 
 엔진 루프에서 예외가 발생하면 GPU 대기를 최선으로 시도한 뒤 Client를 먼저

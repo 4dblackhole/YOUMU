@@ -4,21 +4,19 @@
 #include "Submodules/ExplanationKeys.h"
 #include <algorithm>
 #include <stdexcept>
+#include <utility>
 
 using namespace PhantomCore;
 
 namespace
 {
-    const TranslationEntries &EnglishDefaults()
+    // Throws only when the generated English pack is broken, which LanguageFileTests rules out at build time.
+    TranslationEntries EnglishDefaults()
     {
-        static const auto english = []
-        {
-            auto parsed = ParseLanguageFile(EnglishDefaultIni, "built-in English");
-            if (!parsed.diagnostics.empty() || parsed.entries.empty())
-                throw std::logic_error("Built-in English language data is invalid.");
-            return parsed.entries;
-        }();
-        return english;
+        auto parsed = ParseLanguageFile(EnglishDefaultIni, "built-in English");
+        if (!parsed.diagnostics.empty() || parsed.entries.empty())
+            throw std::logic_error("Built-in English language data is invalid.");
+        return std::move(parsed.entries);
     }
     std::size_t Index(Language language) noexcept
     {
@@ -30,12 +28,12 @@ namespace
         }
     }
 }
-TextCatalog::TextCatalog() : TextCatalog(UserAssetRoot() / L"Languages")
+TextCatalog::TextCatalog(const BuiltInAssets &assets) : TextCatalog(assets.UserAssetRoot() / L"Languages")
 {
 }
-TextCatalog::TextCatalog(const std::filesystem::path &languageDirectory)
+TextCatalog::TextCatalog(const std::filesystem::path &languageDirectory) : english_(EnglishDefaults())
 {
-    const auto &english = EnglishDefaults();
+    const auto &english = english_;
     files_[0] = ReadLanguageFile(languageDirectory / L"ko.ini");
     files_[1] = ReadLanguageFile(languageDirectory / L"en.ini");
     files_[2] = ReadLanguageFile(languageDirectory / L"ja.ini");
@@ -69,9 +67,8 @@ std::wstring_view TextCatalog::Get(Language language, std::string_view key) cons
     // Partial translation packs fall back to English.
     if (const auto found = files_[1].entries.find(key); found != files_[1].entries.end())
         return found->second;
-    const auto &english = EnglishDefaults();
-    const auto found = english.find(key);
-    return found == english.end() ? std::wstring_view{} : std::wstring_view{found->second};
+    const auto found = english_.find(key);
+    return found == english_.end() ? std::wstring_view{} : std::wstring_view{found->second};
 }
 std::span<const std::string> TextCatalog::Diagnostics() const noexcept
 {

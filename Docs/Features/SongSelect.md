@@ -318,7 +318,7 @@ native 검색 입력도 숨긴다. 패널의 체크 칸·이름 행·버튼이 �
 
 ### 저장과 공유
 
-컬렉션 하나가 사용자 Asset 폴더(`UserAssetRoot()`, 배포본은 EXE 옆 `Asset`)의 `Collections/<이름>.json` 파일 하나다.
+컬렉션 하나가 사용자 Asset 폴더(`BuiltInAssets::UserAssetRoot()`, 배포본은 EXE 옆 `Asset`)의 `Collections/<이름>.json` 파일 하나다.
 이 파일을 그대로 주고받거나 Import/Export로 나눌 수 있다. 개발 빌드의 `Client/Assets/Collections/`는 git이 무시한다.
 두 선곡 Scene은 진입할 때 폴더를 다시 읽어 같은 컬렉션을 공유하며, 탭 선택 자체는 각 Scene 상태에 둔다.
 컬렉션 id는 실행 중에만 있고 다시 읽어도 같은 이름이면 같은 id를 유지해 고른 탭이 그대로다.

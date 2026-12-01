@@ -12,6 +12,7 @@
 #include "Presentation/UiTooltip.h"
 #include "Presentation/VolumeOverlay.h"
 #include "YOUMUAssets.h"
+#include "TestAssets.h"
 
 #include <Windows.h>
 #include <algorithm>
@@ -57,7 +58,8 @@ namespace
     // layouts they describe.
     void TestModePresentationRegistry()
     {
-        TextCatalog texts;
+        const BuiltInAssets assets = InstallTestAssets();
+        TextCatalog texts{assets};
         const auto layouts = AvailableInputLayouts();
         std::set<std::string_view> modeIds;
         for (const auto *presentation : ModePresentations())
@@ -272,7 +274,8 @@ namespace
     // reads as the default and leaves the rest of the file as it was.
     void TestPauseChoiceEntries(const std::filesystem::path &path)
     {
-        OptionSettings settings(path);
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings settings(path, assets);
         std::string error;
         { std::ofstream file(path); file << "[General]\nLanguage=en\n"; }
         Check(settings.Load(error) && settings.Values().pauseResumeLeadInMs == DefaultPauseResumeLeadInMs &&
@@ -287,7 +290,7 @@ namespace
         values.pauseRewindMeasures = 12;
         values.globalOffsetMs = -7;
         Check(settings.Save(values, error), "Pause values must save.");
-        OptionSettings reloaded(path);
+        OptionSettings reloaded(path, assets);
         Check(reloaded.Load(error) && reloaded.Values().pauseResumeLeadInMs == 0 &&
                   reloaded.Values().pauseRewindMeasures == 12,
               "A saved zero-second Resume and 12-measure Rewind read back.");
@@ -318,7 +321,8 @@ namespace
     void TestInvalidOptionFallback(const std::filesystem::path &folder)
     {
         const auto path = folder / L"설정 오류.ini";
-        OptionSettings settings(path);
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings settings(path, assets);
         std::string error;
         for (const std::string content : {"[General]\nLanguage=zz\n", "missing separator\n",
                                           "[Audio]\nMiddleware=uninstalled\n", "[Audio]\nDspBufferLength=300\n"})
@@ -348,7 +352,7 @@ namespace
                   "A restart key on a fixed game control or a play key must be refused.");
         }
         TestPauseChoiceEntries(path);
-        OptionSettings unavailable(folder / "missing-directory" / "Option.ini");
+        OptionSettings unavailable(folder / "missing-directory" / "Option.ini", assets);
         Check(!unavailable.Load(error) && unavailable.Values().driverIndex == -1 && !unavailable.LoadWarning().empty(),
               "Failure creating a first-run INI must still provide defaults.");
     }
@@ -356,7 +360,8 @@ namespace
     void TestOptions(const std::filesystem::path &folder)
     {
         std::string error;
-        OptionSettings settings(folder / "Option.ini");
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings settings(folder / "Option.ini", assets);
         Check(settings.Load(error), error.c_str());
         Check(std::filesystem::exists(settings.Path()), "First load must create Option.ini.");
         const auto systemLanguage = PRIMARYLANGID(GetUserDefaultUILanguage());
@@ -375,7 +380,7 @@ namespace
         values.driverName = "Headphones";
         values.songsPath = folder / L"한국어 Songs";
         Check(settings.Save(values, error), error.c_str());
-        OptionSettings restored(settings.Path());
+        OptionSettings restored(settings.Path(), assets);
         Check(restored.Load(error), error.c_str());
         Check(restored.Values().songsPath == values.songsPath && restored.SongsRoot() == values.songsPath,
               "Unicode absolute Songs paths must persist in UTF-8 Option.ini.");
@@ -384,7 +389,7 @@ namespace
         Check(
             restored.Save(relative, error) &&
                 restored.SongsRoot() ==
-                    (OptionSettings::NextToExecutable().parent_path() / L"custom/Songs").lexically_normal(),
+                    (OptionSettings::NextToExecutable(assets).parent_path() / L"custom/Songs").lexically_normal(),
             "Relative Songs paths must use the executable directory, not the current working directory.");
         Check(restored.Save(values, error), error.c_str());
         Check(restored.Values().skinSet == values.skinSet && restored.Values().driverIndex == 2 &&
@@ -396,7 +401,7 @@ namespace
             std::ofstream file(folder / "invalid.ini");
             file << "[Audio]\nDriverIndex=-5\n";
         }
-        OptionSettings invalid(folder / "invalid.ini");
+        OptionSettings invalid(folder / "invalid.ini", assets);
         Check(!invalid.Load(error) && invalid.Values().driverIndex == -1,
               "Malformed settings must not publish a partial candidate.");
         // Risk report item 11: one unusable value keeps its default; the other values of the file still count, and
@@ -405,7 +410,7 @@ namespace
             std::ofstream file(folder / "one-bad.ini");
             file << "[Audio]\nDriverIndex=-5\nMusicVolume=40\nno separator here\n[Display]\nKeyBeamOpacity=30\n";
         }
-        OptionSettings oneBad(folder / "one-bad.ini");
+        OptionSettings oneBad(folder / "one-bad.ini", assets);
         Check(!oneBad.Load(error) && oneBad.Values().driverIndex == -1 && oneBad.Values().volumes.music == 40,
               "An unusable value keeps its default while the other values of the file are read.");
         Check(oneBad.Values().keyBeamOpacity == 30 && oneBad.LoadWarning().find("Audio.DriverIndex") != std::string::npos,
@@ -420,7 +425,7 @@ namespace
         values.skinSet = L"Default Skin";
         values.driverIndex = 2;
         Check(settings.Save(values, error), error.c_str());
-        TextCatalog texts;
+        TextCatalog texts{assets};
         texts.SetLanguage(values.language);
         AudioSystem audio;
         AudioConfig config;
@@ -430,8 +435,9 @@ namespace
         Check(clip != nullptr, "Test clip must load.");
 
         Visual2DCanvas canvas;
-        SkinSetSelection skinSelection;
-        OptionsPanel panel(texts, settings, skinSelection);
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        OptionsPanel panel(texts, settings, skinSelection, fonts);
         panel.Initialize(canvas, audio);
         panel.Toggle();
         panel.Update(0.2);
@@ -500,7 +506,7 @@ namespace
         Check(panel.ProcessAction(Select(canvas, "Options.Language.Combo", 0)) &&
               texts.CurrentLanguage() == Language::Korean,
               "Language must apply after a successful save.");
-        OptionSettings nextRun(settings.Path());
+        OptionSettings nextRun(settings.Path(), assets);
         Check(nextRun.Load(error) && nextRun.Values().language == Language::Korean &&
               nextRun.Values().audioOutput == AudioOutputBackend::Asio,
               "The next run must read the most recent successful settings.");
@@ -586,16 +592,18 @@ namespace
     };
     void TestExtraOptions(const std::filesystem::path &folder)
     {
-        OptionSettings settings(folder / "Extra.ini");
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings settings(folder / "Extra.ini", assets);
         std::string error;
         Check(settings.Load(error), "Create extra options fixture.");
         AudioSystem audio;
         Check(audio.Initialize({}, &CreateBackend, &CreateClip, error), "Initialize extra option audio fixture.");
-        TextCatalog texts;
+        TextCatalog texts{assets};
         Visual2DCanvas canvas;
         TestWindow window;
-        SkinSetSelection skinSelection;
-        OptionsPanel panel(texts, settings, skinSelection);
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        OptionsPanel panel(texts, settings, skinSelection, fonts);
         panel.Initialize(canvas, audio, &window);
         panel.Toggle();
         panel.Update(.2);
@@ -872,7 +880,7 @@ namespace
         candidate.modeKeys["FutureMode"]["Lane1"] = {'L'};
         Check(settings.Save(candidate, error),
               "Other mode settings can be preserved before loading its implementation.");
-        OptionSettings restored(settings.Path());
+        OptionSettings restored(settings.Path(), assets);
         Check(restored.Load(error) && restored.Values().globalOffsetMs == -5 && restored.Values().windowWidth == 960,
               "Resolution, offset and all mode profiles survive restart.");
         Check(restored.Values().modeKeys == candidate.modeKeys,
@@ -906,8 +914,10 @@ namespace
         Visual2DCanvas canvas;
         Visual2DInputRouter router;
         auto &under = CreateButton(canvas.Root(), {-300, 200, 80, 40}, L"", "Under");
-        SkinSetSelection skinSelection;
-        UiAlert alert(skinSelection);
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        UiAlert alert(skinSelection, fonts);
         alert.Initialize(canvas, nullptr);
         const InputState idle;
         InputState enter, escape;
@@ -1008,7 +1018,8 @@ namespace
     }
     void TestSectionsAndJapanese(const std::filesystem::path &folder)
     {
-        OptionSettings settings(folder / "Sections.ini");
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings settings(folder / "Sections.ini", assets);
         std::string error;
         Check(settings.Load(error), "Create section settings fixture.");
         AudioSystem audio;
@@ -1016,8 +1027,9 @@ namespace
         TextCatalog texts("Client/Texts/Languages");
         Visual2DCanvas canvas;
         Visual2DInputRouter router;
-        SkinSetSelection skinSelection;
-        OptionsPanel panel(texts, settings, skinSelection);
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        OptionsPanel panel(texts, settings, skinSelection, fonts);
         panel.Initialize(canvas, audio);
         panel.Toggle(); panel.Update(.2);
         auto &viewport = FindNode(canvas.Root(), "Options.Viewport");
@@ -1114,7 +1126,7 @@ namespace
                           .GetComponent<TextVisualComponent>()->Text() == L"Display" &&
                   status.find(texts.Get(Language::Japanese, "Options.audioError")) != std::wstring_view::npos,
               "Japanese changes explanations while captions and section names remain English.");
-        OptionSettings restored(settings.Path());
+        OptionSettings restored(settings.Path(), assets);
         Check(restored.Load(error) && restored.Values().language == Language::Japanese,
               "The ja setting survives restart with the existing INI field.");
         // Rail buttons keep their expanded width; only the icon column shows while the rail is folded.
@@ -1153,7 +1165,9 @@ namespace
     void TestTooltip()
     {
         Visual2DCanvas canvas;
-        UiTooltip tooltip;
+        const BuiltInAssets assets = InstallTestAssets();
+        const UiFonts fonts{assets};
+        UiTooltip tooltip{fonts};
         tooltip.Initialize(canvas);
         auto &button = CreateButton(canvas.Root(), {-100, -20, 80, 40}, L"", "Target");
         auto &child = CreateSprite(button, {0, 0, 10, 10}, {}, "Child");
@@ -1210,7 +1224,9 @@ namespace
     void TestTooltipLines()
     {
         Visual2DCanvas canvas;
-        UiTooltip tooltip;
+        const BuiltInAssets assets = InstallTestAssets();
+        const UiFonts fonts{assets};
+        UiTooltip tooltip{fonts};
         tooltip.Initialize(canvas);
         auto &card = CreateButton(canvas.Root(), {-200, 0, 300, 60}, L"", "Card");
         auto &title = CreateLabel(card, {20, 30, 200, 20}, L"Title", "Title");
@@ -1365,16 +1381,18 @@ namespace
         constexpr AudioVolumes half{50, 50, 100};
         Check(half.Music() == .25F && half.Effects() == .5F && AudioVolumes{}.Music() == 1,
               "Master scales music and effects linearly.");
-        OptionSettings settings(folder / "Volumes.ini");
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings settings(folder / "Volumes.ini", assets);
         std::string error;
         Check(settings.Load(error) && settings.Values().volumes == AudioVolumes{}, "First-run volumes are all 100%.");
         AudioSystem audio;
         Check(audio.Initialize({}, &CreateBackend, &CreateClip, error), "Initialize volume audio fixture.");
-        TextCatalog texts;
+        TextCatalog texts{assets};
         Visual2DCanvas canvas;
         Visual2DInputRouter router;
-        SkinSetSelection skinSelection;
-        OptionsPanel panel(texts, settings, skinSelection);
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        OptionsPanel panel(texts, settings, skinSelection, fonts);
         panel.Initialize(canvas, audio);
         panel.Toggle();
         panel.Update(.2);
@@ -1398,7 +1416,7 @@ namespace
         InputStateTestAccess::Release(input);
         static_cast<void>(panel.ProcessInput(input, quarter, {}, router));
         Check(settings.Values().volumes == AudioVolumes{100, 25, 100}, "Releasing saves only the dragged volume.");
-        OptionSettings restored(settings.Path());
+        OptionSettings restored(settings.Path(), assets);
         Check(restored.Load(error) && restored.Values().volumes.music == 25, "Volumes survive restart.");
         auto candidate = settings.Values();
         candidate.volumes.effects = 101;
@@ -1408,7 +1426,7 @@ namespace
             std::ofstream file(folder / "BadVolume.ini");
             file << "[Audio]\nMasterVolume=-1\n";
         }
-        OptionSettings invalid(folder / "BadVolume.ini");
+        OptionSettings invalid(folder / "BadVolume.ini", assets);
         Check(!invalid.Load(error) && invalid.Values().volumes == AudioVolumes{} && !invalid.LoadWarning().empty(),
               "A volume outside its range falls back to defaults with a warning.");
 
@@ -1428,7 +1446,7 @@ namespace
         static_cast<void>(panel.ProcessInput(input, beamQuarter, {}, router));
         Check(settings.Values().keyBeamOpacity == 25 && settings.Values().volumes == AudioVolumes{100, 25, 100},
               "Releasing saves only the key beam opacity.");
-        OptionSettings restoredBeam(settings.Path());
+        OptionSettings restoredBeam(settings.Path(), assets);
         Check(restoredBeam.Load(error) && restoredBeam.Values().keyBeamOpacity == 25, "The key beam opacity survives restart.");
         {
             std::ofstream file(folder / "BadBeam.ini");
@@ -1450,17 +1468,17 @@ namespace
         static_cast<void>(panel.ProcessInput(input, brightnessHalf, {}, router));
         Check(settings.Values().backgroundBrightness == 50 && settings.Values().keyBeamOpacity == 25,
               "Releasing the brightness slider saves only the background brightness.");
-        OptionSettings restoredBrightness(settings.Path());
+        OptionSettings restoredBrightness(settings.Path(), assets);
         Check(restoredBrightness.Load(error) && restoredBrightness.Values().backgroundBrightness == 50,
               "The background brightness survives restart.");
-        OptionSettings invalidBeam(folder / "BadBeam.ini");
+        OptionSettings invalidBeam(folder / "BadBeam.ini", assets);
         Check(!invalidBeam.Load(error) && invalidBeam.Values().keyBeamOpacity == 100,
               "A key beam opacity outside 0..100 falls back to defaults.");
         {
             std::ofstream file(folder / "NoBeam.ini");
             file << "[Display]\nWidth=1280\n";
         }
-        OptionSettings missingBeam(folder / "NoBeam.ini");
+        OptionSettings missingBeam(folder / "NoBeam.ini", assets);
         Check(missingBeam.Load(error) && missingBeam.Values().keyBeamOpacity == 100,
               "A file without the entry keeps the default key beam opacity.");
         Check(missingBeam.Values().renderRate == RenderRateMode::Display,
@@ -1469,7 +1487,7 @@ namespace
             std::ofstream file(folder / "UnlimitedRate.ini");
             file << "[Display]\nRenderRate=unlimited\n";
         }
-        OptionSettings unlimitedRate(folder / "UnlimitedRate.ini");
+        OptionSettings unlimitedRate(folder / "UnlimitedRate.ini", assets);
         Check(unlimitedRate.Load(error) && unlimitedRate.Values().renderRate == RenderRateMode::Unlimited,
               "The unlimited frame limit is read from the file.");
         {
@@ -1482,7 +1500,7 @@ namespace
             std::ofstream file(folder / "BadWindowMode.ini");
             file << "[Display]\nWindowMode=fullscreen\n";
         }
-        OptionSettings invalidWindowMode(folder / "BadWindowMode.ini");
+        OptionSettings invalidWindowMode(folder / "BadWindowMode.ini", assets);
         Check(!invalidWindowMode.Load(error) && invalidWindowMode.Values().windowMode == WindowMode::Windowed,
               "An unknown window mode falls back to defaults.");
         Check(!missingBeam.Values().windowPosition.has_value(),
@@ -1491,17 +1509,17 @@ namespace
             std::ofstream file(folder / "Position.ini");
             file << "[Display]\nWindowX=-20\nWindowY=35\n";
         }
-        OptionSettings positioned(folder / "Position.ini");
+        OptionSettings positioned(folder / "Position.ini", assets);
         Check(positioned.Load(error) && positioned.Values().windowPosition == WindowPosition{-20, 35},
               "The saved window position is read from the file.");
         {
             std::ofstream file(folder / "BadPosition.ini");
             file << "[Display]\nWindowX=left\n";
         }
-        OptionSettings invalidPosition(folder / "BadPosition.ini");
+        OptionSettings invalidPosition(folder / "BadPosition.ini", assets);
         Check(!invalidPosition.Load(error) && !invalidPosition.Values().windowPosition.has_value(),
               "A window position that is not a number falls back to defaults.");
-        OptionSettings invalidRate(folder / "BadRate.ini");
+        OptionSettings invalidRate(folder / "BadRate.ini", assets);
         Check(!invalidRate.Load(error) && invalidRate.Values().renderRate == RenderRateMode::Display,
               "An unknown frame limit falls back to defaults.");
         panel.Shutdown();
@@ -1516,8 +1534,6 @@ int main()
     try
     {
         std::filesystem::create_directory(folder);
-        std::string error;
-        Check(InitializeBuiltInAssets(error), error.c_str());
         TestModePresentationRegistry();
         TestInvalidOptionFallback(folder);
         TestOptions(folder);

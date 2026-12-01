@@ -135,7 +135,7 @@ void PerformanceBand::BuildSegments(const PerformanceStatistics *performance)
         segments_.push_back({name("Performance.peak"), value(&PerformanceStatistics::peakDrawCallsPerFrame), false});
     }
     textRevision_ = texts_->Revision();
-    const auto numberFace = ui_fonts::Number(800);
+    const auto numberFace = fonts_.Number(800);
     while (parts_.size() < segments_.size())
     {
         Parts parts;
@@ -163,7 +163,7 @@ void PerformanceBand::BuildSegments(const PerformanceStatistics *performance)
         if (!used)
             continue;
         SetText(*parts_[i].name, segments_[i].name);
-        Text(*parts_[i].name).SetFont(ui_fonts::Text(segments_[i].name));
+        Text(*parts_[i].name).SetFont(fonts_.Text(segments_[i].name));
         SetText(*parts_[i].value, segments_[i].value);
     }
     Layout();

@@ -4,6 +4,7 @@
 #include "GameplayNoteVisibility.h"
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
+#include "Presentation/UiFonts.h"
 
 #include <filesystem>
 #include <map>
@@ -18,8 +19,8 @@
 class GameplayNoteView final
 {
   public:
-    // skin: the game client's selection, which outlives every Scene and the views they own.
-    explicit GameplayNoteView(const SkinSetSelection &skin) noexcept : skin_(skin)
+    // skin, fonts: the game client's, which outlive every Scene and the views they own.
+    GameplayNoteView(const SkinSetSelection &skin, const UiFonts &fonts) noexcept : skin_(skin), fonts_(fonts)
     {
     }
     // Skin images every note visual may use; the Scene prepares them first.
@@ -125,6 +126,7 @@ class GameplayNoteView final
     void PresentCompletionEffect(RhythmTime time);
 
     const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
+    const UiFonts &fonts_;         // The same.
     PhantomCore::ScreenVisual2DManager *visuals_{};
     PhantomCore::Visual2DCanvas *canvas_{};
     PhantomCore::Visual2DNode *laneRoot_{};

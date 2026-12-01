@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PhantomCore.h"
+#include "Presentation/UiFonts.h"
 #include "Texts/TextCatalog.h"
 
 #include <cstdint>
@@ -23,8 +24,10 @@ class GameplayLoadingSettings final
         std::int32_t offsetDirection{};        // A -/+ button press: -1 or 1; the scene applies the step.
     };
 
-    GameplayLoadingSettings(PhantomCore::ScreenVisual2DManager &visuals, const TextCatalog &texts)
-        : visuals_(visuals), texts_(texts)
+    // fonts: the game client's, which outlives every Scene and the settings they own.
+    GameplayLoadingSettings(PhantomCore::ScreenVisual2DManager &visuals, const TextCatalog &texts,
+                            const UiFonts &fonts)
+        : visuals_(visuals), texts_(texts), fonts_(fonts)
     {
     }
     ~GameplayLoadingSettings()
@@ -51,6 +54,7 @@ class GameplayLoadingSettings final
 
     PhantomCore::ScreenVisual2DManager &visuals_;
     const TextCatalog &texts_;
+    const UiFonts &fonts_;
     PhantomCore::ScreenCanvasHandle handle_;
     // handle_'s Canvas owns these; Shutdown forgets them before releasing it.
     PhantomCore::Visual2DNode *plate_{};

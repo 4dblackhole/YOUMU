@@ -29,12 +29,12 @@ namespace
         bool registered_{};
     };
 
-    // The same file ui_fonts resolves once for the game's own number text.
-    [[nodiscard]] std::wstring NumberFontFile() noexcept
+    // The same file UiFonts resolved for the game's own number text.
+    [[nodiscard]] std::wstring NumberFontFile(const UiFonts &fonts) noexcept
     {
         try
         {
-            return ui_fonts::faces::NumberMedium().value;
+            return fonts.NumberMedium().value;
         }
         catch (...)
         {
@@ -43,9 +43,11 @@ namespace
     }
 } // namespace
 
-std::wstring_view native_input_fonts::Number() noexcept
+std::wstring_view native_input_fonts::Number(const UiFonts &fonts) noexcept
 {
-    // Registered on the first number input; removed in static destruction at exit, after the Client and its inputs.
-    [[maybe_unused]] static const PrivateFontFile font(NumberFontFile());
-    return L"Barlow Semi Condensed Medium";
+    // Kept global on purpose: Windows holds a private font registration for the whole process, so the object that
+    // undoes it is process-wide too. Registered on the first number input; removed in static destruction at exit,
+    // after the Client and its inputs. It copies the path, so it borrows nothing from fonts.
+    [[maybe_unused]] static const PrivateFontFile font(NumberFontFile(fonts));
+    return NumberFamily;
 }

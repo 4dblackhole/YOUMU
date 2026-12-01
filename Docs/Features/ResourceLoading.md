@@ -14,6 +14,8 @@
 
 | 소유자 | 책임 |
 | --- | --- |
+| `BuiltInAssets` | 내장 팩 설치와 팩·EXE·외부 자산 폴더 해석. `wWinMain`이 게임 클라이언트보다 먼저 선언해 소유하고 게임 클라이언트·Scene·View에 const 참조로 빌려줌(전역·싱글턴이 아님, [내장 자산](Assets.md#소유권)) |
+| `UiFonts` | 내장 UI 글꼴 경로를 생성 때 한 번 찾아 보관. `YOUMUGame`이 값 멤버로 소유하고 Scene·View에 const 참조로 빌려줌 |
 | `SongCatalogLoader` | 복사한 루트·파서 캐시의 작업 수명, 최신 루트의 부분/최종 결과만 게시 |
 | `ChartLoadJob` | 두 worker(`ChartLoadWorkers`)의 데이터 작업 큐, future Poll·협력 취소; Scene에서 join하지 않음. 게임 클라이언트(`YOUMUGame`)가 하나를 값 멤버로 소유하고 곡 목록·곡 선택·플레이·Retry·에디터 문서 로드에 참조로 빌려줌(싱글턴이 아님) |
 | `SongCatalog::MetadataIndex` | 목록용 메타데이터·노트 수·유효 BPM 범위·진단; 일반 `Load`는 전체 문서 API |

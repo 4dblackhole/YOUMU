@@ -1,6 +1,7 @@
 #include "EditorMenuTests.h"
 #include "EditorScene/Submodules/EditorLayout.h"
 #include "EditorScene/Submodules/EditorMenuBar.h"
+#include "TestAssets.h"
 #include <array>
 #include <cmath>
 #include <stdexcept>
@@ -28,7 +29,9 @@ void TestEditorMenu()
     TextCatalog texts(std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() / "Client/Texts/Languages");
     // The editor's frame node: centred, scaled down on screens narrower than 16:9.
     auto &frameNode = canvas.CreateNode(Anchor::Center, "Editor");
-    EditorMenuBar menu;
+    const BuiltInAssets assets = InstallTestAssets();
+    const UiFonts fonts{assets};
+    EditorMenuBar menu{fonts};
     menu.Initialize(frameNode, texts);
     menu.SetDocument({L"Feathered Horizon", L"Aoi Sorano", L"Easy", L"TAIKO"});
     auto *bar = Find(canvas.Root(), "Editor.MenuBar");

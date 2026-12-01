@@ -176,7 +176,7 @@ void SongListView::UpdateVisibleCards()
         const auto &text = MusicSelect(texts_);
         const bool catalogEmpty = selection_.catalog_.songs.empty();
         if (!(catalogEmpty && selection_.catalogLoading_))
-            static_cast<void>(CreateNumber(*content_, {layout::SongLeft, 120.0F, layout::SongWidth, 28.0F},
+            static_cast<void>(CreateNumber(fonts_, *content_, {layout::SongLeft, 120.0F, layout::SongWidth, 28.0F},
                                        std::wstring(catalogEmpty ? text.noDifficulties : text.noSongsAvailable), 20.0F,
                                        700, theme::Caption, "NoSongs", TextAlignment::Center, false));
     }
@@ -201,11 +201,11 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
     // One line each: the representative title and artist. The editor keeps room for its + button.
     const float textLeft = focused ? 34.0F : 28.0F;
     const float textWidth = std::max(width - textLeft - (editor_ ? 56.0F : 44.0F), 1.0F);
-    auto &title = CreateCaption(button, {textLeft, 10.0F, textWidth, 20.0F}, SongTitle(song, selection_.notation_), focused ? 17.0F : 15.0F,
+    auto &title = CreateCaption(fonts_, button, {textLeft, 10.0F, textWidth, 20.0F}, SongTitle(song, selection_.notation_), focused ? 17.0F : 15.0F,
                                 focused ? std::uint16_t{900} : std::uint16_t{800}, focused ? PureWhite : theme::Ink,
                                 "Title");
     title.SetClipRect({0.0F, 0.0F, textWidth, 20.0F});
-    auto &artist = CreateCaption(button, {textLeft, 30.0F, textWidth, 18.0F}, ArtistName(song, selection_.notation_), 13.0F, 600,
+    auto &artist = CreateCaption(fonts_, button, {textLeft, 30.0F, textWidth, 18.0F}, ArtistName(song, selection_.notation_), 13.0F, 600,
                                  focused ? FocusedArtist : theme::Caption, "Artist");
     artist.SetClipRect({0.0F, 0.0F, textWidth, 18.0F});
 
@@ -213,7 +213,7 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
     {
         const float rowLeft = layout::DifficultyLeft;
         if (song.patterns.empty())
-            static_cast<void>(CreateNumber(button, {rowLeft, layout::DifficultyTop, layout::DifficultyWidth,
+            static_cast<void>(CreateNumber(fonts_, button, {rowLeft, layout::DifficultyTop, layout::DifficultyWidth,
                                                     layout::DifficultyHeight},
                                            std::wstring(text.noDifficulties), 14.0F, 700, PureWhite,
                                            "NoDifficulties", TextAlignment::Leading, false));
@@ -228,11 +228,11 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
                         button.NodeSize().height),
                 PatternName(song.patterns[index], selection_.notation_), std::format("Difficulty.{}", index));
             auto &difficultyText = RequireComponent<TextVisualComponent>(difficulty);
-            StyleText(difficultyText, 13.0F, 800, PureWhite);
+            StyleText(fonts_, difficultyText, 13.0F, 800, PureWhite);
             difficultyText.SetContentBounds({20.0F, 0.0F, layout::DifficultyWidth - 20.0F - (layout::DifficultyLevelInset + 48.0F), layout::DifficultyHeight});
             // A chart without a calculated difficulty shows a dash.
             const auto &level = song.patterns[index].calculatedDifficulty;
-            static_cast<void>(CreateNumber(difficulty, {layout::DifficultyWidth - layout::DifficultyLevelInset - 48.0F, 0.0F, 48.0F, layout::DifficultyHeight},
+            static_cast<void>(CreateNumber(fonts_, difficulty, {layout::DifficultyWidth - layout::DifficultyLevelInset - 48.0F, 0.0F, 48.0F, layout::DifficultyHeight},
                                            level ? std::format(L"{:.2f}", *level) : std::wstring(L"—"), 14.0F, 800,
                                            PureWhite, "Level", TextAlignment::Trailing));
             StyleDifficulty(difficulty, visuals_, skin_, index == selection_.selectedPatternIndex_);

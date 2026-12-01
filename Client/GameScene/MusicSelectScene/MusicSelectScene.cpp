@@ -33,11 +33,14 @@ MusicSelectScene::MusicSelectScene(ScreenVisual2DManager &visuals,
                                    std::shared_ptr<GameplayLaunchStore> request, ChartLoadWorkers &workers,
                                    SongSelectPurpose purpose,
                                    TextCatalog &texts, OptionSettings &options, SkinSetSelection &skin,
+                                   const UiFonts &fonts, const BuiltInAssets &assets,
                                    RecordedResultHandler openRecordedResult)
-    : launchRequest_(std::move(request)), purpose_(purpose), options_(options), texts_(texts),
+    : launchRequest_(std::move(request)), purpose_(purpose), options_(options), texts_(texts), assets_(assets),
       library_(std::move(library)), selection_(RequireLibrary(library_).Selection()),
-      view_(std::make_unique<MusicSelectView>(visuals, selection_, purpose, texts, options, skin)),
-      patternLoader_(workers), editorLoader_(workers), openRecordedResult_(std::move(openRecordedResult))
+      view_(std::make_unique<MusicSelectView>(visuals, selection_, purpose, texts, options, skin, fonts,
+                                              PlayRecordDatabasePath(assets.ExecutableDirectory()))),
+      osuImport_(assets), patternLoader_(workers), editorLoader_(workers),
+      openRecordedResult_(std::move(openRecordedResult))
 {
 }
 MusicSelectScene::~MusicSelectScene() = default;
@@ -348,7 +351,7 @@ std::optional<GameplayLaunchRequest> MusicSelectScene::SelectedLaunchRequest(std
         song.audioPath,      pattern.pattern.mode,
         SongTitle(song, selection_.notation_), MakerName(pattern, selection_.notation_)};
     request.globalOffsetMs = options_.Values().globalOffsetMs;
-    request.localOffsetMs = LocalOffsetStore(LocalOffsetFilePath()).Get(pattern.patternPath);
+    request.localOffsetMs = LocalOffsetStore(LocalOffsetFilePath(assets_.ExecutableDirectory())).Get(pattern.patternPath);
     request.volumes = options_.Values().volumes;
     request.patternTitle = PatternName(pattern, selection_.notation_);
     request.restartKey = options_.Values().restartKey;
@@ -460,7 +463,7 @@ void MusicSelectScene::OpenRecord()
     // Retry repeats the recorded play: its options, Random seed included.
     pendingRecordLaunch_->playOptions = record->options;
     recordOpen_ = std::async(std::launch::async,
-                             [database = PlayRecordDatabasePath(), record = std::move(*record),
+                             [database = PlayRecordDatabasePath(assets_.ExecutableDirectory()), record = std::move(*record),
                               name = std::move(patternName)]() mutable
                              {
                                  const PhantomCore::BackgroundWork work("open record");

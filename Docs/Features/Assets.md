@@ -23,10 +23,10 @@ Git이 직접 추적합니다. 빌드는 곡을 복사하지 않고 `YOUMU.Asset
 
 ## 외부 자산 루트
 
-`UserAssetRoot`는 EXE 위치 기준 `../../../Client/Assets`가 디렉터리로 존재하면
-그 경로를 선택하고, 없으면 EXE 옆 `Asset`을 선택합니다. 선택은 프로세스마다
-한 번 수행합니다. 작업 폴더나 Debug/Release 구성에 의존하지 않으며 개발자의
-절대 경로를 EXE에 기록하지 않습니다.
+`BuiltInAssets::UserAssetRoot`는 EXE 위치 기준 `../../../Client/Assets`가 디렉터리로 존재하면
+그 경로를 선택하고, 없으면 EXE 옆 `Asset`을 선택합니다. 선택은 `BuiltInAssets::Install`이 한 번 하고
+그 객체가 실행 내내 값으로 가집니다(같은 규칙의 자유 함수는 `FindUserAssetRoot`). 작업 폴더나
+Debug/Release 구성에 의존하지 않으며 개발자의 절대 경로를 EXE에 기록하지 않습니다.
 
 - 저장소의 `bin/x64/Debug` 또는 `bin/x64/Release`에서 실행: `Client/Assets`
 - 다른 폴더로 EXE를 복사해 실행: `<EXE 폴더>/Asset`
@@ -126,16 +126,33 @@ FMOD DLL을 동봉할 수 있는 조건과 크레딧/로고는 [FMOD 라이선�
    결정적인 순서로 `BuiltInAssets.fdpak`에 기록합니다. 기존 캐시와 같은 FNV hash를
    빌드 시 계산해 작은 RCDATA 102로 함께 넣으므로 실행 때 팩 전체를 hash하지 않습니다.
 2. 생성된 RC를 컴파일한 `YOUMU.Assets.res`를 `YOUMU.Client`가 링크합니다.
-3. `wWinMain`이 엔진 초기화 전에 RCDATA를 검사합니다.
+3. `wWinMain`이 엔진 초기화 전에 `BuiltInAssets::Install`로 RCDATA를 검사합니다.
 4. 팩은 `%LOCALAPPDATA%/YOUMU/BuiltInAssets/<pack hash>`에 임시 디렉터리를
    거쳐 원자적으로 설치됩니다. 같은 hash의 파일 크기와 완료 marker가 유효하면
    기존 캐시를 재사용합니다.
 5. 설치 실패나 리소스 누락은 시작 오류로 처리해 불완전한 기본 자산으로 게임을
    계속 실행하지 않습니다.
 
-`InitializeBuiltInAssets`는 실패 시 false를 반환합니다. 오류 메시지 저장 중에도
-메모리 할당이 실패하면 메시지를 비우고 false를 유지하며 예외를 밖으로 내보내지 않습니다.
+`BuiltInAssets::Install`은 실패 시 빈 `std::optional`을 반환하고 오류 문구를 인자로 돌려줍니다(`noexcept`).
+오류 메시지 저장 중에도 메모리 할당이 실패하면 메시지를 비우고 빈 값을 유지하며 예외를 밖으로 내보내지 않습니다.
 자원 없는 별도 테스트 실행 파일로 이 실패 경계를 검사하므로 사용자 캐시는 건드리지 않습니다.
+
+### 소유권
+
+`BuiltInAssets`는 설치된 팩 루트(`Root`), EXE 폴더(`ExecutableDirectory`), 외부 자산 루트(`UserAssetRoot`)를
+멤버로 가지며 `Install` 뒤로는 바뀌지 않습니다. 프로세스 전역 상태나 싱글턴이 아닙니다.
+
+- `wWinMain`이 하나를 지역 값으로 소유합니다. 로그 Session 다음, 게임 클라이언트보다 먼저 선언하므로
+  `Run`이 돌려준 뒤(게임 클라이언트와 모든 Scene이 사라진 뒤)에 해제됩니다. 설치 실패는 시작 오류 창으로 끝냅니다.
+- `YOUMUGame`은 생성자에서 const 참조로 빌려 `UiFonts`·`SkinSetSelection`·`OptionSettings`·`TextCatalog`·
+  `SongLibrary`(Collections 폴더)를 만들고, 곡 선택 Scene(기록 DB·개별 오프셋·osu! 변환기 경로)과
+  플레이 Scene(기본 Songs 폴더·개별 오프셋)에 같은 참조를 넘깁니다. Scene은 `SceneGameClient::Shutdown`에서
+  먼저 사라지므로 빌린 참조가 소유자보다 오래 남지 않습니다.
+- 경로 해석은 멤버 함수 `Resolve`(팩 파일), `ResolveSkin`(사용자 스킨 우선, 파일마다 Default Skin으로 대체),
+  `ResolveDefaultSkin`(외부 `Skins/Default Skin` 우선)입니다. 팩 파일이 실행 중 캐시에서 사라진 경우만 예외를 던집니다.
+- `game_log`는 충돌 처리기가 쓰는 전역으로 남고, 게임 폴더 이름을 숨길 때 저장하지 않는 자유 함수
+  `FindExecutableDirectory`를 씁니다. 로그 폴더도 같은 함수로 정하므로 로그가 내장 자산보다 먼저 열립니다.
+- 테스트는 `Tests/Presentation/TestAssets.h`의 `InstallTestAssets()`로 각자 객체를 만들어 같은 순서로 빌려줍니다.
 
 ## skin.ini와 씬별 이미지
 
@@ -212,6 +229,7 @@ UTF-8 BOM과 CRLF/LF를 허용합니다. `;`/`#`로 시작하는 전체 줄만 �
 
 `SkinSetSelection`은 INI와 파일 경로를 선택 revision당 한 번 캐시합니다.
 게임 클라이언트(`YOUMUGame`)가 하나를 값 멤버로 소유하고 Scene·화면에 참조로 빌려줍니다(싱글턴이 아님).
+사용자 스킨 폴더와 Default Skin 대체는 생성자에서 빌린 `BuiltInAssets`로 찾습니다.
 `AssetPaths`의 `InGame`·`Common`·`Result`·`Loading`·`EditorSound`·`ModeHitSound`와 `BindSkinImage`·`BindSkinPart`는 이 선택을 인자로 받습니다.
 옵션 창의 스킨 변경만 그것을 바꿉니다(`Select`).
 프레임마다 파일을 읽거나 탐색하지 않습니다. 살아 있는 로고/곡 선택의 버튼·패널은 노드가

@@ -1,6 +1,7 @@
 #pragma once
 #include "EditorAction.h"
 #include "PhantomCore.h"
+#include "Presentation/UiFonts.h"
 #include <functional>
 #include <map>
 #include <memory>
@@ -22,6 +23,10 @@ class EditorTextFields final
     // A commit returns why it rejects the text (a typo, a value out of range), or nothing when it takes it.
     using Commit = EditorFieldCommit;
     using Typing = EditorFieldTyping;
+    // fonts: the game client's (through the editor view) or a test's; number fields register its number face.
+    explicit EditorTextFields(const UiFonts &fonts) noexcept : fonts_(fonts) {}
+    EditorTextFields(const EditorTextFields &) = delete;
+    EditorTextFields &operator=(const EditorTextFields &) = delete;
     void Initialize(PhantomCore::IWindowControl *window) noexcept { window_ = window; }
     void Begin() noexcept;
     // `screen` is in window pixels; `text` is the document's current value. `typing`, when given,
@@ -49,6 +54,7 @@ class EditorTextFields final
         bool declared{}, focused{}, edited{};
     };
     static std::optional<std::string> CommitField(Field &, const EditorActionContext &);
+    const UiFonts &fonts_;
     // The engine's window, which outlives the scene; Shutdown clears it with the fields.
     PhantomCore::IWindowControl *window_{};
     std::map<std::string, Field, std::less<>> fields_;

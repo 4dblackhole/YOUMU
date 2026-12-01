@@ -2,6 +2,7 @@
 #include "Editing/ChartEditor.h"
 #include "EditorScene/Submodules/EditorMetronome.h"
 #include "EditorScene/Submodules/Modes/IEditorContext.h"
+#include "TestAssets.h"
 #include <algorithm>
 #include <stdexcept>
 
@@ -20,7 +21,8 @@ void TestEditorMetronome()
     ChartEditor document(pattern, {}, RhythmDuration{100'000});
     const std::map<std::string, std::filesystem::path> files{{"Music", "music"}, {"Don", "don"}};
     const std::vector<AudioMarker> hits{{.25, "Don"}};
-    const SkinSetSelection skin;
+    const BuiltInAssets assets = InstallTestAssets();
+    const SkinSetSelection skin{assets};
     EditorMetronome metronome;
     metronome.Prepare(skin, document, 4, files, 1, hits);
     check(metronome.Cues().size() == 1 && metronome.Files().size() == 4,

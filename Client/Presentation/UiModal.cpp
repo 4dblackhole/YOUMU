@@ -55,10 +55,10 @@ namespace
     {
         Paint(node, color, color, color, color);
     }
-    void StyleText(TextVisualComponent &text, const float size, const std::uint16_t weight, const Color color,
-                   const TextAlignment alignment = TextAlignment::Leading)
+    void StyleText(const UiFonts &fonts, TextVisualComponent &text, const float size, const std::uint16_t weight,
+                   const Color color, const TextAlignment alignment = TextAlignment::Leading)
     {
-        text.SetFont(ui_fonts::Text(text.Text()));
+        text.SetFont(fonts.Text(text.Text()));
         text.SetFontSize(size);
         text.SetFontWeight(weight);
         text.SetTextColor(color);
@@ -92,18 +92,18 @@ namespace ui_modal
         node.SetBounds(TopLeft(topLeftBounds, parentHeight));
     }
 
-    Visual2DNode &CreateText(Visual2DNode &parent, std::string name, const float size, const std::uint16_t weight,
-                             const Color color)
+    Visual2DNode &CreateText(const UiFonts &fonts, Visual2DNode &parent, std::string name, const float size,
+                             const std::uint16_t weight, const Color color)
     {
         auto &label = CreateLabel(parent, {}, L"", std::move(name));
-        StyleText(Require<TextVisualComponent>(label), size, weight, color);
+        StyleText(fonts, Require<TextVisualComponent>(label), size, weight, color);
         return label;
     }
 
-    void SetText(Visual2DNode &node, const std::wstring_view text)
+    void SetText(const UiFonts &fonts, Visual2DNode &node, const std::wstring_view text)
     {
         auto &component = Require<TextVisualComponent>(node);
-        component.SetFont(ui_fonts::Text(text));
+        component.SetFont(fonts.Text(text));
         component.SetText(std::wstring(text));
     }
 
@@ -115,13 +115,13 @@ namespace ui_modal
         return width;
     }
 
-    Visual2DNode &CreateField(Visual2DNode &parent, std::string name, const bool number)
+    Visual2DNode &CreateField(const UiFonts &fonts, Visual2DNode &parent, std::string name, const bool number)
     {
         auto &field = CreateButton(parent, {}, L"", std::move(name));
         auto &text = Require<TextVisualComponent>(field);
         if (number)
         {
-            auto face = ui_fonts::Number(500, false);
+            auto face = fonts.Number(500, false);
             text.SetFont(std::move(face.font));
             text.SetFontWeight(face.weight);
             text.SetFontSize(FieldNumberSize);
@@ -129,17 +129,17 @@ namespace ui_modal
             text.SetHorizontalAlignment(TextAlignment::Leading);
         }
         else
-            StyleText(text, FieldTextSize, 400, Ink);
+            StyleText(fonts, text, FieldTextSize, 400, Ink);
         static_cast<void>(Fill(field, "Line", FieldLine));
         StyleField(field, false, true);
         return field;
     }
 
-    void SetFieldText(Visual2DNode &field, const std::wstring_view text, const bool number)
+    void SetFieldText(const UiFonts &fonts, Visual2DNode &field, const std::wstring_view text, const bool number)
     {
         if (!number)
         {
-            SetText(field, text);
+            SetText(fonts, field, text);
             return;
         }
         Require<TextVisualComponent>(field).SetText(std::wstring(text));
@@ -190,11 +190,12 @@ namespace ui_modal
             }
     }
 
-    Visual2DNode &CreateTab(Visual2DNode &parent, std::string name, const std::wstring_view text, const float size)
+    Visual2DNode &CreateTab(const UiFonts &fonts, Visual2DNode &parent, std::string name, const std::wstring_view text,
+                            const float size)
     {
         auto &node = CreateButton(parent, {}, std::wstring(text), std::move(name));
         Paint(node, Transparent);
-        StyleText(Require<TextVisualComponent>(node), size, 800, Caption, TextAlignment::Center);
+        StyleText(fonts, Require<TextVisualComponent>(node), size, 800, Caption, TextAlignment::Center);
         static_cast<void>(Fill(node, "Underline", Brand));
         SetTabSelected(node, false);
         return node;
@@ -231,7 +232,7 @@ namespace ui_modal
         return icon;
     }
 
-    void PlaceTextInput(ITextInput &input, const Visual2DNode &field, const Visual2DCanvas &canvas,
+    void PlaceTextInput(const UiFonts &fonts, ITextInput &input, const Visual2DNode &field, const Visual2DCanvas &canvas,
                         const std::uint32_t windowHeight, const float scale, const bool number)
     {
         const auto logical = canvas.LogicalSize();
@@ -248,7 +249,7 @@ namespace ui_modal
                              std::round((logical.height / 2 - bounds.y - bounds.height / 2) * pixels - editHeight / 2)),
                          static_cast<std::uint32_t>(std::max(1.0F, std::round((bounds.width - inset * 2) * pixels))),
                          static_cast<std::uint32_t>(std::max(1.0F, std::round(editHeight)))});
-        input.SetFont(number ? native_input_fonts::Number() : native_input_fonts::Text, font);
+        input.SetFont(number ? native_input_fonts::Number(fonts) : native_input_fonts::Text, font);
     }
 } // namespace ui_modal
 
@@ -265,9 +266,9 @@ void UiModal::Create(Visual2DCanvas &canvas, const SkinSetSelection &skin, Setup
     overlay_->AddComponent<PointerReceiverComponent>();
     panel_ = &Fill(*overlay_, prefix + ".Panel", Surface);
     band_ = &Fill(*panel_, "Band", Brand);
-    sparkle_ = &CreateText(*panel_, "Sparkle", 18, 900, Sparkle);
-    SetText(*sparkle_, L"✦");
-    title_ = &CreateText(*panel_, prefix + ".Title", 26, 900, Ink);
+    sparkle_ = &CreateText(fonts_, *panel_, "Sparkle", 18, 900, Sparkle);
+    SetText(fonts_, *sparkle_, L"✦");
+    title_ = &CreateText(fonts_, *panel_, prefix + ".Title", 26, 900, Ink);
     if (setup.close)
     {
         close_ = &CreateButton(*panel_, {}, L"", prefix + ".Close");
@@ -279,19 +280,19 @@ void UiModal::Create(Visual2DCanvas &canvas, const SkinSetSelection &skin, Setup
     status_ = &panel_->CreateChild(prefix + ".Status");
     statusBar_ = &Fill(*status_, "Bar", Danger);
     statusIcon_ = &CreateIcon(*status_, "Icon", setup.visuals, skin, L"Icons.alert", Danger);
-    statusText_ = &CreateText(*status_, prefix + ".StatusText", 13, 600, Danger);
+    statusText_ = &CreateText(fonts_, *status_, prefix + ".StatusText", 13, 600, Danger);
     status_->SetVisible(false);
     rule_ = &Fill(*panel_, "FooterRule", FooterRule);
 
     reset_ = &CreateButton(*panel_, {}, L"", prefix + ".Reset");
     Paint(*reset_, Transparent, ui_colors::Rgb(0x1F4C99, .08F), ui_colors::Rgb(0x1F4C99, .16F), Transparent);
     resetIcon_ = &CreateIcon(*reset_, "Icon", setup.visuals, skin, L"Icons.retry", BrandText);
-    resetText_ = &CreateText(*reset_, "Text", 14, 800, BrandText);
+    resetText_ = &CreateText(fonts_, *reset_, "Text", 14, 800, BrandText);
     if (setup.cancel)
     {
         cancel_ = &CreateButton(*panel_, {}, L"", prefix + ".Cancel");
         Paint(*cancel_, SecondaryFill, ui_colors::White, PressedFill, SecondaryFill);
-        StyleText(Require<TextVisualComponent>(*cancel_), 14, 800, BrandText, TextAlignment::Center);
+        StyleText(fonts_, Require<TextVisualComponent>(*cancel_), 14, 800, BrandText, TextAlignment::Center);
         static_cast<void>(Fill(*cancel_, "Line", FieldLine));
     }
     // The primary action is a cobalt parallelogram: a middle fill and two clipped slanted ends that follow the
@@ -305,7 +306,7 @@ void UiModal::Create(Visual2DCanvas &canvas, const SkinSetSelection &skin, Setup
         Paint(*primaryCaps_[end], Transparent);
         primaryCapFills_[end] = &Fill(*primaryCaps_[end], "Fill", Brand);
     }
-    primaryText_ = &CreateText(*primary_, "Text", 14, 800, ui_colors::White);
+    primaryText_ = &CreateText(fonts_, *primary_, "Text", 14, 800, ui_colors::White);
     Require<TextVisualComponent>(*primaryText_).SetHorizontalAlignment(TextAlignment::Center);
     auto paintPrimary = [this, middleFill = &middle](const Color color) {
         Paint(*middleFill, color);
@@ -350,11 +351,11 @@ void UiModal::SetTexts(const std::wstring_view title, const std::wstring_view re
 {
     if (!panel_)
         return;
-    SetText(*title_, title);
-    SetText(*resetText_, reset);
+    SetText(fonts_, *title_, title);
+    SetText(fonts_, *resetText_, reset);
     if (cancel_)
-        SetText(*cancel_, cancel);
-    SetText(*primaryText_, primary);
+        SetText(fonts_, *cancel_, cancel);
+    SetText(fonts_, *primaryText_, primary);
 }
 
 void UiModal::SetStatus(const std::wstring_view text)
@@ -362,7 +363,7 @@ void UiModal::SetStatus(const std::wstring_view text)
     if (!status_)
         return;
     statusVisible_ = !text.empty();
-    SetText(*statusText_, text);
+    SetText(fonts_, *statusText_, text);
     status_->SetVisible(statusVisible_);
 }
 

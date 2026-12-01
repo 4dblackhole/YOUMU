@@ -1,5 +1,6 @@
 #pragma once
 #include "PhantomCore.h"
+#include "Presentation/UiFonts.h"
 #include <cstdint>
 #include <string_view>
 #include <unordered_map>
@@ -10,6 +11,10 @@
 class EditorTextCache
 {
   public:
+    // fonts: the game client's (through the editor view) or a test's; it outlives the cache.
+    explicit EditorTextCache(const UiFonts &fonts) noexcept : fonts_(fonts) {}
+    EditorTextCache(const EditorTextCache &) = delete;
+    EditorTextCache &operator=(const EditorTextCache &) = delete;
     struct Style
     {
         float size{};
@@ -41,6 +46,7 @@ class EditorTextCache
         PhantomCore::TextContentHandle content;
         std::uint64_t build{};
     };
+    const UiFonts &fonts_;
     std::unordered_map<Key, Entry, KeyHash> entries_;
     std::uint64_t build_{};
 };

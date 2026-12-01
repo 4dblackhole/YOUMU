@@ -56,30 +56,30 @@ void SongFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &text
     texts_ = &texts;
     modal_.Create(canvas, skin, {"SongFilter", Width, true, true, visuals});
     auto &body = modal_.Body();
-    modeLabel_ = &CreateText(body, "SongFilter.ModeLabel", 13, 600, Ink);
-    mode_ = &CreateDropdown(body, {}, {}, "SongFilter.Mode");
+    modeLabel_ = &CreateText(fonts_, body, "SongFilter.ModeLabel", 13, 600, Ink);
+    mode_ = &CreateDropdown(fonts_, body, {}, {}, "SongFilter.Mode");
     mode_->SetZIndex(20);
     VisualStyle field{};
     field.normal = field.disabled = FieldFill;
     field.hovered = field.pressed = ui_colors::White;
     mode_->GetComponent<SpriteVisualComponent>()->SetStyle(field);
     RequireDropdown(*mode_).SetValueStyle(14, 600, Ink);
-    minimum_ = &CreateText(body, "SongFilter.Minimum", 13, 700, Caption);
-    maximum_ = &CreateText(body, "SongFilter.Maximum", 13, 700, Caption);
+    minimum_ = &CreateText(fonts_, body, "SongFilter.Minimum", 13, 700, Caption);
+    maximum_ = &CreateText(fonts_, body, "SongFilter.Maximum", 13, 700, Caption);
     for (std::size_t row = 0; row < SongFilterRowCount; ++row)
     {
         switches_[row] = &CreateSwitch(body, "SongFilter.Switch." + std::to_string(row));
-        labels_[row] = &CreateText(body, "SongFilter.Label." + std::to_string(row), 13, 600, Ink);
+        labels_[row] = &CreateText(fonts_, body, "SongFilter.Label." + std::to_string(row), 13, 600, Ink);
         if (row < SongFilterRangeCount)
         {
-            dashes_[row] = &CreateText(body, "SongFilter.Dash." + std::to_string(row), 14, 400, Caption);
-            SetText(*dashes_[row], L"–");
+            dashes_[row] = &CreateText(fonts_, body, "SongFilter.Dash." + std::to_string(row), 14, 400, Caption);
+            SetText(fonts_, *dashes_[row], L"–");
             dashes_[row]->GetComponent<TextVisualComponent>()->SetHorizontalAlignment(TextAlignment::Center);
         }
     }
     for (std::size_t i = 0; i < fields_.size(); ++i)
     {
-        fields_[i] = &CreateField(body, "SongFilter.Field." + std::to_string(i), IsNumberField(i));
+        fields_[i] = &CreateField(fonts_, body, "SongFilter.Field." + std::to_string(i), IsNumberField(i));
         if (!window)
             continue;
         inputs_[i] = window->CreateTextInput();
@@ -188,7 +188,7 @@ void SongFilterPanel::UpdateInputs()
     {
         if (!inputs_[i])
             continue;
-        PlaceTextInput(*inputs_[i], *fields_[i], *canvas_, height_, modal_.Scale(), IsNumberField(i));
+        PlaceTextInput(fonts_, *inputs_[i], *fields_[i], *canvas_, height_, modal_.Scale(), IsNumberField(i));
         inputs_[i]->SetVisible(visible && RowAvailable(i / 2));
     }
 }
@@ -199,11 +199,11 @@ void SongFilterPanel::RefreshTexts()
         return;
     modal_.SetTexts(texts_->Get("SongFilter.title"), texts_->Get("SongFilter.reset"), texts_->Get("SongFilter.cancel"),
                     texts_->Get("SongFilter.apply"));
-    SetText(*modeLabel_, texts_->Get("SongFilter.mode"));
-    SetText(*minimum_, texts_->Get("SongFilter.minimum"));
-    SetText(*maximum_, texts_->Get("SongFilter.maximum"));
+    SetText(fonts_, *modeLabel_, texts_->Get("SongFilter.mode"));
+    SetText(fonts_, *minimum_, texts_->Get("SongFilter.minimum"));
+    SetText(fonts_, *maximum_, texts_->Get("SongFilter.maximum"));
     for (std::size_t row = 0; row < SongFilterRowCount; ++row)
-        SetText(*labels_[row], texts_->Get(RowKeys[row]));
+        SetText(fonts_, *labels_[row], texts_->Get(RowKeys[row]));
     std::vector<std::wstring> items;
     items.push_back(std::wstring{texts_->Get("SongFilter.allModes")});
     for (std::size_t i = 1; i < modes_.size(); ++i)
@@ -224,7 +224,7 @@ void SongFilterPanel::RefreshValues()
     {
         const auto &value = i + 1 == fields_.size() ? draft_.tag : draft_.values[i];
         const bool available = RowAvailable(i / 2);
-        SetFieldText(*fields_[i], inputs_[i] ? std::wstring_view{} : (available ? std::wstring_view{value} : L"—"),
+        SetFieldText(fonts_, *fields_[i], inputs_[i] ? std::wstring_view{} : (available ? std::wstring_view{value} : L"—"),
                      IsNumberField(i));
         if (inputs_[i])
             inputs_[i]->SetText(value);

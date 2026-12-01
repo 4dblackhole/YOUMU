@@ -22,8 +22,8 @@ void MusicSelectView::CreateImportButton()
     auto &icon = CreateSprite(*importButton_, {20, (height - 26.0F) * 0.5F, 26, 26},
                               screenVisuals_.RegisterImage(Common(skin_, L"Icons.folder")), "Icon");
     RequireComponent<SpriteVisualComponent>(icon).SetTint(PureWhite);
-    importLabel_ = &CreateCaption(*importButton_, {62, 10, width - 72, 24}, L"", 17.0F, 800, PureWhite, "Label");
-    importHelp_ = &CreateCaption(*importButton_, {62, 36, width - 72, 18}, L"", 12.0F, 600,
+    importLabel_ = &CreateCaption(fonts_, *importButton_, {62, 10, width - 72, 24}, L"", 17.0F, 800, PureWhite, "Label");
+    importHelp_ = &CreateCaption(fonts_, *importButton_, {62, 36, width - 72, 18}, L"", 12.0F, 600,
                                  PhantomCore::Color{1, 1, 1, .78F}, "Help");
 }
 void MusicSelectView::OpenOsuImportPanel(std::wstring folder, std::vector<OsuImportDifficulty> difficulties)

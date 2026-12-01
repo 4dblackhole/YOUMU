@@ -1,5 +1,6 @@
 #pragma once
 #include "PhantomCore.h"
+#include "Presentation/UiFonts.h"
 #include "Texts/TextCatalog.h"
 #include <array>
 #include <cstdint>
@@ -39,6 +40,10 @@ class EditorMenuBar final
 {
   public:
     static constexpr float Height = 36.0F;
+    // fonts: the game client's (through the editor view) or a test's; it outlives the bar.
+    explicit EditorMenuBar(const UiFonts &fonts) noexcept : fonts_(fonts) {}
+    EditorMenuBar(const EditorMenuBar &) = delete;
+    EditorMenuBar &operator=(const EditorMenuBar &) = delete;
     // The bar spans the top of the editor frame under `parent` (the frame's centred node).
     void Initialize(PhantomCore::Visual2DNode &parent, TextCatalog &);
     void Resize(float frameWidth);
@@ -59,6 +64,7 @@ class EditorMenuBar final
     void RefreshHighlight();
     void LayoutDocument();
 
+    const UiFonts &fonts_;
     // Between Initialize and Shutdown: the editor node of EditorView's canvas, and the game's texts, which
     // outlive every scene. Shutdown clears every node pointer before the view resets the canvas.
     PhantomCore::Visual2DNode *parent_{};

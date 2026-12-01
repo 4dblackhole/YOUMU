@@ -23,10 +23,13 @@ struct LanguageProfile
     PhantomCore::TextFont font;
 };
 
+class BuiltInAssets;
+
 class TextCatalog final
 {
   public:
-    TextCatalog();
+    // Reads <user asset root>/Languages; assets is read only here.
+    explicit TextCatalog(const BuiltInAssets &assets);
     explicit TextCatalog(const std::filesystem::path &languageDirectory);
     TextCatalog(const TextCatalog &) = delete;
     TextCatalog &operator=(const TextCatalog &) = delete;
@@ -49,6 +52,8 @@ class TextCatalog final
     void ApplyFont(PhantomCore::TextVisualComponent &text) const;
 
   private:
+    // The built-in English pack, the last fallback of every key; parsed once per catalog.
+    TranslationEntries english_;
     std::array<LanguageFile, 3> files_;
     std::array<LanguageProfile, 3> profiles_;
     std::vector<std::string> diagnostics_;

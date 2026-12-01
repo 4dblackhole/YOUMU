@@ -56,7 +56,7 @@ void VolumeOverlay::Initialize(ScreenVisual2DManager &visuals, OptionSettings &o
     panel_ = &CreateSprite(canvas->AnchorNode(Anchor::BottomRight),
                            {-Margin - PlateWidth, BottomMargin, PlateWidth, PlateHeight}, {}, "Volume.Overlay");
     Paint(*panel_, PlateColour);
-    const auto numberFace = ui_fonts::Number(800);
+    const auto numberFace = fonts_.Number(800);
     for (std::size_t i = 0; i < meters_.size(); ++i)
     {
         auto &meter = meters_[i];
@@ -162,7 +162,7 @@ void VolumeOverlay::Refresh(const VolumeTarget target)
         if (label.Text() != caption)
         {
             label.SetText(caption);
-            label.SetFont(ui_fonts::Text(caption));
+            label.SetFont(fonts_.Text(caption));
         }
         label.SetTextColor(active ? ui_colors::theme::Sun : CaptionColour);
         const float height = TrackHeight * static_cast<float>(percent) / AudioVolumes::Maximum;

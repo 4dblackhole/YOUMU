@@ -40,16 +40,16 @@ void OptionsGeneral::CreateSongsControls()
     const float contentHeight = context_.ContentHeight();
     const float top = context_.NextField(SongsControlHeight);
     const float controlTop = top + ControlOffset;
-    songsLabel_ = &CreateFieldLabel(content, top, "Options.Songs.Label");
+    songsLabel_ = &CreateFieldLabel(context_.Fonts(), content, top, "Options.Songs.Label");
     songsField_ = &CreateButton(content, TopLeft({ContentLeft, controlTop, PathWidth, ControlHeight}, contentHeight), L"",
                                 "Options.Songs.Folder");
-    StyleFieldButton(*songsField_, false);
+    StyleFieldButton(context_.Fonts(), *songsField_, false);
     AddFieldLine(content, *songsField_, "Options.Songs.Line");
     songsBrowse_ = &CreateButton(
         content, TopLeft({ContentLeft + FieldWidth - BrowseWidth, controlTop + 4, BrowseWidth, ButtonHeight}, contentHeight),
         L"", "Options.Songs.Browse");
     SetColors(*songsBrowse_, ui_colors::Rgb(0xFFFFFF, .72F), FieldHoverColor, FieldPressedColor, FieldDisabledColor);
-    StyleCaption(RequireComponent<TextVisualComponent>(*songsBrowse_), 13, 800, ui_colors::theme::BrandText,
+    StyleCaption(context_.Fonts(), RequireComponent<TextVisualComponent>(*songsBrowse_), 13, 800, ui_colors::theme::BrandText,
                  TextAlignment::Center);
     AddFieldLine(content, *songsBrowse_, "Options.Songs.BrowseLine");
     songsDefault_ = &CreateButton(
@@ -58,14 +58,14 @@ void OptionsGeneral::CreateSongsControls()
     SetColors(*songsDefault_, {1, 1, 1, 0}, ui_colors::Rgb(0x1F4C99, .06F), ui_colors::Rgb(0x1F4C99, .12F),
               {1, 1, 1, 0});
     auto &defaultText = RequireComponent<TextVisualComponent>(*songsDefault_);
-    StyleCaption(defaultText, 13, 800, ui_colors::theme::BrandText);
+    StyleCaption(context_.Fonts(), defaultText, 13, 800, ui_colors::theme::BrandText);
     defaultText.SetContentBounds({12, 0, 160 - 24, ButtonHeight});
 }
 
 void OptionsGeneral::Refresh()
 {
     auto &texts = context_.Texts();
-    SetCaption(*languageLabel_, std::wstring(Options(texts).language));
+    SetCaption(context_.Fonts(), *languageLabel_, std::wstring(Options(texts).language));
     auto &combo = RequireDropdown(*languageCombo_);
     const auto languages = texts.Languages();
     for (std::size_t index = 0; index < languages.size(); ++index)
@@ -87,7 +87,7 @@ void OptionsGeneral::RefreshSongsControls()
                             std::pair{songsBrowse_, std::wstring(texts.Get("Options.browse"))},
                             std::pair{songsDefault_, std::wstring(texts.Get("Options.defaultSongsFolder"))}};
     for (const auto &[node, value] : values)
-        SetCaption(*node, value);
+        SetCaption(context_.Fonts(), *node, value);
 }
 
 bool OptionsGeneral::ProcessAction(const Action &action)

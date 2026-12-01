@@ -56,14 +56,14 @@ void GameplayPresenter::CreatePresentation()
     }
     ApplyBackgroundBrightness();
 
-    progressView_.Initialize(screenVisuals_, skin_, root, *session_, texts_);
+    progressView_.Initialize(screenVisuals_, skin_, fonts_, root, *session_);
     hpView_.Initialize(screenVisuals_, skin_, root);
 
     // Accuracy is fixed in the top-right panel, a number without a label.
     accuracyIndicator_ = &CreateLabel(root, {}, std::wstring(EmptyAccuracyText), "Hud.Accuracy");
     accuracyIndicator_->SetZIndex(5);
     auto &accuracyText = RequireComponent<TextVisualComponent>(*accuracyIndicator_);
-    auto accuracyFace = ui_fonts::Number(800);
+    auto accuracyFace = fonts_.Number(800);
     accuracyText.SetFont(std::move(accuracyFace.font));
     accuracyText.SetFontWeight(accuracyFace.weight);
     accuracyText.SetFontSize(20.0F);
@@ -98,7 +98,7 @@ void GameplayPresenter::CreatePresentation()
         inputPanelImage, "Input.Panel");
     inputPanel_->SetZIndex(0);
     inputView_.Initialize(screenVisuals_, skin_, *inputPanel_);
-    statisticsView_.Initialize(screenVisuals_, skin_, root, *inputPanel_, texts_);
+    statisticsView_.Initialize(screenVisuals_, skin_, fonts_, root, *inputPanel_, texts_);
 
     UpdatePresentationLayout();
 }

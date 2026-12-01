@@ -7,10 +7,10 @@ using namespace PhantomCore;
 
 using namespace logo_ui;
 
-LogoView::LogoView(ScreenVisual2DManager &screenVisuals,
-                   TextCatalog &texts, OptionSettings &options, SkinSetSelection &skin) noexcept
-    : screenVisuals_(screenVisuals), texts_(texts), skin_(skin), options_(texts, options, skin, &screenVisuals),
-      player_(screenVisuals, skin)
+LogoView::LogoView(ScreenVisual2DManager &screenVisuals, TextCatalog &texts, OptionSettings &options,
+                   SkinSetSelection &skin, const UiFonts &fonts) noexcept
+    : screenVisuals_(screenVisuals), texts_(texts), skin_(skin), fonts_(fonts),
+      options_(texts, options, skin, fonts, &screenVisuals), tooltip_(fonts), player_(screenVisuals, skin, fonts)
 {
 }
 

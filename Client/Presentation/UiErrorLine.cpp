@@ -74,7 +74,7 @@ void UiErrorLine::Present(const ScreenErrorText &text, const std::uint32_t width
         Require<TextVisualComponent>(*location_).SetText(text.location);
         Require<TextVisualComponent>(*cause_).SetText(text.cause);
         // The face follows the text so Korean or Japanese causes keep one typeface.
-        Require<TextVisualComponent>(*cause_).SetFont(ui_fonts::Text(text.cause));
+        Require<TextVisualComponent>(*cause_).SetFont(fonts_.Text(text.cause));
     }
     if (!shown_)
         static_cast<void>(handle_.SetVisible(true));
@@ -98,13 +98,13 @@ void UiErrorLine::Build()
                           visuals_.RegisterImage(Common(skin_, L"Icons.alert")), "Hud.Error.Icon");
     Paint(*icon_, ui_colors::theme::Danger);
     kind_ = &CreateLabel(*plate_, {}, L"", "Hud.Error.Kind");
-    Style(*kind_, ui_fonts::Text(), TextSize, 800, ui_colors::theme::Danger);
+    Style(*kind_, fonts_.Text(), TextSize, 800, ui_colors::theme::Danger);
     chip_ = &CreatePanel(*plate_, {}, "Hud.Error.LocationChip");
     Paint(*chip_, ChipColour);
     location_ = &CreateLabel(*chip_, {}, L"", "Hud.Error.Location");
     Style(*location_, TextFont{TextFontSource::System, L"Consolas"}, LocationSize, 500, ui_colors::theme::InkSoft);
     cause_ = &CreateLabel(*plate_, {}, L"", "Hud.Error.Cause");
-    Style(*cause_, ui_fonts::Text(), TextSize, 600, ui_colors::theme::Ink);
+    Style(*cause_, fonts_.Text(), TextSize, 600, ui_colors::theme::Ink);
 }
 
 void UiErrorLine::Layout()

@@ -18,8 +18,9 @@ namespace layout = editor_layout;
 namespace theme = ui_colors::theme;
 
 EditorView::EditorView(ScreenVisual2DManager &manager, EditorWorkspace &state, TextCatalog &texts,
-                       const SkinSetSelection &skin)
-    : visuals(manager), state_(state), texts_(texts), skin_(skin), alert_(skin)
+                       const SkinSetSelection &skin, const UiFonts &fonts)
+    : visuals(manager), state_(state), texts_(texts), skin_(skin), fonts_(fonts), alert_(skin, fonts),
+      menuBar_(fonts), fields_(fonts), textContents_(fonts)
 {
     tabs_[static_cast<std::size_t>(EditorTab::Compose)] = std::make_unique<EditorComposeTab>(*this, state, texts);
     tabs_[static_cast<std::size_t>(EditorTab::Audio)] = std::make_unique<EditorAudioTab>(*this, state, texts, manager);
