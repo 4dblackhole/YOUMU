@@ -10,7 +10,7 @@
 RuleBasedNote::RuleBasedNote(const NoteId id, const RhythmTime timing,
                              const AccuracyRange &profile,
                              std::unique_ptr<INoteRule> rule,
-                             std::shared_ptr<const INoteSoundPolicy> soundPolicy)
+                             std::unique_ptr<const INoteSoundPolicy> soundPolicy)
     : id_(id), timing_(timing), profile_(profile), rule_(std::move(rule)),
       soundPolicy_(std::move(soundPolicy))
 {

@@ -172,11 +172,11 @@ ModeLoadResult TaikoSessionBuilder::CreateSession(const PatternDocument &pattern
         }
         std::string soundId = NoteSound(source, don ? TaikoAction::Don : TaikoAction::Kat, big);
         const NoteId noteId = nextId++;
-        std::shared_ptr<const INoteSoundPolicy> soundPolicy =
+        std::unique_ptr<const INoteSoundPolicy> soundPolicy =
             big ? MakeBigSoundPolicy(std::move(soundId)) : MakeTapSoundPolicy(std::move(soundId));
         if (type == TaikoNoteType::Purple)
         {
-            auto purplePolicy = std::make_shared<MappedNoteSoundPolicy>();
+            auto purplePolicy = std::make_unique<MappedNoteSoundPolicy>();
             for (const TaikoAction inputAction : {TaikoAction::Don, TaikoAction::Kat})
             {
                 purplePolicy->Bind(SoundBinding{.eventType = NoteEventType::HitAccepted,
