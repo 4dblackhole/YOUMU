@@ -1237,7 +1237,7 @@ namespace
                                    ctx.updateIndex, empty, ctx.audio, {}});
                 std::this_thread::sleep_for(std::chrono::milliseconds{1});
             }
-            const auto *focus = controller.Session().Gear().Lanes().front()->CurrentNote();
+            const auto *focus = controller.Session().Gear().Lanes().front().CurrentNote();
             const bool focusPending =
                 focus && focus->Timing() == RhythmTime{100'000} && focus->State() == NoteState::Pending;
             Check(controller.Session().FinalizedNoteCount() == 1 && focusPending &&

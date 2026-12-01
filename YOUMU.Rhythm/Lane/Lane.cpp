@@ -210,9 +210,9 @@ const INote* Lane::CurrentNote() const noexcept
     return const_cast<Lane*>(this)->CurrentNote();
 }
 
-const std::vector<std::unique_ptr<INote>>& Lane::Notes() const noexcept
+ConstPointeeView<INote> Lane::Notes() const noexcept
 {
-    return notes_;
+    return notes_ | std::views::transform(ConstPointee{});
 }
 
 void Lane::AdvancePastTerminalNotes() noexcept

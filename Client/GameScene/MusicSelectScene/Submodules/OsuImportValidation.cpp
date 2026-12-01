@@ -275,7 +275,7 @@ std::variant<ConvertedOsuChart, std::string> ValidateConvertedOsuResult(std::str
     if (auto problem = FirstDiagnostic(session.diagnostics)) return std::move(*problem);
     if (!session.Succeeded()) return "Converted pattern cannot create a play session.";
     std::size_t notes{};
-    for (const auto &lane : session.session->Gear().Lanes()) notes += lane->Notes().size();
+    for (const auto &lane : session.session->Gear().Lanes()) notes += lane.Notes().size();
     if (notes != *files.sourceObjects) return "YOUMU discarded one or more converted hit objects.";
     chart.music = std::move(music.document);
     chart.pattern = std::move(pattern.document);

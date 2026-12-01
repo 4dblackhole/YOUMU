@@ -586,7 +586,7 @@ namespace
             Check(loaded.Succeeded(), "Zero/negative note fixture must load.");
             view.Initialize(visuals, skin, fonts, edgeCanvas.Root(), empty ? emptySession : *loaded.session);
             view.SetLayout({0, 0, 1200, view.Height()});
-            const auto noteTime = loaded.session->Gear().Lanes().front()->Notes().front()->Timing();
+            const auto noteTime = loaded.session->Gear().Lanes().front().Notes().front().Timing();
             view.Update(noteTime - RhythmDuration{1});
             Check(!Node(edgeCanvas.Root(), "Progress.Fill").IsVisible(), "Zero-duration progress starts empty.");
             view.Update(noteTime);
@@ -647,7 +647,7 @@ namespace
         loaded.session->SetNoteScrollMultiplier(5000, 1);
         presenter.UpdatePresentation({});
         Check(!Find(root, "Lane.Note.5000"), "Changing Separate must refresh the visibility projection.");
-        presenter.UpdatePresentation(loaded.session->Gear().Lanes().front()->Notes().back()->Timing());
+        presenter.UpdatePresentation(loaded.session->Gear().Lanes().front().Notes().back().Timing());
         Check(NodeCount(Node(root, "ScrollGear.Lane")) < 400 && Find(root, "Lane.Note.5000"), "Forward seek must query the end of the score.");
         presenter.UpdatePresentation({});
         Check(Find(root, "Lane.Note.1") && !Find(root, "Lane.Note.5000"),
@@ -786,7 +786,7 @@ namespace
             presenter.ApplyFeedback(GameplayVisualReset{});
             presenter.UpdatePresentation(RhythmTime{500'000});
             Check(!Node(root, "Hud.NoteCounter.1").IsVisible() &&
-                      loaded.session->Gear().Lanes().front()->Notes().front()->Progress() == NoteProgress{0, 3},
+                      loaded.session->Gear().Lanes().front().Notes().front().Progress() == NoteProgress{0, 3},
                   "Reset must clear roll/balloon/DengDeng progress and hide its counter.");
             presenter.ApplyFeedback({.result = loaded.session->Update(RhythmTime{1'500'000})});
             CheckOverlay(root, "MISS");
@@ -833,7 +833,7 @@ namespace
                 const auto beam = Node(root, "Lane.KeyBeam").GetComponent<SpriteVisualComponent>()->Style().normal;
                 Check(Near(beam.red, 1) && Near(beam.green, 1) && Near(beam.blue, 1),
                       "Wrong-order DengDeng input must remain white, never POOR/red.");
-                Check(loaded.session->Gear().Lanes().front()->Notes().front()->Progress() ==
+                Check(loaded.session->Gear().Lanes().front().Notes().front().Progress() ==
                           NoteProgress{counts[index], 3},
                       "The displayed count must stay unchanged on repeated actions.");
             }
@@ -1064,7 +1064,7 @@ namespace
         Check(visibleTicks() == 4, "Reset must restore consumed tick sprites, including the tail.");
         // The untouched tail tick keeps its window past the tail, so the MISS shows at that window's late edge.
         const auto settle = RhythmTime{500'000} +
-            loaded.session->Gear().Lanes().front()->Notes().front()->Profile().HalfWindow(JudgementGrade::Good);
+            loaded.session->Gear().Lanes().front().Notes().front().Profile().HalfWindow(JudgementGrade::Good);
         presenter.ApplyFeedback({.result = loaded.session->Update(RhythmTime{500'000})});
         CheckOverlay(root, "");
         presenter.ApplyFeedback({.result = loaded.session->Update(settle)});

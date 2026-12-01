@@ -25,7 +25,7 @@ const ScrollGear &PlaySession::Gear() const noexcept
 std::size_t PlaySession::PlayableNoteCount() const noexcept
 {
     std::size_t count = 0;
-    for (const auto &lane : gear_.Lanes()) count += lane->Notes().size();
+    for (const Lane &lane : gear_.Lanes()) count += lane.Notes().size();
     return count;
 }
 

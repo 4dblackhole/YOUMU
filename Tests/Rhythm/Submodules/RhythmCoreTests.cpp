@@ -134,7 +134,7 @@ namespace tests
                     std::ranges::count(first.events, NoteEventType::Completed, &NoteEvent::type) == 1 &&
                     !HasEvent(first, NoteEventType::Missed),
                     "Overlapping judgement windows must accept only one note per pressed edge.");
-            Require(overlap.CurrentIndex() == 1 && overlap.Notes()[1]->State() == NoteState::Pending,
+            Require(overlap.CurrentIndex() == 1 && overlap.Notes()[1].State() == NoteState::Pending,
                     "Overlapping judgement windows must accept only one note per pressed edge.");
             Require(!HasEvent(overlap.Update({}), NoteEventType::Missed),
                     "Advancing focus after a hit must not miss the still-open next note.");

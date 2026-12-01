@@ -110,7 +110,7 @@ namespace tests
             options.globalOffset = shift;
             auto loaded = TaikoMode(options).CreateSession(pattern, parsed.document);
             Require(loaded.Succeeded() &&
-                        loaded.session->Gear().Lanes()[0]->Notes()[0]->Timing() == editor.Notes()[0].timing,
+                        loaded.session->Gear().Lanes()[0].Notes()[0].Timing() == editor.Notes()[0].timing,
                     "Editor and gameplay compile the same head time.");
             const auto result = loaded.session->TakeResult(PlayEndReason::Interrupted, {});
             Require(result->Summary().globalOffset == shift, "Replay summary retains the offset used by this attempt.");

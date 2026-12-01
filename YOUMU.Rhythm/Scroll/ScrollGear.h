@@ -41,12 +41,19 @@ public:
     [[nodiscard]] const Lane* FindLane(
         std::size_t laneIndex) const noexcept;
     [[nodiscard]] std::size_t LaneCount() const noexcept;
-    [[nodiscard]] std::vector<std::unique_ptr<Lane>>& Lanes() noexcept;
-    [[nodiscard]] const std::vector<std::unique_ptr<Lane>>&
-        Lanes() const noexcept;
+    [[nodiscard]] ConstPointeeView<Lane> Lanes() const noexcept;
 
     void Finalize();
     void Reset() noexcept;
+    // Retires each lane's unfinalized notes in lane order; see Lane::RetireRemaining.
+    template <class OnRetired>
+    void RetireRemaining(const RhythmTime time, OnRetired &&onRetired)
+    {
+        for (const std::unique_ptr<Lane>& lane : lanes_)
+        {
+            lane->RetireRemaining(time, onRetired);
+        }
+    }
     [[nodiscard]] NoteProcessResult Update(
         RhythmTime time,
         std::span<const NoteAction> heldActions = {});

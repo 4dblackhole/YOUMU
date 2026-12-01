@@ -151,9 +151,9 @@ void GameplayPresenter::CreateLaneVisuals(Visual2DNode &gearRoot)
     judgementLine.SetZIndex(3);
     highlightView_.Initialize(screenVisuals_, skin_, *laneRoot_, judgementLine, judgementImage);
     JudgeLevel level;
-    const auto &lanes = session_->Gear().Lanes();
-    if (!lanes.empty() && !lanes.front()->Notes().empty())
-        level = lanes.front()->Notes().front()->Profile().Level();
+    const auto lanes = session_->Gear().Lanes();
+    if (!lanes.empty() && !lanes.front().Notes().empty())
+        level = lanes.front().Notes().front().Profile().Level();
     // Keep the guide fixed for this play session. In particular, do not use
     // the current note's padded syncopation range to resize the HUD mid-play.
     const AccuracyRange baseRange{"Hud.Default", level};
