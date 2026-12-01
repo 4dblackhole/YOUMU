@@ -6,7 +6,7 @@
 
 using namespace PhantomCore;
 
-void GameplayPresenter::PresentJudgementFeedback(const GameplayFeedback &feedback)
+void GameplayPresenter::PresentJudgementFeedback(const GameplayNoteFeedback &feedback)
 {
 
     // Match the key beam's input priority. A passive miss or a duplicate

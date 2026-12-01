@@ -65,6 +65,9 @@ class GameplayPresenter final
     void OnResize(const std::uint32_t width, const std::uint32_t height);
     void Shutdown() noexcept;
     void ApplyFeedback(const GameplayFeedback &feedback);
+    void ApplyFeedback(const GameplayNoteFeedback &feedback);
+    // Drops the key beams, judgement words, hit lines, highlight and completion effects.
+    void ApplyFeedback(GameplayVisualReset) noexcept;
     void UpdatePresentation(const RhythmTime time);
     void UpdateHp(const GameplayHpState &state) { hpView_.Update(state); }
     // Why the chart's BG could not be shown (the screen keeps its plain colour), or empty.
@@ -100,7 +103,7 @@ class GameplayPresenter final
 #if defined(_DEBUG)
     void UpdateDebugPresentation(RhythmTime time);
 #endif
-    void PresentJudgementFeedback(const GameplayFeedback &feedback);
+    void PresentJudgementFeedback(const GameplayNoteFeedback &feedback);
     std::uint32_t width_{1280};
     std::uint32_t height_{720};
     PhantomCore::ScreenVisual2DManager &screenVisuals_;
