@@ -252,7 +252,6 @@ void SongPreviewController::Seek(const std::uint64_t positionMicroseconds)
 
 bool SongPreviewController::UpdatePreviewAudio(const double deltaSeconds, const EndBehavior endBehavior)
 {
-    PollRetiredClips();
     PollPendingTrack();
     const float fadeStep = static_cast<float>(std::max(deltaSeconds, 0.0) / PreviewFadeSeconds);
     const bool scaleChanged = volumeScale_ != appliedVolumeScale_;
@@ -363,17 +362,6 @@ void SongPreviewController::StopPreviewAudio() noexcept
 void SongPreviewController::Shutdown() noexcept
 {
     StopPreviewAudio();
-    if (audioSystem_ == nullptr)
-        return;
-    try
-    {
-        for (auto &clip : retiredClips_)
-            audioSystem_->RetireClip(std::move(clip));
-        retiredClips_.clear();
-    }
-    catch (...)
-    {
-    }
 }
 
 void SongPreviewController::ReleaseSlots() noexcept
@@ -397,32 +385,11 @@ void SongPreviewController::StopPreviewSlot(PreviewSlot &slot) noexcept
         {
         }
     }
-    // Native async loading and recently stopped streams may still be busy.
-    // Keep their handles until polling reports a safe release state.
-    if (slot.clip)
-    {
-        try
-        {
-            // Nobody will hear this preview: its decode stops now instead of finishing the whole song, so
-            // quick song changes do not pile up decodes. It then fails and polling releases it.
-            static_cast<void>(slot.clip->CancelLoading());
-            std::string error;
-            const auto state = slot.clip->LoadState(error);
-            if (state == AudioClipLoadState::Loading || state == AudioClipLoadState::Playing)
-                retiredClips_.push_back(std::move(slot.clip));
-        }
-        catch (...)
-        {
-        }
-    }
+    // Nobody will hear this preview: its decode stops now instead of finishing the whole song, so quick song
+    // changes do not pile up decodes. The audio system keeps the clip until its native work settles.
+    if (slot.clip && audioSystem_ != nullptr)
+        audioSystem_->DiscardClip(std::move(slot.clip));
     slot = {};
 }
 
-void SongPreviewController::PollRetiredClips()
-{
-    std::erase_if(retiredClips_, [](const auto &clip) {
-        std::string error;
-        const auto state = clip->LoadState(error);
-        return state == AudioClipLoadState::Ready || state == AudioClipLoadState::Failed;
-    });
-}
+

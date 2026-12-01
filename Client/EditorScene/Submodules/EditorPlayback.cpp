@@ -184,17 +184,11 @@ void EditorPlayback::Seek(const Time time)
 void EditorPlayback::ClearSources() noexcept
 {
     StopVoices();
+    // A source still decoding stops now instead of finishing work nobody uses (risk report item 8).
     const auto retire = [this](std::shared_ptr<AudioClip> clip)
     {
-        if (!clip || !audio_)
-            return;
-        try
-        {
-            audio_->RetireClip(std::move(clip));
-        }
-        catch (...)
-        {
-        }
+        if (audio_)
+            audio_->DiscardClip(std::move(clip));
     };
     retire(std::move(music_));
     for (auto &[path, track] : tracks_)

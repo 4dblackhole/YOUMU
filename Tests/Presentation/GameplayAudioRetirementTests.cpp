@@ -17,6 +17,7 @@ namespace
         AudioClipLoadState state{AudioClipLoadState::Ready};
         bool playing{true};
         unsigned destroyed{};
+        unsigned cancelled{};
     };
     std::shared_ptr<ClipProbe> nextClip;
 
@@ -63,6 +64,13 @@ namespace
         std::unique_ptr<IAudioVoiceBackend> Play(
             const AudioPlaybackSettings&, IAudioBusBackend*, std::string& error) override
         { error.clear(); return std::make_unique<ProbeVoice>(probe_); }
+        bool CancelLoading() noexcept override
+        {
+            if (probe_->state != AudioClipLoadState::Loading)
+                return false;
+            ++probe_->cancelled;
+            return true;
+        }
     private:
         std::shared_ptr<ClipProbe> probe_;
     };
@@ -192,6 +200,32 @@ namespace
     }
 }
 
+// Risk report item 8: a song still decoding when the play ends is cancelled, not decoded to the end for nothing.
+void TestCancelUnusedLoad()
+{
+    const auto probe = std::make_shared<ClipProbe>();
+    probe->state = AudioClipLoadState::Loading;
+    probe->playing = false;
+    nextClip = probe;
+    AudioSystem audio;
+    AudioConfig config;
+    config.preferredBackend = AudioOutputBackend::NoSound;
+    std::string error;
+    Check(audio.Initialize(config, nullptr, &CreateClip, error), error.c_str());
+    AudioPlaybackManager playback;
+    GameplayAudioRouter router(playback);
+    Check(router.Initialize(audio, error), error.c_str());
+    const std::array<SoundId, 1> music{"Music"};
+    Check(router.RegisterSoundAliases(music, "song.mp3", error), error.c_str());
+    router.Shutdown();
+    Check(probe->cancelled == 1, "Leaving the play cancels the loading only the router held.");
+    probe->state = AudioClipLoadState::Failed;
+    audio.Update();
+    Check(probe->destroyed == 1, "The cancelled clip is released once its worker stopped.");
+    audio.Shutdown();
+    nextClip.reset();
+}
+
 int main()
 {
     unsigned failures{};
@@ -204,6 +238,16 @@ int main()
     {
         ++failures;
         std::cerr << "FAIL player volumes: " << error.what() << '\n';
+    }
+    try
+    {
+        TestCancelUnusedLoad();
+        std::cout << "PASS cancel unused load\n";
+    }
+    catch (const std::exception& error)
+    {
+        ++failures;
+        std::cerr << "FAIL cancel unused load: " << error.what() << '\n';
     }
     for (const auto behavior : {StopBehavior::Succeed, StopBehavior::Fail, StopBehavior::Throw})
     {
