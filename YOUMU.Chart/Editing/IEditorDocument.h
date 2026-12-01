@@ -4,6 +4,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 
 struct EditorNoteSelection
 {
@@ -38,8 +39,14 @@ class IEditorDocument
                              : std::pair{notes.front().timing, notes.back().timing};
     }
     virtual std::uint64_t AudioSourceRevision() const noexcept { return Revision(); }
-    virtual double EffectValueAt(EffectCommandType type, MusicalPosition position, double fallback = 1) const
-    { return Timeline().EffectValueAt(Effects(), type, position, fallback); }
+    // Display values, drawn every frame. Where a curve has no value (load-time validation samples only 129 points),
+    // they give that curve's last good value, else its From value, and keep the first such failure in
+    // AutomationError until the next change (Revision); they do not throw for one (AutomationFallback).
+    virtual double EffectValueAt(EffectCommandType type, MusicalPosition position, double fallback = 1) const = 0;
+    // `command` is one of Effects().commands, sampled at `progress` (0..1) of its Area.
+    virtual double CurveValueAt(const EffectCommand &command, double progress) const = 0;
+    // "file:line [target] cause" of the first curve that had no value since the last change; empty when none had.
+    [[nodiscard]] virtual std::string_view AutomationError() const noexcept = 0;
     virtual double MinimumScrollMultiplier() const { return 1; }
     virtual long double ScrollDistance(RhythmTime target, RhythmTime current) const
     { return static_cast<long double>(target.count()) - static_cast<long double>(current.count()); }

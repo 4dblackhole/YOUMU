@@ -1,3 +1,4 @@
+#include "Automation/AutomationFallback.h"
 #include "Automation/InterpolationExpression.h"
 #include "Automation/ScrollAutomation.h"
 #include "Taiko/Submodules/TaikoAudioPreview.h"
@@ -297,6 +298,87 @@ NarrowDip: (u-0.1)^2-0.000001
         Require(loaded.session->EvaluateAutomation(RhythmTime{200'000}).front().value == good &&
                     !loaded.session->AutomationError().empty(),
                 "Finite but semantically invalid values must also retain the last valid value.");
+    }
+
+    namespace
+    {
+        // Separate speed curves that fail only at u = 0.3, which no load-time sample (u = k/128) hits: Spike is
+        // infinite there and Dip is negative there. At 120 BPM, u = 0.3 of a one-measure Area is 600 ms into it.
+        constexpr std::string_view UnsampledSpeedFailures = R"([Interpolation]
+Spike: 1+1/(u-0.3)^2
+Dip: (u-0.3)^2-0.000001
+[Speed]
+1,0/1,Area,2,0/1,#ScrollSpeed Separate,From=2,To=2,Curve=Spike
+2,0/1,Area,3,0/1,#ScrollSpeed Separate,From=3,To=3,Curve=Dip
+)";
+    } // namespace
+
+    void TestEditorCurveFallback()
+    {
+        const auto effects = ParseRegressionEffects(UnsampledSpeedFailures);
+        ChartEditor editor(RegressionPattern(), effects);
+        const MusicalPosition good{0, {1, 5}}, singular{0, {3, 10}};
+        Require(editor.AutomationError().empty() && editor.EffectValueAt(EffectCommandType::NoteSpeed, singular) == 2,
+                "A curve with no value before any good sample must show its From value without throwing.");
+        Require(editor.AutomationError().find("quality-regression.yme:5") == 0 &&
+                    editor.AutomationError().ends_with("Interpolation result must be finite."),
+                "The editor must keep the failure with the curve's YME line.");
+        const double spike = 1 + 1 / ((.2 - .3) * (.2 - .3));
+        Require(std::abs(editor.EffectValueAt(EffectCommandType::NoteSpeed, good) - spike) < 1e-9 &&
+                    std::abs(editor.EffectValueAt(EffectCommandType::NoteSpeed, singular) - spike) < 1e-9,
+                "A curve with no value must show its last good value.");
+        const auto &command = editor.Effects().commands.front();
+        Require(editor.CurveValueAt(command, .3) == 2 && std::abs(editor.CurveValueAt(command, .2) - spike) < 1e-9 &&
+                    std::abs(editor.CurveValueAt(command, .3) - spike) < 1e-9,
+                "A curve sampled by progress must fall back the same way.");
+
+        const ChartEditor copied(editor);
+        Require(copied.AutomationError().empty() && copied.EffectValueAt(EffectCommandType::NoteSpeed, {1, {3, 10}}) == 3,
+                "A finite value the effect rules reject must fall back like a non-finite one, in a fresh copy.");
+        Require(copied.AutomationError().find("quality-regression.yme:6") == 0 &&
+                    copied.AutomationError().ends_with("Scroll speed must be positive."),
+                "The copy must keep its own first failure.");
+
+        AutomationFallback fallback;
+        const auto &timeline = editor.Timeline();
+        const auto &document = editor.Effects();
+        Require(timeline.EffectValueAt(document, EffectCommandType::NoteSpeed, singular, fallback) == 2 &&
+                    std::abs(timeline.EffectValueAt(document, EffectCommandType::NoteSpeed, good, fallback) - spike) < 1e-9 &&
+                    std::abs(timeline.EffectValueAt(document, EffectCommandType::NoteSpeed, singular, fallback) - spike) < 1e-9,
+                "The timeline lookup must take the caller's fallback memory instead of throwing.");
+        Require(fallback.Error().find("quality-regression.yme:5") == 0, "The caller's memory must keep the failure.");
+
+        RequireEdit(editor.ReplaceEffects(effects));
+        Require(editor.AutomationError().empty() && editor.EffectValueAt(EffectCommandType::NoteSpeed, singular) == 2,
+                "An edit must forget the old commands' values and failure.");
+    }
+
+    void TestNoteSpeedFaultDiagnostic()
+    {
+        const auto effects = ParseRegressionEffects(UnsampledSpeedFailures);
+        const auto failsAtLine5 = [](const ModeLoadResult &loaded)
+        {
+            if (loaded.Succeeded() || loaded.session || loaded.diagnostics.size() != 1)
+                return false;
+            const auto &diagnostic = loaded.diagnostics.front();
+            return diagnostic.location.file == "quality-regression.yme" && diagnostic.location.line == 5 &&
+                   diagnostic.message == "Interpolation result must be finite.";
+        };
+        auto pattern = RegressionPattern();
+        pattern.notes = {{{0, {3, 10}}, 1}};
+        Require(failsAtLine5(TaikoMode{}.CreateSession(pattern, effects)),
+                "A NoteSpeed curve with no value at a note must fail the load with an Error at its YME line.");
+
+        // The same curve moved so that u = 0.3 falls on measure 2's start (2 s) and no note.
+        auto measureStart = effects;
+        measureStart.commands.erase(measureStart.commands.begin() + 1);
+        measureStart.commands.front().position = {0, {2, 5}};
+        measureStart.commands.front().endPosition = MusicalPosition{2, {2, 5}};
+        pattern.notes = {{{3, {}}, 1}};
+        Require(failsAtLine5(TaikoMode{}.CreateSession(pattern, measureStart)),
+                "A NoteSpeed curve with no value at a measure start must fail the load with an Error at its YME line.");
+        Require(TaikoMode{}.CreateSession(pattern, effects).Succeeded(),
+                "The same curves away from their failing points must still load.");
     }
 
     void TestEditorCompiledSpeedBounds()
