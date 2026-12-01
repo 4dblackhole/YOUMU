@@ -87,7 +87,7 @@ std::optional<bool> MusicSelectView::ProcessAction(const Action &action)
         return std::nullopt;
     if (const auto answer = ProcessBrowserAction(action))
         return answer;
-    if (action.type != ActionType::Clicked)
+    if (action.Type() != ActionType::Clicked)
         return std::nullopt;
     if (const auto answer = ProcessFooterAction(action))
         return answer;
@@ -102,14 +102,14 @@ std::optional<bool> MusicSelectView::ProcessOptionsAction(const Action &action)
         songList_.Rebuild();
         return true;
     }
-    if (action.type == ActionType::Clicked && action.source == optionButtonId_)
+    if (action.Type() == ActionType::Clicked && action.source == optionButtonId_)
     {
         SetSearchFocus(false);
         options_.Toggle();
         inputRouter_.Reset(*canvas_);
         return true;
     }
-    if (action.type == ActionType::Clicked && playOptionsButtonId_ != 0 && action.source == playOptionsButtonId_)
+    if (action.Type() == ActionType::Clicked && playOptionsButtonId_ != 0 && action.source == playOptionsButtonId_)
     {
         OpenPlayOptions();
         return true;
@@ -130,29 +130,30 @@ std::optional<bool> MusicSelectView::ProcessBrowserAction(const Action &action)
         OpenFavoritesPanel();
         return true;
     }
-    if (importButton_ && action.type == ActionType::Clicked && action.source == importButton_->Id())
+    if (importButton_ && action.Type() == ActionType::Clicked && action.source == importButton_->Id())
     {
         SetSearchFocus(false);
         command_ = SongSelectCommand::ConvertOsu;
         return true;
     }
-    if (filterButton_ && action.type == ActionType::Clicked && action.source == filterButton_->Id())
+    if (filterButton_ && action.Type() == ActionType::Clicked && action.source == filterButton_->Id())
     {
         SetSearchFocus(false);
         filterPanel_.Open(selection_.filter_, selection_.catalog_);
         return true;
     }
-    if (action.type == ActionType::SelectionChanged && action.source == modeSelectorId_)
+    const auto selected = action.SelectedIndex();
+    if (selected && action.source == modeSelectorId_)
     {
         const auto modes = AvailableInputLayouts();
-        if (action.selectedIndex < modes.size()) selection_.selectedMode_ = modes[action.selectedIndex].modeId;
+        if (*selected < modes.size()) selection_.selectedMode_ = modes[*selected].modeId;
         RefreshPlayOptionsBadge(); // The badge counts the selected mode's own options.
         return true;
     }
-    if (action.type == ActionType::SelectionChanged && action.source == sortSelectorId_)
+    if (selected && action.source == sortSelectorId_)
     {
         selection_.sortMode_ = static_cast<SortMode>(
-            std::min<std::size_t>(action.selectedIndex, static_cast<std::size_t>(SortMode::BaseBpm)));
+            std::min<std::size_t>(*selected, static_cast<std::size_t>(SortMode::BaseBpm)));
         RebuildVisibleSongs();
         return false;
     }
