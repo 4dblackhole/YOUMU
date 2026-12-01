@@ -17,6 +17,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 
 class MusicSelectView;
 class SongLibrary;
@@ -85,6 +86,8 @@ class MusicSelectScene final : public PhantomCore::GameScene
     void AnswerOsuImport(const OsuImportChoice &choice);
     void FinishOsuImport(const EditorOsuImportResult &result);
     void ShowImportAlert(const char *messageKey, const std::string &detail);
+    // An error alert with an OK button; detail is UTF-8.
+    void ShowErrorAlert(const char *titleKey, const char *messageKey, std::string_view detail);
     void RefreshCatalog();
     [[nodiscard]] bool PollPatternLoad(PhantomCore::SceneManager &scenes);
     [[nodiscard]] bool PollEditorLoad(PhantomCore::SceneManager &scenes);

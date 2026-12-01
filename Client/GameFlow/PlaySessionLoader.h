@@ -25,10 +25,11 @@ class PlaySessionLoader final
             {
                 if (ChartLoadStopped(stop))
                     return Cancelled(work);
-                auto result = CreatePlayGameMode(request.mode,
-                    {request.CompiledOffset(), request.inputKeys,
-                     request.playOptions})
-                    ->LoadSession(request.patternPath, request.effectPath, stop);
+                const auto mode = TryCreatePlayGameMode(request.mode,
+                    {request.CompiledOffset(), request.inputKeys, request.playOptions});
+                if (!mode)
+                    return UnsupportedMode(request, work);
+                auto result = mode->LoadSession(request.patternPath, request.effectPath, stop);
                 if (result.cancelled || ChartLoadStopped(stop))
                     return Cancelled(work);
                 if (result.Succeeded() && !result.session->CanEnterGameplay())
@@ -63,6 +64,16 @@ class PlaySessionLoader final
     {
         work.Cancelled();
         return ModeLoadResult::Cancelled();
+    }
+    // A chart for a mode this build lacks fails like a chart that does not open.
+    [[nodiscard]] static ModeLoadResult UnsupportedMode(const GameplayLaunchRequest& request,
+                                                        PhantomCore::BackgroundWork& work)
+    {
+        work.Failed();
+        ModeLoadResult result;
+        result.diagnostics.push_back({DiagnosticSeverity::Error, {request.patternPath, 1, 1},
+            "Unsupported game mode: " + request.mode});
+        return result;
     }
     ChartLoadWorkers &workers_;
     ChartLoadJob<ModeLoadResult> job_;
