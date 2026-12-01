@@ -128,7 +128,7 @@ class GameplayPresenter final
     struct SkinImage
     {
         std::filesystem::path skin;
-        std::filesystem::path fallback;
+        std::optional<std::filesystem::path> fallback;
     };
     void ReplaceSkinImage(SkinImage &image, const std::string &error);
     std::vector<SkinImage> preparingImages_;
