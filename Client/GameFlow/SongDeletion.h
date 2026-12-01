@@ -33,7 +33,3 @@ struct SongDeletion
 [[nodiscard]] std::optional<std::string> TryRecyclePaths(const std::vector<std::filesystem::path> &paths);
 // Opens the folder in Windows Explorer. Returns why when Explorer cannot open it.
 [[nodiscard]] std::optional<std::string> TryOpenFolderInExplorer(const std::filesystem::path &folder);
-// The same, throwing std::runtime_error with that message. Kept for MusicSelectScene until it moves to the
-// Try versions.
-void RecyclePaths(const std::vector<std::filesystem::path> &paths);
-void OpenFolderInExplorer(const std::filesystem::path &folder);

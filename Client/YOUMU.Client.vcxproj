@@ -251,6 +251,7 @@
     <ClInclude Include="GameFlow\GameplayLaunchRequest.h" />
     <ClInclude Include="GameFlow\GameplayLaunchStore.h" />
     <ClInclude Include="GameFlow\GameplayRetry.h" />
+    <ClInclude Include="GameFlow\PlayResultSlot.h" />
     <ClCompile Include="GameScene\YOUMULogoScene\YOUMULogoScene.cpp" />
     <ClInclude Include="GameScene\YOUMULogoScene\YOUMULogoScene.h" />
     <ClCompile Include="GameScene\YOUMULogoScene\Submodules\LogoInput.cpp" />
