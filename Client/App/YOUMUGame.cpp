@@ -280,7 +280,7 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
                                                             std::ref(ScreenVisuals()), std::cref(skins_),
                                                             std::cref(fonts_), std::cref(assets_), rhythmDebugMode_,
                                                             std::ref(texts_),
-                                                            std::ref(results_), &optionSettings_));
+                                                            std::ref(results_), std::ref(optionSettings_)));
     const ResultSceneSources resultSources{results_, launchStore_, chartLoads_, ScreenVisuals(), texts_, skins_,
                                            fonts_, records_, assets_, !smokeTest_ && !rhythmDebugMode_};
     requireRegistered(scenes.RegisterScene(std::string(ResultSceneId), SceneRetention::DestroyOnExit,
