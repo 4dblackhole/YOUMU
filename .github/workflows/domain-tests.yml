@@ -59,7 +59,7 @@ jobs:
           msbuild Tests/Rhythm/YOUMU.Rhythm.Tests.vcxproj /m /t:Rebuild /p:Configuration=${{ matrix.configuration }} /p:Platform=x64 /v:minimal
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       # The built-in song's audio is not distributed; the catalog needs a file in its place.
-      - name: Make the silent test audio
+      - name: Make the test audio
         shell: pwsh
         run: ./Scripts/Verify/EnsureBundledSong.ps1
       - name: Run logic and catalog tests
