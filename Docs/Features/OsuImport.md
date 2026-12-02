@@ -68,6 +68,16 @@ git clone https://github.com/4dblackhole/OsuTaikoConverter.git ../OsuTaikoConver
   그래서 끝=시작이 된 osu! 채보도 진단 없이 가져옵니다. 로더 규칙은 손으로 쓴 YMP를 위해 그대로 둡니다.
 - 건너뛴 노트는 진단이나 경고를 남기지 않고 JSON `skippedObjects`로만 셉니다. 가져오기는 진단 0 규칙을 그대로 씁니다.
 
+## BPM 15 미만 구간
+
+사용자 결정(2026-12-03): 변환기는 BPM 15 미만인 구간의 BPM 변경을 적지 않고 앞 BPM을 유지하며, 노트 속도와 마디선을 원본에 맞춥니다.
+Taiko는 노트마다 고정되는 속도(`#ScrollSpeed Separate`)를 쓰고, 앞으로 더할 건반 모드는 레인 전체의 스크롤 속도(`Whole`)를 씁니다.
+규칙의 기준은 [변환기 README](https://github.com/4dblackhole/OsuTaikoConverter/blob/main/README.md#bpm-15-미만-구간)입니다.
+
+- 변환기 JSON `slowTempoPoints`가 그런 빨간 포인트의 수이고(없으면 0), `OsuImportValidation`이 `ConvertedOsuChart`에 담습니다.
+- 그런 난이도를 배치하면 가져오기가 끝난 뒤 "원본과 다르게 변환되었을 수 있다"는 공용 알림(`Chart may differ`, Warning)을 띄웁니다.
+  상세 상자에 난이도와 구간 수를 한 줄씩 적습니다. 실패한 난이도도 있으면 `Import failed` 알림 하나에 함께 적습니다(`OsuImportAlert`).
+
 ## 검증
 
 - Client: `RunOsuImportValidationTests`(검사·배치), `RunMusicSelectViewTests`(실제 변환기·난이도 목록),

@@ -13,6 +13,8 @@ struct ConvertedOsuChart
     std::filesystem::path musicFile, patternFile, effectFile;
     MusicDocument music;
     PatternDocument pattern;
+    // Sections whose tempo (below 15 BPM) the converter did not write, so the chart may differ from its osu! map.
+    std::size_t slowTempoPoints{};
 };
 
 // Where a converted chart goes inside Songs. Working it out changes nothing on disk.

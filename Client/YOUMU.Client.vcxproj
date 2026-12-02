@@ -280,6 +280,8 @@
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\OsuImportValidation.h" />
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\OsuSongPlacement.cpp" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\OsuSongPlacement.h" />
+    <ClCompile Include="GameScene\MusicSelectScene\Submodules\OsuImportAlert.cpp" />
+    <ClInclude Include="GameScene\MusicSelectScene\Submodules\OsuImportAlert.h" />
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\OsuImportPanel.cpp" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\OsuImportPanel.h" />
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongSelectInput.cpp" />
