@@ -270,11 +270,11 @@ namespace
             return "Audio file is missing or lies outside the osu! song folder: " + Utf8(chart.music.audioFile);
         return audio;
     }
-    // The YMM of a song folder that already holds byte-identical audio; none for a new song. The folder named
-    // after the audio's hash is looked at first; any other song folder (older names, folders made by hand) with
-    // the same audio is joined too. Why not, when the hash folder holds something else.
+    // The YMM of a song folder that already holds byte-identical audio; none for a new song. The folder a new song
+    // would take is looked at first; any other song folder (older names, another Title, folders made by hand) with
+    // the same audio is joined too. Why not, when the folder to take holds something else.
     std::variant<std::optional<fs::path>, std::string> FindSharedMusic(const fs::path &root, const fs::path &audio,
-                                                                       const fs::path &hashFolder)
+                                                                       const fs::path &newFolder)
     {
         const auto matches = [&](const fs::path &ymm) {
             const auto music = ChartParser{}.ParseMusicFile(ymm);
@@ -284,13 +284,13 @@ namespace
             return IsInside(existing, root) && fs::is_regular_file(existing) && SameContents(audio, existing);
         };
         // A song folder without a Music folder (for example only a BG) still accepts new music. Other audio
-        // under the hash name only gets there by hand; it is reported, never replaced.
-        if (fs::exists(hashFolder / SongLayout::MusicFolder))
+        // under this name only gets there by hand; it is reported, never replaced.
+        if (fs::exists(newFolder / SongLayout::MusicFolder))
         {
-            const auto existing = SongLayout::FindMusicMetadata(hashFolder);
+            const auto existing = SongLayout::FindMusicMetadata(newFolder);
             if (existing.status != SongLayout::MetadataStatus::Found || !matches(existing.path))
                 return "The song folder named after this audio's SHA-256 holds other audio or invalid metadata: " +
-                       Utf8(hashFolder);
+                       Utf8(newFolder);
             return existing.path;
         }
         std::vector<fs::path> candidates;
@@ -315,6 +315,7 @@ namespace
     constexpr std::size_t FolderLimit = 247, FileLimit = 259;
     constexpr std::size_t ExtensionPart = 4; // ".ymm", ".ymp", ".yme"
     constexpr std::wstring_view Ellipsis = L"..."; // Three dots (user decision 2026-11-23).
+    constexpr std::size_t FolderTitleCharacters = 4; // Title characters before the hash (user decision 2026-12-03).
     std::size_t Room(const std::size_t limit, const std::size_t used)
     {
         return limit - (std::min)(limit, used);
@@ -333,6 +334,14 @@ namespace
         while (!kept.empty() && (kept.back() == L' ' || kept.back() == L'.'))
             kept.pop_back();
         return kept.empty() ? std::wstring{} : kept + std::wstring(Ellipsis);
+    }
+    // The first `count` characters of the text. A surrogate pair is one character and is never split.
+    std::wstring Leading(const std::wstring &text, const std::size_t count)
+    {
+        std::size_t end{};
+        for (std::size_t taken = 0; taken < count && end < text.size(); ++taken)
+            end += IS_HIGH_SURROGATE(text[end]) && end + 1 < text.size() ? 2 : 1;
+        return text.substr(0, end);
     }
     // The chart file stem, Title [Version], in at most `length` characters: the Title gives way first, down to one
     // character and "...", then the version inside the brackets. Empty when even that does not fit.
@@ -398,15 +407,17 @@ namespace
                 .native();
         const std::string_view maker =
             chart.pattern.makers.empty() ? std::string_view{} : std::string_view{chart.pattern.makers.front()};
-        // A new song folder is named after its audio: the SHA-256 of the bytes, all 64 digits, never shortened (user
-        // decision 2026-11-23). Other audio with the same title gets a folder of its own; nothing reads the name back.
-        const auto hashFolder = root / FromUtf8(AudioFileHash(audio));
-        auto found = FindSharedMusic(root, audio, hashFolder);
+        // A new song folder is named by the start of its Title, for people, and its audio: the SHA-256 of the bytes,
+        // all 64 digits, never shortened (user decisions 2026-11-23, 2026-12-03). Other audio with the same title
+        // gets a folder of its own; nothing reads the name back.
+        const auto newFolder =
+            root / (Leading(title, FolderTitleCharacters) + FromUtf8(AudioFileHash(audio)).native());
+        auto found = FindSharedMusic(root, audio, newFolder);
         if (auto *problem = std::get_if<std::string>(&found))
             return std::move(*problem);
         const auto shared = std::get<std::optional<fs::path>>(std::move(found));
         plan.newSong = !shared;
-        plan.songFolder = shared ? SongLayout::SongFolderOfMusic(*shared) : hashFolder;
+        plan.songFolder = shared ? SongLayout::SongFolderOfMusic(*shared) : newFolder;
         // The YMM and the audio take the Title, shortened when the path would pass the file limit.
         const auto extension = audio.extension().native();
         const auto musicFolder = plan.songFolder / SongLayout::MusicFolder;

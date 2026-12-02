@@ -29,13 +29,14 @@ struct OsuPlacement
 // The Client owns everything between the converter's three files and a playable song folder:
 // names, reuse of identical audio, copying audio and background, and safe publication.
 //
-//   Songs/<SHA-256 of the audio, 64 hex digits>/Music/<Title>.<audio extension> and .ymm
-//                                               Chart/<Creator - Version>/<Title> [<Version>].ymp and .yme
-//                                               BG/<background file name>
+//   Songs/<first four characters of Title><SHA-256 of the audio, 64 hex digits>/
+//       Music/<Title>.<audio extension> and .ymm
+//       Chart/<Creator - Version>/<Title> [<Version>].ymp and .yme
+//       BG/<background file name>
 //   The Title (and then the Version) in file names is shortened with "..." to keep paths within what Windows
 //   opens without long-path support (folders 247, files 259 characters); what still does not fit is refused.
 // The plan, or why the chart cannot be placed (UTF-8): its audio or background is missing, a path stays too long,
-// a song folder named after the audio holds something else, or a file system error while looking.
+// the folder this song would take holds other audio, or a file system error while looking.
 [[nodiscard]] std::variant<OsuPlacement, std::string> PlanOsuPlacement(const std::filesystem::path &songsRoot,
                                                                       const ConvertedOsuChart &chart);
 
