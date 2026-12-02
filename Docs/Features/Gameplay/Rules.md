@@ -6,7 +6,7 @@
 
 코드: `YOUMU.Rhythm/Note/Submodules/<규칙명>.*`, `Lane`, `Judgement`, `Time`.
 모드 조립: `YOUMU.Modes/Taiko/Submodules/TaikoSessionBuilder`, 종류별 규칙 `TaikoNoteKinds`(일반)·`TaikoLongNoteFactory`(롱노트).
-검증: `RhythmCoreTests`, `AccuracyTests`, `TaikoModeTests`.
+검증: `RhythmCoreTests`, `AccuracyTests`, `JudgementSequenceTests`, `TaikoModeTests`.
 
 Taiko는 한 레인에서 롱노트가 겹치지 않습니다([GAME-06](../../Design/Decisions.md#game-06-한-레인의-롱노트-겹침)).
 tail은 같은 종류의 가장 먼저 열린 head와 짝지어지고, 시각상 가장 앞 롱노트를 남기며 시작이 그 끝 이하인(끝=시작 포함) 롱노트를

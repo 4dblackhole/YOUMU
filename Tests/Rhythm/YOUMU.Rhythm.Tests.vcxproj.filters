@@ -10,6 +10,7 @@
     <ClCompile Include="Submodules\AccuracyTests.cpp"><Filter>Submodules</Filter></ClCompile>
     <ClCompile Include="Submodules\BuzzReplayTests.cpp"><Filter>Submodules</Filter></ClCompile>
     <ClCompile Include="Submodules\JudgementRegressionTests.cpp"><Filter>Submodules</Filter></ClCompile>
+    <ClCompile Include="Submodules\JudgementSequenceTests.cpp"><Filter>Submodules</Filter></ClCompile>
     <ClCompile Include="Submodules\ChartEditorTests.cpp"><Filter>Submodules</Filter></ClCompile>
     <ClCompile Include="Submodules\ChartParserTests.cpp"><Filter>Submodules</Filter></ClCompile>
     <ClCompile Include="Submodules\ChartReviewRegressionTests.cpp"><Filter>Submodules</Filter></ClCompile>
