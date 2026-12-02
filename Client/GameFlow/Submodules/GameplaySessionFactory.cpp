@@ -129,11 +129,12 @@ void GameplaySessionFactory::PrepareDebugLaunchRequest(GameplayLaunchRequest &re
                 L"angeldream [long notes test].ymp";
     const std::filesystem::path musicPath =
         songs / L"Takahashi yoko - Angel Dream Handshaking\\Music\\angel dream hand shaking.mp3";
-    if (!std::filesystem::is_regular_file(patternPath) || !std::filesystem::is_regular_file(musicPath))
+    if (!std::filesystem::is_regular_file(patternPath))
     {
         return;
     }
     request.patternPath = patternPath;
-    request.musicPath = musicPath;
+    if (std::filesystem::is_regular_file(musicPath))
+        request.musicPath = musicPath;
     request.mode = "Taiko";
 }

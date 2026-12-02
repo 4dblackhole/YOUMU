@@ -1188,9 +1188,9 @@ namespace
         const auto revision = state.Document().Revision();
         Accept(state.SeekLastNote());
         Check(state.TimeMilliseconds() == 3000, "First X must include the last long-note tail.");
-        const bool unavailable = state.SeekLastNote().has_value();
-        Check(unavailable && state.TimeMilliseconds() == 3000,
-              "Unavailable music duration must preserve the cursor and allow retrying the second X.");
+        Accept(state.SeekLastNote());
+        Check(state.TimeMilliseconds() == 4000,
+              "Without music the second X goes to the measure after the last note's.");
         Accept(state.SeekFirstNote());
         Check(state.TimeMilliseconds() == 250, "Z must reset X and seek the first note.");
         Accept(state.SeekLastNote());

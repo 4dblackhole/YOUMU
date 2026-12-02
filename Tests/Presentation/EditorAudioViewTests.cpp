@@ -310,6 +310,42 @@ namespace
               "A successful save must publish the actual YME selected by Save.");
     }
 
+    // A song without a background sound: X, the timeline and the cursor follow the notes alone.
+    void TestEditorWithoutMusic(const SkinSetSelection &skin)
+    {
+        constexpr double MeasureMilliseconds = 2000; // 4/4 at 120 BPM.
+        PatternDocument pattern;
+        pattern.baseBpm = 120;
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        Check(!state.HasMusic() && state.TimelineRangeMilliseconds().second == MeasureMilliseconds,
+              "A chart without notes or music offers its first measure.");
+        const auto endAfterNote = [&](const MusicalPosition position) {
+            Accept(state.AddNote(position, 1));
+            return state.TimelineRangeMilliseconds().second;
+        };
+        Check(endAfterNote({0, Rational{3, 4}}) == MeasureMilliseconds,
+              "A note inside a measure ends the timeline where the next measure starts.");
+        Check(endAfterNote({1, {}}) == 2 * MeasureMilliseconds,
+              "A note on a barline belongs to the measure that starts there.");
+        Check(endAfterNote({4, Rational{1, 2}}) == 5 * MeasureMilliseconds, "A later note moves the end on.");
+
+        Accept(state.SeekLastNote());
+        Check(state.TimeMilliseconds() == 4.5 * MeasureMilliseconds, "The first X goes to the last note.");
+        Accept(state.SeekLastNote());
+        Check(state.TimeMilliseconds() == 5 * MeasureMilliseconds,
+              "Without music the second X goes to the end of the timeline and never waits for an analysis.");
+        Accept(state.SeekLastNote());
+        Check(state.TimeMilliseconds() == 4.5 * MeasureMilliseconds, "The third X goes back to the last note.");
+
+        // The grid goes on past the end: at least four measures (user decision 12-03).
+        constexpr int MeasuresPastEnd = 4;
+        const double beyond = (5 + MeasuresPastEnd) * MeasureMilliseconds;
+        Accept(state.Seek(beyond));
+        Check(state.TimeMilliseconds() == beyond, "The cursor reaches four measures past the last note's measure.");
+        Check(endAfterNote({5 + MeasuresPastEnd, {}}) == (6 + MeasuresPastEnd) * MeasureMilliseconds,
+              "A note placed past the end is accepted and moves the end.");
+    }
+
     // Finished tiles stay until the byte limit; then the ones shown longest ago leave first.
     void TestSpectrumCache()
     {
@@ -432,8 +468,9 @@ int main(int argc, char** argv)
         EditorWorkspace range(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
         Accept(range.AddNote({0, {}}, 1));
         Accept(range.AddNote({1, {}}, 2));
-        Check(range.TimelineRangeMilliseconds() == std::pair{-500.0, 1500.0},
-              "Timeline must include negative notes and the last note.");
+        Check(range.TimelineRangeMilliseconds() == std::pair{-500.0, 3500.0},
+              "Without music the timeline runs from the first note to the measure after the last note's.");
+        TestEditorWithoutMusic(skin);
 
         // The tracked built-in song shares the development Songs folder with local songs.
         const auto repo = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
