@@ -22,6 +22,8 @@ namespace
         // Source objects the converter did not create because an earlier one occupies their start (GAME-06).
         // A converter that predates the field skips nothing.
         std::size_t skippedObjects{};
+        // Red points slower than 15 BPM, whose tempo is not written. A converter that predates the field refused them.
+        std::size_t slowTempoPoints{};
     };
 
     // Reads only the bundled converter's JSON v1 result. Unknown fields remain
@@ -40,6 +42,7 @@ namespace
                 else if (key == "success") { Literal("true"); success = true; }
                 else if (key == "sourceObjects") result.sourceObjects = Unsigned();
                 else if (key == "skippedObjects") result.skippedObjects = Unsigned();
+                else if (key == "slowTempoPoints") result.slowTempoPoints = Unsigned();
                 else if (key == "noteRows") result.noteRows = Unsigned();
                 else if (key == "files")
                 {
@@ -285,5 +288,6 @@ std::variant<ConvertedOsuChart, std::string> ValidateConvertedOsuResult(std::str
     if (notes != *files.sourceObjects - files.skippedObjects) return "YOUMU discarded one or more converted hit objects.";
     chart.music = std::move(music.document);
     chart.pattern = std::move(pattern.document);
+    chart.slowTempoPoints = files.slowTempoPoints;
     return chart;
 }
