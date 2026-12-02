@@ -116,6 +116,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestTickRollLastTickWindow", TestTickRollLastTickWindow},
         {"TestPoorSettlesNote", TestPoorSettlesNote},
         {"TestLateBadSettlesNote", TestLateBadSettlesNote},
+        {"TestBadPoorSequences", TestBadPoorSequences},
         {"TestRollHeadPressIsNotJudged", TestRollHeadPressIsNotJudged},
         {"TestTickRollFocusAgainstNextNote", TestTickRollFocusAgainstNextNote},
         {"TestPoorSingleNoteAccuracy", TestPoorSingleNoteAccuracy},

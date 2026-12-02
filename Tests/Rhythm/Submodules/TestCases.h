@@ -81,6 +81,7 @@ namespace tests
     void TestTickRollLastTickWindow();
     void TestPoorSettlesNote();
     void TestLateBadSettlesNote();
+    void TestBadPoorSequences();
     void TestRollHeadPressIsNotJudged();
     void TestTickRollFocusAgainstNextNote();
     void TestPoorSingleNoteAccuracy();
