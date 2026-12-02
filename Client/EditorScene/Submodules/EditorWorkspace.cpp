@@ -90,7 +90,7 @@ void EditorWorkspace::UpdatePlayback()
         return;
     }
     playback_.Update(metronome_.Files(), analysis_.FilesRevision(), metronome_.Cues(), metronome_.CueRevision(),
-                     Document().NoteTimeRange().value_or(std::pair{RhythmTime{}, RhythmTime{}}).second);
+                     ChartEnd());
     const auto time = playback_.Position();
     timeMs_ = time.count() / 1000.0;
     if (!playback_.Active() ||
@@ -107,9 +107,9 @@ std::optional<std::string> EditorWorkspace::PrepareAudioPreview()
 {
     if (auto failed = analysis_.CacheAudioMarkers(Document(), DocumentKey(), *mode_))
         return failed;
-    const auto notes = Document().NoteTimeRange();
-    const double end = std::max(notes ? notes->second.count() / 1'000'000.0 : 0.0,
-                                analysis_.MusicDurationSeconds().value_or(8.0));
+    constexpr double ShortestMetronomeSeconds = 8.0;
+    const double end = std::max(ChartEnd().count() / 1'000'000.0,
+                                analysis_.MusicDurationSeconds().value_or(ShortestMetronomeSeconds));
     metronome_.Prepare(skin_, Document(), DocumentKey(), end, analysis_.Files(), analysis_.FilesRevision(), analysis_.Markers());
     return std::nullopt;
 }
@@ -157,9 +157,9 @@ std::optional<EditError> EditorWorkspace::SeekLastNote()
     if (musicEnd)
     {
         const auto duration = analysis_.MusicDurationSeconds();
-        if (!duration)
+        if (HasMusic() && !duration)
             return EditError{"Music duration is not ready. Wait for audio analysis and press X again."};
-        milliseconds = *duration * 1000.0;
+        milliseconds = HasMusic() ? *duration * 1000.0 : ChartEnd().count() / 1000.0;
     }
     if (auto refused = Seek(milliseconds))
         return refused;
@@ -405,12 +405,30 @@ std::optional<EditError> EditorWorkspace::ApplyEffectRow()
         return EditError{"Effect row no longer exists."};
     return WriteDraftedEffects(effectForm.Apply(effects));
 }
+bool EditorWorkspace::HasMusic() const
+{
+    return analysis_.Files().contains("Music");
+}
+// Where the chart itself ends: the last note. Without a background sound the measure after the last note's is the end,
+// so that the notes are not cut off at it (user decision 12-03).
+RhythmTime EditorWorkspace::ChartEnd() const
+{
+    const auto notes = Document().NoteTimeRange();
+    const auto last = notes ? notes->second : RhythmTime{};
+    if (HasMusic())
+        return last;
+    const auto &timeline = Document().Timeline();
+    const auto measure = FindMeasureNearTime(timeline, last.count() / 1000.0);
+    const auto *found = std::get_if<std::int64_t>(&measure);
+    const bool hasNext = found != nullptr && *found + 1 < MaximumMeasureCount;
+    return hasNext ? std::max(last, timeline.Compile({*found + 1, {}})) : last;
+}
 std::pair<double, double> EditorWorkspace::TimelineRangeMilliseconds() const
 {
     double begin = 0, end = 1;
-    const auto [first, last] = Document().NoteTimeRange().value_or(std::pair{RhythmTime{}, RhythmTime{}});
-    begin = std::min(begin, first.count() / 1000.0);
-    end = std::max(end, last.count() / 1000.0);
+    if (const auto notes = Document().NoteTimeRange())
+        begin = std::min(begin, notes->first.count() / 1000.0);
+    end = std::max(end, ChartEnd().count() / 1000.0);
     if (const auto music = analysis_.Data().sounds.find("Music"); music != analysis_.Data().sounds.end())
         end = std::max(end, music->second.durationSeconds * 1000.0);
     if (const auto duration = playback_.MusicDuration())

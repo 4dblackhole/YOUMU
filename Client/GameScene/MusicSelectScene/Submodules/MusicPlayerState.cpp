@@ -81,6 +81,19 @@ std::optional<std::size_t> StepPlaylist(const std::size_t count, const std::size
     return static_cast<std::size_t>(shifted);
 }
 
+std::optional<std::size_t> StepAudiblePlaylist(const std::vector<bool> &audible, const std::size_t current,
+                                               const int delta)
+{
+    auto next = StepPlaylist(audible.size(), current, delta);
+    for (std::size_t passed = 0; next && passed < audible.size(); ++passed)
+    {
+        if (audible[*next])
+            return next;
+        next = StepPlaylist(audible.size(), *next, delta);
+    }
+    return std::nullopt;
+}
+
 std::wstring FormatPlayerTime(const std::uint64_t microseconds)
 {
     const auto totalSeconds = microseconds / 1'000'000;

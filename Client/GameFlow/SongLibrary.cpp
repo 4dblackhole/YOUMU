@@ -1,6 +1,7 @@
 #include "SongLibrary.h"
 #include "Catalog/SongLayout.h"
 #include "YOUMUAssets.h"
+#include <algorithm>
 
 using namespace PhantomCore;
 
@@ -73,17 +74,35 @@ bool SongLibrary::PollCatalog()
 
 void SongLibrary::ChooseTitleTrack()
 {
-    const auto count = selection_.visibleSongIndices_.size();
-    if (trackChosen_ || count == 0)
+    if (trackChosen_ || selection_.visibleSongIndices_.empty())
         return;
     trackChosen_ = true;
-    std::uniform_int_distribution<std::size_t> position(0, count - 1);
-    selection_.SelectVisibleSong(position(random_));
+    // A song without a background sound has nothing to play here.
+    const auto audible = AudibleSongs();
+    const auto audibleCount = std::ranges::count(audible, true);
+    if (audibleCount == 0)
+        return;
+    // Steps that many sounding songs on from the last place of the list.
+    std::uniform_int_distribution<std::ptrdiff_t> choice(1, audibleCount);
+    std::size_t position = audible.size() - 1;
+    for (auto steps = choice(random_); steps > 0; --steps)
+        position = StepAudiblePlaylist(audible, position, 1).value_or(position);
+    selection_.SelectVisibleSong(position);
+}
+
+std::vector<bool> SongLibrary::AudibleSongs() const
+{
+    std::vector<bool> audible;
+    audible.reserve(selection_.visibleSongIndices_.size());
+    for (const auto index : selection_.visibleSongIndices_)
+        audible.push_back(!selection_.catalog_.songs[index].audioPath.empty());
+    return audible;
 }
 
 void SongLibrary::StepTrack(const int delta)
 {
-    const auto next = StepPlaylist(selection_.visibleSongIndices_.size(), selection_.focusedSongPosition_, delta);
+    // Songs without a background sound are passed over; when no song has one, nothing moves.
+    const auto next = StepAudiblePlaylist(AudibleSongs(), selection_.focusedSongPosition_, delta);
     if (!next)
         return;
     selection_.SelectVisibleSong(*next);

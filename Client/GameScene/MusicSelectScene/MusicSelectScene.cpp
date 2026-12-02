@@ -76,18 +76,9 @@ void MusicSelectScene::Update(const UpdateContext &context, SceneManager &scenes
         view_.RefreshCatalogPresentation();
     const auto command = view_.Update(context.input, context.deltaSeconds);
     library_.UpdatePlayback(context.deltaSeconds, SongLibrary::Screen::SongSelect);
-    // Length appears once the focused song's audio has opened.
-    std::optional<std::uint64_t> duration;
     const auto *focused = library_.FocusedSong();
     const bool focusedHeard = focused != nullptr && focused->audioPath == library_.Player().CurrentTrack();
-    if (focusedHeard)
-        duration = library_.Player().State().DurationMicroseconds();
     view_.SetNowPlaying(focusedHeard && library_.Player().State().IsPlaying());
-    if (duration != selection_.selectedDurationMicroseconds_)
-    {
-        selection_.selectedDurationMicroseconds_ = duration;
-        view_.RefreshSelectionPresentation();
-    }
     if (command == SongSelectCommand::Back)
     {
         // The game song select hands its song back to the title; the editor's own library stops.

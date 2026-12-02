@@ -116,6 +116,7 @@ namespace tests
     void TestSongCatalogIsolatesInvalidFiles();
     void TestSongLayout();
     void TestSongCatalogIndex();
+    void TestSongCatalogWithoutAudio();
     void TestSongCatalogChartLength();
     void TestChartLoadCancellation();
     void TestChartLoadJobLifetime();

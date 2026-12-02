@@ -304,6 +304,17 @@ namespace tests
         Require(StepPlaylist(1, 0, 1) == 0U && StepPlaylist(1, 0, -1) == 0U, "A one-song playlist steps onto itself.");
         Require(StepPlaylist(3, 9, 1) == 0U, "A stale position steps from the last song.");
         Require(StepPlaylist(4, 1, -9) == 0U, "Steps larger than the playlist wrap around.");
+        // A song without a background sound has nothing to play: the title player passes over it.
+        Require(StepAudiblePlaylist({true, false, false, true}, 0, 1) == 3U &&
+                    StepAudiblePlaylist({true, false, false, true}, 3, -1) == 0U,
+                "The title player passes over songs without a background sound.");
+        Require(StepAudiblePlaylist({false, true, true, false}, 2, 1) == 1U &&
+                    StepAudiblePlaylist({false, true, true, false}, 1, -1) == 2U,
+                "Passing over silent songs wraps around both ends.");
+        Require(StepAudiblePlaylist({false, true, false}, 1, 1) == 1U && StepAudiblePlaylist({false, true}, 0, 1) == 1U,
+                "The only sounding song steps onto itself and is reached from a silent one.");
+        Require(!StepAudiblePlaylist({}, 0, 1) && !StepAudiblePlaylist({false, false}, 1, -1),
+                "With no sounding song the title player does not move.");
         Require(FormatPlayerTime(0) == L"0:00" && FormatPlayerTime(104'999'999) == L"1:44" &&
                     FormatPlayerTime(3'600'000'000) == L"60:00",
                 "Player times show whole minutes and two-digit seconds.");

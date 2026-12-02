@@ -240,13 +240,14 @@ std::optional<std::string> EditorPlayback::LoadSources(const std::map<std::strin
 {
     UpdatePosition();
     ClearSources();
-    const auto music = files.find("Music");
-    if (music == files.end())
-        return std::string("The editor mode did not provide a music file.");
     std::string error;
-    music_ = audio_->LoadSound(music->second, AudioLoadMode::StreamAsyncAccurate, error);
-    if (auto failed = Failure(music_ != nullptr, error))
-        return failed;
+    // The background sound is optional: without it the same clock plays the notes' sounds alone.
+    if (const auto music = files.find("Music"); music != files.end())
+    {
+        music_ = audio_->LoadSound(music->second, AudioLoadMode::StreamAsyncAccurate, error);
+        if (auto failed = Failure(music_ != nullptr, error))
+            return failed;
+    }
     // Alias IDs for one sample share a clip and a bounded native voice.
     for (const auto &[sound, path] : files)
     {
@@ -299,6 +300,11 @@ std::optional<std::string> EditorPlayback::UpdateCues(const std::vector<AudioMar
 
 std::optional<std::string> EditorPlayback::PrimeMusic()
 {
+    if (!music_)
+    {
+        primed_ = true;
+        return std::nullopt;
+    }
     std::string error;
     const auto state = music_->Poll(error);
     if (state == AudioClipLoadState::Failed)
@@ -338,7 +344,7 @@ std::optional<std::string> EditorPlayback::PrimeMusic()
 std::variant<bool, std::string> EditorPlayback::BeginPreparedPlayback()
 {
     std::string error;
-    const auto state = music_->Poll(error);
+    const auto state = music_ ? music_->Poll(error) : AudioClipLoadState::Ready;
     if (state == AudioClipLoadState::Failed)
         return error;
     if (state != AudioClipLoadState::Ready && state != AudioClipLoadState::Playing)
@@ -451,15 +457,21 @@ std::optional<std::string> EditorPlayback::Advance(const std::map<std::string, s
             return failed;
     if (!primed_)
         return std::nullopt;
+    end_ = std::max(musicDuration_.value_or(Time{}), chartEnd);
     if (!anchor_)
     {
+        // The grid goes on past the end: there is nothing to play there, and the cursor stays.
+        if (position_ >= end_)
+        {
+            Pause();
+            return std::nullopt;
+        }
         const auto began = BeginPreparedPlayback();
         if (const auto *failed = std::get_if<std::string>(&began))
             return *failed;
         if (!std::get<bool>(began))
             return std::nullopt;
     }
-    end_ = std::max(musicDuration_.value_or(Time{}), chartEnd);
     UpdatePosition();
     if (position_ >= end_)
     {
