@@ -43,6 +43,10 @@ Presentation 실행기에는 `-FmodRoot`를 전달하거나 `FMOD_ROOT`를 설�
 4. PR의 "검사"에 더한 경우와 3의 결과를 적습니다. 동작을 바꾸지 않는 리팩터링은 이미 있는 테스트로 충분하면 그 이름을 적습니다.
    자동으로 확인할 수 없는 것(보이는 모양, 들리는 소리)은 이유를 적고 "사람이 볼 것"에 넣습니다.
 
+5. 기능 테스트는 그 규칙이나 코드를 바꿀 때 확인합니다. 매번 따로 볼 필요는 없습니다(사용자 결정 12-03).
+   금방 끝나는 것(`TestBadPoorSequences`는 0.02초)은 로직 테스트에 두어 따로 신경 쓰지 않아도 함께 돌게 하고,
+   오래 걸리는 것은 [장시간 시험](#장시간-시험은-관련-변경이-있을-때만)처럼 관련 변경이 있을 때만 돌립니다.
+
 본보기는 `TestBadPoorSequences`([JudgementSequenceTests](../../Tests/Rhythm/Submodules/JudgementSequenceTests.cpp))입니다. BAD·POOR·복귀의 순서를
 노트 종류별 표로 두고, 값 전체를 처리 중·끝난 뒤·다음 노트 뒤에 보며, 되감기와 Retry 뒤에 같은 입력을 되풀이합니다.
 
@@ -81,6 +85,8 @@ Presentation 실행기에는 `-FmodRoot`를 전달하거나 `FMOD_ROOT`를 설�
    bin\x64\Release\PhantomCore.StressClient.exe --out build\stress\image --kind image2 --rate double --seconds 600
    bin\x64\Release\PhantomCore.StressClient.exe --out build\stress\mesh --kind meshtex2 --rate double --seconds 600
    ```
+
+   글자 그리기(엔진 `Text/`)가 바뀌었으면 글자 스트레스 네 가지도 돌립니다(엔진 `Docs/Testing.md`의 글자 스트레스).
 
    `--out` 폴더에 `loss.txt`가 생기면 device lost입니다. 데모를 갱신하지 않고 원인을 먼저 봅니다.
    다른 무거운 검사와 겹치지 않게 돌립니다.
