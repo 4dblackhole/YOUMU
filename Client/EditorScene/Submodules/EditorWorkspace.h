@@ -90,6 +90,9 @@ class EditorWorkspace final : public IEditorContext
     }
     [[nodiscard]] std::optional<EditError> PlaceNote(MusicalPosition position);
     [[nodiscard]] std::pair<double, double> TimelineRangeMilliseconds() const;
+    // Whether the song has a background sound to play and analyse.
+    [[nodiscard]] bool HasMusic() const;
+    [[nodiscard]] RhythmTime ChartEnd() const;
     std::optional<EditError> Seek(double milliseconds) override;
     double TimeMilliseconds() const noexcept override
     {

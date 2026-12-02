@@ -19,8 +19,13 @@ std::map<std::string, std::filesystem::path> TaikoEditorMode::AudioFiles(
     const auto music = ChartParser{}.ParseMusicFile(metadataPath);
     if (!music.Succeeded())
         throw std::runtime_error("Audio analysis: the selected YMM could not be parsed.");
-    std::map<std::string, std::filesystem::path> files{
-        {"Music", metadataPath.parent_path() / music.document.audioFile}};
+    std::map<std::string, std::filesystem::path> files;
+    // A song without a background sound is edited by its notes' sounds alone.
+    const auto audio = metadataPath.parent_path() / music.document.audioFile;
+    std::error_code error;
+    const bool named = !music.document.audioFile.empty();
+    if (named && std::filesystem::is_regular_file(audio, error))
+        files["Music"] = audio;
     for (const auto &[id, file] : std::array<std::pair<const char *, const wchar_t *>, 4>{
              {{DonHit, L"don.wav"},
               {KatHit, L"kat.wav"},
