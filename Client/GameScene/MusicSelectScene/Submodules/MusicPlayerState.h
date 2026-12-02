@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 // Transport of the one song the title player and the game song select share.
 // It holds no audio: the preview controller mirrors it onto an engine voice and
@@ -47,6 +48,10 @@ class MusicPlayerState final
 
 // The visible position after stepping through a playlist of count songs; the ends wrap around.
 [[nodiscard]] std::optional<std::size_t> StepPlaylist(std::size_t count, std::size_t current, int delta) noexcept;
+
+// The same step over the songs that have a sound (one flag per visible song); empty when none has one.
+[[nodiscard]] std::optional<std::size_t> StepAudiblePlaylist(const std::vector<bool> &audible, std::size_t current,
+                                                             int delta);
 
 // m:ss for the player's elapsed time and length; minutes keep counting past an hour.
 [[nodiscard]] std::wstring FormatPlayerTime(std::uint64_t microseconds);

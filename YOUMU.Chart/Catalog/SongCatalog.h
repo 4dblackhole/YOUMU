@@ -27,6 +27,9 @@ struct SongCatalogPattern
     std::optional<std::pair<double, double>> bpmRange;
     // Seconds from the first note to the last note entry (a long note's end included); empty without notes.
     std::optional<double> chartLengthSeconds;
+    // The song's length as this chart has it: seconds from timer 0 to the last note entry (a long note's end
+    // included), never negative. Empty without notes.
+    std::optional<double> chartEndSeconds;
     // Client-calculated value. Empty until calculation; not stored in YMP or the disk index.
     std::optional<double> calculatedDifficulty;
     // SHA-256 of the pattern file (ChartHash.h); empty when the file could not be read.
@@ -36,6 +39,7 @@ struct SongCatalogPattern
 struct SongCatalogEntry
 {
     std::filesystem::path metadataPath;
+    // The background sound; empty when the YMM names none or its file is not there. The song is playable either way.
     std::filesystem::path audioPath;
     MusicDocument music;
     std::vector<SongCatalogPattern> patterns;
@@ -107,6 +111,7 @@ public:
         std::optional<std::size_t> noteCount;
         std::optional<std::pair<double, double>> bpmRange;
         std::optional<double> chartLengthSeconds;
+        std::optional<double> chartEndSeconds;
         // Pattern files only: ChartFileHash of the bytes that were parsed; empty when they could not be hashed.
         // The disk index keeps an empty one as empty text.
         std::optional<std::string> contentHash;

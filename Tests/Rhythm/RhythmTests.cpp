@@ -156,6 +156,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestSongCatalogIsolatesInvalidFiles", TestSongCatalogIsolatesInvalidFiles},
         {"TestSongLayout", TestSongLayout},
         {"TestSongCatalogIndex", TestSongCatalogIndex},
+        {"TestSongCatalogWithoutAudio", TestSongCatalogWithoutAudio},
         {"TestSongCatalogChartLength", TestSongCatalogChartLength},
         {"TestChartLoadCancellation", TestChartLoadCancellation},
         {"TestChartLoadJobLifetime", TestChartLoadJobLifetime},
