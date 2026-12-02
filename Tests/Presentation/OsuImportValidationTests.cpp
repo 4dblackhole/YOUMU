@@ -1,4 +1,4 @@
-﻿#include "GameScene/MusicSelectScene/Submodules/OsuImportValidation.h"
+#include "GameScene/MusicSelectScene/Submodules/OsuImportValidation.h"
 #include "GameScene/MusicSelectScene/Submodules/OsuSongPlacement.h"
 #include "Catalog/ChartHash.h"
 #include "Catalog/SongCatalog.h"
