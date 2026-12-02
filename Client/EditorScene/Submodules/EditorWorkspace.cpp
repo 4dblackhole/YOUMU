@@ -178,7 +178,7 @@ std::optional<EditError> EditorWorkspace::SetRealtimeZoom(const double factor)
 bool EditorWorkspace::HasSystemBreakAtCursor() const
 {
     const auto measure = MeasureNearTime(Document().Timeline(), timeMs_);
-    return std::ranges::binary_search(Document().Pattern().systemBreakMeasures, measure);
+    return std::ranges::binary_search(Document().Header().SystemBreakMeasures(), measure);
 }
 std::optional<EditError> EditorWorkspace::ToggleSystemBreak()
 {
