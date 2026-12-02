@@ -1,4 +1,4 @@
-#include "GameScene/MusicSelectScene/Submodules/OsuImportValidation.h"
+﻿#include "GameScene/MusicSelectScene/Submodules/OsuImportValidation.h"
 #include "GameScene/MusicSelectScene/Submodules/OsuSongPlacement.h"
 #include "Catalog/ChartHash.h"
 #include "Catalog/SongCatalog.h"
@@ -488,8 +488,8 @@ namespace
             fs::rename(folder, songs / name);
             folder = songs / name;
             const auto catalog = SongCatalog{}.Load(songs);
-            Check(catalog.Succeeded() && catalog.diagnostics.empty() && catalog.songs.size() == 1 && catalog.PatternCount() == charts,
-                  "A song folder of any name loads with every chart and no diagnostic.");
+            Check(catalog.Succeeded() && catalog.diagnostics.empty(), "A song folder of any name loads with no diagnostic.");
+            Check(catalog.songs.size() == 1 && catalog.PatternCount() == charts, "A song folder of any name loads with every chart.");
             ChartParser parser;
             for (const auto &entry : catalog.songs.front().patterns)
             {
