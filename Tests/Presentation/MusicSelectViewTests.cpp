@@ -588,8 +588,8 @@ namespace
         importer.StartPlacement({0});
         const auto first = await([&] { return importer.PollPlacement(); });
         Check(first.success && first.changed, first.message.c_str());
-        // The song folder is named after the audio's SHA-256; the files inside after the Title.
-        const auto song = root / ChartBytesHash("audio fixture");
+        // The song folder is named by four characters of the Title and the audio's SHA-256; the files after the Title.
+        const auto song = root / ("Song" + ChartBytesHash("audio fixture"));
         Check(fs::exists(song / "Music/Song.ymm") && fs::exists(song / "Music/Song.mp3") &&
                   fs::exists(song / "Chart/Author - Oni/Song [Oni].ymp"),
               "The Client names and places the music, the chart pair and the background.");
