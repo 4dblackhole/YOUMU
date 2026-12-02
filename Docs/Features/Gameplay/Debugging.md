@@ -26,7 +26,7 @@ Raw Input 순서에 따라 Space 이전에는 원래 시각, 이후에는 정지
 엔젤드림 핸드셰이크 음원을 참조합니다. Roll, BigRoll, TickRoll, BigTickRoll,
 Balloon, DengDeng, Don Buzz, Kat Buzz의 시작점을 2박 간격으로 배치했습니다.
 사용자 추가 곡·YMM·YMP·YME는 Git 제외 대상이므로 이 테스트 파일은 작업 PC에만 남습니다.
-예외로 `Client/Assets/Songs/Takahashi yoko - Angel Dream Handshaking`의 기본 AngelDream 음원·YMM·YMP/YME 5쌍은 Git에서 추적합니다. 파일이
+예외로 `Client/Assets/Songs/Takahashi yoko - Angel Dream Handshaking`의 기본 AngelDream YMM·YMP/YME 5쌍은 Git에서 추적합니다(음원은 배포하지 않음). 파일이
 없는 clean clone에서는 디버그 실행이 같은 배열의 내장 패턴을 사용합니다.
 
 ```powershell
