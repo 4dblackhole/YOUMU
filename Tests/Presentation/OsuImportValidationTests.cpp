@@ -2,6 +2,7 @@
 #include "GameScene/MusicSelectScene/Submodules/OsuSongPlacement.h"
 #include "Catalog/ChartHash.h"
 #include "Catalog/SongCatalog.h"
+#include "Catalog/SongLayout.h"
 #include "Editing/ChartEditor.h"
 #include "Parsing/ChartParser.h"
 #include "ScopedTestFolder.h"
@@ -195,14 +196,15 @@ namespace
             Check(!entry.path().filename().native().starts_with(L".osu-import-"),
                   "A placement must remove its private staging folder.");
     }
-    // The folder the import gives new audio with these bytes: its SHA-256.
-    fs::path HashFolder(const fs::path &songs, const std::string_view audio)
-    {
-        return songs / ChartBytesHash(audio);
-    }
     fs::path FromUtf8(const std::string_view text)
     {
         return fs::path(std::u8string(reinterpret_cast<const char8_t *>(text.data()), text.size()));
+    }
+    // The folder the import gives new audio with these bytes: the first four characters of the Title (given here
+    // already cut) and the SHA-256 of the bytes.
+    fs::path NewFolder(const fs::path &songs, const std::string_view titleStart, const std::string_view audio)
+    {
+        return songs / FromUtf8(std::string(titleStart) + ChartBytesHash(audio));
     }
     std::size_t Patterns(const fs::path &songs)
     {
@@ -228,10 +230,10 @@ namespace
               "Planning a placement reports a new song and writes nothing.");
         Check(!fs::exists(songs), "Planning a placement reports a new song and writes nothing.");
         const auto first = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
-        const auto song = HashFolder(songs, "audio fixture"), music = song / "Music";
+        const auto song = NewFolder(songs, "Test", "audio fixture"), music = song / "Music";
         const auto set = song / "Chart" / "Test author - Oni";
-        Check(first.songFolder == song && song.filename().native().size() == 64,
-              "A new song folder is named after its audio: the SHA-256 of the bytes, all 64 digits.");
+        Check(first.songFolder == song && song.filename().native().size() == 4 + 64,
+              "A new song folder is named by four characters of the Title and all 64 digits of its audio's SHA-256.");
         Check(first.musicFile == music / "Test.ymm" && fs::exists(first.musicFile) &&
                   Read(music / "Test.mp3") == "audio fixture",
               "New audio and its YMM are named by the romanized Title, independently of the first notation.");
@@ -275,7 +277,7 @@ namespace
         const auto otherPlan = Placed(PlanOsuPlacement(songs, source.Convert()));
         Check(otherPlan.newSong, "Other audio under the same Artist - Title is a new song.");
         const auto other = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
-        const auto otherSong = HashFolder(songs, "audi0 fixture");
+        const auto otherSong = NewFolder(songs, "Test", "audi0 fixture");
         Check(other.songFolder == otherSong && other.musicFile == otherSong / "Music" / "Test.ymm" &&
                   Read(otherSong / "Music" / "Test.mp3") == "audi0 fixture",
               "Other audio with the same Artist - Title gets the folder named after its own hash.");
@@ -304,7 +306,7 @@ namespace
         Write(source.folder / "audio/song.mp3", "legacy recording");
         source.version = "Legacy";
         const auto joined = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
-        Check(!joined.newSong && joined.songFolder == legacy && !fs::exists(HashFolder(songs, "legacy recording")),
+        Check(!joined.newSong && joined.songFolder == legacy && !fs::exists(NewFolder(songs, "Test", "legacy recording")),
               "Audio already in a song folder from before joins that folder, whatever its name.");
         Check(joined.patternFile == legacy / "Chart" / "Test author - Legacy" / "Test [Legacy].ymp",
               "Audio already in a song folder from before joins that folder, whatever its name.");
@@ -312,7 +314,7 @@ namespace
 
         // Other audio planted by hand under a hash name is reported and never replaced.
         Write(source.folder / "audio/song.mp3", "planted recording");
-        const auto planted = HashFolder(songs, "planted recording");
+        const auto planted = NewFolder(songs, "Test", "planted recording");
         fs::create_directories(planted);
         fs::copy(music, planted / "Music");
         source.version = "Planted";
@@ -392,7 +394,7 @@ namespace
             source.title += ". ";
         source.title += "end";
         const auto longTitle = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
-        Check(longTitle.songFolder == HashFolder(songs, "long title audio") &&
+        Check(longTitle.songFolder == NewFolder(songs, "x. .", "long title audio") &&
                   longTitle.musicFile.filename() == "x....ymm" && longTitle.audioName == "x....mp3",
               "A long Title is shortened with three dots in the YMM and audio names; the folder never is.");
         Check(longTitle.patternFile.filename() == "x... [Oni].ymp" &&
@@ -420,6 +422,9 @@ namespace
                       WholeSurrogates(placed.patternFile.filename().native()),
                   "Shortening never splits a surrogate pair.");
             Check(WithinWindowsLimits(placed), "Shortening counts UTF-16 units.");
+            const auto folderStart = placed.songFolder.filename().native().size() - 64;
+            Check(WholeSurrogates(placed.songFolder.filename().native()) && folderStart == (title.front() == 'a' ? 7 : 8),
+                  "The folder name counts a surrogate pair as one character and never splits it.");
         }
 
         // A long version: when even a one-character Title does not leave room, the version gives way inside the
@@ -427,7 +432,7 @@ namespace
         Write(source.folder / "audio/song.mp3", "version audio");
         source.title = "Test";
         // Chart set folder 243 characters: the chart path leaves 11 for the stem, "Test [V...]".
-        const auto setRoom = 226 - HashFolder(songs, "version audio").native().size();
+        const auto setRoom = 226 - NewFolder(songs, "Test", "version audio").native().size();
         source.version = std::string(setRoom - 4, 'V');
         const auto longVersion = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
         const auto stem = longVersion.patternFile.stem().native();
@@ -440,27 +445,73 @@ namespace
         // 247 characters is created; one more fails that difficulty with a clear message and writes nothing.
         Write(source.folder / "audio/song.mp3", "root audio");
         source.title = "Long title words";
-        const auto deepSongs = base / std::wstring(150 - base.native().size() - 1, L'r');
+        const auto deepSongs = base / std::wstring(146 - base.native().size() - 1, L'r');
         const auto deep = Placed(PlaceConvertedOsuChart(deepSongs, source.Convert()));
-        Check(deep.songFolder == HashFolder(deepSongs, "root audio") && WithinWindowsLimits(deep),
+        Check(deep.songFolder == NewFolder(deepSongs, "Long", "root audio") && WithinWindowsLimits(deep),
               "A long Songs root shortens the chart names and keeps the hash folder.");
         Check(deep.musicFile.filename() == "Long title words.ymm" &&
                   deep.patternFile.filename() == "Long t... [Oni].ymp",
               "A long Songs root shortens the chart names and keeps the hash folder.");
         source.title = "T";
-        const auto edgeSongs = base / std::wstring(158 - base.native().size() - 1, L's');
+        const auto edgeSongs = base / std::wstring(157 - base.native().size() - 1, L's');
         const auto edge = Placed(PlaceConvertedOsuChart(edgeSongs, source.Convert()));
         const auto edgeSet = edge.patternFile.parent_path();
         Check(edgeSet.native().size() == 247 && fs::is_directory(edgeSet),
               "A chart set folder of 247 characters is created.");
         Check(edge.patternFile.native().size() == 259 && fs::exists(edge.patternFile),
               "A chart path of 259 characters is created.");
-        const auto overSongs = base / std::wstring(159 - base.native().size() - 1, L't');
+        const auto overSongs = base / std::wstring(158 - base.native().size() - 1, L't');
         const auto overProblem = PlanProblem(PlanOsuPlacement(overSongs, source.Convert()));
         Check(overProblem.find("Windows allows 247 for a folder") != std::string::npos,
               "A chart set folder of 248 characters is a clear problem of the plan.");
         Fails([&] { return PlaceConvertedOsuChart(overSongs, source.Convert()); });
-        Check(!fs::exists(HashFolder(overSongs, "root audio")), "A refused chart writes nothing.");
+        Check(!fs::exists(NewFolder(overSongs, "T", "root audio")), "A refused chart writes nothing.");
+        NoStagingLeft(base);
+    }
+
+    // Nothing reads a song folder's name: whatever it is called, the YMM, YMP, YME, audio and background inside are
+    // found, and an import of the same audio joins it without copying the audio again.
+    void TestAnyFolderName(const fs::path &root)
+    {
+        const auto base = root / "any name", songs = base / "Songs";
+        Source source{base / "osu", base / "converted"};
+        Write(source.folder / "audio/song.mp3", "any name audio");
+        Write(source.folder / "nested/bg.png", "image");
+        source.version = "Chart 0";
+        auto folder = Placed(PlaceConvertedOsuChart(songs, source.Convert())).songFolder;
+        const auto hash = ChartBytesHash("any name audio");
+        std::size_t charts = 1;
+        // The bare hash is the rule before 2026-12-03; the others follow no rule at all.
+        for (const auto &name : {FromUtf8(hash), FromUtf8("Else" + hash), FromUtf8("Test" + hash.substr(0, 10)), fs::path(L"아무 이름 (2)"),
+                                 fs::path("x"), fs::path("Artist - Title [1.0]")})
+        {
+            fs::rename(folder, songs / name);
+            folder = songs / name;
+            const auto catalog = SongCatalog{}.Load(songs);
+            Check(catalog.Succeeded() && catalog.diagnostics.empty() && catalog.songs.size() == 1 && catalog.PatternCount() == charts,
+                  "A song folder of any name loads with every chart and no diagnostic.");
+            ChartParser parser;
+            for (const auto &entry : catalog.songs.front().patterns)
+            {
+                const auto pattern = parser.ParsePatternFile(entry.patternPath);
+                Check(pattern.Succeeded() && parser.ParseEffectFile(entry.patternPath.parent_path() / pattern.document.effectFile).Succeeded(),
+                      "The YMP and YME of a song folder of any name are read.");
+                const auto background = SongLayout::BackgroundPathOfPattern(entry.patternPath, pattern.document.backgroundFile);
+                const auto metadata = SongLayout::FindMusicMetadataOfPattern(entry.patternPath);
+                Check(fs::is_regular_file(background) && metadata.status == SongLayout::MetadataStatus::Found,
+                      "The background and the YMM of a song folder of any name are found.");
+                const auto music = parser.ParseMusicFile(metadata.path);
+                Check(music.Succeeded() && Read(metadata.path.parent_path() / music.document.audioFile) == "any name audio",
+                      "The YMM of a song folder of any name names its audio.");
+            }
+            source.version = "Chart " + std::to_string(charts);
+            const auto joined = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
+            const auto audioFiles = std::distance(fs::directory_iterator(folder / "Music"), {});
+            Check(!joined.newSong && joined.songFolder == folder && audioFiles == 2,
+                  "The same audio joins a song folder of any name; no audio is copied.");
+            ++charts;
+        }
+        Check(std::distance(fs::directory_iterator(songs), {}) == 1, "Joining never makes a second song folder.");
         NoStagingLeft(base);
     }
 
@@ -476,7 +527,7 @@ namespace
         source.titleUnicode.clear();
         source.version = "CON";
         const auto named = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
-        Check(named.songFolder == HashFolder(songs, "first recording") &&
+        Check(named.songFolder == NewFolder(songs, "Song", "first recording") &&
                   named.musicFile.filename() == "Song_Name.ymm" &&
                   named.patternFile.parent_path().filename() == "Test author - CON",
               "Source metadata must produce valid music, chart set and file names; no background means no BG folder.");
@@ -493,11 +544,15 @@ namespace
         const auto unicode = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
         Check(unicode.musicFile.filename() == fs::path(L"곡.ymm") && Patterns(songs) == 2,
               "A song without a Roman notation is named by its first notation.");
+        Check(unicode.songFolder == NewFolder(songs, "곡", "second recording"),
+              "A Title shorter than four characters gives the folder name all it has.");
         // The romanized lines name the files when they are filled in.
         Write(source.folder / "audio/song.mp3", "romanized recording");
         source.romanizedTitle = "Kyoku";
         source.romanizedArtist = "Artist R";
         const auto romanized = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
+        Check(romanized.songFolder == NewFolder(songs, "Kyok", "romanized recording"),
+              "The folder name starts with the romanized Title, not the first notation.");
         const auto romanizedMusic = ChartParser{}.ParseMusicFile(romanized.musicFile);
         Check(romanized.musicFile.filename() == "Kyoku.ymm" && romanized.patternFile.filename() == "Kyoku [Oni].ymp" &&
                   romanizedMusic.Succeeded(),
@@ -515,7 +570,7 @@ namespace
         const auto longPlan = PlanProblem(PlanOsuPlacement(songs, source.Convert()));
         Check(longPlan.find("Windows allows") != std::string::npos, "A too long path is a problem of the plan.");
         Fails([&] { return PlaceConvertedOsuChart(songs, source.Convert()); });
-        Check(!fs::exists(HashFolder(songs, "long recording")) && Patterns(songs) == 2,
+        Check(!fs::exists(NewFolder(songs, "곡", "long recording")) && Patterns(songs) == 2,
               "A too long path publishes nothing.");
         source.version = "Oni";
 
@@ -525,16 +580,16 @@ namespace
         source.title = "Song";
         Write(songs / ".osu-import.lock", "user file");
         Fails([&] { return PlaceConvertedOsuChart(songs, source.Convert()); });
-        Check(Read(songs / ".osu-import.lock") == "user file" && !fs::exists(HashFolder(songs, "third recording")),
+        Check(Read(songs / ".osu-import.lock") == "user file" && !fs::exists(NewFolder(songs, "Song", "third recording")),
               "An occupied lock path refuses the import and preserves the file.");
         fs::remove(songs / ".osu-import.lock");
 
         // A chart set folder that already holds a user's file is never adopted, and the new
         // song's music is not published either.
-        const auto occupied = HashFolder(songs, "third recording") / "Chart" / "Test author - Oni";
+        const auto occupied = NewFolder(songs, "Song", "third recording") / "Chart" / "Test author - Oni";
         Write(occupied / "user.txt", "preserve");
         Fails([&] { return PlaceConvertedOsuChart(songs, source.Convert()); });
-        Check(Read(occupied / "user.txt") == "preserve" && !fs::exists(HashFolder(songs, "third recording") / "Music"),
+        Check(Read(occupied / "user.txt") == "preserve" && !fs::exists(NewFolder(songs, "Song", "third recording") / "Music"),
               "A refused chart set must preserve user files and never publish its new music.");
 
         // "Chart" exists as a file, so the chart pair cannot be published after the music was:
@@ -543,7 +598,7 @@ namespace
         Write(source.folder / "bg.png", "image");
         source.background = "bg.png";
         source.artist = "Rollback";
-        const auto blocked = HashFolder(songs, "fourth recording");
+        const auto blocked = NewFolder(songs, "Song", "fourth recording");
         Write(blocked / "Chart", "not a folder");
         Fails([&] { return PlaceConvertedOsuChart(songs, source.Convert()); });
         std::size_t entries{};
@@ -573,6 +628,7 @@ int wmain(int count, wchar_t *arguments[])
         TestValidation(root);
         TestPlacement(root);
         TestShortenedNames(root);
+        TestAnyFolderName(root);
         TestNamesLockAndRollback(root);
         std::cout << "Osu import: converter result validation, song folder placement, audio/background reuse, "
                      "name rules, lock and rollback passed.\n";
