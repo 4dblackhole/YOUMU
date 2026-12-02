@@ -365,6 +365,88 @@ namespace
         audio.Update();
     }
 
+    // Without a background sound the same clock plays the notes' sounds and ends where the chart does.
+    void TestPlaybackWithoutMusic()
+    {
+        dspClock = 0;
+        snapshotOffset = 0;
+        probes.clear();
+        loads = 0;
+        AudioSystem audio;
+        std::string error;
+        Check(audio.Initialize({}, CreateClockBackend, CreateClip, error), "Silent-song probe initialization failed.");
+        EditorPlayback playback;
+        playback.Initialize(audio);
+        const std::map<std::string, std::filesystem::path> files{{"Don", "don"}};
+        const std::vector<AudioMarker> cues{{0, "Don"}, {.01, "Don"}, {.5, "Don"}};
+        const Time chartEnd{1'000'000};
+        const auto update = [&] { playback.Update(files, 1, cues, 1, chartEnd); };
+        Accept(playback.Seek(Time{-100'000}));
+        Accept(playback.Toggle());
+        update(); // Anchored at 960.
+        Check(playback.Active() && loads == 1 && !playback.MusicDuration(),
+              "Playback starts without a music file and loads the hit sound alone.");
+        dspClock = 5280; // 90 ms played: the zero-time hit is queued for 5760.
+        update();
+        Check(playback.Position() == Time{-10'000} && probes.size() == 1 &&
+                  probes.back()->settings.startDspClock == 5760,
+              "Hit sounds keep their chart times without music.");
+        Accept(playback.SetRate(2));
+        update();
+        Check(playback.Position() == Time{-10'000} && probes.back()->settings.startDspClock == 5520,
+              "A rate change retimes the hits of a song without music.");
+        dspClock = 5280 + 2880; // 60 ms at double speed.
+        update();
+        Check(playback.Position() == Time{110'000}, "The cursor advances at the rate without music.");
+        playback.Pause();
+        const auto paused = playback.Position();
+        dspClock += 48000;
+        update();
+        Check(!playback.Active() && playback.Position() == paused, "A pause keeps the position.");
+        Accept(playback.SetRate(1));
+        Accept(playback.Toggle());
+        update();
+        const auto resumed = dspClock + 960;
+        dspClock = resumed + 18000; // 375 ms on: 485 ms, just before the half-second hit.
+        update();
+        Check(playback.Position() == Time{485'000} && probes.back()->settings.startDspClock == resumed + 18720,
+              "Resuming continues the hit sounds from the kept position.");
+        dspClock = resumed + 48000;
+        update();
+        Check(!playback.Active() && playback.Position() == chartEnd && playback.Error().empty(),
+              "Playback without music stops at the chart's end.");
+
+        // At or past the end there is nothing to play: the cursor stays where the user put it.
+        for (const Time past : {chartEnd, chartEnd + Time{8'000'000}})
+        {
+            Accept(playback.Seek(past));
+            Accept(playback.Toggle());
+            update();
+            Check(!playback.Active() && playback.Position() == past && playback.Error().empty(),
+                  "Space past the end keeps the cursor and starts nothing.");
+        }
+        Accept(playback.Seek(Time{400'000}));
+        Accept(playback.Toggle());
+        update();
+        Check(playback.Active(), "After a Space past the end, playing from inside works again.");
+
+        // The same transport takes a music file that appears later, and loses one that goes away.
+        playback.Pause();
+        const std::map<std::string, std::filesystem::path> withMusic{{"Music", "music"}, {"Don", "don"}};
+        Accept(playback.Seek(Time{}));
+        Accept(playback.Toggle());
+        playback.Update(withMusic, 2, cues, 1, chartEnd);
+        Check(playback.Active() && playback.MusicDuration() == Time{2'000'000},
+              "A background sound added later plays and sets its own length.");
+        playback.Pause();
+        Accept(playback.Toggle());
+        playback.Update(files, 3, cues, 1, chartEnd);
+        Check(playback.Active() && !playback.MusicDuration() && playback.Error().empty(),
+              "A background sound removed later leaves the hit sounds playing.");
+        playback.Shutdown();
+        audio.Update();
+    }
+
     // The anchor and the cursor share the clock snapshot; whether a queued hit
     // was mixed is read from the raw clock, which the snapshot can trail or lead.
     void TestSnapshotAndMixerClocks()
@@ -437,6 +519,7 @@ void TestEditorPlayback()
     TestPlayerVolumes();
     TestRateChangeAcrossCueDeadline();
     TestSnapshotAndMixerClocks();
+    TestPlaybackWithoutMusic();
     dspClock = 0;
     probes.clear();
     loads = 0;

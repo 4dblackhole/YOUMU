@@ -464,6 +464,7 @@ namespace
     std::unique_ptr<IAudioClipBackend> CreateClip(IAudioBackend &, const std::filesystem::path &path,
                                                      AudioLoadMode load, std::string &)
     {
+        Check(!path.empty(), "A song without music must not open a file without a name.");
         const bool music = path.filename() == "probe-music.mp3";
         if (music)
             Check(load == AudioLoadMode::StreamAsyncAccurate,
@@ -1120,6 +1121,7 @@ namespace
                 CheckDebugTimeline(ctx);
                 CheckRestartHold(ctx);
                 CheckLocalOffsetKeys(ctx);
+                CheckPlayWithoutMusic(ctx);
                 CheckLoadingSettings();
                 CheckHeldStart(ctx);
                 CheckLoadingWait();
@@ -1528,6 +1530,89 @@ namespace
             holdFor(std::chrono::milliseconds{700});
             Check(controller.CurrentState() == PlayState::Loading, "Holding the chosen restart key must restart.");
             controller.Shutdown();
+        }
+
+        // A song without a background sound plays on the same clock: notes, pause, resume, retry and the end.
+        void CheckPlayWithoutMusic(const UpdateContext &ctx)
+        {
+            const auto start = [&](const RhythmTime time) {
+                auto pattern = Pattern();
+                pattern.notes.clear();
+                pattern.notes.push_back({.position = {0, {}}, .keyType = 1});
+                pattern.notes.push_back({.position = {1, {}}, .keyType = 1});
+                auto loaded = TaikoMode{}.CreateSession(pattern);
+                Check(loaded.Succeeded(), "The song without music must load.");
+                const GameplayLaunchRequest request{"probe.ymp", {}, {}, "Taiko"};
+                Check(request.IsValid(), "A song without music can be launched.");
+                auto controller = std::make_unique<GameplaySessionController>(request, playback_, skins_, workers_, false,
+                                                                              std::move(loaded.session));
+                controller->InitializeSession();
+                controller->Start(*services_, time);
+                WaitForGameplay(*controller, ctx);
+                return controller;
+            };
+            const auto musicBefore = musicStarts.size();
+            const RhythmTime preRoll{-30'000};
+            const auto controller = start(preRoll);
+            InputState input;
+            const auto press = [&](const std::uint16_t key) {
+                InputStateTestAccess::Begin(input);
+                InputStateTestAccess::Press(input, key, ctx.audio.CaptureClockSnapshot().performanceCounterTicks);
+                controller->Update({0.0, ctx.totalSeconds, ctx.updateIndex, input, ctx.audio, {}});
+            };
+            const auto running = controller->Time();
+            const auto wallStart = std::chrono::steady_clock::now();
+            std::this_thread::sleep_for(std::chrono::milliseconds{20});
+            const auto samples = sampleStarts;
+            press('C');
+            const auto wall = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - wallStart);
+            const auto progress = static_cast<double>((controller->Time() - running).count());
+            // The first captured clock can be one update older than the wall clock's start.
+            constexpr double ClockSlackMicroseconds = 100'000;
+            Check(progress > 0 && progress <= wall.count() + ClockSlackMicroseconds,
+                  "Without music the chart clock runs in real time.");
+            Check(controller->Session().FinalizedNoteCount() == 1 && sampleStarts > samples,
+                  "Without music a hit is judged and its sound is played.");
+
+            controller->OpenPauseMenu(ctx);
+            const auto paused = controller->Time();
+            std::this_thread::sleep_for(std::chrono::milliseconds{20});
+            InputStateTestAccess::Begin(input);
+            controller->Update({0.0, ctx.totalSeconds, ctx.updateIndex, input, ctx.audio, {}});
+            Check(controller->Time() == paused && controller->PauseMenuOpen(), "Without music a pause freezes the clock.");
+            Check(controller->ResumeFromPause(ctx, RhythmDuration{500'000}) &&
+                      controller->Time() == paused - RhythmDuration{500'000},
+                  "Without music Resume moves the clock back by its lead-in.");
+            WaitForGameplay(*controller, ctx);
+            Check(controller->Session().FinalizedNoteCount() == 1, "Resume keeps the judged note.");
+
+            controller->OpenPauseMenu(ctx);
+            controller->RetryFromPause(ctx);
+            CompleteRetryFade(*controller, ctx);
+            WaitForGameplay(*controller, ctx);
+            Check(controller->Session().FinalizedNoteCount() == 0 && controller->ErrorMessage().empty(),
+                  "Without music Retry starts a clean attempt.");
+            controller->Shutdown();
+
+            // The play still ends three seconds after its last note (4/4 at 120 BPM: measure 1 is at 2 s).
+            constexpr RhythmTime AfterLastNote{2'500'000};
+            const auto ending = start(AfterLastNote);
+            const auto frame = [&](const double seconds) {
+                InputStateTestAccess::Begin(input);
+                ending->Update({seconds, ctx.totalSeconds, ctx.updateIndex, input, ctx.audio, {}});
+            };
+            frame(1.5);
+            frame(1.375);
+            Check(ending->CurrentState() == PlayState::Gameplay, "Just before three seconds the play still runs.");
+            frame(.125);
+            Check(ending->CurrentState() == PlayState::Ending && ending->ShouldShowResult(),
+                  "Without music the play ends with a result.");
+            const auto result = ending->TakeResult();
+            const auto *taiko = dynamic_cast<const TaikoPlayResult *>(result.get());
+            Check(taiko && taiko->summary.processedNotes == 2 && taiko->summary.unprocessedNotes == 0,
+                  "Every note of the song without music is in the result.");
+            ending->Shutdown();
+            Check(musicStarts.size() == musicBefore, "A song without music never starts a music voice.");
         }
 
         // +/- change the pattern's local offset by 5 ms (Alt 1 ms, Shift 20 ms) only before the first

@@ -172,6 +172,8 @@ namespace
             if (entry.bpmRange) { out.Number(entry.bpmRange->first); out.Number(entry.bpmRange->second); }
             out.Number(static_cast<std::uint8_t>(entry.chartLengthSeconds.has_value()));
             if (entry.chartLengthSeconds) out.Number(*entry.chartLengthSeconds);
+            out.Number(static_cast<std::uint8_t>(entry.chartEndSeconds.has_value()));
+            if (entry.chartEndSeconds) out.Number(*entry.chartEndSeconds);
             // The index stores a missing hash as empty text.
             out.Text(entry.contentHash ? std::string_view{*entry.contentHash} : std::string_view{});
             Write(out, entry.parsed->document);
@@ -202,6 +204,8 @@ namespace
             if (in.Number<std::uint8_t>()) bpmRange = {in.Number<double>(), in.Number<double>()};
             std::optional<double> chartLength;
             if (in.Number<std::uint8_t>()) chartLength = in.Number<double>();
+            std::optional<double> chartEnd;
+            if (in.Number<std::uint8_t>()) chartEnd = in.Number<double>();
             auto hashText = in.Text();
             std::optional<std::string> contentHash;
             if (!hashText.empty())
@@ -225,7 +229,7 @@ namespace
                 parsed->diagnostics.push_back(std::move(d));
             }
             if (!cache.emplace(path, typename Cache::mapped_type{modified, size, std::move(parsed),
-                noteCount, bpmRange, chartLength, std::move(contentHash)}).second)
+                noteCount, bpmRange, chartLength, chartEnd, std::move(contentHash)}).second)
                 throw std::runtime_error("Duplicate catalog cache record.");
         }
     }

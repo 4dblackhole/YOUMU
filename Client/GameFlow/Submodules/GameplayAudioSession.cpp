@@ -70,7 +70,7 @@ void GameplayAudioSession::Register(AudioSystem &audio, const PlaySession &sessi
                 && hitSoundError.empty()) hitSoundError = error;
     }
     std::string musicError;
-    if (request.IsValid())
+    if (!request.musicPath.empty())
         musicRegistered_ = router_.RegisterSound("Music.Track", request.musicPath, AudioLoadMode::StreamAsyncAccurate,
                                                  musicError);
 

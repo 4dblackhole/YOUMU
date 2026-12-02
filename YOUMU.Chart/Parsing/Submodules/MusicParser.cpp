@@ -55,10 +55,5 @@ ParseResult<MusicDocument> ChartParser::ParseMusic(const std::string_view utf8,
             AddDiagnostic(result.diagnostics, sourcePath, lineNumber,
                           "Unknown music field: " + std::string(key), DiagnosticSeverity::Warning);
     }
-    if (result.document.audioFile.empty())
-    {
-        AddDiagnostic(result.diagnostics, sourcePath, 1,
-                      "Music metadata is missing the audio File field.");
-    }
     return result;
 }

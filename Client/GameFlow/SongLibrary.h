@@ -6,6 +6,7 @@
 #include "GameScene/MusicSelectScene/Submodules/SongSelectionState.h"
 #include <filesystem>
 #include <random>
+#include <vector>
 
 // The song list, its selection (search, filter, sort, folder, song and pattern) and the song
 // being heard. The game owns one that the title player and the game song select share, so a
@@ -65,6 +66,8 @@ class SongLibrary final
     [[nodiscard]] const std::filesystem::path &CatalogRoot() const noexcept { return catalogRoot_; }
 
   private:
+    // Which songs of the visible list have a background sound to play.
+    [[nodiscard]] std::vector<bool> AudibleSongs() const;
     const OptionSettings &options_; // Only read: the Songs folder (see the constructor).
     SongSelectionState selection_;
     SongPreviewController player_;
