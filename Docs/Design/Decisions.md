@@ -175,7 +175,7 @@
 RPG 참조 위치는 Client 루트 기준 형제 경로 `../RPG/RPG/GameScene/PlayScene.cpp`입니다.
 NoteUpdateTaikoMode는 키 검사 전에 MoveTargetNote(..., Good)를 호출합니다.
 YOUMU의 적용 코드는 [Lane](../../YOUMU.Rhythm/Lane/Lane.cpp)의 ResolveFocus/GoodFocusIndex이며,
-적용 근거 커밋은 [6786b9c](https://github.com/4dblackhole/YOUMU/commit/6786b9c416389a03c3bc5785fe12034a755b99f4)입니다.
+적용 근거 커밋은 [0700d75](https://github.com/4dblackhole/YOUMU/commit/0700d75bfb2bf860634cdff1b84d74199dfce63c)입니다.
 
 - 시간순 첫 미처리 노트에 우선권을 줍니다. 현재 타이밍 노트가 LATE BAD이고 뒤에 GOOD 이상
   후보가 있으면 **입력 없이도** 그 첫 후보로 이동하고 건너뛴 미처리 노트를 MISS로 확정합니다.
