@@ -313,6 +313,7 @@ for (auto &source : pattern_.notes)
     timeIndex_.emplace(TimeKey{note.timing, id}, key);
     auto entry = noteTree_.emplace(key, std::move(note)).first;
     noteSpeedIndex_.emplace(entry->second.scrollMultiplier, id);
+    tailCount_ += entry->second.note.actionType == LongNoteTailAction;
     if (entry->second.note.actionType == 1 || entry->second.note.actionType == 2)
         longEndpoints_.emplace(key, id);
 }
@@ -799,6 +800,7 @@ if (note != noteTree_.end())
 {
     timeIndex_.erase({note->second.timing, id});
     noteSpeedIndex_.erase({note->second.scrollMultiplier, id});
+    tailCount_ -= note->second.note.actionType == LongNoteTailAction;
     noteTree_.erase(note);
 }
 longEndpoints_.erase(key->second);
@@ -814,9 +816,14 @@ decltype(timeIndex_) times;
 decltype(noteSpeedIndex_) speeds;
 decltype(longEndpoints_) endpoints;
 bool affectsPairs = false;
+EditorNotePatch patch{revision_ + 1, {}, {changed.begin(), changed.end()}};
 for (auto id : removed)
     if (const auto old = noteKeys_.find(id); old != noteKeys_.end())
-        affectsPairs |= noteTree_.at(old->second).note.actionType != 0;
+    {
+        patch.removed.push_back(noteTree_.at(old->second));
+        affectsPairs |= patch.removed.back().note.actionType != 0;
+    }
+std::size_t addedTails = 0;
 for (const auto &note : changed)
 {
     const auto id = note.note.sourceOrder;
@@ -825,6 +832,7 @@ for (const auto &note : changed)
     keys.emplace(id, key);
     times.emplace(TimeKey{note.timing, id}, key);
     speeds.emplace(note.scrollMultiplier, id);
+    addedTails += note.note.actionType == LongNoteTailAction;
     if (note.note.actionType != 0)
     {
         endpoints.emplace(key, id);
@@ -843,6 +851,8 @@ noteSpeedIndex_.merge(speeds);
 longEndpoints_.merge(endpoints);
 if (affectsPairs)
     longPartners_.swap(pairs);
+tailCount_ += addedTails;
+lastNotePatch_ = std::move(patch);
 InvalidateNoteSnapshots();
 }
 

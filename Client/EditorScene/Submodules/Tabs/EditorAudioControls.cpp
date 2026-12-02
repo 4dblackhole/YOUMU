@@ -30,13 +30,13 @@ void EditorAudioTab::DrawAudioTools()
     });
 
     const float right = frame_.width - 24;
-    const auto offset = state_.Document().Pattern().patternOffsetMilliseconds;
+    const auto offset = state_.Document().Header().PatternOffsetMilliseconds();
     const float plusX = right - 40, valueX = plusX - 6 - 92, minusX = valueX - 6 - 40;
     Label({minusX - 60, middle - 10, 54, 20}, std::wstring(texts_.Get("Editor.offset")),
           {13, theme::InkSoft, TextAlignment::Trailing, 700});
     const auto offsetStep = [this, &step](float x, std::string_view key, double delta) {
         step(x, std::wstring(texts_.Get(key)), [delta](const EditorActionContext &context) {
-            context.state.ReportRefusal(context.state.SetPatternOffset(context.state.Document().Pattern().patternOffsetMilliseconds + delta));
+            context.state.ReportRefusal(context.state.SetPatternOffset(context.state.Document().Header().PatternOffsetMilliseconds() + delta));
         });
     };
     offsetStep(minusX, "Editor.offsetDecrease", -1);
