@@ -308,7 +308,8 @@ YOUMU의 적용 코드는 [Lane](../../YOUMU.Rhythm/Lane/Lane.cpp)의 ResolveFoc
 - 이 규칙이 바뀌기 전에 저장한 기록의 정확도·콤보·HP는 예전 규칙의 값입니다. 기록을 다시 계산하지 않습니다.
 
 상세: [Rules](../Features/Gameplay/Rules.md#bad-복귀-판정), [Presentation](../Features/Gameplay/Presentation.md#판정-인디케이터와-판정-글자).
-검증: [TestBadRecovery](../../Tests/Rhythm/Submodules/AccuracyTests.cpp), [PlayResultTests](../../Tests/Rhythm/Submodules/PlayResultTests.cpp),
+검증: [TestBadPoorSequences](../../Tests/Rhythm/Submodules/JudgementSequenceTests.cpp)(순서별 개수·콤보·정확도·점수·HP),
+[TestBadRecovery](../../Tests/Rhythm/Submodules/AccuracyTests.cpp), [PlayResultTests](../../Tests/Rhythm/Submodules/PlayResultTests.cpp),
 [HpGaugeTests](../../Tests/Rhythm/Submodules/HpGaugeTests.cpp), [GameplayJudgementTests](../../Tests/Presentation/GameplayJudgementTests.cpp).
 
 ## GAME-06 한 레인의 롱노트 겹침
