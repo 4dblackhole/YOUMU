@@ -52,6 +52,7 @@ if ($AllRunners) {
 $lock = Enter-VerifyLock -Kind Engine
 $audioWatch = $null
 try {
+    & (Join-Path $PSScriptRoot 'EnsureBundledSong.ps1')
     $audioWatch = Start-TestAudioVolume
     $failed = @()
     if ($Core) {

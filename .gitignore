@@ -18,6 +18,8 @@ ThirdParty/
 # The one built-in song is tracked in place; every other song folder stays local.
 Client/Assets/Songs/*
 !Client/Assets/Songs/Takahashi yoko - Angel Dream Handshaking/
+# Its audio is not distributed (user decision 12-03); tests make a tone (Scripts/Verify/EnsureBundledSong.ps1).
+Client/Assets/Songs/Takahashi yoko - Angel Dream Handshaking/Music/*.mp3
 Client/Assets/Skins/
 Client/Assets/Languages/
 # A build copy of the converter (the asset root's Submodules folder).
