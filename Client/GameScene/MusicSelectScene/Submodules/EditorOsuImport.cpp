@@ -356,7 +356,7 @@ namespace
     EditorOsuImportResult Place(EditorOsuImport::Session &session, const std::vector<std::size_t> &chosen)
     {
         PhantomCore::BackgroundWork work("place converted charts");
-        EditorOsuImportResult result{true, false, {}};
+        EditorOsuImportResult result{.success = true};
         // Cancel is checked between difficulties, so a song folder is never left half copied.
         for (std::size_t done = 0; done < chosen.size(); ++done)
         {
@@ -376,11 +376,16 @@ namespace
             // A refusal comes back as the result; a file system or write failure is thrown.
             try
             {
-                const auto placed = PlaceConvertedOsuChart(session.songsRoot, session.charts.at(index));
+                const auto &chart = session.charts.at(index);
+                const auto placed = PlaceConvertedOsuChart(session.songsRoot, chart);
                 if (const auto *problem = std::get_if<std::string>(&placed))
+                {
                     fail(*problem);
-                else
-                    result.changed = true;
+                    continue;
+                }
+                result.changed = true;
+                if (chart.slowTempoPoints != 0)
+                    result.differences += label + ": BPM < 15 x " + std::to_string(chart.slowTempoPoints) + "\n";
             }
             catch (const std::exception &error)
             {

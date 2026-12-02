@@ -184,6 +184,8 @@
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\OsuImportValidation.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\OsuSongPlacement.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\OsuSongPlacement.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
+    <ClCompile Include="GameScene\MusicSelectScene\Submodules\OsuImportAlert.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>
+    <ClInclude Include="GameScene\MusicSelectScene\Submodules\OsuImportAlert.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\OsuImportPanel.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\OsuImportPanel.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongSelectInput.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>

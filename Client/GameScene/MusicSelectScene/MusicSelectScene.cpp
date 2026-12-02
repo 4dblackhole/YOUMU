@@ -10,6 +10,7 @@
 #include "Submodules/MusicSelectView.h"
 #include "GameFlow/SongLibrary.h"
 #include "Submodules/SongSelectionText.h"
+#include "Submodules/OsuImportAlert.h"
 #include <chrono>
 #include <stdexcept>
 #include <utility>
@@ -198,7 +199,8 @@ void MusicSelectScene::AnswerOsuImport(const OsuImportChoice &choice)
 void MusicSelectScene::FinishOsuImport(const EditorOsuImportResult &result)
 {
     view_.HideOsuProgress();
-    // Imported difficulties appear in the list without a completion message.
+    // Imported difficulties appear in the list without a completion message; failures and charts that may differ
+    // from their osu! map are told.
     if (result.changed)
         RefreshCatalog();
     else
@@ -206,10 +208,8 @@ void MusicSelectScene::FinishOsuImport(const EditorOsuImportResult &result)
         selection_.catalogLoading_ = false;
         view_.RebuildVisibleSongs();
     }
-    // The alert carries one line per difficulty that failed; a Cancel alone is no failure.
-    if (!result.success && !result.message.empty())
-        ShowImportAlert(result.changed ? "MusicSelect.importPartialMessage" : "MusicSelect.importFailedMessage",
-                        result.message);
+    if (auto alert = OsuImportAlert(result, texts_))
+        view_.ShowAlert(std::move(*alert));
 }
 bool MusicSelectScene::CreateDifficulty(SceneManager &scenes)
 {

@@ -40,6 +40,7 @@ struct EditorOsuImportResult
     bool success{};      // Every chosen difficulty reached Songs.
     bool changed{};      // At least one did, so the song list must be read again.
     std::string message; // One line per difficulty that failed.
+    std::string differences; // One line per placed difficulty that may differ from its osu! map.
     bool cancelled{};    // Stopped by the user after the difficulty being placed then.
 };
 // What a running import has done: .osu files converted, or chosen difficulties placed into Songs.

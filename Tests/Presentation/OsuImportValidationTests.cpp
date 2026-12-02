@@ -110,6 +110,14 @@ namespace
               "A valid result returns the parsed chart; the audio it names is not required here.");
         Check(chart.sourceFolder.empty(),
               "A valid result returns the parsed chart; the audio it names is not required here.");
+        // Sections slower than 15 BPM are told to the user (12-03); a converter without the field has none.
+        Check(chart.slowTempoPoints == 0, "A result without the field has no slow tempo.");
+        auto slow = valid;
+        slow.insert(1, "\"slowTempoPoints\":3,");
+        Check(Validated(ValidateConvertedOsuResult(slow, folder)).slowTempoPoints == 3, "Slow tempo points are read.");
+        auto negative = valid;
+        negative.insert(1, "\"slowTempoPoints\":-1,");
+        Rejected(negative, folder);
         // One long note has two serialized rows, but one playable/source object.
         Rejected(Manifest(folder, "2"), folder);
         Rejected(Manifest(folder, "1", "3"), folder);
