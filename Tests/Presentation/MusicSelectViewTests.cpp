@@ -1632,7 +1632,7 @@ namespace
         song.patterns.front().pattern.backgroundOffsetY = -25;
         song.patterns.front().bpmRange = std::pair{120.0, 180.0};
         song.patterns.front().pattern.baseBpm = 150.0;
-        selection.selectedDurationMicroseconds_ = 125'000'000;
+        song.patterns.front().chartEndSeconds = 125.9;
         selection.catalog_.songs.push_back(std::move(song));
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};

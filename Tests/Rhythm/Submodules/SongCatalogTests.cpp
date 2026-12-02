@@ -54,8 +54,8 @@ namespace tests
         bool checkedAngelDream = false;
         for (const SongCatalogEntry &song : catalog.songs)
         {
-            Require(std::filesystem::is_regular_file(song.audioPath),
-                    "Every YMM entry must resolve its music file.");
+            Require(song.audioPath.empty() || std::filesystem::is_regular_file(song.audioPath),
+                    "A song's audio path is empty (no background sound) or names a file.");
             const bool angelDream = song.metadataPath.filename() == "Takahashi yoko - Angel Dream Handshaking.ymm";
             if (angelDream)
             {
@@ -222,6 +222,68 @@ namespace tests
                     SongLayout::FindMusicMetadata(folder).path.empty(),
                 "Two YMM files make the song ambiguous.");
     }
+    // The background sound is optional: a song without one stays in the list with everything else it has.
+    void TestSongCatalogWithoutAudio()
+    {
+        TemporaryDirectory fixture("YOUMUCatalogWithoutAudio");
+        const auto root = fixture.Path() / "Songs";
+        const auto cache = fixture.Path() / "Cache" / "index.bin";
+        const std::string chart = "Version: 1\nPattern Name: Oni\nMode: Taiko\nBase BPM: 120\n[Pattern]\n0/1,1,0\n";
+        const auto song = [&](const std::string &name, const std::string &fileLine) {
+            WriteTextFile(root / name / "Music/song.ymm", "Version: 1\n" + fileLine + "Music Name 1: " + name + "\n");
+            WriteTextFile(root / name / "Chart/Set/oni.ymp", chart);
+        };
+        song("NoLine", "");
+        song("EmptyLine", "File: \n");
+        song("Missing", "File: gone.mp3\n");
+        song("Folder", "File: folder.mp3\n");
+        std::filesystem::create_directories(root / "Folder/Music/folder.mp3");
+        song("Sounding", "File: song.mp3\n");
+        WriteTextFile(root / "Sounding/Music/song.mp3", "audio-placeholder");
+        const auto verify = [&](const SongCatalogLoadResult &catalog) {
+            Require(catalog.Succeeded() && catalog.songs.size() == 5 && catalog.PatternCount() == 5,
+                    "A song without a background sound stays in the list and is no error.");
+            for (const auto &entry : catalog.songs)
+                Require(entry.audioPath.empty() == (entry.music.names.front() != "Sounding"),
+                        "Only a file that is there becomes the song's background sound.");
+            const auto isSoundWarning = [](const Diagnostic &diagnostic) {
+                return diagnostic.severity == DiagnosticSeverity::Warning &&
+                       diagnostic.message.find("no background sound") != std::string::npos;
+            };
+            const auto warned = [&](const std::filesystem::path &file) {
+                return std::ranges::count_if(catalog.diagnostics, [&](const Diagnostic &diagnostic) {
+                    return diagnostic.location.file == file && isSoundWarning(diagnostic);
+                });
+            };
+            Require(warned(root / "Missing/Music/gone.mp3") == 1 && warned(root / "Folder/Music/folder.mp3") == 1,
+                    "A named file that is not there is a warning.");
+            Require(std::ranges::count_if(catalog.diagnostics, isSoundWarning) == 2,
+                    "A song that names no file is not warned about.");
+        };
+        const auto load = [&] {
+            const SongCatalog::PatternNoteCounter countNotes =
+                [](const PatternDocument &pattern, const EffectDocument &effects, std::stop_token stop) {
+                    return CountPlayableNotes(pattern, effects, stop);
+                };
+            return SongCatalog::MetadataIndex(cache, countNotes).Load(root);
+        };
+        verify(load());
+        verify(load()); // Restored from the disk index.
+
+        // The file can come and go without the YMM changing; the list follows it each time.
+        const auto gone = root / "Missing/Music/gone.mp3";
+        const auto missingSong = [&] {
+            const auto catalog = load();
+            return std::ranges::find_if(catalog.songs, [](const auto &entry) {
+                       return entry.music.names.front() == "Missing";
+                   })->audioPath;
+        };
+        WriteTextFile(gone, "audio-placeholder");
+        Require(missingSong() == gone, "A background sound added later joins its song.");
+        std::filesystem::remove(gone);
+        Require(missingSong().empty(), "A background sound removed later leaves its song.");
+    }
+
     // Song filter Length: the span from the first note to the last note entry, kept in the list index.
     void TestSongCatalogChartLength()
     {
@@ -235,6 +297,8 @@ namespace tests
                                         "Base BPM: 120\n[Pattern]\n1/4,1,0\n--\n2/4,1,0\n");
         WriteTextFile(set / "empty.ymp", "Version: 1\nPattern Name: Empty\nMode: Taiko\n"
                                          "Base BPM: 120\n[Pattern]\n");
+        WriteTextFile(set / "early.ymp", "Version: 1\nPattern Name: Early\nMode: Taiko\n"
+                                         "Pattern Offset: -5000\nBase BPM: 120\n[Pattern]\n1/4,1,0\n");
         const auto lengths = [](const SongCatalogLoadResult &result)
         {
             std::map<std::string, std::optional<double>> found;
@@ -242,15 +306,31 @@ namespace tests
                 found[entry.pattern.name] = entry.chartLengthSeconds;
             return found;
         };
+        const auto ends = [](const SongCatalogLoadResult &result)
+        {
+            std::map<std::string, std::optional<double>> found;
+            for (const auto &entry : result.songs.front().patterns)
+                found[entry.pattern.name] = entry.chartEndSeconds;
+            return found;
+        };
         const SongCatalog::PatternNoteCounter countNotes = [](const PatternDocument &pattern, const EffectDocument &effects,
                                                               std::stop_token stop) { return CountPlayableNotes(pattern, effects, stop); };
         const auto load = [&] { return SongCatalog::MetadataIndex(cache, countNotes).Load(root); };
-        const auto first = lengths(load());
+        const auto catalog = load();
+        const auto first = lengths(catalog);
         // 4/4 at 120 BPM: a quarter is 0.5 s, so beat 2 of measure 1 to beat 3 of measure 2 is 2.5 s.
-        Require(first.size() == 2 && first.at("Long") && std::abs(*first.at("Long") - 2.5) < 1e-9,
+        Require(first.size() == 3 && first.at("Long") && std::abs(*first.at("Long") - 2.5) < 1e-9,
                 "Chart length spans the notes; a pattern without notes has no length.");
         Require(!first.at("Empty"), "Chart length spans the notes; a pattern without notes has no length.");
-        Require(lengths(load()) == first, "The disk index restores chart lengths.");
+        // The song's length is where its last note is, from timer 0: 4 quarters + 2 quarters.
+        const auto firstEnds = ends(catalog);
+        Require(firstEnds.at("Long") && std::abs(*firstEnds.at("Long") - 3.0) < 1e-9 && !firstEnds.at("Empty"),
+                "The song length is the last note's time; a pattern without notes has none.");
+        Require(firstEnds.at("Early") && *firstEnds.at("Early") == 0.0,
+                "A chart that ends before timer 0 has length zero, never a negative one.");
+        const auto restored = load();
+        Require(lengths(restored) == first && ends(restored) == firstEnds,
+                "The disk index restores chart lengths and ends.");
     }
 
     void TestSongCatalogIndex()

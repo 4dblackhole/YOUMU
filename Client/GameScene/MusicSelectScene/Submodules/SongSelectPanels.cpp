@@ -452,9 +452,10 @@ void MusicSelectView::PresentStats(const SongCatalogPattern &selected)
         if (bpm)
             tooltip_.Set(*bpm, range.empty() ? TooltipText{} : TooltipText{L"BPM " + range});
     std::wstring duration = L"—";
-    if (selection_.selectedDurationMicroseconds_)
+    // The last note decides a song's length, not its background sound (user decision 12-03).
+    if (selected.chartEndSeconds)
     {
-        const auto seconds = *selection_.selectedDurationMicroseconds_ / 1'000'000;
+        const auto seconds = static_cast<std::int64_t>(*selected.chartEndSeconds);
         duration = std::format(L"{}:{:02}", seconds / 60, seconds % 60);
     }
     const std::array<std::wstring, 6> values{

@@ -16,10 +16,10 @@
 
 namespace
 {
-    // Song filter Length: the span of the chart's notes, from the first note to the last note entry, so a
-    // trailing long note counts to its end. Notes inside removed timing spans do not play and are skipped.
-    [[nodiscard]] std::optional<double> ChartLengthSeconds(const MusicalTimeline &timeline,
-                                                           const PatternDocument &pattern)
+    // The times of the first note and the last note entry, so a trailing long note counts to its end. Notes inside
+    // removed timing spans do not play and are skipped. Song filter Length is their span; the song's length is the last.
+    [[nodiscard]] std::optional<std::pair<RhythmTime, RhythmTime>> ChartNoteTimes(const MusicalTimeline &timeline,
+                                                                                  const PatternDocument &pattern)
     {
         std::optional<RhythmTime> first, last;
         for (const auto &note : pattern.notes)
@@ -32,7 +32,7 @@ namespace
         }
         if (!first)
             return std::nullopt;
-        return std::chrono::duration<double>(*last - *first).count();
+        return std::pair{*first, *last};
     }
 
     [[nodiscard]] std::string PathKey(
@@ -88,6 +88,17 @@ namespace
             std::move(message)});
     }
 
+    void AddCatalogWarning(
+        SongCatalogLoadResult& result,
+        const std::filesystem::path& path,
+        std::string message)
+    {
+        result.diagnostics.push_back({
+            DiagnosticSeverity::Warning,
+            {path, 1, 1},
+            std::move(message)});
+    }
+
     [[nodiscard]] std::wstring LowercaseExtension(
         const std::filesystem::path& path)
     {
@@ -130,7 +141,7 @@ namespace
             auto parsed = parse(path);
             std::optional<std::size_t> noteCount;
             std::optional<std::pair<double, double>> bpmRange;
-            std::optional<double> chartLength;
+            std::optional<double> chartLength, chartEnd;
             std::optional<std::string> contentHash;
             if constexpr (requires { parsed.document.notes; })
             {
@@ -150,7 +161,11 @@ namespace
                     {
                         const MusicalTimeline timeline(parsed.document, {});
                         bpmRange = timeline.BpmRange();
-                        chartLength = ChartLengthSeconds(timeline, parsed.document);
+                        if (const auto times = ChartNoteTimes(timeline, parsed.document))
+                        {
+                            chartLength = std::chrono::duration<double>(times->second - times->first).count();
+                            chartEnd = std::max(0.0, std::chrono::duration<double>(times->second).count());
+                        }
                     }
                     catch (const std::exception &)
                     {
@@ -166,7 +181,7 @@ namespace
             if constexpr (requires { parsed.document.commands; })
                 if (metadataOnly) parsed.document = {};
             return typename Cache::mapped_type{modified, size,
-                std::make_shared<const Parsed>(std::move(parsed)), noteCount, bpmRange, chartLength,
+                std::make_shared<const Parsed>(std::move(parsed)), noteCount, bpmRange, chartLength, chartEnd,
                 std::move(contentHash)};
         };
         std::error_code error;
@@ -481,8 +496,8 @@ void SongCatalog::PruneDeletedCache(const DiscoveredFiles& discovered)
     cacheDirty_ |= std::erase_if(effectCache_, deleted) != 0;
 }
 
-// The song of one YMM, after its parse diagnostics; empty (with the reason reported) when the YMM or its audio
-// is unusable.
+// The song of one YMM, after its parse diagnostics; empty (with the reason reported) when the YMM is unusable. A song
+// without a usable audio file stays, without its background sound.
 std::optional<SongCatalogEntry> SongCatalog::LoadMusicEntry(
     const std::filesystem::directory_entry& file, const ChartParser& parser, SongCatalogLoadResult& result)
 {
@@ -507,37 +522,15 @@ std::optional<SongCatalogEntry> SongCatalog::LoadMusicEntry(
 
     SongCatalogEntry song;
     song.metadataPath = path;
-    song.audioPath = path.parent_path() /
-        parsed->document.audioFile;
-    std::error_code audioError;
-    const bool audioExists =
-        std::filesystem::exists(song.audioPath, audioError);
-    if (audioError || !audioExists)
-    {
-        AddCatalogError(
-            result,
-            song.audioPath,
-            audioError
-                ? "Unable to inspect the referenced audio file: " +
-                    audioError.message()
-                : "The referenced audio file does not exist.");
-        return std::nullopt;
-    }
-    std::error_code audioTypeError;
-    if (!std::filesystem::is_regular_file(
-            song.audioPath,
-            audioTypeError))
-    {
-        AddCatalogError(
-            result,
-            song.audioPath,
-            audioTypeError
-                ? "Unable to inspect the referenced audio file: " +
-                    audioTypeError.message()
-                : "The referenced audio path is not a regular file.");
-        return std::nullopt;
-    }
     song.music = parsed->document;
+    if (parsed->document.audioFile.empty())
+        return song;
+    const auto audio = path.parent_path() / parsed->document.audioFile;
+    std::error_code error;
+    if (std::filesystem::is_regular_file(audio, error))
+        song.audioPath = audio;
+    else
+        AddCatalogWarning(result, audio, "The referenced audio file is not there; the song has no background sound.");
     return song;
 }
 
@@ -550,7 +543,7 @@ std::optional<SongCatalogPattern> SongCatalog::LoadPatternEntry(
     std::shared_ptr<const ParseResult<PatternDocument>> parsed;
     std::optional<std::size_t> noteCount;
     std::optional<std::pair<double, double>> bpmRange;
-    std::optional<double> chartLength;
+    std::optional<double> chartLength, chartEnd;
     std::optional<std::string> chartHash;
     try
     {
@@ -575,6 +568,7 @@ std::optional<SongCatalogPattern> SongCatalog::LoadPatternEntry(
         noteCount = cached.noteCount;
         bpmRange = cached.bpmRange;
         chartLength = cached.chartLengthSeconds;
+        chartEnd = cached.chartEndSeconds;
         chartHash = cached.contentHash;
     }
     catch (const std::exception& exception)
@@ -599,6 +593,7 @@ std::optional<SongCatalogPattern> SongCatalog::LoadPatternEntry(
     pattern.noteCount = noteCount;
     pattern.bpmRange = bpmRange;
     pattern.chartLengthSeconds = chartLength;
+    pattern.chartEndSeconds = chartEnd;
     pattern.chartHash = std::move(chartHash);
     return pattern;
 }

@@ -22,6 +22,7 @@ struct GameplayLaunchRequest
 {
     std::filesystem::path patternPath;
     std::optional<std::filesystem::path> effectPath;
+    // The background sound, started at timer 0; empty for a song without one.
     std::filesystem::path musicPath;
     std::string mode;
     // Display values decoded from the same catalog selection as the paths.
@@ -69,7 +70,7 @@ struct GameplayLaunchRequest
 
     [[nodiscard]] bool IsValid() const noexcept
     {
-        return !patternPath.empty() && !musicPath.empty();
+        return !patternPath.empty();
     }
 
     void Clear() noexcept

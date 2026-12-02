@@ -49,7 +49,8 @@ Pattern Offset은 노트 시각에 더하고 음악 시작 시각은 옮기지 �
 더 이른 시각에서 시작할 수 있습니다. [Pause](Pause.md)의 Resume/Rewind와 Debug의 Space 재개는
 살아 있는 배경음악 Voice를 Pause로 유지하고 히트사운드·틱 음성만 정지합니다.
 Resume/Rewind/정상 Retry는 같은 음악 Voice의 위치를 재정렬하고 새 QPC/DSP 기준으로 재예약합니다.
-히트사운드·틱·입력 피드백의 이전 Voice는 재생하지 않습니다. 현재 배경음악은 Music.Track 하나입니다.
+히트사운드·틱·입력 피드백의 이전 Voice는 재생하지 않습니다. 현재 배경음악은 Music.Track 하나이고, 없는 곡은 등록하지 않고 같은 시계로 히트사운드만 재생합니다
+([배경소리](../../Formats/Ymm.md#배경소리)).
 Raw Input 히트사운드는 timestamp를 판정에만 사용하고 즉시 재생합니다.
 장시간 QPC/DSP 드리프트가 입력음을 미래로 예약하여 지연시키지 않도록 분리합니다.
 기존 음악 채널이 종료된 경우에만 새 paused Voice를 생성합니다. 내부 초기 탐색과 요청 위치의
