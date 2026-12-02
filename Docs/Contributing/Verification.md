@@ -10,7 +10,7 @@
 ## 환경과 필수 검사
 
 Visual Studio 2022/v143(C++ 데스크톱), Windows SDK, FMOD SDK, `../OsuTaikoConverter` checkout,
-ripgrep(`rg`), Python 3이 필요합니다. `Scripts/CheckArchitecture.ps1`은 `rg`로 프로젝트·소스 목록을 만듭니다.
+ripgrep(`rg`), Python 3이 필요합니다. 내장 곡의 음원은 저장소에 없으며, 없으면 `Test.ps1`이 시험용 음을 만듭니다(`EnsureBundledSong.ps1`). `Scripts/CheckArchitecture.ps1`은 `rg`로 프로젝트·소스 목록을 만듭니다.
 `FmodRoot`는 `FMOD_ROOT` 또는 `Directory.Build.props`의 기본 설치 경로를 사용합니다.
 Presentation 실행기에는 `-FmodRoot`를 전달하거나 `FMOD_ROOT`를 설정합니다.
 

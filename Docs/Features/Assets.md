@@ -14,10 +14,11 @@ FMOD 파일 로더를 바꾸지 않고 실제 파일 경로를 제공합니다. 
 
 `Default Skin`의 그림은 확정 리디자인(UI-02)의 부품입니다. 세부는 [스킨 부품](../Design/UI.md#스킨-부품)입니다.
 
-AngelDream Handshaking MP3 1개·YMM 1개·YMP/YME 5쌍과 이펙트 테스트 WAV 2개는
-EXE에 넣지 않습니다. 추가 WAV는 기본 스킨의 Don/Kat 원본을 재사용한 테스트 파일입니다.
+AngelDream Handshaking YMM 1개·YMP/YME 5쌍과 이펙트 테스트 WAV 2개는
+EXE에 넣지 않습니다. MP3는 배포하지 않습니다(사용자 결정 12-03): 저장소와 데모에 넣지 않고,
+테스트는 음원이 없으면 같은 자리에 시험용 음을 만들어 씁니다(`Scripts/Verify/EnsureBundledSong.ps1`, Git은 무시). 추가 WAV는 기본 스킨의 Don/Kat 원본을 재사용한 테스트 파일입니다.
 저장소의 Songs 폴더는 `Client/Assets/Songs` 하나이며, 이 곡은 그 안의 `Takahashi yoko - Angel Dream Handshaking`에서
-Git이 직접 추적합니다. 빌드는 곡을 복사하지 않고 `YOUMU.Assets`에는 곡이 없습니다.
+음원을 뺀 파일을 Git이 직접 추적합니다. 빌드는 곡을 복사하지 않고 `YOUMU.Assets`에는 곡이 없습니다.
 `.gitignore`가 `Client/Assets/Songs`의 다른 곡 폴더를 모두 제외하므로 사용자가 추가한 곡은
 추적되지 않습니다. 내장 곡 폴더 안에서 고친 파일과 새로 만든 차트 세트는 Git 변경으로 보이므로
 커밋할 것만 고릅니다. 곡은 개발·배포 모두 외부 파일입니다.
