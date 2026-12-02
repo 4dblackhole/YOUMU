@@ -7,6 +7,7 @@
 #include "Catalog/ChartHash.h"
 #include "SongSearchInputTests.h"
 #include "GameScene/MusicSelectScene/Submodules/EditorOsuImport.h"
+#include "GameScene/MusicSelectScene/Submodules/OsuImportAlert.h"
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
 #include "GameScene/MusicSelectScene/Submodules/SongCatalogLoader.h"
 #include "GameFlow/PlaySessionLoader.h"
@@ -517,6 +518,47 @@ namespace
     }
     // The real converter process: an osu! song folder is scanned into a temporary folder, the
     // user's choice is placed into Songs, and the osu! folder itself is never written to.
+    // A map with a tempo below 15 BPM imports, and the user is told that it may differ from the map (12-03).
+    template <typename Await>
+    void CheckSlowTempoImport(EditorOsuImport &importer, const Await &await, const std::filesystem::path &directory,
+                              const TextCatalog &texts)
+    {
+        namespace fs = std::filesystem;
+        const auto folder = directory / "slow", root = directory / "SlowSongs";
+        fs::create_directory(folder);
+        std::ofstream(folder / "audio.mp3", std::ios::binary) << "slow audio";
+        const auto map = [&](const std::string &version, const char *timing) {
+            std::ofstream(folder / (version + ".osu"))
+                << "osu file format v14\n[General]\nAudioFilename: audio.mp3\nMode: 1\n[Metadata]\nTitle:Slow\nArtist:A\n"
+                   "Creator:B\nVersion:" << version << "\n[Difficulty]\nSliderMultiplier:1.4\nSliderTickRate:1\n"
+                   "OverallDifficulty:5\n[TimingPoints]\n" << timing << "\n[HitObjects]\n0,0,0,1,0\n0,0,4000,1,0\n";
+        };
+        map("Normal", "0,400,4,1,0,100,1,0");
+        map("Slow", "0,400,4,1,0,100,1,0\n4000,600000000000,4,1,0,100,1,0");
+        importer.StartScan(folder, root);
+        const auto scan = await([&] { return importer.PollScan(); });
+        using State = OsuImportDifficulty::State;
+        const auto ready = [](const OsuImportDifficulty &difficulty) { return difficulty.state == State::Ready; };
+        Check(scan.difficulties.size() == 2 && std::ranges::all_of(scan.difficulties, ready),
+              "A map with a tempo below 15 BPM is converted and playable.");
+        importer.StartPlacement({0, 1});
+        const auto placed = await([&] { return importer.PollPlacement(); });
+        Check(placed.success && placed.differences == "Slow: BPM < 15 x 1\n", "Only the difficulty that may differ is named.");
+        const auto alert = OsuImportAlert(placed, texts);
+        Check(alert && alert->kind == AlertKind::Warning && alert->title == texts.Get("MusicSelect.importDiffersTitle"),
+              "A chart that may differ shows a warning.");
+        Check(alert->message == texts.Get("MusicSelect.importDiffersMessage") && alert->detail.find(L"Slow:") == 0,
+              "The warning says why and names the difficulty.");
+        // With a failure in the same import one alert carries both; a cancel alone shows nothing.
+        EditorOsuImportResult both{.changed = true, .message = "Hard: broken\n", .differences = placed.differences};
+        const auto mixed = OsuImportAlert(both, texts);
+        Check(mixed && mixed->kind == AlertKind::Error && mixed->detail.find(L"Hard: broken") == 0, "A failure comes first.");
+        Check(mixed->detail.find(L"Slow:") != std::wstring::npos &&
+                  mixed->message.find(texts.Get("MusicSelect.importDiffersMessage")) != std::wstring::npos,
+              "The failure alert also names the difficulty that may differ.");
+        Check(!OsuImportAlert(EditorOsuImportResult{.cancelled = true}, texts), "A cancel alone shows no alert.");
+        importer.Discard();
+    }
     void TestConverterProcess()
     {
         namespace fs = std::filesystem;
@@ -588,6 +630,9 @@ namespace
         importer.StartPlacement({0});
         const auto first = await([&] { return importer.PollPlacement(); });
         Check(first.success && first.changed, first.message.c_str());
+        TextCatalog alertTexts("Client/Texts/Languages");
+        Check(first.differences.empty() && !OsuImportAlert(first, alertTexts),
+              "A difficulty that converts as it is says nothing.");
         // The song folder is named by four characters of the Title and the audio's SHA-256; the files after the Title.
         const auto song = root / ("Song" + ChartBytesHash("audio fixture"));
         Check(fs::exists(song / "Music/Song.ymm") && fs::exists(song / "Music/Song.mp3") &&
@@ -626,6 +671,7 @@ namespace
         const auto hard = std::ranges::find_if(mergedPatterns, [](const auto &entry) { return entry.pattern.name == "Hard"; });
         Check(hard != mergedPatterns.end() && hard->pattern.notes.size() == occupiedStartsRows,
               "A map whose objects start where earlier ones are imports with those objects skipped.");
+        CheckSlowTempoImport(importer, await, directory, alertTexts);
         importer.StartScan(directory / "missing", root);
         const auto missing = await([&] { return importer.PollScan(); });
         Check(!missing.success && !missing.message.empty(), "An unreadable folder fails the scan with a reason.");
