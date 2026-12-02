@@ -1,15 +1,47 @@
 #pragma once
 #include "Model/Submodules/EditError.h"
 #include "Timing/MusicalTimeline.h"
+#include <algorithm>
+#include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 struct EditorNoteSelection
 {
     CompiledPatternNote head;
     std::optional<CompiledPatternNote> tail;
+};
+
+// The YMP action of a long note's tail.
+inline constexpr int LongNoteTailAction = 2;
+
+// What a document says about its chart besides the notes and timing. It borrows the document until its next change.
+class EditorChartHeader
+{
+  public:
+    explicit EditorChartHeader(const PatternDocument &pattern) noexcept : pattern_(pattern) {}
+    [[nodiscard]] const std::string &Name() const noexcept { return pattern_.name; }
+    [[nodiscard]] const std::string &Mode() const noexcept { return pattern_.mode; }
+    [[nodiscard]] const std::filesystem::path &BackgroundFile() const noexcept { return pattern_.backgroundFile; }
+    [[nodiscard]] double PatternOffsetMilliseconds() const noexcept { return pattern_.patternOffsetMilliseconds; }
+    [[nodiscard]] const std::vector<std::int64_t> &SystemBreakMeasures() const noexcept
+    {
+        return pattern_.systemBreakMeasures;
+    }
+
+  private:
+    const PatternDocument &pattern_;
+};
+
+// The notes one edit took away and put in; a changed note is in both. Nothing else of the document changed.
+struct EditorNotePatch
+{
+    std::uint64_t revision{}; // The document's revision after the edit.
+    std::vector<CompiledPatternNote> removed, added;
 };
 
 // Common editable score projection. A format adapter keeps its original
@@ -21,6 +53,16 @@ class IEditorDocument
   public:
     virtual ~IEditorDocument() = default;
     virtual const PatternDocument &Pattern() const = 0;
+    // For what is drawn on every build: Pattern() copies every note after each edit.
+    [[nodiscard]] virtual EditorChartHeader Header() const { return EditorChartHeader(Pattern()); }
+    // Notes without long-note tails.
+    [[nodiscard]] virtual std::size_t HeadCount() const
+    {
+        const auto &notes = Pattern().notes;
+        return static_cast<std::size_t>(std::ranges::count_if(notes, [](const auto &note) { return note.actionType != LongNoteTailAction; }));
+    }
+    // The last edit when it changed notes alone. Only the one that made the current revision is of use to a caller.
+    [[nodiscard]] virtual const EditorNotePatch *LastNotePatch() const noexcept { return nullptr; }
     virtual const std::filesystem::path &SourcePath() const { return Pattern().sourcePath; }
     virtual const EffectDocument &Effects() const = 0;
     virtual const MusicalTimeline &Timeline() const noexcept = 0;

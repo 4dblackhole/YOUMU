@@ -66,7 +66,7 @@ void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, cons
     const float indent = std::round(bigRadius_ + 4);
     const float cellWidth = (area.width - padX * 2 - indent * 2) / MeasuresPerRow;
     const auto current = MeasureNearTime(timeline, state.TimeMilliseconds());
-    const auto &breaks = state.Document().Pattern().systemBreakMeasures;
+    const auto &breaks = state.Document().Header().SystemBreakMeasures();
     const auto currentRow = ScoreRowStart(breaks, current);
     const auto first = currentRow == 0 ? std::int64_t{0} : ScoreRowStart(breaks, currentRow - 1);
     // Measure, row and column of every drawn cell, row by row.

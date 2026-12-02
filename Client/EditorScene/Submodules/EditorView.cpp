@@ -394,7 +394,7 @@ void EditorView::FindChartFiles()
 {
     // The chart's BG for Preview and the Metadata thumbnail, from the song folder's BG folder.
     std::error_code error;
-    auto path = SongLayout::BackgroundPath(state_.Request().SongFolder(), state_.Document().Pattern().backgroundFile);
+    auto path = SongLayout::BackgroundPath(state_.Request().SongFolder(), state_.Document().Header().BackgroundFile());
     buildBackground_ = std::filesystem::is_regular_file(path, error) ? std::move(path) : std::filesystem::path{};
     buildMusicMetadata_ = state_.MusicMetadataPath();
 }
@@ -424,11 +424,11 @@ void EditorView::Build()
     try
     {
         const auto &request = state_.Request();
-        const auto &pattern = state_.Document().Pattern();
-        std::wstring mode = Wide(pattern.mode);
+        const auto header = state_.Document().Header();
+        std::wstring mode = Wide(header.Mode());
         std::ranges::transform(mode, mode.begin(), [](wchar_t c) { return static_cast<wchar_t>(std::towupper(c)); });
         menuBar_.SetDocument({request.songTitle.empty() ? state_.Document().SourcePath().stem().wstring() : request.songTitle,
-                              request.songArtist, Wide(pattern.name), std::move(mode), !state_.Creating()});
+                              request.songArtist, Wide(header.Name()), std::move(mode), !state_.Creating()});
         menuBar_.Refresh(state_.Document().Dirty());
         BuildContent();
         buildFailed_ = false;

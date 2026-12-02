@@ -1,14 +1,18 @@
 #pragma once
 #include "../IEditorContext.h"
+#include "Model/Submodules/LongNotePairing.h"
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 // The notes a Taiko play session keeps (PlayableInSourceOrder) for the Compose views, which draw them on every
 // build. The long-note rule decides on the whole chart (a long note that overlaps an earlier one is dropped, even
 // when the earlier one is outside the range), so the document is paired once per revision and a range only drops
 // what that pairing dropped. The chart file keeps the dropped notes.
+// An edit that changed notes alone (IEditorDocument::LastNotePatch) is applied to what the revision before it left,
+// so editing one note does not go through the whole chart again.
 class TaikoPlayableNotes
 {
   public:
@@ -28,19 +32,39 @@ class TaikoPlayableNotes
     [[nodiscard]] Reached ReachedBy(const IEditorDocument &document, EditorDocumentKey key, RhythmTime now);
 
   private:
-    void Refresh(const IEditorDocument &document, EditorDocumentKey key);
-
-    // The document and edit paired below.
-    std::optional<EditorDocumentKey> document_;
-    // Source IDs the whole-chart pairing drops, sorted.
-    std::vector<std::size_t> dropped_;
-    // The kept heads and ordinary notes by time; `lastInOrder` is the time of the latest one in authored order
-    // among this entry and those before it.
+    // Authored order: musical position, then source ID.
+    using AuthoredKey = std::pair<MusicalPosition, std::size_t>;
+    struct Endpoint
+    {
+        AuthoredKey key;
+        LongNoteMark mark;
+    };
+    // A kept head or ordinary note. `last` is the latest in authored order of this entry and those before it.
     struct ReachedNote
     {
         RhythmTime timing;
-        RhythmTime lastInOrder;
+        AuthoredKey key;
+        AuthoredKey last;
+        RhythmTime lastTiming;
     };
+    void Refresh(const IEditorDocument &document, EditorDocumentKey key);
+    void Rebuild(const IEditorDocument &document);
+    void Apply(const EditorNotePatch &patch);
+    // Pairs the endpoints again and replaces the long-note part of dropped_.
+    void PairLongNotes();
+    [[nodiscard]] bool Dropped(std::size_t id) const;
+    void AddReached(RhythmTime timing, const AuthoredKey &key);
+    void RemoveReached(RhythmTime timing, const AuthoredKey &key);
+    // Recomputes `last` from this entry on, up to the first entry it leaves as it was.
+    void UpdateLast(std::size_t index);
+
+    // The document and edit paired below.
+    std::optional<EditorDocumentKey> document_;
+    // Every long-note endpoint in authored order.
+    std::vector<Endpoint> endpoints_;
+    // Source IDs the pairing drops, and those of ordinary notes inside a removed timing span; both sorted.
+    std::vector<std::size_t> droppedLong_, inactive_;
+    // By time, then authored order.
     std::vector<ReachedNote> reached_;
     // Storage reused by every call for the range found.
     std::vector<const CompiledPatternNote *> range_;
