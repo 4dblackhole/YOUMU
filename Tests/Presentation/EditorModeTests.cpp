@@ -32,6 +32,7 @@
 #include <iostream>
 #include <map>
 #include <ranges>
+#include <span>
 #include <stdexcept>
 #include <thread>
 #include <tuple>
@@ -1793,6 +1794,112 @@ namespace
         }
     }
 
+    // Editing one note of a chart must leave what pairing the whole chart again gives, after every edit.
+    void TestPlayableNotesFollowEdits()
+    {
+        PatternDocument pattern;
+        pattern.baseBpm = 120;
+        constexpr std::size_t Measures = 24;
+        std::size_t id = 0;
+        for (std::size_t measure = 0; measure < Measures; ++measure)
+            for (const int beat : {0, 1, 2, 3})
+                pattern.notes.push_back({{static_cast<std::int64_t>(measure), Rational{beat, 4}}, 1 + beat % 2, 0, {}, {}, {}, id++});
+        // Long notes, one of them inside another, and a span whose notes do not play.
+        const auto longNote = [&](const std::int64_t measure, const Rational begin, const Rational end) {
+            pattern.notes.push_back({{measure, begin}, 11, 1, {}, {}, {}, id++});
+            pattern.notes.push_back({{measure, end}, 11, 2, {}, {}, {}, id++});
+        };
+        longNote(3, {1, 8}, {7, 8});
+        longNote(3, {3, 8}, {15, 16});
+        longNote(6, {1, 8}, {3, 8});
+        pattern.timing.push_back({{9, {}}, TimingDirectiveType::DelayMilliseconds, -900});
+        ChartEditor document(pattern);
+        TaikoPlayableNotes followed;
+        constexpr RhythmTime Earliest{std::numeric_limits<RhythmTime::rep>::min() / 2};
+        constexpr RhythmTime Latest{std::numeric_limits<RhythmTime::rep>::max()};
+        const auto ids = [&](TaikoPlayableNotes &playable) {
+            std::vector<std::size_t> result;
+            for (const auto *note : playable.InTimeRange(document, {1, document.Revision()}, Earliest, Latest))
+                result.push_back(note->note.sourceOrder);
+            return result;
+        };
+        const auto verify = [&](const std::string &edit) {
+            TaikoPlayableNotes whole;
+            Check(ids(followed) == ids(whole), ("The kept notes must follow the edit: " + edit).c_str());
+            const auto [first, last] = document.NoteTimeRange().value();
+            constexpr int Steps = 60;
+            for (int step = -1; step <= Steps + 1; ++step)
+            {
+                const auto now = first + (last - first) * step / Steps;
+                const auto a = followed.ReachedBy(document, {1, document.Revision()}, now);
+                const auto b = whole.ReachedBy(document, {1, document.Revision()}, now);
+                Check(a.count == b.count && a.last == b.last, ("The reached notes must follow the edit: " + edit).c_str());
+            }
+            std::size_t heads = 0;
+            for (const auto &note : document.Pattern().notes)
+                heads += note.actionType != 2;
+            Check(document.HeadCount() == heads, ("The head count must follow the edit: " + edit).c_str());
+        };
+        verify("none");
+        // A small generator with the same numbers in every run.
+        std::uint32_t state = 20261203;
+        const auto next = [&](const std::uint32_t limit) {
+            state = state * 1664525U + 1013904223U;
+            return (state >> 8U) % limit;
+        };
+        const auto anyId = [&] {
+            const auto &notes = document.Notes();
+            return notes[next(static_cast<std::uint32_t>(notes.size()))].note.sourceOrder;
+        };
+        constexpr int Edits = 400;
+        int refused = 0;
+        for (int edit = 0; edit < Edits; ++edit)
+        {
+            const auto kind = next(8);
+            const MusicalPosition begin{static_cast<std::int64_t>(next(Measures)), Rational{static_cast<int>(next(96)), 97}};
+            const MusicalPosition end{begin.measure + static_cast<std::int64_t>(next(3)), Rational{96, 97}};
+            std::string name = "edit " + std::to_string(edit) + " kind " + std::to_string(kind);
+            if (kind <= 1)
+                refused += document.AddNote(begin, 1 + static_cast<int>(next(2))).has_value();
+            else if (kind == 2)
+                refused += document.AddNote(begin, 11, end).has_value();
+            else if (kind == 3)
+            {
+                const std::size_t replaced = anyId();
+                refused += document.AddNote(begin, 2, {}, {}, std::span{&replaced, 1}).has_value();
+            }
+            else if (kind == 4)
+                document.DeleteNote(anyId());
+            else if (kind == 5)
+            {
+                const auto found = document.FindNote(anyId()).value();
+                auto head = found.head.note;
+                head.position = begin;
+                refused += document.UpdateNote(head.sourceOrder, head, found.tail ? std::optional{end} : std::nullopt).has_value();
+            }
+            else if (kind == 6)
+                document.Undo();
+            else
+                document.Redo();
+            verify(name);
+        }
+        Check(refused < Edits / 4, "Most edits of the test must be accepted.");
+        // Two edits before the next look, and an edit of the whole document, are paired from the start.
+        Accept(document.AddNote({20, Rational{1, 97}}, 1));
+        Accept(document.AddNote({20, Rational{2, 97}}, 11, MusicalPosition{21, Rational{1, 97}}));
+        verify("two edits at once");
+        Accept(document.ReplaceTiming({{{0, {}}, TimingDirectiveType::Bpm, 240}}));
+        verify("another tempo");
+        Accept(document.AddNote({22, Rational{3, 97}}, 1));
+        verify("a note after another tempo");
+        auto replaced = document.Pattern();
+        replaced.notes.resize(replaced.notes.size() / 2);
+        Accept(document.Replace(replaced, document.Effects()));
+        verify("another document");
+        document.Undo();
+        verify("the document before it");
+    }
+
     void TestChartBackgroundCrop()
     {
         const Size screen{1280, 720};
@@ -1926,6 +2033,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     // One set for the whole run of mode tests; each test below lends it to its own skin selection.
     const BuiltInAssets assets = InstallTestAssets();
     const TestCatalogs catalogs{assets};
+    TestPlayableNotesFollowEdits();
     TestChartBackgroundCrop();
     TestChartBackgroundPreviews(texts);
     TestPlayableNotesMatchRangePairing();

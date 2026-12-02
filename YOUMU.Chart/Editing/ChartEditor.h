@@ -35,6 +35,13 @@ class ChartEditor final : public IEditorDocument
     {
         return timeline_;
     }
+    // pattern_ keeps everything but the notes and timing, which live in the trees.
+    [[nodiscard]] EditorChartHeader Header() const override { return EditorChartHeader(pattern_); }
+    [[nodiscard]] std::size_t HeadCount() const override { return noteTree_.size() - tailCount_; }
+    [[nodiscard]] const EditorNotePatch *LastNotePatch() const noexcept override
+    {
+        return lastNotePatch_ ? &*lastNotePatch_ : nullptr;
+    }
     [[nodiscard]] const std::vector<CompiledPatternNote> &Notes() const override;
     const std::vector<TimingDirective> &Timing() const override;
     void NotesInMeasures(std::int64_t begin, std::int64_t end,
@@ -141,6 +148,9 @@ class ChartEditor final : public IEditorDocument
     std::set<std::pair<double, std::size_t>> noteSpeedIndex_;
     std::map<std::size_t, std::size_t> longPartners_;
     std::map<NoteKey, std::size_t> longEndpoints_;
+    std::size_t tailCount_{};
+    // Empty until a note edit, and in a copy or a replacement of the whole document.
+    std::optional<EditorNotePatch> lastNotePatch_;
     mutable IntervalIndex<RhythmTime, std::size_t> longTimeIntervals_;
     mutable IntervalIndex<std::int64_t, std::size_t> longMeasureIntervals_;
     mutable std::uint64_t longIntervalRevision_{};

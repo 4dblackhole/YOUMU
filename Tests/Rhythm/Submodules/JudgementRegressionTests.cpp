@@ -533,7 +533,7 @@ DipNearThird: (u-0.30078)^2-0.000008
             const auto charts = songsRoot / "Takahashi yoko - Angel Dream Handshaking/Chart";
             const auto file = [&charts](const char *relative)
             { return [path = charts / relative](const TaikoMode &mode) { return mode.LoadSession(path); }; };
-            // Hashes recorded on main 23f16bcc, the same in Debug and Release. Never update them to make a refactor
+            // Hashes recorded on main 9d2a9052, the same in Debug and Release. Never update them to make a refactor
             // pass: a different hash means a judgement, accuracy, score, HP, hit-sound or result change.
             return {
                 {"dream", file("Konpaku Sariel - Dream/angeldream.ymp"), 0x66f297d3fe4282d8},

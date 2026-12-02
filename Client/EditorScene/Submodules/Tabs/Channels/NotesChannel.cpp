@@ -1,10 +1,9 @@
 #include "NotesChannel.h"
-#include <algorithm>
+#include <string>
 
 std::wstring NotesChannel::HeadValue(MusicalPosition) const
 {
-    return std::to_wstring(std::ranges::count_if(state_.Document().Pattern().notes,
-                                                 [](const PatternNote &note) { return note.actionType != 2; }));
+    return std::to_wstring(state_.Document().HeadCount());
 }
 
 void NotesChannel::DrawPanel(PhantomCore::Rect)
