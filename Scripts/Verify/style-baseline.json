@@ -280,8 +280,7 @@
   "raw-pointer-member": 6
  },
  "Client/GameScene/RhythmTestScene/Submodules/GameplayLayout.cpp": {
-  "catch": 1,
-  "throw": 1
+  "catch": 1
  },
  "Client/GameScene/RhythmTestScene/Submodules/GameplayLoadingSettings.cpp": {
   "throw": 1
@@ -306,9 +305,6 @@
  },
  "Client/GameScene/RhythmTestScene/Submodules/GameplayPresenter.cpp": {
   "throw": 1
- },
- "Client/GameScene/RhythmTestScene/Submodules/GameplayPresenter.h": {
-  "raw-pointer-member": 8
  },
  "Client/GameScene/RhythmTestScene/Submodules/GameplayProgressView.cpp": {
   "throw": 2

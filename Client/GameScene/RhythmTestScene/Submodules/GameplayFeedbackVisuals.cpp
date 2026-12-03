@@ -43,7 +43,7 @@ void GameplayPresenter::UpdateAccuracyPresentation()
     // Runs every frame; the text is rebuilt only when the accuracy changes.
     if (accuracy == shownAccuracy_)
         return;
-    RequireComponent<TextVisualComponent>(*accuracyIndicator_)
+    RequireComponent<TextVisualComponent>(nodes_->accuracyIndicator)
         .SetText(accuracy ? AccuracyText(*accuracy) : std::wstring(EmptyAccuracyText));
     shownAccuracy_ = accuracy;
 }
@@ -70,7 +70,7 @@ void GameplayPresenter::UpdateDebugPresentation(const RhythmTime time)
     {
         debug += text.lastNone;
     }
-    RequireComponent<TextVisualComponent>(*noteDebugLabel_)
+    RequireComponent<TextVisualComponent>(*nodes_->noteDebugLabel)
         .SetText(std::format(L"DEBUG Timer: {} us ({:.3f} ms)\n{}",
                              time.count(), static_cast<double>(time.count()) / 1000.0, debug));
 }

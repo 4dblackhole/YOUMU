@@ -13,10 +13,10 @@ void GameplayPresenter::Initialize(const EngineServices &services,
     height_ = services.windowHeight;
     canvasHandle_ = screenVisuals_.CreateOwnedCanvas(
         {{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight});
-    canvas_ = canvasHandle_.Get();
-    if (!canvas_)
+    auto *const canvas = canvasHandle_.Get();
+    if (!canvas)
         throw std::runtime_error("Failed to create the gameplay screen Canvas.");
-    CreatePresentation();
+    CreatePresentation(*canvas);
     noteView_.Initialize(screenVisuals_, session);
     noteView_.SetLaneLayout(laneWidth_, judgementLocalY_);
 }
@@ -148,10 +148,10 @@ void GameplayPresenter::OnResize(const std::uint32_t width, const std::uint32_t 
 {
     width_ = width;
     height_ = height;
-    if (canvas_ != nullptr)
+    if (nodes_)
     {
         UpdatePresentationLayout();
-        judgementView_.OnResize(canvas_->LogicalSize().width);
+        judgementView_.OnResize(nodes_->canvas.LogicalSize().width);
     }
 }
 
@@ -175,20 +175,9 @@ void GameplayPresenter::Shutdown() noexcept
     if (placeholder_)
         screenVisuals_.ReleaseImage(std::exchange(placeholder_, {}));
     inputView_.Shutdown();
-    background_ = nullptr;
-    scrollGearRoot_ = nullptr;
-    scrollGearBorder_ = nullptr;
-    inputPresentationRoot_ = nullptr;
-    inputPanel_ = nullptr;
-    laneRoot_ = nullptr;
-    laneTiles_.clear();
     laneImage_ = {};
-    accuracyIndicator_ = nullptr;
     shownAccuracy_.reset();
-#if defined(_DEBUG)
-    noteDebugLabel_ = nullptr;
-#endif
-    canvas_ = nullptr;
+    nodes_.reset();
     canvasHandle_.Reset();
     session_ = nullptr;
 }
