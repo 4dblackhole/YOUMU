@@ -25,8 +25,8 @@ namespace
 } // namespace
 
 StressDriver::StressDriver(const DiagnosticsLaunchOptions::StressRun &run, GameplayLaunchStore &store,
-                           std::filesystem::path songsRoot, ChartLoadWorkers &workers)
-    : run_(run), store_(store), songsRoot_(std::move(songsRoot)), loader_(workers)
+                           std::filesystem::path songsRoot, const MusicLoading musicLoading, ChartLoadWorkers &workers)
+    : run_(run), store_(store), songsRoot_(std::move(songsRoot)), musicLoading_(musicLoading), loader_(workers)
 {
 }
 
@@ -44,6 +44,7 @@ bool StressDriver::LoadPatterns()
                 continue;
             GameplayLaunchRequest request{pattern.patternPath, pattern.effectPath, song.audioPath, pattern.pattern.mode};
             request.songsRoot = songsRoot_;
+            request.musicLoading = musicLoading_;
             patterns_.push_back(std::move(request));
         }
     }

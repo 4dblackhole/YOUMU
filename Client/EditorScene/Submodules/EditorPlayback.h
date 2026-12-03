@@ -35,6 +35,8 @@ class EditorPlayback final
         musicVolume_ = std::max(music, 0.0F);
         effectsVolume_ = std::max(effects, 0.0F);
     }
+    // How music loaded from now on is loaded (MusicLoadMode of the player's option).
+    void SetMusicMode(const PhantomCore::AudioLoadMode mode) noexcept { musicMode_ = mode; }
     [[nodiscard]] std::optional<std::string> Toggle();
     void Pause() noexcept;
     [[nodiscard]] std::optional<std::string> Seek(RhythmTime time);
@@ -118,6 +120,7 @@ class EditorPlayback final
     std::optional<PlaybackAnchor> anchor_;
     double rate_{1};
     float musicVolume_{1}, effectsVolume_{1};
+    PhantomCore::AudioLoadMode musicMode_{PhantomCore::AudioLoadMode::StreamAsyncAccurate};
     bool wanted_{}, primed_{}, musicPositioned_{};
     std::string error_;
 };

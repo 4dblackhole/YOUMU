@@ -135,6 +135,7 @@ namespace
     };
     std::vector<std::shared_ptr<Probe>> probes;
     std::size_t loads{};
+    AudioLoadMode musicMode{AudioLoadMode::StreamAsyncAccurate};
     bool failDuration{};
     bool failPitch{};
     std::uint64_t clockOnStop{};
@@ -226,8 +227,8 @@ namespace
     std::unique_ptr<IAudioClipBackend> CreateClip(IAudioBackend &, const std::filesystem::path &path,
                                                      AudioLoadMode mode, std::string &)
     {
-        Check((path == "music") == (mode == AudioLoadMode::StreamAsyncAccurate),
-              "Music must use accurate async loading; hit samples must be cached.");
+        Check((path == "music") == (mode == musicMode),
+              "Music must use the chosen async loading; hit samples must be cached.");
         ++loads;
         return std::make_unique<Clip>(path);
     }
@@ -362,6 +363,31 @@ namespace
         Check(probes.back()->path == "don" && probes.back()->settings.volume == .25F,
               "Editor hit sounds play at the player's effects volume.");
         playback.Shutdown();
+        audio.Update();
+    }
+
+    // The player's option decides how the editor loads its music.
+    void TestMusicMode()
+    {
+        dspClock = 0;
+        probes.clear();
+        AudioSystem audio;
+        std::string error;
+        Check(audio.Initialize({}, CreateClockBackend, CreateClip, error), "Music mode probe initialization failed.");
+        const std::map<std::string, std::filesystem::path> files{{"Music", "music"}, {"Don", "don"}};
+        for (const auto mode : {AudioLoadMode::StreamAsyncBuffered, AudioLoadMode::StreamAsyncAccurate})
+        {
+            EditorPlayback playback;
+            playback.Initialize(audio);
+            playback.SetMusicMode(mode);
+            musicMode = mode;
+            Accept(playback.Toggle());
+            playback.Update(files, 1, {}, 1, Time{3'000'000});
+            Check(playback.Active() && playback.Error().empty() && probes.back()->path == "music",
+                  "Music plays the same however it is loaded.");
+            playback.Shutdown();
+        }
+        musicMode = AudioLoadMode::StreamAsyncAccurate;
         audio.Update();
     }
 
@@ -520,6 +546,7 @@ void TestEditorPlayback()
     TestRateChangeAcrossCueDeadline();
     TestSnapshotAndMixerClocks();
     TestPlaybackWithoutMusic();
+    TestMusicMode();
     dspClock = 0;
     probes.clear();
     loads = 0;

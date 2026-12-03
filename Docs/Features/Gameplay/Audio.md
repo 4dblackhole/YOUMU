@@ -6,11 +6,11 @@
 실제 재생: `Client/Audio/GameplayAudioRouter.*`. 엔진 API 변경 때만 엔진 Audio 문서를 읽습니다.
 
 파일 등록은 라우터의 `RegisterSound`가 SoundId와 경로를 연결하고
-`AudioSystem::LoadSound`로 Clip을 로드합니다. 플레이 음악은 StreamAsyncAccurate, 히트사운드는
+`AudioSystem::LoadSound`로 Clip을 로드합니다. 플레이 음악은 [음악 불러오기](#음악-불러오기) 옵션의 방식, 히트사운드는
 SampleAsync 방식이며 전역 파일 자동 검색이나 캐시는 없습니다. 압축 파일의 디코딩은
 엔진의 공통 DecodeAudioPcm이 맡고 FMOD는 준비한 원본 sample rate의 float PCM을 재생합니다.
 MP3의 Info/LAME 패딩은 여기서 한 번 제거하며 파형 분석도 같은 함수를 사용합니다.
-Stream 계열도 현재 음원 전체 PCM을 메모리에 준비하므로 파일 크기보다 메모리 사용량이 큽니다.
+`한꺼번에`는 음원 전체 PCM을 메모리에 준비하므로 파일 크기보다 메모리 사용량이 큽니다.
 음악/히트사운드의 0ms는 이 유효 PCM의 샘플 0이며 의도된 무음은 보존합니다. 같은 Sample을 가리키는
 SoundId 별칭은 하나의 활성 Voice를 공유합니다. 이전 재생이 끝나기 전에 같은
 Sample을 다시 요청하면 새 Channel을 만들지 않고 기존 Channel의 위치를 처음으로
@@ -22,6 +22,19 @@ Sample을 다시 요청하면 새 Channel을 만들지 않고 기존 Channel의 
 보지 않으므로 밀집 틱처럼 한 믹스 주기에 몰린 재시작만 줄어듭니다([PERF-01](../../Design/Decisions.md#perf-01-밀집-틱의-표시와-소리)). 재생 관리자는 재생 중
 Clip/Bus의 공유 소유권을 유지합니다. 오디오 장치와 FMOD system은 `Run`이
 소유하는 AudioSystem 하나가 관리합니다.
+
+## 음악 불러오기
+
+옵션 `MusicLoading`(사용자 결정 2026-12-03). 플레이·미리듣기·에디터가 `MusicLoadMode`(`Client/App/MusicLoadMode.h`) 하나로 엔진의
+로딩 방식을 고르므로 동작이 같습니다. 이미 불러온 음악은 바꾸지 않습니다.
+
+- `한꺼번에`(`whole`, 기본): 곡 전체를 풀고 나서 재생합니다(`StreamAsyncAccurate`).
+- `더블 버퍼링`(`double`): 6분짜리 칸 두 개만 씁니다(`StreamAsyncBuffered`).
+  - 로딩 때 첫 6분을 모두 풀고, 끝나자마자 다음 6분을 1분에 걸쳐 고르게 풉니다. 다음 칸으로 넘어갈 때마다 그다음 6분을 같은 속도로 풉니다.
+  - 칸 밖으로 이동하면 그 자리의 2초만 먼저 풀고 이어 재생하며, 나머지는 같은 속도로 채웁니다.
+  - 음높이를 유지하는 배속, MP3·OGG가 아닌 음원, 길이가 적혀 있지 않은 음원은 한꺼번에 풉니다.
+
+재생 중 소리가 모자라 무음이 나갔으면 그 횟수를 음악을 놓을 때 로그에 남깁니다. 두 방식의 소리는 샘플까지 같습니다. 큰 PCM은 엔진의 배경 스레드에서 해제하므로 화면 전환이 멈칫하지 않습니다.
 
 YME 표의 실제 참조 항목만 세션의 HitSoundFiles에 모읍니다. 비동기 Clip을 등록한 뒤
 이미지 준비와 함께 PCM 로딩을 진행하며, cold 샘플과 음악 Voice 준비가 끝나 실제

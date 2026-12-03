@@ -515,7 +515,7 @@ EditorAudioSelection은 Audio 탭의 입력·표시만, EditorWorkspace는 선�
 같은 규칙으로 해석합니다. Purple은 같은 이상적 판정 시각의 Don·Kat 두 cue를 표시합니다.
 명시적 노트 사운드가 시각별 동·캇 변경보다 우선하며 변경은 컴파일된 cue 시각을 사용합니다.
 
-음악은 `StreamAsyncAccurate`로 한 번 열고 원본 PCM 프레임으로 현재 시간부터 탐색합니다.
+음악은 [음악 불러오기](Gameplay/Audio.md#음악-불러오기) 옵션의 방식으로 한 번 열고 원본 PCM 프레임으로 현재 시간부터 탐색합니다.
 Space 일시정지·seek는 살아 있는 음악 Voice를 paused 상태로 유지하고 히트사운드만 중단합니다.
 재개는 같은 음악 Voice에 원하는 위치를 요청하며, 종료된 채널만 새로 만듭니다.
 엔진 PreparationState가 내부 초기 탐색과 목표 탐색의 완료를 알린 후

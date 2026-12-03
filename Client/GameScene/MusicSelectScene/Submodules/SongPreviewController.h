@@ -1,4 +1,5 @@
 #pragma once
+#include "App/MusicLoading.h"
 #include "PhantomCore.h"
 #include "MusicPlayerState.h"
 #include <array>
@@ -57,6 +58,8 @@ class SongPreviewController final
     void TogglePlay();
     void Stop();
     void Seek(std::uint64_t positionMicroseconds);
+    // How songs opened from now on are loaded.
+    void SetLoading(const MusicLoading loading) noexcept { loading_ = loading; }
     // The player's music volume; voices follow it on the next update, fades included.
     void SetVolumeScale(float scale) noexcept;
     // Advances fades and the transport. Returns true once when the current song played to its end
@@ -95,6 +98,7 @@ class SongPreviewController final
     std::filesystem::path trackPath_;
     MusicPlayerState transport_;
     float volumeScale_{1.0F}, appliedVolumeScale_{1.0F};
+    MusicLoading loading_{MusicLoading::WholeFile};
     // A failed file is retried on Play, another song or a scene entry, never every Update.
     bool trackFailed_{};
 };

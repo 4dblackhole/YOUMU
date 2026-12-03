@@ -391,6 +391,8 @@ namespace
             return "Volumes must be whole percentages within 0..100.";
         if (std::ranges::find(DspBufferLengths, values.dspBufferLength) == DspBufferLengths.end())
             return "DspBufferLength must be 128, 256, 512 or 1024 samples.";
+        if (std::ranges::find(MusicLoadingChoices, values.musicLoading, &MusicLoadingChoice::value) == MusicLoadingChoices.end())
+            return "MusicLoading must be whole or double.";
         if (!AudioVolumes::IsValidPercent(values.keyBeamOpacity))
             return "Key beam opacity must be a whole percentage within 0..100.";
         if (!AudioVolumes::IsValidPercent(values.backgroundBrightness))
@@ -614,6 +616,13 @@ namespace
         else if (key == "MusicVolume") return ReadInto(values.volumes.music, value);
         else if (key == "EffectsVolume") return ReadInto(values.volumes.effects, value);
         else if (key == "DspBufferLength") return ReadInto(values.dspBufferLength, value);
+        else if (key == "MusicLoading")
+        {
+            const auto choice = std::ranges::find(MusicLoadingChoices, value, &MusicLoadingChoice::name);
+            if (choice == MusicLoadingChoices.end())
+                return "MusicLoading must be whole or double.";
+            values.musicLoading = choice->value;
+        }
         return std::nullopt;
     }
 
@@ -835,6 +844,8 @@ bool OptionSettings::Save(const OptionValues &values, std::string &error)
              << "\r\nDriverName=" << values.driverName << "\r\nMasterVolume=" << values.volumes.master
              << "\r\nMusicVolume=" << values.volumes.music << "\r\nEffectsVolume=" << values.volumes.effects
              << "\r\nDspBufferLength=" << values.dspBufferLength
+             << "\r\nMusicLoading="
+             << std::ranges::find(MusicLoadingChoices, values.musicLoading, &MusicLoadingChoice::value)->name
              << "\r\n\r\n[Controls]\r\nRestartKey=" << values.restartKey
              << "\r\n\r\n[Pause]\r\nResumeLeadInMs=" << values.pauseResumeLeadInMs
              << "\r\nRewindMeasures=" << values.pauseRewindMeasures << DiagnosticsSection(values);
