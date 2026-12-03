@@ -10,7 +10,7 @@ SongLibrary::SongLibrary(AudioPlaybackManager &playback, const OptionSettings &o
     : options_(options), player_(playback), catalogLoader_(workers)
 {
     // Collections sit in the Asset folder to be shared; favorites.json beside Option.ini is the old file.
-    selection_.favorites_ = SongFavorites{assets.UserAssetRoot() / L"Collections", options.Path().parent_path() / L"favorites.json"};
+    selection_.UseFavorites(SongFavorites{assets.UserAssetRoot() / L"Collections", options.Path().parent_path() / L"favorites.json"});
 }
 
 void SongLibrary::Initialize(AudioSystem &audio)
@@ -26,8 +26,7 @@ void SongLibrary::Initialize(AudioSystem &audio)
 
 void SongLibrary::LoadFavorites()
 {
-    std::string error;
-    static_cast<void>(selection_.favorites_.Load(error));
+    static_cast<void>(selection_.LoadFavorites());
 }
 
 bool SongLibrary::RefreshCatalog()
@@ -35,14 +34,13 @@ bool SongLibrary::RefreshCatalog()
     const auto root = options_.SongsRoot();
     if (!catalogLoader_.Refresh(root))
         return false;
-    selection_.catalogLoading_ = true;
+    selection_.SetCatalogLoading(true);
     if (root == catalogRoot_)
         return true;
     catalogRoot_ = root;
     player_.StopPreviewAudio();
     trackChosen_ = false;
-    selection_.catalog_ = {};
-    selection_.RebuildVisibleSongs();
+    selection_.ClearCatalog();
     return true;
 }
 
@@ -64,10 +62,10 @@ bool SongLibrary::PollCatalog()
         // The song keeps playing: the player follows its audio path, not a catalog index.
         selection_.FinishCatalog(std::move(*catalog));
         selection_.ClearLaunchError();
-        const bool noSongs = selection_.catalog_.songs.empty();
-        if (noSongs && !selection_.catalog_.diagnostics.empty())
+        const bool noSongs = selection_.Catalog().songs.empty();
+        if (noSongs && !selection_.Catalog().diagnostics.empty())
             selection_.SetLaunchError(SongSelectionState::LaunchErrorKind::Catalog,
-                                      selection_.catalog_.diagnostics.front().message);
+                                      selection_.Catalog().diagnostics.front().message);
         changed = true;
     }
     return changed;
@@ -75,7 +73,7 @@ bool SongLibrary::PollCatalog()
 
 void SongLibrary::ChooseTitleTrack()
 {
-    if (trackChosen_ || selection_.visibleSongIndices_.empty())
+    if (trackChosen_ || selection_.VisibleSongs().empty())
         return;
     trackChosen_ = true;
     // A song without a background sound has nothing to play here.
@@ -94,16 +92,16 @@ void SongLibrary::ChooseTitleTrack()
 std::vector<bool> SongLibrary::AudibleSongs() const
 {
     std::vector<bool> audible;
-    audible.reserve(selection_.visibleSongIndices_.size());
-    for (const auto index : selection_.visibleSongIndices_)
-        audible.push_back(!selection_.catalog_.songs[index].audioPath.empty());
+    audible.reserve(selection_.VisibleSongs().size());
+    for (const auto index : selection_.VisibleSongs())
+        audible.push_back(!selection_.Catalog().songs[index].audioPath.empty());
     return audible;
 }
 
 void SongLibrary::StepTrack(const int delta)
 {
     // Songs without a background sound are passed over; when no song has one, nothing moves.
-    const auto next = StepAudiblePlaylist(AudibleSongs(), selection_.focusedSongPosition_, delta);
+    const auto next = StepAudiblePlaylist(AudibleSongs(), selection_.FocusedPosition(), delta);
     if (!next)
         return;
     selection_.SelectVisibleSong(*next);
@@ -148,18 +146,12 @@ void SongLibrary::Shutdown() noexcept
 {
     catalogLoader_.Cancel();
     player_.Shutdown();
-    selection_.catalog_ = {};
-    selection_.visibleSongIndices_.clear();
-    selection_.focusedSongPosition_ = 0;
+    selection_.DropSongs();
 }
 
 const SongCatalogEntry *SongLibrary::FocusedSong() const noexcept
 {
-    const auto position = selection_.focusedSongPosition_;
-    if (position >= selection_.visibleSongIndices_.size())
-        return nullptr;
-    const auto index = selection_.visibleSongIndices_[position];
-    return index < selection_.catalog_.songs.size() ? &selection_.catalog_.songs[index] : nullptr;
+    return selection_.FocusedSong();
 }
 
 std::filesystem::path SongLibrary::FocusedArtwork() const
@@ -167,8 +159,8 @@ std::filesystem::path SongLibrary::FocusedArtwork() const
     const auto *song = FocusedSong();
     if (song == nullptr || song->patterns.empty())
         return {};
-    const auto index = selection_.selectedPatternIndex_ < song->patterns.size() ? selection_.selectedPatternIndex_ : 0;
-    const auto &pattern = song->patterns[index];
+    const auto *const selected = selection_.SelectedPattern();
+    const auto &pattern = selected != nullptr ? *selected : song->patterns.front();
     return SongLayout::BackgroundPathOfPattern(pattern.patternPath, pattern.pattern.backgroundFile)
         .value_or(std::filesystem::path{});
 }

@@ -9,6 +9,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 // The charts one song shows, as indices into its patterns: a filter's list, or every chart in order. It borrows
@@ -89,25 +90,53 @@ class SongSelectionState final
         std::string detail; // UTF-8; empty when the failure gave no text.
     };
 
-    PlayOptions playOptions_;
-    std::string selectedMode_{"Taiko"};
-    SongCatalogLoadResult catalog_;
-    bool catalogLoading_{};
-    std::vector<std::size_t> visibleSongIndices_;
-    std::size_t focusedSongPosition_{};
-    std::size_t selectedPatternIndex_{};
-    SortMode sortMode_{SortMode::Difficulty};
+    // What song select shows and has chosen.
+    [[nodiscard]] const PlayOptions &CurrentPlayOptions() const noexcept { return playOptions_; }
+    [[nodiscard]] const std::string &Mode() const noexcept { return selectedMode_; }
+    [[nodiscard]] const SongCatalogLoadResult &Catalog() const noexcept { return catalog_; }
+    [[nodiscard]] bool CatalogLoading() const noexcept { return catalogLoading_; }
+    // The listed songs as indices into the catalog, in the list's order.
+    [[nodiscard]] const std::vector<std::size_t> &VisibleSongs() const noexcept { return visibleSongIndices_; }
+    // The focused song's place in VisibleSongs, and the selected chart's index in that song.
+    [[nodiscard]] std::size_t FocusedPosition() const noexcept { return focusedSongPosition_; }
+    [[nodiscard]] std::size_t PatternIndex() const noexcept { return selectedPatternIndex_; }
+    // The focused song and the selected chart; null when nothing is listed or the song has no such chart.
+    [[nodiscard]] const SongCatalogEntry *FocusedSong() const noexcept;
+    [[nodiscard]] const SongCatalogPattern *SelectedPattern() const noexcept;
+    [[nodiscard]] SortMode Sort() const noexcept { return sortMode_; }
+    [[nodiscard]] TextNotation Notation() const noexcept { return notation_; }
+    [[nodiscard]] const std::wstring &SearchText() const noexcept { return searchText_; }
+    [[nodiscard]] const SongFilter &Filter() const noexcept { return filter_; }
+    [[nodiscard]] const SongFavorites &Favorites() const noexcept { return favorites_; }
+    // Zero selects All.
+    [[nodiscard]] std::uint64_t FavoriteFolder() const noexcept { return favoriteFolder_; }
+    // Empty while nothing failed.
+    [[nodiscard]] const std::optional<LaunchError> &Error() const noexcept { return launchError_; }
+
+    void SetPlayOptions(PlayOptions options) { playOptions_ = std::move(options); }
+    void SetMode(std::string mode) { selectedMode_ = std::move(mode); }
+    // These change which songs are listed or their order, so each lists the songs again.
+    void SetSort(SortMode sort);
     // The notation the list shows; name and artist order follow it. The view copies the option here.
-    TextNotation notation_{TextNotation::First};
-    std::wstring searchText_;
-    SongFilter filter_;
-    SongFavorites favorites_;
-    std::uint64_t favoriteFolder_{}; // Zero selects All.
-    std::optional<LaunchError> launchError_; // Empty while nothing failed.
+    void SetNotation(TextNotation notation);
+    void SetSearchText(std::wstring text);
+    void SetFilter(SongFilter filter);
+    void SelectFavoriteFolder(std::uint64_t folder);
+    // Takes collections that were not read yet (LoadFavorites reads them).
+    void UseFavorites(SongFavorites favorites);
+    // Why some collections could not be read; nothing when all were.
+    [[nodiscard]] std::optional<std::string> LoadFavorites();
+    // Why the collections could not be saved, and nothing changed then; nothing when they were.
+    [[nodiscard]] std::optional<std::string> SaveFavorites(SongFavoritesValues values);
 
     void RebuildVisibleSongs();
+    void SetCatalogLoading(bool loading) noexcept { catalogLoading_ = loading; }
     void MergeCatalogProgress(std::vector<SongCatalogEntry> entries);
     void FinishCatalog(SongCatalogLoadResult catalog);
+    // An empty catalog, for another Songs folder.
+    void ClearCatalog();
+    // Forgets the songs when song select shuts down.
+    void DropSongs() noexcept;
     void MoveSongFocus(const int delta);
     void MoveDifficultyFocus(const int delta);
     void SelectVisibleSong(const std::size_t visiblePosition);
@@ -130,6 +159,20 @@ class SongSelectionState final
     using SelectionPaths = std::pair<std::filesystem::path, std::filesystem::path>;
     [[nodiscard]] SelectionPaths CurrentSelectionPaths() const;
     void RestoreSelection(const SelectionPaths& paths);
+    PlayOptions playOptions_;
+    std::string selectedMode_{"Taiko"};
+    SongCatalogLoadResult catalog_;
+    bool catalogLoading_{};
+    std::vector<std::size_t> visibleSongIndices_;
+    std::size_t focusedSongPosition_{};
+    std::size_t selectedPatternIndex_{};
+    SortMode sortMode_{SortMode::Difficulty};
+    TextNotation notation_{TextNotation::First};
+    std::wstring searchText_;
+    SongFilter filter_;
+    SongFavorites favorites_;
+    std::uint64_t favoriteFolder_{};
+    std::optional<LaunchError> launchError_;
     bool patternsFiltered_{};
     std::vector<std::vector<std::size_t>> filteredPatterns_;
 };

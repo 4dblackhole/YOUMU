@@ -21,6 +21,7 @@
 #include "Presentation/MarqueeTextComponent.h"
 #include "Presentation/PerformanceBand.h"
 #include "Presentation/UiFonts.h"
+#include "../SongSelectionEdits.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -153,10 +154,10 @@ namespace
                 song.music.names = {bpm == 200 ? "Fast" : "Slow"};
                 song.patterns.resize(1);
                 song.patterns[0].pattern.baseBpm = bpm;
-                state.catalog_.songs.push_back(std::move(song));
+                EditCatalog(state, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
             }
             state.RebuildVisibleSongs();
-            if (purpose == SongSelectPurpose::Editor) state.sortMode_ = SongSelectionState::SortMode::BaseBpm;
+            if (purpose == SongSelectPurpose::Editor) state.SetSort(SongSelectionState::SortMode::BaseBpm);
             // The view is about 10 KB. Every test keeps it on the heap: with it on the stack a function
             // sits close to the 16 KB frame the analyser allows (C6262).
             SkinSetSelection skinSelection{assets};
@@ -174,7 +175,7 @@ namespace
             auto &combo = *behavior;
             Check(combo.Items().size() == 4 && combo.Items()[3] == L"Base BPM",
                   "The Korean sort menu exposes Base BPM alongside existing modes.");
-            Check(combo.SelectedIndex() == static_cast<std::size_t>(state.sortMode_),
+            Check(combo.SelectedIndex() == static_cast<std::size_t>(state.Sort()),
                   "A newly initialized view reflects its retained sort mode.");
             Click(*canvas, *sort);
             Check(combo.IsExpanded(), "The actual sort menu must open.");
@@ -183,18 +184,18 @@ namespace
             Click(*canvas, Point{bounds.x + bounds.width / 2, bounds.y - 4.0F - 34.0F * 3.5F});
             InputState input;
             Check(view.Update(input, 0) == SongSelectCommand::None &&
-                  state.sortMode_ == SongSelectionState::SortMode::BaseBpm &&
-                  state.visibleSongIndices_ == std::vector<std::size_t>{1, 2, 0},
+                  state.Sort() == SongSelectionState::SortMode::BaseBpm &&
+                  state.VisibleSongs() == std::vector<std::size_t>{1, 2, 0},
                   "Clicking Base BPM must reorder real cards and retain the focused song.");
-            Check(state.focusedSongPosition_ == 2 && HasCard(canvas->Root(), 2),
+            Check(state.FocusedPosition() == 2 && HasCard(canvas->Root(), 2),
                   "Clicking Base BPM must reorder real cards and retain the focused song.");
             texts.SetLanguage(Language::English);
             static_cast<void>(view.Update(input, 0));
             Check(combo.Items()[3] == L"Base BPM" && combo.SelectedIndex() == 3,
                   "Language changes must retain the selected BPM mode.");
-            state.searchText_ = L"slow";
+            state.SetSearchText(L"slow");
             view.RebuildVisibleSongs();
-            Check(state.visibleSongIndices_ == std::vector<std::size_t>{1, 2} && combo.SelectedIndex() == 3,
+            Check(state.VisibleSongs() == std::vector<std::size_t>{1, 2} && combo.SelectedIndex() == 3,
                   "Search results must keep BPM ordering and stable ties.");
             view.Shutdown();
             Check(visuals.CanvasCount() == 0, "BPM sort test releases its Canvas.");
@@ -265,10 +266,10 @@ namespace
             song.music.names = {"Song " + std::to_string(i)};
             song.music.artists = {"Artist"};
             song.patterns.resize(1);
-            state.catalog_.songs.push_back(std::move(song));
+            EditCatalog(state, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         }
-        state.catalog_.songs[0].music.names = {"Alpha", "Alpha Alias"};
-        state.catalog_.songs[0].patterns[0].pattern.name = "Konpaku Sariel Extremely Long Inner Oni Remix Edition";
+        EditCatalog(state, [&](auto &catalog) { catalog.songs[0].music.names = {"Alpha", "Alpha Alias"}; });
+        EditCatalog(state, [&](auto &catalog) { catalog.songs[0].patterns[0].pattern.name = "Konpaku Sariel Extremely Long Inner Oni Remix Edition"; });
         state.RebuildVisibleSongs();
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
@@ -422,7 +423,7 @@ namespace
             song.patterns.resize(1);
             song.patterns[0].pattern.backgroundFile = image;
             song.patterns[0].patternPath = options.SongsRoot() / L"Panel regression/Chart/Set/panel.ymp";
-            selection.catalog_.songs.push_back(std::move(song));
+            EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         }
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
@@ -857,7 +858,7 @@ namespace
         for (const auto purpose : {SongSelectPurpose::Gameplay, SongSelectPurpose::Editor})
         {
             selection.SelectVisibleSong(0);
-            selection.selectedPatternIndex_ = 0;
+            selection.SelectPattern(0);
             const BuiltInAssets assets = InstallTestAssets();
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
@@ -877,14 +878,14 @@ namespace
                 InputState noKeys;
                 if (attempt == 0)
                 {
-                    Check(clickable.Update(noKeys, 0) == SongSelectCommand::None && selection.selectedPatternIndex_ == 1,
+                    Check(clickable.Update(noKeys, 0) == SongSelectCommand::None && selection.PatternIndex() == 1,
                           "The first click on a difficulty only selects it.");
                     difficulty = Find(canvas->Root(), "Difficulty.1");
                     if (!difficulty)
                         throw std::runtime_error("Selected difficulty missing.");
                     Click(*canvas, *difficulty);
                 }
-                Check(clickable.Update(noKeys, 0) == SongSelectCommand::Launch && selection.selectedPatternIndex_ == 1,
+                Check(clickable.Update(noKeys, 0) == SongSelectCommand::Launch && selection.PatternIndex() == 1,
                       "Clicking the selected difficulty starts it.");
                 Check(clickable.Update(noKeys, 0) == SongSelectCommand::None,
                       "A difficulty click must emit the launch command only once.");
@@ -921,13 +922,13 @@ namespace
             song.patterns.resize(2);
             song.patterns[0].pattern.makers = {"Maker A", "Maker B", "Maker C", "Maker D"};
             song.patterns[1].pattern.makers = {"Other maker"};
-            state.catalog_.songs.push_back(song);
+            EditCatalog(state, [&](auto &catalog) { catalog.songs.push_back(song); });
             for (int i = 0; i < 20; ++i)
             {
                 SongCatalogEntry other;
                 other.music.names = {"Other " + std::to_string(i)};
                 other.patterns.resize(1);
-                state.catalog_.songs.push_back(std::move(other));
+                EditCatalog(state, [&](auto &catalog) { catalog.songs.push_back(std::move(other)); });
             }
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
@@ -979,7 +980,7 @@ namespace
             view.RefreshSelectionPresentation();
             Check(field(canvas->Root(), "SelectedCreator") == L"Other maker",
                   "Changing the pattern refreshes its maker.");
-            state.catalog_.songs.clear();
+            EditCatalog(state, [&](auto &catalog) { catalog.songs.clear(); });
             view.RebuildVisibleSongs();
             Check(field(canvas->Root(), "SelectedSong").empty() && field(canvas->Root(), "SelectedArtist").empty() &&
                       field(canvas->Root(), "SelectedCreator").empty(),
@@ -1045,13 +1046,13 @@ namespace
                 song.patterns[i].noteCount = (i + 1) * 100;
             }
             const auto key = *song.patterns[2].chartHash;
-            state.catalog_.songs.push_back(std::move(song));
+            EditCatalog(state, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
             SongFavoritesValues values;
             for (std::size_t i = 0; i < 12; ++i) static_cast<void>(values.Create(L"Folder " + std::to_wstring(i + 1)));
-            static_cast<void>(values.SetMembership(1, *state.catalog_.songs[0].patterns[0].chartHash, true));
+            static_cast<void>(values.SetMembership(1, *state.Catalog().songs[0].patterns[0].chartHash, true));
             static_cast<void>(values.SetMembership(1, key, true));
             std::string error;
-            Check(state.favorites_.Save(values, error), "Seed in-memory favorites.");
+            Check(!state.SaveFavorites(values), "Seed in-memory favorites.");
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
             const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection, fonts,
@@ -1081,31 +1082,31 @@ namespace
             Check(content->Bounds().x < 0 && Find(canvas->Root(), "SongContent")->Bounds().y == songY,
                   "Wheel over tabs scrolls horizontally without moving the song list.");
             click("Favorites.Tab.1");
-            Check(state.favoriteFolder_ == 1 && !Find(canvas->Root(), "Difficulty.1") && Find(canvas->Root(), "Difficulty.2"),
+            Check(state.FavoriteFolder() == 1 && !Find(canvas->Root(), "Difficulty.1") && Find(canvas->Root(), "Difficulty.2"),
                   "Folder tab projects the matching real pattern rows.");
             InputState down;
             InputStateTestAccess::Key(down, VK_DOWN, true);
             static_cast<void>(view.Update(down, 0));
-            Check(state.selectedPatternIndex_ == 2, "Favorite keyboard navigation skips nonmember patterns.");
+            Check(state.PatternIndex() == 2, "Favorite keyboard navigation skips nonmember patterns.");
             click("Favorites.Manage");
             auto *overlay = Find(canvas->Root(), "Favorites.Overlay");
             Check(overlay && overlay->IsVisible(), "Favorites opens one modal folder/membership editor.");
             PressOutsideListControls(view, *canvas, "Favorites");
             click("Favorites.Member.2");
-            Check(!state.favorites_.Values().Find(2)->charts.contains(key), "Membership edits remain a draft.");
+            Check(!state.Favorites().Values().Find(2)->charts.contains(key), "Membership edits remain a draft.");
             click("Favorites.Close");
-            Check(!state.favorites_.Values().Find(2)->charts.contains(key), "Close cancels membership changes.");
+            Check(!state.Favorites().Values().Find(2)->charts.contains(key), "Close cancels membership changes.");
             click("Favorites.Manage");
             InputState blocked;
             InputStateTestAccess::Key(blocked, VK_SPACE, true);
             InputStateTestAccess::Key(blocked, VK_DOWN, true);
-            Check(view.Update(blocked, 0) == SongSelectCommand::None && state.selectedPatternIndex_ == 2,
+            Check(view.Update(blocked, 0) == SongSelectCommand::None && state.PatternIndex() == 2,
                   "Favorites modal blocks navigation and launch keys.");
             click("Favorites.Member.2");
             click("Favorites.Apply");
-            Check(state.favorites_.Values().Find(1)->charts.contains(key) && state.favorites_.Values().Find(2)->charts.contains(key),
+            Check(state.Favorites().Values().Find(1)->charts.contains(key) && state.Favorites().Values().Find(2)->charts.contains(key),
                   "Apply preserves simultaneous membership in multiple folders.");
-            Check(state.favorites_.Values().Find(2)->charts.at(key).title == L"Favorite song",
+            Check(state.Favorites().Values().Find(2)->charts.at(key).title == L"Favorite song",
                   "A chart added to a collection keeps its song name for shared files.");
             {
                 // Export writes the chosen collection; importing a file is a draft until Apply.
@@ -1130,7 +1131,7 @@ namespace
                 const auto status = std::wstring(Find(canvas->Root(), "Favorites.Status")->GetComponent<TextVisualComponent>()->Text());
                 Check(status.starts_with(L"Imported: Shared") && Find(canvas->Root(), "Favorites.Folder.13"),
                       "Import adds the file's collection to the draft and says so.");
-                Check(state.favorites_.Values().folders.size() == 12, "An import is saved only by Apply.");
+                Check(state.Favorites().Values().folders.size() == 12, "An import is saved only by Apply.");
                 answer.reset();
                 click("Favorites.Import");
                 click("Favorites.Close");
@@ -1141,13 +1142,13 @@ namespace
             FavoriteNameDialog(view, *canvas, "Favorites.Create", L"練習 한글 🎵");
             FavoriteNameDialog(view, *canvas, "Favorites.Rename", L"Renamed 練習");
             FavoriteNameDialog(view, *canvas, "Favorites.Rename", L"Cancelled name", true);
-            Check(state.favorites_.Values().folders.size() == 12, "Create and rename are also transactional drafts.");
+            Check(state.Favorites().Values().folders.size() == 12, "Create and rename are also transactional drafts.");
             click("Favorites.Apply");
-            Check(state.favorites_.Values().Find(13) && state.favorites_.Values().Find(13)->name == L"Renamed 練習",
+            Check(state.Favorites().Values().Find(13) && state.Favorites().Values().Find(13)->name == L"Renamed 練習",
                   "Native names persist together, and cancelling a name dialog preserves the draft name.");
-            state.favoriteFolder_ = 13;
+            state.SelectFavoriteFolder(13);
             view.RebuildVisibleSongs();
-            Check(state.visibleSongIndices_.empty(), "Selecting a new empty favorite folder shows an empty result.");
+            Check(state.VisibleSongs().empty(), "Selecting a new empty favorite folder shows an empty result.");
             click("Favorites.Manage");
             Check(!Find(canvas->Root(), "Favorites.Member.1")->IsEnabled(), "No selected pattern disables membership editing while folder management remains available.");
             const auto list = Find(canvas->Root(), "Favorites.Folders")->BoundsInCanvas();
@@ -1159,7 +1160,7 @@ namespace
             click("Favorites.Folder.13");
             click("Favorites.Delete");
             click("Favorites.Apply");
-            Check(state.favoriteFolder_ == 0 && state.visibleSongIndices_.size() == 1 && state.VisiblePatternCount(0) == 3,
+            Check(state.FavoriteFolder() == 0 && state.VisibleSongs().size() == 1 && state.VisiblePatternCount(0) == 3,
                   "Deleting the selected folder returns to All and leaves every chart intact.");
             texts.SetLanguage(Language::English);
             static_cast<void>(view.Update(none, 0));
@@ -1187,8 +1188,8 @@ namespace
             song.music.names = {"Filtered song"};
             song.patterns.resize(3);
             for (std::size_t i = 0; i < 3; ++i) song.patterns[i].noteCount = 100 * i;
-            state.catalog_.songs.push_back(std::move(song));
-            state.filter_.notes.minimum = 100;
+            EditCatalog(state, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
+            EditFilter(state, [&](auto &filter) { filter.notes.minimum = 100; });
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
             const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection, fonts,
@@ -1201,10 +1202,10 @@ namespace
                       Find(canvas->Root(), "Difficulty.2"), "Only matching actual pattern rows are drawn.");
             Click(*canvas, *Find(canvas->Root(), "Difficulty.2"));
             InputState input;
-            Check(view.Update(input, 0) == SongSelectCommand::None && state.selectedPatternIndex_ == 2,
+            Check(view.Update(input, 0) == SongSelectCommand::None && state.PatternIndex() == 2,
                   "The first click on a projected pattern selects its original catalog index.");
             Click(*canvas, *Find(canvas->Root(), "Difficulty.2"));
-            Check(view.Update(input, 0) == SongSelectCommand::Launch && state.selectedPatternIndex_ == 2,
+            Check(view.Update(input, 0) == SongSelectCommand::Launch && state.PatternIndex() == 2,
                   "Clicking a projected pattern launches its original catalog index.");
             Check(view.Update(input, 0) == SongSelectCommand::None, "Filtered clicks launch only once.");
             auto *button = Find(canvas->Root(), "FilterButton");
@@ -1228,7 +1229,7 @@ namespace
             static_cast<void>(view.Update(input, 0));
             Click(*canvas, *Find(canvas->Root(), "SongFilter.Apply"));
             static_cast<void>(view.Update(input, 0));
-            Check(!state.filter_.IsActive() && state.filter_.notes.minimum == 100 && Find(canvas->Root(), "Difficulty.0"),
+            Check(!state.Filter().IsActive() && state.Filter().notes.minimum == 100 && Find(canvas->Root(), "Difficulty.0"),
                   "Switching a row off keeps its value but stops it filtering.");
             Click(*canvas, *button);
             static_cast<void>(view.Update(input, 0));
@@ -1236,11 +1237,11 @@ namespace
                   "Reopening keeps the row switched off and switchable.");
             Click(*canvas, *Find(canvas->Root(), "SongFilter.Switch.0"));
             static_cast<void>(view.Update(input, 0));
-            const auto selected = state.selectedPatternIndex_;
+            const auto selected = state.PatternIndex();
             const auto scroll = Find(canvas->Root(), "SongContent")->Bounds().y;
             InputStateTestAccess::Key(input, VK_DOWN, true);
             InputStateTestAccess::Key(input, VK_SPACE, true);
-            Check(view.Update(input, 0) == SongSelectCommand::None && state.selectedPatternIndex_ == selected &&
+            Check(view.Update(input, 0) == SongSelectCommand::None && state.PatternIndex() == selected &&
                       Find(canvas->Root(), "SongContent")->Bounds().y == scroll,
                   "Filter modal blocks underlying navigation and launch commands.");
             input = {};
@@ -1251,7 +1252,7 @@ namespace
             static_cast<void>(view.Update(input, 0));
             Click(*canvas, *apply);
             static_cast<void>(view.Update(input, 0));
-            Check(!state.filter_.IsActive() && Find(canvas->Root(), "Difficulty.0"),
+            Check(!state.Filter().IsActive() && Find(canvas->Root(), "Difficulty.0"),
                   "Applying a reset restores the hidden difficulty row.");
             for (const auto width : {900U, 1920U})
             {
@@ -1283,7 +1284,7 @@ namespace
             song.music.names = {"HP information"};
             song.patterns.resize(2);
             song.patterns[0].pattern.hpLevel = HpLevel{17.25};
-            selection.catalog_.songs.push_back(std::move(song));
+            EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
             const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection, fonts,
@@ -1325,10 +1326,10 @@ namespace
                     previousRight = actual.x + actual.width;
                 }
             }
-            selection.catalog_.songs[0].patterns.clear();
+            EditCatalog(selection, [&](auto &catalog) { catalog.songs[0].patterns.clear(); });
             view.RebuildVisibleSongs();
             Check(value->Text().empty(), "A song without a pattern clears HP instead of showing a default chart.");
-            selection.catalog_.songs.clear();
+            EditCatalog(selection, [&](auto &catalog) { catalog.songs.clear(); });
             view.RebuildVisibleSongs();
             Check(value->Text().empty(), "An empty catalog clears the former HP information.");
             view.Shutdown();
@@ -1362,7 +1363,7 @@ namespace
             pattern.effectPath = songFolder / L"Chart/Set" / (std::string(name) + ".yme");
             song.patterns.push_back(std::move(pattern));
         }
-        selection.catalog_.songs.push_back(std::move(song));
+        EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection, fonts,
@@ -1409,7 +1410,7 @@ namespace
 
         Check(rightClick(Need(Find(canvas->Root(), "Difficulty.1"), "The focused card lists its difficulties.")) ==
                   SongSelectCommand::None, "A right-click opens the menu without starting the chart.");
-        Check(menu() && menu()->IsVisible() && selection.selectedPatternIndex_ == 1,
+        Check(menu() && menu()->IsVisible() && selection.PatternIndex() == 1,
               "Right-clicking a difficulty selects it and opens the song menu.");
         Check(item("newDifficulty") && item("deleteDifficulty"), "A difficulty row's menu offers New difficulty and its delete.");
         Check(item("deleteSong") && item("openFolder"), "A difficulty row's menu also deletes the song and opens its folder.");
@@ -1457,7 +1458,7 @@ namespace
                   SongSelectCommand::DeleteFiles, "Delete confirms the delete.");
         const auto deletion = view.TakeApprovedDeletion();
         Check(deletion && !deletion->wholeSong, "A confirmed difficulty delete is not a song delete.");
-        Check(deletion->paths.size() == 2 && deletion->paths.front() == selection.catalog_.songs[0].patterns[0].patternPath,
+        Check(deletion->paths.size() == 2 && deletion->paths.front() == selection.Catalog().songs[0].patterns[0].patternPath,
               "A confirmed difficulty delete recycles its YMP and YME.");
         Check(!view.TakeApprovedDeletion(), "The approved delete is handed over once.");
 
@@ -1576,7 +1577,7 @@ namespace
         pattern.pattern.backgroundFile = "reentry.jpg";
         pattern.patternPath = options.SongsRoot() / L"Re-entry test/Chart/Set/reentry.ymp";
         song.patterns.push_back(std::move(pattern));
-        selection.catalog_.songs.push_back(std::move(song));
+        EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection, fonts,
@@ -1633,7 +1634,7 @@ namespace
         song.patterns.front().bpmRange = std::pair{120.0, 180.0};
         song.patterns.front().pattern.baseBpm = 150.0;
         song.patterns.front().chartEndSeconds = 125.9;
-        selection.catalog_.songs.push_back(std::move(song));
+        EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection, fonts,
@@ -1728,7 +1729,7 @@ namespace
         InputState input;
         const auto tick = [&] { static_cast<void>(view.Update(input, 0)); };
         const auto select = [&](std::size_t index) {
-            selection.selectedPatternIndex_ = index;
+            selection.SelectPattern(index);
             view.RefreshSelectionPresentation();
         };
         const auto songBackgrounds = options.SongsRoot() / L"Background test/BG";
@@ -1750,8 +1751,8 @@ namespace
         Check(std::abs(sprite->UvScale().x - .5625F) < .001F && std::abs(sprite->UvScale().y - 1) < .001F,
               "Landscape artwork must retain its original aspect ratio.");
         const auto calls = renderer.loaded.size();
-        selection.catalog_.songs[0].patterns[0].pattern.backgroundOffsetX = 35;
-        selection.catalog_.songs[0].patterns[0].pattern.backgroundOffsetY = -15;
+        EditCatalog(selection, [&](auto &catalog) { catalog.songs[0].patterns[0].pattern.backgroundOffsetX = 35; });
+        EditCatalog(selection, [&](auto &catalog) { catalog.songs[0].patterns[0].pattern.backgroundOffsetY = -15; });
         view.RefreshSelectionPresentation();
         for (int i = 0; i < 10; ++i) tick();
         Check(renderer.loaded.size() == calls, "Ready artwork must not be requested every frame.");
@@ -1798,7 +1799,7 @@ namespace
         }
         select(0);
         tick();
-        selection.searchText_ = L"no match";
+        selection.SetSearchText(L"no match");
         view.RebuildVisibleSongs();
         Check(!image->IsVisible(), "Empty search results must clear the selected artwork.");
         Check(!pageBackground->IsVisible(), "Empty search results clear the full-screen selected BG.");
@@ -1837,14 +1838,14 @@ namespace
         SongSelectionState selection;SongCatalogEntry song;song.music.names.push_back("Record fixture");
         SongCatalogPattern pattern;pattern.patternPath=patternPath;pattern.pattern.mode="Taiko";pattern.pattern.name="Recorded";
         song.patterns.push_back(pattern);pattern.patternPath=directory/"other.ymp";song.patterns.push_back(pattern);
-        selection.catalog_.songs.push_back(std::move(song));
+        EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         for (int i=0;i<20;++i)
         {
-            auto extra=selection.catalog_.songs.front();
+            auto extra=selection.Catalog().songs.front();
             extra.music.names={"Record fixture "+std::to_string(i)};
-            selection.catalog_.songs.push_back(std::move(extra));
+            EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(extra)); });
         }
-        selection.searchText_=L"Record";
+        selection.SetSearchText(L"Record");
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,SongSelectPurpose::Gameplay,texts,options,skinSelection,fonts,database);
@@ -1923,7 +1924,7 @@ namespace
         InputStateTestAccess::Mouse(input,{viewport.x+viewport.width/2,viewport.y+viewport.height/2},-3);
         static_cast<void>(view.Update(input,0));input={};
         const auto contentY=Find(canvas->Root(),"SongContent")->BoundsInCanvas().y;
-        const auto selectedSong=selection.focusedSongPosition_, selectedPattern=selection.selectedPatternIndex_;
+        const auto selectedSong=selection.FocusedPosition(), selectedPattern=selection.PatternIndex();
         auto *recordPanel = Find(canvas->Root(),"RecordPanel");
         if (!recordPanel) throw std::runtime_error("Record panel missing.");
         const auto recordBounds = recordPanel->BoundsInCanvas();
@@ -1963,10 +1964,10 @@ namespace
         }
         Check(recordPanel->BoundsInCanvas().x==recordBounds.x && recordPanel->BoundsInCanvas().width==recordBounds.width,
               "Record results reuse the existing panel without relocating it.");
-        Check(Find(canvas->Root(),"SongContent")->BoundsInCanvas().y==contentY && selection.searchText_==L"Record" &&
-              selection.focusedSongPosition_==selectedSong,
+        Check(Find(canvas->Root(),"SongContent")->BoundsInCanvas().y==contentY && selection.SearchText()==L"Record" &&
+              selection.FocusedPosition()==selectedSong,
               "Applying a record filter preserves song list scroll, search and the selected chart.");
-        Check(selection.selectedPatternIndex_==selectedPattern,
+        Check(selection.PatternIndex()==selectedPattern,
               "Applying a record filter preserves song list scroll, search and the selected chart.");
         for(const auto &row:Find(canvas->Root(),"RecordRows")->Children())
         {
@@ -2002,7 +2003,7 @@ namespace
             Check(opened && opened->score==90'006'000,"The clicked row hands over its record.");
             Check(!view.TakeOpenedRecord(),"The clicked record is handed over once.");
         }
-        selection.selectedPatternIndex_=1;view.RefreshSelectionPresentation();static_cast<void>(view.Update(input,0));wait(0);
+        selection.SelectPattern(1);view.RefreshSelectionPresentation();static_cast<void>(view.Update(input,0));wait(0);
         {
             const auto *notice=Find(canvas->Root(),"RecordMessagePlate");
             const auto plate=notice->BoundsInCanvas();
@@ -2024,17 +2025,17 @@ namespace
             entry.patterns.resize(3);
             for (int pattern = 0; pattern < 3; ++pattern)
                 entry.patterns[static_cast<std::size_t>(pattern)].pattern.name = "Chart " + std::to_string(pattern);
-            state.catalog_.songs.push_back(std::move(entry));
+            EditCatalog(state, [&](auto &catalog) { catalog.songs.push_back(std::move(entry)); });
         }
         state.RebuildVisibleSongs();
         state.SelectVisibleSong(1);
         state.SelectPattern(2);
         state.RebuildVisibleSongs();
-        Check(state.focusedSongPosition_ == 1 && state.selectedPatternIndex_ == 2,
+        Check(state.FocusedPosition() == 1 && state.PatternIndex() == 2,
               "Rebuilding the list must keep the focused song's selected difficulty.");
-        state.searchText_ = L"Rebuild 0";
+        state.SetSearchText(L"Rebuild 0");
         state.RebuildVisibleSongs();
-        Check(state.visibleSongIndices_.size() == 1 && state.selectedPatternIndex_ == 0,
+        Check(state.VisibleSongs().size() == 1 && state.PatternIndex() == 0,
               "A song that left the list must fall back to the first difficulty of the new focus.");
     }
 
@@ -2121,7 +2122,7 @@ namespace
         pattern.pattern.mode = "Taiko";
         pattern.pattern.name = "Recorded";
         song.patterns.push_back(pattern);
-        selection.catalog_.songs.push_back(std::move(song));
+        EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, SongSelectPurpose::Gameplay, texts,
@@ -2296,8 +2297,8 @@ namespace
         latin.music.names = {"Middle"};
         latin.patterns.resize(1);
         latin.patterns[0].patternPath = "build/notation/latin.ymp";
-        state.catalog_.songs = {latin, kana};
-        state.sortMode_ = SongSelectionState::SortMode::Title;
+        EditCatalog(state, [&](auto &catalog) { catalog.songs = {latin, kana}; });
+        state.SetSort(SongSelectionState::SortMode::Title);
         state.RebuildVisibleSongs();
         state.SelectVisibleSong(1);
         SkinSetSelection skinSelection{assets};
@@ -2328,14 +2329,14 @@ namespace
         Check(caption("Song.0", "Title") == L"Aaa" && caption("Song.0", "Artist") == L"Hiiragi" &&
               caption("Song.1", "Title") == L"Middle",
               "Romanized notation renames the cards, re-sorts them and keeps the focused song.");
-        Check(state.focusedSongPosition_ == 0,
+        Check(state.FocusedPosition() == 0,
               "Romanized notation renames the cards, re-sorts them and keeps the focused song.");
         Check(Find(canvas->Root(), "Difficulty.0")->GetComponent<TextVisualComponent>()->Text() == L"Soflan",
               "The chart name follows the notation.");
         values.notation = TextNotation::First;
         Check(options.Save(values, error), error.c_str());
         static_cast<void>(view.Update(none, 0));
-        Check(caption("Song.1", "Title") == L"\u30AA\u30E2\u30A4" && state.focusedSongPosition_ == 1,
+        Check(caption("Song.1", "Title") == L"\u30AA\u30E2\u30A4" && state.FocusedPosition() == 1,
               "Switching back restores the first notation.");
         view.Shutdown();
         std::filesystem::remove(file);
@@ -2356,7 +2357,7 @@ namespace
         SongCatalogEntry song;
         song.music.names = {"Song"};
         song.patterns.resize(1);
-        state.catalog_.songs.push_back(std::move(song));
+        EditCatalog(state, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         state.RebuildVisibleSongs();
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
@@ -2508,7 +2509,7 @@ int main()
             song.music.names.push_back("Test song " + std::to_string(i));
             song.music.artists.push_back("Test artist");
             song.patterns.resize(2);
-            selection.catalog_.songs.push_back(std::move(song));
+            EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         }
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
@@ -2533,22 +2534,22 @@ int main()
         visuals.OnResize(900, 720);
         view.OnResize(900, 720);
         Check(Cards(canvas->Root()) < 20 && HasCard(canvas->Root(), 0), "Resize must retain the focused visible card.");
-        selection.searchText_ = L"4999 ARTIST";
+        selection.SetSearchText(L"4999 ARTIST");
         view.RebuildVisibleSongs();
-        Check(selection.visibleSongIndices_ == std::vector<std::size_t>{4999} && HasCard(canvas->Root(), 0),
+        Check(selection.VisibleSongs() == std::vector<std::size_t>{4999} && HasCard(canvas->Root(), 0),
               "AND search must update actual cards using separate title/artist fields.");
-        selection.searchText_ = L"ARTIST 4999 missing";
+        selection.SetSearchText(L"ARTIST 4999 missing");
         view.RebuildVisibleSongs();
         Check(Cards(canvas->Root()) == 0, "One unmatched AND term must remove all former cards.");
-        selection.searchText_ = L"no matching song";
+        selection.SetSearchText(L"no matching song");
         view.RebuildVisibleSongs();
         Check(Cards(canvas->Root()) == 0, "Empty searches must remove the former cards.");
         TestOptionsToggle(view, *canvas);
         view.Shutdown();
         Check(visuals.CanvasCount() == 0, "Virtualized view must release its Canvas.");
-        selection.searchText_.clear();
+        selection.SetSearchText({});
         TestDifficultyClick(visuals, selection, texts, options, {meshes, textRendering, renderer, audio, 1280, 720});
-        selection.catalog_.songs[0].patterns.clear();
+        EditCatalog(selection, [&](auto &catalog) { catalog.songs[0].patterns.clear(); });
         const auto editorOwner =
             std::make_unique<MusicSelectView>(visuals, selection, SongSelectPurpose::Editor, texts, options, skinSelection, fonts,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
@@ -2563,7 +2564,7 @@ int main()
         Check(add->IsEnabled(), "Chart creation must be enabled after catalog loading.");
         Click(*canvas, *add);
         InputState input;
-        Check(editor.Update(input, 0) == SongSelectCommand::CreateDifficulty && selection.focusedSongPosition_ == 0,
+        Check(editor.Update(input, 0) == SongSelectCommand::CreateDifficulty && selection.FocusedPosition() == 0,
               "Plus must select its song and start a new difficulty without a popup.");
         Check(Find(canvas->Root(), "SongAddition.Menu") == nullptr, "The plus popup must be gone.");
         // osu! import moved to the top of the left column, outside the song cards.

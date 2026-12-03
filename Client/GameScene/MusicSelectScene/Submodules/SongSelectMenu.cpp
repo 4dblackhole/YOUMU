@@ -14,7 +14,7 @@ namespace
 bool MusicSelectView::ProcessSongMenu(const InputState &input)
 {
     const bool rightPressed = input.WasMouseButtonPressed(MouseButton::Right);
-    const bool canOpen = rightPressed && !options_.IsVisible() && !selection_.catalogLoading_;
+    const bool canOpen = rightPressed && !options_.IsVisible() && !selection_.CatalogLoading();
     if (canOpen)
     {
         // A record row has no menu: the right-click asks at once whether to delete that record (user request).
@@ -58,9 +58,9 @@ void MusicSelectView::OpenSongMenu(const SongListView::ContextTarget &target)
     SetSearchFocus(false);
     tooltip_.Hide();
     // A right-click selects what it lands on, like a left click, without starting it.
-    if (target.visiblePosition != selection_.focusedSongPosition_)
+    if (target.visiblePosition != selection_.FocusedPosition())
         SelectVisibleSong(target.visiblePosition);
-    if (target.pattern && *target.pattern != selection_.selectedPatternIndex_)
+    if (target.pattern && *target.pattern != selection_.PatternIndex())
         SelectPattern(*target.pattern);
     RefreshSearchPresentation();
     const bool onDifficulty = target.pattern.has_value();
@@ -72,22 +72,14 @@ void MusicSelectView::OpenSongMenu(const SongListView::ContextTarget &target)
         items.push_back(SongMenuItem::DeleteDifficulty);
     items.push_back(SongMenuItem::DeleteSong);
     items.push_back(SongMenuItem::OpenFolder);
-    const auto *song = FocusedSong();
-    if (song != nullptr && selection_.selectedPatternIndex_ < song->patterns.size())
+    if (selection_.SelectedPattern() != nullptr)
         items.push_back(SongMenuItem::Collections);
     songMenu_.Open(canvasPointer_.value_or(Point{}), std::move(items));
 }
 
-const SongCatalogEntry *MusicSelectView::FocusedSong() const noexcept
-{
-    if (selection_.focusedSongPosition_ >= selection_.visibleSongIndices_.size())
-        return nullptr;
-    return &selection_.catalog_.songs[selection_.visibleSongIndices_[selection_.focusedSongPosition_]];
-}
-
 void MusicSelectView::RunSongMenuItem(const SongMenuItem item)
 {
-    const auto *song = FocusedSong();
+    const auto *song = selection_.FocusedSong();
     if (song == nullptr)
         return;
     switch (item)
@@ -106,7 +98,7 @@ void MusicSelectView::RunSongMenuItem(const SongMenuItem item)
         command_ = SongSelectCommand::OpenFolder;
         return;
     case SongMenuItem::DeleteDifficulty:
-        AskToDelete(*song, selection_.selectedPatternIndex_);
+        AskToDelete(*song, selection_.PatternIndex());
         return;
     case SongMenuItem::DeleteSong:
         AskToDelete(*song, std::nullopt);
@@ -133,9 +125,9 @@ void MusicSelectView::AskToDelete(const SongCatalogEntry &song, const std::optio
         }
         auto &deletion = std::get<SongDeletion>(planned);
         // The detail names what goes: the song (and difficulty), then the paths under Songs.
-        std::wstring name = SongTitle(song, selection_.notation_);
+        std::wstring name = SongTitle(song, selection_.Notation());
         if (pattern)
-            name += L" [" + PatternName(song.patterns[*pattern], selection_.notation_) + L"]";
+            name += L" [" + PatternName(song.patterns[*pattern], selection_.Notation()) + L"]";
         AlertContent content{AlertKind::Warning,
                              text(pattern ? "SongMenu.deleteDifficultyTitle" : "SongMenu.deleteSongTitle"),
                              text(pattern ? "SongMenu.deleteDifficultyMessage" : "SongMenu.deleteSongMessage"),
@@ -155,10 +147,10 @@ void MusicSelectView::AskToDeleteRecord(const PlayRecord &record)
     const auto text = [this](const char *key) { return std::wstring(texts_.Get(key)); };
     // The detail names the chart, then what tells this play apart from the others.
     std::wstring chart;
-    const auto *song = FocusedSong();
-    if (song != nullptr && selection_.selectedPatternIndex_ < song->patterns.size())
-        chart = SongTitle(*song, selection_.notation_) + L" [" +
-                PatternName(song->patterns[selection_.selectedPatternIndex_], selection_.notation_) + L"]\n";
+    const auto *song = selection_.FocusedSong();
+    const auto *const pattern = selection_.SelectedPattern();
+    if (song != nullptr && pattern != nullptr)
+        chart = SongTitle(*song, selection_.Notation()) + L" [" + PatternName(*pattern, selection_.Notation()) + L"]\n";
     ShowAlert({AlertKind::Warning, text("Records.deleteTitle"), text("Records.deleteMessage"),
                chart + records_.DescribeRecord(record),
                {{text("SongMenu.delete"), false, true, false}, {text("SongMenu.cancel"), true, false, true}}});

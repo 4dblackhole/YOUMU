@@ -4,6 +4,7 @@
 #include "App/GameDataPaths.h"
 #include "TestAssets.h"
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
+#include "../SongSelectionEdits.h"
 #include <Windows.h>
 #include <algorithm>
 #include <vector>
@@ -60,7 +61,7 @@ namespace
             other.patterns[0].noteCount = 200;
             other.patterns[0].pattern.baseBpm = 90;
             other.patterns[0].pattern.mode = "Taiko";
-            state_.catalog_.songs = {song, other};
+            EditCatalog(state_, [&](auto &catalog) { catalog.songs = {song, other}; });
             view_ = std::make_unique<MusicSelectView>(visuals_, state_, SongSelectPurpose::Gameplay, texts_, options_, skin_,
                                                       fonts_, PlayRecordDatabasePath(assets_.ExecutableDirectory()));
             view_->Initialize(services);
@@ -83,7 +84,7 @@ namespace
                 SendMessageW(child, EM_SETSEL, 0, -1);
                 SendMessageW(child, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(value));
                 Check(view_->Update(input, 0) == SongSelectCommand::None, "Typing must not issue scene commands.");
-                Check(state_.searchText_ == value && state_.visibleSongIndices_ == std::vector<std::size_t>{0},
+                Check(state_.SearchText() == value && state_.VisibleSongs() == std::vector<std::size_t>{0},
                       "Native Unicode input updates real song results.");
             };
             query(L"angel");
@@ -92,13 +93,13 @@ namespace
             query(L"천사");
             query(L"angel");
             SendMessageW(child, WM_CHAR, L' ', 0);
-            Check(view_->Update(input, 0) == SongSelectCommand::None && state_.searchText_ == L"angel ",
+            Check(view_->Update(input, 0) == SongSelectCommand::None && state_.SearchText() == L"angel ",
                   "WM_CHAR space edits query without starting gameplay.");
             for (const auto key : {VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_SPACE})
             {
                 input = {};
                 InputStateTestAccess::Key(input, static_cast<std::uint16_t>(key), true);
-                Check(view_->Update(input, 0) == SongSelectCommand::None && state_.focusedSongPosition_ == 0,
+                Check(view_->Update(input, 0) == SongSelectCommand::None && state_.FocusedPosition() == 0,
                       "Editing keys must not navigate songs or launch gameplay.");
             }
             for (const auto key : {VK_RETURN, VK_ESCAPE})
@@ -203,7 +204,7 @@ namespace
             setText(fields[1], L"150");
             setText(fields[2], L"140");
             static_cast<void>(view_->Update(input, 0));
-            Check(state_.visibleSongIndices_.size() == 2 && !state_.filter_.IsActive(), "Editing leaves the committed filter unchanged.");
+            Check(state_.VisibleSongs().size() == 2 && !state_.Filter().IsActive(), "Editing leaves the committed filter unchanged.");
             SetFocus(fields[0]);
             SendMessageW(fields[0], WM_IME_STARTCOMPOSITION, 0, 0);
             SendMessageW(fields[0], WM_KEYDOWN, VK_RETURN, 0);
@@ -214,24 +215,24 @@ namespace
             input = {};
             SendMessageW(fields[0], WM_KEYDOWN, VK_RETURN, 0);
             Check(view_->Update(input, 0) == SongSelectCommand::None && !overlay->IsVisible() &&
-                      state_.visibleSongIndices_ == std::vector<std::size_t>{0},
+                      state_.VisibleSongs() == std::vector<std::size_t>{0},
                   "Native Enter commits inclusive note/BPM AND bounds without leaking to gameplay.");
-            Check(edits().size() == 1 && state_.catalog_.songs.size() == 2, "Apply restores search and preserves the original catalog.");
+            Check(edits().size() == 1 && state_.Catalog().songs.size() == 2, "Apply restores search and preserves the original catalog.");
             click("FilterButton");
             click("SongFilter.Reset");
             click("SongFilter.Close");
-            Check(state_.filter_.IsActive() && state_.visibleSongIndices_.size() == 1, "Closing a reset draft cancels it.");
+            Check(state_.Filter().IsActive() && state_.VisibleSongs().size() == 1, "Closing a reset draft cancels it.");
             click("FilterButton");
             fields = edits();
             Check(fields.size() == 11, "Reopen native fields.");
             setText(fields[0], L"200");
             setText(fields[1], L"100");
             click("SongFilter.Apply");
-            Check(overlay->IsVisible() && state_.filter_.notes.minimum == 100,
+            Check(overlay->IsVisible() && state_.Filter().notes.minimum == 100,
                   "Invalid reversed bounds keep the panel open and preserve committed conditions.");
             click("SongFilter.Reset");
             click("SongFilter.Apply");
-            Check(!state_.filter_.IsActive() && state_.visibleSongIndices_.size() == 2, "Reset plus Apply restores all songs.");
+            Check(!state_.Filter().IsActive() && state_.VisibleSongs().size() == 2, "Reset plus Apply restores all songs.");
             click("FilterButton");
             click("SongFilter.Mode");
             Check(edits().empty(), "Native fields hide while the Canvas mode popup covers them.");
@@ -261,8 +262,8 @@ namespace
             input = {};
             setText(child_, L"angel");
             static_cast<void>(view_->Update(input, 0));
-            const auto selected = state_.focusedSongPosition_, pattern = state_.selectedPatternIndex_;
-            const auto visible = state_.visibleSongIndices_;
+            const auto selected = state_.FocusedPosition(), pattern = state_.PatternIndex();
+            const auto visible = state_.VisibleSongs();
             click("RecordQuery");
             auto *recordFilter = Find(canvas->Root(), "RecordFilter.Overlay");
             if (!recordFilter) throw std::runtime_error("Record filter overlay missing.");
@@ -293,10 +294,10 @@ namespace
             SendMessageW(fields[0], WM_KEYDOWN, VK_RETURN, 0);
             Check(view_->Update(input, 0) == SongSelectCommand::None && !recordFilter->IsVisible() && edits().size() == 1,
                   "Native Enter applies record conditions and restores only search.");
-            Check(state_.searchText_ == L"angel" && state_.visibleSongIndices_ == visible &&
-                  state_.focusedSongPosition_ == selected,
+            Check(state_.SearchText() == L"angel" && state_.VisibleSongs() == visible &&
+                  state_.FocusedPosition() == selected,
                   "Record filtering preserves the search, visible songs and selected chart.");
-            Check(state_.selectedPatternIndex_ == pattern,
+            Check(state_.PatternIndex() == pattern,
                   "Record filtering preserves the search, visible songs and selected chart.");
             click("RecordQuery");
             fields = edits();

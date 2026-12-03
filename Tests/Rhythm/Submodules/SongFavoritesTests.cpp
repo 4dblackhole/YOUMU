@@ -3,6 +3,7 @@
 #include "Catalog/ChartHash.h"
 #include "GameScene/MusicSelectScene/Submodules/SongSelectionState.h"
 #include "GameScene/MusicSelectScene/Submodules/SongFavoritesJson.h"
+#include "../../SongSelectionEdits.h"
 #include <Windows.h>
 #include <iterator>
 
@@ -204,7 +205,7 @@ namespace tests
         other.patterns = {song.patterns[1]};
         other.patterns[0].patternPath = "build/other.ymp";
         other.patterns[0].chartHash = ChartBytesHash("other");
-        state.catalog_.songs = {song, other, empty};
+        EditCatalog(state, [&](auto &catalog) { catalog.songs = {song, other, empty}; });
         SongFavoritesValues values;
         const auto first = std::get<std::uint64_t>(values.Create(L"Practice"));
         const auto second = std::get<std::uint64_t>(values.Create(L"Empty"));
@@ -212,30 +213,30 @@ namespace tests
         static_cast<void>(values.SetMembership(first, *song.patterns[2].chartHash, true));
         static_cast<void>(values.SetMembership(first, *other.patterns[0].chartHash, true));
         std::string error;
-        Require(state.favorites_.Save(values, error), "Seed favorite selection.");
-        state.favoriteFolder_ = first;
+        Require(!state.SaveFavorites(values), "Seed favorite selection.");
+        state.SelectFavoriteFolder(first);
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_ == std::vector<std::size_t>{0, 1} &&
+        Require(state.VisibleSongs() == std::vector<std::size_t>{0, 1} &&
                     state.VisiblePatternIndices(0) == std::vector<std::size_t>{0, 2}, "Folder shows only member patterns and their songs.");
         state.MoveDifficultyFocus(1);
-        Require(state.selectedPatternIndex_ == 2, "Folder navigation skips hidden original indices.");
+        Require(state.PatternIndex() == 2, "Folder navigation skips hidden original indices.");
         state.SelectPattern(1);
-        Require(state.selectedPatternIndex_ == 2, "Nonmember patterns cannot be selected.");
-        state.filter_.notes.minimum = 150;
-        state.searchText_ = L"angel dream";
+        Require(state.PatternIndex() == 2, "Nonmember patterns cannot be selected.");
+        EditFilter(state, [&](auto &filter) { filter.notes.minimum = 150; });
+        state.SetSearchText(L"angel dream");
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_ == std::vector<std::size_t>{0} &&
+        Require(state.VisibleSongs() == std::vector<std::size_t>{0} &&
                     state.VisiblePatternIndices(0) == std::vector<std::size_t>{2}, "Folder, metadata search and numeric filter combine with AND.");
-        state.favoriteFolder_ = second;
+        state.SelectFavoriteFolder(second);
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_.empty(), "Empty folder has no invented results.");
+        Require(state.VisibleSongs().empty(), "Empty folder has no invented results.");
         values.Remove(second);
-        Require(state.favorites_.Save(values, error), "Remove selected folder.");
-        state.filter_ = {};
-        state.searchText_.clear();
+        Require(!state.SaveFavorites(values), "Remove selected folder.");
+        state.SetFilter({});
+        state.SetSearchText({});
         state.RebuildVisibleSongs();
-        Require(state.favoriteFolder_ == 0 && state.visibleSongIndices_.size() == 3 && state.VisiblePatternCount(0) == 3,
+        Require(state.FavoriteFolder() == 0 && state.VisibleSongs().size() == 3 && state.VisiblePatternCount(0) == 3,
                 "Deleting the active folder returns to All and restores songs without patterns.");
-        Require(state.catalog_.songs[0].patterns.size() == 3, "Favorites never destructively trim the source catalog.");
+        Require(state.Catalog().songs[0].patterns.size() == 3, "Favorites never destructively trim the source catalog.");
     }
 }

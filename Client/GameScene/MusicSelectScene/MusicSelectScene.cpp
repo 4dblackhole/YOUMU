@@ -112,7 +112,7 @@ void MusicSelectScene::Update(const UpdateContext &context, SceneManager &scenes
 }
 void MusicSelectScene::ConvertOsu()
 {
-    if (purpose_ != SongSelectPurpose::Editor || selection_.catalogLoading_ || osuImport_.Busy()) return;
+    if (purpose_ != SongSelectPurpose::Editor || selection_.CatalogLoading() || osuImport_.Busy()) return;
     library_.ReleaseAudio();
     try
     {
@@ -121,7 +121,7 @@ void MusicSelectScene::ConvertOsu()
             osuImportFolder_ = folder->filename().native();
             // The scan converts into a temporary folder; Songs changes only after the user chose.
             osuImport_.StartScan(*folder, library_.CatalogRoot());
-            selection_.catalogLoading_ = true;
+            selection_.SetCatalogLoading(true);
             selection_.ClearLaunchError();
             view_.RebuildVisibleSongs();
         }
@@ -161,7 +161,7 @@ void MusicSelectScene::ShowOsuScan(OsuImportScan scan)
 {
     // Nothing reached Songs yet, so the song cards only unlock again.
     view_.HideOsuProgress();
-    selection_.catalogLoading_ = false;
+    selection_.SetCatalogLoading(false);
     view_.RebuildVisibleSongs();
     if (scan.cancelled)
     {
@@ -184,7 +184,7 @@ void MusicSelectScene::AnswerOsuImport(const OsuImportChoice &choice)
         return;
     }
     osuImport_.StartPlacement(choice.indices);
-    selection_.catalogLoading_ = true;
+    selection_.SetCatalogLoading(true);
     view_.RebuildVisibleSongs();
 }
 void MusicSelectScene::FinishOsuImport(const EditorOsuImportResult &result)
@@ -196,7 +196,7 @@ void MusicSelectScene::FinishOsuImport(const EditorOsuImportResult &result)
         RefreshCatalog();
     else
     {
-        selection_.catalogLoading_ = false;
+        selection_.SetCatalogLoading(false);
         view_.RebuildVisibleSongs();
     }
     if (auto alert = OsuImportAlert(result, texts_))
@@ -205,19 +205,20 @@ void MusicSelectScene::FinishOsuImport(const EditorOsuImportResult &result)
 bool MusicSelectScene::CreateDifficulty(SceneManager &scenes)
 {
     // The editor song select's + and both song selects' right-click menus start a new difficulty.
-    if (selection_.catalogLoading_ || LaunchBusy())
+    if (selection_.CatalogLoading() || LaunchBusy())
         return false;
-    if (selection_.focusedSongPosition_ >= selection_.visibleSongIndices_.size())
+    const auto *const focused = selection_.FocusedSong();
+    if (focused == nullptr)
         return false;
-    const auto &song = selection_.catalog_.songs[selection_.visibleSongIndices_[selection_.focusedSongPosition_]];
+    const auto &song = *focused;
     library_.ReleaseAudio();
     // No file exists until the editor's Create; leaving before it leaves the song unchanged.
-    GameplayLaunchRequest request{{}, {}, song.audioPath, "Taiko", SongTitle(song, selection_.notation_), L""};
+    GameplayLaunchRequest request{{}, {}, song.audioPath, "Taiko", SongTitle(song, selection_.Notation()), L""};
     request.globalOffsetMs = options_.Values().globalOffsetMs;
     request.volumes = options_.Values().volumes;
     request.musicLoading = options_.Values().musicLoading;
     request.songsRoot = library_.CatalogRoot();
-    request.songArtist = SongArtist(song, selection_.notation_);
+    request.songArtist = SongArtist(song, selection_.Notation());
     request.editorNewDifficulty = std::make_shared<const SongCatalogEntry>(song);
     selection_.ClearLaunchError();
     launchRequest_.Set(std::move(request));
@@ -288,18 +289,14 @@ void MusicSelectScene::Shutdown() noexcept
 
 std::optional<GameplayLaunchRequest> MusicSelectScene::SelectedLaunchRequest(std::string *patternName)
 {
-    if (selection_.focusedSongPosition_ >= selection_.visibleSongIndices_.size())
+    const auto *const focused = selection_.FocusedSong();
+    const auto *const selected = selection_.SelectedPattern();
+    if (focused == nullptr || selected == nullptr)
     {
         return std::nullopt;
     }
-    const auto &song =
-        selection_.catalog_
-            .songs[selection_.visibleSongIndices_[selection_.focusedSongPosition_]];
-    if (song.patterns.empty() || selection_.selectedPatternIndex_ >= song.patterns.size())
-    {
-        return std::nullopt;
-    }
-    const auto &pattern = song.patterns[selection_.selectedPatternIndex_];
+    const auto &song = *focused;
+    const auto &pattern = *selected;
 
     // Validate every entry route before a Scene factory can reject the request.
     if (!IsSupportedPlayGameMode(pattern.pattern.mode))
@@ -315,23 +312,23 @@ std::optional<GameplayLaunchRequest> MusicSelectScene::SelectedLaunchRequest(std
     GameplayLaunchRequest request{
         pattern.patternPath, pattern.effectPath,
         song.audioPath,      pattern.pattern.mode,
-        SongTitle(song, selection_.notation_), MakerName(pattern, selection_.notation_)};
+        SongTitle(song, selection_.Notation()), MakerName(pattern, selection_.Notation())};
     request.globalOffsetMs = options_.Values().globalOffsetMs;
     request.localOffsetMs = LocalOffsetStore(LocalOffsetFilePath(assets_.ExecutableDirectory())).Get(pattern.patternPath);
     request.volumes = options_.Values().volumes;
     request.musicLoading = options_.Values().musicLoading;
-    request.patternTitle = PatternName(pattern, selection_.notation_);
+    request.patternTitle = PatternName(pattern, selection_.Notation());
     request.restartKey = options_.Values().restartKey;
     request.keyBeamOpacity = options_.Values().keyBeamOpacity;
     request.backgroundBrightness = options_.Values().backgroundBrightness;
-    request.playOptions = selection_.playOptions_;
+    request.playOptions = selection_.CurrentPlayOptions();
     request.songsRoot = library_.CatalogRoot();
     request.backgroundPath =
         SongLayout::BackgroundPathOfPattern(pattern.patternPath, pattern.pattern.backgroundFile)
             .value_or(std::filesystem::path{});
     request.backgroundOffsetX = pattern.pattern.backgroundOffsetX;
     request.backgroundOffsetY = pattern.pattern.backgroundOffsetY;
-    request.songArtist = SongArtist(song, selection_.notation_);
+    request.songArtist = SongArtist(song, selection_.Notation());
     if (const auto keys = options_.Values().modeKeys.find(request.mode); keys != options_.Values().modeKeys.end())
         request.inputKeys = keys->second;
     return request;
@@ -356,13 +353,8 @@ void MusicSelectScene::StartSelectedPattern()
 
 bool MusicSelectScene::SelectionStillIs(const GameplayLaunchRequest &request) const
 {
-    const auto position = selection_.focusedSongPosition_;
-    const auto &indices = selection_.visibleSongIndices_;
-    if (position >= indices.size())
-        return false;
-    const auto &song = selection_.catalog_.songs[indices[position]];
-    const auto pattern = selection_.selectedPatternIndex_;
-    return pattern < song.patterns.size() && song.patterns[pattern].patternPath == request.patternPath;
+    const auto *const pattern = selection_.SelectedPattern();
+    return pattern != nullptr && pattern->patternPath == request.patternPath;
 }
 
 bool MusicSelectScene::PollPatternLoad(SceneManager &scenes)
