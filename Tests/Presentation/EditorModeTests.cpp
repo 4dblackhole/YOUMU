@@ -825,7 +825,7 @@ namespace
         state.SetRealtime(true);
         EffectDocument effects;
         effects.commands.push_back(
-            {.position = {0, {}}, .type = EffectCommandType::MeasureLineVisible, .endValue = 1});
+            {.position = {0, {}}, .kind = MakeEffectKind(EffectCommandType::MeasureLineVisible), .endValue = 1});
         Accept(state.Replace(state.Document().Pattern(), effects));
         RecordingCanvas realtime;
         state.Mode().DrawChart(realtime, state, catalogs.Get(Language::English));
@@ -843,6 +843,38 @@ namespace
 
     // Compose panels: timing kinds with Add/Apply, toggles with Exclude and Audio FX buses,
     // all as single history steps on the document.
+    // Writing the form at a place takes the place of the same effect there, also of one a file made, and of no other.
+    void TestFormReplacesTheSameEffect()
+    {
+        const auto parsed = ChartParser{}.ParseEffect("[Speed]\n1,0/1,#ScrollSpeed Whole,Value=1\n"
+                                                      "1,0/1,#ScrollSpeed Separate,Value=1\n"
+                                                      "[Sounds]\n1,0/1,#Volume HitSound,Value=1\n"
+                                                      "1,0/1,#Volume TickSound,Value=1\n"
+                                                      "1,0/1,#LowPassCutoff HitSound,Value=1000\n",
+                                                      "same-place.yme");
+        Check(parsed.Succeeded(), "The same-place fixture must load.");
+        const auto &source = parsed.document;
+        for (std::size_t row = 0; row < source.commands.size(); ++row)
+        {
+            EditorEffectForm form;
+            form.Load(source, row);
+            form.beginValue = form.endValue = "2";
+            const auto written = form.Apply(source);
+            const auto *const effects = std::get_if<EffectDocument>(&written);
+            Check(effects != nullptr && effects->commands.size() == source.commands.size(),
+                  "An effect written over the same one must replace it.");
+            for (const auto &before : source.commands)
+            {
+                const auto after = std::ranges::find_if(effects->commands, [&before](const auto &command) {
+                    return command.Type() == before.Type() && EffectTarget(command) == EffectTarget(before);
+                });
+                Check(after != effects->commands.end(), "No other effect may go.");
+                const bool edited = &before == &source.commands[row];
+                Check(after->beginValue == (edited ? 2 : before.beginValue), "Only the edited effect may change.");
+            }
+        }
+    }
+
     void TestComposePanelEdits()
     {
         PatternDocument pattern;
@@ -916,12 +948,11 @@ namespace
         form.beginValue = "800";
         form.endValue = "20000";
         form.curve = AutomationCurve::Exponential;
-        form.curveName.clear();
         form.excluded.clear();
         Accept(state.ApplyEffect());
         const auto &commands = state.Document().Effects().commands;
-        const auto lowPass = std::ranges::find(commands, EffectCommandType::LowPassCutoff, &EffectCommand::type);
-        Check(lowPass != commands.end() && lowPass->target == "Music" && lowPass->endPosition.has_value(),
+        const auto lowPass = std::ranges::find(commands, EffectCommandType::LowPassCutoff, &EffectCommand::Type);
+        Check(lowPass != commands.end() && EffectTarget(*lowPass) == "Music" && lowPass->endPosition.has_value(),
               "Audio FX must keep its bus and Area.");
         const auto row = static_cast<std::size_t>(lowPass - commands.begin());
         Accept(state.SelectListRow(row, false, false));
@@ -930,8 +961,9 @@ namespace
         form.beginValue = "1200";
         Accept(state.ApplyEffectRow());
         Check(std::ranges::count(state.Document().Effects().commands, EffectCommandType::LowPassCutoff,
-                                 &EffectCommand::type) == 1,
+                                 &EffectCommand::Type) == 1,
               "Apply must replace the selected Audio FX row.");
+        TestFormReplacesTheSameEffect();
     }
 
     void TestInitialSelectionAndRealtimeGrid()
@@ -1145,10 +1177,10 @@ namespace
 
         EffectDocument effects;
         EffectCommand point;
-        point.type = EffectCommandType::NoteSpeed;
+        point.kind = MakeEffectKind(EffectCommandType::NoteSpeed);
         point.beginValue = point.endValue = 2;
         effects.commands.push_back(point);
-        point.type = EffectCommandType::BusVolume;
+        point.kind = MakeEffectKind(EffectCommandType::BusVolume);
         point.target = "HitSound";
         point.beginValue = point.endValue = .6;
         point.position = {0, {1, 4}};

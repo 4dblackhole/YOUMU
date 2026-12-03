@@ -1,3 +1,4 @@
+#include "Automation/AutomationCurves.h"
 #include "Automation/InterpolationExpression.h"
 #include "EditorView.h"
 #include <algorithm>
@@ -50,10 +51,10 @@ void EditorView::OpenCurves()
     draft.table = state_.Document().Effects().interpolations;
     for (const auto &[name, expression] : draft.table)
         draft.origins.emplace(name, name);
-    draft.selected = state_.effectForm.curve == AutomationCurve::Expression ? state_.effectForm.curveName
-                       : state_.effectForm.curve == AutomationCurve::Exponential ? "Exponential"
-                       : state_.effectForm.curve == AutomationCurve::Harmonic    ? "Harmonic"
-                                                                                 : "Linear";
+    draft.selected = CurveName(state_.effectForm.curve);
+    // A curve without a name in the list (a point's Step) starts at Linear.
+    if (draft.selected.empty())
+        draft.selected = BuiltIns.front();
     curves_ = std::move(draft);
     state_.RequestRebuild();
 }
@@ -78,28 +79,20 @@ void EditorView::ApplyCurves()
     // Renamed curves follow their effects; effects of a deleted curve fall back to Linear.
     for (auto &command : effects.commands)
     {
-        if (command.curve != AutomationCurve::Expression)
+        auto *const named = std::get_if<NamedCurve>(&command.curve);
+        if (named == nullptr)
             continue;
-        const auto renamed = std::ranges::find_if(curves_->origins, [&](const auto &entry) { return entry.second == command.curveName; });
+        const auto renamed = std::ranges::find_if(curves_->origins, [&](const auto &entry) { return entry.second == named->name; });
         if (renamed != curves_->origins.end())
-            command.curveName = renamed->first;
+            named->name = renamed->first;
         else
-        {
             command.curve = AutomationCurve::Linear;
-            command.curveName.clear();
-        }
     }
     // A refused table keeps the dialog open with the reason in the status line.
     if (state_.ReportRefusal(state_.Replace(state_.Document().Pattern(), std::move(effects))))
         return;
     // The panel's form takes the chosen curve.
-    auto &form = state_.effectForm;
-    const auto builtIn = std::ranges::find(BuiltIns, curves_->selected);
-    form.curve = builtIn == BuiltIns.begin()       ? AutomationCurve::Linear
-                 : builtIn == BuiltIns.begin() + 1 ? AutomationCurve::Exponential
-                 : builtIn == BuiltIns.begin() + 2 ? AutomationCurve::Harmonic
-                                                   : AutomationCurve::Expression;
-    form.curveName = builtIn == BuiltIns.end() ? curves_->selected : std::string{};
+    state_.effectForm.curve = CurveNamed(curves_->selected);
     CloseCurves();
 }
 

@@ -1,4 +1,6 @@
+#include "Automation/AutomationCurves.h"
 #include "Automation/AutomationFallback.h"
+#include "Automation/EffectCommandKinds.h"
 #include "Automation/InterpolationExpression.h"
 #include "Automation/ScrollAutomation.h"
 #include "Taiko/Submodules/TaikoAudioPreview.h"
@@ -223,7 +225,7 @@ Ramp: From+(To-From)*u
                 "Areas retain masked endpoints, reversed Areas disappear, and masked point commands disappear.");
         const auto equal = std::ranges::find(
             compiled, EffectCommandType::BusVolume, [](const auto &effect)
-            { return effect.command.target == "HitSound" ? effect.command.type : EffectCommandType::Custom; });
+            { return EffectTarget(effect.command) == "HitSound" ? effect.command.Type() : EffectCommandType::Custom; });
         Require(equal != compiled.end() && equal->duration == RhythmDuration{},
                 "An Area whose compiled endpoints are equal must remain an instantaneous change.");
         Require(editor.EffectValueAt(EffectCommandType::NoteSpeed, {1, {3, 4}}) == 3 &&
@@ -417,6 +419,59 @@ Dip: 1-3*u*(1-u)
                 "Tempo edits must rebuild time-dependent note speed bounds transactionally.");
     }
 
+    // Each kind holds only its own data, keeps its tag, and comes back from a file as it was.
+    void TestEffectKinds()
+    {
+        for (std::size_t index = 0; index < std::variant_size_v<EffectKind>; ++index)
+        {
+            const auto type = static_cast<EffectCommandType>(index);
+            EffectCommand command;
+            command.kind = MakeEffectKind(type);
+            Require(command.Type() == type, "A made kind must keep its tag.");
+            const bool hasBus = EffectBus(command.kind).has_value();
+            const bool speed = type == EffectCommandType::ScrollSpeed || type == EffectCommandType::NoteSpeed;
+            SetEffectBus(command.kind, "Music");
+            Require(command.Type() == type && EffectBus(command.kind).has_value() == hasBus,
+                    "A bus must not change the kind.");
+            Require(EffectTarget(command).empty() == (!hasBus && !speed), "Only a speed or a kind with a bus has a target.");
+            Require(!hasBus || EffectTarget(command) == "Music", "A kind with a bus must take it.");
+        }
+        Require(MakeEffectKind(static_cast<EffectCommandType>(200)).index() ==
+                    static_cast<std::size_t>(EffectCommandType::Custom),
+                "A tag outside the enum is Custom.");
+        Require(std::holds_alternative<AutomationCurve>(CurveNamed("Linear")) && CurveName(CurveNamed("Harmonic")) == "Harmonic",
+                "A built-in curve name selects the built-in curve.");
+        Require(std::holds_alternative<NamedCurve>(CurveNamed("Smoothstep")) && CurveName(CurveNamed("Mine")) == "Mine" &&
+                    CurveName(AutomationCurve::Step).empty(),
+                "Another name is one the file defines.");
+        const std::string text = "[Interpolation]\nMine: From+(To-From)*u\n[Speed]\n1,0/1,#ScrollSpeed Whole,Value=2\n"
+                                 "2,0/1,Area,3,0/1,#ScrollSpeed Separate,From=1,To=2,Curve=Mine\n"
+                                 "[Sounds]\n1,0/1,#Volume TickSound,Value=0.5\n1,0/1,#ReverbSend Music,Value=0.25\n"
+                                 "1,0/1,Area,2,0/1,#LowPassCutoff UI,From=800,To=20000,Curve=Exponential\n"
+                                 "1,0/1,#HighPassCutoff HitSound,Value=100\n[Zone]\n1,0/1,#Syncopation ON, Exclude=1|4\n"
+                                 "2,0/1,#Syncopation OFF\n1,0/1,#Highlight ON\n1,0/1,#MeasureLineVisible,Value=0\n";
+        const auto first = ParseRegressionEffects(text);
+        const auto again = ParseRegressionEffects(ChartEditor::WriteEffects(first));
+        Require(first.commands.size() == 10 && again.commands.size() == first.commands.size(), "Every effect must be written.");
+        for (std::size_t i = 0; i < first.commands.size(); ++i)
+        {
+            const auto &before = first.commands[i];
+            const auto after = std::ranges::find_if(again.commands, [&before](const auto &command) {
+                return command.Type() == before.Type() && command.position == before.position;
+            });
+            Require(after != again.commands.end() && EffectTarget(*after) == EffectTarget(before),
+                    "A written effect must come back as the same kind on the same target.");
+            Require(after->beginValue == before.beginValue && after->endValue == before.endValue &&
+                        CurveName(after->curve) == CurveName(before.curve),
+                    "A written effect must keep its values and curve.");
+            const auto *const zone = std::get_if<SyncopationZoneEffect>(&before.kind);
+            const auto *const writtenZone = std::get_if<SyncopationZoneEffect>(&after->kind);
+            Require((zone == nullptr) == (writtenZone == nullptr), "Only a syncopation zone has excluded divisions.");
+            Require(zone == nullptr || zone->excludedDivisions == writtenZone->excludedDivisions,
+                    "A syncopation zone must keep its excluded divisions.");
+        }
+    }
+
     void TestEffectValidationConsistency()
     {
         const auto pattern = RegressionPattern();
@@ -425,7 +480,7 @@ Dip: 1-3*u*(1-u)
         invalid.push_back(base);
         invalid.back().commands.front().beginValue = invalid.back().commands.front().endValue = -1;
         invalid.push_back(base);
-        invalid.back().commands.front().target = "Music";
+        SetEffectBus(invalid.back().commands.front().kind, "Music");
         invalid.push_back(base);
         invalid.back().commands.front().position.fraction = {1, 1};
         invalid.push_back(base);
@@ -529,7 +584,7 @@ Soft: From + (To - From) * Bezier(u, 0.25, 0.1, 0.25, 1)
             "without loss.");
     const auto legacy = parse("[Zone]\n1,0/4,#Kiai ON\n2,0/4,#Kiai OFF");
     const bool legacyRead = legacy.Succeeded() && legacy.document.commands.size() == 2;
-    const bool legacyType = legacyRead && legacy.document.commands.front().type == EffectCommandType::Highlight;
+    const bool legacyType = legacyRead && legacy.document.commands.front().Type() == EffectCommandType::Highlight;
     Require(legacyType && ChartEditor::WriteEffects(legacy.document).find("#Kiai") == std::string::npos,
             "The old #Kiai name must read as Highlight and be saved as #Highlight.");
     ChartEditor edited({}, valid.document);

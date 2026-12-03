@@ -2,6 +2,7 @@
 #include "Automation/InterpolationExpression.h"
 #include "Model/Submodules/EffectDocument.h"
 #include <optional>
+#include <string>
 #include <string_view>
 
 // What one AutomationCurve kind does with an Area: its formula, its endpoint rule and its YME name.
@@ -25,6 +26,10 @@ class IAutomationCurve
 };
 
 // The static curve object for a tag. A tag outside the enum keeps linear values and has no name.
-[[nodiscard]] const IAutomationCurve &CurveFor(AutomationCurve curve) noexcept;
+[[nodiscard]] const IAutomationCurve &CurveFor(const CommandCurve &curve) noexcept;
+// The name a YME gives a curve in Curve=; empty when it has none.
+[[nodiscard]] std::string_view CurveName(const CommandCurve &curve) noexcept;
+// The curve a Curve= name selects: a built-in one, otherwise one still to be resolved.
+[[nodiscard]] CommandCurve CurveNamed(std::string name);
 // The built-in curve a YME Curve= name selects, or nullopt for a name an [Interpolation] entry may define.
 [[nodiscard]] std::optional<AutomationCurve> BuiltInCurveNamed(std::string_view name) noexcept;

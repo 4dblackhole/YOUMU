@@ -32,7 +32,7 @@ void VolumeChannel::DrawLane(const ComposeLane &lane)
 
 std::wstring VolumeChannel::KindCell(const EffectCommand &command) const
 {
-    return Wide(command.target);
+    return Wide(std::string(EffectTarget(command)));
 }
 
 void VolumeChannel::DrawBusRow(Rect row)

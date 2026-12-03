@@ -3,6 +3,7 @@
 #include "Model/Submodules/EffectDocument.h"
 #include <iosfwd>
 #include <optional>
+#include <string_view>
 
 // What one EffectCommandType means in a YME: the target and options its line takes, the values it allows and
 // how the editor writes it back. EffectCommandType stays the stored tag; the section and command names that
@@ -12,8 +13,9 @@ class IEffectCommandKind
   public:
     virtual ~IEffectCommandKind() = default;
 
-    // Parsing: checks the token after the command name. A zone state turns its ON/OFF into the value here.
-    virtual void AcceptParsedTarget(EffectCommand &) const
+    // Parsing: takes the token after the command name (empty without one) into the command. A zone state turns its
+    // ON/OFF into the value here.
+    virtual void AcceptParsedTarget(EffectCommand &, std::string_view) const
     {
     }
     // A zone state is ON/OFF only; every other kind takes Value, or From, To and Curve on an Area.

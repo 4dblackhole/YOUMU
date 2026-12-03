@@ -108,6 +108,24 @@ inline constexpr std::array EditorEffectDefinitions{
 // Syncopation Exclude presets: quarter-note divisors (1 = quarter, 2 = eighth, 4 = sixteenth ...).
 inline constexpr std::array<std::size_t, 6> ExcludePresets{1, 2, 4, 3, 6, 8};
 
+// The beat divisions a syncopation zone leaves out; none for another kind.
+[[nodiscard]] inline std::span<const std::size_t> ExcludedDivisions(const EffectCommand &command) noexcept
+{
+    const auto *const zone = std::get_if<SyncopationZoneEffect>(&command.kind);
+    return zone != nullptr ? std::span<const std::size_t>{zone->excludedDivisions} : std::span<const std::size_t>{};
+}
+// The same built-in curve, or the same name in [Interpolation].
+[[nodiscard]] inline bool SameCurve(const CommandCurve &left, const CommandCurve &right) noexcept
+{
+    const auto *const named = std::get_if<NamedCurve>(&left);
+    const auto *const other = std::get_if<NamedCurve>(&right);
+    if (named != nullptr && other != nullptr)
+        return named->name == other->name;
+    const auto *const builtIn = std::get_if<AutomationCurve>(&left);
+    const auto *const otherBuiltIn = std::get_if<AutomationCurve>(&right);
+    return builtIn != nullptr && otherBuiltIn != nullptr && *builtIn == *otherBuiltIn;
+}
+
 struct EditorHitSoundTarget
 {
     int keyType{};
@@ -119,11 +137,11 @@ class EditorEffectForm
 {
   public:
     std::string startMeasure{"1"}, startFraction{"0/4"}, endMeasure, endFraction;
-    std::string beginValue{"1"}, endValue{"1"}, audioBus{"HitSound"}, curveName;
+    std::string beginValue{"1"}, endValue{"1"}, audioBus{"HitSound"};
     // Syncopation Exclude divisors, separated by |.
     std::string excluded;
     EditorEffectSelection selection{EffectCommandType::BusVolume};
-    AutomationCurve curve{AutomationCurve::Linear};
+    CommandCurve curve{AutomationCurve::Linear};
     void Load(const EffectDocument &, std::size_t row);
     // The effects with the form written into them, or why the typed text is refused.
     [[nodiscard]] std::variant<EffectDocument, EditError> Apply(const EffectDocument &) const;

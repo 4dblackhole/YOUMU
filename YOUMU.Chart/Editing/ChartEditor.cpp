@@ -116,13 +116,13 @@ void WriteEffect(std::ostream &out, const EffectCommand &c)
 WritePosition(out, c.position);
 if (c.endPosition) { out << ", Area, "; WritePosition(out, *c.endPosition); }
 out << ", #";
-const auto &kind = EffectCommandKindFor(c.type);
+const auto &kind = EffectCommandKindFor(c.Type());
 kind.WriteCommand(out, c);
 if (!kind.TakesValues())
     kind.WriteStateOptions(out, c);
 else if (c.endPosition)
 {
-    const std::string_view curve = !c.curveName.empty() ? std::string_view{c.curveName} : CurveFor(c.curve).Name();
+    const std::string_view curve = CurveName(c.curve);
     if (curve.empty()) throw std::invalid_argument("Area requires a registered or built-in curve.");
     out << ", From=" << Shortest{c.beginValue} << ", To=" << Shortest{c.endValue} << ", Curve=" << curve;
 }
@@ -134,7 +134,7 @@ double MinimumEndpointSpeed(const auto &commands, const MusicalTimeline &timelin
 {
 double minimum = 1;
 for (const auto &[position, command] : commands)
-    if (command.type == EffectCommandType::NoteSpeed && timeline.IsEffectActive(command))
+    if (command.Type() == EffectCommandType::NoteSpeed && timeline.IsEffectActive(command))
         minimum = std::min({minimum, command.beginValue, command.endValue});
 return minimum;
 }
@@ -277,7 +277,7 @@ for (auto &command : effects_.commands)
 {
     const auto entry = effectTree_.emplace(command.position, std::move(command));
     if (timeline_.IsEffectActive(entry->second))
-        effectIndex_.insert_or_assign({entry->second.type, timeline_.Compile(entry->first)}, &entry->second);
+        effectIndex_.insert_or_assign({entry->second.Type(), timeline_.Compile(entry->first)}, &entry->second);
 }
 for (auto &change : effects_.hitSoundChanges)
     soundChangeTree_.emplace(change.position, std::move(change));
@@ -627,7 +627,7 @@ for (const auto &directive : timingPattern.timing)
 decltype(effectIndex_) effectsByTime;
 for (const auto &[position, command] : effectTree_)
     if (timeline.IsEffectActive(command))
-        effectsByTime.insert_or_assign({command.type, timeline.Compile(position)}, &command);
+        effectsByTime.insert_or_assign({command.Type(), timeline.Compile(position)}, &command);
 
 struct NoteUpdate
 {
@@ -698,7 +698,7 @@ for (auto &command : effects.commands)
 {
     const auto entry = commands.emplace(command.position, std::move(command));
     if (timeline_.IsEffectActive(entry->second))
-        index.insert_or_assign({entry->second.type, timeline_.Compile(entry->first)}, &entry->second);
+        index.insert_or_assign({entry->second.Type(), timeline_.Compile(entry->first)}, &entry->second);
 }
 for (auto &change : effects.hitSoundChanges)
     changes.emplace(change.position, std::move(change));
@@ -1038,7 +1038,7 @@ for (const auto group : {"Speed", "Sounds", "Zone"})
     out << '[' << group << "]\n";
     for (const auto &c : commands)
     {
-        if (EffectSection(c.type) != group) continue;
+        if (EffectSection(c.Type()) != group) continue;
         WriteEffect(out, c);
     }
     if (std::string_view(group) == "Sounds")
