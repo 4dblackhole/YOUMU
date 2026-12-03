@@ -25,7 +25,7 @@ class EffectLookup final
     {
         for (const auto &command : commands)
         {
-            index_.insert_or_assign({command.command.type, command.timing}, &command);
+            index_.insert_or_assign({command.command.Type(), command.timing}, &command);
         }
     }
     const CompiledEffectCommand *Find(EffectCommandType type, RhythmTime time) const
@@ -67,7 +67,10 @@ inline bool UsesSyncopation(const EffectLookup &effects, const MusicalTimeline &
     const auto *selected = effects.Find(EffectCommandType::SyncopationZone, timeline.Compile(position));
     if (!selected || selected->command.endValue < .5)
         return false;
-    for (const auto division : selected->command.excludedDivisions)
+    const auto *const zone = std::get_if<SyncopationZoneEffect>(&selected->command.kind);
+    if (zone == nullptr)
+        return false;
+    for (const auto division : zone->excludedDivisions)
         if ((position.fraction * static_cast<std::int64_t>(division * 4)).Denominator() == 1)
             return false;
     return true;

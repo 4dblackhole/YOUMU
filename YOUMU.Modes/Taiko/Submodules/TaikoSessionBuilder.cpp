@@ -62,7 +62,7 @@ ModeLoadResult TaikoSessionBuilder::CreateSession(const PatternDocument &pattern
     auto compiledEffects = timeline.CompileEffects(effects);
     if (options.play.ignoreScrollEffects)
         std::erase_if(compiledEffects, [](const auto &effect) {
-            return effect.command.type == EffectCommandType::NoteSpeed || effect.command.type == EffectCommandType::ScrollSpeed;
+            return effect.command.Type() == EffectCommandType::NoteSpeed || effect.command.Type() == EffectCommandType::ScrollSpeed;
         });
     const EffectLookup effectLookup(compiledEffects);
     auto chart = ResolveTaikoNotes(timeline.CompileNotes(pattern));

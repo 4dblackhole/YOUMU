@@ -395,8 +395,9 @@ void EditorView::FindChartFiles()
     // The chart's BG for Preview and the Metadata thumbnail, from the song folder's BG folder.
     std::error_code error;
     auto path = SongLayout::BackgroundPath(state_.Request().SongFolder(), state_.Document().Header().BackgroundFile());
-    buildBackground_ = std::filesystem::is_regular_file(path, error) ? std::move(path) : std::filesystem::path{};
-    buildMusicMetadata_ = state_.MusicMetadataPath();
+    const bool found = path && std::filesystem::is_regular_file(*path, error);
+    buildBackground_ = found ? std::move(*path) : std::filesystem::path{};
+    buildMusicMetadata_ = state_.MusicMetadataPath().value_or(std::filesystem::path{});
 }
 
 void EditorView::BuildContent()

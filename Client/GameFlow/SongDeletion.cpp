@@ -78,9 +78,9 @@ std::variant<SongDeletion, std::string> PlanSongDeletion(const SongCatalogEntry 
                                                          const std::filesystem::path &songsRoot)
 {
     const auto folder = SongLayout::SongFolderOfMusic(song.metadataPath);
-    if (!IsInside(folder, songsRoot))
+    if (!folder || !IsInside(*folder, songsRoot))
         return OutsideSongs;
-    return SongDeletion{{folder}, true};
+    return SongDeletion{{*folder}, true};
 }
 
 std::wstring DeletionListing(const SongDeletion &deletion, const std::filesystem::path &songsRoot)

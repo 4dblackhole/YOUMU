@@ -1821,7 +1821,7 @@ namespace
         for(int i=0;i<8;++i)
         {
             record.detail=i==6?judgedDetail:std::string{};record.pauseMenuUsed=i==6;record.maximumCombo=i==6?321:0;
-            record.options.random=i%2==0;record.judgeLevel=record.options.random?70:50;
+            record.options.random.enabled=i%2==0;record.judgeLevel=record.options.random.enabled?70:50;
             // One plain play used three strokes; every row shows its count, the default 2 included.
             SetTaikoMaxStrokes(record.options,i==3?3:2);
             // The newest play was left early.
@@ -2097,7 +2097,7 @@ namespace
         record.totalNotes = record.processedNotes = 1;
         for (int i = 0; i < 8; ++i)
         {
-            record.options.random = i % 2 == 0;
+            record.options.random.enabled = i % 2 == 0;
             record.playedAtMilliseconds = 1'795'000'000'000 + i * 60'000;
             record.accuracy = AccuracyScore::FromRate(.90 + i * .001);
             record.score = static_cast<std::uint32_t>(90'000'000 + i * 1'000);

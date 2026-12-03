@@ -10,10 +10,10 @@ void EditorEffectForm::Load(const EffectDocument &effects, std::size_t row)
     if (row < effects.commands.size())
     {
         const auto &command = effects.commands[row];
-        const auto *definition = FindEffectDefinition(command.type);
+        const auto *definition = FindEffectDefinition(command.Type());
         if (!definition)
             throw std::runtime_error("This effect is preserved; its editor is not supported.");
-        draft.selection = command.type;
+        draft.selection = command.Type();
         draft.startMeasure = std::to_string(command.position.measure + 1);
         draft.startFraction = Fraction(command.position.fraction);
         draft.beginValue = std::to_string(command.beginValue);
@@ -21,11 +21,10 @@ void EditorEffectForm::Load(const EffectDocument &effects, std::size_t row)
         if (definition->value == EditorEffectValue::Toggle)
             draft.beginValue = draft.endValue = command.endValue >= .5 ? "1" : "0";
         if (definition->hasAudioBus)
-            draft.audioBus = command.target;
+            draft.audioBus = EffectTarget(command);
         draft.curve = command.curve;
-        draft.curveName = command.curveName;
         draft.excluded.clear();
-        for (const auto division : command.excludedDivisions)
+        for (const auto division : ExcludedDivisions(command))
             draft.excluded += (draft.excluded.empty() ? "" : "|") + std::to_string(division);
         if (command.endPosition)
         {
@@ -59,11 +58,12 @@ std::variant<EffectDocument, EditError> EditorEffectForm::Apply(const EffectDocu
     }
     EffectCommand command;
     command.position = position;
-    command.type = std::get<EffectCommandType>(selection);
-    const auto *definition = FindEffectDefinition(command.type);
+    command.kind = MakeEffectKind(std::get<EffectCommandType>(selection));
+    const auto *definition = FindEffectDefinition(command.Type());
     if (!definition)
         return EditError{"Unsupported automation type."};
-    command.target = definition->hasAudioBus ? audioBus : "";
+    if (definition->hasAudioBus)
+        SetEffectBus(command.kind, audioBus);
     if (definition->value == EditorEffectValue::Toggle)
         return ApplyToggle(std::move(effects), std::move(command));
     const auto begin = ParseNumber(beginValue);
@@ -75,11 +75,11 @@ std::variant<EffectDocument, EditError> EditorEffectForm::Apply(const EffectDocu
     command.beginValue = std::get<double>(begin);
     command.endValue = std::get<double>(end);
     command.curve = curve;
-    command.curveName = curveName;
-    if (command.curve == AutomationCurve::Expression)
+    if (std::holds_alternative<NamedCurve>(curve))
     {
-        const auto current = std::ranges::find_if(source.commands, [&](const auto &c) { return c.curveName == curveName; });
-        if (current != source.commands.end()) command.interpolation = current->interpolation;
+        // The definition another command resolved, which the document's own check resolves again.
+        const auto current = std::ranges::find_if(source.commands, [&](const auto &c) { return SameCurve(c.curve, curve); });
+        if (current != source.commands.end()) command.curve = current->curve;
     }
     if (!endMeasure.empty() || !endFraction.empty())
     {
@@ -91,7 +91,7 @@ std::variant<EffectDocument, EditError> EditorEffectForm::Apply(const EffectDocu
     else
         command.endValue = command.beginValue;
     std::erase_if(effects.commands, [&](const auto &c) {
-        return c.position == position && c.type == command.type && c.target == command.target;
+        return c.position == position && c.Type() == command.Type() && EffectTarget(c) == EffectTarget(command);
     });
     effects.commands.push_back(std::move(command));
     return effects;
@@ -107,7 +107,8 @@ std::variant<EffectDocument, EditError> EditorEffectForm::ApplyToggle(EffectDocu
     const bool on = std::get<double>(state) >= .5;
     command.beginValue = command.endValue = on ? 1 : 0;
     command.curve = AutomationCurve::Step;
-    if (command.type == EffectCommandType::SyncopationZone && on && !excluded.empty())
+    auto *const zone = std::get_if<SyncopationZoneEffect>(&command.kind);
+    if (zone != nullptr && on && !excluded.empty())
     {
         std::size_t start = 0;
         while (start <= excluded.size())
@@ -119,12 +120,12 @@ std::variant<EffectDocument, EditError> EditorEffectForm::ApplyToggle(EffectDocu
             const auto divisor = std::get<std::int64_t>(division);
             if (divisor < 1 || divisor > 1024)
                 return EditError{"Exclude requires beat divisors 1..1024 separated by |."};
-            command.excludedDivisions.push_back(static_cast<std::size_t>(divisor));
+            zone->excludedDivisions.push_back(static_cast<std::size_t>(divisor));
             start = end + 1;
         }
     }
     std::erase_if(effects.commands,
-                  [&](const auto &c) { return c.position == command.position && c.type == command.type; });
+                  [&](const auto &c) { return c.position == command.position && c.Type() == command.Type(); });
     effects.commands.push_back(std::move(command));
     return effects;
 }

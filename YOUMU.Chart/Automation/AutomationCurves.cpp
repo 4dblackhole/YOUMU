@@ -2,6 +2,7 @@
 #include "Automation/InterpolationExpression.h"
 #include <array>
 #include <cmath>
+#include <utility>
 
 namespace
 {
@@ -71,15 +72,16 @@ namespace
         }
     };
 
-    // Runs the command's compiled [Interpolation] entry; its YME name is the command's curveName.
+    // Runs the command's compiled [Interpolation] entry.
     class ExpressionCurve final : public IAutomationCurve
     {
       public:
         [[nodiscard]] InterpolationResult Evaluate(const EffectCommand &c, double u) const noexcept override
         {
-            if (!c.interpolation)
+            const auto *const named = std::get_if<NamedCurve>(&c.curve);
+            if (named == nullptr || !named->expression)
                 return InterpolationFault::Unresolved;
-            return c.interpolation->TryEvaluate(u, c.beginValue, c.endValue);
+            return named->expression->TryEvaluate(u, c.beginValue, c.endValue);
         }
     };
 
@@ -102,20 +104,34 @@ namespace
     const UnknownCurve unknown{};
 
     // Indexed by AutomationCurve; the asserts keep the order tied to the enum.
-    const std::array<const IAutomationCurve *, 6> curves{&step,        &linear,   &smoothstep,
-                                                         &exponential, &harmonic, &expression};
+    const std::array<const IAutomationCurve *, 5> curves{&step, &linear, &smoothstep, &exponential, &harmonic};
     static_assert(static_cast<std::size_t>(AutomationCurve::Step) == 0);
     static_assert(static_cast<std::size_t>(AutomationCurve::Linear) == 1);
     static_assert(static_cast<std::size_t>(AutomationCurve::Smoothstep) == 2);
     static_assert(static_cast<std::size_t>(AutomationCurve::Exponential) == 3);
     static_assert(static_cast<std::size_t>(AutomationCurve::Harmonic) == 4);
-    static_assert(static_cast<std::size_t>(AutomationCurve::Expression) == 5);
 } // namespace
 
-const IAutomationCurve &CurveFor(AutomationCurve curve) noexcept
+const IAutomationCurve &CurveFor(const CommandCurve &curve) noexcept
 {
-    const auto index = static_cast<std::size_t>(curve);
+    const auto *const builtIn = std::get_if<AutomationCurve>(&curve);
+    if (builtIn == nullptr)
+        return expression;
+    const auto index = static_cast<std::size_t>(*builtIn);
     return index < curves.size() ? *curves[index] : unknown;
+}
+
+std::string_view CurveName(const CommandCurve &curve) noexcept
+{
+    const auto *const named = std::get_if<NamedCurve>(&curve);
+    return named != nullptr ? std::string_view{named->name} : CurveFor(curve).Name();
+}
+
+CommandCurve CurveNamed(std::string name)
+{
+    if (const auto builtIn = BuiltInCurveNamed(name))
+        return *builtIn;
+    return NamedCurve{std::move(name), nullptr};
 }
 
 std::optional<AutomationCurve> BuiltInCurveNamed(std::string_view name) noexcept

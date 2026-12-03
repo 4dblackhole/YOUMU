@@ -41,17 +41,14 @@ if (const auto error = TryResolveInterpolation(command, expressions))
 }
 std::optional<EditError> TryResolveInterpolation(EffectCommand &command, const CompiledInterpolations &expressions)
 {
-command.interpolation.reset();
-if (const auto builtIn = BuiltInCurveNamed(command.curveName))
-{
-    command.curve = *builtIn;
+auto *const named = std::get_if<NamedCurve>(&command.curve);
+if (named == nullptr)
     return std::nullopt;
-}
-const auto definition = expressions.find(command.curveName);
+named->expression.reset();
+const auto definition = expressions.find(named->name);
 if (definition == expressions.end())
     return EditError{"Undefined interpolation function."};
-command.curve = AutomationCurve::Expression;
-command.interpolation = definition->second;
+named->expression = definition->second;
 return std::nullopt;
 }
 namespace

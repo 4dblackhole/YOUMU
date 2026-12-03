@@ -80,12 +80,10 @@ namespace tests
         add(8, 17, 2);
         EffectDocument effects;
         EffectCommand speed;
-        speed.type = EffectCommandType::ScrollSpeed;
-        speed.target = "Whole";
+        speed.kind = MakeEffectKind(EffectCommandType::ScrollSpeed);
         speed.beginValue = speed.endValue = 3;
         effects.commands.push_back(speed);
-        speed.type = EffectCommandType::NoteSpeed;
-        speed.target = "Separate";
+        speed.kind = MakeEffectKind(EffectCommandType::NoteSpeed);
         speed.beginValue = speed.endValue = 2;
         effects.commands.push_back(speed);
         PlaySessionOptions options;
@@ -213,14 +211,14 @@ namespace tests
             Require(fixedRejected && LimitKeysPerBinding(fixed, 2).bindings.front().keys.size() == 2,
                     "A layout without empty slots cannot drop a key.");
         }
-        options.play.random = true;
-        options.play.randomAttemptProbability = 0;
+        options.play.random.enabled = true;
+        options.play.random.attemptProbability = 0;
         auto unchanged = TaikoMode(options).CreateSession(pattern);
         for (std::size_t i = 0; i < expected.size(); ++i)
             Require(unchanged.session->FindNotePresentation(i + 1)->visualKind == expected[i],
                     "Zero attempt probability preserves mirrored notes.");
-        options.play.randomAttemptProbability = 1;
-        options.play.randomSeed = 123456;
+        options.play.random.attemptProbability = 1;
+        options.play.random.seed = 123456;
         auto a = TaikoMode(options).CreateSession(pattern), b = TaikoMode(options).CreateSession(pattern);
         bool stayed{}, changed{};
         for (std::size_t i = 0; i < expected.size(); ++i)
@@ -259,9 +257,9 @@ namespace tests
         r.completed = true;
         r.cleared = true;
         r.judgeLevel = 70;
-        r.options.random = true;
-        r.options.randomSeed = std::numeric_limits<std::uint64_t>::max();
-        r.options.randomAttemptProbability = .35;
+        r.options.random.enabled = true;
+        r.options.random.seed = std::numeric_limits<std::uint64_t>::max();
+        r.options.random.attemptProbability = .35;
         r.options.accelerate = 1.5;
         r.options.preserveHitSoundPitch = false;
         r.options.judgeLevel = 70;
@@ -270,7 +268,7 @@ namespace tests
         r.processedNotes = 123;
         PlayRecordStore(database).Save(r);
         r.judgeLevel = 50;
-        r.options.random = false;
+        r.options.random.enabled = false;
         r.options.judgeLevel.reset();
         PlayRecordStore(database).Save(r);
         auto all = PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10);
@@ -278,7 +276,7 @@ namespace tests
         const auto filtered =
             PlayRecordStore(database).Query(pattern, "Taiko", "JudgeLevel >= 60 AND Random = true", 0, 10);
         Require(filtered.size() == 1 && filtered[0].accuracy.Units() == 99'123'456 &&
-                    filtered[0].options.randomSeed == std::numeric_limits<std::uint64_t>::max(),
+                    filtered[0].options.random.seed == std::numeric_limits<std::uint64_t>::max(),
                 "Condition query preserves exact accuracy, full uint64 seed and actual effective level.");
         Require(filtered[0].options.judgeLevel == JudgeLevel{70} && !filtered[0].options.preserveHitSoundPitch &&
                     filtered[0].options.accelerate == 1.5,
@@ -764,7 +762,7 @@ namespace tests
         PlayOptions every;
         every.accelerate = 1.5;
         every.judgeLevel = JudgeLevel{70.0};
-        every.mirror = every.random = every.ignoreScrollEffects = true;
+        every.mirror = every.random.enabled = every.ignoreScrollEffects = true;
         every.scrollSpeed = 2.0;
         every.metronome = every.preserveMusicPitch = true;
         SetTaikoMaxStrokes(every, 3);
