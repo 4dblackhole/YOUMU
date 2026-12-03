@@ -33,10 +33,26 @@ void GameplaySessionController::InitializeSession()
     if (sessionInitialized_)
         return;
     GameplaySessionFactory::PrepareDebugLaunchRequest(launchRequest_, debugMode_);
-    if (!session_)
-        session_ = GameplaySessionFactory::Create(launchRequest_, debugMode_);
-    if (!session_->CanEnterGameplay())
-        throw std::runtime_error("A chart with no playable notes cannot be played.");
+    if (session_)
+        UseSession(std::move(session_));
+    else
+        UseSession(GameplaySessionFactory::Create(launchRequest_, debugMode_));
+}
+
+void GameplaySessionController::UseSession(GameplaySessionFactory::Result opened)
+{
+    if (auto *const failed = std::get_if<ChartOpenError>(&opened))
+    {
+        chartError_ = std::move(*failed);
+        return;
+    }
+    auto session = std::get<std::unique_ptr<PlaySession>>(std::move(opened));
+    if (!session->CanEnterGameplay())
+    {
+        chartError_ = ChartOpenError{{}, "A chart with no playable notes cannot be played."};
+        return;
+    }
+    session_ = std::move(session);
     heldKeys_.reserve(session_->InputMapping().size());
     playbackRate_ = session_->Options().accelerate;
     firstNoteTime_ = RhythmTime::max();
@@ -51,16 +67,13 @@ bool GameplaySessionController::PrepareSession()
 {
     if (sessionInitialized_)
         return true;
-    if (session_ || !launchRequest_.IsValid())
-    {
-        InitializeSession();
-        return true;
-    }
-    session_ = sessionFactory_.Poll(launchRequest_);
-    if (!session_)
+    if (chartError_)
         return false;
-    InitializeSession();
-    return true;
+    if (session_ || !launchRequest_.IsValid())
+        InitializeSession();
+    else if (auto opened = sessionFactory_.Poll(launchRequest_))
+        UseSession(std::move(*opened));
+    return sessionInitialized_;
 }
 
 void GameplaySessionController::RegisterAudio(AudioSystem &audio)
@@ -177,12 +190,16 @@ void GameplaySessionController::UpdateCompletion(const double deltaSeconds)
 }
 std::string_view GameplaySessionController::ErrorMessage() const noexcept
 {
+    if (chartError_)
+        return chartError_->cause;
     if (session_ && !session_->AutomationError().empty())
         return session_->AutomationError();
     return audio_.Error();
 }
 GameplayErrorSource GameplaySessionController::ErrorSource() const noexcept
 {
+    if (chartError_)
+        return GameplayErrorSource::Chart;
     if (session_ && !session_->AutomationError().empty())
         return GameplayErrorSource::Effect;
     return audio_.Error().empty() ? GameplayErrorSource::None : GameplayErrorSource::Audio;

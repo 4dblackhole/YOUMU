@@ -2194,10 +2194,32 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         GameplaySessionController controller({}, playback, skin, workers, false, std::move(created.session));
-        bool rejected = false;
-        try { controller.InitializeSession(); }
-        catch (const std::runtime_error &) { rejected = true; }
-        Check(rejected, "Prepared empty sessions cannot enter gameplay.");
+        controller.InitializeSession();
+        Check(!controller.SessionReady() && controller.ChartError() && !controller.ChartError()->cause.empty(),
+              "Prepared empty sessions cannot enter gameplay.");
+        Check(controller.ErrorSource() == GameplayErrorSource::Chart && !controller.PrepareSession(),
+              "An attempt whose chart did not open stays closed and names the chart.");
+        // Every way a chart can fail to open gives its cause as a value, opened at once or on a worker.
+        const auto causeOf = [&](const GameplayLaunchRequest &request, const bool onWorker) {
+            GameplaySessionController attempt(request, playback, skin, workers, false);
+            const auto until = std::chrono::steady_clock::now() + std::chrono::seconds{5};
+            if (!onWorker)
+                attempt.InitializeSession();
+            while (onWorker && !attempt.ChartError() && std::chrono::steady_clock::now() < until)
+            {
+                Check(!attempt.PrepareSession(), "A chart that does not open is never ready.");
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            }
+            Check(attempt.ChartError().has_value() && !attempt.SessionReady(), "A chart that does not open says why.");
+            return *attempt.ChartError();
+        };
+        for (const bool onWorker : {false, true})
+        {
+            const auto missing = causeOf({"youmu no such chart.ymp", {}, "unused.mp3", "Taiko"}, onWorker);
+            Check(missing.location == "youmu no such chart.ymp" && !missing.cause.empty(), "A missing chart is named.");
+            const auto mode = causeOf({"youmu no such chart.ymp", {}, "unused.mp3", "Mania"}, onWorker);
+            Check(mode.cause.find("Unsupported game mode: Mania") != std::string::npos, "An unknown mode is named.");
+        }
 
         const auto file = std::filesystem::temp_directory_path() /
             ("youmu-empty-entry-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".ymp");
@@ -2216,7 +2238,101 @@ namespace
         Check(loaded && !loaded->Succeeded() && !loaded->diagnostics.empty(),
               "The normal song-selection loader reports an empty-chart error before scene entry.");
         Check(!loaded->session, "The normal song-selection loader reports an empty-chart error before scene entry.");
+        for (const bool onWorker : {false, true})
+            Check(causeOf({file, {}, "unused.mp3", "Taiko"}, onWorker).cause.find("no playable notes") != std::string::npos,
+                  "A chart with no notes says so.");
     }
+    // A chart that cannot be opened while its play screen loads: the loading screen names it, nothing is thrown, and
+    // Esc returns to song select.
+    class BrokenChartClient final : public IGameClient
+    {
+      public:
+        explicit BrokenChartClient(bool &verified) : verified_(verified) {}
+        EngineConfig GetEngineConfig() const override
+        {
+            EngineConfig c;
+            c.showWindow = false;
+            c.audio.preferredBackend = AudioOutputBackend::NoSound;
+            return c;
+        }
+        void Initialize(const EngineServices &services) override
+        {
+            visuals_.Initialize(services.visual2DRendering, {1280, 720});
+            GameplayLaunchStore store;
+            store.Set({"youmu no such chart.ymp", {}, "unused.mp3", "Taiko"});
+            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false, texts_, result_);
+            scene_->Initialize(services);
+            scene_->BeginScene();
+        }
+        bool Update(const UpdateContext &context) override
+        {
+            constexpr double TimeoutSeconds = 15;
+            if (context.totalSeconds >= TimeoutSeconds)
+                return false;
+            scene_->Update(context, scenes_);
+            visuals_.Update(context.deltaSeconds);
+            if (Shows("youmu no such chart.ymp") && ++shownFrames_ >= 3)
+            {
+                // Shown and still running: the same frame again with Esc asks for song select, which this fixture's
+                // empty SceneManager refuses, so the request is seen as its error.
+                InputState escape;
+                InputStateTestAccess::Press(escape, VK_ESCAPE, context.audio.CaptureClockSnapshot().performanceCounterTicks);
+                try
+                {
+                    scene_->Update(UpdateContext{context.deltaSeconds, context.totalSeconds, context.updateIndex, escape, context.audio, context.performance}, scenes_);
+                }
+                catch (const std::runtime_error &error)
+                {
+                    verified_ = std::string_view{error.what()}.find("song select") != std::string_view::npos;
+                }
+                return false;
+            }
+            return true;
+        }
+        void Render(const RenderContext &context) override
+        {
+            scene_->Render(context);
+            visuals_.Render(context);
+        }
+        void OnResize(std::uint32_t width, std::uint32_t height) override
+        {
+            visuals_.OnResize(width, height);
+            if (scene_)
+                scene_->OnResize(width, height);
+        }
+        void Shutdown() noexcept override
+        {
+            if (scene_)
+                scene_->Shutdown();
+            scene_.reset();
+            playback_.StopAll();
+            visuals_.Shutdown();
+        }
+
+      private:
+        [[nodiscard]] bool Shows(const std::string_view text)
+        {
+            const std::wstring wide(text.begin(), text.end());
+            for (ScreenCanvasId id = 1; id <= 8; ++id)
+                if (const auto *canvas = visuals_.FindCanvas(id))
+                    if (const auto *location = Find(canvas->Root(), "Hud.Error.Location"))
+                        if (const auto *label = location->GetComponent<TextVisualComponent>())
+                            return label->Text() == wide;
+            return false;
+        }
+        bool &verified_;
+        int shownFrames_{};
+        ScreenVisual2DManager visuals_;
+        ChartLoadWorkers workers_;
+        const BuiltInAssets assets_ = InstallTestAssets();
+        const UiFonts fonts_{assets_};
+        SkinSetSelection skins_{assets_};
+        AudioPlaybackManager playback_;
+        SceneManager scenes_;
+        TextCatalog texts_{assets_};
+        PlayResultSlot result_;
+        std::unique_ptr<RhythmTestScene> scene_;
+    };
 } // namespace
 int main(int argc, char **argv)
 {
@@ -2239,6 +2355,14 @@ int main(int argc, char **argv)
                   "A broken image must settle the loading screen as before.");
             std::puts(brokenSkin ? "A broken skin image is replaced, the play goes on and the loading BG keeps its image."
                                  : "A broken chart BG only warns on the error line.");
+            return 0;
+        }
+        if (argc > 1 && std::string_view{argv[1]} == "--broken-chart")
+        {
+            bool verified{};
+            Check(Run(std::make_unique<BrokenChartClient>(verified)) == 0 && verified,
+                  "A chart that does not open must be named on the loading screen, with Esc back to song select.");
+            std::puts("A chart that does not open is named on the loading screen and Esc goes back to song select.");
             return 0;
         }
         TestMenu();

@@ -14,11 +14,12 @@
 #include <string_view>
 #include <vector>
 
-// What a gameplay diagnostic comes from: an effect-file evaluation, which names its file and line,
-// or the audio output and its music/hit-sound preparation.
+// What a gameplay diagnostic comes from: the chart, which could not be opened; an effect-file evaluation, which names
+// its file and line; or the audio output and its music/hit-sound preparation.
 enum class GameplayErrorSource
 {
     None,
+    Chart,
     Effect,
     Audio
 };
@@ -48,8 +49,12 @@ class GameplaySessionController final
     {
         Shutdown();
     }
+    // Opens the chart now. SessionReady says whether it opened; ChartError says why it did not.
     void InitializeSession();
+    // Opens the chart on a worker unless one came with the request; true once it is open. Never waits.
     bool PrepareSession();
+    // Why the chart cannot be played, or nothing. The attempt then stays in Loading; leaving is all that remains.
+    [[nodiscard]] const std::optional<ChartOpenError> &ChartError() const noexcept { return chartError_; }
     bool SessionReady() const noexcept { return sessionInitialized_; }
     AudioResourceState PrepareAudioResources(PhantomCore::AudioSystem &audio);
     // Sound files ready at the last PrepareAudioResources, for the loading bar.
@@ -189,7 +194,10 @@ class GameplaySessionController final
     GameplayLaunchRequest launchRequest_;
     std::unique_ptr<PlaySession> session_;
     GameplaySessionFactory sessionFactory_;
+    // Takes the opened chart for this attempt, or remembers why it cannot be played.
+    void UseSession(GameplaySessionFactory::Result opened);
     bool sessionInitialized_{};
+    std::optional<ChartOpenError> chartError_;
     RhythmTimer timer_;
     GameplayAudioSession audio_;
     std::vector<GameplayFeedback> feedback_;

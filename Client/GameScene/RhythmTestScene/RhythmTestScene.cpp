@@ -278,6 +278,11 @@ void RhythmTestScene::Update(const UpdateContext &context, SceneManager &scenes)
     {
         if (context.totalSeconds >= nextPreparationPoll_)
             nextPreparationPoll_ = context.totalSeconds + 0.002;
+        if (controller_.ChartError())
+        {
+            ShowChartError(context, scenes);
+            return;
+        }
         if (controller_.SessionReady() && context.input.WasKeyPressed(VK_ESCAPE))
             controller_.OpenPauseMenu(context);
         UpdatePauseMenu(context, scenes);
@@ -304,6 +309,15 @@ void RhythmTestScene::Update(const UpdateContext &context, SceneManager &scenes)
     PresentScreenFade();
     if (controller_.ShouldShowResult())
         ShowResult(scenes);
+}
+// A chart that cannot be played has no session to pause or retry: the loading screen names why, and Esc goes back.
+void RhythmTestScene::ShowChartError(const UpdateContext &context, SceneManager &scenes)
+{
+    loadingSettings_.Hide();
+    PresentLoadingScreen();
+    PresentScreenError();
+    if (context.input.WasKeyPressed(VK_ESCAPE) && !scenes.ChangeScene(LobbySceneId))
+        throw std::runtime_error("Failed to return to song select.");
 }
 void RhythmTestScene::PresentLocalOffset(const double deltaSeconds)
 {
@@ -449,6 +463,8 @@ RhythmTestScene::ScreenErrorParts RhythmTestScene::CurrentScreenError() const
     const auto &text = Gameplay(texts_);
     switch (controller_.ErrorSource())
     {
+    case GameplayErrorSource::Chart:
+        return {text.errorChart, controller_.ChartError()->location, controller_.ErrorMessage()};
     case GameplayErrorSource::Effect:
         return {text.errorEffect, controller_.Session().AutomationErrorLocation(),
                 controller_.Session().AutomationErrorCause()};
