@@ -156,11 +156,10 @@
   "throw": 2
  },
  "Client/GameFlow/Submodules/GameplaySessionController.cpp": {
-  "enum-switch": 1,
-  "throw": 1
+  "enum-switch": 1
  },
  "Client/GameFlow/Submodules/GameplaySessionFactory.cpp": {
-  "throw": 4
+  "throw": 2
  },
  "Client/GameScene/MusicSelectScene/MusicSelectScene.cpp": {
   "catch": 1,

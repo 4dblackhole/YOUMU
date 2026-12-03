@@ -28,3 +28,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Broken skin image loading test failed.' }
 
 & "./bin/x64/$Configuration/GameplayPauseTests.exe" --broken-chart-background
 if ($LASTEXITCODE -ne 0) { throw 'Broken chart background loading test failed.' }
+
+& "./bin/x64/$Configuration/GameplayPauseTests.exe" --broken-chart
+if ($LASTEXITCODE -ne 0) { throw 'Broken chart loading test failed.' }

@@ -301,7 +301,7 @@ Highlight 구간(YME `#Highlight`, `PlaySession::IsHighlightActive`)에서는 �
 그대로이고 뒤로 이동하면 페이드 없이 새 상태입니다. 빛은 레인 크기로 잘려 입력 패널 위로 번지지 않습니다. `GameplayHighlightView`가 소유합니다.
 
 화면 오류 줄(`UiErrorLine`)은 플레이·로딩 공용입니다. 화면 위 끝에서 20 아래 가운데에 높이 37의 흰 막(96%)과 왼쪽 빨간 4px 표지·경고 아이콘,
-종류(영어 캡션: `Effect file`·`Audio`·`Background image`·`Skin image`), 파일 경로와 행(Consolas 칩), 원인을 한 줄로 둡니다. 폭은 글자만큼이고 최대
+종류(영어 캡션: `Chart`·`Effect file`·`Audio`·`Background image`·`Skin image`), 파일 경로와 행(Consolas 칩), 원인을 한 줄로 둡니다. 폭은 글자만큼이고 최대
 720(좁은 화면은 양옆 32 여백)이며 넘치는 원인은 오른쪽에서 잘립니다. 자기 Canvas(레이어 11)를 가져 일시정지 덮개 위에 뜹니다.
 효과 파일 평가 오류는 YME 경로와 행·`[대상] 원인`, 오디오 초기화와 음악·히트사운드 준비 오류는 원인만, 채보 BG를 못 연 경우는 BG 경로와 원인입니다.
 플레이 화면의 스킨 그림 하나가 디코드되지 않으면(사용자 스킨의 깨진 파일, 백신이 가져간 내장 파일) 플레이를 멈추지 않습니다.
@@ -309,6 +309,9 @@ Highlight 구간(YME `#Highlight`, `PlaySession::IsHighlightActive`)에서는 �
 보여 줍니다(`Skin image`). 엔진의 이미지 준비는 요청마다 자기 경로의 오류만 받으므로, 앞 화면에서 깨진 BG의 오류가 다음 플레이의
 스킨 그림으로 넘어오지 않습니다. 플레이 Scene이 끝나면 준비만 하고 쓰지 않은 그림을 버립니다.
 효과 오류는 세션 Reset까지 유지되고 판정은 계속됩니다.
+채보를 열 수 없으면(파일이 없거나 깨짐, 없는 모드, 칠 노트가 없음) 예외를 던지지 않고 로딩 화면에 `Chart`·채보 파일 이름·원인을 보이며,
+Esc가 곡 선택으로 돌아갑니다. 곡 선택에서 시작한 플레이는 들어가기 전에 검사하므로, 이 화면은 검사 없이 들어오는 경로(`--rhythm-debug` 등)와
+검사 뒤 파일이 바뀐 때에만 나옵니다. 회귀: GameplayPauseTests `--broken-chart`, TestEmptyGameplayEntry.
 
 ## 콤보·점수·판정 누적 HUD
 

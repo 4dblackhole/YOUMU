@@ -19,19 +19,24 @@ namespace
         pattern.notes.push_back(std::move(note));
     }
 
-    std::unique_ptr<PlaySession> TakeLoadedSession(ModeLoadResult loaded)
+    // The chart's file name, as the error line names it.
+    std::string FileName(const std::filesystem::path &chart)
     {
-        if (!loaded.Succeeded())
-        {
-            const std::string detail =
-                loaded.diagnostics.empty() ? "Unknown chart error." : loaded.diagnostics.front().message;
-            throw std::runtime_error("Failed to load the selected pattern: " + detail);
-        }
-        return std::move(loaded.session);
+        const auto name = chart.filename().u8string();
+        return {reinterpret_cast<const char *>(name.data()), name.size()};
+    }
+
+    GameplaySessionFactory::Result TakeLoadedSession(ModeLoadResult loaded, const GameplayLaunchRequest &request)
+    {
+        if (loaded.Succeeded())
+            return std::move(loaded.session);
+        return ChartOpenError{FileName(request.patternPath), loaded.diagnostics.empty()
+                                                                 ? std::string("Unknown chart error.")
+                                                                 : loaded.diagnostics.front().message};
     }
 } // namespace
 
-std::unique_ptr<PlaySession> GameplaySessionFactory::Create(const GameplayLaunchRequest &request, bool debugMode)
+GameplaySessionFactory::Result GameplaySessionFactory::Create(const GameplayLaunchRequest &request, bool debugMode)
 {
     if (!request.IsValid())
     {
@@ -40,16 +45,18 @@ std::unique_ptr<PlaySession> GameplaySessionFactory::Create(const GameplayLaunch
     const auto mode =
         TryCreatePlayGameMode(request.mode, {request.CompiledOffset(), request.inputKeys, request.playOptions});
     if (!mode)
-        throw std::invalid_argument("Unsupported game mode: " + request.mode);
-    return TakeLoadedSession(mode->LoadSession(request.patternPath, request.effectPath));
+        return ChartOpenError{FileName(request.patternPath), "Unsupported game mode: " + request.mode};
+    return TakeLoadedSession(mode->LoadSession(request.patternPath, request.effectPath), request);
 }
 
-std::unique_ptr<PlaySession> GameplaySessionFactory::Poll(const GameplayLaunchRequest &request)
+std::optional<GameplaySessionFactory::Result> GameplaySessionFactory::Poll(const GameplayLaunchRequest &request)
 {
     if (!loader_.Busy())
         loader_.Start(request);
     auto loaded = loader_.Poll();
-    return loaded ? TakeLoadedSession(std::move(*loaded)) : nullptr;
+    if (!loaded)
+        return std::nullopt;
+    return TakeLoadedSession(std::move(*loaded), request);
 }
 
 std::unique_ptr<PlaySession> GameplaySessionFactory::CreateDemoSession()
