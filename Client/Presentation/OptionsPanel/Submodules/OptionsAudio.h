@@ -5,8 +5,8 @@
 #include <array>
 #include <optional>
 
-// Audio: the master, music and effects volumes, the middleware, output, driver and mixer buffer, and the
-// global offset (typed or dragged). Output and driver changes are applied to the audio system first and put
+// Audio: the master, music and effects volumes, the middleware, output, driver and mixer buffer, how music is
+// loaded, and the global offset (typed or dragged). Output and driver changes are applied to the audio system first and put
 // back when the save fails; the buffer is read by the engine at the next start.
 class OptionsAudio final : public OptionsCategory
 {
@@ -43,6 +43,8 @@ class OptionsAudio final : public OptionsCategory
     void SelectDriver(int index);
     // Saves the mixer buffer length; the engine reads it at the next start.
     void SelectBuffer(std::size_t index);
+    // Saves how music is loaded; the next music loaded uses it.
+    void SelectMusicLoading(std::size_t index);
     // The saved buffer differs from the running mixer's, so a restart is still needed.
     [[nodiscard]] bool BufferAwaitsRestart() const noexcept;
     // An empty driver keeps the output's default device.
@@ -58,8 +60,10 @@ class OptionsAudio final : public OptionsCategory
 
     std::array<OptionsPercentSlider, VolumeSliderCount> volumes_{};
     // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
-    PhantomCore::Visual2DNode *middlewareLabel_{}, *outputLabel_{}, *driverLabel_{}, *bufferLabel_{};
-    PhantomCore::Visual2DNode *middlewareCombo_{}, *outputCombo_{}, *driverCombo_{}, *bufferCombo_{};
+    PhantomCore::Visual2DNode *middlewareLabel_{}, *outputLabel_{}, *driverLabel_{}, *bufferLabel_{},
+        *musicLabel_{};
+    PhantomCore::Visual2DNode *middlewareCombo_{}, *outputCombo_{}, *driverCombo_{}, *bufferCombo_{},
+        *musicCombo_{};
     std::vector<int> driverIndices_;
     PhantomCore::Visual2DNode *offsetLabel_{}, *offsetField_{}, *offsetUnit_{};
     std::wstring offsetDraft_;

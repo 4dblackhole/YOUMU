@@ -324,7 +324,8 @@ namespace
         OptionSettings settings(path, assets);
         std::string error;
         for (const std::string content : {"[General]\nLanguage=zz\n", "missing separator\n",
-                                          "[Audio]\nMiddleware=uninstalled\n", "[Audio]\nDspBufferLength=300\n"})
+                                          "[Audio]\nMiddleware=uninstalled\n", "[Audio]\nDspBufferLength=300\n",
+                                          "[Audio]\nMusicLoading=triple\n"})
         {
             auto previous = settings.Values();
             previous.driverIndex = 7;
@@ -715,6 +716,16 @@ namespace
                   settings.Values().renderRate == RenderRateMode::DisplayDouble,
               "The frame limit can be twice the refresh rate.");
         Section(panel, canvas, "Audio");
+        // How music is loaded: whole as before, until the player chooses the double buffer; saved at once, both ways.
+        const auto loadings = [&]() -> const auto & { return RequireDropdown(FindNode(canvas.Root(), "Options.MusicLoading.Combo")); };
+        Check(settings.Values().musicLoading == MusicLoading::WholeFile && loadings().SelectedIndex() == 0 &&
+                  loadings().Items().size() == MusicLoadingChoices.size(),
+              "Music starts loaded whole.");
+        for (const std::size_t choice : {1U, 0U, 1U})
+            Check(panel.ProcessAction(Select(canvas, "Options.MusicLoading.Combo", choice)) &&
+                      settings.Values().musicLoading == MusicLoadingChoices[choice].value &&
+                      loadings().SelectedIndex() == choice,
+                  "Choosing how music is loaded saves it and shows it.");
         // The audio buffer is saved at once and read by the engine at the next start.
         Check(settings.Values().dspBufferLength == 256 &&
                   RequireDropdown(FindNode(canvas.Root(), "Options.Buffer.Combo")).SelectedIndex() == 1,
@@ -888,6 +899,7 @@ namespace
         Check(restored.Values().renderRate == RenderRateMode::DisplayDouble, "The frame limit survives restart.");
         Check(restored.Values().windowMode == WindowMode::Borderless, "The window mode survives restart.");
         Check(restored.Values().dspBufferLength == 512, "The audio buffer survives restart.");
+        Check(restored.Values().musicLoading == MusicLoading::DoubleBuffer, "How music is loaded survives restart.");
         Check(restored.Values().windowPosition == WindowPosition{100, 270}, "The screen position survives restart.");
         Check(restored.Values().restartKey == VK_F8, "The restart key survives restart.");
         candidate.windowWidth = 0;

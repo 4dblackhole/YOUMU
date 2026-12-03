@@ -142,7 +142,7 @@ recent statistics, 1 seconds, oldest first:
 | `save record` | 결과 화면에서 기록 저장 | RecordWriter(YOUMUGame 소유, ResultScene이 큐에 넣음) |
 | `convert osu! folder`, `place converted charts` | osu! 폴더 변환과 Songs로 옮기기 | EditorOsuImport |
 | `analyze editor sounds`, `draw editor spectrum` | 편집기의 소리 분석과 스펙트럼 조각 | EditorAnalysisController |
-| `prepare images`, `read sound`, `stretch sound` | 그림 디코딩, 소리 파일 읽기, 속도 변환 | 엔진 |
+| `prepare images`, `read sound`, `stream sound in blocks`, `stretch sound` | 그림 디코딩, 소리 파일 읽기, 음악을 칸으로 나눠 읽기(재생하는 동안 계속), 속도 변환 | 엔진 |
 
 - 장치 끊김과 멈춤 기록에는 모드와 상관없이 한 줄이 들어갑니다: `work in progress: read sound (thread 1234, 15 ms); …`
   또는 `work in progress: none`. 괄호 안은 그 작업의 스레드 ID와 시작한 뒤 지난 시간입니다. 덤프의 같은 스레드 ID와 맞춰 볼 수 있습니다.

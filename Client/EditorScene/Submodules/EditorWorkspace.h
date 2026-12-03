@@ -1,5 +1,6 @@
 #pragma once
 #include "EditorAnalysisController.h"
+#include "App/MusicLoadMode.h"
 #include "EditorForms.h"
 #include "EditorMetronome.h"
 #include "EditorPlayback.h"
@@ -35,6 +36,7 @@ class EditorWorkspace final : public IEditorContext
     {
         playback_.Initialize(audio);
         playback_.SetVolumes(request_.volumes.Music(), request_.volumes.Effects());
+        playback_.SetMusicMode(MusicLoadMode(request_.musicLoading));
     }
     // Player volumes changed while editing (Alt+wheel).
     void SetVolumes(const AudioVolumes &volumes) noexcept { playback_.SetVolumes(volumes.Music(), volumes.Effects()); }
