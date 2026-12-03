@@ -365,7 +365,7 @@ UTF-8·BOM·CRLF·Unicode 경로, 화면 폴더·그림 상대 경로, 잘못된
 ./Tests/Presentation/RunGameplayTimingProbe.ps1 -Configuration Release --songs-root <Songs> --pattern "<채보 경로 일부>" --pause-every 4 --pause-count 30 --max-seconds 150 --label pause
 ```
 
-그 밖의 옵션: `--accelerate <0.5..2>`, `--keep-pitch 0|1`, `--minimize-at <s> --minimize-for <s>`, `--max-seconds <s>`, `--out <폴더>`(기본 `build/timing-probe`).
+그 밖의 옵션: `--accelerate <0.5..2>`, `--keep-pitch 0|1`, `--music whole|double`, `--block-seconds <칸 길이>`(`--music double`의 칸을 줄여 칸이 바뀌는 순간을 자주 만듭니다), `--minimize-at <s> --minimize-for <s>`, `--max-seconds <s>`, `--out <폴더>`(기본 `build/timing-probe`).
 `--replay`는 모든 노트를 제시간에 누르고 Buzz는 헤드부터 끝까지 누르고 있습니다.
 
 요약(`<out>/<label>/summary.txt`, 옆에 CSV)은 다음을 보고합니다.

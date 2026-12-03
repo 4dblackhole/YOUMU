@@ -215,7 +215,7 @@ tail과 tail overlay는 별도로 회전하지 않고, 둥근 면이 위를 향�
 그대로 Lane 부모의 회전만 상속합니다.
 기본 히트사운드는 `don.wav`, `kat.wav`, `bigdon.wav`, `bigkat.wav`이며 풍선 완료음은
 같은 `HitSounds/TaikoMode` 폴더의 `pop.wav`입니다.
-음악은 StreamAsync로 준비한 뒤 하나의 `RhythmTimer`가 가리키는 DSP 시각 0에 예약합니다.
+음악은 [음악 불러오기](Audio.md#음악-불러오기) 옵션의 방식으로 준비한 뒤 하나의 `RhythmTimer`가 가리키는 DSP 시각 0에 예약합니다.
 Raw Input으로 발생한 히트사운드는 입력 timestamp를 판정에만 사용하고 즉시
 재생합니다. 따라서 QPC와 장치 DSP clock의 장시간 미세 드리프트가 실시간 입력음을
 미래 시각으로 예약해 지연을 누적시키지 않습니다.

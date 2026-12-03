@@ -28,5 +28,6 @@ OptionTextSet Options(const TextCatalog &texts)
             texts.Get("Options.loadWarning"),    texts.Get("Options.middlewareFmod"),
             texts.Get("Options.outputWasapi"),   texts.Get("Options.outputAsio"),
             texts.Get("Options.buffer"),         texts.Get("Options.bufferSamples"),
-            texts.Get("Options.bufferRestart")};
+            texts.Get("Options.bufferRestart"),  texts.Get("Options.musicLoading"),
+            texts.Get("Options.musicWholeFile"), texts.Get("Options.musicDoubleBuffer")};
 }

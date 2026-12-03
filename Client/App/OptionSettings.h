@@ -2,6 +2,7 @@
 
 #include "App/AudioVolumes.h"
 #include "App/ControlKeys.h"
+#include "App/MusicLoading.h"
 #include "Model/Submodules/NotationText.h"
 #include "PhantomCore.h"
 #include "Texts/TextCatalog.h"
@@ -49,6 +50,8 @@ struct OptionValues
     // [Audio] DspBufferLength, one of DspBufferLengths. The engine reads it when it starts, so a change
     // applies from the next start (the mixer cannot restart while clips are loaded).
     std::uint32_t dspBufferLength{256};
+    // [Audio] MusicLoading. A play, a preview or an editor reads it when it loads its music.
+    MusicLoading musicLoading{MusicLoading::WholeFile};
     std::uint32_t windowWidth{1280}, windowHeight{720};
     // Framed window, or an unframed picture centred on a black monitor-sized backdrop.
     PhantomCore::WindowMode windowMode{PhantomCore::WindowMode::Windowed};

@@ -18,8 +18,8 @@ namespace
 std::vector<float> OptionsAudio::FieldHeights() const
 {
     constexpr float control = FieldHeight(ControlHeight);
-    // Volumes, then middleware, output, driver, buffer and offset.
-    return {InlineRowsHeight(VolumeSliderCount), control, control, control, control, control};
+    // Volumes, then middleware, output, driver, buffer, music loading and offset.
+    return {InlineRowsHeight(VolumeSliderCount), control, control, control, control, control, control};
 }
 
 void OptionsAudio::Create()
@@ -54,6 +54,7 @@ void OptionsAudio::CreateDeviceControls()
     outputCombo_ = &CreateComboField("Output", outputLabel_);
     driverCombo_ = &CreateComboField("Driver", driverLabel_);
     bufferCombo_ = &CreateComboField("Buffer", bufferLabel_);
+    musicCombo_ = &CreateComboField("MusicLoading", musicLabel_);
     RequireDropdown(*middlewareCombo_).SetItems({std::wstring(context_.Texts().Get("Options.middlewareFmod"))});
 }
 
@@ -86,7 +87,8 @@ void OptionsAudio::RefreshDeviceControls()
     const auto &text = Options(context_.Texts());
     auto &audio = context_.Audio();
     const std::array labels{std::pair{middlewareLabel_, text.middleware}, std::pair{outputLabel_, text.output},
-                            std::pair{driverLabel_, text.driver}, std::pair{bufferLabel_, text.buffer}};
+                            std::pair{driverLabel_, text.driver}, std::pair{bufferLabel_, text.buffer},
+                            std::pair{musicLabel_, text.musicLoading}};
     for (const auto &[node, value] : labels)
         SetCaption(context_.Fonts(), *node, std::wstring(value));
 
@@ -125,6 +127,15 @@ void OptionsAudio::RefreshDeviceControls()
     const auto savedBuffer = std::ranges::find(DspBufferLengths, context_.Settings().Values().dspBufferLength);
     if (savedBuffer != DspBufferLengths.end())
         buffer.SetSelectedIndex(static_cast<std::size_t>(savedBuffer - DspBufferLengths.begin()));
+
+    names.clear();
+    for (const auto &choice : MusicLoadingChoices)
+        names.emplace_back(choice.value == MusicLoading::DoubleBuffer ? text.musicDoubleBuffer : text.musicWholeFile);
+    auto &music = RequireDropdown(*musicCombo_);
+    music.SetItems(std::move(names));
+    const auto savedMusic = std::ranges::find(MusicLoadingChoices, context_.Settings().Values().musicLoading,
+                                              &MusicLoadingChoice::value);
+    music.SetSelectedIndex(static_cast<std::size_t>(savedMusic - MusicLoadingChoices.begin()));
 }
 
 void OptionsAudio::RefreshOffsetControls()
@@ -182,6 +193,8 @@ bool OptionsAudio::SelectDevice(const Action &action)
         SelectDriver(driverIndices_[index]);
     else if (action.source == bufferCombo_->Id() && index < DspBufferLengths.size())
         SelectBuffer(index);
+    else if (action.source == musicCombo_->Id() && index < MusicLoadingChoices.size())
+        SelectMusicLoading(index);
     else
         return false;
     context_.RefreshTexts();
@@ -199,6 +212,13 @@ void OptionsAudio::SelectBuffer(const std::size_t index)
 {
     auto candidate = context_.Settings().Values();
     candidate.dspBufferLength = DspBufferLengths[index];
+    static_cast<void>(context_.Save(candidate));
+}
+
+void OptionsAudio::SelectMusicLoading(const std::size_t index)
+{
+    auto candidate = context_.Settings().Values();
+    candidate.musicLoading = MusicLoadingChoices[index].value;
     static_cast<void>(context_.Save(candidate));
 }
 
@@ -370,7 +390,7 @@ void OptionsAudio::CancelKeyboardEdit()
 
 void OptionsAudio::AppendCombos(std::vector<Visual2DNode *> &combos) const
 {
-    combos.insert(combos.end(), {middlewareCombo_, outputCombo_, driverCombo_, bufferCombo_});
+    combos.insert(combos.end(), {middlewareCombo_, outputCombo_, driverCombo_, bufferCombo_, musicCombo_});
 }
 
 void OptionsAudio::StopDrags() noexcept
@@ -394,8 +414,8 @@ void OptionsAudio::Shutdown() noexcept
 {
     for (auto &volume : volumes_)
         volume.Shutdown();
-    middlewareLabel_ = outputLabel_ = driverLabel_ = bufferLabel_ = nullptr;
-    middlewareCombo_ = outputCombo_ = driverCombo_ = bufferCombo_ = nullptr;
+    middlewareLabel_ = outputLabel_ = driverLabel_ = bufferLabel_ = musicLabel_ = nullptr;
+    middlewareCombo_ = outputCombo_ = driverCombo_ = bufferCombo_ = musicCombo_ = nullptr;
     driverIndices_.clear();
     offsetLabel_ = offsetField_ = offsetUnit_ = nullptr;
     offsetDraft_.clear();

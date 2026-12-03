@@ -2,6 +2,7 @@
 
 #include "App/AudioVolumes.h"
 #include "App/ControlKeys.h"
+#include "App/MusicLoading.h"
 #include "Catalog/SongCatalog.h"
 #include "Catalog/SongLayout.h"
 #include "Mode/PlayOptions.h"
@@ -34,6 +35,8 @@ struct GameplayLaunchRequest
     // This pattern's local offset when the attempt was entered (LocalOffsetStore); added to the global one.
     std::int32_t localOffsetMs{};
     AudioVolumes volumes;
+    // How the music is loaded, as saved when the request was made.
+    MusicLoading musicLoading{MusicLoading::WholeFile};
     std::map<std::string, std::vector<std::uint16_t>> inputKeys;
     std::uint16_t restartKey{DefaultRestartKey}; // Held for half a second to restart the attempt.
     int keyBeamOpacity{100}; // Percent applied to the lane key beam of every mode.
@@ -87,6 +90,7 @@ struct GameplayLaunchRequest
         globalOffsetMs = 0;
         localOffsetMs = 0;
         volumes = {};
+        musicLoading = MusicLoading::WholeFile;
         playOptions = {};
         inputKeys.clear();
         restartKey = DefaultRestartKey;

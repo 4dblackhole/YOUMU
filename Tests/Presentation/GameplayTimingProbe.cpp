@@ -70,6 +70,9 @@ namespace
         std::string label{"run"};
         std::filesystem::path out{"build/timing-probe"};
         double accelerate{1.0};
+        MusicLoading musicLoading{MusicLoading::WholeFile};
+        // Seconds of one block of music loaded with --music double; short ones change places often.
+        double blockSeconds{PcmBlockStream::BlockSeconds};
         bool keepPitch{true};
         bool replay{};
         double pauseEvery{};
@@ -318,11 +321,13 @@ namespace
             // The probe measures frame timing; it must not slow to the background cap behind another window.
             config.backgroundRenderRateHz = std::nullopt;
             config.audio.allowNoSoundFallback = false;
+            config.audio.streamBlockSeconds = options_.blockSeconds;
             return config;
         }
 
         void Initialize(const EngineServices &services) override
         {
+            audio_ = &services.audio;
             results_.sampleRate = services.audio.SampleRate();
             results_.bufferLength = services.audio.DspBufferLength();
             results_.bufferCount = services.audio.DspBufferCount();
@@ -363,6 +368,7 @@ namespace
             GameplayLaunchRequest request{pattern->patternPath, pattern->effectPath, song->audioPath, "Taiko"};
             request.songsRoot = options_.songsRoot;
             request.playOptions = sessionOptions.play;
+            request.musicLoading = options_.musicLoading;
             request.timingProbe = &results_.recorder;
             GameplayLaunchStore store;
             store.SetValidated(request, std::move(loaded.session));
@@ -441,6 +447,13 @@ namespace
                 scene_->Shutdown();
             scene_.reset();
             playback_.StopAll();
+            // What the released music says of itself, such as samples it did not have in time.
+            if (audio_ != nullptr)
+            {
+                audio_->Update();
+                for (const auto &record : audio_->TakeRecords())
+                    std::printf("audio: %s\n", record.c_str());
+            }
             visuals_.Shutdown();
         }
 
@@ -592,6 +605,8 @@ namespace
         std::uint64_t renderCount_{};
         Iteration iteration_;
         InputState input_;
+        // Borrowed from the engine, which shuts this client down before its audio.
+        AudioSystem *audio_{};
         ScreenVisual2DManager visuals_;
         // The chart load workers the fixture lends, as the game client does; declared before what borrows them.
         ChartLoadWorkers workers_;
@@ -936,6 +951,10 @@ namespace
                 options.out = value();
             else if (name == "--accelerate")
                 options.accelerate = std::stod(value());
+            else if (name == "--music")
+                options.musicLoading = value() == "double" ? MusicLoading::DoubleBuffer : MusicLoading::WholeFile;
+            else if (name == "--block-seconds")
+                options.blockSeconds = std::stod(value());
             else if (name == "--keep-pitch")
                 options.keepPitch = value() != "0";
             else if (name == "--replay")

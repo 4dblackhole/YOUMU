@@ -1,4 +1,5 @@
 #include "SongPreviewController.h"
+#include "App/MusicLoadMode.h"
 #include <algorithm>
 using namespace PhantomCore;
 
@@ -75,7 +76,7 @@ void SongPreviewController::LoadTrack()
 
     std::string errorMessage;
     std::unique_ptr<AudioClip> loadedClip =
-        audioSystem_->LoadSound(trackPath_, AudioLoadMode::StreamAsync, errorMessage);
+        audioSystem_->LoadSound(trackPath_, MusicLoadMode(loading_), errorMessage);
     if (loadedClip == nullptr)
     {
         trackFailed_ = true;

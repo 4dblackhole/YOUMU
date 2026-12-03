@@ -215,6 +215,7 @@ bool MusicSelectScene::CreateDifficulty(SceneManager &scenes)
     GameplayLaunchRequest request{{}, {}, song.audioPath, "Taiko", SongTitle(song, selection_.notation_), L""};
     request.globalOffsetMs = options_.Values().globalOffsetMs;
     request.volumes = options_.Values().volumes;
+    request.musicLoading = options_.Values().musicLoading;
     request.songsRoot = library_.CatalogRoot();
     request.songArtist = SongArtist(song, selection_.notation_);
     request.editorNewDifficulty = std::make_shared<const SongCatalogEntry>(song);
@@ -318,6 +319,7 @@ std::optional<GameplayLaunchRequest> MusicSelectScene::SelectedLaunchRequest(std
     request.globalOffsetMs = options_.Values().globalOffsetMs;
     request.localOffsetMs = LocalOffsetStore(LocalOffsetFilePath(assets_.ExecutableDirectory())).Get(pattern.patternPath);
     request.volumes = options_.Values().volumes;
+    request.musicLoading = options_.Values().musicLoading;
     request.patternTitle = PatternName(pattern, selection_.notation_);
     request.restartKey = options_.Values().restartKey;
     request.keyBeamOpacity = options_.Values().keyBeamOpacity;
