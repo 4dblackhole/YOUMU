@@ -62,9 +62,8 @@ namespace
     }
 } // namespace
 
-void UiTooltip::Initialize(Visual2DCanvas &canvas)
+UiTooltip::UiTooltip(Visual2DCanvas &canvas, const UiFonts &fonts) : fonts_(fonts), canvas_(canvas)
 {
-    canvas_ = &canvas;
     root_ = &canvas.Root().CreateChild("Tooltip");
     root_->SetZIndex(300);
     arrow_ = &CreateSprite(*root_, {0, 0, ArrowSize, ArrowSize}, {}, "Arrow");
@@ -76,20 +75,6 @@ void UiTooltip::Initialize(Visual2DCanvas &canvas)
     label_ = &Text(*root_, "Label", ui_colors::White, 600);
     note_ = &Text(*root_, "Note", NoteColour, 500);
     root_->SetVisible(false);
-}
-
-void UiTooltip::Shutdown() noexcept
-{
-    hints_.clear();
-    lines_.clear();
-    chips_.clear();
-    separators_.clear();
-    keyTexts_.clear();
-    separatorTexts_.clear();
-    root_ = arrow_ = plate_ = label_ = note_ = nullptr;
-    canvas_ = nullptr;
-    armed_ = dismissed_ = {};
-    shown_ = false;
 }
 
 void UiTooltip::Set(const Visual2DNode &target, TooltipText text)
@@ -119,9 +104,9 @@ void UiTooltip::SetLine(const Visual2DNode &line, TooltipText text)
 
 NodeId UiTooltip::ResolveTarget(const NodeId hovered, const std::optional<Point> pointer) const
 {
-    if (canvas_ == nullptr || hovered == NodeId{})
+    if (hovered == NodeId{})
         return {};
-    for (const auto *node = canvas_->FindNode(hovered); node != nullptr; node = node->Parent())
+    for (const auto *node = canvas_.FindNode(hovered); node != nullptr; node = node->Parent())
     {
         if (lines_.contains(node->Id()))
             continue;
@@ -135,7 +120,7 @@ NodeId UiTooltip::ResolveLine(const NodeId hovered, const Point pointer) const
 {
     for (const auto id : lines_)
     {
-        const auto *line = canvas_->FindNode(id);
+        const auto *line = canvas_.FindNode(id);
         if (line == nullptr || !line->IsVisible() || !line->BoundsInCanvas().Contains(pointer))
             continue;
         // The pointed control must hold the line, so a control drawn over it hides its hint.
@@ -149,8 +134,6 @@ NodeId UiTooltip::ResolveLine(const NodeId hovered, const Point pointer) const
 void UiTooltip::Update(const double deltaSeconds, const InputState &input, const NodeId hovered, const bool enabled,
                        const std::optional<Point> pointer)
 {
-    if (root_ == nullptr)
-        return;
     clock_ += std::max(deltaSeconds, 0.0);
     const auto target = enabled ? ResolveTarget(hovered, pointer) : NodeId{};
     // A press, the wheel or a key hides the hint until the pointer moves to another control.
@@ -194,8 +177,7 @@ void UiTooltip::Hide() noexcept
         hiddenAt_ = clock_;
     shown_ = false;
     armed_ = {};
-    if (root_ != nullptr)
-        root_->SetVisible(false);
+    root_->SetVisible(false);
 }
 
 void UiTooltip::Clear() noexcept
@@ -362,7 +344,7 @@ float UiTooltip::TextWidth(Visual2DNode &node, const float size) const
 
 void UiTooltip::Layout()
 {
-    const auto *target = canvas_->FindNode(armed_);
+    const auto *target = canvas_.FindNode(armed_);
     if (target == nullptr)
     {
         Hide();
@@ -394,7 +376,7 @@ void UiTooltip::Layout()
     const float height = PaddingY * 2 + (keyTexts_.empty() ? lineHeight_ * static_cast<float>(labelLines_) : ChipHeight);
     laidOutWidth_ = width;
 
-    const auto canvas = canvas_->LogicalSize();
+    const auto canvas = canvas_.LogicalSize();
     const auto bounds = target->BoundsInCanvas();
     float left{}, bottom{};
     if (!PlaceRight(bounds, canvas, width, height, left, bottom))

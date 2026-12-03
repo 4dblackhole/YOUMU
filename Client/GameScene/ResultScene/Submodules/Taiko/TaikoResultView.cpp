@@ -29,8 +29,7 @@ namespace
 TaikoResultView::TaikoResultView(const TaikoPlayResult &result, ScreenVisual2DManager &visuals,
                                  const TextCatalog &texts, const SkinSetSelection &skin, const UiFonts &fonts,
                                  ResultViewContext context)
-    : result_(result), visuals_(visuals), texts_(texts), skin_(skin), fonts_(fonts), context_(std::move(context)),
-      tooltip_(fonts)
+    : result_(result), visuals_(visuals), texts_(texts), skin_(skin), fonts_(fonts), context_(std::move(context))
 {
 }
 TaikoResultView::~TaikoResultView()
@@ -90,7 +89,7 @@ void TaikoResultView::Initialize(const EngineServices &services)
     if (!canvas_)
         throw std::runtime_error("Failed to create result Canvas.");
     canvas_->SetViewportSize({static_cast<float>(width_), static_cast<float>(height_)});
-    tooltip_.Initialize(*canvas_);
+    tooltip_.emplace(*canvas_, fonts_);
     LoadAssets();
     Build();
 }
@@ -203,7 +202,7 @@ void TaikoResultView::Build()
 {
     router_.Reset(*canvas_);
     // Rebuilt controls get new nodes, so their hints are registered again below.
-    tooltip_.Clear();
+    tooltip_->Clear();
     for (const auto id : {contentId_, backgroundId_, frameId_})
         if (id)
             static_cast<void>(canvas_->RemoveNode(id));
@@ -264,12 +263,12 @@ void TaikoResultView::Hint(Visual2DNode &node, TooltipText text)
         node.AddComponent<RectangleCollider2DComponent>();
     if (node.GetComponent<PointerReceiverComponent>() == nullptr)
         node.AddComponent<PointerReceiverComponent>();
-    tooltip_.Set(node, std::move(text));
+    tooltip_->Set(node, std::move(text));
 }
 void TaikoResultView::SetVisible(bool visible) noexcept
 {
-    if (!visible)
-        tooltip_.Hide();
+    if (!visible && tooltip_)
+        tooltip_->Hide();
     static_cast<void>(canvasHandle_.SetVisible(visible));
 }
 void TaikoResultView::ProcessPointer(const InputState &input)
@@ -295,7 +294,7 @@ std::optional<ResultCommand::Any> TaikoResultView::Update(const InputState &inpu
     if (textRevision_ != texts_.Revision())
         Build();
     ProcessPointer(input);
-    tooltip_.Update(deltaSeconds, input, router_.HoveredNode().value_or(NodeId{}));
+    tooltip_->Update(deltaSeconds, input, router_.HoveredNode().value_or(NodeId{}));
     for (const auto &action : canvas_->TakeActions())
     {
         if (action.Type() != ActionType::Clicked)
@@ -325,7 +324,7 @@ void TaikoResultView::Shutdown() noexcept
 {
     if (canvas_)
         router_.Reset(*canvas_);
-    tooltip_.Shutdown();
+    tooltip_.reset();
     contentId_ = backId_ = retryId_ = backgroundId_ = frameId_ = tooltipId_ = 0;
     canvas_ = nullptr;
     canvasHandle_.Reset();

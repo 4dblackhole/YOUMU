@@ -44,13 +44,11 @@ namespace
     }
 } // namespace
 
-void PlayOptionsPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
-                                  IWindowControl *window, ScreenVisual2DManager *visuals)
+PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
+                                   const UiFonts &fonts, IWindowControl *window, ScreenVisual2DManager *visuals)
+    : fonts_(fonts), modal_(canvas, skin, fonts, {"PlayOptions", Width, false, false, visuals}), canvas_(canvas),
+      texts_(texts), visuals_(visuals)
 {
-    canvas_ = &canvas;
-    texts_ = &texts;
-    visuals_ = visuals;
-    modal_.Create(canvas, skin, {"PlayOptions", Width, false, false, visuals});
     auto &body = modal_.Body();
     for (std::size_t i = 0; i < headings_.size(); ++i)
         headings_[i] = &CreateText(fonts_, body, "PlayOptions.Group." + std::to_string(i), 14, 900, Ink);
@@ -85,7 +83,6 @@ void PlayOptionsPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &tex
         {ui_colors::Rgb(0xFFFFFF, .74F), ui_colors::White, ui_colors::White, ui_colors::Rgb(0xFFFFFF, .74F)});
     RequireDropdown(*gauge_).SetValueStyle(14, 600, Ink);
     // The mode option rows are made by Open for the mode it is given (ShowModeOptions).
-    modeOptionRows_.clear();
     for (std::size_t i = 0; i < fields_.size(); ++i)
     {
         const auto name = std::string("PlayOptions.") + FieldKeys[i];
@@ -137,7 +134,7 @@ void PlayOptionsPanel::SetFlag(const Flag flag, const bool value)
 void PlayOptionsPanel::ShowModeOptions(std::vector<ModeOptionDefinition> modeOptions)
 {
     const bool same = std::ranges::equal(modeOptions, modeOptionRows_, {}, {}, &ModeOptionRow::definition);
-    if (same || !canvas_)
+    if (same)
         return;
     RemoveModeOptionRows();
     auto &body = modal_.Body();
@@ -156,16 +153,13 @@ void PlayOptionsPanel::ShowModeOptions(std::vector<ModeOptionDefinition> modeOpt
 
 void PlayOptionsPanel::RemoveModeOptionRows() noexcept
 {
-    if (canvas_)
+    auto &body = modal_.Body();
+    for (const auto &row : modeOptionRows_)
     {
-        auto &body = modal_.Body();
-        for (const auto &row : modeOptionRows_)
-        {
-            static_cast<void>(body.RemoveChild(row.label->Id()));
-            static_cast<void>(body.RemoveChild(row.range->Id()));
-            for (const auto *tab : row.tabs)
-                static_cast<void>(body.RemoveChild(tab->Id()));
-        }
+        static_cast<void>(body.RemoveChild(row.label->Id()));
+        static_cast<void>(body.RemoveChild(row.range->Id()));
+        for (const auto *tab : row.tabs)
+            static_cast<void>(body.RemoveChild(tab->Id()));
     }
     modeOptionRows_.clear();
 }
@@ -293,30 +287,13 @@ void PlayOptionsPanel::Dismiss() noexcept
     for (auto &input : inputs_)
         if (input)
             input->SetVisible(false);
-    if (gauge_)
-        RequireDropdown(*gauge_).Collapse();
+    RequireDropdown(*gauge_).Collapse();
     modal_.SetVisible(false);
-}
-
-void PlayOptionsPanel::Shutdown() noexcept
-{
-    Dismiss();
-    for (auto &input : inputs_)
-        input.reset();
-    modal_.Forget();
-    // The Canvas that owns the mode option nodes is going away with the others; only the pointers are dropped.
-    modeOptionRows_.clear();
-    canvas_ = nullptr;
-    texts_ = nullptr;
-    gauge_ = nullptr;
-    applied_.reset();
 }
 
 void PlayOptionsPanel::RefreshTexts()
 {
-    if (!canvas_ || !gauge_)
-        return;
-    const auto get = [this](std::string_view key) { return texts_->Get(std::string("PlayOptions.") + std::string(key)); };
+    const auto get = [this](std::string_view key) { return texts_.Get(std::string("PlayOptions.") + std::string(key)); };
     modal_.SetTexts(get("title"), get("reset"), {}, get("done"));
     for (std::size_t i = 0; i < headings_.size(); ++i)
         SetText(fonts_, *headings_[i], get(GroupKeys[i]));
@@ -333,11 +310,11 @@ void PlayOptionsPanel::RefreshTexts()
         SetText(fonts_, *row.range, get(row.definition.textKey + "Range"));
     }
     const auto *gauge = FindHpGauge(draft_.hpGauge);
-    SetText(fonts_, *gaugeClear_, texts_->Format("PlayOptions.clear", std::format(L"{:g}", gauge ? gauge->clearPercent : 0.0)));
+    SetText(fonts_, *gaugeClear_, texts_.Format("PlayOptions.clear", std::format(L"{:g}", gauge ? gauge->clearPercent : 0.0)));
     if (errorField_)
     {
         const std::wstring detail(error_.begin(), error_.end()); // Existing numeric/domain diagnostics are ASCII.
-        modal_.SetStatus(texts_->Format("PlayOptions.invalidValue", get(FieldKeys.at(*errorField_)), detail));
+        modal_.SetStatus(texts_.Format("PlayOptions.invalidValue", get(FieldKeys.at(*errorField_)), detail));
     }
     else
         modal_.SetStatus({});

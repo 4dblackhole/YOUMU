@@ -19,7 +19,7 @@ namespace theme = ui_colors::theme;
 
 EditorView::EditorView(ScreenVisual2DManager &manager, EditorWorkspace &state, TextCatalog &texts,
                        const SkinSetSelection &skin, const UiFonts &fonts)
-    : visuals(manager), state_(state), texts_(texts), skin_(skin), fonts_(fonts), alert_(skin, fonts),
+    : visuals(manager), state_(state), texts_(texts), skin_(skin), fonts_(fonts),
       menuBar_(fonts), fields_(fonts), textContents_(fonts)
 {
     tabs_[static_cast<std::size_t>(EditorTab::Compose)] = std::make_unique<EditorComposeTab>(*this, state, texts);
@@ -59,7 +59,7 @@ void EditorView::Initialize(const EngineServices &services)
     for (auto &tab : tabs_)
         tab->Initialize(*node);
     menuBar_.Initialize(*node, texts_);
-    alert_.Initialize(*canvas.Get(), &visuals);
+    alert_.emplace(*canvas.Get(), skin_, fonts_, &visuals);
     fields_.Initialize(services.windowControl);
     ReloadSize();
     Build();
@@ -73,7 +73,7 @@ void EditorView::Shutdown() noexcept
         sliderInput_.Reset(*canvas.Get());
         alertInput_.Reset(*canvas.Get());
     }
-    alert_.Shutdown();
+    alert_.reset();
     menuBar_.Shutdown();
     fields_.Shutdown();
     textContents_.Clear();
@@ -396,13 +396,13 @@ void EditorView::BuildContent()
         tabs_[index]->Show(index == current);
     BeginBuild();
     // Native editors would sit above a modal, so fields beneath one are drawn only.
-    fieldsCovered_ = curves_.has_value() || findOpen_ || alert_.IsOpen();
+    fieldsCovered_ = curves_.has_value() || findOpen_ || alert_->IsOpen();
     Box({0, 0, frame_.width, layout::Height}, ui_colors::theme::Surface);
     CurrentTab().Build();
     // Before the footer, so a curve failure the tab just drew shows in this build's status line.
     state_.ReportAutomationError();
     DrawShell();
-    fieldsCovered_ = alert_.IsOpen();
+    fieldsCovered_ = alert_->IsOpen();
     DrawCurvesDialog();
     DrawFindDialog();
     EndBuild();

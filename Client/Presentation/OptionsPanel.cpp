@@ -26,37 +26,37 @@ namespace
     constexpr float StatusTextWidth = 282, StatusLineHeight = 18;
 } // namespace
 
-OptionsPanel::OptionsPanel(TextCatalog &texts, OptionSettings &options, SkinSetSelection &skin, const UiFonts &fonts,
+OptionsPanel::OptionsPanel(Visual2DCanvas &canvas, AudioSystem &audio, TextCatalog &texts, OptionSettings &options,
+                           SkinSetSelection &skin, const UiFonts &fonts, IWindowControl *window,
                            ScreenVisual2DManager *visuals)
     // The categories see the panel only as OptionsContext, a private base converted here inside the class.
     : categories_{std::make_unique<OptionsGeneral>(static_cast<OptionsContext &>(*this)),
                   std::make_unique<OptionsDisplay>(static_cast<OptionsContext &>(*this)),
                   std::make_unique<OptionsAudio>(static_cast<OptionsContext &>(*this)),
                   std::make_unique<OptionsInput>(static_cast<OptionsContext &>(*this))},
-      tooltip_(fonts), texts_(texts), options_(options), skin_(skin), fonts_(fonts), visuals_(visuals)
+      tooltip_(canvas, fonts), texts_(texts), options_(options), skin_(skin), fonts_(fonts), visuals_(visuals),
+      audio_(audio), window_(window), canvas_(canvas)
 {
-}
-
-OptionsPanel::~OptionsPanel() = default;
-
-void OptionsPanel::Initialize(Visual2DCanvas &canvas, AudioSystem &audio, IWindowControl *window)
-{
-    canvas_ = &canvas;
-    audio_ = &audio;
-    window_ = window;
     for (const auto &category : categories_)
         category->Load();
     CreateFrame();
     CreateRail();
     CreateSections();
-    tooltip_.Initialize(canvas);
     RefreshTexts();
     panel_->SetVisible(false);
 }
 
+OptionsPanel::~OptionsPanel()
+{
+    // The Canvas goes after this panel; the categories drop what its nodes would call back.
+    for (const auto &category : categories_)
+        category->Shutdown();
+    scrollbar_.Detach();
+}
+
 void OptionsPanel::CreateFrame()
 {
-    auto &leftAnchor = canvas_->AnchorNode(Anchor::MiddleLeft);
+    auto &leftAnchor = canvas_.AnchorNode(Anchor::MiddleLeft);
     leftAnchor.SetZIndex(100);
     panel_ = &CreatePanel(leftAnchor, {-PanelWidth, -PanelHeight * 0.5F, PanelWidth, PanelHeight}, "Options.Panel");
     panel_->SetZIndex(100);
@@ -147,41 +147,8 @@ void OptionsPanel::SkinChanged()
         category->OnSkinChanged();
 }
 
-void OptionsPanel::Shutdown() noexcept
-{
-    tooltip_.Shutdown();
-    for (const auto &category : categories_)
-        category->Shutdown();
-    icons_.clear();
-    window_ = nullptr;
-    sections_ = {};
-    activeSection_ = 0;
-    heldSection_.reset();
-    railSkinSection_.reset();
-    panel_ = rail_ = title_ = close_ = headerRule_ = nullptr;
-    viewport_ = content_ = nullptr;
-    scrollbar_.Detach();
-    footer_ = footerRule_ = statusBar_ = statusIcon_ = statusLabel_ = nullptr;
-    panelId_ = {};
-    previousDragPoint_.reset();
-    contentHeight_ = viewportHeight_ = footerHeight_ = layoutCursor_ = scrollOffset_ = 0.0F;
-    railPointerInside_ = railKeyboard_ = railExpanded_ = false;
-    railHoverSeconds_ = 0.0F;
-    hitTestDirty_ = false;
-    animationProgress_ = 0.0F;
-    targetOpen_ = false;
-    dragging_ = false;
-    optionRevision_ = 0;
-    audio_ = nullptr;
-    canvas_ = nullptr;
-    status_ = OptionsStatus::None;
-    statusDetail_.clear();
-}
-
 void OptionsPanel::Toggle()
 {
-    if (panel_ == nullptr)
-        return;
     targetOpen_ = !targetOpen_;
     tooltip_.Hide();
     // Every drag stops and the key modal closes, whichever way the panel goes.
@@ -211,8 +178,6 @@ void OptionsPanel::Toggle()
 
 void OptionsPanel::Update(const double deltaSeconds)
 {
-    if (panel_ == nullptr)
-        return;
     if (optionRevision_ != options_.Revision())
         RefreshTexts();
     frameSeconds_ = deltaSeconds;
@@ -240,7 +205,7 @@ void OptionsPanel::Close(Visual2DInputRouter *inputRouter)
     railKeyboard_ = railPointerInside_ = false;
     CollapseCombos();
     if (inputRouter)
-        inputRouter->Reset(*canvas_);
+        inputRouter->Reset(canvas_);
     else
         hitTestDirty_ = true;
 }
@@ -284,7 +249,7 @@ bool OptionsPanel::HandleKey(std::uint16_t virtualKey, Visual2DInputRouter &inpu
     if (auto *modal = ModalCategory())
     {
         modal->EscapeModal();
-        inputRouter.Reset(*canvas_);
+        inputRouter.Reset(canvas_);
         return true;
     }
     Close(&inputRouter);
@@ -320,7 +285,7 @@ bool OptionsPanel::ProcessInput(const InputState &input, const std::optional<Poi
         modal->UpdateModal(hoveredNode);
         return !canvasPointer || !modal->VisibleModal()->BoundsInCanvas().Contains(*canvasPointer);
     }
-    const bool panelShown = IsVisible() && panel_ != nullptr;
+    const bool panelShown = IsVisible();
     if (!panelShown)
         return false;
 
@@ -407,7 +372,7 @@ bool OptionsPanel::ProcessPointer(const InputState &input, const std::optional<P
 
 bool OptionsPanel::ProcessAction(const Action &action)
 {
-    if (panel_ == nullptr || !targetOpen_)
+    if (!targetOpen_)
         return false;
     if (!CanProcessAction(action.source))
         return false;
@@ -430,8 +395,6 @@ bool OptionsPanel::ProcessAction(const Action &action)
 
 void OptionsPanel::RefreshTexts()
 {
-    if (panel_ == nullptr)
-        return;
     const OptionTextSet &text = Options(texts_);
     SetCaption(fonts_, *title_, std::wstring(text.title));
     constexpr std::array SectionTextKeys{"Options.sections.General", "Options.sections.Display",
@@ -523,7 +486,7 @@ void OptionsPanel::LayoutFooter()
 
 bool OptionsPanel::IsVisible() const noexcept
 {
-    return panel_ != nullptr && (targetOpen_ || animationProgress_ > 0.0F);
+    return targetOpen_ || animationProgress_ > 0.0F;
 }
 
 void OptionsPanel::ApplyAnimationPosition()

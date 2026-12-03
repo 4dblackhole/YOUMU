@@ -246,7 +246,7 @@ void OptionsPanel::UpdateScrollbar()
 
 bool OptionsPanel::CanProcessAction(NodeId source) const noexcept
 {
-    const auto *node = canvas_->FindNode(source);
+    const auto *node = canvas_.FindNode(source);
     // A visible modal (the key settings) admits only its own descendants.
     const auto *category = ModalCategory();
     const auto *modal = category ? category->VisibleModal() : nullptr;

@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #include "PhantomCore.h"
 #include "Presentation/UiModal.h"
 #include "Records/RecordFilter.h"
@@ -13,7 +14,7 @@ class RecordFilterPanel final
 {
   public:
     // fonts: the game client's (or a test's), which outlives every view and so this panel.
-    explicit RecordFilterPanel(const UiFonts &fonts) noexcept : fonts_(fonts), modal_(fonts) {}
+    explicit RecordFilterPanel(const UiFonts &fonts) noexcept : fonts_(fonts) {}
     RecordFilterPanel(const RecordFilterPanel &) = delete;
     RecordFilterPanel &operator=(const RecordFilterPanel &) = delete;
     // skin is read only here (the modal's icons).
@@ -25,7 +26,7 @@ class RecordFilterPanel final
     void Shutdown() noexcept;
     void SetViewport(std::uint32_t height);
     void RefreshTexts();
-    [[nodiscard]] bool IsVisible() const noexcept { return modal_.IsVisible(); }
+    [[nodiscard]] bool IsVisible() const noexcept { return modal_ && modal_->IsVisible(); }
     bool ProcessAction(const PhantomCore::Action &action);
     void ProcessInput(const PhantomCore::InputState &input);
     [[nodiscard]] std::optional<RecordFilter> TakeApplied();
@@ -58,7 +59,7 @@ class RecordFilterPanel final
     PhantomCore::Visual2DCanvas *canvas_{};
     const TextCatalog *texts_{};
     const UiFonts &fonts_;
-    UiModal modal_;
+    std::optional<UiModal> modal_; // Made by Initialize; Shutdown releases it before the host's Canvas.
     PhantomCore::Visual2DNode *optionsHeading_{}, *rangesHeading_{}, *resultsHeading_{}, *minimum_{}, *maximum_{};
     std::array<PhantomCore::Visual2DNode *, ChoiceCount> choiceLabels_{};
     std::array<std::array<PhantomCore::Visual2DNode *, 3>, ChoiceCount> choices_{};

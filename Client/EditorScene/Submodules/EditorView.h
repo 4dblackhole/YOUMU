@@ -202,7 +202,7 @@ class EditorView final : public IEditorModeCanvas
     PhantomCore::Visual2DNode *divisionSliderNode_{};
     PhantomCore::Visual2DNode *timelineSliderNode_{};
     PhantomCore::Visual2DInputRouter sliderInput_;
-    UiAlert alert_;
+    std::optional<UiAlert> alert_; // On `canvas`, from the constructor until Shutdown.
     PhantomCore::Visual2DInputRouter alertInput_;
     AlertPurpose alertPurpose_{};
     EditorMenuBar menuBar_;

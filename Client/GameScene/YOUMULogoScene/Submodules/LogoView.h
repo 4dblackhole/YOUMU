@@ -10,6 +10,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <variant>
@@ -49,8 +50,6 @@ class LogoView final
 
   private:
     LogoCommand command_;
-    void CreateSky();
-    void CreateMenu();
     void ApplyTexts();
     void UpdateLayout();
     void LayoutMenu();
@@ -73,26 +72,37 @@ class LogoView final
     // Borrowed from YOUMUGame through the title Scene; YOUMUGame outlives its Scenes (the engine's Shutdown
     // destroys them before it).
     TextCatalog &texts_;
-    const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
+    OptionSettings &settings_; // The same.
+    SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor). Options changes it.
     const UiFonts &fonts_;         // The same.
-    OptionsPanel options_;
-    UiTooltip tooltip_;
     std::uint64_t textRevision_{};
     // The skin revision the images were applied for; empty until they are applied to the current Canvas.
     std::optional<std::uint64_t> skinRevision_;
     PhantomCore::ScreenCanvasHandle canvasHandle_;
-    // canvasHandle_ owns the Canvas and every node below (player_'s too); Shutdown forgets them before releasing it.
-    PhantomCore::Visual2DCanvas *canvas_{};
     PhantomCore::Visual2DInputRouter inputRouter_;
     std::optional<PhantomCore::Point> canvasPointer_;
-    PhantomCore::Visual2DNode *board_{};
-    PhantomCore::Visual2DNode *background_{};
-    std::array<PhantomCore::Visual2DNode *, 7> feathers_{};
-    std::array<PhantomCore::Visual2DNode *, 4> letterbox_{};
+    static constexpr std::size_t MenuItems = 4;
+    // The Canvas of canvasHandle_ and its nodes, which it owns: from Initialize until Shutdown.
+    struct Nodes
+    {
+        using NodeRef = std::reference_wrapper<PhantomCore::Visual2DNode>;
+        PhantomCore::Visual2DCanvas &canvas;
+        PhantomCore::Visual2DNode &board;
+        PhantomCore::Visual2DNode &background;
+        std::array<NodeRef, 7> feathers;
+        std::array<NodeRef, 4> letterbox;
+        std::array<NodeRef, MenuItems> menuButtons;
+        PhantomCore::Visual2DNode &selectionCursor;
+
+        // The menu item the node is, if it is one.
+        [[nodiscard]] std::optional<std::size_t> MenuItemOf(PhantomCore::NodeId id) const noexcept;
+    };
+    [[nodiscard]] Nodes CreateNodes(PhantomCore::Visual2DCanvas &canvas) const;
+    std::optional<Nodes> nodes_;
     double featherSeconds_{};
-    std::array<PhantomCore::Visual2DNode *, 4> menuButtons_{};
-    std::array<PhantomCore::NodeId, 4> menuButtonIds_{};
-    PhantomCore::Visual2DNode *selectionCursor_{};
     std::size_t selectedMenuIndex_{};
     TitlePlayerView player_;
+    // Popups on the Canvas, also from Initialize until Shutdown.
+    std::optional<OptionsPanel> options_;
+    std::optional<UiTooltip> tooltip_;
 };
