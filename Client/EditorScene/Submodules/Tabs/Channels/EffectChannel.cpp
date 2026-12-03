@@ -75,7 +75,7 @@ void EffectChannel::SelectEffectRow(const EditorActionContext &context, std::siz
     auto &state = context.state;
     if (state.ReportRefusal(state.SelectListRow(row, context.view.ToggleSelection(), context.view.RangeSelection())))
         return;
-    auto draft = state.effectForm;
+    auto draft = state.EffectForm();
     draft.Load(state.Document().Effects(), row);
     if (const auto *sound = std::get_if<EditorHitSoundTarget>(&draft.selection))
     {
@@ -87,7 +87,7 @@ void EffectChannel::SelectEffectRow(const EditorActionContext &context, std::siz
             return;
         }
     }
-    state.effectForm = std::move(draft);
+    state.EditEffectForm([&draft](auto &form) { form = std::move(draft); });
     state.RequestRebuild();
 }
 
@@ -111,7 +111,7 @@ struct EffectChannel::FormShape
 
 EffectChannel::FormShape EffectChannel::ShapeOf(const std::vector<EditorEffectSelection> &types) const
 {
-    const auto &draft = state_.effectForm;
+    const auto &draft = state_.EffectForm();
     FormShape shape;
     shape.type = std::get_if<EffectCommandType>(&draft.selection);
     shape.sound = std::holds_alternative<EditorHitSoundTarget>(draft.selection);
@@ -136,11 +136,10 @@ void EffectChannel::DrawPanel(Rect body)
         if (Lists(row))
             rows.push_back(row);
 
-    auto &draft = state_.effectForm;
     const std::vector<EditorEffectSelection> types = Kinds();
     // A form left on another channel's type starts on this channel's first type.
-    if (!Holds(draft.selection) && !types.empty())
-        draft.selection = types.front();
+    if (!Holds(state_.EffectForm().selection) && !types.empty())
+        state_.EditEffectForm([&types](auto &form) { form.selection = types.front(); });
     const auto shape = ShapeOf(types);
     const auto visibleRows = static_cast<std::size_t>(std::max(3.0F, (body.height - shape.Height() - 26) / RowHeight));
     const auto choices = state_.Mode().SoundChoices(texts_);
@@ -227,7 +226,7 @@ std::size_t EffectChannel::DrawRows(Rect body, std::span<const std::size_t> rows
 void EffectChannel::DrawTypeSelector(Rect row, const std::vector<EditorEffectSelection> &types, const FormShape &shape,
                                      const std::span<const EditorSoundChoice> choices)
 {
-    const auto &draft = state_.effectForm;
+    const auto &draft = state_.EffectForm();
     std::vector<std::wstring> names;
     std::size_t current = 0;
     for (std::size_t i = 0; i < types.size(); ++i)
@@ -250,28 +249,37 @@ void EffectChannel::DrawTypeSelector(Rect row, const std::vector<EditorEffectSel
 void EffectChannel::DrawFormFields(Rect body, float formTop, const FormShape &shape)
 {
     const auto &text = Texts();
-    auto &draft = state_.effectForm;
+    const auto &draft = state_.EffectForm();
+    const auto field = [this, &draft](Rect r, std::wstring_view label, std::string EditorEffectForm::*member) {
+        DraftField(r, label, draft.*member, [member](EditorWorkspace &state, const std::string &typed) {
+            state.EditEffectForm([&](auto &form) { form.*member = typed; });
+        });
+    };
     const float third = (body.width - 16) / 3;
     // Measure and beat give up room for the current-position button; the value column stays put.
     const float position = third - (PositionButtonWidth + 8) * .5F;
-    Field({body.x, formTop, position, 32}, text.startMeasure, draft.startMeasure);
-    Field({body.x + position + 8, formTop, position, 32}, text.startBeat, draft.startFraction);
-    CursorPositionButton({body.x + (position + 8) * 2, formTop, PositionButtonWidth, 32}, draft.startMeasure,
-                         &draft.startFraction);
+    field({body.x, formTop, position, 32}, text.startMeasure, &EditorEffectForm::startMeasure);
+    field({body.x + position + 8, formTop, position, 32}, text.startBeat, &EditorEffectForm::startFraction);
+    CursorPositionButton({body.x + (position + 8) * 2, formTop, PositionButtonWidth, 32},
+                         [](EditorWorkspace &state, const std::string &measure, const std::string &fraction) {
+                             state.EditEffectForm([&](auto &form) {
+                                 form.startMeasure = measure;
+                                 form.startFraction = fraction;
+                             });
+                         });
     if (shape.toggle)
     {
         const std::array<std::wstring, 2> states{std::wstring(texts_.Get("Editor.toggleOn")),
                                                  std::wstring(texts_.Get("Editor.toggleOff"))};
         Segmented({body.x + (third + 8) * 2, formTop, third, 32}, states, draft.beginValue == "1" ? 0 : 1,
                   [](const EditorActionContext &context, std::size_t i) {
-                      auto &form = context.state.effectForm;
-                      form.beginValue = form.endValue = i == 0 ? "1" : "0";
+                      context.state.EditEffectForm([i](auto &form) { form.beginValue = form.endValue = i == 0 ? "1" : "0"; });
                       context.state.RequestRebuild();
                   });
     }
     else
-        Field({body.x + (third + 8) * 2, formTop, third, 32}, shape.sound ? text.hitSoundIndex : text.startValue,
-              draft.beginValue);
+        field({body.x + (third + 8) * 2, formTop, third, 32}, shape.sound ? text.hitSoundIndex : text.startValue,
+              &EditorEffectForm::beginValue);
     formTop += 54;
     if (shape.exclude)
         DrawExcludeChips({body.x, formTop, body.width, 52});
@@ -279,17 +287,10 @@ void EffectChannel::DrawFormFields(Rect body, float formTop, const FormShape &sh
     if (shape.definition && shape.definition->area)
     {
         DrawSwitch({body.x, formTop, body.width, 28}, std::wstring(texts_.Get("Editor.area")), area, [area](const EditorActionContext &context) {
-            auto &edited = context.state.effectForm;
-            if (area)
-            {
-                edited.endMeasure.clear();
-                edited.endFraction.clear();
-            }
-            else
-            {
-                edited.endMeasure = std::to_string(Integer(edited.startMeasure) + 1);
-                edited.endFraction = "0/1";
-            }
+            context.state.EditEffectForm([area](auto &edited) {
+                edited.endMeasure = area ? std::string{} : std::to_string(Integer(edited.startMeasure) + 1);
+                edited.endFraction = area ? std::string{} : std::string("0/1");
+            });
             context.state.RequestRebuild();
         });
         formTop += 32;
@@ -298,41 +299,48 @@ void EffectChannel::DrawFormFields(Rect body, float formTop, const FormShape &sh
         return;
     // The end of an Area: its position and value, and the curve between the two.
     formTop += 18;
-    Field({body.x, formTop, position, 32}, text.endMeasureOptional, draft.endMeasure);
-    Field({body.x + position + 8, formTop, position, 32}, text.endBeatOptional, draft.endFraction);
-    CursorPositionButton({body.x + (position + 8) * 2, formTop, PositionButtonWidth, 32}, draft.endMeasure,
-                         &draft.endFraction);
-    Field({body.x + (third + 8) * 2, formTop, third, 32}, text.endValue, draft.endValue);
+    field({body.x, formTop, position, 32}, text.endMeasureOptional, &EditorEffectForm::endMeasure);
+    field({body.x + position + 8, formTop, position, 32}, text.endBeatOptional, &EditorEffectForm::endFraction);
+    CursorPositionButton({body.x + (position + 8) * 2, formTop, PositionButtonWidth, 32},
+                         [](EditorWorkspace &state, const std::string &measure, const std::string &fraction) {
+                             state.EditEffectForm([&](auto &form) {
+                                 form.endMeasure = measure;
+                                 form.endFraction = fraction;
+                             });
+                         });
+    field({body.x + (third + 8) * 2, formTop, third, 32}, text.endValue, &EditorEffectForm::endValue);
     formTop += 40;
     DrawCurveRow({body.x, formTop, body.width, 30});
 }
 
 void EffectChannel::SelectEffectType(EditorWorkspace &state, const EditorEffectSelection &selection)
 {
-    auto &draft = state.effectForm;
-    draft.selection = selection;
-    // Each kind keeps its own target convention.
-    if (const auto *type = std::get_if<EffectCommandType>(&selection))
-    {
+    state.EditEffectForm([&selection](auto &draft) {
+        draft.selection = selection;
+        // Each kind keeps its own target convention.
+        const auto *const type = std::get_if<EffectCommandType>(&selection);
+        if (type == nullptr)
+            return;
+        const auto *const definition = FindEffectDefinition(*type);
         if (*type == EffectCommandType::BusVolume)
             draft.audioBus = "HitSound";
-        else if (const auto *definition = FindEffectDefinition(*type); definition && definition->hasAudioBus)
+        else if (definition && definition->hasAudioBus)
             draft.audioBus = "Music";
-        if (const auto *definition = FindEffectDefinition(*type); definition && !definition->area)
+        if (definition && !definition->area)
         {
             draft.endMeasure.clear();
             draft.endFraction.clear();
         }
-        if (const auto *definition = FindEffectDefinition(*type); definition && definition->value == EditorEffectValue::Toggle)
+        if (definition && definition->value == EditorEffectValue::Toggle)
             draft.beginValue = draft.endValue = draft.beginValue == "0" ? "0" : "1";
-    }
+    });
     state.RequestRebuild();
 }
 
 void EffectChannel::DrawExcludeChips(Rect row)
 {
     // Syncopation On: notes exactly on a ticked grid keep their normal windows.
-    auto &draft = state_.effectForm;
+    const auto &draft = state_.EffectForm();
     std::vector<std::size_t> divisions;
     for (std::size_t start = 0; start < draft.excluded.size();)
     {
@@ -360,16 +368,16 @@ void EffectChannel::DrawExcludeChips(Rect row)
             std::string joined;
             for (const auto value : next)
                 joined += (joined.empty() ? "" : "|") + std::to_string(value);
-            context.state.effectForm.excluded = std::move(joined);
+            context.state.EditEffectForm([&joined](auto &form) { form.excluded = std::move(joined); });
             context.state.RequestRebuild();
         });
         x += 48;
     }
     // Other divisors as quarter note ÷ n, separated by |.
     const Rect custom{x, row.y + 18, row.x + row.width - x, 28};
-    InputField(custom, std::wstring(texts_.Get("Editor.exclude")), Wide(state_.effectForm.excluded),
+    InputField(custom, std::wstring(texts_.Get("Editor.exclude")), Wide(state_.EffectForm().excluded),
                [](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
-                   context.state.effectForm.excluded = typed;
+                   context.state.EditEffectForm([&typed](auto &form) { form.excluded = typed; });
                    context.state.RequestRebuild();
                    return std::nullopt;
                },
@@ -379,7 +387,7 @@ void EffectChannel::DrawExcludeChips(Rect row)
 void EffectChannel::DrawCurveRow(Rect row)
 {
     // Built-in curves and the YME's own [Interpolation] names; Curves… edits the table.
-    auto &draft = state_.effectForm;
+    const auto &draft = state_.EffectForm();
     std::vector<CommandCurve> curves{AutomationCurve::Linear, AutomationCurve::Exponential, AutomationCurve::Harmonic};
     for (const auto &[name, expression] : state_.Document().Effects().interpolations)
         curves.emplace_back(NamedCurve{name, nullptr});
@@ -394,7 +402,7 @@ void EffectChannel::DrawCurveRow(Rect row)
     // The click runs after this frame's list is gone: capture the next index, never an iterator into it.
     const auto next = current == curves.end() ? 0 : static_cast<std::size_t>(current - curves.begin() + 1) % curves.size();
     Button({row.x + 48, row.y, row.width - 48 - buttonWidth - 8, row.height}, name, [choice = curves[next]](const EditorActionContext &context) {
-        context.state.effectForm.curve = choice;
+        context.state.EditEffectForm([&choice](auto &form) { form.curve = choice; });
         context.state.RequestRebuild();
     });
     Button({row.x + row.width - buttonWidth, row.y, buttonWidth, row.height}, std::wstring(texts_.Get("Editor.curvesButton")),

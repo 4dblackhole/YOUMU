@@ -932,23 +932,23 @@ int main(int argc, char** argv)
             // Effect forms: measure and beat each give up 20px of their third, so the button starts 170.67px in.
             const float effectOffset = ((editor_layout::InspectorWidth - 40 - 16) / 3 - 20 + 8) * 2;
             state.OpenPanel(EditorPanel::Volume);
-            state.effectForm.endMeasure = "9";
-            state.effectForm.endFraction = "0/1";
+            state.EditEffectForm([&](auto &draft) { draft.endMeasure = "9"; });
+            state.EditEffectForm([&](auto &draft) { draft.endFraction = "0/1"; });
             seek({3, {1, 8}});
             clickClock(L"Measure", effectOffset);
-            Check(state.effectForm.startMeasure == "4" && state.effectForm.startFraction == "1/8",
+            Check(state.EffectForm().startMeasure == "4" && state.EffectForm().startFraction == "1/8",
                   "The start clock button must type the cursor's measure and beat.");
             seek({5, {3, 4}});
             clickClock(L"End measure", effectOffset);
-            Check(state.effectForm.endMeasure == "6" && state.effectForm.endFraction == "3/4",
+            Check(state.EffectForm().endMeasure == "6" && state.EffectForm().endFraction == "3/4",
                   "The end clock button must type the cursor's measure and beat.");
-            state.effectForm.endMeasure.clear();
-            state.effectForm.endFraction.clear();
+            state.EditEffectForm([&](auto &draft) { draft.endMeasure.clear(); });
+            state.EditEffectForm([&](auto &draft) { draft.endFraction.clear(); });
             state.OpenPanel(EditorPanel::Timing);
-            state.timingForm.kind = EditorTimingKind::Bpm;
+            state.EditTimingForm([&](auto &draft) { draft.kind = EditorTimingKind::Bpm; });
             seek({2, {1, 4}});
             clickClock(L"Measure", ((editor_layout::InspectorWidth - 40 - 16 - 32) * .5F + 8) * 2);
-            Check(state.timingForm.measure == "3" && state.timingForm.fraction == "1/4",
+            Check(state.TimingForm().measure == "3" && state.TimingForm().fraction == "1/4",
                   "The Timing panel's clock button must type the cursor's measure and beat.");
             state.ClosePanel();
             Accept(state.Seek(0));
@@ -958,12 +958,12 @@ int main(int argc, char** argv)
         {
             state.SelectTab(EditorTab::Compose);
             state.OpenPanel(EditorPanel::Volume);
-            auto &form = state.effectForm;
-            form.selection = EffectCommandType::BusVolume;
-            form.audioBus = "HitSound";
-            form.endMeasure = "3";
-            form.endFraction = "0/1";
-            form.curve = AutomationCurve::Linear;
+            const auto &form = state.EffectForm();
+            state.EditEffectForm([&](auto &draft) { draft.selection = EffectCommandType::BusVolume; });
+            state.EditEffectForm([&](auto &draft) { draft.audioBus = "HitSound"; });
+            state.EditEffectForm([&](auto &draft) { draft.endMeasure = "3"; });
+            state.EditEffectForm([&](auto &draft) { draft.endFraction = "0/1"; });
+            state.EditEffectForm([&](auto &draft) { draft.curve = AutomationCurve::Linear; });
             const auto clickCurve = [&] {
                 view.Build();
                 visuals.Render({});
@@ -983,10 +983,10 @@ int main(int argc, char** argv)
                 Check(SameCurve(form.curve, expected),
                       "The Curve button must step to the next built-in curve and wrap to Linear.");
             }
-            form.startMeasure = "2";
-            form.startFraction = "0/1";
-            form.beginValue = "0.25";
-            form.endValue = "1";
+            state.EditEffectForm([&](auto &draft) { draft.startMeasure = "2"; });
+            state.EditEffectForm([&](auto &draft) { draft.startFraction = "0/1"; });
+            state.EditEffectForm([&](auto &draft) { draft.beginValue = "0.25"; });
+            state.EditEffectForm([&](auto &draft) { draft.endValue = "1"; });
             Accept(state.ApplyEffect());
             const auto &commands = state.Document().Effects().commands;
             const auto volume = std::ranges::find_if(commands, [](const EffectCommand &command) {

@@ -70,7 +70,7 @@ void TimingChannel::DrawPanel(Rect body)
 {
     const auto &text = Texts();
     const auto &timing = state_.Document().Timing();
-    auto &form = state_.timingForm;
+    const auto &form = state_.TimingForm();
     const auto &kind = TimingKind(form.kind);
     const bool cut = kind.Cuts(form);
     // The form keeps its height; the list takes what remains above it.
@@ -105,11 +105,12 @@ void TimingChannel::DrawPanel(Rect body)
                         auto &state = context.state;
                         if (state.ReportRefusal(state.SelectListRow(i, context.view.ToggleSelection(), context.view.RangeSelection())))
                             return;
-                        auto &edited = state.timingForm;
-                        edited.measure = std::to_string(t.position.measure + 1);
-                        edited.fraction = Fraction(t.position.fraction);
-                        edited.kind = TimingKindOf(t.type);
-                        TimingKind(edited.kind).Load(edited, t);
+                        state.EditTimingForm([&t](auto &edited) {
+                            edited.measure = std::to_string(t.position.measure + 1);
+                            edited.fraction = Fraction(t.position.fraction);
+                            edited.kind = TimingKindOf(t.type);
+                            TimingKind(edited.kind).Load(edited, t);
+                        });
                         state.RequestRebuild();
                     },
                     removes ? theme::Danger : theme::Ink);
@@ -122,21 +123,33 @@ void TimingChannel::DrawPanel(Rect body)
     const std::array<std::wstring, 3> kinds{std::wstring(texts_.Get("Editor.bpm")), std::wstring(text.measureType),
                                             std::wstring(text.delayType)};
     Segmented({body.x, formTop, body.width, 30}, kinds, static_cast<std::size_t>(form.kind), [](const EditorActionContext &context, std::size_t i) {
-        context.state.timingForm.kind = static_cast<EditorTimingKind>(i);
+        context.state.EditTimingForm([i](auto &edited) { edited.kind = static_cast<EditorTimingKind>(i); });
         context.state.RequestRebuild();
     });
     formTop += 36 + 18;
     const float half = (body.width - 8) * .5F;
     // Measure and beat leave room for the current-position button at the row's end.
     const float position = (body.width - 8 - 8 - PositionButtonWidth) * .5F;
-    Field({body.x, formTop, position, 32}, text.startMeasure, form.measure);
+    const auto field = [this, &form](Rect r, std::wstring_view label, std::string EditorTimingForm::*member) {
+        DraftField(r, label, form.*member, [member](EditorWorkspace &state, const std::string &typed) {
+            state.EditTimingForm([&](auto &edited) { edited.*member = typed; });
+        });
+    };
+    field({body.x, formTop, position, 32}, text.startMeasure, &EditorTimingForm::measure);
     const bool lengthOnly = !kind.HasBeat();
     if (!lengthOnly)
-        Field({body.x + position + 8, formTop, position, 32}, text.changePosition, form.fraction);
+        field({body.x + position + 8, formTop, position, 32}, text.changePosition, &EditorTimingForm::fraction);
+    // A measure length starts its measure, so only the measure is typed then.
     CursorPositionButton({body.x + (position + 8) * (lengthOnly ? 1.0F : 2.0F), formTop, PositionButtonWidth, 32},
-                         form.measure, lengthOnly ? nullptr : &form.fraction);
+                         [](EditorWorkspace &state, const std::string &measure, const std::string &fraction) {
+                             state.EditTimingForm([&](auto &edited) {
+                                 edited.measure = measure;
+                                 if (TimingKind(edited.kind).HasBeat())
+                                     edited.fraction = fraction;
+                             });
+                         });
     formTop += 54;
-    Field({body.x, formTop, half, 32}, kind.ValueCaption(texts_, text), kind.Value(form));
+    field({body.x, formTop, half, 32}, kind.ValueCaption(texts_, text), kind.ValueField());
     if (cut)
     {
         // The field may hold a half-typed value such as "-"; it then reads as no cut.
