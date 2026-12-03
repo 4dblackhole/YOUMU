@@ -69,13 +69,15 @@ class SongFavorites final
     }
     [[nodiscard]] const SongFavoritesValues &Values() const noexcept { return values_; }
     [[nodiscard]] std::uint64_t Revision() const noexcept { return revision_; }
-    [[nodiscard]] const std::string &LoadWarning() const noexcept { return loadWarning_; }
+    // What the last Load could not read, or nothing.
+    [[nodiscard]] const std::optional<std::string> &LoadWarning() const noexcept { return blocked_ ? blocked_ : loadWarning_; }
     [[nodiscard]] const std::filesystem::path &Directory() const noexcept { return directory_; }
     // Reads every collection file. Unreadable files are skipped, reported and never overwritten.
-    // Returns false when something was skipped or the folder could not be read.
-    [[nodiscard]] bool Load(std::string &error);
+    // Why something was skipped or the folder could not be read, or nothing when all was read.
+    [[nodiscard]] std::optional<std::string> Load();
     // Writes the collections that changed, then removes the files of deleted or renamed ones.
-    [[nodiscard]] bool Save(SongFavoritesValues candidate, std::string &error);
+    // Why they could not be written, or nothing when they were.
+    [[nodiscard]] std::optional<std::string> Save(SongFavoritesValues candidate);
 
     [[nodiscard]] static SongFavoriteFolder ReadCollectionFile(const std::filesystem::path &path);
     static void WriteCollectionFile(const std::filesystem::path &path, const SongFavoriteFolder &collection);
@@ -93,7 +95,8 @@ class SongFavorites final
     // Each collection's files; more than one when several files had the same name.
     std::map<std::uint64_t, std::vector<std::filesystem::path>> files_;
     std::set<std::filesystem::path> unreadable_;
-    std::string loadWarning_;
-    bool blocked_{};
+    std::optional<std::string> loadWarning_; // What Load skipped.
+    // Why the folder could not be read; nothing in it is overwritten while this is set.
+    std::optional<std::string> blocked_;
     std::uint64_t revision_{};
 };

@@ -158,15 +158,20 @@ void ResultScene::Update(const UpdateContext &context, SceneManager &scenes)
     UpdateRecordStatus();
     if (AdvanceRetry(scenes, context.deltaSeconds))
         return;
-    const auto action = view_->Update(context.input, context.deltaSeconds);
-    if (action == ResultAction::Retry && retry_)
-    {
-        retryError_.Hide();
-        retrying_ = true;
-        static_cast<void>(AdvanceRetry(scenes, 0.0));
+    if (const auto command = view_->Update(context.input, context.deltaSeconds))
+        std::visit([&](const auto kind) { Run(kind, scenes); }, *command);
+}
+void ResultScene::Run(ResultCommand::Retry, SceneManager &scenes)
+{
+    if (!retry_)
         return;
-    }
-    if (action == ResultAction::Back && !scenes.ChangeScene(LobbySceneId))
+    retryError_.Hide();
+    retrying_ = true;
+    static_cast<void>(AdvanceRetry(scenes, 0.0));
+}
+void ResultScene::Run(ResultCommand::Back, SceneManager &scenes)
+{
+    if (!scenes.ChangeScene(LobbySceneId))
         throw std::runtime_error("Failed to return from Result to song select.");
 }
 bool ResultScene::AdvanceRetry(SceneManager &scenes, const double deltaSeconds)

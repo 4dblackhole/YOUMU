@@ -46,6 +46,8 @@ class ResultScene final : public PhantomCore::GameScene
     void UpdateRecordStatus();
     void UpdateRecordAlert(const PhantomCore::InputState &input);
     // True while the Retry loads or after it requested the play Scene; this Update then ends.
+    void Run(ResultCommand::Retry, PhantomCore::SceneManager &scenes);
+    void Run(ResultCommand::Back, PhantomCore::SceneManager &scenes);
     [[nodiscard]] bool AdvanceRetry(PhantomCore::SceneManager &scenes, double deltaSeconds);
 
     // The view observes immutable data owned by this Scene. It is destroyed first.

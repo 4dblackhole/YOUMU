@@ -74,6 +74,11 @@ class RhythmTestScene final : public PhantomCore::GameScene
 
     void ShowResult(PhantomCore::SceneManager &scenes);
     void UpdatePauseMenu(const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &scenes);
+    // What each pause menu row does.
+    void Run(GameplayPauseCommand::Resume resume, const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &);
+    void Run(GameplayPauseCommand::Rewind rewind, const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &);
+    void Run(GameplayPauseCommand::Retry, const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &);
+    void Run(GameplayPauseCommand::Retire, const PhantomCore::UpdateContext &, PhantomCore::SceneManager &scenes);
     bool PreparePresentation();
     void PrepareLoadingBackground();
     void UpdateLoadingBackgroundLayout();

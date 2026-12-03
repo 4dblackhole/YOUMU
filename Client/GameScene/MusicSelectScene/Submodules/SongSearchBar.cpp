@@ -47,7 +47,7 @@ SongSearchBar::SongSearchBar(Visual2DNode &browser, const SongSelectUi &ui, IWin
         return;
     input_ = window->CreateTextInput();
     if (!input_)
-        throw std::runtime_error("Failed to create song search input.");
+        throw std::runtime_error("Failed to create song search input."); // style-allow(throw): Windows refused a text box; song select cannot start.
     input_->SetText(text);
 }
 

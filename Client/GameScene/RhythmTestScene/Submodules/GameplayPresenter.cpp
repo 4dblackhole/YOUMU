@@ -106,7 +106,7 @@ bool GameplayPresenter::PrepareAssets(const EngineServices &services)
 void GameplayPresenter::ReplaceSkinImage(SkinImage &image, const std::string &error)
 {
     const auto &failed = image.fallback ? *image.fallback : image.skin;
-    if (skinWarning_.empty())
+    if (!skinWarning_)
         skinWarning_ = failed.filename().string() + ": " + error;
     if (!image.fallback)
     {

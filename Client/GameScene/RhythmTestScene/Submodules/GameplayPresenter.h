@@ -70,13 +70,13 @@ class GameplayPresenter final
     void ApplyFeedback(GameplayVisualReset) noexcept;
     void UpdatePresentation(const RhythmTime time);
     void UpdateHp(const GameplayHpState &state) { hpView_.Update(state); }
-    // Why the chart's BG could not be shown (the screen keeps its plain colour), or empty.
-    [[nodiscard]] std::string_view BackgroundWarning() const noexcept
+    // Why the chart's BG could not be shown (the screen keeps its plain colour), or nothing.
+    [[nodiscard]] const std::optional<std::string> &BackgroundWarning() const noexcept
     {
         return backgroundWarning_;
     }
     // The first skin image that did not decode and why; it shows the Default Skin image or nothing.
-    [[nodiscard]] std::string_view SkinWarning() const noexcept
+    [[nodiscard]] const std::optional<std::string> &SkinWarning() const noexcept
     {
         return skinWarning_;
     }
@@ -92,7 +92,7 @@ class GameplayPresenter final
     float backgroundBrightness_{1.0F};
     void ApplyBackgroundBrightness();
     std::filesystem::path backgroundPath_;
-    std::string backgroundWarning_;
+    std::optional<std::string> backgroundWarning_;
 
     void CreatePresentation();
     void CreateLaneVisuals(PhantomCore::Visual2DNode &gearRoot);
@@ -133,7 +133,7 @@ class GameplayPresenter final
     void ReplaceSkinImage(SkinImage &image, const std::string &error);
     std::vector<SkinImage> preparingImages_;
     std::size_t preparedImages_{};
-    std::string skinWarning_;
+    std::optional<std::string> skinWarning_;
     PhantomCore::ImageHandle placeholder_{};
     bool backgroundPrepared_{};
     GameplayInputView inputView_;

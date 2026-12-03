@@ -288,10 +288,10 @@ void TaikoResultView::ProcessPointer(const InputState &input)
     router_.Process(*canvas_, pointer);
     UpdateRingTooltip(position);
 }
-ResultAction TaikoResultView::Update(const InputState &input, const double deltaSeconds)
+std::optional<ResultCommand::Any> TaikoResultView::Update(const InputState &input, const double deltaSeconds)
 {
     if (!canvas_)
-        return ResultAction::None;
+        return std::nullopt;
     if (textRevision_ != texts_.Revision())
         Build();
     ProcessPointer(input);
@@ -301,11 +301,13 @@ ResultAction TaikoResultView::Update(const InputState &input, const double delta
         if (action.Type() != ActionType::Clicked)
             continue;
         if (action.source == backId_)
-            return ResultAction::Back;
+            return ResultCommand::Back{};
         if (action.source == retryId_ && context_.canRetry)
-            return ResultAction::Retry;
+            return ResultCommand::Retry{};
     }
-    return input.WasKeyPressed(VK_ESCAPE) || input.WasKeyPressed(VK_RETURN) ? ResultAction::Back : ResultAction::None;
+    if (input.WasKeyPressed(VK_ESCAPE) || input.WasKeyPressed(VK_RETURN))
+        return ResultCommand::Back{};
+    return std::nullopt;
 }
 void TaikoResultView::OnResize(std::uint32_t width, std::uint32_t height)
 {

@@ -169,7 +169,7 @@ namespace
         SongSelectionState songs;
         songs.FinishCatalog(SongCatalog{}.Load(repo / "Client/Assets/Songs"));
         Check(!songs.Catalog().songs.empty(), "The skin integration test needs the real bundled song catalog.");
-        MusicSelectView music(visuals, songs, SongSelectPurpose::Gameplay, texts, options, selection, fonts,
+        MusicSelectView music(visuals, songs, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, selection, fonts,
                               PlayRecordDatabasePath(assets.ExecutableDirectory()));
         music.Initialize(services);
         music.SetVisible(true);

@@ -70,11 +70,11 @@ void LogoView::HandlePlayerKeyboard(const InputState &input)
     if (!player_.HasSong())
         return;
     if (input.WasKeyPressed(VK_SPACE))
-        command_.player = TitlePlayerRequest{TitlePlayerAction::TogglePlay};
+        command_.player = TitlePlayerCommand::TogglePlay{};
     else if (input.WasKeyPressed(VK_LEFT))
-        command_.player = TitlePlayerRequest{TitlePlayerAction::Previous};
+        command_.player = TitlePlayerCommand::Previous{};
     else if (input.WasKeyPressed(VK_RIGHT))
-        command_.player = TitlePlayerRequest{TitlePlayerAction::Next};
+        command_.player = TitlePlayerCommand::Next{};
 }
 
 bool LogoView::ApplyMenuActions()
@@ -138,12 +138,13 @@ void LogoView::SetSelectedMenuItem(const std::size_t index)
 
 void LogoView::ActivateMenuItem(std::size_t index)
 {
-    if (index == OptionIndex)
-    {
+    // In the menu's order; Preferences opens its panel here and asks the Scene nothing.
+    constexpr std::array<std::optional<LogoMenuCommand::Any>, std::tuple_size_v<decltype(menuButtons_)>> commands{
+        LogoMenuCommand::StartGame{}, LogoMenuCommand::OpenEditor{}, std::nullopt, LogoMenuCommand::Quit{}};
+    static_assert(!commands[OptionIndex]);
+    command_.menu = commands[index];
+    if (!command_.menu)
         options_.Toggle();
-        return;
-    }
-    command_.menu = index;
 }
 
 bool LogoView::HasPointerActivity(const InputState &input) noexcept

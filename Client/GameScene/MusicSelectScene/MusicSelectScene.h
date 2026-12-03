@@ -2,7 +2,7 @@
 #include "PhantomCore.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "GameFlow/PlayResultSlot.h"
-#include "Submodules/SongSelectPurpose.h"
+#include "Submodules/SongSelectRole.h"
 #include "Texts/TextCatalog.h"
 #include "App/OptionSettings.h"
 #include "App/SkinSetSelection.h"
@@ -12,9 +12,10 @@
 #include "Submodules/EditorOsuImport.h"
 #include "Submodules/MusicSelectView.h"
 #include "Submodules/OsuImportPanel.h"
+#include "Submodules/PendingLaunch.h"
+#include "Submodules/RecordLaunch.h"
+#include "Submodules/SongSelectCommand.h"
 #include "GameFlow/PlaySessionLoader.h"
-#include "Mode/Results/IPlayResult.h"
-#include <future>
 #include <memory>
 #include <optional>
 #include <string>
@@ -23,7 +24,7 @@
 class SongLibrary;
 class SongSelectionState;
 
-class MusicSelectScene final : public PhantomCore::GameScene
+class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelectLaunches
 {
   public:
     explicit MusicSelectScene(PhantomCore::ScreenVisual2DManager &screenVisuals,
@@ -61,29 +62,38 @@ class MusicSelectScene final : public PhantomCore::GameScene
     // The launch request for the selected pattern (and its chart name), or none when nothing
     // playable is selected; an unsupported mode shows its error.
     std::optional<GameplayLaunchRequest> SelectedLaunchRequest(std::string *patternName = nullptr);
-    // Play and the editor both open the selected chart on a worker first; a chart that does not open stays here
+    // GO and Edit both open the selected chart on a worker first; a chart that does not open stays here
     // with its error. At most one launch (play, editor, record) is in flight, and one Update requests at most one
     // Scene change: every path that requested one returns from Update at once.
-    void StartSelectedPattern();
-    void StartEditorLoad(GameplayLaunchRequest request);
+    void StartPlay(GameplayLaunchRequest request) override;
+    void StartEditor(GameplayLaunchRequest request) override;
     [[nodiscard]] bool LaunchBusy() const noexcept;
     void CancelLaunches() noexcept;
     // Whether song select still shows the pattern a finished load was started for.
     [[nodiscard]] bool SelectionStillIs(const GameplayLaunchRequest &request) const;
+    // What each command of the view does. True when it requested a Scene change, which ends this Update.
+    [[nodiscard]] bool Run(SongSelectCommand::Back &, PhantomCore::SceneManager &scenes);
+    [[nodiscard]] bool Run(SongSelectCommand::Launch &, PhantomCore::SceneManager &);
+    // The editor song select's + and both song selects' right-click menus start a new difficulty.
+    [[nodiscard]] bool Run(SongSelectCommand::CreateDifficulty &, PhantomCore::SceneManager &scenes);
+    [[nodiscard]] bool Run(SongSelectCommand::ConvertOsu &, PhantomCore::SceneManager &);
     // A clicked record: its detail loads on a worker, then the result screen opens with Back and
     // Retry (the selected pattern), without saving the record again.
-    void OpenRecord();
-    [[nodiscard]] bool PollRecordOpen(PhantomCore::SceneManager &scenes);
-    [[nodiscard]] bool CreateDifficulty(PhantomCore::SceneManager &scenes);
+    [[nodiscard]] bool Run(SongSelectCommand::OpenRecord &command, PhantomCore::SceneManager &);
     // Right-click menu: Edit opens the selected difficulty in the editor (game song select too),
     // a confirmed delete goes to the Recycle Bin and Open folder shows the song folder.
-    void OpenSelectedInEditor();
-    void DeleteApproved();
-    void OpenSongFolder();
-    void ConvertOsu();
+    [[nodiscard]] bool Run(SongSelectCommand::EditPattern &, PhantomCore::SceneManager &);
+    [[nodiscard]] bool Run(SongSelectCommand::DeleteFiles &command, PhantomCore::SceneManager &);
+    [[nodiscard]] bool Run(SongSelectCommand::OpenFolder &command, PhantomCore::SceneManager &);
+    [[nodiscard]] bool PollRecordOpen(PhantomCore::SceneManager &scenes);
     void PollOsuImport();
-    void ShowOsuScan(OsuImportScan scan);
-    void AnswerOsuImport(const OsuImportChoice &choice);
+    void FinishOsuScan(OsuImportScan scan);
+    // How a scan ended, and what the user answered to its list.
+    void ShowOsuScan(std::vector<OsuImportDifficulty> difficulties);
+    void ShowOsuScan(const std::string &problem);
+    void ShowOsuScan(OsuScanCancelled);
+    void AnswerOsuImport(const OsuImportChosen &choice);
+    void AnswerOsuImport(OsuImportCancelled);
     void FinishOsuImport(const EditorOsuImportResult &result);
     void ShowImportAlert(const char *messageKey, const std::string &detail);
     // An error alert with an OK button; detail is UTF-8.
@@ -92,7 +102,7 @@ class MusicSelectScene final : public PhantomCore::GameScene
     [[nodiscard]] bool PollPatternLoad(PhantomCore::SceneManager &scenes);
     [[nodiscard]] bool PollEditorLoad(PhantomCore::SceneManager &scenes);
     GameplayLaunchStore &launchRequest_; // The game client's (see the constructor).
-    const SongSelectPurpose purpose_;
+    const std::unique_ptr<const ISongSelectRole> role_; // Declared before view_, which takes its features.
     // The game client's; the engine's Shutdown destroys the Scenes before its members, and no destructor here uses
     // them.
     OptionSettings &options_;
@@ -108,11 +118,8 @@ class MusicSelectScene final : public PhantomCore::GameScene
     bool keepPlaybackOnExit_{};
     EditorOsuImport osuImport_;
     std::wstring osuImportFolder_; // Name of the osu! song folder being imported, for the list's heading.
-    PlaySessionLoader patternLoader_;
-    std::optional<GameplayLaunchRequest> pendingLaunch_;
-    EditorDocumentLoader editorLoader_;
-    std::optional<GameplayLaunchRequest> pendingEditorLaunch_;
+    PendingLaunch<PlaySessionLoader> play_;
+    PendingLaunch<EditorDocumentLoader> editor_;
     PlayResultSlot *recordedResults_{}; // See the constructor.
-    std::future<std::unique_ptr<IPlayResult>> recordOpen_;
-    std::optional<GameplayLaunchRequest> pendingRecordLaunch_;
+    RecordLaunch record_;
 };

@@ -22,7 +22,7 @@ class TaikoResultView final : public IResultView
     ~TaikoResultView() override;
     void Initialize(const PhantomCore::EngineServices &services) override;
     void SetVisible(bool visible) noexcept override;
-    ResultAction Update(const PhantomCore::InputState &input, double deltaSeconds) override;
+    std::optional<ResultCommand::Any> Update(const PhantomCore::InputState &input, double deltaSeconds) override;
     void OnResize(std::uint32_t width, std::uint32_t height) override;
     void Shutdown() noexcept override;
 

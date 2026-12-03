@@ -163,7 +163,7 @@
   "throw": 4
  },
  "Client/GameScene/MusicSelectScene/MusicSelectScene.cpp": {
-  "catch": 2,
+  "catch": 1,
   "throw": 5
  },
  "Client/GameScene/MusicSelectScene/Submodules/EditorDocumentLoader.h": {
@@ -203,9 +203,6 @@
  "Client/GameScene/MusicSelectScene/Submodules/SongCatalogLoader.h": {
   "catch": 1
  },
- "Client/GameScene/MusicSelectScene/Submodules/SongContextMenu.cpp": {
-  "enum-switch": 1
- },
  "Client/GameScene/MusicSelectScene/Submodules/SongContextMenu.h": {
   "raw-pointer-member": 2
  },
@@ -213,12 +210,8 @@
   "raw-pointer-member": 2
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongFavorites.cpp": {
-  "bool-out-error": 2,
   "catch": 5,
   "throw": 10
- },
- "Client/GameScene/MusicSelectScene/Submodules/SongFavorites.h": {
-  "bool-out-error": 2
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongFavoritesJson.cpp": {
   "enum-switch": 1,
@@ -253,14 +246,8 @@
  "Client/GameScene/MusicSelectScene/Submodules/SongRecordView.h": {
   "raw-pointer-member": 3
  },
- "Client/GameScene/MusicSelectScene/Submodules/SongSelectInput.cpp": {
-  "enum-switch": 1
- },
  "Client/GameScene/MusicSelectScene/Submodules/SongSelectLayout.h": {
   "throw": 1
- },
- "Client/GameScene/MusicSelectScene/Submodules/SongSelectMenu.cpp": {
-  "enum-switch": 1
  },
  "Client/GameScene/ResultScene/ResultScene.cpp": {
   "enum-switch": 1,
@@ -284,7 +271,7 @@
  },
  "Client/GameScene/RhythmTestScene/RhythmTestScene.cpp": {
   "catch": 5,
-  "enum-switch": 3,
+  "enum-switch": 2,
   "throw": 3
  },
  "Client/GameScene/RhythmTestScene/Submodules/GameplayJudgementView.cpp": {
@@ -356,7 +343,6 @@
   "raw-pointer-member": 4
  },
  "Client/GameScene/YOUMULogoScene/YOUMULogoScene.cpp": {
-  "enum-switch": 1,
   "throw": 2
  },
  "Client/Presentation/LaneKeyBeam.cpp": {

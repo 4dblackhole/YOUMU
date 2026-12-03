@@ -198,9 +198,9 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
     ApplySkinPart(button, visuals_, skin_, focused ? "SongCardFocused" : "SongCard",
                   focused ? theme::Brand : CardWhite);
 
-    // One line each: the representative title and artist. The editor keeps room for its + button.
+    // One line each: the representative title and artist. A card with a + button keeps room for it.
     const float textLeft = focused ? 34.0F : 28.0F;
-    const float textWidth = std::max(width - textLeft - (editor_ ? 56.0F : 44.0F), 1.0F);
+    const float textWidth = std::max(width - textLeft - (addsDifficulties_ ? 56.0F : 44.0F), 1.0F);
     auto &title = CreateCaption(fonts_, button, {textLeft, 10.0F, textWidth, 20.0F}, SongTitle(song, selection_.Notation()), focused ? 17.0F : 15.0F,
                                 focused ? std::uint16_t{900} : std::uint16_t{800}, focused ? PureWhite : theme::Ink,
                                 "Title");
@@ -239,7 +239,7 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
             difficultyButtonIds_.push_back({difficulty.Id(), index});
         }
     }
-    const auto createId = editor_ ? CreateDifficultyButton(button, row.visiblePosition, focused) : 0;
+    const auto createId = addsDifficulties_ ? CreateDifficultyButton(button, row.visiblePosition, focused) : 0;
     auto *nowPlaying = focused ? &CreateNowPlaying(button, textLeft) : nullptr;
     cards_.push_back({row.catalogIndex, row.top, height, &button, &title, &artist, row.visiblePosition, createId,
                       nowPlaying, textLeft, textWidth});
@@ -360,21 +360,21 @@ void SongListView::RefreshPatternSelection()
             StyleDifficulty(*button, visuals_, skin_, patternIndex == selection_.PatternIndex());
 }
 
-SongListView::ActionResult SongListView::ProcessAction(const Action &action) const
+std::optional<SongListView::Click> SongListView::ProcessAction(const Action &action) const
 {
     if (action.Type() != ActionType::Clicked)
-        return {};
+        return std::nullopt;
     for (const auto &card : cards_)
     {
         if (card.createDifficultyId != 0 && action.source == card.createDifficultyId)
-            return {ActionKind::CreateDifficultyClicked, card.visiblePosition, card.button->BoundsInCanvas()};
+            return CreateDifficultyClicked{card.visiblePosition};
         if (card.button != nullptr && action.source == card.button->Id())
-            return {ActionKind::SongClicked, card.visiblePosition, {}};
+            return SongClicked{card.visiblePosition};
     }
     for (const auto [id, patternIndex] : difficultyButtonIds_)
         if (action.source == id)
-            return {ActionKind::PatternClicked, patternIndex, {}};
-    return {};
+            return PatternClicked{patternIndex};
+    return std::nullopt;
 }
 
 std::optional<SongListView::ContextTarget> SongListView::ContextTargetAt(const NodeId hovered) const

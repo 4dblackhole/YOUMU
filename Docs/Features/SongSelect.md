@@ -17,6 +17,11 @@
 | 하단 띠(Back·모드·Play options·설정·GO) | SongSelectFooter, 창 PlayOptionsPanel |
 | 우클릭 메뉴·삭제 확인 | SongContextMenu, SongDeletionPrompt |
 
+- View가 Scene에 부탁하는 일은 `SongSelectCommand`의 명령 값 하나이고, 필요한 것(열 기록, 지울 파일, 열 폴더)을 안에 담는다.
+  Scene은 명령 종류마다 `Run` 하나로 처리하고, Scene 전환을 요청한 명령·로드 뒤에는 그 Update를 끝낸다(한 번에 전환 하나).
+- 플레이용과 에디터용의 차이(있는 칸, GO와 Back이 하는 일)는 `ISongSelectRole`의 두 구현에만 있다.
+- 시작·에디터 열기는 `PendingLaunch`가 로더와 요청을 한 쌍으로 갖고, 기록 열기는 `RecordLaunch`가 갖는다. 다른 곡을 고르면 취소된다.
+
 목록 로더·선택 상태·미리듣기는 `GameFlow/SongLibrary`로 묶여 있고, MusicSelectScene은 그것을 빌려
 View와 조립하고 View의 전환 의도를 처리합니다([미리듣기와 타이틀 플레이어](#미리듣기와-타이틀-플레이어)).
 

@@ -283,6 +283,12 @@
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\OsuImportButton.cpp" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\OsuImportButton.h" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongSelectUi.h" />
+    <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongSelectCommand.h" />
+    <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongSelectRole.h" />
+    <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongSelectRole.cpp" />
+    <ClInclude Include="GameScene\MusicSelectScene\Submodules\RecordLaunch.h" />
+    <ClCompile Include="GameScene\MusicSelectScene\Submodules\RecordLaunch.cpp" />
+    <ClInclude Include="GameScene\MusicSelectScene\Submodules\PendingLaunch.h" />
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongPreviewController.cpp" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongPreviewController.h" />
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongListView.cpp" />
