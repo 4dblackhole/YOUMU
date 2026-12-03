@@ -25,7 +25,7 @@ std::vector<std::wstring> RecordOptionTokens(const PlayOptions &options)
         tokens.emplace_back(L"JL");
     if (options.mirror)
         tokens.emplace_back(L"MR");
-    if (options.random)
+    if (options.random.enabled)
         tokens.emplace_back(L"RD");
     if (options.ignoreScrollEffects)
         tokens.emplace_back(L"CS");

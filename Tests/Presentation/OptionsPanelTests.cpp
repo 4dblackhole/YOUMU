@@ -328,10 +328,11 @@ namespace
                                           "[Audio]\nMusicLoading=triple\n"})
         {
             auto previous = settings.Values();
-            previous.driverIndex = 7;
+            previous.audioDriver = NumberedAudioDriver{7};
             Check(settings.Save(previous, error), "Could not prepare valid option values.");
             { std::ofstream file(path); file << content; }
-            Check(!settings.Load(error) && !settings.LoadWarning().empty() && settings.Values().driverIndex == -1,
+            Check(!settings.Load(error) && !settings.LoadWarning().empty() &&
+                      settings.Values().audioDriver == SavedAudioDriver{},
                   "Failed reloads must publish defaults and retain a visible warning.");
             Check(settings.Values().audioMiddleware == "FMOD",
                   "Failed reloads must publish defaults and retain a visible warning.");
@@ -353,8 +354,51 @@ namespace
         }
         TestPauseChoiceEntries(path);
         OptionSettings unavailable(folder / "missing-directory" / "Option.ini", assets);
-        Check(!unavailable.Load(error) && unavailable.Values().driverIndex == -1 && !unavailable.LoadWarning().empty(),
+        Check(!unavailable.Load(error) && unavailable.Values().audioDriver == SavedAudioDriver{} && !unavailable.LoadWarning().empty(),
               "Failure creating a first-run INI must still provide defaults.");
+    }
+
+    // The two keys of the file make one choice, in either order, and a saved choice comes back as it was.
+    void TestSavedDrivers(const std::filesystem::path &folder, const BuiltInAssets &assets)
+    {
+        struct Case
+        {
+            std::string content;
+            SavedAudioDriver driver;
+        };
+        const std::vector<Case> cases{
+            {"", DefaultAudioDriver{}},
+            {"DriverIndex=-1\n", DefaultAudioDriver{}},
+            {"DriverIndex=-1\nDriverName=\n", DefaultAudioDriver{}},
+            {"DriverIndex=0\n", NumberedAudioDriver{0}},
+            {"DriverIndex=3\nDriverName=\n", NumberedAudioDriver{3}},
+            {"DriverName=Headphones\n", NamedAudioDriver{"Headphones", std::nullopt}},
+            {"DriverIndex=-1\nDriverName=Headphones\n", NamedAudioDriver{"Headphones", std::nullopt}},
+            {"DriverIndex=2\nDriverName=Headphones\n", NamedAudioDriver{"Headphones", 2}},
+            {"DriverName=Headphones\nDriverIndex=2\n", NamedAudioDriver{"Headphones", 2}},
+            {"DriverName=Headphones\nDriverIndex=2\nDriverName=\n", NumberedAudioDriver{2}},
+            {"DriverIndex=2\nDriverName=Headphones\nDriverIndex=-1\n", NamedAudioDriver{"Headphones", std::nullopt}},
+        };
+        const auto path = folder / "drivers.ini";
+        for (const auto &item : cases)
+        {
+            std::string error;
+            { std::ofstream file(path); file << "[Audio]\n" << item.content; }
+            OptionSettings settings(path, assets);
+            Check(settings.Load(error) && settings.Values().audioDriver == item.driver, item.content.c_str());
+            Check(settings.Save(settings.Values(), error), error.c_str());
+            OptionSettings again(path, assets);
+            Check(again.Load(error) && again.Values().audioDriver == item.driver, item.content.c_str());
+        }
+        for (const std::string content : {"DriverIndex=-2\n", "DriverIndex=two\n", "DriverIndex=\n"})
+        {
+            std::string error;
+            { std::ofstream file(path); file << "[Audio]\n" << content << "DriverName=Headphones\n"; }
+            OptionSettings settings(path, assets);
+            const SavedAudioDriver named = NamedAudioDriver{"Headphones", std::nullopt};
+            Check(!settings.Load(error) && settings.Values().audioDriver == named,
+                  "A bad number keeps its default and the name still counts.");
+        }
     }
 
     void TestOptions(const std::filesystem::path &folder)
@@ -369,15 +413,14 @@ namespace
                                       systemLanguage == LANG_JAPANESE ? Language::Japanese : Language::English;
         Check(settings.Values().language == expectedLanguage,
               "First-run explanation language must follow supported Windows languages, otherwise English.");
-        Check(settings.Values().skinSet == L"Default Skin" && settings.Values().driverIndex == -1 &&
+        Check(settings.Values().skinSet == L"Default Skin" && settings.Values().audioDriver == SavedAudioDriver{} &&
                   settings.Values().audioOutput == AudioOutputBackend::Automatic,
               "First-run settings must use only the current defaults.");
         auto values = settings.Values();
         values.skinSet = L"한국어 Skin";
         values.language = Language::English;
         values.audioOutput = AudioOutputBackend::Wasapi;
-        values.driverIndex = 2;
-        values.driverName = "Headphones";
+        values.audioDriver = NamedAudioDriver{"Headphones", 2};
         values.songsPath = folder / L"한국어 Songs";
         Check(settings.Save(values, error), error.c_str());
         OptionSettings restored(settings.Path(), assets);
@@ -392,17 +435,16 @@ namespace
                     (OptionSettings::NextToExecutable(assets).parent_path() / L"custom/Songs").lexically_normal(),
             "Relative Songs paths must use the executable directory, not the current working directory.");
         Check(restored.Save(values, error), error.c_str());
-        Check(restored.Values().skinSet == values.skinSet && restored.Values().driverIndex == 2 &&
+        Check(restored.Values().skinSet == values.skinSet && restored.Values().audioDriver == values.audioDriver &&
               restored.Values().language == values.language,
               "Unicode skin, language and audio settings must survive another instance.");
-        Check(restored.Values().driverName == values.driverName,
-              "Unicode skin, language and audio settings must survive another instance.");
+        TestSavedDrivers(folder, assets);
         {
             std::ofstream file(folder / "invalid.ini");
             file << "[Audio]\nDriverIndex=-5\n";
         }
         OptionSettings invalid(folder / "invalid.ini", assets);
-        Check(!invalid.Load(error) && invalid.Values().driverIndex == -1,
+        Check(!invalid.Load(error) && invalid.Values().audioDriver == SavedAudioDriver{},
               "Malformed settings must not publish a partial candidate.");
         // Risk report item 11: one unusable value keeps its default; the other values of the file still count, and
         // the file as read is kept beside it before a save rewrites it.
@@ -411,19 +453,19 @@ namespace
             file << "[Audio]\nDriverIndex=-5\nMusicVolume=40\nno separator here\n[Display]\nKeyBeamOpacity=30\n";
         }
         OptionSettings oneBad(folder / "one-bad.ini", assets);
-        Check(!oneBad.Load(error) && oneBad.Values().driverIndex == -1 && oneBad.Values().volumes.music == 40,
+        Check(!oneBad.Load(error) && oneBad.Values().audioDriver == SavedAudioDriver{} && oneBad.Values().volumes.music == 40,
               "An unusable value keeps its default while the other values of the file are read.");
         Check(oneBad.Values().keyBeamOpacity == 30 && oneBad.LoadWarning().find("Audio.DriverIndex") != std::string::npos,
               "The warning names each value that kept its default.");
         Check(std::filesystem::exists(folder / "one-bad.ini.bad"), "The file as read is kept as Option.ini.bad.");
-        values.driverName = "bad\nentry";
-        Check(!restored.Save(values, error) && restored.Values().driverName == "Headphones",
+        values.audioDriver = NamedAudioDriver{"bad\nentry", 2};
+        Check(!restored.Save(values, error) && DriverNameOf(restored.Values().audioDriver) == "Headphones",
               "INI line injection must be rejected without changing values.");
 
         // The panel uses the existing audio system and real driver indices, not row indices.
         values = restored.Values();
         values.skinSet = L"Default Skin";
-        values.driverIndex = 2;
+        values.audioDriver = NamedAudioDriver{"Headphones", 2};
         Check(settings.Save(values, error), error.c_str());
         TextCatalog texts{assets};
         texts.SetLanguage(values.language);
@@ -487,7 +529,7 @@ namespace
               "Output switching must reuse the system and retain loaded clips without restart.");
         Check(Combo(canvas, "Options.Driver.Combo").Items() == std::vector<std::wstring>{L"5: ASIO device"},
               "Drivers must refresh from the selected output API only.");
-        Check(settings.Values().driverIndex == 5 && settings.Values().driverName == "ASIO device",
+        Check(settings.Values().audioDriver == SavedAudioDriver{NamedAudioDriver{"ASIO device", 5}},
               "Successful switching must persist the new output's actual driver.");
 
         Check(SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_READONLY) != FALSE,
@@ -510,7 +552,7 @@ namespace
         Check(nextRun.Load(error) && nextRun.Values().language == Language::Korean &&
               nextRun.Values().audioOutput == AudioOutputBackend::Asio,
               "The next run must read the most recent successful settings.");
-        Check(nextRun.Values().driverIndex == 5, "The next run must read the most recent successful settings.");
+        Check(DriverIndexOf(nextRun.Values().audioDriver) == 5, "The next run must read the most recent successful settings.");
         backend->devices.clear();
         backend->driver = -1;
         panel.RefreshTexts();

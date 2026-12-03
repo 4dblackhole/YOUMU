@@ -368,7 +368,8 @@ namespace
         if (!IsSupportedLanguage(values.language))
             return "Invalid language option.";
         const bool validMiddleware = IsSingleLine(values.audioMiddleware) && !values.audioMiddleware.empty();
-        const bool validDriver = values.driverIndex >= -1 && IsSingleLine(values.driverName);
+        const bool validDriver =
+            DriverIndexOf(values.audioDriver).value_or(0) >= 0 && IsSingleLine(DriverNameOf(values.audioDriver));
         if (!validMiddleware || !validDriver)
             return "Invalid audio option.";
         const auto skin = EncodeUtf8(values.skinSet);
@@ -593,6 +594,9 @@ namespace
         return ReadGraphicsSwitch(values.graphics, key, value);
     }
 
+    // What the file writes for no device number.
+    constexpr int NoDriverIndex = -1; // style-allow(sentinel-default): Option.ini's own value; the settings keep an optional
+
     [[nodiscard]] Problem ReadAudio(OptionValues &values, const std::string_view key, const std::string_view value)
     {
         if (key == "Middleware") values.audioMiddleware = value;
@@ -606,12 +610,16 @@ namespace
         }
         else if (key == "DriverIndex")
         {
-            const auto result = std::from_chars(value.data(), value.data() + value.size(),
-                                                values.driverIndex);
-            if (result.ec != std::errc{} || result.ptr != value.data() + value.size())
-                return "DriverIndex must be an integer.";
+            int index{};
+            if (auto problem = ReadInto(index, value))
+                return problem;
+            if (index < NoDriverIndex)
+                return "DriverIndex must be -1 or more.";
+            values.audioDriver = MakeSavedAudioDriver(DriverNameOf(values.audioDriver),
+                                                      index == NoDriverIndex ? std::nullopt : std::optional{index});
         }
-        else if (key == "DriverName") values.driverName = value;
+        else if (key == "DriverName")
+            values.audioDriver = MakeSavedAudioDriver(std::string(value), DriverIndexOf(values.audioDriver));
         else if (key == "MasterVolume") return ReadInto(values.volumes.master, value);
         else if (key == "MusicVolume") return ReadInto(values.volumes.music, value);
         else if (key == "EffectsVolume") return ReadInto(values.volumes.effects, value);
@@ -840,8 +848,9 @@ bool OptionSettings::Save(const OptionValues &values, std::string &error)
              << "\r\nBackgroundBrightness=" << values.backgroundBrightness
              << "\r\nRenderRate=" << RenderRateName(values.renderRate).value()
              << "\r\n\r\n[Audio]\r\nMiddleware=" << values.audioMiddleware
-             << "\r\nOutput=" << OutputName(values.audioOutput).value() << "\r\nDriverIndex=" << values.driverIndex
-             << "\r\nDriverName=" << values.driverName << "\r\nMasterVolume=" << values.volumes.master
+             << "\r\nOutput=" << OutputName(values.audioOutput).value() << "\r\nDriverIndex="
+             << DriverIndexOf(values.audioDriver).value_or(NoDriverIndex)
+             << "\r\nDriverName=" << DriverNameOf(values.audioDriver) << "\r\nMasterVolume=" << values.volumes.master
              << "\r\nMusicVolume=" << values.volumes.music << "\r\nEffectsVolume=" << values.volumes.effects
              << "\r\nDspBufferLength=" << values.dspBufferLength
              << "\r\nMusicLoading="

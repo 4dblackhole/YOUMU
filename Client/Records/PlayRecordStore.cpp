@@ -365,9 +365,9 @@ void PlayRecordStore::Save(const PlayRecord &r) const
     integer(13, o.ignoreScrollEffects);
     integer(14, o.metronome);
     integer(15, o.mirror);
-    integer(16, o.random);
-    Text(db.get(), s.get(), 17, std::to_string(o.randomSeed));
-    number(18, o.randomAttemptProbability * 100);
+    integer(16, o.random.enabled);
+    Text(db.get(), s.get(), 17, std::to_string(o.random.seed));
+    number(18, o.random.attemptProbability * 100);
     number(19, o.accelerate);
     integer(20, o.preserveMusicPitch);
     integer(21, o.preserveHitSoundPitch);
@@ -466,12 +466,12 @@ std::vector<PlayRecord> PlayRecordStore::Query(const std::filesystem::path &patt
         o.ignoreScrollEffects = integer(13) != 0;
         o.metronome = integer(14) != 0;
         o.mirror = integer(15) != 0;
-        o.random = integer(16) != 0;
+        o.random.enabled = integer(16) != 0;
         const auto seed = ReadText(s.get(), 17);
-        const auto parsed = std::from_chars(seed.data(), seed.data() + seed.size(), o.randomSeed);
+        const auto parsed = std::from_chars(seed.data(), seed.data() + seed.size(), o.random.seed);
         if (parsed.ec != std::errc{} || parsed.ptr != seed.data() + seed.size())
             throw std::runtime_error("Invalid record seed.");
-        o.randomAttemptProbability = number(18) / 100;
+        o.random.attemptProbability = number(18) / 100;
         o.accelerate = number(19);
         o.preserveMusicPitch = integer(20) != 0;
         o.preserveHitSoundPitch = integer(21) != 0;

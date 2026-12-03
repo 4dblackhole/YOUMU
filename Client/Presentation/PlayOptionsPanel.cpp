@@ -118,7 +118,7 @@ bool &PlayOptionsPanel::FlagValue(const Flag flag)
     switch (flag)
     {
     case Mirror: return draft_.mirror;
-    case Random: return draft_.random;
+    case Random: return draft_.random.enabled;
     case IgnoreScroll: return draft_.ignoreScrollEffects;
     case Metronome: return draft_.metronome;
     case MusicPitch: return draft_.preserveMusicPitch;
@@ -204,7 +204,7 @@ void PlayOptionsPanel::RefreshValues()
 {
     numbers_ = {std::format(L"{:g}", draft_.scrollSpeed), std::format(L"{:g}", draft_.accelerate),
                 std::format(L"{:.2f}", draft_.judgeLevel.value_or(JudgeLevel{}).Value()),
-                std::to_wstring(draft_.randomSeed), std::format(L"{:g}", draft_.randomAttemptProbability * 100)};
+                std::to_wstring(draft_.random.seed), std::format(L"{:g}", draft_.random.attemptProbability * 100)};
     for (std::size_t i = 0; i < inputs_.size(); ++i)
         if (inputs_[i])
             inputs_[i]->SetText(numbers_[i]);
@@ -254,12 +254,12 @@ void PlayOptionsPanel::Close()
         auto seed = Number<std::uint64_t>(numbers_[field]);
         if (auto *invalid = std::get_if<std::string>(&seed))
             return std::move(*invalid);
-        candidate.randomSeed = std::get<std::uint64_t>(seed);
+        candidate.random.seed = std::get<std::uint64_t>(seed);
         field = Probability;
         auto probability = Number<double>(numbers_[field]);
         if (auto *invalid = std::get_if<std::string>(&probability))
             return std::move(*invalid);
-        candidate.randomAttemptProbability = std::get<double>(probability) / 100;
+        candidate.random.attemptProbability = std::get<double>(probability) / 100;
         if (auto invalid = candidate.Problem())
             return invalid;
         field = Judge;
