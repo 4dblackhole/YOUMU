@@ -71,5 +71,5 @@ Visual Studio에서 `YOUMU.sln`을 열어 빌드해도 됩니다. 생성된 게�
 오디오 장치·해상도·Taiko 키 설정은 [TextManagement](Docs/Features/TextManagement.md),
 음악 재생과 PCM 시간축은 [Audio](Docs/Features/Gameplay/Audio.md)를 참고합니다.
 개발 자산은 `Client/Assets`, 배포 자산은 EXE 옆 `Asset`을 사용하며 Songs 루트는
-옵션에서 변경할 수 있습니다. 기본 제공곡은 `Client/Assets/Songs` 안에서 추적합니다. 스킨·기본본 대체·라이선스·배포 절차는
+옵션에서 변경할 수 있습니다. 곡은 Git에 없으며 `Client/Assets/Songs` 폴더만 추적합니다. 스킨·기본본 대체·라이선스·배포 절차는
 [자산·스킨](Docs/Features/Assets.md), 파일 문법은 [채보 형식](Docs/Formats/README.md)이 기준입니다.
