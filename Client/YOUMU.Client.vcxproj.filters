@@ -76,6 +76,7 @@
     <ClInclude Include="App\FileProgress.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="App\ControlKeys.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="App\MusicLoading.h"><Filter>App</Filter></ClInclude>
+    <ClInclude Include="App\SavedAudioDriver.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="App\MusicLoadMode.h"><Filter>App</Filter></ClInclude>
     <ClCompile Include="App\YOUMUGame.cpp"><Filter>App</Filter></ClCompile>
     <ClInclude Include="App\YOUMUGame.h"><Filter>App</Filter></ClInclude>

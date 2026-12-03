@@ -50,6 +50,7 @@ class OptionsAudio final : public OptionsCategory
     // An empty driver keeps the output's default device.
     void RestoreAudio(PhantomCore::AudioOutputBackend output, std::optional<int> driver, std::string &error);
     [[nodiscard]] std::string DriverName(std::optional<int> index) const;
+    [[nodiscard]] bool SavedDriverActive(const SavedAudioDriver &saved) const;
     void StartOffsetEdit();
     void EditOffset(std::uint16_t key);
     void ApplyOffset();

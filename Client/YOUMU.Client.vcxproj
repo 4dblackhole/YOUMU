@@ -178,6 +178,7 @@
     <ClInclude Include="App\FileProgress.h" />
     <ClInclude Include="App\ControlKeys.h" />
     <ClInclude Include="App\MusicLoading.h" />
+    <ClInclude Include="App\SavedAudioDriver.h" />
     <ClInclude Include="App\MusicLoadMode.h" />
     <ClCompile Include="App\YOUMUGame.cpp" />
     <ClInclude Include="App\YOUMUGame.h" />

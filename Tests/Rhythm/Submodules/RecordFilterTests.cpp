@@ -33,16 +33,16 @@ namespace tests
         PlayRecord record;
         record.patternPath = pattern; record.mode = "Taiko";
         record.completed = record.cleared = true;
-        record.options.random = true; record.options.accelerate = 1.5;
+        record.options.random.enabled = true; record.options.accelerate = 1.5;
         record.options.scrollUnit = PlayOptions::ScrollUnit::Bpm; record.options.scrollSpeed = 240;
-        record.options.randomAttemptProbability = .35; record.options.randomSeed = UINT64_MAX;
+        record.options.random.attemptProbability = .35; record.options.random.seed = UINT64_MAX;
         record.totalNotes = record.processedNotes = 1;
         for (const double level : {59., 60., 70., 71.})
         { record.judgeLevel = level; PlayRecordStore(database).Save(record); }
         record.judgeLevel = 65;
         record.options.mirror = true; PlayRecordStore(database).Save(record);
-        record.options.mirror = false; record.options.random = false; PlayRecordStore(database).Save(record);
-        record.options.random = true; record.cleared = false; PlayRecordStore(database).Save(record);
+        record.options.mirror = false; record.options.random.enabled = false; PlayRecordStore(database).Save(record);
+        record.options.random.enabled = true; record.cleared = false; PlayRecordStore(database).Save(record);
         record.completed = false; record.options.accelerate = 2; PlayRecordStore(database).Save(record);
         const auto rows = PlayRecordStore(database).Query(pattern, "Taiko", filter.Query(), 0, 20);
         Require(rows.size() == 2 && rows[0].judgeLevel == JudgeLevel{70} && rows[1].judgeLevel == JudgeLevel{60},

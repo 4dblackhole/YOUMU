@@ -166,12 +166,12 @@ void TaikoResultView::BuildOptions(Visual2DNode &root)
     }
     if (o.mirror)
         tiles.push_back({"mirror", optionImages_.mirror, text("Result.optionMirror"), {option("mirror"), {}, L"Don / Kat"}});
-    if (o.random)
+    if (o.random.enabled)
     {
-        const double percent = Hundredths(o.randomAttemptProbability * 100);
+        const double percent = Hundredths(o.random.attemptProbability * 100);
         tiles.push_back({"random", optionImages_.random, std::format(L"{:g}%", percent),
                          {option("random"), {},
-                          std::format(L"{} {:g}% · {} {}", option("probability"), percent, option("seed"), o.randomSeed)}});
+                          std::format(L"{} {:g}% · {} {}", option("probability"), percent, option("seed"), o.random.seed)}});
     }
     if (o.judgeLevel)
     {
