@@ -169,5 +169,6 @@ std::filesystem::path SongLibrary::FocusedArtwork() const
         return {};
     const auto index = selection_.selectedPatternIndex_ < song->patterns.size() ? selection_.selectedPatternIndex_ : 0;
     const auto &pattern = song->patterns[index];
-    return SongLayout::BackgroundPathOfPattern(pattern.patternPath, pattern.pattern.backgroundFile);
+    return SongLayout::BackgroundPathOfPattern(pattern.patternPath, pattern.pattern.backgroundFile)
+        .value_or(std::filesystem::path{});
 }

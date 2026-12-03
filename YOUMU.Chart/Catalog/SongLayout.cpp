@@ -4,6 +4,7 @@
 #include <cwctype>
 #include <string>
 #include <system_error>
+#include <utility>
 
 namespace
 {
@@ -31,27 +32,27 @@ std::string SongLayout::NamePart(const std::string_view text)
     return part.substr(first, part.find_last_not_of(' ') - first + 1);
 }
 
-std::filesystem::path SongLayout::SongFolderOfPattern(const std::filesystem::path &patternPath)
+std::optional<std::filesystem::path> SongLayout::SongFolderOfPattern(const std::filesystem::path &patternPath)
 {
     const auto chartFolder = patternPath.parent_path().parent_path();
     if (!chartFolder.has_parent_path() || !SameName(chartFolder.filename(), ChartFolder))
-        return {};
+        return std::nullopt;
     return chartFolder.parent_path();
 }
 
-std::filesystem::path SongLayout::SongFolderOfMusic(const std::filesystem::path &metadataPath)
+std::optional<std::filesystem::path> SongLayout::SongFolderOfMusic(const std::filesystem::path &metadataPath)
 {
     const auto musicFolder = metadataPath.parent_path();
     if (!musicFolder.has_parent_path() || !SameName(musicFolder.filename(), MusicFolder))
-        return {};
+        return std::nullopt;
     return musicFolder.parent_path();
 }
 
 SongLayout::Metadata SongLayout::FindMusicMetadata(const std::filesystem::path &songFolder)
 {
-    Metadata result;
     if (songFolder.empty())
-        return result;
+        return MetadataProblem::Missing;
+    std::optional<std::filesystem::path> found;
     std::error_code error;
     std::filesystem::directory_iterator iterator(songFolder / MusicFolder, error);
     for (const std::filesystem::directory_iterator end; !error && iterator != end; iterator.increment(error))
@@ -59,28 +60,31 @@ SongLayout::Metadata SongLayout::FindMusicMetadata(const std::filesystem::path &
         std::error_code typeError;
         if (!iterator->is_regular_file(typeError) || !SameName(iterator->path().extension(), L".ymm"))
             continue;
-        if (result.status == MetadataStatus::Found)
-            return {MetadataStatus::Multiple, {}};
-        result = {MetadataStatus::Found, iterator->path()};
+        if (found)
+            return MetadataProblem::Multiple;
+        found = iterator->path();
     }
-    return error ? Metadata{} : result;
+    if (error || !found)
+        return MetadataProblem::Missing;
+    return std::move(*found);
 }
 
 SongLayout::Metadata SongLayout::FindMusicMetadataOfPattern(const std::filesystem::path &patternPath)
 {
-    return FindMusicMetadata(SongFolderOfPattern(patternPath));
+    const auto folder = SongFolderOfPattern(patternPath);
+    return folder ? FindMusicMetadata(*folder) : Metadata{MetadataProblem::Missing};
 }
 
-std::filesystem::path SongLayout::BackgroundPath(const std::filesystem::path &songFolder,
-                                                 const std::filesystem::path &backgroundFile)
+std::optional<std::filesystem::path> SongLayout::BackgroundPath(
+    const std::optional<std::filesystem::path> &songFolder, const std::filesystem::path &backgroundFile)
 {
-    if (songFolder.empty() || backgroundFile.empty())
-        return {};
-    return songFolder / BackgroundFolder / backgroundFile;
+    if (!songFolder || backgroundFile.empty())
+        return std::nullopt;
+    return *songFolder / BackgroundFolder / backgroundFile;
 }
 
-std::filesystem::path SongLayout::BackgroundPathOfPattern(const std::filesystem::path &patternPath,
-                                                          const std::filesystem::path &backgroundFile)
+std::optional<std::filesystem::path> SongLayout::BackgroundPathOfPattern(const std::filesystem::path &patternPath,
+                                                                         const std::filesystem::path &backgroundFile)
 {
     return BackgroundPath(SongFolderOfPattern(patternPath), backgroundFile);
 }

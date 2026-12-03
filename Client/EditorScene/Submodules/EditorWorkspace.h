@@ -85,7 +85,8 @@ class EditorWorkspace final : public IEditorContext
     {
         return creating_;
     }
-    std::filesystem::path MusicMetadataPath() const;
+    // The song's YMM; empty without a song folder or a single YMM in it.
+    [[nodiscard]] std::optional<std::filesystem::path> MusicMetadataPath() const;
     const GameplayLaunchRequest &Request() const noexcept
     {
         return request_;

@@ -422,7 +422,8 @@ void MusicSelectView::PresentSong(const SongCatalogEntry &song)
 void MusicSelectView::PresentPattern(const SongCatalogPattern &selected)
 {
     const auto notation = selection_.notation_;
-    artwork_.SetImage(SongLayout::BackgroundPathOfPattern(selected.patternPath, selected.pattern.backgroundFile),
+    artwork_.SetImage(SongLayout::BackgroundPathOfPattern(selected.patternPath, selected.pattern.backgroundFile)
+                          .value_or(std::filesystem::path{}),
                       board_->NodeSize(), selected.pattern.backgroundOffsetX,
                       selected.pattern.backgroundOffsetY);
     difficultyBlock_->SetVisible(true);

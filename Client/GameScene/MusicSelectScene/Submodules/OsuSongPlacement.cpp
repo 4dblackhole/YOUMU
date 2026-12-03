@@ -288,10 +288,11 @@ namespace
         if (fs::exists(newFolder / SongLayout::MusicFolder))
         {
             const auto existing = SongLayout::FindMusicMetadata(newFolder);
-            if (existing.status != SongLayout::MetadataStatus::Found || !matches(existing.path))
+            const auto *const path = std::get_if<fs::path>(&existing);
+            if (path == nullptr || !matches(*path))
                 return "The song folder named after this audio's SHA-256 holds other audio or invalid metadata: " +
                        Utf8(newFolder);
-            return existing.path;
+            return *path;
         }
         std::vector<fs::path> candidates;
         std::error_code error;
@@ -300,8 +301,8 @@ namespace
             if (!entry->is_directory())
                 continue;
             const auto music = SongLayout::FindMusicMetadata(entry->path());
-            if (music.status == SongLayout::MetadataStatus::Found)
-                candidates.push_back(music.path);
+            if (const auto *const path = std::get_if<fs::path>(&music))
+                candidates.push_back(*path);
         }
         std::ranges::sort(candidates);
         const auto shared = std::ranges::find_if(candidates, matches);
@@ -417,7 +418,8 @@ namespace
             return std::move(*problem);
         const auto shared = std::get<std::optional<fs::path>>(std::move(found));
         plan.newSong = !shared;
-        plan.songFolder = shared ? SongLayout::SongFolderOfMusic(*shared) : newFolder;
+        // A shared YMM lies in its song folder's Music folder: that is where it was found.
+        plan.songFolder = shared ? SongLayout::SongFolderOfMusic(*shared).value() : newFolder;
         // The YMM and the audio take the Title, shortened when the path would pass the file limit.
         const auto extension = audio.extension().native();
         const auto musicFolder = plan.songFolder / SongLayout::MusicFolder;
