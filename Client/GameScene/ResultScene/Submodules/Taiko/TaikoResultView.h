@@ -91,7 +91,7 @@ class TaikoResultView final : public IResultView
     PhantomCore::ScreenCanvasHandle canvasHandle_;
     PhantomCore::Visual2DCanvas *canvas_{}; // canvasHandle_'s; Shutdown forgets it before releasing it.
     PhantomCore::Visual2DInputRouter router_;
-    UiTooltip tooltip_;
+    std::optional<UiTooltip> tooltip_; // On canvasHandle_'s Canvas, from Initialize until Shutdown.
     PhantomCore::NodeId contentId_{}, backId_{}, retryId_{}, backgroundId_{}, frameId_{}, tooltipId_{};
     taiko_result_ui::layout::Columns columns_{};
     taiko_result_ui::JudgementRing ring_;

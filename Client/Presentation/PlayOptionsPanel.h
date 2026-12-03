@@ -34,13 +34,14 @@
 class PlayOptionsPanel final
 {
   public:
-    // fonts: the game client's (or a test's), which outlives every view and so this panel.
-    explicit PlayOptionsPanel(const UiFonts &fonts) noexcept : fonts_(fonts), modal_(fonts) {}
+    // canvas: the host's, which releases the panel before the Canvas. texts, fonts: the game client's (or a test's),
+    // which outlive every view and so this panel. skin is read only here (the modal's icons). window and visuals may
+    // be null (tests).
+    PlayOptionsPanel(PhantomCore::Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
+                     const UiFonts &fonts, PhantomCore::IWindowControl *window,
+                     PhantomCore::ScreenVisual2DManager *visuals = nullptr);
     PlayOptionsPanel(const PlayOptionsPanel &) = delete;
     PlayOptionsPanel &operator=(const PlayOptionsPanel &) = delete;
-    // skin is read only here (the modal's icons).
-    void Initialize(PhantomCore::Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
-                    PhantomCore::IWindowControl *window, PhantomCore::ScreenVisual2DManager *visuals = nullptr);
     // modeOptions: the current mode's own options (IPlayGameMode::OptionDefinitions), shown as rows of value tabs
     // under the Assist switches.
     void Open(const PlayOptions &options, std::vector<ModeOptionDefinition> modeOptions);
@@ -48,7 +49,6 @@ class PlayOptionsPanel final
     void Close();
     // Lifetime cleanup does not publish unfinished input.
     void Dismiss() noexcept;
-    void Shutdown() noexcept;
     void SetViewport(std::uint32_t height);
     void RefreshTexts();
     [[nodiscard]] bool IsVisible() const noexcept { return modal_.IsVisible(); }
@@ -87,10 +87,9 @@ class PlayOptionsPanel final
     [[nodiscard]] float ColumnHeight(std::size_t column) const noexcept;
     const UiFonts &fonts_;
     UiModal modal_;
-    PhantomCore::Visual2DCanvas *canvas_{};
-    const TextCatalog *texts_{};
-    // These node pointers (to flags_) borrow nodes of the host's Canvas, which owns them; the host calls Shutdown
-    // before it releases the Canvas, and only Initialize uses them again.
+    PhantomCore::Visual2DCanvas &canvas_;
+    const TextCatalog &texts_;
+    // These node pointers (to flags_) borrow nodes of the Canvas, which owns them.
     std::array<PhantomCore::Visual2DNode *, 3> headings_{};
     std::array<PhantomCore::Visual2DNode *, 2> columnRules_{}, units_{}, rateUnits_{};
     std::array<PhantomCore::Visual2DNode *, 2> subRules_{};

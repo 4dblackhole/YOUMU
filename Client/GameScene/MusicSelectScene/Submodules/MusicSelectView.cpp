@@ -55,27 +55,28 @@ void MusicSelectView::Initialize(const EngineServices &services)
         throw std::runtime_error("Failed to create the Lobby screen Canvas.");
     }
 
-    parts_.emplace(*canvas_, SongSelectUi{screenVisuals_, skin_, fonts_, texts_, tooltip_}, artwork_,
+    tooltip_.emplace(*canvas_, fonts_);
+    parts_.emplace(*canvas_, SongSelectUi{screenVisuals_, skin_, fonts_, texts_, *tooltip_}, artwork_,
                    services.windowControl, selection_, features_);
     auto &browser = parts_->browser;
     songList_.Attach(*canvas_, inputRouter_, browser.Viewport());
-    songList_.SetTooltip(tooltip_);
+    songList_.SetTooltip(*tooltip_);
     if (features_.records)
         records_.InitializeContent(parts_->board.Node());
-    records_.SetTooltip(tooltip_);
+    records_.SetTooltip(*tooltip_);
     favoriteTabs_.Initialize(browser.Node(), screenVisuals_, texts_);
-    options_.Initialize(*canvas_, services.audio, services.windowControl);
+    options_.emplace(*canvas_, services.audio, texts_, settings_, skin_, fonts_, services.windowControl,
+                     &screenVisuals_);
     filterPanel_.Initialize(*canvas_, texts_, skin_, services.windowControl, &screenVisuals_);
     if (features_.playControls)
-        playOptionsPanel_.Initialize(*canvas_, texts_, skin_, services.windowControl, &screenVisuals_);
+        playOptionsPanel_.emplace(*canvas_, texts_, skin_, fonts_, services.windowControl, &screenVisuals_);
     favoritesPanel_.Initialize(*canvas_, texts_);
     if (features_.chartAdding)
         osuImportPanel_.Initialize(*canvas_, texts_);
     if (features_.records)
         records_.InitializeFilter(*canvas_, services.windowControl);
-    tooltip_.Initialize(*canvas_);
     songMenu_.Initialize(*canvas_, texts_);
-    alert_.Initialize(*canvas_, &screenVisuals_);
+    alert_.emplace(*canvas_, skin_, fonts_, &screenVisuals_);
     ApplyTexts();
     UpdateResponsiveLayout();
     selection_.SetNotation(settings_.Values().notation);
@@ -97,7 +98,7 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
     }
     if (ProcessDropdownKeys(*canvas_, input))
     {
-        tooltip_.Hide();
+        tooltip_->Hide();
         return std::exchange(command_, std::nullopt);
     }
     SynchronizeSearchText();
@@ -115,16 +116,16 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
         parts_->browser.Search().LayoutInput(*canvas_, height_);
     }
     UpdateRecords();
-    options_.Update(deltaSeconds);
+    options_->Update(deltaSeconds);
     const bool controlDown =
         input.IsKeyDown(VK_LCONTROL) || input.IsKeyDown(VK_RCONTROL);
     const bool optionsShortcut = controlDown && input.WasKeyPressed(static_cast<std::uint16_t>('O'));
-    if (!IsSelectionModalVisible() && !options_.OwnsKeyboard() && optionsShortcut)
-        options_.Toggle();
+    if (!IsSelectionModalVisible() && !options_->OwnsKeyboard() && optionsShortcut)
+        options_->Toggle();
     // F1 opens Play options straight away (game song select only). The opening frame ends here so the
     // panel does not also read this F1 as its close key.
     const bool playOptionsShortcut = parts_->footer.HasPlayOptions() && input.WasKeyPressed(VK_F1);
-    if (playOptionsShortcut && !IsSelectionModalVisible() && !options_.IsVisible())
+    if (playOptionsShortcut && !IsSelectionModalVisible() && !options_->IsVisible())
     {
         OpenPlayOptions();
         UpdateSearchInputVisibility();
@@ -132,9 +133,9 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
     }
     ProcessPointer(input);
     // Hints rest while a panel, the options drawer or the right-click menu covers the screen.
-    const bool covered = IsSelectionModalVisible() || options_.IsVisible() || songMenu_.IsOpen();
+    const bool covered = IsSelectionModalVisible() || options_->IsVisible() || songMenu_.IsOpen();
     songList_.RefreshNameHints();
-    tooltip_.Update(deltaSeconds, input, inputRouter_.HoveredNode().value_or(NodeId{}), !covered, canvasPointer_);
+    tooltip_->Update(deltaSeconds, input, inputRouter_.HoveredNode().value_or(NodeId{}), !covered, canvasPointer_);
     // Panels are processed in order; the first one that consumes input stops the rest.
     if (ProcessOsuImportPanel(input))
     {
@@ -148,7 +149,7 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
         UpdateSearchInputVisibility();
         return std::exchange(command_, std::nullopt);
     }
-    if (options_.ProcessInput(input, canvasPointer_, inputRouter_.HoveredNode().value_or(NodeId{}), inputRouter_))
+    if (options_->ProcessInput(input, canvasPointer_, inputRouter_.HoveredNode().value_or(NodeId{}), inputRouter_))
     {
         static_cast<void>(canvas_->TakeActions());
         UpdateSearchInputVisibility();
@@ -163,6 +164,34 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
         ProcessKeyboard(input);
     UpdateSearchInputVisibility();
     return std::exchange(command_, std::nullopt);
+}
+
+void MusicSelectView::SetVisible(const bool visible)
+{
+    visible_ = visible;
+    if (!visible && canvas_ != nullptr)
+    {
+        CloseCovers();
+        alert_->Hide();
+        deletionPrompt_.Drop();
+    }
+    if (visible)
+        records_.Invalidate();
+    static_cast<void>(canvasHandle_.SetVisible(visible));
+    UpdateSearchInputVisibility();
+}
+
+void MusicSelectView::CloseCovers()
+{
+    songMenu_.Close();
+    filterPanel_.Close();
+    favoritesPanel_.Close();
+    osuImportPanel_.Close();
+    records_.CloseFilter();
+    if (playOptionsPanel_)
+        playOptionsPanel_->Dismiss();
+    tooltip_->Hide();
+    CollapseDropdowns(*canvas_);
 }
 
 void MusicSelectView::OnResize(const std::uint32_t width, const std::uint32_t height)
@@ -181,10 +210,9 @@ void MusicSelectView::OnResize(const std::uint32_t width, const std::uint32_t he
 
 void MusicSelectView::Shutdown() noexcept
 {
-    alert_.Shutdown();
+    alert_.reset();
     songMenu_.Shutdown();
-    tooltip_.Shutdown();
-    playOptionsPanel_.Shutdown();
+    playOptionsPanel_.reset();
     records_.Shutdown();
     filterPanel_.Shutdown();
     favoritesPanel_.Shutdown();
@@ -194,11 +222,12 @@ void MusicSelectView::Shutdown() noexcept
     {
         inputRouter_.Reset(*canvas_);
     }
-    options_.Shutdown();
+    options_.reset();
     canvasPointer_.reset();
     songList_.Shutdown();
     artwork_.Reset();
     parts_.reset();
+    tooltip_.reset();
     canvas_ = nullptr;
     canvasHandle_.Reset();
 }
@@ -215,16 +244,9 @@ void MusicSelectView::ShowAlert(AlertContent content)
 void MusicSelectView::OpenAlert(AlertContent content)
 {
     // Native text boxes would float above the alert, so their panels close without applying.
-    songMenu_.Close();
-    filterPanel_.Close();
-    favoritesPanel_.Close();
-    osuImportPanel_.Close();
-    records_.CloseFilter();
-    playOptionsPanel_.Dismiss();
-    tooltip_.Hide();
-    CollapseDropdowns(*canvas_);
+    CloseCovers();
     inputRouter_.Reset(*canvas_);
-    alert_.Show(std::move(content));
+    alert_->Show(std::move(content));
     UpdateSearchInputVisibility();
 }
 
@@ -265,15 +287,15 @@ bool MusicSelectView::ProcessFilterPanel(const InputState &input)
 
 bool MusicSelectView::ProcessPlayOptionsPanel(const InputState &input)
 {
-    if (!playOptionsPanel_.IsVisible()) return false;
-    for (const auto &action : canvas_->TakeActions()) playOptionsPanel_.ProcessAction(action);
-    playOptionsPanel_.ProcessInput(input);
-    if (auto applied = playOptionsPanel_.TakeApplied())
+    if (!playOptionsPanel_ || !playOptionsPanel_->IsVisible()) return false;
+    for (const auto &action : canvas_->TakeActions()) playOptionsPanel_->ProcessAction(action);
+    playOptionsPanel_->ProcessInput(input);
+    if (auto applied = playOptionsPanel_->TakeApplied())
     {
         selection_.SetPlayOptions(std::move(*applied));
         RefreshPlayOptionsBadge();
     }
-    if (!playOptionsPanel_.IsVisible()) inputRouter_.Reset(*canvas_);
+    if (!playOptionsPanel_->IsVisible()) inputRouter_.Reset(*canvas_);
     else inputRouter_.InvalidateHitTest(); // Expansion/scrolling may have moved controls.
     return true; // Closing input and queued background actions never reach song selection.
 }
@@ -326,13 +348,14 @@ void MusicSelectView::ApplyTexts()
         parts_->importButton->RefreshTexts();
     const auto hint = [this](const Visual2DNode *node, const char *key) {
         if (node != nullptr)
-            tooltip_.Set(*node, {std::wstring(texts_.Get(key))});
+            tooltip_->Set(*node, {std::wstring(texts_.Get(key))});
     };
     hint(records_.QueryButton(), "Tooltips.filterRecords");
     hint(favoriteTabs_.ManageButton(), "Tooltips.favoriteFolders");
     records_.RefreshTexts();
-    options_.RefreshTexts();
-    playOptionsPanel_.RefreshTexts();
+    options_->RefreshTexts();
+    if (playOptionsPanel_)
+        playOptionsPanel_->RefreshTexts();
     filterPanel_.RefreshTexts();
     records_.SetViewport(height_);
     filterPanel_.SetViewport(width_, height_);
@@ -361,7 +384,8 @@ void MusicSelectView::UpdateResponsiveLayout()
     parts_->footer.Layout(frame);
     parts_->browser.Search().LayoutInput(*canvas_, height_);
     filterPanel_.SetViewport(width_, height_);
-    playOptionsPanel_.SetViewport(height_);
+    if (playOptionsPanel_)
+        playOptionsPanel_->SetViewport(height_);
     records_.SetViewport(height_);
     favoritesPanel_.SetViewport();
     osuImportPanel_.SetViewport();
@@ -426,6 +450,6 @@ void MusicSelectView::UpdateSearchInputVisibility()
 {
     if (!parts_)
         return;
-    const bool covered = IsSelectionModalVisible() || options_.IsVisible() || alert_.IsOpen();
+    const bool covered = IsSelectionModalVisible() || options_->IsVisible() || alert_->IsOpen();
     parts_->browser.Search().SetAvailable(visible_ && !covered);
 }

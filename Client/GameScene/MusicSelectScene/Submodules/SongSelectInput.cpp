@@ -30,10 +30,10 @@ PointerInput MusicSelectView::CanvasPointerInput(const InputState &input)
 // queued actions of the controls under it are dropped.
 bool MusicSelectView::ProcessAlert(const InputState &input)
 {
-    if (!alert_.IsOpen())
+    if (!alert_->IsOpen())
     {
         // A click routed outside this frame may have answered (and closed) the alert already.
-        const auto answer = alert_.Update(input);
+        const auto answer = alert_->Update(input);
         if (!answer)
             return false;
         AnswerDeletion(answer);
@@ -42,8 +42,8 @@ bool MusicSelectView::ProcessAlert(const InputState &input)
     }
     inputRouter_.Process(*canvas_, CanvasPointerInput(input));
     static_cast<void>(canvas_->TakeActions());
-    AnswerDeletion(alert_.Update(input));
-    if (!alert_.IsOpen())
+    AnswerDeletion(alert_->Update(input));
+    if (!alert_->IsOpen())
         inputRouter_.Reset(*canvas_);
     return true;
 }
@@ -56,7 +56,7 @@ void MusicSelectView::ProcessPointer(const InputState &input)
     favoriteTabs_.TrackScrollbar(canvasPointer_, pointer.leftButtonDown);
 
     // The wheel scrolls tabs first, then the song list, unless an overlay owns the pointer.
-    const bool overlayOpen = IsSelectionModalVisible() || options_.IsVisible();
+    const bool overlayOpen = IsSelectionModalVisible() || options_->IsVisible();
     bool tabsScrolled = false;
     if (!overlayOpen && SceneWheelDelta(input) != 0)
     {
@@ -83,7 +83,7 @@ std::optional<bool> MusicSelectView::ProcessAction(const Action &action)
 {
     if (const auto answer = ProcessOptionsAction(action))
         return answer;
-    if (options_.IsVisible())
+    if (options_->IsVisible())
         return std::nullopt;
     if (const auto answer = ProcessBrowserAction(action))
         return answer;
@@ -96,7 +96,7 @@ std::optional<bool> MusicSelectView::ProcessAction(const Action &action)
 
 std::optional<bool> MusicSelectView::ProcessOptionsAction(const Action &action)
 {
-    if (options_.ProcessAction(action))
+    if (options_->ProcessAction(action))
     {
         ApplyTexts();
         songList_.Rebuild();
@@ -105,7 +105,7 @@ std::optional<bool> MusicSelectView::ProcessOptionsAction(const Action &action)
     if (parts_->footer.IsOptions(action))
     {
         LeaveSearch();
-        options_.Toggle();
+        options_->Toggle();
         inputRouter_.Reset(*canvas_);
         return true;
     }
@@ -236,14 +236,14 @@ void MusicSelectView::OpenPlayOptions()
 {
     LeaveSearch();
     // The panel shows the options of the mode the selector names besides the common ones.
-    if (!options_.IsVisible())
-        playOptionsPanel_.Open(selection_.CurrentPlayOptions(), ModeOptionDefinitions(selection_.Mode()));
+    if (!options_->IsVisible())
+        playOptionsPanel_->Open(selection_.CurrentPlayOptions(), ModeOptionDefinitions(selection_.Mode()));
     inputRouter_.Reset(*canvas_);
 }
 
 bool MusicSelectView::ProcessKeyboard(const InputState &input)
 {
-    if (options_.IsVisible())
+    if (options_->IsVisible())
     {
         return false;
     }

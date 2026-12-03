@@ -32,7 +32,7 @@ class ResultScene final : public PhantomCore::GameScene
     // The record failure alert, for regression tests.
     [[nodiscard]] const UiAlert &RecordAlert() const noexcept
     {
-        return recordAlert_;
+        return *recordAlert_;
     }
     // The line that says why a Retry did not start, for regression tests.
     [[nodiscard]] const UiErrorLine &RetryError() const noexcept
@@ -60,14 +60,15 @@ class ResultScene final : public PhantomCore::GameScene
     std::shared_ptr<const RecordSave> recordWrite_;
     PhantomCore::ScreenVisual2DManager &visuals_;
     const TextCatalog &texts_;
-    const UiFonts &fonts_; // The game client's; it outlives every Scene.
+    const SkinSetSelection &skin_; // The game client's; it outlives every Scene.
+    const UiFonts &fonts_;         // The same.
     PhantomCore::ScreenCanvasHandle recordStatusCanvas_;
     PhantomCore::Visual2DNode *recordStatus_{}; // recordStatusCanvas_'s; Shutdown forgets it before releasing it.
     std::filesystem::path recordPath_;
     // Why the last finished save failed; none while saving or after it kept the record.
     std::optional<std::string> recordError_;
     // A failed save asks on the record status Canvas, above the result, until it is answered.
-    UiAlert recordAlert_;
+    std::optional<UiAlert> recordAlert_; // On recordStatusCanvas_; a result that saves nothing has none.
     PhantomCore::Visual2DInputRouter recordAlertInput_;
     UiErrorLine retryError_;
     std::uint32_t width_{1280}, height_{720};

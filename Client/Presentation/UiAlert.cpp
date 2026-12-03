@@ -144,10 +144,10 @@ namespace
     }
 } // namespace
 
-void UiAlert::Initialize(Visual2DCanvas &canvas, ScreenVisual2DManager *visuals)
+UiAlert::UiAlert(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiFonts &fonts,
+                 ScreenVisual2DManager *visuals)
+    : skin_(skin), fonts_(fonts), canvas_(canvas), visuals_(visuals)
 {
-    canvas_ = &canvas;
-    visuals_ = visuals;
     scrim_ = &CreatePanel(canvas.Root(), {ScrimOrigin, ScrimOrigin, ScrimExtent, ScrimExtent}, "Alert");
     scrim_->SetZIndex(ScrimZ);
     Paint(*scrim_, ScrimColour);
@@ -176,21 +176,12 @@ void UiAlert::Initialize(Visual2DCanvas &canvas, ScreenVisual2DManager *visuals)
     scrim_->SetVisible(false);
 }
 
-void UiAlert::Shutdown() noexcept
+UiAlert::~UiAlert()
 {
-    // The nodes belong to the Canvas, which its host releases after this call. Their handlers reach this alert, so
-    // they go first.
+    // The Canvas goes after this alert. The handlers reach this alert, so they go with it.
     ClearPointerHandler(detailView_);
     for (const auto &button : buttons_)
         ClearPointerHandler(button.node);
-    canvas_ = nullptr;
-    visuals_ = nullptr;
-    scrim_ = panel_ = band_ = icon_ = title_ = message_ = nullptr;
-    detailBox_ = detailLine_ = detailView_ = detail_ = rule_ = nullptr;
-    buttons_.clear();
-    chosen_.reset();
-    hovered_.reset();
-    pressed_.reset();
 }
 
 void UiAlert::EnsureButtons(const std::size_t count)
@@ -221,8 +212,6 @@ void UiAlert::EnsureButtons(const std::size_t count)
 
 void UiAlert::Show(AlertContent content)
 {
-    if (canvas_ == nullptr)
-        throw std::logic_error("The alert must be initialized before it is shown.");
     if (content.buttons.empty())
         throw std::invalid_argument("An alert needs at least one button.");
     content_ = std::move(content);
@@ -275,15 +264,14 @@ void UiAlert::Show(AlertContent content)
 
 void UiAlert::Hide() noexcept
 {
-    if (scrim_ != nullptr)
-        scrim_->SetVisible(false);
+    scrim_->SetVisible(false);
     hovered_.reset();
     pressed_.reset();
 }
 
 bool UiAlert::IsOpen() const noexcept
 {
-    return scrim_ != nullptr && scrim_->IsVisible();
+    return scrim_->IsVisible();
 }
 
 Visual2DNode *UiAlert::ButtonNode(const std::size_t index) const noexcept

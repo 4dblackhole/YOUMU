@@ -82,7 +82,8 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         const UiFonts fonts{assets};
         SkinSetSelection skin{assets};
-        PlayOptionsPanel panel{fonts}; panel.Initialize(canvas, texts, skin, &window); panel.SetViewport(720);
+        std::optional<PlayOptionsPanel> panelOwner(std::in_place, canvas, texts, skin, fonts, &window);
+        auto &panel = *panelOwner; panel.SetViewport(720);
         panel.Open({}, TaikoOptionDefinitions());
         Check(window.edits.size() == 5 && window.edits[0]->visible && window.edits[1]->visible,
               "Only active fields appear after opening.");
@@ -121,7 +122,7 @@ namespace
         }
         {
             auto bareOwner = std::make_unique<Visual2DCanvas>(Size{1280, 720}, CanvasScaleMode::Fixed);
-            PlayOptionsPanel bare{fonts}; bare.Initialize(*bareOwner, texts, skin, nullptr); bare.SetViewport(720);
+            PlayOptionsPanel bare{*bareOwner, texts, skin, fonts, nullptr}; bare.SetViewport(720);
             PlayOptions shown;
             shown.random.enabled = true;
             shown.judgeLevel = JudgeLevel(75);
@@ -132,7 +133,6 @@ namespace
             for (const auto *field : {"PlayOptions.scrollSpeed.Field", "PlayOptions.accelerate.Field",
                                       "PlayOptions.judgeLevel.Field", "PlayOptions.seed.Field", "PlayOptions.probability.Field"})
                 Check(font(field) == fonts.NumberMedium(), "A number field keeps the number face with its value.");
-            bare.Shutdown();
         }
         for (std::size_t i = 0; i < window.edits.size(); ++i)
             window.edits[i]->UserText(std::array{L"240", L"1.5", L"60.00", L"18446744073709551615", L"35"}[i]);
@@ -204,9 +204,8 @@ namespace
         Check(std::abs(narrow.width - 720) < .5F && narrow.x >= -480 && narrow.x + narrow.width <= 480,
               "Narrow screens scale the modal down to fit.");
         panel.Dismiss(); Check(!panel.TakeApplied(), "Scene/lifetime dismissal never publishes unfinished values.");
-        panel.Shutdown();
+        panelOwner.reset(); // Before the Canvas it draws on.
         canvasOwner.reset();
-        panel.Shutdown(); // Cleanup remains safe after the borrowed Canvas has gone away.
     }
 
     struct Report { bool tested{}, rendered{}, cleaned{}; };

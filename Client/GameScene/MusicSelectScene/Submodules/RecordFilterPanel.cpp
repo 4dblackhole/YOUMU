@@ -61,8 +61,8 @@ void RecordFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &te
 {
     canvas_ = &canvas;
     texts_ = &texts;
-    modal_.Create(canvas, skin, {"RecordFilter", Width, true, true, visuals});
-    auto &body = modal_.Body();
+    modal_.emplace(canvas, skin, fonts_, UiModal::Setup{"RecordFilter", Width, true, true, visuals});
+    auto &body = modal_->Body();
     optionsHeading_ = &CreateText(fonts_, body, "RecordFilter.Options", 14, 900, Ink);
     rangesHeading_ = &CreateText(fonts_, body, "RecordFilter.Ranges", 14, 900, Ink);
     resultsHeading_ = &CreateText(fonts_, body, "RecordFilter.Results", 14, 900, Ink);
@@ -105,7 +105,7 @@ void RecordFilterPanel::ShowModeOptions(std::vector<ModeOptionDefinition> modeOp
         return;
     RemoveModeOptionRows();
     modeOptions_ = std::move(modeOptions);
-    auto &body = modal_.Body();
+    auto &body = modal_->Body();
     for (const auto &definition : modeOptions_)
     {
         const auto name = "RecordFilter." + ModeOptionNodeName(definition.key); // RecordFilter.MaxStrokes
@@ -124,7 +124,7 @@ void RecordFilterPanel::RemoveModeOptionRows() noexcept
 {
     if (canvas_)
     {
-        auto &body = modal_.Body();
+        auto &body = modal_->Body();
         for (const auto &row : modeOptionRows_)
         {
             static_cast<void>(body.RemoveChild(row.label->Id()));
@@ -156,7 +156,7 @@ void RecordFilterPanel::Open(const RecordFilter &filter, std::vector<ModeOptionD
     draft_ = FormatRecordFilter(filter, modeOptions_);
     error_.reset();
     applied_.reset();
-    modal_.SetVisible(true);
+    modal_->SetVisible(true);
     RefreshTexts();
     RefreshValues();
     Layout();
@@ -170,7 +170,8 @@ void RecordFilterPanel::Close() noexcept
             input->Blur();
             input->SetVisible(false);
         }
-    modal_.SetVisible(false);
+    if (modal_)
+        modal_->SetVisible(false);
 }
 
 void RecordFilterPanel::Shutdown() noexcept
@@ -181,7 +182,7 @@ void RecordFilterPanel::Shutdown() noexcept
     // The Canvas that owns the mode option nodes is going away with the others; only the pointers are dropped.
     modeOptionRows_.clear();
     modeOptions_.clear();
-    modal_.Forget();
+    modal_.reset();
     canvas_ = nullptr;
     texts_ = nullptr;
 }
@@ -198,7 +199,7 @@ void RecordFilterPanel::Layout()
     if (!canvas_ || height_ == 0)
         return;
     const float h = BodyHeight();
-    modal_.Layout(h);
+    modal_->Layout(h);
     Place(*optionsHeading_, {0, 0, ColumnWidth, HeadingHeight}, h);
     Place(*rangesHeading_, {RightLeft, 0, ColumnWidth, HeadingHeight}, h);
     Place(*resultsHeading_, {RightLeft, ResultsTop, ColumnWidth, HeadingHeight}, h);
@@ -266,7 +267,7 @@ void RecordFilterPanel::UpdateInputs()
     {
         if (!inputs_[i])
             continue;
-        PlaceTextInput(fonts_, *inputs_[i], *fields_[i], *canvas_, height_, modal_.Scale(), true);
+        PlaceTextInput(fonts_, *inputs_[i], *fields_[i], *canvas_, height_, modal_->Scale(), true);
         inputs_[i]->SetVisible(IsVisible());
     }
 }
@@ -275,7 +276,7 @@ void RecordFilterPanel::RefreshTexts()
 {
     if (!canvas_ || !optionsHeading_)
         return;
-    modal_.SetTexts(texts_->Get("RecordFilter.title"), texts_->Get("RecordFilter.reset"),
+    modal_->SetTexts(texts_->Get("RecordFilter.title"), texts_->Get("RecordFilter.reset"),
                     texts_->Get("RecordFilter.cancel"), texts_->Get("RecordFilter.apply"));
     SetText(fonts_, *optionsHeading_, texts_->Get("RecordFilter.options"));
     SetText(fonts_, *rangesHeading_, texts_->Get("RecordFilter.ranges"));
@@ -306,7 +307,7 @@ void RecordFilterPanel::RefreshTexts()
     }
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
         SetText(fonts_, *rowLabels_[row], texts_->Get(RowKeys[row]));
-    modal_.SetStatus(!error_ ? std::wstring{}
+    modal_->SetStatus(!error_ ? std::wstring{}
                              : std::wstring{texts_->Get("RecordFilter.error")} +
                                    song_select::DecodeDisplayText(*error_));
     if (IsVisible())
@@ -391,17 +392,17 @@ bool RecordFilterPanel::ProcessAction(const Action &action)
 {
     if (!IsVisible() || action.Type() != ActionType::Clicked)
         return false;
-    if (modal_.IsPrimary(action.source))
+    if (modal_->IsPrimary(action.source))
     {
         TryApply();
         return true;
     }
-    if (modal_.IsClose(action.source) || modal_.IsCancel(action.source))
+    if (modal_->IsClose(action.source) || modal_->IsCancel(action.source))
     {
         Close();
         return true;
     }
-    if (modal_.IsReset(action.source))
+    if (modal_->IsReset(action.source))
     {
         Reset();
         return true;

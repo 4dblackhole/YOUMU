@@ -54,8 +54,8 @@ void SongFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &text
 {
     canvas_ = &canvas;
     texts_ = &texts;
-    modal_.Create(canvas, skin, {"SongFilter", Width, true, true, visuals});
-    auto &body = modal_.Body();
+    modal_.emplace(canvas, skin, fonts_, UiModal::Setup{"SongFilter", Width, true, true, visuals});
+    auto &body = modal_->Body();
     modeLabel_ = &CreateText(fonts_, body, "SongFilter.ModeLabel", 13, 600, Ink);
     mode_ = &CreateDropdown(fonts_, body, {}, {}, "SongFilter.Mode");
     mode_->SetZIndex(20);
@@ -116,7 +116,7 @@ void SongFilterPanel::Open(const SongFilter &filter, const SongCatalogLoadResult
         }
     modes_ = {std::nullopt};
     modes_.insert(modes_.end(), modes.begin(), modes.end());
-    modal_.SetVisible(true);
+    modal_->SetVisible(true);
     RefreshTexts();
     RefreshValues();
     Layout();
@@ -132,7 +132,8 @@ void SongFilterPanel::Close() noexcept
         }
     if (mode_)
         RequireDropdown(*mode_).Collapse();
-    modal_.SetVisible(false);
+    if (modal_)
+        modal_->SetVisible(false);
 }
 
 void SongFilterPanel::Shutdown() noexcept
@@ -140,7 +141,7 @@ void SongFilterPanel::Shutdown() noexcept
     Close();
     for (auto &input : inputs_)
         input.reset();
-    modal_.Forget();
+    modal_.reset();
     canvas_ = nullptr;
     texts_ = nullptr;
     mode_ = nullptr;
@@ -157,7 +158,7 @@ void SongFilterPanel::Layout()
 {
     if (!canvas_ || height_ == 0)
         return;
-    modal_.Layout(BodyHeight);
+    modal_->Layout(BodyHeight);
     const float h = BodyHeight;
     Place(*modeLabel_, {0, 11, 140, 18}, h);
     Place(*mode_, {MinimumLeft, 0, MaximumLeft + MaximumWidth - MinimumLeft, RowHeight}, h);
@@ -188,7 +189,7 @@ void SongFilterPanel::UpdateInputs()
     {
         if (!inputs_[i])
             continue;
-        PlaceTextInput(fonts_, *inputs_[i], *fields_[i], *canvas_, height_, modal_.Scale(), IsNumberField(i));
+        PlaceTextInput(fonts_, *inputs_[i], *fields_[i], *canvas_, height_, modal_->Scale(), IsNumberField(i));
         inputs_[i]->SetVisible(visible && RowAvailable(i / 2));
     }
 }
@@ -197,7 +198,7 @@ void SongFilterPanel::RefreshTexts()
 {
     if (!canvas_ || !modeLabel_)
         return;
-    modal_.SetTexts(texts_->Get("SongFilter.title"), texts_->Get("SongFilter.reset"), texts_->Get("SongFilter.cancel"),
+    modal_->SetTexts(texts_->Get("SongFilter.title"), texts_->Get("SongFilter.reset"), texts_->Get("SongFilter.cancel"),
                     texts_->Get("SongFilter.apply"));
     SetText(fonts_, *modeLabel_, texts_->Get("SongFilter.mode"));
     SetText(fonts_, *minimum_, texts_->Get("SongFilter.minimum"));
@@ -213,7 +214,7 @@ void SongFilterPanel::RefreshTexts()
     const auto selected = std::ranges::find(modes_, draft_.mode);
     combo.SetSelectedIndex(selected == modes_.end() ? 0 : static_cast<std::size_t>(selected - modes_.begin()));
     const char *error = ErrorKey(error_);
-    modal_.SetStatus(error ? texts_->Get(error) : std::wstring_view{});
+    modal_->SetStatus(error ? texts_->Get(error) : std::wstring_view{});
     if (IsVisible())
         Layout();
 }
@@ -309,17 +310,17 @@ bool SongFilterPanel::ProcessAction(const Action &action)
     }
     if (action.Type() != ActionType::Clicked)
         return false;
-    if (modal_.IsPrimary(action.source))
+    if (modal_->IsPrimary(action.source))
     {
         TryApply();
         return true;
     }
-    if (modal_.IsClose(action.source) || modal_.IsCancel(action.source))
+    if (modal_->IsClose(action.source) || modal_->IsCancel(action.source))
     {
         Close();
         return true;
     }
-    if (modal_.IsReset(action.source))
+    if (modal_->IsReset(action.source))
     {
         Reset();
         return true;
