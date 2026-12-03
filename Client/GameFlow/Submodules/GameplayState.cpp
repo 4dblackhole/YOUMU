@@ -9,15 +9,15 @@ bool GameplaySessionController::PrepareResources(const UpdateContext &context)
 {
     // Ready and Failed are latched; only the transition is handled here.
     const auto previous = audio_.Resources();
-    if (previous != AudioPreparationState::Loading)
-        return previous == AudioPreparationState::Ready;
+    if (previous != AudioResourceState::Loading)
+        return previous == AudioResourceState::Ready;
     const auto prepared = audio_.PollResources(context.totalSeconds);
-    if (prepared == AudioPreparationState::Failed)
+    if (prepared == AudioResourceState::Failed)
     {
         FailPlaybackPreparation();
         return false;
     }
-    return prepared == AudioPreparationState::Ready;
+    return prepared == AudioResourceState::Ready;
 }
 
 void GameplaySessionController::UpdateLoading(const UpdateContext &context)
@@ -59,7 +59,7 @@ void GameplaySessionController::UpdatePause(const UpdateContext &context)
 
 void GameplaySessionController::PrepareGameplay(const UpdateContext &context)
 {
-    using Preparation = AudioPreparationState;
+    using Preparation = AudioResourceState;
     if (!playbackRequested_)
         return;
     if (playbackStart_)

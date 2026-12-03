@@ -161,25 +161,24 @@ void RhythmTestScene::Initialize(const EngineServices &services)
 void RhythmTestScene::PrepareLoadingBackground()
 {
     if (loadingBackgroundReady_ || launch_.backgroundPath.empty() || !services_) return;
-    std::string error;
-    const bool ready = services_->visual2DRendering.PrepareImages(BackgroundPathList(launch_), error);
-    if (!error.empty()) { loadingBackgroundReady_ = true; return; }
-    if (!ready) return;
+    const auto status = services_->visual2DRendering.PrepareImages(BackgroundPathList(launch_));
+    if (std::holds_alternative<std::string>(status)) { loadingBackgroundReady_ = true; return; }
+    if (std::get<ImagePreparation>(status) == ImagePreparation::Pending) return;
     try
     {
         // An image that does not load or has no size keeps the fallback, like the failures caught below.
         const auto registered = visuals_.TryRegisterImage(launch_.backgroundPath);
-        const auto *const image = std::get_if<ImageHandle>(&registered);
-        const auto size = image != nullptr ? visuals_.GetImageSize(*image) : Size{};
-        if (image != nullptr && size.width > 0 && size.height > 0)
+        const auto *const loaded = std::get_if<ImageHandle>(&registered);
+        const ImageHandle image = loaded != nullptr ? *loaded : ImageHandle{};
+        if (const auto size = DrawableImageSize(visuals_, image))
         {
             auto &sprite = *loadingBackground_->GetComponent<SpriteVisualComponent>();
             // The loading screen shows the background at the play screen's brightness.
             const float brightness = static_cast<float>(std::clamp(launch_.backgroundBrightness, 0, 100)) / 100.0F;
             sprite.SetTint({brightness, brightness, brightness, 1});
             loadingBackgroundImage_ = true;
-            sprite.SetImage(*image);
-            loadingBackgroundSize_ = size;
+            sprite.SetImage(image);
+            loadingBackgroundSize_ = *size;
             UpdateLoadingBackgroundLayout();
         }
     }
@@ -212,7 +211,7 @@ bool RhythmTestScene::PreparePresentation()
     // broken chart BG only warns, a broken skin image stops the scene). The BG is first in line anyway.
     const bool backgroundSettled = loadingBackgroundReady_ || launch_.backgroundPath.empty();
     const bool images = backgroundSettled && view_.PrepareAssets(*services_);
-    if (!images || audio == AudioPreparationState::Loading)
+    if (!images || audio == AudioResourceState::Loading)
         return false;
     view_.Initialize(*services_, controller_.Session());
     const auto &session = controller_.Session();

@@ -34,7 +34,7 @@ TextContentHandle EditorTextCache::Get(std::wstring_view text, Style style)
         else
             font = fonts_.Text(text);
         auto content = std::make_shared<const TextContent>(
-            TextContent{std::wstring(text), std::move(font), style.size, style.alignment, {}, weight});
+            TextContent{std::wstring(text), std::move(font), style.size, style.alignment, weight});
         const Key key{content->value, style};
         found = entries_.emplace(key, Entry{std::move(content), build_}).first;
     }

@@ -175,7 +175,7 @@ void EditorView::ContainedImage(Rect r, const std::filesystem::path &image, Colo
     const auto handle = visuals.RegisterImage(image);
     if (handle.value == 0)
         throw std::runtime_error("The chart background image could not be loaded.");
-    Image(ContainedImageBounds(r, visuals.GetImageSize(handle)), image, tint);
+    Image(ContainedImageBounds(r, visuals.GetImageSize(handle).value_or(Size{})), image, tint);
 }
 
 void EditorView::Icon(Rect r, std::wstring_view name, Color tint)

@@ -68,7 +68,7 @@ void GameplaySessionController::RegisterAudio(AudioSystem &audio)
     audio_.Register(audio, *session_, launchRequest_);
 }
 
-AudioPreparationState GameplaySessionController::PrepareAudioResources(AudioSystem &audio)
+AudioResourceState GameplaySessionController::PrepareAudioResources(AudioSystem &audio)
 {
     if (!audio_.Registered())
         RegisterAudio(audio);

@@ -1,4 +1,5 @@
 #include "TitlePlayerView.h"
+#include "Presentation/BackgroundLayout.h"
 #include "App/AssetPaths.h"
 #include "GameScene/MusicSelectScene/Submodules/MusicPlayerState.h"
 #include "LogoStyle.h"
@@ -248,7 +249,7 @@ void TitlePlayerView::ApplySong()
 
 bool TitlePlayerView::ArtworkReleased() const noexcept
 {
-    return artworkHandle_ && visuals_.GetImageSize(artworkHandle_).width <= 0;
+    return artworkHandle_ && !DrawableImageSize(visuals_, artworkHandle_);
 }
 
 void TitlePlayerView::ApplyArtwork(const std::filesystem::path &path)
@@ -278,10 +279,10 @@ void TitlePlayerView::ApplyArtwork(const std::filesystem::path &path)
         if (found == nullptr)
             return;
         const ImageHandle image = *found;
-        const auto size = visuals_.GetImageSize(image);
-        if (image.value == 0 || size.width <= 0 || size.height <= 0)
+        const auto size = DrawableImageSize(visuals_, image);
+        if (!size)
             return;
-        artworkImageSize_ = size;
+        artworkImageSize_ = *size;
         artworkHandle_ = image;
         sprite.SetImage(image);
         LayoutArtworkImage();

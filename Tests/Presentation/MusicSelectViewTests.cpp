@@ -65,7 +65,7 @@ namespace
             }
             return ImageHandle{id};
         }
-        Size GetImageSize(ImageHandle image) const noexcept override
+        std::optional<Size> GetImageSize(ImageHandle image) const noexcept override
         {
             const auto found = imageSizes_.find(image.value);
             return found == imageSizes_.end() ? Size{96, 96} : found->second;
@@ -1486,9 +1486,9 @@ namespace
             loads[path].push_back(id);
             return ImageHandle{id};
         }
-        Size GetImageSize(ImageHandle image) const noexcept override
+        std::optional<Size> GetImageSize(ImageHandle image) const noexcept override
         {
-            return live_.contains(image.value) ? Size{16, 9} : Size{};
+            return live_.contains(image.value) ? std::optional{Size{16, 9}} : std::nullopt;
         }
         void ReleaseImage(ImageHandle image) noexcept override
         {
@@ -2402,7 +2402,7 @@ int main()
             marquee.Update(0);
             const auto initial = canvas.BuildDrawList();
             const auto *source = PacketText(initial.back());
-            source->measuredSize = Size{180, 20};
+            std::get<TextPacket>(initial.back().content).measurement->size = Size{180, 20};
             marquee.Update(1.3);
             const auto moved = canvas.BuildDrawList();
             if (moved.size() != 2 || PacketText(moved[0]) != source || PacketText(moved[1]) != source)

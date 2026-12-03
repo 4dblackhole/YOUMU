@@ -83,40 +83,40 @@ void GameplayAudioSession::Register(AudioSystem &audio, const PlaySession &sessi
         error_ = !musicError.empty() ? musicError : hitSoundError;
 }
 
-AudioPreparationState GameplayAudioSession::PollResourcesNow()
+AudioResourceState GameplayAudioSession::PollResourcesNow()
 {
     if (!error_.empty())
-        return AudioPreparationState::Failed;
+        return AudioResourceState::Failed;
     return router_.PrepareResources();
 }
 
-AudioPreparationState GameplayAudioSession::PollResources(const double totalSeconds)
+AudioResourceState GameplayAudioSession::PollResources(const double totalSeconds)
 {
-    if (resources_ != AudioPreparationState::Loading)
+    if (resources_ != AudioResourceState::Loading)
         return resources_;
     if (!registered_ || totalSeconds < nextPoll_)
-        return AudioPreparationState::Loading;
+        return AudioResourceState::Loading;
     nextPoll_ = totalSeconds + PollIntervalSeconds;
     const auto prepared = router_.PrepareResources();
-    resources_ = prepared == AudioPreparationState::Failed || !error_.empty() ? AudioPreparationState::Failed
+    resources_ = prepared == AudioResourceState::Failed || !error_.empty() ? AudioResourceState::Failed
                                                                                : prepared;
     return resources_;
 }
 
 void GameplayAudioSession::RestartResourcePolling() noexcept
 {
-    resources_ = AudioPreparationState::Loading;
+    resources_ = AudioResourceState::Loading;
     nextPoll_ = 0;
 }
 
-AudioPreparationState GameplayAudioSession::PrepareMusicAt(const double totalSeconds, const RhythmTime time,
+AudioResourceState GameplayAudioSession::PrepareMusicAt(const double totalSeconds, const RhythmTime time,
                                                            const bool skipMusic)
 {
     if (totalSeconds < nextPoll_)
-        return AudioPreparationState::Loading;
+        return AudioResourceState::Loading;
     nextPoll_ = totalSeconds + PollIntervalSeconds;
     if (skipMusic || !musicRegistered_)
-        return AudioPreparationState::Ready;
+        return AudioResourceState::Ready;
     return router_.PrepareMusicAt(time + musicLead_);
 }
 
