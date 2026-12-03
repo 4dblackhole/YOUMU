@@ -45,6 +45,14 @@ class MusicSelectView final
           artwork_(visuals, skin), songList_(visuals, skin, fonts, state, texts, features.chartAdding)
     {
     }
+    // A view whose Initialize failed has no Shutdown call: its panels still go before the Canvas.
+    ~MusicSelectView()
+    {
+        if (canvas_ != nullptr)
+            Shutdown();
+    }
+    MusicSelectView(const MusicSelectView &) = delete;
+    MusicSelectView &operator=(const MusicSelectView &) = delete;
     void SetVisible(bool visible);
     void Initialize(const PhantomCore::EngineServices &services);
     // What this frame asks the scene to do, or nothing.
