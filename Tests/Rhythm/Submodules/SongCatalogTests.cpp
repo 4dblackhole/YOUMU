@@ -185,17 +185,17 @@ namespace tests
         const std::filesystem::path song = std::filesystem::path("Songs") / "Artist - Title";
         Require(SongLayout::SongFolderOfPattern(song / "Chart/Maker - Oni/a.ymp") == song &&
                 SongLayout::SongFolderOfPattern(song / "chart/Maker - Oni/a.ymp") == song &&
-                SongLayout::SongFolderOfPattern(song / "Patterns/Maker - Oni/a.ymp").empty(),
+                !SongLayout::SongFolderOfPattern(song / "Patterns/Maker - Oni/a.ymp"),
                 "A pattern belongs to the song folder two levels above its chart set folder.");
-        Require(SongLayout::SongFolderOfPattern(song / "Chart/a.ymp").empty() &&
-                SongLayout::SongFolderOfPattern({}).empty(),
+        Require(!SongLayout::SongFolderOfPattern(song / "Chart/a.ymp") && !SongLayout::SongFolderOfPattern({}),
                 "A pattern belongs to the song folder two levels above its chart set folder.");
         Require(SongLayout::SongFolderOfMusic(song / "Music/a.ymm") == song &&
-                    SongLayout::SongFolderOfMusic(song / "a.ymm").empty(),
+                    !SongLayout::SongFolderOfMusic(song / "a.ymm"),
                 "A YMM belongs to the song folder that holds its Music folder.");
         Require(SongLayout::BackgroundPathOfPattern(song / "Chart/Set/a.ymp", "bg1.png") == song / "BG/bg1.png" &&
-                    SongLayout::BackgroundPathOfPattern(song / "Chart/Set/a.ymp", {}).empty() &&
-                    SongLayout::BackgroundPathOfPattern("a.ymp", "bg1.png").empty(),
+                    !SongLayout::BackgroundPathOfPattern(song / "Chart/Set/a.ymp", {}) &&
+                    !SongLayout::BackgroundPathOfPattern("a.ymp", "bg1.png") &&
+                    !SongLayout::BackgroundPath(std::nullopt, "bg1.png"),
                 "Backgrounds resolve inside the song folder's BG folder.");
         Require(SongLayout::FolderName("Konpaku Sariel", "Dream") == "Konpaku Sariel - Dream" &&
                 SongLayout::FolderName("", " Oni ") == "Unknown - Oni" &&
@@ -206,20 +206,21 @@ namespace tests
 
         TemporaryDirectory fixture("YOUMUSongLayout");
         const auto folder = fixture.Path() / "Song";
-        Require(SongLayout::FindMusicMetadata(folder).status == SongLayout::MetadataStatus::Missing &&
-                    SongLayout::FindMusicMetadata({}).status == SongLayout::MetadataStatus::Missing,
+        using Metadata = SongLayout::Metadata;
+        const Metadata missing{SongLayout::MetadataProblem::Missing};
+        Require(SongLayout::FindMusicMetadata(folder) == missing && SongLayout::FindMusicMetadata({}) == missing &&
+                    SongLayout::FindMusicMetadataOfPattern("a.ymp") == missing,
                 "A folder without a Music folder has no YMM.");
         WriteTextFile(folder / "Music/audio.mp3", "audio-placeholder");
         WriteTextFile(folder / "Music/Nested/other.ymm", "Version: 1\n");
-        Require(SongLayout::FindMusicMetadata(folder).status == SongLayout::MetadataStatus::Missing,
+        Require(SongLayout::FindMusicMetadata(folder) == missing,
                 "Only a YMM directly inside Music counts.");
         WriteTextFile(folder / "Music/Song.YMM", "Version: 1\n");
         const auto found = SongLayout::FindMusicMetadataOfPattern(folder / "Chart/Set/a.ymp");
-        Require(found.status == SongLayout::MetadataStatus::Found && found.path == folder / "Music/Song.YMM",
+        Require(found == Metadata{folder / "Music" / "Song.YMM"},
                 "A pattern finds its song's YMM from its own path.");
         WriteTextFile(folder / "Music/second.ymm", "Version: 1\n");
-        Require(SongLayout::FindMusicMetadata(folder).status == SongLayout::MetadataStatus::Multiple &&
-                    SongLayout::FindMusicMetadata(folder).path.empty(),
+        Require(SongLayout::FindMusicMetadata(folder) == Metadata{SongLayout::MetadataProblem::Multiple},
                 "Two YMM files make the song ambiguous.");
     }
     // The background sound is optional: a song without one stays in the list with everything else it has.

@@ -102,7 +102,7 @@ void MusicSelectView::RunSongMenuItem(const SongMenuItem item)
         OpenFavoritesPanel();
         return;
     case SongMenuItem::OpenFolder:
-        folderToOpen_ = SongLayout::SongFolderOfMusic(song->metadataPath);
+        folderToOpen_ = SongLayout::SongFolderOfMusic(song->metadataPath).value_or(std::filesystem::path{});
         command_ = SongSelectCommand::OpenFolder;
         return;
     case SongMenuItem::DeleteDifficulty:

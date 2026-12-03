@@ -40,11 +40,11 @@ namespace
     std::variant<fs::path, CreationFailure> ChartSetFolder(const fs::path &music, const PatternDocument &metadata)
     {
         const auto song = SongLayout::SongFolderOfMusic(music);
-        if (song.empty())
+        if (!song)
             return CreationFailure{Failure::InvalidMetadata,
                                    "The selected song's YMM is not in a song folder's Music folder."};
         const std::string_view maker = metadata.makers.empty() ? std::string_view{} : metadata.makers.front();
-        return song / SongLayout::ChartFolder / SongLayout::FolderName(maker, metadata.name);
+        return *song / SongLayout::ChartFolder / SongLayout::FolderName(maker, metadata.name);
     }
     // The handle CreateFileW returned, closed when it leaves scope.
     class FileHandle final

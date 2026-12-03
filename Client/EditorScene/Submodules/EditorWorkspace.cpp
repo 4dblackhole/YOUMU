@@ -484,7 +484,12 @@ std::optional<EditError> EditorWorkspace::PlaceNote(MusicalPosition position)
     return mode_->PlaceNote(*this, position);
 }
 
-std::filesystem::path EditorWorkspace::MusicMetadataPath() const
+std::optional<std::filesystem::path> EditorWorkspace::MusicMetadataPath() const
 {
-    return SongLayout::FindMusicMetadata(request_.SongFolder()).path;
+    const auto folder = request_.SongFolder();
+    if (!folder)
+        return std::nullopt;
+    auto metadata = SongLayout::FindMusicMetadata(*folder);
+    auto *const path = std::get_if<std::filesystem::path>(&metadata);
+    return path != nullptr ? std::optional{std::move(*path)} : std::nullopt;
 }

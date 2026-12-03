@@ -506,10 +506,11 @@ namespace
                       "The YMP and YME of a song folder of any name are read.");
                 const auto background = SongLayout::BackgroundPathOfPattern(entry.patternPath, pattern.document.backgroundFile);
                 const auto metadata = SongLayout::FindMusicMetadataOfPattern(entry.patternPath);
-                Check(fs::is_regular_file(background) && metadata.status == SongLayout::MetadataStatus::Found,
+                const auto *const ymm = std::get_if<fs::path>(&metadata);
+                Check(background && fs::is_regular_file(*background) && ymm != nullptr,
                       "The background and the YMM of a song folder of any name are found.");
-                const auto music = parser.ParseMusicFile(metadata.path);
-                Check(music.Succeeded() && Read(metadata.path.parent_path() / music.document.audioFile) == "any name audio",
+                const auto music = parser.ParseMusicFile(*ymm);
+                Check(music.Succeeded() && Read(ymm->parent_path() / music.document.audioFile) == "any name audio",
                       "The YMM of a song folder of any name names its audio.");
             }
             source.version = "Chart " + std::to_string(charts);

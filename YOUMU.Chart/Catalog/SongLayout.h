@@ -1,6 +1,8 @@
 #pragma once
 #include <filesystem>
+#include <optional>
 #include <string_view>
+#include <variant>
 
 // The on-disk layout of one song inside a Songs root:
 //
@@ -17,30 +19,26 @@ struct SongLayout final
     static constexpr std::wstring_view ChartFolder = L"Chart";
     static constexpr std::wstring_view BackgroundFolder = L"BG";
 
-    enum class MetadataStatus
+    // Why a song folder has no single YMM.
+    enum class MetadataProblem
     {
-        Found,
         Missing,
         Multiple,
     };
-    struct Metadata
-    {
-        MetadataStatus status{MetadataStatus::Missing};
-        std::filesystem::path path; // Set only when Found.
-    };
+    using Metadata = std::variant<std::filesystem::path, MetadataProblem>;
 
     // Empty unless the path is <song folder>/Chart/<chart set>/<file>.
-    [[nodiscard]] static std::filesystem::path SongFolderOfPattern(const std::filesystem::path &patternPath);
+    [[nodiscard]] static std::optional<std::filesystem::path> SongFolderOfPattern(const std::filesystem::path &patternPath);
     // Empty unless the path is <song folder>/Music/<file>.
-    [[nodiscard]] static std::filesystem::path SongFolderOfMusic(const std::filesystem::path &metadataPath);
+    [[nodiscard]] static std::optional<std::filesystem::path> SongFolderOfMusic(const std::filesystem::path &metadataPath);
     // The single YMM directly inside <song folder>/Music. An unreadable folder counts as Missing.
     [[nodiscard]] static Metadata FindMusicMetadata(const std::filesystem::path &songFolder);
     [[nodiscard]] static Metadata FindMusicMetadataOfPattern(const std::filesystem::path &patternPath);
-    // Empty when either argument is empty.
-    [[nodiscard]] static std::filesystem::path BackgroundPath(const std::filesystem::path &songFolder,
-                                                              const std::filesystem::path &backgroundFile);
-    [[nodiscard]] static std::filesystem::path BackgroundPathOfPattern(const std::filesystem::path &patternPath,
-                                                                       const std::filesystem::path &backgroundFile);
+    // Empty without a song folder or a background file name.
+    [[nodiscard]] static std::optional<std::filesystem::path> BackgroundPath(
+        const std::optional<std::filesystem::path> &songFolder, const std::filesystem::path &backgroundFile);
+    [[nodiscard]] static std::optional<std::filesystem::path> BackgroundPathOfPattern(
+        const std::filesystem::path &patternPath, const std::filesystem::path &backgroundFile);
     // "<first> - <second>" as one filename component, from UTF-8 text. Song folders and YMM
     // files use the first artist and first title; chart sets use the first maker and the
     // pattern name. Characters a filename cannot hold become '_' and an empty part "Unknown".

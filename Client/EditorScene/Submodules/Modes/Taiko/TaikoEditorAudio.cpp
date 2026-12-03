@@ -15,13 +15,17 @@ std::map<std::string, std::filesystem::path> TaikoEditorMode::AudioFiles(
     const IEditorDocument &document, const GameplayLaunchRequest &request, const SkinSetSelection &skin) const
 {
     // The song's YMM is the one in the Music folder of the song folder being edited.
-    const auto metadataPath = SongLayout::FindMusicMetadata(request.SongFolder()).path;
-    const auto music = ChartParser{}.ParseMusicFile(metadataPath);
+    const auto folder = request.SongFolder();
+    const auto metadata = folder ? SongLayout::FindMusicMetadata(*folder) : SongLayout::Metadata{SongLayout::MetadataProblem::Missing};
+    const auto *const metadataPath = std::get_if<std::filesystem::path>(&metadata);
+    if (metadataPath == nullptr)
+        throw std::runtime_error("Audio analysis: the song folder does not have one YMM.");
+    const auto music = ChartParser{}.ParseMusicFile(*metadataPath);
     if (!music.Succeeded())
         throw std::runtime_error("Audio analysis: the selected YMM could not be parsed.");
     std::map<std::string, std::filesystem::path> files;
     // A song without a background sound is edited by its notes' sounds alone.
-    const auto audio = metadataPath.parent_path() / music.document.audioFile;
+    const auto audio = metadataPath->parent_path() / music.document.audioFile;
     std::error_code error;
     const bool named = !music.document.audioFile.empty();
     if (named && std::filesystem::is_regular_file(audio, error))
