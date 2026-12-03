@@ -9,8 +9,7 @@
   "throw": 1
  },
  "Client/App/OptionSettings.h": {
-  "bool-out-error": 2,
-  "sentinel-default": 1
+  "bool-out-error": 2
  },
  "Client/App/SkinSetSelection.cpp": {
   "bool-out-error": 1

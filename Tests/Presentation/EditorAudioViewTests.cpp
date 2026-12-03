@@ -980,7 +980,7 @@ int main(int argc, char** argv)
                                         AutomationCurve::Exponential})
             {
                 clickCurve();
-                Check(form.curve == CommandCurve{expected},
+                Check(SameCurve(form.curve, expected),
                       "The Curve button must step to the next built-in curve and wrap to Linear.");
             }
             form.startMeasure = "2";
@@ -990,9 +990,9 @@ int main(int argc, char** argv)
             Accept(state.ApplyEffect());
             const auto &commands = state.Document().Effects().commands;
             const auto volume = std::ranges::find_if(commands, [](const EffectCommand &command) {
-                return command.type == EffectCommandType::BusVolume && command.position == MusicalPosition{1, {}};
+                return command.Type() == EffectCommandType::BusVolume && command.position == MusicalPosition{1, {}};
             });
-            Check(volume != commands.end() && volume->curve == CommandCurve{AutomationCurve::Exponential},
+            Check(volume != commands.end() && SameCurve(volume->curve, AutomationCurve::Exponential),
                   "Applying the Volume Area must keep the chosen curve.");
             Check(std::abs(EvaluateInterpolation(*volume, .5) - .5) < 1e-9,
                   "The Volume Area must follow its curve (Exponential .25 to 1 is .5 halfway).");

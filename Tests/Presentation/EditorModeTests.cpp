@@ -860,15 +860,16 @@ namespace
             form.Load(source, row);
             form.beginValue = form.endValue = "2";
             const auto written = form.Apply(source);
-            const auto *const effects = std::get_if<EffectDocument>(&written);
-            Check(effects != nullptr && effects->commands.size() == source.commands.size(),
+            Check(std::holds_alternative<EffectDocument>(written), "The form must be written.");
+            const auto &effects = std::get<EffectDocument>(written);
+            Check(effects.commands.size() == source.commands.size(),
                   "An effect written over the same one must replace it.");
             for (const auto &before : source.commands)
             {
-                const auto after = std::ranges::find_if(effects->commands, [&before](const auto &command) {
+                const auto after = std::ranges::find_if(effects.commands, [&before](const auto &command) {
                     return command.Type() == before.Type() && EffectTarget(command) == EffectTarget(before);
                 });
-                Check(after != effects->commands.end(), "No other effect may go.");
+                Check(after != effects.commands.end(), "No other effect may go.");
                 const bool edited = &before == &source.commands[row];
                 Check(after->beginValue == (edited ? 2 : before.beginValue), "Only the edited effect may change.");
             }
@@ -1181,7 +1182,7 @@ namespace
         point.beginValue = point.endValue = 2;
         effects.commands.push_back(point);
         point.kind = MakeEffectKind(EffectCommandType::BusVolume);
-        point.target = "HitSound";
+        SetEffectBus(point.kind, "HitSound");
         point.beginValue = point.endValue = .6;
         point.position = {0, {1, 4}};
         effects.commands.push_back(point);
@@ -1380,7 +1381,7 @@ Singular: 1/(u-0.1)^2
         Accept(state.ApplyEffect());
         state.effectForm.Load(state.Document().Effects(), 0);
         Check(state.effectForm.endMeasure == "2" && state.effectForm.endFraction == "0/1" &&
-                  state.effectForm.curve == AutomationCurve::Linear,
+                  SameCurve(state.effectForm.curve, AutomationCurve::Linear),
               "Named effect fields lost the region/curve during row selection.");
         const auto revision = state.Document().Revision();
         state.effectForm.beginValue = "0";
