@@ -126,12 +126,12 @@ namespace tests
     void TestSongCatalogProgressSelection()
     {
         SongSelectionState state;
-        state.catalogLoading_ = true;
+        state.SetCatalogLoading(true);
         SongCatalogEntry song;
         song.metadataPath = "song.ymm";
         song.music.names = {"Song"};
         state.MergeCatalogProgress({song});
-        Require(state.visibleSongIndices_.size() == 1 && state.catalog_.PatternCount() == 0,
+        Require(state.VisibleSongs().size() == 1 && state.Catalog().PatternCount() == 0,
             "A metadata-only song is visible before its first pattern.");
         SongCatalogPattern first;
         first.patternPath = "first.ymp";
@@ -148,16 +148,16 @@ namespace tests
         other.metadataPath = "other.ymm";
         other.music.names = {"Other"};
         state.MergeCatalogProgress({other, song});
-        Require(state.catalogLoading_ && state.catalog_.PatternCount() == 2 && state.selectedPatternIndex_ == 1,
+        Require(state.CatalogLoading() && state.Catalog().PatternCount() == 2 && state.PatternIndex() == 1,
                 "Progress must preserve selection/errors and deduplicate patterns.");
-        Require(state.launchError_ && state.launchError_->detail == "retained error",
+        Require(state.Error() && state.Error()->detail == "retained error",
                 "Progress must preserve selection/errors and deduplicate patterns.");
         SongCatalogLoadResult finished;
         song.patterns = {second, first};
         finished.songs = {other, song};
         state.FinishCatalog(std::move(finished));
-        const auto index = state.visibleSongIndices_[state.focusedSongPosition_];
-        Require(!state.catalogLoading_ && index == 1 && state.selectedPatternIndex_ == 0,
+        const auto index = state.VisibleSongs()[state.FocusedPosition()];
+        Require(!state.CatalogLoading() && index == 1 && state.PatternIndex() == 0,
             "Final catalog sorting must preserve selected metadata and pattern paths.");
     }
 }

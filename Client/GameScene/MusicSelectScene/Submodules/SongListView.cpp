@@ -128,12 +128,12 @@ void SongListView::Rebuild()
     if (!content_ || !canvas_)
         return;
     rows_.clear();
-    rows_.reserve(selection_.visibleSongIndices_.size());
+    rows_.reserve(selection_.VisibleSongs().size());
     float top = layout::ContentTop;
-    for (std::size_t position = 0; position < selection_.visibleSongIndices_.size(); ++position)
+    for (std::size_t position = 0; position < selection_.VisibleSongs().size(); ++position)
     {
-        const auto index = selection_.visibleSongIndices_[position];
-        const bool focused = position == selection_.focusedSongPosition_;
+        const auto index = selection_.VisibleSongs()[position];
+        const bool focused = position == selection_.FocusedPosition();
         const float height = focused ? FocusedHeight(selection_.VisiblePatternCount(index)) : layout::SongHeight;
         rows_.push_back({index, top, height, nullptr, nullptr, nullptr, position});
         top += height + (layout::SongPitch - layout::SongHeight);
@@ -168,14 +168,14 @@ void SongListView::UpdateVisibleCards()
     cards_.clear();
     difficultyButtonIds_.clear();
     for (auto row = first; row != last; ++row)
-        CreateCard(*row, row->visiblePosition == selection_.focusedSongPosition_);
+        CreateCard(*row, row->visiblePosition == selection_.FocusedPosition());
     if (rows_.empty())
     {
         // An empty catalog shows one line; an empty search or filter result names the cause.
         // The first catalog load shows no message at all.
         const auto &text = MusicSelect(texts_);
-        const bool catalogEmpty = selection_.catalog_.songs.empty();
-        if (!(catalogEmpty && selection_.catalogLoading_))
+        const bool catalogEmpty = selection_.Catalog().songs.empty();
+        if (!(catalogEmpty && selection_.CatalogLoading()))
             static_cast<void>(CreateNumber(fonts_, *content_, {layout::SongLeft, 120.0F, layout::SongWidth, 28.0F},
                                        std::wstring(catalogEmpty ? text.noDifficulties : text.noSongsAvailable), 20.0F,
                                        700, theme::Caption, "NoSongs", TextAlignment::Center, false));
@@ -189,7 +189,7 @@ void SongListView::UpdateVisibleCards()
 void SongListView::CreateCard(const SongCard &row, const bool focused)
 {
     const auto &text = MusicSelect(texts_);
-    const auto &song = selection_.catalog_.songs[row.catalogIndex];
+    const auto &song = selection_.Catalog().songs[row.catalogIndex];
     const float height = row.height;
     const float left = focused ? layout::SongLeft - layout::FocusedOutset : layout::SongLeft;
     const float width = focused ? layout::SongWidth + layout::FocusedOutset : layout::SongWidth;
@@ -201,11 +201,11 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
     // One line each: the representative title and artist. The editor keeps room for its + button.
     const float textLeft = focused ? 34.0F : 28.0F;
     const float textWidth = std::max(width - textLeft - (editor_ ? 56.0F : 44.0F), 1.0F);
-    auto &title = CreateCaption(fonts_, button, {textLeft, 10.0F, textWidth, 20.0F}, SongTitle(song, selection_.notation_), focused ? 17.0F : 15.0F,
+    auto &title = CreateCaption(fonts_, button, {textLeft, 10.0F, textWidth, 20.0F}, SongTitle(song, selection_.Notation()), focused ? 17.0F : 15.0F,
                                 focused ? std::uint16_t{900} : std::uint16_t{800}, focused ? PureWhite : theme::Ink,
                                 "Title");
     title.SetClipRect({0.0F, 0.0F, textWidth, 20.0F});
-    auto &artist = CreateCaption(fonts_, button, {textLeft, 30.0F, textWidth, 18.0F}, ArtistName(song, selection_.notation_), 13.0F, 600,
+    auto &artist = CreateCaption(fonts_, button, {textLeft, 30.0F, textWidth, 18.0F}, ArtistName(song, selection_.Notation()), 13.0F, 600,
                                  focused ? FocusedArtist : theme::Caption, "Artist");
     artist.SetClipRect({0.0F, 0.0F, textWidth, 18.0F});
 
@@ -226,7 +226,7 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
                 TopLeft({rowLeft, layout::DifficultyTop + layout::DifficultyPitch * static_cast<float>(patternRow),
                          layout::DifficultyWidth, layout::DifficultyHeight},
                         button.NodeSize().height),
-                PatternName(song.patterns[index], selection_.notation_), std::format("Difficulty.{}", index));
+                PatternName(song.patterns[index], selection_.Notation()), std::format("Difficulty.{}", index));
             auto &difficultyText = RequireComponent<TextVisualComponent>(difficulty);
             StyleText(fonts_, difficultyText, 13.0F, 800, PureWhite);
             difficultyText.SetContentBounds({20.0F, 0.0F, layout::DifficultyWidth - 20.0F - (layout::DifficultyLevelInset + 48.0F), layout::DifficultyHeight});
@@ -235,7 +235,7 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
             static_cast<void>(CreateNumber(fonts_, difficulty, {layout::DifficultyWidth - layout::DifficultyLevelInset - 48.0F, 0.0F, 48.0F, layout::DifficultyHeight},
                                            level ? std::format(L"{:.2f}", *level) : std::wstring(L"—"), 14.0F, 800,
                                            PureWhite, "Level", TextAlignment::Trailing));
-            StyleDifficulty(difficulty, visuals_, skin_, index == selection_.selectedPatternIndex_);
+            StyleDifficulty(difficulty, visuals_, skin_, index == selection_.PatternIndex());
             difficultyButtonIds_.push_back({difficulty.Id(), index});
         }
     }
@@ -278,7 +278,7 @@ void SongListView::RefreshNameHints()
 {
     if (tooltip_ == nullptr)
         return;
-    const auto &songs = selection_.catalog_.songs;
+    const auto &songs = selection_.Catalog().songs;
     for (auto &card : cards_)
     {
         if (card.catalogIndex >= songs.size())
@@ -347,7 +347,7 @@ NodeId SongListView::CreateDifficultyButton(Visual2DNode &card, const std::size_
                               visuals_.RegisterImage(Common(skin_, L"Icons.plus")), "Icon");
     RequireComponent<SpriteVisualComponent>(plus).SetTint(focused ? PureWhite : theme::BrandText);
     button.SetZIndex(3);
-    button.SetEnabled(!selection_.catalogLoading_);
+    button.SetEnabled(!selection_.CatalogLoading());
     return button.Id();
 }
 
@@ -357,7 +357,7 @@ void SongListView::RefreshPatternSelection()
         return;
     for (const auto [id, patternIndex] : difficultyButtonIds_)
         if (auto *button = canvas_->FindNode(id))
-            StyleDifficulty(*button, visuals_, skin_, patternIndex == selection_.selectedPatternIndex_);
+            StyleDifficulty(*button, visuals_, skin_, patternIndex == selection_.PatternIndex());
 }
 
 SongListView::ActionResult SongListView::ProcessAction(const Action &action) const
@@ -383,7 +383,7 @@ std::optional<SongListView::ContextTarget> SongListView::ContextTargetAt(const N
         return std::nullopt;
     for (const auto [id, patternIndex] : difficultyButtonIds_)
         if (id == hovered)
-            return ContextTarget{selection_.focusedSongPosition_, patternIndex};
+            return ContextTarget{selection_.FocusedPosition(), patternIndex};
     for (const auto &card : cards_)
     {
         const bool onCard = card.button != nullptr && card.button->Id() == hovered;
@@ -401,13 +401,13 @@ float SongListView::VisibleBottom() const noexcept
 
 void SongListView::EnsureFocusedVisible()
 {
-    if (selection_.focusedSongPosition_ >= rows_.size())
+    if (selection_.FocusedPosition() >= rows_.size())
     {
         scrollOffset_ = 0.0F;
         ApplyScrollOffset();
         return;
     }
-    const SongCard &card = rows_[selection_.focusedSongPosition_];
+    const SongCard &card = rows_[selection_.FocusedPosition()];
     const float visibleTop = layout::ContentTop + scrollOffset_;
     const float visibleBottom = VisibleBottom() + scrollOffset_;
     if (card.top < visibleTop)

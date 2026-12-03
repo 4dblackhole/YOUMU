@@ -47,7 +47,7 @@ void MusicSelectView::Initialize(const EngineServices &services)
     {
         searchInput_ = services.windowControl->CreateTextInput();
         if (!searchInput_) throw std::runtime_error("Failed to create song search input.");
-        searchInput_->SetText(selection_.searchText_);
+        searchInput_->SetText(selection_.SearchText());
     }
     filterPanel_.Initialize(*canvas_, texts_, skin_, services.windowControl, &screenVisuals_);
     if (!IsEditorSongSelect())
@@ -61,8 +61,8 @@ void MusicSelectView::Initialize(const EngineServices &services)
     alert_.Initialize(*canvas_, &screenVisuals_);
     ApplyTexts();
     UpdateResponsiveLayout();
-    selection_.notation_ = settings_.Values().notation;
-    RebuildVisibleSongs();
+    selection_.SetNotation(settings_.Values().notation);
+    ShowRebuiltSongs();
     UpdateSearchInputVisibility();
 }
 
@@ -85,10 +85,10 @@ SongSelectCommand MusicSelectView::Update(const InputState &input,
     }
     SynchronizeSearchText();
     // The notation option changes the shown texts and the name/artist order.
-    if (selection_.notation_ != settings_.Values().notation)
+    if (selection_.Notation() != settings_.Values().notation)
     {
-        selection_.notation_ = settings_.Values().notation;
-        RebuildVisibleSongs();
+        selection_.SetNotation(settings_.Values().notation);
+        ShowRebuiltSongs();
         songList_.EnsureFocusedVisible();
     }
     if (textRevision_ != texts_.Revision())
@@ -247,13 +247,18 @@ void MusicSelectView::ShowAlert(AlertContent content)
 void MusicSelectView::RebuildVisibleSongs()
 {
     selection_.RebuildVisibleSongs();
+    ShowRebuiltSongs();
+}
+
+void MusicSelectView::ShowRebuiltSongs()
+{
     songList_.ResetScroll();
     RefreshCatalogPresentation();
 }
 
 void MusicSelectView::RefreshCatalogPresentation()
 {
-    favoriteTabs_.Refresh(selection_.favorites_, selection_.favoriteFolder_);
+    favoriteTabs_.Refresh(selection_.Favorites(), selection_.FavoriteFolder());
     RefreshSelection();
     RefreshSearchPresentation();
     RefreshFilterButton();
@@ -266,8 +271,8 @@ bool MusicSelectView::ProcessFilterPanel(const InputState &input)
     filterPanel_.ProcessInput(input);
     if (auto applied = filterPanel_.TakeApplied())
     {
-        selection_.filter_ = std::move(*applied);
-        RebuildVisibleSongs();
+        selection_.SetFilter(std::move(*applied));
+        ShowRebuiltSongs();
     }
     if (!filterPanel_.IsVisible()) inputRouter_.Reset(*canvas_);
     return true;
@@ -280,7 +285,7 @@ bool MusicSelectView::ProcessPlayOptionsPanel(const InputState &input)
     playOptionsPanel_.ProcessInput(input);
     if (auto applied = playOptionsPanel_.TakeApplied())
     {
-        selection_.playOptions_ = *applied;
+        selection_.SetPlayOptions(std::move(*applied));
         RefreshPlayOptionsBadge();
     }
     if (!playOptionsPanel_.IsVisible()) inputRouter_.Reset(*canvas_);
@@ -292,7 +297,7 @@ void MusicSelectView::RefreshFilterButton()
 {
     if (!filterButton_) return;
     // An active filter fills the button with cobalt so it reads as "on".
-    const bool active = selection_.filter_.IsActive();
+    const bool active = selection_.Filter().IsActive();
     VisualStyle style{};
     style.normal = active ? ui_colors::theme::Brand : Color{1.0F, 1.0F, 1.0F, 0.72F};
     style.hovered = active ? ui_colors::theme::BrandDeep : PureWhite;

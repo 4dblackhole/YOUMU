@@ -20,12 +20,12 @@ namespace
         const MusicSelectTextSet &text)
     {
         using Kind = SongSelectionState::LaunchErrorKind;
-        if (!selection.launchError_)
+        if (!selection.Error())
         {
             return {};
         }
 
-        const auto &error = *selection.launchError_;
+        const auto &error = *selection.Error();
         const std::wstring_view prefix = error.kind == Kind::Catalog           ? text.catalogErrorPrefix
                                          : error.kind == Kind::UnsupportedMode ? text.unsupportedModePrefix
                                                                                : text.patternErrorPrefix;
@@ -164,7 +164,7 @@ void MusicSelectView::CreateSongBrowser()
     sort.SetZIndex(10);
     ApplySkinPart(sort, screenVisuals_, skin_, "SortSelector", {1.0F, 1.0F, 1.0F, 0.74F});
     auto &sortBehavior = RequireDropdown(sort);
-    sortBehavior.SetSelectedIndex(static_cast<std::size_t>(selection_.sortMode_));
+    sortBehavior.SetSelectedIndex(static_cast<std::size_t>(selection_.Sort()));
     sortBehavior.SetValueStyle(13.0F, 600, theme::Ink);
 
     filterButton_ = &CreateButton(panel, TopLeft(layout::FilterButton, height), L"", "FilterButton");
@@ -319,7 +319,7 @@ void MusicSelectView::ApplyTexts()
     filterPanel_.RefreshTexts();
     records_.SetViewport(height_);
     filterPanel_.SetViewport(width_, height_);
-    favoriteTabs_.Refresh(selection_.favorites_, selection_.favoriteFolder_);
+    favoriteTabs_.Refresh(selection_.Favorites(), selection_.FavoriteFolder());
     favoritesPanel_.RefreshTexts();
     songMenu_.RefreshTexts();
     osuImportPanel_.RefreshTexts();
@@ -341,7 +341,8 @@ void MusicSelectView::RefreshSelectionPresentation()
 
     PresentLaunchError();
     selection_.ClampSelection();
-    if (selection_.visibleSongIndices_.empty())
+    const auto *const song = selection_.FocusedSong();
+    if (song == nullptr)
     {
         artwork_.SetImage({}, board_->NodeSize());
         ClearSongPresentation();
@@ -349,19 +350,17 @@ void MusicSelectView::RefreshSelectionPresentation()
         return;
     }
 
-    const auto &song =
-        selection_.catalog_.songs[selection_.visibleSongIndices_[selection_.focusedSongPosition_]];
-    PresentSong(song);
-    if (song.patterns.empty())
+    PresentSong(*song);
+    const auto *const selected = selection_.SelectedPattern();
+    if (selected == nullptr)
     {
         artwork_.SetImage({}, board_->NodeSize());
         ClearPatternPresentation();
         return;
     }
 
-    const auto &selected = song.patterns[selection_.selectedPatternIndex_];
-    PresentPattern(selected);
-    PresentStats(selected);
+    PresentPattern(*selected);
+    PresentStats(*selected);
     UpdateSongInformationLayout();
 }
 
@@ -410,7 +409,7 @@ void MusicSelectView::ClearPatternPresentation()
 void MusicSelectView::PresentSong(const SongCatalogEntry &song)
 {
     // One notation is shown; the tooltips list every notation and search covers them all.
-    const auto notation = selection_.notation_;
+    const auto notation = selection_.Notation();
     SetCaption(fonts_, *selectedSongLabel_, SongTitle(song, notation));
     const std::wstring artist = ArtistName(song, notation);
     SetCaption(fonts_, *selectedArtistLabel_, artist);
@@ -421,7 +420,7 @@ void MusicSelectView::PresentSong(const SongCatalogEntry &song)
 
 void MusicSelectView::PresentPattern(const SongCatalogPattern &selected)
 {
-    const auto notation = selection_.notation_;
+    const auto notation = selection_.Notation();
     artwork_.SetImage(SongLayout::BackgroundPathOfPattern(selected.patternPath, selected.pattern.backgroundFile)
                           .value_or(std::filesystem::path{}),
                       board_->NodeSize(), selected.pattern.backgroundOffsetX,

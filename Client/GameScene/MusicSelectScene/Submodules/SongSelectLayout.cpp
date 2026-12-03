@@ -238,7 +238,7 @@ void MusicSelectView::RefreshPlayOptionsBadge()
     if (!AllCreated(playOptionsButton_, playOptionsBadge_, playOptionsBadgeText_))
         return;
     const auto count =
-        ChangedPlayOptionCount(selection_.playOptions_, ModeOptionDefinitions(selection_.selectedMode_));
+        ChangedPlayOptionCount(selection_.CurrentPlayOptions(), ModeOptionDefinitions(selection_.Mode()));
     playOptionsBadge_->SetVisible(count > 0);
     RequireComponent<TextVisualComponent>(*playOptionsBadgeText_).SetText(std::to_wstring(count));
     // The badge follows the centred caption, 8 to its right (popups.css .count-badge).

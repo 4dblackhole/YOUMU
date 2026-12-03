@@ -121,8 +121,8 @@ std::optional<bool> MusicSelectView::ProcessBrowserAction(const Action &action)
 {
     if (auto folder = favoriteTabs_.ProcessAction(action))
     {
-        selection_.favoriteFolder_ = *folder;
-        RebuildVisibleSongs();
+        selection_.SelectFavoriteFolder(*folder);
+        ShowRebuiltSongs();
         return true;
     }
     if (favoriteTabs_.IsManageAction(action))
@@ -139,22 +139,22 @@ std::optional<bool> MusicSelectView::ProcessBrowserAction(const Action &action)
     if (filterButton_ && action.Type() == ActionType::Clicked && action.source == filterButton_->Id())
     {
         SetSearchFocus(false);
-        filterPanel_.Open(selection_.filter_, selection_.catalog_);
+        filterPanel_.Open(selection_.Filter(), selection_.Catalog());
         return true;
     }
     const auto selected = action.SelectedIndex();
     if (selected && action.source == modeSelectorId_)
     {
         const auto modes = AvailableInputLayouts();
-        if (*selected < modes.size()) selection_.selectedMode_ = modes[*selected].modeId;
+        if (*selected < modes.size()) selection_.SetMode(modes[*selected].modeId);
         RefreshPlayOptionsBadge(); // The badge counts the selected mode's own options.
         return true;
     }
     if (selected && action.source == sortSelectorId_)
     {
-        selection_.sortMode_ = static_cast<SortMode>(
-            std::min<std::size_t>(*selected, static_cast<std::size_t>(SortMode::BaseBpm)));
-        RebuildVisibleSongs();
+        selection_.SetSort(static_cast<SortMode>(
+            std::min<std::size_t>(*selected, static_cast<std::size_t>(SortMode::BaseBpm))));
+        ShowRebuiltSongs();
         return false;
     }
     return std::nullopt;
@@ -213,7 +213,7 @@ std::optional<bool> MusicSelectView::ProcessListAction(const Action &action)
     {
         // Clicking another difficulty selects it; clicking the selected one starts it.
         SetSearchFocus(false);
-        const bool start = selection_.selectedPatternIndex_ == listAction.index;
+        const bool start = selection_.PatternIndex() == listAction.index;
         SelectPattern(listAction.index);
         RefreshSearchPresentation();
         if (!start)
@@ -232,7 +232,7 @@ void MusicSelectView::OpenPlayOptions()
     SetSearchFocus(false);
     // The panel shows the options of the mode the selector names besides the common ones.
     if (!options_.IsVisible())
-        playOptionsPanel_.Open(selection_.playOptions_, ModeOptionDefinitions(selection_.selectedMode_));
+        playOptionsPanel_.Open(selection_.CurrentPlayOptions(), ModeOptionDefinitions(selection_.Mode()));
     inputRouter_.Reset(*canvas_);
 }
 
@@ -255,7 +255,7 @@ bool MusicSelectView::ProcessKeyboard(const InputState &input)
         command_ = SongSelectCommand::Back;
         return true;
     }
-    if (selection_.visibleSongIndices_.empty())
+    if (selection_.VisibleSongs().empty())
     {
         return false;
     }
@@ -307,13 +307,13 @@ void MusicSelectView::MoveSongFocus(const int delta)
 
 void MusicSelectView::MoveDifficultyFocus(const int delta)
 {
-    const auto previousSong = selection_.focusedSongPosition_;
-    const auto previousPattern = selection_.selectedPatternIndex_;
+    const auto previousSong = selection_.FocusedPosition();
+    const auto previousPattern = selection_.PatternIndex();
     selection_.MoveDifficultyFocus(delta);
-    if (previousSong != selection_.focusedSongPosition_)
+    if (previousSong != selection_.FocusedPosition())
         RefreshSelection();
-    else if (previousPattern != selection_.selectedPatternIndex_)
-        SelectPattern(selection_.selectedPatternIndex_);
+    else if (previousPattern != selection_.PatternIndex())
+        SelectPattern(selection_.PatternIndex());
 }
 
 void MusicSelectView::SelectVisibleSong(const std::size_t visiblePosition)

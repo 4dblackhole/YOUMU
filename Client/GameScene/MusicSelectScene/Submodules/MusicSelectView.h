@@ -88,6 +88,8 @@ class MusicSelectView final
     void SetNowPlaying(const bool playing) { songList_.SetNowPlaying(playing); }
 
   private:
+    // Shows the songs the selection lists anew, from the top.
+    void ShowRebuiltSongs();
     using SortMode = SongSelectionState::SortMode;
 
     void CreateSheet();
@@ -145,7 +147,6 @@ class MusicSelectView final
     // A right-click on a record row asks at once whether to delete that record (SongSelectMenu.cpp).
     void AskToDeleteRecord(const PlayRecord &record);
     void AnswerDeletion(std::optional<std::size_t> chosen);
-    [[nodiscard]] const SongCatalogEntry *FocusedSong() const noexcept;
     [[nodiscard]] bool IsSelectionModalVisible() const noexcept
     {
         const bool listPanel = favoritesPanel_.IsVisible() || osuImportPanel_.IsVisible();

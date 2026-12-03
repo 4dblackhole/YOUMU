@@ -37,10 +37,10 @@ void MusicSelectView::SynchronizeSearchText()
 {
     if (!searchInput_) return;
     std::optional<std::wstring> text = searchInput_->TakeText();
-    if (text && *text != selection_.searchText_)
+    if (text && *text != selection_.SearchText())
     {
-        selection_.searchText_ = std::move(*text);
-        RebuildVisibleSongs();
+        selection_.SetSearchText(std::move(*text));
+        ShowRebuiltSongs();
     }
     searchFocused_ = searchInput_->HasFocus();
 }
@@ -86,20 +86,20 @@ void MusicSelectView::RefreshSearchPresentation()
     if (searchField_ != nullptr)
     {
         std::wstring display =
-            selection_.searchText_.empty() ? std::wstring(text.searchSongs)
-                                           : selection_.searchText_;
+            selection_.SearchText().empty() ? std::wstring(text.searchSongs)
+                                           : selection_.SearchText();
         if (searchInput_)
         {
             display.clear();
             searchInput_->SetPlaceholder(text.searchSongs);
-            if (!searchInput_->HasFocus()) searchInput_->SetText(selection_.searchText_);
+            if (!searchInput_->HasFocus()) searchInput_->SetText(selection_.SearchText());
         }
         RequireComponent<TextVisualComponent>(*searchField_)
             .SetText(std::move(display));
     }
     if (searchCountLabel_ != nullptr)
     {
-        const std::size_t songCount = selection_.visibleSongIndices_.size();
+        const std::size_t songCount = selection_.VisibleSongs().size();
         RequireComponent<TextVisualComponent>(*searchCountLabel_)
             .SetText(std::vformat(text.songCountFormat, std::make_wformat_args(songCount)));
     }

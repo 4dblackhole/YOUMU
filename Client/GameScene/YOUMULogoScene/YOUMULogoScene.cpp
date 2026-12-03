@@ -136,7 +136,7 @@ void YOUMULogoScene::ShowPlayer()
 
 void YOUMULogoScene::ShowArtwork(const SongCatalogEntry &song)
 {
-    const auto *chart = ArtworkChart(song, library_.Selection().selectedPatternIndex_);
+    const auto *chart = ArtworkChart(song, library_.Selection().PatternIndex());
     if (chart == nullptr)
     {
         player_.song->artwork.clear();
