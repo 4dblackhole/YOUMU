@@ -194,9 +194,9 @@ namespace tests
                 "A YMM belongs to the song folder that holds its Music folder.");
         Require(SongLayout::BackgroundPathOfPattern(song / "Chart/Set/a.ymp", "bg1.png") == song / "BG/bg1.png" &&
                     !SongLayout::BackgroundPathOfPattern(song / "Chart/Set/a.ymp", {}) &&
-                    !SongLayout::BackgroundPathOfPattern("a.ymp", "bg1.png") &&
-                    !SongLayout::BackgroundPath(std::nullopt, "bg1.png"),
+                    !SongLayout::BackgroundPathOfPattern("a.ymp", "bg1.png"),
                 "Backgrounds resolve inside the song folder's BG folder.");
+        Require(!SongLayout::BackgroundPath(std::nullopt, "bg1.png"), "Outside a song folder there is no background.");
         Require(SongLayout::FolderName("Konpaku Sariel", "Dream") == "Konpaku Sariel - Dream" &&
                 SongLayout::FolderName("", " Oni ") == "Unknown - Oni" &&
                 SongLayout::FolderName("A/B", "C:D?.") == "A_B - C_D_",
