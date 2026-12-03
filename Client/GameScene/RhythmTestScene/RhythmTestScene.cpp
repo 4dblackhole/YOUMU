@@ -168,16 +168,16 @@ void RhythmTestScene::PrepareLoadingBackground()
     {
         // An image that does not load or has no size keeps the fallback, like the failures caught below.
         const auto registered = visuals_.TryRegisterImage(launch_.backgroundPath);
-        const auto *const image = std::get_if<ImageHandle>(&registered);
-        const auto size = image != nullptr ? DrawableImageSize(visuals_, *image) : std::nullopt;
-        if (size)
+        const auto *const loaded = std::get_if<ImageHandle>(&registered);
+        const ImageHandle image = loaded != nullptr ? *loaded : ImageHandle{};
+        if (const auto size = DrawableImageSize(visuals_, image))
         {
             auto &sprite = *loadingBackground_->GetComponent<SpriteVisualComponent>();
             // The loading screen shows the background at the play screen's brightness.
             const float brightness = static_cast<float>(std::clamp(launch_.backgroundBrightness, 0, 100)) / 100.0F;
             sprite.SetTint({brightness, brightness, brightness, 1});
             loadingBackgroundImage_ = true;
-            sprite.SetImage(*image);
+            sprite.SetImage(image);
             loadingBackgroundSize_ = *size;
             UpdateLoadingBackgroundLayout();
         }
