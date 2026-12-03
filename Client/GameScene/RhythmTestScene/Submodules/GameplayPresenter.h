@@ -13,6 +13,7 @@
 #include "GameplayInputView.h"
 #include "GameplayHighlightView.h"
 #include "Judgement/AccuracyScore.h"
+#include <functional>
 #include <array>
 #include <optional>
 
@@ -94,8 +95,10 @@ class GameplayPresenter final
     std::filesystem::path backgroundPath_;
     std::optional<std::string> backgroundWarning_;
 
-    void CreatePresentation();
-    void CreateLaneVisuals(PhantomCore::Visual2DNode &gearRoot);
+    void CreatePresentation(PhantomCore::Visual2DCanvas &canvas);
+    // The chart's BG on the background node, or why it stays plain.
+    void ShowBackground();
+    void CreateLaneVisuals();
     void CreateLaneSurface();
     void UpdateLaneSurfaceLayout(const float laneLength);
     void UpdatePresentationLayout();
@@ -111,9 +114,25 @@ class GameplayPresenter final
     const SkinSetSelection &skin_; // The game client's; it outlives the presenter (see the constructor).
     const UiFonts &fonts_;         // The same.
     PhantomCore::ScreenCanvasHandle canvasHandle_;
-    // canvasHandle_ owns the Canvas and every node of this presenter and its views; Shutdown forgets them before
-    // releasing it.
-    PhantomCore::Visual2DCanvas *canvas_{};
+    // The Canvas of canvasHandle_ and this presenter's nodes, which it owns (its views' too): from Initialize until
+    // Shutdown.
+    struct Nodes
+    {
+        PhantomCore::Visual2DCanvas &canvas;
+        PhantomCore::Visual2DNode &background;
+        PhantomCore::Visual2DNode &accuracyIndicator;
+        // Debug builds only; null in Release.
+        PhantomCore::Visual2DNode *noteDebugLabel;
+        PhantomCore::Visual2DNode &scrollGearRoot;
+        PhantomCore::Visual2DNode &scrollGearBorder;
+        PhantomCore::Visual2DNode &laneRoot;
+        PhantomCore::Visual2DNode &inputPresentationRoot;
+        PhantomCore::Visual2DNode &inputPanel;
+        std::vector<std::reference_wrapper<PhantomCore::Visual2DNode>> laneTiles;
+    };
+    // Also makes the progress and HP views, which stand between these nodes.
+    [[nodiscard]] Nodes CreateNodes(PhantomCore::Visual2DCanvas &canvas);
+    std::optional<Nodes> nodes_;
     // The session controller's, which outlives this view: RhythmTestScene declares controller_ before view_
     // and shuts view_ down first.
     const PlaySession *session_{};
@@ -137,20 +156,9 @@ class GameplayPresenter final
     PhantomCore::ImageHandle placeholder_{};
     bool backgroundPrepared_{};
     GameplayInputView inputView_;
-    PhantomCore::Visual2DNode *background_{};
-    PhantomCore::Visual2DNode *scrollGearRoot_{};
-    PhantomCore::Visual2DNode *scrollGearBorder_{};
-    PhantomCore::Visual2DNode *inputPresentationRoot_{};
-    PhantomCore::Visual2DNode *inputPanel_{};
-    PhantomCore::Visual2DNode *laneRoot_{};
-    std::vector<PhantomCore::Visual2DNode *> laneTiles_;
     PhantomCore::ImageHandle laneImage_{};
-    PhantomCore::Visual2DNode *accuracyIndicator_{};
-    // The accuracy accuracyIndicator_ shows; empty while it shows EmptyAccuracyText, as it does when created.
+    // The accuracy the accuracy label shows; empty while it shows EmptyAccuracyText, as it does when created.
     std::optional<AccuracyScore> shownAccuracy_;
-#if defined(_DEBUG)
-    PhantomCore::Visual2DNode *noteDebugLabel_{};
-#endif
     float laneWidth_{152.0F};
     float laneTileLength_{42.0F};
     float judgementLocalY_{76.0F};
