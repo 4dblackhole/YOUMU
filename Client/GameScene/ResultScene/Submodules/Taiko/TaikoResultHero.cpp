@@ -60,7 +60,7 @@ void TaikoResultView::BuildHero(Visual2DNode &root)
     slices.AddComponent<taiko_result_ui::RectangleBatchVisual>(std::move(ring_.rectangles));
 
     constexpr Rect rankBox{-118, 260, 236, 118};
-    const auto nativeSize = visuals_.GetImageSize(rankImage_);
+    const auto nativeSize = visuals_.GetImageSize(rankImage_).value_or(Size{});
     if (nativeSize.width <= 0 || nativeSize.height <= 0)
         throw std::logic_error("Result rank image must have a non-zero size.");
     const float scale = std::min(rankBox.width / nativeSize.width, rankBox.height / nativeSize.height);

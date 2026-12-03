@@ -14,7 +14,7 @@ namespace
     struct ClipProbe
     {
         StopBehavior stop{};
-        AudioClipLoadState state{AudioClipLoadState::Ready};
+        AudioClipStatus state{AudioClipLoadState::Ready};
         bool playing{true};
         unsigned destroyed{};
         unsigned cancelled{};
@@ -59,14 +59,14 @@ namespace
         ~ProbeClip() override { ++probe_->destroyed; }
         std::optional<std::uint64_t> GetDurationMicroseconds(std::string& error) const override
         { error.clear(); return 1'000'000; }
-        AudioClipLoadState Poll(std::string& error) override
-        { error.clear(); return probe_->state; }
+        AudioClipStatus Poll() override
+        { return probe_->state; }
         std::unique_ptr<IAudioVoiceBackend> Play(
             const AudioPlaybackSettings&, IAudioBusBackend*, std::string& error) override
         { error.clear(); return std::make_unique<ProbeVoice>(probe_); }
         bool CancelLoading() noexcept override
         {
-            if (probe_->state != AudioClipLoadState::Loading)
+            if (probe_->state != AudioClipStatus{AudioClipLoadState::Loading})
                 return false;
             ++probe_->cancelled;
             return true;
@@ -113,7 +113,7 @@ namespace
         const std::vector<AudioDeviceInfo>& OutputDrivers() const noexcept override { return devices_; }
         std::optional<int> ActiveDriverIndex() const noexcept override { return std::nullopt; }
         bool SetOutputDriver(int, std::string&) override { return false; }
-        int RequestedSampleRate() const noexcept override { return 48000; }
+        std::optional<int> RequestedSampleRate() const noexcept override { return 48000; }
         int SampleRate() const noexcept override { return 48000; }
         std::uint32_t DspBufferLength() const noexcept override { return 256; }
         int DspBufferCount() const noexcept override { return 4; }
@@ -219,7 +219,7 @@ void TestCancelUnusedLoad()
     Check(router.RegisterSoundAliases(music, "song.mp3", error), error.c_str());
     router.Shutdown();
     Check(probe->cancelled == 1, "Leaving the play cancels the loading only the router held.");
-    probe->state = AudioClipLoadState::Failed;
+    probe->state = std::string("cancelled");
     audio.Update();
     Check(probe->destroyed == 1, "The cancelled clip is released once its worker stopped.");
     audio.Shutdown();

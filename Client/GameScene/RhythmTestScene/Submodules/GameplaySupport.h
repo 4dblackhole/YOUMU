@@ -63,7 +63,7 @@ constexpr float TwoPi = 6.28318530717958647692F;
     const PhantomCore::ScreenVisual2DManager &rendering,
     const PhantomCore::ImageHandle image)
 {
-    const PhantomCore::Size imageSize = rendering.GetImageSize(image);
+    const PhantomCore::Size imageSize = rendering.GetImageSize(image).value_or(PhantomCore::Size{});
     if (imageSize.width <= 0.0F || imageSize.height <= 0.0F)
     {
         throw std::logic_error("An in-game skin image must have a non-zero native size.");

@@ -305,12 +305,12 @@ std::optional<std::string> EditorPlayback::PrimeMusic()
         primed_ = true;
         return std::nullopt;
     }
-    std::string error;
-    const auto state = music_->Poll(error);
-    if (state == AudioClipLoadState::Failed)
-        return error;
-    if (state != AudioClipLoadState::Ready && state != AudioClipLoadState::Playing)
+    auto status = music_->Poll();
+    if (auto *const reason = std::get_if<std::string>(&status))
+        return std::move(*reason);
+    if (std::get<AudioClipLoadState>(status) == AudioClipLoadState::Loading)
         return std::nullopt;
+    std::string error;
     const std::optional<std::uint64_t> sourceDuration = music_->GetDurationMicroseconds(error);
     if (auto failed = Failure(sourceDuration.has_value(), error))
         return failed;
@@ -343,12 +343,12 @@ std::optional<std::string> EditorPlayback::PrimeMusic()
 
 std::variant<bool, std::string> EditorPlayback::BeginPreparedPlayback()
 {
-    std::string error;
-    const auto state = music_ ? music_->Poll(error) : AudioClipLoadState::Ready;
-    if (state == AudioClipLoadState::Failed)
-        return error;
-    if (state != AudioClipLoadState::Ready && state != AudioClipLoadState::Playing)
+    auto status = music_ ? music_->Poll() : AudioClipStatus{AudioClipLoadState::Ready};
+    if (auto *const reason = std::get_if<std::string>(&status))
+        return std::move(*reason);
+    if (std::get<AudioClipLoadState>(status) == AudioClipLoadState::Loading)
         return false;
+    std::string error;
     const bool hasMusic = musicVoice_ && position_ < musicDuration_.value_or(Time{});
     if (hasMusic)
     {
@@ -367,10 +367,10 @@ std::variant<bool, std::string> EditorPlayback::BeginPreparedPlayback()
         auto *voice = FindVoice(voices_, musicVoice_);
         if (!voice)
             return std::string("The prepared music voice has stopped.");
-        const auto prepared = voice->PreparationState(error);
-        if (auto failed = Failure(prepared != AudioPreparationState::Failed, error))
-            return *failed;
-        if (prepared == AudioPreparationState::Loading)
+        auto prepared = voice->PreparationState();
+        if (auto *const reason = std::get_if<std::string>(&prepared))
+            return std::move(*reason);
+        if (std::get<AudioPreparationState>(prepared) == AudioPreparationState::Loading)
             return false;
     }
     const auto snapshot = audio_->CaptureClockSnapshot();

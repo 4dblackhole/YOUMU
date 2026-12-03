@@ -75,7 +75,7 @@ namespace
         {
             return false;
         }
-        int RequestedSampleRate() const noexcept override
+        std::optional<int> RequestedSampleRate() const noexcept override
         {
             return 48000;
         }
@@ -198,7 +198,7 @@ namespace
         explicit Clip(std::filesystem::path value) : path(std::move(value))
         {
         }
-        AudioClipLoadState Poll(std::string &) override
+        AudioClipStatus Poll() override
         {
             return loadState;
         }
@@ -659,7 +659,7 @@ void TestEditorPlaybackWithFmod(const std::filesystem::path &musicPath)
         }
         Check(ready(), "Actual FMOD playback did not reach the expected state.");
     };
-    waitFor([&] { return clip->Poll(error) == AudioClipLoadState::Ready; });
+    waitFor([&] { return clip->Poll() == AudioClipStatus{AudioClipLoadState::Ready}; });
     const std::uint64_t duration = clip->GetDurationMicroseconds(error).value_or(0);
     Check(duration > 1'000'000, "Actual music duration missing.");
     AudioPlaybackSettings settings;
@@ -668,19 +668,19 @@ void TestEditorPlaybackWithFmod(const std::filesystem::path &musicPath)
     auto voice = clip->Play(settings, nullptr, error);
     if (!voice)
         throw std::runtime_error(error);
-    waitFor([&] { return voice->PreparationState(error) == AudioPreparationState::Ready; });
+    waitFor([&] { return voice->PreparationState() == AudioPreparationStatus{AudioPreparationState::Ready}; });
     Check(voice->SetDelay(audio.DspClock() + 4800, std::nullopt, error) && voice->SetPaused(false, error), error.c_str());
     waitFor([&] { return !voice->IsPlaying(); }); // Near-end seek must end rather than play the entire song.
     voice.reset();
-    waitFor([&] { return clip->Poll(error) == AudioClipLoadState::Ready; });
+    waitFor([&] { return clip->Poll() == AudioClipStatus{AudioClipLoadState::Ready}; });
     settings.startPositionMicroseconds = duration - 1;
     voice = clip->Play(settings, nullptr, error);
     Check(voice != nullptr, "A position one microsecond before the source end must be accepted.");
-    waitFor([&] { return voice->PreparationState(error) == AudioPreparationState::Ready; });
+    waitFor([&] { return voice->PreparationState() == AudioPreparationStatus{AudioPreparationState::Ready}; });
     Check(voice->SetPaused(false, error), error.c_str());
     waitFor([&] { return !voice->IsPlaying(); });
     voice.reset();
-    waitFor([&] { return clip->Poll(error) == AudioClipLoadState::Ready; });
+    waitFor([&] { return clip->Poll() == AudioClipStatus{AudioClipLoadState::Ready}; });
     settings.startPositionMicroseconds = duration + 1'000'000;
     Check(!clip->Play(settings, nullptr, error) && !error.empty(), "FMOD must reject a position beyond the source.");
     audio.RetireClip(std::move(clip));
