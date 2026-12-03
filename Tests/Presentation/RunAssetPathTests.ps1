@@ -47,11 +47,6 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Deployment path selection failed.' }
     } finally { Pop-Location }
     # A passing run leaves nothing behind; a failing run keeps its fixtures (the throw above skips this) for diagnosis.
-    # Windows can hold an exe for a moment after it ended, so the folder is tried again for a few seconds.
-    $attempts = 10
-    for ($attempt = 1; $attempt -le $attempts; ++$attempt) {
-        try { Remove-Item -LiteralPath $testRoot -Recurse -Force; break }
-        catch { if ($attempt -eq $attempts) { throw }; Start-Sleep -Milliseconds 500 }
-    }
+    & (Join-Path $PSScriptRoot 'RemoveTestFolder.ps1') -Path $testRoot
     Write-Output 'Asset path tests passed; fixtures removed.'
 } finally { Pop-Location }

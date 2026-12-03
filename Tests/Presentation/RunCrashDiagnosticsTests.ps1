@@ -95,6 +95,6 @@ try {
         Write-Output "PASS $($run.Name): exit $($process.ExitCode), $(@($text -split "`r`n").Count - 1) log lines, $($dumps.Count) dump(s)$(if ($dumps.Count) { ", $([int]($dumps[0].Length / 1KB)) KB" })"
     }
     # A passing run leaves nothing behind; a failing run keeps its logs (the throw above skips this) for diagnosis.
-    Remove-Item -LiteralPath $testRoot -Recurse -Force
+    & (Join-Path $PSScriptRoot 'RemoveTestFolder.ps1') -Path $testRoot
     Write-Output 'Crash diagnostics tests passed; fixtures removed.'
 } finally { Pop-Location }
