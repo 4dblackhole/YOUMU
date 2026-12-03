@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <variant>
 
 // The song the title player shows; it changes only when the library focuses another song or chart.
 struct TitlePlayerSong
@@ -31,20 +32,15 @@ struct TitlePlayerDisplay
     TitlePlayerPlayback playback;
 };
 
-enum class TitlePlayerAction : std::uint8_t
+// What the player asks the title Scene to do on the song library.
+struct TitlePlayerCommand final
 {
-    TogglePlay,
-    Stop,
-    Next,
-    Previous,
-    Seek,
-};
-
-// An intent the title Scene carries out on the song library; seekRatio is 0..1 of the song length.
-struct TitlePlayerRequest
-{
-    TitlePlayerAction action{};
-    float seekRatio{};
+    struct TogglePlay {};
+    struct Stop {};
+    struct Next {};
+    struct Previous {};
+    struct Seek { float ratio{}; }; // 0..1 of the song length.
+    using Any = std::variant<TogglePlay, Stop, Next, Previous, Seek>;
 };
 
 // The music player above the title menu: album art, artist and title, a seek bar that can be
@@ -64,9 +60,9 @@ class TitlePlayerView final
     void Layout(PhantomCore::Size board);
     void SetDisplay(const TitlePlayerDisplay &display);
     // Clicks on the player's buttons.
-    [[nodiscard]] std::optional<TitlePlayerRequest> ProcessAction(const PhantomCore::Action &action) const;
+    [[nodiscard]] std::optional<TitlePlayerCommand::Any> ProcessAction(const PhantomCore::Action &action) const;
     // Press on the seek bar starts a drag; the release seeks to where it ends.
-    [[nodiscard]] std::optional<TitlePlayerRequest> ProcessSeekPointer(const PhantomCore::InputState &input,
+    [[nodiscard]] std::optional<TitlePlayerCommand::Any> ProcessSeekPointer(const PhantomCore::InputState &input,
                                                                        std::optional<PhantomCore::Point> canvasPointer,
                                                                        PhantomCore::NodeId hovered);
     void CancelSeek() noexcept;

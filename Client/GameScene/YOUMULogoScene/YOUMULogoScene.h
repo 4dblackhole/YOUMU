@@ -65,10 +65,16 @@ class YOUMULogoScene final : public PhantomCore::GameScene
         [[nodiscard]] bool Matches(const SongCatalogPattern &chart) const noexcept;
     };
 
-    void ApplyPlayerRequest(const TitlePlayerRequest &request);
+    void Run(TitlePlayerCommand::TogglePlay);
+    void Run(TitlePlayerCommand::Stop);
+    void Run(TitlePlayerCommand::Next);
+    void Run(TitlePlayerCommand::Previous);
+    void Run(TitlePlayerCommand::Seek seek);
     void ShowPlayer();
     void ShowArtwork(const SongCatalogEntry &song);
-    void RunMenuItem(std::size_t index, PhantomCore::SceneManager &scenes);
+    void Run(LogoMenuCommand::StartGame, PhantomCore::SceneManager &scenes);
+    void Run(LogoMenuCommand::OpenEditor, PhantomCore::SceneManager &scenes);
+    void Run(LogoMenuCommand::Quit, PhantomCore::SceneManager &scenes);
 
     // The game client's; game song select borrows the same one, so a song keeps playing and stays selected between
     // them. The engine's Shutdown destroys the Scenes before the game client's members.

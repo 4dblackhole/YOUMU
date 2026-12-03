@@ -15,6 +15,7 @@
 #include "Taiko/TaikoMode.h"
 #include "Taiko/TaikoModeOptions.h"
 #include "Records/PlayRecordStore.h"
+#include "../CommandChecks.h"
 #include <thread>
 #include <algorithm>
 #include <array>
@@ -750,7 +751,7 @@ namespace
               "Large result graphs use one batch and the judgement ring another, with constant widget count.");
         InputState input;
         for (int i = 0; i < 20; ++i)
-            Check(view->Update(input, 0.0) == ResultAction::None, "Idle result view must not leave the Scene.");
+            Check(!view->Update(input, 0.0), "Idle result view must not leave the Scene.");
         Check(canvas->BuildDrawList().size() == packets.size(), "Idle updates must not rebuild graph nodes.");
         const auto *retry = FindNode(canvas->Root(), "Result.Retry");
         const auto *replay = FindNode(canvas->Root(), "Result.Replay");
@@ -779,11 +780,11 @@ namespace
             router.Reset(*canvas);
         };
         click(*retry);
-        Check(view->Update(input, 0.0) == ResultAction::Retry, "A retry click must emit the neutral retry action.");
+        Check(Asks<ResultCommand::Retry>(view->Update(input, 0.0)), "A retry click must emit the neutral retry action.");
         click(*replay);
-        Check(view->Update(input, 0.0) == ResultAction::None, "Disabled replay must not emit any action.");
+        Check(!view->Update(input, 0.0), "Disabled replay must not emit any action.");
         texts.SetLanguage(Language::English);
-        Check(view->Update(input, 0.0) == ResultAction::None && HasText(*canvas, texts.Get("Result.groupTitle")),
+        Check(!view->Update(input, 0.0) && HasText(*canvas, texts.Get("Result.groupTitle")),
               "Result strings must follow the shared language catalog.");
         // Shared tooltips: Back with its keys, the score, the option chips and the chart creator.
         const auto rest = [&](std::string_view name) -> std::wstring
@@ -833,7 +834,7 @@ namespace
         pointer.leftButtonDown = pointer.leftButtonPressed = false;
         pointer.leftButtonReleased = true;
         pointerRouter.Process(*canvas, pointer);
-        Check(view->Update(input, 0.0) == ResultAction::Back,
+        Check(Asks<ResultCommand::Back>(view->Update(input, 0.0)),
               "The result button click must request returning to song select.");
         pointerRouter.Reset(*canvas);
         view->Shutdown();

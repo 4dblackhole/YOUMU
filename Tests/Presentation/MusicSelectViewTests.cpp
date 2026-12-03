@@ -4,12 +4,15 @@
 #include "App/GameDataPaths.h"
 #include "TestAssets.h"
 #include "DrawPacketQueries.h"
+#include "ScopedTestFolder.h"
 #include "Catalog/ChartHash.h"
 #include "SongSearchInputTests.h"
 #include "GameScene/MusicSelectScene/Submodules/EditorOsuImport.h"
 #include "GameScene/MusicSelectScene/Submodules/OsuImportAlert.h"
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
 #include "GameScene/MusicSelectScene/Submodules/SongCatalogLoader.h"
+#include "GameScene/MusicSelectScene/Submodules/PendingLaunch.h"
+#include "GameScene/MusicSelectScene/Submodules/RecordLaunch.h"
 #include "GameFlow/PlaySessionLoader.h"
 #include "Judgement/AccuracyRange.h"
 #include "Mode/PlayGameModeFactory.h"
@@ -22,6 +25,7 @@
 #include "Presentation/PerformanceBand.h"
 #include "Presentation/UiFonts.h"
 #include "../SongSelectionEdits.h"
+#include "../CommandChecks.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -162,7 +166,7 @@ namespace
             // sits close to the 16 KB frame the analyser allows (C6262).
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
-            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection, fonts,
+            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, fonts,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -183,7 +187,7 @@ namespace
             // The list hangs under the box: 4px of padding, then 34px rows.
             Click(*canvas, Point{bounds.x + bounds.width / 2, bounds.y - 4.0F - 34.0F * 3.5F});
             InputState input;
-            Check(view.Update(input, 0) == SongSelectCommand::None &&
+            Check(!view.Update(input, 0) &&
                   state.Sort() == SongSelectionState::SortMode::BaseBpm &&
                   state.VisibleSongs() == std::vector<std::size_t>{1, 2, 0},
                   "Clicking Base BPM must reorder real cards and retain the focused song.");
@@ -273,7 +277,7 @@ namespace
         state.RebuildVisibleSongs();
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection, fonts,
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, fonts,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -427,7 +431,7 @@ namespace
         }
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,purpose,texts,options,skinSelection, fonts,
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,CreateSongSelectRole(purpose)->Features(),texts,options,skinSelection, fonts,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes,textRendering,renderer,audio,1280,720});
@@ -538,26 +542,25 @@ namespace
         map("Slow", "0,400,4,1,0,100,1,0\n4000,600000000000,4,1,0,100,1,0");
         importer.StartScan(folder, root);
         const auto scan = await([&] { return importer.PollScan(); });
-        using State = OsuImportDifficulty::State;
-        const auto ready = [](const OsuImportDifficulty &difficulty) { return difficulty.state == State::Ready; };
-        Check(scan.difficulties.size() == 2 && std::ranges::all_of(scan.difficulties, ready),
+        const auto &found = std::get<std::vector<OsuImportDifficulty>>(scan);
+        Check(found.size() == 2 && std::ranges::all_of(found, &OsuImportDifficulty::IsReady),
               "A map with a tempo below 15 BPM is converted and playable.");
         importer.StartPlacement({0, 1});
         const auto placed = await([&] { return importer.PollPlacement(); });
-        Check(placed.success && placed.differences == "Slow: BPM < 15 x 1\n", "Only the difficulty that may differ is named.");
+        Check(placed.failures.empty() && placed.differences == "Slow: BPM < 15 x 1\n", "Only the difficulty that may differ is named.");
         const auto alert = OsuImportAlert(placed, texts);
         Check(alert && alert->kind == AlertKind::Warning && alert->title == texts.Get("MusicSelect.importDiffersTitle"),
               "A chart that may differ shows a warning.");
         Check(alert->message == texts.Get("MusicSelect.importDiffersMessage") && alert->detail.find(L"Slow:") == 0,
               "The warning says why and names the difficulty.");
         // With a failure in the same import one alert carries both; a cancel alone shows nothing.
-        EditorOsuImportResult both{.changed = true, .message = "Hard: broken\n", .differences = placed.differences};
+        EditorOsuImportResult both{.changed = true, .failures = "Hard: broken\n", .differences = placed.differences};
         const auto mixed = OsuImportAlert(both, texts);
         Check(mixed && mixed->kind == AlertKind::Error && mixed->detail.find(L"Hard: broken") == 0, "A failure comes first.");
         Check(mixed->detail.find(L"Slow:") != std::wstring::npos &&
                   mixed->message.find(texts.Get("MusicSelect.importDiffersMessage")) != std::wstring::npos,
               "The failure alert also names the difficulty that may differ.");
-        Check(!OsuImportAlert(EditorOsuImportResult{.cancelled = true}, texts), "A cancel alone shows no alert.");
+        Check(!OsuImportAlert(EditorOsuImportResult{}, texts), "A cancel alone shows no alert.");
         importer.Discard();
     }
     void TestConverterProcess()
@@ -614,23 +617,24 @@ namespace
             }
             throw std::runtime_error("Converter process did not finish.");
         };
-        using State = OsuImportDifficulty::State;
+        using Difficulties = std::vector<OsuImportDifficulty>;
         importer.StartScan(source, root);
         const auto scan = await([&] { return importer.PollScan(); });
-        Check(scan.success && scan.difficulties.size() == 3, scan.message.c_str());
-        Check(scan.difficulties[0].state == State::Ready && scan.difficulties[0].name == "Oni" &&
-              scan.difficulties[0].maker == "Author",
+        Check(std::holds_alternative<Difficulties>(scan), "The folder is scanned.");
+        const auto &listed = std::get<Difficulties>(scan);
+        Check(listed.size() == 3, "Every .osu of the folder is listed.");
+        Check(listed[0].IsReady() && listed[0].name == "Oni" && listed[0].maker == "Author",
               "Taiko difficulties are converted, checked and offered with their own names.");
-        Check(scan.difficulties[1].state == State::Ready,
+        Check(listed[1].IsReady(),
               "Taiko difficulties are converted, checked and offered with their own names.");
-        Check(scan.difficulties[2].state == State::Failed && !scan.difficulties[2].problem.empty() &&
-                  scan.difficulties[2].name.empty(),
+        const auto *rejected = listed[2].Problem();
+        Check(rejected && !rejected->empty() && listed[2].name.empty(),
               "A difficulty the converter rejects is listed with the converter's reason.");
         Check(!fs::exists(root) && sourceFiles() == 5,
               "A scan writes neither into Songs nor into the osu! song folder.");
         importer.StartPlacement({0});
         const auto first = await([&] { return importer.PollPlacement(); });
-        Check(first.success && first.changed, first.message.c_str());
+        Check(first.failures.empty() && first.changed, first.failures.c_str());
         TextCatalog alertTexts("Client/Texts/Languages");
         Check(first.differences.empty() && !OsuImportAlert(first, alertTexts),
               "A difficulty that converts as it is says nothing.");
@@ -658,12 +662,12 @@ namespace
         // A second scan sees the placed difficulty; the other one joins the same song folder.
         importer.StartScan(source, root);
         const auto again = await([&] { return importer.PollScan(); });
-        Check(again.success && again.difficulties[0].state == State::AlreadyImported &&
-                  again.difficulties[1].state == State::Ready,
+        const auto &offered = std::get<Difficulties>(again);
+        Check(offered[0].IsAlreadyImported() && offered[1].IsReady(),
               "A difficulty whose chart set exists is reported instead of offered.");
         importer.StartPlacement({0, 1});
         const auto second = await([&] { return importer.PollPlacement(); });
-        Check(!second.success && second.changed && !second.message.empty(),
+        Check(second.changed && !second.failures.empty(),
               "Placing an existing chart set fails for that difficulty only and says so.");
         const auto merged = SongCatalog{}.Load(root);
         Check(merged.Succeeded() && merged.songs.size() == 1 && merged.PatternCount() == 2,
@@ -675,7 +679,7 @@ namespace
         CheckSlowTempoImport(importer, await, directory, alertTexts);
         importer.StartScan(directory / "missing", root);
         const auto missing = await([&] { return importer.PollScan(); });
-        Check(!missing.success && !missing.message.empty(), "An unreadable folder fails the scan with a reason.");
+        Check(std::holds_alternative<std::string>(missing) && !std::get<std::string>(missing).empty(), "An unreadable folder fails the scan with a reason.");
         importer.Discard();
         Check(!importer.Busy(), "A finished import holds no job.");
         // Risk report item 9: Cancel ends the running converter, lists nothing and leaves Songs as it was.
@@ -685,7 +689,7 @@ namespace
             Check(importer.Progress().has_value(), "A running scan reports its progress.");
             importer.Cancel();
             const auto cancelled = await([&] { return importer.PollScan(); });
-            Check(cancelled.cancelled && cancelled.difficulties.empty(), "A cancelled scan lists nothing.");
+            Check(std::holds_alternative<OsuScanCancelled>(cancelled), "A cancelled scan lists nothing.");
             importer.Discard();
             Check(!importer.Busy() && !importer.Progress() && SongCatalog{}.Load(root).PatternCount() == before,
                   "A cancelled scan holds no job and changes nothing in Songs.");
@@ -778,18 +782,18 @@ namespace
         SongSelectionState state;
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, SongSelectPurpose::Editor, texts, options, skinSelection, fonts,
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(SongSelectPurpose::Editor)->Features(), texts, options, skinSelection, fonts,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         auto *canvas = visuals.FindCanvas(1);
         if (!canvas) throw std::runtime_error("Import list Canvas missing.");
-        using State = OsuImportDifficulty::State;
+        using Difficulty = OsuImportDifficulty;
         const auto difficulties = [] {
             std::vector<OsuImportDifficulty> rows(3);
-            rows[0] = {"a.osu", "Oni", "Author", State::Ready, {}};
-            rows[1] = {"b.osu", "Hard", "Author", State::AlreadyImported, {}};
-            rows[2] = {L"c [표준].osu", {}, {}, State::Failed, "Unsupported mode"};
+            rows[0] = {"a.osu", "Oni", "Author", Difficulty::Ready{}};
+            rows[1] = {"b.osu", "Hard", "Author", Difficulty::AlreadyImported{}};
+            rows[2] = {L"c [표준].osu", {}, {}, Difficulty::Failed{"Unsupported mode"}};
             return rows;
         };
         InputState none;
@@ -802,7 +806,7 @@ namespace
         const auto click = [&](const std::string &name)
         {
             Click(*canvas, node(name));
-            Check(view.Update(none, 0) == SongSelectCommand::None, "The import list consumes its own actions.");
+            Check(!view.Update(none, 0), "The import list consumes its own actions.");
         };
         const auto label = [&](const std::string &name) { return node(name).GetComponent<TextVisualComponent>()->Text(); };
         view.OpenOsuImportPanel(L"123 Artist - Song", difficulties());
@@ -827,7 +831,8 @@ namespace
         Check(!view.TakeOsuImportChoice(), "Editing the checks is not an answer.");
         click("OsuImport.Import");
         const auto imported = view.TakeOsuImportChoice();
-        Check(imported && imported->import && imported->indices == std::vector<std::size_t>{0},
+        const auto *chosen = imported ? std::get_if<OsuImportChosen>(&*imported) : nullptr;
+        Check(chosen && chosen->indices == std::vector<std::size_t>{0},
               "Import answers with the checked difficulties and closes the list.");
         Check(!node("OsuImport.Overlay").IsVisible(),
               "Import answers with the checked difficulties and closes the list.");
@@ -836,18 +841,18 @@ namespace
         view.OpenOsuImportPanel(L"folder", difficulties());
         InputState escape;
         InputStateTestAccess::Key(escape, VK_ESCAPE, true);
-        Check(view.Update(escape, 0) == SongSelectCommand::None && node("OsuImport.Overlay").IsVisible(),
+        Check(!view.Update(escape, 0) && node("OsuImport.Overlay").IsVisible(),
               "A key held while the list opens does not answer it.");
         static_cast<void>(view.Update(none, 0));
-        Check(view.Update(escape, 0) == SongSelectCommand::None && !node("OsuImport.Overlay").IsVisible(),
+        Check(!view.Update(escape, 0) && !node("OsuImport.Overlay").IsVisible(),
               "Esc cancels the list without reaching song select.");
         const auto cancelled = view.TakeOsuImportChoice();
-        Check(cancelled && !cancelled->import && cancelled->indices.empty(), "Cancel imports nothing.");
+        Check(cancelled && std::holds_alternative<OsuImportCancelled>(*cancelled), "Cancel imports nothing.");
         // Hiding song select with the list open also ends the import.
         view.OpenOsuImportPanel(L"folder", difficulties());
         view.SetVisible(false);
         const auto hidden = view.TakeOsuImportChoice();
-        Check(hidden && !hidden->import, "A list closed with its screen counts as Cancel.");
+        Check(hidden && std::holds_alternative<OsuImportCancelled>(*hidden), "A list closed with its screen counts as Cancel.");
         view.Shutdown();
         Check(visuals.CanvasCount() == 0, "The import list releases the view Canvas.");
     }
@@ -862,7 +867,7 @@ namespace
             const BuiltInAssets assets = InstallTestAssets();
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
-            const auto clickableOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection, fonts,
+            const auto clickableOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, fonts,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &clickable = *clickableOwner;
             clickable.Initialize(services);
@@ -878,16 +883,16 @@ namespace
                 InputState noKeys;
                 if (attempt == 0)
                 {
-                    Check(clickable.Update(noKeys, 0) == SongSelectCommand::None && selection.PatternIndex() == 1,
+                    Check(!clickable.Update(noKeys, 0) && selection.PatternIndex() == 1,
                           "The first click on a difficulty only selects it.");
                     difficulty = Find(canvas->Root(), "Difficulty.1");
                     if (!difficulty)
                         throw std::runtime_error("Selected difficulty missing.");
                     Click(*canvas, *difficulty);
                 }
-                Check(clickable.Update(noKeys, 0) == SongSelectCommand::Launch && selection.PatternIndex() == 1,
+                Check(Asks<SongSelectCommand::Launch>(clickable.Update(noKeys, 0)) && selection.PatternIndex() == 1,
                       "Clicking the selected difficulty starts it.");
-                Check(clickable.Update(noKeys, 0) == SongSelectCommand::None,
+                Check(!clickable.Update(noKeys, 0),
                       "A difficulty click must emit the launch command only once.");
             }
             if(purpose==SongSelectPurpose::Editor)
@@ -932,7 +937,7 @@ namespace
             }
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
-            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection, fonts,
+            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, fonts,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -1017,7 +1022,7 @@ namespace
         if (!button) throw std::runtime_error("Favorite name action missing.");
         Click(canvas, *button);
         InputState none;
-        Check(view.Update(none, 0) == SongSelectCommand::None, "Favorite names never emit scene commands.");
+        Check(!view.Update(none, 0), "Favorite names never emit scene commands.");
         input.request_stop();
         input.join();
         Check(driver.handled, "Favorite create/rename uses the native Unicode name dialog.");
@@ -1055,7 +1060,7 @@ namespace
             Check(!state.SaveFavorites(values), "Seed in-memory favorites.");
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
-            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection, fonts,
+            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, fonts,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -1067,7 +1072,7 @@ namespace
                 auto *node = Find(canvas->Root(), name);
                 if (!node) throw std::runtime_error("Favorite control missing: " + name);
                 Click(*canvas, *node);
-                Check(view.Update(none, 0) == SongSelectCommand::None, "Favorite controls consume their own actions.");
+                Check(!view.Update(none, 0), "Favorite controls consume their own actions.");
             };
             auto *content = Find(canvas->Root(), "Favorites.TabContent");
             auto *tabs = Find(canvas->Root(), "Favorites.Tabs");
@@ -1100,7 +1105,7 @@ namespace
             InputState blocked;
             InputStateTestAccess::Key(blocked, VK_SPACE, true);
             InputStateTestAccess::Key(blocked, VK_DOWN, true);
-            Check(view.Update(blocked, 0) == SongSelectCommand::None && state.PatternIndex() == 2,
+            Check(!view.Update(blocked, 0) && state.PatternIndex() == 2,
                   "Favorites modal blocks navigation and launch keys.");
             click("Favorites.Member.2");
             click("Favorites.Apply");
@@ -1192,7 +1197,7 @@ namespace
             EditFilter(state, [&](auto &filter) { filter.notes.minimum = 100; });
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
-            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, purpose, texts, options, skinSelection, fonts,
+            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, fonts,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -1202,12 +1207,12 @@ namespace
                       Find(canvas->Root(), "Difficulty.2"), "Only matching actual pattern rows are drawn.");
             Click(*canvas, *Find(canvas->Root(), "Difficulty.2"));
             InputState input;
-            Check(view.Update(input, 0) == SongSelectCommand::None && state.PatternIndex() == 2,
+            Check(!view.Update(input, 0) && state.PatternIndex() == 2,
                   "The first click on a projected pattern selects its original catalog index.");
             Click(*canvas, *Find(canvas->Root(), "Difficulty.2"));
-            Check(view.Update(input, 0) == SongSelectCommand::Launch && state.PatternIndex() == 2,
+            Check(Asks<SongSelectCommand::Launch>(view.Update(input, 0)) && state.PatternIndex() == 2,
                   "Clicking a projected pattern launches its original catalog index.");
-            Check(view.Update(input, 0) == SongSelectCommand::None, "Filtered clicks launch only once.");
+            Check(!view.Update(input, 0), "Filtered clicks launch only once.");
             auto *button = Find(canvas->Root(), "FilterButton");
             if (!button) throw std::runtime_error("Song filter button missing.");
             Click(*canvas, *button);
@@ -1241,7 +1246,7 @@ namespace
             const auto scroll = Find(canvas->Root(), "SongContent")->Bounds().y;
             InputStateTestAccess::Key(input, VK_DOWN, true);
             InputStateTestAccess::Key(input, VK_SPACE, true);
-            Check(view.Update(input, 0) == SongSelectCommand::None && state.PatternIndex() == selected &&
+            Check(!view.Update(input, 0) && state.PatternIndex() == selected &&
                       Find(canvas->Root(), "SongContent")->Bounds().y == scroll,
                   "Filter modal blocks underlying navigation and launch commands.");
             input = {};
@@ -1287,7 +1292,7 @@ namespace
             EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
-            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection, fonts,
+            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, fonts,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -1337,6 +1342,107 @@ namespace
         }
     }
     // Right-clicking a song card or a difficulty row opens the song menu; deletes ask first.
+    // A loader whose load finishes when the test says so.
+    class ManualLoader final
+    {
+      public:
+        explicit ManualLoader(ChartLoadWorkers &) noexcept {}
+        [[nodiscard]] bool Busy() const noexcept { return busy_; }
+        void Start(const GameplayLaunchRequest &) { busy_ = true; }
+        void Cancel() noexcept
+        {
+            busy_ = false;
+            ready_.reset();
+        }
+        [[nodiscard]] std::optional<int> Poll()
+        {
+            if (ready_)
+                busy_ = false;
+            return std::exchange(ready_, std::nullopt);
+        }
+        static inline std::optional<int> ready_; // Set by the test; the pending launch owns the loader.
+
+      private:
+        bool busy_{};
+    };
+    // A finished load comes once with its own request; leaving its song cancels it.
+    void TestPendingLaunch()
+    {
+        ChartLoadWorkers workers;
+        PendingLaunch<ManualLoader> pending(workers);
+        const auto wanted = [](const GameplayLaunchRequest &) { return true; };
+        const auto left = [](const GameplayLaunchRequest &) { return false; };
+        GameplayLaunchRequest request;
+        request.patternPath = "first.ymp";
+        Check(!pending.Busy() && !pending.Poll(wanted), "Nothing is pending before a start.");
+        pending.Start(request);
+        Check(pending.Busy() && !pending.Poll(wanted), "A running load has nothing to show.");
+        ManualLoader::ready_ = 1;
+        const auto finished = pending.Poll(wanted);
+        Check(finished && finished->result == 1 && finished->request.patternPath == "first.ymp",
+              "The finished load comes with the request it was started for.");
+        Check(!pending.Busy() && !pending.Poll(wanted), "A finished load is delivered once.");
+        pending.Start(request);
+        Check(!pending.Poll(left) && !pending.Busy(), "Selecting another song cancels the load.");
+        pending.Start(request);
+        pending.Cancel();
+        ManualLoader::ready_ = 2;
+        Check(!pending.Poll(wanted), "A cancelled load is dropped.");
+        pending.Start(request);
+        ManualLoader::ready_ = 3;
+        const auto again = pending.Poll(wanted);
+        Check(again && again->result == 3, "A cancelled launch can be started again.");
+    }
+    // Each kind of song select has its own parts and its own GO and Back.
+    void TestSongSelectRoles()
+    {
+        struct Launches final : ISongSelectLaunches
+        {
+            int plays{}, edits{};
+            void StartPlay(GameplayLaunchRequest) override { ++plays; }
+            void StartEditor(GameplayLaunchRequest) override { ++edits; }
+        } launches;
+        const auto play = CreateSongSelectRole(SongSelectPurpose::Gameplay);
+        const auto editor = CreateSongSelectRole(SongSelectPurpose::Editor);
+        play->Launch(launches, {});
+        Check(launches.plays == 1 && launches.edits == 0, "The game's song select plays its chart.");
+        editor->Launch(launches, {});
+        Check(launches.plays == 1 && launches.edits == 1, "The editor's song select opens its chart in the editor.");
+        Check(play->KeepsMusicOnBack() && !editor->KeepsMusicOnBack(), "Only the game's song keeps playing on the title.");
+        const auto playing = play->Features(), editing = editor->Features();
+        Check(playing.records && playing.playControls && playing.editItem, "The game's song select has the play parts.");
+        Check(!playing.chartAdding && editing.chartAdding, "Only the editor's song select adds charts.");
+        Check(!editing.records && !editing.playControls && !editing.editItem, "The editor's has no play parts.");
+    }
+    // A record that cannot be read says why; one that is not wanted any more says nothing.
+    void TestRecordLaunch()
+    {
+        const ScopedTestFolder folder(std::filesystem::temp_directory_path() / L"youmu-record-launch", L"read");
+        const auto database = folder.Path() / L"damaged.sqlite3";
+        std::ofstream(database, std::ios::binary) << std::string(4096, 'x');
+        const auto wait = [](RecordLaunch &launch) {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+            std::optional<RecordLaunch::Finished> finished;
+            while (launch.Busy() && std::chrono::steady_clock::now() < deadline)
+            {
+                finished = launch.Poll();
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            }
+            return finished;
+        };
+        RecordLaunch launch;
+        Check(!launch.Busy() && !launch.Poll(), "No record is opening at first.");
+        launch.Start({}, database, {}, "chart");
+        Check(launch.Busy(), "A record is read on its worker.");
+        const auto failed = wait(launch);
+        Check(failed && std::holds_alternative<std::string>(*failed) && !std::get<std::string>(*failed).empty(),
+              "A damaged record file says why.");
+        launch.Start({}, database, {}, "chart");
+        launch.Cancel();
+        Check(launch.Busy(), "A cancelled read still holds its worker.");
+        Check(!wait(launch) && !launch.Busy(), "A cancelled record shows nothing, its error included.");
+    }
+
     // The confirmation deletes only what it last asked about, once, and only for Delete.
     void TestDeletionPrompt()
     {
@@ -1413,7 +1519,7 @@ namespace
         EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection, fonts,
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, fonts,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -1455,27 +1561,27 @@ namespace
             return Need(Find(Need(Find(canvas->Root(), "Song.0"), "The song card exists."), "Title"), "The card has a title.");
         };
 
-        Check(rightClick(Need(Find(canvas->Root(), "Difficulty.1"), "The focused card lists its difficulties.")) ==
-                  SongSelectCommand::None, "A right-click opens the menu without starting the chart.");
+        Check(!rightClick(Need(Find(canvas->Root(), "Difficulty.1"), "The focused card lists its difficulties.")), "A right-click opens the menu without starting the chart.");
         Check(menu() && menu()->IsVisible() && selection.PatternIndex() == 1,
               "Right-clicking a difficulty selects it and opens the song menu.");
         Check(item("newDifficulty") && item("deleteDifficulty"), "A difficulty row's menu offers New difficulty and its delete.");
         Check(item("deleteSong") && item("openFolder"), "A difficulty row's menu also deletes the song and opens its folder.");
         Check(item("collections") && (item("edit") != nullptr) == gameplay,
               "Collections is offered; Edit only in game song select, where a click plays instead.");
-        Check(press(VK_ESCAPE) == SongSelectCommand::None && !menu()->IsVisible(), "Esc closes only the menu.");
+        Check(!press(VK_ESCAPE) && !menu()->IsVisible(), "Esc closes only the menu.");
 
         rightClick(songCard());
         Check(menu()->IsVisible() && item("deleteSong"), "A song card's menu deletes the whole song.");
         Check(!item("deleteDifficulty") && !item("edit"), "A song card's menu has no one-difficulty items.");
         Click(*canvas, *item("openFolder"));
-        Check(view.Update(input, 0) == SongSelectCommand::OpenFolder && !menu()->IsVisible(), "Open folder asks the scene.");
-        const auto folder = view.TakeFolderToOpen();
-        Check(folder && *folder == songFolder && !view.TakeFolderToOpen(), "Open folder hands over the song folder once.");
+        const auto openFolder = view.Update(input, 0);
+        Check(Asks<SongSelectCommand::OpenFolder>(openFolder) && !menu()->IsVisible(), "Open folder asks the scene.");
+        Check(std::get<SongSelectCommand::OpenFolder>(*openFolder).folder == songFolder && !view.Update(input, 0),
+              "Open folder hands over the song folder once.");
 
         rightClick(*Find(canvas->Root(), "Difficulty.0"));
         Click(*canvas, *item("newDifficulty"));
-        Check(view.Update(input, 0) == SongSelectCommand::CreateDifficulty, "New difficulty starts the editor's new difficulty.");
+        Check(Asks<SongSelectCommand::CreateDifficulty>(view.Update(input, 0)), "New difficulty starts the editor's new difficulty.");
 
         // Deleting a difficulty asks first; Enter (and Esc) keep everything.
         rightClick(*Find(canvas->Root(), "Difficulty.0"));
@@ -1496,27 +1602,27 @@ namespace
         }
         // The frame that opened the alert has passed; the next one passes its keys to nothing.
         static_cast<void>(view.Update(input, 0));
-        Check(press(VK_RETURN) == SongSelectCommand::None && !view.TakeApprovedDeletion(), "Enter cancels the delete.");
+        Check(!press(VK_RETURN), "Enter cancels the delete.");
         Check(!Need(Find(canvas->Root(), "Alert"), "The alert exists.").IsVisible(), "Enter closes the confirmation.");
         rightClick(*Find(canvas->Root(), "Difficulty.0"));
         Click(*canvas, *item("deleteDifficulty"));
         static_cast<void>(view.Update(input, 0));
-        Check(leftClick(Need(Find(canvas->Root(), "Alert.Button0"), "The confirmation has its Delete button.")) ==
-                  SongSelectCommand::DeleteFiles, "Delete confirms the delete.");
-        const auto deletion = view.TakeApprovedDeletion();
-        Check(deletion && !deletion->wholeSong, "A confirmed difficulty delete is not a song delete.");
+        const auto confirmed = leftClick(Need(Find(canvas->Root(), "Alert.Button0"), "The confirmation has its Delete button."));
+        Check(Asks<SongSelectCommand::DeleteFiles>(confirmed), "Delete confirms the delete.");
+        const auto *deletion = &std::get<SongSelectCommand::DeleteFiles>(*confirmed).deletion;
+        Check( !deletion->wholeSong, "A confirmed difficulty delete is not a song delete.");
         Check(deletion->paths.size() == 2 && deletion->paths.front() == selection.Catalog().songs[0].patterns[0].patternPath,
               "A confirmed difficulty delete recycles its YMP and YME.");
-        Check(!view.TakeApprovedDeletion(), "The approved delete is handed over once.");
+        Check(!view.Update(input, 0), "The approved delete is handed over once.");
 
         rightClick(songCard());
         Click(*canvas, *item("deleteSong"));
         static_cast<void>(view.Update(input, 0));
         Check(alertText("Alert.Title") == L"Delete song?", "Delete song asks with its own title.");
-        Check(leftClick(*Find(canvas->Root(), "Alert.Button0")) == SongSelectCommand::DeleteFiles,
-              "Delete confirms the song delete.");
-        const auto whole = view.TakeApprovedDeletion();
-        Check(whole && whole->wholeSong && whole->paths == std::vector<std::filesystem::path>{songFolder},
+        const auto wholeConfirmed = leftClick(*Find(canvas->Root(), "Alert.Button0"));
+        Check(Asks<SongSelectCommand::DeleteFiles>(wholeConfirmed), "Delete confirms the song delete.");
+        const auto *whole = &std::get<SongSelectCommand::DeleteFiles>(*wholeConfirmed).deletion;
+        Check( whole->wholeSong && whole->paths == std::vector<std::filesystem::path>{songFolder},
               "A confirmed song delete recycles the whole song folder.");
         view.Shutdown();
     }
@@ -1627,7 +1733,7 @@ namespace
         EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection, fonts,
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, fonts,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -1684,7 +1790,7 @@ namespace
         EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, purpose, texts, options, skinSelection, fonts,
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, fonts,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -1895,7 +2001,7 @@ namespace
         selection.SetSearchText(L"Record");
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,SongSelectPurpose::Gameplay,texts,options,skinSelection,fonts,database);
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(),texts,options,skinSelection,fonts,database);
         auto &view = *viewOwner;
         view.Initialize({meshes,textRendering,renderer,audio,1280,720});auto *canvas=visuals.FindCanvas(1);
         Check(canvas!=nullptr,"Record history owns its selection canvas.");InputState input;
@@ -2045,10 +2151,10 @@ namespace
             }
             input={};
             Click(*canvas,newest);
-            Check(view.Update(input,0)==SongSelectCommand::OpenRecord,"Clicking a record row asks to open its result.");
-            const auto opened=view.TakeOpenedRecord();
-            Check(opened && opened->score==90'006'000,"The clicked row hands over its record.");
-            Check(!view.TakeOpenedRecord(),"The clicked record is handed over once.");
+            const auto opened=view.Update(input,0);
+            Check(Asks<SongSelectCommand::OpenRecord>(opened),"Clicking a record row asks to open its result.");
+            Check(std::get<SongSelectCommand::OpenRecord>(*opened).record.score==90'006'000,"The clicked row hands over its record.");
+            Check(!view.Update(input,0),"The clicked record is handed over once.");
         }
         selection.SelectPattern(1);view.RefreshSelectionPresentation();static_cast<void>(view.Update(input,0));wait(0);
         {
@@ -2172,7 +2278,7 @@ namespace
         EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, SongSelectPurpose::Gameplay, texts,
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts,
                                                                  options, skinSelection, fonts, database);
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -2350,7 +2456,7 @@ namespace
         state.SelectVisibleSong(1);
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, SongSelectPurpose::Gameplay, texts, options, skinSelection, fonts,
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, skinSelection, fonts,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -2408,7 +2514,7 @@ namespace
         state.RebuildVisibleSongs();
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, SongSelectPurpose::Gameplay, texts, options, skinSelection, fonts,
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, skinSelection, fonts,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -2425,12 +2531,13 @@ namespace
             view.ShowAlert({AlertKind::Error, L"Conversion failed", L"", L"converter output", {{L"OK", true}}});
             auto *alert = Find(canvas->Root(), "Alert");
             if (!alert) throw std::runtime_error("Alert node missing.");
-            Check(press(key) == SongSelectCommand::None && alert->IsVisible(),
+            Check(!press(key) && alert->IsVisible(),
                   "The frame that opens an alert passes its keys to nothing.");
-            Check(press(key) == SongSelectCommand::None && !alert->IsVisible(),
+            Check(!press(key) && !alert->IsVisible(),
                   "Enter or Esc answers the alert without reaching song select.");
-            const auto expected = key == VK_RETURN ? SongSelectCommand::Launch : SongSelectCommand::Back;
-            Check(press(key) == expected, "Once the alert closes, song select takes its keys again.");
+            const auto after = press(key);
+            Check(key == VK_RETURN ? Asks<SongSelectCommand::Launch>(after) : Asks<SongSelectCommand::Back>(after),
+                  "Once the alert closes, song select takes its keys again.");
         }
         view.Shutdown();
         Check(visuals.CanvasCount() == 0, "The alert test releases its Canvas.");
@@ -2477,6 +2584,9 @@ int main()
         TestHpInformation();
         TestRecordHistoryView();
         TestDeletionPrompt();
+        TestPendingLaunch();
+        TestSongSelectRoles();
+        TestRecordLaunch();
         TestRecordDeletion();
         TestAlertHoldsKeys();
         TestNotationOption();
@@ -2562,7 +2672,7 @@ int main()
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
         const auto viewOwner =
-            std::make_unique<MusicSelectView>(visuals, selection, SongSelectPurpose::Gameplay, texts, options, skinSelection, fonts,
+            std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, skinSelection, fonts,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -2599,7 +2709,7 @@ int main()
         TestDifficultyClick(visuals, selection, texts, options, {meshes, textRendering, renderer, audio, 1280, 720});
         EditCatalog(selection, [&](auto &catalog) { catalog.songs[0].patterns.clear(); });
         const auto editorOwner =
-            std::make_unique<MusicSelectView>(visuals, selection, SongSelectPurpose::Editor, texts, options, skinSelection, fonts,
+            std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(SongSelectPurpose::Editor)->Features(), texts, options, skinSelection, fonts,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &editor = *editorOwner;
         editor.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -2612,7 +2722,7 @@ int main()
         Check(add->IsEnabled(), "Chart creation must be enabled after catalog loading.");
         Click(*canvas, *add);
         InputState input;
-        Check(editor.Update(input, 0) == SongSelectCommand::CreateDifficulty && selection.FocusedPosition() == 0,
+        Check(Asks<SongSelectCommand::CreateDifficulty>(editor.Update(input, 0)) && selection.FocusedPosition() == 0,
               "Plus must select its song and start a new difficulty without a popup.");
         Check(Find(canvas->Root(), "SongAddition.Menu") == nullptr, "The plus popup must be gone.");
         // osu! import moved to the top of the left column, outside the song cards.
@@ -2624,7 +2734,7 @@ int main()
         Check(importBounds.x + importBounds.width <= -size.width * .5F + 362 && importBounds.y > 0,
               "Import osu! folder must sit at the top of the left column.");
         Click(*canvas, *importButton);
-        Check(editor.Update(input, 0) == SongSelectCommand::ConvertOsu, "Import osu! folder must issue the import command.");
+        Check(Asks<SongSelectCommand::ConvertOsu>(editor.Update(input, 0)), "Import osu! folder must issue the import command.");
         editor.Shutdown();
         TestRebuildKeepsDifficulty();
         TestNativeSongSearch();

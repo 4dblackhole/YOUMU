@@ -51,7 +51,7 @@ AlertContent SongDeletionPrompt::AskForSong(const SongCatalogEntry &song, const 
         waiting_.files = std::move(deletion);
         return question;
     }
-    catch (const std::exception &error)
+    catch (const std::exception &error) // style-allow(catch): a path Windows cannot resolve throws while the plan is made; shown as a refusal.
     {
         return Failure(error.what());
     }

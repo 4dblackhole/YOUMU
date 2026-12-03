@@ -60,19 +60,15 @@ void SongSelectionState::UseFavorites(SongFavorites favorites)
 
 std::optional<std::string> SongSelectionState::LoadFavorites()
 {
-    std::string error;
-    if (favorites_.Load(error))
-        return std::nullopt;
-    return error;
+    return favorites_.Load();
 }
 
 std::optional<std::string> SongSelectionState::SaveFavorites(SongFavoritesValues values)
 {
-    std::string error;
-    if (!favorites_.Save(std::move(values), error))
-        return error;
-    RebuildVisibleSongs();
-    return std::nullopt;
+    auto problem = favorites_.Save(std::move(values));
+    if (!problem)
+        RebuildVisibleSongs();
+    return problem;
 }
 
 void SongSelectionState::ClearCatalog()

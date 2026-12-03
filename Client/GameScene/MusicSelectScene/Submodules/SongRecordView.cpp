@@ -204,27 +204,26 @@ void SongRecordView::UpdateFilter(std::span<const Action> actions, const InputSt
     }
 }
 
-SongRecordAction SongRecordView::ProcessAction(const Action& action)
+std::optional<SongRecordView::Click> SongRecordView::ProcessAction(const Action& action)
 {
-    if (action.Type() != ActionType::Clicked) return SongRecordAction::None;
-    if (queryButton_ && action.source == queryButton_->Id()) return SongRecordAction::OpenFilter;
+    if (action.Type() != ActionType::Clicked) return std::nullopt;
+    if (queryButton_ && action.source == queryButton_->Id()) return FilterClicked{};
     if (previousButton_ && action.source == previousButton_->Id())
     {
         offset_ = offset_ >= PageSize ? offset_ - PageSize : 0;
         ++revision_;
-        return SongRecordAction::PageChanged;
+        return PageTurned{};
     }
     if (nextButton_ && action.source == nextButton_->Id() && next_)
     {
         offset_ += PageSize;
         ++revision_;
-        return SongRecordAction::PageChanged;
+        return PageTurned{};
     }
     const auto shown = std::ranges::find(shownRecords_, action.source, &std::pair<NodeId, PlayRecord>::first);
     if (shown == shownRecords_.end())
-        return SongRecordAction::None;
-    openedRecord_ = shown->second;
-    return SongRecordAction::OpenRecord;
+        return std::nullopt;
+    return RecordClicked{shown->second};
 }
 
 void SongRecordView::ShowPager(const bool visible)
@@ -539,7 +538,6 @@ void SongRecordView::Shutdown() noexcept
     queryButton_ = pagerPlate_ = previousButton_ = nextButton_ = rows_ = nullptr;
     shownRecords_.clear();
     optionLines_.clear();
-    openedRecord_.reset();
     // The mode option icons are registered again (UseModeOptions) when a selection reaches the next content.
     mode_.clear();
     modeOptions_.clear();

@@ -133,7 +133,7 @@ std::optional<bool> MusicSelectView::ProcessBrowserAction(const Action &action)
     if (parts_->importButton && parts_->importButton->IsClick(action))
     {
         LeaveSearch();
-        command_ = SongSelectCommand::ConvertOsu;
+        command_ = SongSelectCommand::ConvertOsu{};
         return true;
     }
     if (parts_->browser.IsFilterClick(action))
@@ -159,25 +159,16 @@ std::optional<bool> MusicSelectView::ProcessBrowserAction(const Action &action)
 
 std::optional<bool> MusicSelectView::ProcessFooterAction(const Action &action)
 {
-    const auto recordAction = records_.ProcessAction(action);
-    if (recordAction == SongRecordAction::OpenFilter)
-    {
-        OpenRecordFilter(); return true;
-    }
-    if (recordAction == SongRecordAction::PageChanged) return true;
-    if (recordAction == SongRecordAction::OpenRecord)
-    {
-        command_ = SongSelectCommand::OpenRecord;
-        return true;
-    }
+    if (auto click = records_.ProcessAction(action))
+        return std::visit([this](auto &kind) { return OnRecordClick(kind); }, *click);
     if (parts_->footer.IsBack(action))
     {
-        command_ = SongSelectCommand::Back;
+        command_ = SongSelectCommand::Back{};
         return true;
     }
     if (parts_->footer.IsGo(action))
     {
-        command_ = SongSelectCommand::Launch;
+        command_ = SongSelectCommand::Launch{};
         return true;
     }
     if (parts_->browser.Search().IsClick(action))
@@ -189,39 +180,56 @@ std::optional<bool> MusicSelectView::ProcessFooterAction(const Action &action)
     return std::nullopt;
 }
 
+bool MusicSelectView::OnRecordClick(const SongRecordView::FilterClicked &)
+{
+    OpenRecordFilter();
+    return true;
+}
+
+bool MusicSelectView::OnRecordClick(const SongRecordView::PageTurned &)
+{
+    return true;
+}
+
+bool MusicSelectView::OnRecordClick(SongRecordView::RecordClicked &click)
+{
+    command_ = SongSelectCommand::OpenRecord{std::move(click.record)};
+    return true;
+}
+
 std::optional<bool> MusicSelectView::ProcessListAction(const Action &action)
 {
-    const auto listAction = songList_.ProcessAction(action);
-    switch (listAction.kind)
-    {
-    case SongListView::ActionKind::CreateDifficultyClicked:
-        LeaveSearch();
-        SelectVisibleSong(listAction.index);
-        RefreshSearchPresentation();
-        // The plus starts a new difficulty for its song; osu! import is the left column's button.
-        command_ = SongSelectCommand::CreateDifficulty;
-        return true;
-    case SongListView::ActionKind::SongClicked:
-        LeaveSearch();
-        SelectVisibleSong(listAction.index);
-        RefreshSearchPresentation();
-        return false;
-    case SongListView::ActionKind::PatternClicked:
-    {
-        // Clicking another difficulty selects it; clicking the selected one starts it.
-        LeaveSearch();
-        const bool start = selection_.PatternIndex() == listAction.index;
-        SelectPattern(listAction.index);
-        RefreshSearchPresentation();
-        if (!start)
-            return false;
-        command_ = SongSelectCommand::Launch;
-        return true;
-    }
-    case SongListView::ActionKind::None:
-        break;
-    }
-    return std::nullopt;
+    const auto click = songList_.ProcessAction(action);
+    if (!click)
+        return std::nullopt;
+    LeaveSearch();
+    const bool answer = std::visit([this](const auto &kind) { return OnListClick(kind); }, *click);
+    RefreshSearchPresentation();
+    return answer;
+}
+
+bool MusicSelectView::OnListClick(const SongListView::CreateDifficultyClicked &click)
+{
+    SelectVisibleSong(click.visiblePosition);
+    // The plus starts a new difficulty for its song; osu! import is the left column's button.
+    command_ = SongSelectCommand::CreateDifficulty{};
+    return true;
+}
+
+bool MusicSelectView::OnListClick(const SongListView::SongClicked &click)
+{
+    SelectVisibleSong(click.visiblePosition);
+    return false;
+}
+
+bool MusicSelectView::OnListClick(const SongListView::PatternClicked &click)
+{
+    // Clicking another difficulty selects it; clicking the selected one starts it.
+    const bool start = selection_.PatternIndex() == click.pattern;
+    SelectPattern(click.pattern);
+    if (start)
+        command_ = SongSelectCommand::Launch{};
+    return start;
 }
 
 void MusicSelectView::OpenPlayOptions()
@@ -249,7 +257,7 @@ bool MusicSelectView::ProcessKeyboard(const InputState &input)
     if (ProcessSearchKeyboard(input)) return false;
     if (input.WasKeyPressed(VK_ESCAPE))
     {
-        command_ = SongSelectCommand::Back;
+        command_ = SongSelectCommand::Back{};
         return true;
     }
     if (selection_.VisibleSongs().empty())
@@ -276,7 +284,7 @@ bool MusicSelectView::ProcessKeyboard(const InputState &input)
 
     if (input.WasKeyPressed(VK_RETURN) || input.WasKeyPressed(VK_SPACE))
     {
-        command_ = SongSelectCommand::Launch;
+        command_ = SongSelectCommand::Launch{};
         return true;
     }
     return false;

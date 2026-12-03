@@ -1583,9 +1583,10 @@ Dip: 1-3*u*(1-u)
             return std::move(*result);
         };
         const auto failed = open(broken);
-        Check(!failed.document && !failed.error.empty(), "A chart the editor cannot open returns its error.");
+        Check(std::holds_alternative<std::string>(failed) && !std::get<std::string>(failed).empty(), "A chart the editor cannot open returns its error.");
         const auto opened = open(empty);
-        Check(opened.document && opened.error.empty(), "A chart with no notes opens in the editor.");
+        Check(std::holds_alternative<std::unique_ptr<IEditorDocument>>(opened) &&
+                  std::get<std::unique_ptr<IEditorDocument>>(opened) != nullptr, "A chart with no notes opens in the editor.");
         auto store = std::make_shared<GameplayLaunchStore>();
         GameplayLaunchRequest request;
         request.patternPath = empty;

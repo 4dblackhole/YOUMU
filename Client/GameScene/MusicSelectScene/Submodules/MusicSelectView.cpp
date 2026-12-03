@@ -33,15 +33,12 @@ namespace
 
 MusicSelectView::Parts::Parts(Visual2DCanvas &canvas, const SongSelectUi &ui, SongBackgroundPreview &artwork,
                               IWindowControl *window, const SongSelectionState &selection,
-                              const SongSelectPurpose purpose)
-    : board(canvas,
-            purpose == SongSelectPurpose::Editor ? "YOUMU.EditorSongSelect.Board" : "YOUMU.SongSelect.Board", ui,
-            artwork),
-      information(board.Node(), ui, artwork),
+                              const SongSelectFeatures &features)
+    : board(canvas, std::string(features.boardName), ui, artwork), information(board.Node(), ui, artwork),
       browser(board.Node(), ui, window, selection.Sort(), selection.SearchText()),
-      footer(board.Node(), ui, purpose == SongSelectPurpose::Gameplay)
+      footer(board.Node(), ui, features.playControls)
 {
-    if (purpose == SongSelectPurpose::Editor)
+    if (features.chartAdding)
         importButton.emplace(board.Node(), ui);
 }
 
@@ -59,22 +56,22 @@ void MusicSelectView::Initialize(const EngineServices &services)
     }
 
     parts_.emplace(*canvas_, SongSelectUi{screenVisuals_, skin_, fonts_, texts_, tooltip_}, artwork_,
-                   services.windowControl, selection_, purpose_);
+                   services.windowControl, selection_, features_);
     auto &browser = parts_->browser;
     songList_.Attach(*canvas_, inputRouter_, browser.Viewport());
     songList_.SetTooltip(tooltip_);
-    if (!IsEditorSongSelect())
+    if (features_.records)
         records_.InitializeContent(parts_->board.Node());
     records_.SetTooltip(tooltip_);
     favoriteTabs_.Initialize(browser.Node(), screenVisuals_, texts_);
     options_.Initialize(*canvas_, services.audio, services.windowControl);
     filterPanel_.Initialize(*canvas_, texts_, skin_, services.windowControl, &screenVisuals_);
-    if (!IsEditorSongSelect())
+    if (features_.playControls)
         playOptionsPanel_.Initialize(*canvas_, texts_, skin_, services.windowControl, &screenVisuals_);
     favoritesPanel_.Initialize(*canvas_, texts_);
-    if (IsEditorSongSelect())
+    if (features_.chartAdding)
         osuImportPanel_.Initialize(*canvas_, texts_);
-    if (!IsEditorSongSelect())
+    if (features_.records)
         records_.InitializeFilter(*canvas_, services.windowControl);
     tooltip_.Initialize(*canvas_);
     songMenu_.Initialize(*canvas_, texts_);
@@ -86,22 +83,22 @@ void MusicSelectView::Initialize(const EngineServices &services)
     UpdateSearchInputVisibility();
 }
 
-SongSelectCommand MusicSelectView::Update(const InputState &input,
+std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &input,
                                            const double deltaSeconds)
 {
-    command_ = SongSelectCommand::None;
+    command_.reset();
     if (!canvas_)
-        return command_;
+        return std::nullopt;
     artwork_.Update();
     if (ProcessAlert(input))
     {
         UpdateSearchInputVisibility();
-        return command_;
+        return std::exchange(command_, std::nullopt);
     }
     if (ProcessDropdownKeys(*canvas_, input))
     {
         tooltip_.Hide();
-        return command_;
+        return std::exchange(command_, std::nullopt);
     }
     SynchronizeSearchText();
     // The notation option changes the shown texts and the name/artist order.
@@ -131,7 +128,7 @@ SongSelectCommand MusicSelectView::Update(const InputState &input,
     {
         OpenPlayOptions();
         UpdateSearchInputVisibility();
-        return command_;
+        return std::exchange(command_, std::nullopt);
     }
     ProcessPointer(input);
     // Hints rest while a panel, the options drawer or the right-click menu covers the screen.
@@ -142,30 +139,30 @@ SongSelectCommand MusicSelectView::Update(const InputState &input,
     if (ProcessOsuImportPanel(input))
     {
         UpdateSearchInputVisibility();
-        return command_;
+        return std::exchange(command_, std::nullopt);
     }
     const bool panelConsumed =
         ProcessPlayOptionsPanel(input) || ProcessRecordFilterPanel(input) || ProcessFavoritesPanel(input);
     if (panelConsumed || ProcessFilterPanel(input))
     {
         UpdateSearchInputVisibility();
-        return command_;
+        return std::exchange(command_, std::nullopt);
     }
     if (options_.ProcessInput(input, canvasPointer_, inputRouter_.HoveredNode().value_or(NodeId{}), inputRouter_))
     {
         static_cast<void>(canvas_->TakeActions());
         UpdateSearchInputVisibility();
-        return command_;
+        return std::exchange(command_, std::nullopt);
     }
     if (ProcessSongMenu(input))
     {
         UpdateSearchInputVisibility();
-        return command_;
+        return std::exchange(command_, std::nullopt);
     }
     if (!ProcessActions())
         ProcessKeyboard(input);
     UpdateSearchInputVisibility();
-    return command_;
+    return std::exchange(command_, std::nullopt);
 }
 
 void MusicSelectView::OnResize(const std::uint32_t width, const std::uint32_t height)
@@ -279,11 +276,6 @@ bool MusicSelectView::ProcessPlayOptionsPanel(const InputState &input)
     if (!playOptionsPanel_.IsVisible()) inputRouter_.Reset(*canvas_);
     else inputRouter_.InvalidateHitTest(); // Expansion/scrolling may have moved controls.
     return true; // Closing input and queued background actions never reach song selection.
-}
-
-bool MusicSelectView::IsEditorSongSelect() const noexcept
-{
-    return purpose_ == SongSelectPurpose::Editor;
 }
 
 void MusicSelectView::RefreshSelection()

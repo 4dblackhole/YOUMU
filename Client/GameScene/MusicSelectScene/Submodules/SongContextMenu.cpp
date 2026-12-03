@@ -10,25 +10,6 @@ using namespace song_select;
 namespace
 {
     namespace theme = ui_colors::theme;
-
-    [[nodiscard]] const char *TextKey(const SongMenuItem item) noexcept
-    {
-        switch (item)
-        {
-        case SongMenuItem::NewDifficulty: return "SongMenu.newDifficulty";
-        case SongMenuItem::Edit: return "SongMenu.edit";
-        case SongMenuItem::DeleteDifficulty: return "SongMenu.deleteDifficulty";
-        case SongMenuItem::DeleteSong: return "SongMenu.deleteSong";
-        case SongMenuItem::OpenFolder: return "SongMenu.openFolder";
-        case SongMenuItem::Collections: return "SongMenu.collections";
-        }
-        return "SongMenu.edit";
-    }
-    // The node name tests and skins find a row by.
-    [[nodiscard]] std::string RowName(const SongMenuItem item)
-    {
-        return TextKey(item);
-    }
 } // namespace
 
 void SongContextMenu::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts)
@@ -45,13 +26,12 @@ void SongContextMenu::Initialize(Visual2DCanvas &canvas, const TextCatalog &text
 void SongContextMenu::Shutdown() noexcept
 {
     rows_.clear();
-    items_.clear();
     plate_ = nullptr;
     canvas_ = nullptr;
     texts_ = nullptr;
 }
 
-void SongContextMenu::Open(const Point at, std::vector<SongMenuItem> items)
+void SongContextMenu::Open(const Point at, const std::vector<Item> &items)
 {
     if (plate_ == nullptr)
         return;
@@ -61,32 +41,32 @@ void SongContextMenu::Open(const Point at, std::vector<SongMenuItem> items)
     for (const auto id : old)
         static_cast<void>(plate_->RemoveChild(id));
     rows_.clear();
-    items_ = std::move(items);
-    const auto ruled = std::ranges::find(items_, SongMenuItem::OpenFolder);
-    const bool rule = ruled != items_.begin() && ruled != items_.end();
-    const float height = Padding * 2 + RowHeight * static_cast<float>(items_.size()) + (rule ? RuleGap : 0.0F);
+    const auto ruled = [&items](const Item &item) { return item.ruleBefore && &item != &items.front(); };
+    const auto rules = static_cast<float>(std::ranges::count_if(items, ruled));
+    const float height = Padding * 2 + RowHeight * static_cast<float>(items.size()) + RuleGap * rules;
     // Below and to the right of the pointer, moved back inside the Canvas (+Y up, origin at the centre).
     const auto canvas = canvas_->LogicalSize();
     const float left = std::clamp(at.x, -canvas.width * 0.5F, canvas.width * 0.5F - Width);
     const float bottom = std::clamp(at.y - height, -canvas.height * 0.5F, canvas.height * 0.5F - height);
     plate_->SetBounds({left, bottom, Width, height});
     float top = Padding;
-    for (const auto item : items_)
+    for (const auto &item : items)
     {
-        if (item == SongMenuItem::OpenFolder && rule)
+        if (ruled(item))
         {
             auto &line = CreateSprite(*plate_, {12, height - top - RuleGap * 0.5F - 0.5F, Width - 24, 1}, {}, "SongMenu.Rule");
             ApplyFlatStyle(line, {1, 1, 1, .2F});
             top += RuleGap;
         }
-        auto &row = CreateButton(*plate_, {0, height - top - RowHeight, Width, RowHeight}, L"", RowName(item));
+        auto &row = CreateButton(*plate_, {0, height - top - RowHeight, Width, RowHeight}, L"",
+                                 std::string(item.textKey));
         ApplySpriteStyle(row, theme::BrandDeep, theme::Brand);
         auto &text = RequireComponent<TextVisualComponent>(row);
         text.SetFontSize(13);
         text.SetTextColor(PureWhite);
         text.SetHorizontalAlignment(TextAlignment::Leading);
         text.SetContentBounds({14, 0, Width - 28, RowHeight});
-        rows_.emplace_back(&row, item);
+        rows_.emplace_back(&row, item.textKey);
         top += RowHeight;
     }
     RefreshTexts();
@@ -108,7 +88,7 @@ bool SongContextMenu::Contains(const NodeId node) const noexcept
     return std::ranges::any_of(rows_, [node](const auto &row) { return row.first->Id() == node; });
 }
 
-std::optional<SongMenuItem> SongContextMenu::ProcessAction(const Action &action)
+std::optional<std::size_t> SongContextMenu::ProcessAction(const Action &action)
 {
     if (!IsOpen() || action.Type() != ActionType::Clicked)
         return std::nullopt;
@@ -116,15 +96,15 @@ std::optional<SongMenuItem> SongContextMenu::ProcessAction(const Action &action)
     if (row == rows_.end())
         return std::nullopt;
     Close();
-    return row->second;
+    return static_cast<std::size_t>(row - rows_.begin());
 }
 
 void SongContextMenu::RefreshTexts()
 {
-    for (const auto &[row, item] : rows_)
+    for (const auto &[row, textKey] : rows_)
     {
         auto &text = RequireComponent<TextVisualComponent>(*row);
-        text.SetText(std::wstring(texts_->Get(TextKey(item))));
+        text.SetText(std::wstring(texts_->Get(textKey)));
         texts_->ApplyFont(text);
     }
 }

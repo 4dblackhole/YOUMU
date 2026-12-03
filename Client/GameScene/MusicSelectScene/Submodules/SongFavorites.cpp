@@ -424,15 +424,14 @@ void SongFavorites::MoveLegacyFile()
         throw std::runtime_error("The collections were moved, but favorites.json could not be renamed.");
 }
 
-bool SongFavorites::Load(std::string &error)
+std::optional<std::string> SongFavorites::Load()
 {
-    error.clear();
+    ++revision_;
+    blocked_.reset();
     if (directory_.empty())
     {
-        loadWarning_.clear();
-        blocked_ = false;
-        ++revision_;
-        return true;
+        loadWarning_.reset();
+        return std::nullopt;
     }
     try
     {
@@ -440,16 +439,14 @@ bool SongFavorites::Load(std::string &error)
         values_ = std::move(scan.values);
         files_ = std::move(scan.files);
         unreadable_ = std::move(scan.unreadable);
-        blocked_ = false;
-        loadWarning_ = scan.skipped.empty() ? std::string{}
-                                            : "Skipped unreadable collection files: " + Utf8Text(scan.skipped);
+        loadWarning_.reset();
+        if (!scan.skipped.empty())
+            loadWarning_ = "Skipped unreadable collection files: " + Utf8Text(scan.skipped);
     }
     catch (const std::exception &exception)
     {
-        error = loadWarning_ = exception.what();
-        blocked_ = true;
-        ++revision_;
-        return false;
+        blocked_ = exception.what();
+        return blocked_;
     }
     if (!legacyFile_.empty() && std::filesystem::exists(legacyFile_))
     {
@@ -460,23 +457,18 @@ bool SongFavorites::Load(std::string &error)
         catch (const std::exception &exception)
         {
             // favorites.json stays where it is and is tried again next time.
-            loadWarning_ += (loadWarning_.empty() ? "" : " ") + std::string("favorites.json was not moved: ") + exception.what();
+            const auto problem = std::string("favorites.json was not moved: ") + exception.what();
+            loadWarning_ = loadWarning_ ? *loadWarning_ + " " + problem : problem;
         }
     }
-    ++revision_;
-    error = loadWarning_;
-    return loadWarning_.empty();
+    return loadWarning_;
 }
 
-bool SongFavorites::Save(SongFavoritesValues candidate, std::string &error)
+std::optional<std::string> SongFavorites::Save(SongFavoritesValues candidate)
 {
-    error.clear();
     // Collections that did not load are never overwritten; the load warning says why.
     if (blocked_)
-    {
-        error = loadWarning_;
-        return false;
-    }
+        return blocked_;
     try
     {
         ValidateSongFavorites(candidate);
@@ -487,17 +479,14 @@ bool SongFavorites::Save(SongFavoritesValues candidate, std::string &error)
         }
         else WriteChanges(candidate);
         ++revision_;
-        return true;
+        return std::nullopt;
     }
     catch (const std::exception &exception)
     {
-        error = exception.what();
-        if (!directory_.empty() && !blocked_)
-        {
-            // Some files may already be written: show what is on disk now.
-            std::string ignored;
-            static_cast<void>(Load(ignored));
-        }
-        return false;
+        std::string problem = exception.what();
+        // Some files may already be written: show what is on disk now.
+        if (!directory_.empty())
+            static_cast<void>(Load());
+        return problem;
     }
 }

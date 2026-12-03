@@ -258,8 +258,46 @@ struct EditorOsuImport::Session
 namespace
 {
     using Difficulty = OsuImportDifficulty;
-    // Converts one .osu into its own subfolder of the session and checks the result. The
-    // converter writes three files there and nothing into the osu! folder.
+    // Why a converter run gave no output, or nothing when it did.
+    std::optional<std::string> RunProblem(const RunEnd &end, const fs::path &work)
+    {
+        if (end.kind == RunEnd::Kind::Cancelled)
+            return "Cancelled.";
+        if (end.kind == RunEnd::Kind::TimedOut)
+            return "The converter did not finish within 10 minutes and was stopped.";
+        if (end.code == 0)
+            return std::nullopt;
+        auto problem = ReadCapture(work / L"stderr");
+        if (problem.empty())
+            problem = "Converter failed (exit " + std::to_string(end.code) + ").";
+        return problem;
+    }
+    // Runs the converter on one .osu in its own subfolder of the session and checks what it wrote. The converter
+    // writes three files there and nothing into the osu! folder.
+    std::variant<ConvertedOsuChart, std::string> Convert(EditorOsuImport::Session &session, const fs::path &exe,
+                                                         const fs::path &map, const fs::path &work)
+    {
+        const auto output = work / L"files";
+        fs::create_directories(output);
+        const auto command =
+            Quote(exe.native()) + L" --input " + Quote(map.native()) + L" --output-dir " + Quote(output.native());
+        if (auto problem = RunProblem(Run(exe, command, work, session.cancel.get_token()), work))
+            return std::move(*problem);
+        auto validated = ValidateConvertedOsuResult(ReadCapture(work / L"stdout"), output);
+        if (auto *const chart = std::get_if<ConvertedOsuChart>(&validated))
+            chart->sourceFolder = map.parent_path();
+        return validated;
+    }
+    // What the list shows of a converted chart: whether Songs can take it.
+    decltype(Difficulty::state) PlacementState(const fs::path &songsRoot, const ConvertedOsuChart &chart)
+    {
+        const auto plan = PlanOsuPlacement(songsRoot, chart);
+        if (const auto *problem = std::get_if<std::string>(&plan))
+            return Difficulty::Failed{*problem};
+        if (std::get<OsuPlacement>(plan).chartExists)
+            return Difficulty::AlreadyImported{};
+        return Difficulty::Ready{};
+    }
     Difficulty ConvertDifficulty(EditorOsuImport::Session &session, const fs::path &exe, const fs::path &map)
     {
         Difficulty row;
@@ -269,53 +307,22 @@ namespace
         session.labels.push_back(Utf8(map.filename()));
         try
         {
-            const auto work = session.stage.path / std::to_wstring(index);
-            const auto output = work / L"files";
-            fs::create_directories(output);
-            const auto command = Quote(exe.native()) + L" --input " + Quote(map.native()) + L" --output-dir " +
-                                 Quote(output.native());
-            const auto end = Run(exe, command, work, session.cancel.get_token());
-            if (end.kind == RunEnd::Kind::Cancelled)
+            auto converted = Convert(session, exe, map, session.stage.path / std::to_wstring(index));
+            if (auto *problem = std::get_if<std::string>(&converted))
             {
-                row.problem = "Cancelled.";
+                row.state = Difficulty::Failed{std::move(*problem)};
                 return row;
             }
-            if (end.kind == RunEnd::Kind::TimedOut)
-            {
-                row.problem = "The converter did not finish within 10 minutes and was stopped.";
-                return row;
-            }
-            const auto code = end.code;
-            if (code != 0)
-            {
-                row.problem = ReadCapture(work / L"stderr");
-                if (row.problem.empty())
-                    row.problem = "Converter failed (exit " + std::to_string(code) + ").";
-                return row;
-            }
-            auto validated = ValidateConvertedOsuResult(ReadCapture(work / L"stdout"), output);
-            if (auto *problem = std::get_if<std::string>(&validated))
-            {
-                row.problem = std::move(*problem);
-                return row;
-            }
-            auto chart = std::get<ConvertedOsuChart>(std::move(validated));
-            chart.sourceFolder = map.parent_path();
+            auto chart = std::get<ConvertedOsuChart>(std::move(converted));
             row.name = chart.pattern.name;
             row.maker = chart.pattern.makers.empty() ? std::string{} : chart.pattern.makers.front();
-            const auto plan = PlanOsuPlacement(session.songsRoot, chart);
-            if (const auto *problem = std::get_if<std::string>(&plan))
-                row.problem = *problem;
-            else if (std::get<OsuPlacement>(plan).chartExists)
-                row.state = Difficulty::State::AlreadyImported;
-            else
-                row.state = Difficulty::State::Ready;
+            row.state = PlacementState(session.songsRoot, chart);
             session.labels.back() = row.name;
             session.charts.back() = std::move(chart);
         }
         catch (const std::exception &error)
         {
-            row.problem = error.what();
+            row.state = Difficulty::Failed{error.what()};
         }
         return row;
     }
@@ -328,35 +335,36 @@ namespace
             if (maps.empty())
             {
                 work.Failed();
-                return {false, "The folder holds no .osu file: " + Utf8(folder), {}};
+                return "The folder holds no .osu file: " + Utf8(folder);
             }
-            OsuImportScan scan{true, {}, {}};
+            std::vector<Difficulty> difficulties;
             // Cancel is checked before every file and ends the converter that is running.
             for (const auto &map : maps)
             {
-                session.Report(scan.difficulties.size(), maps.size(), map.filename().native());
+                session.Report(difficulties.size(), maps.size(), map.filename().native());
                 if (session.cancel.stop_requested())
                     break;
-                scan.difficulties.push_back(ConvertDifficulty(session, exe, map));
+                difficulties.push_back(ConvertDifficulty(session, exe, map));
             }
             if (session.cancel.stop_requested())
             {
                 work.Cancelled();
-                return {false, {}, {}, true};
+                return OsuScanCancelled{};
             }
             session.Report(maps.size(), maps.size(), {});
-            return scan;
+            return difficulties;
         }
         catch (const std::exception &error)
         {
             work.Failed();
-            return {false, error.what(), {}};
+            return std::string(error.what());
         }
     }
     EditorOsuImportResult Place(EditorOsuImport::Session &session, const std::vector<std::size_t> &chosen)
     {
         PhantomCore::BackgroundWork work("place converted charts");
-        EditorOsuImportResult result{.success = true};
+        EditorOsuImportResult result;
+        bool cancelled = false;
         // Cancel is checked between difficulties, so a song folder is never left half copied.
         for (std::size_t done = 0; done < chosen.size(); ++done)
         {
@@ -366,12 +374,11 @@ namespace
             session.Report(done, chosen.size(), wideLabel);
             if (session.cancel.stop_requested())
             {
-                result.cancelled = true;
+                cancelled = true;
                 break;
             }
             const auto fail = [&](const std::string_view problem) {
-                result.success = false;
-                result.message += label + ": " + std::string(problem) + "\n";
+                result.failures += label + ": " + std::string(problem) + "\n";
             };
             // A refusal comes back as the result; a file system or write failure is thrown.
             try
@@ -392,9 +399,9 @@ namespace
                 fail(error.what());
             }
         }
-        if (result.cancelled)
+        if (cancelled)
             work.Cancelled();
-        else if (!result.success)
+        else if (!result.failures.empty())
             work.Failed();
         return result;
     }
@@ -466,7 +473,7 @@ std::optional<OsuImportScan> EditorOsuImport::PollScan()
     }
     catch (const std::exception &error)
     {
-        return OsuImportScan{false, error.what(), {}};
+        return OsuImportScan{std::string(error.what())};
     }
 }
 void EditorOsuImport::StartPlacement(std::vector<std::size_t> chosen)
@@ -488,7 +495,7 @@ std::optional<EditorOsuImportResult> EditorOsuImport::PollPlacement()
     }
     catch (const std::exception &error)
     {
-        result = {false, false, error.what()};
+        result = {.failures = error.what()};
     }
     session_.reset(); // The converter outputs are no longer needed.
     return result;

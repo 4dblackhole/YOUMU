@@ -122,7 +122,7 @@ void SongFavoritesPanel::Open(const SongFavorites &favorites, std::optional<std:
     label_ = std::move(label);
     patternName_ = std::move(name);
     notice_.clear();
-    error_ = favorites.LoadWarning();
+    error_ = favorites.LoadWarning().value_or(std::string{});
     selected_ = draft_.folders.empty() ? 0 : draft_.folders.front().id;
     first_ = 0;
     applied_.reset();

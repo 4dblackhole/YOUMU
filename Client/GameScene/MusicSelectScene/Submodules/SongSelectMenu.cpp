@@ -31,7 +31,7 @@ bool MusicSelectView::ProcessSongMenu(const InputState &input)
     {
         if (const auto item = songMenu_.ProcessAction(action))
         {
-            RunSongMenuItem(*item);
+            (this->*songMenuEntries_[*item].run)();
             inputRouter_.Reset(*canvas_);
             return true;
         }
@@ -58,46 +58,38 @@ void MusicSelectView::OpenSongMenu(const SongListView::ContextTarget &target)
         SelectPattern(*target.pattern);
     RefreshSearchPresentation();
     const bool onDifficulty = target.pattern.has_value();
-    std::vector<SongMenuItem> items{SongMenuItem::NewDifficulty};
-    // The editor's song select opens a difficulty with a click already.
-    if (onDifficulty && purpose_ == SongSelectPurpose::Gameplay)
-        items.push_back(SongMenuItem::Edit);
+    songMenuEntries_ = {{{"SongMenu.newDifficulty"}, &MusicSelectView::AskForNewDifficulty}};
+    if (onDifficulty && features_.editItem)
+        songMenuEntries_.push_back({{"SongMenu.edit"}, &MusicSelectView::AskToEdit});
     if (onDifficulty)
-        items.push_back(SongMenuItem::DeleteDifficulty);
-    items.push_back(SongMenuItem::DeleteSong);
-    items.push_back(SongMenuItem::OpenFolder);
+        songMenuEntries_.push_back({{"SongMenu.deleteDifficulty"}, &MusicSelectView::AskToDeleteDifficulty});
+    songMenuEntries_.push_back({{"SongMenu.deleteSong"}, &MusicSelectView::AskToDeleteSong});
+    songMenuEntries_.push_back({{"SongMenu.openFolder", true}, &MusicSelectView::AskToOpenFolder});
     if (selection_.SelectedPattern() != nullptr)
-        items.push_back(SongMenuItem::Collections);
-    songMenu_.Open(canvasPointer_.value_or(Point{}), std::move(items));
+        songMenuEntries_.push_back({{"SongMenu.collections"}, &MusicSelectView::OpenFavoritesPanel});
+    std::vector<SongContextMenu::Item> items;
+    for (const auto &entry : songMenuEntries_)
+        items.push_back(entry.item);
+    songMenu_.Open(canvasPointer_.value_or(Point{}), items);
 }
 
-void MusicSelectView::RunSongMenuItem(const SongMenuItem item)
+void MusicSelectView::AskToOpenFolder()
 {
-    const auto *song = selection_.FocusedSong();
-    if (song == nullptr)
-        return;
-    switch (item)
-    {
-    case SongMenuItem::NewDifficulty:
-        command_ = SongSelectCommand::CreateDifficulty;
-        return;
-    case SongMenuItem::Edit:
-        command_ = SongSelectCommand::EditPattern;
-        return;
-    case SongMenuItem::Collections:
-        OpenFavoritesPanel();
-        return;
-    case SongMenuItem::OpenFolder:
-        folderToOpen_ = SongLayout::SongFolderOfMusic(song->metadataPath).value_or(std::filesystem::path{});
-        command_ = SongSelectCommand::OpenFolder;
-        return;
-    case SongMenuItem::DeleteDifficulty:
+    if (const auto *const song = selection_.FocusedSong())
+        command_ = SongSelectCommand::OpenFolder{
+            SongLayout::SongFolderOfMusic(song->metadataPath).value_or(std::filesystem::path{})};
+}
+
+void MusicSelectView::AskToDeleteDifficulty()
+{
+    if (const auto *const song = selection_.FocusedSong())
         AskToDelete(*song, selection_.PatternIndex());
-        return;
-    case SongMenuItem::DeleteSong:
+}
+
+void MusicSelectView::AskToDeleteSong()
+{
+    if (const auto *const song = selection_.FocusedSong())
         AskToDelete(*song, std::nullopt);
-        return;
-    }
 }
 
 void MusicSelectView::AskToDelete(const SongCatalogEntry &song, const std::optional<std::size_t> pattern)
@@ -121,8 +113,6 @@ void MusicSelectView::AnswerDeletion(const std::optional<std::size_t> chosen)
     auto approved = deletionPrompt_.Answer(chosen);
     if (approved.record)
         records_.DeleteRecord(*approved.record);
-    if (!approved.files)
-        return;
-    approvedDeletion_ = std::move(approved.files);
-    command_ = SongSelectCommand::DeleteFiles;
+    if (approved.files)
+        command_ = SongSelectCommand::DeleteFiles{std::move(*approved.files)};
 }

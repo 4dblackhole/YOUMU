@@ -5,7 +5,7 @@
 std::optional<AlertContent> OsuImportAlert(const EditorOsuImportResult &result, const TextCatalog &texts)
 {
     // A Cancel alone is no failure.
-    const bool failed = !result.success && !result.message.empty();
+    const bool failed = !result.failures.empty();
     const bool differs = !result.differences.empty();
     if (!failed && !differs)
         return std::nullopt;
@@ -21,7 +21,7 @@ std::optional<AlertContent> OsuImportAlert(const EditorOsuImportResult &result, 
         alert.message += texts.Get("MusicSelect.importDiffersMessage");
     }
     // One line for each difficulty: first those that failed, then those that may differ.
-    alert.detail = song_select::DecodeDisplayText((failed ? result.message : std::string{}) + result.differences);
+    alert.detail = song_select::DecodeDisplayText(result.failures + result.differences);
     alert.buttons = {{std::wstring(texts.Get("Alert.ok")), true}};
     return alert;
 }

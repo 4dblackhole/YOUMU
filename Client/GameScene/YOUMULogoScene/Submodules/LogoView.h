@@ -12,12 +12,21 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <variant>
 
-// One frame's intents: a chosen menu item and/or a music player request.
+// What a chosen menu item asks the title Scene to do. Preferences opens in the view itself.
+struct LogoMenuCommand final
+{
+    struct StartGame {};
+    struct OpenEditor {};
+    struct Quit {};
+    using Any = std::variant<StartGame, OpenEditor, Quit>;
+};
+// One frame's intents: a chosen menu item and/or a music player command.
 struct LogoCommand
 {
-    std::optional<std::size_t> menu;
-    std::optional<TitlePlayerRequest> player;
+    std::optional<LogoMenuCommand::Any> menu;
+    std::optional<TitlePlayerCommand::Any> player;
 };
 
 // Presents the YOUMU title screen: a sky with drifting feathers, the music player and the main menu.
