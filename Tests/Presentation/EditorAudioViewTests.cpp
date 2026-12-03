@@ -472,7 +472,7 @@ int main(int argc, char** argv)
               "Without music the timeline runs from the first note to the measure after the last note's.");
         TestEditorWithoutMusic(skin);
 
-        // The tracked built-in song shares the development Songs folder with local songs.
+        // The test song (not in Git) shares the development Songs folder with other local songs.
         const auto repo = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
         const auto songsRoot = repo / "Client/Assets/Songs";
         constexpr std::u8string_view BuiltInSong = u8"Takahashi yoko - Angel Dream Handshaking";

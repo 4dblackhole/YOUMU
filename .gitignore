@@ -15,11 +15,10 @@ ThirdParty/
 *.lib
 
 # Development Songs and skins are user-added local content.
-# The one built-in song is tracked in place; every other song folder stays local.
+# Only the Songs folder itself is tracked, never what is in it (user decision 12-03). The test song is copied from the
+# main checkout (Scripts/Verify/EnsureTestSong.ps1).
 Client/Assets/Songs/*
-!Client/Assets/Songs/Takahashi yoko - Angel Dream Handshaking/
-# Its audio is not distributed (user decision 12-03); tests make a tone (Scripts/Verify/EnsureBundledSong.ps1).
-Client/Assets/Songs/Takahashi yoko - Angel Dream Handshaking/Music/*.mp3
+!Client/Assets/Songs/.gitkeep
 Client/Assets/Skins/
 Client/Assets/Languages/
 # A build copy of the converter (the asset root's Submodules folder).

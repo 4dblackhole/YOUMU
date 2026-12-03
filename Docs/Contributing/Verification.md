@@ -10,7 +10,7 @@
 ## 환경과 필수 검사
 
 Visual Studio 2022/v143(C++ 데스크톱), Windows SDK, FMOD SDK, `../OsuTaikoConverter` checkout,
-ripgrep(`rg`), Python 3이 필요합니다. 내장 곡의 음원은 저장소에 없으며, 없으면 `Test.ps1`이 시험용 음을 만듭니다(`EnsureBundledSong.ps1`). `Scripts/CheckArchitecture.ps1`은 `rg`로 프로젝트·소스 목록을 만듭니다.
+ripgrep(`rg`), Python 3이 필요합니다. 시험 곡(AngelDream Handshaking)은 Git에 없으며, 워크트리에 없으면 `Test.ps1`이 주 체크아웃에서 복사합니다(`EnsureTestSong.ps1`). `Scripts/CheckArchitecture.ps1`은 `rg`로 프로젝트·소스 목록을 만듭니다.
 `FmodRoot`는 `FMOD_ROOT` 또는 `Directory.Build.props`의 기본 설치 경로를 사용합니다.
 Presentation 실행기에는 `-FmodRoot`를 전달하거나 `FMOD_ROOT`를 설정합니다.
 
@@ -299,7 +299,7 @@ Release 빌드의 띠에는 FPS와 UPS만 있습니다.
 ## 도메인 CI와 검증 한계
 
 `.github/workflows/domain-tests.yml`은 Windows Debug/Release에서
-`Tests/Rhythm/YOUMU.Rhythm.Tests.vcxproj`와 기본곡 카탈로그를 검사합니다.
+`Tests/Rhythm/YOUMU.Rhythm.Tests.vcxproj`의 로직 테스트를 돌립니다. 곡은 Git에 없으므로 곡 목록·판정 회귀·YME·전체 노트 재생(`--catalog-root`)은 개발 PC의 `Test.ps1`만 돌립니다.
 도메인 빌드 작업에는 엔진 checkout/FMOD SDK가 필요하지 않으며 다음 명령으로 같은 경계를 빌드할 수 있습니다.
 
 ```powershell
