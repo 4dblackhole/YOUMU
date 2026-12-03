@@ -1,10 +1,49 @@
 #include "MusicSelectView.h"
+#include "Catalog/SongLayout.h"
+#include "Mode/PlayGameModeFactory.h"
 #include "SongSelectLayout.h"
 #include "SongSelectionText.h"
+#include "Texts/GameScene/MusicSelectScene/MusicSelectTexts.h"
 
 using namespace PhantomCore;
 
 using namespace song_select;
+
+namespace
+{
+    [[nodiscard]] std::wstring LaunchErrorText(
+        const SongSelectionState &selection,
+        const MusicSelectTextSet &text)
+    {
+        using Kind = SongSelectionState::LaunchErrorKind;
+        if (!selection.Error())
+        {
+            return {};
+        }
+
+        const auto &error = *selection.Error();
+        const std::wstring_view prefix = error.kind == Kind::Catalog           ? text.catalogErrorPrefix
+                                         : error.kind == Kind::UnsupportedMode ? text.unsupportedModePrefix
+                                                                               : text.patternErrorPrefix;
+        const std::wstring detail =
+            error.detail.empty() ? std::wstring(text.unknownChartError) : DecodeDisplayText(error.detail);
+        return std::wstring(prefix) + detail;
+    }
+} // namespace
+
+MusicSelectView::Parts::Parts(Visual2DCanvas &canvas, const SongSelectUi &ui, SongBackgroundPreview &artwork,
+                              IWindowControl *window, const SongSelectionState &selection,
+                              const SongSelectPurpose purpose)
+    : board(canvas,
+            purpose == SongSelectPurpose::Editor ? "YOUMU.EditorSongSelect.Board" : "YOUMU.SongSelect.Board", ui,
+            artwork),
+      information(board.Node(), ui, artwork),
+      browser(board.Node(), ui, window, selection.Sort(), selection.SearchText()),
+      footer(board.Node(), ui, purpose == SongSelectPurpose::Gameplay)
+{
+    if (purpose == SongSelectPurpose::Editor)
+        importButton.emplace(board.Node(), ui);
+}
 
 void MusicSelectView::Initialize(const EngineServices &services)
 {
@@ -19,43 +58,24 @@ void MusicSelectView::Initialize(const EngineServices &services)
         throw std::runtime_error("Failed to create the Lobby screen Canvas.");
     }
 
-    board_ = &canvas_->CreateNode(Anchor::Center,
-                                  IsEditorSongSelect() ? "YOUMU.EditorSongSelect.Board"
-                                                       : "YOUMU.SongSelect.Board");
-    board_->SetPivot({0.5F, 0.5F});
-    board_->SetSize(layout::CanvasSize);
-    board_->SetPosition({0.0F, 0.0F});
-
-    background_ = &CreatePanel(*board_, {0.0F, 0.0F, layout::CanvasSize.width, layout::CanvasSize.height}, "Background");
-    ApplyFlatStyle(*background_, CanvasBlue);
-    SetCornerRadius(*background_, 0.0F);
-    BindSkinImage(*background_, screenVisuals_, skin_, "MusicSelect", "Background");
-    artwork_.CreateBackground(*board_);
-    CreateSheet();
-    CreateLetterbox();
+    parts_.emplace(*canvas_, SongSelectUi{screenVisuals_, skin_, fonts_, texts_, tooltip_}, artwork_,
+                   services.windowControl, selection_, purpose_);
+    auto &browser = parts_->browser;
+    songList_.Attach(*canvas_, inputRouter_, browser.Viewport());
+    songList_.SetTooltip(tooltip_);
     if (!IsEditorSongSelect())
-    {
-        CreateRecordPanel();
-    }
-    CreateSongInformationPanel();
-    CreateSongBrowser();
-    favoriteTabs_.Initialize(*browserPanel_, screenVisuals_, texts_);
-    CreateFooter();
-    CreateImportButton();
+        records_.InitializeContent(parts_->board.Node());
+    records_.SetTooltip(tooltip_);
+    favoriteTabs_.Initialize(browser.Node(), screenVisuals_, texts_);
     options_.Initialize(*canvas_, services.audio, services.windowControl);
-    if (services.windowControl)
-    {
-        searchInput_ = services.windowControl->CreateTextInput();
-        if (!searchInput_) throw std::runtime_error("Failed to create song search input.");
-        searchInput_->SetText(selection_.SearchText());
-    }
     filterPanel_.Initialize(*canvas_, texts_, skin_, services.windowControl, &screenVisuals_);
     if (!IsEditorSongSelect())
         playOptionsPanel_.Initialize(*canvas_, texts_, skin_, services.windowControl, &screenVisuals_);
     favoritesPanel_.Initialize(*canvas_, texts_);
     if (IsEditorSongSelect())
         osuImportPanel_.Initialize(*canvas_, texts_);
-    if (recordPanel_) records_.InitializeFilter(*canvas_, services.windowControl);
+    if (!IsEditorSongSelect())
+        records_.InitializeFilter(*canvas_, services.windowControl);
     tooltip_.Initialize(*canvas_);
     songMenu_.Initialize(*canvas_, texts_);
     alert_.Initialize(*canvas_, &screenVisuals_);
@@ -95,7 +115,7 @@ SongSelectCommand MusicSelectView::Update(const InputState &input,
     {
         ApplyTexts();
         songList_.Rebuild();
-        UpdateSearchInputLayout();
+        parts_->browser.Search().LayoutInput(*canvas_, height_);
     }
     UpdateRecords();
     options_.Update(deltaSeconds);
@@ -106,7 +126,7 @@ SongSelectCommand MusicSelectView::Update(const InputState &input,
         options_.Toggle();
     // F1 opens Play options straight away (game song select only). The opening frame ends here so the
     // panel does not also read this F1 as its close key.
-    const bool playOptionsShortcut = playOptionsButtonId_ != 0 && input.WasKeyPressed(VK_F1);
+    const bool playOptionsShortcut = parts_->footer.HasPlayOptions() && input.WasKeyPressed(VK_F1);
     if (playOptionsShortcut && !IsSelectionModalVisible() && !options_.IsVisible())
     {
         OpenPlayOptions();
@@ -173,52 +193,15 @@ void MusicSelectView::Shutdown() noexcept
     favoritesPanel_.Shutdown();
     osuImportPanel_.Shutdown();
     favoriteTabs_.Shutdown();
-    searchInput_.reset();
-    searchFocused_ = false;
     if (canvas_ != nullptr)
     {
         inputRouter_.Reset(*canvas_);
     }
     options_.Shutdown();
-    importButton_ = importLabel_ = importHelp_ = nullptr;
     canvasPointer_.reset();
     songList_.Shutdown();
-    goErrorLabel_ = nullptr;
-    goError_ = nullptr;
-    goLabel_ = nullptr;
-    goButton_ = nullptr;
-    backLabel_ = nullptr;
-    backButton_ = nullptr;
-    optionButton_ = nullptr;
-    playOptionsButton_ = nullptr;
-    playOptionsButtonId_ = 0;
-    modeSelector_ = nullptr;
-    modeSelectorId_ = 0;
-    statCaptions_ = {};
-    statValues_ = {};
-    creatorIcon_ = nullptr;
-    levelBadge_ = nullptr;
-    difficultyBlock_ = nullptr;
-    selectedCreatorLabel_ = nullptr;
-    selectedPatternLabel_ = nullptr;
-    selectedArtistLabel_ = nullptr;
-    selectedSongLabel_ = nullptr;
-    sortSelector_ = nullptr;
-    filterButton_ = nullptr;
-    searchCountLabel_ = nullptr;
-    searchField_ = nullptr;
-    browserPanel_ = nullptr;
     artwork_.Reset();
-    informationPanel_ = nullptr;
-    recordPanel_ = nullptr;
-    letterbox_ = {};
-    footerBar_ = nullptr;
-    columnRule_ = nullptr;
-    sheetExtension_ = nullptr;
-    sheet_ = nullptr;
-    sheetEdge_ = nullptr;
-    background_ = nullptr;
-    board_ = nullptr;
+    parts_.reset();
     canvas_ = nullptr;
     canvasHandle_.Reset();
 }
@@ -227,10 +210,14 @@ void MusicSelectView::ShowAlert(AlertContent content)
 {
     if (canvas_ == nullptr)
         throw std::logic_error("Song select must be initialized before it shows an alert.");
-    // Native text boxes would float above the alert, so their panels close without applying. A delete
-    // waiting for its answer is dropped: only the confirmation that asked about it may approve it.
-    pendingDeletion_.reset();
-    pendingRecordDeletion_.reset();
+    // A delete waiting for its answer is dropped: only the confirmation that asked about it may approve it.
+    deletionPrompt_.Drop();
+    OpenAlert(std::move(content));
+}
+
+void MusicSelectView::OpenAlert(AlertContent content)
+{
+    // Native text boxes would float above the alert, so their panels close without applying.
     songMenu_.Close();
     filterPanel_.Close();
     favoritesPanel_.Close();
@@ -261,7 +248,8 @@ void MusicSelectView::RefreshCatalogPresentation()
     favoriteTabs_.Refresh(selection_.Favorites(), selection_.FavoriteFolder());
     RefreshSelection();
     RefreshSearchPresentation();
-    RefreshFilterButton();
+    if (parts_)
+        parts_->browser.ShowFilterActive(selection_.Filter().IsActive());
 }
 
 bool MusicSelectView::ProcessFilterPanel(const InputState &input)
@@ -293,21 +281,6 @@ bool MusicSelectView::ProcessPlayOptionsPanel(const InputState &input)
     return true; // Closing input and queued background actions never reach song selection.
 }
 
-void MusicSelectView::RefreshFilterButton()
-{
-    if (!filterButton_) return;
-    // An active filter fills the button with cobalt so it reads as "on".
-    const bool active = selection_.Filter().IsActive();
-    VisualStyle style{};
-    style.normal = active ? ui_colors::theme::Brand : Color{1.0F, 1.0F, 1.0F, 0.72F};
-    style.hovered = active ? ui_colors::theme::BrandDeep : PureWhite;
-    style.pressed = ui_colors::theme::BrandDeep;
-    style.disabled = style.normal;
-    RequireComponent<SpriteVisualComponent>(*filterButton_).SetStyle(style);
-    RequireComponent<TextVisualComponent>(*filterButton_)
-        .SetTextColor(active ? PureWhite : ui_colors::theme::BrandText);
-}
-
 bool MusicSelectView::IsEditorSongSelect() const noexcept
 {
     return purpose_ == SongSelectPurpose::Editor;
@@ -320,17 +293,147 @@ void MusicSelectView::RefreshSelection()
     songList_.EnsureFocusedVisible();
 }
 
-void MusicSelectView::CreateLetterbox()
+void MusicSelectView::RefreshSelectionPresentation()
 {
-    // Bands outside the scaled 16:9 arrangement. They sit above the board and below every popup.
-    auto &frame = canvas_->CreateNode(Anchor::Center, "SongSelect.Letterbox");
-    frame.SetZIndex(5);
-    for (auto &band : letterbox_)
-    {
-        band = &CreatePanel(frame, {}, "SongSelect.LetterboxBand");
-        auto &visual = RequireComponent<SpriteVisualComponent>(*band);
-        visual.SetTint(ui_colors::theme::Letterbox);
-        visual.SetCornerRadius(0.0F);
-        band->SetVisible(false);
-    }
+    if (!parts_)
+        return;
+    selection_.ClampSelection();
+    const auto *const song = selection_.FocusedSong();
+    const auto *const pattern = song != nullptr ? selection_.SelectedPattern() : nullptr;
+    const auto viewport = parts_->board.Node().NodeSize();
+    if (pattern != nullptr)
+        artwork_.SetImage(SongLayout::BackgroundPathOfPattern(pattern->patternPath, pattern->pattern.backgroundFile)
+                              .value_or(std::filesystem::path{}),
+                          viewport, pattern->pattern.backgroundOffsetX, pattern->pattern.backgroundOffsetY);
+    else
+        artwork_.SetImage({}, viewport);
+    parts_->information.Show(song, pattern, selection_.Notation());
+    parts_->footer.ShowError(LaunchErrorText(selection_, MusicSelect(texts_)));
+    parts_->footer.SetGoEnabled(pattern != nullptr);
+}
+
+void MusicSelectView::RefreshPlayOptionsBadge()
+{
+    if (parts_)
+        parts_->footer.ShowChangedOptions(
+            ChangedPlayOptionCount(selection_.CurrentPlayOptions(), ModeOptionDefinitions(selection_.Mode())));
+}
+
+void MusicSelectView::RefreshSearchPresentation()
+{
+    if (parts_)
+        parts_->browser.Search().Show(selection_.SearchText(), selection_.VisibleSongs().size());
+}
+
+void MusicSelectView::ApplyTexts()
+{
+    parts_->footer.RefreshTexts();
+    parts_->information.RefreshTexts();
+    parts_->browser.RefreshTexts();
+    if (parts_->importButton)
+        parts_->importButton->RefreshTexts();
+    const auto hint = [this](const Visual2DNode *node, const char *key) {
+        if (node != nullptr)
+            tooltip_.Set(*node, {std::wstring(texts_.Get(key))});
+    };
+    hint(records_.QueryButton(), "Tooltips.filterRecords");
+    hint(favoriteTabs_.ManageButton(), "Tooltips.favoriteFolders");
+    records_.RefreshTexts();
+    options_.RefreshTexts();
+    playOptionsPanel_.RefreshTexts();
+    filterPanel_.RefreshTexts();
+    records_.SetViewport(height_);
+    filterPanel_.SetViewport(width_, height_);
+    favoriteTabs_.Refresh(selection_.Favorites(), selection_.FavoriteFolder());
+    favoritesPanel_.RefreshTexts();
+    songMenu_.RefreshTexts();
+    osuImportPanel_.RefreshTexts();
+    RefreshPlayOptionsBadge();
+    RefreshSelectionPresentation();
+    RefreshSearchPresentation();
+    textRevision_ = texts_.Revision();
+}
+
+void MusicSelectView::UpdateResponsiveLayout()
+{
+    const Size canvasSize = canvas_->LogicalSize();
+    const SongSelectFrame frame = CalculateFrame(canvasSize.width);
+    const float height = layout::CanvasSize.height;
+    parts_->board.Layout(canvasSize, frame);
+    artwork_.LayoutBackground({frame.width, height});
+    records_.SetBounds(TopLeft(frame.record, height));
+    parts_->information.SetBounds(TopLeft(frame.detail, height));
+    parts_->browser.SetBounds(TopLeft(frame.list, height));
+    favoriteTabs_.SetBounds(TopLeft(layout::Tabs, parts_->browser.Node().NodeSize().height));
+    songList_.SetLayout();
+    parts_->footer.Layout(frame);
+    parts_->browser.Search().LayoutInput(*canvas_, height_);
+    filterPanel_.SetViewport(width_, height_);
+    playOptionsPanel_.SetViewport(height_);
+    records_.SetViewport(height_);
+    favoritesPanel_.SetViewport();
+    osuImportPanel_.SetViewport();
+}
+
+void MusicSelectView::OpenOsuImportPanel(std::wstring folder, std::vector<OsuImportDifficulty> difficulties)
+{
+    LeaveSearch();
+    osuImportPanel_.Open(std::move(folder), std::move(difficulties));
+    inputRouter_.Reset(*canvas_);
+    UpdateSearchInputVisibility();
+}
+
+void MusicSelectView::ShowOsuProgress(const std::wstring &folder, const OsuImportProgress &progress)
+{
+    const bool opening = !osuImportPanel_.ShowsProgress();
+    osuImportPanel_.ShowProgress(folder, progress);
+    if (!opening)
+        return;
+    LeaveSearch();
+    inputRouter_.Reset(*canvas_);
+    UpdateSearchInputVisibility();
+}
+
+bool MusicSelectView::ProcessOsuImportPanel(const InputState &input)
+{
+    if (!osuImportPanel_.IsVisible())
+        return false;
+    for (const auto &action : canvas_->TakeActions())
+        if (osuImportPanel_.ProcessAction(action))
+            inputRouter_.Reset(*canvas_);
+    osuImportPanel_.ProcessInput(input, canvasPointer_);
+    inputRouter_.InvalidateHitTest();
+    if (!osuImportPanel_.IsVisible())
+        inputRouter_.Reset(*canvas_);
+    return true;
+}
+
+void MusicSelectView::FocusSearch(const bool selectAll)
+{
+    parts_->browser.Search().Focus(selectAll);
+    RefreshSearchPresentation();
+}
+
+void MusicSelectView::LeaveSearch()
+{
+    parts_->browser.Search().Blur();
+    SynchronizeSearchText();
+    RefreshSearchPresentation();
+}
+
+void MusicSelectView::SynchronizeSearchText()
+{
+    auto text = parts_->browser.Search().TakeText();
+    if (!text || *text == selection_.SearchText())
+        return;
+    selection_.SetSearchText(std::move(*text));
+    ShowRebuiltSongs();
+}
+
+void MusicSelectView::UpdateSearchInputVisibility()
+{
+    if (!parts_)
+        return;
+    const bool covered = IsSelectionModalVisible() || options_.IsVisible() || alert_.IsOpen();
+    parts_->browser.Search().SetAvailable(visible_ && !covered);
 }

@@ -24,9 +24,11 @@ public:
                    const UiFonts& fonts, std::filesystem::path database)
         : texts_(texts), visuals_(visuals), skin_(skin), fonts_(fonts), database_(std::move(database)),
           filterPanel_(fonts) {}
-    void InitializeContent(PhantomCore::Visual2DNode& panel);
+    // Makes the record column on the board.
+    void InitializeContent(PhantomCore::Visual2DNode& board);
     void InitializeFilter(PhantomCore::Visual2DCanvas& canvas, PhantomCore::IWindowControl* window);
-    void Layout();
+    // bounds: the column in the board's coordinates; nothing without InitializeContent.
+    void SetBounds(PhantomCore::Rect bounds);
     void SetViewport(std::uint32_t height);
     void RefreshTexts();
     void Update(const SongCatalogPattern* selected);
@@ -55,6 +57,7 @@ public:
     void Shutdown() noexcept;
 
 private:
+    void Layout();
     // A filter that limits the records shows the query button inverted: cobalt fill, white icon.
     void RefreshQueryButton();
     // A page row with the judgement counts the worker read from its detail.

@@ -102,14 +102,14 @@ std::optional<bool> MusicSelectView::ProcessOptionsAction(const Action &action)
         songList_.Rebuild();
         return true;
     }
-    if (action.Type() == ActionType::Clicked && action.source == optionButtonId_)
+    if (parts_->footer.IsOptions(action))
     {
-        SetSearchFocus(false);
+        LeaveSearch();
         options_.Toggle();
         inputRouter_.Reset(*canvas_);
         return true;
     }
-    if (action.Type() == ActionType::Clicked && playOptionsButtonId_ != 0 && action.source == playOptionsButtonId_)
+    if (parts_->footer.IsPlayOptions(action))
     {
         OpenPlayOptions();
         return true;
@@ -130,30 +130,27 @@ std::optional<bool> MusicSelectView::ProcessBrowserAction(const Action &action)
         OpenFavoritesPanel();
         return true;
     }
-    if (importButton_ && action.Type() == ActionType::Clicked && action.source == importButton_->Id())
+    if (parts_->importButton && parts_->importButton->IsClick(action))
     {
-        SetSearchFocus(false);
+        LeaveSearch();
         command_ = SongSelectCommand::ConvertOsu;
         return true;
     }
-    if (filterButton_ && action.Type() == ActionType::Clicked && action.source == filterButton_->Id())
+    if (parts_->browser.IsFilterClick(action))
     {
-        SetSearchFocus(false);
+        LeaveSearch();
         filterPanel_.Open(selection_.Filter(), selection_.Catalog());
         return true;
     }
-    const auto selected = action.SelectedIndex();
-    if (selected && action.source == modeSelectorId_)
+    if (const auto mode = parts_->footer.ChosenMode(action))
     {
-        const auto modes = AvailableInputLayouts();
-        if (*selected < modes.size()) selection_.SetMode(modes[*selected].modeId);
+        selection_.SetMode(*mode);
         RefreshPlayOptionsBadge(); // The badge counts the selected mode's own options.
         return true;
     }
-    if (selected && action.source == sortSelectorId_)
+    if (const auto sort = parts_->browser.ChosenSort(action))
     {
-        selection_.SetSort(static_cast<SortMode>(
-            std::min<std::size_t>(*selected, static_cast<std::size_t>(SortMode::BaseBpm))));
+        selection_.SetSort(*sort);
         ShowRebuiltSongs();
         return false;
     }
@@ -173,19 +170,19 @@ std::optional<bool> MusicSelectView::ProcessFooterAction(const Action &action)
         command_ = SongSelectCommand::OpenRecord;
         return true;
     }
-    if (action.source == backButtonId_)
+    if (parts_->footer.IsBack(action))
     {
         command_ = SongSelectCommand::Back;
         return true;
     }
-    if (action.source == goButtonId_)
+    if (parts_->footer.IsGo(action))
     {
         command_ = SongSelectCommand::Launch;
         return true;
     }
-    if (action.source == searchFieldId_)
+    if (parts_->browser.Search().IsClick(action))
     {
-        SetSearchFocus(true);
+        FocusSearch(false);
         RefreshSearchPresentation();
         return false;
     }
@@ -198,21 +195,21 @@ std::optional<bool> MusicSelectView::ProcessListAction(const Action &action)
     switch (listAction.kind)
     {
     case SongListView::ActionKind::CreateDifficultyClicked:
-        SetSearchFocus(false);
+        LeaveSearch();
         SelectVisibleSong(listAction.index);
         RefreshSearchPresentation();
         // The plus starts a new difficulty for its song; osu! import is the left column's button.
         command_ = SongSelectCommand::CreateDifficulty;
         return true;
     case SongListView::ActionKind::SongClicked:
-        SetSearchFocus(false);
+        LeaveSearch();
         SelectVisibleSong(listAction.index);
         RefreshSearchPresentation();
         return false;
     case SongListView::ActionKind::PatternClicked:
     {
         // Clicking another difficulty selects it; clicking the selected one starts it.
-        SetSearchFocus(false);
+        LeaveSearch();
         const bool start = selection_.PatternIndex() == listAction.index;
         SelectPattern(listAction.index);
         RefreshSearchPresentation();
@@ -229,7 +226,7 @@ std::optional<bool> MusicSelectView::ProcessListAction(const Action &action)
 
 void MusicSelectView::OpenPlayOptions()
 {
-    SetSearchFocus(false);
+    LeaveSearch();
     // The panel shows the options of the mode the selector names besides the common ones.
     if (!options_.IsVisible())
         playOptionsPanel_.Open(selection_.CurrentPlayOptions(), ModeOptionDefinitions(selection_.Mode()));
@@ -245,7 +242,7 @@ bool MusicSelectView::ProcessKeyboard(const InputState &input)
     const bool controlDown = input.IsKeyDown(VK_LCONTROL) || input.IsKeyDown(VK_RCONTROL);
     if (controlDown && input.WasKeyPressed(static_cast<std::uint16_t>('F')))
     {
-        SetSearchFocus(true, true);
+        FocusSearch(true);
         return false;
     }
     // Consume all editing keys, including IME commit/cancel, before scene commands.
@@ -287,15 +284,11 @@ bool MusicSelectView::ProcessKeyboard(const InputState &input)
 
 bool MusicSelectView::ProcessSearchKeyboard(const InputState &input)
 {
-    if (!searchFocused_) return false;
-    if (searchInput_)
-    {
-        const bool submit = searchInput_->TakeSubmit();
-        const bool cancel = searchInput_->TakeCancel();
-        if (submit || cancel) SetSearchFocus(false);
-    }
-    else if (input.WasKeyPressed(VK_RETURN) || input.WasKeyPressed(VK_ESCAPE))
-        SetSearchFocus(false);
+    auto &search = parts_->browser.Search();
+    if (!search.HasFocus())
+        return false;
+    if (search.LeaveRequested(input))
+        LeaveSearch();
     return true;
 }
 

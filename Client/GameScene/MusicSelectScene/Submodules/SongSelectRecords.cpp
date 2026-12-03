@@ -5,7 +5,7 @@ using namespace PhantomCore;
 
 void MusicSelectView::OpenRecordFilter()
 {
-    SetSearchFocus(false);
+    LeaveSearch();
     records_.OpenFilter();
 }
 
