@@ -51,8 +51,9 @@ void GameplayPresenter::CreatePresentation()
             else
             {
                 backgroundImage_ = std::get<ImageHandle>(registered);
-                backgroundSize_ = screenVisuals_.GetImageSize(backgroundImage_);
-                if (backgroundSize_.width > 0 && backgroundSize_.height > 0)
+                const auto size = DrawableImageSize(screenVisuals_, backgroundImage_);
+                backgroundSize_ = size.value_or(Size{});
+                if (size)
                     RequireComponent<SpriteVisualComponent>(*background_).SetImage(backgroundImage_);
                 else
                 {

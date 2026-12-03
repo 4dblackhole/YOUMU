@@ -120,14 +120,14 @@ namespace
             RegisterAudio(services.audio, song->audioPath);
             const auto readyDeadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
             auto preparation = audio_.PrepareResources();
-            while (preparation == AudioPreparationState::Loading &&
+            while (preparation == AudioResourceState::Loading &&
                    std::chrono::steady_clock::now() < readyDeadline)
             {
                 services.audio.Update();
                 std::this_thread::sleep_for(std::chrono::milliseconds{1});
                 preparation = audio_.PrepareResources();
             }
-            Require(preparation == AudioPreparationState::Ready && audio_.LastError().empty(),
+            Require(preparation == AudioResourceState::Ready && audio_.LastError().empty(),
                     "Async gameplay resources must become ready before clock anchoring.");
             const auto initial = presenter_.InitialTimelineTime();
             const auto clock = services.audio.CaptureClockSnapshot();

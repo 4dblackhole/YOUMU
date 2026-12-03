@@ -76,9 +76,9 @@ namespace
             loaded.push_back(path);
             return ImageHandle{loaded.size()};
         }
-        Size GetImageSize(ImageHandle) const noexcept override
+        std::optional<Size> GetImageSize(ImageHandle) const noexcept override
         {
-            return {96, 96};
+            return Size{96, 96};
         }
         void SubmitScreen(const Visual2DCanvas &, const RenderContext &, Point,
                           std::uint32_t) override

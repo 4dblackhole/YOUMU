@@ -105,9 +105,9 @@ namespace
             return ImageHandle{++imageId};
         }
         std::uint64_t imageId{};
-        Size GetImageSize(ImageHandle) const noexcept override
+        std::optional<Size> GetImageSize(ImageHandle) const noexcept override
         {
-            return {};
+            return std::nullopt;
         }
         void SubmitScreen(const Visual2DCanvas &canvas, const RenderContext &, Point,
                           std::uint32_t) override
@@ -145,20 +145,20 @@ namespace
         {
             return ImageHandle{nextId++};
         }
-        Size GetImageSize(ImageHandle) const noexcept override
+        std::optional<Size> GetImageSize(ImageHandle) const noexcept override
         {
-            return {};
+            return std::nullopt;
         }
-        ImageHandle CreatePixelImage(std::uint32_t width, std::uint32_t height,
-                                     std::span<const std::uint8_t> rgba8) override
+        std::variant<ImageHandle, std::string> CreatePixelImage(std::uint32_t width, std::uint32_t height,
+                                                                std::span<const std::uint8_t> rgba8) override
         {
             Check(rgba8.size() == static_cast<std::size_t>(width) * height * 4,
                   "Pixel images need width * height * 4 bytes.");
             if (alive.size() >= capacity)
-                throw std::length_error("No pixel image slot is free.");
+                return std::string("No pixel image slot is free.");
             const auto id = nextId++;
             alive.emplace(id, Pixels{width, height, {rgba8.begin(), rgba8.end()}});
-            return {id};
+            return ImageHandle{id};
         }
         void ReleaseImage(ImageHandle image) noexcept override
         {
@@ -504,14 +504,14 @@ int main(int argc, char** argv)
             auto clip = previewAudio.LoadSound(song.audioPath, AudioLoadMode::StreamAsync, error);
             Check(clip != nullptr, error.c_str());
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
-            auto state = clip->Poll(error);
-            while (state == AudioClipLoadState::Loading && std::chrono::steady_clock::now() < deadline)
+            auto state = clip->Poll();
+            while (state == AudioClipStatus{AudioClipLoadState::Loading} && std::chrono::steady_clock::now() < deadline)
             {
                 previewAudio.Update();
                 std::this_thread::sleep_for(std::chrono::milliseconds{1});
-                state = clip->Poll(error);
+                state = clip->Poll();
             }
-            Check(state == AudioClipLoadState::Ready, "Async MP3 never became ready");
+            Check(state == AudioClipStatus{AudioClipLoadState::Ready}, "Async MP3 never became ready");
             auto voice = clip->Play({}, nullptr, error);
             Check(voice != nullptr, "Ready async stream must play");
             voice.reset();

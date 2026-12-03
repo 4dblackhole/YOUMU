@@ -87,10 +87,10 @@ namespace
                             LoadedImage{{static_cast<float>(dimension(16)), static_cast<float>(dimension(20))}, path});
             return ImageHandle{id};
         }
-        Size GetImageSize(ImageHandle image) const noexcept override
+        std::optional<Size> GetImageSize(ImageHandle image) const noexcept override
         {
             const auto found = images_.find(image.value);
-            return found == images_.end() ? Size{} : found->second.size;
+            return found == images_.end() ? std::nullopt : std::optional{found->second.size};
         }
         const std::filesystem::path &ImagePath(ImageHandle image) const
         {
@@ -366,7 +366,7 @@ namespace
                       "Result BG covers narrow and wide viewports without exposing edges.");
                 if (assigned)
                 {
-                    const auto native = renderer.GetImageSize(sprite->Style().normalImage);
+                    const auto native = renderer.GetImageSize(sprite->Style().normalImage).value_or(Size{});
                     Check(std::abs(bounds.width / bounds.height - native.width / native.height) < .001F &&
                               std::abs(bounds.x + bounds.width / 2 - 70) < .01F &&
                               std::abs(bounds.y + bounds.height / 2 + 25) < .01F,
@@ -497,7 +497,7 @@ namespace
                 Check(accuracy && accuracy->GetComponent<TextVisualComponent>()->Text() == accuracyNumber,
                       "Each rank case displays its accuracy truncated to two decimals.");
                 const auto bounds = rank->Bounds();
-                const auto native = renderer.GetImageSize(sprite->Style().normalImage);
+                const auto native = renderer.GetImageSize(sprite->Style().normalImage).value_or(Size{});
                 Check(bounds.width > 0 && bounds.height > 0 && bounds.x >= 485,
                       "Every rank must retain its aspect ratio inside the ring.");
                 Check(bounds.y >= 342 && bounds.x + bounds.width <= 721.01F && bounds.y + bounds.height <= 460.01F,

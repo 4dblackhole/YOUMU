@@ -154,7 +154,7 @@ namespace
             error = "Missing device";
             return false;
         }
-        int RequestedSampleRate() const noexcept override { return 0; }
+        std::optional<int> RequestedSampleRate() const noexcept override { return std::nullopt; }
         int SampleRate() const noexcept override { return 48000; }
         std::uint32_t DspBufferLength() const noexcept override { return 256; }
         int DspBufferCount() const noexcept override { return 4; }
@@ -1024,7 +1024,7 @@ namespace
               "Actual FMOD must report WASAPI and its current drivers after switching.");
         const std::optional<int> activeDriver = audio.ActiveDriverIndex();
         Check(activeDriver.has_value() && audio.SetOutputDriver(*activeDriver, error), error.c_str());
-        Check(clip->IsValid() && clip->Poll(error) == AudioClipLoadState::Ready,
+        Check(clip->IsValid() && clip->Poll() == AudioClipStatus{AudioClipLoadState::Ready},
               "A loaded native clip must remain usable after output/driver selection.");
         std::cout << "Actual FMOD Automatic -> WASAPI and driver selection passed (loaded clip retained).\n";
     }

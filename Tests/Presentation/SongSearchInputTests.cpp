@@ -337,7 +337,7 @@ namespace
                 Check(card && !Find(*card, "Thumbnail"), "The real renderer must not create song-list artwork.");
                 auto *preview = Find(canvas->Root(), "PreviewImage");
                 const auto *sprite = preview ? preview->GetComponent<SpriteVisualComponent>() : nullptr;
-                Check(sprite && sprite->Style().normalImage && visuals_.GetImageSize(sprite->Style().normalImage).width > 0,
+                Check(sprite && sprite->Style().normalImage && visuals_.GetImageSize(sprite->Style().normalImage).has_value(),
                       "Removing list artwork retains the selected chart preview in the real renderer.");
                 report_.measured = true;
             }

@@ -7,6 +7,7 @@
 #include "Mode/PlayGameMode.h"
 #include "Time/RhythmTimer.h"
 
+#include <cstdint>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -16,6 +17,14 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+// How far the sounds a play needs are. Failed: the owner's error line says why.
+enum class AudioResourceState : std::uint8_t
+{
+    Loading,
+    Ready,
+    Failed,
+};
 
 class GameplayAudioRouter final
 {
@@ -39,7 +48,7 @@ public:
     [[nodiscard]] bool RegisterSoundAliases(std::span<const SoundId> soundIds,
                                             const std::filesystem::path &path, std::string &errorMessage,
                                             PhantomCore::AudioLoadMode loadMode = PhantomCore::AudioLoadMode::Sample);
-    PhantomCore::AudioPreparationState PrepareResources();
+    AudioResourceState PrepareResources();
     // Sound files ready at the last PrepareResources; a file shared by several sound ids counts once.
     [[nodiscard]] FileProgress LoadedFiles() const noexcept { return loadedFiles_; }
     bool ConfigurePlayback(const PlayOptions &options, std::string &error);
@@ -61,7 +70,7 @@ public:
     void StopAllVoices() noexcept;
     // Preserve a live music voice; transient samples must never resume.
     void PauseMusicAndStopSamples();
-    PhantomCore::AudioPreparationState PrepareMusicAt(RhythmTime position);
+    AudioResourceState PrepareMusicAt(RhythmTime position);
     // Unpauses the prepared voice so its prepared source position sounds at chart time `sourceStart`.
     bool StartPreparedMusic(RhythmTime sourceStart, const RhythmTimer &timer);
     void ResetAutomation();
@@ -95,8 +104,8 @@ private:
     // PrepareMusicAt's steps: forget a music voice that has stopped, seek the voice kept from an earlier
     // prepare, or start a new paused voice at the source position.
     void DropEndedMusicVoice();
-    [[nodiscard]] PhantomCore::AudioPreparationState PositionMusicVoice(std::uint64_t sourcePosition);
-    [[nodiscard]] PhantomCore::AudioPreparationState StartMusicVoice(
+    [[nodiscard]] AudioResourceState PositionMusicVoice(std::uint64_t sourcePosition);
+    [[nodiscard]] AudioResourceState StartMusicVoice(
         const std::shared_ptr<PhantomCore::AudioClip>& clip, std::uint64_t sourcePosition);
     [[nodiscard]] PhantomCore::AudioPlaybackSettings PausedMusicSettings(std::uint64_t sourcePosition) const noexcept;
     [[nodiscard]] std::shared_ptr<PhantomCore::AudioBus> MusicBus() const;

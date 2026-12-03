@@ -68,19 +68,18 @@ bool GameplayPresenter::PrepareAssets(const EngineServices &services)
             preparingImages_.push_back({std::move(path), {}});
     }
     // The engine decodes one request at a time, so one image per request lets the loading bar count them.
-    std::string error;
     while (preparedImages_ < preparingImages_.size())
     {
         auto &image = preparingImages_[preparedImages_];
         const auto &path = image.fallback ? *image.fallback : image.skin;
         const std::span next{&path, 1};
-        const bool ready = services.visual2DRendering.PrepareImages(next, error);
-        if (!error.empty())
+        const auto status = services.visual2DRendering.PrepareImages(next);
+        if (const auto *const reason = std::get_if<std::string>(&status))
         {
-            ReplaceSkinImage(image, error);
+            ReplaceSkinImage(image, *reason);
             continue;
         }
-        if (!ready)
+        if (std::get<ImagePreparation>(status) == ImagePreparation::Pending)
             return false;
         // The skin path now shows the Default Skin image it fell back to.
         if (image.fallback)
@@ -90,15 +89,15 @@ bool GameplayPresenter::PrepareAssets(const EngineServices &services)
     if (backgroundPath_.empty() || backgroundPrepared_)
         return true;
     const std::span background{&backgroundPath_, 1};
-    const bool backgroundReady = services.visual2DRendering.PrepareImages(background, error);
-    if (!error.empty())
+    auto status = services.visual2DRendering.PrepareImages(background);
+    if (auto *const reason = std::get_if<std::string>(&status))
     {
-        backgroundWarning_ = error;
+        backgroundWarning_ = std::move(*reason);
         backgroundPath_.clear();
         return true;
     }
-    backgroundPrepared_ = backgroundReady;
-    return backgroundReady;
+    backgroundPrepared_ = std::get<ImagePreparation>(status) == ImagePreparation::Ready;
+    return backgroundPrepared_;
 }
 
 // A skin image that does not decode (a broken file in a user skin, a built-in file a virus scanner took away) does
@@ -122,7 +121,10 @@ void GameplayPresenter::ReplaceSkinImage(SkinImage &image, const std::string &er
     if (!placeholder_)
     {
         constexpr std::array<std::uint8_t, 4> transparent{};
-        placeholder_ = screenVisuals_.CreatePixelImage(1, 1, transparent);
+        // Without room for one more pixel image the path gets no image; a view that needs its size reports that.
+        const auto made = screenVisuals_.CreatePixelImage(1, 1, transparent);
+        if (const auto *const pixel = std::get_if<ImageHandle>(&made))
+            placeholder_ = *pixel;
     }
     static_cast<void>(screenVisuals_.AliasImage(image.skin, placeholder_));
     ++preparedImages_;

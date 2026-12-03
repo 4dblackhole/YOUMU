@@ -60,9 +60,10 @@ void GameplayProgressView::Initialize(ScreenVisual2DManager &visuals,
     const auto track = image(L"Track");
     const auto fill = image(L"Fill");
     const auto marker = image(L"Marker");
-    height_ = visuals.GetImageSize(background).height * AssetScale;
-    trackHeight_ = visuals.GetImageSize(track).height * AssetScale;
-    const auto markerNative = visuals.GetImageSize(marker);
+    const auto native = [&visuals](const ImageHandle handle) { return visuals.GetImageSize(handle).value_or(Size{}); };
+    height_ = native(background).height * AssetScale;
+    trackHeight_ = native(track).height * AssetScale;
+    const auto markerNative = native(marker);
     markerSize_ = {markerNative.width * AssetScale, markerNative.height * AssetScale};
     const bool emptyMarker = markerSize_.width <= 0 || markerSize_.height <= 0;
     if (height_ <= 0 || trackHeight_ <= 0 || emptyMarker)
