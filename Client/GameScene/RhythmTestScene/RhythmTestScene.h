@@ -74,6 +74,11 @@ class RhythmTestScene final : public PhantomCore::GameScene
 
     void ShowResult(PhantomCore::SceneManager &scenes);
     void UpdatePauseMenu(const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &scenes);
+    // What each pause menu row does.
+    void Run(GameplayPauseCommand::Resume resume, const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &);
+    void Run(GameplayPauseCommand::Rewind rewind, const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &);
+    void Run(GameplayPauseCommand::Retry, const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &);
+    void Run(GameplayPauseCommand::Retire, const PhantomCore::UpdateContext &, PhantomCore::SceneManager &scenes);
     bool PreparePresentation();
     void PrepareLoadingBackground();
     void UpdateLoadingBackgroundLayout();
@@ -109,6 +114,7 @@ class RhythmTestScene final : public PhantomCore::GameScene
     };
     [[nodiscard]] ScreenErrorParts CurrentScreenError() const;
     [[nodiscard]] ScreenErrorText WidenScreenError(const ScreenErrorParts &parts) const;
+    void ShowChartError(const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &scenes);
     // Widens the error again only when it changed, so a shown error costs no text work per frame.
     void PresentScreenError();
     // Black over everything while a restart darkens the screen (held restart key or a chosen Retry).

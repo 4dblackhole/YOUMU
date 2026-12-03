@@ -44,14 +44,13 @@ class UiAlert final
   public:
     static constexpr float Width = 480;
 
-    // skin, fonts: the game client's, which outlive every Scene and the alerts its views own.
-    UiAlert(const SkinSetSelection &skin, const UiFonts &fonts) noexcept : skin_(skin), fonts_(fonts)
-    {
-    }
-
-    // visuals may be null (tests); the icon is then left out.
-    void Initialize(PhantomCore::Visual2DCanvas &canvas, PhantomCore::ScreenVisual2DManager *visuals);
-    void Shutdown() noexcept;
+    // canvas: the host's, which releases the alert before the Canvas. skin, fonts: the game client's, which outlive
+    // every Scene and the alerts its views own. visuals may be null (tests); the icon is then left out.
+    UiAlert(PhantomCore::Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiFonts &fonts,
+            PhantomCore::ScreenVisual2DManager *visuals);
+    ~UiAlert();
+    UiAlert(const UiAlert &) = delete;
+    UiAlert &operator=(const UiAlert &) = delete;
     void Show(AlertContent content);
     void Hide() noexcept;
     [[nodiscard]] bool IsOpen() const noexcept;
@@ -82,10 +81,9 @@ class UiAlert final
 
     const SkinSetSelection &skin_; // The game client's; it outlives the alert (see the constructor).
     const UiFonts &fonts_;         // The same.
-    PhantomCore::Visual2DCanvas *canvas_{};
+    PhantomCore::Visual2DCanvas &canvas_;
     PhantomCore::ScreenVisual2DManager *visuals_{};
-    // These and buttons_ hold nodes of the host's Canvas, which owns them; the host calls Shutdown, which
-    // forgets them, before it releases the Canvas.
+    // These and buttons_ hold nodes of the Canvas, which owns them.
     PhantomCore::Visual2DNode *scrim_{}, *panel_{}, *band_{}, *icon_{}, *title_{}, *message_{};
     PhantomCore::Visual2DNode *detailBox_{}, *detailLine_{}, *detailView_{}, *detail_{}, *rule_{};
     std::vector<Button> buttons_;

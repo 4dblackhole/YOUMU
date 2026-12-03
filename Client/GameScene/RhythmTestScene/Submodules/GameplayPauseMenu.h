@@ -25,7 +25,7 @@ class GameplayPauseMenu final
         Shutdown();
     }
     void Show(std::uint32_t width, std::uint32_t height, bool canResume, std::size_t measureCount);
-    // Starts the Resume and Rewind values from a saved choice; the action is ignored.
+    // Starts the Resume and Rewind values from a saved choice.
     void SetChoice(const GameplayPauseChoice &choice) noexcept;
     [[nodiscard]] const GameplayPauseChoice &Choice() const noexcept { return choice_; }
     // True once a value was changed in the menu, so an untouched saved choice is not rewritten.
@@ -34,8 +34,9 @@ class GameplayPauseMenu final
     // keep showing their values, and Retry is selected because it reloads.
     void SetPreparationFailed(bool failed);
     void Hide() noexcept;
-    GameplayPauseChoice Update(const PhantomCore::InputState &input);
-    GameplayPauseChoice HandleKey(std::uint16_t virtualKey);
+    // The row that was activated, or nothing.
+    [[nodiscard]] std::optional<GameplayPauseCommand::Any> Update(const PhantomCore::InputState &input);
+    [[nodiscard]] std::optional<GameplayPauseCommand::Any> HandleKey(std::uint16_t virtualKey);
     void OnResize(std::uint32_t width, std::uint32_t height);
     void Shutdown() noexcept;
 
@@ -45,7 +46,9 @@ class GameplayPauseMenu final
     void BuildSelector(PhantomCore::Visual2DNode &parent, std::size_t index);
     void RefreshRows();
     void AdjustValue(std::size_t index, int direction);
-    void ProcessActions(GameplayPauseChoice &result);
+    // The last click decides: a row activates it, a stepper only changes its value.
+    void ProcessActions(std::optional<GameplayPauseCommand::Any> &result);
+    [[nodiscard]] GameplayPauseCommand::Any CommandOfRow(std::size_t row) const;
     void ProcessPointer(const PhantomCore::InputState &input);
     PhantomCore::Visual2DNode &Label(PhantomCore::Visual2DNode &parent, PhantomCore::Rect bounds,
                                        std::wstring text, float size, PhantomCore::Color color,

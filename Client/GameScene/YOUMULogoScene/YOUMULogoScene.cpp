@@ -58,36 +58,23 @@ void YOUMULogoScene::Update(const UpdateContext &context,
     ShowPlayer();
     const auto command = view_.Update(context.input, context.deltaSeconds);
     if (command.player)
-        ApplyPlayerRequest(*command.player);
+        std::visit([this](const auto kind) { Run(kind); }, *command.player);
     library_.UpdatePlayback(context.deltaSeconds, SongLibrary::Screen::Title);
     ShowPlayer();
     if (command.menu)
-        RunMenuItem(*command.menu, scenes);
+        std::visit([&](const auto kind) { Run(kind, scenes); }, *command.menu);
 }
 
-void YOUMULogoScene::ApplyPlayerRequest(const TitlePlayerRequest &request)
+void YOUMULogoScene::Run(TitlePlayerCommand::TogglePlay) { library_.Player().TogglePlay(); }
+void YOUMULogoScene::Run(TitlePlayerCommand::Stop) { library_.Player().Stop(); }
+void YOUMULogoScene::Run(TitlePlayerCommand::Next) { library_.StepTrack(1); }
+void YOUMULogoScene::Run(TitlePlayerCommand::Previous) { library_.PreviousTrack(); }
+void YOUMULogoScene::Run(const TitlePlayerCommand::Seek seek)
 {
     auto &player = library_.Player();
-    switch (request.action)
-    {
-    case TitlePlayerAction::TogglePlay:
-        player.TogglePlay();
-        break;
-    case TitlePlayerAction::Stop:
-        player.Stop();
-        break;
-    case TitlePlayerAction::Next:
-        library_.StepTrack(1);
-        break;
-    case TitlePlayerAction::Previous:
-        library_.PreviousTrack();
-        break;
-    case TitlePlayerAction::Seek:
-        if (const auto duration = player.State().DurationMicroseconds())
-            player.Seek(static_cast<std::uint64_t>(std::llround(static_cast<double>(request.seekRatio) *
-                                                                static_cast<double>(*duration))));
-        break;
-    }
+    if (const auto duration = player.State().DurationMicroseconds())
+        player.Seek(static_cast<std::uint64_t>(
+            std::llround(static_cast<double>(seek.ratio) * static_cast<double>(*duration))));
 }
 
 bool YOUMULogoScene::PlayerTextSource::Matches(const SongCatalogEntry &song, const TextNotation shown) const noexcept
@@ -136,7 +123,7 @@ void YOUMULogoScene::ShowPlayer()
 
 void YOUMULogoScene::ShowArtwork(const SongCatalogEntry &song)
 {
-    const auto *chart = ArtworkChart(song, library_.Selection().selectedPatternIndex_);
+    const auto *chart = ArtworkChart(song, library_.Selection().PatternIndex());
     if (chart == nullptr)
     {
         player_.song->artwork.clear();
@@ -149,37 +136,19 @@ void YOUMULogoScene::ShowArtwork(const SongCatalogEntry &song)
     artworkSource_ = ArtworkSource{chart->patternPath, chart->pattern.backgroundFile};
 }
 
-void YOUMULogoScene::RunMenuItem(const std::size_t index, SceneManager &scenes)
+void YOUMULogoScene::Run(LogoMenuCommand::StartGame, SceneManager &scenes)
 {
-    constexpr std::size_t GameStartIndex = 0, EditorIndex = 1, OptionIndex = 2, ExitIndex = 3;
-
-    if (index == GameStartIndex)
-    {
-        // The song heard here stays selected and audible in song select.
-        keepPlaybackOnExit_ = true;
-        if (!scenes.ChangeScene(LobbySceneId))
-        {
-            throw std::runtime_error("Failed to enter the song select Scene.");
-        }
-        return;
-    }
-    if (index == EditorIndex)
-    {
-        if (!scenes.ChangeScene(EditorSongSelectSceneId))
-        {
-            throw std::runtime_error("Failed to enter the editor song-select Scene.");
-        }
-        return;
-    }
-    if (index == OptionIndex)
-    {
-        return;
-    }
-    if (index == ExitIndex)
-    {
-        scenes.Quit();
-    }
+    // The song heard here stays selected and audible in song select.
+    keepPlaybackOnExit_ = true;
+    if (!scenes.ChangeScene(LobbySceneId))
+        throw std::runtime_error("Failed to enter the song select Scene.");
 }
+void YOUMULogoScene::Run(LogoMenuCommand::OpenEditor, SceneManager &scenes)
+{
+    if (!scenes.ChangeScene(EditorSongSelectSceneId))
+        throw std::runtime_error("Failed to enter the editor song-select Scene.");
+}
+void YOUMULogoScene::Run(LogoMenuCommand::Quit, SceneManager &scenes) { scenes.Quit(); }
 void YOUMULogoScene::Render(const RenderContext &)
 {
 }

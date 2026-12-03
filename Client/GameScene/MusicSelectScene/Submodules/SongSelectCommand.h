@@ -1,0 +1,20 @@
+#pragma once
+#include "GameFlow/SongDeletion.h"
+#include "Records/PlayRecordStore.h"
+#include <filesystem>
+#include <variant>
+
+// What song select asks its scene to do, with everything the request needs.
+struct SongSelectCommand final
+{
+    struct Back {};
+    struct Launch {};
+    struct CreateDifficulty {};
+    struct ConvertOsu {};
+    struct OpenRecord { PlayRecord record; };                // A record row was clicked.
+    struct EditPattern {};                                   // Right-click menu: open the selected difficulty.
+    struct DeleteFiles { SongDeletion deletion; };           // The delete was confirmed.
+    struct OpenFolder { std::filesystem::path folder; };     // Right-click menu: the song's folder.
+
+    using Any = std::variant<Back, Launch, CreateDifficulty, ConvertOsu, OpenRecord, EditPattern, DeleteFiles, OpenFolder>;
+};

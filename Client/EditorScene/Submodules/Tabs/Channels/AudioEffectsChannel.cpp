@@ -71,12 +71,11 @@ void AudioEffectsChannel::DrawLane(const ComposeLane &lane)
 
 void AudioEffectsChannel::DrawBusRow(Rect row)
 {
-    Button(row, std::wstring(texts_.Get("Editor.audioBus")) + L"  " + Wide(state_.effectForm.audioBus), [](const EditorActionContext &context) {
+    Button(row, std::wstring(texts_.Get("Editor.audioBus")) + L"  " + Wide(state_.EffectForm().audioBus), [](const EditorActionContext &context) {
         constexpr std::array<std::string_view, 4> buses{"Music", "HitSound", "TickSound", "UserInputFeedback"};
-        auto &bus = context.state.effectForm.audioBus;
-        auto next = std::ranges::find(buses, bus);
+        auto next = std::ranges::find(buses, context.state.EffectForm().audioBus);
         next = next == buses.end() || next + 1 == buses.end() ? buses.begin() : next + 1;
-        bus = std::string(*next);
+        context.state.EditEffectForm([next](auto &form) { form.audioBus = std::string(*next); });
         context.state.RequestRebuild();
     });
 }

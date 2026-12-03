@@ -22,7 +22,7 @@ class TaikoResultView final : public IResultView
     ~TaikoResultView() override;
     void Initialize(const PhantomCore::EngineServices &services) override;
     void SetVisible(bool visible) noexcept override;
-    ResultAction Update(const PhantomCore::InputState &input, double deltaSeconds) override;
+    std::optional<ResultCommand::Any> Update(const PhantomCore::InputState &input, double deltaSeconds) override;
     void OnResize(std::uint32_t width, std::uint32_t height) override;
     void Shutdown() noexcept override;
 
@@ -91,7 +91,7 @@ class TaikoResultView final : public IResultView
     PhantomCore::ScreenCanvasHandle canvasHandle_;
     PhantomCore::Visual2DCanvas *canvas_{}; // canvasHandle_'s; Shutdown forgets it before releasing it.
     PhantomCore::Visual2DInputRouter router_;
-    UiTooltip tooltip_;
+    std::optional<UiTooltip> tooltip_; // On canvasHandle_'s Canvas, from Initialize until Shutdown.
     PhantomCore::NodeId contentId_{}, backId_{}, retryId_{}, backgroundId_{}, frameId_{}, tooltipId_{};
     taiko_result_ui::layout::Columns columns_{};
     taiko_result_ui::JudgementRing ring_;

@@ -23,7 +23,7 @@ void EditorView::ShowAlert(AlertContent content, AlertPurpose purpose)
         state_.SetStatus(*rejected);
     sliderInput_.Reset(*canvas.Get());
     alertPurpose_ = purpose;
-    alert_.Show(std::move(content));
+    alert_->Show(std::move(content));
     state_.RequestRebuild();
 }
 
@@ -61,8 +61,8 @@ bool EditorView::UpdateAlert(const InputState &input)
     alertInput_.Process(target, pointer);
     static_cast<void>(target.TakeActions());
     const auto purpose = alertPurpose_;
-    const auto chosen = alert_.Update(input);
-    if (alert_.IsOpen())
+    const auto chosen = alert_->Update(input);
+    if (alert_->IsOpen())
         return false;
     alertInput_.Reset(target);
     state_.RequestRebuild();

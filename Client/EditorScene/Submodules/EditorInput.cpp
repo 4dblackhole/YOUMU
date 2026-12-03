@@ -93,7 +93,7 @@ bool EditorView::Update(const UpdateContext &context)
     }
     try
     {
-        if (alert_.IsOpen())
+        if (alert_->IsOpen())
         {
             leave = UpdateAlert(input);
             if (state_.NeedsRebuild())

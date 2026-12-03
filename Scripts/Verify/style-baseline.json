@@ -156,14 +156,13 @@
   "throw": 2
  },
  "Client/GameFlow/Submodules/GameplaySessionController.cpp": {
-  "enum-switch": 1,
-  "throw": 1
+  "enum-switch": 1
  },
  "Client/GameFlow/Submodules/GameplaySessionFactory.cpp": {
-  "throw": 4
+  "throw": 2
  },
  "Client/GameScene/MusicSelectScene/MusicSelectScene.cpp": {
-  "catch": 2,
+  "catch": 1,
   "throw": 5
  },
  "Client/GameScene/MusicSelectScene/Submodules/EditorDocumentLoader.h": {
@@ -175,10 +174,7 @@
   "throw": 16
  },
  "Client/GameScene/MusicSelectScene/Submodules/MusicSelectView.cpp": {
-  "throw": 3
- },
- "Client/GameScene/MusicSelectScene/Submodules/MusicSelectView.h": {
-  "raw-pointer-member": 32
+  "throw": 2
  },
  "Client/GameScene/MusicSelectScene/Submodules/OsuImportPanel.h": {
   "raw-pointer-member": 4
@@ -195,7 +191,7 @@
   "throw": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/RecordFilterPanel.h": {
-  "raw-pointer-member": 3
+  "raw-pointer-member": 2
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongBackgroundPreview.cpp": {
   "catch": 2
@@ -206,9 +202,6 @@
  "Client/GameScene/MusicSelectScene/Submodules/SongCatalogLoader.h": {
   "catch": 1
  },
- "Client/GameScene/MusicSelectScene/Submodules/SongContextMenu.cpp": {
-  "enum-switch": 1
- },
  "Client/GameScene/MusicSelectScene/Submodules/SongContextMenu.h": {
   "raw-pointer-member": 2
  },
@@ -216,12 +209,8 @@
   "raw-pointer-member": 2
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongFavorites.cpp": {
-  "bool-out-error": 2,
   "catch": 5,
   "throw": 10
- },
- "Client/GameScene/MusicSelectScene/Submodules/SongFavorites.h": {
-  "bool-out-error": 2
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongFavoritesJson.cpp": {
   "enum-switch": 1,
@@ -239,7 +228,7 @@
   "throw": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongFilterPanel.h": {
-  "raw-pointer-member": 2
+  "raw-pointer-member": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongListView.h": {
   "raw-pointer-member": 8
@@ -256,15 +245,8 @@
  "Client/GameScene/MusicSelectScene/Submodules/SongRecordView.h": {
   "raw-pointer-member": 3
  },
- "Client/GameScene/MusicSelectScene/Submodules/SongSelectInput.cpp": {
-  "enum-switch": 1
- },
  "Client/GameScene/MusicSelectScene/Submodules/SongSelectLayout.h": {
   "throw": 1
- },
- "Client/GameScene/MusicSelectScene/Submodules/SongSelectMenu.cpp": {
-  "catch": 1,
-  "enum-switch": 1
  },
  "Client/GameScene/ResultScene/ResultScene.cpp": {
   "enum-switch": 1,
@@ -288,7 +270,7 @@
  },
  "Client/GameScene/RhythmTestScene/RhythmTestScene.cpp": {
   "catch": 5,
-  "enum-switch": 3,
+  "enum-switch": 2,
   "throw": 3
  },
  "Client/GameScene/RhythmTestScene/Submodules/GameplayJudgementView.cpp": {
@@ -298,8 +280,7 @@
   "raw-pointer-member": 6
  },
  "Client/GameScene/RhythmTestScene/Submodules/GameplayLayout.cpp": {
-  "catch": 1,
-  "throw": 1
+  "catch": 1
  },
  "Client/GameScene/RhythmTestScene/Submodules/GameplayLoadingSettings.cpp": {
   "throw": 1
@@ -325,9 +306,6 @@
  "Client/GameScene/RhythmTestScene/Submodules/GameplayPresenter.cpp": {
   "throw": 1
  },
- "Client/GameScene/RhythmTestScene/Submodules/GameplayPresenter.h": {
-  "raw-pointer-member": 8
- },
  "Client/GameScene/RhythmTestScene/Submodules/GameplayProgressView.cpp": {
   "throw": 2
  },
@@ -350,9 +328,6 @@
  "Client/GameScene/YOUMULogoScene/Submodules/LogoView.cpp": {
   "throw": 1
  },
- "Client/GameScene/YOUMULogoScene/Submodules/LogoView.h": {
-  "raw-pointer-member": 3
- },
  "Client/GameScene/YOUMULogoScene/Submodules/TitlePlayerView.cpp": {
   "catch": 1
  },
@@ -360,7 +335,6 @@
   "raw-pointer-member": 4
  },
  "Client/GameScene/YOUMULogoScene/YOUMULogoScene.cpp": {
-  "enum-switch": 1,
   "throw": 2
  },
  "Client/Presentation/LaneKeyBeam.cpp": {
@@ -382,7 +356,7 @@
   "throw": 1
  },
  "Client/Presentation/OptionsPanel.h": {
-  "raw-pointer-member": 7
+  "raw-pointer-member": 5
  },
  "Client/Presentation/OptionsPanel/Submodules/OptionsAudio.h": {
   "raw-pointer-member": 2
@@ -423,14 +397,14 @@
   "throw": 2
  },
  "Client/Presentation/PlayOptionsPanel.h": {
-  "raw-pointer-member": 7
+  "raw-pointer-member": 5
  },
  "Client/Presentation/SkinVisualComponent.cpp": {
   "throw": 3
  },
  "Client/Presentation/UiAlert.cpp": {
   "enum-switch": 2,
-  "throw": 3
+  "throw": 2
  },
  "Client/Presentation/UiAlert.h": {
   "raw-pointer-member": 3
@@ -447,10 +421,10 @@
  },
  "Client/Presentation/UiModal.cpp": {
   "enum-switch": 1,
-  "throw": 2
+  "throw": 1
  },
  "Client/Presentation/UiModal.h": {
-  "raw-pointer-member": 3
+  "raw-pointer-member": 2
  },
  "Client/Presentation/UiScrollbar.cpp": {
   "throw": 1
@@ -462,7 +436,7 @@
   "throw": 1
  },
  "Client/Presentation/UiTooltip.h": {
-  "raw-pointer-member": 2
+  "raw-pointer-member": 1
  },
  "Client/Presentation/ValueDialog.cpp": {
   "catch": 1,

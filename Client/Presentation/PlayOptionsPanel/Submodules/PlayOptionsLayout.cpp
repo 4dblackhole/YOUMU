@@ -51,8 +51,7 @@ namespace
 void PlayOptionsPanel::SetViewport(const std::uint32_t height)
 {
     height_ = height;
-    if (canvas_)
-        Layout();
+    Layout();
 }
 
 float PlayOptionsPanel::ColumnHeight(const std::size_t column) const noexcept
@@ -195,7 +194,7 @@ void PlayOptionsPanel::LayoutAssist(const float height)
 
 void PlayOptionsPanel::Layout()
 {
-    if (!canvas_ || !gauge_ || height_ == 0)
+    if (height_ == 0)
         return;
     const float height = std::max({ColumnHeight(0), ColumnHeight(1), ColumnHeight(2)});
     modal_.Layout(height);
@@ -213,8 +212,6 @@ void PlayOptionsPanel::Layout()
 
 void PlayOptionsPanel::UpdateInputs()
 {
-    if (!canvas_ || !gauge_)
-        return;
     const bool available = IsVisible() && !RequireDropdown(*gauge_).IsExpanded();
     for (std::size_t i = 0; i < inputs_.size(); ++i)
     {
@@ -222,7 +219,7 @@ void PlayOptionsPanel::UpdateInputs()
         SetFieldText(fonts_, *fields_[i], inputs_[i] && visible ? std::wstring_view{} : std::wstring_view{numbers_[i]}, true);
         if (!inputs_[i])
             continue;
-        PlaceTextInput(fonts_, *inputs_[i], *fields_[i], *canvas_, height_, modal_.Scale(), true);
+        PlaceTextInput(fonts_, *inputs_[i], *fields_[i], canvas_, height_, modal_.Scale(), true);
         inputs_[i]->SetVisible(visible);
     }
 }

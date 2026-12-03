@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #include "PhantomCore.h"
 #include "Presentation/UiModal.h"
 #include "SongFilter.h"
@@ -11,7 +12,7 @@ class SongFilterPanel final
 {
   public:
     // fonts: the game client's (or a test's), which outlives every view and so this panel.
-    explicit SongFilterPanel(const UiFonts &fonts) noexcept : fonts_(fonts), modal_(fonts) {}
+    explicit SongFilterPanel(const UiFonts &fonts) noexcept : fonts_(fonts) {}
     SongFilterPanel(const SongFilterPanel &) = delete;
     SongFilterPanel &operator=(const SongFilterPanel &) = delete;
     // skin is read only here (the modal's icons).
@@ -22,7 +23,7 @@ class SongFilterPanel final
     void Shutdown() noexcept;
     void SetViewport(std::uint32_t width, std::uint32_t height);
     void RefreshTexts();
-    [[nodiscard]] bool IsVisible() const noexcept { return modal_.IsVisible(); }
+    [[nodiscard]] bool IsVisible() const noexcept { return modal_ && modal_->IsVisible(); }
     bool ProcessAction(const PhantomCore::Action &action);
     void ProcessInput(const PhantomCore::InputState &input);
     [[nodiscard]] std::optional<SongFilter> TakeApplied();
@@ -44,7 +45,7 @@ class SongFilterPanel final
     PhantomCore::Visual2DCanvas *canvas_{};
     const TextCatalog *texts_{};
     const UiFonts &fonts_;
-    UiModal modal_;
+    std::optional<UiModal> modal_; // Made by Initialize; Shutdown releases it before the host's Canvas.
     PhantomCore::Visual2DNode *modeLabel_{}, *mode_{}, *minimum_{}, *maximum_{};
     std::array<PhantomCore::Visual2DNode *, SongFilterRowCount> switches_{}, labels_{};
     std::array<PhantomCore::Visual2DNode *, SongFilterRangeCount> dashes_{};

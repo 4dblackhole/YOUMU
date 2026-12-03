@@ -348,20 +348,20 @@ void TitlePlayerView::ApplyProgress()
     }
 }
 
-std::optional<TitlePlayerRequest> TitlePlayerView::ProcessAction(const Action &action) const
+std::optional<TitlePlayerCommand::Any> TitlePlayerView::ProcessAction(const Action &action) const
 {
     if (action.Type() != ActionType::Clicked || !display_.song || !nodes_)
         return std::nullopt;
     if (action.source == nodes_->playButton->Id())
-        return TitlePlayerRequest{TitlePlayerAction::TogglePlay};
+        return TitlePlayerCommand::TogglePlay{};
     if (action.source == nodes_->stopButton->Id())
-        return TitlePlayerRequest{TitlePlayerAction::Stop};
+        return TitlePlayerCommand::Stop{};
     if (action.source == nodes_->nextButton->Id())
-        return TitlePlayerRequest{TitlePlayerAction::Next};
+        return TitlePlayerCommand::Next{};
     return std::nullopt;
 }
 
-std::optional<TitlePlayerRequest> TitlePlayerView::ProcessSeekPointer(const InputState &input,
+std::optional<TitlePlayerCommand::Any> TitlePlayerView::ProcessSeekPointer(const InputState &input,
                                                                       const std::optional<Point> canvasPointer,
                                                                       const NodeId hovered)
 {
@@ -378,9 +378,9 @@ std::optional<TitlePlayerRequest> TitlePlayerView::ProcessSeekPointer(const Inpu
         return std::nullopt;
     if (canvasPointer)
         seekDrag_ = SeekRatioAt(*canvasPointer);
-    std::optional<TitlePlayerRequest> request;
+    std::optional<TitlePlayerCommand::Any> request;
     if (input.WasMouseButtonReleased(MouseButton::Left))
-        request = TitlePlayerRequest{TitlePlayerAction::Seek, *seekDrag_};
+        request = TitlePlayerCommand::Seek{*seekDrag_};
     const bool held = input.IsMouseButtonDown(MouseButton::Left);
     if (request || !held)
         seekDrag_.reset();

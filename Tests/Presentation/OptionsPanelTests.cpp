@@ -14,6 +14,7 @@
 #include "YOUMUAssets.h"
 #include "TestAssets.h"
 
+#include <optional>
 #include <Windows.h>
 #include <algorithm>
 #include <chrono>
@@ -479,8 +480,8 @@ namespace
         Visual2DCanvas canvas;
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        OptionsPanel panel(texts, settings, skinSelection, fonts);
-        panel.Initialize(canvas, audio);
+        std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection, fonts);
+        auto &panel = *panelOwner;
         panel.Toggle();
         panel.Update(0.2);
         Check(panel.IsVisible(), "The panel must finish its slide animation.");
@@ -561,8 +562,7 @@ namespace
               "An empty device list must be explicit and non-selectable.");
         Section(panel, canvas, "Audio");
         TestPanelAppearanceAndClosing(panel, canvas, router);
-        panel.Shutdown();
-        Check(!panel.ProcessAction(actions.front()), "A closed panel must reject stale Canvas actions.");
+        panelOwner.reset();
         clip.reset();
     }
 
@@ -645,8 +645,8 @@ namespace
         TestWindow window;
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        OptionsPanel panel(texts, settings, skinSelection, fonts);
-        panel.Initialize(canvas, audio, &window);
+        std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection, fonts, &window);
+        auto &panel = *panelOwner;
         panel.Toggle();
         panel.Update(.2);
         Visual2DInputRouter router;
@@ -949,7 +949,7 @@ namespace
         candidate = settings.Values();
         candidate.modeKeys["Bad]\nsection"]["Lane1"] = {'L'};
         Check(!settings.Save(candidate, error), "Mode names cannot inject INI sections.");
-        panel.Shutdown();
+        panelOwner.reset();
     }
 
     // Notices break at spaces for Latin and Hangul and after any kana or Han, within the width.
@@ -970,8 +970,8 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        UiAlert alert(skinSelection, fonts);
-        alert.Initialize(canvas, nullptr);
+        std::optional<UiAlert> alertOwner(std::in_place, canvas, skinSelection, fonts, nullptr);
+        auto &alert = *alertOwner;
         const InputState idle;
         InputState enter, escape;
         InputStateTestAccess::Key(enter, VK_RETURN);
@@ -1049,7 +1049,7 @@ namespace
         alert.Hide();
         Check(!alert.IsOpen() && !alert.Update(enter), "A hidden alert answers nothing.");
         router.Reset(canvas);
-        alert.Shutdown();
+        alertOwner.reset();
     }
 
     void TestActualAudio()
@@ -1083,8 +1083,8 @@ namespace
         Visual2DInputRouter router;
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        OptionsPanel panel(texts, settings, skinSelection, fonts);
-        panel.Initialize(canvas, audio);
+        std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection, fonts);
+        auto &panel = *panelOwner;
         panel.Toggle(); panel.Update(.2);
         auto &viewport = FindNode(canvas.Root(), "Options.Viewport");
         auto &general = FindNode(canvas.Root(), "Options.Section.General");
@@ -1212,7 +1212,7 @@ namespace
         router.Process(canvas, hover);
         Check(router.HoveredNode() == FindNode(canvas.Root(), "Options.Skin.Combo").Id(),
               "The next hit test must target the field now under the pointer.");
-        panel.Shutdown();
+        panelOwner.reset();
     }
 
     // The shared tooltip: delay, ancestor lookup, warm switching, dismissal and placement.
@@ -1221,8 +1221,7 @@ namespace
         Visual2DCanvas canvas;
         const BuiltInAssets assets = InstallTestAssets();
         const UiFonts fonts{assets};
-        UiTooltip tooltip{fonts};
-        tooltip.Initialize(canvas);
+        UiTooltip tooltip{canvas, fonts};
         auto &button = CreateButton(canvas.Root(), {-100, -20, 80, 40}, L"", "Target");
         auto &child = CreateSprite(button, {0, 0, 10, 10}, {}, "Child");
         auto &other = CreateButton(canvas.Root(), {100, -20, 80, 40}, L"", "Other");
@@ -1271,7 +1270,6 @@ namespace
         const auto above = FindNode(canvas.Root(), "Plate").BoundsInCanvas();
         Check(tooltip.IsShown() && std::abs(above.y - (low.BoundsInCanvas().y + 30 + 8)) < .01F && above.height == 30,
               "Without room below, the tooltip opens above the control.");
-        tooltip.Shutdown();
     }
 
     // A line inside a control that keeps the pointer (a song card title) hints only while pointed.
@@ -1280,8 +1278,7 @@ namespace
         Visual2DCanvas canvas;
         const BuiltInAssets assets = InstallTestAssets();
         const UiFonts fonts{assets};
-        UiTooltip tooltip{fonts};
-        tooltip.Initialize(canvas);
+        UiTooltip tooltip{canvas, fonts};
         auto &card = CreateButton(canvas.Root(), {-200, 0, 300, 60}, L"", "Card");
         auto &title = CreateLabel(card, {20, 30, 200, 20}, L"Title", "Title");
         auto &other = CreateButton(canvas.Root(), {200, 0, 80, 40}, L"", "Other");
@@ -1310,7 +1307,6 @@ namespace
               "A long name wraps within the 300-wide plate and the plate grows by a line each.");
         Check(plate.height == 12 + 18 * static_cast<float>(lines),
               "A long name wraps within the 300-wide plate and the plate grows by a line each.");
-        tooltip.Shutdown();
     }
 
     float Alpha(Visual2DNode &node)
@@ -1446,8 +1442,8 @@ namespace
         Visual2DInputRouter router;
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        OptionsPanel panel(texts, settings, skinSelection, fonts);
-        panel.Initialize(canvas, audio);
+        std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection, fonts);
+        auto &panel = *panelOwner;
         panel.Toggle();
         panel.Update(.2);
         Section(panel, canvas, "Audio");
@@ -1576,7 +1572,7 @@ namespace
         OptionSettings invalidRate(folder / "BadRate.ini", assets);
         Check(!invalidRate.Load(error) && invalidRate.Values().renderRate == RenderRateMode::Display,
               "An unknown frame limit falls back to defaults.");
-        panel.Shutdown();
+        panelOwner.reset();
     }
 }
 

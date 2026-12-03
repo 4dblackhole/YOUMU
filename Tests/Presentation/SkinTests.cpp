@@ -167,9 +167,9 @@ namespace
         Check(backgroundStyle.normal.red == 1 && backgroundStyle.normal.green == 1 && backgroundStyle.normal.blue == 1,
               "A custom logo background must retain its authored RGB.");
         SongSelectionState songs;
-        songs.catalog_ = SongCatalog{}.Load(repo / "Client/Assets/Songs");
-        Check(!songs.catalog_.songs.empty(), "The skin integration test needs the real bundled song catalog.");
-        MusicSelectView music(visuals, songs, SongSelectPurpose::Gameplay, texts, options, selection, fonts,
+        songs.FinishCatalog(SongCatalog{}.Load(repo / "Client/Assets/Songs"));
+        Check(!songs.Catalog().songs.empty(), "The skin integration test needs the real bundled song catalog.");
+        MusicSelectView music(visuals, songs, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, selection, fonts,
                               PlayRecordDatabasePath(assets.ExecutableDirectory()));
         music.Initialize(services);
         music.SetVisible(true);

@@ -1,0 +1,62 @@
+#pragma once
+#include "Catalog/SongCatalog.h"
+#include "Model/Submodules/NotationText.h"
+#include "SongSelectUi.h"
+#include <array>
+#include <cstddef>
+#include <functional>
+
+class SongBackgroundPreview;
+
+// The middle column: the picked song's jacket and names, and its chart's level and figures. It only shows what
+// it is given. The Canvas owns the nodes.
+class SongInformationPanel final
+{
+  public:
+    static constexpr std::size_t StatCount = 6;
+
+    SongInformationPanel(PhantomCore::Visual2DNode &board, const SongSelectUi &ui, SongBackgroundPreview &artwork);
+    // bounds: the column in the board's coordinates.
+    void SetBounds(PhantomCore::Rect bounds);
+    void RefreshTexts();
+    // song: the picked song, or null when none is; pattern: its picked chart, or null when it has none.
+    void Show(const SongCatalogEntry *song, const SongCatalogPattern *pattern, TextNotation notation);
+
+  private:
+    using NodeRef = std::reference_wrapper<PhantomCore::Visual2DNode>;
+    struct Stat
+    {
+        PhantomCore::Visual2DNode &caption;
+        PhantomCore::Visual2DNode &value;
+    };
+    [[nodiscard]] static std::array<Stat, StatCount> CreateStats(const UiFonts &fonts,
+                                                                 PhantomCore::Visual2DNode &panel);
+    void Layout();
+    void LayoutNames(float center, float textWidth, float panelHeight);
+    void LayoutDifficulty(float center, float textWidth, float panelHeight);
+    void LayoutStats(float center, float panelHeight);
+    void ShowSong(const SongCatalogEntry &song, TextNotation notation);
+    void ClearSong();
+    void ShowPattern(const SongCatalogPattern &pattern, TextNotation notation);
+    void ClearPattern();
+    void ShowStats(const SongCatalogPattern &pattern);
+    void SetBpmHint(const TooltipText &hint);
+
+    const SongSelectUi ui_;
+    SongBackgroundPreview &artwork_; // MusicSelectView's, which outlives its parts.
+    PhantomCore::Visual2DNode &panel_;
+    // A music note before the artist and a quill before the creator, in the light cobalt of the mock-up.
+    PhantomCore::Visual2DNode &artistLabel_;
+    PhantomCore::Visual2DNode &artistIcon_;
+    PhantomCore::Visual2DNode &songLabel_;
+    PhantomCore::Visual2DNode &creatorLabel_;
+    PhantomCore::Visual2DNode &creatorIcon_;
+    // Cobalt parallelogram with the chart name and its difficulty value.
+    PhantomCore::Visual2DNode &difficultyBlock_;
+    PhantomCore::Visual2DNode &patternLabel_;
+    PhantomCore::Visual2DNode &levelBadge_;
+    PhantomCore::Visual2DNode &levelValue_;
+    // Table rules: top, bottom, between the rows, then between the columns.
+    std::array<NodeRef, 5> statRules_;
+    std::array<Stat, StatCount> stats_;
+};

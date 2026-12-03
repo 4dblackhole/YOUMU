@@ -6,6 +6,8 @@
 #include "Presentation/UiFonts.h"
 #include "TestAssets.h"
 #include "Taiko/TaikoModeOptions.h"
+#include "../SongSelectionEdits.h"
+#include "../CommandChecks.h"
 #include <Windows.h>
 #include <cmath>
 #include <iostream>
@@ -80,7 +82,8 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         const UiFonts fonts{assets};
         SkinSetSelection skin{assets};
-        PlayOptionsPanel panel{fonts}; panel.Initialize(canvas, texts, skin, &window); panel.SetViewport(720);
+        std::optional<PlayOptionsPanel> panelOwner(std::in_place, canvas, texts, skin, fonts, &window);
+        auto &panel = *panelOwner; panel.SetViewport(720);
         panel.Open({}, TaikoOptionDefinitions());
         Check(window.edits.size() == 5 && window.edits[0]->visible && window.edits[1]->visible,
               "Only active fields appear after opening.");
@@ -119,7 +122,7 @@ namespace
         }
         {
             auto bareOwner = std::make_unique<Visual2DCanvas>(Size{1280, 720}, CanvasScaleMode::Fixed);
-            PlayOptionsPanel bare{fonts}; bare.Initialize(*bareOwner, texts, skin, nullptr); bare.SetViewport(720);
+            PlayOptionsPanel bare{*bareOwner, texts, skin, fonts, nullptr}; bare.SetViewport(720);
             PlayOptions shown;
             shown.random.enabled = true;
             shown.judgeLevel = JudgeLevel(75);
@@ -130,7 +133,6 @@ namespace
             for (const auto *field : {"PlayOptions.scrollSpeed.Field", "PlayOptions.accelerate.Field",
                                       "PlayOptions.judgeLevel.Field", "PlayOptions.seed.Field", "PlayOptions.probability.Field"})
                 Check(font(field) == fonts.NumberMedium(), "A number field keeps the number face with its value.");
-            bare.Shutdown();
         }
         for (std::size_t i = 0; i < window.edits.size(); ++i)
             window.edits[i]->UserText(std::array{L"240", L"1.5", L"60.00", L"18446744073709551615", L"35"}[i]);
@@ -202,9 +204,8 @@ namespace
         Check(std::abs(narrow.width - 720) < .5F && narrow.x >= -480 && narrow.x + narrow.width <= 480,
               "Narrow screens scale the modal down to fit.");
         panel.Dismiss(); Check(!panel.TakeApplied(), "Scene/lifetime dismissal never publishes unfinished values.");
-        panel.Shutdown();
+        panelOwner.reset(); // Before the Canvas it draws on.
         canvasOwner.reset();
-        panel.Shutdown(); // Cleanup remains safe after the borrowed Canvas has gone away.
     }
 
     struct Report { bool tested{}, rendered{}, cleaned{}; };
@@ -222,15 +223,15 @@ namespace
             visuals_.Initialize(services.visual2DRendering, {1280, 720});
             SongCatalogEntry song; song.music.names = {"Alpha"}; song.patterns.resize(1);
             song.patterns[0].noteCount = 10; song.patterns[0].pattern.mode = "Taiko";
-            selection_.catalog_.songs.push_back(song); selection_.searchText_ = L"Alpha";
-            view_ = std::make_unique<MusicSelectView>(visuals_, selection_, SongSelectPurpose::Gameplay, texts_, options_, skin_,
+            EditCatalog(selection_, [&](auto &catalog) { catalog.songs.push_back(song); }); selection_.SetSearchText(L"Alpha");
+            view_ = std::make_unique<MusicSelectView>(visuals_, selection_, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts_, options_, skin_,
                 fonts_, "build/play-options-panel-20261105/native-records.sqlite3");
             view_->Initialize(services); canvas_ = visuals_.FindCanvas(1);
             Check(canvas_ != nullptr, "Native play options share the song selection Canvas.");
             parent_ = FindWindowW(nullptr, L"YOUMU.PlayOptions.Test");
             Click("PlayOptions");
             Check(Find(canvas_->Root(), "PlayOptions.Overlay").IsVisible(), "Footer opens the new in-game panel.");
-            Check(view_->Update({}, .2) == SongSelectCommand::None, "Opening does not launch a chart.");
+            Check(!view_->Update({}, .2), "Opening does not launch a chart.");
             Check(!Find(canvas_->Root(), "PlayOptions.Badge").IsVisible(), "Plain play options show no badge.");
             const auto speed = Editor("PlayOptions.scrollSpeed.Field");
             if (!speed) throw std::runtime_error("Real native numeric editor is not visible.");
@@ -243,17 +244,17 @@ namespace
             SendMessageW(speed, EM_GETSEL, reinterpret_cast<WPARAM>(&begin), reinterpret_cast<LPARAM>(&end));
             Check(begin == 1 && end == 1, "Canvas field routing preserves the native caret and selection.");
             InputState controls; InputStateTestAccess::Key(controls, VK_LCONTROL, true); InputStateTestAccess::Key(controls, 'O', true);
-            Check(view_->Update(controls, 0) == SongSelectCommand::None &&
+            Check(!view_->Update(controls, 0) &&
                       !Find(canvas_->Root(), "Options.Panel").IsVisible(), "Play panel isolates Ctrl+O from global options.");
             Click("Go");
-            Check(Find(canvas_->Root(), "PlayOptions.Overlay").IsVisible() && selection_.playOptions_.scrollSpeed == 1,
+            Check(Find(canvas_->Root(), "PlayOptions.Overlay").IsVisible() && selection_.CurrentPlayOptions().scrollSpeed == 1,
                   "Backdrop blocks underlying launch and edits remain unpublished.");
             SendMessageW(speed, WM_KEYDOWN, VK_ESCAPE, 0);
             InputState escape; InputStateTestAccess::Key(escape, VK_ESCAPE, true);
-            Check(view_->Update(escape, 0) == SongSelectCommand::None && selection_.playOptions_.scrollSpeed == 2.75 &&
+            Check(!view_->Update(escape, 0) && selection_.CurrentPlayOptions().scrollSpeed == 2.75 &&
                       !Find(canvas_->Root(), "PlayOptions.Overlay").IsVisible(),
                   "Actual native Esc closes/applies once without also going Back.");
-            Check(selection_.searchText_ == L"Alpha" && selection_.focusedSongPosition_ == 0 && selection_.selectedPatternIndex_ == 0,
+            Check(selection_.SearchText() == L"Alpha" && selection_.FocusedPosition() == 0 && selection_.PatternIndex() == 0,
                   "Closing preserves search and selected song/chart.");
             Click("PlayOptions"); static_cast<void>(view_->Update({}, .2));
             Check(GetWindowTextLengthW(Editor("PlayOptions.scrollSpeed.Field")) == 4, "Reopening shows the applied value.");
@@ -261,25 +262,25 @@ namespace
                       Find(Find(canvas_->Root(), "PlayOptions.Badge"), "Count").GetComponent<TextVisualComponent>()->Text() == L"1",
                   "A changed scroll speed shows a badge of one.");
             Click("PlayOptions.Reset"); Click("PlayOptions.Apply");
-            Check(selection_.playOptions_.scrollSpeed == 1 && !Find(canvas_->Root(), "PlayOptions.Overlay").IsVisible(),
+            Check(selection_.CurrentPlayOptions().scrollSpeed == 1 && !Find(canvas_->Root(), "PlayOptions.Overlay").IsVisible(),
                   "Actual pointer Reset then Close applies the default.");
             // F1 opens the panel straight from song selection; inside it F2 resets and F1 closes and applies.
-            selection_.playOptions_.mirror = true;
-            selection_.playOptions_.scrollSpeed = 2;
+            EditPlayOptions(selection_, [&](auto &options) { options.mirror = true; });
+            EditPlayOptions(selection_, [&](auto &options) { options.scrollSpeed = 2; });
             InputState f1; InputStateTestAccess::Key(f1, VK_F1, true);
-            Check(view_->Update(f1, 0) == SongSelectCommand::None && Find(canvas_->Root(), "PlayOptions.Overlay").IsVisible(),
+            Check(!view_->Update(f1, 0) && Find(canvas_->Root(), "PlayOptions.Overlay").IsVisible(),
                   "F1 opens Play options directly.");
-            Check(GetWindowTextLengthW(Editor("PlayOptions.scrollSpeed.Field")) == 1 && selection_.playOptions_.mirror,
+            Check(GetWindowTextLengthW(Editor("PlayOptions.scrollSpeed.Field")) == 1 && selection_.CurrentPlayOptions().mirror,
                   "F1 opens the current options without applying anything.");
             InputState f2; InputStateTestAccess::Key(f2, VK_F2, true);
-            Check(view_->Update(f2, 0) == SongSelectCommand::None && Find(canvas_->Root(), "PlayOptions.Overlay").IsVisible() &&
-                      selection_.playOptions_.mirror,
+            Check(!view_->Update(f2, 0) && Find(canvas_->Root(), "PlayOptions.Overlay").IsVisible() &&
+                      selection_.CurrentPlayOptions().mirror,
                   "F2 resets the edit inside the open panel without closing or applying it.");
             InputState close; InputStateTestAccess::Key(close, VK_F1, true);
-            Check(view_->Update(close, 0) == SongSelectCommand::None &&
+            Check(!view_->Update(close, 0) &&
                       !Find(canvas_->Root(), "PlayOptions.Overlay").IsVisible(),
                   "F1 closes the open panel.");
-            Check(!selection_.playOptions_.mirror && selection_.playOptions_.scrollSpeed == 1,
+            Check(!selection_.CurrentPlayOptions().mirror && selection_.CurrentPlayOptions().scrollSpeed == 1,
                   "Closing after F2 applies the defaults to the play options only.");
             Click("PlayOptions"); static_cast<void>(view_->Update({}, .2));
             report_.tested = true;
@@ -307,7 +308,7 @@ namespace
             p.available = true; p.position = {b.x + b.width / 2, b.y + b.height / 2};
             p.leftButtonDown = p.leftButtonPressed = true; router.Process(*canvas_, p);
             p.leftButtonDown = p.leftButtonPressed = false; p.leftButtonReleased = true; router.Process(*canvas_, p);
-            Check(view_->Update({}, 0) == SongSelectCommand::None, "Panel clicks never launch or leave selection.");
+            Check(!view_->Update({}, 0), "Panel clicks never launch or leave selection.");
         }
         HWND Editor(std::string_view name)
         {

@@ -43,13 +43,12 @@ class UiTooltip final
   public:
     static constexpr double DelaySeconds = 0.5, WarmSeconds = 0.3, WarmDelaySeconds = 0.06;
 
-    // fonts: the game client's (or a test's), which outlives every view and so the tooltip it owns.
-    explicit UiTooltip(const UiFonts &fonts) noexcept : fonts_(fonts) {}
+    // canvas: the host's, which releases the tooltip before the Canvas. fonts: the game client's (or a test's),
+    // which outlives every view and so the tooltip it owns.
+    UiTooltip(PhantomCore::Visual2DCanvas &canvas, const UiFonts &fonts);
     UiTooltip(const UiTooltip &) = delete;
     UiTooltip &operator=(const UiTooltip &) = delete;
 
-    void Initialize(PhantomCore::Visual2DCanvas &canvas);
-    void Shutdown() noexcept;
     // Registers or replaces a control's hint; an empty hint removes it. A pointed child shows its
     // nearest registered ancestor's hint.
     void Set(const PhantomCore::Visual2DNode &target, TooltipText text);
@@ -91,9 +90,8 @@ class UiTooltip final
     [[nodiscard]] PhantomCore::Visual2DNode &SeparatorAt(std::size_t index);
 
     const UiFonts &fonts_;
-    PhantomCore::Visual2DCanvas *canvas_{};
-    // These, chips_ and separators_ hold nodes of the host's Canvas, which owns them; the host calls Shutdown,
-    // which forgets them, before it releases the Canvas.
+    PhantomCore::Visual2DCanvas &canvas_;
+    // These, chips_ and separators_ hold nodes of the Canvas, which owns them.
     PhantomCore::Visual2DNode *root_{}, *arrow_{}, *plate_{}, *label_{}, *note_{};
     std::vector<Chip> chips_;
     std::vector<PhantomCore::Visual2DNode *> separators_;

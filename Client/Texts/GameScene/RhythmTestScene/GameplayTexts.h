@@ -18,6 +18,7 @@ struct GameplayTextSet
     std::wstring_view averageErrorUnit;
     std::wstring_view averageErrorEmpty;
     // Kind captions of the screen error line.
+    std::wstring_view errorChart;
     std::wstring_view errorEffect;
     std::wstring_view errorAudio;
     std::wstring_view errorBackground;

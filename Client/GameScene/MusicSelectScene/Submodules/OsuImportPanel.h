@@ -5,13 +5,15 @@
 #include "Texts/TextCatalog.h"
 #include <optional>
 #include <utility>
+#include <variant>
 
-// What the user answered in the difficulty list.
-struct OsuImportChoice
+// What the user answered in the difficulty list: the difficulties to import, or Cancel.
+struct OsuImportCancelled {};
+struct OsuImportChosen
 {
-    bool import{};                    // False: cancelled, nothing is imported.
-    std::vector<std::size_t> indices; // Into the scanned difficulties, in list order.
+    std::vector<std::size_t> indices; // Into the scanned difficulties, in list order; never empty.
 };
+using OsuImportChoice = std::variant<OsuImportCancelled, OsuImportChosen>;
 
 // Modal list of the difficulties found in an osu! song folder. Difficulties that can be imported
 // start checked; the others show why they cannot and stay unchecked.
@@ -51,7 +53,9 @@ class OsuImportPanel final
     void RefreshRows();
     void RefreshStatus();
     void MoveList(int delta);
-    void Answer(bool import);
+    void AnswerImport();
+    void AnswerCancel();
+    void Finish(OsuImportChoice choice);
     [[nodiscard]] std::wstring RowText(const OsuImportDifficulty &difficulty) const;
     const UiFonts &fonts_;
     // Borrowed at Initialize from MusicSelectView, which keeps the Canvas (owner of these nodes) and the texts

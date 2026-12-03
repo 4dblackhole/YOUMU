@@ -11,55 +11,52 @@
 #include "SongFavoriteTabs.h"
 #include "SongFavoritesPanel.h"
 #include "OsuImportPanel.h"
-#include "SongSelectPurpose.h"
+#include "SongSelectCommand.h"
+#include "SongSelectRole.h"
 #include "SongBackgroundPreview.h"
 #include "SongListView.h"
 #include "SongContextMenu.h"
-#include "GameFlow/SongDeletion.h"
+#include "SongDeletionPrompt.h"
 #include "SongSelectLayout.h"
+#include "SongSelectBoard.h"
+#include "SongInformationPanel.h"
+#include "SongBrowserPanel.h"
+#include "SongSelectFooter.h"
+#include "OsuImportButton.h"
 #include "Texts/TextCatalog.h"
 #include <filesystem>
-#include <array>
+#include <optional>
 #include <vector>
 
-enum class SongSelectCommand
-{
-    None,
-    Back,
-    Launch,
-    CreateDifficulty,
-    ConvertOsu,
-    OpenRecord, // A record row was clicked; TakeOpenedRecord gives it.
-    EditPattern, // Right-click menu: open the selected difficulty in the editor.
-    DeleteFiles, // The delete was confirmed; TakeApprovedDeletion gives what to recycle.
-    OpenFolder   // Right-click menu: TakeFolderToOpen gives the song folder.
-};
+// Song select's coordinator: its parts each own their nodes and report what the user did (a search typed, a sort
+// chosen, GO pressed), and only this class changes the selection and then shows the result in every part.
 class MusicSelectView final
 {
   public:
     // skin, fonts: the game client's, which outlive every Scene; the options panel changes the skin.
-    // recordDatabase: the play record file the record list reads (GameDataPaths.h in the game).
+    // features: the parts of this song select (ISongSelectRole). recordDatabase: the play record file the record list reads (GameDataPaths.h in the game).
     MusicSelectView(PhantomCore::ScreenVisual2DManager &visuals, SongSelectionState &state,
-                    SongSelectPurpose purpose, TextCatalog &texts,
+                    const SongSelectFeatures &features, TextCatalog &texts,
                     OptionSettings &options, SkinSetSelection &skin, const UiFonts &fonts,
                     std::filesystem::path recordDatabase)
-        : selection_(state), purpose_(purpose), screenVisuals_(visuals), texts_(texts),
-          settings_(options), skin_(skin), fonts_(fonts), options_(texts, options, skin, fonts, &visuals),
-          playOptionsPanel_(fonts), filterPanel_(fonts), records_(texts, visuals, skin, fonts, std::move(recordDatabase)),
-          favoriteTabs_(skin, fonts), osuImportPanel_(fonts), tooltip_(fonts), alert_(skin, fonts),
-          artwork_(visuals, skin), songList_(visuals, skin, fonts, state, texts, purpose == SongSelectPurpose::Editor)
+        : selection_(state), features_(features), screenVisuals_(visuals), texts_(texts),
+          settings_(options), skin_(skin), fonts_(fonts), filterPanel_(fonts), records_(texts, visuals, skin, fonts, std::move(recordDatabase)),
+          favoriteTabs_(skin, fonts), osuImportPanel_(fonts), deletionPrompt_(texts),
+          artwork_(visuals, skin), songList_(visuals, skin, fonts, state, texts, features.chartAdding)
     {
     }
-    void SetVisible(bool visible)
+    // A view whose Initialize failed has no Shutdown call: its panels still go before the Canvas.
+    ~MusicSelectView()
     {
-        visible_ = visible;
-        if (!visible) { filterPanel_.Close(); favoritesPanel_.Close(); osuImportPanel_.Close(); records_.CloseFilter(); playOptionsPanel_.Dismiss(); tooltip_.Hide(); alert_.Hide(); songMenu_.Close(); pendingDeletion_.reset(); pendingRecordDeletion_.reset(); if (canvas_) CollapseDropdowns(*canvas_); }
-        else records_.Invalidate();
-        static_cast<void>(canvasHandle_.SetVisible(visible));
-        UpdateSearchInputVisibility();
+        if (canvas_ != nullptr)
+            Shutdown();
     }
+    MusicSelectView(const MusicSelectView &) = delete;
+    MusicSelectView &operator=(const MusicSelectView &) = delete;
+    void SetVisible(bool visible);
     void Initialize(const PhantomCore::EngineServices &services);
-    SongSelectCommand Update(const PhantomCore::InputState &input, double deltaSeconds);
+    // What this frame asks the scene to do, or nothing.
+    [[nodiscard]] std::optional<SongSelectCommand::Any> Update(const PhantomCore::InputState &input, double deltaSeconds);
     void OnResize(const std::uint32_t width, const std::uint32_t height);
     void Shutdown() noexcept;
     void RebuildVisibleSongs();
@@ -76,51 +73,24 @@ class MusicSelectView final
     void ShowOsuProgress(const std::wstring &folder, const OsuImportProgress &progress);
     void HideOsuProgress() noexcept { osuImportPanel_.HideProgress(); }
     [[nodiscard]] bool TakeOsuCancel() noexcept { return osuImportPanel_.TakeCancel(); }
-    // The record whose row was clicked (SongSelectCommand::OpenRecord), taken once.
-    [[nodiscard]] std::optional<PlayRecord> TakeOpenedRecord() noexcept { return records_.TakeOpenedRecord(); }
     // Collection import/export asks this for files; tests answer without the Windows dialog.
     void SetCollectionFilePicker(CollectionFilePicker picker);
-    // What the confirmed delete sends to the Recycle Bin (SongSelectCommand::DeleteFiles), taken once.
-    [[nodiscard]] std::optional<SongDeletion> TakeApprovedDeletion() noexcept { return std::exchange(approvedDeletion_, std::nullopt); }
-    // The song folder Open folder asks for (SongSelectCommand::OpenFolder), taken once.
-    [[nodiscard]] std::optional<std::filesystem::path> TakeFolderToOpen() noexcept { return std::exchange(folderToOpen_, std::nullopt); }
     // The scene reports whether the focused song is the one being heard.
     void SetNowPlaying(const bool playing) { songList_.SetNowPlaying(playing); }
 
   private:
+    // Shows the songs the selection lists anew, from the top.
+    void ShowRebuiltSongs();
     using SortMode = SongSelectionState::SortMode;
 
-    void CreateSheet();
-    void CreateLetterbox();
-    void CreateRecordPanel();
     void UpdateRecords();
     void OpenRecordFilter();
     bool ProcessRecordFilterPanel(const PhantomCore::InputState &input);
     bool ProcessPlayOptionsPanel(const PhantomCore::InputState &input);
-    void CreateSongInformationPanel();
-    void CreateSongBrowser();
-    void CreateFooter();
-    // Editor song select: Import from osu! at the top of the left column (where game song select has records).
-    void CreateImportButton();
     void ApplyTexts();
-    void ApplyTooltips();
     void RefreshPlayOptionsBadge();
     void UpdateResponsiveLayout();
-    void UpdateRecordPanelLayout();
-    void UpdateSongInformationLayout();
-    void UpdateSongBrowserLayout();
-    void UpdateFooterLayout(const song_select::SongSelectFrame &frame);
-    void UpdateLetterbox(PhantomCore::Size canvasSize, const song_select::SongSelectFrame &frame);
-    void UpdateSheetLayout(const song_select::SongSelectFrame &frame);
     void RefreshSearchPresentation();
-    // The parts of RefreshSelectionPresentation (SongSelectPanels.cpp): the Go error bubble, the song half and
-    // the chart half of the details, and the stat cells.
-    void PresentLaunchError();
-    void ClearSongPresentation();
-    void ClearPatternPresentation();
-    void PresentSong(const SongCatalogEntry &song);
-    void PresentPattern(const SongCatalogPattern &selected);
-    void PresentStats(const SongCatalogPattern &selected);
     [[nodiscard]] PhantomCore::PointerInput CanvasPointerInput(const PhantomCore::InputState &input);
     void ProcessPointer(const PhantomCore::InputState &input);
     bool ProcessAlert(const PhantomCore::InputState &input);
@@ -133,6 +103,13 @@ class MusicSelectView final
     [[nodiscard]] std::optional<bool> ProcessBrowserAction(const PhantomCore::Action &action);
     [[nodiscard]] std::optional<bool> ProcessFooterAction(const PhantomCore::Action &action);
     [[nodiscard]] std::optional<bool> ProcessListAction(const PhantomCore::Action &action);
+    // What a click in the song list or the record column does; the answer is ProcessAction's.
+    [[nodiscard]] bool OnListClick(const SongListView::CreateDifficultyClicked &click);
+    [[nodiscard]] bool OnListClick(const SongListView::SongClicked &click);
+    [[nodiscard]] bool OnListClick(const SongListView::PatternClicked &click);
+    [[nodiscard]] bool OnRecordClick(const SongRecordView::FilterClicked &click);
+    [[nodiscard]] bool OnRecordClick(const SongRecordView::PageTurned &click);
+    [[nodiscard]] bool OnRecordClick(SongRecordView::RecordClicked &click);
     bool ProcessFilterPanel(const PhantomCore::InputState &input);
     bool ProcessFavoritesPanel(const PhantomCore::InputState &input);
     void OpenFavoritesPanel();
@@ -140,60 +117,65 @@ class MusicSelectView final
     // The right-click menu of song cards and difficulty rows (SongSelectMenu.cpp).
     bool ProcessSongMenu(const PhantomCore::InputState &input);
     void OpenSongMenu(const SongListView::ContextTarget &target);
-    void RunSongMenuItem(SongMenuItem item);
+    // One item of the open menu and what choosing it does.
+    struct SongMenuEntry
+    {
+        SongContextMenu::Item item;
+        void (MusicSelectView::*run)();
+    };
+    void AskForNewDifficulty() { command_ = SongSelectCommand::CreateDifficulty{}; }
+    void AskToEdit() { command_ = SongSelectCommand::EditPattern{}; }
+    void AskToOpenFolder();
+    void AskToDeleteDifficulty();
+    void AskToDeleteSong();
     void AskToDelete(const SongCatalogEntry &song, std::optional<std::size_t> pattern);
     // A right-click on a record row asks at once whether to delete that record (SongSelectMenu.cpp).
     void AskToDeleteRecord(const PlayRecord &record);
     void AnswerDeletion(std::optional<std::size_t> chosen);
-    [[nodiscard]] const SongCatalogEntry *FocusedSong() const noexcept;
+    // Closes every panel, menu and list over the screen without applying it.
+    void CloseCovers();
+    // Closes what an alert may not stand over, then opens it.
+    void OpenAlert(AlertContent content);
     [[nodiscard]] bool IsSelectionModalVisible() const noexcept
     {
         const bool listPanel = favoritesPanel_.IsVisible() || osuImportPanel_.IsVisible();
         const bool filterOrRecords = filterPanel_.IsVisible() || records_.FilterVisible();
-        return listPanel || filterOrRecords || playOptionsPanel_.IsVisible();
+        const bool playOptions = playOptionsPanel_ && playOptionsPanel_->IsVisible();
+        return listPanel || filterOrRecords || playOptions;
     }
-    void RefreshFilterButton();
     bool ProcessKeyboard(const PhantomCore::InputState &input);
     // The footer button and F1 open Play options with the current selection's options.
     void OpenPlayOptions();
     bool ProcessSearchKeyboard(const PhantomCore::InputState &input);
-    void SetSearchFocus(bool focused, bool selectAll = false);
+    void FocusSearch(bool selectAll);
+    void LeaveSearch();
     void SynchronizeSearchText();
-    void UpdateSearchInputLayout();
     void UpdateSearchInputVisibility();
     void MoveSongFocus(const int delta);
     void MoveDifficultyFocus(const int delta);
     void SelectVisibleSong(const std::size_t visiblePosition);
     void SelectPattern(const std::size_t index);
-    bool IsEditorSongSelect() const noexcept;
     void RefreshSelection();
     // The Scene's song library owns it and outlives this view (MusicSelectScene declares it before view_).
     SongSelectionState &selection_;
-    const SongSelectPurpose purpose_;
-    SongSelectCommand command_{};
+    const SongSelectFeatures features_;
+    std::optional<SongSelectCommand::Any> command_;
     PhantomCore::ScreenVisual2DManager &screenVisuals_;
     // Borrowed from YOUMUGame through the Scene; YOUMUGame outlives its Scenes (the engine's Shutdown destroys
     // them before it).
     TextCatalog &texts_;
     OptionSettings &settings_;
-    const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
+    SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor). Options changes it.
     const UiFonts &fonts_;         // The same.
-    OptionsPanel options_;
-    PlayOptionsPanel playOptionsPanel_;
     SongFilterPanel filterPanel_;
-    // Borrows tooltip_ (SetTooltip), declared after it and so destroyed first; it has no destructor that uses it.
+    // Borrows tooltip_ (SetTooltip) while the screen is initialized; it has no destructor that uses it.
     SongRecordView records_;
     SongFavoriteTabs favoriteTabs_;
     SongFavoritesPanel favoritesPanel_;
     OsuImportPanel osuImportPanel_;
-    UiTooltip tooltip_;
-    UiAlert alert_;
     SongContextMenu songMenu_;
-    // The delete the shown confirmation asks about, and the one the user confirmed.
-    std::optional<SongDeletion> pendingDeletion_, approvedDeletion_;
-    // The record the shown confirmation asks about.
-    std::optional<std::int64_t> pendingRecordDeletion_;
-    std::optional<std::filesystem::path> folderToOpen_;
+    std::vector<SongMenuEntry> songMenuEntries_; // The open menu's, in its order.
+    SongDeletionPrompt deletionPrompt_;
     SongBackgroundPreview artwork_;
     // Borrows tooltip_, inputRouter_ and canvas_ (Attach), declared after it and so destroyed first; it has no
     // destructor that uses them, and Shutdown forgets the router and Canvas.
@@ -201,57 +183,28 @@ class MusicSelectView final
     std::uint64_t textRevision_{};
     std::uint32_t width_{1280};
     std::uint32_t height_{720};
-    bool searchFocused_{};
     bool visible_{true};
-    std::unique_ptr<PhantomCore::ITextInput> searchInput_;
-    PhantomCore::Visual2DNode *importButton_{}, *importLabel_{}, *importHelp_{};
     PhantomCore::ScreenCanvasHandle canvasHandle_;
     // canvasHandle_ owns the Canvas and every node of this view and its panels; Shutdown forgets them before
     // releasing it.
     PhantomCore::Visual2DCanvas *canvas_{};
     PhantomCore::Visual2DInputRouter inputRouter_;
     std::optional<PhantomCore::Point> canvasPointer_;
-    PhantomCore::Visual2DNode *board_{};
-    PhantomCore::Visual2DNode *background_{};
-    PhantomCore::Visual2DNode *sheetEdge_{};
-    PhantomCore::Visual2DNode *sheet_{};
-    PhantomCore::Visual2DNode *sheetExtension_{};
-    PhantomCore::Visual2DNode *columnRule_{};
-    PhantomCore::Visual2DNode *footerBar_{};
-    std::array<PhantomCore::Visual2DNode *, 4> letterbox_{};
-    PhantomCore::Visual2DNode *recordPanel_{};
-    PhantomCore::Visual2DNode *informationPanel_{};
-    PhantomCore::Visual2DNode *difficultyBlock_{};
-    PhantomCore::Visual2DNode *levelBadge_{};
-    PhantomCore::Visual2DNode *creatorIcon_{}, *artistIcon_{};
-    // Table rules: top, bottom, between the rows, then between the columns.
-    std::array<PhantomCore::Visual2DNode *, 5> statRules_{};
-    std::array<PhantomCore::Visual2DNode *, 6> statCaptions_{};
-    std::array<PhantomCore::Visual2DNode *, 6> statValues_{};
-    PhantomCore::Visual2DNode *browserPanel_{};
-    PhantomCore::Visual2DNode *searchField_{};
-    PhantomCore::Visual2DNode *searchCountLabel_{};
-    PhantomCore::Visual2DNode *sortSelector_{};
-    PhantomCore::Visual2DNode *filterButton_{};
-    PhantomCore::Visual2DNode *selectedSongLabel_{};
-    PhantomCore::Visual2DNode *selectedArtistLabel_{};
-    PhantomCore::Visual2DNode *selectedPatternLabel_{};
-    PhantomCore::Visual2DNode *selectedCreatorLabel_{};
-    PhantomCore::Visual2DNode *modeSelector_{};
-    PhantomCore::NodeId modeSelectorId_{};
-    PhantomCore::Visual2DNode *playOptionsButton_{};
-    PhantomCore::NodeId playOptionsButtonId_{};
-    PhantomCore::Visual2DNode *playOptionsBadge_{}, *playOptionsBadgeText_{};
-    PhantomCore::Visual2DNode *optionButton_{};
-    PhantomCore::Visual2DNode *backButton_{};
-    PhantomCore::Visual2DNode *backLabel_{};
-    PhantomCore::Visual2DNode *goButton_{};
-    PhantomCore::Visual2DNode *goLabel_{};
-    PhantomCore::Visual2DNode *goError_{};
-    PhantomCore::Visual2DNode *goErrorLabel_{};
-    PhantomCore::NodeId sortSelectorId_{};
-    PhantomCore::NodeId searchFieldId_{};
-    PhantomCore::NodeId backButtonId_{};
-    PhantomCore::NodeId optionButtonId_{};
-    PhantomCore::NodeId goButtonId_{};
+    // The fixed parts of the screen.
+    struct Parts
+    {
+        Parts(PhantomCore::Visual2DCanvas &canvas, const SongSelectUi &ui, SongBackgroundPreview &artwork,
+              PhantomCore::IWindowControl *window, const SongSelectionState &selection, const SongSelectFeatures &features);
+        SongSelectBoard board;
+        SongInformationPanel information;
+        SongBrowserPanel browser;
+        SongSelectFooter footer;
+        std::optional<OsuImportButton> importButton; // Only the editor's song select imports.
+    };
+    // Popups and parts on the Canvas, from Initialize until Shutdown; declared after it and so destroyed first.
+    std::optional<UiTooltip> tooltip_;
+    std::optional<Parts> parts_;
+    std::optional<OptionsPanel> options_;
+    std::optional<PlayOptionsPanel> playOptionsPanel_; // Only where songs are played.
+    std::optional<UiAlert> alert_;
 };

@@ -10,23 +10,30 @@
 #include <optional>
 #include <span>
 #include <utility>
+#include <variant>
 
 struct SongCatalogPattern;
-enum class SongRecordAction { None, OpenFilter, PageChanged, OpenRecord };
 
 // Canvas owns nodes. This view owns their observers and record query/filter state.
 class SongRecordView final
 {
 public:
+    struct FilterClicked {};
+    struct PageTurned {};
+    struct RecordClicked { PlayRecord record; };
+    using Click = std::variant<FilterClicked, PageTurned, RecordClicked>;
+
     // skin, fonts: the game client's, which outlive every Scene and the views they own. database: the record file,
     // <game>/Data/Result/plays.sqlite3 in the game (GameDataPaths.h) or a test's own.
     SongRecordView(const TextCatalog& texts, PhantomCore::ScreenVisual2DManager& visuals, const SkinSetSelection& skin,
                    const UiFonts& fonts, std::filesystem::path database)
         : texts_(texts), visuals_(visuals), skin_(skin), fonts_(fonts), database_(std::move(database)),
           filterPanel_(fonts) {}
-    void InitializeContent(PhantomCore::Visual2DNode& panel);
+    // Makes the record column on the board.
+    void InitializeContent(PhantomCore::Visual2DNode& board);
     void InitializeFilter(PhantomCore::Visual2DCanvas& canvas, PhantomCore::IWindowControl* window);
-    void Layout();
+    // bounds: the column in the board's coordinates; nothing without InitializeContent.
+    void SetBounds(PhantomCore::Rect bounds);
     void SetViewport(std::uint32_t height);
     void RefreshTexts();
     void Update(const SongCatalogPattern* selected);
@@ -38,9 +45,8 @@ public:
     [[nodiscard]] bool FilterVisible() const noexcept { return filterPanel_.IsVisible(); }
     [[nodiscard]] const PhantomCore::Visual2DNode *QueryButton() const noexcept { return queryButton_; }
     void UpdateFilter(std::span<const PhantomCore::Action> actions, const PhantomCore::InputState& input);
-    [[nodiscard]] SongRecordAction ProcessAction(const PhantomCore::Action& action);
-    // The record whose row was clicked (OpenRecord), once.
-    [[nodiscard]] std::optional<PlayRecord> TakeOpenedRecord() noexcept { return std::exchange(openedRecord_, std::nullopt); }
+    // What a click here means, or nothing when it was not on the records.
+    [[nodiscard]] std::optional<Click> ProcessAction(const PhantomCore::Action& action);
     // The record whose row the pointer is on; a right-click there asks to delete it.
     [[nodiscard]] std::optional<PlayRecord> RecordAt(PhantomCore::NodeId hovered) const;
     // What the delete confirmation shows of a record: rank, score, accuracy, status, options and play time.
@@ -55,6 +61,7 @@ public:
     void Shutdown() noexcept;
 
 private:
+    void Layout();
     // A filter that limits the records shows the query button inverted: cobalt fill, white icon.
     void RefreshQueryButton();
     // A page row with the judgement counts the worker read from its detail.
@@ -101,7 +108,6 @@ private:
     bool next_{};
     // Rows on screen and their records, for opening one.
     std::vector<std::pair<PhantomCore::NodeId, PlayRecord>> shownRecords_;
-    std::optional<PlayRecord> openedRecord_;
     // Each row's option line, its score and the options still shown (FitOptions).
     struct OptionLine
     {

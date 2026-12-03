@@ -5,6 +5,7 @@
 #include "GameScene/YOUMULogoScene/Submodules/LogoView.h"
 #include "YOUMUAssets.h"
 #include "TestAssets.h"
+#include "../CommandChecks.h"
 #include <cmath>
 #include <filesystem>
 #include <iostream>
@@ -167,10 +168,6 @@ namespace
     constexpr float PlayX = 542.0F, StopX = 606.0F, NextX = 658.0F, ButtonY = 250.0F;
     constexpr float SeekLeft = 558.0F, SeekWidth = 352.0F, SeekY = 208.0F;
 
-    bool Is(const LogoCommand &command, const TitlePlayerAction action)
-    {
-        return command.player.has_value() && command.player->action == action;
-    }
 
     void EmptyLibraryDisablesThePlayer()
     {
@@ -196,7 +193,7 @@ namespace
         Check(Find(root, "YOUMU.PlayerArtworkEmpty").IsVisible() && !Find(root, "YOUMU.PlayerArtwork").IsVisible(),
               "The empty player shows the empty art box.");
         const auto enter = title.Key(empty, VK_RETURN);
-        Check(enter.menu == std::size_t{0} && !enter.player, "Enter still runs the selected menu item.");
+        Check(Asks<LogoMenuCommand::StartGame>(enter.menu) && !enter.player, "Enter still runs the selected menu item.");
     }
 
     void SongPlayerKeysAndButtons()
@@ -236,17 +233,17 @@ namespace
         }
 
         const auto space = title.Key(song, VK_SPACE);
-        Check(Is(space, TitlePlayerAction::TogglePlay) && !space.menu, "Space plays or pauses and no longer runs the menu.");
-        Check(Is(title.Key(song, VK_LEFT), TitlePlayerAction::Previous), "Left goes to the previous song.");
-        Check(Is(title.Key(song, VK_RIGHT), TitlePlayerAction::Next), "Right goes to the next song.");
+        Check(Asks<TitlePlayerCommand::TogglePlay>(space.player) && !space.menu, "Space plays or pauses and no longer runs the menu.");
+        Check(Asks<TitlePlayerCommand::Previous>(title.Key(song, VK_LEFT).player), "Left goes to the previous song.");
+        Check(Asks<TitlePlayerCommand::Next>(title.Key(song, VK_RIGHT).player), "Right goes to the next song.");
         const auto enter = title.Key(song, VK_RETURN);
-        Check(enter.menu == std::size_t{0} && !enter.player, "Enter runs the menu while a song plays.");
+        Check(Asks<LogoMenuCommand::StartGame>(enter.menu) && !enter.player, "Enter runs the menu while a song plays.");
 
         const auto exit = title.Click(song, 640.0F, 562.0F);
-        Check(exit.menu == std::size_t{3} && !exit.player, "Menu items still respond to clicks below the player.");
-        Check(Is(title.Click(song, PlayX, ButtonY), TitlePlayerAction::TogglePlay), "The play button plays or pauses.");
-        Check(Is(title.Click(song, StopX, ButtonY), TitlePlayerAction::Stop), "The stop button stops.");
-        Check(Is(title.Click(song, NextX, ButtonY), TitlePlayerAction::Next), "The next button goes to the next song.");
+        Check(Asks<LogoMenuCommand::Quit>(exit.menu) && !exit.player, "Menu items still respond to clicks below the player.");
+        Check(Asks<TitlePlayerCommand::TogglePlay>(title.Click(song, PlayX, ButtonY).player), "The play button plays or pauses.");
+        Check(Asks<TitlePlayerCommand::Stop>(title.Click(song, StopX, ButtonY).player), "The stop button stops.");
+        Check(Asks<TitlePlayerCommand::Next>(title.Click(song, NextX, ButtonY).player), "The next button goes to the next song.");
 
         // Drag: the bar follows the pointer while held and seeks only on release.
         const auto pressed = title.Frame(song, [](InputState &input, TestPointer &pointer) {
@@ -261,13 +258,13 @@ namespace
         Check(!dragged.player && Text(root, "YOUMU.PlayerElapsed") == L"0:52",
               "Dragging keeps following the pointer, even off the bar.");
         const auto released = title.Frame(song, [](InputState &input, TestPointer &pointer) { Access::Button(input, pointer, false); });
-        Check(Is(released, TitlePlayerAction::Seek) && std::abs(released.player->seekRatio - 0.5F) < 0.01F,
+        Check(Asks<TitlePlayerCommand::Seek>(released.player) && std::abs(std::get<TitlePlayerCommand::Seek>(*released.player).ratio - 0.5F) < 0.01F,
               "Releasing seeks to where the drag ended.");
         static_cast<void>(title.Frame(song, [](InputState &, TestPointer &) {}));
         Check(Text(root, "YOUMU.PlayerElapsed") == L"0:37", "After the drag the bar shows the playing position again.");
 
         const auto clicked = title.Click(song, SeekLeft + SeekWidth * 0.75F, SeekY);
-        Check(Is(clicked, TitlePlayerAction::Seek) && std::abs(clicked.player->seekRatio - 0.75F) < 0.01F,
+        Check(Asks<TitlePlayerCommand::Seek>(clicked.player) && std::abs(std::get<TitlePlayerCommand::Seek>(*clicked.player).ratio - 0.75F) < 0.01F,
               "Clicking the seek bar seeks there.");
         Check(!title.Click(song, SeekLeft - 20.0F, SeekY).player, "A click beside the bar does not seek.");
 

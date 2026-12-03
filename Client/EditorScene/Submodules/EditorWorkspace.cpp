@@ -305,8 +305,8 @@ void EditorWorkspace::ClosePanel()
 }
 void EditorWorkspace::SelectTimingPosition(MusicalPosition p)
 {
-    timingForm.measure = std::to_string(p.measure + 1);
-    timingForm.fraction = Fraction(p.fraction);
+    timingForm_.measure = std::to_string(p.measure + 1);
+    timingForm_.fraction = Fraction(p.fraction);
     OpenPanel(EditorPanel::Timing);
 }
 std::optional<EditError> EditorWorkspace::ReplaceTiming(std::vector<TimingDirective> timing)
@@ -338,17 +338,17 @@ std::optional<EditError> EditorWorkspace::ApplyBpm()
 }
 std::optional<EditError> EditorWorkspace::ApplyMeasureLength()
 {
-    const auto at = ParsePosition(timingForm.measure, "0/1");
+    const auto at = ParsePosition(timingForm_.measure, "0/1");
     if (const auto *refused = std::get_if<std::string>(&at))
         return EditError{*refused};
-    const auto length = ParsePosition("1", timingForm.measureLength);
+    const auto length = ParsePosition("1", timingForm_.measureLength);
     if (const auto *refused = std::get_if<std::string>(&length))
         return EditError{*refused};
     return SetMeasureLength(std::get<MusicalPosition>(at).measure, std::get<MusicalPosition>(length).fraction);
 }
 std::optional<EditError> EditorWorkspace::AddTiming()
 {
-    return TimingKind(timingForm.kind).Add(*this);
+    return TimingKind(timingForm_.kind).Add(*this);
 }
 std::optional<EditError> EditorWorkspace::ApplyTimingRow()
 {
@@ -357,7 +357,7 @@ std::optional<EditError> EditorWorkspace::ApplyTimingRow()
         return AddTiming();
     if (*row >= Document().Timing().size())
         return EditError{"Timing row no longer exists."};
-    return TimingKind(timingForm.kind).ReplaceRow(*this, *row);
+    return TimingKind(timingForm_.kind).ReplaceRow(*this, *row);
 }
 std::optional<EditError> EditorWorkspace::RemoveEffect(std::size_t row)
 {
@@ -388,7 +388,7 @@ std::optional<EditError> EditorWorkspace::WriteDraftedEffects(std::variant<Effec
 }
 std::optional<EditError> EditorWorkspace::ApplyEffect()
 {
-    return WriteDraftedEffects(effectForm.Apply(Document().Effects()));
+    return WriteDraftedEffects(effectForm_.Apply(Document().Effects()));
 }
 std::optional<EditError> EditorWorkspace::ApplyEffectRow()
 {
@@ -403,7 +403,7 @@ std::optional<EditError> EditorWorkspace::ApplyEffectRow()
                                       static_cast<std::ptrdiff_t>(*row - effects.commands.size()));
     else
         return EditError{"Effect row no longer exists."};
-    return WriteDraftedEffects(effectForm.Apply(effects));
+    return WriteDraftedEffects(effectForm_.Apply(effects));
 }
 bool EditorWorkspace::HasMusic() const
 {

@@ -3,6 +3,7 @@
 #include "Catalog/ChartHash.h"
 #include "GameScene/MusicSelectScene/Submodules/SongSelectionState.h"
 #include "GameScene/MusicSelectScene/Submodules/SongFavoritesJson.h"
+#include "../../SongSelectionEdits.h"
 #include <Windows.h>
 #include <iterator>
 
@@ -38,8 +39,7 @@ namespace tests
         WriteTextFile(pattern, "chart bytes must remain untouched");
         const auto hash = ChartFileHash(pattern), other = ChartBytesHash("other chart");
         SongFavorites store(directory);
-        std::string error;
-        Require(store.Load(error) && !std::filesystem::exists(directory), "A missing folder loads as empty without creating it.");
+        Require(!store.Load() && !std::filesystem::exists(directory), "A missing folder loads as empty without creating it.");
         auto values = store.Values();
         // A refused name yields why instead of the id.
         const auto created = [](std::variant<std::uint64_t, std::string> result) { return std::get<std::uint64_t>(result); };
@@ -50,7 +50,7 @@ namespace tests
         static_cast<void>(values.SetMembership(first, hash, true, {L"Angel Dream", L"Takahashi", L"Oni"}));
         static_cast<void>(values.SetMembership(second, hash, true));
         static_cast<void>(values.SetMembership(second, other, true));
-        Require(store.Save(values, error), "Save Unicode collections.");
+        Require(!store.Save(values), "Save Unicode collections.");
         Require(JsonFiles(directory) == std::vector<std::wstring>{L"Favorites 🎵.json", L"練習 한글 _A_.json"},
                 "Each collection is its own file named after it; quotation marks become '_'.");
         const auto serialized = Read(directory / L"練習 한글 _A_.json");
@@ -60,7 +60,7 @@ namespace tests
         Require(serialized.find("\\\"A\\\"") != std::string::npos && serialized.find("\"pattern\": \"Oni\"") != std::string::npos,
                 "The writer escapes quotation marks and keeps chart labels.");
         SongFavorites reload(directory);
-        Require(reload.Load(error) && reload.Values().folders.size() == 2, "Collections load from their files.");
+        Require(!reload.Load() && reload.Values().folders.size() == 2, "Collections load from their files.");
         const auto *named = reload.Values().FindName(L"練習 한글 \"A\"");
         Require(named && named->charts.at(hash) == SongCollectionChart{L"Angel Dream", L"Takahashi", L"Oni"},
                 "Names, membership and labels round-trip across instances.");
@@ -68,43 +68,43 @@ namespace tests
 
         values = store.Values();
         static_cast<void>(values.Rename(first, L"Renamed"));
-        Require(store.Save(values, error) && JsonFiles(directory) == std::vector<std::wstring>{L"Favorites 🎵.json", L"Renamed.json"},
+        Require(!store.Save(values) && JsonFiles(directory) == std::vector<std::wstring>{L"Favorites 🎵.json", L"Renamed.json"},
                 "Renaming writes the new file and removes the old one.");
         static_cast<void>(values.Rename(first, L"RENAMED"));
-        Require(store.Save(values, error) && JsonFiles(directory).size() == 2, "A change of letter case keeps one file.");
+        Require(!store.Save(values) && JsonFiles(directory).size() == 2, "A change of letter case keeps one file.");
         values.Remove(first);
-        Require(created(values.Create(L"New")) > second && store.Save(values, error), "Deletion keeps other collections and never reuses ids.");
+        Require(created(values.Create(L"New")) > second && !store.Save(values), "Deletion keeps other collections and never reuses ids.");
         Require(JsonFiles(directory) == std::vector<std::wstring>{L"Favorites 🎵.json", L"New.json"} &&
                 Read(pattern) == "chart bytes must remain untouched", "Deleting removes the file; charts are never rewritten.");
 
         values = store.Values();
         const auto valid = Read(directory / L"Favorites 🎵.json");
         values.nextId = 0;
-        Require(!store.Save(values, error) && Read(directory / L"Favorites 🎵.json") == valid, "An invalid candidate writes nothing.");
+        Require(store.Save(values).has_value() && Read(directory / L"Favorites 🎵.json") == valid, "An invalid candidate writes nothing.");
         values = store.Values();
         static_cast<void>(values.SetMembership(second, other, false));
         HANDLE lock = CreateFileW((directory / L"Favorites 🎵.json").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                                   FILE_ATTRIBUTE_NORMAL, nullptr);
         Require(lock != INVALID_HANDLE_VALUE, "Lock a collection file for the write-failure regression.");
-        const bool saved = store.Save(values, error);
+        const bool saved = !store.Save(values);
         CloseHandle(lock);
         Require(!saved && Read(directory / L"Favorites 🎵.json") == valid, "A failed replacement keeps the collection file.");
         Require(store.Values().FindName(L"Favorites 🎵")->charts.contains(other), "After a failed save the store shows the files on disk.");
 
         // A file that cannot be read is reported, left alone and never written over.
         WriteTextFile(directory / L"broken.json", "{");
-        Require(!store.Load(error) && !store.LoadWarning().empty() && store.Values().folders.size() == 2,
+        Require(store.Load().has_value() && store.LoadWarning().has_value() && store.Values().folders.size() == 2,
                 "An unreadable file is skipped and named; the other collections still load.");
         values = store.Values();
         static_cast<void>(values.Create(L"broken"));
-        Require(store.Save(values, error) && Read(directory / L"broken.json") == "{" && std::filesystem::exists(directory / L"broken (2).json"),
+        Require(!store.Save(values) && Read(directory / L"broken.json") == "{" && std::filesystem::exists(directory / L"broken (2).json"),
                 "A new collection takes another file name instead of the unreadable one.");
 
         // Two files with one name are one collection; the next save folds them into one file.
         WriteTextFile(directory / L"copy.json", CollectionSource("NEW", ChartBytesHash("shared chart")));
-        Require(!store.Load(error) && store.Values().FindName(L"New")->charts.contains(ChartBytesHash("shared chart")),
+        Require(store.Load().has_value() && store.Values().FindName(L"New")->charts.contains(ChartBytesHash("shared chart")),
                 "A dropped-in copy with the same name joins the collection.");
-        Require(store.Save(store.Values(), error) && !std::filesystem::exists(directory / L"copy.json") &&
+        Require(!store.Save(store.Values()) && !std::filesystem::exists(directory / L"copy.json") &&
                 SongFavorites::ReadCollectionFile(directory / L"New.json").charts.size() == 1,
                 "Saving keeps the joined charts in one file and removes the copy.");
 
@@ -170,8 +170,7 @@ namespace tests
         // A collection already in the folder with the same name (another letter case) takes the old folder's charts.
         WriteTextFile(directory / L"mine.json", CollectionSource("practice", ChartBytesHash("chart C")));
         SongFavorites store(directory, legacy);
-        std::string error;
-        Require(store.Load(error), "favorites.json moves into the collections folder.");
+        Require(!store.Load(), "favorites.json moves into the collections folder.");
         const auto *practice = store.Values().FindName(L"Practice");
         Require(practice && practice->charts.size() == 2 && practice->charts.contains(ChartFileHash(chartA)),
                 "Old favorites find their charts by file hash and join a collection of the same name.");
@@ -180,11 +179,11 @@ namespace tests
         Require(!std::filesystem::exists(legacy) && Read(root / L"favorites.v1.json") == source,
                 "favorites.json is kept unchanged as favorites.v1.json, missing charts included.");
         Require(std::filesystem::exists(directory / L"한글.json"), "Moved folders are written as collection files.");
-        Require(store.Load(error) && !std::filesystem::exists(root / L"favorites.v1 (2).json") && store.Values().folders.size() == 2,
+        Require(!store.Load() && !std::filesystem::exists(root / L"favorites.v1 (2).json") && store.Values().folders.size() == 2,
                 "The move happens once.");
 
         WriteTextFile(legacy, "{ not json");
-        Require(!store.Load(error) && std::filesystem::exists(legacy) && store.Values().folders.size() == 2,
+        Require(store.Load().has_value() && std::filesystem::exists(legacy) && store.Values().folders.size() == 2,
                 "An unreadable favorites.json stays where it is and is reported.");
     }
 
@@ -204,38 +203,37 @@ namespace tests
         other.patterns = {song.patterns[1]};
         other.patterns[0].patternPath = "build/other.ymp";
         other.patterns[0].chartHash = ChartBytesHash("other");
-        state.catalog_.songs = {song, other, empty};
+        EditCatalog(state, [&](auto &catalog) { catalog.songs = {song, other, empty}; });
         SongFavoritesValues values;
         const auto first = std::get<std::uint64_t>(values.Create(L"Practice"));
         const auto second = std::get<std::uint64_t>(values.Create(L"Empty"));
         static_cast<void>(values.SetMembership(first, *song.patterns[0].chartHash, true));
         static_cast<void>(values.SetMembership(first, *song.patterns[2].chartHash, true));
         static_cast<void>(values.SetMembership(first, *other.patterns[0].chartHash, true));
-        std::string error;
-        Require(state.favorites_.Save(values, error), "Seed favorite selection.");
-        state.favoriteFolder_ = first;
+        Require(!state.SaveFavorites(values), "Seed favorite selection.");
+        state.SelectFavoriteFolder(first);
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_ == std::vector<std::size_t>{0, 1} &&
+        Require(state.VisibleSongs() == std::vector<std::size_t>{0, 1} &&
                     state.VisiblePatternIndices(0) == std::vector<std::size_t>{0, 2}, "Folder shows only member patterns and their songs.");
         state.MoveDifficultyFocus(1);
-        Require(state.selectedPatternIndex_ == 2, "Folder navigation skips hidden original indices.");
+        Require(state.PatternIndex() == 2, "Folder navigation skips hidden original indices.");
         state.SelectPattern(1);
-        Require(state.selectedPatternIndex_ == 2, "Nonmember patterns cannot be selected.");
-        state.filter_.notes.minimum = 150;
-        state.searchText_ = L"angel dream";
+        Require(state.PatternIndex() == 2, "Nonmember patterns cannot be selected.");
+        EditFilter(state, [&](auto &filter) { filter.notes.minimum = 150; });
+        state.SetSearchText(L"angel dream");
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_ == std::vector<std::size_t>{0} &&
+        Require(state.VisibleSongs() == std::vector<std::size_t>{0} &&
                     state.VisiblePatternIndices(0) == std::vector<std::size_t>{2}, "Folder, metadata search and numeric filter combine with AND.");
-        state.favoriteFolder_ = second;
+        state.SelectFavoriteFolder(second);
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_.empty(), "Empty folder has no invented results.");
+        Require(state.VisibleSongs().empty(), "Empty folder has no invented results.");
         values.Remove(second);
-        Require(state.favorites_.Save(values, error), "Remove selected folder.");
-        state.filter_ = {};
-        state.searchText_.clear();
+        Require(!state.SaveFavorites(values), "Remove selected folder.");
+        state.SetFilter({});
+        state.SetSearchText({});
         state.RebuildVisibleSongs();
-        Require(state.favoriteFolder_ == 0 && state.visibleSongIndices_.size() == 3 && state.VisiblePatternCount(0) == 3,
+        Require(state.FavoriteFolder() == 0 && state.VisibleSongs().size() == 3 && state.VisiblePatternCount(0) == 3,
                 "Deleting the active folder returns to All and restores songs without patterns.");
-        Require(state.catalog_.songs[0].patterns.size() == 3, "Favorites never destructively trim the source catalog.");
+        Require(state.Catalog().songs[0].patterns.size() == 3, "Favorites never destructively trim the source catalog.");
     }
 }

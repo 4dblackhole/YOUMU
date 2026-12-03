@@ -61,7 +61,9 @@ class ComposeChannel : public IComposeChannel, protected EditorTabDrawing
     void Segmented(PhantomCore::Rect row, std::span<const std::wstring> options, std::size_t selected,
                    std::function<void(const EditorActionContext &, std::size_t)> choose);
     // A clock button beside position fields: fills them with the Beat tick nearest the cursor.
-    void CursorPositionButton(PhantomCore::Rect r, std::string &measure, std::string *fraction);
+    // write(workspace, measure, fraction) types the cursor's position into a draft.
+    void CursorPositionButton(PhantomCore::Rect r,
+                              void (*write)(EditorWorkspace &, const std::string &measure, const std::string &fraction));
 
     static constexpr float RowHeight = 34, ActionHeight = 32, PositionButtonWidth = 32;
     const editor_layout::Channel channel_;

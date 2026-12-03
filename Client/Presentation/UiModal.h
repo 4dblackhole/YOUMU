@@ -27,21 +27,20 @@ class UiModal final
     static constexpr float FooterGap = 16, FooterPadding = 16, ButtonHeight = 40, BottomPadding = 24;
     static constexpr float BodyBottomSpace = FooterGap + 1 + FooterPadding + ButtonHeight + BottomPadding;
 
-    // fonts: the game client's (or a test's), which outlives every view and so the modal it owns.
-    explicit UiModal(const UiFonts &fonts) noexcept : fonts_(fonts) {}
+    // canvas: the host's, which releases the modal before the Canvas. fonts: the game client's (or a test's), which
+    // outlives every view and so the modal it owns. skin is read only here (the icons).
+    UiModal(PhantomCore::Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiFonts &fonts, Setup setup);
+    ~UiModal();
     UiModal(const UiModal &) = delete;
     UiModal &operator=(const UiModal &) = delete;
 
-    // skin is read only while the modal is created (its icons).
-    void Create(PhantomCore::Visual2DCanvas &canvas, const SkinSetSelection &skin, Setup setup);
-    void Forget() noexcept;
     void SetTexts(std::wstring_view title, std::wstring_view reset, std::wstring_view cancel, std::wstring_view primary);
     // An empty text hides the error line.
     void SetStatus(std::wstring_view text);
     // Sizes the panel for a body of this height, centres it on the canvas and scales it on narrow screens.
     void Layout(float bodyHeight);
     void SetVisible(bool visible) noexcept;
-    [[nodiscard]] bool IsVisible() const noexcept { return overlay_ && overlay_->IsVisible(); }
+    [[nodiscard]] bool IsVisible() const noexcept { return overlay_->IsVisible(); }
     [[nodiscard]] PhantomCore::Visual2DNode &Body() const;
     [[nodiscard]] float BodyWidth() const noexcept { return width_ - 2 * Padding; }
     [[nodiscard]] float BodyHeight() const noexcept { return bodyHeight_; }
@@ -57,13 +56,14 @@ class UiModal final
     void LayoutFooter(float panelHeight);
     void LayoutPrimary(float right, float top);
     const UiFonts &fonts_;
-    PhantomCore::Visual2DCanvas *canvas_{};
-    // Nodes of the host's Canvas, which owns them; the host calls Forget before it releases the Canvas.
+    PhantomCore::Visual2DCanvas &canvas_;
+    // Nodes of the Canvas, which owns them.
     PhantomCore::Visual2DNode *overlay_{}, *panel_{}, *band_{}, *sparkle_{}, *title_{}, *close_{}, *body_{};
     PhantomCore::Visual2DNode *status_{}, *statusBar_{}, *statusIcon_{}, *statusText_{}, *rule_{};
     PhantomCore::Visual2DNode *reset_{}, *resetIcon_{}, *resetText_{}, *cancel_{}, *primary_{}, *primaryText_{};
     std::array<PhantomCore::Visual2DNode *, 2> primaryCaps_{}, primaryCapFills_{};
-    float width_{560}, bodyHeight_{}, scale_{1};
+    const float width_;
+    float bodyHeight_{}, scale_{1};
     bool statusVisible_{};
 };
 
