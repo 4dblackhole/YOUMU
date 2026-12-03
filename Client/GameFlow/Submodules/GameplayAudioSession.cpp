@@ -1,4 +1,5 @@
 #include "GameFlow/Submodules/GameplayAudioSession.h"
+#include "App/MusicLoadMode.h"
 #include "App/AssetPaths.h"
 #include "Presentation/ModePresentation.h"
 
@@ -71,7 +72,7 @@ void GameplayAudioSession::Register(AudioSystem &audio, const PlaySession &sessi
     }
     std::string musicError;
     if (!request.musicPath.empty())
-        musicRegistered_ = router_.RegisterSound("Music.Track", request.musicPath, AudioLoadMode::StreamAsyncAccurate,
+        musicRegistered_ = router_.RegisterSound("Music.Track", request.musicPath, MusicLoadMode(request.musicLoading),
                                                  musicError);
 
     if (musicError.empty())

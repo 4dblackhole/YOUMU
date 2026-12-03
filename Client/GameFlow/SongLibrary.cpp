@@ -19,6 +19,7 @@ void SongLibrary::Initialize(AudioSystem &audio)
         return;
     initialized_ = true;
     player_.Initialize(audio);
+    player_.SetLoading(options_.Values().musicLoading);
     LoadFavorites();
     RefreshCatalog();
 }
@@ -132,6 +133,7 @@ void SongLibrary::UpdatePlayback(const double deltaSeconds, const Screen screen)
     if (screen.choosesTrack && song != nullptr)
         trackChosen_ = true;
     player_.SetVolumeScale(options_.Values().volumes.Music());
+    player_.SetLoading(options_.Values().musicLoading);
     player_.SyncTrack(song != nullptr ? song->audioPath : std::filesystem::path{}, screen.resumesTrack);
     if (player_.UpdatePreviewAudio(deltaSeconds, screen.atEnd))
         StepTrack(1);

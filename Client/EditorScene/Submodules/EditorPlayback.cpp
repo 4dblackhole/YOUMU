@@ -244,7 +244,7 @@ std::optional<std::string> EditorPlayback::LoadSources(const std::map<std::strin
     // The background sound is optional: without it the same clock plays the notes' sounds alone.
     if (const auto music = files.find("Music"); music != files.end())
     {
-        music_ = audio_->LoadSound(music->second, AudioLoadMode::StreamAsyncAccurate, error);
+        music_ = audio_->LoadSound(music->second, musicMode_, error);
         if (auto failed = Failure(music_ != nullptr, error))
             return failed;
     }
