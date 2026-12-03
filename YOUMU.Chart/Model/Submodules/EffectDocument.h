@@ -1,6 +1,11 @@
 #pragma once
 #include "Model/Submodules/ChartTypes.h"
 #include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
 
 class InterpolationExpression;
 enum class EffectCommandType : std::uint8_t
@@ -24,28 +29,84 @@ enum class AutomationCurve : std::uint8_t
     Smoothstep,
     Exponential,
     Harmonic,
-    Expression,
 };
+
+// A curve the YME defines under that name in [Interpolation].
+struct NamedCurve
+{
+    std::string name;
+    // The compiled definition; null until it is resolved. Immutable: shared by every command naming the curve and by
+    // the copies of the document that editor history and CompiledEffectCommand keep.
+    std::shared_ptr<const InterpolationExpression> expression;
+};
+using CommandCurve = std::variant<AutomationCurve, NamedCurve>;
+
+// What a command does and the data only that kind has. The order is EffectCommandType's.
+struct ScrollSpeedEffect
+{
+};
+struct NoteSpeedEffect
+{
+};
+struct BusVolumeEffect
+{
+    std::string bus;
+};
+struct ReverbSendEffect
+{
+    std::string bus;
+};
+struct LowPassCutoffEffect
+{
+    std::string bus;
+};
+struct HighPassCutoffEffect
+{
+    std::string bus;
+};
+struct SyncopationZoneEffect
+{
+    // Beat divisions that stay out of the zone.
+    std::vector<std::size_t> excludedDivisions;
+};
+struct CustomEffect
+{
+};
+struct MeasureLineVisibleEffect
+{
+};
+struct HighlightEffect
+{
+};
+using EffectKind =
+    std::variant<ScrollSpeedEffect, NoteSpeedEffect, BusVolumeEffect, ReverbSendEffect, LowPassCutoffEffect,
+                 HighPassCutoffEffect, SyncopationZoneEffect, CustomEffect, MeasureLineVisibleEffect, HighlightEffect>;
 
 struct EffectCommand
 {
     MusicalPosition position;
-    EffectCommandType type{EffectCommandType::Custom};
-    std::string target;
+    EffectKind kind{CustomEffect{}};
     double beginValue{};
     double endValue{};
     double durationMilliseconds{};
-    AutomationCurve curve{AutomationCurve::Step};
-    std::vector<std::string> arguments;
+    CommandCurve curve{AutomationCurve::Step};
     SourceLocation source;
     std::optional<MusicalPosition> endPosition;
-    std::string customCommand;
-    std::string curveName;
-    // Immutable compiled Expression curve (null for the built-in curves). Shared by every command naming the curve
-    // and by the copies of the document that editor history and CompiledEffectCommand keep.
-    std::shared_ptr<const InterpolationExpression> interpolation;
-    std::vector<std::size_t> excludedDivisions;
+
+    [[nodiscard]] EffectCommandType Type() const noexcept
+    {
+        return static_cast<EffectCommandType>(kind.index());
+    }
 };
+
+// A kind without its data: no bus and no excluded divisions.
+[[nodiscard]] EffectKind MakeEffectKind(EffectCommandType type);
+// The audio bus a kind acts on; empty for a kind without one.
+[[nodiscard]] std::optional<std::string_view> EffectBus(const EffectKind &kind) noexcept;
+// Gives a kind with a bus that bus; another kind stays as it is.
+void SetEffectBus(EffectKind &kind, std::string_view bus);
+// What a command acts on: Whole or Separate for the scroll speeds, the bus for a kind with one, otherwise nothing.
+[[nodiscard]] std::string_view EffectTarget(const EffectCommand &command) noexcept;
 
 // YME uses one-based measure numbers on disk; positions remain zero-based.
 struct HitSoundChange

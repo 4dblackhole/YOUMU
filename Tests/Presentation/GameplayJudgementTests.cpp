@@ -887,8 +887,8 @@ namespace
         for (int measure = 0; measure < 4; ++measure)
             pattern.notes.push_back({{measure, {}}, 1});
         EffectDocument effects;
-        effects.commands.push_back({.position = {1, {}}, .type = EffectCommandType::Highlight, .beginValue = 1, .endValue = 1});
-        effects.commands.push_back({.position = {2, {}}, .type = EffectCommandType::Highlight, .beginValue = 0, .endValue = 0});
+        effects.commands.push_back({.position = {1, {}}, .kind = MakeEffectKind(EffectCommandType::Highlight), .beginValue = 1, .endValue = 1});
+        effects.commands.push_back({.position = {2, {}}, .kind = MakeEffectKind(EffectCommandType::Highlight), .beginValue = 0, .endValue = 0});
         auto loaded = TaikoMode{}.CreateSession(pattern, effects);
         Check(loaded.Succeeded(), "Highlight fixture must load.");
         MeshRenderSystem meshes;

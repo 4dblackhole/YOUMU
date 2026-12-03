@@ -683,15 +683,15 @@ Mode: Taiko
         {
             PlaySession session;
             EffectCommand volume;
-            volume.type = EffectCommandType::BusVolume;
-            volume.target = "Music";
+            volume.kind = MakeEffectKind(EffectCommandType::BusVolume);
+            SetEffectBus(volume.kind, "Music");
             volume.beginValue = volume.endValue = .25;
             auto ramp = volume;
             ramp.beginValue = .5;
             ramp.endValue = 1;
             ramp.curve = AutomationCurve::Linear;
             auto other = volume;
-            other.target = "HitSound";
+            SetEffectBus(other.kind, "HitSound");
             other.beginValue = other.endValue = .8;
             session.SetEffects({{volume, RhythmTime{0}, {}},
                                 {ramp, RhythmTime{100'000}, RhythmDuration{100'000}},

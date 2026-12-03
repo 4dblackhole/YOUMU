@@ -3,6 +3,8 @@
 #include <ostream>
 #include <stdexcept>
 #include <string_view>
+#include <tuple>
+#include <variant>
 
 namespace
 {
@@ -42,11 +44,12 @@ namespace
     class VolumeKind final : public IEffectCommandKind
     {
       public:
-        void AcceptParsedTarget(EffectCommand &command) const override
+        void AcceptParsedTarget(EffectCommand &command, const std::string_view target) const override
         {
-            if (!IsHitSoundBus(command.target))
+            if (!IsHitSoundBus(target))
                 throw std::invalid_argument("Volume targets hit sounds: HitSound, "
                                             "TickSound or UserInputFeedback.");
+            SetEffectBus(command.kind, target);
         }
         [[nodiscard]] std::optional<EditError> CheckValue(double value) const override
         {
@@ -56,13 +59,13 @@ namespace
         }
         [[nodiscard]] std::optional<EditError> CheckTarget(const EffectCommand &command) const override
         {
-            if (!IsHitSoundBus(command.target))
+            if (!IsHitSoundBus(EffectTarget(command)))
                 return EditError{"Volume targets hit sounds, not Music/UI."};
             return std::nullopt;
         }
         void WriteCommand(std::ostream &out, const EffectCommand &command) const override
         {
-            out << "Volume " << command.target;
+            out << "Volume " << EffectTarget(command);
         }
     };
 
@@ -73,14 +76,15 @@ namespace
         explicit constexpr AudioBusKind(std::string_view name) noexcept : name_(name)
         {
         }
-        void AcceptParsedTarget(EffectCommand &command) const override
+        void AcceptParsedTarget(EffectCommand &command, const std::string_view target) const override
         {
-            if (!IsAudioBus(command.target))
+            if (!IsAudioBus(target))
                 throw std::invalid_argument("Unknown audio bus.");
+            SetEffectBus(command.kind, target);
         }
         void WriteCommand(std::ostream &out, const EffectCommand &command) const override
         {
-            out << name_ << ' ' << command.target;
+            out << name_ << ' ' << EffectTarget(command);
         }
 
       private:
@@ -95,12 +99,11 @@ namespace
             : name_(name), excludesDivisions_(excludesDivisions)
         {
         }
-        void AcceptParsedTarget(EffectCommand &command) const override
+        void AcceptParsedTarget(EffectCommand &command, const std::string_view target) const override
         {
-            if (command.endPosition || (command.target != "ON" && command.target != "OFF"))
+            if (command.endPosition || (target != "ON" && target != "OFF"))
                 throw std::invalid_argument("Zone state requires a point and ON/OFF.");
-            command.beginValue = command.endValue = command.target == "ON" ? 1 : 0;
-            command.target.clear();
+            command.beginValue = command.endValue = target == "ON" ? 1 : 0;
         }
         [[nodiscard]] bool TakesValues() const noexcept override
         {
@@ -116,11 +119,12 @@ namespace
         }
         void WriteStateOptions(std::ostream &out, const EffectCommand &command) const override
         {
-            if (command.excludedDivisions.empty())
+            const auto *const zone = std::get_if<SyncopationZoneEffect>(&command.kind);
+            if (zone == nullptr || zone->excludedDivisions.empty())
                 return;
             out << ", Exclude=";
-            for (std::size_t i = 0; i < command.excludedDivisions.size(); ++i)
-                out << (i ? "|" : "") << command.excludedDivisions[i];
+            for (std::size_t i = 0; i < zone->excludedDivisions.size(); ++i)
+                out << (i ? "|" : "") << zone->excludedDivisions[i];
         }
 
       private:
@@ -132,9 +136,9 @@ namespace
     class MeasureLineKind final : public IEffectCommandKind
     {
       public:
-        void AcceptParsedTarget(EffectCommand &command) const override
+        void AcceptParsedTarget(EffectCommand &, const std::string_view target) const override
         {
-            if (!command.target.empty())
+            if (!target.empty())
                 throw std::invalid_argument("MeasureLineVisible has no target.");
         }
         void WriteCommand(std::ostream &out, const EffectCommand &) const override
@@ -184,4 +188,46 @@ const IEffectCommandKind &EffectCommandKindFor(EffectCommandType type) noexcept
 {
     const auto index = static_cast<std::size_t>(type);
     return index < kinds.size() ? *kinds[index] : custom;
+}
+
+EffectKind MakeEffectKind(const EffectCommandType type)
+{
+    // In EffectCommandType's order; a tag outside the enum is Custom.
+    static const std::array<EffectKind, std::variant_size_v<EffectKind>> made{
+        ScrollSpeedEffect{},    NoteSpeedEffect{},       BusVolumeEffect{}, ReverbSendEffect{},        LowPassCutoffEffect{},
+        HighPassCutoffEffect{}, SyncopationZoneEffect{}, CustomEffect{},    MeasureLineVisibleEffect{}, HighlightEffect{}};
+    static_assert(std::variant_size_v<EffectKind> == std::tuple_size_v<decltype(kinds)>);
+    const auto index = static_cast<std::size_t>(type);
+    return index < made.size() ? made[index] : EffectKind{CustomEffect{}};
+}
+
+std::optional<std::string_view> EffectBus(const EffectKind &kind) noexcept
+{
+    return std::visit(
+        [](const auto &effect) -> std::optional<std::string_view> {
+            if constexpr (requires { effect.bus; })
+                return effect.bus;
+            else
+                return std::nullopt;
+        },
+        kind);
+}
+
+void SetEffectBus(EffectKind &kind, const std::string_view bus)
+{
+    std::visit(
+        [bus](auto &effect) {
+            if constexpr (requires { effect.bus; })
+                effect.bus = bus;
+        },
+        kind);
+}
+
+std::string_view EffectTarget(const EffectCommand &command) noexcept
+{
+    if (std::holds_alternative<ScrollSpeedEffect>(command.kind))
+        return "Whole";
+    if (std::holds_alternative<NoteSpeedEffect>(command.kind))
+        return "Separate";
+    return EffectBus(command.kind).value_or(std::string_view{});
 }

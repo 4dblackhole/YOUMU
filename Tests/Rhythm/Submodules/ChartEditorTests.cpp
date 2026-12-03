@@ -101,7 +101,7 @@ namespace tests
             RequireEdit(notes.ReplaceTiming(timing));
             EffectDocument effects;
             EffectCommand speed;
-            speed.type = EffectCommandType::NoteSpeed;
+            speed.kind = MakeEffectKind(EffectCommandType::NoteSpeed);
             speed.beginValue = speed.endValue = 2;
             effects.commands.push_back(speed);
             RequireEdit(notes.ReplaceEffects(effects));
@@ -305,7 +305,7 @@ namespace tests
                     "Changing a sound source must invalidate audio file resolution.");
             EffectDocument effects;
             EffectCommand speed;
-            speed.type = EffectCommandType::NoteSpeed;
+            speed.kind = MakeEffectKind(EffectCommandType::NoteSpeed);
             speed.beginValue = speed.endValue = .5;
             effects.commands.push_back(speed);
             RequireEdit(indexed.Replace(indexed.Pattern(), effects));
@@ -386,7 +386,7 @@ namespace tests
         EffectDocument effects;
         effects.hitSounds["1"] = "Sounds/pop.wav";
         EffectCommand speed;
-        speed.type = EffectCommandType::NoteSpeed;
+        speed.kind = MakeEffectKind(EffectCommandType::NoteSpeed);
         speed.beginValue = 1;
         speed.endValue = 2;
         speed.curve = AutomationCurve::Linear;

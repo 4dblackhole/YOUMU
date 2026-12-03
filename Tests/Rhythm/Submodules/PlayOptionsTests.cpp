@@ -80,12 +80,10 @@ namespace tests
         add(8, 17, 2);
         EffectDocument effects;
         EffectCommand speed;
-        speed.type = EffectCommandType::ScrollSpeed;
-        speed.target = "Whole";
+        speed.kind = MakeEffectKind(EffectCommandType::ScrollSpeed);
         speed.beginValue = speed.endValue = 3;
         effects.commands.push_back(speed);
-        speed.type = EffectCommandType::NoteSpeed;
-        speed.target = "Separate";
+        speed.kind = MakeEffectKind(EffectCommandType::NoteSpeed);
         speed.beginValue = speed.endValue = 2;
         effects.commands.push_back(speed);
         PlaySessionOptions options;

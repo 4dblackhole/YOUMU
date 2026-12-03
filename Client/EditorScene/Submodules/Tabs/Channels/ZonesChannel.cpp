@@ -73,10 +73,10 @@ void ZonesChannel::DrawLane(const ComposeLane &lane)
             const auto &command = *track.commands[i];
             const bool on = command.beginValue >= .5;
             std::wstring text = on ? L"On" : L"Off";
-            if (on && rows[r].type == EffectCommandType::SyncopationZone && !command.excludedDivisions.empty())
+            if (on && rows[r].type == EffectCommandType::SyncopationZone && !ExcludedDivisions(command).empty())
             {
                 text += L" −";
-                for (const auto division : command.excludedDivisions)
+                for (const auto division : ExcludedDivisions(command))
                     text += L" 1/" + std::to_wstring(division * 4);
             }
             Chip(x, middle, text, on ? rows[r].color : ui_colors::Rgb(0x142F5E, .7F), SelectedRow(RowOf(command)),

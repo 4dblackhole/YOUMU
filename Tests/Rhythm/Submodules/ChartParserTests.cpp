@@ -443,7 +443,7 @@ Version: 1
         const ParseResult<EffectDocument> effects =
             parser.ParseEffect(Effects, "memory.yme");
         Require(effects.Succeeded() && effects.document.commands.size() == 2 &&
-                    effects.document.commands[1].type == EffectCommandType::ReverbSend,
+                    effects.document.commands[1].Type() == EffectCommandType::ReverbSend,
                 "YME must parse real-time audio automation independently of YMP.");
     }
 

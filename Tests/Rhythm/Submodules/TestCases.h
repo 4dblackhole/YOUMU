@@ -52,6 +52,7 @@ namespace tests
     void TestEditorCompiledSpeedBounds();
     void TestEditorCurveFallback();
     void TestNoteSpeedFaultDiagnostic();
+    void TestEffectKinds();
     void TestEffectValidationConsistency();
     void TestYmeEffects(const std::filesystem::path &songsRoot);
     void TestSceneStateBoundaries();

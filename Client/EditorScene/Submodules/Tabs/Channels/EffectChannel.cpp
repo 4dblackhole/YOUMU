@@ -16,7 +16,7 @@ namespace
     {
         return std::format(L"{:g}", value);
     }
-    std::wstring ExcludeLabel(const std::vector<std::size_t> &divisions)
+    std::wstring ExcludeLabel(const std::span<const std::size_t> divisions)
     {
         std::wstring text;
         for (const auto division : divisions)
@@ -43,13 +43,13 @@ bool EffectChannel::Holds(const EditorEffectSelection &selection) const
 bool EffectChannel::Lists(std::size_t row) const
 {
     const auto &effects = state_.Document().Effects();
-    return row < effects.commands.size() && ChannelOf(effects.commands[row].type) == channel_;
+    return row < effects.commands.size() && ChannelOf(effects.commands[row].Type()) == channel_;
 }
 
 std::wstring EffectChannel::KindCell(const EffectCommand &command) const
 {
     // A command is never a hit sound target, so no sound choice names it.
-    return EffectLabel(command.type, {});
+    return EffectLabel(command.Type(), {});
 }
 
 std::wstring EffectChannel::EffectLabel(const EditorEffectSelection &selection,
@@ -192,7 +192,7 @@ std::size_t EffectChannel::DrawRows(Rect body, std::span<const std::size_t> rows
         if (row < effects.commands.size())
         {
             const auto &command = effects.commands[row];
-            const auto *rowDefinition = FindEffectDefinition(command.type);
+            const auto *rowDefinition = FindEffectDefinition(command.Type());
             position = PositionCell(command.position);
             label = KindCell(command);
             if (rowDefinition && rowDefinition->value == EditorEffectValue::Toggle)
@@ -201,8 +201,8 @@ std::size_t EffectChannel::DrawRows(Rect body, std::span<const std::size_t> rows
                 value = Decimal(command.beginValue);
             if (command.endPosition)
                 value += L" → " + Decimal(command.endValue);
-            if (!command.excludedDivisions.empty())
-                value += L" −" + ExcludeLabel(command.excludedDivisions);
+            if (!ExcludedDivisions(command).empty())
+                value += L" −" + ExcludeLabel(ExcludedDivisions(command));
         }
         else
         {
@@ -380,24 +380,21 @@ void EffectChannel::DrawCurveRow(Rect row)
 {
     // Built-in curves and the YME's own [Interpolation] names; Curves… edits the table.
     auto &draft = state_.effectForm;
-    std::vector<std::pair<AutomationCurve, std::string>> curves{
-        {AutomationCurve::Linear, {}}, {AutomationCurve::Exponential, {}}, {AutomationCurve::Harmonic, {}}};
+    std::vector<CommandCurve> curves{AutomationCurve::Linear, AutomationCurve::Exponential, AutomationCurve::Harmonic};
     for (const auto &[name, expression] : state_.Document().Effects().interpolations)
-        curves.emplace_back(AutomationCurve::Expression, name);
-    const auto current = std::ranges::find_if(curves, [&](const auto &curve) {
-        return curve.first == draft.curve && (curve.first != AutomationCurve::Expression || curve.second == draft.curveName);
-    });
+        curves.emplace_back(NamedCurve{name, nullptr});
+    const auto current = std::ranges::find_if(curves, [&](const auto &curve) { return SameCurve(curve, draft.curve); });
     const auto &text = Texts();
-    const std::wstring name = current == curves.end() || current->first == AutomationCurve::Expression
-                            ? Wide(draft.curveName)
-                            : std::wstring(text.curves[static_cast<std::size_t>(current - curves.begin())]);
+    const auto *const named = std::get_if<NamedCurve>(&draft.curve);
+    std::wstring name = named != nullptr ? Wide(named->name) : std::wstring{};
+    if (named == nullptr && current != curves.end())
+        name = text.curves[static_cast<std::size_t>(current - curves.begin())];
     const float buttonWidth = 84;
     Label({row.x, row.y, 44, row.height}, std::wstring(texts_.Get("Editor.curve")), {12, theme::Caption, TextAlignment::Leading, 700});
     // The click runs after this frame's list is gone: capture the next index, never an iterator into it.
     const auto next = current == curves.end() ? 0 : static_cast<std::size_t>(current - curves.begin() + 1) % curves.size();
     Button({row.x + 48, row.y, row.width - 48 - buttonWidth - 8, row.height}, name, [choice = curves[next]](const EditorActionContext &context) {
-        context.state.effectForm.curve = choice.first;
-        context.state.effectForm.curveName = choice.second;
+        context.state.effectForm.curve = choice;
         context.state.RequestRebuild();
     });
     Button({row.x + row.width - buttonWidth, row.y, buttonWidth, row.height}, std::wstring(texts_.Get("Editor.curvesButton")),

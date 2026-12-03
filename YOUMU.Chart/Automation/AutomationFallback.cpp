@@ -5,7 +5,7 @@ double AutomationFallback::Resolve(const EffectCommand &command, const Interpola
 {
     const auto *fault = std::get_if<InterpolationFault>(&sample);
     const auto error = fault ? std::optional<EditError>{EditError{std::string(InterpolationFaultMessage(*fault))}}
-                             : CheckEffectValue(command.type, std::get<double>(sample));
+                             : CheckEffectValue(command.Type(), std::get<double>(sample));
     if (!error)
     {
         const double value = std::get<double>(sample);
@@ -29,6 +29,6 @@ void AutomationFallback::Record(const EffectCommand &command, const std::string_
         return;
     const auto path = command.source.file.generic_u8string();
     error_ = std::string(reinterpret_cast<const char *>(path.data()), path.size()) + ":" +
-             std::to_string(command.source.line) + " [" + command.target + "] ";
+             std::to_string(command.source.line) + " [" + std::string(EffectTarget(command)) + "] ";
     error_ += cause;
 }

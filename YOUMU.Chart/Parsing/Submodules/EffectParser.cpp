@@ -49,31 +49,33 @@ return section == "Speed" || section == "Sounds" || section == "Zone";
 {
 return section == "Interpolation" || section == "HitSounds" || IsCommandSection(section);
 }
-void SetCommandKind(EffectCommand &c, std::string_view section, std::string_view commandText)
+// Sets the command's kind and returns the token after its name.
+[[nodiscard]] std::string SetCommandKind(EffectCommand &c, std::string_view section, std::string_view commandText)
 {
 std::istringstream tokens{std::string(commandText)};
-std::string name, extra;
-tokens >> name >> c.target;
+std::string name, target, extra;
+tokens >> name >> target;
 if (tokens >> extra)
     throw std::invalid_argument("Unexpected effect command argument.");
-if (section == "Speed" && name == "#ScrollSpeed" && IsScrollSpeedTarget(c.target))
-    c.type = c.target == "Whole" ? EffectCommandType::ScrollSpeed : EffectCommandType::NoteSpeed;
+if (section == "Speed" && name == "#ScrollSpeed" && IsScrollSpeedTarget(target))
+    c.kind = MakeEffectKind(target == "Whole" ? EffectCommandType::ScrollSpeed : EffectCommandType::NoteSpeed);
 else if (section == "Sounds" && name == "#Volume")
-    c.type = EffectCommandType::BusVolume;
+    c.kind = MakeEffectKind(EffectCommandType::BusVolume);
 else if (section == "Sounds" && name == "#ReverbSend")
-    c.type = EffectCommandType::ReverbSend;
+    c.kind = MakeEffectKind(EffectCommandType::ReverbSend);
 else if (section == "Sounds" && name == "#LowPassCutoff")
-    c.type = EffectCommandType::LowPassCutoff;
+    c.kind = MakeEffectKind(EffectCommandType::LowPassCutoff);
 else if (section == "Sounds" && name == "#HighPassCutoff")
-    c.type = EffectCommandType::HighPassCutoff;
+    c.kind = MakeEffectKind(EffectCommandType::HighPassCutoff);
 else if (section == "Zone" && name == "#Syncopation")
-    c.type = EffectCommandType::SyncopationZone;
+    c.kind = MakeEffectKind(EffectCommandType::SyncopationZone);
 else if (section == "Zone" && (name == "#Highlight" || name == "#Kiai")) // #Kiai is the old name
-    c.type = EffectCommandType::Highlight;
+    c.kind = MakeEffectKind(EffectCommandType::Highlight);
 else if (section == "Zone" && name == "#MeasureLineVisible")
-    c.type = EffectCommandType::MeasureLineVisible;
+    c.kind = MakeEffectKind(EffectCommandType::MeasureLineVisible);
 else
     throw std::invalid_argument("Unknown command or wrong effect section.");
+return target;
 }
 EffectCommand ParseCommand(std::string_view section, const std::vector<std::string_view> &fields)
 {
@@ -91,9 +93,9 @@ if (fields[2] == "Area")
         throw std::invalid_argument("Area end must follow its start.");
     commandIndex = 5;
 }
-SetCommandKind(c, section, fields[commandIndex]);
-const auto &kind = EffectCommandKindFor(c.type);
-kind.AcceptParsedTarget(c);
+const std::string target = SetCommandKind(c, section, fields[commandIndex]);
+const auto &kind = EffectCommandKindFor(c.Type());
+kind.AcceptParsedTarget(c, target);
 std::set<std::string> seen;
 for (std::size_t i = commandIndex + 1; i < fields.size(); ++i)
 {
@@ -111,11 +113,12 @@ for (std::size_t i = commandIndex + 1; i < fields.size(); ++i)
             const std::optional<std::size_t> division = ParseInteger<std::size_t>(item);
             if (!division || *division < SmallestExcludedDivision || *division > LargestExcludedDivision)
                 throw std::invalid_argument("Exclude requires beat divisors 1..1024 separated by |.");
-            c.excludedDivisions.push_back(*division);
+            // Only a syncopation zone accepts Exclude.
+            std::get<SyncopationZoneEffect>(c.kind).excludedDivisions.push_back(*division);
         }
     }
     else if (key == "Curve" && c.endPosition)
-        c.curveName = std::string(value);
+        c.curve = CurveNamed(std::string(value));
     else if (kind.TakesValues() && IsValueOption(key, c.endPosition.has_value()))
     {
         const std::optional<double> number = ParseDouble(value);

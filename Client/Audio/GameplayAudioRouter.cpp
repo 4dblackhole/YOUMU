@@ -702,11 +702,12 @@ void GameplayAudioRouter::PrepareAutomation(std::span<const CompiledEffectComman
 {
     for (const auto &compiled : commands)
     {
-        const std::optional<AudioEffectType> effectType = EffectTypeOf(compiled.command.type);
+        const std::optional<AudioEffectType> effectType = EffectTypeOf(compiled.command.Type());
         if (!effectType)
             continue;
         const AudioEffectType type = *effectType;
-        const auto target = compiled.command.target.empty() ? std::string{"HitSound"} : compiled.command.target;
+        const std::string_view named = EffectTarget(compiled.command);
+        const std::string target{named.empty() ? std::string_view{"HitSound"} : named};
         if (const auto bus = effects_.find(target); bus != effects_.end() && bus->second.contains(type))
             continue;
         if (auto *effect = EnsureEffect(target, type))
