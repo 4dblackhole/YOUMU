@@ -107,9 +107,11 @@ namespace
     }
 } // namespace
 
-void SongRecordView::InitializeContent(Visual2DNode& panel)
+void SongRecordView::InitializeContent(Visual2DNode& board)
 {
     const auto &text = MusicSelect(texts_);
+    auto &panel = board.CreateChild("RecordPanel");
+    panel.SetBounds(TopLeft(CalculateFrame(layout::CanvasSize.width).record, layout::CanvasSize.height));
     panel_ = &panel;
     auto &selector = CreateDropdown(fonts_, panel, {}, {std::wstring(text.personalRecord)}, "RecordSelector");
     selector_ = &selector;
@@ -157,6 +159,14 @@ void SongRecordView::RefreshQueryButton()
 void SongRecordView::InitializeFilter(Visual2DCanvas& canvas, IWindowControl* window)
 {
     filterPanel_.Initialize(canvas, texts_, skin_, window, &visuals_);
+}
+
+void SongRecordView::SetBounds(const Rect bounds)
+{
+    if (!panel_)
+        return;
+    panel_->SetBounds(bounds);
+    Layout();
 }
 
 void SongRecordView::Layout()

@@ -18,7 +18,7 @@ namespace
 
 void MusicSelectView::OpenFavoritesPanel()
 {
-    SetSearchFocus(false);
+    LeaveSearch();
     std::optional<std::string> chartHash;
     SongCollectionChart label;
     std::wstring name;

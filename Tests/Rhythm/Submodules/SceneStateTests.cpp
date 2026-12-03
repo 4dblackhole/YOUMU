@@ -424,6 +424,53 @@ namespace tests
                 "Typed presentation must preserve the large roll and Kat Buzz appearances.");
     }
     // The shown notation decides the name and artist order; search covers every notation.
+    // Every change that decides which songs are listed lists them again by itself.
+    void TestSongSelectionRelists()
+    {
+        SongSelectionState state;
+        SongCatalogEntry quick, slow;
+        quick.metadataPath = "quick/Music/quick.ymm";
+        quick.music.names = {"B quick"};
+        quick.patterns.resize(1);
+        quick.patterns[0].pattern.baseBpm = 200;
+        slow.metadataPath = "slow/Music/slow.ymm";
+        slow.music.names = {"A slow"};
+        slow.patterns.resize(2);
+        slow.patterns[0].pattern.baseBpm = 90;
+        slow.patterns[1].pattern.baseBpm = 95;
+        SongCatalogLoadResult catalog;
+        catalog.songs = {quick, slow};
+        state.FinishCatalog(std::move(catalog));
+        Require(state.VisibleSongs().size() == 2 && !state.CatalogLoading(), "A finished catalog is listed at once.");
+        state.SetSort(SongSelectionState::SortMode::Title);
+        Require(state.VisibleSongs() == std::vector<std::size_t>{1, 0}, "A new sort order is listed at once.");
+        state.SetSort(SongSelectionState::SortMode::BaseBpm);
+        const auto byBpm = state.VisibleSongs();
+        Require(byBpm == std::vector<std::size_t>{1, 0}, "The slower song comes first by BPM.");
+
+        state.SelectVisibleSong(0);
+        state.SelectPattern(1);
+        Require(state.FocusedSong() == &state.Catalog().songs[1] &&
+                    state.SelectedPattern() == &state.Catalog().songs[1].patterns[1],
+                "The focus names the song and chart of the catalog.");
+        state.SetSearchText(L"quick");
+        Require(state.VisibleSongs() == std::vector<std::size_t>{0}, "A search is listed at once.");
+        state.ClampSelection();
+        Require(state.FocusedSong() == &state.Catalog().songs[0] && state.SelectedPattern() != nullptr,
+                "The focus moves to a song that is still listed.");
+        state.SetSearchText(L"nothing has this name");
+        Require(state.VisibleSongs().empty() && state.FocusedSong() == nullptr, "An empty list focuses no song.");
+        Require(state.SelectedPattern() == nullptr, "An empty list selects no chart.");
+        state.SetSearchText({});
+        Require(state.VisibleSongs().size() == 2, "Clearing the search lists every song again.");
+        SongFilter filter;
+        filter.bpm.minimum = 150;
+        state.SetFilter(filter);
+        Require(state.VisibleSongs() == std::vector<std::size_t>{0}, "A filter is listed at once.");
+        state.SetFilter({});
+        Require(state.VisibleSongs() == byBpm, "Removing the filter lists the songs in the same order as before.");
+    }
+
     void TestSongSelectionNotation()
     {
         using namespace song_select;

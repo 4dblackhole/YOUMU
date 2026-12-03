@@ -1,8 +1,22 @@
 # 곡 선택 화면
 
 수정 진입점: `Client/GameScene/MusicSelectScene/Submodules`.
-배치는 SongSelectLayout/패널은 SongSelectPanels/곡 목록 카드·스크롤은 SongListView,
-선택 정책은 SongSelectionState, 미리듣기는 SongPreviewController를 읽습니다.
+배치 좌표는 SongSelectLayout.h, 선택 정책은 SongSelectionState, 미리듣기는 SongPreviewController를 읽습니다.
+
+화면은 칸마다 클래스 하나다. 칸은 자기 노드만 갖고 "검색어가 바뀜", "정렬을 고름", "GO를 누름"처럼 일어난 일만 알린다.
+`MusicSelectView`만 선택 상태(SongSelectionState)를 고치고, 그 결과를 각 칸에 보여 준다. 칸끼리는 서로 모른다.
+
+| 칸 | 클래스 |
+|---|---|
+| 판·면·바깥 띠 | SongSelectBoard |
+| 왼쪽 랭킹(기록) | SongRecordView, 기록 필터 RecordFilterPanel |
+| 왼쪽 osu! 가져오기 버튼(에디터) | OsuImportButton, 창 OsuImportPanel |
+| 가운데 곡 정보 | SongInformationPanel, 그림 SongBackgroundPreview |
+| 오른쪽 검색·정렬·필터 버튼 | SongBrowserPanel, 검색 칸 SongSearchBar, 필터 창 SongFilterPanel |
+| 오른쪽 컬렉션 탭·곡 목록 | SongFavoriteTabs, SongFavoritesPanel, SongListView |
+| 하단 띠(Back·모드·Play options·설정·GO) | SongSelectFooter, 창 PlayOptionsPanel |
+| 우클릭 메뉴·삭제 확인 | SongContextMenu, SongDeletionPrompt |
+
 목록 로더·선택 상태·미리듣기는 `GameFlow/SongLibrary`로 묶여 있고, MusicSelectScene은 그것을 빌려
 View와 조립하고 View의 전환 의도를 처리합니다([미리듣기와 타이틀 플레이어](#미리듣기와-타이틀-플레이어)).
 
@@ -283,7 +297,7 @@ SceneStateTests와 RunMusicSelectViewTests는 같은 패턴 AND, 실제 인덱�
   결과를 복사해 갖고 있어, 나중에 그 기록을 지워도 바뀌지 않는다.
 
 `SongContextMenu`는 메뉴 판과 항목, `SongSelectMenu.cpp`는 우클릭 판정(`SongListView::ContextTargetAt`, 기록 줄은
-`SongRecordView::RecordAt`)·항목 실행·삭제 확인을,
+`SongRecordView::RecordAt`)·항목 실행을, `SongDeletionPrompt`는 삭제 확인의 질문과 승인된 답을,
 `MusicSelectScene`은 Edit·휴지통·탐색기 실행을 소유한다. 회귀: TestSongDeletionPlan(공유 YME, 빈 차트 세트, Songs 밖·Songs 자체 거부, 대소문자),
 RunMusicSelectViewTests의 TestSongContextMenu(난이도 줄·곡 카드 메뉴 항목, Esc, Open folder·New difficulty 명령, 삭제 확인의 Enter 취소와
 Delete 확인, 넘기는 경로), TestRecordDeletion(우클릭 확인 창과 상세, Enter·Esc·Cancel 유지, Delete 뒤 다시 읽기, 마지막 쪽의 마지막 줄,

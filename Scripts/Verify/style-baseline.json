@@ -175,10 +175,7 @@
   "throw": 16
  },
  "Client/GameScene/MusicSelectScene/Submodules/MusicSelectView.cpp": {
-  "throw": 3
- },
- "Client/GameScene/MusicSelectScene/Submodules/MusicSelectView.h": {
-  "raw-pointer-member": 32
+  "throw": 2
  },
  "Client/GameScene/MusicSelectScene/Submodules/OsuImportPanel.h": {
   "raw-pointer-member": 4
@@ -263,7 +260,6 @@
   "throw": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongSelectMenu.cpp": {
-  "catch": 1,
   "enum-switch": 1
  },
  "Client/GameScene/ResultScene/ResultScene.cpp": {

@@ -1,0 +1,340 @@
+#include "SongInformationPanel.h"
+#include "SongBackgroundPreview.h"
+#include "SongSelectLayout.h"
+#include "SongSelectionText.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <utility>
+
+using namespace PhantomCore;
+
+using namespace song_select;
+
+namespace
+{
+    namespace theme = ui_colors::theme;
+    using NodeRef = std::reference_wrapper<Visual2DNode>;
+
+    constexpr std::array<const char *, SongInformationPanel::StatCount> StatNames{"BPM",        "Length", "Notes",
+                                                                                  "JudgeLevel", "HP",     "Mode"};
+    constexpr std::size_t BpmStat = 0;
+    constexpr std::size_t StatColumns = 3;
+    // The first two rules close the table; the others divide it.
+    constexpr std::size_t OuterRules = 2;
+    constexpr float ArtistSize = 15.0F, TitleSize = 30.0F, CreatorSize = 14.0F, PatternNameSize = 15.0F;
+    constexpr float ArtistHeight = 22.0F, TitleHeight = 36.0F, CreatorHeight = 20.0F;
+    constexpr float BadgeWidth = 40.0F, BadgeHeight = 22.0F;
+
+    Visual2DNode &CreateColumn(Visual2DNode &board, SongBackgroundPreview &artwork)
+    {
+        auto &panel = board.CreateChild("SongInformation");
+        panel.SetBounds(TopLeft(CalculateFrame(layout::CanvasSize.width).detail, layout::CanvasSize.height));
+        auto &jacket = CreatePanel(panel, {}, "BackgroundPreview");
+        ApplyFlatStyle(jacket, {0.765F, 0.906F, 0.980F, 1.0F});
+        auto &jacketImage = CreateSprite(jacket, {}, {}, "PreviewImage");
+        jacketImage.SetVisible(false);
+        artwork.BindPreview(jacket, jacketImage);
+        return panel;
+    }
+
+    Visual2DNode &CreateNameIcon(Visual2DNode &panel, const SongSelectUi &ui, const wchar_t *image, const char *name)
+    {
+        auto &icon = CreateSprite(panel, {}, ui.visuals.RegisterImage(Common(ui.skin, image)), name);
+        RequireComponent<SpriteVisualComponent>(icon).SetTint(theme::NameIcon);
+        return icon;
+    }
+
+    Visual2DNode &CreateSkinPanel(Visual2DNode &parent, const SongSelectUi &ui, const char *name,
+                                  const std::string_view key, const Color fallback)
+    {
+        auto &panel = CreatePanel(parent, {}, name);
+        ApplySkinPart(panel, ui.visuals, ui.skin, key, fallback);
+        return panel;
+    }
+
+    Visual2DNode &CreateRule(Visual2DNode &panel, const std::size_t index)
+    {
+        auto &rule = CreateSprite(panel, {}, {}, "Detail.Rule." + std::to_string(index));
+        ApplyFlatStyle(rule, index < OuterRules ? theme::RuleStrong : theme::Rule);
+        return rule;
+    }
+
+    template <std::size_t... Index>
+    std::array<NodeRef, sizeof...(Index)> CreateRules(Visual2DNode &panel, std::index_sequence<Index...>)
+    {
+        return {CreateRule(panel, Index)...};
+    }
+
+    void TakePointer(Visual2DNode &node)
+    {
+        node.AddComponent<RectangleCollider2DComponent>();
+        node.AddComponent<PointerReceiverComponent>();
+    }
+
+    [[nodiscard]] std::wstring DurationText(const SongCatalogPattern &pattern)
+    {
+        // The last note decides a song's length, not its background sound (user decision 12-03).
+        if (!pattern.chartEndSeconds)
+            return L"—";
+        const auto seconds = static_cast<std::int64_t>(*pattern.chartEndSeconds);
+        return std::format(L"{}:{:02}", seconds / 60, seconds % 60);
+    }
+
+    // The range of the valid timing sections (one value without BPM changes), or empty when it is unknown.
+    [[nodiscard]] std::wstring BpmRangeText(const SongCatalogPattern &pattern)
+    {
+        if (!pattern.bpmRange)
+            return {};
+        const auto [lowest, highest] = *pattern.bpmRange;
+        return lowest == highest ? BpmText(lowest) : BpmText(lowest) + L"–" + BpmText(highest);
+    }
+} // namespace
+
+std::array<SongInformationPanel::Stat, SongInformationPanel::StatCount> SongInformationPanel::CreateStats(
+    const UiFonts &fonts, Visual2DNode &panel)
+{
+    const auto stat = [&](const std::size_t index) {
+        const std::string name = std::string("Detail.") + StatNames[index];
+        return Stat{CreateCaption(fonts, panel, {}, L"", 13.0F, 700, theme::InkSoft, name + ".Caption",
+                                  TextAlignment::Center),
+                    CreateNumber(fonts, panel, {}, L"", 26.0F, 800, theme::Ink, name + ".Value",
+                                 TextAlignment::Center)};
+    };
+    return [&]<std::size_t... Index>(std::index_sequence<Index...>) {
+        return std::array<Stat, StatCount>{stat(Index)...};
+    }(std::make_index_sequence<StatCount>{});
+}
+
+SongInformationPanel::SongInformationPanel(Visual2DNode &board, const SongSelectUi &ui, SongBackgroundPreview &artwork)
+    : ui_(ui), artwork_(artwork), panel_(CreateColumn(board, artwork)),
+      artistLabel_(CreateCaption(ui.fonts, panel_, {}, L"", ArtistSize, 700, theme::InkSoft, "SelectedArtist",
+                                 TextAlignment::Center)),
+      artistIcon_(CreateNameIcon(panel_, ui, L"Icons.music", "ArtistIcon")),
+      songLabel_(CreateCaption(ui.fonts, panel_, {}, L"", TitleSize, 900, theme::Ink, "SelectedSong",
+                               TextAlignment::Center)),
+      creatorLabel_(CreateCaption(ui.fonts, panel_, {}, L"", CreatorSize, 700, theme::Ink, "SelectedCreator",
+                                  TextAlignment::Center)),
+      creatorIcon_(CreateNameIcon(panel_, ui, L"Icons.pencil", "CreatorIcon")),
+      difficultyBlock_(CreateSkinPanel(panel_, ui, "DifficultyInformation", "Detail.DifficultyBlock", theme::Brand)),
+      patternLabel_(CreateCaption(ui.fonts, difficultyBlock_, {}, L"", PatternNameSize, 900, PureWhite,
+                                  "SelectedDifficulty")),
+      levelBadge_(CreateSkinPanel(difficultyBlock_, ui, "LevelBadge", "Detail.LevelBadge", theme::Sun)),
+      // The value comes from the catalog; a chart without a calculated difficulty shows a dash.
+      levelValue_(CreateNumber(ui.fonts, levelBadge_, {0.0F, 0.0F, BadgeWidth, BadgeHeight}, L"—", 14.0F, 800,
+                               theme::BrandDeep, "SelectedLevel", TextAlignment::Center)),
+      statRules_(CreateRules(panel_, std::make_index_sequence<std::tuple_size_v<decltype(statRules_)>>{})),
+      stats_(CreateStats(ui.fonts, panel_))
+{
+    // The name lines take the pointer so their tooltips can list every name, and the Base BPM cell does too:
+    // resting on it shows the chart's BPM range.
+    for (Visual2DNode *node : {&artistLabel_, &songLabel_, &creatorLabel_})
+        TakePointer(*node);
+    TakePointer(stats_[BpmStat].caption);
+    TakePointer(stats_[BpmStat].value);
+}
+
+void SongInformationPanel::SetBounds(const Rect bounds)
+{
+    panel_.SetBounds(bounds);
+    Layout();
+}
+
+void SongInformationPanel::RefreshTexts()
+{
+    const std::array<std::wstring, StatCount> captions{L"Base BPM",
+                                                       std::wstring(ui_.texts.Get("MusicSelect.durationLabel")),
+                                                       L"Notes",
+                                                       std::wstring(ui_.texts.Get("MusicSelect.judgeLevelLabel")),
+                                                       std::wstring(ui_.texts.Get("MusicSelect.hpLevelLabel")),
+                                                       L"Mode"};
+    for (std::size_t i = 0; i < captions.size(); ++i)
+        SetCaption(ui_.fonts, stats_[i].caption, captions[i]);
+}
+
+void SongInformationPanel::Show(const SongCatalogEntry *song, const SongCatalogPattern *pattern,
+                                const TextNotation notation)
+{
+    if (song == nullptr)
+        ClearSong();
+    else
+        ShowSong(*song, notation);
+    if (pattern == nullptr)
+    {
+        ClearPattern();
+        return;
+    }
+    ShowPattern(*pattern, notation);
+    ShowStats(*pattern);
+    Layout();
+}
+
+void SongInformationPanel::ShowSong(const SongCatalogEntry &song, const TextNotation notation)
+{
+    // One notation is shown; the tooltips list every notation and search covers them all.
+    SetCaption(ui_.fonts, songLabel_, SongTitle(song, notation));
+    const std::wstring artist = ArtistName(song, notation);
+    SetCaption(ui_.fonts, artistLabel_, artist);
+    artistIcon_.SetVisible(!artist.empty());
+    ui_.tooltip.Set(songLabel_, {AllNames(song.music.names, song.music.romanizedName)});
+    ui_.tooltip.Set(artistLabel_, {AllNames(song.music.artists, song.music.romanizedArtist)});
+}
+
+void SongInformationPanel::ClearSong()
+{
+    SetCaption(ui_.fonts, songLabel_, L"");
+    SetCaption(ui_.fonts, artistLabel_, L"");
+    ui_.tooltip.Set(songLabel_, {});
+    ui_.tooltip.Set(artistLabel_, {});
+    artistIcon_.SetVisible(false);
+}
+
+void SongInformationPanel::ShowPattern(const SongCatalogPattern &pattern, const TextNotation notation)
+{
+    difficultyBlock_.SetVisible(true);
+    SetCaption(ui_.fonts, patternLabel_, PatternName(pattern, notation));
+    RequireComponent<TextVisualComponent>(levelValue_)
+        .SetText(pattern.calculatedDifficulty ? std::format(L"{:.2f}", *pattern.calculatedDifficulty)
+                                              : std::wstring(L"—"));
+    const std::wstring creator = MakerName(pattern, notation);
+    SetCaption(ui_.fonts, creatorLabel_, creator);
+    ui_.tooltip.Set(creatorLabel_, {AllNames(pattern.pattern.makers, pattern.pattern.romanizedMaker)});
+    creatorIcon_.SetVisible(!creator.empty());
+}
+
+void SongInformationPanel::ClearPattern()
+{
+    difficultyBlock_.SetVisible(false);
+    SetCaption(ui_.fonts, patternLabel_, L"");
+    SetCaption(ui_.fonts, creatorLabel_, L"");
+    ui_.tooltip.Set(creatorLabel_, {});
+    creatorIcon_.SetVisible(false);
+    SetBpmHint({});
+    for (const auto &stat : stats_)
+    {
+        RequireComponent<TextVisualComponent>(stat.value).SetText(L"");
+        stat.caption.SetVisible(false);
+    }
+    for (Visual2DNode &rule : statRules_)
+        rule.SetVisible(false);
+}
+
+void SongInformationPanel::SetBpmHint(const TooltipText &hint)
+{
+    ui_.tooltip.Set(stats_[BpmStat].caption, hint);
+    ui_.tooltip.Set(stats_[BpmStat].value, hint);
+}
+
+void SongInformationPanel::ShowStats(const SongCatalogPattern &pattern)
+{
+    // The cell shows the YMP Base BPM, the speed Accelerate BPM and BPM scroll speed divide by; the range of the
+    // timing sections is its tooltip.
+    const bool knownBase = std::isfinite(pattern.pattern.baseBpm) && pattern.pattern.baseBpm > 0;
+    const auto range = BpmRangeText(pattern);
+    SetBpmHint(range.empty() ? TooltipText{} : TooltipText{L"BPM " + range});
+    const std::array<std::wstring, StatCount> values{
+        knownBase ? BpmText(pattern.pattern.baseBpm) : std::wstring(L"—"),
+        DurationText(pattern),
+        pattern.noteCount ? std::to_wstring(*pattern.noteCount) : std::wstring(L"—"),
+        std::format(L"{:.2f}", pattern.pattern.judgementLevel.Value()),
+        std::format(L"{:.2f}", pattern.pattern.hpLevel.Value()),
+        pattern.pattern.mode.empty() ? std::wstring(L"—") : DecodeDisplayText(pattern.pattern.mode)};
+    for (std::size_t i = 0; i < values.size(); ++i)
+    {
+        stats_[i].caption.SetVisible(true);
+        RequireComponent<TextVisualComponent>(stats_[i].value).SetText(values[i]);
+    }
+    for (Visual2DNode &rule : statRules_)
+        rule.SetVisible(true);
+}
+
+void SongInformationPanel::Layout()
+{
+    // Jacket, names and figures share one vertical axis through the middle of the column.
+    const Size panel = panel_.NodeSize();
+    const float center = panel.width * 0.5F;
+    const float textWidth = std::max(panel.width - 32.0F, 1.0F);
+    artwork_.LayoutPreview(TopLeft(
+        {center - layout::JacketSize * 0.5F, layout::JacketTop, layout::JacketSize, layout::JacketSize}, panel.height));
+    LayoutNames(center, textWidth, panel.height);
+    LayoutDifficulty(center, textWidth, panel.height);
+    LayoutStats(center, panel.height);
+}
+
+void SongInformationPanel::LayoutNames(const float center, const float textWidth, const float panelHeight)
+{
+    const auto row = [&](const float top, const float rowHeight) {
+        return TopLeft({center - textWidth * 0.5F, top, textWidth, rowHeight}, panelHeight);
+    };
+    artistLabel_.SetBounds(row(layout::ArtistTop, ArtistHeight));
+    songLabel_.SetBounds(row(layout::TitleTop, TitleHeight));
+    songLabel_.SetClipRect({0.0F, 0.0F, textWidth, TitleHeight});
+    creatorLabel_.SetBounds(row(layout::CreatorTop, CreatorHeight));
+
+    // The note and the quill sit right before the centred artist and creator names; each name line
+    // takes the pointer over its text (and icon) for the all-names tooltip.
+    const auto captionWidth = [&](Visual2DNode &label, const float size) {
+        return std::min(EstimateCaptionWidth(RequireComponent<TextVisualComponent>(label).Text(), size), textWidth);
+    };
+    const float artistWidth = captionWidth(artistLabel_, ArtistSize);
+    const float titleWidth = captionWidth(songLabel_, TitleSize);
+    const float creatorWidth = captionWidth(creatorLabel_, CreatorSize);
+    constexpr float iconLead = layout::NameIconGap + layout::NameIconSize;
+    const auto placeIcon = [&](Visual2DNode &icon, const float width, const float top) {
+        icon.SetBounds(TopLeft({center - width * 0.5F - iconLead, top, layout::NameIconSize, layout::NameIconSize},
+                               panelHeight));
+    };
+    placeIcon(artistIcon_, artistWidth, layout::ArtistTop + 3.0F);
+    placeIcon(creatorIcon_, creatorWidth, layout::CreatorTop + 2.0F);
+    const auto hoverArea = [&](Visual2DNode &label, const float width, const float lead, const float height) {
+        RequireComponent<RectangleCollider2DComponent>(label).SetLocalBounds(
+            {(textWidth - width) * 0.5F - lead, 0.0F, width + lead, height});
+    };
+    hoverArea(artistLabel_, artistWidth, iconLead, ArtistHeight);
+    hoverArea(songLabel_, titleWidth, 0.0F, TitleHeight);
+    hoverArea(creatorLabel_, creatorWidth, iconLead, CreatorHeight);
+}
+
+void SongInformationPanel::LayoutDifficulty(const float center, const float textWidth, const float panelHeight)
+{
+    // The block grows with the chart name up to DifficultyBlockMaxWidth and keeps the value badge at its right end;
+    // a longer name is clipped at the label's edge.
+    constexpr float nameLeft = 16.0F, badgeGap = 8.0F, blockRight = 14.0F;
+    const auto &name = RequireComponent<TextVisualComponent>(patternLabel_);
+    const float nameWidth = EstimateCaptionWidth(name.Text(), PatternNameSize) + 4.0F;
+    const float blockWidth =
+        std::clamp(nameLeft + nameWidth + badgeGap + BadgeWidth + blockRight, layout::DifficultyBlock.width,
+                   std::min(layout::DifficultyBlockMaxWidth, textWidth));
+    const float blockHeight = layout::DifficultyBlock.height;
+    difficultyBlock_.SetBounds(
+        TopLeft({center - blockWidth * 0.5F, layout::DifficultyBlockTop, blockWidth, blockHeight}, panelHeight));
+    const float labelWidth = std::max(blockWidth - nameLeft - badgeGap - BadgeWidth - blockRight, 1.0F);
+    patternLabel_.SetBounds({nameLeft, 0.0F, labelWidth, blockHeight});
+    patternLabel_.SetClipRect({0.0F, 0.0F, labelWidth, blockHeight});
+    levelBadge_.SetBounds(
+        {blockWidth - blockRight - BadgeWidth, (blockHeight - BadgeHeight) * 0.5F, BadgeWidth, BadgeHeight});
+    levelValue_.SetBounds({0.0F, 0.0F, BadgeWidth, BadgeHeight});
+}
+
+void SongInformationPanel::LayoutStats(const float center, const float panelHeight)
+{
+    const float gridLeft = center - layout::StatWidth * 1.5F;
+    const float tableWidth = layout::StatWidth * 3.0F;
+    const std::array<Rect, std::tuple_size_v<decltype(statRules_)>> rules{
+        Rect{gridLeft, layout::StatTableTop, tableWidth, 1.0F},
+        Rect{gridLeft, layout::StatTableTop + layout::StatTableHeight - 1.0F, tableWidth, 1.0F},
+        Rect{gridLeft, layout::StatRowRule, tableWidth, 1.0F},
+        Rect{gridLeft + layout::StatWidth, layout::StatTableTop, 1.0F, layout::StatTableHeight},
+        Rect{gridLeft + layout::StatWidth * 2.0F, layout::StatTableTop, 1.0F, layout::StatTableHeight}};
+    for (std::size_t i = 0; i < rules.size(); ++i)
+        statRules_[i].get().SetBounds(TopLeft(rules[i], panelHeight));
+    for (std::size_t i = 0; i < stats_.size(); ++i)
+    {
+        const float x = gridLeft + layout::StatWidth * static_cast<float>(i % StatColumns);
+        const float top = layout::StatTop + layout::StatPitch * static_cast<float>(i / StatColumns);
+        stats_[i].caption.SetBounds(TopLeft({x, top, layout::StatWidth, 18.0F}, panelHeight));
+        stats_[i].value.SetBounds(TopLeft({x, top + 18.0F, layout::StatWidth, 30.0F}, panelHeight));
+    }
+}

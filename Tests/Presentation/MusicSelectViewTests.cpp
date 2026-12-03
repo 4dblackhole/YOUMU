@@ -1337,6 +1337,53 @@ namespace
         }
     }
     // Right-clicking a song card or a difficulty row opens the song menu; deletes ask first.
+    // The confirmation deletes only what it last asked about, once, and only for Delete.
+    void TestDeletionPrompt()
+    {
+        constexpr std::size_t Delete = 0, Cancel = 1;
+        const BuiltInAssets assets = InstallTestAssets();
+        TextCatalog texts{assets};
+        texts.SetLanguage(Language::English);
+        const auto songs = assets.UserSongsRoot();
+        SongCatalogEntry song;
+        song.music.names.push_back("Prompt song");
+        song.metadataPath = songs / L"Prompt song/Music/prompt.ymm";
+        SongCatalogEntry outside = song;
+        outside.metadataPath = songs.parent_path() / L"Elsewhere/Music/prompt.ymm";
+        SongDeletionPrompt prompt{texts};
+
+        auto nothing = prompt.Answer(Delete);
+        Check(!nothing.files && !nothing.record, "Nothing is approved before anything was asked.");
+        const auto question = prompt.AskForSong(song, std::nullopt, TextNotation::First, songs);
+        Check(question.kind == AlertKind::Warning && question.detail.find(L"Prompt song") != std::wstring::npos,
+              "The question names the song it would delete.");
+        nothing = prompt.Answer(std::nullopt);
+        Check(!nothing.files, "No button yet approves nothing and keeps the question.");
+        auto approved = prompt.Answer(Delete);
+        Check(approved.files && approved.files->wholeSong && !approved.record, "Delete approves the song asked about.");
+        Check(!prompt.Answer(Delete).files, "An answered question approves nothing more.");
+
+        static_cast<void>(prompt.AskForRecord(7, L"detail"));
+        Check(!prompt.Answer(Cancel).record && !prompt.Answer(Delete).record, "Cancel forgets the record.");
+        static_cast<void>(prompt.AskForRecord(7, L"detail"));
+        prompt.Drop();
+        Check(!prompt.Answer(Delete).record, "Another alert in its place takes the question back.");
+        static_cast<void>(prompt.AskForRecord(7, L"detail"));
+        approved = prompt.Answer(Delete);
+        Check(approved.record == 7 && !approved.files, "Delete approves the record asked about.");
+
+        // A later question replaces the one before it, and a refused one leaves nothing to approve.
+        static_cast<void>(prompt.AskForRecord(7, L"detail"));
+        static_cast<void>(prompt.AskForSong(song, std::nullopt, TextNotation::First, songs));
+        approved = prompt.Answer(Delete);
+        Check(approved.files && !approved.record, "Only the last question may be approved.");
+        static_cast<void>(prompt.AskForRecord(7, L"detail"));
+        Check(prompt.AskForSong(outside, std::nullopt, TextNotation::First, songs).kind == AlertKind::Error,
+              "A delete outside Songs shows an error instead of a question.");
+        approved = prompt.Answer(Delete);
+        Check(!approved.files && !approved.record, "A refused delete leaves nothing to approve.");
+    }
+
     void TestSongContextMenu(SongSelectPurpose purpose)
     {
         Renderer renderer;
@@ -2429,6 +2476,7 @@ int main()
         TestFavoriteFolders();
         TestHpInformation();
         TestRecordHistoryView();
+        TestDeletionPrompt();
         TestRecordDeletion();
         TestAlertHoldsKeys();
         TestNotationOption();

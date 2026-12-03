@@ -127,6 +127,7 @@ namespace tests
     void TestTimingMicrosecondsAndEffects();
     void TestRomanizedNotation();
     void TestSongSelectionNotation();
+    void TestSongSelectionRelists();
     void TestIndexedHitSoundChanges();
     void TestSpecialNoteSoundOverridePriority();
     void TestChartEditingAndSave();

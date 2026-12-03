@@ -5,12 +5,6 @@
 using namespace PhantomCore;
 using namespace song_select;
 
-namespace
-{
-    // The confirmation's buttons: Delete sits apart at the left; Cancel takes Enter and Esc.
-    constexpr std::size_t DeleteButton = 0;
-}
-
 bool MusicSelectView::ProcessSongMenu(const InputState &input)
 {
     const bool rightPressed = input.WasMouseButtonPressed(MouseButton::Right);
@@ -55,7 +49,7 @@ bool MusicSelectView::ProcessSongMenu(const InputState &input)
 
 void MusicSelectView::OpenSongMenu(const SongListView::ContextTarget &target)
 {
-    SetSearchFocus(false);
+    LeaveSearch();
     tooltip_.Hide();
     // A right-click selects what it lands on, like a left click, without starting it.
     if (target.visiblePosition != selection_.FocusedPosition())
@@ -108,69 +102,27 @@ void MusicSelectView::RunSongMenuItem(const SongMenuItem item)
 
 void MusicSelectView::AskToDelete(const SongCatalogEntry &song, const std::optional<std::size_t> pattern)
 {
-    const auto text = [this](const char *key) { return std::wstring(texts_.Get(key)); };
-    const auto root = settings_.SongsRoot();
-    const auto showFailure = [&](const std::string &problem) {
-        ShowAlert({AlertKind::Error, text("SongMenu.deleteFailedTitle"), text("SongMenu.deleteFailedMessage"),
-                   DecodeDisplayText(problem), {{text("Alert.ok"), true}}});
-    };
-    // A real error (a path Windows cannot resolve) is reported the same way as a refused plan.
-    try
-    {
-        auto planned = pattern ? PlanDifficultyDeletion(song, *pattern, root) : PlanSongDeletion(song, root);
-        if (const auto *refused = std::get_if<std::string>(&planned))
-        {
-            showFailure(*refused);
-            return;
-        }
-        auto &deletion = std::get<SongDeletion>(planned);
-        // The detail names what goes: the song (and difficulty), then the paths under Songs.
-        std::wstring name = SongTitle(song, selection_.Notation());
-        if (pattern)
-            name += L" [" + PatternName(song.patterns[*pattern], selection_.Notation()) + L"]";
-        AlertContent content{AlertKind::Warning,
-                             text(pattern ? "SongMenu.deleteDifficultyTitle" : "SongMenu.deleteSongTitle"),
-                             text(pattern ? "SongMenu.deleteDifficultyMessage" : "SongMenu.deleteSongMessage"),
-                             name + L"\n" + DeletionListing(deletion, root),
-                             {{text("SongMenu.delete"), false, true, false}, {text("SongMenu.cancel"), true, false, true}}};
-        ShowAlert(std::move(content));
-        pendingDeletion_ = std::move(deletion);
-    }
-    catch (const std::exception &error)
-    {
-        showFailure(error.what());
-    }
+    OpenAlert(deletionPrompt_.AskForSong(song, pattern, selection_.Notation(), settings_.SongsRoot()));
 }
 
 void MusicSelectView::AskToDeleteRecord(const PlayRecord &record)
 {
-    const auto text = [this](const char *key) { return std::wstring(texts_.Get(key)); };
     // The detail names the chart, then what tells this play apart from the others.
     std::wstring chart;
     const auto *song = selection_.FocusedSong();
     const auto *const pattern = selection_.SelectedPattern();
     if (song != nullptr && pattern != nullptr)
         chart = SongTitle(*song, selection_.Notation()) + L" [" + PatternName(*pattern, selection_.Notation()) + L"]\n";
-    ShowAlert({AlertKind::Warning, text("Records.deleteTitle"), text("Records.deleteMessage"),
-               chart + records_.DescribeRecord(record),
-               {{text("SongMenu.delete"), false, true, false}, {text("SongMenu.cancel"), true, false, true}}});
-    pendingRecordDeletion_ = record.id;
+    OpenAlert(deletionPrompt_.AskForRecord(record.id, chart + records_.DescribeRecord(record)));
 }
 
 void MusicSelectView::AnswerDeletion(const std::optional<std::size_t> chosen)
 {
-    if (!chosen)
+    auto approved = deletionPrompt_.Answer(chosen);
+    if (approved.record)
+        records_.DeleteRecord(*approved.record);
+    if (!approved.files)
         return;
-    // Only Delete deletes; Cancel, Enter and Esc leave the record.
-    if (*chosen == DeleteButton && pendingRecordDeletion_)
-        records_.DeleteRecord(*pendingRecordDeletion_);
-    pendingRecordDeletion_.reset();
-    if (!pendingDeletion_)
-        return;
-    if (*chosen == DeleteButton)
-    {
-        approvedDeletion_ = std::move(pendingDeletion_);
-        command_ = SongSelectCommand::DeleteFiles;
-    }
-    pendingDeletion_.reset();
+    approvedDeletion_ = std::move(approved.files);
+    command_ = SongSelectCommand::DeleteFiles;
 }
