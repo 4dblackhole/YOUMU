@@ -285,7 +285,7 @@ void EditorView::ExecuteMenuAction(EditorMenuAction action)
         MenuCommand{EditorMenuAction::PasteWithBlanks, [](EditorView &view) { view.Paste(true); }},
         MenuCommand{EditorMenuAction::FindReplace, [](EditorView &view) { view.OpenFind(); }},
         MenuCommand{EditorMenuAction::OpenYmmFolder,
-                    [](EditorView &view) { view.OpenDocumentFolder(view.state_.MusicMetadataPath()); }},
+                    [](EditorView &view) { view.OpenDocumentFolder(view.state_.MusicMetadataPath().value_or(std::filesystem::path{})); }},
         MenuCommand{EditorMenuAction::OpenYmpFolder,
                     [](EditorView &view) { view.OpenDocumentFolder(view.state_.Document().SourcePath()); }},
         MenuCommand{EditorMenuAction::OpenYmeFolder,

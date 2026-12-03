@@ -294,7 +294,7 @@ std::optional<EditError> EditorWorkspace::EffectList::Paste(EditorWorkspace &wor
         event.position = timeline.AddWholeNotes(anchor, item.offset);
         if (item.endOffset)
             event.endPosition = timeline.AddWholeNotes(anchor, *item.endOffset);
-        intervals[{event.type, event.target}].push_back(
+        intervals[{event.Type(), std::string(EffectTarget(event))}].push_back(
             {event.position, event.endPosition.value_or(event.position), true});
         addedCommands.push_back(std::move(event));
     }
@@ -316,7 +316,7 @@ std::optional<EditError> EditorWorkspace::EffectList::Paste(EditorWorkspace &wor
                       if (includeBlanks && Intersects(event.position, finish, anchor, end))
                           return true;
                       bool replaced = false;
-                      if (const auto track = indices.find({event.type, event.target}); track != indices.end())
+                      if (const auto track = indices.find({event.Type(), std::string(EffectTarget(event))}); track != indices.end())
                           track->second.Visit(event.position, finish, [&](bool) { replaced = true; });
                       return replaced;
                   });

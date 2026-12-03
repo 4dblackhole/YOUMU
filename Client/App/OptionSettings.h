@@ -3,6 +3,7 @@
 #include "App/AudioVolumes.h"
 #include "App/ControlKeys.h"
 #include "App/MusicLoading.h"
+#include "App/SavedAudioDriver.h"
 #include "Model/Submodules/NotationText.h"
 #include "PhantomCore.h"
 #include "Texts/TextCatalog.h"
@@ -44,8 +45,7 @@ struct OptionValues
     std::wstring skinSet{L"Default Skin"};
     std::string audioMiddleware{"FMOD"};
     PhantomCore::AudioOutputBackend audioOutput{PhantomCore::AudioOutputBackend::Automatic};
-    int driverIndex{-1};
-    std::string driverName;
+    SavedAudioDriver audioDriver;
     AudioVolumes volumes;
     // [Audio] DspBufferLength, one of DspBufferLengths. The engine reads it when it starts, so a change
     // applies from the next start (the mixer cannot restart while clips are loaded).

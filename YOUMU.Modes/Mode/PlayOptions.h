@@ -9,6 +9,16 @@
 #include <stdexcept>
 #include <string>
 
+// Random sides. The seed and the probability keep their values while it is off, so switching it on again brings them
+// back (user decision 12-03).
+struct RandomOption
+{
+    bool enabled{};
+    // The same seed gives the same notes.
+    std::uint64_t seed{};
+    double attemptProbability{1.0};
+};
+
 // Value snapshot for one attempt. No option mutates a source chart.
 struct PlayOptions
 {
@@ -22,9 +32,7 @@ struct PlayOptions
     bool ignoreScrollEffects{};
     bool metronome{};
     bool mirror{};
-    bool random{};
-    std::uint64_t randomSeed{};
-    double randomAttemptProbability{1.0};
+    RandomOption random;
     // Accelerate is a multiplier (0.5..2), or with the Bpm unit a target BPM that each chart turns into a
     // multiplier against its base BPM (AccelerateMultiplier). The play session keeps only the multiplier.
     ScrollUnit accelerateUnit{ScrollUnit::Multiplier};
@@ -45,7 +53,7 @@ struct PlayOptions
         const bool knownUnit = scrollUnit == ScrollUnit::Multiplier || scrollUnit == ScrollUnit::Bpm;
         const bool validScroll = knownUnit && std::isfinite(scrollSpeed) && scrollSpeed > 0;
         const bool validProbability =
-            std::isfinite(randomAttemptProbability) && randomAttemptProbability >= 0 && randomAttemptProbability <= 1;
+            std::isfinite(random.attemptProbability) && random.attemptProbability >= 0 && random.attemptProbability <= 1;
         const bool bpmAccelerate = accelerateUnit == ScrollUnit::Bpm;
         const bool knownAccelerateUnit = bpmAccelerate || accelerateUnit == ScrollUnit::Multiplier;
         const bool multiplierInRange = accelerate >= MinimumAccelerate && accelerate <= MaximumAccelerate;

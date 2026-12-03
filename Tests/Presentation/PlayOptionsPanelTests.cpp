@@ -121,7 +121,7 @@ namespace
             auto bareOwner = std::make_unique<Visual2DCanvas>(Size{1280, 720}, CanvasScaleMode::Fixed);
             PlayOptionsPanel bare{fonts}; bare.Initialize(*bareOwner, texts, skin, nullptr); bare.SetViewport(720);
             PlayOptions shown;
-            shown.random = true;
+            shown.random.enabled = true;
             shown.judgeLevel = JudgeLevel(75);
             bare.Open(shown, TaikoOptionDefinitions());
             const auto font = [&](std::string_view field) {
@@ -140,10 +140,10 @@ namespace
         auto applied = panel.TakeApplied();
         Check(applied && applied->scrollUnit == PlayOptions::ScrollUnit::Bpm && applied->scrollSpeed == 240,
               "Done preserves every independent existing option and uint64 precision.");
-        Check(applied->random && applied->mirror && applied->metronome,
+        Check(applied->random.enabled && applied->mirror && applied->metronome,
               "Done preserves every independent existing option and uint64 precision.");
-        Check(applied->ignoreScrollEffects && applied->randomSeed == UINT64_MAX &&
-              applied->randomAttemptProbability == .35,
+        Check(applied->ignoreScrollEffects && applied->random.seed == UINT64_MAX &&
+              applied->random.attemptProbability == .35,
               "Done preserves every independent existing option and uint64 precision.");
         Check(applied->accelerate == 1.5 && applied->preserveMusicPitch && applied->preserveHitSoundPitch,
               "Done preserves every independent existing option and uint64 precision.");
@@ -184,11 +184,11 @@ namespace
         const auto defaults = panel.TakeApplied();
         Check(defaults && defaults->scrollUnit == PlayOptions::ScrollUnit::Multiplier && defaults->scrollSpeed == 1,
               "Native Esc applies every existing default, including hidden fields and chart JudgeLevel.");
-        Check(defaults->accelerate == 1 && !defaults->random && !defaults->mirror,
+        Check(defaults->accelerate == 1 && !defaults->random.enabled && !defaults->mirror,
               "Native Esc applies every existing default, including hidden fields and chart JudgeLevel.");
-        Check(!defaults->metronome && !defaults->ignoreScrollEffects && defaults->randomSeed == 0,
+        Check(!defaults->metronome && !defaults->ignoreScrollEffects && defaults->random.seed == 0,
               "Native Esc applies every existing default, including hidden fields and chart JudgeLevel.");
-        Check(defaults->randomAttemptProbability == 1 && !defaults->preserveMusicPitch &&
+        Check(defaults->random.attemptProbability == 1 && !defaults->preserveMusicPitch &&
               defaults->preserveHitSoundPitch,
               "Native Esc applies every existing default, including hidden fields and chart JudgeLevel.");
         Check(!defaults->judgeLevel && TaikoMaxStrokes(*defaults) == 2,

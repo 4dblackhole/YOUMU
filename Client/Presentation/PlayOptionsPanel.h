@@ -21,7 +21,7 @@
     const bool pitch = options.preserveMusicPitch != plain.preserveMusicPitch ||
                        options.preserveHitSoundPitch != plain.preserveHitSoundPitch;
     const std::array changed{scroll, rate, pitch, options.judgeLevel.has_value(),
-                             options.mirror, options.random, options.ignoreScrollEffects, options.metronome,
+                             options.mirror, options.random.enabled, options.ignoreScrollEffects, options.metronome,
                              options.hpGauge != plain.hpGauge};
     const auto modeChanged = std::ranges::count_if(modeOptions, [&options](const ModeOptionDefinition &definition)
                                                    { return ModeOptionValue(options.modeOptions, definition) !=

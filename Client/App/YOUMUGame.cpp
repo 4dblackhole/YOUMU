@@ -399,15 +399,16 @@ void YOUMUGame::OnClientShuttingDown() noexcept
 void YOUMUGame::RestoreSavedAudioDriver(AudioSystem &audio) const
 {
     const auto &saved = optionSettings_.Values();
-    if (audio.RequestedOutput() != saved.audioOutput ||
-        (saved.driverIndex < 0 && saved.driverName.empty())) return;
+    if (audio.RequestedOutput() != saved.audioOutput || std::holds_alternative<DefaultAudioDriver>(saved.audioDriver))
+        return;
     const auto &drivers = audio.OutputDrivers();
+    const auto index = DriverIndexOf(saved.audioDriver);
+    const std::string name = DriverNameOf(saved.audioDriver);
     auto selected = std::ranges::find_if(drivers, [&](const auto &driver) {
-        return driver.driverIndex == saved.driverIndex &&
-            (saved.driverName.empty() || driver.name == saved.driverName);
+        return driver.driverIndex == index && (name.empty() || driver.name == name);
     });
-    if (selected == drivers.end() && !saved.driverName.empty())
-        selected = std::ranges::find(drivers, saved.driverName, &AudioDeviceInfo::name);
+    if (selected == drivers.end() && !name.empty())
+        selected = std::ranges::find(drivers, name, &AudioDeviceInfo::name);
     if (selected == drivers.end()) return; // Keep the default device when hardware is unavailable.
     std::string error;
     if (!audio.SetOutputDriver(selected->driverIndex, error))

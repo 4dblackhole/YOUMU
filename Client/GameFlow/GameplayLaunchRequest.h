@@ -59,7 +59,7 @@ struct GameplayLaunchRequest
 
     // The song folder this request works in (SongLayout): the pattern's own, or the song a
     // new difficulty will be created in. Empty when the files are outside a song folder.
-    [[nodiscard]] std::filesystem::path SongFolder() const
+    [[nodiscard]] std::optional<std::filesystem::path> SongFolder() const
     {
         return editorNewDifficulty ? SongLayout::SongFolderOfMusic(editorNewDifficulty->metadataPath)
                                    : SongLayout::SongFolderOfPattern(patternPath);

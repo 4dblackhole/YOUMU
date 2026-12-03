@@ -411,13 +411,13 @@ namespace tests
             mirror.play.mirror = true;
             cases.push_back({"mirror", mirror});
             PlaySessionOptions random;
-            random.play.random = true;
-            random.play.randomSeed = 0xC0FFEE;
-            random.play.randomAttemptProbability = .35;
+            random.play.random.enabled = true;
+            random.play.random.seed = 0xC0FFEE;
+            random.play.random.attemptProbability = .35;
             cases.push_back({"random", random});
             PlaySessionOptions randomMirror;
-            randomMirror.play.random = randomMirror.play.mirror = true;
-            randomMirror.play.randomSeed = 7;
+            randomMirror.play.random.enabled = randomMirror.play.mirror = true;
+            randomMirror.play.random.seed = 7;
             cases.push_back({"random-mirror", randomMirror});
             PlaySessionOptions strict;
             strict.play.judgeLevel = JudgeLevel{20};

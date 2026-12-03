@@ -8,9 +8,9 @@ ComposeAutomationTrack BuildAutomationTrack(const IEditorDocument &document, Eff
     const auto &timeline = document.Timeline();
     for (const auto &command : document.Effects().commands)
     {
-        if (command.type != type || !timeline.IsPositionActive(command.position))
+        if (command.Type() != type || !timeline.IsPositionActive(command.position))
             continue;
-        if (!anyTarget && command.target != target)
+        if (!anyTarget && EffectTarget(command) != target)
             continue;
         track.commands.push_back(&command);
     }

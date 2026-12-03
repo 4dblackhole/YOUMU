@@ -91,7 +91,7 @@ void PlaySession::SetEffects(std::vector<CompiledEffectCommand> effects)
     ScrollAutomation scroll(effects);
     decltype(effectTracks_) tracks;
     for (std::size_t i = 0; i < effects.size(); ++i)
-        tracks[{effects[i].command.type, effects[i].command.target}].push_back(i);
+        tracks[{effects[i].command.Type(), std::string(EffectTarget(effects[i].command))}].push_back(i);
     for (auto &[key, indices] : tracks)
         std::ranges::stable_sort(indices, {}, [&effects](std::size_t i) { return effects[i].timing; });
     decltype(automationLastValues_) lastValues(tracks.size());
@@ -326,8 +326,8 @@ const std::vector<AutomationValue> &PlaySession::EvaluateAutomation(
         const auto &[effectIndex, track] = selected[i];
         const auto &command = effects_[effectIndex];
         auto &value = automationValues_[i];
-        value.type = command.command.type;
-        value.target = command.command.target;
+        value.type = command.command.Type();
+        value.target = EffectTarget(command.command);
         value.value = EvaluateTrack(effectIndex, track, time);
     }
     automationTime_ = time;
@@ -351,7 +351,7 @@ double PlaySession::EvaluateTrack(std::size_t effectIndex, std::size_t trackInde
         return *lastValue;
     }
     const double value = std::get<double>(sample);
-    if (const auto error = CheckEffectValue(effect.command.type, value))
+    if (const auto error = CheckEffectValue(effect.command.Type(), value))
     {
         RecordAutomationError(effect, error->message);
         return *lastValue;
@@ -368,7 +368,7 @@ void PlaySession::RecordAutomationError(const CompiledEffectCommand &effect, con
     std::string text = std::string(reinterpret_cast<const char *>(path.data()), path.size()) + ":" +
                        std::to_string(effect.command.source.line);
     const std::size_t locationLength = text.size();
-    text += " [" + effect.command.target + "] ";
+    text += " [" + std::string(EffectTarget(effect.command)) + "] ";
     text += cause;
     automationFault_ = AutomationFault{std::move(text), locationLength};
 }

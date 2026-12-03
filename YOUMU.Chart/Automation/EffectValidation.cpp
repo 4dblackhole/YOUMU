@@ -25,16 +25,16 @@ std::optional<EditError> CheckEffectValue(EffectCommandType type, double value)
 
 std::optional<EditError> CheckEffectCommand(const EffectCommand &command)
 {
-    if (auto error = CheckEffectValue(command.type, command.beginValue))
+    if (auto error = CheckEffectValue(command.Type(), command.beginValue))
         return error;
-    if (auto error = CheckEffectValue(command.type, command.endValue))
+    if (auto error = CheckEffectValue(command.Type(), command.endValue))
         return error;
     if (!std::isfinite(command.durationMilliseconds) || command.durationMilliseconds < 0)
         return EditError{"Effect duration must be finite and non-negative."};
     if (command.durationMilliseconds * 1000 >=
         static_cast<double>(std::numeric_limits<RhythmDuration::rep>::max()))
         return EditError{"Effect duration exceeds the microsecond clock range."};
-    if (auto error = EffectCommandKindFor(command.type).CheckTarget(command))
+    if (auto error = EffectCommandKindFor(command.Type()).CheckTarget(command))
         return error;
     if (command.endPosition && *command.endPosition <= command.position)
         return EditError{"Area end must follow its start."};
@@ -50,7 +50,7 @@ std::optional<EditError> CheckEffectCommand(const EffectCommand &command)
             const auto sample = TryEvaluateInterpolation(command, i / 128.0);
             if (const auto *fault = std::get_if<InterpolationFault>(&sample))
                 return EditError{std::string(InterpolationFaultMessage(*fault))};
-            if (auto error = CheckEffectValue(command.type, std::get<double>(sample)))
+            if (auto error = CheckEffectValue(command.Type(), std::get<double>(sample)))
                 return error;
         }
     }
@@ -70,7 +70,7 @@ std::optional<EditError> TryResolveEffectInterpolations(EffectDocument &document
     }
     for (auto &command : document.commands)
     {
-        if (!command.endPosition || command.curveName.empty())
+        if (!command.endPosition)
             continue;
         if (auto error = TryResolveInterpolation(command, compiled))
             return error;

@@ -225,7 +225,7 @@ namespace tests
         Require(rejected, "Programmatic timing must enforce the same limit before reserve.");
         EffectDocument invalidEffect;
         EffectCommand command;
-        command.type = EffectCommandType::NoteSpeed;
+        command.kind = MakeEffectKind(EffectCommandType::NoteSpeed);
         command.position.measure = MaximumMeasureCount;
         command.beginValue = command.endValue = 1;
         invalidEffect.commands.push_back(command);
@@ -269,7 +269,7 @@ namespace tests
                 "Failed timing edits must preserve caches and revision.");
         EffectDocument effects;
         EffectCommand speed;
-        speed.type = EffectCommandType::NoteSpeed;
+        speed.kind = MakeEffectKind(EffectCommandType::NoteSpeed);
         speed.beginValue = speed.endValue = .5;
         effects.commands.push_back(speed);
         RequireEdit(editor.ReplaceEffects(effects));

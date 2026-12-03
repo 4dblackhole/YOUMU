@@ -529,7 +529,7 @@ const EffectCommand *MusicalTimeline::FindEffectAt(const EffectDocument &effects
     const EffectCommand *selected = nullptr;
     RhythmTime selectedTime{};
     for (const auto &c : effects.commands)
-        if (c.type == type && IsEffectActive(c))
+        if (c.Type() == type && IsEffectActive(c))
         {
             const auto begin = Compile(c.position);
             if (begin > time)

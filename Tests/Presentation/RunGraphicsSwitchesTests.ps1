@@ -37,5 +37,5 @@ try {
         if ($LASTEXITCODE -ne 0 -or $value -ne $case.Expected) { throw "YoumuGraphicsSwitches $($case.Property) gave '$value', expected $($case.Expected)." }
     }
     Write-Output 'PASS graphics switches: allowed and blocked builds, YoumuGraphicsSwitches=false maps to YOUMU_GRAPHICS_SWITCHES=0.'
-    Remove-Item -LiteralPath $testRoot -Recurse -Force
+    & (Join-Path $PSScriptRoot 'RemoveTestFolder.ps1') -Path $testRoot
 } finally { Pop-Location }

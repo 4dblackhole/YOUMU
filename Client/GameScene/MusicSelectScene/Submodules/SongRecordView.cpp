@@ -69,7 +69,7 @@ namespace
             add(L"MET");
         if (o.mirror)
             add(L"MIR");
-        if (o.random)
+        if (o.random.enabled)
             add(L"RND");
         return text;
     }

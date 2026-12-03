@@ -156,15 +156,22 @@ std::wstring OptionsAudio::Notice() const
     auto &audio = context_.Audio();
     if (audio.RequestedOutput() != saved.audioOutput)
         return std::wstring(text.outputFallback) + L" " + OutputName(audio.ActiveOutput(), text);
-    // A saved name identifies the driver; without one, a saved index must still be active.
-    const auto active = audio.ActiveDriverIndex();
-    const bool driverUnavailable = saved.driverName.empty() ? saved.driverIndex >= 0 && saved.driverIndex != active
-                                                            : saved.driverName != DriverName(active);
-    if (driverUnavailable)
+    if (!SavedDriverActive(saved.audioDriver))
         return std::wstring(text.driverUnavailable);
     if (BufferAwaitsRestart())
         return std::wstring(text.bufferRestart);
     return {};
+}
+
+// A saved name identifies the driver; without one, a saved number must be the active one.
+bool OptionsAudio::SavedDriverActive(const SavedAudioDriver &saved) const
+{
+    const auto active = context_.Audio().ActiveDriverIndex();
+    if (const auto *const named = std::get_if<NamedAudioDriver>(&saved))
+        return named->name == DriverName(active);
+    if (const auto *const numbered = std::get_if<NumberedAudioDriver>(&saved))
+        return numbered->index == active;
+    return true;
 }
 
 bool OptionsAudio::ProcessAction(const Action &action)
@@ -253,9 +260,7 @@ void OptionsAudio::SelectOutput(const AudioOutputBackend output)
         return;
     }
     const std::optional<int> activeDriver = audio.ActiveDriverIndex();
-    // The saved settings keep -1 for "no device in use".
-    candidate.driverIndex = activeDriver.value_or(-1);
-    candidate.driverName = DriverName(activeDriver);
+    candidate.audioDriver = MakeSavedAudioDriver(DriverName(activeDriver), activeDriver);
     if (!context_.Save(candidate))
         RestoreAudio(previousOutput, previousDriver, context_.StatusDetail());
 }
@@ -266,8 +271,7 @@ void OptionsAudio::SelectDriver(const int index)
     const std::optional<int> previousDriver = audio.ActiveDriverIndex();
     auto candidate = context_.Settings().Values();
     candidate.audioOutput = audio.RequestedOutput();
-    candidate.driverIndex = index;
-    candidate.driverName = DriverName(index);
+    candidate.audioDriver = MakeSavedAudioDriver(DriverName(index), index);
     if (!audio.SetOutputDriver(index, context_.StatusDetail()))
     {
         context_.SetStatus(OptionsStatus::AudioFailed);

@@ -15,7 +15,7 @@ ScrollAutomation::ScrollAutomation(const std::vector<CompiledEffectCommand> &com
 {
 std::vector<CompiledEffectCommand> track;
 for (const auto &c : commands)
-    if (c.command.type == EffectCommandType::ScrollSpeed)
+    if (c.command.Type() == EffectCommandType::ScrollSpeed)
         track.push_back(c);
 std::ranges::stable_sort(track, {}, &CompiledEffectCommand::timing);
 if (track.empty())
