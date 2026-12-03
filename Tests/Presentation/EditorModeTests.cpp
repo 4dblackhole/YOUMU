@@ -888,10 +888,10 @@ namespace
         state.OpenPanel(EditorPanel::Timing);
         Check(state.Focus() == EditorFocus::Timing && state.Tab() == EditorTab::Compose,
               "The Timing panel must own the timing list.");
-        state.timingForm.kind = EditorTimingKind::Delay;
-        state.timingForm.measure = "3";
-        state.timingForm.fraction = "0/1";
-        state.timingForm.delay = "-250";
+        state.EditTimingForm([&](auto &draft) { draft.kind = EditorTimingKind::Delay; });
+        state.EditTimingForm([&](auto &draft) { draft.measure = "3"; });
+        state.EditTimingForm([&](auto &draft) { draft.fraction = "0/1"; });
+        state.EditTimingForm([&](auto &draft) { draft.delay = "-250"; });
         Accept(state.AddTiming());
         const auto delayRow = [&state]() -> std::optional<std::size_t> {
             const auto &timing = state.Document().Timing();
@@ -905,8 +905,8 @@ namespace
         const auto revision = state.Document().Revision();
         Accept(state.SelectListRow(*delayRow(), false, false));
         Check(state.ListAnchor() == delayRow(), "The clicked row is the anchor the form edits.");
-        state.timingForm.fraction = "1/4";
-        state.timingForm.delay = "125";
+        state.EditTimingForm([&](auto &draft) { draft.fraction = "1/4"; });
+        state.EditTimingForm([&](auto &draft) { draft.delay = "125"; });
         Accept(state.ApplyTimingRow());
         Check(state.Document().Timing().size() == 2 && state.Document().Timing()[*delayRow()].value == 125 &&
                   state.Document().Timing()[*delayRow()].position == MusicalPosition{2, {1, 4}},
@@ -914,42 +914,42 @@ namespace
         state.Undo();
         Check(state.Document().Revision() != revision && state.Document().Timing()[*delayRow()].value == -250,
               "Apply must undo in one step.");
-        state.timingForm.kind = EditorTimingKind::Bpm;
-        state.timingForm.measure = "2";
-        state.timingForm.fraction = "0/1";
-        state.timingForm.bpm = "180";
+        state.EditTimingForm([&](auto &draft) { draft.kind = EditorTimingKind::Bpm; });
+        state.EditTimingForm([&](auto &draft) { draft.measure = "2"; });
+        state.EditTimingForm([&](auto &draft) { draft.fraction = "0/1"; });
+        state.EditTimingForm([&](auto &draft) { draft.bpm = "180"; });
         Accept(state.AddTiming());
         Check(state.Document().Timing().size() == 3, "Add must keep the other timing kinds.");
 
         state.OpenPanel(EditorPanel::Zones);
-        auto &form = state.effectForm;
-        form.selection = EffectCommandType::Highlight;
-        form.startMeasure = "2";
-        form.startFraction = "0/1";
-        form.beginValue = form.endValue = "1";
+        const auto &form = state.EffectForm();
+        state.EditEffectForm([&](auto &draft) { draft.selection = EffectCommandType::Highlight; });
+        state.EditEffectForm([&](auto &draft) { draft.startMeasure = "2"; });
+        state.EditEffectForm([&](auto &draft) { draft.startFraction = "0/1"; });
+        state.EditEffectForm([&](auto &draft) { draft.beginValue = draft.endValue = "1"; });
         Accept(state.ApplyEffect());
-        form.selection = EffectCommandType::SyncopationZone;
-        form.excluded = "1|2";
+        state.EditEffectForm([&](auto &draft) { draft.selection = EffectCommandType::SyncopationZone; });
+        state.EditEffectForm([&](auto &draft) { draft.excluded = "1|2"; });
         Accept(state.ApplyEffect());
         const auto written = ChartEditor::WriteEffects(state.Document().Effects());
         Check(written.find("#Highlight ON") != std::string::npos &&
                   written.find("#Syncopation ON, Exclude=1|2") != std::string::npos,
               "Zone toggles must write ON states and the Exclude divisors.");
-        form.excluded = "0";
+        state.EditEffectForm([&](auto &draft) { draft.excluded = "0"; });
         const bool rejected = state.ApplyEffect().has_value();
         Check(rejected, "Exclude divisors outside 1..1024 must be rejected.");
 
         state.OpenPanel(EditorPanel::AudioEffects);
-        form.selection = EffectCommandType::LowPassCutoff;
-        form.audioBus = "Music";
-        form.startMeasure = "2";
-        form.startFraction = "0/1";
-        form.endMeasure = "3";
-        form.endFraction = "0/1";
-        form.beginValue = "800";
-        form.endValue = "20000";
-        form.curve = AutomationCurve::Exponential;
-        form.excluded.clear();
+        state.EditEffectForm([&](auto &draft) { draft.selection = EffectCommandType::LowPassCutoff; });
+        state.EditEffectForm([&](auto &draft) { draft.audioBus = "Music"; });
+        state.EditEffectForm([&](auto &draft) { draft.startMeasure = "2"; });
+        state.EditEffectForm([&](auto &draft) { draft.startFraction = "0/1"; });
+        state.EditEffectForm([&](auto &draft) { draft.endMeasure = "3"; });
+        state.EditEffectForm([&](auto &draft) { draft.endFraction = "0/1"; });
+        state.EditEffectForm([&](auto &draft) { draft.beginValue = "800"; });
+        state.EditEffectForm([&](auto &draft) { draft.endValue = "20000"; });
+        state.EditEffectForm([&](auto &draft) { draft.curve = AutomationCurve::Exponential; });
+        state.EditEffectForm([&](auto &draft) { draft.excluded.clear(); });
         Accept(state.ApplyEffect());
         const auto &commands = state.Document().Effects().commands;
         const auto lowPass = std::ranges::find(commands, EffectCommandType::LowPassCutoff, &EffectCommand::Type);
@@ -957,9 +957,9 @@ namespace
               "Audio FX must keep its bus and Area.");
         const auto row = static_cast<std::size_t>(lowPass - commands.begin());
         Accept(state.SelectListRow(row, false, false));
-        form.Load(state.Document().Effects(), row);
+        state.EditEffectForm([&](auto &draft) { draft.Load(state.Document().Effects(), row); });
         Check(form.audioBus == "Music" && form.endMeasure == "3", "Loading an Audio FX row must restore bus and Area.");
-        form.beginValue = "1200";
+        state.EditEffectForm([&](auto &draft) { draft.beginValue = "1200"; });
         Accept(state.ApplyEffectRow());
         Check(std::ranges::count(state.Document().Effects().commands, EffectCommandType::LowPassCutoff,
                                  &EffectCommand::Type) == 1,
@@ -1159,12 +1159,12 @@ namespace
               "Blank paste must be fully reversible.");
 
         state.OpenPanel(EditorPanel::Timing);
-        state.timingForm.measure = "1";
-        state.timingForm.fraction = "0/1";
-        state.timingForm.bpm = "180";
+        state.EditTimingForm([&](auto &draft) { draft.measure = "1"; });
+        state.EditTimingForm([&](auto &draft) { draft.fraction = "0/1"; });
+        state.EditTimingForm([&](auto &draft) { draft.bpm = "180"; });
         Accept(state.ApplyBpm());
-        state.timingForm.fraction = "1/4";
-        state.timingForm.bpm = "240";
+        state.EditTimingForm([&](auto &draft) { draft.fraction = "1/4"; });
+        state.EditTimingForm([&](auto &draft) { draft.bpm = "240"; });
         Accept(state.ApplyBpm());
         Accept(state.SelectListRow(0, false, false));
         Accept(state.SelectListRow(1, false, true));
@@ -1372,26 +1372,26 @@ Singular: 1/(u-0.1)^2
             const bool rejected = state.Seek(invalid).has_value();
             Check(rejected && state.TimeMilliseconds() == -1000, "Invalid seek must preserve the previous time.");
         }
-        state.effectForm.selection = EffectCommandType::ScrollSpeed;
-        state.effectForm.beginValue = "2";
-        state.effectForm.endMeasure = "2";
-        state.effectForm.endFraction = "0/4";
-        state.effectForm.endValue = "3";
-        state.effectForm.curve = AutomationCurve::Linear;
+        state.EditEffectForm([&](auto &draft) { draft.selection = EffectCommandType::ScrollSpeed; });
+        state.EditEffectForm([&](auto &draft) { draft.beginValue = "2"; });
+        state.EditEffectForm([&](auto &draft) { draft.endMeasure = "2"; });
+        state.EditEffectForm([&](auto &draft) { draft.endFraction = "0/4"; });
+        state.EditEffectForm([&](auto &draft) { draft.endValue = "3"; });
+        state.EditEffectForm([&](auto &draft) { draft.curve = AutomationCurve::Linear; });
         Accept(state.ApplyEffect());
-        state.effectForm.Load(state.Document().Effects(), 0);
-        Check(state.effectForm.endMeasure == "2" && state.effectForm.endFraction == "0/1" &&
-                  SameCurve(state.effectForm.curve, AutomationCurve::Linear),
+        state.EditEffectForm([&](auto &draft) { draft.Load(state.Document().Effects(), 0); });
+        Check(state.EffectForm().endMeasure == "2" && state.EffectForm().endFraction == "0/1" &&
+                  SameCurve(state.EffectForm().curve, AutomationCurve::Linear),
               "Named effect fields lost the region/curve during row selection.");
         const auto revision = state.Document().Revision();
-        state.effectForm.beginValue = "0";
+        state.EditEffectForm([&](auto &draft) { draft.beginValue = "0"; });
         const bool rejected = state.ApplyEffect().has_value();
         Check(rejected && state.Document().Revision() == revision &&
                   state.Document().Effects().commands.front().beginValue == 2,
               "Invalid effect draft must leave the document unchanged.");
         Accept(state.RemoveEffect(0));
         Check(state.Document().Effects().commands.empty(), "Effect row deletion failed.");
-        state.timingForm.bpm = "180";
+        state.EditTimingForm([&](auto &draft) { draft.bpm = "180"; });
         Accept(state.ApplyBpm());
         Check(state.Document().Pattern().timing.front().value == 180, "Timing command failed.");
         Accept(state.RemoveTiming(0));
@@ -1441,9 +1441,9 @@ Singular: 1/(u-0.1)^2
                   "The inspector must localize musical fields and leave derived milliseconds read-only.");
         }
         // BPM edits recompile time without changing the selected musical source or its IDs.
-        state.timingForm.measure = "2";
-        state.timingForm.fraction = "0/1";
-        state.timingForm.bpm = "180";
+        state.EditTimingForm([&](auto &draft) { draft.measure = "2"; });
+        state.EditTimingForm([&](auto &draft) { draft.fraction = "0/1"; });
+        state.EditTimingForm([&](auto &draft) { draft.bpm = "180"; });
         Accept(state.ApplyBpm());
         RecordingCanvas refreshed;
         inspector.Draw(refreshed, state, catalogs.Get(Language::English));
@@ -1583,9 +1583,10 @@ Dip: 1-3*u*(1-u)
             return std::move(*result);
         };
         const auto failed = open(broken);
-        Check(!failed.document && !failed.error.empty(), "A chart the editor cannot open returns its error.");
+        Check(std::holds_alternative<std::string>(failed) && !std::get<std::string>(failed).empty(), "A chart the editor cannot open returns its error.");
         const auto opened = open(empty);
-        Check(opened.document && opened.error.empty(), "A chart with no notes opens in the editor.");
+        Check(std::holds_alternative<std::unique_ptr<IEditorDocument>>(opened) &&
+                  std::get<std::unique_ptr<IEditorDocument>>(opened) != nullptr, "A chart with no notes opens in the editor.");
         auto store = std::make_shared<GameplayLaunchStore>();
         GameplayLaunchRequest request;
         request.patternPath = empty;
@@ -2128,7 +2129,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     visuals.Render({});
     Check(hasText(L"PROBE FORMAT METADATA") && !hasText(L"Chart by"),
           "Metadata view is still tied to YMP/YMM.");
-    state.effectForm.selection = EditorHitSoundTarget{42};
+    state.EditEffectForm([&](auto &draft) { draft.selection = EditorHitSoundTarget{42}; });
     state.OpenPanel(EditorPanel::HitSounds);
     view.Build();
     visuals.Render({});

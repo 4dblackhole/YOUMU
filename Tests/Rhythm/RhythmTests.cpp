@@ -152,6 +152,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestTimingMicrosecondsAndEffects", TestTimingMicrosecondsAndEffects},
         {"TestRomanizedNotation", TestRomanizedNotation},
         {"TestSongSelectionNotation", TestSongSelectionNotation},
+        {"TestSongSelectionRelists", TestSongSelectionRelists},
         {"TestInvalidNumericFieldsReportDiagnostics", TestInvalidNumericFieldsReportDiagnostics},
         {"TestNumericFieldsRejectEmbeddedNulls", TestNumericFieldsRejectEmbeddedNulls},
         {"TestSongCatalogIsolatesInvalidFiles", TestSongCatalogIsolatesInvalidFiles},

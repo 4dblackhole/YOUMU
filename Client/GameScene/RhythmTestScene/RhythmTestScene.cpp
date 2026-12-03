@@ -278,6 +278,11 @@ void RhythmTestScene::Update(const UpdateContext &context, SceneManager &scenes)
     {
         if (context.totalSeconds >= nextPreparationPoll_)
             nextPreparationPoll_ = context.totalSeconds + 0.002;
+        if (controller_.ChartError())
+        {
+            ShowChartError(context, scenes);
+            return;
+        }
         if (controller_.SessionReady() && context.input.WasKeyPressed(VK_ESCAPE))
             controller_.OpenPauseMenu(context);
         UpdatePauseMenu(context, scenes);
@@ -304,6 +309,15 @@ void RhythmTestScene::Update(const UpdateContext &context, SceneManager &scenes)
     PresentScreenFade();
     if (controller_.ShouldShowResult())
         ShowResult(scenes);
+}
+// A chart that cannot be played has no session to pause or retry: the loading screen names why, and Esc goes back.
+void RhythmTestScene::ShowChartError(const UpdateContext &context, SceneManager &scenes)
+{
+    loadingSettings_.Hide();
+    PresentLoadingScreen();
+    PresentScreenError();
+    if (context.input.WasKeyPressed(VK_ESCAPE) && !scenes.ChangeScene(LobbySceneId))
+        throw std::runtime_error("Failed to return to song select."); // style-allow(throw): a Scene id that is not registered is a bug.
 }
 void RhythmTestScene::PresentLocalOffset(const double deltaSeconds)
 {
@@ -449,6 +463,8 @@ RhythmTestScene::ScreenErrorParts RhythmTestScene::CurrentScreenError() const
     const auto &text = Gameplay(texts_);
     switch (controller_.ErrorSource())
     {
+    case GameplayErrorSource::Chart:
+        return {text.errorChart, controller_.ChartError()->location, controller_.ErrorMessage()};
     case GameplayErrorSource::Effect:
         return {text.errorEffect, controller_.Session().AutomationErrorLocation(),
                 controller_.Session().AutomationErrorCause()};
@@ -456,11 +472,11 @@ RhythmTestScene::ScreenErrorParts RhythmTestScene::CurrentScreenError() const
         return {text.errorAudio, {}, controller_.ErrorMessage()};
     default:
         // The chart's BG is optional: without it the screen keeps its plain colour and says why.
-        if (presentationReady_ && !view_.BackgroundWarning().empty())
-            return {text.errorBackground, {}, view_.BackgroundWarning(), true};
+        if (presentationReady_ && view_.BackgroundWarning())
+            return {text.errorBackground, {}, *view_.BackgroundWarning(), true};
         // A skin image that did not decode was replaced; the play goes on and the line says which one.
-        if (!view_.SkinWarning().empty())
-            return {text.errorSkin, {}, view_.SkinWarning()};
+        if (view_.SkinWarning())
+            return {text.errorSkin, {}, *view_.SkinWarning()};
         return {};
     }
 }
@@ -495,29 +511,29 @@ void RhythmTestScene::UpdatePauseMenu(const UpdateContext &context, SceneManager
     pauseMenu_.SetPreparationFailed(controller_.PreparationFailed());
     pauseMenu_.Show(services_->windowWidth, services_->windowHeight, controller_.CanContinue(),
                      controller_.Session().Timeline().MeasureSpans().size());
-    const auto choice = pauseMenu_.Update(context.input);
-    switch (choice.action)
-    {
-    case GameplayPauseAction::Resume:
-        if (controller_.ResumeFromPause(context, choice.leadIn) && !controller_.PauseMenuOpen())
-            pauseMenu_.Hide();
-        break;
-    case GameplayPauseAction::Rewind:
-        if (controller_.RewindFromPause(context, choice.measures) && !controller_.PauseMenuOpen())
-            pauseMenu_.Hide();
-        break;
-    case GameplayPauseAction::Retry:
-        controller_.RetryFromPause(context);
+    if (const auto command = pauseMenu_.Update(context.input))
+        std::visit([&](const auto kind) { Run(kind, context, scenes); }, *command);
+}
+void RhythmTestScene::Run(const GameplayPauseCommand::Resume resume, const UpdateContext &context, SceneManager &)
+{
+    if (controller_.ResumeFromPause(context, resume.leadIn) && !controller_.PauseMenuOpen())
         pauseMenu_.Hide();
-        break;
-    case GameplayPauseAction::Retire:
-        controller_.RetireFromPause();
+}
+void RhythmTestScene::Run(const GameplayPauseCommand::Rewind rewind, const UpdateContext &context, SceneManager &)
+{
+    if (controller_.RewindFromPause(context, rewind.measures) && !controller_.PauseMenuOpen())
         pauseMenu_.Hide();
-        ShowResult(scenes);
-        break;
-    default:
-        break;
-    }
+}
+void RhythmTestScene::Run(GameplayPauseCommand::Retry, const UpdateContext &context, SceneManager &)
+{
+    controller_.RetryFromPause(context);
+    pauseMenu_.Hide();
+}
+void RhythmTestScene::Run(GameplayPauseCommand::Retire, const UpdateContext &, SceneManager &scenes)
+{
+    controller_.RetireFromPause();
+    pauseMenu_.Hide();
+    ShowResult(scenes);
 }
 bool RhythmTestScene::RetireForStress(const UpdateContext &context)
 {

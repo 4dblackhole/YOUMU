@@ -23,16 +23,16 @@
 class OptionsPanel final : private OptionsContext
 {
   public:
-    // skin, fonts: the game client's, which outlive the Scene views that own a panel; Display changes the skin.
-    OptionsPanel(TextCatalog &texts, OptionSettings &options, SkinSetSelection &skin, const UiFonts &fonts,
-                 PhantomCore::ScreenVisual2DManager *visuals = nullptr);
+    // canvas: the host's, which releases the panel before the Canvas. audio: the engine's. skin, fonts: the game
+    // client's, which outlive the Scene views that own a panel; Display changes the skin. window and visuals may be
+    // null (tests).
+    OptionsPanel(PhantomCore::Visual2DCanvas &canvas, PhantomCore::AudioSystem &audio, TextCatalog &texts,
+                 OptionSettings &options, SkinSetSelection &skin, const UiFonts &fonts,
+                 PhantomCore::IWindowControl *window = nullptr, PhantomCore::ScreenVisual2DManager *visuals = nullptr);
     ~OptionsPanel() override;
     OptionsPanel(const OptionsPanel &) = delete;
     OptionsPanel &operator=(const OptionsPanel &) = delete;
 
-    void Initialize(PhantomCore::Visual2DCanvas &canvas, PhantomCore::AudioSystem &audio,
-                    PhantomCore::IWindowControl *window = nullptr);
-    void Shutdown() noexcept;
     void Toggle();
     void Update(double deltaSeconds);
     // True consumes a panel keyboard command, including the closing frame.
@@ -60,9 +60,9 @@ class OptionsPanel final : private OptionsContext
     [[nodiscard]] SkinSetSelection &Skin() const noexcept override { return skin_; }
     [[nodiscard]] const UiFonts &Fonts() const noexcept override { return fonts_; }
     [[nodiscard]] PhantomCore::ScreenVisual2DManager *Visuals() const noexcept override { return visuals_; }
-    [[nodiscard]] PhantomCore::AudioSystem &Audio() const noexcept override { return *audio_; }
+    [[nodiscard]] PhantomCore::AudioSystem &Audio() const noexcept override { return audio_; }
     [[nodiscard]] PhantomCore::IWindowControl *Window() const noexcept override { return window_; }
-    [[nodiscard]] PhantomCore::Visual2DCanvas &Canvas() const noexcept override { return *canvas_; }
+    [[nodiscard]] PhantomCore::Visual2DCanvas &Canvas() const noexcept override { return canvas_; }
     [[nodiscard]] PhantomCore::Visual2DNode &Content() const noexcept override { return *content_; }
     [[nodiscard]] float ContentHeight() const noexcept override { return contentHeight_; }
     [[nodiscard]] bool IsOpen() const noexcept override { return targetOpen_; }
@@ -120,8 +120,7 @@ class OptionsPanel final : private OptionsContext
     // Sections in order; each owns its controls.
     std::array<std::unique_ptr<OptionsCategory>, SectionCount> categories_;
 
-    // Frame. These and the other node pointers (sections_, icons_) borrow nodes of the host's Canvas, which owns
-    // them; the host calls Shutdown, which forgets them, before it releases the Canvas.
+    // Frame. These and the other node pointers (sections_, icons_) borrow nodes of the Canvas, which owns them.
     PhantomCore::Visual2DNode *panel_{}, *rail_{}, *title_{}, *close_{}, *headerRule_{};
     PhantomCore::Visual2DNode *viewport_{}, *content_{};
     UiScrollbar scrollbar_;
@@ -148,9 +147,9 @@ class OptionsPanel final : private OptionsContext
     SkinSetSelection &skin_; // Owned by the game client, which outlives every Scene and its views.
     const UiFonts &fonts_;   // The same.
     PhantomCore::ScreenVisual2DManager *visuals_{};
-    PhantomCore::AudioSystem *audio_{};
+    PhantomCore::AudioSystem &audio_;
     PhantomCore::IWindowControl *window_{};
-    PhantomCore::Visual2DCanvas *canvas_{};
+    PhantomCore::Visual2DCanvas &canvas_;
     OptionsStatus status_{};
     std::string statusDetail_;
     PhantomCore::NodeId panelId_{};

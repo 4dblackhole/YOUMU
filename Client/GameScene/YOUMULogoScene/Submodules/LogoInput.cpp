@@ -10,7 +10,7 @@ void LogoView::ProcessPointer(const InputState &input)
     canvasPointer_ = input.IsMouseInsideWindow()
                          ? MapScreenPointer(
                                {static_cast<float>(input.MousePositionX()), static_cast<float>(input.MousePositionY())},
-                               {static_cast<float>(width_), static_cast<float>(height_)}, *canvas_)
+                               {static_cast<float>(width_), static_cast<float>(height_)}, nodes_->canvas)
                          : std::nullopt;
 
     PointerInput pointer{};
@@ -20,7 +20,7 @@ void LogoView::ProcessPointer(const InputState &input)
     pointer.leftButtonPressed = input.WasMouseButtonPressed(MouseButton::Left);
     pointer.leftButtonReleased = input.WasMouseButtonReleased(MouseButton::Left);
     pointer.timestampTicks = LatestPointerTimestamp(input);
-    inputRouter_.Process(*canvas_, pointer);
+    inputRouter_.Process(nodes_->canvas, pointer);
 }
 
 void LogoView::UpdateSelectionFromPointer(const InputState &input)
@@ -32,15 +32,8 @@ void LogoView::UpdateSelectionFromPointer(const InputState &input)
         return;
     }
 
-    const NodeId hovered = inputRouter_.HoveredNode().value_or(NodeId{});
-    for (std::size_t index = 0; index < menuButtonIds_.size(); ++index)
-    {
-        if (hovered == menuButtonIds_[index])
-        {
-            SetSelectedMenuItem(index);
-            return;
-        }
-    }
+    if (const auto item = nodes_->MenuItemOf(inputRouter_.HoveredNode().value_or(NodeId{})))
+        SetSelectedMenuItem(*item);
 }
 
 void LogoView::HandleKeyboard(const InputState &input)
@@ -50,11 +43,11 @@ void LogoView::HandleKeyboard(const InputState &input)
 
     if (previousPressed)
     {
-        SetSelectedMenuItem((selectedMenuIndex_ + menuButtons_.size() - 1) % menuButtons_.size());
+        SetSelectedMenuItem((selectedMenuIndex_ + MenuItems - 1) % MenuItems);
     }
     else if (nextPressed)
     {
-        SetSelectedMenuItem((selectedMenuIndex_ + 1) % menuButtons_.size());
+        SetSelectedMenuItem((selectedMenuIndex_ + 1) % MenuItems);
     }
 
     if (input.WasKeyPressed(VK_RETURN))
@@ -70,29 +63,30 @@ void LogoView::HandlePlayerKeyboard(const InputState &input)
     if (!player_.HasSong())
         return;
     if (input.WasKeyPressed(VK_SPACE))
-        command_.player = TitlePlayerRequest{TitlePlayerAction::TogglePlay};
+        command_.player = TitlePlayerCommand::TogglePlay{};
     else if (input.WasKeyPressed(VK_LEFT))
-        command_.player = TitlePlayerRequest{TitlePlayerAction::Previous};
+        command_.player = TitlePlayerCommand::Previous{};
     else if (input.WasKeyPressed(VK_RIGHT))
-        command_.player = TitlePlayerRequest{TitlePlayerAction::Next};
+        command_.player = TitlePlayerCommand::Next{};
 }
 
 bool LogoView::ApplyMenuActions()
 {
-    for (const Action &action : canvas_->TakeActions())
+    for (const Action &action : nodes_->canvas.TakeActions())
     {
-        if (options_.ProcessAction(action))
+        if (options_->ProcessAction(action))
         {
             RefreshSkinImages();
             ApplyTexts();
             return true;
         }
-        if (action.Type() == ActionType::Clicked && action.source == menuButtonIds_[OptionIndex])
+        const auto item = action.Type() == ActionType::Clicked ? nodes_->MenuItemOf(action.source) : std::nullopt;
+        if (item == OptionIndex)
         {
-            options_.Toggle();
+            options_->Toggle();
             return true;
         }
-        if (options_.IsVisible())
+        if (options_->IsVisible())
         {
             continue;
         }
@@ -101,19 +95,11 @@ bool LogoView::ApplyMenuActions()
             command_.player = request;
             return true;
         }
-        if (action.Type() != ActionType::Clicked)
+        if (item)
         {
-            continue;
-        }
-
-        for (std::size_t index = 0; index < menuButtonIds_.size(); ++index)
-        {
-            if (action.source == menuButtonIds_[index])
-            {
-                SetSelectedMenuItem(index);
-                ActivateMenuItem(index);
-                return true;
-            }
+            SetSelectedMenuItem(*item);
+            ActivateMenuItem(*item);
+            return true;
         }
     }
     return false;
@@ -121,15 +107,10 @@ bool LogoView::ApplyMenuActions()
 
 void LogoView::SetSelectedMenuItem(const std::size_t index)
 {
-    if (index >= menuButtons_.size() || selectionCursor_ == nullptr)
-    {
-        return;
-    }
-
     selectedMenuIndex_ = index;
-    for (std::size_t buttonIndex = 0; buttonIndex < menuButtons_.size(); ++buttonIndex)
+    for (std::size_t buttonIndex = 0; buttonIndex < MenuItems; ++buttonIndex)
     {
-        ApplyButtonSelectionStyle(*menuButtons_[buttonIndex], screenVisuals_, skin_, buttonIndex == selectedMenuIndex_);
+        ApplyButtonSelectionStyle(nodes_->menuButtons[buttonIndex], screenVisuals_, skin_, buttonIndex == selectedMenuIndex_);
     }
     // The chosen item slides right, so the buttons move and hit-testing must follow.
     LayoutMenu();
@@ -138,12 +119,13 @@ void LogoView::SetSelectedMenuItem(const std::size_t index)
 
 void LogoView::ActivateMenuItem(std::size_t index)
 {
-    if (index == OptionIndex)
-    {
-        options_.Toggle();
-        return;
-    }
-    command_.menu = index;
+    // In the menu's order; Preferences opens its panel here and asks the Scene nothing.
+    constexpr std::array<std::optional<LogoMenuCommand::Any>, MenuItems> commands{
+        LogoMenuCommand::StartGame{}, LogoMenuCommand::OpenEditor{}, std::nullopt, LogoMenuCommand::Quit{}};
+    static_assert(!commands[OptionIndex]);
+    command_.menu = commands[index];
+    if (!command_.menu)
+        options_->Toggle();
 }
 
 bool LogoView::HasPointerActivity(const InputState &input) noexcept

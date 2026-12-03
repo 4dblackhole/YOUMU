@@ -253,10 +253,9 @@ namespace ui_modal
     }
 } // namespace ui_modal
 
-void UiModal::Create(Visual2DCanvas &canvas, const SkinSetSelection &skin, Setup setup)
+UiModal::UiModal(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiFonts &fonts, Setup setup)
+    : fonts_(fonts), canvas_(canvas), width_(setup.width)
 {
-    canvas_ = &canvas;
-    width_ = setup.width;
     const auto &prefix = setup.prefix;
     overlay_ = &CreatePanel(canvas.Root(), {}, prefix + ".Overlay");
     overlay_->SetZIndex(1000);
@@ -334,16 +333,10 @@ void UiModal::Create(Visual2DCanvas &canvas, const SkinSetSelection &skin, Setup
     overlay_->SetVisible(false);
 }
 
-void UiModal::Forget() noexcept
+UiModal::~UiModal()
 {
-    // The host releases the Canvas after this call. The primary button's handler paints through this modal's
-    // pointers, so it goes before they are cleared.
+    // The Canvas goes after this modal. The primary button's handler paints through this modal's pointers.
     ClearPointerHandler(primary_);
-    canvas_ = nullptr;
-    overlay_ = panel_ = band_ = sparkle_ = title_ = close_ = body_ = nullptr;
-    status_ = statusBar_ = statusIcon_ = statusText_ = rule_ = nullptr;
-    reset_ = resetIcon_ = resetText_ = cancel_ = primary_ = primaryText_ = nullptr;
-    primaryCaps_ = primaryCapFills_ = {};
 }
 
 void UiModal::SetTexts(const std::wstring_view title, const std::wstring_view reset, const std::wstring_view cancel,
@@ -369,17 +362,13 @@ void UiModal::SetStatus(const std::wstring_view text)
 
 Visual2DNode &UiModal::Body() const
 {
-    if (!body_)
-        throw std::logic_error("The modal has not been created.");
     return *body_;
 }
 
 void UiModal::Layout(const float bodyHeight)
 {
-    if (!canvas_ || !panel_)
-        return;
     bodyHeight_ = bodyHeight;
-    const auto logical = canvas_->LogicalSize();
+    const auto logical = canvas_.LogicalSize();
     scale_ = std::clamp(logical.width / ReferenceWidth, 0.1F, 1.0F);
     const float statusSpace = statusVisible_ ? StatusGap + StatusHeight : 0.0F;
     const float height = BodyTop + bodyHeight + statusSpace + BodyBottomSpace;
@@ -438,15 +427,14 @@ void UiModal::LayoutPrimary(const float right, const float top)
 
 void UiModal::SetVisible(const bool visible) noexcept
 {
-    if (overlay_)
-        overlay_->SetVisible(visible);
+    overlay_->SetVisible(visible);
 }
 
 bool UiModal::Owns(const NodeId source) const noexcept
 {
-    if (!canvas_ || !IsVisible())
+    if (!IsVisible())
         return false;
-    for (const auto *node = canvas_->FindNode(source); node; node = node->Parent())
+    for (const auto *node = canvas_.FindNode(source); node; node = node->Parent())
     {
         if (!node->IsVisible() || !node->IsEnabled())
             return false;

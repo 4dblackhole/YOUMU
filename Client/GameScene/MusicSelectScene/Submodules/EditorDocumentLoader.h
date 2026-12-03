@@ -8,6 +8,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <variant>
 
 // The editor's counterpart of PlaySessionLoader: song select opens the selected chart the way the editor
 // will (its mode's OpenDocument) on a process-owned worker, and enters the editor only with that document.
@@ -16,12 +17,8 @@
 class EditorDocumentLoader final
 {
   public:
-    struct Result
-    {
-        std::unique_ptr<IEditorDocument> document; // Null when the chart did not open.
-        std::string error;
-        bool cancelled{};
-    };
+    // The opened chart (never null), or why it did not open.
+    using Result = std::variant<std::unique_ptr<IEditorDocument>, std::string>;
 
     // The workers belong to the game client, which outlives every loader (see ChartLoadWorkers).
     explicit EditorDocumentLoader(ChartLoadWorkers &workers) noexcept : workers_(workers) {}
@@ -31,31 +28,19 @@ class EditorDocumentLoader final
     {
         if (Busy())
             throw std::logic_error("An editor chart load is already in progress.");
-        job_ = StartChartLoad(workers_, [request = std::move(request)](std::stop_token stop)
+        job_ = StartChartLoad(workers_, [request = std::move(request)](std::stop_token stop) -> std::optional<Result>
         {
             PhantomCore::BackgroundWork work("open chart in editor");
-            Result result;
             if (stop.stop_requested())
             {
                 work.Cancelled();
-                result.cancelled = true;
-                return result;
+                return std::nullopt;
             }
-            try
-            {
-                // The parser and ChartEditor are domain code; the mode object is this worker's own.
-                result.document = CreateEditorMode(request.mode)->OpenDocument(request);
-            }
-            catch (const std::exception &error)
-            {
-                work.Failed();
-                result.error = error.what();
-            }
+            auto result = Open(request, work);
             if (stop.stop_requested())
             {
                 work.Cancelled();
-                result.document.reset();
-                result.cancelled = true;
+                return std::nullopt;
             }
             return result;
         });
@@ -63,13 +48,26 @@ class EditorDocumentLoader final
     // A cancelled load has nothing to show and is dropped like one that has not finished.
     std::optional<Result> Poll()
     {
-        auto result = job_.Poll();
-        if (result && result->cancelled)
-            return {};
-        return result;
+        auto finished = job_.Poll();
+        if (!finished)
+            return std::nullopt;
+        return std::move(*finished);
     }
 
   private:
+    [[nodiscard]] static Result Open(const GameplayLaunchRequest &request, PhantomCore::BackgroundWork &work)
+    {
+        try
+        {
+            // The parser and ChartEditor are domain code; the mode object is this worker's own.
+            return CreateEditorMode(request.mode)->OpenDocument(request);
+        }
+        catch (const std::exception &error)
+        {
+            work.Failed();
+            return std::string(error.what());
+        }
+    }
     ChartLoadWorkers &workers_;
-    ChartLoadJob<Result> job_;
+    ChartLoadJob<std::optional<Result>> job_; // Empty inside: the load was cancelled.
 };

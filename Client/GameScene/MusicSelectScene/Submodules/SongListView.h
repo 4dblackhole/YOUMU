@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <optional>
 #include <utility>
+#include <variant>
 #include <vector>
 
 // Virtualized song list inside the browser's viewport. Every visible song has
@@ -21,31 +22,21 @@
 class SongListView final
 {
   public:
-    enum class ActionKind
-    {
-        None,
-        SongClicked,
-        CreateDifficultyClicked,
-        PatternClicked,
-    };
+    struct SongClicked { std::size_t visiblePosition{}; };
+    struct CreateDifficultyClicked { std::size_t visiblePosition{}; };
+    struct PatternClicked { std::size_t pattern{}; }; // Catalog pattern index.
+    using Click = std::variant<SongClicked, CreateDifficultyClicked, PatternClicked>;
     // What a right-click lands on: a song card (or its +) or one of the focused card's difficulties.
     struct ContextTarget
     {
         std::size_t visiblePosition{};
         std::optional<std::size_t> pattern; // Catalog pattern index on a difficulty row.
     };
-    struct ActionResult
-    {
-        ActionKind kind{};
-        std::size_t index{};
-        // Canvas bounds of the clicked card, captured before any rebuild.
-        PhantomCore::Rect anchor{};
-    };
 
     // skin, fonts: the game client's, which outlive every Scene and the views they own.
     SongListView(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin, const UiFonts &fonts,
-                 const SongSelectionState &selection, const TextCatalog &texts, bool editor) noexcept
-        : visuals_(visuals), skin_(skin), fonts_(fonts), selection_(selection), texts_(texts), editor_(editor)
+                 const SongSelectionState &selection, const TextCatalog &texts, bool addsDifficulties) noexcept
+        : visuals_(visuals), skin_(skin), fonts_(fonts), selection_(selection), texts_(texts), addsDifficulties_(addsDifficulties)
     {
     }
 
@@ -73,7 +64,7 @@ class SongListView final
     void RefreshNameHints();
     // Restyles difficulty buttons after the selected pattern changed.
     void RefreshPatternSelection();
-    [[nodiscard]] ActionResult ProcessAction(const PhantomCore::Action &action) const;
+    [[nodiscard]] std::optional<Click> ProcessAction(const PhantomCore::Action &action) const;
     // The song or difficulty under the pointer (the router's hovered node), if any.
     [[nodiscard]] std::optional<ContextTarget> ContextTargetAt(PhantomCore::NodeId hovered) const;
     void Shutdown() noexcept;
@@ -110,7 +101,7 @@ class SongListView final
     const UiFonts &fonts_;         // The same.
     const SongSelectionState &selection_;
     const TextCatalog &texts_;
-    const bool editor_{};
+    const bool addsDifficulties_{};
     // Borrowed from MusicSelectView (Attach, SetTooltip), which owns the Canvas, its nodes, the router and the
     // tooltip and calls Shutdown before releasing them.
     PhantomCore::Visual2DCanvas *canvas_{};

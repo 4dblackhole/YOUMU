@@ -12,9 +12,6 @@ using namespace PhantomCore;
 namespace
 {
 
-    constexpr std::array<GameplayPauseAction, 4> Actions{GameplayPauseAction::Resume, GameplayPauseAction::Rewind,
-                                                         GameplayPauseAction::Retry, GameplayPauseAction::Retire};
-
     // Only pointer movement retargets the focused row, so keyboard focus survives a still mouse.
     [[nodiscard]] bool PointerMoved(const Point current, const std::optional<Point> &previous) noexcept
     {
@@ -138,7 +135,14 @@ void GameplayPauseMenu::AdjustValue(std::size_t index, int direction)
     if (before.leadIn != choice_.leadIn || before.measures != choice_.measures)
         choiceChanged_ = true;
 }
-void GameplayPauseMenu::ProcessActions(GameplayPauseChoice &result)
+GameplayPauseCommand::Any GameplayPauseMenu::CommandOfRow(const std::size_t row) const
+{
+    const std::array<GameplayPauseCommand::Any, 4> commands{
+        GameplayPauseCommand::Resume{choice_.leadIn}, GameplayPauseCommand::Rewind{choice_.measures},
+        GameplayPauseCommand::Retry{}, GameplayPauseCommand::Retire{}};
+    return commands[row];
+}
+void GameplayPauseMenu::ProcessActions(std::optional<GameplayPauseCommand::Any> &result)
 {
     const auto actions = handle_.Get()->TakeActions();
     for (const auto &action : actions)
@@ -150,8 +154,7 @@ void GameplayPauseMenu::ProcessActions(GameplayPauseChoice &result)
             if (action.source != rows_[i] || (i < 2 && !canResume_))
                 continue;
             focus_ = i;
-            result = choice_;
-            result.action = Actions[i];
+            result = CommandOfRow(i);
         }
         for (std::size_t i = 0; i < values_.size(); ++i)
         {
@@ -161,8 +164,7 @@ void GameplayPauseMenu::ProcessActions(GameplayPauseChoice &result)
                 continue;
             focus_ = i;
             AdjustValue(i, direction);
-            result = choice_;
-            result.action = GameplayPauseAction::None;
+            result.reset();
         }
     }
     if (!actions.empty())
@@ -195,13 +197,12 @@ void GameplayPauseMenu::ProcessPointer(const InputState &input)
     pointer.leftButtonReleased = input.WasMouseButtonReleased(MouseButton::Left);
     router_.Process(canvas, pointer);
 }
-GameplayPauseChoice GameplayPauseMenu::HandleKey(std::uint16_t key)
+std::optional<GameplayPauseCommand::Any> GameplayPauseMenu::HandleKey(std::uint16_t key)
 {
-    GameplayPauseChoice result = choice_;
-    result.action = GameplayPauseAction::None;
     if (!visible_ || !handle_)
-        return result;
+        return std::nullopt;
     const auto oldFocus = focus_;
+    const auto before = choice_;
     if (key == VK_UP)
         focus_ = (focus_ + 3) % 4;
     if (key == VK_DOWN)
@@ -209,18 +210,15 @@ GameplayPauseChoice GameplayPauseMenu::HandleKey(std::uint16_t key)
     const int direction = static_cast<int>(key == VK_RIGHT) - static_cast<int>(key == VK_LEFT);
     if (direction && canResume_)
         AdjustValue(focus_, direction);
-    if (oldFocus != focus_ || result.leadIn != choice_.leadIn || result.measures != choice_.measures)
+    if (oldFocus != focus_ || before.leadIn != choice_.leadIn || before.measures != choice_.measures)
         RefreshRows();
-    result = choice_;
-    result.action = GameplayPauseAction::None;
     if (key == VK_RETURN && (focus_ >= 2 || canResume_))
-        result.action = Actions[focus_];
-    return result;
+        return CommandOfRow(focus_);
+    return std::nullopt;
 }
-GameplayPauseChoice GameplayPauseMenu::Update(const InputState &input)
+std::optional<GameplayPauseCommand::Any> GameplayPauseMenu::Update(const InputState &input)
 {
-    GameplayPauseChoice result = choice_;
-    result.action = GameplayPauseAction::None;
+    std::optional<GameplayPauseCommand::Any> result;
     if (!visible_ || !handle_)
         return result;
     if (textRevision_ != texts_.Revision())

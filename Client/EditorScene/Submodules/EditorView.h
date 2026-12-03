@@ -69,7 +69,6 @@ class EditorView final : public IEditorModeCanvas
     void Control(PhantomCore::Rect, EditorAction action);
     void Button(PhantomCore::Rect r, std::wstring text, EditorAction action, bool selected = false);
     void FlatButton(PhantomCore::Rect, std::wstring, EditorAction, bool primary = false);
-    void Field(PhantomCore::Rect r, std::wstring_view label, std::string &value);
     // A labelled inline field over `r`; without a window it falls back to the popup editor.
     // Under an open modal layer the value is drawn only, since native editors would sit above it.
     void InputField(PhantomCore::Rect r, std::wstring label, std::wstring text, EditorTextFields::Commit commit,
@@ -203,7 +202,7 @@ class EditorView final : public IEditorModeCanvas
     PhantomCore::Visual2DNode *divisionSliderNode_{};
     PhantomCore::Visual2DNode *timelineSliderNode_{};
     PhantomCore::Visual2DInputRouter sliderInput_;
-    UiAlert alert_;
+    std::optional<UiAlert> alert_; // On `canvas`, from the constructor until Shutdown.
     PhantomCore::Visual2DInputRouter alertInput_;
     AlertPurpose alertPurpose_{};
     EditorMenuBar menuBar_;

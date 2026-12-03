@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 class BuiltInAssets;
@@ -17,31 +18,35 @@ std::optional<std::filesystem::path> SelectOsuFolder(const TextCatalog &texts);
 // One .osu file of the chosen folder, after the converter and the playability checks ran on it.
 struct OsuImportDifficulty
 {
-    enum class State
+    struct Ready {};           // Converted and playable; it can be placed into Songs.
+    struct AlreadyImported {}; // Its chart set folder already exists in Songs.
+    struct Failed              // It cannot be imported.
     {
-        Ready,           // Converted and playable; it can be placed into Songs.
-        AlreadyImported, // Its chart set folder already exists in Songs.
-        Failed,          // `problem` says why it cannot be imported.
+        std::string problem; // UTF-8 converter or validation message.
     };
     std::filesystem::path source; // The .osu file.
     std::string name, maker;      // UTF-8, from the converted chart; empty when conversion failed.
-    State state{State::Failed};
-    std::string problem; // UTF-8 converter or validation message.
+    std::variant<Failed, Ready, AlreadyImported> state;
+
+    [[nodiscard]] bool IsReady() const noexcept { return std::holds_alternative<Ready>(state); }
+    [[nodiscard]] bool IsAlreadyImported() const noexcept { return std::holds_alternative<AlreadyImported>(state); }
+    // Why it cannot be imported, or null when it converted.
+    [[nodiscard]] const std::string *Problem() const noexcept
+    {
+        const auto *failed = std::get_if<Failed>(&state);
+        return failed == nullptr ? nullptr : &failed->problem;
+    }
 };
-struct OsuImportScan
-{
-    bool success{};
-    std::string message; // Why the folder could not be read at all.
-    std::vector<OsuImportDifficulty> difficulties;
-    bool cancelled{};    // The user cancelled; nothing is listed and nothing reached Songs.
-};
+// How a scan ended: the folder's difficulties, why the folder could not be read at all (UTF-8), or the user's cancel
+// (nothing is listed and nothing reached Songs).
+struct OsuScanCancelled {};
+using OsuImportScan = std::variant<std::vector<OsuImportDifficulty>, std::string, OsuScanCancelled>;
+// What a placement did. It succeeded when nothing failed; one the user stopped placed only what came before.
 struct EditorOsuImportResult
 {
-    bool success{};      // Every chosen difficulty reached Songs.
-    bool changed{};      // At least one did, so the song list must be read again.
-    std::string message; // One line per difficulty that failed.
+    bool changed{};          // At least one difficulty reached Songs, so the song list must be read again.
+    std::string failures;    // One line per difficulty that failed.
     std::string differences; // One line per placed difficulty that may differ from its osu! map.
-    bool cancelled{};    // Stopped by the user after the difficulty being placed then.
 };
 // What a running import has done: .osu files converted, or chosen difficulties placed into Songs.
 struct OsuImportProgress
@@ -75,7 +80,7 @@ class EditorOsuImport final
     // Forgets the finished scan and deletes its temporary folder. No job may be running.
     void Discard() noexcept;
     // Stops the running step: a scan ends its converter now and lists nothing, a placement stops after the
-    // difficulty it is copying. The step still reports through PollScan/PollPlacement, marked cancelled.
+    // difficulty it is copying. The step still reports through PollScan/PollPlacement.
     void Cancel() noexcept;
     // The running step, or nothing when no step runs.
     [[nodiscard]] std::optional<OsuImportProgress> Progress() const;

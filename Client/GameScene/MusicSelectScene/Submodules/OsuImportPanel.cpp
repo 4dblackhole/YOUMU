@@ -15,7 +15,6 @@ namespace
     constexpr float RowPitch = 35, RowHeight = 30;
     // The progress state: the panel height and the bar of the loading screen (6px, filled from the left).
     constexpr float ProgressHeight = 196, ProgressBarHeight = 6;
-    using State = OsuImportDifficulty::State;
     void Text(Visual2DNode &node, std::wstring text) { RequireComponent<TextVisualComponent>(node).SetText(std::move(text)); }
     bool IsConfirmOrCancelKeyActive(const InputState &input)
     {
@@ -119,7 +118,7 @@ void OsuImportPanel::Open(std::wstring folder, std::vector<OsuImportDifficulty> 
     difficulties_ = std::move(difficulties);
     checked_.assign(difficulties_.size(), false);
     for (std::size_t index = 0; index < difficulties_.size(); ++index)
-        checked_[index] = difficulties_[index].state == State::Ready;
+        checked_[index] = difficulties_[index].IsReady();
     selected_.reset();
     first_ = 0;
     choice_.reset();
@@ -135,7 +134,7 @@ void OsuImportPanel::Close() noexcept
     overlay_->SetVisible(false);
     // Hiding the progress is no answer: the step keeps running and shows again with the screen.
     if (progress_) return;
-    if (!choice_) choice_ = OsuImportChoice{};
+    if (!choice_) choice_ = OsuImportCancelled{};
 }
 void OsuImportPanel::Shutdown() noexcept
 {
@@ -226,8 +225,8 @@ std::wstring OsuImportPanel::RowText(const OsuImportDifficulty &difficulty) cons
     // A difficulty that was never converted has no name of its own, so its file name stands in.
     auto text = difficulty.name.empty() ? difficulty.source.filename().native() : DecodeDisplayText(difficulty.name);
     if (!difficulty.maker.empty()) text += L"  ·  " + DecodeDisplayText(difficulty.maker);
-    if (difficulty.state == State::AlreadyImported) text += L"  —  " + std::wstring{texts_->Get("OsuImport.exists")};
-    if (difficulty.state == State::Failed) text += L"  —  " + std::wstring{texts_->Get("OsuImport.failed")};
+    if (difficulty.IsAlreadyImported()) text += L"  —  " + std::wstring{texts_->Get("OsuImport.exists")};
+    if (difficulty.Problem() != nullptr) text += L"  —  " + std::wstring{texts_->Get("OsuImport.failed")};
     return text;
 }
 void OsuImportPanel::RefreshRows()
@@ -243,7 +242,7 @@ void OsuImportPanel::RefreshRows()
     {
         const std::size_t index = first_ + row;
         const auto &difficulty = difficulties_[index];
-        const bool ready = difficulty.state == State::Ready;
+        const bool ready = difficulty.IsReady();
         const float y = static_cast<float>(Rows - 1 - row) * RowPitch;
         auto &check = Button(*list_, "OsuImport.Check." + std::to_string(index));
         check.SetBounds({0, y, 30, RowHeight});
@@ -269,12 +268,12 @@ void OsuImportPanel::RefreshRows()
 void OsuImportPanel::RefreshStatus()
 {
     // The selected row explains itself; otherwise the line says what the buttons do.
-    const bool failedSelected = selected_ && difficulties_[*selected_].state == State::Failed;
-    const bool anyReady = std::ranges::any_of(difficulties_, [](const auto &entry) { return entry.state == State::Ready; });
+    const auto *const problem = selected_ ? difficulties_[*selected_].Problem() : nullptr;
+    const bool anyReady = std::ranges::any_of(difficulties_, [](const auto &entry) { return entry.IsReady(); });
     std::wstring text{texts_->Get(anyReady ? "OsuImport.hint" : "OsuImport.none")};
-    if (failedSelected) text = DecodeDisplayText(difficulties_[*selected_].problem);
+    if (problem) text = DecodeDisplayText(*problem);
     Text(*status_, std::move(text));
-    RequireComponent<TextVisualComponent>(*status_).SetTextColor(failedSelected ? ui_colors::Error : MutedBlue);
+    RequireComponent<TextVisualComponent>(*status_).SetTextColor(problem ? ui_colors::Error : MutedBlue);
 }
 void OsuImportPanel::MoveList(int delta)
 {
@@ -282,13 +281,20 @@ void OsuImportPanel::MoveList(int delta)
     first_ = static_cast<std::size_t>(std::clamp<std::ptrdiff_t>(static_cast<std::ptrdiff_t>(first_) + delta, 0, static_cast<std::ptrdiff_t>(maximum)));
     RefreshRows();
 }
-void OsuImportPanel::Answer(const bool import)
+void OsuImportPanel::AnswerImport()
 {
-    OsuImportChoice choice{import, {}};
-    for (std::size_t index = 0; import && index < checked_.size(); ++index)
-        if (checked_[index]) choice.indices.push_back(index);
+    OsuImportChosen chosen;
+    for (std::size_t index = 0; index < checked_.size(); ++index)
+        if (checked_[index]) chosen.indices.push_back(index);
     // Import without a checked difficulty is not an answer; the button is disabled for it.
-    if (import && choice.indices.empty()) return;
+    if (!chosen.indices.empty()) Finish(std::move(chosen));
+}
+void OsuImportPanel::AnswerCancel()
+{
+    Finish(OsuImportCancelled{});
+}
+void OsuImportPanel::Finish(OsuImportChoice choice)
+{
     choice_ = std::move(choice);
     overlay_->SetVisible(false);
 }
@@ -300,8 +306,8 @@ bool OsuImportPanel::ProcessAction(const Action &action)
         if (action.source == cancel_->Id()) cancelRequested_ = true;
         return true;
     }
-    if (action.source == cancel_->Id()) { Answer(false); return true; }
-    if (action.source == import_->Id()) { Answer(true); return true; }
+    if (action.source == cancel_->Id()) { AnswerCancel(); return true; }
+    if (action.source == import_->Id()) { AnswerImport(); return true; }
     if (action.source == previous_->Id()) { MoveList(-1); return true; }
     if (action.source == next_->Id()) { MoveList(1); return true; }
     for (const auto &[node, index] : rowIds_) if (action.source == node)
@@ -312,7 +318,7 @@ bool OsuImportPanel::ProcessAction(const Action &action)
     }
     for (const auto &[node, index] : checkIds_) if (action.source == node)
     {
-        if (difficulties_[index].state == State::Ready) checked_[index] = !checked_[index];
+        if (difficulties_[index].IsReady()) checked_[index] = !checked_[index];
         RefreshRows();
         return true;
     }
@@ -335,7 +341,7 @@ void OsuImportPanel::ProcessInput(const InputState &input, std::optional<Point> 
         if (input.WasKeyPressed(VK_ESCAPE)) cancelRequested_ = true;
         return;
     }
-    if (input.WasKeyPressed(VK_ESCAPE)) Answer(false);
-    else if (input.WasKeyPressed(VK_RETURN)) Answer(true);
+    if (input.WasKeyPressed(VK_ESCAPE)) AnswerCancel();
+    else if (input.WasKeyPressed(VK_RETURN)) AnswerImport();
 }
 std::optional<OsuImportChoice> OsuImportPanel::TakeChoice() { return std::exchange(choice_, std::nullopt); }

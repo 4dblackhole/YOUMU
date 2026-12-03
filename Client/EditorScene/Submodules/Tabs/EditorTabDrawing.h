@@ -31,7 +31,17 @@ class EditorTabDrawing
         view_.Button(r, std::move(text), std::move(action), selected);
     }
     void Control(PhantomCore::Rect r, EditorAction action) { view_.Control(r, std::move(action)); }
-    void Field(PhantomCore::Rect r, std::wstring_view label, std::string &value) { view_.Field(r, label, value); }
+    // A field of a panel's draft. edit(workspace, typed) writes it; the draft outlives the field's commit.
+    template <class Edit> void DraftField(PhantomCore::Rect r, std::wstring_view label, const std::string &value, Edit edit)
+    {
+        InputField(r, std::wstring(label), editor_ui::Wide(value),
+                   [edit](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
+                       edit(context.state, typed);
+                       context.state.RequestRebuild();
+                       return std::nullopt;
+                   },
+                   true);
+    }
     void InputField(PhantomCore::Rect r, std::wstring label, std::wstring text, EditorTextFields::Commit commit,
                     bool number = false, bool showLabel = true, EditorTextFields::Typing typing = {})
     {

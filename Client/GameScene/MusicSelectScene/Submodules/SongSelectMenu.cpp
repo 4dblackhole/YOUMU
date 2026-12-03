@@ -5,16 +5,10 @@
 using namespace PhantomCore;
 using namespace song_select;
 
-namespace
-{
-    // The confirmation's buttons: Delete sits apart at the left; Cancel takes Enter and Esc.
-    constexpr std::size_t DeleteButton = 0;
-}
-
 bool MusicSelectView::ProcessSongMenu(const InputState &input)
 {
     const bool rightPressed = input.WasMouseButtonPressed(MouseButton::Right);
-    const bool canOpen = rightPressed && !options_.IsVisible() && !selection_.catalogLoading_;
+    const bool canOpen = rightPressed && !options_->IsVisible() && !selection_.CatalogLoading();
     if (canOpen)
     {
         // A record row has no menu: the right-click asks at once whether to delete that record (user request).
@@ -37,7 +31,7 @@ bool MusicSelectView::ProcessSongMenu(const InputState &input)
     {
         if (const auto item = songMenu_.ProcessAction(action))
         {
-            RunSongMenuItem(*item);
+            (this->*songMenuEntries_[*item].run)();
             inputRouter_.Reset(*canvas_);
             return true;
         }
@@ -55,130 +49,70 @@ bool MusicSelectView::ProcessSongMenu(const InputState &input)
 
 void MusicSelectView::OpenSongMenu(const SongListView::ContextTarget &target)
 {
-    SetSearchFocus(false);
-    tooltip_.Hide();
+    LeaveSearch();
+    tooltip_->Hide();
     // A right-click selects what it lands on, like a left click, without starting it.
-    if (target.visiblePosition != selection_.focusedSongPosition_)
+    if (target.visiblePosition != selection_.FocusedPosition())
         SelectVisibleSong(target.visiblePosition);
-    if (target.pattern && *target.pattern != selection_.selectedPatternIndex_)
+    if (target.pattern && *target.pattern != selection_.PatternIndex())
         SelectPattern(*target.pattern);
     RefreshSearchPresentation();
     const bool onDifficulty = target.pattern.has_value();
-    std::vector<SongMenuItem> items{SongMenuItem::NewDifficulty};
-    // The editor's song select opens a difficulty with a click already.
-    if (onDifficulty && purpose_ == SongSelectPurpose::Gameplay)
-        items.push_back(SongMenuItem::Edit);
+    songMenuEntries_ = {{{"SongMenu.newDifficulty"}, &MusicSelectView::AskForNewDifficulty}};
+    if (onDifficulty && features_.editItem)
+        songMenuEntries_.push_back({{"SongMenu.edit"}, &MusicSelectView::AskToEdit});
     if (onDifficulty)
-        items.push_back(SongMenuItem::DeleteDifficulty);
-    items.push_back(SongMenuItem::DeleteSong);
-    items.push_back(SongMenuItem::OpenFolder);
-    const auto *song = FocusedSong();
-    if (song != nullptr && selection_.selectedPatternIndex_ < song->patterns.size())
-        items.push_back(SongMenuItem::Collections);
-    songMenu_.Open(canvasPointer_.value_or(Point{}), std::move(items));
+        songMenuEntries_.push_back({{"SongMenu.deleteDifficulty"}, &MusicSelectView::AskToDeleteDifficulty});
+    songMenuEntries_.push_back({{"SongMenu.deleteSong"}, &MusicSelectView::AskToDeleteSong});
+    songMenuEntries_.push_back({{"SongMenu.openFolder", true}, &MusicSelectView::AskToOpenFolder});
+    if (selection_.SelectedPattern() != nullptr)
+        songMenuEntries_.push_back({{"SongMenu.collections"}, &MusicSelectView::OpenFavoritesPanel});
+    std::vector<SongContextMenu::Item> items;
+    for (const auto &entry : songMenuEntries_)
+        items.push_back(entry.item);
+    songMenu_.Open(canvasPointer_.value_or(Point{}), items);
 }
 
-const SongCatalogEntry *MusicSelectView::FocusedSong() const noexcept
+void MusicSelectView::AskToOpenFolder()
 {
-    if (selection_.focusedSongPosition_ >= selection_.visibleSongIndices_.size())
-        return nullptr;
-    return &selection_.catalog_.songs[selection_.visibleSongIndices_[selection_.focusedSongPosition_]];
+    if (const auto *const song = selection_.FocusedSong())
+        command_ = SongSelectCommand::OpenFolder{
+            SongLayout::SongFolderOfMusic(song->metadataPath).value_or(std::filesystem::path{})};
 }
 
-void MusicSelectView::RunSongMenuItem(const SongMenuItem item)
+void MusicSelectView::AskToDeleteDifficulty()
 {
-    const auto *song = FocusedSong();
-    if (song == nullptr)
-        return;
-    switch (item)
-    {
-    case SongMenuItem::NewDifficulty:
-        command_ = SongSelectCommand::CreateDifficulty;
-        return;
-    case SongMenuItem::Edit:
-        command_ = SongSelectCommand::EditPattern;
-        return;
-    case SongMenuItem::Collections:
-        OpenFavoritesPanel();
-        return;
-    case SongMenuItem::OpenFolder:
-        folderToOpen_ = SongLayout::SongFolderOfMusic(song->metadataPath).value_or(std::filesystem::path{});
-        command_ = SongSelectCommand::OpenFolder;
-        return;
-    case SongMenuItem::DeleteDifficulty:
-        AskToDelete(*song, selection_.selectedPatternIndex_);
-        return;
-    case SongMenuItem::DeleteSong:
+    if (const auto *const song = selection_.FocusedSong())
+        AskToDelete(*song, selection_.PatternIndex());
+}
+
+void MusicSelectView::AskToDeleteSong()
+{
+    if (const auto *const song = selection_.FocusedSong())
         AskToDelete(*song, std::nullopt);
-        return;
-    }
 }
 
 void MusicSelectView::AskToDelete(const SongCatalogEntry &song, const std::optional<std::size_t> pattern)
 {
-    const auto text = [this](const char *key) { return std::wstring(texts_.Get(key)); };
-    const auto root = settings_.SongsRoot();
-    const auto showFailure = [&](const std::string &problem) {
-        ShowAlert({AlertKind::Error, text("SongMenu.deleteFailedTitle"), text("SongMenu.deleteFailedMessage"),
-                   DecodeDisplayText(problem), {{text("Alert.ok"), true}}});
-    };
-    // A real error (a path Windows cannot resolve) is reported the same way as a refused plan.
-    try
-    {
-        auto planned = pattern ? PlanDifficultyDeletion(song, *pattern, root) : PlanSongDeletion(song, root);
-        if (const auto *refused = std::get_if<std::string>(&planned))
-        {
-            showFailure(*refused);
-            return;
-        }
-        auto &deletion = std::get<SongDeletion>(planned);
-        // The detail names what goes: the song (and difficulty), then the paths under Songs.
-        std::wstring name = SongTitle(song, selection_.notation_);
-        if (pattern)
-            name += L" [" + PatternName(song.patterns[*pattern], selection_.notation_) + L"]";
-        AlertContent content{AlertKind::Warning,
-                             text(pattern ? "SongMenu.deleteDifficultyTitle" : "SongMenu.deleteSongTitle"),
-                             text(pattern ? "SongMenu.deleteDifficultyMessage" : "SongMenu.deleteSongMessage"),
-                             name + L"\n" + DeletionListing(deletion, root),
-                             {{text("SongMenu.delete"), false, true, false}, {text("SongMenu.cancel"), true, false, true}}};
-        ShowAlert(std::move(content));
-        pendingDeletion_ = std::move(deletion);
-    }
-    catch (const std::exception &error)
-    {
-        showFailure(error.what());
-    }
+    OpenAlert(deletionPrompt_.AskForSong(song, pattern, selection_.Notation(), settings_.SongsRoot()));
 }
 
 void MusicSelectView::AskToDeleteRecord(const PlayRecord &record)
 {
-    const auto text = [this](const char *key) { return std::wstring(texts_.Get(key)); };
     // The detail names the chart, then what tells this play apart from the others.
     std::wstring chart;
-    const auto *song = FocusedSong();
-    if (song != nullptr && selection_.selectedPatternIndex_ < song->patterns.size())
-        chart = SongTitle(*song, selection_.notation_) + L" [" +
-                PatternName(song->patterns[selection_.selectedPatternIndex_], selection_.notation_) + L"]\n";
-    ShowAlert({AlertKind::Warning, text("Records.deleteTitle"), text("Records.deleteMessage"),
-               chart + records_.DescribeRecord(record),
-               {{text("SongMenu.delete"), false, true, false}, {text("SongMenu.cancel"), true, false, true}}});
-    pendingRecordDeletion_ = record.id;
+    const auto *song = selection_.FocusedSong();
+    const auto *const pattern = selection_.SelectedPattern();
+    if (song != nullptr && pattern != nullptr)
+        chart = SongTitle(*song, selection_.Notation()) + L" [" + PatternName(*pattern, selection_.Notation()) + L"]\n";
+    OpenAlert(deletionPrompt_.AskForRecord(record.id, chart + records_.DescribeRecord(record)));
 }
 
 void MusicSelectView::AnswerDeletion(const std::optional<std::size_t> chosen)
 {
-    if (!chosen)
-        return;
-    // Only Delete deletes; Cancel, Enter and Esc leave the record.
-    if (*chosen == DeleteButton && pendingRecordDeletion_)
-        records_.DeleteRecord(*pendingRecordDeletion_);
-    pendingRecordDeletion_.reset();
-    if (!pendingDeletion_)
-        return;
-    if (*chosen == DeleteButton)
-    {
-        approvedDeletion_ = std::move(pendingDeletion_);
-        command_ = SongSelectCommand::DeleteFiles;
-    }
-    pendingDeletion_.reset();
+    auto approved = deletionPrompt_.Answer(chosen);
+    if (approved.record)
+        records_.DeleteRecord(*approved.record);
+    if (approved.files)
+        command_ = SongSelectCommand::DeleteFiles{std::move(*approved.files)};
 }

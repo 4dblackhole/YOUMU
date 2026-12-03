@@ -16,7 +16,8 @@ class EditorTimingKindRules
 {
   public:
     virtual ~EditorTimingKindRules() = default;
-    [[nodiscard]] virtual std::string &Value(EditorTimingForm &form) const noexcept = 0;
+    // The form's field this kind's value is typed into.
+    [[nodiscard]] virtual std::string EditorTimingForm::*ValueField() const noexcept = 0;
     [[nodiscard]] virtual std::wstring_view ValueCaption(const TextCatalog &texts, const EditorTextSet &text) const = 0;
     // Whether the change sits at a beat inside its measure; a measure length starts its measure.
     [[nodiscard]] virtual bool HasBeat() const noexcept { return true; }

@@ -1,0 +1,110 @@
+#include "SongBrowserPanel.h"
+#include "Presentation/UiDropdown.h"
+#include "SongSelectLayout.h"
+#include "Texts/GameScene/MusicSelectScene/MusicSelectTexts.h"
+#include <algorithm>
+#include <utility>
+#include <vector>
+
+using namespace PhantomCore;
+
+using namespace song_select;
+
+namespace
+{
+    namespace theme = ui_colors::theme;
+    using SortMode = SongBrowserPanel::SortMode;
+
+    constexpr Rect ViewportArea{0.0F, layout::ViewportTop, layout::ListWidth, layout::BodyHeight - layout::ViewportTop};
+
+    Visual2DNode &CreateColumn(Visual2DNode &board)
+    {
+        auto &panel = board.CreateChild("SongBrowser");
+        panel.SetBounds(TopLeft(CalculateFrame(layout::CanvasSize.width).list, layout::CanvasSize.height));
+        return panel;
+    }
+
+    std::vector<std::wstring> SortNames(const TextCatalog &texts)
+    {
+        std::vector<std::wstring> names;
+        for (const auto name : MusicSelect(texts).sortModes)
+            names.emplace_back(name);
+        return names;
+    }
+
+    Visual2DNode &CreateSortSelector(Visual2DNode &panel, const SongSelectUi &ui, const SortMode sort)
+    {
+        auto &selector = CreateDropdown(ui.fonts, panel, TopLeft(layout::SortSelector, panel.NodeSize().height),
+                                        SortNames(ui.texts), "SortSelector");
+        selector.SetZIndex(10);
+        ApplySkinPart(selector, ui.visuals, ui.skin, "SortSelector", {1.0F, 1.0F, 1.0F, 0.74F});
+        auto &behavior = RequireDropdown(selector);
+        behavior.SetSelectedIndex(static_cast<std::size_t>(sort));
+        behavior.SetValueStyle(13.0F, 600, theme::Ink);
+        return selector;
+    }
+
+    Visual2DNode &CreateFilterButton(Visual2DNode &panel, const SongSelectUi &ui)
+    {
+        auto &button = CreateButton(panel, TopLeft(layout::FilterButton, panel.NodeSize().height), L"", "FilterButton");
+        SetCornerRadius(button, 2.0F);
+        StyleText(ui.fonts, RequireComponent<TextVisualComponent>(button), 13.0F, 800, theme::BrandText,
+                  TextAlignment::Center);
+        return button;
+    }
+
+    Visual2DNode &CreateViewport(Visual2DNode &panel)
+    {
+        auto &viewport = panel.CreateChild("SongViewport");
+        viewport.SetBounds(TopLeft(ViewportArea, panel.NodeSize().height));
+        return viewport;
+    }
+} // namespace
+
+SongBrowserPanel::SongBrowserPanel(Visual2DNode &board, const SongSelectUi &ui, IWindowControl *window,
+                                   const SortMode sort, const std::wstring &searchText)
+    : ui_(ui), panel_(CreateColumn(board)), search_(panel_, ui, window, searchText),
+      sortSelector_(CreateSortSelector(panel_, ui, sort)), filterButton_(CreateFilterButton(panel_, ui)),
+      viewport_(CreateViewport(panel_))
+{
+}
+
+void SongBrowserPanel::SetBounds(const Rect bounds)
+{
+    panel_.SetBounds(bounds);
+    viewport_.SetBounds(TopLeft(ViewportArea, panel_.NodeSize().height));
+}
+
+void SongBrowserPanel::RefreshTexts()
+{
+    SetCaption(ui_.fonts, filterButton_, std::wstring(ui_.texts.Get("SongFilter.button")));
+    auto &sort = RequireDropdown(sortSelector_);
+    const std::size_t selected = sort.SelectedIndex();
+    sort.SetItems(SortNames(ui_.texts));
+    sort.SetSelectedIndex(selected);
+    search_.RefreshTexts();
+}
+
+void SongBrowserPanel::ShowFilterActive(const bool active)
+{
+    VisualStyle style{};
+    style.normal = active ? theme::Brand : Color{1.0F, 1.0F, 1.0F, 0.72F};
+    style.hovered = active ? theme::BrandDeep : PureWhite;
+    style.pressed = theme::BrandDeep;
+    style.disabled = style.normal;
+    RequireComponent<SpriteVisualComponent>(filterButton_).SetStyle(style);
+    RequireComponent<TextVisualComponent>(filterButton_).SetTextColor(active ? PureWhite : theme::BrandText);
+}
+
+std::optional<SongBrowserPanel::SortMode> SongBrowserPanel::ChosenSort(const Action &action) const
+{
+    const auto selected = action.SelectedIndex();
+    if (!selected || action.source != sortSelector_.Id())
+        return std::nullopt;
+    return static_cast<SortMode>(std::min<std::size_t>(*selected, static_cast<std::size_t>(SortMode::BaseBpm)));
+}
+
+bool SongBrowserPanel::IsFilterClick(const Action &action) const noexcept
+{
+    return action.Type() == ActionType::Clicked && action.source == filterButton_.Id();
+}

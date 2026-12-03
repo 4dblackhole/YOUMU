@@ -4,6 +4,7 @@
 #include "GameScene/MusicSelectScene/Submodules/SongSelectionState.h"
 #include "GameScene/MusicSelectScene/Submodules/SongSelectionText.h"
 #include "TestSupport.h"
+#include "../../SongSelectionEdits.h"
 #include <limits>
 
 namespace tests
@@ -86,40 +87,40 @@ namespace tests
         song.patterns[1].pattern.mode = "Other";
         other.music.names = {"Other"};
         other.patterns = {song.patterns[2]};
-        state.catalog_.songs = {song, other, empty};
+        EditCatalog(state, [&](auto &catalog) { catalog.songs = {song, other, empty}; });
         Require(!song.patterns[0].calculatedDifficulty, "Runtime difficulty starts uncalculated.");
-        state.filter_.mode = "Taiko";
-        state.filter_.bpm.minimum = 140;
-        state.filter_.notes.maximum = 100;
+        EditFilter(state, [&](auto &filter) { filter.mode = "Taiko"; });
+        EditFilter(state, [&](auto &filter) { filter.bpm.minimum = 140; });
+        EditFilter(state, [&](auto &filter) { filter.notes.maximum = 100; });
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_ == std::vector<std::size_t>{0, 1} &&
+        Require(state.VisibleSongs() == std::vector<std::size_t>{0, 1} &&
                     state.VisiblePatternIndices(0) == std::vector<std::size_t>{2},
                 "All bounds must match the same pattern; BPM uses the base value, not its range.");
-        Require(state.selectedPatternIndex_ == 2, "Selection keeps the real catalog pattern index.");
+        Require(state.PatternIndex() == 2, "Selection keeps the real catalog pattern index.");
         state.SelectPattern(0);
-        Require(state.selectedPatternIndex_ == 2, "Hidden patterns cannot be selected.");
+        Require(state.PatternIndex() == 2, "Hidden patterns cannot be selected.");
         state.MoveDifficultyFocus(1);
-        Require(state.focusedSongPosition_ == 1 && state.selectedPatternIndex_ == 0,
+        Require(state.FocusedPosition() == 1 && state.PatternIndex() == 0,
                 "Keyboard navigation crosses filtered songs using actual pattern indices.");
         state.MoveDifficultyFocus(-1);
-        Require(state.focusedSongPosition_ == 0 && state.selectedPatternIndex_ == 2, "Reverse filtered navigation.");
-        state.searchText_ = L"angel dream";
+        Require(state.FocusedPosition() == 0 && state.PatternIndex() == 2, "Reverse filtered navigation.");
+        state.SetSearchText(L"angel dream");
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_ == std::vector<std::size_t>{0}, "Metadata AND search composes with filters.");
-        state.filter_.difficulty.minimum = 0;
-        state.filter_.difficulty.maximum = 0;
+        Require(state.VisibleSongs() == std::vector<std::size_t>{0}, "Metadata AND search composes with filters.");
+        EditFilter(state, [&](auto &filter) { filter.difficulty.minimum = 0; });
+        EditFilter(state, [&](auto &filter) { filter.difficulty.maximum = 0; });
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_.empty(), "An unknown calculated difficulty is not zero.");
-        state.catalog_.songs[0].patterns[2].calculatedDifficulty = 0;
+        Require(state.VisibleSongs().empty(), "An unknown calculated difficulty is not zero.");
+        EditCatalog(state, [&](auto &catalog) { catalog.songs[0].patterns[2].calculatedDifficulty = 0; });
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_ == std::vector<std::size_t>{0}, "Known zero matches inclusive zero bounds.");
-        state.catalog_.songs[0].patterns[2].calculatedDifficulty = std::numeric_limits<double>::quiet_NaN();
+        Require(state.VisibleSongs() == std::vector<std::size_t>{0}, "Known zero matches inclusive zero bounds.");
+        EditCatalog(state, [&](auto &catalog) { catalog.songs[0].patterns[2].calculatedDifficulty = std::numeric_limits<double>::quiet_NaN(); });
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_.empty(), "Nonfinite calculated values are unavailable.");
-        state.filter_ = {};
-        state.searchText_.clear();
+        Require(state.VisibleSongs().empty(), "Nonfinite calculated values are unavailable.");
+        state.SetFilter({});
+        state.SetSearchText({});
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_.size() == 3 && state.VisiblePatternCount(0) == 3,
+        Require(state.VisibleSongs().size() == 3 && state.VisiblePatternCount(0) == 3,
                 "Clearing filters restores all original patterns and songs without patterns.");
 
         SongFilter parsed;
@@ -185,27 +186,27 @@ namespace tests
         tied.patterns[0].pattern.baseBpm = 150;
         invalid.patterns.resize(1);
         invalid.patterns[0].pattern.baseBpm = std::numeric_limits<double>::quiet_NaN();
-        state.catalog_.songs = {fast, slow, multiple, tied, missing, invalid};
+        EditCatalog(state, [&](auto &catalog) { catalog.songs = {fast, slow, multiple, tied, missing, invalid}; });
         state.RebuildVisibleSongs();
-        state.sortMode_ = SongSelectionState::SortMode::BaseBpm;
+        state.SetSort(SongSelectionState::SortMode::BaseBpm);
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_ == std::vector<std::size_t>{1, 2, 3, 0, 4, 5},
+        Require(state.VisibleSongs() == std::vector<std::size_t>{1, 2, 3, 0, 4, 5},
                 "Base BPM sorts numerically by the first pattern, keeps ties stable and puts unavailable values last.");
-        Require(state.focusedSongPosition_ == 3,
+        Require(state.FocusedPosition() == 3,
                 "Changing sort preserves the focused song even when its visible position changes.");
         state.SelectVisibleSong(1);
         state.SelectPattern(1);
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_ == std::vector<std::size_t>{1, 2, 3, 0, 4, 5} &&
-                    state.focusedSongPosition_ == 1,
+        Require(state.VisibleSongs() == std::vector<std::size_t>{1, 2, 3, 0, 4, 5} &&
+                    state.FocusedPosition() == 1,
                 "The selected difficulty and BPM range must not change the first-pattern sort key.");
-        state.searchText_ = L"match";
+        state.SetSearchText(L"match");
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_ == std::vector<std::size_t>{1, 0},
+        Require(state.VisibleSongs() == std::vector<std::size_t>{1, 0},
                 "Search filters compose with BPM sorting without restoring catalog order.");
-        state.catalog_.songs.clear();
+        EditCatalog(state, [&](auto &catalog) { catalog.songs.clear(); });
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_.empty(), "BPM sorting accepts an empty catalog.");
+        Require(state.VisibleSongs().empty(), "BPM sorting accepts an empty catalog.");
     }
 
     void TestSongSearchAndMetadata()
@@ -223,12 +224,12 @@ namespace tests
         boundary.music.names = {"an"};
         boundary.music.artists = {"gel"};
         fallback.metadataPath = "Fallback Track.ymm";
-        state.catalog_.songs = {combined, angelOnly, splitFields, boundary, fallback};
+        EditCatalog(state, [&](auto &catalog) { catalog.songs = {combined, angelOnly, splitFields, boundary, fallback}; });
         const auto search = [&](std::wstring query, const std::vector<std::size_t> &expected)
         {
-            state.searchText_ = std::move(query);
+            state.SetSearchText(std::move(query));
             state.RebuildVisibleSongs();
-            Require(state.visibleSongIndices_ == expected, "Search must AND every word across complete metadata.");
+            Require(state.VisibleSongs() == expected, "Search must AND every word across complete metadata.");
         };
         search(L"angel dream", {0, 2});
         search(L"dream ANGEL", {0, 2});
@@ -243,12 +244,12 @@ namespace tests
         search(L"天使 音楽", {0});
         search(L"아티스트 practice", {0});
         search(L"été", {0});
-        Require(state.catalog_.songs.front().patterns.size() == 2,
+        Require(state.Catalog().songs.front().patterns.size() == 2,
                 "A matching pattern tag filters songs without removing their other patterns.");
         search(L"Fallback track", {4});
         search(L" \t\r\n", {0, 1, 2, 3, 4});
         search(L"", {0, 1, 2, 3, 4});
-        state.catalog_.songs.clear();
+        EditCatalog(state, [&](auto &catalog) { catalog.songs.clear(); });
         search(L"angel dream", {});
     }
 
@@ -331,19 +332,19 @@ namespace tests
         third.audioPath = "c/song.ogg";
         for (auto *song : {&first, &second, &third})
             song->patterns.resize(1);
-        state.catalog_.songs = {first, second};
+        EditCatalog(state, [&](auto &catalog) { catalog.songs = {first, second}; });
         state.RebuildVisibleSongs();
         state.SelectVisibleSong(1);
         std::vector<SongCatalogEntry> rescanned{third, second};
         state.MergeCatalogProgress(rescanned);
         const auto focusedAudio = [&state] {
-            return state.catalog_.songs[state.visibleSongIndices_[state.focusedSongPosition_]].audioPath;
+            return state.Catalog().songs[state.VisibleSongs()[state.FocusedPosition()]].audioPath;
         };
         Require(focusedAudio() == "b/song.ogg", "Rescanned entries keep the focused song while they arrive.");
         SongCatalogLoadResult finished;
         finished.songs = {third, second, first};
         state.FinishCatalog(std::move(finished));
-        Require(focusedAudio() == "b/song.ogg" && state.visibleSongIndices_.size() == 3,
+        Require(focusedAudio() == "b/song.ogg" && state.VisibleSongs().size() == 3,
                 "A finished rescan in another order keeps the focused song.");
     }
 
@@ -353,7 +354,7 @@ namespace tests
         state.RebuildVisibleSongs();
         state.MoveDifficultyFocus(1);
         state.MoveSongFocus(-1);
-        Require(state.visibleSongIndices_.empty(), "Empty catalogs must remain navigable without a selection.");
+        Require(state.VisibleSongs().empty(), "Empty catalogs must remain navigable without a selection.");
 
         SongCatalogEntry first, second;
         first.music.names = {"Zulu"};
@@ -362,28 +363,28 @@ namespace tests
         second.music.names = {"Alpha"};
         second.music.artists = {"Artist B"};
         second.patterns.resize(1);
-        state.catalog_.songs = {first, second};
+        EditCatalog(state, [&](auto &catalog) { catalog.songs = {first, second}; });
         state.RebuildVisibleSongs();
         state.MoveDifficultyFocus(1);
-        Require(state.focusedSongPosition_ == 0 && state.selectedPatternIndex_ == 1,
+        Require(state.FocusedPosition() == 0 && state.PatternIndex() == 1,
                 "Down first moves inside the expanded song.");
         state.MoveDifficultyFocus(1);
-        Require(state.focusedSongPosition_ == 1 && state.selectedPatternIndex_ == 0,
+        Require(state.FocusedPosition() == 1 && state.PatternIndex() == 0,
                 "Down at the final difficulty selects the next song's first difficulty.");
         state.MoveDifficultyFocus(-1);
-        Require(state.focusedSongPosition_ == 0 && state.selectedPatternIndex_ == 1,
+        Require(state.FocusedPosition() == 0 && state.PatternIndex() == 1,
                 "Up at the first difficulty selects the previous song's last difficulty.");
         state.MoveDifficultyFocus(-1);
-        state.sortMode_ = SongSelectionState::SortMode::Title;
+        state.SetSort(SongSelectionState::SortMode::Title);
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_ == std::vector<std::size_t>{1, 0} && state.focusedSongPosition_ == 1,
+        Require(state.VisibleSongs() == std::vector<std::size_t>{1, 0} && state.FocusedPosition() == 1,
                 "Sorting changes display order but keeps focus on the same catalog entry.");
-        state.searchText_ = L"artist b";
+        state.SetSearchText(L"artist b");
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_ == std::vector<std::size_t>{1} && state.selectedPatternIndex_ == 0,
+        Require(state.VisibleSongs() == std::vector<std::size_t>{1} && state.PatternIndex() == 0,
                 "Search is case-insensitive and resets difficulty safely.");
         state.MoveSongFocus(20);
-        Require(state.focusedSongPosition_ == 0, "Song focus clamps to the filtered list.");
+        Require(state.FocusedPosition() == 0, "Song focus clamps to the filtered list.");
 
         GameplayLaunchStore store;
         auto prepared = std::make_unique<PlaySession>();
@@ -423,6 +424,53 @@ namespace tests
                 "Typed presentation must preserve the large roll and Kat Buzz appearances.");
     }
     // The shown notation decides the name and artist order; search covers every notation.
+    // Every change that decides which songs are listed lists them again by itself.
+    void TestSongSelectionRelists()
+    {
+        SongSelectionState state;
+        SongCatalogEntry quick, slow;
+        quick.metadataPath = "quick/Music/quick.ymm";
+        quick.music.names = {"B quick"};
+        quick.patterns.resize(1);
+        quick.patterns[0].pattern.baseBpm = 200;
+        slow.metadataPath = "slow/Music/slow.ymm";
+        slow.music.names = {"A slow"};
+        slow.patterns.resize(2);
+        slow.patterns[0].pattern.baseBpm = 90;
+        slow.patterns[1].pattern.baseBpm = 95;
+        SongCatalogLoadResult catalog;
+        catalog.songs = {quick, slow};
+        state.FinishCatalog(std::move(catalog));
+        Require(state.VisibleSongs().size() == 2 && !state.CatalogLoading(), "A finished catalog is listed at once.");
+        state.SetSort(SongSelectionState::SortMode::Title);
+        Require(state.VisibleSongs() == std::vector<std::size_t>{1, 0}, "A new sort order is listed at once.");
+        state.SetSort(SongSelectionState::SortMode::BaseBpm);
+        const auto byBpm = state.VisibleSongs();
+        Require(byBpm == std::vector<std::size_t>{1, 0}, "The slower song comes first by BPM.");
+
+        state.SelectVisibleSong(0);
+        state.SelectPattern(1);
+        Require(state.FocusedSong() == &state.Catalog().songs[1] &&
+                    state.SelectedPattern() == &state.Catalog().songs[1].patterns[1],
+                "The focus names the song and chart of the catalog.");
+        state.SetSearchText(L"quick");
+        Require(state.VisibleSongs() == std::vector<std::size_t>{0}, "A search is listed at once.");
+        state.ClampSelection();
+        Require(state.FocusedSong() == &state.Catalog().songs[0] && state.SelectedPattern() != nullptr,
+                "The focus moves to a song that is still listed.");
+        state.SetSearchText(L"nothing has this name");
+        Require(state.VisibleSongs().empty() && state.FocusedSong() == nullptr, "An empty list focuses no song.");
+        Require(state.SelectedPattern() == nullptr, "An empty list selects no chart.");
+        state.SetSearchText({});
+        Require(state.VisibleSongs().size() == 2, "Clearing the search lists every song again.");
+        SongFilter filter;
+        filter.bpm.minimum = 150;
+        state.SetFilter(filter);
+        Require(state.VisibleSongs() == std::vector<std::size_t>{0}, "A filter is listed at once.");
+        state.SetFilter({});
+        Require(state.VisibleSongs() == byBpm, "Removing the filter lists the songs in the same order as before.");
+    }
+
     void TestSongSelectionNotation()
     {
         using namespace song_select;
@@ -469,20 +517,20 @@ namespace tests
                 "Tooltips list the romanized line before the notations.");
 
         SongSelectionState state;
-        state.catalog_.songs = {latin, kana};
-        state.sortMode_ = SongSelectionState::SortMode::Title;
+        EditCatalog(state, [&](auto &catalog) { catalog.songs = {latin, kana}; });
+        state.SetSort(SongSelectionState::SortMode::Title);
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_ == std::vector<std::size_t>{0, 1}, "First notation: the kana title sorts last.");
-        state.notation_ = Romanized;
+        Require(state.VisibleSongs() == std::vector<std::size_t>{0, 1}, "First notation: the kana title sorts last.");
+        state.SetNotation(Romanized);
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_ == std::vector<std::size_t>{1, 0}, "Romanized: the same song sorts by its romanized title.");
-        state.sortMode_ = SongSelectionState::SortMode::Artist;
+        Require(state.VisibleSongs() == std::vector<std::size_t>{1, 0}, "Romanized: the same song sorts by its romanized title.");
+        state.SetSort(SongSelectionState::SortMode::Artist);
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_ == std::vector<std::size_t>{0, 1}, "Artist order follows the romanized artist.");
-        state.notation_ = First;
-        state.searchText_ = L"aaa zed";
+        Require(state.VisibleSongs() == std::vector<std::size_t>{0, 1}, "Artist order follows the romanized artist.");
+        state.SetNotation(First);
+        state.SetSearchText(L"aaa zed");
         state.RebuildVisibleSongs();
-        Require(state.visibleSongIndices_ == std::vector<std::size_t>{1},
+        Require(state.VisibleSongs() == std::vector<std::size_t>{1},
                 "Romanized lines are searched even while the first notation is shown.");
     }
 } // namespace tests

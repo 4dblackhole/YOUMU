@@ -24,7 +24,7 @@ namespace
         [[nodiscard]] virtual Parsed<TimingDirective> Directive(const EditorTimingForm &form) const = 0;
         std::optional<EditError> Write(EditorWorkspace &workspace, std::optional<std::size_t> row) const
         {
-            const auto directive = Directive(workspace.timingForm);
+            const auto directive = Directive(workspace.TimingForm());
             if (const auto *refused = std::get_if<std::string>(&directive))
                 return EditError{*refused};
             return workspace.WriteTiming(std::get<TimingDirective>(directive), row);
@@ -34,7 +34,7 @@ namespace
     class BpmKind final : public PointKind
     {
       public:
-        std::string &Value(EditorTimingForm &form) const noexcept override { return form.bpm; }
+        std::string EditorTimingForm::*ValueField() const noexcept override { return &EditorTimingForm::bpm; }
         std::wstring_view ValueCaption(const TextCatalog &texts, const EditorTextSet &) const override
         {
             return texts.Get("Editor.bpm");
@@ -63,7 +63,7 @@ namespace
     class MeasureLengthKind final : public EditorTimingKindRules
     {
       public:
-        std::string &Value(EditorTimingForm &form) const noexcept override { return form.measureLength; }
+        std::string EditorTimingForm::*ValueField() const noexcept override { return &EditorTimingForm::measureLength; }
         std::wstring_view ValueCaption(const TextCatalog &, const EditorTextSet &text) const override
         {
             return text.measureLength;
@@ -84,7 +84,7 @@ namespace
             bool sameMeasure = false;
             if (replaced.type == TimingDirectiveType::MeasureLength)
             {
-                const auto at = ParsePosition(workspace.timingForm.measure, "0/1");
+                const auto at = ParsePosition(workspace.TimingForm().measure, "0/1");
                 if (const auto *refused = std::get_if<std::string>(&at))
                     return EditError{*refused};
                 sameMeasure = replaced.position.measure == std::get<MusicalPosition>(at).measure;
@@ -99,7 +99,7 @@ namespace
     class DelayKind final : public PointKind
     {
       public:
-        std::string &Value(EditorTimingForm &form) const noexcept override { return form.delay; }
+        std::string EditorTimingForm::*ValueField() const noexcept override { return &EditorTimingForm::delay; }
         std::wstring_view ValueCaption(const TextCatalog &texts, const EditorTextSet &) const override
         {
             return texts.Get("Editor.delayMilliseconds");

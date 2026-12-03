@@ -7,6 +7,83 @@
 
 using namespace song_select;
 
+const SongCatalogEntry *SongSelectionState::FocusedSong() const noexcept
+{
+    if (focusedSongPosition_ >= visibleSongIndices_.size())
+        return nullptr;
+    const auto index = visibleSongIndices_[focusedSongPosition_];
+    return index < catalog_.songs.size() ? &catalog_.songs[index] : nullptr;
+}
+
+const SongCatalogPattern *SongSelectionState::SelectedPattern() const noexcept
+{
+    const auto *const song = FocusedSong();
+    if (song == nullptr || selectedPatternIndex_ >= song->patterns.size())
+        return nullptr;
+    return &song->patterns[selectedPatternIndex_];
+}
+
+void SongSelectionState::SetSort(const SortMode sort)
+{
+    sortMode_ = sort;
+    RebuildVisibleSongs();
+}
+
+void SongSelectionState::SetNotation(const TextNotation notation)
+{
+    notation_ = notation;
+    RebuildVisibleSongs();
+}
+
+void SongSelectionState::SetSearchText(std::wstring text)
+{
+    searchText_ = std::move(text);
+    RebuildVisibleSongs();
+}
+
+void SongSelectionState::SetFilter(SongFilter filter)
+{
+    filter_ = std::move(filter);
+    RebuildVisibleSongs();
+}
+
+void SongSelectionState::SelectFavoriteFolder(const std::uint64_t folder)
+{
+    favoriteFolder_ = folder;
+    RebuildVisibleSongs();
+}
+
+void SongSelectionState::UseFavorites(SongFavorites favorites)
+{
+    favorites_ = std::move(favorites);
+}
+
+std::optional<std::string> SongSelectionState::LoadFavorites()
+{
+    return favorites_.Load();
+}
+
+std::optional<std::string> SongSelectionState::SaveFavorites(SongFavoritesValues values)
+{
+    auto problem = favorites_.Save(std::move(values));
+    if (!problem)
+        RebuildVisibleSongs();
+    return problem;
+}
+
+void SongSelectionState::ClearCatalog()
+{
+    catalog_ = {};
+    RebuildVisibleSongs();
+}
+
+void SongSelectionState::DropSongs() noexcept
+{
+    catalog_ = {};
+    visibleSongIndices_.clear();
+    focusedSongPosition_ = 0;
+}
+
 void SongSelectionState::RebuildVisibleSongs()
 {
     std::optional<std::size_t> previousCatalogIndex;
@@ -228,10 +305,11 @@ void SongSelectionState::ClearLaunchError() noexcept
 
 SongSelectionState::SelectionPaths SongSelectionState::CurrentSelectionPaths() const
 {
-    if (focusedSongPosition_ >= visibleSongIndices_.size()) return {};
-    const auto& song = catalog_.songs[visibleSongIndices_[focusedSongPosition_]];
-    return {song.metadataPath, selectedPatternIndex_ < song.patterns.size()
-        ? song.patterns[selectedPatternIndex_].patternPath : std::filesystem::path{}};
+    const auto *const song = FocusedSong();
+    if (song == nullptr)
+        return {};
+    const auto *const pattern = SelectedPattern();
+    return {song->metadataPath, pattern != nullptr ? pattern->patternPath : std::filesystem::path{}};
 }
 
 void SongSelectionState::RestoreSelection(const SelectionPaths& paths)

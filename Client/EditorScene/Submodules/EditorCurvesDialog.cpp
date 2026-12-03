@@ -51,7 +51,7 @@ void EditorView::OpenCurves()
     draft.table = state_.Document().Effects().interpolations;
     for (const auto &[name, expression] : draft.table)
         draft.origins.emplace(name, name);
-    draft.selected = CurveName(state_.effectForm.curve);
+    draft.selected = CurveName(state_.EffectForm().curve);
     // A curve without a name in the list (a point's Step) starts at Linear.
     if (draft.selected.empty())
         draft.selected = BuiltIns.front();
@@ -92,7 +92,7 @@ void EditorView::ApplyCurves()
     if (state_.ReportRefusal(state_.Replace(state_.Document().Pattern(), std::move(effects))))
         return;
     // The panel's form takes the chosen curve.
-    state_.effectForm.curve = CurveNamed(curves_->selected);
+    state_.EditEffectForm([this](auto &form) { form.curve = CurveNamed(curves_->selected); });
     CloseCurves();
 }
 

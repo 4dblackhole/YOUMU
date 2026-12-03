@@ -1,12 +1,15 @@
 #pragma once
 #include "PhantomCore.h"
+#include <optional>
 #include <string>
+#include <variant>
 
-enum class ResultAction
+// What the result asks its scene to do.
+struct ResultCommand final
 {
-    None,
-    Back,
-    Retry
+    struct Back {};
+    struct Retry {};
+    using Any = std::variant<Back, Retry>;
 };
 struct ResultViewContext
 {
@@ -25,7 +28,7 @@ class IResultView
     virtual void Initialize(const PhantomCore::EngineServices &services) = 0;
     virtual void SetVisible(bool visible) noexcept = 0;
     // deltaSeconds paces hover hints; input is empty while something covers the result.
-    virtual ResultAction Update(const PhantomCore::InputState &input, double deltaSeconds) = 0;
+    virtual std::optional<ResultCommand::Any> Update(const PhantomCore::InputState &input, double deltaSeconds) = 0;
     virtual void OnResize(std::uint32_t width, std::uint32_t height) = 0;
     virtual void Shutdown() noexcept = 0;
 };
