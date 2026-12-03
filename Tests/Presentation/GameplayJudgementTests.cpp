@@ -98,10 +98,10 @@ namespace
             sizes_[id] = {static_cast<float>(dimension(16)), static_cast<float>(dimension(20))};
             return ImageHandle{id};
         }
-        Size GetImageSize(const ImageHandle image) const noexcept override
+        std::optional<Size> GetImageSize(const ImageHandle image) const noexcept override
         {
             const auto found = sizes_.find(image.value);
-            return found != sizes_.end() ? found->second : Size{};
+            return found != sizes_.end() ? std::optional{found->second} : std::nullopt;
         }
         void SubmitScreen(const Visual2DCanvas &, const RenderContext &, Point,
                           std::uint32_t) override

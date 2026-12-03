@@ -93,15 +93,15 @@ void SongPreviewController::PollPendingTrack()
     if (!pendingPreviewSlot_)
         return;
     auto &pending = previewSlots_[*pendingPreviewSlot_];
-    std::string error;
-    const auto state = pending.clip->Poll(error);
-    if (state == AudioClipLoadState::Loading)
+    const auto status = pending.clip->Poll();
+    if (status == AudioClipStatus{AudioClipLoadState::Loading})
         return;
     const auto slotIndex = *pendingPreviewSlot_;
     pendingPreviewSlot_.reset();
     const bool current = pending.audioPath == trackPath_;
-    if (current && state == AudioClipLoadState::Ready)
+    if (current && status == AudioClipStatus{AudioClipLoadState::Ready})
     {
+        std::string error;
         if (const std::optional<std::uint64_t> duration = pending.clip->GetDurationMicroseconds(error))
             transport_.SetDuration(*duration);
         PlayPendingPreview(slotIndex);
@@ -159,16 +159,19 @@ bool SongPreviewController::UpdatePreparation(PreviewSlot &slot)
     AudioVoice *const voice = FindVoice(slot);
     if (voice == nullptr)
         return true;
-    std::string error;
-    const auto state = voice->PreparationState(error);
-    if (state == AudioPreparationState::Loading)
+    const auto status = voice->PreparationState();
+    const auto *const state = std::get_if<AudioPreparationState>(&status);
+    if (state != nullptr && *state == AudioPreparationState::Loading)
         return true;
     slot.awaitingPreparation = false;
-    if (state == AudioPreparationState::Failed)
+    if (state == nullptr)
         return false;
     const bool current = currentPreviewSlot_ && &previewSlots_[*currentPreviewSlot_] == &slot;
     if (current && transport_.IsPlaying())
+    {
+        std::string error;
         static_cast<void>(voice->SetPaused(false, error));
+    }
     return true;
 }
 

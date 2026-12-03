@@ -61,9 +61,9 @@ namespace
         {
             return ImageHandle{};
         }
-        Size GetImageSize(ImageHandle) const noexcept override
+        std::optional<Size> GetImageSize(ImageHandle) const noexcept override
         {
-            return {};
+            return std::nullopt;
         }
         void SubmitScreen(const Visual2DCanvas &, const RenderContext &, Point,
                           std::uint32_t) override
@@ -338,9 +338,8 @@ namespace
         {
             return playing_;
         }
-        AudioPreparationState PreparationState(std::string &error) override
+        AudioPreparationStatus PreparationState() override
         {
-            error.clear();
             return std::chrono::steady_clock::now() < state_->readyAt
                        ? AudioPreparationState::Loading : AudioPreparationState::Ready;
         }
@@ -416,14 +415,10 @@ namespace
             Check(state_->music, "Only BGM should be time-stretched for pitch preservation.");
             stretchRequests.push_back(rate); error.clear(); return true;
         }
-        AudioClipLoadState Poll(std::string &error) override
+        AudioClipStatus Poll() override
         {
             if (!state_->music && failSampleLoads)
-            {
-                error = "Injected hit sound load failure.";
-                return AudioClipLoadState::Failed;
-            }
-            error.clear();
+                return std::string("Injected hit sound load failure.");
             return std::chrono::steady_clock::now() < state_->readyAt ? AudioClipLoadState::Loading
                                                                       : AudioClipLoadState::Ready;
         }
@@ -596,7 +591,7 @@ namespace
             {
                 return inner_.LoadImageFile(path);
             }
-            bool PrepareImages(std::span<const std::filesystem::path> paths, std::string &error) override
+            ImagePreparationStatus PrepareImages(std::span<const std::filesystem::path> paths) override
             {
                 if (firstPreparation_)
                 {
@@ -605,15 +600,16 @@ namespace
                           "The loading BG must be prepared before the bulk gameplay images.");
                 }
                 lastPreparationCount_ = paths.size();
-                lastPreparationReady_ = inner_.PrepareImages(paths, error);
-                return lastPreparationReady_;
+                auto status = inner_.PrepareImages(paths);
+                lastPreparationReady_ = status != ImagePreparationStatus{ImagePreparation::Pending};
+                return status;
             }
             void PrintPreparationDiagnostic() const
             {
                 std::fprintf(stderr, "Image preparation: paths=%zu ready=%d\n",
                     lastPreparationCount_, lastPreparationReady_);
             }
-            Size GetImageSize(ImageHandle image) const noexcept override { return inner_.GetImageSize(image); }
+            std::optional<Size> GetImageSize(ImageHandle image) const noexcept override { return inner_.GetImageSize(image); }
             void SubmitScreen(const Visual2DCanvas &canvas, const RenderContext &ctx, Point origin, std::uint32_t z) override
             {
                 if (Find(canvas.Root(), "Loading.Song"))
@@ -828,17 +824,17 @@ namespace
             {
                 return inner_.LoadImageFile(path);
             }
-            bool PrepareImages(std::span<const std::filesystem::path> paths, std::string &error) override
+            ImagePreparationStatus PrepareImages(std::span<const std::filesystem::path> paths) override
             {
                 if (skin_ && !target_ && paths.front() != loadingBackground_)
                     target_ = paths.front();
                 std::vector<std::filesystem::path> asked(paths.begin(), paths.end());
                 std::ranges::replace(asked, target_.value_or(std::filesystem::path{}), broken_);
-                return inner_.PrepareImages(asked, error);
+                return inner_.PrepareImages(asked);
             }
-            Size GetImageSize(ImageHandle image) const noexcept override { return inner_.GetImageSize(image); }
+            std::optional<Size> GetImageSize(ImageHandle image) const noexcept override { return inner_.GetImageSize(image); }
             // The play screen's placeholder for a skin image that did not decode is a pixel image.
-            ImageHandle CreatePixelImage(std::uint32_t w, std::uint32_t h, std::span<const std::uint8_t> rgba8) override
+            std::variant<ImageHandle, std::string> CreatePixelImage(std::uint32_t w, std::uint32_t h, std::span<const std::uint8_t> rgba8) override
             { return inner_.CreatePixelImage(w, h, rgba8); }
             void ReleaseImage(ImageHandle image) noexcept override { inner_.ReleaseImage(image); }
             void ReleasePreparedImages(std::span<const std::filesystem::path> paths) override
@@ -1869,9 +1865,9 @@ namespace
                 Check(sampleSettings.back().pitch==(hitPitch?1.0F:1.5F),"Hit pitch can be selected independently.");
                 auto ready=optionRouter.PrepareMusicAt(RhythmTime{500'000});
                 const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds{2};
-                while(ready==AudioPreparationState::Loading&&std::chrono::steady_clock::now()<deadline)
+                while(ready==AudioResourceState::Loading&&std::chrono::steady_clock::now()<deadline)
                 {std::this_thread::sleep_for(std::chrono::milliseconds{1});ready=optionRouter.PrepareMusicAt(RhythmTime{500'000});}
-                Check(ready==AudioPreparationState::Ready&&musicStarts.back().pitch==(musicPitch?1.0F:1.5F),"BGM pitch follows its own setting.");
+                Check(ready==AudioResourceState::Ready&&musicStarts.back().pitch==(musicPitch?1.0F:1.5F),"BGM pitch follows its own setting.");
                 const auto clock=ctx.audio.CaptureClockSnapshot();RhythmTimer timer;
                 timer.Start(clock.performanceCounterTicks,clock.performanceCounterFrequency,RhythmTime{},1.5);
                 timer.AnchorDspClock(RhythmTime{},clock.dspClock,clock.sampleRate);
@@ -1896,7 +1892,7 @@ namespace
             const auto samplesBefore = sampleStarts;
             router.StopAllVoices();
             Check(playback_.PlaybackCount() == voicesBefore, "Pause must discard the old hit sound.");
-            using Preparation = AudioPreparationState;
+            using Preparation = AudioResourceState;
             auto ready = router.PrepareMusicAt(RhythmTime{500'000});
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{2};
             while (ready == Preparation::Loading && std::chrono::steady_clock::now() < deadline)
@@ -2115,12 +2111,12 @@ namespace
             std::filesystem::path("Client/Assets/Songs/Takahashi yoko - Angel Dream Handshaking/Music/angel dream hand shaking.mp3");
         Check(router.RegisterSound("Music.Track", path, AudioLoadMode::StreamAsyncAccurate, error), error.c_str());
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
-        while (router.PrepareResources() == AudioPreparationState::Loading && std::chrono::steady_clock::now() < deadline)
+        while (router.PrepareResources() == AudioResourceState::Loading && std::chrono::steady_clock::now() < deadline)
         {
             audio.Update();
             std::this_thread::sleep_for(std::chrono::milliseconds{1});
         }
-        Check(router.PrepareResources() == AudioPreparationState::Ready && router.LastError().empty(), "Actual FMOD music must load.");
+        Check(router.PrepareResources() == AudioResourceState::Ready && router.LastError().empty(), "Actual FMOD music must load.");
         auto clip = audio.LoadSound(path, AudioLoadMode::Stream, error);
         if (!clip)
             throw std::runtime_error(error);
@@ -2128,7 +2124,7 @@ namespace
         Check(sourceDuration.has_value(), error.c_str());
         const std::uint64_t duration = sourceDuration.value_or(0);
         const RhythmTime nearEnd{static_cast<RhythmTime::rep>(duration - 100'000)};
-        using Preparation = AudioPreparationState;
+        using Preparation = AudioResourceState;
         for (const auto position : {RhythmTime{1'000'000}, RhythmTime{500'000}, RhythmTime{5'000'000},
                                     RhythmTime{1'000'000}, RhythmTime{500'000}, RhythmTime{5'000'000},
                                     RhythmTime{}, nearEnd})
@@ -2168,7 +2164,7 @@ namespace
         std::shared_ptr<AudioClip> pending = audio.LoadSound(path, AudioLoadMode::StreamAsyncAccurate, error);
         Check(pending != nullptr, error.c_str());
         const auto cancelDeadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
-        while (pending->Poll(error) == AudioClipLoadState::Loading &&
+        while (pending->Poll() == AudioClipStatus{AudioClipLoadState::Loading} &&
                std::chrono::steady_clock::now() < cancelDeadline)
         {
             audio.Update();

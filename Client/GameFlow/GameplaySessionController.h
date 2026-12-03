@@ -51,7 +51,7 @@ class GameplaySessionController final
     void InitializeSession();
     bool PrepareSession();
     bool SessionReady() const noexcept { return sessionInitialized_; }
-    PhantomCore::AudioPreparationState PrepareAudioResources(PhantomCore::AudioSystem &audio);
+    AudioResourceState PrepareAudioResources(PhantomCore::AudioSystem &audio);
     // Sound files ready at the last PrepareAudioResources, for the loading bar.
     [[nodiscard]] FileProgress LoadedAudioFiles() const noexcept { return audio_.LoadedFiles(); }
     void Start(const PhantomCore::EngineServices &services, RhythmTime initialTime);
@@ -89,7 +89,7 @@ class GameplaySessionController final
     }
     bool CanContinue() const noexcept
     {
-        return state_ == PlayState::Pause && audio_.Resources() == PhantomCore::AudioPreparationState::Ready &&
+        return state_ == PlayState::Pause && audio_.Resources() == AudioResourceState::Ready &&
                !playbackRequested_;
     }
     void Shutdown() noexcept;
@@ -119,7 +119,7 @@ class GameplaySessionController final
     // The attempt's music or hit sounds failed to load: only Retry (reload) or Retire remain.
     bool PreparationFailed() const noexcept
     {
-        return state_ == PlayState::Pause && audio_.Resources() == PhantomCore::AudioPreparationState::Failed;
+        return state_ == PlayState::Pause && audio_.Resources() == AudioResourceState::Failed;
     }
     bool ShouldShowResult() const noexcept
     {

@@ -293,14 +293,14 @@ void EditorAudioTab::ShowSpectrumTile(AudioTile &tile, std::shared_ptr<const Spe
     const auto &source = *tile.levels;
     if (!spectrumImagesUnsupported_ && !spectrumImagesFull_)
     {
-        try
+        const auto made = visuals.CreatePixelImage(static_cast<std::uint32_t>(source.columns),
+                                                   static_cast<std::uint32_t>(source.bands), SpectrumPixels(source));
+        if (const auto *const image = std::get_if<ImageHandle>(&made))
         {
-            const auto pixels = SpectrumPixels(source);
-            tile.image = SpectrumImage(visuals, visuals.CreatePixelImage(static_cast<std::uint32_t>(source.columns),
-                                                                         static_cast<std::uint32_t>(source.bands), pixels));
+            tile.image = SpectrumImage(visuals, *image);
             spectrumImagesUnsupported_ = !tile.image;
         }
-        catch (const std::length_error &)
+        else
         {
             // Released slots come back after the frames in flight; the tile retries next frame.
             spectrumImagesFull_ = true;

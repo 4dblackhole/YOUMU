@@ -2,9 +2,19 @@
 #include "PhantomCore.h"
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 // Logical height of the play screen; chart BG offsets are in these units.
 inline constexpr float ChartBackgroundReferenceHeight = 720;
+
+// The size of an image that can be laid out; empty when the image is gone or has no area.
+[[nodiscard]] inline std::optional<PhantomCore::Size> DrawableImageSize(const PhantomCore::ScreenVisual2DManager &visuals,
+                                                                        const PhantomCore::ImageHandle image)
+{
+    const auto size = visuals.GetImageSize(image);
+    const bool drawable = size && size->width > 0 && size->height > 0;
+    return drawable ? size : std::nullopt;
+}
 
 // Centre-origin bounds that cover the viewport at the authored centre offset.
 inline PhantomCore::Rect ChartBackgroundBounds(PhantomCore::Size viewport, PhantomCore::Size image, PhantomCore::Point offset = {})

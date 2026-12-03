@@ -140,7 +140,7 @@
   "raw-pointer-member": 2
  },
  "Client/EditorScene/Submodules/Tabs/EditorAudioTab.cpp": {
-  "catch": 2
+  "catch": 1
  },
  "Client/GameFlow/ChartLoadJob.cpp": {
   "catch": 1,

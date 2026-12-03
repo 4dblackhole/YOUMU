@@ -34,7 +34,7 @@ void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size vie
 {
     chartBackgroundOffset_ = {static_cast<float>(offsetX), static_cast<float>(offsetY)};
     // Another view sharing the registry (the editor's song select) may have released this picture.
-    const bool released = previewHandle_ && visuals_.GetImageSize(previewHandle_).width <= 0;
+    const bool released = previewHandle_ && !DrawableImageSize(visuals_, previewHandle_);
     if (previewPath_ == path && !released)
     {
         LayoutBackground(viewport);
@@ -63,16 +63,14 @@ void SongBackgroundPreview::Update()
         return;
     if (rendering_ != nullptr)
     {
-        std::string error;
-        const std::span paths{&previewPath_, 1};
-        const bool ready = rendering_->PrepareImages(paths, error);
-        if (!error.empty())
+        const auto status = rendering_->PrepareImages(std::span{&previewPath_, 1});
+        if (std::holds_alternative<std::string>(status))
         {
             // Missing/corrupt artwork keeps the empty jacket until the selected path changes.
             pendingViewport_.reset();
             return;
         }
-        if (!ready)
+        if (std::get<ImagePreparation>(status) == ImagePreparation::Pending)
             return;
     }
     Show(*std::exchange(pendingViewport_, std::nullopt));
@@ -103,12 +101,12 @@ void SongBackgroundPreview::Show(const Size viewport)
         if (found == nullptr)
             return;
         const ImageHandle image = *found;
-        const auto size = visuals_.GetImageSize(image);
-        if (image.value == 0 || size.width <= 0 || size.height <= 0)
+        const auto size = DrawableImageSize(visuals_, image);
+        if (!size)
             return;
         previewHandle_ = image;
         Remember(previewPath_, image);
-        previewImageSize_ = size;
+        previewImageSize_ = *size;
         auto &sprite = RequireComponent<SpriteVisualComponent>(*previewImage_);
         sprite.SetImage(image);
         sprite.SetTint(PureWhite);

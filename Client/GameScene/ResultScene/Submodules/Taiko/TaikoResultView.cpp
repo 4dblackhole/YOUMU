@@ -68,11 +68,11 @@ void TaikoResultView::LoadAssets()
             const auto registered = visuals_.TryRegisterImage(context_.backgroundPath);
             const auto *const found = std::get_if<ImageHandle>(&registered);
             const ImageHandle image = found != nullptr ? *found : ImageHandle{};
-            const auto size = visuals_.GetImageSize(image);
-            if (image && size.width > 0 && size.height > 0)
+            const auto size = DrawableImageSize(visuals_, image);
+            if (size)
             {
                 chartBackground_ = image;
-                chartBackgroundSize_ = size;
+                chartBackgroundSize_ = *size;
             }
         }
         catch (const std::exception &)

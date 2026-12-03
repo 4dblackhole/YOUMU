@@ -31,20 +31,20 @@ class GameplayAudioSession final
     [[nodiscard]] bool Registered() const noexcept { return registered_; }
 
     // Unthrottled readiness check before the Scene starts.
-    [[nodiscard]] PhantomCore::AudioPreparationState PollResourcesNow();
+    [[nodiscard]] AudioResourceState PollResourcesNow();
     // Sound files ready at the last poll, for the loading bar.
     [[nodiscard]] FileProgress LoadedFiles() const noexcept { return router_.LoadedFiles(); }
     // Throttled per-frame readiness check. Ready and Failed are latched until
     // RestartResourcePolling.
-    [[nodiscard]] PhantomCore::AudioPreparationState PollResources(double totalSeconds);
-    [[nodiscard]] PhantomCore::AudioPreparationState Resources() const noexcept { return resources_; }
+    [[nodiscard]] AudioResourceState PollResources(double totalSeconds);
+    [[nodiscard]] AudioResourceState Resources() const noexcept { return resources_; }
     void RestartResourcePolling() noexcept;
     // The next throttled poll runs on the next frame.
     void ResetPollDeadline() noexcept { nextPoll_ = 0; }
 
     // Throttled music seek before a start. Ready also when there is no music
     // to prepare (debug playback or a session without a music track).
-    [[nodiscard]] PhantomCore::AudioPreparationState PrepareMusicAt(double totalSeconds, RhythmTime time,
+    [[nodiscard]] AudioResourceState PrepareMusicAt(double totalSeconds, RhythmTime time,
                                                                     bool skipMusic);
     // Starts the music at the timer's anchored deadline; true without music.
     [[nodiscard]] bool StartPreparedMusic(RhythmTime time, const RhythmTimer &timer);
@@ -78,7 +78,7 @@ class GameplayAudioSession final
     std::string error_;
     bool registered_{};
     bool musicRegistered_{};
-    PhantomCore::AudioPreparationState resources_{PhantomCore::AudioPreparationState::Loading};
+    AudioResourceState resources_{AudioResourceState::Loading};
     double nextPoll_{};
     std::size_t metronomeCursor_{};
     // Built once: a beat only sets the time, so scheduling one copies no sound name.
