@@ -242,10 +242,15 @@ class EditorWorkspace final : public IEditorContext
     }
     // The Timing and effect panels' drafts. They are the workspace's so that a field's commit, which runs after
     // the build that declared it, can write them (EditorAction.h); Add and Apply read them.
-    EditorTimingForm timingForm;
-    EditorEffectForm effectForm;
+    [[nodiscard]] const EditorTimingForm &TimingForm() const noexcept { return timingForm_; }
+    [[nodiscard]] const EditorEffectForm &EffectForm() const noexcept { return effectForm_; }
+    // edit(form) changes a draft; the caller asks for a rebuild when the panel shows it.
+    template <class Edit> void EditTimingForm(const Edit &edit) { edit(timingForm_); }
+    template <class Edit> void EditEffectForm(const Edit &edit) { edit(effectForm_); }
 
   private:
+    EditorTimingForm timingForm_;
+    EditorEffectForm effectForm_;
     double audioWindow_{8.0};
     std::size_t listOffset_{};
     template <class Event> struct ClipboardEvent

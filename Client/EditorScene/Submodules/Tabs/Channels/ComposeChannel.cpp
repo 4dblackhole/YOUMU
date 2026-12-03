@@ -159,7 +159,8 @@ void ComposeChannel::Segmented(Rect row, std::span<const std::wstring> options, 
                [choose, i](const EditorActionContext &context) { choose(context, i); }, i == selected);
 }
 
-void ComposeChannel::CursorPositionButton(Rect r, std::string &measure, std::string *fraction)
+void ComposeChannel::CursorPositionButton(Rect r, void (*write)(EditorWorkspace &, const std::string &,
+                                                                const std::string &))
 {
     Box(r, White);
     Box({r.x, r.y, r.width, 1}, theme::RuleStrong);
@@ -167,12 +168,9 @@ void ComposeChannel::CursorPositionButton(Rect r, std::string &measure, std::str
     Box({r.x, r.y, 1, r.height}, theme::RuleStrong);
     Box({r.x + r.width - 1, r.y, 1, r.height}, theme::RuleStrong);
     Icon({r.x + (r.width - 16) * .5F, r.y + (r.height - 16) * .5F, 16, 16}, L"clock", theme::Brand);
-    // The fields are drafts in the workspace forms, which outlive this frame's callbacks.
-    Control(r, [&measure, fraction](const EditorActionContext &context) {
+    Control(r, [write](const EditorActionContext &context) {
         const auto position = context.state.CursorGridPosition();
-        measure = std::to_string(position.measure + 1);
-        if (fraction)
-            *fraction = Fraction(position.fraction);
+        write(context.state, std::to_string(position.measure + 1), Fraction(position.fraction));
         context.state.RequestRebuild();
     });
 }

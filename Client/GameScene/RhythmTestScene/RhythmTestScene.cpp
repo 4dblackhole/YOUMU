@@ -317,7 +317,7 @@ void RhythmTestScene::ShowChartError(const UpdateContext &context, SceneManager 
     PresentLoadingScreen();
     PresentScreenError();
     if (context.input.WasKeyPressed(VK_ESCAPE) && !scenes.ChangeScene(LobbySceneId))
-        throw std::runtime_error("Failed to return to song select.");
+        throw std::runtime_error("Failed to return to song select."); // style-allow(throw): a Scene id that is not registered is a bug.
 }
 void RhythmTestScene::PresentLocalOffset(const double deltaSeconds)
 {
