@@ -12,10 +12,12 @@ namespace
 
 EditorFormId EditorModeForm::Label(const Rect rect, std::wstring text, const EditorFormText &look)
 {
-    ControlTextStyle style{{}, look.size, look.weight, look.color};
+    const auto &label = theme_.Editor().formLabel;
+    ControlTextStyle style{{}, look.size.value_or(label.size), look.weight.value_or(label.weight),
+                           look.color.value_or(label.color)};
     if (look.number)
     {
-        const auto face = theme_.Fonts().Number(look.weight);
+        const auto face = theme_.Fonts().Number(style.weight);
         style.fonts = {face.font, {}};
         style.weight = face.weight;
     }

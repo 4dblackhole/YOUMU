@@ -214,6 +214,9 @@ namespace
 
         form.SetEnabled(id, false);
         Check(!keyboard.Focus(canvas, form.Node(id)->Id(), &host), "A disabled field takes no focus.");
+        Check(parent.Children()[0]->GetComponent<SpriteVisualComponent>()->Style().normal.alpha ==
+                  theme.Editor().fieldDisabled.alpha,
+              "A disabled field's box shows it.");
         form.SetVisible(id, false);
         Check(!form.Node(id)->IsVisible() && !parent.Children()[1]->IsVisible(), "Hiding a field hides its caption.");
         form.Place(id, {20, 100, 100, 24});
@@ -702,6 +705,37 @@ namespace
         all = fields();
         Check(state.Document().Pattern().makers == std::vector<std::string>{"Alice"} && all.size() == 12,
               "✕ removes its row.");
+        // The empty row Add shows goes with its ✕ alone; text that changes nothing records nothing.
+        const auto revision = state.Document().Revision();
+        press(button(add));
+        Check(fields().size() == 13, "Add shows an empty row.");
+        press(button(L"✕"));
+        Check(fields().size() == 12 && state.Document().Revision() == revision,
+              "✕ on the empty row removes it without an edit.");
+        // 60.000 is the Base BPM already there: the text changed, the value did not.
+        commit(fields()[FirstMaker + 4], editor_nodes::NumberText(state.Document().Pattern().baseBpm) + L".000");
+        Check(state.Document().Revision() == revision, "A commit that leaves the values as they are records nothing.");
+        // A form made again (a new editor screen) is declared again: its fields show the document.
+        {
+            auto &again = frame.CreateChild("Editor.Metadata.Again");
+            again.SetBounds({-640, -360, 1280, 720});
+            EditorForm otherForm{theme, again};
+            EditorModeForm otherModeForm{otherForm, theme, editor.view};
+            mode.ShowMetadata(otherModeForm, state, texts);
+            Visual2DNode *name = nullptr;
+            int seen = 0;
+            for (const auto &child : again.Children())
+            {
+                if (child->Name() == "Field.Box" && seen++ == static_cast<int>(NameField))
+                    name = child->Children().back().get();
+            }
+            Check(name != nullptr && valueOf(name) == L"Song A", "A new form shows the document's values.");
+            otherForm.Reset();
+            show();
+                    Check(valueOf(fields()[NameField]) == L"Song A", "Going back to the first form shows its values again.");
+        }
+        // The first form was declared again: its fields are new nodes.
+        all = fields();
         Check(valueOf(all[NameField]) == L"Song A" && valueOf(all[FirstMaker + 4]) == bpm,
               "Removing a row keeps the other values.");
 

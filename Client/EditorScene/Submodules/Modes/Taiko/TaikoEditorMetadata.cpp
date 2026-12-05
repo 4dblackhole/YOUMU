@@ -4,6 +4,7 @@
 #include "Parsing/ChartParser.h"
 #include <algorithm>
 #include <format>
+#include <tuple>
 #include <sstream>
 using namespace editor_ui;
 
@@ -90,6 +91,14 @@ namespace
     constexpr float MakerStep = 38, MarkRoom = 38, AddWidth = 84, AddHeight = 28, CloseSize = 28;
     constexpr float ThumbnailWidth = 128, ThumbnailHeight = 72, ThumbnailRoom = 140;
     constexpr float SoundStep = 42, TableWidth = 140, TableHeight = 32, TableGap = 12;
+    // What only reads: headings, the file captions over their values, the hit sound rows' id and path, the thumbnail's
+    // "NO IMAGE" in its middle.
+    constexpr float HeadingSize = 16, HeadingHeight = 22, CaptionSize = 12, CaptionHeight = 18;
+    constexpr float ValueDrop = 26, ValueSize = 14, ValueHeight = 22;
+    constexpr float SoundTextDrop = 10, SoundIdWidth = 28, SoundPathLeft = 32, SoundIdSize = 15, SoundPathSize = 13;
+    constexpr float SoundTextHeight = 20, NoImageSize = 11, NoImageWidth = 80, NoImageHeight = 16, NoImageIndent = 10;
+    // The Chart by row's ★ and ✕ at its right end.
+    constexpr float StarInset = 28, StarDrop = 6, StarSize = 20, StarTextSize = 15, CloseInset = 32, CloseDrop = 2;
 
     [[nodiscard]] Columns ColumnsOf(const PhantomCore::Rect body) noexcept
     {
@@ -109,6 +118,20 @@ namespace
         return {x, y + FieldDrop, width, FieldHeight};
     }
 
+    // Whether the values the Metadata form edits are the same in both patterns.
+    [[nodiscard]] bool SameMetadata(const PatternDocument &left, const PatternDocument &right)
+    {
+        const bool names = std::tie(left.romanizedName, left.name, left.romanizedMaker, left.makers, left.tags) ==
+                           std::tie(right.romanizedName, right.name, right.romanizedMaker, right.makers, right.tags);
+        const bool levels = left.judgementLevel.Format() == right.judgementLevel.Format() &&
+                            left.hpLevel.Format() == right.hpLevel.Format();
+        const bool numbers = std::tie(left.baseBpm, left.patternOffsetMilliseconds, left.backgroundOffsetX,
+                                      left.backgroundOffsetY, left.backgroundFile) ==
+                             std::tie(right.baseBpm, right.patternOffsetMilliseconds, right.backgroundOffsetX,
+                                      right.backgroundOffsetY, right.backgroundFile);
+        return names && levels && numbers;
+    }
+
     // Commits typed text into the pattern; the document validates the whole pattern.
     [[nodiscard]] IEditorModeForm::Commit PatternCommit(IEditorContext &state, Apply apply)
     {
@@ -116,6 +139,9 @@ namespace
             auto p = state.Document().Pattern();
             if (auto rejected = apply(p, typed))
                 return rejected;
+            // Text that leaves the values as they are records nothing (no edit, no unsaved mark).
+            if (SameMetadata(p, state.Document().Pattern()))
+                return std::nullopt;
             if (auto refused = state.Replace(p, state.Document().Effects()))
                 return std::move(refused->message);
             state.RequestRebuild();
@@ -144,8 +170,8 @@ void TaikoEditorMode::DrawMetadata(IEditorModeDrawing &canvas, const IEditorCont
     const std::array<std::string_view, 3> headings{"Editor.metadataPattern", "Editor.metadataFiles",
                                                    "Editor.metadataHitSounds"};
     for (std::size_t column = 0; column < headings.size(); ++column)
-        canvas.Text({lefts[column], columns.top, widths[column], 22}, std::wstring(catalog.Get(headings[column])), 16,
-                    ui_colors::theme::Ink);
+        canvas.Text({lefts[column], columns.top, widths[column], HeadingHeight}, std::wstring(catalog.Get(headings[column])),
+                    HeadingSize, ui_colors::theme::Ink);
 
     // Files: the song's YMM and the effect file are shown only (the song folder and the first save decide them).
     const auto &text = Editor(catalog);
@@ -153,20 +179,24 @@ void TaikoEditorMode::DrawMetadata(IEditorModeDrawing &canvas, const IEditorCont
     const float x1 = lefts[1], w1 = widths[1];
     float y = columns.top + HeadingRoom;
     const auto ymm = canvas.Areas().musicMetadata.filename();
-    canvas.Text({x1, y, w1, 18}, std::wstring(text.ymmFile), 12, ui_colors::theme::Caption);
-    canvas.Text({x1, y + 26, w1, 22}, ymm.empty() ? std::wstring(L"—") : ymm.wstring(), 14, ui_colors::theme::InkSoft);
-    y += RowStep;
-    canvas.Text({x1, y, w1, 18}, std::wstring(catalog.Get("Editor.effectFile")), 12, ui_colors::theme::Caption);
-    canvas.Text({x1, y + 26, w1, 22}, p.effectFile.empty() ? std::wstring(L"—") : p.effectFile.wstring(), 14,
+    canvas.Text({x1, y, w1, CaptionHeight}, std::wstring(text.ymmFile), CaptionSize, ui_colors::theme::Caption);
+    canvas.Text({x1, y + ValueDrop, w1, ValueHeight}, ymm.empty() ? std::wstring(L"—") : ymm.wstring(), ValueSize,
                 ui_colors::theme::InkSoft);
+    y += RowStep;
+    canvas.Text({x1, y, w1, CaptionHeight}, std::wstring(catalog.Get("Editor.effectFile")), CaptionSize,
+                ui_colors::theme::Caption);
+    canvas.Text({x1, y + ValueDrop, w1, ValueHeight}, p.effectFile.empty() ? std::wstring(L"—") : p.effectFile.wstring(),
+                ValueSize, ui_colors::theme::InkSoft);
     y += RowStep;
     // BG: the whole image beside its path and x/y offset. It shows which image the chart uses, so the offset does not
     // move it; Preview and the play screen show where the offset puts it.
     const auto preview = canvas.Areas().background;
     const PhantomCore::Rect thumbnail{x1, y + FieldDrop, ThumbnailWidth, ThumbnailHeight};
-    canvas.Box(thumbnail, ui_colors::Rgb(0xDCE7F5));
+    canvas.Box(thumbnail, ui_colors::theme::ImageWell);
     if (preview.empty())
-        canvas.Text({thumbnail.x + 34, thumbnail.y + 28, 80, 16}, L"NO IMAGE", 11, ui_colors::theme::Caption);
+        canvas.Text({thumbnail.x + (thumbnail.width - NoImageWidth) * .5F + NoImageIndent, thumbnail.y + (thumbnail.height - NoImageHeight) * .5F,
+                     NoImageWidth, NoImageHeight},
+                    L"NO IMAGE", NoImageSize, ui_colors::theme::Caption);
     else
         canvas.ContainedImage(thumbnail, preview, {1, 1, 1, 1});
 
@@ -177,12 +207,13 @@ void TaikoEditorMode::DrawMetadata(IEditorModeDrawing &canvas, const IEditorCont
     for (const auto &[id, path] : state.Document().Effects().hitSounds)
     {
         const float rowY = soundsTop + SoundStep * static_cast<float>(row++);
-        canvas.Text({x2, rowY + 10, 28, 20}, Wide(id), 15, ui_colors::theme::Ink);
-        canvas.Text({x2 + 32, rowY + 10, w2 - 32, 20}, path.wstring(), 13, ui_colors::theme::InkSoft);
+        canvas.Text({x2, rowY + SoundTextDrop, SoundIdWidth, SoundTextHeight}, Wide(id), SoundIdSize, ui_colors::theme::Ink);
+        canvas.Text({x2 + SoundPathLeft, rowY + SoundTextDrop, w2 - SoundPathLeft, SoundTextHeight}, path.wstring(),
+                    SoundPathSize, ui_colors::theme::InkSoft);
         canvas.Box({x2, rowY + SoundStep - 1, w2, 1}, ui_colors::theme::Rule);
     }
     if (row == 0)
-        canvas.Text({x2, soundsTop + 10, w2, 20}, L"—", 15, ui_colors::theme::Caption);
+        canvas.Text({x2, soundsTop + SoundTextDrop, w2, SoundTextHeight}, L"—", SoundIdSize, ui_colors::theme::Caption);
 }
 
 void TaikoEditorMode::ShowMetadata(IEditorModeForm &form, IEditorContext &state, const TextCatalog &catalog)
@@ -191,7 +222,9 @@ void TaikoEditorMode::ShowMetadata(IEditorModeForm &form, IEditorContext &state,
     // Chart by: one row per creator, and an empty one while there is none or Add was pressed.
     const std::size_t makerRows = p.makers.size() + (p.makers.empty() || addingMaker_ ? 1 : 0);
     const MetadataShape shape{form.Areas().body, makerRows, state.Document().Effects().hitSounds.size(), catalog.Revision()};
-    if (!metadata_.has_value() || metadata_->shape != shape)
+    // A form made again (a new editor screen) holds none of the ids declared on the last one.
+    const bool held = metadata_.has_value() && form.Holds(metadata_->ids.name);
+    if (!held || metadata_->shape != shape)
     {
         form.Reset();
         metadata_ = DeclareMetadata(form, state, catalog, shape);
@@ -303,6 +336,11 @@ float TaikoEditorMode::DeclareMakers(IEditorModeForm &form, IEditorContext &stat
                                                 d.makers.resize(i + 1);
                                             d.makers[i] = typed;
                                             std::erase_if(d.makers, [](const std::string &maker) { return maker.empty(); });
+                                            if (d.makers == state.Document().Pattern().makers)
+                                            {
+                                                state.RequestRebuild();
+                                                return std::nullopt;
+                                            }
                                             if (auto refused = state.Replace(d, state.Document().Effects()))
                                                 return std::move(refused->message);
                                             state.RequestRebuild();
@@ -310,14 +348,21 @@ float TaikoEditorMode::DeclareMakers(IEditorModeForm &form, IEditorContext &stat
                                         }));
         if (i == 0)
         {
-            static_cast<void>(form.Label({column.x + column.width - 28, rowY + 6, 20, 20}, L"★",
-                                         {15, ui_colors::theme::Sun, 700, PhantomCore::TextAlignment::Leading}));
+            static_cast<void>(form.Label({column.x + column.width - StarInset, rowY + StarDrop, StarSize, StarSize}, L"★",
+                                         {StarTextSize, ui_colors::theme::Sun, std::nullopt, PhantomCore::TextAlignment::Leading}));
             continue;
         }
-        static_cast<void>(form.Button({column.x + column.width - 32, rowY + 2, CloseSize, CloseSize}, L"✕", [&state, i] {
+        static_cast<void>(form.Button({column.x + column.width - CloseInset, rowY + CloseDrop, CloseSize, CloseSize}, L"✕",
+                                      [this, &state, i] {
             auto d = state.Document().Pattern();
-            if (i < d.makers.size())
-                d.makers.erase(d.makers.begin() + static_cast<std::ptrdiff_t>(i));
+            // The empty row Add showed is only a row: it goes without touching the document.
+            if (i >= d.makers.size())
+            {
+                addingMaker_ = false;
+                state.RequestRebuild();
+                return;
+            }
+            d.makers.erase(d.makers.begin() + static_cast<std::ptrdiff_t>(i));
             if (state.ReportRefusal(state.Replace(d, state.Document().Effects())))
                 return;
             state.RequestRebuild();

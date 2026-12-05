@@ -582,6 +582,60 @@ namespace
         std::cout << "Editor dialog over the shell passed." << std::endl;
     }
 
+    // Curves over the Metadata tab: the scrim stands above the tab's form, so its fields and buttons take no press.
+    void TestDialogCoversMetadata(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
+                                  AudioSystem &audio, const TextCatalog &texts)
+    {
+        const auto frame = [&] { static_cast<void>(view.Update({0, 0, 1, input, audio, {}})); };
+        state.SelectTab(EditorTab::Metadata);
+        view.Build();
+        auto *metadata = FindNode(canvas.Root(), "Editor.Metadata");
+        if (metadata == nullptr)
+            throw std::runtime_error("The Metadata form is missing.");
+        Visual2DNode *field = nullptr;
+        Visual2DNode *add = nullptr;
+        std::size_t rows = 0;
+        const std::wstring addCaption(texts.Get("Editor.add"));
+        for (const auto &child : metadata->Children())
+        {
+            rows += child->Name() == "Field.Box" ? 1 : 0;
+            if (field == nullptr && child->Name() == "Field.Box")
+                field = child->Children().back().get();
+            const auto *label = child->Name() == "Button" ? child->GetComponent<TextVisualComponent>() : nullptr;
+            add = label != nullptr && label->Text() == addCaption ? child.get() : add;
+        }
+        if (field == nullptr || add == nullptr)
+            throw std::runtime_error("The Metadata form has its fields and Add.");
+        view.OpenCurves();
+        frame();
+        const auto logical = canvas.LogicalSize();
+        const auto pressAt = [&](const Visual2DNode &target) {
+            const auto bounds = target.BoundsInCanvas();
+            const int x = static_cast<int>((bounds.x + bounds.width * .5F + logical.width * .5F) * 1.5F);
+            const int y = static_cast<int>((logical.height * .5F - bounds.y - bounds.height * .5F) * 1.5F);
+            InputStateTestAccess::Click(input, x, y);
+            frame();
+            InputStateTestAccess::Release(input, x, y);
+            frame();
+            InputStateTestAccess::Reset(input);
+            frame();
+        };
+        pressAt(*field);
+        Check(!field->GetComponent<TextFieldComponent>()->HasKeyboardFocus(), "A Metadata field under Curves takes no focus.");
+        pressAt(*add);
+        std::size_t after = 0;
+        for (const auto &child : metadata->Children())
+            after += child->Name() == "Field.Box" ? 1 : 0;
+        Check(after == rows, "Add under Curves takes no press.");
+        InputStateTestAccess::Key(input, VK_ESCAPE);
+        frame();
+        InputStateTestAccess::Reset(input);
+        frame();
+        state.SelectTab(EditorTab::Audio);
+        view.Build();
+        std::cout << "Editor dialog over the Metadata form passed." << std::endl;
+    }
+
     // A selection drag that began on the lane goes on over the footer, and its release there ends it.
     void TestDragOverShell(EditorView &view, EditorWorkspace &state, InputState &input, AudioSystem &audio)
     {
@@ -1099,6 +1153,7 @@ int main(int argc, char** argv)
         TestDivisionEnd(*canvas, view, state, input, audio);
         TestDragOverShell(view, state, input, audio);
         TestDialogCoversShell(*canvas, view, state, input, audio);
+        TestDialogCoversMetadata(*canvas, view, state, input, audio, texts);
         Accept(state.SetPlaybackRate(1));
         // Channel heads: the caption beside the icon opens and closes the panel like the icon does.
         {

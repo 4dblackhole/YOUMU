@@ -15,6 +15,7 @@ class EditorModeForm final : public IEditorModeForm
     }
 
     [[nodiscard]] EditorModeAreas Areas() const override { return areas_.Areas(); }
+    [[nodiscard]] bool Holds(Id id) const override { return form_.Node(id) != nullptr; }
     Id Label(PhantomCore::Rect rect, std::wstring text, const EditorFormText &look) override;
     Id Field(PhantomCore::Rect rect, std::wstring caption, bool number, Commit commit) override;
     Id Button(PhantomCore::Rect rect, std::wstring text, Click click) override;

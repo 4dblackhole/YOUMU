@@ -185,8 +185,16 @@ void EditorForm::SetVisible(const Id id, const bool visible)
 
 void EditorForm::SetEnabled(const Id id, const bool enabled)
 {
-    if (const Item *item = Find(id))
-        item->node->SetEnabled(enabled);
+    const Item *item = Find(id);
+    if (item == nullptr)
+        return;
+    item->node->SetEnabled(enabled);
+    // A field that takes no typing shows it in its box.
+    if (item->frame != nullptr)
+    {
+        const auto &looks = theme_.Editor();
+        item->frame->GetComponent<SpriteVisualComponent>()->SetTint(enabled ? looks.fieldFill : looks.fieldDisabled);
+    }
 }
 
 void EditorForm::SetLook(const Id id, const ButtonStyle &look)

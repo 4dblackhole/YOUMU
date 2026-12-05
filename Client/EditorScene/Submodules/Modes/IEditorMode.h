@@ -150,8 +150,9 @@ class IEditorMode : public IEditorAudioSource
     {
     }
     // Metadata: the mode draws what only reads (headings, files, previews) into each build and lists its controls on
-    // a form the editor keeps. ShowMetadata runs when the document, the drafts, the layout or the language changed:
-    // it declares the form again when its rows changed (form.Reset) and otherwise sets the values.
+    // a form the editor keeps. ShowMetadata runs when the document, the layout or the language changed:
+    // it declares the form again when its rows changed or the form no longer holds its fields (form.Reset, form.Holds)
+    // and otherwise sets the values.
     virtual void DrawMetadata(IEditorModeDrawing &, const IEditorContext &, const TextCatalog &) = 0;
     virtual void ShowMetadata(IEditorModeForm &form, IEditorContext &state, const TextCatalog &catalog)
     {

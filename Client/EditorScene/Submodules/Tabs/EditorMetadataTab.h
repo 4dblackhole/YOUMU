@@ -6,8 +6,8 @@
 #include <optional>
 
 // Metadata: the mode draws what only reads into each build (IEditorMode::DrawMetadata) and lists its fields and
-// buttons on this tab's form (IEditorMode::ShowMetadata), which shows them again only when the document, the drafts,
-// the layout or the language changed. A new difficulty opens here and keeps the other tabs locked until it is created.
+// buttons on this tab's form (IEditorMode::ShowMetadata), which shows them again only when the document, the layout or
+// the language changed. A new difficulty opens here and keeps the other tabs locked until it is created.
 class EditorMetadataTab final : public EditorTabBase
 {
   public:
@@ -34,5 +34,5 @@ class EditorMetadataTab final : public EditorTabBase
     PhantomCore::Visual2DNode *node_{};
     std::optional<EditorForm> form_;
     std::optional<EditorModeForm> modeForm_;
-    EditorRevisionWatch watch_{EditorChange::Document, EditorChange::Forms, EditorChange::Layout};
+    EditorRevisionWatch watch_{EditorChange::Document, EditorChange::Layout};
 };
