@@ -44,6 +44,7 @@ void OptionsPercentSlider::Create(OptionsContext &context, const Binding binding
                               TopLeft({trackLeft, controlTop, width, height}, contentHeight), Percent,
                               static_cast<float>(binding_.read(context.Settings().Values())),
                               width - trackWidth - ValueGap, name);
+    themeRevision_ = context.Theme().Revision();
 }
 
 void OptionsPercentSlider::Refresh(const OptionsContext &context)
@@ -51,8 +52,16 @@ void OptionsPercentSlider::Refresh(const OptionsContext &context)
     if (slider_ == nullptr)
         return;
     SetCaption(context.Fonts(), *label_, std::wstring(context.Texts().Get(binding_.textKey)));
-    // A drag in progress shows its own value until the release saves it.
     auto &slider = ui_kit::SliderOf(*slider_);
+    // A new theme (a new skin's slider pictures) restyles the slider; its value place stays as it was made.
+    if (themeRevision_ != context.Theme().Revision())
+    {
+        themeRevision_ = context.Theme().Revision();
+        auto style = context.Theme().PercentSlider();
+        style.valueWidth = slider.Style().valueWidth;
+        slider.SetStyle(std::move(style));
+    }
+    // A drag in progress shows its own value until the release saves it.
     if (!slider.IsDragging())
         slider.SetValue(static_cast<float>(binding_.read(context.Settings().Values())));
 }

@@ -21,7 +21,7 @@ void EditorView::ShowAlert(AlertContent content, AlertPurpose purpose)
     // A drag or typing in progress ends; the editor behind the alert takes no input.
     if (auto rejected = fields_.EndEditing(ActionContext(), keyboard_))
         state_.SetStatus(*rejected);
-    sliderInput_.Reset(*canvas.Get());
+    pointer_.Reset(*canvas.Get());
     alertPurpose_ = purpose;
     alert_->Show(std::move(content));
     state_.RequestRebuild();
@@ -48,23 +48,14 @@ void EditorView::ConfirmLeave()
 bool EditorView::UpdateAlert(const InputState &input)
 {
     auto &target = *canvas.Get();
-    PointerInput pointer{};
-    const auto mapped =
-        MapScreenPointer({static_cast<float>(input.MousePositionX()), static_cast<float>(input.MousePositionY())},
-                         {static_cast<float>(width), static_cast<float>(height)}, target);
-    pointer.available = input.IsMouseInsideWindow() && mapped.has_value();
-    pointer.position = mapped.value_or(Point{});
-    pointer.leftButtonDown = input.IsMouseButtonDown(MouseButton::Left);
-    pointer.leftButtonPressed = input.WasMouseButtonPressed(MouseButton::Left);
-    pointer.leftButtonReleased = input.WasMouseButtonReleased(MouseButton::Left);
-    pointer.wheelDelta = SceneWheelDelta(input);
-    alertInput_.Process(target, pointer);
+    // The alert's detail scrolls with the wheel.
+    pointer_.Process(target, PointerOf(input, SceneWheelDelta(input)));
     static_cast<void>(target.TakeActions());
     const auto purpose = alertPurpose_;
     const auto chosen = alert_->Update(input);
     if (alert_->IsOpen())
         return false;
-    alertInput_.Reset(target);
+    pointer_.Reset(target);
     state_.RequestRebuild();
     if (!chosen || purpose != AlertPurpose::Leave)
         return false;

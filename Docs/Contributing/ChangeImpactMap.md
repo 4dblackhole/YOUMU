@@ -7,8 +7,8 @@
   Presentation 러너(`Tests/Presentation/Run<이름>.ps1`)다. `Test…`는 테스트 함수다.
 - 묶음 러너: RunMusicSelectViewTests = MusicSelectView + SongSearchInput + PlayOptionsPanel,
   RunGameplayJudgementTests = GameplayJudgement + LaneKeyBeam,
-  RunEditorPresentationTests = EditorAudioView + EditorMode + EditorMenu + EditorPlayback + EditorMetronome +
-  EditorAudioAnalysisIntegration.
+  RunEditorPresentationTests = EditorAudioView + EditorMode + EditorFoundation + EditorMenu + EditorPlayback +
+  EditorMetronome + EditorAudioAnalysisIntegration.
 - `--catalog-root`가 필요한 로직 테스트: TestSongCatalog, TestYmeEffects, TestAngelDreamAllNotesReplay, TestJudgementRegression.
 - RunGameplayTimingProbe는 측정 하네스다(`-AllRunners`에서 빠짐). 플레이 타이밍·오디오 지연을 바꾸면 전후를 비교한다.
 
@@ -42,7 +42,7 @@
 | 경고 대화상자 | UiAlert, 엔진 Modal·ScrollView·Text/TextWrap·Button(밑줄), UiTheme(Dialog·AlertButton·DangerButton), EditorAlerts.cpp | RunOptionsPanelTests, RunResultPresentationTests, RunMusicSelectViewTests, EditorAudioViewTests |
 | 드롭다운 | 엔진 Dropdown·PopupList, UiTheme·UiKit, 화면의 목록 열림 처리(MusicSelectView, LogoView) | 엔진 TestVisual2DDropdown, RunOptionsPanelTests, RunMusicSelectViewTests(TestSortListThroughScreen), RunTitlePlayerTests |
 | 평평한 모달·대화상자 틀 | 엔진 Modal·겹침 층, UiModal, UiNameDialog, UiTheme(Dialog), SongFavoritesPanel, OsuImportPanel, OptionsInput(키 설정 창), OptionsPanel(Dismissed), SongFilterPanel·RecordFilterPanel·PlayOptionsPanel(Enter/Esc) | 엔진 TestVisual2DModal, RunMusicSelectViewTests(TestFavoriteFolders), RunSkinTests, RunOptionsPanelTests(TestNameDialog, 키 대기 Dismissed) |
-| 버튼·스위치·탭·슬라이더 | 엔진 Button·Switch·TabGroup·Slider, UiTheme·UiKit, UiModal, PlayOptionsPanel, SongFilterPanel, RecordFilterPanel, OptionsPercentSlider | 엔진 TestVisual2DButtons, RunOptionsPanelTests(TestVolumes), RunMusicSelectViewTests |
+| 버튼·스위치·탭·슬라이더 | 엔진 Button·Switch·TabGroup·Slider·ControlFill(그림 조각), UiTheme(스킨 부품·Refresh·Revision)·UiKit, YOUMUGame(테마 새로 채움), UiModal, PlayOptionsPanel, SongFilterPanel, RecordFilterPanel, OptionsPercentSlider, 기본 스킨 `Common/Buttons`·`Editor/Timeline` | 엔진 TestVisual2DButtons(TestSlices), RunOptionsPanelTests(TestVolumes), RunMusicSelectViewTests, RunSkinTests(ThemeChecks) |
 | 글로벌 오프셋 칸 | 엔진 TextField(NumberScrub), OptionsAudio | 엔진 TestVisual2DButtons(숫자 끌기), RunOptionsPanelTests(TestExtraOptions) |
 | 컨트롤 스타일·만들기(입력칸, 스크롤바) | UiTheme, UiKit | RunMusicSelectViewTests, RunOptionsPanelTests, RunSkinTests, RunEditorPresentationTests |
 | 툴팁 | 엔진 Tooltip, UiTheme(Tooltip), UiKit(Hint), `[Tooltips]` 문구 | 엔진 TestVisual2DHints, RunOptionsPanelTests(TestTooltipHints), RunMusicSelectViewTests, RunResultPresentationTests |
@@ -85,6 +85,7 @@
 | 작업 | 소유 코드 | 회귀 |
 | --- | --- | --- |
 | 조립·모드/문서 교체 | EditorScene, EditorWorkspace, `Modes/`, `Chart/Editing/IEditorDocument` | EditorModeTests |
+| 바뀐 부분 번호·양식·그린 영역 | EditorRevisions, EditorForm, EditorFieldEdit, EditorTextFields, EditorStage | EditorFoundationTests, EditorModeTests, EditorAudioViewTests |
 | 화면 배치·Compose 채널·편집 패널 | EditorLayout, EditorView, EditorShellView.cpp, `Tabs/`, `Tabs/Channels/`, EditorCurvesDialog.cpp, `Modes/Taiko` | EditorModeTests, EditorAudioViewTests |
 | 메뉴·선택·붙여넣기·찾기/바꾸기·대화상자 | EditorMenuBar, EditorInput.cpp, EditorSelection.cpp, EditorClipboard.cpp, EditorFindReplace, EditorAlerts.cpp | EditorMenuTests, EditorModeTests, EditorAudioViewTests, ChartEditorTests |
 | 노트·타이밍·효과 편집·Undo/Redo·저장 | TaikoEditorNoteInspector, EditorForms, `Chart/Editing/ChartEditor`, `Chart/Utility/IntervalIndex` | ChartEditorTests, ChartReviewRegressionTests, EditorModeTests, PerformanceRegressionTests |

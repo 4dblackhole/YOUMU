@@ -24,7 +24,7 @@ void EditorWorkspace::SelectNotes(std::span<const std::size_t> ids)
         }
     selectedNotes_.swap(selected);
     noteSelectionRange_ = range;
-    RequestRebuild();
+    Changed(EditorChange::Selection);
 }
 
 void EditorWorkspace::SelectNoteRange(MusicalPosition begin, MusicalPosition end)
@@ -49,7 +49,7 @@ void EditorWorkspace::SelectNoteRange(MusicalPosition begin, MusicalPosition end
         }
     selectedNotes_.swap(ids);
     noteSelectionRange_ = {begin, end}; // Preserve blank margins for paste-with-blanks.
-    RequestRebuild();
+    Changed(EditorChange::Selection);
 }
 
 std::optional<EditError> EditorWorkspace::SelectListRow(std::size_t row, bool toggle, bool range)
@@ -78,7 +78,7 @@ std::optional<EditError> EditorWorkspace::SelectListRow(std::size_t row, bool to
             selected.insert(row);
         anchor = row;
     }
-    RequestRebuild();
+    Changed(EditorChange::Selection);
     return std::nullopt;
 }
 
@@ -106,6 +106,8 @@ void EditorWorkspace::ClearEditSelection()
     timingRows_ = {};
     effectRows_ = {};
     mode_->CancelInteraction();
+    Changed(EditorChange::Selection);
+    Changed(EditorChange::Mode);
 }
 
 void EditorWorkspace::Undo()

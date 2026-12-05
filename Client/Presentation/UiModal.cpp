@@ -224,6 +224,7 @@ UiModal::UiModal(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiT
     }
     // The primary action is the theme's cobalt parallelogram.
     primary_ = &ui_kit::Button(theme_.PrimaryButton(), *panel_, {}, L"", prefix + ".Apply");
+    themeRevision_ = theme_.Revision();
     const Visual2DNode *escape = cancel_ ? cancel_ : close_;
     modal_.SetKeyButtons(primary_->Id(), escape ? std::optional<NodeId>{escape->Id()} : std::nullopt);
 }
@@ -265,6 +266,13 @@ Visual2DNode &UiModal::Body() const
 
 void UiModal::Layout(const float bodyHeight)
 {
+    // A skin chosen since the modal was made gives the primary action its new shape.
+    if (themeRevision_ != theme_.Revision())
+    {
+        themeRevision_ = theme_.Revision();
+        if (auto *look = primary_->GetComponent<ButtonStyleComponent>())
+            look->SetStyle(theme_.PrimaryButton());
+    }
     bodyHeight_ = bodyHeight;
     const float statusSpace = statusVisible_ ? StatusGap + StatusHeight : 0.0F;
     const float height = BodyTop + bodyHeight + statusSpace + BodyBottomSpace;

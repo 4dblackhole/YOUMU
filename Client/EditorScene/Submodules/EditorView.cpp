@@ -45,7 +45,7 @@ void EditorView::Initialize(const EngineServices &services)
     // the sliders still take the pointer through it. Spectrum tiles sit above the surface.
     auto &surface = node->CreateChild("Editor.Surface");
     surface.SetZIndex(1);
-    visual = &surface.AddComponent<EditorVisual>();
+    stage_.Attach(surface.AddComponent<EditorVisual>());
     VisualStyle sliderStyle{};
     sliderStyle.normal.alpha = 0;
     sliderStyle.hovered.alpha = 0;
@@ -70,12 +70,11 @@ void EditorView::Initialize(const EngineServices &services)
 
 void EditorView::Shutdown() noexcept
 {
-    controls.clear();
+    stage_.Detach();
     if (canvas.Get())
     {
         keyboard_.Reset();
-        sliderInput_.Reset(*canvas.Get());
-        alertInput_.Reset(*canvas.Get());
+        pointer_.Reset(*canvas.Get());
     }
     alert_.reset();
     menuBar_.Shutdown();
@@ -90,7 +89,6 @@ void EditorView::Shutdown() noexcept
     divisionSliderNode_ = nullptr;
     timelineSliderNode_ = nullptr;
     divisionRect_.reset();
-    visual = nullptr;
 }
 
 Rect EditorView::ToNode(Rect r) const noexcept
@@ -132,7 +130,7 @@ void EditorView::ReloadSize()
     menuBar_.Resize(frame_.width);
     for (auto &tab : tabs_)
         tab->Resize();
-    sliderInput_.InvalidateHitTest();
+    pointer_.InvalidateHitTest();
     state_.RequestRebuild();
 }
 
@@ -144,7 +142,7 @@ void EditorView::DrawLetterbox()
     const float frameHalf = frame_.width * .5F, frameTop = layout::Height * .5F;
     const auto band = [this](Rect r) {
         if (r.width > .01F && r.height > .01F)
-            visual->AddRectangle(r, ui_colors::theme::Letterbox, 0);
+            stage_.Visual().AddRectangle(r, ui_colors::theme::Letterbox, 0);
     };
     band({-halfWidth, frameTop, halfWidth * 2, halfHeight - frameTop});
     band({-halfWidth, -halfHeight, halfWidth * 2, halfHeight - frameTop});
@@ -154,7 +152,7 @@ void EditorView::DrawLetterbox()
 
 void EditorView::Box(Rect r, Color color, float radius)
 {
-    visual->AddRectangle(ToNode(r), color, radius);
+    stage_.Visual().AddRectangle(ToNode(r), color, radius);
 }
 
 float EditorView::PixelScale() const noexcept
@@ -172,7 +170,7 @@ void EditorView::Image(Rect r, const std::filesystem::path &path, Color tint)
         throw std::runtime_error("Editor skin image could not be loaded.");
     packet.color = tint;
     packet.content = ImagePacket{image};
-    visual->AddPacket(std::move(packet));
+    stage_.Visual().AddPacket(std::move(packet));
 }
 
 void EditorView::ContainedImage(Rect r, const std::filesystem::path &image, Color tint)
@@ -194,7 +192,7 @@ void EditorView::Text(Rect r, std::wstring text, float size, Color color)
     p.bounds = ToNode(r);
     p.color = color;
     p.content = TextPacket{textContents_.Get(text, {size, TextAlignment::Leading, 600, false})};
-    visual->AddPacket(std::move(p));
+    stage_.Visual().AddPacket(std::move(p));
 }
 
 TextContentHandle EditorView::SharedText(std::wstring_view text, const EditorTextStyle &style)
@@ -210,7 +208,7 @@ void EditorView::Label(Rect r, std::wstring text, EditorTextStyle style)
     p.bounds = ToNode({r.x, r.y + (r.height - line) * .5F, r.width, line});
     p.color = style.color;
     p.content = TextPacket{SharedText(text, style)};
-    visual->AddPacket(std::move(p));
+    stage_.Visual().AddPacket(std::move(p));
 }
 
 void EditorView::Slanted(Rect r, float leftLean, float rightLean, Color color)
@@ -233,7 +231,7 @@ EditorTextSet EditorView::Texts() const noexcept
 
 void EditorView::Control(Rect r, EditorAction action)
 {
-    controls.push_back({r, std::move(action)});
+    stage_.Region(r, std::move(action));
 }
 
 void EditorView::Button(Rect r, std::wstring text, EditorAction action, bool selected)
@@ -345,11 +343,10 @@ EditorModeAreas EditorView::Areas() const noexcept
 
 void EditorView::BeginBuild()
 {
-    controls.clear();
     divisionRect_.reset();
     fieldRects_.clear();
     fields_.Begin();
-    visual->Clear();
+    stage_.Begin();
 }
 
 void EditorView::DrawShell()
@@ -363,7 +360,7 @@ void EditorView::EndBuild()
 {
     DrawLetterbox();
     fields_.End();
-    visual->Finish();
+    stage_.Finish();
     textContents_.EndBuild();
     textRevision_ = texts_.Revision();
     state_.FinishBuild();
@@ -422,9 +419,9 @@ void EditorView::Build()
         for (auto &tab : tabs_)
             tab->BuildFailed();
         BeginBuild();
-        sliderInput_.Reset(*canvas.Get());
+        ReleaseControls();
         divisionSliderNode_->SetVisible(false);
-        sliderInput_.InvalidateHitTest();
+        pointer_.InvalidateHitTest();
         Box({0, 0, frame_.width, layout::Height}, ui_colors::theme::Surface);
         Label({24, layout::BodyTop + 16, frame_.width - 48, 24}, Wide(state_.Status()),
               {14, ui_colors::theme::Danger, TextAlignment::Leading, 700});

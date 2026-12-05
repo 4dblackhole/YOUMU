@@ -2,6 +2,7 @@
 #include "EditorFindReplace.h"
 #include "EditorLayout.h"
 #include "EditorMenuBar.h"
+#include "EditorStage.h"
 #include "EditorSupport.h"
 #include "EditorTextCache.h"
 #include "EditorTextFields.h"
@@ -201,9 +202,10 @@ class EditorView final : public IEditorModeCanvas
     PhantomCore::Visual2DNode *node{};
     PhantomCore::Visual2DNode *divisionSliderNode_{};
     PhantomCore::Visual2DNode *timelineSliderNode_{};
-    PhantomCore::Visual2DInputRouter sliderInput_;
+    // The one pointer router of the editor's Canvas: its sliders, fields and the alert (an open alert's scrim takes
+    // the pointer from everything under it).
+    PhantomCore::Visual2DInputRouter pointer_;
     std::optional<UiAlert> alert_; // On `canvas`, from the constructor until Shutdown.
-    PhantomCore::Visual2DInputRouter alertInput_;
     AlertPurpose alertPurpose_{};
     EditorMenuBar menuBar_;
     EditorTextFields fields_;
@@ -219,7 +221,8 @@ class EditorView final : public IEditorModeCanvas
     std::string fieldKey_;
     // Rectangles of this build's fields: a click elsewhere ends typing.
     std::vector<PhantomCore::Rect> fieldRects_;
-    EditorVisual *visual{};
+    // The drawn surface and its press areas, on `canvas` (Shutdown detaches it before the Canvas goes).
+    EditorStage stage_;
     editor_layout::Frame frame_{};
     PhantomCore::Rect timelineRect_{};
     std::optional<PhantomCore::Rect> divisionRect_;
@@ -262,6 +265,10 @@ class EditorView final : public IEditorModeCanvas
     std::optional<PointerPress> lastPress_;
     [[nodiscard]] bool IsDoubleClick(const PhantomCore::InputState &, PhantomCore::Point);
     bool toggleSelection_{}, rangeSelection_{}, shiftDown_{};
-    std::vector<::Control> controls;
+    // The pointer of this Update in the Canvas, as the router takes it; wheel only while the alert is open.
+    [[nodiscard]] PhantomCore::PointerInput PointerOf(const PhantomCore::InputState &input, float wheel) const;
+    // Ends a press on the editor's own controls (a slider hidden, a failed build, an open menu). An open alert keeps
+    // its press and hover: the router is the alert's too.
+    void ReleaseControls();
     std::uint32_t width{1280}, height{720};
 };

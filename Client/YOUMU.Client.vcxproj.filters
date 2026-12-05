@@ -123,6 +123,13 @@
     <ClInclude Include="EditorScene\Submodules\EditorTextCache.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
     <ClCompile Include="EditorScene\Submodules\EditorTextFields.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
     <ClInclude Include="EditorScene\Submodules\EditorTextFields.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
+    <ClCompile Include="EditorScene\Submodules\EditorFieldEdit.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
+    <ClInclude Include="EditorScene\Submodules\EditorFieldEdit.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
+    <ClCompile Include="EditorScene\Submodules\EditorForm.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
+    <ClInclude Include="EditorScene\Submodules\EditorForm.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
+    <ClInclude Include="EditorScene\Submodules\EditorRevisions.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
+    <ClCompile Include="EditorScene\Submodules\EditorStage.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
+    <ClInclude Include="EditorScene\Submodules\EditorStage.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
     <ClInclude Include="EditorScene\Submodules\EditorSupport.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
     <ClCompile Include="EditorScene\Submodules\EditorTextDialog.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\EditorView.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>

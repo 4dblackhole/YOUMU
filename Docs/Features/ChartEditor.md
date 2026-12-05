@@ -134,7 +134,8 @@ Metadata 탭:
 - 입력칸은 엔진 입력칸이다(`UiTheme`·`UiKit`, IME·선택·복사는 엔진 입력칸 계약, Unicode). 에디터의 입력칸 노드는 모두
   `Editor.Fields` 노드 하나 아래에 있고, 필드 키(이름·위치)마다 노드를 다시 쓰며 그 빌드에 선언되지 않은 칸은 숨긴다.
   누르면 키보드 포커스를 받는다(에디터의 키보드 라우터). Enter나 다른 곳을 누르면 확정, Esc는 문서 값으로 되돌린다.
-  확정이 거부되면(형식·범위) 상태 문구에 이유를 두고 입력한 글을 남긴다.
+  입력 중인 칸이 숨거나(빌드가 선언하지 않음) 없어져도 칸을 떠난 것이라 다음 Update에 확정한다.
+  확정이 거부되면(형식·범위) 상태 문구에 이유를 두고 입력한 글을 남긴다. 입력한 값의 해석 실패는 예외가 아니라 값으로 알린다.
 - 입력칸에 포커스가 있으면 에디터 단축키(Space·Delete·도구 키·Z/X·←/→)는 동작하지 않는다.
 - 여러 줄인 히트사운드 표만 Windows 글 편집 창을 쓴다.
 - 확인과 실패는 공용 경고 대화상자([경고·오류](../Design/UI.md#경고오류))다. 저장 안 한 변경이 있을 때 Back·Esc는
@@ -281,6 +282,7 @@ Beat 눈금:
 ```text
 EditorScene                     조립 흐름만
   EditorWorkspace               문서·모드·worker 연결·재생 객체를 단독 소유, 공통 편집 상태
+    EditorRevisions             바뀐 부분(EditorChange)마다 번호. 변경 함수가 자기 부분만 올림
     IEditorMode                 도구/배치/그리기/좌표/히트사운드 정책
       Modes/Taiko/TaikoEditorMode
         TaikoComposeView        Compose 보기마다 그리기·좌표→위치(Realtime/Score/Preview)
@@ -289,7 +291,8 @@ EditorScene                     조립 흐름만
     EditorAnalysisController    IEditorAudioSource의 파일/marker 비동기 분석, marker 캐시
     EditorPlayback              에디터 전용 Voice/Clip, DSP 기준 재생/seek/정지
     EditorMetronome             박자 눈금과 클릭 cue 캐시
-  EditorView                    즉시 모드 화면 구성, 입력 사각형, 탭 배열
+  EditorView                    즉시 모드 화면 구성, 탭 배열, 포인터 라우터 하나(경고 열림 때 휠 포함)
+    EditorStage                 한 빌드의 그림(EditorVisual)과 누름 영역. 나중에 더한 영역이 위
     EditorShellView             탭 줄과 아래 띠
     EditorCurvesDialog / EditorFindDialog
     IEditorTab                  탭 본문의 그리기·입력 계약(Submodules/Tabs)
@@ -299,11 +302,15 @@ EditorScene                     조립 흐름만
       EditorAudioTab            파형·스펙트럼(EditorAudioSelection·EditorAudioControls)
       EditorMetadataTab         모드의 Metadata 그리기
     EditorMenuBar               Canvas 메뉴와 입력 점유. 의도만 반환, 문서·모드·Scene을 모름
-    EditorTextFields            키별 엔진 입력칸 노드와 확정/취소
+    EditorTextFields            키별 엔진 입력칸 노드(빌드마다 선언)
+    EditorForm                  엔진 컨트롤 묶음(글·칸·버튼·스위치·선택)과 명령. 다시 쓰는 패널이 씀
+    EditorFieldEdit             두 입력칸 소유자가 함께 쓰는 칸 규칙(확정·거부·Esc·포커스 중 문서 값 대기·숨김도 떠남)
     IEditorModeCanvas           모드에 주는 Box/Text/Image/Button 그리기 계약
   EditorInput                   공통 입력 연결, 남은 키·휠·포인터를 현재 탭에 전달
 ```
 
+- 변경 함수는 자기 부분의 번호(`EditorChange`)만 올리고 다시 그리기를 요청한다. 모드의 `RequestRebuild`는 모든 부분을 올린다.
+  화면은 아직 요청이 있으면 전체를 한 번에 다시 만든다. 초안 편집(`EditTimingForm`·`EditEffectForm`)은 `Forms`만 올린다.
 - 새 탭은 `IEditorTab`을 구현하고 `EditorTab`과 View의 탭 배열에 한 칸을 더한다(`EditorTabBase`·`EditorTabDrawing`).
 - 모드는 `IEditorContext`로 읽기 전용 문서·악보 설정을 받고 Replace/AddNote/DeleteNote/Seek 같은 명령만 넘긴다.
   다른 모드·진입 요청·분석 worker·공통 탭 내부를 참조하지 않고 Scene 전환을 부르지 않는다.

@@ -65,9 +65,10 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     // Declared before everything that borrows it (the performance band, the volume overlay); the Scenes and views
     // that borrow it are destroyed in Shutdown, before any member.
     const UiFonts fonts_;
-    // The control styles made once from the colours and fonts_ (which it borrows, so it is declared after them),
-    // lent like the fonts to the Scenes whose screens make controls.
-    const UiTheme theme_;
+    // The control styles made from the colours and fonts_ (which it borrows, so it is declared after them), lent like
+    // the fonts to the Scenes whose screens make controls. Refreshed from skins_ once the screen visuals exist and
+    // whenever the skin changes (themeSkinRevision_ is the skin revision it was last filled from).
+    UiTheme theme_;
     // One per process, owned here instead of a singleton: chart, song list and editor document loads. Declared
     // before everything that borrows it (song libraries, the stress driver); the Scenes that borrow it are
     // destroyed in Shutdown, before any member.
@@ -103,6 +104,7 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     VolumeOverlay volumeOverlay_;
     PhantomCore::IWindowControl *windowControl_{};         // Engine-owned; null in offscreen runs.
     std::uint64_t lastPerformanceMeasurementIndex_{};
+    std::uint64_t themeSkinRevision_{};
     GameDiagnostics *const diagnostics_{}; // Owned by wWinMain; null when nothing is recorded.
     const DiagnosticsLaunchOptions launch_;
     // Only a --stress=... run has one (hidden test route).
