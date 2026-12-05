@@ -68,7 +68,9 @@ void EditorWorkspace::DocumentChanged()
         audioSourceRevision_ = Document().AudioSourceRevision();
         analysis_.Invalidate();
     }
-    RequestRebuild();
+    Changed(EditorChange::Document);
+    // Rows of the edited lists are no longer selected.
+    Changed(EditorChange::Selection);
 }
 void EditorWorkspace::UpdatePlayback()
 {
@@ -98,7 +100,7 @@ void EditorWorkspace::UpdatePlayback()
             16'667.0 * playback_.Rate())
     {
         lastPlaybackPresentation_ = time;
-        RequestRebuild();
+        Changed(EditorChange::Time);
     }
     if (!playback_.Error().empty() && status_ != playback_.Error())
         SetStatus(playback_.Error());
@@ -128,7 +130,7 @@ std::optional<EditError> EditorWorkspace::TogglePlayback()
     timeMs_ = playback_.Position().count() / 1000.0;
     nextZToZero_ = false;
     nextXToMusicEnd_ = false;
-    RequestRebuild();
+    Changed(EditorChange::Transport);
     return std::nullopt;
 }
 std::optional<EditError> EditorWorkspace::SetPlaybackRate(double rate)
@@ -136,7 +138,7 @@ std::optional<EditError> EditorWorkspace::SetPlaybackRate(double rate)
     if (auto failed = playback_.SetRate(rate))
         return EditError{std::move(*failed)};
     timeMs_ = playback_.Position().count() / 1000.0;
-    RequestRebuild();
+    Changed(EditorChange::Transport);
     return std::nullopt;
 }
 std::optional<EditError> EditorWorkspace::SeekFirstNote()
@@ -172,7 +174,7 @@ std::optional<EditError> EditorWorkspace::SetRealtimeZoom(const double factor)
         factor > EditorScoreState::MaximumRealtimeZoom)
         return EditError{"Realtime zoom must be within 0.25..4."};
     score_.realtimeZoom = factor;
-    RequestRebuild();
+    Changed(EditorChange::Score);
     return std::nullopt;
 }
 bool EditorWorkspace::HasSystemBreakAtCursor() const
@@ -249,7 +251,7 @@ std::optional<EditError> EditorWorkspace::Seek(double milliseconds)
     timeMs_ = milliseconds;
     nextZToZero_ = false;
     nextXToMusicEnd_ = false;
-    RequestRebuild();
+    Changed(EditorChange::Time);
     return std::nullopt;
 }
 std::optional<EditError> EditorWorkspace::SetFirstMeasure(std::int64_t measure)
@@ -257,7 +259,7 @@ std::optional<EditError> EditorWorkspace::SetFirstMeasure(std::int64_t measure)
     if (measure < 0 || measure >= MaximumMeasureCount)
         return EditError{"First measure must be in 0..99,999."};
     score_.firstMeasure = measure;
-    RequestRebuild();
+    Changed(EditorChange::Score);
     return std::nullopt;
 }
 std::optional<EditError> EditorWorkspace::SetDivision(std::int64_t division)
@@ -265,19 +267,19 @@ std::optional<EditError> EditorWorkspace::SetDivision(std::int64_t division)
     if (auto refused = EditorScoreState::CheckDivision(division))
         return EditError{std::move(*refused)};
     score_.division = static_cast<int>(division);
-    RequestRebuild();
+    Changed(EditorChange::Score);
     return std::nullopt;
 }
 void EditorWorkspace::SetRealtime(bool realtime)
 {
     score_.Show(realtime ? ComposeView::Realtime : ComposeView::Score);
-    RequestRebuild();
+    Changed(EditorChange::Layout);
 }
 void EditorWorkspace::SetPreview()
 {
     score_.Show(ComposeView::Preview);
     mode_->CancelInteraction();
-    RequestRebuild();
+    Changed(EditorChange::Layout);
 }
 void EditorWorkspace::SelectTab(EditorTab value)
 {
@@ -286,7 +288,7 @@ void EditorWorkspace::SelectTab(EditorTab value)
     tab_ = value;
     listOffset_ = 0;
     mode_->CloseToolMenu();
-    RequestRebuild();
+    Changed(EditorChange::Layout);
 }
 void EditorWorkspace::OpenPanel(EditorPanel panel)
 {
@@ -295,13 +297,13 @@ void EditorWorkspace::OpenPanel(EditorPanel panel)
     panel_ = panel;
     tab_ = EditorTab::Compose;
     mode_->CloseToolMenu();
-    RequestRebuild();
+    Changed(EditorChange::Layout);
 }
 void EditorWorkspace::ClosePanel()
 {
     panel_.reset();
     listOffset_ = 0;
-    RequestRebuild();
+    Changed(EditorChange::Layout);
 }
 void EditorWorkspace::SelectTimingPosition(MusicalPosition p)
 {
@@ -438,7 +440,7 @@ std::pair<double, double> EditorWorkspace::TimelineRangeMilliseconds() const
 void EditorWorkspace::SelectTool(int value)
 {
     mode_->SelectTool(value);
-    RequestRebuild();
+    Changed(EditorChange::Mode);
 }
 std::optional<EditorWorkspace::SaveRefusal> EditorWorkspace::Save()
 {
@@ -476,7 +478,9 @@ std::optional<EditorWorkspace::SaveRefusal> EditorWorkspace::Save()
     request_.effectPath = effectPath.empty() ? std::nullopt : std::optional{effectPath};
     SetStatus({});
     savedPath_ = Document().SourcePath();
-    RequestRebuild();
+    // The saved path (status) and the saved document (no longer changed) show.
+    Changed(EditorChange::Status);
+    Changed(EditorChange::Document);
     return std::nullopt;
 }
 std::optional<EditError> EditorWorkspace::PlaceNote(MusicalPosition position)

@@ -1,0 +1,47 @@
+#pragma once
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
+// What part of the editor's state changed. Each part of the screen remembers the numbers it showed and redraws only
+// when one of them moved (EditorRevisions); the workspace raises them and knows nothing of the screen.
+enum class EditorChange : std::uint8_t
+{
+    Document,  // The chart was edited or replaced.
+    Time,      // The cursor or the playback position.
+    Selection, // Notes, list rows or the audio range.
+    Layout,    // The tab, the open panel, the Compose view.
+    Forms,     // The Timing and effect drafts.
+    Score,     // The division, the spacing, the first measure.
+    Transport, // Playing, its rate, the metronome, the audio window.
+    Status,    // The status line and the saved path.
+    Mode,      // The mode's own state (tool, placement, variant).
+    Count,
+};
+
+// One number per EditorChange, raised by the workspace. A value type the workspace owns.
+class EditorRevisions final
+{
+  public:
+    void Raise(const EditorChange change) noexcept
+    {
+        ++values_[Index(change)];
+    }
+    // Every part: the old full rebuild's request, kept while the screen still rebuilds as one.
+    void RaiseAll() noexcept
+    {
+        for (auto &value : values_)
+            ++value;
+    }
+    [[nodiscard]] std::uint64_t Of(const EditorChange change) const noexcept
+    {
+        return values_[Index(change)];
+    }
+
+  private:
+    [[nodiscard]] static constexpr std::size_t Index(const EditorChange change) noexcept
+    {
+        return static_cast<std::size_t>(change);
+    }
+    std::array<std::uint64_t, static_cast<std::size_t>(EditorChange::Count)> values_{};
+};

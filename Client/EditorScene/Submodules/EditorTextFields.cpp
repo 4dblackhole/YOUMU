@@ -40,14 +40,8 @@ void EditorTextFields::Declare(std::string_view key, const Rect bounds, const st
     field.node->SetBounds(bounds);
     field.node->SetVisible(true);
     auto &input = Input(field);
-    // The document's value replaces the field's text unless the user is typing in it.
-    if (field.shown != text && !input.HasKeyboardFocus())
-    {
-        input.SetText(text);
-        field.typed = text;
-        field.edited = false;
-    }
-    field.shown = text;
+    if (const auto shown = field.edit.Show(text, input.HasKeyboardFocus()))
+        input.SetText(*shown);
 }
 
 // A hidden field loses the keyboard focus in the next routing (the router drops a hidden node's focus).
@@ -57,28 +51,8 @@ void EditorTextFields::End()
         if (!field.declared)
         {
             field.node->SetVisible(false);
-            field.focused = false;
+            static_cast<void>(field.edit.FocusLeft(false));
         }
-}
-
-std::optional<std::string> EditorTextFields::CommitField(Field &field, const EditorActionContext &context)
-{
-    if (!field.edited || field.typed == field.shown)
-        return std::nullopt;
-    field.edited = false;
-    // Keep rejected text in the field so it can be corrected.
-    try
-    {
-        auto rejected = field.commit(context, editor_ui::Utf8(field.typed));
-        field.edited = rejected.has_value();
-        return rejected;
-    }
-    catch (const std::exception &error)
-    {
-        // A real failure behind the commit (exhausted note IDs, a form a commit cannot parse) still throws.
-        field.edited = true;
-        return error.what();
-    }
 }
 
 std::optional<std::string> EditorTextFields::Update(const EditorActionContext &context)
@@ -89,18 +63,10 @@ std::optional<std::string> EditorTextFields::Update(const EditorActionContext &c
         if (!field.declared)
             continue;
         const auto &input = Input(field);
-        if (input.Text() != field.typed)
-        {
-            field.typed = input.Text();
-            field.edited = true;
-            if (field.typing)
-                field.typing(context, editor_ui::Utf8(field.typed));
-        }
-        const bool focused = input.HasKeyboardFocus();
-        const bool left = field.focused && !focused;
-        field.focused = focused;
-        if (left)
-            if (auto failed = CommitField(field, context))
+        if (field.edit.Read(input.Text()) && field.typing)
+            field.typing(context, editor_ui::Utf8(field.edit.Typed()));
+        if (field.edit.FocusLeft(input.HasKeyboardFocus()))
+            if (auto failed = field.edit.Commit(field.commit, context))
                 error = std::move(failed);
     }
     return error;
@@ -116,20 +82,13 @@ std::optional<std::string> EditorTextFields::ProcessAction(const Action &action,
         if (action.Type() == ActionType::TextCanceled)
         {
             // Escape: the document's value comes back and the router already took the focus.
-            input.SetText(field.shown);
-            field.typed = field.shown;
-            field.edited = false;
-            field.focused = false;
+            input.SetText(field.edit.Cancel());
             return std::nullopt;
         }
         if (action.Type() != ActionType::TextSubmitted)
             return std::nullopt;
-        if (input.Text() != field.typed)
-        {
-            field.typed = input.Text();
-            field.edited = true;
-        }
-        return CommitField(field, context);
+        static_cast<void>(field.edit.Read(input.Text()));
+        return field.edit.Commit(field.commit, context);
     }
     return std::nullopt;
 }
@@ -147,17 +106,11 @@ std::optional<std::string> EditorTextFields::BlurAll(const EditorActionContext &
     std::optional<std::string> error;
     for (auto &[key, field] : fields_)
     {
-        if (field.focused)
-        {
-            if (Input(field).Text() != field.typed)
-            {
-                field.typed = Input(field).Text();
-                field.edited = true;
-            }
-            if (auto failed = CommitField(field, context))
-                error = std::move(failed);
-        }
-        field.focused = false;
+        if (!field.edit.FocusLeft(false))
+            continue;
+        static_cast<void>(field.edit.Read(Input(field).Text()));
+        if (auto failed = field.edit.Commit(field.commit, context))
+            error = std::move(failed);
     }
     return error;
 }

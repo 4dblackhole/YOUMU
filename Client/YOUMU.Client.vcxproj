@@ -219,6 +219,13 @@
     <ClInclude Include="EditorScene\Submodules\EditorTextCache.h" />
     <ClCompile Include="EditorScene\Submodules\EditorTextFields.cpp" />
     <ClInclude Include="EditorScene\Submodules\EditorTextFields.h" />
+    <ClCompile Include="EditorScene\Submodules\EditorFieldEdit.cpp" />
+    <ClInclude Include="EditorScene\Submodules\EditorFieldEdit.h" />
+    <ClCompile Include="EditorScene\Submodules\EditorForm.cpp" />
+    <ClInclude Include="EditorScene\Submodules\EditorForm.h" />
+    <ClInclude Include="EditorScene\Submodules\EditorRevisions.h" />
+    <ClCompile Include="EditorScene\Submodules\EditorStage.cpp" />
+    <ClInclude Include="EditorScene\Submodules\EditorStage.h" />
     <ClInclude Include="EditorScene\Submodules\EditorSupport.h" />
     <ClCompile Include="EditorScene\Submodules\EditorTextDialog.cpp" />
     <ClCompile Include="EditorScene\Submodules\EditorView.cpp" />

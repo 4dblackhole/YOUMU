@@ -99,9 +99,6 @@
  "Client/EditorScene/Submodules/EditorTextDialog.cpp": {
   "throw": 1
  },
- "Client/EditorScene/Submodules/EditorTextFields.cpp": {
-  "catch": 1
- },
  "Client/EditorScene/Submodules/EditorTime.h": {
   "throw": 4
  },
@@ -113,7 +110,7 @@
   "throw": 2
  },
  "Client/EditorScene/Submodules/EditorView.h": {
-  "raw-pointer-member": 3
+  "raw-pointer-member": 2
  },
  "Client/EditorScene/Submodules/EditorWorkspace.cpp": {
   "catch": 1,
