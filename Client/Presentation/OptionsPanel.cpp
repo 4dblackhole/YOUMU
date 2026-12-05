@@ -76,6 +76,8 @@ void OptionsPanel::CreateFrame()
     SetPanelColor(*headerRule_, ui_colors::theme::Rule);
 
     viewport_ = &ui_kit::ScrollView(*panel_, {}, ScrollAxis::Vertical, BodyWheelStep, "Options.Viewport");
+    // A left drag on the body's blank area scrolls it (the engine view); the panel's own blank area does it below.
+    View().SetDragScrolls(true);
     content_ = &View().Content().CreateChild("Options.Content");
     scrollbar_ = &ui_kit::Scrollbar(theme_, *viewport_, {}, "Options.Scrollbar");
 
