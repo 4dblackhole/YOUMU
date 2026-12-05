@@ -1,17 +1,19 @@
 #pragma once
-#include "EditorTabBase.h"
+#include "../EditorRevisions.h"
+#include "EditorFormTab.h"
 #include <map>
 #include <tuple>
 #include <utility>
 
 // Audio: music waveform, music FFT spectrogram and expected-hit spectrogram on one time axis, with the
-// metronome, visible range and pattern offset controls. Spectrum tiles are retained nodes above the surface.
-class EditorAudioTab final : public EditorTabBase
+// metronome, visible range and pattern offset controls (the tab's form, shown again only when the transport, the
+// document, the language or the width changed). Spectrum tiles are retained nodes above the surface.
+class EditorAudioTab final : public EditorFormTab
 {
   public:
     EditorAudioTab(EditorView &view, EditorWorkspace &state, TextCatalog &texts,
                    PhantomCore::ScreenVisual2DManager &manager) noexcept
-        : EditorTabBase(view, state, texts), visuals(manager)
+        : EditorFormTab(view, state, texts), visuals(manager)
     {
     }
     [[nodiscard]] std::string_view CaptionKey() const noexcept override { return "Editor.tabs.1"; }
@@ -25,7 +27,13 @@ class EditorAudioTab final : public EditorTabBase
     void Wheel(int direction, std::optional<PhantomCore::Point> point, bool control) override;
 
   private:
-    void DrawAudioTools();
+    // The tool row's controls, declared once at Initialize.
+    struct Tools
+    {
+        EditorForm::Id metronome, zoomOut, window, zoomIn, offsetCaption, offsetDecrease, offset, offsetIncrease;
+    };
+    void DeclareTools();
+    void ShowTools();
     void LayoutAudioTracks();
     void UpdateAudioTiles(double begin, double minimumHz, double maximumHz, double longestSound);
     void PrepareAudioTrack(std::size_t track, PhantomCore::Rect rect, std::int64_t first, std::int64_t last,
@@ -41,6 +49,9 @@ class EditorAudioTab final : public EditorTabBase
 
     // Whether the last build showed this tab (Show); its pointer input works only then.
     bool shown_{};
+    Tools tools_{};
+    // The metronome and the range are the transport's; the offset is the document's.
+    EditorRevisionWatch toolsWatch_{EditorChange::Transport, EditorChange::Document};
 
     // The game's screen manager, which outlives every scene and so this tab.
     PhantomCore::ScreenVisual2DManager &visuals;

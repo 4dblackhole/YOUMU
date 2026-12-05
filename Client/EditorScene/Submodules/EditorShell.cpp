@@ -92,15 +92,9 @@ void EditorShell::Initialize(Visual2DCanvas &canvas, Visual2DNode &frame, TextCa
     controls_.slower = footer.Button({}, L"−", looks.rateStep, std::move(commands.slower));
     controls_.rate = footer.Button({}, L"", looks.rate, std::move(commands.resetRate));
     controls_.faster = footer.Button({}, L"+", looks.rateStep, std::move(commands.faster));
-    controls_.time = footer.Field({}, L"", true, [](const EditorActionContext &context, const std::string &typed)
-                                                       -> std::optional<std::string> {
-        const auto milliseconds = ParseNumber(typed);
-        if (const auto *rejected = std::get_if<std::string>(&milliseconds))
-            return *rejected;
-        if (auto refused = context.state.Seek(std::get<double>(milliseconds)))
-            return std::move(refused->message);
-        return std::nullopt;
-    });
+    controls_.time = footer.Field({}, L"", true, NumberCommit([](EditorWorkspace &state, const double milliseconds) {
+        return state.Seek(milliseconds);
+    }));
     Restyle();
     PlaceBars();
 }

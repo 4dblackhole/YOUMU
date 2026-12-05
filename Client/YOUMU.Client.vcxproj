@@ -252,6 +252,8 @@
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\HitSoundsChannel.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\ZonesChannel.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\EditorAudioTab.h" />
+    <ClInclude Include="EditorScene\Submodules\Tabs\EditorFormTab.h" />
+    <ClCompile Include="EditorScene\Submodules\Tabs\EditorFormTab.cpp" />
     <ClInclude Include="EditorScene\Submodules\Tabs\EditorMetadataTab.h" />
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorMetadataTab.cpp" />
     <ClInclude Include="EditorScene\Submodules\EditorView.h" />

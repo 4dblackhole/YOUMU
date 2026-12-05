@@ -101,7 +101,10 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 
 Audio 탭:
 
-- 위 줄: Metronome, 보이는 범위 −/+(현재 시각 기준, 0.25~120초), Offset −1/+1 ms와 입력.
+- 위 줄: Metronome 스위치(캡션까지 줄 전체를 누르면 뒤집힘), 보이는 범위 −/+(현재 시각 기준, 0.25~120초),
+  Offset −1/+1 ms와 입력칸. Music 패널의 offset과 같은 명령·같은 숫자 글(고정 소수점)이다.
+  엔진 컨트롤이고 버튼은 뗄 때 실행한다. 재생·메트로놈·범위(Transport)나 문서, 문구, 화면 폭이 바뀔 때만 값을 다시 보인다.
+  스킨이 바뀌면(테마 번호) Audio·Metadata 양식을 새 모양으로 다시 선언한다.
 - 음악 파형, 음악 FFT, 예상 히트사운드 FFT 세 영역을 같은 시간축으로 둔다.
 - 파형 위 파란 눈금은 4분음표 박(마디 첫 박 강조), 히트사운드 FFT 위 파란 눈금은 예상 타격 위치.
 - 세 영역에서 왼쪽 버튼을 끌면 같은 선택 영역을 표시하고 파형 아래에 시작·끝·길이를 소수 셋째 자리 ms로 적는다(내부 정수 us).
@@ -146,7 +149,8 @@ Metadata 탭:
 
 - 입력칸은 엔진 입력칸이다(`UiTheme`·`UiKit`, IME·선택·복사는 엔진 입력칸 계약, Unicode). 에디터의 입력칸 노드는 모두
   `Editor.Fields` 노드 하나 아래에 있고, 필드 키(이름·위치)마다 노드를 다시 쓰며 그 빌드에 선언되지 않은 칸은 숨긴다.
-  누르면 키보드 포커스를 받는다(에디터의 키보드 라우터). Enter나 다른 곳을 누르면 확정, Esc는 문서 값으로 되돌린다.
+  칸은 흰 상자 전체를 덮어 상자 안 어디를 눌러도 키보드 포커스를 받는다(에디터의 키보드 라우터, 글은 안쪽으로 들어감).
+  Enter나 다른 곳을 누르면 확정, Esc는 문서 값으로 되돌린다.
   입력 중인 칸이 숨거나(빌드가 선언하지 않음) 없어져도 칸을 떠난 것이라 다음 Update에 확정한다.
   확정이 거부되면(형식·범위) 상태 문구에 이유를 두고 입력한 글을 남긴다. 입력한 값의 해석 실패는 예외가 아니라 값으로 알린다.
 - 입력칸에 포커스가 있으면 에디터 단축키(Space·Delete·도구 키·Z/X·←/→)는 동작하지 않는다.
@@ -316,8 +320,9 @@ EditorScene                     조립 흐름만
       EditorComposeTab          도구 줄·레인 머리·채널 순서
         EditorComposeChannels   채널 줄 돌기·잘린 구간·구간 선택
         IComposeChannel         채널마다 머리 값·채널 줄·편집 패널(Tabs/Channels)
-      EditorAudioTab            파형·스펙트럼(EditorAudioSelection·EditorAudioControls)
-      EditorMetadataTab         모드의 Metadata 그림(빌드마다)과 양식(EditorForm + EditorModeForm, 자기 번호일 때만)
+      EditorFormTab             자기 양식(EditorForm)을 가진 탭: 액션·포커스 확정·컨트롤 위 누름·현재 탭일 때만 보임
+        EditorAudioTab          파형·스펙트럼(EditorAudioSelection)과 도구 줄 양식(EditorAudioControls, 자기 번호일 때만)
+        EditorMetadataTab       모드의 Metadata 그림(빌드마다)과 양식(EditorForm + EditorModeForm, 자기 번호일 때만)
     EditorTextFields            키별 엔진 입력칸 노드(빌드마다 선언)
     EditorForm                  엔진 컨트롤 묶음(글·칸·버튼·스위치·선택)과 명령. 다시 쓰는 패널이 씀
     EditorFieldEdit             두 입력칸 소유자가 함께 쓰는 칸 규칙(확정·거부·Esc·포커스 중 문서 값 대기·숨김도 떠남)

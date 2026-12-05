@@ -1,4 +1,5 @@
 #include "MusicChannel.h"
+#include "../../EditorNodes.h"
 #include <algorithm>
 #include <format>
 using namespace PhantomCore;
@@ -43,22 +44,10 @@ void MusicChannel::DrawPanel(Rect body)
     const auto offset = state_.Document().Header().PatternOffsetMilliseconds();
     Label({body.x, body.y, 60, 32}, std::wstring(texts_.Get("Editor.offset")), {13, theme::InkSoft, TextAlignment::Leading, 700});
     const Rect minus{body.x + 64, body.y, 40, 32}, value{body.x + 108, body.y, 92, 32}, plus{body.x + 204, body.y, 40, 32};
-    Button(minus, std::wstring(texts_.Get("Editor.offsetDecrease")), [](const EditorActionContext &context) {
-        context.state.ReportRefusal(context.state.SetPatternOffset(context.state.Document().Header().PatternOffsetMilliseconds() - 1));
-    });
-    InputField(value, std::wstring(Texts().offsetMilliseconds), std::format(L"{:g}", offset),
-               [](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
-                   const auto milliseconds = ParseNumber(typed);
-                   if (const auto *rejected = std::get_if<std::string>(&milliseconds))
-                       return *rejected;
-                   if (auto refused = context.state.SetPatternOffset(std::get<double>(milliseconds)))
-                       return std::move(refused->message);
-                   return std::nullopt;
-               },
+    Button(minus, std::wstring(texts_.Get("Editor.offsetDecrease")), PatternOffsetStep(-1));
+    InputField(value, std::wstring(Texts().offsetMilliseconds), editor_nodes::NumberText(offset), PatternOffsetCommit(),
                true, false);
-    Button(plus, std::wstring(texts_.Get("Editor.offsetIncrease")), [](const EditorActionContext &context) {
-        context.state.ReportRefusal(context.state.SetPatternOffset(context.state.Document().Header().PatternOffsetMilliseconds() + 1));
-    });
+    Button(plus, std::wstring(texts_.Get("Editor.offsetIncrease")), PatternOffsetStep(1));
     DrawSwitch({body.x, body.y + 48, body.width, 32}, std::wstring(texts_.Get("Editor.metronome")),
                state_.Metronome().Enabled(), [](const EditorActionContext &context) { context.state.ToggleMetronome(); });
     Button({body.x, body.y + 96, 96, 32}, std::wstring(texts_.Get("Editor.tabs.1")),

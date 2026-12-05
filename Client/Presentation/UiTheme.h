@@ -55,6 +55,9 @@ class UiTheme final
     [[nodiscard]] const PhantomCore::ButtonStyle &SecondaryButton() const noexcept { return secondaryButton_; }
     [[nodiscard]] const PhantomCore::ButtonStyle &GhostButton() const noexcept { return ghostButton_; }
     [[nodiscard]] const PhantomCore::SwitchStyle &Switch() const noexcept { return switch_; }
+    // A switch that names its row (the song and record filters): the track first, its caption after it; the whole row
+    // turns it. Its caption keeps the ink while the switch is disabled (a row without a value).
+    [[nodiscard]] const PhantomCore::SwitchStyle &RowSwitch() const noexcept { return rowSwitch_; }
     // Underline tabs: a form's (13px) and a compact one (12px, the record filter).
     [[nodiscard]] const PhantomCore::TabStyle &FormTabs() const noexcept { return formTabs_; }
     [[nodiscard]] const PhantomCore::TabStyle &CompactTabs() const noexcept { return compactTabs_; }
@@ -93,6 +96,11 @@ class UiTheme final
         PhantomCore::Color fieldFill, fieldUnderline, fieldDisabled;
         // A mode's form label when it names no look of its own.
         PhantomCore::ControlTextStyle formLabel;
+        // A form's switch: the whole row, its caption before the track.
+        PhantomCore::SwitchStyle formSwitch;
+        // The Audio tab's tool row: the range and offset steps, the shown range and the Offset caption.
+        PhantomCore::ButtonStyle audioStep;
+        PhantomCore::ControlTextStyle audioWindow, audioCaption;
     };
     [[nodiscard]] const EditorLooks &Editor() const noexcept { return editor_; }
     // An alert's plain button (the secondary one over an underline that turns cobalt while pointed) and its
@@ -122,6 +130,7 @@ class UiTheme final
     const PhantomCore::ButtonStyle secondaryButton_;
     const PhantomCore::ButtonStyle ghostButton_;
     const PhantomCore::SwitchStyle switch_;
+    const PhantomCore::SwitchStyle rowSwitch_;
     const PhantomCore::TabStyle formTabs_;
     const PhantomCore::TabStyle compactTabs_;
     // Filled again from the skin by Refresh.
