@@ -1639,8 +1639,15 @@ namespace
             static_cast<void>(view.Update(input, 0));
             Check(!on(0) && Find(canvas->Root(), "SongFilter.Switch.0")->IsEnabled(),
                   "Reopening keeps the row switched off and switchable.");
-            Click(*canvas, *Find(canvas->Root(), "SongFilter.Switch.0"));
+            {
+                // The switch is its whole row: a press on the row's name (near its right end) turns it on.
+                auto &first = *Find(canvas->Root(), "SongFilter.Switch.0");
+                Check(!ui_kit::SwitchOf(first).Caption().empty(), "A song filter row's switch carries the row's name.");
+                const auto row = first.BoundsInCanvas();
+                Click(*canvas, Point{row.x + row.width - 6, row.y + row.height * .5F});
+            }
             static_cast<void>(view.Update(input, 0));
+            Check(on(0), "A press on a song filter row's name turns its switch on.");
             const auto selected = state.PatternIndex();
             const auto scroll = Find(canvas->Root(), "SongContent")->Bounds().y;
             InputStateTestAccess::Key(input, VK_DOWN, true);
@@ -2536,6 +2543,30 @@ namespace
                   "Record filter fields show their numbers in the number face.");
         }
         Check(filter && filter->IsVisible() && rows()==6,"Record filtering opens separately and leaves records in their assigned area.");
+        {
+            // Each range row is one switch with its name; a row without a value takes no press and keeps its name in ink.
+            auto &first = *Find(canvas->Root(), "RecordFilter.Switch.0");
+            auto &rowSwitch = ui_kit::SwitchOf(first);
+            Check(!rowSwitch.Caption().empty() && first.Bounds().width > 100, "A record filter row's switch spans its name.");
+            const bool was = rowSwitch.IsOn();
+            const auto row = first.BoundsInCanvas();
+            const auto pressName = [&] {
+                Click(*canvas, Point{row.x + row.width - 6, row.y + row.height * .5F});
+                static_cast<void>(view.Update(input, 0));
+            };
+            const Visual2DNode *caption = nullptr;
+            for (const auto &child : first.Children())
+                caption = child->Name() == "Switch.Caption" ? child.get() : caption;
+            Check(caption != nullptr && caption->GetComponent<TextVisualComponent>()->TextColor().alpha == 1,
+                  "A record filter row's name is in ink, with or without a value.");
+            pressName();
+            if (first.IsEnabled())
+            {
+                Check(rowSwitch.IsOn() != was, "A press on a record filter row's name turns its switch.");
+                pressName(); // Back as it was for the rest of this test.
+            }
+            Check(rowSwitch.IsOn() == was, "A row without a value does not turn; one with a value turns back.");
+        }
         Click(*canvas,*FindTab(*canvas,"RecordFilter.Choice.1.Tabs",1));static_cast<void>(view.Update(input,0));
         Check(filter->IsVisible() && rows()==6 &&
                   ui_kit::TabsOf(*Find(canvas->Root(),"RecordFilter.Choice.1.Tabs")).Chosen()==std::size_t{1},

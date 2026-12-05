@@ -47,7 +47,7 @@ class SongFilterPanel final
     const UiTheme &theme_;
     std::optional<UiModal> modal_; // Made by Initialize; Shutdown releases it before the host's Canvas.
     PhantomCore::Visual2DNode *modeLabel_{}, *mode_{}, *minimum_{}, *maximum_{};
-    std::array<PhantomCore::Visual2DNode *, SongFilterRowCount> switches_{}, labels_{};
+    std::array<PhantomCore::Visual2DNode *, SongFilterRowCount> switches_{};
     std::array<PhantomCore::Visual2DNode *, SongFilterRangeCount> dashes_{};
     std::array<PhantomCore::Visual2DNode *, FieldCount> fields_{};
     std::vector<std::optional<std::string>> modes_; // Dropdown order; the first, empty one is every mode.

@@ -12,7 +12,7 @@ using namespace ui_modal;
 namespace
 {
     // Body geometry (popups.css Song filters, a switch added before each row name).
-    constexpr float Width = 560, RowTop = 80, RowPitch = 48, RowHeight = 40, SwitchLeft = 0, LabelLeft = 52;
+    constexpr float Width = 560, RowTop = 80, RowPitch = 48, RowHeight = 40, SwitchLeft = 0, RowGap = 8;
     constexpr float MinimumLeft = 156, MinimumWidth = 164, MaximumLeft = 344, MaximumWidth = 168, HeadTop = 56;
     constexpr float BodyHeight = RowTop + RowPitch * static_cast<float>(SongFilterRowCount - 1) + RowHeight;
     constexpr std::array RowKeys{"SongFilter.notes", "SongFilter.bpm", "SongFilter.judgeLevel", "SongFilter.difficulty",
@@ -67,8 +67,8 @@ void SongFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &text
     maximum_ = &CreateText(theme_.Fonts(), body, "SongFilter.Maximum", 13, 700, Caption);
     for (std::size_t row = 0; row < SongFilterRowCount; ++row)
     {
-        switches_[row] = &ui_kit::Switch(theme_, body, {}, "SongFilter.Switch." + std::to_string(row));
-        labels_[row] = &CreateText(theme_.Fonts(), body, "SongFilter.Label." + std::to_string(row), 13, 600, Ink);
+        // The switch is its whole row up to the fields: a press on the row's name turns it too.
+        switches_[row] = &ui_kit::Switch(theme_.RowSwitch(), body, {}, "SongFilter.Switch." + std::to_string(row));
         if (row < SongFilterRangeCount)
         {
             dashes_[row] = &CreateText(theme_.Fonts(), body, "SongFilter.Dash." + std::to_string(row), 14, 400, Caption);
@@ -153,8 +153,7 @@ void SongFilterPanel::Layout()
     for (std::size_t row = 0; row < SongFilterRowCount; ++row)
     {
         const float top = RowY(row);
-        Place(*switches_[row], {SwitchLeft, top + 8, 40, 24}, h);
-        Place(*labels_[row], {LabelLeft, top, MinimumLeft - LabelLeft - 8, RowHeight}, h);
+        Place(*switches_[row], {SwitchLeft, top, MinimumLeft - RowGap - SwitchLeft, RowHeight}, h);
         if (row == static_cast<std::size_t>(SongFilterRow::Tag))
         {
             PlaceField(*fields_.back(), {MinimumLeft, top, MaximumLeft + MaximumWidth - MinimumLeft, RowHeight}, h);
@@ -177,7 +176,7 @@ void SongFilterPanel::RefreshTexts()
     SetText(theme_.Fonts(), *minimum_, texts_->Get("SongFilter.minimum"));
     SetText(theme_.Fonts(), *maximum_, texts_->Get("SongFilter.maximum"));
     for (std::size_t row = 0; row < SongFilterRowCount; ++row)
-        SetText(theme_.Fonts(), *labels_[row], texts_->Get(RowKeys[row]));
+        ui_kit::SwitchOf(*switches_[row]).SetCaption(std::wstring(texts_->Get(RowKeys[row])));
     std::vector<std::wstring> items;
     items.push_back(std::wstring{texts_->Get("SongFilter.allModes")});
     for (std::size_t i = 1; i < modes_.size(); ++i)
@@ -209,8 +208,16 @@ void SongFilterPanel::RefreshRows()
     {
         const auto filterRow = static_cast<SongFilterRow>(row);
         const bool available = RowAvailable(row);
+        // A row the mode cannot filter names itself in the caption colour; one without a value only takes no press.
+        auto &control = ui_kit::SwitchOf(*switches_[row]);
+        SwitchStyle look = theme_.RowSwitch();
+        if (!available)
+        {
+            look.caption.color = Caption;
+            look.disabledCaption = Caption;
+        }
+        control.SetStyle(std::move(look));
         ui_kit::ShowSwitch(*switches_[row], draft_.IsRowOn(filterRow), available && draft_.HasValue(filterRow));
-        labels_[row]->GetComponent<TextVisualComponent>()->SetTextColor(available ? Ink : Caption);
     }
     for (std::size_t i = 0; i < fields_.size(); ++i)
         StyleField(*fields_[i], RowAvailable(i / 2));

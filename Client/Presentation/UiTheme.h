@@ -55,6 +55,9 @@ class UiTheme final
     [[nodiscard]] const PhantomCore::ButtonStyle &SecondaryButton() const noexcept { return secondaryButton_; }
     [[nodiscard]] const PhantomCore::ButtonStyle &GhostButton() const noexcept { return ghostButton_; }
     [[nodiscard]] const PhantomCore::SwitchStyle &Switch() const noexcept { return switch_; }
+    // A switch that names its row (the song and record filters): the track first, its caption after it; the whole row
+    // turns it. Its caption keeps the ink while the switch is disabled (a row without a value).
+    [[nodiscard]] const PhantomCore::SwitchStyle &RowSwitch() const noexcept { return rowSwitch_; }
     // Underline tabs: a form's (13px) and a compact one (12px, the record filter).
     [[nodiscard]] const PhantomCore::TabStyle &FormTabs() const noexcept { return formTabs_; }
     [[nodiscard]] const PhantomCore::TabStyle &CompactTabs() const noexcept { return compactTabs_; }
@@ -127,6 +130,7 @@ class UiTheme final
     const PhantomCore::ButtonStyle secondaryButton_;
     const PhantomCore::ButtonStyle ghostButton_;
     const PhantomCore::SwitchStyle switch_;
+    const PhantomCore::SwitchStyle rowSwitch_;
     const PhantomCore::TabStyle formTabs_;
     const PhantomCore::TabStyle compactTabs_;
     // Filled again from the skin by Refresh.
