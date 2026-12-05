@@ -60,7 +60,10 @@ void EditorView::Initialize(const EngineServices &services)
         tab->Initialize(*node);
     menuBar_.Initialize(*node, texts_);
     alert_.emplace(*canvas.Get(), skin_, fonts_, &visuals);
-    fields_.Initialize(services.windowControl);
+    fieldsNode_ = &node->CreateChild("Editor.Fields");
+    fieldsNode_->SetZIndex(2);
+    textInput_ = services.textInput;
+    fields_.Initialize(*fieldsNode_, services.textInput);
     ReloadSize();
     Build();
 }
@@ -70,12 +73,14 @@ void EditorView::Shutdown() noexcept
     controls.clear();
     if (canvas.Get())
     {
+        keyboard_.Reset();
         sliderInput_.Reset(*canvas.Get());
         alertInput_.Reset(*canvas.Get());
     }
     alert_.reset();
     menuBar_.Shutdown();
     fields_.Shutdown();
+    fieldsNode_ = nullptr;
     textContents_.Clear();
     fieldRects_.clear();
     for (auto &tab : tabs_)
@@ -288,19 +293,6 @@ void EditorView::DrawSwitch(Rect row, std::wstring caption, bool on, EditorActio
     Control(row, std::move(toggle));
 }
 
-TextInputBounds EditorView::ScreenBounds(Rect r) const noexcept
-{
-    // Frame -> canvas logical (centre origin) -> window pixels.
-    const auto *surface = canvas.Get();
-    const float pixel = surface ? surface->PixelScale() : 1;
-    const auto size = surface ? surface->LogicalSize() : Size{layout::BaseWidth, layout::Height};
-    const float left = (r.x - frame_.width * .5F) * frame_.scale + size.width * .5F;
-    const float top = (r.y - layout::Height * .5F) * frame_.scale + size.height * .5F;
-    return {static_cast<std::int32_t>(std::lround(left * pixel)), static_cast<std::int32_t>(std::lround(top * pixel)),
-            static_cast<std::uint32_t>(std::max(1L, std::lround(r.width * frame_.scale * pixel))),
-            static_cast<std::uint32_t>(std::max(1L, std::lround(r.height * frame_.scale * pixel)))};
-}
-
 void EditorView::InputField(Rect r, std::wstring label, std::wstring text, EditorTextFields::Commit commit, bool number,
                             bool showLabel, EditorTextFields::Typing typing)
 {
@@ -310,12 +302,11 @@ void EditorView::InputField(Rect r, std::wstring label, std::wstring text, Edito
     Box({r.x, r.y + r.height - 2, r.width, 2}, ui_colors::Rgb(0xB5CFF5));
     if (fields_.Available() && !fieldsCovered_)
     {
-        // The native editor sits inside the underline, inset from the box.
+        // The text field sits inside the underline, inset from the box.
         const Rect inner{r.x + 6, r.y + 4, r.width - 12, r.height - 8};
-        const auto font = static_cast<std::uint32_t>(std::max(1.0F, std::round(15 * PixelScale())));
         fieldKey_.clear();
         std::format_to(std::back_inserter(fieldKey_), "{}@{:.0f},{:.0f}", Utf8(label), r.x, r.y);
-        fields_.Declare(fieldKey_, ScreenBounds(inner), font, text, std::move(commit), number, std::move(typing));
+        fields_.Declare(fieldKey_, ToNode(inner), text, std::move(commit), number, std::move(typing));
         fieldRects_.push_back(r);
         return;
     }

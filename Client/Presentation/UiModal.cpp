@@ -1,7 +1,8 @@
 #include "Presentation/UiModal.h"
 #include "App/AssetPaths.h"
-#include "Presentation/NativeInputFonts.h"
 #include "Presentation/UiFonts.h"
+#include "Presentation/UiControlStyles.h"
+#include <ranges>
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -23,6 +24,9 @@ namespace
     constexpr auto SwitchOff = ui_colors::Rgb(0x7F97B0);
     // Field text sizes; a native edit over a field uses the same size.
     constexpr float FieldTextSize = 14, FieldNumberSize = 15;
+    constexpr std::uint16_t FieldTextWeight = 400;
+    // Room between the box and its text on each side.
+    constexpr float FieldInset = 12;
     // 16:9 is the reference; a narrower canvas scales the modal like the song select board.
     constexpr float ReferenceWidth = 1280;
 
@@ -118,52 +122,73 @@ namespace ui_modal
     Visual2DNode &CreateField(const UiFonts &fonts, Visual2DNode &parent, std::string name, const bool number)
     {
         auto &field = CreateButton(parent, {}, L"", std::move(name));
-        auto &text = Require<TextVisualComponent>(field);
-        if (number)
-        {
-            auto face = fonts.Number(500, false);
-            text.SetFont(std::move(face.font));
-            text.SetFontWeight(face.weight);
-            text.SetFontSize(FieldNumberSize);
-            text.SetTextColor(Ink);
-            text.SetHorizontalAlignment(TextAlignment::Leading);
-        }
-        else
-            StyleText(fonts, text, FieldTextSize, 400, Ink);
         static_cast<void>(Fill(field, "Line", FieldLine));
-        StyleField(field, false, true);
+        auto style = number ? ui_control_styles::NumberField(fonts, {FieldNumberSize, FieldTextWeight, Ink, FieldInset})
+                            : ui_control_styles::TextField(fonts, {FieldTextSize, FieldTextWeight, Ink, FieldInset});
+        const auto rules = number ? ui_control_styles::NumberFieldRules() : TextFieldRules{};
+        static_cast<void>(CreateTextField(field, {}, std::move(style), rules, "Input"));
+        StyleField(field, true);
         return field;
     }
 
-    void SetFieldText(const UiFonts &fonts, Visual2DNode &field, const std::wstring_view text, const bool number)
+    TextFieldComponent &FieldInput(Visual2DNode &field)
     {
-        if (!number)
-        {
-            SetText(fonts, field, text);
-            return;
-        }
-        Require<TextVisualComponent>(field).SetText(std::wstring(text));
+        for (const auto &child : field.Children())
+            if (auto *input = child->GetComponent<TextFieldComponent>())
+                return *input;
+        throw std::logic_error("A field box made by CreateField has its text field."); // style-allow(throw): a programming error, not user data.
+    }
+
+    std::optional<FieldRequest> FieldRequestOf(const std::span<Visual2DNode *const> fields, const Action &action)
+    {
+        const auto fromField = std::ranges::any_of(fields, [&action](const Visual2DNode *field) {
+            return std::ranges::any_of(field->Children(), [&action](const auto &child) {
+                return child->Id() == action.source && child->GetComponent<TextFieldComponent>() != nullptr;
+            });
+        });
+        if (!fromField)
+            return std::nullopt;
+        if (action.Type() == ActionType::TextSubmitted)
+            return FieldRequest::Apply;
+        return action.Type() == ActionType::TextCanceled ? FieldRequest::Close : FieldRequest::None;
+    }
+
+    bool ScreenKeyPressed(const InputState &input, const KeyboardResult &keys, const std::uint16_t virtualKey) noexcept
+    {
+        return input.WasKeyPressed(virtualKey) && !keys.Captures(virtualKey);
+    }
+
+    void SetFieldText(Visual2DNode &field, const std::wstring_view text)
+    {
+        FieldInput(field).SetText(text);
     }
 
     void PlaceField(Visual2DNode &field, const Rect topLeftBounds, const float parentHeight)
     {
         Place(field, topLeftBounds, parentHeight);
         field.SetClipRect({0, 0, topLeftBounds.width, topLeftBounds.height});
-        Require<TextVisualComponent>(field).SetContentBounds(
-            {12, 0, std::max(topLeftBounds.width - 24, 1.0F), topLeftBounds.height});
         for (const auto &child : field.Children())
+        {
             if (child->Name() == "Line")
                 child->SetBounds({0, 0, topLeftBounds.width, 2});
+            else if (child->Name() == "Input")
+                child->SetBounds({0, 0, topLeftBounds.width, topLeftBounds.height});
+        }
     }
 
-    void StyleField(Visual2DNode &field, const bool focused, const bool enabled)
+    void StyleField(Visual2DNode &field, const bool enabled)
     {
+        const bool focused = FieldInput(field).HasKeyboardFocus();
         Paint(field, enabled ? FieldFill : FieldDisabled, enabled ? ui_colors::White : FieldDisabled,
               PressedFill, FieldDisabled);
         field.SetEnabled(enabled);
         for (const auto &child : field.Children())
+        {
             if (child->Name() == "Line")
                 Paint(*child, focused ? Brand : FieldLine);
+            else if (child->Name() == "Input")
+                child->SetEnabled(enabled);
+        }
     }
 
     Visual2DNode &CreateSwitch(Visual2DNode &parent, std::string name)
@@ -232,25 +257,6 @@ namespace ui_modal
         return icon;
     }
 
-    void PlaceTextInput(const UiFonts &fonts, ITextInput &input, const Visual2DNode &field, const Visual2DCanvas &canvas,
-                        const std::uint32_t windowHeight, const float scale, const bool number)
-    {
-        const auto logical = canvas.LogicalSize();
-        if (windowHeight == 0 || logical.height <= 0)
-            return;
-        const float pixels = static_cast<float>(windowHeight) / logical.height;
-        const auto bounds = field.BoundsInCanvas();
-        const float size = number ? FieldNumberSize : FieldTextSize;
-        const auto font = static_cast<std::uint32_t>(std::max(1.0F, std::round(size * pixels * scale)));
-        const float editHeight = std::min(static_cast<float>(font) + 4, bounds.height * pixels);
-        const float inset = 12 * scale;
-        input.SetBounds({static_cast<std::int32_t>(std::round((bounds.x + inset + logical.width / 2) * pixels)),
-                         static_cast<std::int32_t>(
-                             std::round((logical.height / 2 - bounds.y - bounds.height / 2) * pixels - editHeight / 2)),
-                         static_cast<std::uint32_t>(std::max(1.0F, std::round((bounds.width - inset * 2) * pixels))),
-                         static_cast<std::uint32_t>(std::max(1.0F, std::round(editHeight)))});
-        input.SetFont(number ? native_input_fonts::Number(fonts) : native_input_fonts::Text, font);
-    }
 } // namespace ui_modal
 
 UiModal::UiModal(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiFonts &fonts, Setup setup)

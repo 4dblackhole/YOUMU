@@ -19,7 +19,7 @@ class RecordFilterPanel final
     RecordFilterPanel &operator=(const RecordFilterPanel &) = delete;
     // skin is read only here (the modal's icons).
     void Initialize(PhantomCore::Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
-                    PhantomCore::IWindowControl *window, PhantomCore::ScreenVisual2DManager *visuals = nullptr);
+                    PhantomCore::ScreenVisual2DManager *visuals = nullptr);
     // modeOptions: the records' mode's own options (IPlayGameMode::OptionDefinitions).
     void Open(const RecordFilter &filter, std::vector<ModeOptionDefinition> modeOptions);
     void Close() noexcept;
@@ -28,7 +28,8 @@ class RecordFilterPanel final
     void RefreshTexts();
     [[nodiscard]] bool IsVisible() const noexcept { return modal_ && modal_->IsVisible(); }
     bool ProcessAction(const PhantomCore::Action &action);
-    void ProcessInput(const PhantomCore::InputState &input);
+    // keys: what a focused text field took in this Update (the Scene's keyboard router).
+    void ProcessInput(const PhantomCore::InputState &input, const PhantomCore::KeyboardResult &keys);
     [[nodiscard]] std::optional<RecordFilter> TakeApplied();
 
   private:
@@ -51,7 +52,6 @@ class RecordFilterPanel final
     void RefreshValues();
     void RefreshRows();
     void SynchronizeText();
-    void UpdateInputs();
     void TryApply();
     void Reset();
     // Borrowed at Initialize from SongRecordView, whose owner keeps the Canvas (owner of these nodes) and the
@@ -70,7 +70,6 @@ class RecordFilterPanel final
     std::vector<ModeOptionRow> modeOptionRows_;
     std::array<PhantomCore::Visual2DNode *, RecordFilterValueRowCount> switches_{}, rowLabels_{};
     std::array<PhantomCore::Visual2DNode *, FieldCount> fields_{};
-    std::array<std::unique_ptr<PhantomCore::ITextInput>, FieldCount> inputs_;
     RecordFilterDraft draft_;
     std::optional<RecordFilter> applied_;
     std::optional<std::string> error_;

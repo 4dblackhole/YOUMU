@@ -22,11 +22,16 @@ void EditorView::UpdateSliders(const UpdateContext &context)
     pointer.leftButtonPressed = input.WasMouseButtonPressed(MouseButton::Left);
     pointer.leftButtonReleased = input.WasMouseButtonReleased(MouseButton::Left);
     sliderInput_.Process(*canvas.Get(), pointer);
+    // A press on a field focuses it and places its caret; a press elsewhere blurs it.
+    const KeyboardCanvas keyboardCanvas{canvas.Get(), &sliderInput_, {}};
+    static_cast<void>(keyboard_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_}));
 
     bool changed = false;
     bool timeChanged = false;
     for (const auto &action : canvas.Get()->TakeActions())
     {
+        if (auto rejected = fields_.ProcessAction(action, ActionContext()))
+            state_.SetStatus(std::move(*rejected));
         changed |= action.source == divisionSliderNode_->Id() && action.Type() == ActionType::ValueChanged;
         timeChanged |= action.source == timelineSliderNode_->Id() && action.Type() == ActionType::ValueChanged;
     }
@@ -52,7 +57,7 @@ void EditorView::UpdateSliders(const UpdateContext &context)
     }
 }
 
-EditorMenuInputResult EditorView::UpdateMenu(const InputState &input)
+EditorMenuInputResult EditorView::UpdateMenu(const InputState &input, const bool typing)
 {
     EditorMenuInput menu;
     if (input.IsMouseInsideWindow())
@@ -62,23 +67,13 @@ EditorMenuInputResult EditorView::UpdateMenu(const InputState &input)
     menu.leftPressed = input.WasMouseButtonPressed(MouseButton::Left);
     menu.rightPressed = input.WasMouseButtonPressed(MouseButton::Right);
     const bool alt = input.IsKeyDown(VK_LMENU) || input.IsKeyDown(VK_RMENU);
-    const bool control = input.IsKeyDown(VK_LCONTROL) || input.IsKeyDown(VK_RCONTROL);
-    const bool shift = input.IsKeyDown(VK_LSHIFT) || input.IsKeyDown(VK_RSHIFT);
     menu.toggle = input.WasKeyPressed(VK_F10) || (alt && input.WasKeyPressed('F'));
     menu.toggleEdit = alt && input.WasKeyPressed('E');
     menu.accept = input.WasKeyPressed(VK_RETURN);
     menu.dismiss = input.WasKeyPressed(VK_ESCAPE);
     menu.selectStep = input.WasKeyPressed(VK_DOWN) ? 1 : input.WasKeyPressed(VK_UP) ? -1 : 0;
     menu.switchStep = input.WasKeyPressed(VK_RIGHT) ? 1 : input.WasKeyPressed(VK_LEFT) ? -1 : 0;
-    if (control)
-    {
-        if (input.WasKeyPressed('S')) menu.shortcutAction = EditorMenuAction::Save;
-        else if (input.WasKeyPressed('Z')) menu.shortcutAction = shift ? EditorMenuAction::Redo : EditorMenuAction::Undo;
-        else if (input.WasKeyPressed('Y')) menu.shortcutAction = EditorMenuAction::Redo;
-        else if (input.WasKeyPressed('C')) menu.shortcutAction = EditorMenuAction::Copy;
-        else if (input.WasKeyPressed('V')) menu.shortcutAction = shift ? EditorMenuAction::PasteWithBlanks : EditorMenuAction::Paste;
-        else if (input.WasKeyPressed('F')) menu.shortcutAction = EditorMenuAction::FindReplace;
-    }
+    menu.shortcutAction = EditorShortcut(input, typing);
     return menuBar_.Update(menu, state_.Document().Dirty());
 }
 
@@ -102,11 +97,14 @@ bool EditorView::Update(const UpdateContext &context)
         }
         if (auto rejected = fields_.Update(ActionContext()))
             state_.SetStatus(*rejected);
-        const auto menu = UpdateMenu(input);
+        // While a field has focus its keys type text; editor shortcuts wait (Save commits the field first).
+        const bool typing = fields_.Editing();
+        const auto menu = UpdateMenu(input, typing);
+        if (typing && menu.action == EditorMenuAction::Save)
+            if (auto rejected = fields_.EndEditing(ActionContext(), keyboard_))
+                state_.SetStatus(*rejected);
         if (menu.action)
             ExecuteMenuAction(*menu.action);
-        // While a field has focus its keys type text; editor shortcuts wait.
-        const bool typing = fields_.Editing();
         if (!menu.consumeKeyboard && !typing)
             leave = UpdateKeyboard(input);
         UpdateTimelineNavigation(input, !menu.consumeKeyboard && !typing, !menu.consumePointer);
@@ -213,8 +211,10 @@ void EditorView::UpdatePointer(const UpdateContext &context)
         return;
     const bool doubleClick = IsDoubleClick(input, *point);
     if (std::ranges::none_of(fieldRects_, [&](const Rect &r) { return r.Contains(*point); }))
-        if (auto rejected = fields_.BlurAll(ActionContext()))
+    {
+        if (auto rejected = fields_.EndEditing(ActionContext(), keyboard_))
             state_.SetStatus(*rejected);
+    }
     // A press that grabbed a slider belongs to that slider.
     const auto captured = sliderInput_.CapturedNode();
     if (captured == divisionSliderNode_->Id() || captured == timelineSliderNode_->Id())

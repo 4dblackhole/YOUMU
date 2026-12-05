@@ -4,6 +4,8 @@
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
 #include <array>
+#include <optional>
+#include <span>
 #include <cstdint>
 #include <string>
 
@@ -90,14 +92,33 @@ namespace ui_modal
     // Rough caption width for button sizing (Nunito, Latin).
     [[nodiscard]] float EstimateWidth(std::wstring_view text, float size) noexcept;
 
-    // A text box: its own text shows the value when no native edit covers it. A number field draws Barlow Semi
-    // Condensed (the game's number face), a text field Nunito or Noto Sans KR by its text.
+    // A text box holding an engine text field ("Input", the box's whole area) the user types into. A number field
+    // draws Barlow Semi Condensed (the game's number face) and takes only digits, '.' and '-'; a text field takes
+    // Nunito or Noto Sans KR by its text. The Scene's keyboard router gives it the focus.
     [[nodiscard]] PhantomCore::Visual2DNode &CreateField(const UiFonts &fonts, PhantomCore::Visual2DNode &parent,
                                                          std::string name, bool number);
-    // A field's own text; a number field keeps its number face whatever the text is.
-    void SetFieldText(const UiFonts &fonts, PhantomCore::Visual2DNode &field, std::wstring_view text, bool number);
+    // The text field of a box made by CreateField.
+    [[nodiscard]] PhantomCore::TextFieldComponent &FieldInput(PhantomCore::Visual2DNode &field);
+    // What a field's text field asks of its modal: Enter applies the modal, Escape (outside a composition) closes it.
+    enum class FieldRequest : std::uint8_t
+    {
+        None,
+        Apply,
+        Close,
+    };
+    // The request of an action from one of fields' text fields (None for its other reports); empty for an action of
+    // another source.
+    [[nodiscard]] std::optional<FieldRequest> FieldRequestOf(std::span<PhantomCore::Visual2DNode *const> fields,
+                                                             const PhantomCore::Action &action);
+    // A key pressed in this Update that no focused text field took (KeyboardResult::Captures: Escape, Enter and
+    // characters are a field's, F1-F24 never). Every modal reads its own keys through this.
+    [[nodiscard]] bool ScreenKeyPressed(const PhantomCore::InputState &input, const PhantomCore::KeyboardResult &keys,
+                                        std::uint16_t virtualKey) noexcept;
+    // Replaces a field's text (no action).
+    void SetFieldText(PhantomCore::Visual2DNode &field, std::wstring_view text);
     void PlaceField(PhantomCore::Visual2DNode &field, PhantomCore::Rect topLeftBounds, float parentHeight);
-    void StyleField(PhantomCore::Visual2DNode &field, bool focused, bool enabled);
+    // Paints a field box for its state; the underline is cobalt while its text field has the keyboard focus.
+    void StyleField(PhantomCore::Visual2DNode &field, bool enabled);
 
     // A clickable 40x24 switch; the owner keeps its state and calls SetSwitch.
     [[nodiscard]] PhantomCore::Visual2DNode &CreateSwitch(PhantomCore::Visual2DNode &parent, std::string name);
@@ -115,9 +136,4 @@ namespace ui_modal
                                                         const SkinSetSelection &skin, const wchar_t *key,
                                                         PhantomCore::Color tint);
 
-    // Puts a native edit over a field (canvas bounds include the modal scale) with the field's own face and size,
-    // so the value looks the same whether the edit covers the field or is hidden (number: the registered Barlow
-    // face, see NativeInputFonts.h).
-    void PlaceTextInput(const UiFonts &fonts, PhantomCore::ITextInput &input, const PhantomCore::Visual2DNode &field,
-                        const PhantomCore::Visual2DCanvas &canvas, std::uint32_t windowHeight, float scale, bool number);
 } // namespace ui_modal

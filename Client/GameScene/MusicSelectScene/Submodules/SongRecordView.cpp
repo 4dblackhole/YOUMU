@@ -156,9 +156,9 @@ void SongRecordView::RefreshQueryButton()
     RequireComponent<SpriteVisualComponent>(*queryIcon_).SetTint(active ? PureWhite : theme::BrandText);
 }
 
-void SongRecordView::InitializeFilter(Visual2DCanvas& canvas, IWindowControl* window)
+void SongRecordView::InitializeFilter(Visual2DCanvas& canvas)
 {
-    filterPanel_.Initialize(canvas, texts_, skin_, window, &visuals_);
+    filterPanel_.Initialize(canvas, texts_, skin_, &visuals_);
 }
 
 void SongRecordView::SetBounds(const Rect bounds)
@@ -189,10 +189,10 @@ void SongRecordView::SetViewport(std::uint32_t height) { filterPanel_.SetViewpor
 void SongRecordView::OpenFilter() { filterPanel_.Open(filter_, modeOptions_); }
 void SongRecordView::CloseFilter() { filterPanel_.Close(); }
 
-void SongRecordView::UpdateFilter(std::span<const Action> actions, const InputState& input)
+void SongRecordView::UpdateFilter(std::span<const Action> actions, const InputState& input, const KeyboardResult& keys)
 {
     for (const auto& action : actions) filterPanel_.ProcessAction(action);
-    filterPanel_.ProcessInput(input);
+    filterPanel_.ProcessInput(input, keys);
     if (auto applied = filterPanel_.TakeApplied())
     {
         auto query = applied->Query(modeOptions_);

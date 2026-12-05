@@ -61,9 +61,9 @@ namespace
     }
 } // namespace
 
-SongBrowserPanel::SongBrowserPanel(Visual2DNode &board, const SongSelectUi &ui, IWindowControl *window,
-                                   const SortMode sort, const std::wstring &searchText)
-    : ui_(ui), panel_(CreateColumn(board)), search_(panel_, ui, window, searchText),
+SongBrowserPanel::SongBrowserPanel(Visual2DNode &board, const SongSelectUi &ui, const SortMode sort,
+                                   const std::wstring &searchText)
+    : ui_(ui), panel_(CreateColumn(board)), search_(panel_, ui, searchText),
       sortSelector_(CreateSortSelector(panel_, ui, sort)), filterButton_(CreateFilterButton(panel_, ui)),
       viewport_(CreateViewport(panel_))
 {
@@ -82,7 +82,6 @@ void SongBrowserPanel::RefreshTexts()
     const std::size_t selected = sort.SelectedIndex();
     sort.SetItems(SortNames(ui_.texts));
     sort.SetSelectedIndex(selected);
-    search_.RefreshTexts();
 }
 
 void SongBrowserPanel::ShowFilterActive(const bool active)

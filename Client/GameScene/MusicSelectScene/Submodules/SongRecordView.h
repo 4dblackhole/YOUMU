@@ -31,7 +31,7 @@ public:
           filterPanel_(fonts) {}
     // Makes the record column on the board.
     void InitializeContent(PhantomCore::Visual2DNode& board);
-    void InitializeFilter(PhantomCore::Visual2DCanvas& canvas, PhantomCore::IWindowControl* window);
+    void InitializeFilter(PhantomCore::Visual2DCanvas& canvas);
     // bounds: the column in the board's coordinates; nothing without InitializeContent.
     void SetBounds(PhantomCore::Rect bounds);
     void SetViewport(std::uint32_t height);
@@ -44,7 +44,9 @@ public:
     void CloseFilter();
     [[nodiscard]] bool FilterVisible() const noexcept { return filterPanel_.IsVisible(); }
     [[nodiscard]] const PhantomCore::Visual2DNode *QueryButton() const noexcept { return queryButton_; }
-    void UpdateFilter(std::span<const PhantomCore::Action> actions, const PhantomCore::InputState& input);
+    // keys: what a focused text field took in this Update.
+    void UpdateFilter(std::span<const PhantomCore::Action> actions, const PhantomCore::InputState& input,
+                      const PhantomCore::KeyboardResult& keys);
     // What a click here means, or nothing when it was not on the records.
     [[nodiscard]] std::optional<Click> ProcessAction(const PhantomCore::Action& action);
     // The record whose row the pointer is on; a right-click there asks to delete it.
