@@ -75,7 +75,7 @@ LogoCommand LogoView::Update(const InputState &rawInput, const double deltaSecon
     // While an open drop-down list holds the keyboard the routers give it the keys and the wheel (ProcessPointer
     // takes rawInput); the screen keeps updating, its own handlers without them.
     std::optional<InputState> keyless;
-    if (nodes_->canvas.Overlays().KeyboardScope().has_value())
+    if (nodes_->canvas.Overlays().KeyboardHeldBy(OverlayTier::Popup))
         keyless.emplace(rawInput.WithoutKeysOrWheel());
     const InputState &input = keyless ? *keyless : rawInput;
     RefreshSkinImages();

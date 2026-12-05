@@ -39,9 +39,9 @@
 | --- | --- | --- |
 | 옵션 패널·키 편집·Option.ini | OptionsPanel(+`Submodules`), `App/OptionSettings` | RunOptionsPanelTests, OptionTimingTests |
 | 음량 | `App/AudioVolumes.h`, VolumeOverlay, SceneWheel.h, `Audio/GameplayAudioRouter`, SongPreviewController, EditorPlayback | RunOptionsPanelTests, RunGameplayAudioRetirementTests, EditorPlaybackTests, 청음 |
-| 경고 대화상자 | UiAlert, 엔진 Text/TextWrap, EditorAlerts.cpp | RunOptionsPanelTests, RunResultPresentationTests, RunMusicSelectViewTests, EditorAudioViewTests |
+| 경고 대화상자 | UiAlert, 엔진 Modal·ScrollView·Text/TextWrap, UiTheme(Dialog·DangerButton), EditorAlerts.cpp | RunOptionsPanelTests, RunResultPresentationTests, RunMusicSelectViewTests, EditorAudioViewTests |
 | 드롭다운 | 엔진 Dropdown·PopupList, UiTheme·UiKit, 화면의 목록 열림 처리(MusicSelectView, LogoView) | 엔진 TestVisual2DDropdown, RunOptionsPanelTests, RunMusicSelectViewTests(TestSortListThroughScreen), RunTitlePlayerTests |
-| 평평한 모달 | UiModal | RunMusicSelectViewTests, RunSkinTests |
+| 평평한 모달·대화상자 틀 | 엔진 Modal·겹침 층, UiModal, UiNameDialog, UiTheme(Dialog), SongFavoritesPanel, OsuImportPanel, OptionsInput(키 설정 창) | 엔진 TestVisual2DModal, RunMusicSelectViewTests(TestFavoriteFolders), RunSkinTests, RunOptionsPanelTests |
 | 버튼·스위치·탭·슬라이더 | 엔진 Button·Switch·TabGroup·Slider, UiTheme·UiKit, UiModal, PlayOptionsPanel, SongFilterPanel, RecordFilterPanel, OptionsPercentSlider | 엔진 TestVisual2DButtons, RunOptionsPanelTests(TestVolumes), RunMusicSelectViewTests |
 | 글로벌 오프셋 칸 | 엔진 TextField(NumberScrub), OptionsAudio | 엔진 TestVisual2DButtons(숫자 끌기), RunOptionsPanelTests(TestExtraOptions) |
 | 컨트롤 스타일·만들기(입력칸, 스크롤바) | UiTheme, UiKit | RunMusicSelectViewTests, RunOptionsPanelTests, RunSkinTests, RunEditorPresentationTests |

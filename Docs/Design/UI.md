@@ -116,7 +116,8 @@ F7 FPS 띠는 [타이틀 메뉴 조작](../Features/Title.md#타이틀-메뉴-�
 계약: [플레이 옵션 패널](../Features/Gameplay/PlayOptions.md#플레이-옵션-패널), [기록 필터](../Features/Gameplay/PlayOptions.md#기록-필터),
 [곡 필터](../Features/SongSelect.md#검색과-정렬), [키 설정](../Features/TextManagement.md#키-설정).
 
-- Play options·Song filters·Record filters는 키 설정 창과 같은 평평한 모달(`UiModal`)이다.
+- Play options·Song filters·Record filters·컬렉션 이름 창은 평평한 모달(`UiModal`)이다. 모달·경고·컬렉션·osu! 가져오기·키
+  설정 창은 모두 엔진 대화상자 틀(`Modal`)에 있어 나중에 연 창이 위이고, 그 위에 목록·메뉴, 맨 위에 툴팁이 뜬다.
 - 값을 넣는 줄은 줄 앞에 스위치를 둔다.
 - Play options의 Difficulty 열 맨 아래에 `HP gauge` 선택과 그 게이지의 클리어 기준을 둔다.
   지금은 Default 하나다([HP-02](Decisions.md#hp-02-hp-구조와-미정점)).

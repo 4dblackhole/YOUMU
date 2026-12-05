@@ -40,7 +40,7 @@ class OsuImportPanel final
     void Close() noexcept;
     void SetViewport();
     void RefreshTexts();
-    [[nodiscard]] bool IsVisible() const noexcept { return overlay_ && overlay_->IsVisible(); }
+    [[nodiscard]] bool IsVisible() const noexcept { return modal_ && modal_->IsOpen(); }
     bool ProcessAction(const PhantomCore::Action &action);
     void ProcessInput(const PhantomCore::InputState &input, std::optional<PhantomCore::Point> pointer);
     [[nodiscard]] std::optional<OsuImportChoice> TakeChoice();
@@ -62,6 +62,8 @@ class OsuImportPanel final
     // until it calls Shutdown.
     PhantomCore::Visual2DCanvas *canvas_{};
     const TextCatalog *texts_{};
+    // The engine dialog frame from Initialize until Shutdown; it owns the nodes below.
+    std::optional<PhantomCore::Modal> modal_;
     PhantomCore::Visual2DNode *overlay_{}, *panel_{}, *title_{}, *folder_{}, *list_{}, *status_{};
     PhantomCore::Visual2DNode *import_{}, *cancel_{}, *previous_{}, *next_{};
     PhantomCore::Visual2DNode *barTrack_{}, *barFill_{}, *count_{};

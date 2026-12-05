@@ -70,13 +70,13 @@ void MusicSelectView::Initialize(const EngineServices &services)
     filterPanel_.Initialize(*canvas_, texts_, skin_, &screenVisuals_);
     if (features_.playControls)
         playOptionsPanel_.emplace(*canvas_, texts_, skin_, theme_, &screenVisuals_);
-    favoritesPanel_.Initialize(*canvas_, texts_);
+    favoritesPanel_.Initialize(*canvas_, texts_, skin_, theme_, &screenVisuals_);
     if (features_.chartAdding)
         osuImportPanel_.Initialize(*canvas_, texts_);
     if (features_.records)
         records_.InitializeFilter(*canvas_);
     songMenu_.Initialize(*canvas_, texts_, theme_);
-    alert_.emplace(*canvas_, skin_, theme_.Fonts(), &screenVisuals_);
+    alert_.emplace(*canvas_, skin_, theme_, &screenVisuals_);
     ApplyTexts();
     UpdateResponsiveLayout();
     selection_.SetNotation(settings_.Values().notation);
@@ -100,7 +100,7 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
     // While an open drop-down list holds the keyboard the routers give it the keys and the wheel (ProcessPointer
     // takes rawInput); the screen keeps updating, its own handlers without them.
     std::optional<InputState> keyless;
-    if (canvas_->Overlays().KeyboardScope().has_value())
+    if (canvas_->Overlays().KeyboardHeldBy(OverlayTier::Popup))
         keyless.emplace(rawInput.WithoutKeysOrWheel());
     const InputState &input = keyless ? *keyless : rawInput;
     SynchronizeSearchText();

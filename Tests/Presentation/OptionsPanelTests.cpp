@@ -1078,7 +1078,8 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        std::optional<UiAlert> alertOwner(std::in_place, canvas, skinSelection, fonts, nullptr);
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        std::optional<UiAlert> alertOwner(std::in_place, canvas, skinSelection, *themeOwner, nullptr);
         auto &alert = *alertOwner;
         const InputState idle;
         InputState enter, escape;
@@ -1108,7 +1109,7 @@ namespace
         auto &openList = ui_kit::DropdownOf(openBox);
         Check(openList.Open(canvas.Overlays()), "A list is open before the alert.");
         alert.Show(unsaved);
-        Check(!openList.IsOpen() && canvas.Overlays().OpenCount() == 0, "Showing an alert closes an open list.");
+        Check(!openList.IsOpen() && canvas.Overlays().OpenCount() == 1, "Showing an alert closes an open list.");
         const auto panel = FindNode(canvas.Root(), "Alert.Panel").BoundsInCanvas();
         Check(alert.IsOpen() && panel.width == UiAlert::Width && std::abs(panel.x + panel.width / 2) < .01F,
               "The alert is a 480 wide panel at the Canvas centre.");
@@ -1124,6 +1125,19 @@ namespace
         Check(std::abs(discard.x - (panel.x + 28)) < .01F && save.height == 40 && save.y == cancel.y,
               "An irreversible action stands apart at the left on the same 40px row.");
 
+        // An alert over an open dialog sits on top of it; the dialog stays open below.
+        {
+            Modal dialog(canvas, themeOwner->Dialog(), "Behind");
+            dialog.SetPanelSize({600, 400});
+            dialog.Open();
+            alert.Show(unsaved);
+            PointerInput hover;
+            hover.position = centre(*alert.ButtonNode(2));
+            router.Process(canvas, hover);
+            Check(dialog.IsOpen() && router.HoveredNode() == alert.ButtonNode(2)->Id(),
+                  "An alert opened over a dialog is on top and the dialog stays open.");
+            router.Reset(canvas);
+        }
         Check(!alert.Update(enter) && alert.IsOpen(), "The key that led to an alert does not answer it.");
         Check(alert.Update(enter) == 2U && !alert.IsOpen(), "Enter chooses the primary button.");
         alert.Show(unsaved);

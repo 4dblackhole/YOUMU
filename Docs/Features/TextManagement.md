@@ -273,8 +273,9 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 
 ## 경고 대화상자
 
-`Client/Presentation/UiAlert.*`. 쓰는 화면의 Canvas 맨 위 층(펼친 드롭다운보다 위)에, 화면을 덮는 막과 함께 그린다.
-치수·색은 `UiAlert.cpp`에 있다.
+`Client/Presentation/UiAlert.*`. 엔진 대화상자 틀(`Modal`: 화면을 덮는 막과 가운데 판, 겹침 층 `Modal` 단)에 그린다.
+먼저 열린 대화상자 위에 뜨고, 뜰 때 펼친 목록·메뉴를 닫는다. 버튼은 `UiKit` 버튼(주 버튼 `PrimaryButton`, 나머지
+`SecondaryButton`, 되돌릴 수 없는 동작 `DangerButton`), 긴 진단은 엔진 `ScrollView`가 스크롤한다. 치수는 `UiAlert.cpp`에 있다.
 
 - 심각도(오류·주의·알림)는 띠와 아이콘 색으로 보인다. 아이콘은 스킨의 `Icons.alert`(알림은 `Icons.info`).
 - 제목과 버튼 이름은 영어, 설명은 선택 언어다. 원문 진단(경로·오류)은 고정폭 상자에 두고 길면 그 안에서 휠로 스크롤한다.

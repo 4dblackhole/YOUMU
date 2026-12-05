@@ -35,14 +35,11 @@ void OsuImportPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts
 {
     canvas_ = &canvas;
     texts_ = &texts;
-    overlay_ = &CreatePanel(canvas.Root(), {}, "OsuImport.Overlay");
-    overlay_->SetZIndex(1000);
-    // The shade takes every press that misses a control, so it keeps one colour while pressed:
-    // a press tint would turn the whole screen behind the list blue.
-    ApplyFlatStyle(*overlay_, {0, 0, 0, .3F});
-    overlay_->AddComponent<RectangleCollider2DComponent>();
-    overlay_->AddComponent<PointerReceiverComponent>();
-    panel_ = &CreatePanel(*overlay_, {}, "OsuImport.Panel");
+    // The engine dialog frame: a shade over the screen that takes every press missing the panel, and the
+    // centred panel, above the song list and below lists and hints opened from it.
+    modal_.emplace(canvas, ModalStyle{Color{0, 0, 0, .3F}}, "OsuImport");
+    overlay_ = &modal_->Scrim();
+    panel_ = &modal_->Panel();
     ApplySpriteStyle(*panel_, PanelWhite, PanelWhite);
     const auto label = [this](const char *name, float size)
     {
@@ -74,13 +71,13 @@ void OsuImportPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts
     auto &countText = RequireComponent<TextVisualComponent>(*count_);
     countText.SetFont(countFace.font);
     countText.SetFontWeight(countFace.weight);
-    overlay_->SetVisible(false);
+    modal_->Close();
     RefreshTexts();
     Layout();
 }
 void OsuImportPanel::ShowProgress(const std::wstring &folder, const OsuImportProgress &progress)
 {
-    if (!overlay_)
+    if (!modal_)
         return;
     const bool opening = !ShowsProgress();
     if (!opening)
@@ -97,7 +94,7 @@ void OsuImportPanel::ShowProgress(const std::wstring &folder, const OsuImportPro
         cancelRequested_ = false;
         // The Enter or click that started the step must not cancel it.
         waitRelease_ = true;
-        overlay_->SetVisible(true);
+        modal_->Open();
     }
     RefreshTexts();
     Layout();
@@ -108,8 +105,8 @@ void OsuImportPanel::HideProgress() noexcept
         return;
     progress_.reset();
     cancelRequested_ = false;
-    if (overlay_)
-        overlay_->SetVisible(false);
+    if (modal_)
+        modal_->Close();
 }
 void OsuImportPanel::Open(std::wstring folder, std::vector<OsuImportDifficulty> difficulties)
 {
@@ -124,21 +121,22 @@ void OsuImportPanel::Open(std::wstring folder, std::vector<OsuImportDifficulty> 
     choice_.reset();
     // The Enter or click that opened the folder dialog must not answer this list.
     waitRelease_ = true;
-    overlay_->SetVisible(true);
+    modal_->Open();
     RefreshTexts();
     Layout();
 }
 void OsuImportPanel::Close() noexcept
 {
     if (!IsVisible()) return;
-    overlay_->SetVisible(false);
+    modal_->Close();
     // Hiding the progress is no answer: the step keeps running and shows again with the screen.
     if (progress_) return;
     if (!choice_) choice_ = OsuImportCancelled{};
 }
 void OsuImportPanel::Shutdown() noexcept
 {
-    if (overlay_) overlay_->SetVisible(false);
+    if (modal_) modal_->Close();
+    modal_.reset();
     overlay_ = panel_ = nullptr;
     barTrack_ = barFill_ = count_ = nullptr;
     progress_.reset();
@@ -152,7 +150,6 @@ void OsuImportPanel::Layout()
 {
     const auto logical = canvas_->LogicalSize();
     const float width = std::max(280.0F, std::min(640.0F, logical.width - 24));
-    overlay_->SetBounds({-logical.width / 2, -logical.height / 2, logical.width, logical.height});
     ShowListParts(!progress_);
     if (progress_)
     {
@@ -160,7 +157,7 @@ void OsuImportPanel::Layout()
         return;
     }
     constexpr float height = 452;
-    panel_->SetBounds({(logical.width - width) / 2, (logical.height - height) / 2, width, height});
+    modal_->SetPanelSize({width, height});
     title_->SetBounds({24, 400, width - 48, 30});
     folder_->SetBounds({24, 364, width - 48, 26});
     folder_->SetClipRect({0, 0, width - 48, 26});
@@ -183,7 +180,7 @@ void OsuImportPanel::ShowListParts(const bool shown)
 void OsuImportPanel::LayoutProgress(const float width)
 {
     const auto logical = canvas_->LogicalSize();
-    panel_->SetBounds({(logical.width - width) / 2, (logical.height - ProgressHeight) / 2, width, ProgressHeight});
+    modal_->SetPanelSize({width, ProgressHeight});
     title_->SetBounds({24, 146, width - 48, 30});
     folder_->SetBounds({24, 116, width - 48, 24});
     folder_->SetClipRect({0, 0, width - 48, 24});
@@ -296,7 +293,7 @@ void OsuImportPanel::AnswerCancel()
 void OsuImportPanel::Finish(OsuImportChoice choice)
 {
     choice_ = std::move(choice);
-    overlay_->SetVisible(false);
+    modal_->Close();
 }
 bool OsuImportPanel::ProcessAction(const Action &action)
 {
