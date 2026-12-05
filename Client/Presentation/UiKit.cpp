@@ -78,7 +78,12 @@ Visual2DNode &ui_kit::IconButton(const ButtonStyle &look, Visual2DNode &parent, 
 
 Visual2DNode &ui_kit::Switch(const UiTheme &theme, Visual2DNode &parent, const Rect bounds, std::string name)
 {
-    return CreateSwitch(parent, bounds, false, theme.Switch(), std::move(name));
+    return Switch(theme.Switch(), parent, bounds, std::move(name));
+}
+
+Visual2DNode &ui_kit::Switch(const SwitchStyle &look, Visual2DNode &parent, const Rect bounds, std::string name)
+{
+    return CreateSwitch(parent, bounds, false, look, std::move(name));
 }
 
 void ui_kit::ShowSwitch(Visual2DNode &node, const bool on, const bool enabled)

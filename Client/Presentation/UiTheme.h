@@ -93,6 +93,8 @@ class UiTheme final
         PhantomCore::Color fieldFill, fieldUnderline, fieldDisabled;
         // A mode's form label when it names no look of its own.
         PhantomCore::ControlTextStyle formLabel;
+        // A form's switch: the whole row, its caption before the track.
+        PhantomCore::SwitchStyle formSwitch;
         // The Audio tab's tool row: the range and offset steps, the shown range and the Offset caption.
         PhantomCore::ButtonStyle audioStep;
         PhantomCore::ControlTextStyle audioWindow, audioCaption;

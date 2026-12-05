@@ -1,4 +1,5 @@
 #pragma once
+#include "EditorAction.h"
 #include "EditorAnalysisController.h"
 #include "App/MusicLoadMode.h"
 #include "EditorForms.h"
@@ -378,3 +379,8 @@ class EditorWorkspace final : public IEditorContext
     std::uint64_t audioSourceRevision_{};
     bool creating_{};
 };
+
+// The pattern offset's controls, which the Audio tab and the Music panel share: a step of milliseconds from the offset
+// now, and the typed offset.
+[[nodiscard]] EditorAction PatternOffsetStep(double milliseconds);
+[[nodiscard]] EditorFieldCommit PatternOffsetCommit();

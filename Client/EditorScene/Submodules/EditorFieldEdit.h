@@ -42,6 +42,7 @@ class EditorFieldEdit final
                                                      const std::function<EditorFieldEdit *()> &find);
 
 // A number field's commit: the typed text read as a number (other text is refused with ParseNumber's reason) and
-// handed to apply, a workspace change whose refusal keeps the text with its message.
-using EditorNumberApply = std::function<std::optional<EditError>(EditorWorkspace &, double)>;
+// handed to apply, a workspace change whose refusal keeps the text with its message. apply is a plain function (a
+// lambda without captures), so the commit holds one pointer and makes no allocation.
+using EditorNumberApply = std::optional<EditError> (*)(EditorWorkspace &, double);
 [[nodiscard]] EditorFieldCommit NumberCommit(EditorNumberApply apply);

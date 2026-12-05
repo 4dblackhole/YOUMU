@@ -1,12 +1,14 @@
 #pragma once
 #include "../EditorForm.h"
 #include "EditorTabBase.h"
+#include <cstdint>
 #include <optional>
 #include <string>
 
 // A tab with its own engine controls: an EditorForm on a node over the frame, above the surface like the view's fields.
 // It hands the form the actions of its nodes, the focus that left a field and the pointer over its controls, and shows
-// the form only while the tab is the current one.
+// the form only while the tab is the current one. When the theme's looks change (a skin change) the form is emptied
+// and the tab declares it again in the new looks.
 class EditorFormTab : public EditorTabBase
 {
   public:
@@ -30,9 +32,13 @@ class EditorFormTab : public EditorTabBase
     // The form's node from its top-left in frame coordinates.
     void PlaceForm(PhantomCore::Rect rect);
     [[nodiscard]] EditorForm &FormOf() noexcept { return *form_; }
+    // True once after the theme's looks changed: the form is empty and the tab declares it again.
+    [[nodiscard]] bool Restyled();
 
   private:
     // Over the frame, above the surface; owned by the Canvas from InitializeForm until Shutdown.
     PhantomCore::Visual2DNode *formNode_{};
     std::optional<EditorForm> form_;
+    // The theme revision the form was declared in.
+    std::uint64_t themeRevision_{};
 };

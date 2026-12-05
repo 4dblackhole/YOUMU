@@ -59,7 +59,7 @@ sprite.AddComponent<PhantomCore::PointerReceiverComponent>(
 | 표시 | `SpriteVisualComponent`, `TextVisualComponent` |
 | 충돌 | `RectangleCollider2DComponent`, `CircleCollider2DComponent`, `CustomCollider2DComponent`(삼각형·알파 마스크 등 게임 전용 판정) |
 | 입력 | `PointerReceiverComponent` |
-| 동작 | `ButtonBehaviorComponent`, `ToggleBehaviorComponent`, `SliderBehaviorComponent` |
+| 동작 | `ButtonBehaviorComponent`, `ToggleBehaviorComponent` |
 | 컨트롤(`Controls/`) | `DropdownComponent`, `PopupListComponent`, `ScrollViewComponent`, `ScrollbarComponent`, `TextFieldComponent` |
 | 갱신 | `AnimatorComponent` |
 

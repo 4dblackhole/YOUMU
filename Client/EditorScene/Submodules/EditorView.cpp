@@ -297,11 +297,10 @@ void EditorView::InputField(Rect r, std::wstring label, std::wstring text, Edito
     Box({r.x, r.y + r.height - 2, r.width, 2}, ui_colors::Rgb(0xB5CFF5));
     if (fields_.Available() && !fieldsCovered_)
     {
-        // The text field sits inside the underline, inset from the box.
-        const Rect inner{r.x + 6, r.y + 4, r.width - 12, r.height - 8};
+        // The text field covers the box, so a press anywhere in it takes the keyboard; its text sits inset.
         fieldKey_.clear();
         std::format_to(std::back_inserter(fieldKey_), "{}@{:.0f},{:.0f}", Utf8(label), r.x, r.y);
-        fields_.Declare(fieldKey_, ToNode(inner), text, std::move(commit), number, std::move(typing));
+        fields_.Declare(fieldKey_, ToNode(r), text, std::move(commit), number, std::move(typing));
         fieldRects_.push_back(r);
         return;
     }

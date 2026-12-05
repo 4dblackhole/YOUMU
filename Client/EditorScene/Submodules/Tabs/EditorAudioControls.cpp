@@ -19,14 +19,6 @@ namespace
     {
         return {x, (ToolsHeight - height) * .5F, width, height};
     }
-
-    [[nodiscard]] EditorAction OffsetStep(const double delta)
-    {
-        return [delta](const EditorActionContext &context) {
-            const double now = context.state.Document().Header().PatternOffsetMilliseconds();
-            context.state.ReportRefusal(context.state.SetPatternOffset(now + delta));
-        };
-    }
 } // namespace
 
 void EditorAudioTab::DeclareTools()
@@ -43,11 +35,9 @@ void EditorAudioTab::DeclareTools()
     tools_.zoomIn = form.Button({}, L"+", looks.audioStep,
                                 [](const EditorActionContext &context) { context.state.ZoomAudioIn(); });
     tools_.offsetCaption = form.Label({}, L"", looks.audioCaption, TextAlignment::Trailing);
-    tools_.offsetDecrease = form.Button({}, L"", looks.audioStep, OffsetStep(-1));
-    tools_.offset = form.Field({}, L"", true, NumberCommit([](EditorWorkspace &state, const double milliseconds) {
-        return state.SetPatternOffset(milliseconds);
-    }));
-    tools_.offsetIncrease = form.Button({}, L"", looks.audioStep, OffsetStep(1));
+    tools_.offsetDecrease = form.Button({}, L"", looks.audioStep, PatternOffsetStep(-1));
+    tools_.offset = form.Field({}, L"", true, PatternOffsetCommit());
+    tools_.offsetIncrease = form.Button({}, L"", looks.audioStep, PatternOffsetStep(1));
 }
 
 void EditorAudioTab::ShowTools()
