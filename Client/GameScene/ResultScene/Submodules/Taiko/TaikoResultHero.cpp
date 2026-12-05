@@ -80,7 +80,7 @@ void TaikoResultView::BuildHero(Visual2DNode &root)
     tooltip.SetVisible(false);
     auto &caption = CreateLabel(tooltip, {0, 0, 10, 26}, L"", "Result.RingTooltipText");
     auto &captionText = *caption.GetComponent<TextVisualComponent>();
-    captionText.SetFont(fonts_.Text());
+    captionText.SetFont(theme_.Fonts().Text());
     captionText.SetFontSize(12);
     captionText.SetFontWeight(700);
     captionText.SetTextColor(White);

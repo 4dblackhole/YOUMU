@@ -74,8 +74,7 @@ class TaikoResultView final : public IResultView
     PhantomCore::ScreenVisual2DManager &visuals_;
     const TextCatalog &texts_;
     const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
-    const UiTheme &theme_;         // The same.
-    const UiFonts &fonts_;         // theme_'s.
+    const UiTheme &theme_;         // The same; its fonts are the view's faces.
     ResultViewContext context_;
     PhantomCore::ImageHandle sky_, leftScrim_, rightScrim_, banner_, bottomBar_, modeBadge_, modeIcon_;
     PhantomCore::ImageHandle rankRing_, rankImage_;

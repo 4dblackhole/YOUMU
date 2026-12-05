@@ -25,10 +25,12 @@ bool MusicSelectView::ProcessSongMenu(const InputState &input)
             return true;
         }
     }
-    // The menu takes a left press outside it and Esc itself; a right press elsewhere closes it here.
-    if (!rightPressed || !songMenu_.IsOpen())
+    // The menu takes a left press outside it, the wheel (it scrolls the list below) and Esc itself; a right press
+    // elsewhere closes it here and does nothing else, while one on the menu keeps it.
+    if (!rightPressed || !songMenu_.IsOpen() || songMenu_.Contains(inputRouter_.HoveredNode()))
         return false;
     songMenu_.Close();
+    static_cast<void>(canvas_->TakeActions());
     inputRouter_.Reset(*canvas_);
     return true;
 }

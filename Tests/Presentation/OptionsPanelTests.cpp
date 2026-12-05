@@ -1408,12 +1408,15 @@ namespace
         const auto keysOf = [](const PhantomCore::TooltipContent &content) {
             std::wstring joined;
             for (const auto &key : content.keys)
-                joined += L"[" + key.joinBefore + L"]" + key.text;
+                joined += (key.joinBefore == TooltipJoin::Chord         ? L"+"
+                           : key.joinBefore == TooltipJoin::Alternative ? L"/"
+                                                                        : L"") +
+                          key.text;
             return joined;
         };
-        Check(keysOf(ui_kit::Hint(L"Options", L"Ctrl+O")) == L"[]Ctrl[+]O", "Ctrl+O is a chord of two chips.");
-        Check(keysOf(ui_kit::Hint(L"", L"Esc / Enter")) == L"[]Esc[ / ]Enter", "Esc / Enter offers two alternatives.");
-        Check(keysOf(ui_kit::Hint(L"", L"Ctrl+Shift+S / F12")) == L"[]Ctrl[+]Shift[+]S[ / ]F12",
+        Check(keysOf(ui_kit::Hint(L"Options", L"Ctrl+O")) == L"Ctrl+O", "Ctrl+O is a chord of two chips.");
+        Check(keysOf(ui_kit::Hint(L"", L"Esc / Enter")) == L"Esc/Enter", "Esc / Enter offers two alternatives.");
+        Check(keysOf(ui_kit::Hint(L"", L"Ctrl+Shift+S / F12")) == L"Ctrl+Shift+S/F12",
               "Chords and alternatives combine.");
         const auto plain = ui_kit::Hint(L"Stop");
         Check(plain.keys.empty() && plain.label == L"Stop" && !plain.Empty(), "A hint without keys is its label.");
@@ -1436,6 +1439,8 @@ namespace
         }
         const auto plate = tooltip.PlateBounds().value_or(Rect{});
         Check(chips == 2 && joins == 1, "The options hint shows its two key chips joined by a plus.");
+        Check(themeOwner->Tooltip().chordJoinWidth == 8 && themeOwner->Tooltip().alternativeJoinWidth == 14,
+              "A plus is 8 wide and a slash 14, as the hints always had.");
         Check(tooltip.IsShown() && plate.height == 32, "A hint with key chips sits on a 32-high plate.");
         const auto *label = FindNode(canvas.Root(), "Tooltip.Label").GetComponent<TextVisualComponent>();
         Check(label->FontSize() == 13 && label->TextColor().red == 1, "Hints are 13px white text.");
