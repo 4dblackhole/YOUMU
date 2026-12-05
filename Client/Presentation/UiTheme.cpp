@@ -156,6 +156,7 @@ namespace
     constexpr Color KeyLine = ui_colors::Rgb(0xFFFFFF, .26F), JoinColour = ui_colors::Rgb(0xFFFFFF, .55F);
     // The right-click menu: 200 wide, 30px rows of 13px text, a faint rule between groups.
     constexpr float MenuWidth = 200, MenuRow = 30, MenuPadding = 4, MenuTextSize = 13, MenuTextInset = 14;
+    constexpr float MenuCorner = 4;
     constexpr std::uint16_t MenuWeight = 400;
     constexpr Color MenuRule = ui_colors::Rgb(0xFFFFFF, .2F);
 
@@ -238,6 +239,7 @@ namespace
         list.textLeft = MenuTextInset;
         list.textRight = MenuTextInset;
         list.panel = theme::BrandDeep;
+        list.cornerRadius = MenuCorner;
         list.edgeThickness = 0;
         list.item = Text(fonts, MenuTextSize, MenuWeight, ui_colors::White);
         list.chosenItem = list.item;
