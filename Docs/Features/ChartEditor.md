@@ -13,8 +13,11 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 - 메뉴 줄: File·Edit 메뉴, 문서 이름(`대표 곡명 · 아티스트 [난이도]`), 새 난이도의 `New`, 저장 안 한 변경의 금빛 점,
   오른쪽 끝 모드 표시.
 - 탭 줄: Compose·Audio·Metadata. 상태 문구(입력 오류·저장 경로·화면 구성 오류)는 탭 줄 오른쪽.
-- 아래 띠: Back, 재생/일시정지, 현재 시각(ms 입력칸, 재생 중에는 표시만), 재생 속도, 타임라인, 곡 길이,
-  Save(새 난이도는 Create).
+- 아래 띠: Back, 재생/일시정지, 현재 시각(ms 입력칸, 재생 중에는 꺼지고 흐르는 시각만 보임), 재생 속도, 타임라인,
+  곡 길이, Save(새 난이도는 Create).
+- 메뉴 줄·탭 줄·아래 띠는 엔진 컨트롤이다(`EditorShell`). 버튼은 누른 채 그 위에서 뗄 때 실행하고, 밖으로 나가 떼면
+  실행하지 않는다. Back·Save 모양은 스킨의 `Buttons.SlantRight`·`SlantLeft` 그림, 타임라인·박자 분할은 엔진 슬라이더다
+  (`Editor` 스킨 부품, [Assets](Assets.md)).
 
 ### Compose
 
@@ -202,7 +205,7 @@ Edit 메뉴의 `Find / Replace`(Ctrl+F)가 가운데 창을 연다. 찾기 레�
 
 | 키·조작 | 동작 |
 | --- | --- |
-| Alt+F, F10 / Alt+E | File / Edit 메뉴. 방향키로 고르고 Enter로 실행 |
+| Alt+F, F10 / Alt+E | File / Edit 메뉴(열린 메뉴면 닫음). 첫 항목을 가리키고 열린다. ↑/↓로 고르고 Enter로 실행 |
 | Ctrl+S | 저장(새 난이도는 Create) |
 | Ctrl+Z / Ctrl+Y, Ctrl+Shift+Z | Undo / Redo |
 | Ctrl+C / Ctrl+V / Ctrl+Shift+V | 복사 / 붙여넣기 / 공백 포함 붙여넣기 |
@@ -220,8 +223,10 @@ Edit 메뉴의 `Find / Replace`(Ctrl+F)가 가운데 창을 연다. 찾기 레�
 메뉴:
 
 - File: Save, 현재 YMM·YMP·YME 각각의 폴더 열기. Edit: Undo·Redo·Copy·Paste·공백 포함 붙여넣기·Find / Replace.
-- 에디터 전용 Canvas 메뉴다(Windows 네이티브 메뉴가 아님).
-- 메뉴가 열린 동안 뒤쪽 입력을 막는다. 바깥 클릭이나 Esc는 메뉴만 닫는다.
+- 에디터 Canvas의 엔진 팝업 메뉴다(Windows 네이티브 메뉴가 아님). 항목 오른쪽 끝에 단축키를 보인다.
+- 메뉴가 열린 동안 뒤쪽 입력(키·누르기·휠)을 막는다. 바깥 누르기(왼쪽·오른쪽)나 Esc는 메뉴만 닫는다.
+- 열린 메뉴에서 ←/→로 다른 메뉴로 옮기지 않는다. Esc로 닫고 Alt+F / Alt+E로 연다. ↑는 첫 항목에서 멈춘다.
+- 다른 메뉴가 열린 채 Ctrl 단축키를 누르면 메뉴를 닫고 그 단축키를 실행한다.
 
 노트 도구:
 
@@ -293,7 +298,9 @@ EditorScene                     조립 흐름만
     EditorMetronome             박자 눈금과 클릭 cue 캐시
   EditorView                    즉시 모드 화면 구성, 탭 배열, 포인터 라우터 하나(경고 열림 때 휠 포함)
     EditorStage                 한 빌드의 그림(EditorVisual)과 누름 영역. 나중에 더한 영역이 위
-    EditorShellView             탭 줄과 아래 띠
+    EditorShell                 메뉴 막대·탭 줄·상태 문구·아래 띠(엔진 컨트롤). 부분마다 자기 번호가 바뀔 때만 노드를 고침
+      EditorMenuBar             File·Edit 버튼과 엔진 팝업 메뉴, 문서 이름. 고른 의도만 돌려줌, 문서·모드·Scene을 모름
+    EditorShellView             셸 버튼의 명령(EditorShellCommands)·배속 걸음·박자 분할 슬라이더
     EditorCurvesDialog / EditorFindDialog
     IEditorTab                  탭 본문의 그리기·입력 계약(Submodules/Tabs)
       EditorComposeTab          도구 줄·레인 머리·채널 순서
@@ -301,7 +308,6 @@ EditorScene                     조립 흐름만
         IComposeChannel         채널마다 머리 값·채널 줄·편집 패널(Tabs/Channels)
       EditorAudioTab            파형·스펙트럼(EditorAudioSelection·EditorAudioControls)
       EditorMetadataTab         모드의 Metadata 그리기
-    EditorMenuBar               Canvas 메뉴와 입력 점유. 의도만 반환, 문서·모드·Scene을 모름
     EditorTextFields            키별 엔진 입력칸 노드(빌드마다 선언)
     EditorForm                  엔진 컨트롤 묶음(글·칸·버튼·스위치·선택)과 명령. 다시 쓰는 패널이 씀
     EditorFieldEdit             두 입력칸 소유자가 함께 쓰는 칸 규칙(확정·거부·Esc·포커스 중 문서 값 대기·숨김도 떠남)

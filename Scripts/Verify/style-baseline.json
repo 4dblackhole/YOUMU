@@ -80,11 +80,8 @@
   "catch": 1,
   "throw": 3
  },
- "Client/EditorScene/Submodules/EditorMenuBar.cpp": {
-  "throw": 2
- },
  "Client/EditorScene/Submodules/EditorMenuBar.h": {
-  "raw-pointer-member": 4
+  "raw-pointer-member": 3
  },
  "Client/EditorScene/Submodules/EditorPatternCreation.cpp": {
   "throw": 4
@@ -107,7 +104,7 @@
   "throw": 2
  },
  "Client/EditorScene/Submodules/EditorView.h": {
-  "raw-pointer-member": 2
+  "raw-pointer-member": 1
  },
  "Client/EditorScene/Submodules/EditorWorkspace.cpp": {
   "catch": 1,

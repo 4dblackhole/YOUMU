@@ -1,6 +1,7 @@
 #include "EditorFoundationTests.h"
 #include "Editing/ChartEditor.h"
 #include "EditorScene/Submodules/EditorForm.h"
+#include "EditorScene/Submodules/EditorShell.h"
 #include "EditorScene/Submodules/EditorStage.h"
 #include "EditorScene/Submodules/EditorSupport.h"
 #include "EditorScene/Submodules/EditorTextFields.h"
@@ -8,7 +9,10 @@
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
 #include "Presentation/UiKit.h"
 #include "TestAssets.h"
+#include <algorithm>
+#include <array>
 #include <chrono>
+#include <cmath>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -400,6 +404,158 @@ namespace
                   << " ms, node count back to " << start << "." << std::endl;
     }
 
+    // The shell changes a part's nodes only when that part's own numbers moved; its buttons run when released over
+    // them; switching tabs and dragging the timeline many times keep its nodes as they were.
+    void TestShell(const UiTheme &theme, EditorUnderTest &editor, TextCatalog &texts, const EditorActionContext &context)
+    {
+        using Part = EditorShell::Part;
+        Visual2DCanvas canvas{{1280, 720}};
+        auto &frame = canvas.CreateNode(Anchor::Center, "Editor");
+        EditorShell shell{theme};
+        int backs = 0;
+        const EditorAction none = [](const EditorActionContext &) {};
+        shell.Initialize(canvas, frame, texts, {"Editor.tabs.0", "Editor.tabs.1", "Editor.tabs.2"},
+                         {[&backs](const EditorActionContext &) { ++backs; }, none, none, none, none, none});
+        shell.Resize(1280, 1);
+        EditorWorkspace &state = editor.state;
+        shell.Refresh(state);
+        const auto counts = [&shell] {
+            std::array<std::size_t, static_cast<std::size_t>(Part::Count)> all{};
+            for (std::size_t part = 0; part < all.size(); ++part)
+                all[part] = shell.Redraws(static_cast<Part>(part));
+            return all;
+        };
+        const auto redrawn = [&](const char *name, const std::vector<Part> &expected, const auto &change) {
+            const auto before = counts();
+            change();
+            shell.Refresh(state);
+            const auto after = counts();
+            for (std::size_t part = 0; part < before.size(); ++part)
+            {
+                const bool wanted = std::ranges::find(expected, static_cast<Part>(part)) != expected.end();
+                if (wanted != (after[part] > before[part]))
+                    throw std::runtime_error(std::string("Shell: ") + name + " redrew the wrong parts.");
+            }
+        };
+        redrawn("nothing", {}, [] {});
+        redrawn("Seek", {Part::Time}, [&] { static_cast<void>(state.Seek(250)); });
+        redrawn("SetStatus", {Part::Status}, [&] { state.SetStatus("Probe status"); });
+        redrawn("SetPlaybackRate", {Part::Transport, Part::Time}, [&] { static_cast<void>(state.SetPlaybackRate(1.5)); });
+        redrawn("SelectTab", {Part::Menu, Part::Tabs, Part::Status, Part::Captions},
+                [&] { state.SelectTab(EditorTab::Metadata); });
+        redrawn("SetDivision", {}, [&] { static_cast<void>(state.SetDivision(8)); });
+        redrawn("AddNote", {Part::Menu, Part::Range}, [&] { Check(!state.AddNote({2, {}}, 1), "A note goes in."); });
+        // A part left alone keeps even a text written over it until its own number moves.
+        auto &status = *shell.StatusLine()->GetComponent<TextVisualComponent>();
+        status.SetText(L"Written over");
+        static_cast<void>(state.Seek(500));
+        shell.Refresh(state);
+        Check(status.Text() == L"Written over", "A change of another part leaves the status line alone.");
+        state.SetStatus("Probe status 2");
+        shell.Refresh(state);
+        Check(status.Text() == L"Probe status 2", "The status line shows its own change.");
+        // The status line reads at the right end of the tab bar, after the tabs.
+        const Rect statusBounds = shell.StatusLine()->BoundsInCanvas();
+        const Rect tabsBounds = shell.Tabs()->BoundsInCanvas();
+        Check(statusBounds.x >= tabsBounds.x + tabsBounds.width && statusBounds.x + statusBounds.width <= 640,
+              "The status line stands after the tabs, inside the tab bar.");
+
+        // While playing the time field shows the running time and takes no typing.
+        Visual2DNode *timeField = shell.Footer().Node(shell.FooterControls().time);
+        if (timeField == nullptr)
+            throw std::runtime_error("The footer has its time field.");
+        Check(timeField->IsEnabled(), "The time field takes typing while stopped.");
+        if (const auto refused = state.TogglePlayback())
+            throw std::runtime_error("Playback must start for the time field check: " + refused->message);
+        shell.Refresh(state);
+        const std::wstring running{timeField->GetComponent<TextFieldComponent>()->Text()};
+        Check(!timeField->IsEnabled() && running.find(L':') != std::wstring::npos,
+              "While playing the time field is off and shows the running time.");
+        Check(!state.TogglePlayback(), "Playback stops.");
+        shell.Refresh(state);
+        Check(timeField->IsEnabled(), "Stopping gives the time field back.");
+
+        // Back runs when released over it; a press released elsewhere runs nothing.
+        Visual2DInputRouter pointer;
+        const auto press = [&](const Point at, const bool down, const bool pressed, const bool released) {
+            PointerInput input;
+            input.available = true;
+            input.position = at;
+            input.leftButtonDown = down;
+            input.leftButtonPressed = pressed;
+            input.leftButtonReleased = released;
+            pointer.Process(canvas, input);
+            canvas.Update(0.0);
+            for (const Action &action : canvas.TakeActions())
+                static_cast<void>(shell.Handle(action, context));
+            shell.Refresh(state);
+        };
+        const Rect back = shell.Footer().Node(shell.FooterControls().back)->BoundsInCanvas();
+        const Point onBack{back.x + back.width * .5F, back.y + back.height * .5F};
+        press(onBack, true, true, false);
+        Check(backs == 0, "A button does not run on the press.");
+        press(onBack, false, false, true);
+        Check(backs == 1, "A button runs when released over it.");
+        press(onBack, true, true, false);
+        press({onBack.x, onBack.y + 300}, true, false, false);
+        press({onBack.x, onBack.y + 300}, false, false, true);
+        Check(backs == 1, "A press released away from the button runs nothing.");
+
+        // Short stress: two hundred tab switches through the tab bar and a thousand timeline steps.
+        const auto nodes = [&canvas] {
+            std::size_t count = 0;
+            for (std::vector<const Visual2DNode *> stack{&canvas.Root()}; !stack.empty();)
+            {
+                const Visual2DNode *node = stack.back();
+                stack.pop_back();
+                ++count;
+                for (const auto &child : node->Children())
+                    stack.push_back(child.get());
+            }
+            return count;
+        };
+        const std::size_t before = nodes();
+        auto began = std::chrono::steady_clock::now();
+        for (int round = 0; round < 200; ++round)
+        {
+            // The tab group reports from its own node.
+            Visual2DNode *tabs = shell.Tabs();
+            if (tabs == nullptr)
+                throw std::runtime_error("The tab bar has its tabs.");
+            const std::size_t index = round % 2 == 0 ? 2 : 0;
+            static_cast<void>(shell.Handle(Action{tabs->Id(), Action::SelectionChanged{index}, 0}, context));
+            shell.Refresh(state);
+            Check(state.Tab() == static_cast<EditorTab>(index), "A tab chosen in the tab bar is the workspace's tab.");
+        }
+        const auto tabMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+        Check(nodes() == before, "Switching tabs keeps the shell's nodes.");
+        Visual2DNode *timeline = shell.Timeline();
+        const Rect track = timeline->BoundsInCanvas();
+        const float y = track.y + track.height * .5F;
+        began = std::chrono::steady_clock::now();
+        press({track.x + 1, y}, true, true, false);
+        double last = state.TimeMilliseconds();
+        bool forward = true;
+        for (int step = 1; step <= 1000; ++step)
+        {
+            // The last step goes past the track's end, which holds the timeline at its end.
+            const float past = step == 1000 ? 20.0F : 0.0F;
+            press({track.x + 1 + (track.width - 2) * static_cast<float>(step) / 1000.0F + past, y}, true, false, false);
+            forward = forward && state.TimeMilliseconds() >= last;
+            last = state.TimeMilliseconds();
+        }
+        press({track.x + track.width + 20, y}, false, false, true);
+        const auto dragMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+        const auto [begin, end] = state.TimelineRangeMilliseconds();
+        Check(forward && std::abs(state.TimeMilliseconds() - end) <= 1, "Dragging the timeline seeks as it goes, to its end.");
+        Check(nodes() == before, "Dragging keeps the shell's nodes.");
+        std::cout << "Editor shell stress: 200 tab switches " << tabMs << " ms, 1,000 timeline steps " << dragMs << " ms."
+                  << std::endl;
+        shell.Shutdown();
+        Check(canvas.Overlays().OpenCount() == 0, "Shutdown leaves no menu open.");
+        std::cout << "Editor shell: own numbers only, release to run, tab bar and timeline passed." << std::endl;
+    }
+
     // The topmost press area wins; outside every area there is none; Begin drops them.
     void TestStage(const EditorActionContext &context)
     {
@@ -429,8 +585,15 @@ void TestEditorFoundation(ScreenVisual2DManager &visuals, const EngineServices &
     const UiFonts fonts{assets};
     const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
     const UiTheme &theme = *themeOwner;
+    // Before the workspace, which borrows it for playback until it goes.
+    AudioSystem audio;
+    AudioConfig config;
+    config.preferredBackend = AudioOutputBackend::NoSound;
+    std::string error;
+    Check(audio.Initialize(config, nullptr, nullptr, error), error.c_str());
     const auto editor = std::make_unique<EditorUnderTest>(assets, visuals, texts, theme);
     editor->state.Initialize();
+    editor->state.InitializePlayback(audio);
     editor->view.Initialize(services);
     const EditorActionContext context{editor->view, editor->state, texts};
     TestRevisions(editor->state);
@@ -440,5 +603,6 @@ void TestEditorFoundation(ScreenVisual2DManager &visuals, const EngineServices &
     TestLeaveRules(theme, context);
     TestFormStress(theme);
     TestStage(context);
+    TestShell(theme, *editor, texts, context);
     editor->view.Shutdown();
 }

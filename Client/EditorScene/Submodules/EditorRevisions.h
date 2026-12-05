@@ -2,6 +2,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
+#include <optional>
+#include <vector>
 
 // What part of the editor's state changed. Each part of the screen remembers the numbers it showed and redraws only
 // when one of them moved (EditorRevisions); the workspace raises them and knows nothing of the screen.
@@ -46,4 +49,36 @@ class EditorRevisions final
         return static_cast<std::size_t>(change);
     }
     std::array<std::uint64_t, static_cast<std::size_t>(EditorChange::Count)> values_{};
+};
+
+// What one part of the screen showed last: the numbers of its own parts, the texts' revision and the frame's width.
+// Moved says whether to redraw and remembers the new values; the first call always moves.
+class EditorRevisionWatch final
+{
+  public:
+    explicit EditorRevisionWatch(const std::initializer_list<EditorChange> parts) : parts_(parts) {}
+
+    [[nodiscard]] bool Moved(const EditorRevisions &revisions, const std::uint64_t texts, const float width)
+    {
+        bool moved = !width_.has_value() || *width_ != width;
+        moved = moved || texts_ != texts;
+        seen_.resize(parts_.size());
+        for (std::size_t index = 0; index < parts_.size(); ++index)
+        {
+            const std::uint64_t value = revisions.Of(parts_[index]);
+            moved = moved || seen_[index] != value;
+            seen_[index] = value;
+        }
+        texts_ = texts;
+        width_ = width;
+        return moved;
+    }
+    // The next Moved redraws (a part rebuilt its nodes).
+    void Forget() noexcept { width_.reset(); }
+
+  private:
+    std::vector<EditorChange> parts_;
+    std::vector<std::uint64_t> seen_;
+    std::uint64_t texts_{};
+    std::optional<float> width_;
 };

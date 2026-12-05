@@ -2,9 +2,15 @@
 #include "EditorScene/Submodules/EditorLayout.h"
 #include "EditorScene/Submodules/EditorMenuBar.h"
 #include "TestAssets.h"
+#include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
+#include <iostream>
+#include <memory>
 #include <stdexcept>
+#include <vector>
+#include <Windows.h>
 
 using namespace PhantomCore;
 
@@ -12,144 +18,296 @@ namespace
 {
     void Check(bool value, const char *message)
     {
-        if (!value) throw std::runtime_error(message);
+        if (!value)
+            throw std::runtime_error(message);
     }
+
     Visual2DNode *Find(Visual2DNode &node, std::string_view name)
     {
-        if (node.Name() == name) return &node;
+        if (node.Name() == name)
+            return &node;
         for (const auto &child : node.Children())
-            if (auto *found = Find(*child, name)) return found;
+            if (auto *found = Find(*child, name))
+                return found;
         return nullptr;
     }
-}
+
+    // A window's text input host that does nothing.
+    class QuietHost final : public ITextInputHost
+    {
+      public:
+        void Activate() noexcept override {}
+        void Deactivate() noexcept override {}
+        void CancelComposition() noexcept override {}
+        void SetCompositionArea(TextInputArea) noexcept override {}
+        std::optional<std::wstring> ReadClipboardText() override { return std::nullopt; }
+        bool WriteClipboardText(std::wstring_view) noexcept override { return true; }
+        std::optional<double> CaretBlinkSeconds() const noexcept override { return std::nullopt; }
+        DoubleClickSettings DoubleClick() const noexcept override { return {}; }
+    };
+
+    // The editor's Canvas with its routers and the menu bar, driven one Update at a time. Each Update hands the
+    // Canvas's actions to the bar, as the editor does, and keeps the actions the bar named.
+    struct MenuScreen
+    {
+        Visual2DCanvas canvas{{1280, 720}};
+        Visual2DInputRouter pointer;
+        Visual2DKeyboardRouter keyboard;
+        QuietHost host;
+        EditorMenuBar *bar{};
+        std::vector<EditorMenuAction> chosen;
+        std::size_t foreign{};
+        NodeId probe{};
+
+        void Take()
+        {
+            canvas.Update(0.0);
+            for (const Action &action : canvas.TakeActions())
+            {
+                const auto answer = bar->Handle(action);
+                if (answer.action)
+                    chosen.push_back(*answer.action);
+                foreign += action.source == probe ? 1 : 0;
+            }
+        }
+        void Pointer(const Point at, const bool down, const bool pressed, const bool released)
+        {
+            PointerInput input;
+            input.available = true;
+            input.position = at;
+            input.leftButtonDown = down;
+            input.leftButtonPressed = pressed;
+            input.leftButtonReleased = released;
+            pointer.Process(canvas, input);
+            const KeyboardCanvas entry{&canvas, &pointer, {}};
+            static_cast<void>(keyboard.Process({&entry, 1}, {{}, &host}));
+            Take();
+        }
+        void Click(const Point at)
+        {
+            Pointer(at, true, true, false);
+            Pointer(at, false, false, true);
+        }
+        void Key(const std::uint16_t virtualKey)
+        {
+            const std::vector<TextInputEvent> events{TextInputEvent{TextInputEvent::EditKey{virtualKey, false, false, false}}};
+            const KeyboardCanvas entry{&canvas, &pointer, {}};
+            static_cast<void>(keyboard.Process({&entry, 1}, {events, &host}));
+            Take();
+        }
+        void Idle()
+        {
+            const KeyboardCanvas entry{&canvas, &pointer, {}};
+            static_cast<void>(keyboard.Process({&entry, 1}, {{}, &host}));
+            Take();
+        }
+    };
+
+    [[nodiscard]] Point CenterOf(const Visual2DNode &node)
+    {
+        const Rect bounds = node.BoundsInCanvas();
+        return {bounds.x + bounds.width * .5F, bounds.y + bounds.height * .5F};
+    }
+
+    // The visible row of the open menu whose caption is text (a pooled row shows one item).
+    [[nodiscard]] const Visual2DNode *RowOf(Visual2DNode &list, const std::wstring_view text)
+    {
+        const Visual2DNode *found = nullptr;
+        for (std::vector<const Visual2DNode *> stack{&list}; !stack.empty();)
+        {
+            const Visual2DNode *node = stack.back();
+            stack.pop_back();
+            if (!node->IsVisible())
+                continue;
+            const auto *label = node->Name() == "Label" ? node->GetComponent<TextVisualComponent>() : nullptr;
+            if (label != nullptr && label->Text() == text)
+                found = node->Parent();
+            for (const auto &child : node->Children())
+                stack.push_back(child.get());
+        }
+        return found;
+    }
+
+    [[nodiscard]] std::vector<std::wstring> Details(Visual2DNode &list)
+    {
+        std::vector<std::wstring> keys;
+        for (std::vector<const Visual2DNode *> stack{&list}; !stack.empty();)
+        {
+            const Visual2DNode *node = stack.back();
+            stack.pop_back();
+            if (!node->IsVisible())
+                continue;
+            if (node->Name() == "Detail")
+                keys.emplace_back(node->GetComponent<TextVisualComponent>()->Text());
+            for (const auto &child : node->Children())
+                stack.push_back(child.get());
+        }
+        return keys;
+    }
+} // namespace
 
 void TestEditorMenu()
 {
-    Visual2DCanvas canvas({1280, 720});
-    TextCatalog texts(std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() / "Client/Texts/Languages");
-    // The editor's frame node: centred, scaled down on screens narrower than 16:9.
-    auto &frameNode = canvas.CreateNode(Anchor::Center, "Editor");
     const BuiltInAssets assets = InstallTestAssets();
     const UiFonts fonts{assets};
-    EditorMenuBar menu{fonts};
-    menu.Initialize(frameNode, texts);
-    menu.SetDocument({L"Feathered Horizon", L"Aoi Sorano", L"Easy", L"TAIKO"});
-    auto *bar = Find(canvas.Root(), "Editor.MenuBar");
-    auto *file = Find(canvas.Root(), "Editor.Menu.File");
-    auto *edit = Find(canvas.Root(), "Editor.Menu.Edit");
-    auto *popup = Find(canvas.Root(), "Editor.Menu.Popup");
-    auto *caption = Find(canvas.Root(), "Editor.Menu.Caption.0");
-    auto *title = Find(canvas.Root(), "Editor.Document.Title");
-    auto *pattern = Find(canvas.Root(), "Editor.Document.Pattern");
-    auto *unsaved = Find(canvas.Root(), "Editor.Document.Unsaved");
-    if (!bar || !file || !edit) throw std::runtime_error("Editor menu nodes are missing.");
-    if (!title || !pattern || !unsaved) throw std::runtime_error("Editor document nodes are missing.");
-    if (!popup || !caption) throw std::runtime_error("Editor menu nodes are missing.");
-    Check(!popup->IsVisible(), "Menus must start closed.");
-    Check(file->GetComponent<TextVisualComponent>()->Text() == L"File" &&
-          edit->GetComponent<TextVisualComponent>()->Text() == L"Edit" &&
-          caption->GetComponent<TextVisualComponent>()->Text() == L"Save",
-          "Menu captions remain English when explanations use Korean.");
-    menu.Refresh(true);
-    Check(caption->GetComponent<TextVisualComponent>()->Text() == L"Save" && unsaved->IsVisible() &&
-          title->GetComponent<TextVisualComponent>()->Text() == L"Feathered Horizon",
-          "The bar must name the document and mark unsaved changes with the gold dot.");
-    Check(pattern->GetComponent<TextVisualComponent>()->Text() == L"[Easy]",
-          "The bar must name the document and mark unsaved changes with the gold dot.");
+    const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+    const UiTheme &theme = *themeOwner;
+    TextCatalog texts(std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() / "Client/Texts/Languages");
+    const auto screenOwner = std::make_unique<MenuScreen>();
+    MenuScreen &screen = *screenOwner;
+    // The editor's frame node: centred, scaled down on screens narrower than 16:9.
+    auto &frameNode = screen.canvas.CreateNode(Anchor::Center, "Editor");
+    EditorMenuBar menu{theme};
+    screen.bar = &menu;
+    menu.Initialize(screen.canvas, frameNode, texts);
+    const EditorMenuDocument document{L"Feathered Horizon", L"Aoi Sorano", L"Easy", L"TAIKO"};
+    menu.Show(document, false);
+    auto *bar = Find(screen.canvas.Root(), "Editor.MenuBar");
+    auto *file = Find(screen.canvas.Root(), "Editor.Menu.File");
+    auto *edit = Find(screen.canvas.Root(), "Editor.Menu.Edit");
+    auto *title = Find(screen.canvas.Root(), "Editor.Document.Title");
+    auto *pattern = Find(screen.canvas.Root(), "Editor.Document.Pattern");
+    auto *unsaved = Find(screen.canvas.Root(), "Editor.Document.Unsaved");
+    if (!bar || !file || !edit)
+        throw std::runtime_error("Editor menu nodes are missing.");
+    if (!title || !pattern || !unsaved)
+        throw std::runtime_error("Editor document nodes are missing.");
+    const auto text = [](const Visual2DNode *node) { return std::wstring(node->GetComponent<TextVisualComponent>()->Text()); };
+    Check(!menu.IsOpen() && screen.canvas.Overlays().OpenCount() == 0, "Menus must start closed.");
+    Check(text(file) == L"File" && text(edit) == L"Edit", "Menu captions remain English when explanations use Korean.");
+    Check(!unsaved->IsVisible() && text(title) == L"Feathered Horizon" && text(pattern) == L"[Easy]",
+          "The bar names the document and its difficulty apart.");
+    menu.Show(document, true);
+    Check(unsaved->IsVisible(), "The gold dot marks unsaved changes.");
     texts.SetLanguage(Language::English);
-    menu.Refresh(false);
-    Check(file->GetComponent<TextVisualComponent>()->Text() == L"File" &&
-          edit->GetComponent<TextVisualComponent>()->Text() == L"Edit" &&
-          caption->GetComponent<TextVisualComponent>()->Text() == L"Save",
-          "Menu must refresh language and dirty state.");
-    Check(!unsaved->IsVisible(), "Menu must refresh language and dirty state.");
+    menu.Show(document, false);
+    Check(text(file) == L"File" && text(edit) == L"Edit" && !unsaved->IsVisible(),
+          "The bar shows the language and the saved state again.");
 
     const std::array fileActions{EditorMenuAction::Save, EditorMenuAction::OpenYmmFolder,
-                                EditorMenuAction::OpenYmpFolder, EditorMenuAction::OpenYmeFolder};
+                                 EditorMenuAction::OpenYmpFolder, EditorMenuAction::OpenYmeFolder};
+    const std::array fileKeys{"Editor.menuSave", "Editor.openYmmFolder", "Editor.openYmpFolder", "Editor.openYmeFolder"};
+    const std::array editKeys{"Editor.menuUndo", "Editor.menuRedo", "Editor.menuCopy", "Editor.menuPaste",
+                              "Editor.menuPasteWithBlanks", "Editor.menuFindReplace"};
     const std::array editActions{EditorMenuAction::Undo, EditorMenuAction::Redo, EditorMenuAction::Copy,
-                                EditorMenuAction::Paste, EditorMenuAction::PasteWithBlanks,
-                                EditorMenuAction::FindReplace};
+                                 EditorMenuAction::Paste, EditorMenuAction::PasteWithBlanks,
+                                 EditorMenuAction::FindReplace};
     for (const Size viewport : {Size{1920, 1080}, {1280, 720}, {900, 720}, {2560, 1080}, {3840, 1080}})
     {
-        canvas.SetViewportSize(viewport);
-        const auto frame = editor_layout::CalculateFrame(canvas.LogicalSize().width);
+        screen.canvas.SetViewportSize(viewport);
+        const auto frame = editor_layout::CalculateFrame(screen.canvas.LogicalSize().width);
         frameNode.Transform().SetScale(frame.scale, frame.scale, 1);
-        menu.Resize(frame.width);
+        menu.Resize(frame.width, frame.scale);
+        screen.canvas.Update(0.0);
         const auto bounds = bar->BoundsInCanvas();
         Check(std::abs(bounds.width - frame.width * frame.scale) < .01F &&
                   std::abs(bounds.y + bounds.height - 360 * frame.scale) < .01F,
               "Menu must span the top edge of the editor frame.");
-        // Frame coordinates (top-left origin) to screen pixels, through letterbox bands.
-        const float left = (canvas.LogicalSize().width - frame.width * frame.scale) * .5F;
-        const float top = (canvas.LogicalSize().height - 720 * frame.scale) * .5F;
-        const auto pointer = [&](float x, float y) {
-            return MapScreenPointer({(left + x * frame.scale) * canvas.PixelScale(),
-                                     (top + y * frame.scale) * canvas.PixelScale()},
-                                    viewport, canvas);
-        };
-        const auto verifyMenu = [&](auto actions, float x) {
-            for (std::size_t i = 0; i < actions.size(); ++i)
+        Check(std::abs(bounds.height - EditorMenuBar::Height * frame.scale) < .01F, "The bar is Height high.");
+        for (const EditorMenu which : {EditorMenu::File, EditorMenu::Edit})
+        {
+            const bool fileMenu = which == EditorMenu::File;
+            const std::size_t count = fileMenu ? fileActions.size() : editActions.size();
+            for (std::size_t i = 0; i < count; ++i)
             {
-                const auto opened = menu.Update({.pointer = pointer(x, 10), .leftPressed = true}, false);
-                Check(opened.consumePointer && opened.consumeKeyboard && !opened.action,
-                      "A menu must open without editing beneath it.");
-                Check(popup->IsVisible(), "A menu must open without editing beneath it.");
-                const auto idle = menu.Update({}, false);
-                Check(idle.consumeKeyboard && idle.consumePointer && !idle.action,
-                      "Open menus must own input between events.");
-                const auto clicked = menu.Update(
-                    {.pointer = pointer(x + 10, 54 + 34 * static_cast<float>(i)), .leftPressed = true}, false);
-                Check(clicked.action == actions[i] && clicked.consumePointer && !popup->IsVisible(),
-                      "Each row must emit its own action and close.");
-                Check(!menu.Update({}, false).action, "A menu action must not repeat.");
+                screen.Click(CenterOf(fileMenu ? *file : *edit));
+                Check(menu.IsOpen() && screen.chosen.empty(), "A click on File or Edit opens its menu without an action.");
+                screen.Idle();
+                Check(menu.IsOpen(), "An open menu stays open between events.");
+                Visual2DNode *list = menu.OpenList();
+                Check(list != nullptr, "The open menu has its list.");
+                // The rows in order; the menu's own captions in the current language.
+                const std::wstring caption(texts.Get(fileMenu ? fileKeys[i] : editKeys[i]));
+                const Visual2DNode *row = list != nullptr ? RowOf(*list, caption) : nullptr;
+                Check(row != nullptr, "Each item has its row.");
+                if (row == nullptr)
+                    continue;
+                screen.Click(CenterOf(*row));
+                Check(screen.chosen.size() == 1 && screen.chosen.front() == (fileMenu ? fileActions[i] : editActions[i]),
+                      "Each row names its own action.");
+                Check(!menu.IsOpen(), "A chosen row closes the menu.");
+                screen.Idle();
+                Check(screen.chosen.size() == 1, "A menu action does not repeat.");
+                screen.chosen.clear();
             }
-        };
-        verifyMenu(fileActions, 20);
-        verifyMenu(editActions, 80);
+        }
     }
 
-    static_cast<void>(menu.Update({.toggle = true}, false));
-    const auto dismissed = menu.Update({.dismiss = true}, false);
-    Check(!dismissed.action && dismissed.consumeKeyboard && dismissed.consumePointer,
-          "Escape must dismiss without leaving the editor.");
-    Check(!popup->IsVisible(), "Escape must dismiss without leaving the editor.");
-    static_cast<void>(menu.Update({.toggle = true}, false));
-    const auto accepted = menu.Update({.accept = true}, false);
-    Check(accepted.action == EditorMenuAction::Save && accepted.consumeKeyboard && !popup->IsVisible(),
-          "Enter must invoke the selected row.");
-    Check(!menu.Update({.accept = true}, false).action, "A closed menu must not process Enter.");
+    // Keys at the right end of the items.
+    menu.Toggle(EditorMenu::Edit, false);
+    screen.Idle();
+    auto keys = menu.OpenList() != nullptr ? Details(*menu.OpenList()) : std::vector<std::wstring>{};
+    std::ranges::sort(keys);
+    Check(keys == std::vector<std::wstring>{L"Ctrl+C", L"Ctrl+F", L"Ctrl+Shift+V", L"Ctrl+V", L"Ctrl+Y", L"Ctrl+Z"},
+          "Each Edit item shows its key at its right end.");
+    menu.Toggle(EditorMenu::Edit, false);
+    Check(!menu.IsOpen(), "Toggling the open menu closes it.");
 
-    static_cast<void>(menu.Update({.toggle = true}, false));
-    static_cast<void>(menu.Update({.selectStep = -1}, false));
-    Check(menu.Update({.accept = true}, false).action == EditorMenuAction::OpenYmeFolder,
-          "Up must wrap to the last file action.");
-    static_cast<void>(menu.Update({.toggle = true}, false));
-    static_cast<void>(menu.Update({.selectStep = 1}, false));
-    Check(menu.Update({.accept = true}, false).action == EditorMenuAction::OpenYmmFolder,
-          "Down must advance the file selection.");
-    static_cast<void>(menu.Update({.toggle = true}, false));
-    static_cast<void>(menu.Update({.switchStep = 1}, false));
-    Check(menu.Update({.accept = true}, false).action == EditorMenuAction::Undo,
-          "Left/right must switch to the Edit menu.");
-    static_cast<void>(menu.Update({.toggleEdit = true}, false));
-    Check(menu.Update({.shortcutAction = EditorMenuAction::Save}, false).action == EditorMenuAction::Save &&
-          !popup->IsVisible(), "A shortcut must invoke its own action while another menu is open.");
-    for (auto action : editActions)
-        Check(menu.Update({.shortcutAction = action}, false).action == action,
-              "Closed-menu shortcuts must share the action dispatch.");
+    // The keyboard: a menu opened from the keys points at its first item.
+    menu.Toggle(EditorMenu::File, true);
+    screen.Idle();
+    screen.Key(VK_ESCAPE);
+    Check(!menu.IsOpen() && screen.chosen.empty(), "Escape closes the menu with no action.");
+    menu.Toggle(EditorMenu::File, true);
+    screen.Idle();
+    screen.Key(VK_RETURN);
+    Check(screen.chosen == std::vector{EditorMenuAction::Save} && !menu.IsOpen(), "Enter runs the first item at once.");
+    screen.chosen.clear();
+    screen.Key(VK_RETURN);
+    Check(screen.chosen.empty(), "A closed menu takes no Enter.");
+    menu.Toggle(EditorMenu::File, true);
+    screen.Idle();
+    screen.Key(VK_DOWN);
+    screen.Key(VK_RETURN);
+    Check(screen.chosen == std::vector{EditorMenuAction::OpenYmmFolder}, "Down moves to the next item.");
+    screen.chosen.clear();
+    menu.Toggle(EditorMenu::File, true);
+    screen.Idle();
+    screen.Key(VK_UP);
+    screen.Key(VK_RETURN);
+    Check(screen.chosen == std::vector{EditorMenuAction::Save}, "Up from the first item stays there (engine menus).");
+    screen.chosen.clear();
 
-    static_cast<void>(menu.Update({.toggle = true}, false));
-    const auto outside = menu.Update({.pointer = Point{600, -200}, .leftPressed = true}, false);
-    Check(!outside.action && outside.consumePointer && outside.consumeKeyboard,
-          "Outside dismissal must not click through.");
-    Check(!popup->IsVisible(), "Outside dismissal must not click through.");
-    const auto resumed = menu.Update({.pointer = Point{600, -200}, .leftPressed = true}, false);
-    Check(!resumed.consumePointer && !resumed.consumeKeyboard, "Closed menus must release input.");
-    static_cast<void>(menu.Update({.toggleEdit = true}, false));
-    const auto right = menu.Update({.pointer = Point{600, -200}, .rightPressed = true}, false);
-    Check(right.consumePointer && !right.action && !popup->IsVisible(),
-          "Right-click dismissal must not erase a note.");
+    // A press outside closes the menu and reaches nothing below it.
+    Visual2DNode &probe = CreateButton(screen.canvas.Root(), {500, -300, 120, 40}, L"Probe", ButtonStyle{}, "Probe");
+    screen.probe = probe.Id();
+    menu.Toggle(EditorMenu::Edit, false);
+    screen.Idle();
+    screen.Click(CenterOf(probe));
+    Check(!menu.IsOpen() && screen.chosen.empty() && screen.foreign == 0,
+          "A press outside closes the menu and clicks nothing below it.");
+    screen.Click(CenterOf(probe));
+    Check(screen.foreign == 1, "With the menu closed the next press reaches the editor again.");
+
+    // Short stress: two hundred menus opened and closed leave no overlay and no node behind.
+    const auto nodes = [&screen] {
+        std::size_t count = 0;
+        for (std::vector<const Visual2DNode *> stack{&screen.canvas.Root()}; !stack.empty();)
+        {
+            const Visual2DNode *node = stack.back();
+            stack.pop_back();
+            ++count;
+            for (const auto &child : node->Children())
+                stack.push_back(child.get());
+        }
+        return count;
+    };
+    const std::size_t before = nodes();
+    const auto began = std::chrono::steady_clock::now();
+    for (int round = 0; round < 200; ++round)
+    {
+        menu.Toggle(round % 2 == 0 ? EditorMenu::File : EditorMenu::Edit, round % 4 < 2);
+        screen.Idle();
+        menu.Close();
+        screen.Idle();
+    }
+    const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+    Check(screen.canvas.Overlays().OpenCount() == 0 && nodes() == before, "Menus opened and closed leave nothing behind.");
+    std::cout << "Editor menu stress: 200 menus opened and closed in " << elapsed << " ms." << std::endl;
+
+    menu.Toggle(EditorMenu::File, false);
     menu.Shutdown();
-    Check(!bar->IsVisible() && !menu.Update({.toggle = true}, false).consumeKeyboard,
-          "Shutdown must hide menus and release Canvas observers.");
+    Check(!bar->IsVisible() && !menu.IsOpen() && screen.canvas.Overlays().OpenCount() == 0,
+          "Shutdown hides the bar and closes its menu.");
+    std::cout << "Editor menu: captions, rows, keys, keyboard, outside press and stress passed." << std::endl;
 }

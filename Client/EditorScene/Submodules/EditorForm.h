@@ -62,6 +62,8 @@ class EditorForm final
     // A field hidden while typed in is left: what was typed commits at the next Update.
     void SetVisible(Id id, bool visible);
     void SetEnabled(Id id, bool enabled);
+    // A button's look (play and pause, a value that marks a change).
+    void SetLook(Id id, const PhantomCore::ButtonStyle &look);
     void Place(Id id, PhantomCore::Rect rect);
     // Removes every control (a section whose rows changed is declared again). A field removed while typed in is left
     // like a hidden one: its text commits at the next Update.
