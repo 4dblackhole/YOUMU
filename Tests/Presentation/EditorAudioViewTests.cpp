@@ -46,11 +46,25 @@ struct InputStateTestAccess
         input.SetKey(key, true, 1);
     }
     static void Reset(InputState &input) { input.Reset(); }
+    // A key pressed as the window reports it: its state and the edit key an open list or menu reads.
+    static void EditKey(InputState &input, std::uint16_t key)
+    {
+        input.Reset();
+        input.SetKey(key, true, 1);
+        input.SetTextRecording(true);
+        input.PushTextEvent(TextInputEvent{TextInputEvent::EditKey{key, false, false, false}});
+    }
     static void Chord(InputState &input, std::uint16_t modifier, std::uint16_t key)
     {
         input.Reset();
         input.SetKey(modifier, true, 1);
         input.SetKey(key, true, 2);
+    }
+    static void RightClick(InputState &input, int x, int y)
+    {
+        input.Reset();
+        input.SetMousePosition(x, y, true);
+        input.SetMouseButton(MouseButton::Right, true, 1);
     }
     static void Click(InputState &input, int x, int y)
     {
@@ -466,6 +480,84 @@ namespace
 } // namespace
 
 // While a field holds the keys the field edits with Ctrl+C/V/X/Z itself; only Ctrl+S stays the editor's.
+namespace
+{
+    // Alt+E opens Edit; a right press closes a menu and erases nothing; a Ctrl shortcut with a menu open closes it and
+    // runs (Undo here).
+    void TestMenuKeys(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
+                      AudioSystem &audio)
+    {
+        const auto frame = [&] { return view.Update({0, 0, 1, input, audio, {}}); };
+        InputStateTestAccess::Chord(input, VK_LMENU, 'E');
+        static_cast<void>(frame());
+        Check(canvas.Overlays().OpenCount() == 1, "Alt+E opens the Edit menu.");
+        const auto notes = state.Document().Notes().size();
+        InputStateTestAccess::RightClick(input, 900, 600);
+        static_cast<void>(frame());
+        InputStateTestAccess::Reset(input);
+        static_cast<void>(frame());
+        Check(canvas.Overlays().OpenCount() == 0 && state.Document().Notes().size() == notes,
+              "A right press closes the menu and erases nothing.");
+        Accept(state.AddNote({9, {}}, 1));
+        InputStateTestAccess::Key(input, VK_F10);
+        static_cast<void>(frame());
+        Check(canvas.Overlays().OpenCount() == 1, "F10 opens the File menu.");
+        InputStateTestAccess::Chord(input, VK_LCONTROL, 'Z');
+        static_cast<void>(frame());
+        InputStateTestAccess::Reset(input);
+        static_cast<void>(frame());
+        Check(canvas.Overlays().OpenCount() == 0 && state.Document().Notes().size() == notes,
+              "Ctrl+Z with a menu open closes it and undoes.");
+        std::cout << "Editor menu keys: Alt+E, right press, shortcut over an open menu passed." << std::endl;
+    }
+
+    // A press at the division slider's end over a typed division above 16 sets 16 when released.
+    void TestDivisionEnd(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
+                         AudioSystem &audio)
+    {
+        state.SelectTab(EditorTab::Compose);
+        Accept(state.SetDivision(32));
+        view.Build();
+        auto *slider = FindNode(canvas.Root(), "Beat division");
+        if (slider == nullptr)
+            throw std::runtime_error("The division slider is missing.");
+        Check(slider->IsVisible(), "Compose shows the division slider.");
+        const auto bounds = slider->BoundsInCanvas();
+        const auto logical = canvas.LogicalSize();
+        const int x = static_cast<int>((bounds.x + bounds.width - 2 + logical.width * .5F) * 1.5F);
+        const int y = static_cast<int>((logical.height * .5F - bounds.y - bounds.height * .5F) * 1.5F);
+        InputStateTestAccess::Click(input, x, y);
+        static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
+        InputStateTestAccess::Release(input, x, y);
+        static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
+        InputStateTestAccess::Reset(input);
+        static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
+        Check(state.Score().division == 16, "A press at the slider's end over 1/32 sets 1/16.");
+        Accept(state.SetDivision(4));
+        state.SelectTab(EditorTab::Audio);
+        view.Build();
+        std::cout << "Editor division slider: end press over a typed division passed." << std::endl;
+    }
+
+    // The footer's buttons run when released over them.
+    void TestFooterControls(EditorView &view, EditorWorkspace &state, InputState &input,
+                            AudioSystem &audio, const float fasterX, const float rateY)
+    {
+        {
+            // A press on + that is released away from it runs nothing.
+            const int pressX = static_cast<int>(fasterX * 1.5F), pressY = static_cast<int>(rateY * 1.5F);
+            InputStateTestAccess::Click(input, pressX, pressY);
+            static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
+            InputStateTestAccess::Release(input, pressX, pressY - 150);
+            static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
+            InputStateTestAccess::Reset(input);
+            static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
+            Check(state.PlaybackRate() == 1.0, "A press released outside the button runs nothing.");
+        }
+        std::cout << "Editor footer: a press released outside runs nothing passed." << std::endl;
+    }
+} // namespace
+
 static void TestEditorShortcutsWhileTyping()
 {
     InputState input;
@@ -876,10 +968,15 @@ int main(int argc, char** argv)
         InputStateTestAccess::Wheel(input, -1);
         static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
         Check(state.TimeMilliseconds() == menuTime, "An open menu must block wheel navigation below it.");
-        InputStateTestAccess::Key(input, VK_ESCAPE);
+        InputStateTestAccess::EditKey(input, VK_ESCAPE);
         Check(!view.Update({0, 0, 1, input, audio, {}}), "Escape must dismiss the menu without leaving.");
         InputStateTestAccess::Reset(input);
+        static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
+        Check(FindNode(canvas->Root(), "Editor.Menu.File") != nullptr && canvas->Overlays().OpenCount() == 0,
+              "Escape closed the menu.");
+        InputStateTestAccess::Reset(input);
         Check(state.Document().Revision() == navigationRevision, "Navigation must not edit the chart.");
+        TestMenuKeys(*canvas, view, state, input, audio);
         Visual2DInputRouter pointerRouter;
         PointerInput pointer{};
         pointer.available = true;
@@ -907,10 +1004,13 @@ int main(int argc, char** argv)
         Check(hasText(L"Audio") && hasText(L"Waveform") && hasText(L"File"), "Audio and menu labels not localized");
         Check(hasText(L"Metronome") && hasText(L"−1") && hasText(L"+1"),
               "Audio tab must expose offset adjustment and metronome controls.");
-        // Footer rate: − and + step 0.05 within 0.25..2.00; the value resets to 1.00x.
+        // Footer rate: − and + step 0.05 within 0.25..2.00; the value resets to 1.00x. Buttons run when released.
         const auto clickFrame = [&](float x, float y) {
-            InputStateTestAccess::Click(input, static_cast<int>(x * 1.5F), static_cast<int>(y * 1.5F));
+            const int screenX = static_cast<int>(x * 1.5F), screenY = static_cast<int>(y * 1.5F);
+            InputStateTestAccess::Click(input, screenX, screenY);
             Check(!view.Update({0, 0, 1, input, audio, {}}), "Rate control unexpectedly left the editor.");
+            InputStateTestAccess::Release(input, screenX, screenY);
+            static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
             InputStateTestAccess::Reset(input);
             static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
         };
@@ -925,6 +1025,8 @@ int main(int argc, char** argv)
         Check(state.PlaybackRate() == .25, "The − step must stop at quarter speed.");
         clickFrame(rateLeft + 30 + 31, rateY);
         Check(state.PlaybackRate() == 1.0, "Clicking the rate value must return to 1.00x.");
+        TestFooterControls(view, state, input, audio, rateLeft + 30 + 62 + 15, rateY);
+        TestDivisionEnd(*canvas, view, state, input, audio);
         Accept(state.SetPlaybackRate(1));
         // Channel heads: the caption beside the icon opens and closes the panel like the icon does.
         {

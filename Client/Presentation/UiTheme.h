@@ -67,6 +67,20 @@ class UiTheme final
     [[nodiscard]] const PhantomCore::PopupMenuStyle &ContextMenu() const noexcept { return contextMenu_; }
     // Every dialog and alert: a navy scrim; a panel scales down only where it does not fit the screen.
     [[nodiscard]] const PhantomCore::ModalStyle &Dialog() const noexcept { return dialog_; }
+    // The chart editor's shell: the menu bar's File and Edit and their light menus (the key at each item's right end),
+    // the tab bar, Back and Save (the skin's Buttons.SlantRight / SlantLeft shapes tinted, boxes without them), the
+    // transport's play and pause (the skin's icons), the playback rate's steps and value (cobalt over a gold line once
+    // it is not 1.00x), the footer timeline (the skin's Editor Timeline pictures; the thumb by default) and the beat
+    // division slider (the skin's Editor Division pictures, colours by default).
+    struct EditorLooks
+    {
+        PhantomCore::ButtonStyle menuButton;
+        PhantomCore::PopupMenuStyle menu;
+        PhantomCore::TabStyle tabs;
+        PhantomCore::ButtonStyle back, save, play, pause, rateStep, rate, changedRate;
+        PhantomCore::SliderStyle timeline, division;
+    };
+    [[nodiscard]] const EditorLooks &Editor() const noexcept { return editor_; }
     // An alert's plain button (the secondary one over an underline that turns cobalt while pointed) and its
     // irreversible action (Discard: the same in red).
     [[nodiscard]] const PhantomCore::ButtonStyle &AlertButton() const noexcept { return alertButton_; }
@@ -103,5 +117,7 @@ class UiTheme final
     const PhantomCore::ModalStyle dialog_;
     const PhantomCore::ButtonStyle alertButton_;
     const PhantomCore::ButtonStyle dangerButton_;
+    // Filled again from the skin by Refresh.
+    EditorLooks editor_;
     std::uint64_t revision_{};
 };

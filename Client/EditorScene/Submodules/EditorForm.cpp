@@ -184,6 +184,14 @@ void EditorForm::SetEnabled(const Id id, const bool enabled)
         item->node->SetEnabled(enabled);
 }
 
+void EditorForm::SetLook(const Id id, const ButtonStyle &look)
+{
+    const Item *item = Find(id);
+    auto *button = item != nullptr ? item->node->GetComponent<ButtonStyleComponent>() : nullptr;
+    if (button != nullptr)
+        button->SetStyle(look);
+}
+
 void EditorForm::Place(const Id id, const Rect rect)
 {
     const Item *item = Find(id);
