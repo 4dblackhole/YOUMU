@@ -4,9 +4,11 @@
 #include "App/SkinManifest.h"
 #include "GameScene/YOUMULogoScene/Submodules/LogoView.h"
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
+#include "Presentation/OptionsPanel.h"
 #include "Presentation/SkinVisualComponent.h"
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <variant>
@@ -173,8 +175,11 @@ namespace
         SongSelectionState songs;
         songs.FinishCatalog(SongCatalog{}.Load(repo / "Client/Assets/Songs"));
         Check(!songs.Catalog().songs.empty(), "The skin integration test needs the real bundled song catalog.");
-        MusicSelectView music(visuals, songs, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, selection, theme,
-                              PlayRecordDatabasePath(assets.ExecutableDirectory()));
+        // On the heap like the logo view.
+        const auto musicOwner = std::make_unique<MusicSelectView>(
+            visuals, songs, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, selection, theme,
+            PlayRecordDatabasePath(assets.ExecutableDirectory()));
+        auto &music = *musicOwner;
         music.Initialize(services);
         music.SetVisible(true);
         auto &musicRoot = visuals.FindCanvas(2)->Root();
@@ -219,6 +224,86 @@ namespace
         logo.Shutdown();
         Check(visuals.CanvasCount() == 0, "View shutdown must destroy owned skin bindings.");
     }
+
+    // The control styles take their skin parts: the primary button's slanted shape and the options drawer's slider
+    // pictures; without a part they keep their colours. A drawer that lives through the skin change shows the new
+    // slider.
+    void ThemeChecks(const fs::path &skin, const fs::path &defaults)
+    {
+        Copy(defaults / "InGame/Progress/Track.png", skin / "Opt/track.png");
+        Copy(defaults / "Editor/Timeline/Thumb.png", skin / "Opt/thumb.png");
+        Write(skin / "skin.ini", "[Folders]\nOptions=Opt\n[Options]\nSlider.Track=track.png\nSlider.Thumb=thumb.png\n");
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection selection{assets};
+        selection.Initialize(L"Default Skin");
+        Renderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        const UiFonts fonts{assets};
+        const auto themeOwner = std::make_unique<UiTheme>(fonts); // On the heap: the test's stack is near its limit.
+        UiTheme &theme = *themeOwner;
+        Check(!theme.PrimaryButton().frame.states.normalImage && theme.Revision() == 0,
+              "Without a skin the primary button is a coloured box.");
+        theme.Refresh(selection, visuals);
+        const auto &frame = theme.PrimaryButton().frame;
+        // The test renderer reports 96x96 for every image: the slanted ends are 48/128 of its height.
+        const bool ends = frame.slices.left == 36.0F && frame.slices.right == 36.0F;
+        Check(frame.states.normalImage && ends && frame.slices.source.height == 96.0F,
+              "The default skin gives the primary button its slanted shape in slices.");
+        Check(theme.Revision() == 1, "A refresh counts the theme's revision.");
+        Check(frame.states.normal.alpha == 1.0F && frame.states.hovered.red != frame.states.normal.red,
+              "The white shape is tinted by the button's own colours in each state.");
+        Check(!theme.PercentSlider().rail.states.normalImage, "The default skin leaves the drawer's sliders coloured.");
+
+        // A drawer made before the skin change.
+        Visual2DCanvas canvas;
+        AudioSystem audio;
+        TextCatalog texts{assets};
+        OptionSettings options(skin / "unused.ini", assets);
+        const auto panelOwner = std::make_unique<OptionsPanel>(canvas, audio, texts, options, selection, theme, nullptr,
+                                                               &visuals);
+        auto &panel = *panelOwner;
+        const auto knobOf = [&canvas]() -> const Visual2DNode * {
+            const Visual2DNode *found = nullptr;
+            for (std::vector<const Visual2DNode *> stack{&canvas.Root()}; !stack.empty() && found == nullptr;)
+            {
+                const Visual2DNode *node = stack.back();
+                stack.pop_back();
+                if (node->Name() == "Slider.Knob")
+                    found = node;
+                for (const auto &child : node->Children())
+                    stack.push_back(child.get());
+            }
+            return found;
+        };
+        panel.Update(0);
+        Check(knobOf() != nullptr && knobOf()->NodeSize().width == 10.0F, "The drawer's sliders start coloured.");
+
+        std::string error;
+        Check(selection.Select(L"Theme Skin", error), error.c_str());
+        theme.Refresh(selection, visuals);
+        const auto &slider = theme.PercentSlider();
+        Check(slider.rail.states.normalImage && slider.rail.slices.left == 48.0F && slider.knobSize.width == 48.0F,
+              "A skin's slider pictures are drawn in slices (the track) and at half their size (the thumb).");
+        Check(slider.rail.states.normal.red == 1.0F && slider.rail.states.disabled.alpha < 1.0F,
+              "A skin's slider pictures show as authored and fade while disabled.");
+        Check(static_cast<bool>(theme.PrimaryButton().frame.states.normalImage),
+              "A skin without the button shape keeps the default one.");
+        panel.Update(0);
+        Check(knobOf() != nullptr && knobOf()->NodeSize().width == 48.0F,
+              "A drawer living through the skin change shows the new slider at once.");
+
+        // Short stress: fifty skin changes register no new images after the first of each skin.
+        const auto loaded = renderer.loaded.size();
+        for (int round = 0; round < 50; ++round)
+        {
+            Check(selection.Select(round % 2 == 0 ? L"Default Skin" : L"Theme Skin", error), error.c_str());
+            theme.Refresh(selection, visuals);
+            panel.Update(0);
+        }
+        Check(renderer.loaded.size() == loaded && theme.Revision() == 52,
+              "Skin changes reuse the registered parts and count the theme's revision.");
+    }
 } // namespace
 int wmain(int argc, wchar_t **argv)
 {
@@ -232,8 +317,9 @@ int wmain(int argc, wchar_t **argv)
         const auto defaults = assets.Root() / "assets/skins/Default Skin";
         ManifestChecks(root / "fixtures", defaults);
         ViewChecks(fs::path(argv[1]), root / "Skins/Test Skin", defaults);
+        ThemeChecks(root / "Skins/Theme Skin", defaults);
         std::cout
-            << "Skin manifest paths, fallback, cache, logo, button states and song-selection integration passed.\n";
+            << "Skin manifest paths, fallback, cache, logo, button states, theme parts and song-selection integration passed.\n";
         return 0;
     }
     catch (const std::exception &error)

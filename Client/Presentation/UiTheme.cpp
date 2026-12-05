@@ -1,5 +1,11 @@
 #include "Presentation/UiTheme.h"
+#include "App/SkinSetSelection.h"
 #include "Presentation/UiColors.h"
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <variant>
 
 using namespace PhantomCore;
 
@@ -140,7 +146,7 @@ namespace
         return style;
     }
     // Panel and dialog buttons: 14px heavy captions; the primary is a cobalt parallelogram cut 14 at each end.
-    constexpr float ButtonTextSize = 14, PrimarySlant = 14, GhostPadding = 17;
+    constexpr float ButtonTextSize = 14, GhostPadding = 17;
     constexpr std::uint16_t ButtonWeight = 800;
     constexpr Color PrimaryHover = ui_colors::Rgb(0x2A5DB4), SecondaryFill = ui_colors::Rgb(0xFFFFFF, .72F);
     constexpr Color PressedFill = ui_colors::Rgb(0xE6EEFC), GhostHover = ui_colors::Rgb(0x1F4C99, .08F);
@@ -180,10 +186,13 @@ namespace
         return colors;
     }
 
+    // Every panel button but the primary keeps the small rounded box it has always had.
+    constexpr float ButtonCorner = 2;
+
     [[nodiscard]] ButtonStyle MakeButton(const UiFonts &fonts, const StateColors &frame, const Color text)
     {
         ButtonStyle style;
-        style.frame = frame;
+        style.frame = {frame, {}, ButtonCorner};
         style.text = Text(fonts, ButtonTextSize, ButtonWeight, text);
         style.disabledText = DisabledCaption;
         return style;
@@ -193,8 +202,8 @@ namespace
     {
         ButtonStyle style = MakeButton(fonts, States(theme::Brand, PrimaryHover, theme::BrandDeep, theme::Caption),
                                        ui_colors::White);
-        style.slant = PrimarySlant;
-        style.cornerRadius = 0;
+        // Square until the skin gives it its slanted shape.
+        style.frame.cornerRadius = 0;
         return style;
     }
 
@@ -274,7 +283,7 @@ namespace
 
     [[nodiscard]] ButtonStyle Underlined(ButtonStyle style, const Color rest, const Color strong)
     {
-        style.underline = States(rest, strong, strong, rest);
+        style.underline = {States(rest, strong, strong, rest), {}, 0};
         style.underlineHeight = DialogUnderline;
         return style;
     }
@@ -282,13 +291,85 @@ namespace
     [[nodiscard]] SliderStyle MakePercentSlider(const UiFonts &fonts)
     {
         SliderStyle style;
-        style.rail = SliderRail;
-        style.fill = theme::Brand;
-        style.knob = theme::BrandDeep;
+        style.rail = ControlFill::Solid(SliderRail);
+        style.fill = ControlFill::Solid(theme::Brand);
+        style.knob = ControlFill::Solid(theme::BrandDeep);
         const auto face = fonts.Number(SliderValueWeight, false);
         style.valueText = {{face.font, {}}, SliderValueSize, face.weight, theme::Ink};
         style.valueSuffix = L"%";
         return style;
+    }
+
+    // Skin parts. A button shape's slanted ends are 48 of its 128 high picture at any height; a slider bar's ends are
+    // half its height (its rounded end); a slider thumb is drawn at half the picture's size.
+    constexpr float ButtonEndShare = 48.0F / 128.0F, BarEndShare = 0.5F, ThumbScale = 0.5F;
+    // A finished picture (a slider part) is shown as drawn; without its own disabled picture it fades to this.
+    constexpr Color AsDrawn = ui_colors::White, FadedAsDrawn{1, 1, 1, .45F};
+
+    // A skin picture in its states (key, and key.Hovered, .Pressed, .Disabled when the skin has them) over colours,
+    // and the picture's size; none without the key's own picture.
+    struct SkinPicture
+    {
+        StateColors states;
+        Size size;
+    };
+
+    [[nodiscard]] std::optional<SkinPicture> ReadPicture(const SkinSetSelection &skin, ScreenVisual2DManager &visuals,
+                                                         const std::string_view scene, const std::string &key,
+                                                         StateColors colours)
+    {
+        const auto image = [&](const std::string &name) -> ImageHandle {
+            const auto path = skin.Image(scene, name);
+            if (path.empty())
+                return {};
+            const auto registered = visuals.TryRegisterImage(path);
+            const auto *handle = std::get_if<ImageHandle>(&registered);
+            return handle != nullptr ? *handle : ImageHandle{};
+        };
+        const ImageHandle normal = image(key);
+        const auto size = normal ? visuals.GetImageSize(normal) : std::nullopt;
+        if (!size)
+            return std::nullopt;
+        colours.normalImage = normal;
+        colours.hoveredImage = image(key + ".Hovered");
+        colours.pressedImage = image(key + ".Pressed");
+        colours.disabledImage = image(key + ".Disabled");
+        return SkinPicture{colours, *size};
+    }
+
+    // A picture in slices with ends end-share of its height wide.
+    [[nodiscard]] ControlFill Sliced(const SkinPicture &picture, const float endShare, const bool left, const bool right)
+    {
+        const float end = picture.size.height * endShare;
+        return {picture.states, {left ? end : 0.0F, right ? end : 0.0F, picture.size}, 0.0F};
+    }
+
+    [[nodiscard]] StateColors Finished()
+    {
+        StateColors colours = StateColors::Solid(AsDrawn);
+        colours.disabled = FadedAsDrawn;
+        return colours;
+    }
+
+    void ApplyPrimary(ButtonStyle &style, const SkinSetSelection &skin, ScreenVisual2DManager &visuals)
+    {
+        // The shape is white: the button's colours tint it in each state.
+        if (const auto shape = ReadPicture(skin, visuals, "Common", "Buttons.Slant", style.frame.states))
+            style.frame = Sliced(*shape, ButtonEndShare, true, true);
+    }
+
+    void ApplySlider(SliderStyle &style, const SkinSetSelection &skin, ScreenVisual2DManager &visuals,
+                     const std::string_view scene, const std::string &prefix)
+    {
+        if (const auto track = ReadPicture(skin, visuals, scene, prefix + ".Track", Finished()))
+            style.rail = Sliced(*track, BarEndShare, true, true);
+        if (const auto fill = ReadPicture(skin, visuals, scene, prefix + ".Fill", Finished()))
+            style.fill = Sliced(*fill, BarEndShare, true, true);
+        if (const auto thumb = ReadPicture(skin, visuals, scene, prefix + ".Thumb", Finished()))
+        {
+            style.knob = {thumb->states, {0.0F, 0.0F, thumb->size}, 0.0F};
+            style.knobSize = {thumb->size.width * ThumbScale, thumb->size.height * ThumbScale};
+        }
     }
 } // namespace
 
@@ -310,6 +391,15 @@ UiTheme::UiTheme(const UiFonts &fonts)
                                           theme::Danger),
                                DangerUnderline, theme::Danger))
 {
+}
+
+void UiTheme::Refresh(const SkinSetSelection &skin, ScreenVisual2DManager &visuals)
+{
+    primaryButton_ = MakePrimary(fonts_);
+    ApplyPrimary(primaryButton_, skin, visuals);
+    percentSlider_ = MakePercentSlider(fonts_);
+    ApplySlider(percentSlider_, skin, visuals, "Options", "Slider");
+    ++revision_;
 }
 
 const TextFieldStyle &UiTheme::FormField(const bool number) const noexcept

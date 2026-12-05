@@ -44,6 +44,8 @@
     <Filter Include="Assets\Skins\Default Skin\Result\Rank" />
     <Filter Include="Assets\Skins\Default Skin\Common" />
     <Filter Include="Assets\Skins\Default Skin\Common\Icons" />
+    <Filter Include="Assets\Skins\Default Skin\Common\Buttons" />
+    <Filter Include="Assets\Skins\Default Skin\Editor\Timeline" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Public\YOUMUAssets.h"><Filter>Public</Filter></ClInclude>
@@ -71,6 +73,8 @@
     <None Include="Assets\Skins\Default Skin\MusicSelect\Panels\*.*"><Filter>Assets\Skins\Default Skin\MusicSelect\Panels</Filter></None>
     <None Include="Assets\Skins\Default Skin\MusicSelect\Records\*.*"><Filter>Assets\Skins\Default Skin\MusicSelect\Records</Filter></None>
     <None Include="Assets\Skins\Default Skin\Common\Icons\*.*"><Filter>Assets\Skins\Default Skin\Common\Icons</Filter></None>
+    <None Include="Assets\Skins\Default Skin\Common\Buttons\*.*"><Filter>Assets\Skins\Default Skin\Common\Buttons</Filter></None>
+    <None Include="Assets\Skins\Default Skin\Editor\Timeline\*.*"><Filter>Assets\Skins\Default Skin\Editor\Timeline</Filter></None>
     <None Include="Assets\Skins\Default Skin\Result\*.*"><Filter>Assets\Skins\Default Skin\Result</Filter></None>
     <None Include="Assets\Skins\Default Skin\Result\Background\*.*"><Filter>Assets\Skins\Default Skin\Result\Background</Filter></None>
     <None Include="Assets\Skins\Default Skin\Result\Mode\*.*"><Filter>Assets\Skins\Default Skin\Result\Mode</Filter></None>

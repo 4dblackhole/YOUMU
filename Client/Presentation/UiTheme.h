@@ -2,9 +2,15 @@
 #include "PhantomCore.h"
 #include "Presentation/UiFonts.h"
 
-// Every engine control style of the Client, made once from the colours (UiColors) and faces (UiFonts), so a control
-// of a kind looks the same on every screen and a colour changes in one place. The game client (YOUMUGame) owns one
-// as a value member after its UiFonts and lends it by const reference like the fonts; tests make their own. Screens
+#include <cstdint>
+
+class SkinSetSelection;
+
+// Every engine control style of the Client, made from the colours (UiColors) and faces (UiFonts), so a control of a
+// kind looks the same on every screen and a colour changes in one place. Skin parts (the slanted button shape, slider
+// pictures) go into the styles that use them when the game refreshes the theme from the skin; without a skin (tests)
+// or without a part every style is colours. The game client (YOUMUGame) owns one as a value member after its UiFonts,
+// refreshes it when the skin changes and lends it by const reference like the fonts; tests make their own. Screens
 // make controls through UiKit, which takes the styles from here; a screen's own layout sizes stay in the screen.
 class UiTheme final
 {
@@ -20,6 +26,12 @@ class UiTheme final
     explicit UiTheme(const UiFonts &fonts);
     UiTheme(const UiTheme &) = delete;
     UiTheme &operator=(const UiTheme &) = delete;
+
+    // Fills the styles' skin parts from skin, registering their images in visuals (both borrowed for the call); a part
+    // the skin lacks leaves its colours. Revision then counts up: a screen that lives through a skin change shows the
+    // new styles when it sees it.
+    void Refresh(const SkinSetSelection &skin, PhantomCore::ScreenVisual2DManager &visuals);
+    [[nodiscard]] std::uint64_t Revision() const noexcept { return revision_; }
 
     // The faces of what has no control style yet (labels and captions).
     [[nodiscard]] const UiFonts &Fonts() const noexcept { return fonts_; }
@@ -37,8 +49,8 @@ class UiTheme final
     [[nodiscard]] const PhantomCore::DropdownStyle &FormDropdown() const noexcept { return formDropdown_; }
     [[nodiscard]] const PhantomCore::DropdownStyle &CompactDropdown() const noexcept { return compactDropdown_; }
     [[nodiscard]] const PhantomCore::DropdownStyle &ModeDropdown() const noexcept { return modeDropdown_; }
-    // Buttons of panels and dialogs: the slanted cobalt primary action, the white secondary one and the clear
-    // ghost (reset, close; it takes an icon through UiKit::IconButton).
+    // Buttons of panels and dialogs: the slanted cobalt primary action (the skin's Buttons.Slant shape, a box without
+    // it), the white secondary one and the clear ghost (reset, close; it takes an icon through UiKit::IconButton).
     [[nodiscard]] const PhantomCore::ButtonStyle &PrimaryButton() const noexcept { return primaryButton_; }
     [[nodiscard]] const PhantomCore::ButtonStyle &SecondaryButton() const noexcept { return secondaryButton_; }
     [[nodiscard]] const PhantomCore::ButtonStyle &GhostButton() const noexcept { return ghostButton_; }
@@ -46,7 +58,8 @@ class UiTheme final
     // Underline tabs: a form's (13px) and a compact one (12px, the record filter).
     [[nodiscard]] const PhantomCore::TabStyle &FormTabs() const noexcept { return formTabs_; }
     [[nodiscard]] const PhantomCore::TabStyle &CompactTabs() const noexcept { return compactTabs_; }
-    // The options drawer's 0..100% sliders: a cobalt fill and navy knob, the percentage after the track.
+    // The options drawer's 0..100% sliders: a cobalt fill and navy knob (or the skin's Options Slider pictures), the
+    // percentage after the track.
     [[nodiscard]] const PhantomCore::SliderStyle &PercentSlider() const noexcept { return percentSlider_; }
     // Hints: a navy plate with white text and key chips in the Barlow number face.
     [[nodiscard]] const PhantomCore::TooltipStyle &Tooltip() const noexcept { return tooltip_; }
@@ -76,16 +89,19 @@ class UiTheme final
     const PhantomCore::DropdownStyle formDropdown_;
     const PhantomCore::DropdownStyle compactDropdown_;
     const PhantomCore::DropdownStyle modeDropdown_;
-    const PhantomCore::ButtonStyle primaryButton_;
+    // Filled again from the skin by Refresh.
+    PhantomCore::ButtonStyle primaryButton_;
     const PhantomCore::ButtonStyle secondaryButton_;
     const PhantomCore::ButtonStyle ghostButton_;
     const PhantomCore::SwitchStyle switch_;
     const PhantomCore::TabStyle formTabs_;
     const PhantomCore::TabStyle compactTabs_;
-    const PhantomCore::SliderStyle percentSlider_;
+    // Filled again from the skin by Refresh.
+    PhantomCore::SliderStyle percentSlider_;
     const PhantomCore::TooltipStyle tooltip_;
     const PhantomCore::PopupMenuStyle contextMenu_;
     const PhantomCore::ModalStyle dialog_;
     const PhantomCore::ButtonStyle alertButton_;
     const PhantomCore::ButtonStyle dangerButton_;
+    std::uint64_t revision_{};
 };

@@ -179,7 +179,8 @@ void OptionsPanel::Toggle()
 
 void OptionsPanel::Update(const double deltaSeconds)
 {
-    if (optionRevision_ != options_.Revision())
+    // A new saved value or a new theme (the skin chosen here gives its controls new parts) refreshes the drawer.
+    if (optionRevision_ != options_.Revision() || themeRevision_ != theme_.Revision())
         RefreshTexts();
     frameSeconds_ = deltaSeconds;
     const float direction = targetOpen_ ? 1.0F : -1.0F;
@@ -421,6 +422,7 @@ void OptionsPanel::RefreshTexts()
     RefreshStatus();
     RefreshRail();
     optionRevision_ = options_.Revision();
+    themeRevision_ = theme_.Revision();
 }
 
 bool OptionsPanel::Save(const OptionValues &candidate)
