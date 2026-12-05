@@ -3,6 +3,7 @@
 #include "GameFlow/GameplayLaunchRequest.h"
 #include "IEditorAudioSource.h"
 #include "IEditorContext.h"
+#include "IEditorModeForm.h"
 #include "../EditorLayout.h"
 #include "../EditorPatternCreation.h"
 #include "PhantomCore.h"
@@ -32,15 +33,13 @@ struct EditorModeAreas
     PhantomCore::Rect inspector{};
 };
 
-// Drawing primitives supplied by the common view. A mode owns its layout,
-// tool palette and hit testing; it never retains this per-build drawing target.
-// Button, TextField and Region callbacks outlive the call: a click runs after the build, and a field's
-// commit stays until the next build. They may capture the mode, the context (the workspace) and the
-// TextCatalog, which all outlive the view; never a value local to the build.
-class IEditorModeCanvas
+// Drawing supplied by the common view for one build. A mode owns its layout and hit testing; it never retains this
+// per-build drawing target. A Region's callback outlives the call (a press runs after the build): it may capture the
+// mode, the context (the workspace) and the TextCatalog, which all outlive the view; never a value local to the build.
+class IEditorModeDrawing
 {
   public:
-    virtual ~IEditorModeCanvas() = default;
+    virtual ~IEditorModeDrawing() = default;
     virtual EditorModeAreas Areas() const noexcept { return {}; }
     // The skin selection the common view was lent (the game client's); a mode resolves its skin images with it.
     [[nodiscard]] virtual const SkinSetSelection &Skin() const noexcept = 0;
@@ -56,6 +55,15 @@ class IEditorModeCanvas
     {
         Image(r, image, tint);
     }
+    // A press area over artwork the mode drew itself; it runs when pressed.
+    virtual void Region(PhantomCore::Rect r, std::function<void()> action) = 0;
+};
+
+// The drawing with the build-declared controls the tool row and the note panel still use until they move to forms
+// (IEditorModeForm). A Button's and a field's callbacks follow the Region rule above.
+class IEditorModeCanvas : public IEditorModeDrawing
+{
+  public:
     virtual void Button(PhantomCore::Rect, std::wstring, std::function<void()>, bool selected = false) = 0;
     // A labelled single-line field; `commit` receives the typed text (UTF-8) and returns why it rejects it,
     // or nothing when it takes it. The view shows a rejection in the status line and keeps the text.
@@ -70,8 +78,8 @@ class IEditorModeCanvas
             Text({r.x, r.y - 18, r.width, 16}, std::move(label), 12);
         Button(r, std::move(text), [] {});
     }
-    // A clickable area over artwork the mode drew itself.
-    virtual void Region(PhantomCore::Rect r, std::function<void()> action) { Button(r, {}, std::move(action)); }
+    // Without its own press areas a canvas takes a region as a caption-less button.
+    void Region(PhantomCore::Rect r, std::function<void()> action) override { Button(r, {}, std::move(action)); }
 };
 
 struct EditorSoundChoice
@@ -141,7 +149,16 @@ class IEditorMode : public IEditorAudioSource
     virtual void ToggleScoreNote(IEditorContext &, PhantomCore::Point)
     {
     }
-    virtual void DrawMetadata(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) = 0;
+    // Metadata: the mode draws what only reads (headings, files, previews) into each build and lists its controls on
+    // a form the editor keeps. ShowMetadata runs when the document, the drafts, the layout or the language changed:
+    // it declares the form again when its rows changed (form.Reset) and otherwise sets the values.
+    virtual void DrawMetadata(IEditorModeDrawing &, const IEditorContext &, const TextCatalog &) = 0;
+    virtual void ShowMetadata(IEditorModeForm &form, IEditorContext &state, const TextCatalog &catalog)
+    {
+        static_cast<void>(form);
+        static_cast<void>(state);
+        static_cast<void>(catalog);
+    }
     virtual std::vector<EditorSoundChoice> SoundChoices(const TextCatalog &) const = 0;
     virtual std::wstring_view SoundEffectHelp(const TextCatalog &) const = 0;
 };

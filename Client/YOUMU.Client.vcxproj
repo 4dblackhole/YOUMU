@@ -196,6 +196,8 @@
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorAudioTab.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorAudioSelection.cpp" />
     <ClCompile Include="EditorScene\Submodules\EditorShellView.cpp" />
+    <ClCompile Include="EditorScene\Submodules\EditorModeForm.cpp" />
+    <ClInclude Include="EditorScene\Submodules\EditorModeForm.h" />
     <ClCompile Include="EditorScene\Submodules\EditorShell.cpp" />
     <ClInclude Include="EditorScene\Submodules\EditorShell.h" />
     <ClCompile Include="EditorScene\Submodules\EditorInput.cpp" />
@@ -442,6 +444,7 @@
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\EditorModeFactory.cpp" /></ItemGroup>
   <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\EditorModeFactory.h" /></ItemGroup>
   <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\IEditorMode.h" /></ItemGroup>
+  <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\IEditorModeForm.h" /></ItemGroup>
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorAudio.cpp" /></ItemGroup>
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorMetadata.cpp" /></ItemGroup>
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorMode.cpp" /></ItemGroup>

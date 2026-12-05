@@ -53,6 +53,8 @@ void EditorView::ProcessActions()
             state_.SetStatus(std::move(*answer.refused));
         if (answer.menu)
             chosen = answer.menu;
+        if (auto tab = CurrentTab().Handle(action, ActionContext()); tab.refused)
+            state_.SetStatus(std::move(*tab.refused));
         if (action.source == divisionSliderNode_->Id())
             ChangeDivision(action);
     }
@@ -95,20 +97,34 @@ void EditorView::EndEditing()
     // The router gives up the focus first, which commits a composition into the field's text.
     if (auto rejected = fields_.EndEditing(ActionContext(), keyboard_))
         state_.SetStatus(*rejected);
+    UpdateForms();
+}
+
+void EditorView::UpdateForms()
+{
     if (auto rejected = shell_.Update(ActionContext()))
         state_.SetStatus(*rejected);
+    // Every tab: a field of a tab just hidden commits too.
+    for (auto &tab : tabs_)
+    {
+        if (auto rejected = tab->UpdateFields(ActionContext()))
+            state_.SetStatus(*rejected);
+    }
 }
 
 bool EditorView::Typing() const
 {
-    return fields_.Editing() || shell_.Editing();
+    const bool tabs = std::ranges::any_of(tabs_, [](const auto &tab) { return tab->Editing(); });
+    return fields_.Editing() || shell_.Editing() || tabs;
 }
 
 bool EditorView::PointerOnShell() const
 {
     const auto hovered = pointer_.HoveredNode();
     const Visual2DNode *under = hovered.has_value() ? canvas.Get()->FindNode(*hovered) : nullptr;
-    return under != nullptr && shell_.Contains(*under);
+    if (under == nullptr)
+        return false;
+    return shell_.Contains(*under) || CurrentTab().Contains(*under);
 }
 
 bool EditorView::Update(const UpdateContext &context)
@@ -138,8 +154,7 @@ bool EditorView::Update(const UpdateContext &context)
         ProcessActions();
         if (auto rejected = fields_.Update(ActionContext()))
             state_.SetStatus(*rejected);
-        if (auto rejected = shell_.Update(ActionContext()))
-            state_.SetStatus(*rejected);
+        UpdateForms();
         // While a field has focus its keys type text; editor shortcuts wait (Save commits the field first).
         const bool typing = typedIn || Typing();
         UpdateMenuKeys(input, typing);

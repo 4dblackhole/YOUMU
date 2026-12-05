@@ -1,6 +1,7 @@
 #include "EditorFoundationTests.h"
 #include "Editing/ChartEditor.h"
 #include "EditorScene/Submodules/EditorForm.h"
+#include "EditorScene/Submodules/EditorModeForm.h"
 #include "EditorScene/Submodules/EditorShell.h"
 #include "EditorScene/Submodules/EditorStage.h"
 #include "EditorScene/Submodules/EditorSupport.h"
@@ -149,9 +150,12 @@ namespace
                                        return std::nullopt;
                                    });
         Check(form.Count() == 1 && parent.Children().size() == 2, "A field and its caption are two nodes.");
-        const Rect bounds = form.Node(id)->Bounds();
+        // The field's box takes the rect; the text sits inset in it.
+        const Rect bounds = parent.Children()[0]->Bounds();
         Check(bounds.x == 10 && bounds.y == 600 - 40 - 30 && bounds.width == 200,
               "A form rect from the top-left lands in the parent's own coordinates.");
+        Check(form.Node(id)->Parent() == parent.Children()[0].get() && form.Node(id)->Bounds().x == 6,
+              "The field's text sits inset in its box.");
         TextFieldComponent &field = FieldOf(form, id);
         form.SetText(id, L"one");
         Check(field.Text() == L"one", "A field shows the document's value.");
@@ -196,7 +200,7 @@ namespace
         form.SetVisible(id, false);
         Check(!form.Node(id)->IsVisible() && !parent.Children()[1]->IsVisible(), "Hiding a field hides its caption.");
         form.Place(id, {20, 100, 100, 24});
-        Check(form.Node(id)->Bounds().y == 600 - 100 - 24 && parent.Children()[1]->Bounds().y == 600 - 82 - 16,
+        Check(parent.Children()[0]->Bounds().y == 600 - 100 - 24 && parent.Children()[1]->Bounds().y == 600 - 82 - 16,
               "Place moves a field and its caption above it.");
         Check(!form.Handle(Action{~NodeId{}, Action::Clicked{}, 0}, context).handled,
               "An action of another node is not the form's.");
@@ -556,6 +560,96 @@ namespace
         std::cout << "Editor shell: own numbers only, release to run, tab bar and timeline passed." << std::endl;
     }
 
+    // The Taiko Metadata form: the mode lists its fields and buttons and the editor makes them. Values show the
+    // document; a commit edits it; adding and removing a Chart by row keeps every other value.
+    void TestMetadataForm(const UiTheme &theme, EditorUnderTest &editor, TextCatalog &texts,
+                          const EditorActionContext &context)
+    {
+        Visual2DCanvas canvas{{1280, 720}};
+        auto &frame = canvas.CreateNode(Anchor::Center, "Editor");
+        auto &node = frame.CreateChild("Editor.Metadata");
+        node.SetBounds({-640, -360, 1280, 720});
+        EditorForm form{theme, node};
+        EditorModeForm modeForm{form, theme, editor.view};
+        EditorWorkspace &state = editor.state;
+        auto &mode = state.Mode();
+        const auto show = [&] { mode.ShowMetadata(modeForm, state, texts); };
+        // The fields in the order the mode declared them, and the buttons by caption.
+        const auto fields = [&node] {
+            std::vector<Visual2DNode *> found;
+            for (const auto &child : node.Children())
+            {
+                if (child->Name() == "Field.Box")
+                    found.push_back(child->Children().back().get());
+            }
+            return found;
+        };
+        const auto button = [&node](const std::wstring_view caption) -> Visual2DNode * {
+            Visual2DNode *found = nullptr;
+            for (const auto &child : node.Children())
+            {
+                const auto *label = child->Name() == "Button" ? child->GetComponent<TextVisualComponent>() : nullptr;
+                found = label != nullptr && label->Text() == caption ? child.get() : found;
+            }
+            return found;
+        };
+        const auto valueOf = [](Visual2DNode *field) {
+            return std::wstring(field->GetComponent<TextFieldComponent>()->Text());
+        };
+        const auto commit = [&](Visual2DNode *field, const std::wstring &typed) {
+            field->GetComponent<TextFieldComponent>()->SetText(typed);
+            const auto answer = form.Handle(Action{field->Id(), Action::TextSubmitted{}, 0}, context);
+            Check(answer.handled && !answer.refused, "A metadata field commits.");
+            show();
+        };
+        const auto press = [&](Visual2DNode *target) {
+            if (target == nullptr)
+                throw std::runtime_error("The metadata button is there.");
+            static_cast<void>(form.Handle(Action{target->Id(), Action::Clicked{}, 0}, context));
+            show();
+        };
+        // Romanized name, name, romanized makers, the Chart by rows, tags, JudgeLevel, HP, Base BPM, Offset, BG, x, y:
+        // with one Chart by row Base BPM is the eighth.
+        constexpr std::size_t NameField = 1, FirstMaker = 3;
+        show();
+        auto all = fields();
+        Check(all.size() == 12, "The pattern, its one Chart by row and the BG make twelve fields.");
+        Check(valueOf(all[FirstMaker + 4]) == L"120", "The Base BPM field shows the document's value.");
+        commit(all[NameField], L"Song A");
+        Check(state.Document().Pattern().name == "Song A", "A committed name goes into the pattern.");
+        commit(fields()[FirstMaker], L"Alice");
+        const std::wstring add(texts.Get("Editor.add"));
+        press(button(add));
+        all = fields();
+        Check(all.size() == 13 && valueOf(all[FirstMaker + 1]).empty(), "Add shows an empty Chart by row.");
+        Check(valueOf(all[NameField]) == L"Song A" && valueOf(all[FirstMaker]) == L"Alice",
+              "Adding a row keeps the other values.");
+        commit(all[FirstMaker + 1], L"Bob");
+        Check(state.Document().Pattern().makers == std::vector<std::string>{"Alice", "Bob"}, "The new row joins the makers.");
+        press(button(L"✕"));
+        all = fields();
+        Check(state.Document().Pattern().makers == std::vector<std::string>{"Alice"} && all.size() == 12,
+              "✕ removes its row.");
+        Check(valueOf(all[NameField]) == L"Song A" && valueOf(all[FirstMaker + 4]) == L"120",
+              "Removing a row keeps the other values.");
+
+        // Short stress: fifty rows added, named and removed leave the form as it was.
+        const std::size_t before = node.Children().size();
+        const auto began = std::chrono::steady_clock::now();
+        for (int round = 0; round < 50; ++round)
+        {
+            press(button(add));
+            commit(fields()[FirstMaker + 1], L"Maker " + std::to_wstring(round));
+            press(button(L"✕"));
+        }
+        const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+        Check(node.Children().size() == before && state.Document().Pattern().makers == std::vector<std::string>{"Alice"},
+              "Rows added and removed fifty times leave the form and the makers as they were.");
+        std::cout << "Editor metadata stress: 50 Chart by rows added and removed in " << elapsed << " ms." << std::endl;
+        form.Reset();
+        std::cout << "Editor metadata form: values, commit, Chart by rows and their neighbours passed." << std::endl;
+    }
+
     // The topmost press area wins; outside every area there is none; Begin drops them.
     void TestStage(const EditorActionContext &context)
     {
@@ -604,5 +698,6 @@ void TestEditorFoundation(ScreenVisual2DManager &visuals, const EngineServices &
     TestFormStress(theme);
     TestStage(context);
     TestShell(theme, *editor, texts, context);
+    TestMetadataForm(theme, *editor, texts, context);
     editor->view.Shutdown();
 }
