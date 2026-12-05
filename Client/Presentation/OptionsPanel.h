@@ -4,8 +4,8 @@
 #include "App/SkinSetSelection.h"
 #include "PhantomCore.h"
 #include "Presentation/OptionsPanel/Submodules/OptionsCategory.h"
+#include "Presentation/UiTheme.h"
 #include "Presentation/UiTooltip.h"
-#include "Presentation/UiScrollbar.h"
 #include "Texts/TextCatalog.h"
 
 #include <array>
@@ -23,11 +23,11 @@
 class OptionsPanel final : private OptionsContext
 {
   public:
-    // canvas: the host's, which releases the panel before the Canvas. audio: the engine's. skin, fonts: the game
+    // canvas: the host's, which releases the panel before the Canvas. audio: the engine's. skin, theme: the game
     // client's, which outlive the Scene views that own a panel; Display changes the skin. window and visuals may be
     // null (tests).
     OptionsPanel(PhantomCore::Visual2DCanvas &canvas, PhantomCore::AudioSystem &audio, TextCatalog &texts,
-                 OptionSettings &options, SkinSetSelection &skin, const UiFonts &fonts,
+                 OptionSettings &options, SkinSetSelection &skin, const UiTheme &theme,
                  PhantomCore::IWindowControl *window = nullptr, PhantomCore::ScreenVisual2DManager *visuals = nullptr);
     ~OptionsPanel() override;
     OptionsPanel(const OptionsPanel &) = delete;
@@ -58,7 +58,7 @@ class OptionsPanel final : private OptionsContext
     [[nodiscard]] TextCatalog &Texts() const noexcept override { return texts_; }
     [[nodiscard]] OptionSettings &Settings() const noexcept override { return options_; }
     [[nodiscard]] SkinSetSelection &Skin() const noexcept override { return skin_; }
-    [[nodiscard]] const UiFonts &Fonts() const noexcept override { return fonts_; }
+    [[nodiscard]] const UiFonts &Fonts() const noexcept override { return theme_.Fonts(); }
     [[nodiscard]] PhantomCore::ScreenVisual2DManager *Visuals() const noexcept override { return visuals_; }
     [[nodiscard]] PhantomCore::AudioSystem &Audio() const noexcept override { return audio_; }
     [[nodiscard]] PhantomCore::IWindowControl *Window() const noexcept override { return window_; }
@@ -98,6 +98,13 @@ class OptionsPanel final : private OptionsContext
     void SpySection();
     void UpdateContentLayout();
     void UpdateScrollbar();
+    // The body's scroll view, the one owner of its position.
+    [[nodiscard]] PhantomCore::ScrollViewComponent &View() const;
+    [[nodiscard]] bool BarDragging() const;
+    // Scrolls the body by hand (the wheel, a body drag), which lets go of a rail-held section.
+    void ScrollBodyBy(float delta, PhantomCore::Visual2DInputRouter &inputRouter);
+    // Takes up a move of the view made elsewhere (its bar) the same way.
+    void FollowScroll(PhantomCore::Visual2DInputRouter &inputRouter);
     [[nodiscard]] std::vector<PhantomCore::Visual2DNode *> Combos() const;
     // An open drop-down owns the wheel: its list scrolls (or closes) and the body stays put.
     [[nodiscard]] bool AnyComboExpanded() const;
@@ -122,8 +129,9 @@ class OptionsPanel final : private OptionsContext
 
     // Frame. These and the other node pointers (sections_, icons_) borrow nodes of the Canvas, which owns them.
     PhantomCore::Visual2DNode *panel_{}, *rail_{}, *title_{}, *close_{}, *headerRule_{};
-    PhantomCore::Visual2DNode *viewport_{}, *content_{};
-    UiScrollbar scrollbar_;
+    // viewport_ is the body's scroll view and scrollbar_ its bar. content_ holds the sections in their own top-down
+    // layout, as tall as the body; it hangs from the top of the view's content node, which the view moves.
+    PhantomCore::Visual2DNode *viewport_{}, *content_{}, *scrollbar_{};
     PhantomCore::Visual2DNode *footer_{}, *footerRule_{}, *statusBar_{}, *statusIcon_{}, *statusLabel_{};
     std::vector<std::pair<PhantomCore::Visual2DNode *, std::string>> icons_;
     std::array<Section, SectionCount> sections_{};
@@ -133,7 +141,8 @@ class OptionsPanel final : private OptionsContext
     std::optional<std::size_t> heldSection_;
     float contentHeight_{}, viewportHeight_{}, footerHeight_{};
     float layoutCursor_{};
-    float scrollOffset_{};
+    // The view's revision the body layout last took up.
+    std::uint64_t followedRevision_{};
     bool railPointerInside_{}, railKeyboard_{}, railExpanded_{};
     float railHoverSeconds_{};
     // Layout changes outside ProcessInput invalidate the router's hit test on its next call.
@@ -145,7 +154,7 @@ class OptionsPanel final : private OptionsContext
     TextCatalog &texts_;
     OptionSettings &options_;
     SkinSetSelection &skin_; // Owned by the game client, which outlives every Scene and its views.
-    const UiFonts &fonts_;   // The same.
+    const UiTheme &theme_;   // The same.
     PhantomCore::ScreenVisual2DManager *visuals_{};
     PhantomCore::AudioSystem &audio_;
     PhantomCore::IWindowControl *window_{};

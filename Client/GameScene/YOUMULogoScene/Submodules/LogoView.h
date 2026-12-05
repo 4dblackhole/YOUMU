@@ -35,9 +35,9 @@ struct LogoCommand
 class LogoView final
 {
   public:
-    // skin, fonts: the game client's, which outlive every Scene; the options panel changes the skin.
+    // skin, theme: the game client's, which outlive every Scene; the options panel changes the skin.
     LogoView(PhantomCore::ScreenVisual2DManager &screenVisuals, TextCatalog &texts, OptionSettings &options,
-             SkinSetSelection &skin, const UiFonts &fonts) noexcept;
+             SkinSetSelection &skin, const UiTheme &theme) noexcept;
 
     void Initialize(const PhantomCore::EngineServices &services);
     void BeginScene();
@@ -74,7 +74,7 @@ class LogoView final
     TextCatalog &texts_;
     OptionSettings &settings_; // The same.
     SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor). Options changes it.
-    const UiFonts &fonts_;         // The same.
+    const UiTheme &theme_;         // The same.
     std::uint64_t textRevision_{};
     // The skin revision the images were applied for; empty until they are applied to the current Canvas.
     std::optional<std::uint64_t> skinRevision_;

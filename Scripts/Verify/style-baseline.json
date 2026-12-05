@@ -202,7 +202,7 @@
   "raw-pointer-member": 2
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongFavoriteTabs.h": {
-  "raw-pointer-member": 2
+  "raw-pointer-member": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongFavorites.cpp": {
   "catch": 5,
@@ -226,7 +226,7 @@
   "raw-pointer-member": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongListView.h": {
-  "raw-pointer-member": 8
+  "raw-pointer-member": 7
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongPreviewController.cpp": {
   "catch": 1
@@ -348,7 +348,7 @@
   "throw": 1
  },
  "Client/Presentation/OptionsPanel.h": {
-  "raw-pointer-member": 5
+  "raw-pointer-member": 4
  },
  "Client/Presentation/OptionsPanel/Submodules/OptionsAudio.h": {
   "raw-pointer-member": 2

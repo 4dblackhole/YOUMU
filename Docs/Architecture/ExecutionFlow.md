@@ -39,7 +39,7 @@ flowchart TD
 | --- | --- |
 | `wWinMain` | `BuiltInAssets`. 게임 클라이언트보다 먼저 만들고 빌려준다 |
 | 엔진 `SceneGameClient` | `SceneManager`, 공통 `AudioPlaybackManager`, `ScreenVisual2DManager` |
-| `YOUMUGame`(값 멤버) | `TextCatalog`, `UiFonts`, `OptionSettings`, Logo·Lobby 공용 `SongLibrary`, EditorSongSelect용 `SongLibrary`, `GameplayLaunchStore`, `PlayResultSlot`, 기록 저장, 작업 스레드, 성능 띠 |
+| `YOUMUGame`(값 멤버) | `TextCatalog`, `UiFonts`, `UiTheme`(UiFonts를 빌림), `OptionSettings`, Logo·Lobby 공용 `SongLibrary`, EditorSongSelect용 `SongLibrary`, `GameplayLaunchStore`, `PlayResultSlot`, 기록 저장, 작업 스레드, 성능 띠 |
 | Scene | 자기 Canvas handle·노드·voice, Controller·View |
 | worker | 복사한 경로·데이터만. Scene·엔진을 참조하지 않는다 |
 

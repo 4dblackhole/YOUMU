@@ -19,7 +19,9 @@ namespace options_ui
     constexpr float RailButtonTop = 8, RailButtonHeight = 60, RailIconSize = 24;
     constexpr float BodyLeft = RailWidth, BodyWidth = PanelWidth - RailWidth;
     constexpr float HeaderHeight = 68, FooterMinimumHeight = 72;
-    constexpr float ContentLeft = 24, FieldWidth = 308, ScrollbarWidth = 12;
+    constexpr float ContentLeft = 24, FieldWidth = 308;
+    // Body pixels one wheel unit scrolls.
+    constexpr float BodyWheelStep = 36;
     constexpr float SectionPaddingTop = 22, SectionHeaderHeight = 26, SectionPaddingBottom = 28;
     constexpr float FieldGap = 16, LabelHeight = 18, ControlOffset = 24, ControlHeight = 40;
     constexpr float KeyCardHeight = 64;

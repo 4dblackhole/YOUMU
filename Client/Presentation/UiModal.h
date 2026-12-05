@@ -2,7 +2,7 @@
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
 #include "Presentation/UiColors.h"
-#include "Presentation/UiFonts.h"
+#include "Presentation/UiTheme.h"
 #include <array>
 #include <optional>
 #include <span>
@@ -94,8 +94,8 @@ namespace ui_modal
 
     // A text box holding an engine text field ("Input", the box's whole area) the user types into. A number field
     // draws Barlow Semi Condensed (the game's number face) and takes only digits, '.' and '-'; a text field takes
-    // Nunito or Noto Sans KR by its text. The Scene's keyboard router gives it the focus.
-    [[nodiscard]] PhantomCore::Visual2DNode &CreateField(const UiFonts &fonts, PhantomCore::Visual2DNode &parent,
+    // Nunito or Noto Sans KR by its text (UiTheme::FormField). The Scene's keyboard router gives it the focus.
+    [[nodiscard]] PhantomCore::Visual2DNode &CreateField(const UiTheme &theme, PhantomCore::Visual2DNode &parent,
                                                          std::string name, bool number);
     // The text field of a box made by CreateField.
     [[nodiscard]] PhantomCore::TextFieldComponent &FieldInput(PhantomCore::Visual2DNode &field);

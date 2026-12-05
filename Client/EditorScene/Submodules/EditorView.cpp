@@ -2,7 +2,7 @@
 #include "App/AssetPaths.h"
 #include "Catalog/SongLayout.h"
 #include "Presentation/BackgroundLayout.h"
-#include "Presentation/UiFonts.h"
+#include "Presentation/UiTheme.h"
 #include "Tabs/EditorAudioTab.h"
 #include "Tabs/EditorComposeTab.h"
 #include "Tabs/EditorMetadataTab.h"
@@ -18,9 +18,9 @@ namespace layout = editor_layout;
 namespace theme = ui_colors::theme;
 
 EditorView::EditorView(ScreenVisual2DManager &manager, EditorWorkspace &state, TextCatalog &texts,
-                       const SkinSetSelection &skin, const UiFonts &fonts)
-    : visuals(manager), state_(state), texts_(texts), skin_(skin), fonts_(fonts),
-      menuBar_(fonts), fields_(fonts), textContents_(fonts)
+                       const SkinSetSelection &skin, const UiTheme &theme)
+    : visuals(manager), state_(state), texts_(texts), skin_(skin), theme_(theme),
+      menuBar_(theme.Fonts()), fields_(theme), textContents_(theme.Fonts())
 {
     tabs_[static_cast<std::size_t>(EditorTab::Compose)] = std::make_unique<EditorComposeTab>(*this, state, texts);
     tabs_[static_cast<std::size_t>(EditorTab::Audio)] = std::make_unique<EditorAudioTab>(*this, state, texts, manager);
@@ -59,7 +59,7 @@ void EditorView::Initialize(const EngineServices &services)
     for (auto &tab : tabs_)
         tab->Initialize(*node);
     menuBar_.Initialize(*node, texts_);
-    alert_.emplace(*canvas.Get(), skin_, fonts_, &visuals);
+    alert_.emplace(*canvas.Get(), skin_, theme_.Fonts(), &visuals);
     fieldsNode_ = &node->CreateChild("Editor.Fields");
     fieldsNode_->SetZIndex(2);
     textInput_ = services.textInput;

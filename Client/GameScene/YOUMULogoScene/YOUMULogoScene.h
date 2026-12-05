@@ -21,17 +21,17 @@
 class SongLibrary;
 struct SongCatalogEntry;
 struct SongCatalogPattern;
-class UiFonts;
+class UiTheme;
 struct TitlePlayerRequest;
 class YOUMULogoScene final : public PhantomCore::GameScene
 {
   public:
-    // skin, fonts, library: the game client's, which outlive every Scene.
+    // skin, theme, library: the game client's, which outlive every Scene.
     YOUMULogoScene(PhantomCore::ScreenVisual2DManager &screenVisuals,
                         TextCatalog &texts,
                         OptionSettings &options,
                         SkinSetSelection &skin,
-                        const UiFonts &fonts,
+                        const UiTheme &theme,
                         SongLibrary &library);
 
     ~YOUMULogoScene() override;

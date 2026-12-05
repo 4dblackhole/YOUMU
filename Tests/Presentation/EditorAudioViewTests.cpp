@@ -214,7 +214,8 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
-        EditorView view(visuals, state, texts, skin, fonts);
+        const UiTheme theme{fonts};
+        EditorView view(visuals, state, texts, skin, theme);
         view.Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
         const auto build = [&] {
             view.Build();
@@ -480,6 +481,8 @@ int main(int argc, char** argv)
         // The runner's own assets, for the tests below that take them; the tests above make their own.
         const BuiltInAssets assets = InstallTestAssets();
         const UiFonts fonts{assets};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: the test's stack is near its limit.
+        const UiTheme &theme = *themeOwner;
         TestEditorMenu();
         TestEditorShortcutsWhileTyping();
         TestEditorTextFieldFonts();
@@ -732,7 +735,7 @@ int main(int argc, char** argv)
         TextRenderSystem textRendering;
         AudioSystem audio;
         TextCatalog texts(std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() / "Client/Texts/Languages");
-        EditorView view(visuals, state, texts, skin, fonts);
+        EditorView view(visuals, state, texts, skin, theme);
         view.Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
         const auto hasText = [&](const std::wstring_view text)
         {

@@ -2,7 +2,7 @@
 
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
-#include "Presentation/UiScrollbar.h"
+#include "Presentation/UiTheme.h"
 #include "Presentation/UiTooltip.h"
 #include "SongSelectionState.h"
 #include "Texts/TextCatalog.h"
@@ -16,7 +16,8 @@
 // Virtualized song list inside the browser's viewport. Every visible song has
 // a row; only rows near the viewport have card nodes. The focused song's card
 // expands with one button per visible difficulty. Selection itself stays in
-// SongSelectionState; this view owns the rows, cards, scroll offset and bar. While the
+// SongSelectionState; this view owns the rows, cards and bar, and keeps the cards to what the viewport's scroll
+// view (the one owner of the position) shows. While the
 // focused song is heard its title carries the now-playing mark, and a card line whose name is
 // cut or that has several names hints them all.
 class SongListView final
@@ -33,17 +34,16 @@ class SongListView final
         std::optional<std::size_t> pattern; // Catalog pattern index on a difficulty row.
     };
 
-    // skin, fonts: the game client's, which outlive every Scene and the views they own.
-    SongListView(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin, const UiFonts &fonts,
+    // skin, theme: the game client's, which outlive every Scene and the views they own.
+    SongListView(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin, const UiTheme &theme,
                  const SongSelectionState &selection, const TextCatalog &texts, bool addsDifficulties) noexcept
-        : visuals_(visuals), skin_(skin), fonts_(fonts), selection_(selection), texts_(texts), addsDifficulties_(addsDifficulties)
+        : visuals_(visuals), skin_(skin), theme_(theme), selection_(selection), texts_(texts), addsDifficulties_(addsDifficulties)
     {
     }
 
-    // The viewport is a clipped node created by the browser column.
+    // The viewport is the browser column's scroll view (ui_kit::ScrollView).
     void Attach(PhantomCore::Visual2DCanvas &canvas, PhantomCore::Visual2DInputRouter &router,
                 PhantomCore::Visual2DNode &viewport);
-    [[nodiscard]] PhantomCore::Visual2DNode *Viewport() const noexcept { return viewport_; }
     // The screen's tooltip, for the card name hints.
     void SetTooltip(UiTooltip &tooltip) noexcept { tooltip_ = &tooltip; }
     // Call after the viewport was resized.
@@ -52,10 +52,10 @@ class SongListView final
     // Rebuilds rows from the visible songs and the current focus.
     void Rebuild();
     void EnsureFocusedVisible();
-    void ResetScroll() noexcept { scrollOffset_ = 0.0F; }
-    void ScrollBy(float pixels);
-    // Follows a scrollbar drag; call once per frame after the input router.
-    void TrackScrollbar(std::optional<PhantomCore::Point> canvasPointer, bool leftButtonDown);
+    void ResetScroll();
+    // Makes the cards for what the view shows after the wheel or the bar moved it; call once per frame after the
+    // input router.
+    void FollowScroll();
     // Shows the now-playing mark before the focused song's title while its audio plays.
     void SetNowPlaying(bool playing);
     [[nodiscard]] bool IsNowPlayingShown() const noexcept;
@@ -88,17 +88,19 @@ class SongListView final
     void UpdateVisibleCards();
     void CreateCard(const SongCard &row, bool focused);
     PhantomCore::NodeId CreateDifficultyButton(PhantomCore::Visual2DNode &card, std::size_t visiblePosition, bool focused);
-    void ApplyScrollOffset();
     void ApplyNowPlaying(const SongCard &card) const;
     void HintName(PhantomCore::Visual2DNode &line, const std::vector<std::string> &names, std::string_view romanized,
                   bool &hinted);
     void ClearNameHints();
-    void UpdateScrollbar();
+    void UpdateScrollRange();
     [[nodiscard]] float VisibleBottom() const noexcept;
+    // The viewport's scroll view; null before Attach and after Shutdown.
+    [[nodiscard]] PhantomCore::ScrollViewComponent *View() const noexcept;
+    [[nodiscard]] float ScrollOffset() const noexcept;
 
     PhantomCore::ScreenVisual2DManager &visuals_;
     const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
-    const UiFonts &fonts_;         // The same.
+    const UiTheme &theme_;         // The same.
     const SongSelectionState &selection_;
     const TextCatalog &texts_;
     const bool addsDifficulties_{};
@@ -108,7 +110,7 @@ class SongListView final
     PhantomCore::Visual2DInputRouter *router_{};
     PhantomCore::Visual2DNode *viewport_{};
     PhantomCore::Visual2DNode *content_{};
-    UiScrollbar scrollbar_;
+    std::optional<PhantomCore::NodeId> scrollbar_; // The viewport's bar, found again by id.
     UiTooltip *tooltip_{};
     std::vector<SongCard> cards_;
     std::vector<SongCard> rows_;
@@ -116,6 +118,7 @@ class SongListView final
     std::size_t firstVisibleRow_{}, lastVisibleRow_{};
     bool cardsDirty_{true};
     bool nowPlaying_{};
-    float scrollOffset_{};
+    // The view's revision the cards were made for.
+    std::uint64_t followedRevision_{};
     float contentHeight_{};
 };

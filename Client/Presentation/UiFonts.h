@@ -33,7 +33,8 @@ class UiFonts final
           numberBoldItalic_(BuiltIn(assets, L"assets\\fonts\\BarlowSemiCondensed-BoldItalic.ttf")),
           numberExtraBold_(BuiltIn(assets, L"assets\\fonts\\BarlowSemiCondensed-ExtraBold.ttf")),
           numberBold_(BuiltIn(assets, L"assets\\fonts\\BarlowSemiCondensed-Bold.ttf")),
-          numberMedium_(BuiltIn(assets, L"assets\\fonts\\BarlowSemiCondensed-Medium.ttf"))
+          numberMedium_(BuiltIn(assets, L"assets\\fonts\\BarlowSemiCondensed-Medium.ttf")),
+          textSet_{latin_, {{CjkFirst, CjkLast, cjk_}}}
     {
     }
     UiFonts(const UiFonts &) = delete;
@@ -43,12 +44,14 @@ class UiFonts final
     // never switches typefaces in the middle of a word.
     [[nodiscard]] static bool NeedsCjkFace(std::wstring_view text) noexcept
     {
-        return std::ranges::any_of(text, [](wchar_t c) { return c >= 0x1100; });
+        return std::ranges::any_of(text, [](wchar_t c) { return c >= CjkFirst; });
     }
     [[nodiscard]] PhantomCore::TextFont Text(std::wstring_view text = {}) const
     {
-        return NeedsCjkFace(text) ? cjk_ : latin_;
+        return textSet_.For(text);
     }
+    // The same choice as a value, for a control style that picks its face whenever its text changes.
+    [[nodiscard]] const PhantomCore::TextFontSet &TextSet() const noexcept { return textSet_; }
     // Barlow Semi Condensed ships as static faces; the returned weight is the
     // face's own weight so DirectWrite never synthesizes a bolder outline.
     [[nodiscard]] NumberFace Number(std::uint16_t weight, bool italic = true) const
@@ -68,6 +71,9 @@ class UiFonts final
     [[nodiscard]] const PhantomCore::TextFont &NumberMedium() const noexcept { return numberMedium_; }
 
   private:
+    // Hangul Jamo and everything above it (kana, Han, the supplementary planes) take the CJK face.
+    static constexpr char32_t CjkFirst = 0x1100, CjkLast = 0x10FFFF;
+
     [[nodiscard]] static PhantomCore::TextFont BuiltIn(const BuiltInAssets &assets, const wchar_t *file)
     {
         return {PhantomCore::TextFontSource::Memory, {}, assets.Embedded(file)};
@@ -80,4 +86,5 @@ class UiFonts final
     const PhantomCore::TextFont numberExtraBold_;
     const PhantomCore::TextFont numberBold_;
     const PhantomCore::TextFont numberMedium_;
+    const PhantomCore::TextFontSet textSet_;
 };
