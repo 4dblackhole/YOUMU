@@ -96,7 +96,8 @@ class EditorView final : public IEditorModeCanvas
     [[nodiscard]] const UiFonts &Fonts() const noexcept { return theme_.Fonts(); }
     // The theme this view was lent; a tab makes its engine controls with it.
     [[nodiscard]] const UiTheme &Theme() const noexcept { return theme_; }
-    // The skin's common icon name (Icons.<name>) as an image a control draws (registered once per path).
+    // The skin's common icon name (Icons.<name>) as an image a control draws (registered once per path); empty when the
+    // skin has no such image.
     [[nodiscard]] PhantomCore::ImageHandle IconImage(std::wstring_view name);
     // The Canvas's overlay layer (a tab's popup menu).
     [[nodiscard]] PhantomCore::Visual2DOverlayLayer &Overlays();
