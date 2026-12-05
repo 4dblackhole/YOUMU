@@ -1,5 +1,6 @@
 #pragma once
 #include "EditorAction.h"
+#include "EditorFieldEdit.h"
 #include "PhantomCore.h"
 #include "Presentation/UiTheme.h"
 #include <functional>
@@ -55,13 +56,12 @@ class EditorTextFields final
     {
         // The field's node under parent_, which the Canvas owns.
         PhantomCore::Visual2DNode *node{};
-        std::wstring shown, typed;
+        EditorFieldEdit edit;
         Commit commit;
         Typing typing;
-        bool declared{}, focused{}, edited{};
+        bool declared{};
     };
     [[nodiscard]] static PhantomCore::TextFieldComponent &Input(const Field &field);
-    static std::optional<std::string> CommitField(Field &, const EditorActionContext &);
     const UiTheme &theme_;
     // The view's fields node and the host, from Initialize until Shutdown (the view keeps both alive).
     PhantomCore::Visual2DNode *parent_{};

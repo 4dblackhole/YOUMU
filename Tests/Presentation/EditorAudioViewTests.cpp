@@ -8,6 +8,7 @@
 #include "DrawPacketQueries.h"
 #include "EditorAudioAnalysisIntegrationTests.h"
 #include "EditorMetronomeTests.h"
+#include "EditorFoundationTests.h"
 #include "EditorModeTests.h"
 #include "EditorPlaybackTests.h"
 #include "EditorScene/Submodules/EditorView.h"
@@ -1144,6 +1145,7 @@ int main(int argc, char** argv)
         visuals.OnResize(1920, 1080);
         TestEditorModes(visuals, {meshes, textRendering, renderer, audio, 1920, 1080}, texts,
                         [&renderer]() -> const std::vector<DrawPacket> & { return renderer.packets; });
+        TestEditorFoundation(visuals, {meshes, textRendering, renderer, audio, 1920, 1080}, texts);
         TestSavePublishesEffectPath();
         std::cout << "Editor audio view tests passed.\n";
         return 0;

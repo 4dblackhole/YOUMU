@@ -9,9 +9,8 @@ using namespace PhantomCore;
 
 using namespace editor_ui;
 
-void EditorView::UpdateSliders(const UpdateContext &context)
+PointerInput EditorView::PointerOf(const InputState &input, const float wheel) const
 {
-    const auto &input = context.input;
     PointerInput pointer{};
     const auto mapped =
         MapScreenPointer({static_cast<float>(input.MousePositionX()), static_cast<float>(input.MousePositionY())},
@@ -21,9 +20,18 @@ void EditorView::UpdateSliders(const UpdateContext &context)
     pointer.leftButtonDown = input.IsMouseButtonDown(MouseButton::Left);
     pointer.leftButtonPressed = input.WasMouseButtonPressed(MouseButton::Left);
     pointer.leftButtonReleased = input.WasMouseButtonReleased(MouseButton::Left);
-    sliderInput_.Process(*canvas.Get(), pointer);
+    pointer.wheelDelta = wheel;
+    return pointer;
+}
+
+void EditorView::UpdateSliders(const UpdateContext &context)
+{
+    const auto &input = context.input;
+    // The editor reads the wheel itself (UpdateTimelineNavigation); its controls take none.
+    const PointerInput pointer = PointerOf(input, 0.0F);
+    pointer_.Process(*canvas.Get(), pointer);
     // A press on a field focuses it and places its caret; a press elsewhere blurs it.
-    const KeyboardCanvas keyboardCanvas{canvas.Get(), &sliderInput_, {}};
+    const KeyboardCanvas keyboardCanvas{canvas.Get(), &pointer_, {}};
     static_cast<void>(keyboard_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_}));
 
     bool changed = false;
@@ -36,9 +44,9 @@ void EditorView::UpdateSliders(const UpdateContext &context)
         timeChanged |= action.source == timelineSliderNode_->Id() && action.Type() == ActionType::ValueChanged;
     }
     // A direct-input value above 16 can share the slider's end position.
-    if (pointer.leftButtonPressed && sliderInput_.CapturedNode() == divisionSliderNode_->Id())
+    if (pointer.leftButtonPressed && pointer_.CapturedNode() == divisionSliderNode_->Id())
         changed = true;
-    if (pointer.leftButtonPressed && sliderInput_.CapturedNode() == timelineSliderNode_->Id())
+    if (pointer.leftButtonPressed && pointer_.CapturedNode() == timelineSliderNode_->Id())
         timeChanged = true;
     if (changed)
     {
@@ -109,7 +117,7 @@ bool EditorView::Update(const UpdateContext &context)
             leave = UpdateKeyboard(input);
         UpdateTimelineNavigation(input, !menu.consumeKeyboard && !typing, !menu.consumePointer);
         if (menu.consumePointer)
-            sliderInput_.Reset(*canvas.Get());
+            pointer_.Reset(*canvas.Get());
         else
             UpdatePointer(context);
     }
@@ -195,13 +203,8 @@ void EditorView::UpdatePointer(const UpdateContext &context)
     {
         if (UpdateFindPointer(input, *point) || !input.WasMouseButtonPressed(MouseButton::Left))
             return;
-        const auto control = std::find_if(controls.rbegin(), controls.rend(),
-                                          [point](const ::Control &c) { return c.rect.Contains(*point); });
-        if (control != controls.rend())
-        {
-            auto action = control->click;
-            action(ActionContext());
-        }
+        if (const auto action = stage_.ActionAt(*point))
+            (*action)(ActionContext());
         return;
     }
     // A failed build shows no tab body, so only the shell takes the pointer.
@@ -216,15 +219,12 @@ void EditorView::UpdatePointer(const UpdateContext &context)
             state_.SetStatus(*rejected);
     }
     // A press that grabbed a slider belongs to that slider.
-    const auto captured = sliderInput_.CapturedNode();
+    const auto captured = pointer_.CapturedNode();
     if (captured == divisionSliderNode_->Id() || captured == timelineSliderNode_->Id())
         return;
-    auto found = std::find_if(controls.rbegin(), controls.rend(),
-                              [point](const ::Control &c) { return c.rect.Contains(*point); });
-    if (found != controls.rend())
+    if (const auto action = stage_.ActionAt(*point))
     {
-        auto action = found->click;
-        action(ActionContext());
+        (*action)(ActionContext());
         return;
     }
     if (!buildFailed_)
