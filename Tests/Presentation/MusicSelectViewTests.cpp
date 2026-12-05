@@ -1230,6 +1230,17 @@ namespace
             static_cast<void>(view.Update(wheel, 0));
             Check(content->Bounds().x < 0 && Find(canvas->Root(), "SongContent")->Bounds().y == songY,
                   "Wheel over tabs scrolls horizontally without moving the song list.");
+            // The wheel over the folder-management star beside the tabs scrolls them too.
+            {
+                const float scrolled = content->Bounds().x;
+                auto *manage = Find(canvas->Root(), "Favorites.Manage");
+                if (!manage) throw std::runtime_error("Favorite manage button missing.");
+                InputState turn;
+                const auto star = manage->BoundsInCanvas();
+                InputStateTestAccess::Mouse(turn, {star.x + star.width * .5F, star.y + star.height * .5F}, 1);
+                static_cast<void>(view.Update(turn, 0));
+                Check(content->Bounds().x > scrolled, "Wheel over the star scrolls the tabs back.");
+            }
             // The bar under the tabs (outside their view) takes a press on its rail and a drag of its thumb.
             {
                 const auto rail = scroll->BoundsInCanvas();

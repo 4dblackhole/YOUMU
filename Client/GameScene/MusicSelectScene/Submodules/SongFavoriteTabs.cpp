@@ -29,8 +29,9 @@ void SongFavoriteTabs::Initialize(Visual2DNode &parent, ScreenVisual2DManager &v
     content_ = &View().Content();
     content_->SetName("Favorites.TabContent");
     scrollbar_ = &ui_kit::Scrollbar(theme_, *viewport_, {}, "Favorites.TabScroll");
-    // The star opens folder management; it is an icon, not a caption.
-    manage_ = &CreateButton(*root_, {}, L"", "Favorites.Manage");
+    // The star opens folder management; it is an icon, not a caption. It stands beside the tabs inside their view
+    // (outside the clipped content), so the wheel over it scrolls the tabs too.
+    manage_ = &CreateButton(*viewport_, {}, L"", "Favorites.Manage");
     ApplySpriteStyle(*manage_, {1.0F, 1.0F, 1.0F, 0.0F}, {1.0F, 1.0F, 1.0F, 0.72F});
     auto &star = CreateSprite(*manage_, {(ManageWidth - 18.0F) * 0.5F, (TabHeight - 18.0F) * 0.5F, 18.0F, 18.0F},
                               visuals.RegisterImage(Common(skin_, L"Icons.star")), "Icon");
