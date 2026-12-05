@@ -324,8 +324,8 @@
     <ClInclude Include="Presentation\NativeInputFonts.h"><Filter>Presentation</Filter></ClInclude>
     <ClCompile Include="Presentation\UiModal.cpp"><Filter>Presentation</Filter></ClCompile>
     <ClInclude Include="Presentation\UiModal.h"><Filter>Presentation</Filter></ClInclude>
-    <ClCompile Include="Presentation\UiTextField.cpp"><Filter>Presentation</Filter></ClCompile>
-    <ClInclude Include="Presentation\UiTextField.h"><Filter>Presentation</Filter></ClInclude>
+    <ClCompile Include="Presentation\UiControlStyles.cpp"><Filter>Presentation</Filter></ClCompile>
+    <ClInclude Include="Presentation\UiControlStyles.h"><Filter>Presentation</Filter></ClInclude>
     <ClInclude Include="Presentation\ModePresentation.h"><Filter>Presentation</Filter></ClInclude>
     <ClCompile Include="Presentation\ModePresentation.cpp"><Filter>Presentation</Filter></ClCompile>
     <ClCompile Include="Texts\EditorScene\EditorTexts.cpp"><Filter>Texts\EditorScene</Filter></ClCompile>

@@ -1,6 +1,6 @@
 #include "SongSearchBar.h"
 #include "SongSelectLayout.h"
-#include "Presentation/UiTextField.h"
+#include "Presentation/UiControlStyles.h"
 #include "Texts/GameScene/MusicSelectScene/MusicSelectTexts.h"
 #include <utility>
 
@@ -31,7 +31,7 @@ namespace
     Visual2DNode &CreateInput(Visual2DNode &field, const SongSelectUi &ui, const std::wstring &text)
     {
         const Rect bounds{TextLeft, 0.0F, layout::SearchField.width - TextLeft - CountRoom, layout::SearchField.height};
-        auto &input = CreateTextField(field, bounds, ui_text_field::Text(ui.fonts, SearchFontSize, SearchWeight, theme::Ink),
+        auto &input = CreateTextField(field, bounds, ui_control_styles::TextField(ui.fonts, {SearchFontSize, SearchWeight, theme::Ink}),
                                       {}, "SearchInput");
         RequireComponent<TextFieldComponent>(input).SetText(text);
         return input;
