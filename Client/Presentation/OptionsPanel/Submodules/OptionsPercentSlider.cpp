@@ -86,14 +86,6 @@ bool OptionsPercentSlider::ProcessAction(OptionsContext &context, const Action &
     return true;
 }
 
-// The engine ends a drag of a slider that gets disabled, putting its value back, so a toggled drawer saves nothing.
-void OptionsPercentSlider::Stop() noexcept
-{
-    if (slider_ == nullptr)
-        return;
-    slider_->SetEnabled(false);
-    slider_->SetEnabled(true);
-}
 
 void OptionsPercentSlider::Shutdown() noexcept
 {

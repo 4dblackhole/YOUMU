@@ -26,7 +26,6 @@ class OptionsDisplay final : public OptionsCategory
     void AppendCombos(std::vector<PhantomCore::Visual2DNode *> &combos) const override;
     void OnToggle() override;
     void OnOpened() override;
-    void OnClosed() override;
 
   private:
     static constexpr std::size_t SliderCount = 2; // Key beam opacity, background brightness.

@@ -320,6 +320,8 @@ bool OptionsAudio::ProcessOffsetAction(const Action &action)
         ApplyOffset();
     else if (action.FocusGained() == false)
         ApplyOffset();
+    else if (action.FocusGained() == true)
+        context_.CancelOtherKeyboardEdits(*this); // A position number being typed ends; the keys are this field's.
     return true;
 }
 
@@ -354,10 +356,13 @@ void OptionsAudio::ApplyOffset()
     context_.RefreshStatus();
 }
 
+// Another keyboard edit starts: the offset field shows the saved value again and gives its focus up.
 void OptionsAudio::CancelKeyboardEdit()
 {
-    if (offsetInput_ != nullptr)
-        OffsetInput().SetText(std::to_wstring(context_.Settings().Values().globalOffsetMs));
+    if (offsetInput_ == nullptr)
+        return;
+    OffsetInput().SetText(std::to_wstring(context_.Settings().Values().globalOffsetMs));
+    OffsetInput().ReleaseFocus();
 }
 
 void OptionsAudio::AppendCombos(std::vector<Visual2DNode *> &combos) const
@@ -365,21 +370,6 @@ void OptionsAudio::AppendCombos(std::vector<Visual2DNode *> &combos) const
     combos.insert(combos.end(), {middlewareCombo_, outputCombo_, driverCombo_, bufferCombo_, musicCombo_});
 }
 
-void OptionsAudio::StopDrags() noexcept
-{
-    for (auto &volume : volumes_)
-        volume.Stop();
-}
-
-void OptionsAudio::OnToggle()
-{
-    StopDrags();
-}
-
-void OptionsAudio::OnClosed()
-{
-    StopDrags();
-}
 
 void OptionsAudio::Shutdown() noexcept
 {

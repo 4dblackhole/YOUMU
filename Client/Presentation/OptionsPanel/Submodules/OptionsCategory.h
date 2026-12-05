@@ -29,6 +29,8 @@ enum class OptionsPointer
     Consumed
 };
 
+class OptionsCategory;
+
 // What the options panel lends its categories: the shared services, the layout cursor of the body being
 // built, saving and the footer notice, and the panel-wide edit rules (one keyboard edit, one open drop-down).
 class OptionsContext
@@ -69,6 +71,8 @@ class OptionsContext
     virtual void RefreshTexts() = 0;
 
     virtual void CancelKeyboardEdit() = 0;
+    // One keyboard edit at a time: keeper's own edit (an engine field that took the focus) stays, every other ends.
+    virtual void CancelOtherKeyboardEdits(const OptionsCategory &keeper) = 0;
     virtual void CollapseCombos() = 0;
     // A layout change outside input handling: the router hit-tests again on its next call.
     virtual void InvalidateHitTest() noexcept = 0;

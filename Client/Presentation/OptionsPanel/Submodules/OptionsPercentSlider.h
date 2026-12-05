@@ -26,8 +26,6 @@ class OptionsPercentSlider final
     [[nodiscard]] bool IsDragging() const;
     // Saves a released drag; false for an action of another control.
     bool ProcessAction(OptionsContext &context, const PhantomCore::Action &action);
-    // Drops a drag without saving it.
-    void Stop() noexcept;
     void Shutdown() noexcept;
 
   private:
