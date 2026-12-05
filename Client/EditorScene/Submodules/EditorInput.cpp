@@ -89,8 +89,9 @@ void EditorView::UpdateMenuKeys(const InputState &input, const bool typing)
     const auto shortcut = EditorShortcut(input, typing);
     if (!shortcut)
         return;
-    // A shortcut closes an open menu and runs its own action; Save first commits what is being typed.
-    shell_.Menus().Close();
+    // A shortcut closes every open menu (the menu bar's and a tab's) and runs its own action; Save first commits what
+    // is being typed.
+    ClosePopups();
     if (typing)
         EndEditing();
     ExecuteMenuAction(*shortcut);
@@ -130,6 +131,12 @@ bool EditorView::Typing() const
 bool EditorView::PopupOpen() const
 {
     return canvas.Get()->Overlays().KeyboardHeldBy(OverlayTier::Popup);
+}
+
+void EditorView::ClosePopups()
+{
+    shell_.Menus().Close();
+    canvas.Get()->Overlays().CloseTier(OverlayTier::Popup);
 }
 
 bool EditorView::PointerOnShell() const
@@ -179,10 +186,7 @@ bool EditorView::Update(const UpdateContext &context)
         UpdateTimelineNavigation(input, !menuOpen && !typing, !menuOpen);
         // A right press closes a menu too and erases nothing below it.
         if (menuOpen && input.WasMouseButtonPressed(MouseButton::Right))
-        {
-            shell_.Menus().Close();
-            canvas.Get()->Overlays().CloseTier(OverlayTier::Popup);
-        }
+            ClosePopups();
         if (!menuOpen)
             UpdatePointer(context);
     }

@@ -186,6 +186,8 @@ class EditorView final : public IEditorModeCanvas
     [[nodiscard]] bool PointerOnShell() const;
     // A popup menu (the menu bar's, a tab's) holds the keyboard: this Update's keys and presses are its own.
     [[nodiscard]] bool PopupOpen() const;
+    // Closes every open popup menu (a shortcut or a right press while one is open).
+    void ClosePopups();
     void OpenDocumentFolder(const std::filesystem::path &path);
     void UpdateTimelineNavigation(const PhantomCore::InputState &, bool keyboardAllowed, bool pointerAllowed);
     bool UpdateKeyboard(const PhantomCore::InputState &);

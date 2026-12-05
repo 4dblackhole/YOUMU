@@ -6,6 +6,7 @@
 #include <format>
 #include <span>
 #include <sstream>
+#include <utility>
 using namespace PhantomCore;
 
 using namespace editor_ui;
@@ -18,7 +19,7 @@ namespace
     // The view tabs' captions in ComposeView order, each as wide as its text.
     constexpr std::array<std::string_view, ComposeViewCount> ViewKeys{"Editor.realtime", "Editor.overview",
                                                                        "Editor.preview"};
-    constexpr float ViewTabSize = 14, ViewTabRoom = 2, ViewTabHeight = 40;
+    constexpr float ViewTabRoom = 2, ViewTabHeight = 40;
     // The Beat row after the tool strip: caption, the slider, the division, then 1/ and the field for 1/17..1/1024.
     constexpr float BeatCaptionWidth = 30, BeatCaptionRoom = 38, CaptionHeight = 20, SliderRoom = 10, ThumbRoom = 3;
     constexpr float SliderHeight = 18, DivisionWidth = 44, DivisionHeight = 24, DivisionRoom = 50, PrefixWidth = 16;
@@ -34,13 +35,14 @@ namespace
         return std::format(L"{} · {}", position.measure + 1, Wide(Fraction(position.fraction)));
     }
 
-    [[nodiscard]] std::vector<Tab> ViewTabs(const TextCatalog &texts)
+    // Each tab as wide as its caption in the look's text size.
+    [[nodiscard]] std::vector<Tab> ViewTabs(const TextCatalog &texts, const TabStyle &look)
     {
         std::vector<Tab> tabs;
         for (const auto key : ViewKeys)
         {
             std::wstring caption(texts.Get(key));
-            const float width = EstimateTextWidth(caption, ViewTabSize) + ViewTabRoom;
+            const float width = EstimateTextWidth(caption, look.text.size) + ViewTabRoom;
             tabs.push_back({std::move(caption), width});
         }
         return tabs;
@@ -80,7 +82,7 @@ void EditorComposeTab::DeclareTools()
 {
     EditorForm &form = FormOf();
     const auto &looks = view_.Theme().Editor();
-    auto tabs = ViewTabs(texts_);
+    auto tabs = ViewTabs(texts_, looks.viewTabs);
     const Rect tabsRow{layout::ViewTabsLeft, layout::BodyTop, TabsWidth(tabs), ViewTabHeight};
     tools_.views = form.Tabs(tabsRow, std::move(tabs), looks.viewTabs, layout::ViewTabGap,
                              [](const EditorActionContext &context, const std::size_t index) {
@@ -181,6 +183,9 @@ void EditorComposeTab::Build()
     DrawPanel();
     DrawToolRow();
 
+    // A menu the overlay layer closed by itself (a tier closed under it) is gone.
+    if (toolMenu_.has_value() && !view_.Overlays().IsOpen(toolMenu_->overlay))
+        toolMenu_.reset();
     // The controls show again only when what they show changed.
     const auto &revisions = state_.Revisions();
     const auto texts = texts_.Revision();
@@ -190,7 +195,7 @@ void EditorComposeTab::Build()
     headsNode_->SetVisible(realtime);
     if (captionsWatch_.Moved(revisions, texts, width))
     {
-        auto tabs = ViewTabs(texts_);
+        auto tabs = ViewTabs(texts_, view_.Theme().Editor().viewTabs);
         FormOf().Place(tools_.views, {layout::ViewTabsLeft, layout::BodyTop, TabsWidth(tabs), ViewTabHeight});
         FormOf().SetTabs(tools_.views, std::move(tabs));
     }
@@ -371,17 +376,27 @@ bool EditorComposeTab::UpdatePointer(const InputState &input, Point point)
     if (state_.Mode().UpdateScoreSelection(state_, point, !input.IsMouseButtonDown(MouseButton::Left)))
         return true;
     const bool pressed = input.WasMouseButtonPressed(MouseButton::Right);
-    if (!pressed && !input.WasMouseButtonReleased(MouseButton::Right))
+    const bool released = input.WasMouseButtonReleased(MouseButton::Right);
+    if (!pressed && !released)
         return false;
-    // A right press on a tool button with variants lists them at its release (a menu opened at the press would take the
-    // release as a press outside it and close); elsewhere a right press erases.
-    if (const auto menu = state_.Mode().ToolMenuAt(point, texts_))
+    // A right press on a tool button with variants lists them at its release over the same button (a menu opened at
+    // the press would take the release as a press outside it and close); a press and its release may come in one
+    // frame. A press the editor did not see (it closed an open menu) leaves nothing to release.
+    const auto menu = state_.Mode().ToolMenuAt(point, texts_);
+    if (pressed)
+        rightPressGroup_ = menu.has_value() ? std::optional<std::size_t>{menu->group} : std::nullopt;
+    if (released)
     {
-        if (!pressed)
+        const std::optional<std::size_t> group = std::exchange(rightPressGroup_, std::nullopt);
+        if (menu.has_value() && group == menu->group)
+        {
             OpenToolMenu(*menu);
-        return true;
+            return true;
+        }
     }
-    // The refused erase was this press; nothing else takes it.
+    if (menu.has_value())
+        return true;
+    // Elsewhere a right press erases; the refused erase was this press, and nothing else takes it.
     return pressed && state_.ReportRefusal(state_.Mode().EditScore(state_, point, true));
 }
 
@@ -403,8 +418,8 @@ void EditorComposeTab::Press(const InputState &input, Point point, bool doubleCl
 void EditorComposeTab::OpenToolMenu(const EditorToolMenu &menu)
 {
     CloseToolMenu();
-    // Opening the list ends a long note being placed, as choosing another tool does.
-    static_cast<void>(state_.Mode().CancelInteraction());
+    // Opening the list ends a long note being placed, as choosing another tool does; the note selection stays.
+    static_cast<void>(state_.Mode().CancelPlacement());
     std::vector<PopupMenuItem> items;
     for (std::size_t index = 0; index < menu.items.size(); ++index)
         items.push_back({menu.items[index], false, {}, menu.checked == index});

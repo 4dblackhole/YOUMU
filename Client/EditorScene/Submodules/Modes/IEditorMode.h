@@ -129,6 +129,9 @@ class IEditorMode : public IEditorAudioSource
     [[nodiscard]] virtual std::optional<EditError> PlaceNote(IEditorContext &, MusicalPosition) = 0;
     virtual bool HasPendingPlacement() const noexcept = 0;
     virtual bool CancelInteraction() noexcept = 0;
+    // Ends only a long note being placed (opening a tool's variants); the note selection and drafts stay. True when
+    // one was.
+    virtual bool CancelPlacement() noexcept { return false; }
     // A tab or panel change cut a selection drag short.
     virtual void EndSelectionDrag() noexcept {}
     // The tool strip: the mode draws its buttons into Areas().tools and presses them through Regions.

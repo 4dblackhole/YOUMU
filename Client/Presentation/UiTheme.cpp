@@ -209,6 +209,8 @@ namespace
     constexpr float ToggleTextSize = 13, HeadCaptionSize = 13, HeadValueSize = 14, HeadCaptionInset = 8;
     constexpr float LaneCaptionSize = 14, LaneSpacingCaptionSize = 12, LaneStepSize = 16, HeadIconSize = 18;
     constexpr float HeadIconInset = 9, ZoneNameSize = 12, ZoneStateSize = 13;
+    constexpr Color SyncopationColor = ui_colors::Rgb(0xA640E6), HighlightColor = ui_colors::Rgb(0xF29A1E);
+    constexpr Color ZoneFill = ui_colors::Rgb(0xF5F9FE);
     constexpr std::uint16_t ViewTabWeight = 800, BeatCaptionWeight = 700, ComposeNumberWeight = 800, ToggleWeight = 700;
     constexpr std::uint16_t HeadCaptionWeight = 700;
     constexpr Color HeadColumnFill = ui_colors::Rgb(0x1F4C99, .08F), LaneColumnFill = ui_colors::Rgb(0xFFFFFF, .1F);
@@ -492,6 +494,8 @@ namespace
         looks.laneSpacing = numberText(LaneStepSize, ui_colors::White);
         looks.zoneName = Text(fonts, ZoneNameSize, HeadCaptionWeight, theme::Ink);
         looks.zoneState = numberText(ZoneStateSize, theme::Brand);
+        looks.zoneColors = {SyncopationColor, HighlightColor, theme::Brand};
+        looks.zoneFill = ZoneFill;
 
         looks.audioStep = MakeButton(fonts, States(AudioStepFill, PressedFill, GhostPressed, AudioStepFill), theme::Brand);
         looks.audioStep.frame.cornerRadius = 0;
