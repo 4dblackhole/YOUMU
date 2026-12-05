@@ -1,4 +1,5 @@
 #pragma once
+#include "../../EditorForm.h"
 #include "../../EditorTimeAxis.h"
 #include "PhantomCore.h"
 #include <string>
@@ -25,8 +26,10 @@ class IComposeChannel
     [[nodiscard]] virtual std::string_view CaptionKey() const noexcept = 0;
     // The value beside the caption in the channel head; `cursor` is the cursor's position.
     [[nodiscard]] virtual std::wstring HeadValue(MusicalPosition cursor) const = 0;
-    // The head row left of the time axis.
-    virtual void DrawHead(MusicalPosition cursor) = 0;
+    // The head row left of the time axis: declared once on the Compose tab's heads form, then shown again with the value
+    // at the cursor and whether the channel's panel is open. A press on the row opens or closes the panel.
+    virtual void DeclareHead(EditorForm &heads) = 0;
+    virtual void ShowHead(EditorForm &heads, MusicalPosition cursor) = 0;
     // The channel's row on the realtime time axis.
     virtual void DrawLane(const ComposeLane &lane) = 0;
     // The open panel's body under its header.

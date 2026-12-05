@@ -196,6 +196,17 @@ void EditorView::Icon(Rect r, std::wstring_view name, Color tint)
     Image(r, Common(skin_, L"Icons." + std::wstring(name)), tint);
 }
 
+ImageHandle EditorView::IconImage(const std::wstring_view name)
+{
+    // An icon the skin cannot give leaves an empty handle: the button then shows no icon.
+    return visuals.RegisterImage(Common(skin_, L"Icons." + std::wstring(name)));
+}
+
+Visual2DOverlayLayer &EditorView::Overlays()
+{
+    return canvas.Get()->Overlays();
+}
+
 void EditorView::Text(Rect r, std::wstring text, float size, Color color)
 {
     DrawPacket p{};
