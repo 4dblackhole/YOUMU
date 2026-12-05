@@ -22,11 +22,9 @@ namespace
     constexpr float DetailSize = 12, DetailLine = 15, DetailPaddingX = 12, DetailPaddingY = 8, DetailMaximum = 120;
     constexpr float DetailTextWidth = BodyWidth - DetailPaddingX * 2, DetailStripe = 3, DetailWheelStep = DetailLine * 2;
     constexpr float FooterGap = 4, FooterPadding = 16, ButtonHeight = 40, ButtonGap = 8;
-    constexpr float ButtonTextSize = 14, PrimaryPadding = 26, ButtonPadding = 16, ButtonLine = 2;
+    constexpr float ButtonTextSize = 14, PrimaryPadding = 26, ButtonPadding = 16;
     constexpr auto PanelColour = ui_colors::Rgb(0xF0F8FF, .98F);
     constexpr auto DetailColour = ui_colors::Rgb(0x1F4C99, .06F), Transparent = ui_colors::Rgb(0xFFFFFF, 0);
-    // The 2px line along a plain button's top: light blue, or light red for an irreversible action.
-    constexpr auto PlainLine = ui_colors::Rgb(0xB5CFF5), DangerLine = ui_colors::Rgb(0xF1C5CF);
     // A gold icon on the light panel would fall under 3:1 contrast, so the warning icon is darker.
     constexpr auto WarningIcon = ui_colors::Rgb(0xB7790B);
 
@@ -142,10 +140,8 @@ void UiAlert::MakeButtons()
         const auto &content = content_.buttons[index];
         const auto &look = content.primary ? theme_.PrimaryButton()
                            : content.left  ? theme_.DangerButton()
-                                           : theme_.SecondaryButton();
+                                           : theme_.AlertButton();
         auto &button = ui_kit::Button(look, *panel_, {}, content.label, "Alert.Button" + std::to_string(index));
-        if (!content.primary)
-            static_cast<void>(Fill(button, "Line", content.left ? DangerLine : PlainLine));
         // The alert owns the buttons, so the handler never outlives the object it reaches.
         Require<PointerReceiverComponent>(button).SetHandler(
             [this, index](Visual2DNode &, const PointerEvent &event, std::vector<Action> &) {
@@ -154,14 +150,27 @@ void UiAlert::MakeButtons()
             });
         buttons_.push_back(&button);
     }
+    // Enter chooses the primary button, Esc the cancel button (or the only one).
+    const auto &buttons = content_.buttons;
+    const auto primary = std::ranges::find_if(buttons, &AlertButton::primary);
+    auto cancel = std::ranges::find_if(buttons, &AlertButton::cancel);
+    if (cancel == buttons.end() && buttons.size() == 1)
+        cancel = buttons.begin();
+    const auto node = [this, &buttons](const auto at) -> std::optional<NodeId> {
+        if (at == buttons.end())
+            return std::nullopt;
+        return buttons_[static_cast<std::size_t>(at - buttons.begin())]->Id();
+    };
+    modal_.SetKeyButtons(node(primary), node(cancel));
 }
 
 void UiAlert::Show(AlertContent content)
 {
     if (content.buttons.empty())
         throw std::invalid_argument("An alert needs at least one button.");
-    // Open lists and menus close; a dialog open below stays there, under the alert.
+    // Open lists, menus and hints close; a dialog open below stays there, under the alert.
     canvas_.Overlays().CloseTier(OverlayTier::Popup);
+    canvas_.Overlays().CloseTier(OverlayTier::Hint);
     content_ = std::move(content);
     chosen_.reset();
     keysReady_ = false;
@@ -288,11 +297,6 @@ void UiAlert::Layout()
         buttons_[i]->SetBounds(TopLeft({left, buttonTop, width, ButtonHeight}, height));
         left += width + ButtonGap;
     }
-    // A plain button's 2px line runs along its top.
-    for (auto *button : buttons_)
-        for (const auto &child : button->Children())
-            if (child->Name() == "Line")
-                child->SetBounds({0, ButtonHeight - ButtonLine, button->NodeSize().width, ButtonLine});
 }
 
 void UiAlert::Choose(const std::size_t index) noexcept
@@ -319,20 +323,12 @@ std::optional<std::size_t> UiAlert::Update(const InputState &input)
     const bool control = input.IsKeyDown(VK_LCONTROL) || input.IsKeyDown(VK_RCONTROL);
     if (control && input.WasKeyPressed('C'))
         CopyToClipboard(content_.detail.empty() ? content_.message : content_.detail);
-    const auto &buttons = content_.buttons;
-    if (input.WasKeyPressed(VK_RETURN))
+    // The alert holds no field, and no field outside it keeps the focus while it is open: no key is a field's.
+    if (const auto key = modal_.KeyChoice(input, KeyboardResult{}))
     {
-        const auto primary = std::ranges::find_if(buttons, &AlertButton::primary);
-        if (primary != buttons.end())
-            Choose(static_cast<std::size_t>(primary - buttons.begin()));
-    }
-    else if (input.WasKeyPressed(VK_ESCAPE))
-    {
-        const auto cancel = std::ranges::find_if(buttons, &AlertButton::cancel);
-        if (cancel != buttons.end())
-            Choose(static_cast<std::size_t>(cancel - buttons.begin()));
-        else if (buttons.size() == 1)
-            Choose(0);
+        const auto button = std::ranges::find(buttons_, *key, &Visual2DNode::Id);
+        if (button != buttons_.end())
+            Choose(static_cast<std::size_t>(button - buttons_.begin()));
     }
     return std::exchange(chosen_, std::nullopt);
 }

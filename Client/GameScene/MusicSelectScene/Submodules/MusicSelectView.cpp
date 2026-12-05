@@ -250,8 +250,10 @@ void MusicSelectView::ShowAlert(AlertContent content)
 
 void MusicSelectView::OpenAlert(AlertContent content)
 {
-    // Native text boxes would float above the alert, so their panels close without applying.
-    CloseCovers();
+    // The right-click menu closes (the alert closes lists, menus and hints too); a dialog open below stays there,
+    // under the alert, and goes on once the alert is answered.
+    songMenu_.Close();
+    tooltip_->Hide();
     inputRouter_.Reset(*canvas_);
     alert_->Show(std::move(content));
     UpdateSearchInputVisibility();

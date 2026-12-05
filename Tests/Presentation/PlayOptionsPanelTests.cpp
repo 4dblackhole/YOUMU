@@ -226,11 +226,15 @@ namespace
         open();
         Check(!panel.ProcessAction(ActionFor(canvas, "PlayOptions.hitPitch")), "Hidden pitch controls reject stale actions.");
         click("PlayOptions.accelerate.More");
-        // A 4:3 canvas scales the whole modal like the song select board.
+        // The 960 wide modal fits a 4:3 canvas whole; only a canvas it does not fit scales it down.
         canvas.SetFixedLogicalSize({960, 720}); panel.SetViewport(720);
+        const auto fitting = Find(canvas.Root(), "PlayOptions.Panel").BoundsInCanvas();
+        Check(std::abs(fitting.width - 960) < .5F && fitting.x >= -480.5F && fitting.x + fitting.width <= 480.5F,
+              "A 4:3 screen keeps the modal whole.");
+        canvas.SetFixedLogicalSize({800, 720}); panel.SetViewport(720);
         const auto narrow = Find(canvas.Root(), "PlayOptions.Panel").BoundsInCanvas();
-        Check(std::abs(narrow.width - 720) < .5F && narrow.x >= -480 && narrow.x + narrow.width <= 480,
-              "Narrow screens scale the modal down to fit.");
+        Check(std::abs(narrow.width - 800) < .5F && narrow.x >= -400.5F && narrow.x + narrow.width <= 400.5F,
+              "A screen narrower than the modal scales it down to fit.");
         panel.Dismiss(); Check(!panel.TakeApplied(), "Scene/lifetime dismissal never publishes unfinished values.");
         panelOwner.reset(); // Before the Canvas it draws on.
         canvasOwner.reset();

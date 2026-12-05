@@ -48,7 +48,6 @@ namespace options_ui
     constexpr auto FieldLineColor = ui_colors::Rgb(0xB5CFF5);
     constexpr auto RailIdleColor = ui_colors::Rgb(0xFFFFFF, .62F);
     constexpr auto WarningColor = ui_colors::Rgb(0x6E4700);
-    constexpr auto ScrimColor = ui_colors::Rgb(0x142F5E, .42F);
     constexpr auto ModalColor = ui_colors::Rgb(0xF0F8FF, .98F);
     constexpr auto HeadingColor = ui_colors::theme::Ink, LabelColor = ui_colors::theme::Ink;
 

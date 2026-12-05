@@ -118,6 +118,9 @@ F7 FPS 띠는 [타이틀 메뉴 조작](../Features/Title.md#타이틀-메뉴-�
 
 - Play options·Song filters·Record filters·컬렉션 이름 창은 평평한 모달(`UiModal`)이다. 모달·경고·컬렉션·osu! 가져오기·키
   설정 창은 모두 엔진 대화상자 틀(`Modal`)에 있어 나중에 연 창이 위이고, 그 위에 목록·메뉴, 맨 위에 툴팁이 뜬다.
+  막은 모두 `UiTheme::Dialog()`(남색)다. 창은 화면에 들어가지 않을 때만 줄고(창마다 폭을 따로 맞추지 않음), 창 크기가 바뀌면
+  다시 가운데에 선다. `Enter`는 주 버튼, `Esc`는 Cancel(없으면 ✕)이고 입력칸에 포커스가 있으면 칸이 먼저 받는다.
+- 층이 창을 스스로 닫으면(Scene이 떠날 때 `CloseAll`) 창의 주인이 `Dismissed`를 받아 기다리던 일(키 설정의 키 대기)을 버린다.
 - 값을 넣는 줄은 줄 앞에 스위치를 둔다.
 - Play options의 Difficulty 열 맨 아래에 `HP gauge` 선택과 그 게이지의 클리어 기준을 둔다.
   지금은 Default 하나다([HP-02](Decisions.md#hp-02-hp-구조와-미정점)).

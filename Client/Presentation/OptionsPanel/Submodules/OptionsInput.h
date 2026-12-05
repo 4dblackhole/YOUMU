@@ -19,6 +19,8 @@ class OptionsInput final : public OptionsCategory
     void Refresh() override;
     void Shutdown() noexcept override;
     [[nodiscard]] bool ProcessAction(const PhantomCore::Action &action) override;
+    // A key settings dialog closed by the layer (a Scene leaving) ends a key wait in it.
+    [[nodiscard]] bool ProcessDismissed(const PhantomCore::Action &action) override;
     [[nodiscard]] bool OwnsKeyboard() const noexcept override
     {
         return captureRow_.has_value() || capturingRestartKey_;

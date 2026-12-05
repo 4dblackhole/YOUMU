@@ -21,7 +21,6 @@ namespace
     constexpr auto FooterRule = ui_colors::Rgb(0xD3E2F8), Sparkle = ui_colors::Rgb(0x5B8FE6);
     constexpr auto PressedFill = ui_colors::Rgb(0xE6EEFC), Danger = ui_colors::theme::Danger;
     constexpr auto FieldFill = ui_colors::Rgb(0xFFFFFF, .74F), FieldDisabled = ui_colors::Rgb(0xFFFFFF, .4F);
-    // 16:9 is the reference; a narrower canvas scales the modal like the song select board.
 
     template <class T> T &Require(Visual2DNode &node)
     {
@@ -225,6 +224,16 @@ UiModal::UiModal(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiT
     }
     // The primary action is the theme's cobalt parallelogram.
     primary_ = &ui_kit::Button(theme_.PrimaryButton(), *panel_, {}, L"", prefix + ".Apply");
+    const Visual2DNode *escape = cancel_ ? cancel_ : close_;
+    modal_.SetKeyButtons(primary_->Id(), escape ? std::optional<NodeId>{escape->Id()} : std::nullopt);
+}
+
+std::optional<Action> UiModal::KeyClick(const InputState &input, const KeyboardResult &keys) const noexcept
+{
+    const auto chosen = modal_.KeyChoice(input, keys);
+    if (!chosen)
+        return std::nullopt;
+    return Action{*chosen, Action::Clicked{}, 0};
 }
 
 void UiModal::SetTexts(const std::wstring_view title, const std::wstring_view reset, const std::wstring_view cancel,
@@ -259,7 +268,7 @@ void UiModal::Layout(const float bodyHeight)
     bodyHeight_ = bodyHeight;
     const float statusSpace = statusVisible_ ? StatusGap + StatusHeight : 0.0F;
     const float height = BodyTop + bodyHeight + statusSpace + BodyBottomSpace;
-    // The engine frame centres the panel and scales it on screens narrower than 1280.
+    // The engine frame centres the panel and scales it where it does not fit.
     modal_.SetPanelSize({width_, height});
     scale_ = modal_.Scale();
     Place(*band_, {0, 0, width_, BandHeight}, height);
