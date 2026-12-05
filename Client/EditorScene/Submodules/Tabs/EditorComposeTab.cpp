@@ -99,11 +99,8 @@ void EditorComposeTab::DrawBeatControl()
     float x = layout::BeatLeft;
     Label({x, middle - 10, 30, 20}, std::wstring(Texts().beatDivider), {13, theme::InkSoft, TextAlignment::Leading, 700});
     x += 38;
-    view_.PlaceDivisionSlider({x - 8, middle - 9, layout::BeatSliderWidth + 16, 18});
-    const float value = (std::min(state_.Score().division, 16) - 1) / 15.0F;
-    Box({x, middle - 2, layout::BeatSliderWidth, 4}, ui_colors::Rgb(0x0F2A47, .14F));
-    Box({x, middle - 2, layout::BeatSliderWidth * value, 4}, theme::Brand);
-    Box({x + layout::BeatSliderWidth * value - 3, middle - 9, 6, 18}, theme::Brand);
+    // The engine slider (UiTheme::Editor().division): its 6-wide thumb's middle travels over BeatSliderWidth.
+    view_.PlaceDivisionSlider({x - 3, middle - 9, layout::BeatSliderWidth + 6, 18});
     x += layout::BeatSliderWidth + 10;
     Label({x, middle - 12, 44, 24}, L"1/" + std::to_wstring(state_.Score().division),
           {20, theme::Brand, TextAlignment::Leading, 800, true});

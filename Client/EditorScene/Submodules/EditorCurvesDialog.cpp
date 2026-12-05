@@ -100,8 +100,7 @@ void EditorView::DrawCurvesDialog()
 {
     if (!curves_)
         return;
-    // The scrim owns clicks outside the dialog.
-    Box({0, 0, frame_.width, layout::Height}, ui_colors::Rgb(0x142F5E, .42F));
+    // The scrim (SyncDialogScrim) dims what lies below; this area takes the clicks outside the dialog.
     Control({0, 0, frame_.width, layout::Height}, [](const EditorActionContext &) {});
     const Rect dialog{(frame_.width - DialogWidth) * .5F, (layout::Height - DialogHeight) * .5F, DialogWidth, DialogHeight};
     Box(dialog, theme::Surface);

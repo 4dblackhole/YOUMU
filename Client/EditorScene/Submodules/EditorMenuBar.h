@@ -1,10 +1,10 @@
 #pragma once
 #include "PhantomCore.h"
-#include "Presentation/UiFonts.h"
+#include "Presentation/UiTheme.h"
 #include "Texts/TextCatalog.h"
-#include <array>
 #include <cstdint>
 #include <optional>
+#include <string>
 
 enum class EditorMenuAction
 {
@@ -12,13 +12,10 @@ enum class EditorMenuAction
     Undo, Redo, Copy, Paste, PasteWithBlanks, FindReplace
 };
 
-struct EditorMenuInput
+enum class EditorMenu : std::uint8_t
 {
-    std::optional<PhantomCore::Point> pointer;
-    bool leftPressed{}, rightPressed{};
-    bool toggle{}, toggleEdit{}, accept{}, dismiss{};
-    int selectStep{}, switchStep{};
-    std::optional<EditorMenuAction> shortcutAction;
+    File,
+    Edit
 };
 
 // The menu action a Ctrl shortcut pressed in this Update names. While a text field holds the keys (typing), only
@@ -26,66 +23,69 @@ struct EditorMenuInput
 // the chart behind it.
 [[nodiscard]] std::optional<EditorMenuAction> EditorShortcut(const PhantomCore::InputState &input, bool typing);
 
-struct EditorMenuInputResult
-{
-    std::optional<EditorMenuAction> action;
-    bool consumeKeyboard{}, consumePointer{};
-};
-
 // The document the menu bar names: representative title, artist and [difficulty].
 struct EditorMenuDocument
 {
     std::wstring title, artist, pattern, mode;
     // False for a new difficulty that Create has not written yet.
     bool created{true};
+    [[nodiscard]] friend bool operator==(const EditorMenuDocument &, const EditorMenuDocument &) = default;
 };
 
-// Owns the navy menu bar, its menus and Canvas observers; the editor executes returned actions.
+// The navy menu bar: File and Edit (engine buttons that open engine popup menus in the Canvas's overlays, each item
+// with its key at the right end) and the document's names, mode and unsaved dot. It only names the chosen action; the
+// editor runs it.
 class EditorMenuBar final
 {
   public:
     static constexpr float Height = 36.0F;
-    // fonts: the game client's (through the editor view) or a test's; it outlives the bar.
-    explicit EditorMenuBar(const UiFonts &fonts) noexcept : fonts_(fonts) {}
+    // theme: the game client's (through the editor view) or a test's; it outlives the bar.
+    explicit EditorMenuBar(const UiTheme &theme) noexcept : theme_(theme) {}
     EditorMenuBar(const EditorMenuBar &) = delete;
     EditorMenuBar &operator=(const EditorMenuBar &) = delete;
-    // The bar spans the top of the editor frame under `parent` (the frame's centred node).
-    void Initialize(PhantomCore::Visual2DNode &parent, TextCatalog &);
-    void Resize(float frameWidth);
-    void SetDocument(EditorMenuDocument);
-    void Refresh(bool dirty);
-    EditorMenuInputResult Update(const EditorMenuInput &, bool dirty);
+    // The bar spans the top of the editor frame under parent (the frame's centred node) of canvas; both and texts
+    // outlive the bar until Shutdown.
+    void Initialize(PhantomCore::Visual2DCanvas &canvas, PhantomCore::Visual2DNode &parent, TextCatalog &texts);
+    // The frame's width and scale (a menu opens at the frame's scale).
+    void Resize(float frameWidth, float scale);
+    // The document, the unsaved dot and the captions in the current language.
+    void Show(const EditorMenuDocument &document, bool dirty);
+    // Opens menu under its button, or closes it when it is the open one; another open menu closes. From the keyboard
+    // the first item is pointed at, so Enter runs it.
+    void Toggle(EditorMenu menu, bool keyboard);
+    void Close() noexcept;
+    [[nodiscard]] bool IsOpen() const noexcept;
+    // The theme's looks again (the skin changed).
+    void Restyle();
+    // The open menu's list (its rows, for a test that presses them); null while none is open.
+    [[nodiscard]] PhantomCore::Visual2DNode *OpenList() noexcept;
+    // An action of the bar's nodes: a click on File or Edit opens its menu, a menu's choice names its action.
+    struct Answer
+    {
+        bool handled{};
+        std::optional<EditorMenuAction> action;
+    };
+    [[nodiscard]] Answer Handle(const PhantomCore::Action &action);
+    // Whether node is the bar or one of its parts (its controls take the pointer from the editor below).
+    [[nodiscard]] bool Contains(const PhantomCore::Visual2DNode &node) const noexcept;
     void Shutdown() noexcept;
 
   private:
-    enum class Menu { None, File, Edit };
-    struct Row
-    {
-        PhantomCore::Visual2DNode *node{}, *caption{}, *shortcut{};
-    };
-    bool UpdateKeyboard(const EditorMenuInput &, EditorMenuInputResult &);
-    void UpdatePointer(const EditorMenuInput &, EditorMenuInputResult &);
-    void SetOpen(Menu, bool keyboardSelection);
-    void RefreshHighlight();
     void LayoutDocument();
+    [[nodiscard]] PhantomCore::Visual2DNode &ButtonOf(EditorMenu menu) const noexcept;
 
-    const UiFonts &fonts_;
-    // Between Initialize and Shutdown: the editor node of EditorView's canvas, and the game's texts, which
-    // outlive every scene. Shutdown clears every node pointer before the view resets the canvas.
-    PhantomCore::Visual2DNode *parent_{};
+    const UiTheme &theme_;
+    // Between Initialize and Shutdown: the editor's Canvas and frame node, and the game's texts, which outlive every
+    // scene. Shutdown clears every node pointer before the view resets the Canvas.
+    PhantomCore::Visual2DCanvas *canvas_{};
     TextCatalog *texts_{};
-    // Nodes created under parent_, owned by the canvas.
-    PhantomCore::Visual2DNode *bar_{}, *file_{}, *edit_{}, *popup_{};
+    // Nodes created under the frame node, owned by the Canvas.
+    PhantomCore::Visual2DNode *bar_{}, *file_{}, *edit_{};
     PhantomCore::Visual2DNode *title_{}, *artist_{}, *pattern_{}, *dirtyDot_{}, *modeBadge_{}, *modeLabel_{};
     PhantomCore::Visual2DNode *newBadge_{}, *newLabel_{};
-    // One row node per item of the longer menu (Edit).
-    static constexpr std::size_t MaximumItems = 6;
-    std::array<Row, MaximumItems> rows_{};
     EditorMenuDocument document_;
-    float width_{1280};
-    Menu open_{Menu::None};
-    // The row keyboard selection and the pointer mark in the open menu; none while nothing is marked.
-    std::optional<std::size_t> selected_, hovered_;
-    bool hoverFile_{}, hoverEdit_{}, labelsInitialized_{}, dirty_{};
-    std::uint64_t textRevision_{};
+    float width_{1280}, scale_{1};
+    // The open menu and its overlay.
+    std::optional<EditorMenu> open_;
+    PhantomCore::OverlayId overlay_{};
 };

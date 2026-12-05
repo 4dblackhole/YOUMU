@@ -13,8 +13,17 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 - 메뉴 줄: File·Edit 메뉴, 문서 이름(`대표 곡명 · 아티스트 [난이도]`), 새 난이도의 `New`, 저장 안 한 변경의 금빛 점,
   오른쪽 끝 모드 표시.
 - 탭 줄: Compose·Audio·Metadata. 상태 문구(입력 오류·저장 경로·화면 구성 오류)는 탭 줄 오른쪽.
-- 아래 띠: Back, 재생/일시정지, 현재 시각(ms 입력칸, 재생 중에는 표시만), 재생 속도, 타임라인, 곡 길이,
-  Save(새 난이도는 Create).
+- 아래 띠: Back, 재생/일시정지, 현재 시각(ms 입력칸, 재생 중에는 꺼져 틀이 흐려지고 흐르는 시각만 보임), 재생 속도, 타임라인,
+  곡 길이, Save(새 난이도는 Create).
+- 메뉴 줄·탭 줄·아래 띠는 엔진 컨트롤이다(`EditorShell`). 버튼은 누른 채 그 위에서 뗄 때 실행하고, 밖으로 나가 떼면
+  실행하지 않는다. Back·Save 모양은 스킨의 `Buttons.SlantRight`·`SlantLeft` 그림, 타임라인·박자 분할은 엔진 슬라이더다
+  (`Editor` 스킨 부품, [Assets](Assets.md)). 저장 안 한 변경이 있으면 Save 글이 `saveDirty`다.
+- 시각 칸은 ms를 고정 소수점(소수 6자리까지, 끝의 0 없음)으로 쓴다. 타임라인 손잡이는 범위(채보 끝, 재생이 연 음악 길이)가
+  바뀌면 다시 놓인다.
+- Curves·Find가 열린 동안 막(`Editor.DialogScrim`)이 셸과 탭의 엔진 컨트롤 위에 서서 화면 전체를 어둡게 하고 그 아래의 누르기를
+  받는다. 대화상자는 막 위의 자기 그림 층에 그리고 그 입력칸은 막 위로 올라간다. Alt+F·F10·Alt+E는 메뉴를 열지 않는다
+  (대화상자가 엔진 대화상자로 옮기기 전까지).
+- 끌기(선택 사각형 등)는 셸 위로 지나가도 이어지고 셸 위에서 떼어도 끝난다. 셸 컨트롤 위의 새 누름만 그 컨트롤 것이다.
 
 ### Compose
 
@@ -117,6 +126,10 @@ Metadata 탭:
   쓰므로 도중에 폴더 설정이 바뀌어도 따라가지 않는다.
 - BG 미리보기와 Preview의 BG는 이미지 전체를 원본 비율로 영역 안 가운데에 넣는다(늘리지 않음,
   `Presentation/BackgroundLayout`). 남는 쪽은 바탕색이고 offset은 적용하지 않는다. offset 위치는 플레이 화면에서 확인한다.
+- 칸과 버튼은 엔진 컨트롤이다. 모드가 목록만 말하고 에디터가 만든다(`IEditorModeForm`). 문서·배치·문구가 바뀔 때만
+  값을 다시 보이고, 줄 수(제작자 줄, 히트사운드 줄)나 화면 폭이 바뀌거나 양식이 새로 만들어지면 양식을 다시 선언한다.
+  버튼(Add·✕·히트사운드 표)은 뗄 때 실행한다. 여러 줄인 히트사운드 표만 Windows 글 편집 창이다.
+- Add가 보인 빈 줄의 ✕는 그 줄만 지우고 문서는 바꾸지 않는다. 확정한 글이 값을 바꾸지 않으면 기록하지 않는다(Undo 없음).
 
 ### 새 난이도
 
@@ -202,7 +215,7 @@ Edit 메뉴의 `Find / Replace`(Ctrl+F)가 가운데 창을 연다. 찾기 레�
 
 | 키·조작 | 동작 |
 | --- | --- |
-| Alt+F, F10 / Alt+E | File / Edit 메뉴. 방향키로 고르고 Enter로 실행 |
+| Alt+F, F10 / Alt+E | File / Edit 메뉴(열린 메뉴면 닫음). 첫 항목을 가리키고 열린다. ↑/↓로 고르고 Enter로 실행 |
 | Ctrl+S | 저장(새 난이도는 Create) |
 | Ctrl+Z / Ctrl+Y, Ctrl+Shift+Z | Undo / Redo |
 | Ctrl+C / Ctrl+V / Ctrl+Shift+V | 복사 / 붙여넣기 / 공백 포함 붙여넣기 |
@@ -220,8 +233,10 @@ Edit 메뉴의 `Find / Replace`(Ctrl+F)가 가운데 창을 연다. 찾기 레�
 메뉴:
 
 - File: Save, 현재 YMM·YMP·YME 각각의 폴더 열기. Edit: Undo·Redo·Copy·Paste·공백 포함 붙여넣기·Find / Replace.
-- 에디터 전용 Canvas 메뉴다(Windows 네이티브 메뉴가 아님).
-- 메뉴가 열린 동안 뒤쪽 입력을 막는다. 바깥 클릭이나 Esc는 메뉴만 닫는다.
+- 에디터 Canvas의 엔진 팝업 메뉴다(Windows 네이티브 메뉴가 아님). 항목 오른쪽 끝에 단축키를 보인다.
+- 메뉴가 열린 동안 뒤쪽 입력(키·누르기·휠)을 막는다. 바깥 누르기(왼쪽·오른쪽)나 Esc는 메뉴만 닫는다.
+- 열린 메뉴에서 ←/→로 다른 메뉴로 옮기지 않는다. Esc로 닫고 Alt+F / Alt+E로 연다. ↑는 첫 항목에서 멈춘다.
+- 다른 메뉴가 열린 채 Ctrl 단축키를 누르면 메뉴를 닫고 그 단축키를 실행한다.
 
 노트 도구:
 
@@ -293,23 +308,27 @@ EditorScene                     조립 흐름만
     EditorMetronome             박자 눈금과 클릭 cue 캐시
   EditorView                    즉시 모드 화면 구성, 탭 배열, 포인터 라우터 하나(경고 열림 때 휠 포함)
     EditorStage                 한 빌드의 그림(EditorVisual)과 누름 영역. 나중에 더한 영역이 위
-    EditorShellView             탭 줄과 아래 띠
+    EditorShell                 메뉴 막대·탭 줄·상태 문구·아래 띠(엔진 컨트롤). 부분마다 자기 번호가 바뀔 때만 노드를 고침
+      EditorMenuBar             File·Edit 버튼과 엔진 팝업 메뉴, 문서 이름. 고른 의도만 돌려줌, 문서·모드·Scene을 모름
+    EditorShellView             셸 버튼의 명령(EditorShellCommands)·배속 걸음·박자 분할 슬라이더
     EditorCurvesDialog / EditorFindDialog
     IEditorTab                  탭 본문의 그리기·입력 계약(Submodules/Tabs)
       EditorComposeTab          도구 줄·레인 머리·채널 순서
         EditorComposeChannels   채널 줄 돌기·잘린 구간·구간 선택
         IComposeChannel         채널마다 머리 값·채널 줄·편집 패널(Tabs/Channels)
       EditorAudioTab            파형·스펙트럼(EditorAudioSelection·EditorAudioControls)
-      EditorMetadataTab         모드의 Metadata 그리기
-    EditorMenuBar               Canvas 메뉴와 입력 점유. 의도만 반환, 문서·모드·Scene을 모름
+      EditorMetadataTab         모드의 Metadata 그림(빌드마다)과 양식(EditorForm + EditorModeForm, 자기 번호일 때만)
     EditorTextFields            키별 엔진 입력칸 노드(빌드마다 선언)
     EditorForm                  엔진 컨트롤 묶음(글·칸·버튼·스위치·선택)과 명령. 다시 쓰는 패널이 씀
     EditorFieldEdit             두 입력칸 소유자가 함께 쓰는 칸 규칙(확정·거부·Esc·포커스 중 문서 값 대기·숨김도 떠남)
-    IEditorModeCanvas           모드에 주는 Box/Text/Image/Button 그리기 계약
+    IEditorModeDrawing          모드에 주는 Box/Text/Image/Region 그리기 계약(빌드마다)
+      IEditorModeCanvas         그 위에 Button·TextField(도구 줄·노트 패널이 양식으로 옮길 때까지)
+    IEditorModeForm             모드가 칸·버튼 목록만 말하는 양식 계약. EditorModeForm이 EditorForm으로 만든다
   EditorInput                   공통 입력 연결, 남은 키·휠·포인터를 현재 탭에 전달
 ```
 
-- 변경 함수는 자기 부분의 번호(`EditorChange`)만 올리고 다시 그리기를 요청한다. 모드의 `RequestRebuild`는 모든 부분을 올린다.
+- 변경 함수는 자기 부분의 번호(`EditorChange`: 문서·시각·선택·배치·초안·악보·재생·상태·모드·타임라인 범위·패널 목록)만
+  올리고 다시 그리기를 요청한다. 모드의 `RequestRebuild`는 모든 부분을 올린다.
   화면은 아직 요청이 있으면 전체를 한 번에 다시 만든다. 초안 편집(`EditTimingForm`·`EditEffectForm`)은 `Forms`만 올린다.
 - 새 탭은 `IEditorTab`을 구현하고 `EditorTab`과 View의 탭 배열에 한 칸을 더한다(`EditorTabBase`·`EditorTabDrawing`).
 - 모드는 `IEditorContext`로 읽기 전용 문서·악보 설정을 받고 Replace/AddNote/DeleteNote/Seek 같은 명령만 넘긴다.
@@ -331,6 +350,7 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
 
 - `Modes/<Mode>/`에 `IEditorMode` 구현과 문구 표를 만들고 factory에 잇는다. 도구 개수·그리기 모양·방향은 모드가 정하고
   `DrawChart`가 만든 좌표를 그 모드의 `EditScore`가 해석한다.
+- Metadata는 `DrawMetadata`(읽기만 하는 그림)와 `ShowMetadata`(양식의 칸·버튼)다. 모드는 엔진 노드·UiKit을 모른다.
 - `OpenDocument`는 파일 형식에 맞는 `IEditorDocument`를 돌려준다. 새 난이도를 지원하면 `NewDocument`(파일 없는 초안)와
   `CreateDocument`(파일을 쓰고 그 파일을 여는 요청 반환)를 구현한다. 기본 구현은 둘 다 거부한다.
 - `AudioFiles`의 `Music` 키는 음악 파형/FFT용이고 나머지 키는 `AudioMarker.sound`와 대응하는 히트사운드다.

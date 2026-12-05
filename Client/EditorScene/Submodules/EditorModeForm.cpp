@@ -1,0 +1,55 @@
+#include "EditorModeForm.h"
+#include "EditorSupport.h"
+#include <utility>
+
+using namespace PhantomCore;
+
+namespace
+{
+    // A caption longer than its button shrinks to fit, down to the smallest size.
+    constexpr float SmallestButtonText = 9, ButtonTextRoom = 10;
+} // namespace
+
+EditorFormId EditorModeForm::Label(const Rect rect, std::wstring text, const EditorFormText &look)
+{
+    const auto &label = theme_.Editor().formLabel;
+    ControlTextStyle style{{}, look.size.value_or(label.size), look.weight.value_or(label.weight),
+                           look.color.value_or(label.color)};
+    if (look.number)
+    {
+        const auto face = theme_.Fonts().Number(style.weight);
+        style.fonts = {face.font, {}};
+        style.weight = face.weight;
+    }
+    return form_.Label(rect, std::move(text), style, look.alignment);
+}
+
+EditorFormId EditorModeForm::Field(const Rect rect, std::wstring caption, const bool number, Commit commit)
+{
+    return form_.Field(rect, std::move(caption), number,
+                       [commit = std::move(commit)](const EditorActionContext &, const std::string &typed) {
+                           return commit(typed);
+                       });
+}
+
+EditorFormId EditorModeForm::Button(const Rect rect, std::wstring text, Click click)
+{
+    ButtonStyle look = theme_.SecondaryButton();
+    while (look.text.size > SmallestButtonText && editor_ui::EstimateTextWidth(text, look.text.size) > rect.width - ButtonTextRoom)
+        look.text.size -= 1;
+    look.padding = 0;
+    return form_.Button(rect, std::move(text), look, [click = std::move(click)](const EditorActionContext &) { click(); });
+}
+
+EditorFormId EditorModeForm::Switch(const Rect row, std::wstring caption, std::function<void(bool)> toggle)
+{
+    return form_.Switch(row, std::move(caption),
+                        [toggle = std::move(toggle)](const EditorActionContext &, const bool on) { toggle(on); });
+}
+
+EditorFormId EditorModeForm::Choice(const Rect row, std::vector<std::wstring> options,
+                                    std::function<void(std::size_t)> choose)
+{
+    return form_.Choice(row, std::move(options), theme_.CompactTabs(),
+                        [choose = std::move(choose)](const EditorActionContext &, const std::size_t index) { choose(index); });
+}

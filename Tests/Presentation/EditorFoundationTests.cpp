@@ -1,6 +1,9 @@
 #include "EditorFoundationTests.h"
 #include "Editing/ChartEditor.h"
 #include "EditorScene/Submodules/EditorForm.h"
+#include "EditorScene/Submodules/EditorModeForm.h"
+#include "EditorScene/Submodules/EditorNodes.h"
+#include "EditorScene/Submodules/EditorShell.h"
 #include "EditorScene/Submodules/EditorStage.h"
 #include "EditorScene/Submodules/EditorSupport.h"
 #include "EditorScene/Submodules/EditorTextFields.h"
@@ -8,7 +11,10 @@
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
 #include "Presentation/UiKit.h"
 #include "TestAssets.h"
+#include <algorithm>
+#include <array>
 #include <chrono>
+#include <cmath>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -38,6 +44,22 @@ namespace
         bool WriteClipboardText(std::wstring_view) noexcept override { return true; }
         std::optional<double> CaretBlinkSeconds() const noexcept override { return std::nullopt; }
         DoubleClickSettings DoubleClick() const noexcept override { return {}; }
+    };
+
+    // A renderer that registers every image at one size, so the theme can read skin pictures.
+    class SizedRenderer final : public Visual2DRenderSystem
+    {
+      public:
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &) override
+        {
+            return ImageHandle{++loaded};
+        }
+        std::optional<Size> GetImageSize(ImageHandle) const noexcept override { return Size{96, 96}; }
+        void SubmitScreen(const Visual2DCanvas &, const RenderContext &, Point, std::uint32_t) override {}
+        void SubmitPlane(const Visual2DCanvas &, const RenderContext &, const Float4x4 &, Size, const Float4x4 &) override {}
+        RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t, std::uint32_t) override { return {}; }
+        void RenderToTexture(const Visual2DCanvas &, const RenderTargetTextureHandle &, const RenderContext &) override {}
+        std::uint64_t loaded{};
     };
 
     // The editor's state and screen the form's commands are lent (EditorActionContext).
@@ -105,7 +127,7 @@ namespace
                [&] { Check(!state.SetPlaybackRate(1.5), "A rate goes in without audio."); });
         raises("SelectTimingPosition", {EditorChange::Forms, EditorChange::Layout, EditorChange::Mode},
                [&] { state.SelectTimingPosition({2, {}}); });
-        raises("ScrollList", {EditorChange::Layout}, [&] { state.ScrollList(1); });
+        raises("ScrollList", {EditorChange::Lists}, [&] { state.ScrollList(1); });
         raises("ClosePanel", {EditorChange::Layout}, [&] { state.ClosePanel(); });
         raises("SetPreview", {EditorChange::Layout, EditorChange::Mode}, [&] { state.SetPreview(); });
         raises("SetRealtime", {EditorChange::Layout}, [&] { state.SetRealtime(true); });
@@ -145,9 +167,12 @@ namespace
                                        return std::nullopt;
                                    });
         Check(form.Count() == 1 && parent.Children().size() == 2, "A field and its caption are two nodes.");
-        const Rect bounds = form.Node(id)->Bounds();
+        // The field's box takes the rect; the text sits inset in it.
+        const Rect bounds = parent.Children()[0]->Bounds();
         Check(bounds.x == 10 && bounds.y == 600 - 40 - 30 && bounds.width == 200,
               "A form rect from the top-left lands in the parent's own coordinates.");
+        Check(form.Node(id)->Parent() == parent.Children()[0].get() && form.Node(id)->Bounds().x == 6,
+              "The field's text sits inset in its box.");
         TextFieldComponent &field = FieldOf(form, id);
         form.SetText(id, L"one");
         Check(field.Text() == L"one", "A field shows the document's value.");
@@ -189,10 +214,13 @@ namespace
 
         form.SetEnabled(id, false);
         Check(!keyboard.Focus(canvas, form.Node(id)->Id(), &host), "A disabled field takes no focus.");
+        Check(parent.Children()[0]->GetComponent<SpriteVisualComponent>()->Style().normal.alpha ==
+                  theme.Editor().fieldDisabled.alpha,
+              "A disabled field's box shows it.");
         form.SetVisible(id, false);
         Check(!form.Node(id)->IsVisible() && !parent.Children()[1]->IsVisible(), "Hiding a field hides its caption.");
         form.Place(id, {20, 100, 100, 24});
-        Check(form.Node(id)->Bounds().y == 600 - 100 - 24 && parent.Children()[1]->Bounds().y == 600 - 82 - 16,
+        Check(parent.Children()[0]->Bounds().y == 600 - 100 - 24 && parent.Children()[1]->Bounds().y == 600 - 82 - 16,
               "Place moves a field and its caption above it.");
         Check(!form.Handle(Action{~NodeId{}, Action::Clicked{}, 0}, context).handled,
               "An action of another node is not the form's.");
@@ -400,6 +428,334 @@ namespace
                   << " ms, node count back to " << start << "." << std::endl;
     }
 
+    // The shell changes a part's nodes only when that part's own numbers moved; its buttons run when released over
+    // them; switching tabs and dragging the timeline many times keep its nodes as they were.
+    void TestShell(const UiTheme &theme, EditorUnderTest &editor, TextCatalog &texts, const EditorActionContext &context)
+    {
+        using Part = EditorShell::Part;
+        Visual2DCanvas canvas{{1280, 720}};
+        auto &frame = canvas.CreateNode(Anchor::Center, "Editor");
+        EditorShell shell{theme};
+        int backs = 0;
+        const EditorAction none = [](const EditorActionContext &) {};
+        shell.Initialize(canvas, frame, texts, {"Editor.tabs.0", "Editor.tabs.1", "Editor.tabs.2"},
+                         {[&backs](const EditorActionContext &) { ++backs; }, none, none, none, none, none});
+        shell.Resize(1280, 1);
+        EditorWorkspace &state = editor.state;
+        shell.Refresh(state);
+        const auto counts = [&shell] {
+            std::array<std::size_t, static_cast<std::size_t>(Part::Count)> all{};
+            for (std::size_t part = 0; part < all.size(); ++part)
+                all[part] = shell.Redraws(static_cast<Part>(part));
+            return all;
+        };
+        const auto redrawn = [&](const char *name, const std::vector<Part> &expected, const auto &change) {
+            const auto before = counts();
+            change();
+            shell.Refresh(state);
+            const auto after = counts();
+            for (std::size_t part = 0; part < before.size(); ++part)
+            {
+                const bool wanted = std::ranges::find(expected, static_cast<Part>(part)) != expected.end();
+                if (wanted != (after[part] > before[part]))
+                    throw std::runtime_error(std::string("Shell: ") + name + " redrew the wrong parts.");
+            }
+        };
+        redrawn("nothing", {}, [] {});
+        redrawn("Seek", {Part::Time}, [&] { static_cast<void>(state.Seek(250)); });
+        redrawn("SetStatus", {Part::Status}, [&] { state.SetStatus("Probe status"); });
+        redrawn("SetPlaybackRate", {Part::Transport, Part::Time}, [&] { static_cast<void>(state.SetPlaybackRate(1.5)); });
+        redrawn("SelectTab", {Part::Menu, Part::Tabs, Part::Status, Part::Captions},
+                [&] { state.SelectTab(EditorTab::Metadata); });
+        redrawn("SetDivision", {}, [&] { static_cast<void>(state.SetDivision(8)); });
+        redrawn("ScrollList", {}, [&] { state.ScrollList(1); });
+        redrawn("AddNote", {Part::Menu, Part::Captions, Part::Time, Part::Range},
+                [&] { Check(!state.AddNote({2, {}}, 1), "A note goes in."); });
+        Check(shell.Footer().Node(shell.FooterControls().save)->GetComponent<TextVisualComponent>()->Text() ==
+                  texts.Get("Editor.saveDirty"),
+              "Save marks unsaved changes.");
+        // The timeline's thumb follows a range that grows (a note far beyond the end, a slower tempo).
+        const auto thumbAt = [&] {
+            const auto [begin, end] = state.TimelineRangeMilliseconds();
+            const double expected = (state.TimeMilliseconds() - begin) / (end - begin);
+            return std::abs(ui_kit::SliderOf(*shell.Timeline()).Value() - expected) < 1e-4;
+        };
+        static_cast<void>(state.Seek(1234.5));
+        shell.Refresh(state);
+        Check(thumbAt(), "The thumb stands at the time's place in the range.");
+        Check(shell.Footer().Node(shell.FooterControls().time)->GetComponent<TextFieldComponent>()->Text() == L"1234.5",
+              "The time field writes the time in fixed point.");
+        const double endBefore = state.TimelineRangeMilliseconds().second;
+        Check(!state.AddNote({40, {}}, 1), "A far note goes in.");
+        shell.Refresh(state);
+        Check(state.TimelineRangeMilliseconds().second > endBefore && thumbAt(), "A longer range moves the thumb.");
+        auto slower = state.Document().Pattern();
+        slower.baseBpm = 60;
+        Check(!state.Replace(slower, state.Document().Effects()), "A slower tempo goes in.");
+        shell.Refresh(state);
+        Check(thumbAt(), "A slower tempo's range moves the thumb.");
+        Check(editor_nodes::NumberText(1'000'000) == L"1000000" && editor_nodes::NumberText(-0.25) == L"-0.25" &&
+                  editor_nodes::NumberText(1.0 / 3.0) == L"0.333333",
+              "Fixed point without exponent or trailing zeros.");
+        // A part left alone keeps even a text written over it until its own number moves.
+        auto &status = *shell.StatusLine()->GetComponent<TextVisualComponent>();
+        status.SetText(L"Written over");
+        static_cast<void>(state.Seek(500));
+        shell.Refresh(state);
+        Check(status.Text() == L"Written over", "A change of another part leaves the status line alone.");
+        state.SetStatus("Probe status 2");
+        shell.Refresh(state);
+        Check(status.Text() == L"Probe status 2", "The status line shows its own change.");
+        // The status line reads at the right end of the tab bar, after the tabs.
+        const Rect statusBounds = shell.StatusLine()->BoundsInCanvas();
+        const Rect tabsBounds = shell.Tabs()->BoundsInCanvas();
+        Check(statusBounds.x >= tabsBounds.x + tabsBounds.width && statusBounds.x + statusBounds.width <= 640,
+              "The status line stands after the tabs, inside the tab bar.");
+
+        // While playing the time field shows the running time and takes no typing.
+        Visual2DNode *timeField = shell.Footer().Node(shell.FooterControls().time);
+        if (timeField == nullptr)
+            throw std::runtime_error("The footer has its time field.");
+        Check(timeField->IsEnabled(), "The time field takes typing while stopped.");
+        if (const auto refused = state.TogglePlayback())
+            throw std::runtime_error("Playback must start for the time field check: " + refused->message);
+        shell.Refresh(state);
+        const std::wstring running{timeField->GetComponent<TextFieldComponent>()->Text()};
+        Check(!timeField->IsEnabled() && running.find(L':') != std::wstring::npos,
+              "While playing the time field is off and shows the running time.");
+        Check(!state.TogglePlayback(), "Playback stops.");
+        shell.Refresh(state);
+        Check(timeField->IsEnabled(), "Stopping gives the time field back.");
+
+        // Back runs when released over it; a press released elsewhere runs nothing.
+        Visual2DInputRouter pointer;
+        const auto press = [&](const Point at, const bool down, const bool pressed, const bool released) {
+            PointerInput input;
+            input.available = true;
+            input.position = at;
+            input.leftButtonDown = down;
+            input.leftButtonPressed = pressed;
+            input.leftButtonReleased = released;
+            pointer.Process(canvas, input);
+            canvas.Update(0.0);
+            for (const Action &action : canvas.TakeActions())
+                static_cast<void>(shell.Handle(action, context));
+            shell.Refresh(state);
+        };
+        const Rect back = shell.Footer().Node(shell.FooterControls().back)->BoundsInCanvas();
+        const Point onBack{back.x + back.width * .5F, back.y + back.height * .5F};
+        press(onBack, true, true, false);
+        Check(backs == 0, "A button does not run on the press.");
+        press(onBack, false, false, true);
+        Check(backs == 1, "A button runs when released over it.");
+        press(onBack, true, true, false);
+        press({onBack.x, onBack.y + 300}, true, false, false);
+        press({onBack.x, onBack.y + 300}, false, false, true);
+        Check(backs == 1, "A press released away from the button runs nothing.");
+
+        // Short stress: two hundred tab switches through the tab bar and a thousand timeline steps.
+        const auto nodes = [&canvas] {
+            std::size_t count = 0;
+            for (std::vector<const Visual2DNode *> stack{&canvas.Root()}; !stack.empty();)
+            {
+                const Visual2DNode *node = stack.back();
+                stack.pop_back();
+                ++count;
+                for (const auto &child : node->Children())
+                    stack.push_back(child.get());
+            }
+            return count;
+        };
+        const std::size_t before = nodes();
+        auto began = std::chrono::steady_clock::now();
+        for (int round = 0; round < 200; ++round)
+        {
+            // The tab group reports from its own node.
+            Visual2DNode *tabs = shell.Tabs();
+            if (tabs == nullptr)
+                throw std::runtime_error("The tab bar has its tabs.");
+            const std::size_t index = round % 2 == 0 ? 2 : 0;
+            static_cast<void>(shell.Handle(Action{tabs->Id(), Action::SelectionChanged{index}, 0}, context));
+            shell.Refresh(state);
+            Check(state.Tab() == static_cast<EditorTab>(index), "A tab chosen in the tab bar is the workspace's tab.");
+        }
+        const auto tabMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+        Check(nodes() == before, "Switching tabs keeps the shell's nodes.");
+        Visual2DNode *timeline = shell.Timeline();
+        const Rect track = timeline->BoundsInCanvas();
+        const float y = track.y + track.height * .5F;
+        began = std::chrono::steady_clock::now();
+        press({track.x + 1, y}, true, true, false);
+        double last = state.TimeMilliseconds();
+        bool forward = true;
+        for (int step = 1; step <= 1000; ++step)
+        {
+            // The last step goes past the track's end, which holds the timeline at its end.
+            const float past = step == 1000 ? 20.0F : 0.0F;
+            press({track.x + 1 + (track.width - 2) * static_cast<float>(step) / 1000.0F + past, y}, true, false, false);
+            forward = forward && state.TimeMilliseconds() >= last;
+            last = state.TimeMilliseconds();
+        }
+        press({track.x + track.width + 20, y}, false, false, true);
+        const auto dragMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+        const auto [begin, end] = state.TimelineRangeMilliseconds();
+        Check(forward && std::abs(state.TimeMilliseconds() - end) <= 1, "Dragging the timeline seeks as it goes, to its end.");
+        Check(nodes() == before, "Dragging keeps the shell's nodes.");
+        std::cout << "Editor shell stress: 200 tab switches " << tabMs << " ms, 1,000 timeline steps " << dragMs << " ms."
+                  << std::endl;
+        shell.Shutdown();
+        Check(canvas.Overlays().OpenCount() == 0, "Shutdown leaves no menu open.");
+
+        // A skin change while the editor lives: the shell takes the theme's new looks at its next Refresh.
+        const auto skinnedOwner = std::make_unique<UiTheme>(theme.Fonts());
+        UiTheme &skinned = *skinnedOwner;
+        Visual2DCanvas skinCanvas{{1280, 720}};
+        auto &skinFrame = skinCanvas.CreateNode(Anchor::Center, "Editor");
+        EditorShell themed{skinned};
+        themed.Initialize(skinCanvas, skinFrame, texts, {"Editor.tabs.0", "Editor.tabs.1", "Editor.tabs.2"},
+                          {none, none, none, none, none, none});
+        themed.Resize(1280, 1);
+        themed.Refresh(state);
+        const auto backLook = [&themed] {
+            return themed.Footer().Node(themed.FooterControls().back)->GetComponent<ButtonStyleComponent>()->Style();
+        };
+        Check(!backLook().frame.states.normalImage, "Without a skin Back is a box.");
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection selection{assets};
+        selection.Initialize(L"Default Skin");
+        SizedRenderer renderer;
+        ScreenVisual2DManager pictures;
+        pictures.Initialize(renderer, {1280, 720});
+        skinned.Refresh(selection, pictures);
+        themed.Refresh(state);
+        Check(static_cast<bool>(backLook().frame.states.normalImage) && backLook().frame.slices.right > 0,
+              "After the skin change Back takes the skin's slanted shape.");
+        themed.Shutdown();
+        std::cout << "Editor shell: own numbers only, release to run, tab bar and timeline passed." << std::endl;
+    }
+
+    // The Taiko Metadata form: the mode lists its fields and buttons and the editor makes them. Values show the
+    // document; a commit edits it; adding and removing a Chart by row keeps every other value.
+    void TestMetadataForm(const UiTheme &theme, EditorUnderTest &editor, TextCatalog &texts,
+                          const EditorActionContext &context)
+    {
+        Visual2DCanvas canvas{{1280, 720}};
+        auto &frame = canvas.CreateNode(Anchor::Center, "Editor");
+        auto &node = frame.CreateChild("Editor.Metadata");
+        node.SetBounds({-640, -360, 1280, 720});
+        EditorForm form{theme, node};
+        EditorModeForm modeForm{form, theme, editor.view};
+        EditorWorkspace &state = editor.state;
+        auto &mode = state.Mode();
+        const auto show = [&] { mode.ShowMetadata(modeForm, state, texts); };
+        // The fields in the order the mode declared them, and the buttons by caption.
+        const auto fields = [&node] {
+            std::vector<Visual2DNode *> found;
+            for (const auto &child : node.Children())
+            {
+                if (child->Name() == "Field.Box")
+                    found.push_back(child->Children().back().get());
+            }
+            return found;
+        };
+        const auto button = [&node](const std::wstring_view caption) -> Visual2DNode * {
+            Visual2DNode *found = nullptr;
+            for (const auto &child : node.Children())
+            {
+                const auto *label = child->Name() == "Button" ? child->GetComponent<TextVisualComponent>() : nullptr;
+                found = label != nullptr && label->Text() == caption ? child.get() : found;
+            }
+            return found;
+        };
+        const auto valueOf = [](Visual2DNode *field) {
+            return std::wstring(field->GetComponent<TextFieldComponent>()->Text());
+        };
+        const auto commit = [&](Visual2DNode *field, const std::wstring &typed) {
+            field->GetComponent<TextFieldComponent>()->SetText(typed);
+            const auto answer = form.Handle(Action{field->Id(), Action::TextSubmitted{}, 0}, context);
+            Check(answer.handled && !answer.refused, "A metadata field commits.");
+            show();
+        };
+        const auto press = [&](Visual2DNode *target) {
+            if (target == nullptr)
+                throw std::runtime_error("The metadata button is there.");
+            static_cast<void>(form.Handle(Action{target->Id(), Action::Clicked{}, 0}, context));
+            show();
+        };
+        // Romanized name, name, romanized makers, the Chart by rows, tags, JudgeLevel, HP, Base BPM, Offset, BG, x, y:
+        // with one Chart by row Base BPM is the eighth.
+        constexpr std::size_t NameField = 1, FirstMaker = 3;
+        show();
+        auto all = fields();
+        Check(all.size() == 12, "The pattern, its one Chart by row and the BG make twelve fields.");
+        const std::wstring bpm = editor_nodes::NumberText(state.Document().Pattern().baseBpm);
+        Check(valueOf(all[FirstMaker + 4]) == bpm, "The Base BPM field shows the document's value.");
+        commit(all[NameField], L"Song A");
+        Check(state.Document().Pattern().name == "Song A", "A committed name goes into the pattern.");
+        commit(fields()[FirstMaker], L"Alice");
+        const std::wstring add(texts.Get("Editor.add"));
+        press(button(add));
+        all = fields();
+        Check(all.size() == 13 && valueOf(all[FirstMaker + 1]).empty(), "Add shows an empty Chart by row.");
+        Check(valueOf(all[NameField]) == L"Song A" && valueOf(all[FirstMaker]) == L"Alice",
+              "Adding a row keeps the other values.");
+        commit(all[FirstMaker + 1], L"Bob");
+        Check(state.Document().Pattern().makers == std::vector<std::string>{"Alice", "Bob"}, "The new row joins the makers.");
+        press(button(L"✕"));
+        all = fields();
+        Check(state.Document().Pattern().makers == std::vector<std::string>{"Alice"} && all.size() == 12,
+              "✕ removes its row.");
+        // The empty row Add shows goes with its ✕ alone; text that changes nothing records nothing.
+        const auto revision = state.Document().Revision();
+        press(button(add));
+        Check(fields().size() == 13, "Add shows an empty row.");
+        press(button(L"✕"));
+        Check(fields().size() == 12 && state.Document().Revision() == revision,
+              "✕ on the empty row removes it without an edit.");
+        // 60.000 is the Base BPM already there: the text changed, the value did not.
+        commit(fields()[FirstMaker + 4], editor_nodes::NumberText(state.Document().Pattern().baseBpm) + L".000");
+        Check(state.Document().Revision() == revision, "A commit that leaves the values as they are records nothing.");
+        // A form made again (a new editor screen) is declared again: its fields show the document.
+        {
+            auto &again = frame.CreateChild("Editor.Metadata.Again");
+            again.SetBounds({-640, -360, 1280, 720});
+            EditorForm otherForm{theme, again};
+            EditorModeForm otherModeForm{otherForm, theme, editor.view};
+            mode.ShowMetadata(otherModeForm, state, texts);
+            Visual2DNode *name = nullptr;
+            int seen = 0;
+            for (const auto &child : again.Children())
+            {
+                if (child->Name() == "Field.Box" && seen++ == static_cast<int>(NameField))
+                    name = child->Children().back().get();
+            }
+            Check(name != nullptr && valueOf(name) == L"Song A", "A new form shows the document's values.");
+            otherForm.Reset();
+            show();
+                    Check(valueOf(fields()[NameField]) == L"Song A", "Going back to the first form shows its values again.");
+        }
+        // The first form was declared again: its fields are new nodes.
+        all = fields();
+        Check(valueOf(all[NameField]) == L"Song A" && valueOf(all[FirstMaker + 4]) == bpm,
+              "Removing a row keeps the other values.");
+
+        // Short stress: fifty rows added, named and removed leave the form as it was.
+        const std::size_t before = node.Children().size();
+        const auto began = std::chrono::steady_clock::now();
+        for (int round = 0; round < 50; ++round)
+        {
+            press(button(add));
+            commit(fields()[FirstMaker + 1], L"Maker " + std::to_wstring(round));
+            press(button(L"✕"));
+        }
+        const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+        Check(node.Children().size() == before && state.Document().Pattern().makers == std::vector<std::string>{"Alice"},
+              "Rows added and removed fifty times leave the form and the makers as they were.");
+        std::cout << "Editor metadata stress: 50 Chart by rows added and removed in " << elapsed << " ms." << std::endl;
+        form.Reset();
+        std::cout << "Editor metadata form: values, commit, Chart by rows and their neighbours passed." << std::endl;
+    }
+
     // The topmost press area wins; outside every area there is none; Begin drops them.
     void TestStage(const EditorActionContext &context)
     {
@@ -429,8 +785,15 @@ void TestEditorFoundation(ScreenVisual2DManager &visuals, const EngineServices &
     const UiFonts fonts{assets};
     const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
     const UiTheme &theme = *themeOwner;
+    // Before the workspace, which borrows it for playback until it goes.
+    AudioSystem audio;
+    AudioConfig config;
+    config.preferredBackend = AudioOutputBackend::NoSound;
+    std::string error;
+    Check(audio.Initialize(config, nullptr, nullptr, error), error.c_str());
     const auto editor = std::make_unique<EditorUnderTest>(assets, visuals, texts, theme);
     editor->state.Initialize();
+    editor->state.InitializePlayback(audio);
     editor->view.Initialize(services);
     const EditorActionContext context{editor->view, editor->state, texts};
     TestRevisions(editor->state);
@@ -440,5 +803,7 @@ void TestEditorFoundation(ScreenVisual2DManager &visuals, const EngineServices &
     TestLeaveRules(theme, context);
     TestFormStress(theme);
     TestStage(context);
+    TestShell(theme, *editor, texts, context);
+    TestMetadataForm(theme, *editor, texts, context);
     editor->view.Shutdown();
 }
