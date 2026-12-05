@@ -198,10 +198,8 @@ void EditorView::Icon(Rect r, std::wstring_view name, Color tint)
 
 ImageHandle EditorView::IconImage(const std::wstring_view name)
 {
-    const ImageHandle image = visuals.RegisterImage(Common(skin_, L"Icons." + std::wstring(name)));
-    if (image.value == 0)
-        throw std::runtime_error("Editor skin icon could not be loaded.");
-    return image;
+    // An icon the skin cannot give leaves an empty handle: the button then shows no icon.
+    return visuals.RegisterImage(Common(skin_, L"Icons." + std::wstring(name)));
 }
 
 Visual2DOverlayLayer &EditorView::Overlays()
