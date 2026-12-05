@@ -59,7 +59,7 @@ void EditorView::Initialize(const EngineServices &services)
     for (auto &tab : tabs_)
         tab->Initialize(*node);
     menuBar_.Initialize(*node, texts_);
-    alert_.emplace(*canvas.Get(), skin_, theme_.Fonts(), &visuals);
+    alert_.emplace(*canvas.Get(), skin_, theme_, &visuals);
     fieldsNode_ = &node->CreateChild("Editor.Fields");
     fieldsNode_->SetZIndex(2);
     textInput_ = services.textInput;

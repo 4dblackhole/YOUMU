@@ -1,7 +1,7 @@
 #pragma once
 #include "EditorOsuImport.h"
 #include "PhantomCore.h"
-#include "Presentation/UiFonts.h"
+#include "Presentation/UiTheme.h"
 #include "Texts/TextCatalog.h"
 #include <optional>
 #include <utility>
@@ -22,8 +22,8 @@ using OsuImportChoice = std::variant<OsuImportCancelled, OsuImportChosen>;
 class OsuImportPanel final
 {
   public:
-    // fonts: the game client's, which outlives every view and so this panel.
-    explicit OsuImportPanel(const UiFonts &fonts) noexcept : fonts_(fonts) {}
+    // theme: the game client's, which outlives every view and so this panel.
+    explicit OsuImportPanel(const UiTheme &theme) noexcept : theme_(theme), fonts_(theme.Fonts()) {}
     OsuImportPanel(const OsuImportPanel &) = delete;
     OsuImportPanel &operator=(const OsuImportPanel &) = delete;
     void Initialize(PhantomCore::Visual2DCanvas &canvas, const TextCatalog &texts);
@@ -40,7 +40,7 @@ class OsuImportPanel final
     void Close() noexcept;
     void SetViewport();
     void RefreshTexts();
-    [[nodiscard]] bool IsVisible() const noexcept { return overlay_ && overlay_->IsVisible(); }
+    [[nodiscard]] bool IsVisible() const noexcept { return modal_ && modal_->IsOpen(); }
     bool ProcessAction(const PhantomCore::Action &action);
     void ProcessInput(const PhantomCore::InputState &input, std::optional<PhantomCore::Point> pointer);
     [[nodiscard]] std::optional<OsuImportChoice> TakeChoice();
@@ -57,11 +57,14 @@ class OsuImportPanel final
     void AnswerCancel();
     void Finish(OsuImportChoice choice);
     [[nodiscard]] std::wstring RowText(const OsuImportDifficulty &difficulty) const;
-    const UiFonts &fonts_;
+    const UiTheme &theme_;
+    const UiFonts &fonts_; // theme_'s.
     // Borrowed at Initialize from MusicSelectView, which keeps the Canvas (owner of these nodes) and the texts
     // until it calls Shutdown.
     PhantomCore::Visual2DCanvas *canvas_{};
     const TextCatalog *texts_{};
+    // The engine dialog frame from Initialize until Shutdown; it owns the nodes below.
+    std::optional<PhantomCore::Modal> modal_;
     PhantomCore::Visual2DNode *overlay_{}, *panel_{}, *title_{}, *folder_{}, *list_{}, *status_{};
     PhantomCore::Visual2DNode *import_{}, *cancel_{}, *previous_{}, *next_{};
     PhantomCore::Visual2DNode *barTrack_{}, *barFill_{}, *count_{};

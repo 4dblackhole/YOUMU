@@ -521,8 +521,8 @@
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorSelection.cpp" /></ItemGroup>
   <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorLayout.h" /></ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Presentation\ValueDialog.h" />
-    <ClCompile Include="Presentation\ValueDialog.cpp" />
+    <ClInclude Include="Presentation\UiNameDialog.h" />
+    <ClCompile Include="Presentation\UiNameDialog.cpp" />
     <ClInclude Include="Presentation\PlayOptionsPanel.h" />
     <ClCompile Include="Presentation\PlayOptionsPanel.cpp" />
   </ItemGroup>

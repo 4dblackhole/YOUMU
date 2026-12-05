@@ -17,12 +17,10 @@ namespace
     constexpr float ResetRoom = 17, ResetIcon = 18, ResetGap = 8, CloseInset = 7;
     constexpr float BandHeight = 4, SparkleWidth = 22;
     constexpr Color Transparent{1, 1, 1, 0};
-    constexpr auto Surface = ui_colors::Rgb(0xF0F8FF, .98F), Scrim = ui_colors::Rgb(0x142F5E, .42F);
+    constexpr auto Surface = ui_colors::Rgb(0xF0F8FF, .98F);
     constexpr auto FooterRule = ui_colors::Rgb(0xD3E2F8), Sparkle = ui_colors::Rgb(0x5B8FE6);
     constexpr auto PressedFill = ui_colors::Rgb(0xE6EEFC), Danger = ui_colors::theme::Danger;
     constexpr auto FieldFill = ui_colors::Rgb(0xFFFFFF, .74F), FieldDisabled = ui_colors::Rgb(0xFFFFFF, .4F);
-    // 16:9 is the reference; a narrower canvas scales the modal like the song select board.
-    constexpr float ReferenceWidth = 1280;
 
     template <class T> T &Require(Visual2DNode &node)
     {
@@ -182,16 +180,14 @@ namespace ui_modal
 } // namespace ui_modal
 
 UiModal::UiModal(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiTheme &theme, Setup setup)
-    : theme_(theme), fonts_(theme.Fonts()), canvas_(canvas), width_(setup.width)
+    : theme_(theme), fonts_(theme.Fonts()), canvas_(canvas), modal_(canvas, theme.Dialog(), setup.prefix),
+      width_(setup.width)
 {
     const auto &prefix = setup.prefix;
-    overlay_ = &CreatePanel(canvas.Root(), {}, prefix + ".Overlay");
-    overlay_->SetZIndex(1000);
-    Paint(*overlay_, Scrim);
-    // The scrim takes every pointer so nothing behind the modal reacts.
-    overlay_->AddComponent<RectangleCollider2DComponent>();
-    overlay_->AddComponent<PointerReceiverComponent>();
-    panel_ = &Fill(*overlay_, prefix + ".Panel", Surface);
+    // The engine frame's scrim takes every pointer, so nothing behind the modal reacts.
+    overlay_ = &modal_.Scrim();
+    panel_ = &modal_.Panel();
+    Paint(*panel_, Surface);
     band_ = &Fill(*panel_, "Band", Brand);
     sparkle_ = &CreateText(fonts_, *panel_, "Sparkle", 18, 900, Sparkle);
     SetText(fonts_, *sparkle_, L"✦");
@@ -213,11 +209,14 @@ UiModal::UiModal(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiT
     status_->SetVisible(false);
     rule_ = &Fill(*panel_, "FooterRule", FooterRule);
 
-    ButtonStyle resetLook = theme_.GhostButton();
-    resetLook.padding = ResetRoom;
-    resetLook.iconSize = ResetIcon;
-    resetLook.iconGap = ResetGap;
-    reset_ = &ui_kit::IconButton(resetLook, *panel_, {}, icon(L"Icons.retry"), L"", prefix + ".Reset");
+    if (setup.reset)
+    {
+        ButtonStyle resetLook = theme_.GhostButton();
+        resetLook.padding = ResetRoom;
+        resetLook.iconSize = ResetIcon;
+        resetLook.iconGap = ResetGap;
+        reset_ = &ui_kit::IconButton(resetLook, *panel_, {}, icon(L"Icons.retry"), L"", prefix + ".Reset");
+    }
     if (setup.cancel)
     {
         cancel_ = &ui_kit::Button(theme_.SecondaryButton(), *panel_, {}, L"", prefix + ".Cancel");
@@ -225,7 +224,16 @@ UiModal::UiModal(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiT
     }
     // The primary action is the theme's cobalt parallelogram.
     primary_ = &ui_kit::Button(theme_.PrimaryButton(), *panel_, {}, L"", prefix + ".Apply");
-    overlay_->SetVisible(false);
+    const Visual2DNode *escape = cancel_ ? cancel_ : close_;
+    modal_.SetKeyButtons(primary_->Id(), escape ? std::optional<NodeId>{escape->Id()} : std::nullopt);
+}
+
+std::optional<Action> UiModal::KeyClick(const InputState &input, const KeyboardResult &keys) const noexcept
+{
+    const auto chosen = modal_.KeyChoice(input, keys);
+    if (!chosen)
+        return std::nullopt;
+    return Action{*chosen, Action::Clicked{}, 0};
 }
 
 void UiModal::SetTexts(const std::wstring_view title, const std::wstring_view reset, const std::wstring_view cancel,
@@ -234,7 +242,8 @@ void UiModal::SetTexts(const std::wstring_view title, const std::wstring_view re
     if (!panel_)
         return;
     SetText(fonts_, *title_, title);
-    SetText(fonts_, *reset_, reset);
+    if (reset_)
+        SetText(fonts_, *reset_, reset);
     if (cancel_)
         SetText(fonts_, *cancel_, cancel);
     SetText(fonts_, *primary_, primary);
@@ -257,13 +266,11 @@ Visual2DNode &UiModal::Body() const
 void UiModal::Layout(const float bodyHeight)
 {
     bodyHeight_ = bodyHeight;
-    const auto logical = canvas_.LogicalSize();
-    scale_ = std::clamp(logical.width / ReferenceWidth, 0.1F, 1.0F);
     const float statusSpace = statusVisible_ ? StatusGap + StatusHeight : 0.0F;
     const float height = BodyTop + bodyHeight + statusSpace + BodyBottomSpace;
-    overlay_->SetBounds({-logical.width / 2, -logical.height / 2, logical.width, logical.height});
-    panel_->SetBounds({(logical.width - width_ * scale_) / 2, (logical.height - height * scale_) / 2, width_, height});
-    panel_->Transform().SetScale(scale_, scale_, 1.0F);
+    // The engine frame centres the panel and scales it where it does not fit.
+    modal_.SetPanelSize({width_, height});
+    scale_ = modal_.Scale();
     Place(*band_, {0, 0, width_, BandHeight}, height);
     Place(*sparkle_, {Padding, TitleTop + 2, SparkleWidth, 24}, height);
     Place(*title_, {Padding + SparkleWidth, TitleTop, width_ - Padding * 2 - SparkleWidth - CloseSize, TitleHeight}, height);
@@ -283,9 +290,12 @@ void UiModal::LayoutFooter(const float panelHeight)
     const float ruleTop = panelHeight - BodyBottomSpace + FooterGap;
     Place(*rule_, {Padding, ruleTop, BodyWidth(), 1}, panelHeight);
     const float top = ruleTop + 1 + FooterPadding;
-    const float resetWidth = ResetRoom + ResetIcon + ResetGap +
-                             EstimateWidth(Require<TextVisualComponent>(*reset_).Text(), 14) + ResetRoom;
-    Place(*reset_, {Padding, top, resetWidth, ButtonHeight}, panelHeight);
+    if (reset_)
+    {
+        const float resetWidth = ResetRoom + ResetIcon + ResetGap +
+                                 EstimateWidth(Require<TextVisualComponent>(*reset_).Text(), 14) + ResetRoom;
+        Place(*reset_, {Padding, top, resetWidth, ButtonHeight}, panelHeight);
+    }
     float right = width_ - Padding;
     LayoutPrimary(right, top);
     right -= primary_->NodeSize().width + 8;
@@ -307,7 +317,10 @@ void UiModal::LayoutPrimary(const float right, const float top)
 
 void UiModal::SetVisible(const bool visible) noexcept
 {
-    overlay_->SetVisible(visible);
+    if (visible)
+        modal_.Open();
+    else
+        modal_.Close();
 }
 
 bool UiModal::Owns(const NodeId source) const noexcept

@@ -1,7 +1,7 @@
 #include "UiAlert.h"
 #include "App/SkinSetSelection.h"
 #include "Presentation/UiColors.h"
-#include "Presentation/UiFonts.h"
+#include "Presentation/UiKit.h"
 
 #include <algorithm>
 #include <cmath>
@@ -21,20 +21,10 @@ namespace
     constexpr float TitleSize = 22, MessageSize = 15, MessageLine = 22;
     constexpr float DetailSize = 12, DetailLine = 15, DetailPaddingX = 12, DetailPaddingY = 8, DetailMaximum = 120;
     constexpr float DetailTextWidth = BodyWidth - DetailPaddingX * 2, DetailStripe = 3, DetailWheelStep = DetailLine * 2;
-    constexpr float FooterGap = 4, FooterPadding = 16, ButtonHeight = 40, ButtonGap = 8, Cut = 14;
-    constexpr float ButtonTextSize = 14, PrimaryPadding = 26, ButtonPadding = 16, ButtonLine = 2;
-    // The scrim covers any Canvas; the panel is placed in its local space around the Canvas centre.
-    constexpr float ScrimExtent = 20000, ScrimOrigin = -ScrimExtent * .5F;
-    // Above every layer of its Canvas: song select panels (1000), drop-down lists (260) and tooltips (300).
-    constexpr int ScrimZ = 2000;
-
-    constexpr auto ScrimColour = ui_colors::Rgb(0x142F5E, .42F), PanelColour = ui_colors::Rgb(0xF0F8FF, .98F);
+    constexpr float FooterGap = 4, FooterPadding = 16, ButtonHeight = 40, ButtonGap = 8;
+    constexpr float ButtonTextSize = 14, PrimaryPadding = 26, ButtonPadding = 16;
+    constexpr auto PanelColour = ui_colors::Rgb(0xF0F8FF, .98F);
     constexpr auto DetailColour = ui_colors::Rgb(0x1F4C99, .06F), Transparent = ui_colors::Rgb(0xFFFFFF, 0);
-    constexpr auto PrimaryColour = ui_colors::theme::Brand, PrimaryHover = ui_colors::Rgb(0x2A5DB4);
-    constexpr auto PrimaryPressed = ui_colors::theme::BrandDeep;
-    constexpr auto PlainColour = ui_colors::Rgb(0xFFFFFF, .72F), PlainHover = ui_colors::Rgb(0xFFFFFF);
-    constexpr auto PlainPressed = ui_colors::Rgb(0xE6EEFC), PlainLine = ui_colors::Rgb(0xB5CFF5);
-    constexpr auto DangerLine = ui_colors::Rgb(0xF1C5CF);
     // A gold icon on the light panel would fall under 3:1 contrast, so the warning icon is darker.
     constexpr auto WarningIcon = ui_colors::Rgb(0xB7790B);
 
@@ -54,15 +44,6 @@ namespace
     [[nodiscard]] constexpr Rect TopLeft(const Rect bounds, const float parentHeight) noexcept
     {
         return {bounds.x, parentHeight - bounds.y - bounds.height, bounds.width, bounds.height};
-    }
-    // Drops the pointer handler of a node this object made, so an event that still reaches the node calls
-    // nothing of an object that has forgotten it.
-    void ClearPointerHandler(Visual2DNode *node) noexcept
-    {
-        if (node == nullptr)
-            return;
-        if (auto *receiver = node->GetComponent<PointerReceiverComponent>())
-            receiver->SetHandler({});
     }
     template <typename Component> Component &Require(Visual2DNode &node)
     {
@@ -107,19 +88,6 @@ namespace
     {
         return textWidth + 2 * (button.primary ? PrimaryPadding : ButtonPadding);
     }
-    // One slanted end of the primary button: a large square turned so that one edge runs along the
-    // slant, clipped by the end's box. The left end fills below its diagonal, the right one above.
-    void PlaceCap(Visual2DNode &end, Visual2DNode &square, const float height, const bool leftEnd)
-    {
-        end.SetClipRect({0, 0, Cut, height});
-        const float length = std::hypot(Cut, height), side = length * 2;
-        const float direction = leftEnd ? 1.0F : -1.0F;
-        const Point normal{direction * height / length, -direction * Cut / length};
-        square.SetPivot({.5F, .5F});
-        square.SetSize({side, side});
-        square.SetPosition({Cut * .5F + normal.x * side * .5F, height * .5F + normal.y * side * .5F});
-        square.Transform().SetRotationRollPitchYaw(0.0F, 0.0F, std::atan2(height, Cut));
-    }
     void CopyToClipboard(const std::wstring &text)
     {
         if (text.empty() || !OpenClipboard(nullptr))
@@ -143,18 +111,12 @@ namespace
     }
 } // namespace
 
-UiAlert::UiAlert(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiFonts &fonts,
+UiAlert::UiAlert(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiTheme &theme,
                  ScreenVisual2DManager *visuals)
-    : skin_(skin), fonts_(fonts), canvas_(canvas), visuals_(visuals)
+    : skin_(skin), theme_(theme), fonts_(theme.Fonts()), canvas_(canvas), visuals_(visuals),
+      modal_(canvas, theme.Dialog(), "Alert")
 {
-    scrim_ = &CreatePanel(canvas.Root(), {ScrimOrigin, ScrimOrigin, ScrimExtent, ScrimExtent}, "Alert");
-    scrim_->SetZIndex(ScrimZ);
-    Paint(*scrim_, ScrimColour);
-    // A press outside the panel lands here and goes no further.
-    scrim_->AddComponent<RectangleCollider2DComponent>();
-    scrim_->AddComponent<PointerReceiverComponent>();
-
-    panel_ = &CreatePanel(*scrim_, {}, "Alert.Panel");
+    panel_ = &modal_.Panel();
     Paint(*panel_, PanelColour);
     band_ = &Fill(*panel_, "Alert.Band", BandColour(AlertKind::Error));
     icon_ = &CreateSprite(*panel_, {}, {}, "Alert.Icon");
@@ -162,65 +124,55 @@ UiAlert::UiAlert(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiF
     message_ = &Text(*panel_, "Alert.Message");
     detailBox_ = &Fill(*panel_, "Alert.Detail", DetailColour);
     detailLine_ = &Fill(*detailBox_, "Stripe", BandColour(AlertKind::Error));
-    detailView_ = &CreatePanel(*detailBox_, {}, "View");
-    Paint(*detailView_, Transparent);
-    detailView_->AddComponent<RectangleCollider2DComponent>();
-    // The detail scrolls by the wheel and keeps the turn (a wheel handler uses it).
-    detailView_->AddComponent<PointerReceiverComponent>(
-        PointerHandler{}, [this](Visual2DNode &, const PointerEvent &event, std::vector<Action> &) {
-            if (const auto delta = event.WheelDelta())
-                ScrollDetail(*delta);
-        });
-    detail_ = &Text(*detailView_, "Text");
+    // The detail scrolls by the wheel in an engine scroll view.
+    detailView_ = &ui_kit::ScrollView(*detailBox_, {}, ScrollAxis::Vertical, DetailWheelStep, "View");
+    detail_ = &Text(ui_kit::View(*detailView_).Content(), "Text");
     rule_ = &Fill(*panel_, "Alert.Rule", ui_colors::theme::Rule);
-    scrim_->SetVisible(false);
 }
 
-UiAlert::~UiAlert()
+void UiAlert::MakeButtons()
 {
-    // The Canvas goes after this alert. The handlers reach this alert, so they go with it.
-    ClearPointerHandler(detailView_);
-    for (const auto &button : buttons_)
-        ClearPointerHandler(button.node);
-}
-
-void UiAlert::EnsureButtons(const std::size_t count)
-{
-    while (buttons_.size() < count)
+    for (auto *button : buttons_)
+        static_cast<void>(panel_->RemoveChild(button->Id()));
+    buttons_.clear();
+    for (std::size_t index = 0; index < content_.buttons.size(); ++index)
     {
-        const std::size_t index = buttons_.size();
-        Button button;
-        button.node = &CreateButton(*panel_, {}, L"", "Alert.Button" + std::to_string(index));
-        Paint(*button.node, Transparent);
-        // The engine button already receives pointer events; its handler drives the alert's states.
-        Require<PointerReceiverComponent>(*button.node)
-            .SetHandler([this, index](Visual2DNode &, const PointerEvent &event, std::vector<Action> &) {
-                Pointer(index, event);
+        const auto &content = content_.buttons[index];
+        const auto &look = content.primary ? theme_.PrimaryButton()
+                           : content.left  ? theme_.DangerButton()
+                                           : theme_.AlertButton();
+        auto &button = ui_kit::Button(look, *panel_, {}, content.label, "Alert.Button" + std::to_string(index));
+        // The alert owns the buttons, so the handler never outlives the object it reaches.
+        Require<PointerReceiverComponent>(button).SetHandler(
+            [this, index](Visual2DNode &, const PointerEvent &event, std::vector<Action> &) {
+                if (event.Type() == PointerEventType::Click)
+                    Choose(index);
             });
-        button.fill = &Fill(*button.node, "Fill", PlainColour);
-        button.line = &Fill(*button.node, "Line", PlainLine);
-        for (std::size_t end = 0; end < 2; ++end)
-        {
-            button.caps[end] = &CreatePanel(*button.node, {}, end == 0 ? "LeftEnd" : "RightEnd");
-            Paint(*button.caps[end], Transparent);
-            button.capFills[end] = &Fill(*button.caps[end], "Fill", PrimaryColour);
-        }
-        button.label = &Text(*button.node, "Label");
-        buttons_.push_back(button);
+        buttons_.push_back(&button);
     }
+    // Enter chooses the primary button, Esc the cancel button (or the only one).
+    const auto &buttons = content_.buttons;
+    const auto primary = std::ranges::find_if(buttons, &AlertButton::primary);
+    auto cancel = std::ranges::find_if(buttons, &AlertButton::cancel);
+    if (cancel == buttons.end() && buttons.size() == 1)
+        cancel = buttons.begin();
+    const auto node = [this, &buttons](const auto at) -> std::optional<NodeId> {
+        if (at == buttons.end())
+            return std::nullopt;
+        return buttons_[static_cast<std::size_t>(at - buttons.begin())]->Id();
+    };
+    modal_.SetKeyButtons(node(primary), node(cancel));
 }
 
 void UiAlert::Show(AlertContent content)
 {
     if (content.buttons.empty())
         throw std::invalid_argument("An alert needs at least one button.");
-    // An open drop-down list sits in the overlay layer above the whole tree; it closes so the alert is on top.
-    canvas_.Overlays().CloseAll();
+    // Open lists, menus and hints close; a dialog open below stays there, under the alert.
+    canvas_.Overlays().CloseTier(OverlayTier::Popup);
+    canvas_.Overlays().CloseTier(OverlayTier::Hint);
     content_ = std::move(content);
     chosen_.reset();
-    hovered_.reset();
-    pressed_.reset();
-    detailScroll_ = 0;
     keysReady_ = false;
 
     const auto colour = BandColour(content_.kind);
@@ -245,40 +197,25 @@ void UiAlert::Show(AlertContent content)
     message_->SetVisible(!content_.message.empty());
     detailBox_->SetVisible(!content_.detail.empty());
 
-    EnsureButtons(content_.buttons.size());
-    for (std::size_t i = 0; i < buttons_.size(); ++i)
-    {
-        const bool used = i < content_.buttons.size();
-        buttons_[i].node->SetVisible(used);
-        if (!used)
-            continue;
-        const auto &button = content_.buttons[i];
-        const auto ink = button.primary ? ui_colors::White
-                         : button.left  ? ui_colors::theme::Danger
-                                        : ui_colors::theme::BrandText;
-        StyleText(*buttons_[i].label, button.label, fonts_.Text(button.label), ButtonTextSize, 800, ink,
-                  TextAlignment::Center);
-        PaintButton(i);
-    }
-    scrim_->SetVisible(true);
+    MakeButtons();
+    modal_.Open();
     Layout();
+    static_cast<void>(ui_kit::View(*detailView_).SetOffset(0));
 }
 
 void UiAlert::Hide() noexcept
 {
-    scrim_->SetVisible(false);
-    hovered_.reset();
-    pressed_.reset();
+    modal_.Close();
 }
 
 bool UiAlert::IsOpen() const noexcept
 {
-    return scrim_->IsVisible();
+    return modal_.IsOpen();
 }
 
 Visual2DNode *UiAlert::ButtonNode(const std::size_t index) const noexcept
 {
-    return index < buttons_.size() && index < content_.buttons.size() ? buttons_[index].node : nullptr;
+    return index < buttons_.size() ? buttons_[index] : nullptr;
 }
 
 float UiAlert::TextHeight(Visual2DNode &node, const float estimate) const
@@ -301,7 +238,7 @@ std::vector<float> UiAlert::Measurements() const
     sizes.push_back(TextHeight(*message_, LineCount(message) * MessageLine));
     sizes.push_back(TextHeight(*detail_, LineCount(detail) * DetailLine));
     for (std::size_t i = 0; i < content_.buttons.size(); ++i)
-        sizes.push_back(TextWidth(*buttons_[i].label, EstimateTextWidth(content_.buttons[i].label, ButtonTextSize)));
+        sizes.push_back(TextWidth(*buttons_[i], EstimateTextWidth(content_.buttons[i].label, ButtonTextSize)));
     return sizes;
 }
 
@@ -327,7 +264,7 @@ void UiAlert::Layout()
     const float ruleTop = y + Gap + FooterGap, buttonTop = ruleTop + 1 + FooterPadding;
     const float height = buttonTop + ButtonHeight + PaddingBottom;
 
-    panel_->SetBounds({-Width * .5F - ScrimOrigin, -height * .5F - ScrimOrigin, Width, height});
+    modal_.SetPanelSize({Width, height});
     band_->SetBounds(TopLeft({0, 0, Width, Band}, height));
     icon_->SetBounds(TopLeft({PaddingSide, PaddingTop, IconSize, IconSize}, height));
     title_->SetBounds(TopLeft({TextLeft, PaddingTop, BodyWidth, HeadHeight}, height));
@@ -337,10 +274,8 @@ void UiAlert::Layout()
     detailBox_->SetBounds(TopLeft({TextLeft, detailTop, BodyWidth, boxHeight}, height));
     detailLine_->SetBounds({0, 0, DetailStripe, boxHeight});
     detailView_->SetBounds({DetailPaddingX, DetailPaddingY, DetailTextWidth, viewHeight});
-    detailView_->SetClipRect({0, 0, DetailTextWidth, viewHeight});
-    detailOverflow_ = std::max(0.0F, detailHeight - viewHeight);
-    detailScroll_ = std::clamp(detailScroll_, 0.0F, detailOverflow_);
-    detail_->SetBounds({0, viewHeight - detailHeight + detailScroll_, DetailTextWidth, detailHeight});
+    ui_kit::View(*detailView_).SetContentLength(detailHeight);
+    detail_->SetBounds({0, viewHeight - detailHeight, DetailTextWidth, detailHeight});
     rule_->SetBounds(TopLeft({PaddingSide, ruleTop, Width - PaddingSide * 2, 1}, height));
 
     // Buttons keep their order: left ones from the left edge, the rest ending at the right edge.
@@ -351,7 +286,7 @@ void UiAlert::Layout()
             continue;
         const float width = ButtonWidth(content_.buttons[i], laidOut_[2 + i]);
         right -= width;
-        buttons_[i].node->SetBounds(TopLeft({right, buttonTop, width, ButtonHeight}, height));
+        buttons_[i]->SetBounds(TopLeft({right, buttonTop, width, ButtonHeight}, height));
         right -= ButtonGap;
     }
     for (std::size_t i = 0; i < content_.buttons.size(); ++i)
@@ -359,69 +294,9 @@ void UiAlert::Layout()
         if (!content_.buttons[i].left)
             continue;
         const float width = ButtonWidth(content_.buttons[i], laidOut_[2 + i]);
-        buttons_[i].node->SetBounds(TopLeft({left, buttonTop, width, ButtonHeight}, height));
+        buttons_[i]->SetBounds(TopLeft({left, buttonTop, width, ButtonHeight}, height));
         left += width + ButtonGap;
     }
-    for (std::size_t i = 0; i < content_.buttons.size(); ++i)
-    {
-        auto &button = buttons_[i];
-        const float width = button.node->NodeSize().width;
-        const bool primary = content_.buttons[i].primary;
-        button.fill->SetBounds(primary ? Rect{Cut, 0, width - Cut * 2, ButtonHeight} : Rect{0, 0, width, ButtonHeight});
-        button.line->SetBounds({0, 0, width, ButtonLine});
-        button.line->SetVisible(!primary);
-        button.caps[0]->SetBounds({0, 0, Cut, ButtonHeight});
-        button.caps[1]->SetBounds({width - Cut, 0, Cut, ButtonHeight});
-        for (std::size_t end = 0; end < 2; ++end)
-        {
-            button.caps[end]->SetVisible(primary);
-            PlaceCap(*button.caps[end], *button.capFills[end], ButtonHeight, end == 0);
-        }
-        button.label->SetBounds({0, 0, width, ButtonHeight});
-    }
-}
-
-void UiAlert::PaintButton(const std::size_t index)
-{
-    const auto &content = content_.buttons[index];
-    auto &button = buttons_[index];
-    const bool pressed = pressed_ == index, hovered = hovered_ == index;
-    if (content.primary)
-    {
-        const auto colour = pressed ? PrimaryPressed : hovered ? PrimaryHover : PrimaryColour;
-        Paint(*button.fill, colour);
-        for (auto *cap : button.capFills)
-            Paint(*cap, colour);
-        return;
-    }
-    const auto lineColour = content.left ? ui_colors::theme::Danger : ui_colors::theme::Brand;
-    const auto hoverColour = content.left ? ui_colors::theme::DangerSurface : PlainHover;
-    Paint(*button.fill, pressed ? PlainPressed : hovered ? hoverColour : PlainColour);
-    Paint(*button.line, hovered || pressed ? lineColour : (content.left ? DangerLine : PlainLine));
-}
-
-void UiAlert::Pointer(const std::size_t index, const PointerEvent &event)
-{
-    if (index >= content_.buttons.size() || !IsOpen())
-        return;
-    switch (event.Type())
-    {
-    case PointerEventType::Enter: hovered_ = index; break;
-    case PointerEventType::Leave: hovered_.reset(); pressed_.reset(); break;
-    case PointerEventType::Press: pressed_ = index; break;
-    case PointerEventType::Release: pressed_.reset(); break;
-    case PointerEventType::Click: Choose(index); return;
-    default: return;
-    }
-    PaintButton(index);
-}
-
-void UiAlert::ScrollDetail(const float wheel)
-{
-    if (detailOverflow_ <= 0)
-        return;
-    detailScroll_ = std::clamp(detailScroll_ - wheel * DetailWheelStep, 0.0F, detailOverflow_);
-    Layout();
 }
 
 void UiAlert::Choose(const std::size_t index) noexcept
@@ -448,20 +323,12 @@ std::optional<std::size_t> UiAlert::Update(const InputState &input)
     const bool control = input.IsKeyDown(VK_LCONTROL) || input.IsKeyDown(VK_RCONTROL);
     if (control && input.WasKeyPressed('C'))
         CopyToClipboard(content_.detail.empty() ? content_.message : content_.detail);
-    const auto &buttons = content_.buttons;
-    if (input.WasKeyPressed(VK_RETURN))
+    // The alert holds no field, and no field outside it keeps the focus while it is open: no key is a field's.
+    if (const auto key = modal_.KeyChoice(input, KeyboardResult{}))
     {
-        const auto primary = std::ranges::find_if(buttons, &AlertButton::primary);
-        if (primary != buttons.end())
-            Choose(static_cast<std::size_t>(primary - buttons.begin()));
-    }
-    else if (input.WasKeyPressed(VK_ESCAPE))
-    {
-        const auto cancel = std::ranges::find_if(buttons, &AlertButton::cancel);
-        if (cancel != buttons.end())
-            Choose(static_cast<std::size_t>(cancel - buttons.begin()));
-        else if (buttons.size() == 1)
-            Choose(0);
+        const auto button = std::ranges::find(buttons_, *key, &Visual2DNode::Id);
+        if (button != buttons_.end())
+            Choose(static_cast<std::size_t>(button - buttons_.begin()));
     }
     return std::exchange(chosen_, std::nullopt);
 }

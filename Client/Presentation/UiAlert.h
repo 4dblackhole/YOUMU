@@ -2,7 +2,7 @@
 
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
-#include "Presentation/UiFonts.h"
+#include "Presentation/UiTheme.h"
 
 #include <array>
 #include <optional>
@@ -34,8 +34,9 @@ struct AlertContent
     std::vector<AlertButton> buttons;
 };
 
-// The shared alert dialog (UI-02 common part), drawn on its host's Canvas above everything else.
-// A 480 wide panel over a navy scrim; a press outside it does nothing and reaches nothing below.
+// The shared alert dialog (UI-02 common part): a 480 wide panel in the engine dialog frame (Modal) over its host's
+// Canvas, above every dialog opened before it; a press outside it does nothing and reaches nothing below. Its buttons
+// are UiKit buttons and a long detail scrolls in an engine scroll view.
 // The host routes pointer input to its Canvas as usual and, while IsOpen(), calls Update instead of
 // handling its own input. Ctrl+C copies the detail (or the message) because engine text cannot be
 // selected.
@@ -44,11 +45,10 @@ class UiAlert final
   public:
     static constexpr float Width = 480;
 
-    // canvas: the host's, which releases the alert before the Canvas. skin, fonts: the game client's, which outlive
+    // canvas: the host's, which releases the alert before the Canvas. skin, theme: the game client's, which outlive
     // every Scene and the alerts its views own. visuals may be null (tests); the icon is then left out.
-    UiAlert(PhantomCore::Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiFonts &fonts,
+    UiAlert(PhantomCore::Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiTheme &theme,
             PhantomCore::ScreenVisual2DManager *visuals);
-    ~UiAlert();
     UiAlert(const UiAlert &) = delete;
     UiAlert &operator=(const UiAlert &) = delete;
     void Show(AlertContent content);
@@ -64,15 +64,8 @@ class UiAlert final
     [[nodiscard]] PhantomCore::Visual2DNode *ButtonNode(std::size_t index) const noexcept;
 
   private:
-    struct Button
-    {
-        PhantomCore::Visual2DNode *node{}, *fill{}, *line{}, *label{};
-        std::array<PhantomCore::Visual2DNode *, 2> caps{}, capFills{};
-    };
-    void EnsureButtons(std::size_t count);
-    void Pointer(std::size_t index, const PhantomCore::PointerEvent &event);
-    void ScrollDetail(float wheel);
-    void PaintButton(std::size_t index);
+    // Makes the buttons of the shown content, each a UiKit button whose click answers the alert.
+    void MakeButtons();
     [[nodiscard]] std::vector<float> Measurements() const;
     void Layout();
     [[nodiscard]] float TextHeight(PhantomCore::Visual2DNode &node, float estimate) const;
@@ -80,17 +73,17 @@ class UiAlert final
     void Choose(std::size_t index) noexcept;
 
     const SkinSetSelection &skin_; // The game client's; it outlives the alert (see the constructor).
-    const UiFonts &fonts_;         // The same.
+    const UiTheme &theme_;         // The same.
+    const UiFonts &fonts_;         // theme_'s.
     PhantomCore::Visual2DCanvas &canvas_;
     PhantomCore::ScreenVisual2DManager *visuals_{};
-    // These and buttons_ hold nodes of the Canvas, which owns them.
-    PhantomCore::Visual2DNode *scrim_{}, *panel_{}, *band_{}, *icon_{}, *title_{}, *message_{};
+    // The engine dialog frame, which owns every node below.
+    PhantomCore::Modal modal_;
+    PhantomCore::Visual2DNode *panel_{}, *band_{}, *icon_{}, *title_{}, *message_{};
     PhantomCore::Visual2DNode *detailBox_{}, *detailLine_{}, *detailView_{}, *detail_{}, *rule_{};
-    std::vector<Button> buttons_;
+    std::vector<PhantomCore::Visual2DNode *> buttons_;
     AlertContent content_;
     std::optional<std::size_t> chosen_;
-    std::optional<std::size_t> hovered_, pressed_;
-    float detailScroll_{}, detailOverflow_{};
     // Heights and widths the last layout used, so measured text can correct it once.
     std::vector<float> laidOut_;
     bool keysReady_{};

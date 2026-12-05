@@ -1,6 +1,7 @@
 #pragma once
 #include "Mode/ModeInputLayout.h"
 #include "OptionsCategory.h"
+#include <memory>
 
 struct ModeKeyOverlay;
 
@@ -18,6 +19,8 @@ class OptionsInput final : public OptionsCategory
     void Refresh() override;
     void Shutdown() noexcept override;
     [[nodiscard]] bool ProcessAction(const PhantomCore::Action &action) override;
+    // A key settings dialog closed by the layer (a Scene leaving) ends a key wait in it.
+    [[nodiscard]] bool ProcessDismissed(const PhantomCore::Action &action) override;
     [[nodiscard]] bool OwnsKeyboard() const noexcept override
     {
         return captureRow_.has_value() || capturingRestartKey_;
@@ -46,6 +49,9 @@ class OptionsInput final : public OptionsCategory
     {
         const ModeKeyOverlay *description{};
         std::string mode;
+        // The engine dialog frame; it owns scrim, panel and the nodes in the panel. Held by pointer: the overlays
+        // live in a vector and a frame stays where the layer keeps it.
+        std::unique_ptr<PhantomCore::Modal> modal;
         PhantomCore::Visual2DNode *scrim{}, *panel{}, *close{}, *status{}, *statusIcon{}, *title{};
         PhantomCore::Visual2DNode *open{}, *openTitle{}, *openSummary{};
         std::vector<PhantomCore::Visual2DNode *> faces;
