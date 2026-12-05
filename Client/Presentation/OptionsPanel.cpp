@@ -35,7 +35,7 @@ OptionsPanel::OptionsPanel(Visual2DCanvas &canvas, AudioSystem &audio, TextCatal
                   std::make_unique<OptionsDisplay>(static_cast<OptionsContext &>(*this)),
                   std::make_unique<OptionsAudio>(static_cast<OptionsContext &>(*this)),
                   std::make_unique<OptionsInput>(static_cast<OptionsContext &>(*this))},
-      tooltip_(canvas, theme.Fonts()), texts_(texts), options_(options), skin_(skin), theme_(theme), visuals_(visuals),
+      tooltip_(canvas, theme.Tooltip()), texts_(texts), options_(options), skin_(skin), theme_(theme), visuals_(visuals),
       audio_(audio), window_(window), canvas_(canvas)
 {
     for (const auto &category : categories_)
@@ -407,7 +407,7 @@ void OptionsPanel::RefreshTexts()
         SetCaption(theme_.Fonts(), *sections_[i].railLabel, name);
         tooltip_.Set(*sections_[i].railButton, {name});
     }
-    tooltip_.Set(*close_, {L"", L"Esc"});
+    tooltip_.Set(*close_, ui_kit::Hint(L"", L"Esc"));
     for (const auto &category : categories_)
         category->Refresh();
     RefreshStatus();

@@ -3,7 +3,6 @@
 #include "Presentation/UiColors.h"
 #include "Presentation/UiKit.h"
 #include "Presentation/UiFonts.h"
-#include "Presentation/UiTextWrap.h"
 #include "Texts/Options/OptionTexts.h"
 #include <Windows.h>
 #include <array>
@@ -132,8 +131,8 @@ namespace options_ui
         text.SetFont(fonts.Text(value));
         text.SetText(std::move(value));
     }
-    // Notices are broken to a width by the shared helper (Presentation/UiTextWrap.h).
-    using ui_text::WrapText;
+    // Notices are broken to a width by the engine's line breaking.
+    using PhantomCore::WrapText;
 
     [[nodiscard]] inline PhantomCore::Visual2DNode &CreateCaption(const UiFonts &fonts, PhantomCore::Visual2DNode &parent,
                                                                   const PhantomCore::Rect topLeftBounds,

@@ -78,7 +78,7 @@ namespace
     // stands for, the judge level the play used and its combo, the judgement counts two to a line, every
     // option, each mode option (Taiko: the stroke count) and the time it was played (UTC, like the row's date).
     // Shown large to the right of the row (user decision).
-    [[nodiscard]] TooltipText RecordTooltip(const PlayRecord &record,
+    [[nodiscard]] TooltipContent RecordTooltip(const PlayRecord &record,
                                             const std::vector<JudgementCount> &judgements,
                                             const TextCatalog &texts,
                                             std::span<const ModeOptionDefinition> modeOptions)
@@ -100,8 +100,8 @@ namespace
         text += std::format(L"\n{:%Y.%m.%d %H:%M} UTC", std::chrono::floor<std::chrono::minutes>(played));
         if (record.pauseMenuUsed)
             text += L" · " + std::wstring(texts.Get("Records.pauseMenuUsed"));
-        TooltipText hint{std::move(text)};
-        hint.placement = TooltipPlacement::Right;
+        TooltipContent hint{std::move(text)};
+        hint.side = TooltipSide::Right;
         hint.large = true;
         return hint;
     }

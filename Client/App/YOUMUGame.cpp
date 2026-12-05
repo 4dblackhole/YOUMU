@@ -97,7 +97,7 @@ namespace
         ScreenVisual2DManager &visuals;
         const TextCatalog &texts;
         const SkinSetSelection &skins;
-        const UiFonts &fonts;
+        const UiTheme &theme;
         RecordWriter &records;
         const BuiltInAssets &assets;
         // A smoke or rhythm debug run saves no record.
@@ -122,7 +122,7 @@ namespace
             retry = std::make_unique<GameplayRetry>(sources.launchStore, std::move(launch), sources.chartLoads,
                                                     LocalOffsetFilePath(sources.assets.ExecutableDirectory()));
         return std::make_unique<ResultScene>(std::move(taken.result), sources.visuals, sources.texts, sources.skins,
-                                             sources.fonts, sources.records, std::move(display), std::move(retry));
+                                             sources.theme, sources.records, std::move(display), std::move(retry));
     }
 } // namespace
 
@@ -284,7 +284,7 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
                                                             std::ref(texts_),
                                                             std::ref(results_), std::ref(optionSettings_)));
     const ResultSceneSources resultSources{results_, launchStore_, chartLoads_, ScreenVisuals(), texts_, skins_,
-                                           fonts_, records_, assets_, !smokeTest_ && !rhythmDebugMode_};
+                                           theme_, records_, assets_, !smokeTest_ && !rhythmDebugMode_};
     requireRegistered(scenes.RegisterScene(std::string(ResultSceneId), SceneRetention::DestroyOnExit,
                                            [resultSources] { return CreateResultScene(resultSources); }));
 }

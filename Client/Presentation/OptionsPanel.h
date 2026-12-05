@@ -5,7 +5,7 @@
 #include "PhantomCore.h"
 #include "Presentation/OptionsPanel/Submodules/OptionsCategory.h"
 #include "Presentation/UiTheme.h"
-#include "Presentation/UiTooltip.h"
+#include "Presentation/UiKit.h"
 #include "Texts/TextCatalog.h"
 
 #include <array>
@@ -150,7 +150,7 @@ class OptionsPanel final : private OptionsContext
     // Layout changes outside ProcessInput invalidate the router's hit test on its next call.
     bool hitTestDirty_{};
     // Rail names and the close key; it runs in ProcessInput with the frame time Update saw.
-    UiTooltip tooltip_;
+    PhantomCore::Tooltip tooltip_;
     double frameSeconds_{};
 
     TextCatalog &texts_;

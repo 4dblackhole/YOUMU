@@ -34,14 +34,8 @@ namespace editor_ui
     }
 
     // The engine lays text out on one line without reporting its width before
-    // rendering; inline captions are placed with this per-glyph estimate.
-    [[nodiscard]] inline float EstimateTextWidth(std::wstring_view text, float size) noexcept
-    {
-        float width = 0;
-        for (const wchar_t character : text)
-            width += character >= 0x1100 ? size : size * (character == L' ' ? .3F : .6F);
-        return width;
-    }
+    // rendering; inline captions are placed with its per-glyph estimate.
+    using PhantomCore::EstimateTextWidth;
 
     // Breaks a caption into lines no wider than `width` (estimated), after spaces;
     // CJK text may break after any character.

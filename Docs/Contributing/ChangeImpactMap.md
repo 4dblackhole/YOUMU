@@ -28,7 +28,7 @@
 | 미리듣기·공유 곡 목록 | `GameFlow/SongLibrary`, SongPreviewController, MusicPlayerState | TestMusicPlayerTransport, TestMusicPlaylistSteps, RunEditorPresentationTests, MusicSelectViewTests |
 | 타이틀·음악 플레이어 | `YOUMULogoScene`(+`Submodules`: TitlePlayerView, LogoView, LogoInput.cpp) | RunTitlePlayerTests, RunSkinTests |
 | 곡·채보 표기(로마자 줄) | `Chart/Model/Submodules/NotationText`, MusicParser, PatternParser, SongSelectionText.h, OptionsDisplay, 변환기 | TestRomanizedNotation, TestSongSelectionNotation, RunMusicSelectViewTests, RunOptionsPanelTests, RunOsuImportValidationTests |
-| 우클릭 메뉴·삭제 | SongContextMenu, SongDeletionPrompt, SongSelectMenu.cpp, SongSelectCommand.h, `GameFlow/SongDeletion` | SongDeletionTests, TestSongContextMenu, TestDeletionPrompt |
+| 우클릭 메뉴·삭제 | 엔진 PopupMenu·PopupList, UiTheme(ContextMenu), SongContextMenu, SongDeletionPrompt, SongSelectMenu.cpp, SongSelectCommand.h, `GameFlow/SongDeletion` | SongDeletionTests, TestSongContextMenu, TestDeletionPrompt |
 | 새 난이도·.osu 가져오기 | `EditorScene/Submodules/EditorPatternCreation`, EditorOsuImport, OsuImportValidation, OsuSongPlacement, OsuImportPanel, OsuImportAlert, OsuImportButton | RunNewDifficultyTests, TestNewDifficultyDraft, RunOsuImportValidationTests, RunMusicSelectViewTests |
 
 ## 옵션·공용 UI·자산
@@ -39,16 +39,16 @@
 | --- | --- | --- |
 | 옵션 패널·키 편집·Option.ini | OptionsPanel(+`Submodules`), `App/OptionSettings` | RunOptionsPanelTests, OptionTimingTests |
 | 음량 | `App/AudioVolumes.h`, VolumeOverlay, SceneWheel.h, `Audio/GameplayAudioRouter`, SongPreviewController, EditorPlayback | RunOptionsPanelTests, RunGameplayAudioRetirementTests, EditorPlaybackTests, 청음 |
-| 경고 대화상자 | UiAlert, UiTextWrap.h, EditorAlerts.cpp | RunOptionsPanelTests, RunResultPresentationTests, RunMusicSelectViewTests, EditorAudioViewTests |
+| 경고 대화상자 | UiAlert, 엔진 Text/TextWrap, EditorAlerts.cpp | RunOptionsPanelTests, RunResultPresentationTests, RunMusicSelectViewTests, EditorAudioViewTests |
 | 드롭다운 | 엔진 Dropdown·PopupList, UiTheme·UiKit, 화면의 목록 열림 처리(MusicSelectView, LogoView) | 엔진 TestVisual2DDropdown, RunOptionsPanelTests, RunMusicSelectViewTests(TestSortListThroughScreen), RunTitlePlayerTests |
 | 평평한 모달 | UiModal | RunMusicSelectViewTests, RunSkinTests |
 | 버튼·스위치·탭·슬라이더 | 엔진 Button·Switch·TabGroup·Slider, UiTheme·UiKit, UiModal, PlayOptionsPanel, SongFilterPanel, RecordFilterPanel, OptionsPercentSlider | 엔진 TestVisual2DButtons, RunOptionsPanelTests(TestVolumes), RunMusicSelectViewTests |
 | 글로벌 오프셋 칸 | 엔진 TextField(NumberScrub), OptionsAudio | 엔진 TestVisual2DButtons(숫자 끌기), RunOptionsPanelTests(TestExtraOptions) |
 | 컨트롤 스타일·만들기(입력칸, 스크롤바) | UiTheme, UiKit | RunMusicSelectViewTests, RunOptionsPanelTests, RunSkinTests, RunEditorPresentationTests |
-| 툴팁 | UiTooltip, `[Tooltips]` 문구 | TestTooltip, TestTooltipLines, RunMusicSelectViewTests, RunResultPresentationTests |
+| 툴팁 | 엔진 Tooltip, UiTheme(Tooltip), UiKit(Hint), `[Tooltips]` 문구 | 엔진 TestVisual2DHints, RunOptionsPanelTests(TestTooltipHints), RunMusicSelectViewTests, RunResultPresentationTests |
 | 스크롤(곡 목록·폴더 탭·옵션 본문) | 엔진 ScrollView·Scrollbar, SongListView, SongFavoriteTabs, OptionsPanel | TestSongListScrolling(RunMusicSelectViewTests), RunOptionsPanelTests, 엔진 TestVisual2DControls |
 | F7 성능 띠 | PerformanceBand, YOUMUGame | TestPerformanceBand, smoke |
-| 문구·언어·글꼴·색 | `Client/Texts`, UiColors.h, UiFonts.h, UiTheme, MarqueeTextComponent, `YOUMU.Assets/Assets/Fonts` | RunLanguageFileTests, 해당 화면 러너 |
+| 문구·언어·글꼴·색 | `Client/Texts`, UiColors.h, UiFonts.h, UiTheme, `YOUMU.Assets/Assets/Fonts` | RunLanguageFileTests, 해당 화면 러너 |
 | 스킨·자산·배포 | `App/SkinManifest`, SkinSetSelection, AssetPaths.h, GameDataPaths, SkinVisualComponent, `YOUMU.Assets` | RunSkinTests, RunAssetPathTests, RunFailureBoundaryTests |
 | 로그·덤프·실행 인자·그래픽 장치 시험 설정 | `Client/Diagnostics`, `App/Main.cpp`, `Client/Launch` | RunCrashDiagnosticsTests, RunGraphicsSwitchesTests |
 | 시작·Scene 수명·launch snapshot | `Client/App`, `Client/GameFlow`, 각 Scene 주 파일 | SceneStateTests, ResultPresentationTests, smoke |

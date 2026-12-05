@@ -38,11 +38,11 @@ namespace
 
 ResultScene::ResultScene(std::unique_ptr<IPlayResult> result,
                          ScreenVisual2DManager &visuals, const TextCatalog &texts, const SkinSetSelection &skin,
-                         const UiFonts &fonts, RecordWriter &records, ResultViewContext context,
+                         const UiTheme &theme, RecordWriter &records, ResultViewContext context,
                          std::unique_ptr<IResultRetry> retry)
     : result_(std::move(result)), retry_(std::move(retry)), records_(records), visuals_(visuals), texts_(texts),
-      skin_(skin), fonts_(fonts),
-      retryError_(visuals, skin, fonts)
+      skin_(skin), fonts_(theme.Fonts()),
+      retryError_(visuals, skin, theme.Fonts())
 {
     if (!result_)
         throw std::invalid_argument("Result Scene requires a play result.");
@@ -50,7 +50,7 @@ ResultScene::ResultScene(std::unique_ptr<IPlayResult> result,
     if (!recordPath_.empty())
         StartRecordWrite();
     context.canRetry = context.canRetry && static_cast<bool>(retry_);
-    view_ = CreateResultView(*result_, visuals, texts, skin, fonts, std::move(context));
+    view_ = CreateResultView(*result_, visuals, texts, skin, theme, std::move(context));
 }
 ResultScene::~ResultScene() = default;
 void ResultScene::StartRecordWrite()

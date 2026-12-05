@@ -55,7 +55,7 @@ void MusicSelectView::Initialize(const EngineServices &services)
         throw std::runtime_error("Failed to create the Lobby screen Canvas.");
     }
 
-    tooltip_.emplace(*canvas_, theme_.Fonts());
+    tooltip_.emplace(*canvas_, theme_.Tooltip());
     parts_.emplace(*canvas_, SongSelectUi{screenVisuals_, skin_, theme_, texts_, *tooltip_}, artwork_,
                    selection_, features_);
     auto &browser = parts_->browser;
@@ -75,7 +75,7 @@ void MusicSelectView::Initialize(const EngineServices &services)
         osuImportPanel_.Initialize(*canvas_, texts_);
     if (features_.records)
         records_.InitializeFilter(*canvas_);
-    songMenu_.Initialize(*canvas_, texts_);
+    songMenu_.Initialize(*canvas_, texts_, theme_);
     alert_.emplace(*canvas_, skin_, theme_.Fonts(), &screenVisuals_);
     ApplyTexts();
     UpdateResponsiveLayout();
@@ -136,7 +136,7 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
     // Hints rest while a panel, the options drawer or the right-click menu covers the screen.
     const bool covered = IsSelectionModalVisible() || options_->IsVisible() || songMenu_.IsOpen();
     songList_.RefreshNameHints();
-    tooltip_->Update(deltaSeconds, input, inputRouter_.HoveredNode().value_or(NodeId{}), !covered, canvasPointer_);
+    tooltip_->Update(deltaSeconds, input, inputRouter_.HoveredNode(), !covered, canvasPointer_);
     // Panels are processed in order; the first one that consumes input stops the rest.
     if (ProcessOsuImportPanel(input))
     {
@@ -375,7 +375,6 @@ void MusicSelectView::ApplyTexts()
     filterPanel_.SetViewport(width_, height_);
     favoriteTabs_.Refresh(selection_.Favorites(), selection_.FavoriteFolder());
     favoritesPanel_.RefreshTexts();
-    songMenu_.RefreshTexts();
     osuImportPanel_.RefreshTexts();
     RefreshPlayOptionsBadge();
     RefreshSelectionPresentation();
