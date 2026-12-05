@@ -997,7 +997,14 @@ namespace
         const AlertContent unsaved{AlertKind::Warning, L"Unsaved changes", L"Save before leaving?",
                                    L"Songs\\Patterns\\Song\\Easy.ymp\nAccess is denied.",
                                    {{L"Discard", false, true}, {L"Cancel", false, false, true}, {L"Save", true}}};
+        // A drop-down list open in the overlay layer (above the whole tree) closes when an alert shows, so the alert
+        // and its buttons are on top.
+        DropdownStyle listStyle;
+        auto &openBox = CreateDropdown(canvas.Root(), {-100, 100, 200, 30}, {L"One", L"Two"}, listStyle, "OpenBox");
+        auto &openList = ui_kit::DropdownOf(openBox);
+        Check(openList.Open(canvas.Overlays()), "A list is open before the alert.");
         alert.Show(unsaved);
+        Check(!openList.IsOpen() && canvas.Overlays().OpenCount() == 0, "Showing an alert closes an open list.");
         const auto panel = FindNode(canvas.Root(), "Alert.Panel").BoundsInCanvas();
         Check(alert.IsOpen() && panel.width == UiAlert::Width && std::abs(panel.x + panel.width / 2) < .01F,
               "The alert is a 480 wide panel at the Canvas centre.");

@@ -1,6 +1,5 @@
 #include "SongBrowserPanel.h"
 #include "Presentation/UiKit.h"
-#include "Presentation/UiKit.h"
 #include "SongSelectLayout.h"
 #include "Texts/GameScene/MusicSelectScene/MusicSelectTexts.h"
 #include <algorithm>

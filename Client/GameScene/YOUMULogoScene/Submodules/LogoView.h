@@ -44,7 +44,7 @@ class LogoView final
     void EndScene() noexcept;
     // Shows the shared song library's current song; call before Update each frame.
     void SetPlayer(const TitlePlayerDisplay &display);
-    LogoCommand Update(const PhantomCore::InputState &input, double deltaSeconds);
+    LogoCommand Update(const PhantomCore::InputState &rawInput, double deltaSeconds);
     void OnResize(std::uint32_t width, std::uint32_t height);
     void Shutdown() noexcept;
 
@@ -60,6 +60,8 @@ class LogoView final
     void HandleKeyboard(const PhantomCore::InputState &input);
     void HandlePlayerKeyboard(const PhantomCore::InputState &input);
     [[nodiscard]] bool ApplyMenuActions();
+    // An action of the options drawer's controls, applied with the skin and texts it changes; false for another.
+    bool ApplyOptionsAction(const PhantomCore::Action &action);
     void SetSelectedMenuItem(std::size_t index);
     void ActivateMenuItem(std::size_t index);
     [[nodiscard]] static bool HasPointerActivity(const PhantomCore::InputState &input) noexcept;

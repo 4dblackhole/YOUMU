@@ -67,18 +67,17 @@ void LogoView::SetPlayer(const TitlePlayerDisplay &display)
     player_.SetDisplay(display);
 }
 
-LogoCommand LogoView::Update(const InputState &input, const double deltaSeconds)
+LogoCommand LogoView::Update(const InputState &rawInput, const double deltaSeconds)
 {
     command_ = {};
     if (!nodes_)
         return command_;
-    // An open drop-down list takes the pointer and the keys (ProcessPointer routes both); the screen behind waits.
+    // While an open drop-down list holds the keyboard the routers give it the keys and the wheel (ProcessPointer
+    // takes rawInput); the screen keeps updating, its own handlers without them.
+    std::optional<InputState> keyless;
     if (nodes_->canvas.Overlays().KeyboardScope().has_value())
-    {
-        ProcessPointer(input);
-        tooltip_->Hide();
-        return command_;
-    }
+        keyless.emplace(rawInput.WithoutKeysOrWheel());
+    const InputState &input = keyless ? *keyless : rawInput;
     RefreshSkinImages();
     if (textRevision_ != texts_.Revision())
         ApplyTexts();
@@ -88,12 +87,14 @@ LogoCommand LogoView::Update(const InputState &input, const double deltaSeconds)
         input.IsKeyDown(VK_LCONTROL) || input.IsKeyDown(VK_RCONTROL);
     if (!options_->OwnsKeyboard() && controlDown && input.WasKeyPressed(static_cast<std::uint16_t>('O')))
         options_->Toggle();
-    ProcessPointer(input);
+    ProcessPointer(rawInput);
     tooltip_->Update(deltaSeconds, input, inputRouter_.HoveredNode().value_or(NodeId{}), !options_->IsVisible());
     if (options_->ProcessInput(input, canvasPointer_, inputRouter_.HoveredNode().value_or(NodeId{}), inputRouter_))
     {
         player_.CancelSeek();
-        static_cast<void>(nodes_->canvas.TakeActions());
+        // The drawer took this frame's input; only its own actions (a list's choice among them) still count.
+        for (const Action &action : nodes_->canvas.TakeActions())
+            static_cast<void>(ApplyOptionsAction(action));
         return command_;
     }
     const bool handled = ApplyMenuActions();

@@ -84,7 +84,7 @@ void MusicSelectView::Initialize(const EngineServices &services)
     UpdateSearchInputVisibility();
 }
 
-std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &input,
+std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &rawInput,
                                            const double deltaSeconds)
 {
     command_.reset();
@@ -92,19 +92,17 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
     if (!canvas_)
         return std::nullopt;
     artwork_.Update();
-    if (ProcessAlert(input))
+    if (ProcessAlert(rawInput))
     {
         UpdateSearchInputVisibility();
         return std::exchange(command_, std::nullopt);
     }
-    // An open drop-down list takes the pointer and the keys (ProcessPointer routes both); the screen behind waits.
+    // While an open drop-down list holds the keyboard the routers give it the keys and the wheel (ProcessPointer
+    // takes rawInput); the screen keeps updating, its own handlers without them.
+    std::optional<InputState> keyless;
     if (canvas_->Overlays().KeyboardScope().has_value())
-    {
-        ProcessPointer(input);
-        tooltip_->Hide();
-        UpdateSearchInputVisibility();
-        return std::exchange(command_, std::nullopt);
-    }
+        keyless.emplace(rawInput.WithoutKeysOrWheel());
+    const InputState &input = keyless ? *keyless : rawInput;
     SynchronizeSearchText();
     // The notation option changes the shown texts and the name/artist order.
     if (selection_.Notation() != settings_.Values().notation)
@@ -134,7 +132,7 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
         UpdateSearchInputVisibility();
         return std::exchange(command_, std::nullopt);
     }
-    ProcessPointer(input);
+    ProcessPointer(rawInput);
     // Hints rest while a panel, the options drawer or the right-click menu covers the screen.
     const bool covered = IsSelectionModalVisible() || options_->IsVisible() || songMenu_.IsOpen();
     songList_.RefreshNameHints();
@@ -154,7 +152,9 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
     }
     if (options_->ProcessInput(input, canvasPointer_, inputRouter_.HoveredNode().value_or(NodeId{}), inputRouter_))
     {
-        static_cast<void>(canvas_->TakeActions());
+        // The drawer took this frame's input; only its own actions (a list's choice among them) still count.
+        for (const Action &action : canvas_->TakeActions())
+            static_cast<void>(ApplyOptionsAction(action));
         UpdateSearchInputVisibility();
         return std::exchange(command_, std::nullopt);
     }
