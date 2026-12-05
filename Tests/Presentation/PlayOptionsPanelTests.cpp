@@ -102,6 +102,45 @@ namespace
         Check(!panel.IsVisible() && applied && applied->scrollSpeed == 1,
               "F2 resets and F1 closes the panel while a field has the focus.");
     }
+    // A press on a flag row's name turns its switch, as a press on the switch itself does: the whole row is the control.
+    void TestFlagRowPress()
+    {
+        auto canvasOwner = std::make_unique<Visual2DCanvas>(Size{1280, 720}, CanvasScaleMode::Fixed);
+        auto &canvas = *canvasOwner;
+        TextCatalog texts("Client/Texts/Languages");
+        const BuiltInAssets assets = InstallTestAssets();
+        const UiFonts fonts{assets};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        SkinSetSelection skin{assets};
+        std::optional<PlayOptionsPanel> panelOwner(std::in_place, canvas, texts, skin, *themeOwner);
+        auto &panel = *panelOwner;
+        panel.SetViewport(720);
+        panel.Open({}, TaikoOptionDefinitions());
+        canvas.Update(0.0);
+        const auto press = [&](const Visual2DNode &target) {
+            const auto bounds = target.BoundsInCanvas();
+            Visual2DInputRouter router;
+            PointerInput pointer;
+            pointer.available = true;
+            pointer.position = {bounds.x + bounds.width * .5F, bounds.y + bounds.height * .5F};
+            pointer.leftButtonDown = pointer.leftButtonPressed = true;
+            router.Process(canvas, pointer);
+            pointer.leftButtonDown = pointer.leftButtonPressed = false;
+            pointer.leftButtonReleased = true;
+            router.Process(canvas, pointer);
+            for (const Action &action : canvas.TakeActions())
+                static_cast<void>(panel.ProcessAction(action));
+            canvas.Update(0.0);
+        };
+        auto &row = Find(canvas.Root(), "PlayOptions.mirror");
+        const bool before = SwitchOn(canvas, "PlayOptions.mirror");
+        press(Find(row, "Label"));
+        Check(SwitchOn(canvas, "PlayOptions.mirror") != before, "A press on a flag's name turns its switch.");
+        press(Find(row, "Switch"));
+        Check(SwitchOn(canvas, "PlayOptions.mirror") == before, "A press on the switch turns it back.");
+        std::cout << "Play options flag row: name and switch presses passed." << std::endl;
+    }
+
     void TestDraftValidationAndReset()
     {
         auto canvasOwner = std::make_unique<Visual2DCanvas>(Size{1280, 720}, CanvasScaleMode::Fixed);
@@ -360,6 +399,7 @@ namespace
 
 void TestPlayOptionsPanel()
 {
+    TestFlagRowPress();
     TestDraftValidationAndReset();
     TestFunctionKeysWhileTyping();
     Report report;

@@ -202,8 +202,11 @@ namespace
     constexpr Color FieldDisabled = ui_colors::Rgb(0xFFFFFF, .35F);
     constexpr float FormLabelSize = 14;
     // A form switch's track at its row's right end and the caption before it.
-    constexpr float FormSwitchWidth = 44, FormSwitchHeight = 24, FormSwitchCaptionSize = 14;
+    constexpr float FormSwitchWidth = 44, FormSwitchHeight = 24, FormSwitchCaptionSize = 14, SwitchCaptionGap = 12;
     constexpr std::uint16_t FormSwitchCaptionWeight = 600;
+    // A filter row's switch: the track first, its caption after it.
+    constexpr float RowSwitchWidth = 40, RowSwitchHeight = 24, RowSwitchCaptionSize = 13;
+    constexpr std::uint16_t RowSwitchCaptionWeight = 600;
     // The Audio tab's steps: a light box over a light-blue line, and the captions beside them.
     constexpr Color AudioStepFill = ui_colors::Rgb(0xFFFFFF, .85F), AudioStepLine = ui_colors::Rgb(0x9CCBFA);
     constexpr float AudioStepSize = 15, AudioStepLineHeight = 2, AudioTextSize = 13;
@@ -316,6 +319,17 @@ namespace
         return style;
     }
 
+    [[nodiscard]] SwitchStyle MakeRowSwitch(const UiFonts &fonts)
+    {
+        SwitchStyle style = MakeSwitch();
+        style.trackSize = {RowSwitchWidth, RowSwitchHeight};
+        style.caption = Text(fonts, RowSwitchCaptionSize, RowSwitchCaptionWeight, theme::Ink);
+        style.captionAfterTrack = true;
+        style.captionGap = SwitchCaptionGap;
+        style.disabledCaption = theme::Ink;
+        return style;
+    }
+
     [[nodiscard]] UiTheme::EditorLooks MakeEditorLooks(const UiFonts &fonts)
     {
         UiTheme::EditorLooks looks;
@@ -413,6 +427,7 @@ namespace
         looks.formSwitch = MakeSwitch();
         looks.formSwitch.trackSize = {FormSwitchWidth, FormSwitchHeight};
         looks.formSwitch.caption = Text(fonts, FormSwitchCaptionSize, FormSwitchCaptionWeight, theme::Ink);
+        looks.formSwitch.captionGap = SwitchCaptionGap;
 
         looks.audioStep = MakeButton(fonts, States(AudioStepFill, PressedFill, GhostPressed, AudioStepFill), theme::Brand);
         looks.audioStep.frame.cornerRadius = 0;
@@ -565,7 +580,7 @@ UiTheme::UiTheme(const UiFonts &fonts)
       modeDropdown_(MakeDropdown(fonts, ModeValue, verticalScrollbar_)), primaryButton_(MakePrimary(fonts)),
       secondaryButton_(MakeButton(fonts, States(SecondaryFill, ui_colors::White, PressedFill, SecondaryFill),
                                   theme::BrandText)),
-      ghostButton_(MakeGhost(fonts)), switch_(MakeSwitch()), formTabs_(MakeTabs(fonts, FormTabSize)),
+      ghostButton_(MakeGhost(fonts)), switch_(MakeSwitch()), rowSwitch_(MakeRowSwitch(fonts)), formTabs_(MakeTabs(fonts, FormTabSize)),
       compactTabs_(MakeTabs(fonts, CompactTabSize)), percentSlider_(MakePercentSlider(fonts)),
       tooltip_(MakeTooltip(fonts)), contextMenu_(MakeContextMenu(verticalScrollbar_)), dialog_(MakeDialog()),
       alertButton_(Underlined(secondaryButton_, PlainUnderline, theme::Brand)),
