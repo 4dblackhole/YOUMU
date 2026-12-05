@@ -206,5 +206,5 @@ void PlayOptionsPanel::Layout()
     static_cast<void>(LayoutLayoutColumn(height));
     LayoutAssist(height);
     for (std::size_t i = 0; i < fields_.size(); ++i)
-        StyleField(*fields_[i], FieldInput(*fields_[i]).HasKeyboardFocus(), true);
+        StyleField(*fields_[i], true);
 }

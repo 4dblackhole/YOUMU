@@ -1,7 +1,8 @@
 #include "Presentation/UiModal.h"
 #include "App/AssetPaths.h"
 #include "Presentation/UiFonts.h"
-#include "Presentation/UiTextField.h"
+#include "Presentation/UiControlStyles.h"
+#include <ranges>
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -26,9 +27,6 @@ namespace
     constexpr std::uint16_t FieldTextWeight = 400;
     // Room between the box and its text on each side.
     constexpr float FieldInset = 12;
-    // What a number field takes besides digits, and how long a number may be (a 64-bit seed has 20 digits).
-    constexpr std::u32string_view NumberExtras = U".-";
-    constexpr std::size_t NumberLength = 24;
     // 16:9 is the reference; a narrower canvas scales the modal like the song select board.
     constexpr float ReferenceWidth = 1280;
 
@@ -125,12 +123,11 @@ namespace ui_modal
     {
         auto &field = CreateButton(parent, {}, L"", std::move(name));
         static_cast<void>(Fill(field, "Line", FieldLine));
-        auto style = number ? ui_text_field::Number(fonts, FieldNumberSize, Ink)
-                            : ui_text_field::Text(fonts, FieldTextSize, FieldTextWeight, Ink);
-        style.horizontalPadding = FieldInset;
-        const auto rules = number ? ui_text_field::NumberRules(std::u32string(NumberExtras), NumberLength) : TextFieldRules{};
+        auto style = number ? ui_control_styles::NumberField(fonts, {FieldNumberSize, FieldTextWeight, Ink, FieldInset})
+                            : ui_control_styles::TextField(fonts, {FieldTextSize, FieldTextWeight, Ink, FieldInset});
+        const auto rules = number ? ui_control_styles::NumberFieldRules() : TextFieldRules{};
         static_cast<void>(CreateTextField(field, {}, std::move(style), rules, "Input"));
-        StyleField(field, false, true);
+        StyleField(field, true);
         return field;
     }
 
@@ -142,12 +139,18 @@ namespace ui_modal
         throw std::logic_error("A field box made by CreateField has its text field."); // style-allow(throw): a programming error, not user data.
     }
 
-    bool IsFieldInput(const Visual2DNode &field, const Action &action)
+    std::optional<FieldRequest> FieldRequestOf(const std::span<Visual2DNode *const> fields, const Action &action)
     {
-        for (const auto &child : field.Children())
-            if (child->Id() == action.source)
-                return child->GetComponent<TextFieldComponent>() != nullptr;
-        return false;
+        const auto fromField = std::ranges::any_of(fields, [&action](const Visual2DNode *field) {
+            return std::ranges::any_of(field->Children(), [&action](const auto &child) {
+                return child->Id() == action.source && child->GetComponent<TextFieldComponent>() != nullptr;
+            });
+        });
+        if (!fromField)
+            return std::nullopt;
+        if (action.Type() == ActionType::TextSubmitted)
+            return FieldRequest::Apply;
+        return action.Type() == ActionType::TextCanceled ? FieldRequest::Close : FieldRequest::None;
     }
 
     void SetFieldText(Visual2DNode &field, const std::wstring_view text)
@@ -168,8 +171,9 @@ namespace ui_modal
         }
     }
 
-    void StyleField(Visual2DNode &field, const bool focused, const bool enabled)
+    void StyleField(Visual2DNode &field, const bool enabled)
     {
+        const bool focused = FieldInput(field).HasKeyboardFocus();
         Paint(field, enabled ? FieldFill : FieldDisabled, enabled ? ui_colors::White : FieldDisabled,
               PressedFill, FieldDisabled);
         field.SetEnabled(enabled);

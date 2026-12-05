@@ -52,8 +52,6 @@ class RecordFilterPanel final
     void RefreshValues();
     void RefreshRows();
     void SynchronizeText();
-    // Whether action came from one of the fields' text fields.
-    [[nodiscard]] bool IsFieldAction(const PhantomCore::Action &action) const;
     void TryApply();
     void Reset();
     // Borrowed at Initialize from SongRecordView, whose owner keeps the Canvas (owner of these nodes) and the

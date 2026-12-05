@@ -4,6 +4,8 @@
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
 #include <array>
+#include <optional>
+#include <span>
 #include <cstdint>
 #include <string>
 
@@ -97,11 +99,22 @@ namespace ui_modal
                                                          std::string name, bool number);
     // The text field of a box made by CreateField.
     [[nodiscard]] PhantomCore::TextFieldComponent &FieldInput(PhantomCore::Visual2DNode &field);
-    [[nodiscard]] bool IsFieldInput(const PhantomCore::Visual2DNode &field, const PhantomCore::Action &action);
+    // What a field's text field asks of its modal: Enter applies the modal, Escape (outside a composition) closes it.
+    enum class FieldRequest : std::uint8_t
+    {
+        None,
+        Apply,
+        Close,
+    };
+    // The request of an action from one of fields' text fields (None for its other reports); empty for an action of
+    // another source.
+    [[nodiscard]] std::optional<FieldRequest> FieldRequestOf(std::span<PhantomCore::Visual2DNode *const> fields,
+                                                             const PhantomCore::Action &action);
     // Replaces a field's text (no action).
     void SetFieldText(PhantomCore::Visual2DNode &field, std::wstring_view text);
     void PlaceField(PhantomCore::Visual2DNode &field, PhantomCore::Rect topLeftBounds, float parentHeight);
-    void StyleField(PhantomCore::Visual2DNode &field, bool focused, bool enabled);
+    // Paints a field box for its state; the underline is cobalt while its text field has the keyboard focus.
+    void StyleField(PhantomCore::Visual2DNode &field, bool enabled);
 
     // A clickable 40x24 switch; the owner keeps its state and calls SetSwitch.
     [[nodiscard]] PhantomCore::Visual2DNode &CreateSwitch(PhantomCore::Visual2DNode &parent, std::string name);

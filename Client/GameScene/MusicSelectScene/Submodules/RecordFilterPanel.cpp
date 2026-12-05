@@ -311,7 +311,7 @@ void RecordFilterPanel::RefreshRows()
             SetTabSelected(*tabs[item], tab == item);
     }
     for (std::size_t i = 0; i < fields_.size(); ++i)
-        StyleField(*fields_[i], FieldInput(*fields_[i]).HasKeyboardFocus(), true);
+        StyleField(*fields_[i], true);
 }
 
 void RecordFilterPanel::SynchronizeText()
@@ -355,12 +355,11 @@ bool RecordFilterPanel::ProcessAction(const Action &action)
 {
     if (!IsVisible())
         return false;
-    // Enter in a field applies, Escape (outside a composition) closes, as the buttons do.
-    if (IsFieldAction(action))
+    if (const auto request = FieldRequestOf(fields_, action))
     {
-        if (action.Type() == ActionType::TextSubmitted)
+        if (*request == FieldRequest::Apply)
             TryApply();
-        else if (action.Type() == ActionType::TextCanceled)
+        else if (*request == FieldRequest::Close)
             Close();
         return true;
     }
@@ -423,11 +422,6 @@ void RecordFilterPanel::ProcessInput(const InputState &input, const bool keysCap
         Close();
     else if (input.WasKeyPressed(VK_RETURN))
         TryApply();
-}
-
-bool RecordFilterPanel::IsFieldAction(const Action &action) const
-{
-    return std::ranges::any_of(fields_, [&action](const Visual2DNode *field) { return IsFieldInput(*field, action); });
 }
 
 std::optional<RecordFilter> RecordFilterPanel::TakeApplied()

@@ -40,8 +40,6 @@ class SongFilterPanel final
     void TryApply();
     void Reset();
     [[nodiscard]] bool RowAvailable(std::size_t row) const noexcept;
-    // The field whose text field sent action; empty for another source.
-    [[nodiscard]] std::optional<std::size_t> FieldOf(const PhantomCore::Action &action) const;
     // Borrowed at Initialize from MusicSelectView, which keeps the Canvas (owner of these nodes) and the texts
     // until it calls Shutdown.
     PhantomCore::Visual2DCanvas *canvas_{};

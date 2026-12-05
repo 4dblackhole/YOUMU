@@ -1,7 +1,7 @@
 #include "EditorTextFields.h"
 #include "EditorSupport.h"
 #include "Presentation/UiColors.h"
-#include "Presentation/UiTextField.h"
+#include "Presentation/UiControlStyles.h"
 
 using namespace PhantomCore;
 
@@ -9,9 +9,6 @@ namespace
 {
     constexpr float FieldFontSize = 15;
     constexpr std::uint16_t FieldWeight = 600;
-    // What a number field takes besides digits, and how long it may be.
-    constexpr std::u32string_view NumberExtras = U".-/";
-    constexpr std::size_t NumberLength = 24;
 } // namespace
 
 void EditorTextFields::Initialize(Visual2DNode &parent, ITextInputHost *host) noexcept
@@ -41,10 +38,9 @@ void EditorTextFields::Declare(std::string_view key, const Rect bounds, const st
     if (entry == fields_.end())
     {
         entry = fields_.emplace(std::string(key), Field{}).first;
-        auto style = number ? ui_text_field::Number(fonts_, FieldFontSize, ui_colors::theme::Ink)
-                            : ui_text_field::Text(fonts_, FieldFontSize, FieldWeight, ui_colors::theme::Ink);
-        const auto rules = number ? ui_text_field::NumberRules(std::u32string(NumberExtras), NumberLength)
-                                  : TextFieldRules{};
+        const ui_control_styles::FieldText look{FieldFontSize, FieldWeight, ui_colors::theme::Ink};
+        auto style = number ? ui_control_styles::NumberField(fonts_, look) : ui_control_styles::TextField(fonts_, look);
+        const auto rules = number ? ui_control_styles::NumberFieldRules() : TextFieldRules{};
         entry->second.node = &CreateTextField(*parent_, bounds, std::move(style), rules, std::string(key));
     }
     auto &field = entry->second;

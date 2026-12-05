@@ -322,14 +322,11 @@ bool PlayOptionsPanel::ProcessAction(const Action &action)
         return false;
     SynchronizeText();
     // A click into a field closes the gauge list; Enter or Escape in a field closes the panel like Done.
-    for (Visual2DNode *field : fields_)
+    if (const auto request = FieldRequestOf(fields_, action))
     {
-        if (!IsFieldInput(*field, action))
-            continue;
         if (action.FocusGained().value_or(false))
             RequireDropdown(*gauge_).Collapse();
-        const bool closes = action.Type() == ActionType::TextSubmitted || action.Type() == ActionType::TextCanceled;
-        if (closes)
+        if (*request != FieldRequest::None)
             Close();
         return true;
     }
@@ -401,7 +398,7 @@ void PlayOptionsPanel::ProcessInput(const InputState &input, const bool keysCapt
         return;
     SynchronizeText();
     for (std::size_t i = 0; i < fields_.size(); ++i)
-        StyleField(*fields_[i], FieldInput(*fields_[i]).HasKeyboardFocus(), true);
+        StyleField(*fields_[i], true);
     if (keysCaptured)
         return;
     // F2 restores the defaults like Reset, and F1 closes the panel it opened (osu!'s mod select keys).
