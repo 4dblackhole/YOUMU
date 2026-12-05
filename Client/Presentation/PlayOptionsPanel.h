@@ -35,11 +35,10 @@ class PlayOptionsPanel final
 {
   public:
     // canvas: the host's, which releases the panel before the Canvas. texts, fonts: the game client's (or a test's),
-    // which outlive every view and so this panel. skin is read only here (the modal's icons). window and visuals may
-    // be null (tests).
+    // which outlive every view and so this panel. skin is read only here (the modal's icons). visuals may be null
+    // (tests).
     PlayOptionsPanel(PhantomCore::Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
-                     const UiFonts &fonts, PhantomCore::IWindowControl *window,
-                     PhantomCore::ScreenVisual2DManager *visuals = nullptr);
+                     const UiFonts &fonts, PhantomCore::ScreenVisual2DManager *visuals = nullptr);
     PlayOptionsPanel(const PlayOptionsPanel &) = delete;
     PlayOptionsPanel &operator=(const PlayOptionsPanel &) = delete;
     // modeOptions: the current mode's own options (IPlayGameMode::OptionDefinitions), shown as rows of value tabs
@@ -53,8 +52,11 @@ class PlayOptionsPanel final
     void RefreshTexts();
     [[nodiscard]] bool IsVisible() const noexcept { return modal_.IsVisible(); }
     bool ProcessAction(const PhantomCore::Action &action);
-    void ProcessInput(const PhantomCore::InputState &input);
+    // keysCaptured: a text field took this Update's keys (the Scene's keyboard router).
+    void ProcessInput(const PhantomCore::InputState &input, bool keysCaptured);
     [[nodiscard]] std::optional<PlayOptions> TakeApplied();
+    // The text field a failed Done asks the Scene to focus (with its text selected), once.
+    [[nodiscard]] std::optional<PhantomCore::NodeId> TakeFocusRequest();
 
   private:
     enum Field : std::size_t { Speed, Rate, Judge, Seed, Probability, FieldCount };
@@ -78,8 +80,9 @@ class PlayOptionsPanel final
     float LayoutLayoutColumn(float height);
     void LayoutAssist(float height);
     void PlaceSwitchRow(Flag flag, float left, float top, float width, float height);
-    void UpdateInputs();
+    void ShowNumbers();
     void SynchronizeText();
+    [[nodiscard]] bool AnyFieldFocused();
     void RefreshValues();
     void Reset();
     void SetFlag(Flag flag, bool value);
@@ -98,13 +101,13 @@ class PlayOptionsPanel final
     // The current mode's options (ShowModeOptions); their nodes are borrowed like the ones above.
     std::vector<ModeOptionRow> modeOptionRows_;
     std::array<PhantomCore::Visual2DNode *, FieldCount> labels_{}, fields_{};
-    std::array<std::unique_ptr<PhantomCore::ITextInput>, FieldCount> inputs_;
     std::array<std::wstring, FieldCount> numbers_;
     std::array<SwitchRow, FlagCount> flags_{};
     PhantomCore::ScreenVisual2DManager *visuals_{};
     PlayOptions draft_;
     std::optional<PlayOptions> applied_;
     std::optional<Field> errorField_;
+    std::optional<PhantomCore::NodeId> focusRequest_;
     std::string error_;
     std::uint32_t height_{720};
     bool rateExpanded_{}, overrideJudge_{};

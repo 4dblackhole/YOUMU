@@ -22,11 +22,16 @@ void EditorView::UpdateSliders(const UpdateContext &context)
     pointer.leftButtonPressed = input.WasMouseButtonPressed(MouseButton::Left);
     pointer.leftButtonReleased = input.WasMouseButtonReleased(MouseButton::Left);
     sliderInput_.Process(*canvas.Get(), pointer);
+    // A press on a field focuses it and places its caret; a press elsewhere blurs it.
+    const KeyboardCanvas keyboardCanvas{canvas.Get(), &sliderInput_, {}};
+    static_cast<void>(keyboard_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_}));
 
     bool changed = false;
     bool timeChanged = false;
     for (const auto &action : canvas.Get()->TakeActions())
     {
+        if (auto rejected = fields_.ProcessAction(action, ActionContext()))
+            state_.SetStatus(std::move(*rejected));
         changed |= action.source == divisionSliderNode_->Id() && action.Type() == ActionType::ValueChanged;
         timeChanged |= action.source == timelineSliderNode_->Id() && action.Type() == ActionType::ValueChanged;
     }
@@ -213,8 +218,11 @@ void EditorView::UpdatePointer(const UpdateContext &context)
         return;
     const bool doubleClick = IsDoubleClick(input, *point);
     if (std::ranges::none_of(fieldRects_, [&](const Rect &r) { return r.Contains(*point); }))
+    {
         if (auto rejected = fields_.BlurAll(ActionContext()))
             state_.SetStatus(*rejected);
+        keyboard_.Blur();
+    }
     // A press that grabbed a slider belongs to that slider.
     const auto captured = sliderInput_.CapturedNode();
     if (captured == divisionSliderNode_->Id() || captured == timelineSliderNode_->Id())

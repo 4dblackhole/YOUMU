@@ -119,8 +119,6 @@ demo/
 
 - `UiFonts`는 내장 글꼴 7개(Nunito, Noto Sans KR, Barlow Semi Condensed 다섯 face)를 `BuiltInAssets::Embedded`의 bytes로 만든
   엔진 메모리 글꼴(`TextFontSource::Memory`)로 갖는다. 실행 중 캐시의 글꼴 파일이 지워져도 글자가 그려진다.
-- Win32 입력칸(`NativeInputFonts`)의 숫자 글꼴(Barlow Semi Condensed Medium)은 같은 bytes를 `AddFontMemResourceEx`로
-  이 프로세스에만 등록한다.
 - 스킨 이미지는 캐시 파일을 읽는다.
 
 ## skin.ini와 씬별 이미지

@@ -17,7 +17,7 @@ class SongFilterPanel final
     SongFilterPanel &operator=(const SongFilterPanel &) = delete;
     // skin is read only here (the modal's icons).
     void Initialize(PhantomCore::Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
-                    PhantomCore::IWindowControl *window, PhantomCore::ScreenVisual2DManager *visuals = nullptr);
+                    PhantomCore::ScreenVisual2DManager *visuals = nullptr);
     void Open(const SongFilter &filter, const SongCatalogLoadResult &catalog);
     void Close() noexcept;
     void Shutdown() noexcept;
@@ -25,7 +25,8 @@ class SongFilterPanel final
     void RefreshTexts();
     [[nodiscard]] bool IsVisible() const noexcept { return modal_ && modal_->IsVisible(); }
     bool ProcessAction(const PhantomCore::Action &action);
-    void ProcessInput(const PhantomCore::InputState &input);
+    // keysCaptured: a text field took this Update's keys (the Scene's keyboard router).
+    void ProcessInput(const PhantomCore::InputState &input, bool keysCaptured);
     [[nodiscard]] std::optional<SongFilter> TakeApplied();
 
   private:
@@ -36,10 +37,11 @@ class SongFilterPanel final
     void RefreshValues();
     void RefreshRows();
     void SynchronizeText();
-    void UpdateInputs();
     void TryApply();
     void Reset();
     [[nodiscard]] bool RowAvailable(std::size_t row) const noexcept;
+    // The field whose text field sent action; empty for another source.
+    [[nodiscard]] std::optional<std::size_t> FieldOf(const PhantomCore::Action &action) const;
     // Borrowed at Initialize from MusicSelectView, which keeps the Canvas (owner of these nodes) and the texts
     // until it calls Shutdown.
     PhantomCore::Visual2DCanvas *canvas_{};
@@ -50,7 +52,6 @@ class SongFilterPanel final
     std::array<PhantomCore::Visual2DNode *, SongFilterRowCount> switches_{}, labels_{};
     std::array<PhantomCore::Visual2DNode *, SongFilterRangeCount> dashes_{};
     std::array<PhantomCore::Visual2DNode *, FieldCount> fields_{};
-    std::array<std::unique_ptr<PhantomCore::ITextInput>, FieldCount> inputs_;
     std::vector<std::optional<std::string>> modes_; // Dropdown order; the first, empty one is every mode.
     SongFilterDraft draft_;
     SongFilterError error_{};

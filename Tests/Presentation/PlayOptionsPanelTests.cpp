@@ -2,7 +2,7 @@
 #include "Presentation/PlayOptionsPanel.h"
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
 #include "Presentation/UiDropdown.h"
-#include "Presentation/NativeInputFonts.h"
+#include "Presentation/UiModal.h"
 #include "Presentation/UiFonts.h"
 #include "TestAssets.h"
 #include "Taiko/TaikoModeOptions.h"
@@ -33,41 +33,22 @@ namespace
     {
         Action action; action.change = change; action.source = Find(canvas.Root(), name).Id(); return action;
     }
-    class Edit final : public ITextInput
+    // The text field of a Play options number box, in field order (speed, accelerate, JudgeLevel, seed, probability).
+    TextFieldComponent &Field(Visual2DCanvas &canvas, std::size_t index)
     {
-      public:
-        std::wstring text, family; TextInputBounds bounds{}; std::uint32_t size{};
-        bool visible{}, focused{}, dirty{}, cancel{}, submit{};
-        void UserText(std::wstring value) { text = std::move(value); dirty = true; }
-        void SetText(std::wstring_view value) override { text = value; dirty = false; }
-        void SetPlaceholder(std::wstring_view) override {}
-        void SetBounds(TextInputBounds value) override { bounds = value; }
-        void SetFont(std::wstring_view value, std::uint32_t pixels) override { family = value; size = pixels; }
-        void SetColors(std::uint32_t, std::uint32_t) override {}
-        void SetVisible(bool value) noexcept override { visible = value; if (!value) focused = false; }
-        void Focus(bool) noexcept override { focused = visible; }
-        void Blur() noexcept override { focused = false; }
-        bool HasFocus() const noexcept override { return focused; }
-        std::optional<std::wstring> TakeText() override
-        {
-            if (!std::exchange(dirty, false)) return std::nullopt;
-            return text;
-        }
-        bool TakeSubmit() noexcept override { return std::exchange(submit, false); }
-        bool TakeCancel() noexcept override { return std::exchange(cancel, false); }
-    };
-    class Window final : public IWindowControl
+        static constexpr std::array names{"PlayOptions.scrollSpeed.Field", "PlayOptions.accelerate.Field",
+                                          "PlayOptions.judgeLevel.Field", "PlayOptions.seed.Field",
+                                          "PlayOptions.probability.Field"};
+        return ui_modal::FieldInput(Find(canvas.Root(), names[index]));
+    }
+    // Shown: the node and every ancestor are visible.
+    bool Shown(const Visual2DNode &node)
     {
-      public:
-        std::vector<Edit *> edits;
-        WindowResolution ClientSize() const noexcept override { return {1280, 720}; }
-        std::vector<WindowResolution> DisplayResolutions() const override { return {}; }
-        bool SetClientSize(WindowResolution, std::string &) override { return false; }
-        std::unique_ptr<ITextInput> CreateTextInput() override
-        {
-            auto edit = std::make_unique<Edit>(); edits.push_back(edit.get()); return edit;
-        }
-    };
+        for (const Visual2DNode *at = &node; at; at = at->Parent())
+            if (!at->IsVisible()) return false;
+        return true;
+    }
+    bool FieldShown(Visual2DCanvas &canvas, std::size_t index) { return Shown(Field(canvas, index).Owner()); }
     // A switch row is on when its knob sits at the right end of the track.
     bool SwitchOn(Visual2DCanvas &canvas, std::string_view row)
     {
@@ -78,16 +59,14 @@ namespace
         auto canvasOwner = std::make_unique<Visual2DCanvas>(Size{1280, 720}, CanvasScaleMode::Fixed);
         auto &canvas = *canvasOwner;
         TextCatalog texts("Client/Texts/Languages"); texts.SetLanguage(Language::Japanese);
-        Window window;
         const BuiltInAssets assets = InstallTestAssets();
         const UiFonts fonts{assets};
         SkinSetSelection skin{assets};
-        std::optional<PlayOptionsPanel> panelOwner(std::in_place, canvas, texts, skin, fonts, &window);
+        std::optional<PlayOptionsPanel> panelOwner(std::in_place, canvas, texts, skin, fonts);
         auto &panel = *panelOwner; panel.SetViewport(720);
         panel.Open({}, TaikoOptionDefinitions());
-        Check(window.edits.size() == 5 && window.edits[0]->visible && window.edits[1]->visible,
-              "Only active fields appear after opening.");
-        Check(!window.edits[2]->visible && !window.edits[3]->visible, "Only active fields appear after opening.");
+        Check(FieldShown(canvas, 0) && FieldShown(canvas, 1), "Only active fields appear after opening.");
+        Check(!FieldShown(canvas, 2) && !FieldShown(canvas, 3), "Only active fields appear after opening.");
         const auto panelBounds = Find(canvas.Root(), "PlayOptions.Panel").BoundsInCanvas();
         Check(std::abs(panelBounds.width - 960) < .5F && panelBounds.x > -640 && panelBounds.x + panelBounds.width < 640,
               "The flat modal is 960 wide and centred.");
@@ -110,34 +89,34 @@ namespace
         click("PlayOptions.MaxStrokes.3");
         Check(strokeTab("PlayOptions.MaxStrokes.3") && !strokeTab("PlayOptions.MaxStrokes.2"),
               "A max strokes tab selects itself.");
-        Check(window.edits[2]->visible && window.edits[3]->visible && window.edits[4]->visible,
-              "Judge and Random reveal their own editors.");
+        Check(FieldShown(canvas, 2) && FieldShown(canvas, 3) && FieldShown(canvas, 4),
+              "Judge and Random reveal their own fields.");
         Check(Find(canvas.Root(), "PlayOptions.Panel").BoundsInCanvas().height <= 720, "All expanded content fits 1280x720.");
-        // Every input (scroll speed, accelerate, JudgeLevel, seed, probability) holds a number and draws the
-        // game's number face at the field's own size. The field text keeps the same face when no input covers it.
-        for (const auto *edit : window.edits)
+        // Every field (scroll speed, accelerate, JudgeLevel, seed, probability) holds a number and draws the
+        // game's number face at the field's own size.
+        for (std::size_t i = 0; i < 5; ++i)
         {
-            Check(edit->family == native_input_fonts::NumberFamily, "Play option inputs use the registered Barlow face.");
-            Check(edit->size == 15U, "A play option input uses its field's number size (15).");
+            Check(Field(canvas, i).Style().font == fonts.NumberMedium(), "Play option fields use the Barlow number face.");
+            Check(Field(canvas, i).Style().fontSize == 15.0F, "A play option field uses the number size (15).");
         }
         {
             auto bareOwner = std::make_unique<Visual2DCanvas>(Size{1280, 720}, CanvasScaleMode::Fixed);
-            PlayOptionsPanel bare{*bareOwner, texts, skin, fonts, nullptr}; bare.SetViewport(720);
+            PlayOptionsPanel bare{*bareOwner, texts, skin, fonts}; bare.SetViewport(720);
             PlayOptions shown;
             shown.random.enabled = true;
             shown.judgeLevel = JudgeLevel(75);
             bare.Open(shown, TaikoOptionDefinitions());
             const auto font = [&](std::string_view field) {
-                return Find(bareOwner->Root(), field).GetComponent<TextVisualComponent>()->Font();
+                return ui_modal::FieldInput(Find(bareOwner->Root(), field)).Style().font;
             };
             for (const auto *field : {"PlayOptions.scrollSpeed.Field", "PlayOptions.accelerate.Field",
                                       "PlayOptions.judgeLevel.Field", "PlayOptions.seed.Field", "PlayOptions.probability.Field"})
                 Check(font(field) == fonts.NumberMedium(), "A number field keeps the number face with its value.");
         }
-        for (std::size_t i = 0; i < window.edits.size(); ++i)
-            window.edits[i]->UserText(std::array{L"240", L"1.5", L"60.00", L"18446744073709551615", L"35"}[i]);
+        for (std::size_t i = 0; i < 5; ++i)
+            Field(canvas, i).SetText(std::array{L"240", L"1.5", L"60.00", L"18446744073709551615", L"35"}[i]);
         Check(!panel.TakeApplied(), "Editing never publishes before the panel closes.");
-        panel.ProcessInput({});
+        panel.ProcessInput({}, false);
         Check(panel.ProcessAction(ActionFor(canvas, "PlayOptions.Apply")) && !panel.IsVisible(), "Done applies immediately.");
         auto applied = panel.TakeApplied();
         Check(applied && applied->scrollUnit == PlayOptions::ScrollUnit::Bpm && applied->scrollSpeed == 240,
@@ -160,41 +139,42 @@ namespace
         open();
         for (const auto &value : {L"0", L"nan", L"inf", L"garbage"})
         {
-            window.edits[0]->UserText(value); panel.Close();
+            Field(canvas, 0).SetText(value); panel.Close();
             Check(panel.IsVisible() && !panel.TakeApplied(), "Invalid speed keeps the panel open without publishing.");
         }
-        window.edits[0]->UserText(L"240"); window.edits[1]->UserText(L"2.01"); panel.Close();
+        Field(canvas, 0).SetText(L"240"); Field(canvas, 1).SetText(L"2.01"); panel.Close();
         Check(panel.IsVisible(), "Accelerate keeps the original 0.5..2 range.");
-        window.edits[1]->UserText(L"0.5"); window.edits[2]->UserText(L"60.001"); panel.Close();
+        Field(canvas, 1).SetText(L"0.5"); Field(canvas, 2).SetText(L"60.001"); panel.Close();
         Check(panel.IsVisible(), "JudgeLevel still requires exact hundredths.");
-        window.edits[2]->UserText(L"60.00"); window.edits[3]->UserText(L"-1");
+        Field(canvas, 2).SetText(L"60.00"); Field(canvas, 3).SetText(L"-1");
         click("PlayOptions.random"); panel.Close();
-        Check(panel.IsVisible() && !panel.TakeApplied() && window.edits[3]->visible,
+        Check(panel.IsVisible() && !panel.TakeApplied() && FieldShown(canvas, 3),
               "Invalid hidden Random input is repairable without silently enabling Random.");
         Check(!SwitchOn(canvas, "PlayOptions.random"),
               "Invalid hidden Random input is repairable without silently enabling Random.");
-        window.edits[3]->UserText(L"18446744073709551616"); panel.Close();
+        Field(canvas, 3).SetText(L"18446744073709551616"); panel.Close();
         Check(panel.IsVisible(), "Seed overflow is rejected.");
-        window.edits[3]->UserText(L"0"); window.edits[4]->UserText(L"101"); panel.Close();
+        Field(canvas, 3).SetText(L"0"); Field(canvas, 4).SetText(L"101"); panel.Close();
         Check(panel.IsVisible(), "Probability range remains 0..100 percent.");
         Check(Find(canvas.Root(), "PlayOptions.StatusText").GetComponent<TextVisualComponent>()->Text().find(L"確認") !=
                   std::wstring::npos,
               "Error guidance uses the chosen explanation language.");
         Check(panel.ProcessAction(ActionFor(canvas, "PlayOptions.Reset")) && panel.IsVisible() && !panel.TakeApplied(),
               "Reset restores the draft; it is applied on close.");
-        window.edits[0]->cancel = true; panel.ProcessInput({});
+        // Escape in a field (outside a composition) closes and applies like Done.
+        Check(panel.ProcessAction(Action{Field(canvas, 0).Owner().Id(), Action::TextCanceled{}, 0}), "A field's Escape reaches the panel.");
         const auto defaults = panel.TakeApplied();
         Check(defaults && defaults->scrollUnit == PlayOptions::ScrollUnit::Multiplier && defaults->scrollSpeed == 1,
-              "Native Esc applies every existing default, including hidden fields and chart JudgeLevel.");
+              "Esc applies every existing default, including hidden fields and chart JudgeLevel.");
         Check(defaults->accelerate == 1 && !defaults->random.enabled && !defaults->mirror,
-              "Native Esc applies every existing default, including hidden fields and chart JudgeLevel.");
+              "Esc applies every existing default, including hidden fields and chart JudgeLevel.");
         Check(!defaults->metronome && !defaults->ignoreScrollEffects && defaults->random.seed == 0,
-              "Native Esc applies every existing default, including hidden fields and chart JudgeLevel.");
+              "Esc applies every existing default, including hidden fields and chart JudgeLevel.");
         Check(defaults->random.attemptProbability == 1 && !defaults->preserveMusicPitch &&
               defaults->preserveHitSoundPitch,
-              "Native Esc applies every existing default, including hidden fields and chart JudgeLevel.");
+              "Esc applies every existing default, including hidden fields and chart JudgeLevel.");
         Check(!defaults->judgeLevel && TaikoMaxStrokes(*defaults) == 2,
-              "Native Esc applies every existing default, including hidden fields and chart JudgeLevel.");
+              "Esc applies every existing default, including hidden fields and chart JudgeLevel.");
         open();
         Check(!panel.ProcessAction(ActionFor(canvas, "PlayOptions.hitPitch")), "Hidden pitch controls reject stale actions.");
         click("PlayOptions.accelerate.More");
@@ -233,31 +213,25 @@ namespace
             Check(Find(canvas_->Root(), "PlayOptions.Overlay").IsVisible(), "Footer opens the new in-game panel.");
             Check(!view_->Update({}, .2), "Opening does not launch a chart.");
             Check(!Find(canvas_->Root(), "PlayOptions.Badge").IsVisible(), "Plain play options show no badge.");
-            const auto speed = Editor("PlayOptions.scrollSpeed.Field");
-            if (!speed) throw std::runtime_error("Real native numeric editor is not visible.");
-            firstEdit_ = speed;
-            SetWindowTextW(speed, L"2.75");
-            SetFocus(speed);
-            SendMessageW(speed, EM_SETSEL, 1, 1);
-            Click("PlayOptions.scrollSpeed.Field");
-            DWORD begin{}, end{};
-            SendMessageW(speed, EM_GETSEL, reinterpret_cast<WPARAM>(&begin), reinterpret_cast<LPARAM>(&end));
-            Check(begin == 1 && end == 1, "Canvas field routing preserves the native caret and selection.");
+            auto &speed = Field(*canvas_, 0);
+            speed.SetText(L"2.75");
+            Press("PlayOptions.scrollSpeed.Field");
+            Check(speed.HasKeyboardFocus() && speed.Text() == L"2.75", "A press on a field focuses it through the view.");
             InputState controls; InputStateTestAccess::Key(controls, VK_LCONTROL, true); InputStateTestAccess::Key(controls, 'O', true);
             Check(!view_->Update(controls, 0) &&
                       !Find(canvas_->Root(), "Options.Panel").IsVisible(), "Play panel isolates Ctrl+O from global options.");
             Click("Go");
             Check(Find(canvas_->Root(), "PlayOptions.Overlay").IsVisible() && selection_.CurrentPlayOptions().scrollSpeed == 1,
                   "Backdrop blocks underlying launch and edits remain unpublished.");
-            SendMessageW(speed, WM_KEYDOWN, VK_ESCAPE, 0);
             InputState escape; InputStateTestAccess::Key(escape, VK_ESCAPE, true);
+            InputStateTestAccess::Text(escape, {TextInputEvent::EditKey{VK_ESCAPE, false, false, false}});
             Check(!view_->Update(escape, 0) && selection_.CurrentPlayOptions().scrollSpeed == 2.75 &&
                       !Find(canvas_->Root(), "PlayOptions.Overlay").IsVisible(),
-                  "Actual native Esc closes/applies once without also going Back.");
+                  "Esc in a field closes/applies once without also going Back.");
             Check(selection_.SearchText() == L"Alpha" && selection_.FocusedPosition() == 0 && selection_.PatternIndex() == 0,
                   "Closing preserves search and selected song/chart.");
             Click("PlayOptions"); static_cast<void>(view_->Update({}, .2));
-            Check(GetWindowTextLengthW(Editor("PlayOptions.scrollSpeed.Field")) == 4, "Reopening shows the applied value.");
+            Check(Field(*canvas_, 0).Text().size() == 4, "Reopening shows the applied value.");
             Check(Find(canvas_->Root(), "PlayOptions.Badge").IsVisible() &&
                       Find(Find(canvas_->Root(), "PlayOptions.Badge"), "Count").GetComponent<TextVisualComponent>()->Text() == L"1",
                   "A changed scroll speed shows a badge of one.");
@@ -270,7 +244,7 @@ namespace
             InputState f1; InputStateTestAccess::Key(f1, VK_F1, true);
             Check(!view_->Update(f1, 0) && Find(canvas_->Root(), "PlayOptions.Overlay").IsVisible(),
                   "F1 opens Play options directly.");
-            Check(GetWindowTextLengthW(Editor("PlayOptions.scrollSpeed.Field")) == 1 && selection_.CurrentPlayOptions().mirror,
+            Check(Field(*canvas_, 0).Text().size() == 1 && selection_.CurrentPlayOptions().mirror,
                   "F1 opens the current options without applying anything.");
             InputState f2; InputStateTestAccess::Key(f2, VK_F2, true);
             Check(!view_->Update(f2, 0) && Find(canvas_->Root(), "PlayOptions.Overlay").IsVisible() &&
@@ -297,7 +271,7 @@ namespace
         void Shutdown() noexcept override
         {
             if (view_) view_->Shutdown();
-            view_.reset(); report_.cleaned = !IsWindow(firstEdit_) && visuals_.CanvasCount() == 0;
+            view_.reset(); report_.cleaned = visuals_.CanvasCount() == 0;
             visuals_.Shutdown();
         }
       private:
@@ -310,21 +284,17 @@ namespace
             p.leftButtonDown = p.leftButtonPressed = false; p.leftButtonReleased = true; router.Process(*canvas_, p);
             Check(!view_->Update({}, 0), "Panel clicks never launch or leave selection.");
         }
-        HWND Editor(std::string_view name)
+        // A press and a release through the view, so its keyboard router sees them.
+        void Press(std::string_view name)
         {
-            const auto bounds = Find(canvas_->Root(), name).BoundsInCanvas();
-            HWND child = nullptr;
-            while ((child = FindWindowExW(parent_, child, L"EDIT", nullptr)) != nullptr)
-            {
-                if (!(GetWindowLongPtrW(child, GWL_STYLE) & WS_VISIBLE)) continue;
-                RECT rect{}; GetWindowRect(child, &rect);
-                POINT center{(rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2}; ScreenToClient(parent_, &center);
-                const auto point = MapScreenPointer({static_cast<float>(center.x), static_cast<float>(center.y)}, {1280,720}, *canvas_);
-                if (point && bounds.Contains(*point)) return child;
-            }
-            return nullptr;
+            const auto b = Find(canvas_->Root(), name).BoundsInCanvas();
+            const auto pixel = canvas_->MapToScreen({b.x + b.width / 2, b.y + b.height / 2});
+            InputState press; InputStateTestAccess::Pixel(press, pixel); InputStateTestAccess::Button(press, true);
+            Check(!view_->Update(press, 0), "Panel presses never launch or leave selection.");
+            InputState release; InputStateTestAccess::Pixel(release, pixel); InputStateTestAccess::Button(release, false);
+            Check(!view_->Update(release, 0), "Panel presses never launch or leave selection.");
         }
-        Report &report_; HWND parent_{}, firstEdit_{}; Visual2DCanvas *canvas_{};
+        Report &report_; HWND parent_{}; Visual2DCanvas *canvas_{};
         ScreenVisual2DManager visuals_; SongSelectionState selection_; TextCatalog texts_{"Client/Texts/Languages"};
         // The fixture's own assets, fonts and skin selection, lent to the options and the view; declared before them.
         const BuiltInAssets assets_ = InstallTestAssets();

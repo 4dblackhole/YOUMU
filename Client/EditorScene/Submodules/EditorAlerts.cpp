@@ -21,6 +21,7 @@ void EditorView::ShowAlert(AlertContent content, AlertPurpose purpose)
     // A drag or typing in progress ends; the editor behind the alert takes no input.
     if (auto rejected = fields_.BlurAll(ActionContext()))
         state_.SetStatus(*rejected);
+    keyboard_.Blur();
     sliderInput_.Reset(*canvas.Get());
     alertPurpose_ = purpose;
     alert_->Show(std::move(content));

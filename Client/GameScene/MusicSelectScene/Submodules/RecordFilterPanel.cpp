@@ -57,7 +57,7 @@ namespace
 } // namespace
 
 void RecordFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
-                                   IWindowControl *window, ScreenVisual2DManager *visuals)
+                                   ScreenVisual2DManager *visuals)
 {
     canvas_ = &canvas;
     texts_ = &texts;
@@ -87,13 +87,7 @@ void RecordFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &te
     for (std::size_t i = 0; i < fields_.size(); ++i)
     {
         fields_[i] = &CreateField(fonts_, body, "RecordFilter.Field." + std::to_string(i), true);
-        if (!window)
-            continue;
-        inputs_[i] = window->CreateTextInput();
-        if (!inputs_[i])
-            throw std::runtime_error("Cannot create record filter input.");
-        inputs_[i]->SetColors(0x16294A, 0xFFFFFF);
-        inputs_[i]->SetPlaceholder(Placeholders[i]);
+        FieldInput(*fields_[i]).SetPlaceholder(std::wstring(Placeholders[i]));
     }
     RefreshTexts();
     Layout();
@@ -162,14 +156,9 @@ void RecordFilterPanel::Open(const RecordFilter &filter, std::vector<ModeOptionD
     Layout();
 }
 
+// Hiding the modal hides its fields; the Scene's keyboard router then drops a field's focus.
 void RecordFilterPanel::Close() noexcept
 {
-    for (auto &input : inputs_)
-        if (input)
-        {
-            input->Blur();
-            input->SetVisible(false);
-        }
     if (modal_)
         modal_->SetVisible(false);
 }
@@ -177,8 +166,6 @@ void RecordFilterPanel::Close() noexcept
 void RecordFilterPanel::Shutdown() noexcept
 {
     Close();
-    for (auto &input : inputs_)
-        input.reset();
     // The Canvas that owns the mode option nodes is going away with the others; only the pointers are dropped.
     modeOptionRows_.clear();
     modeOptions_.clear();
@@ -236,7 +223,6 @@ void RecordFilterPanel::Layout()
                                  RowHeight},
                h);
     RefreshRows();
-    UpdateInputs();
 }
 
 void RecordFilterPanel::LayoutModeOptions(const float h)
@@ -258,17 +244,6 @@ void RecordFilterPanel::LayoutModeOptions(const float h)
             right -= width + TabGap;
         }
         Place(*row.rule, {tabsLeft, top + TabHeight - 1, ColumnWidth - tabsLeft, 1}, h);
-    }
-}
-
-void RecordFilterPanel::UpdateInputs()
-{
-    for (std::size_t i = 0; i < inputs_.size(); ++i)
-    {
-        if (!inputs_[i])
-            continue;
-        PlaceTextInput(fonts_, *inputs_[i], *fields_[i], *canvas_, height_, modal_->Scale(), true);
-        inputs_[i]->SetVisible(IsVisible());
     }
 }
 
@@ -316,12 +291,8 @@ void RecordFilterPanel::RefreshTexts()
 
 void RecordFilterPanel::RefreshValues()
 {
-    for (std::size_t i = 0; i < inputs_.size(); ++i)
-    {
-        SetFieldText(fonts_, *fields_[i], inputs_[i] ? std::wstring_view{} : std::wstring_view{draft_.values[i]}, true);
-        if (inputs_[i])
-            inputs_[i]->SetText(draft_.values[i]);
-    }
+    for (std::size_t i = 0; i < fields_.size(); ++i)
+        SetFieldText(*fields_[i], draft_.values[i]);
     RefreshRows();
 }
 
@@ -340,20 +311,18 @@ void RecordFilterPanel::RefreshRows()
             SetTabSelected(*tabs[item], tab == item);
     }
     for (std::size_t i = 0; i < fields_.size(); ++i)
-        StyleField(*fields_[i], inputs_[i] && inputs_[i]->HasFocus(), true);
+        StyleField(*fields_[i], FieldInput(*fields_[i]).HasKeyboardFocus(), true);
 }
 
 void RecordFilterPanel::SynchronizeText()
 {
     bool changed = false;
-    for (std::size_t i = 0; i < inputs_.size(); ++i)
+    for (std::size_t i = 0; i < fields_.size(); ++i)
     {
-        if (!inputs_[i])
+        const std::wstring_view text = FieldInput(*fields_[i]).Text();
+        if (text == draft_.values[i])
             continue;
-        std::optional<std::wstring> text = inputs_[i]->TakeText();
-        if (!text)
-            continue;
-        draft_.SetValue(i, std::move(*text));
+        draft_.SetValue(i, std::wstring(text));
         changed = true;
     }
     if (changed)
@@ -362,9 +331,6 @@ void RecordFilterPanel::SynchronizeText()
 
 void RecordFilterPanel::TryApply()
 {
-    for (auto &input : inputs_)
-        if (input)
-            input->Blur();
     SynchronizeText();
     auto parsed = ParseRecordFilter(draft_, modeOptions_);
     if (auto *problem = std::get_if<std::string>(&parsed))
@@ -379,9 +345,6 @@ void RecordFilterPanel::TryApply()
 
 void RecordFilterPanel::Reset()
 {
-    for (auto &input : inputs_)
-        if (input)
-            input->Blur();
     draft_ = {};
     error_.reset();
     RefreshValues();
@@ -390,7 +353,18 @@ void RecordFilterPanel::Reset()
 
 bool RecordFilterPanel::ProcessAction(const Action &action)
 {
-    if (!IsVisible() || action.Type() != ActionType::Clicked)
+    if (!IsVisible())
+        return false;
+    // Enter in a field applies, Escape (outside a composition) closes, as the buttons do.
+    if (IsFieldAction(action))
+    {
+        if (action.Type() == ActionType::TextSubmitted)
+            TryApply();
+        else if (action.Type() == ActionType::TextCanceled)
+            Close();
+        return true;
+    }
+    if (action.Type() != ActionType::Clicked)
         return false;
     if (modal_->IsPrimary(action.source))
     {
@@ -437,25 +411,23 @@ bool RecordFilterPanel::ProcessAction(const Action &action)
     return false;
 }
 
-void RecordFilterPanel::ProcessInput(const InputState &input)
+void RecordFilterPanel::ProcessInput(const InputState &input, const bool keysCaptured)
 {
     if (!IsVisible())
         return;
-    UpdateInputs();
     SynchronizeText();
-    bool focus = false, submit = false, cancel = false;
-    for (auto &field : inputs_)
-        if (field)
-        {
-            focus = field->HasFocus() || focus;
-            submit = field->TakeSubmit() || submit;
-            cancel = field->TakeCancel() || cancel;
-        }
     RefreshRows();
-    if (cancel || (!focus && input.WasKeyPressed(VK_ESCAPE)))
+    if (keysCaptured)
+        return;
+    if (input.WasKeyPressed(VK_ESCAPE))
         Close();
-    else if (submit || (!focus && input.WasKeyPressed(VK_RETURN)))
+    else if (input.WasKeyPressed(VK_RETURN))
         TryApply();
+}
+
+bool RecordFilterPanel::IsFieldAction(const Action &action) const
+{
+    return std::ranges::any_of(fields_, [&action](const Visual2DNode *field) { return IsFieldInput(*field, action); });
 }
 
 std::optional<RecordFilter> RecordFilterPanel::TakeApplied()
