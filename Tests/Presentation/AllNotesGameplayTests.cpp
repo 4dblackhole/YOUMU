@@ -183,7 +183,7 @@ namespace
                     result_ = session_->TakeResult(PlayEndReason::Completed, time);
                     presenter_.Shutdown();
                     audio_.Shutdown();
-                    resultView_ = CreateResultView(*result_, visuals_, texts_, skin_, fonts_, resultContext_);
+                    resultView_ = CreateResultView(*result_, visuals_, texts_, skin_, theme_, resultContext_);
                     resultView_->Initialize(*services_);
                     resultView_->SetVisible(true);
                     resultStartedSeconds_ = context.totalSeconds;
@@ -258,6 +258,7 @@ namespace
         // before what borrows them.
         const BuiltInAssets assets_ = InstallTestAssets();
         const UiFonts fonts_{assets_};
+        const UiTheme theme_{fonts_};
         TextCatalog texts_{assets_};
         SkinSetSelection skin_{assets_};
         std::unique_ptr<PlaySession> session_;

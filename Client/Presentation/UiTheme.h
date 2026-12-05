@@ -48,6 +48,10 @@ class UiTheme final
     [[nodiscard]] const PhantomCore::TabStyle &CompactTabs() const noexcept { return compactTabs_; }
     // The options drawer's 0..100% sliders: a cobalt fill and navy knob, the percentage after the track.
     [[nodiscard]] const PhantomCore::SliderStyle &PercentSlider() const noexcept { return percentSlider_; }
+    // Hints: a navy plate with white text and key chips in the Barlow number face.
+    [[nodiscard]] const PhantomCore::TooltipStyle &Tooltip() const noexcept { return tooltip_; }
+    // The right-click menu: a navy plate of white rows, the pointed row in cobalt.
+    [[nodiscard]] const PhantomCore::PopupMenuStyle &ContextMenu() const noexcept { return contextMenu_; }
 
   private:
     struct FieldPair
@@ -73,4 +77,6 @@ class UiTheme final
     const PhantomCore::TabStyle formTabs_;
     const PhantomCore::TabStyle compactTabs_;
     const PhantomCore::SliderStyle percentSlider_;
+    const PhantomCore::TooltipStyle tooltip_;
+    const PhantomCore::PopupMenuStyle contextMenu_;
 };

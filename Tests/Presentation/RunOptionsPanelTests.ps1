@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
 $testObjects = "build/obj/OptionsPanelTests/$Configuration"
 New-Item -ItemType Directory -Path $testObjects -Force | Out-Null
-$objects = @('Pch', 'OptionSettings', 'OptionsPanel', 'UiKit', 'UiTheme', 'OptionsRail', 'OptionsCategory', 'OptionsPercentSlider', 'OptionsGeneral', 'OptionsDisplayPosition', 'OptionsAudio', 'OptionsInput', 'UiTooltip', 'UiAlert', 'OptionsDisplay', 'ModePresentation', 'OptionTexts', 'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent') |
+$objects = @('Pch', 'OptionSettings', 'OptionsPanel', 'UiKit', 'UiTheme', 'OptionsRail', 'OptionsCategory', 'OptionsPercentSlider', 'OptionsGeneral', 'OptionsDisplayPosition', 'OptionsAudio', 'OptionsInput', 'UiAlert', 'OptionsDisplay', 'ModePresentation', 'OptionTexts', 'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent') |
     ForEach-Object { "build/obj/YOUMU.Client/x64/$Configuration/$_.obj" }
 & cl /nologo /analyze /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Assets/Public /IYOUMU.Modes /IYOUMU.Rhythm /IYOUMU.Chart `
     /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/OptionsPanelTests.cpp @objects `

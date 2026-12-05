@@ -2,7 +2,6 @@
 #include "App/SkinSetSelection.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
-#include "Presentation/UiTextWrap.h"
 
 #include <algorithm>
 #include <cmath>
@@ -237,10 +236,10 @@ void UiAlert::Show(AlertContent content)
 
     StyleText(*title_, content_.title, fonts_.Text(content_.title), TitleSize, 900, ui_colors::theme::Ink,
               TextAlignment::Leading);
-    const auto message = ui_text::WrapText(content_.message, MessageSize, BodyWidth);
+    const auto message = WrapText(content_.message, MessageSize, BodyWidth);
     StyleText(*message_, message, fonts_.Text(message), MessageSize, 500, ui_colors::theme::InkSoft,
               TextAlignment::Leading);
-    StyleText(*detail_, ui_text::WrapText(content_.detail, DetailSize, DetailTextWidth),
+    StyleText(*detail_, WrapText(content_.detail, DetailSize, DetailTextWidth),
               TextFont{TextFontSource::System, L"Consolas"}, DetailSize, 500, ui_colors::theme::Ink,
               TextAlignment::Leading);
     message_->SetVisible(!content_.message.empty());
@@ -302,7 +301,7 @@ std::vector<float> UiAlert::Measurements() const
     sizes.push_back(TextHeight(*message_, LineCount(message) * MessageLine));
     sizes.push_back(TextHeight(*detail_, LineCount(detail) * DetailLine));
     for (std::size_t i = 0; i < content_.buttons.size(); ++i)
-        sizes.push_back(TextWidth(*buttons_[i].label, ui_text::EstimateWidth(content_.buttons[i].label, ButtonTextSize)));
+        sizes.push_back(TextWidth(*buttons_[i].label, EstimateTextWidth(content_.buttons[i].label, ButtonTextSize)));
     return sizes;
 }
 
