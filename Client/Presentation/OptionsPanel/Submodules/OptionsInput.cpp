@@ -167,9 +167,9 @@ void OptionsInput::CreateKeyModal(KeyOverlay &overlay, const std::string &prefix
     overlay.panel->SetZIndex(200);
     SetPanelColor(*overlay.panel, ModalColor);
     overlay.title = &CreateCaption(context_.Fonts(), *overlay.panel, {ModalPadding, 28, 300, 32}, 26, 900, HeadingColor, prefix + ".Title");
-    overlay.close = &CreateButton(*overlay.panel, TopLeft({ModalWidth - ModalPadding - 32, 28, 32, 32}, ModalHeight), L"",
-                                  prefix + ".CloseKeys");
-    SetColors(*overlay.close, Transparent, ui_colors::Rgb(0x1F4C99, .08F), ui_colors::Rgb(0x1F4C99, .16F), Transparent);
+    overlay.close = &ui_kit::Button(context_.Theme().GhostButton(), *overlay.panel,
+                                    TopLeft({ModalWidth - ModalPadding - 32, 28, 32, 32}, ModalHeight), L"",
+                                    prefix + ".CloseKeys");
     context_.CreateIcon(*overlay.close, {6, 6, 20, 20}, "Icons.x", ui_colors::theme::BrandText, "Icon");
 }
 
@@ -234,14 +234,12 @@ void OptionsInput::CreateKeySlots(KeyOverlay &overlay, const ModeInputLayout &la
             if (slot > 0)
             {
                 // The clear button shows only while its slot is pointed at.
-                row.clear = &CreateButton(*overlay.panel,
-                                          TopLeft({bounds.x + bounds.width - ClearSize - 2,
-                                                   bounds.y + (bounds.height - ClearSize) * 0.5F, ClearSize, ClearSize},
-                                                  ModalHeight),
-                                          L"", name + ".Clear");
+                row.clear = &ui_kit::Button(context_.Theme().GhostButton(), *overlay.panel,
+                                            TopLeft({bounds.x + bounds.width - ClearSize - 2,
+                                                     bounds.y + (bounds.height - ClearSize) * 0.5F, ClearSize, ClearSize},
+                                                    ModalHeight),
+                                            L"", name + ".Clear");
                 row.clear->SetZIndex(2);
-                SetColors(*row.clear, Transparent, ui_colors::Rgb(0x1F4C99, .08F), ui_colors::Rgb(0x1F4C99, .16F),
-                          Transparent);
                 context_.CreateIcon(*row.clear, {4, 4, 14, 14}, "Icons.x", ui_colors::theme::Caption, "Icon");
                 row.clear->SetVisible(false);
             }

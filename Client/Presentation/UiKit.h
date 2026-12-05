@@ -30,6 +30,29 @@ namespace ui_kit
                                                       std::vector<std::wstring> items, std::string name);
     // The drop-down of a node made by Dropdown.
     [[nodiscard]] PhantomCore::DropdownComponent &DropdownOf(PhantomCore::Visual2DNode &node);
+    // A button with one of the theme's looks (UiTheme::PrimaryButton and the others).
+    [[nodiscard]] PhantomCore::Visual2DNode &Button(const PhantomCore::ButtonStyle &look, PhantomCore::Visual2DNode &parent,
+                                                    PhantomCore::Rect bounds, std::wstring text, std::string name);
+    // A button with a look and an icon before its text (or alone without text: then it stands padding from the
+    // left, so a square button of padding * 2 + iconSize centres it).
+    [[nodiscard]] PhantomCore::Visual2DNode &IconButton(const PhantomCore::ButtonStyle &look,
+                                                        PhantomCore::Visual2DNode &parent, PhantomCore::Rect bounds,
+                                                        PhantomCore::ImageHandle icon, std::wstring text,
+                                                        std::string name);
+    [[nodiscard]] PhantomCore::Visual2DNode &Switch(const UiTheme &theme, PhantomCore::Visual2DNode &parent,
+                                                    PhantomCore::Rect bounds, std::string name);
+    // Shows a switch's state; a disabled one takes no click.
+    void ShowSwitch(PhantomCore::Visual2DNode &node, bool on, bool enabled);
+    [[nodiscard]] PhantomCore::SwitchComponent &SwitchOf(PhantomCore::Visual2DNode &node);
+    // A tab group with a tab look and the screen's gap between tabs; the screen gives the tabs (TabsOf().SetTabs).
+    [[nodiscard]] PhantomCore::Visual2DNode &Tabs(const PhantomCore::TabStyle &look, PhantomCore::Visual2DNode &parent,
+                                                  float gap, std::string name);
+    [[nodiscard]] PhantomCore::TabGroupComponent &TabsOf(PhantomCore::Visual2DNode &node);
+    // A slider with a look; valueWidth is the room for the value after the track (0 for none).
+    [[nodiscard]] PhantomCore::Visual2DNode &Slider(const PhantomCore::SliderStyle &look, PhantomCore::Visual2DNode &parent,
+                                                    PhantomCore::Rect bounds, PhantomCore::SliderRange range, float value,
+                                                    float valueWidth, std::string name);
+    [[nodiscard]] PhantomCore::SliderComponent &SliderOf(PhantomCore::Visual2DNode &node);
     // The scroll view component of a node made by ScrollView.
     [[nodiscard]] PhantomCore::ScrollViewComponent &View(PhantomCore::Visual2DNode &scrollView);
 } // namespace ui_kit

@@ -46,7 +46,7 @@ namespace
 
 PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
                                    const UiTheme &theme, ScreenVisual2DManager *visuals)
-    : theme_(theme), modal_(canvas, skin, theme.Fonts(), {"PlayOptions", Width, false, false, visuals}), canvas_(canvas),
+    : theme_(theme), modal_(canvas, skin, theme, {"PlayOptions", Width, false, false, visuals}), canvas_(canvas),
       texts_(texts), visuals_(visuals)
 {
     auto &body = modal_.Body();
@@ -60,10 +60,11 @@ PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &te
         subRules_[i]->GetComponent<SpriteVisualComponent>()->SetStyle(
             {FieldLine, FieldLine, FieldLine, FieldLine});
     }
-    units_[0] = &CreateTab(theme_.Fonts(), body, "PlayOptions.Unit.0", L"x", 13);
-    units_[1] = &CreateTab(theme_.Fonts(), body, "PlayOptions.Unit.1", L"BPM", 13);
-    rateUnits_[0] = &CreateTab(theme_.Fonts(), body, "PlayOptions.RateUnit.0", L"x", 13);
-    rateUnits_[1] = &CreateTab(theme_.Fonts(), body, "PlayOptions.RateUnit.1", L"BPM", 13);
+    const std::vector<Tab> unitTabs{{L"x", UnitTabWidths[0]}, {L"BPM", UnitTabWidths[1]}};
+    unitTabs_ = &ui_kit::Tabs(theme_.FormTabs(), body, UnitTabGap, "PlayOptions.Unit");
+    ui_kit::TabsOf(*unitTabs_).SetTabs(unitTabs);
+    rateUnitTabs_ = &ui_kit::Tabs(theme_.FormTabs(), body, UnitTabGap, "PlayOptions.RateUnit");
+    ui_kit::TabsOf(*rateUnitTabs_).SetTabs(unitTabs);
     rateRange_ = &CreateText(theme_.Fonts(), body, "PlayOptions.accelerate.Range", 12, 600, Caption);
     rateMore_ = &CreateButton(body, {}, L"", "PlayOptions.accelerate.More");
     rateMore_->GetComponent<SpriteVisualComponent>()->SetStyle(
@@ -96,7 +97,7 @@ PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &te
         flag.row = &CreateButton(body, {}, L"", std::string("PlayOptions.") + FlagKeys[i]);
         flag.row->GetComponent<SpriteVisualComponent>()->SetStyle({{1, 1, 1, 0}, {1, 1, 1, 0}, {1, 1, 1, 0}, {1, 1, 1, 0}});
         flag.label = &CreateText(theme_.Fonts(), *flag.row, "Label", 14, 600, Ink);
-        flag.toggle = &CreateSwitch(*flag.row, "Switch");
+        flag.toggle = &ui_kit::Switch(theme_, *flag.row, {}, "Switch");
         flag.rule = &CreateRule(*flag.row, "Rule");
     }
     Dismiss();
@@ -121,7 +122,7 @@ bool &PlayOptionsPanel::FlagValue(const Flag flag)
 void PlayOptionsPanel::SetFlag(const Flag flag, const bool value)
 {
     FlagValue(flag) = value;
-    SetSwitch(*flags_[flag].toggle, value, true);
+    ui_kit::ShowSwitch(*flags_[flag].toggle, value, true);
 }
 
 void PlayOptionsPanel::ShowModeOptions(std::vector<ModeOptionDefinition> modeOptions)
@@ -137,8 +138,11 @@ void PlayOptionsPanel::ShowModeOptions(std::vector<ModeOptionDefinition> modeOpt
         const auto name = "PlayOptions." + ModeOptionNodeName(definition.key); // PlayOptions.MaxStrokes
         row.label = &CreateText(theme_.Fonts(), body, name + ".Label", 13, 600, Ink);
         row.range = &CreateText(theme_.Fonts(), body, name + ".Range", 12, 600, Caption);
+        std::vector<Tab> values;
         for (int value = definition.minimum; value <= definition.maximum; ++value)
-            row.tabs.push_back(&CreateTab(theme_.Fonts(), body, name + "." + std::to_string(value), std::to_wstring(value), 13));
+            values.push_back({std::to_wstring(value), ModeTabWidth});
+        row.tabs = &ui_kit::Tabs(theme_.FormTabs(), body, ModeTabGap, name + ".Tabs");
+        ui_kit::TabsOf(*row.tabs).SetTabs(std::move(values));
         row.definition = std::move(definition);
         modeOptionRows_.push_back(std::move(row));
     }
@@ -151,8 +155,7 @@ void PlayOptionsPanel::RemoveModeOptionRows() noexcept
     {
         static_cast<void>(body.RemoveChild(row.label->Id()));
         static_cast<void>(body.RemoveChild(row.range->Id()));
-        for (const auto *tab : row.tabs)
-            static_cast<void>(body.RemoveChild(tab->Id()));
+        static_cast<void>(body.RemoveChild(row.tabs->Id()));
     }
     modeOptionRows_.clear();
 }
@@ -192,7 +195,7 @@ void PlayOptionsPanel::RefreshValues()
     ShowNumbers();
     ui_kit::DropdownOf(*gauge_).SetSelectedIndex(GaugeIndex(draft_.hpGauge));
     for (std::size_t i = 0; i < flags_.size(); ++i)
-        SetSwitch(*flags_[i].toggle, FlagValue(static_cast<Flag>(i)), true);
+        ui_kit::ShowSwitch(*flags_[i].toggle, FlagValue(static_cast<Flag>(i)), true);
 }
 
 void PlayOptionsPanel::SynchronizeText()
@@ -336,6 +339,8 @@ bool PlayOptionsPanel::ProcessAction(const Action &action)
         RefreshTexts();
         return true;
     }
+    if (ProcessChoice(action))
+        return true;
     if (action.Type() != ActionType::Clicked)
         return false;
     if (modal_.IsPrimary(action.source))
@@ -348,46 +353,59 @@ bool PlayOptionsPanel::ProcessAction(const Action &action)
         Reset();
         return true;
     }
-    for (std::size_t i = 0; i < units_.size(); ++i)
-        if (action.source == units_[i]->Id())
-        {
-            draft_.scrollUnit = i == 1 ? PlayOptions::ScrollUnit::Bpm : PlayOptions::ScrollUnit::Multiplier;
-            Layout();
-            return true;
-        }
-    // Accelerate as a multiplier or as a target BPM that each chart divides by its base BPM.
-    for (std::size_t i = 0; i < rateUnits_.size(); ++i)
-        if (action.source == rateUnits_[i]->Id())
-        {
-            draft_.accelerateUnit = i == 1 ? PlayOptions::ScrollUnit::Bpm : PlayOptions::ScrollUnit::Multiplier;
-            RefreshTexts();
-            Layout();
-            return true;
-        }
-    for (const auto &row : modeOptionRows_)
-        for (std::size_t i = 0; i < row.tabs.size(); ++i)
-            if (action.source == row.tabs[i]->Id())
-            {
-                draft_.modeOptions.Set(row.definition.key, row.definition.minimum + static_cast<int>(i));
-                Layout();
-                return true;
-            }
     for (std::size_t i = 0; i < flags_.size(); ++i)
-    {
-        const bool row = action.source == flags_[i].row->Id();
-        if (!row && action.source != flags_[i].toggle->Id())
-            continue;
-        const auto flag = static_cast<Flag>(i);
-        SetFlag(flag, !FlagValue(flag));
-        Layout();
-        return true;
-    }
+        if (action.source == flags_[i].row->Id())
+        {
+            ToggleFlag(i);
+            return true;
+        }
     if (action.source == rateMore_->Id())
     {
         rateExpanded_ = !rateExpanded_;
         Layout();
         return true;
     }
+    return false;
+}
+
+void PlayOptionsPanel::ToggleFlag(const std::size_t index)
+{
+    const auto flag = static_cast<Flag>(index);
+    SetFlag(flag, !FlagValue(flag));
+    Layout();
+}
+
+bool PlayOptionsPanel::ProcessChoice(const Action &action)
+{
+    const std::optional<std::size_t> tab = action.SelectedIndex();
+    if (tab && action.source == unitTabs_->Id())
+    {
+        draft_.scrollUnit = *tab == 1 ? PlayOptions::ScrollUnit::Bpm : PlayOptions::ScrollUnit::Multiplier;
+        Layout();
+        return true;
+    }
+    // Accelerate as a multiplier or as a target BPM that each chart divides by its base BPM.
+    if (tab && action.source == rateUnitTabs_->Id())
+    {
+        draft_.accelerateUnit = *tab == 1 ? PlayOptions::ScrollUnit::Bpm : PlayOptions::ScrollUnit::Multiplier;
+        RefreshTexts();
+        Layout();
+        return true;
+    }
+    for (const auto &row : modeOptionRows_)
+        if (tab && action.source == row.tabs->Id())
+        {
+            draft_.modeOptions.Set(row.definition.key, row.definition.minimum + static_cast<int>(*tab));
+            Layout();
+            return true;
+        }
+    // The switch turned itself over; the draft decides, and the switch shows the draft again.
+    for (std::size_t i = 0; i < flags_.size(); ++i)
+        if (action.source == flags_[i].toggle->Id())
+        {
+            ToggleFlag(i);
+            return true;
+        }
     return false;
 }
 

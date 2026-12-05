@@ -38,7 +38,7 @@ namespace
     }
     // Assist: Ignore scroll effects and Metronome switches, then each mode option's label and its value tabs
     // (Taiko: max strokes 1..4), FieldGap apart.
-    constexpr float ModeTabWidth = 28, ModeTabHeight = 28, ModeRowHeight = LabelHeight + 6 + ModeTabHeight;
+    constexpr float ModeTabHeight = 28, ModeRowHeight = LabelHeight + 6 + ModeTabHeight;
     [[nodiscard]] constexpr float AssistHeight(const std::size_t modeRows) noexcept
     {
         const float switches = FirstTop + SwitchHeight * 2 + FieldGap;
@@ -82,16 +82,12 @@ float PlayOptionsPanel::LayoutDifficulty(const float height)
     float top = FirstTop;
     Place(*labels_[Speed], {left, top, width, LabelHeight}, height);
     top += LabelHeight + 6;
-    // The x / BPM tabs keep the mockup's measured widths (13px Nunito 800); the field follows 8 after them.
-    constexpr std::array UnitWidths{11.3F, 33.1F};
-    float tabLeft = left;
-    for (std::size_t i = 0; i < units_.size(); ++i)
-    {
-        Place(*units_[i], {tabLeft, top, UnitWidths[i], 28}, height);
-        SetTabSelected(*units_[i], (draft_.scrollUnit == PlayOptions::ScrollUnit::Bpm) == (i == 1));
-        tabLeft += UnitWidths[i] + 16;
-    }
-    PlaceField(*fields_[Speed], {tabLeft - 8, top, NumberWidth, FieldHeight}, height);
+    // The x / BPM tabs; the field follows 8 after them.
+    const float unitWidth = UnitTabWidths[0] + UnitTabGap + UnitTabWidths[1];
+    const float fieldLeft = left + unitWidth + UnitTabGap - 8;
+    Place(*unitTabs_, {left, top, unitWidth, 28}, height);
+    ui_kit::TabsOf(*unitTabs_).SetChosen(draft_.scrollUnit == PlayOptions::ScrollUnit::Bpm ? 1 : 0);
+    PlaceField(*fields_[Speed], {fieldLeft, top, NumberWidth, FieldHeight}, height);
     top += FieldHeight + FieldGap;
 
     const float rateWidth = EstimateWidth(labels_[Rate]->GetComponent<TextVisualComponent>()->Text(), 13);
@@ -101,14 +97,9 @@ float PlayOptionsPanel::LayoutDifficulty(const float height)
     rateMoreIcon_->SetBounds({5, 5, 14, 14});
     top += 24 + 6;
     // Accelerate has the same x / BPM tabs before its field as the scroll speed.
-    tabLeft = left;
-    for (std::size_t i = 0; i < rateUnits_.size(); ++i)
-    {
-        Place(*rateUnits_[i], {tabLeft, top, UnitWidths[i], 28}, height);
-        SetTabSelected(*rateUnits_[i], (draft_.accelerateUnit == PlayOptions::ScrollUnit::Bpm) == (i == 1));
-        tabLeft += UnitWidths[i] + 16;
-    }
-    PlaceField(*fields_[Rate], {tabLeft - 8, top, NumberWidth, FieldHeight}, height);
+    Place(*rateUnitTabs_, {left, top, unitWidth, 28}, height);
+    ui_kit::TabsOf(*rateUnitTabs_).SetChosen(draft_.accelerateUnit == PlayOptions::ScrollUnit::Bpm ? 1 : 0);
+    PlaceField(*fields_[Rate], {fieldLeft, top, NumberWidth, FieldHeight}, height);
     top += FieldHeight + FieldGap;
     // The pitch switches hang 8 under the field and keep the usual gap below them.
     if (rateExpanded_)
@@ -182,12 +173,11 @@ void PlayOptionsPanel::LayoutAssist(const float height)
         Place(*row.range, {left + labelWidth + 8, top + 1, width - labelWidth - 8, 16}, height);
         // The chosen value, or the default when none is chosen yet.
         const int chosen = ModeOptionValue(draft_.modeOptions, row.definition);
-        for (std::size_t i = 0; i < row.tabs.size(); ++i)
-        {
-            Place(*row.tabs[i], {left + (ModeTabWidth + 8) * static_cast<float>(i), top + LabelHeight + 6, ModeTabWidth,
-                                 ModeTabHeight}, height);
-            SetTabSelected(*row.tabs[i], chosen == row.definition.minimum + static_cast<int>(i));
-        }
+        auto &tabs = ui_kit::TabsOf(*row.tabs);
+        const auto count = static_cast<float>(tabs.Tabs().size());
+        Place(*row.tabs, {left, top + LabelHeight + 6, count * ModeTabWidth + std::max(count - 1, 0.0F) * ModeTabGap,
+                          ModeTabHeight}, height);
+        tabs.SetChosen(static_cast<std::size_t>(chosen - row.definition.minimum));
         top += ModeRowHeight + FieldGap;
     }
 }

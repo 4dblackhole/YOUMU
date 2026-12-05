@@ -124,6 +124,9 @@ void OptionsDisplay::RefreshControls()
 
 bool OptionsDisplay::ProcessAction(const Action &action)
 {
+    for (auto &slider : sliders_)
+        if (slider.ProcessAction(context_, action))
+            return true;
     if (action.Type() == ActionType::Clicked)
         return ProcessPositionAction(action);
     const auto selected = action.SelectedIndex();
@@ -241,7 +244,7 @@ OptionsPointer OptionsDisplay::ProcessPointer(const InputState &input, const std
                                               const NodeId hoveredNode)
 {
     for (auto &slider : sliders_)
-        if (slider.ProcessPointer(context_, input, canvasPointer, hoveredNode))
+        if (slider.IsDragging())
             return OptionsPointer::Sliding;
     return ProcessPositionDrag(input, canvasPointer, hoveredNode) ? OptionsPointer::Consumed : OptionsPointer::Free;
 }

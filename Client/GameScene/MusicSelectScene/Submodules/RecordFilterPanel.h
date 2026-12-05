@@ -40,7 +40,8 @@ class RecordFilterPanel final
     struct ModeOptionRow
     {
         PhantomCore::Visual2DNode *label{}, *rule{};
-        std::vector<PhantomCore::Visual2DNode *> tabs;
+        // Any, then one tab per value: one tab group.
+        PhantomCore::Visual2DNode *tabs{};
     };
     // Replaces the mode option rows when the definitions differ from the shown ones.
     void ShowModeOptions(std::vector<ModeOptionDefinition> modeOptions);
@@ -53,6 +54,8 @@ class RecordFilterPanel final
     void RefreshRows();
     void SynchronizeText();
     void TryApply();
+    // A tab group or a switch reports its own change (SelectionChanged, ValueCommitted); true when one of ours did.
+    bool ProcessChoice(const PhantomCore::Action &action);
     void Reset();
     // Borrowed at Initialize from SongRecordView, whose owner keeps the Canvas (owner of these nodes) and the
     // texts until Shutdown.
@@ -62,7 +65,8 @@ class RecordFilterPanel final
     std::optional<UiModal> modal_; // Made by Initialize; Shutdown releases it before the host's Canvas.
     PhantomCore::Visual2DNode *optionsHeading_{}, *rangesHeading_{}, *resultsHeading_{}, *minimum_{}, *maximum_{};
     std::array<PhantomCore::Visual2DNode *, ChoiceCount> choiceLabels_{};
-    std::array<std::array<PhantomCore::Visual2DNode *, 3>, ChoiceCount> choices_{};
+    // Each choice's three tabs, one tab group.
+    std::array<PhantomCore::Visual2DNode *, ChoiceCount> choices_{};
     std::array<PhantomCore::Visual2DNode *, ChoiceCount> choiceRules_{};
     // The records' mode's options and, in the same order, their rows (ShowModeOptions); the row nodes are
     // borrowed like the ones above.

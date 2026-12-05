@@ -54,7 +54,7 @@ void SongFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &text
 {
     canvas_ = &canvas;
     texts_ = &texts;
-    modal_.emplace(canvas, skin, theme_.Fonts(), UiModal::Setup{"SongFilter", Width, true, true, visuals});
+    modal_.emplace(canvas, skin, theme_, UiModal::Setup{"SongFilter", Width, true, true, visuals});
     auto &body = modal_->Body();
     modeLabel_ = &CreateText(theme_.Fonts(), body, "SongFilter.ModeLabel", 13, 600, Ink);
     mode_ = &ui_kit::Dropdown(theme_.FormDropdown(), body, {}, {}, "SongFilter.Mode");
@@ -67,7 +67,7 @@ void SongFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &text
     maximum_ = &CreateText(theme_.Fonts(), body, "SongFilter.Maximum", 13, 700, Caption);
     for (std::size_t row = 0; row < SongFilterRowCount; ++row)
     {
-        switches_[row] = &CreateSwitch(body, "SongFilter.Switch." + std::to_string(row));
+        switches_[row] = &ui_kit::Switch(theme_, body, {}, "SongFilter.Switch." + std::to_string(row));
         labels_[row] = &CreateText(theme_.Fonts(), body, "SongFilter.Label." + std::to_string(row), 13, 600, Ink);
         if (row < SongFilterRangeCount)
         {
@@ -209,7 +209,7 @@ void SongFilterPanel::RefreshRows()
     {
         const auto filterRow = static_cast<SongFilterRow>(row);
         const bool available = RowAvailable(row);
-        SetSwitch(*switches_[row], draft_.IsRowOn(filterRow), available && draft_.HasValue(filterRow));
+        ui_kit::ShowSwitch(*switches_[row], draft_.IsRowOn(filterRow), available && draft_.HasValue(filterRow));
         labels_[row]->GetComponent<TextVisualComponent>()->SetTextColor(available ? Ink : Caption);
     }
     for (std::size_t i = 0; i < fields_.size(); ++i)
@@ -278,6 +278,15 @@ bool SongFilterPanel::ProcessAction(const Action &action)
             Close();
         return true;
     }
+    for (std::size_t row = 0; row < SongFilterRowCount; ++row)
+        if (action.source == switches_[row]->Id())
+        {
+            SynchronizeText();
+            // The switch turned itself over; the draft decides, and the switch shows the draft again.
+            static_cast<void>(draft_.ToggleRow(static_cast<SongFilterRow>(row)));
+            RefreshRows();
+            return true;
+        }
     if (action.Type() != ActionType::Clicked)
         return false;
     if (modal_->IsPrimary(action.source))
@@ -295,14 +304,6 @@ bool SongFilterPanel::ProcessAction(const Action &action)
         Reset();
         return true;
     }
-    for (std::size_t row = 0; row < SongFilterRowCount; ++row)
-        if (action.source == switches_[row]->Id())
-        {
-            SynchronizeText();
-            if (draft_.ToggleRow(static_cast<SongFilterRow>(row)))
-                RefreshRows();
-            return true;
-        }
     return false;
 }
 

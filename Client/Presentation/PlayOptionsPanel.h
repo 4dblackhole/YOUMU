@@ -71,7 +71,8 @@ class PlayOptionsPanel final
     {
         ModeOptionDefinition definition;
         PhantomCore::Visual2DNode *label{}, *range{};
-        std::vector<PhantomCore::Visual2DNode *> tabs;
+        // The value tabs (minimum..maximum), one tab group.
+        PhantomCore::Visual2DNode *tabs{};
     };
     // Replaces the mode option rows when the mode's definitions differ from the shown ones.
     void ShowModeOptions(std::vector<ModeOptionDefinition> modeOptions);
@@ -86,6 +87,10 @@ class PlayOptionsPanel final
     [[nodiscard]] bool AnyFieldFocused();
     void RefreshValues();
     void Reset();
+    // A tab group or a switch reports its own change (SelectionChanged, ValueCommitted); true when one of ours did.
+    bool ProcessChoice(const PhantomCore::Action &action);
+    // Flips a flag and shows it: a click on its row or a turn of its switch.
+    void ToggleFlag(std::size_t index);
     void SetFlag(Flag flag, bool value);
     bool &FlagValue(Flag flag);
     [[nodiscard]] float ColumnHeight(std::size_t column) const noexcept;
@@ -95,7 +100,12 @@ class PlayOptionsPanel final
     const TextCatalog &texts_;
     // These node pointers (to flags_) borrow nodes of the Canvas, which owns them.
     std::array<PhantomCore::Visual2DNode *, 3> headings_{};
-    std::array<PhantomCore::Visual2DNode *, 2> columnRules_{}, units_{}, rateUnits_{};
+    std::array<PhantomCore::Visual2DNode *, 2> columnRules_{};
+    // The x / BPM tab groups of the scroll speed and of accelerate.
+    PhantomCore::Visual2DNode *unitTabs_{}, *rateUnitTabs_{};
+    // The x / BPM tabs keep the mockup's measured widths (13px Nunito 800); mode option tabs are fixed squares.
+    static constexpr std::array<float, 2> UnitTabWidths{11.3F, 33.1F};
+    static constexpr float UnitTabGap = 16, ModeTabWidth = 28, ModeTabGap = 8;
     std::array<PhantomCore::Visual2DNode *, 2> subRules_{};
     PhantomCore::Visual2DNode *rateRange_{}, *rateMore_{}, *rateMoreIcon_{}, *judgeUnit_{}, *probabilityUnit_{};
     PhantomCore::Visual2DNode *gaugeLabel_{}, *gaugeClear_{}, *gauge_{};
