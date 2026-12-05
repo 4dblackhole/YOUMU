@@ -56,7 +56,7 @@ class MusicSelectView final
     void SetVisible(bool visible);
     void Initialize(const PhantomCore::EngineServices &services);
     // What this frame asks the scene to do, or nothing.
-    [[nodiscard]] std::optional<SongSelectCommand::Any> Update(const PhantomCore::InputState &input, double deltaSeconds);
+    [[nodiscard]] std::optional<SongSelectCommand::Any> Update(const PhantomCore::InputState &rawInput, double deltaSeconds);
     void OnResize(const std::uint32_t width, const std::uint32_t height);
     void Shutdown() noexcept;
     void RebuildVisibleSongs();
@@ -100,6 +100,8 @@ class MusicSelectView final
     // while Options is closed), then for clicks the records, footer and search field, and the song list.
     [[nodiscard]] std::optional<bool> ProcessAction(const PhantomCore::Action &action);
     [[nodiscard]] std::optional<bool> ProcessOptionsAction(const PhantomCore::Action &action);
+    // An action of the options drawer's controls, applied with the texts and list it changes; false for another.
+    bool ApplyOptionsAction(const PhantomCore::Action &action);
     [[nodiscard]] std::optional<bool> ProcessBrowserAction(const PhantomCore::Action &action);
     [[nodiscard]] std::optional<bool> ProcessFooterAction(const PhantomCore::Action &action);
     [[nodiscard]] std::optional<bool> ProcessListAction(const PhantomCore::Action &action);

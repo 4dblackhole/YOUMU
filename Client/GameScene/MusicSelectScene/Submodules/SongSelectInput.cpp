@@ -89,14 +89,19 @@ std::optional<bool> MusicSelectView::ProcessAction(const Action &action)
     return ProcessListAction(action);
 }
 
+bool MusicSelectView::ApplyOptionsAction(const Action &action)
+{
+    if (!options_->ProcessAction(action))
+        return false;
+    ApplyTexts();
+    songList_.Rebuild();
+    return true;
+}
+
 std::optional<bool> MusicSelectView::ProcessOptionsAction(const Action &action)
 {
-    if (options_->ProcessAction(action))
-    {
-        ApplyTexts();
-        songList_.Rebuild();
+    if (ApplyOptionsAction(action))
         return true;
-    }
     if (parts_->footer.IsOptions(action))
     {
         LeaveSearch();

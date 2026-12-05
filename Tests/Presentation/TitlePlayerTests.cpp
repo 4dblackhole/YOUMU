@@ -322,6 +322,27 @@ namespace
         static_cast<void>(title.Frame(empty, [](InputState &input, TestPointer &) { Access::Key(input, VK_ESCAPE, false); }));
         Check(!dropdown.IsOpen() && panel.IsVisible(), "Escape closes the list and leaves the drawer open.");
     }
+    // The title keeps moving behind an open list: the drawer finishes its slide with the list open.
+    void ScreenMovesBehindOpenList()
+    {
+        TitleHarness title;
+        const TitlePlayerDisplay empty;
+        static_cast<void>(title.Frame(empty, [](InputState &input, TestPointer &) {
+            Access::Key(input, VK_LCONTROL, true);
+            Access::Key(input, 'O', true);
+        }));
+        auto &panel = Find(title.Root(), "Options.Panel");
+        auto &dropdown = ui_kit::DropdownOf(Find(title.Root(), "Options.Language.Combo"));
+        const float sliding = panel.Bounds().x;
+        Check(sliding < 0.0F, "The drawer is still sliding in.");
+        Check(dropdown.Open(title.Visuals().FindCanvas(1)->Overlays()), "A list opens while the drawer slides.");
+        for (int frame = 0; frame < 20; ++frame)
+            static_cast<void>(title.Frame(empty, [](InputState &input, TestPointer &) {
+                Access::Key(input, VK_LCONTROL, false);
+                Access::Key(input, 'O', false);
+            }));
+        Check(dropdown.IsOpen() && panel.Bounds().x == 0.0F, "The drawer finishes its slide behind the open list.");
+    }
 } // namespace
 
 int wmain()
@@ -331,6 +352,7 @@ int wmain()
         EmptyLibraryDisablesThePlayer();
         SongPlayerKeysAndButtons();
         OptionsListKeys();
+        ScreenMovesBehindOpenList();
         std::cout << "Title player keys, buttons, seek drag, empty state and Space/Enter split and options list keys passed.\n";
         return 0;
     }

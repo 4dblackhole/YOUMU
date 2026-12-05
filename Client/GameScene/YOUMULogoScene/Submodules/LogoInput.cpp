@@ -76,16 +76,21 @@ void LogoView::HandlePlayerKeyboard(const InputState &input)
         command_.player = TitlePlayerCommand::Next{};
 }
 
+bool LogoView::ApplyOptionsAction(const Action &action)
+{
+    if (!options_->ProcessAction(action))
+        return false;
+    RefreshSkinImages();
+    ApplyTexts();
+    return true;
+}
+
 bool LogoView::ApplyMenuActions()
 {
     for (const Action &action : nodes_->canvas.TakeActions())
     {
-        if (options_->ProcessAction(action))
-        {
-            RefreshSkinImages();
-            ApplyTexts();
+        if (ApplyOptionsAction(action))
             return true;
-        }
         const auto item = action.Type() == ActionType::Clicked ? nodes_->MenuItemOf(action.source) : std::nullopt;
         if (item == OptionIndex)
         {

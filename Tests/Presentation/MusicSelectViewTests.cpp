@@ -399,10 +399,17 @@ namespace
         key(keys, VK_DOWN);
         key(keys, VK_RETURN);
         static_cast<void>(view.Update(keys, 0));
-        static_cast<void>(view.Update(idle, 0));
         Check(!combo.IsOpen() && combo.SelectedIndex() == before + 1 &&
                   static_cast<std::size_t>(state.Sort()) == before + 1,
-              "Down and Enter in the open list choose the next sort mode.");
+              "Down and Enter in the open list choose the next sort mode in the same frame.");
+
+        // The screen keeps updating behind an open list: a language change applies the texts at once, which gives the
+        // sort box its items again (and so closes its list).
+        open();
+        Check(combo.IsOpen(), "The sort list is open again.");
+        texts.SetLanguage(texts.CurrentLanguage() == Language::English ? Language::Korean : Language::English);
+        static_cast<void>(view.Update(idle, 0));
+        Check(!combo.IsOpen(), "A language change reaches the screen while a list is open.");
 
         open();
         InputState escape;

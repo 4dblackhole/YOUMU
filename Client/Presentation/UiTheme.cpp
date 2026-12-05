@@ -47,7 +47,8 @@ namespace
     constexpr DropdownValue ModeValue{16, 900, theme::BrandText};
     constexpr float ListTextSize = 14;
     constexpr std::uint16_t ListWeight = 600, ChosenWeight = 800;
-    constexpr Color Muted{0.294F, 0.380F, 0.518F, 0.6F}, EmptyRow{0.294F, 0.380F, 0.518F, 1.0F};
+    // The empty list's one row; a muted box value keeps the engine's colour (DropdownStyle::mutedValue).
+    constexpr Color EmptyRow{0.294F, 0.380F, 0.518F, 1.0F};
     constexpr float ActiveAlpha = .09F;
 
     [[nodiscard]] constexpr Color Faded(const Color colour, const float alpha) noexcept
@@ -119,7 +120,6 @@ namespace
     {
         DropdownStyle style;
         style.value = Text(fonts, value.size, value.weight, value.color);
-        style.mutedValue = Muted;
         style.arrow = theme::Caption;
         style.openArrow = theme::Brand;
         PopupListStyle &list = style.list;
