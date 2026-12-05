@@ -77,207 +77,254 @@ namespace
             return std::nullopt;
         };
     }
-    // A pattern value field. It commits on Enter or when focus leaves; the document validates the whole pattern.
-    void PatternField(IEditorModeCanvas &canvas, IEditorContext &state, PhantomCore::Rect r, std::wstring title,
-                      std::string value, Apply apply, bool number = false)
+    // Three columns: the pattern's own values, its files, and the hit-sound table.
+    struct Columns
     {
-        canvas.TextField({r.x, r.y + 20, r.width, 32}, std::move(title), Wide(value),
-                         [&state, apply](const std::string &typed) -> std::optional<std::string>
-                         {
-                             auto p = state.Document().Pattern();
-                             if (auto rejected = apply(p, typed))
-                                 return rejected;
-                             if (auto refused = state.Replace(p, state.Document().Effects()))
-                                 return std::move(refused->message);
-                             state.RequestRebuild();
-                             return std::nullopt;
-                         },
-                         number);
+        std::array<float, 3> lefts{};
+        std::array<float, 3> widths{};
+        float top{};
+    };
+    constexpr float ColumnGap = 48, ColumnInset = 24, TopInset = 14, HeadingRoom = 36, RowStep = 62;
+    constexpr float FieldDrop = 20, FieldHeight = 32, FieldGap = 10;
+    constexpr float MakerStep = 38, MarkRoom = 38, AddWidth = 84, AddHeight = 28, CloseSize = 28;
+    constexpr float ThumbnailWidth = 128, ThumbnailHeight = 72, ThumbnailRoom = 140;
+    constexpr float SoundStep = 42, TableWidth = 140, TableHeight = 32, TableGap = 12;
+
+    [[nodiscard]] Columns ColumnsOf(const PhantomCore::Rect body) noexcept
+    {
+        const float inner = body.width - ColumnGap * 3;
+        Columns columns;
+        columns.widths = {inner / 3.05F, inner * 1.15F / 3.05F, inner * .9F / 3.05F};
+        columns.lefts[0] = body.x + ColumnInset;
+        columns.lefts[1] = columns.lefts[0] + columns.widths[0] + ColumnGap;
+        columns.lefts[2] = columns.lefts[1] + columns.widths[1] + ColumnGap;
+        columns.top = body.y + TopInset;
+        return columns;
     }
 
-    // The second column: the song's YMM and the effect file, shown only, and the BG with its offset.
-    void DrawFilesColumn(IEditorModeCanvas &canvas, IEditorContext &state, const TextCatalog &catalog, float x1,
-                         float w1, float top)
+    // A pattern value's field under its caption in a row RowStep high.
+    [[nodiscard]] PhantomCore::Rect FieldIn(const float x, const float y, const float width) noexcept
     {
-        const auto &text = Editor(catalog);
-        const auto &p = state.Document().Pattern();
-        float y = top + 36;
-        // The song's YMM is decided by the song folder, so it is shown, not edited here.
-        const auto ymm = canvas.Areas().musicMetadata.filename();
-        canvas.Text({x1, y, w1, 18}, std::wstring(text.ymmFile), 12, ui_colors::theme::Caption);
-        canvas.Text({x1, y + 26, w1, 22}, ymm.empty() ? std::wstring(L"—") : ymm.wstring(), 14, ui_colors::theme::InkSoft);
-        y += 62;
-        // The effect file is chosen by the first save; it is shown, not edited here.
-        canvas.Text({x1, y, w1, 18}, std::wstring(catalog.Get("Editor.effectFile")), 12, ui_colors::theme::Caption);
-        canvas.Text({x1, y + 26, w1, 22}, p.effectFile.empty() ? std::wstring(L"—") : p.effectFile.wstring(), 14,
-                    ui_colors::theme::InkSoft);
-        y += 62;
-        // BG: the whole image beside its path and x/y offset. It shows which image the chart uses, so the
-        // offset does not move it; Preview and the play screen show where the offset puts it.
-        const auto preview = canvas.Areas().background;
-        const PhantomCore::Rect thumbnail{x1, y + 20, 128, 72};
-        canvas.Box(thumbnail, ui_colors::Rgb(0xDCE7F5));
-        if (preview.empty())
-            canvas.Text({thumbnail.x + 34, thumbnail.y + 28, 80, 16}, L"NO IMAGE", 11, ui_colors::theme::Caption);
-        else
-            canvas.ContainedImage(thumbnail, preview, {1, 1, 1, 1});
-        const float bgLeft = x1 + 140, bgWidth = w1 - 140;
-        PatternField(canvas, state, {bgLeft, y, bgWidth, 52}, std::wstring(catalog.Get("Editor.backgroundFile")),
-                     Utf8(p.backgroundFile.wstring()),
-                     TextValue([](auto &d, const auto &value) { d.backgroundFile = std::filesystem::path(Wide(value)); }));
-        y += 62;
-        // BG offset: x and y in 1280x720 logical units.
-        const float halfBg = (bgWidth - 10) * .5F;
-        PatternField(canvas, state, {bgLeft, y, halfBg, 52}, L"x", std::format("{:g}", p.backgroundOffsetX),
-                     NumberValue([](auto &d, double value) { d.backgroundOffsetX = value; }), true);
-        PatternField(canvas, state, {bgLeft + halfBg + 10, y, halfBg, 52}, L"y", std::format("{:g}", p.backgroundOffsetY),
-                     NumberValue([](auto &d, double value) { d.backgroundOffsetY = value; }), true);
+        return {x, y + FieldDrop, width, FieldHeight};
     }
 
-    // The third column: the YME hit sound table, one row per sound, and the button that edits it as text.
-    void DrawHitSoundColumn(IEditorModeCanvas &canvas, IEditorContext &state, const TextCatalog &catalog, float x2,
-                            float w2, float top)
+    // Commits typed text into the pattern; the document validates the whole pattern.
+    [[nodiscard]] IEditorModeForm::Commit PatternCommit(IEditorContext &state, Apply apply)
     {
-        const auto &text = Editor(catalog);
-        const float y = top + 36;
+        return [&state, apply = std::move(apply)](const std::string &typed) -> std::optional<std::string> {
+            auto p = state.Document().Pattern();
+            if (auto rejected = apply(p, typed))
+                return rejected;
+            if (auto refused = state.Replace(p, state.Document().Effects()))
+                return std::move(refused->message);
+            state.RequestRebuild();
+            return std::nullopt;
+        };
+    }
+
+    // The hit sound table as the text the Windows editor shows, from the document as it is now.
+    [[nodiscard]] std::string SoundTable(const IEditorContext &state)
+    {
         std::string sounds;
         for (const auto &[id, path] : state.Document().Effects().hitSounds)
             sounds += id + ": " + Utf8(path.wstring()) + "\n";
-        std::size_t row = 0;
-        for (const auto &[id, path] : state.Document().Effects().hitSounds)
-        {
-            const float rowY = y + 42 * static_cast<float>(row++);
-            canvas.Text({x2, rowY + 10, 28, 20}, Wide(id), 15, ui_colors::theme::Ink);
-            canvas.Text({x2 + 32, rowY + 10, w2 - 32, 20}, path.wstring(), 13, ui_colors::theme::InkSoft);
-            canvas.Box({x2, rowY + 41, w2, 1}, ui_colors::theme::Rule);
-        }
-        if (row == 0)
-            canvas.Text({x2, y + 10, w2, 20}, L"—", 15, ui_colors::theme::Caption);
-        canvas.Button({x2, y + 42 * static_cast<float>(row) + 12, std::min(w2, 140.0F), 32},
-                      std::wstring(text.hitSoundTable),
-                      [&state, &catalog, sounds]
-                      {
-                          const auto &labels = Editor(catalog);
-                          if (auto edited = EditText(labels.hitSoundTable.data(), sounds, labels))
-                          {
-                              const auto parsed = ChartParser{}.ParseEffect("[HitSounds]\n" + *edited);
-                              if (!parsed.Succeeded())
-                              {
-                                  state.ReportRefusal(EditError{"Invalid YME hit sound table."});
-                                  return;
-                              }
-                              auto effects = state.Document().Effects();
-                              effects.hitSounds = parsed.document.hitSounds;
-                              if (state.ReportRefusal(state.Replace(state.Document().Pattern(), std::move(effects))))
-                                  return;
-                              state.RequestRebuild();
-                          }
-                      });
+        return sounds;
     }
 } // namespace
 
-void TaikoEditorMode::DrawMetadata(IEditorModeCanvas &canvas, IEditorContext &state,
-                                   const TextCatalog &catalog)
+void TaikoEditorMode::DrawMetadata(IEditorModeDrawing &canvas, const IEditorContext &state, const TextCatalog &catalog)
 {
     const auto body = canvas.Areas().body;
-    // Three columns: the pattern's own values, its files, and the hit-sound table.
-    const float inner = body.width - 48 * 3;
-    const std::array<float, 3> widths{inner / 3.05F, inner * 1.15F / 3.05F, inner * .9F / 3.05F};
-    std::array<float, 3> lefts{};
-    lefts[0] = body.x + 24;
-    lefts[1] = lefts[0] + widths[0] + 48;
-    lefts[2] = lefts[1] + widths[1] + 48;
-    const float top = body.y + 14;
+    const Columns columns = ColumnsOf(body);
+    const auto &lefts = columns.lefts;
+    const auto &widths = columns.widths;
     for (std::size_t column = 1; column < lefts.size(); ++column)
-        canvas.Box({lefts[column] - 24, body.y, 1, body.height}, ui_colors::theme::Rule);
+        canvas.Box({lefts[column] - ColumnInset, body.y, 1, body.height}, ui_colors::theme::Rule);
     const std::array<std::string_view, 3> headings{"Editor.metadataPattern", "Editor.metadataFiles",
                                                    "Editor.metadataHitSounds"};
     for (std::size_t column = 0; column < headings.size(); ++column)
-        canvas.Text({lefts[column], top, widths[column], 22}, std::wstring(catalog.Get(headings[column])), 16,
+        canvas.Text({lefts[column], columns.top, widths[column], 22}, std::wstring(catalog.Get(headings[column])), 16,
                     ui_colors::theme::Ink);
-    DrawPatternColumn(canvas, state, catalog, lefts[0], widths[0], top);
-    DrawFilesColumn(canvas, state, catalog, lefts[1], widths[1], top);
-    DrawHitSoundColumn(canvas, state, catalog, lefts[2], widths[2], top);
-}
 
-void TaikoEditorMode::DrawPatternColumn(IEditorModeCanvas &canvas, IEditorContext &state, const TextCatalog &catalog,
-                                        float x0, float w0, float top)
-{
+    // Files: the song's YMM and the effect file are shown only (the song folder and the first save decide them).
     const auto &text = Editor(catalog);
     const auto &p = state.Document().Pattern();
-    const float half0 = (w0 - 10) * .5F;
-    float y = top + 36;
-    // Each block starts with its romanized line, as in the file. An empty one is fine: the
-    // romanized display then uses the text below it when that is already in Roman letters.
-    PatternField(canvas, state, {x0, y, w0, 52}, std::wstring(catalog.Get("Editor.romanizedName")), p.romanizedName,
-                 TextValue([](auto &d, const auto &value) { d.romanizedName = value; }));
-    y += 62;
-    PatternField(canvas, state, {x0, y, w0, 52}, std::wstring(text.patternName), p.name,
-                 TextValue([](auto &d, const auto &value) { d.name = value; }));
-    y += 62;
-    PatternField(canvas, state, {x0, y, w0, 52}, std::wstring(catalog.Get("Editor.romanizedMakers")), p.romanizedMaker,
-                 TextValue([](auto &d, const auto &value) { d.romanizedMaker = value; }));
-    y += 62;
-    y = DrawMakers(canvas, state, catalog, x0, w0, y);
-    PatternField(canvas, state, {x0, y, w0, 52}, std::wstring(text.tags), JoinTags(p.tags),
-                 TextValue([](auto &d, const auto &value) { d.tags = SplitTags(value); }));
-    y += 62;
-    PatternField(canvas, state, {x0, y, half0, 52}, std::wstring(catalog.Get("Editor.accuracyDifficulty")),
-                 p.judgementLevel.Format(),
-                 NumberValue([](auto &d, double value) { d.judgementLevel = JudgeLevel{value}; }), true);
-    PatternField(canvas, state, {x0 + half0 + 10, y, half0, 52}, std::wstring(catalog.Get("Editor.hp")), p.hpLevel.Format(),
-                 NumberValue([](auto &d, double value) { d.hpLevel = HpLevel{value}; }), true);
-    y += 62;
-    PatternField(canvas, state, {x0, y, half0, 52}, std::wstring(text.baseBpm), std::format("{:g}", p.baseBpm),
-                 NumberValue([](auto &d, double value) { d.baseBpm = value; }), true);
-    PatternField(canvas, state, {x0 + half0 + 10, y, half0, 52}, std::wstring(text.offsetMilliseconds),
-                 std::format("{:g}", p.patternOffsetMilliseconds),
-                 NumberValue([](auto &d, double value) { d.patternOffsetMilliseconds = value; }), true);
+    const float x1 = lefts[1], w1 = widths[1];
+    float y = columns.top + HeadingRoom;
+    const auto ymm = canvas.Areas().musicMetadata.filename();
+    canvas.Text({x1, y, w1, 18}, std::wstring(text.ymmFile), 12, ui_colors::theme::Caption);
+    canvas.Text({x1, y + 26, w1, 22}, ymm.empty() ? std::wstring(L"—") : ymm.wstring(), 14, ui_colors::theme::InkSoft);
+    y += RowStep;
+    canvas.Text({x1, y, w1, 18}, std::wstring(catalog.Get("Editor.effectFile")), 12, ui_colors::theme::Caption);
+    canvas.Text({x1, y + 26, w1, 22}, p.effectFile.empty() ? std::wstring(L"—") : p.effectFile.wstring(), 14,
+                ui_colors::theme::InkSoft);
+    y += RowStep;
+    // BG: the whole image beside its path and x/y offset. It shows which image the chart uses, so the offset does not
+    // move it; Preview and the play screen show where the offset puts it.
+    const auto preview = canvas.Areas().background;
+    const PhantomCore::Rect thumbnail{x1, y + FieldDrop, ThumbnailWidth, ThumbnailHeight};
+    canvas.Box(thumbnail, ui_colors::Rgb(0xDCE7F5));
+    if (preview.empty())
+        canvas.Text({thumbnail.x + 34, thumbnail.y + 28, 80, 16}, L"NO IMAGE", 11, ui_colors::theme::Caption);
+    else
+        canvas.ContainedImage(thumbnail, preview, {1, 1, 1, 1});
+
+    // Hit sounds: one row per sound; the button below them edits the table as text (ShowMetadata).
+    const float x2 = lefts[2], w2 = widths[2];
+    const float soundsTop = columns.top + HeadingRoom;
+    std::size_t row = 0;
+    for (const auto &[id, path] : state.Document().Effects().hitSounds)
+    {
+        const float rowY = soundsTop + SoundStep * static_cast<float>(row++);
+        canvas.Text({x2, rowY + 10, 28, 20}, Wide(id), 15, ui_colors::theme::Ink);
+        canvas.Text({x2 + 32, rowY + 10, w2 - 32, 20}, path.wstring(), 13, ui_colors::theme::InkSoft);
+        canvas.Box({x2, rowY + SoundStep - 1, w2, 1}, ui_colors::theme::Rule);
+    }
+    if (row == 0)
+        canvas.Text({x2, soundsTop + 10, w2, 20}, L"—", 15, ui_colors::theme::Caption);
 }
 
-float TaikoEditorMode::DrawMakers(IEditorModeCanvas &canvas, IEditorContext &state, const TextCatalog &catalog,
-                                  float x0, float w0, float y)
+void TaikoEditorMode::ShowMetadata(IEditorModeForm &form, IEditorContext &state, const TextCatalog &catalog)
+{
+    const auto &p = state.Document().Pattern();
+    // Chart by: one row per creator, and an empty one while there is none or Add was pressed.
+    const std::size_t makerRows = p.makers.size() + (p.makers.empty() || addingMaker_ ? 1 : 0);
+    const MetadataShape shape{form.Areas().body, makerRows, state.Document().Effects().hitSounds.size(), catalog.Revision()};
+    if (!metadata_.has_value() || metadata_->shape != shape)
+    {
+        form.Reset();
+        metadata_ = DeclareMetadata(form, state, catalog, shape);
+    }
+    const MetadataIds &ids = metadata_->ids;
+    form.SetText(ids.romanizedName, Wide(p.romanizedName));
+    form.SetText(ids.name, Wide(p.name));
+    form.SetText(ids.romanizedMaker, Wide(p.romanizedMaker));
+    for (std::size_t row = 0; row < ids.makers.size(); ++row)
+        form.SetText(ids.makers[row], row < p.makers.size() ? Wide(p.makers[row]) : std::wstring{});
+    form.SetText(ids.tags, Wide(JoinTags(p.tags)));
+    form.SetText(ids.judgement, Wide(p.judgementLevel.Format()));
+    form.SetText(ids.hp, Wide(p.hpLevel.Format()));
+    form.SetText(ids.baseBpm, Wide(std::format("{:g}", p.baseBpm)));
+    form.SetText(ids.offset, Wide(std::format("{:g}", p.patternOffsetMilliseconds)));
+    form.SetText(ids.background, p.backgroundFile.wstring());
+    form.SetText(ids.backgroundX, Wide(std::format("{:g}", p.backgroundOffsetX)));
+    form.SetText(ids.backgroundY, Wide(std::format("{:g}", p.backgroundOffsetY)));
+}
+
+TaikoEditorMode::MetadataForm TaikoEditorMode::DeclareMetadata(IEditorModeForm &form, IEditorContext &state,
+                                                             const TextCatalog &catalog, const MetadataShape &shape)
+{
+    const auto &text = Editor(catalog);
+    const Columns columns = ColumnsOf(shape.body);
+    MetadataIds ids;
+    // The pattern: each block starts with its romanized line, as in the file. An empty one is fine: the romanized
+    // display then uses the text below it when that is already in Roman letters.
+    const float x0 = columns.lefts[0], w0 = columns.widths[0], half0 = (w0 - FieldGap) * .5F;
+    float y = columns.top + HeadingRoom;
+    const auto field = [&](const PhantomCore::Rect rect, std::wstring caption, Apply apply, const bool number) {
+        return form.Field(rect, std::move(caption), number, PatternCommit(state, std::move(apply)));
+    };
+    ids.romanizedName = field(FieldIn(x0, y, w0), std::wstring(catalog.Get("Editor.romanizedName")),
+                              TextValue([](auto &d, const auto &value) { d.romanizedName = value; }), false);
+    y += RowStep;
+    ids.name = field(FieldIn(x0, y, w0), std::wstring(text.patternName),
+                     TextValue([](auto &d, const auto &value) { d.name = value; }), false);
+    y += RowStep;
+    ids.romanizedMaker = field(FieldIn(x0, y, w0), std::wstring(catalog.Get("Editor.romanizedMakers")),
+                               TextValue([](auto &d, const auto &value) { d.romanizedMaker = value; }), false);
+    y += RowStep;
+    y = DeclareMakers(form, state, catalog, ids, {x0, y, w0, 0}, shape.makerRows);
+    ids.tags = field(FieldIn(x0, y, w0), std::wstring(text.tags),
+                     TextValue([](auto &d, const auto &value) { d.tags = SplitTags(value); }), false);
+    y += RowStep;
+    ids.judgement = field(FieldIn(x0, y, half0), std::wstring(catalog.Get("Editor.accuracyDifficulty")),
+                          NumberValue([](auto &d, double value) { d.judgementLevel = JudgeLevel{value}; }), true);
+    ids.hp = field(FieldIn(x0 + half0 + FieldGap, y, half0), std::wstring(catalog.Get("Editor.hp")),
+                   NumberValue([](auto &d, double value) { d.hpLevel = HpLevel{value}; }), true);
+    y += RowStep;
+    ids.baseBpm = field(FieldIn(x0, y, half0), std::wstring(text.baseBpm),
+                        NumberValue([](auto &d, double value) { d.baseBpm = value; }), true);
+    ids.offset = field(FieldIn(x0 + half0 + FieldGap, y, half0), std::wstring(text.offsetMilliseconds),
+                       NumberValue([](auto &d, double value) { d.patternOffsetMilliseconds = value; }), true);
+
+    // Files: the BG's path and its x/y offset in 1280x720 logical units, beside the thumbnail DrawMetadata draws.
+    const float x1 = columns.lefts[1], w1 = columns.widths[1];
+    const float bgTop = columns.top + HeadingRoom + RowStep * 2;
+    const float bgLeft = x1 + ThumbnailRoom, bgWidth = w1 - ThumbnailRoom, halfBg = (bgWidth - FieldGap) * .5F;
+    ids.background = field(FieldIn(bgLeft, bgTop, bgWidth), std::wstring(catalog.Get("Editor.backgroundFile")),
+                           TextValue([](auto &d, const auto &value) { d.backgroundFile = std::filesystem::path(Wide(value)); }),
+                           false);
+    ids.backgroundX = field(FieldIn(bgLeft, bgTop + RowStep, halfBg), L"x",
+                            NumberValue([](auto &d, double value) { d.backgroundOffsetX = value; }), true);
+    ids.backgroundY = field(FieldIn(bgLeft + halfBg + FieldGap, bgTop + RowStep, halfBg), L"y",
+                            NumberValue([](auto &d, double value) { d.backgroundOffsetY = value; }), true);
+
+    // Hit sounds: the button under the rows edits the table in the Windows text editor (it has many lines).
+    const float x2 = columns.lefts[2], w2 = columns.widths[2];
+    const float tableTop = columns.top + HeadingRoom + SoundStep * static_cast<float>(shape.hitSounds) + TableGap;
+    static_cast<void>(form.Button({x2, tableTop, std::min(w2, TableWidth), TableHeight}, std::wstring(text.hitSoundTable),
+                                  [&state, &catalog] {
+                                      const auto &labels = Editor(catalog);
+                                      const auto edited = EditText(labels.hitSoundTable.data(), SoundTable(state), labels);
+                                      if (!edited)
+                                          return;
+                                      const auto parsed = ChartParser{}.ParseEffect("[HitSounds]\n" + *edited);
+                                      if (!parsed.Succeeded())
+                                      {
+                                          state.ReportRefusal(EditError{"Invalid YME hit sound table."});
+                                          return;
+                                      }
+                                      auto effects = state.Document().Effects();
+                                      effects.hitSounds = parsed.document.hitSounds;
+                                      if (state.ReportRefusal(state.Replace(state.Document().Pattern(), std::move(effects))))
+                                          return;
+                                      state.RequestRebuild();
+                                  }));
+    return {shape, std::move(ids)};
+}
+
+float TaikoEditorMode::DeclareMakers(IEditorModeForm &form, IEditorContext &state, const TextCatalog &catalog,
+                                     MetadataIds &ids, const PhantomCore::Rect column, const std::size_t rows)
 {
     const auto &text = Editor(catalog);
     // Chart by: one row per creator; the first (★) is the one shown in song select and results.
-    auto makers = state.Document().Pattern().makers;
-    // Add shows an empty row; it joins the document once a name is typed.
-    if (makers.empty() || addingMaker_)
-        makers.emplace_back();
-    for (std::size_t i = 0; i < makers.size(); ++i)
+    for (std::size_t i = 0; i < rows; ++i)
     {
-        const float rowY = y + 20 + 38 * static_cast<float>(i);
-        // Only the first row carries the caption.
-        canvas.TextField({x0, rowY, w0 - 38, 32}, i == 0 ? std::wstring(text.makers) : std::wstring{}, Wide(makers[i]),
-                         [this, &state, i](const std::string &typed) -> std::optional<std::string>
-                         {
-                             addingMaker_ = false;
-                             auto d = state.Document().Pattern();
-                             if (d.makers.size() <= i)
-                                 d.makers.resize(i + 1);
-                             d.makers[i] = typed;
-                             std::erase_if(d.makers, [](const std::string &maker) { return maker.empty(); });
-                             if (auto refused = state.Replace(d, state.Document().Effects()))
-                                 return std::move(refused->message);
-                             state.RequestRebuild();
-                             return std::nullopt;
-                         });
+        const float rowY = column.y + FieldDrop + MakerStep * static_cast<float>(i);
+        // Only the first row carries the caption. An added empty row joins the document once a name is typed.
+        ids.makers.push_back(form.Field({column.x, rowY, column.width - MarkRoom, FieldHeight},
+                                        i == 0 ? std::wstring(text.makers) : std::wstring{}, false,
+                                        [this, &state, i](const std::string &typed) -> std::optional<std::string> {
+                                            addingMaker_ = false;
+                                            auto d = state.Document().Pattern();
+                                            if (d.makers.size() <= i)
+                                                d.makers.resize(i + 1);
+                                            d.makers[i] = typed;
+                                            std::erase_if(d.makers, [](const std::string &maker) { return maker.empty(); });
+                                            if (auto refused = state.Replace(d, state.Document().Effects()))
+                                                return std::move(refused->message);
+                                            state.RequestRebuild();
+                                            return std::nullopt;
+                                        }));
         if (i == 0)
-            canvas.Text({x0 + w0 - 28, rowY + 6, 20, 20}, L"★", 15, ui_colors::theme::Sun);
-        else
-            canvas.Button({x0 + w0 - 32, rowY + 2, 28, 28}, L"✕", [&state, i] {
-                auto d = state.Document().Pattern();
-                if (i < d.makers.size())
-                    d.makers.erase(d.makers.begin() + static_cast<std::ptrdiff_t>(i));
-                if (state.ReportRefusal(state.Replace(d, state.Document().Effects())))
-                    return;
-                state.RequestRebuild();
-            });
+        {
+            static_cast<void>(form.Label({column.x + column.width - 28, rowY + 6, 20, 20}, L"★",
+                                         {15, ui_colors::theme::Sun, 700, PhantomCore::TextAlignment::Leading}));
+            continue;
+        }
+        static_cast<void>(form.Button({column.x + column.width - 32, rowY + 2, CloseSize, CloseSize}, L"✕", [&state, i] {
+            auto d = state.Document().Pattern();
+            if (i < d.makers.size())
+                d.makers.erase(d.makers.begin() + static_cast<std::ptrdiff_t>(i));
+            if (state.ReportRefusal(state.Replace(d, state.Document().Effects())))
+                return;
+            state.RequestRebuild();
+        }));
     }
-    y += 20 + 38 * static_cast<float>(makers.size());
-    canvas.Button({x0, y, 84, 28}, std::wstring(catalog.Get("Editor.add")), [this, &state] {
+    const float addTop = column.y + FieldDrop + MakerStep * static_cast<float>(rows);
+    static_cast<void>(form.Button({column.x, addTop, AddWidth, AddHeight}, std::wstring(catalog.Get("Editor.add")), [this, &state] {
         addingMaker_ = true;
         state.RequestRebuild();
-    });
-    return y + 38;
+    }));
+    return addTop + MarkRoom;
 }

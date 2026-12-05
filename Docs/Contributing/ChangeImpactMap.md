@@ -86,6 +86,7 @@
 | --- | --- | --- |
 | 조립·모드/문서 교체 | EditorScene, EditorWorkspace, `Modes/`, `Chart/Editing/IEditorDocument` | EditorModeTests |
 | 바뀐 부분 번호·양식·그린 영역 | EditorRevisions, EditorForm, EditorFieldEdit, EditorTextFields, EditorStage | EditorFoundationTests, EditorModeTests, EditorAudioViewTests |
+| 모드 양식(Metadata) | `Modes/IEditorModeForm`, EditorModeForm, EditorForm, `Tabs/EditorMetadataTab`, `Modes/Taiko/TaikoEditorMetadata.cpp` | EditorFoundationTests, EditorModeTests, NewDifficultyTests |
 | 셸(메뉴 막대·탭 줄·상태 문구·아래 띠·타임라인·박자 분할) | EditorShell, EditorMenuBar, EditorShellView.cpp, EditorInput.cpp, `UiTheme::Editor` | EditorFoundationTests, EditorMenuTests, EditorAudioViewTests, NewDifficultyTests |
 | 화면 배치·Compose 채널·편집 패널 | EditorLayout, EditorView, EditorShellView.cpp, `Tabs/`, `Tabs/Channels/`, EditorCurvesDialog.cpp, `Modes/Taiko` | EditorModeTests, EditorAudioViewTests |
 | 메뉴·선택·붙여넣기·찾기/바꾸기·대화상자 | EditorMenuBar, EditorInput.cpp, EditorSelection.cpp, EditorClipboard.cpp, EditorFindReplace, EditorAlerts.cpp | EditorMenuTests, EditorModeTests, EditorAudioViewTests, ChartEditorTests |

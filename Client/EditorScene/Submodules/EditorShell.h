@@ -102,7 +102,7 @@ class EditorShell final
     // Nodes under the frame node, owned by the Canvas; Shutdown removes them.
     PhantomCore::Visual2DNode *frame_{}, *tabBar_{}, *tabRule_{}, *tabs_{}, *status_{};
     // The footer's own nodes (Canvas-owned, removed with the footer).
-    PhantomCore::Visual2DNode *footerNode_{}, *footerRule_{}, *timeBox_{}, *timeLine_{}, *rateFrame_{};
+    PhantomCore::Visual2DNode *footerNode_{}, *footerRule_{}, *rateFrame_{};
     PhantomCore::Visual2DNode *timeline_{}, *length_{}; // Canvas-owned, under footerNode_.
     // The footer's buttons and field under footerNode_, from Initialize until Shutdown.
     std::optional<EditorForm> footer_;

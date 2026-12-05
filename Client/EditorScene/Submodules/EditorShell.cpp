@@ -19,13 +19,10 @@ namespace
     namespace theme = ui_colors::theme;
     constexpr std::int32_t ShellZ = 3;
     constexpr float HalfHeight = layout::Height * .5F, LineShare = 1.36F;
-    constexpr Color TabBarFill{1, 1, 1, .55F}, FooterFill{1, 1, 1, .7F}, TimeFill{1, 1, 1, .74F};
-    constexpr Color TimeUnderline = ui_colors::Rgb(0xB5CFF5);
-    constexpr float RuleThickness = 1, TimeUnderlineHeight = 2, TabTop = 4, TabHeight = 40;
+    constexpr Color TabBarFill{1, 1, 1, .55F}, FooterFill{1, 1, 1, .7F};
+    constexpr float RuleThickness = 1, TabTop = 4, TabHeight = 40;
     constexpr float StatusGap = 24, StatusSize = 13, LengthSize = 14, LengthRoom = 4, Gap = 12;
     constexpr std::uint16_t StatusWeight = 600, LengthWeight = 700;
-    // The time field sits inside its box, inset from the underline.
-    constexpr float FieldInsetX = 6, FieldInsetY = 4;
     // The timeline's thumb travels between these insets of the drawn track.
     constexpr float TimelineInset = 4, MinimumTimeline = 40;
     constexpr double RateUnit = 1, RateTolerance = 1e-9;
@@ -116,10 +113,6 @@ void EditorShell::Initialize(Visual2DCanvas &canvas, Visual2DNode &frame, TextCa
     footerNode_->GetComponent<SpriteVisualComponent>()->SetTint(FooterFill);
     footerRule_ = &CreatePanel(*footerNode_, {}, "Editor.Footer.Rule");
     footerRule_->GetComponent<SpriteVisualComponent>()->SetTint(theme::RuleStrong);
-    timeBox_ = &CreatePanel(*footerNode_, {}, "Editor.Time.Box");
-    timeBox_->GetComponent<SpriteVisualComponent>()->SetTint(TimeFill);
-    timeLine_ = &CreatePanel(*footerNode_, {}, "Editor.Time.Underline");
-    timeLine_->GetComponent<SpriteVisualComponent>()->SetTint(TimeUnderline);
     rateFrame_ = &CreatePanel(*footerNode_, {}, "Editor.Rate.Frame");
     rateFrame_->GetComponent<SpriteVisualComponent>()->SetTint(theme::RuleStrong);
     timeline_ = &ui_kit::Slider(looks.timeline, *footerNode_, {}, {0, 1, 0}, 0, 0, "Editor timeline");
@@ -162,7 +155,7 @@ void EditorShell::Shutdown() noexcept
     footer_.reset();
     texts_ = nullptr;
     frame_ = tabBar_ = tabRule_ = tabs_ = status_ = nullptr;
-    footerNode_ = footerRule_ = timeBox_ = timeLine_ = rateFrame_ = timeline_ = length_ = nullptr;
+    footerNode_ = footerRule_ = rateFrame_ = timeline_ = length_ = nullptr;
 }
 
 void EditorShell::Resize(const float frameWidth, const float scale)
@@ -296,11 +289,7 @@ void EditorShell::ShowRange(const EditorWorkspace &state)
     footer.Place(controls_.back, back);
     footer.Place(controls_.save, save);
     footer.Place(controls_.play, play);
-    timeBox_->SetBounds(Within(time, height));
-    timeLine_->SetBounds(Within({time.x, time.y + time.height - TimeUnderlineHeight, time.width, TimeUnderlineHeight},
-                                height));
-    footer.Place(controls_.time, {time.x + FieldInsetX, time.y + FieldInsetY, time.width - FieldInsetX * 2,
-                                  time.height - FieldInsetY * 2});
+    footer.Place(controls_.time, time);
     rateFrame_->SetBounds(Within({rateX - RuleThickness, controlTop - RuleThickness, rateWidth + RuleThickness * 2,
                                   layout::ControlHeight + RuleThickness * 2},
                                  height));

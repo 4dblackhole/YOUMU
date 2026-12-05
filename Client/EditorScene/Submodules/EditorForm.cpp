@@ -16,6 +16,10 @@ namespace
     constexpr std::uint16_t CaptionWeight = 600;
     // The gap between a segmented row's tabs.
     constexpr float ChoiceGap = 4;
+    // A field's white box and its underline; the text sits inset from the box's edges.
+    constexpr Color FieldFill{1, 1, 1, .74F};
+    constexpr Color FieldUnderline = ui_colors::Rgb(0xB5CFF5);
+    constexpr float FieldInsetX = 6, FieldInsetY = 4, UnderlineHeight = 2;
 
     [[nodiscard]] TextFieldComponent &Input(Visual2DNode &node)
     {
@@ -58,7 +62,7 @@ TextFont EditorForm::LabelFont(const TextFontSet &fonts, const std::wstring_view
 
 EditorForm::Id EditorForm::Add(Visual2DNode &node, Command command, Visual2DNode *caption)
 {
-    items_.push_back({&node, caption, std::move(command), {}});
+    items_.push_back({&node, caption, nullptr, std::move(command), {}});
     return {items_.size() - 1, generation_};
 }
 
@@ -93,9 +97,25 @@ EditorForm::Id EditorForm::Label(const Rect rect, std::wstring text, const Contr
 
 EditorForm::Id EditorForm::Field(const Rect rect, std::wstring caption, const bool number, EditorFieldCommit commit)
 {
-    auto &node = ui_kit::EditorField(theme_, parent_, Local(rect), number, "Field");
+    auto &frame = CreatePanel(parent_, Local(rect), "Field.Box");
+    frame.GetComponent<SpriteVisualComponent>()->SetTint(FieldFill);
+    auto &underline = CreatePanel(frame, {}, "Field.Underline");
+    underline.GetComponent<SpriteVisualComponent>()->SetTint(FieldUnderline);
+    auto &node = ui_kit::EditorField(theme_, frame, {}, number, "Field");
     Visual2DNode *label = caption.empty() ? nullptr : &Caption(CaptionAbove(rect), std::move(caption));
-    return Add(node, FieldCommand{std::move(commit), {}}, label);
+    const Id id = Add(node, FieldCommand{std::move(commit), {}}, label);
+    items_.back().frame = &frame;
+    PlaceField(items_.back(), rect);
+    return id;
+}
+
+void EditorForm::PlaceField(const Item &item, const Rect rect)
+{
+    item.frame->SetBounds(Local(rect));
+    // Inside the box (its own Y-up coordinates): the underline along its bottom, the text inset.
+    item.frame->Children().front()->SetBounds({0, 0, rect.width, UnderlineHeight});
+    item.node->SetBounds({FieldInsetX, FieldInsetY, std::max(rect.width - FieldInsetX * 2, 1.0F),
+                          std::max(rect.height - FieldInsetY * 2, 1.0F)});
 }
 
 EditorForm::Id EditorForm::Button(const Rect rect, std::wstring text, const ButtonStyle &look, EditorAction action)
@@ -174,6 +194,8 @@ void EditorForm::SetVisible(const Id id, const bool visible)
     if (item == nullptr)
         return;
     item->node->SetVisible(visible);
+    if (item->frame != nullptr)
+        item->frame->SetVisible(visible);
     if (item->caption != nullptr)
         item->caption->SetVisible(visible);
 }
@@ -197,7 +219,10 @@ void EditorForm::Place(const Id id, const Rect rect)
     const Item *item = Find(id);
     if (item == nullptr)
         return;
-    item->node->SetBounds(Local(rect));
+    if (item->frame != nullptr)
+        PlaceField(*item, rect);
+    else
+        item->node->SetBounds(Local(rect));
     if (item->caption != nullptr)
         item->caption->SetBounds(Local(CaptionAbove(rect)));
 }
@@ -218,7 +243,9 @@ void EditorForm::Reset()
                     pending_.push_back({std::move(*typed), field->commit});
             }
         }
-        static_cast<void>(parent_.RemoveChild(item.node->Id()));
+        // A field goes with its box.
+        Visual2DNode *top = item.frame != nullptr ? item.frame : item.node;
+        static_cast<void>(parent_.RemoveChild(top->Id()));
         if (item.caption != nullptr)
             static_cast<void>(parent_.RemoveChild(item.caption->Id()));
     }

@@ -1,6 +1,7 @@
 #pragma once
 #include "EditorAction.h"
 #include "EditorFieldEdit.h"
+#include "Modes/IEditorModeForm.h"
 #include "PhantomCore.h"
 #include "Presentation/UiTheme.h"
 #include <cstddef>
@@ -20,14 +21,8 @@
 class EditorForm final
 {
   public:
-    // A control of the form: its place and the form's generation. An id from before a Reset names nothing, even when
-    // a new control stands at its place.
-    struct Id
-    {
-        std::size_t index{};
-        std::uint64_t generation{};
-        [[nodiscard]] friend bool operator==(const Id &, const Id &) = default;
-    };
+    // A control of the form (EditorFormId: an id from before a Reset names nothing).
+    using Id = EditorFormId;
     using Toggle = std::function<void(const EditorActionContext &, bool on)>;
     using Choose = std::function<void(const EditorActionContext &, std::size_t index)>;
     // What an action of the form meant: whether it was one of its nodes', and why a field's commit refused its text.
@@ -45,7 +40,8 @@ class EditorForm final
 
     Id Label(PhantomCore::Rect rect, std::wstring text, const PhantomCore::ControlTextStyle &look,
              PhantomCore::TextAlignment alignment = PhantomCore::TextAlignment::Leading);
-    // A text field with its caption above it (none when empty); commit decides whether to take what is typed.
+    // A text field in its white box over an underline, with its caption above it (none when empty); commit decides
+    // whether to take what is typed. rect is the box; the text sits inset in it.
     Id Field(PhantomCore::Rect rect, std::wstring caption, bool number, EditorFieldCommit commit);
     // Runs action when it is released over it.
     Id Button(PhantomCore::Rect rect, std::wstring text, const PhantomCore::ButtonStyle &look, EditorAction action);
@@ -90,10 +86,13 @@ class EditorForm final
     using Command = std::variant<std::monostate, FieldCommand, EditorAction, Toggle, Choose>;
     struct Item
     {
-        // Under parent_, owned by the Canvas; the form removes them (Reset), as EditorTextFields does its fields.
+        // Under parent_ (a field under its box), owned by the Canvas; the form removes them (Reset), as
+        // EditorTextFields does its fields.
         PhantomCore::Visual2DNode *node{};
         // A field's or a switch's caption beside it.
         PhantomCore::Visual2DNode *caption{};
+        // A field's box (the field and the underline are inside it): what places and hides the field.
+        PhantomCore::Visual2DNode *frame{};
         Command command;
         // A label's faces: its look's, or none for the theme's choice by text.
         PhantomCore::TextFontSet fonts;
@@ -111,6 +110,8 @@ class EditorForm final
     [[nodiscard]] PhantomCore::Rect Local(PhantomCore::Rect rect) const noexcept;
     Id Add(PhantomCore::Visual2DNode &node, Command command, PhantomCore::Visual2DNode *caption = nullptr);
     [[nodiscard]] PhantomCore::Visual2DNode &Caption(PhantomCore::Rect rect, std::wstring text);
+    // A field's box at rect, with its underline and its text inset.
+    void PlaceField(const Item &item, PhantomCore::Rect rect);
     [[nodiscard]] PhantomCore::TextFont LabelFont(const PhantomCore::TextFontSet &fonts, std::wstring_view text) const;
     // Commits a field's typed text; the commit may declare the form again, so the field is found again by id after it.
     [[nodiscard]] std::optional<std::string> CommitField(Id id, const EditorActionContext &context);

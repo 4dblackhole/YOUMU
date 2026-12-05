@@ -120,6 +120,9 @@ Metadata 탭:
   쓰므로 도중에 폴더 설정이 바뀌어도 따라가지 않는다.
 - BG 미리보기와 Preview의 BG는 이미지 전체를 원본 비율로 영역 안 가운데에 넣는다(늘리지 않음,
   `Presentation/BackgroundLayout`). 남는 쪽은 바탕색이고 offset은 적용하지 않는다. offset 위치는 플레이 화면에서 확인한다.
+- 칸과 버튼은 엔진 컨트롤이다. 모드가 목록만 말하고 에디터가 만든다(`IEditorModeForm`). 문서·초안·배치·문구가 바뀔 때만
+  값을 다시 보이고, 줄 수(제작자 줄, 히트사운드 줄)나 화면 폭이 바뀌면 양식을 다시 선언한다. 버튼(Add·✕·히트사운드 표)은
+  뗄 때 실행한다. 여러 줄인 히트사운드 표만 Windows 글 편집 창이다.
 
 ### 새 난이도
 
@@ -307,11 +310,13 @@ EditorScene                     조립 흐름만
         EditorComposeChannels   채널 줄 돌기·잘린 구간·구간 선택
         IComposeChannel         채널마다 머리 값·채널 줄·편집 패널(Tabs/Channels)
       EditorAudioTab            파형·스펙트럼(EditorAudioSelection·EditorAudioControls)
-      EditorMetadataTab         모드의 Metadata 그리기
+      EditorMetadataTab         모드의 Metadata 그림(빌드마다)과 양식(EditorForm + EditorModeForm, 자기 번호일 때만)
     EditorTextFields            키별 엔진 입력칸 노드(빌드마다 선언)
     EditorForm                  엔진 컨트롤 묶음(글·칸·버튼·스위치·선택)과 명령. 다시 쓰는 패널이 씀
     EditorFieldEdit             두 입력칸 소유자가 함께 쓰는 칸 규칙(확정·거부·Esc·포커스 중 문서 값 대기·숨김도 떠남)
-    IEditorModeCanvas           모드에 주는 Box/Text/Image/Button 그리기 계약
+    IEditorModeDrawing          모드에 주는 Box/Text/Image/Region 그리기 계약(빌드마다)
+      IEditorModeCanvas         그 위에 Button·TextField(도구 줄·노트 패널이 양식으로 옮길 때까지)
+    IEditorModeForm             모드가 칸·버튼 목록만 말하는 양식 계약. EditorModeForm이 EditorForm으로 만든다
   EditorInput                   공통 입력 연결, 남은 키·휠·포인터를 현재 탭에 전달
 ```
 
@@ -337,6 +342,7 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
 
 - `Modes/<Mode>/`에 `IEditorMode` 구현과 문구 표를 만들고 factory에 잇는다. 도구 개수·그리기 모양·방향은 모드가 정하고
   `DrawChart`가 만든 좌표를 그 모드의 `EditScore`가 해석한다.
+- Metadata는 `DrawMetadata`(읽기만 하는 그림)와 `ShowMetadata`(양식의 칸·버튼)다. 모드는 엔진 노드·UiKit을 모른다.
 - `OpenDocument`는 파일 형식에 맞는 `IEditorDocument`를 돌려준다. 새 난이도를 지원하면 `NewDocument`(파일 없는 초안)와
   `CreateDocument`(파일을 쓰고 그 파일을 여는 요청 반환)를 구현한다. 기본 구현은 둘 다 거부한다.
 - `AudioFiles`의 `Music` 키는 음악 파형/FFT용이고 나머지 키는 `AudioMarker.sound`와 대응하는 히트사운드다.

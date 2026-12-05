@@ -1,6 +1,8 @@
 #pragma once
+#include "../EditorAction.h"
 #include "PhantomCore.h"
 #include <optional>
+#include <string>
 #include <string_view>
 
 // One page of the editor under the tab bar. EditorView keeps one per EditorTab, draws the current
@@ -40,6 +42,31 @@ class IEditorTab
     {
         static_cast<void>(input);
         static_cast<void>(point);
+        return false;
+    }
+    // The tab's engine controls (a form): an action of one of its nodes runs it (true) and says why a field's
+    // commit refused; Update commits a field the focus left; Editing while one is typed in; Contains for a node of
+    // the tab's controls, which take the pointer from the tab's drawn areas below.
+    struct Answer
+    {
+        bool handled{};
+        std::optional<std::string> refused;
+    };
+    [[nodiscard]] virtual Answer Handle(const PhantomCore::Action &action, const EditorActionContext &context)
+    {
+        static_cast<void>(action);
+        static_cast<void>(context);
+        return {};
+    }
+    [[nodiscard]] virtual std::optional<std::string> UpdateFields(const EditorActionContext &context)
+    {
+        static_cast<void>(context);
+        return std::nullopt;
+    }
+    [[nodiscard]] virtual bool Editing() const { return false; }
+    [[nodiscard]] virtual bool Contains(const PhantomCore::Visual2DNode &node) const noexcept
+    {
+        static_cast<void>(node);
         return false;
     }
     // A left press that no shared control took.

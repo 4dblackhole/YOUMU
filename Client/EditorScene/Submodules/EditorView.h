@@ -91,6 +91,8 @@ class EditorView final : public IEditorModeCanvas
     [[nodiscard]] const SkinSetSelection &Skin() const noexcept override { return skin_; }
     // The fonts this view was lent; the tabs draw their own text packets with them.
     [[nodiscard]] const UiFonts &Fonts() const noexcept { return theme_.Fonts(); }
+    // The theme this view was lent; a tab makes its engine controls with it.
+    [[nodiscard]] const UiTheme &Theme() const noexcept { return theme_; }
     void Image(PhantomCore::Rect, const std::filesystem::path &, PhantomCore::Color) override;
     void ContainedImage(PhantomCore::Rect r, const std::filesystem::path &image, PhantomCore::Color tint) override;
     float PixelScale() const noexcept override;
@@ -161,9 +163,12 @@ class EditorView final : public IEditorModeCanvas
     void ExecuteMenuAction(EditorMenuAction action);
     // Ends typing in every field (the view's and the shell's): the composition and the typed text commit.
     void EndEditing();
-    // Whether a field of the view or the shell has the keyboard.
+    // The shell's and the tabs' forms: a field the focus left commits.
+    void UpdateForms();
+    // Whether a field of the view, the shell or a tab has the keyboard.
     [[nodiscard]] bool Typing() const;
-    // Whether the pointer rests on a control of the shell, which takes the press from the editor below it.
+    // Whether the pointer rests on an engine control (the shell's, the current tab's), which takes the press from the
+    // editor's drawn areas below it.
     [[nodiscard]] bool PointerOnShell() const;
     void OpenDocumentFolder(const std::filesystem::path &path);
     void UpdateTimelineNavigation(const PhantomCore::InputState &, bool keyboardAllowed, bool pointerAllowed);

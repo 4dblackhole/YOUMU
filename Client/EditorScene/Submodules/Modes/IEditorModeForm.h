@@ -1,0 +1,63 @@
+#pragma once
+#include "PhantomCore.h"
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+#include <vector>
+
+struct EditorModeAreas;
+
+// A control a form declared: its place and the form's generation. An id from before a Reset names nothing, even
+// when a new control stands at its place.
+struct EditorFormId
+{
+    std::size_t index{};
+    std::uint64_t generation{};
+    [[nodiscard]] friend bool operator==(const EditorFormId &, const EditorFormId &) = default;
+};
+
+// How a form's label reads: size, colour, weight, alignment and whether it is in the number face.
+struct EditorFormText
+{
+    float size{14};
+    PhantomCore::Color color{0.086F, 0.161F, 0.290F, 1.0F};
+    std::uint16_t weight{700};
+    PhantomCore::TextAlignment alignment{PhantomCore::TextAlignment::Leading};
+    bool number{};
+};
+
+// The controls a mode lists for its forms (Metadata, later the note panel). The mode says what and where; the editor
+// makes engine controls of its look and keeps the field rules (enter or leave to commit, a refusal keeps the text,
+// Escape restores, a field typed in keeps its text while the document's value changes). Rectangles are frame
+// coordinates. Callbacks may capture the mode and the context it was lent, never a value local to the call.
+class IEditorModeForm
+{
+  public:
+    using Id = EditorFormId;
+    // Why the typed text (UTF-8) is refused, or nothing when it is taken.
+    using Commit = std::function<std::optional<std::string>(const std::string &)>;
+    using Click = std::function<void()>;
+
+    virtual ~IEditorModeForm() = default;
+    // The places of the editor's frame the mode lays its form out in.
+    [[nodiscard]] virtual EditorModeAreas Areas() const = 0;
+    virtual Id Label(PhantomCore::Rect rect, std::wstring text, const EditorFormText &look) = 0;
+    // A single-line field with its caption above it (none when empty).
+    virtual Id Field(PhantomCore::Rect rect, std::wstring caption, bool number, Commit commit) = 0;
+    // Runs click when released over it.
+    virtual Id Button(PhantomCore::Rect rect, std::wstring text, Click click) = 0;
+    virtual Id Switch(PhantomCore::Rect row, std::wstring caption, std::function<void(bool on)> toggle) = 0;
+    virtual Id Choice(PhantomCore::Rect row, std::vector<std::wstring> options, std::function<void(std::size_t)> choose) = 0;
+
+    // A label's or button's text, or a field's value (shown unless the field is being typed in).
+    virtual void SetText(Id id, const std::wstring &text) = 0;
+    virtual void SetChosen(Id id, std::size_t index) = 0;
+    virtual void SetOn(Id id, bool on) = 0;
+    virtual void SetVisible(Id id, bool visible) = 0;
+    virtual void SetEnabled(Id id, bool enabled) = 0;
+    virtual void Place(Id id, PhantomCore::Rect rect) = 0;
+    // Removes every control: the mode declares its form again when its rows changed.
+    virtual void Reset() = 0;
+};

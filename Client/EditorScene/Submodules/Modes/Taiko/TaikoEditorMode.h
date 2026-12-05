@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <vector>
 
 class TaikoEditorMode final : public IEditorMode
 {
@@ -57,7 +58,8 @@ class TaikoEditorMode final : public IEditorMode
     void ToggleScoreNote(IEditorContext &, PhantomCore::Point) override;
     std::optional<int> PatternKey() const noexcept override;
     void DrawPatternNote(IEditorModeCanvas &, PhantomCore::Point center, float radius, int key) override;
-    void DrawMetadata(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) override;
+    void DrawMetadata(IEditorModeDrawing &, const IEditorContext &, const TextCatalog &) override;
+    void ShowMetadata(IEditorModeForm &, IEditorContext &, const TextCatalog &) override;
     std::vector<EditorSoundChoice> SoundChoices(const TextCatalog &) const override;
     std::wstring_view SoundEffectHelp(const TextCatalog &) const override;
     std::map<std::string, std::filesystem::path> AudioFiles(const IEditorDocument &, const GameplayLaunchRequest &,
@@ -97,11 +99,41 @@ class TaikoEditorMode final : public IEditorMode
     TaikoPlayableNotes playable_;
     // Metadata: an empty Chart by row added but not yet named.
     bool addingMaker_{};
-    // Metadata's first column (TaikoEditorMetadata.cpp): the pattern's values, with the Chart by rows between them.
-    void DrawPatternColumn(IEditorModeCanvas &, IEditorContext &, const TextCatalog &, float x, float width, float top);
-    // Returns where the next field starts below the rows and their Add button.
-    [[nodiscard]] float DrawMakers(IEditorModeCanvas &, IEditorContext &, const TextCatalog &, float x, float width,
-                                   float y);
+    // What the Metadata form was declared for: a change of any of these declares it again (its rows moved).
+    struct MetadataShape
+    {
+        PhantomCore::Rect body;
+        std::size_t makerRows{};
+        std::size_t hitSounds{};
+        std::uint64_t texts{};
+        [[nodiscard]] friend bool operator==(const MetadataShape &left, const MetadataShape &right) noexcept
+        {
+            const bool same = left.makerRows == right.makerRows && left.hitSounds == right.hitSounds;
+            const bool place = left.body.x == right.body.x && left.body.y == right.body.y;
+            const bool size = left.body.width == right.body.width && left.body.height == right.body.height;
+            const bool layout = place && size;
+            return same && layout && left.texts == right.texts;
+        }
+    };
+    // The Metadata form's fields, set again with the document's values at each ShowMetadata.
+    struct MetadataIds
+    {
+        IEditorModeForm::Id romanizedName, name, romanizedMaker, tags, judgement, hp, baseBpm, offset;
+        IEditorModeForm::Id background, backgroundX, backgroundY;
+        std::vector<IEditorModeForm::Id> makers;
+    };
+    struct MetadataForm
+    {
+        MetadataShape shape;
+        MetadataIds ids;
+    };
+    std::optional<MetadataForm> metadata_;
+    // Declares the whole Metadata form (TaikoEditorMetadata.cpp).
+    [[nodiscard]] MetadataForm DeclareMetadata(IEditorModeForm &, IEditorContext &, const TextCatalog &,
+                                               const MetadataShape &shape);
+    // The Chart by rows inside column (its x, top and width) and their Add button; returns where the next row starts.
+    [[nodiscard]] float DeclareMakers(IEditorModeForm &, IEditorContext &, const TextCatalog &, MetadataIds &ids,
+                                      PhantomCore::Rect column, std::size_t rows);
     void Circle(IEditorModeCanvas &, float x, float y, int type, float radius);
     // A long-note tool's button icon: its head at the left and the body running right, as in the lane.
     void LongNoteIcon(IEditorModeCanvas &, PhantomCore::Rect button, int type, float radius);
