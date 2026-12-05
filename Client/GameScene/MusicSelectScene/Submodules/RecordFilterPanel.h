@@ -72,7 +72,7 @@ class RecordFilterPanel final
     // borrowed like the ones above.
     std::vector<ModeOptionDefinition> modeOptions_;
     std::vector<ModeOptionRow> modeOptionRows_;
-    std::array<PhantomCore::Visual2DNode *, RecordFilterValueRowCount> switches_{}, rowLabels_{};
+    std::array<PhantomCore::Visual2DNode *, RecordFilterValueRowCount> switches_{};
     std::array<PhantomCore::Visual2DNode *, FieldCount> fields_{};
     RecordFilterDraft draft_;
     std::optional<RecordFilter> applied_;

@@ -1,57 +1,70 @@
 #include "EditorAudioTab.h"
+#include "../EditorNodes.h"
 #include <algorithm>
 #include <format>
 
 using namespace PhantomCore;
 using namespace editor_ui;
-namespace theme = ui_colors::theme;
 
-void EditorAudioTab::DrawAudioTools()
+namespace
 {
-    // Metronome, visible range and pattern offset share one row above the tracks.
-    const float top = editor_layout::BodyTop + 10, middle = top + 20;
-    DrawSwitch({24, top, 150, 40}, std::wstring(texts_.Get("Editor.metronome")), state_.Metronome().Enabled(),
-               [](const EditorActionContext &context) { context.state.ToggleMetronome(); });
-    const auto step = [this](float x, std::wstring caption, EditorAction action) {
-        const Rect r{x, middle - 13, 26, 26};
-        Box(r, {1, 1, 1, .85F});
-        Box({r.x, r.y + r.height - 2, r.width, 2}, ui_colors::Rgb(0x9CCBFA));
-        Label(r, std::move(caption), {15, theme::Brand, TextAlignment::Center, 800});
-        Control(r, std::move(action));
-    };
-    const float zoomX = 24 + 150 + 28;
-    step(zoomX, L"−", [](const EditorActionContext &context) {
-        context.state.ZoomAudioOut();
-    });
-    Label({zoomX + 28, middle - 10, 50, 20}, std::format(L"{:.1f} s", state_.AudioWindow()),
-          {13, theme::Ink, TextAlignment::Center, 800, true});
-    step(zoomX + 80, L"+", [](const EditorActionContext &context) {
-        context.state.ZoomAudioIn();
-    });
+    // The tool row: its place under the tab bar, the metronome switch at the left, the range steps after it, and the
+    // offset steps and field at the right end.
+    constexpr float ToolsTop = 10, ToolsHeight = 40, SideInset = 24, SwitchWidth = 150, ZoomGap = 28;
+    constexpr float StepSize = 26, StepGap = 2, WindowWidth = 50, TextHeight = 20;
+    constexpr float OffsetStepWidth = 40, OffsetGap = 6, OffsetWidth = 92, OffsetHeight = 32, OffsetCaptionWidth = 54;
 
-    const float right = frame_.width - 24;
-    const auto offset = state_.Document().Header().PatternOffsetMilliseconds();
-    const float plusX = right - 40, valueX = plusX - 6 - 92, minusX = valueX - 6 - 40;
-    Label({minusX - 60, middle - 10, 54, 20}, std::wstring(texts_.Get("Editor.offset")),
-          {13, theme::InkSoft, TextAlignment::Trailing, 700});
-    const auto offsetStep = [this, &step](float x, std::string_view key, double delta) {
-        step(x, std::wstring(texts_.Get(key)), [delta](const EditorActionContext &context) {
-            context.state.ReportRefusal(context.state.SetPatternOffset(context.state.Document().Header().PatternOffsetMilliseconds() + delta));
-        });
-    };
-    offsetStep(minusX, "Editor.offsetDecrease", -1);
-    const Rect value{valueX, middle - 16, 92, 32};
-    InputField(value, std::wstring(Texts().offsetMilliseconds), std::format(L"{:g}", offset),
-               [](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
-                   const auto milliseconds = ParseNumber(typed);
-                   if (const auto *rejected = std::get_if<std::string>(&milliseconds))
-                       return *rejected;
-                   if (auto refused = context.state.SetPatternOffset(std::get<double>(milliseconds)))
-                       return std::move(refused->message);
-                   return std::nullopt;
-               },
-               true, false);
-    offsetStep(plusX, "Editor.offsetIncrease", 1);
+    // A control's rect centred on the row's middle.
+    [[nodiscard]] Rect Centred(const float x, const float width, const float height) noexcept
+    {
+        return {x, (ToolsHeight - height) * .5F, width, height};
+    }
+} // namespace
+
+void EditorAudioTab::DeclareTools()
+{
+    EditorForm &form = FormOf();
+    const auto &looks = view_.Theme().Editor();
+    tools_.metronome = form.Switch({}, L"", [](const EditorActionContext &context, const bool on) {
+        if (context.state.Metronome().Enabled() != on)
+            context.state.ToggleMetronome();
+    });
+    tools_.zoomOut = form.Button({}, L"−", looks.audioStep,
+                                 [](const EditorActionContext &context) { context.state.ZoomAudioOut(); });
+    tools_.window = form.Label({}, L"", looks.audioWindow, TextAlignment::Center);
+    tools_.zoomIn = form.Button({}, L"+", looks.audioStep,
+                                [](const EditorActionContext &context) { context.state.ZoomAudioIn(); });
+    tools_.offsetCaption = form.Label({}, L"", looks.audioCaption, TextAlignment::Trailing);
+    tools_.offsetDecrease = form.Button({}, L"", looks.audioStep, PatternOffsetStep(-1));
+    tools_.offset = form.Field({}, L"", true, PatternOffsetCommit());
+    tools_.offsetIncrease = form.Button({}, L"", looks.audioStep, PatternOffsetStep(1));
+}
+
+void EditorAudioTab::ShowTools()
+{
+    PlaceForm({0, editor_layout::BodyTop + ToolsTop, frame_.width, ToolsHeight});
+    EditorForm &form = FormOf();
+    // The metronome and the range from the left.
+    form.Place(tools_.metronome, {SideInset, 0, SwitchWidth, ToolsHeight});
+    const float zoomX = SideInset + SwitchWidth + ZoomGap;
+    form.Place(tools_.zoomOut, Centred(zoomX, StepSize, StepSize));
+    form.Place(tools_.window, Centred(zoomX + StepSize + StepGap, WindowWidth, TextHeight));
+    form.Place(tools_.zoomIn, Centred(zoomX + StepSize + StepGap * 2 + WindowWidth, StepSize, StepSize));
+    // The offset from the right end: Offset, −1, the field, +1.
+    const float plusX = frame_.width - SideInset - OffsetStepWidth;
+    const float valueX = plusX - OffsetGap - OffsetWidth, minusX = valueX - OffsetGap - OffsetStepWidth;
+    form.Place(tools_.offsetCaption, Centred(minusX - OffsetGap - OffsetCaptionWidth, OffsetCaptionWidth, TextHeight));
+    form.Place(tools_.offsetDecrease, Centred(minusX, OffsetStepWidth, StepSize));
+    form.Place(tools_.offset, Centred(valueX, OffsetWidth, OffsetHeight));
+    form.Place(tools_.offsetIncrease, Centred(plusX, OffsetStepWidth, StepSize));
+
+    form.SetText(tools_.metronome, std::wstring(texts_.Get("Editor.metronome")));
+    form.SetOn(tools_.metronome, state_.Metronome().Enabled());
+    form.SetText(tools_.window, std::format(L"{:.1f} s", state_.AudioWindow()));
+    form.SetText(tools_.offsetCaption, std::wstring(texts_.Get("Editor.offset")));
+    form.SetText(tools_.offsetDecrease, std::wstring(texts_.Get("Editor.offsetDecrease")));
+    form.SetText(tools_.offsetIncrease, std::wstring(texts_.Get("Editor.offsetIncrease")));
+    form.SetText(tools_.offset, editor_nodes::NumberText(state_.Document().Header().PatternOffsetMilliseconds()));
 }
 
 void EditorAudioTab::DrawAudioAlignment(double begin)

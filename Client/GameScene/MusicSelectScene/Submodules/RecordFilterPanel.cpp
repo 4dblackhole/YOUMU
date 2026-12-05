@@ -32,7 +32,7 @@ namespace
         return std::max(width - TabGap, 0.0F);
     }
     constexpr float RangeHeadTop = 30, RangeTop = 54, RangePitch = 48, RowHeight = 40;
-    constexpr float LabelLeft = RightLeft + 52, MinimumLeft = RightLeft + 160, FieldWidth = 88;
+    constexpr float MinimumLeft = RightLeft + 160, FieldWidth = 88, RowGap = 4;
     constexpr float MaximumLeft = MinimumLeft + FieldWidth + 8;
     constexpr float ResultsTop = RangeTop + RangePitch * static_cast<float>(RecordFilterValueRowCount) + 12;
     constexpr std::size_t ResultFlagBegin = 7; // Completed, Cleared, PauseMenuUsed sit under the ranges.
@@ -100,8 +100,8 @@ void RecordFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &te
     modeOptionRows_.clear();
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
     {
-        switches_[row] = &ui_kit::Switch(theme_, body, {}, "RecordFilter.Switch." + std::to_string(row));
-        rowLabels_[row] = &CreateText(theme_.Fonts(), body, "RecordFilter.RangeLabel." + std::to_string(row), 13, 600, Ink);
+        // The switch is its whole row up to the fields: a press on the row's name turns it too.
+        switches_[row] = &ui_kit::Switch(theme_.RowSwitch(), body, {}, "RecordFilter.Switch." + std::to_string(row));
     }
     for (std::size_t i = 0; i < fields_.size(); ++i)
     {
@@ -223,8 +223,7 @@ void RecordFilterPanel::Layout()
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
     {
         const float top = RangeY(row);
-        Place(*switches_[row], {RightLeft, top + 8, 40, 24}, h);
-        Place(*rowLabels_[row], {LabelLeft, top, MinimumLeft - LabelLeft - 4, RowHeight}, h);
+        Place(*switches_[row], {RightLeft, top, MinimumLeft - RowGap - RightLeft, RowHeight}, h);
     }
     for (std::size_t i = 0; i + 1 < fields_.size(); ++i)
         PlaceField(*fields_[i], {i % 2 == 0 ? MinimumLeft : MaximumLeft, RangeY(i / 2), FieldWidth, RowHeight}, h);
@@ -283,7 +282,7 @@ void RecordFilterPanel::RefreshTexts()
         ui_kit::TabsOf(*row.tabs).SetTabs(SizedTabs(labels, ModeTabMinimum));
     }
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
-        SetText(theme_.Fonts(), *rowLabels_[row], texts_->Get(RowKeys[row]));
+        ui_kit::SwitchOf(*switches_[row]).SetCaption(std::wstring(texts_->Get(RowKeys[row])));
     modal_->SetStatus(!error_ ? std::wstring{}
                              : std::wstring{texts_->Get("RecordFilter.error")} +
                                    song_select::DecodeDisplayText(*error_));

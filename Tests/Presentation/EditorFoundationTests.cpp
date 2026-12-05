@@ -1,4 +1,5 @@
 #include "EditorFoundationTests.h"
+#include "QuietTextHost.h"
 #include "Editing/ChartEditor.h"
 #include "EditorScene/Submodules/EditorForm.h"
 #include "EditorScene/Submodules/EditorModeForm.h"
@@ -14,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <crtdbg.h>
 #include <cmath>
 #include <functional>
 #include <iostream>
@@ -31,20 +33,6 @@ namespace
         if (!value)
             throw std::runtime_error(message);
     }
-
-    // A window's text input host that does nothing; a field takes the focus only with one.
-    class QuietHost final : public ITextInputHost
-    {
-      public:
-        void Activate() noexcept override {}
-        void Deactivate() noexcept override {}
-        void CancelComposition() noexcept override {}
-        void SetCompositionArea(TextInputArea) noexcept override {}
-        std::optional<std::wstring> ReadClipboardText() override { return std::nullopt; }
-        bool WriteClipboardText(std::wstring_view) noexcept override { return true; }
-        std::optional<double> CaretBlinkSeconds() const noexcept override { return std::nullopt; }
-        DoubleClickSettings DoubleClick() const noexcept override { return {}; }
-    };
 
     // A renderer that registers every image at one size, so the theme can read skin pictures.
     class SizedRenderer final : public Visual2DRenderSystem
@@ -132,6 +120,8 @@ namespace
         raises("SetPreview", {EditorChange::Layout, EditorChange::Mode}, [&] { state.SetPreview(); });
         raises("SetRealtime", {EditorChange::Layout}, [&] { state.SetRealtime(true); });
         raises("ToggleMetronome", {EditorChange::Transport}, [&] { state.ToggleMetronome(); });
+        raises("ZoomAudioIn", {EditorChange::Transport}, [&] { state.ZoomAudioIn(); });
+        raises("ZoomAudioOut", {EditorChange::Transport}, [&] { state.ZoomAudioOut(); });
         raises("EditTimingForm", {EditorChange::Forms}, [&] { state.EditTimingForm([](auto &) {}); });
         raises("AddNote", {EditorChange::Document, EditorChange::Selection},
                [&] { Check(!state.AddNote({1, {}}, 1), "A note goes in."); });
@@ -153,7 +143,7 @@ namespace
     // a disabled field takes no focus.
     void TestFormField(const UiTheme &theme, const EditorActionContext &context)
     {
-        QuietHost host;
+        QuietTextHost host;
         Visual2DCanvas canvas;
         auto &parent = canvas.Root().CreateChild("Form");
         parent.SetBounds({0, 0, 800, 600});
@@ -171,8 +161,10 @@ namespace
         const Rect bounds = parent.Children()[0]->Bounds();
         Check(bounds.x == 10 && bounds.y == 600 - 40 - 30 && bounds.width == 200,
               "A form rect from the top-left lands in the parent's own coordinates.");
-        Check(form.Node(id)->Parent() == parent.Children()[0].get() && form.Node(id)->Bounds().x == 6,
-              "The field's text sits inset in its box.");
+        const Rect fieldBounds = form.Node(id)->Bounds();
+        Check(form.Node(id)->Parent() == parent.Children()[0].get() && fieldBounds.x == 0 && fieldBounds.width == 200,
+              "The field covers its box, so a press anywhere in the box takes the keyboard.");
+        Check(theme.EditorField(false).horizontalPadding == 6, "The field's text sits inset in its box.");
         TextFieldComponent &field = FieldOf(form, id);
         form.SetText(id, L"one");
         Check(field.Text() == L"one", "A field shows the document's value.");
@@ -233,7 +225,7 @@ namespace
     // id names nothing after it, a refusal is still reported, and Update stops its walk.
     void TestFormReentry(const UiTheme &theme, const EditorActionContext &context)
     {
-        QuietHost host;
+        QuietTextHost host;
         Visual2DCanvas canvas;
         auto &parent = canvas.Root().CreateChild("Form");
         parent.SetBounds({0, 0, 800, 600});
@@ -283,7 +275,7 @@ namespace
     // fields keep the same rule for a field a build no longer declares.
     void TestLeaveRules(const UiTheme &theme, const EditorActionContext &context)
     {
-        QuietHost host;
+        QuietTextHost host;
         Visual2DCanvas canvas;
         auto &parent = canvas.Root().CreateChild("Form");
         parent.SetBounds({0, 0, 800, 600});
@@ -353,6 +345,37 @@ namespace
     }
 
     // Declares one of each control and returns their ids.
+    // Allocations this thread makes while the hook is set (Debug CRT); other threads' do not count.
+    // style-allow(global-mutable): the CRT hook is a plain function, so its count lives here.
+    thread_local long threadAllocations = 0;
+    int CountAllocation(const int type, void *, std::size_t, int, long, const unsigned char *, int)
+    {
+        if (type == _HOOK_ALLOC)
+            ++threadAllocations;
+        return TRUE;
+    }
+
+    // A number field's commit: other text is refused with its reason, a number goes to the workspace, and making the
+    // commit allocates nothing (it holds one function pointer).
+    void TestNumberCommit(const EditorActionContext &context)
+    {
+        const EditorNumberApply seek = [](EditorWorkspace &state, const double milliseconds) {
+            return state.Seek(milliseconds);
+        };
+#ifdef _DEBUG
+        threadAllocations = 0;
+        const _CRT_ALLOC_HOOK previous = _CrtSetAllocHook(CountAllocation);
+        const EditorFieldCommit commit = NumberCommit(seek);
+        _CrtSetAllocHook(previous);
+        Check(threadAllocations == 0, "Making a number commit allocates nothing.");
+#else
+        const EditorFieldCommit commit = NumberCommit(seek);
+#endif
+        Check(commit(context, "12x").has_value(), "Text that is no number is refused.");
+        Check(!commit(context, "250") && context.state.TimeMilliseconds() == 250, "A number goes to the workspace.");
+        std::cout << "Editor number commit: refusal, value and no allocation passed." << std::endl;
+    }
+
     struct Declared
     {
         EditorForm::Id label, field, button, toggle, choice;
@@ -379,9 +402,17 @@ namespace
         bool on = false;
         std::size_t chosen = 0;
         const Declared ids = DeclareAll(form, theme, clicks, on, chosen);
-        Check(form.Count() == 5 && parent.Children().size() == 7, "Five controls with two captions are seven nodes.");
+        Check(form.Count() == 5 && parent.Children().size() == 6,
+              "Five controls and the field's caption are six nodes (a switch's caption is its own).");
+        const Rect row = form.Node(ids.toggle)->Bounds();
+        Check(row.width == 300 && ui_kit::SwitchOf(*form.Node(ids.toggle)).Caption() == L"Snap",
+              "A switch covers its whole row with its caption.");
         form.SetText(ids.label, L"Renamed");
         Check(form.Node(ids.label)->GetComponent<TextVisualComponent>()->Text() == L"Renamed", "A label takes new text.");
+        form.SetText(ids.toggle, L"Grid");
+        form.SetText(ids.button, L"Go");
+        Check(ui_kit::SwitchOf(*form.Node(ids.toggle)).Caption() == L"Grid", "A switch takes a new caption.");
+        Check(form.Node(ids.button)->GetComponent<TextVisualComponent>()->Text() == L"Go", "A button takes new text.");
         Check(form.Handle(ActionOf(form, ids.button, Action::Clicked{}), context).handled && clicks == 1,
               "A button's click runs its action.");
         Check(form.Handle(ActionOf(form, ids.toggle, Action::ValueCommitted{1}), context).handled && on,
@@ -799,6 +830,7 @@ void TestEditorFoundation(ScreenVisual2DManager &visuals, const EngineServices &
     TestRevisions(editor->state);
     TestFormField(theme, context);
     TestFormControls(theme, context);
+    TestNumberCommit(context);
     TestFormReentry(theme, context);
     TestLeaveRules(theme, context);
     TestFormStress(theme);

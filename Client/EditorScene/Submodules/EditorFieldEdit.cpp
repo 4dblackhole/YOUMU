@@ -59,3 +59,15 @@ std::optional<std::string> CommitTaken(const std::string &typed, const EditorFie
         edit->Refused();
     return refused;
 }
+
+EditorFieldCommit NumberCommit(EditorNumberApply apply)
+{
+    return [apply](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
+        const auto number = ParseNumber(typed);
+        if (const auto *rejected = std::get_if<std::string>(&number))
+            return *rejected;
+        if (auto refused = apply(context.state, std::get<double>(number)))
+            return std::move(refused->message);
+        return std::nullopt;
+    };
+}

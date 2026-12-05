@@ -11,14 +11,13 @@ using namespace PhantomCore;
 namespace
 {
     namespace theme = ui_colors::theme;
-    // A field's caption sits this far above it; a switch stands at its row's right end, its caption before it.
-    constexpr float CaptionRise = 18, CaptionHeight = 16, CaptionSize = 12, SwitchCaptionSize = 14;
-    constexpr float SwitchWidth = 44, SwitchHeight = 24, SwitchRoom = 56;
+    // A field's caption sits this far above it.
+    constexpr float CaptionRise = 18, CaptionHeight = 16, CaptionSize = 12;
     constexpr std::uint16_t CaptionWeight = 600;
     // The gap between a segmented row's tabs.
     constexpr float ChoiceGap = 4;
-    // A field's text sits inset from its box's edges (the box's colours are the theme's).
-    constexpr float FieldInsetX = 6, FieldInsetY = 4, UnderlineHeight = 2;
+    // A field's underline along its box's bottom (the box's colours and the text's inset are the theme's).
+    constexpr float UnderlineHeight = 2;
 
     [[nodiscard]] TextFieldComponent &Input(Visual2DNode &node)
     {
@@ -100,10 +99,10 @@ EditorForm::Id EditorForm::Field(const Rect rect, std::wstring caption, const bo
 void EditorForm::PlaceField(const Item &item, const Rect rect)
 {
     item.frame->SetBounds(Local(rect));
-    // Inside the box (its own Y-up coordinates): the underline along its bottom, the text inset.
+    // Inside the box (its own Y-up coordinates): the underline along its bottom, the field over all of it, so a press
+    // anywhere in the box puts the keyboard in the field (the text sits inset by the field's padding).
     item.frame->Children().front()->SetBounds({0, 0, rect.width, UnderlineHeight});
-    item.node->SetBounds({FieldInsetX, FieldInsetY, std::max(rect.width - FieldInsetX * 2, 1.0F),
-                          std::max(rect.height - FieldInsetY * 2, 1.0F)});
+    item.node->SetBounds({0, 0, std::max(rect.width, 1.0F), std::max(rect.height, 1.0F)});
 }
 
 EditorForm::Id EditorForm::Button(const Rect rect, std::wstring text, const ButtonStyle &look, EditorAction action)
@@ -114,13 +113,10 @@ EditorForm::Id EditorForm::Button(const Rect rect, std::wstring text, const Butt
 
 EditorForm::Id EditorForm::Switch(const Rect row, std::wstring caption, Toggle toggle)
 {
-    const Rect track{row.x + row.width - SwitchWidth, row.y + (row.height - SwitchHeight) * .5F, SwitchWidth,
-                     SwitchHeight};
-    auto &node = ui_kit::Switch(theme_, parent_, Local(track), "Switch");
-    auto &label = CreateLabel(parent_, Local({row.x, row.y, row.width - SwitchRoom, row.height}), L"", "Caption");
-    editor_nodes::ShowText(theme_.Fonts(), label, std::move(caption), {{}, SwitchCaptionSize, CaptionWeight, theme::Ink},
-                           TextAlignment::Leading);
-    return Add(node, std::move(toggle), &label);
+    // The whole row is the switch: its caption and the track at the right end.
+    auto &node = ui_kit::Switch(theme_.Editor().formSwitch, parent_, Local(row), "Switch");
+    ui_kit::SwitchOf(node).SetCaption(std::move(caption));
+    return Add(node, std::move(toggle));
 }
 
 EditorForm::Id EditorForm::Choice(const Rect row, std::vector<std::wstring> options, const TabStyle &look, Choose choose)
@@ -139,22 +135,45 @@ EditorForm::Id EditorForm::Choice(const Rect row, std::vector<std::wstring> opti
 void EditorForm::SetText(const Id id, const std::wstring &text)
 {
     Item *item = Find(id);
-    if (item == nullptr)
-        return;
-    if (auto *field = std::get_if<FieldCommand>(&item->command))
-    {
-        // The document's value; the user's typing in the field stays.
-        if (const auto shown = field->edit.Show(text, Input(*item->node).HasKeyboardFocus()))
-            Input(*item->node).SetText(*shown);
-        return;
-    }
-    auto *label = item->node->GetComponent<TextVisualComponent>();
+    if (item != nullptr)
+        std::visit([&](auto &command) { Show(*item, command, text); }, item->command);
+}
+
+void EditorForm::Show(const Item &item, std::monostate, const std::wstring &text) const
+{
+    // A label keeps the faces it was declared with.
+    auto *label = item.node->GetComponent<TextVisualComponent>();
     if (label == nullptr || label->Text() == text)
         return;
     label->SetText(text);
-    // A label keeps the faces it was declared with; a button picks its face for the text itself.
-    if (std::holds_alternative<std::monostate>(item->command))
-        label->SetFont(LabelFont(item->fonts, text));
+    label->SetFont(LabelFont(item.fonts, text));
+}
+
+void EditorForm::Show(const Item &item, FieldCommand &field, const std::wstring &text) const
+{
+    // The document's value; the user's typing in the field stays.
+    if (const auto shown = field.edit.Show(text, Input(*item.node).HasKeyboardFocus()))
+        Input(*item.node).SetText(*shown);
+}
+
+void EditorForm::Show(const Item &item, const EditorAction &, const std::wstring &text) const
+{
+    // A button picks its face for the text itself.
+    auto *label = item.node->GetComponent<TextVisualComponent>();
+    if (label != nullptr && label->Text() != text)
+        label->SetText(text);
+}
+
+void EditorForm::Show(const Item &item, const Toggle &, const std::wstring &text) const
+{
+    auto &control = ui_kit::SwitchOf(*item.node);
+    if (control.Caption() != text)
+        control.SetCaption(text);
+}
+
+void EditorForm::Show(const Item &, const Choose &, const std::wstring &) const
+{
+    // A choice shows its options, set when it is declared.
 }
 
 void EditorForm::SetChosen(const Id id, const std::size_t index)
@@ -266,46 +285,66 @@ EditorForm::Answer EditorForm::Handle(const Action &action, const EditorActionCo
 {
     for (std::size_t index = 0; index < items_.size(); ++index)
     {
-        Item &item = items_[index];
-        if (item.node->Id() != action.source)
+        if (items_[index].node->Id() != action.source)
             continue;
-        const ActionType type = action.Type();
-        if (auto *field = std::get_if<FieldCommand>(&item.command))
-        {
-            auto &input = Input(*item.node);
-            if (type == ActionType::TextCanceled)
-            {
-                // Escape: the document's value comes back (the router already took the focus).
-                input.SetText(field->edit.Cancel());
-                return {true, {}};
-            }
-            if (type != ActionType::TextSubmitted)
-                return {true, {}};
-            static_cast<void>(field->edit.Read(input.Text()));
-            return {true, CommitField({index, generation_}, context)};
-        }
-        // Each command is copied out before it runs: it may declare the form again.
-        if (const auto *click = std::get_if<EditorAction>(&item.command); click != nullptr && type == ActionType::Clicked)
-        {
-            const EditorAction run = *click;
-            run(context);
-        }
-        else if (const auto *toggle = std::get_if<Toggle>(&item.command);
-                 toggle != nullptr && type == ActionType::ValueCommitted)
-        {
-            const Toggle run = *toggle;
-            run(context, action.Value().value_or(0.0) != 0.0);
-        }
-        else if (const auto *choose = std::get_if<Choose>(&item.command); choose != nullptr)
-        {
-            const auto chosen = action.SelectedIndex();
-            const Choose run = *choose;
-            if (chosen.has_value())
-                run(context, *chosen);
-        }
-        return {true, {}};
+        return std::visit([&](auto &command) { return Run(index, command, action, context); }, items_[index].command);
     }
     return {};
+}
+
+EditorForm::Answer EditorForm::Run(std::size_t, std::monostate, const Action &, const EditorActionContext &)
+{
+    return {true, {}};
+}
+
+EditorForm::Answer EditorForm::Run(const std::size_t index, FieldCommand &field, const Action &action,
+                                   const EditorActionContext &context)
+{
+    auto &input = Input(*items_[index].node);
+    if (action.Type() == ActionType::TextCanceled)
+    {
+        // Escape: the document's value comes back (the router already took the focus).
+        input.SetText(field.edit.Cancel());
+        return {true, {}};
+    }
+    if (action.Type() != ActionType::TextSubmitted)
+        return {true, {}};
+    static_cast<void>(field.edit.Read(input.Text()));
+    return {true, CommitField({index, generation_}, context)};
+}
+
+// Each command below is copied out before it runs: it may declare the form again and remove the item that held it.
+EditorForm::Answer EditorForm::Run(std::size_t, const EditorAction &click, const Action &action,
+                                   const EditorActionContext &context)
+{
+    if (action.Type() == ActionType::Clicked)
+    {
+        const EditorAction run = click;
+        run(context);
+    }
+    return {true, {}};
+}
+
+EditorForm::Answer EditorForm::Run(std::size_t, const Toggle &toggle, const Action &action,
+                                   const EditorActionContext &context)
+{
+    if (action.Type() == ActionType::ValueCommitted)
+    {
+        const Toggle run = toggle;
+        run(context, action.Value().value_or(0.0) != 0.0);
+    }
+    return {true, {}};
+}
+
+EditorForm::Answer EditorForm::Run(std::size_t, const Choose &choose, const Action &action,
+                                   const EditorActionContext &context)
+{
+    if (const auto chosen = action.SelectedIndex())
+    {
+        const Choose run = choose;
+        run(context, *chosen);
+    }
+    return {true, {}};
 }
 
 std::optional<std::string> EditorForm::Update(const EditorActionContext &context)

@@ -26,7 +26,8 @@ namespace
     constexpr FieldText SearchText{14, 600, 0};
     constexpr FieldText FormText{14, 400, 12};
     constexpr FieldText FormNumber{15, 400, 12};
-    constexpr FieldText EditorText{15, 600, 0};
+    // An editor field fills its box, so a press anywhere in it takes the keyboard; the text sits inset.
+    constexpr FieldText EditorText{15, 600, 6};
 
     // The selection is a light cobalt wash under the ink.
     constexpr float SelectionAlpha = .28F;
@@ -200,6 +201,16 @@ namespace
     constexpr Color FieldFill = ui_colors::Rgb(0xFFFFFF, .74F), FieldUnderline = ui_colors::Rgb(0xB5CFF5);
     constexpr Color FieldDisabled = ui_colors::Rgb(0xFFFFFF, .35F);
     constexpr float FormLabelSize = 14;
+    // A form switch's track at its row's right end and the caption before it.
+    constexpr float FormSwitchWidth = 44, FormSwitchHeight = 24, FormSwitchCaptionSize = 14, SwitchCaptionGap = 12;
+    constexpr std::uint16_t FormSwitchCaptionWeight = 600;
+    // A filter row's switch: the track first, its caption after it.
+    constexpr float RowSwitchWidth = 40, RowSwitchHeight = 24, RowSwitchCaptionSize = 13;
+    constexpr std::uint16_t RowSwitchCaptionWeight = 600;
+    // The Audio tab's steps: a light box over a light-blue line, and the captions beside them.
+    constexpr Color AudioStepFill = ui_colors::Rgb(0xFFFFFF, .85F), AudioStepLine = ui_colors::Rgb(0x9CCBFA);
+    constexpr float AudioStepSize = 15, AudioStepLineHeight = 2, AudioTextSize = 13;
+    constexpr std::uint16_t AudioStepWeight = 800, AudioWindowWeight = 800, AudioCaptionWeight = 700;
     constexpr std::uint16_t FormLabelWeight = 700;
     constexpr float TitleSize = 15, NameSize = 14, BadgeTextSize = 12, StatusSize = 13, LengthSize = 14;
     constexpr std::uint16_t TitleWeight = 800, NameWeight = 600, BadgeWeight = 800, StatusWeight = 600, LengthWeight = 700;
@@ -308,6 +319,17 @@ namespace
         return style;
     }
 
+    [[nodiscard]] SwitchStyle MakeRowSwitch(const UiFonts &fonts)
+    {
+        SwitchStyle style = MakeSwitch();
+        style.trackSize = {RowSwitchWidth, RowSwitchHeight};
+        style.caption = Text(fonts, RowSwitchCaptionSize, RowSwitchCaptionWeight, theme::Ink);
+        style.captionAfterTrack = true;
+        style.captionGap = SwitchCaptionGap;
+        style.disabledCaption = theme::Ink;
+        return style;
+    }
+
     [[nodiscard]] UiTheme::EditorLooks MakeEditorLooks(const UiFonts &fonts)
     {
         UiTheme::EditorLooks looks;
@@ -402,6 +424,20 @@ namespace
         looks.fieldUnderline = FieldUnderline;
         looks.fieldDisabled = FieldDisabled;
         looks.formLabel = Text(fonts, FormLabelSize, FormLabelWeight, theme::Ink);
+        looks.formSwitch = MakeSwitch();
+        looks.formSwitch.trackSize = {FormSwitchWidth, FormSwitchHeight};
+        looks.formSwitch.caption = Text(fonts, FormSwitchCaptionSize, FormSwitchCaptionWeight, theme::Ink);
+        looks.formSwitch.captionGap = SwitchCaptionGap;
+
+        looks.audioStep = MakeButton(fonts, States(AudioStepFill, PressedFill, GhostPressed, AudioStepFill), theme::Brand);
+        looks.audioStep.frame.cornerRadius = 0;
+        looks.audioStep.text = Text(fonts, AudioStepSize, AudioStepWeight, theme::Brand);
+        looks.audioStep.padding = 0;
+        looks.audioStep.underline = ControlFill::Solid(AudioStepLine);
+        looks.audioStep.underlineHeight = AudioStepLineHeight;
+        const auto window = fonts.Number(AudioWindowWeight, false);
+        looks.audioWindow = {{window.font, {}}, AudioTextSize, window.weight, theme::Ink};
+        looks.audioCaption = Text(fonts, AudioTextSize, AudioCaptionWeight, theme::InkSoft);
         return looks;
     }
 
@@ -544,7 +580,7 @@ UiTheme::UiTheme(const UiFonts &fonts)
       modeDropdown_(MakeDropdown(fonts, ModeValue, verticalScrollbar_)), primaryButton_(MakePrimary(fonts)),
       secondaryButton_(MakeButton(fonts, States(SecondaryFill, ui_colors::White, PressedFill, SecondaryFill),
                                   theme::BrandText)),
-      ghostButton_(MakeGhost(fonts)), switch_(MakeSwitch()), formTabs_(MakeTabs(fonts, FormTabSize)),
+      ghostButton_(MakeGhost(fonts)), switch_(MakeSwitch()), rowSwitch_(MakeRowSwitch(fonts)), formTabs_(MakeTabs(fonts, FormTabSize)),
       compactTabs_(MakeTabs(fonts, CompactTabSize)), percentSlider_(MakePercentSlider(fonts)),
       tooltip_(MakeTooltip(fonts)), contextMenu_(MakeContextMenu(verticalScrollbar_)), dialog_(MakeDialog()),
       alertButton_(Underlined(secondaryButton_, PlainUnderline, theme::Brand)),
