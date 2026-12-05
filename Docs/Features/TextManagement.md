@@ -53,7 +53,7 @@ INI 문법:
   [내장 글꼴](Assets.md#내장-글꼴)).
 - 리디자인 화면의 글꼴은 `UiFonts::Text(문자열)`(Nunito, 한글·가나·한자가 있으면 Noto Sans KR)과
   `UiFonts::Number(굵기, 기울임)`(Barlow Semi Condensed)이 고른다. 굵기·크기는 각 View가 정한다.
-- 입력칸은 엔진 입력칸이라 다른 글자와 같은 렌더러·글꼴을 쓴다(`Presentation/UiTextField`: 숫자 칸은 `UiFonts::Number`,
+- 입력칸은 엔진 입력칸이라 다른 글자와 같은 렌더러·글꼴을 쓴다(`Presentation/UiControlStyles`: 숫자 칸은 `UiFonts::Number`,
   글자 칸은 `UiFonts::Text`를 글마다 고른다).
 
 언어를 추가할 때:

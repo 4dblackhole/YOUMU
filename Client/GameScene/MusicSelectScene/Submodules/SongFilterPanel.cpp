@@ -214,10 +214,7 @@ void SongFilterPanel::RefreshRows()
         labels_[row]->GetComponent<TextVisualComponent>()->SetTextColor(available ? Ink : Caption);
     }
     for (std::size_t i = 0; i < fields_.size(); ++i)
-    {
-        const bool focused = FieldInput(*fields_[i]).HasKeyboardFocus();
-        StyleField(*fields_[i], focused, RowAvailable(i / 2));
-    }
+        StyleField(*fields_[i], RowAvailable(i / 2));
 }
 
 void SongFilterPanel::SynchronizeText()
@@ -274,12 +271,11 @@ bool SongFilterPanel::ProcessAction(const Action &action)
             draft_.mode = modes_[*selected];
         return true;
     }
-    // Enter in a field applies, Escape (outside a composition) closes, as the buttons do.
-    if (FieldOf(action))
+    if (const auto request = FieldRequestOf(fields_, action))
     {
-        if (action.Type() == ActionType::TextSubmitted)
+        if (*request == FieldRequest::Apply)
             TryApply();
-        else if (action.Type() == ActionType::TextCanceled)
+        else if (*request == FieldRequest::Close)
             Close();
         return true;
     }
@@ -323,14 +319,6 @@ void SongFilterPanel::ProcessInput(const InputState &input, const bool keysCaptu
         Close();
     else if (input.WasKeyPressed(VK_RETURN))
         TryApply();
-}
-
-std::optional<std::size_t> SongFilterPanel::FieldOf(const Action &action) const
-{
-    for (std::size_t i = 0; i < fields_.size(); ++i)
-        if (IsFieldInput(*fields_[i], action))
-            return i;
-    return std::nullopt;
 }
 
 std::optional<SongFilter> SongFilterPanel::TakeApplied()
