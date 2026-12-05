@@ -109,6 +109,9 @@ class OptionsCategory
 
     // Clicks and selections on its own controls; false leaves the action to the next category.
     [[nodiscard]] virtual bool ProcessAction(const PhantomCore::Action &action) = 0;
+    // A report that the overlay layer closed one of its dialogs on its own (Modal::WasDismissed): the category drops
+    // what it waited for there. It comes from a hidden node, so it passes no visibility check first.
+    [[nodiscard]] virtual bool ProcessDismissed(const PhantomCore::Action &) { return false; }
     // Drags on its own controls, asked in section order before the panel scrolls.
     [[nodiscard]] virtual OptionsPointer ProcessPointer(const PhantomCore::InputState &input,
                                                         std::optional<PhantomCore::Point> canvasPointer,

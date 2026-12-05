@@ -73,7 +73,7 @@ void SongFavoritesPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &t
     texts_ = &texts;
     // The engine dialog frame: a shade over the screen that takes every press missing the panel, and the
     // centred panel, above the song list and below lists and hints opened from it.
-    modal_.emplace(canvas, ModalStyle{Color{0, 0, 0, .3F}}, "Favorites");
+    modal_.emplace(canvas, theme.Dialog(), "Favorites");
     overlay_ = &modal_->Scrim();
     panel_ = &modal_->Panel();
     ApplySpriteStyle(*panel_, PanelWhite, PanelWhite);
@@ -97,6 +97,7 @@ void SongFavoritesPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &t
     remove_ = &Button(*panel_, "Favorites.Delete");
     apply_ = &Button(*panel_, "Favorites.Apply");
     close_ = &Button(*panel_, "Favorites.Close");
+    modal_->SetKeyButtons(apply_->Id(), close_->Id());
     previous_ = &Button(*panel_, "Favorites.Previous");
     next_ = &Button(*panel_, "Favorites.Next");
     Text(*previous_, L"↑");
@@ -154,9 +155,8 @@ void SongFavoritesPanel::SetViewport()
 }
 void SongFavoritesPanel::Layout()
 {
-    const auto logical = canvas_->LogicalSize();
-    const float width = std::max(280.0F, std::min(600.0F, logical.width - 24));
-    constexpr float height = 452;
+    // The engine frame scales the panel down where it does not fit.
+    constexpr float width = 600, height = 452;
     modal_->SetPanelSize({width, height});
     title_->SetBounds({24, 400, width - 150, 30});
     close_->SetBounds({width - 104, 400, 80, 30});
@@ -266,7 +266,8 @@ void SongFavoritesPanel::EditName(bool create)
                            if (auto problem = draft_.NameProblem(name, create ? 0 : selected_))
                                return DecodeDisplayText(*problem);
                            return std::nullopt;
-                       }});
+                       },
+                       std::wstring{texts_->Get("Favorites.nameTooLong")}});
 }
 void SongFavoritesPanel::ApplyName(std::wstring name)
 {
@@ -384,8 +385,14 @@ bool SongFavoritesPanel::ProcessAction(const Action &action)
 void SongFavoritesPanel::ProcessInput(const InputState &input, const KeyboardResult &keys,
                                       const std::optional<Point> pointer)
 {
-    // While the name dialog is open its field and buttons answer; the panel behind waits.
-    if (!IsVisible() || (nameDialog_ && nameDialog_->IsOpen())) return;
+    if (!IsVisible()) return;
+    // While the name dialog is open its field, buttons and Enter/Esc answer; the panel behind waits.
+    if (nameDialog_ && nameDialog_->IsOpen())
+    {
+        auto answer = nameDialog_->ProcessInput(input, keys);
+        if (answer.name) ApplyName(std::move(*answer.name));
+        return;
+    }
     if (pointer && list_->BoundsInCanvas().Contains(*pointer) && SceneWheelDelta(input) != 0)
         MoveList(SceneWheelDelta(input) > 0 ? -1 : 1);
     if (discardKeys_) { discardKeys_ = false; return; }
@@ -395,8 +402,9 @@ void SongFavoritesPanel::ProcessInput(const InputState &input, const KeyboardRes
             waitRelease_ = false;
         return;
     }
-    if (ui_modal::ScreenKeyPressed(input, keys, VK_ESCAPE)) Close();
-    else if (ui_modal::ScreenKeyPressed(input, keys, VK_RETURN)) applied_ = draft_;
+    // Esc and Enter are the Close and Apply buttons' clicks.
+    if (const auto key = modal_->KeyChoice(input, keys))
+        static_cast<void>(ProcessAction(Action{*key, Action::Clicked{}, 0}));
 }
 std::optional<SongFavoritesValues> SongFavoritesPanel::TakeApplied() { return std::exchange(applied_, std::nullopt); }
 void SongFavoritesPanel::ShowError(std::string error) { error_ = std::move(error); RefreshTexts(); }

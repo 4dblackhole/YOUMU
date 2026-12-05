@@ -1328,6 +1328,58 @@ namespace
                              {TextInputEvent{TextInputEvent::EditKey{VK_RETURN, false, false, false}}});
         Check(!ShownNode(dialog), "The committed composition is taken as the name on the next Enter.");
     }
+    // A real click through the view: the press moves the keyboard focus (off a field onto a button) like a mouse.
+    void ViewClick(MusicSelectView &view, const Visual2DNode &node)
+    {
+        const auto bounds = node.BoundsInCanvas();
+        const Point at{bounds.x + bounds.width * .5F, bounds.y + bounds.height * .5F};
+        InputState press;
+        InputStateTestAccess::Mouse(press, at, 0);
+        InputStateTestAccess::Button(press, true);
+        static_cast<void>(view.Update(press, 0));
+        InputStateTestAccess::Begin(press);
+        InputStateTestAccess::Mouse(press, at, 0);
+        InputStateTestAccess::Button(press, false);
+        static_cast<void>(view.Update(press, 0));
+    }
+    // One Update with a key pressed and nothing typed (no field has the focus).
+    void PressKey(MusicSelectView &view, const std::uint16_t key)
+    {
+        InputState input;
+        InputStateTestAccess::Key(input, key, true);
+        static_cast<void>(view.Update(input, 0));
+        InputStateTestAccess::Begin(input);
+        InputStateTestAccess::Key(input, key, false);
+        static_cast<void>(view.Update(input, 0));
+    }
+    // Enter and Escape answer the name dialog wherever the focus is: after OK refused an empty name (the click took
+    // the focus off the field), Escape cancels, and on a second try Enter retries the same refused name.
+    void FavoriteNameKeys(MusicSelectView &view, Visual2DCanvas &canvas)
+    {
+        const auto *dialog = Find(canvas.Root(), "Favorites.Name.Overlay");
+        const auto status = [&] {
+            const auto *node = Find(canvas.Root(), "Favorites.Name.StatusText");
+            return node ? std::wstring(node->GetComponent<TextVisualComponent>()->Text()) : std::wstring{};
+        };
+        for (const bool cancel : {true, false})
+        {
+            Click(canvas, *Find(canvas.Root(), "Favorites.Create"));
+            InputState none;
+            static_cast<void>(view.Update(none, 0));
+            TypeIntoFocusedField(view, L"", std::nullopt);
+            ViewClick(view, *Find(canvas.Root(), "Favorites.Name.Apply"));
+            Check(ShownNode(dialog) && !status().empty(), "OK refuses an empty name and the dialog stays.");
+            const auto refused = status();
+            PressKey(view, cancel ? VK_ESCAPE : VK_RETURN);
+            if (cancel)
+                Check(!ShownNode(dialog) && ShownNode(Find(canvas.Root(), "Favorites.Overlay")),
+                      "Escape cancels the name dialog without a focused field.");
+            else
+                Check(ShownNode(dialog) && status() == refused, "Enter retries OK without a focused field.");
+        }
+        PressKey(view, VK_ESCAPE);
+        Check(!ShownNode(dialog), "and Escape still closes it.");
+    }
     void TestFavoriteFolders()
     {
         for (const auto purpose : {SongSelectPurpose::Gameplay, SongSelectPurpose::Editor})
@@ -1480,6 +1532,18 @@ namespace
             Check(state.Favorites().Values().folders.size() == 12, "Create and rename are also transactional drafts.");
             FavoriteNameRefusals(view, *canvas, L"Renamed 練習");
             click("Favorites.Delete"); // The name the IME test created goes again.
+            FavoriteNameKeys(view, *canvas);
+            // The 600 wide collection panel fits a 4:3 screen whole; only a narrower one scales it.
+            for (const auto [width, expected] : {std::pair{960U, 600.0F}, std::pair{480U, 480.0F}})
+            {
+                visuals.OnResize(width, 720);
+                view.OnResize(width, 720);
+                const auto panel = Find(canvas->Root(), "Favorites.Panel")->BoundsInCanvas();
+                Check(std::abs(panel.width - expected) < .5F && std::abs(panel.x + panel.width / 2) < .5F,
+                      "The collection panel keeps 600 on 4:3 and scales down only where it does not fit.");
+            }
+            visuals.OnResize(1280, 720);
+            view.OnResize(1280, 720);
             Check(state.Favorites().Values().folders.size() == 12, "Refused names change nothing saved.");
             click("Favorites.Apply");
             Check(state.Favorites().Values().Find(13) && state.Favorites().Values().Find(13)->name == L"Renamed 練習",

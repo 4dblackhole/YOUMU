@@ -52,9 +52,11 @@ class UiTheme final
     [[nodiscard]] const PhantomCore::TooltipStyle &Tooltip() const noexcept { return tooltip_; }
     // The right-click menu: a navy plate of white rows, the pointed row in cobalt.
     [[nodiscard]] const PhantomCore::PopupMenuStyle &ContextMenu() const noexcept { return contextMenu_; }
-    // Dialogs and alerts: a navy scrim, scaled down below 1280 wide.
+    // Every dialog and alert: a navy scrim; a panel scales down only where it does not fit the screen.
     [[nodiscard]] const PhantomCore::ModalStyle &Dialog() const noexcept { return dialog_; }
-    // An irreversible action of an alert (Discard): the secondary button in red.
+    // An alert's plain button (the secondary one over an underline that turns cobalt while pointed) and its
+    // irreversible action (Discard: the same in red).
+    [[nodiscard]] const PhantomCore::ButtonStyle &AlertButton() const noexcept { return alertButton_; }
     [[nodiscard]] const PhantomCore::ButtonStyle &DangerButton() const noexcept { return dangerButton_; }
 
   private:
@@ -84,5 +86,6 @@ class UiTheme final
     const PhantomCore::TooltipStyle tooltip_;
     const PhantomCore::PopupMenuStyle contextMenu_;
     const PhantomCore::ModalStyle dialog_;
+    const PhantomCore::ButtonStyle alertButton_;
     const PhantomCore::ButtonStyle dangerButton_;
 };

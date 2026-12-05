@@ -7,6 +7,7 @@
 #include "Presentation/UiAlert.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiKit.h"
+#include "Presentation/UiNameDialog.h"
 #include "Presentation/VolumeOverlay.h"
 #include "YOUMUAssets.h"
 #include "TestAssets.h"
@@ -192,6 +193,18 @@ namespace
             catch (const std::out_of_range &) {}
         }
         throw std::out_of_range("Node not found");
+    }
+    bool SameColor(const Color a, const Color b)
+    {
+        return std::abs(a.red - b.red) + std::abs(a.green - b.green) + std::abs(a.blue - b.blue) +
+                   std::abs(a.alpha - b.alpha) < .001F;
+    }
+    // The node and every ancestor are visible (a closed engine dialog hides its layer entry).
+    bool ShownNode(const Visual2DNode &node)
+    {
+        for (const Visual2DNode *at = &node; at != nullptr; at = at->Parent())
+            if (!at->IsVisible()) return false;
+        return true;
     }
     DropdownComponent &Combo(Visual2DCanvas &canvas, std::string_view name)
     {
@@ -1038,6 +1051,20 @@ namespace
         Check(settings.Values().modeKeys.at("Taiko").at("LeftDon")[3] == 0, "Auxiliary slot can be cleared independently.");
         Check(FindNode(canvas.Root(), "Options.Key.Taiko.LeftDon.3").GetComponent<TextVisualComponent>()->Text() == L"+",
               "An unassigned auxiliary slot shows only a faint plus.");
+        // The layer closing the key dialog on its own (a Scene leaving: CloseAll) ends a key wait in it, so the next
+        // key is not bound unseen.
+        click("Options.Key.Taiko.RightDon.1");
+        Check(panel.OwnsKeyboard(), "A key slot waits for a key.");
+        canvas.Overlays().CloseAll();
+        for (const Action &action : canvas.TakeActions())
+            static_cast<void>(panel.ProcessAction(action));
+        Check(!panel.OwnsKeyboard() && !ShownNode(FindNode(canvas.Root(), "Options.Taiko.Keys.Panel")),
+              "A key dialog the layer closed drops its key wait.");
+        panel.HandleKey('J', router);
+        Check(!settings.Values().modeKeys.at("Taiko").contains("RightDon"),
+              "No key is bound after the dialog was dismissed.");
+        click("Options.Taiko.OpenKeys");
+        canvas.Update(0);
         click("Options.Key.Taiko.RightDon.0");
         panel.HandleKey(VK_ESCAPE, router);
         panel.HandleKey(VK_ESCAPE, router);
@@ -1136,7 +1163,64 @@ namespace
             router.Process(canvas, hover);
             Check(dialog.IsOpen() && router.HoveredNode() == alert.ButtonNode(2)->Id(),
                   "An alert opened over a dialog is on top and the dialog stays open.");
+            // A plain button's underline turns cobalt while pointed, an irreversible one's red (UiTheme styles).
+            const auto underline = [](const Visual2DNode &button) {
+                for (const auto &child : button.Children())
+                    if (child->Name() == "Button.Underline")
+                        return child->GetComponent<SpriteVisualComponent>()->Style().normal;
+                return Color{};
+            };
+            canvas.Update(0);
+            const Color cancelRest = underline(*alert.ButtonNode(1)), discardRest = underline(*alert.ButtonNode(0));
+            hover.position = centre(*alert.ButtonNode(1));
+            router.Process(canvas, hover);
+            canvas.Update(0);
+            Check(SameColor(underline(*alert.ButtonNode(1)), ui_colors::theme::Brand) &&
+                      !SameColor(cancelRest, ui_colors::theme::Brand),
+                  "A plain alert button's underline turns cobalt while pointed.");
+            hover.position = centre(*alert.ButtonNode(0));
+            router.Process(canvas, hover);
+            canvas.Update(0);
+            Check(SameColor(underline(*alert.ButtonNode(0)), ui_colors::theme::Danger) &&
+                      !SameColor(discardRest, ui_colors::theme::Danger),
+                  "An irreversible button's underline turns red while pointed.");
+            const auto line = [&](const Visual2DNode &button) {
+                for (const auto &child : button.Children())
+                    if (child->Name() == "Button.Underline")
+                        return child->BoundsInCanvas();
+                return Rect{};
+            };
+            Check(std::abs(line(*alert.ButtonNode(1)).y - alert.ButtonNode(1)->BoundsInCanvas().y) < .01F &&
+                      line(*alert.ButtonNode(1)).height == 2,
+                  "The underline is 2px along the button's bottom edge.");
             router.Reset(canvas);
+        }
+        // A 4:3 screen keeps the 480 wide alert whole; a resize places it at the new centre at once.
+        canvas.SetFixedLogicalSize({960, 720});
+        {
+            const auto narrow = FindNode(canvas.Root(), "Alert.Panel").BoundsInCanvas();
+            Check(narrow.width == UiAlert::Width && std::abs(narrow.x + narrow.width / 2) < .01F,
+                  "A 4:3 screen keeps the alert's size and centre.");
+        }
+        canvas.SetFixedLogicalSize({400, 720});
+        {
+            const auto tiny = FindNode(canvas.Root(), "Alert.Panel").BoundsInCanvas();
+            Check(std::abs(tiny.width - 400) < .5F && std::abs(tiny.x + tiny.width / 2) < .01F,
+                  "Only a screen narrower than the alert scales it down.");
+        }
+        canvas.SetFixedLogicalSize({1280, 720});
+        // Showing an alert closes an open hint too.
+        {
+            Tooltip tip(canvas, themeOwner->Tooltip());
+            auto &hinted = CreateButton(canvas.Root(), {300, -300, 80, 40}, L"", "Hinted");
+            TooltipContent hint;
+            hint.label = L"Hint";
+            tip.Set(hinted, hint);
+            tip.Update(1.0, idle, hinted.Id());
+            Check(tip.IsShown(), "A hint shows before the alert.");
+            alert.Show(unsaved);
+            Check(!tip.IsShown(), "Showing an alert closes an open hint.");
+            static_cast<void>(canvas.RemoveNode(hinted.Id()));
         }
         Check(!alert.Update(enter) && alert.IsOpen(), "The key that led to an alert does not answer it.");
         Check(alert.Update(enter) == 2U && !alert.IsOpen(), "Enter chooses the primary button.");
@@ -1179,6 +1263,56 @@ namespace
         Check(!alert.IsOpen() && !alert.Update(enter), "A hidden alert answers nothing.");
         router.Reset(canvas);
         alertOwner.reset();
+    }
+
+    // The name dialog: a name longer than its field opens cut with the reason, and the cut text is never taken; an
+    // edited name is. Enter and Escape answer it with no focused field.
+    void TestNameDialog()
+    {
+        Visual2DCanvas canvas;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        UiNameDialog dialog(canvas, skinSelection, *themeOwner, "Name", nullptr);
+        const auto status = [&] {
+            return std::wstring(FindNode(canvas.Root(), "Name.StatusText").GetComponent<TextVisualComponent>()->Text());
+        };
+        const auto press = [](const std::uint16_t key) {
+            InputState input;
+            InputStateTestAccess::Key(input, key);
+            return input;
+        };
+        const std::wstring longName(1200, L'n');
+        dialog.Open({L"Rename", L"Name", L"OK", L"Cancel", longName, nullptr, L"Too long"});
+        auto &field = FindNode(canvas.Root(), "Name.Field");
+        Check(dialog.IsOpen() && status() == L"Too long", "A name longer than the field says so when it opens.");
+        const Action ok{FindNode(canvas.Root(), "Name.Apply").Id(), Action::Clicked{}, 0};
+        auto answer = dialog.ProcessAction(ok);
+        Check(answer.handled && !answer.name && dialog.IsOpen(), "OK refuses the cut name.");
+        answer = dialog.ProcessInput(press(VK_RETURN), KeyboardResult{});
+        const bool refused = answer.handled && !answer.name;
+        Check(refused && dialog.IsOpen() && status() == L"Too long",
+              "Enter without a focused field is OK, and still refuses the cut name.");
+        ui_modal::SetFieldText(field, L"Short");
+        answer = dialog.ProcessInput(press(VK_RETURN), KeyboardResult{});
+        Check(answer.name == L"Short" && !dialog.IsOpen(), "An edited name is taken.");
+        dialog.Open({L"Rename", L"Name", L"OK", L"Cancel", L"Kept", nullptr, L"Too long"});
+        Check(status().empty(), "A name that fits opens without a reason.");
+        answer = dialog.ProcessInput(press(VK_ESCAPE), KeyboardResult{});
+        Check(answer.handled && !answer.name && !dialog.IsOpen(), "Escape without a focused field cancels.");
+        dialog.Open({L"Rename", L"Name", L"OK", L"Cancel", L"Kept", nullptr, L"Too long"});
+        answer = dialog.ProcessInput(press(VK_RETURN), KeyboardResult{true});
+        Check(!answer.handled && dialog.IsOpen(), "A key the focused field took is not the dialog's.");
+        canvas.Overlays().CloseAll();
+        Check(!dialog.IsOpen(), "The layer closing it leaves it closed.");
+        // Short stress: open and close ten thousand times.
+        for (int round = 0; round < 10000; ++round)
+        {
+            dialog.Open({L"Rename", L"Name", L"OK", L"Cancel", L"Kept", nullptr, L"Too long"});
+            dialog.Close();
+        }
+        Check(!dialog.IsOpen() && canvas.Overlays().OpenCount() == 0, "Ten thousand opens leave nothing open.");
     }
 
     void TestActualAudio()
@@ -1670,6 +1804,7 @@ int main()
         TestAltWheelVolume();
         TestTooltipHints();
         TestAlert();
+        TestNameDialog();
         TestActualAudio();
         std::filesystem::remove_all(folder);
         std::cout << "Options panel and persistence tests passed.\n";

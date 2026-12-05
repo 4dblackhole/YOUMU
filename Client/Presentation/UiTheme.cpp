@@ -161,9 +161,11 @@ namespace
     constexpr std::wstring_view MenuFaceName = L"Segoe UI";
     constexpr std::uint16_t MenuWeight = 400;
     constexpr Color MenuRule = ui_colors::Rgb(0xFFFFFF, .2F);
-    // Dialogs: a navy scrim over the screen; the panel scales down on screens under 1280 wide.
+    // Dialogs: a navy scrim over the screen; a panel scales down only where it does not fit.
     constexpr Color DialogScrim = ui_colors::Rgb(0x142F5E, .42F);
-    constexpr float DialogReferenceWidth = 1280;
+    // An alert's plain and irreversible buttons: a 2px underline, light at rest, strong while pointed or held.
+    constexpr float DialogUnderline = 2;
+    constexpr Color PlainUnderline = ui_colors::Rgb(0xB5CFF5), DangerUnderline = ui_colors::Rgb(0xF1C5CF);
 
     [[nodiscard]] StateColors States(const Color normal, const Color hovered, const Color pressed, const Color disabled)
     {
@@ -263,7 +265,13 @@ namespace
     {
         ModalStyle style;
         style.scrim = DialogScrim;
-        style.referenceWidth = DialogReferenceWidth;
+        return style;
+    }
+
+    [[nodiscard]] ButtonStyle Underlined(ButtonStyle style, const Color rest, const Color strong)
+    {
+        style.underline = States(rest, strong, strong, rest);
+        style.underlineHeight = DialogUnderline;
         return style;
     }
 
@@ -293,8 +301,10 @@ UiTheme::UiTheme(const UiFonts &fonts)
       ghostButton_(MakeGhost(fonts)), switch_(MakeSwitch()), formTabs_(MakeTabs(fonts, FormTabSize)),
       compactTabs_(MakeTabs(fonts, CompactTabSize)), percentSlider_(MakePercentSlider(fonts)),
       tooltip_(MakeTooltip(fonts)), contextMenu_(MakeContextMenu(verticalScrollbar_)), dialog_(MakeDialog()),
-      dangerButton_(MakeButton(fonts, States(SecondaryFill, theme::DangerSurface, PressedFill, SecondaryFill),
-                               theme::Danger))
+      alertButton_(Underlined(secondaryButton_, PlainUnderline, theme::Brand)),
+      dangerButton_(Underlined(MakeButton(fonts, States(SecondaryFill, theme::DangerSurface, PressedFill, SecondaryFill),
+                                          theme::Danger),
+                               DangerUnderline, theme::Danger))
 {
 }
 

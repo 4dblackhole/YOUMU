@@ -37,7 +37,7 @@ void OsuImportPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts
     texts_ = &texts;
     // The engine dialog frame: a shade over the screen that takes every press missing the panel, and the
     // centred panel, above the song list and below lists and hints opened from it.
-    modal_.emplace(canvas, ModalStyle{Color{0, 0, 0, .3F}}, "OsuImport");
+    modal_.emplace(canvas, theme_.Dialog(), "OsuImport");
     overlay_ = &modal_->Scrim();
     panel_ = &modal_->Panel();
     ApplySpriteStyle(*panel_, PanelWhite, PanelWhite);
@@ -56,6 +56,7 @@ void OsuImportPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts
     list_ = &panel_->CreateChild("OsuImport.Difficulties");
     import_ = &Button(*panel_, "OsuImport.Import");
     cancel_ = &Button(*panel_, "OsuImport.Cancel");
+    modal_->SetKeyButtons(import_->Id(), cancel_->Id());
     previous_ = &Button(*panel_, "OsuImport.Previous");
     next_ = &Button(*panel_, "OsuImport.Next");
     Text(*previous_, L"↑");
@@ -148,12 +149,12 @@ void OsuImportPanel::Shutdown() noexcept
 void OsuImportPanel::SetViewport() { if (panel_) Layout(); }
 void OsuImportPanel::Layout()
 {
-    const auto logical = canvas_->LogicalSize();
-    const float width = std::max(280.0F, std::min(640.0F, logical.width - 24));
+    // The engine frame scales the panel down where it does not fit.
+    constexpr float width = 640, progressWidth = 480;
     ShowListParts(!progress_);
     if (progress_)
     {
-        LayoutProgress(std::min(width, 480.0F));
+        LayoutProgress(progressWidth);
         return;
     }
     constexpr float height = 452;
@@ -179,7 +180,6 @@ void OsuImportPanel::ShowListParts(const bool shown)
 }
 void OsuImportPanel::LayoutProgress(const float width)
 {
-    const auto logical = canvas_->LogicalSize();
     modal_->SetPanelSize({width, ProgressHeight});
     title_->SetBounds({24, 146, width - 48, 30});
     folder_->SetBounds({24, 116, width - 48, 24});
@@ -333,12 +333,9 @@ void OsuImportPanel::ProcessInput(const InputState &input, std::optional<Point> 
             waitRelease_ = false;
         return;
     }
-    if (progress_)
-    {
-        if (input.WasKeyPressed(VK_ESCAPE)) cancelRequested_ = true;
-        return;
-    }
-    if (input.WasKeyPressed(VK_ESCAPE)) AnswerCancel();
-    else if (input.WasKeyPressed(VK_RETURN)) AnswerImport();
+    // Esc and Enter are the Cancel and Import buttons' clicks (Cancel stops the conversion while it runs). The panel
+    // holds no field and no field outside it keeps the focus while it is open: no key is a field's.
+    if (const auto key = modal_->KeyChoice(input, KeyboardResult{}))
+        static_cast<void>(ProcessAction(Action{*key, Action::Clicked{}, 0}));
 }
 std::optional<OsuImportChoice> OsuImportPanel::TakeChoice() { return std::exchange(choice_, std::nullopt); }

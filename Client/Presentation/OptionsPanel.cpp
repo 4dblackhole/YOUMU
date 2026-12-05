@@ -374,6 +374,13 @@ bool OptionsPanel::ProcessPointer(const InputState &input, const std::optional<P
 
 bool OptionsPanel::ProcessAction(const Action &action)
 {
+    if (action.Type() == ActionType::Dismissed)
+    {
+        const bool dismissed =
+            std::ranges::any_of(categories_, [&action](const auto &category) { return category->ProcessDismissed(action); });
+        if (dismissed)
+            return true;
+    }
     if (!targetOpen_)
         return false;
     if (!CanProcessAction(action.source))

@@ -157,7 +157,7 @@ void OptionsInput::CreateKeyCard(KeyOverlay &overlay, const ModeInputLayout &lay
 // The modal: the engine dialog frame, a scrim over the whole canvas and the centred panel, above the drawer.
 void OptionsInput::CreateKeyModal(KeyOverlay &overlay, const std::string &prefix)
 {
-    overlay.modal = std::make_unique<Modal>(context_.Canvas(), ModalStyle{ScrimColor}, prefix + ".Keys");
+    overlay.modal = std::make_unique<Modal>(context_.Canvas(), context_.Theme().Dialog(), prefix + ".Keys");
     overlay.modal->SetPanelSize({ModalWidth, ModalHeight});
     overlay.scrim = &overlay.modal->Scrim();
     overlay.panel = &overlay.modal->Panel();
@@ -582,6 +582,16 @@ bool OptionsInput::ProcessAction(const Action &action)
             return true;
         }
     return false;
+}
+
+bool OptionsInput::ProcessDismissed(const Action &action)
+{
+    const bool ours = std::ranges::any_of(keyOverlays_, [&action](const KeyOverlay &overlay) {
+        return overlay.modal->WasDismissed(action);
+    });
+    if (ours)
+        context_.CancelKeyboardEdit();
+    return ours;
 }
 
 bool OptionsInput::ProcessOverlayAction(KeyOverlay &overlay, const Action &action)

@@ -419,8 +419,10 @@ void PlayOptionsPanel::ProcessInput(const InputState &input, const KeyboardResul
     // F2 restores the defaults like Reset, and F1 closes the panel it opened (osu!'s mod select keys).
     if (ScreenKeyPressed(input, keys, VK_F2))
         Reset();
-    const bool closeKey = ScreenKeyPressed(input, keys, VK_ESCAPE) || ScreenKeyPressed(input, keys, VK_RETURN);
-    if (closeKey || ScreenKeyPressed(input, keys, VK_F1))
+    // Enter and Esc are the close buttons' clicks (the primary action closes the panel too).
+    if (const auto click = modal_.KeyClick(input, keys))
+        static_cast<void>(ProcessAction(*click));
+    else if (ScreenKeyPressed(input, keys, VK_F1))
         Close();
 }
 

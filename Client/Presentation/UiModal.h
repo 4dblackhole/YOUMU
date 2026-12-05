@@ -13,7 +13,8 @@
 // covers the canvas and takes every pointer; the centred light panel carries a 4px cobalt band, "✦ Title" at the
 // top left, an optional ✕, the body, an optional error line, a rule and the footer: Reset at the left, Cancel
 // and the primary action at the right. Body widgets are placed from the body's top-left in logical pixels.
-// A screen narrower than 16:9 scales the whole modal like the song select board.
+// A screen the modal does not fit scales it down (the engine frame). Enter chooses the primary action and Esc the
+// cancel button (or the ✕) while no focused field takes the key.
 class UiModal final
 {
   public:
@@ -39,7 +40,7 @@ class UiModal final
     void SetTexts(std::wstring_view title, std::wstring_view reset, std::wstring_view cancel, std::wstring_view primary);
     // An empty text hides the error line.
     void SetStatus(std::wstring_view text);
-    // Sizes the panel for a body of this height, centres it on the canvas and scales it on narrow screens.
+    // Sizes the panel for a body of this height, centres it on the canvas and scales it where it does not fit.
     void Layout(float bodyHeight);
     void SetVisible(bool visible) noexcept;
     [[nodiscard]] bool IsVisible() const noexcept { return modal_.IsOpen(); }
@@ -53,6 +54,15 @@ class UiModal final
     [[nodiscard]] bool IsReset(PhantomCore::NodeId id) const noexcept { return reset_ && reset_->Id() == id; }
     [[nodiscard]] bool IsCancel(PhantomCore::NodeId id) const noexcept { return cancel_ && cancel_->Id() == id; }
     [[nodiscard]] bool IsPrimary(PhantomCore::NodeId id) const noexcept { return primary_ && primary_->Id() == id; }
+    // The click of the button Enter or Esc chose in this Update (PhantomCore::Modal::KeyChoice); the host handles it
+    // like a pointer click.
+    [[nodiscard]] std::optional<PhantomCore::Action> KeyClick(const PhantomCore::InputState &input,
+                                                             const PhantomCore::KeyboardResult &keys) const noexcept;
+    // Whether action says the overlay layer closed the modal on its own (an alert does not; a Scene leaving does).
+    [[nodiscard]] bool WasDismissed(const PhantomCore::Action &action) const noexcept
+    {
+        return modal_.WasDismissed(action);
+    }
 
   private:
     void LayoutFooter(float panelHeight);
