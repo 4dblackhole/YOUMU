@@ -392,20 +392,18 @@ bool PlayOptionsPanel::ProcessAction(const Action &action)
     return false;
 }
 
-void PlayOptionsPanel::ProcessInput(const InputState &input, const bool keysCaptured)
+void PlayOptionsPanel::ProcessInput(const InputState &input, const KeyboardResult &keys)
 {
     if (!IsVisible())
         return;
     SynchronizeText();
     for (std::size_t i = 0; i < fields_.size(); ++i)
         StyleField(*fields_[i], true);
-    if (keysCaptured)
-        return;
     // F2 restores the defaults like Reset, and F1 closes the panel it opened (osu!'s mod select keys).
-    if (input.WasKeyPressed(VK_F2))
+    if (ScreenKeyPressed(input, keys, VK_F2))
         Reset();
-    const bool closeKey = input.WasKeyPressed(VK_ESCAPE) || input.WasKeyPressed(VK_RETURN);
-    if (closeKey || input.WasKeyPressed(VK_F1))
+    const bool closeKey = ScreenKeyPressed(input, keys, VK_ESCAPE) || ScreenKeyPressed(input, keys, VK_RETURN);
+    if (closeKey || ScreenKeyPressed(input, keys, VK_F1))
         Close();
 }
 

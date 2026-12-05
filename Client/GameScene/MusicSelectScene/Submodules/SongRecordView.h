@@ -44,9 +44,9 @@ public:
     void CloseFilter();
     [[nodiscard]] bool FilterVisible() const noexcept { return filterPanel_.IsVisible(); }
     [[nodiscard]] const PhantomCore::Visual2DNode *QueryButton() const noexcept { return queryButton_; }
-    // keysCaptured: a text field took this Update's keys.
+    // keys: what a focused text field took in this Update.
     void UpdateFilter(std::span<const PhantomCore::Action> actions, const PhantomCore::InputState& input,
-                      bool keysCaptured);
+                      const PhantomCore::KeyboardResult& keys);
     // What a click here means, or nothing when it was not on the records.
     [[nodiscard]] std::optional<Click> ProcessAction(const PhantomCore::Action& action);
     // The record whose row the pointer is on; a right-click there asks to delete it.

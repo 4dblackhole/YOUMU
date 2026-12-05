@@ -52,8 +52,9 @@ class PlayOptionsPanel final
     void RefreshTexts();
     [[nodiscard]] bool IsVisible() const noexcept { return modal_.IsVisible(); }
     bool ProcessAction(const PhantomCore::Action &action);
-    // keysCaptured: a text field took this Update's keys (the Scene's keyboard router).
-    void ProcessInput(const PhantomCore::InputState &input, bool keysCaptured);
+    // keys: what a focused text field took in this Update (the Scene's keyboard router). F1 and F2 work even
+    // while a field has the focus.
+    void ProcessInput(const PhantomCore::InputState &input, const PhantomCore::KeyboardResult &keys);
     [[nodiscard]] std::optional<PlayOptions> TakeApplied();
     // The text field a failed Done asks the Scene to focus (with its text selected), once.
     [[nodiscard]] std::optional<PhantomCore::NodeId> TakeFocusRequest();

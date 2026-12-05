@@ -2,6 +2,31 @@
 #include "EditorSupport.h"
 #include "Presentation/UiFonts.h"
 #include <algorithm>
+
+using PhantomCore::InputState;
+
+std::optional<EditorMenuAction> EditorShortcut(const InputState &input, const bool typing)
+{
+    const bool control = input.IsKeyDown(VK_LCONTROL) || input.IsKeyDown(VK_RCONTROL);
+    const bool shift = input.IsKeyDown(VK_LSHIFT) || input.IsKeyDown(VK_RSHIFT);
+    if (!control)
+        return std::nullopt;
+    if (input.WasKeyPressed('S'))
+        return EditorMenuAction::Save;
+    if (typing)
+        return std::nullopt;
+    if (input.WasKeyPressed('Z'))
+        return shift ? EditorMenuAction::Redo : EditorMenuAction::Undo;
+    if (input.WasKeyPressed('Y'))
+        return EditorMenuAction::Redo;
+    if (input.WasKeyPressed('C'))
+        return EditorMenuAction::Copy;
+    if (input.WasKeyPressed('V'))
+        return shift ? EditorMenuAction::PasteWithBlanks : EditorMenuAction::Paste;
+    if (input.WasKeyPressed('F'))
+        return EditorMenuAction::FindReplace;
+    return std::nullopt;
+}
 #include <span>
 #include <stdexcept>
 #include <tuple>

@@ -192,8 +192,8 @@ class MusicSelectView final
     PhantomCore::Visual2DKeyboardRouter keyboardRouter_;
     // EngineServices::textInput (null without a window), which outlives the view.
     PhantomCore::ITextInputHost *textInput_{};
-    // The focused field took this Update's keys; the screen's shortcuts wait.
-    bool keysCaptured_{};
+    // Which keys a focused field took in this Update (KeyboardResult::Captures); the screen's shortcuts wait for them.
+    PhantomCore::KeyboardResult keys_{};
     std::optional<PhantomCore::Point> canvasPointer_;
     // The fixed parts of the screen.
     struct Parts

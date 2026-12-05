@@ -110,6 +110,10 @@ namespace ui_modal
     // another source.
     [[nodiscard]] std::optional<FieldRequest> FieldRequestOf(std::span<PhantomCore::Visual2DNode *const> fields,
                                                              const PhantomCore::Action &action);
+    // A key pressed in this Update that no focused text field took (KeyboardResult::Captures: Escape, Enter and
+    // characters are a field's, F1-F24 never). Every modal reads its own keys through this.
+    [[nodiscard]] bool ScreenKeyPressed(const PhantomCore::InputState &input, const PhantomCore::KeyboardResult &keys,
+                                        std::uint16_t virtualKey) noexcept;
     // Replaces a field's text (no action).
     void SetFieldText(PhantomCore::Visual2DNode &field, std::wstring_view text);
     void PlaceField(PhantomCore::Visual2DNode &field, PhantomCore::Rect topLeftBounds, float parentHeight);

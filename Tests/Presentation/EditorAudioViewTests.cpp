@@ -44,6 +44,12 @@ struct InputStateTestAccess
         input.SetKey(key, true, 1);
     }
     static void Reset(InputState &input) { input.Reset(); }
+    static void Chord(InputState &input, std::uint16_t modifier, std::uint16_t key)
+    {
+        input.Reset();
+        input.SetKey(modifier, true, 1);
+        input.SetKey(key, true, 2);
+    }
     static void Click(InputState &input, int x, int y)
     {
         input.Reset();
@@ -448,6 +454,25 @@ namespace
     }
 } // namespace
 
+// While a field holds the keys the field edits with Ctrl+C/V/X/Z itself; only Ctrl+S stays the editor's.
+static void TestEditorShortcutsWhileTyping()
+{
+    InputState input;
+    InputStateTestAccess::Chord(input, VK_LCONTROL, 'Z');
+    if (EditorShortcut(input, false) != EditorMenuAction::Undo || EditorShortcut(input, true))
+        throw std::runtime_error("Ctrl+Z undoes the chart only while no field has the keys.");
+    InputStateTestAccess::Chord(input, VK_LCONTROL, 'V');
+    if (EditorShortcut(input, false) != EditorMenuAction::Paste || EditorShortcut(input, true))
+        throw std::runtime_error("Ctrl+V pastes into the chart only while no field has the keys.");
+    InputStateTestAccess::Chord(input, VK_LCONTROL, 'S');
+    if (EditorShortcut(input, true) != EditorMenuAction::Save)
+        throw std::runtime_error("Ctrl+S saves even while a field has the keys.");
+    InputStateTestAccess::Key(input, 'Z');
+    if (EditorShortcut(input, false))
+        throw std::runtime_error("A key without Ctrl is no shortcut.");
+    std::cout << "Editor shortcuts: Ctrl+C/V/Z wait for a field, Ctrl+S does not." << std::endl;
+}
+
 int main(int argc, char** argv)
 {
     try
@@ -456,6 +481,7 @@ int main(int argc, char** argv)
         const BuiltInAssets assets = InstallTestAssets();
         const UiFonts fonts{assets};
         TestEditorMenu();
+        TestEditorShortcutsWhileTyping();
         TestEditorTextFieldFonts();
         TestEditorPlayback();
         TestEditorMetronome();

@@ -153,6 +153,11 @@ namespace ui_modal
         return action.Type() == ActionType::TextCanceled ? FieldRequest::Close : FieldRequest::None;
     }
 
+    bool ScreenKeyPressed(const InputState &input, const KeyboardResult &keys, const std::uint16_t virtualKey) noexcept
+    {
+        return input.WasKeyPressed(virtualKey) && !keys.Captures(virtualKey);
+    }
+
     void SetFieldText(Visual2DNode &field, const std::wstring_view text)
     {
         FieldInput(field).SetText(text);

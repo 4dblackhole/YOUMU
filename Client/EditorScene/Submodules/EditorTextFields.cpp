@@ -172,6 +172,12 @@ std::optional<std::string> EditorTextFields::BlurAll(const EditorActionContext &
     return error;
 }
 
+std::optional<std::string> EditorTextFields::EndEditing(const EditorActionContext &context, Visual2DKeyboardRouter &keyboard)
+{
+    keyboard.Blur();
+    return BlurAll(context);
+}
+
 void EditorTextFields::Shutdown() noexcept
 {
     // The Canvas owns the nodes and goes with the view.

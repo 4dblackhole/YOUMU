@@ -54,6 +54,37 @@ namespace
     {
         return Find(Find(canvas.Root(), row), "Knob").Bounds().x > 10;
     }
+    // F1 and F2 are the panel's even while a number field has the focus; Escape and Enter are the field's then.
+    void TestFunctionKeysWhileTyping()
+    {
+        Visual2DCanvas canvas(Size{1280, 720}, CanvasScaleMode::Fixed);
+        TextCatalog texts("Client/Texts/Languages");
+        const BuiltInAssets assets = InstallTestAssets();
+        const UiFonts fonts{assets};
+        SkinSetSelection skin{assets};
+        PlayOptionsPanel panel(canvas, texts, skin, fonts);
+        panel.SetViewport(720);
+        PlayOptions options;
+        options.scrollSpeed = 2;
+        panel.Open(options, TaikoOptionDefinitions());
+        const KeyboardResult typing{true};
+        for (const auto key : {VK_ESCAPE, VK_RETURN})
+        {
+            InputState input;
+            InputStateTestAccess::Key(input, static_cast<std::uint16_t>(key), true);
+            panel.ProcessInput(input, typing);
+            Check(panel.IsVisible(), "Escape and Enter taken by a focused field leave the panel open.");
+        }
+        InputState f2;
+        InputStateTestAccess::Key(f2, VK_F2, true);
+        panel.ProcessInput(f2, typing);
+        InputState f1;
+        InputStateTestAccess::Key(f1, VK_F1, true);
+        panel.ProcessInput(f1, typing);
+        const auto applied = panel.TakeApplied();
+        Check(!panel.IsVisible() && applied && applied->scrollSpeed == 1,
+              "F2 resets and F1 closes the panel while a field has the focus.");
+    }
     void TestDraftValidationAndReset()
     {
         auto canvasOwner = std::make_unique<Visual2DCanvas>(Size{1280, 720}, CanvasScaleMode::Fixed);
@@ -116,7 +147,7 @@ namespace
         for (std::size_t i = 0; i < 5; ++i)
             Field(canvas, i).SetText(std::array{L"240", L"1.5", L"60.00", L"18446744073709551615", L"35"}[i]);
         Check(!panel.TakeApplied(), "Editing never publishes before the panel closes.");
-        panel.ProcessInput({}, false);
+        panel.ProcessInput({}, {});
         Check(panel.ProcessAction(ActionFor(canvas, "PlayOptions.Apply")) && !panel.IsVisible(), "Done applies immediately.");
         auto applied = panel.TakeApplied();
         Check(applied && applied->scrollUnit == PlayOptions::ScrollUnit::Bpm && applied->scrollSpeed == 240,
@@ -308,6 +339,7 @@ namespace
 void TestPlayOptionsPanel()
 {
     TestDraftValidationAndReset();
+    TestFunctionKeysWhileTyping();
     Report report;
     // The preceding native-search Run destroys its window and posts WM_QUIT.
     MSG message{};
