@@ -4,6 +4,7 @@
 #include "Mode/Results/IPlayResult.h"
 #include "Presentation/UiAlert.h"
 #include "Presentation/UiErrorLine.h"
+#include "Presentation/UiTheme.h"
 #include "Records/RecordWriter.h"
 #include "Submodules/IResultView.h"
 #include "Texts/TextCatalog.h"
@@ -16,10 +17,10 @@ class IResultView;
 class ResultScene final : public PhantomCore::GameScene
 {
   public:
-    // skin, fonts: the game client's, which outlive every Scene. records: the game client's record writer,
+    // skin, theme: the game client's, which outlive every Scene. records: the game client's record writer,
     // which also outlives every Scene; the save is queued there, so leaving this Scene never waits for it.
     ResultScene(std::unique_ptr<IPlayResult> result, PhantomCore::ScreenVisual2DManager &visuals,
-                const TextCatalog &texts, const SkinSetSelection &skin, const UiFonts &fonts, RecordWriter &records,
+                const TextCatalog &texts, const SkinSetSelection &skin, const UiTheme &theme, RecordWriter &records,
                 ResultViewContext context = {}, std::unique_ptr<IResultRetry> retry = {});
     ~ResultScene() override;
     void Initialize(const PhantomCore::EngineServices &services) override;

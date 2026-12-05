@@ -25,25 +25,23 @@ bool MusicSelectView::ProcessSongMenu(const InputState &input)
             return true;
         }
     }
-    if (!songMenu_.IsOpen())
+    // The menu takes a left press outside it, the wheel (it scrolls the list below) and Esc itself; a right press
+    // elsewhere closes it here and does nothing else, while one on the menu keeps it.
+    if (!rightPressed || !songMenu_.IsOpen() || songMenu_.Contains(inputRouter_.HoveredNode()))
         return false;
-    for (const Action &action : canvas_->TakeActions())
-    {
-        if (const auto item = songMenu_.ProcessAction(action))
-        {
-            (this->*songMenuEntries_[*item].run)();
-            inputRouter_.Reset(*canvas_);
-            return true;
-        }
-    }
-    // A press anywhere but the menu, or Esc, closes it and does nothing else.
-    const bool pressed = input.WasMouseButtonPressed(MouseButton::Left) || rightPressed;
-    const bool elsewhere = pressed && !songMenu_.Contains(inputRouter_.HoveredNode().value_or(NodeId{}));
-    if (elsewhere || input.WasKeyPressed(VK_ESCAPE))
-    {
-        songMenu_.Close();
-        inputRouter_.Reset(*canvas_);
-    }
+    songMenu_.Close();
+    static_cast<void>(canvas_->TakeActions());
+    inputRouter_.Reset(*canvas_);
+    return true;
+}
+
+bool MusicSelectView::ProcessSongMenuAction(const Action &action)
+{
+    const auto item = songMenu_.ProcessAction(action);
+    if (!item || *item >= songMenuEntries_.size())
+        return false;
+    (this->*songMenuEntries_[*item].run)();
+    inputRouter_.Reset(*canvas_);
     return true;
 }
 

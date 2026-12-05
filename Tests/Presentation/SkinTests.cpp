@@ -150,7 +150,9 @@ namespace
         const UiFonts fonts{assets};
         const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: the test's stack is near its limit.
         const UiTheme &theme = *themeOwner;
-        LogoView logo(visuals, texts, options, selection, theme);
+        // On the heap like the theme: the views hold their tooltips by value.
+        const auto logoOwner = std::make_unique<LogoView>(visuals, texts, options, selection, theme);
+        auto &logo = *logoOwner;
         logo.Initialize(services);
         logo.BeginScene();
         auto &logoRoot = visuals.FindCanvas(1)->Root();

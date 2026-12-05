@@ -4,7 +4,7 @@
 #include "RecordFilterPanel.h"
 #include "Records/PlayRecordStore.h"
 #include "Texts/TextCatalog.h"
-#include "Presentation/UiTooltip.h"
+#include "Presentation/UiKit.h"
 #include <filesystem>
 #include <future>
 #include <optional>
@@ -39,7 +39,7 @@ public:
     void Update(const SongCatalogPattern* selected);
     void Invalidate() noexcept { ++revision_; }
     // Rows hint what they do not show (judgement counts, mode, time) on this tooltip.
-    void SetTooltip(UiTooltip &tooltip) noexcept { tooltip_ = &tooltip; }
+    void SetTooltip(PhantomCore::Tooltip &tooltip) noexcept { tooltip_ = &tooltip; }
     void OpenFilter();
     void CloseFilter();
     [[nodiscard]] bool FilterVisible() const noexcept { return filterPanel_.IsVisible(); }
@@ -99,7 +99,7 @@ private:
     std::future<Page> job_;
     std::optional<std::int64_t> pendingDelete_;
     std::optional<std::string> deleteError_;
-    UiTooltip *tooltip_{}; // MusicSelectView's (SetTooltip); it outlives this view's use of it.
+    PhantomCore::Tooltip *tooltip_{}; // MusicSelectView's (SetTooltip); it outlives this view's use of it.
     std::filesystem::path pattern_;
     std::string mode_, query_;
     // The selected mode's options and, in the same order, their icons (UseModeOptions).

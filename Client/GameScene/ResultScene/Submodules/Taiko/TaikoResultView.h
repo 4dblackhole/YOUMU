@@ -4,7 +4,7 @@
 #include "TaikoResultLayout.h"
 #include "TaikoResultRing.h"
 #include "App/SkinSetSelection.h"
-#include "Presentation/UiTooltip.h"
+#include "Presentation/UiKit.h"
 #include "Texts/TextCatalog.h"
 namespace taiko_result_ui
 {
@@ -15,9 +15,9 @@ namespace taiko_result_ui
 class TaikoResultView final : public IResultView
 {
   public:
-    // skin, fonts: the game client's, which outlive every Scene and the views they own.
+    // skin, theme: the game client's, which outlive every Scene and the views they own.
     TaikoResultView(const TaikoPlayResult &result, PhantomCore::ScreenVisual2DManager &visuals,
-                    const TextCatalog &texts, const SkinSetSelection &skin, const UiFonts &fonts,
+                    const TextCatalog &texts, const SkinSetSelection &skin, const UiTheme &theme,
                     ResultViewContext context = {});
     ~TaikoResultView() override;
     void Initialize(const PhantomCore::EngineServices &services) override;
@@ -53,7 +53,7 @@ class TaikoResultView final : public IResultView
     float WriteRingTooltipText(PhantomCore::Visual2DNode &tooltip, const taiko_result_ui::RingSlice &slice,
                                float height) const;
     // Registers a shared tooltip hint; the node starts taking the pointer if it did not.
-    void Hint(PhantomCore::Visual2DNode &node, TooltipText text);
+    void Hint(PhantomCore::Visual2DNode &node, PhantomCore::TooltipContent text);
     // Latin captions and user text. The face follows the string (Nunito or Noto Sans KR).
     PhantomCore::Visual2DNode &Label(PhantomCore::Visual2DNode &root, PhantomCore::Rect designBounds,
                                        std::wstring text, TextStyle style);
@@ -74,7 +74,7 @@ class TaikoResultView final : public IResultView
     PhantomCore::ScreenVisual2DManager &visuals_;
     const TextCatalog &texts_;
     const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
-    const UiFonts &fonts_;         // The same.
+    const UiTheme &theme_;         // The same; its fonts are the view's faces.
     ResultViewContext context_;
     PhantomCore::ImageHandle sky_, leftScrim_, rightScrim_, banner_, bottomBar_, modeBadge_, modeIcon_;
     PhantomCore::ImageHandle rankRing_, rankImage_;
@@ -91,7 +91,7 @@ class TaikoResultView final : public IResultView
     PhantomCore::ScreenCanvasHandle canvasHandle_;
     PhantomCore::Visual2DCanvas *canvas_{}; // canvasHandle_'s; Shutdown forgets it before releasing it.
     PhantomCore::Visual2DInputRouter router_;
-    std::optional<UiTooltip> tooltip_; // On canvasHandle_'s Canvas, from Initialize until Shutdown.
+    std::optional<PhantomCore::Tooltip> tooltip_; // On canvasHandle_'s Canvas, from Initialize until Shutdown.
     PhantomCore::NodeId contentId_{}, backId_{}, retryId_{}, backgroundId_{}, frameId_{}, tooltipId_{};
     taiko_result_ui::layout::Columns columns_{};
     taiko_result_ui::JudgementRing ring_;

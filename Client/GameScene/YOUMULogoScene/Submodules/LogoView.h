@@ -3,7 +3,6 @@
 #include "PhantomCore.h"
 #include "Presentation/OptionsPanel.h"
 #include "Presentation/UiKit.h"
-#include "Presentation/UiTooltip.h"
 #include "Texts/TextCatalog.h"
 #include "TitlePlayerView.h"
 
@@ -110,5 +109,5 @@ class LogoView final
     TitlePlayerView player_;
     // Popups on the Canvas, also from Initialize until Shutdown.
     std::optional<OptionsPanel> options_;
-    std::optional<UiTooltip> tooltip_;
+    std::optional<PhantomCore::Tooltip> tooltip_;
 };

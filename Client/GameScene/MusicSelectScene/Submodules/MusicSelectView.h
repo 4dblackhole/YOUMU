@@ -3,7 +3,6 @@
 #include "Presentation/OptionsPanel.h"
 #include "Presentation/UiAlert.h"
 #include "Presentation/UiKit.h"
-#include "Presentation/UiTooltip.h"
 #include "Presentation/PlayOptionsPanel.h"
 #include "SongSelectionState.h"
 #include "SongFilterPanel.h"
@@ -118,6 +117,8 @@ class MusicSelectView final
     bool ProcessOsuImportPanel(const PhantomCore::InputState &input);
     // The right-click menu of song cards and difficulty rows (SongSelectMenu.cpp).
     bool ProcessSongMenu(const PhantomCore::InputState &input);
+    // Runs the song menu's chosen item; false for an action that is not the menu's choice.
+    bool ProcessSongMenuAction(const PhantomCore::Action &action);
     void OpenSongMenu(const SongListView::ContextTarget &target);
     // One item of the open menu and what choosing it does.
     struct SongMenuEntry
@@ -209,7 +210,7 @@ class MusicSelectView final
         std::optional<OsuImportButton> importButton; // Only the editor's song select imports.
     };
     // Popups and parts on the Canvas, from Initialize until Shutdown; declared after it and so destroyed first.
-    std::optional<UiTooltip> tooltip_;
+    std::optional<PhantomCore::Tooltip> tooltip_;
     std::optional<Parts> parts_;
     std::optional<OptionsPanel> options_;
     std::optional<PlayOptionsPanel> playOptionsPanel_; // Only where songs are played.

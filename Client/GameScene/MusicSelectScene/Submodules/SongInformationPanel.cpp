@@ -221,7 +221,7 @@ void SongInformationPanel::ClearPattern()
         rule.SetVisible(false);
 }
 
-void SongInformationPanel::SetBpmHint(const TooltipText &hint)
+void SongInformationPanel::SetBpmHint(const TooltipContent &hint)
 {
     ui_.tooltip.Set(stats_[BpmStat].caption, hint);
     ui_.tooltip.Set(stats_[BpmStat].value, hint);
@@ -233,7 +233,7 @@ void SongInformationPanel::ShowStats(const SongCatalogPattern &pattern)
     // timing sections is its tooltip.
     const bool knownBase = std::isfinite(pattern.pattern.baseBpm) && pattern.pattern.baseBpm > 0;
     const auto range = BpmRangeText(pattern);
-    SetBpmHint(range.empty() ? TooltipText{} : TooltipText{L"BPM " + range});
+    SetBpmHint(range.empty() ? TooltipContent{} : TooltipContent{L"BPM " + range});
     const std::array<std::wstring, StatCount> values{
         knownBase ? BpmText(pattern.pattern.baseBpm) : std::wstring(L"—"),
         DurationText(pattern),

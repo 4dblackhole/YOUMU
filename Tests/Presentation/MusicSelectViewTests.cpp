@@ -23,7 +23,6 @@
 #include "Presentation/AccuracyText.h"
 #include "Presentation/RankName.h"
 #include "Presentation/ScoreText.h"
-#include "Presentation/MarqueeTextComponent.h"
 #include "Presentation/PerformanceBand.h"
 #include "Presentation/UiFonts.h"
 #include "../SongSelectionEdits.h"
@@ -221,15 +220,26 @@ namespace
             throw std::runtime_error(message);
         return *node;
     }
-    // The options drawer keeps its own tooltip on the same Canvas, so look for the one that is shown.
+    // The label of the hint that shows (the engine tooltip's plate exists only while it shows).
     const TextVisualComponent *ShownTooltip(Visual2DNode &node)
     {
         if (node.Name() == "Tooltip" && node.IsVisible())
-            if (auto *label = Find(node, "Label"))
+            if (auto *label = Find(node, "Tooltip.Label"))
                 return label->GetComponent<TextVisualComponent>();
         for (const auto &child : node.Children())
             if (const auto *shown = ShownTooltip(*child))
                 return shown;
+        return nullptr;
+    }
+    // The shown row of an open popup list whose text is text.
+    Visual2DNode *FindRow(Visual2DNode &node, std::wstring_view text)
+    {
+        if (node.Name() == "PopupList.Row" && node.IsVisible())
+            if (auto *label = Find(node, "Label"); label && label->GetComponent<TextVisualComponent>()->Text() == text)
+                return &node;
+        for (const auto &child : node.Children())
+            if (auto *row = FindRow(*child, text))
+                return row;
         return nullptr;
     }
     Point Centre(const Visual2DNode &node)
@@ -1836,8 +1846,24 @@ namespace
             static_cast<void>(view.Update(input, 0));
             return command;
         };
-        const auto menu = [&] { return Find(canvas->Root(), "SongMenu"); };
-        const auto item = [&](const char *name) { return Find(canvas->Root(), std::string("SongMenu.") + name); };
+        // The open song menu (the engine's popup menu) and its row of an item, found by the item's text.
+        const auto menu = [&] { return Find(canvas->Root(), "PopupMenu"); };
+        const auto item = [&](const char *name) -> Visual2DNode * {
+            auto *open = menu();
+            return open ? FindRow(*open, texts.Get(std::string("SongMenu.") + name)) : nullptr;
+        };
+        // Esc as the window delivers it while the menu holds the keyboard: a key and its edit-key text event.
+        const auto escape = [&]
+        {
+            InputStateTestAccess::Begin(input);
+            InputStateTestAccess::Key(input, VK_ESCAPE, true);
+            InputStateTestAccess::Text(input, TextInputEvent{TextInputEvent::EditKey{VK_ESCAPE, false, false, false}});
+            const auto command = view.Update(input, 0);
+            InputStateTestAccess::Begin(input);
+            InputStateTestAccess::Key(input, VK_ESCAPE, false);
+            static_cast<void>(view.Update(input, 0));
+            return command;
+        };
         const bool gameplay = purpose == SongSelectPurpose::Gameplay;
         // The card's title line: the expanded card's middle may be one of its difficulty rows.
         const auto songCard = [&]() -> Visual2DNode & {
@@ -1845,20 +1871,31 @@ namespace
         };
 
         Check(!rightClick(Need(Find(canvas->Root(), "Difficulty.1"), "The focused card lists its difficulties.")), "A right-click opens the menu without starting the chart.");
-        Check(menu() && menu()->IsVisible() && selection.PatternIndex() == 1,
+        Check(menu() && menu()->GetComponent<SpriteVisualComponent>()->CornerRadius() == 4.0F,
+              "The song menu is a navy plate with rounded corners.");
+        Check(menu() && selection.PatternIndex() == 1,
               "Right-clicking a difficulty selects it and opens the song menu.");
         Check(item("newDifficulty") && item("deleteDifficulty"), "A difficulty row's menu offers New difficulty and its delete.");
         Check(item("deleteSong") && item("openFolder"), "A difficulty row's menu also deletes the song and opens its folder.");
         Check(item("collections") && (item("edit") != nullptr) == gameplay,
               "Collections is offered; Edit only in game song select, where a click plays instead.");
-        Check(!press(VK_ESCAPE) && !menu()->IsVisible(), "Esc closes only the menu.");
+        // A right-click on the menu keeps it; the wheel scrolls the list under it and keeps it too.
+        rightClick(*item("deleteSong"));
+        Check(menu() != nullptr, "A right-click on the menu keeps it open.");
+        InputStateTestAccess::Begin(input);
+        InputStateTestAccess::Mouse(input, Centre(songCard()), -1);
+        static_cast<void>(view.Update(input, 0));
+        InputStateTestAccess::Begin(input);
+        static_cast<void>(view.Update(input, 0));
+        Check(menu() != nullptr, "The wheel scrolls the list under the menu and leaves the menu open.");
+        Check(!escape() && !menu(), "Esc closes only the menu.");
 
         rightClick(songCard());
-        Check(menu()->IsVisible() && item("deleteSong"), "A song card's menu deletes the whole song.");
+        Check(menu() && item("deleteSong"), "A song card's menu deletes the whole song.");
         Check(!item("deleteDifficulty") && !item("edit"), "A song card's menu has no one-difficulty items.");
         Click(*canvas, *item("openFolder"));
         const auto openFolder = view.Update(input, 0);
-        Check(Asks<SongSelectCommand::OpenFolder>(openFolder) && !menu()->IsVisible(), "Open folder asks the scene.");
+        Check(Asks<SongSelectCommand::OpenFolder>(openFolder) && !menu(), "Open folder asks the scene.");
         Check(std::get<SongSelectCommand::OpenFolder>(*openFolder).folder == songFolder && !view.Update(input, 0),
               "Open folder hands over the song folder once.");
 
@@ -2436,7 +2473,7 @@ namespace
             {
                 // The record tooltip is large and sits to the right of its row.
                 auto *tooltip=Find(canvas->Root(),"Tooltip");
-                const auto *plate=tooltip?Find(*tooltip,"Plate"):nullptr;
+                const auto *plate=tooltip?Find(*tooltip,"Tooltip.Plate"):nullptr;
                 if(!tip||!plate) throw std::runtime_error("The record tooltip is large, to the right of the row.");
                 const auto row=newest.BoundsInCanvas(), shown=plate->BoundsInCanvas();
                 Check(shown.x>=row.x+row.width && tip->FontSize()==15.0F,"The record tooltip is large, to the right of the row.");
@@ -2848,34 +2885,6 @@ int main()
     try
     {
         TestConverterProcess();
-        {
-            Visual2DCanvas canvas;
-            auto &label = CreateLabel(canvas.Root(), {0, 0, 100, 30}, L"");
-            const std::wstring unicode = L"\U0001F600ABCDEFGH";
-            auto &marquee = label.AddComponent<MarqueeTextComponent>(unicode, 0.28);
-            marquee.Update(0);
-            const auto initial = canvas.BuildDrawList();
-            const auto *source = PacketText(initial.back());
-            std::get<TextPacket>(initial.back().content).measurement->size = Size{180, 20};
-            marquee.Update(1.3);
-            const auto moved = canvas.BuildDrawList();
-            if (moved.size() != 2 || PacketText(moved[0]) != source || PacketText(moved[1]) != source)
-                throw std::runtime_error("Marquee must preserve its Unicode content and share its repeated layout.");
-            if (PacketTextOffset(moved[0]).x >= 0 || PacketTextOffset(moved[1]).x <= 0 || source->value != unicode)
-                throw std::runtime_error("Marquee must preserve its Unicode content and share its repeated layout.");
-            if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, source->value.data(),
-                                    static_cast<int>(source->value.size()), nullptr, 0, nullptr, nullptr) <= 0)
-                throw std::runtime_error("Marquee scrolling corrupted UTF-16.");
-            label.SetSize({300, 30});
-            marquee.Update(0);
-            const auto resized = canvas.BuildDrawList();
-            if (resized.size() != 1 || PacketTextOffset(resized[0]).x != 0 || !label.ClipRect())
-                throw std::runtime_error("A resized label must stop scrolling when the full title fits.");
-            marquee.SetText(L"Short");
-            marquee.Update(0);
-            if (PacketText(canvas.BuildDrawList().back())->value != L"Short")
-                throw std::runtime_error("Marquee content replacement failed.");
-        }
         TestMetadataLines();
         TestBaseBpmSortView();
         TestFilterProjection();

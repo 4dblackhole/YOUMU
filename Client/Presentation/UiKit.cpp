@@ -117,6 +117,47 @@ SliderComponent &ui_kit::SliderOf(Visual2DNode &node)
     return Need<SliderComponent>(node, "A slider node is made by ui_kit::Slider.");
 }
 
+namespace
+{
+    constexpr std::wstring_view Alternative = L" / ", ChordJoin = L"+";
+
+    [[nodiscard]] std::wstring Trimmed(std::wstring_view text)
+    {
+        const auto first = text.find_first_not_of(L' ');
+        if (first == std::wstring_view::npos)
+            return {};
+        text.remove_prefix(first);
+        return std::wstring(text.substr(0, text.find_last_not_of(L' ') + 1));
+    }
+} // namespace
+
+TooltipContent ui_kit::Hint(std::wstring label, std::wstring_view keys, std::wstring note)
+{
+    TooltipContent content;
+    content.label = std::move(label);
+    content.note = std::move(note);
+    TooltipJoin join = TooltipJoin::None;
+    while (!keys.empty())
+    {
+        const auto alternative = keys.find(Alternative);
+        std::wstring_view chord = keys.substr(0, alternative);
+        for (;;)
+        {
+            const auto plus = chord.find(ChordJoin);
+            content.keys.push_back({Trimmed(chord.substr(0, plus)), join});
+            if (plus == std::wstring_view::npos)
+                break;
+            join = TooltipJoin::Chord;
+            chord.remove_prefix(plus + ChordJoin.size());
+        }
+        if (alternative == std::wstring_view::npos)
+            break;
+        join = TooltipJoin::Alternative;
+        keys.remove_prefix(alternative + Alternative.size());
+    }
+    return content;
+}
+
 ScrollViewComponent &ui_kit::View(Visual2DNode &scrollView)
 {
     auto *view = scrollView.GetComponent<ScrollViewComponent>();

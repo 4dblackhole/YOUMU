@@ -36,7 +36,7 @@ void LogoView::Initialize(const EngineServices &services)
     RefreshSkinImages();
     options_.emplace(*canvas, services.audio, texts_, settings_, skin_, theme_, services.windowControl,
                      &screenVisuals_);
-    tooltip_.emplace(*canvas, theme_.Fonts());
+    tooltip_.emplace(*canvas, theme_.Tooltip());
     ApplyTexts();
     UpdateLayout();
 }
@@ -88,7 +88,7 @@ LogoCommand LogoView::Update(const InputState &rawInput, const double deltaSecon
     if (!options_->OwnsKeyboard() && controlDown && input.WasKeyPressed(static_cast<std::uint16_t>('O')))
         options_->Toggle();
     ProcessPointer(rawInput);
-    tooltip_->Update(deltaSeconds, input, inputRouter_.HoveredNode().value_or(NodeId{}), !options_->IsVisible());
+    tooltip_->Update(deltaSeconds, input, inputRouter_.HoveredNode(), !options_->IsVisible());
     if (options_->ProcessInput(input, canvasPointer_, inputRouter_.HoveredNode().value_or(NodeId{}), inputRouter_))
     {
         player_.CancelSeek();

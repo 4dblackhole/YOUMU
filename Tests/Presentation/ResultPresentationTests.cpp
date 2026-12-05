@@ -186,7 +186,8 @@ namespace
             const BuiltInAssets assets = InstallTestAssets();
             SkinSetSelection skin{assets};
             const UiFonts fonts{assets};
-            auto view = CreateResultView(result, visuals, texts, skin, fonts);
+            const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+            auto view = CreateResultView(result, visuals, texts, skin, *theme);
             view->Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
             auto *canvas = visuals.FindCanvas(1);
             if (!canvas) throw std::runtime_error("Failure-overlay Canvas missing.");
@@ -247,7 +248,8 @@ namespace
             const BuiltInAssets assets = InstallTestAssets();
             SkinSetSelection skin{assets};
             const UiFonts fonts{assets};
-            auto view = CreateResultView(result, visuals, texts, skin, fonts);
+            const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+            auto view = CreateResultView(result, visuals, texts, skin, *theme);
             view->Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
             auto *canvas = visuals.FindCanvas(1);
             if (!canvas) throw std::runtime_error("Usage-overlay Canvas missing.");
@@ -341,7 +343,8 @@ namespace
             context.backgroundOffsetY = -25;
             SkinSetSelection skin{assets};
             const UiFonts fonts{assets};
-            auto view = CreateResultView(result, visuals, texts, skin, fonts, context);
+            const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+            auto view = CreateResultView(result, visuals, texts, skin, *theme, context);
             context.backgroundPath = "later-selection.png";
             context.backgroundOffsetX = 999;
             view->Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
@@ -477,7 +480,8 @@ namespace
             AudioSystem audio;
             SkinSetSelection skin{assets};
             const UiFonts fonts{assets};
-            auto view = CreateResultView(result, visuals, texts, skin, fonts);
+            const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+            auto view = CreateResultView(result, visuals, texts, skin, *theme);
             view->Initialize({meshes, textRendering, renderer, audio, 1280, 720});
             auto *canvas = visuals.FindCanvas(1);
             if (!canvas)
@@ -651,7 +655,8 @@ namespace
         options.accelerate=1.5;options.judgeLevel=60;SetTaikoMaxStrokes(options,3);
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
-        auto view = CreateResultView(*result, visuals, texts, skin, fonts,
+        const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        auto view = CreateResultView(*result, visuals, texts, skin, *theme,
                                      {L"Recorded song", L"Recorded creator", true, L"Recorded artist"});
         view->Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         view->SetVisible(true);
@@ -797,19 +802,27 @@ namespace
             InputStateTestAccess::Mouse(pointed, {b.x + b.width / 2, b.y + b.height / 2});
             static_cast<void>(view->Update(pointed, .3));
             static_cast<void>(view->Update(pointed, .3));
+            // The engine plate exists only while a hint shows; a hint of keys alone has no label.
             const auto *tip = FindNode(canvas->Root(), "Tooltip");
-            const auto *label = tip ? FindNode(*tip, "Label") : nullptr;
-            if (!tip || !tip->IsVisible() || !label)
+            if (!tip || !tip->IsVisible())
                 return L"(hidden)";
-            return std::wstring(label->GetComponent<TextVisualComponent>()->Text());
+            const auto *label = FindNode(*tip, "Tooltip.Label");
+            return label ? std::wstring(label->GetComponent<TextVisualComponent>()->Text()) : std::wstring{};
         };
         Check(rest("Result.Back").empty(), "Back hints only its keys, Esc / Enter.");
+        {
+            std::size_t chips = 0;
+            if (const auto *tip = FindNode(canvas->Root(), "Tooltip"))
+                for (const auto &child : tip->Children())
+                    chips += child->Name() == "Tooltip.Key" ? 1 : 0;
+            Check(chips == 2, "Back's hint shows the Esc and Enter key chips.");
+        }
         Check(rest("Result.Score") == texts.Get("Tooltips.score"), "Resting on the score names it.");
         Check(rest("Result.Option.random") == texts.Get("PlayOptions.random"),
               "Resting on an option tile names the option.");
         Check(rest("Result.Rank") == L"(hidden)", "Parts without a hint show none.");
         view->SetVisible(false);
-        Check(!FindNode(canvas->Root(), "Tooltip")->IsVisible(), "Hiding the result hides its hint.");
+        Check(FindNode(canvas->Root(), "Tooltip") == nullptr, "Hiding the result hides its hint.");
         view->SetVisible(true);
         for (const Size size : {Size{1024, 768}, Size{2560, 1080}, Size{720, 1280}})
         {
@@ -880,7 +893,8 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};RecordWriter writer;
         const UiFonts fonts{assets};
-        ResultScene scene(std::move(result),visuals,texts,skin,fonts,writer,display);
+        const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        ResultScene scene(std::move(result),visuals,texts,skin,*theme,writer,display);
         scene.Initialize({meshes,textRendering,renderer,audio,1280,720});scene.BeginScene();
         InputState input;SceneManager manager;
         const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds{5};
@@ -952,7 +966,8 @@ namespace
             const BuiltInAssets assets = InstallTestAssets();
             SkinSetSelection skin{assets};RecordWriter writer;
             const UiFonts fonts{assets};
-            ResultScene scene(loaded.session->TakeResult(PlayEndReason::Interrupted,RhythmTime{}),visuals,texts,skin,fonts,writer,display);
+            const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+            ResultScene scene(loaded.session->TakeResult(PlayEndReason::Interrupted,RhythmTime{}),visuals,texts,skin,*theme,writer,display);
             scene.Initialize({meshes,textRendering,renderer,audio,1280,720});scene.BeginScene();
             SceneManager manager;
             const auto &alert=scene.RecordAlert();
@@ -1078,7 +1093,7 @@ namespace
                                            display.backgroundOffsetX = played.backgroundOffsetX;
                                            display.backgroundOffsetY = played.backgroundOffsetY;
                                            return std::make_unique<ResultScene>(
-                                               std::move(pending.result), ScreenVisuals(), texts_, skins_, fonts_, records_,
+                                               std::move(pending.result), ScreenVisuals(), texts_, skins_, theme_, records_,
                                                std::move(display),
                                                std::make_unique<FixtureRetry>([this] { PrepareSession(); }));
                                        }),
@@ -1205,6 +1220,7 @@ namespace
         // the Scenes borrow them.
         const BuiltInAssets assets_ = InstallTestAssets();
         const UiFonts fonts_{assets_};
+        const UiTheme theme_{fonts_};
         SkinSetSelection skins_{assets_};
         // The record writer the Result Scene borrows, as the game client lends its own.
         RecordWriter records_;
