@@ -1,4 +1,5 @@
 #include "EditorMenuBar.h"
+#include "EditorNodes.h"
 #include "EditorSupport.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiKit.h"
@@ -35,8 +36,6 @@ std::optional<EditorMenuAction> EditorShortcut(const InputState &input, const bo
 
 namespace
 {
-    namespace theme = ui_colors::theme;
-    using ui_colors::White;
     struct MenuItem
     {
         EditorMenuAction action;
@@ -58,36 +57,14 @@ namespace
     // The bar's parts from its left end: File, Edit, then the document; the mode badge at the right end.
     constexpr float FileWidth = 56, EditWidth = 58, DocumentLeft = 130, DocumentGap = 8, EdgeGap = 16;
     constexpr float BadgeWidth = 93, BadgeHeight = 24, BadgeTop = 6, NewWidth = 40, NewHeight = 18, DotSize = 8;
-    constexpr float TitleSize = 15, NameSize = 14, BadgeTextSize = 12, LineShare = 1.36F;
-    constexpr std::uint16_t TitleWeight = 800, NameWeight = 600, BadgeWeight = 800;
-    constexpr Color ArtistColour{1, 1, 1, .72F}, BadgeFill{1, 1, 1, .12F};
-    constexpr std::int32_t BarZ = 100;
+    constexpr float LineShare = 1.36F;
+    // The cover over the bar's controls stands above them.
+    constexpr std::int32_t BarZ = 100, CoverZ = 10;
     constexpr float DotRadius = 4;
 
     [[nodiscard]] std::span<const MenuItem> Items(const EditorMenu menu) noexcept
     {
         return menu == EditorMenu::Edit ? std::span<const MenuItem>{EditItems} : std::span<const MenuItem>{FileItems};
-    }
-
-    void SetText(const UiFonts &fonts, Visual2DNode &node, std::wstring value, const float size,
-                 const std::uint16_t weight, const Color color, const bool number = false)
-    {
-        auto &label = *node.GetComponent<TextVisualComponent>();
-        if (number)
-        {
-            auto face = fonts.Number(weight);
-            label.SetFont(std::move(face.font));
-            label.SetFontWeight(face.weight);
-        }
-        else
-        {
-            label.SetFont(fonts.Text(value));
-            label.SetFontWeight(weight);
-        }
-        label.SetFontSize(size);
-        label.SetTextColor(color);
-        if (label.Text() != value)
-            label.SetText(std::move(value));
     }
 
     void Tint(Visual2DNode &node, const Color color)
@@ -109,7 +86,6 @@ void EditorMenuBar::Initialize(Visual2DCanvas &canvas, Visual2DNode &parent, Tex
     texts_ = &texts;
     bar_ = &CreatePanel(parent, {}, "Editor.MenuBar");
     bar_->SetZIndex(BarZ);
-    Tint(*bar_, theme::BrandDeep);
     const auto &look = theme_.Editor().menuButton;
     file_ = &ui_kit::Button(look, *bar_, {0, 0, FileWidth, Height}, L"File", "Editor.Menu.File");
     edit_ = &ui_kit::Button(look, *bar_, {FileWidth, 0, EditWidth, Height}, L"Edit", "Editor.Menu.Edit");
@@ -117,17 +93,42 @@ void EditorMenuBar::Initialize(Visual2DCanvas &canvas, Visual2DNode &parent, Tex
     artist_ = &CreateLabel(*bar_, {}, L"", "Editor.Document.Artist");
     pattern_ = &CreateLabel(*bar_, {}, L"", "Editor.Document.Pattern");
     dirtyDot_ = &CreatePanel(*bar_, {}, "Editor.Document.Unsaved");
-    Tint(*dirtyDot_, theme::Sun);
     dirtyDot_->GetComponent<SpriteVisualComponent>()->SetCornerRadius(DotRadius);
     newBadge_ = &CreatePanel(*bar_, {}, "Editor.Document.New");
-    Tint(*newBadge_, theme::Sun);
     newLabel_ = &CreateLabel(*newBadge_, {}, L"", "Editor.Document.NewLabel");
-    newLabel_->GetComponent<TextVisualComponent>()->SetHorizontalAlignment(TextAlignment::Center);
     modeBadge_ = &CreatePanel(*bar_, {}, "Editor.Document.Mode");
-    Tint(*modeBadge_, BadgeFill);
     modeLabel_ = &CreateLabel(*modeBadge_, {}, L"", "Editor.Document.ModeLabel");
-    modeLabel_->GetComponent<TextVisualComponent>()->SetHorizontalAlignment(TextAlignment::Center);
+    // Under a dialog the cover dims the bar and takes its presses.
+    cover_ = &CreatePanel(*bar_, {}, "Editor.MenuBar.Cover");
+    cover_->AddComponent<RectangleCollider2DComponent>();
+    cover_->AddComponent<PointerReceiverComponent>();
+    cover_->SetZIndex(CoverZ);
+    cover_->SetVisible(false);
+    Restyle();
     Resize(width_, scale_);
+}
+
+void EditorMenuBar::Restyle()
+{
+    if (bar_ == nullptr)
+        return;
+    const auto &looks = theme_.Editor();
+    Tint(*bar_, looks.menuBar);
+    Tint(*dirtyDot_, looks.unsaved);
+    Tint(*newBadge_, looks.newBadge);
+    Tint(*modeBadge_, looks.modeBadge);
+    Tint(*cover_, looks.cover);
+    for (Visual2DNode *button : {file_, edit_})
+        button->GetComponent<ButtonStyleComponent>()->SetStyle(looks.menuButton);
+}
+
+void EditorMenuBar::SetCovered(const bool covered)
+{
+    if (cover_ == nullptr)
+        return;
+    if (covered)
+        Close();
+    cover_->SetVisible(covered);
 }
 
 void EditorMenuBar::Resize(const float frameWidth, const float scale)
@@ -137,6 +138,7 @@ void EditorMenuBar::Resize(const float frameWidth, const float scale)
     if (bar_ == nullptr)
         return;
     bar_->SetBounds({-frameWidth * .5F, 360.0F - Height, frameWidth, Height});
+    cover_->SetBounds({0, 0, frameWidth, Height});
     // A menu stays where it opened; the next one opens at the new size.
     Close();
     LayoutDocument();
@@ -154,9 +156,10 @@ void EditorMenuBar::LayoutDocument()
         node.SetBounds({x, (Height - line) * .5F, w, line});
         x += w + DocumentGap;
     };
-    place(*title_, document_.title, TitleSize);
-    place(*artist_, document_.artist.empty() ? std::wstring{} : L"· " + document_.artist, NameSize);
-    place(*pattern_, document_.pattern.empty() ? std::wstring{} : L"[" + document_.pattern + L"]", NameSize);
+    const auto &looks = theme_.Editor();
+    place(*title_, document_.title, looks.title.size);
+    place(*artist_, document_.artist.empty() ? std::wstring{} : L"· " + document_.artist, looks.artist.size);
+    place(*pattern_, document_.pattern.empty() ? std::wstring{} : L"[" + document_.pattern + L"]", looks.pattern.size);
     newBadge_->SetVisible(!document_.created);
     if (!document_.created)
     {
@@ -175,16 +178,17 @@ void EditorMenuBar::Show(const EditorMenuDocument &document, const bool dirty)
         return;
     document_ = document;
     const UiFonts &fonts = theme_.Fonts();
+    const auto &looks = theme_.Editor();
+    using editor_nodes::ShowText;
     Caption(*file_, std::wstring(texts_->Get("Editor.fileMenu")));
     Caption(*edit_, std::wstring(texts_->Get("Editor.editMenu")));
-    SetText(fonts, *title_, document_.title, TitleSize, TitleWeight, White);
-    SetText(fonts, *artist_, document_.artist.empty() ? std::wstring{} : L"· " + document_.artist, NameSize, NameWeight,
-            ArtistColour);
-    SetText(fonts, *pattern_, document_.pattern.empty() ? std::wstring{} : L"[" + document_.pattern + L"]", NameSize,
-            TitleWeight, theme::Sun);
-    SetText(fonts, *modeLabel_, document_.mode, BadgeTextSize, BadgeWeight, White, true);
-    SetText(fonts, *newLabel_, std::wstring(texts_->Get("Editor.newBadge")), BadgeTextSize, BadgeWeight,
-            theme::BrandDeep, true);
+    ShowText(fonts, *title_, document_.title, looks.title, TextAlignment::Leading);
+    ShowText(fonts, *artist_, document_.artist.empty() ? std::wstring{} : L"· " + document_.artist, looks.artist,
+             TextAlignment::Leading);
+    ShowText(fonts, *pattern_, document_.pattern.empty() ? std::wstring{} : L"[" + document_.pattern + L"]",
+             looks.pattern, TextAlignment::Leading);
+    ShowText(fonts, *modeLabel_, document_.mode, looks.mode, TextAlignment::Center);
+    ShowText(fonts, *newLabel_, std::wstring(texts_->Get("Editor.newBadge")), looks.newLabel, TextAlignment::Center);
     dirtyDot_->SetVisible(dirty);
     LayoutDocument();
 }
@@ -263,12 +267,7 @@ EditorMenuBar::Answer EditorMenuBar::Handle(const Action &action)
 
 bool EditorMenuBar::Contains(const Visual2DNode &node) const noexcept
 {
-    for (const Visual2DNode *at = &node; at != nullptr; at = at->Parent())
-    {
-        if (at == bar_)
-            return true;
-    }
-    return false;
+    return editor_nodes::IsWithin(node, bar_);
 }
 
 void EditorMenuBar::Shutdown() noexcept
@@ -278,6 +277,6 @@ void EditorMenuBar::Shutdown() noexcept
         bar_->SetVisible(false);
     canvas_ = nullptr;
     texts_ = nullptr;
-    bar_ = file_ = edit_ = nullptr;
+    bar_ = file_ = edit_ = cover_ = nullptr;
     title_ = artist_ = pattern_ = dirtyDot_ = modeBadge_ = modeLabel_ = newBadge_ = newLabel_ = nullptr;
 }
