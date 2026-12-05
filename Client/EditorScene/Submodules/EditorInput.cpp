@@ -24,6 +24,13 @@ PointerInput EditorView::PointerOf(const InputState &input, const float wheel) c
     return pointer;
 }
 
+void EditorView::ReleaseControls()
+{
+    if (alert_.has_value() && alert_->IsOpen())
+        return;
+    pointer_.Reset(*canvas.Get());
+}
+
 void EditorView::UpdateSliders(const UpdateContext &context)
 {
     const auto &input = context.input;
@@ -117,7 +124,7 @@ bool EditorView::Update(const UpdateContext &context)
             leave = UpdateKeyboard(input);
         UpdateTimelineNavigation(input, !menu.consumeKeyboard && !typing, !menu.consumePointer);
         if (menu.consumePointer)
-            pointer_.Reset(*canvas.Get());
+            ReleaseControls();
         else
             UpdatePointer(context);
     }

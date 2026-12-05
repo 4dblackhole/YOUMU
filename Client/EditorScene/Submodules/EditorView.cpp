@@ -419,7 +419,7 @@ void EditorView::Build()
         for (auto &tab : tabs_)
             tab->BuildFailed();
         BeginBuild();
-        pointer_.Reset(*canvas.Get());
+        ReleaseControls();
         divisionSliderNode_->SetVisible(false);
         pointer_.InvalidateHitTest();
         Box({0, 0, frame_.width, layout::Height}, ui_colors::theme::Surface);

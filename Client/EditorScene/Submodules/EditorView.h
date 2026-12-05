@@ -267,5 +267,8 @@ class EditorView final : public IEditorModeCanvas
     bool toggleSelection_{}, rangeSelection_{}, shiftDown_{};
     // The pointer of this Update in the Canvas, as the router takes it; wheel only while the alert is open.
     [[nodiscard]] PhantomCore::PointerInput PointerOf(const PhantomCore::InputState &input, float wheel) const;
+    // Ends a press on the editor's own controls (a slider hidden, a failed build, an open menu). An open alert keeps
+    // its press and hover: the router is the alert's too.
+    void ReleaseControls();
     std::uint32_t width{1280}, height{720};
 };

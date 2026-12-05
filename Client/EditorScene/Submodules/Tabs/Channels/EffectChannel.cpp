@@ -287,8 +287,16 @@ void EffectChannel::DrawFormFields(Rect body, float formTop, const FormShape &sh
     if (shape.definition && shape.definition->area)
     {
         DrawSwitch({body.x, formTop, body.width, 28}, std::wstring(texts_.Get("Editor.area")), area, [area](const EditorActionContext &context) {
-            context.state.EditEffectForm([area](auto &edited) {
-                edited.endMeasure = area ? std::string{} : std::to_string(Integer(edited.startMeasure) + 1);
+            // Turning the area on ends it a measure after its start; a start that is not a number says so.
+            const auto start = ParseInteger(context.state.EffectForm().startMeasure);
+            const auto *refused = std::get_if<std::string>(&start);
+            if (!area && refused != nullptr)
+            {
+                context.state.SetStatus(*refused);
+                return;
+            }
+            context.state.EditEffectForm([area, start](auto &edited) {
+                edited.endMeasure = area ? std::string{} : std::to_string(std::get<std::int64_t>(start) + 1);
                 edited.endFraction = area ? std::string{} : std::string("0/1");
             });
             context.state.RequestRebuild();

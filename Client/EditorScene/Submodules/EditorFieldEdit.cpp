@@ -1,6 +1,5 @@
 #include "EditorFieldEdit.h"
 #include "EditorSupport.h"
-#include <exception>
 #include <utility>
 
 std::optional<std::wstring> EditorFieldEdit::Show(const std::wstring &value, const bool focused)
@@ -33,23 +32,12 @@ bool EditorFieldEdit::FocusLeft(const bool focused) noexcept
     return left;
 }
 
-std::optional<std::string> EditorFieldEdit::Commit(const EditorFieldCommit &commit, const EditorActionContext &context)
+std::optional<std::string> EditorFieldEdit::Take()
 {
     if (!edited_ || typed_ == shown_)
         return std::nullopt;
     edited_ = false;
-    // Keep rejected text in the field so it can be corrected.
-    try
-    {
-        auto rejected = commit(context, editor_ui::Utf8(typed_));
-        edited_ = rejected.has_value();
-        return rejected;
-    }
-    catch (const std::exception &error) // style-allow(catch): a commit that throws (exhausted note IDs, an unparsable form) is shown as a refusal.
-    {
-        edited_ = true;
-        return error.what();
-    }
+    return editor_ui::Utf8(typed_);
 }
 
 const std::wstring &EditorFieldEdit::Cancel() noexcept
@@ -58,4 +46,16 @@ const std::wstring &EditorFieldEdit::Cancel() noexcept
     edited_ = false;
     focused_ = false;
     return shown_;
+}
+
+std::optional<std::string> CommitTaken(const std::string &typed, const EditorFieldCommit &commit,
+                                       const EditorActionContext &context,
+                                       const std::function<EditorFieldEdit *()> &find)
+{
+    auto refused = commit(context, typed);
+    if (!refused.has_value())
+        return std::nullopt;
+    if (EditorFieldEdit *edit = find())
+        edit->Refused();
+    return refused;
 }

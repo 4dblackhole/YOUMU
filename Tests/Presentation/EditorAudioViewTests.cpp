@@ -66,6 +66,13 @@ struct InputStateTestAccess
         input.SetMousePosition(x, y, true);
         input.SetMouseButton(MouseButton::Left, true, ticks);
     }
+    // A frame with the left button still held over the point (no press, no release).
+    static void Hold(InputState &input, int x, int y)
+    {
+        input.Reset();
+        input.SetMousePosition(x, y, true);
+        input.mouseButtonsDown_[static_cast<std::size_t>(MouseButton::Left)] = true;
+    }
     // The frame after Click: the button comes up over the same point.
     static void Release(InputState &input, int x, int y)
     {
@@ -1083,6 +1090,8 @@ int main(int argc, char** argv)
             };
             state.SelectNotes({});
             state.ClosePanel();
+            // On Compose the division slider shows; it hides while the Discard press below is held.
+            state.SelectTab(EditorTab::Compose);
             Accept(state.AddNote({7, {1, 8}}, 1));
             Check(state.Document().Dirty(), "The alert fixture needs an unsaved edit.");
             bool left = false;
@@ -1108,11 +1117,21 @@ int main(int argc, char** argv)
             const auto logical = canvas->LogicalSize();
             const int x = static_cast<int>((bounds.x + bounds.width * .5F + logical.width * .5F) * 1.5F);
             const int y = static_cast<int>((logical.height * .5F - bounds.y - bounds.height * .5F) * 1.5F);
+            const auto *division = FindNode(canvas->Root(), "Beat division");
+            if (division == nullptr)
+                throw std::runtime_error("The editor must have its division slider.");
+            Check(division->IsVisible(), "The division slider shows on Compose behind the alert.");
             InputStateTestAccess::Click(input, x, y);
             left = view.Update({0, 0, 1, input, audio, {}});
+            // A rebuild while the press is held hides the slider, which ends presses on the editor's own controls
+            // (as a failed build does): the alert's press stays.
+            state.SelectTab(EditorTab::Audio);
+            InputStateTestAccess::Hold(input, x, y);
+            left = view.Update({0, 0, 1, input, audio, {}}) || left;
+            Check(!division->IsVisible() && alertOpen(), "The slider hid while the alert's button is held.");
             InputStateTestAccess::Release(input, x, y);
             left = view.Update({0, 0, 1, input, audio, {}}) || left;
-            Check(left && !alertOpen(), "Discard on the alert must leave the editor.");
+            Check(left && !alertOpen(), "Discard on the alert must leave the editor, a rebuild between press and release.");
             state.Undo();
             Check(!state.Document().Dirty(), "The alert fixture must restore the bundled chart's saved state.");
             static_cast<void>(frame(0));

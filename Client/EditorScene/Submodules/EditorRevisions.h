@@ -23,9 +23,11 @@ enum class EditorChange : std::uint8_t
 class EditorRevisions final
 {
   public:
+    // Count names no part: raising it changes nothing.
     void Raise(const EditorChange change) noexcept
     {
-        ++values_[Index(change)];
+        if (change < EditorChange::Count)
+            ++values_[Index(change)];
     }
     // Every part: the old full rebuild's request, kept while the screen still rebuilds as one.
     void RaiseAll() noexcept
@@ -35,7 +37,7 @@ class EditorRevisions final
     }
     [[nodiscard]] std::uint64_t Of(const EditorChange change) const noexcept
     {
-        return values_[Index(change)];
+        return change < EditorChange::Count ? values_[Index(change)] : 0;
     }
 
   private:

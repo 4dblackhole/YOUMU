@@ -244,6 +244,7 @@ class EditorWorkspace final : public IEditorContext
     void ScrollList(int direction) noexcept
     {
         listOffset_ = static_cast<std::size_t>(std::max<std::int64_t>(0, static_cast<std::int64_t>(listOffset_) + direction));
+        revisions_.Raise(EditorChange::Layout);
     }
     // The Timing and effect panels' drafts. They are the workspace's so that a field's commit, which runs after
     // the build that declared it, can write them (EditorAction.h); Add and Apply read them.
