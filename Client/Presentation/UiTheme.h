@@ -98,6 +98,23 @@ class UiTheme final
         PhantomCore::ControlTextStyle formLabel;
         // A form's switch: the whole row, its caption before the track.
         PhantomCore::SwitchStyle formSwitch;
+        // Compose: the view tabs (Realtime, Score, Preview), the Beat row (its caption, the division, the 1/ before the
+        // field) and the Line break toggle off and on.
+        PhantomCore::TabStyle viewTabs;
+        PhantomCore::ControlTextStyle beatCaption, beatValue, beatPrefix;
+        PhantomCore::ButtonStyle toggle, toggleOn;
+        // The channel heads: the icon column closed and open (the channel sets its icon on a copy), the caption over the
+        // rest of the row, the value at its right end, the open channel's mark and the rule under each head; the cursor's
+        // position over the heads.
+        PhantomCore::ButtonStyle headColumn, headColumnOpen, headCaption;
+        PhantomCore::ControlTextStyle headValue, rulerPosition;
+        PhantomCore::Color headMark, headRule;
+        // The lane head over its cobalt picture: the column closed and open, the caption, the note count, the Spacing
+        // caption, the −/+ steps and the spacing.
+        PhantomCore::ButtonStyle laneColumn, laneColumnOpen, laneCaption, laneStep;
+        PhantomCore::ControlTextStyle laneValue, laneSpacingCaption, laneSpacing;
+        // The Zones head's row names and their On/Off states.
+        PhantomCore::ControlTextStyle zoneName, zoneState;
         // The Audio tab's tool row: the range and offset steps, the shown range and the Offset caption.
         PhantomCore::ButtonStyle audioStep;
         PhantomCore::ControlTextStyle audioWindow, audioCaption;

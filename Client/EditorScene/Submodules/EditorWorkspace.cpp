@@ -321,7 +321,7 @@ void EditorWorkspace::SelectTab(EditorTab value)
         return;
     tab_ = value;
     listOffset_ = 0;
-    mode_->CloseToolMenu();
+    mode_->EndSelectionDrag();
     Changed(EditorChange::Layout);
     Changed(EditorChange::Mode);
 }
@@ -331,7 +331,7 @@ void EditorWorkspace::OpenPanel(EditorPanel panel)
         listOffset_ = 0;
     panel_ = panel;
     tab_ = EditorTab::Compose;
-    mode_->CloseToolMenu();
+    mode_->EndSelectionDrag();
     Changed(EditorChange::Layout);
     Changed(EditorChange::Mode);
 }

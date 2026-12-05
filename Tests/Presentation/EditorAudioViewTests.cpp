@@ -41,45 +41,50 @@ struct InputStateTestAccess
 {
     static void Wheel(InputState &input, float delta)
     {
-        input.Reset();
+        Reset(input);
         input.AddMouseWheel(delta, 1);
     }
     static void Key(InputState &input, std::uint16_t key)
     {
-        input.Reset();
+        Reset(input);
         input.SetKey(key, true, 1);
     }
-    static void Reset(InputState &input) { input.Reset(); }
+    // A new frame's input, as the window starts one: no key, press or text event is left from the last.
+    static void Reset(InputState &input)
+    {
+        input.Reset();
+        input.textEvents_.clear();
+    }
     // A key pressed as the window reports it: its state and the edit key an open list or menu reads.
     static void EditKey(InputState &input, std::uint16_t key)
     {
-        input.Reset();
+        Reset(input);
         input.SetKey(key, true, 1);
         input.SetTextRecording(true);
         input.PushTextEvent(TextInputEvent{TextInputEvent::EditKey{key, false, false, false}});
     }
     static void Chord(InputState &input, std::uint16_t modifier, std::uint16_t key)
     {
-        input.Reset();
+        Reset(input);
         input.SetKey(modifier, true, 1);
         input.SetKey(key, true, 2);
     }
     static void RightClick(InputState &input, int x, int y)
     {
-        input.Reset();
+        Reset(input);
         input.SetMousePosition(x, y, true);
         input.SetMouseButton(MouseButton::Right, true, 1);
     }
     static void Click(InputState &input, int x, int y)
     {
-        input.Reset();
+        Reset(input);
         input.SetMousePosition(x, y, true);
         input.SetMouseButton(MouseButton::Left, true, 1);
     }
     // A left press stamped with QPC ticks, for double-click timing.
     static void ClickAt(InputState &input, int x, int y, std::int64_t ticks, std::int64_t frequency)
     {
-        input.Reset();
+        Reset(input);
         input.SetPerformanceCounterFrequency(frequency);
         input.SetMousePosition(x, y, true);
         input.SetMouseButton(MouseButton::Left, true, ticks);
@@ -87,14 +92,22 @@ struct InputStateTestAccess
     // A frame with the left button still held over the point (no press, no release).
     static void Hold(InputState &input, int x, int y)
     {
-        input.Reset();
+        Reset(input);
         input.SetMousePosition(x, y, true);
         input.mouseButtonsDown_[static_cast<std::size_t>(MouseButton::Left)] = true;
     }
     // The frame after Click: the button comes up over the same point.
+    // The right button let go over the point (a right press's end).
+    static void RightRelease(InputState &input, int x, int y)
+    {
+        Reset(input);
+        input.SetMousePosition(x, y, true);
+        input.mouseButtonsDown_[static_cast<std::size_t>(MouseButton::Right)] = true;
+        input.SetMouseButton(MouseButton::Right, false, 2);
+    }
     static void Release(InputState &input, int x, int y)
     {
-        input.Reset();
+        Reset(input);
         input.SetMousePosition(x, y, true);
         input.mouseButtonsDown_[static_cast<std::size_t>(MouseButton::Left)] = true;
         input.SetMouseButton(MouseButton::Left, false, 2);
@@ -252,6 +265,31 @@ namespace
         PressAt(canvas, view, input, audio, {bounds.x + bounds.width * .5F, bounds.y + bounds.height * .5F});
     }
 
+    // Every node under root, root included (a short stress checks the controls make no nodes).
+    std::size_t NodeCount(const Visual2DNode &root)
+    {
+        std::size_t count = 1;
+        for (const auto &child : root.Children())
+            count += NodeCount(*child);
+        return count;
+    }
+
+    // The first node under root named name whose label reads text (a form's button or label by its caption).
+    Visual2DNode *NodeWithText(Visual2DNode &root, const std::string_view name, const std::wstring_view text)
+    {
+        for (std::vector<Visual2DNode *> stack{&root}; !stack.empty();)
+        {
+            Visual2DNode *node = stack.back();
+            stack.pop_back();
+            const auto *label = node->Name() == name ? node->GetComponent<TextVisualComponent>() : nullptr;
+            if (label != nullptr && label->Text() == text)
+                return node;
+            for (const auto &child : node->Children())
+                stack.push_back(child.get());
+        }
+        return nullptr;
+    }
+
     // The Audio offset field (A-2, A-22) in a view with a text input host, so a press puts the keyboard in it (anywhere
     // in its box): Enter commits the typed offset as one edit, an offset out of the clock is refused with its reason,
     // Escape brings the document's value back and Undo the old offset. The Music panel shows the offset in the same
@@ -319,6 +357,32 @@ namespace
         Check(shown, "The Music panel shows the offset as 1234567.5.");
         state.Undo();
         state.ClosePanel();
+
+        // The Compose Beat field (C-14, C-15): a division past 1/1024 is refused with its reason and changes nothing;
+        // 1/24 goes in and the division shows it.
+        state.SelectTab(EditorTab::Compose);
+        state.SetRealtime(true);
+        view.Build();
+        auto *compose = FindNode(canvas->Root(), "Compose.Form");
+        Visual2DNode *divisionBox = nullptr;
+        for (const auto &child : compose->Children())
+            divisionBox = divisionBox == nullptr && child->Name() == "Field.Box" ? child.get() : divisionBox;
+        if (divisionBox == nullptr)
+            throw std::runtime_error("The Beat field is missing.");
+        auto &divisionField = *divisionBox->Children().back()->GetComponent<TextFieldComponent>();
+        const int division = state.Score().division;
+        PressNode(*canvas, view, input, audio, *divisionBox);
+        Check(divisionField.HasKeyboardFocus(), "A press puts the keyboard in the Beat field.");
+        divisionField.SetText(L"1025");
+        key(VK_RETURN);
+        Check(state.Score().division == division && state.Status() == "Division must be 1..1024.",
+              "1/1025 is refused with its reason.");
+        divisionField.SetText(L"24");
+        key(VK_RETURN);
+        Check(state.Score().division == 24 && NodeWithText(*compose, "Label", L"1/24") != nullptr,
+              "1/24 goes in and shows.");
+        Accept(state.SetDivision(division));
+        view.Build();
 
         // A skin change: the Audio tool row and the Metadata form are declared again (new nodes) and show the
         // document's values.
@@ -837,6 +901,212 @@ namespace
         frame();
         InputStateTestAccess::Reset(input);
         frame();
+    }
+
+    // The open popup list anywhere in the Canvas (the overlay layer is a child of its root); null when none is open.
+    Visual2DNode *OpenPopupList(Visual2DNode &root)
+    {
+        for (std::vector<Visual2DNode *> stack{&root}; !stack.empty();)
+        {
+            Visual2DNode *node = stack.back();
+            stack.pop_back();
+            if (!node->IsVisible())
+                continue;
+            if (node->GetComponent<PopupListComponent>() != nullptr)
+                return node;
+            for (const auto &child : node->Children())
+                stack.push_back(child.get());
+        }
+        return nullptr;
+    }
+
+    // The rows of a popup list by their captions, and the caption of the row with a visible check.
+    struct PopupRows
+    {
+        std::map<std::wstring, Visual2DNode *> byCaption;
+        std::wstring checked;
+    };
+    PopupRows RowsOf(Visual2DNode &list)
+    {
+        PopupRows rows;
+        for (std::vector<Visual2DNode *> stack{&list}; !stack.empty();)
+        {
+            Visual2DNode *node = stack.back();
+            stack.pop_back();
+            const auto *label = node->Name() == "Label" ? node->GetComponent<TextVisualComponent>() : nullptr;
+            if (label != nullptr && node->IsVisible())
+            {
+                const std::wstring caption(label->Text());
+                rows.byCaption[caption] = node->Parent();
+                for (const auto &sibling : node->Parent()->Children())
+                {
+                    if (sibling->Name().starts_with("Check") && sibling->IsVisible())
+                        rows.checked = caption;
+                }
+            }
+            for (const auto &child : node->Children())
+                stack.push_back(child.get());
+        }
+        return rows;
+    }
+
+    // A tool's variants (C-8, C-9): a right press on a tool button with variants opens them as an engine popup menu with
+    // the current tool checked; a row makes its variant the tool and closes the menu; Escape and a tab change close it;
+    // a button without variants (Q) opens none and erases nothing.
+    void TestToolVariantMenu(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
+                             AudioSystem &audio)
+    {
+        namespace layout = editor_layout;
+        const auto frame = [&] { static_cast<void>(view.Update({0, 0, 1, input, audio, {}})); };
+        state.SelectTab(EditorTab::Compose);
+        state.SetRealtime(true);
+        view.Build();
+        const float y = layout::BodyTop + layout::ToolRowHeight * .5F;
+        const auto buttonX = [](const float index) {
+            return layout::ToolStripLeft + layout::ToolStripPadding + layout::ToolButtonWidth * (index + .5F);
+        };
+        // A right press and its release over the point, then a quiet frame.
+        const auto rightPress = [&](const float x) {
+            const int screenX = static_cast<int>(x * 1.5F), screenY = static_cast<int>(y * 1.5F);
+            InputStateTestAccess::RightClick(input, screenX, screenY);
+            frame();
+            InputStateTestAccess::RightRelease(input, screenX, screenY);
+            frame();
+            InputStateTestAccess::Reset(input);
+            frame();
+        };
+        const auto revision = state.Document().Revision();
+        state.SelectTool(1);
+        rightPress(buttonX(1));
+        Visual2DNode *list = OpenPopupList(canvas.Root());
+        Check(list != nullptr && canvas.Overlays().OpenCount() == 1, "A right press on a tool with variants lists them.");
+        if (list == nullptr)
+            return;
+        auto rows = RowsOf(*list);
+        const auto &items = list->GetComponent<PopupListComponent>()->Items();
+        Check(items.size() == 2 && rows.checked == items[0], "The Don/Kat menu has two rows with Don checked.");
+        PressNode(canvas, view, input, audio, *rows.byCaption.at(items[1]));
+        Check(state.Mode().PatternKey() == 2 && canvas.Overlays().OpenCount() == 0, "A row makes Kat the tool and closes.");
+        rightPress(buttonX(1));
+        list = OpenPopupList(canvas.Root());
+        Check(list != nullptr && RowsOf(*list).checked == items[1], "Reopened, the menu checks Kat.");
+        // While the menu holds the keys, the editor's tool keys wait.
+        InputStateTestAccess::Key(input, 'W');
+        frame();
+        InputStateTestAccess::Reset(input);
+        frame();
+        Check(state.Mode().PatternKey() == 2 && canvas.Overlays().OpenCount() == 1, "W waits while the menu is open.");
+        InputStateTestAccess::EditKey(input, VK_ESCAPE);
+        frame();
+        InputStateTestAccess::Reset(input);
+        frame();
+        Check(canvas.Overlays().OpenCount() == 0 && state.Mode().PatternKey() == 2, "Escape closes the menu, the tool stays.");
+        // Another group's menu checks nothing while Kat is the tool; a tab change closes it.
+        rightPress(buttonX(2));
+        list = OpenPopupList(canvas.Root());
+        Check(list != nullptr && RowsOf(*list).checked.empty(), "A group that is not the tool's checks no row.");
+        state.SelectTab(EditorTab::Audio);
+        view.Build();
+        Check(canvas.Overlays().OpenCount() == 0, "Leaving Compose closes the tool menu.");
+        state.SelectTab(EditorTab::Compose);
+        view.Build();
+        rightPress(buttonX(0));
+        Check(canvas.Overlays().OpenCount() == 0 && state.Document().Revision() == revision,
+              "Q has no variants: no menu, nothing erased.");
+        state.SelectTool(0);
+        std::cout << "Editor tool variant menu: rows, check, choice, Escape, tab change passed." << std::endl;
+    }
+
+    // The Compose tool row and heads as engine controls (C-1..C-3, C-17, C-26, C-27): the view tabs choose the view and
+    // Preview hides the Beat row; Line break toggles at the cursor's measure and lights; the heads show only in Realtime;
+    // the spacing steps stop at both ends. Short stress: 200 view changes and the spacing to both ends by presses.
+    void TestComposeToolRow(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
+                            AudioSystem &audio)
+    {
+        state.SelectTab(EditorTab::Compose);
+        state.SetRealtime(true);
+        state.ClosePanel();
+        view.Build();
+        auto *form = FindNode(canvas.Root(), "Compose.Form");
+        auto *heads = FindNode(canvas.Root(), "Compose.Heads");
+        auto *slider = FindNode(canvas.Root(), "Beat division");
+        if (form == nullptr || heads == nullptr || slider == nullptr)
+            throw std::runtime_error("The Compose controls are missing.");
+        Visual2DNode *tabsNode = nullptr;
+        Visual2DNode *field = nullptr;
+        for (const auto &child : form->Children())
+        {
+            tabsNode = tabsNode == nullptr && child->Name() == "Tabs" ? child.get() : tabsNode;
+            field = field == nullptr && child->Name() == "Field.Box" ? child.get() : field;
+        }
+        if (tabsNode == nullptr || field == nullptr)
+            throw std::runtime_error("The Compose tool row has its view tabs and Beat field.");
+        auto &tabs = ui_kit::TabsOf(*tabsNode);
+        const auto pressView = [&](const ComposeView target) {
+            PressNode(canvas, view, input, audio, *tabs.TabNode(static_cast<std::size_t>(target)));
+        };
+        Check(tabs.Chosen() == std::size_t{0} && heads->IsVisible(), "Compose opens on Realtime with the heads shown.");
+        pressView(ComposeView::Score);
+        Check(state.Score().View() == ComposeView::Score && !heads->IsVisible() && field->IsVisible(),
+              "The Score tab shows the score with the Beat row and no heads.");
+        pressView(ComposeView::Preview);
+        view.Build();
+        Check(state.Score().View() == ComposeView::Preview && !field->IsVisible() && !slider->IsVisible(),
+              "Preview hides the Beat row and its slider.");
+
+        // Line break (Score): the cursor's measure 2 starts a row and the button lights; again removes it.
+        pressView(ComposeView::Score);
+        Accept(state.Seek(state.Document().Timeline().Compile({2, {}}).count() / 1000.0));
+        view.Build();
+        auto *lineBreak = NodeWithText(*form, "Button", L"---  Line break");
+        if (lineBreak == nullptr)
+            throw std::runtime_error("The Line break button is missing.");
+        const auto lit = [&] {
+            const auto colour = lineBreak->GetComponent<ButtonStyleComponent>()->Style().frame.states.normal;
+            return colour.blue > .5F && colour.red < .3F;
+        };
+        Check(lineBreak->IsVisible() && !lit(), "Score shows Line break unlit.");
+        PressNode(canvas, view, input, audio, *lineBreak);
+        Check(state.HasSystemBreakAtCursor() && lit(), "Line break starts a row at the cursor and lights.");
+        PressNode(canvas, view, input, audio, *lineBreak);
+        Check(!state.HasSystemBreakAtCursor() && !lit(), "Line break again removes it.");
+        state.Undo();
+        state.Undo();
+
+        // Stress: 200 view changes by presses keep the controls' nodes.
+        const std::size_t nodes = NodeCount(*form);
+        const auto began = std::chrono::steady_clock::now();
+        for (int round = 0; round < 200; ++round)
+            pressView(static_cast<ComposeView>(round % 3));
+        const auto switched = std::chrono::steady_clock::now();
+        Check(NodeCount(*form) == nodes, "200 view changes make no nodes.");
+
+        // The spacing steps to its widest and narrowest and stops there; the label follows.
+        pressView(ComposeView::Realtime);
+        view.Build();
+        auto *wider = NodeWithText(*heads, "Button", L"+");
+        auto *narrower = NodeWithText(*heads, "Button", L"−");
+        if (wider == nullptr || narrower == nullptr)
+            throw std::runtime_error("The lane head's spacing steps are missing.");
+        const double spacing = state.Score().realtimeZoom;
+        for (int step = 0; step < 12; ++step)
+            PressNode(canvas, view, input, audio, *wider);
+        Check(state.Score().realtimeZoom == EditorScoreState::SpacingLevels.back() &&
+                  NodeWithText(*heads, "Label", L"400%") != nullptr,
+              "+ stops at 400% and shows it.");
+        for (int step = 0; step < 12; ++step)
+            PressNode(canvas, view, input, audio, *narrower);
+        Check(state.Score().realtimeZoom == EditorScoreState::SpacingLevels.front() &&
+                  NodeWithText(*heads, "Label", L"25%") != nullptr,
+              "− stops at 25% and shows it.");
+        Check(NodeCount(*form) == nodes, "The spacing steps make no nodes.");
+        Accept(state.SetRealtimeZoom(spacing));
+        const auto milliseconds = [](const auto from, const auto to) {
+            return std::chrono::duration_cast<std::chrono::milliseconds>(to - from).count();
+        };
+        std::cout << "Compose tool row stress: 200 view changes " << milliseconds(began, switched) << " ms, spacing 24 "
+                  << "steps " << milliseconds(switched, std::chrono::steady_clock::now()) << " ms." << std::endl;
+        std::cout << "Compose tool row: view tabs, Preview, Line break, heads and spacing ends passed." << std::endl;
     }
 
     // Curves over the Metadata tab: the scrim stands above the tab's form, so its fields and buttons take no press.
@@ -1401,6 +1671,8 @@ int main(int argc, char** argv)
         TestDialogCoversShell(*canvas, view, state, input, audio);
         TestDialogCoversMetadata(*canvas, view, state, input, audio, texts);
         TestAudioTools(*canvas, view, state, input, audio, texts);
+        TestToolVariantMenu(*canvas, view, state, input, audio);
+        TestComposeToolRow(*canvas, view, state, input, audio);
         Accept(state.SetPlaybackRate(1));
         // Channel heads: the caption beside the icon opens and closes the panel like the icon does.
         {
