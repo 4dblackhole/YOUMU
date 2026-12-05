@@ -43,6 +43,10 @@ class EditorTextFields final
     // A click outside every field ends editing. The typed text is committed first, so the click acts on the
     // committed value; returns the error of a rejected commit, if any. The view then blurs its keyboard router.
     [[nodiscard]] std::optional<std::string> BlurAll(const EditorActionContext &context);
+    // Ends typing for an alert, a click elsewhere or a save: the router gives up the focus first, which commits the
+    // focused field's composition into its text, and then that text is committed. Returns a rejected commit's error.
+    [[nodiscard]] std::optional<std::string> EndEditing(const EditorActionContext &context,
+                                                        PhantomCore::Visual2DKeyboardRouter &keyboard);
     void Shutdown() noexcept;
     [[nodiscard]] bool Available() const noexcept { return host_ != nullptr; }
 

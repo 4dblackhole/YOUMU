@@ -410,17 +410,15 @@ bool RecordFilterPanel::ProcessAction(const Action &action)
     return false;
 }
 
-void RecordFilterPanel::ProcessInput(const InputState &input, const bool keysCaptured)
+void RecordFilterPanel::ProcessInput(const InputState &input, const KeyboardResult &keys)
 {
     if (!IsVisible())
         return;
     SynchronizeText();
     RefreshRows();
-    if (keysCaptured)
-        return;
-    if (input.WasKeyPressed(VK_ESCAPE))
+    if (ScreenKeyPressed(input, keys, VK_ESCAPE))
         Close();
-    else if (input.WasKeyPressed(VK_RETURN))
+    else if (ScreenKeyPressed(input, keys, VK_RETURN))
         TryApply();
 }
 

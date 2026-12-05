@@ -161,7 +161,8 @@ class EditorView final : public IEditorModeCanvas
 
     // Input.
     void UpdateSliders(const PhantomCore::UpdateContext &context);
-    EditorMenuInputResult UpdateMenu(const PhantomCore::InputState &input);
+    // typing: a field has the keyboard (only Ctrl+S of the Ctrl shortcuts is the editor's then).
+    EditorMenuInputResult UpdateMenu(const PhantomCore::InputState &input, bool typing);
     void ExecuteMenuAction(EditorMenuAction action);
     void OpenDocumentFolder(const std::filesystem::path &path);
     void UpdateTimelineNavigation(const PhantomCore::InputState &, bool keyboardAllowed, bool pointerAllowed);

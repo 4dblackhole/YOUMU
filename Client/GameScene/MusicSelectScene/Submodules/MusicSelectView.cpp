@@ -88,7 +88,7 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
                                            const double deltaSeconds)
 {
     command_.reset();
-    keysCaptured_ = false;
+    keys_ = {};
     if (!canvas_)
         return std::nullopt;
     artwork_.Update();
@@ -172,6 +172,9 @@ void MusicSelectView::SetVisible(const bool visible)
     if (!visible && canvas_ != nullptr)
     {
         CloseCovers();
+        // Whatever field has the keyboard (search or a panel's) commits and gives it up, which detaches the IME
+        // before the next Scene (play takes no text).
+        keyboardRouter_.Blur();
         alert_->Hide();
         deletionPrompt_.Drop();
     }
@@ -276,7 +279,7 @@ bool MusicSelectView::ProcessFilterPanel(const InputState &input)
 {
     if (!filterPanel_.IsVisible()) return false;
     for (const auto &action : canvas_->TakeActions()) filterPanel_.ProcessAction(action);
-    filterPanel_.ProcessInput(input, keysCaptured_);
+    filterPanel_.ProcessInput(input, keys_);
     if (auto applied = filterPanel_.TakeApplied())
     {
         selection_.SetFilter(std::move(*applied));
@@ -290,7 +293,7 @@ bool MusicSelectView::ProcessPlayOptionsPanel(const InputState &input)
 {
     if (!playOptionsPanel_ || !playOptionsPanel_->IsVisible()) return false;
     for (const auto &action : canvas_->TakeActions()) playOptionsPanel_->ProcessAction(action);
-    playOptionsPanel_->ProcessInput(input, keysCaptured_);
+    playOptionsPanel_->ProcessInput(input, keys_);
     // A failed Done points at the field to fix.
     if (const auto field = playOptionsPanel_->TakeFocusRequest();
         field && keyboardRouter_.Focus(*canvas_, *field, textInput_))

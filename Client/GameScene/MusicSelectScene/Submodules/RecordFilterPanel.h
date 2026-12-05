@@ -28,8 +28,8 @@ class RecordFilterPanel final
     void RefreshTexts();
     [[nodiscard]] bool IsVisible() const noexcept { return modal_ && modal_->IsVisible(); }
     bool ProcessAction(const PhantomCore::Action &action);
-    // keysCaptured: a text field took this Update's keys (the Scene's keyboard router).
-    void ProcessInput(const PhantomCore::InputState &input, bool keysCaptured);
+    // keys: what a focused text field took in this Update (the Scene's keyboard router).
+    void ProcessInput(const PhantomCore::InputState &input, const PhantomCore::KeyboardResult &keys);
     [[nodiscard]] std::optional<RecordFilter> TakeApplied();
 
   private:

@@ -2061,6 +2061,47 @@ namespace
     }
 } // namespace
 
+namespace
+{
+    // An alert (or a click elsewhere, or a save) ends typing: the composition goes into the field's text before
+    // the field commits, so the document gets every character the user saw.
+    void TestEditorEndEditing(ScreenVisual2DManager &visuals, const EngineServices &services, TextCatalog &texts)
+    {
+        PatternDocument pattern;
+        pattern.mode = "Taiko";
+        pattern.baseBpm = 120;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        const UiFonts fonts{assets};
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern, EffectDocument{}));
+        state.Initialize();
+        EditorView view(visuals, state, texts, skin, fonts);
+        view.Initialize(services);
+        const EditorActionContext context{view, state, texts};
+        QuietHost host;
+        Visual2DCanvas canvas;
+        auto &parent = canvas.Root().CreateChild("Fields");
+        EditorTextFields fields{fonts};
+        fields.Initialize(parent, &host);
+        std::string committed;
+        fields.Begin();
+        fields.Declare("Name", {0, 0, 200, 30}, L"", [&committed](const EditorActionContext &, const std::string &typed)
+                       -> std::optional<std::string> { committed = typed; return std::nullopt; }, false);
+        fields.End();
+        Visual2DKeyboardRouter keyboard;
+        Check(keyboard.Focus(canvas, parent.Children()[0]->Id(), &host), "The editor field takes the focus.");
+        const std::vector<TextInputEvent> events{{TextInputEvent::Character{U'a'}},
+                                                 {TextInputEvent::CompositionUpdate{L"한", 1, 0, 0}}};
+        const KeyboardCanvas entry{&canvas, nullptr, {}};
+        static_cast<void>(keyboard.Process({&entry, 1}, {events, &host}));
+        Check(!fields.Update(context), "Typing commits nothing yet.");
+        Check(!fields.EndEditing(context, keyboard) && committed == editor_ui::Utf8(L"a한") && !keyboard.HasFocus(),
+              "Ending typing commits the composition with the typed text and gives the keyboard up.");
+        fields.Shutdown();
+        view.Shutdown();
+    }
+} // namespace
+
 void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &services,
                      TextCatalog &texts,
                      const std::function<const std::vector<DrawPacket> &()> &packets)
@@ -2094,6 +2135,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestEditorDocumentLoader();
     TestNewDifficultyDraft();
     TestCurveFailureStatus(visuals, services, texts);
+    TestEditorEndEditing(visuals, services, texts);
     auto mode = std::make_unique<ProbeMode>();
     auto *probe = mode.get();
     SkinSetSelection skin{assets};

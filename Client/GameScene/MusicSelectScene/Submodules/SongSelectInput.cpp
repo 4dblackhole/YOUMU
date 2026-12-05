@@ -54,7 +54,7 @@ void MusicSelectView::ProcessPointer(const InputState &input)
     inputRouter_.Process(*canvas_, pointer);
     // A press on the search field focuses it; a press elsewhere blurs it and still reaches what it hit.
     const KeyboardCanvas keyboardCanvas{canvas_, &inputRouter_, {}};
-    keysCaptured_ = keyboardRouter_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_}).captured;
+    keys_ = keyboardRouter_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_});
     // What was typed in this Update filters the list in this Update.
     SynchronizeSearchText();
     songList_.TrackScrollbar(canvasPointer_, pointer.leftButtonDown);
@@ -267,8 +267,8 @@ bool MusicSelectView::ProcessKeyboard(const InputState &input)
         FocusSearch(true);
         return false;
     }
-    // The focused search field took every key of this Update, IME commits and cancels included.
-    if (keysCaptured_)
+    // The keys below (Escape, arrows, Enter, Space) are a focused field's, IME commits and cancels included.
+    if (keys_.Captures(VK_ESCAPE))
         return false;
     if (input.WasKeyPressed(VK_ESCAPE))
     {
