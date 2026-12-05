@@ -106,6 +106,8 @@ void EditorWorkspace::ClearEditSelection()
     timingRows_ = {};
     effectRows_ = {};
     mode_->CancelInteraction();
+    Changed(EditorChange::Selection);
+    Changed(EditorChange::Mode);
 }
 
 void EditorWorkspace::Undo()

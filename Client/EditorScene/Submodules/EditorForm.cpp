@@ -2,7 +2,7 @@
 #include "EditorSupport.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiKit.h"
-#include <type_traits>
+#include <algorithm>
 #include <utility>
 
 using namespace PhantomCore;
@@ -17,40 +17,33 @@ namespace
     // The gap between a segmented row's tabs.
     constexpr float ChoiceGap = 4;
 
-    void StyleLabel(const UiFonts &fonts, Visual2DNode &node, const std::wstring &text, const ControlTextStyle &look,
-                    const TextAlignment alignment)
-    {
-        auto &label = *node.GetComponent<TextVisualComponent>();
-        if (label.Text() != text)
-            label.SetText(text);
-        label.SetFont(look.fonts == TextFontSet{} ? fonts.Text(text) : look.fonts.For(text));
-        label.SetFontSize(look.size);
-        label.SetFontWeight(look.weight);
-        label.SetTextColor(look.color);
-        label.SetHorizontalAlignment(alignment);
-    }
-
     [[nodiscard]] TextFieldComponent &Input(Visual2DNode &node)
     {
         return *node.GetComponent<TextFieldComponent>();
     }
+
+    [[nodiscard]] Rect CaptionAbove(const Rect rect) noexcept
+    {
+        return {rect.x, rect.y - CaptionRise, rect.width, CaptionHeight};
+    }
 } // namespace
 
-Visual2DNode *EditorForm::Child(const std::optional<NodeId> id) const noexcept
+EditorForm::Item *EditorForm::Find(const Id id) noexcept
 {
-    if (!id.has_value())
-        return nullptr;
-    for (const auto &child : parent_.Children())
-    {
-        if (child->Id() == *id)
-            return child.get();
-    }
-    return nullptr;
+    const bool current = id.generation == generation_;
+    return current && id.index < items_.size() ? &items_[id.index] : nullptr;
+}
+
+const EditorForm::Item *EditorForm::Find(const Id id) const noexcept
+{
+    const bool current = id.generation == generation_;
+    return current && id.index < items_.size() ? &items_[id.index] : nullptr;
 }
 
 Visual2DNode *EditorForm::Node(const Id id) const noexcept
 {
-    return id < items_.size() ? Child(items_[id].node) : nullptr;
+    const Item *item = Find(id);
+    return item != nullptr ? item->node : nullptr;
 }
 
 Rect EditorForm::Local(const Rect rect) const noexcept
@@ -58,17 +51,27 @@ Rect EditorForm::Local(const Rect rect) const noexcept
     return {rect.x, parent_.NodeSize().height - rect.y - rect.height, rect.width, rect.height};
 }
 
+TextFont EditorForm::LabelFont(const TextFontSet &fonts, const std::wstring_view text) const
+{
+    return fonts == TextFontSet{} ? theme_.Fonts().Text(text) : fonts.For(text);
+}
+
 EditorForm::Id EditorForm::Add(Visual2DNode &node, Command command, Visual2DNode *caption)
 {
-    Item item{node.Id(), caption != nullptr ? std::optional<NodeId>{caption->Id()} : std::nullopt, std::move(command)};
-    items_.push_back(std::move(item));
-    return items_.size() - 1;
+    items_.push_back({&node, caption, std::move(command), {}});
+    return {items_.size() - 1, generation_};
 }
 
 Visual2DNode &EditorForm::Caption(const Rect rect, std::wstring text)
 {
     auto &caption = CreateLabel(parent_, Local(rect), L"", "Caption");
-    StyleLabel(theme_.Fonts(), caption, text, {{}, CaptionSize, CaptionWeight, theme::Caption}, TextAlignment::Leading);
+    auto &label = *caption.GetComponent<TextVisualComponent>();
+    label.SetFont(theme_.Fonts().Text(text));
+    label.SetText(std::move(text));
+    label.SetFontSize(CaptionSize);
+    label.SetFontWeight(CaptionWeight);
+    label.SetTextColor(theme::Caption);
+    label.SetHorizontalAlignment(TextAlignment::Leading);
     return caption;
 }
 
@@ -76,16 +79,22 @@ EditorForm::Id EditorForm::Label(const Rect rect, std::wstring text, const Contr
                                  const TextAlignment alignment)
 {
     auto &node = CreateLabel(parent_, Local(rect), L"", "Label");
-    StyleLabel(theme_.Fonts(), node, text, look, alignment);
-    return Add(node, std::monostate{});
+    auto &label = *node.GetComponent<TextVisualComponent>();
+    label.SetFont(LabelFont(look.fonts, text));
+    label.SetText(std::move(text));
+    label.SetFontSize(look.size);
+    label.SetFontWeight(look.weight);
+    label.SetTextColor(look.color);
+    label.SetHorizontalAlignment(alignment);
+    const Id id = Add(node, std::monostate{});
+    items_.back().fonts = look.fonts;
+    return id;
 }
 
 EditorForm::Id EditorForm::Field(const Rect rect, std::wstring caption, const bool number, EditorFieldCommit commit)
 {
     auto &node = ui_kit::EditorField(theme_, parent_, Local(rect), number, "Field");
-    Visual2DNode *label = caption.empty() ? nullptr
-                                          : &Caption({rect.x, rect.y - CaptionRise, rect.width, CaptionHeight},
-                                                     std::move(caption));
+    Visual2DNode *label = caption.empty() ? nullptr : &Caption(CaptionAbove(rect), std::move(caption));
     return Add(node, FieldCommand{std::move(commit), {}}, label);
 }
 
@@ -101,7 +110,13 @@ EditorForm::Id EditorForm::Switch(const Rect row, std::wstring caption, Toggle t
                      SwitchHeight};
     auto &node = ui_kit::Switch(theme_, parent_, Local(track), "Switch");
     auto &label = CreateLabel(parent_, Local({row.x, row.y, row.width - SwitchRoom, row.height}), L"", "Caption");
-    StyleLabel(theme_.Fonts(), label, caption, {{}, SwitchCaptionSize, CaptionWeight, theme::Ink}, TextAlignment::Leading);
+    auto &text = *label.GetComponent<TextVisualComponent>();
+    text.SetFont(theme_.Fonts().Text(caption));
+    text.SetText(std::move(caption));
+    text.SetFontSize(SwitchCaptionSize);
+    text.SetFontWeight(CaptionWeight);
+    text.SetTextColor(theme::Ink);
+    text.SetHorizontalAlignment(TextAlignment::Leading);
     return Add(node, std::move(toggle), &label);
 }
 
@@ -120,109 +135,147 @@ EditorForm::Id EditorForm::Choice(const Rect row, std::vector<std::wstring> opti
 
 void EditorForm::SetText(const Id id, const std::wstring &text)
 {
-    Visual2DNode *node = Node(id);
-    if (node == nullptr)
+    Item *item = Find(id);
+    if (item == nullptr)
         return;
-    if (auto *field = std::get_if<FieldCommand>(&items_[id].command))
+    if (auto *field = std::get_if<FieldCommand>(&item->command))
     {
         // The document's value; the user's typing in the field stays.
-        if (const auto shown = field->edit.Show(text, Input(*node).HasKeyboardFocus()))
-            Input(*node).SetText(*shown);
+        if (const auto shown = field->edit.Show(text, Input(*item->node).HasKeyboardFocus()))
+            Input(*item->node).SetText(*shown);
         return;
     }
-    if (auto *label = node->GetComponent<TextVisualComponent>(); label != nullptr && label->Text() != text)
-    {
-        label->SetText(text);
-        label->SetFont(theme_.Fonts().Text(text));
-    }
+    auto *label = item->node->GetComponent<TextVisualComponent>();
+    if (label == nullptr || label->Text() == text)
+        return;
+    label->SetText(text);
+    // A label keeps the faces it was declared with; a button picks its face for the text itself.
+    if (std::holds_alternative<std::monostate>(item->command))
+        label->SetFont(LabelFont(item->fonts, text));
 }
 
 void EditorForm::SetChosen(const Id id, const std::size_t index)
 {
-    if (Visual2DNode *node = Node(id); node != nullptr && std::holds_alternative<Choose>(items_[id].command))
-        ui_kit::TabsOf(*node).SetChosen(index);
+    const Item *item = Find(id);
+    if (item != nullptr && std::holds_alternative<Choose>(item->command))
+        ui_kit::TabsOf(*item->node).SetChosen(index);
 }
 
 void EditorForm::SetOn(const Id id, const bool on)
 {
-    if (Visual2DNode *node = Node(id); node != nullptr && std::holds_alternative<Toggle>(items_[id].command))
-        ui_kit::SwitchOf(*node).SetOn(on);
+    const Item *item = Find(id);
+    if (item != nullptr && std::holds_alternative<Toggle>(item->command))
+        ui_kit::SwitchOf(*item->node).SetOn(on);
 }
 
 void EditorForm::SetVisible(const Id id, const bool visible)
 {
-    if (Visual2DNode *node = Node(id))
-        node->SetVisible(visible);
-    if (Visual2DNode *caption = id < items_.size() ? Child(items_[id].caption) : nullptr)
-        caption->SetVisible(visible);
+    const Item *item = Find(id);
+    if (item == nullptr)
+        return;
+    item->node->SetVisible(visible);
+    if (item->caption != nullptr)
+        item->caption->SetVisible(visible);
 }
 
 void EditorForm::SetEnabled(const Id id, const bool enabled)
 {
-    if (Visual2DNode *node = Node(id))
-        node->SetEnabled(enabled);
-}
-
-void EditorForm::PlaceItem(const Item &item, const Rect rect)
-{
-    if (Visual2DNode *node = Child(item.node))
-        node->SetBounds(Local(rect));
-    if (Visual2DNode *caption = Child(item.caption))
-    {
-        const Rect above{rect.x, rect.y - CaptionRise, rect.width, CaptionHeight};
-        caption->SetBounds(Local(above));
-    }
+    if (const Item *item = Find(id))
+        item->node->SetEnabled(enabled);
 }
 
 void EditorForm::Place(const Id id, const Rect rect)
 {
-    if (id < items_.size())
-        PlaceItem(items_[id], rect);
+    const Item *item = Find(id);
+    if (item == nullptr)
+        return;
+    item->node->SetBounds(Local(rect));
+    if (item->caption != nullptr)
+        item->caption->SetBounds(Local(CaptionAbove(rect)));
 }
 
-void EditorForm::Reset() noexcept
+void EditorForm::Reset()
 {
-    for (const Item &item : items_)
+    for (Item &item : items_)
     {
-        static_cast<void>(parent_.RemoveChild(item.node));
-        if (item.caption.has_value())
-            static_cast<void>(parent_.RemoveChild(*item.caption));
+        if (auto *field = std::get_if<FieldCommand>(&item.command))
+        {
+            const auto &input = Input(*item.node);
+            static_cast<void>(field->edit.Read(input.Text()));
+            // Removing a field being typed in leaves it: what was typed commits at the next Update.
+            const bool typedIn = field->edit.FocusLeft(false);
+            if (typedIn || input.HasKeyboardFocus())
+            {
+                if (auto typed = field->edit.Take())
+                    pending_.push_back({std::move(*typed), field->commit});
+            }
+        }
+        static_cast<void>(parent_.RemoveChild(item.node->Id()));
+        if (item.caption != nullptr)
+            static_cast<void>(parent_.RemoveChild(item.caption->Id()));
     }
     items_.clear();
+    ++generation_;
+}
+
+std::optional<std::string> EditorForm::CommitField(const Id id, const EditorActionContext &context)
+{
+    Item *item = Find(id);
+    auto *field = item != nullptr ? std::get_if<FieldCommand>(&item->command) : nullptr;
+    if (field == nullptr)
+        return std::nullopt;
+    const auto typed = field->edit.Take();
+    if (!typed.has_value())
+        return std::nullopt;
+    // A copy: the commit may declare the form again and remove this field with its command.
+    const EditorFieldCommit commit = field->commit;
+    return CommitTaken(*typed, commit, context, [this, id]() -> EditorFieldEdit * {
+        Item *found = Find(id);
+        auto *again = found != nullptr ? std::get_if<FieldCommand>(&found->command) : nullptr;
+        return again != nullptr ? &again->edit : nullptr;
+    });
 }
 
 EditorForm::Answer EditorForm::Handle(const Action &action, const EditorActionContext &context)
 {
     for (std::size_t index = 0; index < items_.size(); ++index)
     {
-        if (items_[index].node != action.source)
+        Item &item = items_[index];
+        if (item.node->Id() != action.source)
             continue;
-        Visual2DNode *node = Node(index);
-        // The command is copied: running it may declare the form again.
-        Command command = items_[index].command;
-        if (auto *field = std::get_if<FieldCommand>(&items_[index].command); field != nullptr && node != nullptr)
+        const ActionType type = action.Type();
+        if (auto *field = std::get_if<FieldCommand>(&item.command))
         {
-            if (action.Type() == ActionType::TextCanceled)
+            auto &input = Input(*item.node);
+            if (type == ActionType::TextCanceled)
             {
                 // Escape: the document's value comes back (the router already took the focus).
-                Input(*node).SetText(field->edit.Cancel());
+                input.SetText(field->edit.Cancel());
                 return {true, {}};
             }
-            if (action.Type() != ActionType::TextSubmitted)
+            if (type != ActionType::TextSubmitted)
                 return {true, {}};
-            static_cast<void>(field->edit.Read(Input(*node).Text()));
-            return {true, field->edit.Commit(field->commit, context)};
+            static_cast<void>(field->edit.Read(input.Text()));
+            return {true, CommitField({index, generation_}, context)};
         }
-        if (const auto *click = std::get_if<EditorAction>(&command); click != nullptr && action.Type() == ActionType::Clicked)
-            (*click)(context);
-        else if (const auto *toggle = std::get_if<Toggle>(&command);
-                 toggle != nullptr && action.Type() == ActionType::ValueCommitted)
-            (*toggle)(context, action.Value().value_or(0.0) != 0.0);
-        else if (const auto *choose = std::get_if<Choose>(&command); choose != nullptr)
+        // Each command is copied out before it runs: it may declare the form again.
+        if (const auto *click = std::get_if<EditorAction>(&item.command); click != nullptr && type == ActionType::Clicked)
+        {
+            const EditorAction run = *click;
+            run(context);
+        }
+        else if (const auto *toggle = std::get_if<Toggle>(&item.command);
+                 toggle != nullptr && type == ActionType::ValueCommitted)
+        {
+            const Toggle run = *toggle;
+            run(context, action.Value().value_or(0.0) != 0.0);
+        }
+        else if (const auto *choose = std::get_if<Choose>(&item.command); choose != nullptr)
         {
             const auto chosen = action.SelectedIndex();
+            const Choose run = *choose;
             if (chosen.has_value())
-                (*choose)(context, static_cast<std::size_t>(*chosen));
+                run(context, *chosen);
         }
         return {true, {}};
     }
@@ -232,29 +285,33 @@ EditorForm::Answer EditorForm::Handle(const Action &action, const EditorActionCo
 std::optional<std::string> EditorForm::Update(const EditorActionContext &context)
 {
     std::optional<std::string> refused;
-    for (std::size_t index = 0; index < items_.size(); ++index)
+    // Fields removed while typed in commit first; their commits may declare the form again.
+    for (const Pending &pending : std::exchange(pending_, {}))
     {
-        auto *field = std::get_if<FieldCommand>(&items_[index].command);
-        Visual2DNode *node = field != nullptr ? Node(index) : nullptr;
-        if (node == nullptr)
+        if (auto failed = pending.commit(context, pending.typed))
+            refused = std::move(failed);
+    }
+    const std::uint64_t generation = generation_;
+    // A commit that declares the form again ends the walk: the new fields start from their own state.
+    for (std::size_t index = 0; index < items_.size() && generation_ == generation; ++index)
+    {
+        Item &item = items_[index];
+        auto *field = std::get_if<FieldCommand>(&item.command);
+        if (field == nullptr)
             continue;
-        static_cast<void>(field->edit.Read(Input(*node).Text()));
-        if (field->edit.FocusLeft(Input(*node).HasKeyboardFocus()))
-        {
-            if (auto failed = field->edit.Commit(field->commit, context))
-                refused = std::move(failed);
-        }
+        const auto &input = Input(*item.node);
+        static_cast<void>(field->edit.Read(input.Text()));
+        if (!field->edit.FocusLeft(input.HasKeyboardFocus()))
+            continue;
+        if (auto failed = CommitField({index, generation}, context))
+            refused = std::move(failed);
     }
     return refused;
 }
 
 bool EditorForm::Editing() const
 {
-    for (std::size_t index = 0; index < items_.size(); ++index)
-    {
-        Visual2DNode *node = std::holds_alternative<FieldCommand>(items_[index].command) ? Node(index) : nullptr;
-        if (node != nullptr && Input(*node).HasKeyboardFocus())
-            return true;
-    }
-    return false;
+    return std::ranges::any_of(items_, [](const Item &item) {
+        return std::holds_alternative<FieldCommand>(item.command) && Input(*item.node).HasKeyboardFocus();
+    });
 }

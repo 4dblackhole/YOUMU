@@ -11,7 +11,8 @@
 
 // Inline single-line fields of the chart editor. The view declares each visible field while it builds; one engine
 // text field per field key lives under the view's fields node and is reused, and fields not declared in a build are
-// hidden. Enter or leaving a field commits its text; Escape restores the document's value. Without a text input
+// hidden. Enter or leaving a field commits its text (a field hidden while typed in commits at the next Update);
+// Escape restores the document's value (EditorFieldEdit). Without a text input
 // host (offscreen tests) no field exists and the view draws values only.
 class EditorTextFields final
 {
@@ -62,6 +63,8 @@ class EditorTextFields final
         bool declared{};
     };
     [[nodiscard]] static PhantomCore::TextFieldComponent &Input(const Field &field);
+    // Commits the typed text of the field with key (the commit may run a build that declares the fields again).
+    [[nodiscard]] std::optional<std::string> CommitField(const std::string &key, const EditorActionContext &context);
     const UiTheme &theme_;
     // The view's fields node and the host, from Initialize until Shutdown (the view keeps both alive).
     PhantomCore::Visual2DNode *parent_{};

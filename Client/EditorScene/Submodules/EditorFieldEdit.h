@@ -1,12 +1,14 @@
 #pragma once
 #include "EditorAction.h"
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
 
 // The rules every editor text field keeps, in one place (the build-declared fields and EditorForm's): the document's
 // value is shown unless the user is typing in the field; typed text commits when Enter or leaving the field ends the
-// typing; a rejected commit keeps the text for correction; Escape brings the document's value back.
+// typing (a field hidden or removed while typed in is left too); a rejected commit keeps the text for correction;
+// Escape brings the document's value back.
 class EditorFieldEdit final
 {
   public:
@@ -17,9 +19,11 @@ class EditorFieldEdit final
     bool Read(std::wstring_view text);
     // Whether the focus left the field since the last call (the field then commits).
     [[nodiscard]] bool FocusLeft(bool focused) noexcept;
-    // Commits the typed text when it was changed: why the commit refused it (the text stays for correction), or
-    // nothing. A real failure behind the commit is reported like a refusal.
-    [[nodiscard]] std::optional<std::string> Commit(const EditorFieldCommit &commit, const EditorActionContext &context);
+    // The typed text to commit (UTF-8) when the user changed it from the document's value; the field then counts as
+    // committed until Refused.
+    [[nodiscard]] std::optional<std::string> Take();
+    // The commit refused the taken text: it stays for correction and commits again at the next Enter or leave.
+    void Refused() noexcept { edited_ = true; }
     // Escape: the document's value to put back in the field.
     [[nodiscard]] const std::wstring &Cancel() noexcept;
     [[nodiscard]] const std::wstring &Typed() const noexcept { return typed_; }
@@ -28,3 +32,10 @@ class EditorFieldEdit final
     std::wstring shown_, typed_;
     bool edited_{}, focused_{};
 };
+
+// Runs a field's commit on the text EditorFieldEdit::Take gave and returns why it refused it. commit is the owner's
+// copy, so the commit may declare the owner's fields again and replace or remove the field; find then gives the
+// field's edit if it still exists (null otherwise), and a refused text stays in it for correction.
+[[nodiscard]] std::optional<std::string> CommitTaken(const std::string &typed, const EditorFieldCommit &commit,
+                                                     const EditorActionContext &context,
+                                                     const std::function<EditorFieldEdit *()> &find);

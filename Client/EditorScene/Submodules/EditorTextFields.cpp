@@ -44,30 +44,44 @@ void EditorTextFields::Declare(std::string_view key, const Rect bounds, const st
         input.SetText(*shown);
 }
 
-// A hidden field loses the keyboard focus in the next routing (the router drops a hidden node's focus).
+// A hidden field loses the keyboard focus in the next routing (the router drops a hidden node's focus); the next
+// Update then commits what was typed in it, as leaving it would.
 void EditorTextFields::End()
 {
     for (auto &[key, field] : fields_)
         if (!field.declared)
-        {
             field.node->SetVisible(false);
-            static_cast<void>(field.edit.FocusLeft(false));
-        }
+}
+
+std::optional<std::string> EditorTextFields::CommitField(const std::string &key, const EditorActionContext &context)
+{
+    const auto entry = fields_.find(key);
+    if (entry == fields_.end())
+        return std::nullopt;
+    const auto typed = entry->second.edit.Take();
+    if (!typed.has_value())
+        return std::nullopt;
+    // A copy: a build the commit runs declares the field again and replaces its commit.
+    const Commit commit = entry->second.commit;
+    return CommitTaken(*typed, commit, context, [this, &key]() -> EditorFieldEdit * {
+        const auto found = fields_.find(key);
+        return found != fields_.end() ? &found->second.edit : nullptr;
+    });
 }
 
 std::optional<std::string> EditorTextFields::Update(const EditorActionContext &context)
 {
     std::optional<std::string> error;
+    // Entries stay (only Shutdown clears the map), so a commit that declares fields keeps this walk valid.
     for (auto &[key, field] : fields_)
     {
-        if (!field.declared)
-            continue;
         const auto &input = Input(field);
-        if (field.edit.Read(input.Text()) && field.typing)
+        if (field.edit.Read(input.Text()) && field.declared && field.typing)
             field.typing(context, editor_ui::Utf8(field.edit.Typed()));
-        if (field.edit.FocusLeft(input.HasKeyboardFocus()))
-            if (auto failed = field.edit.Commit(field.commit, context))
-                error = std::move(failed);
+        if (!field.edit.FocusLeft(input.HasKeyboardFocus()))
+            continue;
+        if (auto failed = CommitField(key, context))
+            error = std::move(failed);
     }
     return error;
 }
@@ -88,7 +102,7 @@ std::optional<std::string> EditorTextFields::ProcessAction(const Action &action,
         if (action.Type() != ActionType::TextSubmitted)
             return std::nullopt;
         static_cast<void>(field.edit.Read(input.Text()));
-        return field.edit.Commit(field.commit, context);
+        return CommitField(key, context);
     }
     return std::nullopt;
 }
@@ -109,7 +123,7 @@ std::optional<std::string> EditorTextFields::BlurAll(const EditorActionContext &
         if (!field.edit.FocusLeft(false))
             continue;
         static_cast<void>(field.edit.Read(Input(field).Text()));
-        if (auto failed = field.edit.Commit(field.commit, context))
+        if (auto failed = CommitField(key, context))
             error = std::move(failed);
     }
     return error;

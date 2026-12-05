@@ -38,13 +38,19 @@ void EditorWorkspace::Initialize()
 }
 void EditorWorkspace::UpdateAnalysis()
 {
-    // A failure replaces the status text as it is; the rebuild it requests shows it.
+    // A failure replaces the status text as it is (its number goes up); the rebuild it requests shows it.
     const auto source = analysis_.Update(Document(), *mode_, skin_, request_);
     if (source.error)
+    {
         status_ = *source.error;
+        revisions_.Raise(EditorChange::Status);
+    }
     const auto spectrum = analysis_.PollSpectrum();
     if (spectrum.error)
+    {
         status_ = *spectrum.error;
+        revisions_.Raise(EditorChange::Status);
+    }
     if (spectrum.changed || source.changed)
         RequestRebuild();
 }
@@ -88,11 +94,15 @@ void EditorWorkspace::UpdatePlayback()
     if (failed)
     {
         playback_.Pause();
+        Changed(EditorChange::Transport);
         SetStatus(std::move(*failed));
         return;
     }
     playback_.Update(metronome_.Files(), analysis_.FilesRevision(), metronome_.Cues(), metronome_.CueRevision(),
                      ChartEnd());
+    // Playing stopped at the end.
+    if (!playback_.Active())
+        Changed(EditorChange::Transport);
     const auto time = playback_.Position();
     timeMs_ = time.count() / 1000.0;
     if (!playback_.Active() ||
@@ -131,6 +141,7 @@ std::optional<EditError> EditorWorkspace::TogglePlayback()
     nextZToZero_ = false;
     nextXToMusicEnd_ = false;
     Changed(EditorChange::Transport);
+    Changed(EditorChange::Time);
     return std::nullopt;
 }
 std::optional<EditError> EditorWorkspace::SetPlaybackRate(double rate)
@@ -139,6 +150,7 @@ std::optional<EditError> EditorWorkspace::SetPlaybackRate(double rate)
         return EditError{std::move(*failed)};
     timeMs_ = playback_.Position().count() / 1000.0;
     Changed(EditorChange::Transport);
+    Changed(EditorChange::Time);
     return std::nullopt;
 }
 std::optional<EditError> EditorWorkspace::SeekFirstNote()
@@ -280,6 +292,7 @@ void EditorWorkspace::SetPreview()
     score_.Show(ComposeView::Preview);
     mode_->CancelInteraction();
     Changed(EditorChange::Layout);
+    Changed(EditorChange::Mode);
 }
 void EditorWorkspace::SelectTab(EditorTab value)
 {
@@ -289,6 +302,7 @@ void EditorWorkspace::SelectTab(EditorTab value)
     listOffset_ = 0;
     mode_->CloseToolMenu();
     Changed(EditorChange::Layout);
+    Changed(EditorChange::Mode);
 }
 void EditorWorkspace::OpenPanel(EditorPanel panel)
 {
@@ -298,6 +312,7 @@ void EditorWorkspace::OpenPanel(EditorPanel panel)
     tab_ = EditorTab::Compose;
     mode_->CloseToolMenu();
     Changed(EditorChange::Layout);
+    Changed(EditorChange::Mode);
 }
 void EditorWorkspace::ClosePanel()
 {
@@ -307,8 +322,10 @@ void EditorWorkspace::ClosePanel()
 }
 void EditorWorkspace::SelectTimingPosition(MusicalPosition p)
 {
-    timingForm_.measure = std::to_string(p.measure + 1);
-    timingForm_.fraction = Fraction(p.fraction);
+    EditTimingForm([p](auto &form) {
+        form.measure = std::to_string(p.measure + 1);
+        form.fraction = Fraction(p.fraction);
+    });
     OpenPanel(EditorPanel::Timing);
 }
 std::optional<EditError> EditorWorkspace::ReplaceTiming(std::vector<TimingDirective> timing)
@@ -458,6 +475,8 @@ std::optional<EditorWorkspace::SaveRefusal> EditorWorkspace::Save()
         editor_ = std::move(document);
         ++documentGeneration_;
         creating_ = false;
+        // The locked tabs and the menu's Create open up.
+        Changed(EditorChange::Layout);
         audioSourceRevision_ = editor_->AudioSourceRevision();
         analysis_.Invalidate();
         // Create takes only the metadata; a hit sound table typed before it is saved into the new YME.
