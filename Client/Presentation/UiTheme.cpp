@@ -195,6 +195,11 @@ namespace
     constexpr float TimelineRailHeight = 6, DivisionRailHeight = 4;
     // Without the skin's thumb the timeline's is a white bar of its size; the division's a cobalt one.
     constexpr PhantomCore::Size TimelineThumb{8, 26}, DivisionThumb{6, 18};
+    constexpr Color TabBarFill = ui_colors::Rgb(0xFFFFFF, .55F), FooterFill = ui_colors::Rgb(0xFFFFFF, .7F);
+    constexpr Color ArtistText = ui_colors::Rgb(0xFFFFFF, .72F), ModeBadgeFill = ui_colors::Rgb(0xFFFFFF, .12F);
+    constexpr Color FieldFill = ui_colors::Rgb(0xFFFFFF, .74F), FieldUnderline = ui_colors::Rgb(0xB5CFF5);
+    constexpr float TitleSize = 15, NameSize = 14, BadgeTextSize = 12, StatusSize = 13, LengthSize = 14;
+    constexpr std::uint16_t TitleWeight = 800, NameWeight = 600, BadgeWeight = 800, StatusWeight = 600, LengthWeight = 700;
     // An alert's plain and irreversible buttons: a 2px underline, light at rest, strong while pointed or held.
     constexpr float DialogUnderline = 2;
     constexpr Color PlainUnderline = ui_colors::Rgb(0xB5CFF5), DangerUnderline = ui_colors::Rgb(0xF1C5CF);
@@ -371,6 +376,27 @@ namespace
         looks.division.railHeight = DivisionRailHeight;
         looks.division.knob = ControlFill::Solid(theme::Brand);
         looks.division.knobSize = DivisionThumb;
+
+        looks.menuBar = theme::BrandDeep;
+        looks.tabBar = TabBarFill;
+        looks.footer = FooterFill;
+        looks.rule = theme::RuleStrong;
+        looks.cover = DialogScrim;
+        looks.title = Text(fonts, TitleSize, TitleWeight, ui_colors::White);
+        looks.artist = Text(fonts, NameSize, NameWeight, ArtistText);
+        looks.pattern = Text(fonts, NameSize, TitleWeight, theme::Sun);
+        const auto badge = fonts.Number(BadgeWeight);
+        looks.mode = {{badge.font, {}}, BadgeTextSize, badge.weight, ui_colors::White};
+        looks.newLabel = {{badge.font, {}}, BadgeTextSize, badge.weight, theme::BrandDeep};
+        looks.modeBadge = ModeBadgeFill;
+        looks.newBadge = theme::Sun;
+        looks.unsaved = theme::Sun;
+        looks.status = Text(fonts, StatusSize, StatusWeight, theme::Caption);
+        looks.statusError = theme::Danger;
+        const auto length = fonts.Number(LengthWeight);
+        looks.length = {{length.font, {}}, LengthSize, length.weight, theme::Caption};
+        looks.fieldFill = FieldFill;
+        looks.fieldUnderline = FieldUnderline;
         return looks;
     }
 
