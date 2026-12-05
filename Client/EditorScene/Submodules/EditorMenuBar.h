@@ -21,6 +21,11 @@ struct EditorMenuInput
     std::optional<EditorMenuAction> shortcutAction;
 };
 
+// The menu action a Ctrl shortcut pressed in this Update names. While a text field holds the keys (typing), only
+// Ctrl+S (Save) is the editor's: the field edits with Ctrl+A/C/V/X itself, and Ctrl+Z/Y and Ctrl+F would act on
+// the chart behind it.
+[[nodiscard]] std::optional<EditorMenuAction> EditorShortcut(const PhantomCore::InputState &input, bool typing);
+
 struct EditorMenuInputResult
 {
     std::optional<EditorMenuAction> action;

@@ -146,7 +146,6 @@ class MusicSelectView final
     bool ProcessKeyboard(const PhantomCore::InputState &input);
     // The footer button and F1 open Play options with the current selection's options.
     void OpenPlayOptions();
-    bool ProcessSearchKeyboard(const PhantomCore::InputState &input);
     void FocusSearch(bool selectAll);
     void LeaveSearch();
     void SynchronizeSearchText();
@@ -189,12 +188,18 @@ class MusicSelectView final
     // releasing it.
     PhantomCore::Visual2DCanvas *canvas_{};
     PhantomCore::Visual2DInputRouter inputRouter_;
+    // The search field's keyboard focus. Shutdown resets it before the Canvas goes.
+    PhantomCore::Visual2DKeyboardRouter keyboardRouter_;
+    // EngineServices::textInput (null without a window), which outlives the view.
+    PhantomCore::ITextInputHost *textInput_{};
+    // Which keys a focused field took in this Update (KeyboardResult::Captures); the screen's shortcuts wait for them.
+    PhantomCore::KeyboardResult keys_{};
     std::optional<PhantomCore::Point> canvasPointer_;
     // The fixed parts of the screen.
     struct Parts
     {
         Parts(PhantomCore::Visual2DCanvas &canvas, const SongSelectUi &ui, SongBackgroundPreview &artwork,
-              PhantomCore::IWindowControl *window, const SongSelectionState &selection, const SongSelectFeatures &features);
+              const SongSelectionState &selection, const SongSelectFeatures &features);
         SongSelectBoard board;
         SongInformationPanel information;
         SongBrowserPanel browser;

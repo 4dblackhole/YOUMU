@@ -45,7 +45,7 @@ namespace
 } // namespace
 
 PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
-                                   const UiFonts &fonts, IWindowControl *window, ScreenVisual2DManager *visuals)
+                                   const UiFonts &fonts, ScreenVisual2DManager *visuals)
     : fonts_(fonts), modal_(canvas, skin, fonts, {"PlayOptions", Width, false, false, visuals}), canvas_(canvas),
       texts_(texts), visuals_(visuals)
 {
@@ -89,12 +89,6 @@ PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &te
         labels_[i] = &CreateText(fonts_, body, name + ".Label", 13, 600, Ink);
         // Every field holds a number (the seed is a uint64), so all show the number face.
         fields_[i] = &CreateField(fonts_, body, name + ".Field", true);
-        if (!window)
-            continue;
-        inputs_[i] = window->CreateTextInput();
-        if (!inputs_[i])
-            throw std::runtime_error("Cannot create play option input.");
-        inputs_[i]->SetColors(0x16294A, 0xFFFFFF);
     }
     labels_[Judge]->SetVisible(false); // The override switch names the JudgeLevel box.
     for (std::size_t i = 0; i < flags_.size(); ++i)
@@ -181,9 +175,6 @@ void PlayOptionsPanel::Open(const PlayOptions &options, std::vector<ModeOptionDe
 
 void PlayOptionsPanel::Reset()
 {
-    for (auto &input : inputs_)
-        if (input)
-            input->Blur();
     draft_ = {};
     overrideJudge_ = rateExpanded_ = false;
     error_.clear();
@@ -199,9 +190,7 @@ void PlayOptionsPanel::RefreshValues()
     numbers_ = {std::format(L"{:g}", draft_.scrollSpeed), std::format(L"{:g}", draft_.accelerate),
                 std::format(L"{:.2f}", draft_.judgeLevel.value_or(JudgeLevel{}).Value()),
                 std::to_wstring(draft_.random.seed), std::format(L"{:g}", draft_.random.attemptProbability * 100)};
-    for (std::size_t i = 0; i < inputs_.size(); ++i)
-        if (inputs_[i])
-            inputs_[i]->SetText(numbers_[i]);
+    ShowNumbers();
     RequireDropdown(*gauge_).SetSelectedIndex(GaugeIndex(draft_.hpGauge));
     for (std::size_t i = 0; i < flags_.size(); ++i)
         SetSwitch(*flags_[i].toggle, FlagValue(static_cast<Flag>(i)), true);
@@ -209,13 +198,24 @@ void PlayOptionsPanel::RefreshValues()
 
 void PlayOptionsPanel::SynchronizeText()
 {
-    for (std::size_t i = 0; i < inputs_.size(); ++i)
-    {
-        if (!inputs_[i])
-            continue;
-        if (std::optional<std::wstring> text = inputs_[i]->TakeText())
-            numbers_[i] = std::move(*text);
-    }
+    for (std::size_t i = 0; i < fields_.size(); ++i)
+        numbers_[i] = FieldInput(*fields_[i]).Text();
+}
+
+void PlayOptionsPanel::ShowNumbers()
+{
+    for (std::size_t i = 0; i < fields_.size(); ++i)
+        SetFieldText(*fields_[i], numbers_[i]);
+}
+
+bool PlayOptionsPanel::AnyFieldFocused()
+{
+    return std::ranges::any_of(fields_, [](Visual2DNode *field) { return FieldInput(*field).HasKeyboardFocus(); });
+}
+
+std::optional<NodeId> PlayOptionsPanel::TakeFocusRequest()
+{
+    return std::exchange(focusRequest_, std::nullopt);
 }
 
 void PlayOptionsPanel::Close()
@@ -223,9 +223,6 @@ void PlayOptionsPanel::Close()
     if (!IsVisible())
         return;
     RequireDropdown(*gauge_).Collapse();
-    for (auto &input : inputs_)
-        if (input)
-            input->Blur();
     SynchronizeText();
     auto candidate = draft_;
     // Each assignment is checked at once so that a domain problem names the edited field.
@@ -278,15 +275,14 @@ void PlayOptionsPanel::Close()
     errorField_ = field;
     RefreshTexts();
     Layout();
-    if (inputs_[field])
-        inputs_[field]->Focus(true);
+    for (const auto &child : fields_[field]->Children())
+        if (child->GetComponent<TextFieldComponent>() != nullptr)
+            focusRequest_ = child->Id();
 }
 
 void PlayOptionsPanel::Dismiss() noexcept
 {
-    for (auto &input : inputs_)
-        if (input)
-            input->SetVisible(false);
+    // Hiding the modal hides its fields; the Scene's keyboard router then drops a field's focus.
     RequireDropdown(*gauge_).Collapse();
     modal_.SetVisible(false);
 }
@@ -325,6 +321,15 @@ bool PlayOptionsPanel::ProcessAction(const Action &action)
     if (!IsVisible() || !modal_.Owns(action.source))
         return false;
     SynchronizeText();
+    // A click into a field closes the gauge list; Enter or Escape in a field closes the panel like Done.
+    if (const auto request = FieldRequestOf(fields_, action))
+    {
+        if (action.FocusGained().value_or(false))
+            RequireDropdown(*gauge_).Collapse();
+        if (*request != FieldRequest::None)
+            Close();
+        return true;
+    }
     if (const auto selected = action.SelectedIndex(); selected && action.source == gauge_->Id())
     {
         if (*selected < HpGauges.size())
@@ -384,42 +389,22 @@ bool PlayOptionsPanel::ProcessAction(const Action &action)
         Layout();
         return true;
     }
-    for (std::size_t i = 0; i < fields_.size(); ++i)
-        if (action.source == fields_[i]->Id())
-        {
-            RequireDropdown(*gauge_).Collapse();
-            UpdateInputs();
-            if (inputs_[i])
-                inputs_[i]->Focus(false); // Preserve native caret/selection after its mouse click.
-            return true;
-        }
     return false;
 }
 
-void PlayOptionsPanel::ProcessInput(const InputState &input)
+void PlayOptionsPanel::ProcessInput(const InputState &input, const KeyboardResult &keys)
 {
     if (!IsVisible())
         return;
     SynchronizeText();
-    bool focused = false, submit = false, cancel = false;
-    for (auto &field : inputs_)
-        if (field)
-        {
-            focused |= field->HasFocus();
-            submit |= field->TakeSubmit();
-            cancel |= field->TakeCancel();
-        }
+    for (std::size_t i = 0; i < fields_.size(); ++i)
+        StyleField(*fields_[i], true);
     // F2 restores the defaults like Reset, and F1 closes the panel it opened (osu!'s mod select keys).
-    if (input.WasKeyPressed(VK_F2))
+    if (ScreenKeyPressed(input, keys, VK_F2))
         Reset();
-    const bool closeKey = !focused && (input.WasKeyPressed(VK_ESCAPE) || input.WasKeyPressed(VK_RETURN));
-    const bool shortcutClose = closeKey || input.WasKeyPressed(VK_F1);
-    if (cancel || submit || shortcutClose)
-    {
+    const bool closeKey = ScreenKeyPressed(input, keys, VK_ESCAPE) || ScreenKeyPressed(input, keys, VK_RETURN);
+    if (closeKey || ScreenKeyPressed(input, keys, VK_F1))
         Close();
-        return;
-    }
-    UpdateInputs();
 }
 
 std::optional<PlayOptions> PlayOptionsPanel::TakeApplied()

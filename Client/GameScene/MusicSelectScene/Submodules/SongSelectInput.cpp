@@ -52,6 +52,11 @@ void MusicSelectView::ProcessPointer(const InputState &input)
 {
     const auto pointer = CanvasPointerInput(input);
     inputRouter_.Process(*canvas_, pointer);
+    // A press on the search field focuses it; a press elsewhere blurs it and still reaches what it hit.
+    const KeyboardCanvas keyboardCanvas{canvas_, &inputRouter_, {}};
+    keys_ = keyboardRouter_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_});
+    // What was typed in this Update filters the list in this Update.
+    SynchronizeSearchText();
     songList_.TrackScrollbar(canvasPointer_, pointer.leftButtonDown);
     favoriteTabs_.TrackScrollbar(canvasPointer_, pointer.leftButtonDown);
 
@@ -119,6 +124,15 @@ std::optional<bool> MusicSelectView::ProcessOptionsAction(const Action &action)
 
 std::optional<bool> MusicSelectView::ProcessBrowserAction(const Action &action)
 {
+    // Enter and Escape in the search field end editing; the field's other reports need nothing here.
+    if (parts_->browser.Search().IsInput(action))
+    {
+        const bool leaves = action.Type() == ActionType::TextSubmitted || action.Type() == ActionType::TextCanceled;
+        if (!leaves)
+            return std::nullopt;
+        LeaveSearch();
+        return false;
+    }
     if (auto folder = favoriteTabs_.ProcessAction(action))
     {
         selection_.SelectFavoriteFolder(*folder);
@@ -253,8 +267,9 @@ bool MusicSelectView::ProcessKeyboard(const InputState &input)
         FocusSearch(true);
         return false;
     }
-    // Consume all editing keys, including IME commit/cancel, before scene commands.
-    if (ProcessSearchKeyboard(input)) return false;
+    // The keys below (Escape, arrows, Enter, Space) are a focused field's, IME commits and cancels included.
+    if (keys_.Captures(VK_ESCAPE))
+        return false;
     if (input.WasKeyPressed(VK_ESCAPE))
     {
         command_ = SongSelectCommand::Back{};
@@ -288,16 +303,6 @@ bool MusicSelectView::ProcessKeyboard(const InputState &input)
         return true;
     }
     return false;
-}
-
-bool MusicSelectView::ProcessSearchKeyboard(const InputState &input)
-{
-    auto &search = parts_->browser.Search();
-    if (!search.HasFocus())
-        return false;
-    if (search.LeaveRequested(input))
-        LeaveSearch();
-    return true;
 }
 
 void MusicSelectView::MoveSongFocus(const int delta)

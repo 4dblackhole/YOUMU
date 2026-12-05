@@ -17,7 +17,7 @@ class SongFilterPanel final
     SongFilterPanel &operator=(const SongFilterPanel &) = delete;
     // skin is read only here (the modal's icons).
     void Initialize(PhantomCore::Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
-                    PhantomCore::IWindowControl *window, PhantomCore::ScreenVisual2DManager *visuals = nullptr);
+                    PhantomCore::ScreenVisual2DManager *visuals = nullptr);
     void Open(const SongFilter &filter, const SongCatalogLoadResult &catalog);
     void Close() noexcept;
     void Shutdown() noexcept;
@@ -25,7 +25,8 @@ class SongFilterPanel final
     void RefreshTexts();
     [[nodiscard]] bool IsVisible() const noexcept { return modal_ && modal_->IsVisible(); }
     bool ProcessAction(const PhantomCore::Action &action);
-    void ProcessInput(const PhantomCore::InputState &input);
+    // keys: what a focused text field took in this Update (the Scene's keyboard router).
+    void ProcessInput(const PhantomCore::InputState &input, const PhantomCore::KeyboardResult &keys);
     [[nodiscard]] std::optional<SongFilter> TakeApplied();
 
   private:
@@ -36,7 +37,6 @@ class SongFilterPanel final
     void RefreshValues();
     void RefreshRows();
     void SynchronizeText();
-    void UpdateInputs();
     void TryApply();
     void Reset();
     [[nodiscard]] bool RowAvailable(std::size_t row) const noexcept;
@@ -50,7 +50,6 @@ class SongFilterPanel final
     std::array<PhantomCore::Visual2DNode *, SongFilterRowCount> switches_{}, labels_{};
     std::array<PhantomCore::Visual2DNode *, SongFilterRangeCount> dashes_{};
     std::array<PhantomCore::Visual2DNode *, FieldCount> fields_{};
-    std::array<std::unique_ptr<PhantomCore::ITextInput>, FieldCount> inputs_;
     std::vector<std::optional<std::string>> modes_; // Dropdown order; the first, empty one is every mode.
     SongFilterDraft draft_;
     SongFilterError error_{};

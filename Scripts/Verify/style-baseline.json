@@ -100,8 +100,7 @@
   "throw": 1
  },
  "Client/EditorScene/Submodules/EditorTextFields.cpp": {
-  "catch": 1,
-  "throw": 1
+  "catch": 1
  },
  "Client/EditorScene/Submodules/EditorTime.h": {
   "throw": 4
@@ -187,9 +186,6 @@
   "catch": 3,
   "throw": 1
  },
- "Client/GameScene/MusicSelectScene/Submodules/RecordFilterPanel.cpp": {
-  "throw": 1
- },
  "Client/GameScene/MusicSelectScene/Submodules/RecordFilterPanel.h": {
   "raw-pointer-member": 2
  },
@@ -224,8 +220,7 @@
   "raw-pointer-member": 4
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongFilterPanel.cpp": {
-  "enum-switch": 1,
-  "throw": 1
+  "enum-switch": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongFilterPanel.h": {
   "raw-pointer-member": 1
@@ -349,9 +344,6 @@
  "Client/Presentation/ModePresentation.h": {
   "raw-pointer-member": 1
  },
- "Client/Presentation/NativeInputFonts.cpp": {
-  "const-cast": 1
- },
  "Client/Presentation/OptionsPanel.cpp": {
   "throw": 1
  },
@@ -394,7 +386,7 @@
  },
  "Client/Presentation/PlayOptionsPanel.cpp": {
   "enum-switch": 1,
-  "throw": 2
+  "throw": 1
  },
  "Client/Presentation/PlayOptionsPanel.h": {
   "raw-pointer-member": 5

@@ -50,7 +50,7 @@ namespace
 } // namespace
 
 void SongFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
-                                 IWindowControl *window, ScreenVisual2DManager *visuals)
+                                 ScreenVisual2DManager *visuals)
 {
     canvas_ = &canvas;
     texts_ = &texts;
@@ -80,13 +80,7 @@ void SongFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &text
     for (std::size_t i = 0; i < fields_.size(); ++i)
     {
         fields_[i] = &CreateField(fonts_, body, "SongFilter.Field." + std::to_string(i), IsNumberField(i));
-        if (!window)
-            continue;
-        inputs_[i] = window->CreateTextInput();
-        if (!inputs_[i])
-            throw std::runtime_error("Cannot create song filter input.");
-        inputs_[i]->SetColors(0x16294A, 0xFFFFFF);
-        inputs_[i]->SetPlaceholder(Placeholder(i));
+        FieldInput(*fields_[i]).SetPlaceholder(std::wstring(Placeholder(i)));
     }
     RefreshTexts();
     Layout();
@@ -122,14 +116,9 @@ void SongFilterPanel::Open(const SongFilter &filter, const SongCatalogLoadResult
     Layout();
 }
 
+// Hiding the modal hides its fields; the Scene's keyboard router then drops a field's focus.
 void SongFilterPanel::Close() noexcept
 {
-    for (auto &input : inputs_)
-        if (input)
-        {
-            input->Blur();
-            input->SetVisible(false);
-        }
     if (mode_)
         RequireDropdown(*mode_).Collapse();
     if (modal_)
@@ -139,8 +128,6 @@ void SongFilterPanel::Close() noexcept
 void SongFilterPanel::Shutdown() noexcept
 {
     Close();
-    for (auto &input : inputs_)
-        input.reset();
     modal_.reset();
     canvas_ = nullptr;
     texts_ = nullptr;
@@ -179,19 +166,6 @@ void SongFilterPanel::Layout()
         PlaceField(*fields_[row * 2 + 1], {MaximumLeft, top, MaximumWidth, RowHeight}, h);
     }
     RefreshRows();
-    UpdateInputs();
-}
-
-void SongFilterPanel::UpdateInputs()
-{
-    const bool visible = IsVisible() && mode_ && !RequireDropdown(*mode_).IsExpanded();
-    for (std::size_t i = 0; i < inputs_.size(); ++i)
-    {
-        if (!inputs_[i])
-            continue;
-        PlaceTextInput(fonts_, *inputs_[i], *fields_[i], *canvas_, height_, modal_->Scale(), IsNumberField(i));
-        inputs_[i]->SetVisible(visible && RowAvailable(i / 2));
-    }
 }
 
 void SongFilterPanel::RefreshTexts()
@@ -225,10 +199,7 @@ void SongFilterPanel::RefreshValues()
     {
         const auto &value = i + 1 == fields_.size() ? draft_.tag : draft_.values[i];
         const bool available = RowAvailable(i / 2);
-        SetFieldText(fonts_, *fields_[i], inputs_[i] ? std::wstring_view{} : (available ? std::wstring_view{value} : L"—"),
-                     IsNumberField(i));
-        if (inputs_[i])
-            inputs_[i]->SetText(value);
+        SetFieldText(*fields_[i], available ? std::wstring_view{value} : L"—");
     }
     RefreshRows();
 }
@@ -243,26 +214,24 @@ void SongFilterPanel::RefreshRows()
         labels_[row]->GetComponent<TextVisualComponent>()->SetTextColor(available ? Ink : Caption);
     }
     for (std::size_t i = 0; i < fields_.size(); ++i)
-    {
-        const bool focused = inputs_[i] && inputs_[i]->HasFocus();
-        StyleField(*fields_[i], focused, RowAvailable(i / 2));
-    }
+        StyleField(*fields_[i], RowAvailable(i / 2));
 }
 
 void SongFilterPanel::SynchronizeText()
 {
     bool changed = false;
-    for (std::size_t i = 0; i < inputs_.size(); ++i)
+    for (std::size_t i = 0; i < fields_.size(); ++i)
     {
-        if (!inputs_[i])
+        if (!RowAvailable(i / 2))
             continue;
-        std::optional<std::wstring> text = inputs_[i]->TakeText();
-        if (!text)
+        const bool tag = i + 1 == fields_.size();
+        const std::wstring_view text = FieldInput(*fields_[i]).Text();
+        if (text == (tag ? draft_.tag : draft_.values[i]))
             continue;
-        if (i + 1 == inputs_.size())
-            draft_.SetTag(std::move(*text));
+        if (tag)
+            draft_.SetTag(std::wstring(text));
         else
-            draft_.SetValue(i, std::move(*text));
+            draft_.SetValue(i, std::wstring(text));
         changed = true;
     }
     if (changed)
@@ -271,9 +240,6 @@ void SongFilterPanel::SynchronizeText()
 
 void SongFilterPanel::TryApply()
 {
-    for (auto &input : inputs_)
-        if (input)
-            input->Blur();
     SynchronizeText();
     SongFilter filter;
     error_ = ParseSongFilter(draft_, filter);
@@ -288,9 +254,6 @@ void SongFilterPanel::TryApply()
 
 void SongFilterPanel::Reset()
 {
-    for (auto &input : inputs_)
-        if (input)
-            input->Blur();
     draft_ = {};
     error_ = SongFilterError::None;
     RefreshValues();
@@ -306,6 +269,14 @@ bool SongFilterPanel::ProcessAction(const Action &action)
     {
         if (*selected < modes_.size())
             draft_.mode = modes_[*selected];
+        return true;
+    }
+    if (const auto request = FieldRequestOf(fields_, action))
+    {
+        if (*request == FieldRequest::Apply)
+            TryApply();
+        else if (*request == FieldRequest::Close)
+            Close();
         return true;
     }
     if (action.Type() != ActionType::Clicked)
@@ -336,24 +307,15 @@ bool SongFilterPanel::ProcessAction(const Action &action)
     return false;
 }
 
-void SongFilterPanel::ProcessInput(const InputState &input)
+void SongFilterPanel::ProcessInput(const InputState &input, const KeyboardResult &keys)
 {
     if (!IsVisible())
         return;
-    UpdateInputs();
     SynchronizeText();
-    bool focus = false, submit = false, cancel = false;
-    for (auto &field : inputs_)
-        if (field)
-        {
-            focus = focus || field->HasFocus();
-            submit = field->TakeSubmit() || submit;
-            cancel = field->TakeCancel() || cancel;
-        }
     RefreshRows();
-    if (cancel || (!focus && input.WasKeyPressed(VK_ESCAPE)))
+    if (ScreenKeyPressed(input, keys, VK_ESCAPE))
         Close();
-    else if (submit || (!focus && input.WasKeyPressed(VK_RETURN)))
+    else if (ScreenKeyPressed(input, keys, VK_RETURN))
         TryApply();
 }
 

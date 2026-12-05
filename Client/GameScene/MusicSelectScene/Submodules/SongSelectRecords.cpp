@@ -13,7 +13,7 @@ bool MusicSelectView::ProcessRecordFilterPanel(const InputState& input)
 {
     if (!records_.FilterVisible()) return false;
     const auto actions = canvas_->TakeActions();
-    records_.UpdateFilter(actions, input);
+    records_.UpdateFilter(actions, input, keys_);
     if (!records_.FilterVisible()) inputRouter_.Reset(*canvas_);
     else inputRouter_.InvalidateHitTest();
     return true;

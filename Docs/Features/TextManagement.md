@@ -53,8 +53,8 @@ INI 문법:
   [내장 글꼴](Assets.md#내장-글꼴)).
 - 리디자인 화면의 글꼴은 `UiFonts::Text(문자열)`(Nunito, 한글·가나·한자가 있으면 Noto Sans KR)과
   `UiFonts::Number(굵기, 기울임)`(Barlow Semi Condensed)이 고른다. 굵기·크기는 각 View가 정한다.
-- 엔진 입력 상자(Windows EDIT)는 GDI가 그리므로 `Presentation/NativeInputFonts`가 숫자 칸의 Barlow Semi Condensed를
-  이 프로세스에만 등록한다(시스템 설치 없음). 실패하면 Windows 대체 글꼴로 보이고 게임은 계속한다. 글자 칸은 Segoe UI다.
+- 입력칸은 엔진 입력칸이라 다른 글자와 같은 렌더러·글꼴을 쓴다(`Presentation/UiControlStyles`: 숫자 칸은 `UiFonts::Number`,
+  글자 칸은 `UiFonts::Text`를 글마다 고른다).
 
 언어를 추가할 때:
 
@@ -189,7 +189,7 @@ Audio 섹션 맨 위의 `Master volume`·`Music volume`·`Effects volume`은 0�
 - 줄 힌트: 포인터를 받지 않는 컨트롤 안의 한 줄(곡 카드의 곡명·아티스트)도 등록할 수 있다. 포인터가 그 줄 위에 있을 때만
   나타나고 카드 누르기는 그대로다.
 - 쓰는 곳: 곡 선택, 타이틀 음악 플레이어, 옵션 서랍, 결과 화면. 등록한 컨트롤은 각 View에 있다.
-  검색칸은 Windows 편집기가 덮어 툴팁이 없다.
+  검색칸은 툴팁이 없다.
 
 ## 드롭다운
 
@@ -228,7 +228,7 @@ Audio 섹션 맨 위의 `Master volume`·`Music volume`·`Effects volume`은 0�
 - `Enter`는 주 버튼(오른쪽 끝), `Esc`는 취소 버튼(버튼이 하나면 그 버튼)을 고른다. 되돌릴 수 없는 동작(Discard 등)은
   빨간 글자로 왼쪽 끝에 둔다. 대화상자를 연 프레임의 키는 답으로 쓰지 않는다.
 - 막을 눌러도 닫히지 않는다. 열린 동안 화면은 자기 입력을 처리하지 않는다. 곡 선택은 열 때 글 입력칸이 있는 창을
-  적용 없이 닫고 Windows 검색 입력칸을 숨긴다. 에디터는 화면 위 입력칸을 그리기만 한다.
+  적용 없이 닫고 검색칸의 키보드 포커스를 놓는다. 에디터는 화면 위 입력칸을 그리기만 한다.
 
 쓰는 곳: 결과 화면의 기록 저장 실패(Close·Retry, [Results](Gameplay/Results.md#화면-배치와-책임-경계)), 곡 선택에서 기록을 열지
 못함(OK, [곡 선택](SongSelect.md)), 에디터 곡 선택의 osu! 가져오기 실패(OK), 에디터의 미저장 확인(Discard·Cancel·Save)과

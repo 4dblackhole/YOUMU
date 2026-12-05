@@ -131,8 +131,10 @@ Metadata 탭:
 
 ### 입력칸과 대화상자
 
-- 입력칸은 화면 위에 놓인 Windows 한 줄 편집기다(IME·선택·복사는 OS가 처리, Unicode). Enter나 다른 곳을 누르면 확정,
-  Esc는 문서 값으로 되돌린다. 확정이 거부되면(형식·범위) 상태 문구에 이유를 두고 입력한 글을 남긴다.
+- 입력칸은 엔진 입력칸이다(`UiControlStyles`, IME·선택·복사는 엔진 입력칸 계약, Unicode). 에디터의 입력칸 노드는 모두
+  `Editor.Fields` 노드 하나 아래에 있고, 필드 키(이름·위치)마다 노드를 다시 쓰며 그 빌드에 선언되지 않은 칸은 숨긴다.
+  누르면 키보드 포커스를 받는다(에디터의 키보드 라우터). Enter나 다른 곳을 누르면 확정, Esc는 문서 값으로 되돌린다.
+  확정이 거부되면(형식·범위) 상태 문구에 이유를 두고 입력한 글을 남긴다.
 - 입력칸에 포커스가 있으면 에디터 단축키(Space·Delete·도구 키·Z/X·←/→)는 동작하지 않는다.
 - 여러 줄인 히트사운드 표만 Windows 글 편집 창을 쓴다.
 - 확인과 실패는 공용 경고 대화상자([경고·오류](../Design/UI.md#경고오류))다. 저장 안 한 변경이 있을 때 Back·Esc는
@@ -297,7 +299,7 @@ EditorScene                     조립 흐름만
       EditorAudioTab            파형·스펙트럼(EditorAudioSelection·EditorAudioControls)
       EditorMetadataTab         모드의 Metadata 그리기
     EditorMenuBar               Canvas 메뉴와 입력 점유. 의도만 반환, 문서·모드·Scene을 모름
-    EditorTextFields            화면 위 Windows 입력칸 풀과 확정/취소
+    EditorTextFields            키별 엔진 입력칸 노드와 확정/취소
     IEditorModeCanvas           모드에 주는 Box/Text/Image/Button 그리기 계약
   EditorInput                   공통 입력 연결, 남은 키·휠·포인터를 현재 탭에 전달
 ```

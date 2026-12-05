@@ -32,10 +32,9 @@ namespace
 } // namespace
 
 MusicSelectView::Parts::Parts(Visual2DCanvas &canvas, const SongSelectUi &ui, SongBackgroundPreview &artwork,
-                              IWindowControl *window, const SongSelectionState &selection,
-                              const SongSelectFeatures &features)
+                              const SongSelectionState &selection, const SongSelectFeatures &features)
     : board(canvas, std::string(features.boardName), ui, artwork), information(board.Node(), ui, artwork),
-      browser(board.Node(), ui, window, selection.Sort(), selection.SearchText()),
+      browser(board.Node(), ui, selection.Sort(), selection.SearchText()),
       footer(board.Node(), ui, features.playControls)
 {
     if (features.chartAdding)
@@ -46,6 +45,7 @@ void MusicSelectView::Initialize(const EngineServices &services)
 {
     width_ = services.windowWidth;
     height_ = services.windowHeight;
+    textInput_ = services.textInput;
     artwork_.Initialize(services.visual2DRendering);
     canvasHandle_ = screenVisuals_.CreateOwnedCanvas(
         {layout::CanvasSize, CanvasScaleMode::FixedHeight});
@@ -57,7 +57,7 @@ void MusicSelectView::Initialize(const EngineServices &services)
 
     tooltip_.emplace(*canvas_, fonts_);
     parts_.emplace(*canvas_, SongSelectUi{screenVisuals_, skin_, fonts_, texts_, *tooltip_}, artwork_,
-                   services.windowControl, selection_, features_);
+                   selection_, features_);
     auto &browser = parts_->browser;
     songList_.Attach(*canvas_, inputRouter_, browser.Viewport());
     songList_.SetTooltip(*tooltip_);
@@ -67,14 +67,14 @@ void MusicSelectView::Initialize(const EngineServices &services)
     favoriteTabs_.Initialize(browser.Node(), screenVisuals_, texts_);
     options_.emplace(*canvas_, services.audio, texts_, settings_, skin_, fonts_, services.windowControl,
                      &screenVisuals_);
-    filterPanel_.Initialize(*canvas_, texts_, skin_, services.windowControl, &screenVisuals_);
+    filterPanel_.Initialize(*canvas_, texts_, skin_, &screenVisuals_);
     if (features_.playControls)
-        playOptionsPanel_.emplace(*canvas_, texts_, skin_, fonts_, services.windowControl, &screenVisuals_);
+        playOptionsPanel_.emplace(*canvas_, texts_, skin_, fonts_, &screenVisuals_);
     favoritesPanel_.Initialize(*canvas_, texts_);
     if (features_.chartAdding)
         osuImportPanel_.Initialize(*canvas_, texts_);
     if (features_.records)
-        records_.InitializeFilter(*canvas_, services.windowControl);
+        records_.InitializeFilter(*canvas_);
     songMenu_.Initialize(*canvas_, texts_);
     alert_.emplace(*canvas_, skin_, fonts_, &screenVisuals_);
     ApplyTexts();
@@ -88,6 +88,7 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
                                            const double deltaSeconds)
 {
     command_.reset();
+    keys_ = {};
     if (!canvas_)
         return std::nullopt;
     artwork_.Update();
@@ -113,7 +114,6 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
     {
         ApplyTexts();
         songList_.Rebuild();
-        parts_->browser.Search().LayoutInput(*canvas_, height_);
     }
     UpdateRecords();
     options_->Update(deltaSeconds);
@@ -172,6 +172,9 @@ void MusicSelectView::SetVisible(const bool visible)
     if (!visible && canvas_ != nullptr)
     {
         CloseCovers();
+        // Whatever field has the keyboard (search or a panel's) commits and gives it up, which detaches the IME
+        // before the next Scene (play takes no text).
+        keyboardRouter_.Blur();
         alert_->Hide();
         deletionPrompt_.Drop();
     }
@@ -220,6 +223,7 @@ void MusicSelectView::Shutdown() noexcept
     favoriteTabs_.Shutdown();
     if (canvas_ != nullptr)
     {
+        keyboardRouter_.Reset();
         inputRouter_.Reset(*canvas_);
     }
     options_.reset();
@@ -275,7 +279,7 @@ bool MusicSelectView::ProcessFilterPanel(const InputState &input)
 {
     if (!filterPanel_.IsVisible()) return false;
     for (const auto &action : canvas_->TakeActions()) filterPanel_.ProcessAction(action);
-    filterPanel_.ProcessInput(input);
+    filterPanel_.ProcessInput(input, keys_);
     if (auto applied = filterPanel_.TakeApplied())
     {
         selection_.SetFilter(std::move(*applied));
@@ -289,7 +293,14 @@ bool MusicSelectView::ProcessPlayOptionsPanel(const InputState &input)
 {
     if (!playOptionsPanel_ || !playOptionsPanel_->IsVisible()) return false;
     for (const auto &action : canvas_->TakeActions()) playOptionsPanel_->ProcessAction(action);
-    playOptionsPanel_->ProcessInput(input);
+    playOptionsPanel_->ProcessInput(input, keys_);
+    // A failed Done points at the field to fix.
+    if (const auto field = playOptionsPanel_->TakeFocusRequest();
+        field && keyboardRouter_.Focus(*canvas_, *field, textInput_))
+    {
+        if (auto *node = canvas_->FindNode(*field))
+            node->GetComponent<TextFieldComponent>()->SelectAll();
+    }
     if (auto applied = playOptionsPanel_->TakeApplied())
     {
         selection_.SetPlayOptions(std::move(*applied));
@@ -382,7 +393,6 @@ void MusicSelectView::UpdateResponsiveLayout()
     favoriteTabs_.SetBounds(TopLeft(layout::Tabs, parts_->browser.Node().NodeSize().height));
     songList_.SetLayout();
     parts_->footer.Layout(frame);
-    parts_->browser.Search().LayoutInput(*canvas_, height_);
     filterPanel_.SetViewport(width_, height_);
     if (playOptionsPanel_)
         playOptionsPanel_->SetViewport(height_);
@@ -426,13 +436,18 @@ bool MusicSelectView::ProcessOsuImportPanel(const InputState &input)
 
 void MusicSelectView::FocusSearch(const bool selectAll)
 {
-    parts_->browser.Search().Focus(selectAll);
+    auto &search = parts_->browser.Search();
+    const bool focused = keyboardRouter_.FocusedNode() == search.InputId() ||
+                         keyboardRouter_.Focus(*canvas_, search.InputId(), textInput_);
+    if (focused && selectAll)
+        search.Input().SelectAll();
     RefreshSearchPresentation();
 }
 
 void MusicSelectView::LeaveSearch()
 {
-    parts_->browser.Search().Blur();
+    if (keyboardRouter_.FocusedNode() == parts_->browser.Search().InputId())
+        keyboardRouter_.Blur();
     SynchronizeSearchText();
     RefreshSearchPresentation();
 }
@@ -450,6 +465,9 @@ void MusicSelectView::UpdateSearchInputVisibility()
 {
     if (!parts_)
         return;
+    // Whatever covers the field takes the keyboard from it.
     const bool covered = IsSelectionModalVisible() || options_->IsVisible() || alert_->IsOpen();
-    parts_->browser.Search().SetAvailable(visible_ && !covered);
+    const bool editing = keyboardRouter_.FocusedNode() == parts_->browser.Search().InputId();
+    if ((covered || !visible_) && editing)
+        LeaveSearch();
 }
