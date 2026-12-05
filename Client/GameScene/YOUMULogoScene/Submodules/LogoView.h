@@ -3,7 +3,6 @@
 #include "PhantomCore.h"
 #include "Presentation/OptionsPanel.h"
 #include "Presentation/UiKit.h"
-#include "Presentation/UiKit.h"
 #include "Texts/TextCatalog.h"
 #include "TitlePlayerView.h"
 

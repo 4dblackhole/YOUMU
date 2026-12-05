@@ -1879,6 +1879,15 @@ namespace
         Check(item("deleteSong") && item("openFolder"), "A difficulty row's menu also deletes the song and opens its folder.");
         Check(item("collections") && (item("edit") != nullptr) == gameplay,
               "Collections is offered; Edit only in game song select, where a click plays instead.");
+        // A right-click on the menu keeps it; the wheel scrolls the list under it and keeps it too.
+        rightClick(*item("deleteSong"));
+        Check(menu() != nullptr, "A right-click on the menu keeps it open.");
+        InputStateTestAccess::Begin(input);
+        InputStateTestAccess::Mouse(input, Centre(songCard()), -1);
+        static_cast<void>(view.Update(input, 0));
+        InputStateTestAccess::Begin(input);
+        static_cast<void>(view.Update(input, 0));
+        Check(menu() != nullptr, "The wheel scrolls the list under the menu and leaves the menu open.");
         Check(!escape() && !menu(), "Esc closes only the menu.");
 
         rightClick(songCard());

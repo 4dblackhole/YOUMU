@@ -26,6 +26,8 @@ class SongContextMenu final
     void Open(PhantomCore::Point at, const std::vector<Item> &items);
     void Close() noexcept;
     [[nodiscard]] bool IsOpen() const noexcept;
+    // Whether node is the open menu or inside it.
+    [[nodiscard]] bool Contains(std::optional<PhantomCore::NodeId> node) const noexcept;
     // The chosen item's place in the opened list; the menu has closed itself. Empty for every other action.
     [[nodiscard]] std::optional<std::size_t> ProcessAction(const PhantomCore::Action &action) const noexcept;
 

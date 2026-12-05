@@ -3,7 +3,6 @@
 #include "Presentation/OptionsPanel.h"
 #include "Presentation/UiAlert.h"
 #include "Presentation/UiKit.h"
-#include "Presentation/UiKit.h"
 #include "Presentation/PlayOptionsPanel.h"
 #include "SongSelectionState.h"
 #include "SongFilterPanel.h"

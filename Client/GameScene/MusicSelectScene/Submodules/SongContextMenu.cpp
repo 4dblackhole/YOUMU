@@ -46,6 +46,17 @@ bool SongContextMenu::IsOpen() const noexcept
     return canvas_ != nullptr && overlay_ && canvas_->Overlays().IsOpen(*overlay_);
 }
 
+bool SongContextMenu::Contains(const std::optional<NodeId> node) const noexcept
+{
+    if (!IsOpen() || !node)
+        return false;
+    const auto *content = canvas_->Overlays().Content(*overlay_);
+    for (const auto *at = canvas_->FindNode(*node); at != nullptr; at = at->Parent())
+        if (at == content)
+            return true;
+    return false;
+}
+
 std::optional<std::size_t> SongContextMenu::ProcessAction(const Action &action) const noexcept
 {
     if (!anchor_ || action.source != *anchor_)

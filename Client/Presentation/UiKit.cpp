@@ -136,7 +136,7 @@ TooltipContent ui_kit::Hint(std::wstring label, std::wstring_view keys, std::wst
     TooltipContent content;
     content.label = std::move(label);
     content.note = std::move(note);
-    std::wstring_view join;
+    TooltipJoin join = TooltipJoin::None;
     while (!keys.empty())
     {
         const auto alternative = keys.find(Alternative);
@@ -144,15 +144,15 @@ TooltipContent ui_kit::Hint(std::wstring label, std::wstring_view keys, std::wst
         for (;;)
         {
             const auto plus = chord.find(ChordJoin);
-            content.keys.push_back({Trimmed(chord.substr(0, plus)), std::wstring(join)});
+            content.keys.push_back({Trimmed(chord.substr(0, plus)), join});
             if (plus == std::wstring_view::npos)
                 break;
-            join = ChordJoin;
+            join = TooltipJoin::Chord;
             chord.remove_prefix(plus + ChordJoin.size());
         }
         if (alternative == std::wstring_view::npos)
             break;
-        join = Alternative;
+        join = TooltipJoin::Alternative;
         keys.remove_prefix(alternative + Alternative.size());
     }
     return content;

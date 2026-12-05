@@ -156,7 +156,9 @@ namespace
     constexpr Color KeyLine = ui_colors::Rgb(0xFFFFFF, .26F), JoinColour = ui_colors::Rgb(0xFFFFFF, .55F);
     // The right-click menu: 200 wide, 30px rows of 13px text, a faint rule between groups.
     constexpr float MenuWidth = 200, MenuRow = 30, MenuPadding = 4, MenuTextSize = 13, MenuTextInset = 14;
-    constexpr float MenuCorner = 4;
+    constexpr float MenuCorner = 4, MenuRuleGap = 9;
+    // The menu keeps the face it has always had: Segoe UI, the language text face.
+    constexpr std::wstring_view MenuFaceName = L"Segoe UI";
     constexpr std::uint16_t MenuWeight = 400;
     constexpr Color MenuRule = ui_colors::Rgb(0xFFFFFF, .2F);
 
@@ -229,7 +231,7 @@ namespace
         return style;
     }
 
-    [[nodiscard]] PopupMenuStyle MakeContextMenu(const UiFonts &fonts, const UiTheme::ScrollbarLook &scrollbar)
+    [[nodiscard]] PopupMenuStyle MakeContextMenu(const UiTheme::ScrollbarLook &scrollbar)
     {
         PopupMenuStyle style;
         style.width = MenuWidth;
@@ -241,12 +243,14 @@ namespace
         list.panel = theme::BrandDeep;
         list.cornerRadius = MenuCorner;
         list.edgeThickness = 0;
-        list.item = Text(fonts, MenuTextSize, MenuWeight, ui_colors::White);
+        list.item = {{TextFont{TextFontSource::System, std::wstring(MenuFaceName)}, {}}, MenuTextSize, MenuWeight,
+                     ui_colors::White};
         list.chosenItem = list.item;
         list.empty = list.item;
         list.activeFill = theme::Brand;
         list.activeBar = theme::Brand;
         list.rule = MenuRule;
+        list.ruleGap = MenuRuleGap;
         list.scrollbar = scrollbar.style;
         list.scrollbarThickness = scrollbar.thickness;
         return style;
@@ -277,7 +281,7 @@ UiTheme::UiTheme(const UiFonts &fonts)
                                   theme::BrandText)),
       ghostButton_(MakeGhost(fonts)), switch_(MakeSwitch()), formTabs_(MakeTabs(fonts, FormTabSize)),
       compactTabs_(MakeTabs(fonts, CompactTabSize)), percentSlider_(MakePercentSlider(fonts)),
-      tooltip_(MakeTooltip(fonts)), contextMenu_(MakeContextMenu(fonts, verticalScrollbar_))
+      tooltip_(MakeTooltip(fonts)), contextMenu_(MakeContextMenu(verticalScrollbar_))
 {
 }
 

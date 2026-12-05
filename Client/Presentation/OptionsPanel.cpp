@@ -277,7 +277,8 @@ bool OptionsPanel::ProcessInput(const InputState &input, const std::optional<Poi
     // Rail names matter while the rail is folded; the key modal has no hints.
     auto *modal = ModalCategory();
     const bool hints = targetOpen_ && modal == nullptr;
-    tooltip_.Update(frameSeconds_, input, hoveredNode, hints && !railExpanded_);
+    const auto hovered = hoveredNode == NodeId{} ? std::nullopt : std::optional<NodeId>{hoveredNode};
+    tooltip_.Update(frameSeconds_, input, hovered, hints && !railExpanded_);
     if (input.WasKeyPressed(VK_ESCAPE) && HandleKey(VK_ESCAPE, inputRouter))
         return true;
     if (OwnsKeyboard())
