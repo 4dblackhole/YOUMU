@@ -1,6 +1,6 @@
 #include "SongFilterPanel.h"
 #include "SongSelectionText.h"
-#include "Presentation/UiDropdown.h"
+#include "Presentation/UiKit.h"
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -57,13 +57,12 @@ void SongFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &text
     modal_.emplace(canvas, skin, theme_.Fonts(), UiModal::Setup{"SongFilter", Width, true, true, visuals});
     auto &body = modal_->Body();
     modeLabel_ = &CreateText(theme_.Fonts(), body, "SongFilter.ModeLabel", 13, 600, Ink);
-    mode_ = &CreateDropdown(theme_.Fonts(), body, {}, {}, "SongFilter.Mode");
+    mode_ = &ui_kit::Dropdown(theme_.FormDropdown(), body, {}, {}, "SongFilter.Mode");
     mode_->SetZIndex(20);
     VisualStyle field{};
     field.normal = field.disabled = FieldFill;
     field.hovered = field.pressed = ui_colors::White;
     mode_->GetComponent<SpriteVisualComponent>()->SetStyle(field);
-    RequireDropdown(*mode_).SetValueStyle(14, 600, Ink);
     minimum_ = &CreateText(theme_.Fonts(), body, "SongFilter.Minimum", 13, 700, Caption);
     maximum_ = &CreateText(theme_.Fonts(), body, "SongFilter.Maximum", 13, 700, Caption);
     for (std::size_t row = 0; row < SongFilterRowCount; ++row)
@@ -120,7 +119,7 @@ void SongFilterPanel::Open(const SongFilter &filter, const SongCatalogLoadResult
 void SongFilterPanel::Close() noexcept
 {
     if (mode_)
-        RequireDropdown(*mode_).Collapse();
+        ui_kit::DropdownOf(*mode_).Close();
     if (modal_)
         modal_->SetVisible(false);
 }
@@ -183,7 +182,7 @@ void SongFilterPanel::RefreshTexts()
     items.push_back(std::wstring{texts_->Get("SongFilter.allModes")});
     for (std::size_t i = 1; i < modes_.size(); ++i)
         items.push_back(song_select::DecodeDisplayText(*modes_[i]));
-    auto &combo = RequireDropdown(*mode_);
+    auto &combo = ui_kit::DropdownOf(*mode_);
     combo.SetItems(std::move(items));
     const auto selected = std::ranges::find(modes_, draft_.mode);
     combo.SetSelectedIndex(selected == modes_.end() ? 0 : static_cast<std::size_t>(selected - modes_.begin()));

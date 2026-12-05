@@ -37,6 +37,20 @@ Visual2DNode &ui_kit::Scrollbar(const UiTheme &theme, Visual2DNode &scrollView, 
     return CreateScrollbar(scrollView, rail, theme.Scrollbar(View(scrollView).Axis()).style, std::move(name));
 }
 
+Visual2DNode &ui_kit::Dropdown(const DropdownStyle &look, Visual2DNode &parent, const Rect bounds,
+                               std::vector<std::wstring> items, std::string name)
+{
+    return CreateDropdown(parent, bounds, std::move(items), look, std::move(name));
+}
+
+DropdownComponent &ui_kit::DropdownOf(Visual2DNode &node)
+{
+    auto *dropdown = node.GetComponent<DropdownComponent>();
+    if (dropdown == nullptr)
+        throw std::logic_error("A drop-down node is made by ui_kit::Dropdown."); // style-allow(throw): a programming error, not user data.
+    return *dropdown;
+}
+
 ScrollViewComponent &ui_kit::View(Visual2DNode &scrollView)
 {
     auto *view = scrollView.GetComponent<ScrollViewComponent>();

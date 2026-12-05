@@ -59,7 +59,8 @@ sprite.AddComponent<PhantomCore::PointerReceiverComponent>(
 | 표시 | `SpriteVisualComponent`, `TextVisualComponent` |
 | 충돌 | `RectangleCollider2DComponent`, `CircleCollider2DComponent`, `CustomCollider2DComponent`(삼각형·알파 마스크 등 게임 전용 판정) |
 | 입력 | `PointerReceiverComponent` |
-| 동작 | `ButtonBehaviorComponent`, `ToggleBehaviorComponent`, `SliderBehaviorComponent`, `CycleSelectorBehaviorComponent`, `ComboBoxBehaviorComponent` |
+| 동작 | `ButtonBehaviorComponent`, `ToggleBehaviorComponent`, `SliderBehaviorComponent` |
+| 컨트롤(`Controls/`) | `DropdownComponent`, `PopupListComponent`, `ScrollViewComponent`, `ScrollbarComponent`, `TextFieldComponent` |
 | 갱신 | `AnimatorComponent` |
 
 - `AddComponent`/`GetComponent`/`RemoveComponent`로 실행 중에도 바꾼다.
@@ -68,11 +69,11 @@ sprite.AddComponent<PhantomCore::PointerReceiverComponent>(
 
 ## 위젯 팩토리
 
-- Button·ComboBox도 Node 파생형이 아니다. `CreatePanel`·`CreateButton`·`CreateLabel`·`CreateComboBox` 같은 팩토리가
+- Button·드롭다운도 Node 파생형이 아니다. `CreatePanel`·`CreateButton`·`CreateLabel`·`CreateDropdown` 같은 팩토리가
   컴포넌트 조합을 만들어 `Visual2DNode&`를 돌려준다.
 - 노드는 부모가 `unique_ptr`로 소유한다. 오래 보관할 때는 참조 대신 `NodeId`를 두고 `canvas.FindNode(id)`로 다시 찾는다.
 - 삭제 직전에 입력 라우터를 `Reset`한다(hover/capture가 사라진 노드를 가리키지 않게).
-- 게임 화면은 엔진 ComboBox 대신 Client 공용 드롭다운을 쓴다([드롭다운](TextManagement.md#드롭다운)).
+- 게임 화면은 엔진 드롭다운을 `UiKit`으로 만든다([드롭다운](TextManagement.md#드롭다운)).
 
 ## 화면 입력과 히트박스
 

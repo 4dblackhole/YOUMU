@@ -341,7 +341,9 @@ namespace
             click("FilterButton");
             click("SongFilter.Mode");
             input = {};
+            // The open list has the keyboard, so the window reports the key to it as a text event as well.
             InputStateTestAccess::Key(input, VK_ESCAPE, true);
+            InputStateTestAccess::Text(input, {TextInputEvent::EditKey{VK_ESCAPE, false, false, false}});
             Check(!view_->Update(input, 0) && overlay->IsVisible(),
                   "Escape first closes the open mode list and does not reach the filter behind it.");
             input = {};

@@ -215,6 +215,8 @@ void UiAlert::Show(AlertContent content)
 {
     if (content.buttons.empty())
         throw std::invalid_argument("An alert needs at least one button.");
+    // An open drop-down list sits in the overlay layer above the whole tree; it closes so the alert is on top.
+    canvas_.Overlays().CloseAll();
     content_ = std::move(content);
     chosen_.reset();
     hovered_.reset();

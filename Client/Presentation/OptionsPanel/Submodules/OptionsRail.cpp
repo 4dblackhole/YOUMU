@@ -217,13 +217,13 @@ void OptionsPanel::CollapseCombos()
 {
     for (auto *node : Combos())
         if (node)
-            RequireDropdown(*node).Collapse();
+            ui_kit::DropdownOf(*node).Close();
 }
 
 bool OptionsPanel::AnyComboExpanded() const
 {
     return std::ranges::any_of(Combos(), [](PhantomCore::Visual2DNode *node) {
-        return node != nullptr && RequireDropdown(*node).IsExpanded();
+        return node != nullptr && ui_kit::DropdownOf(*node).IsOpen();
     });
 }
 

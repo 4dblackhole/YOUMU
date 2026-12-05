@@ -1,5 +1,5 @@
 #include "PlayOptionsPanel.h"
-#include "Presentation/UiDropdown.h"
+#include "Presentation/UiKit.h"
 #include <algorithm>
 #include <charconv>
 #include <format>
@@ -77,11 +77,10 @@ PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &te
     std::vector<std::wstring> gauges;
     for (const auto &gauge : HpGauges)
         gauges.push_back(Wide(gauge.name));
-    gauge_ = &CreateDropdown(theme_.Fonts(), body, {}, std::move(gauges), "PlayOptions.HpGauge");
+    gauge_ = &ui_kit::Dropdown(theme_.FormDropdown(), body, {}, std::move(gauges), "PlayOptions.HpGauge");
     gauge_->SetZIndex(20);
     gauge_->GetComponent<SpriteVisualComponent>()->SetStyle(
         {ui_colors::Rgb(0xFFFFFF, .74F), ui_colors::White, ui_colors::White, ui_colors::Rgb(0xFFFFFF, .74F)});
-    RequireDropdown(*gauge_).SetValueStyle(14, 600, Ink);
     // The mode option rows are made by Open for the mode it is given (ShowModeOptions).
     for (std::size_t i = 0; i < fields_.size(); ++i)
     {
@@ -179,7 +178,7 @@ void PlayOptionsPanel::Reset()
     overrideJudge_ = rateExpanded_ = false;
     error_.clear();
     errorField_.reset();
-    RequireDropdown(*gauge_).Collapse();
+    ui_kit::DropdownOf(*gauge_).Close();
     RefreshValues();
     RefreshTexts();
     Layout();
@@ -191,7 +190,7 @@ void PlayOptionsPanel::RefreshValues()
                 std::format(L"{:.2f}", draft_.judgeLevel.value_or(JudgeLevel{}).Value()),
                 std::to_wstring(draft_.random.seed), std::format(L"{:g}", draft_.random.attemptProbability * 100)};
     ShowNumbers();
-    RequireDropdown(*gauge_).SetSelectedIndex(GaugeIndex(draft_.hpGauge));
+    ui_kit::DropdownOf(*gauge_).SetSelectedIndex(GaugeIndex(draft_.hpGauge));
     for (std::size_t i = 0; i < flags_.size(); ++i)
         SetSwitch(*flags_[i].toggle, FlagValue(static_cast<Flag>(i)), true);
 }
@@ -222,7 +221,7 @@ void PlayOptionsPanel::Close()
 {
     if (!IsVisible())
         return;
-    RequireDropdown(*gauge_).Collapse();
+    ui_kit::DropdownOf(*gauge_).Close();
     SynchronizeText();
     auto candidate = draft_;
     // Each assignment is checked at once so that a domain problem names the edited field.
@@ -283,7 +282,7 @@ void PlayOptionsPanel::Close()
 void PlayOptionsPanel::Dismiss() noexcept
 {
     // Hiding the modal hides its fields; the Scene's keyboard router then drops a field's focus.
-    RequireDropdown(*gauge_).Collapse();
+    ui_kit::DropdownOf(*gauge_).Close();
     modal_.SetVisible(false);
 }
 
@@ -325,7 +324,7 @@ bool PlayOptionsPanel::ProcessAction(const Action &action)
     if (const auto request = FieldRequestOf(fields_, action))
     {
         if (action.FocusGained().value_or(false))
-            RequireDropdown(*gauge_).Collapse();
+            ui_kit::DropdownOf(*gauge_).Close();
         if (*request != FieldRequest::None)
             Close();
         return true;

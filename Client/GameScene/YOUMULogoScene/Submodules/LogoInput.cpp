@@ -1,6 +1,7 @@
 #include "App/AssetPaths.h"
 #include "LogoStyle.h"
 #include "LogoView.h"
+#include "Presentation/SceneWheel.h"
 using namespace PhantomCore;
 
 using namespace logo_ui;
@@ -20,7 +21,12 @@ void LogoView::ProcessPointer(const InputState &input)
     pointer.leftButtonPressed = input.WasMouseButtonPressed(MouseButton::Left);
     pointer.leftButtonReleased = input.WasMouseButtonReleased(MouseButton::Left);
     pointer.timestampTicks = LatestPointerTimestamp(input);
+    // Only an open drop-down list takes the wheel through the router; the options drawer reads it itself.
+    if (nodes_->canvas.Overlays().KeyboardScope().has_value())
+        pointer.wheelDelta = SceneWheelDelta(input);
     inputRouter_.Process(nodes_->canvas, pointer);
+    const KeyboardCanvas keyboardCanvas{&nodes_->canvas, &inputRouter_, {}};
+    static_cast<void>(keyboard_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_}));
 }
 
 void LogoView::UpdateSelectionFromPointer(const InputState &input)
@@ -70,16 +76,21 @@ void LogoView::HandlePlayerKeyboard(const InputState &input)
         command_.player = TitlePlayerCommand::Next{};
 }
 
+bool LogoView::ApplyOptionsAction(const Action &action)
+{
+    if (!options_->ProcessAction(action))
+        return false;
+    RefreshSkinImages();
+    ApplyTexts();
+    return true;
+}
+
 bool LogoView::ApplyMenuActions()
 {
     for (const Action &action : nodes_->canvas.TakeActions())
     {
-        if (options_->ProcessAction(action))
-        {
-            RefreshSkinImages();
-            ApplyTexts();
+        if (ApplyOptionsAction(action))
             return true;
-        }
         const auto item = action.Type() == ActionType::Clicked ? nodes_->MenuItemOf(action.source) : std::nullopt;
         if (item == OptionIndex)
         {

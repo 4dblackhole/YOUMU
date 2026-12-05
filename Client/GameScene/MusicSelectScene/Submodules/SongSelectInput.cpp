@@ -21,9 +21,10 @@ PointerInput MusicSelectView::CanvasPointerInput(const InputState &input)
     pointer.leftButtonDown = input.IsMouseButtonDown(MouseButton::Left);
     pointer.leftButtonPressed = input.WasMouseButtonPressed(MouseButton::Left);
     pointer.leftButtonReleased = input.WasMouseButtonReleased(MouseButton::Left);
-    // The wheel reaches the scroll views under the pointer (the song list, the folder tabs) unless a panel or the
-    // options drawer owns it; the drawer and the panels' lists read the wheel themselves.
-    const bool wheelOwned = IsSelectionModalVisible() || options_->IsVisible();
+    // The wheel reaches the scroll views under the pointer (the song list, the folder tabs, an open drop-down list)
+    // unless a panel or the options drawer owns it; the drawer and the panels' lists read the wheel themselves.
+    const bool listOpen = canvas_->Overlays().KeyboardScope().has_value();
+    const bool wheelOwned = !listOpen && (IsSelectionModalVisible() || options_->IsVisible());
     pointer.wheelDelta = wheelOwned ? 0.0F : SceneWheelDelta(input);
     pointer.timestampTicks = LatestPointerTimestamp(input);
     return pointer;
@@ -88,14 +89,19 @@ std::optional<bool> MusicSelectView::ProcessAction(const Action &action)
     return ProcessListAction(action);
 }
 
+bool MusicSelectView::ApplyOptionsAction(const Action &action)
+{
+    if (!options_->ProcessAction(action))
+        return false;
+    ApplyTexts();
+    songList_.Rebuild();
+    return true;
+}
+
 std::optional<bool> MusicSelectView::ProcessOptionsAction(const Action &action)
 {
-    if (options_->ProcessAction(action))
-    {
-        ApplyTexts();
-        songList_.Rebuild();
+    if (ApplyOptionsAction(action))
         return true;
-    }
     if (parts_->footer.IsOptions(action))
     {
         LeaveSearch();

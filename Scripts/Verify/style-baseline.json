@@ -401,13 +401,6 @@
  "Client/Presentation/UiAlert.h": {
   "raw-pointer-member": 3
  },
- "Client/Presentation/UiDropdown.cpp": {
-  "shared-ptr-reason": 1,
-  "throw": 2
- },
- "Client/Presentation/UiDropdown.h": {
-  "raw-pointer-member": 1
- },
  "Client/Presentation/UiErrorLine.cpp": {
   "throw": 2
  },
@@ -417,12 +410,6 @@
  },
  "Client/Presentation/UiModal.h": {
   "raw-pointer-member": 2
- },
- "Client/Presentation/UiScrollbar.cpp": {
-  "throw": 1
- },
- "Client/Presentation/UiScrollbar.h": {
-  "raw-pointer-member": 1
  },
  "Client/Presentation/UiTooltip.cpp": {
   "throw": 1
