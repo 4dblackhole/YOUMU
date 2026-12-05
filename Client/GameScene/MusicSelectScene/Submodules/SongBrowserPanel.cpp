@@ -1,5 +1,5 @@
 #include "SongBrowserPanel.h"
-#include "Presentation/UiDropdown.h"
+#include "Presentation/UiKit.h"
 #include "Presentation/UiKit.h"
 #include "SongSelectLayout.h"
 #include "Texts/GameScene/MusicSelectScene/MusicSelectTexts.h"
@@ -35,13 +35,13 @@ namespace
 
     Visual2DNode &CreateSortSelector(Visual2DNode &panel, const SongSelectUi &ui, const SortMode sort)
     {
-        auto &selector = CreateDropdown(ui.theme.Fonts(), panel, TopLeft(layout::SortSelector, panel.NodeSize().height),
-                                        SortNames(ui.texts), "SortSelector");
+        auto &selector = ui_kit::Dropdown(ui.theme.CompactDropdown(), panel,
+                                          TopLeft(layout::SortSelector, panel.NodeSize().height), SortNames(ui.texts),
+                                          "SortSelector");
         selector.SetZIndex(10);
         ApplySkinPart(selector, ui.visuals, ui.skin, "SortSelector", {1.0F, 1.0F, 1.0F, 0.74F});
-        auto &behavior = RequireDropdown(selector);
+        auto &behavior = ui_kit::DropdownOf(selector);
         behavior.SetSelectedIndex(static_cast<std::size_t>(sort));
-        behavior.SetValueStyle(13.0F, 600, theme::Ink);
         return selector;
     }
 
@@ -79,7 +79,7 @@ void SongBrowserPanel::SetBounds(const Rect bounds)
 void SongBrowserPanel::RefreshTexts()
 {
     SetCaption(ui_.theme.Fonts(), filterButton_, std::wstring(ui_.texts.Get("SongFilter.button")));
-    auto &sort = RequireDropdown(sortSelector_);
+    auto &sort = ui_kit::DropdownOf(sortSelector_);
     const std::size_t selected = sort.SelectedIndex();
     sort.SetItems(SortNames(ui_.texts));
     sort.SetSelectedIndex(selected);

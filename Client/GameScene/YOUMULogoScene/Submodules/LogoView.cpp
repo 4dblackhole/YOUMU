@@ -17,6 +17,7 @@ void LogoView::Initialize(const EngineServices &services)
 {
     width_ = services.windowWidth;
     height_ = services.windowHeight;
+    textInput_ = services.textInput;
 
     // FixedHeight keeps the title measured against a 720-unit vertical
     // reference while expanding the logical width for wider screens.
@@ -55,7 +56,8 @@ void LogoView::EndScene() noexcept
     if (nodes_)
     {
         tooltip_->Hide();
-        CollapseDropdowns(nodes_->canvas);
+        nodes_->canvas.Overlays().CloseAll();
+        keyboard_.Reset();
     }
     static_cast<void>(canvasHandle_.SetVisible(false));
 }
@@ -70,8 +72,10 @@ LogoCommand LogoView::Update(const InputState &input, const double deltaSeconds)
     command_ = {};
     if (!nodes_)
         return command_;
-    if (ProcessDropdownKeys(nodes_->canvas, input))
+    // An open drop-down list takes the pointer and the keys (ProcessPointer routes both); the screen behind waits.
+    if (nodes_->canvas.Overlays().KeyboardScope().has_value())
     {
+        ProcessPointer(input);
         tooltip_->Hide();
         return command_;
     }
@@ -120,6 +124,8 @@ void LogoView::Shutdown() noexcept
 {
     if (nodes_)
         inputRouter_.Reset(nodes_->canvas);
+    keyboard_.Reset();
+    textInput_ = nullptr;
     // Everything on the Canvas is forgotten before its tree is destroyed.
     tooltip_.reset();
     options_.reset();

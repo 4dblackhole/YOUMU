@@ -1,7 +1,7 @@
 #pragma once
 #include "PhantomCore.h"
 #include "Presentation/UiColors.h"
-#include "Presentation/UiDropdown.h"
+#include "Presentation/UiKit.h"
 #include "Presentation/UiFonts.h"
 #include "Presentation/UiTextWrap.h"
 #include "Texts/Options/OptionTexts.h"
@@ -176,7 +176,7 @@ namespace options_ui
         line.SetZIndex(field.ZIndex() + 1);
     }
 
-    // Drop-down boxes are white fields; their value and list style come from UiDropdown.
+    // Drop-down boxes are white fields; their value and list style come from UiTheme::FormDropdown.
     inline void ConfigureCombo(PhantomCore::Visual2DNode &node)
     {
         SetFieldColors(node);

@@ -36,6 +36,12 @@ namespace PhantomCore
                 input.SetMousePosition(pointer.last->first, pointer.last->second, true);
         }
         static void Key(InputState &input, const std::uint16_t key, const bool down) { input.SetKey(key, down, 1); }
+        // A text event as the window's text input host records it while a node has the keyboard focus.
+        static void Text(InputState &input, TextInputEvent event)
+        {
+            input.SetTextRecording(true);
+            input.PushTextEvent(std::move(event));
+        }
         // Window pixels with a top-left origin; a 1280x720 window maps them one to one onto the title board.
         static void Pointer(InputState &input, TestPointer &pointer, const float x, const float y)
         {
@@ -285,6 +291,37 @@ namespace
         }));
         Check(!title.Key(song, VK_SPACE).player, "Player keys are ignored while the options panel is open.");
     }
+    // The options drawer on the title screen: a drop-down list there takes the keys, and Escape closes only the
+    // list, not the drawer.
+    void OptionsListKeys()
+    {
+        TitleHarness title;
+        const TitlePlayerDisplay empty;
+        static_cast<void>(title.Frame(empty, [](InputState &input, TestPointer &) {
+            Access::Key(input, VK_LCONTROL, true);
+            Access::Key(input, 'O', true);
+        }));
+        for (int frame = 0; frame < 20; ++frame)
+            static_cast<void>(title.Frame(empty, [](InputState &input, TestPointer &) {
+                Access::Key(input, VK_LCONTROL, false);
+                Access::Key(input, 'O', false);
+            }));
+        auto &panel = Find(title.Root(), "Options.Panel");
+        auto &combo = Find(title.Root(), "Options.Language.Combo");
+        Check(panel.IsVisible(), "Ctrl+O opens the options drawer on the title screen.");
+        const Rect box = combo.BoundsInCanvas();
+        // The title Canvas is 1280x720 with its origin at the centre and Y up; the window is the same size.
+        static_cast<void>(title.Click(empty, box.x + box.width * .5F + 640.0F, 360.0F - (box.y + box.height * .5F)));
+        auto &dropdown = ui_kit::DropdownOf(combo);
+        Check(dropdown.IsOpen(), "A click opens the language list.");
+        static_cast<void>(title.Frame(empty, [](InputState &input, TestPointer &) {
+            Access::Key(input, VK_ESCAPE, true);
+            // The open list has the keyboard, so the window reports the key to it as a text event as well.
+            Access::Text(input, {TextInputEvent::EditKey{VK_ESCAPE, false, false, false}});
+        }));
+        static_cast<void>(title.Frame(empty, [](InputState &input, TestPointer &) { Access::Key(input, VK_ESCAPE, false); }));
+        Check(!dropdown.IsOpen() && panel.IsVisible(), "Escape closes the list and leaves the drawer open.");
+    }
 } // namespace
 
 int wmain()
@@ -293,7 +330,8 @@ int wmain()
     {
         EmptyLibraryDisablesThePlayer();
         SongPlayerKeysAndButtons();
-        std::cout << "Title player keys, buttons, seek drag, empty state and Space/Enter split passed.\n";
+        OptionsListKeys();
+        std::cout << "Title player keys, buttons, seek drag, empty state and Space/Enter split and options list keys passed.\n";
         return 0;
     }
     catch (const std::exception &error)

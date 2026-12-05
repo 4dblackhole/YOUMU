@@ -1,6 +1,7 @@
 #include "App/AssetPaths.h"
 #include "LogoStyle.h"
 #include "LogoView.h"
+#include "Presentation/SceneWheel.h"
 using namespace PhantomCore;
 
 using namespace logo_ui;
@@ -20,7 +21,12 @@ void LogoView::ProcessPointer(const InputState &input)
     pointer.leftButtonPressed = input.WasMouseButtonPressed(MouseButton::Left);
     pointer.leftButtonReleased = input.WasMouseButtonReleased(MouseButton::Left);
     pointer.timestampTicks = LatestPointerTimestamp(input);
+    // Only an open drop-down list takes the wheel through the router; the options drawer reads it itself.
+    if (nodes_->canvas.Overlays().KeyboardScope().has_value())
+        pointer.wheelDelta = SceneWheelDelta(input);
     inputRouter_.Process(nodes_->canvas, pointer);
+    const KeyboardCanvas keyboardCanvas{&nodes_->canvas, &inputRouter_, {}};
+    static_cast<void>(keyboard_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_}));
 }
 
 void LogoView::UpdateSelectionFromPointer(const InputState &input)

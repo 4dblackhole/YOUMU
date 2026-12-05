@@ -32,6 +32,11 @@ class UiTheme final
     // What every number field takes: digits, '.' and '-', up to a 64-bit seed's length and a little more.
     [[nodiscard]] const PhantomCore::TextFieldRules &NumberRules() const noexcept { return numberRules_; }
     [[nodiscard]] const ScrollbarLook &Scrollbar(PhantomCore::ScrollAxis axis) const noexcept;
+    // Drop-downs: one list look, three values. A form's (options, filters, Play options), a compact one (sort and
+    // record selectors) and the footer's mode selector.
+    [[nodiscard]] const PhantomCore::DropdownStyle &FormDropdown() const noexcept { return formDropdown_; }
+    [[nodiscard]] const PhantomCore::DropdownStyle &CompactDropdown() const noexcept { return compactDropdown_; }
+    [[nodiscard]] const PhantomCore::DropdownStyle &ModeDropdown() const noexcept { return modeDropdown_; }
 
   private:
     struct FieldPair
@@ -47,4 +52,7 @@ class UiTheme final
     const PhantomCore::TextFieldRules numberRules_;
     const ScrollbarLook verticalScrollbar_;
     const ScrollbarLook horizontalScrollbar_;
+    const PhantomCore::DropdownStyle formDropdown_;
+    const PhantomCore::DropdownStyle compactDropdown_;
+    const PhantomCore::DropdownStyle modeDropdown_;
 };

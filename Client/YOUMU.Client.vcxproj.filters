@@ -311,10 +311,6 @@
     <ClInclude Include="Presentation\UiErrorLine.h"><Filter>Presentation</Filter></ClInclude>
     <ClCompile Include="Presentation\UiTooltip.cpp"><Filter>Presentation</Filter></ClCompile>
     <ClInclude Include="Presentation\UiTooltip.h"><Filter>Presentation</Filter></ClInclude>
-    <ClCompile Include="Presentation\UiDropdown.cpp"><Filter>Presentation</Filter></ClCompile>
-    <ClInclude Include="Presentation\UiDropdown.h"><Filter>Presentation</Filter></ClInclude>
-    <ClCompile Include="Presentation\UiScrollbar.cpp"><Filter>Presentation</Filter></ClCompile>
-    <ClInclude Include="Presentation\UiScrollbar.h"><Filter>Presentation</Filter></ClInclude>
     <ClCompile Include="Presentation\PerformanceBand.cpp"><Filter>Presentation</Filter></ClCompile>
     <ClInclude Include="Presentation\PerformanceBand.h"><Filter>Presentation</Filter></ClInclude>
     <ClCompile Include="Presentation\VolumeOverlay.cpp"><Filter>Presentation</Filter></ClCompile>

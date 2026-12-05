@@ -167,7 +167,8 @@ namespace
             // sits close to the 16 KB frame the analyser allows (C6262).
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
-            const UiTheme theme{fonts};
+            const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+            const UiTheme &theme = *themeOwner;
             const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
@@ -176,7 +177,7 @@ namespace
             if (!canvas) throw std::runtime_error("BPM sort Canvas missing.");
             auto *sort = Find(canvas->Root(), "SortSelector");
             if (!sort) throw std::runtime_error("BPM sort selector missing.");
-            auto *behavior = sort->GetComponent<UiDropdownComponent>();
+            auto *behavior = sort->GetComponent<DropdownComponent>();
             if (!behavior) throw std::runtime_error("BPM sort behavior missing.");
             auto &combo = *behavior;
             Check(combo.Items().size() == 4 && combo.Items()[3] == L"Base BPM",
@@ -184,7 +185,7 @@ namespace
             Check(combo.SelectedIndex() == static_cast<std::size_t>(state.Sort()),
                   "A newly initialized view reflects its retained sort mode.");
             Click(*canvas, *sort);
-            Check(combo.IsExpanded(), "The actual sort menu must open.");
+            Check(combo.IsOpen(), "The actual sort menu must open.");
             const auto bounds = sort->BoundsInCanvas();
             // The list hangs under the box: 4px of padding, then 34px rows.
             Click(*canvas, Point{bounds.x + bounds.width / 2, bounds.y - 4.0F - 34.0F * 3.5F});
@@ -341,6 +342,92 @@ namespace
         Drag(view, input, Centre(thumb), {Centre(thumb).x, 350.0F});
         Check(content.Bounds().y == top && HasCard(canvas.Root(), 0), "Dragging the bar up returns to the first card.");
     }
+    // The sort drop-down through the screen: a click opens it, its keys and wheel stay with it, Escape closes it
+    // without leaving the screen, a hidden screen closes it.
+    void TestSortListThroughScreen()
+    {
+        Renderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        MeshRenderSystem meshes;
+        TextRenderSystem textRendering;
+        AudioSystem audio;
+        TextCatalog texts("Client/Texts/Languages");
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options("build/sort-list-unused.ini", assets);
+        SongSelectionState state;
+        for (int i = 0; i < 20; ++i)
+        {
+            SongCatalogEntry song;
+            song.music.names = {"Song " + std::to_string(i)};
+            song.patterns.resize(1);
+            EditCatalog(state, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
+        }
+        state.RebuildVisibleSongs();
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const auto viewOwner = std::make_unique<MusicSelectView>(
+            visuals, state, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, skinSelection,
+            *themeOwner, PlayRecordDatabasePath(assets.ExecutableDirectory()));
+        auto &view = *viewOwner;
+        view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
+        auto *canvas = visuals.FindCanvas(1);
+        if (canvas == nullptr)
+            throw std::runtime_error("Sort list Canvas missing.");
+        InputState idle;
+        static_cast<void>(view.Update(idle, 0));
+        auto &sort = Need(Find(canvas->Root(), "SortSelector"), "The sort selector must exist.");
+        auto &combo = ui_kit::DropdownOf(sort);
+        const auto open = [&] {
+            InputState input;
+            InputStateTestAccess::Mouse(input, Centre(sort), 0);
+            InputStateTestAccess::Button(input, true);
+            static_cast<void>(view.Update(input, 0));
+            InputStateTestAccess::Begin(input);
+            InputStateTestAccess::Mouse(input, Centre(sort), 0);
+            InputStateTestAccess::Button(input, false);
+            static_cast<void>(view.Update(input, 0));
+        };
+        const auto key = [](InputState &input, const std::uint16_t virtualKey) {
+            InputStateTestAccess::Text(input, TextInputEvent{TextInputEvent::EditKey{virtualKey, false, false, false}});
+        };
+        open();
+        Check(combo.IsOpen(), "A click on the sort box opens its list through the screen.");
+        const auto before = static_cast<std::size_t>(state.Sort());
+        InputState keys;
+        key(keys, VK_DOWN);
+        key(keys, VK_RETURN);
+        static_cast<void>(view.Update(keys, 0));
+        static_cast<void>(view.Update(idle, 0));
+        Check(!combo.IsOpen() && combo.SelectedIndex() == before + 1 &&
+                  static_cast<std::size_t>(state.Sort()) == before + 1,
+              "Down and Enter in the open list choose the next sort mode.");
+
+        open();
+        InputState escape;
+        key(escape, VK_ESCAPE);
+        InputStateTestAccess::Key(escape, VK_ESCAPE, true);
+        const auto command = view.Update(escape, 0);
+        InputStateTestAccess::Key(escape, VK_ESCAPE, false);
+        Check(!combo.IsOpen() && !command.has_value() && static_cast<std::size_t>(state.Sort()) == before + 1,
+              "Escape closes the list, keeps the value and never reaches the screen behind.");
+
+        open();
+        const float songs = Need(Find(canvas->Root(), "SongContent"), "Song content missing.").Bounds().y;
+        auto *list = combo.List();
+        if (list == nullptr)
+            throw std::runtime_error("The sort list must be open.");
+        InputState wheel;
+        InputStateTestAccess::Mouse(wheel, Centre(*list), -1);
+        static_cast<void>(view.Update(wheel, 0));
+        Check(combo.IsOpen() && Find(canvas->Root(), "SongContent")->Bounds().y == songs,
+              "The wheel over an open list stays with the list.");
+        view.SetVisible(false);
+        Check(!combo.IsOpen(), "A hidden screen closes an open list.");
+        view.SetVisible(true);
+        view.Shutdown();
+    }
     // Common parts in the song list: the shared scrollbar, the now-playing mark and card name hints.
     void TestSongListCommonParts(SongSelectPurpose purpose)
     {
@@ -367,7 +454,8 @@ namespace
         state.RebuildVisibleSongs();
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
@@ -526,7 +614,8 @@ namespace
         }
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,CreateSongSelectRole(purpose)->Features(),texts,options,skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
@@ -878,7 +967,8 @@ namespace
         SongSelectionState state;
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(SongSelectPurpose::Editor)->Features(), texts, options, skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
@@ -978,7 +1068,8 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         MusicSelectView view(visuals, selection, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts,
                              options, skinSelection, theme, PlayRecordDatabasePath(assets.ExecutableDirectory()));
         view.Initialize(services);
@@ -1006,7 +1097,8 @@ namespace
             const BuiltInAssets assets = InstallTestAssets();
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
-            const UiTheme theme{fonts};
+            const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+            const UiTheme &theme = *themeOwner;
             const auto clickableOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &clickable = *clickableOwner;
@@ -1077,7 +1169,8 @@ namespace
             }
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
-            const UiTheme theme{fonts};
+            const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+            const UiTheme &theme = *themeOwner;
             const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
@@ -1201,7 +1294,8 @@ namespace
             Check(!state.SaveFavorites(values), "Seed in-memory favorites.");
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
-            const UiTheme theme{fonts};
+            const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+            const UiTheme &theme = *themeOwner;
             const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
@@ -1366,7 +1460,8 @@ namespace
             EditFilter(state, [&](auto &filter) { filter.notes.minimum = 100; });
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
-            const UiTheme theme{fonts};
+            const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+            const UiTheme &theme = *themeOwner;
             const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
@@ -1462,7 +1557,8 @@ namespace
             EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
-            const UiTheme theme{fonts};
+            const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+            const UiTheme &theme = *themeOwner;
             const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
@@ -1690,7 +1786,8 @@ namespace
         EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
@@ -1905,7 +2002,8 @@ namespace
         EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
@@ -1963,7 +2061,8 @@ namespace
         EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
@@ -2175,7 +2274,8 @@ namespace
         selection.SetSearchText(L"Record");
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(),texts,options,skinSelection,theme,database);
         auto &view = *viewOwner;
         view.Initialize({meshes,textRendering,renderer,audio,1280,720});auto *canvas=visuals.FindCanvas(1);
@@ -2453,7 +2553,8 @@ namespace
         EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts,
                                                                  options, skinSelection, theme, database);
         auto &view = *viewOwner;
@@ -2632,7 +2733,8 @@ namespace
         state.SelectVisibleSong(1);
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
@@ -2691,7 +2793,8 @@ namespace
         state.RebuildVisibleSongs();
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
@@ -2781,6 +2884,7 @@ int main()
         TestSongListCommonParts(SongSelectPurpose::Gameplay);
         TestSongListCommonParts(SongSelectPurpose::Editor);
         TestPerformanceBand();
+        TestSortListThroughScreen();
         ChartLoadWorkers workers;
         SongCatalogLoader loader(workers);
         const BuiltInAssets assets = InstallTestAssets();
@@ -2849,7 +2953,8 @@ int main()
         }
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         const auto viewOwner =
             std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));

@@ -59,6 +59,7 @@ class OptionsPanel final : private OptionsContext
     [[nodiscard]] OptionSettings &Settings() const noexcept override { return options_; }
     [[nodiscard]] SkinSetSelection &Skin() const noexcept override { return skin_; }
     [[nodiscard]] const UiFonts &Fonts() const noexcept override { return theme_.Fonts(); }
+    [[nodiscard]] const UiTheme &Theme() const noexcept override { return theme_; }
     [[nodiscard]] PhantomCore::ScreenVisual2DManager *Visuals() const noexcept override { return visuals_; }
     [[nodiscard]] PhantomCore::AudioSystem &Audio() const noexcept override { return audio_; }
     [[nodiscard]] PhantomCore::IWindowControl *Window() const noexcept override { return window_; }
