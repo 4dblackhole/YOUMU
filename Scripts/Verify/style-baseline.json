@@ -103,9 +103,6 @@
   "catch": 1,
   "throw": 2
  },
- "Client/EditorScene/Submodules/EditorView.h": {
-  "raw-pointer-member": 1
- },
  "Client/EditorScene/Submodules/EditorWorkspace.cpp": {
   "catch": 1,
   "throw": 1
