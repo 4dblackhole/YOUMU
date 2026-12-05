@@ -55,7 +55,7 @@ void OptionsAudio::CreateDeviceControls()
     driverCombo_ = &CreateComboField("Driver", driverLabel_);
     bufferCombo_ = &CreateComboField("Buffer", bufferLabel_);
     musicCombo_ = &CreateComboField("MusicLoading", musicLabel_);
-    RequireDropdown(*middlewareCombo_).SetItems({std::wstring(context_.Texts().Get("Options.middlewareFmod"))});
+    ui_kit::DropdownOf(*middlewareCombo_).SetItems({std::wstring(context_.Texts().Get("Options.middlewareFmod"))});
 }
 
 void OptionsAudio::CreateOffsetControls()
@@ -92,7 +92,7 @@ void OptionsAudio::RefreshDeviceControls()
     for (const auto &[node, value] : labels)
         SetCaption(context_.Fonts(), *node, std::wstring(value));
 
-    auto &output = RequireDropdown(*outputCombo_);
+    auto &output = ui_kit::DropdownOf(*outputCombo_);
     std::vector<std::wstring> names;
     for (auto backend : Outputs)
         names.push_back(OutputName(backend, text));
@@ -108,7 +108,7 @@ void OptionsAudio::RefreshDeviceControls()
         driverIndices_.push_back(driver.driverIndex);
         names.push_back(std::to_wstring(driver.driverIndex) + L": " + WideText(driver.name));
     }
-    auto &driver = RequireDropdown(*driverCombo_);
+    auto &driver = ui_kit::DropdownOf(*driverCombo_);
     if (names.empty())
         names.emplace_back(text.noDrivers);
     driver.SetItems(std::move(names));
@@ -122,7 +122,7 @@ void OptionsAudio::RefreshDeviceControls()
     names.clear();
     for (const auto length : DspBufferLengths)
         names.push_back(std::to_wstring(length) + L" " + std::wstring(text.bufferSamples));
-    auto &buffer = RequireDropdown(*bufferCombo_);
+    auto &buffer = ui_kit::DropdownOf(*bufferCombo_);
     buffer.SetItems(std::move(names));
     const auto savedBuffer = std::ranges::find(DspBufferLengths, context_.Settings().Values().dspBufferLength);
     if (savedBuffer != DspBufferLengths.end())
@@ -131,7 +131,7 @@ void OptionsAudio::RefreshDeviceControls()
     names.clear();
     for (const auto &choice : MusicLoadingChoices)
         names.emplace_back(choice.value == MusicLoading::DoubleBuffer ? text.musicDoubleBuffer : text.musicWholeFile);
-    auto &music = RequireDropdown(*musicCombo_);
+    auto &music = ui_kit::DropdownOf(*musicCombo_);
     music.SetItems(std::move(names));
     const auto savedMusic = std::ranges::find(MusicLoadingChoices, context_.Settings().Values().musicLoading,
                                               &MusicLoadingChoice::value);

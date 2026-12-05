@@ -2,7 +2,7 @@
 
 #include "PhantomCore.h"
 #include "Presentation/OptionsPanel.h"
-#include "Presentation/UiDropdown.h"
+#include "Presentation/UiKit.h"
 #include "Presentation/UiTooltip.h"
 #include "Texts/TextCatalog.h"
 #include "TitlePlayerView.h"
@@ -80,6 +80,10 @@ class LogoView final
     std::optional<std::uint64_t> skinRevision_;
     PhantomCore::ScreenCanvasHandle canvasHandle_;
     PhantomCore::Visual2DInputRouter inputRouter_;
+    // The keyboard focus: an open drop-down list of the options drawer takes it.
+    PhantomCore::Visual2DKeyboardRouter keyboard_;
+    // EngineServices::textInput, borrowed from Initialize until Shutdown; null without a window.
+    PhantomCore::ITextInputHost *textInput_{};
     std::optional<PhantomCore::Point> canvasPointer_;
     static constexpr std::size_t MenuItems = 4;
     // The Canvas of canvasHandle_ and its nodes, which it owns: from Initialize until Shutdown.

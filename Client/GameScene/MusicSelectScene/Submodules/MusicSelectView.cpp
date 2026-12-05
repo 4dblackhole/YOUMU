@@ -97,9 +97,12 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
         UpdateSearchInputVisibility();
         return std::exchange(command_, std::nullopt);
     }
-    if (ProcessDropdownKeys(*canvas_, input))
+    // An open drop-down list takes the pointer and the keys (ProcessPointer routes both); the screen behind waits.
+    if (canvas_->Overlays().KeyboardScope().has_value())
     {
+        ProcessPointer(input);
         tooltip_->Hide();
+        UpdateSearchInputVisibility();
         return std::exchange(command_, std::nullopt);
     }
     SynchronizeSearchText();
@@ -194,7 +197,7 @@ void MusicSelectView::CloseCovers()
     if (playOptionsPanel_)
         playOptionsPanel_->Dismiss();
     tooltip_->Hide();
-    CollapseDropdowns(*canvas_);
+    canvas_->Overlays().CloseAll();
 }
 
 void MusicSelectView::OnResize(const std::uint32_t width, const std::uint32_t height)

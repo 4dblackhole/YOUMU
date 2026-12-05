@@ -21,6 +21,7 @@
 #include "TestAssets.h"
 #include "Taiko/TaikoMode.h"
 #include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
+#include <memory>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -60,7 +61,8 @@ void TestEditorTextFieldFonts()
 {
     const BuiltInAssets assets = InstallTestAssets();
     const UiFonts fonts{assets};
-    const UiTheme theme{fonts};
+    const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+    const UiTheme &theme = *themeOwner;
     QuietHost host;
     Visual2DCanvas canvas;
     auto &parent = canvas.Root().CreateChild("Editor.Fields");
@@ -402,7 +404,8 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         EditorWorkspace state(skin, std::move(mode), std::make_unique<ProbeDocument>());
         state.InitializeAnalysis(analysisWorker);
         state.UpdateAnalysis();
@@ -1336,7 +1339,8 @@ Singular: 1/(u-0.1)^2
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern, effects));
         state.Initialize();
         // The Volume head shows the value at the cursor, which sits on the failing point.
@@ -2075,7 +2079,8 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern, EffectDocument{}));
         state.Initialize();
         EditorView view(visuals, state, texts, skin, theme);
@@ -2143,7 +2148,8 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     auto *probe = mode.get();
     SkinSetSelection skin{assets};
     const UiFonts fonts{assets};
-    const UiTheme theme{fonts};
+    const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+    const UiTheme &theme = *themeOwner;
     EditorWorkspace state(skin, GameplayLaunchRequest{}, std::move(mode));
     state.Initialize();
     state.UpdateAnalysis();
