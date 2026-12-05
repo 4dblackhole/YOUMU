@@ -32,7 +32,6 @@
 #include <chrono>
 #include <cmath>
 #include <map>
-#include <set>
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -2068,8 +2067,9 @@ namespace
     class ReleasingRenderer final : public Visual2DRenderSystem
     {
       public:
+        // The handle of each read of a path (each read is a picture), and the size step it asked for (ImageFitStep;
+        // 0 for the file's size).
         std::map<std::filesystem::path, std::vector<std::uint64_t>> loads;
-        // The size step each load of a path asked for (ImageFitStep; 0 for the file's size).
         std::map<std::filesystem::path, std::vector<std::uint32_t>> steps;
         std::vector<std::uint64_t> released;
         std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path) override
@@ -2077,39 +2077,57 @@ namespace
             return LoadImageFile(path, {});
         }
         // Like the D3D12 renderer, a live picture of the path read at the file's size or a larger step serves the
-        // request instead of a new read (ImageStepCovers; these pictures are always reduced).
+        // request instead of a new read (ImageStepCovers; a stepped read of these files is always reduced): the
+        // request gets its own handle on that picture, which stays while any handle uses it.
         std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, const ImageFit fit) override
         {
             const std::uint32_t step = ImageFitStep(fit);
             auto &ids = loads[path];
             auto &idSteps = steps[path];
             for (std::size_t index = 0; index < ids.size(); ++index)
-                if (live_.contains(ids[index]) && ImageStepCovers(idSteps[index], idSteps[index], step))
-                    return ImageHandle{ids[index]};
-            const auto id = ++id_;
-            live_.insert(id);
-            ids.push_back(id);
+                if (Live(ids[index]) && ImageStepCovers(idSteps[index], idSteps[index] != 0, step))
+                    return Use(ids[index]);
+            // A read's picture is named by its first handle.
+            const ImageHandle read = Use(id_ + 1);
+            ids.push_back(read.value);
             idSteps.push_back(step);
-            return ImageHandle{id};
+            return read;
         }
         std::optional<Size> GetImageSize(ImageHandle image) const noexcept override
         {
-            return live_.contains(image.value) ? std::optional{Size{16, 9}} : std::nullopt;
+            return pictureOf_.contains(image.value) ? std::optional{Size{16, 9}} : std::nullopt;
         }
         void ReleaseImage(ImageHandle image) noexcept override
         {
-            if (live_.erase(image.value) != 0)
-                released.push_back(image.value);
+            const auto found = pictureOf_.find(image.value);
+            if (found == pictureOf_.end())
+                return;
+            released.push_back(image.value);
+            const auto users = users_.find(found->second);
+            if (--users->second == 0)
+                users_.erase(users);
+            pictureOf_.erase(found);
         }
-        [[nodiscard]] bool Live(std::uint64_t id) const { return live_.contains(id); }
+        // Whether the picture a read made (its first handle) is still used by any handle.
+        [[nodiscard]] bool Live(std::uint64_t id) const { return users_.contains(id); }
         void SubmitScreen(const Visual2DCanvas &, const RenderContext &, Point, std::uint32_t) override {}
         void SubmitPlane(const Visual2DCanvas &, const RenderContext &, const Float4x4 &, Size, const Float4x4 &) override {}
         RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t, std::uint32_t) override { return {}; }
         void RenderToTexture(const Visual2DCanvas &, const RenderTargetTextureHandle &, const RenderContext &) override {}
 
       private:
+        // A new handle on the picture made by the read whose handle is picture.
+        ImageHandle Use(const std::uint64_t picture)
+        {
+            const auto id = ++id_;
+            pictureOf_.emplace(id, picture);
+            ++users_[picture];
+            return ImageHandle{id};
+        }
+
         std::uint64_t id_{};
-        std::set<std::uint64_t> live_;
+        std::map<std::uint64_t, std::uint64_t> pictureOf_;
+        std::map<std::uint64_t, int> users_;
     };
 
     // Song select keeps the last RecentBackgrounds chart backgrounds and releases older ones, so a long browse
