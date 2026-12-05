@@ -856,6 +856,47 @@ namespace
         view.Shutdown();
         Check(visuals.CanvasCount() == 0, "The import list releases the view Canvas.");
     }
+    // Counts what the view's keyboard router asks of the window's text input host.
+    class CountingHost final : public ITextInputHost
+    {
+      public:
+        int activations{}, deactivations{};
+        bool active{};
+        void Activate() noexcept override { ++activations; active = true; }
+        void Deactivate() noexcept override { ++deactivations; active = false; }
+        void CancelComposition() noexcept override {}
+        void SetCompositionArea(TextInputArea) noexcept override {}
+        std::optional<std::wstring> ReadClipboardText() override { return std::nullopt; }
+        bool WriteClipboardText(std::wstring_view) noexcept override { return true; }
+        std::optional<double> CaretBlinkSeconds() const noexcept override { return std::nullopt; }
+        DoubleClickSettings DoubleClick() const noexcept override { return {}; }
+    };
+    // Leaving song selection (EndScene hides the view) with a focused field detaches the IME once, so play
+    // records no text events.
+    void TestFocusLeavesWithScene(ScreenVisual2DManager &visuals, SongSelectionState &selection, TextCatalog &texts,
+                                  OptionSettings &options, EngineServices services)
+    {
+        CountingHost host;
+        services.textInput = &host;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        MusicSelectView view(visuals, selection, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts,
+                             options, skinSelection, fonts, PlayRecordDatabasePath(assets.ExecutableDirectory()));
+        view.Initialize(services);
+        InputState input;
+        InputStateTestAccess::Key(input, VK_LCONTROL, true);
+        InputStateTestAccess::Key(input, 'F', true);
+        static_cast<void>(view.Update(input, 0));
+        Check(host.activations == 1 && host.active, "Ctrl+F focuses search and attaches the IME.");
+        view.SetVisible(false);
+        Check(host.deactivations == 1 && !host.active, "Hiding the scene with a focused field detaches the IME once.");
+        view.SetVisible(true);
+        static_cast<void>(view.Update({}, 0));
+        Check(host.activations == 1 && !host.active, "Returning to the scene does not focus a field by itself.");
+        view.Shutdown();
+        Check(host.deactivations == 1, "Shutdown after the blur detaches nothing again.");
+    }
     void TestDifficultyClick(ScreenVisual2DManager &visuals, SongSelectionState &selection,
                              TextCatalog &texts, OptionSettings &options,
                              const EngineServices &services)
@@ -2736,6 +2777,7 @@ int main()
         Click(*canvas, *importButton);
         Check(Asks<SongSelectCommand::ConvertOsu>(editor.Update(input, 0)), "Import osu! folder must issue the import command.");
         editor.Shutdown();
+        TestFocusLeavesWithScene(visuals, selection, texts, options, {meshes, textRendering, renderer, audio, 1280, 720});
         TestRebuildKeepsDifficulty();
         TestNativeSongSearch();
         TestPlayOptionsPanel();

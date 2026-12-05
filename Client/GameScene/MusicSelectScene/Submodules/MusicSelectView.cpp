@@ -88,7 +88,7 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
                                            const double deltaSeconds)
 {
     command_.reset();
-    keysCaptured_ = false;
+    keys_ = {};
     if (!canvas_)
         return std::nullopt;
     artwork_.Update();
@@ -172,6 +172,9 @@ void MusicSelectView::SetVisible(const bool visible)
     if (!visible && canvas_ != nullptr)
     {
         CloseCovers();
+        // Whatever field has the keyboard (search or a panel's) commits and gives it up, which detaches the IME
+        // before the next Scene (play takes no text).
+        keyboardRouter_.Blur();
         alert_->Hide();
         deletionPrompt_.Drop();
     }
