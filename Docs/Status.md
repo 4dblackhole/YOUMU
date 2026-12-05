@@ -34,6 +34,7 @@ gh pr list -R 4dblackhole/PhantomCore
 | 차트 에디터, 새 난이도, osu! 가져오기 | [ChartEditor](Features/ChartEditor.md), [EditorSongSelect](Features/EditorSongSelect.md) |
 | 옵션·언어·글꼴·키 설정 | [TextManagement](Features/TextManagement.md) |
 | 글자 입력칸(엔진이 그림, 한글·일본어 IME, 키보드 포커스) | [TextManagement](Features/TextManagement.md#언어와-글꼴-추가), 엔진 `Visual2DArchitecture.md` |
+| 엔진 공용 컨트롤(스크롤, 드롭다운, 버튼·스위치·탭·슬라이더, 툴팁, 팝업 메뉴, 대화상자)과 Client 스타일 한 곳(`UiTheme`·`UiKit`) | 엔진 `Visual2DArchitecture.md`, [TextManagement](Features/TextManagement.md) |
 | 스킨·내장 자산·배포 | [Assets](Features/Assets.md) |
 | 로그·덤프·장치 끊김 기록 | [CrashDiagnostics](Features/CrashDiagnostics.md) |
 
@@ -47,8 +48,7 @@ gh pr list -R 4dblackhole/PhantomCore
 - 음원·채보 해시 검증.
 - [랭크 콘텐츠 제안](Design/Proposals/RankedContent.md).
 - UI의 작은 남은 항목: [UI 리디자인](Design/UI.md)과 [SongSelect](Features/SongSelect.md)의 "미구현" 표시.
-- 진행 중: Client에만 있는 컨트롤(드롭다운·스크롤바·툴팁·스위치·탭·슬라이더·버튼 모양·팝업 메뉴·대화상자 틀)을
-  엔진 컨트롤로 옮긴다. 끝나면 에디터 화면을 유지 노드 방식으로 다시 쓴다. 그때까지 에디터는 버그 수정만 한다.
+- 진행 중: 에디터 화면을 유지 노드 방식과 엔진 컨트롤로 다시 쓴다. 그때까지 에디터는 버그 수정만 한다.
 - 사용자가 뒤로 미룬 것:
   - 작은 멈칫 줄이기: 결과 화면을 나갈 때의 기록 쓰기 대기(최대 2초), Ctrl+O 옵션 창 여닫기(약 110 ms),
     결과 화면 배경 디코드를 뒤 스레드로.
