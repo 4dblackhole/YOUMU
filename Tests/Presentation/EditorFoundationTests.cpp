@@ -1,4 +1,5 @@
 #include "EditorFoundationTests.h"
+#include "QuietTextHost.h"
 #include "Editing/ChartEditor.h"
 #include "EditorScene/Submodules/EditorForm.h"
 #include "EditorScene/Submodules/EditorModeForm.h"
@@ -31,20 +32,6 @@ namespace
         if (!value)
             throw std::runtime_error(message);
     }
-
-    // A window's text input host that does nothing; a field takes the focus only with one.
-    class QuietHost final : public ITextInputHost
-    {
-      public:
-        void Activate() noexcept override {}
-        void Deactivate() noexcept override {}
-        void CancelComposition() noexcept override {}
-        void SetCompositionArea(TextInputArea) noexcept override {}
-        std::optional<std::wstring> ReadClipboardText() override { return std::nullopt; }
-        bool WriteClipboardText(std::wstring_view) noexcept override { return true; }
-        std::optional<double> CaretBlinkSeconds() const noexcept override { return std::nullopt; }
-        DoubleClickSettings DoubleClick() const noexcept override { return {}; }
-    };
 
     // A renderer that registers every image at one size, so the theme can read skin pictures.
     class SizedRenderer final : public Visual2DRenderSystem
@@ -132,6 +119,8 @@ namespace
         raises("SetPreview", {EditorChange::Layout, EditorChange::Mode}, [&] { state.SetPreview(); });
         raises("SetRealtime", {EditorChange::Layout}, [&] { state.SetRealtime(true); });
         raises("ToggleMetronome", {EditorChange::Transport}, [&] { state.ToggleMetronome(); });
+        raises("ZoomAudioIn", {EditorChange::Transport}, [&] { state.ZoomAudioIn(); });
+        raises("ZoomAudioOut", {EditorChange::Transport}, [&] { state.ZoomAudioOut(); });
         raises("EditTimingForm", {EditorChange::Forms}, [&] { state.EditTimingForm([](auto &) {}); });
         raises("AddNote", {EditorChange::Document, EditorChange::Selection},
                [&] { Check(!state.AddNote({1, {}}, 1), "A note goes in."); });
@@ -153,7 +142,7 @@ namespace
     // a disabled field takes no focus.
     void TestFormField(const UiTheme &theme, const EditorActionContext &context)
     {
-        QuietHost host;
+        QuietTextHost host;
         Visual2DCanvas canvas;
         auto &parent = canvas.Root().CreateChild("Form");
         parent.SetBounds({0, 0, 800, 600});
@@ -233,7 +222,7 @@ namespace
     // id names nothing after it, a refusal is still reported, and Update stops its walk.
     void TestFormReentry(const UiTheme &theme, const EditorActionContext &context)
     {
-        QuietHost host;
+        QuietTextHost host;
         Visual2DCanvas canvas;
         auto &parent = canvas.Root().CreateChild("Form");
         parent.SetBounds({0, 0, 800, 600});
@@ -283,7 +272,7 @@ namespace
     // fields keep the same rule for a field a build no longer declares.
     void TestLeaveRules(const UiTheme &theme, const EditorActionContext &context)
     {
-        QuietHost host;
+        QuietTextHost host;
         Visual2DCanvas canvas;
         auto &parent = canvas.Root().CreateChild("Form");
         parent.SetBounds({0, 0, 800, 600});
