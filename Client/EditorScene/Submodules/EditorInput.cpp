@@ -138,8 +138,6 @@ bool EditorView::Update(const UpdateContext &context)
                 Build();
             return leave;
         }
-        // Curves and Find are drawn on the surface: until they are engine dialogs the shell is covered under them.
-        shell_.SetCovered(DialogOpen());
         // What a menu open at the start of this Update saw is its own: the editor below takes no key or press.
         const bool menuWasOpen = shell_.Menus().IsOpen();
         // A field typed in at the start of this Update keeps its keys (its Escape that ends the typing included).
