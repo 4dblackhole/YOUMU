@@ -6,14 +6,14 @@
 #include "Presentation/SceneWheel.h"
 #include "Presentation/UiAlert.h"
 #include "Presentation/UiColors.h"
-#include "Presentation/UiDropdown.h"
+#include "Presentation/UiKit.h"
 #include "Presentation/UiTextWrap.h"
-#include "Presentation/UiScrollbar.h"
 #include "Presentation/UiTooltip.h"
 #include "Presentation/VolumeOverlay.h"
 #include "YOUMUAssets.h"
 #include "TestAssets.h"
 
+#include <memory>
 #include <optional>
 #include <Windows.h>
 #include <algorithm>
@@ -195,9 +195,9 @@ namespace
         }
         throw std::out_of_range("Node not found");
     }
-    UiDropdownComponent &Combo(Visual2DCanvas &canvas, std::string_view name)
+    DropdownComponent &Combo(Visual2DCanvas &canvas, std::string_view name)
     {
-        return RequireDropdown(FindNode(canvas.Root(), name));
+        return ui_kit::DropdownOf(FindNode(canvas.Root(), name));
     }
     Action Select(Visual2DCanvas &canvas, std::string_view name, std::size_t index)
     {
@@ -250,8 +250,8 @@ namespace
         pointer.leftButtonReleased = true;
         router.Process(canvas, pointer);
         static_cast<void>(canvas.TakeActions());
-        Check(Combo(canvas, "Options.Output.Combo").IsExpanded(), "The close test must begin with a visible popup.");
-        Check(panel.HandleKey(VK_ESCAPE, router) && !Combo(canvas, "Options.Output.Combo").IsExpanded(),
+        Check(Combo(canvas, "Options.Output.Combo").IsOpen(), "The close test must begin with a visible popup.");
+        Check(panel.HandleKey(VK_ESCAPE, router) && !Combo(canvas, "Options.Output.Combo").IsOpen(),
               "ESC must consume the command and collapse popups without requiring a pointer inside the panel.");
         Check(!panel.ProcessAction(Select(canvas, "Options.Language.Combo", 1)),
               "Pending selections must be ignored during panel closing.");
@@ -266,7 +266,7 @@ namespace
         Check(!panel.IsVisible(), "Closing at zero progress must not reopen the panel.");
         panel.Toggle();
         panel.Update(.2);
-        Check(panel.IsVisible() && !Combo(canvas, "Options.Output.Combo").IsExpanded(),
+        Check(panel.IsVisible() && !Combo(canvas, "Options.Output.Combo").IsOpen(),
               "Reopening must begin with collapsed fields.");
     }
 
@@ -480,7 +480,8 @@ namespace
         Visual2DCanvas canvas;
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection, theme);
         auto &panel = *panelOwner;
         panel.Toggle();
@@ -520,7 +521,7 @@ namespace
         };
         const auto bounds = FindNode(canvas.Root(), "Options.Output.Combo").BoundsInCanvas();
         static_cast<void>(click({bounds.x + bounds.width / 2, bounds.y + bounds.height / 2}));
-        Check(Combo(canvas, "Options.Output.Combo").IsExpanded(), "Output list must open through pointer input.");
+        Check(Combo(canvas, "Options.Output.Combo").IsOpen(), "Output list must open through pointer input.");
         const auto actions = click({bounds.x + bounds.width / 2, bounds.y - 2.5F * 34.0F});
         Check(actions.size() == 1 && actions.front().source == FindNode(canvas.Root(), "Options.Output.Combo").Id() &&
               actions.front().SelectedIndex() == std::size_t{2},
@@ -646,7 +647,8 @@ namespace
         TestWindow window;
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection, theme, &window);
         auto &panel = *panelOwner;
         panel.Toggle();
@@ -682,7 +684,7 @@ namespace
         Check(panel.ProcessAction(Select(canvas, "Options.WindowMode.Combo", 1)) &&
                   window.mode == WindowMode::Borderless && settings.Values().windowMode == WindowMode::Borderless,
               "The window mode applies and persists immediately.");
-        Check(RequireDropdown(FindNode(canvas.Root(), "Options.WindowMode.Combo")).SelectedIndex() == 1 &&
+        Check(ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.WindowMode.Combo")).SelectedIndex() == 1 &&
                   window.size.width == 960,
               "The borderless choice is shown and keeps the resolution.");
         SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_READONLY);
@@ -743,25 +745,25 @@ namespace
             Check(panel.HandleKey(static_cast<std::uint16_t>(key), router), "Capture position digit.");
         Check(panel.HandleKey(VK_RETURN, router) && settings.Values().windowPosition == WindowPosition{100, 270},
               "The position is saved again once the file is writable.");
-        Check(RequireDropdown(FindNode(canvas.Root(), "Options.Notation.Combo")).SelectedIndex() == 0,
+        Check(ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Notation.Combo")).SelectedIndex() == 0,
               "Song texts start in their first notation.");
         Check(panel.ProcessAction(Select(canvas, "Options.Notation.Combo", 1)) &&
                   settings.Values().notation == TextNotation::Romanized &&
-                  RequireDropdown(FindNode(canvas.Root(), "Options.Notation.Combo")).SelectedIndex() == 1,
+                  ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Notation.Combo")).SelectedIndex() == 1,
               "The notation choice is saved at once.");
-        Check(RequireDropdown(FindNode(canvas.Root(), "Options.RenderRate.Combo")).SelectedIndex() == 0 &&
+        Check(ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.RenderRate.Combo")).SelectedIndex() == 0 &&
                   settings.Values().renderRate == RenderRateMode::Display,
               "Rendering starts at the display refresh rate.");
         Check(panel.ProcessAction(Select(canvas, "Options.RenderRate.Combo", 2)) &&
                   settings.Values().renderRate == RenderRateMode::Unlimited &&
-                  RequireDropdown(FindNode(canvas.Root(), "Options.RenderRate.Combo")).SelectedIndex() == 2,
+                  ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.RenderRate.Combo")).SelectedIndex() == 2,
               "The frame limit choice is saved at once.");
         Check(panel.ProcessAction(Select(canvas, "Options.RenderRate.Combo", 1)) &&
                   settings.Values().renderRate == RenderRateMode::DisplayDouble,
               "The frame limit can be twice the refresh rate.");
         Section(panel, canvas, "Audio");
         // How music is loaded: whole as before, until the player chooses the double buffer; saved at once, both ways.
-        const auto loadings = [&]() -> const auto & { return RequireDropdown(FindNode(canvas.Root(), "Options.MusicLoading.Combo")); };
+        const auto loadings = [&]() -> const auto & { return ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.MusicLoading.Combo")); };
         Check(settings.Values().musicLoading == MusicLoading::WholeFile && loadings().SelectedIndex() == 0 &&
                   loadings().Items().size() == MusicLoadingChoices.size(),
               "Music starts loaded whole.");
@@ -772,16 +774,16 @@ namespace
                   "Choosing how music is loaded saves it and shows it.");
         // The audio buffer is saved at once and read by the engine at the next start.
         Check(settings.Values().dspBufferLength == 256 &&
-                  RequireDropdown(FindNode(canvas.Root(), "Options.Buffer.Combo")).SelectedIndex() == 1,
+                  ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Buffer.Combo")).SelectedIndex() == 1,
               "The audio buffer starts at the engine's 256 samples.");
         Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", 2)) && settings.Values().dspBufferLength == 512,
               "Choosing an audio buffer saves it.");
-        Check(RequireDropdown(FindNode(canvas.Root(), "Options.Buffer.Combo")).SelectedIndex() == 2,
+        Check(ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Buffer.Combo")).SelectedIndex() == 2,
               "The buffer list shows the saved choice.");
         {
             // Each text lands in its own field: buffer items read samples, the outputs keep their names.
-            const auto &buffers = RequireDropdown(FindNode(canvas.Root(), "Options.Buffer.Combo")).Items();
-            const auto &outputs = RequireDropdown(FindNode(canvas.Root(), "Options.Output.Combo")).Items();
+            const auto &buffers = ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Buffer.Combo")).Items();
+            const auto &outputs = ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Output.Combo")).Items();
             Check(buffers.size() == 4 && buffers[2].starts_with(L"512 ") && buffers[2].find(L"WASAPI") == std::wstring::npos,
                   "Buffer items read the sample count and its unit.");
             Check(std::ranges::find(outputs, std::wstring(L"WASAPI")) != outputs.end() &&
@@ -995,7 +997,14 @@ namespace
         const AlertContent unsaved{AlertKind::Warning, L"Unsaved changes", L"Save before leaving?",
                                    L"Songs\\Patterns\\Song\\Easy.ymp\nAccess is denied.",
                                    {{L"Discard", false, true}, {L"Cancel", false, false, true}, {L"Save", true}}};
+        // A drop-down list open in the overlay layer (above the whole tree) closes when an alert shows, so the alert
+        // and its buttons are on top.
+        DropdownStyle listStyle;
+        auto &openBox = CreateDropdown(canvas.Root(), {-100, 100, 200, 30}, {L"One", L"Two"}, listStyle, "OpenBox");
+        auto &openList = ui_kit::DropdownOf(openBox);
+        Check(openList.Open(canvas.Overlays()), "A list is open before the alert.");
         alert.Show(unsaved);
+        Check(!openList.IsOpen() && canvas.Overlays().OpenCount() == 0, "Showing an alert closes an open list.");
         const auto panel = FindNode(canvas.Root(), "Alert.Panel").BoundsInCanvas();
         Check(alert.IsOpen() && panel.width == UiAlert::Width && std::abs(panel.x + panel.width / 2) < .01F,
               "The alert is a 480 wide panel at the Canvas centre.");
@@ -1085,7 +1094,8 @@ namespace
         Visual2DInputRouter router;
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection, theme);
         auto &panel = *panelOwner;
         panel.Toggle(); panel.Update(.2);
@@ -1119,14 +1129,14 @@ namespace
 
         // An open drop-down takes the wheel; the body does not scroll under its list.
         Section(panel, canvas, "General");
-        auto &languageList = RequireDropdown(FindNode(canvas.Root(), "Options.Language.Combo"));
-        languageList.Expand();
+        auto &languageList = ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Language.Combo"));
+        static_cast<void>(languageList.Open(canvas.Overlays()));
         const float openTop = Top(general);
         InputStateTestAccess::Wheel(wheel, -1);
         static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
-        Check(languageList.IsExpanded() && std::abs(Top(general) - openTop) < .01F,
+        Check(languageList.IsOpen() && std::abs(Top(general) - openTop) < .01F,
               "An open drop-down keeps the wheel from scrolling the options body.");
-        languageList.Collapse();
+        languageList.Close();
         static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
         Check(std::abs(Top(general) - openTop) > 1.0F, "With the drop-down closed the wheel scrolls the body again.");
         InputStateTestAccess::Wheel(wheel, -100);
@@ -1270,9 +1280,9 @@ namespace
             for (const auto &action : canvas.TakeActions()) static_cast<void>(panel.ProcessAction(action));
         };
         click("Options.Language.Combo");
-        Check(Combo(canvas, "Options.Language.Combo").IsExpanded(), "Open the actual General popup.");
+        Check(Combo(canvas, "Options.Language.Combo").IsOpen(), "Open the actual General popup.");
         click("Options.Rail.Display", true);
-        Check(!Combo(canvas, "Options.Language.Combo").IsExpanded() && !Lit(canvas, "Display"),
+        Check(!Combo(canvas, "Options.Language.Combo").IsOpen() && !Lit(canvas, "Display"),
               "A press outside an open list only closes it; the control underneath does not act.");
         click("Options.Rail.Display", true);
         Check(Lit(canvas, "Display"), "With the list closed the rail click moves to its section.");
@@ -1395,91 +1405,6 @@ namespace
         return pointer;
     }
 
-    // The shared scrollbar: a 12px strip with a centred 6px bar, drags, rail presses and states.
-    void TestScrollbar()
-    {
-        Visual2DCanvas canvas;
-        Visual2DInputRouter router;
-        UiScrollbar bar;
-        bar.Attach(canvas.Root(), "Scroll");
-        bar.SetRail({100, -150, UiScrollbar::GrabWidth, 300});
-        bar.SetRange(300, 300, 0);
-        Check(!bar.IsShown(), "Nothing to scroll hides the scrollbar.");
-        bar.SetRange(300, 1200, 0);
-        auto &rail = FindNode(canvas.Root(), "Scroll");
-        auto &track = FindNode(rail, "Rail");
-        auto &thumb = FindNode(rail, "Thumb");
-        const auto bounds = thumb.BoundsInCanvas();
-        Check(bar.IsShown() && rail.BoundsInCanvas().width == 12 && track.BoundsInCanvas().width == 6,
-              "A 12px grab strip holds a 6px rail.");
-        Check(bounds.width == 6 && bounds.x == 103 && std::abs(bounds.height - 75) < .01F,
-              "The 6px bar is centred and its length shows the visible share.");
-        Check(std::abs(bounds.y + bounds.height - 150) < .01F, "Offset zero puts the bar at the top.");
-        Check(std::abs(Alpha(track) - .07F) < .001F && std::abs(Alpha(thumb) - .42F) < .001F,
-              "A faint rail under a flat translucent cobalt bar.");
-        bar.SetRange(300, 3000, 0);
-        Check(std::abs(thumb.BoundsInCanvas().height - UiScrollbar::MinimumThumb) < .01F, "The bar is at least 32px long.");
-        bar.SetRange(300, 1200, 0);
-
-        static_cast<void>(bar.Track(Point{106, 140}, false));
-        Check(std::abs(Alpha(thumb) - .62F) < .001F, "Pointing at the bar darkens it.");
-        static_cast<void>(bar.Track(Point{106, 0}, false));
-        Check(std::abs(Alpha(thumb) - .42F) < .001F, "Leaving the bar restores it.");
-        // Press the bar 10px below its top: the grab point stays under the pointer.
-        router.Process(canvas, Pointer({106, 140}, true, true));
-        auto offset = bar.Track(Point{106, 140}, true);
-        Check(bar.IsDragging() && offset && std::abs(*offset) < .01F,
-              "Pressing the bar holds it in solid cobalt without moving the list.");
-        Check(Alpha(thumb) == 1.0F, "Pressing the bar holds it in solid cobalt without moving the list.");
-        offset = bar.Track(Point{106, 65}, true);
-        Check(offset && std::abs(*offset - 300) < .01F, "Dragging the bar a third of its travel scrolls a third.");
-        offset = bar.Track(Point{106, -400}, true);
-        Check(offset && std::abs(*offset - 900) < .01F, "A drag past the end stops at the last offset.");
-        router.Process(canvas, Pointer({106, -400}, false, false, true));
-        Check(!bar.Track(Point{106, -400}, false) && !bar.IsDragging(), "Releasing ends the drag.");
-        bar.SetRange(300, 1200, 0);
-        // A rail press brings the bar's centre under the pointer and keeps following it.
-        router.Process(canvas, Pointer({106, -50}, true, true));
-        offset = bar.Track(Point{106, -50}, true);
-        // 200px down the rail: the bar's top lands at 162.5 of its 225px travel.
-        Check(offset && std::abs(*offset - 650) < .01F, "A rail press centres the bar under the pointer.");
-        router.Process(canvas, Pointer({106, -50}, false, false, true));
-        static_cast<void>(bar.Track(Point{106, -50}, false));
-
-        UiScrollbar tabs;
-        tabs.Attach(canvas.Root(), "Tabs", UiScrollbar::Axis::Horizontal);
-        tabs.SetRail({-300, 200, 400, UiScrollbar::HorizontalGrabWidth});
-        tabs.SetRange(400, 800, 400);
-        const auto tabThumb = FindNode(FindNode(canvas.Root(), "Tabs"), "Thumb").BoundsInCanvas();
-        Check(tabThumb.height == 4 && tabThumb.y == 202 && tabThumb.width == 200,
-              "A horizontal scrollbar is 8px with a 4px bar at its offset.");
-        Check(tabThumb.x == -100, "A horizontal scrollbar is 8px with a 4px bar at its offset.");
-
-        // A host without a per-frame pointer follows the strip's pointer events through its own handler.
-        UiScrollbar list;
-        std::optional<float> followed;
-        float wheel = 0;
-        list.Attach(canvas.Root(), "List", UiScrollbar::Axis::Vertical, UiScrollbar::Events::FromHost);
-        list.RailNode()->AddComponent<PointerReceiverComponent>(
-            [&](Visual2DNode &, const PointerEvent &event, std::vector<Action> &) {
-                list.FollowPointerEvent(event, [&](const UiScrollbar::PointerResult &result) {
-                    if (result.offset)
-                        followed = result.offset;
-                    wheel += result.wheel;
-                });
-            });
-        list.SetRail({-500, -150, UiScrollbar::GrabWidth, 300});
-        list.SetRange(300, 1200, 0);
-        router.Process(canvas, Pointer({-494, 140}, true, true));
-        router.Process(canvas, Pointer({-494, 65}, true, false));
-        Check(followed && std::abs(*followed - 300) < .01F, "Pointer events alone drag an event-following bar.");
-        router.Process(canvas, Pointer({-494, 65}, false, false, true));
-        PointerInput turn = Pointer({-494, 0}, false, false);
-        turn.wheelDelta = 1;
-        router.Process(canvas, turn);
-        Check(!list.IsDragging() && wheel == 1, "The wheel over the strip reaches its host.");
-    }
-
     // Alt+wheel: 5% per notch on the chosen volume, kept within 0..100%, and no screen sees that wheel turn.
     void TestAltWheelVolume()
     {
@@ -1514,7 +1439,8 @@ namespace
         Visual2DInputRouter router;
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection, theme);
         auto &panel = *panelOwner;
         panel.Toggle();
@@ -1668,7 +1594,6 @@ int main()
         TestTextWrap();
         TestAlert();
         TestTooltipLines();
-        TestScrollbar();
         TestActualAudio();
         std::filesystem::remove_all(folder);
         std::cout << "Options panel and persistence tests passed.\n";

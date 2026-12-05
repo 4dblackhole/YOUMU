@@ -1,3 +1,4 @@
+#include <memory>
 #include <Windows.h>
 #include "App/AssetPaths.h"
 #include "Automation/InterpolationExpression.h"
@@ -214,7 +215,8 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         EditorView view(visuals, state, texts, skin, theme);
         view.Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
         const auto build = [&] {

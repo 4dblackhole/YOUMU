@@ -1,6 +1,6 @@
 #include "SongSelectFooter.h"
 #include "Mode/PlayGameModeFactory.h"
-#include "Presentation/UiDropdown.h"
+#include "Presentation/UiKit.h"
 #include "Texts/GameScene/MusicSelectScene/MusicSelectTexts.h"
 #include <algorithm>
 #include <utility>
@@ -36,9 +36,8 @@ namespace
         std::vector<std::wstring> modes;
         for (const auto &mode : AvailableInputLayouts())
             modes.emplace_back(mode.modeId.begin(), mode.modeId.end());
-        auto &selector = CreateDropdown(ui.theme.Fonts(), board, {}, std::move(modes), "GameModeSelect");
+        auto &selector = ui_kit::Dropdown(ui.theme.ModeDropdown(), board, {}, std::move(modes), "GameModeSelect");
         ApplySkinPart(selector, ui.visuals, ui.skin, "ModeSelector", {1.0F, 1.0F, 1.0F, 0.0F});
-        RequireDropdown(selector).SetValueStyle(16.0F, 900, theme::BrandText);
         return selector;
     }
 

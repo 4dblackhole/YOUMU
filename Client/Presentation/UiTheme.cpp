@@ -34,6 +34,23 @@ namespace
     constexpr float RailAlpha = .07F, ThumbAlpha = .42F, ThumbHoveredAlpha = .62F;
     constexpr float VerticalGrab = 12, HorizontalGrab = 8, MinimumThumb = 32;
 
+    // Drop-downs: 34-unit rows, eight and a half in view, a white list with a cobalt edge line toward the box, the
+    // chosen item bold cobalt with a check, the pointed one a light cobalt wash with a bar at its left.
+    struct DropdownValue
+    {
+        float size{};
+        std::uint16_t weight{};
+        Color color{};
+    };
+    constexpr DropdownValue FormValue{14, 600, theme::Ink};
+    constexpr DropdownValue CompactValue{13, 600, theme::Ink};
+    constexpr DropdownValue ModeValue{16, 900, theme::BrandText};
+    constexpr float ListTextSize = 14;
+    constexpr std::uint16_t ListWeight = 600, ChosenWeight = 800;
+    // The empty list's one row; a muted box value keeps the engine's colour (DropdownStyle::mutedValue).
+    constexpr Color EmptyRow{0.294F, 0.380F, 0.518F, 1.0F};
+    constexpr float ActiveAlpha = .09F;
+
     [[nodiscard]] constexpr Color Faded(const Color colour, const float alpha) noexcept
     {
         return {colour.red, colour.green, colour.blue, alpha};
@@ -92,13 +109,42 @@ namespace
         look.thickness = grab;
         return look;
     }
+    [[nodiscard]] ControlTextStyle Text(const UiFonts &fonts, const float size, const std::uint16_t weight,
+                                        const Color color)
+    {
+        return {fonts.TextSet(), size, weight, color};
+    }
+
+    [[nodiscard]] DropdownStyle MakeDropdown(const UiFonts &fonts, const DropdownValue &value,
+                                             const UiTheme::ScrollbarLook &scrollbar)
+    {
+        DropdownStyle style;
+        style.value = Text(fonts, value.size, value.weight, value.color);
+        style.arrow = theme::Caption;
+        style.openArrow = theme::Brand;
+        PopupListStyle &list = style.list;
+        list.panel = ui_colors::White;
+        list.edge = theme::Brand;
+        list.item = Text(fonts, ListTextSize, ListWeight, theme::Ink);
+        list.chosenItem = Text(fonts, ListTextSize, ChosenWeight, theme::Brand);
+        list.activeFill = Faded(Cobalt, ActiveAlpha);
+        list.activeBar = theme::Brand;
+        list.check = theme::Brand;
+        list.empty = Text(fonts, ListTextSize, ListWeight, EmptyRow);
+        list.scrollbar = scrollbar.style;
+        list.scrollbarThickness = scrollbar.thickness;
+        return style;
+    }
 } // namespace
 
 UiTheme::UiTheme(const UiFonts &fonts)
     : fonts_(fonts), searchField_(MakeTextField(fonts, SearchText)),
       formField_{MakeTextField(fonts, FormText), MakeNumberField(fonts, FormNumber)},
       editorField_{MakeTextField(fonts, EditorText), MakeNumberField(fonts, EditorText)}, numberRules_(MakeNumberRules()),
-      verticalScrollbar_(MakeScrollbar(VerticalGrab)), horizontalScrollbar_(MakeScrollbar(HorizontalGrab))
+      verticalScrollbar_(MakeScrollbar(VerticalGrab)), horizontalScrollbar_(MakeScrollbar(HorizontalGrab)),
+      formDropdown_(MakeDropdown(fonts, FormValue, verticalScrollbar_)),
+      compactDropdown_(MakeDropdown(fonts, CompactValue, verticalScrollbar_)),
+      modeDropdown_(MakeDropdown(fonts, ModeValue, verticalScrollbar_))
 {
 }
 

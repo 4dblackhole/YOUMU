@@ -7,7 +7,7 @@
 #include "Presentation/AccuracyText.h"
 #include "Presentation/RankName.h"
 #include "Presentation/ScoreText.h"
-#include "Presentation/UiDropdown.h"
+#include "Presentation/UiKit.h"
 #include "Records/RecordJudgements.h"
 #include "Records/RecordOptionText.h"
 #include "SongSelectLayout.h"
@@ -113,10 +113,9 @@ void SongRecordView::InitializeContent(Visual2DNode& board)
     auto &panel = board.CreateChild("RecordPanel");
     panel.SetBounds(TopLeft(CalculateFrame(layout::CanvasSize.width).record, layout::CanvasSize.height));
     panel_ = &panel;
-    auto &selector = CreateDropdown(theme_.Fonts(), panel, {}, {std::wstring(text.personalRecord)}, "RecordSelector");
+    auto &selector = ui_kit::Dropdown(theme_.CompactDropdown(), panel, {}, {std::wstring(text.personalRecord)}, "RecordSelector");
     selector_ = &selector;
     ApplySkinPart(selector, visuals_, skin_, "Records.Selector", theme::Surface);
-    RequireDropdown(selector).SetValueStyle(13.0F, 600, theme::Ink);
     // Icon-only controls; their names stay available to tooltips.
     const auto button = [this, &panel](const wchar_t *icon, const char *name,
                                        Visual2DNode **glyphOut = nullptr) -> Visual2DNode * {
@@ -524,7 +523,7 @@ void SongRecordView::RefreshTexts()
     const auto& text = MusicSelect(texts_);
     if (selector_)
     {
-        RequireDropdown(*selector_).SetItems({std::wstring(text.personalRecord)});
+        ui_kit::DropdownOf(*selector_).SetItems({std::wstring(text.personalRecord)});
     }
     if (queryButton_)
         ++revision_;

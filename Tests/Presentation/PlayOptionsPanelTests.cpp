@@ -1,13 +1,14 @@
 #include "MusicSelectTestInput.h"
 #include "Presentation/PlayOptionsPanel.h"
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
-#include "Presentation/UiDropdown.h"
+#include "Presentation/UiKit.h"
 #include "Presentation/UiModal.h"
 #include "Presentation/UiTheme.h"
 #include "TestAssets.h"
 #include "Taiko/TaikoModeOptions.h"
 #include "../SongSelectionEdits.h"
 #include "../CommandChecks.h"
+#include <memory>
 #include <Windows.h>
 #include <cmath>
 #include <iostream>
@@ -61,7 +62,8 @@ namespace
         TextCatalog texts("Client/Texts/Languages");
         const BuiltInAssets assets = InstallTestAssets();
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         SkinSetSelection skin{assets};
         PlayOptionsPanel panel(canvas, texts, skin, theme);
         panel.SetViewport(720);
@@ -93,7 +95,8 @@ namespace
         TextCatalog texts("Client/Texts/Languages"); texts.SetLanguage(Language::Japanese);
         const BuiltInAssets assets = InstallTestAssets();
         const UiFonts fonts{assets};
-        const UiTheme theme{fonts};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const UiTheme &theme = *themeOwner;
         SkinSetSelection skin{assets};
         std::optional<PlayOptionsPanel> panelOwner(std::in_place, canvas, texts, skin, theme);
         auto &panel = *panelOwner; panel.SetViewport(720);
@@ -104,7 +107,7 @@ namespace
         Check(std::abs(panelBounds.width - 960) < .5F && panelBounds.x > -640 && panelBounds.x + panelBounds.width < 640,
               "The flat modal is 960 wide and centred.");
         Check(Find(canvas.Root(), "PlayOptions.HpGauge.Clear").GetComponent<TextVisualComponent>()->Text() == L"Clear 60%" &&
-                  RequireDropdown(Find(canvas.Root(), "PlayOptions.HpGauge")).Items() == std::vector<std::wstring>{L"Default"},
+                  ui_kit::DropdownOf(Find(canvas.Root(), "PlayOptions.HpGauge")).Items() == std::vector<std::wstring>{L"Default"},
               "HP gauge offers the default gauge with its clear criterion.");
         const auto click = [&](std::string_view name) {
             Check(panel.ProcessAction(ActionFor(canvas, name)), "A visible control can be used.");

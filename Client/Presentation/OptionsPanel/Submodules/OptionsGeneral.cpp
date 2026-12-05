@@ -66,7 +66,7 @@ void OptionsGeneral::Refresh()
 {
     auto &texts = context_.Texts();
     SetCaption(context_.Fonts(), *languageLabel_, std::wstring(Options(texts).language));
-    auto &combo = RequireDropdown(*languageCombo_);
+    auto &combo = ui_kit::DropdownOf(*languageCombo_);
     const auto languages = texts.Languages();
     for (std::size_t index = 0; index < languages.size(); ++index)
     {
