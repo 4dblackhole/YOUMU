@@ -8,6 +8,7 @@
 #include "../CommandChecks.h"
 #include <Windows.h>
 #include <algorithm>
+#include <chrono>
 #include <vector>
 #include <iostream>
 #include <stdexcept>
@@ -70,32 +71,32 @@ namespace
             DWORD process{};
             GetWindowThreadProcessId(parent, &process);
             Check(process == GetCurrentProcessId(), "Search test owns its window.");
-            HWND child = nullptr;
-            while ((child = FindWindowExW(parent, child, L"EDIT", nullptr)) != nullptr)
-                if ((GetWindowLongPtrW(child, GWL_STYLE) & WS_VISIBLE) != 0) break;
-            if (!child) throw std::runtime_error("Search uses a real native editor.");
-            child_ = child;
+            auto *canvas = visuals_.FindCanvas(1);
+            auto *searchNode = canvas ? Find(canvas->Root(), "SearchInput") : nullptr;
+            if (!searchNode) throw std::runtime_error("Search uses an engine text field.");
+            search_ = searchNode->GetComponent<TextFieldComponent>();
+            if (!search_) throw std::runtime_error("The search node has a text field component.");
+            Check(edits(parent).empty(), "Search draws no native editor.");
             InputState input;
             InputStateTestAccess::Key(input, VK_LCONTROL, true);
             InputStateTestAccess::Key(input, 'F', true);
-            Check(!view_->Update(input, 0) && GetFocus() == child, "Ctrl+F focuses inline search.");
-            input = {};
-            const auto query = [&](const wchar_t *value)
+            Check(!view_->Update(input, 0) && search_->HasKeyboardFocus(), "Ctrl+F focuses inline search.");
+            const auto query = [&](const std::wstring_view value)
             {
-                SendMessageW(child, EM_SETSEL, 0, -1);
-                SendMessageW(child, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(value));
-                Check(!view_->Update(input, 0), "Typing must not issue scene commands.");
+                Type(value);
                 Check(state_.SearchText() == value && state_.VisibleSongs() == std::vector<std::size_t>{0},
-                      "Native Unicode input updates real song results.");
+                      "Typed Unicode text updates real song results in the same Update.");
             };
             query(L"angel");
             query(L"dream angel");
             query(L"天使");
             query(L"천사");
             query(L"angel");
-            SendMessageW(child, WM_CHAR, L' ', 0);
+            input = {};
+            InputStateTestAccess::Text(input, {TextInputEvent::Character{U' '}});
+            InputStateTestAccess::Key(input, VK_SPACE, true);
             Check(!view_->Update(input, 0) && state_.SearchText() == L"angel ",
-                  "WM_CHAR space edits query without starting gameplay.");
+                  "A typed space edits the query without starting gameplay.");
             for (const auto key : {VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_SPACE})
             {
                 input = {};
@@ -105,38 +106,41 @@ namespace
             }
             for (const auto key : {VK_RETURN, VK_ESCAPE})
             {
+                // The IME takes Enter and Escape while composing: the field sees no edit key, the Raw stream does.
                 input = {};
-                SendMessageW(child, WM_IME_STARTCOMPOSITION, 0, 0);
-                SendMessageW(child, WM_KEYDOWN, static_cast<WPARAM>(key), 0);
+                InputStateTestAccess::Text(input, {TextInputEvent::CompositionUpdate{L"ㅎ", 1, 0, 0}});
                 InputStateTestAccess::Key(input, static_cast<std::uint16_t>(key), true);
-                Check(!view_->Update(input, 0) && GetFocus() == child,
-                      "IME Enter/Escape must stay inside the search editor.");
-                SendMessageW(child, WM_IME_ENDCOMPOSITION, 0, 0);
+                Check(!view_->Update(input, 0) && search_->HasKeyboardFocus(),
+                      "IME Enter/Escape must stay inside the search field.");
+                input = {};
+                InputStateTestAccess::Text(input, {TextInputEvent::CompositionUpdate{}});
+                InputStateTestAccess::Text(input, {TextInputEvent::CompositionEnd{}});
+                static_cast<void>(view_->Update(input, 0));
             }
             input = {};
-            SendMessageW(child, WM_KEYDOWN, VK_RETURN, 0);
+            InputStateTestAccess::Text(input, {TextInputEvent::EditKey{VK_RETURN, false, false, false}});
             InputStateTestAccess::Key(input, VK_RETURN, true);
-            Check(!view_->Update(input, 0) && GetFocus() != child,
+            Check(!view_->Update(input, 0) && !search_->HasKeyboardFocus() && state_.SearchText() == L"angel ",
                   "Search submit ends editing without launching gameplay.");
-            RECT before{}, after{};
-            Check(GetWindowRect(child, &before) != FALSE, "Read native search bounds.");
             std::string resizeError;
-            Check(services.windowControl->SetClientSize({960, 540}, resizeError), "Resize native search window.");
+            Check(services.windowControl->SetClientSize({960, 540}, resizeError), "Resize the search window.");
             visuals_.OnResize(960, 540);
             view_->OnResize(960, 540);
-            Check(GetWindowRect(child, &after) != FALSE && after.right - after.left < before.right - before.left,
-                  "Native search width follows responsive Canvas layout.");
-            MapWindowPoints(nullptr, parent, reinterpret_cast<POINT *>(&after), 2);
-            Check(after.left >= 0 && after.top >= 0 && after.right <= 960,
-                  "Resized search stays inside the client area.");
-            Check(after.bottom <= 540, "Resized search stays inside the client area.");
+            const auto bounds = searchNode->BoundsInCanvas();
+            const auto logical = canvas->LogicalSize();
+            Check(bounds.x >= -logical.width / 2 && bounds.x + bounds.width <= logical.width / 2,
+                  "The search field stays inside the Canvas after a resize.");
+            input = {};
+            InputStateTestAccess::Key(input, VK_LCONTROL, true);
+            InputStateTestAccess::Key(input, 'F', true);
+            static_cast<void>(view_->Update(input, 0));
             input = {};
             InputStateTestAccess::Key(input, VK_LCONTROL, true);
             InputStateTestAccess::Key(input, 'O', true);
             static_cast<void>(view_->Update(input, .3));
-            Check((GetWindowLongPtrW(child, GWL_STYLE) & WS_VISIBLE) == 0, "Options cover and hide native search.");
+            Check(!search_->HasKeyboardFocus(), "Options cover the search and take its keyboard.");
             view_->SetVisible(false);
-            Check(GetFocus() != child, "Hidden scene releases search focus.");
+            Check(!search_->HasKeyboardFocus(), "Hidden scene releases search focus.");
             view_->SetVisible(true);
             input = {};
             InputStateTestAccess::Key(input, VK_LCONTROL, true);
@@ -145,12 +149,74 @@ namespace
             input = {};
             static_cast<void>(view_->Update(input, .3));
             TestFilters(parent);
+            StressSearch();
             report_.tested = true;
         }
         catch (const std::exception &error)
         {
             std::cerr << "Native search initialization: " << error.what() << '\n';
             throw;
+        }
+        // Replaces the search text as a user would: focus, select all, type.
+        void Type(const std::wstring_view value)
+        {
+            InputState input;
+            if (!search_->HasKeyboardFocus())
+            {
+                InputStateTestAccess::Key(input, VK_LCONTROL, true);
+                InputStateTestAccess::Key(input, 'F', true);
+                static_cast<void>(view_->Update(input, 0));
+                input = {};
+            }
+            InputStateTestAccess::Text(input, {TextInputEvent::EditKey{'A', true, false, false}});
+            InputStateTestAccess::Text(input, {TextInputEvent::EditKey{VK_BACK, false, false, false}});
+            for (const wchar_t unit : value)
+                InputStateTestAccess::Text(input, {TextInputEvent::Character{static_cast<char32_t>(unit)}});
+            Check(!view_->Update(input, 0), "Typing must not issue scene commands.");
+        }
+        // Short target stress: 100 rounds of typing past the 1,000-unit limit and clearing, in the real view.
+        void StressSearch()
+        {
+            using Clock = std::chrono::steady_clock;
+            constexpr int Rounds = 100;
+            constexpr std::size_t Typed = 1100;
+            std::vector<double> milliseconds;
+            for (int round = 0; round < Rounds; ++round)
+            {
+                const auto start = Clock::now();
+                InputState input;
+                if (!search_->HasKeyboardFocus())
+                {
+                    InputStateTestAccess::Key(input, VK_LCONTROL, true);
+                    InputStateTestAccess::Key(input, 'F', true);
+                    static_cast<void>(view_->Update(input, 0));
+                    input = {};
+                }
+                for (std::size_t unit = 0; unit < Typed; ++unit)
+                    InputStateTestAccess::Text(input, {TextInputEvent::Character{U'a' + static_cast<char32_t>(unit % 26)}});
+                static_cast<void>(view_->Update(input, 0));
+                Check(search_->Text().size() == MaximumDrawnTextUnits && state_.SearchText().size() == MaximumDrawnTextUnits,
+                      "Typing past the limit stops at 1,000 units in the field and the search.");
+                input = {};
+                InputStateTestAccess::Text(input, {TextInputEvent::EditKey{'A', true, false, false}});
+                InputStateTestAccess::Text(input, {TextInputEvent::EditKey{VK_BACK, false, false, false}});
+                static_cast<void>(view_->Update(input, 0));
+                Check(search_->Text().empty() && state_.SearchText().empty(), "Clearing empties the field and the search.");
+                milliseconds.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
+            }
+            std::ranges::sort(milliseconds);
+            std::cout << "Search stress: " << Rounds << " rounds of " << Typed << " typed units and a clear, median "
+                      << milliseconds[milliseconds.size() / 2] << " ms, slowest " << milliseconds.back() << " ms" << std::endl;
+            Check(milliseconds.back() < milliseconds[milliseconds.size() / 2] * 10 + 50,
+                  "No round of the search stress stalls.");
+        }
+        static std::vector<HWND> edits(HWND parent)
+        {
+            std::vector<HWND> fields;
+            HWND edit{};
+            while ((edit = FindWindowExW(parent, edit, L"EDIT", nullptr)) != nullptr)
+                if ((GetWindowLongPtrW(edit, GWL_STYLE) & WS_VISIBLE) != 0) fields.push_back(edit);
+            return fields;
         }
         void TestFilters(HWND parent)
         {
@@ -193,12 +259,15 @@ namespace
                 SendMessageW(field, EM_SETSEL, 0, -1);
                 SendMessageW(field, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(text));
             };
-            setText(child_, L"");
+            Type(L"");
+            input = {};
+            InputStateTestAccess::Text(input, {TextInputEvent::EditKey{VK_RETURN, false, false, false}});
             static_cast<void>(view_->Update(input, 0));
+            input = {};
             click("FilterButton");
             auto fields = edits();
-            Check(fields.size() == 11 && (GetWindowLongPtrW(child_, GWL_STYLE) & WS_VISIBLE) == 0,
-                  "Filter shows native numeric fields, hides search and leaves uncalculated difficulty disabled.");
+            Check(fields.size() == 11 && !search_->HasKeyboardFocus(),
+                  "Filter shows native numeric fields and leaves uncalculated difficulty disabled.");
             auto *overlay = Find(canvas->Root(), "SongFilter.Overlay");
             if (!overlay) throw std::runtime_error("Filter overlay missing.");
             setText(fields[0], L"100");
@@ -218,7 +287,7 @@ namespace
             Check(!view_->Update(input, 0) && !overlay->IsVisible() &&
                       state_.VisibleSongs() == std::vector<std::size_t>{0},
                   "Native Enter commits inclusive note/BPM AND bounds without leaking to gameplay.");
-            Check(edits().size() == 1 && state_.Catalog().songs.size() == 2, "Apply restores search and preserves the original catalog.");
+            Check(edits().empty() && state_.Catalog().songs.size() == 2, "Apply closes the fields and preserves the original catalog.");
             click("FilterButton");
             click("SongFilter.Reset");
             click("SongFilter.Close");
@@ -249,7 +318,7 @@ namespace
             view_->SetVisible(false);
             Check(edits().empty() && !overlay->IsVisible(), "Hiding the scene closes the filter and hides every native field.");
             view_->SetVisible(true);
-            Check(edits().size() == 1, "Returning to the scene restores only search.");
+            Check(edits().empty(), "Returning to the scene reopens no native field.");
             click("Favorites.Manage");
             Check(edits().empty(), "Favorite management hides native search and numeric fields.");
             input = {};
@@ -258,11 +327,13 @@ namespace
             Check(!view_->Update(input, 0), "Favorites consumes background options shortcuts.");
             input = {};
             InputStateTestAccess::Key(input, VK_ESCAPE, true);
-            Check(!view_->Update(input, 0) && edits().size() == 1,
-                  "Favorite Escape closes only its modal and restores native search.");
+            Check(!view_->Update(input, 0) && edits().empty(),
+                  "Favorite Escape closes only its modal.");
+            Type(L"angel");
             input = {};
-            setText(child_, L"angel");
+            InputStateTestAccess::Text(input, {TextInputEvent::EditKey{VK_RETURN, false, false, false}});
             static_cast<void>(view_->Update(input, 0));
+            input = {};
             const auto selected = state_.FocusedPosition(), pattern = state_.PatternIndex();
             const auto visible = state_.VisibleSongs();
             click("RecordQuery");
@@ -293,8 +364,8 @@ namespace
             }
             input = {};
             SendMessageW(fields[0], WM_KEYDOWN, VK_RETURN, 0);
-            Check(!view_->Update(input, 0) && !recordFilter->IsVisible() && edits().size() == 1,
-                  "Native Enter applies record conditions and restores only search.");
+            Check(!view_->Update(input, 0) && !recordFilter->IsVisible() && edits().empty(),
+                  "Native Enter applies record conditions and closes its fields.");
             Check(state_.SearchText() == L"angel" && state_.VisibleSongs() == visible &&
                   state_.FocusedPosition() == selected,
                   "Record filtering preserves the search, visible songs and selected chart.");
@@ -320,7 +391,7 @@ namespace
             view_->SetVisible(false);
             Check(edits().empty() && !recordFilter->IsVisible(), "Scene hiding closes the record modal and all editors.");
             view_->SetVisible(true);
-            Check(edits().size() == 1, "Scene return restores search without reopening a record draft.");
+            Check(edits().empty(), "Scene return does not reopen a record draft.");
         }
         bool Update(const UpdateContext &context) override
         {
@@ -359,11 +430,12 @@ namespace
         {
             if (view_) view_->Shutdown();
             view_.reset();
-            report_.cleaned = !IsWindow(child_) && visuals_.CanvasCount() == 0;
+            report_.cleaned = visuals_.CanvasCount() == 0;
         }
       private:
         Report &report_;
-        HWND child_{};
+        // The search field's component, in the view's Canvas; Shutdown removes the Canvas after the last use.
+        TextFieldComponent *search_{};
         ScreenVisual2DManager visuals_;
         SongSelectionState state_;
         // The fixture's own assets, fonts and skin selection, lent to the texts, options and view; declared before
@@ -376,8 +448,60 @@ namespace
         std::unique_ptr<MusicSelectView> view_;
     };
 }
+namespace
+{
+    // Counts what the fields ask of the window; its clipboard holds a test string, never the user's.
+    class StressHost final : public ITextInputHost
+    {
+      public:
+        int activations{}, deactivations{};
+        std::optional<std::wstring> clipboard;
+        void Activate() noexcept override { ++activations; }
+        void Deactivate() noexcept override { ++deactivations; }
+        void CancelComposition() noexcept override {}
+        void SetCompositionArea(TextInputArea) noexcept override {}
+        std::optional<std::wstring> ReadClipboardText() override { return clipboard; }
+        bool WriteClipboardText(std::wstring_view) noexcept override { return true; }
+        std::optional<double> CaretBlinkSeconds() const noexcept override { return DefaultCaretBlinkSeconds; }
+        DoubleClickSettings DoubleClick() const noexcept override { return {}; }
+    };
+
+    // A 1 MiB paste into a full field and 10,000 focus moves between two fields.
+    void StressFieldsWithoutWindow()
+    {
+        using Clock = std::chrono::steady_clock;
+        Visual2DCanvas canvas;
+        auto &first = CreateTextField(canvas.Root(), {0, 0, 300, 40}, {}, {}, "First");
+        auto &second = CreateTextField(canvas.Root(), {0, 100, 300, 40}, {}, {}, "Second");
+        Visual2DKeyboardRouter router;
+        StressHost host;
+        auto &field = *first.GetComponent<TextFieldComponent>();
+        field.SetText(std::wstring(MaximumDrawnTextUnits - 10, L'x'));
+        static_cast<void>(router.Focus(canvas, first.Id(), &host));
+        host.clipboard = std::wstring(512 * 1024, L'y'); // 1 MiB of UTF-16.
+        const TextInputEvent paste{TextInputEvent::EditKey{'V', true, false, false}};
+        const KeyboardCanvas entry{&canvas, nullptr, {}};
+        const auto start = Clock::now();
+        static_cast<void>(router.Process({&entry, 1}, {{&paste, 1}, &host}));
+        const double pasteMilliseconds = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+        Check(field.Text().size() == MaximumDrawnTextUnits, "A 1 MiB paste is cut at 1,000 units.");
+        constexpr int Moves = 10000;
+        const auto moving = Clock::now();
+        for (int move = 0; move < Moves; ++move)
+            static_cast<void>(router.Focus(canvas, (move % 2 == 0 ? second : first).Id(), &host));
+        const double moveMilliseconds = std::chrono::duration<double, std::milli>(Clock::now() - moving).count();
+        router.Blur();
+        static_cast<void>(canvas.TakeActions());
+        Check(host.activations == 1 && host.deactivations == 1 && !router.HasFocus(),
+              "Focus moves keep the IME attached once and release it once.");
+        std::cout << "Field stress: 1 MiB paste " << pasteMilliseconds << " ms, " << Moves << " focus moves "
+                  << moveMilliseconds << " ms" << std::endl;
+    }
+} // namespace
+
 void TestNativeSongSearch()
 {
+    StressFieldsWithoutWindow();
     Report report;
     Check(Run(std::make_unique<SearchClient>(report)) == 0 && report.tested && report.rendered,
           "Native search integration and shutdown must pass.");
