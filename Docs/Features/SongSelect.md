@@ -153,7 +153,7 @@
 
 ### 검색
 
-- 검색창은 엔진 입력칸이다(`SongSearchBar` 소유, `UiTextField` 글 칸 스타일). IME 조합과 편집 키는
+- 검색창은 엔진 입력칸이다(`SongSearchBar` 소유, `UiControlStyles` 글 칸 스타일). IME 조합과 편집 키는
   엔진 [입력칸](../../Dependencies/PhantomCore/Docs/Visual2DArchitecture.md#키보드-포커스와-입력칸) 계약을 따른다.
 - 검색창을 누르거나 `Ctrl+F`면 키보드 포커스를 받는다. 다른 곳을 누르면 확정하고 놓는다(그 누르기는 아래 컨트롤에도 간다).
 - 확정 문자열이 바뀌면 그 Update에서 결과를 갱신한다. 조합 중 Enter/Escape는 IME에 넘기고 조합 밖에서는 검색 편집만 끝낸다.
