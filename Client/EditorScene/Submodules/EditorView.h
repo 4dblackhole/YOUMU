@@ -165,6 +165,10 @@ class EditorView final : public IEditorModeCanvas
     void EndEditing();
     // The shell's and the tabs' forms: a field the focus left commits.
     void UpdateForms();
+    // What Box, Label, Text and Image draw into: the surface, or the dialog's own above the scrim while a dialog draws.
+    [[nodiscard]] EditorVisual &Surface() noexcept;
+    // The scrim shows while Curves or Find is open, over the whole Canvas; the dialog's fields rise above it.
+    void SyncDialogScrim();
     // Whether a field of the view, the shell or a tab has the keyboard.
     [[nodiscard]] bool Typing() const;
     // Curves or Find is open (drawn on the surface, below the shell until they are engine dialogs).
@@ -207,9 +211,16 @@ class EditorView final : public IEditorModeCanvas
     PhantomCore::ScreenCanvasHandle canvas;
     // The nodes and the visual below are owned by `canvas`; Shutdown clears them together with resetting it.
     PhantomCore::Visual2DNode *node{};
-    PhantomCore::Visual2DNode *divisionSliderNode_{};
+    PhantomCore::Visual2DNode *divisionSliderNode_{}; // Owned by `canvas` (see above).
     // The division slider covers 1/1..1/16 (a larger division is typed); it stands above the surface and the fields.
     static constexpr int MaximumSliderDivision = 16;
+    // The layers above the surface (1): fields, the shell's bars (3, EditorShell), the dialog scrim, the dialog's
+    // surface and its fields while it is open.
+    static constexpr std::int32_t FieldsZ = 2, DialogScrimZ = 4, DialogSurfaceZ = 5, DialogFieldsZ = 6;
+    // Owned by `canvas` like the nodes above; Shutdown clears them.
+    PhantomCore::Visual2DNode *dialogScrim_{};
+    EditorVisual *dialogVisual_{}; // On a node of `canvas`, as the scrim.
+    bool drawingDialog_{};
     // The theme revision the division slider was styled with (a skin change restyles it).
     std::uint64_t divisionTheme_{};
     static constexpr std::int32_t DivisionSliderZ = 3;

@@ -539,19 +539,19 @@ namespace
         std::cout << "Editor division slider: end press over a typed division passed." << std::endl;
     }
 
-    // Find (drawn on the editor's surface) covers the shell: the bars are dimmed and Back takes no press.
+    // Find puts the dialog scrim over the shell and the tabs' controls: Back and the time field take no press.
     void TestDialogCoversShell(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
                                AudioSystem &audio)
     {
         const auto frame = [&] { return view.Update({0, 0, 1, input, audio, {}}); };
-        auto *cover = FindNode(canvas.Root(), "Editor.Footer.Cover");
+        auto *cover = FindNode(canvas.Root(), "Editor.DialogScrim");
         if (cover == nullptr)
-            throw std::runtime_error("The footer's cover is missing.");
+            throw std::runtime_error("The dialog scrim is missing.");
         InputStateTestAccess::Chord(input, VK_LCONTROL, 'F');
         static_cast<void>(frame());
         InputStateTestAccess::Reset(input);
         static_cast<void>(frame());
-        Check(cover->IsVisible(), "Find dims the footer.");
+        Check(cover->IsVisible(), "Find shows the scrim over the shell.");
         const auto tab = state.Tab();
         const int backX = static_cast<int>(80 * 1.5F), backY = static_cast<int>(688 * 1.5F);
         InputStateTestAccess::Click(input, backX, backY);
@@ -561,11 +561,24 @@ namespace
         InputStateTestAccess::Reset(input);
         left = frame() || left;
         Check(!left && state.Tab() == tab, "Back under Find takes no press.");
+        // The time field under the scrim takes no focus either.
+        const int timeX = static_cast<int>((172 + 12 + 44 + 12 + 64) * 1.5F);
+        InputStateTestAccess::Click(input, timeX, backY);
+        static_cast<void>(frame());
+        InputStateTestAccess::Release(input, timeX, backY);
+        static_cast<void>(frame());
+        InputStateTestAccess::Reset(input);
+        static_cast<void>(frame());
+        auto *footer = FindNode(canvas.Root(), "Editor.Footer");
+        auto *timeField = footer != nullptr ? FindNode(*footer, "Field") : nullptr;
+        if (timeField == nullptr)
+            throw std::runtime_error("The time field is missing.");
+        Check(!timeField->GetComponent<TextFieldComponent>()->HasKeyboardFocus(), "The time field under Find takes no focus.");
         InputStateTestAccess::Key(input, VK_ESCAPE);
         static_cast<void>(frame());
         InputStateTestAccess::Reset(input);
         static_cast<void>(frame());
-        Check(!cover->IsVisible(), "Closing Find uncovers the shell.");
+        Check(!cover->IsVisible(), "Closing Find takes the scrim away.");
         std::cout << "Editor dialog over the shell passed." << std::endl;
     }
 

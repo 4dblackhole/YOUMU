@@ -524,15 +524,6 @@ namespace
         shell.Refresh(state);
         Check(timeField->IsEnabled(), "Stopping gives the time field back.");
 
-        // Under a dialog on the surface the bars are covered: no press reaches them and the time field takes no typing.
-        shell.SetCovered(true);
-        shell.Refresh(state);
-        Visual2DNode *footerCover = nullptr;
-        for (const auto &child : shell.Footer().Node(shell.FooterControls().back)->Parent()->Children())
-            footerCover = child->Name() == "Editor.Footer.Cover" ? child.get() : footerCover;
-        Check(footerCover != nullptr && footerCover->IsVisible(), "The footer is dimmed under a dialog.");
-        Check(!shell.Footer().Node(shell.FooterControls().time)->IsEnabled(), "The time field takes no typing under a dialog.");
-
         // Back runs when released over it; a press released elsewhere runs nothing.
         Visual2DInputRouter pointer;
         const auto press = [&](const Point at, const bool down, const bool pressed, const bool released) {
@@ -550,12 +541,6 @@ namespace
         };
         const Rect back = shell.Footer().Node(shell.FooterControls().back)->BoundsInCanvas();
         const Point onBack{back.x + back.width * .5F, back.y + back.height * .5F};
-        press(onBack, true, true, false);
-        press(onBack, false, false, true);
-        Check(backs == 0, "A covered Back takes no press.");
-        shell.SetCovered(false);
-        shell.Refresh(state);
-        Check(shell.Footer().Node(shell.FooterControls().time)->IsEnabled(), "Uncovered, the time field takes typing again.");
         press(onBack, true, true, false);
         Check(backs == 0, "A button does not run on the press.");
         press(onBack, false, false, true);

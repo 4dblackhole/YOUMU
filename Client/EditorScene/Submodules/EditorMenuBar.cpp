@@ -58,8 +58,7 @@ namespace
     constexpr float FileWidth = 56, EditWidth = 58, DocumentLeft = 130, DocumentGap = 8, EdgeGap = 16;
     constexpr float BadgeWidth = 93, BadgeHeight = 24, BadgeTop = 6, NewWidth = 40, NewHeight = 18, DotSize = 8;
     constexpr float LineShare = 1.36F;
-    // The cover over the bar's controls stands above them.
-    constexpr std::int32_t BarZ = 100, CoverZ = 10;
+    constexpr std::int32_t BarZ = 100;
     constexpr float DotRadius = 4;
 
     [[nodiscard]] std::span<const MenuItem> Items(const EditorMenu menu) noexcept
@@ -98,12 +97,6 @@ void EditorMenuBar::Initialize(Visual2DCanvas &canvas, Visual2DNode &parent, Tex
     newLabel_ = &CreateLabel(*newBadge_, {}, L"", "Editor.Document.NewLabel");
     modeBadge_ = &CreatePanel(*bar_, {}, "Editor.Document.Mode");
     modeLabel_ = &CreateLabel(*modeBadge_, {}, L"", "Editor.Document.ModeLabel");
-    // Under a dialog the cover dims the bar and takes its presses.
-    cover_ = &CreatePanel(*bar_, {}, "Editor.MenuBar.Cover");
-    cover_->AddComponent<RectangleCollider2DComponent>();
-    cover_->AddComponent<PointerReceiverComponent>();
-    cover_->SetZIndex(CoverZ);
-    cover_->SetVisible(false);
     Restyle();
     Resize(width_, scale_);
 }
@@ -117,19 +110,11 @@ void EditorMenuBar::Restyle()
     Tint(*dirtyDot_, looks.unsaved);
     Tint(*newBadge_, looks.newBadge);
     Tint(*modeBadge_, looks.modeBadge);
-    Tint(*cover_, looks.cover);
     for (Visual2DNode *button : {file_, edit_})
         button->GetComponent<ButtonStyleComponent>()->SetStyle(looks.menuButton);
 }
 
-void EditorMenuBar::SetCovered(const bool covered)
-{
-    if (cover_ == nullptr)
-        return;
-    if (covered)
-        Close();
-    cover_->SetVisible(covered);
-}
+
 
 void EditorMenuBar::Resize(const float frameWidth, const float scale)
 {
@@ -138,7 +123,6 @@ void EditorMenuBar::Resize(const float frameWidth, const float scale)
     if (bar_ == nullptr)
         return;
     bar_->SetBounds({-frameWidth * .5F, 360.0F - Height, frameWidth, Height});
-    cover_->SetBounds({0, 0, frameWidth, Height});
     // A menu stays where it opened; the next one opens at the new size.
     Close();
     LayoutDocument();
@@ -277,6 +261,6 @@ void EditorMenuBar::Shutdown() noexcept
         bar_->SetVisible(false);
     canvas_ = nullptr;
     texts_ = nullptr;
-    bar_ = file_ = edit_ = cover_ = nullptr;
+    bar_ = file_ = edit_ = nullptr;
     title_ = artist_ = pattern_ = dirtyDot_ = modeBadge_ = modeLabel_ = newBadge_ = newLabel_ = nullptr;
 }
