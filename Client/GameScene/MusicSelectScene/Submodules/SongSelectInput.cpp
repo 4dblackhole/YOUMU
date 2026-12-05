@@ -76,6 +76,8 @@ bool MusicSelectView::ProcessActions()
 
 std::optional<bool> MusicSelectView::ProcessAction(const Action &action)
 {
+    if (ProcessSongMenuAction(action))
+        return true;
     if (const auto answer = ProcessOptionsAction(action))
         return answer;
     if (options_->IsVisible())

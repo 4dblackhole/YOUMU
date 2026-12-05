@@ -40,7 +40,7 @@ class SongInformationPanel final
     void ShowPattern(const SongCatalogPattern &pattern, TextNotation notation);
     void ClearPattern();
     void ShowStats(const SongCatalogPattern &pattern);
-    void SetBpmHint(const TooltipText &hint);
+    void SetBpmHint(const PhantomCore::TooltipContent &hint);
 
     const SongSelectUi ui_;
     SongBackgroundPreview &artwork_; // MusicSelectView's, which outlives its parts.

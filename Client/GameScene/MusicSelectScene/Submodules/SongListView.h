@@ -3,7 +3,7 @@
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
 #include "Presentation/UiTheme.h"
-#include "Presentation/UiTooltip.h"
+#include "Presentation/UiKit.h"
 #include "SongSelectionState.h"
 #include "Texts/TextCatalog.h"
 
@@ -45,7 +45,7 @@ class SongListView final
     void Attach(PhantomCore::Visual2DCanvas &canvas, PhantomCore::Visual2DInputRouter &router,
                 PhantomCore::Visual2DNode &viewport);
     // The screen's tooltip, for the card name hints.
-    void SetTooltip(UiTooltip &tooltip) noexcept { tooltip_ = &tooltip; }
+    void SetTooltip(PhantomCore::Tooltip &tooltip) noexcept { tooltip_ = &tooltip; }
     // Call after the viewport was resized.
     void SetLayout();
 
@@ -111,7 +111,7 @@ class SongListView final
     PhantomCore::Visual2DNode *viewport_{};
     PhantomCore::Visual2DNode *content_{};
     std::optional<PhantomCore::NodeId> scrollbar_; // The viewport's bar, found again by id.
-    UiTooltip *tooltip_{};
+    PhantomCore::Tooltip *tooltip_{};
     std::vector<SongCard> cards_;
     std::vector<SongCard> rows_;
     std::vector<std::pair<PhantomCore::NodeId, std::size_t>> difficultyButtonIds_;

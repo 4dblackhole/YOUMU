@@ -206,7 +206,9 @@
 게임·에디터 곡 선택에서 곡 카드나 난이도 줄을 우클릭하면 뜬다.
 
 - 우클릭은 그 곡(과 난이도)을 고르지만 시작하지 않는다.
-- 항목을 누르면 실행. 메뉴 밖 클릭(왼쪽·오른쪽)이나 Esc는 닫기만 한다.
+- 엔진 팝업 메뉴(`UiTheme::ContextMenu`: 남색 판, 30px 흰 글 줄, 가리킨 줄은 코발트)다. 포인터 오른쪽 아래에 열고 자리가 없으면
+  왼쪽·위로 연다. ↑↓·Enter로도 고른다.
+- 항목을 누르면 실행. 메뉴 밖 클릭(왼쪽·오른쪽)이나 Esc는 닫기만 하고 아래 컨트롤을 누르지 않는다.
 - 열린 동안 곡 선택의 키와 툴팁은 쉰다. 목록을 읽는 중에는 열지 않는다.
 
 | 항목 | 난이도 줄 | 곡 카드 | 하는 일 |
@@ -243,7 +245,7 @@
 - 못 지우면(쓰기 금지 DB 등) 기록은 그대로 두고 `Record not deleted` 알림.
 - 이미 연 결과 화면은 결과의 사본을 가져, 그 기록을 지워도 바뀌지 않는다.
 
-소유: `SongContextMenu`(판과 항목), `SongSelectMenu.cpp`(우클릭 판정과 항목 실행), `SongDeletionPrompt`(질문과 승인된 답),
+소유: `SongContextMenu`(항목을 엔진 메뉴로 열고 고른 번호를 돌려줌), `SongSelectMenu.cpp`(우클릭 판정과 항목 실행), `SongDeletionPrompt`(질문과 승인된 답),
 `MusicSelectScene`(Edit·휴지통·탐색기 실행).
 검증: `TestSongDeletionPlan`(지울 경로 계획과 거부), `RunMusicSelectViewTests`의 `TestSongContextMenu`·`TestRecordDeletion`,
 `TestRecordFilters`(`Delete`가 한 줄만 지움). 실제 휴지통 이동과 탐색기 열기는 자동 검사 밖이다(사용자 파일을 건드림).

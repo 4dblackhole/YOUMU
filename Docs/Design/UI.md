@@ -52,8 +52,8 @@
 계약과 수치: [드롭다운](../Features/TextManagement.md#드롭다운)·[툴팁](../Features/TextManagement.md#툴팁)·
 [스크롤바](../Features/TextManagement.md#스크롤바)·[버튼·스위치·탭·슬라이더](../Features/TextManagement.md#버튼스위치탭슬라이더),
 F7 FPS 띠는 [타이틀 메뉴 조작](../Features/Title.md#타이틀-메뉴-조작).
-코드는 `Client/Presentation`의 `UiTooltip`·`PerformanceBand`, 드롭다운은 엔진 `Dropdown`, 스크롤은 엔진 `ScrollView`·`Scrollbar`,
-버튼·스위치·탭·슬라이더는 엔진 `Button`·`Switch`·`TabGroup`·`Slider`다.
+코드는 `Client/Presentation`의 `PerformanceBand`, 툴팁은 엔진 `Tooltip`, 우클릭 메뉴는 엔진 `PopupMenu`, 드롭다운은 엔진
+`Dropdown`, 스크롤은 엔진 `ScrollView`·`Scrollbar`, 버튼·스위치·탭·슬라이더는 엔진 `Button`·`Switch`·`TabGroup`·`Slider`다.
 엔진 컨트롤의 스타일은 `UiTheme`(색·글꼴에서 한 번 만든 값, `YOUMUGame` 소유)이 갖고 화면은 `UiKit`으로 컨트롤을 만든다.
 화면은 컨트롤의 색·글꼴을 직접 채우지 않는다. 화면별 배치 치수는 그 화면에 남는다.
 

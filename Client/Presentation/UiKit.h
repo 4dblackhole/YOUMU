@@ -53,6 +53,10 @@ namespace ui_kit
                                                     PhantomCore::Rect bounds, PhantomCore::SliderRange range, float value,
                                                     float valueWidth, std::string name);
     [[nodiscard]] PhantomCore::SliderComponent &SliderOf(PhantomCore::Visual2DNode &node);
+    // A hint: its label, its shortcut written like L"Ctrl+O" (a chord, chips joined by "+") or L"Esc / Enter"
+    // (alternatives, joined by "/"), and a lighter note.
+    [[nodiscard]] PhantomCore::TooltipContent Hint(std::wstring label, std::wstring_view keys = {},
+                                                   std::wstring note = {});
     // The scroll view component of a node made by ScrollView.
     [[nodiscard]] PhantomCore::ScrollViewComponent &View(PhantomCore::Visual2DNode &scrollView);
 } // namespace ui_kit

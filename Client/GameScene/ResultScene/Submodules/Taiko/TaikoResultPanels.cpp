@@ -47,7 +47,8 @@ void TaikoResultView::BuildSongBanner(Visual2DNode &root)
     const auto pattern = Decode(result_.summary.patternName);
     const auto creator = context_.patternCreator.empty() ? std::wstring(L"—") : context_.patternCreator;
     constexpr float badgeWidth = 40, badgeGap = 8, creatorIconSize = 14, creatorGap = 6;
-    const float patternWidth = EstimateTextWidth(pattern, 16), creatorWidth = EstimateTextWidth(creator, 13);
+    const float patternWidth = taiko_result_ui::layout::EstimateTextWidth(pattern, 16);
+    const float creatorWidth = taiko_result_ui::layout::EstimateTextWidth(creator, 13);
     const float blockWidth = std::clamp(std::max(patternWidth + badgeGap + badgeWidth, creatorIconSize + creatorGap + creatorWidth),
                                         82.0F, width * 0.34F);
     const float blockX = width - Margin - blockWidth;
@@ -82,7 +83,7 @@ void TaikoResultView::BuildHpGraph(Visual2DNode &root)
     if (failedCompletedPlay && std::ranges::any_of(summary.hpGauges, [](const auto &hp) { return hp.applicable; }))
     {
         const std::wstring failed(text.failed);
-        const float chipWidth = EstimateTextWidth(failed, 12) + 16;
+        const float chipWidth = taiko_result_ui::layout::EstimateTextWidth(failed, 12) + 16;
         Fill(root, {Margin + 28, 105, chipWidth, 20}, ui_colors::theme::DangerSurface, "Result.FailureChip");
         auto &label = Label(root, {Margin + 28, 105, chipWidth, 20}, failed,
                             {12, 800, ui_colors::theme::Danger, TextAlignment::Center});

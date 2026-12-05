@@ -7,8 +7,6 @@
 #include "Presentation/UiAlert.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiKit.h"
-#include "Presentation/UiTextWrap.h"
-#include "Presentation/UiTooltip.h"
 #include "Presentation/VolumeOverlay.h"
 #include "YOUMUAssets.h"
 #include "TestAssets.h"
@@ -1072,16 +1070,6 @@ namespace
         panelOwner.reset();
     }
 
-    // Notices break at spaces for Latin and Hangul and after any kana or Han, within the width.
-    void TestTextWrap()
-    {
-        Check(ui_text::WrapText(L"aaaa bbbb cccc", 10, 60) == L"aaaa bbbb\ncccc",
-              "Latin text breaks at the last space that fits.");
-        Check(ui_text::WrapText(L"가나 다라", 10, 25) == L"가나\n다라", "Hangul words stay whole.");
-        Check(ui_text::WrapText(L"あいうえお", 10, 30) == L"あいう\nえお", "Kana break after any character.");
-        Check(ui_text::WrapText(L"one\ntwo", 10, 100) == L"one\ntwo", "Explicit line breaks are kept.");
-    }
-
     void TestAlert()
     {
         Visual2DCanvas canvas;
@@ -1413,98 +1401,44 @@ namespace
         panelOwner.reset();
     }
 
-    // The shared tooltip: delay, ancestor lookup, warm switching, dismissal and placement.
-    void TestTooltip()
+    // The game's half of a hint: a shortcut written L"Ctrl+O" or L"Esc / Enter" becomes key chips and joins, drawn
+    // by the engine tooltip in the theme's look (its timing and placement are the engine's tests).
+    void TestTooltipHints()
     {
-        Visual2DCanvas canvas;
-        const BuiltInAssets assets = InstallTestAssets();
-        const UiFonts fonts{assets};
-        UiTooltip tooltip{canvas, fonts};
-        auto &button = CreateButton(canvas.Root(), {-100, -20, 80, 40}, L"", "Target");
-        auto &child = CreateSprite(button, {0, 0, 10, 10}, {}, "Child");
-        auto &other = CreateButton(canvas.Root(), {100, -20, 80, 40}, L"", "Other");
-        tooltip.Set(button, {L"Options", L"Ctrl+O"});
-        tooltip.Set(other, {L"", L"Esc / Enter"});
-        const InputState idle;
-        const auto visibleCount = [&](std::string_view name) {
-            const auto *root = &FindNode(canvas.Root(), "Tooltip");
-            std::size_t count = 0;
-            for (const auto &node : root->Children())
-                count += node->Name() == name && node->IsVisible() ? 1 : 0;
-            return count;
+        const auto keysOf = [](const PhantomCore::TooltipContent &content) {
+            std::wstring joined;
+            for (const auto &key : content.keys)
+                joined += L"[" + key.joinBefore + L"]" + key.text;
+            return joined;
         };
-        tooltip.Update(.3, idle, child.Id());
-        Check(!tooltip.IsShown(), "A tooltip waits while the pointer rests.");
-        tooltip.Update(.25, idle, child.Id());
-        Check(tooltip.IsShown() && tooltip.ShownTarget() == button.Id(),
-              "After half a second a pointed child shows its registered ancestor's hint.");
-        Check(visibleCount("KeyChip") == 2 && visibleCount("KeySeparator") == 1,
-              "Ctrl+O is two key chips joined by a plus.");
-        const auto plate = FindNode(canvas.Root(), "Plate").BoundsInCanvas();
-        const auto target = button.BoundsInCanvas();
-        Check(std::abs(plate.y + plate.height - (target.y - 8)) < .01F && plate.height == 32,
-              "The plate sits 8px under the control and grows to fit the key chips.");
-        tooltip.Update(.016, idle, other.Id());
-        Check(!tooltip.IsShown(), "Moving to another control hides the old hint first.");
-        tooltip.Update(.07, idle, other.Id());
-        Check(tooltip.ShownTarget() == other.Id() && visibleCount("KeyChip") == 2,
-              "Moving straight to the next control shows its hint almost at once.");
-        InputState press;
-        InputStateTestAccess::Press(press);
-        tooltip.Update(.016, press, other.Id());
-        tooltip.Update(1.0, idle, other.Id());
-        Check(!tooltip.IsShown(), "A press hides the hint until the pointer moves to another control.");
-        tooltip.Update(.016, idle, 0);
-        tooltip.Update(.6, idle, other.Id());
-        Check(tooltip.IsShown(), "Coming back to the control shows the hint again.");
-        tooltip.Update(.016, idle, other.Id(), false);
-        Check(!tooltip.IsShown(), "A host can rest the hints while a modal covers the controls.");
-        tooltip.Set(other, {});
-        tooltip.Update(1.0, idle, other.Id());
-        Check(!tooltip.IsShown(), "An empty hint removes the tooltip.");
-        auto &low = CreateButton(canvas.Root(), {0, -358, 80, 30}, L"", "Low");
-        tooltip.Set(low, {L"Low"});
-        tooltip.Update(.6, idle, low.Id());
-        const auto above = FindNode(canvas.Root(), "Plate").BoundsInCanvas();
-        Check(tooltip.IsShown() && std::abs(above.y - (low.BoundsInCanvas().y + 30 + 8)) < .01F && above.height == 30,
-              "Without room below, the tooltip opens above the control.");
-    }
+        Check(keysOf(ui_kit::Hint(L"Options", L"Ctrl+O")) == L"[]Ctrl[+]O", "Ctrl+O is a chord of two chips.");
+        Check(keysOf(ui_kit::Hint(L"", L"Esc / Enter")) == L"[]Esc[ / ]Enter", "Esc / Enter offers two alternatives.");
+        Check(keysOf(ui_kit::Hint(L"", L"Ctrl+Shift+S / F12")) == L"[]Ctrl[+]Shift[+]S[ / ]F12",
+              "Chords and alternatives combine.");
+        const auto plain = ui_kit::Hint(L"Stop");
+        Check(plain.keys.empty() && plain.label == L"Stop" && !plain.Empty(), "A hint without keys is its label.");
+        Check(ui_kit::Hint(L"").Empty(), "An empty hint removes the control's hint.");
 
-    // A line inside a control that keeps the pointer (a song card title) hints only while pointed.
-    void TestTooltipLines()
-    {
         Visual2DCanvas canvas;
         const BuiltInAssets assets = InstallTestAssets();
         const UiFonts fonts{assets};
-        UiTooltip tooltip{canvas, fonts};
-        auto &card = CreateButton(canvas.Root(), {-200, 0, 300, 60}, L"", "Card");
-        auto &title = CreateLabel(card, {20, 30, 200, 20}, L"Title", "Title");
-        auto &other = CreateButton(canvas.Root(), {200, 0, 80, 40}, L"", "Other");
-        tooltip.SetLine(title, {L"Title · Alias"});
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        Tooltip tooltip{canvas, themeOwner->Tooltip()};
+        auto &button = CreateButton(canvas.Root(), {-100, -20, 80, 40}, L"", "Target");
+        tooltip.Set(button, ui_kit::Hint(L"Options", L"Ctrl+O"));
         const InputState idle;
-        const Point overTitle{-150, 40}, belowTitle{-150, 10};
-        tooltip.Update(.6, idle, card.Id());
-        Check(!tooltip.IsShown(), "A line hint needs the pointer position.");
-        tooltip.Update(.6, idle, card.Id(), true, overTitle);
-        Check(tooltip.IsShown() && tooltip.ShownTarget() == title.Id(),
-              "Resting on the line inside the pointed card shows its hint.");
-        tooltip.Update(.016, idle, card.Id(), true, belowTitle);
-        Check(!tooltip.IsShown(), "Leaving the line hides its hint while the card stays pointed.");
-        tooltip.Update(.6, idle, other.Id(), true, overTitle);
-        Check(!tooltip.IsShown(), "A line shows nothing when the pointed control does not hold it.");
-        tooltip.Clear();
-        tooltip.Update(.6, idle, card.Id(), true, overTitle);
-        Check(!tooltip.IsShown(), "Clearing forgets every hint.");
-        // A long name breaks into lines inside the 300-wide plate instead of running past it.
-        tooltip.Set(other, {L"Blue Hour Sketch of a Very Long Morning Over the Harbour and the Quiet Sea"});
-        tooltip.Update(.6, idle, other.Id());
-        const auto plate = FindNode(canvas.Root(), "Plate").BoundsInCanvas();
-        const auto text = FindNode(canvas.Root(), "Label").GetComponent<TextVisualComponent>()->Text();
-        const auto lines = 1 + std::ranges::count(text, L'\n');
-        Check(tooltip.IsShown() && lines >= 2 && plate.width <= 300,
-              "A long name wraps within the 300-wide plate and the plate grows by a line each.");
-        Check(plate.height == 12 + 18 * static_cast<float>(lines),
-              "A long name wraps within the 300-wide plate and the plate grows by a line each.");
+        tooltip.Update(.6, idle, button.Id());
+        std::size_t chips = 0, joins = 0;
+        for (const auto &child : FindNode(canvas.Root(), "Tooltip").Children())
+        {
+            chips += child->Name() == "Tooltip.Key" ? 1 : 0;
+            joins += child->Name() == "Tooltip.Join" ? 1 : 0;
+        }
+        const auto plate = tooltip.PlateBounds().value_or(Rect{});
+        Check(chips == 2 && joins == 1, "The options hint shows its two key chips joined by a plus.");
+        Check(tooltip.IsShown() && plate.height == 32, "A hint with key chips sits on a 32-high plate.");
+        const auto *label = FindNode(canvas.Root(), "Tooltip.Label").GetComponent<TextVisualComponent>();
+        Check(label->FontSize() == 13 && label->TextColor().red == 1, "Hints are 13px white text.");
     }
 
     float Alpha(Visual2DNode &node)
@@ -1715,10 +1649,8 @@ int main()
         TestSectionsAndJapanese(folder);
         TestVolumes(folder);
         TestAltWheelVolume();
-        TestTooltip();
-        TestTextWrap();
+        TestTooltipHints();
         TestAlert();
-        TestTooltipLines();
         TestActualAudio();
         std::filesystem::remove_all(folder);
         std::cout << "Options panel and persistence tests passed.\n";

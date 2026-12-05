@@ -27,9 +27,10 @@ namespace
 } // namespace
 
 TaikoResultView::TaikoResultView(const TaikoPlayResult &result, ScreenVisual2DManager &visuals,
-                                 const TextCatalog &texts, const SkinSetSelection &skin, const UiFonts &fonts,
+                                 const TextCatalog &texts, const SkinSetSelection &skin, const UiTheme &theme,
                                  ResultViewContext context)
-    : result_(result), visuals_(visuals), texts_(texts), skin_(skin), fonts_(fonts), context_(std::move(context))
+    : result_(result), visuals_(visuals), texts_(texts), skin_(skin), theme_(theme), fonts_(theme.Fonts()),
+      context_(std::move(context))
 {
 }
 TaikoResultView::~TaikoResultView()
@@ -89,7 +90,7 @@ void TaikoResultView::Initialize(const EngineServices &services)
     if (!canvas_)
         throw std::runtime_error("Failed to create result Canvas.");
     canvas_->SetViewportSize({static_cast<float>(width_), static_cast<float>(height_)});
-    tooltip_.emplace(*canvas_, fonts_);
+    tooltip_.emplace(*canvas_, theme_.Tooltip());
     LoadAssets();
     Build();
 }
@@ -241,7 +242,7 @@ void TaikoResultView::BuildActions(Visual2DNode &root)
     auto &back = Button(root, {0, Height - BottomBarHeight, 136, BottomBarHeight}, "Result.Back",
                         std::wstring(text.back), 17, White, backIcon_, 30);
     backId_ = back.Id();
-    Hint(back, {L"", L"Esc / Enter"});
+    Hint(back, ui_kit::Hint(L"", L"Esc / Enter"));
     constexpr float retryWidth = 240, retryHeight = 84, replayWidth = 125;
     auto &replay = Button(root, {width - retryWidth - replayWidth, Height - BottomBarHeight, replayWidth, BottomBarHeight},
                           "Result.Replay", std::wstring(text.replay), 16,
@@ -257,7 +258,7 @@ void TaikoResultView::BuildActions(Visual2DNode &root)
         child->SetEnabled(context_.canRetry);
     retryId_ = retry.Id();
 }
-void TaikoResultView::Hint(Visual2DNode &node, TooltipText text)
+void TaikoResultView::Hint(Visual2DNode &node, TooltipContent text)
 {
     if (node.GetComponent<RectangleCollider2DComponent>() == nullptr)
         node.AddComponent<RectangleCollider2DComponent>();
@@ -294,7 +295,7 @@ std::optional<ResultCommand::Any> TaikoResultView::Update(const InputState &inpu
     if (textRevision_ != texts_.Revision())
         Build();
     ProcessPointer(input);
-    tooltip_->Update(deltaSeconds, input, router_.HoveredNode().value_or(NodeId{}));
+    tooltip_->Update(deltaSeconds, input, router_.HoveredNode());
     for (const auto &action : canvas_->TakeActions())
     {
         if (action.Type() != ActionType::Clicked)

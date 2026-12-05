@@ -2,7 +2,7 @@
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
 #include "Presentation/UiTheme.h"
-#include "Presentation/UiTooltip.h"
+#include "Presentation/UiKit.h"
 #include "Texts/TextCatalog.h"
 
 // What the parts of song select draw with. Everything here outlives them: the skin, theme and texts are the game
@@ -13,5 +13,5 @@ struct SongSelectUi
     const SkinSetSelection &skin;
     const UiTheme &theme;
     const TextCatalog &texts;
-    UiTooltip &tooltip;
+    PhantomCore::Tooltip &tooltip;
 };

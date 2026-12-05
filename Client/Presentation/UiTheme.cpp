@@ -149,6 +149,16 @@ namespace
     constexpr float SliderValueSize = 15;
     constexpr std::uint16_t SliderValueWeight = 700;
 
+    // Hints: 13px text (15px for a large one) on a navy plate; key chips 12px in the number face.
+    constexpr std::uint16_t HintWeight = 600, HintNoteWeight = 500, KeyWeight = 700, JoinWeight = 600;
+    constexpr float KeySize = 12, JoinSize = 11;
+    constexpr Color HintNote = ui_colors::Rgb(0xFFFFFF, .66F), KeyFill = ui_colors::Rgb(0xFFFFFF, .14F);
+    constexpr Color KeyLine = ui_colors::Rgb(0xFFFFFF, .26F), JoinColour = ui_colors::Rgb(0xFFFFFF, .55F);
+    // The right-click menu: 200 wide, 30px rows of 13px text, a faint rule between groups.
+    constexpr float MenuWidth = 200, MenuRow = 30, MenuPadding = 4, MenuTextSize = 13, MenuTextInset = 14;
+    constexpr std::uint16_t MenuWeight = 400;
+    constexpr Color MenuRule = ui_colors::Rgb(0xFFFFFF, .2F);
+
     [[nodiscard]] StateColors States(const Color normal, const Color hovered, const Color pressed, const Color disabled)
     {
         StateColors colors = StateColors::Solid(normal);
@@ -204,6 +214,42 @@ namespace
         return style;
     }
 
+    [[nodiscard]] TooltipStyle MakeTooltip(const UiFonts &fonts)
+    {
+        TooltipStyle style;
+        style.plate = theme::BrandDeep;
+        style.label = Text(fonts, style.regular.textSize, HintWeight, ui_colors::White);
+        style.note = Text(fonts, style.regular.textSize, HintNoteWeight, HintNote);
+        const auto face = fonts.Number(KeyWeight, true);
+        style.key = {{face.font, {}}, KeySize, face.weight, ui_colors::White};
+        style.keyFill = KeyFill;
+        style.keyLine = KeyLine;
+        style.join = Text(fonts, JoinSize, JoinWeight, JoinColour);
+        return style;
+    }
+
+    [[nodiscard]] PopupMenuStyle MakeContextMenu(const UiFonts &fonts, const UiTheme::ScrollbarLook &scrollbar)
+    {
+        PopupMenuStyle style;
+        style.width = MenuWidth;
+        PopupListStyle &list = style.list;
+        list.rowHeight = MenuRow;
+        list.padding = MenuPadding;
+        list.textLeft = MenuTextInset;
+        list.textRight = MenuTextInset;
+        list.panel = theme::BrandDeep;
+        list.edgeThickness = 0;
+        list.item = Text(fonts, MenuTextSize, MenuWeight, ui_colors::White);
+        list.chosenItem = list.item;
+        list.empty = list.item;
+        list.activeFill = theme::Brand;
+        list.activeBar = theme::Brand;
+        list.rule = MenuRule;
+        list.scrollbar = scrollbar.style;
+        list.scrollbarThickness = scrollbar.thickness;
+        return style;
+    }
+
     [[nodiscard]] SliderStyle MakePercentSlider(const UiFonts &fonts)
     {
         SliderStyle style;
@@ -228,7 +274,8 @@ UiTheme::UiTheme(const UiFonts &fonts)
       secondaryButton_(MakeButton(fonts, States(SecondaryFill, ui_colors::White, PressedFill, SecondaryFill),
                                   theme::BrandText)),
       ghostButton_(MakeGhost(fonts)), switch_(MakeSwitch()), formTabs_(MakeTabs(fonts, FormTabSize)),
-      compactTabs_(MakeTabs(fonts, CompactTabSize)), percentSlider_(MakePercentSlider(fonts))
+      compactTabs_(MakeTabs(fonts, CompactTabSize)), percentSlider_(MakePercentSlider(fonts)),
+      tooltip_(MakeTooltip(fonts)), contextMenu_(MakeContextMenu(fonts, verticalScrollbar_))
 {
 }
 

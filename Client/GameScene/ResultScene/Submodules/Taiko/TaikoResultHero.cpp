@@ -127,7 +127,7 @@ float TaikoResultView::WriteRingTooltipText(Visual2DNode &tooltip, const taiko_r
     const auto hundredths = total ? slice.count * 10'000 / total : 0;
     auto text = std::format(L"{} {} · {}.{:02}%", texts_.Get(judgements.at(slice.judgement).key), slice.count, hundredths / 100,
                             hundredths % 100);
-    const float width = EstimateTextWidth(text, 12) + 20;
+    const float width = taiko_result_ui::layout::EstimateTextWidth(text, 12) + 20;
     auto &caption = *tooltip.Children().front();
     caption.SetBounds({0, 0, width, height});
     caption.GetComponent<TextVisualComponent>()->SetText(std::move(text));
@@ -146,7 +146,7 @@ void TaikoResultView::BuildOptions(Visual2DNode &root)
         std::string key;
         ImageHandle icon;
         std::wstring caption;
-        TooltipText hint;
+        TooltipContent hint;
         Color fill{Brand};
         Color ink{White};
         std::wstring glyph{}; // Drawn in place of a missing icon.
