@@ -79,6 +79,8 @@ class UiModal final
     const float width_;
     float bodyHeight_{}, scale_{1};
     bool statusVisible_{};
+    // The theme revision the primary action's style came from.
+    std::uint64_t themeRevision_{};
 };
 
 // Widgets of the flat modals (flat.css): white fields with a 2px underline. Switches and tabs are UiKit's.

@@ -169,4 +169,5 @@ class OptionsPanel final : private OptionsContext
     bool targetOpen_{};
     bool dragging_{};
     std::uint64_t optionRevision_{};
+    std::uint64_t themeRevision_{};
 };

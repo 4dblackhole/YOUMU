@@ -136,6 +136,7 @@ Result=Result
 Common=Common
 Loading=Loading
 Options=Options
+Editor=Editor
 
 [Logo]
 Background=sky.png
@@ -158,7 +159,7 @@ Menu.Button.Hovered=Menu/bar-hover.png
 1. 선택 스킨의 씬 폴더·파일 설정. 빠진 설정은 내장 INI에서 가져온다.
 2. 그 조합의 외부 파일이 있으면 쓴다.
 3. 없으면 같은 요소의 내장 INI 경로와 PNG로 대체한다(사용자 파일명을 내장 경로에 붙이지 않음).
-4. 내장 INI도 비어 있는 선택 항목(`MusicSelect`의 `Background`, `PlayOptions`)은 단색·글자로 그린다.
+4. 내장 INI도 비어 있는 선택 항목(`MusicSelect`의 `Background`, `PlayOptions`, 슬라이더 `Track`·`Fill`)은 단색·글자로 그린다.
 
 | 섹션 | 이미지 항목 |
 | --- | --- |
@@ -167,8 +168,9 @@ Menu.Button.Hovered=Menu/bar-hover.png
 | `MusicSelect` | `Background`, `Panels.*`, `Detail.*`, `Records.*`, 탭·검색·정렬·곡 카드·난이도 행, 하단 띠(`Back`, `ModeSelector`, `PlayOptions`, `OptionSelect`, `Go`, `GoError`) |
 | `Result` | `Background.Sky`, `Panels.*`, `Banner`, `BottomBar`, `ModeBadge`, `Mode.Taiko`, `Rank.*`, `Options.*`, 버튼 셋 |
 | `Loading` | `Card`, `BarTrack`, `BarFill` |
-| `Options` | `Drawer`, `Rail`, `RailButton`·`RailButton.On`, `KeyCard`, `Keys.Slot.Main/Sub/Empty/Waiting` |
-| `Common` | `Icons.<이름>` 37개(흰색 36px 선 아이콘, 게임이 글자색을 곱함) |
+| `Options` | `Drawer`, `Rail`, `RailButton`·`RailButton.On`, `KeyCard`, `Keys.Slot.Main/Sub/Empty/Waiting`, `Slider.Track`·`Slider.Fill`·`Slider.Thumb`(% 막대, 기본은 비움) |
+| `Common` | `Icons.<이름>` 37개(흰색 36px 선 아이콘, 게임이 글자색을 곱함), `Buttons.Slant`·`Buttons.SlantRight`·`Buttons.SlantLeft`(흰색 버튼 모양, 게임이 버튼 색을 곱함) |
+| `Editor` | `Timeline.Track/Fill/Thumb`, `Division.Track/Fill/Thumb`(에디터 슬라이더, 기본은 `Timeline.Thumb`만) |
 
 표의 `/`와 `*`는 여러 키를 줄여 쓴 것이다. 정확한 키는 내장 INI를 본다.
 
@@ -178,6 +180,16 @@ Menu.Button.Hovered=Menu/bar-hover.png
 - 곡 선택·옵션 서랍의 부품과 타이틀 메뉴 막대(`BindSkinPart`)는 그림의 불투명도를 그대로 쓴다. 꺼진 상태 그림이 없는 부품만
   꺼졌을 때 0.45로 흐리게 그린다. 나머지 그림(`BindSkinImage`)은 대체 색의 알파를 그림에 곱한다.
 - 부모 패널에 그림을 주면 내부 단색 채움만 숨긴다.
+- 버튼 모양 그림과 슬라이더 막대는 양 끝을 높이에 맞춰 그대로 두고 가운데만 가로로 늘린다. 끝 폭은 `Buttons.*`가 높이의
+  3/8(기울기 0.375), 막대가 높이의 절반이다. 가운데는 세로로 같은 줄이 이어지게 그린다.
+- 그림 높이는 가장 흔히 그려지는 높이의 2배로 그린다(버튼 40 → 80, 막대는 레일 높이의 2배). 텍스처에 밉맵이 없어 그보다 크게
+  줄이면 기운 가장자리가 고르지 않게 보인다.
+- 그림 폭은 두 끝의 합보다 1픽셀 이상 넓게 그린다(`Buttons.Slant` 높이 80이면 61 이상, 막대 높이 12면 13 이상). 더 좁으면
+  엔진이 두 끝을 같은 비율로 줄여 가운데 1픽셀을 남기므로 끝 모양이 조금 좁아진다.
+- 슬라이더 손잡이는 그림 크기의 절반 크기로 그린다. 슬라이더 부품은 그림의 색을 그대로 쓴다(꺼짐 그림이 있으면 그것을 그대로,
+  없으면 0.45로 흐림).
+- 버튼 모양·슬라이더 그림이 디코딩되지 않으면 다른 스킨 그림처럼 기본 스킨의 같은 이름 그림을 쓰고, 그것도 안 되면 색으로 그린다.
+- 누름 영역은 그림과 무관하게 컨트롤의 사각형이다.
 - 히트사운드도 파일별로 대체한다. 예: 풍선 완료 효과음 `HitSounds/TaikoMode/pop.wav`가 스킨에 없으면 내장 소리를 쓴다.
 - 판정 글자·진행바의 표시 계약은 [Presentation](Gameplay/Presentation.md)이다.
 
@@ -185,6 +197,8 @@ Menu.Button.Hovered=Menu/bar-hover.png
 
 - `SkinSetSelection`(`YOUMUGame`의 값 멤버)이 INI와 파일 경로를 선택당 한 번 캐시한다. 옵션 창의 스킨 변경만 그것을 바꾼다.
 - 살아 있는 타이틀·곡 선택은 스킨 변경 때 그림을 갱신한다(`SkinVisualComponent`). 플레이·에디터·리절트는 화면 진입 때 읽는다.
+- 컨트롤 모양(`UiTheme`: 주 버튼, % 막대)도 스킨 변경 때 다시 채운다(`UiTheme::Refresh`, `Revision`). 옵션 서랍의 막대는 바로,
+  대화상자의 주 버튼은 다음에 배치될 때, 나머지는 화면에 들어올 때 반영한다.
   에디터 노트도 `InGame` 키를 쓴다.
 - INI를 고쳤으면 재실행하거나 다른 스킨을 골랐다 돌아와야 다시 읽는다.
 - `Option.ini`의 `General/SkinSet`은 스킨 폴더 이름이다. `Default Skin`은 외부 폴더가 없어도 목록에 있고, 사라진 선택 폴더는
@@ -206,6 +220,9 @@ Menu.Button.Hovered=Menu/bar-hover.png
 | `Options/RailButton[.Hovered/.On].png` | 276×90 | 분류 버튼(펼친 폭 기준) |
 | `Options/KeyCard[.Hovered].png` | 480×96 | Input 카드 |
 | `Options/Keys/Slot.{Main,Sub,Empty,Waiting}.png`, `Slot.Sub.Hovered.png` | | 키 설정 칸 |
+| `Common/Buttons/Slant.png` | 90×80 | 주 버튼 모양(양 끝 30이 기욺, 기울기 0.375, 흰색+알파) |
+| `Common/Buttons/SlantRight.png`, `SlantLeft.png` | 각 60×80 | 한쪽 끝만 기운 모양(에디터 Back·Save) |
+| `Editor/Timeline/Thumb.png` | 16×52 | 에디터 타임라인 손잡이(흰 테 안 노란 막대, 화면 8×26) |
 | `InGame/Pause/Backdrop.png` | 1920×1080 | 일시정지 덮개(남색 58%, 화면 전체로 늘림) |
 | `InGame/Pause/` 행·값 선택기·준비 중 띠 | 799×78, 258×54, 746×9 | 일시정지 메뉴 |
 | `Result/Background/Sky.png` | 1920×1080 | 곡 BG가 없을 때의 하늘 |

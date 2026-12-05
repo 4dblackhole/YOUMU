@@ -263,7 +263,7 @@ namespace
         const auto &look = ui_kit::SliderOf(slider).Style();
         const auto bounds = slider.BoundsInCanvas();
         const float track = bounds.width - look.valueWidth - look.valueGap;
-        return {bounds.x + look.knobWidth / 2 + (track - look.knobWidth) * ratio, bounds.y + bounds.height / 2};
+        return {bounds.x + look.knobSize.width / 2 + (track - look.knobSize.width) * ratio, bounds.y + bounds.height / 2};
     }
     std::wstring SliderText(Visual2DNode &slider)
     {

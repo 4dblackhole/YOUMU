@@ -187,9 +187,9 @@ void EditorView::SyncInputControls()
     if (divisionSliderNode_->IsVisible() != showDivision)
     {
         if (!showDivision)
-            sliderInput_.Reset(*canvas.Get());
+            ReleaseControls();
         divisionSliderNode_->SetVisible(showDivision);
-        sliderInput_.InvalidateHitTest();
+        pointer_.InvalidateHitTest();
     }
     if (showDivision)
         PlaceNode(*divisionSliderNode_, *divisionRect_);

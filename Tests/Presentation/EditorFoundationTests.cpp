@@ -1,0 +1,444 @@
+#include "EditorFoundationTests.h"
+#include "Editing/ChartEditor.h"
+#include "EditorScene/Submodules/EditorForm.h"
+#include "EditorScene/Submodules/EditorStage.h"
+#include "EditorScene/Submodules/EditorSupport.h"
+#include "EditorScene/Submodules/EditorTextFields.h"
+#include "EditorScene/Submodules/EditorView.h"
+#include "EditorScene/Submodules/Modes/EditorModeFactory.h"
+#include "Presentation/UiKit.h"
+#include "TestAssets.h"
+#include <chrono>
+#include <functional>
+#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+using namespace PhantomCore;
+
+namespace
+{
+    void Check(const bool value, const char *message)
+    {
+        if (!value)
+            throw std::runtime_error(message);
+    }
+
+    // A window's text input host that does nothing; a field takes the focus only with one.
+    class QuietHost final : public ITextInputHost
+    {
+      public:
+        void Activate() noexcept override {}
+        void Deactivate() noexcept override {}
+        void CancelComposition() noexcept override {}
+        void SetCompositionArea(TextInputArea) noexcept override {}
+        std::optional<std::wstring> ReadClipboardText() override { return std::nullopt; }
+        bool WriteClipboardText(std::wstring_view) noexcept override { return true; }
+        std::optional<double> CaretBlinkSeconds() const noexcept override { return std::nullopt; }
+        DoubleClickSettings DoubleClick() const noexcept override { return {}; }
+    };
+
+    // The editor's state and screen the form's commands are lent (EditorActionContext).
+    struct EditorUnderTest
+    {
+        SkinSetSelection skin;
+        EditorWorkspace state;
+        EditorView view;
+
+        EditorUnderTest(const BuiltInAssets &assets, ScreenVisual2DManager &visuals, TextCatalog &texts, const UiTheme &theme)
+            : skin(assets), state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(Pattern())),
+              view(visuals, state, texts, skin, theme)
+        {
+        }
+        static PatternDocument Pattern()
+        {
+            PatternDocument pattern;
+            pattern.mode = "Taiko";
+            pattern.baseBpm = 120;
+            return pattern;
+        }
+    };
+
+    [[nodiscard]] TextFieldComponent &FieldOf(EditorForm &form, const EditorForm::Id id)
+    {
+        Visual2DNode *node = form.Node(id);
+        Check(node != nullptr, "A declared control has a node.");
+        return *node->GetComponent<TextFieldComponent>();
+    }
+
+    [[nodiscard]] Action ActionOf(EditorForm &form, const EditorForm::Id id, Action::Change change)
+    {
+        return Action{form.Node(id)->Id(), std::move(change), 0};
+    }
+
+    // Each change function raises its own part and leaves the others; the old full request raises all.
+    void TestRevisions(EditorWorkspace &state)
+    {
+        const auto snapshot = [&state] {
+            std::vector<std::uint64_t> values;
+            for (std::size_t part = 0; part < static_cast<std::size_t>(EditorChange::Count); ++part)
+                values.push_back(state.Revisions().Of(static_cast<EditorChange>(part)));
+            return values;
+        };
+        const auto raises = [&](const char *name, const std::vector<EditorChange> &expected, const auto &change) {
+            const auto before = snapshot();
+            change();
+            const auto after = snapshot();
+            for (std::size_t part = 0; part < before.size(); ++part)
+            {
+                const bool wanted = std::ranges::find(expected, static_cast<EditorChange>(part)) != expected.end();
+                if (wanted != (after[part] > before[part]))
+                    throw std::runtime_error(std::string("Revisions: ") + name + " raised the wrong parts.");
+            }
+        };
+        raises("Seek", {EditorChange::Time}, [&] { static_cast<void>(state.Seek(500)); });
+        raises("SelectTool", {EditorChange::Mode}, [&] { state.SelectTool(1); });
+        raises("SetDivision", {EditorChange::Score}, [&] { static_cast<void>(state.SetDivision(8)); });
+        raises("SetStatus", {EditorChange::Status}, [&] { state.SetStatus("Probe"); });
+        // Changing the tab, the panel or the view also ends the mode's interaction (its tool menu, a drag).
+        raises("SelectTab", {EditorChange::Layout, EditorChange::Mode}, [&] { state.SelectTab(EditorTab::Metadata); });
+        raises("SelectTab back", {EditorChange::Layout, EditorChange::Mode},
+               [&] { state.SelectTab(EditorTab::Compose); });
+        raises("SetPlaybackRate", {EditorChange::Transport, EditorChange::Time},
+               [&] { Check(!state.SetPlaybackRate(1.5), "A rate goes in without audio."); });
+        raises("SelectTimingPosition", {EditorChange::Forms, EditorChange::Layout, EditorChange::Mode},
+               [&] { state.SelectTimingPosition({2, {}}); });
+        raises("ScrollList", {EditorChange::Layout}, [&] { state.ScrollList(1); });
+        raises("ClosePanel", {EditorChange::Layout}, [&] { state.ClosePanel(); });
+        raises("SetPreview", {EditorChange::Layout, EditorChange::Mode}, [&] { state.SetPreview(); });
+        raises("SetRealtime", {EditorChange::Layout}, [&] { state.SetRealtime(true); });
+        raises("ToggleMetronome", {EditorChange::Transport}, [&] { state.ToggleMetronome(); });
+        raises("EditTimingForm", {EditorChange::Forms}, [&] { state.EditTimingForm([](auto &) {}); });
+        raises("AddNote", {EditorChange::Document, EditorChange::Selection},
+               [&] { Check(!state.AddNote({1, {}}, 1), "A note goes in."); });
+        // Undo also ends the mode's interaction and the selection of the edited lists.
+        raises("Undo", {EditorChange::Document, EditorChange::Selection, EditorChange::Mode}, [&] { state.Undo(); });
+        std::vector<EditorChange> every;
+        for (std::size_t part = 0; part < static_cast<std::size_t>(EditorChange::Count); ++part)
+            every.push_back(static_cast<EditorChange>(part));
+        raises("RequestRebuild", every, [&] { state.RequestRebuild(); });
+        EditorRevisions guarded;
+        guarded.Raise(EditorChange::Count);
+        Check(guarded.Of(EditorChange::Count) == 0 && guarded.Of(EditorChange::Document) == 0,
+              "Count names no part: raising it changes nothing and it reads 0.");
+        std::cout << "Editor revisions: each change raises its own part passed." << std::endl;
+    }
+
+    // A field's rules through the form: a refused commit keeps the text, a fixed one goes in, Escape brings the
+    // document's value back, the document's value waits while the field is typed in, leaving the field commits, and
+    // a disabled field takes no focus.
+    void TestFormField(const UiTheme &theme, const EditorActionContext &context)
+    {
+        QuietHost host;
+        Visual2DCanvas canvas;
+        auto &parent = canvas.Root().CreateChild("Form");
+        parent.SetBounds({0, 0, 800, 600});
+        EditorForm form{theme, parent};
+        std::vector<std::string> taken;
+        const auto id = form.Field({10, 40, 200, 30}, L"Name", false,
+                                   [&taken](const EditorActionContext &, const std::string &typed) -> std::optional<std::string> {
+                                       if (typed == "bad")
+                                           return "Refused.";
+                                       taken.push_back(typed);
+                                       return std::nullopt;
+                                   });
+        Check(form.Count() == 1 && parent.Children().size() == 2, "A field and its caption are two nodes.");
+        const Rect bounds = form.Node(id)->Bounds();
+        Check(bounds.x == 10 && bounds.y == 600 - 40 - 30 && bounds.width == 200,
+              "A form rect from the top-left lands in the parent's own coordinates.");
+        TextFieldComponent &field = FieldOf(form, id);
+        form.SetText(id, L"one");
+        Check(field.Text() == L"one", "A field shows the document's value.");
+
+        field.SetText(L"bad");
+        auto answer = form.Handle(ActionOf(form, id, Action::TextSubmitted{}), context);
+        Check(answer.handled && answer.refused == "Refused.", "A refused commit says why.");
+        Check(taken.empty() && field.Text() == L"bad", "A refused commit keeps the text for correction.");
+        field.SetText(L"good");
+        answer = form.Handle(ActionOf(form, id, Action::TextSubmitted{}), context);
+        Check(answer.handled && !answer.refused && taken == std::vector<std::string>{"good"},
+              "The corrected text commits.");
+        answer = form.Handle(ActionOf(form, id, Action::TextSubmitted{}), context);
+        Check(taken.size() == 1, "Enter again without a change commits nothing.");
+        form.SetText(id, L"good");
+
+        field.SetText(L"zzz");
+        answer = form.Handle(ActionOf(form, id, Action::TextCanceled{}), context);
+        Check(answer.handled && field.Text() == L"good" && taken.size() == 1,
+              "Escape brings the document's value back without a commit.");
+
+        Visual2DKeyboardRouter keyboard;
+        Check(keyboard.Focus(canvas, form.Node(id)->Id(), &host), "The field takes the focus.");
+        Check(form.Editing(), "A focused field is being typed in.");
+        form.SetText(id, L"other");
+        Check(field.Text() == L"good", "The document's value waits while the field has the focus.");
+        const std::vector<TextInputEvent> events{{TextInputEvent::Character{U'q'}}};
+        const KeyboardCanvas entry{&canvas, nullptr, {}};
+        static_cast<void>(keyboard.Process({&entry, 1}, {events, &host}));
+        const std::wstring typed{field.Text()};
+        Check(typed != L"good", "A character goes into the focused field.");
+        Check(!form.Update(context) && taken.size() == 1, "Typing commits nothing while the focus stays.");
+        keyboard.Blur();
+        Check(!form.Update(context) && taken.size() == 2 && taken.back() == editor_ui::Utf8(typed),
+              "The field commits what was typed when the focus leaves.");
+        Check(!form.Editing(), "No field is typed in after the focus left.");
+        form.SetText(id, L"third");
+        Check(field.Text() == L"third", "The document's value shows again once the field is left.");
+
+        form.SetEnabled(id, false);
+        Check(!keyboard.Focus(canvas, form.Node(id)->Id(), &host), "A disabled field takes no focus.");
+        form.SetVisible(id, false);
+        Check(!form.Node(id)->IsVisible() && !parent.Children()[1]->IsVisible(), "Hiding a field hides its caption.");
+        form.Place(id, {20, 100, 100, 24});
+        Check(form.Node(id)->Bounds().y == 600 - 100 - 24 && parent.Children()[1]->Bounds().y == 600 - 82 - 16,
+              "Place moves a field and its caption above it.");
+        Check(!form.Handle(Action{~NodeId{}, Action::Clicked{}, 0}, context).handled,
+              "An action of another node is not the form's.");
+        form.Reset();
+        Check(form.Count() == 0 && parent.Children().empty(), "Reset removes every node.");
+        std::cout << "Editor form field: refuse, fix, Escape, focus wait, commit on leave, disabled passed." << std::endl;
+    }
+
+    // A commit that declares the form again (Reset and the same field anew) runs to its end on its own copy: the old
+    // id names nothing after it, a refusal is still reported, and Update stops its walk.
+    void TestFormReentry(const UiTheme &theme, const EditorActionContext &context)
+    {
+        QuietHost host;
+        Visual2DCanvas canvas;
+        auto &parent = canvas.Root().CreateChild("Form");
+        parent.SetBounds({0, 0, 800, 600});
+        EditorForm form{theme, parent};
+        std::vector<std::string> taken;
+        int declarations = 0;
+        EditorForm::Id id{};
+        std::function<void()> declare;
+        const EditorFieldCommit commit = [&](const EditorActionContext &, const std::string &typed) -> std::optional<std::string> {
+            taken.push_back(typed);
+            declare();
+            return typed == "bad" ? std::optional<std::string>{"Refused."} : std::nullopt;
+        };
+        declare = [&] {
+            form.Reset();
+            id = form.Field({10, 40, 200, 30}, L"Name", false, commit);
+            ++declarations;
+        };
+        declare();
+        const EditorForm::Id first = id;
+        FieldOf(form, id).SetText(L"good");
+        auto answer = form.Handle(ActionOf(form, id, Action::TextSubmitted{}), context);
+        Check(answer.handled && !answer.refused && taken == std::vector<std::string>{"good"} && declarations == 2,
+              "An Enter commit that declares the form again runs to its end.");
+        Check(form.Count() == 1 && form.Node(first) == nullptr && form.Node(id) != nullptr,
+              "After the form is declared again the old id names nothing.");
+        form.SetText(first, L"stale");
+        Check(FieldOf(form, id).Text().empty(), "An old id does not reach the new field.");
+        FieldOf(form, id).SetText(L"bad");
+        answer = form.Handle(ActionOf(form, id, Action::TextSubmitted{}), context);
+        Check(answer.refused == "Refused." && taken.size() == 2, "A refusal from a commit that declared the form is reported.");
+
+        Visual2DKeyboardRouter keyboard;
+        Check(keyboard.Focus(canvas, form.Node(id)->Id(), &host), "The new field takes the focus.");
+        const std::vector<TextInputEvent> events{{TextInputEvent::Character{U'x'}}};
+        const KeyboardCanvas entry{&canvas, nullptr, {}};
+        static_cast<void>(keyboard.Process({&entry, 1}, {events, &host}));
+        static_cast<void>(form.Update(context));
+        keyboard.Blur();
+        static_cast<void>(form.Update(context));
+        Check(taken.size() == 3 && declarations == 4, "A commit on leaving that declares the form again ends the walk.");
+        form.Reset();
+        std::cout << "Editor form re-entry: Enter and leave commits that declare the form again passed." << std::endl;
+    }
+
+    // Leaving a field by hiding or removing it commits what was typed, as leaving it with the pointer does; the view's
+    // fields keep the same rule for a field a build no longer declares.
+    void TestLeaveRules(const UiTheme &theme, const EditorActionContext &context)
+    {
+        QuietHost host;
+        Visual2DCanvas canvas;
+        auto &parent = canvas.Root().CreateChild("Form");
+        parent.SetBounds({0, 0, 800, 600});
+        EditorForm form{theme, parent};
+        std::vector<std::string> taken;
+        const EditorFieldCommit keep = [&taken](const EditorActionContext &, const std::string &typed) -> std::optional<std::string> {
+            taken.push_back(typed);
+            return std::nullopt;
+        };
+        Visual2DKeyboardRouter keyboard;
+        const KeyboardCanvas entry{&canvas, nullptr, {}};
+        const auto type = [&](const char32_t character) {
+            const std::vector<TextInputEvent> events{{TextInputEvent::Character{character}}};
+            static_cast<void>(keyboard.Process({&entry, 1}, {events, &host}));
+        };
+        const auto route = [&] { static_cast<void>(keyboard.Process({&entry, 1}, {{}, &host})); };
+
+        auto id = form.Field({10, 40, 200, 30}, L"", false, keep);
+        Check(keyboard.Focus(canvas, form.Node(id)->Id(), &host), "The field takes the focus.");
+        type(U'h');
+        static_cast<void>(form.Update(context));
+        form.SetVisible(id, false);
+        route();
+        static_cast<void>(form.Update(context));
+        Check(taken == std::vector<std::string>{"h"}, "A field hidden while typed in commits what was typed.");
+
+        form.Reset();
+        id = form.Field({10, 40, 200, 30}, L"", false, keep);
+        Check(keyboard.Focus(canvas, form.Node(id)->Id(), &host), "The new field takes the focus.");
+        type(U'r');
+        form.Reset();
+        route();
+        Check(taken.size() == 1, "Removing a field commits nothing yet.");
+        static_cast<void>(form.Update(context));
+        Check(taken.size() == 2 && taken.back() == "r", "A field removed while typed in commits at the next Update.");
+
+        // A label keeps the faces it was declared with when its text changes.
+        const TextFont number = theme.Fonts().NumberMedium();
+        const auto label = form.Label({0, 0, 100, 20}, L"120", {{number, {}}, 14, 400, {1, 1, 1, 1}});
+        form.SetText(label, L"\uD55C");
+        Check(form.Node(label)->GetComponent<TextVisualComponent>()->Font() == number,
+              "A label keeps its declared face for new text.");
+        form.Reset();
+
+        // The view's fields: a field a build no longer declares commits what was typed in it.
+        auto &fieldsNode = canvas.Root().CreateChild("Fields");
+        EditorTextFields fields{theme};
+        fields.Initialize(fieldsNode, &host);
+        std::vector<std::string> declaredTaken;
+        const auto declareName = [&] {
+            fields.Begin();
+            fields.Declare("Name", {0, 0, 200, 30}, L"", [&declaredTaken](const EditorActionContext &, const std::string &typed)
+                           -> std::optional<std::string> { declaredTaken.push_back(typed); return std::nullopt; }, false);
+            fields.End();
+        };
+        declareName();
+        Check(keyboard.Focus(canvas, fieldsNode.Children()[0]->Id(), &host), "The view's field takes the focus.");
+        type(U'v');
+        static_cast<void>(fields.Update(context));
+        fields.Begin();
+        fields.End();
+        route();
+        static_cast<void>(fields.Update(context));
+        Check(declaredTaken == std::vector<std::string>{"v"}, "A view field hidden by a build commits what was typed.");
+        fields.Shutdown();
+        std::cout << "Editor leave rules: hide, remove, label faces and undeclared view fields passed." << std::endl;
+    }
+
+    // Declares one of each control and returns their ids.
+    struct Declared
+    {
+        EditorForm::Id label, field, button, toggle, choice;
+    };
+    Declared DeclareAll(EditorForm &form, const UiTheme &theme, int &clicks, bool &on, std::size_t &chosen)
+    {
+        const ControlTextStyle look{{}, 14, 400, {1, 1, 1, 1}};
+        return {form.Label({0, 0, 200, 20}, L"Title", look),
+                form.Field({0, 60, 200, 30}, L"BPM", true,
+                           [](const EditorActionContext &, const std::string &) -> std::optional<std::string> { return std::nullopt; }),
+                form.Button({0, 100, 120, 32}, L"Apply", theme.PrimaryButton(), [&clicks](const EditorActionContext &) { ++clicks; }),
+                form.Switch({0, 140, 300, 32}, L"Snap", [&on](const EditorActionContext &, const bool value) { on = value; }),
+                form.Choice({0, 180, 300, 28}, {L"A", L"B", L"C"}, theme.CompactTabs(),
+                            [&chosen](const EditorActionContext &, const std::size_t index) { chosen = index; })};
+    }
+
+    void TestFormControls(const UiTheme &theme, const EditorActionContext &context)
+    {
+        Visual2DCanvas canvas;
+        auto &parent = canvas.Root().CreateChild("Form");
+        parent.SetBounds({0, 0, 800, 600});
+        EditorForm form{theme, parent};
+        int clicks = 0;
+        bool on = false;
+        std::size_t chosen = 0;
+        const Declared ids = DeclareAll(form, theme, clicks, on, chosen);
+        Check(form.Count() == 5 && parent.Children().size() == 7, "Five controls with two captions are seven nodes.");
+        form.SetText(ids.label, L"Renamed");
+        Check(form.Node(ids.label)->GetComponent<TextVisualComponent>()->Text() == L"Renamed", "A label takes new text.");
+        Check(form.Handle(ActionOf(form, ids.button, Action::Clicked{}), context).handled && clicks == 1,
+              "A button's click runs its action.");
+        Check(form.Handle(ActionOf(form, ids.toggle, Action::ValueCommitted{1}), context).handled && on,
+              "A switch's change runs its toggle with the new state.");
+        static_cast<void>(form.Handle(ActionOf(form, ids.toggle, Action::ValueCommitted{0}), context));
+        Check(!on, "A switch turned off says off.");
+        Check(form.Handle(ActionOf(form, ids.choice, Action::SelectionChanged{2}), context).handled && chosen == 2,
+              "A choice runs with the chosen index.");
+        form.SetOn(ids.toggle, true);
+        form.SetChosen(ids.choice, 1);
+        Check(ui_kit::SwitchOf(*form.Node(ids.toggle)).IsOn() && ui_kit::TabsOf(*form.Node(ids.choice)).Chosen() == 1,
+              "SetOn and SetChosen show the document's state.");
+        Check(clicks == 1 && !on && chosen == 2, "Showing the state runs no command.");
+        form.SetChosen(ids.button, 0);
+        form.SetOn(ids.field, true);
+        Check(form.Handle(ActionOf(form, ids.field, Action::Clicked{}), context).handled && clicks == 1,
+              "A kind of action a control does not run is still the form's and runs nothing.");
+        form.Reset();
+        Check(parent.Children().empty(), "Reset removes every control and caption.");
+        std::cout << "Editor form controls: label, button, switch, choice passed." << std::endl;
+    }
+
+    // Declaring and removing a full form 500 times leaves the Canvas as it was.
+    void TestFormStress(const UiTheme &theme)
+    {
+        constexpr int Rounds = 500;
+        Visual2DCanvas canvas;
+        auto &parent = canvas.Root().CreateChild("Form");
+        parent.SetBounds({0, 0, 800, 600});
+        const std::size_t start = parent.Children().size();
+        EditorForm form{theme, parent};
+        int clicks = 0;
+        bool on = false;
+        std::size_t chosen = 0;
+        const auto began = std::chrono::steady_clock::now();
+        for (int round = 0; round < Rounds; ++round)
+        {
+            static_cast<void>(DeclareAll(form, theme, clicks, on, chosen));
+            form.Reset();
+            Check(parent.Children().size() == start && form.Count() == 0, "A reset form leaves no node behind.");
+        }
+        const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+        std::cout << "Editor form stress: " << Rounds << " declare/reset rounds of 5 controls in " << elapsed
+                  << " ms, node count back to " << start << "." << std::endl;
+    }
+
+    // The topmost press area wins; outside every area there is none; Begin drops them.
+    void TestStage(const EditorActionContext &context)
+    {
+        EditorStage stage;
+        int hit = 0;
+        stage.Begin();
+        stage.Region({0, 0, 100, 100}, [&hit](const EditorActionContext &) { hit = 1; });
+        stage.Region({50, 50, 100, 100}, [&hit](const EditorActionContext &) { hit = 2; });
+        stage.Finish();
+        Check(stage.RegionCount() == 2, "Both areas are kept.");
+        const auto top = stage.ActionAt({75, 75});
+        Check(top.has_value(), "A point in two areas has an action.");
+        (*top)(context);
+        Check(hit == 2, "The area added last is the topmost.");
+        (*stage.ActionAt({10, 10}))(context);
+        Check(hit == 1, "A point in only the first area runs it.");
+        Check(!stage.ActionAt({300, 300}), "Outside every area there is no action.");
+        stage.Begin();
+        Check(stage.RegionCount() == 0 && !stage.ActionAt({10, 10}), "A new build drops the areas.");
+        std::cout << "Editor stage: topmost area, outside and new build passed." << std::endl;
+    }
+} // namespace
+
+void TestEditorFoundation(ScreenVisual2DManager &visuals, const EngineServices &services, TextCatalog &texts)
+{
+    const BuiltInAssets assets = InstallTestAssets();
+    const UiFonts fonts{assets};
+    const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+    const UiTheme &theme = *themeOwner;
+    const auto editor = std::make_unique<EditorUnderTest>(assets, visuals, texts, theme);
+    editor->state.Initialize();
+    editor->view.Initialize(services);
+    const EditorActionContext context{editor->view, editor->state, texts};
+    TestRevisions(editor->state);
+    TestFormField(theme, context);
+    TestFormControls(theme, context);
+    TestFormReentry(theme, context);
+    TestLeaveRules(theme, context);
+    TestFormStress(theme);
+    TestStage(context);
+    editor->view.Shutdown();
+}

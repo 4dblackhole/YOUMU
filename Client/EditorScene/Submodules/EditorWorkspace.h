@@ -4,6 +4,7 @@
 #include "EditorForms.h"
 #include "EditorMetronome.h"
 #include "EditorPlayback.h"
+#include "EditorRevisions.h"
 #include "Modes/IEditorMode.h"
 #include <algorithm>
 #include <optional>
@@ -53,13 +54,13 @@ class EditorWorkspace final : public IEditorContext
     void SelectAudioRange(RhythmTime anchor, RhythmTime end)
     {
         audioSelection_ = AudioSelection{std::min(anchor, end), std::max(anchor, end)};
-        RequestRebuild();
+        Changed(EditorChange::Selection);
     }
     const std::optional<AudioSelection> &SelectedAudioRange() const noexcept { return audioSelection_; }
     void ToggleMetronome()
     {
         metronome_.SetEnabled(!metronome_.Enabled());
-        RequestRebuild();
+        Changed(EditorChange::Transport);
     }
     // The mode's marker error, which leaves the metronome as it was; nothing once the preview is ready.
     [[nodiscard]] std::optional<std::string> PrepareAudioPreview();
@@ -129,10 +130,14 @@ class EditorWorkspace final : public IEditorContext
     [[nodiscard]] std::optional<EditError> ToggleSystemBreak();
     // Compose views: Realtime, Score or Preview (read-only).
     void SetPreview();
+    // Every part changed (the mode's requests and what is not yet narrowed): the whole screen redraws.
     void RequestRebuild() noexcept override
     {
+        revisions_.RaiseAll();
         rebuild_ = true;
     }
+    // The numbers of each part of the state (EditorChange); the screen compares them with what it shows.
+    [[nodiscard]] const EditorRevisions &Revisions() const noexcept { return revisions_; }
     bool NeedsRebuild() const noexcept
     {
         return rebuild_;
@@ -157,7 +162,7 @@ class EditorWorkspace final : public IEditorContext
     {
         savedPath_.clear();
         status_ = std::move(value);
-        RequestRebuild();
+        Changed(EditorChange::Status);
     }
     // A curve with no value where a view drew it was drawn at its last good value (IEditorDocument::EffectValueAt).
     // The view calls this after drawing: each distinct failure goes to the status line once, not on every build
@@ -227,28 +232,44 @@ class EditorWorkspace final : public IEditorContext
     void ZoomAudioOut() noexcept
     {
         audioWindow_ = std::min(120.0, audioWindow_ * 2);
-        RequestRebuild();
+        Changed(EditorChange::Transport);
     }
     void ZoomAudioIn() noexcept
     {
         audioWindow_ = std::max(.25, audioWindow_ / 2);
-        RequestRebuild();
+        Changed(EditorChange::Transport);
     }
     // The first shown row of the open panel's list; the wheel moves it, a new panel or tab starts at the top.
     [[nodiscard]] std::size_t ListOffset() const noexcept { return listOffset_; }
     void ScrollList(int direction) noexcept
     {
         listOffset_ = static_cast<std::size_t>(std::max<std::int64_t>(0, static_cast<std::int64_t>(listOffset_) + direction));
+        revisions_.Raise(EditorChange::Layout);
     }
     // The Timing and effect panels' drafts. They are the workspace's so that a field's commit, which runs after
     // the build that declared it, can write them (EditorAction.h); Add and Apply read them.
     [[nodiscard]] const EditorTimingForm &TimingForm() const noexcept { return timingForm_; }
     [[nodiscard]] const EditorEffectForm &EffectForm() const noexcept { return effectForm_; }
-    // edit(form) changes a draft; the caller asks for a rebuild when the panel shows it.
-    template <class Edit> void EditTimingForm(const Edit &edit) { edit(timingForm_); }
-    template <class Edit> void EditEffectForm(const Edit &edit) { edit(effectForm_); }
+    // edit(form) changes a draft and raises Forms; the caller asks for a rebuild when the panel shows it.
+    template <class Edit> void EditTimingForm(const Edit &edit)
+    {
+        edit(timingForm_);
+        revisions_.Raise(EditorChange::Forms);
+    }
+    template <class Edit> void EditEffectForm(const Edit &edit)
+    {
+        edit(effectForm_);
+        revisions_.Raise(EditorChange::Forms);
+    }
 
   private:
+    // One part changed: its number moves, and the screen (which still redraws as one) rebuilds.
+    void Changed(const EditorChange change) noexcept
+    {
+        revisions_.Raise(change);
+        rebuild_ = true;
+    }
+    EditorRevisions revisions_;
     EditorTimingForm timingForm_;
     EditorEffectForm effectForm_;
     double audioWindow_{8.0};

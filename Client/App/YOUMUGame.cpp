@@ -306,6 +306,9 @@ void YOUMUGame::OnClientInitialized(const EngineServices &services)
     performanceBand_.SetVisible(showPerformanceOverlay_);
     // Alt+wheel volume on every screen; it runs after the screens, which ignore the wheel while Alt is held.
     volumeOverlay_.Initialize(ScreenVisuals(), services.windowControl);
+    // The control styles take their skin parts now that images can be registered.
+    theme_.Refresh(skins_, ScreenVisuals());
+    themeSkinRevision_ = skins_.Revision();
 }
 
 void YOUMUGame::OnClientUpdated(const UpdateContext &context)
@@ -314,6 +317,13 @@ void YOUMUGame::OnClientUpdated(const UpdateContext &context)
     if (renderRateControl_)
         renderRateControl_->SetMode(optionSettings_.Values().renderRate);
     SaveDraggedWindowPosition();
+    // A new skin (the options drawer chose it this frame) gives the control styles its parts; the screens that live
+    // through it see the theme's revision from the next frame.
+    if (skins_.Revision() != themeSkinRevision_)
+    {
+        theme_.Refresh(skins_, ScreenVisuals());
+        themeSkinRevision_ = skins_.Revision();
+    }
     if (context.input.WasKeyPressed(VK_F7))
     {
         showPerformanceOverlay_ = !showPerformanceOverlay_;
