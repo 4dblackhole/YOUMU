@@ -1,5 +1,6 @@
 #include <Windows.h>
 #include "MusicSelectTestInput.h"
+#include "Presentation/UiKit.h"
 #include "Presentation/UiModal.h"
 #include "App/AssetPaths.h"
 #include "App/GameDataPaths.h"
@@ -133,6 +134,12 @@ namespace
         pointer.leftButtonDown = pointer.leftButtonPressed = false;
         pointer.leftButtonReleased = true;
         router.Process(canvas, pointer);
+    }
+    // Tab index of the tab group named group (a filter's choice row), or null when the group is missing.
+    Visual2DNode *FindTab(Visual2DCanvas &canvas, std::string_view group, const std::size_t index)
+    {
+        auto *node = Find(canvas.Root(), group);
+        return node ? ui_kit::TabsOf(*node).TabNode(index) : nullptr;
     }
     void Click(Visual2DCanvas &canvas, const Visual2DNode &node)
     {
@@ -1489,10 +1496,10 @@ namespace
             if (!button) throw std::runtime_error("Song filter button missing.");
             Click(*canvas, *button);
             static_cast<void>(view.Update(input, 0));
-            const auto knob = [&](std::size_t row) {
-                return Find(*Find(canvas->Root(), "SongFilter.Switch." + std::to_string(row)), "Knob")->Bounds().x;
+            const auto on = [&](std::size_t row) {
+                return ui_kit::SwitchOf(*Find(canvas->Root(), "SongFilter.Switch." + std::to_string(row))).IsOn();
             };
-            Check(knob(0) > 10 && knob(4) < 10 && !Find(canvas->Root(), "SongFilter.Switch.4")->IsEnabled(),
+            Check(on(0) && !on(4) && !Find(canvas->Root(), "SongFilter.Switch.4")->IsEnabled(),
                   "A row with a value shows its switch on; an empty row's switch is off and inert.");
             const auto fieldFont = [&](std::size_t field) {
                 auto *node = Find(canvas->Root(), "SongFilter.Field." + std::to_string(field));
@@ -1510,7 +1517,7 @@ namespace
                   "Switching a row off keeps its value but stops it filtering.");
             Click(*canvas, *button);
             static_cast<void>(view.Update(input, 0));
-            Check(knob(0) < 10 && Find(canvas->Root(), "SongFilter.Switch.0")->IsEnabled(),
+            Check(!on(0) && Find(canvas->Root(), "SongFilter.Switch.0")->IsEnabled(),
                   "Reopening keeps the row switched off and switchable.");
             Click(*canvas, *Find(canvas->Root(), "SongFilter.Switch.0"));
             static_cast<void>(view.Update(input, 0));
@@ -2372,6 +2379,7 @@ namespace
         const auto idleColours=queryColours();
         Check(idleColours.first.blue>.9F&&idleColours.second.blue<.7F,"Without a filter the query button is light with a cobalt icon.");
         Click(*canvas,*Find(canvas->Root(),"RecordQuery"));static_cast<void>(view.Update(input,0));
+        canvas->Update(0.0); // A frame passes before the next click: the tab groups lay out at their placed size.
         auto *filter = Find(canvas->Root(),"RecordFilter.Overlay");
         if (!filter) throw std::runtime_error("Record filter overlay missing.");
         for (std::size_t field = 0; field < 2; ++field)
@@ -2381,14 +2389,16 @@ namespace
                   "Record filter fields show their numbers in the number face.");
         }
         Check(filter && filter->IsVisible() && rows()==6,"Record filtering opens separately and leaves records in their assigned area.");
-        Click(*canvas,*Find(canvas->Root(),"RecordFilter.Choice.1.1"));static_cast<void>(view.Update(input,0));
-        Check(filter->IsVisible() && rows()==6,"Choosing Random On remains a draft until Apply.");
+        Click(*canvas,*FindTab(*canvas,"RecordFilter.Choice.1.Tabs",1));static_cast<void>(view.Update(input,0));
+        Check(filter->IsVisible() && rows()==6 &&
+                  ui_kit::TabsOf(*Find(canvas->Root(),"RecordFilter.Choice.1.Tabs")).Chosen()==std::size_t{1},
+              "Choosing Random On remains a draft until Apply.");
         {
             // Max strokes starts at Any; choosing 2 keeps these default-count records.
-            const auto underline=[&](const char *name){return Find(*Find(canvas->Root(),name),"Underline")->IsVisible();};
-            Check(underline("RecordFilter.MaxStrokes.0") && !underline("RecordFilter.MaxStrokes.2"),"Max strokes starts at Any.");
-            Click(*canvas,*Find(canvas->Root(),"RecordFilter.MaxStrokes.2"));static_cast<void>(view.Update(input,0));
-            Check(underline("RecordFilter.MaxStrokes.2") && !underline("RecordFilter.MaxStrokes.0"),"Clicking a stroke count selects it.");
+            const auto strokes=[&]{return ui_kit::TabsOf(*Find(canvas->Root(),"RecordFilter.MaxStrokes.Tabs")).Chosen();};
+            Check(strokes()==std::size_t{0},"Max strokes starts at Any.");
+            Click(*canvas,*FindTab(*canvas,"RecordFilter.MaxStrokes.Tabs",2));static_cast<void>(view.Update(input,0));
+            Check(strokes()==std::size_t{2},"Clicking a stroke count selects it.");
         }
         Click(*canvas,*Find(canvas->Root(),"RecordFilter.Apply"));static_cast<void>(view.Update(input,0));
         Check(!filter->IsVisible(),"Apply closes only the record filter.");wait(4);
@@ -2677,7 +2687,8 @@ namespace
         // A filter stays on: the deleted record goes and the rest of the filtered page stays.
         Click(*canvas, Need(Find(canvas->Root(), "RecordQuery"), "The query button exists."));
         static_cast<void>(view.Update(input, 0));
-        Click(*canvas, Need(Find(canvas->Root(), "RecordFilter.Choice.1.1"), "Random On exists."));
+        canvas->Update(0.0); // A frame passes before the next click: the tab groups lay out at their placed size.
+        Click(*canvas, Need(FindTab(*canvas, "RecordFilter.Choice.1.Tabs", 1), "Random On exists."));
         static_cast<void>(view.Update(input, 0));
         Click(*canvas, Need(Find(canvas->Root(), "RecordFilter.Apply"), "Apply exists."));
         static_cast<void>(view.Update(input, 0));

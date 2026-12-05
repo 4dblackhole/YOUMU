@@ -135,6 +135,86 @@ namespace
         list.scrollbarThickness = scrollbar.thickness;
         return style;
     }
+    // Panel and dialog buttons: 14px heavy captions; the primary is a cobalt parallelogram cut 14 at each end.
+    constexpr float ButtonTextSize = 14, PrimarySlant = 14, GhostPadding = 17;
+    constexpr std::uint16_t ButtonWeight = 800;
+    constexpr Color PrimaryHover = ui_colors::Rgb(0x2A5DB4), SecondaryFill = ui_colors::Rgb(0xFFFFFF, .72F);
+    constexpr Color PressedFill = ui_colors::Rgb(0xE6EEFC), GhostHover = ui_colors::Rgb(0x1F4C99, .08F);
+    constexpr Color GhostPressed = ui_colors::Rgb(0x1F4C99, .16F), ClearFill{1, 1, 1, 0};
+    constexpr Color DisabledCaption{0.294F, 0.380F, 0.518F, 0.6F};
+    constexpr Color SwitchOff = ui_colors::Rgb(0x7F97B0), DimKnob = ui_colors::Rgb(0xFFFFFF, .7F);
+    constexpr float FormTabSize = 13, CompactTabSize = 12;
+    constexpr std::uint16_t TabWeight = 800;
+    constexpr Color SliderRail = ui_colors::Rgb(0xB5CFF5);
+    constexpr float SliderValueSize = 15;
+    constexpr std::uint16_t SliderValueWeight = 700;
+
+    [[nodiscard]] StateColors States(const Color normal, const Color hovered, const Color pressed, const Color disabled)
+    {
+        StateColors colors = StateColors::Solid(normal);
+        colors.hovered = hovered;
+        colors.pressed = pressed;
+        colors.disabled = disabled;
+        return colors;
+    }
+
+    [[nodiscard]] ButtonStyle MakeButton(const UiFonts &fonts, const StateColors &frame, const Color text)
+    {
+        ButtonStyle style;
+        style.frame = frame;
+        style.text = Text(fonts, ButtonTextSize, ButtonWeight, text);
+        style.disabledText = DisabledCaption;
+        return style;
+    }
+
+    [[nodiscard]] ButtonStyle MakePrimary(const UiFonts &fonts)
+    {
+        ButtonStyle style = MakeButton(fonts, States(theme::Brand, PrimaryHover, theme::BrandDeep, theme::Caption),
+                                       ui_colors::White);
+        style.slant = PrimarySlant;
+        style.cornerRadius = 0;
+        return style;
+    }
+
+    [[nodiscard]] ButtonStyle MakeGhost(const UiFonts &fonts)
+    {
+        ButtonStyle style = MakeButton(fonts, States(ClearFill, GhostHover, GhostPressed, ClearFill), theme::BrandText);
+        style.padding = GhostPadding;
+        style.iconTint = theme::BrandText;
+        style.alignment = TextAlignment::Leading;
+        return style;
+    }
+
+    [[nodiscard]] SwitchStyle MakeSwitch()
+    {
+        SwitchStyle style;
+        style.on = theme::Brand;
+        style.off = SwitchOff;
+        style.knob = ui_colors::White;
+        style.disabledKnob = DimKnob;
+        return style;
+    }
+
+    [[nodiscard]] TabStyle MakeTabs(const UiFonts &fonts, const float size)
+    {
+        TabStyle style;
+        style.text = Text(fonts, size, TabWeight, theme::Caption);
+        style.chosenText = theme::BrandText;
+        style.underline = theme::Brand;
+        return style;
+    }
+
+    [[nodiscard]] SliderStyle MakePercentSlider(const UiFonts &fonts)
+    {
+        SliderStyle style;
+        style.rail = SliderRail;
+        style.fill = theme::Brand;
+        style.knob = theme::BrandDeep;
+        const auto face = fonts.Number(SliderValueWeight, false);
+        style.valueText = {{face.font, {}}, SliderValueSize, face.weight, theme::Ink};
+        style.valueSuffix = L"%";
+        return style;
+    }
 } // namespace
 
 UiTheme::UiTheme(const UiFonts &fonts)
@@ -144,7 +224,11 @@ UiTheme::UiTheme(const UiFonts &fonts)
       verticalScrollbar_(MakeScrollbar(VerticalGrab)), horizontalScrollbar_(MakeScrollbar(HorizontalGrab)),
       formDropdown_(MakeDropdown(fonts, FormValue, verticalScrollbar_)),
       compactDropdown_(MakeDropdown(fonts, CompactValue, verticalScrollbar_)),
-      modeDropdown_(MakeDropdown(fonts, ModeValue, verticalScrollbar_))
+      modeDropdown_(MakeDropdown(fonts, ModeValue, verticalScrollbar_)), primaryButton_(MakePrimary(fonts)),
+      secondaryButton_(MakeButton(fonts, States(SecondaryFill, ui_colors::White, PressedFill, SecondaryFill),
+                                  theme::BrandText)),
+      ghostButton_(MakeGhost(fonts)), switch_(MakeSwitch()), formTabs_(MakeTabs(fonts, FormTabSize)),
+      compactTabs_(MakeTabs(fonts, CompactTabSize)), percentSlider_(MakePercentSlider(fonts))
 {
 }
 

@@ -29,10 +29,9 @@ class UiModal final
     static constexpr float FooterGap = 16, FooterPadding = 16, ButtonHeight = 40, BottomPadding = 24;
     static constexpr float BodyBottomSpace = FooterGap + 1 + FooterPadding + ButtonHeight + BottomPadding;
 
-    // canvas: the host's, which releases the modal before the Canvas. fonts: the game client's (or a test's), which
+    // canvas: the host's, which releases the modal before the Canvas. theme: the game client's (or a test's), which
     // outlives every view and so the modal it owns. skin is read only here (the icons).
-    UiModal(PhantomCore::Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiFonts &fonts, Setup setup);
-    ~UiModal();
+    UiModal(PhantomCore::Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiTheme &theme, Setup setup);
     UiModal(const UiModal &) = delete;
     UiModal &operator=(const UiModal &) = delete;
 
@@ -57,19 +56,19 @@ class UiModal final
   private:
     void LayoutFooter(float panelHeight);
     void LayoutPrimary(float right, float top);
+    const UiTheme &theme_;
     const UiFonts &fonts_;
     PhantomCore::Visual2DCanvas &canvas_;
     // Nodes of the Canvas, which owns them.
     PhantomCore::Visual2DNode *overlay_{}, *panel_{}, *band_{}, *sparkle_{}, *title_{}, *close_{}, *body_{};
     PhantomCore::Visual2DNode *status_{}, *statusBar_{}, *statusIcon_{}, *statusText_{}, *rule_{};
-    PhantomCore::Visual2DNode *reset_{}, *resetIcon_{}, *resetText_{}, *cancel_{}, *primary_{}, *primaryText_{};
-    std::array<PhantomCore::Visual2DNode *, 2> primaryCaps_{}, primaryCapFills_{};
+    PhantomCore::Visual2DNode *reset_{}, *cancel_{}, *primary_{};
     const float width_;
     float bodyHeight_{}, scale_{1};
     bool statusVisible_{};
 };
 
-// Widgets of the flat modals (flat.css): white fields with a 2px underline, 40x24 switches, underline tabs.
+// Widgets of the flat modals (flat.css): white fields with a 2px underline. Switches and tabs are UiKit's.
 namespace ui_modal
 {
     inline constexpr auto Ink = ui_colors::theme::Ink, Caption = ui_colors::theme::Caption;
@@ -119,15 +118,6 @@ namespace ui_modal
     void PlaceField(PhantomCore::Visual2DNode &field, PhantomCore::Rect topLeftBounds, float parentHeight);
     // Paints a field box for its state; the underline is cobalt while its text field has the keyboard focus.
     void StyleField(PhantomCore::Visual2DNode &field, bool enabled);
-
-    // A clickable 40x24 switch; the owner keeps its state and calls SetSwitch.
-    [[nodiscard]] PhantomCore::Visual2DNode &CreateSwitch(PhantomCore::Visual2DNode &parent, std::string name);
-    void SetSwitch(PhantomCore::Visual2DNode &node, bool on, bool enabled);
-
-    // One item of an underline tab group; the selected one is cobalt with a 3px underline.
-    [[nodiscard]] PhantomCore::Visual2DNode &CreateTab(const UiFonts &fonts, PhantomCore::Visual2DNode &parent,
-                                                       std::string name, std::wstring_view text, float size);
-    void SetTabSelected(PhantomCore::Visual2DNode &node, bool selected);
 
     [[nodiscard]] PhantomCore::Visual2DNode &CreateRule(PhantomCore::Visual2DNode &parent, std::string name);
     // A skin line icon tinted to a caption colour; transparent when the icon or the skin is missing.

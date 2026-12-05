@@ -4,6 +4,7 @@
 #include "App/GameDataPaths.h"
 #include "TestAssets.h"
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
+#include "Presentation/UiKit.h"
 #include "../SongSelectionEdits.h"
 #include "../CommandChecks.h"
 #include <Windows.h>
@@ -236,9 +237,8 @@ namespace
             auto *canvas = visuals_.FindCanvas(1);
             if (!canvas) throw std::runtime_error("Filter Canvas missing.");
             InputState input;
-            const auto click = [&](std::string_view name)
+            const auto clickNode = [&](Visual2DNode *node)
             {
-                auto *node = Find(canvas->Root(), name);
                 if (!node) throw std::runtime_error("Filter widget missing.");
                 const auto bounds = node->BoundsInCanvas();
                 Visual2DInputRouter router;
@@ -252,6 +252,7 @@ namespace
                 router.Process(*canvas, pointer);
                 Check(!view_->Update(input, 0), "Filter buttons never launch or leave the scene.");
             };
+            const auto click = [&](std::string_view name) { clickNode(Find(canvas->Root(), name)); };
             // The visible, enabled engine fields whose node name holds part, in name order.
             const auto fieldsOf = [&](std::string_view part)
             {
@@ -419,7 +420,8 @@ namespace
             click("RecordQuery");
             fields = fieldsOf("RecordFilter.Field.");
             Check(fields[0]->Text() == L"60", "Close discards the pending record filter edit.");
-            click("RecordFilter.Choice.0.1");
+            canvas->Update(0.0); // A frame passes before the click: the tab groups lay out at their placed size.
+            clickNode(ui_kit::TabsOf(*Find(canvas->Root(), "RecordFilter.Choice.0.Tabs")).TabNode(1));
             Check(fieldsOf("RecordFilter.Field.").size() == 9 && recordFilter->IsVisible(),
                   "Any/On/Off tabs choose in place beside the fields.");
             input = {};

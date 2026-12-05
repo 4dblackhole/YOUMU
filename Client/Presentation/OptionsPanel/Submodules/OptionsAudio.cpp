@@ -1,5 +1,6 @@
 #include "OptionsAudio.h"
 #include "OptionsPanelStyle.h"
+#include "Presentation/UiKit.h"
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -69,6 +70,12 @@ void OptionsAudio::CreateOffsetControls()
     offsetField_ = &CreateButton(content, TopLeft({ContentLeft, top + ControlOffset, FieldBoxWidth, ControlHeight}, contentHeight),
                                  L"", "Options.Offset.Field");
     StyleFieldButton(context_.Fonts(), *offsetField_, true);
+    offsetInput_ = &ui_kit::FormField(context_.Theme(), *offsetField_, {0, 0, FieldBoxWidth, ControlHeight}, true,
+                                      "Options.Offset.Input");
+    OffsetInput().SetScrub(NumberScrub{1.0 / OffsetPixelsPerMs, std::numeric_limits<std::int32_t>::min(),
+                                       std::numeric_limits<std::int32_t>::max(), OffsetDragThreshold});
+    // Enter saves the offset and ends the typing, as the position fields do.
+    OffsetInput().SetSubmitReleasesFocus(true);
     AddFieldLine(content, *offsetField_, "Options.Offset.Line");
     offsetUnit_ = &CreateCaption(context_.Fonts(), content, {ContentLeft + FieldBoxWidth + 8, top + ControlOffset, 40, ControlHeight}, 13, 400,
                                  ui_colors::theme::Caption, "Options.Offset.Unit");
@@ -142,11 +149,10 @@ void OptionsAudio::RefreshOffsetControls()
 {
     SetCaption(context_.Fonts(), *offsetLabel_, std::wstring(Options(context_.Texts()).globalOffset));
     SetCaption(context_.Fonts(), *offsetUnit_, L"ms");
-    auto &text = RequireComponent<TextVisualComponent>(*offsetField_);
-    if (offsetDrag_ && offsetDrag_->moving)
-        text.SetText(std::to_wstring(offsetDrag_->value));
-    else
-        text.SetText(editingOffset_ ? offsetDraft_ + L"_" : std::to_wstring(context_.Settings().Values().globalOffsetMs));
+    // Typing or a drag shows its own text until it is saved or given up.
+    auto &input = OffsetInput();
+    if (!input.HasKeyboardFocus() && !input.IsScrubbing())
+        input.SetText(std::to_wstring(context_.Settings().Values().globalOffsetMs));
 }
 
 std::wstring OptionsAudio::Notice() const
@@ -176,11 +182,11 @@ bool OptionsAudio::SavedDriverActive(const SavedAudioDriver &saved) const
 
 bool OptionsAudio::ProcessAction(const Action &action)
 {
-    if (action.Type() == ActionType::Clicked && action.source == offsetField_->Id())
-    {
-        StartOffsetEdit();
+    for (auto &volume : volumes_)
+        if (volume.ProcessAction(context_, action))
+            return true;
+    if (ProcessOffsetAction(action))
         return true;
-    }
     if (action.Type() != ActionType::SelectionChanged)
         return false;
     return SelectDevice(action);
@@ -281,92 +287,57 @@ void OptionsAudio::SelectDriver(const int index)
         RestoreAudio(audio.RequestedOutput(), previousDriver, context_.StatusDetail());
 }
 
-OptionsPointer OptionsAudio::ProcessPointer(const InputState &input, const std::optional<Point> canvasPointer,
-                                            const NodeId hoveredNode)
+OptionsPointer OptionsAudio::ProcessPointer(const InputState &, const std::optional<Point>, const NodeId)
 {
     for (auto &volume : volumes_)
-        if (volume.ProcessPointer(context_, input, canvasPointer, hoveredNode))
+        if (volume.IsDragging())
             return OptionsPointer::Sliding;
-    // A finished offset drag also drops the click the release produced, so no keyboard edit starts.
-    return ProcessOffsetDrag(input, canvasPointer, hoveredNode) ? OptionsPointer::Consumed : OptionsPointer::Free;
+    // The offset field's drag is the engine field's own (NumberScrub); it holds the frame while it lasts.
+    return OffsetInput().IsScrubbing() ? OptionsPointer::Sliding : OptionsPointer::Free;
 }
 
-bool OptionsAudio::ProcessOffsetDrag(const InputState &input, const std::optional<Point> canvasPointer,
-                                     const NodeId hoveredNode)
+TextFieldComponent &OptionsAudio::OffsetInput() const
 {
-    if (!offsetDrag_)
-    {
-        if (!context_.IsOpen() || !canvasPointer || !input.WasMouseButtonPressed(MouseButton::Left))
-            return false;
-        if (offsetField_ == nullptr || hoveredNode != offsetField_->Id())
-            return false;
-        const auto saved = context_.Settings().Values().globalOffsetMs;
-        offsetDrag_ = OffsetDrag{canvasPointer->x, saved, saved, false};
-        // The press itself still reaches the field, which only reacts to a click.
+    return RequireComponent<TextFieldComponent>(*offsetInput_);
+}
+
+bool OptionsAudio::OwnsKeyboard() const noexcept
+{
+    const auto *input = offsetInput_ != nullptr ? offsetInput_->GetComponent<TextFieldComponent>() : nullptr;
+    return input != nullptr && input->HasKeyboardFocus();
+}
+
+bool OptionsAudio::ProcessOffsetAction(const Action &action)
+{
+    if (offsetInput_ == nullptr || action.source != offsetInput_->Id())
         return false;
-    }
-    if (canvasPointer)
-    {
-        const float moved = canvasPointer->x - offsetDrag_->startX;
-        if (!offsetDrag_->moving && std::abs(moved) >= OffsetDragThreshold)
-        {
-            context_.CancelKeyboardEdit();
-            context_.CollapseCombos();
-            offsetDrag_->moving = true;
-        }
-        if (offsetDrag_->moving)
-        {
-            const auto value = static_cast<std::int64_t>(offsetDrag_->start) + std::llround(moved / OffsetPixelsPerMs);
-            offsetDrag_->value = static_cast<std::int32_t>(std::clamp<std::int64_t>(
-                value, std::numeric_limits<std::int32_t>::min(), std::numeric_limits<std::int32_t>::max()));
-            RefreshOffsetControls();
-        }
-    }
-    const bool moving = offsetDrag_->moving;
-    if (input.IsMouseButtonDown(MouseButton::Left) && !input.WasMouseButtonReleased(MouseButton::Left))
-        return moving;
-    // Released: one save per drag, as the volume sliders do.
-    const auto value = offsetDrag_->value;
-    offsetDrag_.reset();
-    if (moving && value != context_.Settings().Values().globalOffsetMs)
-    {
-        auto candidate = context_.Settings().Values();
-        candidate.globalOffsetMs = value;
-        static_cast<void>(context_.Save(candidate));
-    }
-    RefreshOffsetControls();
-    context_.RefreshStatus();
-    return moving;
-}
-
-void OptionsAudio::StartOffsetEdit()
-{
-    context_.CancelKeyboardEdit();
-    offsetDraft_ = std::to_wstring(context_.Settings().Values().globalOffsetMs);
-    editingOffset_ = replaceOffsetDraft_ = true;
-    RefreshOffsetControls();
-}
-
-void OptionsAudio::HandleKey(const std::uint16_t virtualKey)
-{
-    EditOffset(virtualKey);
-}
-
-void OptionsAudio::EditOffset(const std::uint16_t key)
-{
-    if (key == VK_RETURN)
+    const auto type = action.Type();
+    if (type == ActionType::ValueChanged)
+        context_.CollapseCombos();
+    else if (type == ActionType::TextCanceled)
+        RefreshOffsetControls();
+    else if (type == ActionType::TextSubmitted || type == ActionType::ValueCommitted)
         ApplyOffset();
-    else
-        EditNumberDraft(offsetDraft_, replaceOffsetDraft_, key);
-    RefreshOffsetControls();
+    else if (action.FocusGained() == false)
+        ApplyOffset();
+    else if (action.FocusGained() == true)
+        context_.CancelOtherKeyboardEdits(*this); // A position number being typed ends; the keys are this field's.
+    return true;
 }
 
+void OptionsAudio::HandleKey(std::uint16_t)
+{
+}
+
+// The field's text becomes the offset when it is an integer within int32; otherwise the saved one comes back with
+// an error. An unchanged offset saves nothing.
 void OptionsAudio::ApplyOffset()
 {
+    const std::wstring_view text = OffsetInput().Text();
     std::string draft;
-    draft.reserve(offsetDraft_.size());
-    for (const auto character : offsetDraft_)
-        draft.push_back(static_cast<char>(character)); // Numeric ASCII draft only.
+    draft.reserve(text.size());
+    for (const auto character : text)
+        draft.push_back(static_cast<char>(character)); // The field takes digits, '.' and '-' only.
     std::int32_t value{};
     const auto parsed = std::from_chars(draft.data(), draft.data() + draft.size(), value);
     if (parsed.ec != std::errc{} || parsed.ptr != draft.data() + draft.size())
@@ -374,22 +345,24 @@ void OptionsAudio::ApplyOffset()
         context_.SetStatus(OptionsStatus::InvalidInput);
         context_.StatusDetail() = "Offset must be an integer number of milliseconds within int32 range.";
     }
-    else
+    else if (value != context_.Settings().Values().globalOffsetMs)
     {
         auto candidate = context_.Settings().Values();
         candidate.globalOffsetMs = value;
-        if (context_.Save(candidate))
-            editingOffset_ = false;
+        static_cast<void>(context_.Save(candidate));
     }
+    if (!OffsetInput().HasKeyboardFocus())
+        RefreshOffsetControls();
     context_.RefreshStatus();
 }
 
+// Another keyboard edit starts: the offset field shows the saved value again and gives its focus up.
 void OptionsAudio::CancelKeyboardEdit()
 {
-    editingOffset_ = false;
-    replaceOffsetDraft_ = false;
-    if (offsetField_)
-        RefreshOffsetControls();
+    if (offsetInput_ == nullptr)
+        return;
+    OffsetInput().SetText(std::to_wstring(context_.Settings().Values().globalOffsetMs));
+    OffsetInput().ReleaseFocus();
 }
 
 void OptionsAudio::AppendCombos(std::vector<Visual2DNode *> &combos) const
@@ -397,22 +370,6 @@ void OptionsAudio::AppendCombos(std::vector<Visual2DNode *> &combos) const
     combos.insert(combos.end(), {middlewareCombo_, outputCombo_, driverCombo_, bufferCombo_, musicCombo_});
 }
 
-void OptionsAudio::StopDrags() noexcept
-{
-    for (auto &volume : volumes_)
-        volume.Stop();
-    offsetDrag_.reset();
-}
-
-void OptionsAudio::OnToggle()
-{
-    StopDrags();
-}
-
-void OptionsAudio::OnClosed()
-{
-    StopDrags();
-}
 
 void OptionsAudio::Shutdown() noexcept
 {
@@ -421,8 +378,5 @@ void OptionsAudio::Shutdown() noexcept
     middlewareLabel_ = outputLabel_ = driverLabel_ = bufferLabel_ = musicLabel_ = nullptr;
     middlewareCombo_ = outputCombo_ = driverCombo_ = bufferCombo_ = musicCombo_ = nullptr;
     driverIndices_.clear();
-    offsetLabel_ = offsetField_ = offsetUnit_ = nullptr;
-    offsetDraft_.clear();
-    editingOffset_ = replaceOffsetDraft_ = false;
-    offsetDrag_.reset();
+    offsetLabel_ = offsetField_ = offsetInput_ = offsetUnit_ = nullptr;
 }

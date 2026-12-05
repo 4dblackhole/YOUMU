@@ -124,6 +124,9 @@ void OptionsDisplay::RefreshControls()
 
 bool OptionsDisplay::ProcessAction(const Action &action)
 {
+    for (auto &slider : sliders_)
+        if (slider.ProcessAction(context_, action))
+            return true;
     if (action.Type() == ActionType::Clicked)
         return ProcessPositionAction(action);
     const auto selected = action.SelectedIndex();
@@ -241,7 +244,7 @@ OptionsPointer OptionsDisplay::ProcessPointer(const InputState &input, const std
                                               const NodeId hoveredNode)
 {
     for (auto &slider : sliders_)
-        if (slider.ProcessPointer(context_, input, canvasPointer, hoveredNode))
+        if (slider.IsDragging())
             return OptionsPointer::Sliding;
     return ProcessPositionDrag(input, canvasPointer, hoveredNode) ? OptionsPointer::Consumed : OptionsPointer::Free;
 }
@@ -266,8 +269,6 @@ void OptionsDisplay::AppendCombos(std::vector<Visual2DNode *> &combos) const
 
 void OptionsDisplay::OnToggle()
 {
-    for (auto &slider : sliders_)
-        slider.Stop();
     positionDrag_.reset();
 }
 
@@ -275,13 +276,6 @@ void OptionsDisplay::OnOpened()
 {
     RefreshSkinSets();
     RefreshControls();
-}
-
-void OptionsDisplay::OnClosed()
-{
-    // Only toggling stops a screen position drag; after Escape it still moves the window on its release.
-    for (auto &slider : sliders_)
-        slider.Stop();
 }
 
 void OptionsDisplay::Shutdown() noexcept
