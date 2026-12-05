@@ -133,6 +133,10 @@ namespace
         list.empty = Text(fonts, ListTextSize, ListWeight, EmptyRow);
         list.scrollbar = scrollbar.style;
         list.scrollbarThickness = scrollbar.thickness;
+        // The search over the box while the list is open: the value's face on a white box, from the value's place.
+        list.search = MakeTextField(fonts, FieldText{value.size, value.weight, style.valueLeft});
+        list.search.text.color = value.color;
+        list.search.frame = StateColors::Solid(ui_colors::White);
         return style;
     }
     // Panel and dialog buttons: 14px heavy captions; the primary is a cobalt parallelogram cut 14 at each end.

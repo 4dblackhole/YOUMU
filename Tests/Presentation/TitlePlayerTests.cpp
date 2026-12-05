@@ -8,6 +8,7 @@
 #include "../CommandChecks.h"
 #include <cmath>
 #include <filesystem>
+#include <memory>
 #include <iostream>
 #include <optional>
 #include <set>
@@ -178,7 +179,8 @@ namespace
 
     void EmptyLibraryDisablesThePlayer()
     {
-        TitleHarness title;
+        const auto owner = std::make_unique<TitleHarness>(); // On the heap: tests keep their stack small.
+        auto &title = *owner;
         const TitlePlayerDisplay empty;
         for (const auto key : {static_cast<std::uint16_t>(VK_SPACE), static_cast<std::uint16_t>(VK_LEFT),
                                static_cast<std::uint16_t>(VK_RIGHT)})
@@ -205,7 +207,8 @@ namespace
 
     void SongPlayerKeysAndButtons()
     {
-        TitleHarness title;
+        const auto owner = std::make_unique<TitleHarness>(); // On the heap: tests keep their stack small.
+        auto &title = *owner;
         TitlePlayerDisplay song;
         song.song = TitlePlayerSong{L"Angel Dream", L"Takahashi", L"chart-background.png"};
         song.playback.playing = true;
@@ -295,7 +298,8 @@ namespace
     // list, not the drawer.
     void OptionsListKeys()
     {
-        TitleHarness title;
+        const auto owner = std::make_unique<TitleHarness>(); // On the heap: tests keep their stack small.
+        auto &title = *owner;
         const TitlePlayerDisplay empty;
         static_cast<void>(title.Frame(empty, [](InputState &input, TestPointer &) {
             Access::Key(input, VK_LCONTROL, true);
@@ -325,7 +329,8 @@ namespace
     // The title keeps moving behind an open list: the drawer finishes its slide with the list open.
     void ScreenMovesBehindOpenList()
     {
-        TitleHarness title;
+        const auto owner = std::make_unique<TitleHarness>(); // On the heap: tests keep their stack small.
+        auto &title = *owner;
         const TitlePlayerDisplay empty;
         static_cast<void>(title.Frame(empty, [](InputState &input, TestPointer &) {
             Access::Key(input, VK_LCONTROL, true);
