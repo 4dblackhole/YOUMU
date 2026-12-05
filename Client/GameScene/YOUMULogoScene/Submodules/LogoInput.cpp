@@ -22,7 +22,7 @@ void LogoView::ProcessPointer(const InputState &input)
     pointer.leftButtonReleased = input.WasMouseButtonReleased(MouseButton::Left);
     pointer.timestampTicks = LatestPointerTimestamp(input);
     // Only an open drop-down list takes the wheel through the router; the options drawer reads it itself.
-    if (nodes_->canvas.Overlays().KeyboardScope().has_value())
+    if (nodes_->canvas.Overlays().KeyboardHeldBy(OverlayTier::Popup))
         pointer.wheelDelta = SceneWheelDelta(input);
     inputRouter_.Process(nodes_->canvas, pointer);
     const KeyboardCanvas keyboardCanvas{&nodes_->canvas, &inputRouter_, {}};

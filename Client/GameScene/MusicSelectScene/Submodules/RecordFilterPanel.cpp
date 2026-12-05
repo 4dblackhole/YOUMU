@@ -416,10 +416,9 @@ void RecordFilterPanel::ProcessInput(const InputState &input, const KeyboardResu
         return;
     SynchronizeText();
     RefreshRows();
-    if (ScreenKeyPressed(input, keys, VK_ESCAPE))
-        Close();
-    else if (ScreenKeyPressed(input, keys, VK_RETURN))
-        TryApply();
+    // Esc and Enter are the Cancel and Apply buttons' clicks.
+    if (const auto click = modal_->KeyClick(input, keys))
+        static_cast<void>(ProcessAction(*click));
 }
 
 std::optional<RecordFilter> RecordFilterPanel::TakeApplied()

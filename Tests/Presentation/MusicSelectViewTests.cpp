@@ -1251,39 +1251,134 @@ namespace
             view.Shutdown();
         }
     }
+    // The shared alert's overlay entry: visible while the alert is open (the engine layer hides it on close).
+    Visual2DNode *AlertEntry(Visual2DCanvas &canvas)
+    {
+        auto *scrim = Find(canvas.Root(), "Alert.Overlay");
+        return scrim != nullptr ? scrim->Parent() : nullptr;
+    }
+    // Whether the node and every ancestor are visible (a closed engine dialog hides its layer entry).
+    bool ShownNode(const Visual2DNode *node)
+    {
+        for (; node != nullptr; node = node->Parent())
+            if (!node->IsVisible()) return false;
+        return true;
+    }
+    // One Update with what the window records while a field has the focus: the text replaced, then a key.
+    void TypeIntoFocusedField(MusicSelectView &view, std::wstring_view value, std::optional<int> last,
+                              std::vector<TextInputEvent> before = {})
+    {
+        InputState input;
+        InputStateTestAccess::Begin(input);
+        for (auto &event : before)
+            InputStateTestAccess::Text(input, std::move(event));
+        if (before.empty())
+        {
+            InputStateTestAccess::Text(input, TextInputEvent{TextInputEvent::EditKey{'A', true, false, false}});
+            InputStateTestAccess::Text(input, TextInputEvent{TextInputEvent::EditKey{VK_DELETE, false, false, false}});
+            for (std::size_t i = 0; i < value.size(); ++i)
+            {
+                char32_t code = value[i];
+                const bool pair = code >= 0xD800 && code <= 0xDBFF && i + 1 < value.size();
+                if (pair)
+                    code = 0x10000 + ((code - 0xD800) << 10) + (static_cast<char32_t>(value[++i]) - 0xDC00);
+                InputStateTestAccess::Text(input, TextInputEvent{TextInputEvent::Character{code}});
+            }
+        }
+        if (last)
+            InputStateTestAccess::Text(input, TextInputEvent{TextInputEvent::EditKey{static_cast<std::uint16_t>(*last),
+                                                                                    false, false, false}});
+        Check(!view.Update(input, 0), "Favorite names never emit scene commands.");
+    }
+    // Create or rename asks in the engine name dialog: its field takes the focus, Enter takes the name, Escape cancels.
     void FavoriteNameDialog(MusicSelectView &view, Visual2DCanvas &canvas, const char *action, std::wstring value, bool cancel = false)
     {
-        struct Driver { std::wstring value; bool cancel{}; std::atomic_bool handled{}; } driver;
-        driver.value = std::move(value);
-        driver.cancel = cancel;
-        const auto thread = GetCurrentThreadId();
-        std::jthread input([&](std::stop_token stop)
-        {
-            while (!stop.stop_requested() && !driver.handled)
-            {
-                EnumThreadWindows(thread, [](HWND window, LPARAM parameter) -> BOOL
-                {
-                    wchar_t type[32]{};
-                    GetClassNameW(window, type, 32);
-                    if (std::wstring_view(type) != L"#32770" || !GetDlgItem(window, 100)) return TRUE;
-                    auto &data = *reinterpret_cast<Driver *>(parameter);
-                    ShowWindow(window, SW_HIDE);
-                    SetDlgItemTextW(window, 100, data.value.c_str());
-                    PostMessageW(window, WM_COMMAND, data.cancel ? IDCANCEL : IDOK, 0);
-                    data.handled = true;
-                    return FALSE;
-                }, reinterpret_cast<LPARAM>(&driver));
-                std::this_thread::sleep_for(std::chrono::milliseconds{1});
-            }
-        });
         auto *button = Find(canvas.Root(), action);
         if (!button) throw std::runtime_error("Favorite name action missing.");
         Click(canvas, *button);
         InputState none;
         Check(!view.Update(none, 0), "Favorite names never emit scene commands.");
-        input.request_stop();
-        input.join();
-        Check(driver.handled, "Favorite create/rename uses the native Unicode name dialog.");
+        const auto *dialog = Find(canvas.Root(), "Favorites.Name.Overlay");
+        Check(ShownNode(dialog), "Create and rename ask in the engine name dialog.");
+        TypeIntoFocusedField(view, value, cancel ? VK_ESCAPE : VK_RETURN);
+        Check(!ShownNode(dialog) && ShownNode(Find(canvas.Root(), "Favorites.Overlay")),
+              "Enter or Escape closes only the name dialog.");
+    }
+    // A name the folders refuse keeps the dialog open with the reason; an IME composition's Enter is the IME's.
+    void FavoriteNameRefusals(MusicSelectView &view, Visual2DCanvas &canvas, const std::wstring &taken)
+    {
+        Click(canvas, *Find(canvas.Root(), "Favorites.Create"));
+        InputState none;
+        static_cast<void>(view.Update(none, 0));
+        const auto *dialog = Find(canvas.Root(), "Favorites.Name.Overlay");
+        const auto status = [&] {
+            const auto *node = Find(canvas.Root(), "Favorites.Name.StatusText");
+            return node ? std::wstring(node->GetComponent<TextVisualComponent>()->Text()) : std::wstring{};
+        };
+        TypeIntoFocusedField(view, L"", VK_RETURN);
+        Check(ShownNode(dialog) && !status().empty(), "An empty name is refused with its reason; the dialog stays.");
+        TypeIntoFocusedField(view, taken, VK_RETURN);
+        Check(ShownNode(dialog) && !status().empty(), "A name another folder has is refused; the dialog stays.");
+        TypeIntoFocusedField(view, L"", std::nullopt);
+        TypeIntoFocusedField(view, L"", std::nullopt, {TextInputEvent{TextInputEvent::CompositionUpdate{L"가", 1, 0, 0}}});
+        // The IME takes the Enter that ends a composition and sends its result; the dialog does not answer it.
+        TypeIntoFocusedField(view, L"", std::nullopt, {TextInputEvent{TextInputEvent::CompositionCommit{L"가"}}});
+        Check(ShownNode(dialog), "An Enter in a composition belongs to the IME, not the dialog.");
+        TypeIntoFocusedField(view, L"", std::nullopt,
+                             {TextInputEvent{TextInputEvent::EditKey{VK_RETURN, false, false, false}}});
+        Check(!ShownNode(dialog), "The committed composition is taken as the name on the next Enter.");
+    }
+    // A real click through the view: the press moves the keyboard focus (off a field onto a button) like a mouse.
+    void ViewClick(MusicSelectView &view, const Visual2DNode &node)
+    {
+        const auto bounds = node.BoundsInCanvas();
+        const Point at{bounds.x + bounds.width * .5F, bounds.y + bounds.height * .5F};
+        InputState press;
+        InputStateTestAccess::Mouse(press, at, 0);
+        InputStateTestAccess::Button(press, true);
+        static_cast<void>(view.Update(press, 0));
+        InputStateTestAccess::Begin(press);
+        InputStateTestAccess::Mouse(press, at, 0);
+        InputStateTestAccess::Button(press, false);
+        static_cast<void>(view.Update(press, 0));
+    }
+    // One Update with a key pressed and nothing typed (no field has the focus).
+    void PressKey(MusicSelectView &view, const std::uint16_t key)
+    {
+        InputState input;
+        InputStateTestAccess::Key(input, key, true);
+        static_cast<void>(view.Update(input, 0));
+        InputStateTestAccess::Begin(input);
+        InputStateTestAccess::Key(input, key, false);
+        static_cast<void>(view.Update(input, 0));
+    }
+    // Enter and Escape answer the name dialog wherever the focus is: after OK refused an empty name (the click took
+    // the focus off the field), Escape cancels, and on a second try Enter retries the same refused name.
+    void FavoriteNameKeys(MusicSelectView &view, Visual2DCanvas &canvas)
+    {
+        const auto *dialog = Find(canvas.Root(), "Favorites.Name.Overlay");
+        const auto status = [&] {
+            const auto *node = Find(canvas.Root(), "Favorites.Name.StatusText");
+            return node ? std::wstring(node->GetComponent<TextVisualComponent>()->Text()) : std::wstring{};
+        };
+        for (const bool cancel : {true, false})
+        {
+            Click(canvas, *Find(canvas.Root(), "Favorites.Create"));
+            InputState none;
+            static_cast<void>(view.Update(none, 0));
+            TypeIntoFocusedField(view, L"", std::nullopt);
+            ViewClick(view, *Find(canvas.Root(), "Favorites.Name.Apply"));
+            Check(ShownNode(dialog) && !status().empty(), "OK refuses an empty name and the dialog stays.");
+            const auto refused = status();
+            PressKey(view, cancel ? VK_ESCAPE : VK_RETURN);
+            if (cancel)
+                Check(!ShownNode(dialog) && ShownNode(Find(canvas.Root(), "Favorites.Overlay")),
+                      "Escape cancels the name dialog without a focused field.");
+            else
+                Check(ShownNode(dialog) && status() == refused, "Enter retries OK without a focused field.");
+        }
+        PressKey(view, VK_ESCAPE);
+        Check(!ShownNode(dialog), "and Escape still closes it.");
     }
     void TestFavoriteFolders()
     {
@@ -1435,6 +1530,21 @@ namespace
             FavoriteNameDialog(view, *canvas, "Favorites.Rename", L"Renamed 練習");
             FavoriteNameDialog(view, *canvas, "Favorites.Rename", L"Cancelled name", true);
             Check(state.Favorites().Values().folders.size() == 12, "Create and rename are also transactional drafts.");
+            FavoriteNameRefusals(view, *canvas, L"Renamed 練習");
+            click("Favorites.Delete"); // The name the IME test created goes again.
+            FavoriteNameKeys(view, *canvas);
+            // The 600 wide collection panel fits a 4:3 screen whole; only a narrower one scales it.
+            for (const auto [width, expected] : {std::pair{960U, 600.0F}, std::pair{480U, 480.0F}})
+            {
+                visuals.OnResize(width, 720);
+                view.OnResize(width, 720);
+                const auto panel = Find(canvas->Root(), "Favorites.Panel")->BoundsInCanvas();
+                Check(std::abs(panel.width - expected) < .5F && std::abs(panel.x + panel.width / 2) < .5F,
+                      "The collection panel keeps 600 on 4:3 and scales down only where it does not fit.");
+            }
+            visuals.OnResize(1280, 720);
+            view.OnResize(1280, 720);
+            Check(state.Favorites().Values().folders.size() == 12, "Refused names change nothing saved.");
             click("Favorites.Apply");
             Check(state.Favorites().Values().Find(13) && state.Favorites().Values().Find(13)->name == L"Renamed 練習",
                   "Native names persist together, and cancelling a name dialog preserves the draft name.");
@@ -1923,7 +2033,7 @@ namespace
         // The frame that opened the alert has passed; the next one passes its keys to nothing.
         static_cast<void>(view.Update(input, 0));
         Check(!press(VK_RETURN), "Enter cancels the delete.");
-        Check(!Need(Find(canvas->Root(), "Alert"), "The alert exists.").IsVisible(), "Enter closes the confirmation.");
+        Check(!Need(AlertEntry(*canvas), "The alert exists.").IsVisible(), "Enter closes the confirmation.");
         rightClick(*Find(canvas->Root(), "Difficulty.0"));
         Click(*canvas, *item("deleteDifficulty"));
         static_cast<void>(view.Update(input, 0));
@@ -2170,7 +2280,7 @@ namespace
                       artistIcon->BoundsInCanvas().x + 16.0F < column.x + column.width * .5F,
                   "A music note stands before the artist name, as the quill does before the creator.");
         }
-        const auto *keyPanel = Find(canvas->Root(), "Options.Taiko.Keys");
+        const auto *keyPanel = Find(canvas->Root(), "Options.Taiko.Keys.Panel");
         if (!keyPanel)
             throw std::runtime_error("Taiko key settings modal missing.");
         // Column heads: the Gameplay key faces at one height, Kat raised above Don as on the input panel.
@@ -2666,7 +2776,7 @@ namespace
             InputStateTestAccess::Key(input, key, false);
             static_cast<void>(view.Update(input, 0));
         };
-        const auto alert = [&]() -> Visual2DNode & { return Need(Find(canvas->Root(), "Alert"), "The alert exists."); };
+        const auto alert = [&]() -> Visual2DNode & { return Need(AlertEntry(*canvas), "The alert exists."); };
         const auto answer = [&](const char *button)
         {
             Click(*canvas, Need(Find(canvas->Root(), button), "The confirmation has its buttons."));
@@ -2865,7 +2975,7 @@ namespace
         for (const std::uint16_t key : {std::uint16_t{VK_RETURN}, std::uint16_t{VK_ESCAPE}})
         {
             view.ShowAlert({AlertKind::Error, L"Conversion failed", L"", L"converter output", {{L"OK", true}}});
-            auto *alert = Find(canvas->Root(), "Alert");
+            auto *alert = AlertEntry(*canvas);
             if (!alert) throw std::runtime_error("Alert node missing.");
             Check(!press(key) && alert->IsVisible(),
                   "The frame that opens an alert passes its keys to nothing.");

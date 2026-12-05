@@ -154,17 +154,13 @@ void OptionsInput::CreateKeyCard(KeyOverlay &overlay, const ModeInputLayout &lay
     context_.CreateIcon(*overlay.open, {274, 23, 18, 18}, "Icons.chev-right", ui_colors::theme::BrandText, "Chevron");
 }
 
-// The modal: a scrim over the whole canvas and the centred panel above it.
+// The modal: the engine dialog frame, a scrim over the whole canvas and the centred panel, above the drawer.
 void OptionsInput::CreateKeyModal(KeyOverlay &overlay, const std::string &prefix)
 {
-    auto &root = context_.Canvas().Root();
-    overlay.scrim = &CreatePanel(root, {}, prefix + ".KeysScrim");
-    overlay.scrim->SetZIndex(199);
-    SetPanelColor(*overlay.scrim, ScrimColor);
-    overlay.scrim->AddComponent<RectangleCollider2DComponent>();
-    overlay.scrim->AddComponent<PointerReceiverComponent>();
-    overlay.panel = &CreatePanel(root, {-ModalWidth * 0.5F, -ModalHeight * 0.5F, ModalWidth, ModalHeight}, prefix + ".Keys");
-    overlay.panel->SetZIndex(200);
+    overlay.modal = std::make_unique<Modal>(context_.Canvas(), context_.Theme().Dialog(), prefix + ".Keys");
+    overlay.modal->SetPanelSize({ModalWidth, ModalHeight});
+    overlay.scrim = &overlay.modal->Scrim();
+    overlay.panel = &overlay.modal->Panel();
     SetPanelColor(*overlay.panel, ModalColor);
     overlay.title = &CreateCaption(context_.Fonts(), *overlay.panel, {ModalPadding, 28, 300, 32}, 26, 900, HeadingColor, prefix + ".Title");
     overlay.close = &ui_kit::Button(context_.Theme().GhostButton(), *overlay.panel,
@@ -260,8 +256,6 @@ void OptionsInput::CreateKeyOverlay(const ModeInputLayout &layout, const ModeKey
     CreateKeyFaces(overlay, description, columns, width, prefix);
     CreateKeySlots(overlay, layout, width);
     overlay.rowCount = keyRows_.size() - overlay.firstRow;
-    overlay.scrim->SetVisible(false);
-    overlay.panel->SetVisible(false);
     keyOverlays_.push_back(std::move(overlay));
     RefreshKeyImages();
 }
@@ -269,7 +263,7 @@ void OptionsInput::CreateKeyOverlay(const ModeInputLayout &layout, const ModeKey
 OptionsInput::KeyOverlay *OptionsInput::VisibleKeyOverlay() noexcept
 {
     const auto found = std::ranges::find_if(keyOverlays_, [](const KeyOverlay &overlay) {
-        return overlay.panel->IsVisible();
+        return overlay.modal->IsOpen();
     });
     return found == keyOverlays_.end() ? nullptr : &*found;
 }
@@ -277,7 +271,7 @@ OptionsInput::KeyOverlay *OptionsInput::VisibleKeyOverlay() noexcept
 const OptionsInput::KeyOverlay *OptionsInput::VisibleKeyOverlay() const noexcept
 {
     const auto found = std::ranges::find_if(keyOverlays_, [](const KeyOverlay &overlay) {
-        return overlay.panel->IsVisible();
+        return overlay.modal->IsOpen();
     });
     return found == keyOverlays_.end() ? nullptr : &*found;
 }
@@ -300,10 +294,7 @@ void OptionsInput::EscapeModal()
 void OptionsInput::HideKeyOverlays() noexcept
 {
     for (auto &overlay : keyOverlays_)
-    {
-        overlay.panel->SetVisible(false);
-        overlay.scrim->SetVisible(false);
-    }
+        overlay.modal->Close();
 }
 
 void OptionsInput::ShowKeyOverlay(KeyOverlay &overlay)
@@ -312,11 +303,8 @@ void OptionsInput::ShowKeyOverlay(KeyOverlay &overlay)
     context_.CollapseCombos();
     RefreshKeyImages();
     context_.RefreshIcons();
-    // The scrim follows the current logical size, which grows on wide windows.
-    const auto size = context_.Canvas().LogicalSize();
-    overlay.scrim->SetBounds({-size.width * 0.5F, -size.height * 0.5F, size.width, size.height});
-    overlay.scrim->SetVisible(true);
-    overlay.panel->SetVisible(true);
+    // The frame follows the current logical size, which grows on wide windows.
+    overlay.modal->Open();
     RefreshKeyOverlay(overlay);
     context_.InvalidateHitTest();
 }
@@ -594,6 +582,16 @@ bool OptionsInput::ProcessAction(const Action &action)
             return true;
         }
     return false;
+}
+
+bool OptionsInput::ProcessDismissed(const Action &action)
+{
+    const bool ours = std::ranges::any_of(keyOverlays_, [&action](const KeyOverlay &overlay) {
+        return overlay.modal->WasDismissed(action);
+    });
+    if (ours)
+        context_.CancelKeyboardEdit();
+    return ours;
 }
 
 bool OptionsInput::ProcessOverlayAction(KeyOverlay &overlay, const Action &action)

@@ -40,7 +40,7 @@ class MusicSelectView final
                     std::filesystem::path recordDatabase)
         : selection_(state), features_(features), screenVisuals_(visuals), texts_(texts),
           settings_(options), skin_(skin), theme_(theme), filterPanel_(theme), records_(texts, visuals, skin, theme, std::move(recordDatabase)),
-          favoriteTabs_(skin, theme), osuImportPanel_(theme.Fonts()), deletionPrompt_(texts),
+          favoriteTabs_(skin, theme), osuImportPanel_(theme), deletionPrompt_(texts),
           artwork_(visuals, skin), songList_(visuals, skin, theme, state, texts, features.chartAdding)
     {
     }
