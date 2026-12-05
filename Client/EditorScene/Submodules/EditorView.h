@@ -171,7 +171,7 @@ class EditorView final : public IEditorModeCanvas
     void SyncDialogScrim();
     // Whether a field of the view, the shell or a tab has the keyboard.
     [[nodiscard]] bool Typing() const;
-    // Curves or Find is open (drawn on the surface, below the shell until they are engine dialogs).
+    // Curves or Find is open (drawn on its own layer above the scrim, which covers the shell and the tabs' fields).
     [[nodiscard]] bool DialogOpen() const noexcept;
     // Whether the pointer rests on an engine control (the shell's, the current tab's), which takes the press from the
     // editor's drawn areas below it.

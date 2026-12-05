@@ -198,6 +198,9 @@ namespace
     constexpr Color TabBarFill = ui_colors::Rgb(0xFFFFFF, .55F), FooterFill = ui_colors::Rgb(0xFFFFFF, .7F);
     constexpr Color ArtistText = ui_colors::Rgb(0xFFFFFF, .72F), ModeBadgeFill = ui_colors::Rgb(0xFFFFFF, .12F);
     constexpr Color FieldFill = ui_colors::Rgb(0xFFFFFF, .74F), FieldUnderline = ui_colors::Rgb(0xB5CFF5);
+    constexpr Color FieldDisabled = ui_colors::Rgb(0xFFFFFF, .35F);
+    constexpr float FormLabelSize = 14;
+    constexpr std::uint16_t FormLabelWeight = 700;
     constexpr float TitleSize = 15, NameSize = 14, BadgeTextSize = 12, StatusSize = 13, LengthSize = 14;
     constexpr std::uint16_t TitleWeight = 800, NameWeight = 600, BadgeWeight = 800, StatusWeight = 600, LengthWeight = 700;
     // An alert's plain and irreversible buttons: a 2px underline, light at rest, strong while pointed or held.
@@ -397,6 +400,8 @@ namespace
         looks.length = {{length.font, {}}, LengthSize, length.weight, theme::Caption};
         looks.fieldFill = FieldFill;
         looks.fieldUnderline = FieldUnderline;
+        looks.fieldDisabled = FieldDisabled;
+        looks.formLabel = Text(fonts, FormLabelSize, FormLabelWeight, theme::Ink);
         return looks;
     }
 

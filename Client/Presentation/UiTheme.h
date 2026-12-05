@@ -89,8 +89,10 @@ class UiTheme final
         // The status line (a saved path in the caption colour, an error in red) and the length after the timeline.
         PhantomCore::ControlTextStyle status, length;
         PhantomCore::Color statusError;
-        // An inline field's white box and its underline.
-        PhantomCore::Color fieldFill, fieldUnderline;
+        // An inline field's white box and its underline, and the box of a field that takes no typing.
+        PhantomCore::Color fieldFill, fieldUnderline, fieldDisabled;
+        // A mode's form label when it names no look of its own.
+        PhantomCore::ControlTextStyle formLabel;
     };
     [[nodiscard]] const EditorLooks &Editor() const noexcept { return editor_; }
     // An alert's plain button (the secondary one over an underline that turns cobalt while pointed) and its

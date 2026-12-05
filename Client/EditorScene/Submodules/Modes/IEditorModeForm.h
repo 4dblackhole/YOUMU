@@ -18,12 +18,12 @@ struct EditorFormId
     [[nodiscard]] friend bool operator==(const EditorFormId &, const EditorFormId &) = default;
 };
 
-// How a form's label reads: size, colour, weight, alignment and whether it is in the number face.
+// How a form's label reads; what it leaves out is the editor theme's label look (its size, colour and weight).
 struct EditorFormText
 {
-    float size{14};
-    PhantomCore::Color color{0.086F, 0.161F, 0.290F, 1.0F};
-    std::uint16_t weight{700};
+    std::optional<float> size;
+    std::optional<PhantomCore::Color> color;
+    std::optional<std::uint16_t> weight;
     PhantomCore::TextAlignment alignment{PhantomCore::TextAlignment::Leading};
     bool number{};
 };
@@ -43,6 +43,8 @@ class IEditorModeForm
     virtual ~IEditorModeForm() = default;
     // The places of the editor's frame the mode lays its form out in.
     [[nodiscard]] virtual EditorModeAreas Areas() const = 0;
+    // Whether id names a control of this form now (a form made again, or reset, holds none of the old ids).
+    [[nodiscard]] virtual bool Holds(Id id) const = 0;
     virtual Id Label(PhantomCore::Rect rect, std::wstring text, const EditorFormText &look) = 0;
     // A single-line field with its caption above it (none when empty).
     virtual Id Field(PhantomCore::Rect rect, std::wstring caption, bool number, Commit commit) = 0;

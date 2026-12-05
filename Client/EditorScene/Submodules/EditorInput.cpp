@@ -324,7 +324,8 @@ void EditorView::UpdateTimelineNavigation(const InputState &input, bool keyboard
         return;
     const int direction = SceneWheelDelta(input) > 0 ? -1 : 1;
     CurrentTab().Wheel(direction, DesignPoint(input), control);
-    state_.RequestRebuild();
+    // What the wheel changed raised its own number (the time, a list, the zoom); the screen draws again.
+    state_.RequestRedraw();
 }
 
 void EditorView::ExecuteMenuAction(EditorMenuAction action)

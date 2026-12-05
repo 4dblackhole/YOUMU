@@ -2196,7 +2196,10 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     Check(probe->metadataShows == shows, "Moving the time leaves the Metadata form alone.");
     state.EditTimingForm([](auto &draft) { draft.measure = "2"; });
     view.Build();
-    Check(probe->metadataShows == shows + 1, "A draft change shows the Metadata form again.");
+    Check(probe->metadataShows == shows, "A Compose draft leaves the Metadata form alone.");
+    state.SelectTab(EditorTab::Metadata);
+    view.Build();
+    Check(probe->metadataShows == shows + 1, "A layout change shows the Metadata form again.");
     state.EditEffectForm([&](auto &draft) { draft.selection = EditorHitSoundTarget{42}; });
     state.OpenPanel(EditorPanel::HitSounds);
     view.Build();

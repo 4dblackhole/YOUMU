@@ -136,6 +136,8 @@ class EditorWorkspace final : public IEditorContext
         revisions_.RaiseAll();
         rebuild_ = true;
     }
+    // The screen builds again without a part changing (a view's own scroll); no number moves.
+    void RequestRedraw() noexcept { rebuild_ = true; }
     // The numbers of each part of the state (EditorChange); the screen compares them with what it shows.
     [[nodiscard]] const EditorRevisions &Revisions() const noexcept { return revisions_; }
     bool NeedsRebuild() const noexcept
