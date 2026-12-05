@@ -390,6 +390,7 @@ void MusicSelectView::UpdateResponsiveLayout()
     const SongSelectFrame frame = CalculateFrame(canvasSize.width);
     const float height = layout::CanvasSize.height;
     parts_->board.Layout(canvasSize, frame);
+    artwork_.SetScreen({width_, height_});
     artwork_.LayoutBackground({frame.width, height});
     records_.SetBounds(TopLeft(frame.record, height));
     parts_->information.SetBounds(TopLeft(frame.detail, height));

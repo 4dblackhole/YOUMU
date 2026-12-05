@@ -24,6 +24,10 @@ class SongBackgroundPreview final
     void CreateBackground(PhantomCore::Visual2DNode &board);
     // The jacket frame is a skinned sprite; the square-cropped chart BG sits inside it.
     void BindPreview(PhantomCore::Visual2DNode &frame, PhantomCore::Visual2DNode &image);
+    // The screen pixels the background covers. The one picture serves the background and, drawn smaller through
+    // its mip levels, the jacket: it is read for the screen, and read again only when a larger screen needs a
+    // larger size step.
+    void SetScreen(PhantomCore::ImageFit screen);
     // Starts showing a chart background; Update shows it once it is decoded (at once without a renderer).
     void SetImage(const std::filesystem::path &path, PhantomCore::Size viewport, double offsetX = 0, double offsetY = 0);
     void Update();
@@ -40,15 +44,21 @@ class SongBackgroundPreview final
     };
     void LayoutImage();
     void Show(PhantomCore::Size viewport);
+    // Decodes the shown picture again for screenFit_, keeping it on screen until the new one is ready.
+    void Reload();
     // Forgets a picture still being decoded for the previous selection.
     void DropPending() noexcept;
     void Remember(const std::filesystem::path &path, PhantomCore::ImageHandle image);
 
     PhantomCore::ScreenVisual2DManager &visuals_;
     const SkinSetSelection &skin_; // The game client's; it outlives the preview (see the constructor).
-    std::filesystem::path previewPath_;
+    // The picture shown or being decoded, and the screen it is read for.
+    PhantomCore::ImageRequest previewRequest_;
     PhantomCore::ImageHandle previewHandle_;
-    std::vector<Shown> recent_; // Oldest first; the last one is on screen.
+    PhantomCore::ImageFit screenFit_{};
+    PhantomCore::Size viewport_{};
+    // Oldest first; the last one is on screen. One picture per path: one read for another screen replaces it.
+    std::vector<Shown> recent_;
     PhantomCore::Size previewImageSize_{};
     PhantomCore::Point chartBackgroundOffset_{};
     // Nodes of MusicSelectView's Canvas, which owns them; it calls Reset before releasing that Canvas.
@@ -56,6 +66,6 @@ class SongBackgroundPreview final
     PhantomCore::Visual2DNode *preview_{};
     PhantomCore::Visual2DNode *previewImage_{};
     PhantomCore::Visual2DRenderSystem *rendering_{};
-    // The viewport to show previewPath_ in once it is decoded, or none when no decode is awaited.
+    // The viewport to show previewRequest_ in once it is decoded, or none when no decode is awaited.
     std::optional<PhantomCore::Size> pendingViewport_;
 };

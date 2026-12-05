@@ -132,7 +132,7 @@ void LogoView::UpdateLayout()
     board.Transform().SetScale(frame.scale, frame.scale, 1.0F);
     nodes_->background.SetBounds({0.0F, 0.0F, frame.width, ReferenceSize.height});
     LayoutMenu();
-    player_.Layout(board.NodeSize());
+    player_.Layout(board.NodeSize(), frame.scale * nodes_->canvas.PixelScale());
 
     const float contentWidth = frame.width * frame.scale, contentHeight = ReferenceSize.height * frame.scale;
     const float vertical = (logical.height - contentHeight) * 0.5F, horizontal = (logical.width - contentWidth) * 0.5F;

@@ -29,20 +29,38 @@ void SongBackgroundPreview::BindPreview(Visual2DNode &frame, Visual2DNode &image
     BindSkinImage(frame, visuals_, skin_, "MusicSelect", "Detail.JacketEmpty");
 }
 
+void SongBackgroundPreview::SetScreen(const ImageFit screen)
+{
+    const bool grew = ImageFitGrew(previewRequest_.fit, screen);
+    screenFit_ = screen;
+    // A picture shown or still decoding for the smaller screen is read again.
+    if (grew && !previewRequest_.path.empty())
+        Reload();
+}
+
+void SongBackgroundPreview::Reload()
+{
+    DropPending();
+    previewRequest_.fit = screenFit_;
+    pendingViewport_ = viewport_;
+    Update();
+}
+
 void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size viewport,
                                      double offsetX, double offsetY)
 {
     chartBackgroundOffset_ = {static_cast<float>(offsetX), static_cast<float>(offsetY)};
+    viewport_ = viewport;
     // Another view sharing the registry (the editor's song select) may have released this picture.
     const bool released = previewHandle_ && !DrawableImageSize(visuals_, previewHandle_);
-    if (previewPath_ == path && !released)
+    if (previewRequest_.path == path && !released)
     {
         LayoutBackground(viewport);
         return;
     }
     // A picture still being decoded for the previous selection is dropped before the path changes.
     DropPending();
-    previewPath_ = path;
+    previewRequest_ = {path, screenFit_};
     previewHandle_ = {};
     previewImageSize_ = {};
     previewImage_->SetVisible(false);
@@ -63,7 +81,7 @@ void SongBackgroundPreview::Update()
         return;
     if (rendering_ != nullptr)
     {
-        const auto status = rendering_->PrepareImages(std::span{&previewPath_, 1});
+        const auto status = rendering_->PrepareImages(std::span{&previewRequest_, 1});
         if (std::holds_alternative<std::string>(status))
         {
             // Missing/corrupt artwork keeps the empty jacket until the selected path changes.
@@ -82,8 +100,8 @@ void SongBackgroundPreview::DropPending() noexcept
         return;
     try
     {
-        const std::span paths{&previewPath_, 1};
-        rendering_->ReleasePreparedImages(paths);
+        const std::span requests{&previewRequest_, 1};
+        rendering_->ReleasePreparedImages(requests);
     }
     catch (const std::exception &)
     {
@@ -95,7 +113,7 @@ void SongBackgroundPreview::Show(const Size viewport)
 {
     try
     {
-        const auto registered = visuals_.TryRegisterImage(previewPath_);
+        const auto registered = visuals_.TryRegisterImage(previewRequest_.path, previewRequest_.fit);
         const auto *const found = std::get_if<ImageHandle>(&registered);
         // Artwork that does not load keeps the empty jacket, like the failures caught below.
         if (found == nullptr)
@@ -105,7 +123,7 @@ void SongBackgroundPreview::Show(const Size viewport)
         if (!size)
             return;
         previewHandle_ = image;
-        Remember(previewPath_, image);
+        Remember(previewRequest_.path, image);
         previewImageSize_ = *size;
         auto &sprite = RequireComponent<SpriteVisualComponent>(*previewImage_);
         sprite.SetImage(image);
@@ -127,6 +145,10 @@ void SongBackgroundPreview::Show(const Size viewport)
 
 void SongBackgroundPreview::Remember(const std::filesystem::path &path, const ImageHandle image)
 {
+    // A picture of this path read for a smaller screen is replaced by this one.
+    for (const Shown &shown : recent_)
+        if (shown.path == path && shown.image.value != image.value)
+            visuals_.ReleaseImage(shown.image);
     std::erase_if(recent_, [&path](const Shown &shown) { return shown.path == path; });
     recent_.push_back({path, image});
     // The newest one is on screen and never leaves here.
@@ -139,6 +161,7 @@ void SongBackgroundPreview::Remember(const std::filesystem::path &path, const Im
 
 void SongBackgroundPreview::LayoutBackground(Size viewport)
 {
+    viewport_ = viewport;
     if (!chartBackground_) return;
     auto bounds = ChartBackgroundBounds(viewport, previewImageSize_, chartBackgroundOffset_);
     // The board's children use its lower-left origin, while gameplay/result use Centre.
@@ -176,8 +199,9 @@ void SongBackgroundPreview::LayoutPreview(const Rect bounds)
 void SongBackgroundPreview::Reset() noexcept
 {
     DropPending();
-    previewPath_.clear();
+    previewRequest_ = {};
     previewHandle_ = {};
+    viewport_ = {};
     recent_.clear();
     previewImageSize_ = {};
     chartBackgroundOffset_ = {};
