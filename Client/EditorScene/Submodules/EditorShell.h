@@ -32,10 +32,10 @@ class EditorShell final
         Menu,      // Document names, unsaved dot, New badge: Document, Layout.
         Tabs,      // The tab bar and which tabs Create locks: Layout.
         Status,    // The status line: Status, Layout (it stands after the tabs).
-        Captions,  // Back and Save (Create for a new difficulty): Layout.
+        Captions,  // Back and Save (Save * with changes, Create for a new difficulty): Layout, Document.
         Transport, // Play or pause, the rate, whether the time field takes typing: Transport.
-        Time,      // The time field and the timeline's thumb: Time, Transport.
-        Range,     // The timeline's range and the length: Document.
+        Time,      // The time field and the timeline's thumb: Time, Transport, Document, Timeline (the range moved).
+        Range,     // The timeline's range and the length: Document, Timeline.
         Count,
     };
 
@@ -52,8 +52,11 @@ class EditorShell final
     void Shutdown() noexcept;
     // The frame's width and scale (editor_layout::Frame).
     void Resize(float frameWidth, float scale);
-    // Shows the workspace: each part only when its numbers moved.
+    // Shows the workspace: each part only when its numbers moved, every part when the theme changed (a skin change).
     void Refresh(const EditorWorkspace &state);
+    // Under a dialog drawn on the editor's surface (Curves, Find) the bars are dimmed and take no press, and the time
+    // field no typing.
+    void SetCovered(bool covered);
     // How many times a part changed its nodes (a test sees that unrelated changes leave it alone).
     [[nodiscard]] std::size_t Redraws(Part part) const noexcept;
 
@@ -93,6 +96,8 @@ class EditorShell final
     void ShowTime(const EditorWorkspace &state);
     void ShowRange(const EditorWorkspace &state);
     void PlaceBars();
+    // The theme's looks into the shell's nodes; every part shows again.
+    void Restyle();
 
     const UiTheme &theme_;
     EditorMenuBar menus_;
@@ -100,14 +105,16 @@ class EditorShell final
     TextCatalog *texts_{};
     std::array<std::string_view, EditorTabCount> tabKeys_{};
     // Nodes under the frame node, owned by the Canvas; Shutdown removes them.
-    PhantomCore::Visual2DNode *frame_{}, *tabBar_{}, *tabRule_{}, *tabs_{}, *status_{};
+    PhantomCore::Visual2DNode *frame_{}, *tabBar_{}, *tabRule_{}, *tabs_{}, *status_{}, *tabCover_{};
     // The footer's own nodes (Canvas-owned, removed with the footer).
     PhantomCore::Visual2DNode *footerNode_{}, *footerRule_{}, *rateFrame_{};
-    PhantomCore::Visual2DNode *timeline_{}, *length_{}; // Canvas-owned, under footerNode_.
+    PhantomCore::Visual2DNode *timeline_{}, *length_{}, *footerCover_{}; // Canvas-owned, under footerNode_.
     // The footer's buttons and field under footerNode_, from Initialize until Shutdown.
     std::optional<EditorForm> footer_;
     Controls controls_{};
     float width_{1280}, scale_{1}, tabsRight_{};
+    std::uint64_t themeRevision_{};
+    bool covered_{};
     std::pair<double, double> range_{0, 1};
     std::array<EditorRevisionWatch, static_cast<std::size_t>(Part::Count)> watches_;
     std::array<std::size_t, static_cast<std::size_t>(Part::Count)> redraws_{};

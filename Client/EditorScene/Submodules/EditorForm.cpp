@@ -1,4 +1,5 @@
 #include "EditorForm.h"
+#include "EditorNodes.h"
 #include "EditorSupport.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiKit.h"
@@ -16,9 +17,7 @@ namespace
     constexpr std::uint16_t CaptionWeight = 600;
     // The gap between a segmented row's tabs.
     constexpr float ChoiceGap = 4;
-    // A field's white box and its underline; the text sits inset from the box's edges.
-    constexpr Color FieldFill{1, 1, 1, .74F};
-    constexpr Color FieldUnderline = ui_colors::Rgb(0xB5CFF5);
+    // A field's text sits inset from its box's edges (the box's colours are the theme's).
     constexpr float FieldInsetX = 6, FieldInsetY = 4, UnderlineHeight = 2;
 
     [[nodiscard]] TextFieldComponent &Input(Visual2DNode &node)
@@ -69,13 +68,8 @@ EditorForm::Id EditorForm::Add(Visual2DNode &node, Command command, Visual2DNode
 Visual2DNode &EditorForm::Caption(const Rect rect, std::wstring text)
 {
     auto &caption = CreateLabel(parent_, Local(rect), L"", "Caption");
-    auto &label = *caption.GetComponent<TextVisualComponent>();
-    label.SetFont(theme_.Fonts().Text(text));
-    label.SetText(std::move(text));
-    label.SetFontSize(CaptionSize);
-    label.SetFontWeight(CaptionWeight);
-    label.SetTextColor(theme::Caption);
-    label.SetHorizontalAlignment(TextAlignment::Leading);
+    editor_nodes::ShowText(theme_.Fonts(), caption, std::move(text), {{}, CaptionSize, CaptionWeight, theme::Caption},
+                           TextAlignment::Leading);
     return caption;
 }
 
@@ -83,13 +77,7 @@ EditorForm::Id EditorForm::Label(const Rect rect, std::wstring text, const Contr
                                  const TextAlignment alignment)
 {
     auto &node = CreateLabel(parent_, Local(rect), L"", "Label");
-    auto &label = *node.GetComponent<TextVisualComponent>();
-    label.SetFont(LabelFont(look.fonts, text));
-    label.SetText(std::move(text));
-    label.SetFontSize(look.size);
-    label.SetFontWeight(look.weight);
-    label.SetTextColor(look.color);
-    label.SetHorizontalAlignment(alignment);
+    editor_nodes::ShowText(theme_.Fonts(), node, std::move(text), look, alignment);
     const Id id = Add(node, std::monostate{});
     items_.back().fonts = look.fonts;
     return id;
@@ -98,9 +86,9 @@ EditorForm::Id EditorForm::Label(const Rect rect, std::wstring text, const Contr
 EditorForm::Id EditorForm::Field(const Rect rect, std::wstring caption, const bool number, EditorFieldCommit commit)
 {
     auto &frame = CreatePanel(parent_, Local(rect), "Field.Box");
-    frame.GetComponent<SpriteVisualComponent>()->SetTint(FieldFill);
+    frame.GetComponent<SpriteVisualComponent>()->SetTint(theme_.Editor().fieldFill);
     auto &underline = CreatePanel(frame, {}, "Field.Underline");
-    underline.GetComponent<SpriteVisualComponent>()->SetTint(FieldUnderline);
+    underline.GetComponent<SpriteVisualComponent>()->SetTint(theme_.Editor().fieldUnderline);
     auto &node = ui_kit::EditorField(theme_, frame, {}, number, "Field");
     Visual2DNode *label = caption.empty() ? nullptr : &Caption(CaptionAbove(rect), std::move(caption));
     const Id id = Add(node, FieldCommand{std::move(commit), {}}, label);
@@ -130,13 +118,8 @@ EditorForm::Id EditorForm::Switch(const Rect row, std::wstring caption, Toggle t
                      SwitchHeight};
     auto &node = ui_kit::Switch(theme_, parent_, Local(track), "Switch");
     auto &label = CreateLabel(parent_, Local({row.x, row.y, row.width - SwitchRoom, row.height}), L"", "Caption");
-    auto &text = *label.GetComponent<TextVisualComponent>();
-    text.SetFont(theme_.Fonts().Text(caption));
-    text.SetText(std::move(caption));
-    text.SetFontSize(SwitchCaptionSize);
-    text.SetFontWeight(CaptionWeight);
-    text.SetTextColor(theme::Ink);
-    text.SetHorizontalAlignment(TextAlignment::Leading);
+    editor_nodes::ShowText(theme_.Fonts(), label, std::move(caption), {{}, SwitchCaptionSize, CaptionWeight, theme::Ink},
+                           TextAlignment::Leading);
     return Add(node, std::move(toggle), &label);
 }
 

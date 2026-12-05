@@ -55,6 +55,10 @@ class EditorMenuBar final
     void Toggle(EditorMenu menu, bool keyboard);
     void Close() noexcept;
     [[nodiscard]] bool IsOpen() const noexcept;
+    // Under a dialog the bar is dimmed and takes no press (its menus close).
+    void SetCovered(bool covered);
+    // The theme's looks again (the skin changed).
+    void Restyle();
     // The open menu's list (its rows, for a test that presses them); null while none is open.
     [[nodiscard]] PhantomCore::Visual2DNode *OpenList() noexcept;
     // An action of the bar's nodes: a click on File or Edit opens its menu, a menu's choice names its action.
@@ -78,7 +82,7 @@ class EditorMenuBar final
     PhantomCore::Visual2DCanvas *canvas_{};
     TextCatalog *texts_{};
     // Nodes created under the frame node, owned by the Canvas.
-    PhantomCore::Visual2DNode *bar_{}, *file_{}, *edit_{};
+    PhantomCore::Visual2DNode *bar_{}, *file_{}, *edit_{}, *cover_{};
     PhantomCore::Visual2DNode *title_{}, *artist_{}, *pattern_{}, *dirtyDot_{}, *modeBadge_{}, *modeLabel_{};
     PhantomCore::Visual2DNode *newBadge_{}, *newLabel_{};
     EditorMenuDocument document_;

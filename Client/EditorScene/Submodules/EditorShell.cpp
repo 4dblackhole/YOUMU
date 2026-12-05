@@ -1,5 +1,6 @@
 #include "EditorShell.h"
 #include "EditorLayout.h"
+#include "EditorNodes.h"
 #include "EditorSupport.h"
 #include "EditorValueParsing.h"
 #include "Presentation/UiColors.h"
@@ -16,16 +17,15 @@ namespace layout = editor_layout;
 
 namespace
 {
-    namespace theme = ui_colors::theme;
     constexpr std::int32_t ShellZ = 3;
     constexpr float HalfHeight = layout::Height * .5F, LineShare = 1.36F;
-    constexpr Color TabBarFill{1, 1, 1, .55F}, FooterFill{1, 1, 1, .7F};
     constexpr float RuleThickness = 1, TabTop = 4, TabHeight = 40;
-    constexpr float StatusGap = 24, StatusSize = 13, LengthSize = 14, LengthRoom = 4, Gap = 12;
-    constexpr std::uint16_t StatusWeight = 600, LengthWeight = 700;
+    constexpr float StatusGap = 24, LengthRoom = 4, Gap = 12;
     // The timeline's thumb travels between these insets of the drawn track.
     constexpr float TimelineInset = 4, MinimumTimeline = 40;
     constexpr double RateUnit = 1, RateTolerance = 1e-9;
+    // Under a dialog the covers stand above the bars' controls.
+    constexpr std::int32_t CoverZ = 10;
 
     [[nodiscard]] std::wstring TimeLabel(const double milliseconds)
     {
@@ -48,46 +48,30 @@ namespace
         return Within({rect.x, rect.y + (rect.height - line) * .5F, rect.width, line}, height);
     }
 
-    void Style(const UiFonts &fonts, Visual2DNode &node, std::wstring text, const float size, const std::uint16_t weight,
-               const Color color, const TextAlignment alignment, const bool number = false)
+    // A panel over a bar that dims it and takes its presses.
+    [[nodiscard]] Visual2DNode &Cover(Visual2DNode &bar, std::string name)
     {
-        auto &label = *node.GetComponent<TextVisualComponent>();
-        if (number)
-        {
-            auto face = fonts.Number(weight);
-            label.SetFont(std::move(face.font));
-            label.SetFontWeight(face.weight);
-        }
-        else
-        {
-            label.SetFont(fonts.Text(text));
-            label.SetFontWeight(weight);
-        }
-        label.SetFontSize(size);
-        label.SetTextColor(color);
-        label.SetHorizontalAlignment(alignment);
-        if (label.Text() != text)
-            label.SetText(std::move(text));
+        auto &cover = CreatePanel(bar, {}, std::move(name));
+        cover.AddComponent<RectangleCollider2DComponent>();
+        cover.AddComponent<PointerReceiverComponent>();
+        cover.SetZIndex(CoverZ);
+        cover.SetVisible(false);
+        return cover;
     }
 
-    [[nodiscard]] bool Inside(const Visual2DNode &node, const Visual2DNode *root) noexcept
+    void Tint(Visual2DNode &node, const Color colour)
     {
-        for (const Visual2DNode *at = &node; at != nullptr; at = at->Parent())
-        {
-            if (at == root)
-                return true;
-        }
-        return false;
+        node.GetComponent<SpriteVisualComponent>()->SetTint(colour);
     }
 } // namespace
 
 EditorShell::EditorShell(const UiTheme &theme) noexcept
     : theme_(theme), menus_(theme),
       watches_{EditorRevisionWatch{EditorChange::Document, EditorChange::Layout}, EditorRevisionWatch{EditorChange::Layout},
-               EditorRevisionWatch{EditorChange::Status, EditorChange::Layout}, EditorRevisionWatch{EditorChange::Layout},
-               EditorRevisionWatch{EditorChange::Transport},
-               EditorRevisionWatch{EditorChange::Time, EditorChange::Transport},
-               EditorRevisionWatch{EditorChange::Document}}
+               EditorRevisionWatch{EditorChange::Status, EditorChange::Layout},
+               EditorRevisionWatch{EditorChange::Layout, EditorChange::Document}, EditorRevisionWatch{EditorChange::Transport},
+               EditorRevisionWatch{EditorChange::Time, EditorChange::Transport, EditorChange::Document, EditorChange::Timeline},
+               EditorRevisionWatch{EditorChange::Document, EditorChange::Timeline}}
 {
 }
 
@@ -102,21 +86,18 @@ void EditorShell::Initialize(Visual2DCanvas &canvas, Visual2DNode &frame, TextCa
 
     tabBar_ = &CreatePanel(frame, {}, "Editor.TabBar");
     tabBar_->SetZIndex(ShellZ);
-    tabBar_->GetComponent<SpriteVisualComponent>()->SetTint(TabBarFill);
     tabRule_ = &CreatePanel(*tabBar_, {}, "Editor.TabBar.Rule");
-    tabRule_->GetComponent<SpriteVisualComponent>()->SetTint(theme::RuleStrong);
     tabs_ = &ui_kit::Tabs(looks.tabs, *tabBar_, layout::TabGap, "Editor.Tabs");
     status_ = &CreateLabel(*tabBar_, {}, L"", "Editor.Status");
+    tabCover_ = &Cover(*tabBar_, "Editor.TabBar.Cover");
 
     footerNode_ = &CreatePanel(frame, {0, 0, layout::BaseWidth, layout::FooterHeight}, "Editor.Footer");
     footerNode_->SetZIndex(ShellZ);
-    footerNode_->GetComponent<SpriteVisualComponent>()->SetTint(FooterFill);
     footerRule_ = &CreatePanel(*footerNode_, {}, "Editor.Footer.Rule");
-    footerRule_->GetComponent<SpriteVisualComponent>()->SetTint(theme::RuleStrong);
     rateFrame_ = &CreatePanel(*footerNode_, {}, "Editor.Rate.Frame");
-    rateFrame_->GetComponent<SpriteVisualComponent>()->SetTint(theme::RuleStrong);
     timeline_ = &ui_kit::Slider(looks.timeline, *footerNode_, {}, {0, 1, 0}, 0, 0, "Editor timeline");
     length_ = &CreateLabel(*footerNode_, {}, L"", "Editor.Length");
+    footerCover_ = &Cover(*footerNode_, "Editor.Footer.Cover");
 
     footer_.emplace(theme_, *footerNode_);
     EditorForm &footer = *footer_;
@@ -135,9 +116,42 @@ void EditorShell::Initialize(Visual2DCanvas &canvas, Visual2DNode &frame, TextCa
             return std::move(refused->message);
         return std::nullopt;
     });
+    Restyle();
+    PlaceBars();
+}
+
+void EditorShell::Restyle()
+{
+    const auto &looks = theme_.Editor();
+    themeRevision_ = theme_.Revision();
+    Tint(*tabBar_, looks.tabBar);
+    Tint(*footerNode_, looks.footer);
+    for (Visual2DNode *rule : {tabRule_, footerRule_, rateFrame_})
+        Tint(*rule, looks.rule);
+    for (Visual2DNode *cover : {tabCover_, footerCover_})
+        Tint(*cover, looks.cover);
+    TabStyle tabs = looks.tabs;
+    tabs.gap = layout::TabGap;
+    ui_kit::TabsOf(*tabs_).SetStyle(std::move(tabs));
+    ui_kit::SliderOf(*timeline_).SetStyle(looks.timeline);
+    footer_->SetLook(controls_.back, looks.back);
+    footer_->SetLook(controls_.save, looks.save);
+    menus_.Restyle();
+    // Every part shows again in the new looks (play and pause, the rate's).
     for (EditorRevisionWatch &watch : watches_)
         watch.Forget();
-    PlaceBars();
+}
+
+void EditorShell::SetCovered(const bool covered)
+{
+    if (tabBar_ == nullptr || covered == covered_)
+        return;
+    covered_ = covered;
+    tabCover_->SetVisible(covered);
+    footerCover_->SetVisible(covered);
+    menus_.SetCovered(covered);
+    // The time field takes no typing under a dialog.
+    watches_[static_cast<std::size_t>(Part::Transport)].Forget();
 }
 
 void EditorShell::Shutdown() noexcept
@@ -154,8 +168,8 @@ void EditorShell::Shutdown() noexcept
     }
     footer_.reset();
     texts_ = nullptr;
-    frame_ = tabBar_ = tabRule_ = tabs_ = status_ = nullptr;
-    footerNode_ = footerRule_ = rateFrame_ = timeline_ = length_ = nullptr;
+    frame_ = tabBar_ = tabRule_ = tabs_ = status_ = tabCover_ = nullptr;
+    footerNode_ = footerRule_ = rateFrame_ = timeline_ = length_ = footerCover_ = nullptr;
 }
 
 void EditorShell::Resize(const float frameWidth, const float scale)
@@ -172,8 +186,10 @@ void EditorShell::PlaceBars()
         return;
     tabBar_->SetBounds({-width_ * .5F, HalfHeight - layout::TabsTop - layout::TabsHeight, width_, layout::TabsHeight});
     tabRule_->SetBounds({0, 0, width_, RuleThickness});
+    tabCover_->SetBounds({0, 0, width_, layout::TabsHeight});
     footerNode_->SetBounds({-width_ * .5F, -HalfHeight, width_, layout::FooterHeight});
     footerRule_->SetBounds({0, layout::FooterHeight - RuleThickness, width_, RuleThickness});
+    footerCover_->SetBounds({0, 0, width_, layout::FooterHeight});
     // Everything placed by the frame's width shows again.
     for (EditorRevisionWatch &watch : watches_)
         watch.Forget();
@@ -197,6 +213,9 @@ void EditorShell::Refresh(const EditorWorkspace &state)
 {
     if (tabBar_ == nullptr)
         return;
+    // A skin change while the editor lives: every part takes the theme's new looks.
+    if (theme_.Revision() != themeRevision_)
+        Restyle();
     if (Moved(Part::Menu, state))
         ShowMenu(state);
     if (Moved(Part::Tabs, state))
@@ -251,26 +270,32 @@ void EditorShell::ShowStatus(const EditorWorkspace &state)
     const auto savedPath = state.SavedPath().wstring();
     const bool saved = state.Status().empty() && !savedPath.empty();
     std::wstring text = saved ? texts_->Format("Editor.savedFormat", savedPath) : editor_ui::Wide(state.Status());
+    const auto &looks = theme_.Editor();
+    ControlTextStyle look = looks.status;
+    if (!saved)
+        look.color = looks.statusError;
     const float left = tabsRight_ + StatusGap;
-    status_->SetBounds(Line({left, 0, std::max(0.0F, width_ - left - StatusGap), layout::TabsHeight}, StatusSize,
+    status_->SetBounds(Line({left, 0, std::max(0.0F, width_ - left - StatusGap), layout::TabsHeight}, look.size,
                             layout::TabsHeight));
-    Style(theme_.Fonts(), *status_, std::move(text), StatusSize, StatusWeight, saved ? theme::Caption : theme::Danger,
-          TextAlignment::Trailing);
+    editor_nodes::ShowText(theme_.Fonts(), *status_, std::move(text), look, TextAlignment::Trailing);
 }
 
 void EditorShell::ShowCaptions(const EditorWorkspace &state)
 {
     const EditorTextSet texts = Editor(*texts_);
     footer_->SetText(controls_.back, std::wstring(texts_->Get("Editor.back")));
-    footer_->SetText(controls_.save, std::wstring(state.Creating() ? texts_->Get("Editor.create") : texts.save));
+    // Save marks unsaved changes; a new difficulty's is Create.
+    const std::wstring_view save = state.Document().Dirty() ? texts.saveDirty : texts.save;
+    footer_->SetText(controls_.save, std::wstring(state.Creating() ? texts_->Get("Editor.create") : save));
 }
 
 void EditorShell::ShowRange(const EditorWorkspace &state)
 {
     range_ = state.TimelineRangeMilliseconds();
     const std::wstring length = TimeLabel(range_.second);
-    const float lengthWidth = editor_ui::EstimateTextWidth(length, LengthSize) + LengthRoom;
-    Style(theme_.Fonts(), *length_, length, LengthSize, LengthWeight, theme::Caption, TextAlignment::Leading, true);
+    const auto &lengthLook = theme_.Editor().length;
+    const float lengthWidth = editor_ui::EstimateTextWidth(length, lengthLook.size) + LengthRoom;
+    editor_nodes::ShowText(theme_.Fonts(), *length_, length, lengthLook, TextAlignment::Leading);
 
     // Back, the transport between, Save; the timeline takes what the transport leaves.
     const float height = layout::FooterHeight, middle = height * .5F;
@@ -300,7 +325,7 @@ void EditorShell::ShowRange(const EditorWorkspace &state)
     timeline_->SetBounds(Within({timelineX + TimelineInset, middle - layout::TimelineHeight * .5F,
                                  timelineWidth - TimelineInset * 2, layout::TimelineHeight},
                                 height));
-    length_->SetBounds(Line({timelineX + timelineWidth + Gap, 0, lengthWidth, height}, LengthSize, height));
+    length_->SetBounds(Line({timelineX + timelineWidth + Gap, 0, lengthWidth, height}, lengthLook.size, height));
 }
 
 void EditorShell::ShowTransport(const EditorWorkspace &state)
@@ -311,14 +336,14 @@ void EditorShell::ShowTransport(const EditorWorkspace &state)
     const bool changed = std::abs(state.PlaybackRate() - RateUnit) > RateTolerance;
     footer.SetLook(controls_.rate, changed ? looks.changedRate : looks.rate);
     footer.SetText(controls_.rate, std::format(L"{:.2f}x", state.PlaybackRate()));
-    // While playing the field shows the running time and takes no typing.
-    footer.SetEnabled(controls_.time, !state.Playing());
+    // While playing the field shows the running time and takes no typing; under a dialog neither.
+    footer.SetEnabled(controls_.time, !state.Playing() && !covered_);
 }
 
 void EditorShell::ShowTime(const EditorWorkspace &state)
 {
     const double now = state.TimeMilliseconds();
-    footer_->SetText(controls_.time, state.Playing() ? TimeLabel(now) : std::format(L"{:g}", now));
+    footer_->SetText(controls_.time, state.Playing() ? TimeLabel(now) : editor_nodes::NumberText(now));
     const auto [begin, end] = range_;
     const double fraction = end > begin ? std::clamp((now - begin) / (end - begin), 0.0, 1.0) : 0.0;
     ui_kit::SliderOf(*timeline_).SetValue(static_cast<float>(fraction));
@@ -363,6 +388,6 @@ bool EditorShell::Editing() const
 
 bool EditorShell::Contains(const Visual2DNode &node) const noexcept
 {
-    const bool bars = Inside(node, tabBar_) || Inside(node, footerNode_);
+    const bool bars = editor_nodes::IsWithin(node, tabBar_) || editor_nodes::IsWithin(node, footerNode_);
     return bars || menus_.Contains(node);
 }

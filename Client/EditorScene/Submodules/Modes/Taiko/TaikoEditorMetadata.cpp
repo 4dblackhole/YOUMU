@@ -1,3 +1,4 @@
+#include "../../EditorNodes.h"
 #include "../../EditorSupport.h"
 #include "TaikoEditorMode.h"
 #include "Parsing/ChartParser.h"
@@ -204,11 +205,12 @@ void TaikoEditorMode::ShowMetadata(IEditorModeForm &form, IEditorContext &state,
     form.SetText(ids.tags, Wide(JoinTags(p.tags)));
     form.SetText(ids.judgement, Wide(p.judgementLevel.Format()));
     form.SetText(ids.hp, Wide(p.hpLevel.Format()));
-    form.SetText(ids.baseBpm, Wide(std::format("{:g}", p.baseBpm)));
-    form.SetText(ids.offset, Wide(std::format("{:g}", p.patternOffsetMilliseconds)));
+    using editor_nodes::NumberText;
+    form.SetText(ids.baseBpm, NumberText(p.baseBpm));
+    form.SetText(ids.offset, NumberText(p.patternOffsetMilliseconds));
     form.SetText(ids.background, p.backgroundFile.wstring());
-    form.SetText(ids.backgroundX, Wide(std::format("{:g}", p.backgroundOffsetX)));
-    form.SetText(ids.backgroundY, Wide(std::format("{:g}", p.backgroundOffsetY)));
+    form.SetText(ids.backgroundX, NumberText(p.backgroundOffsetX));
+    form.SetText(ids.backgroundY, NumberText(p.backgroundOffsetY));
 }
 
 TaikoEditorMode::MetadataForm TaikoEditorMode::DeclareMetadata(IEditorModeForm &form, IEditorContext &state,

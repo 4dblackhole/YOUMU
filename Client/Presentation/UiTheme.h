@@ -79,6 +79,18 @@ class UiTheme final
         PhantomCore::TabStyle tabs;
         PhantomCore::ButtonStyle back, save, play, pause, rateStep, rate, changedRate;
         PhantomCore::SliderStyle timeline, division;
+        // The bars: the navy menu bar, the tab bar's and the footer's light fills, their rules, and the cover that
+        // dims them under a dialog drawn on the editor's surface.
+        PhantomCore::Color menuBar, tabBar, footer, rule, cover;
+        // The menu bar's names: title, · artist, [difficulty], the mode badge and the New badge with their fills, and
+        // the unsaved dot.
+        PhantomCore::ControlTextStyle title, artist, pattern, mode, newLabel;
+        PhantomCore::Color modeBadge, newBadge, unsaved;
+        // The status line (a saved path in the caption colour, an error in red) and the length after the timeline.
+        PhantomCore::ControlTextStyle status, length;
+        PhantomCore::Color statusError;
+        // An inline field's white box and its underline.
+        PhantomCore::Color fieldFill, fieldUnderline;
     };
     [[nodiscard]] const EditorLooks &Editor() const noexcept { return editor_; }
     // An alert's plain button (the secondary one over an underline that turns cobalt while pointed) and its

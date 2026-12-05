@@ -539,6 +539,63 @@ namespace
         std::cout << "Editor division slider: end press over a typed division passed." << std::endl;
     }
 
+    // Find (drawn on the editor's surface) covers the shell: the bars are dimmed and Back takes no press.
+    void TestDialogCoversShell(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
+                               AudioSystem &audio)
+    {
+        const auto frame = [&] { return view.Update({0, 0, 1, input, audio, {}}); };
+        auto *cover = FindNode(canvas.Root(), "Editor.Footer.Cover");
+        if (cover == nullptr)
+            throw std::runtime_error("The footer's cover is missing.");
+        InputStateTestAccess::Chord(input, VK_LCONTROL, 'F');
+        static_cast<void>(frame());
+        InputStateTestAccess::Reset(input);
+        static_cast<void>(frame());
+        Check(cover->IsVisible(), "Find dims the footer.");
+        const auto tab = state.Tab();
+        const int backX = static_cast<int>(80 * 1.5F), backY = static_cast<int>(688 * 1.5F);
+        InputStateTestAccess::Click(input, backX, backY);
+        bool left = frame();
+        InputStateTestAccess::Release(input, backX, backY);
+        left = frame() || left;
+        InputStateTestAccess::Reset(input);
+        left = frame() || left;
+        Check(!left && state.Tab() == tab, "Back under Find takes no press.");
+        InputStateTestAccess::Key(input, VK_ESCAPE);
+        static_cast<void>(frame());
+        InputStateTestAccess::Reset(input);
+        static_cast<void>(frame());
+        Check(!cover->IsVisible(), "Closing Find uncovers the shell.");
+        std::cout << "Editor dialog over the shell passed." << std::endl;
+    }
+
+    // A selection drag that began on the lane goes on over the footer, and its release there ends it.
+    void TestDragOverShell(EditorView &view, EditorWorkspace &state, InputState &input, AudioSystem &audio)
+    {
+        state.SelectTab(EditorTab::Compose);
+        state.SetRealtime(true);
+        state.SelectTool(0);
+        state.SelectNotes({});
+        view.Build();
+        const auto frame = [&] { static_cast<void>(view.Update({0, 0, 1, input, audio, {}})); };
+        const int laneY = static_cast<int>((editor_layout::LaneTop + 60) * 1.5F), footerY = static_cast<int>(690 * 1.5F);
+        InputStateTestAccess::Click(input, static_cast<int>(400 * 1.5F), laneY);
+        frame();
+        InputStateTestAccess::Hold(input, static_cast<int>(800 * 1.5F), laneY);
+        frame();
+        InputStateTestAccess::Hold(input, static_cast<int>(900 * 1.5F), footerY);
+        frame();
+        InputStateTestAccess::Release(input, static_cast<int>(900 * 1.5F), footerY);
+        frame();
+        InputStateTestAccess::Reset(input);
+        frame();
+        Check(state.NoteSelectionRange().has_value(), "A drag released over the footer ends its selection.");
+        state.SelectNotes({});
+        state.SelectTab(EditorTab::Audio);
+        view.Build();
+        std::cout << "Editor drag over the shell passed." << std::endl;
+    }
+
     // The footer's buttons run when released over them.
     void TestFooterControls(EditorView &view, EditorWorkspace &state, InputState &input,
                             AudioSystem &audio, const float fasterX, const float rateY)
@@ -1027,6 +1084,8 @@ int main(int argc, char** argv)
         Check(state.PlaybackRate() == 1.0, "Clicking the rate value must return to 1.00x.");
         TestFooterControls(view, state, input, audio, rateLeft + 30 + 62 + 15, rateY);
         TestDivisionEnd(*canvas, view, state, input, audio);
+        TestDragOverShell(view, state, input, audio);
+        TestDialogCoversShell(*canvas, view, state, input, audio);
         Accept(state.SetPlaybackRate(1));
         // Channel heads: the caption beside the icon opens and closes the panel like the icon does.
         {
