@@ -171,6 +171,8 @@ namespace
     constexpr std::wstring_view MenuFaceName = L"Segoe UI";
     constexpr std::uint16_t MenuWeight = 400;
     constexpr Color MenuRule = ui_colors::Rgb(0xFFFFFF, .2F);
+    // On the menu's dark plate: a key at an item's right end like a hint's note, a disabled item fainter.
+    constexpr Color MenuDetail = HintNote, MenuDisabled = ui_colors::Rgb(0xFFFFFF, .38F);
     // Dialogs: a navy scrim over the screen; a panel scales down only where it does not fit.
     constexpr Color DialogScrim = ui_colors::Rgb(0x142F5E, .42F);
     // An alert's plain and irreversible buttons: a 2px underline, light at rest, strong while pointed or held.
@@ -231,6 +233,7 @@ namespace
         TabStyle style;
         style.text = Text(fonts, size, TabWeight, theme::Caption);
         style.chosenText = theme::BrandText;
+        style.disabledText = DisabledCaption;
         style.underline = theme::Brand;
         return style;
     }
@@ -265,6 +268,9 @@ namespace
                      ui_colors::White};
         list.chosenItem = list.item;
         list.empty = list.item;
+        list.detail = list.item;
+        list.detail.color = MenuDetail;
+        list.disabledItem = MenuDisabled;
         list.activeFill = theme::Brand;
         list.activeBar = theme::Brand;
         list.rule = MenuRule;
@@ -300,9 +306,9 @@ namespace
         return style;
     }
 
-    // Skin parts. A button shape's slanted ends are 48 of its 128 high picture at any height; a slider bar's ends are
-    // half its height (its rounded end); a slider thumb is drawn at half the picture's size.
-    constexpr float ButtonEndShare = 48.0F / 128.0F, BarEndShare = 0.5F, ThumbScale = 0.5F;
+    // Skin parts. A button shape's slanted ends are 3/8 of its picture's height at any height (the 0.375 slope); a
+    // slider bar's ends are half its height (its rounded end); a slider thumb is drawn at half the picture's size.
+    constexpr float ButtonEndShare = 3.0F / 8.0F, BarEndShare = 0.5F, ThumbScale = 0.5F;
     // A finished picture (a slider part) is shown as drawn; without its own disabled picture it fades to this.
     constexpr Color AsDrawn = ui_colors::White, FadedAsDrawn{1, 1, 1, .45F};
 
@@ -318,13 +324,21 @@ namespace
                                                          const std::string_view scene, const std::string &key,
                                                          StateColors colours)
     {
+        // A picture that does not decode (a broken file in a user skin) falls back to the Default Skin's picture of
+        // the same name, like the other skin images; none when that does not decode either.
         const auto image = [&](const std::string &name) -> ImageHandle {
             const auto path = skin.Image(scene, name);
             if (path.empty())
                 return {};
-            const auto registered = visuals.TryRegisterImage(path);
-            const auto *handle = std::get_if<ImageHandle>(&registered);
-            return handle != nullptr ? *handle : ImageHandle{};
+            for (const auto &candidate : {path, skin.DefaultImageFor(path)})
+            {
+                if (candidate.empty())
+                    continue;
+                const auto registered = visuals.TryRegisterImage(candidate);
+                if (const auto *handle = std::get_if<ImageHandle>(&registered))
+                    return *handle;
+            }
+            return {};
         };
         const ImageHandle normal = image(key);
         const auto size = normal ? visuals.GetImageSize(normal) : std::nullopt;
@@ -344,11 +358,14 @@ namespace
         return {picture.states, {left ? end : 0.0F, right ? end : 0.0F, picture.size}, 0.0F};
     }
 
-    [[nodiscard]] StateColors Finished()
+    // A finished picture (a slider part) as drawn: faded when disabled unless the skin draws its own disabled picture.
+    [[nodiscard]] std::optional<SkinPicture> ReadFinished(const SkinSetSelection &skin, ScreenVisual2DManager &visuals,
+                                                          const std::string_view scene, const std::string &key)
     {
-        StateColors colours = StateColors::Solid(AsDrawn);
-        colours.disabled = FadedAsDrawn;
-        return colours;
+        auto picture = ReadPicture(skin, visuals, scene, key, StateColors::Solid(AsDrawn));
+        if (picture.has_value() && !picture->states.disabledImage)
+            picture->states.disabled = FadedAsDrawn;
+        return picture;
     }
 
     void ApplyPrimary(ButtonStyle &style, const SkinSetSelection &skin, ScreenVisual2DManager &visuals)
@@ -361,11 +378,11 @@ namespace
     void ApplySlider(SliderStyle &style, const SkinSetSelection &skin, ScreenVisual2DManager &visuals,
                      const std::string_view scene, const std::string &prefix)
     {
-        if (const auto track = ReadPicture(skin, visuals, scene, prefix + ".Track", Finished()))
+        if (const auto track = ReadFinished(skin, visuals, scene, prefix + ".Track"))
             style.rail = Sliced(*track, BarEndShare, true, true);
-        if (const auto fill = ReadPicture(skin, visuals, scene, prefix + ".Fill", Finished()))
+        if (const auto fill = ReadFinished(skin, visuals, scene, prefix + ".Fill"))
             style.fill = Sliced(*fill, BarEndShare, true, true);
-        if (const auto thumb = ReadPicture(skin, visuals, scene, prefix + ".Thumb", Finished()))
+        if (const auto thumb = ReadFinished(skin, visuals, scene, prefix + ".Thumb"))
         {
             style.knob = {thumb->states, {0.0F, 0.0F, thumb->size}, 0.0F};
             style.knobSize = {thumb->size.width * ThumbScale, thumb->size.height * ThumbScale};
