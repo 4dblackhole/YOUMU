@@ -257,13 +257,13 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 
 | 모양(`UiTheme`) | 생김새 | 쓰는 곳 |
 | --- | --- | --- |
-| `PrimaryButton` | 코발트 평행사변형(양 끝 14 기울기), 흰 14px 800 | 모달의 Apply·Done |
+| `PrimaryButton` | 코발트 평행사변형(스킨 `Common/Buttons.Slant` 모양을 버튼 색으로 칠함, 기울기 0.375, 없으면 상자), 흰 14px 800 | 모달·경고의 주 버튼 |
 | `SecondaryButton` | 흰 72% 바탕, 코발트 글자 | 모달의 Cancel |
 | `GhostButton` | 바탕 없음, 코발트 글자·아이콘, 가리키면 옅은 코발트 | 모달의 닫기·Reset, 옵션 서랍 닫기, 키 설정 닫기·지우기 |
 | `Switch` | 켜짐 코발트, 꺼짐 회청색, 흰 손잡이 | Play options 줄, 곡 필터·기록 필터 줄 |
 | `FormTabs` | 13px 800, 고른 탭은 코발트 글자와 밑줄 | Play options 단위·모드 옵션 |
 | `CompactTabs` | 12px 800, 같은 색 | 기록 필터 Any/On/Off·모드 옵션 |
-| `PercentSlider` | 옅은 코발트 레일, 코발트 채움, 남색 손잡이, 값 `n%` | 옵션 음량·키 빔 불투명도·배경 밝기 |
+| `PercentSlider` | 옅은 코발트 레일, 코발트 채움, 남색 손잡이(스킨 `Options/Slider.*` 그림이 있으면 그 그림), 값 `n%` | 옵션 음량·키 빔 불투명도·배경 밝기 |
 
 - 버튼: 놓을 때 그 위면 누른 것이다. 누른 채 밖으로 나가면 누른 모습이 남고, 밖에서 놓으면 누르지 않은 것이다.
   꺼진 버튼은 누를 수 없고 흐린 글자다.
