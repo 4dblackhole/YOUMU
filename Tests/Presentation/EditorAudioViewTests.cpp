@@ -97,6 +97,14 @@ struct InputStateTestAccess
         input.mouseButtonsDown_[static_cast<std::size_t>(MouseButton::Left)] = true;
     }
     // The frame after Click: the button comes up over the same point.
+    // A right press and its release in the same frame over the point.
+    static void RightTap(InputState &input, int x, int y)
+    {
+        Reset(input);
+        input.SetMousePosition(x, y, true);
+        input.SetMouseButton(MouseButton::Right, true, 1);
+        input.SetMouseButton(MouseButton::Right, false, 2);
+    }
     // The right button let go over the point (a right press's end).
     static void RightRelease(InputState &input, int x, int y)
     {
@@ -1013,8 +1021,82 @@ namespace
         rightPress(buttonX(0));
         Check(canvas.Overlays().OpenCount() == 0 && state.Document().Revision() == revision,
               "Q has no variants: no menu, nothing erased.");
+
+        // A press and its release in one frame (a touchpad tap, a heavy frame) open the menu too.
+        const int buttonY = static_cast<int>(y * 1.5F), wX = static_cast<int>(buttonX(1) * 1.5F);
+        InputStateTestAccess::RightTap(input, wX, buttonY);
+        frame();
+        InputStateTestAccess::Reset(input);
+        frame();
+        Check(canvas.Overlays().OpenCount() == 1, "A right tap within one frame opens the menu.");
+        InputStateTestAccess::EditKey(input, VK_ESCAPE);
+        frame();
+        InputStateTestAccess::Reset(input);
+        frame();
+
+        // A right press that closes the File menu opens nothing at its release.
+        InputStateTestAccess::Key(input, VK_F10);
+        frame();
+        InputStateTestAccess::Reset(input);
+        frame();
+        Check(canvas.Overlays().OpenCount() == 1, "F10 opens the File menu.");
+        rightPress(buttonX(1));
+        Check(canvas.Overlays().OpenCount() == 0, "A right press that closed a menu opens no tool menu at its release.");
+
+        // A right press that erased on the lane and is let go over a tool opens nothing.
+        const auto beforeErase = state.Document().Revision();
+        const auto laneY = static_cast<int>((editor_layout::LaneTop + 40) * 1.5F);
+        InputStateTestAccess::RightClick(input, static_cast<int>(700 * 1.5F), laneY);
+        frame();
+        InputStateTestAccess::RightRelease(input, wX, buttonY);
+        frame();
+        InputStateTestAccess::Reset(input);
+        frame();
+        Check(canvas.Overlays().OpenCount() == 0, "A right press begun on the lane opens no tool menu at its release.");
+        // The chart stays as saved for the tests after this one.
+        if (state.Document().Revision() != beforeErase)
+            state.Undo();
+
+        // Opening the menu ends a long note being placed and keeps the note selection.
+        if (!state.Document().Notes().empty())
+        {
+            const std::array<std::size_t, 1> first{0};
+            state.SelectNotes(first);
+        }
+        const auto selected = state.SelectedNoteIds();
+        state.SelectTool(11);
+        Accept(state.PlaceNote({2, {}}));
+        Check(state.Mode().HasPendingPlacement(), "A roll waits for its end.");
+        rightPress(buttonX(3));
+        Check(canvas.Overlays().OpenCount() == 1 && !state.Mode().HasPendingPlacement() &&
+                  state.SelectedNoteIds() == selected,
+              "Opening the menu ends the unfinished roll and keeps the selection.");
+        InputStateTestAccess::EditKey(input, VK_ESCAPE);
+        frame();
+        InputStateTestAccess::Reset(input);
+        frame();
+
+        // A shortcut runs with the menu open and closes it; the menu opens again afterwards.
+        const auto notesBefore = state.Document().Notes().size();
+        Accept(state.AddNote({3, {}}, 1));
+        rightPress(buttonX(1));
+        Check(canvas.Overlays().OpenCount() == 1, "The menu is open before the shortcut.");
+        InputStateTestAccess::Chord(input, VK_LCONTROL, 'Z');
+        frame();
+        InputStateTestAccess::Reset(input);
+        frame();
+        Check(canvas.Overlays().OpenCount() == 0 && state.Document().Notes().size() == notesBefore,
+              "Ctrl+Z undoes with the menu open and closes it.");
+        rightPress(buttonX(1));
+        Check(canvas.Overlays().OpenCount() == 1, "After a shortcut closed it, the menu opens again.");
+        InputStateTestAccess::EditKey(input, VK_ESCAPE);
+        frame();
+        InputStateTestAccess::Reset(input);
+        frame();
         state.SelectTool(0);
-        std::cout << "Editor tool variant menu: rows, check, choice, Escape, tab change passed." << std::endl;
+        std::cout << "Editor tool variant menu: rows, check, choice, Escape, tab change, tap, closed-menu press, lane "
+                     "press, selection, shortcut passed."
+                  << std::endl;
     }
 
     // The Compose tool row and heads as engine controls (C-1..C-3, C-17, C-26, C-27): the view tabs choose the view and

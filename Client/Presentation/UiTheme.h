@@ -2,6 +2,7 @@
 #include "PhantomCore.h"
 #include "Presentation/UiFonts.h"
 
+#include <array>
 #include <cstdint>
 
 class SkinSetSelection;
@@ -113,8 +114,11 @@ class UiTheme final
         // caption, the −/+ steps and the spacing.
         PhantomCore::ButtonStyle laneColumn, laneColumnOpen, laneCaption, laneStep;
         PhantomCore::ControlTextStyle laneValue, laneSpacingCaption, laneSpacing;
-        // The Zones head's row names and their On/Off states.
+        // The Zones head's row names and their On/Off states, the rows' colours (Syncopation, Highlight, bar lines) and
+        // the head's fill under them.
         PhantomCore::ControlTextStyle zoneName, zoneState;
+        std::array<PhantomCore::Color, 3> zoneColors;
+        PhantomCore::Color zoneFill;
         // The Audio tab's tool row: the range and offset steps, the shown range and the Offset caption.
         PhantomCore::ButtonStyle audioStep;
         PhantomCore::ControlTextStyle audioWindow, audioCaption;

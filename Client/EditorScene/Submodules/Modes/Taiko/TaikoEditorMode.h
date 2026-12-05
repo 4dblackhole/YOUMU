@@ -6,6 +6,7 @@
 #include "TaikoRealtimeView.h"
 #include "TaikoScoreView.h"
 #include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
+#include <utility>
 #include <array>
 #include <cstdint>
 #include <map>
@@ -37,6 +38,10 @@ class TaikoEditorMode final : public IEditorMode
         return pending_.has_value();
     }
     bool CancelInteraction() noexcept override;
+    bool CancelPlacement() noexcept override
+    {
+        return std::exchange(pending_, std::nullopt).has_value();
+    }
     void EndSelectionDrag() noexcept override
     {
         selectionDrag_.reset();

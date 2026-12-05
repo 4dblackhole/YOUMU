@@ -100,5 +100,7 @@ class EditorComposeTab final : public EditorFormTab
         PhantomCore::OverlayId overlay{};
     };
     std::optional<ToolMenu> toolMenu_;
+    // The tool group a right press began over; its release over the same group opens the menu.
+    std::optional<std::size_t> rightPressGroup_;
     EditorRevisionWatch toolMenuWatch_{EditorChange::Layout};
 };

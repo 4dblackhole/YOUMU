@@ -19,7 +19,6 @@ struct EditorTextSet
     std::wstring_view realtimeZoom;
     std::wstring_view beatDivider;
     std::wstring_view directInput;
-    std::wstring_view beatDivisionDialog;
     std::wstring_view tools;
 
     std::wstring_view timingTitle;
