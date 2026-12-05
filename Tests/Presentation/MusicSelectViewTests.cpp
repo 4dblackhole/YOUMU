@@ -1871,6 +1871,8 @@ namespace
         };
 
         Check(!rightClick(Need(Find(canvas->Root(), "Difficulty.1"), "The focused card lists its difficulties.")), "A right-click opens the menu without starting the chart.");
+        Check(menu() && menu()->GetComponent<SpriteVisualComponent>()->CornerRadius() == 4.0F,
+              "The song menu is a navy plate with rounded corners.");
         Check(menu() && selection.PatternIndex() == 1,
               "Right-clicking a difficulty selects it and opens the song menu.");
         Check(item("newDifficulty") && item("deleteDifficulty"), "A difficulty row's menu offers New difficulty and its delete.");
