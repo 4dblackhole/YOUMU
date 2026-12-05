@@ -8,6 +8,7 @@
 #include "Taiko/TaikoModeOptions.h"
 #include "../SongSelectionEdits.h"
 #include "../CommandChecks.h"
+#include <algorithm>
 #include <memory>
 #include <Windows.h>
 #include <cmath>
@@ -50,10 +51,23 @@ namespace
         return true;
     }
     bool FieldShown(Visual2DCanvas &canvas, std::size_t index) { return Shown(Field(canvas, index).Owner()); }
-    // A switch row is on when its knob sits at the right end of the track.
     bool SwitchOn(Visual2DCanvas &canvas, std::string_view row)
     {
-        return Find(Find(canvas.Root(), row), "Knob").Bounds().x > 10;
+        return ui_kit::SwitchOf(Find(Find(canvas.Root(), row), "Switch")).IsOn();
+    }
+    // What a click on the tab labelled label reports: SelectionChanged from its group.
+    Action ChooseTab(Visual2DCanvas &canvas, std::string_view group, std::wstring_view label)
+    {
+        const auto &tabs = ui_kit::TabsOf(Find(canvas.Root(), group)).Tabs();
+        const auto found = std::ranges::find(tabs, label, &Tab::label);
+        if (found == tabs.end()) throw std::runtime_error("Tab missing.");
+        return ActionFor(canvas, group, Action::SelectionChanged{static_cast<std::size_t>(found - tabs.begin())});
+    }
+    std::wstring ChosenTab(Visual2DCanvas &canvas, std::string_view group)
+    {
+        auto &tabs = ui_kit::TabsOf(Find(canvas.Root(), group));
+        const auto chosen = tabs.Chosen();
+        return chosen ? tabs.Tabs()[*chosen].label : std::wstring();
     }
     // F1 and F2 are the panel's even while a number field has the focus; Escape and Enter are the field's then.
     void TestFunctionKeysWhileTyping()
@@ -112,18 +126,16 @@ namespace
         const auto click = [&](std::string_view name) {
             Check(panel.ProcessAction(ActionFor(canvas, name)), "A visible control can be used.");
         };
-        click("PlayOptions.Unit.1");
+        Check(panel.ProcessAction(ChooseTab(canvas, "PlayOptions.Unit", L"BPM")) &&
+                  ChosenTab(canvas, "PlayOptions.Unit") == L"BPM",
+              "The BPM unit tab chooses BPM.");
         click("PlayOptions.random"); click("PlayOptions.mirror");
         click("PlayOptions.ignoreScroll"); click("PlayOptions.metronome");
         click("PlayOptions.accelerate.More");
         click("PlayOptions.musicPitch"); click("PlayOptions.overrideJudge");
-        const auto strokeTab = [&](std::string_view name) {
-            return Find(Find(canvas.Root(), name), "Underline").IsVisible();
-        };
-        Check(strokeTab("PlayOptions.MaxStrokes.2") && !strokeTab("PlayOptions.MaxStrokes.3"),
-              "Max strokes starts on its default tab, 2.");
-        click("PlayOptions.MaxStrokes.3");
-        Check(strokeTab("PlayOptions.MaxStrokes.3") && !strokeTab("PlayOptions.MaxStrokes.2"),
+        Check(ChosenTab(canvas, "PlayOptions.MaxStrokes.Tabs") == L"2", "Max strokes starts on its default tab, 2.");
+        Check(panel.ProcessAction(ChooseTab(canvas, "PlayOptions.MaxStrokes.Tabs", L"3")) &&
+                  ChosenTab(canvas, "PlayOptions.MaxStrokes.Tabs") == L"3",
               "A max strokes tab selects itself.");
         Check(FieldShown(canvas, 2) && FieldShown(canvas, 3) && FieldShown(canvas, 4),
               "Judge and Random reveal their own fields.");

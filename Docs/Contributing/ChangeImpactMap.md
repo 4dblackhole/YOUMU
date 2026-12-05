@@ -42,6 +42,8 @@
 | 경고 대화상자 | UiAlert, UiTextWrap.h, EditorAlerts.cpp | RunOptionsPanelTests, RunResultPresentationTests, RunMusicSelectViewTests, EditorAudioViewTests |
 | 드롭다운 | 엔진 Dropdown·PopupList, UiTheme·UiKit, 화면의 목록 열림 처리(MusicSelectView, LogoView) | 엔진 TestVisual2DDropdown, RunOptionsPanelTests, RunMusicSelectViewTests(TestSortListThroughScreen), RunTitlePlayerTests |
 | 평평한 모달 | UiModal | RunMusicSelectViewTests, RunSkinTests |
+| 버튼·스위치·탭·슬라이더 | 엔진 Button·Switch·TabGroup·Slider, UiTheme·UiKit, UiModal, PlayOptionsPanel, SongFilterPanel, RecordFilterPanel, OptionsPercentSlider | 엔진 TestVisual2DButtons, RunOptionsPanelTests(TestVolumes), RunMusicSelectViewTests |
+| 글로벌 오프셋 칸 | 엔진 TextField(NumberScrub), OptionsAudio | 엔진 TestVisual2DButtons(숫자 끌기), RunOptionsPanelTests(TestExtraOptions) |
 | 컨트롤 스타일·만들기(입력칸, 스크롤바) | UiTheme, UiKit | RunMusicSelectViewTests, RunOptionsPanelTests, RunSkinTests, RunEditorPresentationTests |
 | 툴팁 | UiTooltip, `[Tooltips]` 문구 | TestTooltip, TestTooltipLines, RunMusicSelectViewTests, RunResultPresentationTests |
 | 스크롤(곡 목록·폴더 탭·옵션 본문) | 엔진 ScrollView·Scrollbar, SongListView, SongFavoriteTabs, OptionsPanel | TestSongListScrolling(RunMusicSelectViewTests), RunOptionsPanelTests, 엔진 TestVisual2DControls |

@@ -37,6 +37,17 @@ class UiTheme final
     [[nodiscard]] const PhantomCore::DropdownStyle &FormDropdown() const noexcept { return formDropdown_; }
     [[nodiscard]] const PhantomCore::DropdownStyle &CompactDropdown() const noexcept { return compactDropdown_; }
     [[nodiscard]] const PhantomCore::DropdownStyle &ModeDropdown() const noexcept { return modeDropdown_; }
+    // Buttons of panels and dialogs: the slanted cobalt primary action, the white secondary one and the clear
+    // ghost (reset, close; it takes an icon through UiKit::IconButton).
+    [[nodiscard]] const PhantomCore::ButtonStyle &PrimaryButton() const noexcept { return primaryButton_; }
+    [[nodiscard]] const PhantomCore::ButtonStyle &SecondaryButton() const noexcept { return secondaryButton_; }
+    [[nodiscard]] const PhantomCore::ButtonStyle &GhostButton() const noexcept { return ghostButton_; }
+    [[nodiscard]] const PhantomCore::SwitchStyle &Switch() const noexcept { return switch_; }
+    // Underline tabs: a form's (13px) and a compact one (12px, the record filter).
+    [[nodiscard]] const PhantomCore::TabStyle &FormTabs() const noexcept { return formTabs_; }
+    [[nodiscard]] const PhantomCore::TabStyle &CompactTabs() const noexcept { return compactTabs_; }
+    // The options drawer's 0..100% sliders: a cobalt fill and navy knob, the percentage after the track.
+    [[nodiscard]] const PhantomCore::SliderStyle &PercentSlider() const noexcept { return percentSlider_; }
 
   private:
     struct FieldPair
@@ -55,4 +66,11 @@ class UiTheme final
     const PhantomCore::DropdownStyle formDropdown_;
     const PhantomCore::DropdownStyle compactDropdown_;
     const PhantomCore::DropdownStyle modeDropdown_;
+    const PhantomCore::ButtonStyle primaryButton_;
+    const PhantomCore::ButtonStyle secondaryButton_;
+    const PhantomCore::ButtonStyle ghostButton_;
+    const PhantomCore::SwitchStyle switch_;
+    const PhantomCore::TabStyle formTabs_;
+    const PhantomCore::TabStyle compactTabs_;
+    const PhantomCore::SliderStyle percentSlider_;
 };

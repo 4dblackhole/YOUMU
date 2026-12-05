@@ -12,28 +12,18 @@ using namespace ui_modal;
 
 namespace
 {
-    constexpr float TitleTop = 28, TitleHeight = 33, CloseSize = 32, Cut = 14, ButtonPadding = 16, PrimaryPadding = 26;
+    constexpr float TitleTop = 28, TitleHeight = 33, CloseSize = 32, ButtonPadding = 16, PrimaryPadding = 26;
+    // The reset button's icon and text: room, icon, gap; the close button's icon stands this far in.
+    constexpr float ResetRoom = 17, ResetIcon = 18, ResetGap = 8, CloseInset = 7;
     constexpr float BandHeight = 4, SparkleWidth = 22;
     constexpr Color Transparent{1, 1, 1, 0};
     constexpr auto Surface = ui_colors::Rgb(0xF0F8FF, .98F), Scrim = ui_colors::Rgb(0x142F5E, .42F);
     constexpr auto FooterRule = ui_colors::Rgb(0xD3E2F8), Sparkle = ui_colors::Rgb(0x5B8FE6);
-    constexpr auto PrimaryHover = ui_colors::Rgb(0x2A5DB4), PrimaryPressed = ui_colors::theme::BrandDeep;
-    constexpr auto SecondaryFill = ui_colors::Rgb(0xFFFFFF, .72F), HoverFill = ui_colors::Rgb(0xFFFFFF, .8F);
     constexpr auto PressedFill = ui_colors::Rgb(0xE6EEFC), Danger = ui_colors::theme::Danger;
     constexpr auto FieldFill = ui_colors::Rgb(0xFFFFFF, .74F), FieldDisabled = ui_colors::Rgb(0xFFFFFF, .4F);
-    constexpr auto SwitchOff = ui_colors::Rgb(0x7F97B0);
     // 16:9 is the reference; a narrower canvas scales the modal like the song select board.
     constexpr float ReferenceWidth = 1280;
 
-    // Drops the pointer handler of a node this object made, so an event that still reaches the node calls
-    // nothing of an object that has forgotten it.
-    void ClearPointerHandler(Visual2DNode *node) noexcept
-    {
-        if (node == nullptr)
-            return;
-        if (auto *receiver = node->GetComponent<PointerReceiverComponent>())
-            receiver->SetHandler({});
-    }
     template <class T> T &Require(Visual2DNode &node)
     {
         auto *component = node.GetComponent<T>();
@@ -62,19 +52,6 @@ namespace
         text.SetFontWeight(weight);
         text.SetTextColor(color);
         text.SetHorizontalAlignment(alignment);
-    }
-    // One slanted end of the primary button: a large square turned so one edge runs along the slant, clipped by
-    // the end's box. The left end fills below its diagonal, the right end above it.
-    void PlaceCap(Visual2DNode &end, Visual2DNode &square, const float height, const bool leftEnd)
-    {
-        end.SetClipRect({0, 0, Cut, height});
-        const float length = std::hypot(Cut, height), side = length * 2;
-        const float direction = leftEnd ? 1.0F : -1.0F;
-        const Point normal{direction * height / length, -direction * Cut / length};
-        square.SetPivot({.5F, .5F});
-        square.SetSize({side, side});
-        square.SetPosition({Cut * .5F + normal.x * side * .5F, height * .5F + normal.y * side * .5F});
-        square.Transform().SetRotationRollPitchYaw(0.0F, 0.0F, std::atan2(height, Cut));
     }
     Visual2DNode &Fill(Visual2DNode &parent, std::string name, const Color color)
     {
@@ -183,53 +160,6 @@ namespace ui_modal
         }
     }
 
-    Visual2DNode &CreateSwitch(Visual2DNode &parent, std::string name)
-    {
-        auto &node = CreateButton(parent, {}, L"", std::move(name));
-        Require<SpriteVisualComponent>(node).SetCornerRadius(2);
-        auto &knob = Fill(node, "Knob", ui_colors::White);
-        Require<SpriteVisualComponent>(knob).SetCornerRadius(2);
-        SetSwitch(node, false, true);
-        return node;
-    }
-
-    void SetSwitch(Visual2DNode &node, const bool on, const bool enabled)
-    {
-        const auto track = on ? Brand : SwitchOff;
-        const Color dimmed{track.red, track.green, track.blue, .4F};
-        Paint(node, enabled ? track : dimmed);
-        node.SetEnabled(enabled);
-        for (const auto &child : node.Children())
-            if (child->Name() == "Knob")
-            {
-                child->SetBounds({on ? 19.0F : 3.0F, 3, 18, 18});
-                Paint(*child, enabled ? ui_colors::White : ui_colors::Rgb(0xFFFFFF, .7F));
-            }
-    }
-
-    Visual2DNode &CreateTab(const UiFonts &fonts, Visual2DNode &parent, std::string name, const std::wstring_view text,
-                            const float size)
-    {
-        auto &node = CreateButton(parent, {}, std::wstring(text), std::move(name));
-        Paint(node, Transparent);
-        StyleText(fonts, Require<TextVisualComponent>(node), size, 800, Caption, TextAlignment::Center);
-        static_cast<void>(Fill(node, "Underline", Brand));
-        SetTabSelected(node, false);
-        return node;
-    }
-
-    void SetTabSelected(Visual2DNode &node, const bool selected)
-    {
-        Require<TextVisualComponent>(node).SetTextColor(selected ? BrandText : Caption);
-        const auto size = node.NodeSize();
-        for (const auto &child : node.Children())
-            if (child->Name() == "Underline")
-            {
-                child->SetVisible(selected);
-                child->SetBounds({0, 0, size.width, 3});
-            }
-    }
-
     Visual2DNode &CreateRule(Visual2DNode &parent, std::string name)
     {
         return Fill(parent, std::move(name), Rule);
@@ -251,8 +181,8 @@ namespace ui_modal
 
 } // namespace ui_modal
 
-UiModal::UiModal(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiFonts &fonts, Setup setup)
-    : fonts_(fonts), canvas_(canvas), width_(setup.width)
+UiModal::UiModal(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiTheme &theme, Setup setup)
+    : theme_(theme), fonts_(theme.Fonts()), canvas_(canvas), width_(setup.width)
 {
     const auto &prefix = setup.prefix;
     overlay_ = &CreatePanel(canvas.Root(), {}, prefix + ".Overlay");
@@ -266,12 +196,14 @@ UiModal::UiModal(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiF
     sparkle_ = &CreateText(fonts_, *panel_, "Sparkle", 18, 900, Sparkle);
     SetText(fonts_, *sparkle_, L"✦");
     title_ = &CreateText(fonts_, *panel_, prefix + ".Title", 26, 900, Ink);
+    const auto icon = [&setup, &skin](const wchar_t *key) {
+        return setup.visuals ? setup.visuals->RegisterImage(Common(skin, key)) : ImageHandle{};
+    };
     if (setup.close)
     {
-        close_ = &CreateButton(*panel_, {}, L"", prefix + ".Close");
-        Paint(*close_, Transparent, HoverFill, PressedFill, Transparent);
-        auto &icon = CreateIcon(*close_, "Icon", setup.visuals, skin, L"Icons.x", BrandText);
-        icon.SetBounds({7, 7, 18, 18});
+        ButtonStyle closeLook = theme_.GhostButton();
+        closeLook.padding = CloseInset;
+        close_ = &ui_kit::IconButton(closeLook, *panel_, {}, icon(L"Icons.x"), L"", prefix + ".Close");
     }
     body_ = &panel_->CreateChild(prefix + ".Body");
     status_ = &panel_->CreateChild(prefix + ".Status");
@@ -281,60 +213,19 @@ UiModal::UiModal(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiF
     status_->SetVisible(false);
     rule_ = &Fill(*panel_, "FooterRule", FooterRule);
 
-    reset_ = &CreateButton(*panel_, {}, L"", prefix + ".Reset");
-    Paint(*reset_, Transparent, ui_colors::Rgb(0x1F4C99, .08F), ui_colors::Rgb(0x1F4C99, .16F), Transparent);
-    resetIcon_ = &CreateIcon(*reset_, "Icon", setup.visuals, skin, L"Icons.retry", BrandText);
-    resetText_ = &CreateText(fonts_, *reset_, "Text", 14, 800, BrandText);
+    ButtonStyle resetLook = theme_.GhostButton();
+    resetLook.padding = ResetRoom;
+    resetLook.iconSize = ResetIcon;
+    resetLook.iconGap = ResetGap;
+    reset_ = &ui_kit::IconButton(resetLook, *panel_, {}, icon(L"Icons.retry"), L"", prefix + ".Reset");
     if (setup.cancel)
     {
-        cancel_ = &CreateButton(*panel_, {}, L"", prefix + ".Cancel");
-        Paint(*cancel_, SecondaryFill, ui_colors::White, PressedFill, SecondaryFill);
-        StyleText(fonts_, Require<TextVisualComponent>(*cancel_), 14, 800, BrandText, TextAlignment::Center);
+        cancel_ = &ui_kit::Button(theme_.SecondaryButton(), *panel_, {}, L"", prefix + ".Cancel");
         static_cast<void>(Fill(*cancel_, "Line", FieldLine));
     }
-    // The primary action is a cobalt parallelogram: a middle fill and two clipped slanted ends that follow the
-    // button's own pointer state.
-    primary_ = &CreateButton(*panel_, {}, L"", prefix + ".Apply");
-    Paint(*primary_, Transparent);
-    auto &middle = Fill(*primary_, "Fill", Brand);
-    for (std::size_t end = 0; end < 2; ++end)
-    {
-        primaryCaps_[end] = &CreatePanel(*primary_, {}, end == 0 ? "LeftEnd" : "RightEnd");
-        Paint(*primaryCaps_[end], Transparent);
-        primaryCapFills_[end] = &Fill(*primaryCaps_[end], "Fill", Brand);
-    }
-    primaryText_ = &CreateText(fonts_, *primary_, "Text", 14, 800, ui_colors::White);
-    Require<TextVisualComponent>(*primaryText_).SetHorizontalAlignment(TextAlignment::Center);
-    auto paintPrimary = [this, middleFill = &middle](const Color color) {
-        Paint(*middleFill, color);
-        for (auto *capFill : primaryCapFills_)
-            Paint(*capFill, color);
-    };
-    Require<PointerReceiverComponent>(*primary_)
-        .SetHandler([paintPrimary](Visual2DNode &, const PointerEvent &event, std::vector<Action> &) {
-            switch (event.Type())
-            {
-            case PointerEventType::Enter:
-            case PointerEventType::Release:
-                paintPrimary(PrimaryHover);
-                break;
-            case PointerEventType::Leave:
-                paintPrimary(Brand);
-                break;
-            case PointerEventType::Press:
-                paintPrimary(PrimaryPressed);
-                break;
-            default:
-                break;
-            }
-        });
+    // The primary action is the theme's cobalt parallelogram.
+    primary_ = &ui_kit::Button(theme_.PrimaryButton(), *panel_, {}, L"", prefix + ".Apply");
     overlay_->SetVisible(false);
-}
-
-UiModal::~UiModal()
-{
-    // The Canvas goes after this modal. The primary button's handler paints through this modal's pointers.
-    ClearPointerHandler(primary_);
 }
 
 void UiModal::SetTexts(const std::wstring_view title, const std::wstring_view reset, const std::wstring_view cancel,
@@ -343,10 +234,10 @@ void UiModal::SetTexts(const std::wstring_view title, const std::wstring_view re
     if (!panel_)
         return;
     SetText(fonts_, *title_, title);
-    SetText(fonts_, *resetText_, reset);
+    SetText(fonts_, *reset_, reset);
     if (cancel_)
         SetText(fonts_, *cancel_, cancel);
-    SetText(fonts_, *primaryText_, primary);
+    SetText(fonts_, *primary_, primary);
 }
 
 void UiModal::SetStatus(const std::wstring_view text)
@@ -392,10 +283,9 @@ void UiModal::LayoutFooter(const float panelHeight)
     const float ruleTop = panelHeight - BodyBottomSpace + FooterGap;
     Place(*rule_, {Padding, ruleTop, BodyWidth(), 1}, panelHeight);
     const float top = ruleTop + 1 + FooterPadding;
-    const float resetWidth = 17 + 18 + 8 + EstimateWidth(Require<TextVisualComponent>(*resetText_).Text(), 14) + 17;
+    const float resetWidth = ResetRoom + ResetIcon + ResetGap +
+                             EstimateWidth(Require<TextVisualComponent>(*reset_).Text(), 14) + ResetRoom;
     Place(*reset_, {Padding, top, resetWidth, ButtonHeight}, panelHeight);
-    resetIcon_->SetBounds({17, (ButtonHeight - 18) / 2, 18, 18});
-    resetText_->SetBounds({43, 0, resetWidth - 43, ButtonHeight});
     float right = width_ - Padding;
     LayoutPrimary(right, top);
     right -= primary_->NodeSize().width + 8;
@@ -411,16 +301,8 @@ void UiModal::LayoutFooter(const float panelHeight)
 void UiModal::LayoutPrimary(const float right, const float top)
 {
     const float panelHeight = panel_->NodeSize().height;
-    const float width = EstimateWidth(Require<TextVisualComponent>(*primaryText_).Text(), 14) + PrimaryPadding * 2;
+    const float width = EstimateWidth(Require<TextVisualComponent>(*primary_).Text(), 14) + PrimaryPadding * 2;
     Place(*primary_, {right - width, top, width, ButtonHeight}, panelHeight);
-    for (const auto &child : primary_->Children())
-        if (child->Name() == "Fill")
-            child->SetBounds({Cut, 0, width - Cut * 2, ButtonHeight});
-    primaryCaps_[0]->SetBounds({0, 0, Cut, ButtonHeight});
-    primaryCaps_[1]->SetBounds({width - Cut, 0, Cut, ButtonHeight});
-    for (std::size_t end = 0; end < 2; ++end)
-        PlaceCap(*primaryCaps_[end], *primaryCapFills_[end], ButtonHeight, end == 0);
-    primaryText_->SetBounds({0, 0, width, ButtonHeight});
 }
 
 void UiModal::SetVisible(const bool visible) noexcept

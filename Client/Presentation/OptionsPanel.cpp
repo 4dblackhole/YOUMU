@@ -68,8 +68,8 @@ void OptionsPanel::CreateFrame()
 
     // Header: title and close button above the scrolling body.
     title_ = &CreateCaption(theme_.Fonts(), *panel_, {BodyLeft + 24, 21, 240, 30}, 26, 900, HeadingColor, "Options.Title");
-    close_ = &CreateButton(*panel_, TopLeft({PanelWidth - 46, 18, 32, 32}, PanelHeight), L"", "Options.Close");
-    SetColors(*close_, Transparent, ui_colors::Rgb(0x1F4C99, .08F), ui_colors::Rgb(0x1F4C99, .16F), Transparent);
+    close_ = &ui_kit::Button(theme_.GhostButton(), *panel_, TopLeft({PanelWidth - 46, 18, 32, 32}, PanelHeight), L"",
+                             "Options.Close");
     CreateIcon(*close_, {6, 6, 20, 20}, "Icons.x", ui_colors::theme::BrandText, "Icon");
     headerRule_ = &CreateSprite(*panel_, TopLeft({BodyLeft, HeaderHeight - 1, BodyWidth, 1}, PanelHeight), {},
                                 "Options.HeaderRule");

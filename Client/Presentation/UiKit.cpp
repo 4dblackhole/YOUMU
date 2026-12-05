@@ -51,6 +51,72 @@ DropdownComponent &ui_kit::DropdownOf(Visual2DNode &node)
     return *dropdown;
 }
 
+namespace
+{
+    template <class Component> Component &Need(Visual2DNode &node, const char *maker)
+    {
+        auto *component = node.GetComponent<Component>();
+        if (component == nullptr)
+            throw std::logic_error(maker); // style-allow(throw): a programming error, not user data.
+        return *component;
+    }
+} // namespace
+
+Visual2DNode &ui_kit::Button(const ButtonStyle &look, Visual2DNode &parent, const Rect bounds, std::wstring text,
+                             std::string name)
+{
+    return CreateButton(parent, bounds, std::move(text), look, std::move(name));
+}
+
+Visual2DNode &ui_kit::IconButton(const ButtonStyle &look, Visual2DNode &parent, const Rect bounds, const ImageHandle icon,
+                                 std::wstring text, std::string name)
+{
+    ButtonStyle withIcon = look;
+    withIcon.icon = icon;
+    return CreateButton(parent, bounds, std::move(text), std::move(withIcon), std::move(name));
+}
+
+Visual2DNode &ui_kit::Switch(const UiTheme &theme, Visual2DNode &parent, const Rect bounds, std::string name)
+{
+    return CreateSwitch(parent, bounds, false, theme.Switch(), std::move(name));
+}
+
+void ui_kit::ShowSwitch(Visual2DNode &node, const bool on, const bool enabled)
+{
+    node.SetEnabled(enabled);
+    SwitchOf(node).SetOn(on);
+}
+
+SwitchComponent &ui_kit::SwitchOf(Visual2DNode &node)
+{
+    return Need<SwitchComponent>(node, "A switch node is made by ui_kit::Switch.");
+}
+
+Visual2DNode &ui_kit::Tabs(const TabStyle &look, Visual2DNode &parent, const float gap, std::string name)
+{
+    TabStyle style = look;
+    style.gap = gap;
+    return CreateTabGroup(parent, {}, {}, std::move(style), std::move(name));
+}
+
+TabGroupComponent &ui_kit::TabsOf(Visual2DNode &node)
+{
+    return Need<TabGroupComponent>(node, "A tab node is made by ui_kit::Tabs.");
+}
+
+Visual2DNode &ui_kit::Slider(const SliderStyle &look, Visual2DNode &parent, const Rect bounds, const SliderRange range,
+                             const float value, const float valueWidth, std::string name)
+{
+    SliderStyle style = look;
+    style.valueWidth = valueWidth;
+    return CreateSlider(parent, bounds, range, value, std::move(style), std::move(name));
+}
+
+SliderComponent &ui_kit::SliderOf(Visual2DNode &node)
+{
+    return Need<SliderComponent>(node, "A slider node is made by ui_kit::Slider.");
+}
+
 ScrollViewComponent &ui_kit::View(Visual2DNode &scrollView)
 {
     auto *view = scrollView.GetComponent<ScrollViewComponent>();
