@@ -45,13 +45,13 @@ class EditorForm final
     Id Field(PhantomCore::Rect rect, std::wstring caption, bool number, EditorFieldCommit commit);
     // Runs action when it is released over it.
     Id Button(PhantomCore::Rect rect, std::wstring text, const PhantomCore::ButtonStyle &look, EditorAction action);
-    // A switch at the row's right end and its caption before it.
+    // A switch over the whole row: its caption, then the track at the right end. A press anywhere on the row turns it.
     Id Switch(PhantomCore::Rect row, std::wstring caption, Toggle toggle);
     // One of options (a segmented row of equal tabs).
     Id Choice(PhantomCore::Rect row, std::vector<std::wstring> options, const PhantomCore::TabStyle &look, Choose choose);
 
     // A label's text (in the faces it was declared with), a button's or a switch's caption, or a field's value: the
-    // document's, which the field shows unless it is being typed in.
+    // document's, which the field shows unless it is being typed in. A choice keeps its options.
     void SetText(Id id, const std::wstring &text);
     void SetChosen(Id id, std::size_t index);
     void SetOn(Id id, bool on);
@@ -60,7 +60,6 @@ class EditorForm final
     void SetEnabled(Id id, bool enabled);
     // A button's look (play and pause, a value that marks a change).
     void SetLook(Id id, const PhantomCore::ButtonStyle &look);
-    // A control's rect as declared (a switch's whole row).
     void Place(Id id, PhantomCore::Rect rect);
     // Removes every control (a section whose rows changed is declared again). A field removed while typed in is left
     // like a hidden one: its text commits at the next Update.
@@ -90,7 +89,7 @@ class EditorForm final
         // Under parent_ (a field under its box), owned by the Canvas; the form removes them (Reset), as
         // EditorTextFields does its fields.
         PhantomCore::Visual2DNode *node{};
-        // A field's or a switch's caption beside it.
+        // A field's caption above it.
         PhantomCore::Visual2DNode *caption{};
         // A field's box (the field and the underline are inside it): what places and hides the field.
         PhantomCore::Visual2DNode *frame{};
@@ -113,9 +112,23 @@ class EditorForm final
     [[nodiscard]] PhantomCore::Visual2DNode &Caption(PhantomCore::Rect rect, std::wstring text);
     // A field's box at rect, with its underline and its text inset.
     void PlaceField(const Item &item, PhantomCore::Rect rect);
-    // A switch at its row's right end, its caption before it.
-    void PlaceSwitch(const Item &item, PhantomCore::Rect row);
-    void ShowSwitchCaption(PhantomCore::Visual2DNode &label, std::wstring caption) const;
+    // Each kind of control shows a text (SetText) and runs its command for one of its actions (Handle) its own way: a new
+    // kind adds its overloads.
+    void Show(const Item &item, std::monostate, const std::wstring &text) const;
+    void Show(const Item &item, FieldCommand &field, const std::wstring &text) const;
+    void Show(const Item &item, const EditorAction &, const std::wstring &text) const;
+    void Show(const Item &item, const Toggle &, const std::wstring &text) const;
+    void Show(const Item &item, const Choose &, const std::wstring &text) const;
+    [[nodiscard]] Answer Run(std::size_t index, std::monostate, const PhantomCore::Action &action,
+                             const EditorActionContext &context);
+    [[nodiscard]] Answer Run(std::size_t index, FieldCommand &field, const PhantomCore::Action &action,
+                             const EditorActionContext &context);
+    [[nodiscard]] Answer Run(std::size_t index, const EditorAction &click, const PhantomCore::Action &action,
+                             const EditorActionContext &context);
+    [[nodiscard]] Answer Run(std::size_t index, const Toggle &toggle, const PhantomCore::Action &action,
+                             const EditorActionContext &context);
+    [[nodiscard]] Answer Run(std::size_t index, const Choose &choose, const PhantomCore::Action &action,
+                             const EditorActionContext &context);
     [[nodiscard]] PhantomCore::TextFont LabelFont(const PhantomCore::TextFontSet &fonts, std::wstring_view text) const;
     // Commits a field's typed text; the commit may declare the form again, so the field is found again by id after it.
     [[nodiscard]] std::optional<std::string> CommitField(Id id, const EditorActionContext &context);

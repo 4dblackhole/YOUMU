@@ -9,6 +9,17 @@ void EditorFormTab::InitializeForm(Visual2DNode &editorNode, std::string name)
     // With the view's own fields: below the dialog scrim, which covers them while Curves or Find is open.
     formNode_->SetZIndex(EditorView::FieldsZ);
     form_.emplace(view_.Theme(), *formNode_);
+    themeRevision_ = view_.Theme().Revision();
+}
+
+bool EditorFormTab::Restyled()
+{
+    const auto revision = view_.Theme().Revision();
+    if (!form_.has_value() || revision == themeRevision_)
+        return false;
+    themeRevision_ = revision;
+    form_->Reset();
+    return true;
 }
 
 void EditorFormTab::PlaceForm(const Rect rect)

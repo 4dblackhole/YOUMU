@@ -1,6 +1,7 @@
 #include "EditorWorkspace.h"
 #include "App/AssetPaths.h"
 #include "Catalog/SongLayout.h"
+#include "EditorFieldEdit.h"
 #include "EditorTime.h"
 #include "EditorValueParsing.h"
 #include "EditorSupport.h"
@@ -136,6 +137,19 @@ std::optional<EditError> EditorWorkspace::SetPatternOffset(double milliseconds)
     auto pattern = Document().Pattern();
     pattern.patternOffsetMilliseconds = milliseconds;
     return Replace(std::move(pattern), Document().Effects());
+}
+
+EditorAction PatternOffsetStep(const double milliseconds)
+{
+    return [milliseconds](const EditorActionContext &context) {
+        const double now = context.state.Document().Header().PatternOffsetMilliseconds();
+        context.state.ReportRefusal(context.state.SetPatternOffset(now + milliseconds));
+    };
+}
+
+EditorFieldCommit PatternOffsetCommit()
+{
+    return NumberCommit([](EditorWorkspace &state, const double milliseconds) { return state.SetPatternOffset(milliseconds); });
 }
 std::optional<EditError> EditorWorkspace::TogglePlayback()
 {

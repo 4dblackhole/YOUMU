@@ -26,7 +26,8 @@ namespace
     constexpr FieldText SearchText{14, 600, 0};
     constexpr FieldText FormText{14, 400, 12};
     constexpr FieldText FormNumber{15, 400, 12};
-    constexpr FieldText EditorText{15, 600, 0};
+    // An editor field fills its box, so a press anywhere in it takes the keyboard; the text sits inset.
+    constexpr FieldText EditorText{15, 600, 6};
 
     // The selection is a light cobalt wash under the ink.
     constexpr float SelectionAlpha = .28F;
@@ -200,6 +201,9 @@ namespace
     constexpr Color FieldFill = ui_colors::Rgb(0xFFFFFF, .74F), FieldUnderline = ui_colors::Rgb(0xB5CFF5);
     constexpr Color FieldDisabled = ui_colors::Rgb(0xFFFFFF, .35F);
     constexpr float FormLabelSize = 14;
+    // A form switch's track at its row's right end and the caption before it.
+    constexpr float FormSwitchWidth = 44, FormSwitchHeight = 24, FormSwitchCaptionSize = 14;
+    constexpr std::uint16_t FormSwitchCaptionWeight = 600;
     // The Audio tab's steps: a light box over a light-blue line, and the captions beside them.
     constexpr Color AudioStepFill = ui_colors::Rgb(0xFFFFFF, .85F), AudioStepLine = ui_colors::Rgb(0x9CCBFA);
     constexpr float AudioStepSize = 15, AudioStepLineHeight = 2, AudioTextSize = 13;
@@ -406,6 +410,9 @@ namespace
         looks.fieldUnderline = FieldUnderline;
         looks.fieldDisabled = FieldDisabled;
         looks.formLabel = Text(fonts, FormLabelSize, FormLabelWeight, theme::Ink);
+        looks.formSwitch = MakeSwitch();
+        looks.formSwitch.trackSize = {FormSwitchWidth, FormSwitchHeight};
+        looks.formSwitch.caption = Text(fonts, FormSwitchCaptionSize, FormSwitchCaptionWeight, theme::Ink);
 
         looks.audioStep = MakeButton(fonts, States(AudioStepFill, PressedFill, GhostPressed, AudioStepFill), theme::Brand);
         looks.audioStep.frame.cornerRadius = 0;

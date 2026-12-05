@@ -41,10 +41,6 @@
 
 using namespace PhantomCore;
 
-namespace
-{
-} // namespace
-
 void TestEditorTextFieldFonts()
 {
     const BuiltInAssets assets = InstallTestAssets();

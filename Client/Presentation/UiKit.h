@@ -41,6 +41,9 @@ namespace ui_kit
                                                         std::string name);
     [[nodiscard]] PhantomCore::Visual2DNode &Switch(const UiTheme &theme, PhantomCore::Visual2DNode &parent,
                                                     PhantomCore::Rect bounds, std::string name);
+    // A switch in a look of its own (a captioned row's: SetCaption on SwitchOf).
+    [[nodiscard]] PhantomCore::Visual2DNode &Switch(const PhantomCore::SwitchStyle &look, PhantomCore::Visual2DNode &parent,
+                                                    PhantomCore::Rect bounds, std::string name);
     // Shows a switch's state; a disabled one takes no click.
     void ShowSwitch(PhantomCore::Visual2DNode &node, bool on, bool enabled);
     [[nodiscard]] PhantomCore::SwitchComponent &SwitchOf(PhantomCore::Visual2DNode &node);

@@ -555,6 +555,11 @@ void EditorAudioTab::Build()
     if (state_.Analysis().Running() || state_.Analysis().SpectrumRunning())
         Label({frame_.width - 324, editor_layout::BodyTop + 10, 300, 40}, std::wstring(text.analyzingAudio),
               {13, ui_colors::theme::Brand, TextAlignment::Trailing, 700});
+    if (Restyled())
+    {
+        DeclareTools();
+        toolsWatch_.Forget();
+    }
     if (toolsWatch_.Moved(state_.Revisions(), texts_.Revision(), frame_.width))
         ShowTools();
 }

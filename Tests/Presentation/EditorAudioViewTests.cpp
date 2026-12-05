@@ -228,16 +228,14 @@ namespace
         return result;
     }
 
-    // Presses target with the pointer and releases it there, then a quiet frame, as a user does (1280x720 shown in
-    // 1920x1080).
-    void PressNode(const Visual2DCanvas &canvas, EditorView &view, InputState &input, AudioSystem &audio,
-                   const Visual2DNode &target)
+    // Presses the pointer at a Canvas point and releases it there, then a quiet frame, as a user does (1280x720 shown
+    // in 1920x1080).
+    void PressAt(const Visual2DCanvas &canvas, EditorView &view, InputState &input, AudioSystem &audio, const Point at)
     {
         const auto frame = [&] { static_cast<void>(view.Update({0, 0, 1, input, audio, {}})); };
         const auto logical = canvas.LogicalSize();
-        const auto bounds = target.BoundsInCanvas();
-        const int x = static_cast<int>((bounds.x + bounds.width * .5F + logical.width * .5F) * 1.5F);
-        const int y = static_cast<int>((logical.height * .5F - bounds.y - bounds.height * .5F) * 1.5F);
+        const int x = static_cast<int>((at.x + logical.width * .5F) * 1.5F);
+        const int y = static_cast<int>((logical.height * .5F - at.y) * 1.5F);
         InputStateTestAccess::Click(input, x, y);
         frame();
         InputStateTestAccess::Release(input, x, y);
@@ -246,9 +244,18 @@ namespace
         frame();
     }
 
-    // The Audio offset field (A-2, A-22) in a view with a text input host, so a press puts the keyboard in it: Enter
-    // commits the typed offset as one edit, an offset out of the clock is refused with its reason, Escape brings the
-    // document's value back and Undo the old offset.
+    // Presses the middle of target.
+    void PressNode(const Visual2DCanvas &canvas, EditorView &view, InputState &input, AudioSystem &audio,
+                   const Visual2DNode &target)
+    {
+        const auto bounds = target.BoundsInCanvas();
+        PressAt(canvas, view, input, audio, {bounds.x + bounds.width * .5F, bounds.y + bounds.height * .5F});
+    }
+
+    // The Audio offset field (A-2, A-22) in a view with a text input host, so a press puts the keyboard in it (anywhere
+    // in its box): Enter commits the typed offset as one edit, an offset out of the clock is refused with its reason,
+    // Escape brings the document's value back and Undo the old offset. The Music panel shows the offset in the same
+    // digits, and a skin change declares the Audio and Metadata forms again in the new looks.
     void TestAudioOffsetField(EditorWorkspace &state, MeshRenderSystem &meshes, TextRenderSystem &textRendering,
                               AudioSystem &audio, TextCatalog &texts)
     {
@@ -258,7 +265,7 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
-        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const auto themeOwner = std::make_unique<UiTheme>(fonts); // On the heap: tests keep their stack small.
         QuietTextHost host;
         EditorView view(visuals, state, texts, skin, *themeOwner);
         view.Initialize({meshes, textRendering, renderer, audio, 1920, 1080, nullptr, nullptr, &host});
@@ -268,7 +275,8 @@ namespace
         auto *tools = canvas != nullptr ? FindNode(canvas->Root(), "Audio.Tools") : nullptr;
         if (tools == nullptr)
             throw std::runtime_error("The Audio tool row is missing.");
-        Visual2DNode &offsetField = *tools->Children()[7]->Children().back();
+        const Visual2DNode &box = *tools->Children()[6];
+        Visual2DNode &offsetField = *box.Children().back();
         auto &field = *offsetField.GetComponent<TextFieldComponent>();
         InputState input;
         const auto frame = [&] { static_cast<void>(view.Update({0, 0, 1, input, audio, {}})); };
@@ -281,8 +289,10 @@ namespace
         const double offset = state.Document().Header().PatternOffsetMilliseconds();
         const auto offsetNow = [&] { return state.Document().Header().PatternOffsetMilliseconds(); };
         const auto revision = state.Document().Revision();
-        PressNode(*canvas, view, input, audio, offsetField);
-        Check(field.HasKeyboardFocus(), "A press puts the keyboard in the offset field.");
+        // Near the box's top-left corner, inside the text's inset: the whole box is the field.
+        const Rect boxBounds = box.BoundsInCanvas();
+        PressAt(*canvas, view, input, audio, {boxBounds.x + 2, boxBounds.y + boxBounds.height - 2});
+        Check(field.HasKeyboardFocus(), "A press anywhere in the offset box puts the keyboard in the field.");
         field.SetText(L"12.5");
         key(VK_RETURN);
         Check(offsetNow() == 12.5 && state.Document().Revision() == revision + 1, "Enter commits the typed offset.");
@@ -294,8 +304,47 @@ namespace
         state.Undo();
         view.Build();
         Check(offsetNow() == offset && field.Text() == editor_nodes::NumberText(offset), "Undo brings the offset back.");
+
+        // The Music panel's offset field shows the same digits as the Audio tab (fixed point, not {:g}).
+        Accept(state.SetPatternOffset(1234567.5));
+        state.SelectTab(EditorTab::Compose);
+        state.OpenPanel(EditorPanel::Music);
+        view.Build();
+        bool shown = false;
+        for (const auto &child : FindNode(canvas->Root(), "Editor.Fields")->Children())
+        {
+            const auto *music = child->GetComponent<TextFieldComponent>();
+            shown = shown || (music != nullptr && music->Text() == L"1234567.5");
+        }
+        Check(shown, "The Music panel shows the offset as 1234567.5.");
+        state.Undo();
+        state.ClosePanel();
+
+        // A skin change: the Audio tool row and the Metadata form are declared again (new nodes) and show the
+        // document's values.
+        SkinSetSelection selection{assets};
+        selection.Initialize(L"Default Skin");
+        state.SelectTab(EditorTab::Audio);
+        view.Build();
+        const NodeId toolsBefore = tools->Children().front()->Id();
+        state.SelectTab(EditorTab::Metadata);
+        view.Build();
+        auto *metadata = FindNode(canvas->Root(), "Editor.Metadata");
+        const NodeId metadataBefore = metadata->Children().front()->Id();
+        themeOwner->Refresh(selection, visuals);
+        view.Build();
+        Check(metadata->Children().front()->Id() != metadataBefore && !metadata->Children().empty(),
+              "After a skin change the Metadata form is declared again.");
+        state.SelectTab(EditorTab::Audio);
+        view.Build();
+        const auto *window = tools->Children()[2]->GetComponent<TextVisualComponent>();
+        Check(tools->Children().size() == 8 && tools->Children().front()->Id() != toolsBefore,
+              "After a skin change the Audio tool row is declared again.");
+        Check(window->Text() == std::format(L"{:.1f} s", state.AudioWindow()), "The tool row shows the range again.");
         view.Shutdown();
-        std::cout << "Editor audio offset field: press, Enter, refusal, Escape and Undo passed." << std::endl;
+        std::cout << "Editor audio offset field: press anywhere in the box, Enter, refusal, Escape, Undo, Music panel and "
+                     "skin change passed."
+                  << std::endl;
     }
 
     // With pixel images each spectrum tile is one texture; rectangles remain when slots run out.
@@ -393,7 +442,7 @@ namespace
         auto *tools = FindNode(canvas->Root(), "Audio.Tools");
         if (tools == nullptr)
             throw std::runtime_error("The Audio tool row is missing.");
-        Visual2DNode &zoomOut = *tools->Children()[2], &zoomIn = *tools->Children()[4];
+        Visual2DNode &zoomOut = *tools->Children()[1], &zoomIn = *tools->Children()[3];
         InputState input;
         const double range = state.AudioWindow();
         const std::size_t toolNodes = tools->Children().size();
@@ -695,11 +744,10 @@ namespace
         std::cout << "Editor dialog over the shell passed." << std::endl;
     }
 
-    // Curves over the Metadata tab: the scrim stands above the tab's form, so its fields and buttons take no press.
     // The Audio tool row (A-1..A-3, A-21, A-22): engine controls that run when released, show the state again only
     // when the transport, the document or the language changed, hide with the tab and lie under the dialog scrim.
     void TestAudioTools(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
-                        AudioSystem &audio)
+                        AudioSystem &audio, const TextCatalog &texts)
     {
         const auto frame = [&] { static_cast<void>(view.Update({0, 0, 1, input, audio, {}})); };
         const auto press = [&](const Visual2DNode &target) { PressNode(canvas, view, input, audio, target); };
@@ -708,15 +756,15 @@ namespace
         auto *tools = FindNode(canvas.Root(), "Audio.Tools");
         if (tools == nullptr)
             throw std::runtime_error("The Audio tool row is missing.");
-        // In declaration order: the switch and its caption, −, the range, +, Offset, −1, the field's box, +1.
+        // In declaration order: the switch (its whole row), −, the range, +, Offset, −1, the field's box, +1.
         std::vector<Visual2DNode *> parts;
         for (const auto &child : tools->Children())
             parts.push_back(child.get());
-        if (parts.size() != 9)
-            throw std::runtime_error("The Audio tool row has its nine parts.");
-        Visual2DNode &metronome = *parts[0], &zoomOut = *parts[2], &window = *parts[3], &zoomIn = *parts[4];
-        Visual2DNode &decrease = *parts[6], &increase = *parts[8];
-        const auto &field = *parts[7]->Children().back()->GetComponent<TextFieldComponent>();
+        if (parts.size() != 8)
+            throw std::runtime_error("The Audio tool row has its eight parts.");
+        Visual2DNode &metronome = *parts[0], &zoomOut = *parts[1], &window = *parts[2], &zoomIn = *parts[3];
+        Visual2DNode &decrease = *parts[5], &increase = *parts[7];
+        const auto &field = *parts[6]->Children().back()->GetComponent<TextFieldComponent>();
         const auto textOf = [](const Visual2DNode &node) {
             return std::wstring(node.GetComponent<TextVisualComponent>()->Text());
         };
@@ -735,11 +783,15 @@ namespace
         press(zoomOut);
         Check(state.AudioWindow() == range && textOf(window) == seconds(range), "− twice brings the range back.");
 
-        // Metronome: off by default; the switch turns it on and off without editing the chart.
+        // Metronome: off by default; a press on its caption (the row's left end) turns it on, one on the track off,
+        // without editing the chart.
         Check(!state.Metronome().Enabled() && !ui_kit::SwitchOf(metronome).IsOn(), "The metronome starts off.");
-        press(metronome);
-        Check(state.Metronome().Enabled() && ui_kit::SwitchOf(metronome).IsOn(), "The switch turns the metronome on.");
-        press(metronome);
+        Check(ui_kit::SwitchOf(metronome).Caption() == std::wstring(texts.Get("Editor.metronome")),
+              "The switch names the metronome.");
+        const Rect row = metronome.BoundsInCanvas();
+        PressAt(canvas, view, input, audio, {row.x + 8, row.y + row.height * .5F});
+        Check(state.Metronome().Enabled() && ui_kit::SwitchOf(metronome).IsOn(), "A press on the caption turns it on.");
+        PressAt(canvas, view, input, audio, {row.x + row.width - 10, row.y + row.height * .5F});
         Check(!state.Metronome().Enabled() && !ui_kit::SwitchOf(metronome).IsOn(), "The switch turns it off again.");
         Check(state.Document().Revision() == revision, "The range and the metronome leave the chart as it was.");
 
@@ -787,6 +839,7 @@ namespace
         frame();
     }
 
+    // Curves over the Metadata tab: the scrim stands above the tab's form, so its fields and buttons take no press.
     void TestDialogCoversMetadata(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
                                   AudioSystem &audio, const TextCatalog &texts)
     {
@@ -1347,7 +1400,7 @@ int main(int argc, char** argv)
         TestDragOverShell(view, state, input, audio);
         TestDialogCoversShell(*canvas, view, state, input, audio);
         TestDialogCoversMetadata(*canvas, view, state, input, audio, texts);
-        TestAudioTools(*canvas, view, state, input, audio);
+        TestAudioTools(*canvas, view, state, input, audio, texts);
         Accept(state.SetPlaybackRate(1));
         // Channel heads: the caption beside the icon opens and closes the panel like the icon does.
         {
