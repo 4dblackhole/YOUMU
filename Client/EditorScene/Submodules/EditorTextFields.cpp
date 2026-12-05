@@ -1,15 +1,8 @@
 #include "EditorTextFields.h"
 #include "EditorSupport.h"
-#include "Presentation/UiColors.h"
-#include "Presentation/UiControlStyles.h"
+#include "Presentation/UiKit.h"
 
 using namespace PhantomCore;
-
-namespace
-{
-    constexpr float FieldFontSize = 15;
-    constexpr std::uint16_t FieldWeight = 600;
-} // namespace
 
 void EditorTextFields::Initialize(Visual2DNode &parent, ITextInputHost *host) noexcept
 {
@@ -38,10 +31,7 @@ void EditorTextFields::Declare(std::string_view key, const Rect bounds, const st
     if (entry == fields_.end())
     {
         entry = fields_.emplace(std::string(key), Field{}).first;
-        const ui_control_styles::FieldText look{FieldFontSize, FieldWeight, ui_colors::theme::Ink};
-        auto style = number ? ui_control_styles::NumberField(fonts_, look) : ui_control_styles::TextField(fonts_, look);
-        const auto rules = number ? ui_control_styles::NumberFieldRules() : TextFieldRules{};
-        entry->second.node = &CreateTextField(*parent_, bounds, std::move(style), rules, std::string(key));
+        entry->second.node = &ui_kit::EditorField(theme_, *parent_, bounds, number, std::string(key));
     }
     auto &field = entry->second;
     field.declared = true;

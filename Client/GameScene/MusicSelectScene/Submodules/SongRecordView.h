@@ -23,12 +23,12 @@ public:
     struct RecordClicked { PlayRecord record; };
     using Click = std::variant<FilterClicked, PageTurned, RecordClicked>;
 
-    // skin, fonts: the game client's, which outlive every Scene and the views they own. database: the record file,
+    // skin, theme: the game client's, which outlive every Scene and the views they own. database: the record file,
     // <game>/Data/Result/plays.sqlite3 in the game (GameDataPaths.h) or a test's own.
     SongRecordView(const TextCatalog& texts, PhantomCore::ScreenVisual2DManager& visuals, const SkinSetSelection& skin,
-                   const UiFonts& fonts, std::filesystem::path database)
-        : texts_(texts), visuals_(visuals), skin_(skin), fonts_(fonts), database_(std::move(database)),
-          filterPanel_(fonts) {}
+                   const UiTheme &theme, std::filesystem::path database)
+        : texts_(texts), visuals_(visuals), skin_(skin), theme_(theme), database_(std::move(database)),
+          filterPanel_(theme) {}
     // Makes the record column on the board.
     void InitializeContent(PhantomCore::Visual2DNode& board);
     void InitializeFilter(PhantomCore::Visual2DCanvas& canvas);
@@ -92,7 +92,7 @@ private:
     const TextCatalog& texts_;
     PhantomCore::ScreenVisual2DManager& visuals_;
     const SkinSetSelection& skin_; // The game client's; it outlives the view (see the constructor).
-    const UiFonts& fonts_;         // The same.
+    const UiTheme &theme_;         // The same.
     const std::filesystem::path database_;
     RecordFilterPanel filterPanel_;
     RecordFilter filter_;

@@ -129,7 +129,7 @@ namespace
 YOUMUGame::YOUMUGame(const BuiltInAssets &assets, const bool smokeTest, std::string initialSceneId,
                      const bool rhythmDebugMode, GameDiagnostics *diagnostics, DiagnosticsLaunchOptions launch)
     : smokeTest_(smokeTest), showPerformanceOverlay_(smokeTest), rhythmDebugMode_(rhythmDebugMode),
-      initialSceneId_(std::move(initialSceneId)), assets_(assets), fonts_(assets), skins_(assets),
+      initialSceneId_(std::move(initialSceneId)), assets_(assets), fonts_(assets), theme_(fonts_), skins_(assets),
       texts_(assets), optionSettings_(OptionSettings::NextToExecutable(assets), assets),
       titleLibrary_(AudioPlayback(), optionSettings_, assets_, chartLoads_),
       editorLibrary_(AudioPlayback(), optionSettings_, assets_, chartLoads_), performanceBand_(fonts_, texts_),
@@ -250,7 +250,7 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
     requireRegistered(scenes.RegisterScene<YOUMULogoScene>(std::string(LogoSceneId),
                                                            SceneRetention::KeepAlive, std::ref(ScreenVisuals()),
                                                            std::ref(texts_), std::ref(optionSettings_),
-                                                           std::ref(skins_), std::cref(fonts_),
+                                                           std::ref(skins_), std::cref(theme_),
                                                            std::ref(titleLibrary_)));
     requireRegistered(scenes.RegisterScene<MusicSelectScene>(std::string(LobbySceneId),
                                                              SceneRetention::KeepAlive, std::ref(ScreenVisuals()),
@@ -258,7 +258,7 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
                                                              std::ref(chartLoads_),
                                                              SongSelectPurpose::Gameplay,
                                                              std::ref(texts_), std::ref(optionSettings_),
-                                                             std::ref(skins_), std::cref(fonts_), std::cref(assets_),
+                                                             std::ref(skins_), std::cref(theme_), std::cref(assets_),
                                                              &results_));
     requireRegistered(scenes.RegisterScene<MusicSelectScene>(std::string(EditorSongSelectSceneId),
                                                              SceneRetention::KeepAlive, std::ref(ScreenVisuals()),
@@ -266,12 +266,12 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
                                                              std::ref(chartLoads_), SongSelectPurpose::Editor,
                                                              std::ref(texts_),
                                                              std::ref(optionSettings_), std::ref(skins_),
-                                                             std::cref(fonts_), std::cref(assets_)));
+                                                             std::cref(theme_), std::cref(assets_)));
     requireRegistered(scenes.RegisterScene<EditorScene>(std::string(EditorSceneId),
                                                         SceneRetention::DestroyOnExit, std::ref(ScreenVisuals()),
                                                         std::ref(launchStore_), std::ref(editorAnalysis_),
                                                         std::ref(texts_),
-                                                        std::cref(skins_), std::cref(fonts_),
+                                                        std::cref(skins_), std::cref(theme_),
                                                         std::cref(optionSettings_)));
     requireRegistered(scenes.RegisterScene<RhythmTestScene>(std::string(RhythmTestSceneId),
                                                             // Gameplay routes keep only their factory while inactive.

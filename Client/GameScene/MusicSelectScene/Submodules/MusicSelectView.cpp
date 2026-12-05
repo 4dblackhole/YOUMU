@@ -55,8 +55,8 @@ void MusicSelectView::Initialize(const EngineServices &services)
         throw std::runtime_error("Failed to create the Lobby screen Canvas.");
     }
 
-    tooltip_.emplace(*canvas_, fonts_);
-    parts_.emplace(*canvas_, SongSelectUi{screenVisuals_, skin_, fonts_, texts_, *tooltip_}, artwork_,
+    tooltip_.emplace(*canvas_, theme_.Fonts());
+    parts_.emplace(*canvas_, SongSelectUi{screenVisuals_, skin_, theme_, texts_, *tooltip_}, artwork_,
                    selection_, features_);
     auto &browser = parts_->browser;
     songList_.Attach(*canvas_, inputRouter_, browser.Viewport());
@@ -65,18 +65,18 @@ void MusicSelectView::Initialize(const EngineServices &services)
         records_.InitializeContent(parts_->board.Node());
     records_.SetTooltip(*tooltip_);
     favoriteTabs_.Initialize(browser.Node(), screenVisuals_, texts_);
-    options_.emplace(*canvas_, services.audio, texts_, settings_, skin_, fonts_, services.windowControl,
+    options_.emplace(*canvas_, services.audio, texts_, settings_, skin_, theme_, services.windowControl,
                      &screenVisuals_);
     filterPanel_.Initialize(*canvas_, texts_, skin_, &screenVisuals_);
     if (features_.playControls)
-        playOptionsPanel_.emplace(*canvas_, texts_, skin_, fonts_, &screenVisuals_);
+        playOptionsPanel_.emplace(*canvas_, texts_, skin_, theme_, &screenVisuals_);
     favoritesPanel_.Initialize(*canvas_, texts_);
     if (features_.chartAdding)
         osuImportPanel_.Initialize(*canvas_, texts_);
     if (features_.records)
         records_.InitializeFilter(*canvas_);
     songMenu_.Initialize(*canvas_, texts_);
-    alert_.emplace(*canvas_, skin_, fonts_, &screenVisuals_);
+    alert_.emplace(*canvas_, skin_, theme_.Fonts(), &screenVisuals_);
     ApplyTexts();
     UpdateResponsiveLayout();
     selection_.SetNotation(settings_.Values().notation);

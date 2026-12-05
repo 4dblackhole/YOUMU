@@ -6,10 +6,10 @@ using namespace PhantomCore;
 
 EditorScene::EditorScene(ScreenVisual2DManager &visuals,
                          GameplayLaunchStore &request, AudioAnalysisWorker &analysis,
-                         TextCatalog &texts, const SkinSetSelection &skin, const UiFonts &fonts,
+                         TextCatalog &texts, const SkinSetSelection &skin, const UiTheme &theme,
                          const OptionSettings &options)
     : workspace_(skin, request.Snapshot(), nullptr, request.TakeValidatedDocument()), analysis_(analysis),
-      view_(visuals, workspace_, texts, skin, fonts), options_(options), appliedVolumes_(workspace_.StartVolumes())
+      view_(visuals, workspace_, texts, skin, theme), options_(options), appliedVolumes_(workspace_.StartVolumes())
 {
 }
 EditorScene::~EditorScene() = default;

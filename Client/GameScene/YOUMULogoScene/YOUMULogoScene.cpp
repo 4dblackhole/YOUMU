@@ -23,9 +23,9 @@ YOUMULogoScene::YOUMULogoScene(ScreenVisual2DManager &visuals,
                                          TextCatalog &texts,
                                          OptionSettings &options,
                                          SkinSetSelection &skin,
-                                         const UiFonts &fonts,
+                                         const UiTheme &theme,
                                          SongLibrary &library)
-    : library_(library), options_(options), view_(visuals, texts, options, skin, fonts)
+    : library_(library), options_(options), view_(visuals, texts, options, skin, theme)
 {
 }
 YOUMULogoScene::~YOUMULogoScene() = default;

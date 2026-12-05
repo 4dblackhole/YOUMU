@@ -148,7 +148,9 @@ namespace
         OptionSettings options(skin / "unused.ini", assets);
         const EngineServices services{meshes, textRendering, renderer, audio, 1280, 720};
         const UiFonts fonts{assets};
-        LogoView logo(visuals, texts, options, selection, fonts);
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: the test's stack is near its limit.
+        const UiTheme &theme = *themeOwner;
+        LogoView logo(visuals, texts, options, selection, theme);
         logo.Initialize(services);
         logo.BeginScene();
         auto &logoRoot = visuals.FindCanvas(1)->Root();
@@ -169,7 +171,7 @@ namespace
         SongSelectionState songs;
         songs.FinishCatalog(SongCatalog{}.Load(repo / "Client/Assets/Songs"));
         Check(!songs.Catalog().songs.empty(), "The skin integration test needs the real bundled song catalog.");
-        MusicSelectView music(visuals, songs, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, selection, fonts,
+        MusicSelectView music(visuals, songs, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, selection, theme,
                               PlayRecordDatabasePath(assets.ExecutableDirectory()));
         music.Initialize(services);
         music.SetVisible(true);

@@ -13,8 +13,8 @@
 class RecordFilterPanel final
 {
   public:
-    // fonts: the game client's (or a test's), which outlives every view and so this panel.
-    explicit RecordFilterPanel(const UiFonts &fonts) noexcept : fonts_(fonts) {}
+    // theme: the game client's (or a test's), which outlives every view and so this panel.
+    explicit RecordFilterPanel(const UiTheme &theme) noexcept : theme_(theme) {}
     RecordFilterPanel(const RecordFilterPanel &) = delete;
     RecordFilterPanel &operator=(const RecordFilterPanel &) = delete;
     // skin is read only here (the modal's icons).
@@ -58,7 +58,7 @@ class RecordFilterPanel final
     // texts until Shutdown.
     PhantomCore::Visual2DCanvas *canvas_{};
     const TextCatalog *texts_{};
-    const UiFonts &fonts_;
+    const UiTheme &theme_;
     std::optional<UiModal> modal_; // Made by Initialize; Shutdown releases it before the host's Canvas.
     PhantomCore::Visual2DNode *optionsHeading_{}, *rangesHeading_{}, *resultsHeading_{}, *minimum_{}, *maximum_{};
     std::array<PhantomCore::Visual2DNode *, ChoiceCount> choiceLabels_{};

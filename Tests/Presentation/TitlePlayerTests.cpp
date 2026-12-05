@@ -107,7 +107,7 @@ namespace
         TitleHarness()
             : options_(fs::temp_directory_path() / L"youmu-title-player-tests" / L"unused.ini", assets_),
               services_{meshes_, textRendering_, renderer_, audio_, 1280, 720},
-              view_(visuals_, texts_, options_, skin_, fonts_)
+              view_(visuals_, texts_, options_, skin_, theme_)
         {
             // Selected like the game client selects its one at start.
             skin_.Initialize(L"Default Skin");
@@ -155,6 +155,7 @@ namespace
         // The harness's own assets, fonts, texts, options and skin selection, lent to the view; declared before it.
         const BuiltInAssets assets_ = InstallTestAssets();
         const UiFonts fonts_{assets_};
+        const UiTheme theme_{fonts_};
         TextCatalog texts_{assets_};
         OptionSettings options_;
         EngineServices services_;

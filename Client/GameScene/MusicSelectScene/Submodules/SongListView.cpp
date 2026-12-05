@@ -1,6 +1,7 @@
 #include "SongListView.h"
 #include "SongSelectLayout.h"
 #include "SongSelectionText.h"
+#include "Presentation/UiKit.h"
 #include "Texts/GameScene/MusicSelectScene/MusicSelectTexts.h"
 
 #include <cmath>
@@ -12,6 +13,14 @@ using namespace song_select;
 
 namespace
 {
+    // The bar runs down the viewport's right edge between the ContentTop margins.
+    [[nodiscard]] Rect ScrollbarRail(const Size viewport, const UiTheme &uiTheme) noexcept
+    {
+        const float thickness = uiTheme.Scrollbar(ScrollAxis::Vertical).thickness;
+        return {viewport.width - thickness, layout::ContentTop, thickness,
+                std::max(viewport.height - layout::ContentTop * 2.0F, 1.0F)};
+    }
+
     namespace theme = ui_colors::theme;
 
     constexpr Color TranslucentRow{1.0F, 1.0F, 1.0F, 0.16F};
@@ -88,25 +97,20 @@ void SongListView::Attach(Visual2DCanvas &canvas, Visual2DInputRouter &router, V
     canvas_ = &canvas;
     router_ = &router;
     viewport_ = &viewport;
-    viewport.SetClipRect({0.0F, 0.0F, viewport.NodeSize().width, viewport.NodeSize().height});
-    content_ = &viewport.CreateChild("SongContent");
-    content_->SetSize(viewport.NodeSize());
-    content_->SetPosition({0.0F, 0.0F});
-    content_->SetZIndex(1);
-    scrollbar_.Attach(viewport, "Scrollbar");
-    scrollbar_.SetZIndex(3);
+    content_ = &ui_kit::View(viewport).Content();
+    content_->SetName("SongContent");
+    scrollbar_ = ui_kit::Scrollbar(theme_, viewport, ScrollbarRail(viewport.NodeSize(), theme_)).Id();
+    UpdateScrollRange();
 }
 
 void SongListView::SetLayout()
 {
     if (viewport_ == nullptr)
         return;
-    const Size size = viewport_->NodeSize();
-    viewport_->SetClipRect({0.0F, 0.0F, size.width, size.height});
-    content_->SetSize(size);
-    scrollbar_.SetRail({size.width - layout::ScrollbarWidth, layout::ContentTop, layout::ScrollbarWidth,
-                        std::max(size.height - layout::ContentTop * 2.0F, 1.0F)});
-    UpdateScrollbar();
+    if (auto *bar = scrollbar_ ? canvas_->FindNode(*scrollbar_) : nullptr)
+        bar->SetBounds(ScrollbarRail(viewport_->NodeSize(), theme_));
+    UpdateScrollRange();
+    FollowScroll();
 }
 
 void SongListView::Shutdown() noexcept
@@ -114,7 +118,7 @@ void SongListView::Shutdown() noexcept
     difficultyButtonIds_.clear();
     cards_.clear();
     rows_.clear();
-    scrollbar_.Detach();
+    scrollbar_.reset();
     content_ = nullptr;
     viewport_ = nullptr;
     router_ = nullptr;
@@ -148,8 +152,8 @@ void SongListView::UpdateVisibleCards()
 {
     if (!content_ || !canvas_)
         return;
-    const float begin = layout::ContentTop + scrollOffset_ - layout::SongPitch;
-    const float end = VisibleBottom() + scrollOffset_ + layout::SongPitch;
+    const float begin = layout::ContentTop + ScrollOffset() - layout::SongPitch;
+    const float end = VisibleBottom() + ScrollOffset() + layout::SongPitch;
     const auto first =
         std::ranges::lower_bound(rows_, begin, {}, [](const SongCard &row) { return row.top + row.height; });
     const auto last = std::ranges::upper_bound(first, rows_.end(), end, {}, &SongCard::top);
@@ -157,8 +161,7 @@ void SongListView::UpdateVisibleCards()
     const auto lastIndex = static_cast<std::size_t>(last - rows_.begin());
     if (!cardsDirty_ && firstIndex == firstVisibleRow_ && lastIndex == lastVisibleRow_)
         return;
-    // Replacing cards invalidates hovered/pressed nodes before they are removed.
-    router_->Reset(*canvas_);
+    // The router finds the replaced cards again by id in its next hit test; a drag of the bar (not a card) goes on.
     ClearNameHints();
     std::vector<NodeId> ids;
     for (const auto &child : content_->Children())
@@ -176,7 +179,7 @@ void SongListView::UpdateVisibleCards()
         const auto &text = MusicSelect(texts_);
         const bool catalogEmpty = selection_.Catalog().songs.empty();
         if (!(catalogEmpty && selection_.CatalogLoading()))
-            static_cast<void>(CreateNumber(fonts_, *content_, {layout::SongLeft, 120.0F, layout::SongWidth, 28.0F},
+            static_cast<void>(CreateNumber(theme_.Fonts(), *content_, {layout::SongLeft, 120.0F, layout::SongWidth, 28.0F},
                                        std::wstring(catalogEmpty ? text.noDifficulties : text.noSongsAvailable), 20.0F,
                                        700, theme::Caption, "NoSongs", TextAlignment::Center, false));
     }
@@ -201,11 +204,11 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
     // One line each: the representative title and artist. A card with a + button keeps room for it.
     const float textLeft = focused ? 34.0F : 28.0F;
     const float textWidth = std::max(width - textLeft - (addsDifficulties_ ? 56.0F : 44.0F), 1.0F);
-    auto &title = CreateCaption(fonts_, button, {textLeft, 10.0F, textWidth, 20.0F}, SongTitle(song, selection_.Notation()), focused ? 17.0F : 15.0F,
+    auto &title = CreateCaption(theme_.Fonts(), button, {textLeft, 10.0F, textWidth, 20.0F}, SongTitle(song, selection_.Notation()), focused ? 17.0F : 15.0F,
                                 focused ? std::uint16_t{900} : std::uint16_t{800}, focused ? PureWhite : theme::Ink,
                                 "Title");
     title.SetClipRect({0.0F, 0.0F, textWidth, 20.0F});
-    auto &artist = CreateCaption(fonts_, button, {textLeft, 30.0F, textWidth, 18.0F}, ArtistName(song, selection_.Notation()), 13.0F, 600,
+    auto &artist = CreateCaption(theme_.Fonts(), button, {textLeft, 30.0F, textWidth, 18.0F}, ArtistName(song, selection_.Notation()), 13.0F, 600,
                                  focused ? FocusedArtist : theme::Caption, "Artist");
     artist.SetClipRect({0.0F, 0.0F, textWidth, 18.0F});
 
@@ -213,7 +216,7 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
     {
         const float rowLeft = layout::DifficultyLeft;
         if (song.patterns.empty())
-            static_cast<void>(CreateNumber(fonts_, button, {rowLeft, layout::DifficultyTop, layout::DifficultyWidth,
+            static_cast<void>(CreateNumber(theme_.Fonts(), button, {rowLeft, layout::DifficultyTop, layout::DifficultyWidth,
                                                     layout::DifficultyHeight},
                                            std::wstring(text.noDifficulties), 14.0F, 700, PureWhite,
                                            "NoDifficulties", TextAlignment::Leading, false));
@@ -228,11 +231,11 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
                         button.NodeSize().height),
                 PatternName(song.patterns[index], selection_.Notation()), std::format("Difficulty.{}", index));
             auto &difficultyText = RequireComponent<TextVisualComponent>(difficulty);
-            StyleText(fonts_, difficultyText, 13.0F, 800, PureWhite);
+            StyleText(theme_.Fonts(), difficultyText, 13.0F, 800, PureWhite);
             difficultyText.SetContentBounds({20.0F, 0.0F, layout::DifficultyWidth - 20.0F - (layout::DifficultyLevelInset + 48.0F), layout::DifficultyHeight});
             // A chart without a calculated difficulty shows a dash.
             const auto &level = song.patterns[index].calculatedDifficulty;
-            static_cast<void>(CreateNumber(fonts_, difficulty, {layout::DifficultyWidth - layout::DifficultyLevelInset - 48.0F, 0.0F, 48.0F, layout::DifficultyHeight},
+            static_cast<void>(CreateNumber(theme_.Fonts(), difficulty, {layout::DifficultyWidth - layout::DifficultyLevelInset - 48.0F, 0.0F, 48.0F, layout::DifficultyHeight},
                                            level ? std::format(L"{:.2f}", *level) : std::wstring(L"—"), 14.0F, 800,
                                            PureWhite, "Level", TextAlignment::Trailing));
             StyleDifficulty(difficulty, visuals_, skin_, index == selection_.PatternIndex());
@@ -399,55 +402,57 @@ float SongListView::VisibleBottom() const noexcept
                      : layout::BodyHeight - layout::ViewportTop - layout::ContentTop;
 }
 
+// The view scrolls the band below the first ContentTop margin: position 0 shows a row at ContentTop at the top, and
+// the last row stops ContentTop above the bottom.
 void SongListView::EnsureFocusedVisible()
 {
-    if (selection_.FocusedPosition() >= rows_.size())
-    {
-        scrollOffset_ = 0.0F;
-        ApplyScrollOffset();
+    auto *view = View();
+    if (view == nullptr)
         return;
+    UpdateScrollRange();
+    if (selection_.FocusedPosition() >= rows_.size())
+        static_cast<void>(view->SetOffset(0.0F));
+    else
+    {
+        const SongCard &card = rows_[selection_.FocusedPosition()];
+        static_cast<void>(view->ScrollToShow(card.top - layout::ContentTop, card.top + card.height - layout::ContentTop));
     }
-    const SongCard &card = rows_[selection_.FocusedPosition()];
-    const float visibleTop = layout::ContentTop + scrollOffset_;
-    const float visibleBottom = VisibleBottom() + scrollOffset_;
-    if (card.top < visibleTop)
-        scrollOffset_ = card.top - layout::ContentTop;
-    else if (card.top + card.height > visibleBottom)
-        scrollOffset_ = card.top + card.height - VisibleBottom();
-    ApplyScrollOffset();
+    FollowScroll();
 }
 
-void SongListView::ScrollBy(const float pixels)
+void SongListView::ResetScroll()
 {
-    scrollOffset_ += pixels;
-    ApplyScrollOffset();
+    if (auto *view = View())
+        static_cast<void>(view->SetOffset(0.0F));
 }
 
-void SongListView::ApplyScrollOffset()
+void SongListView::FollowScroll()
 {
-    const float maximum = std::max(contentHeight_ - VisibleBottom(), 0.0F);
-    scrollOffset_ = std::clamp(scrollOffset_, 0.0F, maximum);
-    if (content_ != nullptr)
-        content_->SetPosition({0.0F, scrollOffset_});
-    UpdateScrollbar();
+    const auto *view = View();
+    if (view == nullptr || (!cardsDirty_ && view->Revision() == followedRevision_))
+        return;
     UpdateVisibleCards();
-    if (router_ != nullptr)
-        router_->InvalidateHitTest();
+    followedRevision_ = view->Revision();
+    router_->InvalidateHitTest();
 }
 
-void SongListView::UpdateScrollbar()
+void SongListView::UpdateScrollRange()
 {
-    if (viewport_ == nullptr)
+    auto *view = View();
+    if (view == nullptr)
         return;
     const float visibleHeight = std::max(VisibleBottom() - layout::ContentTop, 1.0F);
-    scrollbar_.SetRange(visibleHeight, std::max(contentHeight_ - layout::ContentTop, visibleHeight), scrollOffset_);
+    view->SetViewportLength(visibleHeight);
+    view->SetContentLength(std::max(contentHeight_ - layout::ContentTop, visibleHeight));
 }
 
-void SongListView::TrackScrollbar(const std::optional<Point> canvasPointer, const bool leftButtonDown)
+ScrollViewComponent *SongListView::View() const noexcept
 {
-    if (const auto offset = scrollbar_.Track(canvasPointer, leftButtonDown))
-    {
-        scrollOffset_ = *offset;
-        ApplyScrollOffset();
-    }
+    return viewport_ != nullptr ? viewport_->GetComponent<ScrollViewComponent>() : nullptr;
+}
+
+float SongListView::ScrollOffset() const noexcept
+{
+    const auto *view = View();
+    return view != nullptr ? view->Offset() : 0.0F;
 }

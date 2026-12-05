@@ -1,6 +1,6 @@
 #include "SongSearchBar.h"
 #include "SongSelectLayout.h"
-#include "Presentation/UiControlStyles.h"
+#include "Presentation/UiKit.h"
 #include "Texts/GameScene/MusicSelectScene/MusicSelectTexts.h"
 #include <utility>
 
@@ -14,8 +14,6 @@ namespace
 
     // The magnifier's room on the left and the count's on the right of the plate.
     constexpr float TextLeft = 36.0F, CountRoom = 84.0F;
-    constexpr float SearchFontSize = 14.0F;
-    constexpr std::uint16_t SearchWeight = 600;
 
     Visual2DNode &CreateField(Visual2DNode &browser, const SongSelectUi &ui)
     {
@@ -31,8 +29,7 @@ namespace
     Visual2DNode &CreateInput(Visual2DNode &field, const SongSelectUi &ui, const std::wstring &text)
     {
         const Rect bounds{TextLeft, 0.0F, layout::SearchField.width - TextLeft - CountRoom, layout::SearchField.height};
-        auto &input = CreateTextField(field, bounds, ui_control_styles::TextField(ui.fonts, {SearchFontSize, SearchWeight, theme::Ink}),
-                                      {}, "SearchInput");
+        auto &input = ui_kit::SearchField(ui.theme, field, bounds, "SearchInput");
         RequireComponent<TextFieldComponent>(input).SetText(text);
         return input;
     }
@@ -40,7 +37,7 @@ namespace
 
 SongSearchBar::SongSearchBar(Visual2DNode &browser, const SongSelectUi &ui, const std::wstring &text)
     : ui_(ui), field_(CreateField(browser, ui)),
-      countLabel_(CreateNumber(ui.fonts, field_,
+      countLabel_(CreateNumber(ui.theme.Fonts(), field_,
                                {layout::SearchField.width - 88.0F, 0.0F, 80.0F, layout::SearchField.height}, L"",
                                12.0F, 500, theme::Caption, "SearchCount", TextAlignment::Trailing, false)),
       input_(CreateInput(field_, ui, text)), reported_(text)

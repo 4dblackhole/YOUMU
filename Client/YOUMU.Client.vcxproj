@@ -418,8 +418,10 @@
     <ClInclude Include="Presentation\VolumeOverlay.h" />
     <ClCompile Include="Presentation\UiModal.cpp" />
     <ClInclude Include="Presentation\UiModal.h" />
-    <ClCompile Include="Presentation\UiControlStyles.cpp" />
-    <ClInclude Include="Presentation\UiControlStyles.h" />
+    <ClCompile Include="Presentation\UiKit.cpp" />
+    <ClCompile Include="Presentation\UiTheme.cpp" />
+    <ClInclude Include="Presentation\UiKit.h" />
+    <ClInclude Include="Presentation\UiTheme.h" />
     <ClInclude Include="Presentation\ModePresentation.h" />
     <ClCompile Include="Presentation\ModePresentation.cpp" />
     <ClCompile Include="Texts\EditorScene\EditorTexts.cpp" />

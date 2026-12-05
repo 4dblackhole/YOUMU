@@ -36,7 +36,7 @@
   게임 오브젝트뿐이다. 탭은 밑줄 탭, 입력칸은 밑줄 입력이다.
 - 글꼴(SIL OFL 1.1, 라이선스와 함께 내장): Nunito(글자), Barlow Semi Condensed(숫자, 기울인 굵은 압축),
   Noto Sans KR(한글·일본어). 작은 대문자·넓은 자간 라벨은 쓰지 않는다.
-- 입력칸: 모두 엔진 입력칸이다(`UiControlStyles`). 숫자 칸(Play options의 시드 포함 전부, 필터 범위, 편집기 숫자 칸)은
+- 입력칸: 모두 엔진 입력칸이다(`UiTheme`의 스타일, `UiKit`으로 만듦). 숫자 칸(Play options의 시드 포함 전부, 필터 범위, 편집기 숫자 칸)은
   Barlow Semi Condensed Medium이고 숫자·`.`·`-`만 받는다. 글자 칸(검색어·태그·편집기 글자 칸)은
   다른 글자처럼 글에 따라 Nunito·Noto Sans KR을 쓴다.
 - 날개는 직접 그리지 않는다. 떠도는 깃털, 깃펜 아이콘, 흐린 날개 실루엣으로만 암시한다.
@@ -51,7 +51,9 @@
 
 계약과 수치: [드롭다운](../Features/TextManagement.md#드롭다운)·[툴팁](../Features/TextManagement.md#툴팁)·
 [스크롤바](../Features/TextManagement.md#스크롤바), F7 FPS 띠는 [타이틀 메뉴 조작](../Features/Title.md#타이틀-메뉴-조작).
-코드는 `Client/Presentation`의 `UiDropdown`·`UiTooltip`·`UiScrollbar`·`PerformanceBand`다.
+코드는 `Client/Presentation`의 `UiDropdown`·`UiTooltip`·`PerformanceBand`, 스크롤은 엔진 `ScrollView`·`Scrollbar`다.
+엔진 컨트롤의 스타일은 `UiTheme`(색·글꼴에서 한 번 만든 값, `YOUMUGame` 소유)이 갖고 화면은 `UiKit`으로 컨트롤을 만든다.
+화면은 컨트롤의 색·글꼴을 직접 채우지 않는다. 화면별 배치 치수는 그 화면에 남는다.
 
 - 드롭다운: 값은 선택 컨트롤이 갖고 펼친 목록만 화면 안에 그린다. 아래 공간이 없으면 위로 연다.
   항목이 없으면 상자·목록 모두 `항목 없음`.
