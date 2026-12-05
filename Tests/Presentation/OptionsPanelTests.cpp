@@ -1158,6 +1158,47 @@ namespace
         static_cast<void>(panel.ProcessInput(InputState{}, Point{-500, 0}, {}, router));
         Check(Lit(canvas, "General") && !Lit(canvas, "Audio") && std::abs(Top(viewport) - Top(general) - 22) < .01F,
               "Dragging the bar to the top lets go of the rail-held section and lights the first one.");
+        // A left drag on the body's blank area (right of the fields, left of the bar) scrolls the body.
+        {
+            const auto body = viewport.BoundsInCanvas();
+            const float before = Top(general);
+            PointerInput pointer;
+            pointer.available = true;
+            pointer.position = {body.x + body.width - 20.0F, body.y + body.height * .5F};
+            pointer.leftButtonDown = pointer.leftButtonPressed = true;
+            router.Process(canvas, pointer);
+            pointer.leftButtonPressed = false;
+            pointer.position.y += 40.0F;
+            router.Process(canvas, pointer);
+            pointer.leftButtonDown = false;
+            pointer.leftButtonReleased = true;
+            router.Process(canvas, pointer);
+            static_cast<void>(panel.ProcessInput(InputState{}, Point{-500, 0}, {}, router));
+            Check(std::abs(Top(general) - before - 40.0F) < .01F, "A left drag on the body's blank area scrolls the body.");
+        }
+        // A bar drag cut short by Esc (which resets the router) does not come back when the drawer opens again.
+        {
+            canvas.Update(0.0);
+            const auto held = FindNode(bar, "Scrollbar.Thumb").BoundsInCanvas();
+            PointerInput pointer;
+            pointer.available = true;
+            pointer.position = {held.x + held.width * .5F, held.y + held.height * .5F};
+            pointer.leftButtonDown = pointer.leftButtonPressed = true;
+            router.Process(canvas, pointer);
+            Check(panel.HandleKey(VK_ESCAPE, router), "Esc closes the drawer during a bar drag.");
+            panel.Update(.2);
+            panel.Toggle();
+            panel.Update(.2);
+            canvas.Update(0.0);
+            const float before = Top(general);
+            pointer.leftButtonDown = pointer.leftButtonPressed = false;
+            pointer.position.y -= 60.0F;
+            router.Process(canvas, pointer);
+            canvas.Update(0.0);
+            static_cast<void>(panel.ProcessInput(InputState{}, pointer.position, {}, router));
+            Check(!bar.GetComponent<ScrollbarComponent>()->IsDragging() && std::abs(Top(general) - before) < .01F,
+                  "After Esc the bar no longer follows the pointer without a button.");
+        }
         InputStateTestAccess::Wheel(wheel, -100);
         static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
 
