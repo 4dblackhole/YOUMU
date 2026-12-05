@@ -96,6 +96,11 @@ class EditorView final : public IEditorModeCanvas
     [[nodiscard]] const UiFonts &Fonts() const noexcept { return theme_.Fonts(); }
     // The theme this view was lent; a tab makes its engine controls with it.
     [[nodiscard]] const UiTheme &Theme() const noexcept { return theme_; }
+    // The skin's common icon name (Icons.<name>) as an image a control draws (registered once per path); empty when the
+    // skin has no such image.
+    [[nodiscard]] PhantomCore::ImageHandle IconImage(std::wstring_view name);
+    // The Canvas's overlay layer (a tab's popup menu).
+    [[nodiscard]] PhantomCore::Visual2DOverlayLayer &Overlays();
     void Image(PhantomCore::Rect, const std::filesystem::path &, PhantomCore::Color) override;
     void ContainedImage(PhantomCore::Rect r, const std::filesystem::path &image, PhantomCore::Color tint) override;
     float PixelScale() const noexcept override;
@@ -179,6 +184,10 @@ class EditorView final : public IEditorModeCanvas
     // Whether the pointer rests on an engine control (the shell's, the current tab's), which takes the press from the
     // editor's drawn areas below it.
     [[nodiscard]] bool PointerOnShell() const;
+    // A popup menu (the menu bar's, a tab's) holds the keyboard: this Update's keys and presses are its own.
+    [[nodiscard]] bool PopupOpen() const;
+    // Closes every open popup menu (a shortcut or a right press while one is open).
+    void ClosePopups();
     void OpenDocumentFolder(const std::filesystem::path &path);
     void UpdateTimelineNavigation(const PhantomCore::InputState &, bool keyboardAllowed, bool pointerAllowed);
     bool UpdateKeyboard(const PhantomCore::InputState &);

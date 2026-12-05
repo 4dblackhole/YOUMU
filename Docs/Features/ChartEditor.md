@@ -28,6 +28,7 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 ### Compose
 
 - 도구 줄: 하위 보기 Realtime(처음)·Score·Preview, 노트 도구, Beat 눈금. Preview에서는 노트 도구와 Beat를 숨긴다.
+  보기 탭·Beat(글·분할·입력칸)·Line break는 엔진 컨트롤이고 뗄 때 실행한다. 노트 도구 띠는 모드가 그리는 그림이다.
 - Realtime: 눈금자(마디 번호·박·눈금, 누르면 그 시각) → 레인(플레이와 같은 크기의 노트) → 채널을 같은 시간축에 쌓는다.
   금빛 세로선이 현재 시각(판정선), 음수 delay로 잘린 구간은 빨간 빗금이다.
 
@@ -41,8 +42,8 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
   | Hit sounds | 동/캇 소리 바뀜 |
   | Zones | Syncopation·Highlight·Bar lines 세 줄 |
 
-- 채널 머리: 아이콘이나 이름 칸을 누르면 그 채널의 편집 패널을 열고 다시 누르면 닫는다. 레인 머리는 Notes 패널을 연다.
-  머리 오른쪽에 현재 시각의 값을 둔다.
+- 채널 머리: 아이콘이나 이름 칸을 누르면(뗄 때) 그 채널의 편집 패널을 열고 다시 누르면 닫는다. 레인 머리는 Notes 패널을
+  연다. 머리 오른쪽에 현재 시각의 값을 둔다. 머리는 엔진 컨트롤이고 시각·문서·열린 패널·Spacing이 바뀔 때만 다시 보인다.
 - Realtime 시간축: 현재 시각(ms)이 판정선이고 노트의 컴파일 시각 차이(차트 offset·delay 포함)가 간격이다.
   속도는 Base BPM 고정이며 Whole·Separate 효과를 적용하지 않는다(Preview만 적용). 같은 시간 차이는 같은 화면 거리다.
   노트·롱노트·마디선·그리드·선택·스냅·채널이 이 축을 함께 쓴다.
@@ -247,7 +248,8 @@ Edit 메뉴의 `Find / Replace`(Ctrl+F)가 가운데 창을 연다. 찾기 레�
 W 동/캇, E 큰 동/큰 캇/보라, R 롤/큰 롤, T 틱롤/큰 틱롤, Y 풍선/뎅뎅, U 동 버즈/캇 버즈.
 
 - 선택된 버튼이나 키를 다시 누르면 묶음 안의 다음 변형으로 순환한다. 다른 묶음에서 돌아오면 이전 변형을 기억한다.
-  버튼 아래 점이 현재 변형이고 우클릭은 그 묶음의 변형 목록이다.
+  버튼 아래 점이 현재 변형이다. 우클릭을 떼면 그 묶음의 변형 목록(엔진 팝업 메뉴, 현재 도구에 체크)을 연다. 목록이 열린
+  동안 에디터 키·누름은 목록의 것이고, Esc·밖 누름·탭이나 패널 바꿈이 닫는다.
 
 노트 놓기·지우기(Score·Realtime 레인):
 
@@ -317,17 +319,19 @@ EditorScene                     조립 흐름만
     EditorShellView             셸 버튼의 명령(EditorShellCommands)·배속 걸음·박자 분할 슬라이더
     EditorCurvesDialog / EditorFindDialog
     IEditorTab                  탭 본문의 그리기·입력 계약(Submodules/Tabs)
-      EditorComposeTab          도구 줄·레인 머리·채널 순서
-        EditorComposeChannels   채널 줄 돌기·잘린 구간·구간 선택
-        IComposeChannel         채널마다 머리 값·채널 줄·편집 패널(Tabs/Channels)
       EditorFormTab             자기 양식(EditorForm)을 가진 탭: 액션·포커스 확정·컨트롤 위 누름·현재 탭일 때만 보임
+        EditorComposeTab        도구 줄 양식과 머리 양식(Realtime만), 그 아래 그림(모드 도구 띠·눈금자·채널 줄·채보·패널),
+                                도구 변형 메뉴(엔진 팝업). 부분마다 자기 번호일 때만
+          EditorComposeChannels 채널 줄 돌기·잘린 구간·구간 선택
+          IComposeChannel       채널마다 머리 컨트롤(머리 양식에 선언)·채널 줄·편집 패널(Tabs/Channels)
         EditorAudioTab          파형·스펙트럼(EditorAudioSelection)과 도구 줄 양식(EditorAudioControls, 자기 번호일 때만)
         EditorMetadataTab       모드의 Metadata 그림(빌드마다)과 양식(EditorForm + EditorModeForm, 자기 번호일 때만)
     EditorTextFields            키별 엔진 입력칸 노드(빌드마다 선언)
     EditorForm                  엔진 컨트롤 묶음(글·칸·버튼·스위치·선택)과 명령. 다시 쓰는 패널이 씀
     EditorFieldEdit             두 입력칸 소유자가 함께 쓰는 칸 규칙(확정·거부·Esc·포커스 중 문서 값 대기·숨김도 떠남)
     IEditorModeDrawing          모드에 주는 Box/Text/Image/Region 그리기 계약(빌드마다)
-      IEditorModeCanvas         그 위에 Button·TextField(도구 줄·노트 패널이 양식으로 옮길 때까지)
+      IEditorModeCanvas         그 위에 Button·TextField(노트 패널이 양식으로 옮길 때까지). 도구 띠는 그리기 계약만 받고
+                                변형 목록은 ToolMenuAt·ChooseToolVariant로 말한다
     IEditorModeForm             모드가 칸·버튼 목록만 말하는 양식 계약. EditorModeForm이 EditorForm으로 만든다
   EditorInput                   공통 입력 연결, 남은 키·휠·포인터를 현재 탭에 전달
 ```

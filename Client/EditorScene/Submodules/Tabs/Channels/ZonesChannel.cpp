@@ -1,33 +1,57 @@
 #include "ZonesChannel.h"
+#include <array>
+#include <string_view>
 #include <tuple>
 using namespace PhantomCore;
 
 using namespace editor_ui;
 namespace layout = editor_layout;
-namespace theme = ui_colors::theme;
 
-void ZonesChannel::DrawHead(MusicalPosition cursor)
+namespace
 {
-    EffectChannel::DrawHead(cursor);
-    // Zones carries three rows in its head: Syncopation, Highlight and bar lines with their current state.
-    constexpr float top = layout::ChannelTop(layout::Channel::Zones), h = layout::ChannelHeight(layout::Channel::Zones);
-    Box({layout::HeadButtonWidth + 1, top, layout::HeadWidth - layout::HeadButtonWidth - 2, h - 1}, ui_colors::Rgb(0xF5F9FE));
-    const std::array<std::tuple<std::string_view, EffectCommandType, Color>, 3> rows{
-        std::tuple{std::string_view{"Editor.zoneSyncopation"}, EffectCommandType::SyncopationZone, ui_colors::Rgb(0xA640E6)},
-        std::tuple{std::string_view{"Editor.zoneHighlight"}, EffectCommandType::Highlight, ui_colors::Rgb(0xF29A1E)},
-        std::tuple{std::string_view{"Editor.zoneBarLines"}, EffectCommandType::MeasureLineVisible, theme::Brand}};
-    const float rowHeight = 18, first = top + (h - rowHeight * 3) * .5F;
-    for (std::size_t i = 0; i < rows.size(); ++i)
+    // The three rows of the head and the lane, in UiTheme's zoneColors order: each with its name and its command.
+    struct ZoneKind
     {
-        const auto &[key, type, color] = rows[i];
-        const float y = first + rowHeight * static_cast<float>(i);
-        const bool bars = type == EffectCommandType::MeasureLineVisible;
-        const bool on = AutomationValueAt(type, {}, bars ? 1 : 0) >= .5;
-        Box({layout::HeadButtonWidth + 8, y + 3.5F, 3, 11}, color);
-        Label({layout::HeadButtonWidth + 17, y, 90, rowHeight}, std::wstring(texts_.Get(key)),
-              {12, theme::Ink, TextAlignment::Leading, 700});
-        Label({layout::HeadWidth - 50, y, 40, rowHeight}, on ? L"On" : L"Off",
-              {13, theme::Brand, TextAlignment::Trailing, 800, true});
+        std::string_view key;
+        EffectCommandType type;
+    };
+    constexpr std::array<ZoneKind, 3> ZoneKinds{
+        ZoneKind{"Editor.zoneSyncopation", EffectCommandType::SyncopationZone},
+        ZoneKind{"Editor.zoneHighlight", EffectCommandType::Highlight},
+        ZoneKind{"Editor.zoneBarLines", EffectCommandType::MeasureLineVisible}};
+    constexpr float ZoneRowHeight = 18, MarkInset = 8, MarkTop = 3.5F, MarkWidth = 3, MarkHeight = 11;
+    constexpr float NameInset = 17, NameWidth = 90, StateWidth = 40, StateInset = 10;
+} // namespace
+
+void ZonesChannel::DeclareHead(EditorForm &heads)
+{
+    ComposeChannel::DeclareHead(heads);
+    // The rows lie over the caption, which still takes the presses that open the panel.
+    constexpr float top = layout::ChannelTop(layout::Channel::Zones), h = layout::ChannelHeight(layout::Channel::Zones);
+    const auto &looks = view_.Theme().Editor();
+    static_cast<void>(heads.Box({layout::HeadButtonWidth + 1, top, layout::HeadWidth - layout::HeadButtonWidth - 2, h - 1},
+                                looks.zoneFill));
+    const float first = top + (h - ZoneRowHeight * 3) * .5F;
+    for (std::size_t i = 0; i < ZoneKinds.size(); ++i)
+    {
+        const float y = first + ZoneRowHeight * static_cast<float>(i);
+        static_cast<void>(heads.Box({layout::HeadButtonWidth + MarkInset, y + MarkTop, MarkWidth, MarkHeight},
+                                    looks.zoneColors[i]));
+        rows_[i].name = heads.Label({layout::HeadButtonWidth + NameInset, y, NameWidth, ZoneRowHeight}, L"", looks.zoneName);
+        rows_[i].state = heads.Label({layout::HeadWidth - StateWidth - StateInset, y, StateWidth, ZoneRowHeight}, L"",
+                                     looks.zoneState, TextAlignment::Trailing);
+    }
+}
+
+void ZonesChannel::ShowHead(EditorForm &heads, const MusicalPosition cursor)
+{
+    ComposeChannel::ShowHead(heads, cursor);
+    for (std::size_t i = 0; i < ZoneKinds.size(); ++i)
+    {
+        const bool bars = ZoneKinds[i].type == EffectCommandType::MeasureLineVisible;
+        const bool on = AutomationValueAt(ZoneKinds[i].type, {}, bars ? 1 : 0) >= .5;
+        heads.SetText(rows_[i].name, std::wstring(texts_.Get(ZoneKinds[i].key)));
+        heads.SetText(rows_[i].state, on ? L"On" : L"Off");
     }
 }
 
@@ -38,21 +62,19 @@ void ZonesChannel::DrawLane(const ComposeLane &lane)
     const float left = lane.left, right = lane.right;
     constexpr float top = layout::ChannelTop(layout::Channel::Zones), h = layout::ChannelHeight(layout::Channel::Zones);
     const float rowHeight = (h - 3) / 3;
-    struct ZoneRow
+    const auto &colors = view_.Theme().Editor().zoneColors;
+    for (std::size_t r = 0; r < ZoneKinds.size(); ++r)
     {
-        EffectCommandType type;
-        Color color;
-    };
-    const std::array rows{ZoneRow{EffectCommandType::SyncopationZone, ui_colors::Rgb(0xA640E6)},
-                          ZoneRow{EffectCommandType::Highlight, ui_colors::Rgb(0xF29A1E)},
-                          ZoneRow{EffectCommandType::MeasureLineVisible, theme::Brand}};
-    for (std::size_t r = 0; r < rows.size(); ++r)
-    {
+        const struct
+        {
+            EffectCommandType type;
+            Color color;
+        } row{ZoneKinds[r].type, colors[r]};
         const float rowTop = top + 1.5F + rowHeight * static_cast<float>(r), middle = rowTop + rowHeight * .5F;
-        const bool bars = rows[r].type == EffectCommandType::MeasureLineVisible;
+        const bool bars = row.type == EffectCommandType::MeasureLineVisible;
         if (r != 0)
             Box({left, rowTop, right - left, 1}, ui_colors::Rgb(0x1F4C99, .08F));
-        const auto track = BuildAutomationTrack(state_.Document(), rows[r].type, {}, true);
+        const auto track = BuildAutomationTrack(state_.Document(), row.type, {}, true);
         for (float x = left; x < right; x += Step)
         {
             const bool on = TrackValueAt(track, lane.axis.TimeAt(x), bars ? 1 : 0) >= .5;
@@ -63,7 +85,7 @@ void ZonesChannel::DrawLane(const ComposeLane &lane)
                     Box({x, middle - 4, 1, 8}, ui_colors::Rgb(0x1F4C99, .16F));
             }
             else if (on)
-                Box({x, rowTop + 3, Step, rowHeight - 6}, {rows[r].color.red, rows[r].color.green, rows[r].color.blue, .38F});
+                Box({x, rowTop + 3, Step, rowHeight - 6}, {row.color.red, row.color.green, row.color.blue, .38F});
         }
         for (std::size_t i = 0; i < track.commands.size(); ++i)
         {
@@ -73,13 +95,13 @@ void ZonesChannel::DrawLane(const ComposeLane &lane)
             const auto &command = *track.commands[i];
             const bool on = command.beginValue >= .5;
             std::wstring text = on ? L"On" : L"Off";
-            if (on && rows[r].type == EffectCommandType::SyncopationZone && !ExcludedDivisions(command).empty())
+            if (on && row.type == EffectCommandType::SyncopationZone && !ExcludedDivisions(command).empty())
             {
                 text += L" −";
                 for (const auto division : ExcludedDivisions(command))
                     text += L" 1/" + std::to_wstring(division * 4);
             }
-            Chip(x, middle, text, on ? rows[r].color : ui_colors::Rgb(0x142F5E, .7F), SelectedRow(RowOf(command)),
+            Chip(x, middle, text, on ? row.color : ui_colors::Rgb(0x142F5E, .7F), SelectedRow(RowOf(command)),
                  rowHeight - 3);
         }
     }

@@ -6,6 +6,7 @@
 #include "TaikoRealtimeView.h"
 #include "TaikoScoreView.h"
 #include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
+#include <utility>
 #include <array>
 #include <cstdint>
 #include <map>
@@ -37,15 +38,18 @@ class TaikoEditorMode final : public IEditorMode
         return pending_.has_value();
     }
     bool CancelInteraction() noexcept override;
-    void CloseToolMenu() noexcept override
+    bool CancelPlacement() noexcept override
     {
-        popup_.reset();
+        return std::exchange(pending_, std::nullopt).has_value();
+    }
+    void EndSelectionDrag() noexcept override
+    {
         selectionDrag_.reset();
     }
-    bool OpenToolMenu(PhantomCore::Point) override;
-    void DrawTools(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) override;
+    void DrawTools(IEditorModeDrawing &, IEditorContext &, const TextCatalog &) override;
     void DrawChart(IEditorModeCanvas &, const IEditorContext &, const TextCatalog &) override;
-    void DrawToolMenu(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) override;
+    [[nodiscard]] std::optional<EditorToolMenu> ToolMenuAt(PhantomCore::Point, const TextCatalog &) const override;
+    void ChooseToolVariant(IEditorContext &, std::size_t group, std::size_t index) override;
     void DrawNotePanel(IEditorModeCanvas &canvas, IEditorContext &state, const TextCatalog &catalog) override
     {
         inspector_.Draw(canvas, state, catalog);
@@ -134,9 +138,9 @@ class TaikoEditorMode final : public IEditorMode
     // The Chart by rows inside column (its x, top and width) and their Add button; returns where the next row starts.
     [[nodiscard]] float DeclareMakers(IEditorModeForm &, IEditorContext &, const TextCatalog &, MetadataIds &ids,
                                       PhantomCore::Rect column, std::size_t rows);
-    void Circle(IEditorModeCanvas &, float x, float y, int type, float radius);
+    void Circle(IEditorModeDrawing &, float x, float y, int type, float radius);
     // A long-note tool's button icon: its head at the left and the body running right, as in the lane.
-    void LongNoteIcon(IEditorModeCanvas &, PhantomCore::Rect button, int type, float radius);
+    void LongNoteIcon(IEditorModeDrawing &, PhantomCore::Rect button, int type, float radius);
     const std::filesystem::path &SkinImage(const SkinSetSelection &skin, std::wstring_view);
     std::uint64_t skinRevision_{};
     std::map<std::wstring, std::filesystem::path, std::less<>> skinImagePaths_;
@@ -170,8 +174,6 @@ class TaikoEditorMode final : public IEditorMode
     [[nodiscard]] std::optional<std::size_t> NoteAt(const IEditorContext &, PhantomCore::Point) const;
     std::optional<MusicalPosition> pending_;
     int tool_{0};
-    // The group slot (a groupTools_ index, which is the Group value) whose variant menu is open.
-    std::optional<std::size_t> popup_;
     void ActivateGroup(IEditorContext &, std::size_t);
     std::array<int, 6> groupTools_{1, 3, 11, 12, 15, 17};
 };
