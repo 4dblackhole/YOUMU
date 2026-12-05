@@ -7,9 +7,9 @@ using namespace PhantomCore;
 using namespace logo_ui;
 
 LogoView::LogoView(ScreenVisual2DManager &screenVisuals, TextCatalog &texts, OptionSettings &options,
-                   SkinSetSelection &skin, const UiFonts &fonts) noexcept
-    : screenVisuals_(screenVisuals), texts_(texts), settings_(options), skin_(skin), fonts_(fonts),
-      player_(screenVisuals, skin, fonts)
+                   SkinSetSelection &skin, const UiTheme &theme) noexcept
+    : screenVisuals_(screenVisuals), texts_(texts), settings_(options), skin_(skin), theme_(theme),
+      player_(screenVisuals, skin, theme.Fonts())
 {
 }
 
@@ -33,9 +33,9 @@ void LogoView::Initialize(const EngineServices &services)
     player_.Create(nodes_->board);
     skinRevision_.reset();
     RefreshSkinImages();
-    options_.emplace(*canvas, services.audio, texts_, settings_, skin_, fonts_, services.windowControl,
+    options_.emplace(*canvas, services.audio, texts_, settings_, skin_, theme_, services.windowControl,
                      &screenVisuals_);
-    tooltip_.emplace(*canvas, fonts_);
+    tooltip_.emplace(*canvas, theme_.Fonts());
     ApplyTexts();
     UpdateLayout();
 }

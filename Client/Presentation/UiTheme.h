@@ -1,0 +1,50 @@
+#pragma once
+#include "PhantomCore.h"
+#include "Presentation/UiFonts.h"
+
+// Every engine control style of the Client, made once from the colours (UiColors) and faces (UiFonts), so a control
+// of a kind looks the same on every screen and a colour changes in one place. The game client (YOUMUGame) owns one
+// as a value member after its UiFonts and lends it by const reference like the fonts; tests make their own. Screens
+// make controls through UiKit, which takes the styles from here; a screen's own layout sizes stay in the screen.
+class UiTheme final
+{
+  public:
+    // A scrollbar's look and the thickness of its grab strip.
+    struct ScrollbarLook
+    {
+        PhantomCore::ScrollbarStyle style;
+        float thickness{};
+    };
+
+    // fonts: borrowed for the theme's whole life (the game client declares the theme after its fonts).
+    explicit UiTheme(const UiFonts &fonts);
+    UiTheme(const UiTheme &) = delete;
+    UiTheme &operator=(const UiTheme &) = delete;
+
+    // The faces of what has no control style yet (labels and captions).
+    [[nodiscard]] const UiFonts &Fonts() const noexcept { return fonts_; }
+    // The song search field.
+    [[nodiscard]] const PhantomCore::TextFieldStyle &SearchField() const noexcept { return searchField_; }
+    // A field of a panel or dialog form; a number field draws the Barlow number face.
+    [[nodiscard]] const PhantomCore::TextFieldStyle &FormField(bool number) const noexcept;
+    // An inline field of the chart editor.
+    [[nodiscard]] const PhantomCore::TextFieldStyle &EditorField(bool number) const noexcept;
+    // What every number field takes: digits, '.' and '-', up to a 64-bit seed's length and a little more.
+    [[nodiscard]] const PhantomCore::TextFieldRules &NumberRules() const noexcept { return numberRules_; }
+    [[nodiscard]] const ScrollbarLook &Scrollbar(PhantomCore::ScrollAxis axis) const noexcept;
+
+  private:
+    struct FieldPair
+    {
+        PhantomCore::TextFieldStyle text;
+        PhantomCore::TextFieldStyle number;
+    };
+
+    const UiFonts &fonts_;
+    const PhantomCore::TextFieldStyle searchField_;
+    const FieldPair formField_;
+    const FieldPair editorField_;
+    const PhantomCore::TextFieldRules numberRules_;
+    const ScrollbarLook verticalScrollbar_;
+    const ScrollbarLook horizontalScrollbar_;
+};

@@ -54,32 +54,32 @@ void SongFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &text
 {
     canvas_ = &canvas;
     texts_ = &texts;
-    modal_.emplace(canvas, skin, fonts_, UiModal::Setup{"SongFilter", Width, true, true, visuals});
+    modal_.emplace(canvas, skin, theme_.Fonts(), UiModal::Setup{"SongFilter", Width, true, true, visuals});
     auto &body = modal_->Body();
-    modeLabel_ = &CreateText(fonts_, body, "SongFilter.ModeLabel", 13, 600, Ink);
-    mode_ = &CreateDropdown(fonts_, body, {}, {}, "SongFilter.Mode");
+    modeLabel_ = &CreateText(theme_.Fonts(), body, "SongFilter.ModeLabel", 13, 600, Ink);
+    mode_ = &CreateDropdown(theme_.Fonts(), body, {}, {}, "SongFilter.Mode");
     mode_->SetZIndex(20);
     VisualStyle field{};
     field.normal = field.disabled = FieldFill;
     field.hovered = field.pressed = ui_colors::White;
     mode_->GetComponent<SpriteVisualComponent>()->SetStyle(field);
     RequireDropdown(*mode_).SetValueStyle(14, 600, Ink);
-    minimum_ = &CreateText(fonts_, body, "SongFilter.Minimum", 13, 700, Caption);
-    maximum_ = &CreateText(fonts_, body, "SongFilter.Maximum", 13, 700, Caption);
+    minimum_ = &CreateText(theme_.Fonts(), body, "SongFilter.Minimum", 13, 700, Caption);
+    maximum_ = &CreateText(theme_.Fonts(), body, "SongFilter.Maximum", 13, 700, Caption);
     for (std::size_t row = 0; row < SongFilterRowCount; ++row)
     {
         switches_[row] = &CreateSwitch(body, "SongFilter.Switch." + std::to_string(row));
-        labels_[row] = &CreateText(fonts_, body, "SongFilter.Label." + std::to_string(row), 13, 600, Ink);
+        labels_[row] = &CreateText(theme_.Fonts(), body, "SongFilter.Label." + std::to_string(row), 13, 600, Ink);
         if (row < SongFilterRangeCount)
         {
-            dashes_[row] = &CreateText(fonts_, body, "SongFilter.Dash." + std::to_string(row), 14, 400, Caption);
-            SetText(fonts_, *dashes_[row], L"–");
+            dashes_[row] = &CreateText(theme_.Fonts(), body, "SongFilter.Dash." + std::to_string(row), 14, 400, Caption);
+            SetText(theme_.Fonts(), *dashes_[row], L"–");
             dashes_[row]->GetComponent<TextVisualComponent>()->SetHorizontalAlignment(TextAlignment::Center);
         }
     }
     for (std::size_t i = 0; i < fields_.size(); ++i)
     {
-        fields_[i] = &CreateField(fonts_, body, "SongFilter.Field." + std::to_string(i), IsNumberField(i));
+        fields_[i] = &CreateField(theme_, body, "SongFilter.Field." + std::to_string(i), IsNumberField(i));
         FieldInput(*fields_[i]).SetPlaceholder(std::wstring(Placeholder(i)));
     }
     RefreshTexts();
@@ -174,11 +174,11 @@ void SongFilterPanel::RefreshTexts()
         return;
     modal_->SetTexts(texts_->Get("SongFilter.title"), texts_->Get("SongFilter.reset"), texts_->Get("SongFilter.cancel"),
                     texts_->Get("SongFilter.apply"));
-    SetText(fonts_, *modeLabel_, texts_->Get("SongFilter.mode"));
-    SetText(fonts_, *minimum_, texts_->Get("SongFilter.minimum"));
-    SetText(fonts_, *maximum_, texts_->Get("SongFilter.maximum"));
+    SetText(theme_.Fonts(), *modeLabel_, texts_->Get("SongFilter.mode"));
+    SetText(theme_.Fonts(), *minimum_, texts_->Get("SongFilter.minimum"));
+    SetText(theme_.Fonts(), *maximum_, texts_->Get("SongFilter.maximum"));
     for (std::size_t row = 0; row < SongFilterRowCount; ++row)
-        SetText(fonts_, *labels_[row], texts_->Get(RowKeys[row]));
+        SetText(theme_.Fonts(), *labels_[row], texts_->Get(RowKeys[row]));
     std::vector<std::wstring> items;
     items.push_back(std::wstring{texts_->Get("SongFilter.allModes")});
     for (std::size_t i = 1; i < modes_.size(); ++i)

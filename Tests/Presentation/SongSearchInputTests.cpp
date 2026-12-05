@@ -78,7 +78,7 @@ namespace
             other.patterns[0].pattern.mode = "Taiko";
             EditCatalog(state_, [&](auto &catalog) { catalog.songs = {song, other}; });
             view_ = std::make_unique<MusicSelectView>(visuals_, state_, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts_, options_, skin_,
-                                                      fonts_, PlayRecordDatabasePath(assets_.ExecutableDirectory()));
+                                                      theme_, PlayRecordDatabasePath(assets_.ExecutableDirectory()));
             view_->Initialize(services);
             const HWND parent = FindWindowW(nullptr, L"YOUMU.NativeSearch.Test");
             DWORD process{};
@@ -480,6 +480,7 @@ namespace
         // them.
         const BuiltInAssets assets_ = InstallTestAssets();
         const UiFonts fonts_{assets_};
+        const UiTheme theme_{fonts_};
         TextCatalog texts_{assets_};
         OptionSettings options_{"build/native-search-unused.ini", assets_};
         SkinSetSelection skin_{assets_};

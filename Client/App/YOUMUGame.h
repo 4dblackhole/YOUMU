@@ -15,7 +15,7 @@
 #include "Diagnostics/StressDriver.h"
 #include "YOUMUAssets.h"
 #include "Presentation/PerformanceBand.h"
-#include "Presentation/UiFonts.h"
+#include "Presentation/UiTheme.h"
 #include "Presentation/VolumeOverlay.h"
 
 #include <cstdint>
@@ -65,6 +65,9 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     // Declared before everything that borrows it (the performance band, the volume overlay); the Scenes and views
     // that borrow it are destroyed in Shutdown, before any member.
     const UiFonts fonts_;
+    // The control styles made once from the colours and fonts_ (which it borrows, so it is declared after them),
+    // lent like the fonts to the Scenes whose screens make controls.
+    const UiTheme theme_;
     // One per process, owned here instead of a singleton: chart, song list and editor document loads. Declared
     // before everything that borrows it (song libraries, the stress driver); the Scenes that borrow it are
     // destroyed in Shutdown, before any member.

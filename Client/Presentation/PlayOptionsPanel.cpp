@@ -45,13 +45,13 @@ namespace
 } // namespace
 
 PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
-                                   const UiFonts &fonts, ScreenVisual2DManager *visuals)
-    : fonts_(fonts), modal_(canvas, skin, fonts, {"PlayOptions", Width, false, false, visuals}), canvas_(canvas),
+                                   const UiTheme &theme, ScreenVisual2DManager *visuals)
+    : theme_(theme), modal_(canvas, skin, theme.Fonts(), {"PlayOptions", Width, false, false, visuals}), canvas_(canvas),
       texts_(texts), visuals_(visuals)
 {
     auto &body = modal_.Body();
     for (std::size_t i = 0; i < headings_.size(); ++i)
-        headings_[i] = &CreateText(fonts_, body, "PlayOptions.Group." + std::to_string(i), 14, 900, Ink);
+        headings_[i] = &CreateText(theme_.Fonts(), body, "PlayOptions.Group." + std::to_string(i), 14, 900, Ink);
     for (std::size_t i = 0; i < columnRules_.size(); ++i)
         columnRules_[i] = &CreateRule(body, "PlayOptions.ColumnRule." + std::to_string(i));
     for (std::size_t i = 0; i < subRules_.size(); ++i)
@@ -60,24 +60,24 @@ PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &te
         subRules_[i]->GetComponent<SpriteVisualComponent>()->SetStyle(
             {FieldLine, FieldLine, FieldLine, FieldLine});
     }
-    units_[0] = &CreateTab(fonts_, body, "PlayOptions.Unit.0", L"x", 13);
-    units_[1] = &CreateTab(fonts_, body, "PlayOptions.Unit.1", L"BPM", 13);
-    rateUnits_[0] = &CreateTab(fonts_, body, "PlayOptions.RateUnit.0", L"x", 13);
-    rateUnits_[1] = &CreateTab(fonts_, body, "PlayOptions.RateUnit.1", L"BPM", 13);
-    rateRange_ = &CreateText(fonts_, body, "PlayOptions.accelerate.Range", 12, 600, Caption);
+    units_[0] = &CreateTab(theme_.Fonts(), body, "PlayOptions.Unit.0", L"x", 13);
+    units_[1] = &CreateTab(theme_.Fonts(), body, "PlayOptions.Unit.1", L"BPM", 13);
+    rateUnits_[0] = &CreateTab(theme_.Fonts(), body, "PlayOptions.RateUnit.0", L"x", 13);
+    rateUnits_[1] = &CreateTab(theme_.Fonts(), body, "PlayOptions.RateUnit.1", L"BPM", 13);
+    rateRange_ = &CreateText(theme_.Fonts(), body, "PlayOptions.accelerate.Range", 12, 600, Caption);
     rateMore_ = &CreateButton(body, {}, L"", "PlayOptions.accelerate.More");
     rateMore_->GetComponent<SpriteVisualComponent>()->SetStyle(
         {{1, 1, 1, 0}, ui_colors::Rgb(0xFFFFFF, .8F), ui_colors::Rgb(0xE6EEFC), {1, 1, 1, 0}});
     rateMoreIcon_ = &CreateIcon(*rateMore_, "Icon", visuals, skin, L"Icons.plus", BrandText);
-    judgeUnit_ = &CreateText(fonts_, body, "PlayOptions.judgeLevel.Unit", 13, 400, Caption);
-    probabilityUnit_ = &CreateText(fonts_, body, "PlayOptions.probability.Unit", 13, 400, Caption);
-    SetText(fonts_, *probabilityUnit_, L"%");
-    gaugeLabel_ = &CreateText(fonts_, body, "PlayOptions.HpGauge.Label", 13, 600, Ink);
-    gaugeClear_ = &CreateText(fonts_, body, "PlayOptions.HpGauge.Clear", 12, 600, Caption);
+    judgeUnit_ = &CreateText(theme_.Fonts(), body, "PlayOptions.judgeLevel.Unit", 13, 400, Caption);
+    probabilityUnit_ = &CreateText(theme_.Fonts(), body, "PlayOptions.probability.Unit", 13, 400, Caption);
+    SetText(theme_.Fonts(), *probabilityUnit_, L"%");
+    gaugeLabel_ = &CreateText(theme_.Fonts(), body, "PlayOptions.HpGauge.Label", 13, 600, Ink);
+    gaugeClear_ = &CreateText(theme_.Fonts(), body, "PlayOptions.HpGauge.Clear", 12, 600, Caption);
     std::vector<std::wstring> gauges;
     for (const auto &gauge : HpGauges)
         gauges.push_back(Wide(gauge.name));
-    gauge_ = &CreateDropdown(fonts_, body, {}, std::move(gauges), "PlayOptions.HpGauge");
+    gauge_ = &CreateDropdown(theme_.Fonts(), body, {}, std::move(gauges), "PlayOptions.HpGauge");
     gauge_->SetZIndex(20);
     gauge_->GetComponent<SpriteVisualComponent>()->SetStyle(
         {ui_colors::Rgb(0xFFFFFF, .74F), ui_colors::White, ui_colors::White, ui_colors::Rgb(0xFFFFFF, .74F)});
@@ -86,9 +86,9 @@ PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &te
     for (std::size_t i = 0; i < fields_.size(); ++i)
     {
         const auto name = std::string("PlayOptions.") + FieldKeys[i];
-        labels_[i] = &CreateText(fonts_, body, name + ".Label", 13, 600, Ink);
+        labels_[i] = &CreateText(theme_.Fonts(), body, name + ".Label", 13, 600, Ink);
         // Every field holds a number (the seed is a uint64), so all show the number face.
-        fields_[i] = &CreateField(fonts_, body, name + ".Field", true);
+        fields_[i] = &CreateField(theme_, body, name + ".Field", true);
     }
     labels_[Judge]->SetVisible(false); // The override switch names the JudgeLevel box.
     for (std::size_t i = 0; i < flags_.size(); ++i)
@@ -96,7 +96,7 @@ PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &te
         auto &flag = flags_[i];
         flag.row = &CreateButton(body, {}, L"", std::string("PlayOptions.") + FlagKeys[i]);
         flag.row->GetComponent<SpriteVisualComponent>()->SetStyle({{1, 1, 1, 0}, {1, 1, 1, 0}, {1, 1, 1, 0}, {1, 1, 1, 0}});
-        flag.label = &CreateText(fonts_, *flag.row, "Label", 14, 600, Ink);
+        flag.label = &CreateText(theme_.Fonts(), *flag.row, "Label", 14, 600, Ink);
         flag.toggle = &CreateSwitch(*flag.row, "Switch");
         flag.rule = &CreateRule(*flag.row, "Rule");
     }
@@ -136,10 +136,10 @@ void PlayOptionsPanel::ShowModeOptions(std::vector<ModeOptionDefinition> modeOpt
     {
         ModeOptionRow row;
         const auto name = "PlayOptions." + ModeOptionNodeName(definition.key); // PlayOptions.MaxStrokes
-        row.label = &CreateText(fonts_, body, name + ".Label", 13, 600, Ink);
-        row.range = &CreateText(fonts_, body, name + ".Range", 12, 600, Caption);
+        row.label = &CreateText(theme_.Fonts(), body, name + ".Label", 13, 600, Ink);
+        row.range = &CreateText(theme_.Fonts(), body, name + ".Range", 12, 600, Caption);
         for (int value = definition.minimum; value <= definition.maximum; ++value)
-            row.tabs.push_back(&CreateTab(fonts_, body, name + "." + std::to_string(value), std::to_wstring(value), 13));
+            row.tabs.push_back(&CreateTab(theme_.Fonts(), body, name + "." + std::to_string(value), std::to_wstring(value), 13));
         row.definition = std::move(definition);
         modeOptionRows_.push_back(std::move(row));
     }
@@ -292,21 +292,21 @@ void PlayOptionsPanel::RefreshTexts()
     const auto get = [this](std::string_view key) { return texts_.Get(std::string("PlayOptions.") + std::string(key)); };
     modal_.SetTexts(get("title"), get("reset"), {}, get("done"));
     for (std::size_t i = 0; i < headings_.size(); ++i)
-        SetText(fonts_, *headings_[i], get(GroupKeys[i]));
+        SetText(theme_.Fonts(), *headings_[i], get(GroupKeys[i]));
     for (std::size_t i = 0; i < labels_.size(); ++i)
-        SetText(fonts_, *labels_[i], get(FieldKeys[i]));
+        SetText(theme_.Fonts(), *labels_[i], get(FieldKeys[i]));
     for (std::size_t i = 0; i < flags_.size(); ++i)
-        SetText(fonts_, *flags_[i].label, get(FlagKeys[i]));
-    SetText(fonts_, *rateRange_, get(draft_.accelerateUnit == PlayOptions::ScrollUnit::Bpm ? "accelerateBpmRange" : "accelerateRange"));
-    SetText(fonts_, *judgeUnit_, get("judgeRange"));
-    SetText(fonts_, *gaugeLabel_, get("hpGauge"));
+        SetText(theme_.Fonts(), *flags_[i].label, get(FlagKeys[i]));
+    SetText(theme_.Fonts(), *rateRange_, get(draft_.accelerateUnit == PlayOptions::ScrollUnit::Bpm ? "accelerateBpmRange" : "accelerateRange"));
+    SetText(theme_.Fonts(), *judgeUnit_, get("judgeRange"));
+    SetText(theme_.Fonts(), *gaugeLabel_, get("hpGauge"));
     for (const auto &row : modeOptionRows_)
     {
-        SetText(fonts_, *row.label, get(row.definition.textKey));
-        SetText(fonts_, *row.range, get(row.definition.textKey + "Range"));
+        SetText(theme_.Fonts(), *row.label, get(row.definition.textKey));
+        SetText(theme_.Fonts(), *row.range, get(row.definition.textKey + "Range"));
     }
     const auto *gauge = FindHpGauge(draft_.hpGauge);
-    SetText(fonts_, *gaugeClear_, texts_.Format("PlayOptions.clear", std::format(L"{:g}", gauge ? gauge->clearPercent : 0.0)));
+    SetText(theme_.Fonts(), *gaugeClear_, texts_.Format("PlayOptions.clear", std::format(L"{:g}", gauge ? gauge->clearPercent : 0.0)));
     if (errorField_)
     {
         const std::wstring detail(error_.begin(), error_.end()); // Existing numeric/domain diagnostics are ASCII.

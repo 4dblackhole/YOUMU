@@ -34,11 +34,11 @@
 class PlayOptionsPanel final
 {
   public:
-    // canvas: the host's, which releases the panel before the Canvas. texts, fonts: the game client's (or a test's),
+    // canvas: the host's, which releases the panel before the Canvas. texts, theme: the game client's (or a test's),
     // which outlive every view and so this panel. skin is read only here (the modal's icons). visuals may be null
     // (tests).
     PlayOptionsPanel(PhantomCore::Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
-                     const UiFonts &fonts, PhantomCore::ScreenVisual2DManager *visuals = nullptr);
+                     const UiTheme &theme, PhantomCore::ScreenVisual2DManager *visuals = nullptr);
     PlayOptionsPanel(const PlayOptionsPanel &) = delete;
     PlayOptionsPanel &operator=(const PlayOptionsPanel &) = delete;
     // modeOptions: the current mode's own options (IPlayGameMode::OptionDefinitions), shown as rows of value tabs
@@ -89,7 +89,7 @@ class PlayOptionsPanel final
     void SetFlag(Flag flag, bool value);
     bool &FlagValue(Flag flag);
     [[nodiscard]] float ColumnHeight(std::size_t column) const noexcept;
-    const UiFonts &fonts_;
+    const UiTheme &theme_;
     UiModal modal_;
     PhantomCore::Visual2DCanvas &canvas_;
     const TextCatalog &texts_;

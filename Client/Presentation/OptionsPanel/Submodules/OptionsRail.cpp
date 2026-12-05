@@ -1,5 +1,6 @@
 #include "OptionsPanelStyle.h"
 #include "Presentation/OptionsPanel.h"
+#include "Presentation/UiKit.h"
 #include "Presentation/SkinVisualComponent.h"
 #include <algorithm>
 #include <cmath>
@@ -40,7 +41,7 @@ void OptionsPanel::CreateRail()
         section.railIcon = &CreateIcon(*section.railButton, {20, (RailButtonHeight - RailIconSize) * 0.5F,
                                                              RailIconSize, RailIconSize},
                                        SectionIcons[i], RailIdleColor, "Icon");
-        section.railLabel = &CreateCaption(fonts_, *section.railButton, {62, 0, RailExpandedWidth - 74, RailButtonHeight}, 15,
+        section.railLabel = &CreateCaption(theme_.Fonts(), *section.railButton, {62, 0, RailExpandedWidth - 74, RailButtonHeight}, 15,
                                            800, ui_colors::White, "Label");
     }
     ApplyRailWidth();
@@ -92,7 +93,7 @@ void OptionsPanel::CreateSectionHeader(const std::size_t index)
     section.headerIcon = &CreateIcon(*content_, {ContentLeft, headerTop + 2, 22, 22}, SectionIcons[index],
                                      ui_colors::theme::Brand,
                                      std::string("Options.Section.") + SectionNames[index] + ".Icon");
-    section.headerLabel = &CreateCaption(fonts_, *content_, {ContentLeft + 32, headerTop, FieldWidth - 32, SectionHeaderHeight},
+    section.headerLabel = &CreateCaption(theme_.Fonts(), *content_, {ContentLeft + 32, headerTop, FieldWidth - 32, SectionHeaderHeight},
                                          20, 900, HeadingColor,
                                          std::string("Options.Section.") + SectionNames[index]);
 }
@@ -170,7 +171,7 @@ void OptionsPanel::ScrollToSection(const std::size_t index)
     CancelKeyboardEdit();
     CollapseCombos();
     heldSection_ = index;
-    scrollOffset_ = sections_[index].top;
+    static_cast<void>(View().SetOffset(sections_[index].top));
     dragging_ = false;
     previousDragPoint_.reset();
     UpdateContentLayout();
@@ -193,13 +194,13 @@ void OptionsPanel::SpySection()
         return;
     }
     // The section hanging at the top is lit; at the very bottom the last one is.
-    const float maximum = std::max(contentHeight_ - viewportHeight_, 0.0F);
+    const float maximum = View().MaximumOffset(), offset = View().Offset();
     std::size_t current = 0;
-    if (maximum > 0.0F && scrollOffset_ >= maximum - 2.0F)
+    if (maximum > 0.0F && offset >= maximum - 2.0F)
         current = sections_.size() - 1;
     else
         for (std::size_t i = 0; i < sections_.size(); ++i)
-            if (sections_[i].top <= scrollOffset_ + SectionSpyMargin)
+            if (sections_[i].top <= offset + SectionSpyMargin)
                 current = i;
     activeSection_ = current;
 }
@@ -230,18 +231,32 @@ void OptionsPanel::UpdateContentLayout()
 {
     viewportHeight_ = PanelHeight - HeaderHeight - footerHeight_;
     viewport_->SetBounds({BodyLeft, footerHeight_, BodyWidth, viewportHeight_});
-    viewport_->SetClipRect({0, 0, BodyWidth, viewportHeight_});
-    scrollOffset_ = std::clamp(scrollOffset_, 0.0F, std::max(contentHeight_ - viewportHeight_, 0.0F));
-    content_->SetPosition({0, viewportHeight_ - contentHeight_ + scrollOffset_});
+    auto &view = View();
+    view.SetViewportLength(viewportHeight_);
+    view.SetContentLength(contentHeight_);
+    content_->SetBounds({0, viewportHeight_ - contentHeight_, BodyWidth, contentHeight_});
     UpdateScrollbar();
     SpySection();
     RefreshRail();
+    followedRevision_ = view.Revision();
 }
 
+// The bar runs down the drawer's right edge, the right end of the body.
 void OptionsPanel::UpdateScrollbar()
 {
-    scrollbar_.SetRail({PanelWidth - ScrollbarWidth, footerHeight_, ScrollbarWidth, viewportHeight_});
-    scrollbar_.SetRange(viewportHeight_, contentHeight_, scrollOffset_);
+    const float thickness = theme_.Scrollbar(ScrollAxis::Vertical).thickness;
+    scrollbar_->SetBounds({BodyWidth - thickness, 0, thickness, viewportHeight_});
+}
+
+ScrollViewComponent &OptionsPanel::View() const
+{
+    return ui_kit::View(*viewport_);
+}
+
+bool OptionsPanel::BarDragging() const
+{
+    const auto *bar = scrollbar_->GetComponent<ScrollbarComponent>();
+    return bar != nullptr && bar->IsDragging();
 }
 
 bool OptionsPanel::CanProcessAction(NodeId source) const noexcept

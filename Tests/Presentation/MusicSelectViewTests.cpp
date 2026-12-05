@@ -167,7 +167,8 @@ namespace
             // sits close to the 16 KB frame the analyser allows (C6262).
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
-            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, fonts,
+            const UiTheme theme{fonts};
+            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -252,6 +253,94 @@ namespace
             static_cast<void>(view.Update(input, .3));
         }
     }
+    void Wheel(MusicSelectView &view, InputState &input, Point at, float turn)
+    {
+        InputStateTestAccess::Begin(input);
+        InputStateTestAccess::Mouse(input, at, turn);
+        static_cast<void>(view.Update(input, 0));
+    }
+    void ToggleOptions(MusicSelectView &view)
+    {
+        InputState keys;
+        InputStateTestAccess::Key(keys, VK_LCONTROL, true);
+        InputStateTestAccess::Key(keys, 'O', true);
+        static_cast<void>(view.Update(keys, .2));
+        InputStateTestAccess::Begin(keys);
+        InputStateTestAccess::Key(keys, 'O', false);
+        static_cast<void>(view.Update(keys, .2));
+    }
+    // The list scrolls through the engine scroll view (the one owner of its position) from a list at its top:
+    // the wheel over a card, a drawer that owns the wheel, a bar drag that leaves the list, a list that shrinks
+    // until it fits and grows again, and many quick turns. It ends at the top again.
+    void TestSongListScrolling(MusicSelectView &view, Visual2DCanvas &canvas, InputState &input, Visual2DNode &thumb)
+    {
+        auto &content = Need(Find(canvas.Root(), "SongContent"), "The song list must have its content.");
+        auto &bar = Need(thumb.Parent(), "The thumb must sit in its bar.");
+        const auto barShown = [&] { return bar.GetComponent<ScrollbarComponent>()->IsShown(); };
+        const float top = content.Bounds().y;
+        const Point onCard = Centre(Need(Find(canvas.Root(), "Song.1"), "The second card must exist."));
+        auto &focusedCard = Need(Find(canvas.Root(), "Song.0"), "The focused card must exist.");
+        const std::wstring focusedTitle(
+            Need(Find(focusedCard, "Title"), "The focused card must have a title.").GetComponent<TextVisualComponent>()->Text());
+        Wheel(view, input, onCard, -1);
+        Check(content.Bounds().y - top == 64.0F, "A wheel turn over a card scrolls the list one song pitch.");
+        Wheel(view, input, onCard, 1);
+        Check(content.Bounds().y == top, "A turn back returns the list to its top.");
+
+        ToggleOptions(view);
+        Check(Need(Find(canvas.Root(), "Options.Panel"), "Options panel missing.").IsVisible(), "Ctrl+O opens the options.");
+        Wheel(view, input, onCard, -1);
+        Check(content.Bounds().y == top, "While the options drawer is shown the wheel does not scroll the list.");
+        ToggleOptions(view);
+
+        // A press on the bar, a move far left of the list and down, a release there: the list follows the whole drag
+        // and the bar lets go at the release.
+        const Point start = Centre(thumb), away{start.x - 500.0F, start.y - 300.0F};
+        InputStateTestAccess::Begin(input);
+        InputStateTestAccess::Mouse(input, start, 0);
+        InputStateTestAccess::Button(input, true);
+        static_cast<void>(view.Update(input, 0));
+        InputStateTestAccess::Begin(input);
+        InputStateTestAccess::Mouse(input, away, 0);
+        static_cast<void>(view.Update(input, 0));
+        Check(!HasCard(canvas.Root(), 0) && bar.GetComponent<ScrollbarComponent>()->IsDragging(),
+              "A bar drag that leaves the list keeps scrolling it.");
+        InputStateTestAccess::Begin(input);
+        InputStateTestAccess::Mouse(input, away, 0);
+        InputStateTestAccess::Button(input, false);
+        static_cast<void>(view.Update(input, 0));
+        const float released = content.Bounds().y;
+        InputStateTestAccess::Begin(input);
+        InputStateTestAccess::Mouse(input, start, 0);
+        static_cast<void>(view.Update(input, 0));
+        Check(content.Bounds().y == released && !bar.GetComponent<ScrollbarComponent>()->IsDragging(),
+              "After the release outside the list the bar no longer follows the pointer.");
+
+        // A search for the focused song's title leaves it alone: the list fits, returns to its top and hides the bar;
+        // clearing the search brings the songs and the bar back with the focus kept.
+        auto &search = Need(Find(canvas.Root(), "SearchInput"), "The search field must exist.");
+        search.GetComponent<TextFieldComponent>()->SetText(focusedTitle);
+        static_cast<void>(view.Update(input, 0));
+        canvas.Update(0.0);
+        Check(!barShown() && content.Bounds().y == top, "A list that fits shows no bar and stands at its top.");
+        search.GetComponent<TextFieldComponent>()->SetText(L"");
+        static_cast<void>(view.Update(input, 0));
+        canvas.Update(0.0);
+        Check(HasCard(canvas.Root(), 0), "Clearing the search shows the first card again.");
+        Check(barShown(), "A list that overflows again shows its bar.");
+
+        // Short stress: many quick turns over the cards stay in range and keep only the cards near the view.
+        const auto began = std::chrono::steady_clock::now();
+        for (int turn = 0; turn < 2000; ++turn)
+            Wheel(view, input, onCard, turn % 2 == 0 ? -3.0F : 1.0F);
+        const auto milliseconds =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+        std::cout << "Song list stress: 2,000 wheel turns " << milliseconds << " ms" << std::endl;
+        Check(content.Children().size() <= 16, "Quick scrolling keeps only the cards near the view.");
+        // Above the rail's top, inside the window.
+        Drag(view, input, Centre(thumb), {Centre(thumb).x, 350.0F});
+        Check(content.Bounds().y == top && HasCard(canvas.Root(), 0), "Dragging the bar up returns to the first card.");
+    }
     // Common parts in the song list: the shared scrollbar, the now-playing mark and card name hints.
     void TestSongListCommonParts(SongSelectPurpose purpose)
     {
@@ -278,14 +367,18 @@ namespace
         state.RebuildVisibleSongs();
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, fonts,
+        const UiTheme theme{fonts};
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         auto *canvas = visuals.FindCanvas(1);
-        Check(canvas != nullptr, "Common parts Canvas missing.");
+        if (canvas == nullptr)
+            throw std::runtime_error("Common parts Canvas missing.");
         InputState input;
         static_cast<void>(view.Update(input, 0));
+        // The engine updates the Canvas after the Scene in every frame; the scrollbar lays itself out there.
+        canvas->Update(0.0);
 
         // BACK keeps one look: the skin supplies no hover or pressed picture (they were solid white and hid the caption).
         {
@@ -323,8 +416,8 @@ namespace
 
         auto &viewport = Need(Find(canvas->Root(), "SongViewport"), "The song viewport must exist.");
         auto &scrollbar = Need(Find(viewport, "Scrollbar"), "The song list must own the shared scrollbar.");
-        Check(scrollbar.IsVisible(), "Twenty songs overflow the list and show its scrollbar.");
-        auto &thumb = Need(Find(scrollbar, "Thumb"), "The scrollbar must have its bar.");
+        Check(scrollbar.GetComponent<ScrollbarComponent>()->IsShown(), "Twenty songs overflow the list and show its scrollbar.");
+        auto &thumb = Need(Find(scrollbar, "Scrollbar.Thumb"), "The scrollbar must have its bar.");
         Check(scrollbar.BoundsInCanvas().width == 12 && thumb.BoundsInCanvas().width == 6,
               "The song list uses the shared 12px strip with a 6px bar.");
         Check(std::abs(scrollbar.BoundsInCanvas().x + scrollbar.BoundsInCanvas().width - viewport.BoundsInCanvas().x -
@@ -346,6 +439,7 @@ namespace
         // Above the rail's top but still inside the window, where the pointer stays known.
         Drag(view, input, Centre(thumb), {grab.x, grab.y + 100});
         Check(HasCard(canvas->Root(), 0), "Dragging back to the top shows the first card again.");
+        TestSongListScrolling(view, *canvas, input, thumb);
 
         // The focused card's title gives way to the now-playing mark only while its song plays.
         auto &card = Need(Find(canvas->Root(), "Song.0"), "The focused card must exist.");
@@ -432,7 +526,8 @@ namespace
         }
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,CreateSongSelectRole(purpose)->Features(),texts,options,skinSelection, fonts,
+        const UiTheme theme{fonts};
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,CreateSongSelectRole(purpose)->Features(),texts,options,skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes,textRendering,renderer,audio,1280,720});
@@ -783,7 +878,8 @@ namespace
         SongSelectionState state;
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(SongSelectPurpose::Editor)->Features(), texts, options, skinSelection, fonts,
+        const UiTheme theme{fonts};
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(SongSelectPurpose::Editor)->Features(), texts, options, skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -882,8 +978,9 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
+        const UiTheme theme{fonts};
         MusicSelectView view(visuals, selection, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts,
-                             options, skinSelection, fonts, PlayRecordDatabasePath(assets.ExecutableDirectory()));
+                             options, skinSelection, theme, PlayRecordDatabasePath(assets.ExecutableDirectory()));
         view.Initialize(services);
         InputState input;
         InputStateTestAccess::Key(input, VK_LCONTROL, true);
@@ -909,7 +1006,8 @@ namespace
             const BuiltInAssets assets = InstallTestAssets();
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
-            const auto clickableOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, fonts,
+            const UiTheme theme{fonts};
+            const auto clickableOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &clickable = *clickableOwner;
             clickable.Initialize(services);
@@ -979,7 +1077,8 @@ namespace
             }
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
-            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, fonts,
+            const UiTheme theme{fonts};
+            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -1102,7 +1201,8 @@ namespace
             Check(!state.SaveFavorites(values), "Seed in-memory favorites.");
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
-            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, fonts,
+            const UiTheme theme{fonts};
+            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -1120,7 +1220,9 @@ namespace
             auto *tabs = Find(canvas->Root(), "Favorites.Tabs");
             auto *scroll = Find(canvas->Root(), "Favorites.TabScroll");
             if (!content || !tabs || !scroll) throw std::runtime_error("Favorite tab nodes missing.");
-            Check(scroll->IsVisible(), "Overflowing folders expose horizontal tab scrolling.");
+            canvas->Update(0.0);
+            Check(scroll->GetComponent<ScrollbarComponent>()->IsShown() && scroll->BoundsInCanvas().height == 8,
+                  "Overflowing folders expose an 8px horizontal tab scrollbar.");
             const auto bounds = tabs->BoundsInCanvas();
             const auto songY = Find(canvas->Root(), "SongContent")->Bounds().y;
             InputState wheel;
@@ -1128,6 +1230,20 @@ namespace
             static_cast<void>(view.Update(wheel, 0));
             Check(content->Bounds().x < 0 && Find(canvas->Root(), "SongContent")->Bounds().y == songY,
                   "Wheel over tabs scrolls horizontally without moving the song list.");
+            // The bar under the tabs (outside their view) takes a press on its rail and a drag of its thumb.
+            {
+                const auto rail = scroll->BoundsInCanvas();
+                InputState press;
+                InputStateTestAccess::Mouse(press, {rail.x + rail.width - 2, rail.y + rail.height * .5F}, 0);
+                InputStateTestAccess::Button(press, true);
+                static_cast<void>(view.Update(press, 0));
+                const float atEnd = content->Bounds().x;
+                InputStateTestAccess::Begin(press);
+                InputStateTestAccess::Mouse(press, {rail.x + 2, rail.y + rail.height * .5F}, 0);
+                InputStateTestAccess::Button(press, false);
+                static_cast<void>(view.Update(press, 0));
+                Check(atEnd < 0 && content->Bounds().x == 0, "A rail press and a drag left move the tabs back to the start.");
+            }
             click("Favorites.Tab.1");
             Check(state.FavoriteFolder() == 1 && !Find(canvas->Root(), "Difficulty.1") && Find(canvas->Root(), "Difficulty.2"),
                   "Folder tab projects the matching real pattern rows.");
@@ -1239,7 +1355,8 @@ namespace
             EditFilter(state, [&](auto &filter) { filter.notes.minimum = 100; });
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
-            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, fonts,
+            const UiTheme theme{fonts};
+            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -1267,7 +1384,7 @@ namespace
             const auto fieldFont = [&](std::size_t field) {
                 auto *node = Find(canvas->Root(), "SongFilter.Field." + std::to_string(field));
                 if (!node) throw std::runtime_error("Song filter field missing.");
-                return ui_modal::FieldInput(*node).Style().font;
+                return ui_modal::FieldInput(*node).Style().text.fonts.base;
             };
             Check(fieldFont(0) == fonts.NumberMedium() && fieldFont(1) == fonts.NumberMedium(),
                   "Song filter range fields show their numbers in the number face.");
@@ -1334,7 +1451,8 @@ namespace
             EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
-            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, fonts,
+            const UiTheme theme{fonts};
+            const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -1561,7 +1679,8 @@ namespace
         EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, fonts,
+        const UiTheme theme{fonts};
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -1775,7 +1894,8 @@ namespace
         EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, fonts,
+        const UiTheme theme{fonts};
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -1832,7 +1952,8 @@ namespace
         EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, fonts,
+        const UiTheme theme{fonts};
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -2043,7 +2164,8 @@ namespace
         selection.SetSearchText(L"Record");
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(),texts,options,skinSelection,fonts,database);
+        const UiTheme theme{fonts};
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(),texts,options,skinSelection,theme,database);
         auto &view = *viewOwner;
         view.Initialize({meshes,textRendering,renderer,audio,1280,720});auto *canvas=visuals.FindCanvas(1);
         Check(canvas!=nullptr,"Record history owns its selection canvas.");InputState input;
@@ -2137,7 +2259,7 @@ namespace
         for (std::size_t field = 0; field < 2; ++field)
         {
             auto *node = Find(canvas->Root(), "RecordFilter.Field." + std::to_string(field));
-            Check(node && ui_modal::FieldInput(*node).Style().font == fonts.NumberMedium(),
+            Check(node && ui_modal::FieldInput(*node).Style().text.fonts.base == fonts.NumberMedium(),
                   "Record filter fields show their numbers in the number face.");
         }
         Check(filter && filter->IsVisible() && rows()==6,"Record filtering opens separately and leaves records in their assigned area.");
@@ -2320,8 +2442,9 @@ namespace
         EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
+        const UiTheme theme{fonts};
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts,
-                                                                 options, skinSelection, fonts, database);
+                                                                 options, skinSelection, theme, database);
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
         auto *canvas = visuals.FindCanvas(1);
@@ -2498,7 +2621,8 @@ namespace
         state.SelectVisibleSong(1);
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, skinSelection, fonts,
+        const UiTheme theme{fonts};
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -2556,7 +2680,8 @@ namespace
         state.RebuildVisibleSongs();
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, skinSelection, fonts,
+        const UiTheme theme{fonts};
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -2713,8 +2838,9 @@ int main()
         }
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
+        const UiTheme theme{fonts};
         const auto viewOwner =
-            std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, skinSelection, fonts,
+            std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
@@ -2751,7 +2877,7 @@ int main()
         TestDifficultyClick(visuals, selection, texts, options, {meshes, textRendering, renderer, audio, 1280, 720});
         EditCatalog(selection, [&](auto &catalog) { catalog.songs[0].patterns.clear(); });
         const auto editorOwner =
-            std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(SongSelectPurpose::Editor)->Features(), texts, options, skinSelection, fonts,
+            std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(SongSelectPurpose::Editor)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &editor = *editorOwner;
         editor.Initialize({meshes, textRendering, renderer, audio, 1280, 720});

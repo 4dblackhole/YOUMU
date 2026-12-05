@@ -21,7 +21,10 @@ PointerInput MusicSelectView::CanvasPointerInput(const InputState &input)
     pointer.leftButtonDown = input.IsMouseButtonDown(MouseButton::Left);
     pointer.leftButtonPressed = input.WasMouseButtonPressed(MouseButton::Left);
     pointer.leftButtonReleased = input.WasMouseButtonReleased(MouseButton::Left);
-    pointer.wheelDelta = SceneWheelDelta(input);
+    // The wheel reaches the scroll views under the pointer (the song list, the folder tabs) unless a panel or the
+    // options drawer owns it; the drawer and the panels' lists read the wheel themselves.
+    const bool wheelOwned = IsSelectionModalVisible() || options_->IsVisible();
+    pointer.wheelDelta = wheelOwned ? 0.0F : SceneWheelDelta(input);
     pointer.timestampTicks = LatestPointerTimestamp(input);
     return pointer;
 }
@@ -57,22 +60,8 @@ void MusicSelectView::ProcessPointer(const InputState &input)
     keys_ = keyboardRouter_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_});
     // What was typed in this Update filters the list in this Update.
     SynchronizeSearchText();
-    songList_.TrackScrollbar(canvasPointer_, pointer.leftButtonDown);
-    favoriteTabs_.TrackScrollbar(canvasPointer_, pointer.leftButtonDown);
-
-    // The wheel scrolls tabs first, then the song list, unless an overlay owns the pointer.
-    const bool overlayOpen = IsSelectionModalVisible() || options_->IsVisible();
-    bool tabsScrolled = false;
-    if (!overlayOpen && SceneWheelDelta(input) != 0)
-    {
-        tabsScrolled = canvasPointer_ && favoriteTabs_.Scroll(*canvasPointer_, SceneWheelDelta(input));
-    }
-    if (tabsScrolled || overlayOpen || !canvasPointer_.has_value())
-        return;
-    const auto *viewport = songList_.Viewport();
-    if (viewport != nullptr && viewport->BoundsInCanvas().Contains(*canvasPointer_) &&
-        std::abs(SceneWheelDelta(input)) > 0.0F)
-        songList_.ScrollBy(-SceneWheelDelta(input) * layout::ScrollStep);
+    // The wheel or a bar drag routed above may have moved the list.
+    songList_.FollowScroll();
 }
 
 bool MusicSelectView::ProcessActions()

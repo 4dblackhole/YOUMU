@@ -11,8 +11,8 @@
 class SongFilterPanel final
 {
   public:
-    // fonts: the game client's (or a test's), which outlives every view and so this panel.
-    explicit SongFilterPanel(const UiFonts &fonts) noexcept : fonts_(fonts) {}
+    // theme: the game client's (or a test's), which outlives every view and so this panel.
+    explicit SongFilterPanel(const UiTheme &theme) noexcept : theme_(theme) {}
     SongFilterPanel(const SongFilterPanel &) = delete;
     SongFilterPanel &operator=(const SongFilterPanel &) = delete;
     // skin is read only here (the modal's icons).
@@ -44,7 +44,7 @@ class SongFilterPanel final
     // until it calls Shutdown.
     PhantomCore::Visual2DCanvas *canvas_{};
     const TextCatalog *texts_{};
-    const UiFonts &fonts_;
+    const UiTheme &theme_;
     std::optional<UiModal> modal_; // Made by Initialize; Shutdown releases it before the host's Canvas.
     PhantomCore::Visual2DNode *modeLabel_{}, *mode_{}, *minimum_{}, *maximum_{};
     std::array<PhantomCore::Visual2DNode *, SongFilterRowCount> switches_{}, labels_{};

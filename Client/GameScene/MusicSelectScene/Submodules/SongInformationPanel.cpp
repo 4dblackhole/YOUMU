@@ -110,23 +110,23 @@ std::array<SongInformationPanel::Stat, SongInformationPanel::StatCount> SongInfo
 
 SongInformationPanel::SongInformationPanel(Visual2DNode &board, const SongSelectUi &ui, SongBackgroundPreview &artwork)
     : ui_(ui), artwork_(artwork), panel_(CreateColumn(board, artwork)),
-      artistLabel_(CreateCaption(ui.fonts, panel_, {}, L"", ArtistSize, 700, theme::InkSoft, "SelectedArtist",
+      artistLabel_(CreateCaption(ui.theme.Fonts(), panel_, {}, L"", ArtistSize, 700, theme::InkSoft, "SelectedArtist",
                                  TextAlignment::Center)),
       artistIcon_(CreateNameIcon(panel_, ui, L"Icons.music", "ArtistIcon")),
-      songLabel_(CreateCaption(ui.fonts, panel_, {}, L"", TitleSize, 900, theme::Ink, "SelectedSong",
+      songLabel_(CreateCaption(ui.theme.Fonts(), panel_, {}, L"", TitleSize, 900, theme::Ink, "SelectedSong",
                                TextAlignment::Center)),
-      creatorLabel_(CreateCaption(ui.fonts, panel_, {}, L"", CreatorSize, 700, theme::Ink, "SelectedCreator",
+      creatorLabel_(CreateCaption(ui.theme.Fonts(), panel_, {}, L"", CreatorSize, 700, theme::Ink, "SelectedCreator",
                                   TextAlignment::Center)),
       creatorIcon_(CreateNameIcon(panel_, ui, L"Icons.pencil", "CreatorIcon")),
       difficultyBlock_(CreateSkinPanel(panel_, ui, "DifficultyInformation", "Detail.DifficultyBlock", theme::Brand)),
-      patternLabel_(CreateCaption(ui.fonts, difficultyBlock_, {}, L"", PatternNameSize, 900, PureWhite,
+      patternLabel_(CreateCaption(ui.theme.Fonts(), difficultyBlock_, {}, L"", PatternNameSize, 900, PureWhite,
                                   "SelectedDifficulty")),
       levelBadge_(CreateSkinPanel(difficultyBlock_, ui, "LevelBadge", "Detail.LevelBadge", theme::Sun)),
       // The value comes from the catalog; a chart without a calculated difficulty shows a dash.
-      levelValue_(CreateNumber(ui.fonts, levelBadge_, {0.0F, 0.0F, BadgeWidth, BadgeHeight}, L"—", 14.0F, 800,
+      levelValue_(CreateNumber(ui.theme.Fonts(), levelBadge_, {0.0F, 0.0F, BadgeWidth, BadgeHeight}, L"—", 14.0F, 800,
                                theme::BrandDeep, "SelectedLevel", TextAlignment::Center)),
       statRules_(CreateRules(panel_, std::make_index_sequence<std::tuple_size_v<decltype(statRules_)>>{})),
-      stats_(CreateStats(ui.fonts, panel_))
+      stats_(CreateStats(ui.theme.Fonts(), panel_))
 {
     // The name lines take the pointer so their tooltips can list every name, and the Base BPM cell does too:
     // resting on it shows the chart's BPM range.
@@ -151,7 +151,7 @@ void SongInformationPanel::RefreshTexts()
                                                        std::wstring(ui_.texts.Get("MusicSelect.hpLevelLabel")),
                                                        L"Mode"};
     for (std::size_t i = 0; i < captions.size(); ++i)
-        SetCaption(ui_.fonts, stats_[i].caption, captions[i]);
+        SetCaption(ui_.theme.Fonts(), stats_[i].caption, captions[i]);
 }
 
 void SongInformationPanel::Show(const SongCatalogEntry *song, const SongCatalogPattern *pattern,
@@ -174,9 +174,9 @@ void SongInformationPanel::Show(const SongCatalogEntry *song, const SongCatalogP
 void SongInformationPanel::ShowSong(const SongCatalogEntry &song, const TextNotation notation)
 {
     // One notation is shown; the tooltips list every notation and search covers them all.
-    SetCaption(ui_.fonts, songLabel_, SongTitle(song, notation));
+    SetCaption(ui_.theme.Fonts(), songLabel_, SongTitle(song, notation));
     const std::wstring artist = ArtistName(song, notation);
-    SetCaption(ui_.fonts, artistLabel_, artist);
+    SetCaption(ui_.theme.Fonts(), artistLabel_, artist);
     artistIcon_.SetVisible(!artist.empty());
     ui_.tooltip.Set(songLabel_, {AllNames(song.music.names, song.music.romanizedName)});
     ui_.tooltip.Set(artistLabel_, {AllNames(song.music.artists, song.music.romanizedArtist)});
@@ -184,8 +184,8 @@ void SongInformationPanel::ShowSong(const SongCatalogEntry &song, const TextNota
 
 void SongInformationPanel::ClearSong()
 {
-    SetCaption(ui_.fonts, songLabel_, L"");
-    SetCaption(ui_.fonts, artistLabel_, L"");
+    SetCaption(ui_.theme.Fonts(), songLabel_, L"");
+    SetCaption(ui_.theme.Fonts(), artistLabel_, L"");
     ui_.tooltip.Set(songLabel_, {});
     ui_.tooltip.Set(artistLabel_, {});
     artistIcon_.SetVisible(false);
@@ -194,12 +194,12 @@ void SongInformationPanel::ClearSong()
 void SongInformationPanel::ShowPattern(const SongCatalogPattern &pattern, const TextNotation notation)
 {
     difficultyBlock_.SetVisible(true);
-    SetCaption(ui_.fonts, patternLabel_, PatternName(pattern, notation));
+    SetCaption(ui_.theme.Fonts(), patternLabel_, PatternName(pattern, notation));
     RequireComponent<TextVisualComponent>(levelValue_)
         .SetText(pattern.calculatedDifficulty ? std::format(L"{:.2f}", *pattern.calculatedDifficulty)
                                               : std::wstring(L"—"));
     const std::wstring creator = MakerName(pattern, notation);
-    SetCaption(ui_.fonts, creatorLabel_, creator);
+    SetCaption(ui_.theme.Fonts(), creatorLabel_, creator);
     ui_.tooltip.Set(creatorLabel_, {AllNames(pattern.pattern.makers, pattern.pattern.romanizedMaker)});
     creatorIcon_.SetVisible(!creator.empty());
 }
@@ -207,8 +207,8 @@ void SongInformationPanel::ShowPattern(const SongCatalogPattern &pattern, const 
 void SongInformationPanel::ClearPattern()
 {
     difficultyBlock_.SetVisible(false);
-    SetCaption(ui_.fonts, patternLabel_, L"");
-    SetCaption(ui_.fonts, creatorLabel_, L"");
+    SetCaption(ui_.theme.Fonts(), patternLabel_, L"");
+    SetCaption(ui_.theme.Fonts(), creatorLabel_, L"");
     ui_.tooltip.Set(creatorLabel_, {});
     creatorIcon_.SetVisible(false);
     SetBpmHint({});

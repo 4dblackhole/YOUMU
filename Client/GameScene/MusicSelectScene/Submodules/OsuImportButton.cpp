@@ -29,8 +29,8 @@ namespace
 
 OsuImportButton::OsuImportButton(Visual2DNode &board, const SongSelectUi &ui)
     : ui_(ui), button_(CreateImportButton(board, ui)),
-      label_(CreateCaption(ui.fonts, button_, {TextLeft, 10, TextWidth, 24}, L"", 17.0F, 800, PureWhite, "Label")),
-      help_(CreateCaption(ui.fonts, button_, {TextLeft, 36, TextWidth, 18}, L"", 12.0F, 600, Color{1, 1, 1, .78F},
+      label_(CreateCaption(ui.theme.Fonts(), button_, {TextLeft, 10, TextWidth, 24}, L"", 17.0F, 800, PureWhite, "Label")),
+      help_(CreateCaption(ui.theme.Fonts(), button_, {TextLeft, 36, TextWidth, 18}, L"", 12.0F, 600, Color{1, 1, 1, .78F},
                           "Help"))
 {
 }
@@ -38,8 +38,8 @@ OsuImportButton::OsuImportButton(Visual2DNode &board, const SongSelectUi &ui)
 void OsuImportButton::RefreshTexts()
 {
     const auto text = MusicSelect(ui_.texts);
-    SetCaption(ui_.fonts, label_, std::wstring(text.convertOsu));
-    SetCaption(ui_.fonts, help_, std::wstring(text.convertOsuHelp));
+    SetCaption(ui_.theme.Fonts(), label_, std::wstring(text.convertOsu));
+    SetCaption(ui_.theme.Fonts(), help_, std::wstring(text.convertOsuHelp));
 }
 
 bool OsuImportButton::IsClick(const Action &action) const noexcept
