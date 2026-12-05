@@ -200,6 +200,10 @@ namespace
     constexpr Color FieldFill = ui_colors::Rgb(0xFFFFFF, .74F), FieldUnderline = ui_colors::Rgb(0xB5CFF5);
     constexpr Color FieldDisabled = ui_colors::Rgb(0xFFFFFF, .35F);
     constexpr float FormLabelSize = 14;
+    // The Audio tab's steps: a light box over a light-blue line, and the captions beside them.
+    constexpr Color AudioStepFill = ui_colors::Rgb(0xFFFFFF, .85F), AudioStepLine = ui_colors::Rgb(0x9CCBFA);
+    constexpr float AudioStepSize = 15, AudioStepLineHeight = 2, AudioTextSize = 13;
+    constexpr std::uint16_t AudioStepWeight = 800, AudioWindowWeight = 800, AudioCaptionWeight = 700;
     constexpr std::uint16_t FormLabelWeight = 700;
     constexpr float TitleSize = 15, NameSize = 14, BadgeTextSize = 12, StatusSize = 13, LengthSize = 14;
     constexpr std::uint16_t TitleWeight = 800, NameWeight = 600, BadgeWeight = 800, StatusWeight = 600, LengthWeight = 700;
@@ -402,6 +406,16 @@ namespace
         looks.fieldUnderline = FieldUnderline;
         looks.fieldDisabled = FieldDisabled;
         looks.formLabel = Text(fonts, FormLabelSize, FormLabelWeight, theme::Ink);
+
+        looks.audioStep = MakeButton(fonts, States(AudioStepFill, PressedFill, GhostPressed, AudioStepFill), theme::Brand);
+        looks.audioStep.frame.cornerRadius = 0;
+        looks.audioStep.text = Text(fonts, AudioStepSize, AudioStepWeight, theme::Brand);
+        looks.audioStep.padding = 0;
+        looks.audioStep.underline = ControlFill::Solid(AudioStepLine);
+        looks.audioStep.underlineHeight = AudioStepLineHeight;
+        const auto window = fonts.Number(AudioWindowWeight, false);
+        looks.audioWindow = {{window.font, {}}, AudioTextSize, window.weight, theme::Ink};
+        looks.audioCaption = Text(fonts, AudioTextSize, AudioCaptionWeight, theme::InkSoft);
         return looks;
     }
 

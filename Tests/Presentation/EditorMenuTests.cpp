@@ -1,4 +1,5 @@
 #include "EditorMenuTests.h"
+#include "QuietTextHost.h"
 #include "EditorScene/Submodules/EditorLayout.h"
 #include "EditorScene/Submodules/EditorMenuBar.h"
 #include "TestAssets.h"
@@ -32,20 +33,6 @@ namespace
         return nullptr;
     }
 
-    // A window's text input host that does nothing.
-    class QuietHost final : public ITextInputHost
-    {
-      public:
-        void Activate() noexcept override {}
-        void Deactivate() noexcept override {}
-        void CancelComposition() noexcept override {}
-        void SetCompositionArea(TextInputArea) noexcept override {}
-        std::optional<std::wstring> ReadClipboardText() override { return std::nullopt; }
-        bool WriteClipboardText(std::wstring_view) noexcept override { return true; }
-        std::optional<double> CaretBlinkSeconds() const noexcept override { return std::nullopt; }
-        DoubleClickSettings DoubleClick() const noexcept override { return {}; }
-    };
-
     // The editor's Canvas with its routers and the menu bar, driven one Update at a time. Each Update hands the
     // Canvas's actions to the bar, as the editor does, and keeps the actions the bar named.
     struct MenuScreen
@@ -53,7 +40,7 @@ namespace
         Visual2DCanvas canvas{{1280, 720}};
         Visual2DInputRouter pointer;
         Visual2DKeyboardRouter keyboard;
-        QuietHost host;
+        QuietTextHost host;
         EditorMenuBar *bar{};
         std::vector<EditorMenuAction> chosen;
         std::size_t foreign{};

@@ -156,6 +156,8 @@
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\HitSoundsChannel.h"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClInclude>
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\ZonesChannel.h"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClInclude>
     <ClInclude Include="EditorScene\Submodules\Tabs\EditorAudioTab.h"><Filter>EditorScene\Submodules\Tabs</Filter></ClInclude>
+    <ClInclude Include="EditorScene\Submodules\Tabs\EditorFormTab.h"><Filter>EditorScene\Submodules\Tabs</Filter></ClInclude>
+    <ClCompile Include="EditorScene\Submodules\Tabs\EditorFormTab.cpp"><Filter>EditorScene\Submodules\Tabs</Filter></ClCompile>
     <ClInclude Include="EditorScene\Submodules\Tabs\EditorMetadataTab.h"><Filter>EditorScene\Submodules\Tabs</Filter></ClInclude>
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorMetadataTab.cpp"><Filter>EditorScene\Submodules\Tabs</Filter></ClCompile>
     <ClInclude Include="EditorScene\Submodules\EditorView.h"><Filter>EditorScene\Submodules</Filter></ClInclude>

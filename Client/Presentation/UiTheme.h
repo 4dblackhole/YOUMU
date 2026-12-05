@@ -93,6 +93,9 @@ class UiTheme final
         PhantomCore::Color fieldFill, fieldUnderline, fieldDisabled;
         // A mode's form label when it names no look of its own.
         PhantomCore::ControlTextStyle formLabel;
+        // The Audio tab's tool row: the range and offset steps, the shown range and the Offset caption.
+        PhantomCore::ButtonStyle audioStep;
+        PhantomCore::ControlTextStyle audioWindow, audioCaption;
     };
     [[nodiscard]] const EditorLooks &Editor() const noexcept { return editor_; }
     // An alert's plain button (the secondary one over an underline that turns cobalt while pointed) and its

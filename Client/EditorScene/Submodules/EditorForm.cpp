@@ -114,13 +114,25 @@ EditorForm::Id EditorForm::Button(const Rect rect, std::wstring text, const Butt
 
 EditorForm::Id EditorForm::Switch(const Rect row, std::wstring caption, Toggle toggle)
 {
-    const Rect track{row.x + row.width - SwitchWidth, row.y + (row.height - SwitchHeight) * .5F, SwitchWidth,
-                     SwitchHeight};
-    auto &node = ui_kit::Switch(theme_, parent_, Local(track), "Switch");
-    auto &label = CreateLabel(parent_, Local({row.x, row.y, row.width - SwitchRoom, row.height}), L"", "Caption");
+    auto &node = ui_kit::Switch(theme_, parent_, {}, "Switch");
+    auto &label = CreateLabel(parent_, {}, L"", "Caption");
+    ShowSwitchCaption(label, std::move(caption));
+    const Id id = Add(node, std::move(toggle), &label);
+    PlaceSwitch(items_.back(), row);
+    return id;
+}
+
+void EditorForm::ShowSwitchCaption(Visual2DNode &label, std::wstring caption) const
+{
     editor_nodes::ShowText(theme_.Fonts(), label, std::move(caption), {{}, SwitchCaptionSize, CaptionWeight, theme::Ink},
                            TextAlignment::Leading);
-    return Add(node, std::move(toggle), &label);
+}
+
+void EditorForm::PlaceSwitch(const Item &item, const Rect row)
+{
+    item.node->SetBounds(Local({row.x + row.width - SwitchWidth, row.y + (row.height - SwitchHeight) * .5F,
+                                SwitchWidth, SwitchHeight}));
+    item.caption->SetBounds(Local({row.x, row.y, std::max(row.width - SwitchRoom, 0.0F), row.height}));
 }
 
 EditorForm::Id EditorForm::Choice(const Rect row, std::vector<std::wstring> options, const TabStyle &look, Choose choose)
@@ -146,6 +158,13 @@ void EditorForm::SetText(const Id id, const std::wstring &text)
         // The document's value; the user's typing in the field stays.
         if (const auto shown = field->edit.Show(text, Input(*item->node).HasKeyboardFocus()))
             Input(*item->node).SetText(*shown);
+        return;
+    }
+    if (std::holds_alternative<Toggle>(item->command))
+    {
+        const auto *caption = item->caption->GetComponent<TextVisualComponent>();
+        if (caption->Text() != text)
+            ShowSwitchCaption(*item->caption, text);
         return;
     }
     auto *label = item->node->GetComponent<TextVisualComponent>();
@@ -210,6 +229,11 @@ void EditorForm::Place(const Id id, const Rect rect)
     const Item *item = Find(id);
     if (item == nullptr)
         return;
+    if (std::holds_alternative<Toggle>(item->command))
+    {
+        PlaceSwitch(*item, rect);
+        return;
+    }
     if (item->frame != nullptr)
         PlaceField(*item, rect);
     else

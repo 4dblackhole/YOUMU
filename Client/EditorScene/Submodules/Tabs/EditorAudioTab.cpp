@@ -182,6 +182,8 @@ void EditorAudioTab::Initialize(Visual2DNode &editorNode)
 {
     node = &editorNode;
     InitializeAudioSelection();
+    InitializeForm(editorNode, "Audio.Tools");
+    DeclareTools();
 }
 
 void EditorAudioTab::Shutdown() noexcept
@@ -196,10 +198,13 @@ void EditorAudioTab::Shutdown() noexcept
     audioSelectionNodes_.fill(nullptr);
     selectionDrag_.reset();
     node = nullptr;
+    tools_ = {};
+    EditorFormTab::Shutdown();
 }
 
 void EditorAudioTab::Resize()
 {
+    toolsWatch_.Forget();
     LayoutAudioTracks();
     for (std::size_t index = 0; index < audioSelectionNodes_.size(); ++index)
         if (audioSelectionNodes_[index])
@@ -208,6 +213,7 @@ void EditorAudioTab::Resize()
 
 void EditorAudioTab::Show(bool current)
 {
+    EditorFormTab::Show(current);
     shown_ = current;
     if (!current)
         state_.Analysis().StopSpectrum();
@@ -218,6 +224,7 @@ void EditorAudioTab::Show(bool current)
 
 void EditorAudioTab::BuildFailed() noexcept
 {
+    EditorFormTab::BuildFailed();
     for (auto *root : audioRoots_)
         if (root)
             root->SetVisible(false);
@@ -548,5 +555,6 @@ void EditorAudioTab::Build()
     if (state_.Analysis().Running() || state_.Analysis().SpectrumRunning())
         Label({frame_.width - 324, editor_layout::BodyTop + 10, 300, 40}, std::wstring(text.analyzingAudio),
               {13, ui_colors::theme::Brand, TextAlignment::Trailing, 700});
-    DrawAudioTools();
+    if (toolsWatch_.Moved(state_.Revisions(), texts_.Revision(), frame_.width))
+        ShowTools();
 }

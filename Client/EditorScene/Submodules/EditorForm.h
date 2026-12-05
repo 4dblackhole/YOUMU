@@ -50,8 +50,8 @@ class EditorForm final
     // One of options (a segmented row of equal tabs).
     Id Choice(PhantomCore::Rect row, std::vector<std::wstring> options, const PhantomCore::TabStyle &look, Choose choose);
 
-    // A label's text (in the faces it was declared with) or a button's, or a field's value: the document's, which the
-    // field shows unless it is being typed in.
+    // A label's text (in the faces it was declared with), a button's or a switch's caption, or a field's value: the
+    // document's, which the field shows unless it is being typed in.
     void SetText(Id id, const std::wstring &text);
     void SetChosen(Id id, std::size_t index);
     void SetOn(Id id, bool on);
@@ -60,6 +60,7 @@ class EditorForm final
     void SetEnabled(Id id, bool enabled);
     // A button's look (play and pause, a value that marks a change).
     void SetLook(Id id, const PhantomCore::ButtonStyle &look);
+    // A control's rect as declared (a switch's whole row).
     void Place(Id id, PhantomCore::Rect rect);
     // Removes every control (a section whose rows changed is declared again). A field removed while typed in is left
     // like a hidden one: its text commits at the next Update.
@@ -112,6 +113,9 @@ class EditorForm final
     [[nodiscard]] PhantomCore::Visual2DNode &Caption(PhantomCore::Rect rect, std::wstring text);
     // A field's box at rect, with its underline and its text inset.
     void PlaceField(const Item &item, PhantomCore::Rect rect);
+    // A switch at its row's right end, its caption before it.
+    void PlaceSwitch(const Item &item, PhantomCore::Rect row);
+    void ShowSwitchCaption(PhantomCore::Visual2DNode &label, std::wstring caption) const;
     [[nodiscard]] PhantomCore::TextFont LabelFont(const PhantomCore::TextFontSet &fonts, std::wstring_view text) const;
     // Commits a field's typed text; the commit may declare the form again, so the field is found again by id after it.
     [[nodiscard]] std::optional<std::string> CommitField(Id id, const EditorActionContext &context);

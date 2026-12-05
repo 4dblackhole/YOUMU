@@ -47,14 +47,9 @@ void MusicChannel::DrawPanel(Rect body)
         context.state.ReportRefusal(context.state.SetPatternOffset(context.state.Document().Header().PatternOffsetMilliseconds() - 1));
     });
     InputField(value, std::wstring(Texts().offsetMilliseconds), std::format(L"{:g}", offset),
-               [](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
-                   const auto milliseconds = ParseNumber(typed);
-                   if (const auto *rejected = std::get_if<std::string>(&milliseconds))
-                       return *rejected;
-                   if (auto refused = context.state.SetPatternOffset(std::get<double>(milliseconds)))
-                       return std::move(refused->message);
-                   return std::nullopt;
-               },
+               NumberCommit([](EditorWorkspace &state, const double milliseconds) {
+                   return state.SetPatternOffset(milliseconds);
+               }),
                true, false);
     Button(plus, std::wstring(texts_.Get("Editor.offsetIncrease")), [](const EditorActionContext &context) {
         context.state.ReportRefusal(context.state.SetPatternOffset(context.state.Document().Header().PatternOffsetMilliseconds() + 1));

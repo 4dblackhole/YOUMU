@@ -1,4 +1,5 @@
 #include "EditorModeTests.h"
+#include "QuietTextHost.h"
 #include "DrawPacketQueries.h"
 #include "Editing/ChartEditor.h"
 #include "EditorScene/Submodules/EditorPatternCreation.h"
@@ -42,19 +43,6 @@ using namespace PhantomCore;
 
 namespace
 {
-    // A window's text input host that does nothing; the editor fields exist only with one.
-    class QuietHost final : public ITextInputHost
-    {
-      public:
-        void Activate() noexcept override {}
-        void Deactivate() noexcept override {}
-        void CancelComposition() noexcept override {}
-        void SetCompositionArea(TextInputArea) noexcept override {}
-        std::optional<std::wstring> ReadClipboardText() override { return std::nullopt; }
-        bool WriteClipboardText(std::wstring_view) noexcept override { return true; }
-        std::optional<double> CaretBlinkSeconds() const noexcept override { return std::nullopt; }
-        DoubleClickSettings DoubleClick() const noexcept override { return {}; }
-    };
 } // namespace
 
 void TestEditorTextFieldFonts()
@@ -63,7 +51,7 @@ void TestEditorTextFieldFonts()
     const UiFonts fonts{assets};
     const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
     const UiTheme &theme = *themeOwner;
-    QuietHost host;
+    QuietTextHost host;
     Visual2DCanvas canvas;
     auto &parent = canvas.Root().CreateChild("Editor.Fields");
     EditorTextFields fields{theme};
@@ -2092,7 +2080,7 @@ namespace
         EditorView view(visuals, state, texts, skin, theme);
         view.Initialize(services);
         const EditorActionContext context{view, state, texts};
-        QuietHost host;
+        QuietTextHost host;
         Visual2DCanvas canvas;
         auto &parent = canvas.Root().CreateChild("Fields");
         EditorTextFields fields{theme};

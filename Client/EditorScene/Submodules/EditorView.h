@@ -34,6 +34,9 @@ struct EditorTextStyle
 class EditorView final : public IEditorModeCanvas
 {
   public:
+    // The layers above the surface (1): fields, the shell's bars (3, EditorShell), the dialog scrim, the dialog's
+    // surface and its fields while it is open.
+    static constexpr std::int32_t FieldsZ = 2, DialogScrimZ = 4, DialogSurfaceZ = 5, DialogFieldsZ = 6;
     // skin, theme: the game client's, which outlive every Scene and the views they own.
     EditorView(PhantomCore::ScreenVisual2DManager &manager, EditorWorkspace &state, TextCatalog &texts,
                const SkinSetSelection &skin, const UiTheme &theme);
@@ -214,9 +217,6 @@ class EditorView final : public IEditorModeCanvas
     PhantomCore::Visual2DNode *divisionSliderNode_{}; // Owned by `canvas` (see above).
     // The division slider covers 1/1..1/16 (a larger division is typed); it stands above the surface and the fields.
     static constexpr int MaximumSliderDivision = 16;
-    // The layers above the surface (1): fields, the shell's bars (3, EditorShell), the dialog scrim, the dialog's
-    // surface and its fields while it is open.
-    static constexpr std::int32_t FieldsZ = 2, DialogScrimZ = 4, DialogSurfaceZ = 5, DialogFieldsZ = 6;
     // Owned by `canvas` like the nodes above; Shutdown clears them.
     PhantomCore::Visual2DNode *dialogScrim_{};
     EditorVisual *dialogVisual_{}; // On a node of `canvas`, as the scrim.
