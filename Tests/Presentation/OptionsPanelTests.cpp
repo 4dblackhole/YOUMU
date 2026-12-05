@@ -916,10 +916,44 @@ namespace
             drive({centre.x + 3, centre.y}, true, false);
             drive({centre.x + 3, centre.y}, false, true);
             Check(offsetMs() == -5 && panel.OwnsKeyboard(), "A press that hardly moves is a click: it starts typing.");
-            // A press elsewhere (the rail) ends the typing; an unfinished invalid draft leaves the saved offset.
+            // A press elsewhere (the field's label) ends the typing; an unfinished invalid draft leaves the saved offset.
             typeLine(L"-", std::nullopt);
-            clickAt(Centre(FindNode(canvas.Root(), "Options.Rail.Input")));
+            clickAt(Centre(FindNode(canvas.Root(), "Options.Offset.Label")));
             Check(offsetMs() == -5 && offset.Text() == L"-5", "Leaving an invalid draft keeps the saved offset.");
+
+            // Where the field is now, in view (a position edit scrolls the body to its own field).
+            const auto here = [&] {
+                Reveal(canvas, offsetNode);
+                return Centre(offsetNode);
+            };
+            // One keyboard edit at a time. The offset field taking the focus ends a position number being typed...
+            const auto savedPosition = settings.Values().windowPosition;
+            click("Options.Position.X");
+            Check(panel.OwnsKeyboard() && !offset.HasKeyboardFocus(), "The X field types a position.");
+            clickAt(here());
+            Check(offset.HasKeyboardFocus(), "A click on the offset field takes the focus.");
+            Check(panel.HandleKey('7', router) && panel.HandleKey(VK_RETURN, router), "Keys go to the focused field.");
+            Check(settings.Values().windowPosition == savedPosition && fieldText(positionX) != L"7",
+                  "The position number being typed ended: its keys no longer reach it.");
+            typeLine(L"", VK_ESCAPE);
+            // ...and a position edit starting makes the focused offset field give its focus up.
+            clickAt(here());
+            click("Options.Position.X");
+            drive(here(), false, false);
+            Check(!offset.HasKeyboardFocus() && offset.Text() == L"-5" && offsetMs() == -5,
+                  "A position edit starting makes the offset field give the focus up.");
+            Check(panel.HandleKey('3', router) && panel.HandleKey(VK_BACK, router), "The position field takes the keys.");
+
+            // Closing the drawer (Ctrl+O) in a drag puts the offset back at once and saves nothing.
+            drive(here(), true, true);
+            drive({here().x + 30, here().y}, true, false);
+            const bool dragging = offset.Text() == L"25";
+            panel.Toggle();
+            const bool putBack = offset.Text() == L"-5";
+            drive({here().x + 30, here().y}, false, true);
+            Check(dragging && putBack && offsetMs() == -5, "Closing the drawer in a drag puts the offset back unsaved.");
+            panel.Toggle();
+            panel.Update(.2);
         }
         Section(panel, canvas, "Input");
         Check(!panel.OwnsKeyboard() && settings.Values().globalOffsetMs == -5,
@@ -1598,6 +1632,16 @@ namespace
         Check(drag(brightnessTrack, {SliderPoint(brightnessTrack, .5F)}) == L"50%" &&
                   settings.Values().backgroundBrightness == 50 && settings.Values().keyBeamOpacity == 25,
               "Releasing the brightness slider saves only the background brightness.");
+        // Closing the drawer (Ctrl+O) in a drag puts the value back at once and saves nothing.
+        Drive(panel, canvas, router, keyboard, SliderPoint(brightnessTrack, .9F), true, true);
+        const bool sliding = SliderText(brightnessTrack) == L"90%";
+        panel.Toggle();
+        const bool slidBack = SliderText(brightnessTrack) == L"50%";
+        Drive(panel, canvas, router, keyboard, SliderPoint(brightnessTrack, .9F), false, true);
+        Check(sliding && slidBack && settings.Values().backgroundBrightness == 50,
+              "Closing the drawer in a slider drag puts the value back unsaved.");
+        panel.Toggle();
+        panel.Update(.2);
         OptionSettings restoredBrightness(settings.Path(), assets);
         Check(restoredBrightness.Load(error) && restoredBrightness.Values().backgroundBrightness == 50,
               "The background brightness survives restart.");

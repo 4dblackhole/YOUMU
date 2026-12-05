@@ -269,8 +269,6 @@ void OptionsDisplay::AppendCombos(std::vector<Visual2DNode *> &combos) const
 
 void OptionsDisplay::OnToggle()
 {
-    for (auto &slider : sliders_)
-        slider.Stop();
     positionDrag_.reset();
 }
 
@@ -278,13 +276,6 @@ void OptionsDisplay::OnOpened()
 {
     RefreshSkinSets();
     RefreshControls();
-}
-
-void OptionsDisplay::OnClosed()
-{
-    // Only toggling stops a screen position drag; after Escape it still moves the window on its release.
-    for (auto &slider : sliders_)
-        slider.Stop();
 }
 
 void OptionsDisplay::Shutdown() noexcept

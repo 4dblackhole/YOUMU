@@ -26,8 +26,6 @@ class OptionsAudio final : public OptionsCategory
     void HandleKey(std::uint16_t virtualKey) override;
     void CancelKeyboardEdit() override;
     void AppendCombos(std::vector<PhantomCore::Visual2DNode *> &combos) const override;
-    void OnToggle() override;
-    void OnClosed() override;
     [[nodiscard]] std::wstring Notice() const override;
 
   private:
@@ -38,7 +36,6 @@ class OptionsAudio final : public OptionsCategory
     void CreateOffsetControls();
     void RefreshDeviceControls();
     void RefreshOffsetControls();
-    void StopDrags() noexcept;
     bool SelectDevice(const PhantomCore::Action &action);
     void SelectOutput(PhantomCore::AudioOutputBackend output);
     void SelectDriver(int index);

@@ -151,7 +151,9 @@ void OptionsPanel::Toggle()
 {
     targetOpen_ = !targetOpen_;
     tooltip_.Hide();
-    // Every drag stops and the key modal closes, whichever way the panel goes.
+    // Every drag stops and the key modal closes, whichever way the panel goes. The engine ends the drags of the
+    // drawer's controls (sliders, the offset field) and puts their values back.
+    panel_->EndPresses();
     for (const auto &category : categories_)
         category->OnToggle();
     CancelKeyboardEdit();
@@ -192,6 +194,9 @@ void OptionsPanel::Update(const double deltaSeconds)
 
 void OptionsPanel::Close(Visual2DInputRouter *inputRouter)
 {
+    // The drags of the drawer's controls end and put their values back (a screen position drag is the Display
+    // section's own and still moves the window on its release).
+    panel_->EndPresses();
     CancelKeyboardEdit();
     tooltip_.Hide();
     // Closing is idempotent: another ESC during the slide must not reopen it.
@@ -217,6 +222,13 @@ void OptionsPanel::CancelKeyboardEdit()
 {
     for (const auto &category : categories_)
         category->CancelKeyboardEdit();
+}
+
+void OptionsPanel::CancelOtherKeyboardEdits(const OptionsCategory &keeper)
+{
+    for (const auto &category : categories_)
+        if (category.get() != &keeper)
+            category->CancelKeyboardEdit();
 }
 
 OptionsCategory *OptionsPanel::ModalCategory() const noexcept

@@ -213,9 +213,11 @@ void RecordFilterPanel::Layout()
         const auto place = ChoiceAt(i);
         Place(*choiceLabels_[i], {place.left, place.top, ColumnWidth - 120, ChoiceHeight}, h);
         // Tabs sit at the right end of the column over a 1px rule.
-        const float tabsLeft = place.left + ColumnWidth - TabsWidth(*choices_[i]);
-        Place(*choices_[i], {tabsLeft, place.top, place.left + ColumnWidth - tabsLeft, TabHeight}, h);
-        Place(*choiceRules_[i], {tabsLeft, place.top + TabHeight - 1, place.left + ColumnWidth - tabsLeft, 1}, h);
+        // The group is exactly as wide as its tabs (computed once), so it never scrolls by a rounding.
+        const float tabsWidth = TabsWidth(*choices_[i]);
+        const float tabsLeft = place.left + ColumnWidth - tabsWidth;
+        Place(*choices_[i], {tabsLeft, place.top, tabsWidth, TabHeight}, h);
+        Place(*choiceRules_[i], {tabsLeft, place.top + TabHeight - 1, tabsWidth, 1}, h);
     }
     LayoutModeOptions(h);
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
@@ -240,9 +242,10 @@ void RecordFilterPanel::LayoutModeOptions(const float h)
         const auto &row = modeOptionRows_[index];
         const float top = ModeOptionY(index);
         Place(*row.label, {0, top, ColumnWidth - 160, ChoiceHeight}, h);
-        const float tabsLeft = ColumnWidth - TabsWidth(*row.tabs);
-        Place(*row.tabs, {tabsLeft, top, ColumnWidth - tabsLeft, TabHeight}, h);
-        Place(*row.rule, {tabsLeft, top + TabHeight - 1, ColumnWidth - tabsLeft, 1}, h);
+        const float tabsWidth = TabsWidth(*row.tabs);
+        const float tabsLeft = ColumnWidth - tabsWidth;
+        Place(*row.tabs, {tabsLeft, top, tabsWidth, TabHeight}, h);
+        Place(*row.rule, {tabsLeft, top + TabHeight - 1, tabsWidth, 1}, h);
     }
 }
 
