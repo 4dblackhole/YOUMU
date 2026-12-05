@@ -13,8 +13,8 @@ class SongBrowserPanel final
   public:
     using SortMode = SongSelectionState::SortMode;
 
-    SongBrowserPanel(PhantomCore::Visual2DNode &board, const SongSelectUi &ui, PhantomCore::IWindowControl *window,
-                     SortMode sort, const std::wstring &searchText);
+    SongBrowserPanel(PhantomCore::Visual2DNode &board, const SongSelectUi &ui, SortMode sort,
+                     const std::wstring &searchText);
     // bounds: the column in the board's coordinates.
     void SetBounds(PhantomCore::Rect bounds);
     void RefreshTexts();

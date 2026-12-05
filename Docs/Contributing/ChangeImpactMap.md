@@ -42,6 +42,7 @@
 | 경고 대화상자 | UiAlert, UiTextWrap.h, EditorAlerts.cpp | RunOptionsPanelTests, RunResultPresentationTests, RunMusicSelectViewTests, EditorAudioViewTests |
 | 드롭다운 | UiDropdown | RunOptionsPanelTests, RunMusicSelectViewTests |
 | 평평한 모달 | UiModal | RunMusicSelectViewTests, RunSkinTests |
+| 엔진 입력칸 스타일(글 칸·숫자 칸) | UiTextField | RunMusicSelectViewTests, RunSkinTests |
 | 툴팁 | UiTooltip, `[Tooltips]` 문구 | TestTooltip, TestTooltipLines, RunMusicSelectViewTests, RunResultPresentationTests |
 | 스크롤바 | UiScrollbar | TestScrollbar, RunMusicSelectViewTests, RunTitlePlayerTests |
 | F7 성능 띠 | PerformanceBand, YOUMUGame | TestPerformanceBand, smoke |

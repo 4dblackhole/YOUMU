@@ -32,10 +32,9 @@ namespace
 } // namespace
 
 MusicSelectView::Parts::Parts(Visual2DCanvas &canvas, const SongSelectUi &ui, SongBackgroundPreview &artwork,
-                              IWindowControl *window, const SongSelectionState &selection,
-                              const SongSelectFeatures &features)
+                              const SongSelectionState &selection, const SongSelectFeatures &features)
     : board(canvas, std::string(features.boardName), ui, artwork), information(board.Node(), ui, artwork),
-      browser(board.Node(), ui, window, selection.Sort(), selection.SearchText()),
+      browser(board.Node(), ui, selection.Sort(), selection.SearchText()),
       footer(board.Node(), ui, features.playControls)
 {
     if (features.chartAdding)
@@ -46,6 +45,7 @@ void MusicSelectView::Initialize(const EngineServices &services)
 {
     width_ = services.windowWidth;
     height_ = services.windowHeight;
+    textInput_ = services.textInput;
     artwork_.Initialize(services.visual2DRendering);
     canvasHandle_ = screenVisuals_.CreateOwnedCanvas(
         {layout::CanvasSize, CanvasScaleMode::FixedHeight});
@@ -57,7 +57,7 @@ void MusicSelectView::Initialize(const EngineServices &services)
 
     tooltip_.emplace(*canvas_, fonts_);
     parts_.emplace(*canvas_, SongSelectUi{screenVisuals_, skin_, fonts_, texts_, *tooltip_}, artwork_,
-                   services.windowControl, selection_, features_);
+                   selection_, features_);
     auto &browser = parts_->browser;
     songList_.Attach(*canvas_, inputRouter_, browser.Viewport());
     songList_.SetTooltip(*tooltip_);
@@ -88,6 +88,7 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
                                            const double deltaSeconds)
 {
     command_.reset();
+    keysCaptured_ = false;
     if (!canvas_)
         return std::nullopt;
     artwork_.Update();
@@ -113,7 +114,6 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
     {
         ApplyTexts();
         songList_.Rebuild();
-        parts_->browser.Search().LayoutInput(*canvas_, height_);
     }
     UpdateRecords();
     options_->Update(deltaSeconds);
@@ -220,6 +220,7 @@ void MusicSelectView::Shutdown() noexcept
     favoriteTabs_.Shutdown();
     if (canvas_ != nullptr)
     {
+        keyboardRouter_.Reset();
         inputRouter_.Reset(*canvas_);
     }
     options_.reset();
@@ -382,7 +383,6 @@ void MusicSelectView::UpdateResponsiveLayout()
     favoriteTabs_.SetBounds(TopLeft(layout::Tabs, parts_->browser.Node().NodeSize().height));
     songList_.SetLayout();
     parts_->footer.Layout(frame);
-    parts_->browser.Search().LayoutInput(*canvas_, height_);
     filterPanel_.SetViewport(width_, height_);
     if (playOptionsPanel_)
         playOptionsPanel_->SetViewport(height_);
@@ -426,13 +426,18 @@ bool MusicSelectView::ProcessOsuImportPanel(const InputState &input)
 
 void MusicSelectView::FocusSearch(const bool selectAll)
 {
-    parts_->browser.Search().Focus(selectAll);
+    auto &search = parts_->browser.Search();
+    const bool focused = keyboardRouter_.FocusedNode() == search.InputId() ||
+                         keyboardRouter_.Focus(*canvas_, search.InputId(), textInput_);
+    if (focused && selectAll)
+        search.Input().SelectAll();
     RefreshSearchPresentation();
 }
 
 void MusicSelectView::LeaveSearch()
 {
-    parts_->browser.Search().Blur();
+    if (keyboardRouter_.FocusedNode() == parts_->browser.Search().InputId())
+        keyboardRouter_.Blur();
     SynchronizeSearchText();
     RefreshSearchPresentation();
 }
@@ -450,6 +455,9 @@ void MusicSelectView::UpdateSearchInputVisibility()
 {
     if (!parts_)
         return;
+    // Whatever covers the field takes the keyboard from it.
     const bool covered = IsSelectionModalVisible() || options_->IsVisible() || alert_->IsOpen();
-    parts_->browser.Search().SetAvailable(visible_ && !covered);
+    const bool editing = keyboardRouter_.FocusedNode() == parts_->browser.Search().InputId();
+    if ((covered || !visible_) && editing)
+        LeaveSearch();
 }

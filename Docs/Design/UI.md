@@ -37,7 +37,8 @@
 - 글꼴(SIL OFL 1.1, 라이선스와 함께 내장): Nunito(글자), Barlow Semi Condensed(숫자, 기울인 굵은 압축),
   Noto Sans KR(한글·일본어). 작은 대문자·넓은 자간 라벨은 쓰지 않는다.
 - 입력칸: 숫자 칸(Play options의 시드 포함 전부, 필터 범위, 편집기 숫자 칸)은 칸 글자와 그 위의 Windows 입력 상자가 같은
-  글꼴(Barlow Semi Condensed Medium)·같은 크기다. 글자 칸(검색어·태그)의 입력 상자는 Segoe UI다(`NativeInputFonts`).
+  글꼴(Barlow Semi Condensed Medium)·같은 크기다. 검색칸은 엔진 입력칸이라 다른 글자처럼
+  글에 따라 Nunito·Noto Sans KR을 쓴다(`UiTextField`). 태그 칸의 입력 상자는 Segoe UI다(`NativeInputFonts`).
 - 날개는 직접 그리지 않는다. 떠도는 깃털, 깃펜 아이콘, 흐린 날개 실루엣으로만 암시한다.
 - 버튼 위계: 주 동작은 화면당 하나(코발트 채움, 오른쪽 아래), 보조는 흰 바탕과 코발트 테두리, 3순위는 글자 버튼.
   Back은 왼쪽 아래 남색 모서리 블록, GO·Retry는 오른쪽 아래에서 하단 띠 위로 솟은 블록이다.
