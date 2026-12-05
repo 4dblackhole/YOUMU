@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <tuple>
+#include <utility>
 using namespace PhantomCore;
 
 using namespace editor_ui;
@@ -19,24 +21,59 @@ void DrawComposeChip(EditorView &view, float x, float middle, std::wstring text,
     view.Label({x + 9, middle - h * .5F, w, h}, std::move(text), {size, White, TextAlignment::Leading, 800, true});
 }
 
-void ComposeChannel::DrawHead(MusicalPosition cursor)
+namespace
 {
-    std::wstring name(texts_.Get(captionKey_));
-    std::wstring value = HeadValue(cursor);
+    // A head's caption and value from the row's left and right ends (the icon column is HeadButtonWidth wide).
+    constexpr float MarkWidth = 4, RuleHeight = 1, ValueWidth = 60, ValueInset = 10;
+} // namespace
+
+EditorAction ComposeChannel::PanelToggle(const layout::Channel channel)
+{
+    return [channel](const EditorActionContext &context) {
+        if (context.state.Panel() == channel)
+            context.state.ClosePanel();
+        else
+            context.state.OpenPanel(channel);
+    };
+}
+
+std::pair<ButtonStyle, ButtonStyle> ComposeChannel::ColumnLooks(const ButtonStyle &closed, const ButtonStyle &open)
+{
+    std::pair<ButtonStyle, ButtonStyle> looks{closed, open};
+    looks.first.icon = looks.second.icon = view_.IconImage(icon_);
+    return looks;
+}
+
+void ComposeChannel::DeclareHead(EditorForm &heads)
+{
+    const auto &looks = view_.Theme().Editor();
+    std::tie(columnLook_, columnOpenLook_) = ColumnLooks(looks.headColumn, looks.headColumnOpen);
+    shownOpen_.reset();
     const float top = layout::ChannelTop(channel_), h = layout::ChannelHeight(channel_);
+    head_.column = heads.Button({0, top, layout::HeadButtonWidth, h}, L"", columnLook_, PanelToggle(channel_));
+    head_.mark = heads.Box({0, top, MarkWidth, h}, looks.headMark);
+    head_.caption = heads.Button({layout::HeadButtonWidth, top, layout::HeadWidth - layout::HeadButtonWidth, h}, L"",
+                                 looks.headCaption, PanelToggle(channel_));
+    head_.value = heads.Label({layout::HeadWidth - ValueWidth - ValueInset, top, ValueWidth, h}, L"", looks.headValue,
+                              TextAlignment::Trailing);
+    head_.rule = heads.Box({0, top + h - RuleHeight, layout::HeadWidth, RuleHeight}, looks.headRule);
+}
+
+void ComposeChannel::ShowOpen(EditorForm &heads, const EditorForm::Id column, const EditorForm::Id mark)
+{
     const bool open = state_.Panel() == channel_;
-    const Rect button{0, top, layout::HeadButtonWidth, h};
-    Box(button, open ? theme::Brand : ui_colors::Rgb(0x1F4C99, .08F));
-    if (open)
-        Box({0, top, 4, h}, theme::Sun);
-    Icon({9, top + (h - 18) * .5F, 18, 18}, icon_, open ? White : theme::Brand);
-    // The whole head row, icon and caption alike, opens or closes the channel's panel.
-    Control({0, top, layout::HeadWidth, h},
-            [channel = channel_, open](const EditorActionContext &context) { open ? context.state.ClosePanel() : context.state.OpenPanel(channel); });
-    Label({layout::HeadButtonWidth + 8, top, layout::HeadWidth - layout::HeadButtonWidth - 70, h},
-          std::move(name), {13, theme::Ink, TextAlignment::Leading, 700});
-    Label({layout::HeadWidth - 70, top, 60, h}, std::move(value), {14, theme::Brand, TextAlignment::Trailing, 800, true});
-    Box({0, top + h - 1, layout::HeadWidth, 1}, theme::Rule);
+    if (shownOpen_ == open)
+        return;
+    shownOpen_ = open;
+    heads.SetLook(column, open ? columnOpenLook_ : columnLook_);
+    heads.SetVisible(mark, open);
+}
+
+void ComposeChannel::ShowHead(EditorForm &heads, const MusicalPosition cursor)
+{
+    ShowOpen(heads, head_.column, head_.mark);
+    heads.SetText(head_.caption, std::wstring(texts_.Get(captionKey_)));
+    heads.SetText(head_.value, HeadValue(cursor));
 }
 
 double ComposeChannel::AutomationValueAt(EffectCommandType type, std::string_view target, double fallback) const

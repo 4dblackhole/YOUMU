@@ -1,4 +1,6 @@
 #include "ZonesChannel.h"
+#include <array>
+#include <string_view>
 #include <tuple>
 using namespace PhantomCore;
 
@@ -6,28 +8,53 @@ using namespace editor_ui;
 namespace layout = editor_layout;
 namespace theme = ui_colors::theme;
 
-void ZonesChannel::DrawHead(MusicalPosition cursor)
+namespace
 {
-    EffectChannel::DrawHead(cursor);
-    // Zones carries three rows in its head: Syncopation, Highlight and bar lines with their current state.
-    constexpr float top = layout::ChannelTop(layout::Channel::Zones), h = layout::ChannelHeight(layout::Channel::Zones);
-    Box({layout::HeadButtonWidth + 1, top, layout::HeadWidth - layout::HeadButtonWidth - 2, h - 1}, ui_colors::Rgb(0xF5F9FE));
-    const std::array<std::tuple<std::string_view, EffectCommandType, Color>, 3> rows{
-        std::tuple{std::string_view{"Editor.zoneSyncopation"}, EffectCommandType::SyncopationZone, ui_colors::Rgb(0xA640E6)},
-        std::tuple{std::string_view{"Editor.zoneHighlight"}, EffectCommandType::Highlight, ui_colors::Rgb(0xF29A1E)},
-        std::tuple{std::string_view{"Editor.zoneBarLines"}, EffectCommandType::MeasureLineVisible, theme::Brand}};
-    const float rowHeight = 18, first = top + (h - rowHeight * 3) * .5F;
-    for (std::size_t i = 0; i < rows.size(); ++i)
+    // The head's three rows, each with its colour mark, its name and its On/Off state.
+    struct ZoneKind
     {
-        const auto &[key, type, color] = rows[i];
-        const float y = first + rowHeight * static_cast<float>(i);
-        const bool bars = type == EffectCommandType::MeasureLineVisible;
-        const bool on = AutomationValueAt(type, {}, bars ? 1 : 0) >= .5;
-        Box({layout::HeadButtonWidth + 8, y + 3.5F, 3, 11}, color);
-        Label({layout::HeadButtonWidth + 17, y, 90, rowHeight}, std::wstring(texts_.Get(key)),
-              {12, theme::Ink, TextAlignment::Leading, 700});
-        Label({layout::HeadWidth - 50, y, 40, rowHeight}, on ? L"On" : L"Off",
-              {13, theme::Brand, TextAlignment::Trailing, 800, true});
+        std::string_view key;
+        EffectCommandType type;
+        Color color;
+    };
+    constexpr std::array<ZoneKind, 3> ZoneKinds{
+        ZoneKind{"Editor.zoneSyncopation", EffectCommandType::SyncopationZone, ui_colors::Rgb(0xA640E6)},
+        ZoneKind{"Editor.zoneHighlight", EffectCommandType::Highlight, ui_colors::Rgb(0xF29A1E)},
+        ZoneKind{"Editor.zoneBarLines", EffectCommandType::MeasureLineVisible, theme::Brand}};
+    constexpr Color ZoneFill = ui_colors::Rgb(0xF5F9FE);
+    constexpr float ZoneRowHeight = 18, MarkInset = 8, MarkTop = 3.5F, MarkWidth = 3, MarkHeight = 11;
+    constexpr float NameInset = 17, NameWidth = 90, StateWidth = 40, StateInset = 10;
+} // namespace
+
+void ZonesChannel::DeclareHead(EditorForm &heads)
+{
+    ComposeChannel::DeclareHead(heads);
+    // The rows lie over the caption, which still takes the presses that open the panel.
+    constexpr float top = layout::ChannelTop(layout::Channel::Zones), h = layout::ChannelHeight(layout::Channel::Zones);
+    static_cast<void>(heads.Box({layout::HeadButtonWidth + 1, top, layout::HeadWidth - layout::HeadButtonWidth - 2, h - 1},
+                                ZoneFill));
+    const auto &looks = view_.Theme().Editor();
+    const float first = top + (h - ZoneRowHeight * 3) * .5F;
+    for (std::size_t i = 0; i < ZoneKinds.size(); ++i)
+    {
+        const float y = first + ZoneRowHeight * static_cast<float>(i);
+        static_cast<void>(heads.Box({layout::HeadButtonWidth + MarkInset, y + MarkTop, MarkWidth, MarkHeight},
+                                    ZoneKinds[i].color));
+        rows_[i].name = heads.Label({layout::HeadButtonWidth + NameInset, y, NameWidth, ZoneRowHeight}, L"", looks.zoneName);
+        rows_[i].state = heads.Label({layout::HeadWidth - StateWidth - StateInset, y, StateWidth, ZoneRowHeight}, L"",
+                                     looks.zoneState, TextAlignment::Trailing);
+    }
+}
+
+void ZonesChannel::ShowHead(EditorForm &heads, const MusicalPosition cursor)
+{
+    ComposeChannel::ShowHead(heads, cursor);
+    for (std::size_t i = 0; i < ZoneKinds.size(); ++i)
+    {
+        const bool bars = ZoneKinds[i].type == EffectCommandType::MeasureLineVisible;
+        const bool on = AutomationValueAt(ZoneKinds[i].type, {}, bars ? 1 : 0) >= .5;
+        heads.SetText(rows_[i].name, std::wstring(texts_.Get(ZoneKinds[i].key)));
+        heads.SetText(rows_[i].state, on ? L"On" : L"Off");
     }
 }
 

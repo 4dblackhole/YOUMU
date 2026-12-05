@@ -196,6 +196,19 @@ void EditorView::Icon(Rect r, std::wstring_view name, Color tint)
     Image(r, Common(skin_, L"Icons." + std::wstring(name)), tint);
 }
 
+ImageHandle EditorView::IconImage(const std::wstring_view name)
+{
+    const ImageHandle image = visuals.RegisterImage(Common(skin_, L"Icons." + std::wstring(name)));
+    if (image.value == 0)
+        throw std::runtime_error("Editor skin icon could not be loaded.");
+    return image;
+}
+
+Visual2DOverlayLayer &EditorView::Overlays()
+{
+    return canvas.Get()->Overlays();
+}
+
 void EditorView::Text(Rect r, std::wstring text, float size, Color color)
 {
     DrawPacket p{};

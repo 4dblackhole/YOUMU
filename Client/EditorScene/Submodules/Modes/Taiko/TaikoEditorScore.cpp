@@ -154,7 +154,7 @@ const std::filesystem::path &TaikoEditorMode::SkinImage(const SkinSetSelection &
     return skinImagePaths_.emplace(std::wstring(file), InGame(skin, file)).first->second;
 }
 
-void TaikoEditorMode::Circle(IEditorModeCanvas &canvas, float x, float y, int type, float radius)
+void TaikoEditorMode::Circle(IEditorModeDrawing &canvas, float x, float y, int type, float radius)
 {
     const auto look = LookOf(type);
     const bool custom = look.focus;
@@ -173,7 +173,7 @@ void TaikoEditorMode::Circle(IEditorModeCanvas &canvas, float x, float y, int ty
         canvas.Image(bounds, SkinImage(canvas.Skin(), big ? L"bigcircleoverlay" : L"noteoverlay"), White);
 }
 
-void TaikoEditorMode::LongNoteIcon(IEditorModeCanvas &canvas, Rect button, int type, float radius)
+void TaikoEditorMode::LongNoteIcon(IEditorModeDrawing &canvas, Rect button, int type, float radius)
 {
     // Rolls, balloons and buzzes read as long notes: a body as thick as the lane's, with a round end.
     const float y = button.y + 22, headX = button.x + 6 + radius, endX = button.x + button.width - 6;

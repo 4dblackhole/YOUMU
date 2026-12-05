@@ -49,11 +49,17 @@ class EditorForm final
     Id Switch(PhantomCore::Rect row, std::wstring caption, Toggle toggle);
     // One of options (a segmented row of equal tabs).
     Id Choice(PhantomCore::Rect row, std::vector<std::wstring> options, const PhantomCore::TabStyle &look, Choose choose);
+    // One of tabs, each as wide as it says, gap apart from the row's left end (SetTabs gives new captions).
+    Id Tabs(PhantomCore::Rect row, std::vector<PhantomCore::Tab> tabs, const PhantomCore::TabStyle &look, float gap,
+            Choose choose);
+    // A plain filled rect (a mark, a rule); it takes no press.
+    Id Box(PhantomCore::Rect rect, PhantomCore::Color color);
 
     // A label's text (in the faces it was declared with), a button's or a switch's caption, or a field's value: the
     // document's, which the field shows unless it is being typed in. A choice keeps its options.
     void SetText(Id id, const std::wstring &text);
     void SetChosen(Id id, std::size_t index);
+    void SetTabs(Id id, std::vector<PhantomCore::Tab> tabs);
     void SetOn(Id id, bool on);
     // A field hidden while typed in is left: what was typed commits at the next Update.
     void SetVisible(Id id, bool visible);

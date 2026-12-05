@@ -11,6 +11,9 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
+#include <string>
+#include <vector>
 
 // Places the common view lends a mode for one build, in frame coordinates.
 struct EditorModeAreas
@@ -82,6 +85,17 @@ class IEditorModeCanvas : public IEditorModeDrawing
     void Region(PhantomCore::Rect r, std::function<void()> action) override { Button(r, {}, std::move(action)); }
 };
 
+// A tool's variants, which a right press on its button lists: the Compose tab shows them as an engine popup menu
+// under anchor (frame coordinates) and hands the chosen one back (IEditorMode::ChooseToolVariant).
+struct EditorToolMenu
+{
+    std::size_t group{};
+    PhantomCore::Rect anchor{};
+    std::vector<std::wstring> items;
+    // The variant that is the current tool; none while a tool of another group is.
+    std::optional<std::size_t> checked;
+};
+
 struct EditorSoundChoice
 {
     int keyType{};
@@ -115,11 +129,25 @@ class IEditorMode : public IEditorAudioSource
     [[nodiscard]] virtual std::optional<EditError> PlaceNote(IEditorContext &, MusicalPosition) = 0;
     virtual bool HasPendingPlacement() const noexcept = 0;
     virtual bool CancelInteraction() noexcept = 0;
-    virtual void CloseToolMenu() noexcept = 0;
-    virtual bool OpenToolMenu(PhantomCore::Point) = 0;
-    virtual void DrawTools(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) = 0;
+    // A tab or panel change cut a selection drag short.
+    virtual void EndSelectionDrag() noexcept {}
+    // The tool strip: the mode draws its buttons into Areas().tools and presses them through Regions.
+    virtual void DrawTools(IEditorModeDrawing &, IEditorContext &, const TextCatalog &) = 0;
     virtual void DrawChart(IEditorModeCanvas &, const IEditorContext &, const TextCatalog &) = 0;
-    virtual void DrawToolMenu(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) = 0;
+    // The variants of the tool button under point (frame coordinates, as the last DrawTools placed them); none when
+    // it has no variants. ChooseToolVariant makes item index of that menu the tool.
+    [[nodiscard]] virtual std::optional<EditorToolMenu> ToolMenuAt(PhantomCore::Point point, const TextCatalog &catalog) const
+    {
+        static_cast<void>(point);
+        static_cast<void>(catalog);
+        return std::nullopt;
+    }
+    virtual void ChooseToolVariant(IEditorContext &state, std::size_t group, std::size_t index)
+    {
+        static_cast<void>(state);
+        static_cast<void>(group);
+        static_cast<void>(index);
+    }
     // The note panel: the selected note's properties inside Areas().inspector.
     virtual void DrawNotePanel(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) {}
     [[nodiscard]] virtual std::optional<EditError> EditScore(IEditorContext &, PhantomCore::Point, bool erase) = 0;

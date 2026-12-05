@@ -317,17 +317,11 @@ namespace
         {
             return false;
         }
-        void CloseToolMenu() noexcept override
-        {
-        }
-        bool OpenToolMenu(Point) override
-        {
-            return false;
-        }
-        void DrawTools(IEditorModeCanvas &canvas, IEditorContext &state,
+        void DrawTools(IEditorModeDrawing &canvas, IEditorContext &state,
                        const TextCatalog &) override
         {
-            canvas.Button({30, 130, 60, 40}, L"PROBE TOOL", [&state] { state.SelectTool(70); });
+            canvas.Text({30, 130, 60, 40}, L"PROBE TOOL");
+            canvas.Region({30, 130, 60, 40}, [&state] { state.SelectTool(70); });
         }
         void DrawChart(IEditorModeCanvas &canvas, const IEditorContext &, const TextCatalog &) override
         {
@@ -338,9 +332,6 @@ namespace
             canvas.Box({600, 200, 40, 500}, {.2F, .8F, .4F, 1});
             canvas.Box({650, 200, 40, 500}, {.2F, .4F, .8F, 1});
             canvas.Text({600, 160, 200, 30}, L"PROBE CHART");
-        }
-        void DrawToolMenu(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) override
-        {
         }
         std::optional<EditError> EditScore(IEditorContext &state, Point point, bool erase) override
         {
