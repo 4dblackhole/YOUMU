@@ -1,5 +1,6 @@
 #include "RecordFilterPanel.h"
 #include "SongSelectionText.h"
+#include "Presentation/UiKit.h"
 #include <algorithm>
 #include <utility>
 
@@ -11,6 +12,25 @@ namespace
     // Body geometry (popups.css Record filters): options on the left, ranges, seed and results on the right.
     constexpr float Width = 760, ColumnWidth = 344, RightLeft = 368, HeadingHeight = 20;
     constexpr float ChoiceTop = 30, ChoicePitch = 42, ChoiceHeight = 36, TabHeight = 34, TabGap = 10;
+    // A tab is its 12px text and 4 more; a mode option tab is at least this wide.
+    constexpr float CompactTabText = 12, TabRoom = 4, ModeTabMinimum = 18;
+
+    [[nodiscard]] std::vector<Tab> SizedTabs(const std::vector<std::wstring> &labels, const float minimum)
+    {
+        std::vector<Tab> tabs;
+        for (const auto &label : labels)
+            tabs.push_back({label, std::max(EstimateWidth(label, CompactTabText) + TabRoom, minimum)});
+        return tabs;
+    }
+
+    // The tabs side by side with their gaps.
+    [[nodiscard]] float TabsWidth(Visual2DNode &group)
+    {
+        float width = 0;
+        for (const auto &tab : ui_kit::TabsOf(group).Tabs())
+            width += tab.width + TabGap;
+        return std::max(width - TabGap, 0.0F);
+    }
     constexpr float RangeHeadTop = 30, RangeTop = 54, RangePitch = 48, RowHeight = 40;
     constexpr float LabelLeft = RightLeft + 52, MinimumLeft = RightLeft + 160, FieldWidth = 88;
     constexpr float MaximumLeft = MinimumLeft + FieldWidth + 8;
@@ -61,7 +81,7 @@ void RecordFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &te
 {
     canvas_ = &canvas;
     texts_ = &texts;
-    modal_.emplace(canvas, skin, theme_.Fonts(), UiModal::Setup{"RecordFilter", Width, true, true, visuals});
+    modal_.emplace(canvas, skin, theme_, UiModal::Setup{"RecordFilter", Width, true, true, visuals});
     auto &body = modal_->Body();
     optionsHeading_ = &CreateText(theme_.Fonts(), body, "RecordFilter.Options", 14, 900, Ink);
     rangesHeading_ = &CreateText(theme_.Fonts(), body, "RecordFilter.Ranges", 14, 900, Ink);
@@ -73,15 +93,14 @@ void RecordFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &te
         const auto name = "RecordFilter.Choice." + std::to_string(i);
         choiceLabels_[i] = &CreateText(theme_.Fonts(), body, name + ".Label", 13, 600, Ink);
         choiceRules_[i] = &CreateRule(body, name + ".Rule");
-        for (std::size_t item = 0; item < 3; ++item)
-            choices_[i][item] = &CreateTab(theme_.Fonts(), body, name + "." + std::to_string(item), {}, 12);
+        choices_[i] = &ui_kit::Tabs(theme_.CompactTabs(), body, TabGap, name + ".Tabs");
     }
     // The mode option rows are made by Open for the records' mode (ShowModeOptions).
     modeOptions_.clear();
     modeOptionRows_.clear();
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
     {
-        switches_[row] = &CreateSwitch(body, "RecordFilter.Switch." + std::to_string(row));
+        switches_[row] = &ui_kit::Switch(theme_, body, {}, "RecordFilter.Switch." + std::to_string(row));
         rowLabels_[row] = &CreateText(theme_.Fonts(), body, "RecordFilter.RangeLabel." + std::to_string(row), 13, 600, Ink);
     }
     for (std::size_t i = 0; i < fields_.size(); ++i)
@@ -106,10 +125,8 @@ void RecordFilterPanel::ShowModeOptions(std::vector<ModeOptionDefinition> modeOp
         ModeOptionRow row;
         row.label = &CreateText(theme_.Fonts(), body, name + ".Label", 13, 600, Ink);
         row.rule = &CreateRule(body, name + ".Rule");
-        // Tab 0 is Any, tab i the value minimum + i - 1 (RecordFilterDraft::modeOptions).
-        const auto tabs = static_cast<std::size_t>(definition.maximum - definition.minimum) + 2;
-        for (std::size_t item = 0; item < tabs; ++item)
-            row.tabs.push_back(&CreateTab(theme_.Fonts(), body, name + "." + std::to_string(item), {}, 12));
+        // Tab 0 is Any, tab i the value minimum + i - 1 (RecordFilterDraft::modeOptions); RefreshTexts names them.
+        row.tabs = &ui_kit::Tabs(theme_.CompactTabs(), body, TabGap, name + ".Tabs");
         modeOptionRows_.push_back(std::move(row));
     }
 }
@@ -123,8 +140,7 @@ void RecordFilterPanel::RemoveModeOptionRows() noexcept
         {
             static_cast<void>(body.RemoveChild(row.label->Id()));
             static_cast<void>(body.RemoveChild(row.rule->Id()));
-            for (const auto *tab : row.tabs)
-                static_cast<void>(body.RemoveChild(tab->Id()));
+            static_cast<void>(body.RemoveChild(row.tabs->Id()));
         }
     }
     modeOptionRows_.clear();
@@ -197,18 +213,11 @@ void RecordFilterPanel::Layout()
         const auto place = ChoiceAt(i);
         Place(*choiceLabels_[i], {place.left, place.top, ColumnWidth - 120, ChoiceHeight}, h);
         // Tabs sit at the right end of the column over a 1px rule.
-        float right = place.left + ColumnWidth;
-        float tabsLeft = right;
-        for (std::size_t item = 3; item-- > 0;)
-        {
-            auto &tab = *choices_[i][item];
-            const float width = EstimateWidth(tab.GetComponent<TextVisualComponent>()->Text(), 12) + 4;
-            Place(tab, {right - width, place.top, width, TabHeight}, h);
-            SetTabSelected(tab, draft_.choices[i] == item);
-            tabsLeft = right - width;
-            right -= width + TabGap;
-        }
-        Place(*choiceRules_[i], {tabsLeft, place.top + TabHeight - 1, place.left + ColumnWidth - tabsLeft, 1}, h);
+        // The group is exactly as wide as its tabs (computed once), so it never scrolls by a rounding.
+        const float tabsWidth = TabsWidth(*choices_[i]);
+        const float tabsLeft = place.left + ColumnWidth - tabsWidth;
+        Place(*choices_[i], {tabsLeft, place.top, tabsWidth, TabHeight}, h);
+        Place(*choiceRules_[i], {tabsLeft, place.top + TabHeight - 1, tabsWidth, 1}, h);
     }
     LayoutModeOptions(h);
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
@@ -233,17 +242,10 @@ void RecordFilterPanel::LayoutModeOptions(const float h)
         const auto &row = modeOptionRows_[index];
         const float top = ModeOptionY(index);
         Place(*row.label, {0, top, ColumnWidth - 160, ChoiceHeight}, h);
-        float right = ColumnWidth;
-        float tabsLeft = right;
-        for (std::size_t item = row.tabs.size(); item-- > 0;)
-        {
-            auto &tab = *row.tabs[item];
-            const float width = std::max(EstimateWidth(tab.GetComponent<TextVisualComponent>()->Text(), 12) + 4, 18.0F);
-            Place(tab, {right - width, top, width, TabHeight}, h);
-            tabsLeft = right - width;
-            right -= width + TabGap;
-        }
-        Place(*row.rule, {tabsLeft, top + TabHeight - 1, ColumnWidth - tabsLeft, 1}, h);
+        const float tabsWidth = TabsWidth(*row.tabs);
+        const float tabsLeft = ColumnWidth - tabsWidth;
+        Place(*row.tabs, {tabsLeft, top, tabsWidth, TabHeight}, h);
+        Place(*row.rule, {tabsLeft, top + TabHeight - 1, tabsWidth, 1}, h);
     }
 }
 
@@ -266,8 +268,7 @@ void RecordFilterPanel::RefreshTexts()
     {
         SetText(theme_.Fonts(), *choiceLabels_[i], texts_->Get(ChoiceKeys[i]));
         const auto &items = i == RecordFilterFlagCount ? unitItems : flagItems;
-        for (std::size_t item = 0; item < 3; ++item)
-            SetText(theme_.Fonts(), *choices_[i][item], items[item]);
+        ui_kit::TabsOf(*choices_[i]).SetTabs(SizedTabs({items.begin(), items.end()}, 0.0F));
     }
     for (std::size_t index = 0; index < modeOptionRows_.size(); ++index)
     {
@@ -276,9 +277,10 @@ void RecordFilterPanel::RefreshTexts()
         // The option's name as Play options shows it (ModeOptionDefinition::textKey).
         const auto label = "PlayOptions." + definition.textKey;
         SetText(theme_.Fonts(), *row.label, texts_->Get(label));
-        SetText(theme_.Fonts(), *row.tabs.front(), flagItems[0]);
-        for (std::size_t item = 1; item < row.tabs.size(); ++item)
-            SetText(theme_.Fonts(), *row.tabs[item], std::to_wstring(definition.minimum + static_cast<int>(item) - 1));
+        std::vector<std::wstring> labels{flagItems[0]};
+        for (int value = definition.minimum; value <= definition.maximum; ++value)
+            labels.push_back(std::to_wstring(value));
+        ui_kit::TabsOf(*row.tabs).SetTabs(SizedTabs(labels, ModeTabMinimum));
     }
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
         SetText(theme_.Fonts(), *rowLabels_[row], texts_->Get(RowKeys[row]));
@@ -299,17 +301,11 @@ void RecordFilterPanel::RefreshValues()
 void RecordFilterPanel::RefreshRows()
 {
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
-        SetSwitch(*switches_[row], draft_.IsRowOn(row), draft_.HasValue(row));
+        ui_kit::ShowSwitch(*switches_[row], draft_.IsRowOn(row), draft_.HasValue(row));
     for (std::size_t i = 0; i < ChoiceCount; ++i)
-        for (std::size_t item = 0; item < 3; ++item)
-            SetTabSelected(*choices_[i][item], draft_.choices[i] == item);
+        ui_kit::TabsOf(*choices_[i]).SetChosen(draft_.choices[i]);
     for (std::size_t index = 0; index < modeOptionRows_.size(); ++index)
-    {
-        const auto tab = ModeOptionTab(modeOptions_[index]);
-        const auto &tabs = modeOptionRows_[index].tabs;
-        for (std::size_t item = 0; item < tabs.size(); ++item)
-            SetTabSelected(*tabs[item], tab == item);
-    }
+        ui_kit::TabsOf(*modeOptionRows_[index].tabs).SetChosen(ModeOptionTab(modeOptions_[index]));
     for (std::size_t i = 0; i < fields_.size(); ++i)
         StyleField(*fields_[i], true);
 }
@@ -363,6 +359,8 @@ bool RecordFilterPanel::ProcessAction(const Action &action)
             Close();
         return true;
     }
+    if (ProcessChoice(action))
+        return true;
     if (action.Type() != ActionType::Clicked)
         return false;
     if (modal_->IsPrimary(action.source))
@@ -380,31 +378,33 @@ bool RecordFilterPanel::ProcessAction(const Action &action)
         Reset();
         return true;
     }
+    return false;
+}
+
+bool RecordFilterPanel::ProcessChoice(const Action &action)
+{
+    const std::optional<std::size_t> tab = action.SelectedIndex();
     for (std::size_t i = 0; i < ChoiceCount; ++i)
-        for (std::size_t item = 0; item < 3; ++item)
-            if (action.source == choices_[i][item]->Id())
-            {
-                draft_.choices[i] = item;
-                RefreshRows();
-                return true;
-            }
+        if (tab && action.source == choices_[i]->Id())
+        {
+            draft_.choices[i] = *tab;
+            RefreshRows();
+            return true;
+        }
     for (std::size_t index = 0; index < modeOptionRows_.size(); ++index)
-    {
-        const auto &tabs = modeOptionRows_[index].tabs;
-        for (std::size_t item = 0; item < tabs.size(); ++item)
-            if (action.source == tabs[item]->Id())
-            {
-                draft_.modeOptions[modeOptions_[index].key] = item;
-                RefreshRows();
-                return true;
-            }
-    }
+        if (tab && action.source == modeOptionRows_[index].tabs->Id())
+        {
+            draft_.modeOptions[modeOptions_[index].key] = *tab;
+            RefreshRows();
+            return true;
+        }
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
         if (action.source == switches_[row]->Id())
         {
             SynchronizeText();
-            if (draft_.ToggleRow(row))
-                RefreshRows();
+            // The switch turned itself over; the draft decides, and the switch shows the draft again.
+            static_cast<void>(draft_.ToggleRow(row));
+            RefreshRows();
             return true;
         }
     return false;

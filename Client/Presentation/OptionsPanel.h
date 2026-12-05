@@ -76,6 +76,7 @@ class OptionsPanel final : private OptionsContext
     [[nodiscard]] std::wstring StatusText(bool &error) const override;
     void RefreshStatus() override;
     void CancelKeyboardEdit() override;
+    void CancelOtherKeyboardEdits(const OptionsCategory &keeper) override;
     void CollapseCombos() override;
     void InvalidateHitTest() noexcept override { hitTestDirty_ = true; }
     void SkinChanged() override;

@@ -5,8 +5,8 @@
 #include <string>
 
 // A 0..100% slider shared by the categories: the three volumes (Audio, inline rows) and the key beam opacity
-// and background brightness (Display, captioned rows). The track is the click and drag target; the value is
-// saved once, when the drag ends.
+// and background brightness (Display, captioned rows). The engine slider (UiTheme::PercentSlider) takes the press
+// and the drag; the value is saved once, when the drag is released (its ValueCommitted).
 class OptionsPercentSlider final
 {
   public:
@@ -23,20 +23,13 @@ class OptionsPercentSlider final
                 std::optional<float> inlineTop = std::nullopt);
     void Refresh(const OptionsContext &context);
     // True while this slider holds the pointer: from a press on its track to the release that saves.
-    [[nodiscard]] bool ProcessPointer(OptionsContext &context, const PhantomCore::InputState &input,
-                                      std::optional<PhantomCore::Point> canvasPointer, PhantomCore::NodeId hoveredNode);
-    // Drops a drag without saving it.
-    void Stop() noexcept { draft_.reset(); }
+    [[nodiscard]] bool IsDragging() const;
+    // Saves a released drag; false for an action of another control.
+    bool ProcessAction(OptionsContext &context, const PhantomCore::Action &action);
     void Shutdown() noexcept;
 
   private:
-    void Show(int percent);
-    void Save(OptionsContext &context);
-
     Binding binding_{};
     // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
-    PhantomCore::Visual2DNode *label_{}, *track_{}, *fill_{}, *knob_{}, *value_{};
-    float trackWidth_{}, trackHeight_{};
-    // The dragged value until the release saves it; empty while no drag is in progress.
-    std::optional<int> draft_;
+    PhantomCore::Visual2DNode *label_{}, *slider_{};
 };

@@ -21,12 +21,11 @@ class OptionsAudio final : public OptionsCategory
     [[nodiscard]] OptionsPointer ProcessPointer(const PhantomCore::InputState &input,
                                                 std::optional<PhantomCore::Point> canvasPointer,
                                                 PhantomCore::NodeId hoveredNode) override;
-    [[nodiscard]] bool OwnsKeyboard() const noexcept override { return editingOffset_; }
+    // While the offset field has the keyboard the drawer leaves the keys to it.
+    [[nodiscard]] bool OwnsKeyboard() const noexcept override;
     void HandleKey(std::uint16_t virtualKey) override;
     void CancelKeyboardEdit() override;
     void AppendCombos(std::vector<PhantomCore::Visual2DNode *> &combos) const override;
-    void OnToggle() override;
-    void OnClosed() override;
     [[nodiscard]] std::wstring Notice() const override;
 
   private:
@@ -37,7 +36,6 @@ class OptionsAudio final : public OptionsCategory
     void CreateOffsetControls();
     void RefreshDeviceControls();
     void RefreshOffsetControls();
-    void StopDrags() noexcept;
     bool SelectDevice(const PhantomCore::Action &action);
     void SelectOutput(PhantomCore::AudioOutputBackend output);
     void SelectDriver(int index);
@@ -51,13 +49,12 @@ class OptionsAudio final : public OptionsCategory
     void RestoreAudio(PhantomCore::AudioOutputBackend output, std::optional<int> driver, std::string &error);
     [[nodiscard]] std::string DriverName(std::optional<int> index) const;
     [[nodiscard]] bool SavedDriverActive(const SavedAudioDriver &saved) const;
-    void StartOffsetEdit();
-    void EditOffset(std::uint16_t key);
+    // The offset field's actions: Enter or leaving the field saves the typed offset (an integer within int32, else
+    // an error and the saved value back), Escape puts the saved value back, a drag (1 ms per Canvas unit, the
+    // engine's NumberScrub) saves at its release. False for another control's action.
+    bool ProcessOffsetAction(const PhantomCore::Action &action);
     void ApplyOffset();
-    // Pressing the offset field and moving left/right changes the offset by 1 ms per Canvas pixel; the
-    // release saves it. A press without movement stays a click that starts keyboard editing.
-    bool ProcessOffsetDrag(const PhantomCore::InputState &input, std::optional<PhantomCore::Point> canvasPointer,
-                           PhantomCore::NodeId hoveredNode);
+    [[nodiscard]] PhantomCore::TextFieldComponent &OffsetInput() const;
 
     std::array<OptionsPercentSlider, VolumeSliderCount> volumes_{};
     // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
@@ -66,14 +63,6 @@ class OptionsAudio final : public OptionsCategory
     PhantomCore::Visual2DNode *middlewareCombo_{}, *outputCombo_{}, *driverCombo_{}, *bufferCombo_{},
         *musicCombo_{};
     std::vector<int> driverIndices_;
-    PhantomCore::Visual2DNode *offsetLabel_{}, *offsetField_{}, *offsetUnit_{};
-    std::wstring offsetDraft_;
-    bool editingOffset_{}, replaceOffsetDraft_{};
-    struct OffsetDrag
-    {
-        float startX{};
-        std::int32_t start{}, value{};
-        bool moving{}; // Past the threshold: the press is a drag, not a click.
-    };
-    std::optional<OffsetDrag> offsetDrag_;
+    // offsetField_ is the box, offsetInput_ the engine number field filling it.
+    PhantomCore::Visual2DNode *offsetLabel_{}, *offsetField_{}, *offsetInput_{}, *offsetUnit_{};
 };

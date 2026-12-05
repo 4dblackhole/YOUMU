@@ -207,6 +207,57 @@ namespace
         return action;
     }
     // A rail click scrolls the continuous body to that section.
+    Point Centre(const Visual2DNode &node)
+    {
+        const auto bounds = node.BoundsInCanvas();
+        return {bounds.x + bounds.width / 2, bounds.y + bounds.height / 2};
+    }
+    // One Update as a Scene holding the drawer runs it: the pointer router, the keyboard router (the focus follows
+    // the press, then the typed events), then the drawer answers the actions they raised.
+    void Drive(OptionsPanel &panel, Visual2DCanvas &canvas, Visual2DInputRouter &router, Visual2DKeyboardRouter &keyboard,
+               const Point at, const bool down, const bool changed, const std::span<const TextInputEvent> typed = {})
+    {
+        PointerInput pointer;
+        pointer.position = at;
+        pointer.leftButtonDown = down;
+        pointer.leftButtonPressed = down && changed;
+        pointer.leftButtonReleased = !down && changed;
+        // The drawer moves its content (a section jump) without the pointer; the Scene then refreshes the hit test.
+        router.InvalidateHitTest();
+        router.Process(canvas, pointer);
+        const KeyboardCanvas entry{&canvas, &router, {}};
+        static_cast<void>(keyboard.Process({&entry, 1}, {typed, nullptr}));
+        for (const Action &action : canvas.TakeActions())
+            static_cast<void>(panel.ProcessAction(action));
+        canvas.Update(0);
+    }
+    // Scrolls the drawer's body until node is inside it, as a wheel turn would; the pointer reaches only what shows.
+    void Reveal(Visual2DCanvas &canvas, Visual2DNode &node)
+    {
+        constexpr float Margin = 8;
+        auto &viewport = FindNode(canvas.Root(), "Options.Viewport");
+        auto &view = *viewport.GetComponent<ScrollViewComponent>();
+        const auto shown = viewport.BoundsInCanvas();
+        const auto bounds = node.BoundsInCanvas();
+        // +Y is up: a node below the body needs a larger offset, one above it a smaller one.
+        if (const float below = shown.y - bounds.y; below > 0)
+            static_cast<void>(view.SetOffset(view.Offset() + below + Margin));
+        else if (const float above = bounds.y + bounds.height - (shown.y + shown.height); above > 0)
+            static_cast<void>(view.SetOffset(view.Offset() - above - Margin));
+        canvas.Update(0);
+    }
+    // A point on a percent slider's track at ratio of its range; the value text follows the track.
+    Point SliderPoint(Visual2DNode &slider, const float ratio)
+    {
+        const auto &look = ui_kit::SliderOf(slider).Style();
+        const auto bounds = slider.BoundsInCanvas();
+        const float track = bounds.width - look.valueWidth - look.valueGap;
+        return {bounds.x + look.knobWidth / 2 + (track - look.knobWidth) * ratio, bounds.y + bounds.height / 2};
+    }
+    std::wstring SliderText(Visual2DNode &slider)
+    {
+        return std::wstring(FindNode(slider, "Slider.Value").GetComponent<TextVisualComponent>()->Text());
+    }
     void Section(OptionsPanel &panel, Visual2DCanvas &canvas, std::string_view name)
     {
         Action action;
@@ -790,54 +841,119 @@ namespace
                       std::ranges::find(outputs, std::wstring(L"ASIO")) != outputs.end(),
                   "Output names stay WASAPI and ASIO.");
         }
-        click("Options.Offset.Field");
-        Check(panel.OwnsKeyboard(), "Offset field captures numeric input.");
-        for (const auto key : {'1', '0', '0'})
-            Check(panel.HandleKey(static_cast<std::uint16_t>(key), router), "Capture offset digit.");
-        panel.HandleKey(VK_RETURN, router);
-        Check(settings.Values().globalOffsetMs == 100 && !panel.OwnsKeyboard(),
-              "Enter publishes integer milliseconds.");
-        click("Options.Offset.Field");
-        panel.HandleKey(VK_SUBTRACT, router);
-        panel.HandleKey('5', router);
-        panel.HandleKey(VK_RETURN, router);
-        Check(settings.Values().globalOffsetMs == -5, "Negative offsets persist.");
-        click("Options.Offset.Field");
-        panel.HandleKey(VK_DELETE, router);
-        panel.HandleKey(VK_RETURN, router);
-        Check(settings.Values().globalOffsetMs == -5 && panel.OwnsKeyboard(), "Invalid draft preserves saved offset.");
-        // Dragging the field right or left changes the offset by 1 ms per pixel and saves it on release.
+        // The offset is the engine's number field, driven as a Scene drives it: a click types into it, Enter saves
+        // and ends the typing, Escape puts the saved value back, and a sideways drag changes it.
         {
-            auto &field = FindNode(canvas.Root(), "Options.Offset.Field");
-            const auto box = field.BoundsInCanvas();
-            const Point start{box.x + box.width / 2, box.y + box.height / 2};
+            Visual2DKeyboardRouter keyboard;
+            auto &offsetNode = FindNode(canvas.Root(), "Options.Offset.Input");
+            const auto &offset = *offsetNode.GetComponent<TextFieldComponent>();
+            Reveal(canvas, offsetNode);
+            const Point centre = Centre(offsetNode);
+            const auto drive = [&](const Point at, const bool down, const bool changed,
+                                   const std::vector<TextInputEvent> &typed = {}) {
+                Drive(panel, canvas, router, keyboard, at, down, changed, typed);
+            };
+            const auto clickAt = [&](const Point at) {
+                drive(at, true, true);
+                drive(at, false, true);
+            };
+            // Replaces the whole text, then presses the given key (Enter or Escape) if any.
+            const auto typeLine = [&](const std::wstring_view text, const std::optional<std::uint16_t> last) {
+                std::vector<TextInputEvent> events{{TextInputEvent::EditKey{'A', true, false, false}},
+                                                   {TextInputEvent::EditKey{VK_DELETE, false, false, false}}};
+                for (const wchar_t character : text)
+                    events.push_back({TextInputEvent::Character{static_cast<char32_t>(character)}});
+                if (last)
+                    events.push_back({TextInputEvent::EditKey{*last, false, false, false}});
+                drive(centre, false, false, events);
+            };
+            const auto offsetMs = [&] { return settings.Values().globalOffsetMs; };
+            clickAt(centre);
+            Check(panel.OwnsKeyboard() && offset.HasKeyboardFocus(), "A click on the offset field types into it.");
+            typeLine(L"100", VK_RETURN);
+            Check(offsetMs() == 100 && !panel.OwnsKeyboard() && offset.Text() == L"100",
+                  "Enter saves integer milliseconds and ends the typing.");
+            clickAt(centre);
+            typeLine(L"-5", VK_RETURN);
+            Check(offsetMs() == -5, "Negative offsets persist.");
+            for (const std::wstring_view refused : {L"", L"1.5", L"--3", L"2147483648", L"-2147483649"})
+            {
+                clickAt(centre);
+                typeLine(refused, VK_RETURN);
+                Check(offsetMs() == -5 && offset.Text() == L"-5" && !panel.OwnsKeyboard(),
+                      "A text that is not an int32 is refused: the saved offset comes back in the field.");
+            }
+            for (const std::wstring_view end : {L"2147483647", L"-2147483648"})
+            {
+                clickAt(centre);
+                typeLine(end, VK_RETURN);
+                Check(std::to_wstring(offsetMs()) == end, "The ends of int32 are offsets.");
+            }
+            clickAt(centre);
+            typeLine(L"-5", VK_RETURN);
+            clickAt(centre);
+            typeLine(L"77", VK_ESCAPE);
+            Check(offsetMs() == -5 && offset.Text() == L"-5" && !panel.OwnsKeyboard(),
+                  "Escape drops the typed offset and ends the typing.");
+            // A drag: 1 ms per pixel from the value at the press, saved once on the release.
             const auto drag = [&](const float dx) {
-                InputState pointer;
-                InputStateTestAccess::Press(pointer);
-                Check(!panel.ProcessInput(pointer, start, field.Id(), router), "A press alone is not an offset drag.");
-                InputStateTestAccess::Hold(pointer);
-                Check(panel.ProcessInput(pointer, Point{start.x + dx, start.y}, field.Id(), router) && !panel.OwnsKeyboard(),
-                      "Moving the pressed offset field drags the offset and ends any keyboard edit.");
-                const auto shown = field.GetComponent<TextVisualComponent>()->Text();
-                InputStateTestAccess::Release(pointer);
-                Check(panel.ProcessInput(pointer, Point{start.x + dx, start.y}, {}, router),
-                      "Releasing a drag drops its click, so no keyboard edit starts.");
+                const auto before = offsetMs();
+                drive(centre, true, true);
+                drive({centre.x + dx / 2, centre.y}, true, false);
+                drive({centre.x + dx, centre.y}, true, false);
+                const std::wstring shown(offset.Text());
+                const bool unsaved = offsetMs() == before;
+                drive({centre.x + dx, centre.y}, false, true);
+                Check(unsaved, "A drag shows its offset and saves nothing until the release.");
                 return shown;
             };
-            Check(drag(30) == L"25" && settings.Values().globalOffsetMs == 25 && !panel.OwnsKeyboard(),
-                  "Dragging right adds a millisecond per pixel and saves on release.");
-            Check(drag(-40) == L"-15" && settings.Values().globalOffsetMs == -15, "Dragging left lowers the offset.");
-            InputState tap;
-            InputStateTestAccess::Press(tap);
-            static_cast<void>(panel.ProcessInput(tap, start, field.Id(), router));
-            InputStateTestAccess::Release(tap);
-            Check(!panel.ProcessInput(tap, start, field.Id(), router) && settings.Values().globalOffsetMs == -15,
-                  "A press without movement stays a click.");
-            auto restore = settings.Values();
-            restore.globalOffsetMs = -5;
-            Check(settings.Save(restore, error), "Restore the saved offset for the checks that follow.");
-            click("Options.Offset.Field");
-            Check(panel.OwnsKeyboard(), "A click on the field still starts keyboard editing.");
+            Check(drag(30) == L"25" && offsetMs() == 25 && !panel.OwnsKeyboard(),
+                  "Dragging right adds a millisecond per pixel, saves on release and leaves no typing behind.");
+            Check(drag(-40) == L"-15" && offsetMs() == -15, "Dragging left lowers the offset from the shown one.");
+            clickAt(centre);
+            typeLine(L"-5", VK_RETURN);
+            drive(centre, true, true);
+            drive({centre.x + 3, centre.y}, true, false);
+            drive({centre.x + 3, centre.y}, false, true);
+            Check(offsetMs() == -5 && panel.OwnsKeyboard(), "A press that hardly moves is a click: it starts typing.");
+            // A press elsewhere (the field's label) ends the typing; an unfinished invalid draft leaves the saved offset.
+            typeLine(L"-", std::nullopt);
+            clickAt(Centre(FindNode(canvas.Root(), "Options.Offset.Label")));
+            Check(offsetMs() == -5 && offset.Text() == L"-5", "Leaving an invalid draft keeps the saved offset.");
+
+            // Where the field is now, in view (a position edit scrolls the body to its own field).
+            const auto here = [&] {
+                Reveal(canvas, offsetNode);
+                return Centre(offsetNode);
+            };
+            // One keyboard edit at a time. The offset field taking the focus ends a position number being typed...
+            const auto savedPosition = settings.Values().windowPosition;
+            click("Options.Position.X");
+            Check(panel.OwnsKeyboard() && !offset.HasKeyboardFocus(), "The X field types a position.");
+            clickAt(here());
+            Check(offset.HasKeyboardFocus(), "A click on the offset field takes the focus.");
+            Check(panel.HandleKey('7', router) && panel.HandleKey(VK_RETURN, router), "Keys go to the focused field.");
+            Check(settings.Values().windowPosition == savedPosition && fieldText(positionX) != L"7",
+                  "The position number being typed ended: its keys no longer reach it.");
+            typeLine(L"", VK_ESCAPE);
+            // ...and a position edit starting makes the focused offset field give its focus up.
+            clickAt(here());
+            click("Options.Position.X");
+            drive(here(), false, false);
+            Check(!offset.HasKeyboardFocus() && offset.Text() == L"-5" && offsetMs() == -5,
+                  "A position edit starting makes the offset field give the focus up.");
+            Check(panel.HandleKey('3', router) && panel.HandleKey(VK_BACK, router), "The position field takes the keys.");
+
+            // Closing the drawer (Ctrl+O) in a drag puts the offset back at once and saves nothing.
+            drive(here(), true, true);
+            drive({here().x + 30, here().y}, true, false);
+            const bool dragging = offset.Text() == L"25";
+            panel.Toggle();
+            const bool putBack = offset.Text() == L"-5";
+            drive({here().x + 30, here().y}, false, true);
+            Check(dragging && putBack && offsetMs() == -5, "Closing the drawer in a drag puts the offset back unsaved.");
+            panel.Toggle();
+            panel.Update(.2);
         }
         Section(panel, canvas, "Input");
         Check(!panel.OwnsKeyboard() && settings.Values().globalOffsetMs == -5,
@@ -1446,25 +1562,35 @@ namespace
         panel.Toggle();
         panel.Update(.2);
         Section(panel, canvas, "Audio");
+        // The sliders are the engine's, driven as a Scene drives them: the value follows the drag, the release saves.
+        Visual2DKeyboardRouter keyboard;
+        const auto drag = [&](Visual2DNode &slider, const std::vector<Point> &path) {
+            Drive(panel, canvas, router, keyboard, path.front(), true, true);
+            for (const Point at : path)
+                Drive(panel, canvas, router, keyboard, at, true, false);
+            Drive(panel, canvas, router, keyboard, path.back(), false, true);
+            return SliderText(slider);
+        };
         auto &track = FindNode(canvas.Root(), "Options.Volume.Music");
-        auto &value = *FindNode(canvas.Root(), "Options.Volume.Music.Value").GetComponent<TextVisualComponent>();
-        const auto bounds = track.BoundsInCanvas();
-        Check(value.Text() == L"100%", "Each volume shows its saved percentage.");
-        InputState input;
-        InputStateTestAccess::Press(input);
-        const Point quarter{bounds.x + 5 + (bounds.width - 10) * .25F, bounds.y + bounds.height / 2};
-        static_cast<void>(panel.ProcessInput(input, quarter, track.Id(), router));
-        Check(value.Text() == L"25%" && settings.Values().volumes.music == 100,
+        Reveal(canvas, track);
+        Check(SliderText(track) == L"100%", "Each volume shows its saved percentage.");
+        Drive(panel, canvas, router, keyboard, SliderPoint(track, .25F), true, true);
+        Check(SliderText(track) == L"25%" && settings.Values().volumes.music == 100,
               "Dragging shows the new value but saves only on release.");
-        InputStateTestAccess::Release(input);
-        static_cast<void>(panel.ProcessInput(input, Point{bounds.x + bounds.width + 40, bounds.y}, {}, router));
-        Check(value.Text() == L"100%" && settings.Values().volumes.music == 100,
+        for (const float ratio : {.5F, .1F, .75F})
+            Drive(panel, canvas, router, keyboard, SliderPoint(track, ratio), true, false);
+        Check(SliderText(track) == L"75%" && settings.Values().volumes.music == 100,
+              "A drag through several values saves none of them.");
+        const auto bounds = track.BoundsInCanvas();
+        Drive(panel, canvas, router, keyboard, {bounds.x + bounds.width + 40, bounds.y}, true, false);
+        Drive(panel, canvas, router, keyboard, {bounds.x + bounds.width + 40, bounds.y}, false, true);
+        Check(SliderText(track) == L"100%" && settings.Values().volumes.music == 100,
               "A drag released past the end keeps the clamped maximum.");
-        InputStateTestAccess::Press(input);
-        static_cast<void>(panel.ProcessInput(input, quarter, track.Id(), router));
-        InputStateTestAccess::Release(input);
-        static_cast<void>(panel.ProcessInput(input, quarter, {}, router));
-        Check(settings.Values().volumes == AudioVolumes{100, 25, 100}, "Releasing saves only the dragged volume.");
+        Check(drag(track, {SliderPoint(track, .5F), {bounds.x - 60, bounds.y}}) == L"0%" &&
+                  settings.Values().volumes.music == 0,
+              "A drag past the start stops at 0% and saves it.");
+        Check(drag(track, {SliderPoint(track, .25F)}) == L"25%" && settings.Values().volumes == AudioVolumes{100, 25, 100},
+              "Releasing saves only the dragged volume.");
         OptionSettings restored(settings.Path(), assets);
         Check(restored.Load(error) && restored.Values().volumes.music == 25, "Volumes survive restart.");
         auto candidate = settings.Values();
@@ -1482,17 +1608,13 @@ namespace
         // The key beam opacity slider (Display) shares the volume slider: 100% at first, saved on release.
         Section(panel, canvas, "Display");
         auto &beamTrack = FindNode(canvas.Root(), "Options.KeyBeamOpacity");
-        auto &beamValue = *FindNode(canvas.Root(), "Options.KeyBeamOpacity.Value").GetComponent<TextVisualComponent>();
-        const auto beamBounds = beamTrack.BoundsInCanvas();
-        Check(settings.Values().keyBeamOpacity == 100 && beamValue.Text() == L"100%",
+        Reveal(canvas, beamTrack);
+        Check(settings.Values().keyBeamOpacity == 100 && SliderText(beamTrack) == L"100%",
               "The key beam starts fully opaque, as it always looked.");
-        const Point beamQuarter{beamBounds.x + 5 + (beamBounds.width - 10) * .25F, beamBounds.y + beamBounds.height / 2};
-        InputStateTestAccess::Press(input);
-        static_cast<void>(panel.ProcessInput(input, beamQuarter, beamTrack.Id(), router));
-        Check(beamValue.Text() == L"25%" && settings.Values().keyBeamOpacity == 100,
+        Drive(panel, canvas, router, keyboard, SliderPoint(beamTrack, .25F), true, true);
+        Check(SliderText(beamTrack) == L"25%" && settings.Values().keyBeamOpacity == 100,
               "Dragging the key beam slider shows its value but saves only on release.");
-        InputStateTestAccess::Release(input);
-        static_cast<void>(panel.ProcessInput(input, beamQuarter, {}, router));
+        Drive(panel, canvas, router, keyboard, SliderPoint(beamTrack, .25F), false, true);
         Check(settings.Values().keyBeamOpacity == 25 && settings.Values().volumes == AudioVolumes{100, 25, 100},
               "Releasing saves only the key beam opacity.");
         OptionSettings restoredBeam(settings.Path(), assets);
@@ -1503,20 +1625,23 @@ namespace
         }
         // Background brightness is the next Display slider: 100% (the image as it is) by default.
         auto &brightnessTrack = FindNode(canvas.Root(), "Options.BackgroundBrightness");
-        auto &brightnessValue =
-            *FindNode(canvas.Root(), "Options.BackgroundBrightness.Value").GetComponent<TextVisualComponent>();
-        const auto brightnessBounds = brightnessTrack.BoundsInCanvas();
-        Check(settings.Values().backgroundBrightness == 100 && brightnessValue.Text() == L"100%" &&
-                  brightnessBounds.y < beamBounds.y, // +Y is up: the next field down has a smaller y.
+        Check(settings.Values().backgroundBrightness == 100 && SliderText(brightnessTrack) == L"100%" &&
+                  brightnessTrack.BoundsInCanvas().y < beamTrack.BoundsInCanvas().y, // +Y is up: the next field is lower.
               "Background brightness starts at 100% below the key beam opacity.");
-        const Point brightnessHalf{brightnessBounds.x + 5 + (brightnessBounds.width - 10) * .5F,
-                                   brightnessBounds.y + brightnessBounds.height / 2};
-        InputStateTestAccess::Press(input);
-        static_cast<void>(panel.ProcessInput(input, brightnessHalf, brightnessTrack.Id(), router));
-        InputStateTestAccess::Release(input);
-        static_cast<void>(panel.ProcessInput(input, brightnessHalf, {}, router));
-        Check(settings.Values().backgroundBrightness == 50 && settings.Values().keyBeamOpacity == 25,
+        Reveal(canvas, brightnessTrack);
+        Check(drag(brightnessTrack, {SliderPoint(brightnessTrack, .5F)}) == L"50%" &&
+                  settings.Values().backgroundBrightness == 50 && settings.Values().keyBeamOpacity == 25,
               "Releasing the brightness slider saves only the background brightness.");
+        // Closing the drawer (Ctrl+O) in a drag puts the value back at once and saves nothing.
+        Drive(panel, canvas, router, keyboard, SliderPoint(brightnessTrack, .9F), true, true);
+        const bool sliding = SliderText(brightnessTrack) == L"90%";
+        panel.Toggle();
+        const bool slidBack = SliderText(brightnessTrack) == L"50%";
+        Drive(panel, canvas, router, keyboard, SliderPoint(brightnessTrack, .9F), false, true);
+        Check(sliding && slidBack && settings.Values().backgroundBrightness == 50,
+              "Closing the drawer in a slider drag puts the value back unsaved.");
+        panel.Toggle();
+        panel.Update(.2);
         OptionSettings restoredBrightness(settings.Path(), assets);
         Check(restoredBrightness.Load(error) && restoredBrightness.Values().backgroundBrightness == 50,
               "The background brightness survives restart.");
