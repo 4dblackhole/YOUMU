@@ -173,11 +173,16 @@ float EditorView::PixelScale() const noexcept
 
 void EditorView::Image(Rect r, const std::filesystem::path &path, Color tint)
 {
-    DrawPacket packet{};
-    packet.bounds = ToNode(r);
     const ImageHandle image = visuals.RegisterImage(path);
     if (image.value == 0)
         throw std::runtime_error("Editor skin image could not be loaded.");
+    DrawImage(r, image, tint);
+}
+
+void EditorView::DrawImage(const Rect r, const ImageHandle image, const Color tint)
+{
+    DrawPacket packet{};
+    packet.bounds = ToNode(r);
     packet.color = tint;
     packet.content = ImagePacket{image};
     Surface().AddPacket(std::move(packet));
@@ -185,10 +190,11 @@ void EditorView::Image(Rect r, const std::filesystem::path &path, Color tint)
 
 void EditorView::ContainedImage(Rect r, const std::filesystem::path &image, Color tint)
 {
-    const auto handle = visuals.RegisterImage(image);
+    // Read just large enough for the box on screen; a larger window reads it again at the next size step.
+    const auto handle = visuals.RegisterImage(image, ImageFitFor({r.width, r.height}, PixelScale()));
     if (handle.value == 0)
         throw std::runtime_error("The chart background image could not be loaded.");
-    Image(ContainedImageBounds(r, visuals.GetImageSize(handle).value_or(Size{})), image, tint);
+    DrawImage(ContainedImageBounds(r, visuals.GetImageSize(handle).value_or(Size{})), handle, tint);
 }
 
 void EditorView::Icon(Rect r, std::wstring_view name, Color tint)

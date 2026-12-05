@@ -1941,6 +1941,16 @@ namespace
         const auto upright = ContainedImageBounds({0, 100, 1280, 500}, {800, 1600});
         Check(NearAll({upright.x, upright.y, upright.width, upright.height}, {(1280 - 250) / 2.0F, 100, 250, 500}),
               "A tall image must fit the area's height and centre horizontally.");
+        // The Metadata thumbnail (and every image read at its box) asks for the box's screen pixels.
+        const ImageFit thumbnail = ImageFitFor({128, 72}, 1.5F);
+        Check(thumbnail.coverWidth == 192 && thumbnail.coverHeight == 108 && ImageFitStep(thumbnail) == 256,
+              "A 128x72 box at 1.5x covers 192x108 screen pixels, the 256 step.");
+        Check(ImageFitFor({100.2F, 10}, 1).coverWidth == 101 && ImageFitFor({10, 10}, 0).coverWidth == 0,
+              "Partial pixels round up; no scale asks for nothing.");
+        Check(ImageFitGrew(thumbnail, ImageFitFor({128, 72}, 4)) && !ImageFitGrew(thumbnail, ImageFitFor({128, 72}, 2)) &&
+                  !ImageFitGrew(thumbnail, ImageFitFor({128, 72}, 1)),
+              "Only a scale past the step reads again; a smaller or same-step scale keeps the image.");
+        Check(!ImageFitGrew({}, ImageFitFor({128, 72}, 4)), "An image read at the file's size is never read again for a fit.");
         const auto band = ChartBackgroundCrop(screen, {-640, -200, 1280, 400}, {1920, 1080});
         Check(Near(band.width * 1920 / (band.height * 1080), 1280 / 400.0F) && Near(band.y, (360 - 200) / 720.0F),
               "A partial view must show the play screen's centre without stretching the image.");

@@ -117,6 +117,7 @@ class EditorView final : public IEditorModeCanvas
     // The button's face; the caller registers its control.
     void DrawButton(PhantomCore::Rect r, std::wstring text, bool selected);
     [[nodiscard]] IEditorTab &CurrentTab() const noexcept;
+    void DrawImage(PhantomCore::Rect r, PhantomCore::ImageHandle image, PhantomCore::Color tint);
     [[nodiscard]] std::optional<PhantomCore::Point> DesignPoint(const PhantomCore::InputState &) const;
     void DrawLetterbox();
 

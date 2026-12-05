@@ -56,8 +56,10 @@ class TitlePlayerView final
     }
 
     void Create(PhantomCore::Visual2DNode &board);
-    // Places the player above the menu, centred like it on boards wider than 16:9.
-    void Layout(PhantomCore::Size board);
+    // Places the player above the menu, centred like it on boards wider than 16:9. pixelScale: screen pixels per
+    // board unit; the album art is read just large enough for its box at that scale, and read again only when a
+    // larger scale needs a larger size step.
+    void Layout(PhantomCore::Size board, float pixelScale);
     void SetDisplay(const TitlePlayerDisplay &display);
     // Clicks on the player's buttons.
     [[nodiscard]] std::optional<TitlePlayerCommand::Any> ProcessAction(const PhantomCore::Action &action) const;
@@ -99,6 +101,8 @@ class TitlePlayerView final
     void CreateControls(PhantomCore::Visual2DNode &board, Nodes &nodes);
     void ApplySong();
     void ApplyArtwork(const std::filesystem::path &path);
+    // The shown art was read for a smaller size step than its box now needs.
+    [[nodiscard]] bool ArtworkTooSmall() const noexcept;
     [[nodiscard]] bool ArtworkReleased() const noexcept;
     void LayoutArtworkImage();
     void ApplyProgress();
@@ -112,6 +116,9 @@ class TitlePlayerView final
     PhantomCore::Size artworkImageSize_{};
     std::filesystem::path artworkPath_;
     PhantomCore::ImageHandle artworkHandle_;
+    // The screen pixels the art box covers now, and those the shown art was read for.
+    PhantomCore::ImageFit artworkFit_{};
+    PhantomCore::ImageFit artworkReadFit_{};
     std::wstring elapsedText_;
     std::wstring lengthText_;
     float boardHeight_{720.0F};

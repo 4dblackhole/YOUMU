@@ -186,10 +186,13 @@ void TitlePlayerView::CreateControls(Visual2DNode &board, Nodes &nodes)
         node->SetZIndex(10);
 }
 
-void TitlePlayerView::Layout(const Size board)
+void TitlePlayerView::Layout(const Size board, const float pixelScale)
 {
     if (!nodes_)
         return;
+    artworkFit_ = ImageFitFor({ArtworkBounds.width, ArtworkBounds.height}, pixelScale);
+    if (ArtworkTooSmall())
+        ApplyArtwork(artworkPath_);
     boardHeight_ = board.height;
     originX_ = (board.width - ReferenceSize.width) * 0.5F;
     const auto place = [this](Visual2DNode &node, const Rect bounds) {
@@ -257,7 +260,7 @@ void TitlePlayerView::ApplyArtwork(const std::filesystem::path &path)
     if (!nodes_)
         return;
     const bool released = ArtworkReleased();
-    if (path == artworkPath_ && !released)
+    if (path == artworkPath_ && !released && !ArtworkTooSmall())
         return;
     // The player keeps one album art, so stepping through many songs here does not pile up images. Song select
     // registers the previous one again if it shows that song.
@@ -273,7 +276,7 @@ void TitlePlayerView::ApplyArtwork(const std::filesystem::path &path)
         return;
     try
     {
-        const auto registered = visuals_.TryRegisterImage(path);
+        const auto registered = visuals_.TryRegisterImage(path, artworkFit_);
         const auto *const found = std::get_if<ImageHandle>(&registered);
         // Artwork that does not load keeps the empty box, like the failures caught below.
         if (found == nullptr)
@@ -284,6 +287,7 @@ void TitlePlayerView::ApplyArtwork(const std::filesystem::path &path)
             return;
         artworkImageSize_ = *size;
         artworkHandle_ = image;
+        artworkReadFit_ = artworkFit_;
         sprite.SetImage(image);
         LayoutArtworkImage();
         nodes_->artworkImage->SetVisible(true);
@@ -292,6 +296,11 @@ void TitlePlayerView::ApplyArtwork(const std::filesystem::path &path)
     {
         // Missing or corrupt artwork keeps the empty box until the song changes.
     }
+}
+
+bool TitlePlayerView::ArtworkTooSmall() const noexcept
+{
+    return artworkHandle_ && ImageFitGrew(artworkReadFit_, artworkFit_);
 }
 
 void TitlePlayerView::LayoutArtworkImage()

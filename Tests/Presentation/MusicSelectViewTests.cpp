@@ -2069,12 +2069,27 @@ namespace
     {
       public:
         std::map<std::filesystem::path, std::vector<std::uint64_t>> loads;
+        // The size step each load of a path asked for (ImageFitStep; 0 for the file's size).
+        std::map<std::filesystem::path, std::vector<std::uint32_t>> steps;
         std::vector<std::uint64_t> released;
         std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path) override
         {
+            return LoadImageFile(path, {});
+        }
+        // Like the D3D12 renderer, a live picture of the path read at the file's size or a larger step serves the
+        // request instead of a new read (ImageStepCovers; these pictures are always reduced).
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, const ImageFit fit) override
+        {
+            const std::uint32_t step = ImageFitStep(fit);
+            auto &ids = loads[path];
+            auto &idSteps = steps[path];
+            for (std::size_t index = 0; index < ids.size(); ++index)
+                if (live_.contains(ids[index]) && ImageStepCovers(idSteps[index], idSteps[index], step))
+                    return ImageHandle{ids[index]};
             const auto id = ++id_;
             live_.insert(id);
-            loads[path].push_back(id);
+            ids.push_back(id);
+            idSteps.push_back(step);
             return ImageHandle{id};
         }
         std::optional<Size> GetImageSize(ImageHandle image) const noexcept override
@@ -2143,6 +2158,54 @@ namespace
         visuals.ReleaseImage(ImageHandle{shown()});
         preview.SetImage(path(10'999), viewport);
         Check(loadsOf(10'999) == 2 && renderer.Live(shown()), "A picture released elsewhere is registered again.");
+    }
+
+    // The one picture is read for the screen: a larger screen that needs a larger size step reads it again and releases
+    // the smaller one; a smaller screen, or one in the same step, keeps it.
+    void TestBackgroundScreenSteps()
+    {
+        ReleasingRenderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        Visual2DCanvas canvas{{1280, 720}};
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        SongBackgroundPreview preview(visuals, skin);
+        preview.CreateBackground(canvas.Root());
+        auto &frame = CreateSprite(canvas.Root(), {}, {}, "Frame");
+        auto &image = CreateSprite(frame, {}, {}, "Image");
+        preview.BindPreview(frame, image);
+        const Size viewport{1280, 720};
+        const std::filesystem::path path = L"bg-screen.jpg";
+        const auto shown = [&] { return image.GetComponent<SpriteVisualComponent>()->Style().normalImage.value; };
+        preview.SetScreen({1280, 720});
+        preview.SetImage(path, viewport);
+        Check(renderer.steps[path] == std::vector<std::uint32_t>{2048}, "A 1280x720 screen reads the picture at the 2048 step.");
+        const auto first = shown();
+        preview.SetScreen({1920, 1080});
+        Check(renderer.loads[path].size() == 1, "A larger screen in the same step keeps the picture.");
+        preview.SetScreen({2560, 1440});
+        Check(renderer.steps[path] == std::vector<std::uint32_t>{2048, 4096} && shown() == renderer.loads[path].back(),
+              "A screen that needs the next step reads the picture again and shows it.");
+        Check(renderer.released == std::vector{first} && !renderer.Live(first), "The picture read for the smaller screen is released.");
+        preview.SetScreen({1280, 720});
+        preview.SetImage(path, viewport);
+        Check(renderer.loads[path].size() == 2 && renderer.Live(shown()), "A smaller screen keeps the larger picture.");
+        // Another song and back: the picture kept for this path is the 4096 one, shown without reading.
+        preview.SetImage(L"bg-other.jpg", viewport);
+        preview.SetImage(path, viewport);
+        Check(renderer.loads[path].size() == 2, "Showing the song again keeps the picture read for the larger screen.");
+        // Repeated growth and shrinking: one read per step reached, one live picture for the path.
+        for (int round = 0; round < 100; ++round)
+        {
+            preview.SetScreen({round % 2 == 0 ? 7680U : 640U, 720});
+            preview.SetImage(round % 3 == 0 ? std::filesystem::path(L"bg-other.jpg") : path, viewport);
+        }
+        std::size_t livePath = 0;
+        for (const auto id : renderer.loads[path])
+            livePath += renderer.Live(id) ? 1 : 0;
+        Check(renderer.steps[path].back() == 8192 && renderer.loads[path].size() == 3 && livePath == 1,
+              "Resizing back and forth reads each larger step once and keeps one picture of the path.");
     }
 
     // Coming back to song select shows its background again when another screen released it meanwhile (the
@@ -3043,6 +3106,7 @@ int main()
         TestBackgroundPreview(SongSelectPurpose::Gameplay);
         TestBackgroundPreview(SongSelectPurpose::Editor);
         TestBackgroundCacheLimit();
+        TestBackgroundScreenSteps();
         TestBackgroundAfterReentry(SongSelectPurpose::Gameplay);
         TestBackgroundAfterReentry(SongSelectPurpose::Editor);
         TestSongContextMenu(SongSelectPurpose::Gameplay);

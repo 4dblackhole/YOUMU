@@ -36,6 +36,7 @@ gh pr list -R 4dblackhole/PhantomCore
 | 글자 입력칸(엔진이 그림, 한글·일본어 IME, 키보드 포커스) | [TextManagement](Features/TextManagement.md#언어와-글꼴-추가), 엔진 `Visual2DArchitecture.md` |
 | 엔진 공용 컨트롤(스크롤, 드롭다운, 버튼·스위치·탭·슬라이더, 툴팁, 팝업 메뉴, 대화상자)과 Client 스타일 한 곳(`UiTheme`·`UiKit`) | 엔진 `Visual2DArchitecture.md`, [TextManagement](Features/TextManagement.md) |
 | 스킨·내장 자산·배포 | [Assets](Features/Assets.md) |
+| 그림 밉맵, 채보 BG를 그릴 크기로 읽기 | [Assets](Features/Assets.md#그림을-읽는-크기) |
 | 로그·덤프·장치 끊김 기록 | [CrashDiagnostics](Features/CrashDiagnostics.md) |
 
 ## 미구현·보류
