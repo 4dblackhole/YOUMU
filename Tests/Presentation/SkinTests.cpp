@@ -75,6 +75,9 @@ namespace
       public:
         std::variant<ImageHandle, std::string> LoadImageFile(const fs::path &path) override
         {
+            // A file named broken.png stands for one that does not decode.
+            if (path.filename() == L"broken.png")
+                return std::string("The image does not decode.");
             loaded.push_back(path);
             return ImageHandle{loaded.size()};
         }
@@ -231,8 +234,13 @@ namespace
     void ThemeChecks(const fs::path &skin, const fs::path &defaults)
     {
         Copy(defaults / "InGame/Progress/Track.png", skin / "Opt/track.png");
+        Copy(defaults / "InGame/Progress/Track.png", skin / "Opt/fill.png");
+        Copy(defaults / "InGame/Progress/Track.png", skin / "Opt/fill-off.png");
         Copy(defaults / "Editor/Timeline/Thumb.png", skin / "Opt/thumb.png");
-        Write(skin / "skin.ini", "[Folders]\nOptions=Opt\n[Options]\nSlider.Track=track.png\nSlider.Thumb=thumb.png\n");
+        Write(skin / "Com/broken.png", "not a picture");
+        Write(skin / "skin.ini", "[Folders]\nOptions=Opt\nCommon=Com\n[Options]\nSlider.Track=track.png\n"
+                                 "Slider.Fill=fill.png\nSlider.Fill.Disabled=fill-off.png\nSlider.Thumb=thumb.png\n"
+                                 "[Common]\nButtons.Slant=broken.png\n");
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection selection{assets};
         selection.Initialize(L"Default Skin");
@@ -244,9 +252,17 @@ namespace
         UiTheme &theme = *themeOwner;
         Check(!theme.PrimaryButton().frame.states.normalImage && theme.Revision() == 0,
               "Without a skin the primary button is a coloured box.");
+        // On the menu's dark plate a key and a disabled item are light; a disabled tab is the faint caption.
+        const auto &menu = theme.ContextMenu().list;
+        Check(menu.detail.color.red == 1.0F && menu.detail.color.alpha < 1.0F && menu.disabledItem.red == 1.0F,
+              "The context menu's keys and disabled items are drawn light on its dark plate.");
+        Check(menu.detail.size == menu.item.size && menu.disabledItem.alpha < menu.detail.color.alpha,
+              "A key is as large as its item; a disabled item is fainter than a key.");
+        Check(theme.FormTabs().disabledText.alpha < 1.0F && theme.FormTabs().disabledText.blue != 0.0F,
+              "A disabled tab takes the theme's faint caption.");
         theme.Refresh(selection, visuals);
         const auto &frame = theme.PrimaryButton().frame;
-        // The test renderer reports 96x96 for every image: the slanted ends are 48/128 of its height.
+        // The test renderer reports 96x96 for every image: the slanted ends are 3/8 of its height.
         const bool ends = frame.slices.left == 36.0F && frame.slices.right == 36.0F;
         Check(frame.states.normalImage && ends && frame.slices.source.height == 96.0F,
               "The default skin gives the primary button its slanted shape in slices.");
@@ -254,6 +270,7 @@ namespace
         Check(frame.states.normal.alpha == 1.0F && frame.states.hovered.red != frame.states.normal.red,
               "The white shape is tinted by the button's own colours in each state.");
         Check(!theme.PercentSlider().rail.states.normalImage, "The default skin leaves the drawer's sliders coloured.");
+        const ImageHandle defaultShape = frame.states.normalImage;
 
         // A drawer made before the skin change.
         Visual2DCanvas canvas;
@@ -287,8 +304,11 @@ namespace
               "A skin's slider pictures are drawn in slices (the track) and at half their size (the thumb).");
         Check(slider.rail.states.normal.red == 1.0F && slider.rail.states.disabled.alpha < 1.0F,
               "A skin's slider pictures show as authored and fade while disabled.");
-        Check(static_cast<bool>(theme.PrimaryButton().frame.states.normalImage),
-              "A skin without the button shape keeps the default one.");
+        Check(slider.fill.states.disabledImage && slider.fill.states.disabled.alpha == 1.0F,
+              "A part with its own disabled picture shows it as drawn, without the fade.");
+        Check(theme.PrimaryButton().frame.states.normalImage.value == defaultShape.value &&
+                  theme.PrimaryButton().frame.slices.left == 36.0F,
+              "A button shape that does not decode falls back to the default skin's picture.");
         panel.Update(0);
         Check(knobOf() != nullptr && knobOf()->NodeSize().width == 48.0F,
               "A drawer living through the skin change shows the new slider at once.");
