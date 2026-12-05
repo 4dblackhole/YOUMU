@@ -136,6 +136,8 @@ class EditorWorkspace final : public IEditorContext
         revisions_.RaiseAll();
         rebuild_ = true;
     }
+    // The screen builds again without a part changing (a view's own scroll); no number moves.
+    void RequestRedraw() noexcept { rebuild_ = true; }
     // The numbers of each part of the state (EditorChange); the screen compares them with what it shows.
     [[nodiscard]] const EditorRevisions &Revisions() const noexcept { return revisions_; }
     bool NeedsRebuild() const noexcept
@@ -244,7 +246,7 @@ class EditorWorkspace final : public IEditorContext
     void ScrollList(int direction) noexcept
     {
         listOffset_ = static_cast<std::size_t>(std::max<std::int64_t>(0, static_cast<std::int64_t>(listOffset_) + direction));
-        revisions_.Raise(EditorChange::Layout);
+        revisions_.Raise(EditorChange::Lists);
     }
     // The Timing and effect panels' drafts. They are the workspace's so that a field's commit, which runs after
     // the build that declared it, can write them (EditorAction.h); Add and Apply read them.

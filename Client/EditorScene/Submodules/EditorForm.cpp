@@ -1,4 +1,5 @@
 #include "EditorForm.h"
+#include "EditorNodes.h"
 #include "EditorSupport.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiKit.h"
@@ -16,6 +17,8 @@ namespace
     constexpr std::uint16_t CaptionWeight = 600;
     // The gap between a segmented row's tabs.
     constexpr float ChoiceGap = 4;
+    // A field's text sits inset from its box's edges (the box's colours are the theme's).
+    constexpr float FieldInsetX = 6, FieldInsetY = 4, UnderlineHeight = 2;
 
     [[nodiscard]] TextFieldComponent &Input(Visual2DNode &node)
     {
@@ -58,20 +61,15 @@ TextFont EditorForm::LabelFont(const TextFontSet &fonts, const std::wstring_view
 
 EditorForm::Id EditorForm::Add(Visual2DNode &node, Command command, Visual2DNode *caption)
 {
-    items_.push_back({&node, caption, std::move(command), {}});
+    items_.push_back({&node, caption, nullptr, std::move(command), {}});
     return {items_.size() - 1, generation_};
 }
 
 Visual2DNode &EditorForm::Caption(const Rect rect, std::wstring text)
 {
     auto &caption = CreateLabel(parent_, Local(rect), L"", "Caption");
-    auto &label = *caption.GetComponent<TextVisualComponent>();
-    label.SetFont(theme_.Fonts().Text(text));
-    label.SetText(std::move(text));
-    label.SetFontSize(CaptionSize);
-    label.SetFontWeight(CaptionWeight);
-    label.SetTextColor(theme::Caption);
-    label.SetHorizontalAlignment(TextAlignment::Leading);
+    editor_nodes::ShowText(theme_.Fonts(), caption, std::move(text), {{}, CaptionSize, CaptionWeight, theme::Caption},
+                           TextAlignment::Leading);
     return caption;
 }
 
@@ -79,13 +77,7 @@ EditorForm::Id EditorForm::Label(const Rect rect, std::wstring text, const Contr
                                  const TextAlignment alignment)
 {
     auto &node = CreateLabel(parent_, Local(rect), L"", "Label");
-    auto &label = *node.GetComponent<TextVisualComponent>();
-    label.SetFont(LabelFont(look.fonts, text));
-    label.SetText(std::move(text));
-    label.SetFontSize(look.size);
-    label.SetFontWeight(look.weight);
-    label.SetTextColor(look.color);
-    label.SetHorizontalAlignment(alignment);
+    editor_nodes::ShowText(theme_.Fonts(), node, std::move(text), look, alignment);
     const Id id = Add(node, std::monostate{});
     items_.back().fonts = look.fonts;
     return id;
@@ -93,9 +85,25 @@ EditorForm::Id EditorForm::Label(const Rect rect, std::wstring text, const Contr
 
 EditorForm::Id EditorForm::Field(const Rect rect, std::wstring caption, const bool number, EditorFieldCommit commit)
 {
-    auto &node = ui_kit::EditorField(theme_, parent_, Local(rect), number, "Field");
+    auto &frame = CreatePanel(parent_, Local(rect), "Field.Box");
+    frame.GetComponent<SpriteVisualComponent>()->SetTint(theme_.Editor().fieldFill);
+    auto &underline = CreatePanel(frame, {}, "Field.Underline");
+    underline.GetComponent<SpriteVisualComponent>()->SetTint(theme_.Editor().fieldUnderline);
+    auto &node = ui_kit::EditorField(theme_, frame, {}, number, "Field");
     Visual2DNode *label = caption.empty() ? nullptr : &Caption(CaptionAbove(rect), std::move(caption));
-    return Add(node, FieldCommand{std::move(commit), {}}, label);
+    const Id id = Add(node, FieldCommand{std::move(commit), {}}, label);
+    items_.back().frame = &frame;
+    PlaceField(items_.back(), rect);
+    return id;
+}
+
+void EditorForm::PlaceField(const Item &item, const Rect rect)
+{
+    item.frame->SetBounds(Local(rect));
+    // Inside the box (its own Y-up coordinates): the underline along its bottom, the text inset.
+    item.frame->Children().front()->SetBounds({0, 0, rect.width, UnderlineHeight});
+    item.node->SetBounds({FieldInsetX, FieldInsetY, std::max(rect.width - FieldInsetX * 2, 1.0F),
+                          std::max(rect.height - FieldInsetY * 2, 1.0F)});
 }
 
 EditorForm::Id EditorForm::Button(const Rect rect, std::wstring text, const ButtonStyle &look, EditorAction action)
@@ -110,13 +118,8 @@ EditorForm::Id EditorForm::Switch(const Rect row, std::wstring caption, Toggle t
                      SwitchHeight};
     auto &node = ui_kit::Switch(theme_, parent_, Local(track), "Switch");
     auto &label = CreateLabel(parent_, Local({row.x, row.y, row.width - SwitchRoom, row.height}), L"", "Caption");
-    auto &text = *label.GetComponent<TextVisualComponent>();
-    text.SetFont(theme_.Fonts().Text(caption));
-    text.SetText(std::move(caption));
-    text.SetFontSize(SwitchCaptionSize);
-    text.SetFontWeight(CaptionWeight);
-    text.SetTextColor(theme::Ink);
-    text.SetHorizontalAlignment(TextAlignment::Leading);
+    editor_nodes::ShowText(theme_.Fonts(), label, std::move(caption), {{}, SwitchCaptionSize, CaptionWeight, theme::Ink},
+                           TextAlignment::Leading);
     return Add(node, std::move(toggle), &label);
 }
 
@@ -174,14 +177,32 @@ void EditorForm::SetVisible(const Id id, const bool visible)
     if (item == nullptr)
         return;
     item->node->SetVisible(visible);
+    if (item->frame != nullptr)
+        item->frame->SetVisible(visible);
     if (item->caption != nullptr)
         item->caption->SetVisible(visible);
 }
 
 void EditorForm::SetEnabled(const Id id, const bool enabled)
 {
-    if (const Item *item = Find(id))
-        item->node->SetEnabled(enabled);
+    const Item *item = Find(id);
+    if (item == nullptr)
+        return;
+    item->node->SetEnabled(enabled);
+    // A field that takes no typing shows it in its box.
+    if (item->frame != nullptr)
+    {
+        const auto &looks = theme_.Editor();
+        item->frame->GetComponent<SpriteVisualComponent>()->SetTint(enabled ? looks.fieldFill : looks.fieldDisabled);
+    }
+}
+
+void EditorForm::SetLook(const Id id, const ButtonStyle &look)
+{
+    const Item *item = Find(id);
+    auto *button = item != nullptr ? item->node->GetComponent<ButtonStyleComponent>() : nullptr;
+    if (button != nullptr)
+        button->SetStyle(look);
 }
 
 void EditorForm::Place(const Id id, const Rect rect)
@@ -189,7 +210,10 @@ void EditorForm::Place(const Id id, const Rect rect)
     const Item *item = Find(id);
     if (item == nullptr)
         return;
-    item->node->SetBounds(Local(rect));
+    if (item->frame != nullptr)
+        PlaceField(*item, rect);
+    else
+        item->node->SetBounds(Local(rect));
     if (item->caption != nullptr)
         item->caption->SetBounds(Local(CaptionAbove(rect)));
 }
@@ -210,7 +234,9 @@ void EditorForm::Reset()
                     pending_.push_back({std::move(*typed), field->commit});
             }
         }
-        static_cast<void>(parent_.RemoveChild(item.node->Id()));
+        // A field goes with its box.
+        Visual2DNode *top = item.frame != nullptr ? item.frame : item.node;
+        static_cast<void>(parent_.RemoveChild(top->Id()));
         if (item.caption != nullptr)
             static_cast<void>(parent_.RemoveChild(item.caption->Id()));
     }

@@ -98,8 +98,12 @@ void EditorWorkspace::UpdatePlayback()
         SetStatus(std::move(*failed));
         return;
     }
+    const auto musicLength = playback_.MusicDuration();
     playback_.Update(metronome_.Files(), analysis_.FilesRevision(), metronome_.Cues(), metronome_.CueRevision(),
                      ChartEnd());
+    // The music's length is known once playback opened it: the timeline may reach further.
+    if (playback_.MusicDuration() != musicLength)
+        Changed(EditorChange::Timeline);
     // Playing stopped at the end.
     if (!playback_.Active())
         Changed(EditorChange::Transport);
@@ -135,8 +139,11 @@ std::optional<EditError> EditorWorkspace::SetPatternOffset(double milliseconds)
 }
 std::optional<EditError> EditorWorkspace::TogglePlayback()
 {
+    const auto musicLength = playback_.MusicDuration();
     if (auto failed = playback_.Toggle())
         return EditError{std::move(*failed)};
+    if (playback_.MusicDuration() != musicLength)
+        Changed(EditorChange::Timeline);
     timeMs_ = playback_.Position().count() / 1000.0;
     nextZToZero_ = false;
     nextXToMusicEnd_ = false;

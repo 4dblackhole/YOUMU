@@ -1,7 +1,7 @@
 #pragma once
 #include "EditorFindReplace.h"
 #include "EditorLayout.h"
-#include "EditorMenuBar.h"
+#include "EditorShell.h"
 #include "EditorStage.h"
 #include "EditorSupport.h"
 #include "EditorTextCache.h"
@@ -29,8 +29,8 @@ struct EditorTextStyle
     bool number{};
 };
 
-// The editor shell: menu bar, tab bar, footer with the shared time controls, and the modals
-// (alert, Curves, Find/Replace). The page under the tab bar belongs to the current IEditorTab.
+// The editor's screen: the shell (EditorShell: menu bar, tab bar, footer), the modals (alert, Curves, Find/Replace)
+// and the order of one frame. The page under the tab bar belongs to the current IEditorTab.
 class EditorView final : public IEditorModeCanvas
 {
   public:
@@ -64,8 +64,6 @@ class EditorView final : public IEditorModeCanvas
     // The content Label draws for the text and style, for a packet the caller adds to its own visual in this build.
     [[nodiscard]] PhantomCore::TextContentHandle SharedText(std::wstring_view text, const EditorTextStyle &style);
     void Icon(PhantomCore::Rect, std::wstring_view name, PhantomCore::Color);
-    // A block whose left (positive) or right (negative) edge leans by the slant towards the bottom.
-    void Slanted(PhantomCore::Rect, float leftLean, float rightLean, PhantomCore::Color);
     // Controls run their action after the build, with this view's context (EditorActionContext).
     void Control(PhantomCore::Rect, EditorAction action);
     void Button(PhantomCore::Rect r, std::wstring text, EditorAction action, bool selected = false);
@@ -93,6 +91,8 @@ class EditorView final : public IEditorModeCanvas
     [[nodiscard]] const SkinSetSelection &Skin() const noexcept override { return skin_; }
     // The fonts this view was lent; the tabs draw their own text packets with them.
     [[nodiscard]] const UiFonts &Fonts() const noexcept { return theme_.Fonts(); }
+    // The theme this view was lent; a tab makes its engine controls with it.
+    [[nodiscard]] const UiTheme &Theme() const noexcept { return theme_; }
     void Image(PhantomCore::Rect, const std::filesystem::path &, PhantomCore::Color) override;
     void ContainedImage(PhantomCore::Rect r, const std::filesystem::path &image, PhantomCore::Color tint) override;
     float PixelScale() const noexcept override;
@@ -112,24 +112,17 @@ class EditorView final : public IEditorModeCanvas
     [[nodiscard]] std::optional<PhantomCore::Point> DesignPoint(const PhantomCore::InputState &) const;
     void DrawLetterbox();
 
-    // One build: BeginBuild drops the last build's packets, controls and field declarations; DrawShell draws
-    // the tab bar and the footer with their inputs; EndBuild draws the letterbox and publishes the build.
-    // A failed build runs the same three around its error line.
+    // One build: BeginBuild drops the last build's packets, controls and field declarations; SyncInputControls shows
+    // the tabs' inputs and the division slider; EndBuild draws the letterbox and publishes the build. A failed build
+    // runs the same three around its error line. The shell is no part of a build: it shows its own numbers.
     void BeginBuild();
-    void DrawShell();
     void EndBuild();
     void FindChartFiles();
-    // Shell: tabs, footer and the shared time controls.
     void BuildContent();
-    void DrawTabs();
-    void DrawFooter();
-    void DrawTransport(PhantomCore::Rect);
-    void DrawPlaybackRateControl(float x);
-    void DrawTimeline(PhantomCore::Rect);
-    void DrawTimeInput(PhantomCore::Rect);
     void SyncInputControls();
-    void SyncTimelineSlider();
-    void SyncDivisionSlider() noexcept;
+    void SyncDivisionSlider();
+    // What the shell's buttons run (EditorShellCommands).
+    [[nodiscard]] EditorShellCommands ShellCommands();
 
     void CloseCurves();
     void ApplyCurves();
@@ -160,11 +153,29 @@ class EditorView final : public IEditorModeCanvas
     void ShowFindMatch(std::size_t index);
     void ReplaceFindMatches(bool all);
 
-    // Input.
-    void UpdateSliders(const PhantomCore::UpdateContext &context);
-    // typing: a field has the keyboard (only Ctrl+S of the Ctrl shortcuts is the editor's then).
-    EditorMenuInputResult UpdateMenu(const PhantomCore::InputState &input, bool typing);
+    // Input: both routers take this Update's pointer and keys; then the controls' actions run.
+    void RouteInput(const PhantomCore::InputState &input);
+    void ProcessActions();
+    void ChangeDivision(const PhantomCore::Action &action);
+    // Alt+F, F10 and Alt+E open a menu; a Ctrl shortcut closes an open menu and runs its action. typing: a field has
+    // the keyboard (only Ctrl+S of the Ctrl shortcuts is the editor's then).
+    void UpdateMenuKeys(const PhantomCore::InputState &input, bool typing);
     void ExecuteMenuAction(EditorMenuAction action);
+    // Ends typing in every field (the view's and the shell's): the composition and the typed text commit.
+    void EndEditing();
+    // The shell's and the tabs' forms: a field the focus left commits.
+    void UpdateForms();
+    // What Box, Label, Text and Image draw into: the surface, or the dialog's own above the scrim while a dialog draws.
+    [[nodiscard]] EditorVisual &Surface() noexcept;
+    // The scrim shows while Curves or Find is open, over the whole Canvas; the dialog's fields rise above it.
+    void SyncDialogScrim();
+    // Whether a field of the view, the shell or a tab has the keyboard.
+    [[nodiscard]] bool Typing() const;
+    // Curves or Find is open (drawn on its own layer above the scrim, which covers the shell and the tabs' fields).
+    [[nodiscard]] bool DialogOpen() const noexcept;
+    // Whether the pointer rests on an engine control (the shell's, the current tab's), which takes the press from the
+    // editor's drawn areas below it.
+    [[nodiscard]] bool PointerOnShell() const;
     void OpenDocumentFolder(const std::filesystem::path &path);
     void UpdateTimelineNavigation(const PhantomCore::InputState &, bool keyboardAllowed, bool pointerAllowed);
     bool UpdateKeyboard(const PhantomCore::InputState &);
@@ -200,14 +211,25 @@ class EditorView final : public IEditorModeCanvas
     PhantomCore::ScreenCanvasHandle canvas;
     // The nodes and the visual below are owned by `canvas`; Shutdown clears them together with resetting it.
     PhantomCore::Visual2DNode *node{};
-    PhantomCore::Visual2DNode *divisionSliderNode_{};
-    PhantomCore::Visual2DNode *timelineSliderNode_{};
+    PhantomCore::Visual2DNode *divisionSliderNode_{}; // Owned by `canvas` (see above).
+    // The division slider covers 1/1..1/16 (a larger division is typed); it stands above the surface and the fields.
+    static constexpr int MaximumSliderDivision = 16;
+    // The layers above the surface (1): fields, the shell's bars (3, EditorShell), the dialog scrim, the dialog's
+    // surface and its fields while it is open.
+    static constexpr std::int32_t FieldsZ = 2, DialogScrimZ = 4, DialogSurfaceZ = 5, DialogFieldsZ = 6;
+    // Owned by `canvas` like the nodes above; Shutdown clears them.
+    PhantomCore::Visual2DNode *dialogScrim_{};
+    EditorVisual *dialogVisual_{}; // On a node of `canvas`, as the scrim.
+    bool drawingDialog_{};
+    // The theme revision the division slider was styled with (a skin change restyles it).
+    std::uint64_t divisionTheme_{};
+    static constexpr std::int32_t DivisionSliderZ = 3;
     // The one pointer router of the editor's Canvas: its sliders, fields and the alert (an open alert's scrim takes
     // the pointer from everything under it).
     PhantomCore::Visual2DInputRouter pointer_;
     std::optional<UiAlert> alert_; // On `canvas`, from the constructor until Shutdown.
     AlertPurpose alertPurpose_{};
-    EditorMenuBar menuBar_;
+    EditorShell shell_;
     EditorTextFields fields_;
     // The node the fields live under (above the surface), owned by `canvas`; Shutdown clears it.
     PhantomCore::Visual2DNode *fieldsNode_{};
@@ -224,7 +246,6 @@ class EditorView final : public IEditorModeCanvas
     // The drawn surface and its press areas, on `canvas` (Shutdown detaches it before the Canvas goes).
     EditorStage stage_;
     editor_layout::Frame frame_{};
-    PhantomCore::Rect timelineRect_{};
     std::optional<PhantomCore::Rect> divisionRect_;
     // The chart's BG (empty when the file is missing) and the song's YMM, looked up on disk once at the start
     // of each content build; Areas hands them to every caller of that build.

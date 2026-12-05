@@ -303,6 +303,8 @@ namespace
         mutable int markerCalls{};
         bool failDrawing{};
         int chartCalls{};
+        // How many times the Metadata tab asked for the form's values.
+        int metadataShows{};
         std::map<std::string, std::filesystem::path> audioFiles;
         std::string_view Id() const noexcept override
         {
@@ -367,9 +369,13 @@ namespace
         {
             return state.SetFirstMeasure(state.Score().firstMeasure + direction);
         }
-        void DrawMetadata(IEditorModeCanvas &canvas, IEditorContext &, const TextCatalog &) override
+        void DrawMetadata(IEditorModeDrawing &canvas, const IEditorContext &, const TextCatalog &) override
         {
             canvas.Text({600, 200, 300, 30}, L"PROBE FORMAT METADATA");
+        }
+        void ShowMetadata(IEditorModeForm &, IEditorContext &, const TextCatalog &) override
+        {
+            ++metadataShows;
         }
         std::vector<EditorSoundChoice> SoundChoices(const TextCatalog &) const override
         {
@@ -2182,6 +2188,18 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     visuals.Render({});
     Check(hasText(L"PROBE FORMAT METADATA") && !hasText(L"Chart by"),
           "Metadata view is still tied to YMP/YMM.");
+    // The Metadata form shows values again only when the document, the drafts or the layout moved.
+    const int shows = probe->metadataShows;
+    Check(shows > 0, "Opening Metadata shows the mode's form.");
+    static_cast<void>(state.Seek(state.TimeMilliseconds() + 1));
+    view.Build();
+    Check(probe->metadataShows == shows, "Moving the time leaves the Metadata form alone.");
+    state.EditTimingForm([](auto &draft) { draft.measure = "2"; });
+    view.Build();
+    Check(probe->metadataShows == shows, "A Compose draft leaves the Metadata form alone.");
+    state.SelectTab(EditorTab::Metadata);
+    view.Build();
+    Check(probe->metadataShows == shows + 1, "A layout change shows the Metadata form again.");
     state.EditEffectForm([&](auto &draft) { draft.selection = EditorHitSoundTarget{42}; });
     state.OpenPanel(EditorPanel::HitSounds);
     view.Build();

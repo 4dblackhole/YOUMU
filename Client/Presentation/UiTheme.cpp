@@ -175,6 +175,34 @@ namespace
     constexpr Color MenuDetail = HintNote, MenuDisabled = ui_colors::Rgb(0xFFFFFF, .38F);
     // Dialogs: a navy scrim over the screen; a panel scales down only where it does not fit.
     constexpr Color DialogScrim = ui_colors::Rgb(0x142F5E, .42F);
+    // The chart editor's shell (editor_layout places it): File and Edit on the navy bar, their light menus, the tab
+    // bar's 15px captions, Back and Save, the transport's 20px icons, the rate controls and the two sliders.
+    constexpr float EditorMenuWidth = 248, EditorMenuRow = 34, EditorMenuPadding = 1, EditorMenuInset = 14;
+    constexpr float EditorMenuTextSize = 14, EditorMenuKeySize = 12;
+    constexpr std::uint16_t EditorMenuWeight = 600, EditorMenuButtonWeight = 700;
+    constexpr Color EditorMenuText = ui_colors::Rgb(0xFFFFFF, .82F), EditorMenuHover = ui_colors::Rgb(0xFFFFFF, .1F);
+    constexpr Color EditorMenuOpen = ui_colors::Rgb(0xFFFFFF, .14F), EditorMenuPointed = ui_colors::Rgb(0xE6EEFC);
+    constexpr Color EditorMenuDisabled = ui_colors::Rgb(0x4B6184, .45F);
+    constexpr float EditorTabSize = 15, EditorTabRule = 3;
+    constexpr Color EditorTabLocked = ui_colors::Rgb(0x4B6184, .38F);
+    constexpr float BackTextSize = 18, BackPadding = 28, BackIconGap = 8, SaveTextSize = 22, SavePadding = 32;
+    constexpr std::uint16_t BackWeight = 800, SaveWeight = 900;
+    constexpr Color BackHover = ui_colors::Rgb(0x1D3F7A), BackPressed = ui_colors::Rgb(0x0E2347);
+    constexpr float TransportIconSize = 20, TransportPadding = 12;
+    constexpr float RateStepSize = 16, RateValueSize = 17, RateLine = 3;
+    constexpr std::uint16_t RateWeight = 800;
+    constexpr Color TimelineRail = ui_colors::Rgb(0x0F2A47, .14F);
+    constexpr float TimelineRailHeight = 6, DivisionRailHeight = 4;
+    // Without the skin's thumb the timeline's is a white bar of its size; the division's a cobalt one.
+    constexpr PhantomCore::Size TimelineThumb{8, 26}, DivisionThumb{6, 18};
+    constexpr Color TabBarFill = ui_colors::Rgb(0xFFFFFF, .55F), FooterFill = ui_colors::Rgb(0xFFFFFF, .7F);
+    constexpr Color ArtistText = ui_colors::Rgb(0xFFFFFF, .72F), ModeBadgeFill = ui_colors::Rgb(0xFFFFFF, .12F);
+    constexpr Color FieldFill = ui_colors::Rgb(0xFFFFFF, .74F), FieldUnderline = ui_colors::Rgb(0xB5CFF5);
+    constexpr Color FieldDisabled = ui_colors::Rgb(0xFFFFFF, .35F);
+    constexpr float FormLabelSize = 14;
+    constexpr std::uint16_t FormLabelWeight = 700;
+    constexpr float TitleSize = 15, NameSize = 14, BadgeTextSize = 12, StatusSize = 13, LengthSize = 14;
+    constexpr std::uint16_t TitleWeight = 800, NameWeight = 600, BadgeWeight = 800, StatusWeight = 600, LengthWeight = 700;
     // An alert's plain and irreversible buttons: a 2px underline, light at rest, strong while pointed or held.
     constexpr float DialogUnderline = 2;
     constexpr Color PlainUnderline = ui_colors::Rgb(0xB5CFF5), DangerUnderline = ui_colors::Rgb(0xF1C5CF);
@@ -280,6 +308,103 @@ namespace
         return style;
     }
 
+    [[nodiscard]] UiTheme::EditorLooks MakeEditorLooks(const UiFonts &fonts)
+    {
+        UiTheme::EditorLooks looks;
+        auto &menuButton = looks.menuButton;
+        menuButton = MakeButton(fonts, States(ClearFill, EditorMenuHover, EditorMenuOpen, ClearFill), EditorMenuText);
+        menuButton.frame.cornerRadius = 0;
+        menuButton.text = Text(fonts, EditorMenuTextSize, EditorMenuButtonWeight, EditorMenuText);
+        menuButton.padding = 0;
+
+        looks.menu.width = EditorMenuWidth;
+        PopupListStyle &list = looks.menu.list;
+        list.rowHeight = EditorMenuRow;
+        list.padding = EditorMenuPadding;
+        list.textLeft = EditorMenuInset;
+        list.textRight = EditorMenuInset;
+        list.panel = ui_colors::White;
+        list.edge = theme::RuleStrong;
+        list.edgeThickness = 1;
+        list.item = Text(fonts, EditorMenuTextSize, EditorMenuWeight, theme::Ink);
+        list.chosenItem = list.item;
+        list.empty = list.item;
+        list.activeFill = EditorMenuPointed;
+        list.activeBarWidth = 0;
+        const auto key = fonts.Number(EditorMenuWeight, true);
+        list.detail = {{key.font, {}}, EditorMenuKeySize, key.weight, theme::Caption};
+        list.disabledItem = EditorMenuDisabled;
+
+        looks.tabs.text = Text(fonts, EditorTabSize, ButtonWeight, theme::Caption);
+        looks.tabs.chosenText = theme::BrandText;
+        looks.tabs.disabledText = EditorTabLocked;
+        looks.tabs.underline = theme::Brand;
+        looks.tabs.underlineThickness = EditorTabRule;
+
+        looks.back = MakeButton(fonts, States(theme::BrandDeep, BackHover, BackPressed, theme::Caption), ui_colors::White);
+        looks.back.frame.cornerRadius = 0;
+        looks.back.text = Text(fonts, BackTextSize, BackWeight, ui_colors::White);
+        looks.back.alignment = TextAlignment::Leading;
+        looks.back.padding = BackPadding;
+        looks.back.iconGap = BackIconGap;
+        looks.save = MakePrimary(fonts);
+        looks.save.text = Text(fonts, SaveTextSize, SaveWeight, ui_colors::White);
+        looks.save.padding = SavePadding;
+
+        looks.play = MakeGhost(fonts);
+        looks.play.iconTint = theme::InkSoft;
+        looks.play.iconSize = TransportIconSize;
+        looks.play.padding = TransportPadding;
+        looks.play.alignment = TextAlignment::Center;
+        looks.pause = looks.play;
+
+        looks.rateStep = MakeButton(fonts, States(ui_colors::White, PressedFill, GhostPressed, ui_colors::White), theme::Brand);
+        looks.rateStep.frame.cornerRadius = 0;
+        looks.rateStep.text = Text(fonts, RateStepSize, RateWeight, theme::Brand);
+        looks.rateStep.padding = 0;
+        looks.rate = looks.rateStep;
+        const auto number = fonts.Number(RateWeight, false);
+        looks.rate.text = {{number.font, {}}, RateValueSize, number.weight, theme::Ink};
+        looks.changedRate = looks.rate;
+        looks.changedRate.text.color = theme::Brand;
+        looks.changedRate.underline = ControlFill::Solid(theme::Sun);
+        looks.changedRate.underlineHeight = RateLine;
+
+        looks.timeline.rail = ControlFill::Solid(TimelineRail);
+        looks.timeline.railHeight = TimelineRailHeight;
+        looks.timeline.fill = ControlFill::Solid(theme::Brand);
+        looks.timeline.knob = ControlFill::Solid(ui_colors::White);
+        looks.timeline.knobSize = TimelineThumb;
+        looks.division = looks.timeline;
+        looks.division.railHeight = DivisionRailHeight;
+        looks.division.knob = ControlFill::Solid(theme::Brand);
+        looks.division.knobSize = DivisionThumb;
+
+        looks.menuBar = theme::BrandDeep;
+        looks.tabBar = TabBarFill;
+        looks.footer = FooterFill;
+        looks.rule = theme::RuleStrong;
+        looks.cover = DialogScrim;
+        looks.title = Text(fonts, TitleSize, TitleWeight, ui_colors::White);
+        looks.artist = Text(fonts, NameSize, NameWeight, ArtistText);
+        looks.pattern = Text(fonts, NameSize, TitleWeight, theme::Sun);
+        const auto badge = fonts.Number(BadgeWeight);
+        looks.mode = {{badge.font, {}}, BadgeTextSize, badge.weight, ui_colors::White};
+        looks.newLabel = {{badge.font, {}}, BadgeTextSize, badge.weight, theme::BrandDeep};
+        looks.modeBadge = ModeBadgeFill;
+        looks.newBadge = theme::Sun;
+        looks.unsaved = theme::Sun;
+        looks.status = Text(fonts, StatusSize, StatusWeight, theme::Caption);
+        looks.statusError = theme::Danger;
+        const auto length = fonts.Number(LengthWeight);
+        looks.length = {{length.font, {}}, LengthSize, length.weight, theme::Caption};
+        looks.fieldFill = FieldFill;
+        looks.fieldUnderline = FieldUnderline;
+        looks.fieldDisabled = FieldDisabled;
+        looks.formLabel = Text(fonts, FormLabelSize, FormLabelWeight, theme::Ink);
+        return looks;
+    }
+
     [[nodiscard]] ModalStyle MakeDialog()
     {
         ModalStyle style;
@@ -375,6 +500,25 @@ namespace
             style.frame = Sliced(*shape, ButtonEndShare, true, true);
     }
 
+    // A shape with one slanted end (Back leans at its right end, Save at its left), tinted by the button's colours.
+    void ApplySlant(ButtonStyle &style, const SkinSetSelection &skin, ScreenVisual2DManager &visuals,
+                    const std::string &key, const bool leftEnd)
+    {
+        if (const auto shape = ReadPicture(skin, visuals, "Common", key, style.frame.states))
+            style.frame = Sliced(*shape, ButtonEndShare, leftEnd, !leftEnd);
+    }
+
+    [[nodiscard]] ImageHandle ReadIcon(const SkinSetSelection &skin, ScreenVisual2DManager &visuals,
+                                       const std::string &name)
+    {
+        const auto path = skin.Image("Common", "Icons." + name);
+        if (path.empty())
+            return {};
+        const auto registered = visuals.TryRegisterImage(path);
+        const auto *handle = std::get_if<ImageHandle>(&registered);
+        return handle != nullptr ? *handle : ImageHandle{};
+    }
+
     void ApplySlider(SliderStyle &style, const SkinSetSelection &skin, ScreenVisual2DManager &visuals,
                      const std::string_view scene, const std::string &prefix)
     {
@@ -406,7 +550,8 @@ UiTheme::UiTheme(const UiFonts &fonts)
       alertButton_(Underlined(secondaryButton_, PlainUnderline, theme::Brand)),
       dangerButton_(Underlined(MakeButton(fonts, States(SecondaryFill, theme::DangerSurface, PressedFill, SecondaryFill),
                                           theme::Danger),
-                               DangerUnderline, theme::Danger))
+                               DangerUnderline, theme::Danger)),
+      editor_(MakeEditorLooks(fonts))
 {
 }
 
@@ -416,6 +561,14 @@ void UiTheme::Refresh(const SkinSetSelection &skin, ScreenVisual2DManager &visua
     ApplyPrimary(primaryButton_, skin, visuals);
     percentSlider_ = MakePercentSlider(fonts_);
     ApplySlider(percentSlider_, skin, visuals, "Options", "Slider");
+    editor_ = MakeEditorLooks(fonts_);
+    ApplySlant(editor_.back, skin, visuals, "Buttons.SlantRight", false);
+    ApplySlant(editor_.save, skin, visuals, "Buttons.SlantLeft", true);
+    editor_.back.icon = ReadIcon(skin, visuals, "arrow-left");
+    editor_.play.icon = ReadIcon(skin, visuals, "play");
+    editor_.pause.icon = ReadIcon(skin, visuals, "pause");
+    ApplySlider(editor_.timeline, skin, visuals, "Editor", "Timeline");
+    ApplySlider(editor_.division, skin, visuals, "Editor", "Division");
     ++revision_;
 }
 

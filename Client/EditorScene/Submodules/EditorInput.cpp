@@ -1,5 +1,6 @@
 #include "EditorView.h"
 #include "Presentation/SceneWheel.h"
+#include "Presentation/UiKit.h"
 #include <shellapi.h>
 #include <algorithm>
 #include <format>
@@ -31,65 +32,108 @@ void EditorView::ReleaseControls()
     pointer_.Reset(*canvas.Get());
 }
 
-void EditorView::UpdateSliders(const UpdateContext &context)
+void EditorView::RouteInput(const InputState &input)
 {
-    const auto &input = context.input;
     // The editor reads the wheel itself (UpdateTimelineNavigation); its controls take none.
-    const PointerInput pointer = PointerOf(input, 0.0F);
-    pointer_.Process(*canvas.Get(), pointer);
-    // A press on a field focuses it and places its caret; a press elsewhere blurs it.
+    pointer_.Process(*canvas.Get(), PointerOf(input, 0.0F));
+    // A press on a field focuses it and places its caret; a press elsewhere blurs it. An open menu keeps the keys.
     const KeyboardCanvas keyboardCanvas{canvas.Get(), &pointer_, {}};
     static_cast<void>(keyboard_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_}));
+}
 
-    bool changed = false;
-    bool timeChanged = false;
+void EditorView::ProcessActions()
+{
+    std::optional<EditorMenuAction> chosen;
     for (const auto &action : canvas.Get()->TakeActions())
     {
         if (auto rejected = fields_.ProcessAction(action, ActionContext()))
             state_.SetStatus(std::move(*rejected));
-        changed |= action.source == divisionSliderNode_->Id() && action.Type() == ActionType::ValueChanged;
-        timeChanged |= action.source == timelineSliderNode_->Id() && action.Type() == ActionType::ValueChanged;
+        auto answer = shell_.Handle(action, ActionContext());
+        if (answer.refused)
+            state_.SetStatus(std::move(*answer.refused));
+        if (answer.menu)
+            chosen = answer.menu;
+        if (auto tab = CurrentTab().Handle(action, ActionContext()); tab.refused)
+            state_.SetStatus(std::move(*tab.refused));
+        if (action.source == divisionSliderNode_->Id())
+            ChangeDivision(action);
     }
-    // A direct-input value above 16 can share the slider's end position.
-    if (pointer.leftButtonPressed && pointer_.CapturedNode() == divisionSliderNode_->Id())
-        changed = true;
-    if (pointer.leftButtonPressed && pointer_.CapturedNode() == timelineSliderNode_->Id())
-        timeChanged = true;
-    if (changed)
+    // After the other actions: a menu's choice may save or open a dialog.
+    if (chosen)
+        ExecuteMenuAction(*chosen);
+}
+
+void EditorView::ChangeDivision(const Action &action)
+{
+    // A drag changes the division as it goes; a press that leaves the value (at the end, over a typed division
+    // above 16) sets it when released.
+    const bool moved = action.Type() == ActionType::ValueChanged || action.Type() == ActionType::ValueCommitted;
+    if (!moved)
+        return;
+    const int division = static_cast<int>(std::lround(ui_kit::SliderOf(*divisionSliderNode_).Value()));
+    if (state_.Score().division != division)
+        state_.ReportRefusal(state_.SetDivision(division));
+}
+
+void EditorView::UpdateMenuKeys(const InputState &input, const bool typing)
+{
+    const bool alt = input.IsKeyDown(VK_LMENU) || input.IsKeyDown(VK_RMENU);
+    // Under a dialog the menu bar is covered: its menus do not open.
+    const bool dialog = DialogOpen();
+    const bool fileKey = input.WasKeyPressed(VK_F10) || (alt && input.WasKeyPressed('F'));
+    const bool editKey = alt && input.WasKeyPressed('E');
+    if (!dialog && fileKey)
+        shell_.Menus().Toggle(EditorMenu::File, true);
+    else if (!dialog && editKey)
+        shell_.Menus().Toggle(EditorMenu::Edit, true);
+    const auto shortcut = EditorShortcut(input, typing);
+    if (!shortcut)
+        return;
+    // A shortcut closes an open menu and runs its own action; Save first commits what is being typed.
+    shell_.Menus().Close();
+    if (typing)
+        EndEditing();
+    ExecuteMenuAction(*shortcut);
+}
+
+void EditorView::EndEditing()
+{
+    // The router gives up the focus first, which commits a composition into the field's text.
+    if (auto rejected = fields_.EndEditing(ActionContext(), keyboard_))
+        state_.SetStatus(*rejected);
+    UpdateForms();
+}
+
+void EditorView::UpdateForms()
+{
+    if (auto rejected = shell_.Update(ActionContext()))
+        state_.SetStatus(*rejected);
+    // Every tab: a field of a tab just hidden commits too.
+    for (auto &tab : tabs_)
     {
-        const float value = divisionSliderNode_->GetComponent<SliderBehaviorComponent>()->Value();
-        const int division = std::clamp(1 + static_cast<int>(std::lround(value * 15)), 1, 16);
-        if (state_.Score().division != division)
-            if (state_.ReportRefusal(state_.SetDivision(division)))
-                return;
-        SyncDivisionSlider();
-    }
-    if (timeChanged)
-    {
-        const auto [begin, end] = state_.TimelineRangeMilliseconds();
-        const float value = timelineSliderNode_->GetComponent<SliderBehaviorComponent>()->Value();
-        state_.ReportRefusal(state_.Seek(std::round(std::lerp(begin, end, static_cast<double>(value)))));
+        if (auto rejected = tab->UpdateFields(ActionContext()))
+            state_.SetStatus(*rejected);
     }
 }
 
-EditorMenuInputResult EditorView::UpdateMenu(const InputState &input, const bool typing)
+bool EditorView::DialogOpen() const noexcept
 {
-    EditorMenuInput menu;
-    if (input.IsMouseInsideWindow())
-        menu.pointer = MapScreenPointer(
-            {static_cast<float>(input.MousePositionX()), static_cast<float>(input.MousePositionY())},
-            {static_cast<float>(width), static_cast<float>(height)}, *canvas.Get());
-    menu.leftPressed = input.WasMouseButtonPressed(MouseButton::Left);
-    menu.rightPressed = input.WasMouseButtonPressed(MouseButton::Right);
-    const bool alt = input.IsKeyDown(VK_LMENU) || input.IsKeyDown(VK_RMENU);
-    menu.toggle = input.WasKeyPressed(VK_F10) || (alt && input.WasKeyPressed('F'));
-    menu.toggleEdit = alt && input.WasKeyPressed('E');
-    menu.accept = input.WasKeyPressed(VK_RETURN);
-    menu.dismiss = input.WasKeyPressed(VK_ESCAPE);
-    menu.selectStep = input.WasKeyPressed(VK_DOWN) ? 1 : input.WasKeyPressed(VK_UP) ? -1 : 0;
-    menu.switchStep = input.WasKeyPressed(VK_RIGHT) ? 1 : input.WasKeyPressed(VK_LEFT) ? -1 : 0;
-    menu.shortcutAction = EditorShortcut(input, typing);
-    return menuBar_.Update(menu, state_.Document().Dirty());
+    return curves_.has_value() || findOpen_;
+}
+
+bool EditorView::Typing() const
+{
+    const bool tabs = std::ranges::any_of(tabs_, [](const auto &tab) { return tab->Editing(); });
+    return fields_.Editing() || shell_.Editing() || tabs;
+}
+
+bool EditorView::PointerOnShell() const
+{
+    const auto hovered = pointer_.HoveredNode();
+    const Visual2DNode *under = hovered.has_value() ? canvas.Get()->FindNode(*hovered) : nullptr;
+    if (under == nullptr)
+        return false;
+    return shell_.Contains(*under) || CurrentTab().Contains(*under);
 }
 
 bool EditorView::Update(const UpdateContext &context)
@@ -110,22 +154,27 @@ bool EditorView::Update(const UpdateContext &context)
                 Build();
             return leave;
         }
+        // What a menu open at the start of this Update saw is its own: the editor below takes no key or press.
+        const bool menuWasOpen = shell_.Menus().IsOpen();
+        // A field typed in at the start of this Update keeps its keys (its Escape that ends the typing included).
+        const bool typedIn = Typing();
+        shiftDown_ = input.IsKeyDown(VK_LSHIFT) || input.IsKeyDown(VK_RSHIFT);
+        RouteInput(input);
+        ProcessActions();
         if (auto rejected = fields_.Update(ActionContext()))
             state_.SetStatus(*rejected);
+        UpdateForms();
         // While a field has focus its keys type text; editor shortcuts wait (Save commits the field first).
-        const bool typing = fields_.Editing();
-        const auto menu = UpdateMenu(input, typing);
-        if (typing && menu.action == EditorMenuAction::Save)
-            if (auto rejected = fields_.EndEditing(ActionContext(), keyboard_))
-                state_.SetStatus(*rejected);
-        if (menu.action)
-            ExecuteMenuAction(*menu.action);
-        if (!menu.consumeKeyboard && !typing)
+        const bool typing = typedIn || Typing();
+        UpdateMenuKeys(input, typing);
+        const bool menuOpen = menuWasOpen || shell_.Menus().IsOpen();
+        if (!menuOpen && !typing)
             leave = UpdateKeyboard(input);
-        UpdateTimelineNavigation(input, !menu.consumeKeyboard && !typing, !menu.consumePointer);
-        if (menu.consumePointer)
-            ReleaseControls();
-        else
+        UpdateTimelineNavigation(input, !menuOpen && !typing, !menuOpen);
+        // A right press closes a menu too and erases nothing below it.
+        if (menuOpen && input.WasMouseButtonPressed(MouseButton::Right))
+            shell_.Menus().Close();
+        if (!menuOpen)
             UpdatePointer(context);
     }
     catch (const std::exception &e)
@@ -134,6 +183,7 @@ bool EditorView::Update(const UpdateContext &context)
     }
     if (state_.NeedsRebuild())
         Build();
+    shell_.Refresh(state_);
     return leave;
 }
 
@@ -199,12 +249,15 @@ void EditorView::UpdatePointer(const UpdateContext &context)
     const auto &input = context.input;
     toggleSelection_ = input.IsKeyDown(VK_LCONTROL) || input.IsKeyDown(VK_RCONTROL);
     rangeSelection_ = input.IsKeyDown(VK_LSHIFT) || input.IsKeyDown(VK_RSHIFT);
-    shiftDown_ = rangeSelection_;
-    UpdateSliders(context);
     const auto point = DesignPoint(input);
     if (!point)
         return;
     lastPointer_ = point;
+    // A new press on a control of the shell (a footer button, the timeline, a tab) is that control's. A drag that began
+    // below keeps going over the shell, so its release ends it.
+    const bool pressed = input.WasMouseButtonPressed(MouseButton::Left) || input.WasMouseButtonPressed(MouseButton::Right);
+    if (pressed && PointerOnShell())
+        return;
     // The Find/Replace dialog is modal: its lanes take presses and drags, then its buttons.
     if (findOpen_)
     {
@@ -225,9 +278,8 @@ void EditorView::UpdatePointer(const UpdateContext &context)
         if (auto rejected = fields_.EndEditing(ActionContext(), keyboard_))
             state_.SetStatus(*rejected);
     }
-    // A press that grabbed a slider belongs to that slider.
-    const auto captured = pointer_.CapturedNode();
-    if (captured == divisionSliderNode_->Id() || captured == timelineSliderNode_->Id())
+    // A press that grabbed the division slider belongs to it.
+    if (pointer_.CapturedNode() == divisionSliderNode_->Id())
         return;
     if (const auto action = stage_.ActionAt(*point))
     {
@@ -272,7 +324,8 @@ void EditorView::UpdateTimelineNavigation(const InputState &input, bool keyboard
         return;
     const int direction = SceneWheelDelta(input) > 0 ? -1 : 1;
     CurrentTab().Wheel(direction, DesignPoint(input), control);
-    state_.RequestRebuild();
+    // What the wheel changed raised its own number (the time, a list, the zoom); the screen draws again.
+    state_.RequestRedraw();
 }
 
 void EditorView::ExecuteMenuAction(EditorMenuAction action)

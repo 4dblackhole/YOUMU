@@ -2,6 +2,7 @@
 #include "App/AssetPaths.h"
 #include "Catalog/SongLayout.h"
 #include "Presentation/BackgroundLayout.h"
+#include "Presentation/UiKit.h"
 #include "Presentation/UiTheme.h"
 #include "Tabs/EditorAudioTab.h"
 #include "Tabs/EditorComposeTab.h"
@@ -20,7 +21,7 @@ namespace theme = ui_colors::theme;
 EditorView::EditorView(ScreenVisual2DManager &manager, EditorWorkspace &state, TextCatalog &texts,
                        const SkinSetSelection &skin, const UiTheme &theme)
     : visuals(manager), state_(state), texts_(texts), skin_(skin), theme_(theme),
-      menuBar_(theme.Fonts()), fields_(theme), textContents_(theme.Fonts())
+      shell_(theme), fields_(theme), textContents_(theme.Fonts())
 {
     tabs_[static_cast<std::size_t>(EditorTab::Compose)] = std::make_unique<EditorComposeTab>(*this, state, texts);
     tabs_[static_cast<std::size_t>(EditorTab::Audio)] = std::make_unique<EditorAudioTab>(*this, state, texts, manager);
@@ -46,22 +47,30 @@ void EditorView::Initialize(const EngineServices &services)
     auto &surface = node->CreateChild("Editor.Surface");
     surface.SetZIndex(1);
     stage_.Attach(surface.AddComponent<EditorVisual>());
-    VisualStyle sliderStyle{};
-    sliderStyle.normal.alpha = 0;
-    sliderStyle.hovered.alpha = 0;
-    sliderStyle.pressed.alpha = 0;
-    sliderStyle.disabled.alpha = 0;
-    // The sliders own dragging; the editor draws their tracks itself.
-    divisionSliderNode_ = &CreateSlider(*node, {}, (state_.Score().division - 1) / 15.0F, "Beat division");
-    divisionSliderNode_->GetComponent<SpriteVisualComponent>()->SetStyle(sliderStyle);
-    timelineSliderNode_ = &CreateSlider(*node, {}, 0, "Editor timeline");
-    timelineSliderNode_->GetComponent<SpriteVisualComponent>()->SetStyle(sliderStyle);
+    // While Curves or Find is open the scrim stands above the shell and the tabs' controls and takes every press
+    // under it; the dialog draws on its own surface above the scrim and its fields stand above that.
+    dialogScrim_ = &CreatePanel(*node, {}, "Editor.DialogScrim");
+    dialogScrim_->AddComponent<RectangleCollider2DComponent>();
+    dialogScrim_->AddComponent<PointerReceiverComponent>();
+    dialogScrim_->SetZIndex(DialogScrimZ);
+    dialogScrim_->SetVisible(false);
+    auto &dialogSurface = node->CreateChild("Editor.DialogSurface");
+    dialogSurface.SetZIndex(DialogSurfaceZ);
+    dialogVisual_ = &dialogSurface.AddComponent<EditorVisual>();
+    // The beat division slider stands where the Compose tab's tool row places it, above the surface.
+    divisionSliderNode_ = &ui_kit::Slider(theme_.Editor().division, *node, {}, {1, MaximumSliderDivision, 1},
+                                          static_cast<float>(std::min(state_.Score().division, MaximumSliderDivision)),
+                                          0, "Beat division");
+    divisionSliderNode_->SetZIndex(DivisionSliderZ);
     for (auto &tab : tabs_)
         tab->Initialize(*node);
-    menuBar_.Initialize(*node, texts_);
+    std::array<std::string_view, EditorTabCount> tabKeys{};
+    for (std::size_t index = 0; index < tabs_.size(); ++index)
+        tabKeys[index] = tabs_[index]->CaptionKey();
+    shell_.Initialize(*canvas.Get(), *node, texts_, tabKeys, ShellCommands());
     alert_.emplace(*canvas.Get(), skin_, theme_, &visuals);
     fieldsNode_ = &node->CreateChild("Editor.Fields");
-    fieldsNode_->SetZIndex(2);
+    fieldsNode_->SetZIndex(FieldsZ);
     textInput_ = services.textInput;
     fields_.Initialize(*fieldsNode_, services.textInput);
     ReloadSize();
@@ -77,7 +86,7 @@ void EditorView::Shutdown() noexcept
         pointer_.Reset(*canvas.Get());
     }
     alert_.reset();
-    menuBar_.Shutdown();
+    shell_.Shutdown();
     fields_.Shutdown();
     fieldsNode_ = nullptr;
     textContents_.Clear();
@@ -87,7 +96,8 @@ void EditorView::Shutdown() noexcept
     canvas.Reset();
     node = nullptr;
     divisionSliderNode_ = nullptr;
-    timelineSliderNode_ = nullptr;
+    dialogScrim_ = nullptr;
+    dialogVisual_ = nullptr;
     divisionRect_.reset();
 }
 
@@ -127,7 +137,7 @@ void EditorView::ReloadSize()
 {
     frame_ = layout::CalculateFrame(canvas.Get()->LogicalSize().width);
     node->Transform().SetScale(frame_.scale, frame_.scale, 1);
-    menuBar_.Resize(frame_.width);
+    shell_.Resize(frame_.width, frame_.scale);
     for (auto &tab : tabs_)
         tab->Resize();
     pointer_.InvalidateHitTest();
@@ -152,7 +162,7 @@ void EditorView::DrawLetterbox()
 
 void EditorView::Box(Rect r, Color color, float radius)
 {
-    stage_.Visual().AddRectangle(ToNode(r), color, radius);
+    Surface().AddRectangle(ToNode(r), color, radius);
 }
 
 float EditorView::PixelScale() const noexcept
@@ -170,7 +180,7 @@ void EditorView::Image(Rect r, const std::filesystem::path &path, Color tint)
         throw std::runtime_error("Editor skin image could not be loaded.");
     packet.color = tint;
     packet.content = ImagePacket{image};
-    stage_.Visual().AddPacket(std::move(packet));
+    Surface().AddPacket(std::move(packet));
 }
 
 void EditorView::ContainedImage(Rect r, const std::filesystem::path &image, Color tint)
@@ -192,7 +202,7 @@ void EditorView::Text(Rect r, std::wstring text, float size, Color color)
     p.bounds = ToNode(r);
     p.color = color;
     p.content = TextPacket{textContents_.Get(text, {size, TextAlignment::Leading, 600, false})};
-    stage_.Visual().AddPacket(std::move(p));
+    Surface().AddPacket(std::move(p));
 }
 
 TextContentHandle EditorView::SharedText(std::wstring_view text, const EditorTextStyle &style)
@@ -208,20 +218,7 @@ void EditorView::Label(Rect r, std::wstring text, EditorTextStyle style)
     p.bounds = ToNode({r.x, r.y + (r.height - line) * .5F, r.width, line});
     p.color = style.color;
     p.content = TextPacket{SharedText(text, style)};
-    stage_.Visual().AddPacket(std::move(p));
-}
-
-void EditorView::Slanted(Rect r, float leftLean, float rightLean, Color color)
-{
-    // One-pixel rows draw the leaning edge; the batch keeps them a single packet.
-    const float step = 1.0F / std::max(1.0F, PixelScale());
-    for (float y = 0; y < r.height; y += step)
-    {
-        const float depth = (y + step * .5F) / r.height;
-        const float left = r.x + leftLean * (1 - depth);
-        const float right = r.x + r.width - rightLean * depth;
-        Box({left, r.y + y, std::max(0.0F, right - left), std::min(step, r.height - y) + .05F}, color);
-    }
+    Surface().AddPacket(std::move(p));
 }
 
 EditorTextSet EditorView::Texts() const noexcept
@@ -347,13 +344,29 @@ void EditorView::BeginBuild()
     fieldRects_.clear();
     fields_.Begin();
     stage_.Begin();
+    dialogVisual_->Clear();
 }
 
-void EditorView::DrawShell()
+EditorVisual &EditorView::Surface() noexcept
 {
-    DrawTabs();
-    SyncInputControls();
-    DrawFooter();
+    return drawingDialog_ ? *dialogVisual_ : stage_.Visual();
+}
+
+void EditorView::SyncDialogScrim()
+{
+    const bool open = DialogOpen();
+    dialogScrim_->GetComponent<SpriteVisualComponent>()->SetTint(theme_.Editor().cover);
+    if (dialogScrim_->IsVisible() != open)
+    {
+        dialogScrim_->SetVisible(open);
+        // The dialog's fields stand above the scrim while it is open, beside the surface otherwise.
+        fieldsNode_->SetZIndex(open ? DialogFieldsZ : FieldsZ);
+        pointer_.InvalidateHitTest();
+    }
+    // Over the whole Canvas, letterbox bands included (node units grow as the frame shrinks).
+    const auto size = canvas.Get()->LogicalSize();
+    const float halfWidth = size.width * .5F / frame_.scale, halfHeight = size.height * .5F / frame_.scale;
+    dialogScrim_->SetBounds({-halfWidth, -halfHeight, halfWidth * 2, halfHeight * 2});
 }
 
 void EditorView::EndBuild()
@@ -361,6 +374,7 @@ void EditorView::EndBuild()
     DrawLetterbox();
     fields_.End();
     stage_.Finish();
+    dialogVisual_->Finish();
     textContents_.EndBuild();
     textRevision_ = texts_.Revision();
     state_.FinishBuild();
@@ -389,10 +403,13 @@ void EditorView::BuildContent()
     CurrentTab().Build();
     // Before the footer, so a curve failure the tab just drew shows in this build's status line.
     state_.ReportAutomationError();
-    DrawShell();
+    SyncInputControls();
     fieldsCovered_ = alert_->IsOpen();
+    drawingDialog_ = true;
     DrawCurvesDialog();
     DrawFindDialog();
+    drawingDialog_ = false;
+    SyncDialogScrim();
     EndBuild();
 }
 
@@ -400,13 +417,6 @@ void EditorView::Build()
 {
     try
     {
-        const auto &request = state_.Request();
-        const auto header = state_.Document().Header();
-        std::wstring mode = Wide(header.Mode());
-        std::ranges::transform(mode, mode.begin(), [](wchar_t c) { return static_cast<wchar_t>(std::towupper(c)); });
-        menuBar_.SetDocument({request.songTitle.empty() ? state_.Document().SourcePath().stem().wstring() : request.songTitle,
-                              request.songArtist, Wide(header.Name()), std::move(mode), !state_.Creating()});
-        menuBar_.Refresh(state_.Document().Dirty());
         BuildContent();
         buildFailed_ = false;
     }
@@ -425,7 +435,9 @@ void EditorView::Build()
         Box({0, 0, frame_.width, layout::Height}, ui_colors::theme::Surface);
         Label({24, layout::BodyTop + 16, frame_.width - 48, 24}, Wide(state_.Status()),
               {14, ui_colors::theme::Danger, TextAlignment::Leading, 700});
-        DrawShell();
+        SyncInputControls();
         EndBuild();
     }
+    // The shell shows what this build's state changed (its parts compare their own numbers).
+    shell_.Refresh(state_);
 }

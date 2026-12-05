@@ -67,6 +67,34 @@ class UiTheme final
     [[nodiscard]] const PhantomCore::PopupMenuStyle &ContextMenu() const noexcept { return contextMenu_; }
     // Every dialog and alert: a navy scrim; a panel scales down only where it does not fit the screen.
     [[nodiscard]] const PhantomCore::ModalStyle &Dialog() const noexcept { return dialog_; }
+    // The chart editor's shell: the menu bar's File and Edit and their light menus (the key at each item's right end),
+    // the tab bar, Back and Save (the skin's Buttons.SlantRight / SlantLeft shapes tinted, boxes without them), the
+    // transport's play and pause (the skin's icons), the playback rate's steps and value (cobalt over a gold line once
+    // it is not 1.00x), the footer timeline (the skin's Editor Timeline pictures; the thumb by default) and the beat
+    // division slider (the skin's Editor Division pictures, colours by default).
+    struct EditorLooks
+    {
+        PhantomCore::ButtonStyle menuButton;
+        PhantomCore::PopupMenuStyle menu;
+        PhantomCore::TabStyle tabs;
+        PhantomCore::ButtonStyle back, save, play, pause, rateStep, rate, changedRate;
+        PhantomCore::SliderStyle timeline, division;
+        // The bars: the navy menu bar, the tab bar's and the footer's light fills, their rules, and the cover that
+        // dims them under a dialog drawn on the editor's surface.
+        PhantomCore::Color menuBar, tabBar, footer, rule, cover;
+        // The menu bar's names: title, · artist, [difficulty], the mode badge and the New badge with their fills, and
+        // the unsaved dot.
+        PhantomCore::ControlTextStyle title, artist, pattern, mode, newLabel;
+        PhantomCore::Color modeBadge, newBadge, unsaved;
+        // The status line (a saved path in the caption colour, an error in red) and the length after the timeline.
+        PhantomCore::ControlTextStyle status, length;
+        PhantomCore::Color statusError;
+        // An inline field's white box and its underline, and the box of a field that takes no typing.
+        PhantomCore::Color fieldFill, fieldUnderline, fieldDisabled;
+        // A mode's form label when it names no look of its own.
+        PhantomCore::ControlTextStyle formLabel;
+    };
+    [[nodiscard]] const EditorLooks &Editor() const noexcept { return editor_; }
     // An alert's plain button (the secondary one over an underline that turns cobalt while pointed) and its
     // irreversible action (Discard: the same in red).
     [[nodiscard]] const PhantomCore::ButtonStyle &AlertButton() const noexcept { return alertButton_; }
@@ -103,5 +131,7 @@ class UiTheme final
     const PhantomCore::ModalStyle dialog_;
     const PhantomCore::ButtonStyle alertButton_;
     const PhantomCore::ButtonStyle dangerButton_;
+    // Filled again from the skin by Refresh.
+    EditorLooks editor_;
     std::uint64_t revision_{};
 };
