@@ -1,6 +1,8 @@
 #pragma once
 #include "Editing/IEditorDocument.h"
+#include <algorithm>
 #include <array>
+#include <iterator>
 #include <optional>
 #include <set>
 #include <span>
@@ -26,6 +28,18 @@ struct EditorScoreState
     static constexpr double MaximumRealtimeZoom = 4;
     static constexpr std::array<double, 9> SpacingLevels{.25, .35, .5, .7, 1, 1.4, 2, 2.8, 4};
     double realtimeZoom{.5};
+    // The listed spacing one step past current in direction (+1 wider, −1 narrower); none past either end.
+    [[nodiscard]] static std::optional<double> NextSpacing(const double current, const int direction) noexcept
+    {
+        constexpr double Tolerance = 1e-9;
+        if (direction > 0)
+        {
+            const auto next = std::ranges::upper_bound(SpacingLevels, current + Tolerance);
+            return next == SpacingLevels.end() ? std::nullopt : std::optional<double>{*next};
+        }
+        const auto next = std::ranges::lower_bound(SpacingLevels, current - Tolerance);
+        return next == SpacingLevels.begin() ? std::nullopt : std::optional<double>{*std::prev(next)};
+    }
     // Why a typed beat division cannot be used, or nothing when the score can show it.
     [[nodiscard]] static std::optional<std::string> CheckDivision(std::int64_t value)
     {

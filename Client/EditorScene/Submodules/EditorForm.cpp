@@ -132,6 +132,29 @@ EditorForm::Id EditorForm::Choice(const Rect row, std::vector<std::wstring> opti
     return Add(node, std::move(choose));
 }
 
+EditorForm::Id EditorForm::Tabs(const Rect row, std::vector<Tab> tabs, const TabStyle &look, const float gap,
+                                Choose choose)
+{
+    auto &node = ui_kit::Tabs(look, parent_, gap, "Tabs");
+    node.SetBounds(Local(row));
+    ui_kit::TabsOf(node).SetTabs(std::move(tabs));
+    return Add(node, std::move(choose));
+}
+
+EditorForm::Id EditorForm::Box(const Rect rect, const Color color)
+{
+    auto &node = CreatePanel(parent_, Local(rect), "Box");
+    node.GetComponent<SpriteVisualComponent>()->SetTint(color);
+    return Add(node, std::monostate{});
+}
+
+void EditorForm::SetTabs(const Id id, std::vector<Tab> tabs)
+{
+    const Item *item = Find(id);
+    if (item != nullptr && std::holds_alternative<Choose>(item->command))
+        ui_kit::TabsOf(*item->node).SetTabs(std::move(tabs));
+}
+
 void EditorForm::SetText(const Id id, const std::wstring &text)
 {
     Item *item = Find(id);

@@ -32,6 +32,8 @@ class EditorFormTab : public EditorTabBase
     // The form's node from its top-left in frame coordinates.
     void PlaceForm(PhantomCore::Rect rect);
     [[nodiscard]] EditorForm &FormOf() noexcept { return *form_; }
+    // The form's node (a tab hangs nodes of its own under it), between InitializeForm and Shutdown.
+    [[nodiscard]] PhantomCore::Visual2DNode &FormNode() noexcept { return *formNode_; }
     // True once after the theme's looks changed: the form is empty and the tab declares it again.
     [[nodiscard]] bool Restyled();
 

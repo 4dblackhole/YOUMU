@@ -13,7 +13,6 @@ EditorTextSet Editor(const TextCatalog &texts)
             texts.Get("Editor.realtimeZoom"),
             texts.Get("Editor.beatDivider"),
             texts.Get("Editor.directInput"),
-            texts.Get("Editor.beatDivisionDialog"),
             texts.Get("Editor.tools"),
             texts.Get("Editor.timingTitle"),
             texts.Get("Editor.timingColumns"),

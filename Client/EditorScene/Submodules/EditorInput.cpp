@@ -89,8 +89,9 @@ void EditorView::UpdateMenuKeys(const InputState &input, const bool typing)
     const auto shortcut = EditorShortcut(input, typing);
     if (!shortcut)
         return;
-    // A shortcut closes an open menu and runs its own action; Save first commits what is being typed.
-    shell_.Menus().Close();
+    // A shortcut closes every open menu (the menu bar's and a tab's) and runs its own action; Save first commits what
+    // is being typed.
+    ClosePopups();
     if (typing)
         EndEditing();
     ExecuteMenuAction(*shortcut);
@@ -127,6 +128,17 @@ bool EditorView::Typing() const
     return fields_.Editing() || shell_.Editing() || tabs;
 }
 
+bool EditorView::PopupOpen() const
+{
+    return canvas.Get()->Overlays().KeyboardHeldBy(OverlayTier::Popup);
+}
+
+void EditorView::ClosePopups()
+{
+    shell_.Menus().Close();
+    canvas.Get()->Overlays().CloseTier(OverlayTier::Popup);
+}
+
 bool EditorView::PointerOnShell() const
 {
     const auto hovered = pointer_.HoveredNode();
@@ -154,8 +166,9 @@ bool EditorView::Update(const UpdateContext &context)
                 Build();
             return leave;
         }
-        // What a menu open at the start of this Update saw is its own: the editor below takes no key or press.
-        const bool menuWasOpen = shell_.Menus().IsOpen();
+        // What a menu (the menu bar's or a tab's) open at the start of this Update saw is its own: the editor below takes
+        // no key or press.
+        const bool menuWasOpen = PopupOpen();
         // A field typed in at the start of this Update keeps its keys (its Escape that ends the typing included).
         const bool typedIn = Typing();
         shiftDown_ = input.IsKeyDown(VK_LSHIFT) || input.IsKeyDown(VK_RSHIFT);
@@ -167,13 +180,13 @@ bool EditorView::Update(const UpdateContext &context)
         // While a field has focus its keys type text; editor shortcuts wait (Save commits the field first).
         const bool typing = typedIn || Typing();
         UpdateMenuKeys(input, typing);
-        const bool menuOpen = menuWasOpen || shell_.Menus().IsOpen();
+        const bool menuOpen = menuWasOpen || PopupOpen();
         if (!menuOpen && !typing)
             leave = UpdateKeyboard(input);
         UpdateTimelineNavigation(input, !menuOpen && !typing, !menuOpen);
         // A right press closes a menu too and erases nothing below it.
         if (menuOpen && input.WasMouseButtonPressed(MouseButton::Right))
-            shell_.Menus().Close();
+            ClosePopups();
         if (!menuOpen)
             UpdatePointer(context);
     }

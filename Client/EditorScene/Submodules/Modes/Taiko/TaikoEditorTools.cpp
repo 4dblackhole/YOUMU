@@ -66,7 +66,7 @@ namespace
     }
 } // namespace
 
-void TaikoEditorMode::DrawTools(IEditorModeCanvas &canvas, IEditorContext &state,
+void TaikoEditorMode::DrawTools(IEditorModeDrawing &canvas, IEditorContext &state,
                                 const TextCatalog &)
 {
     areas_ = canvas.Areas();
@@ -116,37 +116,44 @@ void TaikoEditorMode::DrawTools(IEditorModeCanvas &canvas, IEditorContext &state
     }
 }
 
-bool TaikoEditorMode::OpenToolMenu(Point point)
+std::optional<EditorToolMenu> TaikoEditorMode::ToolMenuAt(const Point point, const TextCatalog &catalog) const
 {
     const auto strip = areas_.tools;
     if (!strip.Contains(point))
-        return false;
+        return std::nullopt;
     const auto index = static_cast<std::size_t>((point.x - strip.x - editor_layout::ToolStripPadding) / ButtonWidth);
     if (index < 1 || index > groupTools_.size())
-        return false;
-    const auto *tool = Find(groupTools_[index - 1]);
+        return std::nullopt;
+    const std::size_t group = index - 1;
+    const auto *tool = Find(groupTools_[group]);
     if (!tool || VariantCount(tool->group) < 2)
-        return false;
-    popup_ = index - 1;
-    pending_.reset();
-    return true;
+        return std::nullopt;
+    EditorToolMenu menu{group, ToolButton(strip, index), {}, std::nullopt};
+    for (const auto &variant : Tools)
+    {
+        if (static_cast<std::size_t>(variant.group) != group)
+            continue;
+        // The current tool is checked; a group that is not the current tool's has none.
+        if (tool_ == variant.id)
+            menu.checked = menu.items.size();
+        menu.items.emplace_back(Name(variant.id, TaikoEditor(catalog).toolVariants));
+    }
+    return menu;
 }
 
-void TaikoEditorMode::DrawToolMenu(IEditorModeCanvas &canvas, IEditorContext &state,
-                                   const TextCatalog &catalog)
+void TaikoEditorMode::ChooseToolVariant(IEditorContext &state, const std::size_t group, const std::size_t index)
 {
-    if (!popup_)
-        return;
-    const auto anchor = ToolButton(areas_.tools, *popup_ + 1);
-    const int current = groupTools_.at(*popup_);
-    std::size_t row = 0;
-    for (const auto &tool : Tools)
-        if (static_cast<std::size_t>(tool.group) == *popup_)
+    std::size_t at = 0;
+    for (const auto &variant : Tools)
+    {
+        if (static_cast<std::size_t>(variant.group) != group)
+            continue;
+        if (at++ == index)
         {
-            const PhantomCore::Rect r{anchor.x, anchor.y + anchor.height + 34 * static_cast<float>(row++), 208, 34};
-            canvas.Button(r, std::wstring(Name(tool.id, TaikoEditor(catalog).toolVariants)),
-                          [&state, id = tool.id] { state.SelectTool(id); }, tool_ == tool.id && current == tool.id);
+            state.SelectTool(variant.id);
+            return;
         }
+    }
 }
 
 std::optional<int> TaikoEditorMode::PatternKey() const noexcept

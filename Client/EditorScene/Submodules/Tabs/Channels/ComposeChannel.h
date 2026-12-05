@@ -3,6 +3,7 @@
 #include "ComposeAutomationTrack.h"
 #include "IComposeChannel.h"
 #include <functional>
+#include <optional>
 #include <span>
 #include <utility>
 
@@ -16,8 +17,10 @@ class ComposeChannel : public IComposeChannel, protected EditorTabDrawing
 {
   public:
     [[nodiscard]] std::string_view CaptionKey() const noexcept final { return captionKey_; }
-    // Icon, caption and head value; the whole row opens or closes the channel's panel.
-    void DrawHead(MusicalPosition cursor) override;
+    // The icon column, the open mark, the caption over the rest of the row, the value at its right end and the rule
+    // under it; the column and the caption open or close the channel's panel.
+    void DeclareHead(EditorForm &heads) override;
+    void ShowHead(EditorForm &heads, MusicalPosition cursor) override;
 
   protected:
     ComposeChannel(EditorView &view, EditorWorkspace &state, TextCatalog &texts, editor_layout::Channel channel,
@@ -67,6 +70,20 @@ class ComposeChannel : public IComposeChannel, protected EditorTabDrawing
 
     static constexpr float RowHeight = 34, ActionHeight = 32, PositionButtonWidth = 32;
     const editor_layout::Channel channel_;
+    // Opens the channel's panel, or closes it when it is the open one.
+    [[nodiscard]] static EditorAction PanelToggle(editor_layout::Channel channel);
+    // The icon column's looks, closed and open, with the channel's icon (DeclareHead).
+    [[nodiscard]] std::pair<PhantomCore::ButtonStyle, PhantomCore::ButtonStyle> ColumnLooks(
+        const PhantomCore::ButtonStyle &closed, const PhantomCore::ButtonStyle &open);
+    // Shows the column, the mark and the caption for whether the panel is open (only when it changed).
+    void ShowOpen(EditorForm &heads, EditorForm::Id column, EditorForm::Id mark);
+    struct Head
+    {
+        EditorForm::Id column, mark, caption, value, rule;
+    };
+    Head head_{};
+    PhantomCore::ButtonStyle columnLook_, columnOpenLook_;
+    std::optional<bool> shownOpen_;
 
   private:
     // Views of the string literals each channel passes.
