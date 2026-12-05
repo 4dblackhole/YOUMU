@@ -33,16 +33,16 @@
 class MusicSelectView final
 {
   public:
-    // skin, fonts: the game client's, which outlive every Scene; the options panel changes the skin.
+    // skin, theme: the game client's, which outlive every Scene; the options panel changes the skin.
     // features: the parts of this song select (ISongSelectRole). recordDatabase: the play record file the record list reads (GameDataPaths.h in the game).
     MusicSelectView(PhantomCore::ScreenVisual2DManager &visuals, SongSelectionState &state,
                     const SongSelectFeatures &features, TextCatalog &texts,
-                    OptionSettings &options, SkinSetSelection &skin, const UiFonts &fonts,
+                    OptionSettings &options, SkinSetSelection &skin, const UiTheme &theme,
                     std::filesystem::path recordDatabase)
         : selection_(state), features_(features), screenVisuals_(visuals), texts_(texts),
-          settings_(options), skin_(skin), fonts_(fonts), filterPanel_(fonts), records_(texts, visuals, skin, fonts, std::move(recordDatabase)),
-          favoriteTabs_(skin, fonts), osuImportPanel_(fonts), deletionPrompt_(texts),
-          artwork_(visuals, skin), songList_(visuals, skin, fonts, state, texts, features.chartAdding)
+          settings_(options), skin_(skin), theme_(theme), filterPanel_(theme), records_(texts, visuals, skin, theme, std::move(recordDatabase)),
+          favoriteTabs_(skin, theme), osuImportPanel_(theme.Fonts()), deletionPrompt_(texts),
+          artwork_(visuals, skin), songList_(visuals, skin, theme, state, texts, features.chartAdding)
     {
     }
     // A view whose Initialize failed has no Shutdown call: its panels still go before the Canvas.
@@ -165,7 +165,7 @@ class MusicSelectView final
     TextCatalog &texts_;
     OptionSettings &settings_;
     SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor). Options changes it.
-    const UiFonts &fonts_;         // The same.
+    const UiTheme &theme_;         // The same.
     SongFilterPanel filterPanel_;
     // Borrows tooltip_ (SetTooltip) while the screen is initialized; it has no destructor that uses it.
     SongRecordView records_;

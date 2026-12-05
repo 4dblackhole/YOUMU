@@ -166,8 +166,9 @@ UiAlert::UiAlert(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiF
     detailView_ = &CreatePanel(*detailBox_, {}, "View");
     Paint(*detailView_, Transparent);
     detailView_->AddComponent<RectangleCollider2DComponent>();
+    // The detail scrolls by the wheel and keeps the turn (a wheel handler uses it).
     detailView_->AddComponent<PointerReceiverComponent>(
-        [this](Visual2DNode &, const PointerEvent &event, std::vector<Action> &) {
+        PointerHandler{}, [this](Visual2DNode &, const PointerEvent &event, std::vector<Action> &) {
             if (const auto delta = event.WheelDelta())
                 ScrollDetail(*delta);
         });

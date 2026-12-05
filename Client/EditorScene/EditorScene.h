@@ -1,7 +1,7 @@
 #pragma once
 #include "App/OptionSettings.h"
 #include "App/SkinSetSelection.h"
-#include "Presentation/UiFonts.h"
+#include "Presentation/UiTheme.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "PhantomCore.h"
 #include "Submodules/EditorView.h"
@@ -14,11 +14,11 @@ class EditorScene final : public PhantomCore::GameScene
 {
   public:
     // request is read only here: the launch and its validated document are taken on construction.
-    // analysis: the game client's audio analysis worker, skin and fonts its skin selection and fonts, options its
+    // analysis: the game client's audio analysis worker, skin and theme its skin selection and UI theme, options its
     // settings (all outlive every Scene).
     EditorScene(PhantomCore::ScreenVisual2DManager &visuals,
                 GameplayLaunchStore &request, AudioAnalysisWorker &analysis,
-                TextCatalog &texts, const SkinSetSelection &skin, const UiFonts &fonts,
+                TextCatalog &texts, const SkinSetSelection &skin, const UiTheme &theme,
                 const OptionSettings &options);
     ~EditorScene() override;
     void Initialize(const PhantomCore::EngineServices &services) override;

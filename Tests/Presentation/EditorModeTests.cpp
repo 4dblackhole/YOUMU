@@ -60,10 +60,11 @@ void TestEditorTextFieldFonts()
 {
     const BuiltInAssets assets = InstallTestAssets();
     const UiFonts fonts{assets};
+    const UiTheme theme{fonts};
     QuietHost host;
     Visual2DCanvas canvas;
     auto &parent = canvas.Root().CreateChild("Editor.Fields");
-    EditorTextFields fields{fonts};
+    EditorTextFields fields{theme};
     fields.Initialize(parent, &host);
     const auto accept = [](const EditorActionContext &, const std::string &) -> std::optional<std::string> { return std::nullopt; };
     const auto declare = [&] {
@@ -81,11 +82,10 @@ void TestEditorTextFieldFonts()
         throw std::runtime_error("Each field node has a text field.");
     if (number->Text() != L"120" || title->Text() != L"Song")
         throw std::runtime_error("A declared field shows the document's value.");
-    if (number->Style().font != fonts.NumberMedium() || number->Style().fontSize != 15)
+    if (number->Style().text.fonts.base != fonts.NumberMedium() || number->Style().text.size != 15)
         throw std::runtime_error("An editor number field uses the Barlow number face at 15.");
-    const auto &choose = title->Style().fontChoice;
-    const bool picksByText = choose && choose(L"Song") == fonts.Latin();
-    if (!picksByText || choose(L"노래") != fonts.Cjk())
+    const auto &choose = title->Style().text.fonts;
+    if (choose.For(L"Song") != fonts.Latin() || choose.For(L"노래") != fonts.Cjk())
         throw std::runtime_error("An editor text field picks Nunito or Noto Sans KR by its text.");
     if (!number->Rules().allowedCharacters || number->Rules().allowedCharacters->find(U'a') != std::u32string::npos)
         throw std::runtime_error("An editor number field takes no letters.");
@@ -402,6 +402,7 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
+        const UiTheme theme{fonts};
         EditorWorkspace state(skin, std::move(mode), std::make_unique<ProbeDocument>());
         state.InitializeAnalysis(analysisWorker);
         state.UpdateAnalysis();
@@ -419,7 +420,7 @@ namespace
         state.ZoomAudioIn();
         Accept(state.Seek(0));
         state.SelectTab(EditorTab::Audio);
-        EditorView view(visuals, state, texts, skin, fonts);
+        EditorView view(visuals, state, texts, skin, theme);
         view.Initialize(services);
         visuals.Render({});
 
@@ -1335,11 +1336,12 @@ Singular: 1/(u-0.1)^2
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
+        const UiTheme theme{fonts};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern, effects));
         state.Initialize();
         // The Volume head shows the value at the cursor, which sits on the failing point.
         Accept(state.Seek(200));
-        EditorView view(visuals, state, texts, skin, fonts);
+        EditorView view(visuals, state, texts, skin, theme);
         view.Initialize(services);
         Check(state.Status() == "curve-failure.yme:4 [HitSound] Interpolation result must be finite.",
               "A curve failure must reach the status line with its YME line instead of failing the build.");
@@ -2073,15 +2075,16 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
+        const UiTheme theme{fonts};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern, EffectDocument{}));
         state.Initialize();
-        EditorView view(visuals, state, texts, skin, fonts);
+        EditorView view(visuals, state, texts, skin, theme);
         view.Initialize(services);
         const EditorActionContext context{view, state, texts};
         QuietHost host;
         Visual2DCanvas canvas;
         auto &parent = canvas.Root().CreateChild("Fields");
-        EditorTextFields fields{fonts};
+        EditorTextFields fields{theme};
         fields.Initialize(parent, &host);
         std::string committed;
         fields.Begin();
@@ -2140,6 +2143,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     auto *probe = mode.get();
     SkinSetSelection skin{assets};
     const UiFonts fonts{assets};
+    const UiTheme theme{fonts};
     EditorWorkspace state(skin, GameplayLaunchRequest{}, std::move(mode));
     state.Initialize();
     state.UpdateAnalysis();
@@ -2160,7 +2164,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     Accept(state.PlaceNote({3, {}}));
     static_cast<void>(state.Analysis().CacheAudioMarkers(state.Document(), state.DocumentKey(), state.Mode()));
     Check(probe->markerCalls == 2, "An edit must invalidate the mode marker cache.");
-    EditorView view(visuals, state, texts, skin, fonts);
+    EditorView view(visuals, state, texts, skin, theme);
     view.Initialize(services);
     const auto hasText = [&](std::wstring_view text)
     { return std::ranges::any_of(packets(), [text](const auto &p) { return PacketText(p) && PacketText(p)->value == text; }); };

@@ -1,5 +1,6 @@
 #include "SongBrowserPanel.h"
 #include "Presentation/UiDropdown.h"
+#include "Presentation/UiKit.h"
 #include "SongSelectLayout.h"
 #include "Texts/GameScene/MusicSelectScene/MusicSelectTexts.h"
 #include <algorithm>
@@ -34,7 +35,7 @@ namespace
 
     Visual2DNode &CreateSortSelector(Visual2DNode &panel, const SongSelectUi &ui, const SortMode sort)
     {
-        auto &selector = CreateDropdown(ui.fonts, panel, TopLeft(layout::SortSelector, panel.NodeSize().height),
+        auto &selector = CreateDropdown(ui.theme.Fonts(), panel, TopLeft(layout::SortSelector, panel.NodeSize().height),
                                         SortNames(ui.texts), "SortSelector");
         selector.SetZIndex(10);
         ApplySkinPart(selector, ui.visuals, ui.skin, "SortSelector", {1.0F, 1.0F, 1.0F, 0.74F});
@@ -48,16 +49,16 @@ namespace
     {
         auto &button = CreateButton(panel, TopLeft(layout::FilterButton, panel.NodeSize().height), L"", "FilterButton");
         SetCornerRadius(button, 2.0F);
-        StyleText(ui.fonts, RequireComponent<TextVisualComponent>(button), 13.0F, 800, theme::BrandText,
+        StyleText(ui.theme.Fonts(), RequireComponent<TextVisualComponent>(button), 13.0F, 800, theme::BrandText,
                   TextAlignment::Center);
         return button;
     }
 
+    // The song list's scroll view; a wheel unit moves one song.
     Visual2DNode &CreateViewport(Visual2DNode &panel)
     {
-        auto &viewport = panel.CreateChild("SongViewport");
-        viewport.SetBounds(TopLeft(ViewportArea, panel.NodeSize().height));
-        return viewport;
+        return ui_kit::ScrollView(panel, TopLeft(ViewportArea, panel.NodeSize().height), ScrollAxis::Vertical,
+                                  layout::ScrollStep, "SongViewport");
     }
 } // namespace
 
@@ -77,7 +78,7 @@ void SongBrowserPanel::SetBounds(const Rect bounds)
 
 void SongBrowserPanel::RefreshTexts()
 {
-    SetCaption(ui_.fonts, filterButton_, std::wstring(ui_.texts.Get("SongFilter.button")));
+    SetCaption(ui_.theme.Fonts(), filterButton_, std::wstring(ui_.texts.Get("SongFilter.button")));
     auto &sort = RequireDropdown(sortSelector_);
     const std::size_t selected = sort.SelectedIndex();
     sort.SetItems(SortNames(ui_.texts));

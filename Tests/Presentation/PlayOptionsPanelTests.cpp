@@ -3,7 +3,7 @@
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
 #include "Presentation/UiDropdown.h"
 #include "Presentation/UiModal.h"
-#include "Presentation/UiFonts.h"
+#include "Presentation/UiTheme.h"
 #include "TestAssets.h"
 #include "Taiko/TaikoModeOptions.h"
 #include "../SongSelectionEdits.h"
@@ -61,8 +61,9 @@ namespace
         TextCatalog texts("Client/Texts/Languages");
         const BuiltInAssets assets = InstallTestAssets();
         const UiFonts fonts{assets};
+        const UiTheme theme{fonts};
         SkinSetSelection skin{assets};
-        PlayOptionsPanel panel(canvas, texts, skin, fonts);
+        PlayOptionsPanel panel(canvas, texts, skin, theme);
         panel.SetViewport(720);
         PlayOptions options;
         options.scrollSpeed = 2;
@@ -92,8 +93,9 @@ namespace
         TextCatalog texts("Client/Texts/Languages"); texts.SetLanguage(Language::Japanese);
         const BuiltInAssets assets = InstallTestAssets();
         const UiFonts fonts{assets};
+        const UiTheme theme{fonts};
         SkinSetSelection skin{assets};
-        std::optional<PlayOptionsPanel> panelOwner(std::in_place, canvas, texts, skin, fonts);
+        std::optional<PlayOptionsPanel> panelOwner(std::in_place, canvas, texts, skin, theme);
         auto &panel = *panelOwner; panel.SetViewport(720);
         panel.Open({}, TaikoOptionDefinitions());
         Check(FieldShown(canvas, 0) && FieldShown(canvas, 1), "Only active fields appear after opening.");
@@ -127,18 +129,18 @@ namespace
         // game's number face at the field's own size.
         for (std::size_t i = 0; i < 5; ++i)
         {
-            Check(Field(canvas, i).Style().font == fonts.NumberMedium(), "Play option fields use the Barlow number face.");
-            Check(Field(canvas, i).Style().fontSize == 15.0F, "A play option field uses the number size (15).");
+            Check(Field(canvas, i).Style().text.fonts.base == fonts.NumberMedium(), "Play option fields use the Barlow number face.");
+            Check(Field(canvas, i).Style().text.size == 15.0F, "A play option field uses the number size (15).");
         }
         {
             auto bareOwner = std::make_unique<Visual2DCanvas>(Size{1280, 720}, CanvasScaleMode::Fixed);
-            PlayOptionsPanel bare{*bareOwner, texts, skin, fonts}; bare.SetViewport(720);
+            PlayOptionsPanel bare{*bareOwner, texts, skin, theme}; bare.SetViewport(720);
             PlayOptions shown;
             shown.random.enabled = true;
             shown.judgeLevel = JudgeLevel(75);
             bare.Open(shown, TaikoOptionDefinitions());
             const auto font = [&](std::string_view field) {
-                return ui_modal::FieldInput(Find(bareOwner->Root(), field)).Style().font;
+                return ui_modal::FieldInput(Find(bareOwner->Root(), field)).Style().text.fonts.base;
             };
             for (const auto *field : {"PlayOptions.scrollSpeed.Field", "PlayOptions.accelerate.Field",
                                       "PlayOptions.judgeLevel.Field", "PlayOptions.seed.Field", "PlayOptions.probability.Field"})
@@ -236,7 +238,7 @@ namespace
             song.patterns[0].noteCount = 10; song.patterns[0].pattern.mode = "Taiko";
             EditCatalog(selection_, [&](auto &catalog) { catalog.songs.push_back(song); }); selection_.SetSearchText(L"Alpha");
             view_ = std::make_unique<MusicSelectView>(visuals_, selection_, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts_, options_, skin_,
-                fonts_, "build/play-options-panel-20261105/native-records.sqlite3");
+                theme_, "build/play-options-panel-20261105/native-records.sqlite3");
             view_->Initialize(services); canvas_ = visuals_.FindCanvas(1);
             Check(canvas_ != nullptr, "Native play options share the song selection Canvas.");
             parent_ = FindWindowW(nullptr, L"YOUMU.PlayOptions.Test");
@@ -330,6 +332,7 @@ namespace
         // The fixture's own assets, fonts and skin selection, lent to the options and the view; declared before them.
         const BuiltInAssets assets_ = InstallTestAssets();
         const UiFonts fonts_{assets_};
+        const UiTheme theme_{fonts_};
         OptionSettings options_{"build/play-options-panel-20261105/unused-options.ini", assets_};
         SkinSetSelection skin_{assets_};
         std::unique_ptr<MusicSelectView> view_;

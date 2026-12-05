@@ -1,4 +1,5 @@
 #pragma once
+// Only UiDropdown uses this until Y4 removes both; new code uses the engine ScrollView and Scrollbar (ui_kit).
 
 #include "PhantomCore.h"
 
@@ -7,7 +8,7 @@
 #include <optional>
 #include <string>
 
-// The scrollbar of every scrolling list (UI-02 common part): a 12px grab strip holding a flat
+// The drop-down list's scrollbar (UI-02 common part): a 12px grab strip holding a flat
 // 6px cobalt bar over a faint rail, with no arrows and no rounded ends. The bar darkens while the
 // pointer rests on it and turns solid cobalt while held. A horizontal scrollbar is 8px with a
 // 4px bar. Pressing the bar keeps the grab point; pressing the rail brings the bar's centre under

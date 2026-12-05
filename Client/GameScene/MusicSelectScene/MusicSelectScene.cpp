@@ -22,11 +22,11 @@ MusicSelectScene::MusicSelectScene(ScreenVisual2DManager &visuals,
                                    SongLibrary &library, GameplayLaunchStore &request, ChartLoadWorkers &workers,
                                    SongSelectPurpose purpose,
                                    TextCatalog &texts, OptionSettings &options, SkinSetSelection &skin,
-                                   const UiFonts &fonts, const BuiltInAssets &assets,
+                                   const UiTheme &theme, const BuiltInAssets &assets,
                                    PlayResultSlot *recordedResults)
     : launchRequest_(request), role_(CreateSongSelectRole(purpose)), options_(options), texts_(texts), assets_(assets), library_(library),
       selection_(library_.Selection()),
-      view_(visuals, selection_, role_->Features(), texts, options, skin, fonts,
+      view_(visuals, selection_, role_->Features(), texts, options, skin, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory())),
       osuImport_(assets), play_(workers), editor_(workers),
       recordedResults_(recordedResults)

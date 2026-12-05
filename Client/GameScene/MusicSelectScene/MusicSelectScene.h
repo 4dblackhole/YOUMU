@@ -6,7 +6,7 @@
 #include "Texts/TextCatalog.h"
 #include "App/OptionSettings.h"
 #include "App/SkinSetSelection.h"
-#include "Presentation/UiFonts.h"
+#include "Presentation/UiTheme.h"
 #include "YOUMUAssets.h"
 #include "Submodules/EditorDocumentLoader.h"
 #include "Submodules/EditorOsuImport.h"
@@ -37,9 +37,9 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
                               SongSelectPurpose purpose,
                               TextCatalog &texts,
                               OptionSettings &options,
-                              // The game client's skin selection and fonts; they outlive every Scene.
+                              // The game client's skin selection and UI theme; they outlive every Scene.
                               SkinSetSelection &skin,
-                              const UiFonts &fonts,
+                              const UiTheme &theme,
                               // wWinMain's built-in assets (data files, the osu! converter); they outlive the game
                               // client and so every Scene.
                               const BuiltInAssets &assets,

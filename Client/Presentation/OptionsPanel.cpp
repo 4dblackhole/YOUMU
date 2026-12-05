@@ -5,6 +5,7 @@
 #include "OptionsPanel/Submodules/OptionsInput.h"
 #include "OptionsPanel/Submodules/OptionsPanelStyle.h"
 #include "Presentation/SceneWheel.h"
+#include "Presentation/UiKit.h"
 #include "Presentation/SkinVisualComponent.h"
 
 #include "Texts/Options/OptionTexts.h"
@@ -27,14 +28,14 @@ namespace
 } // namespace
 
 OptionsPanel::OptionsPanel(Visual2DCanvas &canvas, AudioSystem &audio, TextCatalog &texts, OptionSettings &options,
-                           SkinSetSelection &skin, const UiFonts &fonts, IWindowControl *window,
+                           SkinSetSelection &skin, const UiTheme &theme, IWindowControl *window,
                            ScreenVisual2DManager *visuals)
     // The categories see the panel only as OptionsContext, a private base converted here inside the class.
     : categories_{std::make_unique<OptionsGeneral>(static_cast<OptionsContext &>(*this)),
                   std::make_unique<OptionsDisplay>(static_cast<OptionsContext &>(*this)),
                   std::make_unique<OptionsAudio>(static_cast<OptionsContext &>(*this)),
                   std::make_unique<OptionsInput>(static_cast<OptionsContext &>(*this))},
-      tooltip_(canvas, fonts), texts_(texts), options_(options), skin_(skin), fonts_(fonts), visuals_(visuals),
+      tooltip_(canvas, theme.Fonts()), texts_(texts), options_(options), skin_(skin), theme_(theme), visuals_(visuals),
       audio_(audio), window_(window), canvas_(canvas)
 {
     for (const auto &category : categories_)
@@ -51,7 +52,6 @@ OptionsPanel::~OptionsPanel()
     // The Canvas goes after this panel; the categories drop what its nodes would call back.
     for (const auto &category : categories_)
         category->Shutdown();
-    scrollbar_.Detach();
 }
 
 void OptionsPanel::CreateFrame()
@@ -67,7 +67,7 @@ void OptionsPanel::CreateFrame()
     panelId_ = panel_->Id();
 
     // Header: title and close button above the scrolling body.
-    title_ = &CreateCaption(fonts_, *panel_, {BodyLeft + 24, 21, 240, 30}, 26, 900, HeadingColor, "Options.Title");
+    title_ = &CreateCaption(theme_.Fonts(), *panel_, {BodyLeft + 24, 21, 240, 30}, 26, 900, HeadingColor, "Options.Title");
     close_ = &CreateButton(*panel_, TopLeft({PanelWidth - 46, 18, 32, 32}, PanelHeight), L"", "Options.Close");
     SetColors(*close_, Transparent, ui_colors::Rgb(0x1F4C99, .08F), ui_colors::Rgb(0x1F4C99, .16F), Transparent);
     CreateIcon(*close_, {6, 6, 20, 20}, "Icons.x", ui_colors::theme::BrandText, "Icon");
@@ -75,11 +75,11 @@ void OptionsPanel::CreateFrame()
                                 "Options.HeaderRule");
     SetPanelColor(*headerRule_, ui_colors::theme::Rule);
 
-    viewport_ = &panel_->CreateChild("Options.Viewport");
-    content_ = &viewport_->CreateChild("Options.Content");
-
-    scrollbar_.Attach(*panel_, "Options.Scrollbar");
-    scrollbar_.SetZIndex(5);
+    viewport_ = &ui_kit::ScrollView(*panel_, {}, ScrollAxis::Vertical, BodyWheelStep, "Options.Viewport");
+    // A left drag on the body's blank area scrolls it (the engine view); the panel's own blank area does it below.
+    View().SetDragScrolls(true);
+    content_ = &View().Content().CreateChild("Options.Content");
+    scrollbar_ = &ui_kit::Scrollbar(theme_, *viewport_, {}, "Options.Scrollbar");
 
     // Footer: recovery and error notices stay outside the scrolling body.
     footer_ = &panel_->CreateChild("Options.Footer");
@@ -90,7 +90,7 @@ void OptionsPanel::CreateFrame()
     ApplyIcon(*statusIcon_, "Icons.alert");
     icons_.emplace_back(statusIcon_, "Icons.alert");
     statusLabel_ = &CreateLabel(*footer_, {}, L"", "Options.Status");
-    StyleCaption(fonts_, RequireComponent<TextVisualComponent>(*statusLabel_), 13, 400, ui_colors::theme::Danger);
+    StyleCaption(theme_.Fonts(), RequireComponent<TextVisualComponent>(*statusLabel_), 13, 400, ui_colors::theme::Danger);
     footer_->SetVisible(false);
 }
 
@@ -156,7 +156,6 @@ void OptionsPanel::Toggle()
         category->OnToggle();
     CancelKeyboardEdit();
     CollapseCombos();
-    scrollbar_.Release();
     railKeyboard_ = railPointerInside_ = false;
     railHoverSeconds_ = 0.0F;
     if (railExpanded_)
@@ -199,7 +198,6 @@ void OptionsPanel::Close(Visual2DInputRouter *inputRouter)
     targetOpen_ = false;
     dragging_ = false;
     previousDragPoint_.reset();
-    scrollbar_.Release();
     for (const auto &category : categories_)
         category->OnClosed();
     railKeyboard_ = railPointerInside_ = false;
@@ -324,15 +322,10 @@ bool OptionsPanel::ProcessPointer(const InputState &input, const std::optional<P
         if (pointer == OptionsPointer::Consumed)
             return true;
     }
-    // The shared scrollbar follows its drag even when the pointer leaves the panel.
-    if (const auto offset = scrollbar_.Track(canvasPointer, input.IsMouseButtonDown(MouseButton::Left)))
-    {
-        scrollOffset_ = *offset;
-        heldSection_.reset();
-        ApplyScrollOffset(inputRouter);
-    }
+    // The bar drags the view itself, also outside the panel.
+    FollowScroll(inputRouter);
     const bool insidePanel = canvasPointer.has_value() && panel_->BoundsInCanvas().Contains(*canvasPointer);
-    if (!insidePanel && !scrollbar_.IsDragging())
+    if (!insidePanel && !BarDragging())
     {
         dragging_ = false;
         previousDragPoint_.reset();
@@ -341,12 +334,9 @@ bool OptionsPanel::ProcessPointer(const InputState &input, const std::optional<P
     if (!insidePanel)
         return consumedKey;
 
+    // The wheel anywhere in the drawer scrolls the body; the Scene gives the router no wheel while it is shown.
     if (SceneWheelDelta(input) != 0.0F && !AnyComboExpanded())
-    {
-        scrollOffset_ -= SceneWheelDelta(input) * 36.0F;
-        heldSection_.reset();
-        ApplyScrollOffset(inputRouter);
-    }
+        ScrollBodyBy(-SceneWheelDelta(input) * View().WheelStep(), inputRouter);
 
     const bool middlePressed = input.WasMouseButtonPressed(MouseButton::Middle);
     const bool blankLeftPressed = hoveredNode == panelId_ && input.WasMouseButtonPressed(MouseButton::Left);
@@ -357,10 +347,9 @@ bool OptionsPanel::ProcessPointer(const InputState &input, const std::optional<P
     }
     if (dragging_ && previousDragPoint_.has_value())
     {
-        scrollOffset_ += canvasPointer->y - previousDragPoint_->y;
+        const float delta = canvasPointer->y - previousDragPoint_->y;
         previousDragPoint_ = canvasPointer;
-        heldSection_.reset();
-        ApplyScrollOffset(inputRouter);
+        ScrollBodyBy(delta, inputRouter);
     }
     if (input.WasMouseButtonReleased(MouseButton::Middle) || input.WasMouseButtonReleased(MouseButton::Left))
     {
@@ -396,14 +385,14 @@ bool OptionsPanel::ProcessAction(const Action &action)
 void OptionsPanel::RefreshTexts()
 {
     const OptionTextSet &text = Options(texts_);
-    SetCaption(fonts_, *title_, std::wstring(text.title));
+    SetCaption(theme_.Fonts(), *title_, std::wstring(text.title));
     constexpr std::array SectionTextKeys{"Options.sections.General", "Options.sections.Display",
                                          "Options.sections.Audio", "Options.sections.Input"};
     for (std::size_t i = 0; i < sections_.size(); ++i)
     {
         const std::wstring name(texts_.Get(SectionTextKeys[i]));
-        SetCaption(fonts_, *sections_[i].headerLabel, name);
-        SetCaption(fonts_, *sections_[i].railLabel, name);
+        SetCaption(theme_.Fonts(), *sections_[i].headerLabel, name);
+        SetCaption(theme_.Fonts(), *sections_[i].railLabel, name);
         tooltip_.Set(*sections_[i].railButton, {name});
     }
     tooltip_.Set(*close_, {L"", L"Esc"});
@@ -459,7 +448,7 @@ void OptionsPanel::RefreshStatus()
 {
     bool error = false;
     const auto value = WrapText(StatusText(error), 13, StatusTextWidth);
-    SetCaption(fonts_, *statusLabel_, value);
+    SetCaption(theme_.Fonts(), *statusLabel_, value);
     const auto colour = error ? ui_colors::theme::Danger : WarningColor;
     RequireComponent<TextVisualComponent>(*statusLabel_).SetTextColor(colour);
     SetPanelColor(*statusBar_, colour);
@@ -499,4 +488,19 @@ void OptionsPanel::ApplyScrollOffset(Visual2DInputRouter &inputRouter)
 {
     UpdateContentLayout();
     inputRouter.InvalidateHitTest();
+}
+
+void OptionsPanel::ScrollBodyBy(const float delta, Visual2DInputRouter &inputRouter)
+{
+    static_cast<void>(View().ScrollBy(delta));
+    heldSection_.reset();
+    ApplyScrollOffset(inputRouter);
+}
+
+void OptionsPanel::FollowScroll(Visual2DInputRouter &inputRouter)
+{
+    if (View().Revision() == followedRevision_)
+        return;
+    heldSection_.reset();
+    ApplyScrollOffset(inputRouter);
 }

@@ -71,7 +71,6 @@ namespace song_select
         constexpr float DifficultyLevelInset = 20.0F; // The level's right gap, clear of the scrollbar strip.
         constexpr float FocusedPadding = 6.0F;
         constexpr float ScrollStep = 64.0F;
-        constexpr float ScrollbarWidth = 12.0F;
 
         // Song detail column (local to the detail column, centred horizontally).
         constexpr float JacketSize = 196.0F;

@@ -36,7 +36,7 @@ namespace
         std::vector<std::wstring> modes;
         for (const auto &mode : AvailableInputLayouts())
             modes.emplace_back(mode.modeId.begin(), mode.modeId.end());
-        auto &selector = CreateDropdown(ui.fonts, board, {}, std::move(modes), "GameModeSelect");
+        auto &selector = CreateDropdown(ui.theme.Fonts(), board, {}, std::move(modes), "GameModeSelect");
         ApplySkinPart(selector, ui.visuals, ui.skin, "ModeSelector", {1.0F, 1.0F, 1.0F, 0.0F});
         RequireDropdown(selector).SetValueStyle(16.0F, 900, theme::BrandText);
         return selector;
@@ -95,12 +95,12 @@ std::optional<SongSelectFooter::PlayControls> SongSelectFooter::CreatePlayContro
         return std::nullopt;
     auto &selector = CreateModeSelector(board, ui);
     auto &button = CreateCell(board, ui, "PlayOptions");
-    StyleText(ui.fonts, RequireComponent<TextVisualComponent>(button), 15.0F, 800, theme::InkSoft,
+    StyleText(ui.theme.Fonts(), RequireComponent<TextVisualComponent>(button), 15.0F, 800, theme::InkSoft,
               TextAlignment::Center);
     auto &badge = CreatePanel(button, {}, "PlayOptions.Badge");
     ApplyFlatStyle(badge, theme::Sun);
     SetCornerRadius(badge, 2.0F);
-    auto &count = CreateNumber(ui.fonts, badge, {0.0F, 0.0F, BadgeSize, BadgeSize}, L"", 12.0F, 700, theme::BrandDeep,
+    auto &count = CreateNumber(ui.theme.Fonts(), badge, {0.0F, 0.0F, BadgeSize, BadgeSize}, L"", 12.0F, 700, theme::BrandDeep,
                                "Count", TextAlignment::Center, false);
     return PlayControls{selector, button, badge, count};
 }
@@ -108,13 +108,13 @@ std::optional<SongSelectFooter::PlayControls> SongSelectFooter::CreatePlayContro
 SongSelectFooter::SongSelectFooter(Visual2DNode &board, const SongSelectUi &ui, const bool playControls)
     : ui_(ui), bar_(CreateBar(board, ui)), playControls_(CreatePlayControls(board, ui, playControls)),
       optionButton_(CreateOptionButton(board, ui)), backButton_(CreateBackButton(board, ui)),
-      backLabel_(CreateCaption(ui.fonts, backButton_, {}, std::wstring(MusicSelect(ui.texts).back), 17.0F, 800,
+      backLabel_(CreateCaption(ui.theme.Fonts(), backButton_, {}, std::wstring(MusicSelect(ui.texts).back), 17.0F, 800,
                                PureWhite, "Back.Label", TextAlignment::Center)),
       goButton_(CreateGoButton(board, ui)),
-      goLabel_(CreateCaption(ui.fonts, goButton_, {}, std::wstring(MusicSelect(ui.texts).go), 30.0F, 900, PureWhite,
+      goLabel_(CreateCaption(ui.theme.Fonts(), goButton_, {}, std::wstring(MusicSelect(ui.texts).go), 30.0F, 900, PureWhite,
                              "Go.Label", TextAlignment::Center)),
       error_(CreateErrorBubble(board, ui)),
-      errorLabel_(CreateCaption(ui.fonts, error_, {}, L"", 12.0F, 700, theme::Danger, "GoError.Text"))
+      errorLabel_(CreateCaption(ui.theme.Fonts(), error_, {}, L"", 12.0F, 700, theme::Danger, "GoError.Text"))
 {
     error_.SetVisible(false);
 }
@@ -168,12 +168,12 @@ void SongSelectFooter::RefreshTexts()
     ui_.tooltip.Set(backButton_, {L"", L"Esc"});
     ui_.tooltip.Set(goButton_, {L"", L"Enter"});
     ui_.tooltip.Set(optionButton_, {std::wstring(ui_.texts.Get("Tooltips.options")), L"Ctrl+O"});
-    SetCaption(ui_.fonts, backLabel_, std::wstring(text.back));
-    SetCaption(ui_.fonts, goLabel_, std::wstring(text.go));
+    SetCaption(ui_.theme.Fonts(), backLabel_, std::wstring(text.back));
+    SetCaption(ui_.theme.Fonts(), goLabel_, std::wstring(text.go));
     if (!playControls_)
         return;
     ui_.tooltip.Set(playControls_->modeSelector, {std::wstring(ui_.texts.Get("Tooltips.gameMode"))});
-    SetCaption(ui_.fonts, playControls_->optionsButton, std::wstring(ui_.texts.Get("PlayOptions.title")));
+    SetCaption(ui_.theme.Fonts(), playControls_->optionsButton, std::wstring(ui_.texts.Get("PlayOptions.title")));
     LayoutBadge(*playControls_);
 }
 
@@ -188,7 +188,7 @@ void SongSelectFooter::ShowChangedOptions(const std::size_t count)
 void SongSelectFooter::ShowError(const std::wstring &error)
 {
     error_.SetVisible(!error.empty());
-    SetCaption(ui_.fonts, errorLabel_, error);
+    SetCaption(ui_.theme.Fonts(), errorLabel_, error);
 }
 
 void SongSelectFooter::SetGoEnabled(const bool enabled) { goButton_.SetEnabled(enabled); }

@@ -1,7 +1,7 @@
 #include "Presentation/UiModal.h"
 #include "App/AssetPaths.h"
 #include "Presentation/UiFonts.h"
-#include "Presentation/UiControlStyles.h"
+#include "Presentation/UiKit.h"
 #include <ranges>
 #include <algorithm>
 #include <cmath>
@@ -22,11 +22,6 @@ namespace
     constexpr auto PressedFill = ui_colors::Rgb(0xE6EEFC), Danger = ui_colors::theme::Danger;
     constexpr auto FieldFill = ui_colors::Rgb(0xFFFFFF, .74F), FieldDisabled = ui_colors::Rgb(0xFFFFFF, .4F);
     constexpr auto SwitchOff = ui_colors::Rgb(0x7F97B0);
-    // Field text sizes; a native edit over a field uses the same size.
-    constexpr float FieldTextSize = 14, FieldNumberSize = 15;
-    constexpr std::uint16_t FieldTextWeight = 400;
-    // Room between the box and its text on each side.
-    constexpr float FieldInset = 12;
     // 16:9 is the reference; a narrower canvas scales the modal like the song select board.
     constexpr float ReferenceWidth = 1280;
 
@@ -119,14 +114,11 @@ namespace ui_modal
         return width;
     }
 
-    Visual2DNode &CreateField(const UiFonts &fonts, Visual2DNode &parent, std::string name, const bool number)
+    Visual2DNode &CreateField(const UiTheme &theme, Visual2DNode &parent, std::string name, const bool number)
     {
         auto &field = CreateButton(parent, {}, L"", std::move(name));
         static_cast<void>(Fill(field, "Line", FieldLine));
-        auto style = number ? ui_control_styles::NumberField(fonts, {FieldNumberSize, FieldTextWeight, Ink, FieldInset})
-                            : ui_control_styles::TextField(fonts, {FieldTextSize, FieldTextWeight, Ink, FieldInset});
-        const auto rules = number ? ui_control_styles::NumberFieldRules() : TextFieldRules{};
-        static_cast<void>(CreateTextField(field, {}, std::move(style), rules, "Input"));
+        static_cast<void>(ui_kit::FormField(theme, field, {}, number, "Input"));
         StyleField(field, true);
         return field;
     }

@@ -1,7 +1,7 @@
 #pragma once
 #include "EditorAction.h"
 #include "PhantomCore.h"
-#include "Presentation/UiFonts.h"
+#include "Presentation/UiTheme.h"
 #include <functional>
 #include <map>
 #include <optional>
@@ -21,8 +21,8 @@ class EditorTextFields final
     // A commit returns why it rejects the text (a typo, a value out of range), or nothing when it takes it.
     using Commit = EditorFieldCommit;
     using Typing = EditorFieldTyping;
-    // fonts: the game client's (through the editor view) or a test's.
-    explicit EditorTextFields(const UiFonts &fonts) noexcept : fonts_(fonts) {}
+    // theme: the game client's (through the editor view) or a test's.
+    explicit EditorTextFields(const UiTheme &theme) noexcept : theme_(theme) {}
     EditorTextFields(const EditorTextFields &) = delete;
     EditorTextFields &operator=(const EditorTextFields &) = delete;
     // parent: the view's node for fields, owned by its Canvas until Shutdown. host: EngineServices::textInput.
@@ -62,7 +62,7 @@ class EditorTextFields final
     };
     [[nodiscard]] static PhantomCore::TextFieldComponent &Input(const Field &field);
     static std::optional<std::string> CommitField(Field &, const EditorActionContext &);
-    const UiFonts &fonts_;
+    const UiTheme &theme_;
     // The view's fields node and the host, from Initialize until Shutdown (the view keeps both alive).
     PhantomCore::Visual2DNode *parent_{};
     PhantomCore::ITextInputHost *host_{}; // Borrowed like parent_; null without a window.

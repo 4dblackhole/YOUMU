@@ -480,7 +480,8 @@ namespace
         Visual2DCanvas canvas;
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection, fonts);
+        const UiTheme theme{fonts};
+        std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection, theme);
         auto &panel = *panelOwner;
         panel.Toggle();
         panel.Update(0.2);
@@ -645,7 +646,8 @@ namespace
         TestWindow window;
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection, fonts, &window);
+        const UiTheme theme{fonts};
+        std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection, theme, &window);
         auto &panel = *panelOwner;
         panel.Toggle();
         panel.Update(.2);
@@ -1083,7 +1085,8 @@ namespace
         Visual2DInputRouter router;
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection, fonts);
+        const UiTheme theme{fonts};
+        std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection, theme);
         auto &panel = *panelOwner;
         panel.Toggle(); panel.Update(.2);
         auto &viewport = FindNode(canvas.Root(), "Options.Viewport");
@@ -1129,6 +1132,75 @@ namespace
         InputStateTestAccess::Wheel(wheel, -100);
         static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
         Check(Lit(canvas, "Input"), "At the very bottom the last section is lit.");
+
+        // The bar beside the body is a hand scroll too: dragging its thumb to the top lets go of a rail-held section.
+        Section(panel, canvas, "Audio");
+        canvas.Update(0.0);
+        auto &bar = FindNode(canvas.Root(), "Options.Scrollbar");
+        const auto thumb = FindNode(bar, "Scrollbar.Thumb").BoundsInCanvas();
+        Check(bar.GetComponent<ScrollbarComponent>()->IsShown() && thumb.width == 6 &&
+                  std::abs(bar.BoundsInCanvas().x + bar.BoundsInCanvas().width - FindNode(canvas.Root(), "Options.Panel").BoundsInCanvas().x -
+                           FindNode(canvas.Root(), "Options.Panel").BoundsInCanvas().width) < .01F,
+              "The body's 12px bar with its 6px thumb runs down the drawer's right edge.");
+        {
+            PointerInput pointer;
+            pointer.available = true;
+            pointer.position = {thumb.x + thumb.width * .5F, thumb.y + thumb.height * .5F};
+            pointer.leftButtonDown = pointer.leftButtonPressed = true;
+            router.Process(canvas, pointer);
+            pointer.leftButtonPressed = false;
+            pointer.position.y += 1000.0F; // Far above the drawer: the drag follows outside it.
+            router.Process(canvas, pointer);
+            pointer.leftButtonDown = false;
+            pointer.leftButtonReleased = true;
+            router.Process(canvas, pointer);
+        }
+        static_cast<void>(panel.ProcessInput(InputState{}, Point{-500, 0}, {}, router));
+        Check(Lit(canvas, "General") && !Lit(canvas, "Audio") && std::abs(Top(viewport) - Top(general) - 22) < .01F,
+              "Dragging the bar to the top lets go of the rail-held section and lights the first one.");
+        // A left drag on the body's blank area (right of the fields, left of the bar) scrolls the body.
+        {
+            const auto body = viewport.BoundsInCanvas();
+            const float before = Top(general);
+            PointerInput pointer;
+            pointer.available = true;
+            pointer.position = {body.x + body.width - 20.0F, body.y + body.height * .5F};
+            pointer.leftButtonDown = pointer.leftButtonPressed = true;
+            router.Process(canvas, pointer);
+            pointer.leftButtonPressed = false;
+            pointer.position.y += 40.0F;
+            router.Process(canvas, pointer);
+            pointer.leftButtonDown = false;
+            pointer.leftButtonReleased = true;
+            router.Process(canvas, pointer);
+            static_cast<void>(panel.ProcessInput(InputState{}, Point{-500, 0}, {}, router));
+            Check(std::abs(Top(general) - before - 40.0F) < .01F, "A left drag on the body's blank area scrolls the body.");
+        }
+        // A bar drag cut short by Esc (which resets the router) does not come back when the drawer opens again.
+        {
+            canvas.Update(0.0);
+            const auto held = FindNode(bar, "Scrollbar.Thumb").BoundsInCanvas();
+            PointerInput pointer;
+            pointer.available = true;
+            pointer.position = {held.x + held.width * .5F, held.y + held.height * .5F};
+            pointer.leftButtonDown = pointer.leftButtonPressed = true;
+            router.Process(canvas, pointer);
+            Check(panel.HandleKey(VK_ESCAPE, router), "Esc closes the drawer during a bar drag.");
+            panel.Update(.2);
+            panel.Toggle();
+            panel.Update(.2);
+            canvas.Update(0.0);
+            const float before = Top(general);
+            pointer.leftButtonDown = pointer.leftButtonPressed = false;
+            pointer.position.y -= 60.0F;
+            router.Process(canvas, pointer);
+            canvas.Update(0.0);
+            static_cast<void>(panel.ProcessInput(InputState{}, pointer.position, {}, router));
+            Check(!bar.GetComponent<ScrollbarComponent>()->IsDragging() && std::abs(Top(general) - before) < .01F,
+                  "After Esc the bar no longer follows the pointer without a button.");
+        }
+        InputStateTestAccess::Wheel(wheel, -100);
+        static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
 
         // Up/Down step through the rail and expand its names; a pointer move folds them again.
         auto &rail = FindNode(canvas.Root(), "Options.Rail");
@@ -1442,7 +1514,8 @@ namespace
         Visual2DInputRouter router;
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
-        std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection, fonts);
+        const UiTheme theme{fonts};
+        std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection, theme);
         auto &panel = *panelOwner;
         panel.Toggle();
         panel.Update(.2);
