@@ -206,20 +206,5 @@ void PlayOptionsPanel::Layout()
     static_cast<void>(LayoutLayoutColumn(height));
     LayoutAssist(height);
     for (std::size_t i = 0; i < fields_.size(); ++i)
-        StyleField(*fields_[i], inputs_[i] && inputs_[i]->HasFocus(), true);
-    UpdateInputs();
-}
-
-void PlayOptionsPanel::UpdateInputs()
-{
-    const bool available = IsVisible() && !RequireDropdown(*gauge_).IsExpanded();
-    for (std::size_t i = 0; i < inputs_.size(); ++i)
-    {
-        const bool visible = available && fields_[i]->IsVisible();
-        SetFieldText(fonts_, *fields_[i], inputs_[i] && visible ? std::wstring_view{} : std::wstring_view{numbers_[i]}, true);
-        if (!inputs_[i])
-            continue;
-        PlaceTextInput(fonts_, *inputs_[i], *fields_[i], canvas_, height_, modal_.Scale(), true);
-        inputs_[i]->SetVisible(visible);
-    }
+        StyleField(*fields_[i], FieldInput(*fields_[i]).HasKeyboardFocus(), true);
 }

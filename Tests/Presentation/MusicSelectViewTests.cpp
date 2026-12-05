@@ -1,5 +1,6 @@
 #include <Windows.h>
 #include "MusicSelectTestInput.h"
+#include "Presentation/UiModal.h"
 #include "App/AssetPaths.h"
 #include "App/GameDataPaths.h"
 #include "TestAssets.h"
@@ -1223,9 +1224,9 @@ namespace
             Check(knob(0) > 10 && knob(4) < 10 && !Find(canvas->Root(), "SongFilter.Switch.4")->IsEnabled(),
                   "A row with a value shows its switch on; an empty row's switch is off and inert.");
             const auto fieldFont = [&](std::size_t field) {
-                const auto *node = Find(canvas->Root(), "SongFilter.Field." + std::to_string(field));
+                auto *node = Find(canvas->Root(), "SongFilter.Field." + std::to_string(field));
                 if (!node) throw std::runtime_error("Song filter field missing.");
-                return node->GetComponent<TextVisualComponent>()->Font();
+                return ui_modal::FieldInput(*node).Style().font;
             };
             Check(fieldFont(0) == fonts.NumberMedium() && fieldFont(1) == fonts.NumberMedium(),
                   "Song filter range fields show their numbers in the number face.");
@@ -2094,8 +2095,8 @@ namespace
         if (!filter) throw std::runtime_error("Record filter overlay missing.");
         for (std::size_t field = 0; field < 2; ++field)
         {
-            const auto *node = Find(canvas->Root(), "RecordFilter.Field." + std::to_string(field));
-            Check(node && node->GetComponent<TextVisualComponent>()->Font() == fonts.NumberMedium(),
+            auto *node = Find(canvas->Root(), "RecordFilter.Field." + std::to_string(field));
+            Check(node && ui_modal::FieldInput(*node).Style().font == fonts.NumberMedium(),
                   "Record filter fields show their numbers in the number face.");
         }
         Check(filter && filter->IsVisible() && rows()==6,"Record filtering opens separately and leaves records in their assigned area.");

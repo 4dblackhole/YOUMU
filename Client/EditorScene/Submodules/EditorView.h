@@ -110,7 +110,6 @@ class EditorView final : public IEditorModeCanvas
     [[nodiscard]] IEditorTab &CurrentTab() const noexcept;
     [[nodiscard]] std::optional<PhantomCore::Point> DesignPoint(const PhantomCore::InputState &) const;
     void DrawLetterbox();
-    [[nodiscard]] PhantomCore::TextInputBounds ScreenBounds(PhantomCore::Rect) const noexcept;
 
     // One build: BeginBuild drops the last build's packets, controls and field declarations; DrawShell draws
     // the tab bar and the footer with their inputs; EndBuild draws the letterbox and publishes the build.
@@ -207,6 +206,12 @@ class EditorView final : public IEditorModeCanvas
     AlertPurpose alertPurpose_{};
     EditorMenuBar menuBar_;
     EditorTextFields fields_;
+    // The node the fields live under (above the surface), owned by `canvas`; Shutdown clears it.
+    PhantomCore::Visual2DNode *fieldsNode_{};
+    // The fields' keyboard focus. Shutdown resets it while the Canvas is alive.
+    PhantomCore::Visual2DKeyboardRouter keyboard_;
+    // EngineServices::textInput (null offscreen), which outlives the view.
+    PhantomCore::ITextInputHost *textInput_{};
     // Text contents of the last build, reused by the next one while their text and style stay the same.
     EditorTextCache textContents_;
     // Storage reused by every field declaration for its key.

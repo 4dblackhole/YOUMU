@@ -16,7 +16,6 @@
 #include "GameScene/MusicSelectScene/Submodules/EditorDocumentLoader.h"
 #include "Parsing/ChartParser.h"
 #include "Presentation/BackgroundLayout.h"
-#include "Presentation/NativeInputFonts.h"
 #include "ScopedTestFolder.h"
 #include "Taiko/Submodules/TaikoChartNotes.h"
 #include "TestAssets.h"
@@ -42,42 +41,18 @@ using namespace PhantomCore;
 
 namespace
 {
-    // Records the face each native input is given.
-    class FontRecordingInput final : public ITextInput
+    // A window's text input host that does nothing; the editor fields exist only with one.
+    class QuietHost final : public ITextInputHost
     {
       public:
-        std::wstring family;
-        std::uint32_t size{};
-        void SetText(std::wstring_view) override {}
-        void SetPlaceholder(std::wstring_view) override {}
-        void SetBounds(TextInputBounds) override {}
-        void SetFont(std::wstring_view value, std::uint32_t pixels) override
-        {
-            family = value;
-            size = pixels;
-        }
-        void SetColors(std::uint32_t, std::uint32_t) override {}
-        void SetVisible(bool) noexcept override {}
-        void Focus(bool) noexcept override {}
-        void Blur() noexcept override {}
-        bool HasFocus() const noexcept override { return false; }
-        std::optional<std::wstring> TakeText() override { return std::nullopt; }
-        bool TakeSubmit() noexcept override { return false; }
-        bool TakeCancel() noexcept override { return false; }
-    };
-    class FontRecordingWindow final : public IWindowControl
-    {
-      public:
-        std::vector<FontRecordingInput *> inputs;
-        WindowResolution ClientSize() const noexcept override { return {1280, 720}; }
-        std::vector<WindowResolution> DisplayResolutions() const override { return {}; }
-        bool SetClientSize(WindowResolution, std::string &) override { return false; }
-        std::unique_ptr<ITextInput> CreateTextInput() override
-        {
-            auto input = std::make_unique<FontRecordingInput>();
-            inputs.push_back(input.get());
-            return input;
-        }
+        void Activate() noexcept override {}
+        void Deactivate() noexcept override {}
+        void CancelComposition() noexcept override {}
+        void SetCompositionArea(TextInputArea) noexcept override {}
+        std::optional<std::wstring> ReadClipboardText() override { return std::nullopt; }
+        bool WriteClipboardText(std::wstring_view) noexcept override { return true; }
+        std::optional<double> CaretBlinkSeconds() const noexcept override { return std::nullopt; }
+        DoubleClickSettings DoubleClick() const noexcept override { return {}; }
     };
 } // namespace
 
@@ -85,21 +60,47 @@ void TestEditorTextFieldFonts()
 {
     const BuiltInAssets assets = InstallTestAssets();
     const UiFonts fonts{assets};
-    FontRecordingWindow window;
+    QuietHost host;
+    Visual2DCanvas canvas;
+    auto &parent = canvas.Root().CreateChild("Editor.Fields");
     EditorTextFields fields{fonts};
-    fields.Initialize(&window);
+    fields.Initialize(parent, &host);
+    const auto accept = [](const EditorActionContext &, const std::string &) -> std::optional<std::string> { return std::nullopt; };
+    const auto declare = [&] {
+        fields.Begin();
+        fields.Declare("Base BPM", {0, 0, 120, 24}, L"120", accept, true);
+        fields.Declare("Title", {0, 40, 240, 24}, L"Song", accept, false);
+        fields.End();
+    };
+    declare();
+    if (parent.Children().size() != 2)
+        throw std::runtime_error("Each declared editor field gets one text field node.");
+    const auto *number = parent.Children()[0]->GetComponent<TextFieldComponent>();
+    const auto *title = parent.Children()[1]->GetComponent<TextFieldComponent>();
+    if (!number || !title)
+        throw std::runtime_error("Each field node has a text field.");
+    if (number->Text() != L"120" || title->Text() != L"Song")
+        throw std::runtime_error("A declared field shows the document's value.");
+    if (number->Style().font != fonts.NumberMedium() || number->Style().fontSize != 15)
+        throw std::runtime_error("An editor number field uses the Barlow number face at 15.");
+    const auto &choose = title->Style().fontChoice;
+    const bool picksByText = choose && choose(L"Song") == fonts.Latin();
+    if (!picksByText || choose(L"노래") != fonts.Cjk())
+        throw std::runtime_error("An editor text field picks Nunito or Noto Sans KR by its text.");
+    if (!number->Rules().allowedCharacters || number->Rules().allowedCharacters->find(U'a') != std::u32string::npos)
+        throw std::runtime_error("An editor number field takes no letters.");
+    declare();
+    if (parent.Children().size() != 2)
+        throw std::runtime_error("A field declared again reuses its node.");
     fields.Begin();
-    fields.Declare("Base BPM", {0, 0, 120, 24}, 15, L"120", [](const EditorActionContext &, const std::string &) -> std::optional<std::string> { return std::nullopt; }, true);
-    fields.Declare("Title", {0, 40, 240, 24}, 15, L"Song", [](const EditorActionContext &, const std::string &) -> std::optional<std::string> { return std::nullopt; }, false);
+    fields.Declare("Title", {0, 40, 240, 24}, L"Song", accept, false);
     fields.End();
-    if (window.inputs.size() != 2)
-        throw std::runtime_error("Each declared editor field gets one native input.");
-    if (window.inputs[0]->family != native_input_fonts::NumberFamily || window.inputs[0]->size != 15)
-        throw std::runtime_error("An editor number input uses the registered Barlow face at its size.");
-    if (window.inputs[1]->family != native_input_fonts::Text)
-        throw std::runtime_error("An editor text input stays Segoe UI.");
+    if (parent.Children()[0]->IsVisible() || !parent.Children()[1]->IsVisible())
+        throw std::runtime_error("A field not declared in a build is hidden.");
     fields.Shutdown();
-    std::cout << "Editor number inputs use the number face.\n";
+    if (fields.Available())
+        throw std::runtime_error("Shutdown forgets the host.");
+    std::cout << "Editor fields: number face, text face choice, reuse by key and hiding passed." << std::endl;
 }
 
 namespace

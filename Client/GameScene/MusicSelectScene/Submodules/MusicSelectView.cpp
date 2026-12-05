@@ -67,14 +67,14 @@ void MusicSelectView::Initialize(const EngineServices &services)
     favoriteTabs_.Initialize(browser.Node(), screenVisuals_, texts_);
     options_.emplace(*canvas_, services.audio, texts_, settings_, skin_, fonts_, services.windowControl,
                      &screenVisuals_);
-    filterPanel_.Initialize(*canvas_, texts_, skin_, services.windowControl, &screenVisuals_);
+    filterPanel_.Initialize(*canvas_, texts_, skin_, &screenVisuals_);
     if (features_.playControls)
-        playOptionsPanel_.emplace(*canvas_, texts_, skin_, fonts_, services.windowControl, &screenVisuals_);
+        playOptionsPanel_.emplace(*canvas_, texts_, skin_, fonts_, &screenVisuals_);
     favoritesPanel_.Initialize(*canvas_, texts_);
     if (features_.chartAdding)
         osuImportPanel_.Initialize(*canvas_, texts_);
     if (features_.records)
-        records_.InitializeFilter(*canvas_, services.windowControl);
+        records_.InitializeFilter(*canvas_);
     songMenu_.Initialize(*canvas_, texts_);
     alert_.emplace(*canvas_, skin_, fonts_, &screenVisuals_);
     ApplyTexts();
@@ -276,7 +276,7 @@ bool MusicSelectView::ProcessFilterPanel(const InputState &input)
 {
     if (!filterPanel_.IsVisible()) return false;
     for (const auto &action : canvas_->TakeActions()) filterPanel_.ProcessAction(action);
-    filterPanel_.ProcessInput(input);
+    filterPanel_.ProcessInput(input, keysCaptured_);
     if (auto applied = filterPanel_.TakeApplied())
     {
         selection_.SetFilter(std::move(*applied));
@@ -290,7 +290,14 @@ bool MusicSelectView::ProcessPlayOptionsPanel(const InputState &input)
 {
     if (!playOptionsPanel_ || !playOptionsPanel_->IsVisible()) return false;
     for (const auto &action : canvas_->TakeActions()) playOptionsPanel_->ProcessAction(action);
-    playOptionsPanel_->ProcessInput(input);
+    playOptionsPanel_->ProcessInput(input, keysCaptured_);
+    // A failed Done points at the field to fix.
+    if (const auto field = playOptionsPanel_->TakeFocusRequest();
+        field && keyboardRouter_.Focus(*canvas_, *field, textInput_))
+    {
+        if (auto *node = canvas_->FindNode(*field))
+            node->GetComponent<TextFieldComponent>()->SelectAll();
+    }
     if (auto applied = playOptionsPanel_->TakeApplied())
     {
         selection_.SetPlayOptions(std::move(*applied));

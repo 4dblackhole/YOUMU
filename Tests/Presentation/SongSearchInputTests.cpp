@@ -26,6 +26,19 @@ namespace
         }
     }
     struct Report { bool tested{}, rendered{}, measured{}, cleaned{}; };
+    // Shown: the node and every ancestor are visible.
+    bool Shown(const Visual2DNode &node)
+    {
+        for (const Visual2DNode *at = &node; at; at = at->Parent())
+            if (!at->IsVisible()) return false;
+        return true;
+    }
+    // The N of a field box named "...Field.N" (the parent of the field's text field).
+    int FieldNumber(const Visual2DNode &input)
+    {
+        const std::string &name = input.Parent()->Name();
+        return std::stoi(name.substr(name.rfind('.') + 1));
+    }
     Visual2DNode *Find(Visual2DNode &node, std::string_view name)
     {
         if (node.Name() == name) return &node;
@@ -148,7 +161,7 @@ namespace
             static_cast<void>(view_->Update(input, .3));
             input = {};
             static_cast<void>(view_->Update(input, .3));
-            TestFilters(parent);
+            TestFilters();
             StressSearch();
             report_.tested = true;
         }
@@ -218,7 +231,7 @@ namespace
                 if ((GetWindowLongPtrW(edit, GWL_STYLE) & WS_VISIBLE) != 0) fields.push_back(edit);
             return fields;
         }
-        void TestFilters(HWND parent)
+        void TestFilters()
         {
             auto *canvas = visuals_.FindCanvas(1);
             if (!canvas) throw std::runtime_error("Filter Canvas missing.");
@@ -239,25 +252,43 @@ namespace
                 router.Process(*canvas, pointer);
                 Check(!view_->Update(input, 0), "Filter buttons never launch or leave the scene.");
             };
-            const auto edits = [&]
+            // The visible, enabled engine fields whose node name holds part, in name order.
+            const auto fieldsOf = [&](std::string_view part)
             {
-                std::vector<HWND> fields;
-                HWND edit{};
-                while ((edit = FindWindowExW(parent, edit, L"EDIT", nullptr)) != nullptr)
-                    if ((GetWindowLongPtrW(edit, GWL_STYLE) & WS_VISIBLE) != 0) fields.push_back(edit);
-                std::ranges::sort(fields, [](HWND left, HWND right)
+                std::vector<TextFieldComponent *> found;
+                std::vector<Visual2DNode *> pending{&canvas->Root()};
+                while (!pending.empty())
                 {
-                    RECT a{}, b{};
-                    GetWindowRect(left, &a);
-                    GetWindowRect(right, &b);
-                    return a.top == b.top ? a.left < b.left : a.top < b.top;
+                    Visual2DNode *node = pending.back();
+                    pending.pop_back();
+                    for (const auto &child : node->Children())
+                        pending.push_back(child.get());
+                    auto *field = node->GetComponent<TextFieldComponent>();
+                    const bool named = node->Parent() && node->Parent()->Name().find(part) != std::string::npos;
+                    const bool usable = Shown(*node) && node->IsEnabled();
+                    if (field && named && usable)
+                        found.push_back(field);
+                }
+                std::ranges::sort(found, [](const TextFieldComponent *left, const TextFieldComponent *right) {
+                    return FieldNumber(left->Owner()) < FieldNumber(right->Owner());
                 });
-                return fields;
+                return found;
             };
-            const auto setText = [](HWND field, const wchar_t *text)
+            const auto edits = [&] { return fieldsOf("Filter.Field."); };
+            // A press and a release on the field through the view, so its keyboard router focuses it.
+            const auto focusField = [&](TextFieldComponent &field)
             {
-                SendMessageW(field, EM_SETSEL, 0, -1);
-                SendMessageW(field, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(text));
+                const auto bounds = field.Owner().BoundsInCanvas();
+                const auto pixel = canvas->MapToScreen({bounds.x + bounds.width / 2, bounds.y + bounds.height / 2});
+                InputState press;
+                InputStateTestAccess::Pixel(press, pixel);
+                InputStateTestAccess::Button(press, true);
+                static_cast<void>(view_->Update(press, 0));
+                InputState release;
+                InputStateTestAccess::Pixel(release, pixel);
+                InputStateTestAccess::Button(release, false);
+                static_cast<void>(view_->Update(release, 0));
+                Check(field.HasKeyboardFocus(), "A press on a field focuses it.");
             };
             Type(L"");
             input = {};
@@ -265,38 +296,42 @@ namespace
             static_cast<void>(view_->Update(input, 0));
             input = {};
             click("FilterButton");
-            auto fields = edits();
+            auto fields = fieldsOf("SongFilter.Field.");
             Check(fields.size() == 11 && !search_->HasKeyboardFocus(),
-                  "Filter shows native numeric fields and leaves uncalculated difficulty disabled.");
+                  "Filter shows its fields and leaves uncalculated difficulty disabled.");
             auto *overlay = Find(canvas->Root(), "SongFilter.Overlay");
             if (!overlay) throw std::runtime_error("Filter overlay missing.");
-            setText(fields[0], L"100");
-            setText(fields[1], L"150");
-            setText(fields[2], L"140");
+            fields[0]->SetText(L"100");
+            fields[1]->SetText(L"150");
+            fields[2]->SetText(L"140");
             static_cast<void>(view_->Update(input, 0));
             Check(state_.VisibleSongs().size() == 2 && !state_.Filter().IsActive(), "Editing leaves the committed filter unchanged.");
-            SetFocus(fields[0]);
-            SendMessageW(fields[0], WM_IME_STARTCOMPOSITION, 0, 0);
-            SendMessageW(fields[0], WM_KEYDOWN, VK_RETURN, 0);
+            focusField(*fields[0]);
+            input = {};
+            InputStateTestAccess::Text(input, {TextInputEvent::CompositionUpdate{L"ㅎ", 1, 0, 0}});
             InputStateTestAccess::Key(input, VK_RETURN, true);
             Check(!view_->Update(input, 0) && overlay->IsVisible(),
                   "IME confirmation does not apply filters or launch gameplay.");
-            SendMessageW(fields[0], WM_IME_ENDCOMPOSITION, 0, 0);
             input = {};
-            SendMessageW(fields[0], WM_KEYDOWN, VK_RETURN, 0);
+            InputStateTestAccess::Text(input, {TextInputEvent::CompositionUpdate{}});
+            InputStateTestAccess::Text(input, {TextInputEvent::CompositionEnd{}});
+            static_cast<void>(view_->Update(input, 0));
+            input = {};
+            InputStateTestAccess::Text(input, {TextInputEvent::EditKey{VK_RETURN, false, false, false}});
             Check(!view_->Update(input, 0) && !overlay->IsVisible() &&
                       state_.VisibleSongs() == std::vector<std::size_t>{0},
-                  "Native Enter commits inclusive note/BPM AND bounds without leaking to gameplay.");
+                  "Enter in a field commits inclusive note/BPM AND bounds without leaking to gameplay.");
+            input = {};
             Check(edits().empty() && state_.Catalog().songs.size() == 2, "Apply closes the fields and preserves the original catalog.");
             click("FilterButton");
             click("SongFilter.Reset");
             click("SongFilter.Close");
             Check(state_.Filter().IsActive() && state_.VisibleSongs().size() == 1, "Closing a reset draft cancels it.");
             click("FilterButton");
-            fields = edits();
-            Check(fields.size() == 11, "Reopen native fields.");
-            setText(fields[0], L"200");
-            setText(fields[1], L"100");
+            fields = fieldsOf("SongFilter.Field.");
+            Check(fields.size() == 11, "Reopen the fields.");
+            fields[0]->SetText(L"200");
+            fields[1]->SetText(L"100");
             click("SongFilter.Apply");
             Check(overlay->IsVisible() && state_.Filter().notes.minimum == 100,
                   "Invalid reversed bounds keep the panel open and preserve committed conditions.");
@@ -305,7 +340,6 @@ namespace
             Check(!state_.Filter().IsActive() && state_.VisibleSongs().size() == 2, "Reset plus Apply restores all songs.");
             click("FilterButton");
             click("SongFilter.Mode");
-            Check(edits().empty(), "Native fields hide while the Canvas mode popup covers them.");
             input = {};
             InputStateTestAccess::Key(input, VK_ESCAPE, true);
             Check(!view_->Update(input, 0) && overlay->IsVisible(),
@@ -339,20 +373,23 @@ namespace
             click("RecordQuery");
             auto *recordFilter = Find(canvas->Root(), "RecordFilter.Overlay");
             if (!recordFilter) throw std::runtime_error("Record filter overlay missing.");
-            fields = edits();
+            fields = fieldsOf("RecordFilter.Field.");
             Check(recordFilter && recordFilter->IsVisible() && fields.size() == 9,
-                  "Record filters own a separate panel with real native numeric editors.");
-            setText(fields[0], L"70"); setText(fields[1], L"60");
+                  "Record filters own a separate panel with number fields.");
+            fields[0]->SetText(L"70"); fields[1]->SetText(L"60");
             click("RecordFilter.Apply");
             Check(recordFilter->IsVisible(), "Reversed record bounds are rejected without closing the draft.");
-            setText(fields[0], L"60"); setText(fields[1], L"70");
-            SetFocus(fields[0]);
-            SendMessageW(fields[0], WM_IME_STARTCOMPOSITION, 0, 0);
-            SendMessageW(fields[0], WM_KEYDOWN, VK_RETURN, 0);
+            fields[0]->SetText(L"60"); fields[1]->SetText(L"70");
+            focusField(*fields[0]);
+            input = {};
+            InputStateTestAccess::Text(input, {TextInputEvent::CompositionUpdate{L"ㅎ", 1, 0, 0}});
             InputStateTestAccess::Key(input, VK_RETURN, true);
             Check(!view_->Update(input, 0) && recordFilter->IsVisible(),
                   "IME Enter cannot apply a record filter or launch gameplay.");
-            SendMessageW(fields[0], WM_IME_ENDCOMPOSITION, 0, 0);
+            input = {};
+            InputStateTestAccess::Text(input, {TextInputEvent::CompositionUpdate{}});
+            InputStateTestAccess::Text(input, {TextInputEvent::CompositionEnd{}});
+            static_cast<void>(view_->Update(input, 0));
             input = {};
             for (const auto key : {VK_RIGHT, VK_DOWN, VK_SPACE, static_cast<int>('O')})
             {
@@ -363,25 +400,26 @@ namespace
                       "Record filtering consumes background shortcuts and navigation.");
             }
             input = {};
-            SendMessageW(fields[0], WM_KEYDOWN, VK_RETURN, 0);
+            InputStateTestAccess::Text(input, {TextInputEvent::EditKey{VK_RETURN, false, false, false}});
             Check(!view_->Update(input, 0) && !recordFilter->IsVisible() && edits().empty(),
-                  "Native Enter applies record conditions and closes its fields.");
+                  "Enter in a field applies record conditions and closes its fields.");
+            input = {};
             Check(state_.SearchText() == L"angel" && state_.VisibleSongs() == visible &&
                   state_.FocusedPosition() == selected,
                   "Record filtering preserves the search, visible songs and selected chart.");
             Check(state_.PatternIndex() == pattern,
                   "Record filtering preserves the search, visible songs and selected chart.");
             click("RecordQuery");
-            fields = edits();
-            wchar_t minimum[32]{}; GetWindowTextW(fields[0], minimum, 32);
-            Check(std::wstring_view(minimum) == L"60", "Reopen restores applied record conditions.");
-            setText(fields[0], L"65");
+            fields = fieldsOf("RecordFilter.Field.");
+            Check(fields[0]->Text() == L"60", "Reopen restores applied record conditions.");
+            fields[0]->SetText(L"65");
             click("RecordFilter.Close");
             click("RecordQuery");
-            fields = edits(); GetWindowTextW(fields[0], minimum, 32);
-            Check(std::wstring_view(minimum) == L"60", "Close discards the pending record filter edit.");
+            fields = fieldsOf("RecordFilter.Field.");
+            Check(fields[0]->Text() == L"60", "Close discards the pending record filter edit.");
             click("RecordFilter.Choice.0.1");
-            Check(edits().size() == 9 && recordFilter->IsVisible(), "Any/On/Off tabs choose in place beside the native fields.");
+            Check(fieldsOf("RecordFilter.Field.").size() == 9 && recordFilter->IsVisible(),
+                  "Any/On/Off tabs choose in place beside the fields.");
             input = {};
             InputStateTestAccess::Key(input, VK_ESCAPE, true);
             Check(!view_->Update(input, 0) && !recordFilter->IsVisible(),

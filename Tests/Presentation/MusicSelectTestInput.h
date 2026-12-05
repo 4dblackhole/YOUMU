@@ -26,6 +26,11 @@ struct InputStateTestAccess
         input.SetTextRecording(true);
         input.PushTextEvent(std::move(event));
     }
+    // The pointer at a window client pixel.
+    static void Pixel(PhantomCore::InputState &input, PhantomCore::Point pixel)
+    {
+        input.SetMousePosition(static_cast<std::int32_t>(pixel.x), static_cast<std::int32_t>(pixel.y), true);
+    }
     static void Mouse(PhantomCore::InputState &input, PhantomCore::Point canvasPoint, float wheel)
     {
         input.SetMousePosition(static_cast<std::int32_t>(canvasPoint.x + 640),
