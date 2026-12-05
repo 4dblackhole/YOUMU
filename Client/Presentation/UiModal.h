@@ -24,6 +24,7 @@ class UiModal final
         bool close{true};
         bool cancel{true};
         PhantomCore::ScreenVisual2DManager *visuals{}; // Icons are skipped without it (tests).
+        bool reset{true};
     };
     static constexpr float Padding = 24, BodyTop = 81, StatusGap = 12, StatusHeight = 30;
     static constexpr float FooterGap = 16, FooterPadding = 16, ButtonHeight = 40, BottomPadding = 24;
@@ -41,7 +42,7 @@ class UiModal final
     // Sizes the panel for a body of this height, centres it on the canvas and scales it on narrow screens.
     void Layout(float bodyHeight);
     void SetVisible(bool visible) noexcept;
-    [[nodiscard]] bool IsVisible() const noexcept { return overlay_->IsVisible(); }
+    [[nodiscard]] bool IsVisible() const noexcept { return modal_.IsOpen(); }
     [[nodiscard]] PhantomCore::Visual2DNode &Body() const;
     [[nodiscard]] float BodyWidth() const noexcept { return width_ - 2 * Padding; }
     [[nodiscard]] float BodyHeight() const noexcept { return bodyHeight_; }
@@ -59,7 +60,9 @@ class UiModal final
     const UiTheme &theme_;
     const UiFonts &fonts_;
     PhantomCore::Visual2DCanvas &canvas_;
-    // Nodes of the Canvas, which owns them.
+    // The engine dialog frame: scrim and centred panel in the overlay layer.
+    PhantomCore::Modal modal_;
+    // Nodes of the frame (modal_), which owns them.
     PhantomCore::Visual2DNode *overlay_{}, *panel_{}, *band_{}, *sparkle_{}, *title_{}, *close_{}, *body_{};
     PhantomCore::Visual2DNode *status_{}, *statusBar_{}, *statusIcon_{}, *statusText_{}, *rule_{};
     PhantomCore::Visual2DNode *reset_{}, *cancel_{}, *primary_{};

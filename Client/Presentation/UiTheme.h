@@ -52,6 +52,10 @@ class UiTheme final
     [[nodiscard]] const PhantomCore::TooltipStyle &Tooltip() const noexcept { return tooltip_; }
     // The right-click menu: a navy plate of white rows, the pointed row in cobalt.
     [[nodiscard]] const PhantomCore::PopupMenuStyle &ContextMenu() const noexcept { return contextMenu_; }
+    // Dialogs and alerts: a navy scrim, scaled down below 1280 wide.
+    [[nodiscard]] const PhantomCore::ModalStyle &Dialog() const noexcept { return dialog_; }
+    // An irreversible action of an alert (Discard): the secondary button in red.
+    [[nodiscard]] const PhantomCore::ButtonStyle &DangerButton() const noexcept { return dangerButton_; }
 
   private:
     struct FieldPair
@@ -79,4 +83,6 @@ class UiTheme final
     const PhantomCore::SliderStyle percentSlider_;
     const PhantomCore::TooltipStyle tooltip_;
     const PhantomCore::PopupMenuStyle contextMenu_;
+    const PhantomCore::ModalStyle dialog_;
+    const PhantomCore::ButtonStyle dangerButton_;
 };

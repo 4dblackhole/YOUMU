@@ -338,9 +338,6 @@
  "Client/Presentation/LaneKeyBeam.h": {
   "raw-pointer-member": 1
  },
- "Client/Presentation/MarqueeTextComponent.cpp": {
-  "throw": 2
- },
  "Client/Presentation/ModePresentation.h": {
   "raw-pointer-member": 1
  },
@@ -395,7 +392,7 @@
   "throw": 3
  },
  "Client/Presentation/UiAlert.cpp": {
-  "enum-switch": 2,
+  "enum-switch": 1,
   "throw": 2
  },
  "Client/Presentation/UiAlert.h": {
@@ -409,16 +406,6 @@
  },
  "Client/Presentation/UiModal.h": {
   "raw-pointer-member": 2
- },
- "Client/Presentation/UiTooltip.cpp": {
-  "throw": 1
- },
- "Client/Presentation/UiTooltip.h": {
-  "raw-pointer-member": 1
- },
- "Client/Presentation/ValueDialog.cpp": {
-  "catch": 1,
-  "throw": 2
  },
  "Client/Presentation/VolumeOverlay.cpp": {
   "throw": 3

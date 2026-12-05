@@ -23,7 +23,7 @@ PointerInput MusicSelectView::CanvasPointerInput(const InputState &input)
     pointer.leftButtonReleased = input.WasMouseButtonReleased(MouseButton::Left);
     // The wheel reaches the scroll views under the pointer (the song list, the folder tabs, an open drop-down list)
     // unless a panel or the options drawer owns it; the drawer and the panels' lists read the wheel themselves.
-    const bool listOpen = canvas_->Overlays().KeyboardScope().has_value();
+    const bool listOpen = canvas_->Overlays().KeyboardHeldBy(OverlayTier::Popup);
     const bool wheelOwned = !listOpen && (IsSelectionModalVisible() || options_->IsVisible());
     pointer.wheelDelta = wheelOwned ? 0.0F : SceneWheelDelta(input);
     pointer.timestampTicks = LatestPointerTimestamp(input);

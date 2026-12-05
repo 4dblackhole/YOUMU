@@ -41,7 +41,7 @@ ResultScene::ResultScene(std::unique_ptr<IPlayResult> result,
                          const UiTheme &theme, RecordWriter &records, ResultViewContext context,
                          std::unique_ptr<IResultRetry> retry)
     : result_(std::move(result)), retry_(std::move(retry)), records_(records), visuals_(visuals), texts_(texts),
-      skin_(skin), fonts_(theme.Fonts()),
+      skin_(skin), theme_(theme), fonts_(theme.Fonts()),
       retryError_(visuals, skin, theme.Fonts())
 {
     if (!result_)
@@ -73,7 +73,7 @@ void ResultScene::Initialize(const EngineServices &services)
         std::wstring(texts_.Get("Records.saving")), "Result.RecordStatus");
     auto &text = *recordStatus_->GetComponent<TextVisualComponent>();
     text.SetFontSize(13); text.SetTextColor(ui_colors::theme::Caption);
-    recordAlert_.emplace(*canvas, skin_, fonts_, &visuals_);
+    recordAlert_.emplace(*canvas, skin_, theme_, &visuals_);
 }
 void ResultScene::BeginScene()
 {

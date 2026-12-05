@@ -62,7 +62,8 @@ class ResultScene final : public PhantomCore::GameScene
     PhantomCore::ScreenVisual2DManager &visuals_;
     const TextCatalog &texts_;
     const SkinSetSelection &skin_; // The game client's; it outlives every Scene.
-    const UiFonts &fonts_;         // The same.
+    const UiTheme &theme_;         // The same.
+    const UiFonts &fonts_;         // theme_'s.
     PhantomCore::ScreenCanvasHandle recordStatusCanvas_;
     PhantomCore::Visual2DNode *recordStatus_{}; // recordStatusCanvas_'s; Shutdown forgets it before releasing it.
     std::filesystem::path recordPath_;

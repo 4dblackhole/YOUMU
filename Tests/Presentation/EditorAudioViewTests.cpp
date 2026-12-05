@@ -1073,9 +1073,12 @@ int main(int argc, char** argv)
                 return view.Update({0, 0, 1, input, audio, {}});
             };
             const auto alertOpen = [&] {
-                // The scrim carries the alert's visibility.
-                const auto *scrim = FindNode(canvas->Root(), "Alert");
-                return scrim != nullptr && scrim->IsVisible();
+                // The alert's scrim is in the overlay layer; a closed one is hidden there with its entry.
+                const auto *node = FindNode(canvas->Root(), "Alert.Overlay");
+                for (const auto *at = node; at != nullptr; at = at->Parent())
+                    if (!at->IsVisible())
+                        return false;
+                return node != nullptr;
             };
             state.SelectNotes({});
             state.ClosePanel();

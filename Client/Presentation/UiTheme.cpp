@@ -161,6 +161,9 @@ namespace
     constexpr std::wstring_view MenuFaceName = L"Segoe UI";
     constexpr std::uint16_t MenuWeight = 400;
     constexpr Color MenuRule = ui_colors::Rgb(0xFFFFFF, .2F);
+    // Dialogs: a navy scrim over the screen; the panel scales down on screens under 1280 wide.
+    constexpr Color DialogScrim = ui_colors::Rgb(0x142F5E, .42F);
+    constexpr float DialogReferenceWidth = 1280;
 
     [[nodiscard]] StateColors States(const Color normal, const Color hovered, const Color pressed, const Color disabled)
     {
@@ -256,6 +259,14 @@ namespace
         return style;
     }
 
+    [[nodiscard]] ModalStyle MakeDialog()
+    {
+        ModalStyle style;
+        style.scrim = DialogScrim;
+        style.referenceWidth = DialogReferenceWidth;
+        return style;
+    }
+
     [[nodiscard]] SliderStyle MakePercentSlider(const UiFonts &fonts)
     {
         SliderStyle style;
@@ -281,7 +292,9 @@ UiTheme::UiTheme(const UiFonts &fonts)
                                   theme::BrandText)),
       ghostButton_(MakeGhost(fonts)), switch_(MakeSwitch()), formTabs_(MakeTabs(fonts, FormTabSize)),
       compactTabs_(MakeTabs(fonts, CompactTabSize)), percentSlider_(MakePercentSlider(fonts)),
-      tooltip_(MakeTooltip(fonts)), contextMenu_(MakeContextMenu(verticalScrollbar_))
+      tooltip_(MakeTooltip(fonts)), contextMenu_(MakeContextMenu(verticalScrollbar_)), dialog_(MakeDialog()),
+      dangerButton_(MakeButton(fonts, States(SecondaryFill, theme::DangerSurface, PressedFill, SecondaryFill),
+                               theme::Danger))
 {
 }
 

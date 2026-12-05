@@ -53,7 +53,14 @@ bool MusicSelectView::ProcessFavoritesPanel(const InputState &input)
     if (!favoritesPanel_.IsVisible()) return false;
     for (const auto &action : canvas_->TakeActions())
         if (favoritesPanel_.ProcessAction(action)) inputRouter_.Reset(*canvas_);
-    favoritesPanel_.ProcessInput(input, canvasPointer_);
+    favoritesPanel_.ProcessInput(input, keys_, canvasPointer_);
+    // A name dialog that opened gives its field the keyboard.
+    if (const auto field = favoritesPanel_.TakeFocusRequest();
+        field && keyboardRouter_.Focus(*canvas_, *field, textInput_))
+    {
+        if (auto *node = canvas_->FindNode(*field))
+            node->GetComponent<TextFieldComponent>()->SelectAll();
+    }
     if (auto candidate = favoritesPanel_.TakeApplied())
     {
         if (auto error = selection_.SaveFavorites(std::move(*candidate)))
