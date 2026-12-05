@@ -1,4 +1,5 @@
 #include "EditorForm.h"
+#include "EditorNodes.h"
 #include "EditorSupport.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiKit.h"
@@ -65,13 +66,8 @@ EditorForm::Id EditorForm::Add(Visual2DNode &node, Command command, Visual2DNode
 Visual2DNode &EditorForm::Caption(const Rect rect, std::wstring text)
 {
     auto &caption = CreateLabel(parent_, Local(rect), L"", "Caption");
-    auto &label = *caption.GetComponent<TextVisualComponent>();
-    label.SetFont(theme_.Fonts().Text(text));
-    label.SetText(std::move(text));
-    label.SetFontSize(CaptionSize);
-    label.SetFontWeight(CaptionWeight);
-    label.SetTextColor(theme::Caption);
-    label.SetHorizontalAlignment(TextAlignment::Leading);
+    editor_nodes::ShowText(theme_.Fonts(), caption, std::move(text), {{}, CaptionSize, CaptionWeight, theme::Caption},
+                           TextAlignment::Leading);
     return caption;
 }
 
@@ -79,13 +75,7 @@ EditorForm::Id EditorForm::Label(const Rect rect, std::wstring text, const Contr
                                  const TextAlignment alignment)
 {
     auto &node = CreateLabel(parent_, Local(rect), L"", "Label");
-    auto &label = *node.GetComponent<TextVisualComponent>();
-    label.SetFont(LabelFont(look.fonts, text));
-    label.SetText(std::move(text));
-    label.SetFontSize(look.size);
-    label.SetFontWeight(look.weight);
-    label.SetTextColor(look.color);
-    label.SetHorizontalAlignment(alignment);
+    editor_nodes::ShowText(theme_.Fonts(), node, std::move(text), look, alignment);
     const Id id = Add(node, std::monostate{});
     items_.back().fonts = look.fonts;
     return id;
@@ -110,13 +100,8 @@ EditorForm::Id EditorForm::Switch(const Rect row, std::wstring caption, Toggle t
                      SwitchHeight};
     auto &node = ui_kit::Switch(theme_, parent_, Local(track), "Switch");
     auto &label = CreateLabel(parent_, Local({row.x, row.y, row.width - SwitchRoom, row.height}), L"", "Caption");
-    auto &text = *label.GetComponent<TextVisualComponent>();
-    text.SetFont(theme_.Fonts().Text(caption));
-    text.SetText(std::move(caption));
-    text.SetFontSize(SwitchCaptionSize);
-    text.SetFontWeight(CaptionWeight);
-    text.SetTextColor(theme::Ink);
-    text.SetHorizontalAlignment(TextAlignment::Leading);
+    editor_nodes::ShowText(theme_.Fonts(), label, std::move(caption), {{}, SwitchCaptionSize, CaptionWeight, theme::Ink},
+                           TextAlignment::Leading);
     return Add(node, std::move(toggle), &label);
 }
 

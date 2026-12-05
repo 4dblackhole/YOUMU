@@ -17,7 +17,12 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
   곡 길이, Save(새 난이도는 Create).
 - 메뉴 줄·탭 줄·아래 띠는 엔진 컨트롤이다(`EditorShell`). 버튼은 누른 채 그 위에서 뗄 때 실행하고, 밖으로 나가 떼면
   실행하지 않는다. Back·Save 모양은 스킨의 `Buttons.SlantRight`·`SlantLeft` 그림, 타임라인·박자 분할은 엔진 슬라이더다
-  (`Editor` 스킨 부품, [Assets](Assets.md)).
+  (`Editor` 스킨 부품, [Assets](Assets.md)). 저장 안 한 변경이 있으면 Save 글이 `saveDirty`다.
+- 시각 칸은 ms를 고정 소수점(소수 6자리까지, 끝의 0 없음)으로 쓴다. 타임라인 손잡이는 범위(채보 끝, 재생이 연 음악 길이)가
+  바뀌면 다시 놓인다.
+- Curves·Find가 열린 동안 메뉴 막대·탭 줄·아래 띠는 어둡게 덮이고 누르기·입력을 받지 않으며 Alt+F·F10·Alt+E도 메뉴를 열지
+  않는다(대화상자가 엔진 대화상자로 옮기기 전까지).
+- 끌기(선택 사각형 등)는 셸 위로 지나가도 이어지고 셸 위에서 떼어도 끝난다. 셸 컨트롤 위의 새 누름만 그 컨트롤 것이다.
 
 ### Compose
 
@@ -315,7 +320,8 @@ EditorScene                     조립 흐름만
   EditorInput                   공통 입력 연결, 남은 키·휠·포인터를 현재 탭에 전달
 ```
 
-- 변경 함수는 자기 부분의 번호(`EditorChange`)만 올리고 다시 그리기를 요청한다. 모드의 `RequestRebuild`는 모든 부분을 올린다.
+- 변경 함수는 자기 부분의 번호(`EditorChange`: 문서·시각·선택·배치·초안·악보·재생·상태·모드·타임라인 범위·패널 목록)만
+  올리고 다시 그리기를 요청한다. 모드의 `RequestRebuild`는 모든 부분을 올린다.
   화면은 아직 요청이 있으면 전체를 한 번에 다시 만든다. 초안 편집(`EditTimingForm`·`EditEffectForm`)은 `Forms`만 올린다.
 - 새 탭은 `IEditorTab`을 구현하고 `EditorTab`과 View의 탭 배열에 한 칸을 더한다(`EditorTabBase`·`EditorTabDrawing`).
 - 모드는 `IEditorContext`로 읽기 전용 문서·악보 설정을 받고 Replace/AddNote/DeleteNote/Seek 같은 명령만 넘긴다.

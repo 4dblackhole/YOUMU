@@ -1,6 +1,7 @@
 #include "EditorFoundationTests.h"
 #include "Editing/ChartEditor.h"
 #include "EditorScene/Submodules/EditorForm.h"
+#include "EditorScene/Submodules/EditorNodes.h"
 #include "EditorScene/Submodules/EditorShell.h"
 #include "EditorScene/Submodules/EditorStage.h"
 #include "EditorScene/Submodules/EditorSupport.h"
@@ -42,6 +43,22 @@ namespace
         bool WriteClipboardText(std::wstring_view) noexcept override { return true; }
         std::optional<double> CaretBlinkSeconds() const noexcept override { return std::nullopt; }
         DoubleClickSettings DoubleClick() const noexcept override { return {}; }
+    };
+
+    // A renderer that registers every image at one size, so the theme can read skin pictures.
+    class SizedRenderer final : public Visual2DRenderSystem
+    {
+      public:
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &) override
+        {
+            return ImageHandle{++loaded};
+        }
+        std::optional<Size> GetImageSize(ImageHandle) const noexcept override { return Size{96, 96}; }
+        void SubmitScreen(const Visual2DCanvas &, const RenderContext &, Point, std::uint32_t) override {}
+        void SubmitPlane(const Visual2DCanvas &, const RenderContext &, const Float4x4 &, Size, const Float4x4 &) override {}
+        RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t, std::uint32_t) override { return {}; }
+        void RenderToTexture(const Visual2DCanvas &, const RenderTargetTextureHandle &, const RenderContext &) override {}
+        std::uint64_t loaded{};
     };
 
     // The editor's state and screen the form's commands are lent (EditorActionContext).
@@ -109,7 +126,7 @@ namespace
                [&] { Check(!state.SetPlaybackRate(1.5), "A rate goes in without audio."); });
         raises("SelectTimingPosition", {EditorChange::Forms, EditorChange::Layout, EditorChange::Mode},
                [&] { state.SelectTimingPosition({2, {}}); });
-        raises("ScrollList", {EditorChange::Layout}, [&] { state.ScrollList(1); });
+        raises("ScrollList", {EditorChange::Lists}, [&] { state.ScrollList(1); });
         raises("ClosePanel", {EditorChange::Layout}, [&] { state.ClosePanel(); });
         raises("SetPreview", {EditorChange::Layout, EditorChange::Mode}, [&] { state.SetPreview(); });
         raises("SetRealtime", {EditorChange::Layout}, [&] { state.SetRealtime(true); });
@@ -444,7 +461,35 @@ namespace
         redrawn("SelectTab", {Part::Menu, Part::Tabs, Part::Status, Part::Captions},
                 [&] { state.SelectTab(EditorTab::Metadata); });
         redrawn("SetDivision", {}, [&] { static_cast<void>(state.SetDivision(8)); });
-        redrawn("AddNote", {Part::Menu, Part::Range}, [&] { Check(!state.AddNote({2, {}}, 1), "A note goes in."); });
+        redrawn("ScrollList", {}, [&] { state.ScrollList(1); });
+        redrawn("AddNote", {Part::Menu, Part::Captions, Part::Time, Part::Range},
+                [&] { Check(!state.AddNote({2, {}}, 1), "A note goes in."); });
+        Check(shell.Footer().Node(shell.FooterControls().save)->GetComponent<TextVisualComponent>()->Text() ==
+                  texts.Get("Editor.saveDirty"),
+              "Save marks unsaved changes.");
+        // The timeline's thumb follows a range that grows (a note far beyond the end, a slower tempo).
+        const auto thumbAt = [&] {
+            const auto [begin, end] = state.TimelineRangeMilliseconds();
+            const double expected = (state.TimeMilliseconds() - begin) / (end - begin);
+            return std::abs(ui_kit::SliderOf(*shell.Timeline()).Value() - expected) < 1e-4;
+        };
+        static_cast<void>(state.Seek(1234.5));
+        shell.Refresh(state);
+        Check(thumbAt(), "The thumb stands at the time's place in the range.");
+        Check(shell.Footer().Node(shell.FooterControls().time)->GetComponent<TextFieldComponent>()->Text() == L"1234.5",
+              "The time field writes the time in fixed point.");
+        const double endBefore = state.TimelineRangeMilliseconds().second;
+        Check(!state.AddNote({40, {}}, 1), "A far note goes in.");
+        shell.Refresh(state);
+        Check(state.TimelineRangeMilliseconds().second > endBefore && thumbAt(), "A longer range moves the thumb.");
+        auto slower = state.Document().Pattern();
+        slower.baseBpm = 60;
+        Check(!state.Replace(slower, state.Document().Effects()), "A slower tempo goes in.");
+        shell.Refresh(state);
+        Check(thumbAt(), "A slower tempo's range moves the thumb.");
+        Check(editor_nodes::NumberText(1'000'000) == L"1000000" && editor_nodes::NumberText(-0.25) == L"-0.25" &&
+                  editor_nodes::NumberText(1.0 / 3.0) == L"0.333333",
+              "Fixed point without exponent or trailing zeros.");
         // A part left alone keeps even a text written over it until its own number moves.
         auto &status = *shell.StatusLine()->GetComponent<TextVisualComponent>();
         status.SetText(L"Written over");
@@ -475,6 +520,15 @@ namespace
         shell.Refresh(state);
         Check(timeField->IsEnabled(), "Stopping gives the time field back.");
 
+        // Under a dialog on the surface the bars are covered: no press reaches them and the time field takes no typing.
+        shell.SetCovered(true);
+        shell.Refresh(state);
+        Visual2DNode *footerCover = nullptr;
+        for (const auto &child : shell.Footer().Node(shell.FooterControls().back)->Parent()->Children())
+            footerCover = child->Name() == "Editor.Footer.Cover" ? child.get() : footerCover;
+        Check(footerCover != nullptr && footerCover->IsVisible(), "The footer is dimmed under a dialog.");
+        Check(!shell.Footer().Node(shell.FooterControls().time)->IsEnabled(), "The time field takes no typing under a dialog.");
+
         // Back runs when released over it; a press released elsewhere runs nothing.
         Visual2DInputRouter pointer;
         const auto press = [&](const Point at, const bool down, const bool pressed, const bool released) {
@@ -492,6 +546,12 @@ namespace
         };
         const Rect back = shell.Footer().Node(shell.FooterControls().back)->BoundsInCanvas();
         const Point onBack{back.x + back.width * .5F, back.y + back.height * .5F};
+        press(onBack, true, true, false);
+        press(onBack, false, false, true);
+        Check(backs == 0, "A covered Back takes no press.");
+        shell.SetCovered(false);
+        shell.Refresh(state);
+        Check(shell.Footer().Node(shell.FooterControls().time)->IsEnabled(), "Uncovered, the time field takes typing again.");
         press(onBack, true, true, false);
         Check(backs == 0, "A button does not run on the press.");
         press(onBack, false, false, true);
@@ -553,6 +613,32 @@ namespace
                   << std::endl;
         shell.Shutdown();
         Check(canvas.Overlays().OpenCount() == 0, "Shutdown leaves no menu open.");
+
+        // A skin change while the editor lives: the shell takes the theme's new looks at its next Refresh.
+        const auto skinnedOwner = std::make_unique<UiTheme>(theme.Fonts());
+        UiTheme &skinned = *skinnedOwner;
+        Visual2DCanvas skinCanvas{{1280, 720}};
+        auto &skinFrame = skinCanvas.CreateNode(Anchor::Center, "Editor");
+        EditorShell themed{skinned};
+        themed.Initialize(skinCanvas, skinFrame, texts, {"Editor.tabs.0", "Editor.tabs.1", "Editor.tabs.2"},
+                          {none, none, none, none, none, none});
+        themed.Resize(1280, 1);
+        themed.Refresh(state);
+        const auto backLook = [&themed] {
+            return themed.Footer().Node(themed.FooterControls().back)->GetComponent<ButtonStyleComponent>()->Style();
+        };
+        Check(!backLook().frame.states.normalImage, "Without a skin Back is a box.");
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection selection{assets};
+        selection.Initialize(L"Default Skin");
+        SizedRenderer renderer;
+        ScreenVisual2DManager pictures;
+        pictures.Initialize(renderer, {1280, 720});
+        skinned.Refresh(selection, pictures);
+        themed.Refresh(state);
+        Check(static_cast<bool>(backLook().frame.states.normalImage) && backLook().frame.slices.right > 0,
+              "After the skin change Back takes the skin's slanted shape.");
+        themed.Shutdown();
         std::cout << "Editor shell: own numbers only, release to run, tab bar and timeline passed." << std::endl;
     }
 

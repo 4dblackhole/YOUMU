@@ -163,6 +163,8 @@ class EditorView final : public IEditorModeCanvas
     void EndEditing();
     // Whether a field of the view or the shell has the keyboard.
     [[nodiscard]] bool Typing() const;
+    // Curves or Find is open (drawn on the surface, below the shell until they are engine dialogs).
+    [[nodiscard]] bool DialogOpen() const noexcept;
     // Whether the pointer rests on a control of the shell, which takes the press from the editor below it.
     [[nodiscard]] bool PointerOnShell() const;
     void OpenDocumentFolder(const std::filesystem::path &path);
@@ -203,6 +205,8 @@ class EditorView final : public IEditorModeCanvas
     PhantomCore::Visual2DNode *divisionSliderNode_{};
     // The division slider covers 1/1..1/16 (a larger division is typed); it stands above the surface and the fields.
     static constexpr int MaximumSliderDivision = 16;
+    // The theme revision the division slider was styled with (a skin change restyles it).
+    std::uint64_t divisionTheme_{};
     static constexpr std::int32_t DivisionSliderZ = 3;
     // The one pointer router of the editor's Canvas: its sliders, fields and the alert (an open alert's scrim takes
     // the pointer from everything under it).

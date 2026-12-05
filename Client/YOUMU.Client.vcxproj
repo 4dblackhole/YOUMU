@@ -196,6 +196,8 @@
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorAudioTab.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorAudioSelection.cpp" />
     <ClCompile Include="EditorScene\Submodules\EditorShellView.cpp" />
+    <ClCompile Include="EditorScene\Submodules\EditorNodes.cpp" />
+    <ClInclude Include="EditorScene\Submodules\EditorNodes.h" />
     <ClCompile Include="EditorScene\Submodules\EditorShell.cpp" />
     <ClInclude Include="EditorScene\Submodules\EditorShell.h" />
     <ClCompile Include="EditorScene\Submodules\EditorInput.cpp" />

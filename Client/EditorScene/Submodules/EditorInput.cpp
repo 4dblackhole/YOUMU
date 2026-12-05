@@ -76,9 +76,13 @@ void EditorView::ChangeDivision(const Action &action)
 void EditorView::UpdateMenuKeys(const InputState &input, const bool typing)
 {
     const bool alt = input.IsKeyDown(VK_LMENU) || input.IsKeyDown(VK_RMENU);
-    if (input.WasKeyPressed(VK_F10) || (alt && input.WasKeyPressed('F')))
+    // Under a dialog the menu bar is covered: its menus do not open.
+    const bool dialog = DialogOpen();
+    const bool fileKey = input.WasKeyPressed(VK_F10) || (alt && input.WasKeyPressed('F'));
+    const bool editKey = alt && input.WasKeyPressed('E');
+    if (!dialog && fileKey)
         shell_.Menus().Toggle(EditorMenu::File, true);
-    else if (alt && input.WasKeyPressed('E'))
+    else if (!dialog && editKey)
         shell_.Menus().Toggle(EditorMenu::Edit, true);
     const auto shortcut = EditorShortcut(input, typing);
     if (!shortcut)
@@ -97,6 +101,11 @@ void EditorView::EndEditing()
         state_.SetStatus(*rejected);
     if (auto rejected = shell_.Update(ActionContext()))
         state_.SetStatus(*rejected);
+}
+
+bool EditorView::DialogOpen() const noexcept
+{
+    return curves_.has_value() || findOpen_;
 }
 
 bool EditorView::Typing() const
@@ -129,6 +138,8 @@ bool EditorView::Update(const UpdateContext &context)
                 Build();
             return leave;
         }
+        // Curves and Find are drawn on the surface: until they are engine dialogs the shell is covered under them.
+        shell_.SetCovered(DialogOpen());
         // What a menu open at the start of this Update saw is its own: the editor below takes no key or press.
         const bool menuWasOpen = shell_.Menus().IsOpen();
         // A field typed in at the start of this Update keeps its keys (its Escape that ends the typing included).
@@ -229,8 +240,10 @@ void EditorView::UpdatePointer(const UpdateContext &context)
     if (!point)
         return;
     lastPointer_ = point;
-    // A control of the shell (a footer button, the timeline, a tab) takes the press itself.
-    if (PointerOnShell())
+    // A new press on a control of the shell (a footer button, the timeline, a tab) is that control's. A drag that began
+    // below keeps going over the shell, so its release ends it.
+    const bool pressed = input.WasMouseButtonPressed(MouseButton::Left) || input.WasMouseButtonPressed(MouseButton::Right);
+    if (pressed && PointerOnShell())
         return;
     // The Find/Replace dialog is modal: its lanes take presses and drags, then its buttons.
     if (findOpen_)
