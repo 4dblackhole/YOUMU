@@ -26,8 +26,6 @@ namespace
     // The timeline's thumb travels between these insets of the drawn track.
     constexpr float TimelineInset = 4, MinimumTimeline = 40;
     constexpr double RateUnit = 1, RateTolerance = 1e-9;
-    // Under a dialog the covers stand above the bars' controls.
-    constexpr std::int32_t CoverZ = 10;
 
     [[nodiscard]] std::wstring TimeLabel(const double milliseconds)
     {
@@ -48,17 +46,6 @@ namespace
     {
         const float line = size * LineShare;
         return Within({rect.x, rect.y + (rect.height - line) * .5F, rect.width, line}, height);
-    }
-
-    // A panel over a bar that dims it and takes its presses.
-    [[nodiscard]] Visual2DNode &Cover(Visual2DNode &bar, std::string name)
-    {
-        auto &cover = CreatePanel(bar, {}, std::move(name));
-        cover.AddComponent<RectangleCollider2DComponent>();
-        cover.AddComponent<PointerReceiverComponent>();
-        cover.SetZIndex(CoverZ);
-        cover.SetVisible(false);
-        return cover;
     }
 
     void Tint(Visual2DNode &node, const Color colour)
@@ -91,7 +78,6 @@ void EditorShell::Initialize(Visual2DCanvas &canvas, Visual2DNode &frame, TextCa
     tabRule_ = &CreatePanel(*tabBar_, {}, "Editor.TabBar.Rule");
     tabs_ = &ui_kit::Tabs(looks.tabs, *tabBar_, layout::TabGap, "Editor.Tabs");
     status_ = &CreateLabel(*tabBar_, {}, L"", "Editor.Status");
-    tabCover_ = &Cover(*tabBar_, "Editor.TabBar.Cover");
 
     footerNode_ = &CreatePanel(frame, {0, 0, layout::BaseWidth, layout::FooterHeight}, "Editor.Footer");
     footerNode_->SetZIndex(ShellZ);
@@ -101,7 +87,6 @@ void EditorShell::Initialize(Visual2DCanvas &canvas, Visual2DNode &frame, TextCa
     rateFrame_ = &CreatePanel(*footerNode_, {}, "Editor.Rate.Frame");
     timeline_ = &ui_kit::Slider(looks.timeline, *footerNode_, {}, {0, 1, 0}, 0, 0, "Editor timeline");
     length_ = &CreateLabel(*footerNode_, {}, L"", "Editor.Length");
-    footerCover_ = &Cover(*footerNode_, "Editor.Footer.Cover");
 
     footer_.emplace(theme_, *footerNode_);
     EditorForm &footer = *footer_;
@@ -134,8 +119,6 @@ void EditorShell::Restyle()
         Tint(*rule, looks.rule);
     Tint(*timeBox_, looks.fieldFill);
     Tint(*timeLine_, looks.fieldUnderline);
-    for (Visual2DNode *cover : {tabCover_, footerCover_})
-        Tint(*cover, looks.cover);
     TabStyle tabs = looks.tabs;
     tabs.gap = layout::TabGap;
     ui_kit::TabsOf(*tabs_).SetStyle(std::move(tabs));
@@ -148,17 +131,7 @@ void EditorShell::Restyle()
         watch.Forget();
 }
 
-void EditorShell::SetCovered(const bool covered)
-{
-    if (tabBar_ == nullptr || covered == covered_)
-        return;
-    covered_ = covered;
-    tabCover_->SetVisible(covered);
-    footerCover_->SetVisible(covered);
-    menus_.SetCovered(covered);
-    // The time field takes no typing under a dialog.
-    watches_[static_cast<std::size_t>(Part::Transport)].Forget();
-}
+
 
 void EditorShell::Shutdown() noexcept
 {
@@ -174,8 +147,8 @@ void EditorShell::Shutdown() noexcept
     }
     footer_.reset();
     texts_ = nullptr;
-    frame_ = tabBar_ = tabRule_ = tabs_ = status_ = tabCover_ = nullptr;
-    footerNode_ = footerRule_ = timeBox_ = timeLine_ = rateFrame_ = timeline_ = length_ = footerCover_ = nullptr;
+    frame_ = tabBar_ = tabRule_ = tabs_ = status_ = nullptr;
+    footerNode_ = footerRule_ = timeBox_ = timeLine_ = rateFrame_ = timeline_ = length_ = nullptr;
 }
 
 void EditorShell::Resize(const float frameWidth, const float scale)
@@ -192,10 +165,8 @@ void EditorShell::PlaceBars()
         return;
     tabBar_->SetBounds({-width_ * .5F, HalfHeight - layout::TabsTop - layout::TabsHeight, width_, layout::TabsHeight});
     tabRule_->SetBounds({0, 0, width_, RuleThickness});
-    tabCover_->SetBounds({0, 0, width_, layout::TabsHeight});
     footerNode_->SetBounds({-width_ * .5F, -HalfHeight, width_, layout::FooterHeight});
     footerRule_->SetBounds({0, layout::FooterHeight - RuleThickness, width_, RuleThickness});
-    footerCover_->SetBounds({0, 0, width_, layout::FooterHeight});
     // Everything placed by the frame's width shows again.
     for (EditorRevisionWatch &watch : watches_)
         watch.Forget();
@@ -346,8 +317,8 @@ void EditorShell::ShowTransport(const EditorWorkspace &state)
     const bool changed = std::abs(state.PlaybackRate() - RateUnit) > RateTolerance;
     footer.SetLook(controls_.rate, changed ? looks.changedRate : looks.rate);
     footer.SetText(controls_.rate, std::format(L"{:.2f}x", state.PlaybackRate()));
-    // While playing the field shows the running time and takes no typing; under a dialog neither.
-    footer.SetEnabled(controls_.time, !state.Playing() && !covered_);
+    // While playing the field shows the running time and takes no typing.
+    footer.SetEnabled(controls_.time, !state.Playing());
 }
 
 void EditorShell::ShowTime(const EditorWorkspace &state)

@@ -49,7 +49,6 @@ void EditorView::SyncInputControls()
         ui_kit::SliderOf(*divisionSliderNode_).SetStyle(theme_.Editor().division);
     }
     SyncDivisionSlider();
-    shell_.SetCovered(DialogOpen());
 }
 
 void EditorView::SyncDivisionSlider()
