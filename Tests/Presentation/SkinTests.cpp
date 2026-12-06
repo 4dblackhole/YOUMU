@@ -149,9 +149,10 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         TextCatalog texts{assets};
         OptionSettings options(skin / "unused.ini", assets);
-        const EngineServices services{meshes, textRendering, renderer, audio, 1280, 720};
+        const EngineServices services{meshes, textRendering, renderer, audio, windowSize};
         const UiFonts fonts{assets};
         const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: the test's stack is near its limit.
         const UiTheme &theme = *themeOwner;

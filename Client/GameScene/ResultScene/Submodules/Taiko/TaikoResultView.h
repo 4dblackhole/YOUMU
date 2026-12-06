@@ -1,5 +1,6 @@
 #pragma once
 #include "GameScene/ResultScene/Submodules/IResultView.h"
+#include "Presentation/LiveWindow.h"
 #include "Taiko/Results/TaikoPlayResult.h"
 #include "TaikoResultLayout.h"
 #include "TaikoResultRing.h"
@@ -106,5 +107,5 @@ class TaikoResultView final : public IResultView
     };
     std::optional<HoveredSlice> hoveredSlice_;
     std::uint64_t textRevision_{};
-    std::uint32_t width_{}, height_{};
+    LiveWindow window_;
 };

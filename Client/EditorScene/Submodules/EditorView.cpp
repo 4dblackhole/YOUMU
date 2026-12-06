@@ -38,8 +38,7 @@ IEditorTab &EditorView::CurrentTab() const noexcept
 
 void EditorView::Initialize(const EngineServices &services)
 {
-    width = services.windowWidth;
-    height = services.windowHeight;
+    window_.Borrow(services.window);
     canvas = visuals.CreateOwnedCanvas({{layout::BaseWidth, layout::Height}, CanvasScaleMode::FixedHeight});
     static_cast<void>(canvas.SetVisible(true));
     node = &canvas.Get()->CreateNode(Anchor::Center, "Editor");
@@ -80,6 +79,7 @@ void EditorView::Initialize(const EngineServices &services)
 
 void EditorView::Shutdown() noexcept
 {
+    window_.Release();
     stage_.Detach();
     if (canvas.Get())
     {
@@ -131,7 +131,7 @@ std::optional<Point> EditorView::DesignPoint(const InputState &input) const
 {
     const auto mapped =
         MapScreenPointer({static_cast<float>(input.MousePositionX()), static_cast<float>(input.MousePositionY())},
-                         {static_cast<float>(width), static_cast<float>(height)}, *canvas.Get());
+                         window_.Pixels(), *canvas.Get());
     if (!mapped)
         return std::nullopt;
     return Point{mapped->x / frame_.scale + frame_.width * .5F, layout::Height * .5F - mapped->y / frame_.scale};

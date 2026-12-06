@@ -5,12 +5,10 @@
 
 using namespace PhantomCore;
 
-void GameplayPresenter::Initialize(const EngineServices &services,
+void GameplayPresenter::Initialize(const EngineServices &,
                                    const PlaySession &session)
 {
     session_ = &session;
-    width_ = services.windowWidth;
-    height_ = services.windowHeight;
     canvasHandle_ = screenVisuals_.CreateOwnedCanvas(
         {{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight});
     auto *const canvas = canvasHandle_.Get();
@@ -143,10 +141,8 @@ void GameplayPresenter::ReleasePreparedImages(Visual2DRenderSystem &rendering) c
     rendering.ReleasePreparedFiles(paths);
 }
 
-void GameplayPresenter::OnResize(const std::uint32_t width, const std::uint32_t height)
+void GameplayPresenter::OnResize()
 {
-    width_ = width;
-    height_ = height;
     if (nodes_)
     {
         UpdatePresentationLayout();

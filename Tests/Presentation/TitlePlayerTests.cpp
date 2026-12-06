@@ -130,7 +130,7 @@ namespace
       public:
         TitleHarness()
             : options_(fs::temp_directory_path() / L"youmu-title-player-tests" / L"unused.ini", assets_),
-              services_{meshes_, textRendering_, renderer_, audio_, 1280, 720},
+              services_{meshes_, textRendering_, renderer_, audio_, window_},
               view_(visuals_, texts_, options_, skin_, theme_)
         {
             // Selected like the game client selects its one at start.
@@ -176,6 +176,7 @@ namespace
         [[nodiscard]] std::optional<Size> SizeOf(ImageHandle image) const { return renderer_.GetImageSize(image); }
         void Resize(const std::uint32_t width, const std::uint32_t height)
         {
+            window_.SetClientSize({width, height});
             visuals_.OnResize(width, height);
             view_.OnResize(width, height);
         }
@@ -186,6 +187,8 @@ namespace
         MeshRenderSystem meshes_;
         TextRenderSystem textRendering_;
         AudioSystem audio_;
+        // The window lent to the view through services_; declared before them.
+        FixedWindowSize window_{{1280, 720}};
         // The harness's own assets, fonts, texts, options and skin selection, lent to the view; declared before it.
         const BuiltInAssets assets_ = InstallTestAssets();
         const UiFonts fonts_{assets_};

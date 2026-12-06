@@ -45,6 +45,10 @@ flowchart TD
 
 - 엔진이 `YOUMUGame` 소멸 전에 `Shutdown`으로 Scene을 먼저 지우므로 빌린 참조가 소유자보다 오래 남지 않는다.
 - Scene이 보관하는 `EngineServices` 사본은 `Run` 소유 서비스의 비소유 참조다.
+- 창 크기는 `EngineServices::window`(지금 크기를 돌려주는 조회)에서 필요할 때 읽고 사본을 두지 않는다. View는
+  `Presentation/LiveWindow.h`로 Initialize 때 빌려 Shutdown까지 쓴다. 옵션에서 해상도를 바꾸면 엔진이 `OnResize`를 보내고,
+  그 뒤에 만들거나 들어가는 Scene도 Initialize부터 새 크기를 본다. 엔진은 Scene에 들어갈 때마다 `BeginScene` 다음에 지금 크기로
+  `OnResize`를 부른다.
 - 현재 언어와 글꼴 profile은 Scene 전환과 무관하게 유지된다.
 - 스킨은 외부 자산 루트의 `Skins/<스킨 폴더>`에서 같은 상대 경로 파일을 먼저 쓰고 없으면 내장 파일을 쓴다. 곡은 그
   루트의 `Songs`에서 읽는다. 개발 실행은 `Client/Assets`, 배포는 EXE 옆 `Asset`이다([자산](../Features/Assets.md)).

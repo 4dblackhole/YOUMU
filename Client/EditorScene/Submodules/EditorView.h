@@ -1,5 +1,6 @@
 #pragma once
 #include "EditorFindReplace.h"
+#include "Presentation/LiveWindow.h"
 #include "EditorLayout.h"
 #include "EditorShell.h"
 #include "EditorStage.h"
@@ -44,10 +45,9 @@ class EditorView final : public IEditorModeCanvas
     EditorView(const EditorView &) = delete;
     EditorView &operator=(const EditorView &) = delete;
     void Initialize(const PhantomCore::EngineServices &services);
-    void Resize(std::uint32_t w, std::uint32_t h)
+    // The window changed size: lays the editor out for its Canvas again.
+    void Resize()
     {
-        width = w;
-        height = h;
         if (node)
             ReloadSize();
     }
@@ -318,5 +318,5 @@ class EditorView final : public IEditorModeCanvas
     // Ends a press on the editor's own controls (a slider hidden, a failed build, an open menu). An open alert keeps
     // its press and hover: the router is the alert's too.
     void ReleaseControls();
-    std::uint32_t width{1280}, height{720};
+    LiveWindow window_;
 };

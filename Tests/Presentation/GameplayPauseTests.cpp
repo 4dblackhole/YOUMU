@@ -97,16 +97,21 @@ namespace
                 return found;
         return nullptr;
     }
-    // The first node of that name on any Canvas of the manager. Every Scene makes new Canvases with later ids, so a
+    // The first Canvas of the manager with a node of that name. Every Scene makes new Canvases with later ids, so a
     // fixed id finds another Scene's Canvas, or none.
-    const Visual2DNode *FindOnCanvases(const ScreenVisual2DManager &visuals, std::string_view name)
+    const Visual2DCanvas *FindCanvasWith(const ScreenVisual2DManager &visuals, std::string_view name)
     {
         constexpr ScreenCanvasId MaximumCanvasId = 64;
         for (ScreenCanvasId id = 1; id <= MaximumCanvasId; ++id)
-            if (const auto *canvas = visuals.FindCanvas(id))
-                if (const auto *found = Find(canvas->Root(), name))
-                    return found;
+            if (const auto *canvas = visuals.FindCanvas(id); canvas != nullptr && Find(canvas->Root(), name))
+                return canvas;
         return nullptr;
+    }
+    // The first node of that name on any Canvas of the manager.
+    const Visual2DNode *FindOnCanvases(const ScreenVisual2DManager &visuals, std::string_view name)
+    {
+        const auto *canvas = FindCanvasWith(visuals, name);
+        return canvas ? Find(canvas->Root(), name) : nullptr;
     }
     void TestMenu()
     {
@@ -701,12 +706,13 @@ namespace
             // The selection view has already registered this same BG in the shared manager, read for the window.
             const auto selectedBackground = visuals_.RegisterImage(
                 request.backgroundPath,
-                ScreenImageFit({static_cast<float>(services.windowWidth), static_cast<float>(services.windowHeight)}));
+                ScreenImageFit({static_cast<float>(services.window.ClientSize().width),
+                                static_cast<float>(services.window.ClientSize().height)}));
             store.SetValidated(request, std::move(loaded.session));
             scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false, texts_, result_);
             sampleDelayMs = 400;
             const EngineServices wrapped{services.meshRendering, services.textRendering, *rendering_, services.audio,
-                services.windowWidth, services.windowHeight};
+                services.window};
             scene_->Initialize(wrapped);
             const auto *background = FindOnCanvases(visuals_, "Loading.Background");
             const auto *sprite = background ? background->GetComponent<SpriteVisualComponent>() : nullptr;
@@ -910,7 +916,7 @@ namespace
             store.SetValidated(request, std::move(loaded.session));
             scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false, texts_, result_);
             const EngineServices wrapped{services.meshRendering, services.textRendering, *rendering_, services.audio,
-                                         services.windowWidth, services.windowHeight};
+                                         services.window};
             scene_->Initialize(wrapped);
             scene_->BeginScene();
         }
@@ -2257,7 +2263,7 @@ namespace
     }
     // The play Scene's chart BG on the real renderer, read at song select's screen step:
     // - song select's reduced read (a 640x360 window reads the 1920x1080 BG at the 1024 step) is on the first loading
-    //   frame, with no read of the Scene's own, also when the engine's services still hold another (startup) size;
+    //   frame, with no read of the Scene's own, also after the window changed size before the Scene was made;
     // - a window that grows during play reads it once more, and the old image stays on screen until the new one;
     //   song select's handle is only borrowed and stays, the Scene's own reads leave with it;
     // - a short stress of resizes during play keeps the music running and the frames coming, with bounded reads and
@@ -2344,8 +2350,8 @@ namespace
             background_ = assets_.ResolveDefaultSkin(L"Result/Background/Sky.png");
             services_.emplace(services);
             // Song select read the BG for the small window: the 1024 step, smaller than the 1920x1080 file. The
-            // engine's services still hold the startup size, as after a resolution change in the options.
-            selected_ = Enter(SmallWindow, StressWindows.front());
+            // window changed from the engine's startup size before the Scene is made, as after a resolution change.
+            selected_ = Enter(SmallWindow);
             Check(rendering_->backgroundLoads == 1, "Song select reads the BG once, and the loading screen adds none.");
         }
         bool Update(const UpdateContext &ctx) override
@@ -2395,8 +2401,9 @@ namespace
         // Song select's handle for the window, then a new play Scene for it as song select enters one: its loading BG
         // must be that handle on its first frame, with no read of the Scene's own. services: the engine's size, which
         // stays the startup one when the window changes.
-        ImageLease Enter(const Size window, const Size services)
+        ImageLease Enter(const Size window)
         {
+            window_.SetClientSize({static_cast<std::uint32_t>(window.width), static_cast<std::uint32_t>(window.height)});
             visuals_.OnResize(static_cast<std::uint32_t>(window.width), static_cast<std::uint32_t>(window.height));
             ImageLease songSelect = visuals_.LeaseImage(background_, ScreenImageFit(window));
             const auto loads = rendering_->backgroundLoads;
@@ -2409,7 +2416,7 @@ namespace
             scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false,
                                                        texts_, result_);
             const EngineServices wrapped{services_->meshRendering, services_->textRendering, *rendering_, services_->audio,
-                                         static_cast<std::uint32_t>(services.width), static_cast<std::uint32_t>(services.height)};
+                                         window_};
             scene_->Initialize(wrapped);
             Check(LoadingSprite() == songSelect.Get().value && rendering_->backgroundLoads == loads,
                   "The loading screen shows song select's handle from its first frame, without a read.");
@@ -2420,6 +2427,7 @@ namespace
         {
             const auto width = static_cast<std::uint32_t>(window.width);
             const auto height = static_cast<std::uint32_t>(window.height);
+            window_.SetClientSize({width, height});
             visuals_.OnResize(width, height);
             if (scene_)
                 scene_->OnResize(width, height);
@@ -2545,7 +2553,7 @@ namespace
             Leave();
             Check(!Live(current_) && Live(selected_.Get().value), "The Scene's leases end with it, song select's stay.");
             // In again for the 2560x1440 window: song select reads that step, and the Scene borrows it.
-            ImageLease again = Enter(StressWindows.front(), SmallWindow);
+            ImageLease again = Enter(StressWindows.front());
             Leave();
             // Song select's recent list letting its pictures go leaves no BG handle at all.
             selected_.Reset();
@@ -2572,6 +2580,9 @@ namespace
         ScreenVisual2DManager visuals_;
         // Song select's lease of the BG; declared after visuals_, so it ends first (Shutdown also ends it).
         ImageLease selected_;
+        // The window the Scenes are lent (EngineServices::window): the checks resize it themselves. Declared before
+        // scene_, which reads it until it is gone.
+        FixedWindowSize window_{{640, 360}};
         ChartLoadWorkers workers_;
         const BuiltInAssets assets_ = InstallTestAssets();
         const UiFonts fonts_{assets_};
@@ -2581,6 +2592,122 @@ namespace
         TextCatalog texts_{assets_};
         PlayResultSlot result_;
         std::unique_ptr<Rendering> rendering_;
+        std::unique_ptr<RhythmTestScene> scene_;
+    };
+    // A resolution change before the play Scene is made, as from the options (the engine started at 1280x720): the
+    // Scene takes the window's size when it starts (EngineServices::window), so its loading play settings are laid out
+    // for 960x540 from the first frame, and the chart BG is read at 960x540's step like song select's, not 1280x720's.
+    class WindowSizeClient final : public IGameClient
+    {
+      public:
+        explicit WindowSizeClient(bool &verified) : verified_(verified) {}
+        EngineConfig GetEngineConfig() const override
+        {
+            EngineConfig c;
+            c.showWindow = false;
+            c.windowWidth = 1280;
+            c.windowHeight = 720;
+            c.audio.preferredBackend = AudioOutputBackend::NoSound;
+            c.audioClipBackendFactory = CreateClip;
+            return c;
+        }
+        void Initialize(const EngineServices &services) override
+        {
+            services_.emplace(services);
+            visuals_.Initialize(services.visual2DRendering, {1280, 720});
+            Check(services.windowControl != nullptr, "Run lends its window control.");
+            std::string error;
+            Check(services.windowControl->SetClientSize(Changed, error), "The window changes size as the options do.");
+        }
+        bool Update(const UpdateContext &ctx) override
+        {
+            Check(ctx.totalSeconds < 15, "The window size checks did not finish.");
+            if (!resized_)
+                return true;
+            if (!scene_)
+            {
+                Enter();
+                return true;
+            }
+            scene_->Update(ctx, scenes_);
+            playback_.Update();
+            visuals_.Update(ctx.deltaSeconds);
+            if (++frames_ < 3)
+                return true;
+            const auto *settings = FindCanvasWith(visuals_, "Loading.Settings");
+            Check(settings != nullptr, "The loading screen shows its play settings.");
+            const Size viewport = settings != nullptr ? settings->ViewportSize() : Size{};
+            Check(viewport.width == static_cast<float>(Changed.width) && viewport.height == static_cast<float>(Changed.height),
+                  "The play settings are laid out for the window's size now, not the size the engine started at.");
+            verified_ = true;
+            return false;
+        }
+        void Render(const RenderContext &ctx) override
+        {
+            if (scene_)
+                scene_->Render(ctx);
+            visuals_.Render(ctx);
+        }
+        void OnResize(std::uint32_t width, std::uint32_t height) override
+        {
+            visuals_.OnResize(width, height);
+            if (scene_)
+                scene_->OnResize(width, height);
+            resized_ = resized_ || WindowResolution{width, height} == Changed;
+        }
+        void Shutdown() noexcept override
+        {
+            if (scene_)
+                scene_->Shutdown();
+            scene_.reset();
+            songSelect_.Reset();
+            playback_.StopAll();
+            visuals_.Shutdown();
+        }
+
+      private:
+        static constexpr WindowResolution Changed{960, 540};
+
+        // Song select's read of the BG for the window, then the play Scene for it, as the scene manager enters one.
+        void Enter()
+        {
+            const auto background = assets_.ResolveDefaultSkin(L"Result/Background/Sky.png");
+            const WindowResolution window = services_->window.ClientSize();
+            Check(window == Changed, "The services report the window's size now.");
+            songSelect_ = visuals_.LeaseImage(
+                background, ScreenImageFit({static_cast<float>(window.width), static_cast<float>(window.height)}));
+            auto loaded = TaikoMode{}.CreateSession(Pattern());
+            Check(loaded.Succeeded(), "Window size fixture must load.");
+            GameplayLaunchRequest request{"probe.ymp", {}, "probe-music.mp3", "Taiko"};
+            request.backgroundPath = background;
+            GameplayLaunchStore store;
+            store.SetValidated(request, std::move(loaded.session));
+            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false,
+                                                       texts_, result_);
+            scene_->Initialize(*services_);
+            scene_->BeginScene();
+            scene_->OnResize(window.width, window.height);
+            const auto *node = FindOnCanvases(visuals_, "Loading.Background");
+            const auto *sprite = node ? node->GetComponent<SpriteVisualComponent>() : nullptr;
+            Check(sprite && sprite->Style().normalImage.value == songSelect_.Get().value,
+                  "The loading BG is read at the window's step now, the one song select holds.");
+        }
+
+        bool &verified_;
+        bool resized_{};
+        int frames_{};
+        std::optional<EngineServices> services_;
+        ScreenVisual2DManager visuals_;
+        // Song select's lease of the BG; declared after visuals_, so it ends first (Shutdown also ends it).
+        ImageLease songSelect_;
+        ChartLoadWorkers workers_;
+        const BuiltInAssets assets_ = InstallTestAssets();
+        const UiFonts fonts_{assets_};
+        SkinSetSelection skins_{assets_};
+        AudioPlaybackManager playback_;
+        SceneManager scenes_;
+        TextCatalog texts_{assets_};
+        PlayResultSlot result_;
         std::unique_ptr<RhythmTestScene> scene_;
     };
     // A chart that cannot be opened while its play screen loads: the loading screen names it, nothing is thrown, and
@@ -2696,6 +2823,14 @@ int main(int argc, char **argv)
                   "A broken image must settle the loading screen as before.");
             std::puts(brokenSkin ? "A broken skin image is replaced, the play goes on and the loading BG keeps its image."
                                  : "A broken chart BG only warns on the error line.");
+            return 0;
+        }
+        if (argc > 1 && std::string_view{argv[1]} == "--window-size")
+        {
+            bool verified{};
+            Check(Run(std::make_unique<WindowSizeClient>(verified)) == 0 && verified,
+                  "The play Scene must take the window's size now when it starts.");
+            std::puts("After a resolution change the play Scene lays out and reads its BG for the new size.");
             return 0;
         }
         if (argc > 1 && std::string_view{argv[1]} == "--play-background")

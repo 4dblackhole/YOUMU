@@ -175,6 +175,7 @@ namespace
             MeshRenderSystem meshes;
             TextRenderSystem textRendering;
             AudioSystem audio;
+            FixedWindowSize windowSize{{1920, 1080}};
             TextCatalog texts("Client/Texts/Languages");
             TaikoPlayResult result;
             result.summary.totalNotes = 1;
@@ -189,7 +190,7 @@ namespace
             const UiFonts fonts{assets};
             const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
             auto view = CreateResultView(result, visuals, texts, skin, *theme);
-            view->Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
+            view->Initialize({meshes, textRendering, renderer, audio, windowSize});
             auto *canvas = visuals.FindCanvas(1);
             if (!canvas) throw std::runtime_error("Failure-overlay Canvas missing.");
             for (const auto language : {Language::Korean, Language::English})
@@ -231,6 +232,7 @@ namespace
             MeshRenderSystem meshes;
             TextRenderSystem textRendering;
             AudioSystem audio;
+            FixedWindowSize windowSize{{1920, 1080}};
             TextCatalog texts("Client/Texts/Languages");
             TaikoPlayResult result;
             result.summary.pauseMenuUsed = (mask & 1U) != 0;
@@ -251,7 +253,7 @@ namespace
             const UiFonts fonts{assets};
             const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
             auto view = CreateResultView(result, visuals, texts, skin, *theme);
-            view->Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
+            view->Initialize({meshes, textRendering, renderer, audio, windowSize});
             auto *canvas = visuals.FindCanvas(1);
             if (!canvas) throw std::runtime_error("Usage-overlay Canvas missing.");
             for (const auto language : {Language::Korean, Language::English})
@@ -336,6 +338,7 @@ namespace
             MeshRenderSystem meshes;
             TextRenderSystem textRendering;
             AudioSystem audio;
+            FixedWindowSize windowSize{{1920, 1080}};
             TextCatalog texts("Client/Texts/Languages");
             TaikoPlayResult result;
             ResultViewContext context;
@@ -348,12 +351,13 @@ namespace
             auto view = CreateResultView(result, visuals, texts, skin, *theme, context);
             context.backgroundPath = "later-selection.png";
             context.backgroundOffsetX = 999;
-            view->Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
+            view->Initialize({meshes, textRendering, renderer, audio, windowSize});
             auto *canvas = visuals.FindCanvas(1);
             if (!canvas) throw std::runtime_error("Chart result Canvas missing.");
             for (const auto viewport : std::array<Size, 3>{{{1920, 1080}, {2560, 1080}, {900, 720}}})
             {
                 visuals.OnResize(static_cast<std::uint32_t>(viewport.width), static_cast<std::uint32_t>(viewport.height));
+                windowSize.SetClientSize({static_cast<std::uint32_t>(viewport.width), static_cast<std::uint32_t>(viewport.height)});
                 view->OnResize(static_cast<std::uint32_t>(viewport.width), static_cast<std::uint32_t>(viewport.height));
                 const auto *background = FindNode(canvas->Root(), "Result.Sky");
                 if (!background) throw std::runtime_error("Result background missing.");
@@ -479,11 +483,12 @@ namespace
             MeshRenderSystem meshes;
             TextRenderSystem textRendering;
             AudioSystem audio;
+            FixedWindowSize windowSize{{1280, 720}};
             SkinSetSelection skin{assets};
             const UiFonts fonts{assets};
             const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
             auto view = CreateResultView(result, visuals, texts, skin, *theme);
-            view->Initialize({meshes, textRendering, renderer, audio, 1280, 720});
+            view->Initialize({meshes, textRendering, renderer, audio, windowSize});
             auto *canvas = visuals.FindCanvas(1);
             if (!canvas)
                 throw std::runtime_error("Rank view must own a result Canvas.");
@@ -512,6 +517,7 @@ namespace
                       "Every rank must retain its aspect ratio inside the ring.");
             };
             checkRank();
+            windowSize.SetClientSize({960, 1080});
             view->OnResize(960, 1080);
             checkRank();
             view->Shutdown();
@@ -650,6 +656,7 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         auto &options=taiko->summary.playOptions;
         options.scrollSpeed=2;options.ignoreScrollEffects=true;options.metronome=true;options.mirror=true;
         options.random.enabled=true;options.random.seed=987654321;options.random.attemptProbability=.35;
@@ -659,7 +666,7 @@ namespace
         const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
         auto view = CreateResultView(*result, visuals, texts, skin, *theme,
                                      {L"Recorded song", L"Recorded creator", true, L"Recorded artist"});
-        view->Initialize({meshes, textRendering, renderer, audio, 1280, 720});
+        view->Initialize({meshes, textRendering, renderer, audio, windowSize});
         view->SetVisible(true);
         auto *canvas = visuals.FindCanvas(1);
         if (!canvas)
@@ -827,6 +834,7 @@ namespace
         view->SetVisible(true);
         for (const Size size : {Size{1024, 768}, Size{2560, 1080}, Size{720, 1280}})
         {
+            windowSize.SetClientSize({static_cast<std::uint32_t>(size.width), static_cast<std::uint32_t>(size.height)});
             view->OnResize(static_cast<std::uint32_t>(size.width), static_cast<std::uint32_t>(size.height));
             const auto *root = FindNode(canvas->Root(), "Result.Content");
             if (!root)
@@ -885,6 +893,7 @@ namespace
         std::ofstream(patternPath)<<"Mode: Taiko";
         NullRenderer renderer;ScreenVisual2DManager visuals;visuals.Initialize(renderer,{1280,720});
         TextCatalog texts("Client/Texts/Languages");MeshRenderSystem meshes;TextRenderSystem textRendering;AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         PatternDocument pattern;pattern.sourcePath=patternPath;pattern.mode="Taiko";
         PlaySessionOptions options;options.play.random.enabled=true;options.play.random.seed=123;options.play.judgeLevel=65;
         auto loaded=TaikoMode(options).CreateSession(pattern);
@@ -896,7 +905,7 @@ namespace
         const UiFonts fonts{assets};
         const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
         ResultScene scene(std::move(result),visuals,texts,skin,*theme,writer,display);
-        scene.Initialize({meshes,textRendering,renderer,audio,1280,720});scene.BeginScene();
+        scene.Initialize({meshes,textRendering,renderer,audio, windowSize});scene.BeginScene();
         InputState input;SceneManager manager;
         const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds{5};
         bool saved{};
@@ -954,6 +963,7 @@ namespace
         std::ofstream(patternPath)<<"Mode: Taiko";
         NullRenderer renderer;ScreenVisual2DManager visuals;visuals.Initialize(renderer,{1280,720});
         TextCatalog texts("Client/Texts/Languages");MeshRenderSystem meshes;TextRenderSystem textRendering;AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         PatternDocument pattern;pattern.sourcePath=patternPath;pattern.mode="Taiko";
         InputState idle,enter,escape;
         InputStateTestAccess::Key(enter,VK_RETURN);
@@ -969,7 +979,7 @@ namespace
             const UiFonts fonts{assets};
             const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
             ResultScene scene(loaded.session->TakeResult(PlayEndReason::Interrupted,RhythmTime{}),visuals,texts,skin,*theme,writer,display);
-            scene.Initialize({meshes,textRendering,renderer,audio,1280,720});scene.BeginScene();
+            scene.Initialize({meshes,textRendering,renderer,audio, windowSize});scene.BeginScene();
             SceneManager manager;
             const auto &alert=scene.RecordAlert();
             // Back or Retry reaching the view would throw here: this manager has no song select and no retry.
@@ -1105,6 +1115,10 @@ namespace
             leasesAtStart_ = ScreenVisuals().LiveLeases();
             Check(resultCreations_ == 0 && pending_.Empty(), "Result construction must be deferred.");
         }
+        void OnClientInitialized(const EngineServices &services) override
+        {
+            windowControl_ = services.windowControl;
+        }
         void OnClientUpdated(const UpdateContext &context) override
         {
             if (context.input.WasKeyPressed(VK_SPACE) || context.input.WasKeyPressed(VK_ESCAPE))
@@ -1148,6 +1162,9 @@ namespace
                 auto *canvas = ScreenVisuals().FindCanvas(3);
                 if (!canvas)
                     throw std::runtime_error("The production Result Canvas must be active.");
+                Check(canvas->ViewportSize().width == static_cast<float>(ResizedWindow.width) &&
+                          canvas->ViewportSize().height == static_cast<float>(ResizedWindow.height),
+                      "The Result Scene made after a resolution change is laid out for the new size.");
                 const auto *background = FindNode(canvas->Root(), "Result.Sky");
                 if (!background) throw std::runtime_error("The played result BG must survive gameplay destruction.");
                 Check(background->GetComponent<SpriteVisualComponent>()->Style().normalImage.value ==
@@ -1211,8 +1228,15 @@ namespace
             if (loading == nullptr)
                 return;
             if (!songSelect_)
+            {
                 songSelect_ = ScreenVisuals().LeaseImage(assets_.ResolveDefaultSkin(L"InGame/InputPanel.png"),
                                                          ScreenImageFit(loading->ViewportSize()));
+                // The resolution changes while it plays, as from the options: the Result Scene made afterwards is laid
+                // out for the new size.
+                std::string error;
+                Check(windowControl_ != nullptr && windowControl_->SetClientSize(ResizedWindow, error),
+                      "The window changes size during the play.");
+            }
             sharedDuringPlay_ = sharedDuringPlay_ || ScreenVisuals().LeaseCount(songSelect_.Get()) == 2;
         }
         void PrepareSession()
@@ -1251,6 +1275,9 @@ namespace
         // Song select's lease of the BG (the base class's ScreenVisuals outlives it) and the live leases at start.
         ImageLease songSelect_;
         std::size_t leasesAtStart_{};
+        // Run's window control, lent from Initialize until Shutdown; the size the window changes to during the play.
+        IWindowControl *windowControl_{};
+        static constexpr WindowResolution ResizedWindow{1024, 576};
         bool sharedDuringPlay_{};
     };
 } // namespace

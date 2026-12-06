@@ -408,6 +408,7 @@
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayProgressView.h" />
     <ClInclude Include="Presentation\LaneKeyBeam.h" />
     <ClInclude Include="Presentation\BackgroundLayout.h" />
+    <ClInclude Include="Presentation\LiveWindow.h" />
     <ClCompile Include="Presentation\ScreenImageRead.cpp" />
     <ClInclude Include="Presentation\ScreenImageRead.h" />
     <ClCompile Include="Presentation\OptionsPanel.cpp" />

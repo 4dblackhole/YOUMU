@@ -1,5 +1,6 @@
 #pragma once
 #include "PhantomCore.h"
+#include "Presentation/LiveWindow.h"
 #include "IResultRetry.h"
 #include "Mode/Results/IPlayResult.h"
 #include "Presentation/UiAlert.h"
@@ -73,5 +74,5 @@ class ResultScene final : public PhantomCore::GameScene
     std::optional<UiAlert> recordAlert_; // On recordStatusCanvas_; a result that saves nothing has none.
     PhantomCore::Visual2DInputRouter recordAlertInput_;
     UiErrorLine retryError_;
-    std::uint32_t width_{1280}, height_{720};
+    LiveWindow window_;
 };

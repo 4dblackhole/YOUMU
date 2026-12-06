@@ -309,7 +309,7 @@ void RhythmTestScene::PresentLocalOffset(const double deltaSeconds)
         const auto sign = value > 0 ? std::wstring(L"+") : (value < 0 ? std::wstring(L"−") : std::wstring());
         const auto number = sign + std::to_wstring(value < 0 ? -value : value);
         offsetNotice_.Show(std::vformat(Gameplay(texts_).localOffsetFormat, std::make_wformat_args(number)),
-                           services_->windowWidth, services_->windowHeight);
+                           Window().width, Window().height);
         return;
     }
     offsetNotice_.Update(deltaSeconds);
@@ -332,7 +332,7 @@ void RhythmTestScene::UpdateLoadingSettings(const UpdateContext &context)
         controller_.SetStartHeld(false);
         return;
     }
-    loadingSettings_.Show(services_->windowWidth, services_->windowHeight);
+    loadingSettings_.Show(Window().width, Window().height);
     const auto interaction = loadingSettings_.Update(input);
     // The game window is active when this thread's window is the active one (another program takes it away).
     const LoadingStartWait::Frame frame{context.deltaSeconds, GetActiveWindow() != nullptr, interaction.holdStart};
@@ -413,7 +413,7 @@ void RhythmTestScene::SaveLocalOffset() noexcept
 void RhythmTestScene::PresentScreenFade()
 {
     if (services_)
-        screenFade_.Present(controller_.ScreenFade(), services_->windowWidth, services_->windowHeight);
+        screenFade_.Present(controller_.ScreenFade(), Window().width, Window().height);
 }
 void RhythmTestScene::PresentLoadingScreen()
 {
@@ -479,7 +479,7 @@ void RhythmTestScene::PresentScreenError()
         shownError_ = {std::wstring(parts.kind), std::string(parts.location), std::string(parts.cause),
                        parts.chartBackground, revision};
     }
-    errorLine_.Present(errorText_, services_->windowWidth, services_->windowHeight);
+    errorLine_.Present(errorText_, Window().width, Window().height);
 }
 void RhythmTestScene::UpdatePauseMenu(const UpdateContext &context, SceneManager &scenes)
 {
@@ -489,7 +489,7 @@ void RhythmTestScene::UpdatePauseMenu(const UpdateContext &context, SceneManager
         return;
     }
     pauseMenu_.SetPreparationFailed(controller_.PreparationFailed());
-    pauseMenu_.Show(services_->windowWidth, services_->windowHeight, controller_.CanContinue(),
+    pauseMenu_.Show(Window().width, Window().height, controller_.CanContinue(),
                      controller_.Session().Timeline().MeasureSpans().size());
     if (const auto command = pauseMenu_.Update(context.input))
         std::visit([&](const auto kind) { Run(kind, context, scenes); }, *command);
@@ -538,16 +538,15 @@ void RhythmTestScene::Render(const RenderContext &)
         view_.UpdatePresentation(controller_.Time());
     }
 }
+WindowResolution RhythmTestScene::Window() const noexcept
+{
+    return services_ ? services_->window.ClientSize() : WindowResolution{};
+}
 void RhythmTestScene::OnResize(std::uint32_t width, std::uint32_t height)
 {
-    if (services_)
-    {
-        services_->windowWidth = width;
-        services_->windowHeight = height;
-    }
     // A larger window reads the chart BG again on the next Update; the shown image stays until then.
     background_.SetWindow({static_cast<float>(width), static_cast<float>(height)});
-    view_.OnResize(width, height);
+    view_.OnResize();
     errorLine_.OnResize(width, height);
     screenFade_.OnResize(width, height);
     offsetNotice_.OnResize(width, height);

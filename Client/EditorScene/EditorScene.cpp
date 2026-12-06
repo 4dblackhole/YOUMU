@@ -42,9 +42,9 @@ void EditorScene::Update(const UpdateContext &context, SceneManager &scenes)
     }
     workspace_.UpdatePlayback();
 }
-void EditorScene::OnResize(std::uint32_t width, std::uint32_t height)
+void EditorScene::OnResize(std::uint32_t, std::uint32_t)
 {
-    view_.Resize(width, height);
+    view_.Resize();
 }
 void EditorScene::Shutdown() noexcept
 {
