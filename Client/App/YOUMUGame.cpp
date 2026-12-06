@@ -364,8 +364,8 @@ void YOUMUGame::UpdateScreenshots(const UpdateContext &context)
         screenshots_.Request();
     for (const ScreenshotEnd &end : screenshots_.TakeEnded())
     {
-        // The stress removes each file it saved at once, so a long run does not fill the disk; the player's own
-        // screenshots (older names) are never touched.
+        // The stress removes each file it saved at once, so a long run does not fill the disk. Files from before the
+        // run are never touched; one taken with F12 during the run is removed too (a stress run keeps none).
         if (stressShots && end.notice == ScreenshotNotice::Saved)
         {
             std::error_code ignored;
