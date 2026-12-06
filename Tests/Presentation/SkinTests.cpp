@@ -254,13 +254,27 @@ namespace
         Check(renderer.loaded.size() == jacketLoads && visuals.ImageCount() == jacketImages &&
                   visuals.LiveLeases() == jacketLeases,
               "Switching the jacket frame's key reads, registers and leases nothing more.");
-        // Leaving the test skin ends the leases of its own images.
+        // Leaving the test skin ends the leases of its own images. Its manifest was edited above, so it gets its own
+        // sheet again and is read anew by selecting it again.
+        Write(skin / "skin.ini", "[Folders]\nMusicSelect=Select\n[MusicSelect]\nPanels.Sheet=panel.png\n");
+        Check(selection.Select(L"Default Skin", error), error.c_str());
+        const ImageHandle defaultSheet = Image(sheet);
+        Check(selection.Select(L"Test Skin", error), error.c_str());
+        visuals.Update(0);
         const ImageHandle testSheet = Image(sheet);
-        Check(testSheet && visuals.LeaseCount(testSheet) > 0, "The test skin's sheet is leased while it is shown.");
+        Check(testSheet && testSheet.value != defaultSheet.value && visuals.LeaseCount(testSheet) > 0,
+              "The test skin's own sheet is leased while it is shown.");
         Check(selection.Select(L"Default Skin", error), error.c_str());
         visuals.Update(0);
         static_cast<void>(logo.Update(InputState{}, 0));
-        Check(visuals.LeaseCount(testSheet) == 0, "After switching away no lease of the test skin's own image is left.");
+        // A hidden part (the wide-screen sheet extension) skips Update, so it keeps the test skin's image until it is shown.
+        auto &extension = Find(musicRoot, "SheetExtension");
+        Check(!extension.IsVisible() && visuals.LeaseCount(testSheet) == 1,
+              "Only the hidden part still leases the test skin's image.");
+        extension.SetVisible(true);
+        visuals.Update(0);
+        Check(visuals.LeaseCount(testSheet) == 0, "Once every part has refreshed no lease of the test skin's image is left.");
+        extension.SetVisible(false);
         music.Shutdown();
         logo.Shutdown();
         Check(visuals.CanvasCount() == 0, "View shutdown must destroy owned skin bindings.");
