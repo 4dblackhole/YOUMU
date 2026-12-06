@@ -21,6 +21,9 @@
 #include <fstream>
 #include <iostream>
 #include <set>
+#include <array>
+#include <limits>
+#include <utility>
 
 using namespace PhantomCore;
 
@@ -852,12 +855,12 @@ namespace
                       std::ranges::find(outputs, std::wstring(L"ASIO")) != outputs.end(),
                   "Output names stay WASAPI and ASIO.");
         }
-        // The offset is the engine's number field, driven as a Scene drives it: a click types into it, Enter saves
+        // The offset is the engine's number box, driven as a Scene drives it: a click types into it, Enter saves
         // and ends the typing, Escape puts the saved value back, and a sideways drag changes it.
         {
             Visual2DKeyboardRouter keyboard;
             auto &offsetNode = FindNode(canvas.Root(), "Options.Offset.Input");
-            const auto &offset = *offsetNode.GetComponent<TextFieldComponent>();
+            const auto &offset = *offsetNode.GetComponent<NumberBoxComponent>();
             Reveal(canvas, offsetNode);
             const Point centre = Centre(offsetNode);
             const auto drive = [&](const Point at, const bool down, const bool changed,
@@ -880,25 +883,37 @@ namespace
             };
             const auto offsetMs = [&] { return settings.Values().globalOffsetMs; };
             clickAt(centre);
-            Check(panel.OwnsKeyboard() && offset.HasKeyboardFocus(), "A click on the offset field types into it.");
+            Check(panel.OwnsKeyboard() && offset.IsEditing(), "A click on the offset field types into it.");
             typeLine(L"100", VK_RETURN);
             Check(offsetMs() == 100 && !panel.OwnsKeyboard() && offset.Text() == L"100",
                   "Enter saves integer milliseconds and ends the typing.");
             clickAt(centre);
             typeLine(L"-5", VK_RETURN);
             Check(offsetMs() == -5, "Negative offsets persist.");
-            for (const std::wstring_view refused : {L"", L"1.5", L"--3", L"2147483648", L"-2147483649"})
+            for (const std::wstring_view refused : {L"", L"--3", L"-"})
             {
                 clickAt(centre);
                 typeLine(refused, VK_RETURN);
                 Check(offsetMs() == -5 && offset.Text() == L"-5" && !panel.OwnsKeyboard(),
-                      "A text that is not an int32 is refused: the saved offset comes back in the field.");
+                      "A text that is no number is refused: the saved offset comes back in the box.");
             }
+            clickAt(centre);
+            typeLine(L"1.5", VK_RETURN);
+            Check(offsetMs() == 15, "A whole-number box takes no point: 1.5 is typed as 15.");
             for (const std::wstring_view end : {L"2147483647", L"-2147483648"})
             {
                 clickAt(centre);
                 typeLine(end, VK_RETURN);
                 Check(std::to_wstring(offsetMs()) == end, "The ends of int32 are offsets.");
+            }
+            const std::array<std::pair<std::wstring_view, std::int32_t>, 2> pastEnds{
+                {{L"2147483648", std::numeric_limits<std::int32_t>::max()},
+                 {L"-2147483649", std::numeric_limits<std::int32_t>::min()}}};
+            for (const auto &[typed, kept] : pastEnds)
+            {
+                clickAt(centre);
+                typeLine(typed, VK_RETURN);
+                Check(offsetMs() == kept, "A number past int32 is kept at its end.");
             }
             clickAt(centre);
             typeLine(L"-5", VK_RETURN);
@@ -906,6 +921,13 @@ namespace
             typeLine(L"77", VK_ESCAPE);
             Check(offsetMs() == -5 && offset.Text() == L"-5" && !panel.OwnsKeyboard(),
                   "Escape drops the typed offset and ends the typing.");
+            // While typing, Up and Down step a millisecond and save at once; the box keeps the keyboard.
+            clickAt(centre);
+            drive(centre, false, false, {{TextInputEvent::EditKey{VK_UP, false, false, false}}});
+            Check(offsetMs() == -4 && panel.OwnsKeyboard(), "Up adds a millisecond and saves it.");
+            drive(centre, false, false, {{TextInputEvent::EditKey{VK_DOWN, false, false, false}}});
+            Check(offsetMs() == -5, "Down takes it back.");
+            typeLine(L"", VK_ESCAPE);
             // A drag: 1 ms per pixel from the value at the press, saved once on the release.
             const auto drag = [&](const float dx) {
                 const auto before = offsetMs();
@@ -940,9 +962,9 @@ namespace
             // One keyboard edit at a time. The offset field taking the focus ends a position number being typed...
             const auto savedPosition = settings.Values().windowPosition;
             click("Options.Position.X");
-            Check(panel.OwnsKeyboard() && !offset.HasKeyboardFocus(), "The X field types a position.");
+            Check(panel.OwnsKeyboard() && !offset.IsEditing(), "The X field types a position.");
             clickAt(here());
-            Check(offset.HasKeyboardFocus(), "A click on the offset field takes the focus.");
+            Check(offset.IsEditing(), "A click on the offset field takes the focus.");
             Check(panel.HandleKey('7', router) && panel.HandleKey(VK_RETURN, router), "Keys go to the focused field.");
             Check(settings.Values().windowPosition == savedPosition && fieldText(positionX) != L"7",
                   "The position number being typed ended: its keys no longer reach it.");
@@ -951,7 +973,7 @@ namespace
             clickAt(here());
             click("Options.Position.X");
             drive(here(), false, false);
-            Check(!offset.HasKeyboardFocus() && offset.Text() == L"-5" && offsetMs() == -5,
+            Check(!offset.IsEditing() && offset.Text() == L"-5" && offsetMs() == -5,
                   "A position edit starting makes the offset field give the focus up.");
             Check(panel.HandleKey('3', router) && panel.HandleKey(VK_BACK, router), "The position field takes the keys.");
 

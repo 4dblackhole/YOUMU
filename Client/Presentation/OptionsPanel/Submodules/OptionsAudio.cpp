@@ -2,7 +2,6 @@
 #include "OptionsPanelStyle.h"
 #include "Presentation/UiKit.h"
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <limits>
 
@@ -62,23 +61,20 @@ void OptionsAudio::CreateDeviceControls()
 void OptionsAudio::CreateOffsetControls()
 {
     // A short number box followed by its unit.
-    constexpr float FieldBoxWidth = 112;
+    constexpr float FieldBoxWidth = 112, UnitRoom = 48;
     auto &content = context_.Content();
     const float contentHeight = context_.ContentHeight();
     const float top = context_.NextField(ControlHeight);
     offsetLabel_ = &CreateFieldLabel(context_.Fonts(), content, top, "Options.Offset.Label");
-    offsetField_ = &CreateButton(content, TopLeft({ContentLeft, top + ControlOffset, FieldBoxWidth, ControlHeight}, contentHeight),
-                                 L"", "Options.Offset.Field");
-    StyleFieldButton(context_.Fonts(), *offsetField_, true);
-    offsetInput_ = &ui_kit::FormField(context_.Theme(), *offsetField_, {0, 0, FieldBoxWidth, ControlHeight}, true,
-                                      "Options.Offset.Input");
-    OffsetInput().SetScrub(NumberScrub{1.0 / OffsetPixelsPerMs, std::numeric_limits<std::int32_t>::min(),
-                                       std::numeric_limits<std::int32_t>::max(), OffsetDragThreshold});
-    // Enter saves the offset and ends the typing, as the position fields do.
-    OffsetInput().SetSubmitReleasesFocus(true);
-    AddFieldLine(content, *offsetField_, "Options.Offset.Line");
-    offsetUnit_ = &CreateCaption(context_.Fonts(), content, {ContentLeft + FieldBoxWidth + 8, top + ControlOffset, 40, ControlHeight}, 13, 400,
-                                 ui_colors::theme::Caption, "Options.Offset.Unit");
+    // Whole milliseconds within int32; a drag moves a millisecond per Canvas unit.
+    const NumberBoxRange range{std::numeric_limits<std::int32_t>::min(), std::numeric_limits<std::int32_t>::max(), 1, 0};
+    auto look = NumberBoxLook(context_.Theme(), FieldBoxWidth, L"ms");
+    look.pixelsPerStep = OffsetPixelsPerMs;
+    look.dragThreshold = OffsetDragThreshold;
+    const Rect box = TopLeft({ContentLeft, top + ControlOffset, FieldBoxWidth, ControlHeight}, contentHeight);
+    offsetBox_ = &CreateNumberBox(content, {box.x, box.y, FieldBoxWidth + UnitRoom, box.height}, range,
+                                  context_.Settings().Values().globalOffsetMs, std::move(look), "Options.Offset.Input");
+    AddFieldLine(content, box, offsetBox_->ZIndex(), "Options.Offset.Line");
 }
 
 void OptionsAudio::Refresh()
@@ -148,11 +144,10 @@ void OptionsAudio::RefreshDeviceControls()
 void OptionsAudio::RefreshOffsetControls()
 {
     SetCaption(context_.Fonts(), *offsetLabel_, std::wstring(Options(context_.Texts()).globalOffset));
-    SetCaption(context_.Fonts(), *offsetUnit_, L"ms");
     // Typing or a drag shows its own text until it is saved or given up.
-    auto &input = OffsetInput();
-    if (!input.HasKeyboardFocus() && !input.IsScrubbing())
-        input.SetText(std::to_wstring(context_.Settings().Values().globalOffsetMs));
+    auto &box = OffsetBox();
+    if (!box.IsEditing() && !box.IsDragging())
+        box.SetValue(context_.Settings().Values().globalOffsetMs);
 }
 
 std::wstring OptionsAudio::Notice() const
@@ -292,36 +287,41 @@ OptionsPointer OptionsAudio::ProcessPointer(const InputState &, const std::optio
     for (auto &volume : volumes_)
         if (volume.IsDragging())
             return OptionsPointer::Sliding;
-    // The offset field's drag is the engine field's own (NumberScrub); it holds the frame while it lasts.
-    return OffsetInput().IsScrubbing() ? OptionsPointer::Sliding : OptionsPointer::Free;
+    // The offset box's drag is the engine box's own; it holds the frame while it lasts.
+    return OffsetBox().IsDragging() ? OptionsPointer::Sliding : OptionsPointer::Free;
 }
 
-TextFieldComponent &OptionsAudio::OffsetInput() const
+NumberBoxComponent &OptionsAudio::OffsetBox() const
 {
-    return RequireComponent<TextFieldComponent>(*offsetInput_);
+    return RequireComponent<NumberBoxComponent>(*offsetBox_);
 }
 
 bool OptionsAudio::OwnsKeyboard() const noexcept
 {
-    const auto *input = offsetInput_ != nullptr ? offsetInput_->GetComponent<TextFieldComponent>() : nullptr;
-    return input != nullptr && input->HasKeyboardFocus();
+    const auto *box = offsetBox_ != nullptr ? offsetBox_->GetComponent<NumberBoxComponent>() : nullptr;
+    return box != nullptr && box->IsEditing();
 }
 
 bool OptionsAudio::ProcessOffsetAction(const Action &action)
 {
-    if (offsetInput_ == nullptr || action.source != offsetInput_->Id())
+    if (offsetBox_ == nullptr || action.source != offsetBox_->Id())
         return false;
     const auto type = action.Type();
     if (type == ActionType::ValueChanged)
         context_.CollapseCombos();
-    else if (type == ActionType::TextCanceled)
-        RefreshOffsetControls();
-    else if (type == ActionType::TextSubmitted || type == ActionType::ValueCommitted)
-        ApplyOffset();
-    else if (action.FocusGained() == false)
-        ApplyOffset();
     else if (action.FocusGained() == true)
-        context_.CancelOtherKeyboardEdits(*this); // A position number being typed ends; the keys are this field's.
+        context_.CancelOtherKeyboardEdits(*this); // A position number being typed ends; the keys are this box's.
+    if (type != ActionType::ValueCommitted)
+        return true;
+    // The box keeps the value within int32 and whole; an unchanged offset saves nothing.
+    const auto value = static_cast<std::int32_t>(std::llround(action.Value().value_or(0.0)));
+    if (value != context_.Settings().Values().globalOffsetMs)
+    {
+        auto candidate = context_.Settings().Values();
+        candidate.globalOffsetMs = value;
+        static_cast<void>(context_.Save(candidate));
+    }
+    context_.RefreshStatus();
     return true;
 }
 
@@ -329,40 +329,13 @@ void OptionsAudio::HandleKey(std::uint16_t)
 {
 }
 
-// The field's text becomes the offset when it is an integer within int32; otherwise the saved one comes back with
-// an error. An unchanged offset saves nothing.
-void OptionsAudio::ApplyOffset()
-{
-    const std::wstring_view text = OffsetInput().Text();
-    std::string draft;
-    draft.reserve(text.size());
-    for (const auto character : text)
-        draft.push_back(static_cast<char>(character)); // The field takes digits, '.' and '-' only.
-    std::int32_t value{};
-    const auto parsed = std::from_chars(draft.data(), draft.data() + draft.size(), value);
-    if (parsed.ec != std::errc{} || parsed.ptr != draft.data() + draft.size())
-    {
-        context_.SetStatus(OptionsStatus::InvalidInput);
-        context_.StatusDetail() = "Offset must be an integer number of milliseconds within int32 range.";
-    }
-    else if (value != context_.Settings().Values().globalOffsetMs)
-    {
-        auto candidate = context_.Settings().Values();
-        candidate.globalOffsetMs = value;
-        static_cast<void>(context_.Save(candidate));
-    }
-    if (!OffsetInput().HasKeyboardFocus())
-        RefreshOffsetControls();
-    context_.RefreshStatus();
-}
-
-// Another keyboard edit starts: the offset field shows the saved value again and gives its focus up.
+// Another keyboard edit starts: the offset box shows the saved value again and gives its focus up.
 void OptionsAudio::CancelKeyboardEdit()
 {
-    if (offsetInput_ == nullptr)
+    if (offsetBox_ == nullptr)
         return;
-    OffsetInput().SetText(std::to_wstring(context_.Settings().Values().globalOffsetMs));
-    OffsetInput().ReleaseFocus();
+    OffsetBox().SetValue(context_.Settings().Values().globalOffsetMs);
+    OffsetBox().ReleaseFocus();
 }
 
 void OptionsAudio::AppendCombos(std::vector<Visual2DNode *> &combos) const
@@ -378,5 +351,5 @@ void OptionsAudio::Shutdown() noexcept
     middlewareLabel_ = outputLabel_ = driverLabel_ = bufferLabel_ = musicLabel_ = nullptr;
     middlewareCombo_ = outputCombo_ = driverCombo_ = bufferCombo_ = musicCombo_ = nullptr;
     driverIndices_.clear();
-    offsetLabel_ = offsetField_ = offsetInput_ = offsetUnit_ = nullptr;
+    offsetLabel_ = offsetBox_ = nullptr;
 }

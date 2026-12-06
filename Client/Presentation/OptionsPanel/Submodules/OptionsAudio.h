@@ -49,12 +49,10 @@ class OptionsAudio final : public OptionsCategory
     void RestoreAudio(PhantomCore::AudioOutputBackend output, std::optional<int> driver, std::string &error);
     [[nodiscard]] std::string DriverName(std::optional<int> index) const;
     [[nodiscard]] bool SavedDriverActive(const SavedAudioDriver &saved) const;
-    // The offset field's actions: Enter or leaving the field saves the typed offset (an integer within int32, else
-    // an error and the saved value back), Escape puts the saved value back, a drag (1 ms per Canvas unit, the
-    // engine's NumberScrub) saves at its release. False for another control's action.
+    // The offset box's actions (the engine NumberBox: typing, a drag of 1 ms per Canvas unit, the wheel and Up/Down
+    // while it has the keyboard): its ValueCommitted saves the offset. False for another control's action.
     bool ProcessOffsetAction(const PhantomCore::Action &action);
-    void ApplyOffset();
-    [[nodiscard]] PhantomCore::TextFieldComponent &OffsetInput() const;
+    [[nodiscard]] PhantomCore::NumberBoxComponent &OffsetBox() const;
 
     std::array<OptionsPercentSlider, VolumeSliderCount> volumes_{};
     // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
@@ -63,6 +61,6 @@ class OptionsAudio final : public OptionsCategory
     PhantomCore::Visual2DNode *middlewareCombo_{}, *outputCombo_{}, *driverCombo_{}, *bufferCombo_{},
         *musicCombo_{};
     std::vector<int> driverIndices_;
-    // offsetField_ is the box, offsetInput_ the engine number field filling it.
-    PhantomCore::Visual2DNode *offsetLabel_{}, *offsetField_{}, *offsetInput_{}, *offsetUnit_{};
+    // offsetBox_ is the engine number box with its "ms" unit.
+    PhantomCore::Visual2DNode *offsetLabel_{}, *offsetBox_{};
 };
