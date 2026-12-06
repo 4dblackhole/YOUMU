@@ -1,16 +1,20 @@
 ﻿param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug', [string[]]$Runners = @(), [switch]$AllRunners, [switch]$Core,
-      [switch]$NoBuildCache)
+      [switch]$NoBuildCache, [switch]$Asan)
 # 로직·카탈로그 테스트, smoke 4종(-Core), 이름을 준 Presentation 러너(-Runners A,B 또는 -AllRunners)를 차례로 돌립니다.
 # smoke는 Client 프로젝트가 만든 게임 exe(msbuild의 TargetPath)만 실행하고, 실행한 경로를 출력합니다. 없으면 실패합니다.
 # 실행하는 동안 Engine 잠금을 쥐므로 다른 세션의 빌드·엔진 검사와 겹치지 않습니다. 로그: build/verify/
 # -AllRunners는 Tests/Presentation/Run*.ps1 전부입니다(측정 하네스 RunGameplayTimingProbe 제외).
 # 러너의 테스트 exe는 입력이 지난번과 같으면 다시 컴파일하지 않고 지난번 것을 실행합니다(TestBuildCache.ps1).
 # 테스트는 언제나 실행합니다. -NoBuildCache는 테스트 exe도 언제나 다시 빌드합니다.
+# -Asan은 러너의 테스트 소스를 AddressSanitizer로 빌드해 돌립니다(TestBuildCache.ps1). 보관한 exe를 쓰지 않고 늘 다시
+# 빌드하므로 링크한 PDB와 exe가 어긋나지 않습니다. 게임 exe·로직 테스트는 계측하지 않으므로 -Core와 함께 쓰지 않습니다.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Common.ps1')
 Enter-YoumuDevShell
 if (-not $env:FMOD_ROOT) { throw 'FMOD_ROOT를 설정하세요(Presentation 러너가 FMOD import library를 링크합니다).' }
-if ($NoBuildCache) { $env:YOUMU_TEST_BUILD_CACHE = '0' }
+if ($Asan -and $Core) { throw '-Asan은 러너만 계측합니다. -Core 없이 실행하세요.' }
+if ($NoBuildCache -or $Asan) { $env:YOUMU_TEST_BUILD_CACHE = '0' }
+if ($Asan) { $env:YOUMU_TEST_ASAN = '1' }
 . (Join-Path $PSScriptRoot 'TestBuildCache.ps1')
 
 # 테스트하는 동안 이 워크트리의 게임·테스트 exe 소리를 그 앱 볼륨으로 줄입니다(TestAudioVolume.ps1, Windows 전체 볼륨은 그대로).
