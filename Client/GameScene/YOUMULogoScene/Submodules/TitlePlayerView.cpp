@@ -224,7 +224,8 @@ void TitlePlayerView::SetDisplay(const TitlePlayerDisplay &display)
         seekDrag_.reset();
     if (songChanged)
         ApplySong();
-    // Song select releases backgrounds it no longer keeps; a released album art registers again.
+    // Another screen that registered the same file at the same size step may release it; a released album art
+    // registers again.
     if (artworkChanged || songChanged || ArtworkReleased())
         ApplyArtwork(display_.song ? display_.song->artwork : std::filesystem::path{});
     if ((playingChanged || songChanged) && nodes_)
@@ -262,39 +263,47 @@ void TitlePlayerView::ApplyArtwork(const std::filesystem::path &path)
     const bool released = ArtworkReleased();
     if (path == artworkPath_ && !released && !ArtworkTooSmall())
         return;
-    // The player keeps one album art, so stepping through many songs here does not pile up images. Song select
-    // registers the previous one again if it shows that song.
-    if (artworkHandle_ && !released)
-        visuals_.ReleaseImage(artworkHandle_);
+    const ImageHandle previous = released ? ImageHandle{} : artworkHandle_;
+    // The same art read for a larger box: a read that fails keeps the smaller one shown.
+    const bool growing = path == artworkPath_ && previous;
     artworkPath_ = path;
-    artworkHandle_ = {};
-    artworkImageSize_ = {};
-    auto &sprite = RequireComponent<SpriteVisualComponent>(*nodes_->artworkImage);
-    sprite.SetImage({});
-    nodes_->artworkImage->SetVisible(false);
-    if (path.empty())
+    const std::optional<ImageHandle> image = RegisterArtwork(path);
+    if (!image && growing)
+    {
+        artworkReadFit_ = artworkFit_;
         return;
+    }
+    // The player keeps one album art, so stepping through many songs here does not pile up images. The new art is
+    // registered first: a larger step of the same file may borrow the old one's texture, which then stays.
+    if (previous && (!image || image->value != previous.value))
+        visuals_.ReleaseImage(previous);
+    auto &sprite = RequireComponent<SpriteVisualComponent>(*nodes_->artworkImage);
+    artworkHandle_ = image.value_or(ImageHandle{});
+    artworkImageSize_ = image ? DrawableImageSize(visuals_, *image).value_or(Size{}) : Size{};
+    artworkReadFit_ = artworkFit_;
+    sprite.SetImage(artworkHandle_);
+    nodes_->artworkImage->SetVisible(image.has_value());
+    if (image)
+        LayoutArtworkImage();
+}
+
+std::optional<ImageHandle> TitlePlayerView::RegisterArtwork(const std::filesystem::path &path)
+{
+    if (path.empty())
+        return std::nullopt;
     try
     {
         const auto registered = visuals_.TryRegisterImage(path, artworkFit_);
         const auto *const found = std::get_if<ImageHandle>(&registered);
         // Artwork that does not load keeps the empty box, like the failures caught below.
-        if (found == nullptr)
-            return;
-        const ImageHandle image = *found;
-        const auto size = DrawableImageSize(visuals_, image);
-        if (!size)
-            return;
-        artworkImageSize_ = *size;
-        artworkHandle_ = image;
-        artworkReadFit_ = artworkFit_;
-        sprite.SetImage(image);
-        LayoutArtworkImage();
-        nodes_->artworkImage->SetVisible(true);
+        if (found == nullptr || !DrawableImageSize(visuals_, *found))
+            return std::nullopt;
+        return *found;
     }
     catch (const std::exception &)
     {
         // Missing or corrupt artwork keeps the empty box until the song changes.
+        return std::nullopt;
     }
 }
 

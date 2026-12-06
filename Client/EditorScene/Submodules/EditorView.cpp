@@ -190,8 +190,17 @@ void EditorView::DrawImage(const Rect r, const ImageHandle image, const Color ti
 
 void EditorView::ContainedImage(Rect r, const std::filesystem::path &image, Color tint)
 {
+    DrawContained(r, visuals.RegisterImage(image), tint);
+}
+
+void EditorView::ContainedThumbnail(Rect r, const std::filesystem::path &image, Color tint)
+{
     // Read just large enough for the box on screen; a larger window reads it again at the next size step.
-    const auto handle = visuals.RegisterImage(image, ImageFitFor({r.width, r.height}, PixelScale()));
+    DrawContained(r, visuals.RegisterImage(image, ImageFitFor({r.width, r.height}, PixelScale())), tint);
+}
+
+void EditorView::DrawContained(const Rect r, const ImageHandle handle, const Color tint)
+{
     if (handle.value == 0)
         throw std::runtime_error("The chart background image could not be loaded.");
     DrawImage(ContainedImageBounds(r, visuals.GetImageSize(handle).value_or(Size{})), handle, tint);

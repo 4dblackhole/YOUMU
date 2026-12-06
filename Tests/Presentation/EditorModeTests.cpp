@@ -158,6 +158,12 @@ namespace
         {
             contained.push_back(r);
         }
+        // Drawn from a file read at the box's size, not the file's.
+        std::vector<Rect> thumbnails;
+        void ContainedThumbnail(Rect r, const std::filesystem::path &, Color) override
+        {
+            thumbnails.push_back(r);
+        }
         std::vector<std::function<void()>> actions;
         std::vector<std::filesystem::path> images;
         std::vector<Rect> imageRectangles;
@@ -1970,8 +1976,8 @@ namespace
         state.SetPreview();
         state.Mode().DrawChart(preview, state, texts);
         const auto score = preview.areas.score;
-        Check(preview.contained.size() == 1,
-              "Preview must draw the whole BG once inside its area.");
+        Check(preview.contained.size() == 1 && preview.thumbnails.empty(),
+              "Preview must draw the whole BG once inside its area, read at the file's size.");
         Check(std::ranges::none_of(preview.images, [](const auto &image) { return image == "Chart BG.png"; }),
               "Preview must not stretch the BG over its area.");
         const auto &drawn = preview.contained.front();
@@ -1980,8 +1986,11 @@ namespace
         RecordingCanvas metadata;
         metadata.areas.background = "Chart BG.png";
         state.Mode().DrawMetadata(metadata, state, texts);
-        Check(metadata.contained.size() == 1, "The Metadata thumbnail must draw the whole BG once.");
-        const auto &thumbnail = metadata.contained.front();
+        Check(metadata.thumbnails.size() == 1 && metadata.contained.empty(),
+              "The Metadata thumbnail must draw the whole BG once, read at its box's size.");
+        if (metadata.thumbnails.empty())
+            return;
+        const auto &thumbnail = metadata.thumbnails.front();
         Check(NearAll({thumbnail.width, thumbnail.height}, {128, 72}),
               "The Metadata thumbnail must fit the BG inside its 128x72 box.");
         Check(std::ranges::none_of(metadata.images, [](const auto &image) { return image == "Chart BG.png"; }),

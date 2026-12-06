@@ -101,6 +101,8 @@ class TitlePlayerView final
     void CreateControls(PhantomCore::Visual2DNode &board, Nodes &nodes);
     void ApplySong();
     void ApplyArtwork(const std::filesystem::path &path);
+    // The album art registered for artworkFit_, or none when the path is empty or the file does not load.
+    [[nodiscard]] std::optional<PhantomCore::ImageHandle> RegisterArtwork(const std::filesystem::path &path);
     // The shown art was read for a smaller size step than its box now needs.
     [[nodiscard]] bool ArtworkTooSmall() const noexcept;
     [[nodiscard]] bool ArtworkReleased() const noexcept;
