@@ -49,6 +49,11 @@ public:
                                             const std::filesystem::path &path, std::string &errorMessage,
                                             PhantomCore::AudioLoadMode loadMode = PhantomCore::AudioLoadMode::Sample);
     AudioResourceState PrepareResources();
+    // The music clip's load failure, or none while it loads, after it loaded and without music. PrepareResources
+    // reports the same failure; a caller that plays on without music asks this first and drops the music.
+    [[nodiscard]] std::optional<std::string> MusicLoadFailure();
+    // Forgets the music clip and its voice and clears LastError, so the session plays on without music.
+    void DropMusic();
     // Sound files ready at the last PrepareResources; a file shared by several sound ids counts once.
     [[nodiscard]] FileProgress LoadedFiles() const noexcept { return loadedFiles_; }
     bool ConfigurePlayback(const PlayOptions &options, std::string &error);

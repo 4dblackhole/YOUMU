@@ -1,5 +1,6 @@
 #include "SongPreviewController.h"
 #include "App/MusicLoadMode.h"
+#include "Diagnostics/GameLog.h"
 #include <algorithm>
 using namespace PhantomCore;
 
@@ -79,13 +80,19 @@ void SongPreviewController::LoadTrack()
         audioSystem_->LoadSound(trackPath_, MusicLoadMode(loading_), errorMessage);
     if (loadedClip == nullptr)
     {
-        trackFailed_ = true;
-        transport_.Stop();
+        FailTrack(errorMessage);
         return;
     }
     slot.clip = std::shared_ptr<AudioClip>(std::move(loadedClip));
     slot.audioPath = trackPath_;
     pendingPreviewSlot_ = slotIndex;
+}
+
+void SongPreviewController::FailTrack(const std::string_view reason)
+{
+    trackFailed_ = true;
+    transport_.Stop();
+    game_log::Write("song preview not played: " + game_log::ToUtf8(trackPath_.wstring()) + ": " + std::string(reason));
 }
 
 void SongPreviewController::PollPendingTrack()
@@ -109,8 +116,8 @@ void SongPreviewController::PollPendingTrack()
     }
     if (current)
     {
-        trackFailed_ = true;
-        transport_.Stop();
+        const auto *const reason = std::get_if<std::string>(&status);
+        FailTrack(reason ? *reason : "The audio did not load.");
     }
     StopPreviewSlot(pending);
 }
@@ -128,8 +135,7 @@ void SongPreviewController::PlayPendingPreview(const std::size_t slotIndex)
     const std::optional<AudioPlaybackId> playbackId = audioPlayback_.Play(slot.clip, settings, nullptr, errorMessage);
     if (!playbackId)
     {
-        trackFailed_ = true;
-        transport_.Stop();
+        FailTrack(errorMessage);
         StopPreviewSlot(slot);
         return;
     }
@@ -274,8 +280,7 @@ bool SongPreviewController::UpdatePreviewAudio(const double deltaSeconds, const 
             if (current)
             {
                 currentPreviewSlot_.reset();
-                trackFailed_ = true;
-                transport_.Stop();
+                FailTrack("The stream could not reach the preview position.");
             }
             continue;
         }

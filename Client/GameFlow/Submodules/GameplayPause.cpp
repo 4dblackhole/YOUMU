@@ -93,7 +93,8 @@ bool GameplaySessionController::UpdatePendingRetry(const UpdateContext &context)
     if (*retryFadeElapsed_ < RetryFadeSeconds)
         return true;
     retryFadeElapsed_.reset();
-    if (audio_.Resources() == AudioResourceState::Failed)
+    // Failed resources load again, and so does music the attempt dropped (it may read now).
+    if (audio_.Resources() == AudioResourceState::Failed || audio_.MusicWarning())
     {
         RegisterAudio(context.audio);
         audio_.RestartResourcePolling();

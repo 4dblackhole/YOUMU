@@ -5,6 +5,7 @@
 #include <array>
 #include <filesystem>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 // Plays the one song the title player and song select share, identified by its
@@ -79,6 +80,9 @@ class SongPreviewController final
   private:
     void BeginTrack(const std::filesystem::path &audioPath);
     void LoadTrack();
+    // The current song's audio did not open, load, start or seek: it stays stopped until the selection changes or the
+    // player asks again, and the game log gets one line saying why.
+    void FailTrack(std::string_view reason);
     void PollPendingTrack();
     void PlayPendingPreview(std::size_t slotIndex);
     [[nodiscard]] bool RestartVoice(PreviewSlot &slot);

@@ -310,6 +310,8 @@ namespace
     std::size_t sampleStarts{}, clipLoads{}, musicResumes{};
     bool failNextMusicStart{};
     bool failSampleLoads{};
+    // The music file opens but does not decode (Poll reports it), as a broken or unsupported file does.
+    bool failMusicLoads{};
     int sampleDelayMs{};
     std::chrono::steady_clock::time_point samplesReadyAt{};
     struct ClipState
@@ -428,6 +430,8 @@ namespace
         {
             if (!state_->music && failSampleLoads)
                 return std::string("Injected hit sound load failure.");
+            if (state_->music && failMusicLoads)
+                return std::string("Injected music decode failure.");
             return std::chrono::steady_clock::now() < state_->readyAt ? AudioClipLoadState::Loading
                                                                       : AudioClipLoadState::Ready;
         }
@@ -870,7 +874,8 @@ namespace
         };
 
       public:
-        BrokenImageClient(bool &verified, bool skin) : verified_(verified), skin_(skin)
+        // music: the chart BG and the skin are good and the music file does not decode instead.
+        BrokenImageClient(bool &verified, bool skin, bool music = false) : verified_(verified), skin_(skin), music_(music)
         {
             broken_ = std::filesystem::temp_directory_path() /
                       ("YOUMU-broken-image-" + std::to_string(GetCurrentProcessId()) + ".png");
@@ -894,7 +899,8 @@ namespace
             GameplayLaunchRequest request{"probe.ymp", {}, "probe-music.mp3", "Taiko"};
             // With a broken skin image the chart BG is a good, not yet prepared image, so the loading BG still
             // polls the shared slot while the play screen's images start.
-            request.backgroundPath = skin_ ? assets_.ResolveDefaultSkin(L"Result/Background/Sky.png") : broken_;
+            request.backgroundPath = skin_ || music_ ? assets_.ResolveDefaultSkin(L"Result/Background/Sky.png") : broken_;
+            failMusicLoads = music_;
             rendering_ = std::make_unique<Rendering>(services.visual2DRendering, request.backgroundPath, broken_, skin_);
             visuals_.Initialize(*rendering_, {1280, 720});
             auto loaded = TaikoMode{}.CreateSession(Pattern());
@@ -915,7 +921,7 @@ namespace
             }
             catch (const std::exception &error)
             {
-                std::fprintf(stderr, "Broken %s: %s\n", skin_ ? "skin image" : "chart BG", error.what());
+                std::fprintf(stderr, "Broken %s: %s\n", skin_ ? "skin image" : (music_ ? "music" : "chart BG"), error.what());
                 throw;
             }
         }
@@ -938,6 +944,15 @@ namespace
             }
             playback_.Update();
             visuals_.Update(ctx.deltaSeconds);
+            if (music_ && ErrorKind() == L"Music, playing without sound")
+            {
+                // The play goes on without its music; the line warns and names the file with the reason.
+                Check(!ErrorLocation(), "A music warning names no file location.");
+                Check(ErrorCause().find(L"Injected music decode failure.") != std::wstring::npos,
+                      "The music warning says why the music did not load.");
+                verified_ = true;
+                return false;
+            }
             if (skin_ && ErrorKind() == L"Skin image")
             {
                 // The play goes on with a replacement; the line names the image and the loading BG keeps its own.
@@ -977,9 +992,23 @@ namespace
         {
             if (scene_) scene_->Shutdown();
             scene_.reset(); playback_.StopAll(); visuals_.Shutdown(); rendering_.reset();
+            failMusicLoads = false;
         }
 
       private:
+        // The error line's cause once one was presented, or empty.
+        [[nodiscard]] std::wstring ErrorCause() const
+        {
+            for (ScreenCanvasId id = 1; id <= MaximumTestCanvasId; ++id)
+            {
+                const auto *canvas = visuals_.FindCanvas(id);
+                const auto *cause = canvas ? Find(canvas->Root(), "Hud.Error.Cause") : nullptr;
+                const auto text = cause ? cause->GetComponent<TextVisualComponent>()->Text() : std::wstring_view{};
+                if (!text.empty())
+                    return std::wstring(text);
+            }
+            return {};
+        }
         // The error line's kind caption once one was presented, or empty.
         [[nodiscard]] std::wstring ErrorKind() const
         {
@@ -1007,7 +1036,7 @@ namespace
             return std::nullopt;
         }
         bool &verified_;
-        bool skin_{}, entered_{};
+        bool skin_{}, music_{}, entered_{};
         std::filesystem::path broken_;
         InputState input_;
         ScreenVisual2DManager visuals_;
@@ -1130,6 +1159,7 @@ namespace
                 CheckRestartHold(ctx);
                 CheckLocalOffsetKeys(ctx);
                 CheckPlayWithoutMusic(ctx);
+                CheckUnreadableMusic(ctx);
                 CheckLoadingSettings();
                 CheckHeldStart(ctx);
                 CheckLoadingWait();
@@ -1623,6 +1653,83 @@ namespace
             Check(musicStarts.size() == musicBefore, "A song without music never starts a music voice.");
         }
 
+        // A music file that does not decode is like no music file (FMT-01): the attempt starts silent on the real-time
+        // clock, judges and ends three seconds after its last note; MusicWarning says why and blocks nothing. Retry
+        // tries the file again.
+        void CheckUnreadableMusic(const UpdateContext &ctx)
+        {
+            const auto start = [&](const RhythmTime time) {
+                auto pattern = Pattern();
+                pattern.notes.clear();
+                pattern.notes.push_back({.position = {0, {}}, .keyType = 1});
+                pattern.notes.push_back({.position = {1, {}}, .keyType = 1});
+                auto loaded = TaikoMode{}.CreateSession(pattern);
+                Check(loaded.Succeeded(), "The song with unreadable music must load.");
+                auto controller = std::make_unique<GameplaySessionController>(
+                    GameplayLaunchRequest{"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, skins_, workers_,
+                    false, std::move(loaded.session));
+                controller->InitializeSession();
+                controller->Start(*services_, time);
+                WaitForGameplay(*controller, ctx);
+                return controller;
+            };
+            failMusicLoads = true;
+            const auto musicBefore = musicStarts.size();
+            const auto controller = start(RhythmTime{-30'000});
+            Check(controller->AttemptStarted() && controller->CurrentState() == PlayState::Gameplay,
+                  "Unreadable music does not stop the attempt.");
+            Check(!controller->PreparationFailed() && controller->ErrorSource() == GameplayErrorSource::None &&
+                      controller->ErrorMessage().empty(),
+                  "Unreadable music is no error that blocks play.");
+            const auto &warning = controller->MusicWarning();
+            Check(warning && warning->find("probe-music.mp3") != std::string::npos,
+                  "The warning names the music file.");
+            Check(warning && warning->find("Injected music decode failure.") != std::string::npos,
+                  "The warning says why the music did not load.");
+            InputState input;
+            const auto running = controller->Time();
+            std::this_thread::sleep_for(std::chrono::milliseconds{20});
+            const auto samples = sampleStarts;
+            InputStateTestAccess::Begin(input);
+            InputStateTestAccess::Press(input, 'C', ctx.audio.CaptureClockSnapshot().performanceCounterTicks);
+            controller->Update({0.0, ctx.totalSeconds, ctx.updateIndex, input, ctx.audio, {}});
+            Check(controller->Time() > running, "Without its music the chart clock runs.");
+            Check(controller->Session().FinalizedNoteCount() == 1 && sampleStarts > samples,
+                  "Without its music a hit is judged and its sound is played.");
+            Check(musicStarts.size() == musicBefore, "Unreadable music never starts a music voice.");
+
+            // Retry tries the file again: once it decodes, the music plays and the warning is gone.
+            failMusicLoads = false;
+            controller->OpenPauseMenu(ctx);
+            controller->RetryFromPause(ctx);
+            CompleteRetryFade(*controller, ctx);
+            WaitForGameplay(*controller, ctx);
+            Check(!controller->MusicWarning() && musicStarts.size() > musicBefore,
+                  "Retry reads the music again and plays it once it decodes.");
+            controller->Shutdown();
+
+            // The attempt still ends three seconds after its last note, with every note in the result.
+            failMusicLoads = true;
+            constexpr RhythmTime AfterLastNote{2'500'000};
+            const auto ending = start(AfterLastNote);
+            const auto frame = [&](const double seconds) {
+                InputStateTestAccess::Begin(input);
+                ending->Update({seconds, ctx.totalSeconds, ctx.updateIndex, input, ctx.audio, {}});
+            };
+            frame(1.5);
+            frame(1.375);
+            Check(ending->CurrentState() == PlayState::Gameplay, "Just before three seconds the play still runs.");
+            frame(.125);
+            Check(ending->CurrentState() == PlayState::Ending && ending->ShouldShowResult(),
+                  "Without its music the play ends with a result.");
+            const auto result = ending->TakeResult();
+            const auto *taiko = dynamic_cast<const TaikoPlayResult *>(result.get());
+            Check(taiko && taiko->summary.processedNotes == 2 && taiko->summary.unprocessedNotes == 0,
+                  "Every note of the song with unreadable music is in the result.");
+            ending->Shutdown();
+            failMusicLoads = false;
+        }
+
         // +/- change the pattern's local offset by 5 ms (Alt 1 ms, Shift 20 ms) only before the first
         // note's time; the chart clock moves back by the change while the music keeps playing.
         void CheckLocalOffsetKeys(const UpdateContext &ctx)
@@ -2012,16 +2119,18 @@ namespace
             Check(common->CanContinue(), "Paused loading must finish without starting the timer.");
             failNextMusicStart = true;
             Check(common->ResumeFromPause(ctx, RhythmDuration{500'000}), "A seek request must be accepted.");
-            Check(common->CurrentState() == PlayState::Pause && common->PauseMenuOpen() &&
-                  common->Time() == RhythmTime{500'000},
-                  "Audio failure must keep a frozen clock and expose the pause menu/error.");
-            Check(!common->ErrorMessage().empty(),
-                  "Audio failure must keep a frozen clock and expose the pause menu/error.");
+            // Music that cannot be prepared is like no music (FMT-01): the resume goes on silent and only warns.
+            WaitForGameplay(*common, ctx);
+            Check(common->CurrentState() == PlayState::Gameplay && common->ErrorMessage().empty() &&
+                      common->MusicWarning().has_value(),
+                  "A music preparation failure on Resume goes on without music and warns.");
+            common->OpenPauseMenu(ctx);
             common->RetryFromPause(ctx);
             CompleteRetryFade(*common, ctx);
             Check(common->CurrentState() == PlayState::Loading, "Retry must use Loading for every mode.");
             WaitForGameplay(*common, ctx);
-            Check(common->ErrorMessage().empty(), "A successful Retry must clear the resolved music error.");
+            Check(common->ErrorMessage().empty() && !common->MusicWarning(),
+                  "A successful Retry reads the music again and clears its warning.");
             InputState empty;
             common->Update({3, ctx.totalSeconds + 3, ctx.updateIndex, empty, ctx.audio, {}});
             Check(common->CurrentState() == PlayState::Ending && common->ShouldShowResult(),
@@ -2838,6 +2947,14 @@ int main(int argc, char **argv)
                   "A broken image must settle the loading screen as before.");
             std::puts(brokenSkin ? "A broken skin image is replaced, the play goes on and the loading BG keeps its image."
                                  : "A broken chart BG only warns on the error line.");
+            return 0;
+        }
+        if (argc > 1 && std::string_view{argv[1]} == "--broken-music")
+        {
+            bool verified{};
+            Check(Run(std::make_unique<BrokenImageClient>(verified, false, true)) == 0 && verified,
+                  "Music that does not decode must warn on the error line while the play goes on.");
+            std::puts("Music that does not decode plays the attempt without sound and warns on the error line.");
             return 0;
         }
         if (argc > 1 && std::string_view{argv[1]} == "--window-size")

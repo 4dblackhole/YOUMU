@@ -95,7 +95,7 @@ class EditorWorkspace final : public IEditorContext
     }
     [[nodiscard]] std::optional<EditError> PlaceNote(MusicalPosition position);
     [[nodiscard]] std::pair<double, double> TimelineRangeMilliseconds() const;
-    // Whether the song has a background sound to play and analyse.
+    // Whether the song has a background sound to play and analyse: a Music file that is not known to be unreadable.
     [[nodiscard]] bool HasMusic() const;
     [[nodiscard]] RhythmTime ChartEnd() const;
     std::optional<EditError> Seek(double milliseconds) override;
@@ -360,6 +360,8 @@ class EditorWorkspace final : public IEditorContext
     std::string status_;
     // The last failure ReportAutomationError showed; the same text is not shown again.
     std::string reportedAutomationError_;
+    // The playback's music warning the status line last took; the same one is not shown again.
+    std::optional<std::string> shownMusicWarning_;
     std::filesystem::path savedPath_;
     const SkinSetSelection &skin_; // The game client's; it outlives the workspace (see the constructor).
     GameplayLaunchRequest request_;
