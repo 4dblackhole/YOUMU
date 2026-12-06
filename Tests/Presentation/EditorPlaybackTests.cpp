@@ -137,6 +137,8 @@ namespace
     std::size_t loads{};
     AudioLoadMode musicMode{AudioLoadMode::StreamAsyncAccurate};
     bool failDuration{};
+    // The music file opens but does not decode (Poll reports it), as a broken or unsupported file does.
+    bool failMusicDecode{};
     bool failPitch{};
     std::uint64_t clockOnStop{};
     AudioClipLoadState loadState{AudioClipLoadState::Ready};
@@ -200,6 +202,8 @@ namespace
         }
         AudioClipStatus Poll() override
         {
+            if (failMusicDecode && path == "music")
+                return std::string("music probe decode failure");
             return loadState;
         }
         std::optional<std::uint64_t> GetDurationMicroseconds(std::string &error) const override
@@ -473,6 +477,52 @@ namespace
         audio.Update();
     }
 
+    // A Music file that does not decode is like none (FMT-01): the hit sounds play on the same clock, the end is the
+    // chart's, and MusicWarning says why. New files try the music again.
+    void TestPlaybackWithUnreadableMusic()
+    {
+        dspClock = 0;
+        snapshotOffset = 0;
+        probes.clear();
+        loads = 0;
+        AudioSystem audio;
+        std::string error;
+        Check(audio.Initialize({}, CreateClockBackend, CreateClip, error), "Unreadable-music probe initialization failed.");
+        EditorPlayback playback;
+        playback.Initialize(audio);
+        const std::map<std::string, std::filesystem::path> files{{"Music", "music"}, {"Don", "don"}};
+        const std::vector<AudioMarker> cues{{0, "Don"}, {.5, "Don"}};
+        const Time chartEnd{1'000'000};
+        failMusicDecode = true;
+        Accept(playback.Seek(Time{-100'000}));
+        Accept(playback.Toggle());
+        playback.Update(files, 1, cues, 1, chartEnd);
+        Check(playback.Active() && playback.Error().empty() && !playback.MusicDuration(),
+              "Music that does not decode leaves playback running without it.");
+        Check(playback.MusicWarning() && playback.MusicWarning()->find("music probe decode failure") != std::string::npos,
+              "The music warning says why the music did not decode.");
+        Check(playback.DroppedMusicOf(1) && !playback.DroppedMusicOf(2),
+              "The dropped music belongs to the files it was read from, not to the next ones.");
+        dspClock = 5280; // 90 ms played: the zero-time hit is queued for 5760.
+        playback.Update(files, 1, cues, 1, chartEnd);
+        Check(probes.size() == 1 && probes.back()->path == "don" && probes.back()->settings.startDspClock == 5760,
+              "The hit sounds play at their chart times without the music.");
+        dspClock = 5280 + 96000;
+        playback.Update(files, 1, cues, 1, chartEnd);
+        Check(!playback.Active() && playback.Position() == chartEnd && playback.Error().empty(),
+              "Without its music playback stops at the chart's end.");
+
+        // New files read the music again; once it decodes it plays and the warning is gone.
+        failMusicDecode = false;
+        Accept(playback.Seek(Time{}));
+        Accept(playback.Toggle());
+        playback.Update(files, 2, cues, 1, chartEnd);
+        Check(playback.Active() && !playback.MusicWarning() && playback.MusicDuration() == Time{2'000'000},
+              "Music that decodes again plays and clears the warning.");
+        playback.Shutdown();
+        audio.Update();
+    }
+
     // The anchor and the cursor share the clock snapshot; whether a queued hit
     // was mixed is read from the raw clock, which the snapshot can trail or lead.
     void TestSnapshotAndMixerClocks()
@@ -546,6 +596,7 @@ void TestEditorPlayback()
     TestRateChangeAcrossCueDeadline();
     TestSnapshotAndMixerClocks();
     TestPlaybackWithoutMusic();
+    TestPlaybackWithUnreadableMusic();
     TestMusicMode();
     dspClock = 0;
     probes.clear();
@@ -630,8 +681,11 @@ void TestEditorPlayback()
     Accept(playback.Toggle());
     failDuration = true;
     update();
-    Check(!playback.Active() && playback.Error() == "duration probe failure",
-          "Backend failures must stop with an error.");
+    // Music whose length cannot be read is like no music (FMT-01): the hit sounds go on and the music only warns.
+    Check(playback.Active() && playback.Error().empty() && !playback.MusicDuration(),
+          "A music duration failure goes on without the music.");
+    Check(playback.MusicWarning() && playback.MusicWarning()->find("duration probe failure") != std::string::npos,
+          "A music duration failure warns why.");
     failDuration = false;
     playback.Shutdown();
     audio.Update();

@@ -455,6 +455,9 @@ RhythmTestScene::ScreenErrorParts RhythmTestScene::CurrentScreenError() const
     case GameplayErrorSource::Audio:
         return {text.errorAudio, {}, controller_.ErrorMessage()};
     default:
+        // Music that did not load is like no music: the attempt plays on silent and the line says why.
+        if (controller_.MusicWarning())
+            return {text.errorMusic, {}, *controller_.MusicWarning()};
         // The chart's BG is optional: without it the screen keeps its plain colour and says why.
         if (presentationReady_ && background_.Warning())
             return {text.errorBackground, {}, *background_.Warning(), true};

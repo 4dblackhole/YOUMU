@@ -87,6 +87,8 @@ class EditorAnalysisController final
     const std::map<std::string, std::filesystem::path> &Files() const noexcept { return analysisFiles; }
     std::uint64_t FilesRevision() const noexcept { return filesRevision_; }
     [[nodiscard]] std::optional<double> MusicDurationSeconds() const;
+    // The analysis of the current files finished without the Music file (it did not open or decode).
+    [[nodiscard]] bool MusicUnreadable() const;
     bool Running() const noexcept
     {
         return job_ != nullptr;
