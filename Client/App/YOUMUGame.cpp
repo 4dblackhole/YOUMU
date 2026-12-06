@@ -400,6 +400,14 @@ void YOUMUGame::SaveDraggedWindowPosition()
         game_log::Write("The window position was not saved: " + error);
 }
 
+YOUMUGame::~YOUMUGame()
+{
+    // Run destroys the game after its Shutdown, while wWinMain's log is open. A lease still live then belongs to an
+    // owner that outlived its screen; the lease did nothing after the Shutdown, but the owner is a lifetime bug.
+    if (const std::size_t left = ScreenVisuals().LeasesLeftAtShutdown(); left != 0)
+        game_log::Write("image leases left at shutdown: " + std::to_string(left));
+}
+
 void YOUMUGame::OnClientShuttingDown() noexcept
 {
     performanceBand_.Shutdown();

@@ -34,6 +34,10 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     // records). launch carries the hidden switches that fail on purpose.
     YOUMUGame(const BuiltInAssets &assets, bool smokeTest, std::string initialSceneId, bool rhythmDebugMode = false,
               GameDiagnostics *diagnostics = nullptr, DiagnosticsLaunchOptions launch = {});
+    // Logs the image leases the engine's Shutdown found still live (their owners outlived the screens).
+    ~YOUMUGame() override;
+    YOUMUGame(const YOUMUGame &) = delete;
+    YOUMUGame &operator=(const YOUMUGame &) = delete;
 
     [[nodiscard]] PhantomCore::EngineConfig GetEngineConfig() const override;
 
