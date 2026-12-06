@@ -307,6 +307,7 @@ namespace
     {
         PixelRecordingRenderer renderer;
         ScreenVisual2DManager visuals;
+        FixedWindowSize windowSize{{1920, 1080}};
         visuals.Initialize(renderer, {1920, 1080});
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
@@ -314,7 +315,7 @@ namespace
         const auto themeOwner = std::make_unique<UiTheme>(fonts); // On the heap: tests keep their stack small.
         QuietTextHost host;
         EditorView view(visuals, state, texts, skin, *themeOwner);
-        view.Initialize({meshes, textRendering, renderer, audio, 1920, 1080, nullptr, nullptr, &host});
+        view.Initialize({meshes, textRendering, renderer, audio, windowSize, nullptr, nullptr, &host});
         state.SelectTab(EditorTab::Audio);
         view.Build();
         auto *canvas = visuals.FindCanvas(1);
@@ -426,6 +427,7 @@ namespace
     {
         PixelRecordingRenderer renderer;
         ScreenVisual2DManager visuals;
+        FixedWindowSize windowSize{{1920, 1080}};
         visuals.Initialize(renderer, {1920, 1080});
         state.SelectTab(EditorTab::Audio);
         Accept(state.Seek(state.Document().Notes().front().timing.count() / 1000.0 + 1000));
@@ -435,7 +437,7 @@ namespace
         const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
         const UiTheme &theme = *themeOwner;
         EditorView view(visuals, state, texts, skin, theme);
-        view.Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
+        view.Initialize({meshes, textRendering, renderer, audio, windowSize});
         const auto build = [&] {
             view.Build();
             const auto until = std::chrono::steady_clock::now() + std::chrono::seconds{90};
@@ -1559,11 +1561,12 @@ int main(int argc, char** argv)
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1920, 1080}};
         TextCatalog texts(std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() / "Client/Texts/Languages");
         // On the heap like the theme: main's stack is near its limit.
         const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme);
         EditorView &view = *viewOwner;
-        view.Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
+        view.Initialize({meshes, textRendering, renderer, audio, windowSize});
         const auto hasText = [&](const std::wstring_view text)
         {
             return std::ranges::any_of(renderer.packets,
@@ -1970,7 +1973,8 @@ int main(int argc, char** argv)
             static_cast<void>(frame(0));
         }
         visuals.OnResize(900, 720);
-        view.Resize(900, 720);
+        windowSize.SetClientSize({900, 720});
+        view.Resize();
         view.Build();
         Check(state.TimelineRangeMilliseconds() == std::pair{begin, end}, "Resize changed time range");
         Check(menuBar->BoundsInCanvas().width == canvas->LogicalSize().width,
@@ -1996,9 +2000,9 @@ int main(int argc, char** argv)
         });
         state.SelectTab(EditorTab::Compose);
         visuals.OnResize(1920, 1080);
-        TestEditorModes(visuals, {meshes, textRendering, renderer, audio, 1920, 1080}, texts,
+        TestEditorModes(visuals, {meshes, textRendering, renderer, audio, windowSize}, texts,
                         [&renderer]() -> const std::vector<DrawPacket> & { return renderer.packets; });
-        TestEditorFoundation(visuals, {meshes, textRendering, renderer, audio, 1920, 1080}, texts);
+        TestEditorFoundation(visuals, {meshes, textRendering, renderer, audio, windowSize}, texts);
         TestSavePublishesEffectPath();
         std::cout << "Editor audio view tests passed.\n";
         return 0;

@@ -15,7 +15,7 @@ PointerInput EditorView::PointerOf(const InputState &input, const float wheel) c
     PointerInput pointer{};
     const auto mapped =
         MapScreenPointer({static_cast<float>(input.MousePositionX()), static_cast<float>(input.MousePositionY())},
-                         {static_cast<float>(width), static_cast<float>(height)}, *canvas.Get());
+                         window_.Pixels(), *canvas.Get());
     pointer.available = input.IsMouseInsideWindow() && mapped.has_value();
     pointer.position = mapped.value_or(Point{});
     pointer.leftButtonDown = input.IsMouseButtonDown(MouseButton::Left);

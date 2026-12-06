@@ -11,7 +11,7 @@ void LogoView::ProcessPointer(const InputState &input)
     canvasPointer_ = input.IsMouseInsideWindow()
                          ? MapScreenPointer(
                                {static_cast<float>(input.MousePositionX()), static_cast<float>(input.MousePositionY())},
-                               {static_cast<float>(width_), static_cast<float>(height_)}, nodes_->canvas)
+                               window_.Pixels(), nodes_->canvas)
                          : std::nullopt;
 
     PointerInput pointer{};

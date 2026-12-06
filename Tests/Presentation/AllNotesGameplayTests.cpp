@@ -67,8 +67,8 @@ namespace
         {
             services_.emplace(services);
             visuals_.Initialize(services.visual2DRendering,
-                                {static_cast<float>(services.windowWidth),
-                                 static_cast<float>(services.windowHeight)});
+                                {static_cast<float>(services.window.ClientSize().width),
+                                 static_cast<float>(services.window.ClientSize().height)});
             const auto root = assets_.UserSongsRoot();
             const auto catalog = SongCatalog{}.Load(root);
             const SongCatalogEntry *song = nullptr;
@@ -215,7 +215,7 @@ namespace
         {
             visuals_.OnResize(width, height);
             if (resultView_) resultView_->OnResize(width, height);
-            else presenter_.OnResize(width, height);
+            else presenter_.OnResize();
         }
         void Shutdown() noexcept override
         {

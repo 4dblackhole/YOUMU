@@ -32,5 +32,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Broken chart background loading test failed.' 
 & "./bin/x64/$Configuration/GameplayPauseTests.exe" --broken-chart
 if ($LASTEXITCODE -ne 0) { throw 'Broken chart loading test failed.' }
 
+& "./bin/x64/$Configuration/GameplayPauseTests.exe" --window-size
+if ($LASTEXITCODE -ne 0) { throw 'Window size test failed.' }
+
 & "./bin/x64/$Configuration/GameplayPauseTests.exe" --play-background
 if ($LASTEXITCODE -ne 0) { throw 'Play background screen step test failed.' }

@@ -51,7 +51,7 @@ void TaikoResultView::BuildHero(Visual2DNode &root)
     for (std::size_t i = 0; i < counts.size(); ++i)
         counts[i] = judgements[i].count;
     // One row per physical pixel keeps the band edge as fine as the screen allows.
-    const float pixelsPerUnit = static_cast<float>(height_) / Height * contentScale_;
+    const float pixelsPerUnit = static_cast<float>(window_.Size().height) / Height * contentScale_;
     ring_ = taiko_result_ui::BuildJudgementRing(counts, Markers, {centerX, Height - RingCenterY}, RingInnerRadius,
                                                 RingOuterRadius, pixelsPerUnit > 0 ? std::max(1.0F / pixelsPerUnit, 0.25F) : 1.0F);
     auto &slices = root.CreateChild("Result.RingSlices");

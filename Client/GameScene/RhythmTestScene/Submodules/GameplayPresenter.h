@@ -66,7 +66,8 @@ class GameplayPresenter final
         keyBeam_.Update(delta);
         judgementView_.Update(delta);
     }
-    void OnResize(const std::uint32_t width, const std::uint32_t height);
+    // The window changed size: lays the play screen out for its Canvas again.
+    void OnResize();
     void Shutdown() noexcept;
     void ApplyFeedback(const GameplayFeedback &feedback);
     void ApplyFeedback(const GameplayNoteFeedback &feedback);
@@ -102,8 +103,6 @@ class GameplayPresenter final
     void UpdateDebugPresentation(RhythmTime time);
 #endif
     void PresentJudgementFeedback(const GameplayNoteFeedback &feedback);
-    std::uint32_t width_{1280};
-    std::uint32_t height_{720};
     PhantomCore::ScreenVisual2DManager &screenVisuals_;
     const TextCatalog &texts_;
     const SkinSetSelection &skin_; // The game client's; it outlives the presenter (see the constructor).

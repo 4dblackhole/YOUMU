@@ -83,13 +83,12 @@ void TaikoResultView::LoadAssets()
 }
 void TaikoResultView::Initialize(const EngineServices &services)
 {
-    width_ = services.windowWidth;
-    height_ = services.windowHeight;
+    window_.Borrow(services.window);
+    // The Canvas takes the registry's viewport, which follows the window.
     canvasHandle_ = visuals_.CreateOwnedCanvas({{ReferenceWidth, Height}, CanvasScaleMode::FixedHeight});
     canvas_ = canvasHandle_.Get();
     if (!canvas_)
         throw std::runtime_error("Failed to create result Canvas.");
-    canvas_->SetViewportSize({static_cast<float>(width_), static_cast<float>(height_)});
     tooltip_.emplace(*canvas_, theme_.Tooltip());
     LoadAssets();
     Build();
@@ -277,7 +276,7 @@ void TaikoResultView::ProcessPointer(const InputState &input)
     const auto position = input.IsMouseInsideWindow()
                               ? MapScreenPointer({static_cast<float>(input.MousePositionX()),
                                                      static_cast<float>(input.MousePositionY())},
-                                                    {static_cast<float>(width_), static_cast<float>(height_)}, *canvas_)
+                                                    window_.Pixels(), *canvas_)
                               : std::nullopt;
     PointerInput pointer;
     pointer.available = position.has_value();
@@ -313,8 +312,6 @@ void TaikoResultView::OnResize(std::uint32_t width, std::uint32_t height)
 {
     if (width == 0 || height == 0)
         return;
-    width_ = width;
-    height_ = height;
     if (canvas_)
     {
         canvas_->SetViewportSize({static_cast<float>(width), static_cast<float>(height)});
@@ -323,6 +320,7 @@ void TaikoResultView::OnResize(std::uint32_t width, std::uint32_t height)
 }
 void TaikoResultView::Shutdown() noexcept
 {
+    window_.Release();
     if (canvas_)
         router_.Reset(*canvas_);
     tooltip_.reset();

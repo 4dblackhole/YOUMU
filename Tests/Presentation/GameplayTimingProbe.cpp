@@ -334,7 +334,7 @@ namespace
             results_.latencyMs = services.audio.EstimatedDspLatencyMilliseconds();
             results_.recorder.audio = &services.audio;
             visuals_.Initialize(services.visual2DRendering,
-                                {static_cast<float>(services.windowWidth), static_cast<float>(services.windowHeight)});
+                                {static_cast<float>(services.window.ClientSize().width), static_cast<float>(services.window.ClientSize().height)});
             const auto catalog = SongCatalog{}.Load(options_.songsRoot);
             const SongCatalogEntry *song = nullptr;
             const SongCatalogPattern *pattern = nullptr;

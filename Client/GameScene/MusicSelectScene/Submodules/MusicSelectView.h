@@ -1,5 +1,6 @@
 #pragma once
 #include "PhantomCore.h"
+#include "Presentation/LiveWindow.h"
 #include "Presentation/OptionsPanel.h"
 #include "Presentation/UiAlert.h"
 #include "Presentation/UiKit.h"
@@ -186,8 +187,7 @@ class MusicSelectView final
     // destructor that uses them, and Shutdown forgets the router and Canvas.
     SongListView songList_;
     std::uint64_t textRevision_{};
-    std::uint32_t width_{1280};
-    std::uint32_t height_{720};
+    LiveWindow window_;
     bool visible_{true};
     PhantomCore::ScreenCanvasHandle canvasHandle_;
     // canvasHandle_ owns the Canvas and every node of this view and its panels; Shutdown forgets them before
