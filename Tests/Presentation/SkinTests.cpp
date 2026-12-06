@@ -240,6 +240,27 @@ namespace
         Check(leasesAfterPair != 0 && visuals.LiveLeases() == leasesAfterPair,
               "Skin switches keep the number of live skin image leases.");
         Check(visuals.ImageCount() == imagesAfterPair, "Skin switches keep the number of registered images.");
+        // The song select jacket frame switches between two keys on every selection: the node keeps both keys' images
+        // leased, so switching reads nothing and leases nothing more.
+        Visual2DCanvas jacketCanvas{{1280, 720}};
+        auto &jacket = CreateSprite(jacketCanvas.Root(), {0, 0, 100, 100}, {}, "JacketFrame");
+        BindSkinImage(jacket, visuals, selection, "MusicSelect", "Detail.JacketEmpty");
+        BindSkinImage(jacket, visuals, selection, "MusicSelect", "Detail.Jacket");
+        const auto jacketLoads = renderer.loaded.size();
+        const auto jacketImages = visuals.ImageCount();
+        const auto jacketLeases = visuals.LiveLeases();
+        for (int toggle = 0; toggle < 100; ++toggle)
+            BindSkinImage(jacket, visuals, selection, "MusicSelect", toggle % 2 == 0 ? "Detail.JacketEmpty" : "Detail.Jacket");
+        Check(renderer.loaded.size() == jacketLoads && visuals.ImageCount() == jacketImages &&
+                  visuals.LiveLeases() == jacketLeases,
+              "Switching the jacket frame's key reads, registers and leases nothing more.");
+        // Leaving the test skin ends the leases of its own images.
+        const ImageHandle testSheet = Image(sheet);
+        Check(testSheet && visuals.LeaseCount(testSheet) > 0, "The test skin's sheet is leased while it is shown.");
+        Check(selection.Select(L"Default Skin", error), error.c_str());
+        visuals.Update(0);
+        static_cast<void>(logo.Update(InputState{}, 0));
+        Check(visuals.LeaseCount(testSheet) == 0, "After switching away no lease of the test skin's own image is left.");
         music.Shutdown();
         logo.Shutdown();
         Check(visuals.CanvasCount() == 0, "View shutdown must destroy owned skin bindings.");
@@ -255,9 +276,9 @@ namespace
         Copy(defaults / "InGame/Progress/Track.png", skin / "Opt/fill-off.png");
         Copy(defaults / "Editor/Timeline/Thumb.png", skin / "Opt/thumb.png");
         Write(skin / "Com/broken.png", "not a picture");
-        Write(skin / "skin.ini", "[Folders]\nOptions=Opt\nCommon=Com\n[Options]\nSlider.Track=track.png\n"
+        Write(skin / "skin.ini", "[Folders]\nOptions=Opt\nCommon=Com\nInGame=Com\n[Options]\nSlider.Track=track.png\n"
                                  "Slider.Fill=fill.png\nSlider.Fill.Disabled=fill-off.png\nSlider.Thumb=thumb.png\n"
-                                 "[Common]\nButtons.Slant=broken.png\n");
+                                 "[Common]\nButtons.Slant=broken.png\n[InGame]\nKeyButtonLeftDon=broken.png\n");
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection selection{assets};
         selection.Initialize(L"Default Skin");
@@ -340,6 +361,34 @@ namespace
         }
         Check(renderer.loaded.size() == loaded && theme.Revision() == 52,
               "Skin changes reuse the registered parts and count the theme's revision.");
+
+        // A key face that does not decode in the selected skin: the options drawer's key overlay shows the Default
+        // Skin's face instead of failing (no play screen's fallback alias is needed for it).
+        const auto brokenFace = selection.Image("InGame", "KeyButtonLeftDon");
+        Check(brokenFace.filename() == L"broken.png", "The theme skin's key face is the broken file.");
+        Visual2DCanvas faceCanvas;
+        try
+        {
+            const auto facesOwner = std::make_unique<OptionsPanel>(faceCanvas, audio, texts, options, selection, theme,
+                                                                   nullptr, &visuals);
+            const ImageHandle defaultFace = visuals.RegisterImage(selection.DefaultImageFor(brokenFace));
+            bool shown = false;
+            for (std::vector<const Visual2DNode *> stack{&faceCanvas.Root()}; !stack.empty() && !shown;)
+            {
+                const Visual2DNode *node = stack.back();
+                stack.pop_back();
+                const auto *sprite = node->GetComponent<SpriteVisualComponent>();
+                shown = sprite != nullptr && sprite->Style().normalImage.value == defaultFace.value;
+                for (const auto &child : node->Children())
+                    stack.push_back(child.get());
+            }
+            Check(shown, "A key face that does not decode shows the Default Skin's face.");
+        }
+        catch (const std::exception &failure)
+        {
+            std::cerr << failure.what() << '\n';
+            Check(false, "A key face that does not decode must not stop the options drawer.");
+        }
     }
 } // namespace
 int wmain(int argc, wchar_t **argv)

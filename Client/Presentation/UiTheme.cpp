@@ -1,5 +1,6 @@
 #include "Presentation/UiTheme.h"
 #include "App/SkinSetSelection.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiColors.h"
 
 #include <optional>
@@ -555,20 +556,7 @@ namespace
     {
         // A picture that does not decode (a broken file in a user skin) falls back to the Default Skin's picture of
         // the same name, like the other skin images; none when that does not decode either.
-        const auto image = [&](const std::string &name) -> ImageHandle {
-            const auto path = skin.Image(scene, name);
-            if (path.empty())
-                return {};
-            for (const auto &candidate : {path, skin.DefaultImageFor(path)})
-            {
-                if (candidate.empty())
-                    continue;
-                const auto registered = visuals.TryRegisterImage(candidate);
-                if (const auto *handle = std::get_if<ImageHandle>(&registered))
-                    return *handle;
-            }
-            return {};
-        };
+        const auto image = [&](const std::string &name) { return RegisterSkinImage(visuals, skin, skin.Image(scene, name)); };
         const ImageHandle normal = image(key);
         const auto size = normal ? visuals.GetImageSize(normal) : std::nullopt;
         if (!size)

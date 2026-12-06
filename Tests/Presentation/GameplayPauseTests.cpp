@@ -97,6 +97,17 @@ namespace
                 return found;
         return nullptr;
     }
+    // The first node of that name on any Canvas of the manager. Every Scene makes new Canvases with later ids, so a
+    // fixed id finds another Scene's Canvas, or none.
+    const Visual2DNode *FindOnCanvases(const ScreenVisual2DManager &visuals, std::string_view name)
+    {
+        constexpr ScreenCanvasId MaximumCanvasId = 64;
+        for (ScreenCanvasId id = 1; id <= MaximumCanvasId; ++id)
+            if (const auto *canvas = visuals.FindCanvas(id))
+                if (const auto *found = Find(canvas->Root(), name))
+                    return found;
+        return nullptr;
+    }
     void TestMenu()
     {
         NullRenderer renderer;
@@ -697,8 +708,7 @@ namespace
             const EngineServices wrapped{services.meshRendering, services.textRendering, *rendering_, services.audio,
                 services.windowWidth, services.windowHeight};
             scene_->Initialize(wrapped);
-            const auto *loading = visuals_.FindCanvas(1);
-            const auto *background = loading ? Find(loading->Root(), "Loading.Background") : nullptr;
+            const auto *background = FindOnCanvases(visuals_, "Loading.Background");
             const auto *sprite = background ? background->GetComponent<SpriteVisualComponent>() : nullptr;
             Check(sprite && sprite->Style().normalImage.value == selectedBackground.value,
                   "The cached selection BG must be attached during Initialize, before the first Update/render.");
@@ -780,8 +790,7 @@ namespace
         void ObserveLoadingBar()
         {
             const auto now = std::chrono::steady_clock::now();
-            const auto *loading = visuals_.FindCanvas(1);
-            const auto *piece = loading ? Find(loading->Root(), "Loading.BarPiece") : nullptr;
+            const auto *piece = FindOnCanvases(visuals_, "Loading.BarPiece");
             if (!piece)
                 return;
             const float width = piece->NodeSize().width;
@@ -940,8 +949,7 @@ namespace
             {
                 // The play goes on with a replacement; the line names the image and the loading BG keeps its own.
                 Check(!ErrorLocation(), "A skin image warning names no file location.");
-                const auto *loading = visuals_.FindCanvas(1);
-                const auto *background = loading ? Find(loading->Root(), "Loading.Background") : nullptr;
+                const auto *background = FindOnCanvases(visuals_, "Loading.Background");
                 const auto *sprite = background ? background->GetComponent<SpriteVisualComponent>() : nullptr;
                 Check(sprite && sprite->Style().normalImage.value,
                       "The loading BG keeps its image: the skin image's error never reaches it.");
@@ -2422,18 +2430,12 @@ namespace
             scene_->Shutdown();
             scene_.reset();
         }
-        // The live play Scene's loading BG. Each Scene makes new Canvases, so a re-entered Scene's loading Canvas has
-        // a later id than the first one's.
+        // The live play Scene's loading BG (a re-entered Scene's loading Canvas has a later id than the first one's).
         [[nodiscard]] std::uint64_t LoadingSprite() const
         {
-            for (ScreenCanvasId id = 1; id <= MaximumCanvasId; ++id)
-            {
-                const auto *loading = visuals_.FindCanvas(id);
-                const auto *node = loading ? Find(loading->Root(), "Loading.Background") : nullptr;
-                if (const auto *sprite = node ? node->GetComponent<SpriteVisualComponent>() : nullptr)
-                    return sprite->Style().normalImage.value;
-            }
-            return 0;
+            const auto *node = FindOnCanvases(visuals_, "Loading.Background");
+            const auto *sprite = node ? node->GetComponent<SpriteVisualComponent>() : nullptr;
+            return sprite ? sprite->Style().normalImage.value : 0;
         }
         // The live play screen's BG; 0 before the play screen exists.
         [[nodiscard]] std::uint64_t PlaySprite() const

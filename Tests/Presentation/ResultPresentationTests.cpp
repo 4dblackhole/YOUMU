@@ -1102,9 +1102,6 @@ namespace
             Check(scenes.RegisterScene<ReturnRoute>(std::string(LobbySceneId),
                                                     SceneRetention::KeepAlive),
                   "Register test return route.");
-            // Song select keeps leasing the selected chart's BG through play, result and back.
-            songSelect_ = ScreenVisuals().LeaseImage(assets_.ResolveDefaultSkin(L"InGame/InputPanel.png"),
-                                                     ScreenImageFit({1280, 720}));
             leasesAtStart_ = ScreenVisuals().LiveLeases();
             Check(resultCreations_ == 0 && pending_.Empty(), "Result construction must be deferred.");
         }
@@ -1132,6 +1129,7 @@ namespace
                                 }
             }
             Check(context.totalSeconds < 12, "Result transition regression timed out.");
+            ShareSongSelectBackground();
             if (Scenes().CurrentSceneId() == ResultSceneId && !retryRequested_)
             {
                 const auto &summary = resultData_->Summary();
@@ -1194,14 +1192,29 @@ namespace
             {
                 Check(ScreenVisuals().CanvasCount() == 0 && resultCreations_ == 1,
                       "Leaving Result must destroy its transient Canvas.");
-                Check(ScreenVisuals().LiveLeases() == leasesAtStart_ && ScreenVisuals().GetImageSize(songSelect_.Get()),
-                      "Back at song select, only its own leases are left: play and result ended theirs.");
+                Check(sharedDuringPlay_, "The play screen leased song select's picture while it played.");
+                Check(ScreenVisuals().LiveLeases() == leasesAtStart_ + 1 && ScreenVisuals().LeaseCount(songSelect_.Get()) == 1,
+                      "Back at song select, only its own lease is left: play and result ended theirs.");
                 verified_ = true;
                 Scenes().Quit();
             }
         }
 
       private:
+        // Song select keeps leasing the selected chart's BG through play, result and back, read at the play Scene's
+        // screen fit (its loading Canvas, the first one) so both hold the same picture; while it plays the picture has
+        // two leases.
+        void ShareSongSelectBackground()
+        {
+            const bool firstPlay = Scenes().CurrentSceneId() == RhythmTestSceneId && !retryRequested_;
+            const auto *loading = firstPlay ? ScreenVisuals().FindCanvas(1) : nullptr;
+            if (loading == nullptr)
+                return;
+            if (!songSelect_)
+                songSelect_ = ScreenVisuals().LeaseImage(assets_.ResolveDefaultSkin(L"InGame/InputPanel.png"),
+                                                         ScreenImageFit(loading->ViewportSize()));
+            sharedDuringPlay_ = sharedDuringPlay_ || ScreenVisuals().LeaseCount(songSelect_.Get()) == 2;
+        }
         void PrepareSession()
         {
             PatternDocument pattern;
@@ -1238,6 +1251,7 @@ namespace
         // Song select's lease of the BG (the base class's ScreenVisuals outlives it) and the live leases at start.
         ImageLease songSelect_;
         std::size_t leasesAtStart_{};
+        bool sharedDuringPlay_{};
     };
 } // namespace
 int main()

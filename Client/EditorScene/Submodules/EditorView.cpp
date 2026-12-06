@@ -2,6 +2,7 @@
 #include "App/AssetPaths.h"
 #include "Catalog/SongLayout.h"
 #include "Presentation/BackgroundLayout.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiKit.h"
 #include "Presentation/UiTheme.h"
 #include "Tabs/EditorAudioTab.h"
@@ -176,7 +177,8 @@ float EditorView::PixelScale() const noexcept
 
 void EditorView::Image(Rect r, const std::filesystem::path &path, Color tint)
 {
-    const ImageHandle image = visuals.RegisterImage(path);
+    // A skin image that does not decode in a user skin shows the Default Skin's image of the same name.
+    const ImageHandle image = RegisterSkinImage(visuals, skin_, path);
     if (image.value == 0)
         throw std::runtime_error("Editor skin image could not be loaded.");
     DrawImage(r, image, tint);

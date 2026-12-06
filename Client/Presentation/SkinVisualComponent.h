@@ -1,7 +1,7 @@
 #pragma once
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
-#include <array>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -32,7 +32,7 @@ class SkinVisualComponent final : public PhantomCore::Visual2DComponent
     struct KeyImages
     {
         std::string key;
-        std::array<PhantomCore::ImageLease, 4> leases;
+        PhantomCore::ImageLease normal, hovered, pressed, disabled;
     };
     std::vector<KeyImages> held_;
     float radius_{};
@@ -49,3 +49,10 @@ void BindSkinPart(PhantomCore::Visual2DNode &node, PhantomCore::ScreenVisual2DMa
                   const SkinSetSelection &skin, std::string scene, std::string key);
 // Dynamic selection styles update the saved procedural default as well.
 void SetSkinBaseStyle(PhantomCore::Visual2DNode &node, const PhantomCore::VisualStyle &style);
+// The image of a skin path, or the Default Skin's image of the same name when the file does not decode (a broken file
+// in a user skin); empty when neither decodes. RegisterSkinImage uses the frozen registration (the image stays until
+// the end of the run); LeaseSkinImage returns a lease.
+[[nodiscard]] PhantomCore::ImageHandle RegisterSkinImage(PhantomCore::ScreenVisual2DManager &visuals,
+                                                         const SkinSetSelection &skin, const std::filesystem::path &path);
+[[nodiscard]] PhantomCore::ImageLease LeaseSkinImage(PhantomCore::ScreenVisual2DManager &visuals,
+                                                     const SkinSetSelection &skin, const std::filesystem::path &path);
