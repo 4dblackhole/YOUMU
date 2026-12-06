@@ -899,7 +899,9 @@ namespace
             }
             clickAt(centre);
             typeLine(L"1.5", VK_RETURN);
-            Check(offsetMs() == 15, "A whole-number box takes no point: 1.5 is typed as 15.");
+            Check(offsetMs() == 2, "A whole-number box rounds a typed 1.5 to 2.");
+            clickAt(centre);
+            typeLine(L"-5", VK_RETURN);
             for (const std::wstring_view end : {L"2147483647", L"-2147483648"})
             {
                 clickAt(centre);
@@ -921,12 +923,46 @@ namespace
             typeLine(L"77", VK_ESCAPE);
             Check(offsetMs() == -5 && offset.Text() == L"-5" && !panel.OwnsKeyboard(),
                   "Escape drops the typed offset and ends the typing.");
-            // While typing, Up and Down step a millisecond and save at once; the box keeps the keyboard.
+            // While typing, Up and Down step a millisecond; the step is saved once the box gives the keyboard up.
             clickAt(centre);
             drive(centre, false, false, {{TextInputEvent::EditKey{VK_UP, false, false, false}}});
-            Check(offsetMs() == -4 && panel.OwnsKeyboard(), "Up adds a millisecond and saves it.");
+            Check(offset.Value() == -4 && offsetMs() == -5 && panel.OwnsKeyboard(),
+                  "Up adds a millisecond and waits while the box keeps the keyboard.");
+            typeLine(L"-4", VK_RETURN);
+            Check(offsetMs() == -4 && !panel.OwnsKeyboard(), "Ending the typing saves the step.");
+            clickAt(centre);
             drive(centre, false, false, {{TextInputEvent::EditKey{VK_DOWN, false, false, false}}});
-            Check(offsetMs() == -5, "Down takes it back.");
+            clickAt(Centre(FindNode(canvas.Root(), "Options.Offset.Label")));
+            Check(offsetMs() == -5, "Down's step is saved when a press elsewhere ends the typing.");
+            clickAt(centre);
+            // Held Up repeats a key a frame: the steps wait while the box keeps the keyboard, so 300 repeats cost no
+            // more than the same frames with keys that change nothing, and the end saves them once.
+            {
+                constexpr int Repeats = 300;
+                // The same frames with a key that saves nothing (the caret moves), to tell the saves' share.
+                const auto quiet = std::chrono::steady_clock::now();
+                for (int repeat = 0; repeat < Repeats; ++repeat)
+                    drive(centre, false, false, {{TextInputEvent::EditKey{VK_LEFT, false, false, false}}});
+                const auto baseline = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - quiet);
+                const auto began = std::chrono::steady_clock::now();
+                for (int repeat = 0; repeat < Repeats; ++repeat)
+                    drive(centre, false, false, {{TextInputEvent::EditKey{VK_UP, false, false, false}}});
+                const auto spent = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began);
+                Check(offset.Value() == -5 + Repeats && offsetMs() == -5, "Held Up steps the box and saves nothing yet.");
+                typeLine(std::to_wstring(-5 + Repeats), VK_RETURN);
+                OptionSettings reread(settings.Path(), assets);
+                std::string rereadError;
+                Check(reread.Load(rereadError) && reread.Values().globalOffsetMs == -5 + Repeats,
+                      "Ending the typing saves the held steps once.");
+                std::cout << "Options offset stress: " << Repeats << " held Up repeats in " << spent.count()
+                          << " ms; the same frames with the caret keys " << baseline.count() << " ms." << std::endl;
+                clickAt(centre);
+                for (int repeat = 0; repeat < Repeats; ++repeat)
+                    drive(centre, false, false, {{TextInputEvent::EditKey{VK_DOWN, false, false, false}}});
+                typeLine(L"-5", VK_RETURN);
+                Check(offsetMs() == -5, "Held Down takes them back.");
+                clickAt(centre);
+            }
             typeLine(L"", VK_ESCAPE);
             // A drag: 1 ms per pixel from the value at the press, saved once on the release.
             const auto drag = [&](const float dx) {

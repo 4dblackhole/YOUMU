@@ -17,6 +17,7 @@ class OptionsAudio final : public OptionsCategory
     void Create() override;
     void Refresh() override;
     void Shutdown() noexcept override;
+    void OnClosed() override;
     [[nodiscard]] bool ProcessAction(const PhantomCore::Action &action) override;
     [[nodiscard]] OptionsPointer ProcessPointer(const PhantomCore::InputState &input,
                                                 std::optional<PhantomCore::Point> canvasPointer,
@@ -50,8 +51,14 @@ class OptionsAudio final : public OptionsCategory
     [[nodiscard]] std::string DriverName(std::optional<int> index) const;
     [[nodiscard]] bool SavedDriverActive(const SavedAudioDriver &saved) const;
     // The offset box's actions (the engine NumberBox: typing, a drag of 1 ms per Canvas unit, the wheel and Up/Down
-    // while it has the keyboard): its ValueCommitted saves the offset. False for another control's action.
+    // while it has the keyboard): its ValueCommitted saves the offset. A step made while the box keeps the keyboard
+    // (the wheel, Up/Down, held for repeats) waits in pendingOffset_ and is saved once the box gives the keyboard up,
+    // so a held key does not write the options file every repeat. False for another control's action.
     bool ProcessOffsetAction(const PhantomCore::Action &action);
+    // Saves the offset when it differs from the saved one.
+    void SaveOffset(std::int32_t offset);
+    // Saves a waiting step (pendingOffset_); true when there was one.
+    bool SavePendingOffset();
     [[nodiscard]] PhantomCore::NumberBoxComponent &OffsetBox() const;
 
     std::array<OptionsPercentSlider, VolumeSliderCount> volumes_{};
@@ -63,4 +70,5 @@ class OptionsAudio final : public OptionsCategory
     std::vector<int> driverIndices_;
     // offsetBox_ is the engine number box with its "ms" unit.
     PhantomCore::Visual2DNode *offsetLabel_{}, *offsetBox_{};
+    std::optional<std::int32_t> pendingOffset_;
 };

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 using namespace PhantomCore;
 
@@ -311,18 +312,45 @@ bool OptionsAudio::ProcessOffsetAction(const Action &action)
         context_.CollapseCombos();
     else if (action.FocusGained() == true)
         context_.CancelOtherKeyboardEdits(*this); // A position number being typed ends; the keys are this box's.
+    else if (action.FocusGained() == false && SavePendingOffset())
+        context_.RefreshStatus();
     if (type != ActionType::ValueCommitted)
         return true;
-    // The box keeps the value within int32 and whole; an unchanged offset saves nothing.
+    // The box keeps the value within int32 and whole.
     const auto value = static_cast<std::int32_t>(std::llround(action.Value().value_or(0.0)));
-    if (value != context_.Settings().Values().globalOffsetMs)
+    if (OffsetBox().IsEditing())
     {
-        auto candidate = context_.Settings().Values();
-        candidate.globalOffsetMs = value;
-        static_cast<void>(context_.Save(candidate));
+        pendingOffset_ = value;
+        return true;
     }
+    pendingOffset_.reset();
+    SaveOffset(value);
     context_.RefreshStatus();
     return true;
+}
+
+void OptionsAudio::SaveOffset(const std::int32_t offset)
+{
+    if (offset == context_.Settings().Values().globalOffsetMs)
+        return;
+    auto candidate = context_.Settings().Values();
+    candidate.globalOffsetMs = offset;
+    static_cast<void>(context_.Save(candidate));
+}
+
+bool OptionsAudio::SavePendingOffset()
+{
+    const std::optional<std::int32_t> pending = std::exchange(pendingOffset_, std::nullopt);
+    if (!pending)
+        return false;
+    SaveOffset(*pending);
+    return true;
+}
+
+void OptionsAudio::OnClosed()
+{
+    if (SavePendingOffset())
+        context_.RefreshStatus();
 }
 
 void OptionsAudio::HandleKey(std::uint16_t)
@@ -334,6 +362,8 @@ void OptionsAudio::CancelKeyboardEdit()
 {
     if (offsetBox_ == nullptr)
         return;
+    // Steps already taken stay: they are saved before the box shows the saved value again.
+    static_cast<void>(SavePendingOffset());
     OffsetBox().SetValue(context_.Settings().Values().globalOffsetMs);
     OffsetBox().ReleaseFocus();
 }
@@ -351,5 +381,8 @@ void OptionsAudio::Shutdown() noexcept
     middlewareLabel_ = outputLabel_ = driverLabel_ = bufferLabel_ = musicLabel_ = nullptr;
     middlewareCombo_ = outputCombo_ = driverCombo_ = bufferCombo_ = musicCombo_ = nullptr;
     driverIndices_.clear();
+    // A step the box still waited to save (the screen went with the keyboard on it) is saved now; a failed save
+    // is reported by OptionSettings::Save's result, not by an exception.
+    static_cast<void>(SavePendingOffset());
     offsetLabel_ = offsetBox_ = nullptr;
 }
