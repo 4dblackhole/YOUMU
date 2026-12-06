@@ -61,8 +61,7 @@ void ResultScene::StartRecordWrite()
 void ResultScene::Initialize(const EngineServices &services)
 {
     view_->Initialize(services);
-    width_ = services.windowWidth;
-    height_ = services.windowHeight;
+    window_.Borrow(services.window);
     if (recordPath_.empty())
         return;
     recordStatusCanvas_ = visuals_.CreateOwnedCanvas({{1280,720}, CanvasScaleMode::FixedHeight});
@@ -128,7 +127,7 @@ void ResultScene::UpdateRecordAlert(const InputState &input)
     auto &canvas = *recordStatusCanvas_.Get();
     const auto point = input.IsMouseInsideWindow()
         ? MapScreenPointer({static_cast<float>(input.MousePositionX()), static_cast<float>(input.MousePositionY())},
-                           {static_cast<float>(width_), static_cast<float>(height_)}, canvas)
+                           window_.Pixels(), canvas)
         : std::nullopt;
     PointerInput pointer{};
     pointer.available = point.has_value();
@@ -192,8 +191,9 @@ bool ResultScene::AdvanceRetry(SceneManager &scenes, const double deltaSeconds)
         break;
     }
     retrying_ = false;
-    retryError_.Present({std::wstring(texts_.Get("Result.retryFailed")), {}, DecodeError(progress.error)}, width_,
-                        height_);
+    const auto window = window_.Size();
+    retryError_.Present({std::wstring(texts_.Get("Result.retryFailed")), {}, DecodeError(progress.error)}, window.width,
+                        window.height);
     return false;
 }
 void ResultScene::Render(const RenderContext &)
@@ -201,14 +201,13 @@ void ResultScene::Render(const RenderContext &)
 }
 void ResultScene::OnResize(std::uint32_t width, std::uint32_t height)
 {
-    width_ = width;
-    height_ = height;
     recordAlertInput_.InvalidateHitTest();
     retryError_.OnResize(width, height);
     view_->OnResize(width, height);
 }
 void ResultScene::Shutdown() noexcept
 {
+    window_.Release();
     if (auto *canvas = recordStatusCanvas_.Get())
         recordAlertInput_.Reset(*canvas);
     recordAlert_.reset();

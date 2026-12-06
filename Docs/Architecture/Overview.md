@@ -68,6 +68,8 @@ flowchart LR
 - Scene 사이에는 값만 오간다: 진입은 `GameplayLaunchRequest` 복사본, 결과는 `PlayResultSlot`으로 옮긴 `IPlayResult`.
 - 전환은 언제나 지연된 `SceneManager::ChangeScene`이다. 활성 Scene의 `Update`가 끝난 뒤 적용된다.
 - Scene은 조립과 전환만 맡는다. 일은 `Submodules/`의 Controller(논리·오디오)와 View/Presenter(Canvas·노드)가 한다.
+- 창 크기는 엔진의 살아 있는 조회(`EngineServices::window`)가 소유한다. Scene과 View는 사본을 두지 않는다
+  ([실행 흐름](ExecutionFlow.md#시작)).
 - 노트 규칙은 소리·화면을 부르지 않는다. `NoteEvent`·`AudioCueRequest`·정확도 값을 내고 Client가 소리와 그림으로 바꾼다.
 
 ## 화면(Scene)

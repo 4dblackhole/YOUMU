@@ -416,6 +416,7 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         const BuiltInAssets assets = InstallTestAssets();
         TextCatalog texts{assets};
         SkinSetSelection skin{assets};
@@ -427,7 +428,7 @@ namespace
         // The Scene's PlayBackground registers the BG and hands it over before the play screen exists.
         const auto expectedBackground = visuals.RegisterImage(chartBackground);
         presenter.SetBackgroundImage(expectedBackground, visuals.GetImageSize(expectedBackground).value_or(Size{}));
-        presenter.Initialize({meshes, textRendering, renderer, audio, 1280, 720}, *loaded.session);
+        presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         const auto *backgroundSprite = Node(root, "Background").GetComponent<SpriteVisualComponent>();
         Check(backgroundSprite && backgroundSprite->Style().normalImage.value == expectedBackground.value,
@@ -531,7 +532,7 @@ namespace
             const auto width = static_cast<std::uint32_t>(viewport.width);
             const auto height = static_cast<std::uint32_t>(viewport.height);
             visuals.OnResize(width, height);
-            presenter.OnResize(width, height);
+            presenter.OnResize();
             const auto bg = Node(root, "Background").Bounds();
             const auto logicalWidth = viewport.width / viewport.height * 720;
             Check(bg.x <= -logicalWidth / 2 && bg.x + bg.width >= logicalWidth / 2 && bg.y <= -360,
@@ -623,12 +624,13 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         const BuiltInAssets assets = InstallTestAssets();
         TextCatalog texts{assets};
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
         GameplayPresenter presenter(visuals, texts, skin, fonts);
-        presenter.Initialize({meshes, textRendering, renderer, audio, 1280, 720}, *loaded.session);
+        presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         presenter.UpdatePresentation({});
         Check(Node(root, "Hud.Accuracy").GetComponent<TextVisualComponent>()->Text() == L"--.--%",
@@ -661,7 +663,7 @@ namespace
               "Backward seek must restore only visible notes.");
         checkOrder();
         visuals.OnResize(2560, 1080);
-        presenter.OnResize(2560, 1080);
+        presenter.OnResize();
         presenter.UpdatePresentation({});
         Check(NodeCount(Node(root, "ScrollGear.Lane")) < 400, "A wide viewport must retain bounded visibility work.");
         presenter.Shutdown();
@@ -686,17 +688,18 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         const BuiltInAssets assets = InstallTestAssets();
         TextCatalog texts{assets};
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
         GameplayPresenter presenter(visuals, texts, skin, fonts);
-        presenter.Initialize({meshes, textRendering, renderer, audio, 1280, 720}, *loaded.session);
+        presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         for (const auto viewport : {Size{1280, 720}, Size{1920, 1080}, Size{2560, 1080}})
         {
             visuals.OnResize(static_cast<std::uint32_t>(viewport.width), static_cast<std::uint32_t>(viewport.height));
-            presenter.OnResize(static_cast<std::uint32_t>(viewport.width), static_cast<std::uint32_t>(viewport.height));
+            presenter.OnResize();
             for (const auto us : {0, 500'000, 1'500'000, 2'000'000})
             {
                 presenter.UpdatePresentation(RhythmTime{us});
@@ -745,12 +748,13 @@ namespace
             MeshRenderSystem meshes;
             TextRenderSystem textRendering;
             AudioSystem audio;
+            FixedWindowSize windowSize{{1280, 720}};
             const BuiltInAssets assets = InstallTestAssets();
             TextCatalog texts{assets};
             SkinSetSelection skin{assets};
             const UiFonts fonts{assets};
             GameplayPresenter presenter(visuals, texts, skin, fonts);
-            presenter.Initialize({meshes, textRendering, renderer, audio, 1280, 720}, *loaded.session);
+            presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
             auto &root = visuals.FindCanvas(1)->Root();
             presenter.UpdatePresentation({});
             auto &counter = Node(root, "Hud.NoteCounter.1");
@@ -815,12 +819,13 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         const BuiltInAssets assets = InstallTestAssets();
         TextCatalog texts{assets};
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
         GameplayPresenter presenter(visuals, texts, skin, fonts);
-        presenter.Initialize({meshes, textRendering, renderer, audio, 1280, 720}, *loaded.session);
+        presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         for (const char first : {'C', 'D'})
         {
@@ -901,12 +906,13 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         const BuiltInAssets assets = InstallTestAssets();
         TextCatalog texts{assets};
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
         GameplayPresenter presenter(visuals, texts, skin, fonts);
-        presenter.Initialize({meshes, textRendering, renderer, audio, 1280, 720}, *loaded.session);
+        presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         const auto &timeline = loaded.session->Timeline();
         const auto start = timeline.Compile({1, {}}), end = timeline.Compile({2, {}});
@@ -951,12 +957,13 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         const BuiltInAssets assets = InstallTestAssets();
         TextCatalog texts{assets};
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
         GameplayPresenter presenter(visuals, texts, skin, fonts);
-        presenter.Initialize({meshes, textRendering, renderer, audio, 1280, 720}, *loaded.session);
+        presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         NoteProcessResult rollover;
         rollover.events.push_back(Event(NoteEventType::Missed, JudgementGrade::Miss));
@@ -1019,12 +1026,13 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         const BuiltInAssets assets = InstallTestAssets();
         TextCatalog texts{assets};
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
         GameplayPresenter presenter(visuals, texts, skin, fonts);
-        presenter.Initialize({meshes, textRendering, renderer, audio, 1280, 720}, *loaded.session);
+        presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         const auto visibleTicks = [&]
         {
@@ -1084,7 +1092,7 @@ namespace
         pattern.timing.push_back({{0, {1, 2}}, TimingDirectiveType::DelayMilliseconds, -750});
         loaded = TaikoMode{}.CreateSession(pattern);
         Check(loaded.Succeeded(), "Negative-delay tick fixture must load.");
-        presenter.Initialize({meshes, textRendering, renderer, audio, 1280, 720}, *loaded.session);
+        presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
         auto &delayedRoot = visuals.FindCanvas(2)->Root();
         const auto visibleDelayedTicks = [&]
         {
@@ -1136,12 +1144,13 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         const BuiltInAssets assets = InstallTestAssets();
         TextCatalog texts{assets};
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
         GameplayPresenter presenter(visuals, texts, skin, fonts);
-        presenter.Initialize({meshes, textRendering, renderer, audio, 1280, 720}, *loaded.session);
+        presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         const auto hit = [&](char key, std::int64_t time)
         {
@@ -1182,7 +1191,7 @@ namespace
         for (const auto width : {405U, 1280U, 1920U})
         {
             visuals.OnResize(width, 720);
-            presenter.OnResize(width, 720);
+            presenter.OnResize();
             for (std::size_t i = 0; i < 8; ++i)
             {
                 const auto bounds = Node(root, "Hud.JudgementCount" + std::to_string(i)).BoundsInCanvas();

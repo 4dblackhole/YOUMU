@@ -13,7 +13,7 @@ PointerInput MusicSelectView::CanvasPointerInput(const InputState &input)
     canvasPointer_ = input.IsMouseInsideWindow()
                          ? MapScreenPointer(
                                {static_cast<float>(input.MousePositionX()), static_cast<float>(input.MousePositionY())},
-                               {static_cast<float>(width_), static_cast<float>(height_)}, *canvas_)
+                               window_.Pixels(), *canvas_)
                          : std::nullopt;
     PointerInput pointer{};
     pointer.available = canvasPointer_.has_value();

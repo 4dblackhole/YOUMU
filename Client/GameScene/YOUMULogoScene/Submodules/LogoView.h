@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PhantomCore.h"
+#include "Presentation/LiveWindow.h"
 #include "Presentation/OptionsPanel.h"
 #include "Presentation/UiKit.h"
 #include "Texts/TextCatalog.h"
@@ -67,8 +68,7 @@ class LogoView final
     [[nodiscard]] static std::int64_t LatestPointerTimestamp(
         const PhantomCore::InputState &input) noexcept;
 
-    std::uint32_t width_{1280};
-    std::uint32_t height_{720};
+    LiveWindow window_;
     PhantomCore::ScreenVisual2DManager &screenVisuals_;
     // Borrowed from YOUMUGame through the title Scene; YOUMUGame outlives its Scenes (the engine's Shutdown
     // destroys them before it).

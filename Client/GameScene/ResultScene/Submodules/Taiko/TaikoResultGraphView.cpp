@@ -36,7 +36,7 @@ void TaikoResultView::BuildGraphs(Visual2DNode &root)
         Fill(root, {scatter.x, scatter.y + scatter.height * static_cast<float>(line) / 4, scatter.width, 1},
              ui_colors::theme::Grid);
     // A one-pixel minimum keeps isolated 1ms bins visible without merging their counts.
-    const float pixelsPerUnit = static_cast<float>(height_) / Height * contentScale_;
+    const float pixelsPerUnit = static_cast<float>(window_.Size().height) / Height * contentScale_;
     const float pixel = pixelsPerUnit > 0 ? 1.0F / pixelsPerUnit : 1.0F;
     auto data = taiko_result_ui::BuildGraphs(result_, Bounds(scatter), Bounds(histogram), pixel);
     // HP: dashed clear line under the recorded curve.
