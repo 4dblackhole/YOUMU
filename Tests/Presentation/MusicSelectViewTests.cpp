@@ -660,6 +660,7 @@ namespace
         const std::filesystem::path folder = "Data/Screenshots";
         const auto show = [&](const ToastTone tone) {
             toasts.Show({tone, L"Screenshot saved", L"YOUMU_2026-12-07_12-00-00.png · Click to open the folder.", folder});
+            Check(toasts.Count() <= ToastStack::MaxSlots, "The stack never holds more than MaxSlots toasts.");
         };
         // Canvas edges: right 640, bottom -360. The stack sits at 16 from the right, 40 from the bottom.
         constexpr float Right = 640 - VolumeOverlay::CornerMargin, Bottom = -360 + VolumeOverlay::CornerBottom;
@@ -727,14 +728,31 @@ namespace
         toasts.Update(PointerAt(onWarning, false), 0.0, false);
         Check(folders.opened.size() == 1, "Releasing a drag over a toast does not open its folder.");
 
-        // More than MaxShown: the oldest leave first.
+        // More than MaxShown: the oldest leave first, and leaving ones never push the stack past MaxSlots.
         for (std::size_t index = 0; index < ToastStack::MaxShown + 2; ++index)
+        {
             show(ToastTone::Success);
+            Check(toasts.Count() <= ToastStack::MaxSlots, "Leaving toasts never take more than one extra slot.");
+        }
         toasts.Update(away, ToastTiming::Exit + 0.01, false);
         Check(toasts.Count() == ToastStack::MaxShown, "At most MaxShown toasts stay.");
+        toasts.Update(away, 1.0, true);
+        const Rect top = bounds(0);
+        Check(top.y + top.height <= 360, "The full stack over the volume meters stays on a 720 high screen.");
 
+        // Hidden for the captured frame, the stack still holds the pointer: a click there opens the folder and never
+        // reaches the screen behind.
         toasts.SetHiddenForCapture(true);
         Check(!toasts.IsShown(), "The stack hides in the frame a screenshot is taken of.");
+        const Rect hiddenNewest = bounds(toasts.Count() - 1);
+        const Point onHidden{hiddenNewest.x + 10, hiddenNewest.y + 10};
+        Check(toasts.ClaimsPointer(PointerAt(onHidden)), "A hidden toast still holds the pointer.");
+        const InputState hiddenPress = PointerAt(onHidden, true);
+        Check(toasts.ClaimsPointer(hiddenPress), "A click on a hidden toast is not given to the screen behind.");
+        const auto openedBefore = folders.opened.size();
+        toasts.Update(hiddenPress, 0.0, false);
+        toasts.Update(PointerAt(onHidden, false), 0.0, false);
+        Check(folders.opened.size() == openedBefore + 1, "A click on a hidden toast opens the folder.");
         toasts.SetHiddenForCapture(false);
         Check(toasts.IsShown(), "It shows again in the next frame.");
 
@@ -744,8 +762,7 @@ namespace
             show(frame % 3 == 0 ? ToastTone::Error : ToastTone::Success);
             toasts.Update(frame % 2 == 0 ? away : hover, 1.0 / 240, frame % 500 < 250);
         }
-        Check(toasts.Count() <= ToastStack::MaxShown + static_cast<std::size_t>(ToastTiming::Exit * 240) + 2,
-              "Toasts shown every frame leave as fast as they come.");
+        Check(toasts.Count() <= ToastStack::MaxSlots, "Toasts shown every frame never take more than MaxSlots.");
         toasts.Update(away, ToastTiming::Hold + ToastTiming::Exit + 1, false);
         toasts.Update(away, ToastTiming::Exit + 0.01, false);
         Check(toasts.Count() == 0, "Every toast leaves after its time.");

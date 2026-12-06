@@ -34,6 +34,7 @@ namespace tests
     void TestScreenMarkThinning();
     void TestScreenshotNames();
     void TestScreenshotNotices();
+    void TestScreenshotSteps();
     void TestToastMotion();
     void TestIntervalRangeQueries();
     void TestLongViewportIndexEdits();

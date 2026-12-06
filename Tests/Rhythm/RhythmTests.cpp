@@ -70,6 +70,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestScreenMarkThinning", TestScreenMarkThinning},
         {"TestScreenshotNames", TestScreenshotNames},
         {"TestScreenshotNotices", TestScreenshotNotices},
+        {"TestScreenshotSteps", TestScreenshotSteps},
         {"TestToastMotion", TestToastMotion},
         {"TestIntervalRangeQueries", TestIntervalRangeQueries},
         {"TestLongViewportIndexEdits", TestLongViewportIndexEdits},

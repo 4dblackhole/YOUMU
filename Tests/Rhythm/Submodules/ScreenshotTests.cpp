@@ -61,7 +61,9 @@ namespace tests
     {
         Require(NoticeOfWriteError(static_cast<std::int32_t>(0x80070070)) == ScreenshotNotice::DiskFull &&
                     NoticeOfWriteError(static_cast<std::int32_t>(0x80070027)) == ScreenshotNotice::DiskFull,
-                "Both disk-full codes read as a full disk.");
+                "Both Win32 disk-full codes read as a full disk.");
+        Require(NoticeOfWriteError(static_cast<std::int32_t>(0x80030070)) == ScreenshotNotice::DiskFull,
+                "The stream's medium-full code reads as a full disk.");
         Require(NoticeOfWriteError(static_cast<std::int32_t>(0x80070005)) == ScreenshotNotice::AccessDenied,
                 "Access denied reads as no permission.");
         Require(NoticeOfWriteError(static_cast<std::int32_t>(0x800700B7)) == ScreenshotNotice::Failed &&
@@ -75,6 +77,31 @@ namespace tests
                                   ScreenshotNotice::Unreadable, ScreenshotNotice::Failed})
             Require(TextOf(notice).tone == ToastTone::Error && TextOf(notice).titleKey == "Screenshot.failedTitle",
                     "Every failure is an error toast with the same title.");
+    }
+
+    void TestScreenshotSteps()
+    {
+        const std::filesystem::path file = L"Data/Screenshots/YOUMU_2026-12-07_12-03-09.png";
+        const auto saved = StepAfterSave(ScreenshotSaveOutcome::Saved, false, file, 0);
+        Require(!saved.askAgain && saved.end.has_value(), "A saved screenshot ends at once.");
+        Require(saved.end->notice == ScreenshotNotice::Saved && saved.end->path == file,
+                "A saved screenshot ends with its file.");
+        const auto busy = StepAfterSave(ScreenshotSaveOutcome::Busy, false, file, 0);
+        Require(!busy.askAgain && busy.end.has_value(), "A skipped screenshot ends at once.");
+        Require(busy.end->notice == ScreenshotNotice::Busy && busy.end->path.empty(),
+                "A skipped screenshot ends without a file (none was asked for).");
+        const auto full = StepAfterSave(ScreenshotSaveOutcome::Failed, false, file, static_cast<std::int32_t>(0x80070070));
+        Require(full.end && full.end->notice == ScreenshotNotice::DiskFull && full.end->path == file,
+                "A failed write ends with its reason and the file it was for.");
+        Require(full.end->errorCode == static_cast<std::int32_t>(0x80070070), "The failure keeps its code.");
+        // A frame that was not drawn: asked again once, then the player is told.
+        const auto first = StepAfterSave(ScreenshotSaveOutcome::Cancelled, false, file, 0);
+        Require(first.askAgain && !first.end, "The first missed frame asks for the next one and shows nothing yet.");
+        const auto second = StepAfterSave(ScreenshotSaveOutcome::Cancelled, true, file, 0);
+        Require(!second.askAgain && second.end && second.end->notice == ScreenshotNotice::Unreadable,
+                "The second miss in a row ends as unreadable.");
+        const auto retried = StepAfterSave(ScreenshotSaveOutcome::Saved, true, file, 0);
+        Require(retried.end && retried.end->notice == ScreenshotNotice::Saved, "A retry that is drawn is saved.");
     }
 
     void TestToastMotion()

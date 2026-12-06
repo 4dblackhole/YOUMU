@@ -31,6 +31,9 @@ class ToastStack final
 {
   public:
     static constexpr std::size_t MaxShown = 5;
+    // Slots on screen, leaving toasts included: MaxShown and one fading out above them. Six slots and the rise over
+    // the volume meters stay within a 720 high screen.
+    static constexpr std::size_t MaxSlots = MaxShown + 1;
 
     // fonts, skin, folders: the game client's, members declared before this stack, so they outlive it.
     ToastStack(const UiFonts &fonts, const SkinSetSelection &skin, IFolderOpener &folders) noexcept
@@ -83,9 +86,10 @@ class ToastStack final
     IFolderOpener &folders_;
     PhantomCore::ScreenVisual2DManager *visuals_{}; // style-allow(raw-pointer-member): the engine's, borrowed from Initialize to Shutdown.
     const PhantomCore::IWindowSize *window_{};      // style-allow(raw-pointer-member): the same.
-    PhantomCore::ScreenCanvasHandle canvas_;
-    // Oldest first.
+    // Oldest first. Declared before canvas_: the toasts' icon ImageLeases end after the Canvas that draws them
+    // (Visual2DGuide), and Shutdown releases the Canvas first.
     std::vector<Toast> toasts_;
+    PhantomCore::ScreenCanvasHandle canvas_;
     float lift_{};
     bool pressedOnToast_{};
     bool pressedElsewhere_{};
