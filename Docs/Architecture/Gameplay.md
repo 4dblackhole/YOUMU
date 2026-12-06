@@ -27,14 +27,14 @@ classDiagram
     PlaySession *-- ScrollGear
     PlaySession *-- AccuracyRange
     PlaySession *-- IPlayResultCollector
-    PlaySession o-- IHpGauge : 빌림
+    PlaySession o-- IHpGauge : 비소유 참조
     IPlayResultCollector <|.. TaikoResultCollector
     TaikoResultCollector ..> TaikoPlayResult : Ending에서 한 번
     ScrollGear *-- Lane
     Lane *-- INote
     INote <|.. RuleBasedNote
     RuleBasedNote *-- INoteRule
-    RuleBasedNote o-- AccuracyRange : 빌림
+    RuleBasedNote o-- AccuracyRange : 비소유 참조
     GameplayPresenter ..> PlaySession : 읽기만
 ```
 
