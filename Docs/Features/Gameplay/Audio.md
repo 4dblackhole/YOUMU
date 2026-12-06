@@ -96,7 +96,8 @@ osu!처럼 **패턴(난이도)마다** 따로 두는 오프셋.
 event, 이전/다음 상태, 판정 등급, hit index, tick index다.
 
 - 기본 히트사운드는 수락한 입력에 맞는 Don/Kat이다. YMP의 명시적 hitsound가 우선한다.
-- 큰 노트는 Good 이상인 첫 accepted hit(`hitIndex == 0`)에서만 전용 사운드를 낸다.
+- 큰 노트는 Good 이상인 첫 accepted hit(`hitIndex == 0`)에 전용 사운드, 두 번째 accepted hit(`hitIndex == 1`)에 일반 노트의
+  Don/Kat 사운드를 낸다(YMP hitsound가 있으면 둘 다 그것). 두 번 친 소리가 모두 들린다. 에디터 미리듣기도 같은 시각에 두 cue를 둔다.
 - 범위 밖 입력은 `UserInputFeedback` bus의 일반 Don/Kat 사운드를 낸다.
 - 홀드 tick은 `TickAccepted`마다 한 번만 `TickSound` bus로 간다.
 - 뎅뎅의 `HitAccepted`는 횟수의 홀짝이 아니라 실제 `inputAction`으로 Don/Kat를 고른다. 교대 거부는 노트 전용 cue 없이
