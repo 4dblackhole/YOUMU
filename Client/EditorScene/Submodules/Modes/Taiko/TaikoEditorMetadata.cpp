@@ -198,7 +198,7 @@ void TaikoEditorMode::DrawMetadata(IEditorModeDrawing &canvas, const IEditorCont
                      NoImageWidth, NoImageHeight},
                     L"NO IMAGE", NoImageSize, ui_colors::theme::Caption);
     else
-        canvas.ContainedImage(thumbnail, preview, {1, 1, 1, 1});
+        canvas.ContainedThumbnail(thumbnail, preview, {1, 1, 1, 1});
 
     // Hit sounds: one row per sound; the button below them edits the table as text (ShowMetadata).
     const float x2 = lefts[2], w2 = widths[2];

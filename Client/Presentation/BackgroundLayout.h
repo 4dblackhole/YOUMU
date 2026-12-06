@@ -2,6 +2,7 @@
 #include "PhantomCore.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <optional>
 
 // Logical height of the play screen; chart BG offsets are in these units.
@@ -14,6 +15,31 @@ inline constexpr float ChartBackgroundReferenceHeight = 720;
     const auto size = visuals.GetImageSize(image);
     const bool drawable = size && size->width > 0 && size->height > 0;
     return drawable ? size : std::nullopt;
+}
+
+// The screen pixels a logical box covers at pixelScale (screen pixels per logical unit): the box an image drawn
+// there is read to cover. The engine rounds it to a size step and reads no more of the file than that step needs.
+[[nodiscard]] inline PhantomCore::ImageFit ImageFitFor(const PhantomCore::Size logical, const float pixelScale)
+{
+    const auto pixels = [pixelScale](const float side)
+    { return static_cast<std::uint32_t>(std::ceil(std::max(0.0F, side * pixelScale))); };
+    return {pixels(logical.width), pixels(logical.height)};
+}
+
+// The fit of a chart BG that fills a screen of viewport pixels. Song select, the loading screen and the play screen
+// read the BG at this fit, so for one window they ask the registry for the same step and share its handle.
+[[nodiscard]] inline PhantomCore::ImageFit ScreenImageFit(const PhantomCore::Size viewport)
+{
+    return ImageFitFor(viewport, 1.0F);
+}
+
+// Whether an image read for held must be read again for wanted: only when wanted needs a larger size step. A smaller
+// one keeps the image it has (its mip levels draw it smaller), so resizing a window reads rarely. A held fit of
+// {0, 0} read the file's size, which no step grows past.
+[[nodiscard]] inline bool ImageFitGrew(const PhantomCore::ImageFit held, const PhantomCore::ImageFit wanted) noexcept
+{
+    const std::uint32_t heldStep = PhantomCore::ImageFitStep(held);
+    return heldStep != 0 && PhantomCore::ImageFitStep(wanted) > heldStep;
 }
 
 // Centre-origin bounds that cover the viewport at the authored centre offset.

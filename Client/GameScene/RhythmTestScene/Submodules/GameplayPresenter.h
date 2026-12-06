@@ -33,13 +33,13 @@ class GameplayPresenter final
     }
     void Initialize(const PhantomCore::EngineServices &services,
                     const PlaySession &session);
-    // Prepares the play screen's images one at a time (the loading bar counts them), then the chart's BG.
+    // Prepares the play screen's images one at a time (the loading bar counts them). The chart's BG is the Scene's
+    // PlayBackground, which the loading screen shows too.
     bool PrepareAssets(const PhantomCore::EngineServices &services);
-    // Images ready so far, the chart's BG included; nothing is known before the first PrepareAssets.
+    // Images ready so far; nothing is known before the first PrepareAssets.
     [[nodiscard]] FileProgress PreparedImages() const noexcept
     {
-        return {preparedImages_ + (backgroundPrepared_ ? 1U : 0U),
-                preparingImages_.size() + (backgroundPath_.empty() ? 0U : 1U)};
+        return {preparedImages_, preparingImages_.size()};
     }
     // Percent from the launch request, shared by every mode's lane key beam.
     void ConfigureKeyBeamOpacity(const int percent) noexcept
@@ -49,11 +49,14 @@ class GameplayPresenter final
     // Percent of the background's brightness (osu!'s background dim): 0 draws it black,
     // 100 as the image is. Applies at once when the play screen already exists.
     void ConfigureBackgroundBrightness(int percent);
-    void ConfigureBackground(std::filesystem::path path, double x, double y)
+    // The chart BG's authored centre offset in play units.
+    void ConfigureBackground(double x, double y)
     {
-        backgroundPath_ = std::move(path);
         backgroundOffset_ = {static_cast<float>(x), static_cast<float>(y)};
     }
+    // Shows the chart's BG: an image registered by the Scene's PlayBackground, with its drawable size, or an empty
+    // one for the plain colour. Applies at once when the play screen already exists.
+    void SetBackgroundImage(PhantomCore::ImageHandle image, PhantomCore::Size size);
     void SetVisible(bool visible)
     {
         static_cast<void>(canvasHandle_.SetVisible(visible));
@@ -71,11 +74,6 @@ class GameplayPresenter final
     void ApplyFeedback(GameplayVisualReset) noexcept;
     void UpdatePresentation(const RhythmTime time);
     void UpdateHp(const GameplayHpState &state) { hpView_.Update(state); }
-    // Why the chart's BG could not be shown (the screen keeps its plain colour), or nothing.
-    [[nodiscard]] const std::optional<std::string> &BackgroundWarning() const noexcept
-    {
-        return backgroundWarning_;
-    }
     // The first skin image that did not decode and why; it shows the Default Skin image or nothing.
     [[nodiscard]] const std::optional<std::string> &SkinWarning() const noexcept
     {
@@ -92,12 +90,9 @@ class GameplayPresenter final
     PhantomCore::Point backgroundOffset_{};
     float backgroundBrightness_{1.0F};
     void ApplyBackgroundBrightness();
-    std::filesystem::path backgroundPath_;
-    std::optional<std::string> backgroundWarning_;
+    void UpdateBackgroundLayout();
 
     void CreatePresentation(PhantomCore::Visual2DCanvas &canvas);
-    // The chart's BG on the background node, or why it stays plain.
-    void ShowBackground();
     void CreateLaneVisuals();
     void CreateLaneSurface();
     void UpdateLaneSurfaceLayout(const float laneLength);
@@ -154,7 +149,6 @@ class GameplayPresenter final
     std::size_t preparedImages_{};
     std::optional<std::string> skinWarning_;
     PhantomCore::ImageHandle placeholder_{};
-    bool backgroundPrepared_{};
     GameplayInputView inputView_;
     PhantomCore::ImageHandle laneImage_{};
     // The accuracy the accuracy label shows; empty while it shows EmptyAccuracyText, as it does when created.

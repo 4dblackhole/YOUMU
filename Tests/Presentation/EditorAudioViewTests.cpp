@@ -154,7 +154,7 @@ namespace
     {
       public:
         std::vector<DrawPacket> packets;
-        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &) override
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &, ImageFit) override
         {
             return ImageHandle{++imageId};
         }
@@ -195,7 +195,7 @@ namespace
         std::map<std::uint64_t, Pixels> alive;
         std::size_t capacity{1024};
         std::uint64_t nextId{1};
-        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &) override
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &, ImageFit) override
         {
             return ImageHandle{nextId++};
         }

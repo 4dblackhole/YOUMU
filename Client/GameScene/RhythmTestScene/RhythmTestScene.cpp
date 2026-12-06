@@ -48,12 +48,6 @@ namespace
         return request;
     }
 
-    // The chart BG as the one-image list the image preparation takes, borrowed from the launch without a copy.
-    std::span<const std::filesystem::path> BackgroundPathList(const GameplayLaunchRequest &launch) noexcept
-    {
-        return {&launch.backgroundPath, 1};
-    }
-
     constexpr float LoadingBarWidth = 420.0F;
     constexpr float LoadingBarHeight = 6.0F;
 
@@ -93,14 +87,14 @@ RhythmTestScene::RhythmTestScene(GameplayLaunchStore &request,
                                  const TextCatalog &texts,
                                  PlayResultSlot &results,
                                  OptionSettings *options)
-    : results_(results), launch_(request.Snapshot()),
+    : results_(results), launch_(request.Snapshot()), background_(visuals, launch_.backgroundPath),
       controller_(WithSongsRoot(launch_, assets), playback, skin, workers, debug, request.TakeValidatedSession()),
       view_(visuals, texts, skin, fonts), pauseMenu_(visuals, texts, skin, fonts),
       visuals_(visuals), texts_(texts), skin_(skin), fonts_(fonts), assets_(assets),
       appliedVolumes_(launch_.volumes), errorLine_(visuals, skin, fonts), screenFade_(visuals),
       offsetNotice_(visuals, fonts), loadingSettings_(visuals, texts, fonts), options_(options)
 {
-    view_.ConfigureBackground(launch_.backgroundPath, launch_.backgroundOffsetX, launch_.backgroundOffsetY);
+    view_.ConfigureBackground(launch_.backgroundOffsetX, launch_.backgroundOffsetY);
     view_.ConfigureKeyBeamOpacity(launch_.keyBeamOpacity);
     view_.ConfigureBackgroundBrightness(launch_.backgroundBrightness);
     if (options_ != nullptr)
@@ -123,9 +117,11 @@ void RhythmTestScene::Initialize(const EngineServices &services)
     loadingBackground_ = &CreatePanel(root, {-logical.width * .5F, -logical.height * .5F,
                                               logical.width, logical.height}, "Loading.Background");
     loadingBackground_->GetComponent<SpriteVisualComponent>()->SetTint({.94F, .97F, 1, 1});
-    // Attach the selection's cached BG before the first loading frame, and start
-    // cold BG preparation before the larger gameplay/audio preparation batch.
-    PrepareLoadingBackground();
+    // Attach song select's BG (the same window step, so the same handle) before the first loading frame, and
+    // start a cold BG's read before the larger gameplay/audio preparation batch. The window is the Canvas's, as song
+    // select takes it: the registry follows every resize, while the engine's services keep the startup size.
+    background_.Initialize(services.visual2DRendering, canvas->ViewportSize());
+    UpdateBackground();
     // Redesigned loading screen (UI-02): one band across the screen introduces the song
     // and chart. The band is wider than any supported aspect so it always reaches both edges.
     const auto loadingImage = [this](const wchar_t *key) { return visuals_.RegisterImage(Loading(skin_, key)); };
@@ -158,35 +154,21 @@ void RhythmTestScene::Initialize(const EngineServices &services)
     FillLoadingBar(loadingBarPiece_, 0.0F);
     static_cast<void>(PreparePresentation());
 }
-void RhythmTestScene::PrepareLoadingBackground()
+void RhythmTestScene::UpdateBackground()
 {
-    if (loadingBackgroundReady_ || launch_.backgroundPath.empty() || !services_) return;
-    const auto status = services_->visual2DRendering.PrepareImages(BackgroundPathList(launch_));
-    if (std::holds_alternative<std::string>(status)) { loadingBackgroundReady_ = true; return; }
-    if (std::get<ImagePreparation>(status) == ImagePreparation::Pending) return;
-    try
+    if (!services_ || !background_.Update())
+        return;
+    // A larger read replaced the image (its old handle is already released), so both screens take it now.
+    if (loadingBackground_ != nullptr)
     {
-        // An image that does not load or has no size keeps the fallback, like the failures caught below.
-        const auto registered = visuals_.TryRegisterImage(launch_.backgroundPath);
-        const auto *const loaded = std::get_if<ImageHandle>(&registered);
-        const ImageHandle image = loaded != nullptr ? *loaded : ImageHandle{};
-        if (const auto size = DrawableImageSize(visuals_, image))
-        {
-            auto &sprite = *loadingBackground_->GetComponent<SpriteVisualComponent>();
-            // The loading screen shows the background at the play screen's brightness.
-            const float brightness = static_cast<float>(std::clamp(launch_.backgroundBrightness, 0, 100)) / 100.0F;
-            sprite.SetTint({brightness, brightness, brightness, 1});
-            loadingBackgroundImage_ = true;
-            sprite.SetImage(image);
-            loadingBackgroundSize_ = *size;
-            UpdateLoadingBackgroundLayout();
-        }
+        auto &sprite = *loadingBackground_->GetComponent<SpriteVisualComponent>();
+        // The loading screen shows the background at the play screen's brightness.
+        const float brightness = static_cast<float>(std::clamp(launch_.backgroundBrightness, 0, 100)) / 100.0F;
+        sprite.SetTint({brightness, brightness, brightness, 1});
+        sprite.SetImage(background_.Image());
+        UpdateLoadingBackgroundLayout();
     }
-    catch (const std::exception &)
-    {
-        // The loading Canvas already has a solid-color fallback.
-    }
-    loadingBackgroundReady_ = true;
+    view_.SetBackgroundImage(background_.Image(), background_.ImageSize());
 }
 void RhythmTestScene::UpdateLoadingBackgroundLayout()
 {
@@ -194,8 +176,8 @@ void RhythmTestScene::UpdateLoadingBackgroundLayout()
     const auto logical = loadingCanvas_.Get()->LogicalSize();
     const Point offset{static_cast<float>(launch_.backgroundOffsetX), static_cast<float>(launch_.backgroundOffsetY)};
     // Same cover rule as the play screen; without a sized image the offset does not apply.
-    loadingBackground_->SetBounds(ChartBackgroundBounds(logical, loadingBackgroundSize_,
-                                                        loadingBackgroundSize_.width > 0 ? offset : Point{}));
+    const bool image = background_.Image().value != 0;
+    loadingBackground_->SetBounds(ChartBackgroundBounds(logical, background_.ImageSize(), image ? offset : Point{}));
 }
 bool RhythmTestScene::PreparePresentation()
 {
@@ -206,11 +188,9 @@ bool RhythmTestScene::PreparePresentation()
     // Start both preparations before polling either. The playable screen must
     // never appear while cold hit samples are still being decoded.
     const auto audio = controller_.PrepareAudioResources(services_->audio);
-    // The engine prepares one image request at a time and hands a failure to whichever caller polls next, so the
-    // play screen's images start only after the loading BG has settled: each side then gets its own errors (a
-    // broken chart BG only warns, a broken skin image stops the scene). The BG is first in line anyway.
-    const bool backgroundSettled = loadingBackgroundReady_ || launch_.backgroundPath.empty();
-    const bool images = backgroundSettled && view_.PrepareAssets(*services_);
+    // The engine prepares one image request at a time, so the play screen's images start only after the chart BG's
+    // first read has settled: the BG is first in line. A broken chart BG only warns; a broken skin image is replaced.
+    const bool images = background_.Settled() && view_.PrepareAssets(*services_);
     if (!images || audio == AudioResourceState::Loading)
         return false;
     view_.Initialize(*services_, controller_.Session());
@@ -254,8 +234,7 @@ void RhythmTestScene::ReleasePreparedImages() noexcept
     try
     {
         view_.ReleasePreparedImages(services_->visual2DRendering);
-        if (!launch_.backgroundPath.empty())
-            services_->visual2DRendering.ReleasePreparedImages(BackgroundPathList(launch_));
+        background_.ReleasePrepared(services_->visual2DRendering);
     }
     catch (const std::exception &)
     {
@@ -272,7 +251,7 @@ void RhythmTestScene::FollowSavedVolumes()
 
 void RhythmTestScene::Update(const UpdateContext &context, SceneManager &scenes)
 {
-    PrepareLoadingBackground();
+    UpdateBackground();
     FollowSavedVolumes();
     if (!presentationReady_ && (context.totalSeconds < nextPreparationPoll_ || !PreparePresentation()))
     {
@@ -372,7 +351,7 @@ void RhythmTestScene::ApplyBackgroundBrightness(const int percent)
 {
     launch_.backgroundBrightness = std::clamp(percent, 0, 100);
     view_.ConfigureBackgroundBrightness(launch_.backgroundBrightness);
-    if (loadingBackground_ != nullptr && loadingBackgroundImage_)
+    if (loadingBackground_ != nullptr && background_.Image())
     {
         const float brightness = static_cast<float>(launch_.backgroundBrightness) / 100.0F;
         loadingBackground_->GetComponent<SpriteVisualComponent>()->SetTint({brightness, brightness, brightness, 1});
@@ -454,6 +433,7 @@ float RhythmTestScene::LoadingFraction() const
     if (!controller_.SessionReady())
         return 0.0F;
     FileProgress files{1, 1};
+    files += background_.Progress();
     files += view_.PreparedImages();
     files += controller_.LoadedAudioFiles();
     return files.Fraction();
@@ -472,8 +452,8 @@ RhythmTestScene::ScreenErrorParts RhythmTestScene::CurrentScreenError() const
         return {text.errorAudio, {}, controller_.ErrorMessage()};
     default:
         // The chart's BG is optional: without it the screen keeps its plain colour and says why.
-        if (presentationReady_ && view_.BackgroundWarning())
-            return {text.errorBackground, {}, *view_.BackgroundWarning(), true};
+        if (presentationReady_ && background_.Warning())
+            return {text.errorBackground, {}, *background_.Warning(), true};
         // A skin image that did not decode was replaced; the play goes on and the line says which one.
         if (view_.SkinWarning())
             return {text.errorSkin, {}, *view_.SkinWarning()};
@@ -565,6 +545,8 @@ void RhythmTestScene::OnResize(std::uint32_t width, std::uint32_t height)
         services_->windowWidth = width;
         services_->windowHeight = height;
     }
+    // A larger window reads the chart BG again on the next Update; the shown image stays until then.
+    background_.SetWindow({static_cast<float>(width), static_cast<float>(height)});
     view_.OnResize(width, height);
     errorLine_.OnResize(width, height);
     screenFade_.OnResize(width, height);
@@ -583,9 +565,8 @@ void RhythmTestScene::Shutdown() noexcept
     loadingBackground_ = nullptr;
     loadingCard_ = nullptr;
     loadingBarPiece_ = nullptr;
-    loadingBackgroundSize_ = {};
     loadingCanvas_.Reset();
-    loadingBackgroundReady_ = false;
+    background_.Reset();
     view_.Shutdown(); // Release session observers before the session.
     controller_.Shutdown();
     hpGauges_.clear();

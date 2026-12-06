@@ -178,10 +178,10 @@
   "raw-pointer-member": 2
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongBackgroundPreview.cpp": {
-  "catch": 2
+  "catch": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongBackgroundPreview.h": {
-  "raw-pointer-member": 3
+  "raw-pointer-member": 2
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongCatalogLoader.h": {
   "catch": 1
@@ -252,7 +252,7 @@
   "throw": 1
  },
  "Client/GameScene/RhythmTestScene/RhythmTestScene.cpp": {
-  "catch": 5,
+  "catch": 4,
   "enum-switch": 2,
   "throw": 3
  },
@@ -261,9 +261,6 @@
  },
  "Client/GameScene/RhythmTestScene/Submodules/GameplayJudgementView.h": {
   "raw-pointer-member": 6
- },
- "Client/GameScene/RhythmTestScene/Submodules/GameplayLayout.cpp": {
-  "catch": 1
  },
  "Client/GameScene/RhythmTestScene/Submodules/GameplayLoadingSettings.cpp": {
   "throw": 1

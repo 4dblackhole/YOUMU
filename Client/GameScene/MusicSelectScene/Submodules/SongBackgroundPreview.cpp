@@ -1,9 +1,6 @@
 #include "SongBackgroundPreview.h"
 #include "Presentation/BackgroundLayout.h"
 #include "SongSelectLayout.h"
-#include <span>
-#include <string>
-#include <utility>
 #include <variant>
 
 using namespace PhantomCore;
@@ -33,16 +30,17 @@ void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size vie
                                      double offsetX, double offsetY)
 {
     chartBackgroundOffset_ = {static_cast<float>(offsetX), static_cast<float>(offsetY)};
-    // Another view sharing the registry (the editor's song select) may have released this picture.
+    viewport_ = viewport;
+    // Another view sharing the registry may have released this picture: the editor's song select, or a play screen
+    // that read it again for a larger window.
     const bool released = previewHandle_ && !DrawableImageSize(visuals_, previewHandle_);
-    if (previewPath_ == path && !released)
+    if (read_.Request().path == path && !released)
     {
         LayoutBackground(viewport);
         return;
     }
-    // A picture still being decoded for the previous selection is dropped before the path changes.
-    DropPending();
-    previewPath_ = path;
+    // A picture still being decoded for the previous selection is dropped as the path changes.
+    read_.Start(path);
     previewHandle_ = {};
     previewImageSize_ = {};
     previewImage_->SetVisible(false);
@@ -53,49 +51,21 @@ void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size vie
     if (path.empty())
         return;
     // The picture is decoded on the engine's worker (a large PNG no longer stops song select); Update shows it.
-    pendingViewport_ = viewport;
     Update();
 }
 
 void SongBackgroundPreview::Update()
 {
-    if (!pendingViewport_)
-        return;
-    if (rendering_ != nullptr)
-    {
-        const auto status = rendering_->PrepareImages(std::span{&previewPath_, 1});
-        if (std::holds_alternative<std::string>(status))
-        {
-            // Missing/corrupt artwork keeps the empty jacket until the selected path changes.
-            pendingViewport_.reset();
-            return;
-        }
-        if (std::get<ImagePreparation>(status) == ImagePreparation::Pending)
-            return;
-    }
-    Show(*std::exchange(pendingViewport_, std::nullopt));
+    // Missing/corrupt artwork keeps the empty jacket until the selected path changes.
+    if (read_.Update().ready)
+        Show();
 }
 
-void SongBackgroundPreview::DropPending() noexcept
-{
-    if (!std::exchange(pendingViewport_, std::nullopt) || rendering_ == nullptr)
-        return;
-    try
-    {
-        const std::span paths{&previewPath_, 1};
-        rendering_->ReleasePreparedImages(paths);
-    }
-    catch (const std::exception &)
-    {
-        // The decoded picture stays prepared; it is used if this song is selected again.
-    }
-}
-
-void SongBackgroundPreview::Show(const Size viewport)
+void SongBackgroundPreview::Show()
 {
     try
     {
-        const auto registered = visuals_.TryRegisterImage(previewPath_);
+        const auto registered = visuals_.TryRegisterImage(read_.Request().path, read_.Request().fit);
         const auto *const found = std::get_if<ImageHandle>(&registered);
         // Artwork that does not load keeps the empty jacket, like the failures caught below.
         if (found == nullptr)
@@ -105,7 +75,7 @@ void SongBackgroundPreview::Show(const Size viewport)
         if (!size)
             return;
         previewHandle_ = image;
-        Remember(previewPath_, image);
+        Remember(read_.Request().path, image);
         previewImageSize_ = *size;
         auto &sprite = RequireComponent<SpriteVisualComponent>(*previewImage_);
         sprite.SetImage(image);
@@ -113,7 +83,8 @@ void SongBackgroundPreview::Show(const Size viewport)
         auto &background = RequireComponent<SpriteVisualComponent>(*chartBackground_);
         background.SetImage(image);
         background.SetTint(PureWhite);
-        LayoutBackground(viewport);
+        // The board's latest size: it may have changed while the picture decoded.
+        LayoutBackground(viewport_);
         chartBackground_->SetVisible(true);
         LayoutImage();
         previewImage_->SetVisible(true);
@@ -127,6 +98,10 @@ void SongBackgroundPreview::Show(const Size viewport)
 
 void SongBackgroundPreview::Remember(const std::filesystem::path &path, const ImageHandle image)
 {
+    // A picture of this path read for a smaller screen is replaced by this one.
+    for (const Shown &shown : recent_)
+        if (shown.path == path && shown.image.value != image.value)
+            visuals_.ReleaseImage(shown.image);
     std::erase_if(recent_, [&path](const Shown &shown) { return shown.path == path; });
     recent_.push_back({path, image});
     // The newest one is on screen and never leaves here.
@@ -139,6 +114,7 @@ void SongBackgroundPreview::Remember(const std::filesystem::path &path, const Im
 
 void SongBackgroundPreview::LayoutBackground(Size viewport)
 {
+    viewport_ = viewport;
     if (!chartBackground_) return;
     auto bounds = ChartBackgroundBounds(viewport, previewImageSize_, chartBackgroundOffset_);
     // The board's children use its lower-left origin, while gameplay/result use Centre.
@@ -175,9 +151,9 @@ void SongBackgroundPreview::LayoutPreview(const Rect bounds)
 
 void SongBackgroundPreview::Reset() noexcept
 {
-    DropPending();
-    previewPath_.clear();
+    read_.Clear();
     previewHandle_ = {};
+    viewport_ = {};
     recent_.clear();
     previewImageSize_ = {};
     chartBackgroundOffset_ = {};

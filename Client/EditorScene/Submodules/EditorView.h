@@ -103,6 +103,7 @@ class EditorView final : public IEditorModeCanvas
     [[nodiscard]] PhantomCore::Visual2DOverlayLayer &Overlays();
     void Image(PhantomCore::Rect, const std::filesystem::path &, PhantomCore::Color) override;
     void ContainedImage(PhantomCore::Rect r, const std::filesystem::path &image, PhantomCore::Color tint) override;
+    void ContainedThumbnail(PhantomCore::Rect r, const std::filesystem::path &image, PhantomCore::Color tint) override;
     float PixelScale() const noexcept override;
     void Box(PhantomCore::Rect r, PhantomCore::Color color, float radius = 0) override;
     void Text(PhantomCore::Rect r, std::wstring text, float size = 20, PhantomCore::Color color = editor_ui::Ink) override;
@@ -117,6 +118,9 @@ class EditorView final : public IEditorModeCanvas
     // The button's face; the caller registers its control.
     void DrawButton(PhantomCore::Rect r, std::wstring text, bool selected);
     [[nodiscard]] IEditorTab &CurrentTab() const noexcept;
+    void DrawImage(PhantomCore::Rect r, PhantomCore::ImageHandle image, PhantomCore::Color tint);
+    // The registered chart background, kept to its ratio inside r (ContainedImage, ContainedThumbnail).
+    void DrawContained(PhantomCore::Rect r, PhantomCore::ImageHandle image, PhantomCore::Color tint);
     [[nodiscard]] std::optional<PhantomCore::Point> DesignPoint(const PhantomCore::InputState &) const;
     void DrawLetterbox();
 
