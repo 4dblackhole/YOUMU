@@ -29,11 +29,9 @@ std::optional<ScreenshotEnd> ScreenshotCapture::End(const Pending &pending)
         game_log::Write("screenshot: saved " + file);
         return ScreenshotEnd{ScreenshotNotice::Saved, pending.path, 0};
     }
+    // Not logged: holding F12 down a while would fill the log with these lines, and the toast says it.
     if (result.outcome == ImageFileOutcome::Busy)
-    {
-        game_log::Write("screenshot: skipped, earlier screenshots are still being written");
         return ScreenshotEnd{ScreenshotNotice::Busy, {}, 0};
-    }
     if (result.outcome == ImageFileOutcome::Cancelled)
     {
         if (!pending.retry)
