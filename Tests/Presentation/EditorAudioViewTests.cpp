@@ -991,7 +991,8 @@ namespace
         if (list == nullptr)
             return;
         auto rows = RowsOf(*list);
-        const auto &items = list->GetComponent<PopupListComponent>()->Items();
+        // A copy: choosing a row closes the menu, which destroys the list and the captions it holds.
+        const std::vector<std::wstring> items = list->GetComponent<PopupListComponent>()->Items();
         Check(items.size() == 2 && rows.checked == items[0], "The Don/Kat menu has two rows with Don checked.");
         PressNode(canvas, view, input, audio, *rows.byCaption.at(items[1]));
         Check(state.Mode().PatternKey() == 2 && canvas.Overlays().OpenCount() == 0, "A row makes Kat the tool and closes.");
