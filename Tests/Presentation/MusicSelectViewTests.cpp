@@ -2199,10 +2199,13 @@ namespace
             if (file.filename().wstring().starts_with(L"bg-") && renderer.Live(ids.back()))
                 singlyLeased += visuals.LeaseCount(ImageHandle{ids.back()}) == 1 ? 1 : 0;
         Check(singlyLeased == limit, "The recent list holds one lease of each kept background.");
-        // Another view sharing the registry (the editor's song select) released the shown picture: it loads again.
-        visuals.ReleaseImage(ImageHandle{shown()});
+        // The recent list's lease is the shown picture's only owner (no other view can release it): showing the same
+        // song again reads nothing.
+        const std::uint64_t kept = shown();
         preview.SetImage(path(10'999), viewport);
-        Check(loadsOf(10'999) == 2 && renderer.Live(shown()), "A picture released elsewhere is registered again.");
+        Check(loadsOf(10'999) == 1 && shown() == kept, "Showing the same song again reads nothing.");
+        Check(renderer.Live(kept) && visuals.LeaseCount(ImageHandle{kept}) == 1,
+              "Showing the same song again keeps its one leased picture.");
     }
 
     // The one picture is read for the screen: a larger screen that needs a larger size step reads it again and releases
@@ -2344,17 +2347,23 @@ namespace
         // Initialize reads the first picture for the window, before its first layout.
         Check(backgroundSteps() == std::vector<std::uint32_t>{2048}, "The first entry reads the background for the window.");
         Check(shown(*jacket) == before, "The jacket shows the same picture as the page background.");
-        // Another screen releases the shown picture while song select is away, and the window grows meanwhile; then
-        // song select is entered again (BeginScene before OnResize).
-        visuals.ReleaseImage(ImageHandle{before});
+        // The window grows while song select is away; then song select is entered again (BeginScene before OnResize).
         visuals.OnResize(2560, 1440);
         view.RebuildVisibleSongs();
         windowSize.SetClientSize({2560, 1440});
         view.OnResize(2560, 1440);
+        // Song select's lease keeps the picture it showed (nothing else can release it); the frames after the entry
+        // read the larger step for the new window.
+        Check(shown(*page) == before && renderer.Live(before), "Re-entry keeps showing the picture until the larger read.");
+        const InputState idle;
+        constexpr int ReadFrames = 8;
+        for (int frame = 0; frame < ReadFrames && backgroundSteps().size() < 2; ++frame)
+            static_cast<void>(view.Update(idle, 0));
+        static_cast<void>(view.Update(idle, 0));
         Check(backgroundSteps() == std::vector<std::uint32_t>{2048, 4096},
               "Re-entry after the window grew reads the background once, for the new window.");
         const auto after = shown(*page);
-        Check(after != before && renderer.Live(after), "Re-entering song select registers its released background again.");
+        Check(after != before && renderer.Live(after), "Re-entering song select shows the background read for the new window.");
         Check(shown(*jacket) == after && page->IsVisible(), "The page background and jacket show the new picture.");
         Check(jacket->IsVisible(), "The page background and jacket show the new picture.");
         view.Shutdown();

@@ -132,4 +132,5 @@ void LogoView::Shutdown() noexcept
     canvasPointer_.reset();
     nodes_.reset();
     canvasHandle_.Reset();
+    skinImages_ = {};
 }

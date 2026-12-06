@@ -13,11 +13,13 @@
 #include "Presentation/UiKit.h"
 #include "Parsing/ChartParser.h"
 #include "ScopedTestFolder.h"
+#include "CanvasQueries.h"
 #include "DrawPacketQueries.h"
 #include "TestAssets.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <crtdbg.h>
@@ -27,6 +29,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <variant>
 #include <vector>
 
 using namespace PhantomCore;
@@ -667,6 +670,9 @@ namespace
         Check(static_cast<bool>(backLook().frame.states.normalImage) && backLook().frame.slices.right > 0,
               "After the skin change Back takes the skin's slanted shape.");
         themed.Shutdown();
+        // The theme was made before pictures, so it would outlive it: its images end here, while pictures lives.
+        skinned.ReleaseImages();
+        Check(pictures.LiveLeases() == 0, "Releasing the theme's images ends every lease it held.");
         std::cout << "Editor shell: own numbers only, release to run, tab bar and timeline passed." << std::endl;
     }
 
@@ -871,28 +877,30 @@ namespace
         const std::size_t registrations = visuals.ImageCount();
         const std::size_t leases = visuals.LiveLeases();
         Check(leases > leasesBefore, "The Preview leases the chart BG it draws.");
-        // The leased images the Canvases draw (the skin images use the frozen registration and hold no lease).
-        const auto leasedDrawn = [&visuals]() {
-            std::vector<std::uint64_t> drawn;
-            for (ScreenCanvasId id = 1; id <= 64; ++id)
-                if (auto *const canvas = visuals.FindCanvas(id))
-                {
-                    const auto batches = canvas->BuildDrawList();
-                    ForEachDrawPrimitive(batches, [&](const DrawPacket &packet) {
-                        const ImageHandle image = PacketImage(packet);
-                        if (image && visuals.LeaseCount(image) > 0)
-                            drawn.push_back(image.value);
-                    });
-                }
+        // The chart BG's image: a probe lease at the Preview's fit (the file's size) finds the image the view leased;
+        // had it leased none, the probe's image is released with it and no packet draws it.
+        const std::uint64_t chartImage = [&visuals, &songFolder]() {
+            auto probe = visuals.TryLeaseImage(songFolder / L"BG/sky.png");
+            const auto *const lease = std::get_if<ImageLease>(&probe);
+            return lease != nullptr ? lease->Get().value : std::uint64_t{};
+        }();
+        const auto drawsChart = [&visuals, chartImage]() {
+            bool drawn = false;
+            ForEachTestCanvas(visuals, [&](const Visual2DCanvas &canvas) {
+                const auto batches = canvas.BuildDrawList();
+                ForEachDrawPrimitive(batches, [&](const DrawPacket &packet) {
+                    drawn = drawn || PacketImage(packet).value == chartImage;
+                });
+            });
             return drawn;
         };
-        const auto first = leasedDrawn();
-        Check(first.size() == 1 && visuals.LeaseCount(ImageHandle{first.front()}) == 1,
+        const bool drawn = chartImage != 0 && drawsChart();
+        Check(drawn && visuals.LeaseCount(ImageHandle{chartImage}) == 1,
               "The Preview draws the chart BG it leases, held by one lease.");
-        for (int frame = 0; frame < 300; ++frame)
+        for (int frame = 0; drawn && frame < 300; ++frame)
         {
             view->Build();
-            Check(leasedDrawn() == first && visuals.LeaseCount(ImageHandle{first.front()}) == 1,
+            Check(drawsChart() && visuals.LeaseCount(ImageHandle{chartImage}) == 1,
                   "Every build draws the same lease of the chart BG; it is never read again.");
         }
         Check(visuals.ImageCount() == registrations && visuals.LiveLeases() == leases,

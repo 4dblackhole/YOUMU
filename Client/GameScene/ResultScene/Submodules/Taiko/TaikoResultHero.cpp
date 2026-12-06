@@ -42,7 +42,7 @@ void TaikoResultView::BuildHero(Visual2DNode &root)
     // Centre column: the rank and score sit inside a ring whose band shows each
     // judgement's share, clockwise from the gold mark at 12 o'clock.
     const float centerX = columns_.centerX + columns_.sideWidth * 0.5F;
-    Image(root, {centerX - RingSize * 0.5F, RingCenterY - RingSize * 0.5F, RingSize, RingSize}, rankRing_,
+    Image(root, {centerX - RingSize * 0.5F, RingCenterY - RingSize * 0.5F, RingSize, RingSize}, images_.rankRing.Get(),
           "Result.RankRing");
     const auto judgements = result_.JudgementCounts();
     if (judgements.size() != taiko_result_ui::RingJudgementCount)
@@ -60,14 +60,14 @@ void TaikoResultView::BuildHero(Visual2DNode &root)
     slices.AddComponent<taiko_result_ui::RectangleBatchVisual>(std::move(ring_.rectangles));
 
     constexpr Rect rankBox{-118, 260, 236, 118};
-    const auto nativeSize = visuals_.GetImageSize(rankImage_).value_or(Size{});
+    const auto nativeSize = visuals_.GetImageSize(images_.rankImage.Get()).value_or(Size{});
     if (nativeSize.width <= 0 || nativeSize.height <= 0)
         throw std::logic_error("Result rank image must have a non-zero size.");
     const float scale = std::min(rankBox.width / nativeSize.width, rankBox.height / nativeSize.height);
     const float width = nativeSize.width * scale, height = nativeSize.height * scale;
     Image(root,
           {centerX + rankBox.x + (rankBox.width - width) * 0.5F, rankBox.y + (rankBox.height - height) * 0.5F, width, height},
-          rankImage_, "Result.Rank");
+          images_.rankImage.Get(), "Result.Rank");
     auto &score = NumberLabel(root, {centerX - 170, 376, 340, 44}, GroupedDigits(result_.summary.score),
                               {40, 800, Ink, TextAlignment::Center});
     score.SetName("Result.Score");
@@ -161,37 +161,42 @@ void TaikoResultView::BuildOptions(Visual2DNode &root)
             note += L" · " + option("musicPitch");
         if (o.preserveHitSoundPitch)
             note += L" · " + option("hitPitch");
-        tiles.push_back({"accelerate", optionImages_.accelerate, std::format(L"{:.2f}×", o.accelerate),
+        tiles.push_back({"accelerate", images_.options.accelerate.Get(), std::format(L"{:.2f}×", o.accelerate),
                          {option("accelerate"), {}, std::move(note)}, Sun, BrandDeep});
     }
     if (o.mirror)
-        tiles.push_back({"mirror", optionImages_.mirror, text("Result.optionMirror"), {option("mirror"), {}, L"Don / Kat"}});
+        tiles.push_back({"mirror",
+                         images_.options.mirror.Get(),
+                         text("Result.optionMirror"),
+                         {option("mirror"), {}, L"Don / Kat"}});
     if (o.random.enabled)
     {
         const double percent = Hundredths(o.random.attemptProbability * 100);
-        tiles.push_back({"random", optionImages_.random, std::format(L"{:g}%", percent),
+        tiles.push_back({"random", images_.options.random.Get(), std::format(L"{:g}%", percent),
                          {option("random"), {},
                           std::format(L"{} {:g}% · {} {}", option("probability"), percent, option("seed"), o.random.seed)}});
     }
     if (o.judgeLevel)
     {
         const double level = o.judgeLevel->Value();
-        tiles.push_back({"judgeLevel", optionImages_.judgeLevel, std::format(L"{:g}", Hundredths(level)),
+        tiles.push_back({"judgeLevel", images_.options.judgeLevel.Get(), std::format(L"{:g}", Hundredths(level)),
                          {option("judgeLevel"), {}, std::format(L"{:.2f}", level)}});
     }
     if (o.scrollUnit == PlayOptions::ScrollUnit::Bpm || o.scrollSpeed != 1.0)
     {
         const bool bpm = o.scrollUnit == PlayOptions::ScrollUnit::Bpm;
-        tiles.push_back({"scrollSpeed", optionImages_.scrollSpeed, ScrollCaption(o),
+        tiles.push_back({"scrollSpeed", images_.options.scrollSpeed.Get(), ScrollCaption(o),
                          {option("scrollSpeed"), {}, std::format(L"{:g}{}", o.scrollSpeed, bpm ? L" BPM" : L"x")}});
     }
     // The metronome only adds a click; it does not change the play, so it has no tile (user decision 2026-11-22).
     if (o.ignoreScrollEffects)
-        tiles.push_back({"ignoreScrollEffects", optionImages_.ignoreScrollEffects, text("Result.optionIgnoreScroll"),
+        tiles.push_back({"ignoreScrollEffects",
+                         images_.options.ignoreScrollEffects.Get(),
+                         text("Result.optionIgnoreScroll"),
                          {option("ignoreScroll")}});
     // The default stroke count is a plain play; another one shows the afterimage icon and the count.
     if (const int strokes = TaikoMaxStrokes(o); strokes != TaikoDefaultStrokes)
-        tiles.push_back({"maxStrokes", optionImages_.maxStrokes, std::to_wstring(strokes),
+        tiles.push_back({"maxStrokes", images_.options.maxStrokes.Get(), std::to_wstring(strokes),
                          {option("maxStrokes"), {}, std::format(L"{} {}", option("maxStrokesRange"), strokes)}});
     // The default gauge is a plain play; another chosen gauge shows its name (HP-02 has none yet).
     if (const auto *gauge = FindHpGauge(o.hpGauge); gauge && o.hpGauge != HpGaugeKind::Default)
@@ -212,7 +217,8 @@ void TaikoResultView::BuildOptions(Visual2DNode &root)
         {
             const auto &tile = tiles[first + i];
             const float x = centerX - rowWidth * 0.5F + static_cast<float>(i) * (tileWidth + gap);
-            auto &plate = Image(root, {x, y, tileWidth, tileHeight}, optionImages_.tile, "Result.Option." + tile.key, tile.fill);
+            auto &plate = Image(root, {x, y, tileWidth, tileHeight}, images_.options.tile.Get(),
+                                "Result.Option." + tile.key, tile.fill);
             Hint(plate, tile.hint);
             if (tile.icon)
                 Image(root, {x + (tileWidth - iconSize) * 0.5F, y + 7, iconSize, iconSize}, tile.icon, "Result.OptionIcon",

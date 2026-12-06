@@ -1,4 +1,5 @@
 #include "SongSearchBar.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "SongSelectLayout.h"
 #include "Presentation/UiKit.h"
 #include "Texts/GameScene/MusicSelectScene/MusicSelectTexts.h"
@@ -15,13 +16,13 @@ namespace
     // The magnifier's room on the left and the count's on the right of the plate.
     constexpr float TextLeft = 36.0F, CountRoom = 84.0F;
 
-    Visual2DNode &CreateField(Visual2DNode &browser, const SongSelectUi &ui)
+    Visual2DNode &CreateField(Visual2DNode &browser, const SongSelectUi &ui, const ImageHandle magnifierImage)
     {
         auto &search = CreateButton(browser, TopLeft(layout::SearchField, browser.NodeSize().height), L"", "SearchField");
         ApplySkinPart(search, ui.visuals, ui.skin, "SearchField", {1.0F, 1.0F, 1.0F, 0.74F});
         // A magnifier leads the field; the song count sits at its right end.
         auto &magnifier = CreateSprite(search, {12.0F, (layout::SearchField.height - 16.0F) * 0.5F, 16.0F, 16.0F},
-                                       ui.visuals.RegisterImage(Common(ui.skin, L"Icons.search")), "SearchIcon");
+                                       magnifierImage, "SearchIcon");
         RequireComponent<SpriteVisualComponent>(magnifier).SetTint(theme::Caption);
         return search;
     }
@@ -36,7 +37,8 @@ namespace
 } // namespace
 
 SongSearchBar::SongSearchBar(Visual2DNode &browser, const SongSelectUi &ui, const std::wstring &text)
-    : ui_(ui), field_(CreateField(browser, ui)),
+    : ui_(ui), magnifier_(LeaseSkinImage(ui.visuals, ui.skin, Common(ui.skin, L"Icons.search"))),
+      field_(CreateField(browser, ui, magnifier_.Get())),
       countLabel_(CreateNumber(ui.theme.Fonts(), field_,
                                {layout::SearchField.width - 88.0F, 0.0F, 80.0F, layout::SearchField.height}, L"",
                                12.0F, 500, theme::Caption, "SearchCount", TextAlignment::Trailing, false)),

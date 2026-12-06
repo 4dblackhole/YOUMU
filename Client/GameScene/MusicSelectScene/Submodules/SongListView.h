@@ -107,6 +107,9 @@ class SongListView final
     // Borrowed from MusicSelectView (Attach, SetTooltip), which owns the Canvas, its nodes, the router and the
     // tooltip and calls Shutdown before releasing them.
     PhantomCore::Visual2DCanvas *canvas_{};
+    // The add-difficulty button's + image, leased again each time the cards are made (after the old cards are
+    // removed). MusicSelectView declares this view before its Canvas handle, so Shutdown keeps it.
+    PhantomCore::ImageLease plusIcon_;
     PhantomCore::Visual2DInputRouter *router_{};
     PhantomCore::Visual2DNode *viewport_{};
     PhantomCore::Visual2DNode *content_{};

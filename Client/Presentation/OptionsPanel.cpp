@@ -87,8 +87,7 @@ void OptionsPanel::CreateFrame()
     SetPanelColor(*footerRule_, ui_colors::theme::Rule);
     statusBar_ = &CreateSprite(*footer_, {}, {}, "Bar");
     statusIcon_ = &CreateSprite(*footer_, {}, {}, "Icon");
-    ApplyIcon(*statusIcon_, "Icons.alert");
-    icons_.emplace_back(statusIcon_, "Icons.alert");
+    ApplyIcon(icons_.emplace_back(Icon{*statusIcon_, "Icons.alert", {}}));
     statusLabel_ = &CreateLabel(*footer_, {}, L"", "Options.Status");
     StyleCaption(theme_.Fonts(), RequireComponent<TextVisualComponent>(*statusLabel_), 13, 400, ui_colors::theme::Danger);
     footer_->SetVisible(false);
@@ -105,39 +104,40 @@ Visual2DNode &OptionsPanel::CreateIcon(Visual2DNode &parent, const Rect bounds, 
 {
     auto &icon = CreateSprite(parent, TopLeft(bounds, parent.NodeSize().height), {}, std::move(name));
     SetPanelColor(icon, tint);
-    ApplyIcon(icon, key);
-    icons_.emplace_back(&icon, std::move(key));
+    ApplyIcon(icons_.emplace_back(Icon{icon, std::move(key), {}}));
     return icon;
 }
 
 void OptionsPanel::SetIconKey(Visual2DNode &icon, std::string key)
 {
-    const auto entry = std::ranges::find(icons_, &icon, &std::pair<Visual2DNode *, std::string>::first);
+    const auto entry = std::ranges::find_if(icons_, [&icon](const Icon &held) { return &held.node.get() == &icon; });
     if (entry == icons_.end())
         throw std::logic_error("An options icon must be created before its key changes.");
-    if (entry->second == key)
+    if (entry->key == key)
         return;
-    entry->second = std::move(key);
-    ApplyIcon(icon, entry->second);
+    entry->key = std::move(key);
+    ApplyIcon(*entry);
 }
 
-void OptionsPanel::ApplyIcon(Visual2DNode &icon, const std::string &key)
+void OptionsPanel::ApplyIcon(Icon &icon)
 {
-    const auto path = visuals_ ? skin_.Image("Common", key) : std::filesystem::path{};
-    auto &sprite = RequireComponent<SpriteVisualComponent>(icon);
+    auto image = visuals_ ? LeaseSkinImage(*visuals_, skin_, skin_.Image("Common", icon.key)) : ImageLease{};
+    auto &sprite = RequireComponent<SpriteVisualComponent>(icon.node.get());
     // Without an icon image the node would draw a solid tinted square, so it stays transparent.
     auto style = sprite.Style();
-    const float alpha = path.empty() ? 0.0F : 1.0F;
+    const float alpha = image ? 1.0F : 0.0F;
     style.normal.alpha = style.hovered.alpha = style.pressed.alpha = style.disabled.alpha = alpha;
     sprite.SetStyle(style);
-    if (!path.empty())
-        sprite.SetImage(visuals_->RegisterImage(path));
+    if (!image)
+        return;
+    sprite.SetImage(image.Get());
+    icon.image = std::move(image);
 }
 
 void OptionsPanel::RefreshIcons()
 {
-    for (const auto &[icon, key] : icons_)
-        ApplyIcon(*icon, key);
+    for (auto &icon : icons_)
+        ApplyIcon(icon);
 }
 
 void OptionsPanel::SkinChanged()

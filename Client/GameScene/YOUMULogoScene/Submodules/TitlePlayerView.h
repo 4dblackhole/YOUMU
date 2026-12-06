@@ -119,6 +119,13 @@ class TitlePlayerView final
     std::filesystem::path artworkPath_;
     // The shown album art; the art sprite borrows its handle.
     PhantomCore::ImageLease artwork_;
+    // The line icons' images, leased again by Create. Reset keeps them: LogoView releases the Canvas after it and
+    // declares this view before its Canvas handle.
+    struct Icons
+    {
+        PhantomCore::ImageLease music, play, pause, next;
+    };
+    Icons icons_;
     // The screen pixels the art box covers now, and those the shown art was read for.
     PhantomCore::ImageFit artworkFit_{};
     PhantomCore::ImageFit artworkReadFit_{};

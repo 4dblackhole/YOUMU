@@ -1,4 +1,5 @@
 #include "GameplayHighlightView.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "GameplaySupport.h"
 
 using namespace PhantomCore;
@@ -15,8 +16,10 @@ void GameplayHighlightView::Initialize(ScreenVisual2DManager &visuals, const Ski
                                   Visual2DNode &laneRoot, Visual2DNode &judgementCircle, const ImageHandle circleImage)
 {
     Shutdown();
-    const auto glowImage = visuals.RegisterImage(InGameSkinAssetPath(skin, L"Highlight.Glow"));
-    const auto ringImage = visuals.RegisterImage(InGameSkinAssetPath(skin, L"Highlight.Ring"));
+    glowImage_ = LeaseSkinImage(visuals, skin, InGameSkinAssetPath(skin, L"Highlight.Glow"));
+    ringImage_ = LeaseSkinImage(visuals, skin, InGameSkinAssetPath(skin, L"Highlight.Ring"));
+    const auto glowImage = glowImage_.Get();
+    const auto ringImage = ringImage_.Get();
     glowSize_ = ScaledImageSize(visuals, glowImage);
     ringSize_ = ScaledImageSize(visuals, ringImage);
     circleSize_ = judgementCircle.NodeSize();

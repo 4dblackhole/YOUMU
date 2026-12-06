@@ -26,6 +26,7 @@ class SongSearchBar final
 
   private:
     const SongSelectUi ui_;
+    PhantomCore::ImageLease magnifier_; // The magnifier's image (see MusicSelectView::Parts).
     PhantomCore::Visual2DNode &field_;
     PhantomCore::Visual2DNode &countLabel_;
     PhantomCore::Visual2DNode &input_;

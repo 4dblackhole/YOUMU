@@ -1,5 +1,6 @@
 #include "GameplayPauseMenu.h"
 #include "App/AssetPaths.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
 #include "Texts/GameScene/RhythmTestScene/PauseTexts.h"
@@ -52,9 +53,12 @@ void GameplayPauseMenu::Build()
     const auto size = canvas.LogicalSize();
     auto &root = canvas.CreateNode(Anchor::Center, "Pause.Root");
     rootId_ = root.Id();
+    const auto image = [this](const wchar_t *key) { return LeaseSkinImage(visuals_, skin_, InGame(skin_, key)); };
+    images_ = {image(L"PauseBackdrop"), image(L"Pause.PrepTrack"), image(L"Pause.PrepFill"), image(L"Pause.Row"),
+               image(L"Pause.Row.Selected"), image(L"Pause.Stepper"), image(L"Pause.Stepper.Selected")};
     // A hatched navy veil instead of blurred glass; an image sprite so it blends over the play screen.
     static_cast<void>(CreateSprite(root, {-size.width / 2, -size.height / 2, size.width, size.height},
-        visuals_.RegisterImage(InGame(skin_, L"PauseBackdrop")), "Pause.Dim"));
+        images_.backdrop.Get(), "Pause.Dim"));
     auto &menu = root.CreateChild("Pause.Panel");
     menu.SetSize({MenuWidth, MenuHeight});
     menu.SetPivot({.5F, .5F});
@@ -72,10 +76,10 @@ void GameplayPauseMenu::Build()
 
     // Thin progress band under the title while Resume/Rewind are still preparing.
     auto &prep = CreateSprite(menu, {0, MenuHeight - PrepTop - PrepHeight, PrepWidth, PrepHeight},
-                              visuals_.RegisterImage(InGame(skin_, L"Pause.PrepTrack")), "Pause.Preparing");
+                              images_.prepTrack.Get(), "Pause.Preparing");
     prepId_ = prep.Id();
     auto &piece = CreateSprite(prep, {0, 0, PrepWidth * 0.25F, PrepHeight},
-                               visuals_.RegisterImage(InGame(skin_, L"Pause.PrepFill")), "Pause.PreparingPiece");
+                               images_.prepFill.Get(), "Pause.PreparingPiece");
     piece.GetComponent<SpriteVisualComponent>()->SetUvTransform({0.25F, 1.0F}, {});
     prepPieceId_ = piece.Id();
 
@@ -84,10 +88,6 @@ void GameplayPauseMenu::Build()
     ruleSprite.SetTint({1, 1, 1, .5F});
     ruleSprite.SetCornerRadius(0);
 
-    rowImage_ = visuals_.RegisterImage(InGame(skin_, L"Pause.Row"));
-    rowSelectedImage_ = visuals_.RegisterImage(InGame(skin_, L"Pause.Row.Selected"));
-    stepperImage_ = visuals_.RegisterImage(InGame(skin_, L"Pause.Stepper"));
-    stepperSelectedImage_ = visuals_.RegisterImage(InGame(skin_, L"Pause.Stepper.Selected"));
     for (std::size_t i = 0; i < rows_.size(); ++i)
         BuildRow(menu, i);
     textRevision_ = texts_.Revision();
@@ -98,8 +98,8 @@ void GameplayPauseMenu::Build()
 void GameplayPauseMenu::BuildRow(Visual2DNode &parent, std::size_t index)
 {
     const auto &text = Pause(texts_);
-    auto &frame = CreateSprite(parent, {RowLeft, MenuHeight - RowTops[index] - RowHeight, RowWidth, RowHeight}, rowImage_,
-                               "Pause.Row." + std::to_string(index));
+    auto &frame = CreateSprite(parent, {RowLeft, MenuHeight - RowTops[index] - RowHeight, RowWidth, RowHeight},
+                               images_.row.Get(), "Pause.Row." + std::to_string(index));
     frames_[index] = frame.Id();
     // The action covers the row up to the stepper; a stepper click only changes its value.
     auto &action = CreateButton(frame, {0, 0, index < 2 ? StepperLeft - 8 : RowWidth, RowHeight}, L"",
@@ -125,7 +125,7 @@ void GameplayPauseMenu::BuildSelector(Visual2DNode &parent, std::size_t index)
 {
     // The stepper art already contains both chevrons; the buttons are their hit areas.
     auto &selector = CreateSprite(parent, {StepperLeft, (RowHeight - StepperHeight) * 0.5F, StepperWidth, StepperHeight},
-                                  stepperImage_, "Pause.Selector");
+                                  images_.stepper.Get(), "Pause.Selector");
     selectors_[index] = selector.Id();
     for (const int direction : {-1, 1})
     {

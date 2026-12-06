@@ -1,4 +1,5 @@
 #include "UiErrorLine.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "App/AssetPaths.h"
 #include "UiColors.h"
 #include "UiFonts.h"
@@ -94,8 +95,9 @@ void UiErrorLine::Build()
     Paint(*plate_, PlateColour);
     mark_ = &CreatePanel(*plate_, {0.0F, 0.0F, MarkWidth, Height}, "Hud.Error.Mark");
     Paint(*mark_, ui_colors::theme::Danger);
+    iconImage_ = LeaseSkinImage(visuals_, skin_, Common(skin_, L"Icons.alert"));
     icon_ = &CreateSprite(*plate_, {PaddingLeft, Height - PaddingY - 1.0F - IconSize, IconSize, IconSize},
-                          visuals_.RegisterImage(Common(skin_, L"Icons.alert")), "Hud.Error.Icon");
+                          iconImage_.Get(), "Hud.Error.Icon");
     Paint(*icon_, ui_colors::theme::Danger);
     kind_ = &CreateLabel(*plate_, {}, L"", "Hud.Error.Kind");
     Style(*kind_, fonts_.Text(), TextSize, 800, ui_colors::theme::Danger);
@@ -159,4 +161,5 @@ void UiErrorLine::Shutdown() noexcept
     text_ = {};
     shown_ = false;
     handle_.Reset();
+    iconImage_.Reset();
 }

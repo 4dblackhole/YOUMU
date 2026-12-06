@@ -16,6 +16,7 @@
 #include <Windows.h>
 #include "YOUMUAssets.h"
 #include "TestAssets.h"
+#include "CanvasQueries.h"
 #include "App/AssetPaths.h"
 #include "Catalog/SongCatalog.h"
 #include "GameFlow/ChartLoadJob.h"
@@ -462,7 +463,7 @@ namespace
         [[nodiscard]] std::uint32_t CountVisibleTicks()
         {
             std::uint32_t count{};
-            for (ScreenCanvasId id = 1; id <= 64; ++id)
+            for (ScreenCanvasId id = 1; id <= MaximumTestCanvasId; ++id)
                 if (const auto *canvas = visuals_.FindCanvas(id))
                     count += CountVisible(canvas->Root());
             return count;

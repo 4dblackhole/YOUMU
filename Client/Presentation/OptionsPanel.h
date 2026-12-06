@@ -9,6 +9,7 @@
 #include "Texts/TextCatalog.h"
 
 #include <array>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -113,7 +114,8 @@ class OptionsPanel final : private OptionsContext
     // The category whose modal is shown (the key settings), if any.
     [[nodiscard]] OptionsCategory *ModalCategory() const noexcept;
     bool CanProcessAction(PhantomCore::NodeId source) const noexcept;
-    void ApplyIcon(PhantomCore::Visual2DNode &icon, const std::string &key);
+    struct Icon;
+    void ApplyIcon(Icon &icon);
     void LayoutFooter();
 
     void Close(PhantomCore::Visual2DInputRouter *inputRouter);
@@ -135,7 +137,15 @@ class OptionsPanel final : private OptionsContext
     // layout, as tall as the body; it hangs from the top of the view's content node, which the view moves.
     PhantomCore::Visual2DNode *viewport_{}, *content_{}, *scrollbar_{};
     PhantomCore::Visual2DNode *footer_{}, *footerRule_{}, *statusBar_{}, *statusIcon_{}, *statusLabel_{};
-    std::vector<std::pair<PhantomCore::Visual2DNode *, std::string>> icons_;
+    // A skin line icon, its key and the image its sprite draws (ended with the panel, which its host ends before the
+    // Canvas).
+    struct Icon
+    {
+        std::reference_wrapper<PhantomCore::Visual2DNode> node;
+        std::string key;
+        PhantomCore::ImageLease image;
+    };
+    std::vector<Icon> icons_;
     std::array<Section, SectionCount> sections_{};
     std::size_t activeSection_{};
     std::optional<std::size_t> railSkinSection_;

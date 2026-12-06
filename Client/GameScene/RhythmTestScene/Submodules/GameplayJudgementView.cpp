@@ -1,4 +1,5 @@
 #include "GameplayJudgementView.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "App/AssetPaths.h"
 #include "GameplaySupport.h"
 #include "Presentation/LaneKeyBeam.h"
@@ -134,7 +135,8 @@ void GameplayJudgementView::CreateTimingGuide(Visual2DNode &root, const TextCata
 
 void GameplayJudgementView::CreateTimingPanel()
 {
-    const auto image = visuals_->RegisterImage(InGame(skin_, L"Hud.TimingPanel"));
+    timingPanelImage_ = LeaseSkinImage(*visuals_, skin_, InGame(skin_, L"Hud.TimingPanel"));
+    const auto image = timingPanelImage_.Get();
     // Each piece samples its own columns of the one image; OnResize places them.
     constexpr std::array<float, 6> columns{0.0F, WingWidth, PanelWidth * 0.5F - CentreHalf,
                                            PanelWidth * 0.5F + CentreHalf, PanelWidth - WingWidth, PanelWidth};
@@ -220,7 +222,8 @@ void GameplayJudgementView::CreateJudgementImages(ScreenVisual2DManager &visuals
     {
         // Word-only skin art at its 1080p size, like the other in-game parts.
         const std::string file = "Judgements." + std::string(ImageNames[index]);
-        const auto image = visuals.RegisterImage(InGame(skin_, file));
+        judgementLeases_[index] = LeaseSkinImage(visuals, skin_, InGame(skin_, file));
+        const auto image = judgementLeases_[index].Get();
         const auto size = ScaledImageSize(visuals, image);
         auto &node = CreateSprite(judgementCircle, {0.0F, 0.0F, size.width, size.height}, image,
                                   "Lane.Judgement." + std::string(ImageNames[index]));

@@ -88,7 +88,8 @@ void GameplayPauseMenu::RefreshRows()
         // The selected row is cobalt with a gold left bar. A disabled row keeps its
         // surface and shows its caption and stepper at 40%.
         const bool selected = i == focus_ && available;
-        frame->GetComponent<SpriteVisualComponent>()->SetImage(selected ? rowSelectedImage_ : rowImage_);
+        frame->GetComponent<SpriteVisualComponent>()->SetImage(selected ? images_.rowSelected.Get()
+                                                                        : images_.row.Get());
         auto captionColor = selected ? ui_colors::White : i == 3 ? ui_colors::theme::Danger : ui_colors::theme::Ink;
         captionColor.alpha = available ? 1.0F : 0.4F;
         if (auto *caption = canvas.FindNode(captions_[i]))
@@ -102,7 +103,7 @@ void GameplayPauseMenu::RefreshRows()
             if (auto *selector = canvas.FindNode(selectors_[i]))
             {
                 auto &sprite = *selector->GetComponent<SpriteVisualComponent>();
-                sprite.SetImage(selected ? stepperSelectedImage_ : stepperImage_);
+                sprite.SetImage(selected ? images_.stepperSelected.Get() : images_.stepper.Get());
                 sprite.SetTint({1, 1, 1, available ? 1.0F : 0.4F});
             }
             if (auto *value = canvas.FindNode(values_[i]))
@@ -273,6 +274,7 @@ void GameplayPauseMenu::Shutdown() noexcept
 {
     Hide();
     handle_.Reset();
+    images_ = {};
     rows_ = {};
     frames_ = {};
     selectors_ = {};

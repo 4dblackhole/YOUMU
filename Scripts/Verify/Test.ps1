@@ -13,9 +13,9 @@ $ErrorActionPreference = 'Stop'
 Enter-YoumuDevShell
 if (-not $env:FMOD_ROOT) { throw 'FMOD_ROOT를 설정하세요(Presentation 러너가 FMOD import library를 링크합니다).' }
 if ($Asan -and $Core) { throw '-Asan은 러너만 계측합니다. -Core 없이 실행하세요.' }
-if ($NoBuildCache -or $Asan) { $env:YOUMU_TEST_BUILD_CACHE = '0' }
-if ($Asan) { $env:YOUMU_TEST_ASAN = '1' }
-. (Join-Path $PSScriptRoot 'TestBuildCache.ps1')
+# 스위치가 켠 환경 변수는 끝날 때(아래 finally) 원래 값으로 돌립니다. 셸에서 & 나 dot-source로 실행해도 다음 실행에
+# 남지 않습니다. 바꾸는 것은 try 안에서만 합니다.
+$savedTestEnvironment = @{ YOUMU_TEST_BUILD_CACHE = $env:YOUMU_TEST_BUILD_CACHE; YOUMU_TEST_ASAN = $env:YOUMU_TEST_ASAN }
 
 # 테스트하는 동안 이 워크트리의 게임·테스트 exe 소리를 그 앱 볼륨으로 줄입니다(TestAudioVolume.ps1, Windows 전체 볼륨은 그대로).
 # 크기는 YOUMU_TEST_AUDIO_VOLUME(0~1, 기본 0.1)이고 1이면 감시를 띄우지 않습니다. 감시 프로세스는 이 스크립트가 소유합니다.
@@ -53,9 +53,14 @@ if ($AllRunners) {
     $Runners = @(Get-ChildItem -LiteralPath (Join-Path $script:RepoRoot 'Tests\Presentation') -Filter 'Run*.ps1' |
         ForEach-Object { $_.BaseName.Substring(3) } | Where-Object { $_ -ne 'GameplayTimingProbe' } | Sort-Object)
 }
-$lock = Enter-VerifyLock -Kind Engine
+$lock = $null
 $audioWatch = $null
 try {
+    if ($NoBuildCache -or $Asan) { $env:YOUMU_TEST_BUILD_CACHE = '0' }
+    if ($Asan) { $env:YOUMU_TEST_ASAN = '1' }
+    # try 블록은 새 범위를 만들지 않으므로 cl 래퍼는 스크립트 범위에 정의됩니다.
+    . (Join-Path $PSScriptRoot 'TestBuildCache.ps1')
+    $lock = Enter-VerifyLock -Kind Engine
     & (Join-Path $PSScriptRoot 'EnsureTestSong.ps1')
     $audioWatch = Start-TestAudioVolume
     $failed = @()
@@ -75,8 +80,12 @@ try {
             $smokeLogs = Join-Path $script:VerifyLogDir "$($route.TrimStart('-'))-$Configuration"
             Remove-Item -LiteralPath $smokeLogs -Recurse -Force -ErrorAction SilentlyContinue
             $process = Start-Process -FilePath $exe -ArgumentList @($route, "--log-dir=`"$smokeLogs`"") -WorkingDirectory (Split-Path $exe) -WindowStyle Hidden -Wait -PassThru
-            if ($process.ExitCode -eq 0) { "PASS $route"; continue }
+            # A screen's image that is still leased when the game ends belongs to an owner that outlived it (YOUMUGame).
+            $leftLeases = Get-ChildItem -LiteralPath $smokeLogs -Filter *.log -ErrorAction SilentlyContinue |
+                Select-String -Pattern 'image leases left at shutdown' | Select-Object -First 1
+            if ($process.ExitCode -eq 0 -and -not $leftLeases) { "PASS $route"; continue }
             $failed += "smoke $route"
+            if ($leftLeases) { "FAIL $route $($leftLeases.Line) (log: $smokeLogs)"; continue }
             "FAIL $route exit $($process.ExitCode) (log: $smokeLogs)"
             Get-ChildItem -LiteralPath $smokeLogs -Filter *.log -ErrorAction SilentlyContinue | Get-Content |
                 Select-String -Pattern 'threw|\]\s+thread |\]\s+at |error' | Select-Object -First 40 | ForEach-Object { "  $($_.Line)" }
@@ -97,7 +106,9 @@ try {
 }
 finally {
     Stop-TestAudioVolume $audioWatch
-    Exit-VerifyLock $lock
+    if ($null -ne $lock) { Exit-VerifyLock $lock }
+    # 원래 없던 변수는 null을 넣어 지웁니다.
+    foreach ($name in $savedTestEnvironment.Keys) { [Environment]::SetEnvironmentVariable($name, $savedTestEnvironment[$name]) }
 }
 if ($failed.Count) { "FAILED: $($failed -join ', ')"; exit 1 }
 'ALL PASSED'

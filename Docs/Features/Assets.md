@@ -189,7 +189,8 @@ Menu.Button.Hovered=Menu/bar-hover.png
 - 슬라이더 손잡이는 그림 크기의 절반 크기로 그린다. 슬라이더 부품은 그림의 색을 그대로 쓴다(꺼짐 그림이 있으면 그것을 그대로,
   없으면 0.45로 흐림).
 - 스킨 그림 파일이 디코드되지 않으면(사용자 스킨의 깨진 파일) 기본 스킨의 같은 이름 그림을 쓴다
-  (`Presentation/SkinVisualComponent.h`의 `RegisterSkinImage`·`LeaseSkinImage`: 스킨 부품, 테마 부품, 옵션의 키 그림, 에디터 스킨 그림).
+  (`Presentation/SkinVisualComponent.h`의 `LeaseSkinImage`: Client의 스킨 그림은 모두 이것으로 받는다). 기본 스킨 그림도
+  디코드되지 않으면 빈 그림을 그리고 게임 로그에 한 줄 남긴다.
   플레이 화면은 준비 단계에서 같은 규칙을 따로 적용한다([Presentation](Gameplay/Presentation.md)).
 - 버튼 모양·슬라이더 그림이 디코딩되지 않으면 다른 스킨 그림처럼 기본 스킨의 같은 이름 그림을 쓰고, 그것도 안 되면 색으로 그린다.
 - 누름 영역은 그림과 무관하게 컨트롤의 사각형이다.
@@ -200,8 +201,8 @@ Menu.Button.Hovered=Menu/bar-hover.png
 
 - `SkinSetSelection`(`YOUMUGame`의 값 멤버)이 INI와 파일 경로를 선택당 한 번 캐시한다. 옵션 창의 스킨 변경만 그것을 바꾼다.
 - 살아 있는 타이틀·곡 선택은 스킨 변경 때 그림을 갱신한다(`SkinVisualComponent`). 플레이·에디터·리절트는 화면 진입 때 읽는다.
-  스킨 부품은 보인 키의 그림을 지금 스킨 동안 임대하고, 스킨이 바뀌면 새 그림을 받은 뒤 앞 스킨의 임대를 끝낸다.
-  숨은 노드는 Update를 건너뛰므로 다시 보일 때 바뀐다(그때까지 앞 스킨 그림 하나를 임대한다).
+  스킨 부품은 보인 키의 그림을 지금 스킨 동안 `ImageLease`로 갖고, 스킨이 바뀌면 새 그림을 받은 뒤 앞 스킨의 `ImageLease`를 끝낸다.
+  숨은 노드는 Update를 건너뛰므로 다시 보일 때 바뀐다(그때까지 앞 스킨 그림 하나의 `ImageLease`를 갖는다).
 - 컨트롤 모양(`UiTheme`: 주 버튼, % 막대)도 스킨 변경 때 다시 채운다(`UiTheme::Refresh`, `Revision`). 옵션 서랍의 막대는 바로,
   대화상자의 주 버튼은 다음에 배치될 때, 나머지는 화면에 들어올 때 반영한다.
   에디터 노트도 `InGame` 키를 쓴다.

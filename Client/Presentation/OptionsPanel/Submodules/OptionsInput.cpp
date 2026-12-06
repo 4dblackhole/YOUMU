@@ -315,6 +315,8 @@ void OptionsInput::RefreshKeyImages()
     if (!visuals)
         return;
     for (auto &overlay : keyOverlays_)
+    {
+        overlay.faceImages.resize(overlay.faces.size());
         for (std::size_t i = 0; i < overlay.faces.size(); ++i)
         {
             if (!overlay.faces[i])
@@ -322,10 +324,15 @@ void OptionsInput::RefreshKeyImages()
             const auto path = context_.Skin().Image("InGame", std::string(overlay.description->faces[i].skinImage));
             auto &sprite = RequireComponent<SpriteVisualComponent>(*overlay.faces[i]);
             overlay.faces[i]->SetVisible(!path.empty());
-            // A face that does not decode in a user skin shows the Default Skin's face.
-            if (!path.empty())
-                sprite.SetImage(RegisterSkinImage(*visuals, context_.Skin(), path));
+            if (path.empty())
+                continue;
+            // A face that does not decode in a user skin shows the Default Skin's face. The new lease is taken and
+            // set before the face's previous one ends.
+            ImageLease face = LeaseSkinImage(*visuals, context_.Skin(), path);
+            sprite.SetImage(face.Get());
+            overlay.faceImages[i] = std::move(face);
         }
+    }
 }
 
 void OptionsInput::OnSkinChanged()
