@@ -1335,7 +1335,7 @@ namespace
 
     // The play Scene's BG is read at song select's fit for the window (one handle, no new read), read again only when
     // the window needs a larger step (the old image stays until the new one is registered), and leaves no decoded
-    // pixels behind. One owner per handle: the Scene releases the handles it registered and never song select's.
+    // pixels behind. Each holder leases the picture it shows: the Scene's leases end with it, song select's stay.
     void TestPlayBackgroundScreenSteps()
     {
         SteppedRenderer renderer;
@@ -1344,26 +1344,27 @@ namespace
         const std::filesystem::path path = L"chart-bg.png";
         const Size small{640, 360};
         // Song select read the BG for this window: the 1024 step, smaller than the 1920x1080 file.
-        const auto selected = visuals.RegisterImage(path, ScreenImageFit(small));
+        ImageLease selected = visuals.LeaseImage(path, ScreenImageFit(small));
         const auto registrations = visuals.ImageCount();
         PlayBackground background(visuals, path);
         background.Initialize(renderer, small);
         Check(background.Image().value == 0 && !background.Settled(), "Nothing is shown before the first Update.");
-        Check(background.Update() && background.Image().value == selected.value && background.Settled(),
+        Check(background.Update() && background.Image().value == selected.Get().value && background.Settled(),
               "The first Update shows the handle song select registered.");
         Check(renderer.loads == std::vector<std::uint32_t>{1024} && renderer.decodes.empty() &&
                   visuals.ImageCount() == registrations,
               "The play BG adds no read and no registration to song select's.");
+        Check(visuals.LeaseCount(selected.Get()) == 2, "The Scene leases song select's picture once more.");
         // The window grows during play: one read at the larger step, the old image shown until it is registered.
         renderer.pendingPolls = 2;
         background.SetWindow({1280, 720});
         Check(!background.Update() && !background.Update(), "The larger read is still being decoded.");
-        Check(background.Image().value == selected.value && renderer.LiveHandles() == 1,
+        Check(background.Image().value == selected.Get().value && renderer.LiveHandles() == 1,
               "The image on screen stays while the larger one decodes.");
         Check(background.Update(), "The larger read replaces the image once ready.");
         const auto grown = background.Image();
-        Check(grown.value != selected.value && renderer.released.empty() && visuals.GetImageSize(selected),
-              "Song select's handle is only borrowed: the Scene does not release it.");
+        Check(grown.value != selected.Get().value && renderer.released.empty() && visuals.GetImageSize(selected.Get()),
+              "Song select still leases its picture: the Scene's lease ending does not release it.");
         Check(renderer.decodes == std::vector<std::uint32_t>{2048} && renderer.loads.size() == 2 &&
                   visuals.ImageCount() == registrations + 1,
               "One read and one registration of the Scene's own for the larger step.");
@@ -1396,39 +1397,42 @@ namespace
         background.ReleasePrepared(renderer);
         background.Reset();
         Check(renderer.waiting.empty() && renderer.LiveHandles() == 1, "The Scene's end drops its pixels and own handle.");
-        Check(visuals.GetImageSize(selected) && visuals.ImageCount() == registrations,
+        Check(visuals.GetImageSize(selected.Get()) && visuals.ImageCount() == registrations,
               "The Scene's end keeps song select's handle.");
         // Re-entry (and Retry, which keeps the Scene) for song select's window borrow its handle again.
         PlayBackground reentered(visuals, path);
         reentered.Initialize(renderer, small);
-        Check(reentered.Update() && reentered.Image().value == selected.value && renderer.loads.size() == 4,
+        Check(reentered.Update() && reentered.Image().value == selected.Get().value && renderer.loads.size() == 4,
               "A re-entered play Scene shows song select's handle without a read.");
         reentered.Reset();
-        Check(visuals.GetImageSize(selected) && renderer.LiveHandles() == 1, "A borrowed handle outlives the Scene.");
+        Check(visuals.GetImageSize(selected.Get()) && renderer.LiveHandles() == 1,
+              "Song select's lease outlives the Scene's.");
         // (b) Song select read at a larger window that then shrank (no new read); the Scene registers a smaller step
         // that shares song select's picture, and releases it at its end.
-        visuals.ReleaseImage(selected);
-        const auto large = visuals.RegisterImage(path, ScreenImageFit({2560, 1440}));
+        selected.Reset(); // Song select's recent list lets it go.
+        ImageLease large = visuals.LeaseImage(path, ScreenImageFit({2560, 1440}));
         PlayBackground afterShrink(visuals, path);
         afterShrink.Initialize(renderer, small);
-        Check(afterShrink.Update() && afterShrink.Image().value != large.value, "The Scene registers the smaller step.");
+        Check(afterShrink.Update() && afterShrink.Image().value != large.Get().value, "The Scene leases the smaller step.");
         afterShrink.Reset();
-        visuals.ReleaseImage(large);
+        large.Reset();
         Check(renderer.LiveHandles() == 0, "After the Scene and song select release theirs, no handle is left (b).");
         // (c) The window grows during play and shrinks before song select comes back, which then registers the
         // smaller step again: the Scene's larger handle left with the Scene.
-        const auto first = visuals.RegisterImage(path, ScreenImageFit(small));
+        ImageLease first = visuals.LeaseImage(path, ScreenImageFit(small));
         PlayBackground grownPlay(visuals, path);
         grownPlay.Initialize(renderer, small);
-        Check(grownPlay.Update() && grownPlay.Image().value == first.value, "The Scene borrows song select's handle.");
+        Check(grownPlay.Update() && grownPlay.Image().value == first.Get().value, "The Scene shares song select's picture.");
         grownPlay.SetWindow({2560, 1440});
-        Check(grownPlay.Update() && grownPlay.Image().value != first.value, "A grow reads the larger step.");
+        Check(grownPlay.Update() && grownPlay.Image().value != first.Get().value, "A grow reads the larger step.");
         grownPlay.SetWindow(small);
         Check(!grownPlay.Update(), "A shrink keeps the read.");
         grownPlay.Reset();
-        const auto back = visuals.RegisterImage(path, ScreenImageFit(small));
-        Check(back.value == first.value && renderer.LiveHandles() == 1, "Song select comes back to its own handle.");
-        visuals.ReleaseImage(back);
+        ImageLease back = visuals.LeaseImage(path, ScreenImageFit(small));
+        Check(back.Get().value == first.Get().value && renderer.LiveHandles() == 1,
+              "Song select comes back to its own picture.");
+        first.Reset();
+        back.Reset();
         Check(renderer.LiveHandles() == 0 && renderer.waiting.empty(),
               "After the Scene and song select release theirs, no handle is left (c).");
         // A BG that never decodes warns once its read settles; the loading bar counts it either way.

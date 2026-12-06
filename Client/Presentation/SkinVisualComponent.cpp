@@ -1,7 +1,10 @@
 #include "SkinVisualComponent.h"
 #include "App/SkinSetSelection.h"
+#include <algorithm>
+#include <iterator>
 #include <stdexcept>
 #include <utility>
+#include <variant>
 
 using namespace PhantomCore;
 
@@ -39,16 +42,23 @@ bool SkinVisualComponent::Refresh()
     const auto &skin = skin_;
     if (loaded_ && revision_ == skin.Revision())
         return false;
-    const auto load = [&](const std::string &key)
+    const bool sameSkin = revision_ == skin.Revision();
+    auto shown = std::find_if(held_.begin(), held_.end(), [this](const KeyImages &held) { return held.key == key_; });
+    if (!sameSkin || shown == held_.end())
     {
-        const auto path = skin.Image(scene_, key);
-        return path.empty() ? ImageHandle{} : visuals_.RegisterImage(path);
-    };
+        const auto load = [&](const std::string &key) { return LeaseSkinImage(visuals_, skin, skin.Image(scene_, key)); };
+        KeyImages images{key_, load(key_), load(key_ + ".Hovered"), load(key_ + ".Pressed"), load(key_ + ".Disabled")};
+        // Another skin's images leave once the new ones are taken; Apply puts the new ones on the sprite next.
+        if (!sameSkin)
+            held_.clear();
+        held_.push_back(std::move(images));
+        shown = std::prev(held_.end());
+    }
     images_ = {};
-    images_.normalImage = load(key_);
-    images_.hoveredImage = load(key_ + ".Hovered");
-    images_.pressedImage = load(key_ + ".Pressed");
-    images_.disabledImage = load(key_ + ".Disabled");
+    images_.normalImage = shown->normal.Get();
+    images_.hoveredImage = shown->hovered.Get();
+    images_.pressedImage = shown->pressed.Get();
+    images_.disabledImage = shown->disabled.Get();
     revision_ = skin.Revision();
     loaded_ = true;
     return true;
@@ -102,6 +112,37 @@ void BindSkinPart(Visual2DNode &node, ScreenVisual2DManager &visuals, const Skin
     BindSkinImage(node, visuals, skin, std::move(scene), std::move(key));
     node.GetComponent<SkinVisualComponent>()->UseImageOpacity();
 }
+ImageHandle RegisterSkinImage(ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+                              const std::filesystem::path &path)
+{
+    if (path.empty())
+        return {};
+    for (const auto &candidate : {path, skin.DefaultImageFor(path)})
+    {
+        if (candidate.empty())
+            continue;
+        const auto registered = visuals.TryRegisterImage(candidate);
+        if (const auto *const image = std::get_if<ImageHandle>(&registered))
+            return *image;
+    }
+    return {};
+}
+
+ImageLease LeaseSkinImage(ScreenVisual2DManager &visuals, const SkinSetSelection &skin, const std::filesystem::path &path)
+{
+    if (path.empty())
+        return {};
+    for (const auto &candidate : {path, skin.DefaultImageFor(path)})
+    {
+        if (candidate.empty())
+            continue;
+        auto leased = visuals.TryLeaseImage(candidate);
+        if (auto *const image = std::get_if<ImageLease>(&leased))
+            return std::move(*image);
+    }
+    return {};
+}
+
 void SetSkinBaseStyle(Visual2DNode &node, const VisualStyle &style)
 {
     if (auto *binding = node.GetComponent<SkinVisualComponent>())

@@ -21,15 +21,18 @@ Client가 엔진 Visual2D(Canvas·Sprite·위젯·입력)를 쓰는 법이다. �
 ```cpp
 canvasHandle_ = screenVisuals_.CreateOwnedCanvas();
 canvas_ = canvasHandle_.Get();
-const auto image = screenVisuals_.RegisterImage(imagePath);
+image_ = screenVisuals_.LeaseImage(imagePath); // ImageLease 멤버, canvasHandle_보다 먼저 선언
 ```
 
 - Scene은 `BeginScene`/`EndScene`에서 Canvas 표시 상태를 바꾸고, `Shutdown`에서 InputRouter를 Reset한 뒤
   `canvasHandle_.Reset()`을 부른다. 이동 전용 handle이라 초기화 예외나 Scene 소멸 때도 등록이 풀린다.
 - Canvas Update, 창 크기 반영(`SetViewportSize`), `SubmitScreen`은 `SceneGameClient`가 한다. Scene의 `Render`에서 부르지 않는다.
-- 이미지 경로는 정규화 뒤 대소문자 구분 없이 Client 수명 동안 한 번 등록된다. GPU 자원은 엔진 backend 캐시가 소유한다.
-- 반드시 있는 파일(내장 스킨)은 `RegisterImage`(실패하면 예외), 없거나 깨질 수 있는 파일(곡 배경·아트워크)은
-  `TryRegisterImage`를 쓰고 돌아온 이유(`std::string`)로 대체 화면을 보인다.
+- 그림은 이동 전용 `ImageLease`로 소유한다. 같은 경로·크기 단계의 임대는 같은 handle이고, 마지막 임대가 끝나면 놓인다
+  ([엔진 이미지 캐시](../../Dependencies/PhantomCore/Docs/Visual2DRendererLifecycle.md#이미지-캐시)). sprite는 `Get()`의 handle을
+  빌리므로, 그 노드의 Canvas나 그림이 임대보다 먼저 사라지거나 바뀐다(임대 멤버를 Canvas handle보다 먼저 선언).
+- 반드시 있는 파일(내장 스킨)은 `LeaseImage`(실패하면 예외), 없거나 깨질 수 있는 파일(곡 배경·아트워크)은
+  `TryLeaseImage`를 쓰고 돌아온 이유(`std::string`)로 대체 화면을 보인다.
+- 옛 `RegisterImage`/`TryRegisterImage`는 그림을 끝날 때까지 고정한다. 남은 화면을 임대로 옮기는 동안만 쓰고, 새 코드는 쓰지 않는다.
 
 Canvas는 렌더링되지 않는 앵커 노드 아홉 개를 소유한다(`Top|Middle|Bottom` × `Left|Center|Right`, 가운데는 `Center`).
 앵커에 붙인 노드의 위치는 그 기준점에서 노드 pivot까지의 거리다. 창 크기가 바뀌면 앵커가 새 논리 크기를 따라간다.

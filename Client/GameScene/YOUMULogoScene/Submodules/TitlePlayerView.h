@@ -101,8 +101,8 @@ class TitlePlayerView final
     void CreateControls(PhantomCore::Visual2DNode &board, Nodes &nodes);
     void ApplySong();
     void ApplyArtwork(const std::filesystem::path &path);
-    // The album art registered for artworkFit_, or none when the path is empty or the file does not load.
-    [[nodiscard]] std::optional<PhantomCore::ImageHandle> RegisterArtwork(const std::filesystem::path &path);
+    // The album art leased for artworkFit_, or none when the path is empty or the file does not load.
+    [[nodiscard]] std::optional<PhantomCore::ImageLease> LeaseArtwork(const std::filesystem::path &path);
     // The shown art was read for a smaller size step than its box now needs.
     [[nodiscard]] bool ArtworkTooSmall() const noexcept;
     [[nodiscard]] bool ArtworkReleased() const noexcept;
@@ -117,7 +117,8 @@ class TitlePlayerView final
     std::optional<float> seekDrag_;
     PhantomCore::Size artworkImageSize_{};
     std::filesystem::path artworkPath_;
-    PhantomCore::ImageHandle artworkHandle_;
+    // The shown album art; the art sprite borrows its handle.
+    PhantomCore::ImageLease artwork_;
     // The screen pixels the art box covers now, and those the shown art was read for.
     PhantomCore::ImageFit artworkFit_{};
     PhantomCore::ImageFit artworkReadFit_{};

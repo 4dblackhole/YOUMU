@@ -566,8 +566,9 @@ void RhythmTestScene::Shutdown() noexcept
     loadingCard_ = nullptr;
     loadingBarPiece_ = nullptr;
     loadingCanvas_.Reset();
-    background_.Reset();
     view_.Shutdown(); // Release session observers before the session.
+    // Both screens that drew the chart BG are gone, so its lease ends now.
+    background_.Reset();
     controller_.Shutdown();
     hpGauges_.clear();
     services_.reset();

@@ -300,11 +300,11 @@ void EditorAudioTab::ShowSpectrumTile(AudioTile &tile, std::shared_ptr<const Spe
     const auto &source = *tile.levels;
     if (!spectrumImagesUnsupported_ && !spectrumImagesFull_)
     {
-        const auto made = visuals.CreatePixelImage(static_cast<std::uint32_t>(source.columns),
-                                                   static_cast<std::uint32_t>(source.bands), SpectrumPixels(source));
-        if (const auto *const image = std::get_if<ImageHandle>(&made))
+        auto made = visuals.LeasePixelImage(static_cast<std::uint32_t>(source.columns),
+                                            static_cast<std::uint32_t>(source.bands), SpectrumPixels(source));
+        if (auto *const image = std::get_if<ImageLease>(&made))
         {
-            tile.image = SpectrumImage(visuals, *image);
+            tile.image = std::move(*image);
             spectrumImagesUnsupported_ = !tile.image;
         }
         else
