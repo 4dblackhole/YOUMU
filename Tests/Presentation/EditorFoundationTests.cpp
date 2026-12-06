@@ -808,6 +808,21 @@ namespace
         Check(stage.RegionCount() == 0 && !stage.ActionAt({10, 10}), "A new build drops the areas.");
         std::cout << "Editor stage: topmost area, outside and new build passed." << std::endl;
     }
+    // The real view's two chart-background draws: the Preview tab's reads the file's size whatever its box (one
+    // registration for both boxes), the Metadata thumbnail's reads its box (a registration per size step).
+    void TestContainedImageFits(EditorView &view, ScreenVisual2DManager &visuals)
+    {
+        const std::filesystem::path background = L"contained-fit-bg.png";
+        const std::size_t before = visuals.ImageCount();
+        view.ContainedImage({0, 0, 128, 72}, background, {1, 1, 1, 1});
+        view.ContainedImage({0, 0, 1200, 700}, background, {1, 1, 1, 1});
+        Check(visuals.ImageCount() == before + 1, "The Preview background is read at the file's size for any box.");
+        view.ContainedThumbnail({0, 0, 128, 72}, background, {1, 1, 1, 1});
+        Check(visuals.ImageCount() == before + 2, "The Metadata thumbnail is read for its box, apart from the file size.");
+        view.ContainedThumbnail({0, 0, 1200, 700}, background, {1, 1, 1, 1});
+        Check(visuals.ImageCount() == before + 3, "A thumbnail box of another size step is read at that step.");
+        std::cout << "Editor background reads: Preview at file size, thumbnail at its box passed." << std::endl;
+    }
 } // namespace
 
 void TestEditorFoundation(ScreenVisual2DManager &visuals, const EngineServices &services, TextCatalog &texts)
@@ -837,5 +852,6 @@ void TestEditorFoundation(ScreenVisual2DManager &visuals, const EngineServices &
     TestStage(context);
     TestShell(theme, *editor, texts, context);
     TestMetadataForm(theme, *editor, texts, context);
+    TestContainedImageFits(editor->view, visuals);
     editor->view.Shutdown();
 }
