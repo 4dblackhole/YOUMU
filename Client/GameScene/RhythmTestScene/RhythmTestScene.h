@@ -13,6 +13,7 @@
 #include "Submodules/GameplayPauseMenu.h"
 #include "Submodules/GameplayPresenter.h"
 #include "Submodules/GameplayOffsetNotice.h"
+#include "Submodules/PlayBackground.h"
 #include "Submodules/GameplayScreenFade.h"
 #include "Submodules/LoadingStartWait.h"
 #include <cstdint>
@@ -80,12 +81,13 @@ class RhythmTestScene final : public PhantomCore::GameScene
     void Run(GameplayPauseCommand::Retry, const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &);
     void Run(GameplayPauseCommand::Retire, const PhantomCore::UpdateContext &, PhantomCore::SceneManager &scenes);
     bool PreparePresentation();
-    void PrepareLoadingBackground();
+    // Polls the chart BG's read and puts a new image on the loading and play screens in the same frame.
+    void UpdateBackground();
     void UpdateLoadingBackgroundLayout();
     // The loading screen stays until the attempt's clock first runs, also under a pause menu opened
     // before the start or after a failed preparation; its card hides while that menu is open.
     void PresentLoadingScreen();
-    // Share of the attempt's files ready: the chart, then its sounds and the play screen's images.
+    // Share of the attempt's files ready: the chart, then its sounds, the chart BG and the play screen's images.
     [[nodiscard]] float LoadingFraction() const;
     // A screen error before its UTF-8 parts are widened: a caption of the text catalog, then the location and
     // cause as reported, borrowed for one frame. The chart BG's location is its path instead.
@@ -135,6 +137,8 @@ class RhythmTestScene final : public PhantomCore::GameScene
     PlayResultSlot &results_; // The game client's (see the constructor).
     // The launch store's snapshot, taken once; declared before controller_, which starts from a copy of it.
     GameplayLaunchRequest launch_;
+    // The chart BG both screens show, read at the window's screen step; declared after launch_, whose path it takes.
+    PlayBackground background_;
     // Lent to controller_'s session by reference. Declared before controller_ so they outlive it, and
     // Shutdown releases the session before clearing them.
     std::vector<std::unique_ptr<IHpGauge>> hpGauges_;
@@ -152,9 +156,6 @@ class RhythmTestScene final : public PhantomCore::GameScene
     PhantomCore::Visual2DNode *loadingBackground_{};
     PhantomCore::Visual2DNode *loadingCard_{};     // The same.
     PhantomCore::Visual2DNode *loadingBarPiece_{}; // The same.
-    PhantomCore::Size loadingBackgroundSize_{};
-    bool loadingBackgroundReady_{};
-    bool loadingBackgroundImage_{}; // The chart BG is drawn (brightness applies), not the plain colour.
     std::optional<PhantomCore::EngineServices> services_;
     UiErrorLine errorLine_;
     ShownScreenError shownError_;

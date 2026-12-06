@@ -26,6 +26,13 @@ inline constexpr float ChartBackgroundReferenceHeight = 720;
     return {pixels(logical.width), pixels(logical.height)};
 }
 
+// The fit of a chart BG that fills a screen of viewport pixels. Song select, the loading screen and the play screen
+// read the BG at this fit, so for one window they ask the registry for the same step and share its handle.
+[[nodiscard]] inline PhantomCore::ImageFit ScreenImageFit(const PhantomCore::Size viewport)
+{
+    return ImageFitFor(viewport, 1.0F);
+}
+
 // Whether an image read for held must be read again for wanted: only when wanted needs a larger size step. A smaller
 // one keeps the image it has (its mip levels draw it smaller), so resizing a window reads rarely. A held fit of
 // {0, 0} read the file's size, which no step grows past.

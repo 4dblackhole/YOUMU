@@ -1,9 +1,6 @@
 #include "SongBackgroundPreview.h"
 #include "Presentation/BackgroundLayout.h"
 #include "SongSelectLayout.h"
-#include <span>
-#include <string>
-#include <utility>
 #include <variant>
 
 using namespace PhantomCore;
@@ -29,33 +26,21 @@ void SongBackgroundPreview::BindPreview(Visual2DNode &frame, Visual2DNode &image
     BindSkinImage(frame, visuals_, skin_, "MusicSelect", "Detail.JacketEmpty");
 }
 
-void SongBackgroundPreview::SetScreen(const ImageFit screen) noexcept
-{
-    screenFit_ = screen;
-}
-
-void SongBackgroundPreview::Reload()
-{
-    DropPending();
-    previewRequest_.fit = screenFit_;
-    pending_ = true;
-}
-
 void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size viewport,
                                      double offsetX, double offsetY)
 {
     chartBackgroundOffset_ = {static_cast<float>(offsetX), static_cast<float>(offsetY)};
     viewport_ = viewport;
-    // Another view sharing the registry (the editor's song select) may have released this picture.
+    // Another view sharing the registry may have released this picture: the editor's song select, or a play screen
+    // that read it again for a larger window.
     const bool released = previewHandle_ && !DrawableImageSize(visuals_, previewHandle_);
-    if (previewRequest_.path == path && !released)
+    if (read_.Request().path == path && !released)
     {
         LayoutBackground(viewport);
         return;
     }
-    // A picture still being decoded for the previous selection is dropped before the path changes.
-    DropPending();
-    previewRequest_ = {path, screenFit_};
+    // A picture still being decoded for the previous selection is dropped as the path changes.
+    read_.Start(path);
     previewHandle_ = {};
     previewImageSize_ = {};
     previewImage_->SetVisible(false);
@@ -66,53 +51,21 @@ void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size vie
     if (path.empty())
         return;
     // The picture is decoded on the engine's worker (a large PNG no longer stops song select); Update shows it.
-    pending_ = true;
     Update();
 }
 
 void SongBackgroundPreview::Update()
 {
-    // A picture shown or still decoding for a smaller screen is read again.
-    if (!previewRequest_.path.empty() && ImageFitGrew(previewRequest_.fit, screenFit_))
-        Reload();
-    if (!pending_)
-        return;
-    if (rendering_ != nullptr)
-    {
-        const auto status = rendering_->PrepareImages(std::span{&previewRequest_, 1});
-        if (std::holds_alternative<std::string>(status))
-        {
-            // Missing/corrupt artwork keeps the empty jacket until the selected path changes.
-            pending_ = false;
-            return;
-        }
-        if (std::get<ImagePreparation>(status) == ImagePreparation::Pending)
-            return;
-    }
-    pending_ = false;
-    Show();
-}
-
-void SongBackgroundPreview::DropPending() noexcept
-{
-    if (!std::exchange(pending_, false) || rendering_ == nullptr)
-        return;
-    try
-    {
-        const std::span requests{&previewRequest_, 1};
-        rendering_->ReleasePreparedImages(requests);
-    }
-    catch (const std::exception &)
-    {
-        // The decoded picture stays prepared; it is used if this song is selected again.
-    }
+    // Missing/corrupt artwork keeps the empty jacket until the selected path changes.
+    if (read_.Update().ready)
+        Show();
 }
 
 void SongBackgroundPreview::Show()
 {
     try
     {
-        const auto registered = visuals_.TryRegisterImage(previewRequest_.path, previewRequest_.fit);
+        const auto registered = visuals_.TryRegisterImage(read_.Request().path, read_.Request().fit);
         const auto *const found = std::get_if<ImageHandle>(&registered);
         // Artwork that does not load keeps the empty jacket, like the failures caught below.
         if (found == nullptr)
@@ -122,7 +75,7 @@ void SongBackgroundPreview::Show()
         if (!size)
             return;
         previewHandle_ = image;
-        Remember(previewRequest_.path, image);
+        Remember(read_.Request().path, image);
         previewImageSize_ = *size;
         auto &sprite = RequireComponent<SpriteVisualComponent>(*previewImage_);
         sprite.SetImage(image);
@@ -198,8 +151,7 @@ void SongBackgroundPreview::LayoutPreview(const Rect bounds)
 
 void SongBackgroundPreview::Reset() noexcept
 {
-    DropPending();
-    previewRequest_ = {};
+    read_.Clear();
     previewHandle_ = {};
     viewport_ = {};
     recent_.clear();
