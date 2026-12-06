@@ -255,7 +255,7 @@ void RhythmTestScene::ReleasePreparedImages() noexcept
     {
         view_.ReleasePreparedImages(services_->visual2DRendering);
         if (!launch_.backgroundPath.empty())
-            services_->visual2DRendering.ReleasePreparedImages(BackgroundPathList(launch_));
+            services_->visual2DRendering.ReleasePreparedFiles(BackgroundPathList(launch_));
     }
     catch (const std::exception &)
     {

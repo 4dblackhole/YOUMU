@@ -78,7 +78,7 @@ namespace
       public:
         std::size_t loads{};
         std::map<std::uint64_t, std::filesystem::path> paths;
-        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path) override
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, ImageFit) override
         {
             // Read the real embedded/fallback PNG metadata, without a GPU.
             std::ifstream file(path, std::ios::binary);

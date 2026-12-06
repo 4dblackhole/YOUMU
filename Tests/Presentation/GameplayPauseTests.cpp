@@ -62,7 +62,7 @@ namespace
     class NullRenderer final : public Visual2DRenderSystem
     {
       public:
-        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &) override
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &, ImageFit) override
         {
             return ImageHandle{};
         }
@@ -593,20 +593,20 @@ namespace
           public:
             Rendering(Visual2DRenderSystem &inner, bool &shown, bool &intro, bool &introImage)
                 : inner_(inner), shown_(shown), intro_(intro), introImage_(introImage), resumesBefore_(musicResumes) {}
-            std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path) override
+            std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, const ImageFit fit) override
             {
-                return inner_.LoadImageFile(path);
+                return inner_.LoadImageFile(path, fit);
             }
-            ImagePreparationStatus PrepareImages(std::span<const std::filesystem::path> paths) override
+            ImagePreparationStatus PrepareImages(std::span<const ImageRequest> requests) override
             {
                 if (firstPreparation_)
                 {
                     firstPreparation_ = false;
-                    Check(paths.size() == 1 && paths.front().filename() == L"Sky.png",
+                    Check(requests.size() == 1 && requests.front().path.filename() == L"Sky.png",
                           "The loading BG must be prepared before the bulk gameplay images.");
                 }
-                lastPreparationCount_ = paths.size();
-                auto status = inner_.PrepareImages(paths);
+                lastPreparationCount_ = requests.size();
+                auto status = inner_.PrepareImages(requests);
                 lastPreparationReady_ = status != ImagePreparationStatus{ImagePreparation::Pending};
                 return status;
             }
@@ -826,25 +826,27 @@ namespace
             Rendering(Visual2DRenderSystem &inner, std::filesystem::path loadingBackground, std::filesystem::path broken,
                       bool skin)
                 : inner_(inner), loadingBackground_(std::move(loadingBackground)), broken_(std::move(broken)), skin_(skin) {}
-            std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path) override
+            std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, const ImageFit fit) override
             {
-                return inner_.LoadImageFile(path);
+                return inner_.LoadImageFile(path, fit);
             }
-            ImagePreparationStatus PrepareImages(std::span<const std::filesystem::path> paths) override
+            ImagePreparationStatus PrepareImages(std::span<const ImageRequest> requests) override
             {
-                if (skin_ && !target_ && paths.front() != loadingBackground_)
-                    target_ = paths.front();
-                std::vector<std::filesystem::path> asked(paths.begin(), paths.end());
-                std::ranges::replace(asked, target_.value_or(std::filesystem::path{}), broken_);
-                return inner_.PrepareImages(asked);
+                if (skin_ && !target_ && requests.front().path != loadingBackground_)
+                    target_ = requests.front().path;
+                std::vector<ImageRequest> asked(requests.begin(), requests.end());
+                for (ImageRequest &request : asked)
+                    if (request.path == target_.value_or(std::filesystem::path{}))
+                        request.path = broken_;
+                return inner_.PrepareImages(std::span<const ImageRequest>(asked));
             }
             std::optional<Size> GetImageSize(ImageHandle image) const noexcept override { return inner_.GetImageSize(image); }
             // The play screen's placeholder for a skin image that did not decode is a pixel image.
             std::variant<ImageHandle, std::string> CreatePixelImage(std::uint32_t w, std::uint32_t h, std::span<const std::uint8_t> rgba8) override
             { return inner_.CreatePixelImage(w, h, rgba8); }
             void ReleaseImage(ImageHandle image) noexcept override { inner_.ReleaseImage(image); }
-            void ReleasePreparedImages(std::span<const std::filesystem::path> paths) override
-            { inner_.ReleasePreparedImages(paths); }
+            void ReleasePreparedFiles(std::span<const std::filesystem::path> paths) override
+            { inner_.ReleasePreparedFiles(paths); }
             void SubmitScreen(const Visual2DCanvas &canvas, const RenderContext &ctx, Point origin, std::uint32_t z) override
             { inner_.SubmitScreen(canvas, ctx, origin, z); }
             void SubmitPlane(const Visual2DCanvas &canvas, const RenderContext &ctx, const Float4x4 &world,

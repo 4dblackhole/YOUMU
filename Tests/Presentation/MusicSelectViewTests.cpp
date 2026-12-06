@@ -55,7 +55,7 @@ namespace
     {
       public:
         std::vector<std::filesystem::path> loaded;
-        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path) override
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, ImageFit) override
         {
             if (path.filename() == "preview-cpu-fail.jpg" || path.filename() == "preview-gpu-fail.jpg")
             {
@@ -2072,10 +2072,6 @@ namespace
         std::map<std::filesystem::path, std::vector<std::uint64_t>> loads;
         std::map<std::filesystem::path, std::vector<std::uint32_t>> steps;
         std::vector<std::uint64_t> released;
-        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path) override
-        {
-            return LoadImageFile(path, {});
-        }
         // Like the D3D12 renderer, a live picture of the path read at the file's size or a larger step serves the
         // request instead of a new read (ImageStepCovers; a stepped read of these files is always reduced): the
         // request gets its own handle on that picture, which stays while any handle uses it.
