@@ -75,6 +75,7 @@ namespace
       public:
         std::variant<ImageHandle, std::string> LoadImageFile(const fs::path &path, ImageFit) override
         {
+            ++attempts;
             // A file named broken.png stands for one that does not decode.
             if (path.filename() == L"broken.png")
                 return std::string("The image does not decode.");
@@ -102,6 +103,7 @@ namespace
         {
         }
         std::vector<fs::path> loaded;
+        std::size_t attempts{}; // Every read, including the ones that fail.
     };
     Visual2DNode &Find(Visual2DNode &root, std::string_view name)
     {
@@ -406,6 +408,44 @@ namespace
             Check(false, "A key face that does not decode must not stop the options drawer.");
         }
     }
+    // A list that makes its rows again and again takes the image of an unchanged path once: a path that decodes
+    // neither in the skin nor in the Default Skin is not read again for every row.
+    void CacheChecks(const fs::path &skin, const fs::path &defaults)
+    {
+        Write(skin / "Common/broken.png", "not a picture");
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection selection{assets};
+        selection.Initialize(L"Default Skin");
+        Renderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        {
+            SkinImageCache cache;
+            const fs::path broken = skin / "Common/broken.png";
+            cache.Refresh(visuals, selection, broken);
+            const std::size_t triedOnce = renderer.attempts;
+            for (int row = 0; row < 100; ++row)
+                cache.Refresh(visuals, selection, broken);
+            Check(triedOnce > 0 && !cache.Image() && renderer.attempts == triedOnce,
+                  "A path that does not decode stays empty and is not read again while it is the path asked for.");
+            const fs::path good = defaults / "InGame/Progress/Track.png";
+            cache.Refresh(visuals, selection, good);
+            const auto image = cache.Image();
+            for (int row = 0; row < 100; ++row)
+                cache.Refresh(visuals, selection, good);
+            Check(image && cache.Image().value == image.value, "Another path keeps its image while it is asked for.");
+            Check(renderer.loaded.size() == 1 && visuals.LeaseCount(image) == 1,
+                  "Another path is read once and held by one lease.");
+            cache.Refresh(visuals, selection, broken);
+            Check(!cache.Image() && visuals.LeaseCount(image) == 0 && renderer.attempts > triedOnce + 1,
+                  "Going back to the broken path tries it again and ends the previous image.");
+            cache.Reset();
+            cache.Refresh(visuals, selection, good);
+            Check(static_cast<bool>(cache.Image()) && visuals.LiveLeases() == 1, "After Reset the path is leased again.");
+        }
+        Check(visuals.LiveLeases() == 0, "The cache's end ends its image.");
+        visuals.Shutdown();
+    }
 } // namespace
 int wmain(int argc, wchar_t **argv)
 {
@@ -420,8 +460,9 @@ int wmain(int argc, wchar_t **argv)
         ManifestChecks(root / "fixtures", defaults);
         ViewChecks(fs::path(argv[1]), root / "Skins/Test Skin", defaults);
         ThemeChecks(root / "Skins/Theme Skin", defaults);
+        CacheChecks(root / "Skins/Cache Skin", defaults);
         std::cout
-            << "Skin manifest paths, fallback, cache, logo, button states, theme parts and song-selection integration passed.\n";
+            << "Skin manifest paths, fallback, cache, skin image cache, logo, button states, theme parts and song-selection integration passed.\n";
         return 0;
     }
     catch (const std::exception &error)

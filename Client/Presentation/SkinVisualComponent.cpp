@@ -133,6 +133,21 @@ ImageLease LeaseSkinImage(ScreenVisual2DManager &visuals, const SkinSetSelection
     return {};
 }
 
+void SkinImageCache::Refresh(ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+                             const std::filesystem::path &path)
+{
+    if (path_ == path)
+        return;
+    image_ = LeaseSkinImage(visuals, skin, path);
+    path_ = path;
+}
+
+void SkinImageCache::Reset() noexcept
+{
+    image_.Reset();
+    path_.reset();
+}
+
 void SetSkinBaseStyle(Visual2DNode &node, const VisualStyle &style)
 {
     if (auto *binding = node.GetComponent<SkinVisualComponent>())
