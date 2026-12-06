@@ -2258,11 +2258,13 @@ namespace
         preview.SetImage(L"bg-latest.jpg", {1280, 720});
         auto &page = Need(Find(canvas.Root(), "SongBackground"), "The page background exists.");
         Check(page.IsVisible(), "The first picture is shown once prepared.");
+        // MusicSelectView's order: SetScreen and LayoutBackground back to back, then the frames' Updates.
         renderer.pendingPolls = 1;
         preview.SetScreen({3440, 1440});
-        preview.Update();
         const Size wider{2400, 1000};
         preview.LayoutBackground(wider);
+        preview.Update();
+        Check(renderer.pendingPolls == 0, "The read for the larger screen is still being decoded.");
         preview.Update();
         const Rect bounds = page.Bounds();
         Check(renderer.steps[L"bg-latest.jpg"] == std::vector<std::uint32_t>{2048, 4096},
