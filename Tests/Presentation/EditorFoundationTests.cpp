@@ -38,7 +38,7 @@ namespace
     class SizedRenderer final : public Visual2DRenderSystem
     {
       public:
-        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &) override
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &, ImageFit) override
         {
             return ImageHandle{++loaded};
         }

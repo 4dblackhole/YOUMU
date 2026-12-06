@@ -74,7 +74,6 @@ namespace
     class Renderer final : public Visual2DRenderSystem
     {
       public:
-        std::variant<ImageHandle, std::string> LoadImageFile(const fs::path &path) override { return LoadImageFile(path, {}); }
         // Every file is 1920x1080, read at the size step asked for (ImageFitExtent) like the D3D12 renderer.
         std::variant<ImageHandle, std::string> LoadImageFile(const fs::path &, const ImageFit fit) override
         {

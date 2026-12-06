@@ -141,7 +141,7 @@ void GameplayPresenter::ReleasePreparedImages(Visual2DRenderSystem &rendering) c
     }
     if (!backgroundPath_.empty())
         paths.push_back(backgroundPath_);
-    rendering.ReleasePreparedImages(paths);
+    rendering.ReleasePreparedFiles(paths);
 }
 
 void GameplayPresenter::OnResize(const std::uint32_t width, const std::uint32_t height)
