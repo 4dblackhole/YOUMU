@@ -223,6 +223,23 @@ namespace
         Check(selection.Select(L"Test Skin", error), error.c_str());
         Check(selection.Image("InGame", "note") == defaults / "InGame/note.png",
               "Re-selecting must reload edited configuration and use per-element fallback.");
+        // 50 skin switches: the skin parts lease the selected skin's images and let the other skin's go, so the live
+        // leases and registered images are the same after every pair of switches.
+        std::size_t leasesAfterPair{}, imagesAfterPair{};
+        for (int round = 0; round < 50; ++round)
+        {
+            Check(selection.Select(round % 2 == 0 ? L"Default Skin" : L"Test Skin", error), error.c_str());
+            visuals.Update(0);
+            static_cast<void>(logo.Update(InputState{}, 0));
+            if (round == 1)
+            {
+                leasesAfterPair = visuals.LiveLeases();
+                imagesAfterPair = visuals.ImageCount();
+            }
+        }
+        Check(leasesAfterPair != 0 && visuals.LiveLeases() == leasesAfterPair,
+              "Skin switches keep the number of live skin image leases.");
+        Check(visuals.ImageCount() == imagesAfterPair, "Skin switches keep the number of registered images.");
         music.Shutdown();
         logo.Shutdown();
         Check(visuals.CanvasCount() == 0, "View shutdown must destroy owned skin bindings.");

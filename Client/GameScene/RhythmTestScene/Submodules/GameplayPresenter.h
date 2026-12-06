@@ -108,6 +108,11 @@ class GameplayPresenter final
     const TextCatalog &texts_;
     const SkinSetSelection &skin_; // The game client's; it outlives the presenter (see the constructor).
     const UiFonts &fonts_;         // The same.
+    // The transparent image for a skin path whose Default Skin image did not decode either, and the aliases that
+    // make skin paths register as a fallback (each leases its target). Declared before canvasHandle_, so the Canvas
+    // goes first; Shutdown also ends them after it.
+    PhantomCore::ImageLease placeholder_;
+    std::vector<PhantomCore::ImageAliasLease> aliases_;
     PhantomCore::ScreenCanvasHandle canvasHandle_;
     // The Canvas of canvasHandle_ and this presenter's nodes, which it owns (its views' too): from Initialize until
     // Shutdown.
@@ -145,10 +150,11 @@ class GameplayPresenter final
         std::optional<std::filesystem::path> fallback;
     };
     void ReplaceSkinImage(SkinImage &image, const std::string &error);
+    // Makes the skin path register as the fallback while this play screen lives.
+    void Alias(const std::filesystem::path &skin, PhantomCore::ImageLease fallback);
     std::vector<SkinImage> preparingImages_;
     std::size_t preparedImages_{};
     std::optional<std::string> skinWarning_;
-    PhantomCore::ImageHandle placeholder_{};
     GameplayInputView inputView_;
     PhantomCore::ImageHandle laneImage_{};
     // The accuracy the accuracy label shows; empty while it shows EmptyAccuracyText, as it does when created.

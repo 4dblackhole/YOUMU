@@ -1559,7 +1559,9 @@ int main(int argc, char** argv)
         TextRenderSystem textRendering;
         AudioSystem audio;
         TextCatalog texts(std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() / "Client/Texts/Languages");
-        EditorView view(visuals, state, texts, skin, theme);
+        // On the heap like the theme: main's stack is near its limit.
+        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme);
+        EditorView &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, 1920, 1080});
         const auto hasText = [&](const std::wstring_view text)
         {

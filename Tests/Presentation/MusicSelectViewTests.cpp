@@ -2178,6 +2178,12 @@ namespace
             preview.SetImage(path(10'000 + i), viewport);
         Check(liveBackgrounds() == limit && shown() == renderer.loads[path(10'999)].back() && renderer.Live(shown()),
               "A long browse keeps RecentBackgrounds backgrounds, the shown one among them.");
+        // Each kept background is held by exactly one lease, the recent list's.
+        std::size_t singlyLeased = 0;
+        for (const auto &[file, ids] : renderer.loads)
+            if (file.filename().wstring().starts_with(L"bg-") && renderer.Live(ids.back()))
+                singlyLeased += visuals.LeaseCount(ImageHandle{ids.back()}) == 1 ? 1 : 0;
+        Check(singlyLeased == limit, "The recent list holds one lease of each kept background.");
         // Another view sharing the registry (the editor's song select) released the shown picture: it loads again.
         visuals.ReleaseImage(ImageHandle{shown()});
         preview.SetImage(path(10'999), viewport);
