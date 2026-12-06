@@ -39,7 +39,10 @@ bool PlayBackground::Show()
 {
     try
     {
+        // A registration that adds an entry made this handle; one that adds none found it registered (borrowed).
+        const std::size_t entries = visuals_.ImageCount();
         auto registered = visuals_.TryRegisterImage(read_.Request().path, read_.Request().fit);
+        const bool made = visuals_.ImageCount() > entries;
         if (auto *const failure = std::get_if<std::string>(&registered))
         {
             if (!image_)
@@ -52,17 +55,19 @@ bool PlayBackground::Show()
         const auto size = DrawableImageSize(visuals_, image);
         if (!size)
         {
+            if (made)
+                visuals_.ReleaseImage(image);
             if (!image_)
                 warning_ = "Background image has no size.";
             return false;
         }
         // The new handle is registered before the old one leaves; the renderer keeps a released slot for the
         // frames that may still draw it, and the Scene puts the new image on screen in this same Update.
-        const ImageHandle old = std::exchange(image_, image);
+        ReleaseOwned();
+        image_ = image;
+        ownsImage_ = made;
         imageSize_ = *size;
         warning_.reset();
-        if (old)
-            visuals_.ReleaseImage(old);
         return true;
     }
     catch (const std::exception &error) // style-allow(catch): the upload throws on device errors; the optional BG only warns.
@@ -79,9 +84,16 @@ void PlayBackground::ReleasePrepared(Visual2DRenderSystem &rendering) const
         rendering.ReleasePreparedFiles(std::span{&path_, 1});
 }
 
+void PlayBackground::ReleaseOwned() noexcept
+{
+    if (std::exchange(ownsImage_, false))
+        visuals_.ReleaseImage(image_);
+}
+
 void PlayBackground::Reset() noexcept
 {
     read_.Clear();
+    ReleaseOwned();
     image_ = {};
     imageSize_ = {};
     warning_.reset();
