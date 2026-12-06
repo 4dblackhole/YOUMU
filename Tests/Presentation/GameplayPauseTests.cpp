@@ -2265,7 +2265,14 @@ namespace
             std::size_t backgroundLoads{};
             std::vector<std::uint64_t> backgroundHandles; // Every handle a read of the BG made.
             std::uint64_t loadingImage{}, playImage{}; // 0: that screen was not drawn.
-            void BeginFrame() noexcept { loadingImage = playImage = 0; }
+            // Renders so far. The engine runs many Updates per render when frames are fast (Release), so what the last
+            // render drew can be older than the Scene's current image.
+            std::size_t renders{};
+            void BeginFrame() noexcept
+            {
+                loadingImage = playImage = 0;
+                ++renders;
+            }
             std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, const ImageFit fit) override
             {
                 auto loaded = inner_.LoadImageFile(path, fit);
@@ -2373,6 +2380,7 @@ namespace
         static constexpr Size SmallWindow{640, 360};
         static constexpr std::array<Size, 4> StressWindows{Size{2560, 1440}, SmallWindow, Size{1920, 1080}, Size{800, 450}};
         static constexpr int StressFrames = 120;
+        static constexpr std::size_t SettleRenders = 30;
 
         // Song select's handle for the window, then a new play Scene for it as song select enters one: its loading BG
         // must be that handle on its first frame, with no read of the Scene's own. services: the engine's size, which
@@ -2412,13 +2420,33 @@ namespace
             scene_->Shutdown();
             scene_.reset();
         }
+        // The live play Scene's loading BG. Each Scene makes new Canvases, so a re-entered Scene's loading Canvas has
+        // a later id than the first one's.
         [[nodiscard]] std::uint64_t LoadingSprite() const
         {
-            const auto *loading = visuals_.FindCanvas(1);
-            const auto *node = loading ? Find(loading->Root(), "Loading.Background") : nullptr;
-            const auto *sprite = node ? node->GetComponent<SpriteVisualComponent>() : nullptr;
-            return sprite ? sprite->Style().normalImage.value : 0;
+            for (ScreenCanvasId id = 1; id <= MaximumCanvasId; ++id)
+            {
+                const auto *loading = visuals_.FindCanvas(id);
+                const auto *node = loading ? Find(loading->Root(), "Loading.Background") : nullptr;
+                if (const auto *sprite = node ? node->GetComponent<SpriteVisualComponent>() : nullptr)
+                    return sprite->Style().normalImage.value;
+            }
+            return 0;
         }
+        // The live play screen's BG; 0 before the play screen exists.
+        [[nodiscard]] std::uint64_t PlaySprite() const
+        {
+            for (ScreenCanvasId id = 1; id <= MaximumCanvasId; ++id)
+            {
+                const auto *play = visuals_.FindCanvas(id);
+                const auto *node = play && Find(play->Root(), "Hud.Accuracy") ? Find(play->Root(), "Background") : nullptr;
+                if (const auto *sprite = node ? node->GetComponent<SpriteVisualComponent>() : nullptr)
+                    return sprite->Style().normalImage.value;
+            }
+            return 0;
+        }
+        // Every Canvas id the two Scenes and their screens can take.
+        static constexpr ScreenCanvasId MaximumCanvasId = 64;
         [[nodiscard]] bool Live(const std::uint64_t image) const
         {
             return rendering_->GetImageSize(ImageHandle{image}).has_value();
@@ -2471,22 +2499,26 @@ namespace
                     return;
                 Resize({1280, 720});
                 frames_ = 0;
+                settleRenders_ = drawn.renders + SettleRenders;
                 phase_ = Phase::Settle;
                 return;
             }
             if (phase_ == Phase::Settle)
             {
-                if (++frames_ < 30)
+                // Settled after enough renders at one window, so the last render drew the Scene's current image.
+                if (drawn.renders < settleRenders_)
                     return;
+                const std::uint64_t shown = PlaySprite();
                 std::printf("Play BG resize stress: %d frames, longest frame %.1f ms, BG reads %zu.\n", StressFrames,
                             std::chrono::duration<double, std::milli>(longestFrame_).count(), drawn.backgroundLoads);
                 Check(drawn.backgroundLoads == 3, "Resizes read the BG once per larger step reached (here 4096).");
-                Check(visuals_.ImageCount() == registrations_ && drawn.playImage != 0 && Live(drawn.playImage),
+                Check(visuals_.ImageCount() == registrations_ && shown != 0 && Live(shown),
                       "Resizes keep one BG handle on screen.");
+                Check(drawn.playImage == shown, "The last render drew the play screen's current BG.");
                 Check(musicStarts.size() == musicStartsBefore_ && musicResumes == musicResumesBefore_,
                       "The music keeps playing through the resizes.");
                 Check(longestFrame_ < std::chrono::seconds{1}, "Resizes do not stall the frames.");
-                current_ = drawn.playImage;
+                current_ = shown;
                 InputStateTestAccess::Press(input_, DefaultRestartKey, ticks);
                 phase_ = Phase::Retry;
                 return;
@@ -2525,6 +2557,7 @@ namespace
         bool entered_{};
         int frames_{};
         std::uint64_t grown_{}, current_{};
+        std::size_t settleRenders_{};
         std::size_t registrations_{}, musicStartsBefore_{}, musicResumesBefore_{};
         std::chrono::steady_clock::time_point lastFrame_{};
         std::chrono::steady_clock::duration longestFrame_{};
