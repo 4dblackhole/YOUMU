@@ -1,6 +1,7 @@
 #include <Windows.h>
 #include "YOUMUAssets.h"
 #include "TestAssets.h"
+#include "CanvasQueries.h"
 #include "DrawPacketQueries.h"
 #include "GameFlow/GameplaySessionController.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayLoadingSettings.h"
@@ -96,22 +97,6 @@ namespace
             if (const auto *found = Find(*child, name))
                 return found;
         return nullptr;
-    }
-    // The first Canvas of the manager with a node of that name. Every Scene makes new Canvases with later ids, so a
-    // fixed id finds another Scene's Canvas, or none.
-    const Visual2DCanvas *FindCanvasWith(const ScreenVisual2DManager &visuals, std::string_view name)
-    {
-        constexpr ScreenCanvasId MaximumCanvasId = 64;
-        for (ScreenCanvasId id = 1; id <= MaximumCanvasId; ++id)
-            if (const auto *canvas = visuals.FindCanvas(id); canvas != nullptr && Find(canvas->Root(), name))
-                return canvas;
-        return nullptr;
-    }
-    // The first node of that name on any Canvas of the manager.
-    const Visual2DNode *FindOnCanvases(const ScreenVisual2DManager &visuals, std::string_view name)
-    {
-        const auto *canvas = FindCanvasWith(visuals, name);
-        return canvas ? Find(canvas->Root(), name) : nullptr;
     }
     void TestMenu()
     {
@@ -703,8 +688,9 @@ namespace
             request.backgroundPath = assets_.ResolveDefaultSkin(L"Result/Background/Sky.png");
             request.backgroundOffsetX = 80;
             request.backgroundOffsetY = -20;
-            // The selection view has already registered this same BG in the shared manager, read for the window.
-            const auto selectedBackground = visuals_.RegisterImage(
+            // The selection view already leases this same BG in the shared manager, read for the window; the Scene takes
+            // its own lease of it while this one lives.
+            const ImageLease selectedBackground = visuals_.LeaseImage(
                 request.backgroundPath,
                 ScreenImageFit({static_cast<float>(services.window.ClientSize().width),
                                 static_cast<float>(services.window.ClientSize().height)}));
@@ -716,7 +702,7 @@ namespace
             scene_->Initialize(wrapped);
             const auto *background = FindOnCanvases(visuals_, "Loading.Background");
             const auto *sprite = background ? background->GetComponent<SpriteVisualComponent>() : nullptr;
-            Check(sprite && sprite->Style().normalImage.value == selectedBackground.value,
+            Check(sprite && sprite->Style().normalImage.value == selectedBackground.Get().value,
                   "The cached selection BG must be attached during Initialize, before the first Update/render.");
             sampleDelayMs = 0;
             scene_->BeginScene();
@@ -996,7 +982,7 @@ namespace
         // The error line's kind caption once one was presented, or empty.
         [[nodiscard]] std::wstring ErrorKind() const
         {
-            for (ScreenCanvasId id = 1; id <= 64; ++id)
+            for (ScreenCanvasId id = 1; id <= MaximumTestCanvasId; ++id)
             {
                 const auto *canvas = visuals_.FindCanvas(id);
                 const auto *kind = canvas ? Find(canvas->Root(), "Hud.Error.Kind") : nullptr;
@@ -1009,7 +995,7 @@ namespace
         // The error line's location once one was presented (the line's own Canvas is created on first use).
         [[nodiscard]] std::optional<std::wstring> ErrorLocation() const
         {
-            for (ScreenCanvasId id = 1; id <= 64; ++id)
+            for (ScreenCanvasId id = 1; id <= MaximumTestCanvasId; ++id)
             {
                 const auto *canvas = visuals_.FindCanvas(id);
                 const auto *location = canvas ? Find(canvas->Root(), "Hud.Error.Location") : nullptr;
@@ -2331,7 +2317,7 @@ namespace
           private:
             Visual2DRenderSystem &inner_;
         };
-        enum class Phase { Loading, Grow, Shrink, Stress, Settle, Retry, RetryPlay, Done };
+        enum class Phase { Loading, Grow, Shrink, Stress, Settle, Retry, RetryPlay, ReEntry, Done };
 
       public:
         explicit PlayBackgroundClient(bool &verified) : verified_(verified) {}
@@ -2387,6 +2373,7 @@ namespace
                 scene_->Shutdown();
             scene_.reset();
             selected_.Reset();
+            again_.Reset();
             playback_.StopAll();
             visuals_.Shutdown();
             rendering_.reset();
@@ -2447,17 +2434,11 @@ namespace
         // The live play screen's BG; 0 before the play screen exists.
         [[nodiscard]] std::uint64_t PlaySprite() const
         {
-            for (ScreenCanvasId id = 1; id <= MaximumCanvasId; ++id)
-            {
-                const auto *play = visuals_.FindCanvas(id);
-                const auto *node = play && Find(play->Root(), "Hud.Accuracy") ? Find(play->Root(), "Background") : nullptr;
-                if (const auto *sprite = node ? node->GetComponent<SpriteVisualComponent>() : nullptr)
-                    return sprite->Style().normalImage.value;
-            }
-            return 0;
+            const auto *play = FindCanvasWith(visuals_, "Hud.Accuracy");
+            const auto *node = play ? Find(play->Root(), "Background") : nullptr;
+            const auto *sprite = node ? node->GetComponent<SpriteVisualComponent>() : nullptr;
+            return sprite ? sprite->Style().normalImage.value : 0;
         }
-        // Every Canvas id the two Scenes and their screens can take.
-        static constexpr ScreenCanvasId MaximumCanvasId = 64;
         [[nodiscard]] bool Live(const std::uint64_t image) const
         {
             return rendering_->GetImageSize(ImageHandle{image}).has_value();
@@ -2545,18 +2526,28 @@ namespace
                 phase_ = Phase::RetryPlay;
                 return;
             }
-            if (drawn.playImage == 0)
+            if (phase_ == Phase::RetryPlay)
+            {
+                if (drawn.playImage == 0)
+                    return;
+                Check(drawn.playImage == current_, "The retried play screen shows the same BG.");
+                // Back to song select: the Scene's own reads leave with it, song select's handle stays.
+                Leave();
+                Check(!Live(current_) && Live(selected_.Get().value), "The Scene's leases end with it, song select's stay.");
+                // In again for the 2560x1440 window: song select reads that step, and the Scene borrows it.
+                again_ = Enter(StressWindows.front());
+                reEntryRenders_ = drawn.renders + 1;
+                phase_ = Phase::ReEntry;
                 return;
-            Check(drawn.playImage == current_, "The retried play screen shows the same BG.");
-            // Back to song select: the Scene's own reads leave with it, song select's handle stays.
-            Leave();
-            Check(!Live(current_) && Live(selected_.Get().value), "The Scene's leases end with it, song select's stay.");
-            // In again for the 2560x1440 window: song select reads that step, and the Scene borrows it.
-            ImageLease again = Enter(StressWindows.front());
+            }
+            // The re-entered Scene draws at least one frame, so the draw count below covers it too.
+            if (drawn.renders < reEntryRenders_)
+                return;
+            Check(drawn.loadingImage == again_.Get().value, "The re-entered loading screen draws song select's handle.");
             Leave();
             // Song select's recent list letting its pictures go leaves no BG handle at all.
             selected_.Reset();
-            again.Reset();
+            again_.Reset();
             Check(std::ranges::none_of(drawn.backgroundHandles, [this](const std::uint64_t image) { return Live(image); }),
                   "No BG handle is left once the Scenes and song select released theirs.");
             Check(drawn.UnknownImageDraws() == 0, "No frame drew an image whose leases had all ended.");
@@ -2569,7 +2560,7 @@ namespace
         bool entered_{};
         int frames_{};
         std::uint64_t grown_{}, current_{};
-        std::size_t settleRenders_{};
+        std::size_t settleRenders_{}, reEntryRenders_{};
         std::size_t registrations_{}, musicStartsBefore_{}, musicResumesBefore_{};
         std::chrono::steady_clock::time_point lastFrame_{};
         std::chrono::steady_clock::duration longestFrame_{};
@@ -2577,8 +2568,9 @@ namespace
         std::optional<EngineServices> services_;
         InputState input_;
         ScreenVisual2DManager visuals_;
-        // Song select's lease of the BG; declared after visuals_, so it ends first (Shutdown also ends it).
-        ImageLease selected_;
+        // Song select's lease of the BG, and its lease for the re-entry; declared after visuals_, so they end first
+        // (Shutdown also ends them).
+        ImageLease selected_, again_;
         // The window the Scenes are lent (EngineServices::window): the checks resize it themselves. Declared before
         // scene_, which reads it until it is gone.
         FixedWindowSize window_{{640, 360}};

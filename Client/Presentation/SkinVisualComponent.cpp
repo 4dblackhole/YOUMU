@@ -1,5 +1,6 @@
 #include "SkinVisualComponent.h"
 #include "App/SkinSetSelection.h"
+#include "Diagnostics/GameLog.h"
 #include <algorithm>
 #include <iterator>
 #include <stdexcept>
@@ -132,14 +133,19 @@ ImageLease LeaseSkinImage(ScreenVisual2DManager &visuals, const SkinSetSelection
 {
     if (path.empty())
         return {};
-    for (const auto &candidate : {path, skin.DefaultImageFor(path)})
+    auto leased = visuals.TryLeaseImage(path);
+    if (auto *const image = std::get_if<ImageLease>(&leased))
+        return std::move(*image);
+    // The Default Skin is looked up only for a file that failed: most images decode, and some callers lease per note.
+    const std::filesystem::path fallback = skin.DefaultImageFor(path);
+    if (!fallback.empty())
     {
-        if (candidate.empty())
-            continue;
-        auto leased = visuals.TryLeaseImage(candidate);
-        if (auto *const image = std::get_if<ImageLease>(&leased))
+        auto defaulted = visuals.TryLeaseImage(fallback);
+        if (auto *const image = std::get_if<ImageLease>(&defaulted))
             return std::move(*image);
     }
+    game_log::Write("skin image not loaded: " + game_log::ToUtf8(path.wstring()) + ": " +
+                    std::get<std::string>(leased));
     return {};
 }
 

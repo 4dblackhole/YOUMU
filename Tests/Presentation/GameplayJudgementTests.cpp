@@ -425,8 +425,9 @@ namespace
         // Any built-in picture serves as the chart background here.
         const auto chartBackground = Result(skin, L"Background.Sky");
         presenter.ConfigureBackground(70, -25);
-        // The Scene's PlayBackground registers the BG and hands it over before the play screen exists.
-        const auto expectedBackground = visuals.RegisterImage(chartBackground);
+        // The Scene's PlayBackground leases the BG and hands it over before the play screen exists.
+        const ImageLease backgroundLease = visuals.LeaseImage(chartBackground);
+        const ImageHandle expectedBackground = backgroundLease.Get();
         presenter.SetBackgroundImage(expectedBackground, visuals.GetImageSize(expectedBackground).value_or(Size{}));
         presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();

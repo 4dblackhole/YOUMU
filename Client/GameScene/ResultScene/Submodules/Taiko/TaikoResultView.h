@@ -87,7 +87,8 @@ class TaikoResultView final : public IResultView
     };
     OptionImages optionImages_;
     PhantomCore::ImageHandle backIcon_, replayIcon_, retryIcon_, creatorIcon_;
-    PhantomCore::ImageHandle chartBackground_;
+    // The chart's own background, leased by the view; declared before the Canvas handle whose sprite draws it.
+    PhantomCore::ImageLease chartBackground_;
     PhantomCore::Size chartBackgroundSize_{};
     PhantomCore::ScreenCanvasHandle canvasHandle_;
     PhantomCore::Visual2DCanvas *canvas_{}; // canvasHandle_'s; Shutdown forgets it before releasing it.

@@ -177,11 +177,11 @@ float EditorView::PixelScale() const noexcept
 
 void EditorView::Image(Rect r, const std::filesystem::path &path, Color tint)
 {
-    // A skin image that does not decode in a user skin shows the Default Skin's image of the same name.
-    const ImageHandle image = RegisterSkinImage(visuals, skin_, path);
-    if (image.value == 0)
-        throw std::runtime_error("Editor skin image could not be loaded.");
-    DrawImage(r, image, tint);
+    // A skin image that does not decode in a user skin shows the Default Skin's image of the same name; without
+    // either the box stays empty (the game log names the file).
+    const ImageHandle image = LeaseSkinForBuild(path);
+    if (image)
+        DrawImage(r, image, tint);
 }
 
 void EditorView::DrawImage(const Rect r, const ImageHandle image, const Color tint)
@@ -204,14 +204,32 @@ void EditorView::ContainedThumbnail(Rect r, const std::filesystem::path &image, 
     DrawContained(r, LeaseForBuild(image, ImageFitFor({r.width, r.height}, PixelScale())), tint);
 }
 
+const EditorView::BuildImage *EditorView::FindBuilt(const std::vector<BuildImage> &images,
+                                                    const std::filesystem::path &path, const std::uint32_t step)
+{
+    const auto found =
+        std::ranges::find_if(images, [&](const BuildImage &built) { return built.step == step && built.path == path; });
+    return found == images.end() ? nullptr : &*found;
+}
+
 ImageHandle EditorView::LeaseForBuild(const std::filesystem::path &path, const ImageFit fit)
 {
     const std::uint32_t step = ImageFitStep(fit);
-    for (const BuildImage &built : buildImages_)
-        if (built.step == step && built.path == path)
-            return built.image.Get();
+    if (const BuildImage *const built = FindBuilt(buildImages_, path, step))
+        return built->image.Get();
     // The previous build's lease of the same image ends only after this one is taken (EndBuild), so it stays loaded.
     buildImages_.push_back({path, step, visuals.LeaseImage(path, fit)});
+    return buildImages_.back().image.Get();
+}
+
+ImageHandle EditorView::LeaseSkinForBuild(const std::filesystem::path &path)
+{
+    if (const BuildImage *const built = FindBuilt(buildImages_, path, 0))
+        return built->image.Get();
+    // A skin image the shown build could not load is not read (nor logged) again by every build after it.
+    const BuildImage *const drawn = FindBuilt(drawnImages_, path, 0);
+    ImageLease lease = drawn != nullptr && !drawn->image ? ImageLease{} : LeaseSkinImage(visuals, skin_, path);
+    buildImages_.push_back({path, 0, std::move(lease)});
     return buildImages_.back().image.Get();
 }
 

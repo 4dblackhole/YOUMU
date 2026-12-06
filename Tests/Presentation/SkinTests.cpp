@@ -217,7 +217,7 @@ namespace
         Check(Image(start) && Image(start).value != customButton.value && Image(sheet),
               "Returning to the default skin must restore the built-in title and song-select parts.");
         Check(Image(sheet).value != customSheet.value &&
-              Image(sheet).value == visuals.RegisterImage(selection.Image("MusicSelect", "Panels.Sheet")).value &&
+              Image(sheet).value == visuals.LeaseImage(selection.Image("MusicSelect", "Panels.Sheet")).Get().value &&
               Image(back), "Returning to the default skin must restore the built-in title and song-select parts.");
         Check(Image(back).value != customSheet.value && Image(Find(logoRoot, "YOUMU.LogoBackground")),
               "Returning to the default skin must restore the built-in title and song-select parts.");
@@ -386,14 +386,15 @@ namespace
         {
             const auto facesOwner = std::make_unique<OptionsPanel>(faceCanvas, audio, texts, options, selection, theme,
                                                                    nullptr, &visuals);
-            const ImageHandle defaultFace = visuals.RegisterImage(selection.DefaultImageFor(brokenFace));
+            // A lease of the default face finds the image the panel leased for the broken one.
+            const ImageLease defaultFace = visuals.LeaseImage(selection.DefaultImageFor(brokenFace));
             bool shown = false;
             for (std::vector<const Visual2DNode *> stack{&faceCanvas.Root()}; !stack.empty() && !shown;)
             {
                 const Visual2DNode *node = stack.back();
                 stack.pop_back();
                 const auto *sprite = node->GetComponent<SpriteVisualComponent>();
-                shown = sprite != nullptr && sprite->Style().normalImage.value == defaultFace.value;
+                shown = sprite != nullptr && sprite->Style().normalImage.value == defaultFace.Get().value;
                 for (const auto &child : node->Children())
                     stack.push_back(child.get());
             }

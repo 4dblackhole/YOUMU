@@ -1,5 +1,6 @@
 #include <Windows.h>
 #include "YOUMUAssets.h"
+#include "CanvasQueries.h"
 #include "DrawPacketQueries.h"
 #include "App/GameDataPaths.h"
 #include "TestAssets.h"
@@ -1221,8 +1222,9 @@ namespace
                       "The Result Scene made after a resolution change is laid out for the new size.");
                 const auto *background = FindNode(canvas->Root(), "Result.Sky");
                 if (!background) throw std::runtime_error("The played result BG must survive gameplay destruction.");
+                // A lease at the file's size finds the result's own lease of the chart BG.
                 Check(background->GetComponent<SpriteVisualComponent>()->Style().normalImage.value ==
-                          ScreenVisuals().RegisterImage(assets_.ResolveDefaultSkin(L"InGame/InputPanel.png")).value,
+                          ScreenVisuals().LeaseImage(assets_.ResolveDefaultSkin(L"InGame/InputPanel.png")).Get().value,
                       "Actual Result rendering retains the played chart BG after gameplay Canvas destruction.");
                 const auto *retry = FindNode(canvas->Root(), "Result.Retry");
                 if (!retry)
@@ -1278,7 +1280,7 @@ namespace
         void ShareSongSelectBackground()
         {
             const bool firstPlay = Scenes().CurrentSceneId() == RhythmTestSceneId && !retryRequested_;
-            const auto *loading = firstPlay ? ScreenVisuals().FindCanvas(1) : nullptr;
+            const auto *loading = firstPlay ? FindCanvasWith(ScreenVisuals(), "Loading.Background") : nullptr;
             if (loading == nullptr)
                 return;
             if (!songSelect_)

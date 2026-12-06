@@ -58,20 +58,20 @@ void TaikoResultView::LoadAssets()
     replayIcon_ = icon(L"Icons.film");
     retryIcon_ = icon(L"Icons.retry");
     creatorIcon_ = icon(L"Icons.pencil");
-    chartBackground_ = {};
+    chartBackground_.Reset();
     chartBackgroundSize_ = {};
     if (!context_.backgroundPath.empty())
     {
         try
         {
-            // A background that does not load is left out, like the failures caught below.
-            const auto registered = visuals_.TryRegisterImage(context_.backgroundPath);
-            const auto *const found = std::get_if<ImageHandle>(&registered);
-            const ImageHandle image = found != nullptr ? *found : ImageHandle{};
-            const auto size = DrawableImageSize(visuals_, image);
+            // A background that does not load is left out, like the failures caught below. The view leases the
+            // chart's picture, so it leaves with the result screen.
+            auto leased = visuals_.TryLeaseImage(context_.backgroundPath);
+            auto *const found = std::get_if<ImageLease>(&leased);
+            const auto size = found != nullptr ? DrawableImageSize(visuals_, found->Get()) : std::nullopt;
             if (size)
             {
-                chartBackground_ = image;
+                chartBackground_ = std::move(*found);
                 chartBackgroundSize_ = *size;
             }
         }
@@ -173,7 +173,7 @@ void TaikoResultView::BuildBackground()
         {static_cast<float>(context_.backgroundOffsetX) * referenceScale,
          static_cast<float>(context_.backgroundOffsetY) * referenceScale});
     auto &sky =
-        CreateSprite(anchor, backgroundBounds, chartBackground_ ? chartBackground_ : sky_, "Result.Sky");
+        CreateSprite(anchor, backgroundBounds, chartBackground_ ? chartBackground_.Get() : sky_, "Result.Sky");
     sky.SetZIndex(-10);
     backgroundId_ = sky.Id();
 
@@ -327,4 +327,6 @@ void TaikoResultView::Shutdown() noexcept
     contentId_ = backId_ = retryId_ = backgroundId_ = frameId_ = tooltipId_ = 0;
     canvas_ = nullptr;
     canvasHandle_.Reset();
+    // The nodes that drew the leased images are gone.
+    chartBackground_.Reset();
 }
