@@ -38,6 +38,7 @@ gh pr list -R 4dblackhole/PhantomCore
 | 스킨·내장 자산·배포 | [Assets](Features/Assets.md) |
 | 그림 밉맵, 채보 BG를 그릴 크기로 읽기 | [Assets](Features/Assets.md#그림을-읽는-크기) |
 | 로그·덤프·장치 끊김 기록 | [CrashDiagnostics](Features/CrashDiagnostics.md) |
+| F12 스크린샷과 오른쪽 아래 토스트 | [Screenshots](Features/Screenshots.md) |
 
 ## 미구현·보류
 

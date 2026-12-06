@@ -1,0 +1,45 @@
+#include "App/FolderOpener.h"
+#include "Diagnostics/GameLog.h"
+#include "GameFlow/SongDeletion.h"
+
+#include <Windows.h>
+#include <objbase.h>
+
+#include <system_error>
+#include <utility>
+
+std::filesystem::path NearestExistingFolder(const std::filesystem::path &folder)
+{
+    std::error_code error;
+    for (std::filesystem::path at = folder; !at.empty(); at = at.parent_path())
+    {
+        if (std::filesystem::is_directory(at, error))
+            return at;
+        if (at == at.parent_path())
+            break;
+    }
+    return {};
+}
+
+void ExplorerFolderOpener::Open(const std::filesystem::path &folder)
+{
+    if (opening_.exchange(true))
+        return;
+    // The last open has asked the shell already (opening_ was false), so this join does not wait for long.
+    if (thread_.joinable())
+        thread_.join();
+    thread_ = std::jthread(
+        [this, folder]
+        {
+            // The shell wants a single-threaded apartment on the thread that calls it.
+            const HRESULT apartment = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+            const auto target = NearestExistingFolder(folder);
+            const auto problem = target.empty() ? std::optional<std::string>("No part of the folder exists.")
+                                                : TryOpenFolderInExplorer(target);
+            if (problem)
+                game_log::Write("open folder " + game_log::ToUtf8(folder.wstring()) + ": " + *problem);
+            if (SUCCEEDED(apartment))
+                CoUninitialize();
+            opening_.store(false);
+        });
+}

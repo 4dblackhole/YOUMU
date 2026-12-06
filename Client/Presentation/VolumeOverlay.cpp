@@ -13,7 +13,8 @@ namespace
     // A navy plate (like the F7 band) above the band's corner: three meters side by side, each a caption, a
     // vertical track with its fill and the percentage. Coordinates are from the plate's bottom-left, Y up.
     constexpr std::uint32_t CanvasOrder = 1001;
-    constexpr float Margin = 16, BottomMargin = 40, Padding = 12, ColumnWidth = 64, PlateHeight = 150;
+    constexpr float Margin = VolumeOverlay::CornerMargin, BottomMargin = VolumeOverlay::CornerBottom;
+    constexpr float Padding = 12, ColumnWidth = 64, PlateHeight = VolumeOverlay::CornerTop - BottomMargin;
     constexpr float TrackWidth = 8, TrackHeight = 80, TrackBottom = 34, LabelHeight = 18, ValueHeight = 22;
     constexpr float PlateWidth = Padding * 2 + ColumnWidth * 3;
     constexpr auto PlateColour = ui_colors::Rgb(0x142F5E, .86F);

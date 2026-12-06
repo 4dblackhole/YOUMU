@@ -215,6 +215,7 @@ MSBuild 속성 `YoumuGraphicsSwitches=false`로 빌드하면 위 여섯 키를 �
 | --- | --- |
 | `--stress=cycle` | 곡 선택 → 플레이 → 결과 → 곡 선택. Songs의 패턴을 차례로 골라 곡 선택과 같은 로드 경로로 들어가고 Retire한다. 결과가 실제 기록 DB에 저장되므로 `--log-dir`와 시험용 폴더의 exe로 돌린다 |
 | `--stress=editor` | 에디터에서 노트 넣기, 모두 Undo, 모두 Redo를 되풀이한 뒤 에디터 곡 선택에 나갔다가 다음 채보로 다시 들어간다 |
+| `--stress-screenshots` | 위 경로와 함께: Update마다 F12 스크린샷을 요청한다(엔진 한도를 넘는 요청은 건너뜀 토스트). 파일이 그 exe의 `Data/Screenshots`에 쌓이므로 시험용 폴더의 exe로 짧게 돌린다([Screenshots](Screenshots.md)) |
 
 ## smoke의 예외 검사
 

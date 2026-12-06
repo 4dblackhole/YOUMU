@@ -24,10 +24,9 @@ namespace
     constexpr float DetailTextWidth = BodyWidth - DetailPaddingX * 2, DetailStripe = 3, DetailWheelStep = DetailLine * 2;
     constexpr float FooterGap = 4, FooterPadding = 16, ButtonHeight = 40, ButtonGap = 8;
     constexpr float ButtonTextSize = 14, PrimaryPadding = 26, ButtonPadding = 16;
-    constexpr auto PanelColour = ui_colors::Rgb(0xF0F8FF, .98F);
+    constexpr auto PanelColour = ui_colors::theme::NoticePlate;
     constexpr auto DetailColour = ui_colors::Rgb(0x1F4C99, .06F), Transparent = ui_colors::Rgb(0xFFFFFF, 0);
-    // A gold icon on the light panel would fall under 3:1 contrast, so the warning icon is darker.
-    constexpr auto WarningIcon = ui_colors::Rgb(0xB7790B);
+    constexpr auto WarningIcon = ui_colors::theme::SunOnPlate;
 
     [[nodiscard]] Color BandColour(const AlertKind kind) noexcept
     {

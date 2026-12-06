@@ -18,6 +18,9 @@ namespace ui_colors
     {
         inline constexpr auto Brand = Rgb(0x1F4C99), BrandDeep = Rgb(0x142F5E), BrandText = Rgb(0x1D4590);
         inline constexpr auto Sun = Rgb(0xF2B23A);
+        // The light plate of an alert and a corner toast, and the warning icon on it: a gold icon on the plate would
+        // fall under 3:1 contrast, so it is darker.
+        inline constexpr auto NoticePlate = Rgb(0xF0F8FF, .98F), SunOnPlate = Rgb(0xB7790B);
         inline constexpr auto Ink = Rgb(0x16294A), InkSoft = Rgb(0x2A4269), Caption = Rgb(0x4B6184);
         inline constexpr auto Rule = Rgb(0x3F6FA8, .2F), RuleStrong = Rgb(0x3F6FA8, .38F);
         // The pale well an image preview sits in (the editor's BG thumbnail).

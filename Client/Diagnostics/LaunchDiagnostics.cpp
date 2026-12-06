@@ -74,6 +74,7 @@ namespace
             return std::nullopt;
         DiagnosticsLaunchOptions::StressRun run{*routine};
         run.seconds = ParseStressSeconds(commandLine, run.seconds);
+        run.screenshots = commandLine.find(L"--stress-screenshots") != std::wstring_view::npos;
         return run;
     }
 
