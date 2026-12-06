@@ -39,33 +39,26 @@ bool PlayBackground::Show()
 {
     try
     {
-        // A registration that adds an entry made this handle; one that adds none found it registered (borrowed).
-        const std::size_t entries = visuals_.ImageCount();
-        auto registered = visuals_.TryRegisterImage(read_.Request().path, read_.Request().fit);
-        const bool made = visuals_.ImageCount() > entries;
-        if (auto *const failure = std::get_if<std::string>(&registered))
+        auto leased = visuals_.TryLeaseImage(read_.Request().path, read_.Request().fit);
+        if (auto *const failure = std::get_if<std::string>(&leased))
         {
             if (!image_)
                 warning_ = std::move(*failure);
             return false;
         }
-        const ImageHandle image = std::get<ImageHandle>(registered);
-        if (image.value == image_.value)
+        ImageLease &image = std::get<ImageLease>(leased);
+        if (image.Get().value == image_.Get().value)
             return false;
-        const auto size = DrawableImageSize(visuals_, image);
+        const auto size = DrawableImageSize(visuals_, image.Get());
         if (!size)
         {
-            if (made)
-                visuals_.ReleaseImage(image);
             if (!image_)
                 warning_ = "Background image has no size.";
             return false;
         }
-        // The new handle is registered before the old one leaves; the renderer keeps a released slot for the
-        // frames that may still draw it, and the Scene puts the new image on screen in this same Update.
-        ReleaseOwned();
-        image_ = image;
-        ownsImage_ = made;
+        // The new lease is taken before the old one ends; the Scene puts the new image on both screens in this same
+        // Update, before a frame draws again.
+        image_ = std::move(image);
         imageSize_ = *size;
         warning_.reset();
         return true;
@@ -84,17 +77,10 @@ void PlayBackground::ReleasePrepared(Visual2DRenderSystem &rendering) const
         rendering.ReleasePreparedFiles(std::span{&path_, 1});
 }
 
-void PlayBackground::ReleaseOwned() noexcept
-{
-    if (std::exchange(ownsImage_, false))
-        visuals_.ReleaseImage(image_);
-}
-
 void PlayBackground::Reset() noexcept
 {
     read_.Clear();
-    ReleaseOwned();
-    image_ = {};
+    image_.Reset();
     imageSize_ = {};
     warning_.reset();
     settled_ = false;

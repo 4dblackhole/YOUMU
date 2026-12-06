@@ -2,6 +2,7 @@
 #include "App/AssetPaths.h"
 #include "Catalog/SongLayout.h"
 #include "Presentation/BackgroundLayout.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiKit.h"
 #include "Presentation/UiTheme.h"
 #include "Tabs/EditorAudioTab.h"
@@ -94,6 +95,9 @@ void EditorView::Shutdown() noexcept
     for (auto &tab : tabs_)
         tab->Shutdown();
     canvas.Reset();
+    // With the Canvas gone nothing draws the build images any more.
+    buildImages_.clear();
+    drawnImages_.clear();
     node = nullptr;
     divisionSliderNode_ = nullptr;
     dialogScrim_ = nullptr;
@@ -173,7 +177,8 @@ float EditorView::PixelScale() const noexcept
 
 void EditorView::Image(Rect r, const std::filesystem::path &path, Color tint)
 {
-    const ImageHandle image = visuals.RegisterImage(path);
+    // A skin image that does not decode in a user skin shows the Default Skin's image of the same name.
+    const ImageHandle image = RegisterSkinImage(visuals, skin_, path);
     if (image.value == 0)
         throw std::runtime_error("Editor skin image could not be loaded.");
     DrawImage(r, image, tint);
@@ -190,13 +195,24 @@ void EditorView::DrawImage(const Rect r, const ImageHandle image, const Color ti
 
 void EditorView::ContainedImage(Rect r, const std::filesystem::path &image, Color tint)
 {
-    DrawContained(r, visuals.RegisterImage(image), tint);
+    DrawContained(r, LeaseForBuild(image, {}), tint);
 }
 
 void EditorView::ContainedThumbnail(Rect r, const std::filesystem::path &image, Color tint)
 {
     // Read just large enough for the box on screen; a larger window reads it again at the next size step.
-    DrawContained(r, visuals.RegisterImage(image, ImageFitFor({r.width, r.height}, PixelScale())), tint);
+    DrawContained(r, LeaseForBuild(image, ImageFitFor({r.width, r.height}, PixelScale())), tint);
+}
+
+ImageHandle EditorView::LeaseForBuild(const std::filesystem::path &path, const ImageFit fit)
+{
+    const std::uint32_t step = ImageFitStep(fit);
+    for (const BuildImage &built : buildImages_)
+        if (built.step == step && built.path == path)
+            return built.image.Get();
+    // The previous build's lease of the same image ends only after this one is taken (EndBuild), so it stays loaded.
+    buildImages_.push_back({path, step, visuals.LeaseImage(path, fit)});
+    return buildImages_.back().image.Get();
 }
 
 void EditorView::DrawContained(const Rect r, const ImageHandle handle, const Color tint)
@@ -365,6 +381,7 @@ EditorModeAreas EditorView::Areas() const noexcept
 
 void EditorView::BeginBuild()
 {
+    buildImages_.clear();
     divisionRect_.reset();
     fieldRects_.clear();
     fields_.Begin();
@@ -396,6 +413,9 @@ void EditorView::SyncDialogScrim()
 
 void EditorView::EndBuild()
 {
+    // The new packets replace the shown ones, so the images only the shown build drew are released now.
+    drawnImages_ = std::move(buildImages_);
+    buildImages_.clear();
     DrawLetterbox();
     fields_.End();
     stage_.Finish();

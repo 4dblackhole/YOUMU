@@ -253,7 +253,7 @@ void TitlePlayerView::ApplySong()
 
 bool TitlePlayerView::ArtworkReleased() const noexcept
 {
-    return artworkHandle_ && !DrawableImageSize(visuals_, artworkHandle_);
+    return artwork_ && !DrawableImageSize(visuals_, artwork_.Get());
 }
 
 void TitlePlayerView::ApplyArtwork(const std::filesystem::path &path)
@@ -263,42 +263,39 @@ void TitlePlayerView::ApplyArtwork(const std::filesystem::path &path)
     const bool released = ArtworkReleased();
     if (path == artworkPath_ && !released && !ArtworkTooSmall())
         return;
-    const ImageHandle previous = released ? ImageHandle{} : artworkHandle_;
     // The same art read for a larger box: a read that fails keeps the smaller one shown.
-    const bool growing = path == artworkPath_ && previous;
+    const bool growing = path == artworkPath_ && artwork_ && !released;
     artworkPath_ = path;
-    const std::optional<ImageHandle> image = RegisterArtwork(path);
+    std::optional<ImageLease> image = LeaseArtwork(path);
     if (!image && growing)
     {
         artworkReadFit_ = artworkFit_;
         return;
     }
     // The player keeps one album art, so stepping through many songs here does not pile up images. The new art is
-    // registered first: a larger step of the same file may borrow the old one's texture, which then stays.
-    if (previous && (!image || image->value != previous.value))
-        visuals_.ReleaseImage(previous);
+    // leased first, so a larger step of the same file may borrow the old one's texture; the old lease ends after.
     auto &sprite = RequireComponent<SpriteVisualComponent>(*nodes_->artworkImage);
-    artworkHandle_ = image.value_or(ImageHandle{});
-    artworkImageSize_ = image ? DrawableImageSize(visuals_, *image).value_or(Size{}) : Size{};
+    artwork_ = image ? std::move(*image) : ImageLease{};
+    artworkImageSize_ = artwork_ ? DrawableImageSize(visuals_, artwork_.Get()).value_or(Size{}) : Size{};
     artworkReadFit_ = artworkFit_;
-    sprite.SetImage(artworkHandle_);
-    nodes_->artworkImage->SetVisible(image.has_value());
-    if (image)
+    sprite.SetImage(artwork_.Get());
+    nodes_->artworkImage->SetVisible(static_cast<bool>(artwork_));
+    if (artwork_)
         LayoutArtworkImage();
 }
 
-std::optional<ImageHandle> TitlePlayerView::RegisterArtwork(const std::filesystem::path &path)
+std::optional<ImageLease> TitlePlayerView::LeaseArtwork(const std::filesystem::path &path)
 {
     if (path.empty())
         return std::nullopt;
     try
     {
-        const auto registered = visuals_.TryRegisterImage(path, artworkFit_);
-        const auto *const found = std::get_if<ImageHandle>(&registered);
+        auto leased = visuals_.TryLeaseImage(path, artworkFit_);
+        auto *const found = std::get_if<ImageLease>(&leased);
         // Artwork that does not load keeps the empty box, like the failures caught below.
-        if (found == nullptr || !DrawableImageSize(visuals_, *found))
+        if (found == nullptr || !DrawableImageSize(visuals_, found->Get()))
             return std::nullopt;
-        return *found;
+        return std::move(*found);
     }
     catch (const std::exception &)
     {
@@ -309,7 +306,7 @@ std::optional<ImageHandle> TitlePlayerView::RegisterArtwork(const std::filesyste
 
 bool TitlePlayerView::ArtworkTooSmall() const noexcept
 {
-    return artworkHandle_ && ImageFitGrew(artworkReadFit_, artworkFit_);
+    return artwork_ && ImageFitGrew(artworkReadFit_, artworkFit_);
 }
 
 void TitlePlayerView::LayoutArtworkImage()
@@ -427,5 +424,9 @@ void TitlePlayerView::Reset() noexcept
     elapsedText_.clear();
     lengthText_.clear();
     display_ = {};
+    // The art sprite lets go of the image before its lease ends.
+    if (auto *const sprite = nodes_ ? nodes_->artworkImage->GetComponent<SpriteVisualComponent>() : nullptr)
+        sprite->SetImage({});
+    artwork_.Reset();
     nodes_.reset();
 }

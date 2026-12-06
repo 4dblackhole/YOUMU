@@ -31,8 +31,7 @@ void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size vie
 {
     chartBackgroundOffset_ = {static_cast<float>(offsetX), static_cast<float>(offsetY)};
     viewport_ = viewport;
-    // Another view sharing the registry may have released this picture: the editor's song select, or a play screen
-    // that read it again for a larger window.
+    // A picture released elsewhere at once (the frozen ReleaseImage) is read again.
     const bool released = previewHandle_ && !DrawableImageSize(visuals_, previewHandle_);
     if (read_.Request().path == path && !released)
     {
@@ -65,17 +64,18 @@ void SongBackgroundPreview::Show()
 {
     try
     {
-        const auto registered = visuals_.TryRegisterImage(read_.Request().path, read_.Request().fit);
-        const auto *const found = std::get_if<ImageHandle>(&registered);
+        auto leased = visuals_.TryLeaseImage(read_.Request().path, read_.Request().fit);
+        auto *const found = std::get_if<ImageLease>(&leased);
         // Artwork that does not load keeps the empty jacket, like the failures caught below.
         if (found == nullptr)
             return;
-        const ImageHandle image = *found;
+        const ImageHandle image = found->Get();
         const auto size = DrawableImageSize(visuals_, image);
         if (!size)
             return;
         previewHandle_ = image;
-        Remember(read_.Request().path, image);
+        // The sprites are set in this same call, before any frame draws the picture a replaced lease held.
+        Remember(read_.Request().path, std::move(*found));
         previewImageSize_ = *size;
         auto &sprite = RequireComponent<SpriteVisualComponent>(*previewImage_);
         sprite.SetImage(image);
@@ -96,20 +96,15 @@ void SongBackgroundPreview::Show()
     }
 }
 
-void SongBackgroundPreview::Remember(const std::filesystem::path &path, const ImageHandle image)
+void SongBackgroundPreview::Remember(const std::filesystem::path &path, ImageLease image)
 {
-    // A picture of this path read for a smaller screen is replaced by this one.
-    for (const Shown &shown : recent_)
-        if (shown.path == path && shown.image.value != image.value)
-            visuals_.ReleaseImage(shown.image);
+    // The new lease is taken before the path's older one (a read for a smaller screen) ends, so a picture both
+    // name stays.
     std::erase_if(recent_, [&path](const Shown &shown) { return shown.path == path; });
-    recent_.push_back({path, image});
+    recent_.push_back({path, std::move(image)});
     // The newest one is on screen and never leaves here.
     while (recent_.size() > RecentBackgrounds)
-    {
-        visuals_.ReleaseImage(recent_.front().image);
         recent_.erase(recent_.begin());
-    }
 }
 
 void SongBackgroundPreview::LayoutBackground(Size viewport)
@@ -152,6 +147,11 @@ void SongBackgroundPreview::LayoutPreview(const Rect bounds)
 void SongBackgroundPreview::Reset() noexcept
 {
     read_.Clear();
+    // The sprites let go of the shown picture before the leases end.
+    if (auto *const sprite = previewImage_ ? previewImage_->GetComponent<SpriteVisualComponent>() : nullptr)
+        sprite->SetImage({});
+    if (auto *const sprite = chartBackground_ ? chartBackground_->GetComponent<SpriteVisualComponent>() : nullptr)
+        sprite->SetImage({});
     previewHandle_ = {};
     viewport_ = {};
     recent_.clear();

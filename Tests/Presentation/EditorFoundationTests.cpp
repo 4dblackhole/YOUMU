@@ -11,10 +11,15 @@
 #include "EditorScene/Submodules/EditorView.h"
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
 #include "Presentation/UiKit.h"
+#include "Parsing/ChartParser.h"
+#include "ScopedTestFolder.h"
+#include "DrawPacketQueries.h"
 #include "TestAssets.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <crtdbg.h>
 #include <cmath>
 #include <functional>
@@ -823,6 +828,79 @@ namespace
         Check(visuals.ImageCount() == before + 3, "A thumbnail box of another size step is read at that step.");
         std::cout << "Editor background reads: Preview at file size, thumbnail at its box passed." << std::endl;
     }
+
+    // The Preview draws the chart BG in every build. A build's images stay leased until the next build ends, so 300
+    // builds draw the same handle with one lease (a lease ending early releases the picture, and the next build reads
+    // it again as a new handle), and the view's end lets it go.
+    void TestBuildImageLeases(ScreenVisual2DManager &visuals, const EngineServices &services, TextCatalog &texts,
+                              const UiTheme &theme)
+    {
+        namespace fs = std::filesystem;
+        const ScopedTestFolder fixture(fs::temp_directory_path() / L"youmu-editor-bg", L"leases");
+        const auto songFolder = fixture.Path() / L"Artist - Song";
+        const auto music = songFolder / L"Music/song.ymm";
+        fs::create_directories(music.parent_path());
+        fs::create_directories(songFolder / L"BG");
+        std::ofstream(music, std::ios::binary) << "Version: 1\nFile: sample.wav\nMusic Name 1: Test\nArtist 1: Test\n";
+        std::ofstream(songFolder / L"Music/sample.wav", std::ios::binary) << "fixture";
+        std::ofstream(songFolder / L"BG/sky.png", std::ios::binary) << "fixture";
+        const auto parsedMusic = ChartParser{}.ParseMusicFile(music);
+        Check(parsedMusic.Succeeded(), "The BG fixture's YMM must parse.");
+        GameplayLaunchRequest request;
+        request.mode = "Taiko";
+        request.songsRoot = fixture.Path();
+        request.musicPath = songFolder / L"Music/sample.wav";
+        request.editorNewDifficulty =
+            std::make_shared<const SongCatalogEntry>(SongCatalogEntry{music, request.musicPath, parsedMusic.document, {}});
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        EditorWorkspace state(skin, request);
+        state.Initialize();
+        auto pattern = state.Document().Pattern();
+        pattern.name = "Leases";
+        pattern.makers = {"Tester"};
+        pattern.backgroundFile = "sky.png";
+        Check(!state.Replace(std::move(pattern), state.Document().Effects()), "The BG fixture takes its pattern.");
+        Check(!state.Save(), "The BG fixture's difficulty is created.");
+        state.SelectTab(EditorTab::Compose);
+        state.SetPreview();
+        const std::size_t leasesBefore = visuals.LiveLeases();
+        const auto view = std::make_unique<EditorView>(visuals, state, texts, skin, theme);
+        view->Initialize(services);
+        view->Build();
+        const std::size_t registrations = visuals.ImageCount();
+        const std::size_t leases = visuals.LiveLeases();
+        Check(leases > leasesBefore, "The Preview leases the chart BG it draws.");
+        // The leased images the Canvases draw (the skin images use the frozen registration and hold no lease).
+        const auto leasedDrawn = [&visuals]() {
+            std::vector<std::uint64_t> drawn;
+            for (ScreenCanvasId id = 1; id <= 64; ++id)
+                if (auto *const canvas = visuals.FindCanvas(id))
+                {
+                    const auto batches = canvas->BuildDrawList();
+                    ForEachDrawPrimitive(batches, [&](const DrawPacket &packet) {
+                        const ImageHandle image = PacketImage(packet);
+                        if (image && visuals.LeaseCount(image) > 0)
+                            drawn.push_back(image.value);
+                    });
+                }
+            return drawn;
+        };
+        const auto first = leasedDrawn();
+        Check(first.size() == 1 && visuals.LeaseCount(ImageHandle{first.front()}) == 1,
+              "The Preview draws the chart BG it leases, held by one lease.");
+        for (int frame = 0; frame < 300; ++frame)
+        {
+            view->Build();
+            Check(leasedDrawn() == first && visuals.LeaseCount(ImageHandle{first.front()}) == 1,
+                  "Every build draws the same lease of the chart BG; it is never read again.");
+        }
+        Check(visuals.ImageCount() == registrations && visuals.LiveLeases() == leases,
+              "300 Preview builds keep the same registrations and leases.");
+        view->Shutdown();
+        Check(visuals.LiveLeases() == leasesBefore, "The view's end lets the build images go.");
+        std::cout << "Editor Preview builds keep one lease of the chart BG passed." << std::endl;
+    }
 } // namespace
 
 void TestEditorFoundation(ScreenVisual2DManager &visuals, const EngineServices &services, TextCatalog &texts)
@@ -854,4 +932,5 @@ void TestEditorFoundation(ScreenVisual2DManager &visuals, const EngineServices &
     TestMetadataForm(theme, *editor, texts, context);
     TestContainedImageFits(editor->view, visuals);
     editor->view.Shutdown();
+    TestBuildImageLeases(visuals, services, texts, theme);
 }
