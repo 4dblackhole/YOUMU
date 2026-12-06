@@ -48,12 +48,6 @@ namespace
         return request;
     }
 
-    // The window in screen pixels, the size the chart BG is read for.
-    Size WindowSize(const EngineServices &services) noexcept
-    {
-        return {static_cast<float>(services.windowWidth), static_cast<float>(services.windowHeight)};
-    }
-
     constexpr float LoadingBarWidth = 420.0F;
     constexpr float LoadingBarHeight = 6.0F;
 
@@ -124,8 +118,9 @@ void RhythmTestScene::Initialize(const EngineServices &services)
                                               logical.width, logical.height}, "Loading.Background");
     loadingBackground_->GetComponent<SpriteVisualComponent>()->SetTint({.94F, .97F, 1, 1});
     // Attach song select's BG (the same window step, so the same handle) before the first loading frame, and
-    // start a cold BG's read before the larger gameplay/audio preparation batch.
-    background_.Initialize(services.visual2DRendering, WindowSize(services));
+    // start a cold BG's read before the larger gameplay/audio preparation batch. The window is the Canvas's, as song
+    // select takes it: the registry follows every resize, while the engine's services keep the startup size.
+    background_.Initialize(services.visual2DRendering, canvas->ViewportSize());
     UpdateBackground();
     // Redesigned loading screen (UI-02): one band across the screen introduces the song
     // and chart. The band is wider than any supported aspect so it always reaches both edges.

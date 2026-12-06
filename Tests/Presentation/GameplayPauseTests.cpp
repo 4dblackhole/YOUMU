@@ -2249,8 +2249,9 @@ namespace
     }
     // The play Scene's chart BG on the real renderer, read at song select's screen step:
     // - song select's reduced read (a 640x360 window reads the 1920x1080 BG at the 1024 step) is on the first loading
-    //   frame, with no read of the Scene's own;
+    //   frame, with no read of the Scene's own, also when the engine's services still hold another (startup) size;
     // - a window that grows during play reads it once more, and the old image stays on screen until the new one;
+    //   song select's handle is only borrowed and stays, the Scene's own reads leave with it;
     // - a short stress of resizes during play keeps the music running and the frames coming, with bounded reads and
     //   handles;
     // - Retry shows the same BG on the loading screen again, and a re-entered Scene shows it on its first frame.
@@ -2262,13 +2263,19 @@ namespace
           public:
             explicit Rendering(Visual2DRenderSystem &inner) : inner_(inner) {}
             std::size_t backgroundLoads{};
+            std::vector<std::uint64_t> backgroundHandles; // Every handle a read of the BG made.
             std::uint64_t loadingImage{}, playImage{}; // 0: that screen was not drawn.
             void BeginFrame() noexcept { loadingImage = playImage = 0; }
             std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, const ImageFit fit) override
             {
+                auto loaded = inner_.LoadImageFile(path, fit);
                 if (path.filename() == L"Sky.png")
+                {
                     ++backgroundLoads;
-                return inner_.LoadImageFile(path, fit);
+                    if (const auto *const image = std::get_if<ImageHandle>(&loaded))
+                        backgroundHandles.push_back(image->value);
+                }
+                return loaded;
             }
             ImagePreparationStatus PrepareImages(std::span<const ImageRequest> requests) override
             { return inner_.PrepareImages(requests); }
@@ -2319,12 +2326,11 @@ namespace
             rendering_ = std::make_unique<Rendering>(services.visual2DRendering);
             visuals_.Initialize(*rendering_, {SmallWindow.width, SmallWindow.height});
             background_ = assets_.ResolveDefaultSkin(L"Result/Background/Sky.png");
-            // Song select read the BG for the small window: the 1024 step, smaller than the 1920x1080 file.
-            selected_ = visuals_.RegisterImage(background_, ScreenImageFit(SmallWindow));
-            Check(rendering_->backgroundLoads == 1, "Song select reads the BG once.");
             services_.emplace(services);
-            Enter(SmallWindow);
-            Check(rendering_->backgroundLoads == 1, "The loading screen adds no read of the BG.");
+            // Song select read the BG for the small window: the 1024 step, smaller than the 1920x1080 file. The
+            // engine's services still hold the startup size, as after a resolution change in the options.
+            selected_ = Enter(SmallWindow, StressWindows.front());
+            Check(rendering_->backgroundLoads == 1, "Song select reads the BG once, and the loading screen adds none.");
         }
         bool Update(const UpdateContext &ctx) override
         {
@@ -2347,7 +2353,8 @@ namespace
         void Render(const RenderContext &ctx) override
         {
             rendering_->BeginFrame();
-            scene_->Render(ctx);
+            if (scene_)
+                scene_->Render(ctx);
             visuals_.Render(ctx);
         }
         // The engine's own window sizes are ignored: the checks resize the Scene themselves.
@@ -2367,9 +2374,14 @@ namespace
         static constexpr std::array<Size, 4> StressWindows{Size{2560, 1440}, SmallWindow, Size{1920, 1080}, Size{800, 450}};
         static constexpr int StressFrames = 120;
 
-        // A new play Scene for the window, as song select enters it; its loading BG must be on its first frame.
-        void Enter(const Size window)
+        // Song select's handle for the window, then a new play Scene for it as song select enters one: its loading BG
+        // must be that handle on its first frame, with no read of the Scene's own. services: the engine's size, which
+        // stays the startup one when the window changes.
+        ImageHandle Enter(const Size window, const Size services)
         {
+            visuals_.OnResize(static_cast<std::uint32_t>(window.width), static_cast<std::uint32_t>(window.height));
+            const ImageHandle songSelect = visuals_.RegisterImage(background_, ScreenImageFit(window));
+            const auto loads = rendering_->backgroundLoads;
             auto loaded = TaikoMode{}.CreateSession(Pattern());
             Check(loaded.Succeeded(), "Play BG fixture must load.");
             GameplayLaunchRequest request{"probe.ymp", {}, "probe-music.mp3", "Taiko"};
@@ -2379,13 +2391,12 @@ namespace
             scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false,
                                                        texts_, result_);
             const EngineServices wrapped{services_->meshRendering, services_->textRendering, *rendering_, services_->audio,
-                                         static_cast<std::uint32_t>(window.width), static_cast<std::uint32_t>(window.height)};
-            // The registry's Canvases follow the window; the Scene takes it from the services it starts with.
-            visuals_.OnResize(wrapped.windowWidth, wrapped.windowHeight);
+                                         static_cast<std::uint32_t>(services.width), static_cast<std::uint32_t>(services.height)};
             scene_->Initialize(wrapped);
-            Check(LoadingSprite() == visuals_.RegisterImage(background_, ScreenImageFit(window)).value,
-                  "The loading screen shows song select's handle from its first frame.");
+            Check(LoadingSprite() == songSelect.value && rendering_->backgroundLoads == loads,
+                  "The loading screen shows song select's handle from its first frame, without a read.");
             scene_->BeginScene();
+            return songSelect;
         }
         void Resize(const Size window)
         {
@@ -2394,6 +2405,12 @@ namespace
             visuals_.OnResize(width, height);
             if (scene_)
                 scene_->OnResize(width, height);
+        }
+        void Leave()
+        {
+            scene_->EndScene();
+            scene_->Shutdown();
+            scene_.reset();
         }
         [[nodiscard]] std::uint64_t LoadingSprite() const
         {
@@ -2429,7 +2446,7 @@ namespace
                     return;
                 }
                 Check(drawn.playImage != 0 && drawn.backgroundLoads == 2, "A larger window reads the BG once more.");
-                Check(!Live(selected_.value), "The smaller read is released once the larger one shows.");
+                Check(Live(selected_.value), "Song select's handle is only borrowed: the Scene does not release it.");
                 grown_ = drawn.playImage;
                 Resize(SmallWindow);
                 phase_ = Phase::Shrink;
@@ -2488,13 +2505,17 @@ namespace
             if (drawn.playImage == 0)
                 return;
             Check(drawn.playImage == current_, "The retried play screen shows the same BG.");
-            // Back to song select and in again for the 2560x1440 window, whose step the last read is at.
-            scene_->EndScene();
-            scene_->Shutdown();
-            scene_.reset();
-            Enter(StressWindows.front());
-            Check(LoadingSprite() == current_ && drawn.backgroundLoads == 3,
-                  "A re-entered play Scene shows the BG on its first frame, without a read.");
+            // Back to song select: the Scene's own reads leave with it, song select's handle stays.
+            Leave();
+            Check(!Live(current_) && Live(selected_.value), "The Scene releases its own reads and keeps song select's.");
+            // In again for the 2560x1440 window: song select reads that step, and the Scene borrows it.
+            const ImageHandle again = Enter(StressWindows.front(), SmallWindow);
+            Leave();
+            // Song select's recent list releasing its pictures leaves no BG handle at all.
+            visuals_.ReleaseImage(selected_);
+            visuals_.ReleaseImage(again);
+            Check(std::ranges::none_of(drawn.backgroundHandles, [this](const std::uint64_t image) { return Live(image); }),
+                  "No BG handle is left once the Scenes and song select released theirs.");
             verified_ = true;
             phase_ = Phase::Done;
         }

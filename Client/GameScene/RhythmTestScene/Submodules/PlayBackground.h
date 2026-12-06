@@ -10,8 +10,9 @@
 // The chart BG of one play Scene, shown by its loading screen and its play screen. It is read for the window at
 // ScreenImageFit, the fit song select reads it at, so the handle song select registered shows from the first loading
 // frame and the registry holds one copy. A window that grows past the read's size step reads it again on the
-// renderer's worker; the image on screen stays until the new one is registered, and only then is the old handle
-// released. A smaller window keeps the read.
+// renderer's worker; the image on screen stays until the new one is registered. A smaller window keeps the read.
+// One owner per handle: a handle this BG registered itself (its step was not in the registry) is released when it is
+// replaced and when the Scene ends; one it found registered (song select's) is only borrowed and never released here.
 class PlayBackground final
 {
   public:
@@ -40,17 +41,21 @@ class PlayBackground final
     [[nodiscard]] const std::optional<std::string> &Warning() const noexcept { return warning_; }
     // Drops every decoded picture of the BG this Scene asked for and never registered.
     void ReleasePrepared(PhantomCore::Visual2DRenderSystem &rendering) const;
-    // Forgets the read and the shown image; the registry keeps the handle for song select and the next attempt.
+    // Forgets the read and the shown image, releasing the image if this BG registered it.
     void Reset() noexcept;
 
   private:
     // Registers the finished read and puts it on screen in place of the one shown; false when it cannot be shown.
     bool Show();
+    // Releases image_ when this BG registered it; a borrowed one stays with its owner.
+    void ReleaseOwned() noexcept;
 
     PhantomCore::ScreenVisual2DManager &visuals_; // The game client's (see the constructor).
     std::filesystem::path path_;
     ScreenImageRead read_;
     PhantomCore::ImageHandle image_{};
+    // Whether this BG registered image_ (and so releases it), rather than borrowing a handle already registered.
+    bool ownsImage_{};
     PhantomCore::Size imageSize_{};
     std::optional<std::string> warning_;
     bool settled_{};
