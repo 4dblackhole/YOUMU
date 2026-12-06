@@ -1,5 +1,7 @@
 #include "SkinVisualComponent.h"
 #include "App/SkinSetSelection.h"
+#include <algorithm>
+#include <iterator>
 #include <stdexcept>
 #include <utility>
 
@@ -39,16 +41,27 @@ bool SkinVisualComponent::Refresh()
     const auto &skin = skin_;
     if (loaded_ && revision_ == skin.Revision())
         return false;
-    const auto load = [&](const std::string &key)
+    const bool sameSkin = revision_ == skin.Revision();
+    auto shown = std::find_if(held_.begin(), held_.end(), [this](const KeyImages &held) { return held.key == key_; });
+    if (!sameSkin || shown == held_.end())
     {
-        const auto path = skin.Image(scene_, key);
-        return path.empty() ? ImageHandle{} : visuals_.RegisterImage(path);
-    };
+        const auto load = [&](const std::string &key)
+        {
+            const auto path = skin.Image(scene_, key);
+            return path.empty() ? ImageLease{} : visuals_.LeaseImage(path);
+        };
+        KeyImages images{key_, {load(key_), load(key_ + ".Hovered"), load(key_ + ".Pressed"), load(key_ + ".Disabled")}};
+        // Another skin's images leave once the new ones are taken; Apply puts the new ones on the sprite next.
+        if (!sameSkin)
+            held_.clear();
+        held_.push_back(std::move(images));
+        shown = std::prev(held_.end());
+    }
     images_ = {};
-    images_.normalImage = load(key_);
-    images_.hoveredImage = load(key_ + ".Hovered");
-    images_.pressedImage = load(key_ + ".Pressed");
-    images_.disabledImage = load(key_ + ".Disabled");
+    images_.normalImage = shown->leases[0].Get();
+    images_.hoveredImage = shown->leases[1].Get();
+    images_.pressedImage = shown->leases[2].Get();
+    images_.disabledImage = shown->leases[3].Get();
     revision_ = skin.Revision();
     loaded_ = true;
     return true;

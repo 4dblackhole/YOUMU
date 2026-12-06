@@ -2292,6 +2292,7 @@ namespace
             void ReleaseImage(ImageHandle image) noexcept override { inner_.ReleaseImage(image); }
             void ReleasePreparedImages(std::span<const ImageRequest> requests) override { inner_.ReleasePreparedImages(requests); }
             void ReleasePreparedFiles(std::span<const std::filesystem::path> paths) override { inner_.ReleasePreparedFiles(paths); }
+            std::uint64_t UnknownImageDraws() const noexcept override { return inner_.UnknownImageDraws(); }
             void SubmitScreen(const Visual2DCanvas &canvas, const RenderContext &ctx, Point origin, std::uint32_t z) override
             {
                 const auto image = [&canvas](const std::string_view node) -> std::uint64_t {
@@ -2371,6 +2372,7 @@ namespace
             if (scene_)
                 scene_->Shutdown();
             scene_.reset();
+            selected_.Reset();
             playback_.StopAll();
             visuals_.Shutdown();
             rendering_.reset();
@@ -2385,10 +2387,10 @@ namespace
         // Song select's handle for the window, then a new play Scene for it as song select enters one: its loading BG
         // must be that handle on its first frame, with no read of the Scene's own. services: the engine's size, which
         // stays the startup one when the window changes.
-        ImageHandle Enter(const Size window, const Size services)
+        ImageLease Enter(const Size window, const Size services)
         {
             visuals_.OnResize(static_cast<std::uint32_t>(window.width), static_cast<std::uint32_t>(window.height));
-            const ImageHandle songSelect = visuals_.RegisterImage(background_, ScreenImageFit(window));
+            ImageLease songSelect = visuals_.LeaseImage(background_, ScreenImageFit(window));
             const auto loads = rendering_->backgroundLoads;
             auto loaded = TaikoMode{}.CreateSession(Pattern());
             Check(loaded.Succeeded(), "Play BG fixture must load.");
@@ -2401,7 +2403,7 @@ namespace
             const EngineServices wrapped{services_->meshRendering, services_->textRendering, *rendering_, services_->audio,
                                          static_cast<std::uint32_t>(services.width), static_cast<std::uint32_t>(services.height)};
             scene_->Initialize(wrapped);
-            Check(LoadingSprite() == songSelect.value && rendering_->backgroundLoads == loads,
+            Check(LoadingSprite() == songSelect.Get().value && rendering_->backgroundLoads == loads,
                   "The loading screen shows song select's handle from its first frame, without a read.");
             scene_->BeginScene();
             return songSelect;
@@ -2461,20 +2463,20 @@ namespace
                     InputStateTestAccess::Press(input_, VK_RETURN, ticks);
                 if (drawn.playImage == 0)
                     return;
-                Check(drawn.playImage == selected_.value, "The play screen shows song select's handle.");
+                Check(drawn.playImage == selected_.Get().value, "The play screen shows song select's handle.");
                 Resize({1280, 720});
                 phase_ = Phase::Grow;
                 return;
             }
             if (phase_ == Phase::Grow)
             {
-                if (drawn.playImage == selected_.value)
+                if (drawn.playImage == selected_.Get().value)
                 {
-                    Check(Live(selected_.value), "The image on screen stays while the larger read decodes.");
+                    Check(Live(selected_.Get().value), "The image on screen stays while the larger read decodes.");
                     return;
                 }
                 Check(drawn.playImage != 0 && drawn.backgroundLoads == 2, "A larger window reads the BG once more.");
-                Check(Live(selected_.value), "Song select's handle is only borrowed: the Scene does not release it.");
+                Check(Live(selected_.Get().value), "Song select still leases its picture: the Scene's grow keeps it.");
                 grown_ = drawn.playImage;
                 Resize(SmallWindow);
                 phase_ = Phase::Shrink;
@@ -2539,15 +2541,16 @@ namespace
             Check(drawn.playImage == current_, "The retried play screen shows the same BG.");
             // Back to song select: the Scene's own reads leave with it, song select's handle stays.
             Leave();
-            Check(!Live(current_) && Live(selected_.value), "The Scene releases its own reads and keeps song select's.");
+            Check(!Live(current_) && Live(selected_.Get().value), "The Scene's leases end with it, song select's stay.");
             // In again for the 2560x1440 window: song select reads that step, and the Scene borrows it.
-            const ImageHandle again = Enter(StressWindows.front(), SmallWindow);
+            ImageLease again = Enter(StressWindows.front(), SmallWindow);
             Leave();
-            // Song select's recent list releasing its pictures leaves no BG handle at all.
-            visuals_.ReleaseImage(selected_);
-            visuals_.ReleaseImage(again);
+            // Song select's recent list letting its pictures go leaves no BG handle at all.
+            selected_.Reset();
+            again.Reset();
             Check(std::ranges::none_of(drawn.backgroundHandles, [this](const std::uint64_t image) { return Live(image); }),
                   "No BG handle is left once the Scenes and song select released theirs.");
+            Check(drawn.UnknownImageDraws() == 0, "No frame drew an image whose leases had all ended.");
             verified_ = true;
             phase_ = Phase::Done;
         }
@@ -2562,10 +2565,11 @@ namespace
         std::chrono::steady_clock::time_point lastFrame_{};
         std::chrono::steady_clock::duration longestFrame_{};
         std::filesystem::path background_;
-        ImageHandle selected_{};
         std::optional<EngineServices> services_;
         InputState input_;
         ScreenVisual2DManager visuals_;
+        // Song select's lease of the BG; declared after visuals_, so it ends first (Shutdown also ends it).
+        ImageLease selected_;
         ChartLoadWorkers workers_;
         const BuiltInAssets assets_ = InstallTestAssets();
         const UiFonts fonts_{assets_};

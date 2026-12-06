@@ -8,9 +8,9 @@
 class SongBackgroundPreview final
 {
   public:
-    // Chart backgrounds stay registered while they are among the last RecentBackgrounds shown here; older ones
-    // are released, so browsing many songs keeps a bounded number of textures (graphics memory, and the engine's
-    // texture descriptor heap that every screen shares).
+    // Chart backgrounds stay leased while they are among the last RecentBackgrounds shown here; older leases end,
+    // so browsing many songs keeps a bounded number of textures (graphics memory, and the engine's texture
+    // descriptor heap that every screen shares). Another screen leasing the same picture keeps it alive.
     static constexpr std::size_t RecentBackgrounds = 64;
 
     // skin: the game client's selection, which outlives every Scene and the views they own.
@@ -40,20 +40,23 @@ class SongBackgroundPreview final
     struct Shown
     {
         std::filesystem::path path;
-        PhantomCore::ImageHandle image;
+        PhantomCore::ImageLease image;
     };
     void LayoutImage();
     void Show();
-    void Remember(const std::filesystem::path &path, PhantomCore::ImageHandle image);
+    void Remember(const std::filesystem::path &path, PhantomCore::ImageLease image);
 
     PhantomCore::ScreenVisual2DManager &visuals_;
     const SkinSetSelection &skin_; // The game client's; it outlives the preview (see the constructor).
     // The picture shown or being decoded with the screen it is read for, and the board it is laid out in (the
     // latest one, also for a picture still decoding).
     ScreenImageRead read_;
+    // The shown picture: borrowed from recent_.back(), which leases it while the sprites draw it.
     PhantomCore::ImageHandle previewHandle_;
     PhantomCore::Size viewport_{};
     // Oldest first; the last one is on screen. One picture per path: one read for another screen replaces it.
+    // MusicSelectView resets this preview before it releases the Canvas; Reset takes the pictures off the sprites
+    // before the leases end.
     std::vector<Shown> recent_;
     PhantomCore::Size previewImageSize_{};
     PhantomCore::Point chartBackgroundOffset_{};

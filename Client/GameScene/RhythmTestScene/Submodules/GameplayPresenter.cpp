@@ -81,9 +81,9 @@ bool GameplayPresenter::PrepareAssets(const EngineServices &services)
         }
         if (std::get<ImagePreparation>(status) == ImagePreparation::Pending)
             return false;
-        // The skin path now shows the Default Skin image it fell back to.
+        // The skin path now shows the Default Skin image it fell back to, while this play screen lives.
         if (image.fallback)
-            static_cast<void>(screenVisuals_.AliasImage(image.skin, screenVisuals_.RegisterImage(*image.fallback)));
+            Alias(image.skin, screenVisuals_.LeaseImage(*image.fallback));
         ++preparedImages_;
     }
     return true;
@@ -111,12 +111,23 @@ void GameplayPresenter::ReplaceSkinImage(SkinImage &image, const std::string &er
     {
         constexpr std::array<std::uint8_t, 4> transparent{};
         // Without room for one more pixel image the path gets no image; a view that needs its size reports that.
-        const auto made = screenVisuals_.CreatePixelImage(1, 1, transparent);
-        if (const auto *const pixel = std::get_if<ImageHandle>(&made))
-            placeholder_ = *pixel;
+        auto made = screenVisuals_.LeasePixelImage(1, 1, transparent);
+        if (auto *const pixel = std::get_if<ImageLease>(&made))
+            placeholder_ = std::move(*pixel);
     }
-    static_cast<void>(screenVisuals_.AliasImage(image.skin, placeholder_));
+    // The placeholder lease stays the presenter's; the alias holds a lease of its own.
+    if (auto alias = placeholder_ ? screenVisuals_.LeaseAlias(image.skin, placeholder_) : std::nullopt)
+        aliases_.push_back(std::move(*alias));
+    else if (!placeholder_)
+        static_cast<void>(screenVisuals_.AliasImage(image.skin, {})); // No image at all, as before: views get none.
     ++preparedImages_;
+}
+
+void GameplayPresenter::Alias(const std::filesystem::path &skin, ImageLease fallback)
+{
+    // A path registered already keeps its own image; the fallback lease then ends here.
+    if (auto alias = screenVisuals_.LeaseAlias(skin, fallback))
+        aliases_.push_back(std::move(*alias));
 }
 
 void GameplayPresenter::ReleasePreparedImages(Visual2DRenderSystem &rendering) const
@@ -158,14 +169,15 @@ void GameplayPresenter::Shutdown() noexcept
     highlightView_.Shutdown();
     preparingImages_.clear();
     preparedImages_ = 0;
-    // Releasing the placeholder also forgets the skin paths that showed it, so the next play tries them again.
-    if (placeholder_)
-        screenVisuals_.ReleaseImage(std::exchange(placeholder_, {}));
     inputView_.Shutdown();
     laneImage_ = {};
     shownAccuracy_.reset();
     nodes_.reset();
     canvasHandle_.Reset();
+    // With the Canvas gone, ending the aliases forgets the skin paths they answered, so the next play tries them
+    // again, and releases the fallbacks and the placeholder.
+    aliases_.clear();
+    placeholder_.Reset();
     session_ = nullptr;
 }
 

@@ -12,6 +12,7 @@
 #include "GameScene/ResultScene/Submodules/Taiko/TaikoResultRing.h"
 #include "GameScene/RhythmTestScene/RhythmTestScene.h"
 #include "Presentation/AccuracyText.h"
+#include "Presentation/BackgroundLayout.h"
 #include "Taiko/TaikoMode.h"
 #include "Taiko/TaikoModeOptions.h"
 #include "Records/PlayRecordStore.h"
@@ -1101,6 +1102,10 @@ namespace
             Check(scenes.RegisterScene<ReturnRoute>(std::string(LobbySceneId),
                                                     SceneRetention::KeepAlive),
                   "Register test return route.");
+            // Song select keeps leasing the selected chart's BG through play, result and back.
+            songSelect_ = ScreenVisuals().LeaseImage(assets_.ResolveDefaultSkin(L"InGame/InputPanel.png"),
+                                                     ScreenImageFit({1280, 720}));
+            leasesAtStart_ = ScreenVisuals().LiveLeases();
             Check(resultCreations_ == 0 && pending_.Empty(), "Result construction must be deferred.");
         }
         void OnClientUpdated(const UpdateContext &context) override
@@ -1189,6 +1194,8 @@ namespace
             {
                 Check(ScreenVisuals().CanvasCount() == 0 && resultCreations_ == 1,
                       "Leaving Result must destroy its transient Canvas.");
+                Check(ScreenVisuals().LiveLeases() == leasesAtStart_ && ScreenVisuals().GetImageSize(songSelect_.Get()),
+                      "Back at song select, only its own leases are left: play and result ended theirs.");
                 verified_ = true;
                 Scenes().Quit();
             }
@@ -1228,6 +1235,9 @@ namespace
         PlayResultSlot pending_;
         const IPlayResult *resultData_{};
         TextCatalog texts_{assets_};
+        // Song select's lease of the BG (the base class's ScreenVisuals outlives it) and the live leases at start.
+        ImageLease songSelect_;
+        std::size_t leasesAtStart_{};
     };
 } // namespace
 int main()
