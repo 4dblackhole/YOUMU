@@ -39,26 +39,28 @@ TaikoResultView::~TaikoResultView()
 }
 void TaikoResultView::LoadAssets()
 {
-    const auto skin = [this](const std::wstring_view key) { return visuals_.RegisterImage(Result(skin_, key)); };
-    const auto icon = [this](const std::wstring_view key) { return visuals_.RegisterImage(Common(skin_, key)); };
-    sky_ = skin(L"Background.Sky");
-    leftScrim_ = skin(L"Panels.Left");
-    rightScrim_ = skin(L"Panels.Right");
-    banner_ = skin(L"Banner");
-    bottomBar_ = skin(L"BottomBar");
-    modeBadge_ = skin(L"ModeBadge");
-    modeIcon_ = skin(L"Mode.Taiko");
-    rankRing_ = skin(L"Rank.Ring");
-    rankImage_ = skin(RankImageKey(result_.summary.accuracy));
-    optionImages_ = {skin(L"Options.Tile"),       skin(L"Options.Accelerate"),
-                     skin(L"Options.Mirror"),     skin(L"Options.Random"),
-                     skin(L"Options.JudgeLevel"), skin(L"Options.ScrollSpeed"),
-                     skin(L"Options.IgnoreScrollEffects"), skin(L"Options.MaxStrokes")};
-    backIcon_ = icon(L"Icons.arrow-left");
-    replayIcon_ = icon(L"Icons.film");
-    retryIcon_ = icon(L"Icons.retry");
-    creatorIcon_ = icon(L"Icons.pencil");
-    chartBackground_.Reset();
+    const auto skin = [this](const std::wstring_view key)
+    { return LeaseSkinImage(visuals_, skin_, Result(skin_, key)); };
+    const auto icon = [this](const std::wstring_view key)
+    { return LeaseSkinImage(visuals_, skin_, Common(skin_, key)); };
+    images_.sky = skin(L"Background.Sky");
+    images_.leftScrim = skin(L"Panels.Left");
+    images_.rightScrim = skin(L"Panels.Right");
+    images_.banner = skin(L"Banner");
+    images_.bottomBar = skin(L"BottomBar");
+    images_.modeBadge = skin(L"ModeBadge");
+    images_.modeIcon = skin(L"Mode.Taiko");
+    images_.rankRing = skin(L"Rank.Ring");
+    images_.rankImage = skin(RankImageKey(result_.summary.accuracy));
+    images_.options = {skin(L"Options.Tile"),       skin(L"Options.Accelerate"),
+                       skin(L"Options.Mirror"),     skin(L"Options.Random"),
+                       skin(L"Options.JudgeLevel"), skin(L"Options.ScrollSpeed"),
+                       skin(L"Options.IgnoreScrollEffects"), skin(L"Options.MaxStrokes")};
+    images_.backIcon = icon(L"Icons.arrow-left");
+    images_.replayIcon = icon(L"Icons.film");
+    images_.retryIcon = icon(L"Icons.retry");
+    images_.creatorIcon = icon(L"Icons.pencil");
+    images_.chartBackground.Reset();
     chartBackgroundSize_ = {};
     if (!context_.backgroundPath.empty())
     {
@@ -70,7 +72,7 @@ void TaikoResultView::LoadAssets()
             if (auto *const found = std::get_if<ImageLease>(&leased))
                 if (const auto size = DrawableImageSize(visuals_, found->Get()))
                 {
-                    chartBackground_ = std::move(*found);
+                    images_.chartBackground = std::move(*found);
                     chartBackgroundSize_ = *size;
                 }
         }
@@ -171,8 +173,8 @@ void TaikoResultView::BuildBackground()
     const auto backgroundBounds = ChartBackgroundBounds(size, chartBackgroundSize_,
         {static_cast<float>(context_.backgroundOffsetX) * referenceScale,
          static_cast<float>(context_.backgroundOffsetY) * referenceScale});
-    auto &sky =
-        CreateSprite(anchor, backgroundBounds, chartBackground_ ? chartBackground_.Get() : sky_, "Result.Sky");
+    auto &sky = CreateSprite(anchor, backgroundBounds,
+                             images_.chartBackground ? images_.chartBackground.Get() : images_.sky.Get(), "Result.Sky");
     sky.SetZIndex(-10);
     backgroundId_ = sky.Id();
 
@@ -219,9 +221,10 @@ void TaikoResultView::Build()
     root.Transform().SetScale(contentScale_, contentScale_, 1);
     contentId_ = root.Id();
     // White scrims keep text and graphs readable over the chart BG.
-    Image(root, {0, 0, 460, Height}, leftScrim_, "Result.LeftScrim");
+    Image(root, {0, 0, 460, Height}, images_.leftScrim.Get(), "Result.LeftScrim");
     const float rightScrimWidth = contentWidth * 0.4F;
-    Image(root, {contentWidth - rightScrimWidth, 0, rightScrimWidth, Height}, rightScrim_, "Result.RightScrim");
+    Image(root, {contentWidth - rightScrimWidth, 0, rightScrimWidth, Height}, images_.rightScrim.Get(),
+          "Result.RightScrim");
     BuildSongBanner(root);
     BuildSummary(root);
     BuildHero(root);
@@ -234,23 +237,23 @@ void TaikoResultView::BuildActions(Visual2DNode &root)
 {
     const auto &text = Result(texts_);
     const float width = columns_.width;
-    Image(root, {0, Height - BottomBarHeight, width, BottomBarHeight}, bottomBar_, "Result.BottomBar");
+    Image(root, {0, Height - BottomBarHeight, width, BottomBarHeight}, images_.bottomBar.Get(), "Result.BottomBar");
     // Back sits in the bottom-left corner; Retry is the single primary action and
     // rises above the bar at the bottom-right; Replay is a text button beside it.
     auto &back = Button(root, {0, Height - BottomBarHeight, 136, BottomBarHeight}, "Result.Back",
-                        std::wstring(text.back), 17, White, backIcon_, 30);
+                        std::wstring(text.back), 17, White, images_.backIcon.Get(), 30);
     backId_ = back.Id();
     Hint(back, ui_kit::Hint(L"", L"Esc / Enter"));
     constexpr float retryWidth = 240, retryHeight = 84, replayWidth = 125;
     auto &replay = Button(root, {width - retryWidth - replayWidth, Height - BottomBarHeight, replayWidth, BottomBarHeight},
                           "Result.Replay", std::wstring(text.replay), 16,
-                          {BrandText.red, BrandText.green, BrandText.blue, .4F}, replayIcon_, 23);
+                          {BrandText.red, BrandText.green, BrandText.blue, .4F}, images_.replayIcon.Get(), 23);
     // Replay playback is not implemented; the button stays visible but disabled.
     replay.SetEnabled(false);
     for (const auto &child : replay.Children())
         child->SetEnabled(false);
     auto &retry = Button(root, {width - retryWidth, Height - retryHeight, retryWidth, retryHeight}, "Result.Retry",
-                         std::wstring(text.retry), 22, White, retryIcon_, 82);
+                         std::wstring(text.retry), 22, White, images_.retryIcon.Get(), 82);
     retry.SetEnabled(context_.canRetry);
     for (const auto &child : retry.Children())
         child->SetEnabled(context_.canRetry);
@@ -326,6 +329,6 @@ void TaikoResultView::Shutdown() noexcept
     contentId_ = backId_ = retryId_ = backgroundId_ = frameId_ = tooltipId_ = 0;
     canvas_ = nullptr;
     canvasHandle_.Reset();
-    // The nodes that drew the leased images are gone.
-    chartBackground_.Reset();
+    // The nodes that drew the images are gone.
+    images_ = {};
 }

@@ -95,6 +95,7 @@ class PlayOptionsPanel final
     bool &FlagValue(Flag flag);
     [[nodiscard]] float ColumnHeight(std::size_t column) const noexcept;
     const UiTheme &theme_;
+    PhantomCore::ImageLease rateMoreImage_; // The + icon's image; declared before modal_, whose nodes draw it.
     UiModal modal_;
     PhantomCore::Visual2DCanvas &canvas_;
     const TextCatalog &texts_;

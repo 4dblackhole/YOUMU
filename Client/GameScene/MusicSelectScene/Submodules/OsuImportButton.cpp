@@ -1,4 +1,5 @@
 #include "OsuImportButton.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "SongSelectLayout.h"
 #include "Texts/GameScene/MusicSelectScene/MusicSelectTexts.h"
 
@@ -12,7 +13,7 @@ namespace
     constexpr float Width = layout::RecordWidth - 24.0F, Height = 64.0F, Top = 100.0F;
     constexpr float TextLeft = 62.0F, TextWidth = Width - 72.0F, IconSize = 26.0F;
 
-    Visual2DNode &CreateImportButton(Visual2DNode &board, const SongSelectUi &ui)
+    Visual2DNode &CreateImportButton(Visual2DNode &board, const ImageHandle folderImage)
     {
         auto &button = CreateButton(board, TopLeft({layout::Margin, Top, Width, Height}, layout::CanvasSize.height),
                                     L"", "SongAddition.ImportOsu");
@@ -21,14 +22,15 @@ namespace
         auto &accent = CreatePanel(button, {0, 0, 5, Height}, "Accent");
         ApplyFlatStyle(accent, theme::Sun);
         auto &icon = CreateSprite(button, {20, (Height - IconSize) * 0.5F, IconSize, IconSize},
-                                  ui.visuals.RegisterImage(Common(ui.skin, L"Icons.folder")), "Icon");
+                                  folderImage, "Icon");
         RequireComponent<SpriteVisualComponent>(icon).SetTint(PureWhite);
         return button;
     }
 } // namespace
 
 OsuImportButton::OsuImportButton(Visual2DNode &board, const SongSelectUi &ui)
-    : ui_(ui), button_(CreateImportButton(board, ui)),
+    : ui_(ui), icon_(LeaseSkinImage(ui.visuals, ui.skin, Common(ui.skin, L"Icons.folder"))),
+      button_(CreateImportButton(board, icon_.Get())),
       label_(CreateCaption(ui.theme.Fonts(), button_, {TextLeft, 10, TextWidth, 24}, L"", 17.0F, 800, PureWhite, "Label")),
       help_(CreateCaption(ui.theme.Fonts(), button_, {TextLeft, 36, TextWidth, 18}, L"", 12.0F, 600, Color{1, 1, 1, .78F},
                           "Help"))

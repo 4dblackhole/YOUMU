@@ -573,7 +573,8 @@ namespace
     {
         // A picture that does not decode (a broken file in a user skin) falls back to the Default Skin's picture of
         // the same name, like the other skin images; none when that does not decode either.
-        const auto image = [&](const std::string &name) { return LeaseInto(held, visuals, skin, skin.Image(scene, name)); };
+        const auto image = [&](const std::string &name)
+        { return LeaseInto(held, visuals, skin, skin.Image(scene, name)); };
         const ImageHandle normal = image(key);
         const auto size = normal ? visuals.GetImageSize(normal) : std::nullopt;
         if (!size)
@@ -603,7 +604,8 @@ namespace
         return picture;
     }
 
-    void ApplyPrimary(ButtonStyle &style, const SkinSetSelection &skin, ScreenVisual2DManager &visuals, HeldImages &held)
+    void ApplyPrimary(ButtonStyle &style, const SkinSetSelection &skin, ScreenVisual2DManager &visuals,
+                      HeldImages &held)
     {
         // The shape is white: the button's colours tint it in each state.
         if (const auto shape = ReadPicture(skin, visuals, held, "Common", "Buttons.Slant", style.frame.states))

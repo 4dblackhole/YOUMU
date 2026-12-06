@@ -70,6 +70,8 @@ class UiModal final
     const UiTheme &theme_;
     const UiFonts &fonts_;
     PhantomCore::Visual2DCanvas &canvas_;
+    // The close, status and reset icons' images; declared before modal_, whose nodes draw them.
+    PhantomCore::ImageLease closeIcon_, statusIconImage_, resetIcon_;
     // The engine dialog frame: scrim and centred panel in the overlay layer.
     PhantomCore::Modal modal_;
     // Nodes of the frame (modal_), which owns them.
@@ -135,10 +137,12 @@ namespace ui_modal
     void StyleField(PhantomCore::Visual2DNode &field, bool enabled);
 
     [[nodiscard]] PhantomCore::Visual2DNode &CreateRule(PhantomCore::Visual2DNode &parent, std::string name);
-    // A skin line icon tinted to a caption colour; transparent when the icon or the skin is missing.
+    // A skin line icon's image; empty without visuals (tests) or when it does not load.
+    [[nodiscard]] PhantomCore::ImageLease LeaseIcon(PhantomCore::ScreenVisual2DManager *visuals,
+                                                    const SkinSetSelection &skin, const wchar_t *key);
+    // A sprite of a line icon tinted to a caption colour; transparent without an image. The caller keeps the image's
+    // lease while the sprite lives.
     [[nodiscard]] PhantomCore::Visual2DNode &CreateIcon(PhantomCore::Visual2DNode &parent, std::string name,
-                                                        PhantomCore::ScreenVisual2DManager *visuals,
-                                                        const SkinSetSelection &skin, const wchar_t *key,
-                                                        PhantomCore::Color tint);
+                                                        PhantomCore::ImageHandle image, PhantomCore::Color tint);
 
 } // namespace ui_modal

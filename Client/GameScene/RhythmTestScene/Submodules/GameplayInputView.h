@@ -21,6 +21,7 @@ private:
     std::array<PhantomCore::Visual2DNode*, 4> keyGlows_{};
     std::array<PhantomCore::Visual2DNode*, 4> keyPressFlashes_{};
     std::array<double, 4> keyPressFlashRemainingSeconds_{};
-    PhantomCore::ImageHandle keyLightImage_{};
-    PhantomCore::ImageHandle keyPressFlashImage_{};
+    // The images the nodes draw; Shutdown keeps them (see GameplayPresenter).
+    PhantomCore::ImageLease keyLight_, keyPressFlash_;
+    std::array<PhantomCore::ImageLease, 4> keyFaces_;
 };

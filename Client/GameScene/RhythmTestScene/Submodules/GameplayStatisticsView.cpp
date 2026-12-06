@@ -1,4 +1,5 @@
 #include "GameplayStatisticsView.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "App/AssetPaths.h"
 #include "Presentation/LaneKeyBeam.h"
 #include "Presentation/UiColors.h"
@@ -63,10 +64,12 @@ void GameplayStatisticsView::Initialize(ScreenVisual2DManager &visuals, const Sk
     const std::wstring comboCaption(texts.Get("Gameplay.combo"));
     comboLabel_ = &Text(inputPanel, "Hud.ComboLabel", comboCaption, fonts.Text(comboCaption), 13, 700, InkSoft,
                         TextAlignment::Center);
-    scorePanel_ = &CreateSprite(root, {}, visuals.RegisterImage(InGame(skin, L"Hud.ScorePanel")), "Hud.ScorePanel");
+    scorePanelImage_ = LeaseSkinImage(visuals, skin, InGame(skin, L"Hud.ScorePanel"));
+    scorePanel_ = &CreateSprite(root, {}, scorePanelImage_.Get(), "Hud.ScorePanel");
     scorePanel_->SetZIndex(4);
     score_.node = &Number(fonts, *scorePanel_, "Hud.Score", 30, Ink, TextAlignment::Trailing);
-    countsPanel_ = &CreateSprite(root, {}, visuals.RegisterImage(InGame(skin, L"Hud.JudgeCountsPanel")), "Hud.JudgeCountsPanel");
+    countsPanelImage_ = LeaseSkinImage(visuals, skin, InGame(skin, L"Hud.JudgeCountsPanel"));
+    countsPanel_ = &CreateSprite(root, {}, countsPanelImage_.Get(), "Hud.JudgeCountsPanel");
     countsPanel_->SetZIndex(4);
     const std::array<std::wstring_view, 8> names{
         texts.Get("Judgements.MAX"), texts.Get("Judgements.PERFECT"), texts.Get("Judgements.GREAT"),

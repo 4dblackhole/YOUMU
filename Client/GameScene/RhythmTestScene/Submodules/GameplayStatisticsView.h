@@ -38,5 +38,7 @@ class GameplayStatisticsView final
     std::array<Value, 8> counts_;
     std::array<PhantomCore::Visual2DNode *, 8> labels_{}, dots_{};
     PhantomCore::Visual2DNode *comboLabel_{}, *scorePanel_{}, *countsPanel_{};
+    // The panels' images; Shutdown keeps them (see GameplayPresenter).
+    PhantomCore::ImageLease scorePanelImage_, countsPanelImage_;
     PhantomCore::Rect accuracyBounds_{};
 };

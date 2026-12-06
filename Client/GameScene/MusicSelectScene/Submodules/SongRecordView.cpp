@@ -1,4 +1,5 @@
 #include "SongRecordView.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "App/AssetPaths.h"
 #include "App/SkinSetSelection.h"
 #include "App/GameDataPaths.h"
@@ -113,6 +114,8 @@ void SongRecordView::InitializeContent(Visual2DNode& board)
     auto &panel = board.CreateChild("RecordPanel");
     panel.SetBounds(TopLeft(CalculateFrame(layout::CanvasSize.width).record, layout::CanvasSize.height));
     panel_ = &panel;
+    buttonIcons_.clear();
+    modeOptionLeases_.clear();
     auto &selector = ui_kit::Dropdown(theme_.CompactDropdown(), panel, {}, {std::wstring(text.personalRecord)}, "RecordSelector");
     selector_ = &selector;
     ApplySkinPart(selector, visuals_, skin_, "Records.Selector", theme::Surface);
@@ -122,8 +125,9 @@ void SongRecordView::InitializeContent(Visual2DNode& board)
         auto &node = CreateButton(panel, {}, L"", name);
         ApplySpriteStyle(node, theme::Surface, PureWhite);
         SetCornerRadius(node, 2.0F);
+        const auto &image = buttonIcons_.emplace_back(LeaseSkinImage(visuals_, skin_, Common(skin_, icon)));
         auto &glyph = CreateSprite(node, {(ControlSize - 18.0F) * 0.5F, (ControlSize - 18.0F) * 0.5F, 18.0F, 18.0F},
-                                   visuals_.RegisterImage(Common(skin_, icon)), "Icon");
+                                   image.Get(), "Icon");
         RequireComponent<SpriteVisualComponent>(glyph).SetTint(theme::BrandText);
         if (glyphOut) *glyphOut = &glyph;
         return &node;
@@ -131,7 +135,7 @@ void SongRecordView::InitializeContent(Visual2DNode& board)
     // The magnifier; the button inverts while a filter is on.
     queryButton_ = button(L"Icons.search", "RecordQuery", &queryIcon_);
     RefreshQueryButton();
-    statusBand_ = visuals_.RegisterImage(skin_.Image("MusicSelect", "Records.Band"));
+    statusBand_ = LeaseSkinImage(visuals_, skin_, skin_.Image("MusicSelect", "Records.Band"));
     pagerPlate_ = &CreatePanel(panel, {}, "RecordPagerPlate");
     ApplyFlatStyle(*pagerPlate_, theme::SurfacePlate);
     SetCornerRadius(*pagerPlate_, 0.0F);
@@ -421,7 +425,7 @@ void SongRecordView::Show(const std::vector<LoadedRecord> &records)
                                        800, theme::BrandText, "Rank", TextAlignment::Center));
         // The play's status is a band along the plate's slanted right end, in the colour its chip had
         // (user decision 2026-11-22); the tooltip's first line names it.
-        auto &band = CreateSprite(row, {0.0F, 0.0F, RowWidth, RowHeight}, statusBand_, "Status");
+        auto &band = CreateSprite(row, {0.0F, 0.0F, RowWidth, RowHeight}, statusBand_.Get(), "Status");
         RequireComponent<SpriteVisualComponent>(band).SetTint(StatusColor(r));
 
         // Top line: the score, then the options that change the play at the right end. Options that do
@@ -480,7 +484,16 @@ void SongRecordView::UseModeOptions(const std::string &mode)
     modeOptions_ = std::move(definitions);
     modeOptionIcons_.clear();
     for (const auto &definition : modeOptions_)
-        modeOptionIcons_.push_back(visuals_.RegisterImage(Result(skin_, definition.iconKey)));
+    {
+        auto path = Result(skin_, definition.iconKey);
+        auto found = modeOptionLeases_.find(path);
+        if (found == modeOptionLeases_.end())
+        {
+            auto lease = LeaseSkinImage(visuals_, skin_, path);
+            found = modeOptionLeases_.emplace(std::move(path), std::move(lease)).first;
+        }
+        modeOptionIcons_.push_back(found->second.Get());
+    }
     // A filter on another mode's options does not apply to this mode's records: those keys are dropped.
     const bool foreign = std::ranges::any_of(filter_.modeOptions.All(), [this](const auto &entry)
                                              { return FindModeOption(modeOptions_, entry.first) == nullptr; });
@@ -537,7 +550,7 @@ void SongRecordView::Shutdown() noexcept
     queryButton_ = pagerPlate_ = previousButton_ = nextButton_ = rows_ = nullptr;
     shownRecords_.clear();
     optionLines_.clear();
-    // The mode option icons are registered again (UseModeOptions) when a selection reaches the next content.
+    // The mode option icons are chosen again (UseModeOptions) when a selection reaches the next content.
     mode_.clear();
     modeOptions_.clear();
     modeOptionIcons_.clear();

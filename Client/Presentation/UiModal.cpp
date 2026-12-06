@@ -1,4 +1,5 @@
 #include "Presentation/UiModal.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "App/AssetPaths.h"
 #include "Presentation/UiFonts.h"
 #include "Presentation/UiKit.h"
@@ -163,14 +164,17 @@ namespace ui_modal
         return Fill(parent, std::move(name), Rule);
     }
 
-    Visual2DNode &CreateIcon(Visual2DNode &parent, std::string name, ScreenVisual2DManager *visuals,
-                             const SkinSetSelection &skin, const wchar_t *key, const Color tint)
+    ImageLease LeaseIcon(ScreenVisual2DManager *visuals, const SkinSetSelection &skin, const wchar_t *key)
     {
-        auto &icon = CreateSprite(parent, {}, visuals ? visuals->RegisterImage(Common(skin, key)) : ImageHandle{},
-                                  std::move(name));
+        return visuals ? LeaseSkinImage(*visuals, skin, Common(skin, key)) : ImageLease{};
+    }
+
+    Visual2DNode &CreateIcon(Visual2DNode &parent, std::string name, const ImageHandle image, const Color tint)
+    {
+        auto &icon = CreateSprite(parent, {}, image, std::move(name));
         // A style would replace the sprite's image, so the icon is only tinted. Without an image the sprite
         // would draw a tinted square, so it stays transparent.
-        if (visuals)
+        if (image)
             Require<SpriteVisualComponent>(icon).SetTint(tint);
         else
             Paint(icon, Transparent);
@@ -192,19 +196,18 @@ UiModal::UiModal(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiT
     sparkle_ = &CreateText(fonts_, *panel_, "Sparkle", 18, 900, Sparkle);
     SetText(fonts_, *sparkle_, L"✦");
     title_ = &CreateText(fonts_, *panel_, prefix + ".Title", 26, 900, Ink);
-    const auto icon = [&setup, &skin](const wchar_t *key) {
-        return setup.visuals ? setup.visuals->RegisterImage(Common(skin, key)) : ImageHandle{};
-    };
     if (setup.close)
     {
         ButtonStyle closeLook = theme_.GhostButton();
         closeLook.padding = CloseInset;
-        close_ = &ui_kit::IconButton(closeLook, *panel_, {}, icon(L"Icons.x"), L"", prefix + ".Close");
+        closeIcon_ = LeaseIcon(setup.visuals, skin, L"Icons.x");
+        close_ = &ui_kit::IconButton(closeLook, *panel_, {}, closeIcon_.Get(), L"", prefix + ".Close");
     }
     body_ = &panel_->CreateChild(prefix + ".Body");
     status_ = &panel_->CreateChild(prefix + ".Status");
     statusBar_ = &Fill(*status_, "Bar", Danger);
-    statusIcon_ = &CreateIcon(*status_, "Icon", setup.visuals, skin, L"Icons.alert", Danger);
+    statusIconImage_ = LeaseIcon(setup.visuals, skin, L"Icons.alert");
+    statusIcon_ = &CreateIcon(*status_, "Icon", statusIconImage_.Get(), Danger);
     statusText_ = &CreateText(fonts_, *status_, prefix + ".StatusText", 13, 600, Danger);
     status_->SetVisible(false);
     rule_ = &Fill(*panel_, "FooterRule", FooterRule);
@@ -215,7 +218,8 @@ UiModal::UiModal(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiT
         resetLook.padding = ResetRoom;
         resetLook.iconSize = ResetIcon;
         resetLook.iconGap = ResetGap;
-        reset_ = &ui_kit::IconButton(resetLook, *panel_, {}, icon(L"Icons.retry"), L"", prefix + ".Reset");
+        resetIcon_ = LeaseIcon(setup.visuals, skin, L"Icons.retry");
+        reset_ = &ui_kit::IconButton(resetLook, *panel_, {}, resetIcon_.Get(), L"", prefix + ".Reset");
     }
     if (setup.cancel)
     {

@@ -41,6 +41,7 @@ class SongSelectFooter final
     static void LayoutBadge(const PlayControls &controls);
 
     const SongSelectUi ui_;
+    PhantomCore::ImageLease gear_; // The options gear's image (see MusicSelectView::Parts).
     PhantomCore::Visual2DNode &bar_;
     const std::optional<PlayControls> playControls_;
     PhantomCore::Visual2DNode &optionButton_;

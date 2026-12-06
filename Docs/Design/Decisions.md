@@ -37,9 +37,12 @@
   절차는 [AddingGameMode](../Contributing/AddingGameMode.md)다.
 - 기능별 파일·실제 폴더·필터를 맞춘다. 큰 클래스의 함수를 여러 cpp로 옮기는 것은 책임 분리가 아니다.
   기존 소유를 바꾸는 리팩터링은 별도의 설계 변경이다.
-- 화면 그림은 엔진의 이동 전용 `ImageLease`로 소유한다. 같은 그림(경로·크기 단계)의 임대를 세고 마지막 임대가 놓는다.
-  그리는 노드는 handle을 빌리기만 한다. 이유: 여러 화면이 한 handle을 쓰므로, 한 곳이 놓으면 남의 그림이 사라지고
-  아무도 놓지 않으면 엔진 이미지 칸이 찬다. 옛 등록 API(그림을 끝날 때까지 고정)는 남은 화면을 옮기는 동안만 둔다.
+- 화면 그림은 엔진의 이동 전용 `ImageLease`(참조 수를 세는 RAII image handle)로 소유한다. 같은 그림(경로·읽기 크기)의
+  참조를 세고 마지막 참조가 끝나면 놓는다. 그리는 노드는 handle 값만 가진다. 이유: 여러 화면이 한 handle을 쓰므로,
+  한 곳이 놓으면 남의 그림이 사라지고 아무도 놓지 않으면 엔진 이미지 칸이 찬다.
+- 그림을 그리는 클래스마다 `ImageLease`를 값 멤버로 두고, Canvas handle을 가진 클래스는 그 멤버를 Canvas handle보다 먼저
+  선언한다. 화면마다 모아 두는 캐시(`ImageLeaseSet`)는 두지 않는다. 이유: 그림의 소유가 그리는 코드 옆에 있어 수명을 따로
+  추적하지 않는다. 지키는 법은 [Visual2D 가이드](../Features/Visual2DGuide.md)다.
 
 상세: [ExecutionFlow](../Architecture/ExecutionFlow.md). 검증: CheckArchitecture, SceneStateTests.
 

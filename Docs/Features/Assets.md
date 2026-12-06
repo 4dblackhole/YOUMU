@@ -189,7 +189,8 @@ Menu.Button.Hovered=Menu/bar-hover.png
 - 슬라이더 손잡이는 그림 크기의 절반 크기로 그린다. 슬라이더 부품은 그림의 색을 그대로 쓴다(꺼짐 그림이 있으면 그것을 그대로,
   없으면 0.45로 흐림).
 - 스킨 그림 파일이 디코드되지 않으면(사용자 스킨의 깨진 파일) 기본 스킨의 같은 이름 그림을 쓴다
-  (`Presentation/SkinVisualComponent.h`의 `RegisterSkinImage`·`LeaseSkinImage`: 스킨 부품, 테마 부품, 옵션의 키 그림, 에디터 스킨 그림).
+  (`Presentation/SkinVisualComponent.h`의 `LeaseSkinImage`: Client의 스킨 그림은 모두 이것으로 받는다). 기본 스킨 그림도
+  디코드되지 않으면 빈 그림을 그리고 게임 로그에 한 줄 남긴다.
   플레이 화면은 준비 단계에서 같은 규칙을 따로 적용한다([Presentation](Gameplay/Presentation.md)).
 - 버튼 모양·슬라이더 그림이 디코딩되지 않으면 다른 스킨 그림처럼 기본 스킨의 같은 이름 그림을 쓰고, 그것도 안 되면 색으로 그린다.
 - 누름 영역은 그림과 무관하게 컨트롤의 사각형이다.

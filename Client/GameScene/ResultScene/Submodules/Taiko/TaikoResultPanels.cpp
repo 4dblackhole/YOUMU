@@ -37,9 +37,9 @@ namespace
 void TaikoResultView::BuildSongBanner(Visual2DNode &root)
 {
     const float width = columns_.width;
-    Image(root, {0, 0, width, BannerHeight}, banner_, "Result.SongBanner");
-    Image(root, {32, 21, 93, 30}, modeBadge_, "Result.ModeBadge");
-    Image(root, {50, 28, 16, 16}, modeIcon_, "Result.ModeIcon");
+    Image(root, {0, 0, width, BannerHeight}, images_.banner.Get(), "Result.SongBanner");
+    Image(root, {32, 21, 93, 30}, images_.modeBadge.Get(), "Result.ModeBadge");
+    Image(root, {50, 28, 16, 16}, images_.modeIcon.Get(), "Result.ModeIcon");
     NumberLabel(root, {70, 21, 52, 30}, std::wstring(texts_.Get("Result.modeName")), {12, 800, White}, false);
 
     // Right block: difficulty name with its difficulty-value badge, then the chart creator.
@@ -58,7 +58,7 @@ void TaikoResultView::BuildSongBanner(Visual2DNode &root)
     Fill(root, {blockX + nameWidth + badgeGap, 15, badgeWidth, 22}, ui_colors::theme::Badge, "Result.LevelBadge");
     NumberLabel(root, {blockX + nameWidth + badgeGap, 15, badgeWidth, 22}, L"—",
                 {14, 800, BrandText, TextAlignment::Center});
-    Image(root, {blockX, 41, creatorIconSize, creatorIconSize}, creatorIcon_, "Result.CreatorIcon", Ink);
+    Image(root, {blockX, 41, creatorIconSize, creatorIconSize}, images_.creatorIcon.Get(), "Result.CreatorIcon", Ink);
     auto &creatorLine = Label(root, {blockX + creatorIconSize + creatorGap, 38, blockWidth - creatorIconSize - creatorGap, 20},
                               creator, {13, 600, Ink});
     Hint(creatorLine, {std::wstring(texts_.Get("Tooltips.chartBy"))});

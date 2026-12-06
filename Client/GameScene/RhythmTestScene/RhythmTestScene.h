@@ -153,6 +153,12 @@ class RhythmTestScene final : public PhantomCore::GameScene
     const UiFonts &fonts_;         // The same.
     const BuiltInAssets &assets_;  // wWinMain's; it outlives the game client.
     AudioVolumes appliedVolumes_;
+    // The loading screen's skin images; Shutdown ends them after loadingCanvas_.
+    struct LoadingImages
+    {
+        PhantomCore::ImageLease card, barTrack, barFill;
+    };
+    LoadingImages loadingImages_;
     PhantomCore::ScreenCanvasHandle loadingCanvas_;
     // loadingCanvas_'s Canvas owns these; Shutdown forgets them before releasing it.
     PhantomCore::Visual2DNode *loadingBackground_{};
