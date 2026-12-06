@@ -2203,8 +2203,8 @@ namespace
         // song again reads nothing.
         const std::uint64_t kept = shown();
         preview.SetImage(path(10'999), viewport);
-        Check(loadsOf(10'999) == 1 && shown() == kept && renderer.Live(kept) &&
-                  visuals.LeaseCount(ImageHandle{kept}) == 1,
+        Check(loadsOf(10'999) == 1 && shown() == kept, "Showing the same song again reads nothing.");
+        Check(renderer.Live(kept) && visuals.LeaseCount(ImageHandle{kept}) == 1,
               "Showing the same song again keeps its one leased picture.");
     }
 
@@ -2352,6 +2352,14 @@ namespace
         view.RebuildVisibleSongs();
         windowSize.SetClientSize({2560, 1440});
         view.OnResize(2560, 1440);
+        // Song select's lease keeps the picture it showed (nothing else can release it); the frames after the entry
+        // read the larger step for the new window.
+        Check(shown(*page) == before && renderer.Live(before), "Re-entry keeps showing the picture until the larger read.");
+        const InputState idle;
+        constexpr int ReadFrames = 8;
+        for (int frame = 0; frame < ReadFrames && backgroundSteps().size() < 2; ++frame)
+            static_cast<void>(view.Update(idle, 0));
+        static_cast<void>(view.Update(idle, 0));
         Check(backgroundSteps() == std::vector<std::uint32_t>{2048, 4096},
               "Re-entry after the window grew reads the background once, for the new window.");
         const auto after = shown(*page);

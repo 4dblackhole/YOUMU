@@ -113,22 +113,6 @@ void BindSkinPart(Visual2DNode &node, ScreenVisual2DManager &visuals, const Skin
     BindSkinImage(node, visuals, skin, std::move(scene), std::move(key));
     node.GetComponent<SkinVisualComponent>()->UseImageOpacity();
 }
-ImageHandle RegisterSkinImage(ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
-                              const std::filesystem::path &path)
-{
-    if (path.empty())
-        return {};
-    for (const auto &candidate : {path, skin.DefaultImageFor(path)})
-    {
-        if (candidate.empty())
-            continue;
-        const auto registered = visuals.TryRegisterImage(candidate);
-        if (const auto *const image = std::get_if<ImageHandle>(&registered))
-            return *image;
-    }
-    return {};
-}
-
 ImageLease LeaseSkinImage(ScreenVisual2DManager &visuals, const SkinSetSelection &skin, const std::filesystem::path &path)
 {
     if (path.empty())

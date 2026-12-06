@@ -52,7 +52,5 @@ void SetSkinBaseStyle(PhantomCore::Visual2DNode &node, const PhantomCore::Visual
 // A lease of a skin path's image, or of the Default Skin's image of the same name when the file does not decode (a
 // broken file in a user skin). Empty when neither decodes (the game log gets a line) or the path is empty; it never
 // throws for a file, so a screen shows what it can.
-[[nodiscard]] PhantomCore::ImageHandle RegisterSkinImage(PhantomCore::ScreenVisual2DManager &visuals,
-                                                         const SkinSetSelection &skin, const std::filesystem::path &path);
 [[nodiscard]] PhantomCore::ImageLease LeaseSkinImage(PhantomCore::ScreenVisual2DManager &visuals,
                                                      const SkinSetSelection &skin, const std::filesystem::path &path);

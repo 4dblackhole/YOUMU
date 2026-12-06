@@ -3,10 +3,13 @@
 #include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiColors.h"
 
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
+#include <vector>
 
 using namespace PhantomCore;
 
@@ -550,13 +553,27 @@ namespace
         Size size;
     };
 
+    // The skin images one Refresh leases, kept by the theme while screens draw its styles.
+    using HeldImages = std::vector<ImageLease>;
+
+    // The image of a skin key, leased into held; empty when neither it nor the Default Skin's decodes.
+    [[nodiscard]] ImageHandle LeaseInto(HeldImages &held, ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+                                        const std::filesystem::path &path)
+    {
+        ImageLease lease = LeaseSkinImage(visuals, skin, path);
+        const ImageHandle image = lease.Get();
+        if (lease)
+            held.push_back(std::move(lease));
+        return image;
+    }
+
     [[nodiscard]] std::optional<SkinPicture> ReadPicture(const SkinSetSelection &skin, ScreenVisual2DManager &visuals,
-                                                         const std::string_view scene, const std::string &key,
-                                                         StateColors colours)
+                                                         HeldImages &held, const std::string_view scene,
+                                                         const std::string &key, StateColors colours)
     {
         // A picture that does not decode (a broken file in a user skin) falls back to the Default Skin's picture of
         // the same name, like the other skin images; none when that does not decode either.
-        const auto image = [&](const std::string &name) { return RegisterSkinImage(visuals, skin, skin.Image(scene, name)); };
+        const auto image = [&](const std::string &name) { return LeaseInto(held, visuals, skin, skin.Image(scene, name)); };
         const ImageHandle normal = image(key);
         const auto size = normal ? visuals.GetImageSize(normal) : std::nullopt;
         if (!size)
@@ -577,48 +594,45 @@ namespace
 
     // A finished picture (a slider part) as drawn: faded when disabled unless the skin draws its own disabled picture.
     [[nodiscard]] std::optional<SkinPicture> ReadFinished(const SkinSetSelection &skin, ScreenVisual2DManager &visuals,
-                                                          const std::string_view scene, const std::string &key)
+                                                          HeldImages &held, const std::string_view scene,
+                                                          const std::string &key)
     {
-        auto picture = ReadPicture(skin, visuals, scene, key, StateColors::Solid(AsDrawn));
+        auto picture = ReadPicture(skin, visuals, held, scene, key, StateColors::Solid(AsDrawn));
         if (picture.has_value() && !picture->states.disabledImage)
             picture->states.disabled = FadedAsDrawn;
         return picture;
     }
 
-    void ApplyPrimary(ButtonStyle &style, const SkinSetSelection &skin, ScreenVisual2DManager &visuals)
+    void ApplyPrimary(ButtonStyle &style, const SkinSetSelection &skin, ScreenVisual2DManager &visuals, HeldImages &held)
     {
         // The shape is white: the button's colours tint it in each state.
-        if (const auto shape = ReadPicture(skin, visuals, "Common", "Buttons.Slant", style.frame.states))
+        if (const auto shape = ReadPicture(skin, visuals, held, "Common", "Buttons.Slant", style.frame.states))
             style.frame = Sliced(*shape, ButtonEndShare, true, true);
     }
 
     // A shape with one slanted end (Back leans at its right end, Save at its left), tinted by the button's colours.
-    void ApplySlant(ButtonStyle &style, const SkinSetSelection &skin, ScreenVisual2DManager &visuals,
+    void ApplySlant(ButtonStyle &style, const SkinSetSelection &skin, ScreenVisual2DManager &visuals, HeldImages &held,
                     const std::string &key, const bool leftEnd)
     {
-        if (const auto shape = ReadPicture(skin, visuals, "Common", key, style.frame.states))
+        if (const auto shape = ReadPicture(skin, visuals, held, "Common", key, style.frame.states))
             style.frame = Sliced(*shape, ButtonEndShare, leftEnd, !leftEnd);
     }
 
-    [[nodiscard]] ImageHandle ReadIcon(const SkinSetSelection &skin, ScreenVisual2DManager &visuals,
+    // An icon the skin cannot give leaves an empty handle: the button then shows no icon.
+    [[nodiscard]] ImageHandle ReadIcon(const SkinSetSelection &skin, ScreenVisual2DManager &visuals, HeldImages &held,
                                        const std::string &name)
     {
-        const auto path = skin.Image("Common", "Icons." + name);
-        if (path.empty())
-            return {};
-        const auto registered = visuals.TryRegisterImage(path);
-        const auto *handle = std::get_if<ImageHandle>(&registered);
-        return handle != nullptr ? *handle : ImageHandle{};
+        return LeaseInto(held, visuals, skin, skin.Image("Common", "Icons." + name));
     }
 
-    void ApplySlider(SliderStyle &style, const SkinSetSelection &skin, ScreenVisual2DManager &visuals,
+    void ApplySlider(SliderStyle &style, const SkinSetSelection &skin, ScreenVisual2DManager &visuals, HeldImages &held,
                      const std::string_view scene, const std::string &prefix)
     {
-        if (const auto track = ReadFinished(skin, visuals, scene, prefix + ".Track"))
+        if (const auto track = ReadFinished(skin, visuals, held, scene, prefix + ".Track"))
             style.rail = Sliced(*track, BarEndShare, true, true);
-        if (const auto fill = ReadFinished(skin, visuals, scene, prefix + ".Fill"))
+        if (const auto fill = ReadFinished(skin, visuals, held, scene, prefix + ".Fill"))
             style.fill = Sliced(*fill, BarEndShare, true, true);
-        if (const auto thumb = ReadFinished(skin, visuals, scene, prefix + ".Thumb"))
+        if (const auto thumb = ReadFinished(skin, visuals, held, scene, prefix + ".Thumb"))
         {
             style.knob = {thumb->states, {0.0F, 0.0F, thumb->size}, 0.0F};
             style.knobSize = {thumb->size.width * ThumbScale, thumb->size.height * ThumbScale};
@@ -649,19 +663,29 @@ UiTheme::UiTheme(const UiFonts &fonts)
 
 void UiTheme::Refresh(const SkinSetSelection &skin, ScreenVisual2DManager &visuals)
 {
+    // The screens see the new styles from the next frame: until the next Refresh the previous skin's images stay
+    // leased, so a screen that still draws the old styles this frame keeps its pictures.
+    std::vector<ImageLease> held;
     primaryButton_ = MakePrimary(fonts_);
-    ApplyPrimary(primaryButton_, skin, visuals);
+    ApplyPrimary(primaryButton_, skin, visuals, held);
     percentSlider_ = MakePercentSlider(fonts_);
-    ApplySlider(percentSlider_, skin, visuals, "Options", "Slider");
+    ApplySlider(percentSlider_, skin, visuals, held, "Options", "Slider");
     editor_ = MakeEditorLooks(fonts_);
-    ApplySlant(editor_.back, skin, visuals, "Buttons.SlantRight", false);
-    ApplySlant(editor_.save, skin, visuals, "Buttons.SlantLeft", true);
-    editor_.back.icon = ReadIcon(skin, visuals, "arrow-left");
-    editor_.play.icon = ReadIcon(skin, visuals, "play");
-    editor_.pause.icon = ReadIcon(skin, visuals, "pause");
-    ApplySlider(editor_.timeline, skin, visuals, "Editor", "Timeline");
-    ApplySlider(editor_.division, skin, visuals, "Editor", "Division");
+    ApplySlant(editor_.back, skin, visuals, held, "Buttons.SlantRight", false);
+    ApplySlant(editor_.save, skin, visuals, held, "Buttons.SlantLeft", true);
+    editor_.back.icon = ReadIcon(skin, visuals, held, "arrow-left");
+    editor_.play.icon = ReadIcon(skin, visuals, held, "play");
+    editor_.pause.icon = ReadIcon(skin, visuals, held, "pause");
+    ApplySlider(editor_.timeline, skin, visuals, held, "Editor", "Timeline");
+    ApplySlider(editor_.division, skin, visuals, held, "Editor", "Division");
+    previousImages_ = std::exchange(images_, std::move(held));
     ++revision_;
+}
+
+void UiTheme::ReleaseImages() noexcept
+{
+    images_.clear();
+    previousImages_.clear();
 }
 
 const TextFieldStyle &UiTheme::FormField(const bool number) const noexcept

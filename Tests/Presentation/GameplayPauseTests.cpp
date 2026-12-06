@@ -2,6 +2,7 @@
 #include "YOUMUAssets.h"
 #include "TestAssets.h"
 #include "CanvasQueries.h"
+#include "EngineWindow.h"
 #include "DrawPacketQueries.h"
 #include "GameFlow/GameplaySessionController.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayLoadingSettings.h"
@@ -2674,7 +2675,7 @@ namespace
         // What Windows sends when the client area is dragged down to nothing: a size with no height, then no width.
         void Collapse()
         {
-            const HWND native = FindWindowW(L"PhantomCore.D3D12.Window", nullptr);
+            const HWND native = FindOwnEngineWindow();
             Check(native != nullptr, "The engine window exists.");
             if (native == nullptr)
                 return;
