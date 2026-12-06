@@ -31,9 +31,7 @@ void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size vie
 {
     chartBackgroundOffset_ = {static_cast<float>(offsetX), static_cast<float>(offsetY)};
     viewport_ = viewport;
-    // A picture released elsewhere at once (the frozen ReleaseImage) is read again.
-    const bool released = previewHandle_ && !DrawableImageSize(visuals_, previewHandle_);
-    if (read_.Request().path == path && !released)
+    if (read_.Request().path == path)
     {
         LayoutBackground(viewport);
         return;

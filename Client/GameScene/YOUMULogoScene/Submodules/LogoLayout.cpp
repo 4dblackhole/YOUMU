@@ -10,10 +10,9 @@ using namespace logo_ui;
 
 namespace
 {
-    [[nodiscard]] ImageHandle SkinImage(ScreenVisual2DManager &visuals, const SkinSetSelection &skin, const char *key)
+    [[nodiscard]] ImageLease SkinImage(ScreenVisual2DManager &visuals, const SkinSetSelection &skin, const char *key)
     {
-        const auto path = skin.Image("Logo", key);
-        return path.empty() ? ImageHandle{} : visuals.RegisterImage(path);
+        return LeaseSkinImage(visuals, skin, skin.Image("Logo", key));
     }
 } // namespace
 
@@ -84,21 +83,25 @@ void LogoView::RefreshSkinImages()
     const auto revision = skin_.Revision();
     if (revision == skinRevision_ || !nodes_)
         return;
+    // The new images go on the nodes before the previous ones end.
+    SkinImages images{SkinImage(screenVisuals_, skin_, "Background"), SkinImage(screenVisuals_, skin_, "Sky.Feather"),
+                      SkinImage(screenVisuals_, skin_, "SelectionCursor")};
     auto &sky = RequireComponent<SpriteVisualComponent>(nodes_->background);
-    const auto background = SkinImage(screenVisuals_, skin_, "Background");
+    const auto background = images.background.Get();
     sky.SetImage(background);
     // An authored sky keeps its own colours; without one the flat sky colour remains.
     sky.SetTint(background ? ui_colors::White : ui_colors::sky::Background);
-    const auto feather = SkinImage(screenVisuals_, skin_, "Sky.Feather");
+    const auto feather = images.feather.Get();
     for (Visual2DNode &node : nodes_->feathers)
     {
         RequireComponent<SpriteVisualComponent>(node).SetImage(feather);
         node.SetVisible(static_cast<bool>(feather));
     }
     RequireComponent<SpriteVisualComponent>(nodes_->selectionCursor)
-        .SetImage(SkinImage(screenVisuals_, skin_, "SelectionCursor"));
+        .SetImage(images.cursor.Get());
     for (Visual2DNode &button : nodes_->menuButtons)
         button.GetComponent<SkinVisualComponent>()->Update(0);
+    skinImages_ = std::move(images);
     skinRevision_ = revision;
 }
 

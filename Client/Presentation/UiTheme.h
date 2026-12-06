@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdint>
+#include <vector>
 
 class SkinSetSelection;
 
@@ -32,6 +33,8 @@ class UiTheme final
     // the skin lacks leaves its colours. Revision then counts up: a screen that lives through a skin change shows the
     // new styles when it sees it.
     void Refresh(const SkinSetSelection &skin, PhantomCore::ScreenVisual2DManager &visuals);
+    // Ends the leases of the skin images; the game client calls it as it shuts down, before the screen manager does.
+    void ReleaseImages() noexcept;
     [[nodiscard]] std::uint64_t Revision() const noexcept { return revision_; }
 
     // The faces of what has no control style yet (labels and captions).
@@ -163,5 +166,8 @@ class UiTheme final
     const PhantomCore::ButtonStyle dangerButton_;
     // Filled again from the skin by Refresh.
     EditorLooks editor_;
+    // The skin images the styles name: the last Refresh's, and the one before it, which screens may still draw until
+    // they see the new revision (the next frame).
+    std::vector<PhantomCore::ImageLease> images_, previousImages_;
     std::uint64_t revision_{};
 };

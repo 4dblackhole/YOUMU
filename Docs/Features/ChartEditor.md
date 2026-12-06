@@ -418,7 +418,7 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
 - 재생과 분석은 같은 디코더·원본 sample rate·샘플 0을 쓴다([엔진 오디오](../../Dependencies/PhantomCore/Docs/AudioPlayback.md#공통-pcm-시간축)).
 - 분석 대상은 편집 중인 곡 폴더 `Music`의 YMM이 가리키는 음원이다. 음원이 없으면 히트사운드만 분석한다.
 - 열 수 없는 파일(없음·잠김·권한 없음)은 예외가 아니라 `<id>: <이유>; ` 문구로 분석 오류에 모인다. 데이터가 깨진 파일은 예외다.
-- 분석과 타일은 worker 스레드 하나(`AudioAnalysisWorker`, `YOUMUGame` 소유, Scene이 빌림)에서 돈다. worker는 Scene·renderer에
+- 분석과 타일은 worker 스레드 하나(`AudioAnalysisWorker`, `YOUMUGame` 소유, Scene은 비소유 참조)에서 돈다. worker는 Scene·renderer에
   접근하지 않는다. Scene 종료·탭 이동·줌은 필요 없어진 작업을 취소할 뿐 UI 스레드에서 완료를 기다리지 않는다.
 - 노트·BPM 편집은 음원을 다시 읽지 않는다. 파일 경로나 히트사운드 표가 바뀌어 실제 파일 목록이 달라질 때만 다시 분석한다.
 

@@ -16,7 +16,8 @@ Client가 엔진 Visual2D(Canvas·Sprite·위젯·입력)를 쓰는 법이다. �
 - 원점은 화면 정중앙, `+X` 오른쪽, `+Y` 위쪽이다(1280×720이면 X `[-640,640]`, Y `[-360,360]`).
   Win32 마우스와 `SubmitScreen`의 `screenOrigin`만 좌상단 원점 픽셀이며 엔진 경계에서 변환한다.
 
-`SceneGameClient` 기반 화면은 Scene factory에 주입된 공통 관리자(`ScreenVisual2DManager`)에 Canvas와 이미지를 등록한다.
+`SceneGameClient` 기반 화면은 Scene factory에 주입된 공통 관리자(`ScreenVisual2DManager`)에서 Canvas를 만들고 그림의
+`ImageLease`를 받는다.
 
 ```cpp
 canvasHandle_ = screenVisuals_.CreateOwnedCanvas();
@@ -27,12 +28,18 @@ image_ = screenVisuals_.LeaseImage(imagePath); // ImageLease 멤버, canvasHandl
 - Scene은 `BeginScene`/`EndScene`에서 Canvas 표시 상태를 바꾸고, `Shutdown`에서 InputRouter를 Reset한 뒤
   `canvasHandle_.Reset()`을 부른다. 이동 전용 handle이라 초기화 예외나 Scene 소멸 때도 등록이 풀린다.
 - Canvas Update, 창 크기 반영(`SetViewportSize`), `SubmitScreen`은 `SceneGameClient`가 한다. Scene의 `Render`에서 부르지 않는다.
-- 그림은 이동 전용 `ImageLease`로 소유한다. 같은 경로·크기 단계의 임대는 같은 handle이고, 마지막 임대가 끝나면 놓인다
-  ([엔진 이미지 캐시](../../Dependencies/PhantomCore/Docs/Visual2DRendererLifecycle.md#이미지-캐시)). sprite는 `Get()`의 handle을
-  빌리므로, 그 노드의 Canvas나 그림이 임대보다 먼저 사라지거나 바뀐다(임대 멤버를 Canvas handle보다 먼저 선언).
-- 반드시 있는 파일(내장 스킨)은 `LeaseImage`(실패하면 예외), 없거나 깨질 수 있는 파일(곡 배경·아트워크)은
-  `TryLeaseImage`를 쓰고 돌아온 이유(`std::string`)로 대체 화면을 보인다.
-- 옛 `RegisterImage`/`TryRegisterImage`는 그림을 끝날 때까지 고정한다. 남은 화면을 임대로 옮기는 동안만 쓰고, 새 코드는 쓰지 않는다.
+- 그림은 엔진의 이동 전용 `ImageLease`(참조 수를 세는 RAII image handle)로 소유한다. 같은 경로·읽기 크기(2의 거듭제곱
+  단계)는 같은 handle이고 참조 수가 0이 되면 놓인다([엔진 이미지 캐시](../../Dependencies/PhantomCore/Docs/Visual2DRendererLifecycle.md#이미지-캐시)).
+- sprite는 `Get()`의 handle 값만 가지므로, 그림을 그리는 클래스가 `ImageLease`를 값 멤버로 갖고 그 노드보다 오래 둔다.
+  - Canvas handle을 가진 클래스: `ImageLease` 멤버를 Canvas handle보다 먼저 선언하고, `Shutdown`에서 Canvas를 놓은 뒤 끝낸다.
+  - 소유자의 Canvas에 노드를 만드는 부품(곡 선택 `Parts`, `UiModal`, `OptionsPanel`): 자기 멤버로 갖는다. 소유자는 같은
+    `Shutdown` 호출에서 부품을 끝내고 바로 Canvas를 놓는다(그 사이에 그리는 프레임이 없다).
+  - 소유자가 Canvas보다 먼저 `Shutdown`하는 하위 view(플레이 화면의 view들, `TitlePlayerView`, `SongListView`): `Shutdown`에서
+    끝내지 않고 다음 `Initialize`나 자기 소멸 때 끝낸다.
+  - 노드를 지우고 다시 만드는 목록(곡 카드, 즐겨찾기 탭, 기록 줄): 옛 노드를 지운 뒤 다시 받는다. 같은 그림이면 새
+    `ImageLease`를 받은 뒤 옛 것이 끝나므로 다시 읽지 않는다.
+- 스킨 그림은 `LeaseSkinImage`([스킨 대체](Assets.md))로 받는다. 반드시 있는 파일은 `LeaseImage`(실패하면 예외),
+  없거나 깨질 수 있는 파일(곡 배경·아트워크)은 `TryLeaseImage`를 쓰고 돌아온 이유(`std::string`)로 대체 화면을 보인다.
 
 Canvas는 렌더링되지 않는 앵커 노드 아홉 개를 소유한다(`Top|Middle|Bottom` × `Left|Center|Right`, 가운데는 `Center`).
 앵커에 붙인 노드의 위치는 그 기준점에서 노드 pivot까지의 거리다. 창 크기가 바뀌면 앵커가 새 논리 크기를 따라간다.

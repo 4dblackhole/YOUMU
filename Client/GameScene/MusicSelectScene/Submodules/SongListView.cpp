@@ -170,6 +170,7 @@ void SongListView::UpdateVisibleCards()
         static_cast<void>(content_->RemoveChild(id));
     cards_.clear();
     difficultyButtonIds_.clear();
+    plusIcon_ = LeaseSkinImage(visuals_, skin_, Common(skin_, L"Icons.plus"));
     for (auto row = first; row != last; ++row)
         CreateCard(*row, row->visiblePosition == selection_.FocusedPosition());
     if (rows_.empty())
@@ -347,7 +348,7 @@ NodeId SongListView::CreateDifficultyButton(Visual2DNode &card, const std::size_
     else
         ApplySkinPart(button, visuals_, skin_, "AddDifficulty", PureWhite);
     auto &plus = CreateSprite(button, {(size - 16.0F) * 0.5F, (size - 16.0F) * 0.5F, 16.0F, 16.0F},
-                              visuals_.RegisterImage(Common(skin_, L"Icons.plus")), "Icon");
+                              plusIcon_.Get(), "Icon");
     RequireComponent<SpriteVisualComponent>(plus).SetTint(focused ? PureWhite : theme::BrandText);
     button.SetZIndex(3);
     button.SetEnabled(!selection_.CatalogLoading());

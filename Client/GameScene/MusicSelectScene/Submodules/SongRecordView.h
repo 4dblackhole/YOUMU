@@ -7,6 +7,7 @@
 #include "Presentation/UiKit.h"
 #include <filesystem>
 #include <future>
+#include <map>
 #include <optional>
 #include <span>
 #include <utility>
@@ -118,7 +119,12 @@ private:
         std::size_t shown{};
     };
     std::vector<OptionLine> optionLines_;
-    PhantomCore::ImageHandle statusBand_;
+    // The images of this view's nodes, leased again by InitializeContent (the previous Canvas is gone by then).
+    // MusicSelectView declares this view before its Canvas handle, so Shutdown keeps them. Mode option icons stay
+    // leased by path until then: rows of the previous mode still show theirs until the new records arrive.
+    PhantomCore::ImageLease statusBand_;
+    std::vector<PhantomCore::ImageLease> buttonIcons_;
+    std::map<std::filesystem::path, PhantomCore::ImageLease> modeOptionLeases_;
     PhantomCore::Visual2DNode *panel_{}, *selector_{}, *messagePlate_{}, *emptyMessage_{};
     PhantomCore::Visual2DNode *queryButton_{}, *queryIcon_{}, *pagerPlate_{}, *previousButton_{}, *nextButton_{}, *rows_{}, *pageLabel_{};
 };

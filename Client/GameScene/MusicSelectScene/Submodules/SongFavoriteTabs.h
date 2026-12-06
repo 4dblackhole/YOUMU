@@ -40,6 +40,9 @@ class SongFavoriteTabs final
     // viewport_ is the tabs' horizontal scroll view (the one owner of their position); scrollbar_ is its bar.
     PhantomCore::Visual2DNode *root_{}, *viewport_{}, *content_{}, *scrollbar_{}, *manage_{};
     std::vector<Tab> tabs_;
+    // The star's image (from Initialize) and the tabs' underlines (leased again by Refresh after the old tabs are
+    // removed). MusicSelectView declares the tabs before its Canvas handle, so Shutdown keeps them.
+    PhantomCore::ImageLease star_, chosenUnderline_, hoveredUnderline_;
     float extent_{};
     std::optional<std::uint64_t> revision_; // The collections' revision the tabs show; none before the first Refresh.
     std::uint64_t textRevision_{}, selected_{};

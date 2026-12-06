@@ -77,17 +77,22 @@ class TaikoResultView final : public IResultView
     const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
     const UiTheme &theme_;         // The same; its fonts are the view's faces.
     ResultViewContext context_;
-    PhantomCore::ImageHandle sky_, leftScrim_, rightScrim_, banner_, bottomBar_, modeBadge_, modeIcon_;
-    PhantomCore::ImageHandle rankRing_, rankImage_;
-    // Mode and option tiles under the ring (Result/Options): a white tile the game tints and white line icons.
+    // The view's images, leased in LoadAssets and ended in Shutdown after the Canvas whose sprites draw them; declared
+    // before the Canvas handle. Option tiles (Result/Options): a white tile the game tints and white line icons.
     struct OptionImages
     {
-        PhantomCore::ImageHandle tile, accelerate, mirror, random, judgeLevel, scrollSpeed, ignoreScrollEffects,
+        PhantomCore::ImageLease tile, accelerate, mirror, random, judgeLevel, scrollSpeed, ignoreScrollEffects,
             maxStrokes;
     };
-    OptionImages optionImages_;
-    PhantomCore::ImageHandle backIcon_, replayIcon_, retryIcon_, creatorIcon_;
-    PhantomCore::ImageHandle chartBackground_;
+    struct Images
+    {
+        PhantomCore::ImageLease sky, leftScrim, rightScrim, banner, bottomBar, modeBadge, modeIcon;
+        PhantomCore::ImageLease rankRing, rankImage;
+        OptionImages options;
+        PhantomCore::ImageLease backIcon, replayIcon, retryIcon, creatorIcon;
+        PhantomCore::ImageLease chartBackground; // The chart's own background; empty when it does not load.
+    };
+    Images images_;
     PhantomCore::Size chartBackgroundSize_{};
     PhantomCore::ScreenCanvasHandle canvasHandle_;
     PhantomCore::Visual2DCanvas *canvas_{}; // canvasHandle_'s; Shutdown forgets it before releasing it.

@@ -112,6 +112,12 @@ class GameplayPresenter final
     // goes first; Shutdown also ends them after it.
     PhantomCore::ImageLease placeholder_;
     std::vector<PhantomCore::ImageAliasLease> aliases_;
+    // The gear's skin images, leased when the presentation is made; ended in Shutdown after the Canvas.
+    struct Images
+    {
+        PhantomCore::ImageLease gearBand, inputPanel, laneLight, judgementCircle, lane;
+    };
+    Images images_;
     PhantomCore::ScreenCanvasHandle canvasHandle_;
     // The Canvas of canvasHandle_ and this presenter's nodes, which it owns (its views' too): from Initialize until
     // Shutdown.
@@ -135,6 +141,8 @@ class GameplayPresenter final
     // The session controller's, which outlives this view: RhythmTestScene declares controller_ before view_
     // and shuts view_ down first.
     const PlaySession *session_{};
+    // The views lease the images their nodes draw and keep the leases past their Shutdown, because Shutdown removes
+    // the Canvas after theirs; the leases end with the view or are replaced by its next Initialize.
     LaneKeyBeam keyBeam_;
     GameplayJudgementView judgementView_;
     GameplayProgressView progressView_;
@@ -155,7 +163,6 @@ class GameplayPresenter final
     std::size_t preparedImages_{};
     std::optional<std::string> skinWarning_;
     GameplayInputView inputView_;
-    PhantomCore::ImageHandle laneImage_{};
     // The accuracy the accuracy label shows; empty while it shows EmptyAccuracyText, as it does when created.
     std::optional<AccuracyScore> shownAccuracy_;
     float laneWidth_{152.0F};

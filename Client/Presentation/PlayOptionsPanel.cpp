@@ -1,4 +1,5 @@
 #include "PlayOptionsPanel.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiKit.h"
 #include <algorithm>
 #include <charconv>
@@ -69,7 +70,8 @@ PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &te
     rateMore_ = &CreateButton(body, {}, L"", "PlayOptions.accelerate.More");
     rateMore_->GetComponent<SpriteVisualComponent>()->SetStyle(
         {{1, 1, 1, 0}, ui_colors::Rgb(0xFFFFFF, .8F), ui_colors::Rgb(0xE6EEFC), {1, 1, 1, 0}});
-    rateMoreIcon_ = &CreateIcon(*rateMore_, "Icon", visuals, skin, L"Icons.plus", BrandText);
+    rateMoreImage_ = LeaseIcon(visuals, skin, L"Icons.plus");
+    rateMoreIcon_ = &CreateIcon(*rateMore_, "Icon", rateMoreImage_.Get(), BrandText);
     judgeUnit_ = &CreateText(theme_.Fonts(), body, "PlayOptions.judgeLevel.Unit", 13, 400, Caption);
     probabilityUnit_ = &CreateText(theme_.Fonts(), body, "PlayOptions.probability.Unit", 13, 400, Caption);
     SetText(theme_.Fonts(), *probabilityUnit_, L"%");

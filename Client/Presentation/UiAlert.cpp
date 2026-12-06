@@ -1,4 +1,5 @@
 #include "UiAlert.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "App/SkinSetSelection.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiKit.h"
@@ -179,12 +180,14 @@ void UiAlert::Show(AlertContent content)
     Paint(*band_, colour);
     Paint(*detailLine_, colour);
     // The skin's white line icon, tinted; without the skin it stays out rather than drawing a square.
-    const auto path = visuals_ != nullptr
-                          ? skin_.Image("Common", content_.kind == AlertKind::Info ? "Icons.info" : "Icons.alert")
-                          : std::filesystem::path{};
-    Paint(*icon_, path.empty() ? Transparent : IconColour(content_.kind));
-    if (!path.empty())
-        Require<SpriteVisualComponent>(*icon_).SetImage(visuals_->RegisterImage(path));
+    const auto *const key = content_.kind == AlertKind::Info ? "Icons.info" : "Icons.alert";
+    auto image = visuals_ != nullptr ? LeaseSkinImage(*visuals_, skin_, skin_.Image("Common", key)) : ImageLease{};
+    Paint(*icon_, image ? IconColour(content_.kind) : Transparent);
+    if (image)
+    {
+        Require<SpriteVisualComponent>(*icon_).SetImage(image.Get());
+        iconImage_ = std::move(image);
+    }
 
     StyleText(*title_, content_.title, fonts_.Text(content_.title), TitleSize, 900, ui_colors::theme::Ink,
               TextAlignment::Leading);

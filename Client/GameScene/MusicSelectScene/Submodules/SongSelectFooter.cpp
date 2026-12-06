@@ -1,4 +1,5 @@
 #include "SongSelectFooter.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "Presentation/UiKit.h"
 #include "Texts/GameScene/MusicSelectScene/MusicSelectTexts.h"
@@ -42,13 +43,13 @@ namespace
     }
 
     // The gear opens the global options; Ctrl+O opens the same panel.
-    Visual2DNode &CreateOptionButton(Visual2DNode &board, const SongSelectUi &ui)
+    Visual2DNode &CreateOptionButton(Visual2DNode &board, const SongSelectUi &ui, const ImageHandle gearImage)
     {
         auto &button = CreateCell(board, ui, "OptionSelect");
         auto &gear = CreateSprite(button,
                                   {(layout::Gear.width - GearIconSize) * 0.5F,
                                    (layout::Gear.height - GearIconSize) * 0.5F, GearIconSize, GearIconSize},
-                                  ui.visuals.RegisterImage(Common(ui.skin, L"Icons.settings")), "OptionIcon");
+                                  gearImage, "OptionIcon");
         RequireComponent<SpriteVisualComponent>(gear).SetTint(theme::InkSoft);
         return button;
     }
@@ -105,13 +106,14 @@ std::optional<SongSelectFooter::PlayControls> SongSelectFooter::CreatePlayContro
 }
 
 SongSelectFooter::SongSelectFooter(Visual2DNode &board, const SongSelectUi &ui, const bool playControls)
-    : ui_(ui), bar_(CreateBar(board, ui)), playControls_(CreatePlayControls(board, ui, playControls)),
-      optionButton_(CreateOptionButton(board, ui)), backButton_(CreateBackButton(board, ui)),
+    : ui_(ui), gear_(LeaseSkinImage(ui.visuals, ui.skin, Common(ui.skin, L"Icons.settings"))),
+      bar_(CreateBar(board, ui)), playControls_(CreatePlayControls(board, ui, playControls)),
+      optionButton_(CreateOptionButton(board, ui, gear_.Get())), backButton_(CreateBackButton(board, ui)),
       backLabel_(CreateCaption(ui.theme.Fonts(), backButton_, {}, std::wstring(MusicSelect(ui.texts).back), 17.0F, 800,
                                PureWhite, "Back.Label", TextAlignment::Center)),
       goButton_(CreateGoButton(board, ui)),
-      goLabel_(CreateCaption(ui.theme.Fonts(), goButton_, {}, std::wstring(MusicSelect(ui.texts).go), 30.0F, 900, PureWhite,
-                             "Go.Label", TextAlignment::Center)),
+      goLabel_(CreateCaption(ui.theme.Fonts(), goButton_, {}, std::wstring(MusicSelect(ui.texts).go), 30.0F, 900,
+                             PureWhite, "Go.Label", TextAlignment::Center)),
       error_(CreateErrorBubble(board, ui)),
       errorLabel_(CreateCaption(ui.theme.Fonts(), error_, {}, L"", 12.0F, 700, theme::Danger, "GoError.Text"))
 {

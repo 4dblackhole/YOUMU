@@ -14,6 +14,7 @@
 #include "Texts/EditorScene/EditorTexts.h"
 #include <array>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -96,8 +97,8 @@ class EditorView final : public IEditorModeCanvas
     [[nodiscard]] const UiFonts &Fonts() const noexcept { return theme_.Fonts(); }
     // The theme this view was lent; a tab makes its engine controls with it.
     [[nodiscard]] const UiTheme &Theme() const noexcept { return theme_; }
-    // The skin's common icon name (Icons.<name>) as an image a control draws (registered once per path); empty when the
-    // skin has no such image.
+    // The skin's common icon name (Icons.<name>) as an image a control draws (leased once per path, see iconImages_);
+    // empty when the skin has no such image.
     [[nodiscard]] PhantomCore::ImageHandle IconImage(std::wstring_view name);
     // The Canvas's overlay layer (a tab's popup menu).
     [[nodiscard]] PhantomCore::Visual2DOverlayLayer &Overlays();
@@ -123,6 +124,9 @@ class EditorView final : public IEditorModeCanvas
     void DrawContained(PhantomCore::Rect r, PhantomCore::ImageHandle image, PhantomCore::Color tint);
     // The image of path read for fit, leased for the build being drawn (see buildImages_).
     [[nodiscard]] PhantomCore::ImageHandle LeaseForBuild(const std::filesystem::path &path, PhantomCore::ImageFit fit);
+    // A skin image (LeaseSkinImage) leased for the build being drawn; empty when neither it nor the Default Skin's
+    // decodes, and then not tried again while the shown build lacks it.
+    [[nodiscard]] PhantomCore::ImageHandle LeaseSkinForBuild(const std::filesystem::path &path);
     [[nodiscard]] std::optional<PhantomCore::Point> DesignPoint(const PhantomCore::InputState &) const;
     void DrawLetterbox();
 
@@ -225,10 +229,11 @@ class EditorView final : public IEditorModeCanvas
     // One page per EditorTab, in tab bar order.
     std::array<std::unique_ptr<IEditorTab>, EditorTabCount> tabs_;
     std::uint64_t textRevision_{};
-    // A file image a build drew (the chart BG of Preview and of the Metadata thumbnail) and its lease. The packets of
-    // the shown build keep drawing it until the next build ends, so the images of a build are leased until then:
-    // drawnImages_ for the shown build, buildImages_ for the one being drawn. Declared before `canvas`, so the
-    // Canvas goes first; Shutdown ends them after resetting it.
+    // A file image a build drew (the chart BG of Preview and of the Metadata thumbnail, the skin images of the score
+    // and tools; an empty lease for a skin image that did not load) and its lease. The packets of the shown build keep
+    // drawing it until the next build ends, so the images of a build are leased until then: drawnImages_ for the shown
+    // build, buildImages_ for the one being drawn. Declared before `canvas`, so the Canvas goes first; Shutdown ends
+    // them after resetting it.
     struct BuildImage
     {
         std::filesystem::path path;
@@ -237,6 +242,12 @@ class EditorView final : public IEditorModeCanvas
     };
     std::vector<BuildImage> drawnImages_;
     std::vector<BuildImage> buildImages_;
+    // The icons controls keep in their styles (IconImage), by path; they last as long as the view's Canvas. Declared
+    // before `canvas` like the build images; Shutdown ends them after resetting it.
+    std::map<std::filesystem::path, PhantomCore::ImageLease> iconImages_;
+    // The image a build leased for path at a fit step; none when that build did not ask for it.
+    [[nodiscard]] static const BuildImage *FindBuilt(const std::vector<BuildImage> &images,
+                                                     const std::filesystem::path &path, std::uint32_t step);
     // Declared after tabs_: the canvas, whose nodes call back into the tabs, is destroyed first.
     PhantomCore::ScreenCanvasHandle canvas;
     // The nodes and the visual below are owned by `canvas`; Shutdown clears them together with resetting it.

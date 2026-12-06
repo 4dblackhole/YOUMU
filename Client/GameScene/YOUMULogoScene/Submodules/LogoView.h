@@ -82,6 +82,12 @@ class LogoView final
     // Holds the album art's lease, which the art sprite on canvasHandle_'s Canvas draws: declared before the Canvas
     // handle, so the Canvas goes first (Shutdown also resets the player, which takes the art off the sprite, first).
     TitlePlayerView player_;
+    // The sky, feather and selection cursor images (RefreshSkinImages); Shutdown ends them after the Canvas.
+    struct SkinImages
+    {
+        PhantomCore::ImageLease background, feather, cursor;
+    };
+    SkinImages skinImages_;
     PhantomCore::ScreenCanvasHandle canvasHandle_;
     PhantomCore::Visual2DInputRouter inputRouter_;
     // The keyboard focus: an open drop-down list of the options drawer takes it.

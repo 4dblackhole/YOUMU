@@ -1,4 +1,5 @@
 #include "GameplayHpView.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "App/AssetPaths.h"
 #include <algorithm>
 
@@ -17,16 +18,17 @@ namespace
 
 void GameplayHpView::Initialize(ScreenVisual2DManager &visuals, const SkinSetSelection &skin, Visual2DNode &parent)
 {
-    const auto image = [&visuals, &skin](const wchar_t *key) { return visuals.RegisterImage(InGame(skin, key)); };
-    lowImage_ = image(L"Hud.HpGauge.FillLow");
-    clearImage_ = image(L"Hud.HpGauge.FillClear");
-    frame_ = &CreateSprite(parent, {0, 0, FrameWidth, FrameHeight}, image(L"Hud.HpGauge.Frame"), "Hud.HP.Frame");
+    const auto image = [&visuals, &skin](const wchar_t *key)
+    { return LeaseSkinImage(visuals, skin, InGame(skin, key)); };
+    images_ = {image(L"Hud.HpGauge.FillLow"), image(L"Hud.HpGauge.FillClear"), image(L"Hud.HpGauge.Frame"),
+               image(L"Hud.HpGauge.ClearMarker"), image(L"Hud.HpGauge.Lock")};
+    frame_ = &CreateSprite(parent, {0, 0, FrameWidth, FrameHeight}, images_.frame.Get(), "Hud.HP.Frame");
     frame_->SetZIndex(5);
-    fill_ = &CreateSprite(*frame_, {}, lowImage_, "Hud.HP.Fill");
-    clearMarker_ = &CreateSprite(*frame_, {}, image(L"Hud.HpGauge.ClearMarker"), "Hud.HP.ClearMarker");
+    fill_ = &CreateSprite(*frame_, {}, images_.low.Get(), "Hud.HP.Fill");
+    clearMarker_ = &CreateSprite(*frame_, {}, images_.clearMarker.Get(), "Hud.HP.ClearMarker");
     clearMarker_->SetZIndex(1);
     lock_ = &CreateSprite(*frame_, {1, (FrameHeight - LockSize.height) * 0.5F, LockSize.width, LockSize.height},
-                          image(L"Hud.HpGauge.Lock"), "Hud.HP.Lock");
+                          images_.lock.Get(), "Hud.HP.Lock");
     lock_->SetZIndex(2);
     Apply();
 }
@@ -53,7 +55,7 @@ void GameplayHpView::Apply()
     fill_->SetVisible(fraction > 0);
     fill_->SetBounds({Cell.x, Cell.y, Cell.width * fraction, Cell.height});
     auto &sprite = *fill_->GetComponent<SpriteVisualComponent>();
-    sprite.SetImage(state_.percent >= state_.clearPercent ? clearImage_ : lowImage_);
+    sprite.SetImage(state_.percent >= state_.clearPercent ? images_.clear.Get() : images_.low.Get());
     sprite.SetUvTransform({fraction, 1.0F}, {});
     clearMarker_->SetBounds({Cell.x + Cell.width * clear - ClearMarkerSize.width * 0.5F,
                              FrameHeight + ClearMarkerRise - ClearMarkerSize.height, ClearMarkerSize.width,

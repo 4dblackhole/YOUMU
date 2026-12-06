@@ -36,11 +36,10 @@ namespace
     constexpr Color SeekTrackFallback{.247F, .435F, .659F, 1.0F};
     constexpr float DisabledIconAlpha = 0.4F;
 
-    [[nodiscard]] ImageHandle IconImage(ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
-                                        const wchar_t *name)
+    [[nodiscard]] ImageLease IconImage(ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+                                       const wchar_t *name)
     {
-        const auto path = Common(skin, name);
-        return path.empty() ? ImageHandle{} : visuals.RegisterImage(path);
+        return LeaseSkinImage(visuals, skin, Common(skin, name));
     }
 
     // A skinned part keeps its fallback colour only while the skin has no image for it.
@@ -98,6 +97,8 @@ namespace
 
 void TitlePlayerView::Create(Visual2DNode &board)
 {
+    icons_ = {IconImage(visuals_, skin_, L"Icons.music"), IconImage(visuals_, skin_, L"Icons.play"),
+              IconImage(visuals_, skin_, L"Icons.pause"), IconImage(visuals_, skin_, L"Icons.next")};
     Nodes nodes;
     CreateArtwork(board, nodes);
     CreateInformation(board, nodes);
@@ -123,7 +124,7 @@ void TitlePlayerView::CreateArtwork(Visual2DNode &board, Nodes &nodes)
 
 void TitlePlayerView::CreateInformation(Visual2DNode &board, Nodes &nodes)
 {
-    nodes.musicIcon = &CreateSprite(board, {}, IconImage(visuals_, skin_, L"Icons.music"), "YOUMU.PlayerMusicIcon");
+    nodes.musicIcon = &CreateSprite(board, {}, icons_.music.Get(), "YOUMU.PlayerMusicIcon");
     nodes.artistLabel = &CreateLabel(board, {}, L"", "YOUMU.PlayerArtist");
     StyleLabel(*nodes.artistLabel, fonts_.Text(), 15.0F, 700, ui_colors::theme::Caption);
     nodes.titleLabel = &CreateLabel(board, {}, L"", "YOUMU.PlayerTitle");
@@ -152,8 +153,8 @@ void TitlePlayerView::CreateInformation(Visual2DNode &board, Nodes &nodes)
 
 void TitlePlayerView::CreateControls(Visual2DNode &board, Nodes &nodes)
 {
-    nodes.playImage = IconImage(visuals_, skin_, L"Icons.play");
-    nodes.pauseImage = IconImage(visuals_, skin_, L"Icons.pause");
+    nodes.playImage = icons_.play.Get();
+    nodes.pauseImage = icons_.pause.Get();
 
     nodes.playButton = &CreateButton(board, {}, L"", "YOUMU.PlayerPlay");
     BindPart(*nodes.playButton, visuals_, skin_, "Player.PlayButton", ui_colors::theme::Brand);
@@ -181,7 +182,7 @@ void TitlePlayerView::CreateControls(Visual2DNode &board, Nodes &nodes)
     nodes.nextButton = &iconButton("YOUMU.PlayerNext");
     nodes.nextIcon = &CreateSprite(*nodes.nextButton, {(NextBounds.width - ButtonIconSize) * 0.5F, (NextBounds.height - ButtonIconSize) * 0.5F,
                                              ButtonIconSize, ButtonIconSize},
-                              IconImage(visuals_, skin_, L"Icons.next"), "Icon");
+                              icons_.next.Get(), "Icon");
     for (auto *node : {nodes.playButton, nodes.stopButton, nodes.nextButton})
         node->SetZIndex(10);
 }

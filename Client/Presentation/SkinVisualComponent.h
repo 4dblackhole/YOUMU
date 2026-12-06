@@ -49,10 +49,8 @@ void BindSkinPart(PhantomCore::Visual2DNode &node, PhantomCore::ScreenVisual2DMa
                   const SkinSetSelection &skin, std::string scene, std::string key);
 // Dynamic selection styles update the saved procedural default as well.
 void SetSkinBaseStyle(PhantomCore::Visual2DNode &node, const PhantomCore::VisualStyle &style);
-// The image of a skin path, or the Default Skin's image of the same name when the file does not decode (a broken file
-// in a user skin); empty when neither decodes. RegisterSkinImage uses the frozen registration (the image stays until
-// the end of the run); LeaseSkinImage returns a lease.
-[[nodiscard]] PhantomCore::ImageHandle RegisterSkinImage(PhantomCore::ScreenVisual2DManager &visuals,
-                                                         const SkinSetSelection &skin, const std::filesystem::path &path);
+// A lease of a skin path's image, or of the Default Skin's image of the same name when the file does not decode (a
+// broken file in a user skin). Empty when neither decodes (the game log gets a line) or the path is empty; it never
+// throws for a file, so a screen shows what it can.
 [[nodiscard]] PhantomCore::ImageLease LeaseSkinImage(PhantomCore::ScreenVisual2DManager &visuals,
                                                      const SkinSetSelection &skin, const std::filesystem::path &path);

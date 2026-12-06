@@ -1,5 +1,6 @@
 #include <Windows.h>
 #include "YOUMUAssets.h"
+#include "CanvasQueries.h"
 #include "DrawPacketQueries.h"
 #include "App/GameDataPaths.h"
 #include "TestAssets.h"
@@ -398,8 +399,9 @@ namespace
             Check(visuals.CanvasCount() == 0, "Result BG releases its Canvas without retaining gameplay objects.");
         }
     }
-    // A result view made for the window it is in: with the registry and the window both at a size, the Canvas and
-    // the judgement ring (one row per screen pixel) are laid out for it from Initialize, before any OnResize.
+    // A result view made after a resolution change: the registry and the window start at 1280x720 (the engine's start
+    // size) and both follow the change before the view is made. The Canvas and the judgement ring (one row per screen
+    // pixel) are laid out for the new size from Initialize, before any OnResize; a copy of the start size would not.
     struct InitialLayout
     {
         Size viewport;
@@ -407,14 +409,18 @@ namespace
     };
     InitialLayout LayoutAtInitialize(const WindowResolution window)
     {
+        constexpr WindowResolution Start{1280, 720};
         const BuiltInAssets assets = InstallTestAssets();
         NullRenderer renderer;
         ScreenVisual2DManager visuals;
-        visuals.Initialize(renderer, {static_cast<float>(window.width), static_cast<float>(window.height)});
+        visuals.Initialize(renderer, {static_cast<float>(Start.width), static_cast<float>(Start.height)});
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
-        FixedWindowSize windowSize{window};
+        FixedWindowSize windowSize{Start};
+        // The change reaches the registry and the window before the result Scene makes its view.
+        visuals.OnResize(window.width, window.height);
+        Check(windowSize.SetClientSize(window), "The window changes size.");
         TextCatalog texts("Client/Texts/Languages");
         TaikoPlayResult result;
         result.summary.totalNotes = 21;
@@ -447,8 +453,11 @@ namespace
         const InitialLayout atLarge = LayoutAtInitialize({2048, 1152});
         Check(atLarge.viewport.width == 2048 && atLarge.viewport.height == 1152,
               "The result Canvas is laid out for the window's size at Initialize.");
-        // Twice the screen pixels give the ring band about twice the rows (each row is one pixel high).
-        const bool doubled = atLarge.ringRows * 10 > atSmall.ringRows * 19 && atLarge.ringRows * 10 < atSmall.ringRows * 21;
+        // Twice the screen pixels give the ring band about twice the rows (each row is one pixel high): between 1.9
+        // and 2.1 times, in tenths.
+        constexpr std::size_t Tenths = 10, FewestTenths = 19, MostTenths = 21;
+        const bool doubled = atLarge.ringRows * Tenths > atSmall.ringRows * FewestTenths &&
+                             atLarge.ringRows * Tenths < atSmall.ringRows * MostTenths;
         Check(atSmall.ringRows > 0 && doubled, "The judgement ring is drawn at the window's pixel size from Initialize.");
     }
     void TestAccuracyText()
@@ -1221,8 +1230,9 @@ namespace
                       "The Result Scene made after a resolution change is laid out for the new size.");
                 const auto *background = FindNode(canvas->Root(), "Result.Sky");
                 if (!background) throw std::runtime_error("The played result BG must survive gameplay destruction.");
+                // A lease at the file's size finds the result's own lease of the chart BG.
                 Check(background->GetComponent<SpriteVisualComponent>()->Style().normalImage.value ==
-                          ScreenVisuals().RegisterImage(assets_.ResolveDefaultSkin(L"InGame/InputPanel.png")).value,
+                          ScreenVisuals().LeaseImage(assets_.ResolveDefaultSkin(L"InGame/InputPanel.png")).Get().value,
                       "Actual Result rendering retains the played chart BG after gameplay Canvas destruction.");
                 const auto *retry = FindNode(canvas->Root(), "Result.Retry");
                 if (!retry)
@@ -1278,7 +1288,7 @@ namespace
         void ShareSongSelectBackground()
         {
             const bool firstPlay = Scenes().CurrentSceneId() == RhythmTestSceneId && !retryRequested_;
-            const auto *loading = firstPlay ? ScreenVisuals().FindCanvas(1) : nullptr;
+            const auto *loading = firstPlay ? FindCanvasWith(ScreenVisuals(), "Loading.Background") : nullptr;
             if (loading == nullptr)
                 return;
             if (!songSelect_)

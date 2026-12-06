@@ -256,13 +256,14 @@ namespace
         Check(std::abs(art.UvScale().x - 0.5625F) < 0.002F && art.UvScale().y == 1.0F,
               "A wide background is cropped to its centre square.");
         {
-            // Song select releases backgrounds it no longer keeps: the same song's art registers again.
+            // The player holds its own lease of the art: nothing else can release it, and the same song reads nothing.
             const auto before = title.Loaded();
-            title.Visuals().ReleaseImage(art.Style().normalImage);
+            const ImageHandle shownArt = art.Style().normalImage;
+            Check(title.Visuals().LeaseCount(shownArt) == 1, "The player leases the album art it shows.");
             static_cast<void>(title.Frame(song, [](InputState &, TestPointer &) {}));
-            Check(title.Loaded() == before + 1 && art.Style().normalImage.value == before + 1 &&
+            Check(title.Loaded() == before && art.Style().normalImage.value == shownArt.value &&
                       Find(root, "YOUMU.PlayerArtwork").IsVisible(),
-                  "Released album art is registered again for the same song.");
+                  "The same song keeps its album art without a read.");
             // Another song: the player keeps one album art, so the previous one is released.
             const auto previous = art.Style().normalImage.value;
             auto next = song;

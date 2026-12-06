@@ -70,6 +70,7 @@ class UiErrorLine final
     PhantomCore::ScreenVisual2DManager &visuals_;
     const SkinSetSelection &skin_; // The game client's; it outlives the line (see the constructor).
     const UiFonts &fonts_;         // The same.
+    PhantomCore::ImageLease iconImage_; // The icon's image; Shutdown ends it after the Canvas.
     PhantomCore::ScreenCanvasHandle handle_;
     // Nodes of handle_'s Canvas, which owns them; Shutdown forgets them as it releases the Canvas.
     PhantomCore::Visual2DNode *plate_{}, *mark_{}, *icon_{}, *kind_{}, *chip_{}, *location_{}, *cause_{};

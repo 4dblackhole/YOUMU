@@ -114,10 +114,8 @@ void GameplayPresenter::ReplaceSkinImage(SkinImage &image, const std::string &er
             placeholder_ = std::move(*pixel);
     }
     // The placeholder lease stays the presenter's; the alias holds a lease of its own. Without a placeholder the path
-    // registers as no image, as before: views get none.
-    if (!placeholder_)
-        static_cast<void>(screenVisuals_.AliasImage(image.skin, {}));
-    else if (auto alias = screenVisuals_.LeaseAlias(image.skin, placeholder_))
+    // keeps failing: the views lease skin images through LeaseSkinImage, which then gives them none (and logs it).
+    if (auto alias = screenVisuals_.LeaseAlias(image.skin, placeholder_))
         aliases_.push_back(std::move(alias));
     ++preparedImages_;
 }
@@ -167,12 +165,12 @@ void GameplayPresenter::Shutdown() noexcept
     preparingImages_.clear();
     preparedImages_ = 0;
     inputView_.Shutdown();
-    laneImage_ = {};
     shownAccuracy_.reset();
     nodes_.reset();
     canvasHandle_.Reset();
     // With the Canvas gone, ending the aliases forgets the skin paths they answered, so the next play tries them
     // again, and releases the fallbacks and the placeholder.
+    images_ = {};
     aliases_.clear();
     placeholder_.Reset();
     session_ = nullptr;

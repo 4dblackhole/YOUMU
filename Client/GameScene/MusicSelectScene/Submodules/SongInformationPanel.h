@@ -44,6 +44,8 @@ class SongInformationPanel final
 
     const SongSelectUi ui_;
     SongBackgroundPreview &artwork_; // MusicSelectView's, which outlives its parts.
+    // The artist's and the creator's icon images (see MusicSelectView::Parts).
+    PhantomCore::ImageLease artistImage_, creatorImage_;
     PhantomCore::Visual2DNode &panel_;
     // A music note before the artist and a quill before the creator, in the light cobalt of the mock-up.
     PhantomCore::Visual2DNode &artistLabel_;

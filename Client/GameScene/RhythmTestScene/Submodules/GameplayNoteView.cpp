@@ -1,4 +1,5 @@
 #include "GameplayNoteView.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "GameplaySupport.h"
 #include "NoteLooks/NoteLooks.h"
 #include "Presentation/UiFonts.h"
@@ -70,6 +71,7 @@ void GameplayNoteView::Initialize(ScreenVisual2DManager &visuals, const PlaySess
         throw std::logic_error("Note visuals require a Lane root.");
     visuals_ = &visuals;
     session_ = &session;
+    noteImages_.clear();
     for (const auto file : NoteImageKeys)
         static_cast<void>(NoteImage(file));
     const auto normalSize = ScaledImageSize(visuals, NoteImage(L"note"));
@@ -124,7 +126,6 @@ void GameplayNoteView::Shutdown() noexcept
 {
     noteVisuals_.clear();
     visibility_.Reset();
-    noteImages_.clear();
     art_ = {};
     presentationGeneration_ = 0;
     presentedNoteIds_.clear();
@@ -294,9 +295,10 @@ ImageHandle GameplayNoteView::NoteImage(std::wstring_view file)
 {
     const auto found = noteImages_.find(file);
     if (found != noteImages_.end())
-        return found->second;
-    const auto image = visuals_->RegisterImage(InGameSkinAssetPath(skin_, file));
-    noteImages_.emplace(file, image);
+        return found->second.Get();
+    auto lease = LeaseSkinImage(*visuals_, skin_, InGameSkinAssetPath(skin_, file));
+    const auto image = lease.Get();
+    noteImages_.emplace(file, std::move(lease));
     return image;
 }
 

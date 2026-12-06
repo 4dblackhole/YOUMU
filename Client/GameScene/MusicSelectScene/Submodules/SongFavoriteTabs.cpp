@@ -1,4 +1,5 @@
 #include "SongFavoriteTabs.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "SongSelectLayout.h"
 #include "Presentation/UiKit.h"
 #include <algorithm>
@@ -33,8 +34,9 @@ void SongFavoriteTabs::Initialize(Visual2DNode &parent, ScreenVisual2DManager &v
     // (outside the clipped content), so the wheel over it scrolls the tabs too.
     manage_ = &CreateButton(*viewport_, {}, L"", "Favorites.Manage");
     ApplySpriteStyle(*manage_, {1.0F, 1.0F, 1.0F, 0.0F}, {1.0F, 1.0F, 1.0F, 0.72F});
+    star_ = LeaseSkinImage(visuals, skin_, Common(skin_, L"Icons.star"));
     auto &star = CreateSprite(*manage_, {(ManageWidth - 18.0F) * 0.5F, (TabHeight - 18.0F) * 0.5F, 18.0F, 18.0F},
-                              visuals.RegisterImage(Common(skin_, L"Icons.star")), "Icon");
+                              star_.Get(), "Icon");
     RequireComponent<SpriteVisualComponent>(star).SetTint(theme::BrandText);
 }
 void SongFavoriteTabs::Shutdown() noexcept
@@ -70,12 +72,7 @@ void SongFavoriteTabs::AddTab(std::uint64_t id, std::wstring name, bool selected
     // Underline tabs: no tab surface, only the underline image on the chosen or hovered tab.
     VisualStyle style{};
     style.normal = style.hovered = style.pressed = style.disabled = {1.0F, 1.0F, 1.0F, 0.0F};
-    const auto underline = [this](const char *key)
-    {
-        const auto path = skin_.Image("MusicSelect", key);
-        return path.empty() ? ImageHandle{} : visuals_->RegisterImage(path);
-    };
-    const auto chosen = underline("Category.Selected"), hovered = underline("Category.Hovered");
+    const auto chosen = chosenUnderline_.Get(), hovered = hoveredUnderline_.Get();
     if (selected && chosen)
     {
         style.normalImage = style.hoveredImage = style.pressedImage = style.disabledImage = chosen;
@@ -100,6 +97,8 @@ void SongFavoriteTabs::Refresh(const SongFavorites &favorites, std::uint64_t sel
     if (revision_ == favorites.Revision() && selected_ == selected && textRevision_ == texts_->Revision()) return;
     for (const auto &tab : tabs_) static_cast<void>(content_->RemoveChild(tab.node));
     tabs_.clear();
+    chosenUnderline_ = LeaseSkinImage(*visuals_, skin_, skin_.Image("MusicSelect", "Category.Selected"));
+    hoveredUnderline_ = LeaseSkinImage(*visuals_, skin_, skin_.Image("MusicSelect", "Category.Hovered"));
     float x{};
     AddTab(0, std::wstring{texts_->Get("Favorites.all")}, selected == 0, x);
     for (const auto &folder : favorites.Values().folders)

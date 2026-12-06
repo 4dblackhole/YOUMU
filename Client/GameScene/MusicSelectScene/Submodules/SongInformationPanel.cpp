@@ -1,4 +1,5 @@
 #include "SongInformationPanel.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "SongBackgroundPreview.h"
 #include "SongSelectLayout.h"
 #include "SongSelectionText.h"
@@ -40,9 +41,9 @@ namespace
         return panel;
     }
 
-    Visual2DNode &CreateNameIcon(Visual2DNode &panel, const SongSelectUi &ui, const wchar_t *image, const char *name)
+    Visual2DNode &CreateNameIcon(Visual2DNode &panel, const ImageHandle image, const char *name)
     {
-        auto &icon = CreateSprite(panel, {}, ui.visuals.RegisterImage(Common(ui.skin, image)), name);
+        auto &icon = CreateSprite(panel, {}, image, name);
         RequireComponent<SpriteVisualComponent>(icon).SetTint(theme::NameIcon);
         return icon;
     }
@@ -109,15 +110,17 @@ std::array<SongInformationPanel::Stat, SongInformationPanel::StatCount> SongInfo
 }
 
 SongInformationPanel::SongInformationPanel(Visual2DNode &board, const SongSelectUi &ui, SongBackgroundPreview &artwork)
-    : ui_(ui), artwork_(artwork), panel_(CreateColumn(board, artwork)),
+    : ui_(ui), artwork_(artwork), artistImage_(LeaseSkinImage(ui.visuals, ui.skin, Common(ui.skin, L"Icons.music"))),
+      creatorImage_(LeaseSkinImage(ui.visuals, ui.skin, Common(ui.skin, L"Icons.pencil"))),
+      panel_(CreateColumn(board, artwork)),
       artistLabel_(CreateCaption(ui.theme.Fonts(), panel_, {}, L"", ArtistSize, 700, theme::InkSoft, "SelectedArtist",
                                  TextAlignment::Center)),
-      artistIcon_(CreateNameIcon(panel_, ui, L"Icons.music", "ArtistIcon")),
+      artistIcon_(CreateNameIcon(panel_, artistImage_.Get(), "ArtistIcon")),
       songLabel_(CreateCaption(ui.theme.Fonts(), panel_, {}, L"", TitleSize, 900, theme::Ink, "SelectedSong",
                                TextAlignment::Center)),
       creatorLabel_(CreateCaption(ui.theme.Fonts(), panel_, {}, L"", CreatorSize, 700, theme::Ink, "SelectedCreator",
                                   TextAlignment::Center)),
-      creatorIcon_(CreateNameIcon(panel_, ui, L"Icons.pencil", "CreatorIcon")),
+      creatorIcon_(CreateNameIcon(panel_, creatorImage_.Get(), "CreatorIcon")),
       difficultyBlock_(CreateSkinPanel(panel_, ui, "DifficultyInformation", "Detail.DifficultyBlock", theme::Brand)),
       patternLabel_(CreateCaption(ui.theme.Fonts(), difficultyBlock_, {}, L"", PatternNameSize, 900, PureWhite,
                                   "SelectedDifficulty")),

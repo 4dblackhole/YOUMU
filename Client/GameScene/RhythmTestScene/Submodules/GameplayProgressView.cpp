@@ -1,4 +1,5 @@
 #include "GameplayProgressView.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "App/AssetPaths.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
@@ -55,11 +56,12 @@ void GameplayProgressView::Initialize(ScreenVisual2DManager &visuals,
     displayedSeconds_.reset();
     fraction_ = 0;
     const auto image = [&visuals, &skin](const wchar_t *name)
-    { return visuals.RegisterImage(InGame(skin, std::wstring{L"Progress."} + name)); };
-    const auto background = image(L"Background");
-    const auto track = image(L"Track");
-    const auto fill = image(L"Fill");
-    const auto marker = image(L"Marker");
+    { return LeaseSkinImage(visuals, skin, InGame(skin, std::wstring{L"Progress."} + name)); };
+    images_ = {image(L"Background"), image(L"Track"), image(L"Fill"), image(L"Marker")};
+    const auto background = images_.background.Get();
+    const auto track = images_.track.Get();
+    const auto fill = images_.fill.Get();
+    const auto marker = images_.marker.Get();
     const auto native = [&visuals](const ImageHandle handle) { return visuals.GetImageSize(handle).value_or(Size{}); };
     height_ = native(background).height * AssetScale;
     trackHeight_ = native(track).height * AssetScale;

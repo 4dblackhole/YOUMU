@@ -77,6 +77,8 @@ class UiAlert final
     const UiFonts &fonts_;         // theme_'s.
     PhantomCore::Visual2DCanvas &canvas_;
     PhantomCore::ScreenVisual2DManager *visuals_{};
+    // The icon's image (Show); declared before modal_, whose nodes draw it.
+    PhantomCore::ImageLease iconImage_;
     // The engine dialog frame, which owns every node below.
     PhantomCore::Modal modal_;
     PhantomCore::Visual2DNode *panel_{}, *band_{}, *icon_{}, *title_{}, *message_{};
