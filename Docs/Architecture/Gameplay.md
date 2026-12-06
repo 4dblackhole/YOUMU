@@ -12,6 +12,7 @@ classDiagram
     direction TB
     RhythmTestScene *-- GameplaySessionController : 논리 · 오디오
     RhythmTestScene *-- GameplayPresenter : 화면
+    RhythmTestScene *-- PlayBackground : 로딩·플레이 BG
     RhythmTestScene *-- GameplayPauseMenu
     RhythmTestScene *-- GameplayScreenFade
     RhythmTestScene *-- IHpGauge : 게이지 소유

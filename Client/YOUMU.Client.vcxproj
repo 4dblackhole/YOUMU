@@ -375,6 +375,8 @@
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayHighlightView.h" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayPresenter.cpp" />
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayPresenter.h" />
+    <ClCompile Include="GameScene\RhythmTestScene\Submodules\PlayBackground.cpp" />
+    <ClInclude Include="GameScene\RhythmTestScene\Submodules\PlayBackground.h" />
     <ClCompile Include="GameFlow\Submodules\GameplayState.cpp" />
     <ClCompile Include="GameFlow\Submodules\GameplaySessionController.cpp" />
     <ClCompile Include="GameFlow\Submodules\GameplayPause.cpp" />
@@ -406,6 +408,8 @@
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayProgressView.h" />
     <ClInclude Include="Presentation\LaneKeyBeam.h" />
     <ClInclude Include="Presentation\BackgroundLayout.h" />
+    <ClCompile Include="Presentation\ScreenImageRead.cpp" />
+    <ClInclude Include="Presentation\ScreenImageRead.h" />
     <ClCompile Include="Presentation\OptionsPanel.cpp" />
     <ClInclude Include="Presentation\OptionsPanel.h" />
     <ClInclude Include="Presentation\UiColors.h" />

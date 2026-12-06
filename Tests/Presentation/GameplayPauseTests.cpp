@@ -7,6 +7,7 @@
 #include "GameScene/RhythmTestScene/Submodules/LoadingStartWait.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayPauseMenu.h"
 #include "GameScene/RhythmTestScene/RhythmTestScene.h"
+#include "Presentation/BackgroundLayout.h"
 #include "Taiko/Results/TaikoPlayResult.h"
 #include "Taiko/TaikoMode.h"
 #include "Parsing/LoadCancellation.h"
@@ -686,8 +687,10 @@ namespace
             request.backgroundPath = assets_.ResolveDefaultSkin(L"Result/Background/Sky.png");
             request.backgroundOffsetX = 80;
             request.backgroundOffsetY = -20;
-            // The selection view has already registered this same BG in the shared manager.
-            const auto selectedBackground = visuals_.RegisterImage(request.backgroundPath);
+            // The selection view has already registered this same BG in the shared manager, read for the window.
+            const auto selectedBackground = visuals_.RegisterImage(
+                request.backgroundPath,
+                ScreenImageFit({static_cast<float>(services.windowWidth), static_cast<float>(services.windowHeight)}));
             store.SetValidated(request, std::move(loaded.session));
             scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false, texts_, result_);
             sampleDelayMs = 400;
@@ -2244,6 +2247,282 @@ namespace
             Check(causeOf({file, {}, "unused.mp3", "Taiko"}, onWorker).cause.find("no playable notes") != std::string::npos,
                   "A chart with no notes says so.");
     }
+    // The play Scene's chart BG on the real renderer, read at song select's screen step:
+    // - song select's reduced read (a 640x360 window reads the 1920x1080 BG at the 1024 step) is on the first loading
+    //   frame, with no read of the Scene's own;
+    // - a window that grows during play reads it once more, and the old image stays on screen until the new one;
+    // - a short stress of resizes during play keeps the music running and the frames coming, with bounded reads and
+    //   handles;
+    // - Retry shows the same BG on the loading screen again, and a re-entered Scene shows it on its first frame.
+    class PlayBackgroundClient final : public IGameClient
+    {
+        // Counts the BG's reads and notes the BG each screen drew in the last frame.
+        class Rendering final : public Visual2DRenderSystem
+        {
+          public:
+            explicit Rendering(Visual2DRenderSystem &inner) : inner_(inner) {}
+            std::size_t backgroundLoads{};
+            std::uint64_t loadingImage{}, playImage{}; // 0: that screen was not drawn.
+            void BeginFrame() noexcept { loadingImage = playImage = 0; }
+            std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, const ImageFit fit) override
+            {
+                if (path.filename() == L"Sky.png")
+                    ++backgroundLoads;
+                return inner_.LoadImageFile(path, fit);
+            }
+            ImagePreparationStatus PrepareImages(std::span<const ImageRequest> requests) override
+            { return inner_.PrepareImages(requests); }
+            std::optional<Size> GetImageSize(ImageHandle image) const noexcept override { return inner_.GetImageSize(image); }
+            std::variant<ImageHandle, std::string> CreatePixelImage(std::uint32_t w, std::uint32_t h, std::span<const std::uint8_t> rgba8) override
+            { return inner_.CreatePixelImage(w, h, rgba8); }
+            void ReleaseImage(ImageHandle image) noexcept override { inner_.ReleaseImage(image); }
+            void ReleasePreparedImages(std::span<const ImageRequest> requests) override { inner_.ReleasePreparedImages(requests); }
+            void ReleasePreparedFiles(std::span<const std::filesystem::path> paths) override { inner_.ReleasePreparedFiles(paths); }
+            void SubmitScreen(const Visual2DCanvas &canvas, const RenderContext &ctx, Point origin, std::uint32_t z) override
+            {
+                const auto image = [&canvas](const std::string_view node) -> std::uint64_t {
+                    const auto *found = Find(canvas.Root(), node);
+                    const auto *sprite = found ? found->GetComponent<SpriteVisualComponent>() : nullptr;
+                    return sprite ? sprite->Style().normalImage.value : 0;
+                };
+                if (Find(canvas.Root(), "Loading.Song"))
+                    loadingImage = image("Loading.Background");
+                if (Find(canvas.Root(), "Hud.Accuracy"))
+                    playImage = image("Background");
+                inner_.SubmitScreen(canvas, ctx, origin, z);
+            }
+            void SubmitPlane(const Visual2DCanvas &canvas, const RenderContext &ctx, const Float4x4 &world,
+                             Size size, const Float4x4 &view) override
+            { inner_.SubmitPlane(canvas, ctx, world, size, view); }
+            RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t w, std::uint32_t h) override
+            { return inner_.CreateCanvasRenderTarget(w, h); }
+            void RenderToTexture(const Visual2DCanvas &canvas, const RenderTargetTextureHandle &target,
+                                 const RenderContext &ctx) override { inner_.RenderToTexture(canvas, target, ctx); }
+
+          private:
+            Visual2DRenderSystem &inner_;
+        };
+        enum class Phase { Loading, Grow, Shrink, Stress, Settle, Retry, RetryPlay, Done };
+
+      public:
+        explicit PlayBackgroundClient(bool &verified) : verified_(verified) {}
+        EngineConfig GetEngineConfig() const override
+        {
+            EngineConfig c;
+            c.showWindow = false;
+            c.audio.preferredBackend = AudioOutputBackend::NoSound;
+            c.audioClipBackendFactory = CreateClip;
+            return c;
+        }
+        void Initialize(const EngineServices &services) override
+        {
+            rendering_ = std::make_unique<Rendering>(services.visual2DRendering);
+            visuals_.Initialize(*rendering_, {SmallWindow.width, SmallWindow.height});
+            background_ = assets_.ResolveDefaultSkin(L"Result/Background/Sky.png");
+            // Song select read the BG for the small window: the 1024 step, smaller than the 1920x1080 file.
+            selected_ = visuals_.RegisterImage(background_, ScreenImageFit(SmallWindow));
+            Check(rendering_->backgroundLoads == 1, "Song select reads the BG once.");
+            services_.emplace(services);
+            Enter(SmallWindow);
+            Check(rendering_->backgroundLoads == 1, "The loading screen adds no read of the BG.");
+        }
+        bool Update(const UpdateContext &ctx) override
+        {
+            Check(ctx.totalSeconds < 40, "The play BG checks did not finish.");
+            InputStateTestAccess::Begin(input_);
+            const auto ticks = ctx.audio.CaptureClockSnapshot().performanceCounterTicks;
+            const auto now = std::chrono::steady_clock::now();
+            if (phase_ == Phase::Stress || phase_ == Phase::Settle)
+                longestFrame_ = std::max(longestFrame_, now - lastFrame_);
+            lastFrame_ = now;
+            Advance(ticks);
+            if (phase_ == Phase::Done)
+                return false;
+            scene_->Update({ctx.deltaSeconds, ctx.totalSeconds, ctx.updateIndex, input_, ctx.audio, ctx.performance},
+                           scenes_);
+            playback_.Update();
+            visuals_.Update(ctx.deltaSeconds);
+            return true;
+        }
+        void Render(const RenderContext &ctx) override
+        {
+            rendering_->BeginFrame();
+            scene_->Render(ctx);
+            visuals_.Render(ctx);
+        }
+        // The engine's own window sizes are ignored: the checks resize the Scene themselves.
+        void OnResize(std::uint32_t, std::uint32_t) override {}
+        void Shutdown() noexcept override
+        {
+            if (scene_)
+                scene_->Shutdown();
+            scene_.reset();
+            playback_.StopAll();
+            visuals_.Shutdown();
+            rendering_.reset();
+        }
+
+      private:
+        static constexpr Size SmallWindow{640, 360};
+        static constexpr std::array<Size, 4> StressWindows{Size{2560, 1440}, SmallWindow, Size{1920, 1080}, Size{800, 450}};
+        static constexpr int StressFrames = 120;
+
+        // A new play Scene for the window, as song select enters it; its loading BG must be on its first frame.
+        void Enter(const Size window)
+        {
+            auto loaded = TaikoMode{}.CreateSession(Pattern());
+            Check(loaded.Succeeded(), "Play BG fixture must load.");
+            GameplayLaunchRequest request{"probe.ymp", {}, "probe-music.mp3", "Taiko"};
+            request.backgroundPath = background_;
+            GameplayLaunchStore store;
+            store.SetValidated(request, std::move(loaded.session));
+            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false,
+                                                       texts_, result_);
+            const EngineServices wrapped{services_->meshRendering, services_->textRendering, *rendering_, services_->audio,
+                                         static_cast<std::uint32_t>(window.width), static_cast<std::uint32_t>(window.height)};
+            // The registry's Canvases follow the window; the Scene takes it from the services it starts with.
+            visuals_.OnResize(wrapped.windowWidth, wrapped.windowHeight);
+            scene_->Initialize(wrapped);
+            Check(LoadingSprite() == visuals_.RegisterImage(background_, ScreenImageFit(window)).value,
+                  "The loading screen shows song select's handle from its first frame.");
+            scene_->BeginScene();
+        }
+        void Resize(const Size window)
+        {
+            const auto width = static_cast<std::uint32_t>(window.width);
+            const auto height = static_cast<std::uint32_t>(window.height);
+            visuals_.OnResize(width, height);
+            if (scene_)
+                scene_->OnResize(width, height);
+        }
+        [[nodiscard]] std::uint64_t LoadingSprite() const
+        {
+            const auto *loading = visuals_.FindCanvas(1);
+            const auto *node = loading ? Find(loading->Root(), "Loading.Background") : nullptr;
+            const auto *sprite = node ? node->GetComponent<SpriteVisualComponent>() : nullptr;
+            return sprite ? sprite->Style().normalImage.value : 0;
+        }
+        [[nodiscard]] bool Live(const std::uint64_t image) const
+        {
+            return rendering_->GetImageSize(ImageHandle{image}).has_value();
+        }
+        // Checks what the last frame drew and moves to the next step.
+        void Advance(const std::int64_t ticks)
+        {
+            auto &drawn = *rendering_;
+            if (phase_ == Phase::Loading)
+            {
+                if (!std::exchange(entered_, true))
+                    InputStateTestAccess::Press(input_, VK_RETURN, ticks);
+                if (drawn.playImage == 0)
+                    return;
+                Check(drawn.playImage == selected_.value, "The play screen shows song select's handle.");
+                Resize({1280, 720});
+                phase_ = Phase::Grow;
+                return;
+            }
+            if (phase_ == Phase::Grow)
+            {
+                if (drawn.playImage == selected_.value)
+                {
+                    Check(Live(selected_.value), "The image on screen stays while the larger read decodes.");
+                    return;
+                }
+                Check(drawn.playImage != 0 && drawn.backgroundLoads == 2, "A larger window reads the BG once more.");
+                Check(!Live(selected_.value), "The smaller read is released once the larger one shows.");
+                grown_ = drawn.playImage;
+                Resize(SmallWindow);
+                phase_ = Phase::Shrink;
+                return;
+            }
+            if (phase_ == Phase::Shrink)
+            {
+                if (++frames_ < 10)
+                    return;
+                Check(drawn.backgroundLoads == 2 && drawn.playImage == grown_, "A smaller window keeps the read.");
+                registrations_ = visuals_.ImageCount();
+                musicStartsBefore_ = musicStarts.size();
+                musicResumesBefore_ = musicResumes;
+                frames_ = 0;
+                phase_ = Phase::Stress;
+                return;
+            }
+            if (phase_ == Phase::Stress)
+            {
+                Resize(StressWindows[static_cast<std::size_t>(frames_) % StressWindows.size()]);
+                if (++frames_ < StressFrames)
+                    return;
+                Resize({1280, 720});
+                frames_ = 0;
+                phase_ = Phase::Settle;
+                return;
+            }
+            if (phase_ == Phase::Settle)
+            {
+                if (++frames_ < 30)
+                    return;
+                std::printf("Play BG resize stress: %d frames, longest frame %.1f ms, BG reads %zu.\n", StressFrames,
+                            std::chrono::duration<double, std::milli>(longestFrame_).count(), drawn.backgroundLoads);
+                Check(drawn.backgroundLoads == 3, "Resizes read the BG once per larger step reached (here 4096).");
+                Check(visuals_.ImageCount() == registrations_ && drawn.playImage != 0 && Live(drawn.playImage),
+                      "Resizes keep one BG handle on screen.");
+                Check(musicStarts.size() == musicStartsBefore_ && musicResumes == musicResumesBefore_,
+                      "The music keeps playing through the resizes.");
+                Check(longestFrame_ < std::chrono::seconds{1}, "Resizes do not stall the frames.");
+                current_ = drawn.playImage;
+                InputStateTestAccess::Press(input_, DefaultRestartKey, ticks);
+                phase_ = Phase::Retry;
+                return;
+            }
+            if (phase_ == Phase::Retry)
+            {
+                if (drawn.loadingImage == 0)
+                    return;
+                Check(drawn.loadingImage == current_ && drawn.backgroundLoads == 3,
+                      "Retry's loading screen shows the BG it had, without a read.");
+                InputStateTestAccess::Release(input_, DefaultRestartKey, ticks);
+                InputStateTestAccess::Press(input_, VK_RETURN, ticks);
+                phase_ = Phase::RetryPlay;
+                return;
+            }
+            if (drawn.playImage == 0)
+                return;
+            Check(drawn.playImage == current_, "The retried play screen shows the same BG.");
+            // Back to song select and in again for the 2560x1440 window, whose step the last read is at.
+            scene_->EndScene();
+            scene_->Shutdown();
+            scene_.reset();
+            Enter(StressWindows.front());
+            Check(LoadingSprite() == current_ && drawn.backgroundLoads == 3,
+                  "A re-entered play Scene shows the BG on its first frame, without a read.");
+            verified_ = true;
+            phase_ = Phase::Done;
+        }
+
+        bool &verified_;
+        Phase phase_{Phase::Loading};
+        bool entered_{};
+        int frames_{};
+        std::uint64_t grown_{}, current_{};
+        std::size_t registrations_{}, musicStartsBefore_{}, musicResumesBefore_{};
+        std::chrono::steady_clock::time_point lastFrame_{};
+        std::chrono::steady_clock::duration longestFrame_{};
+        std::filesystem::path background_;
+        ImageHandle selected_{};
+        std::optional<EngineServices> services_;
+        InputState input_;
+        ScreenVisual2DManager visuals_;
+        ChartLoadWorkers workers_;
+        const BuiltInAssets assets_ = InstallTestAssets();
+        const UiFonts fonts_{assets_};
+        SkinSetSelection skins_{assets_};
+        AudioPlaybackManager playback_;
+        SceneManager scenes_;
+        TextCatalog texts_{assets_};
+        PlayResultSlot result_;
+        std::unique_ptr<Rendering> rendering_;
+        std::unique_ptr<RhythmTestScene> scene_;
+    };
     // A chart that cannot be opened while its play screen loads: the loading screen names it, nothing is thrown, and
     // Esc returns to song select.
     class BrokenChartClient final : public IGameClient
@@ -2357,6 +2636,14 @@ int main(int argc, char **argv)
                   "A broken image must settle the loading screen as before.");
             std::puts(brokenSkin ? "A broken skin image is replaced, the play goes on and the loading BG keeps its image."
                                  : "A broken chart BG only warns on the error line.");
+            return 0;
+        }
+        if (argc > 1 && std::string_view{argv[1]} == "--play-background")
+        {
+            bool verified{};
+            Check(Run(std::make_unique<PlayBackgroundClient>(verified)) == 0 && verified,
+                  "The play BG must follow song select's screen step through resizes, Retry and re-entry.");
+            std::puts("The play BG shares song select's read, reads larger windows once and survives Retry and re-entry.");
             return 0;
         }
         if (argc > 1 && std::string_view{argv[1]} == "--broken-chart")

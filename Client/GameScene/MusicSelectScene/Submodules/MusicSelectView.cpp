@@ -1,6 +1,7 @@
 #include "MusicSelectView.h"
 #include "Catalog/SongLayout.h"
 #include "Mode/PlayGameModeFactory.h"
+#include "Presentation/BackgroundLayout.h"
 #include "SongSelectLayout.h"
 #include "SongSelectionText.h"
 #include "Texts/GameScene/MusicSelectScene/MusicSelectTexts.h"
@@ -388,8 +389,7 @@ void MusicSelectView::ApplyTexts()
 
 ImageFit MusicSelectView::ScreenFit() const
 {
-    const Size viewport = canvas_->ViewportSize();
-    return {static_cast<std::uint32_t>(viewport.width), static_cast<std::uint32_t>(viewport.height)};
+    return ScreenImageFit(canvas_->ViewportSize());
 }
 
 void MusicSelectView::UpdateResponsiveLayout()
