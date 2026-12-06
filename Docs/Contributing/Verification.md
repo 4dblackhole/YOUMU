@@ -104,7 +104,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 | `check_links.py` | `[파일…]`(비우면 추적하는 md 전부, `Dependencies` 제외) | 상대 링크와 제목 앵커. 깨지면 종료 코드 1 |
 
 - 러너 이름은 `Tests/Presentation/Run<이름>.ps1`의 `<이름>`이다. "전부"는 측정 하네스 `GameplayTimingProbe`를 뺀다.
-- **smoke**: Client 프로젝트의 `TargetPath` exe만 실행한다(`smoke exe:` 줄). 없거나, 이미 있던 `Option.ini`를 바꾸면 실패한다.
+- **smoke**: Client 프로젝트의 `TargetPath` exe만 실행한다(`smoke exe:` 줄). 없거나, 이미 있던 `Option.ini`를 바꾸거나, 게임이
+  끝날 때 `ImageLease`가 남았으면(로그의 `image leases left at shutdown`, 화면보다 오래 산 소유자) 실패한다.
   C++ 예외를 하나라도 던졌으면 종료 코드 3이다([smoke의 예외 검사](../Features/CrashDiagnostics.md#smoke의-예외-검사)).
 - **테스트 음량**: `Test.ps1`은 이 워크트리 아래 exe의 앱별 볼륨만 10%로 줄인다(Windows 전체 볼륨은 그대로).
   `YOUMU_TEST_AUDIO_VOLUME`(0~1, 기본 0.1, 1이면 줄이지 않음)으로 바꾼다. Windows가 앱별 볼륨을 exe 경로마다 기억하므로
