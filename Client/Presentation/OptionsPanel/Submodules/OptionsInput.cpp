@@ -322,8 +322,9 @@ void OptionsInput::RefreshKeyImages()
             const auto path = context_.Skin().Image("InGame", std::string(overlay.description->faces[i].skinImage));
             auto &sprite = RequireComponent<SpriteVisualComponent>(*overlay.faces[i]);
             overlay.faces[i]->SetVisible(!path.empty());
+            // A face that does not decode in a user skin shows the Default Skin's face.
             if (!path.empty())
-                sprite.SetImage(visuals->RegisterImage(path));
+                sprite.SetImage(RegisterSkinImage(*visuals, context_.Skin(), path));
         }
 }
 

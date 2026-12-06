@@ -115,11 +115,12 @@ void GameplayPresenter::ReplaceSkinImage(SkinImage &image, const std::string &er
         if (auto *const pixel = std::get_if<ImageLease>(&made))
             placeholder_ = std::move(*pixel);
     }
-    // The placeholder lease stays the presenter's; the alias holds a lease of its own.
-    if (auto alias = placeholder_ ? screenVisuals_.LeaseAlias(image.skin, placeholder_) : std::nullopt)
-        aliases_.push_back(std::move(*alias));
-    else if (!placeholder_)
-        static_cast<void>(screenVisuals_.AliasImage(image.skin, {})); // No image at all, as before: views get none.
+    // The placeholder lease stays the presenter's; the alias holds a lease of its own. Without a placeholder the path
+    // registers as no image, as before: views get none.
+    if (!placeholder_)
+        static_cast<void>(screenVisuals_.AliasImage(image.skin, {}));
+    else if (auto alias = screenVisuals_.LeaseAlias(image.skin, placeholder_))
+        aliases_.push_back(std::move(alias));
     ++preparedImages_;
 }
 
@@ -127,7 +128,7 @@ void GameplayPresenter::Alias(const std::filesystem::path &skin, ImageLease fall
 {
     // A path registered already keeps its own image; the fallback lease then ends here.
     if (auto alias = screenVisuals_.LeaseAlias(skin, fallback))
-        aliases_.push_back(std::move(*alias));
+        aliases_.push_back(std::move(alias));
 }
 
 void GameplayPresenter::ReleasePreparedImages(Visual2DRenderSystem &rendering) const

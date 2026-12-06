@@ -13,6 +13,7 @@
 #include "Presentation/UiKit.h"
 #include "Parsing/ChartParser.h"
 #include "ScopedTestFolder.h"
+#include "DrawPacketQueries.h"
 #include "TestAssets.h"
 #include <algorithm>
 #include <array>
@@ -829,7 +830,8 @@ namespace
     }
 
     // The Preview draws the chart BG in every build. A build's images stay leased until the next build ends, so 300
-    // builds keep the same registrations and leases, and the view's end lets them go.
+    // builds draw the same handle with one lease (a lease ending early releases the picture, and the next build reads
+    // it again as a new handle), and the view's end lets it go.
     void TestBuildImageLeases(ScreenVisual2DManager &visuals, const EngineServices &services, TextCatalog &texts,
                               const UiTheme &theme)
     {
@@ -869,8 +871,30 @@ namespace
         const std::size_t registrations = visuals.ImageCount();
         const std::size_t leases = visuals.LiveLeases();
         Check(leases > leasesBefore, "The Preview leases the chart BG it draws.");
+        // The leased images the Canvases draw (the skin images use the frozen registration and hold no lease).
+        const auto leasedDrawn = [&visuals]() {
+            std::vector<std::uint64_t> drawn;
+            for (ScreenCanvasId id = 1; id <= 64; ++id)
+                if (auto *const canvas = visuals.FindCanvas(id))
+                {
+                    const auto batches = canvas->BuildDrawList();
+                    ForEachDrawPrimitive(batches, [&](const DrawPacket &packet) {
+                        const ImageHandle image = PacketImage(packet);
+                        if (image && visuals.LeaseCount(image) > 0)
+                            drawn.push_back(image.value);
+                    });
+                }
+            return drawn;
+        };
+        const auto first = leasedDrawn();
+        Check(first.size() == 1 && visuals.LeaseCount(ImageHandle{first.front()}) == 1,
+              "The Preview draws the chart BG it leases, held by one lease.");
         for (int frame = 0; frame < 300; ++frame)
+        {
             view->Build();
+            Check(leasedDrawn() == first && visuals.LeaseCount(ImageHandle{first.front()}) == 1,
+                  "Every build draws the same lease of the chart BG; it is never read again.");
+        }
         Check(visuals.ImageCount() == registrations && visuals.LiveLeases() == leases,
               "300 Preview builds keep the same registrations and leases.");
         view->Shutdown();

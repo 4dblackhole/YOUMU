@@ -79,6 +79,9 @@ class LogoView final
     std::uint64_t textRevision_{};
     // The skin revision the images were applied for; empty until they are applied to the current Canvas.
     std::optional<std::uint64_t> skinRevision_;
+    // Holds the album art's lease, which the art sprite on canvasHandle_'s Canvas draws: declared before the Canvas
+    // handle, so the Canvas goes first (Shutdown also resets the player, which takes the art off the sprite, first).
+    TitlePlayerView player_;
     PhantomCore::ScreenCanvasHandle canvasHandle_;
     PhantomCore::Visual2DInputRouter inputRouter_;
     // The keyboard focus: an open drop-down list of the options drawer takes it.
@@ -106,7 +109,6 @@ class LogoView final
     std::optional<Nodes> nodes_;
     double featherSeconds_{};
     std::size_t selectedMenuIndex_{};
-    TitlePlayerView player_;
     // Popups on the Canvas, also from Initialize until Shutdown.
     std::optional<OptionsPanel> options_;
     std::optional<PhantomCore::Tooltip> tooltip_;
