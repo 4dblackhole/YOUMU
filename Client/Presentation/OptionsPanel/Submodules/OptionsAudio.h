@@ -59,6 +59,8 @@ class OptionsAudio final : public OptionsCategory
     void SaveOffset(std::int32_t offset);
     // Saves a waiting step (pendingOffset_); true when there was one.
     bool SavePendingOffset();
+    // Saves a waiting step and shows the footer's result at once (a failed save too).
+    void ShowSavedPendingOffset();
     [[nodiscard]] PhantomCore::NumberBoxComponent &OffsetBox() const;
 
     std::array<OptionsPercentSlider, VolumeSliderCount> volumes_{};
