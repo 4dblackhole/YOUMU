@@ -84,6 +84,24 @@ public:
     void Update();
 
     [[nodiscard]] std::string_view LastError() const noexcept;
+    // How the cues given to PlayNow and Schedule ended since Initialize. Shutdown writes them to the game log, so a
+    // player's report of a missing sound can be checked against what the router did.
+    struct CueCounts
+    {
+        std::uint64_t requested{};
+        // Started on a new voice.
+        std::uint64_t newVoices{};
+        // A sample still playing started over on its voice.
+        std::uint64_t restarts{};
+        // An immediate restart of the same sample in the mixer period of the last one, which would sound the same
+        // (PERF-01).
+        std::uint64_t sameMixSkips{};
+        // No clip is registered for the SoundId.
+        std::uint64_t unregistered{};
+        // The engine refused the start or the restart.
+        std::uint64_t failed{};
+    };
+    [[nodiscard]] const CueCounts &Counts() const noexcept { return counts_; }
 
 private:
     struct RegisteredSound
@@ -171,6 +189,7 @@ private:
     };
 
     std::string lastError_;
+    CueCounts counts_;
     std::set<std::pair<std::string, PhantomCore::AudioEffectType>, BypassedEffectLess> bypassedEffects_;
     std::map<std::pair<EffectCommandType, std::string>, double, AppliedValueLess> appliedValues_;
 };

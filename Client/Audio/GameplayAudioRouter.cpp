@@ -63,6 +63,7 @@ bool GameplayAudioRouter::Initialize(
     errorMessage.clear();
     lastError_.clear();
     musicError_.clear();
+    counts_ = {};
     return true;
 }
 
@@ -432,9 +433,11 @@ void GameplayAudioRouter::Route(
         timer != nullptr ? audioSystem_->DspClock() : 0;
     for (const AudioCueRequest& cue : cues)
     {
+        ++counts_.requested;
         const auto sound = clips_.find(cue.sound.View());
         if (sound == clips_.end())
         {
+            ++counts_.unregistered;
             lastError_ = "No AudioClip is registered for SoundId: " +
                 std::string(cue.sound.View());
             continue;
@@ -491,9 +494,11 @@ void GameplayAudioRouter::Route(
             error);
         if (!started)
         {
+            ++counts_.failed;
             lastError_ = std::move(error);
             continue;
         }
+        ++counts_.newVoices;
         const AudioPlaybackId voice = *started;
         voices_.push_back(voice);
         if (sound->second.restartWhilePlaying)
@@ -526,10 +531,17 @@ void GameplayAudioRouter::RestartSample(const AudioPlaybackId id, const AudioCli
     if (!immediate)
         restartGate_.Forget(clip);
     else if (!restartGate_.Admit(RestartRequest(clip, bus.get(), settings)))
+    {
+        ++counts_.sameMixSkips;
         return;
+    }
     std::string error;
     if (playback_.Restart(id, settings, bus, error))
+    {
+        ++counts_.restarts;
         return;
+    }
+    ++counts_.failed;
     lastError_ = std::move(error);
     restartGate_.Forget(clip);
 }

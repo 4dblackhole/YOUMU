@@ -5,6 +5,8 @@
 #include "Presentation/ModePresentation.h"
 
 #include <algorithm>
+#include <exception>
+#include <format>
 #include <map>
 #include <vector>
 
@@ -182,8 +184,26 @@ std::string_view GameplayAudioSession::Error() const noexcept
     return router_.LastError().empty() ? std::string_view{error_} : router_.LastError();
 }
 
+void GameplayAudioSession::LogCueCounts() const noexcept
+{
+    const auto &counts = router_.Counts();
+    if (counts.requested == 0)
+        return;
+    try
+    {
+        game_log::Write(std::format("hit sounds: {} cues, {} new voices, {} restarts, {} skipped in the same mix, "
+                                    "{} unregistered, {} failed",
+                                    counts.requested, counts.newVoices, counts.restarts, counts.sameMixSkips,
+                                    counts.unregistered, counts.failed));
+    }
+    catch (const std::exception &) // style-allow(catch): a log line that cannot be built is dropped; shutdown goes on.
+    {
+    }
+}
+
 void GameplayAudioSession::Shutdown() noexcept
 {
+    LogCueCounts();
     registered_ = false;
     RestartResourcePolling();
     router_.Shutdown();
