@@ -119,6 +119,13 @@ void EditorWorkspace::UpdatePlayback()
     }
     if (!playback_.Error().empty() && status_ != playback_.Error())
         SetStatus(playback_.Error());
+    // Shown once when the music is let go; playback goes on with the hit sounds.
+    if (playback_.MusicWarning() != shownMusicWarning_)
+    {
+        shownMusicWarning_ = playback_.MusicWarning();
+        if (shownMusicWarning_)
+            SetStatus(*shownMusicWarning_);
+    }
 }
 std::optional<std::string> EditorWorkspace::PrepareAudioPreview()
 {
@@ -447,7 +454,10 @@ std::optional<EditError> EditorWorkspace::ApplyEffectRow()
 }
 bool EditorWorkspace::HasMusic() const
 {
-    return analysis_.Files().contains("Music");
+    // A Music file that does not open or decode is like none (FMT-01): the chart ends by its notes.
+    if (!analysis_.Files().contains("Music") || analysis_.MusicUnreadable())
+        return false;
+    return !playback_.MusicWarning();
 }
 // Where the chart itself ends: the last note. Without a background sound the measure after the last note's is the end,
 // so that the notes are not cut off at it (user decision 12-03).

@@ -228,6 +228,15 @@ std::optional<double> EditorAnalysisController::MusicDurationSeconds() const
     return music == analysis_->sounds.end() ? std::nullopt : std::optional{music->second.durationSeconds};
 }
 
+bool EditorAnalysisController::MusicUnreadable() const
+{
+    if (analysisDirty || job_)
+        return false;
+    if (!analysis_ || analyzedFilesRevision_ != filesRevision_)
+        return false;
+    return analysisFiles.contains("Music") && !analysis_->sounds.contains("Music");
+}
+
 std::optional<std::string> EditorAnalysisController::CacheAudioMarkers(const IEditorDocument &document,
                                                                        const EditorDocumentKey key,
                                                                        const IEditorAudioSource &mode)

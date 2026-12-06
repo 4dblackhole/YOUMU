@@ -203,6 +203,38 @@ AudioResourceState GameplayAudioRouter::PrepareResources()
     return ready;
 }
 
+std::optional<std::string> GameplayAudioRouter::MusicLoadFailure()
+{
+    const auto music = clips_.find("Music.Track");
+    if (music == clips_.end())
+        return std::nullopt;
+    auto status = music->second.clip->Poll();
+    if (auto *const reason = std::get_if<std::string>(&status))
+        return std::move(*reason);
+    return std::nullopt;
+}
+
+void GameplayAudioRouter::DropMusic()
+{
+    if (musicVoice_)
+    {
+        std::string ignoredError;
+        static_cast<void>(playback_.Stop(*musicVoice_, ignoredError));
+        std::erase(voices_, *musicVoice_);
+        musicVoice_.reset();
+    }
+    musicPositioned_ = false;
+    musicPastEnd_ = false;
+    lastError_.clear();
+    const auto music = clips_.find("Music.Track");
+    if (music == clips_.end())
+        return;
+    // The music file is its own clip (no other sound id aliases it); a clip still decoding stops, as in Shutdown.
+    if (audioSystem_ != nullptr)
+        audioSystem_->DiscardClip(std::move(music->second.clip));
+    clips_.erase(music);
+}
+
 void GameplayAudioRouter::PlayNow(
     const std::span<const AudioCueRequest> cues)
 {

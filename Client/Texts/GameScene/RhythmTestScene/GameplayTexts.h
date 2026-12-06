@@ -23,6 +23,7 @@ struct GameplayTextSet
     std::wstring_view errorAudio;
     std::wstring_view errorBackground;
     std::wstring_view errorSkin;
+    std::wstring_view errorMusic;
     // Notice after a +/- local offset change; {} is the signed millisecond value.
     std::wstring_view localOffsetFormat;
 };

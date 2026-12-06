@@ -7,6 +7,8 @@
 #include "PhantomCore.h"
 #include "Time/RhythmTimer.h"
 
+#include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -25,8 +27,9 @@ class GameplayAudioSession final
     }
 
     // Registers mode hit sounds, chart samples, the optional metronome and the
-    // music track, then applies play options. Registration failures are kept
-    // as Error(); resources fail to prepare until Register is called again.
+    // music track, then applies play options. Hit-sound registration failures are kept
+    // as Error(); resources fail to prepare until Register is called again. Music that does not load is not an error:
+    // the session plays on without it and MusicWarning says why (an unreadable file is like no file).
     void Register(PhantomCore::AudioSystem &audio, const PlaySession &session, const GameplayLaunchRequest &request);
     [[nodiscard]] bool Registered() const noexcept { return registered_; }
 
@@ -68,16 +71,26 @@ class GameplayAudioSession final
     void StopAllVoices() noexcept { router_.StopAllVoices(); }
     void Update() { router_.Update(); }
     [[nodiscard]] std::string_view Error() const noexcept;
+    // Why this attempt plays without the chart's music file (it did not load, prepare or start); none while it plays
+    // or when the chart has no music. Register clears it.
+    [[nodiscard]] const std::optional<std::string> &MusicWarning() const noexcept { return musicWarning_; }
     void Shutdown() noexcept;
 
   private:
     static constexpr double PollIntervalSeconds = 0.002;
+
+    // Drops the music and keeps the first reason as MusicWarning; the attempt goes on silent.
+    void PlayWithoutMusic(std::string reason);
+    // Drops music whose file failed to load before resources are polled, so only hit sounds can fail them.
+    void DropFailedMusic();
 
     GameplayAudioRouter router_;
     const SkinSetSelection &skin_; // The game client's; it outlives the session (see the constructor).
     std::string error_;
     bool registered_{};
     bool musicRegistered_{};
+    std::filesystem::path musicFile_; // The music file's name, for MusicWarning.
+    std::optional<std::string> musicWarning_;
     AudioResourceState resources_{AudioResourceState::Loading};
     double nextPoll_{};
     std::size_t metronomeCursor_{};
