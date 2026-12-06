@@ -29,21 +29,16 @@ void SongBackgroundPreview::BindPreview(Visual2DNode &frame, Visual2DNode &image
     BindSkinImage(frame, visuals_, skin_, "MusicSelect", "Detail.JacketEmpty");
 }
 
-void SongBackgroundPreview::SetScreen(const ImageFit screen)
+void SongBackgroundPreview::SetScreen(const ImageFit screen) noexcept
 {
-    const bool grew = ImageFitGrew(previewRequest_.fit, screen);
     screenFit_ = screen;
-    // A picture shown or still decoding for the smaller screen is read again.
-    if (grew && !previewRequest_.path.empty())
-        Reload();
 }
 
 void SongBackgroundPreview::Reload()
 {
     DropPending();
     previewRequest_.fit = screenFit_;
-    pendingViewport_ = viewport_;
-    Update();
+    pending_ = true;
 }
 
 void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size viewport,
@@ -71,13 +66,16 @@ void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size vie
     if (path.empty())
         return;
     // The picture is decoded on the engine's worker (a large PNG no longer stops song select); Update shows it.
-    pendingViewport_ = viewport;
+    pending_ = true;
     Update();
 }
 
 void SongBackgroundPreview::Update()
 {
-    if (!pendingViewport_)
+    // A picture shown or still decoding for a smaller screen is read again.
+    if (!previewRequest_.path.empty() && ImageFitGrew(previewRequest_.fit, screenFit_))
+        Reload();
+    if (!pending_)
         return;
     if (rendering_ != nullptr)
     {
@@ -85,18 +83,19 @@ void SongBackgroundPreview::Update()
         if (std::holds_alternative<std::string>(status))
         {
             // Missing/corrupt artwork keeps the empty jacket until the selected path changes.
-            pendingViewport_.reset();
+            pending_ = false;
             return;
         }
         if (std::get<ImagePreparation>(status) == ImagePreparation::Pending)
             return;
     }
-    Show(*std::exchange(pendingViewport_, std::nullopt));
+    pending_ = false;
+    Show();
 }
 
 void SongBackgroundPreview::DropPending() noexcept
 {
-    if (!std::exchange(pendingViewport_, std::nullopt) || rendering_ == nullptr)
+    if (!std::exchange(pending_, false) || rendering_ == nullptr)
         return;
     try
     {
@@ -109,7 +108,7 @@ void SongBackgroundPreview::DropPending() noexcept
     }
 }
 
-void SongBackgroundPreview::Show(const Size viewport)
+void SongBackgroundPreview::Show()
 {
     try
     {
@@ -131,7 +130,8 @@ void SongBackgroundPreview::Show(const Size viewport)
         auto &background = RequireComponent<SpriteVisualComponent>(*chartBackground_);
         background.SetImage(image);
         background.SetTint(PureWhite);
-        LayoutBackground(viewport);
+        // The board's latest size: it may have changed while the picture decoded.
+        LayoutBackground(viewport_);
         chartBackground_->SetVisible(true);
         LayoutImage();
         previewImage_->SetVisible(true);

@@ -89,6 +89,9 @@ class MusicSelectView final
     void ApplyTexts();
     void RefreshPlayOptionsBadge();
     void UpdateResponsiveLayout();
+    // The screen pixels of the Canvas, which follows the window even while another Scene is shown (BeginScene
+    // comes before OnResize on re-entry).
+    [[nodiscard]] PhantomCore::ImageFit ScreenFit() const;
     void RefreshSearchPresentation();
     [[nodiscard]] PhantomCore::PointerInput CanvasPointerInput(const PhantomCore::InputState &input);
     void ProcessPointer(const PhantomCore::InputState &input);

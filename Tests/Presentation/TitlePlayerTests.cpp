@@ -77,9 +77,15 @@ namespace
         // Every file is 1920x1080, read at the size step asked for (ImageFitExtent) like the D3D12 renderer.
         std::variant<ImageHandle, std::string> LoadImageFile(const fs::path &, const ImageFit fit) override
         {
+            if (failLoads)
+                return std::string("The art does not decode.");
             steps[++loaded] = ImageFitStep(fit);
+            releasedAtLoad[loaded] = released.size();
             return ImageHandle{loaded};
         }
+        // How many images had been released when each image was loaded, and whether loads fail.
+        std::map<std::uint64_t, std::size_t> releasedAtLoad;
+        bool failLoads{};
         // A released image reports no size, as the D3D12 renderer's does.
         std::optional<Size> GetImageSize(ImageHandle image) const noexcept override
         {
@@ -164,6 +170,9 @@ namespace
         [[nodiscard]] std::uint64_t Loaded() const { return renderer_.loaded; }
         [[nodiscard]] bool Released(std::uint64_t image) const { return renderer_.released.contains(image); }
         [[nodiscard]] std::uint32_t StepOf(std::uint64_t image) const { return renderer_.steps.at(image); }
+        [[nodiscard]] std::size_t ReleasedCount() const { return renderer_.released.size(); }
+        [[nodiscard]] std::size_t ReleasedAtLoad(std::uint64_t image) const { return renderer_.releasedAtLoad.at(image); }
+        void FailLoads(const bool fail) { renderer_.failLoads = fail; }
         [[nodiscard]] std::optional<Size> SizeOf(ImageHandle image) const { return renderer_.GetImageSize(image); }
         void Resize(const std::uint32_t width, const std::uint32_t height)
         {
@@ -267,11 +276,14 @@ namespace
             const auto size = title.SizeOf(atStart);
             Check(title.StepOf(atStart.value) == 256 && size && size->height == 256,
                   "The album art is read just large enough for its box.");
+            const auto releasedBefore = title.ReleasedCount();
             title.Resize(2560, 1440);
             Check(title.StepOf(shown().value) == 512 && title.Released(atStart.value) &&
                       Find(root, "YOUMU.PlayerArtwork").IsVisible(),
                   "A window that needs the next step reads the art again and releases the smaller one.");
             const auto larger = shown();
+            Check(title.ReleasedAtLoad(larger.value) == releasedBefore,
+                  "The larger art is registered before the smaller one is released (it may borrow its texture).");
             title.Resize(1920, 1080);
             title.Resize(1280, 720);
             Check(shown().value == larger.value, "A smaller window keeps the art it has.");
@@ -280,6 +292,14 @@ namespace
             for (int round = 0; round < 50; ++round)
                 title.Resize(round % 2 == 0 ? 2560U : 640U, round % 2 == 0 ? 1440U : 360U);
             Check(title.Loaded() == loadsBefore, "Resizing within the steps already read reads nothing.");
+            // A larger read that fails keeps the art that was showing (re-entering the title after a resize).
+            const auto kept = shown();
+            title.FailLoads(true);
+            title.Resize(3840, 2160);
+            title.FailLoads(false);
+            Check(shown().value == kept.value && !title.Released(kept.value) &&
+                      Find(root, "YOUMU.PlayerArtwork").IsVisible(),
+                  "A failed read for a larger window keeps the album art shown.");
             title.Resize(1280, 720);
         }
 

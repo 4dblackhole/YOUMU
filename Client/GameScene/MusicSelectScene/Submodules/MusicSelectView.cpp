@@ -331,6 +331,8 @@ void MusicSelectView::RefreshSelectionPresentation()
     const auto *const song = selection_.FocusedSong();
     const auto *const pattern = song != nullptr ? selection_.SelectedPattern() : nullptr;
     const auto viewport = parts_->board.Node().NodeSize();
+    // The picture is read for the window from its first request, also before the first layout and on re-entry.
+    artwork_.SetScreen(ScreenFit());
     if (pattern != nullptr)
         artwork_.SetImage(SongLayout::BackgroundPathOfPattern(pattern->patternPath, pattern->pattern.backgroundFile)
                               .value_or(std::filesystem::path{}),
@@ -384,13 +386,19 @@ void MusicSelectView::ApplyTexts()
     textRevision_ = texts_.Revision();
 }
 
+ImageFit MusicSelectView::ScreenFit() const
+{
+    const Size viewport = canvas_->ViewportSize();
+    return {static_cast<std::uint32_t>(viewport.width), static_cast<std::uint32_t>(viewport.height)};
+}
+
 void MusicSelectView::UpdateResponsiveLayout()
 {
     const Size canvasSize = canvas_->LogicalSize();
     const SongSelectFrame frame = CalculateFrame(canvasSize.width);
     const float height = layout::CanvasSize.height;
     parts_->board.Layout(canvasSize, frame);
-    artwork_.SetScreen({width_, height_});
+    artwork_.SetScreen(ScreenFit());
     artwork_.LayoutBackground({frame.width, height});
     records_.SetBounds(TopLeft(frame.record, height));
     parts_->information.SetBounds(TopLeft(frame.detail, height));

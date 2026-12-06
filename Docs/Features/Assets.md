@@ -206,16 +206,16 @@ Menu.Button.Hovered=Menu/bar-hover.png
 
 ### 그림을 읽는 크기
 
-- 파일에서 읽은 그림은 엔진이 1×1까지 밉맵을 만든다. 작게 그려도 지글거리지 않고 투명 가장자리에 어두운 테가 없다.
-  GPU 메모리는 그림마다 약 1/3 는다.
-- 채보 BG는 그려질 화면 픽셀만큼 읽는다(`Presentation/BackgroundLayout.h`의 `ImageFitFor`). 엔진이 긴 변을 2의
-  거듭제곱 단계로 올림하고, 짧은 변이 그 단계가 되게 줄여 읽는다. 원본보다 키우지 않는다.
+- 밉맵과 크기 단계는 엔진 규칙이다([밉맵](../../Dependencies/PhantomCore/Docs/Visual2DPerformanceAndOwnership.md#텍스처와-descriptor),
+  [필요 크기로 읽기](../../Dependencies/PhantomCore/Docs/Visual2DRendererLifecycle.md#이미지-캐시)).
+- 채보 BG는 그려질 화면 픽셀만큼 요청한다(`Presentation/BackgroundLayout.h`의 `ImageFitFor`: 논리 크기 × 화면 배율).
 
 | 곳 | 읽는 크기 |
 | --- | --- |
 | 곡 선택 전체 배경과 재킷 | 창의 픽셀. 재킷은 같은 그림을 밉맵으로 줄여 그린다 |
 | 타이틀 앨범 아트 | 160×160 상자 × 화면 배율 |
-| 에디터 Metadata BG 미리보기, Preview의 BG | 그릴 상자 × 화면 배율 |
+| 에디터 Metadata BG 미리보기 | 그릴 상자 × 화면 배율 |
+| 에디터 Preview의 BG | 원본 |
 | 플레이·결과 BG | 원본. 곡 선택이 줄이지 않고 읽은 그림이 있으면 그것을 같이 쓴다 |
 
 - 창이 커져 더 큰 단계가 필요할 때만 다시 읽는다. 작아지면 가진 그림을 그대로 쓴다.
