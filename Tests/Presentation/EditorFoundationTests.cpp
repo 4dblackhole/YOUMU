@@ -670,6 +670,9 @@ namespace
         Check(static_cast<bool>(backLook().frame.states.normalImage) && backLook().frame.slices.right > 0,
               "After the skin change Back takes the skin's slanted shape.");
         themed.Shutdown();
+        // The theme was made before pictures, so it would outlive it: its images end here, while pictures lives.
+        skinned.ReleaseImages();
+        Check(pictures.LiveLeases() == 0, "Releasing the theme's images ends every lease it held.");
         std::cout << "Editor shell: own numbers only, release to run, tab bar and timeline passed." << std::endl;
     }
 
