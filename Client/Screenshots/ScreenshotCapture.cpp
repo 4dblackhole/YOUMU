@@ -20,33 +20,40 @@ void ScreenshotCapture::Render(const RenderContext &context)
     pending_.push_back({std::move(save), std::move(path), std::exchange(retryNext_, false)});
 }
 
+namespace
+{
+    [[nodiscard]] ScreenshotSaveOutcome SaveOutcome(const ImageFileOutcome outcome) noexcept
+    {
+        if (outcome == ImageFileOutcome::Saved)
+            return ScreenshotSaveOutcome::Saved;
+        if (outcome == ImageFileOutcome::Cancelled)
+            return ScreenshotSaveOutcome::Cancelled;
+        return outcome == ImageFileOutcome::Busy ? ScreenshotSaveOutcome::Busy : ScreenshotSaveOutcome::Failed;
+    }
+} // namespace
+
 std::optional<ScreenshotEnd> ScreenshotCapture::End(const Pending &pending)
 {
     const ImageFileResult &result = pending.save->Result();
+    ScreenshotStep step = StepAfterSave(SaveOutcome(result.outcome), pending.retry, pending.path, result.errorCode);
+    if (step.askAgain)
+    {
+        // The frame was not drawn; the next one is (and hides the toasts again).
+        requested_ = true;
+        retryNext_ = true;
+    }
+    if (!step.end)
+        return std::nullopt;
+    // A skipped one (Busy) is not logged: holding F12 down a while would fill the log, and the toast says it.
     const std::string file = game_log::ToUtf8(pending.path.filename().wstring());
-    if (result.outcome == ImageFileOutcome::Saved)
-    {
+    if (step.end->notice == ScreenshotNotice::Saved)
         game_log::Write("screenshot: saved " + file);
-        return ScreenshotEnd{ScreenshotNotice::Saved, pending.path, 0};
-    }
-    // Not logged: holding F12 down a while would fill the log with these lines, and the toast says it.
-    if (result.outcome == ImageFileOutcome::Busy)
-        return ScreenshotEnd{ScreenshotNotice::Busy, {}, 0};
-    if (result.outcome == ImageFileOutcome::Cancelled)
-    {
-        if (!pending.retry)
-        {
-            // The frame was not drawn; the next one is.
-            requested_ = true;
-            retryNext_ = true;
-            return std::nullopt;
-        }
+    else if (step.end->notice == ScreenshotNotice::Unreadable)
         game_log::Write("screenshot: two frames in a row were not drawn; " + file + " was not saved");
-        return ScreenshotEnd{ScreenshotNotice::Unreadable, pending.path, 0};
-    }
-    game_log::Write(std::format("screenshot: {} was not saved: {} failed (0x{:08X})", file, result.step,
-                                static_cast<std::uint32_t>(result.errorCode)));
-    return ScreenshotEnd{NoticeOfWriteError(result.errorCode), pending.path, result.errorCode};
+    else if (step.end->notice != ScreenshotNotice::Busy)
+        game_log::Write(std::format("screenshot: {} was not saved: {} failed (0x{:08X})", file, result.step,
+                                    static_cast<std::uint32_t>(result.errorCode)));
+    return std::move(step.end);
 }
 
 std::vector<ScreenshotEnd> ScreenshotCapture::TakeEnded()

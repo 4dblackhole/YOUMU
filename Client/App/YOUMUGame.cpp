@@ -23,11 +23,13 @@
 #include <Windows.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <format>
 #include <functional>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <utility>
 
 using namespace PhantomCore;
@@ -362,6 +364,13 @@ void YOUMUGame::UpdateScreenshots(const UpdateContext &context)
         screenshots_.Request();
     for (const ScreenshotEnd &end : screenshots_.TakeEnded())
     {
+        // The stress removes each file it saved at once, so a long run does not fill the disk; the player's own
+        // screenshots (older names) are never touched.
+        if (stressShots && end.notice == ScreenshotNotice::Saved)
+        {
+            std::error_code ignored;
+            static_cast<void>(std::filesystem::remove(end.path, ignored));
+        }
         const ScreenshotNoticeText text = TextOf(end.notice);
         const std::wstring detail = end.errorCode != 0
                                         ? std::format(L"0x{:08X}", static_cast<std::uint32_t>(end.errorCode))

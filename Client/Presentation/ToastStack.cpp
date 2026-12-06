@@ -85,9 +85,10 @@ void ToastStack::Initialize(ScreenVisual2DManager &visuals, const IWindowSize &w
 
 void ToastStack::Shutdown() noexcept
 {
-    // The leases end before the manager that counts them shuts down; the nodes go with the Canvas.
-    toasts_.clear();
+    // The Canvas (and the nodes that draw the icons) goes first, then the icon leases, all before the manager that
+    // counts them shuts down.
     canvas_.Reset();
+    toasts_.clear();
     visuals_ = nullptr;
     window_ = nullptr;
     lift_ = 0;
@@ -110,7 +111,20 @@ void ToastStack::Show(ToastContent content)
         if (++staying > MaxShown)
             it->timeline.Dismiss();
     }
-    Paint(toast);
+    // A leaving toast keeps its slot while it fades, so a fast series would stack above the screen: past MaxSlots the
+    // oldest leaving ones go at once.
+    for (auto it = toasts_.begin(); toasts_.size() > MaxSlots && it != toasts_.end();)
+    {
+        if (!it->timeline.Exiting())
+        {
+            ++it;
+            continue;
+        }
+        Remove(*it);
+        it = toasts_.erase(it);
+    }
+    // The new toast is still the last one (only older ones left above).
+    Paint(toasts_.back());
     RefreshVisibility();
 }
 
@@ -177,7 +191,9 @@ std::optional<Point> ToastStack::Pointer(const InputState &input) const
 
 std::optional<std::size_t> ToastStack::ToastAt(const std::optional<Point> pointer) const
 {
-    if (!pointer || !IsShown())
+    // Not IsShown: the stack still holds the pointer in the frames hidden for a screenshot, so a click there never
+    // reaches the screen behind.
+    if (!pointer || canvas_.Get() == nullptr || toasts_.empty())
         return std::nullopt;
     for (std::size_t index = toasts_.size(); index-- > 0;)
     {

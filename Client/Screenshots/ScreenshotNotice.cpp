@@ -8,6 +8,8 @@ namespace
     // HRESULT_FROM_WIN32 of ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL and ERROR_ACCESS_DENIED.
     constexpr std::int32_t DiskFull = static_cast<std::int32_t>(0x80070070);
     constexpr std::int32_t HandleDiskFull = static_cast<std::int32_t>(0x80070027);
+    // STG_E_MEDIUMFULL: the WIC file stream reports a full disk this way.
+    constexpr std::int32_t MediumFull = static_cast<std::int32_t>(0x80030070);
     constexpr std::int32_t AccessDenied = static_cast<std::int32_t>(0x80070005);
 
     // One row per ScreenshotNotice, in its order.
@@ -24,9 +26,25 @@ namespace
 
 ScreenshotNotice NoticeOfWriteError(const std::int32_t errorCode) noexcept
 {
-    if (errorCode == DiskFull || errorCode == HandleDiskFull)
+    const bool full = errorCode == DiskFull || errorCode == HandleDiskFull;
+    if (full || errorCode == MediumFull)
         return ScreenshotNotice::DiskFull;
     return errorCode == AccessDenied ? ScreenshotNotice::AccessDenied : ScreenshotNotice::Failed;
+}
+
+ScreenshotStep StepAfterSave(const ScreenshotSaveOutcome outcome, const bool retry, const std::filesystem::path &path,
+                             const std::int32_t errorCode)
+{
+    if (outcome == ScreenshotSaveOutcome::Saved)
+        return {ScreenshotEnd{ScreenshotNotice::Saved, path, 0}, false};
+    if (outcome == ScreenshotSaveOutcome::Busy)
+        return {ScreenshotEnd{ScreenshotNotice::Busy, {}, 0}, false};
+    if (outcome == ScreenshotSaveOutcome::Failed)
+        return {ScreenshotEnd{NoticeOfWriteError(errorCode), path, errorCode}, false};
+    // Cancelled: the next drawn frame once, then the player is told.
+    if (!retry)
+        return {std::nullopt, true};
+    return {ScreenshotEnd{ScreenshotNotice::Unreadable, path, 0}, false};
 }
 
 ScreenshotNoticeText TextOf(const ScreenshotNotice notice) noexcept

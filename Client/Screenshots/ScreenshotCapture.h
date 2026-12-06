@@ -10,16 +10,6 @@
 #include <utility>
 #include <vector>
 
-// How one requested screenshot ended.
-struct ScreenshotEnd
-{
-    ScreenshotNotice notice{};
-    // The file it was (or would have been) saved as; empty when it was not taken (Busy).
-    std::filesystem::path path;
-    // The HRESULT of a failed write; 0 otherwise.
-    std::int32_t errorCode{};
-};
-
 // F12 screenshots: the next drawn frame is saved as a PNG in the screenshot folder by the engine's writer thread
 // (RenderContext::SaveImageFile), so the game loop neither copies nor encodes it. A frame that was not drawn
 // (a resize, a lost device) is asked for once more. The game client (YOUMUGame) owns one as a value member.
