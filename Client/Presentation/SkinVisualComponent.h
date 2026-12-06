@@ -2,6 +2,7 @@
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -54,3 +55,22 @@ void SetSkinBaseStyle(PhantomCore::Visual2DNode &node, const PhantomCore::Visual
 // throws for a file, so a screen shows what it can.
 [[nodiscard]] PhantomCore::ImageLease LeaseSkinImage(PhantomCore::ScreenVisual2DManager &visuals,
                                                      const SkinSetSelection &skin, const std::filesystem::path &path);
+
+// The image of the skin path last asked for, for an owner that makes its nodes again and again (a list's rows). It
+// leases (LeaseSkinImage) only when the path changes, as after a skin change, so a path that decodes neither in the
+// skin nor in the Default Skin is not read and logged again for every row; its image stays empty.
+class SkinImageCache final
+{
+  public:
+    // Takes path's image unless path is the one held; the previous image ends once the new one is taken, so the
+    // caller makes its new nodes after removing the ones that drew it.
+    void Refresh(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+                 const std::filesystem::path &path);
+    [[nodiscard]] PhantomCore::ImageHandle Image() const noexcept { return image_.Get(); }
+    // Ends the image; the next Refresh leases again.
+    void Reset() noexcept;
+
+  private:
+    std::optional<std::filesystem::path> path_; // None before the first Refresh and after Reset.
+    PhantomCore::ImageLease image_;
+};

@@ -37,7 +37,9 @@ image_ = screenVisuals_.LeaseImage(imagePath); // ImageLease 멤버, canvasHandl
   - 소유자가 Canvas보다 먼저 `Shutdown`하는 하위 view(플레이 화면의 view들, `TitlePlayerView`, `SongListView`): `Shutdown`에서
     끝내지 않고 다음 `Initialize`나 자기 소멸 때 끝낸다.
   - 노드를 지우고 다시 만드는 목록(곡 카드, 즐겨찾기 탭, 기록 줄): 옛 노드를 지운 뒤 다시 받는다. 같은 그림이면 새
-    `ImageLease`를 받은 뒤 옛 것이 끝나므로 다시 읽지 않는다.
+    `ImageLease`를 받은 뒤 옛 것이 끝나므로 다시 읽지 않는다. 스킨 그림 하나를 줄마다 쓰면 `SkinImageCache`로 받는다:
+    경로가 바뀔 때(스킨 변경)만 다시 받으므로, 스킨과 기본 스킨 모두에서 디코드되지 않는 그림을 줄마다 다시 읽고 로그에
+    적지 않는다.
 - 스킨 그림은 `LeaseSkinImage`([스킨 대체](Assets.md))로 받는다. 반드시 있는 파일은 `LeaseImage`(실패하면 예외),
   없거나 깨질 수 있는 파일(곡 배경·아트워크)은 `TryLeaseImage`를 쓰고 돌아온 이유(`std::string`)로 대체 화면을 보인다.
 

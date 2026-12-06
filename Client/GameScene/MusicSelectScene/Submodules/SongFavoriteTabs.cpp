@@ -72,7 +72,7 @@ void SongFavoriteTabs::AddTab(std::uint64_t id, std::wstring name, bool selected
     // Underline tabs: no tab surface, only the underline image on the chosen or hovered tab.
     VisualStyle style{};
     style.normal = style.hovered = style.pressed = style.disabled = {1.0F, 1.0F, 1.0F, 0.0F};
-    const auto chosen = chosenUnderline_.Get(), hovered = hoveredUnderline_.Get();
+    const auto chosen = chosenUnderline_.Image(), hovered = hoveredUnderline_.Image();
     if (selected && chosen)
     {
         style.normalImage = style.hoveredImage = style.pressedImage = style.disabledImage = chosen;
@@ -97,8 +97,8 @@ void SongFavoriteTabs::Refresh(const SongFavorites &favorites, std::uint64_t sel
     if (revision_ == favorites.Revision() && selected_ == selected && textRevision_ == texts_->Revision()) return;
     for (const auto &tab : tabs_) static_cast<void>(content_->RemoveChild(tab.node));
     tabs_.clear();
-    chosenUnderline_ = LeaseSkinImage(*visuals_, skin_, skin_.Image("MusicSelect", "Category.Selected"));
-    hoveredUnderline_ = LeaseSkinImage(*visuals_, skin_, skin_.Image("MusicSelect", "Category.Hovered"));
+    chosenUnderline_.Refresh(*visuals_, skin_, skin_.Image("MusicSelect", "Category.Selected"));
+    hoveredUnderline_.Refresh(*visuals_, skin_, skin_.Image("MusicSelect", "Category.Hovered"));
     float x{};
     AddTab(0, std::wstring{texts_->Get("Favorites.all")}, selected == 0, x);
     for (const auto &folder : favorites.Values().folders)
