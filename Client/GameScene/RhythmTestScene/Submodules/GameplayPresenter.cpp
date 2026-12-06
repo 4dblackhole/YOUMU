@@ -165,12 +165,12 @@ void GameplayPresenter::Shutdown() noexcept
     preparingImages_.clear();
     preparedImages_ = 0;
     inputView_.Shutdown();
-    laneImage_ = {};
     shownAccuracy_.reset();
     nodes_.reset();
     canvasHandle_.Reset();
     // With the Canvas gone, ending the aliases forgets the skin paths they answered, so the next play tries them
     // again, and releases the fallbacks and the placeholder.
+    images_ = {};
     aliases_.clear();
     placeholder_.Reset();
     session_ = nullptr;

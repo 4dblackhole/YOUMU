@@ -31,6 +31,12 @@ class GameplayProgressView final
     void CreateTimeLabels(const UiFonts &fonts);
     void UpdateFillLayout();
 
+    // The bar's images; Shutdown keeps them (see GameplayPresenter).
+    struct Images
+    {
+        PhantomCore::ImageLease background, track, fill, marker;
+    };
+    Images images_;
     PhantomCore::Visual2DNode *root_{};
     PhantomCore::Visual2DNode *track_{};
     PhantomCore::Visual2DNode *fill_{};

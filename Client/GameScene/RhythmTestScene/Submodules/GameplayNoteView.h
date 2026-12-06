@@ -73,7 +73,8 @@ class GameplayNoteView final
     const PlaySession *session_{};
     std::unordered_map<NoteId, NoteVisualLayers> noteVisuals_;
     GameplayNoteVisibility visibility_;
-    std::map<std::wstring, PhantomCore::ImageHandle, std::less<>> noteImages_;
+    // The note images by skin file name. Shutdown keeps them (see GameplayPresenter); Initialize starts again.
+    std::map<std::wstring, PhantomCore::ImageLease, std::less<>> noteImages_;
     NoteArt art_;
     std::vector<NoteId> presentedNoteIds_;
     std::uint64_t presentationGeneration_{};

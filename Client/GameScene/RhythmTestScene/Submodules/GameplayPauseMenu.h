@@ -58,12 +58,17 @@ class GameplayPauseMenu final
     const TextCatalog &texts_;
     const SkinSetSelection &skin_; // The game client's; it outlives the menu (see the constructor).
     const UiFonts &fonts_;         // The same.
+    // The menu's skin images, leased by Build and ended in Shutdown after the Canvas whose sprites draw them.
+    struct Images
+    {
+        PhantomCore::ImageLease backdrop, prepTrack, prepFill, row, rowSelected, stepper, stepperSelected;
+    };
+    Images images_;
     PhantomCore::ScreenCanvasHandle handle_;
     PhantomCore::Visual2DInputRouter router_;
     std::array<PhantomCore::NodeId, 4> rows_{}, frames_{}, captions_{};
     std::array<PhantomCore::NodeId, 2> values_{}, previous_{}, next_{}, selectors_{}, descriptions_{};
     PhantomCore::NodeId rootId_{}, prepId_{}, prepPieceId_{};
-    PhantomCore::ImageHandle rowImage_{}, rowSelectedImage_{}, stepperImage_{}, stepperSelectedImage_{};
     std::optional<PhantomCore::Point> lastPointer_;
     std::size_t focus_{}, maxMeasures_{4};
     GameplayPauseChoice choice_;

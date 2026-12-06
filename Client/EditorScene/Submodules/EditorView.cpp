@@ -95,9 +95,10 @@ void EditorView::Shutdown() noexcept
     for (auto &tab : tabs_)
         tab->Shutdown();
     canvas.Reset();
-    // With the Canvas gone nothing draws the build images any more.
+    // With the Canvas gone nothing draws the build images or the icons any more.
     buildImages_.clear();
     drawnImages_.clear();
+    iconImages_.clear();
     node = nullptr;
     divisionSliderNode_ = nullptr;
     dialogScrim_ = nullptr;
@@ -248,7 +249,14 @@ void EditorView::Icon(Rect r, std::wstring_view name, Color tint)
 ImageHandle EditorView::IconImage(const std::wstring_view name)
 {
     // An icon the skin cannot give leaves an empty handle: the button then shows no icon.
-    return visuals.RegisterImage(Common(skin_, L"Icons." + std::wstring(name)));
+    auto path = Common(skin_, L"Icons." + std::wstring(name));
+    auto found = iconImages_.find(path);
+    if (found == iconImages_.end())
+    {
+        auto lease = LeaseSkinImage(visuals, skin_, path);
+        found = iconImages_.emplace(std::move(path), std::move(lease)).first;
+    }
+    return found->second.Get();
 }
 
 Visual2DOverlayLayer &EditorView::Overlays()

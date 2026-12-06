@@ -1,4 +1,5 @@
 #include "GameplayPresenter.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "GameplaySupport.h"
 #include "Presentation/BackgroundLayout.h"
 #include "Presentation/AccuracyText.h"
@@ -65,14 +66,15 @@ GameplayPresenter::Nodes GameplayPresenter::CreateNodes(Visual2DCanvas &canvas)
     auto &gear = root.CreateChild("ScrollGear");
     // The cobalt band with its hatch runs from the screen's left edge to the right edge; the input
     // panel and the lane cover all of it except the 4 px border and the strip left of the panel.
-    auto &border = CreateSprite(gear, {}, screenVisuals_.RegisterImage(InGameSkinAssetPath(skin_, L"Gear.Band")),
-                                "ScrollGear.Border");
+    images_.gearBand = LeaseSkinImage(screenVisuals_, skin_, InGameSkinAssetPath(skin_, L"Gear.Band"));
+    auto &border = CreateSprite(gear, {}, images_.gearBand.Get(), "ScrollGear.Border");
     // Author the lane in its reusable default orientation: local +Y is the
     // future-note direction and every lane-owned visual is a descendant.
     auto &lane = gear.CreateChild("ScrollGear.Lane");
     auto &inputRoot = gear.CreateChild("InputPresentation");
     inputRoot.SetZIndex(2);
-    const auto inputPanelImage = screenVisuals_.RegisterImage(InGameSkinAssetPath(skin_, L"InputPanel"));
+    images_.inputPanel = LeaseSkinImage(screenVisuals_, skin_, InGameSkinAssetPath(skin_, L"InputPanel"));
+    const auto inputPanelImage = images_.inputPanel.Get();
     inputPanelSize_ = ScaledImageSize(screenVisuals_, inputPanelImage);
     auto &inputPanel = CreateSprite(inputRoot, {0.0F, 0.0F, inputPanelSize_.width, inputPanelSize_.height},
                                     inputPanelImage, "Input.Panel");
@@ -124,12 +126,14 @@ void GameplayPresenter::CreateLaneVisuals()
 
     CreateLaneSurface();
 
-    const auto beamImage = screenVisuals_.RegisterImage(InGameSkinAssetPath(skin_, L"LaneLight"));
+    images_.laneLight = LeaseSkinImage(screenVisuals_, skin_, InGameSkinAssetPath(skin_, L"LaneLight"));
+    const auto beamImage = images_.laneLight.Get();
     keyBeam_.Initialize(lane, beamImage, ScaledImageSize(screenVisuals_, beamImage));
 
     noteView_.Attach(nodes_->canvas, lane);
 
-    const auto judgementImage = screenVisuals_.RegisterImage(InGameSkinAssetPath(skin_, L"JudgementCircle"));
+    images_.judgementCircle = LeaseSkinImage(screenVisuals_, skin_, InGameSkinAssetPath(skin_, L"JudgementCircle"));
+    const auto judgementImage = images_.judgementCircle.Get();
     const auto judgementSize = ScaledImageSize(screenVisuals_, judgementImage);
     auto &judgementLine = CreateSprite(
         lane,
@@ -150,8 +154,8 @@ void GameplayPresenter::CreateLaneVisuals()
 
 void GameplayPresenter::CreateLaneSurface()
 {
-    laneImage_ = screenVisuals_.RegisterImage(InGameSkinAssetPath(skin_, L"Lane"));
-    const auto tileSize = ScaledImageSize(screenVisuals_, laneImage_);
+    images_.lane = LeaseSkinImage(screenVisuals_, skin_, InGameSkinAssetPath(skin_, L"Lane"));
+    const auto tileSize = ScaledImageSize(screenVisuals_, images_.lane.Get());
     laneWidth_ = tileSize.width;
     laneTileLength_ = tileSize.height;
     judgementLocalY_ = laneWidth_ * 0.5F;
@@ -163,7 +167,7 @@ void GameplayPresenter::CreateLaneSurface()
 void GameplayPresenter::UpdateLaneSurfaceLayout(const float laneLength)
 {
     keyBeam_.SetLayout(laneWidth_, laneLength);
-    if (!laneImage_ || laneTileLength_ <= 0.0F)
+    if (!images_.lane || laneTileLength_ <= 0.0F)
     {
         return;
     }
@@ -173,7 +177,7 @@ void GameplayPresenter::UpdateLaneSurfaceLayout(const float laneLength)
     auto &laneTiles = nodes_->laneTiles;
     while (laneTiles.size() < requiredTiles)
     {
-        auto &tile = CreateSprite(nodes_->laneRoot, {}, laneImage_, "Lane.SurfaceTile");
+        auto &tile = CreateSprite(nodes_->laneRoot, {}, images_.lane.Get(), "Lane.SurfaceTile");
         tile.SetZIndex(0);
         laneTiles.emplace_back(tile);
     }

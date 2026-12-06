@@ -94,6 +94,9 @@ class GameplayJudgementView final
     std::uint64_t nextLineOrder_{};
     // MAX..POOR, then the BAD-recovery words for MAX..GOOD.
     std::array<PhantomCore::Visual2DNode *, 11> judgementImages_{};
+    // The images of the timing panel and of judgementImages_; Shutdown keeps them (see GameplayPresenter).
+    PhantomCore::ImageLease timingPanelImage_;
+    std::array<PhantomCore::ImageLease, 11> judgementLeases_;
     PhantomCore::Visual2DNode *activeJudgement_{};
     double judgementElapsedSeconds_{FeedbackSeconds};
 };

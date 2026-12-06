@@ -212,7 +212,8 @@ class MusicSelectView final
         SongSelectFooter footer;
         std::optional<OsuImportButton> importButton; // Only the editor's song select imports.
     };
-    // Popups and parts on the Canvas, from Initialize until Shutdown; declared after it and so destroyed first.
+    // Popups and parts on the Canvas, from Initialize until Shutdown; declared after it and so destroyed first. A part
+    // leases the images its nodes draw; Shutdown ends the parts right before the Canvas, with no frame between.
     std::optional<PhantomCore::Tooltip> tooltip_;
     std::optional<Parts> parts_;
     std::optional<OptionsPanel> options_;

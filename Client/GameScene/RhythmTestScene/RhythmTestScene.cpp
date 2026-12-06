@@ -1,5 +1,6 @@
 #include "RhythmTestScene.h"
 #include "App/AssetPaths.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "YOUMUAssets.h"
 #include "App/GameDataPaths.h"
 #include "App/OptionSettings.h"
@@ -124,10 +125,12 @@ void RhythmTestScene::Initialize(const EngineServices &services)
     UpdateBackground();
     // Redesigned loading screen (UI-02): one band across the screen introduces the song
     // and chart. The band is wider than any supported aspect so it always reaches both edges.
-    const auto loadingImage = [this](const wchar_t *key) { return visuals_.RegisterImage(Loading(skin_, key)); };
+    const auto loadingImage = [this](const wchar_t *key)
+    { return LeaseSkinImage(visuals_, skin_, Loading(skin_, key)); };
+    loadingImages_ = {loadingImage(L"Card"), loadingImage(L"BarTrack"), loadingImage(L"BarFill")};
     loadingCard_ = &root.CreateChild("Loading.Card");
     auto &card = *loadingCard_;
-    static_cast<void>(CreateSprite(card, {-2000, -80, 4000, 160}, loadingImage(L"Card"), "Loading.TitlePlate"));
+    static_cast<void>(CreateSprite(card, {-2000, -80, 4000, 160}, loadingImages_.card.Get(), "Loading.TitlePlate"));
     auto &title = CreateLabel(card, {-608, 6, 1216, 40}, launch_.songTitle, "Loading.Song");
     // Chart line: name, difficulty value (a dash until a formula exists) and the chart creator.
     auto patternLine = launch_.patternTitle.empty() ? launch_.patternPath.stem().wstring() : launch_.patternTitle;
@@ -148,9 +151,10 @@ void RhythmTestScene::Initialize(const EngineServices &services)
     style(pattern, 16, 700, ui_colors::theme::Caption);
     // The bar fills with the share of files ready and stays full once they are.
     auto &bar = CreateSprite(card, {-LoadingBarWidth * .5F, -48, LoadingBarWidth, LoadingBarHeight},
-                             loadingImage(L"BarTrack"), "Loading.Bar");
+                             loadingImages_.barTrack.Get(), "Loading.Bar");
     bar.SetClipRect({0, 0, LoadingBarWidth, LoadingBarHeight});
-    loadingBarPiece_ = &CreateSprite(bar, {0, 0, 0, LoadingBarHeight}, loadingImage(L"BarFill"), "Loading.BarPiece");
+    loadingBarPiece_ =
+        &CreateSprite(bar, {0, 0, 0, LoadingBarHeight}, loadingImages_.barFill.Get(), "Loading.BarPiece");
     FillLoadingBar(loadingBarPiece_, 0.0F);
     static_cast<void>(PreparePresentation());
 }
@@ -565,6 +569,7 @@ void RhythmTestScene::Shutdown() noexcept
     loadingCard_ = nullptr;
     loadingBarPiece_ = nullptr;
     loadingCanvas_.Reset();
+    loadingImages_ = {};
     view_.Shutdown(); // Release session observers before the session.
     // Both screens that drew the chart BG are gone, so its lease ends now.
     background_.Reset();
