@@ -15,8 +15,7 @@ LogoView::LogoView(ScreenVisual2DManager &screenVisuals, TextCatalog &texts, Opt
 
 void LogoView::Initialize(const EngineServices &services)
 {
-    width_ = services.windowWidth;
-    height_ = services.windowHeight;
+    window_.Borrow(services.window);
     textInput_ = services.textInput;
 
     // FixedHeight keeps the title measured against a 720-unit vertical
@@ -111,10 +110,8 @@ LogoCommand LogoView::Update(const InputState &rawInput, const double deltaSecon
     return command_;
 }
 
-void LogoView::OnResize(const std::uint32_t width, const std::uint32_t height)
+void LogoView::OnResize(std::uint32_t, std::uint32_t)
 {
-    width_ = width;
-    height_ = height;
     if (!nodes_)
         return;
     UpdateLayout();
@@ -123,6 +120,7 @@ void LogoView::OnResize(const std::uint32_t width, const std::uint32_t height)
 
 void LogoView::Shutdown() noexcept
 {
+    window_.Release();
     if (nodes_)
         inputRouter_.Reset(nodes_->canvas);
     keyboard_.Reset();

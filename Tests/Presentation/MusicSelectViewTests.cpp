@@ -155,6 +155,7 @@ namespace
             MeshRenderSystem meshes;
             TextRenderSystem textRendering;
             AudioSystem audio;
+            FixedWindowSize windowSize{{1280, 720}};
             TextCatalog texts("Client/Texts/Languages");
             const BuiltInAssets assets = InstallTestAssets();
             OptionSettings options("build/bpm-sort-unused.ini", assets);
@@ -178,7 +179,7 @@ namespace
             const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
-            view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
+            view.Initialize({meshes, textRendering, renderer, audio, windowSize});
             auto *canvas = visuals.FindCanvas(1);
             if (!canvas) throw std::runtime_error("BPM sort Canvas missing.");
             auto *sort = Find(canvas->Root(), "SortSelector");
@@ -369,6 +370,7 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         TextCatalog texts("Client/Texts/Languages");
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings options("build/sort-list-unused.ini", assets);
@@ -388,7 +390,7 @@ namespace
             visuals, state, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, skinSelection,
             *themeOwner, PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
-        view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
+        view.Initialize({meshes, textRendering, renderer, audio, windowSize});
         auto *canvas = visuals.FindCanvas(1);
         if (canvas == nullptr)
             throw std::runtime_error("Sort list Canvas missing.");
@@ -461,6 +463,7 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         TextCatalog texts("Client/Texts/Languages");
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings options("build/common-parts-unused.ini", assets);
@@ -483,7 +486,7 @@ namespace
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
-        view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
+        view.Initialize({meshes, textRendering, renderer, audio, windowSize});
         auto *canvas = visuals.FindCanvas(1);
         if (canvas == nullptr)
             throw std::runtime_error("Common parts Canvas missing.");
@@ -623,6 +626,7 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         const BuiltInAssets assets = InstallTestAssets();
         TextCatalog texts{assets};
         OptionSettings options("build/panel-opacity-unused.ini", assets);
@@ -643,7 +647,7 @@ namespace
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,CreateSongSelectRole(purpose)->Features(),texts,options,skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
-        view.Initialize({meshes,textRendering,renderer,audio,1280,720});
+        view.Initialize({meshes,textRendering,renderer,audio, windowSize});
         view.SetVisible(true);
         auto *canvas = visuals.FindCanvas(1);
         if (!canvas) throw std::runtime_error("Panel regression Canvas missing.");
@@ -651,6 +655,7 @@ namespace
         for (const auto width : {405U,1280U,1920U})
         {
             visuals.OnResize(width,720);
+            windowSize.SetClientSize({width,720});
             view.OnResize(width,720);
             static_cast<void>(canvas->BuildDrawList());
             for (const auto *name : {"RecordPanel","SongInformation","SongBrowser"})
@@ -985,6 +990,7 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         TextCatalog texts("Client/Texts/Languages");
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings options("build/osu-import-panel-unused.ini", assets);
@@ -996,7 +1002,7 @@ namespace
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(SongSelectPurpose::Editor)->Features(), texts, options, skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
-        view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
+        view.Initialize({meshes, textRendering, renderer, audio, windowSize});
         auto *canvas = visuals.FindCanvas(1);
         if (!canvas) throw std::runtime_error("Import list Canvas missing.");
         using Difficulty = OsuImportDifficulty;
@@ -1173,6 +1179,7 @@ namespace
             MeshRenderSystem meshes;
             TextRenderSystem textRendering;
             AudioSystem audio;
+            FixedWindowSize windowSize{{1280, 720}};
             TextCatalog texts("Client/Texts/Languages");
             const BuiltInAssets assets = InstallTestAssets();
             OptionSettings options("build/metadata-lines-unused.ini", assets);
@@ -1198,7 +1205,7 @@ namespace
             const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
-            view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
+            view.Initialize({meshes, textRendering, renderer, audio, windowSize});
             auto *canvas = visuals.FindCanvas(1);
             if (!canvas) throw std::runtime_error("Metadata-lines Canvas missing.");
             const auto field = [&](Visual2DNode &parent, const char *name) -> std::wstring_view
@@ -1390,6 +1397,7 @@ namespace
             MeshRenderSystem meshes;
             TextRenderSystem textRendering;
             AudioSystem audio;
+            FixedWindowSize windowSize{{1280, 720}};
             TextCatalog texts("Client/Texts/Languages");
             const BuiltInAssets assets = InstallTestAssets();
             OptionSettings options("build/favorites-view-unused.ini", assets);
@@ -1418,7 +1426,7 @@ namespace
             const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
-            view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
+            view.Initialize({meshes, textRendering, renderer, audio, windowSize});
             auto *canvas = visuals.FindCanvas(1);
             if (!canvas) throw std::runtime_error("Favorites Canvas missing.");
             InputState none;
@@ -1537,12 +1545,14 @@ namespace
             for (const auto [width, expected] : {std::pair{960U, 600.0F}, std::pair{480U, 480.0F}})
             {
                 visuals.OnResize(width, 720);
+                windowSize.SetClientSize({width, 720});
                 view.OnResize(width, 720);
                 const auto panel = Find(canvas->Root(), "Favorites.Panel")->BoundsInCanvas();
                 Check(std::abs(panel.width - expected) < .5F && std::abs(panel.x + panel.width / 2) < .5F,
                       "The collection panel keeps 600 on 4:3 and scales down only where it does not fit.");
             }
             visuals.OnResize(1280, 720);
+            windowSize.SetClientSize({1280, 720});
             view.OnResize(1280, 720);
             Check(state.Favorites().Values().folders.size() == 12, "Refused names change nothing saved.");
             click("Favorites.Apply");
@@ -1582,6 +1592,7 @@ namespace
             MeshRenderSystem meshes;
             TextRenderSystem textRendering;
             AudioSystem audio;
+            FixedWindowSize windowSize{{1280, 720}};
             TextCatalog texts("Client/Texts/Languages");
             const BuiltInAssets assets = InstallTestAssets();
             OptionSettings options("build/song-filter-unused.ini", assets);
@@ -1599,7 +1610,7 @@ namespace
             const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
-            view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
+            view.Initialize({meshes, textRendering, renderer, audio, windowSize});
             auto *canvas = visuals.FindCanvas(1);
             if (!canvas) throw std::runtime_error("Filter projection Canvas missing.");
             Check(!Find(canvas->Root(), "Difficulty.0") && Find(canvas->Root(), "Difficulty.1") &&
@@ -1668,6 +1679,7 @@ namespace
             for (const auto width : {900U, 1920U})
             {
                 visuals.OnResize(width, 720);
+                windowSize.SetClientSize({width, 720});
                 view.OnResize(width, 720);
                 const auto sort = Find(canvas->Root(), "SortSelector")->BoundsInCanvas();
                 const auto filter = button->BoundsInCanvas();
@@ -1687,6 +1699,7 @@ namespace
             MeshRenderSystem meshes;
             TextRenderSystem textRendering;
             AudioSystem audio;
+            FixedWindowSize windowSize{{1280, 720}};
             TextCatalog texts("Client/Texts/Languages");
             const BuiltInAssets assets = InstallTestAssets();
             OptionSettings options("build/hp-information-unused.ini", assets);
@@ -1703,7 +1716,7 @@ namespace
             const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
             auto &view = *viewOwner;
-            view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
+            view.Initialize({meshes, textRendering, renderer, audio, windowSize});
             auto *canvas = visuals.FindCanvas(1);
             if (!canvas) throw std::runtime_error("HP information Canvas missing.");
             auto *hp = Find(canvas->Root(), "Detail.HP.Value");
@@ -1723,6 +1736,7 @@ namespace
             for (const auto width : {900U, 1280U, 1920U})
             {
                 visuals.OnResize(width, 720);
+                windowSize.SetClientSize({width, 720});
                 view.OnResize(width, 720);
                 const auto bounds = panel->BoundsInCanvas();
                 float previousRight = bounds.x;
@@ -1906,6 +1920,7 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         const BuiltInAssets assets = InstallTestAssets();
         TextCatalog texts{assets};
         texts.SetLanguage(Language::English);
@@ -1932,7 +1947,7 @@ namespace
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
-        view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
+        view.Initialize({meshes, textRendering, renderer, audio, windowSize});
         auto *canvas = visuals.FindCanvas(1);
         if (!canvas) throw std::runtime_error("Song menu Canvas missing.");
         InputState input;
@@ -2288,6 +2303,7 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         const BuiltInAssets assets = InstallTestAssets();
         TextCatalog texts{assets};
         texts.SetLanguage(Language::English);
@@ -2307,7 +2323,7 @@ namespace
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
-        view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
+        view.Initialize({meshes, textRendering, renderer, audio, windowSize});
         view.RebuildVisibleSongs();
         auto *canvas = visuals.FindCanvas(1);
         if (!canvas) throw std::runtime_error("Re-entry Canvas missing.");
@@ -2333,6 +2349,7 @@ namespace
         visuals.ReleaseImage(ImageHandle{before});
         visuals.OnResize(2560, 1440);
         view.RebuildVisibleSongs();
+        windowSize.SetClientSize({2560, 1440});
         view.OnResize(2560, 1440);
         Check(backgroundSteps() == std::vector<std::uint32_t>{2048, 4096},
               "Re-entry after the window grew reads the background once, for the new window.");
@@ -2351,6 +2368,7 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         const BuiltInAssets assets = InstallTestAssets();
         TextCatalog texts{assets};
         texts.SetLanguage(Language::English);
@@ -2379,7 +2397,7 @@ namespace
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(purpose)->Features(), texts, options, skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
-        view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
+        view.Initialize({meshes, textRendering, renderer, audio, windowSize});
         auto *canvas = visuals.FindCanvas(1);
         if (!canvas) throw std::runtime_error("Background Canvas missing.");
         const auto detail = [&](const char *name) -> std::wstring_view {
@@ -2498,6 +2516,7 @@ namespace
         for (const auto width : {900U, 1920U})
         {
             visuals.OnResize(width, 720);
+            windowSize.SetClientSize({width, 720});
             view.OnResize(width, 720);
             Check(image->NodeSize().width == 196 && image->NodeSize().height == 196 &&
                       preview->NodeSize().width == 206,
@@ -2571,6 +2590,7 @@ namespace
         }
         Renderer renderer;ScreenVisual2DManager visuals;visuals.Initialize(renderer,{1280,720});
         MeshRenderSystem meshes;TextRenderSystem textRendering;AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         TextCatalog texts("Client/Texts/Languages");
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings options(directory / "Option.ini", assets);
@@ -2591,7 +2611,7 @@ namespace
         const UiTheme &theme = *themeOwner;
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(),texts,options,skinSelection,theme,database);
         auto &view = *viewOwner;
-        view.Initialize({meshes,textRendering,renderer,audio,1280,720});auto *canvas=visuals.FindCanvas(1);
+        view.Initialize({meshes,textRendering,renderer,audio, windowSize});auto *canvas=visuals.FindCanvas(1);
         Check(canvas!=nullptr,"Record history owns its selection canvas.");InputState input;
         const auto rows=[&]{return Find(canvas->Root(),"RecordRows")->Children().size();};
         const auto wait=[&](std::size_t expected){
@@ -2879,6 +2899,7 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         TextCatalog texts("Client/Texts/Languages");
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings options(directory / "Option.ini", assets);
@@ -2898,7 +2919,7 @@ namespace
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts,
                                                                  options, skinSelection, theme, database);
         auto &view = *viewOwner;
-        view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
+        view.Initialize({meshes, textRendering, renderer, audio, windowSize});
         auto *canvas = visuals.FindCanvas(1);
         Check(canvas != nullptr, "Record deletion owns its selection canvas.");
         InputState input;
@@ -3046,6 +3067,7 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         TextCatalog texts("Client/Texts/Languages");
         const std::filesystem::path file = "build/notation-view-options.ini";
         std::filesystem::remove(file);
@@ -3079,7 +3101,7 @@ namespace
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
-        view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
+        view.Initialize({meshes, textRendering, renderer, audio, windowSize});
         auto *canvas = visuals.FindCanvas(1);
         if (!canvas) throw std::runtime_error("Notation Canvas missing.");
         const auto caption = [&](const std::string &card, const std::string &line)
@@ -3123,6 +3145,7 @@ namespace
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         TextCatalog texts("Client/Texts/Languages");
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings options("build/alert-unused.ini", assets);
@@ -3139,7 +3162,7 @@ namespace
         const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, skinSelection, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
-        view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
+        view.Initialize({meshes, textRendering, renderer, audio, windowSize});
         auto *canvas = visuals.FindCanvas(1);
         if (!canvas) throw std::runtime_error("Alert Canvas missing.");
         InputState input;
@@ -3254,6 +3277,7 @@ int main()
         MeshRenderSystem meshes;
         TextRenderSystem textRendering;
         AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
         TextCatalog texts{assets};
         OptionSettings options("build/performance-view-test-unused.ini", assets);
         SongSelectionState selection;
@@ -3274,7 +3298,7 @@ int main()
             std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &view = *viewOwner;
-        view.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
+        view.Initialize({meshes, textRendering, renderer, audio, windowSize});
         auto *canvas = visuals.FindCanvas(1);
         if (!canvas)
             throw std::runtime_error("Music selection Canvas missing.");
@@ -3289,6 +3313,7 @@ int main()
                   "Focus changes must preserve the original row index and keep the active tree bounded.");
         }
         visuals.OnResize(900, 720);
+        windowSize.SetClientSize({900, 720});
         view.OnResize(900, 720);
         Check(Cards(canvas->Root()) < 20 && HasCard(canvas->Root(), 0), "Resize must retain the focused visible card.");
         selection.SetSearchText(L"4999 ARTIST");
@@ -3305,13 +3330,13 @@ int main()
         view.Shutdown();
         Check(visuals.CanvasCount() == 0, "Virtualized view must release its Canvas.");
         selection.SetSearchText({});
-        TestDifficultyClick(visuals, selection, texts, options, {meshes, textRendering, renderer, audio, 1280, 720});
+        TestDifficultyClick(visuals, selection, texts, options, {meshes, textRendering, renderer, audio, windowSize});
         EditCatalog(selection, [&](auto &catalog) { catalog.songs[0].patterns.clear(); });
         const auto editorOwner =
             std::make_unique<MusicSelectView>(visuals, selection, CreateSongSelectRole(SongSelectPurpose::Editor)->Features(), texts, options, skinSelection, theme,
                 PlayRecordDatabasePath(assets.ExecutableDirectory()));
         auto &editor = *editorOwner;
-        editor.Initialize({meshes, textRendering, renderer, audio, 1280, 720});
+        editor.Initialize({meshes, textRendering, renderer, audio, windowSize});
         canvas = visuals.FindCanvas(4);
         if (!canvas)
             throw std::runtime_error("Editor song-select Canvas missing.");
@@ -3335,7 +3360,7 @@ int main()
         Click(*canvas, *importButton);
         Check(Asks<SongSelectCommand::ConvertOsu>(editor.Update(input, 0)), "Import osu! folder must issue the import command.");
         editor.Shutdown();
-        TestFocusLeavesWithScene(visuals, selection, texts, options, {meshes, textRendering, renderer, audio, 1280, 720});
+        TestFocusLeavesWithScene(visuals, selection, texts, options, {meshes, textRendering, renderer, audio, windowSize});
         TestRebuildKeepsDifficulty();
         TestNativeSongSearch();
         TestPlayOptionsPanel();

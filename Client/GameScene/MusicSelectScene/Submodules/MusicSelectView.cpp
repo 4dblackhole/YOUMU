@@ -44,8 +44,7 @@ MusicSelectView::Parts::Parts(Visual2DCanvas &canvas, const SongSelectUi &ui, So
 
 void MusicSelectView::Initialize(const EngineServices &services)
 {
-    width_ = services.windowWidth;
-    height_ = services.windowHeight;
+    window_.Borrow(services.window);
     textInput_ = services.textInput;
     artwork_.Initialize(services.visual2DRendering);
     canvasHandle_ = screenVisuals_.CreateOwnedCanvas(
@@ -201,10 +200,8 @@ void MusicSelectView::CloseCovers()
     canvas_->Overlays().CloseAll();
 }
 
-void MusicSelectView::OnResize(const std::uint32_t width, const std::uint32_t height)
+void MusicSelectView::OnResize(std::uint32_t, std::uint32_t)
 {
-    width_ = width;
-    height_ = height;
     if (canvas_ != nullptr)
     {
         UpdateResponsiveLayout();
@@ -217,6 +214,7 @@ void MusicSelectView::OnResize(const std::uint32_t width, const std::uint32_t he
 
 void MusicSelectView::Shutdown() noexcept
 {
+    window_.Release();
     alert_.reset();
     songMenu_.Shutdown();
     playOptionsPanel_.reset();
@@ -376,8 +374,9 @@ void MusicSelectView::ApplyTexts()
     if (playOptionsPanel_)
         playOptionsPanel_->RefreshTexts();
     filterPanel_.RefreshTexts();
-    records_.SetViewport(height_);
-    filterPanel_.SetViewport(width_, height_);
+    const auto window = window_.Size();
+    records_.SetViewport(window.height);
+    filterPanel_.SetViewport(window.width, window.height);
     favoriteTabs_.Refresh(selection_.Favorites(), selection_.FavoriteFolder());
     favoritesPanel_.RefreshTexts();
     osuImportPanel_.RefreshTexts();
@@ -406,10 +405,11 @@ void MusicSelectView::UpdateResponsiveLayout()
     favoriteTabs_.SetBounds(TopLeft(layout::Tabs, parts_->browser.Node().NodeSize().height));
     songList_.SetLayout();
     parts_->footer.Layout(frame);
-    filterPanel_.SetViewport(width_, height_);
+    const auto window = window_.Size();
+    filterPanel_.SetViewport(window.width, window.height);
     if (playOptionsPanel_)
-        playOptionsPanel_->SetViewport(height_);
-    records_.SetViewport(height_);
+        playOptionsPanel_->SetViewport(window.height);
+    records_.SetViewport(window.height);
     favoritesPanel_.SetViewport();
     osuImportPanel_.SetViewport();
 }
