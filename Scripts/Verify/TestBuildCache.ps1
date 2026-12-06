@@ -14,12 +14,22 @@
 #     cl.exe와 INCLUDE로 갈음합니다.
 # 끄려면 YOUMU_TEST_BUILD_CACHE=0 (Test.ps1 -NoBuildCache). 캐시 폴더: build/verify/test-builds
 #
+# YOUMU_TEST_ASAN=1(Test.ps1 -Asan)이면 테스트 소스를 AddressSanitizer로 컴파일합니다. 해제한 메모리 읽기 같은 오류를
+# 그 자리에서 보고하고 종료합니다. Client .obj·라이브러리는 계측하지 않지만 할당기는 프로세스 전체에서 바뀌므로
+# 테스트가 Client 객체의 해제된 메모리를 읽는 것도 잡힙니다. 계측하지 않은 .obj와 섞이므로 컨테이너 주석
+# (vector·string의 쓰지 않는 용량 표시)은 끕니다. 런타임 DLL은 개발자 환경 PATH의 cl.exe 폴더에서 읽습니다.
+#
 # 상태는 전역 변수 하나에 둡니다. `cl`은 러너 스크립트 안에서 불리고, 그때 $script: 범위는 러너의 것이기 때문입니다.
 $global:YoumuTestBuild = @{
     Compiler   = (Get-Command cl -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
     CacheDir   = Join-Path $script:VerifyLogDir 'test-builds'
     # INCLUDE에 든 폴더(컴파일러·Windows SDK). 이 아래 헤더는 하나씩 보지 않습니다.
     SystemDirs = @("$env:INCLUDE" -split ';' | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\').ToLowerInvariant() + '\' })
+    # 보고에 줄 번호가 나오도록 디버그 정보를 .obj에 넣습니다(/Z7: 컴파일러 PDB를 따로 만들지 않음).
+    SanitizerOptions = @()
+}
+if ($env:YOUMU_TEST_ASAN -eq '1') {
+    $global:YoumuTestBuild.SanitizerOptions = @('/fsanitize=address', '/Z7', '/D_DISABLE_VECTOR_ANNOTATION', '/D_DISABLE_STRING_ANNOTATION')
 }
 
 function Get-TestBuildHash([string]$Text) {
@@ -64,7 +74,7 @@ function cl {
     # 경고는 오류: 컴파일러 옵션은 맨 앞에, 링커 옵션은 /link 뒤(맨 끝)에 둡니다. 캐시 키에도 들어갑니다.
     $linkerWarnings = @('/WX')
     if ([Array]::IndexOf($arguments, '/link') -lt 0) { $linkerWarnings = @('/link', '/WX') }
-    $arguments = @('/WX') + $arguments + $linkerWarnings
+    $arguments = @('/WX') + $cache.SanitizerOptions + $arguments + $linkerWarnings
     $outputArgument = $arguments | Where-Object { $_ -like '/Fe*' } | Select-Object -First 1
     if ($env:YOUMU_TEST_BUILD_CACHE -eq '0' -or -not $outputArgument) {
         & $cache.Compiler @arguments

@@ -22,6 +22,7 @@
 | main 병합 전(전체) | Debug/Release 솔루션 빌드, 로직·카탈로그, 구성마다 smoke 4종, 러너, Client 코드 분석, 아키텍처, 조건식, 스타일 | `VerifyAll.ps1` |
 | 데모 갱신 전 | 병합 전 검사. 병합된 변경이 그 경로를 바꿨을 때만 [같은 부하](#gpu-장시간-시험)를 1~2분씩 | `StressClient`, `--stress=` |
 | 변경이 상당히 쌓였을 때 한 번 | [GPU 장시간 시험](#gpu-장시간-시험) 전체 | 같음 |
+| 큰 묶음을 병합한 뒤 한 번 | 러너를 AddressSanitizer로(해제한 메모리 읽기 같은 메모리 오류) | `VerifyAll.ps1 -Asan` |
 
 ### 기능 테스트 만들기
 
@@ -93,9 +94,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 
 | 스크립트 | 인자(기본값) | 하는 일 |
 | --- | --- | --- |
-| `VerifyAll.ps1` | `-Runners "A,B"`(비우면 전부), `-SkipAnalysis`, `-Full` | Debug 빌드 → Debug 테스트 → Release 빌드 → Release 테스트 → Client 코드 분석 Debug/Release → 아키텍처 → 조건식 둘 → 스타일 self-test → 스타일(YOUMU, 서브모듈 엔진). 첫 실패에서 멈춘다 |
+| `VerifyAll.ps1` | `-Runners "A,B"`(비우면 전부), `-SkipAnalysis`, `-Full`, `-Asan` | Debug 빌드 → Debug 테스트 →(`-Asan`: Debug ASan 러너) → Release 빌드 → Release 테스트 → Client 코드 분석 Debug/Release → 아키텍처 → 조건식 둘 → 스타일 self-test → 스타일(YOUMU, 서브모듈 엔진). 첫 실패에서 멈춘다 |
 | `Build.ps1` | `-Configuration`(Debug), `-Target`(Build), `-Analyze` | 솔루션 빌드. `-Analyze`는 Client 코드 분석만 |
-| `Test.ps1` | `-Configuration`(Debug), `-Core`, `-Runners A,B`, `-AllRunners`, `-NoBuildCache` | `-Core`: 로직·카탈로그 테스트와 smoke 4종. 이어서 고른 러너 |
+| `Test.ps1` | `-Configuration`(Debug), `-Core`, `-Runners A,B`, `-AllRunners`, `-NoBuildCache`, `-Asan` | `-Core`: 로직·카탈로그 테스트와 smoke 4종. 이어서 고른 러너 |
 | `SyntaxCheck.ps1` | `-Files a.cpp,b.cpp`, `-Tests` | 잠금 없이 `cl /Zs`로 문법만. `-Tests`는 `Pch.h`를 강제로 넣지 않는다 |
 | `Architecture.ps1` | `CheckArchitecture.ps1`의 인자 | `rg`를 확인하고 `Scripts/CheckArchitecture.ps1` 실행 |
 | `count_conditions.py` | `--check`, `--list`, `[폴더…]` | `if`·`while` 조건 안에 `&&`·`\|\|`가 세 개 이상인 자리(Tests 포함). `--check`는 있으면 종료 코드 1 |
@@ -112,6 +113,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
   바뀌지 않은 소스의 Client 코드 분석. 분석은 전용 폴더에서 하므로 일반 빌드 산출물을 건드리지 않는다.
 - **`-Full`**(`Test.ps1 -NoBuildCache`, `Build.ps1 -Analyze -Target Rebuild`): 둘 다 처음부터 다시 만든다.
   Visual Studio·Windows SDK·FMOD SDK를 바꾼 뒤, 보관한 결과가 의심될 때, 수정 시각을 되돌리는 도구로 파일을 바꿨을 때 쓴다.
+- **`-Asan`**(`Test.ps1 -Asan`): 러너의 테스트 소스를 `/fsanitize=address`로 늘 다시 빌드해 돌린다. `-Core`와 함께 쓰지 않는다.
+  - 할당기는 프로세스 전체에서 바뀌므로, 계측하지 않은 Client 객체의 해제된 메모리를 테스트가 읽어도 잡힌다.
+    Client 코드 자체의 접근은 계측하지 않는다.
+  - 계측하지 않은 .obj와 섞이므로 vector·string 컨테이너 주석은 끈다.
+  - 오류가 나면 그 러너 로그(`build/verify/<러너>-Debug.log`)에 `ERROR: AddressSanitizer`와 호출 스택이 남는다.
+  - 돌린 뒤 `bin/x64/Debug`의 러너 exe는 계측된 것이다. 다음 `Test.ps1`이 다시 가져다 놓는다.
 
 **경고는 오류다.** 스크립트로 빌드하는 모든 것(러너 테스트 exe, 솔루션의 모든 프로젝트, Client 코드 분석)의 컴파일·링크·
 분석 경고는 그 단계를 실패시키고, 고칠 때까지 다시 돌려도 실패한다.
