@@ -62,6 +62,7 @@ bool GameplayAudioRouter::Initialize(
 
     errorMessage.clear();
     lastError_.clear();
+    musicError_.clear();
     return true;
 }
 
@@ -94,6 +95,7 @@ void GameplayAudioRouter::Shutdown() noexcept
     buses_.clear();
     audioSystem_ = nullptr;
     lastError_.clear();
+    musicError_.clear();
 }
 
 bool GameplayAudioRouter::RegisterSound(
@@ -188,9 +190,16 @@ AudioResourceState GameplayAudioRouter::PrepareResources()
         const auto sameClip = [&](const auto &entry) { return entry.second.clip == registered.clip; };
         if (std::any_of(clips_.begin(), sound, sameClip))
             continue;
-        ++loadedFiles_.total;
         const auto status = registered.clip->Poll();
-        if (const auto *const reason = std::get_if<std::string>(&status))
+        const auto *const reason = std::get_if<std::string>(&status);
+        // The music's failure is decided from this same poll: kept for MusicError, not a failure of the resources.
+        if (reason && id == "Music.Track")
+        {
+            musicError_ = *reason;
+            continue;
+        }
+        ++loadedFiles_.total;
+        if (reason)
         {
             lastError_ = id + ": " + *reason;
             return AudioResourceState::Failed;
@@ -201,17 +210,6 @@ AudioResourceState GameplayAudioRouter::PrepareResources()
             ++loadedFiles_.ready;
     }
     return ready;
-}
-
-std::optional<std::string> GameplayAudioRouter::MusicLoadFailure()
-{
-    const auto music = clips_.find("Music.Track");
-    if (music == clips_.end())
-        return std::nullopt;
-    auto status = music->second.clip->Poll();
-    if (auto *const reason = std::get_if<std::string>(&status))
-        return std::move(*reason);
-    return std::nullopt;
 }
 
 void GameplayAudioRouter::DropMusic()
@@ -225,7 +223,7 @@ void GameplayAudioRouter::DropMusic()
     }
     musicPositioned_ = false;
     musicPastEnd_ = false;
-    lastError_.clear();
+    musicError_.clear();
     const auto music = clips_.find("Music.Track");
     if (music == clips_.end())
         return;
@@ -246,13 +244,13 @@ AudioResourceState GameplayAudioRouter::PrepareMusicAt(RhythmTime position)
     const auto found = clips_.find("Music.Track");
     if (found == clips_.end())
     {
-        lastError_ = "No music clip is registered.";
+        musicError_ = "No music clip is registered.";
         return Preparation::Failed;
     }
     auto status = found->second.clip->Poll();
     if (auto *const reason = std::get_if<std::string>(&status))
     {
-        lastError_ = std::move(*reason);
+        musicError_ = std::move(*reason);
         return Preparation::Failed;
     }
     if (std::get<AudioClipLoadState>(status) == AudioClipLoadState::Loading)
@@ -261,7 +259,7 @@ AudioResourceState GameplayAudioRouter::PrepareMusicAt(RhythmTime position)
     const std::optional<std::uint64_t> duration = found->second.clip->GetDurationMicroseconds(error);
     if (!duration)
     {
-        lastError_ = std::move(error);
+        musicError_ = std::move(error);
         return Preparation::Failed;
     }
     const auto sourcePosition = static_cast<std::uint64_t>(std::max(position.count(), RhythmTime::rep{}));
@@ -293,7 +291,7 @@ AudioResourceState GameplayAudioRouter::PositionMusicVoice(const std::uint64_t s
     {
         if (!playback_.Restart(*musicVoice_, PausedMusicSettings(sourcePosition), MusicBus(), error))
         {
-            lastError_ = std::move(error);
+            musicError_ = std::move(error);
             return Preparation::Failed;
         }
         musicPositioned_ = true;
@@ -301,13 +299,13 @@ AudioResourceState GameplayAudioRouter::PositionMusicVoice(const std::uint64_t s
     auto* const voice = FindMusicVoice();
     if (!voice)
     {
-        lastError_ = "The prepared music voice is no longer available.";
+        musicError_ = "The prepared music voice is no longer available.";
         return Preparation::Failed;
     }
     auto prepared = voice->PreparationState();
     if (auto *const reason = std::get_if<std::string>(&prepared))
     {
-        lastError_ = std::move(*reason);
+        musicError_ = std::move(*reason);
         return Preparation::Failed;
     }
     const bool ready = std::get<AudioPreparationState>(prepared) == AudioPreparationState::Ready;
@@ -321,7 +319,7 @@ AudioResourceState GameplayAudioRouter::StartMusicVoice(const std::shared_ptr<Au
     musicVoice_ = playback_.Play(clip, PausedMusicSettings(sourcePosition), MusicBus(), error);
     if (!musicVoice_)
     {
-        lastError_ = std::move(error);
+        musicError_ = std::move(error);
         return AudioResourceState::Failed;
     }
     voices_.push_back(*musicVoice_);
@@ -352,16 +350,16 @@ bool GameplayAudioRouter::StartPreparedMusic(RhythmTime sourceStart, const Rhyth
     std::string error;
     if (!voice)
     {
-        lastError_ = "The prepared music voice is no longer available.";
+        musicError_ = "The prepared music voice is no longer available.";
         return false;
     }
     if (!voice->SetDelay(timer.ToDspClock(sourceStart), std::nullopt, error) ||
         !voice->SetPaused(false, error))
     {
-        lastError_ = std::move(error);
+        musicError_ = std::move(error);
         return false;
     }
-    lastError_.clear();
+    musicError_.clear();
     return true;
 }
 void GameplayAudioRouter::ResetAutomation()

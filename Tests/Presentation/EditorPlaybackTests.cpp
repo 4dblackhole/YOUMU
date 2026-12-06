@@ -501,6 +501,8 @@ namespace
               "Music that does not decode leaves playback running without it.");
         Check(playback.MusicWarning() && playback.MusicWarning()->find("music probe decode failure") != std::string::npos,
               "The music warning says why the music did not decode.");
+        Check(playback.DroppedMusicOf(1) && !playback.DroppedMusicOf(2),
+              "The dropped music belongs to the files it was read from, not to the next ones.");
         dspClock = 5280; // 90 ms played: the zero-time hit is queued for 5760.
         playback.Update(files, 1, cues, 1, chartEnd);
         Check(probes.size() == 1 && probes.back()->path == "don" && probes.back()->settings.startDspClock == 5760,
