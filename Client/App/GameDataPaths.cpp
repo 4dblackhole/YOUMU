@@ -24,3 +24,8 @@ std::filesystem::path GameCrashDirectory(const std::filesystem::path &gameFolder
 {
     return GameDataDirectory(gameFolder) / L"Crash";
 }
+
+std::filesystem::path GameScreenshotDirectory(const std::filesystem::path &gameFolder)
+{
+    return GameDataDirectory(gameFolder) / L"Screenshots";
+}

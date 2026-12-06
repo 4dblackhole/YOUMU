@@ -23,6 +23,7 @@
 #include <Windows.h>
 
 #include <algorithm>
+#include <format>
 #include <functional>
 #include <memory>
 #include <stdexcept>
@@ -133,7 +134,8 @@ YOUMUGame::YOUMUGame(const BuiltInAssets &assets, const bool smokeTest, std::str
       texts_(assets), optionSettings_(OptionSettings::NextToExecutable(assets), assets),
       titleLibrary_(AudioPlayback(), optionSettings_, assets_, chartLoads_),
       editorLibrary_(AudioPlayback(), optionSettings_, assets_, chartLoads_), performanceBand_(fonts_, texts_),
-      volumeOverlay_(fonts_, optionSettings_), diagnostics_(diagnostics), launch_(std::move(launch))
+      volumeOverlay_(fonts_, optionSettings_), screenshots_(GameScreenshotDirectory(assets.ExecutableDirectory())),
+      toasts_(fonts_, skins_, folderOpener_), diagnostics_(diagnostics), launch_(std::move(launch))
 {
     std::string error;
     // Invalid/unwritable settings must not prevent startup. The options panel
@@ -306,6 +308,8 @@ void YOUMUGame::OnClientInitialized(const EngineServices &services)
     performanceBand_.SetVisible(showPerformanceOverlay_);
     // Alt+wheel volume on every screen; it runs after the screens, which ignore the wheel while Alt is held.
     volumeOverlay_.Initialize(ScreenVisuals(), services.windowControl);
+    // F12 screenshot toasts above everything, in the same corner (they rise over the volume meters).
+    toasts_.Initialize(ScreenVisuals(), services.window);
     // The control styles take their skin parts now that images can be registered.
     theme_.Refresh(skins_, ScreenVisuals());
     themeSkinRevision_ = skins_.Revision();
@@ -342,6 +346,38 @@ void YOUMUGame::OnClientUpdated(const UpdateContext &context)
         stress_->Update(context, Scenes());
     performanceBand_.Update();
     volumeOverlay_.Update(context.input, context.deltaSeconds);
+    UpdateScreenshots(context);
+}
+
+bool YOUMUGame::ClaimsPointer(const UpdateContext &context)
+{
+    return toasts_.ClaimsPointer(context.input);
+}
+
+void YOUMUGame::UpdateScreenshots(const UpdateContext &context)
+{
+    // F12 works on every screen; the screenshot stress asks on every Update, past the engine's limit.
+    const bool stressShots = launch_.stress.has_value() && launch_.stress->screenshots;
+    if (context.input.WasKeyPressed(VK_F12) || stressShots)
+        screenshots_.Request();
+    for (const ScreenshotEnd &end : screenshots_.TakeEnded())
+    {
+        const ScreenshotNoticeText text = TextOf(end.notice);
+        const std::wstring detail = end.errorCode != 0
+                                        ? std::format(L"0x{:08X}", static_cast<std::uint32_t>(end.errorCode))
+                                        : end.path.filename().wstring();
+        toasts_.Show({text.tone, std::wstring(texts_.Get(text.titleKey)), texts_.Format(text.messageKey, detail),
+                      screenshots_.Folder()});
+    }
+    toasts_.Update(context.input, context.deltaSeconds, volumeOverlay_.IsVisible());
+    // The frame a screenshot is taken of shows the screens without the toasts.
+    toasts_.SetHiddenForCapture(screenshots_.CapturesNextFrame());
+}
+
+void YOUMUGame::OnClientRendered(const RenderContext &context)
+{
+    screenshots_.Render(context);
+    toasts_.SetHiddenForCapture(screenshots_.CapturesNextFrame());
 }
 
 // The log gets a line when the Scene on screen changes; the recent statistics get the engine's sample once a
@@ -412,6 +448,7 @@ void YOUMUGame::OnClientShuttingDown() noexcept
 {
     performanceBand_.Shutdown();
     volumeOverlay_.Shutdown();
+    toasts_.Shutdown();
     // The theme's skin images end before the screen manager's Shutdown (no frame draws after this).
     theme_.ReleaseImages();
 }

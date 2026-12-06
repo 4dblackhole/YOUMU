@@ -48,6 +48,7 @@
 | 툴팁 | 엔진 Tooltip, UiTheme(Tooltip), UiKit(Hint), `[Tooltips]` 문구 | 엔진 TestVisual2DHints, RunOptionsPanelTests(TestTooltipHints), RunMusicSelectViewTests, RunResultPresentationTests |
 | 스크롤(곡 목록·폴더 탭·옵션 본문) | 엔진 ScrollView·Scrollbar, SongListView, SongFavoriteTabs, OptionsPanel | TestSongListScrolling(RunMusicSelectViewTests), RunOptionsPanelTests, 엔진 TestVisual2DControls |
 | F7 성능 띠 | PerformanceBand, YOUMUGame | TestPerformanceBand, smoke |
+| F12 스크린샷·토스트 | `Client/Screenshots`, ToastStack, ToastMotion, FolderOpener, YOUMUGame(F12·ClaimsPointer·렌더 훅), GameDataPaths, `[Screenshot]` 문구, 엔진 `RenderContext::SaveImageFile`·`ClaimsPointer` | TestScreenshotNames·TestScreenshotNotices·TestToastMotion, RunMusicSelectViewTests(TestCornerToasts), `--stress=cycle --stress-screenshots`, 엔진 `--image-files`·`--pointer-claim` |
 | 문구·언어·글꼴·색 | `Client/Texts`, UiColors.h, UiFonts.h, UiTheme, `YOUMU.Assets/Assets/Fonts` | RunLanguageFileTests, 해당 화면 러너 |
 | 스킨·자산·배포 | `App/SkinManifest`, SkinSetSelection, AssetPaths.h, GameDataPaths, SkinVisualComponent, `YOUMU.Assets` | RunSkinTests, RunAssetPathTests, RunFailureBoundaryTests |
 | 로그·덤프·실행 인자·그래픽 장치 시험 설정 | `Client/Diagnostics`, `App/Main.cpp`, `Client/Launch` | RunCrashDiagnosticsTests, RunGraphicsSwitchesTests |

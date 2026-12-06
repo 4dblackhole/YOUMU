@@ -9,12 +9,15 @@
 #include "GameFlow/PlayResultSlot.h"
 #include "GameFlow/SongLibrary.h"
 #include "Texts/TextCatalog.h"
+#include "App/FolderOpener.h"
 #include "App/OptionSettings.h"
 #include "App/SkinSetSelection.h"
 #include "Diagnostics/LaunchDiagnostics.h"
 #include "Diagnostics/StressDriver.h"
+#include "Screenshots/ScreenshotCapture.h"
 #include "YOUMUAssets.h"
 #include "Presentation/PerformanceBand.h"
+#include "Presentation/ToastStack.h"
 #include "Presentation/UiTheme.h"
 #include "Presentation/VolumeOverlay.h"
 
@@ -45,7 +48,11 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     void RegisterScenes(PhantomCore::SceneManager &scenes) override;
     [[nodiscard]] std::string_view InitialSceneId() const noexcept override;
     void OnClientInitialized(const PhantomCore::EngineServices &services) override;
+    // The corner toasts hold the pointer over them, so a click on one never reaches the screen behind.
+    [[nodiscard]] bool ClaimsPointer(const PhantomCore::UpdateContext &context) override;
     void OnClientUpdated(const PhantomCore::UpdateContext &context) override;
+    // Saves the frame an F12 asked for, once every screen is drawn.
+    void OnClientRendered(const PhantomCore::RenderContext &context) override;
     void OnClientShuttingDown() noexcept override;
 
   private:
@@ -53,6 +60,8 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     void SaveDraggedWindowPosition();
     void RecordDiagnostics(const PhantomCore::UpdateContext &context, bool measured);
     void FailOnceForTest(const PhantomCore::UpdateContext &context);
+    // F12 (and the screenshot stress) asks for a screenshot; ended ones become toasts.
+    void UpdateScreenshots(const PhantomCore::UpdateContext &context);
     // Option.ini's DeviceRemovedData, or on for a watch mode run.
     [[nodiscard]] bool DeviceRemovedData() const noexcept;
     // The graphics driver's own crash dumps: asked for in a watch mode run, unless Option.ini's
@@ -106,6 +115,12 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     PerformanceBand performanceBand_;
     PhantomCore::IRenderRateControl *renderRateControl_{}; // Engine-owned.
     VolumeOverlay volumeOverlay_;
+    // Opens the screenshot folder from a toast's click; lent to toasts_, declared after it.
+    ExplorerFolderOpener folderOpener_;
+    // F12 screenshots in <game>/Data/Screenshots, and the corner toasts that report them. The toasts borrow fonts_,
+    // skins_ and folderOpener_, declared before them.
+    ScreenshotCapture screenshots_;
+    ToastStack toasts_;
     PhantomCore::IWindowControl *windowControl_{};         // Engine-owned; null in offscreen runs.
     std::uint64_t lastPerformanceMeasurementIndex_{};
     std::uint64_t themeSkinRevision_{};
