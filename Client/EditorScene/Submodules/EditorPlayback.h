@@ -66,6 +66,11 @@ class EditorPlayback final
     {
         return musicWarning_;
     }
+    // The music of these files was let go (MusicWarning); false for other files, which playback has not read yet.
+    [[nodiscard]] bool DroppedMusicOf(const std::uint64_t filesRevision) const noexcept
+    {
+        return musicWarning_.has_value() && filesRevision_ == filesRevision;
+    }
 
   private:
     struct SoundTrack

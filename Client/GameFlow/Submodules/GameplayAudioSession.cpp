@@ -93,20 +93,20 @@ void GameplayAudioSession::PlayWithoutMusic(std::string reason)
         musicWarning_ = game_log::ToUtf8(musicFile_.wstring()) + ": " + std::move(reason);
 }
 
-void GameplayAudioSession::DropFailedMusic()
+AudioResourceState GameplayAudioSession::PrepareResourcesWithoutFailedMusic()
 {
-    if (!musicRegistered_)
-        return;
-    if (const auto failure = router_.MusicLoadFailure())
-        PlayWithoutMusic(*failure);
+    const auto prepared = router_.PrepareResources();
+    // The same poll told the music's failure (MusicError) without failing the resources.
+    if (musicRegistered_ && !router_.MusicError().empty())
+        PlayWithoutMusic(std::string(router_.MusicError()));
+    return prepared;
 }
 
 AudioResourceState GameplayAudioSession::PollResourcesNow()
 {
     if (!error_.empty())
         return AudioResourceState::Failed;
-    DropFailedMusic();
-    return router_.PrepareResources();
+    return PrepareResourcesWithoutFailedMusic();
 }
 
 AudioResourceState GameplayAudioSession::PollResources(const double totalSeconds)
@@ -116,8 +116,7 @@ AudioResourceState GameplayAudioSession::PollResources(const double totalSeconds
     if (!registered_ || totalSeconds < nextPoll_)
         return AudioResourceState::Loading;
     nextPoll_ = totalSeconds + PollIntervalSeconds;
-    DropFailedMusic();
-    const auto prepared = router_.PrepareResources();
+    const auto prepared = PrepareResourcesWithoutFailedMusic();
     resources_ = prepared == AudioResourceState::Failed || !error_.empty() ? AudioResourceState::Failed
                                                                                : prepared;
     return resources_;
@@ -141,8 +140,8 @@ AudioResourceState GameplayAudioSession::PrepareMusicAt(const double totalSecond
     if (prepared != AudioResourceState::Failed)
         return prepared;
     // A music file that cannot be prepared (also on Resume or Rewind) leaves the attempt silent instead of stopped.
-    // The reason is copied: dropping the music clears the router's last error.
-    PlayWithoutMusic(std::string(router_.LastError()));
+    // The reason is copied: dropping the music clears it.
+    PlayWithoutMusic(std::string(router_.MusicError()));
     return AudioResourceState::Ready;
 }
 
@@ -153,7 +152,7 @@ bool GameplayAudioSession::StartPreparedMusic(const RhythmTime time, const Rhyth
     const auto sourceStart = std::max(time + musicLead_, RhythmTime{});
     if (!musicRegistered_ || router_.StartPreparedMusic(sourceStart - musicLead_, timer))
         return true;
-    PlayWithoutMusic(std::string(router_.LastError()));
+    PlayWithoutMusic(std::string(router_.MusicError()));
     return true;
 }
 

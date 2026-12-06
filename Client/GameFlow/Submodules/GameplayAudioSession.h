@@ -81,8 +81,8 @@ class GameplayAudioSession final
 
     // Drops the music and keeps the first reason as MusicWarning; the attempt goes on silent.
     void PlayWithoutMusic(std::string reason);
-    // Drops music whose file failed to load before resources are polled, so only hit sounds can fail them.
-    void DropFailedMusic();
+    // Polls the resources once; music that failed to load in that poll is dropped, so only hit sounds fail them.
+    [[nodiscard]] AudioResourceState PrepareResourcesWithoutFailedMusic();
 
     GameplayAudioRouter router_;
     const SkinSetSelection &skin_; // The game client's; it outlives the session (see the constructor).

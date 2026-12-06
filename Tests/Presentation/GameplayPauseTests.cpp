@@ -312,6 +312,9 @@ namespace
     bool failSampleLoads{};
     // The music file opens but does not decode (Poll reports it), as a broken or unsupported file does.
     bool failMusicLoads{};
+    // Polls of failing music that still report Loading first: the failure appears between two polls, as FMOD's open
+    // state can change between reads.
+    int musicLoadingPolls{};
     int sampleDelayMs{};
     std::chrono::steady_clock::time_point samplesReadyAt{};
     struct ClipState
@@ -431,7 +434,14 @@ namespace
             if (!state_->music && failSampleLoads)
                 return std::string("Injected hit sound load failure.");
             if (state_->music && failMusicLoads)
+            {
+                if (musicLoadingPolls > 0)
+                {
+                    --musicLoadingPolls;
+                    return AudioClipLoadState::Loading;
+                }
                 return std::string("Injected music decode failure.");
+            }
             return std::chrono::steady_clock::now() < state_->readyAt ? AudioClipLoadState::Loading
                                                                       : AudioClipLoadState::Ready;
         }
@@ -1674,6 +1684,9 @@ namespace
                 return controller;
             };
             failMusicLoads = true;
+            // The music still loads at the first poll and fails at the next: one poll decides, so it never fails
+            // the resources.
+            musicLoadingPolls = 1;
             const auto musicBefore = musicStarts.size();
             const auto controller = start(RhythmTime{-30'000});
             Check(controller->AttemptStarted() && controller->CurrentState() == PlayState::Gameplay,
