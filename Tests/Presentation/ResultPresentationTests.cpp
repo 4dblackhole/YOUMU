@@ -7,6 +7,7 @@
 #include "GameFlow/YOUMUSceneIds.h"
 #include "GameScene/ResultScene/ResultScene.h"
 #include "GameScene/ResultScene/Submodules/ResultViewFactory.h"
+#include "GameScene/ResultScene/Submodules/Taiko/TaikoResultBatchVisual.h"
 #include "GameScene/ResultScene/Submodules/Taiko/TaikoResultGraphs.h"
 #include "GameScene/ResultScene/Submodules/Taiko/TaikoResultLayout.h"
 #include "GameScene/ResultScene/Submodules/Taiko/TaikoResultRing.h"
@@ -396,6 +397,59 @@ namespace
             view->Shutdown();
             Check(visuals.CanvasCount() == 0, "Result BG releases its Canvas without retaining gameplay objects.");
         }
+    }
+    // A result view made for the window it is in: with the registry and the window both at a size, the Canvas and
+    // the judgement ring (one row per screen pixel) are laid out for it from Initialize, before any OnResize.
+    struct InitialLayout
+    {
+        Size viewport;
+        std::size_t ringRows{};
+    };
+    InitialLayout LayoutAtInitialize(const WindowResolution window)
+    {
+        const BuiltInAssets assets = InstallTestAssets();
+        NullRenderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {static_cast<float>(window.width), static_cast<float>(window.height)});
+        MeshRenderSystem meshes;
+        TextRenderSystem textRendering;
+        AudioSystem audio;
+        FixedWindowSize windowSize{window};
+        TextCatalog texts("Client/Texts/Languages");
+        TaikoPlayResult result;
+        result.summary.totalNotes = 21;
+        result.judgements = {10, 5, 3, 1, 0, 2};
+        SkinSetSelection skin{assets};
+        const UiFonts fonts{assets};
+        const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        auto view = CreateResultView(result, visuals, texts, skin, *theme, {});
+        view->Initialize({meshes, textRendering, renderer, audio, windowSize});
+        InitialLayout layout;
+        if (const auto *canvas = visuals.FindCanvas(1))
+        {
+            layout.viewport = canvas->ViewportSize();
+            const auto *slices = FindNode(canvas->Root(), "Result.RingSlices");
+            const auto *batch = slices ? slices->GetComponent<taiko_result_ui::RectangleBatchVisual>() : nullptr;
+            std::vector<DrawPacket> packets;
+            if (batch)
+                batch->AppendDrawPackets(packets);
+            const auto *rows = packets.empty() ? nullptr : PacketBatch(packets.front());
+            layout.ringRows = rows ? rows->size() : 0;
+        }
+        view->Shutdown();
+        return layout;
+    }
+    void TestInitialWindowSize()
+    {
+        const InitialLayout atSmall = LayoutAtInitialize({1024, 576});
+        Check(atSmall.viewport.width == 1024 && atSmall.viewport.height == 576,
+              "The result Canvas is laid out for the window's size at Initialize.");
+        const InitialLayout atLarge = LayoutAtInitialize({2048, 1152});
+        Check(atLarge.viewport.width == 2048 && atLarge.viewport.height == 1152,
+              "The result Canvas is laid out for the window's size at Initialize.");
+        // Twice the screen pixels give the ring band about twice the rows (each row is one pixel high).
+        const bool doubled = atLarge.ringRows * 10 > atSmall.ringRows * 19 && atLarge.ringRows * 10 < atSmall.ringRows * 21;
+        Check(atSmall.ringRows > 0 && doubled, "The judgement ring is drawn at the window's pixel size from Initialize.");
     }
     void TestAccuracyText()
     {
@@ -1293,6 +1347,7 @@ int main()
         TestControlUsageOverlay();
         TestHpCurveGeometry();
         TestChartBackground();
+        TestInitialWindowSize();
         TestAccuracyText();
         TestJudgementRing();
         TestAccuracyRanks();

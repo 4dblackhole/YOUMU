@@ -2399,8 +2399,7 @@ namespace
         static constexpr std::size_t SettleRenders = 30;
 
         // Song select's handle for the window, then a new play Scene for it as song select enters one: its loading BG
-        // must be that handle on its first frame, with no read of the Scene's own. services: the engine's size, which
-        // stays the startup one when the window changes.
+        // must be that handle on its first frame, with no read of the Scene's own.
         ImageLease Enter(const Size window)
         {
             window_.SetClientSize({static_cast<std::uint32_t>(window.width), static_cast<std::uint32_t>(window.height)});
@@ -2597,6 +2596,9 @@ namespace
     // A resolution change before the play Scene is made, as from the options (the engine started at 1280x720): the
     // Scene takes the window's size when it starts (EngineServices::window), so its loading play settings are laid out
     // for 960x540 from the first frame, and the chart BG is read at 960x540's step like song select's, not 1280x720's.
+    // No OnResize reaches the Scene after the change (the scene manager's entry notice is left out), so only the live
+    // query can give it the new size. Then the window's client area collapses to nothing (the bottom edge dragged up
+    // to the title bar): the size stays 960x540 and the loading screen, which lays out for it every frame, runs on.
     class WindowSizeClient final : public IGameClient
     {
       public:
@@ -2632,13 +2634,20 @@ namespace
             scene_->Update(ctx, scenes_);
             playback_.Update();
             visuals_.Update(ctx.deltaSeconds);
-            if (++frames_ < 3)
+            ++frames_;
+            if (frames_ == 1)
+            {
+                const auto *settings = FindCanvasWith(visuals_, "Loading.Settings");
+                Check(settings != nullptr, "The loading screen shows its play settings after one Update.");
+                const Size viewport = settings != nullptr ? settings->ViewportSize() : Size{};
+                Check(viewport.width == static_cast<float>(Changed.width) &&
+                          viewport.height == static_cast<float>(Changed.height),
+                      "The play settings are laid out for the window's size now, not the size the engine started at.");
+                Collapse();
+            }
+            if (frames_ < CollapsedFrames)
                 return true;
-            const auto *settings = FindCanvasWith(visuals_, "Loading.Settings");
-            Check(settings != nullptr, "The loading screen shows its play settings.");
-            const Size viewport = settings != nullptr ? settings->ViewportSize() : Size{};
-            Check(viewport.width == static_cast<float>(Changed.width) && viewport.height == static_cast<float>(Changed.height),
-                  "The play settings are laid out for the window's size now, not the size the engine started at.");
+            Check(services_->window.ClientSize() == Changed, "The collapsed window keeps reporting its last size.");
             verified_ = true;
             return false;
         }
@@ -2667,6 +2676,20 @@ namespace
 
       private:
         static constexpr WindowResolution Changed{960, 540};
+        // Updates of the loading screen in all, the ones after the collapse included.
+        static constexpr int CollapsedFrames = 6;
+
+        // What Windows sends when the client area is dragged down to nothing: a size with no height, then no width.
+        void Collapse()
+        {
+            const HWND native = FindWindowW(L"PhantomCore.D3D12.Window", nullptr);
+            Check(native != nullptr, "The engine window exists.");
+            if (native == nullptr)
+                return;
+            SendMessageW(native, WM_SIZE, SIZE_RESTORED, MAKELPARAM(Changed.width, 0));
+            SendMessageW(native, WM_SIZE, SIZE_RESTORED, MAKELPARAM(0, Changed.height));
+            Check(services_->window.ClientSize() == Changed, "A collapsed client area keeps the window's last size.");
+        }
 
         // Song select's read of the BG for the window, then the play Scene for it, as the scene manager enters one.
         void Enter()
@@ -2686,7 +2709,6 @@ namespace
                                                        texts_, result_);
             scene_->Initialize(*services_);
             scene_->BeginScene();
-            scene_->OnResize(window.width, window.height);
             const auto *node = FindOnCanvases(visuals_, "Loading.Background");
             const auto *sprite = node ? node->GetComponent<SpriteVisualComponent>() : nullptr;
             Check(sprite && sprite->Style().normalImage.value == songSelect_.Get().value,
