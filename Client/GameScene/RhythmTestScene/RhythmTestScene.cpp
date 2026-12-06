@@ -118,8 +118,8 @@ void RhythmTestScene::Initialize(const EngineServices &services)
                                               logical.width, logical.height}, "Loading.Background");
     loadingBackground_->GetComponent<SpriteVisualComponent>()->SetTint({.94F, .97F, 1, 1});
     // Attach song select's BG (the same window step, so the same handle) before the first loading frame, and
-    // start a cold BG's read before the larger gameplay/audio preparation batch. The window is the Canvas's, as song
-    // select takes it: the registry follows every resize, while the engine's services keep the startup size.
+    // start a cold BG's read before the larger gameplay/audio preparation batch. The size is the Canvas's viewport (the
+    // registry follows the window), as song select takes it.
     background_.Initialize(services.visual2DRendering, canvas->ViewportSize());
     UpdateBackground();
     // Redesigned loading screen (UI-02): one band across the screen introduces the song
