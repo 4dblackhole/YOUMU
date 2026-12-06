@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <string>
 #include <utility>
-#include <variant>
 
 using namespace PhantomCore;
 
@@ -81,42 +80,30 @@ GameplayPresenter::Nodes GameplayPresenter::CreateNodes(Visual2DCanvas &canvas)
     return {canvas, background, accuracy, debugLabel, gear, border, lane, inputRoot, inputPanel, {}};
 }
 
-void GameplayPresenter::ShowBackground()
+void GameplayPresenter::SetBackgroundImage(const ImageHandle image, const Size size)
 {
-    if (backgroundPath_.empty())
+    backgroundImage_ = image;
+    backgroundSize_ = image ? size : Size{};
+    if (!nodes_)
         return;
-    try
-    {
-        // A background that does not load warns with the decoder's reason, as the catch below does.
-        auto registered = screenVisuals_.TryRegisterImage(backgroundPath_);
-        if (auto *const failure = std::get_if<std::string>(&registered))
-        {
-            backgroundWarning_ = std::move(*failure);
-            backgroundImage_ = {};
-            return;
-        }
-        backgroundImage_ = std::get<ImageHandle>(registered);
-        const auto size = DrawableImageSize(screenVisuals_, backgroundImage_);
-        backgroundSize_ = size.value_or(Size{});
-        if (size)
-            RequireComponent<SpriteVisualComponent>(nodes_->background).SetImage(backgroundImage_);
-        else
-        {
-            backgroundWarning_ = "Background image has no size.";
-            backgroundImage_ = {};
-        }
-    }
-    catch (const std::exception &error)
-    {
-        backgroundWarning_ = error.what();
-        backgroundImage_ = {};
-    }
+    RequireComponent<SpriteVisualComponent>(nodes_->background).SetImage(backgroundImage_);
+    ApplyBackgroundBrightness();
+    UpdateBackgroundLayout();
+}
+
+void GameplayPresenter::UpdateBackgroundLayout()
+{
+    // Cover the viewport at the authored centre offset without blank edges.
+    const bool image = backgroundImage_.value != 0;
+    nodes_->background.SetBounds(ChartBackgroundBounds({nodes_->canvas.LogicalSize().width, CanvasReferenceHeight},
+                                                       backgroundSize_, image ? backgroundOffset_ : Point{}));
 }
 
 void GameplayPresenter::CreatePresentation(Visual2DCanvas &canvas)
 {
     nodes_.emplace(CreateNodes(canvas));
-    ShowBackground();
+    if (backgroundImage_)
+        RequireComponent<SpriteVisualComponent>(nodes_->background).SetImage(backgroundImage_);
     ApplyBackgroundBrightness();
     CreateLaneVisuals();
     inputView_.Initialize(screenVisuals_, skin_, nodes_->inputPanel);
@@ -221,11 +208,7 @@ void GameplayPresenter::UpdatePresentationLayout()
     // its outer frame's bottom touches the screen's horizontal centre.
     nodes_->scrollGearRoot.SetPosition({0.0F, gearHeight * 0.5F + GearPadding});
 
-    // Cover the viewport at the authored centre offset without blank edges.
-    const bool image = backgroundImage_.value != 0;
-    nodes_->background.SetBounds(ChartBackgroundBounds({logicalWidth, CanvasReferenceHeight},
-                                                       image ? backgroundSize_ : Size{},
-                                                       image ? backgroundOffset_ : Point{}));
+    UpdateBackgroundLayout();
     // The progress strip spans the bottom edge of the screen.
     progressView_.SetLayout(
         {-logicalWidth * 0.5F, -CanvasReferenceHeight * 0.5F, std::max(logicalWidth, 1.0F), progressView_.Height()});

@@ -158,6 +158,12 @@ namespace
         {
             contained.push_back(r);
         }
+        // Drawn from a file read at the box's size, not the file's.
+        std::vector<Rect> thumbnails;
+        void ContainedThumbnail(Rect r, const std::filesystem::path &, Color) override
+        {
+            thumbnails.push_back(r);
+        }
         std::vector<std::function<void()>> actions;
         std::vector<std::filesystem::path> images;
         std::vector<Rect> imageRectangles;
@@ -1941,6 +1947,16 @@ namespace
         const auto upright = ContainedImageBounds({0, 100, 1280, 500}, {800, 1600});
         Check(NearAll({upright.x, upright.y, upright.width, upright.height}, {(1280 - 250) / 2.0F, 100, 250, 500}),
               "A tall image must fit the area's height and centre horizontally.");
+        // The Metadata thumbnail (and every image read at its box) asks for the box's screen pixels.
+        const ImageFit thumbnail = ImageFitFor({128, 72}, 1.5F);
+        Check(thumbnail.coverWidth == 192 && thumbnail.coverHeight == 108 && ImageFitStep(thumbnail) == 256,
+              "A 128x72 box at 1.5x covers 192x108 screen pixels, the 256 step.");
+        Check(ImageFitFor({100.2F, 10}, 1).coverWidth == 101 && ImageFitFor({10, 10}, 0).coverWidth == 0,
+              "Partial pixels round up; no scale asks for nothing.");
+        Check(ImageFitGrew(thumbnail, ImageFitFor({128, 72}, 4)) && !ImageFitGrew(thumbnail, ImageFitFor({128, 72}, 2)) &&
+                  !ImageFitGrew(thumbnail, ImageFitFor({128, 72}, 1)),
+              "Only a scale past the step reads again; a smaller or same-step scale keeps the image.");
+        Check(!ImageFitGrew({}, ImageFitFor({128, 72}, 4)), "An image read at the file's size is never read again for a fit.");
         const auto band = ChartBackgroundCrop(screen, {-640, -200, 1280, 400}, {1920, 1080});
         Check(Near(band.width * 1920 / (band.height * 1080), 1280 / 400.0F) && Near(band.y, (360 - 200) / 720.0F),
               "A partial view must show the play screen's centre without stretching the image.");
@@ -1960,8 +1976,8 @@ namespace
         state.SetPreview();
         state.Mode().DrawChart(preview, state, texts);
         const auto score = preview.areas.score;
-        Check(preview.contained.size() == 1,
-              "Preview must draw the whole BG once inside its area.");
+        Check(preview.contained.size() == 1 && preview.thumbnails.empty(),
+              "Preview must draw the whole BG once inside its area, read at the file's size.");
         Check(std::ranges::none_of(preview.images, [](const auto &image) { return image == "Chart BG.png"; }),
               "Preview must not stretch the BG over its area.");
         const auto &drawn = preview.contained.front();
@@ -1970,8 +1986,11 @@ namespace
         RecordingCanvas metadata;
         metadata.areas.background = "Chart BG.png";
         state.Mode().DrawMetadata(metadata, state, texts);
-        Check(metadata.contained.size() == 1, "The Metadata thumbnail must draw the whole BG once.");
-        const auto &thumbnail = metadata.contained.front();
+        Check(metadata.thumbnails.size() == 1 && metadata.contained.empty(),
+              "The Metadata thumbnail must draw the whole BG once, read at its box's size.");
+        if (metadata.thumbnails.empty())
+            return;
+        const auto &thumbnail = metadata.thumbnails.front();
         Check(NearAll({thumbnail.width, thumbnail.height}, {128, 72}),
               "The Metadata thumbnail must fit the BG inside its 128x72 box.");
         Check(std::ranges::none_of(metadata.images, [](const auto &image) { return image == "Chart BG.png"; }),

@@ -24,6 +24,7 @@
 | `GameplayJudgementView` | 하단 타이밍 인디케이터와 판정 글자 |
 | `GameplayStatisticsView` / `GameplayProgressView` / `GameplayHpView` / `GameplayHighlightView` | 콤보·점수·판정 수 / 진행바 / HP 게이지 / Highlight |
 | `GameplayLoadingSettings`, `LoadingStartWait` | 로딩 화면의 플레이 설정 판, 시작 대기 |
+| `PlayBackground` | 로딩·플레이 화면이 함께 그리는 채보 BG의 읽기와 handle([로딩 배경](#로딩-화면)) |
 | `LaneKeyBeam`, `UiErrorLine`(`Client/Presentation`) | 키빔, 화면 오류 줄 |
 
 - View는 `Client/GameScene/RhythmTestScene/Submodules`에 있다.
@@ -57,8 +58,19 @@
 
 로딩 배경:
 
-- 다른 준비보다 먼저 시작한다. 선곡에서 등록한 BG는 같은 handle을 연결해 첫 프레임부터 보이고, 미등록 BG는 준비되는 대로 연결한다.
-- BG가 없거나 실패하면 기본 바탕을 유지한다.
+- 로딩·플레이 화면은 한 BG(`PlayBackground`, Scene 소유)를 함께 그린다. 다른 준비보다 먼저 시작한다.
+- 창의 픽셀 크기(`ScreenImageFit`)로 읽는다. 창 크기는 곡 선택처럼 Canvas의 화면 크기(로딩 Canvas의 `ViewportSize`)에서 얻는다.
+  이유: 엔진 서비스의 창 크기는 시작할 때 값이라 옵션에서 해상도를 바꾸면 달라진다.
+  곡 선택과 같은 크기 단계라서 선곡에서 등록한 handle이 첫 프레임부터 보이고, 등록된 사본은 하나다.
+  미등록 BG는 작업 스레드에서 디코드해 준비되는 대로 연결한다.
+- 로딩·플레이 중 창이 커져 더 큰 단계가 필요하면 다음 Update에서 다시 읽는다. 새 그림을 등록할 때까지 보이던 그림을 그대로 두고,
+  등록한 뒤 두 화면에 함께 붙인다. 창이 작아지면 다시 읽지 않는다.
+- handle 하나에 소유자 하나다. Scene이 직접 등록한 handle(레지스트리에 없던 단계)은 더 큰 단계로 바꿀 때와 Scene이 끝날 때 놓는다.
+  곡 선택이 등록해 둔 handle은 빌려 쓰기만 하고 놓지 않는다(곡 선택이 최근 목록으로 놓는다).
+  그래서 플레이 중 창을 키우면 곡 선택의 작은 그림과 Scene의 큰 그림이 함께 있고, 곡 선택은 돌아와서 큰 단계를 다시 읽는다.
+- Scene이 끝나면 등록하지 않은 디코드 결과를 경로로 놓는다(`ReleasePreparedFiles`). Retry는 같은 Scene이라 같은 BG를 그대로 쓴다.
+- BG가 없거나 실패하면 기본 바탕을 유지하고, 플레이 화면이 준비되면 오류 줄에 이유를 보인다.
+  더 큰 단계 읽기만 실패하면 보이던 그림을 그대로 쓰고 경고하지 않는다.
 
 준비 막대(파일 수 기준, 왼쪽부터 채움):
 
@@ -66,9 +78,13 @@
 - 채보를 읽기 전에는 비어 있다.
 - 파일 하나 안의 진행(음악 디코드, Accelerate의 BGM 음정 유지 변환)은 세지 않는다.
 - 준비가 끝나면 가득 찬 채 시작 대기가 끝날 때까지 남는다. 남은 시간 표시는 없다.
-- `GameplayPresenter::PrepareAssets`가 그림을 한 장씩 요청하고 준비된 그림만 센다. 플레이 화면 그림은 로딩 배경이 끝난 뒤
-  (또는 배경이 없을 때)에만 요청한다. 이유: 깨진 곡 배경의 실패가 스킨 그림 요청으로 넘어가지 않게 한다.
+- `GameplayPresenter::PrepareAssets`가 스킨 그림을 한 장씩 요청하고 준비된 그림만 센다. 곡 배경은 첫 읽기가 끝나면(성공·실패) 센다.
+  스킨 그림은 곡 배경의 첫 읽기가 끝난 뒤(또는 배경이 없을 때)에만 요청한다. 이유: 엔진은 준비를 한 번에 하나씩 하고, 곡 배경이 맨 앞이다.
 - 검증: GameplayPauseTests의 cold-start 경로(기다리는 동안 일부만 차고, 줄지 않고, 끝나면 가득 참).
+- BG 크기 단계 검증: GameplayJudgementTests `TestPlayBackgroundScreenSteps`(handle 공유, 키움 재읽기, 크기 왕복 200회의 읽기·handle·디코드
+  결과 수, 재진입, 실패, 소유: 곡 선택이 큰 창에서 읽은 뒤 줄인 경우와 플레이 중 키웠다 줄인 경우에 모두 놓으면 handle 0),
+  GameplayPauseTests `--play-background`(실제 렌더러: 엔진 서비스가 다른 크기여도 곡 선택의 줄인 읽기가 첫 프레임에 보임, 플레이 중 키움,
+  크기 바꾸기 스트레스 중 음악·프레임, Retry, 재진입, 끝에 BG handle 0).
 
 플레이 설정 판(`GameplayLoadingSettings`, 화면 오른쪽):
 

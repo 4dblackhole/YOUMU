@@ -32,7 +32,7 @@
 #include <chrono>
 #include <cmath>
 #include <map>
-#include <set>
+#include <span>
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -56,7 +56,7 @@ namespace
     {
       public:
         std::vector<std::filesystem::path> loaded;
-        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path) override
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, ImageFit) override
         {
             if (path.filename() == "preview-cpu-fail.jpg" || path.filename() == "preview-gpu-fail.jpg")
             {
@@ -2068,33 +2068,72 @@ namespace
     class ReleasingRenderer final : public Visual2DRenderSystem
     {
       public:
+        // The handle of each read of a path (each read is a picture), and the size step it asked for (ImageFitStep;
+        // 0 for the file's size).
         std::map<std::filesystem::path, std::vector<std::uint64_t>> loads;
+        std::map<std::filesystem::path, std::vector<std::uint32_t>> steps;
         std::vector<std::uint64_t> released;
-        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path) override
+        // Like the D3D12 renderer, a live picture of the path read at the file's size or a larger step serves the
+        // request instead of a new read (ImageStepCovers; a stepped read of these files is always reduced): the
+        // request gets its own handle on that picture, which stays while any handle uses it.
+        // Polls answered Pending before preparation reports Ready (a decode on the engine's worker).
+        int pendingPolls{};
+        ImagePreparationStatus PrepareImages(std::span<const ImageRequest>) override
         {
-            const auto id = ++id_;
-            live_.insert(id);
-            loads[path].push_back(id);
-            return ImageHandle{id};
+            if (pendingPolls <= 0)
+                return ImagePreparation::Ready;
+            --pendingPolls;
+            return ImagePreparation::Pending;
+        }
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, const ImageFit fit) override
+        {
+            const std::uint32_t step = ImageFitStep(fit);
+            auto &ids = loads[path];
+            auto &idSteps = steps[path];
+            for (std::size_t index = 0; index < ids.size(); ++index)
+                if (Live(ids[index]) && ImageStepCovers(idSteps[index], idSteps[index] != 0, step))
+                    return Use(ids[index]);
+            // A read's picture is named by its first handle.
+            const ImageHandle read = Use(id_ + 1);
+            ids.push_back(read.value);
+            idSteps.push_back(step);
+            return read;
         }
         std::optional<Size> GetImageSize(ImageHandle image) const noexcept override
         {
-            return live_.contains(image.value) ? std::optional{Size{16, 9}} : std::nullopt;
+            return pictureOf_.contains(image.value) ? std::optional{Size{16, 9}} : std::nullopt;
         }
         void ReleaseImage(ImageHandle image) noexcept override
         {
-            if (live_.erase(image.value) != 0)
-                released.push_back(image.value);
+            const auto found = pictureOf_.find(image.value);
+            if (found == pictureOf_.end())
+                return;
+            released.push_back(image.value);
+            const auto users = users_.find(found->second);
+            if (--users->second == 0)
+                users_.erase(users);
+            pictureOf_.erase(found);
         }
-        [[nodiscard]] bool Live(std::uint64_t id) const { return live_.contains(id); }
+        // Whether the picture a read made (its first handle) is still used by any handle.
+        [[nodiscard]] bool Live(std::uint64_t id) const { return users_.contains(id); }
         void SubmitScreen(const Visual2DCanvas &, const RenderContext &, Point, std::uint32_t) override {}
         void SubmitPlane(const Visual2DCanvas &, const RenderContext &, const Float4x4 &, Size, const Float4x4 &) override {}
         RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t, std::uint32_t) override { return {}; }
         void RenderToTexture(const Visual2DCanvas &, const RenderTargetTextureHandle &, const RenderContext &) override {}
 
       private:
+        // A new handle on the picture made by the read whose handle is picture.
+        ImageHandle Use(const std::uint64_t picture)
+        {
+            const auto id = ++id_;
+            pictureOf_.emplace(id, picture);
+            ++users_[picture];
+            return ImageHandle{id};
+        }
+
         std::uint64_t id_{};
-        std::set<std::uint64_t> live_;
+        std::map<std::uint64_t, std::uint64_t> pictureOf_;
+        std::map<std::uint64_t, int> users_;
     };
 
     // Song select keeps the last RecentBackgrounds chart backgrounds and releases older ones, so a long browse
@@ -2145,9 +2184,96 @@ namespace
         Check(loadsOf(10'999) == 2 && renderer.Live(shown()), "A picture released elsewhere is registered again.");
     }
 
+    // The one picture is read for the screen: a larger screen that needs a larger size step reads it again and releases
+    // the smaller one; a smaller screen, or one in the same step, keeps it.
+    void TestBackgroundScreenSteps()
+    {
+        ReleasingRenderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        Visual2DCanvas canvas{{1280, 720}};
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        SongBackgroundPreview preview(visuals, skin);
+        preview.CreateBackground(canvas.Root());
+        auto &frame = CreateSprite(canvas.Root(), {}, {}, "Frame");
+        auto &image = CreateSprite(frame, {}, {}, "Image");
+        preview.BindPreview(frame, image);
+        const Size viewport{1280, 720};
+        const std::filesystem::path path = L"bg-screen.jpg";
+        const auto shown = [&] { return image.GetComponent<SpriteVisualComponent>()->Style().normalImage.value; };
+        preview.SetScreen({1280, 720});
+        preview.SetImage(path, viewport);
+        Check(renderer.steps[path] == std::vector<std::uint32_t>{2048}, "A 1280x720 screen reads the picture at the 2048 step.");
+        const auto first = shown();
+        preview.SetScreen({1920, 1080});
+        preview.Update();
+        Check(renderer.loads[path].size() == 1, "A larger screen in the same step keeps the picture.");
+        preview.SetScreen({2560, 1440});
+        preview.Update();
+        Check(renderer.steps[path] == std::vector<std::uint32_t>{2048, 4096} && shown() == renderer.loads[path].back(),
+              "A screen that needs the next step reads the picture again and shows it.");
+        Check(renderer.released == std::vector{first} && !renderer.Live(first), "The picture read for the smaller screen is released.");
+        preview.SetScreen({1280, 720});
+        preview.SetImage(path, viewport);
+        Check(renderer.loads[path].size() == 2 && renderer.Live(shown()), "A smaller screen keeps the larger picture.");
+        // Another song and back: the picture kept for this path is the 4096 one, shown without reading.
+        preview.SetImage(L"bg-other.jpg", viewport);
+        preview.SetImage(path, viewport);
+        Check(renderer.loads[path].size() == 2, "Showing the song again keeps the picture read for the larger screen.");
+        // Repeated growth and shrinking: one read per step reached, one live picture for the path.
+        for (int round = 0; round < 100; ++round)
+        {
+            preview.SetScreen({round % 2 == 0 ? 7680U : 640U, 720});
+            preview.SetImage(round % 3 == 0 ? std::filesystem::path(L"bg-other.jpg") : path, viewport);
+            preview.Update();
+        }
+        std::size_t livePath = 0;
+        for (const auto id : renderer.loads[path])
+            livePath += renderer.Live(id) ? 1 : 0;
+        Check(renderer.steps[path].back() == 8192 && renderer.loads[path].size() == 3 && livePath == 1,
+              "Resizing back and forth reads each larger step once and keeps one picture of the path.");
+    }
+
     // Coming back to song select shows its background again when another screen released it meanwhile (the
     // title player moving past the song, or the other song select dropping it from its recent backgrounds).
     // MusicSelectScene::BeginScene calls RebuildVisibleSongs on every entry, which sets the selected artwork.
+    // A picture read again for a larger screen is laid out for the board's size when its decode finishes, not the
+    // size the board had when the read began (MusicSelectView lays the board out after SetScreen).
+    void TestBackgroundLatestViewport()
+    {
+        ReleasingRenderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        Visual2DCanvas canvas{{1280, 720}};
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        SongBackgroundPreview preview(visuals, skin);
+        preview.Initialize(renderer);
+        preview.CreateBackground(canvas.Root());
+        auto &frame = CreateSprite(canvas.Root(), {}, {}, "Frame");
+        auto &image = CreateSprite(frame, {}, {}, "Image");
+        preview.BindPreview(frame, image);
+        preview.SetScreen({1280, 720});
+        preview.SetImage(L"bg-latest.jpg", {1280, 720});
+        auto &page = Need(Find(canvas.Root(), "SongBackground"), "The page background exists.");
+        Check(page.IsVisible(), "The first picture is shown once prepared.");
+        // MusicSelectView's order: SetScreen and LayoutBackground back to back, then the frames' Updates.
+        renderer.pendingPolls = 1;
+        preview.SetScreen({3440, 1440});
+        const Size wider{2400, 1000};
+        preview.LayoutBackground(wider);
+        preview.Update();
+        Check(renderer.pendingPolls == 0, "The read for the larger screen is still being decoded.");
+        preview.Update();
+        const Rect bounds = page.Bounds();
+        Check(renderer.steps[L"bg-latest.jpg"] == std::vector<std::uint32_t>{2048, 4096},
+              "A larger screen reads the picture again.");
+        Check(bounds.width >= wider.width && bounds.height >= wider.height,
+              "The picture read again covers the board's size when it is shown.");
+        preview.Reset();
+    }
+
     void TestBackgroundAfterReentry(SongSelectPurpose purpose)
     {
         ReleasingRenderer renderer;
@@ -2187,10 +2313,23 @@ namespace
         };
         const auto before = shown(*page);
         Check(before != 0 && renderer.Live(before), "Song select shows the selected chart's background.");
+        const auto backgroundSteps = [&renderer]() -> std::vector<std::uint32_t> {
+            for (const auto &[file, steps] : renderer.steps)
+                if (file.filename() == L"reentry.jpg")
+                    return steps;
+            return {};
+        };
+        // Initialize reads the first picture for the window, before its first layout.
+        Check(backgroundSteps() == std::vector<std::uint32_t>{2048}, "The first entry reads the background for the window.");
         Check(shown(*jacket) == before, "The jacket shows the same picture as the page background.");
-        // Another screen releases the shown picture while song select is away; then song select is entered again.
+        // Another screen releases the shown picture while song select is away, and the window grows meanwhile; then
+        // song select is entered again (BeginScene before OnResize).
         visuals.ReleaseImage(ImageHandle{before});
+        visuals.OnResize(2560, 1440);
         view.RebuildVisibleSongs();
+        view.OnResize(2560, 1440);
+        Check(backgroundSteps() == std::vector<std::uint32_t>{2048, 4096},
+              "Re-entry after the window grew reads the background once, for the new window.");
         const auto after = shown(*page);
         Check(after != before && renderer.Live(after), "Re-entering song select registers its released background again.");
         Check(shown(*jacket) == after && page->IsVisible(), "The page background and jacket show the new picture.");
@@ -3043,6 +3182,8 @@ int main()
         TestBackgroundPreview(SongSelectPurpose::Gameplay);
         TestBackgroundPreview(SongSelectPurpose::Editor);
         TestBackgroundCacheLimit();
+        TestBackgroundScreenSteps();
+        TestBackgroundLatestViewport();
         TestBackgroundAfterReentry(SongSelectPurpose::Gameplay);
         TestBackgroundAfterReentry(SongSelectPurpose::Editor);
         TestSongContextMenu(SongSelectPurpose::Gameplay);

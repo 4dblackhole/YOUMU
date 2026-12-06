@@ -11,6 +11,7 @@
 #include <memory>
 #include <iostream>
 #include <optional>
+#include <map>
 #include <set>
 #include <utility>
 #include <stdexcept>
@@ -73,12 +74,28 @@ namespace
     class Renderer final : public Visual2DRenderSystem
     {
       public:
-        std::variant<ImageHandle, std::string> LoadImageFile(const fs::path &) override { return ImageHandle{++loaded}; }
+        // Every file is 1920x1080, read at the size step asked for (ImageFitExtent) like the D3D12 renderer.
+        std::variant<ImageHandle, std::string> LoadImageFile(const fs::path &, const ImageFit fit) override
+        {
+            if (failLoads)
+                return std::string("The art does not decode.");
+            steps[++loaded] = ImageFitStep(fit);
+            releasedAtLoad[loaded] = released.size();
+            return ImageHandle{loaded};
+        }
+        // How many images had been released when each image was loaded, and whether loads fail.
+        std::map<std::uint64_t, std::size_t> releasedAtLoad;
+        bool failLoads{};
         // A released image reports no size, as the D3D12 renderer's does.
         std::optional<Size> GetImageSize(ImageHandle image) const noexcept override
         {
-            return released.contains(image.value) ? std::nullopt : std::optional{Size{320, 180}};
+            const auto step = steps.find(image.value);
+            if (released.contains(image.value) || step == steps.end())
+                return std::nullopt;
+            const ImageExtent read = ImageFitExtent(1920, 1080, step->second);
+            return Size{static_cast<float>(read.width), static_cast<float>(read.height)};
         }
+        std::map<std::uint64_t, std::uint32_t> steps;
         void ReleaseImage(ImageHandle image) noexcept override { released.insert(image.value); }
         std::set<std::uint64_t> released;
         void SubmitScreen(const Visual2DCanvas &, const RenderContext &, Point, std::uint32_t) override {}
@@ -152,6 +169,16 @@ namespace
         ScreenVisual2DManager &Visuals() { return visuals_; }
         [[nodiscard]] std::uint64_t Loaded() const { return renderer_.loaded; }
         [[nodiscard]] bool Released(std::uint64_t image) const { return renderer_.released.contains(image); }
+        [[nodiscard]] std::uint32_t StepOf(std::uint64_t image) const { return renderer_.steps.at(image); }
+        [[nodiscard]] std::size_t ReleasedCount() const { return renderer_.released.size(); }
+        [[nodiscard]] std::size_t ReleasedAtLoad(std::uint64_t image) const { return renderer_.releasedAtLoad.at(image); }
+        void FailLoads(const bool fail) { renderer_.failLoads = fail; }
+        [[nodiscard]] std::optional<Size> SizeOf(ImageHandle image) const { return renderer_.GetImageSize(image); }
+        void Resize(const std::uint32_t width, const std::uint32_t height)
+        {
+            visuals_.OnResize(width, height);
+            view_.OnResize(width, height);
+        }
 
       private:
         Renderer renderer_;
@@ -223,7 +250,7 @@ namespace
               "The player shows elapsed time and length.");
         Check(Find(root, "YOUMU.PlayerArtwork").IsVisible(), "The chart background becomes the album art.");
         const auto &art = *Find(root, "YOUMU.PlayerArtwork").GetComponent<SpriteVisualComponent>();
-        Check(std::abs(art.UvScale().x - 0.5625F) < 0.001F && art.UvScale().y == 1.0F,
+        Check(std::abs(art.UvScale().x - 0.5625F) < 0.002F && art.UvScale().y == 1.0F,
               "A wide background is cropped to its centre square.");
         {
             // Song select releases backgrounds it no longer keeps: the same song's art registers again.
@@ -240,6 +267,40 @@ namespace
             static_cast<void>(title.Frame(next, [](InputState &, TestPointer &) {}));
             Check(title.Released(previous) && art.Style().normalImage.value == title.Loaded(),
                   "Changing songs releases the previous album art.");
+        }
+
+        {
+            // The art box is 160x160 board units: at 1280x720 it is read at the 256 step (456x256 of 1920x1080).
+            const auto shown = [&] { return art.Style().normalImage; };
+            const auto atStart = shown();
+            const auto size = title.SizeOf(atStart);
+            Check(title.StepOf(atStart.value) == 256 && size && size->height == 256,
+                  "The album art is read just large enough for its box.");
+            const auto releasedBefore = title.ReleasedCount();
+            title.Resize(2560, 1440);
+            Check(title.StepOf(shown().value) == 512 && title.Released(atStart.value) &&
+                      Find(root, "YOUMU.PlayerArtwork").IsVisible(),
+                  "A window that needs the next step reads the art again and releases the smaller one.");
+            const auto larger = shown();
+            Check(title.ReleasedAtLoad(larger.value) == releasedBefore,
+                  "The larger art is registered before the smaller one is released (it may borrow its texture).");
+            title.Resize(1920, 1080);
+            title.Resize(1280, 720);
+            Check(shown().value == larger.value, "A smaller window keeps the art it has.");
+            // Back and forth: one read per step reached.
+            const auto loadsBefore = title.Loaded();
+            for (int round = 0; round < 50; ++round)
+                title.Resize(round % 2 == 0 ? 2560U : 640U, round % 2 == 0 ? 1440U : 360U);
+            Check(title.Loaded() == loadsBefore, "Resizing within the steps already read reads nothing.");
+            // A larger read that fails keeps the art that was showing (re-entering the title after a resize).
+            const auto kept = shown();
+            title.FailLoads(true);
+            title.Resize(3840, 2160);
+            title.FailLoads(false);
+            Check(shown().value == kept.value && !title.Released(kept.value) &&
+                      Find(root, "YOUMU.PlayerArtwork").IsVisible(),
+                  "A failed read for a larger window keeps the album art shown.");
+            title.Resize(1280, 720);
         }
 
         const auto space = title.Key(song, VK_SPACE);

@@ -2,6 +2,8 @@
 #include "YOUMUAssets.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayJudgementView.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayPresenter.h"
+#include "GameScene/RhythmTestScene/Submodules/PlayBackground.h"
+#include "Presentation/BackgroundLayout.h"
 #include "TestAssets.h"
 #include "DrawPacketQueries.h"
 #include "Mode/Results/IPlayResultCollector.h"
@@ -11,14 +13,17 @@
 #include "Presentation/UiErrorLine.h"
 #include "Taiko/TaikoMode.h"
 #include "Time/RhythmTimer.h"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <limits>
 #include <map>
+#include <set>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <variant>
 
 using namespace PhantomCore;
@@ -78,7 +83,7 @@ namespace
       public:
         std::size_t loads{};
         std::map<std::uint64_t, std::filesystem::path> paths;
-        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path) override
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, ImageFit) override
         {
             // Read the real embedded/fallback PNG metadata, without a GPU.
             std::ifstream file(path, std::ios::binary);
@@ -418,10 +423,12 @@ namespace
         GameplayPresenter presenter(visuals, texts, skin, fonts);
         // Any built-in picture serves as the chart background here.
         const auto chartBackground = Result(skin, L"Background.Sky");
-        presenter.ConfigureBackground(chartBackground, 70, -25);
+        presenter.ConfigureBackground(70, -25);
+        // The Scene's PlayBackground registers the BG and hands it over before the play screen exists.
+        const auto expectedBackground = visuals.RegisterImage(chartBackground);
+        presenter.SetBackgroundImage(expectedBackground, visuals.GetImageSize(expectedBackground).value_or(Size{}));
         presenter.Initialize({meshes, textRendering, renderer, audio, 1280, 720}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
-        const auto expectedBackground = visuals.RegisterImage(chartBackground);
         const auto *backgroundSprite = Node(root, "Background").GetComponent<SpriteVisualComponent>();
         Check(backgroundSprite && backgroundSprite->Style().normalImage.value == expectedBackground.value,
               "Applying the background colour must preserve the chart image handle.");
@@ -1251,6 +1258,188 @@ namespace
         Check(NodeCount(canvas.Root()) == nodes, "Resizing preserves HP and the lock without allocating new nodes.");
         view.Shutdown();
     }
+
+    // Decodes a chart BG per size step on a pretend worker, like the D3D12 renderer: a live read at a step serves
+    // smaller steps without a decode, and decoded pixels wait for their registration until released.
+    class SteppedRenderer final : public Visual2DRenderSystem
+    {
+      public:
+        int pendingPolls{}; // Polls answered Pending after a decode starts.
+        bool failNextDecode{};
+        std::vector<std::uint32_t> decodes; // Steps decoded.
+        std::vector<std::uint32_t> loads;   // Steps registered (one handle each).
+        std::vector<std::uint64_t> released;
+        std::set<std::uint32_t> waiting; // Decoded steps not registered yet.
+        ImagePreparationStatus PrepareImages(std::span<const ImageRequest> requests) override
+        {
+            for (const ImageRequest &request : requests)
+            {
+                const std::uint32_t step = ImageFitStep(request.fit);
+                if (Covered(request.path, step))
+                    continue;
+                if (std::exchange(failNextDecode, false))
+                    return std::string("Broken picture.");
+                if (waiting.insert(step).second)
+                    decodes.push_back(step);
+                if (pendingPolls > 0)
+                {
+                    --pendingPolls;
+                    return ImagePreparation::Pending;
+                }
+            }
+            return ImagePreparation::Ready;
+        }
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, const ImageFit fit) override
+        {
+            const std::uint32_t step = ImageFitStep(fit);
+            waiting.erase(step);
+            loads.push_back(step);
+            live_.emplace(++id_, Read{path, step});
+            return ImageHandle{id_};
+        }
+        std::optional<Size> GetImageSize(const ImageHandle image) const noexcept override
+        {
+            return live_.contains(image.value) ? std::optional{Size{1920, 1080}} : std::nullopt;
+        }
+        void ReleaseImage(const ImageHandle image) noexcept override
+        {
+            if (live_.erase(image.value) != 0)
+                released.push_back(image.value);
+        }
+        void ReleasePreparedImages(std::span<const ImageRequest> requests) override
+        {
+            for (const ImageRequest &request : requests)
+                waiting.erase(ImageFitStep(request.fit));
+        }
+        void ReleasePreparedFiles(std::span<const std::filesystem::path>) override { waiting.clear(); }
+        [[nodiscard]] std::size_t LiveHandles() const noexcept { return live_.size(); }
+        void SubmitScreen(const Visual2DCanvas &, const RenderContext &, Point, std::uint32_t) override {}
+        void SubmitPlane(const Visual2DCanvas &, const RenderContext &, const Float4x4 &, Size, const Float4x4 &) override {}
+        RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t, std::uint32_t) override { return {}; }
+        void RenderToTexture(const Visual2DCanvas &, const RenderTargetTextureHandle &, const RenderContext &) override {}
+
+      private:
+        struct Read
+        {
+            std::filesystem::path path;
+            std::uint32_t step{};
+        };
+        [[nodiscard]] bool Covered(const std::filesystem::path &path, const std::uint32_t step) const
+        {
+            return std::ranges::any_of(live_, [&](const auto &entry)
+                                       { return entry.second.path == path && entry.second.step >= step; });
+        }
+        std::uint64_t id_{};
+        std::map<std::uint64_t, Read> live_;
+    };
+
+    // The play Scene's BG is read at song select's fit for the window (one handle, no new read), read again only when
+    // the window needs a larger step (the old image stays until the new one is registered), and leaves no decoded
+    // pixels behind. One owner per handle: the Scene releases the handles it registered and never song select's.
+    void TestPlayBackgroundScreenSteps()
+    {
+        SteppedRenderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {640, 360});
+        const std::filesystem::path path = L"chart-bg.png";
+        const Size small{640, 360};
+        // Song select read the BG for this window: the 1024 step, smaller than the 1920x1080 file.
+        const auto selected = visuals.RegisterImage(path, ScreenImageFit(small));
+        const auto registrations = visuals.ImageCount();
+        PlayBackground background(visuals, path);
+        background.Initialize(renderer, small);
+        Check(background.Image().value == 0 && !background.Settled(), "Nothing is shown before the first Update.");
+        Check(background.Update() && background.Image().value == selected.value && background.Settled(),
+              "The first Update shows the handle song select registered.");
+        Check(renderer.loads == std::vector<std::uint32_t>{1024} && renderer.decodes.empty() &&
+                  visuals.ImageCount() == registrations,
+              "The play BG adds no read and no registration to song select's.");
+        // The window grows during play: one read at the larger step, the old image shown until it is registered.
+        renderer.pendingPolls = 2;
+        background.SetWindow({1280, 720});
+        Check(!background.Update() && !background.Update(), "The larger read is still being decoded.");
+        Check(background.Image().value == selected.value && renderer.LiveHandles() == 1,
+              "The image on screen stays while the larger one decodes.");
+        Check(background.Update(), "The larger read replaces the image once ready.");
+        const auto grown = background.Image();
+        Check(grown.value != selected.value && renderer.released.empty() && visuals.GetImageSize(selected),
+              "Song select's handle is only borrowed: the Scene does not release it.");
+        Check(renderer.decodes == std::vector<std::uint32_t>{2048} && renderer.loads.size() == 2 &&
+                  visuals.ImageCount() == registrations + 1,
+              "One read and one registration of the Scene's own for the larger step.");
+        // A smaller window keeps the read.
+        background.SetWindow(small);
+        for (int frame = 0; frame < 10; ++frame)
+            Check(!background.Update(), "A smaller window does not read again.");
+        Check(renderer.loads.size() == 2 && background.Image().value == grown.value, "A smaller window keeps the image.");
+        // Resizing back and forth: each larger step once, the Scene's older reads released, no decoded pixels left.
+        const std::array<Size, 4> windows{Size{2560, 1440}, small, Size{7680, 4320}, Size{1280, 720}};
+        for (int round = 0; round < 200; ++round)
+        {
+            background.SetWindow(windows[static_cast<std::size_t>(round) % windows.size()]);
+            static_cast<void>(background.Update());
+        }
+        Check(renderer.decodes == std::vector<std::uint32_t>{2048, 4096, 8192} && renderer.loads.size() == 4,
+              "Repeated resizes read each larger step once.");
+        Check(renderer.LiveHandles() == 2 && visuals.ImageCount() == registrations + 1 && renderer.waiting.empty(),
+              "Repeated resizes keep song select's handle and one of the Scene's, and no decoded pixels.");
+        // A larger read that fails keeps the image and warns nothing.
+        const auto current = background.Image();
+        renderer.failNextDecode = true;
+        background.SetWindow({15360, 8640});
+        Check(!background.Update() && background.Image().value == current.value && !background.Warning(),
+              "A failed larger read keeps the image shown, without a warning.");
+        // The Scene ends while a larger read decodes: its pixels are dropped and its own handle released.
+        renderer.pendingPolls = 1;
+        background.SetWindow({30720, 17280});
+        Check(!background.Update() && !renderer.waiting.empty(), "A larger read is decoding as the Scene ends.");
+        background.ReleasePrepared(renderer);
+        background.Reset();
+        Check(renderer.waiting.empty() && renderer.LiveHandles() == 1, "The Scene's end drops its pixels and own handle.");
+        Check(visuals.GetImageSize(selected) && visuals.ImageCount() == registrations,
+              "The Scene's end keeps song select's handle.");
+        // Re-entry (and Retry, which keeps the Scene) for song select's window borrow its handle again.
+        PlayBackground reentered(visuals, path);
+        reentered.Initialize(renderer, small);
+        Check(reentered.Update() && reentered.Image().value == selected.value && renderer.loads.size() == 4,
+              "A re-entered play Scene shows song select's handle without a read.");
+        reentered.Reset();
+        Check(visuals.GetImageSize(selected) && renderer.LiveHandles() == 1, "A borrowed handle outlives the Scene.");
+        // (b) Song select read at a larger window that then shrank (no new read); the Scene registers a smaller step
+        // that shares song select's picture, and releases it at its end.
+        visuals.ReleaseImage(selected);
+        const auto large = visuals.RegisterImage(path, ScreenImageFit({2560, 1440}));
+        PlayBackground afterShrink(visuals, path);
+        afterShrink.Initialize(renderer, small);
+        Check(afterShrink.Update() && afterShrink.Image().value != large.value, "The Scene registers the smaller step.");
+        afterShrink.Reset();
+        visuals.ReleaseImage(large);
+        Check(renderer.LiveHandles() == 0, "After the Scene and song select release theirs, no handle is left (b).");
+        // (c) The window grows during play and shrinks before song select comes back, which then registers the
+        // smaller step again: the Scene's larger handle left with the Scene.
+        const auto first = visuals.RegisterImage(path, ScreenImageFit(small));
+        PlayBackground grownPlay(visuals, path);
+        grownPlay.Initialize(renderer, small);
+        Check(grownPlay.Update() && grownPlay.Image().value == first.value, "The Scene borrows song select's handle.");
+        grownPlay.SetWindow({2560, 1440});
+        Check(grownPlay.Update() && grownPlay.Image().value != first.value, "A grow reads the larger step.");
+        grownPlay.SetWindow(small);
+        Check(!grownPlay.Update(), "A shrink keeps the read.");
+        grownPlay.Reset();
+        const auto back = visuals.RegisterImage(path, ScreenImageFit(small));
+        Check(back.value == first.value && renderer.LiveHandles() == 1, "Song select comes back to its own handle.");
+        visuals.ReleaseImage(back);
+        Check(renderer.LiveHandles() == 0 && renderer.waiting.empty(),
+              "After the Scene and song select release theirs, no handle is left (c).");
+        // A BG that never decodes warns once its read settles; the loading bar counts it either way.
+        renderer.failNextDecode = true;
+        PlayBackground broken(visuals, L"broken-bg.png");
+        broken.Initialize(renderer, small);
+        Check(broken.Progress().ready == 0 && broken.Progress().total == 1, "A BG still reading counts as not ready.");
+        Check(!broken.Update() && broken.Settled(), "A BG that does not decode settles.");
+        Check(broken.Warning() && broken.Image().value == 0, "A BG that does not decode warns and shows nothing.");
+        Check(broken.Progress().ready == 1, "A settled BG counts as ready on the loading bar.");
+    }
 } // namespace
 
 int main()
@@ -1269,6 +1458,7 @@ int main()
         TestHighlightJudgementCircle();
         TestPresenterEventPriority();
         TestRollCompletionAndProcessedTicks();
+        TestPlayBackgroundScreenSteps();
         std::puts("Gameplay progress and judgement guide/marker/overlay tests passed.");
         return 0;
     }

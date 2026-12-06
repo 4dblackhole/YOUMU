@@ -73,7 +73,7 @@ namespace
     class Renderer final : public Visual2DRenderSystem
     {
       public:
-        std::variant<ImageHandle, std::string> LoadImageFile(const fs::path &path) override
+        std::variant<ImageHandle, std::string> LoadImageFile(const fs::path &path, ImageFit) override
         {
             // A file named broken.png stands for one that does not decode.
             if (path.filename() == L"broken.png")

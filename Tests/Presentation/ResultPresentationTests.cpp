@@ -61,7 +61,7 @@ namespace
     class NullRenderer final : public Visual2DRenderSystem
     {
       public:
-        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path) override
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, ImageFit) override
         {
             if (path.filename() == "chart-bg-fail.png") return std::string("BG decode/upload failure fixture.");
             if (path.filename() == "chart-bg-zero.png")

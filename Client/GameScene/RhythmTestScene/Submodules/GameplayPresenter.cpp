@@ -86,18 +86,7 @@ bool GameplayPresenter::PrepareAssets(const EngineServices &services)
             static_cast<void>(screenVisuals_.AliasImage(image.skin, screenVisuals_.RegisterImage(*image.fallback)));
         ++preparedImages_;
     }
-    if (backgroundPath_.empty() || backgroundPrepared_)
-        return true;
-    const std::span background{&backgroundPath_, 1};
-    auto status = services.visual2DRendering.PrepareImages(background);
-    if (auto *const reason = std::get_if<std::string>(&status))
-    {
-        backgroundWarning_ = std::move(*reason);
-        backgroundPath_.clear();
-        return true;
-    }
-    backgroundPrepared_ = std::get<ImagePreparation>(status) == ImagePreparation::Ready;
-    return backgroundPrepared_;
+    return true;
 }
 
 // A skin image that does not decode (a broken file in a user skin, a built-in file a virus scanner took away) does
@@ -139,9 +128,7 @@ void GameplayPresenter::ReleasePreparedImages(Visual2DRenderSystem &rendering) c
         if (image.fallback)
             paths.push_back(*image.fallback);
     }
-    if (!backgroundPath_.empty())
-        paths.push_back(backgroundPath_);
-    rendering.ReleasePreparedImages(paths);
+    rendering.ReleasePreparedFiles(paths);
 }
 
 void GameplayPresenter::OnResize(const std::uint32_t width, const std::uint32_t height)
