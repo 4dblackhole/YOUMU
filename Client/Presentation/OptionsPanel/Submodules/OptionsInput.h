@@ -49,6 +49,9 @@ class OptionsInput final : public OptionsCategory
     {
         const ModeKeyOverlay *description{};
         std::string mode;
+        // The leased skin image of each face (same order as faces); declared before the modal, whose nodes draw them,
+        // so the nodes go first.
+        std::vector<PhantomCore::ImageLease> faceImages;
         // The engine dialog frame; it owns scrim, panel and the nodes in the panel. Held by pointer: the overlays
         // live in a vector and a frame stays where the layer keeps it.
         std::unique_ptr<PhantomCore::Modal> modal;

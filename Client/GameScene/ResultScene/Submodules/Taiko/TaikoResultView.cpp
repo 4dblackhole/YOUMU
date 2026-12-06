@@ -67,13 +67,12 @@ void TaikoResultView::LoadAssets()
             // A background that does not load is left out, like the failures caught below. The view leases the
             // chart's picture, so it leaves with the result screen.
             auto leased = visuals_.TryLeaseImage(context_.backgroundPath);
-            auto *const found = std::get_if<ImageLease>(&leased);
-            const auto size = found != nullptr ? DrawableImageSize(visuals_, found->Get()) : std::nullopt;
-            if (size)
-            {
-                chartBackground_ = std::move(*found);
-                chartBackgroundSize_ = *size;
-            }
+            if (auto *const found = std::get_if<ImageLease>(&leased))
+                if (const auto size = DrawableImageSize(visuals_, found->Get()))
+                {
+                    chartBackground_ = std::move(*found);
+                    chartBackgroundSize_ = *size;
+                }
         }
         catch (const std::exception &)
         {

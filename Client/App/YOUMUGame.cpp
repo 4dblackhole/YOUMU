@@ -412,6 +412,8 @@ void YOUMUGame::OnClientShuttingDown() noexcept
 {
     performanceBand_.Shutdown();
     volumeOverlay_.Shutdown();
+    // The theme's skin images end before the screen manager's Shutdown (no frame draws after this).
+    theme_.ReleaseImages();
 }
 
 void YOUMUGame::RestoreSavedAudioDriver(AudioSystem &audio) const
