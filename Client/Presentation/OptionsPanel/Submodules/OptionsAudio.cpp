@@ -312,8 +312,8 @@ bool OptionsAudio::ProcessOffsetAction(const Action &action)
         context_.CollapseCombos();
     else if (action.FocusGained() == true)
         context_.CancelOtherKeyboardEdits(*this); // A position number being typed ends; the keys are this box's.
-    else if (action.FocusGained() == false && SavePendingOffset())
-        context_.RefreshStatus();
+    else if (action.FocusGained() == false)
+        ShowSavedPendingOffset();
     if (type != ActionType::ValueCommitted)
         return true;
     // The box keeps the value within int32 and whole.
@@ -347,10 +347,16 @@ bool OptionsAudio::SavePendingOffset()
     return true;
 }
 
+void OptionsAudio::ShowSavedPendingOffset()
+{
+    const bool saved = SavePendingOffset();
+    if (saved)
+        context_.RefreshStatus();
+}
+
 void OptionsAudio::OnClosed()
 {
-    if (SavePendingOffset())
-        context_.RefreshStatus();
+    ShowSavedPendingOffset();
 }
 
 void OptionsAudio::HandleKey(std::uint16_t)
@@ -362,8 +368,8 @@ void OptionsAudio::CancelKeyboardEdit()
 {
     if (offsetBox_ == nullptr)
         return;
-    // Steps already taken stay: they are saved before the box shows the saved value again.
-    static_cast<void>(SavePendingOffset());
+    // Steps already taken stay: they are saved (the footer shows how) before the box shows the saved value again.
+    ShowSavedPendingOffset();
     OffsetBox().SetValue(context_.Settings().Values().globalOffsetMs);
     OffsetBox().ReleaseFocus();
 }

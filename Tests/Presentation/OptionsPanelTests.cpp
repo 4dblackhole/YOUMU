@@ -1023,6 +1023,21 @@ namespace
             Check(dragging && putBack && offsetMs() == -5, "Closing the drawer in a drag puts the offset back unsaved.");
             panel.Toggle();
             panel.Update(.2);
+            // Closing the drawer while a wheel or Up step waits saves the step.
+            clickAt(here());
+            drive(here(), false, false, {{TextInputEvent::EditKey{VK_UP, false, false, false}}});
+            const bool waited = offsetMs() == -5;
+            panel.Toggle();
+            Check(waited && offsetMs() == -4, "Closing the drawer saves a step that waited.");
+            // The checks below start from the -5 they expect, written the way the drawer saves.
+            auto restoredOffset = settings.Values();
+            restoredOffset.globalOffsetMs = -5;
+            std::string restoreError;
+            Check(settings.Save(restoredOffset, restoreError), "The offset goes back to -5 for the checks below.");
+            // The closed drawer's box gives the keyboard up in the next keyboard turn.
+            drive(here(), false, false);
+            panel.Toggle();
+            panel.Update(.2);
         }
         Section(panel, canvas, "Input");
         Check(!panel.OwnsKeyboard() && settings.Values().globalOffsetMs == -5,
