@@ -115,6 +115,11 @@ class GameplaySessionController final
     }
     std::string_view ErrorMessage() const noexcept;
     GameplayErrorSource ErrorSource() const noexcept;
+    // Why the attempt plays without its music file; it does not stop play (see GameplayAudioSession).
+    [[nodiscard]] const std::optional<std::string> &MusicWarning() const noexcept
+    {
+        return audio_.MusicWarning();
+    }
     // False from Loading until this attempt's clock first runs; Retry clears it again. The Scene keeps
     // the loading screen while it is false, including a pause menu opened before the start.
     bool AttemptStarted() const noexcept

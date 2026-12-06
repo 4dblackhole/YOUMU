@@ -117,8 +117,21 @@ void EditorWorkspace::UpdatePlayback()
         lastPlaybackPresentation_ = time;
         Changed(EditorChange::Time);
     }
-    if (!playback_.Error().empty() && status_ != playback_.Error())
-        SetStatus(playback_.Error());
+    // An error that stopped playback is shown before the music warning, which it would otherwise cover.
+    const auto &warning = playback_.MusicWarning();
+    if (!playback_.Error().empty())
+    {
+        shownMusicWarning_ = warning;
+        if (status_ != playback_.Error())
+            SetStatus(playback_.Error());
+    }
+    else if (warning != shownMusicWarning_)
+    {
+        // Shown once when the music is let go; playback goes on with the hit sounds.
+        shownMusicWarning_ = warning;
+        if (warning)
+            SetStatus(*warning);
+    }
 }
 std::optional<std::string> EditorWorkspace::PrepareAudioPreview()
 {
@@ -447,7 +460,11 @@ std::optional<EditError> EditorWorkspace::ApplyEffectRow()
 }
 bool EditorWorkspace::HasMusic() const
 {
-    return analysis_.Files().contains("Music");
+    // A Music file that does not open or decode is like none (FMT-01): the chart ends by its notes.
+    if (!analysis_.Files().contains("Music") || analysis_.MusicUnreadable())
+        return false;
+    // Only a warning about the current files counts: new files are read again.
+    return !playback_.DroppedMusicOf(analysis_.FilesRevision());
 }
 // Where the chart itself ends: the last note. Without a background sound the measure after the last note's is the end,
 // so that the notes are not cut off at it (user decision 12-03).
@@ -469,7 +486,9 @@ std::pair<double, double> EditorWorkspace::TimelineRangeMilliseconds() const
     if (const auto notes = Document().NoteTimeRange())
         begin = std::min(begin, notes->first.count() / 1000.0);
     end = std::max(end, ChartEnd().count() / 1000.0);
-    if (const auto music = analysis_.Data().sounds.find("Music"); music != analysis_.Data().sounds.end())
+    // Music that playback let go no longer sets the length (HasMusic), though its analysis read it.
+    const auto music = analysis_.Data().sounds.find("Music");
+    if (HasMusic() && music != analysis_.Data().sounds.end())
         end = std::max(end, music->second.durationSeconds * 1000.0);
     if (const auto duration = playback_.MusicDuration())
         end = std::max(end, duration->count() / 1000.0);

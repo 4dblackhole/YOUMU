@@ -1,6 +1,7 @@
 #include "GameFlow/Submodules/GameplayAudioSession.h"
 #include "App/MusicLoadMode.h"
 #include "App/AssetPaths.h"
+#include "Diagnostics/GameLog.h"
 #include "Presentation/ModePresentation.h"
 
 #include <algorithm>
@@ -37,6 +38,8 @@ void GameplayAudioSession::Register(AudioSystem &audio, const PlaySession &sessi
 {
     registered_ = true;
     error_.clear();
+    musicWarning_.reset();
+    musicFile_ = request.musicPath.filename();
     std::string initializationError;
     if (!router_.Initialize(audio, initializationError))
     {
@@ -74,20 +77,36 @@ void GameplayAudioSession::Register(AudioSystem &audio, const PlaySession &sessi
     if (!request.musicPath.empty())
         musicRegistered_ = router_.RegisterSound("Music.Track", request.musicPath, MusicLoadMode(request.musicLoading),
                                                  musicError);
+    if (!musicError.empty())
+        PlayWithoutMusic(musicError);
+    // Also sets the hit sounds' pitch; it fails only when the music's time-stretch cannot be prepared.
+    if (!router_.ConfigurePlayback(session.Options(), musicError))
+        PlayWithoutMusic(musicError);
+    error_ = hitSoundError;
+}
 
-    if (musicError.empty())
-    {
-        static_cast<void>(router_.ConfigurePlayback(session.Options(), musicError));
-    }
-    if (!hitSoundError.empty() || !musicError.empty())
-        error_ = !musicError.empty() ? musicError : hitSoundError;
+void GameplayAudioSession::PlayWithoutMusic(std::string reason)
+{
+    router_.DropMusic();
+    musicRegistered_ = false;
+    if (!musicWarning_)
+        musicWarning_ = game_log::ToUtf8(musicFile_.wstring()) + ": " + std::move(reason);
+}
+
+AudioResourceState GameplayAudioSession::PrepareResourcesWithoutFailedMusic()
+{
+    const auto prepared = router_.PrepareResources();
+    // The same poll told the music's failure (MusicError) without failing the resources.
+    if (musicRegistered_ && !router_.MusicError().empty())
+        PlayWithoutMusic(std::string(router_.MusicError()));
+    return prepared;
 }
 
 AudioResourceState GameplayAudioSession::PollResourcesNow()
 {
     if (!error_.empty())
         return AudioResourceState::Failed;
-    return router_.PrepareResources();
+    return PrepareResourcesWithoutFailedMusic();
 }
 
 AudioResourceState GameplayAudioSession::PollResources(const double totalSeconds)
@@ -97,7 +116,7 @@ AudioResourceState GameplayAudioSession::PollResources(const double totalSeconds
     if (!registered_ || totalSeconds < nextPoll_)
         return AudioResourceState::Loading;
     nextPoll_ = totalSeconds + PollIntervalSeconds;
-    const auto prepared = router_.PrepareResources();
+    const auto prepared = PrepareResourcesWithoutFailedMusic();
     resources_ = prepared == AudioResourceState::Failed || !error_.empty() ? AudioResourceState::Failed
                                                                                : prepared;
     return resources_;
@@ -117,7 +136,13 @@ AudioResourceState GameplayAudioSession::PrepareMusicAt(const double totalSecond
     nextPoll_ = totalSeconds + PollIntervalSeconds;
     if (skipMusic || !musicRegistered_)
         return AudioResourceState::Ready;
-    return router_.PrepareMusicAt(time + musicLead_);
+    const auto prepared = router_.PrepareMusicAt(time + musicLead_);
+    if (prepared != AudioResourceState::Failed)
+        return prepared;
+    // A music file that cannot be prepared (also on Resume or Rewind) leaves the attempt silent instead of stopped.
+    // The reason is copied: dropping the music clears it.
+    PlayWithoutMusic(std::string(router_.MusicError()));
+    return AudioResourceState::Ready;
 }
 
 bool GameplayAudioSession::StartPreparedMusic(const RhythmTime time, const RhythmTimer &timer)
@@ -125,7 +150,10 @@ bool GameplayAudioSession::StartPreparedMusic(const RhythmTime time, const Rhyth
     // The prepared source starts at source 0 for negative positions; that source position
     // sounds at chart time (source - lead).
     const auto sourceStart = std::max(time + musicLead_, RhythmTime{});
-    return !musicRegistered_ || router_.StartPreparedMusic(sourceStart - musicLead_, timer);
+    if (!musicRegistered_ || router_.StartPreparedMusic(sourceStart - musicLead_, timer))
+        return true;
+    PlayWithoutMusic(std::string(router_.MusicError()));
+    return true;
 }
 
 void GameplayAudioSession::SeekMetronome(const std::span<const MetronomeBeat> beats, const RhythmTime time) noexcept

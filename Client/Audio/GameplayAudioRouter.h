@@ -48,7 +48,14 @@ public:
     [[nodiscard]] bool RegisterSoundAliases(std::span<const SoundId> soundIds,
                                             const std::filesystem::path &path, std::string &errorMessage,
                                             PhantomCore::AudioLoadMode loadMode = PhantomCore::AudioLoadMode::Sample);
+    // Polls every clip once. A sound that failed to load fails the resources (LastError says which); the music's
+    // failure does not: it is kept as MusicError, so the caller can go on without the music.
     AudioResourceState PrepareResources();
+    // Why the music did not load, prepare or start (PrepareResources, PrepareMusicAt, StartPreparedMusic); empty
+    // while it is fine. Kept apart from LastError, which tells failures that stop play.
+    [[nodiscard]] std::string_view MusicError() const noexcept { return musicError_; }
+    // Forgets the music clip, its voice and MusicError, so the session plays on without music.
+    void DropMusic();
     // Sound files ready at the last PrepareResources; a file shared by several sound ids counts once.
     [[nodiscard]] FileProgress LoadedFiles() const noexcept { return loadedFiles_; }
     bool ConfigurePlayback(const PlayOptions &options, std::string &error);
@@ -138,6 +145,7 @@ private:
     std::vector<PhantomCore::AudioPlaybackId> voices_;
     // Empty while no music voice is prepared or playing.
     std::optional<PhantomCore::AudioPlaybackId> musicVoice_;
+    std::string musicError_; // MusicError.
     bool musicPositioned_{};
     bool musicPastEnd_{};
     // Aliased SoundIds share this entry by their common AudioClip address.

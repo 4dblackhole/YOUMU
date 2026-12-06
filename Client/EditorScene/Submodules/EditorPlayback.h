@@ -60,6 +60,17 @@ class EditorPlayback final
     {
         return error_;
     }
+    // Why playback goes on without the Music file (it did not load, decode or start); the hit sounds still play on
+    // the same clock. Reset when the files change.
+    [[nodiscard]] const std::optional<std::string> &MusicWarning() const noexcept
+    {
+        return musicWarning_;
+    }
+    // The music of these files was let go (MusicWarning); false for other files, which playback has not read yet.
+    [[nodiscard]] bool DroppedMusicOf(const std::uint64_t filesRevision) const noexcept
+    {
+        return musicWarning_.has_value() && filesRevision_ == filesRevision;
+    }
 
   private:
     struct SoundTrack
@@ -100,6 +111,20 @@ class EditorPlayback final
     void StopVoices() noexcept;
     [[nodiscard]] std::optional<std::string> PauseVoices();
     void ClearSources() noexcept;
+    // Readies the paused music voice at the position: true when ready, false while the clip loads, or why the music
+    // cannot play.
+    [[nodiscard]] std::variant<bool, std::string> PrepareMusicVoice();
+    // Stops and discards the music and keeps the first reason as MusicWarning; playback goes on without it.
+    void DropMusic(std::string reason);
+    // The music voice covers the position, so it sounds when the transport starts.
+    [[nodiscard]] bool MusicSounds() const noexcept
+    {
+        return musicVoice_ && position_ < musicDuration_.value_or(RhythmTime{});
+    }
+    // Seeks the paused music voice to the position: true when it is prepared, false while it seeks, or why not.
+    [[nodiscard]] std::variant<bool, std::string> PositionMusicVoice();
+    // Unpauses the music voice so it sounds from the anchor; why it cannot.
+    [[nodiscard]] std::optional<std::string> StartMusicVoice(const PlaybackAnchor &anchor);
 
     // The engine's (EngineServices), lent by Initialize; the editor Scene calls Shutdown, which clears it, before the
     // engine shuts its services down. Empty before Initialize and after Shutdown.
@@ -123,4 +148,5 @@ class EditorPlayback final
     PhantomCore::AudioLoadMode musicMode_{PhantomCore::AudioLoadMode::StreamAsyncAccurate};
     bool wanted_{}, primed_{}, musicPositioned_{};
     std::string error_;
+    std::optional<std::string> musicWarning_;
 };
