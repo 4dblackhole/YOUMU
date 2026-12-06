@@ -26,5 +26,7 @@ inline constexpr auto ExplanationTextKeys = std::to_array<std::string_view>({
     "OsuImport.hint", "OsuImport.none", "OsuImport.exists", "OsuImport.failed",
     "SongMenu.deleteDifficultyMessage", "SongMenu.deleteSongMessage", "SongMenu.deleteFailedMessage",
     "SongMenu.openFolderFailedMessage",
-    "PlayOptions.invalidValue"
+    "PlayOptions.invalidValue",
+    "Screenshot.savedMessage", "Screenshot.busyMessage", "Screenshot.diskFullMessage", "Screenshot.accessDeniedMessage",
+    "Screenshot.unreadableMessage", "Screenshot.failedMessage"
 });

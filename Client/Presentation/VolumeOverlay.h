@@ -40,6 +40,9 @@ class VolumeOverlay final
 {
   public:
     static constexpr double ShowSeconds = 1.2;
+    // The bottom-right corner it shares with the corner toasts (ToastStack), in 1280x720 canvas units: the right
+    // margin, the bottom edge (above the F7 band) and the top of the shown meters.
+    static constexpr float CornerMargin = 16, CornerBottom = 40, CornerTop = CornerBottom + 150;
 
     // fonts, options: the game client's, members declared before this overlay, so they outlive it. Each change is
     // saved through options.

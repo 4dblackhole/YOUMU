@@ -53,6 +53,7 @@
 | 문서 | 내용 |
 | --- | --- |
 | [Title](Features/Title.md) | 로고, 타이틀, 음악 플레이어, F7 성능 띠 |
+| [Screenshots](Features/Screenshots.md) | F12 스크린샷 저장, 오른쪽 아래 토스트 |
 | [SongSelect](Features/SongSelect.md) | 곡 선택: 검색, 필터, 정렬, 컬렉션, 기록 영역, 우클릭 메뉴 |
 | [EditorSongSelect](Features/EditorSongSelect.md) | 새 난이도, osu! 가져오기 화면 |
 | [OsuImport](Features/OsuImport.md) | 변환기 경계, Client 검사, Songs 배치 |

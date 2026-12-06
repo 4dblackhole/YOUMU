@@ -24,6 +24,8 @@
 #include "Presentation/RankName.h"
 #include "Presentation/ScoreText.h"
 #include "Presentation/PerformanceBand.h"
+#include "Presentation/ToastStack.h"
+#include "Presentation/VolumeOverlay.h"
 #include "Presentation/UiFonts.h"
 #include "../SongSelectionEdits.h"
 #include "../CommandChecks.h"
@@ -616,6 +618,156 @@ namespace
               "The band's left edge is slanted.");
         band.Shutdown();
         Check(visuals.CanvasCount() == 0, "The band releases its Canvas.");
+    }
+
+    struct FolderRecorder final : IFolderOpener
+    {
+        std::vector<std::filesystem::path> opened;
+        void Open(const std::filesystem::path &folder) override { opened.push_back(folder); }
+    };
+
+    // An Update's input with the pointer at a Canvas point (centre origin, Y up), the button pressed or released
+    // there when asked; outside the window when point is empty.
+    InputState PointerAt(const std::optional<Point> point, const std::optional<bool> button = std::nullopt)
+    {
+        InputState input;
+        InputStateTestAccess::Begin(input);
+        if (point)
+            InputStateTestAccess::Pixel(input, {point->x + 640, 360 - point->y});
+        if (button)
+            InputStateTestAccess::Button(input, *button);
+        return input;
+    }
+
+    // The corner toasts (F12 screenshots): slide in from the right, stack newest at the bottom, rise over the
+    // volume meters, pause under the pointer and take it from the screen behind, open the folder on a click, keep
+    // at most MaxShown, hide for the captured frame, leave after their time and release Canvas and icons.
+    void TestCornerToasts()
+    {
+        Renderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        const BuiltInAssets assets = InstallTestAssets();
+        const UiFonts fonts{assets};
+        SkinSetSelection skin{assets};
+        FolderRecorder folders;
+        FixedWindowSize window{{1280, 720}};
+        ToastStack toasts{fonts, skin, folders};
+        toasts.Initialize(visuals, window);
+        Check(toasts.Count() == 0 && !toasts.IsShown() && visuals.CanvasCount() == 1,
+              "An empty stack has its Canvas hidden.");
+        const InputState away = PointerAt(std::nullopt);
+        const std::filesystem::path folder = "Data/Screenshots";
+        const auto show = [&](const ToastTone tone) {
+            toasts.Show({tone, L"Screenshot saved", L"YOUMU_2026-12-07_12-00-00.png · Click to open the folder.", folder});
+            Check(toasts.Count() <= ToastStack::MaxSlots, "The stack never holds more than MaxSlots toasts.");
+        };
+        // Canvas edges: right 640, bottom -360. The stack sits at 16 from the right, 40 from the bottom.
+        constexpr float Right = 640 - VolumeOverlay::CornerMargin, Bottom = -360 + VolumeOverlay::CornerBottom;
+        constexpr float Step = 64 + 8, VolumeLift = VolumeOverlay::CornerTop - VolumeOverlay::CornerBottom + 8;
+        const auto bounds = [&](const std::size_t index) {
+            const auto *node = toasts.ToastNode(index);
+            if (node == nullptr)
+                throw std::runtime_error("The toast must exist.");
+            return node->BoundsInCanvas();
+        };
+        const auto closeTo = [](const float a, const float b) { return std::abs(a - b) < .05F; };
+
+        show(ToastTone::Success);
+        toasts.Update(away, 0.0, false);
+        Check(toasts.IsShown() && bounds(0).x > Right, "A new toast starts right of its place.");
+        toasts.Update(away, ToastTiming::Enter / 2, false);
+        const float halfway = bounds(0).x + bounds(0).width;
+        Check(halfway > Right && halfway < Right + 320, "Halfway in, the toast is still sliding.");
+        toasts.Update(away, ToastTiming::Enter, false);
+        Check(closeTo(bounds(0).x + bounds(0).width, Right) && closeTo(bounds(0).y, Bottom),
+              "An entered toast sits in the bottom-right corner above the F7 band.");
+
+        show(ToastTone::Error);
+        toasts.Update(away, 1.0, false);
+        Check(toasts.Count() == 2 && closeTo(bounds(1).y, Bottom) && closeTo(bounds(0).y, Bottom + Step),
+              "The newest toast is at the bottom and pushes the older one up.");
+        toasts.Update(away, 1.0, true);
+        Check(closeTo(bounds(1).y, Bottom + VolumeLift), "The stack rises above the shown volume meters.");
+        toasts.Update(away, 1.0, false);
+        Check(closeTo(bounds(1).y, Bottom), "It comes back down when the meters hide.");
+
+        // The pointer on the newest pauses it and is claimed; the older one runs out meanwhile.
+        const Rect newest = bounds(1);
+        const Point on{newest.x + newest.width / 2, newest.y + newest.height / 2};
+        const InputState hover = PointerAt(on);
+        Check(toasts.ClaimsPointer(hover) && !toasts.ClaimsPointer(away), "The pointer on a toast is the stack's.");
+        for (int second = 0; second < 6; ++second)
+            toasts.Update(hover, 1.0, false);
+        Check(toasts.Count() == 1, "A toast not under the pointer leaves after its time; the hovered one stays.");
+        Check(closeTo(bounds(0).y, Bottom), "The remaining toast moves down to the bottom slot.");
+
+        // A click opens the folder once and dismisses the toast; the held press stays the stack's off the toast.
+        const Rect only = bounds(0);
+        const Point centre{only.x + only.width / 2, only.y + only.height / 2};
+        const InputState press = PointerAt(centre, true);
+        Check(toasts.ClaimsPointer(press), "A press on a toast is not given to the screen behind.");
+        toasts.Update(press, 0.0, false);
+        Check(folders.opened.size() == 1 && folders.opened[0] == folder, "A click opens the screenshot folder once.");
+        InputState heldAway = PointerAt(Point{0, 0});
+        InputStateTestAccess::Button(heldAway, true);
+        Check(toasts.ClaimsPointer(heldAway), "A press that began on a toast stays the stack's while held.");
+        toasts.Update(PointerAt(Point{0, 0}, false), ToastTiming::Exit, false);
+        Check(toasts.Count() == 0 && !toasts.IsShown() && folders.opened.size() == 1,
+              "The clicked toast fades out and the empty stack hides.");
+
+        // A drag that began on the screen keeps going over a toast.
+        show(ToastTone::Warning);
+        toasts.Update(away, 1.0, false);
+        const Rect warning = bounds(0);
+        const Point onWarning{warning.x + 10, warning.y + 10};
+        toasts.Update(PointerAt(Point{0, 0}, true), 0.0, false);
+        InputState dragged = PointerAt(onWarning);
+        InputStateTestAccess::Button(dragged, true);
+        Check(!toasts.ClaimsPointer(dragged), "A drag that began behind the stack stays the screen's.");
+        toasts.Update(PointerAt(onWarning, false), 0.0, false);
+        Check(folders.opened.size() == 1, "Releasing a drag over a toast does not open its folder.");
+
+        // More than MaxShown: the oldest leave first, and leaving ones never push the stack past MaxSlots.
+        for (std::size_t index = 0; index < ToastStack::MaxShown + 2; ++index)
+        {
+            show(ToastTone::Success);
+            Check(toasts.Count() <= ToastStack::MaxSlots, "Leaving toasts never take more than one extra slot.");
+        }
+        toasts.Update(away, ToastTiming::Exit + 0.01, false);
+        Check(toasts.Count() == ToastStack::MaxShown, "At most MaxShown toasts stay.");
+        toasts.Update(away, 1.0, true);
+        const Rect top = bounds(0);
+        Check(top.y + top.height <= 360, "The full stack over the volume meters stays on a 720 high screen.");
+
+        // Hidden for the captured frame, the stack still holds the pointer: a click there opens the folder and never
+        // reaches the screen behind.
+        toasts.SetHiddenForCapture(true);
+        Check(!toasts.IsShown(), "The stack hides in the frame a screenshot is taken of.");
+        const Rect hiddenNewest = bounds(toasts.Count() - 1);
+        const Point onHidden{hiddenNewest.x + 10, hiddenNewest.y + 10};
+        Check(toasts.ClaimsPointer(PointerAt(onHidden)), "A hidden toast still holds the pointer.");
+        const InputState hiddenPress = PointerAt(onHidden, true);
+        Check(toasts.ClaimsPointer(hiddenPress), "A click on a hidden toast is not given to the screen behind.");
+        const auto openedBefore = folders.opened.size();
+        toasts.Update(hiddenPress, 0.0, false);
+        toasts.Update(PointerAt(onHidden, false), 0.0, false);
+        Check(folders.opened.size() == openedBefore + 1, "A click on a hidden toast opens the folder.");
+        toasts.SetHiddenForCapture(false);
+        Check(toasts.IsShown(), "It shows again in the next frame.");
+
+        // Short stress: a toast every Update for 2,000 Updates keeps the stack bounded.
+        for (int frame = 0; frame < 2000; ++frame)
+        {
+            show(frame % 3 == 0 ? ToastTone::Error : ToastTone::Success);
+            toasts.Update(frame % 2 == 0 ? away : hover, 1.0 / 240, frame % 500 < 250);
+        }
+        Check(toasts.Count() <= ToastStack::MaxSlots, "Toasts shown every frame never take more than MaxSlots.");
+        toasts.Update(away, ToastTiming::Hold + ToastTiming::Exit + 1, false);
+        toasts.Update(away, ToastTiming::Exit + 0.01, false);
+        Check(toasts.Count() == 0, "Every toast leaves after its time.");
+        toasts.Shutdown();
+        Check(visuals.CanvasCount() == 0 && visuals.LiveLeases() == 0, "The stack releases its Canvas and its icons.");
     }
 
     void TestSongPanelTransparency(SongSelectPurpose purpose)
@@ -3231,6 +3383,7 @@ int main()
         TestSongListCommonParts(SongSelectPurpose::Gameplay);
         TestSongListCommonParts(SongSelectPurpose::Editor);
         TestPerformanceBand();
+        TestCornerToasts();
         TestSortListThroughScreen();
         ChartLoadWorkers workers;
         SongCatalogLoader loader(workers);

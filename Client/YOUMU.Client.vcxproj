@@ -149,6 +149,8 @@
     <ClInclude Include="App\AssetPaths.h" />
     <ClCompile Include="App\GameDataPaths.cpp" />
     <ClInclude Include="App\GameDataPaths.h" />
+    <ClCompile Include="App\FolderOpener.cpp" />
+    <ClInclude Include="App\FolderOpener.h" />
     <ClCompile Include="Diagnostics\GameLog.cpp" />
     <ClInclude Include="Diagnostics\GameLog.h" />
     <ClCompile Include="Diagnostics\RecentStatistics.cpp" />
@@ -427,6 +429,10 @@
     <ClInclude Include="Presentation\PerformanceBand.h" />
     <ClInclude Include="Presentation\SceneWheel.h" />
     <ClInclude Include="Presentation\VolumeOverlay.h" />
+    <ClCompile Include="Presentation\ToastStack.cpp" />
+    <ClInclude Include="Presentation\ToastStack.h" />
+    <ClCompile Include="Screenshots\ScreenshotCapture.cpp" />
+    <ClInclude Include="Screenshots\ScreenshotCapture.h" />
     <ClCompile Include="Presentation\UiModal.cpp" />
     <ClInclude Include="Presentation\UiModal.h" />
     <ClCompile Include="Presentation\UiKit.cpp" />

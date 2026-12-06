@@ -32,6 +32,10 @@ namespace tests
     void TestSampleRestartGateMixerPeriods();
     void TestSampleRestartGateDenseTicks();
     void TestScreenMarkThinning();
+    void TestScreenshotNames();
+    void TestScreenshotNotices();
+    void TestScreenshotSteps();
+    void TestToastMotion();
     void TestIntervalRangeQueries();
     void TestLongViewportIndexEdits();
     void TestUnusedChartSoundsAreNotPrepared();
