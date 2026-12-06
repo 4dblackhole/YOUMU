@@ -61,6 +61,9 @@ struct DiagnosticsLaunchOptions
         };
         Routine routine{};
         double seconds{600.0};
+        // --stress-screenshots: also asks for an F12 screenshot on every Update, past the engine's limit, while the
+        // routine runs (gameplay included). Each file it saves in the run's Data/Screenshots is removed once saved.
+        bool screenshots{};
     };
     std::optional<StressRun> stress;
 

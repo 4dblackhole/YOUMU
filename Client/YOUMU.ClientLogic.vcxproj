@@ -19,6 +19,12 @@
     <ClCompile Include="GameFlow\ChartLoadJob.cpp" />
     <ClInclude Include="GameFlow\SongDeletion.h" />
     <ClCompile Include="GameFlow\SongDeletion.cpp" />
+    <ClInclude Include="Presentation\ToastMotion.h" />
+    <ClCompile Include="Presentation\ToastMotion.cpp" />
+    <ClInclude Include="Screenshots\ScreenshotNaming.h" />
+    <ClCompile Include="Screenshots\ScreenshotNaming.cpp" />
+    <ClInclude Include="Screenshots\ScreenshotNotice.h" />
+    <ClCompile Include="Screenshots\ScreenshotNotice.cpp" />
     <ClInclude Include="GameFlow\GameplayLaunchStore.h" />
     <ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorTool.h" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongSelectionState.h" />

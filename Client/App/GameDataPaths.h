@@ -23,3 +23,6 @@
 
 // <game>/Data/Crash: dump files written when the game dies or its main loop stalls.
 [[nodiscard]] std::filesystem::path GameCrashDirectory(const std::filesystem::path &gameFolder);
+
+// <game>/Data/Screenshots: F12 screenshots (ScreenshotCapture). Made when the first one is saved.
+[[nodiscard]] std::filesystem::path GameScreenshotDirectory(const std::filesystem::path &gameFolder);

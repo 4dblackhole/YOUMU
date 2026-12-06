@@ -18,6 +18,7 @@
     <Filter Include="GameScene\RhythmTestScene\Submodules" />
     <Filter Include="GameScene\RhythmTestScene\Submodules\NoteLooks" />
     <Filter Include="Presentation" />
+    <Filter Include="Screenshots" />
     <Filter Include="Texts" />
     <Filter Include="Texts\Submodules" />
     <Filter Include="Texts\Languages" />
@@ -45,6 +46,8 @@
     <ClInclude Include="App\AssetPaths.h"><Filter>App</Filter></ClInclude>
     <ClCompile Include="App\GameDataPaths.cpp"><Filter>App</Filter></ClCompile>
     <ClInclude Include="App\GameDataPaths.h"><Filter>App</Filter></ClInclude>
+    <ClCompile Include="App\FolderOpener.cpp"><Filter>App</Filter></ClCompile>
+    <ClInclude Include="App\FolderOpener.h"><Filter>App</Filter></ClInclude>
     <ClCompile Include="Diagnostics\GameLog.cpp"><Filter>Diagnostics</Filter></ClCompile>
     <ClInclude Include="Diagnostics\GameLog.h"><Filter>Diagnostics</Filter></ClInclude>
     <ClCompile Include="Diagnostics\RecentStatistics.cpp"><Filter>Diagnostics</Filter></ClCompile>
@@ -330,6 +333,10 @@
     <ClInclude Include="Presentation\PerformanceBand.h"><Filter>Presentation</Filter></ClInclude>
     <ClCompile Include="Presentation\VolumeOverlay.cpp"><Filter>Presentation</Filter></ClCompile>
     <ClInclude Include="Presentation\VolumeOverlay.h"><Filter>Presentation</Filter></ClInclude>
+    <ClCompile Include="Presentation\ToastStack.cpp"><Filter>Presentation</Filter></ClCompile>
+    <ClInclude Include="Presentation\ToastStack.h"><Filter>Presentation</Filter></ClInclude>
+    <ClCompile Include="Screenshots\ScreenshotCapture.cpp"><Filter>Screenshots</Filter></ClCompile>
+    <ClInclude Include="Screenshots\ScreenshotCapture.h"><Filter>Screenshots</Filter></ClInclude>
     <ClInclude Include="Presentation\SceneWheel.h"><Filter>Presentation</Filter></ClInclude>
     <ClCompile Include="Presentation\UiModal.cpp"><Filter>Presentation</Filter></ClCompile>
     <ClInclude Include="Presentation\UiModal.h"><Filter>Presentation</Filter></ClInclude>
