@@ -49,13 +49,13 @@ void OptionsDisplay::CreatePositionControls()
     positionPicture_->AddComponent<RectangleCollider2DComponent>();
     positionPicture_->AddComponent<PointerReceiverComponent>();
 
-    const float rowTop = boxTop + PositionBoxHeight + PositionRowGap;
+    const float rowTop = boxTop + PositionBoxHeight + ControlRowGap;
     float left = ContentLeft;
     for (std::size_t axis = 0; axis < positionFields_.size(); ++axis)
     {
         const std::string name = std::string("Options.Position.") + PositionAxisNames[axis];
-        auto &letter = CreateCaption(context_.Fonts(), content, {left, rowTop, PositionAxisWidth, ControlHeight}, 13, 600, LabelColor,
-                                     name + ".Label");
+        auto &letter = CreateCaption(context_.Fonts(), content, {left, rowTop, PositionAxisWidth, ControlHeight},
+                                     AxisLetterSize, AxisLetterWeight, LabelColor, name + ".Label");
         SetCaption(context_.Fonts(), letter, axis == 0 ? L"X" : L"Y");
         positionFields_[axis] = &CreateButton(
             content, TopLeft({left + PositionAxisWidth, rowTop, PositionNumberWidth, ControlHeight}, contentHeight), L"",
