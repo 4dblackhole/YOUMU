@@ -194,12 +194,31 @@ Version: 1
                     "A press after the big note completed is free input.");
         }
 
-        // A second hit too late for GOOD is refused: free input, never silence, and the note keeps waiting.
+        // Both hands at the same time: two cues, the big note's then the ordinary one.
         {
             auto loaded = BigNoteSession(TaikoNoteType::BigDon);
-            static_cast<void>(loaded.session->ProcessInput('C', InputEdge::Pressed, RhythmTime::zero()));
-            const auto late = loaded.session->ProcessInput('M', InputEdge::Pressed, RhythmTime{90'000});
-            Require(!HasEvent(late, NoteEventType::HitAccepted) && Sounds(late) == SoundList{"Taiko.Don.FreeInput"},
+            const auto firstHit = loaded.session->ProcessInput('C', InputEdge::Pressed, RhythmTime::zero());
+            const auto secondHit = loaded.session->ProcessInput('M', InputEdge::Pressed, RhythmTime::zero());
+            Require(Sounds(firstHit) == SoundList{"Taiko.BigDon.FirstHit"} &&
+                        Sounds(secondHit) == SoundList{"Taiko.Don.Hit"},
+                    "Two hits at the same time both sound.");
+            Require(HasEvent(secondHit, NoteEventType::Completed), "Two hits at the same time complete the big note.");
+        }
+
+        // The second hit at the late edge of GOOD sounds; one microsecond later it is refused: free input, never
+        // silence, and the note keeps waiting.
+        {
+            const auto good = AccuracyRange("Taiko.Default", JudgeLevel{}).HalfWindow(JudgementGrade::Good).count();
+            auto edge = BigNoteSession(TaikoNoteType::BigDon);
+            static_cast<void>(edge.session->ProcessInput('C', InputEdge::Pressed, RhythmTime::zero()));
+            const auto inside = edge.session->ProcessInput('M', InputEdge::Pressed, RhythmTime{good});
+            Require(HasEvent(inside, NoteEventType::HitAccepted) && Sounds(inside) == SoundList{"Taiko.Don.Hit"},
+                    "A second hit at the late edge of GOOD is taken and plays the ordinary sound.");
+            auto late = BigNoteSession(TaikoNoteType::BigDon);
+            static_cast<void>(late.session->ProcessInput('C', InputEdge::Pressed, RhythmTime::zero()));
+            const auto outside = late.session->ProcessInput('M', InputEdge::Pressed, RhythmTime{good + 1});
+            Require(!HasEvent(outside, NoteEventType::HitAccepted) &&
+                        Sounds(outside) == SoundList{"Taiko.Don.FreeInput"},
                     "A second hit past GOOD is refused and heard as free input.");
         }
 
@@ -260,7 +279,7 @@ namespace tests
 
     // Every press is heard: whatever the note, the time and the key, a press ends in at least one cue (the note's own
     // or free input). Two presses in a row are checked for every pair of keys, so a note that takes a press without a
-    // sound of its own (as the big note's second hit once did) is found.
+    // sound of its own is found.
     void TestEveryPressIsHeard()
     {
         constexpr std::array<PhysicalKey, 4> Keys{'D', 'C', 'M', 'K'};

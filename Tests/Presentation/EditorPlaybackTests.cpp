@@ -607,7 +607,8 @@ void TestEditorPlayback()
     EditorPlayback playback;
     playback.Initialize(audio);
     const std::map<std::string, std::filesystem::path> files{{"Music", "music"}, {"Don", "don"}, {"Alias", "don"}};
-    const std::vector<AudioMarker> cues{{0, "Don"}, {.005, "Alias"}, {.010, "Don"}, {1, "Don"}};
+    // The second zero-time cue is the same file at the same time (a big note's two hits on one chart hit sound).
+    const std::vector<AudioMarker> cues{{0, "Don"}, {0, "Alias"}, {.005, "Alias"}, {.010, "Don"}, {1, "Don"}};
     const auto update = [&] { playback.Update(files, 1, cues, 1, Time{3'000'000}); };
     Accept(playback.Toggle());
     loadState = AudioClipLoadState::Loading;
@@ -631,7 +632,7 @@ void TestEditorPlayback()
     dspClock = 1200;
     update();
     Check(probes[1]->deadlines == std::vector<std::uint64_t>{960, 1200, 1440},
-          "Dense ticks must reuse one native voice at their exact deadlines.");
+          "Dense ticks must reuse one native voice at their exact deadlines; one file at one time starts once.");
     dspClock = 24960;
     update();
     Check(playback.Position() == Time{500'000}, "Playback time must derive from DSP samples.");
