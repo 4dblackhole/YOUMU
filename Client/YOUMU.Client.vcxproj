@@ -340,6 +340,8 @@
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\RecordFilterPanel.cpp" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongSelectionText.h" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongSelectLayout.h" />
+    <ClInclude Include="GameScene\MusicSelectScene\Submodules\ChartBackgroundCrossfade.h" />
+    <ClCompile Include="GameScene\MusicSelectScene\Submodules\ChartBackgroundCrossfade.cpp" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongBackgroundPreview.h" />
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongBackgroundPreview.cpp" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongSelectPurpose.h" />
