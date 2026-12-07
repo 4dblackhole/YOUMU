@@ -161,7 +161,8 @@ class RhythmTestScene final : public PhantomCore::GameScene
     LoadingImages loadingImages_;
     PhantomCore::ScreenCanvasHandle loadingCanvas_;
     // loadingCanvas_'s Canvas owns these; Shutdown forgets them before releasing it.
-    PhantomCore::Visual2DNode *loadingBackground_{};
+    PhantomCore::Visual2DNode *loadingBackdrop_{}; // Black behind the chart BG, where its offset leaves the screen.
+    PhantomCore::Visual2DNode *loadingBackground_{}; // The same.
     PhantomCore::Visual2DNode *loadingCard_{};     // The same.
     PhantomCore::Visual2DNode *loadingBarPiece_{}; // The same.
     std::optional<PhantomCore::EngineServices> services_;

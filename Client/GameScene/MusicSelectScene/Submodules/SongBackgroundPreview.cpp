@@ -9,8 +9,17 @@ using namespace song_select;
 
 void SongBackgroundPreview::CreateBackground(Visual2DNode &board)
 {
+    // Black under the chart BG, where its offset leaves the board uncovered; without a chart BG the skin
+    // background shows.
+    chartBackdrop_ = &CreateChartBackdrop(board, "SongBackdrop");
     chartBackground_ = &CreateSprite(board, {}, {}, "SongBackground");
-    chartBackground_->SetVisible(false);
+    ShowBackground(false);
+}
+
+void SongBackgroundPreview::ShowBackground(const bool shown)
+{
+    chartBackdrop_->SetVisible(shown);
+    chartBackground_->SetVisible(shown);
 }
 
 namespace
@@ -42,7 +51,7 @@ void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size vie
     previewImageSize_ = {};
     previewImage_->SetVisible(false);
     RequireComponent<SpriteVisualComponent>(*previewImage_).SetImage({});
-    chartBackground_->SetVisible(false);
+    ShowBackground(false);
     RequireComponent<SpriteVisualComponent>(*chartBackground_).SetImage({});
     BindSkinImage(*preview_, visuals_, skin_, "MusicSelect", "Detail.JacketEmpty");
     if (path.empty())
@@ -83,7 +92,7 @@ void SongBackgroundPreview::Show()
         background.SetTint(PureWhite);
         // The board's latest size: it may have changed while the picture decoded.
         LayoutBackground(viewport_);
-        chartBackground_->SetVisible(true);
+        ShowBackground(true);
         LayoutImage();
         previewImage_->SetVisible(true);
         BindSkinImage(*preview_, visuals_, skin_, "MusicSelect", "Detail.Jacket");
@@ -109,11 +118,9 @@ void SongBackgroundPreview::LayoutBackground(Size viewport)
 {
     viewport_ = viewport;
     if (!chartBackground_) return;
-    auto bounds = ChartBackgroundBounds(viewport, previewImageSize_, chartBackgroundOffset_);
-    // The board's children use its lower-left origin, while gameplay/result use Centre.
-    bounds.x += viewport.width / 2;
-    bounds.y += viewport.height / 2;
-    chartBackground_->SetBounds(bounds);
+    // The board places its children from its lower-left corner, so its centre is half its size in.
+    LayoutChartBackground(*chartBackdrop_, *chartBackground_, {viewport, {viewport.width / 2, viewport.height / 2}},
+                          previewImageSize_, chartBackgroundOffset_);
 }
 
 void SongBackgroundPreview::LayoutImage()
@@ -155,5 +162,5 @@ void SongBackgroundPreview::Reset() noexcept
     recent_.clear();
     previewImageSize_ = {};
     chartBackgroundOffset_ = {};
-    chartBackground_ = preview_ = previewImage_ = nullptr;
+    chartBackdrop_ = chartBackground_ = preview_ = previewImage_ = nullptr;
 }

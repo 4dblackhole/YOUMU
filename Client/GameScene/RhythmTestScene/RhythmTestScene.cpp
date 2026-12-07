@@ -114,10 +114,10 @@ void RhythmTestScene::Initialize(const EngineServices &services)
     auto *canvas = loadingCanvas_.Get();
     if (!canvas) throw std::runtime_error("Failed to create loading canvas.");
     auto &root = canvas->AnchorNode(Anchor::Center);
-    const auto logical = canvas->LogicalSize();
-    loadingBackground_ = &CreatePanel(root, {-logical.width * .5F, -logical.height * .5F,
-                                              logical.width, logical.height}, "Loading.Background");
+    loadingBackdrop_ = &CreateChartBackdrop(root, "Loading.Backdrop");
+    loadingBackground_ = &CreatePanel(root, {}, "Loading.Background");
     loadingBackground_->GetComponent<SpriteVisualComponent>()->SetTint({.94F, .97F, 1, 1});
+    UpdateLoadingBackgroundLayout();
     // Attach song select's BG (the same window step, so the same handle) before the first loading frame, and
     // start a cold BG's read before the larger gameplay/audio preparation batch. The size is the Canvas's viewport (the
     // registry follows the window), as song select takes it.
@@ -177,11 +177,11 @@ void RhythmTestScene::UpdateBackground()
 void RhythmTestScene::UpdateLoadingBackgroundLayout()
 {
     if (!loadingBackground_ || !loadingCanvas_.Get()) return;
-    const auto logical = loadingCanvas_.Get()->LogicalSize();
     const Point offset{static_cast<float>(launch_.backgroundOffsetX), static_cast<float>(launch_.backgroundOffsetY)};
-    // Same cover rule as the play screen; without a sized image the offset does not apply.
+    // Same rule as the play screen; without an image the plain panel fills the screen and the offset does not apply.
     const bool image = background_.Image().value != 0;
-    loadingBackground_->SetBounds(ChartBackgroundBounds(logical, background_.ImageSize(), image ? offset : Point{}));
+    LayoutChartBackground(*loadingBackdrop_, *loadingBackground_, {loadingCanvas_.Get()->LogicalSize()},
+                          image ? background_.ImageSize() : Size{}, offset);
 }
 bool RhythmTestScene::PreparePresentation()
 {
@@ -568,6 +568,7 @@ void RhythmTestScene::Shutdown() noexcept
     screenFade_.Shutdown();
     offsetNotice_.Shutdown();
     loadingSettings_.Shutdown();
+    loadingBackdrop_ = nullptr;
     loadingBackground_ = nullptr;
     loadingCard_ = nullptr;
     loadingBarPiece_ = nullptr;

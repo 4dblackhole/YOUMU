@@ -4,6 +4,9 @@
 #include <cmath>
 #include <cstdint>
 #include <optional>
+#include <stdexcept>
+#include <string>
+#include <utility>
 
 // Logical height of the play screen; chart BG offsets are in these units.
 inline constexpr float ChartBackgroundReferenceHeight = 720;
@@ -42,15 +45,61 @@ inline constexpr float ChartBackgroundReferenceHeight = 720;
     return heldStep != 0 && PhantomCore::ImageFitStep(wanted) > heldStep;
 }
 
-// Centre-origin bounds that cover the viewport at the authored centre offset.
-inline PhantomCore::Rect ChartBackgroundBounds(PhantomCore::Size viewport, PhantomCore::Size image, PhantomCore::Point offset = {})
+// The whole of a viewport as a centre-origin rectangle.
+[[nodiscard]] inline PhantomCore::Rect CenteredScreenRect(const PhantomCore::Size viewport) noexcept
+{
+    return {-viewport.width / 2, -viewport.height / 2, viewport.width, viewport.height};
+}
+
+// Centre-origin bounds of a chart BG, as osu! places one: the image covers the viewport at its own ratio, then moves
+// by the centre offset (in the viewport's units). Its size does not depend on the offset, so a moved image leaves an
+// edge on the side it moves away from; the screen shows CreateChartBackdrop there. Without an image size it is the
+// viewport and the offset does not apply.
+[[nodiscard]] inline PhantomCore::Rect ChartBackgroundBounds(const PhantomCore::Size viewport, const PhantomCore::Size image,
+                                                             const PhantomCore::Point offset = {}) noexcept
 {
     if (image.width <= 0 || image.height <= 0)
-        return {-viewport.width / 2, -viewport.height / 2, viewport.width, viewport.height};
-    const float scale = std::max((viewport.width + 2 * std::abs(offset.x)) / image.width,
-                                 (viewport.height + 2 * std::abs(offset.y)) / image.height);
+        return CenteredScreenRect(viewport);
+    const float scale = std::max(viewport.width / image.width, viewport.height / image.height);
     const float width = image.width * scale, height = image.height * scale;
     return {-width / 2 + offset.x, -height / 2 + offset.y, width, height};
+}
+
+// The colour of the screen a moved chart BG leaves uncovered: black, as in osu!.
+inline constexpr PhantomCore::Color ChartBackgroundEdge{0, 0, 0, 1};
+
+// A flat ChartBackgroundEdge panel that a screen places behind its chart BG; LayoutChartBackground sizes it.
+[[nodiscard]] inline PhantomCore::Visual2DNode &CreateChartBackdrop(PhantomCore::Visual2DNode &parent, std::string name)
+{
+    auto &backdrop = PhantomCore::CreatePanel(parent, {}, std::move(name));
+    auto *const sprite = backdrop.GetComponent<PhantomCore::SpriteVisualComponent>();
+    if (sprite == nullptr)
+        throw std::logic_error("A chart backdrop has no sprite."); // style-allow(throw): CreatePanel always makes one; a missing sprite is a programming error.
+    sprite->SetTint(ChartBackgroundEdge);
+    return backdrop;
+}
+
+// A screen that shows a chart BG: its size in its own logical units, and where its centre lies in the parent of the
+// BG nodes (song select's board places its children from its lower-left corner; the other screens from the centre).
+struct ChartBackgroundScreen
+{
+    PhantomCore::Size size;
+    PhantomCore::Point centre{};
+};
+
+// Lays out a screen's chart BG and the backdrop under it; every screen with a chart BG calls this on each layout.
+// image: the BG's size, empty without a BG (the BG node then fills the screen and the offset does not apply).
+// offset: the chart's authored offset, in units of a ChartBackgroundReferenceHeight-high screen; it is scaled to the
+// screen's height here.
+inline void LayoutChartBackground(PhantomCore::Visual2DNode &backdrop, PhantomCore::Visual2DNode &background,
+                                  const ChartBackgroundScreen &screen, const PhantomCore::Size image,
+                                  const PhantomCore::Point offset)
+{
+    const float scale = screen.size.height / ChartBackgroundReferenceHeight;
+    const auto placed = [&screen](const PhantomCore::Rect bounds) -> PhantomCore::Rect
+    { return {bounds.x + screen.centre.x, bounds.y + screen.centre.y, bounds.width, bounds.height}; };
+    backdrop.SetBounds(placed(CenteredScreenRect(screen.size)));
+    background.SetBounds(placed(ChartBackgroundBounds(screen.size, image, {offset.x * scale, offset.y * scale})));
 }
 
 // The largest rectangle with the image's ratio inside `area`, centred, so the whole image shows (contain).
@@ -62,16 +111,4 @@ inline PhantomCore::Rect ContainedImageBounds(PhantomCore::Rect area, PhantomCor
     const float scale = std::min(area.width / image.width, area.height / image.height);
     const float width = image.width * scale, height = image.height * scale;
     return {area.x + (area.width - width) / 2, area.y + (area.height - height) / 2, width, height};
-}
-
-// The part of the chart BG that `visible` shows of a play screen, as texture coordinates: x and y are the
-// top-left corner (v grows downwards) and width/height the extent. `screen` is the play viewport and
-// `visible` a centre-origin rectangle inside it (+Y up), both in play units (720 high).
-inline PhantomCore::Rect ChartBackgroundCrop(PhantomCore::Size screen, PhantomCore::Rect visible, PhantomCore::Size image,
-                                             PhantomCore::Point offset = {})
-{
-    const auto bounds = ChartBackgroundBounds(screen, image, offset);
-    const float top = bounds.y + bounds.height;
-    return {(visible.x - bounds.x) / bounds.width, (top - (visible.y + visible.height)) / bounds.height,
-            visible.width / bounds.width, visible.height / bounds.height};
 }

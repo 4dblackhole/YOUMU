@@ -133,7 +133,7 @@
   `Chart by`, 옵션 타일(위 표). Retry·Replay에는 없다.
 - **데이터 출처**: 곡명·아티스트·첫 제작자명·BG는 곡 선택의 `GameplayLaunchRequest` 값 snapshot, 패턴명과 통계는
   `IPlayResult`. 결과 화면은 카탈로그·채보 파일을 다시 읽지 않는다.
-- **BG**: 결과 UI 뒤에 원본 비율로 화면을 채우고 채보의 BG 오프셋을 적용한다. 미지정·누락·읽기 실패면 스킨 Sky 배경.
+- **BG**: 결과 UI 뒤에 [배경 배치](Presentation.md#키빔과-배경) 규칙으로 그린다. 미지정·누락·읽기 실패면 스킨 Sky 배경이 화면을 채운다.
 - **스킨**: 스킨 `[Result]`의 요소 키를 쓴다([skin.ini](../Assets.md#skinini와-씬별-이미지)).
 
 | 소유자 | 책임 |

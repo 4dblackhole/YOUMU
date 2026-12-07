@@ -536,9 +536,16 @@ namespace
             presenter.OnResize();
             const auto bg = Node(root, "Background").Bounds();
             const auto logicalWidth = viewport.width / viewport.height * 720;
-            Check(bg.x <= -logicalWidth / 2 && bg.x + bg.width >= logicalWidth / 2 && bg.y <= -360,
-                  "Chart backgrounds must cover every viewport, including authored offsets.");
-            Check(bg.y + bg.height >= 360, "Chart backgrounds must cover every viewport, including authored offsets.");
+            // The 16:9 sky covers the viewport at its own size whatever the offset; the offset then moves it.
+            const float cover = std::max(logicalWidth / 1920, 720.0F / 1080);
+            Check(Near(bg.width, 1920 * cover) && Near(bg.height, 1080 * cover),
+                  "Chart backgrounds cover the viewport at their own size, as osu! places them.");
+            const auto &backdrop = Node(root, "Backdrop");
+            const auto edge = backdrop.Bounds();
+            Check(Near(edge.x, -logicalWidth / 2) && Near(edge.width, logicalWidth) && Near(edge.y, -360),
+                  "The black backdrop fills every viewport behind the moved chart background.");
+            Check(Near(edge.height, 720) && DrawsBelow(backdrop, Node(root, "Background")),
+                  "The black backdrop fills every viewport behind the moved chart background.");
             Check(Near(bg.x + bg.width / 2, 70) && Near(bg.y + bg.height / 2, -25),
                   "Background offsets must follow the engine's +Y-up coordinate system.");
             checkFraction(.5F);
@@ -547,6 +554,14 @@ namespace
                   "The progress strip spans the bottom edge at the actual logical viewport width.");
             Check(marker.Bounds().x >= 0 && marker.Bounds().x + marker.Bounds().width <= progress.NodeSize().width,
                   "Marker must remain inside the bar after resize.");
+        }
+        {
+            // A BG that could not be read (no image) on the last, 100-wide viewport: the plain sky panel fills the
+            // screen and the authored (70, -25) offset does not apply.
+            presenter.SetBackgroundImage({}, {});
+            const auto bg = Node(root, "Background").Bounds();
+            Check(Near(bg.x, -50) && Near(bg.width, 100), "Without a BG image the offset does not move the plain panel.");
+            Check(Near(bg.y, -360) && Near(bg.height, 720), "Without a BG image the offset does not move the plain panel.");
         }
         presenter.UpdatePresentation(RhythmTime{4'000'000});
         checkFraction(1);

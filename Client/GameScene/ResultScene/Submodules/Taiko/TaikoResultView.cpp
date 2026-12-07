@@ -169,14 +169,17 @@ void TaikoResultView::BuildBackground()
 {
     const auto size = canvas_->LogicalSize();
     auto &anchor = canvas_->AnchorNode(Anchor::Center);
-    const float referenceScale = size.height / Height;
-    const auto backgroundBounds = ChartBackgroundBounds(size, chartBackgroundSize_,
-        {static_cast<float>(context_.backgroundOffsetX) * referenceScale,
-         static_cast<float>(context_.backgroundOffsetY) * referenceScale});
-    auto &sky = CreateSprite(anchor, backgroundBounds,
+    // Black where the chart BG's offset leaves the screen. Without a chart BG chartBackgroundSize_ is empty, so the
+    // skin sky fills the screen and covers it.
+    auto &backdrop = CreateChartBackdrop(anchor, "Result.Backdrop");
+    backdrop.SetZIndex(-11);
+    backdropId_ = backdrop.Id();
+    auto &sky = CreateSprite(anchor, {},
                              images_.chartBackground ? images_.chartBackground.Get() : images_.sky.Get(), "Result.Sky");
     sky.SetZIndex(-10);
     backgroundId_ = sky.Id();
+    LayoutChartBackground(backdrop, sky, {size}, chartBackgroundSize_,
+                          {static_cast<float>(context_.backgroundOffsetX), static_cast<float>(context_.backgroundOffsetY)});
 
     // The 16:9 layout is never squeezed. A narrower screen shows it scaled
     // between top and bottom bands; a screen wider than 32:9 gets side bands.
@@ -204,7 +207,7 @@ void TaikoResultView::Build()
     router_.Reset(*canvas_);
     // Rebuilt controls get new nodes, so their hints are registered again below.
     tooltip_->Clear();
-    for (const auto id : {contentId_, backgroundId_, frameId_})
+    for (const auto id : {contentId_, backdropId_, backgroundId_, frameId_})
         if (id)
             static_cast<void>(canvas_->RemoveNode(id));
     tooltipId_ = 0;
@@ -326,7 +329,7 @@ void TaikoResultView::Shutdown() noexcept
     if (canvas_)
         router_.Reset(*canvas_);
     tooltip_.reset();
-    contentId_ = backId_ = retryId_ = backgroundId_ = frameId_ = tooltipId_ = 0;
+    contentId_ = backId_ = retryId_ = backdropId_ = backgroundId_ = frameId_ = tooltipId_ = 0;
     canvas_ = nullptr;
     canvasHandle_.Reset();
     // The nodes that drew the images are gone.
