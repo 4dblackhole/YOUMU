@@ -246,6 +246,8 @@
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongSelectionText.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\JudgementWindowHint.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongSelectLayout.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
+    <ClInclude Include="GameScene\MusicSelectScene\Submodules\ChartBackgroundCrossfade.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
+    <ClCompile Include="GameScene\MusicSelectScene\Submodules\ChartBackgroundCrossfade.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongBackgroundPreview.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongBackgroundPreview.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongSelectPurpose.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
