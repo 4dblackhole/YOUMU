@@ -1,6 +1,7 @@
 #include "MusicPlayerState.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace
 {
@@ -63,12 +64,27 @@ void MusicPlayerState::SetDuration(const std::optional<std::uint64_t> durationMi
         position_ = std::min(position_, *duration_);
 }
 
-std::uint64_t MusicPlayerState::ClampToTrack(const std::uint64_t position) const noexcept
+std::optional<std::uint64_t> MusicPlayerState::LastStartMicroseconds() const noexcept
 {
     if (!duration_)
-        return position;
-    const auto last = *duration_ > EndMarginMicroseconds ? *duration_ - EndMarginMicroseconds : 0;
-    return std::min(position, last);
+        return std::nullopt;
+    return *duration_ > EndMarginMicroseconds ? *duration_ - EndMarginMicroseconds : 0;
+}
+
+std::uint64_t MusicPlayerState::ClampToTrack(const std::uint64_t position) const noexcept
+{
+    const std::optional<std::uint64_t> last = LastStartMicroseconds();
+    return last ? std::min(position, *last) : position;
+}
+
+std::uint64_t PreviewStartMicroseconds(const std::optional<std::int64_t> previewMilliseconds) noexcept
+{
+    constexpr std::uint64_t MicrosecondsPerMillisecond = MusicPlayerState::MicrosecondsPerMillisecond;
+    constexpr std::uint64_t Largest = std::numeric_limits<std::uint64_t>::max() / MicrosecondsPerMillisecond;
+    // The parser keeps only times of 0 or more.
+    if (!previewMilliseconds || *previewMilliseconds <= 0)
+        return 0;
+    return std::min(static_cast<std::uint64_t>(*previewMilliseconds), Largest) * MicrosecondsPerMillisecond;
 }
 
 std::optional<std::size_t> StepPlaylist(const std::size_t count, const std::size_t current, const int delta) noexcept

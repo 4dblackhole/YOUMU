@@ -112,7 +112,7 @@ void SongLibrary::StepTrack(const int delta)
     if (song->audioPath == player_.CurrentTrack())
         player_.RestartTrack();
     else
-        player_.SyncTrack(song->audioPath, true);
+        player_.SyncTrack(song->audioPath, true, 0);
 }
 
 void SongLibrary::PreviousTrack()
@@ -125,6 +125,18 @@ void SongLibrary::PreviousTrack()
     StepTrack(-1);
 }
 
+std::uint64_t SongLibrary::StartFor(const Screen screen) const noexcept
+{
+    const SongCatalogPattern *pattern = selection_.SelectedPattern();
+    const bool previewed = screen.startsAtPreview && pattern != nullptr;
+    return previewed ? PreviewStartMicroseconds(pattern->pattern.previewMilliseconds) : 0;
+}
+
+void SongLibrary::SyncStart(const Screen screen) noexcept
+{
+    player_.SetStartPosition(StartFor(screen));
+}
+
 void SongLibrary::UpdatePlayback(const double deltaSeconds, const Screen screen)
 {
     const auto *song = FocusedSong();
@@ -132,7 +144,8 @@ void SongLibrary::UpdatePlayback(const double deltaSeconds, const Screen screen)
         trackChosen_ = true;
     player_.SetVolumeScale(options_.Values().volumes.Music());
     player_.SetLoading(options_.Values().musicLoading);
-    player_.SyncTrack(song != nullptr ? song->audioPath : std::filesystem::path{}, screen.resumesTrack);
+    player_.SyncTrack(song != nullptr ? song->audioPath : std::filesystem::path{}, screen.resumesTrack,
+                      StartFor(screen));
     if (player_.UpdatePreviewAudio(deltaSeconds, screen.atEnd))
         StepTrack(1);
 }

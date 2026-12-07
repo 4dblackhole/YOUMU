@@ -1384,7 +1384,7 @@ int main(int argc, char** argv)
             const auto poll = [&] {
                 previewAudio.Update();
                 playback.Update();
-                preview.SyncTrack(focused, resume);
+                preview.SyncTrack(focused, resume, 0);
                 static_cast<void>(preview.UpdatePreviewAudio(.02, SongPreviewController::EndBehavior::Repeat));
                 std::this_thread::sleep_for(std::chrono::milliseconds{1});
             };
@@ -1477,6 +1477,133 @@ int main(int argc, char** argv)
             Check(playback.PlaybackCount() == 0 && preview.CurrentTrack().empty(), "Stopping preview must stop its own voice");
             for (int i = 0; i < 10; ++i) static_cast<void>(preview.UpdatePreviewAudio(.02, SongPreviewController::EndBehavior::Repeat));
             preview.Shutdown();
+
+            // Song select's preview position: a new song starts there, a repeat goes back there, another chart of the
+            // same audio goes on playing, a position past the end plays from the beginning.
+            SongPreviewController starts(playback);
+            starts.Initialize(previewAudio);
+            const auto copyFolder = std::filesystem::temp_directory_path() / "YOUMUPreviewStart";
+            std::filesystem::create_directories(copyFolder);
+            const auto other = copyFolder / song.audioPath.filename();
+            std::filesystem::copy_file(song.audioPath, other, std::filesystem::copy_options::overwrite_existing);
+            std::filesystem::path track = song.audioPath;
+            std::uint64_t start = 2'000'000;
+            const auto step = [&](const SongPreviewController::EndBehavior behavior) {
+                previewAudio.Update();
+                playback.Update();
+                starts.SyncTrack(track, true, start);
+                const bool ended = starts.UpdatePreviewAudio(.02, behavior);
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+                return ended;
+            };
+            // Until the current song's voice plays past its start (the seek is prepared and time counts again).
+            const auto awaitPlaying = [&](const std::uint64_t from) {
+                const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+                while (std::chrono::steady_clock::now() < deadline)
+                {
+                    static_cast<void>(step(SongPreviewController::EndBehavior::Repeat));
+                    if (starts.State().PositionMicroseconds() > from)
+                        return true;
+                }
+                return false;
+            };
+            previewLoadCalls = 0;
+            static_cast<void>(step(SongPreviewController::EndBehavior::Repeat));
+            Check(starts.State().IsPlaying() && starts.State().PositionMicroseconds() == 2'000'000,
+                  "A new song starts at the chart's preview position");
+            Check(awaitPlaying(2'000'000) && previewLoadCalls == 1, "The song plays on from its preview position");
+            const std::uint64_t duration = starts.State().DurationMicroseconds().value_or(0);
+
+            // Another chart of the same audio: no jump, no reopening; its position is kept for the next start.
+            start = 5'000'000;
+            const auto before = starts.State().PositionMicroseconds();
+            for (int i = 0; i < 10; ++i) static_cast<void>(step(SongPreviewController::EndBehavior::Repeat));
+            const auto after = starts.State().PositionMicroseconds();
+            Check(after >= before && after < 4'000'000 && previewLoadCalls == 1,
+                  "Another chart of the same audio goes on playing where it is");
+            starts.Seek(duration - 300'000);
+            const auto repeatDeadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+            while (previewLoadCalls == 1 && std::chrono::steady_clock::now() < repeatDeadline)
+                static_cast<void>(step(SongPreviewController::EndBehavior::Repeat));
+            Check(previewLoadCalls == 2 && starts.State().IsPlaying() &&
+                      starts.State().PositionMicroseconds() == 5'000'000,
+                  "At its end the song repeats from the chosen chart's preview position");
+            Check(awaitPlaying(5'000'000), "The repeat plays on from the preview position");
+
+            // A chart without a preview position, on another song: it starts at the beginning.
+            track = other;
+            start = 0;
+            static_cast<void>(step(SongPreviewController::EndBehavior::Repeat));
+            Check(starts.CurrentTrack() == other && starts.State().PositionMicroseconds() == 0,
+                  "A chart without a preview position starts at the beginning");
+            Check(awaitPlaying(0) && previewLoadCalls == 3,
+                  "A chart without a preview position starts at the beginning");
+
+            // A position past the song's end: the song plays from the beginning (and the game log says so).
+            track = song.audioPath;
+            start = duration + 10'000'000;
+            // Until the song opens its length is unknown and the transport holds the asked position.
+            const auto openDeadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+            do
+                static_cast<void>(step(SongPreviewController::EndBehavior::Repeat));
+            while (!starts.State().DurationMicroseconds() && std::chrono::steady_clock::now() < openDeadline);
+            Check(starts.State().DurationMicroseconds() && starts.State().PositionMicroseconds() < 1'000'000,
+                  "A preview position past the end plays the song from the beginning");
+            Check(awaitPlaying(0) && starts.State().PositionMicroseconds() < 1'000'000 && starts.State().IsPlaying(),
+                  "A preview position past the end plays the song from the beginning");
+            starts.Seek(duration - 300'000);
+            const auto pastDeadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+            const auto loadsBefore = previewLoadCalls;
+            while (previewLoadCalls == loadsBefore && std::chrono::steady_clock::now() < pastDeadline)
+                static_cast<void>(step(SongPreviewController::EndBehavior::Repeat));
+            Check(starts.State().IsPlaying() && starts.State().PositionMicroseconds() == 0,
+                  "A song whose preview position is past its end repeats from the beginning");
+
+            // Leaving for play releases the voice; coming back starts the song at its preview position again.
+            start = 3'000'000;
+            Check(awaitPlaying(0), "The repeated song plays");
+            starts.ReleaseAudio();
+            static_cast<void>(step(SongPreviewController::EndBehavior::Repeat));
+            Check(starts.State().IsPlaying() && starts.State().PositionMicroseconds() == 3'000'000,
+                  "Returning to song select plays the released song from its preview position");
+            Check(awaitPlaying(3'000'000),
+                  "Returning to song select plays the released song from its preview position");
+
+            // The title's Stop rewinds the voice; song select's Play right after, before the rewind is ready, moves it
+            // to the preview position. The voice really plays from there: 1.5 s before the end, it repeats soon.
+            starts.SyncTrack(track, false, 0);
+            starts.Stop();
+            start = duration - 1'500'000;
+            starts.SyncTrack(track, true, start);
+            Check(starts.State().IsPlaying() && starts.State().PositionMicroseconds() == start,
+                  "Song select plays a song the title just stopped from its preview position");
+            const auto stoppedLoads = previewLoadCalls;
+            const auto stoppedDeadline = std::chrono::steady_clock::now() + std::chrono::seconds{8};
+            while (previewLoadCalls == stoppedLoads && std::chrono::steady_clock::now() < stoppedDeadline)
+                static_cast<void>(step(SongPreviewController::EndBehavior::Repeat));
+            Check(previewLoadCalls == stoppedLoads + 1,
+                  "After a stop and a quick play the voice plays from the preview position, not the beginning");
+
+            // Short stress: the selection flips between two songs with different positions every few frames.
+            const auto stressStarted = std::chrono::steady_clock::now();
+            for (int flip = 0; flip < 200; ++flip)
+            {
+                track = flip % 2 == 0 ? other : song.audioPath;
+                start = flip % 2 == 0 ? 1'000'000 : 4'000'000;
+                for (int frame = 0; frame < 3; ++frame)
+                    static_cast<void>(step(SongPreviewController::EndBehavior::Repeat));
+                Check(playback.PlaybackCount() <= 2, "Quick song changes keep at most the fading and the new voice");
+            }
+            const double stressMs =
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - stressStarted).count();
+            Check(awaitPlaying(4'000'000) && starts.CurrentTrack() == song.audioPath,
+                  "After 200 quick changes the last song plays from its preview position");
+            std::cout << "Preview start stress: 200 song changes " << stressMs << " ms, loads " << previewLoadCalls
+                      << std::endl;
+            starts.Shutdown();
+            for (int i = 0; i < 10; ++i) playback.Update();
+            std::error_code removed;
+            std::filesystem::remove_all(copyFolder, removed);
         }
         // Cancellation must leave the shared queue available for the next real
         // analysis, including when the requesting editor has been destroyed. The test owns the worker the way
