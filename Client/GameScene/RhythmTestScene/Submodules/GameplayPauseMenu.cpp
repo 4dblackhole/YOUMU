@@ -90,14 +90,14 @@ void GameplayPauseMenu::RefreshRows()
         const bool selected = i == focus_ && available;
         frame->GetComponent<SpriteVisualComponent>()->SetImage(selected ? images_.rowSelected.Get()
                                                                         : images_.row.Get());
-        auto captionColor = selected ? ui_colors::White : i == 3 ? ui_colors::theme::Danger : ui_colors::theme::Ink;
-        captionColor.alpha = available ? 1.0F : 0.4F;
-        if (auto *caption = canvas.FindNode(captions_[i]))
-            caption->GetComponent<TextVisualComponent>()->SetTextColor(captionColor);
-        if (i >= 2)
-            if (auto *description = canvas.FindNode(descriptions_[i - 2]))
-                description->GetComponent<TextVisualComponent>()->SetTextColor(
-                    selected ? Color{1, 1, 1, .85F} : ui_colors::theme::Caption);
+        if (auto *name = canvas.FindNode(names_[i]))
+        {
+            // A skin without the selected name keeps the plain one on the selected row.
+            const auto &selectedName = images_.selectedNames[i];
+            auto &sprite = *name->GetComponent<SpriteVisualComponent>();
+            sprite.SetImage(selected && selectedName ? selectedName.Get() : images_.names[i].Get());
+            sprite.SetTint({1, 1, 1, available ? 1.0F : 0.4F});
+        }
         if (i < values_.size())
         {
             if (auto *selector = canvas.FindNode(selectors_[i]))
@@ -278,9 +278,8 @@ void GameplayPauseMenu::Shutdown() noexcept
     rows_ = {};
     frames_ = {};
     selectors_ = {};
-    descriptions_ = {};
     prepId_ = prepPieceId_ = 0;
-    captions_ = {};
+    names_ = {};
     values_ = {};
     previous_ = {};
     next_ = {};

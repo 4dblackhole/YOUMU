@@ -158,7 +158,7 @@ Audio 섹션 맨 위의 `Master volume`은 0–100%, `Music volume`·`Effects vo
 - 칸을 고르고 새 키를 누르면 저장한다. 같은 모드의 다른 칸이 쓰는 키를 지정하면 그 칸(메인 키 포함)이 미지정이 되고 새 칸에 들어간다.
   미지정 칸은 입력을 받지 않는다. 모든 모드 공통 동작이다.
 - 빈 칸 허용은 레이아웃의 `allowUnassignedKeys`로 모드가 선언한다. 허용하지 않는 레이아웃은 키 옮기기 저장을 거부한다.
-- 예약 키: ESC·Space·F7과 재시작 키는 연주 키로 쓸 수 없다. 거부하면 창 아래에 오류를 보인다.
+- 예약 키: ESC·Space·F7과 재시작 키(그리고 Space가 아닌 SKIP 키)는 연주 키로 쓸 수 없다. 거부하면 창 아래에 오류를 보인다.
   `ESC`는 입력 대기를 취소하거나 창을 닫는다.
 - 입력은 단일 Win32 Virtual-Key다. 키 조합·마우스 binding·런타임 DLL 모드 로더는 미구현이다.
 - Taiko 기본 키(왼쪽 캇·왼쪽 동·오른쪽 동·오른쪽 캇): 메인 D·C·M·K, 첫 보조 F·V·N·J.
@@ -363,6 +363,7 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 | | `DspBufferLength` | `256` | `128`, `256`, `512`, `1024` 샘플 | 버퍼 개수는 4로 고정. 다음 시작부터 적용 |
 | | `MusicLoading` | `whole` | `whole`, `double` | [음악 불러오기](Gameplay/Audio.md#음악-불러오기) |
 | `Controls` | `RestartKey` | `192`(백틱) | 십진 Virtual-Key | 연주 키·ESC·Space·F7 불가 |
+| | `SkipKey` | `32`(Space) | 십진 Virtual-Key | [SKIP](Gameplay/Presentation.md#skip). Space 또는 연주 키·ESC·F7·재시작 키가 아닌 키. 옵션 창에 칸 없음 |
 | `Pause` | `ResumeLeadInMs` | `500` | 0~3000, 500 단위 | 옵션 창에 칸 없음([Pause](Gameplay/Pause.md)) |
 | | `RewindMeasures` | `4` | 1~65535 | 위와 같음 |
 | `Diagnostics` | `DeviceRemovedData` | `0` | `0`, `1` | [크래시 진단 기록](CrashDiagnostics.md) |
@@ -413,6 +414,7 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
   `[Diagnostics]`도 같다. `[Pause]`의 잘못된 값은 경고 없이 기본값이다.
 - 설치된 모드의 알 수 없는 binding·개수, 키 충돌, 예약 키도 잘못된 값이다.
 - 재시작 키와 연주 키의 충돌은 파일을 다 읽은 뒤 본다. 재시작 키를 먼저 기본값으로 돌리고 그래도 겹치면 연주 키를 기본값으로 돌린다.
+  그다음 SKIP 키를 보고, 맞지 않으면 SKIP 키만 Space로 돌린다.
 - 파일을 열지 못하거나 첫 파일 생성에 실패하면 모든 값이 기본값이다.
 - 어느 경우든 실행을 계속한다. 옵션 패널 안내 칸과 로그(`Option.ini was not read: …`)에 기본값을 쓴 키와 원인을 한 줄씩 보인다.
   읽은 파일은 `Option.ini.bad`로 복사해 둔다(다음 저장이 파일을 다시 쓰므로). 이후 저장이 성공하면 경고를 지운다.

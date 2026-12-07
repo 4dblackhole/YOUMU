@@ -311,6 +311,7 @@ std::optional<GameplayLaunchRequest> MusicSelectScene::SelectedLaunchRequest(std
     request.musicLoading = options_.Values().musicLoading;
     request.patternTitle = PatternName(pattern, selection_.Notation());
     request.restartKey = options_.Values().restartKey;
+    request.skipKey = options_.Values().skipKey;
     request.keyBeamOpacity = options_.Values().keyBeamOpacity;
     request.backgroundBrightness = options_.Values().backgroundBrightness;
     request.playOptions = selection_.CurrentPlayOptions();

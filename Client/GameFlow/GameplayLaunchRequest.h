@@ -39,6 +39,7 @@ struct GameplayLaunchRequest
     MusicLoading musicLoading{MusicLoading::WholeFile};
     std::map<std::string, std::vector<std::uint16_t>> inputKeys;
     std::uint16_t restartKey{DefaultRestartKey}; // Held for half a second to restart the attempt.
+    std::uint16_t skipKey{DefaultSkipKey};       // Skips to two seconds before a late first note.
     int keyBeamOpacity{100}; // Percent applied to the lane key beam of every mode.
     int backgroundBrightness{100}; // Percent of the background image's brightness (0 = black).
     std::wstring songArtist;
@@ -94,6 +95,7 @@ struct GameplayLaunchRequest
         playOptions = {};
         inputKeys.clear();
         restartKey = DefaultRestartKey;
+        skipKey = DefaultSkipKey;
         keyBeamOpacity = 100;
         backgroundBrightness = 100;
         songArtist.clear();

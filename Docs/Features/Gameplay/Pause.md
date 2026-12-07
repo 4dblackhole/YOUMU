@@ -1,7 +1,7 @@
 # 플레이 일시정지와 되감기
 
 플레이 중 ESC 메뉴(Resume·Rewind·Retry·Retire), 재시작, 실행 상태 전환, 메뉴 사용이 HP·기록에 미치는 영향.
-결정: [PAUSE-01](../../Design/Decisions.md#pause-01-일시정지와-복원). Space 디버그 정지는
+결정: [PAUSE-01](../../Design/Decisions.md#pause-01-일시정지와-복원). F9 디버그 정지는
 [DEBUG-01](../../Design/Decisions.md#debug-01-디버그-조작)로 따로다.
 
 ## 동작
@@ -32,15 +32,17 @@
   마지막 값으로 열린다. 같은 플레이 화면에서는 다시 열거나 Retry해도 그대로다.
 - 플레이 화면을 나갈 때 한 번만, 바꾼 값이 `Option.ini`와 다를 때만 쓴다. 저장 실패는 디버그 출력만 남기고 진행한다.
 - 저장한 마디 수가 이번 채보의 최대(마디 수, 최소 4)보다 크면 그 최대로 연다.
-- 값 표시: 한국어 "0.5초 앞으로"·"4마디 앞으로", 영어 "0.5 s back"·"4 bars back". 일본어는 번역 미정이라 영어를 쓴다.
+- 값 표시: 한국어 "0.5초"·"4마디", 영어 "0.5s"·"4 bars". 일본어는 번역 미정이라 영어를 쓴다.
   문구는 언어 INI의 `Pause.resumeValueFormat`/`rewindValueFormat`, 없으면 내장 영어.
 
 **그 밖**
 
 - 모든 노트 처리 뒤 3초가 지나면 Result로 간다(디버그 모드 세션 제외). 일시정지 중에는 이 시간이 흐르지 않는다.
 - 화면·오디오 준비 중에도 ESC·Retry·Retire는 된다. Resume/Rewind는 준비가 끝나야 켜진다.
-- Space 정지/재개는 Debug 빌드의 디버그 조작이다([Debugging](Debugging.md)). 정지 중에도 판정을 허용하고 메뉴 사용 플래그를
+- F9 정지/재개는 Debug 빌드의 디버그 조작이다([Debugging](Debugging.md)). 정지 중에도 판정을 허용하고 메뉴 사용 플래그를
   세우지 않는다.
+- [SKIP](Presentation.md#skip)도 Resume·Rewind와 같은 이동(`ContinueAt`)을 쓴다. 메뉴를 열지 않고 Pause 상태로 음악 준비를
+  기다린 뒤 Gameplay로 돌아간다. 그동안 ESC는 이동한 시각에서 메뉴를 연다.
 - 재시작 키(기본 백틱 `` ` ``, 옵션 Input 섹션에서 변경)를 0.5초 이상 누르면 초기화한다. 짧게 누르거나 초기화 직후 계속 누른
   키는 다시 초기화하지 않는다(떼었다가 다시 눌러야 함).
 
@@ -60,7 +62,16 @@
 [UI-02](../../Design/Decisions.md#ui-02-ui-리디자인)의 배치. 덮개 위 가운데 카드에 `PAUSED` 제목과 네 행을 둔다. 크기·간격·색·글꼴은
 `GameplayPauseLayout`과 스킨 `Pause.*` 키가 정한다.
 
-- Resume/Rewind 행 오른쪽에 값 선택기, Retry·Retire 행 오른쪽에 선택 언어의 짧은 설명을 둔다.
+- 각 행 이름은 아이콘과 이름이 함께 든 스킨 그림(`Pause.Resume`·`Rewind`·`Retry`·`Retire`)을 1080p 크기 그대로 그린다.
+  선택 행은 `.Selected` 그림(없으면 기본 그림), 꺼진 행은 40%다. 설명 글은 없다.
+- Resume/Rewind 행 오른쪽에 값 선택기를 둔다.
+
+| 부분 | 폭(논리) |
+| --- | --- |
+| 카드 | 293(시안 440의 2/3) |
+| 행(기운 끝 포함) | 306 |
+| 값 선택기 | 136(값 칸 64) |
+| 이름 그림 왼쪽 여백 | 22 |
 - 좁은 화면에서는 메뉴 전체를 줄인다.
 
 | 상황 | 표시 |
@@ -117,8 +128,9 @@
 - 메뉴가 한 번이라도 나타나면 그 시도의 `pauseMenuUsed`는 계속 true다. Completed로 끝나도
   `PlayResultSummary::IsCleared()`는 false다. 클리어·기록 저장은 종료 사유가 아니라 이 함수로 판단한다.
 - 실시간 HP는 `PlaySession::CanUseHp()`, 결과·기록은 `PlayResultSummary::CanUseHp()`를 쓴다.
-- `PlayControlEvent`는 Pause/Resume/Rewind/Retire 종류, 부호 있는 정수 us의 출발·도착 시각, 메뉴 표시 여부, 입력 목록의
+- `PlayControlEvent`는 Pause/Resume/Rewind/Retire/Skip 종류, 부호 있는 정수 us의 출발·도착 시각, 메뉴 표시 여부, 입력 목록의
   경계 `inputIndex`를 기록한다. 제어 목록은 실행 순서를 보존하고 같은 us의 입력·제어 순서는 이 경계로 가린다.
+- Skip은 메뉴를 보이지 않고 판정을 취소하지 않으므로 HP·클리어 자격에 닿지 않는다.
 - Rewind로 취소한 입력도 `summary.inputs`에 남는다. 제어 마커를 무시하고 전체 입력을 다시 판정해 최종 통계를 만들면 안 된다.
   결과 통계는 현재 가지, 원본 로그는 시도 전체다.
 - 리플레이(미구현)는 Pause 위치와 Resume/Rewind의 출발·도착 위치를 표시해야 한다([리플레이](../../Design/UI.md#리플레이)).
