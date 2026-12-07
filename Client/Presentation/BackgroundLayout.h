@@ -102,6 +102,21 @@ inline void LayoutChartBackground(PhantomCore::Visual2DNode &backdrop, PhantomCo
     background.SetBounds(placed(ChartBackgroundBounds(screen.size, image, {offset.x * scale, offset.y * scale})));
 }
 
+// How far, in logical units, a chart BG may fall short of an edge and still count as covering it (float rounding of
+// an exact cover).
+inline constexpr float ChartBackgroundCoverTolerance = 0.01F;
+
+// Whether a chart BG laid out by LayoutChartBackground leaves none of its backdrop (the whole screen) uncovered.
+[[nodiscard]] inline bool ChartBackgroundCovers(const PhantomCore::Visual2DNode &backdrop,
+                                                const PhantomCore::Visual2DNode &background) noexcept
+{
+    const PhantomCore::Rect screen = backdrop.Bounds(), image = background.Bounds();
+    constexpr float slack = ChartBackgroundCoverTolerance;
+    const bool across = image.x <= screen.x + slack && image.x + image.width >= screen.x + screen.width - slack;
+    const bool down = image.y <= screen.y + slack && image.y + image.height >= screen.y + screen.height - slack;
+    return across && down;
+}
+
 // The largest rectangle with the image's ratio inside `area`, centred, so the whole image shows (contain).
 // Without an image size it is the area itself.
 inline PhantomCore::Rect ContainedImageBounds(PhantomCore::Rect area, PhantomCore::Size image)
