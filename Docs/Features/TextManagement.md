@@ -158,6 +158,8 @@ Audio 섹션 맨 위의 `Master volume`·`Music volume`·`Effects volume`은 0�
 ### 해상도·오프셋과 책임
 
 - 해상도 목록은 현재 모니터가 지원하는 픽셀 크기와 현재 창 크기다. 고르면 client 영역 크기를 바꾸고 저장한다.
+  크기는 Windows 배율과 상관없는 물리 픽셀이다(엔진이 Per-Monitor V2 DPI 인식, [창 제어](../../Dependencies/PhantomCore/Docs/WindowControl.md)).
+  그래서 150% 배율의 4K 모니터에서 3840 × 2160을 고르면 화면을 덮고, 늘린 비트맵이 아니라 그 픽셀로 그린다.
   저장에 실패하면 이전 크기로 되돌린다. 엔진 WindowControl 서비스가 없는 offscreen context에서는 칸을 끈다.
 - 글로벌 오프셋 칸은 엔진 숫자 상자다(`NumberBoxComponent`, 정수 ms, 범위 int32, 단위 `ms`; 모양은 `NumberBoxLook`).
   동작 규칙은 엔진 [숫자 상자](../../Dependencies/PhantomCore/Docs/Visual2DArchitecture.md#버튼스위치탭슬라이더숫자-상자)이고,
