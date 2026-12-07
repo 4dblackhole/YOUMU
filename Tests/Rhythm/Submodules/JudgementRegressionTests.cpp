@@ -533,22 +533,23 @@ DipNearThird: (u-0.30078)^2-0.000008
             const auto charts = songsRoot / "Takahashi yoko - Angel Dream Handshaking/Chart";
             const auto file = [&charts](const char *relative)
             { return [path = charts / relative](const TaikoMode &mode) { return mode.LoadSession(path); }; };
-            // Hashes recorded on main 9d2a9052, the same in Debug and Release. Never update them to make a refactor
-            // pass: a different hash means a judgement, accuracy, score, HP, hit-sound or result change.
+            // Hashes of the current rules, the same in Debug and Release (the big note's second hit has its sound). Never
+            // update them to make a refactor pass: a different hash means a judgement, accuracy, score, HP, hit-sound or
+            // result change.
             return {
-                {"dream", file("Konpaku Sariel - Dream/angeldream.ymp"), 0x66f297d3fe4282d8},
+                {"dream", file("Konpaku Sariel - Dream/angeldream.ymp"), 0x6ae4b70592e18192},
                 {"measure-test", file("Konpaku Sariel - measure test/angeldream [measure test].ymp"),
                  0xbf0994fcad87f87e},
                 {"test", file("Konpaku Sariel - test/angeldream [test].ymp"), 0x87c90a038ef22cf4},
                 {"all-notes", file("Unknown - All Notes Verification/angeldream [all notes test].ymp"),
-                 0x584420acab995c90},
+                 0x80d1e73e7879a9fe},
                 {"effects", file("Unknown - YME Effects Verification/angeldream [effects test].ymp"),
-                 0xefc6d8057c6f4544},
+                 0x827ba070fc8d062e},
                 {"dense-mix", [](const TaikoMode &mode) { return mode.CreateSession(DenseMixPattern()); },
-                 0xbf61631b77ce4b0e},
+                 0xc1b2bfc913dca6f9},
                 {"broken-automation",
                  [](const TaikoMode &mode) { return mode.CreateSession(DenseMixPattern(), BrokenAutomationEffects()); },
-                 0xabea21a3ce74b81c},
+                 0x4fd23c870da70d23},
             };
         }
 
