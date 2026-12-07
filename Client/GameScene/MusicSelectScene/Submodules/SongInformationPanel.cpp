@@ -1,4 +1,5 @@
 #include "SongInformationPanel.h"
+#include "JudgementWindowHint.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "SongBackgroundPreview.h"
 #include "SongSelectLayout.h"
@@ -21,7 +22,7 @@ namespace
 
     constexpr std::array<const char *, SongInformationPanel::StatCount> StatNames{"BPM",        "Length", "Notes",
                                                                                   "JudgeLevel", "HP",     "Mode"};
-    constexpr std::size_t BpmStat = 0;
+    constexpr std::size_t BpmStat = 0, JudgeLevelStat = 3;
     constexpr std::size_t StatColumns = 3;
     // The first two rules close the table; the others divide it.
     constexpr std::size_t OuterRules = 2;
@@ -134,12 +135,15 @@ SongInformationPanel::SongInformationPanel(Visual2DNode &board, const SongSelect
       statRules_(CreateRules(panel_, std::make_index_sequence<std::tuple_size_v<decltype(statRules_)>>{})),
       stats_(CreateStats(ui.theme.Fonts(), panel_))
 {
-    // The name lines take the pointer so their tooltips can list every name, and the Base BPM cell does too:
-    // resting on it shows the chart's BPM range.
+    // The name lines take the pointer so their tooltips can list every name, and two figure cells do too: resting on
+    // Base BPM shows the chart's BPM range, on JudgeLevel its judgement windows.
     for (Visual2DNode *node : {&artistLabel_, &songLabel_, &creatorLabel_})
         TakePointer(*node);
-    TakePointer(stats_[BpmStat].caption);
-    TakePointer(stats_[BpmStat].value);
+    for (const std::size_t hinted : {BpmStat, JudgeLevelStat})
+    {
+        TakePointer(stats_[hinted].caption);
+        TakePointer(stats_[hinted].value);
+    }
 }
 
 void SongInformationPanel::SetBounds(const Rect bounds)
@@ -217,7 +221,8 @@ void SongInformationPanel::ClearPattern()
     SetCaption(ui_.theme.Fonts(), creatorLabel_, L"");
     ui_.tooltip.Set(creatorLabel_, {});
     creatorIcon_.SetVisible(false);
-    SetBpmHint({});
+    SetStatHint(BpmStat, {});
+    SetStatHint(JudgeLevelStat, {});
     for (const auto &stat : stats_)
     {
         RequireComponent<TextVisualComponent>(stat.value).SetText(L"");
@@ -227,10 +232,10 @@ void SongInformationPanel::ClearPattern()
         rule.SetVisible(false);
 }
 
-void SongInformationPanel::SetBpmHint(const TooltipContent &hint)
+void SongInformationPanel::SetStatHint(const std::size_t stat, const TooltipContent &hint)
 {
-    ui_.tooltip.Set(stats_[BpmStat].caption, hint);
-    ui_.tooltip.Set(stats_[BpmStat].value, hint);
+    ui_.tooltip.Set(stats_[stat].caption, hint);
+    ui_.tooltip.Set(stats_[stat].value, hint);
 }
 
 void SongInformationPanel::ShowStats(const SongCatalogPattern &pattern)
@@ -239,7 +244,8 @@ void SongInformationPanel::ShowStats(const SongCatalogPattern &pattern)
     // timing sections is its tooltip.
     const bool knownBase = std::isfinite(pattern.pattern.baseBpm) && pattern.pattern.baseBpm > 0;
     const auto range = BpmRangeText(pattern);
-    SetBpmHint(range.empty() ? TooltipContent{} : TooltipContent{L"BPM " + range});
+    SetStatHint(BpmStat, range.empty() ? TooltipContent{} : TooltipContent{L"BPM " + range});
+    SetStatHint(JudgeLevelStat, JudgementWindowHint(pattern.pattern.judgementLevel));
     const std::array<std::wstring, StatCount> values{
         knownBase ? BpmText(pattern.pattern.baseBpm) : std::wstring(L"—"),
         DurationText(pattern),

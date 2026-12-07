@@ -339,6 +339,7 @@
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongFilterPanel.cpp" />
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\RecordFilterPanel.cpp" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongSelectionText.h" />
+    <ClInclude Include="GameScene\MusicSelectScene\Submodules\JudgementWindowHint.h" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongSelectLayout.h" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongBackgroundPreview.h" />
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongBackgroundPreview.cpp" />
