@@ -1,5 +1,6 @@
 #pragma once
 #include "OptionsCategory.h"
+#include "OptionsNumberBox.h"
 #include "OptionsPercentSlider.h"
 
 #include <array>
@@ -20,7 +21,7 @@ class OptionsDisplay final : public OptionsCategory
     [[nodiscard]] OptionsPointer ProcessPointer(const PhantomCore::InputState &input,
                                                 std::optional<PhantomCore::Point> canvasPointer,
                                                 PhantomCore::NodeId hoveredNode) override;
-    [[nodiscard]] bool OwnsKeyboard() const noexcept override { return positionEdit_.has_value(); }
+    [[nodiscard]] bool OwnsKeyboard() const noexcept override;
     void HandleKey(std::uint16_t virtualKey) override;
     void CancelKeyboardEdit() override;
     void AppendCombos(std::vector<PhantomCore::Visual2DNode *> &combos) const override;
@@ -34,10 +35,21 @@ class OptionsDisplay final : public OptionsCategory
     void RefreshSkinSets();
     void RefreshControls();
     bool SelectSkin(std::size_t index);
-    void SelectResolution(std::size_t index);
     void SelectWindowMode(std::size_t index);
     void SelectNotation(std::size_t index);
     void SelectRenderRate(std::size_t index);
+
+    // Resolution (OptionsDisplayResolution): a drop-down of the monitor's sizes (a size not in it shows as Custom)
+    // and, under it, a width box (256..monitor width) and a height box (144..monitor height), drawer number boxes
+    // (OptionsNumberBox): a box applies its side with the window's other side when its typing ends. A pick sets
+    // both sides and drops a waiting step. The size the window took is saved; a failed save puts the window back.
+    void CreateResolutionControls();
+    void RefreshResolutionControls();
+    void SelectResolution(std::size_t index);
+    bool ProcessResolutionAction(const PhantomCore::Action &action);
+    void ApplyResolution(PhantomCore::WindowResolution size);
+    // The window's client size, or the saved one without a window.
+    [[nodiscard]] PhantomCore::WindowResolution CurrentResolution() const;
 
     // Screen position (OptionsDisplayPosition): a box with the monitor and the game picture inside it, X and Y
     // number fields and a Center button. Dragging the picture or entering a number moves the window when the
@@ -64,12 +76,14 @@ class OptionsDisplay final : public OptionsCategory
     void StartPositionEdit(std::size_t axis);
     void EditPosition(std::uint16_t key);
     void ApplyPosition(std::optional<PhantomCore::WindowPosition> position);
+    void EndPositionEdit();
 
     // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
     PhantomCore::Visual2DNode *skinLabel_{}, *skinCombo_{};
     std::vector<std::wstring> skinNames_;
     PhantomCore::Visual2DNode *resolutionLabel_{}, *resolutionCombo_{};
     std::vector<PhantomCore::WindowResolution> resolutions_;
+    std::array<OptionsNumberBox, 2> resolutionBoxes_{}; // Width, height.
     PhantomCore::Visual2DNode *windowModeLabel_{}, *windowModeCombo_{};
     PhantomCore::Visual2DNode *notationLabel_{}, *notationCombo_{};
     PhantomCore::Visual2DNode *renderRateLabel_{}, *renderRateCombo_{};

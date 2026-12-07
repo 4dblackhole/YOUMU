@@ -1,5 +1,6 @@
 #pragma once
 #include "OptionsCategory.h"
+#include "OptionsNumberBox.h"
 #include "OptionsPercentSlider.h"
 
 #include <array>
@@ -17,7 +18,6 @@ class OptionsAudio final : public OptionsCategory
     void Create() override;
     void Refresh() override;
     void Shutdown() noexcept override;
-    void OnClosed() override;
     [[nodiscard]] bool ProcessAction(const PhantomCore::Action &action) override;
     [[nodiscard]] OptionsPointer ProcessPointer(const PhantomCore::InputState &input,
                                                 std::optional<PhantomCore::Point> canvasPointer,
@@ -50,27 +50,18 @@ class OptionsAudio final : public OptionsCategory
     void RestoreAudio(PhantomCore::AudioOutputBackend output, std::optional<int> driver, std::string &error);
     [[nodiscard]] std::string DriverName(std::optional<int> index) const;
     [[nodiscard]] bool SavedDriverActive(const SavedAudioDriver &saved) const;
-    // The offset box's actions (the engine NumberBox: typing, a drag of 1 ms per Canvas unit, the wheel and Up/Down
-    // while it has the keyboard): its ValueCommitted saves the offset. A step made while the box keeps the keyboard
-    // (the wheel, Up/Down, held for repeats) waits in pendingOffset_ and is saved once the box gives the keyboard up,
-    // so a held key does not write the options file every repeat. False for another control's action.
-    bool ProcessOffsetAction(const PhantomCore::Action &action);
-    // Saves the offset when it differs from the saved one.
+    // Saves the offset when it differs from the saved one (the footer is not refreshed).
     void SaveOffset(std::int32_t offset);
-    // Saves a waiting step (pendingOffset_); true when there was one.
-    bool SavePendingOffset();
-    // Saves a waiting step and shows the footer's result at once (a failed save too).
-    void ShowSavedPendingOffset();
-    [[nodiscard]] PhantomCore::NumberBoxComponent &OffsetBox() const;
 
     std::array<OptionsPercentSlider, VolumeSliderCount> volumes_{};
     // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
     PhantomCore::Visual2DNode *middlewareLabel_{}, *outputLabel_{}, *driverLabel_{}, *bufferLabel_{},
-        *musicLabel_{};
+        *musicLabel_{}, *offsetLabel_{};
     PhantomCore::Visual2DNode *middlewareCombo_{}, *outputCombo_{}, *driverCombo_{}, *bufferCombo_{},
         *musicCombo_{};
     std::vector<int> driverIndices_;
-    // offsetBox_ is the engine number box with its "ms" unit.
-    PhantomCore::Visual2DNode *offsetLabel_{}, *offsetBox_{};
-    std::optional<std::int32_t> pendingOffset_;
+    // The offset box (typing, a drag of 1 ms per Canvas unit, the wheel and Up/Down while it has the keyboard), with
+    // its "ms" unit. It saves what it applies and shows the footer's result; a step waiting as the screen goes is
+    // saved (OptionsNumberBox).
+    OptionsNumberBox offset_;
 };
