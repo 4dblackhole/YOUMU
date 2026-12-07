@@ -49,10 +49,12 @@ class SongPreviewController final
     {
         audioSystem_ = &audio;
     }
-    // Makes audioPath the current song. A different song starts from its beginning;
-    // the same song keeps its transport, and resume plays it if it was paused or stopped.
-    void SyncTrack(const std::filesystem::path &audioPath, bool resume);
-    // Starts the current song again from the beginning, even when it is the same file.
+    // Makes audioPath the current song. startMicroseconds is where it starts and repeats: song select's chosen chart
+    // preview position, 0 on the title. A different song starts there; the same song keeps its transport and takes
+    // startMicroseconds only for its next start (a repeat, a restart, a play after a stop). resume plays it if it was
+    // paused or stopped. A start at or past the song's end plays from the beginning and is logged once.
+    void SyncTrack(const std::filesystem::path &audioPath, bool resume, std::uint64_t startMicroseconds);
+    // Starts the current song again from its start position, even when it is the same file.
     void RestartTrack();
     void Play();
     void Pause();
@@ -66,7 +68,7 @@ class SongPreviewController final
     // Advances fades and the transport. Returns true once when the current song played to its end
     // under EndBehavior::Report; Repeat starts it again instead.
     bool UpdatePreviewAudio(double deltaSeconds, EndBehavior endBehavior);
-    // Releases every voice but remembers the song, stopped at its beginning.
+    // Releases every voice but remembers the song, stopped; playing it again starts at its start position.
     void ReleaseAudio() noexcept;
     // Releases every voice and forgets the song.
     void StopPreviewAudio() noexcept;
@@ -79,6 +81,11 @@ class SongPreviewController final
 
   private:
     void BeginTrack(const std::filesystem::path &audioPath);
+    // The current song's transport starts again at its start position (a repeat or a restart).
+    void BeginTransport();
+    // The start position within the song's known length; 0 (logged once) when it lies at or past the end.
+    [[nodiscard]] std::uint64_t StartPosition();
+    void ReportStartPastEnd(std::uint64_t durationMicroseconds);
     void LoadTrack();
     // The current song's audio did not open, load, start or seek: it stays stopped until the selection changes or the
     // player asks again, and the game log gets one line saying why.
@@ -101,6 +108,10 @@ class SongPreviewController final
     std::optional<std::size_t> pendingPreviewSlot_;
     std::filesystem::path trackPath_;
     MusicPlayerState transport_;
+    // Where the current song starts and repeats (SyncTrack).
+    std::uint64_t startMicroseconds_{};
+    // The start lay past the song's end and was logged; reset when the start or the song changes.
+    bool startPastEndReported_{};
     float volumeScale_{1.0F}, appliedVolumeScale_{1.0F};
     MusicLoading loading_{MusicLoading::WholeFile};
     // A failed file is retried on Play, another song or a scene entry, never every Update.

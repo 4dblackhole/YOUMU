@@ -53,5 +53,9 @@ class MusicPlayerState final
 [[nodiscard]] std::optional<std::size_t> StepAudiblePlaylist(const std::vector<bool> &audible, std::size_t current,
                                                              int delta);
 
+// Where a chart's song select preview starts, from its YMP Preview Time (ms): 0 without one. A time too large to hold
+// in microseconds stays the largest one, which lies past any song's end.
+[[nodiscard]] std::uint64_t PreviewStartMicroseconds(std::optional<std::int64_t> previewMilliseconds) noexcept;
+
 // m:ss for the player's elapsed time and length; minutes keep counting past an hour.
 [[nodiscard]] std::wstring FormatPlayerTime(std::uint64_t microseconds);

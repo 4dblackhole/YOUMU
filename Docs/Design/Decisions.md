@@ -78,6 +78,9 @@
 - 원본 Version, 목록 parser revision, 캐시 schema, 기록 DB schema는 별개다.
   문법·기본값·진단·목록 해석이 바뀌면 parser revision을, 캐시 배치가 바뀌면 cache schema를 올린다.
 - 곡·YMM·YMP·YME 파일에 해시나 곡 ID를 적지 않는다.
+- 곡 선택 미리듣기의 시작 위치는 YMP(난이도 단위) `Preview Time`이다. 없으면 처음부터다. 이미 가져온 곡은 그대로 두고
+  채우는 도구는 만들지 않는다. 타이틀 플레이어는 쓰지 않는다. 이유: osu!처럼 난이도마다 미리듣기 지점을 가진다(사용자 결정).
+  동작: [곡 선택](../Features/SongSelect.md#미리듣기와-타이틀-플레이어).
 - YMM의 곡명·아티스트, YMP의 난이도명·제작자 묶음은 맨 윗줄이 로마자 전용 줄이다
   (`Romanized Music Name`·`Romanized Artist`·`Romanized Pattern Name`·`Romanized Pattern Maker`).
   옵션에서 로마자 표시와 첫 표기 표시를 고른다. 로마자 줄이 비면 이미 로마자인 표기가 대신한다.

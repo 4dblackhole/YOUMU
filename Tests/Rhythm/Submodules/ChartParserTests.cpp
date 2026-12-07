@@ -448,6 +448,46 @@ Version: 1
     }
 
     // Each block of notations has a romanized line of its own above it.
+    // YMP Preview Time: an optional whole number of milliseconds; a bad one warns and leaves the chart without one.
+    void TestPreviewTimeField()
+    {
+        ChartParser parser;
+        const std::string head = "Base BPM: 120\n";
+        const auto present = parser.ParsePattern(head + "Preview Time: 61234\n", "preview.ymp");
+        Require(present.Succeeded() && present.diagnostics.empty() && present.document.previewMilliseconds == 61234,
+                "A Preview Time is read in milliseconds.");
+        const auto zero = parser.ParsePattern(head + "Preview Time: 0\n", "zero.ymp");
+        Require(zero.diagnostics.empty() && zero.document.previewMilliseconds == 0,
+                "Preview Time 0 is a preview from 0.");
+        for (const std::string_view missing : {"", "Preview Time:\n"})
+        {
+            const auto none = parser.ParsePattern(head + std::string(missing), "none.ymp");
+            Require(none.Succeeded() && none.diagnostics.empty() && !none.document.previewMilliseconds,
+                    "A missing or empty Preview Time is no preview position, without a diagnostic.");
+        }
+        for (const std::string_view bad : {"-1", "-500", "soon", "12.5", "1e3"})
+        {
+            const auto parsed = parser.ParsePattern(head + "Preview Time: " + std::string(bad) + "\n", "bad.ymp");
+            const bool warned = parsed.diagnostics.size() == 1 &&
+                                parsed.diagnostics.front().severity == DiagnosticSeverity::Warning;
+            Require(parsed.Succeeded() && warned && !parsed.document.previewMilliseconds,
+                    "A negative or non-integer Preview Time warns, keeps the chart and sets no position.");
+        }
+
+        // The writer keeps it below Pattern Offset and leaves a chart without one without the line.
+        const std::string written = ChartEditor::WritePattern(present.document);
+        Require(written.find("\nPreview Time: 61234\nBase BPM:") != std::string::npos &&
+                    written.find("Pattern Offset:") < written.find("Preview Time:"),
+                "The writer puts Preview Time between Pattern Offset and Base BPM.");
+        const auto again = parser.ParsePattern(written, "again.ymp");
+        Require(again.diagnostics.empty() && again.document.previewMilliseconds == 61234 &&
+                    ChartEditor::WritePattern(again.document) == written,
+                "Preview Time survives a write and parse round trip.");
+        const auto without = parser.ParsePattern(head, "without.ymp");
+        Require(ChartEditor::WritePattern(without.document).find("Preview Time") == std::string::npos,
+                "A chart without a preview position is written without the line.");
+    }
+
     void TestRomanizedNotation()
     {
         ChartParser parser;

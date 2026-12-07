@@ -143,6 +143,18 @@ void ParseMetadataField(const std::string_view line, const std::string &section,
                           "Pattern Offset requires a finite millisecond value.");
         }
     }
+    else if (key == "Preview Time")
+    {
+        // It only places song select's preview, so a bad value is a warning and leaves the chart without one.
+        const std::optional<std::int64_t> preview = ParseInteger<std::int64_t>(value);
+        if (preview && *preview >= 0)
+            result.document.previewMilliseconds = *preview;
+        else if (!value.empty())
+            AddDiagnostic(result.diagnostics, sourcePath, lineNumber,
+                          "Preview Time must be a whole number of milliseconds, 0 or more; the preview starts at the "
+                          "beginning.",
+                          DiagnosticSeverity::Warning);
+    }
     else if (key == "Base BPM")
     {
         // An invalid field still sets the tempo to the number it starts with ("-5x" reads as -5), so

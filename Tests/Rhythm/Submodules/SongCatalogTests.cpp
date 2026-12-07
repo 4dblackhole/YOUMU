@@ -334,6 +334,33 @@ namespace tests
                 "The disk index restores chart lengths and ends.");
     }
 
+    // The list index keeps each pattern's Preview Time, and its absence.
+    void TestSongCatalogPreviewTime()
+    {
+        TemporaryDirectory fixture("YOUMUPreviewTime");
+        const auto root = fixture.Path() / "Songs";
+        const auto cache = fixture.Path() / "Cache" / "index.bin";
+        const auto set = root / "Song/Chart/Set";
+        WriteTextFile(root / "Song/Music/song.ymm", "Version: 1\nFile: song.mp3\nMusic Name 1: Title\n");
+        WriteTextFile(root / "Song/Music/song.mp3", "audio-placeholder");
+        WriteTextFile(set / "preview.ymp", "Version: 1\nPattern Name: Preview\nMode: Taiko\nPreview Time: 61234\n"
+                                           "Base BPM: 120\n[Pattern]\n1/4,1,0\n");
+        WriteTextFile(set / "plain.ymp", "Version: 1\nPattern Name: Plain\nMode: Taiko\n"
+                                         "Base BPM: 120\n[Pattern]\n1/4,1,0\n");
+        const auto previews = [](const SongCatalogLoadResult &result)
+        {
+            std::map<std::string, std::optional<std::int64_t>> found;
+            for (const auto &entry : result.songs.front().patterns)
+                found[entry.pattern.name] = entry.pattern.previewMilliseconds;
+            return found;
+        };
+        const auto load = [&] { return SongCatalog::MetadataIndex(cache, CountPlayableNotes).Load(root); };
+        const auto cold = previews(load());
+        Require(cold.size() == 2 && cold.at("Preview") == 61234 && !cold.at("Plain"),
+                "The catalog lists each pattern's Preview Time.");
+        Require(previews(load()) == cold, "The disk index restores Preview Time and its absence.");
+    }
+
     void TestSongCatalogIndex()
     {
         TemporaryDirectory fixture("YOUMUIndex");

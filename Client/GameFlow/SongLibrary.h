@@ -21,6 +21,8 @@ class SongLibrary final
     {
         bool choosesTrack{};
         bool resumesTrack{};
+        // The song starts and repeats at the selected chart's preview position (the title plays from the beginning).
+        bool startsAtPreview{};
         SongPreviewController::EndBehavior atEnd{};
 
         static const Screen Title;
@@ -80,6 +82,8 @@ class SongLibrary final
 };
 
 inline constexpr SongLibrary::Screen SongLibrary::Screen::Title{
-    .choosesTrack = false, .resumesTrack = false, .atEnd = SongPreviewController::EndBehavior::Report};
+    .choosesTrack = false, .resumesTrack = false, .startsAtPreview = false,
+    .atEnd = SongPreviewController::EndBehavior::Report};
 inline constexpr SongLibrary::Screen SongLibrary::Screen::SongSelect{
-    .choosesTrack = true, .resumesTrack = true, .atEnd = SongPreviewController::EndBehavior::Repeat};
+    .choosesTrack = true, .resumesTrack = true, .startsAtPreview = true,
+    .atEnd = SongPreviewController::EndBehavior::Repeat};
