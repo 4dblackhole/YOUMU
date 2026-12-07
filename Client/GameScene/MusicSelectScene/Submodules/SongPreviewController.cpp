@@ -14,11 +14,7 @@ void SongPreviewController::SyncTrack(const std::filesystem::path &audioPath, co
 {
     if (audioSystem_ == nullptr)
         return;
-    if (startMicroseconds != startMicroseconds_)
-    {
-        startMicroseconds_ = startMicroseconds;
-        startPastEndReported_ = false;
-    }
+    SetStartPosition(startMicroseconds);
     if (audioPath != trackPath_)
     {
         BeginTrack(audioPath);
@@ -28,6 +24,14 @@ void SongPreviewController::SyncTrack(const std::filesystem::path &audioPath, co
     const bool idle = !transport_.IsPlaying() && !trackFailed_;
     if (resume && idle)
         Play();
+}
+
+void SongPreviewController::SetStartPosition(const std::uint64_t startMicroseconds) noexcept
+{
+    if (startMicroseconds == startMicroseconds_)
+        return;
+    startMicroseconds_ = startMicroseconds;
+    startPastEndReported_ = false;
 }
 
 void SongPreviewController::BeginTrack(const std::filesystem::path &audioPath)
@@ -44,7 +48,7 @@ void SongPreviewController::BeginTrack(const std::filesystem::path &audioPath)
         transport_ = {};
         return;
     }
-    // Its length is unknown until it opens; PollPendingTrack moves a start past the end back to the beginning.
+    // Its length is unknown until it opens; PollPendingTrack moves a start a voice cannot reach back to the beginning.
     transport_.BeginTrack();
     transport_.Seek(startMicroseconds_);
     LoadTrack();
@@ -53,30 +57,32 @@ void SongPreviewController::BeginTrack(const std::filesystem::path &audioPath)
 void SongPreviewController::BeginTransport()
 {
     // Taken while the length of the song that played is still known.
-    const std::uint64_t start = StartPosition();
+    const std::uint64_t start = ResolveStartPosition();
     transport_.BeginTrack();
     transport_.Seek(start);
 }
 
-std::uint64_t SongPreviewController::StartPosition()
+std::uint64_t SongPreviewController::ResolveStartPosition()
 {
-    const std::optional<std::uint64_t> duration = transport_.DurationMicroseconds();
-    if (!duration || startMicroseconds_ < *duration)
+    const std::optional<std::uint64_t> last = transport_.LastStartMicroseconds();
+    if (!last || startMicroseconds_ <= *last)
         return startMicroseconds_;
-    ReportStartPastEnd(*duration);
+    ReportStartPastEnd(startMicroseconds_, transport_.DurationMicroseconds());
     return 0;
 }
 
-void SongPreviewController::ReportStartPastEnd(const std::uint64_t durationMicroseconds)
+void SongPreviewController::ReportStartPastEnd(const std::uint64_t rejectedMicroseconds,
+                                               const std::optional<std::uint64_t> durationMicroseconds)
 {
     if (startPastEndReported_)
         return;
     startPastEndReported_ = true;
-    constexpr std::uint64_t MicrosecondsPerMillisecond = 1'000;
-    game_log::Write("song preview position " + std::to_string(startMicroseconds_ / MicrosecondsPerMillisecond) +
-                    " ms is past the end of " + game_log::ToUtf8(trackPath_.wstring()) + " (" +
-                    std::to_string(durationMicroseconds / MicrosecondsPerMillisecond) +
-                    " ms); it plays from the beginning");
+    constexpr std::uint64_t PerMillisecond = MusicPlayerState::MicrosecondsPerMillisecond;
+    const std::string length =
+        durationMicroseconds ? std::to_string(*durationMicroseconds / PerMillisecond) + " ms" : "length unknown";
+    game_log::Write("song preview position " + std::to_string(rejectedMicroseconds / PerMillisecond) +
+                    " ms cannot start in " + game_log::ToUtf8(trackPath_.wstring()) + " (" + length +
+                    "); it plays from the beginning");
 }
 
 void SongPreviewController::RestartTrack()
@@ -89,7 +95,7 @@ void SongPreviewController::RestartTrack()
         // The open voice moves to the start in place, so the known length stays.
         transport_.Stop();
         transport_.Play();
-        transport_.Seek(StartPosition());
+        transport_.Seek(ResolveStartPosition());
         if (RestartVoice(*slot))
             return;
         StopPreviewSlot(*slot);
@@ -148,15 +154,17 @@ void SongPreviewController::PollPendingTrack()
     if (current && status == AudioClipStatus{AudioClipLoadState::Ready})
     {
         std::string error;
-        if (const std::optional<std::uint64_t> duration = pending.clip->GetDurationMicroseconds(error))
-        {
-            // A start position the song does not reach plays it from the beginning.
-            if (transport_.PositionMicroseconds() >= *duration)
-            {
-                ReportStartPastEnd(*duration);
-                transport_.Seek(0);
-            }
+        const std::optional<std::uint64_t> duration = pending.clip->GetDurationMicroseconds(error);
+        const std::uint64_t asked = transport_.PositionMicroseconds();
+        if (duration)
             transport_.SetDuration(*duration);
+        // A start a voice cannot reach (in the last moment of the song, past it, or in a song of unknown length)
+        // plays the song from the beginning.
+        const std::optional<std::uint64_t> last = transport_.LastStartMicroseconds();
+        if (asked > 0 && (!last || asked > *last))
+        {
+            ReportStartPastEnd(asked, duration);
+            transport_.Seek(0);
         }
         PlayPendingPreview(slotIndex);
         return;
@@ -241,17 +249,18 @@ void SongPreviewController::Play()
     const bool fromStop = transport_.Transport() == MusicTransport::Stopped;
     transport_.Play();
     if (fromStop)
-        transport_.Seek(StartPosition());
+        transport_.Seek(ResolveStartPosition());
     if (auto *slot = CurrentSlot())
     {
-        if (slot->awaitingPreparation)
-            return;
-        // A stopped voice waits at the beginning: it moves to a later start, and otherwise only unpauses.
+        // A stopped voice was rewound to the beginning (and may still be getting there): it moves to a later start
+        // at once, like a seek. Otherwise it unpauses, or once it is ready.
         if (fromStop && transport_.PositionMicroseconds() > 0)
         {
             if (RestartVoice(*slot))
                 return;
         }
+        else if (slot->awaitingPreparation)
+            return;
         else
         {
             std::string error;
@@ -358,7 +367,8 @@ bool SongPreviewController::UpdatePreviewAudio(const double deltaSeconds, const 
         }
 
         const float previousVolume = slot.volume;
-        if (slot.volume < slot.targetVolume)
+        // A voice still reaching its start is paused: its fade-in waits for it, so it does not start loud.
+        if (slot.volume < slot.targetVolume && !slot.awaitingPreparation)
             slot.volume = std::min(slot.volume + fadeStep, slot.targetVolume);
         else if (slot.volume > slot.targetVolume)
             slot.volume = std::max(slot.volume - fadeStep, slot.targetVolume);

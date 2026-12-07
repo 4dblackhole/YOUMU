@@ -38,6 +38,8 @@ void YOUMULogoScene::Initialize(const EngineServices &services)
 void YOUMULogoScene::BeginScene()
 {
     keepPlaybackOnExit_ = false;
+    // Back from song select: the title plays from the beginning from its first frame, buttons included.
+    library_.SyncStart(SongLibrary::Screen::Title);
     view_.BeginScene();
     ShowPlayer();
 }

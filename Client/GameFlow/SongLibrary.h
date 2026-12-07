@@ -52,6 +52,10 @@ class SongLibrary final
     void StepTrack(int delta);
     // After three seconds the previous-song key restarts the current song instead.
     void PreviousTrack();
+    // Where screen starts and repeats the song: the selected chart's preview position, or 0.
+    [[nodiscard]] std::uint64_t StartFor(Screen screen) const noexcept;
+    // A screen's first frame: its start applies before any player button, ahead of UpdatePlayback.
+    void SyncStart(Screen screen) noexcept;
     // Keeps the focused song audible and advances it; at its end the title steps to the next song.
     void UpdatePlayback(double deltaSeconds, Screen screen);
     // Leaving for loading, play, results or the editor silences the song but keeps it selected.

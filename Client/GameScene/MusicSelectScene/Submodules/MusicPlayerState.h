@@ -20,6 +20,7 @@ class MusicPlayerState final
   public:
     // Past this point the previous-song key restarts the current song instead.
     static constexpr std::uint64_t PreviousRestartMicroseconds = 3'000'000;
+    static constexpr std::uint64_t MicrosecondsPerMillisecond = 1'000;
 
     // A new song starts playing from its beginning; its length is unknown until opened.
     void BeginTrack() noexcept;
@@ -37,6 +38,9 @@ class MusicPlayerState final
     [[nodiscard]] std::uint64_t PositionMicroseconds() const noexcept { return position_; }
     [[nodiscard]] std::optional<std::uint64_t> DurationMicroseconds() const noexcept { return duration_; }
     [[nodiscard]] bool PreviousRestartsTrack() const noexcept { return position_ > PreviousRestartMicroseconds; }
+    // The last position a voice can start at: the length less the margin the audio backend keeps; empty while the
+    // length is unknown.
+    [[nodiscard]] std::optional<std::uint64_t> LastStartMicroseconds() const noexcept;
 
   private:
     [[nodiscard]] std::uint64_t ClampToTrack(std::uint64_t position) const noexcept;

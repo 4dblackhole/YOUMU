@@ -54,6 +54,8 @@ class SongPreviewController final
     // startMicroseconds only for its next start (a repeat, a restart, a play after a stop). resume plays it if it was
     // paused or stopped. A start at or past the song's end plays from the beginning and is logged once.
     void SyncTrack(const std::filesystem::path &audioPath, bool resume, std::uint64_t startMicroseconds);
+    // Takes startMicroseconds for the current song's next start without changing the song (a screen's first frame).
+    void SetStartPosition(std::uint64_t startMicroseconds) noexcept;
     // Starts the current song again from its start position, even when it is the same file.
     void RestartTrack();
     void Play();
@@ -83,9 +85,11 @@ class SongPreviewController final
     void BeginTrack(const std::filesystem::path &audioPath);
     // The current song's transport starts again at its start position (a repeat or a restart).
     void BeginTransport();
-    // The start position within the song's known length; 0 (logged once) when it lies at or past the end.
-    [[nodiscard]] std::uint64_t StartPosition();
-    void ReportStartPastEnd(std::uint64_t durationMicroseconds);
+    // The start position where a voice can start in the song's known length, or else 0 (and the game log says so
+    // once).
+    [[nodiscard]] std::uint64_t ResolveStartPosition();
+    // rejectedMicroseconds: the position a voice could not start at; durationMicroseconds: empty when unknown.
+    void ReportStartPastEnd(std::uint64_t rejectedMicroseconds, std::optional<std::uint64_t> durationMicroseconds);
     void LoadTrack();
     // The current song's audio did not open, load, start or seek: it stays stopped until the selection changes or the
     // player asks again, and the game log gets one line saying why.
