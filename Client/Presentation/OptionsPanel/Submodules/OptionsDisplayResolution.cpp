@@ -72,7 +72,7 @@ void OptionsDisplay::RefreshResolutionControls()
         if (window)
             resolutions_ = window->DisplayResolutions();
     }
-    catch (const std::exception &error)
+    catch (const std::exception &error) // style-allow(catch): the display-mode query throws on a driver failure; shown in the status line.
     {
         context_.SetStatus(OptionsStatus::WindowFailed);
         context_.StatusDetail() = error.what();
