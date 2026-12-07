@@ -20,13 +20,14 @@ std::vector<float> OptionsDisplay::FieldHeights() const
 {
     constexpr float control = FieldHeight(ControlHeight);
     // Skin, resolution, window mode, screen position, notation, frame limit, key beam opacity, background brightness.
-    return {control, control, control, FieldHeight(PositionControlHeight), control, control, control, control};
+    return {control, FieldHeight(ResolutionControlHeight), control, FieldHeight(PositionControlHeight),
+            control, control, control, control};
 }
 
 void OptionsDisplay::Create()
 {
     CreateSkinControls();
-    resolutionCombo_ = &CreateComboField("Resolution", resolutionLabel_);
+    CreateResolutionControls();
     windowModeCombo_ = &CreateComboField("WindowMode", windowModeLabel_);
     CreatePositionControls();
     // Song and chart texts: the first notation of the file, or the romanized line.
@@ -78,28 +79,7 @@ void OptionsDisplay::RefreshControls()
     auto &texts = context_.Texts();
     const auto &saved = context_.Settings().Values();
     auto *window = context_.Window();
-    SetCaption(context_.Fonts(), *resolutionLabel_, std::wstring(Options(texts).resolution));
-    resolutions_.clear();
-    const auto current = window ? window->ClientSize() : WindowResolution{saved.windowWidth, saved.windowHeight};
-    try
-    {
-        if (window)
-            resolutions_ = window->DisplayResolutions();
-    }
-    catch (const std::exception &error)
-    {
-        context_.SetStatus(OptionsStatus::WindowFailed);
-        context_.StatusDetail() = error.what();
-    }
-    if (std::ranges::find(resolutions_, current) == resolutions_.end())
-        resolutions_.push_back(current);
-    std::vector<std::wstring> names;
-    for (const auto size : resolutions_)
-        names.push_back(std::to_wstring(size.width) + L" × " + std::to_wstring(size.height));
-    auto &combo = ui_kit::DropdownOf(*resolutionCombo_);
-    combo.SetItems(std::move(names));
-    combo.SetSelectedIndex(static_cast<std::size_t>(std::ranges::find(resolutions_, current) - resolutions_.begin()));
-    resolutionCombo_->SetEnabled(window != nullptr);
+    RefreshResolutionControls();
     SetCaption(context_.Fonts(), *windowModeLabel_, std::wstring(texts.Get("Options.windowMode")));
     auto &windowMode = ui_kit::DropdownOf(*windowModeCombo_);
     windowMode.SetItems({std::wstring(texts.Get("Options.windowModeWindowed")),
@@ -127,6 +107,8 @@ bool OptionsDisplay::ProcessAction(const Action &action)
     for (auto &slider : sliders_)
         if (slider.ProcessAction(context_, action))
             return true;
+    if (ProcessResolutionAction(action))
+        return true;
     if (action.Type() == ActionType::Clicked)
         return ProcessPositionAction(action);
     const auto selected = action.SelectedIndex();
@@ -135,8 +117,12 @@ bool OptionsDisplay::ProcessAction(const Action &action)
     if (action.source == skinCombo_->Id())
         return SelectSkin(*selected);
     // The window and text choices end any number being typed first.
-    const std::array choices{std::pair{resolutionCombo_, &OptionsDisplay::SelectResolution},
-                             std::pair{windowModeCombo_, &OptionsDisplay::SelectWindowMode},
+    if (action.source == resolutionCombo_->Id())
+    {
+        SelectResolution(*selected);
+        return true;
+    }
+    const std::array choices{std::pair{windowModeCombo_, &OptionsDisplay::SelectWindowMode},
                              std::pair{notationCombo_, &OptionsDisplay::SelectNotation},
                              std::pair{renderRateCombo_, &OptionsDisplay::SelectRenderRate}};
     for (const auto &[combo, select] : choices)
@@ -215,46 +201,41 @@ void OptionsDisplay::SelectWindowMode(const std::size_t index)
     context_.RefreshStatus();
 }
 
-void OptionsDisplay::SelectResolution(const std::size_t index)
-{
-    auto *window = context_.Window();
-    if (!window || index >= resolutions_.size())
-        return;
-    const auto previous = window->ClientSize();
-    const auto size = resolutions_[index];
-    if (!window->SetClientSize(size, context_.StatusDetail()))
-        context_.SetStatus(OptionsStatus::WindowFailed);
-    else
-    {
-        auto candidate = context_.Settings().Values();
-        candidate.windowWidth = size.width;
-        candidate.windowHeight = size.height;
-        if (!context_.Save(candidate))
-        {
-            std::string error;
-            if (!window->SetClientSize(previous, error))
-                context_.StatusDetail() += " | Restore failed: " + error;
-        }
-    }
-    RefreshControls();
-    context_.RefreshStatus();
-}
-
 OptionsPointer OptionsDisplay::ProcessPointer(const InputState &input, const std::optional<Point> canvasPointer,
                                               const NodeId hoveredNode)
 {
     for (auto &slider : sliders_)
         if (slider.IsDragging())
             return OptionsPointer::Sliding;
+    // A resolution box's drag is the engine box's own; it holds the frame while it lasts.
+    for (const auto &box : resolutionBoxes_)
+        if (box.IsDragging())
+            return OptionsPointer::Sliding;
     return ProcessPositionDrag(input, canvasPointer, hoveredNode) ? OptionsPointer::Consumed : OptionsPointer::Free;
 }
 
+// The drawer routes key presses to the category that types; here only a position number takes them (a resolution
+// box takes its keys from the engine's keyboard router).
 void OptionsDisplay::HandleKey(const std::uint16_t virtualKey)
 {
-    EditPosition(virtualKey);
+    if (positionEdit_)
+        EditPosition(virtualKey);
+}
+
+bool OptionsDisplay::OwnsKeyboard() const noexcept
+{
+    const auto typing = [](const OptionsNumberBox &box) { return box.OwnsKeyboard(); };
+    return positionEdit_.has_value() || std::ranges::any_of(resolutionBoxes_, typing);
 }
 
 void OptionsDisplay::CancelKeyboardEdit()
+{
+    EndPositionEdit();
+    for (auto &box : resolutionBoxes_)
+        box.EndEdit();
+}
+
+void OptionsDisplay::EndPositionEdit()
 {
     positionEdit_.reset();
     replacePositionDraft_ = false;
@@ -280,6 +261,11 @@ void OptionsDisplay::OnOpened()
 
 void OptionsDisplay::Shutdown() noexcept
 {
+    // Every box finishes (a waiting resolution step is dropped) before any forgets its node.
+    for (auto &box : resolutionBoxes_)
+        box.Finish();
+    for (auto &box : resolutionBoxes_)
+        box.Shutdown();
     skinLabel_ = skinCombo_ = nullptr;
     skinNames_.clear();
     resolutionLabel_ = resolutionCombo_ = nullptr;

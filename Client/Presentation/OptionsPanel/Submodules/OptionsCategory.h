@@ -141,6 +141,9 @@ class OptionsCategory
     // A caption with a white drop-down box under it and the 2px field line, at the next field's top.
     PhantomCore::Visual2DNode &CreateComboField(const std::string &name, PhantomCore::Visual2DNode *&label,
                                                 std::vector<std::wstring> items = {});
+    // The same in a field fieldControlHeight tall, with room under the drop-down for more controls.
+    PhantomCore::Visual2DNode &CreateComboField(const std::string &name, PhantomCore::Visual2DNode *&label,
+                                                std::vector<std::wstring> items, float fieldControlHeight);
 
     OptionsContext &context_;
 };

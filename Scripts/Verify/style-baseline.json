@@ -335,11 +335,8 @@
  "Client/Presentation/OptionsPanel/Submodules/OptionsAudio.h": {
   "raw-pointer-member": 1
  },
- "Client/Presentation/OptionsPanel/Submodules/OptionsDisplay.cpp": {
-  "catch": 1
- },
  "Client/Presentation/OptionsPanel/Submodules/OptionsDisplay.h": {
-  "raw-pointer-member": 6
+  "raw-pointer-member": 5
  },
  "Client/Presentation/OptionsPanel/Submodules/OptionsGeneral.h": {
   "raw-pointer-member": 1

@@ -27,8 +27,17 @@ namespace options_ui
     // Inline slider rows (the three volumes): caption, track and value on one 36-tall row each.
     constexpr float InlineRowHeight = 36;
     // Screen position: the monitor box, a gap, then the X, Y and Center row.
-    constexpr float PositionBoxHeight = 120, PositionRowGap = 8;
-    constexpr float PositionControlHeight = PositionBoxHeight + PositionRowGap + ControlHeight;
+    // The gap above a second row of controls in one field (screen position, resolution).
+    constexpr float ControlRowGap = 8;
+    constexpr float PositionBoxHeight = 120;
+    constexpr float PositionControlHeight = PositionBoxHeight + ControlRowGap + ControlHeight;
+    // Resolution: the drop-down, the gap, then the width and height row.
+    constexpr float ResolutionControlHeight = ControlHeight + ControlRowGap + ControlHeight;
+    // The axis letters before number fields (screen position X and Y, resolution W and H).
+    constexpr float AxisLetterSize = 13;
+    constexpr std::uint16_t AxisLetterWeight = 600;
+    // A press on a drawer number box must move this far sideways before it becomes a drag.
+    constexpr float NumberDragThreshold = 4.0F;
 
     // A captioned field's height in the body: its gap above, the caption line and the control.
     [[nodiscard]] constexpr float FieldHeight(const float controlHeight) noexcept
