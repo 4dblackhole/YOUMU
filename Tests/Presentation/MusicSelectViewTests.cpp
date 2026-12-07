@@ -22,6 +22,7 @@
 #include "Taiko/Results/TaikoPlayResult.h"
 #include "Taiko/TaikoModeOptions.h"
 #include "Presentation/AccuracyText.h"
+#include "Presentation/BackgroundLayout.h"
 #include "Presentation/RankName.h"
 #include "Presentation/ScoreText.h"
 #include "Presentation/PerformanceBand.h"
@@ -2731,6 +2732,8 @@ namespace
         if (!pageBackground) throw std::runtime_error("Full-screen song background missing.");
         auto *pageSprite = pageBackground->GetComponent<SpriteVisualComponent>();
         if (!pageSprite) throw std::runtime_error("Full-screen song background sprite missing.");
+        auto *pageBackdrop = Find(canvas->Root(), "SongBackdrop");
+        if (!pageBackdrop) throw std::runtime_error("Song background backdrop missing.");
         InputState input;
         const auto tick = [&] { static_cast<void>(view.Update(input, 0)); };
         const auto select = [&](std::size_t index) {
@@ -2774,30 +2777,59 @@ namespace
             // Narrower than 16:9, the 16:9 arrangement is scaled down between letterbox bands.
             const float scale = std::min(1.0F, size.width / 1280.0F);
             const float coveredWidth = std::max(size.width, 1280.0F) * scale, coveredHeight = 720.0F * scale;
-            Check(bg.x <= -coveredWidth / 2 + .01F && bg.x + bg.width >= coveredWidth / 2 - .01F &&
-                  bg.y <= -coveredHeight / 2 + .01F,
-                  "Selected artwork covers the whole 16:9-or-wider arrangement with its source aspect ratio.");
-            Check(bg.y + bg.height >= coveredHeight / 2 - .01F &&
-                  std::abs(bg.width / bg.height - 1600.0F / 900) < .001F,
-                  "Selected artwork covers the whole 16:9-or-wider arrangement with its source aspect ratio.");
+            // The 16:9 artwork covers the arrangement at its own size, as osu! places a BG, whatever its offset.
+            const float cover = std::max(coveredWidth / 1600, coveredHeight / 900);
+            Check(std::abs(bg.width - 1600 * cover) < .01F && std::abs(bg.height - 900 * cover) < .01F,
+                  "Selected artwork covers the whole 16:9-or-wider arrangement at its own size and source aspect ratio.");
             Check(std::abs(bg.x + bg.width / 2 - 35 * scale) < .01F && std::abs(bg.y + bg.height / 2 + 15 * scale) < .01F,
                   "Changing authored offsets for the same BG updates its framing without another image load.");
+            // Moved right, it leaves the left edge to the black backdrop. On the 16:9 screen it is exactly as high as
+            // the arrangement, so moving down also leaves the top edge; on the wider one it is taller and still covers.
+            Check(std::abs(bg.x - (-coveredWidth / 2 + 35 * scale)) < .01F,
+                  "The authored offset moves the artwork off the left edge.");
+            const float top = bg.y + bg.height;
+            Check(width != 900U || std::abs(top - (coveredHeight / 2 - 15 * scale)) < .01F,
+                  "On a 16:9 screen the authored offset also moves the artwork off the top edge.");
+            Check(width != 1920U || top >= coveredHeight / 2, "On a wider screen the taller artwork still covers the top.");
+            const auto edge = pageBackdrop->BoundsInCanvas();
+            Check(pageBackdrop->IsVisible() && std::abs(edge.x + coveredWidth / 2) < .01F &&
+                      std::abs(edge.width - coveredWidth) < .01F,
+                  "A black backdrop fills the arrangement behind the moved artwork.");
+            Check(std::abs(edge.y + coveredHeight / 2) < .01F && std::abs(edge.height - coveredHeight) < .01F,
+                  "A black backdrop fills the arrangement behind the moved artwork.");
+            Check(DrawsBelow(*pageBackdrop, *pageBackground) && HasTint(*pageBackdrop, ChartBackgroundEdge),
+                  "A black backdrop fills the arrangement behind the moved artwork.");
             const auto *band = Find(canvas->Root(), "SongSelect.LetterboxBand");
             Check(band && band->IsVisible() == (scale < 1.0F),
                   "Letterbox bands appear only when the screen is narrower than 16:9.");
+        }
+        {
+            // From the moved BG to a chart without an offset (the portrait one) on the 1920-wide screen: the new BG
+            // covers the 1920x720 board exactly around its centre again, and the backdrop stays under it.
+            select(1);
+            tick();
+            const auto native = visuals.GetImageSize(pageSprite->Style().normalImage).value_or(Size{});
+            const float cover = native.width > 0 ? std::max(1920 / native.width, 720 / native.height) : 0.0F;
+            const auto bg = pageBackground->BoundsInCanvas();
+            Check(pageBackground->IsVisible() && std::abs(bg.width - native.width * cover) < .01F &&
+                      std::abs(bg.height - native.height * cover) < .01F,
+                  "A chart without an offset covers the board exactly after a moved BG.");
+            Check(std::abs(bg.x + bg.width / 2) < .01F && std::abs(bg.y + bg.height / 2) < .01F && pageBackdrop->IsVisible(),
+                  "A chart without an offset is centred again after a moved BG.");
         }
         select(2);
         tick();
         Check(!image->IsVisible() && !sprite->Style().normalImage.value,
               "An unassigned background must clear the previous image.");
-        Check(!pageBackground->IsVisible() && !pageSprite->Style().normalImage,
+        Check(!pageBackground->IsVisible() && !pageSprite->Style().normalImage && !pageBackdrop->IsVisible(),
               "An unassigned BG restores the skin background instead of leaving the previous chart image.");
         for (const auto index : {3U, 4U})
         {
             select(index);
             tick();
             Check(!image->IsVisible(), "Decode/upload errors keep the empty jacket.");
-            Check(!pageBackground->IsVisible(), "Failed BG loads also preserve the screen's existing background.");
+            Check(!pageBackground->IsVisible() && !pageBackdrop->IsVisible(),
+                  "Failed BG loads also preserve the screen's existing background.");
             const auto failedCalls = renderer.loaded.size();
             tick();
             view.RefreshSelectionPresentation();

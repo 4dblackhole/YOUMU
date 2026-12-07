@@ -181,7 +181,7 @@
   "catch": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongBackgroundPreview.h": {
-  "raw-pointer-member": 2
+  "raw-pointer-member": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongCatalogLoader.h": {
   "catch": 1

@@ -31,10 +31,9 @@ void GameplayPresenter::ApplyBackgroundBrightness()
 GameplayPresenter::Nodes GameplayPresenter::CreateNodes(Visual2DCanvas &canvas)
 {
     auto &root = canvas.Root();
-    auto &background = CreatePanel(root,
-                                   {-CanvasReferenceWidth * 0.5F, -CanvasReferenceHeight * 0.5F, CanvasReferenceWidth,
-                                    CanvasReferenceHeight},
-                                   "Background");
+    // UpdateBackgroundLayout sizes both for the screen.
+    auto &backdrop = CreateChartBackdrop(root, "Backdrop");
+    auto &background = CreatePanel(root, CenteredScreenRect({CanvasReferenceWidth, CanvasReferenceHeight}), "Background");
     progressView_.Initialize(screenVisuals_, skin_, fonts_, root, *session_);
     hpView_.Initialize(screenVisuals_, skin_, root);
 
@@ -79,7 +78,7 @@ GameplayPresenter::Nodes GameplayPresenter::CreateNodes(Visual2DCanvas &canvas)
     auto &inputPanel = CreateSprite(inputRoot, {0.0F, 0.0F, inputPanelSize_.width, inputPanelSize_.height},
                                     inputPanelImage, "Input.Panel");
     inputPanel.SetZIndex(0);
-    return {canvas, background, accuracy, debugLabel, gear, border, lane, inputRoot, inputPanel, {}};
+    return {canvas, backdrop, background, accuracy, debugLabel, gear, border, lane, inputRoot, inputPanel, {}};
 }
 
 void GameplayPresenter::SetBackgroundImage(const ImageHandle image, const Size size)
@@ -95,10 +94,9 @@ void GameplayPresenter::SetBackgroundImage(const ImageHandle image, const Size s
 
 void GameplayPresenter::UpdateBackgroundLayout()
 {
-    // Cover the viewport at the authored centre offset without blank edges.
-    const bool image = backgroundImage_.value != 0;
-    nodes_->background.SetBounds(ChartBackgroundBounds({nodes_->canvas.LogicalSize().width, CanvasReferenceHeight},
-                                                       backgroundSize_, image ? backgroundOffset_ : Point{}));
+    // backgroundSize_ is empty without an image, so the plain sky panel fills the screen without the offset.
+    LayoutChartBackground(nodes_->backdrop, nodes_->background, {{nodes_->canvas.LogicalSize().width, CanvasReferenceHeight}},
+                          backgroundSize_, backgroundOffset_);
 }
 
 void GameplayPresenter::CreatePresentation(Visual2DCanvas &canvas)
