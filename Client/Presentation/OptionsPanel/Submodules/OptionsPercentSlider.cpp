@@ -13,7 +13,6 @@ namespace
     // (volumes): caption, a shorter track and the percentage on one row.
     constexpr float TrackWidth = 256, ValueGap = 8, InlineCaptionWidth = 104, InlineValueWidth = 48;
     constexpr float InlineTrackWidth = FieldWidth - InlineCaptionWidth - ValueGap - InlineValueWidth;
-    constexpr SliderRange Percent{0.0F, 100.0F, 1.0F};
 } // namespace
 
 void OptionsPercentSlider::Create(OptionsContext &context, const Binding binding, const std::string &name,
@@ -41,7 +40,8 @@ void OptionsPercentSlider::Create(OptionsContext &context, const Binding binding
     // The slider runs to the field's right end: the track, then the percentage.
     const float width = ContentLeft + FieldWidth - trackLeft;
     slider_ = &ui_kit::Slider(context.Theme().PercentSlider(), content,
-                              TopLeft({trackLeft, controlTop, width, height}, contentHeight), Percent,
+                              TopLeft({trackLeft, controlTop, width, height}, contentHeight),
+                              SliderRange{0.0F, static_cast<float>(binding_.maximum), 1.0F},
                               static_cast<float>(binding_.read(context.Settings().Values())),
                               width - trackWidth - ValueGap, name);
     themeRevision_ = context.Theme().Revision();

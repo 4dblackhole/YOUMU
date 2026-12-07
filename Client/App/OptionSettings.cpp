@@ -389,7 +389,7 @@ namespace
         if (values.audioMiddleware != "FMOD")
             return "Only the FMOD audio middleware is installed.";
         if (!values.volumes.IsValid())
-            return "Volumes must be whole percentages within 0..100.";
+            return "MasterVolume must be 0..100 and MusicVolume and EffectsVolume 0..300.";
         if (std::ranges::find(DspBufferLengths, values.dspBufferLength) == DspBufferLengths.end())
             return "DspBufferLength must be 128, 256, 512 or 1024 samples.";
         if (std::ranges::find(MusicLoadingChoices, values.musicLoading, &MusicLoadingChoice::value) == MusicLoadingChoices.end())

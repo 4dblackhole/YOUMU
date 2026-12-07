@@ -19,7 +19,14 @@ enum class VolumeTarget : std::size_t
     Effects
 };
 
-// Alt+wheel volume step: 5% per wheel notch, kept within 0..100%. Fractional (touchpad) turns round to notches.
+// The top of a volume's range: 100% for master, 300% for music and effects (AudioVolumes).
+[[nodiscard]] constexpr int VolumeMaximum(const VolumeTarget target) noexcept
+{
+    return target == VolumeTarget::Master ? AudioVolumes::Maximum : AudioVolumes::LevelMaximum;
+}
+
+// Alt+wheel volume step: 5% per wheel notch, kept within the volume's range. Fractional (touchpad) turns round to
+// notches.
 [[nodiscard]] inline AudioVolumes StepVolume(AudioVolumes volumes, const VolumeTarget target, const float notches)
 {
     constexpr int StepPercent = 5;
@@ -27,7 +34,7 @@ enum class VolumeTarget : std::size_t
                    : target == VolumeTarget::Effects ? volumes.effects
                                                      : volumes.master;
     const auto change = static_cast<int>(std::lround(notches)) * StepPercent;
-    percent = std::clamp(percent + change, 0, AudioVolumes::Maximum);
+    percent = std::clamp(percent + change, 0, VolumeMaximum(target));
     return volumes;
 }
 

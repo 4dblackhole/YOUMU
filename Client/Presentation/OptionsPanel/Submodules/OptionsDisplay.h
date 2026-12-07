@@ -86,7 +86,7 @@ class OptionsDisplay final : public OptionsCategory
     std::array<OptionsNumberBox, 2> resolutionBoxes_{}; // Width, height.
     PhantomCore::Visual2DNode *windowModeLabel_{}, *windowModeCombo_{};
     PhantomCore::Visual2DNode *notationLabel_{}, *notationCombo_{};
-    PhantomCore::Visual2DNode *renderRateLabel_{}, *renderRateCombo_{};
+    PhantomCore::Visual2DNode *renderRateLabel_{}, *renderRateTabs_{};
     std::array<OptionsPercentSlider, SliderCount> sliders_{};
 
     PhantomCore::Visual2DNode *positionLabel_{}, *positionBox_{}, *positionMonitor_{}, *positionPicture_{};

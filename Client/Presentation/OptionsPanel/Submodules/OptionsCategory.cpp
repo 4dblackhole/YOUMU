@@ -37,3 +37,14 @@ Visual2DNode &OptionsCategory::CreateComboField(const std::string &name, Visual2
     AddFieldLine(content, combo, "Options." + name + ".Line");
     return combo;
 }
+
+Visual2DNode &OptionsCategory::CreateTabField(const std::string &name, Visual2DNode *&label)
+{
+    auto &content = context_.Content();
+    const float top = context_.NextField(ControlHeight);
+    label = &CreateFieldLabel(context_.Fonts(), content, top, "Options." + name + ".Label");
+    auto &tabs =
+        ui_kit::Tabs(SegmentedTabsLook(context_.Theme()), content, SegmentGap, "Options." + name + ".Tabs");
+    tabs.SetBounds(TopLeft({ContentLeft, top + ControlOffset, FieldWidth, ControlHeight}, context_.ContentHeight()));
+    return tabs;
+}

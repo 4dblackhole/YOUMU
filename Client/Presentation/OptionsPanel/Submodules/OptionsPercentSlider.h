@@ -1,21 +1,24 @@
 #pragma once
+#include "App/AudioVolumes.h"
 #include "OptionsCategory.h"
 
 #include <optional>
 #include <string>
 
-// A 0..100% slider shared by the categories: the three volumes (Audio, inline rows) and the key beam opacity
-// and background brightness (Display, captioned rows). The engine slider (UiTheme::PercentSlider) takes the press
-// and the drag; the value is saved once, when the drag is released (its ValueCommitted).
+// A 0..maximum% slider shared by the categories: the three volumes (Audio, inline rows; music and effects go to
+// 300%) and the key beam opacity and background brightness (Display, captioned rows). The engine slider
+// (UiTheme::PercentSlider) takes the press and the drag; the value is saved once, when the drag is released (its
+// ValueCommitted).
 class OptionsPercentSlider final
 {
   public:
-    // Which saved value the slider shows and changes, and its caption's text key.
+    // Which saved value the slider shows and changes, its caption's text key and the top of its range.
     struct Binding
     {
         int (*read)(const OptionValues &){};
         void (*write)(OptionValues &, int){};
         const char *textKey{};
+        int maximum{AudioVolumes::Maximum};
     };
 
     // A captioned row takes the next field; an inline row is placed at inlineTop (caption, track and value).

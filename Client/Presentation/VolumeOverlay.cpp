@@ -164,7 +164,8 @@ void VolumeOverlay::Refresh(const VolumeTarget target)
             label.SetFont(fonts_.Text(caption));
         }
         label.SetTextColor(active ? ui_colors::theme::Sun : CaptionColour);
-        const float height = TrackHeight * static_cast<float>(percent) / AudioVolumes::Maximum;
+        const float height =
+            TrackHeight * static_cast<float>(percent) / static_cast<float>(VolumeMaximum(static_cast<VolumeTarget>(i)));
         meter.fill->SetVisible(percent > 0);
         meter.fill->SetBounds({(ColumnWidth - TrackWidth) * 0.5F, TrackBottom, TrackWidth, height});
         Paint(*meter.fill, active ? ui_colors::theme::Sun : ui_colors::White);
