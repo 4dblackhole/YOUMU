@@ -50,7 +50,7 @@ class OptionsAudio final : public OptionsCategory
     void RestoreAudio(PhantomCore::AudioOutputBackend output, std::optional<int> driver, std::string &error);
     [[nodiscard]] std::string DriverName(std::optional<int> index) const;
     [[nodiscard]] bool SavedDriverActive(const SavedAudioDriver &saved) const;
-    // Saves the offset when it differs from the saved one and shows the footer's result (a failed save too).
+    // Saves the offset when it differs from the saved one (the footer is not refreshed).
     void SaveOffset(std::int32_t offset);
 
     std::array<OptionsPercentSlider, VolumeSliderCount> volumes_{};
@@ -61,6 +61,7 @@ class OptionsAudio final : public OptionsCategory
         *musicCombo_{};
     std::vector<int> driverIndices_;
     // The offset box (typing, a drag of 1 ms per Canvas unit, the wheel and Up/Down while it has the keyboard), with
-    // its "ms" unit. It saves what it applies (OptionsNumberBox).
+    // its "ms" unit. It saves what it applies and shows the footer's result; a step waiting as the screen goes is
+    // saved (OptionsNumberBox).
     OptionsNumberBox offset_;
 };

@@ -59,12 +59,15 @@ void OptionsDisplay::CreateResolutionControls()
         auto &box = resolutionBoxes_[side];
         box.Create(context_, TopLeft({left, rowTop, SideBoxWidth, ControlHeight}, contentHeight),
                    SideRange(side, LargestExtent, 0), std::move(look), name,
+                   // No store: a step still waiting as the screen goes is dropped, since the window service may not
+                   // be used once the screen shuts down.
                    {[this, side] { return static_cast<double>(SideOf(CurrentResolution(), side)); },
                     [this, side](const double value) {
                         WindowResolution size = CurrentResolution();
                         SideRef(size, side) = static_cast<std::uint32_t>(std::llround(value));
                         ApplyResolution(size);
-                    }});
+                    },
+                    {}});
         RequireComponent<NumberBoxComponent>(box.Node()).SetCaption(SideLetters[side]);
         const Rect line = TopLeft({left + SideLetterWidth, rowTop, SideBoxWidth - SideLetterWidth, ControlHeight},
                                   contentHeight);
@@ -135,16 +138,14 @@ void OptionsDisplay::SelectResolution(const std::size_t index)
 
 bool OptionsDisplay::ProcessResolutionAction(const Action &action)
 {
-    for (std::size_t side = 0; side < resolutionBoxes_.size(); ++side)
+    for (auto &box : resolutionBoxes_)
     {
-        if (!resolutionBoxes_[side].ProcessAction(context_, *this, action))
+        if (!box.ProcessAction(context_, *this, action))
             continue;
-        // The keys are this box's: a position number being typed ends, and so does the other box's typing.
+        // The keys are this box's: a position number being typed ends. (The engine reports the other box's focus
+        // loss first, so its waiting step has already applied.)
         if (action.FocusGained() == true)
-        {
             EndPositionEdit();
-            resolutionBoxes_[1 - side].EndEdit();
-        }
         return true;
     }
     return false;

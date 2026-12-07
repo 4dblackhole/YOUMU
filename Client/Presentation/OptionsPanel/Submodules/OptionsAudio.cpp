@@ -76,6 +76,10 @@ void OptionsAudio::CreateOffsetControls()
     offset_.Create(context_, {box.x, box.y, FieldBoxWidth + UnitRoom, box.height}, range, std::move(look),
                    "Options.Offset.Input",
                    {[this] { return static_cast<double>(context_.Settings().Values().globalOffsetMs); },
+                    [this](const double value) {
+                        SaveOffset(static_cast<std::int32_t>(std::llround(value)));
+                        context_.RefreshStatus();
+                    },
                     [this](const double value) { SaveOffset(static_cast<std::int32_t>(std::llround(value))); }});
     AddFieldLine(content, box, offset_.Node().ZIndex(), "Options.Offset.Line");
 }
@@ -298,13 +302,11 @@ bool OptionsAudio::OwnsKeyboard() const noexcept
 
 void OptionsAudio::SaveOffset(const std::int32_t offset)
 {
-    if (offset != context_.Settings().Values().globalOffsetMs)
-    {
-        auto candidate = context_.Settings().Values();
-        candidate.globalOffsetMs = offset;
-        static_cast<void>(context_.Save(candidate));
-    }
-    context_.RefreshStatus();
+    if (offset == context_.Settings().Values().globalOffsetMs)
+        return;
+    auto candidate = context_.Settings().Values();
+    candidate.globalOffsetMs = offset;
+    static_cast<void>(context_.Save(candidate));
 }
 
 void OptionsAudio::HandleKey(std::uint16_t)
