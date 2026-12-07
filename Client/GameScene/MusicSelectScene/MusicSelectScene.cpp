@@ -53,6 +53,7 @@ void MusicSelectScene::BeginScene()
     active_ = true;
     keepPlaybackOnExit_ = false;
     view_.SetVisible(true);
+    library_.SyncStart(SongLibrary::Screen::SongSelect);
     // A song that failed to open is tried again on entry, not on every frame.
     if (library_.Player().TrackFailed())
         library_.Player().RestartTrack();

@@ -24,6 +24,37 @@ namespace tests
                     "Redo to a saved state must restore exactly the saved metadata, including automatic YME paths.");
         }
 
+        // The editor has no Preview Time field: saving, other metadata edits and undo/redo keep the file's value,
+        // and a replacement that drops it comes back on undo.
+        void CheckPreviewTimeKept()
+        {
+            TemporaryDirectory saved("youmu-preview-time-save");
+            PatternDocument pattern;
+            pattern.sourcePath = saved.Path() / "preview.ymp";
+            pattern.name = "Before";
+            pattern.previewMilliseconds = 61234;
+            ChartEditor document(pattern);
+            pattern.name = "After";
+            RequireEdit(document.Replace(pattern, document.Effects()));
+            RequireSaved(document.Save());
+            const auto reread = ChartParser{}.ParsePatternFile(pattern.sourcePath);
+            const bool named = reread.Succeeded() && reread.document.name == "After";
+            Require(named && reread.document.previewMilliseconds == 61234,
+                    "Saving after a metadata edit keeps the Preview Time in the file.");
+            document.Undo();
+            Require(document.Pattern().name == "Before" && document.Pattern().previewMilliseconds == 61234,
+                    "Undoing a metadata edit keeps the Preview Time.");
+            document.Redo();
+            Require(document.Pattern().name == "After" && document.Pattern().previewMilliseconds == 61234,
+                    "Redoing a metadata edit keeps the Preview Time.");
+            PatternDocument without = document.Pattern();
+            without.previewMilliseconds.reset();
+            RequireEdit(document.Replace(without, document.Effects()));
+            Require(!document.Pattern().previewMilliseconds, "A replacement without a Preview Time drops it.");
+            document.Undo();
+            Require(document.Pattern().previewMilliseconds == 61234, "Undo brings the dropped Preview Time back.");
+        }
+
         // A placement that replaces existing notes is one edit: removal and insertion
         // undo/redo together, and a stale ID rejects the edit before anything changes.
         void CheckReplacingAddNote()
@@ -66,6 +97,7 @@ namespace tests
         void CheckEditorHistory()
         {
             CheckSavedMetadataHistory();
+            CheckPreviewTimeKept();
             CheckReplacingAddNote();
             ChartEditor bounded(PatternDocument{});
             for (int i = 0; i < 40; ++i)

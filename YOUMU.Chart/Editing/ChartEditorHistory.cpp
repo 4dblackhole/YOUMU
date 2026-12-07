@@ -22,6 +22,7 @@ namespace
         result.name = source.name;
         result.mode = source.mode;
         result.patternOffsetMilliseconds = source.patternOffsetMilliseconds;
+        result.previewMilliseconds = source.previewMilliseconds;
         result.baseBpm = source.baseBpm;
         result.judgementLevel = source.judgementLevel;
         result.hpLevel = source.hpLevel;

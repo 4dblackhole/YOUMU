@@ -990,7 +990,11 @@ for (std::size_t i = 0; i < pattern.makers.size(); ++i)
 out << "Tags: ";
 for (std::size_t i = 0; i < pattern.tags.size(); ++i)
     out << (i ? ", " : "") << pattern.tags[i];
-out << "\nPattern Offset: " << Shortest{pattern.patternOffsetMilliseconds} << "\nBase BPM: " << Shortest{pattern.baseBpm}
+out << "\nPattern Offset: " << Shortest{pattern.patternOffsetMilliseconds};
+// Written only when the chart has one: a missing line is a preview from the beginning.
+if (pattern.previewMilliseconds)
+    out << "\nPreview Time: " << *pattern.previewMilliseconds;
+out << "\nBase BPM: " << Shortest{pattern.baseBpm}
     << "\n[Difficulty]\nMode: " << pattern.mode << "\nJudgeLevel: " << pattern.judgementLevel.Format()
     << "\nHP: " << pattern.hpLevel.Format() << '\n';
 out << "[Time Signature]\n";
