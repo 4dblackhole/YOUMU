@@ -315,4 +315,11 @@ namespace song_select
             width += size * (character >= 0x1100 ? 1.0F : (character == L' ' ? 0.3F : 0.58F));
         return width;
     }
+
+    // The width the renderer measured once it has drawn the text, else the estimate.
+    [[nodiscard]] inline float CaptionWidth(const PhantomCore::TextVisualComponent &text) noexcept
+    {
+        const auto measured = text.MeasuredSize();
+        return measured ? measured->width : EstimateCaptionWidth(text.Text(), text.FontSize());
+    }
 } // namespace song_select

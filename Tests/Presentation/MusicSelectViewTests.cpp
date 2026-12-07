@@ -217,6 +217,22 @@ namespace
             Check(visuals.CanvasCount() == 0, "BPM sort test releases its Canvas.");
         }
     }
+    TextVisualComponent &TextOf(Visual2DNode &label)
+    {
+        auto *text = label.GetComponent<TextVisualComponent>();
+        if (text == nullptr)
+            throw std::runtime_error("The label must have its text.");
+        return *text;
+    }
+    // What the renderer does after drawing a label: publish the width it measured (TextMeasurement).
+    void PublishTextWidth(Visual2DNode &label, const float width)
+    {
+        std::vector<DrawPacket> packets;
+        TextOf(label).AppendDrawPackets(packets);
+        for (const auto &packet : packets)
+            if (const auto *text = std::get_if<TextPacket>(&packet.content); text != nullptr && text->measurement)
+                text->measurement->size = Size{width, 20.0F};
+    }
     Visual2DNode &Need(Visual2DNode *node, const char *message)
     {
         if (node == nullptr)
@@ -480,6 +496,8 @@ namespace
         }
         EditCatalog(state, [&](auto &catalog) { catalog.songs[0].music.names = {"Alpha", "Alpha Alias"}; });
         EditCatalog(state, [&](auto &catalog) { catalog.songs[0].patterns[0].pattern.name = "Konpaku Sariel Extremely Long Inner Oni Remix Edition"; });
+        EditCatalog(state, [&](auto &catalog) { catalog.songs[1].patterns[0].pattern.name = "EXTREME"; });
+        EditCatalog(state, [&](auto &catalog) { catalog.songs[2].patterns[0].pattern.name = "Oni"; });
         state.RebuildVisibleSongs();
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
@@ -514,6 +532,31 @@ namespace
             auto &block = Need(Find(canvas->Root(), "DifficultyInformation"), "The detail column must have its difficulty block.");
             Check(block.BoundsInCanvas().width <= 400.01F && block.BoundsInCanvas().width >= 130.0F,
                   "A long chart name must not stretch the difficulty block past its largest width.");
+        }
+        // A name in capitals is wider than the estimate (0.58 em a letter). Once the renderer has measured it the
+        // block widens to show all of it; a short name measured next narrows it again, and a long one stops at the
+        // largest width.
+        {
+            auto &block = Need(Find(canvas->Root(), "DifficultyInformation"), "The detail column must have its difficulty block.");
+            auto &name = Need(Find(block, "SelectedDifficulty"), "The difficulty block must name its chart.");
+            const auto show = [&](const std::size_t song, const float measured) {
+                state.SelectVisibleSong(song);
+                view.RebuildVisibleSongs();
+                PublishTextWidth(name, measured);
+                static_cast<void>(view.Update(input, 0));
+            };
+            constexpr float capitals = 80.0F; // EXTREME in Nunito Black at 15 px; the estimate is 61 + 4.
+            show(1, capitals);
+            Check(TextOf(name).Text() == L"EXTREME" && name.ClipRect().has_value() &&
+                      name.ClipRect()->width >= capitals,
+                  "A measured chart name in capitals is shown whole.");
+            const float wide = block.Bounds().width;
+            show(2, 25.0F);
+            Check(block.Bounds().width < wide && block.Bounds().width < 131.0F && name.ClipRect()->width >= 25.0F,
+                  "A short chart name measured next narrows the block to its smallest width.");
+            show(0, 1000.0F);
+            Check(block.Bounds().width <= 400.01F && name.ClipRect()->width < 1000.0F,
+                  "A measured long chart name still stops at the largest block width.");
         }
         // The + of a focused card is white on the card's blue; the other cards keep their own colour.
         if (purpose == SongSelectPurpose::Editor)
@@ -1407,6 +1450,12 @@ namespace
             Check(field(canvas->Root(), "SelectedSong").empty() && field(canvas->Root(), "SelectedArtist").empty() &&
                       field(canvas->Root(), "SelectedCreator").empty(),
                   "An empty catalog leaves the detail column empty.");
+            Check(field(canvas->Root(), "NoSongs") == L"NO DIFFICULTIES", "A loaded empty catalog keeps its one line.");
+            state.SetCatalogLoading(true);
+            view.RebuildVisibleSongs();
+            Check(Find(canvas->Root(), "NoSongs") == nullptr, "The first catalog load shows no line.");
+            state.SetCatalogLoading(false);
+            view.RebuildVisibleSongs();
             view.Shutdown();
         }
     }
@@ -3488,6 +3537,11 @@ int main()
         selection.SetSearchText(L"no matching song");
         view.RebuildVisibleSongs();
         Check(Cards(canvas->Root()) == 0, "Empty searches must remove the former cards.");
+        Check(Find(canvas->Root(), "NoSongs") == nullptr, "An empty search result is an empty list without a line.");
+        selection.SetSearchText({});
+        view.RebuildVisibleSongs();
+        Check(Cards(canvas->Root()) > 0 && Find(canvas->Root(), "NoSongs") == nullptr,
+              "Clearing the search brings the cards back without a line.");
         TestOptionsToggle(view, *canvas);
         view.Shutdown();
         Check(visuals.CanvasCount() == 0, "Virtualized view must release its Canvas.");

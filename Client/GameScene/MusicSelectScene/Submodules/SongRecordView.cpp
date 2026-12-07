@@ -459,8 +459,7 @@ void SongRecordView::FitOptions()
     {
         // The room right of the score, measured once the renderer has laid the score out.
         const auto &scoreText = RequireComponent<TextVisualComponent>(*line.score);
-        const auto scoreSize = scoreText.MeasuredSize();
-        const float scoreWidth = scoreSize ? scoreSize->width : EstimateCaptionWidth(scoreText.Text(), ScoreSize);
+        const float scoreWidth = CaptionWidth(scoreText);
         const float lineWidth = line.label->NodeSize().width;
         const float room = std::max(lineWidth - scoreWidth - OptionGap, 0.0F);
         line.label->SetClipRect({lineWidth - room, 0.0F, room, OptionHeight});

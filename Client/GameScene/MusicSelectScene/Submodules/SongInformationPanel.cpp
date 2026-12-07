@@ -253,9 +253,25 @@ void SongInformationPanel::ShowStats(const SongCatalogPattern &pattern)
         rule.SetVisible(true);
 }
 
+void SongInformationPanel::FitMeasuredText()
+{
+    if (MeasureCaptions() != laidOut_)
+        Layout();
+}
+
+SongInformationPanel::CaptionWidths SongInformationPanel::MeasureCaptions() const noexcept
+{
+    const auto width = [](const Visual2DNode &label) {
+        const auto *text = label.GetComponent<TextVisualComponent>();
+        return text != nullptr ? CaptionWidth(*text) : 0.0F;
+    };
+    return {width(artistLabel_), width(songLabel_), width(creatorLabel_), width(patternLabel_)};
+}
+
 void SongInformationPanel::Layout()
 {
     // Jacket, names and figures share one vertical axis through the middle of the column.
+    laidOut_ = MeasureCaptions();
     const Size panel = panel_.NodeSize();
     const float center = panel.width * 0.5F;
     const float textWidth = std::max(panel.width - 32.0F, 1.0F);
@@ -278,12 +294,9 @@ void SongInformationPanel::LayoutNames(const float center, const float textWidth
 
     // The note and the quill sit right before the centred artist and creator names; each name line
     // takes the pointer over its text (and icon) for the all-names tooltip.
-    const auto captionWidth = [&](Visual2DNode &label, const float size) {
-        return std::min(EstimateCaptionWidth(RequireComponent<TextVisualComponent>(label).Text(), size), textWidth);
-    };
-    const float artistWidth = captionWidth(artistLabel_, ArtistSize);
-    const float titleWidth = captionWidth(songLabel_, TitleSize);
-    const float creatorWidth = captionWidth(creatorLabel_, CreatorSize);
+    const float artistWidth = std::min(laidOut_.artist, textWidth);
+    const float titleWidth = std::min(laidOut_.title, textWidth);
+    const float creatorWidth = std::min(laidOut_.creator, textWidth);
     constexpr float iconLead = layout::NameIconGap + layout::NameIconSize;
     const auto placeIcon = [&](Visual2DNode &icon, const float width, const float top) {
         icon.SetBounds(TopLeft({center - width * 0.5F - iconLead, top, layout::NameIconSize, layout::NameIconSize},
@@ -303,10 +316,9 @@ void SongInformationPanel::LayoutNames(const float center, const float textWidth
 void SongInformationPanel::LayoutDifficulty(const float center, const float textWidth, const float panelHeight)
 {
     // The block grows with the chart name up to DifficultyBlockMaxWidth and keeps the value badge at its right end;
-    // a longer name is clipped at the label's edge.
-    constexpr float nameLeft = 16.0F, badgeGap = 8.0F, blockRight = 14.0F;
-    const auto &name = RequireComponent<TextVisualComponent>(patternLabel_);
-    const float nameWidth = EstimateCaptionWidth(name.Text(), PatternNameSize) + 4.0F;
+    // a longer name is clipped at the label's edge. Until the renderer has measured the name it is estimated.
+    constexpr float nameLeft = 16.0F, badgeGap = 8.0F, blockRight = 14.0F, nameSlack = 4.0F;
+    const float nameWidth = laidOut_.pattern + nameSlack;
     const float blockWidth =
         std::clamp(nameLeft + nameWidth + badgeGap + BadgeWidth + blockRight, layout::DifficultyBlock.width,
                    std::min(layout::DifficultyBlockMaxWidth, textWidth));

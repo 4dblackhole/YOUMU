@@ -14,7 +14,6 @@ struct MusicSelectTextSet
     std::array<std::wstring_view, 4> sortModes;
     std::wstring_view back;
     std::wstring_view go;
-    std::wstring_view noSongsAvailable;
     std::wstring_view noDifficulties;
     std::wstring_view catalogErrorPrefix;
     std::wstring_view unsupportedModePrefix;
