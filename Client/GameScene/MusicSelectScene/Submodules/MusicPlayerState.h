@@ -20,6 +20,7 @@ class MusicPlayerState final
   public:
     // Past this point the previous-song key restarts the current song instead.
     static constexpr std::uint64_t PreviousRestartMicroseconds = 3'000'000;
+    static constexpr std::uint64_t MicrosecondsPerMillisecond = 1'000;
 
     // A new song starts playing from its beginning; its length is unknown until opened.
     void BeginTrack() noexcept;
@@ -37,6 +38,9 @@ class MusicPlayerState final
     [[nodiscard]] std::uint64_t PositionMicroseconds() const noexcept { return position_; }
     [[nodiscard]] std::optional<std::uint64_t> DurationMicroseconds() const noexcept { return duration_; }
     [[nodiscard]] bool PreviousRestartsTrack() const noexcept { return position_ > PreviousRestartMicroseconds; }
+    // The last position a voice can start at: the length less the margin the audio backend keeps; empty while the
+    // length is unknown.
+    [[nodiscard]] std::optional<std::uint64_t> LastStartMicroseconds() const noexcept;
 
   private:
     [[nodiscard]] std::uint64_t ClampToTrack(std::uint64_t position) const noexcept;
@@ -52,6 +56,10 @@ class MusicPlayerState final
 // The same step over the songs that have a sound (one flag per visible song); empty when none has one.
 [[nodiscard]] std::optional<std::size_t> StepAudiblePlaylist(const std::vector<bool> &audible, std::size_t current,
                                                              int delta);
+
+// Where a chart's song select preview starts, from its YMP Preview Time (ms): 0 without one. A time too large to hold
+// in microseconds stays the largest one, which lies past any song's end.
+[[nodiscard]] std::uint64_t PreviewStartMicroseconds(std::optional<std::int64_t> previewMilliseconds) noexcept;
 
 // m:ss for the player's elapsed time and length; minutes keep counting past an hour.
 [[nodiscard]] std::wstring FormatPlayerTime(std::uint64_t microseconds);

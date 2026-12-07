@@ -20,6 +20,7 @@ Romanized Pattern Name:
 Pattern Name: Long Notes Test
 Tags: test,long-note
 Pattern Offset: 104
+Preview Time: 61234
 Base BPM: 180
 
 [Difficulty]
@@ -40,11 +41,15 @@ HP: 9.00
 | `Pattern Name` | 곡 선택에 보이는 패턴 이름 | |
 | `Tags` | 쉼표로 구분한 태그 | |
 | `Pattern Offset` | 패턴 오프셋(ms, 유한 실수). 양수면 모든 노트가 늦어진다 | 0 |
+| `Preview Time` | 곡 선택 미리듣기가 시작·반복하는 위치. 음원 시작부터의 ms, 0 이상 정수. 채보 시간(`Pattern Offset`)과 무관 | 없음(처음부터) |
 | `Base BPM` | 최초 BPM. 0보다 커야 한다 | 120 |
 | `Mode` | 플레이·에디터 진입에 필요한 모드. 지금은 `Taiko`뿐. 빈 값을 Taiko로 보지 않는다 | 없음 |
 | `JudgeLevel` | 판정 폭 레벨 1.00~100.00, 0.01 단위. 클수록 판정이 좁다 | 50.00 |
 | `HP` | 체력 감소 배율 1.00~100.00, 0.01 단위. `JudgeLevel` 바로 아래에 쓴다 | 9.00 |
 
+- `Preview Time`이 음수이거나 정수가 아니면 Warning이고, 그 패턴은 위치 없이 읽는다(catalog에서 빠지지 않음).
+  빈 값은 없음과 같다. 여러 줄이면 마지막 줄이 정한다(잘못된·빈 줄이면 위치 없음).
+  저장은 값이 있을 때만 `Pattern Offset` 아래에 쓴다. 쓰는 곳: [곡 선택](../Features/SongSelect.md#미리듣기와-타이틀-플레이어).
 - `JudgeLevel`·`HP`는 정수 표기도 읽고 저장은 소수 둘째 자리 고정이다. 범위 밖, 소수 셋째 자리, NaN·무한대는 오류다.
 - 로마자 줄은 [YMM과 같은 규칙](Ymm.md#로마자-줄과-표시)으로 보인다. 로마자 표시에서 줄이 비어 있으면 난이도명과 대표
   제작자를 적힌 그대로 보인다(다른 제작자가 대신하지 않음). 저장할 때 두 로마자 줄은 비어 있어도 쓴다.

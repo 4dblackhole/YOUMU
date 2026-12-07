@@ -18,6 +18,7 @@
 #include "GameScene/MusicSelectScene/Submodules/PendingLaunch.h"
 #include "GameScene/MusicSelectScene/Submodules/RecordLaunch.h"
 #include "GameFlow/PlaySessionLoader.h"
+#include "GameFlow/SongLibrary.h"
 #include "Judgement/AccuracyRange.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "Taiko/Results/TaikoPlayResult.h"
@@ -2002,6 +2003,29 @@ namespace
             }
             view.Shutdown();
         }
+    }
+    // The shared song library gives song select the selected chart's Preview Time and the title 0.
+    void TestSongLibraryPreviewStart()
+    {
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options("build/preview-start-unused.ini", assets);
+        AudioPlaybackManager playback;
+        ChartLoadWorkers workers;
+        SongLibrary library(playback, options, assets, workers);
+        Check(library.StartFor(SongLibrary::Screen::SongSelect) == 0, "Without a song every screen starts at 0.");
+        SongCatalogEntry song;
+        song.music.names = {"Preview start"};
+        song.patterns.resize(2);
+        song.patterns[0].pattern.previewMilliseconds = 61'234;
+        EditCatalog(library.Selection(), [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
+        library.Selection().SelectPattern(0);
+        Check(library.StartFor(SongLibrary::Screen::SongSelect) == 61'234'000,
+              "Song select starts at the selected chart's Preview Time.");
+        Check(library.StartFor(SongLibrary::Screen::Title) == 0, "The title starts at the beginning.");
+        library.Selection().SelectPattern(1);
+        Check(library.StartFor(SongLibrary::Screen::SongSelect) == 0,
+              "A chart without a Preview Time starts at the beginning.");
+        library.Shutdown();
     }
     void TestHpInformation()
     {
@@ -4086,6 +4110,7 @@ int main()
         TestFilterProjection();
         TestFavoriteFolders();
         TestHpInformation();
+        TestSongLibraryPreviewStart();
         TestRecordHistoryView();
         TestDeletionPrompt();
         TestPendingLaunch();
