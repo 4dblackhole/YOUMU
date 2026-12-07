@@ -18,6 +18,12 @@
 // [Diagnostics] RenderRateOverrideHz accepts 0 or a rate in this range.
 inline constexpr std::uint32_t MinRenderRateOverrideHz = 10;
 inline constexpr std::uint32_t MaxRenderRateOverrideHz = 5000;
+// Screen percentages (key beam opacity, background brightness) are 0..MaxScreenPercent.
+inline constexpr int MaxScreenPercent = 100;
+[[nodiscard]] constexpr bool IsScreenPercent(const int percent) noexcept
+{
+    return percent >= 0 && percent <= MaxScreenPercent;
+}
 
 // FMOD mixer buffer lengths offered in the options, in samples (four buffers each).
 inline constexpr std::array<std::uint32_t, 4> DspBufferLengths{128, 256, 512, 1024};
@@ -64,7 +70,7 @@ struct OptionValues
     // Play-screen background brightness, 0 (black) .. 100 (the image as it is); osu!'s background dim.
     int backgroundBrightness{100};
     // How often the engine renders: the display refresh rate, twice that rate, or after every update.
-    PhantomCore::RenderRateMode renderRate{PhantomCore::RenderRateMode::Display};
+    PhantomCore::RenderRateMode renderRate{PhantomCore::RenderRateMode::DisplayDouble};
     std::int32_t globalOffsetMs{};
     std::filesystem::path songsPath; // Empty selects the development/deployment default.
     std::uint16_t restartKey{DefaultRestartKey}; // [Controls] RestartKey; a missing entry keeps the default.

@@ -144,6 +144,9 @@ class OptionsCategory
     // The same in a field fieldControlHeight tall, with room under the drop-down for more controls.
     PhantomCore::Visual2DNode &CreateComboField(const std::string &name, PhantomCore::Visual2DNode *&label,
                                                 std::vector<std::wstring> items, float fieldControlHeight);
+    // A caption with a row of segmented tabs (SegmentedTabsLook) under it, at the next field's top; the caller gives
+    // the tabs (ShowSegmentTabs) and the chosen one.
+    PhantomCore::Visual2DNode &CreateTabField(const std::string &name, PhantomCore::Visual2DNode *&label);
 
     OptionsContext &context_;
 };

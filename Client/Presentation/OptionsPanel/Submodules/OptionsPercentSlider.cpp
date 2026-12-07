@@ -3,6 +3,7 @@
 #include "Presentation/UiKit.h"
 
 #include <cmath>
+#include <cstdlib>
 
 using namespace PhantomCore;
 
@@ -13,7 +14,6 @@ namespace
     // (volumes): caption, a shorter track and the percentage on one row.
     constexpr float TrackWidth = 256, ValueGap = 8, InlineCaptionWidth = 104, InlineValueWidth = 48;
     constexpr float InlineTrackWidth = FieldWidth - InlineCaptionWidth - ValueGap - InlineValueWidth;
-    constexpr SliderRange Percent{0.0F, 100.0F, 1.0F};
 } // namespace
 
 void OptionsPercentSlider::Create(OptionsContext &context, const Binding binding, const std::string &name,
@@ -41,7 +41,8 @@ void OptionsPercentSlider::Create(OptionsContext &context, const Binding binding
     // The slider runs to the field's right end: the track, then the percentage.
     const float width = ContentLeft + FieldWidth - trackLeft;
     slider_ = &ui_kit::Slider(context.Theme().PercentSlider(), content,
-                              TopLeft({trackLeft, controlTop, width, height}, contentHeight), Percent,
+                              TopLeft({trackLeft, controlTop, width, height}, contentHeight),
+                              SliderRange{0.0F, static_cast<float>(binding_.maximum), 1.0F},
                               static_cast<float>(binding_.read(context.Settings().Values())),
                               width - trackWidth - ValueGap, name);
     themeRevision_ = context.Theme().Revision();
@@ -75,15 +76,19 @@ bool OptionsPercentSlider::ProcessAction(OptionsContext &context, const Action &
 {
     if (slider_ == nullptr || action.source != slider_->Id())
         return false;
+    const auto dragged = static_cast<float>(action.Value().value_or(0.0));
     if (action.Type() == ActionType::ValueChanged)
     {
         context.CollapseCombos();
+        // A drag near the mark shows the mark, and the release reports it.
+        if (const int landed = Landed(dragged); static_cast<float>(landed) != dragged)
+            ui_kit::SliderOf(*slider_).SetValue(static_cast<float>(landed));
         return true;
     }
     if (action.Type() != ActionType::ValueCommitted)
         return true;
     // One save per drag: Option.ini is written when the button is released.
-    const int value = static_cast<int>(std::lround(action.Value().value_or(0.0F)));
+    const int value = Landed(dragged);
     if (value != binding_.read(context.Settings().Values()))
     {
         auto candidate = context.Settings().Values();
@@ -95,6 +100,18 @@ bool OptionsPercentSlider::ProcessAction(OptionsContext &context, const Action &
     return true;
 }
 
+int OptionsPercentSlider::Landed(const float value) const
+{
+    const int whole = static_cast<int>(std::lround(value));
+    if (!binding_.mark || slider_ == nullptr)
+        return whole;
+    // The values one track unit covers: a pointer step of one unit can pass over that many.
+    const auto &slider = ui_kit::SliderOf(*slider_);
+    const auto &look = slider.Style();
+    const float travel = slider_->NodeSize().width - look.valueWidth - look.valueGap - look.knobSize.width;
+    const int reach = travel > 0 ? static_cast<int>(std::ceil(static_cast<float>(binding_.maximum) / travel)) : 0;
+    return std::abs(whole - *binding_.mark) <= reach ? *binding_.mark : whole;
+}
 
 void OptionsPercentSlider::Shutdown() noexcept
 {
