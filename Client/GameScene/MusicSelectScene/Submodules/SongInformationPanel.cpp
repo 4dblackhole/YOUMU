@@ -28,6 +28,9 @@ namespace
     constexpr float ArtistSize = 15.0F, TitleSize = 30.0F, CreatorSize = 14.0F, PatternNameSize = 15.0F;
     constexpr float ArtistHeight = 22.0F, TitleHeight = 36.0F, CreatorHeight = 20.0F;
     constexpr float BadgeWidth = 40.0F, BadgeHeight = 22.0F;
+    // Before a name is measured, Latin capitals and digits are taken this wide (Nunito Black is about 0.6 to 0.75 em),
+    // so the first frame of a new name does not cut it; the measurement a frame later narrows the block to it.
+    constexpr float BoldCapitalEm = 0.72F;
 
     Visual2DNode &CreateColumn(Visual2DNode &board, SongBackgroundPreview &artwork)
     {
@@ -261,9 +264,10 @@ void SongInformationPanel::FitMeasuredText()
 
 SongInformationPanel::CaptionWidths SongInformationPanel::MeasureCaptions() const noexcept
 {
+    // Every name label is made with its text (CreateCaption); one without would have nothing to make room for.
     const auto width = [](const Visual2DNode &label) {
         const auto *text = label.GetComponent<TextVisualComponent>();
-        return text != nullptr ? CaptionWidth(*text) : 0.0F;
+        return text != nullptr ? CaptionWidth(*text, BoldCapitalEm) : 0.0F;
     };
     return {width(artistLabel_), width(songLabel_), width(creatorLabel_), width(patternLabel_)};
 }
