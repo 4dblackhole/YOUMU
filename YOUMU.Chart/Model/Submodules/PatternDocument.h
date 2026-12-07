@@ -47,6 +47,9 @@ struct PatternDocument
     std::string name;
     std::string mode;
     double patternOffsetMilliseconds{};
+    // Where song select's preview starts and repeats, in milliseconds from the start of the song's audio (not chart
+    // time). Empty when the chart names none: the preview then starts at the beginning.
+    std::optional<std::int64_t> previewMilliseconds;
     double baseBpm{120.0};
     JudgeLevel judgementLevel;
     HpLevel hpLevel;

@@ -21,6 +21,8 @@ class SongLibrary final
     {
         bool choosesTrack{};
         bool resumesTrack{};
+        // The song starts and repeats at the selected chart's preview position (the title plays from the beginning).
+        bool startsAtPreview{};
         SongPreviewController::EndBehavior atEnd{};
 
         static const Screen Title;
@@ -50,6 +52,10 @@ class SongLibrary final
     void StepTrack(int delta);
     // After three seconds the previous-song key restarts the current song instead.
     void PreviousTrack();
+    // Where screen starts and repeats the song: the selected chart's preview position, or 0.
+    [[nodiscard]] std::uint64_t StartFor(Screen screen) const noexcept;
+    // A screen's first frame: its start applies before any player button, ahead of UpdatePlayback.
+    void SyncStart(Screen screen) noexcept;
     // Keeps the focused song audible and advances it; at its end the title steps to the next song.
     void UpdatePlayback(double deltaSeconds, Screen screen);
     // Leaving for loading, play, results or the editor silences the song but keeps it selected.
@@ -80,6 +86,8 @@ class SongLibrary final
 };
 
 inline constexpr SongLibrary::Screen SongLibrary::Screen::Title{
-    .choosesTrack = false, .resumesTrack = false, .atEnd = SongPreviewController::EndBehavior::Report};
+    .choosesTrack = false, .resumesTrack = false, .startsAtPreview = false,
+    .atEnd = SongPreviewController::EndBehavior::Report};
 inline constexpr SongLibrary::Screen SongLibrary::Screen::SongSelect{
-    .choosesTrack = true, .resumesTrack = true, .atEnd = SongPreviewController::EndBehavior::Repeat};
+    .choosesTrack = true, .resumesTrack = true, .startsAtPreview = true,
+    .atEnd = SongPreviewController::EndBehavior::Repeat};

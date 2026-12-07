@@ -130,6 +130,9 @@ namespace tests
     void TestNumericFieldsRejectEmbeddedNulls();
     void TestTimingMicrosecondsAndEffects();
     void TestRomanizedNotation();
+    void TestPreviewTimeField();
+    void TestSongCatalogPreviewTime();
+    void TestPreviewStartMicroseconds();
     void TestSongSelectionNotation();
     void TestSongSelectionRelists();
     void TestIndexedHitSoundChanges();

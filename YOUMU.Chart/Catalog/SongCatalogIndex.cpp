@@ -143,6 +143,8 @@ namespace
         out.Number(doc.patternOffsetMilliseconds); out.Number(doc.baseBpm); out.Number(doc.judgementLevel.Value());
         out.Number(doc.hpLevel.Value());
         out.Text(doc.romanizedName); out.Text(doc.romanizedMaker);
+        out.Number(static_cast<std::uint8_t>(doc.previewMilliseconds.has_value()));
+        if (doc.previewMilliseconds) out.Number(*doc.previewMilliseconds);
     }
     void Read(Reader &in, PatternDocument &doc)
     {
@@ -153,6 +155,7 @@ namespace
         doc.judgementLevel = JudgeLevel{in.Number<double>()};
         doc.hpLevel = HpLevel{in.Number<double>()};
         doc.romanizedName = in.Text(); doc.romanizedMaker = in.Text();
+        if (in.Number<std::uint8_t>() != 0) doc.previewMilliseconds = in.Number<std::int64_t>();
     }
     // Effect bodies aren't needed by song selection; their parse diagnostics are.
     void Write(Writer &, const EffectDocument &) {}

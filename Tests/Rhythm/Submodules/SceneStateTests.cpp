@@ -297,6 +297,18 @@ namespace tests
         Require(player.PositionMicroseconds() == 3'001'000, "A negative frame time never rewinds the song.");
     }
 
+    // A chart's Preview Time in milliseconds is song select's start in microseconds.
+    void TestPreviewStartMicroseconds()
+    {
+        Require(PreviewStartMicroseconds(std::nullopt) == 0 && PreviewStartMicroseconds(0) == 0,
+                "Without a Preview Time, or at 0, the preview starts at the beginning.");
+        Require(PreviewStartMicroseconds(61'234) == 61'234'000, "Milliseconds become microseconds.");
+        Require(PreviewStartMicroseconds(-5) == 0, "A negative time (never parsed) starts at the beginning.");
+        Require(PreviewStartMicroseconds(std::numeric_limits<std::int64_t>::max()) ==
+                    std::numeric_limits<std::uint64_t>::max() / 1'000 * 1'000,
+                "A time too large for microseconds stays the largest one instead of wrapping.");
+    }
+
     void TestMusicPlaylistSteps()
     {
         Require(!StepPlaylist(0, 0, 1) && !StepPlaylist(0, 0, -1), "An empty playlist has no next or previous song.");
