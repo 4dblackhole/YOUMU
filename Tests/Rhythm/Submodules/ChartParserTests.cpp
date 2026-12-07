@@ -447,7 +447,6 @@ Version: 1
                 "YME must parse real-time audio automation independently of YMP.");
     }
 
-    // Each block of notations has a romanized line of its own above it.
     // YMP Preview Time: an optional whole number of milliseconds; a bad one warns and leaves the chart without one.
     void TestPreviewTimeField()
     {
@@ -474,6 +473,16 @@ Version: 1
                     "A negative or non-integer Preview Time warns, keeps the chart and sets no position.");
         }
 
+        // A later bad or empty line leaves no position, matching its warning; the last good line wins.
+        const auto overwritten = parser.ParsePattern(head + "Preview Time: 61234\nPreview Time: soon\n", "later.ymp");
+        Require(overwritten.diagnostics.size() == 1 && !overwritten.document.previewMilliseconds,
+                "A bad Preview Time after a good one leaves no position.");
+        const auto emptied = parser.ParsePattern(head + "Preview Time: 61234\nPreview Time:\n", "emptied.ymp");
+        Require(emptied.diagnostics.empty() && !emptied.document.previewMilliseconds,
+                "An empty Preview Time after a good one leaves no position.");
+        const auto replaced = parser.ParsePattern(head + "Preview Time: 1\nPreview Time: 2\n", "twice.ymp");
+        Require(replaced.document.previewMilliseconds == 2, "The last good Preview Time is the one used.");
+
         // The writer keeps it below Pattern Offset and leaves a chart without one without the line.
         const std::string written = ChartEditor::WritePattern(present.document);
         Require(written.find("\nPreview Time: 61234\nBase BPM:") != std::string::npos &&
@@ -488,6 +497,7 @@ Version: 1
                 "A chart without a preview position is written without the line.");
     }
 
+    // Each block of notations has a romanized line of its own above it.
     void TestRomanizedNotation()
     {
         ChartParser parser;

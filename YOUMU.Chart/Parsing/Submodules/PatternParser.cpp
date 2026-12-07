@@ -145,11 +145,12 @@ void ParseMetadataField(const std::string_view line, const std::string &section,
     }
     else if (key == "Preview Time")
     {
-        // It only places song select's preview, so a bad value is a warning and leaves the chart without one.
+        // It only places song select's preview, so a bad value is a warning and leaves the chart without one, even
+        // after an earlier good line. An empty value is no position.
         const std::optional<std::int64_t> preview = ParseInteger<std::int64_t>(value);
-        if (preview && *preview >= 0)
-            result.document.previewMilliseconds = *preview;
-        else if (!value.empty())
+        const bool usable = preview && *preview >= 0;
+        result.document.previewMilliseconds = usable ? preview : std::nullopt;
+        if (!usable && !value.empty())
             AddDiagnostic(result.diagnostics, sourcePath, lineNumber,
                           "Preview Time must be a whole number of milliseconds, 0 or more; the preview starts at the "
                           "beginning.",

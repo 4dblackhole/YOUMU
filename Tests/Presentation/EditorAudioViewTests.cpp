@@ -1569,6 +1569,21 @@ int main(int argc, char** argv)
             Check(awaitPlaying(3'000'000),
                   "Returning to song select plays the released song from its preview position");
 
+            // The title's Stop rewinds the voice; song select's Play right after, before the rewind is ready, moves it
+            // to the preview position. The voice really plays from there: 1.5 s before the end, it repeats soon.
+            starts.SyncTrack(track, false, 0);
+            starts.Stop();
+            start = duration - 1'500'000;
+            starts.SyncTrack(track, true, start);
+            Check(starts.State().IsPlaying() && starts.State().PositionMicroseconds() == start,
+                  "Song select plays a song the title just stopped from its preview position");
+            const auto stoppedLoads = previewLoadCalls;
+            const auto stoppedDeadline = std::chrono::steady_clock::now() + std::chrono::seconds{8};
+            while (previewLoadCalls == stoppedLoads && std::chrono::steady_clock::now() < stoppedDeadline)
+                static_cast<void>(step(SongPreviewController::EndBehavior::Repeat));
+            Check(previewLoadCalls == stoppedLoads + 1,
+                  "After a stop and a quick play the voice plays from the preview position, not the beginning");
+
             // Short stress: the selection flips between two songs with different positions every few frames.
             const auto stressStarted = std::chrono::steady_clock::now();
             for (int flip = 0; flip < 200; ++flip)
