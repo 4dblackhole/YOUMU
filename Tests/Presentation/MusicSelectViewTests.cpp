@@ -301,6 +301,9 @@ namespace
               "JudgeLevel 1.01 keeps two decimals and drops trailing zeros.");
         Check(HintTexts(JudgeLevel{33.33}) == Windows({L"6.75", L"14.25", L"35.25", L"81.76", L"135.01"}),
               "A two-decimal JudgeLevel scales by 50 / JudgeLevel.");
+        // 140625 µs is an exact half of a hundredth: it rounds up, not to even.
+        Check(HintTexts(JudgeLevel{32}) == Windows({L"7.03", L"14.84", L"36.72", L"85.16", L"140.63"}),
+              "Hundredths round half up (140.625 ms is 140.63).");
         // The same windows as the judgement itself at that level.
         const AccuracyRange range("Check", JudgeLevel{33.33});
         Check(song_select::HalfWindowText(range.HalfWindow(JudgementGrade::Bad)) == L"\u00B1135.01 ms",
@@ -313,10 +316,13 @@ namespace
             const auto fill = hint.bands[index].fill, expected = LaneKeyBeam::GradeColor(grade);
             const bool sameRedGreen = fill.red == expected.red && fill.green == expected.green;
             const bool sameFill = sameRedGreen && fill.blue == expected.blue;
-            const bool white = hint.bands[index].textColor.has_value();
-            coloured = sameFill && white == (grade == JudgementGrade::Bad);
+            const auto text = hint.bands[index].textColor.value_or(PhantomCore::Color{0, 0, 0, 0});
+            const auto ink = grade == JudgementGrade::Bad ? ui_colors::White : ui_colors::theme::Ink;
+            const bool named = hint.bands[index].textColor.has_value() && text.red == ink.red;
+            const bool sameInk = named && text.green == ink.green && text.blue == ink.blue;
+            coloured = sameFill && sameInk;
         }
-        Check(coloured, "Bands go MAX to BAD in the grade colours; only BAD's dark fill takes white text.");
+        Check(coloured, "Bands go MAX to BAD in the grade colours, each naming dark ink or, on BAD, white text.");
     }
     // The shown row of an open popup list whose text is text.
     Visual2DNode *FindRow(Visual2DNode &node, std::wstring_view text)
@@ -2066,6 +2072,18 @@ namespace
                 }
                 Rest(view, input, length);
                 Check(ShownBands(canvas->Root()).empty(), "Length has no window hint.");
+
+                // The play options' JudgeLevel does not change the chart's windows (user decision).
+                PlayOptions forced = selection.CurrentPlayOptions();
+                forced.judgeLevel = JudgeLevel{25};
+                selection.SetPlayOptions(forced);
+                view.RefreshSelectionPresentation();
+                Rest(view, input, judgeLevel);
+                Check(ShownBands(canvas->Root()) == std::get<1>(charts[2]),
+                      "A play option JudgeLevel leaves the hint at the chart's JudgeLevel.");
+                forced.judgeLevel.reset();
+                selection.SetPlayOptions(forced);
+                Rest(view, input, length);
 
                 // Short stress: the pointer goes on and off JudgeLevel and the chart changes under it many times.
                 using Clock = std::chrono::steady_clock;
