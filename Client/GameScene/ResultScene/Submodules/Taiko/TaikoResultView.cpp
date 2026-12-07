@@ -173,6 +173,11 @@ void TaikoResultView::BuildBackground()
     const auto backgroundBounds = ChartBackgroundBounds(size, chartBackgroundSize_,
         {static_cast<float>(context_.backgroundOffsetX) * referenceScale,
          static_cast<float>(context_.backgroundOffsetY) * referenceScale});
+    // Black where the chart BG's offset leaves the screen; the skin sky always covers it.
+    auto &backdrop = CreateChartBackdrop(anchor, {-size.width * 0.5F, -size.height * 0.5F, size.width, size.height},
+                                         "Result.Backdrop");
+    backdrop.SetZIndex(-11);
+    backdropId_ = backdrop.Id();
     auto &sky = CreateSprite(anchor, backgroundBounds,
                              images_.chartBackground ? images_.chartBackground.Get() : images_.sky.Get(), "Result.Sky");
     sky.SetZIndex(-10);
@@ -204,7 +209,7 @@ void TaikoResultView::Build()
     router_.Reset(*canvas_);
     // Rebuilt controls get new nodes, so their hints are registered again below.
     tooltip_->Clear();
-    for (const auto id : {contentId_, backgroundId_, frameId_})
+    for (const auto id : {contentId_, backdropId_, backgroundId_, frameId_})
         if (id)
             static_cast<void>(canvas_->RemoveNode(id));
     tooltipId_ = 0;
@@ -326,7 +331,7 @@ void TaikoResultView::Shutdown() noexcept
     if (canvas_)
         router_.Reset(*canvas_);
     tooltip_.reset();
-    contentId_ = backId_ = retryId_ = backgroundId_ = frameId_ = tooltipId_ = 0;
+    contentId_ = backId_ = retryId_ = backdropId_ = backgroundId_ = frameId_ = tooltipId_ = 0;
     canvas_ = nullptr;
     canvasHandle_.Reset();
     // The nodes that drew the images are gone.

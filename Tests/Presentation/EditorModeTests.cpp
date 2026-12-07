@@ -1937,6 +1937,37 @@ namespace
         verify("the document before it");
     }
 
+    // A chart BG covers the screen at its own size and then moves by its offset, as osu! places one: the size never
+    // depends on the offset, and an offset leaves an edge on the side the image moves away from.
+    void TestChartBackgroundBounds()
+    {
+        const Size screen{1280, 720};
+        const auto bounds = [&](const Size image, const Point offset) {
+            const auto placed = ChartBackgroundBounds(screen, image, offset);
+            return std::array{placed.x, placed.y, placed.width, placed.height};
+        };
+        const auto same = [](const std::array<float, 4> actual, const std::array<float, 4> expected) {
+            return std::ranges::equal(actual, expected, Near);
+        };
+        Check(same(bounds({1600, 900}, {}), {-640, -360, 1280, 720}), "A 16:9 BG without an offset fills a 16:9 screen.");
+        Check(same(bounds({1600, 900}, {70, 30}), {-570, -330, 1280, 720}),
+              "A positive offset moves the BG right and up at the same size, leaving the left and bottom edges.");
+        Check(same(bounds({1600, 900}, {-70, -30}), {-710, -390, 1280, 720}),
+              "A negative offset moves the BG left and down at the same size, leaving the right and top edges.");
+        // A wide image keeps the full height; a tall one keeps the full width. The offset leaves edges on either.
+        Check(same(bounds({2000, 500}, {0, -50}), {-1440, -410, 2880, 720}),
+              "A wide BG fills the height and moves down, leaving a 50-high band at the top.");
+        Check(same(bounds({500, 2000}, {100, 0}), {-540, -2560, 1280, 5120}),
+              "A tall BG fills the width and moves right, leaving a 100-wide band on the left.");
+        Check(same(bounds({1024, 768}, {0, -75}), {-640, -555, 1280, 960}),
+              "A 4:3 BG fills a 16:9 screen's width and is 240 taller, so 75 down still reaches the top.");
+        // The reported song: a 1600x849 BG moved 105 down. It covers at 720 high and leaves 105 black at the top.
+        const auto reported = bounds({1600, 849}, {0, -105});
+        Check(Near(reported[3], 720) && Near(reported[1] + reported[3], 255),
+              "The authored offset moves a near-16:9 BG instead of only zooming it.");
+        Check(same(bounds({}, {70, 30}), {-640, -360, 1280, 720}), "Without an image size the offset does not apply.");
+    }
+
     void TestChartBackgroundCrop()
     {
         const Size screen{1280, 720};
@@ -2127,6 +2158,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     const BuiltInAssets assets = InstallTestAssets();
     const TestCatalogs catalogs{assets};
     TestPlayableNotesFollowEdits();
+    TestChartBackgroundBounds();
     TestChartBackgroundCrop();
     TestChartBackgroundPreviews(texts);
     TestPlayableNotesMatchRangePairing();
