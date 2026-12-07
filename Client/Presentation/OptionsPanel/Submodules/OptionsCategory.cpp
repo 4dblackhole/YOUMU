@@ -20,8 +20,14 @@ void OptionsCategory::UpdateModal(NodeId) {}
 Visual2DNode &OptionsCategory::CreateComboField(const std::string &name, Visual2DNode *&label,
                                                 std::vector<std::wstring> items)
 {
+    return CreateComboField(name, label, std::move(items), ControlHeight);
+}
+
+Visual2DNode &OptionsCategory::CreateComboField(const std::string &name, Visual2DNode *&label,
+                                                std::vector<std::wstring> items, const float fieldControlHeight)
+{
     auto &content = context_.Content();
-    const float top = context_.NextField(ControlHeight);
+    const float top = context_.NextField(fieldControlHeight);
     label = &CreateFieldLabel(context_.Fonts(), content, top, "Options." + name + ".Label");
     auto &combo = ui_kit::Dropdown(
         context_.Theme().FormDropdown(), content,
