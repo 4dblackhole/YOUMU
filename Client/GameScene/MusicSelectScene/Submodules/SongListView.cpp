@@ -174,17 +174,11 @@ void SongListView::UpdateVisibleCards()
         plusIcon_.Refresh(visuals_, skin_, Common(skin_, L"Icons.plus"));
     for (auto row = first; row != last; ++row)
         CreateCard(*row, row->visiblePosition == selection_.FocusedPosition());
-    if (rows_.empty())
-    {
-        // An empty catalog shows one line; an empty search or filter result names the cause.
-        // The first catalog load shows no message at all.
-        const auto &text = MusicSelect(texts_);
-        const bool catalogEmpty = selection_.Catalog().songs.empty();
-        if (!(catalogEmpty && selection_.CatalogLoading()))
-            static_cast<void>(CreateNumber(theme_.Fonts(), *content_, {layout::SongLeft, 120.0F, layout::SongWidth, 28.0F},
-                                       std::wstring(catalogEmpty ? text.noDifficulties : text.noSongsAvailable), 20.0F,
-                                       700, theme::Caption, "NoSongs", TextAlignment::Center, false));
-    }
+    // An empty catalog shows one line once it has loaded; an empty search, filter or folder shows an empty list.
+    if (selection_.Catalog().songs.empty() && !selection_.CatalogLoading())
+        static_cast<void>(CreateNumber(theme_.Fonts(), *content_, {layout::SongLeft, 120.0F, layout::SongWidth, 28.0F},
+                                       std::wstring(MusicSelect(texts_).noDifficulties), 20.0F, 700, theme::Caption,
+                                       "NoSongs", TextAlignment::Center, false));
     firstVisibleRow_ = firstIndex;
     lastVisibleRow_ = lastIndex;
     cardsDirty_ = false;

@@ -10,7 +10,6 @@ MusicSelectTextSet MusicSelect(const TextCatalog &texts)
              texts.Get("MusicSelect.sortModes.2"), texts.Get("MusicSelect.sortModes.3")},
             texts.Get("MusicSelect.back"),
             texts.Get("MusicSelect.go"),
-            texts.Get("MusicSelect.noSongsAvailable"),
             texts.Get("MusicSelect.noDifficulties"),
             texts.Get("MusicSelect.catalogErrorPrefix"),
             texts.Get("MusicSelect.unsupportedModePrefix"),
