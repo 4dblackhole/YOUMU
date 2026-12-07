@@ -164,14 +164,35 @@ namespace options_ui
         text.SetContentBounds({12, 0, size.width - 24, size.height});
         node.SetClipRect({0, 0, size.width, size.height});
     }
-    // The 2px line under an input box; a sibling drawn just above the box.
+    // The 2px line under an input box of bounds (the parent's coordinates); a sibling drawn just above the box.
+    inline void AddFieldLine(PhantomCore::Visual2DNode &parent, const PhantomCore::Rect bounds, const int boxZIndex,
+                             const std::string &name)
+    {
+        auto &line = PhantomCore::CreateSprite(parent, {bounds.x, bounds.y, bounds.width, 2}, {}, name);
+        SetPanelColor(line, FieldLineColor);
+        line.SetZIndex(boxZIndex + 1);
+    }
     inline void AddFieldLine(PhantomCore::Visual2DNode &parent, const PhantomCore::Visual2DNode &field,
                              const std::string &name)
     {
-        const auto bounds = field.Bounds();
-        auto &line = PhantomCore::CreateSprite(parent, {bounds.x, bounds.y, bounds.width, 2}, {}, name);
-        SetPanelColor(line, FieldLineColor);
-        line.SetZIndex(field.ZIndex() + 1);
+        AddFieldLine(parent, field.Bounds(), field.ZIndex(), name);
+    }
+    // A number box of the drawer: the theme's number text in the field colours (white while typing), boxWidth wide,
+    // with its unit after it in the caption colour.
+    [[nodiscard]] inline PhantomCore::NumberBoxStyle NumberBoxLook(const UiTheme &theme, const float boxWidth,
+                                                                    std::wstring unit)
+    {
+        PhantomCore::NumberBoxStyle style;
+        style.field = theme.FormField(true);
+        style.frame = PhantomCore::ControlFill::Solid(FieldColor);
+        style.frame.states.hovered = FieldHoverColor;
+        style.frame.states.pressed = FieldPressedColor;
+        style.frame.states.disabled = FieldDisabledColor;
+        style.frame.states.focused = FieldHoverColor;
+        style.boxWidth = boxWidth;
+        style.unit = std::move(unit);
+        style.unitText = {theme.Fonts().TextSet(), 13, 400, ui_colors::theme::Caption};
+        return style;
     }
 
     // Drop-down boxes are white fields; their value and list style come from UiTheme::FormDropdown.
