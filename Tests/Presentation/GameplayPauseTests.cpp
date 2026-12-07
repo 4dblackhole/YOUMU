@@ -922,6 +922,9 @@ namespace
             // With a broken skin image the chart BG is a good, not yet prepared image, so the loading BG still
             // polls the shared slot while the play screen's images start.
             request.backgroundPath = skin_ || music_ ? assets_.ResolveDefaultSkin(L"Result/Background/Sky.png") : broken_;
+            // An authored offset that a BG that fails to load must not apply.
+            request.backgroundOffsetX = 80;
+            request.backgroundOffsetY = -20;
             failMusicLoads = music_;
             rendering_ = std::make_unique<Rendering>(services.visual2DRendering, request.backgroundPath, broken_, skin_);
             visuals_.Initialize(*rendering_, {1280, 720});
@@ -990,6 +993,20 @@ namespace
             {
                 Check(!skin_, "A broken skin image is replaced, never shown as a chart BG error.");
                 Check(*location == broken_.wstring(), "The error line names the broken chart BG.");
+                // Without the image the plain panels fill both 1280x720 screens; the (80, -20) offset does not apply.
+                const auto *play = FindCanvasWith(visuals_, "Hud.Accuracy");
+                const std::array<const Visual2DNode *, 2> panels{
+                    FindOnCanvases(visuals_, "Loading.Background"), play != nullptr ? Find(play->Root(), "Background") : nullptr};
+                for (const auto *panel : panels)
+                {
+                    if (panel == nullptr)
+                        throw std::runtime_error("A screen's BG panel is missing.");
+                    const auto bounds = panel->BoundsInCanvas();
+                    Check(std::abs(bounds.x + 640) < .01F && std::abs(bounds.width - 1280) < .01F,
+                          "A chart BG that fails to load leaves its offset unapplied.");
+                    Check(std::abs(bounds.y + 360) < .01F && std::abs(bounds.height - 720) < .01F,
+                          "A chart BG that fails to load leaves its offset unapplied.");
+                }
                 verified_ = true;
                 return false;
             }

@@ -1748,7 +1748,6 @@ namespace
         return std::ranges::equal(actual, expected, Near);
     }
 
-    // The crop keeps the image ratio, covers the visible part and follows the authored offset.
     // The Compose views keep in each range what play keeps of the whole chart (GAME-06: a long note overlapping an
     // earlier one is dropped even when the earlier one is outside the range), and count the Preview combo as the
     // whole chart up to the cursor does.
@@ -1966,21 +1965,14 @@ namespace
         Check(Near(reported[3], 720) && Near(reported[1] + reported[3], 255),
               "The authored offset moves a near-16:9 BG instead of only zooming it.");
         Check(same(bounds({}, {70, 30}), {-640, -360, 1280, 720}), "Without an image size the offset does not apply.");
+        // An offset far past the screen moves the whole BG off it at the same size: only the backdrop shows.
+        Check(same(bounds({1600, 900}, {5000, -5000}), {4360, -5360, 1280, 720}),
+              "A huge offset keeps the covering size and moves the BG wholly off the screen.");
     }
 
-    void TestChartBackgroundCrop()
+    // The editor's previews contain the whole image; every image is read for the screen pixels its box covers.
+    void TestImageBoxes()
     {
-        const Size screen{1280, 720};
-        const Rect whole{-640, -360, 1280, 720};
-        const auto wide = ChartBackgroundCrop(screen, whole, {2000, 500});
-        Check(NearAll({wide.x, wide.width, wide.y, wide.height}, {(1440 - 640) / 2880.0F, 1280 / 2880.0F, 0, 1}),
-              "A wide BG must keep the full height and crop the sides like the play screen.");
-        const auto tall = ChartBackgroundCrop(screen, whole, {500, 2000});
-        Check(NearAll({tall.x, tall.width, tall.y, tall.height}, {0, 1, (2560 - 360) / 5120.0F, 720 / 5120.0F}),
-              "A tall BG must keep the full width and crop the top and bottom like the play screen.");
-        const auto shifted = ChartBackgroundCrop(screen, whole, {2000, 500}, {100, 0});
-        Check(Near(shifted.x, wide.x - 100 / 2880.0F), "A positive x offset moves the image right, showing more of its left.");
-        // A window onto the centre 400 rows keeps the same horizontal crop and the image ratio.
         const auto inside = ContainedImageBounds({0, 100, 1280, 500}, {2400, 800});
         Check(NearAll({inside.x, inside.y, inside.width, inside.height}, {0, 100 + (500 - 1280 / 3.0F) / 2, 1280, 1280 / 3.0F}),
               "A wide image must fit the area's width and centre vertically.");
@@ -1997,9 +1989,6 @@ namespace
                   !ImageFitGrew(thumbnail, ImageFitFor({128, 72}, 1)),
               "Only a scale past the step reads again; a smaller or same-step scale keeps the image.");
         Check(!ImageFitGrew({}, ImageFitFor({128, 72}, 4)), "An image read at the file's size is never read again for a fit.");
-        const auto band = ChartBackgroundCrop(screen, {-640, -200, 1280, 400}, {1920, 1080});
-        Check(Near(band.width * 1920 / (band.height * 1080), 1280 / 400.0F) && Near(band.y, (360 - 200) / 720.0F),
-              "A partial view must show the play screen's centre without stretching the image.");
     }
 
     // Preview and the Metadata thumbnail both show the whole BG inside their area, without the chart's offset.
@@ -2159,7 +2148,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     const TestCatalogs catalogs{assets};
     TestPlayableNotesFollowEdits();
     TestChartBackgroundBounds();
-    TestChartBackgroundCrop();
+    TestImageBoxes();
     TestChartBackgroundPreviews(texts);
     TestPlayableNotesMatchRangePairing();
     TestInitialSelectionAndRealtimeGrid();

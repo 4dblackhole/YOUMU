@@ -11,7 +11,7 @@ void SongBackgroundPreview::CreateBackground(Visual2DNode &board)
 {
     // Black under the chart BG, where its offset leaves the board uncovered; without a chart BG the skin
     // background shows.
-    chartBackdrop_ = &CreateChartBackdrop(board, {}, "SongBackdrop");
+    chartBackdrop_ = &CreateChartBackdrop(board, "SongBackdrop");
     chartBackground_ = &CreateSprite(board, {}, {}, "SongBackground");
     ShowBackground(false);
 }
@@ -118,12 +118,9 @@ void SongBackgroundPreview::LayoutBackground(Size viewport)
 {
     viewport_ = viewport;
     if (!chartBackground_) return;
-    chartBackdrop_->SetBounds({0.0F, 0.0F, viewport.width, viewport.height});
-    auto bounds = ChartBackgroundBounds(viewport, previewImageSize_, chartBackgroundOffset_);
-    // The board's children use its lower-left origin, while gameplay/result use Centre.
-    bounds.x += viewport.width / 2;
-    bounds.y += viewport.height / 2;
-    chartBackground_->SetBounds(bounds);
+    // The board places its children from its lower-left corner, so its centre is half its size in.
+    LayoutChartBackground(*chartBackdrop_, *chartBackground_, {viewport, {viewport.width / 2, viewport.height / 2}},
+                          previewImageSize_, chartBackgroundOffset_);
 }
 
 void SongBackgroundPreview::LayoutImage()
