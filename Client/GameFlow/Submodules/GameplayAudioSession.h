@@ -79,6 +79,9 @@ class GameplayAudioSession final
   private:
     static constexpr double PollIntervalSeconds = 0.002;
 
+    // One game log line: how the router ended this session's cues (GameplayAudioRouter::CueCounts).
+    void LogCueCounts() const noexcept;
+
     // Drops the music and keeps the first reason as MusicWarning; the attempt goes on silent.
     void PlayWithoutMusic(std::string reason);
     // Polls the resources once; music that failed to load in that poll is dropped, so only hit sounds fail them.

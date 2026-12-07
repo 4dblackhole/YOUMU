@@ -9,13 +9,18 @@ std::unique_ptr<const INoteSoundPolicy> MakeTapSoundPolicy(std::string soundId)
     return policy;
 }
 
-std::unique_ptr<const INoteSoundPolicy> MakeBigSoundPolicy(std::string soundId)
+std::unique_ptr<const INoteSoundPolicy> MakeBigSoundPolicy(std::string firstSoundId, std::string secondSoundId)
 {
     auto policy = std::make_unique<MappedNoteSoundPolicy>();
     policy->Bind(SoundBinding{.eventType = NoteEventType::HitAccepted,
                                       .maximumGrade = JudgementGrade::Good,
                                       .hitIndex = 0,
-                                      .cue = Cue(std::move(soundId)),
+                                      .cue = Cue(std::move(firstSoundId)),
+                                      .stopAfterMatch = true});
+    policy->Bind(SoundBinding{.eventType = NoteEventType::HitAccepted,
+                                      .maximumGrade = JudgementGrade::Good,
+                                      .hitIndex = 1,
+                                      .cue = Cue(std::move(secondSoundId)),
                                       .stopAfterMatch = true});
     return policy;
 }

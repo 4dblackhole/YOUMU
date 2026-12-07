@@ -81,8 +81,9 @@ namespace
         return std::make_unique<ProbeClip>(nextClip);
     }
 
-    // Bus volumes by name, as the router sets them.
+    // Bus volumes by name, as the router sets them, and the mixer clock the bus probe reports (0: unknown).
     std::map<std::string, float, std::less<>> busVolumes;
+    std::uint64_t mixerClock{};
     class ProbeBus final : public IAudioBusBackend
     {
     public:
@@ -120,7 +121,7 @@ namespace
         double EstimatedDspLatencyMilliseconds() const noexcept override { return 0; }
         bool SetSampleRate(int, std::string&) override { return false; }
         bool SetDspBufferSize(std::uint32_t, int, std::string&) override { return false; }
-        std::uint64_t DspClock() const noexcept override { return 0; }
+        std::uint64_t DspClock() const noexcept override { return mixerClock; }
         std::unique_ptr<IAudioBusBackend> CreateBus(std::string_view name, IAudioBusBackend*, std::string& error) override
         { error.clear(); return std::make_unique<ProbeBus>(std::string(name)); }
     private:
@@ -200,6 +201,53 @@ namespace
     }
 }
 
+// The router's counts tell how each cue ended: a new voice, a restart of the playing sample, a restart skipped in the
+// same mixer period (PERF-01), an unregistered sound. Two sound ids of one file share the voice.
+void TestCueCounts()
+{
+    const auto probe = std::make_shared<ClipProbe>();
+    nextClip = probe;
+    mixerClock = 100;
+    AudioSystem audio;
+    std::string error;
+    Check(audio.Initialize({}, &CreateBusBackend, &CreateClip, error), error.c_str());
+    AudioPlaybackManager playback;
+    GameplayAudioRouter router(playback);
+    Check(router.Initialize(audio, error), error.c_str());
+    const std::array<SoundId, 2> aliases{"Hit.Note", "Hit.Free"};
+    Check(router.RegisterSoundAliases(aliases, "don.wav", error), error.c_str());
+    const auto play = [&](const char *const sound) {
+        const std::array cue{AudioCueRequest{sound}};
+        router.PlayNow(cue);
+    };
+    using Counts = GameplayAudioRouter::CueCounts;
+    const auto same = [&](const Counts expected) {
+        const Counts &counts = router.Counts();
+        const bool voices = counts.requested == expected.requested && counts.newVoices == expected.newVoices &&
+                            counts.restarts == expected.restarts;
+        const bool lost = counts.unregistered == expected.unregistered && counts.failed == expected.failed;
+        return voices && lost && counts.sameMixSkips == expected.sameMixSkips;
+    };
+    play("Hit.Note");
+    Check(same({1, 1, 0, 0, 0, 0}), "The first cue starts a new voice.");
+    play("Hit.Free");
+    Check(same({2, 1, 0, 1, 0, 0}), "The same file again in the same mixer period is skipped (it would sound the same).");
+    mixerClock = 200;
+    play("Hit.Free");
+    Check(same({3, 1, 1, 1, 0, 0}), "In the next mixer period the playing sample starts over.");
+    play("Missing");
+    Check(same({4, 1, 1, 1, 1, 0}), "A sound id with no clip counts as unregistered.");
+    probe->playing = false;
+    mixerClock = 300;
+    play("Hit.Note");
+    Check(same({5, 2, 1, 1, 1, 0}), "A sample that ended starts on a new voice.");
+    Check(router.Initialize(audio, error) && same({}), "A new session starts its counts at 0.");
+    router.Shutdown();
+    audio.Shutdown();
+    mixerClock = 0;
+    nextClip.reset();
+}
+
 // Risk report item 8: a song still decoding when the play ends is cancelled, not decoded to the end for nothing.
 void TestCancelUnusedLoad()
 {
@@ -238,6 +286,16 @@ int main()
     {
         ++failures;
         std::cerr << "FAIL player volumes: " << error.what() << '\n';
+    }
+    try
+    {
+        TestCueCounts();
+        std::cout << "PASS cue counts\n";
+    }
+    catch (const std::exception& error)
+    {
+        ++failures;
+        std::cerr << "FAIL cue counts: " << error.what() << '\n';
     }
     try
     {

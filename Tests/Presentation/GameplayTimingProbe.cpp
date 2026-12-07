@@ -22,6 +22,7 @@
 #include "GameFlow/ChartLoadJob.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "GameFlow/GameplayTimingProbe.h"
+#include "Diagnostics/GameLog.h"
 #include "GameScene/RhythmTestScene/RhythmTestScene.h"
 #include "Lane/Lane.h"
 #include "Mode/Submodules/PlaySession.h"
@@ -987,6 +988,8 @@ int main(int argc, char **argv)
     {
         Results results;
         results.options = ParseOptions(argc, argv, InstallTestAssets().UserSongsRoot());
+        // The game log of the run (the audio router's cue counts among its lines) beside the summary.
+        const game_log::Session log(results.options.out / results.options.label, game_log::KeptLogFiles);
         const int code = Run(std::make_unique<ProbeClient>(results));
         if (code != 0)
             std::fprintf(stderr, "Engine run returned %d\n", code);
