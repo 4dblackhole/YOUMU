@@ -62,10 +62,8 @@ namespace
     constexpr Color EmptyRow{0.294F, 0.380F, 0.518F, 1.0F};
     constexpr float ActiveAlpha = .09F;
 
-    [[nodiscard]] constexpr Color Faded(const Color colour, const float alpha) noexcept
-    {
-        return {colour.red, colour.green, colour.blue, alpha};
-    }
+    // Brand and Cobalt are opaque: their faded alpha is the opacity itself.
+    using ui_colors::Faded;
 
     [[nodiscard]] TextFieldStyle FieldCommon(const FieldText &text)
     {

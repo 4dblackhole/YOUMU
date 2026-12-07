@@ -39,11 +39,7 @@ namespace
     {
         return tone == ToastTone::Success ? "Icons.check" : "Icons.alert";
     }
-    [[nodiscard]] Color Faded(Color colour, const float opacity) noexcept
-    {
-        colour.alpha *= opacity;
-        return colour;
-    }
+    using ui_colors::Faded;
     template <typename Component> Component &Require(Visual2DNode &node)
     {
         auto *component = node.GetComponent<Component>();

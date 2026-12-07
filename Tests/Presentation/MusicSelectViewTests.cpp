@@ -35,6 +35,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <set>
 #include <span>
@@ -2438,19 +2439,21 @@ namespace
             preview.SetImage(path(10'000 + i), viewport);
         Check(liveBackgrounds() == limit && shown() == renderer.loads[path(10'999)].back() && renderer.Live(shown()),
               "A long browse keeps RecentBackgrounds backgrounds, the shown one among them.");
-        // Each kept background is held by exactly one lease, the recent list's.
+        // Each kept background is held by exactly one lease, the recent list's; the one the full-screen layer draws
+        // also by the layer's own.
         std::size_t singlyLeased = 0;
         for (const auto &[file, ids] : renderer.loads)
             if (file.filename().wstring().starts_with(L"bg-") && renderer.Live(ids.back()))
                 singlyLeased += visuals.LeaseCount(ImageHandle{ids.back()}) == 1 ? 1 : 0;
-        Check(singlyLeased == limit, "The recent list holds one lease of each kept background.");
-        // The recent list's lease is the shown picture's only owner (no other view can release it): showing the same
-        // song again reads nothing.
+        Check(singlyLeased == limit - 1 && visuals.LeaseCount(ImageHandle{shown()}) == 2,
+              "The recent list holds one lease of each kept background, and the drawing layer one of its own.");
+        // Only this preview leases the shown picture (no other view can release it): showing the same song again
+        // reads nothing.
         const std::uint64_t kept = shown();
         preview.SetImage(path(10'999), viewport);
         Check(loadsOf(10'999) == 1 && shown() == kept, "Showing the same song again reads nothing.");
-        Check(renderer.Live(kept) && visuals.LeaseCount(ImageHandle{kept}) == 1,
-              "Showing the same song again keeps its one leased picture.");
+        Check(renderer.Live(kept) && visuals.LeaseCount(ImageHandle{kept}) == 2,
+              "Showing the same song again keeps the same two leases of its one picture.");
     }
 
     // The one picture is read for the screen: a larger screen that needs a larger size step reads it again and releases
@@ -2543,6 +2546,122 @@ namespace
         preview.Reset();
     }
 
+    // ChartBackgroundCrossfade alone, without nodes or a renderer: pictures with empty leases, told apart by path.
+    void TestChartBackgroundCrossfade()
+    {
+        using Fade = ChartBackgroundCrossfade;
+        constexpr double Quarter = Fade::FadeSeconds / 4;
+        const auto picture = [](const wchar_t *path, const Point offset = {}) {
+            return ChartBackgroundPicture{path, ImageLease{}, Size{16, 9}, offset};
+        };
+        const auto on = [](const Fade::Layer &layer) {
+            return layer.picture ? layer.picture->path.wstring() : std::wstring{};
+        };
+        // Bottom to top.
+        const auto alphas = [](const Fade &fade) {
+            return std::array{fade.Backdrop(), fade.Previous().alpha, fade.Current().alpha};
+        };
+        // A BG fully in, with the backdrop, starting from nothing; covers: whether it covers the board.
+        const auto whole = [&](Fade &fade, const wchar_t *path, const bool covers) {
+            fade.Show(picture(path));
+            fade.Advance(Fade::FadeSeconds, covers);
+            fade.Advance(Fade::FadeSeconds, covers);
+        };
+
+        {
+            // Time that is not a forward, finite amount advances nothing; a huge one does one whole step.
+            Fade fade;
+            whole(fade, L"a", true);
+            fade.Show(picture(L"b"));
+            const auto before = alphas(fade);
+            Check(before == std::array{1.0F, 1.0F, 0.0F} && on(fade.Current()) == L"b" && on(fade.Previous()) == L"a",
+                  "A decoded BG goes on top of the whole one.");
+            Check(!fade.Advance(std::nan(""), true) && !fade.Advance(-1, true) && alphas(fade) == before,
+                  "A NaN or negative frame time changes nothing.");
+            Check(!fade.Advance(std::numeric_limits<double>::infinity(), true) && alphas(fade) == before,
+                  "An infinite frame time changes nothing either.");
+            Check(fade.Advance(1e300, true) && alphas(fade) == std::array{1.0F, 1.0F, 1.0F},
+                  "A huge frame does one whole step: the new BG is in and the one under waits for the next frame.");
+            fade.Advance(0, true);
+            Check(!fade.Previous().picture, "Under a BG that covers the board the previous one leaves at once.");
+        }
+        {
+            // A -> B -> A: the layers trade places at the same mix and A is whole again within one step.
+            Fade fade;
+            whole(fade, L"a", true);
+            fade.Show(picture(L"b"));
+            fade.Advance(Quarter, true);
+            fade.Show(picture(L"a", {5, 0}));
+            Check(on(fade.Current()) == L"a" && fade.Current().alpha == .75F && fade.Current().picture->offset.x == 5,
+                  "Back to the BG under: it goes on top at 1 - x with the new picture...");
+            Check(on(fade.Previous()) == L"b" && fade.Previous().alpha == 1 && !fade.Next(),
+                  "...over the other at 1: .75A + .25B as before.");
+            fade.Advance(Quarter, true);
+            fade.Advance(0, true);
+            Check(fade.Current().alpha == 1 && !fade.Previous().picture, "A is whole again a quarter step later.");
+        }
+        {
+            // The BG under that is already leaving (at an uncovered edge) does not trade places: it waits.
+            Fade fade;
+            whole(fade, L"a", false);
+            fade.Show(picture(L"b"));
+            fade.Advance(Fade::FadeSeconds, false);
+            fade.Advance(Quarter, false);
+            Check(fade.Previous().alpha == .75F, "A leaves at the edge B leaves uncovered.");
+            fade.Show(picture(L"a"));
+            Check(on(fade.Current()) == L"b" && fade.Next() && fade.Next()->path == L"a",
+                  "A BG partly gone under waits instead of trading places.");
+            for (int step = 0; step < 3; ++step)
+                fade.Advance(Quarter, false);
+            Check(on(fade.Current()) == L"a" && fade.Current().alpha == 0 && on(fade.Previous()) == L"b",
+                  "Once the layer under is free, the waiting BG goes on top.");
+        }
+        {
+            // Offsets and Holds: every held picture of the path moves; the waiting and shown ones are held.
+            Fade fade;
+            whole(fade, L"a", true);
+            fade.Show(picture(L"b"));
+            fade.Advance(Quarter, true);
+            fade.Show(picture(L"c"));
+            fade.SetOffset(L"a", {5, 0});
+            fade.SetOffset(L"c", {7, 0});
+            Check(fade.Previous().picture->offset.x == 5 && fade.Next()->offset.x == 7,
+                  "An offset change reaches the layer under and the waiting picture.");
+            Check(fade.Holds(L"b") && fade.Holds(L"c") && !fade.Holds(L"a"),
+                  "The shown and waiting BGs are held; the one under is not the selection's.");
+        }
+        {
+            // To no BG during a fade-in: one part moves at a time, bottom to top (backdrop, the BG under, the BG on
+            // top), until only the skin background is left.
+            Fade fade;
+            whole(fade, L"a", false);
+            fade.Show(picture(L"b"));
+            fade.Advance(Quarter * 2, false);
+            fade.Hide();
+            std::vector<std::size_t> order;
+            bool single = true;
+            for (int step = 0; step < 20; ++step)
+            {
+                const auto before = alphas(fade);
+                fade.Advance(Quarter, false);
+                const auto after = alphas(fade);
+                std::size_t changed = 0;
+                for (std::size_t part = 0; part < before.size(); ++part)
+                {
+                    if (before[part] == after[part])
+                        continue;
+                    ++changed;
+                    order.push_back(part);
+                }
+                single = single && changed <= 1;
+            }
+            Check(single && std::is_sorted(order.begin(), order.end()) && order.size() == 4 + 4 + 2,
+                  "Going to no BG moves one part at a time: the backdrop, then the BG under, then the half-in one.");
+            Check(!fade.Current().picture && !fade.Previous().picture && fade.Backdrop() == 0,
+                  "Only the skin background is left.");
+        }
+    }
+
     // Song select changes its chart BG as osu! does: the shown one stays while the next is decoded, then the next fades
     // in over it. Where a picture leaves the board uncovered, the one under it (or the black backdrop) follows in an
     // order that never shows the board through two half-faded parts. Browsing fast keeps one waiting picture, and
@@ -2581,7 +2700,7 @@ namespace
             return ids.empty() ? 0 : ids.back();
         };
         const auto same = [](const float a, const float b) { return std::abs(a - b) < .001F; };
-        constexpr double Quarter = SongBackgroundPreview::FadeSeconds / 4;
+        constexpr double Quarter = ChartBackgroundCrossfade::FadeSeconds / 4;
         const std::vector<float> fadingIn{.25F, .5F, .75F, 1}, fadingOut{.75F, .5F, .25F, 0};
         // Four quarter frames of one node's alpha while another stays as it was.
         const auto quarters = [&](const Visual2DNode &moving, const Visual2DNode &still) {
@@ -2595,6 +2714,11 @@ namespace
                 steady = steady && same(shown(still), held);
             }
             return std::pair{alphas, steady};
+        };
+        // Frames enough for every step of a change to finish.
+        const auto settle = [&] {
+            for (int step = 0; step < 16; ++step)
+                preview.Update(Quarter);
         };
 
         // No BG -> A (no offset; it covers the board).
@@ -2686,12 +2810,92 @@ namespace
         preview.Update(0);
         Check(!top.IsVisible() && image(top) == 0, "A BG still faded out leaves its layer when the selection loses it.");
 
+        // One frame longer than a fade does one whole step and no more.
+        preview.SetImage(L"bg-a.jpg", viewport);
+        preview.Update(10 * ChartBackgroundCrossfade::FadeSeconds);
+        Check(image(top) == handle(L"bg-a.jpg") && shown(top) == 1 && shown(backdrop) == 0,
+              "A frame longer than a fade brings the BG fully in, and the backdrop still waits for the next frame.");
+        preview.Update(Quarter);
+        Check(shown(backdrop) == 1, "The backdrop follows on the next frame.");
+
+        // A moved BG fading in over a centred one while the window widens: each layer keeps its own offset at the new
+        // size, and on the wider board the moved BG covers it, so the BG under leaves at once once the moved one is in.
+        preview.SetImage(L"bg-g.jpg", viewport, 0, -25);
+        preview.Update(Quarter);
+        preview.LayoutBackground({1920, 720});
+        {
+            const Rect moved = top.Bounds(), centred = under.Bounds();
+            Check(same(moved.width, 1920) && same(moved.x + moved.width / 2, 960) && same(moved.y + moved.height / 2, 335),
+                  "After a resize the fading-in BG is placed for the new board by its own offset...");
+            Check(same(centred.width, 1920) && same(centred.y + centred.height / 2, 360) && image(under) == handle(L"bg-a.jpg"),
+                  "...and the BG under it by its own (none).");
+            Check(ChartBackgroundCovers(backdrop, top), "On the wider board the moved BG covers it.");
+        }
+        for (int step = 0; step < 3; ++step)
+            preview.Update(Quarter);
+        Check(shown(top) == 1 && shown(under) == 1, "The BG under stays whole until the moved one is in.");
+        preview.Update(Quarter);
+        Check(!under.IsVisible(), "On the wider board the covered BG under leaves at once.");
+        preview.LayoutBackground(viewport);
+
+        // A larger window while a decoded BG waits: the waiting one is read again at the larger step, its smaller read
+        // is released, and the larger one is what fades in.
+        preview.SetImage(L"bg-h.jpg", viewport);
+        preview.Update(Quarter);
+        preview.SetImage(L"bg-i.jpg", viewport);
+        const auto smallI = handle(L"bg-i.jpg");
+        Check(image(top) == handle(L"bg-h.jpg") && image(jacket) == smallI, "The next BG waits while one fades in.");
+        preview.SetScreen({2560, 1440});
+        preview.Update(0);
+        const auto largeI = handle(L"bg-i.jpg");
+        Check(largeI != smallI && !renderer.Live(smallI) && image(jacket) == largeI,
+              "The waiting BG is read again for the larger window and its smaller read is released.");
+        settle();
+        Check(image(top) == largeI && shown(top) == 1, "The larger read is the one that fades in.");
+        preview.SetScreen({1280, 720});
+
+        // Back to the BG under the one fading in (K -> L -> K): the layers trade places, so K is whole again within
+        // the rest of one fade step. K is read again for a larger window meanwhile, and its offset changes while it
+        // is read.
+        preview.SetImage(L"bg-k.jpg", viewport);
+        settle();
+        const auto smallK = handle(L"bg-k.jpg");
+        preview.SetImage(L"bg-l.jpg", viewport);
+        preview.Update(Quarter);
+        Check(image(top) == handle(L"bg-l.jpg") && shown(top) == .25F && image(under) == smallK,
+              "L fades in over K.");
+        renderer.pendingPolls = 2;
+        preview.SetScreen({2560, 1440});
+        preview.SetImage(L"bg-k.jpg", viewport, 40, 0);
+        preview.SetImage(L"bg-k.jpg", viewport, 50, 0);
+        Check(image(under) == smallK && same(under.Bounds().x + under.Bounds().width / 2, 640 + 50),
+              "An offset change of the selected chart's BG moves the layer that holds it, here the one under.");
+        for (int poll = 0; poll < 5 && handle(L"bg-k.jpg") == smallK; ++poll)
+            preview.Update(0);
+        const auto largeK = handle(L"bg-k.jpg");
+        Check(largeK != smallK && image(top) == largeK && shown(top) == .75F,
+              "Back to K: K, read for the larger window, goes on top at 1 - x...");
+        Check(image(under) == handle(L"bg-l.jpg") && shown(under) == 1, "...over L at 1, which draws the same mix.");
+        Check(!renderer.Live(smallK), "K's smaller read is released once nothing holds it.");
+        preview.Update(Quarter);
+        Check(shown(top) == 1, "K is whole again after the rest of one fade step.");
+        settle();
+        Check(!under.IsVisible() && same(top.Bounds().x + top.Bounds().width / 2, 640 + 50),
+              "Then L leaves under K, which keeps its new offset.");
+        preview.SetScreen({1280, 720});
+
+        // A BG that fails to read while another fades in: the shown ones fade to the skin background.
+        preview.SetImage(L"bg-m.jpg", viewport);
+        preview.Update(Quarter);
+        renderer.unreadable.insert(L"bg-n.jpg");
+        preview.SetImage(L"bg-n.jpg", viewport);
+        Check(image(top) == handle(L"bg-m.jpg") && shown(under) == 1, "Both shown BGs stay while the failing read runs.");
+        settle();
+        Check(!top.IsVisible() && !under.IsVisible() && !backdrop.IsVisible(),
+              "A failed read during a fade leaves the skin background.");
+
         // Fast browsing while a fade runs: only the newest decoded BG waits, and the waiting one is already the
         // registered picture the loading screen leases for the same window.
-        const auto settle = [&] {
-            for (int step = 0; step < 16; ++step)
-                preview.Update(Quarter);
-        };
         preview.SetImage(L"bg-a.jpg", viewport);
         settle();
         preview.SetImage(L"bg-b.jpg", viewport);
@@ -2736,14 +2940,16 @@ namespace
             }
             return live;
         };
-        Check(liveBackgrounds() <= SongBackgroundPreview::RecentBackgrounds, "Browsing keeps at most RecentBackgrounds pictures.");
+        // The recent list's pictures, and at most three more the layers hold that the list has dropped.
+        constexpr std::size_t KeptAtMost = SongBackgroundPreview::RecentBackgrounds + 3;
+        Check(liveBackgrounds() <= KeptAtMost, "Browsing keeps the recent pictures and the ones the layers draw.");
 
         // Stress: a new song every 240 Hz frame for 1,000 frames (each picture ready at once, offsets mixed). The board
         // always shows one whole picture over the backdrop, a layer's picture changes only as described above, and
         // every drawn picture stays leased.
         settle();
         constexpr double Frame = 1.0 / 240;
-        const float step = static_cast<float>(Frame / SongBackgroundPreview::FadeSeconds);
+        const float step = static_cast<float>(Frame / ChartBackgroundCrossfade::FadeSeconds);
         bool whole = true, continuous = true, leased = true;
         auto lastTop = image(top);
         float lastAlpha = shown(top);
@@ -2764,8 +2970,8 @@ namespace
         }
         Check(whole, "Browsing fast always shows one whole BG over the backdrop: no empty or dimmed frame.");
         Check(continuous, "A BG only fades in, or goes under unchanged; nothing jumps.");
-        Check(leased && liveBackgrounds() <= SongBackgroundPreview::RecentBackgrounds,
-              "Every drawn BG stays leased and at most RecentBackgrounds pictures are kept while browsing fast.");
+        Check(leased && liveBackgrounds() <= KeptAtMost,
+              "Every drawn BG stays leased and the kept pictures stay bounded while browsing fast.");
         // The fade running when browsing stops ends, the BG under it leaves (where it shows), then the last one fades in.
         constexpr int ThreeFades = 12;
         int frames = 0;
@@ -2831,6 +3037,15 @@ namespace
         // Initialize reads the first picture for the window, before its first layout.
         Check(backgroundSteps() == std::vector<std::uint32_t>{2048}, "The first entry reads the background for the window.");
         Check(shown(*jacket) == before, "The jacket shows the same picture as the page background.");
+        const auto alpha = [](const Visual2DNode &node) {
+            return node.GetComponent<SpriteVisualComponent>()->Style().normal.alpha;
+        };
+        {
+            const InputState rest;
+            for (int step = 0; step < 4; ++step)
+                static_cast<void>(view.Update(rest, ChartBackgroundCrossfade::FadeSeconds));
+        }
+        Check(alpha(*page) == 1, "The first BG fades fully in.");
         // The window grows while song select is away; then song select is entered again (BeginScene before OnResize).
         visuals.OnResize(2560, 1440);
         view.RebuildVisibleSongs();
@@ -2839,6 +3054,7 @@ namespace
         // Song select's lease keeps the picture it showed (nothing else can release it); the frames after the entry
         // read the larger step for the new window.
         Check(shown(*page) == before && renderer.Live(before), "Re-entry keeps showing the picture until the larger read.");
+        Check(alpha(*page) == 1, "Re-entering song select on the same chart keeps its BG fully in, without a new fade.");
         const InputState idle;
         constexpr int ReadFrames = 8;
         for (int frame = 0; frame < ReadFrames && backgroundSteps().size() < 2; ++frame)
@@ -2849,6 +3065,7 @@ namespace
         const auto after = shown(*page);
         Check(after != before && renderer.Live(after), "Re-entering song select shows the background read for the new window.");
         Check(shown(*jacket) == after && page->IsVisible(), "The page background and jacket show the new picture.");
+        Check(alpha(*page) == 1, "The larger read replaces the BG in place, without a new fade.");
         Check(jacket->IsVisible(), "The page background and jacket show the new picture.");
         view.Shutdown();
     }
@@ -2983,7 +3200,7 @@ namespace
         // Frames long enough for every step of a BG change to finish.
         const auto settle = [&] {
             for (int step = 0; step < 4; ++step)
-                static_cast<void>(view.Update(input, SongBackgroundPreview::FadeSeconds));
+                static_cast<void>(view.Update(input, ChartBackgroundCrossfade::FadeSeconds));
         };
         const auto select = [&](std::size_t index) {
             selection.SelectPattern(index);
@@ -3746,6 +3963,7 @@ int main()
         TestBackgroundCacheLimit();
         TestBackgroundScreenSteps();
         TestBackgroundLatestViewport();
+        TestChartBackgroundCrossfade();
         TestBackgroundCrossfade();
         TestBackgroundAfterReentry(SongSelectPurpose::Gameplay);
         TestBackgroundAfterReentry(SongSelectPurpose::Editor);
