@@ -90,6 +90,10 @@
   | Mode | 패턴의 게임 모드 | |
 
 - Base BPM 칸 툴팁: 유효 타이밍 구간의 BPM 범위 `BPM 120–180`(변속 없으면 `BPM 150`, 모르면 없음). 목록 캐시에 보관한다.
+- JudgeLevel 칸 툴팁: MAX·Perfect·Great·Good·Bad 순서로 위에서부터 쌓은 판정 색 띠([UI-02](../Design/Decisions.md#ui-02-ui-리디자인)).
+  띠마다 그 판정의 반폭을 `±4.5 ms`처럼 적는다(ms 소수 둘째 자리 반올림, 끝의 0과 점은 뺌).
+  값은 패턴의 JudgeLevel로 판정과 같은 `AccuracyRange`가 계산한다([판정과 점수](Gameplay/Rules.md#판정과-점수)의 표 × `50 / JudgeLevel`).
+  플레이 옵션의 JudgeLevel 변경과 싱코페이션 범위는 넣지 않는다. 색은 판정 색(`LaneKeyBeam::GradeColor`)이다.
 - 곡명·아티스트·난이도명·제작자는 이름 하나를 한 줄로 보이고 길면 잘린다. 표기는 옵션 `Song text`
   (`First notation`: 첫 번째 비어 있지 않은 이름, `Romanized`: 로마자 줄, [YMM](../Formats/Ymm.md#로마자-줄과-표시)).
   곡명이 없으면 YMM 파일명을 쓴다.

@@ -164,9 +164,10 @@ namespace
     constexpr float SliderValueSize = 15;
     constexpr std::uint16_t SliderValueWeight = 700;
 
-    // Hints: 13px text (15px for a large one) on a navy plate; key chips 12px in the number face.
+    // Hints: 13px text (15px for a large one) on a navy plate; key chips 12px and colour bands 13px in the number face.
     constexpr std::uint16_t HintWeight = 600, HintNoteWeight = 500, KeyWeight = 700, JoinWeight = 600;
-    constexpr float KeySize = 12, JoinSize = 11;
+    constexpr float KeySize = 12, JoinSize = 11, BandSize = 13;
+    constexpr std::uint16_t BandWeight = 800;
     constexpr Color HintNote = ui_colors::Rgb(0xFFFFFF, .66F), KeyFill = ui_colors::Rgb(0xFFFFFF, .14F);
     constexpr Color KeyLine = ui_colors::Rgb(0xFFFFFF, .26F), JoinColour = ui_colors::Rgb(0xFFFFFF, .55F);
     // The right-click menu: 200 wide, 30px rows of 13px text, a faint rule between groups.
@@ -303,6 +304,9 @@ namespace
         style.keyFill = KeyFill;
         style.keyLine = KeyLine;
         style.join = Text(fonts, JoinSize, JoinWeight, JoinColour);
+        // Colour bands (the JudgeLevel windows): dark numbers on the grade colours; a dark grade gives white itself.
+        const auto band = fonts.Number(BandWeight, false);
+        style.band = {{band.font, {}}, BandSize, band.weight, theme::Ink};
         return style;
     }
 
