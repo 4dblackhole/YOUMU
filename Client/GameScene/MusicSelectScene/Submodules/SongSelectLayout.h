@@ -307,12 +307,35 @@ namespace song_select
         return label;
     }
 
-    // Rough caption width for sizing tabs before the engine has measured the glyphs.
-    [[nodiscard]] inline float EstimateCaptionWidth(const std::wstring_view text, const float size) noexcept
+    // Ems of a Latin letter in the rough caption width.
+    constexpr float LatinEm = 0.58F;
+
+    [[nodiscard]] constexpr bool IsLatinCapitalOrDigit(const wchar_t character) noexcept
+    {
+        const bool capital = character >= L'A' && character <= L'Z';
+        const bool digit = character >= L'0' && character <= L'9';
+        return capital || digit;
+    }
+
+    // Rough caption width for sizing tabs before the engine has measured the glyphs. capitalEm: the ems of a Latin
+    // capital or digit, for a caller that must not cut bold capitals before the measurement.
+    [[nodiscard]] inline float EstimateCaptionWidth(const std::wstring_view text, const float size,
+                                                    const float capitalEm = LatinEm) noexcept
     {
         float width{};
         for (const wchar_t character : text)
-            width += size * (character >= 0x1100 ? 1.0F : (character == L' ' ? 0.3F : 0.58F));
+        {
+            const float latin = IsLatinCapitalOrDigit(character) ? capitalEm : LatinEm;
+            width += size * (character >= 0x1100 ? 1.0F : (character == L' ' ? 0.3F : latin));
+        }
         return width;
+    }
+
+    // The width the renderer measured once it has drawn the text, else the estimate (capitalEm as above).
+    [[nodiscard]] inline float CaptionWidth(const PhantomCore::TextVisualComponent &text,
+                                            const float capitalEm = LatinEm) noexcept
+    {
+        const auto measured = text.MeasuredSize();
+        return measured ? measured->width : EstimateCaptionWidth(text.Text(), text.FontSize(), capitalEm);
     }
 } // namespace song_select

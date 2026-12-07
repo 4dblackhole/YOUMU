@@ -92,6 +92,7 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
     if (!canvas_)
         return std::nullopt;
     artwork_.Update();
+    parts_->information.FitMeasuredText();
     if (ProcessAlert(rawInput))
     {
         UpdateSearchInputVisibility();
