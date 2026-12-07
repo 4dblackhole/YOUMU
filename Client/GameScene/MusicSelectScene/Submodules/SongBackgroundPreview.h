@@ -1,6 +1,7 @@
 #pragma once
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
+#include "ChartBackgroundCrossfade.h"
 #include "Presentation/ScreenImageRead.h"
 #include <filesystem>
 #include <vector>
@@ -10,7 +11,8 @@ class SongBackgroundPreview final
   public:
     // Chart backgrounds stay leased while they are among the last RecentBackgrounds shown here; older leases end,
     // so browsing many songs keeps a bounded number of textures (graphics memory, and the engine's texture
-    // descriptor heap that every screen shares). Another screen leasing the same picture keeps it alive.
+    // descriptor heap that every screen shares). Another screen leasing the same picture keeps it alive, as do the
+    // full-screen layers for the at most three pictures they draw or wait to draw.
     static constexpr std::size_t RecentBackgrounds = 64;
 
     // skin: the game client's selection, which outlives every Scene and the views they own.
@@ -28,9 +30,12 @@ class SongBackgroundPreview final
     // its mip levels, the jacket: it is read for the screen, and Update reads it again only when a larger screen
     // needs a larger size step (a picture set after this, in the same frame, is read for it at once).
     void SetScreen(PhantomCore::ImageFit screen) noexcept { read_.SetScreen(screen); }
-    // Starts showing a chart background; Update shows it once it is decoded (at once without a renderer).
+    // Starts showing a chart background; Update fades it in once it is decoded (at once without a renderer), as
+    // ChartBackgroundCrossfade describes. The shown one stays until then. An empty path, or a picture that cannot be
+    // read, fades to the skin background.
     void SetImage(const std::filesystem::path &path, PhantomCore::Size viewport, double offsetX = 0, double offsetY = 0);
-    void Update();
+    // Polls the read, then advances the fades by deltaSeconds.
+    void Update(double deltaSeconds);
     void LayoutBackground(PhantomCore::Size viewport);
     // bounds: the picture square in its parent's coordinates.
     void LayoutPreview(PhantomCore::Rect bounds);
@@ -44,8 +49,10 @@ class SongBackgroundPreview final
     };
     void LayoutImage();
     void Show();
-    // The chart BG and the black behind it show and hide together.
-    void ShowBackground(bool shown);
+    // A read that did not give a picture: the selected chart has no chart BG to fade to.
+    void Fail();
+    // Sets the full-screen sprites from the fade and lays them out.
+    void Apply();
     void Remember(const std::filesystem::path &path, PhantomCore::ImageLease image);
 
     PhantomCore::ScreenVisual2DManager &visuals_;
@@ -53,18 +60,21 @@ class SongBackgroundPreview final
     // The picture shown or being decoded with the screen it is read for, and the board it is laid out in (the
     // latest one, also for a picture still decoding).
     ScreenImageRead read_;
-    // The shown picture: borrowed from recent_.back(), which leases it while the sprites draw it.
+    // The jacket's picture: borrowed from recent_.back(), which leases it while the jacket draws it.
     PhantomCore::ImageHandle previewHandle_;
     PhantomCore::Size viewport_{};
-    // Oldest first; the last one is on screen. One picture per path: one read for another screen replaces it.
-    // MusicSelectView resets this preview before it releases the Canvas; Reset takes the pictures off the sprites
-    // before the leases end.
+    // Oldest first; the newest is the selected chart's. One picture per path: one read for another screen replaces
+    // it. MusicSelectView resets this preview before it releases the Canvas; Reset takes the pictures off the
+    // sprites before the leases end.
     std::vector<Shown> recent_;
     PhantomCore::Size previewImageSize_{};
     PhantomCore::Point chartBackgroundOffset_{};
+    // The full-screen BG pictures, each with its own lease, and their alphas.
+    ChartBackgroundCrossfade fade_;
     // Nodes of MusicSelectView's Canvas, which owns them; it calls Reset before releasing that Canvas.
     PhantomCore::Visual2DNode *chartBackground_{};
-    PhantomCore::Visual2DNode *chartBackdrop_{}; // The same; black under chartBackground_ where its offset moves it.
+    PhantomCore::Visual2DNode *previousBackground_{}; // The same; draws the fade's Previous under chartBackground_.
+    PhantomCore::Visual2DNode *chartBackdrop_{}; // The same; black under both where an offset moves a picture.
     PhantomCore::Visual2DNode *preview_{};
     PhantomCore::Visual2DNode *previewImage_{};
 };

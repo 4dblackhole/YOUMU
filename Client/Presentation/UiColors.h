@@ -10,6 +10,12 @@ namespace ui_colors
         return {static_cast<float>((rgb >> 16) & 255) / 255, static_cast<float>((rgb >> 8) & 255) / 255,
                 static_cast<float>(rgb & 255) / 255, alpha};
     }
+    // colour drawn at opacity (0 to 1) of its own alpha: for fades.
+    [[nodiscard]] constexpr PhantomCore::Color Faded(PhantomCore::Color colour, const float opacity) noexcept
+    {
+        colour.alpha *= opacity;
+        return colour;
+    }
     inline constexpr PhantomCore::Color White{1, 1, 1, 1}, Ink{.08F, .28F, .52F, 1}, Error{.75F, .17F, .21F, 1};
     inline constexpr auto ClearBackground = Rgb(0xF0F8FF);
     // Redesign palette (UI-02). Cobalt with a hatch texture is the base surface,
