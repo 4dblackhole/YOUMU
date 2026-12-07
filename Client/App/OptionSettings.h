@@ -18,6 +18,12 @@
 // [Diagnostics] RenderRateOverrideHz accepts 0 or a rate in this range.
 inline constexpr std::uint32_t MinRenderRateOverrideHz = 10;
 inline constexpr std::uint32_t MaxRenderRateOverrideHz = 5000;
+// Screen percentages (key beam opacity, background brightness) are 0..MaxScreenPercent.
+inline constexpr int MaxScreenPercent = 100;
+[[nodiscard]] constexpr bool IsScreenPercent(const int percent) noexcept
+{
+    return percent >= 0 && percent <= MaxScreenPercent;
+}
 
 // FMOD mixer buffer lengths offered in the options, in samples (four buffers each).
 inline constexpr std::array<std::uint32_t, 4> DspBufferLengths{128, 256, 512, 1024};
