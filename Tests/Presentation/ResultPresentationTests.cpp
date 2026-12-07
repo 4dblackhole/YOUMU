@@ -370,22 +370,38 @@ namespace
                       "Result uses the played chart BG snapshot, with skin fallback for absent or failed images.");
                 const auto size = canvas->LogicalSize();
                 const auto bounds = background->BoundsInCanvas();
-                Check(bounds.x <= -size.width / 2 + .01F && bounds.x + bounds.width >= size.width / 2 - .01F &&
-                      bounds.y <= -size.height / 2 + .01F,
-                      "Result BG covers narrow and wide viewports without exposing edges.");
-                Check(bounds.y + bounds.height >= size.height / 2 - .01F,
-                      "Result BG covers narrow and wide viewports without exposing edges.");
+                const auto *backdrop = FindNode(canvas->Root(), "Result.Backdrop");
+                if (!backdrop) throw std::runtime_error("Result backdrop missing.");
+                const auto edge = backdrop->BoundsInCanvas();
+                Check(std::abs(edge.x + size.width / 2) < .01F && std::abs(edge.width - size.width) < .01F &&
+                          std::abs(edge.y + size.height / 2) < .01F,
+                      "A black backdrop fills the result screen behind its BG.");
+                Check(std::abs(edge.height - size.height) < .01F && DrawsBelow(*backdrop, *background) &&
+                          HasTint(*backdrop, ChartBackgroundEdge),
+                      "A black backdrop fills the result screen behind its BG.");
                 if (assigned)
                 {
+                    // Covered at its own size, then moved: the offset leaves an edge to the backdrop, as in osu!.
                     const auto native = renderer.GetImageSize(sprite->Style().normalImage).value_or(Size{});
-                    Check(std::abs(bounds.width / bounds.height - native.width / native.height) < .001F &&
-                              std::abs(bounds.x + bounds.width / 2 - 70) < .01F &&
-                              std::abs(bounds.y + bounds.height / 2 + 25) < .01F,
-                          "Result preserves image aspect and applies the 720-height authored offsets on its 720-height Canvas.");
+                    const float cover = std::max(size.width / native.width, size.height / native.height);
+                    Check(std::abs(bounds.width - native.width * cover) < .01F &&
+                              std::abs(bounds.height - native.height * cover) < .01F,
+                          "Result covers the screen with the chart BG at its own size whatever its offset.");
+                    Check(std::abs(bounds.x + bounds.width / 2 - 70) < .01F && std::abs(bounds.y + bounds.height / 2 + 25) < .01F,
+                          "Result applies the 720-height authored offsets on its 720-height Canvas.");
+                }
+                else
+                {
+                    Check(std::abs(bounds.x + size.width / 2) < .01F && std::abs(bounds.width - size.width) < .01F &&
+                              std::abs(bounds.height - size.height) < .01F,
+                          "Without a chart BG the skin sky fills the screen, so no black shows.");
                 }
                 const auto packets = canvas->BuildDrawList();
-                Check(!packets.empty() && PacketImage(packets.front()).value == sprite->Style().normalImage.value,
-                      "Selected BG reaches the draw list behind result UI.");
+                const auto drawn = std::ranges::find_if(packets, [&](const auto &packet) {
+                    return PacketImage(packet).value == sprite->Style().normalImage.value;
+                });
+                Check(drawn != packets.end() && std::distance(packets.begin(), drawn) == 1,
+                      "Selected BG reaches the draw list right above the black backdrop, behind result UI.");
             }
             texts.SetLanguage(Language::English);
             InputState input;

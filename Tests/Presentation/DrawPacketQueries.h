@@ -1,9 +1,11 @@
 #pragma once
 
-// Reads the data that only one kind of Visual2D draw packet carries, for tests that inspect a draw list.
+// Reads the data that only one kind of Visual2D draw packet carries, and the order nodes draw in, for tests that
+// inspect what a Canvas draws.
 
 #include "PhantomCore.h"
 
+#include <tuple>
 #include <variant>
 #include <vector>
 
@@ -26,6 +28,35 @@
 {
     const auto *image = std::get_if<PhantomCore::ImagePacket>(&packet.content);
     return image != nullptr ? image->image : PhantomCore::ImageHandle{};
+}
+
+// Whether lower draws under upper, two children of one parent. Siblings draw in ZIndex order, then in the order they
+// were added (the engine's stacking rule).
+[[nodiscard]] inline bool DrawsBelow(const PhantomCore::Visual2DNode &lower, const PhantomCore::Visual2DNode &upper) noexcept
+{
+    const auto *const parent = lower.Parent();
+    if (parent == nullptr || parent != upper.Parent())
+        return false;
+    if (lower.ZIndex() != upper.ZIndex())
+        return lower.ZIndex() < upper.ZIndex();
+    for (const auto &child : parent->Children())
+    {
+        if (child.get() == &lower)
+            return true;
+        if (child.get() == &upper)
+            return false;
+    }
+    return false;
+}
+
+// Whether a node's sprite draws in exactly color (a flat panel's tint).
+[[nodiscard]] inline bool HasTint(const PhantomCore::Visual2DNode &node, const PhantomCore::Color color) noexcept
+{
+    const auto *const sprite = node.GetComponent<PhantomCore::SpriteVisualComponent>();
+    if (sprite == nullptr)
+        return false;
+    const auto &tint = sprite->Style().normal;
+    return std::tie(tint.red, tint.green, tint.blue, tint.alpha) == std::tie(color.red, color.green, color.blue, color.alpha);
 }
 
 // The shared geometry of a rectangle batch packet; null for another kind.

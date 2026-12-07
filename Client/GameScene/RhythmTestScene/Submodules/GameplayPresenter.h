@@ -124,6 +124,8 @@ class GameplayPresenter final
     struct Nodes
     {
         PhantomCore::Visual2DCanvas &canvas;
+        // Black over the whole screen behind the chart BG, shown where the BG's offset moves it away.
+        PhantomCore::Visual2DNode &backdrop;
         PhantomCore::Visual2DNode &background;
         PhantomCore::Visual2DNode &accuracyIndicator;
         // Debug builds only; null in Release.

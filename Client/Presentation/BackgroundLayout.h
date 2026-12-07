@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdint>
 #include <optional>
+#include <string>
+#include <utility>
 
 // Logical height of the play screen; chart BG offsets are in these units.
 inline constexpr float ChartBackgroundReferenceHeight = 720;
@@ -42,15 +44,33 @@ inline constexpr float ChartBackgroundReferenceHeight = 720;
     return heldStep != 0 && PhantomCore::ImageFitStep(wanted) > heldStep;
 }
 
-// Centre-origin bounds that cover the viewport at the authored centre offset.
+// Centre-origin bounds of a chart BG, as osu! places one: the image covers the viewport at its own ratio, then moves
+// by the authored centre offset. Its size does not depend on the offset, so a moved image leaves an edge on the side
+// it moves away from; the screen shows CreateChartBackdrop there.
 inline PhantomCore::Rect ChartBackgroundBounds(PhantomCore::Size viewport, PhantomCore::Size image, PhantomCore::Point offset = {})
 {
     if (image.width <= 0 || image.height <= 0)
         return {-viewport.width / 2, -viewport.height / 2, viewport.width, viewport.height};
-    const float scale = std::max((viewport.width + 2 * std::abs(offset.x)) / image.width,
-                                 (viewport.height + 2 * std::abs(offset.y)) / image.height);
+    const float scale = std::max(viewport.width / image.width, viewport.height / image.height);
     const float width = image.width * scale, height = image.height * scale;
     return {-width / 2 + offset.x, -height / 2 + offset.y, width, height};
+}
+
+// The colour of the screen a moved chart BG leaves uncovered: black, as in osu!.
+inline constexpr PhantomCore::Color ChartBackgroundEdge{0, 0, 0, 1};
+
+// A flat ChartBackgroundEdge panel that a screen places behind its chart BG, over the whole screen.
+[[nodiscard]] inline PhantomCore::Visual2DNode &CreateChartBackdrop(PhantomCore::Visual2DNode &parent, const PhantomCore::Rect bounds,
+                                                                    std::string name)
+{
+    auto &backdrop = PhantomCore::CreatePanel(parent, bounds, std::move(name));
+    // A panel is made with its sprite.
+    if (auto *const sprite = backdrop.GetComponent<PhantomCore::SpriteVisualComponent>())
+    {
+        sprite->SetTint(ChartBackgroundEdge);
+        sprite->SetCornerRadius(0);
+    }
+    return backdrop;
 }
 
 // The largest rectangle with the image's ratio inside `area`, centred, so the whole image shows (contain).

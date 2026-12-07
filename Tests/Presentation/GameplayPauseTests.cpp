@@ -646,11 +646,23 @@ namespace
                         Check(std::abs(bounds.width / bounds.height - 1920.0F / 1080.0F) < .001F &&
                               std::abs(bounds.x + bounds.width * .5F - 80.0F) < .01F &&
                               std::abs(bounds.y + bounds.height * .5F + 20.0F) < .01F,
-                              "Loading background must preserve aspect ratio, offset, and viewport coverage.");
-                        Check(bounds.x <= -640 && bounds.x + bounds.width >= 640 && bounds.y <= -360,
-                              "Loading background must preserve aspect ratio, offset, and viewport coverage.");
-                        Check(bounds.y + bounds.height >= 360,
-                              "Loading background must preserve aspect ratio, offset, and viewport coverage.");
+                              "Loading background must preserve aspect ratio and offset.");
+                        // Covered at its own size, the 16:9 BG moved by (80, -20) leaves 80 on the left and 20 at the
+                        // bottom to the black backdrop, as osu! does.
+                        Check(std::abs(bounds.width - 1280) < .01F && std::abs(bounds.x + 560) < .01F &&
+                                  std::abs(bounds.y + 380) < .01F,
+                              "The loading BG covers the screen at its own size, then moves by its offset.");
+                        const auto *backdrop = Find(canvas.Root(), "Loading.Backdrop");
+                        if (backdrop == nullptr)
+                            throw std::runtime_error("Loading backdrop missing.");
+                        const auto edge = backdrop->BoundsInCanvas();
+                        Check(backdrop->IsVisible() && std::abs(edge.x + 640) < .01F &&
+                                  std::abs(edge.width - 1280) < .01F,
+                              "A black backdrop fills the loading screen behind the moved BG.");
+                        Check(DrawsBelow(*backdrop, *background) && HasTint(*backdrop, ChartBackgroundEdge),
+                              "A black backdrop fills the loading screen behind the moved BG.");
+                        Check(std::abs(edge.y + 360) < .01F && std::abs(edge.height - 720) < .01F,
+                              "A black backdrop fills the loading screen behind the moved BG.");
                         introImage_ = true;
                     }
                 }

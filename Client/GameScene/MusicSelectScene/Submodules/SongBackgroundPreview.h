@@ -44,6 +44,8 @@ class SongBackgroundPreview final
     };
     void LayoutImage();
     void Show();
+    // The chart BG and the black behind it show and hide together.
+    void ShowBackground(bool shown);
     void Remember(const std::filesystem::path &path, PhantomCore::ImageLease image);
 
     PhantomCore::ScreenVisual2DManager &visuals_;
@@ -62,6 +64,7 @@ class SongBackgroundPreview final
     PhantomCore::Point chartBackgroundOffset_{};
     // Nodes of MusicSelectView's Canvas, which owns them; it calls Reset before releasing that Canvas.
     PhantomCore::Visual2DNode *chartBackground_{};
+    PhantomCore::Visual2DNode *chartBackdrop_{}; // The same; black under chartBackground_ where its offset moves it.
     PhantomCore::Visual2DNode *preview_{};
     PhantomCore::Visual2DNode *previewImage_{};
 };
