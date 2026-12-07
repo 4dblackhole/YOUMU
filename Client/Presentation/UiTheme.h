@@ -65,7 +65,7 @@ class UiTheme final
     // Underline tabs: a form's (13px) and a compact one (12px, the record filter).
     [[nodiscard]] const PhantomCore::TabStyle &FormTabs() const noexcept { return formTabs_; }
     [[nodiscard]] const PhantomCore::TabStyle &CompactTabs() const noexcept { return compactTabs_; }
-    // The options drawer's 0..100% sliders: a cobalt fill and navy knob (or the skin's Options Slider pictures), the
+    // The options drawer's percent sliders: a cobalt fill and navy knob (or the skin's Options Slider pictures), the
     // percentage after the track.
     [[nodiscard]] const PhantomCore::SliderStyle &PercentSlider() const noexcept { return percentSlider_; }
     // Hints: a navy plate with white text and key chips in the Barlow number face.

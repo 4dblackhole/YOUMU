@@ -23,6 +23,8 @@
 #include <set>
 #include <array>
 #include <limits>
+#include <ranges>
+#include <string_view>
 #include <utility>
 
 using namespace PhantomCore;
@@ -1036,16 +1038,62 @@ namespace
                   settings.Values().notation == TextNotation::Romanized &&
                   ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Notation.Combo")).SelectedIndex() == 1,
               "The notation choice is saved at once.");
-        Check(ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.RenderRate.Combo")).SelectedIndex() == 0 &&
-                  settings.Values().renderRate == RenderRateMode::Display,
-              "Rendering starts at the display refresh rate.");
-        Check(panel.ProcessAction(Select(canvas, "Options.RenderRate.Combo", 2)) &&
-                  settings.Values().renderRate == RenderRateMode::Unlimited &&
-                  ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.RenderRate.Combo")).SelectedIndex() == 2,
-              "The frame limit choice is saved at once.");
-        Check(panel.ProcessAction(Select(canvas, "Options.RenderRate.Combo", 1)) &&
-                  settings.Values().renderRate == RenderRateMode::DisplayDouble,
-              "The frame limit can be twice the refresh rate.");
+        // The frame limit is a row of three tabs (1x, 2x, Unlimited), clicked as a Scene routes the pointer: a new
+        // install starts at 2x and a click saves at once.
+        {
+            Visual2DKeyboardRouter keyboard;
+            auto &rateNode = FindNode(canvas.Root(), "Options.RenderRate.Tabs");
+            auto &rates = ui_kit::TabsOf(rateNode);
+            const auto clickTab = [&](const std::size_t index) {
+                Visual2DNode *tab = rates.TabNode(index);
+                Check(tab != nullptr, "Every frame limit tab has a node.");
+                if (tab == nullptr)
+                    return;
+                Reveal(canvas, *tab);
+                Drive(panel, canvas, router, keyboard, Centre(*tab), true, true);
+                Drive(panel, canvas, router, keyboard, Centre(*tab), false, true);
+            };
+            const auto shows = [&](const RenderRateMode mode, const std::size_t tab) {
+                return settings.Values().renderRate == mode && rates.Chosen() == tab;
+            };
+            canvas.Update(0);
+            Check(rates.Tabs().size() == 3 && shows(RenderRateMode::DisplayDouble, 1),
+                  "A new install renders at twice the display refresh rate, with the 2x tab chosen.");
+            Check(rates.Tabs()[0].width == rates.Tabs()[2].width &&
+                      rates.Tabs()[0].width * 3 + rates.Style().gap * 2 == rateNode.NodeSize().width,
+                  "The three tabs share the field width equally.");
+            clickTab(2);
+            Check(shows(RenderRateMode::Unlimited, 2), "The frame limit choice is saved at once.");
+            clickTab(0);
+            Check(shows(RenderRateMode::Display, 0), "The frame limit can be the refresh rate.");
+            clickTab(0);
+            Check(shows(RenderRateMode::Display, 0), "A click on the chosen tab changes nothing.");
+            SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_READONLY);
+            clickTab(1);
+            Check(shows(RenderRateMode::Display, 0), "A failed save shows the saved frame limit again.");
+            SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_NORMAL);
+            clickTab(1);
+            Check(shows(RenderRateMode::DisplayDouble, 1), "The frame limit can be twice the refresh rate.");
+            // Quick clicks through the tabs: each saves Option.ini once and the shown tab follows the saved value.
+            {
+                constexpr int Clicks = 300;
+                const auto began = std::chrono::steady_clock::now();
+                for (int repeat = 0; repeat < Clicks; ++repeat)
+                    clickTab(static_cast<std::size_t>(repeat % 3));
+                const auto spent = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began);
+                Check(shows(RenderRateMode::Unlimited, 2) && rates.Tabs().size() == 3,
+                      "Quick tab clicks end on the last one clicked.");
+                std::cout << "Options frame limit stress: " << Clicks << " tab clicks in " << spent.count() << " ms."
+                          << std::endl;
+                clickTab(1);
+            }
+            panel.RefreshTexts();
+            canvas.Update(0);
+            const auto labels = rates.Tabs() | std::views::transform(&Tab::label);
+            Check(std::ranges::equal(labels, std::array<std::wstring_view, 3>{L"1x", L"2x", L"Unlimited"}) &&
+                      shows(RenderRateMode::DisplayDouble, 1),
+                  "The tabs read 1x, 2x and Unlimited, and a text refresh keeps the chosen one.");
+        }
         Section(panel, canvas, "Audio");
         // How music is loaded: whole as before, until the player chooses the double buffer; saved at once, both ways.
         const auto loadings = [&]() -> const auto & { return ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.MusicLoading.Combo")); };
@@ -1964,16 +2012,20 @@ namespace
         return pointer;
     }
 
-    // Alt+wheel: 5% per notch on the chosen volume, kept within 0..100%, and no screen sees that wheel turn.
+    // Alt+wheel: 5% per notch on the chosen volume, kept within its range, and no screen sees that wheel turn.
     void TestAltWheelVolume()
     {
         constexpr AudioVolumes half{50, 50, 50};
         Check(StepVolume(half, VolumeTarget::Master, 1) == AudioVolumes{55, 50, 50} &&
                   StepVolume(half, VolumeTarget::Music, -2) == AudioVolumes{50, 40, 50},
               "One wheel notch moves the chosen volume by 5%.");
-        Check(StepVolume({100, 0, 100}, VolumeTarget::Effects, 3).effects == 100 &&
+        Check(StepVolume({100, 0, 100}, VolumeTarget::Master, 1).master == 100 &&
                   StepVolume({100, 0, 100}, VolumeTarget::Music, -1).music == 0,
-              "Alt+wheel keeps volumes within 0..100%.");
+              "Alt+wheel keeps the master within 0..100%.");
+        Check(StepVolume({100, 0, 100}, VolumeTarget::Effects, 3).effects == 115 &&
+                  StepVolume({100, 290, 100}, VolumeTarget::Music, 3).music == 300 &&
+                  StepVolume({100, 300, 300}, VolumeTarget::Effects, 1).effects == 300,
+              "Alt+wheel takes music and effects past 100% up to 300%.");
         InputState input;
         InputStateTestAccess::Wheel(input, 1);
         Check(SceneWheelDelta(input) == 1.0F, "Without Alt the screens see the wheel.");
@@ -1987,6 +2039,21 @@ namespace
         constexpr AudioVolumes half{50, 50, 100};
         Check(half.Music() == .25F && half.Effects() == .5F && AudioVolumes{}.Music() == 1,
               "Master scales music and effects linearly.");
+        // Music and effects go to 300%; above 100% both are divided by the larger, so it plays at full.
+        const auto gains = [](const AudioVolumes volumes, const float music, const float effects) {
+            constexpr float Tolerance = 1e-6F;
+            return std::abs(volumes.Music() - music) < Tolerance && std::abs(volumes.Effects() - effects) < Tolerance;
+        };
+        Check(gains({100, 100, 100}, 1, 1) && gains({100, 100, 99}, 1, .99F) && gains({100, 50, 50}, .5F, .5F),
+              "Up to 100% each volume plays at its own percentage, as before.");
+        Check(gains({100, 101, 100}, 1, 100.0F / 101) && gains({100, 200, 100}, 1, .5F),
+              "Music above 100% plays at full and effects keep their ratio to it.");
+        Check(gains({100, 100, 200}, .5F, 1) && gains({100, 150, 300}, .5F, 1) && gains({100, 300, 300}, 1, 1),
+              "The larger of music and effects is the one at full.");
+        Check(gains({50, 200, 100}, .5F, .25F) && gains({0, 300, 100}, 0, 0),
+              "Master still scales both after the division.");
+        Check(gains({100, 0, 0}, 0, 0) && gains({100, 0, 300}, 0, 1) && gains({100, 300, 0}, 1, 0),
+              "A volume at 0% stays silent beside one above 100%.");
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings settings(folder / "Volumes.ini", assets);
         std::string error;
@@ -2017,29 +2084,67 @@ namespace
         auto &track = FindNode(canvas.Root(), "Options.Volume.Music");
         Reveal(canvas, track);
         Check(SliderText(track) == L"100%", "Each volume shows its saved percentage.");
+        // The music track runs 0..300%: a quarter of it is 75%.
         Drive(panel, canvas, router, keyboard, SliderPoint(track, .25F), true, true);
-        Check(SliderText(track) == L"25%" && settings.Values().volumes.music == 100,
+        Check(SliderText(track) == L"75%" && settings.Values().volumes.music == 100,
               "Dragging shows the new value but saves only on release.");
         for (const float ratio : {.5F, .1F, .75F})
             Drive(panel, canvas, router, keyboard, SliderPoint(track, ratio), true, false);
-        Check(SliderText(track) == L"75%" && settings.Values().volumes.music == 100,
+        Check(SliderText(track) == L"225%" && settings.Values().volumes.music == 100,
               "A drag through several values saves none of them.");
         const auto bounds = track.BoundsInCanvas();
         Drive(panel, canvas, router, keyboard, {bounds.x + bounds.width + 40, bounds.y}, true, false);
         Drive(panel, canvas, router, keyboard, {bounds.x + bounds.width + 40, bounds.y}, false, true);
-        Check(SliderText(track) == L"100%" && settings.Values().volumes.music == 100,
-              "A drag released past the end keeps the clamped maximum.");
+        Check(SliderText(track) == L"300%" && settings.Values().volumes.music == 300,
+              "A drag released past the end saves the 300% maximum.");
         Check(drag(track, {SliderPoint(track, .5F), {bounds.x - 60, bounds.y}}) == L"0%" &&
                   settings.Values().volumes.music == 0,
               "A drag past the start stops at 0% and saves it.");
-        Check(drag(track, {SliderPoint(track, .25F)}) == L"25%" && settings.Values().volumes == AudioVolumes{100, 25, 100},
+        Check(drag(track, {SliderPoint(track, .25F)}) == L"75%" &&
+                  settings.Values().volumes == AudioVolumes{100, 75, 100},
               "Releasing saves only the dragged volume.");
+        auto &effectsTrack = FindNode(canvas.Root(), "Options.Volume.Effects");
+        auto &masterTrack = FindNode(canvas.Root(), "Options.Volume.Master");
+        Check(ui_kit::SliderOf(effectsTrack).Range().maximum == AudioVolumes::LevelMaximum &&
+                  ui_kit::SliderOf(masterTrack).Range().maximum == AudioVolumes::Maximum,
+              "Music and effects go to 300%; the master stays at 100%.");
+        Reveal(canvas, masterTrack);
+        const auto masterBounds = masterTrack.BoundsInCanvas();
+        Check(drag(masterTrack, {SliderPoint(masterTrack, .5F), {masterBounds.x + masterBounds.width + 40,
+                                                                  masterBounds.y}}) == L"100%" &&
+                  settings.Values().volumes.master == 100,
+              "The master slider stops at 100%.");
+        Reveal(canvas, effectsTrack);
+        Check(drag(effectsTrack, {SliderPoint(effectsTrack, 2.0F / 3)}) == L"200%" &&
+                  settings.Values().volumes == AudioVolumes{100, 75, 200} &&
+                  gains(settings.Values().volumes, .375F, 1),
+              "Effects at 200% play at full and music keeps its ratio to them.");
         OptionSettings restored(settings.Path(), assets);
-        Check(restored.Load(error) && restored.Values().volumes.music == 25, "Volumes survive restart.");
+        Check(restored.Load(error) && restored.Values().volumes == AudioVolumes{100, 75, 200},
+              "Volumes survive restart.");
         auto candidate = settings.Values();
-        candidate.volumes.effects = 101;
-        Check(!settings.Save(candidate, error) && settings.Values().volumes.effects == 100,
-              "Volumes outside 0..100 are rejected.");
+        candidate.volumes.effects = 301;
+        Check(!settings.Save(candidate, error) && settings.Values().volumes.effects == 200,
+              "Music and effects above 300% are rejected.");
+        candidate = settings.Values();
+        candidate.volumes.master = 101;
+        Check(!settings.Save(candidate, error) && settings.Values().volumes.master == 100,
+              "A master volume above 100% is rejected.");
+        {
+            std::ofstream file(folder / "LoudVolume.ini");
+            file << "[Audio]\nMasterVolume=80\nMusicVolume=300\nEffectsVolume=150\n";
+        }
+        OptionSettings loud(folder / "LoudVolume.ini", assets);
+        Check(loud.Load(error) && loud.Values().volumes == AudioVolumes{80, 300, 150} &&
+                  gains(loud.Values().volumes, .8F, .4F),
+              "Music and effects up to 300% are read from the file.");
+        {
+            std::ofstream file(folder / "TooLoudVolume.ini");
+            file << "[Audio]\nMusicVolume=301\n";
+        }
+        OptionSettings tooLoud(folder / "TooLoudVolume.ini", assets);
+        Check(!tooLoud.Load(error) && tooLoud.Values().volumes == AudioVolumes{} && !tooLoud.LoadWarning().empty(),
+              "A music volume above 300% falls back to defaults with a warning.");
         {
             std::ofstream file(folder / "BadVolume.ini");
             file << "[Audio]\nMasterVolume=-1\n";
@@ -2058,7 +2163,7 @@ namespace
         Check(SliderText(beamTrack) == L"25%" && settings.Values().keyBeamOpacity == 100,
               "Dragging the key beam slider shows its value but saves only on release.");
         Drive(panel, canvas, router, keyboard, SliderPoint(beamTrack, .25F), false, true);
-        Check(settings.Values().keyBeamOpacity == 25 && settings.Values().volumes == AudioVolumes{100, 25, 100},
+        Check(settings.Values().keyBeamOpacity == 25 && settings.Values().volumes == AudioVolumes{100, 75, 200},
               "Releasing saves only the key beam opacity.");
         OptionSettings restoredBeam(settings.Path(), assets);
         Check(restoredBeam.Load(error) && restoredBeam.Values().keyBeamOpacity == 25,
@@ -2099,8 +2204,21 @@ namespace
         OptionSettings missingBeam(folder / "NoBeam.ini", assets);
         Check(missingBeam.Load(error) && missingBeam.Values().keyBeamOpacity == 100,
               "A file without the entry keeps the default key beam opacity.");
-        Check(missingBeam.Values().renderRate == RenderRateMode::Display,
-              "A file without the entry renders at the display refresh rate.");
+        Check(missingBeam.Values().renderRate == RenderRateMode::DisplayDouble,
+              "A file without the entry renders at twice the display refresh rate.");
+        {
+            std::ofstream file(folder / "DisplayRate.ini");
+            file << "[Display]\nRenderRate=display\n";
+        }
+        OptionSettings displayRate(folder / "DisplayRate.ini", assets);
+        Check(displayRate.Load(error) && displayRate.Values().renderRate == RenderRateMode::Display,
+              "An existing Option.ini keeps its frame limit; the 2x default is for a new install only.");
+        auto dimmer = displayRate.Values();
+        dimmer.backgroundBrightness = 40;
+        OptionSettings rereadRate(folder / "DisplayRate.ini", assets);
+        Check(displayRate.Save(dimmer, error) && rereadRate.Load(error) &&
+                  rereadRate.Values().renderRate == RenderRateMode::Display,
+              "Saving another option keeps the existing frame limit.");
         {
             std::ofstream file(folder / "UnlimitedRate.ini");
             file << "[Display]\nRenderRate=unlimited\n";
@@ -2138,7 +2256,7 @@ namespace
         Check(!invalidPosition.Load(error) && !invalidPosition.Values().windowPosition.has_value(),
               "A window position that is not a number falls back to defaults.");
         OptionSettings invalidRate(folder / "BadRate.ini", assets);
-        Check(!invalidRate.Load(error) && invalidRate.Values().renderRate == RenderRateMode::Display,
+        Check(!invalidRate.Load(error) && invalidRate.Values().renderRate == RenderRateMode::DisplayDouble,
               "An unknown frame limit falls back to defaults.");
         panelOwner.reset();
     }
