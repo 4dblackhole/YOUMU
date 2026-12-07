@@ -109,6 +109,7 @@
 | [GAME-05](Decisions.md#game-05-bad-복귀-판정) | BAD 복귀 |
 | [GAME-06](Decisions.md#game-06-한-레인의-롱노트-겹침) | 롱노트 겹침 |
 | [PERF-01](Decisions.md#perf-01-밀집-틱의-표시와-소리) | 밀집 틱의 그리기·소리 줄이기 |
+| [AUDIO-01](Decisions.md#audio-01-히트사운드-채널) | 히트사운드는 새 채널, 소리 파일마다 채널 2개의 링 |
 | [PLAY-01](Decisions.md#play-01-플레이-옵션) | Scroll·Mirror·Random·Accelerate·JudgeLevel |
 | [PAUSE-01](Decisions.md#pause-01-일시정지와-복원) | ESC 메뉴, 재개·되감기·재시도 |
 | [DEBUG-01](Decisions.md#debug-01-디버그-조작) | Debug 전용 조작 |
