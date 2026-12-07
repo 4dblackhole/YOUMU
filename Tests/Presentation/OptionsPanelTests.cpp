@@ -640,6 +640,7 @@ namespace
         WindowMode mode{WindowMode::Windowed};
         std::optional<WindowPosition> placement;
         bool reject{};
+        int resizes{}; // Accepted SetClientSize calls.
         WindowResolution ClientSize() const noexcept override
         {
             return size;
@@ -656,6 +657,7 @@ namespace
                 return false;
             }
             size = value;
+            ++resizes;
             error.clear();
             return true;
         }
@@ -735,6 +737,142 @@ namespace
                   settings.Values().windowWidth == 960,
               "INI write failure rolls the runtime window back.");
         SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_NORMAL);
+        // The width and height boxes under the drop-down (engine number boxes), driven as a Scene drives them: a pick
+        // sets both, a typed side applies when the typing ends, and wheel or Up/Down steps wait until then.
+        {
+            Visual2DKeyboardRouter keyboard;
+            auto &widthNode = FindNode(canvas.Root(), "Options.Resolution.Width");
+            auto &heightNode = FindNode(canvas.Root(), "Options.Resolution.Height");
+            const auto &width = *widthNode.GetComponent<NumberBoxComponent>();
+            const auto &height = *heightNode.GetComponent<NumberBoxComponent>();
+            auto &combo = Combo(canvas, "Options.Resolution.Combo");
+            const auto at = [&](Visual2DNode &node) {
+                Reveal(canvas, node);
+                return Centre(node);
+            };
+            const auto drive = [&](const Point point, const bool down, const bool changed,
+                                   const std::vector<TextInputEvent> &typed = {}) {
+                Drive(panel, canvas, router, keyboard, point, down, changed, typed);
+            };
+            const auto clickOn = [&](Visual2DNode &node) {
+                const Point point = at(node);
+                drive(point, true, true);
+                drive(point, false, true);
+            };
+            const auto key = [&](Visual2DNode &node, const std::uint16_t virtualKey) {
+                drive(at(node), false, false, {{TextInputEvent::EditKey{virtualKey, false, false, false}}});
+            };
+            // Clicks the box, replaces its text and presses last (Enter or Escape).
+            const auto typeInto = [&](Visual2DNode &node, const std::wstring_view text, const std::uint16_t last) {
+                clickOn(node);
+                std::vector<TextInputEvent> events{{TextInputEvent::EditKey{'A', true, false, false}},
+                                                   {TextInputEvent::EditKey{VK_DELETE, false, false, false}}};
+                for (const wchar_t character : text)
+                    events.push_back({TextInputEvent::Character{static_cast<char32_t>(character)}});
+                events.push_back({TextInputEvent::EditKey{last, false, false, false}});
+                drive(at(node), false, false, events);
+            };
+            const auto saved = [&] {
+                return WindowResolution{settings.Values().windowWidth, settings.Values().windowHeight};
+            };
+            const auto shows = [&](const double shownWidth, const double shownHeight) {
+                return width.Value() == shownWidth && height.Value() == shownHeight;
+            };
+            const auto pick = [&](const std::size_t index) {
+                Check(panel.ProcessAction(Select(canvas, "Options.Resolution.Combo", index)), "A resolution is picked.");
+            };
+            Check(shows(960, 540), "The boxes show the window's size.");
+            Check(width.Range().minimum == 256 && width.Range().maximum == 1920, "Width goes from 256 to the monitor's.");
+            Check(height.Range().minimum == 144 && height.Range().maximum == 1080, "Height goes from 144 to the monitor's.");
+            pick(0);
+            Check(window.size == WindowResolution{1280, 720} && shows(1280, 720), "A pick sets both boxes.");
+            pick(1);
+            Check(shows(960, 540) && combo.Items().size() == 2, "A listed size adds no Custom item.");
+
+            typeInto(widthNode, L"1000", VK_RETURN);
+            Check(window.size == WindowResolution{1000, 540} && saved() == window.size,
+                  "Enter applies the typed width with the window's height and saves the size.");
+            Check(combo.Items().size() == 3 && combo.SelectedIndex() == 2, "A size not in the list is the last item.");
+            Check(combo.Items()[2] == L"Custom (1000 × 540)" && !panel.OwnsKeyboard(),
+                  "The drop-down shows it as Custom and the typing has ended.");
+            typeInto(heightNode, L"2000", VK_RETURN);
+            Check(window.size == WindowResolution{1000, 1080} && shows(1000, 1080),
+                  "A height past the monitor is kept at the monitor's.");
+            typeInto(widthNode, L"100", VK_RETURN);
+            Check(window.size == WindowResolution{256, 1080} && saved() == window.size, "A width under 256 is 256.");
+            typeInto(widthNode, L"700", VK_ESCAPE);
+            Check(window.size.width == 256 && width.Value() == 256, "Escape drops the typed width.");
+
+            // Steps wait while the box keeps the keyboard and apply once when the typing ends.
+            int resizes = window.resizes;
+            clickOn(widthNode);
+            for (int step = 0; step < 3; ++step)
+                key(widthNode, VK_UP);
+            Check(width.Value() == 259 && window.size.width == 256, "Up steps the width box and waits.");
+            Check(window.resizes == resizes && saved().width == 256, "A waiting step neither resizes nor saves.");
+            clickOn(FindNode(canvas.Root(), "Options.Resolution.Label"));
+            Check(window.size.width == 259 && saved().width == 259, "A press elsewhere applies the steps.");
+            Check(window.resizes == resizes + 1 && !panel.OwnsKeyboard(), "The steps apply in one resize.");
+            clickOn(widthNode);
+            key(widthNode, VK_DOWN);
+            clickOn(heightNode);
+            Check(window.size.width == 258 && height.IsEditing(), "Taking the height box applies the width's step first.");
+            key(heightNode, VK_DOWN);
+            key(heightNode, VK_RETURN);
+            Check(window.size == WindowResolution{258, 1079} && saved() == window.size, "Enter applies the height's step.");
+            resizes = window.resizes;
+            clickOn(widthNode);
+            key(widthNode, VK_UP);
+            pick(1);
+            Check(window.size == WindowResolution{960, 540} && window.resizes == resizes + 2,
+                  "A pick applies a waiting step, then the picked size.");
+            Check(shows(960, 540), "After a pick the boxes show it.");
+            drive(at(widthNode), false, false); // The box gives the keyboard up on the keyboard's next turn.
+            Check(!panel.OwnsKeyboard(), "After a pick nothing types.");
+
+            window.reject = true;
+            typeInto(widthNode, L"800", VK_RETURN);
+            Check(window.size.width == 960 && saved().width == 960, "A refused resize keeps the size and the saved one.");
+            Check(width.Value() == 960, "A refused resize shows the window's width again.");
+            window.reject = false;
+
+            // Held Up repeats a key a frame: 300 repeats resize nothing until the typing ends, then once.
+            {
+                constexpr int Repeats = 300;
+                resizes = window.resizes;
+                clickOn(widthNode);
+                const auto began = std::chrono::steady_clock::now();
+                for (int repeat = 0; repeat < Repeats; ++repeat)
+                    key(widthNode, VK_UP);
+                const auto spent = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began);
+                Check(width.Value() == 960 + Repeats && window.resizes == resizes, "Held Up steps and resizes nothing yet.");
+                key(widthNode, VK_RETURN);
+                Check(window.size.width == 960 + Repeats && window.resizes == resizes + 1, "The held steps apply once.");
+                std::cout << "Options resolution stress: " << Repeats << " held Up repeats in " << spent.count() << " ms."
+                          << std::endl;
+                clickOn(widthNode);
+                for (int repeat = 0; repeat < 2000; ++repeat)
+                    key(widthNode, VK_UP);
+                Check(width.Value() == 1920, "Steps stop at the monitor's width.");
+                key(widthNode, VK_RETURN);
+                Check(window.size.width == 1920 && combo.Items()[combo.SelectedIndex()] == L"Custom (1920 × 540)",
+                      "The width at the monitor's applies as a Custom size.");
+            }
+
+            // A drag: a pixel per Canvas unit from the width at the press, applied once on the release.
+            pick(1);
+            resizes = window.resizes;
+            const Point centre = at(widthNode);
+            drive(centre, true, true);
+            drive({centre.x + 15, centre.y}, true, false);
+            drive({centre.x + 30, centre.y}, true, false);
+            const bool waited = width.Value() == 990 && window.size.width == 960;
+            drive({centre.x + 30, centre.y}, false, true);
+            Check(waited && window.size.width == 990, "A drag shows the width and applies it on the release.");
+            Check(window.resizes == resizes + 1 && !panel.OwnsKeyboard(), "A drag resizes once and leaves no typing.");
+            pick(1);
+            Check(window.size == WindowResolution{960, 540} && saved() == window.size, "The window is back at 960x540.");
+        }
         Check(!FindNode(canvas.Root(), "Options.Position.X").IsEnabled() &&
                   !FindNode(canvas.Root(), "Options.Position.Center").IsEnabled(),
               "A framed window is not moved from the options.");

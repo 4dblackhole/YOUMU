@@ -29,6 +29,8 @@ namespace options_ui
     // Screen position: the monitor box, a gap, then the X, Y and Center row.
     constexpr float PositionBoxHeight = 120, PositionRowGap = 8;
     constexpr float PositionControlHeight = PositionBoxHeight + PositionRowGap + ControlHeight;
+    // Resolution: the drop-down, the same gap, then the width and height row.
+    constexpr float ResolutionControlHeight = ControlHeight + PositionRowGap + ControlHeight;
 
     // A captioned field's height in the body: its gap above, the caption line and the control.
     [[nodiscard]] constexpr float FieldHeight(const float controlHeight) noexcept
