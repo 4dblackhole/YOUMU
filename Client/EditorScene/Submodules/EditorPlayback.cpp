@@ -293,6 +293,10 @@ std::optional<std::string> EditorPlayback::UpdateCues(const std::vector<AudioMar
     for (auto &[path, track] : tracks_)
     {
         std::ranges::sort(track.times);
+        // Cues of one file at one time sound as one, as play merges them in one mixer period (PERF-01): a big
+        // note's two hits resolved to the same chart hit sound would otherwise start the sample twice.
+        const auto duplicates = std::ranges::unique(track.times);
+        track.times.erase(duplicates.begin(), duplicates.end());
         track.cursor = static_cast<std::size_t>(std::lower_bound(track.times.begin(), track.times.end(), position_) -
                                                 track.times.begin());
     }

@@ -97,7 +97,10 @@ event, 이전/다음 상태, 판정 등급, hit index, tick index다.
 
 - 기본 히트사운드는 수락한 입력에 맞는 Don/Kat이다. YMP의 명시적 hitsound가 우선한다.
 - 큰 노트는 Good 이상인 첫 accepted hit(`hitIndex == 0`)에 전용 사운드, 두 번째 accepted hit(`hitIndex == 1`)에 일반 노트의
-  Don/Kat 사운드를 낸다(YMP hitsound가 있으면 둘 다 그것). 두 번 친 소리가 모두 들린다. 에디터 미리듣기도 같은 시각에 두 cue를 둔다.
+  Don/Kat 사운드를 낸다. 두 번 친 소리가 모두 들린다. 에디터 미리듣기도 같은 시각에 두 cue를 둔다.
+  - YMP hitsound나 YME의 시간별 hitsound 변경은 두 타에 똑같이 걸린다. 그때 두 cue는 같은 소리 파일이다.
+  - 같은 소리 파일이 한 시각에 두 번이면 한 번만 들린다. 플레이는 같은 믹서 주기의 두 번째 다시 시작을 건너뛰고(PERF-01),
+    에디터는 미리듣기 cue를 소리 파일마다 같은 시각 하나로 합친다. 두 손을 다른 시각에 치면 플레이에서는 두 번 들린다.
 - 범위 밖 입력은 `UserInputFeedback` bus의 일반 Don/Kat 사운드를 낸다.
 - 홀드 tick은 `TickAccepted`마다 한 번만 `TickSound` bus로 간다.
 - 뎅뎅의 `HitAccepted`는 횟수의 홀짝이 아니라 실제 `inputAction`으로 Don/Kat를 고른다. 교대 거부는 노트 전용 cue 없이

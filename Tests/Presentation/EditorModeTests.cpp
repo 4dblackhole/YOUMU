@@ -491,6 +491,10 @@ namespace
                                             : id == 3           ? "Taiko.BigDon.FirstHit"
                                                                 : "Taiko.Don.Hit"),
                   "Taiko hit-sound mapping changed.");
+            // The second hit of a big note is the ordinary sound of its colour; Purple's second hit is Kat.
+            if (BigOrPurple(id))
+                Check(markers.back().sound == (id == 3 ? "Taiko.Don.Hit" : "Taiko.Kat.Hit"),
+                      "Taiko second-hit sound changed.");
         }
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};

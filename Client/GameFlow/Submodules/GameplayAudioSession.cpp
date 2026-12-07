@@ -191,7 +191,7 @@ void GameplayAudioSession::LogCueCounts() const noexcept
         return;
     try
     {
-        game_log::Write(std::format("hit sounds: {} cues, {} new voices, {} restarts, {} skipped in the same mix, "
+        game_log::Write(std::format("audio cues: {} cues, {} new voices, {} restarts, {} skipped in the same mix, "
                                     "{} unregistered, {} failed",
                                     counts.requested, counts.newVoices, counts.restarts, counts.sameMixSkips,
                                     counts.unregistered, counts.failed));
