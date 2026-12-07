@@ -15,6 +15,7 @@
 #include "Submodules/GameplayOffsetNotice.h"
 #include "Submodules/PlayBackground.h"
 #include "Submodules/GameplayScreenFade.h"
+#include "Submodules/GameplaySkipButton.h"
 #include "Submodules/LoadingStartWait.h"
 #include <cstdint>
 #include <memory>
@@ -123,6 +124,8 @@ class RhythmTestScene final : public PhantomCore::GameScene
     void PresentScreenFade();
     // Shows the local offset after a +/- change and keeps it for the next attempts of this pattern.
     void PresentLocalOffset(double deltaSeconds);
+    // Shows SKIP while the controller allows it; a press on it skips after this frame's keys were judged.
+    void UpdateSkipButton(const PhantomCore::UpdateContext &context);
     void SaveLocalOffset() noexcept;
     // The loading screen's play settings: shown until the attempt starts, they hold the start
     // while in use and apply brightness and local offset changes.
@@ -172,6 +175,7 @@ class RhythmTestScene final : public PhantomCore::GameScene
     GameplayScreenFade screenFade_;
     GameplayOffsetNotice offsetNotice_;
     GameplayLoadingSettings loadingSettings_;
+    GameplaySkipButton skipButton_;
     LoadingStartWait loadingWait_;
     bool attemptWasStarted_{}; // A Retry or restart brings the loading screen back.
     OptionSettings *options_{}; // The game client's (see the constructors); null only in tests.

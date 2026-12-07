@@ -254,7 +254,7 @@ std::unique_ptr<TaikoPlayResult> LoadTaikoResultDetail(PlayResultSummary summary
     for (auto count = r.Count(); count > 0; --count)
     {
         PlayControlEvent control;
-        control.type = static_cast<PlayControlType>(r.Count(static_cast<std::uint64_t>(PlayControlType::Retire)));
+        control.type = static_cast<PlayControlType>(r.Count(static_cast<std::uint64_t>(LastPlayControlType)));
         control.from = RhythmTime{r.Integer()};
         control.to = RhythmTime{r.Integer()};
         control.inputIndex = r.Size();

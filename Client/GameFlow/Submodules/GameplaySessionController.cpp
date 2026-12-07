@@ -146,7 +146,7 @@ void GameplaySessionController::UpdateGameplay(const UpdateContext &context)
     ProcessRhythmInput(context, exitTicks);
     if (state_ != PlayState::Gameplay)
     {
-        // A Space resume can start asynchronous music preparation before ESC
+        // A Debug freeze resume or SKIP can start asynchronous music preparation before ESC
         // later in this same batch. Keep ESC's request instead of losing it.
         if (exitTicks && state_ == PlayState::Pause)
             PauseAt(*exitTicks, true);

@@ -164,7 +164,7 @@ Menu.Button.Hovered=Menu/bar-hover.png
 | 섹션 | 이미지 항목 |
 | --- | --- |
 | `Logo` | `Background`, `Sky.Feather`, `Menu.Button`, `Menu.ButtonSelected`, `SelectionCursor`, `Player.ArtFrame`·`PlayButton`·`SeekTrack`·`SeekFill`·`SeekKnob` |
-| `InGame` | 노트·롱노트·틱·특수 노트, 레인·판정원·키/불빛, `Gear.Band`, `Judgements.*`, `Judgements.Recovery.*`, `Progress.*`, `Hud.HpGauge.Frame/FillLow/FillClear/ClearMarker/Lock`, `Hud.ScorePanel/JudgeCountsPanel/TimingPanel/HitCountBadge`, `Highlight.Glow/Ring`, `PauseBackdrop`, `Pause.*` |
+| `InGame` | 노트·롱노트·틱·특수 노트, 레인·판정원·키/불빛, `Gear.Band`, `Judgements.*`, `Judgements.Recovery.*`, `Progress.*`, `Hud.HpGauge.Frame/FillLow/FillClear/ClearMarker/Lock`, `Hud.ScorePanel/JudgeCountsPanel/TimingPanel/HitCountBadge`, `Highlight.Glow/Ring`, `PauseBackdrop`, `Pause.*`, `Skip`, `Skip.Hovered` |
 | `MusicSelect` | `Background`, `Panels.*`, `Detail.*`, `Records.*`, 탭·검색·정렬·곡 카드·난이도 행, 하단 띠(`Back`, `ModeSelector`, `PlayOptions`, `OptionSelect`, `Go`, `GoError`) |
 | `Result` | `Background.Sky`, `Panels.*`, `Banner`, `BottomBar`, `ModeBadge`, `Mode.Taiko`, `Rank.*`, `Options.*`, 버튼 셋 |
 | `Loading` | `Card`, `BarTrack`, `BarFill` |
@@ -248,7 +248,9 @@ Menu.Button.Hovered=Menu/bar-hover.png
 | `Common/Buttons/SlantRight.png`, `SlantLeft.png` | 각 60×80 | 한쪽 끝만 기운 모양(에디터 Back·Save) |
 | `Editor/Timeline/Thumb.png` | 16×52 | 에디터 타임라인 손잡이(흰 테 안 노란 막대, 화면 8×26) |
 | `InGame/Pause/Backdrop.png` | 1920×1080 | 일시정지 덮개(남색 58%, 화면 전체로 늘림) |
-| `InGame/Pause/` 행·값 선택기·준비 중 띠 | 799×78, 258×54, 746×9 | 일시정지 메뉴 |
+| `InGame/Pause/` 행·값 선택기·준비 중 띠 | 459×78, 204×54, 406×9 | 일시정지 메뉴 |
+| `InGame/Pause/{Resume,Rewind,Retry,Retire}[.Selected].png` | 높이 45, 폭 136~169 | 행 이름과 아이콘(남색, Retire 빨강, `.Selected`는 흰색). 크기 그대로 그림 |
+| `InGame/Skip[.Hovered].png` | 302×81 | SKIP 버튼(남색 55% 기운 띠와 흰 글자, 가리킴은 코발트 85%). 크기·알파 그대로 그림 |
 | `Result/Background/Sky.png` | 1920×1080 | 곡 BG가 없을 때의 하늘 |
 | `Result/Panels/{Left,Right}.png` | 690×1080, 768×1080 | 양옆 열 뒤 흰 막 |
 | `Result/Banner.png`, `Result/BottomBar.png` | 1920×108, 1920×96 | 위 머리 띠와 아래 띠(가로로 늘림) |

@@ -28,6 +28,9 @@ namespace
 // The restart key (the options' choice, frozen in the launch request) restarts the attempt, but only
 // after it has been held for half a second.
 constexpr std::int64_t RestartHoldDivisor = 2;
+// Debug builds freeze and resume the clock with F9 (DEBUG-01). Space is the skip key's default, and F7 and F8 are
+// taken (performance display, tests' restart key). A play key bound to F9 plays notes instead.
+constexpr std::uint16_t DebugFreezeKey = VK_F9;
 } // namespace
 
 bool GameplaySessionController::RestartHoldCompleted(const UpdateContext &context)
@@ -203,9 +206,17 @@ void GameplaySessionController::ProcessRhythmInput(const UpdateContext &context,
         {
             continue;
         }
+        const bool pressed = event.Type() == InputEventType::KeyPressed;
+        if (pressed && *key == launchRequest_.skipKey && CanSkipAt(event.performanceCounterTicks))
+        {
+            // Judge earlier edges on the running clock; later edges wait for the seek, as after Resume.
+            UpdateBeforeInput(input, eventIndex, timer_.Now(event.performanceCounterTicks));
+            static_cast<void>(SkipAt(context, event.performanceCounterTicks));
+            break;
+        }
         if constexpr (ReferenceTimeDebug)
         {
-            if (event.Type() == InputEventType::KeyPressed && *key == VK_SPACE)
+            if (pressed && *key == DebugFreezeKey && !session_->InputMapping().contains(*key))
             {
                 // Process earlier edges on the running clock before freezing;
                 // later edges in this batch use the exact frozen chart time.

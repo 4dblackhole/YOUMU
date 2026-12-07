@@ -624,7 +624,8 @@ namespace tests
         s.playOptions.mirror = true;
         s.playOptions.accelerate = 1.25;
         s.controls = {{PlayControlType::Pause, RhythmTime{5'000}, RhythmTime{5'000}, 3, true},
-                      {PlayControlType::Resume, RhythmTime{5'000}, RhythmTime{4'000}, 3, false}};
+                      {PlayControlType::Resume, RhythmTime{5'000}, RhythmTime{4'000}, 3, false},
+                      {PlayControlType::Skip, RhythmTime{-1'000'000}, RhythmTime{8'000'000}, 3, false}};
         s.hpGauges = {{83.25, true, true, 60.0}};
         s.hpHistory = std::vector<HpHistoryPoint>{{RhythmTime{0}, 0.0}, {RhythmTime{1'500'000}, 12.5}};
         result.judgements = {302, 62, 30, 2, 0, 6};
@@ -666,7 +667,9 @@ namespace tests
                 "End reason and JudgeLevel survive the record.");
         Require(r.initialTime == s.initialTime && r.endTime == s.endTime, "Start and end times survive the record.");
         Require(r.playOptions.mirror && r.playOptions.accelerate == 1.25, "Play options survive the record.");
-        Require(r.controls.size() == 2 && r.controls[1].to == RhythmTime{4'000}, "Control markers survive the record.");
+        Require(r.controls.size() == 3 && r.controls[1].to == RhythmTime{4'000}, "Control markers survive the record.");
+        Require(r.controls[2].type == PlayControlType::Skip && r.controls[2].to == RhythmTime{8'000'000},
+                "A Skip marker survives the record.");
         Require(r.controls[0].pauseMenuShown && r.controls[0].inputIndex == 3, "Control marker fields survive the record.");
         Require(r.hpGauges.size() == 1 && r.hpGauges[0].percent == 83.25, "HP gauges survive the record.");
         Require(r.hpGauges[0].passed && r.hpHistory.has_value(), "The gauge clear and the HP curve survive the record.");

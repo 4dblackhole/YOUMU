@@ -13,6 +13,12 @@ void GameplaySessionController::OpenPauseMenu(const UpdateContext &context)
 }
 void GameplaySessionController::PauseAt(std::int64_t ticks, bool menuShown)
 {
+    StopClockAt(ticks);
+    pauseMenuOpen_ = menuShown;
+    session_->RecordControl({PlayControlType::Pause, time_, time_, 0, menuShown});
+}
+void GameplaySessionController::StopClockAt(const std::int64_t ticks)
+{
     if (state_ == PlayState::Gameplay)
     {
         time_ = timer_.Now(ticks);
@@ -25,8 +31,6 @@ void GameplaySessionController::PauseAt(std::int64_t ticks, bool menuShown)
     restartHoldStart_.reset();
     // Transient samples are discarded, never resumed as background music.
     audio_.PauseMusicAndStopSamples();
-    pauseMenuOpen_ = menuShown;
-    session_->RecordControl({PlayControlType::Pause, time_, time_, 0, menuShown});
 }
 bool GameplaySessionController::ResumeFromPause(const UpdateContext &context, RhythmDuration leadIn)
 {
@@ -75,6 +79,36 @@ bool GameplaySessionController::RewindFromPause(const UpdateContext &context, st
     // Use compiled measure starts, not a fixed duration or the current BPM.
     session_->RewindJudgements(target);
     return ContinueAt(context, target, PlayControlType::Rewind);
+}
+std::optional<RhythmTime> GameplaySessionController::SkipTarget() const noexcept
+{
+    if (firstNoteTime_ == RhythmTime::max() || firstNoteTime_ < SkipMinimumFirstNote)
+        return std::nullopt;
+    if (state_ != PlayState::Gameplay || timer_.CurrentState() != RhythmTimer::State::Running)
+        return std::nullopt;
+    const auto target = firstNoteTime_ - SkipLeadIn;
+    if (time_ >= target)
+        return std::nullopt;
+    return target;
+}
+bool GameplaySessionController::Skip(const UpdateContext &context)
+{
+    return SkipAt(context, context.audio.CaptureClockSnapshot().performanceCounterTicks);
+}
+bool GameplaySessionController::CanSkipAt(const std::int64_t ticks) const
+{
+    // SkipTarget looks at the last frame's clock; the press itself must also come before the target.
+    const auto target = SkipTarget();
+    return target && timer_.Now(ticks) < *target;
+}
+bool GameplaySessionController::SkipAt(const UpdateContext &context, const std::int64_t ticks)
+{
+    if (!CanSkipAt(ticks))
+        return false;
+    const auto target = *SkipTarget();
+    StopClockAt(ticks);
+    // Nothing is judged between here and the target: every note is at least SkipLeadIn later.
+    return ContinueAt(context, target, PlayControlType::Skip);
 }
 void GameplaySessionController::RetryFromPause(const UpdateContext &)
 {

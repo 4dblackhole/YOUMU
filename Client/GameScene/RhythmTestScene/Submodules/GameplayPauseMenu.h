@@ -50,24 +50,23 @@ class GameplayPauseMenu final
     void ProcessActions(std::optional<GameplayPauseCommand::Any> &result);
     [[nodiscard]] GameplayPauseCommand::Any CommandOfRow(std::size_t row) const;
     void ProcessPointer(const PhantomCore::InputState &input);
-    PhantomCore::Visual2DNode &Label(PhantomCore::Visual2DNode &parent, PhantomCore::Rect bounds,
-                                       std::wstring text, float size, PhantomCore::Color color,
-                                       std::uint16_t weight);
     void AnimatePreparing();
     PhantomCore::ScreenVisual2DManager &visuals_;
     const TextCatalog &texts_;
     const SkinSetSelection &skin_; // The game client's; it outlives the menu (see the constructor).
     const UiFonts &fonts_;         // The same.
-    // The menu's skin images, leased by Build and ended in Shutdown after the Canvas whose sprites draw them.
+    // The menu's skin images, leased by Build and ended in Shutdown after the Canvas whose sprites draw them. Each row's
+    // name is one image with its icon (names), and another for the selected row (selectedNames).
     struct Images
     {
         PhantomCore::ImageLease backdrop, prepTrack, prepFill, row, rowSelected, stepper, stepperSelected;
+        std::array<PhantomCore::ImageLease, 4> names, selectedNames;
     };
     Images images_;
     PhantomCore::ScreenCanvasHandle handle_;
     PhantomCore::Visual2DInputRouter router_;
-    std::array<PhantomCore::NodeId, 4> rows_{}, frames_{}, captions_{};
-    std::array<PhantomCore::NodeId, 2> values_{}, previous_{}, next_{}, selectors_{}, descriptions_{};
+    std::array<PhantomCore::NodeId, 4> rows_{}, frames_{}, names_{};
+    std::array<PhantomCore::NodeId, 2> values_{}, previous_{}, next_{}, selectors_{};
     PhantomCore::NodeId rootId_{}, prepId_{}, prepPieceId_{};
     std::optional<PhantomCore::Point> lastPointer_;
     std::size_t focus_{}, maxMeasures_{4};
