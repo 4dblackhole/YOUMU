@@ -173,8 +173,9 @@ namespace tests
 
         const NoteProcessResult second = loaded.session->ProcessInput(
             'M', InputEdge::Pressed, RhythmTime{1'000});
-        Require(second.audioCues.empty() && HasEvent(second, NoteEventType::Completed),
-                "The second large-note hit must complete without replaying the first-hit cue.");
+        Require(second.audioCues.size() == 1 && second.audioCues.front().sound == "Taiko.Don.Hit" &&
+                    HasEvent(second, NoteEventType::Completed),
+                "The second large-note hit must complete with the ordinary note's cue, not the first-hit cue.");
         const auto result = loaded.session->TakeResult(PlayEndReason::Completed, RhythmTime{1'000});
         Require(result && result->Summary().judgementLevel == 50.25,
                 "Result snapshots must preserve fractional JudgeLevel.");

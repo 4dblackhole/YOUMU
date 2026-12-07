@@ -134,6 +134,8 @@ namespace tests
     void TestSongSelectionRelists();
     void TestIndexedHitSoundChanges();
     void TestSpecialNoteSoundOverridePriority();
+    void TestBigNoteBothHitsSound();
+    void TestEveryPressIsHeard();
     void TestChartEditingAndSave();
     void TestChartEditorIndices();
     void TestChartSaveFailureRecovery();

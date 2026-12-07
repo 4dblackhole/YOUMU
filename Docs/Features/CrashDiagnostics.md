@@ -51,6 +51,7 @@
 | `texts: …` | 시작 | 언어 파일에서 버린 항목 |
 | `engine: …` | 장치 생성 뒤, 값이 바뀔 때 | 엔진 기록(어댑터·드라이버, 스왑 체인, 실제로 쓴 설정, 창, 검증 메시지). 형식은 엔진 문서 |
 | `scene: YOUMU.Lobby` | 화면 전환 | 지금 Scene ID |
+| `audio cues: N cues, N new voices, N restarts, N skipped in the same mix, N unregistered, N failed` | 플레이 세션 끝(cue가 있을 때) | 라우터가 받은 소리 cue(히트사운드·메트로놈)가 어떻게 끝났는지(`GameplayAudioRouter::CueCounts`): 새 voice, 재생 중인 Sample 다시 시작, 같은 믹서 주기라 건너뜀([PERF-01](../Design/Decisions.md#perf-01-밀집-틱의-표시와-소리)), 등록 안 된 SoundId, 엔진 거절 |
 | `exit code N` | 끝 | `Run`의 종료 코드. 0이 정상 |
 
 ### 폴더 이름 가리기

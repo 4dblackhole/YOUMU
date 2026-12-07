@@ -141,6 +141,8 @@ int main(const int argumentCount, char *arguments[])
         {"TestRuntimeGlobalOffset", TestRuntimeGlobalOffset},
         {"TestIndexedHitSoundChanges", TestIndexedHitSoundChanges},
         {"TestSpecialNoteSoundOverridePriority", TestSpecialNoteSoundOverridePriority},
+        {"TestBigNoteBothHitsSound", TestBigNoteBothHitsSound},
+        {"TestEveryPressIsHeard", TestEveryPressIsHeard},
         {"TestChartEditingAndSave", TestChartEditingAndSave},
         {"TestChartEditorIndices", TestChartEditorIndices},
         {"TestRationalNumberUsesExactOrderingAndArithmetic", TestRationalNumberUsesExactOrderingAndArithmetic},

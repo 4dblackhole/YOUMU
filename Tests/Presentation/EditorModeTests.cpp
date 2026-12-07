@@ -111,6 +111,11 @@ namespace
     // Score (cursor in the first row): bar lines from x 40, measures 300 wide, the first lane band
     // centred at y 173.5 (31 high below a 16-high number band, 10 below the area top 132).
     constexpr float JudgeX = 184 + 152 * .62F, LaneY = 236, ScoreLeft = 40, MeasureWidth = 300, ScoreY = 173.5F;
+    // Taiko tools whose note is hit twice (big Don 3, big Kat 4, purple 5): two expected-hit markers.
+    [[nodiscard]] constexpr bool BigOrPurple(const int tool) noexcept
+    {
+        return tool >= 3 && tool <= 5;
+    }
     // At spacing 1 a whole note at Base BPM spans 16 sixteenths of 85% of the 128 * 152 / 228 head.
     constexpr float WholeNotePixels = 128 * (152 / 228.0F) * 16 * .85F;
 
@@ -480,12 +485,16 @@ namespace
             const bool tickRoll = id == 12 || id == 14;
             const bool tickBuzz = id == 17 || id == 18;
             const bool hasTicks = tickRoll || tickBuzz;
-            Check(markers.size() == (hasTicks ? 5 : id == 5 ? 2 : 1), "Taiko expected-hit count changed.");
+            Check(markers.size() == (hasTicks ? 5 : BigOrPurple(id) ? 2 : 1), "Taiko expected-hit count changed.");
             Check(markers.front().sound == (id == 2 || id == 18 ? "Taiko.Kat.Hit"
                                             : id == 4           ? "Taiko.BigKat.FirstHit"
                                             : id == 3           ? "Taiko.BigDon.FirstHit"
                                                                 : "Taiko.Don.Hit"),
                   "Taiko hit-sound mapping changed.");
+            // The second hit of a big note is the ordinary sound of its colour; Purple's second hit is Kat.
+            if (BigOrPurple(id))
+                Check(markers.back().sound == (id == 3 ? "Taiko.Don.Hit" : "Taiko.Kat.Hit"),
+                      "Taiko second-hit sound changed.");
         }
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};

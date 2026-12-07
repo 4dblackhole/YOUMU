@@ -51,7 +51,7 @@ class BigNoteKind final : public ITaikoNoteKind
     TaikoNoteParts MakeTapNote(const PatternNote &source) const override
     {
         return {std::make_unique<CountedHitInputRule>(ActionValue(side_), 2, JudgementGrade::Good),
-                MakeBigSoundPolicy(NoteSound(source, side_, true))};
+                MakeBigSoundPolicy(NoteSound(source, side_, true), NoteSound(source, side_))};
     }
     std::optional<TaikoLongNoteParts> MakeLongNote(const CompiledPatternNote &head, const CompiledPatternNote &,
                                                    const MusicalTimeline &,
@@ -64,9 +64,11 @@ class BigNoteKind final : public ITaikoNoteKind
     {
         note.keyType = static_cast<int>(kat ? TaikoNoteType::BigKat : TaikoNoteType::BigDon);
     }
+    // Both hits at once, as play sounds them: the big note's sound, then the ordinary one.
     void AppendTapPreview(const PatternNote &note, const RhythmTime time, ITaikoPreviewCues &cues) const override
     {
         cues.Append(note, side_, time, true);
+        cues.Append(note, side_, time, false);
     }
     void AppendLongPreview(const CompiledPatternNote &head, const CompiledPatternNote &, const MusicalTimeline &,
                            ITaikoPreviewCues &cues) const override
