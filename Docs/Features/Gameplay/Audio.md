@@ -19,9 +19,12 @@
 - YME 표가 실제로 참조한 항목만 로드한다. 히트사운드 표는 YME가 소유하고 파일은 YME 폴더 기준이다. YMP는 Effect file과
   노트별 표 인덱스만 참조한다.
 - 풍선 완료 cue는 고른 스킨의 `HitSounds/TaikoMode/pop.wav`, 없으면 내장 기본 스킨의 같은 파일.
-- 재생이 끝나기 전에 같은 Sample을 다시 요청하면 새 Voice 없이 처음으로 되돌린다.
-- 즉시 재생의 되돌리기는 `SampleRestartGate`를 거친다([PERF-01](../../Design/Decisions.md#perf-01-밀집-틱의-표시와-소리)). 믹서 시계가 마지막
-  되돌리기 이후 그대로이고 버스·음량·음높이가 같으면 다시 보내지 않는다. 시계가 0(알 수 없음)이면 항상 보낸다.
+- 재생이 끝나기 전에 같은 Sample을 다시 요청하면 새 Voice 없이 그 Voice를 다시 시작한다
+  ([AUDIO-01](../../Design/Decisions.md#audio-01-히트사운드-채널)). 엔진이 Voice의 `SampleChannelRing` 다음 칸에서 새 channel로
+  시작하므로 소리 파일마다 channel 2개(`SampleChannelRingSize`)까지 함께 울린다. 앞 소리의 꼬리는 이어지고, 세 번째가 오면
+  가장 오래된 것을 멈춘다. 에디터 미리듣기도 같다.
+- 즉시 재생의 다시 시작은 `SampleRestartGate`를 거친다([PERF-01](../../Design/Decisions.md#perf-01-밀집-틱의-표시와-소리)). 믹서 시계가 마지막
+  다시 시작 이후 그대로이고 버스·음량·음높이가 같으면 다시 보내지 않는다. 시계가 0(알 수 없음)이면 항상 보낸다.
   예약 재생은 거치지 않는다. 요청의 출처(노트·모드)는 보지 않는다.
 - Raw Input 히트사운드는 timestamp를 판정에만 쓰고 즉시 재생한다(시계 드리프트가 입력음을 늦추지 않게).
 - native 유지관리 주기는 2ms다. 입력 판정과 DSP 예약 시각은 이 주기로 양자화하지 않는다.
