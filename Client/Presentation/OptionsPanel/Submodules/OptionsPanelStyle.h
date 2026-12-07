@@ -5,8 +5,11 @@
 #include "Presentation/UiFonts.h"
 #include "Texts/Options/OptionTexts.h"
 #include <Windows.h>
+#include <algorithm>
 #include <array>
 #include <stdexcept>
+#include <string>
+#include <vector>
 
 // Drawer geometry and styling (UI-02 options panel), in 1280x720 logical units.
 // Layout rectangles are written from the top-left of their parent and converted
@@ -202,6 +205,40 @@ namespace options_ui
         style.unit = std::move(unit);
         style.unitText = {theme.Fonts().TextSet(), 13, 400, ui_colors::theme::Caption};
         return style;
+    }
+
+    // A row of segmented tabs (frame limit): FormTabs' text on white fields with a field-line border, the chosen tab
+    // filled with the brand colour. The tabs share the field width equally, SegmentGap apart (the gap is given where
+    // the row is made, ui_kit::Tabs).
+    constexpr float SegmentGap = 4, SegmentBorder = 1;
+    [[nodiscard]] inline PhantomCore::TabStyle SegmentedTabsLook(const UiTheme &theme)
+    {
+        PhantomCore::TabStyle style = theme.FormTabs();
+        style.chosenText = ui_colors::White;
+        style.background = PhantomCore::StateColors::Solid(FieldColor);
+        style.background.hovered = FieldHoverColor;
+        style.background.pressed = FieldPressedColor;
+        style.background.disabled = FieldDisabledColor;
+        style.chosenBackground = PhantomCore::StateColors::Solid(ui_colors::theme::Brand);
+        style.border = FieldLineColor;
+        style.borderThickness = SegmentBorder;
+        style.underlineThickness = 0;
+        return style;
+    }
+    // Gives the row its labels, equally wide. The engine builds the tab nodes again on every SetTabs, so only new
+    // labels set them: a refresh after a click keeps the clicked node and its hover.
+    inline void ShowSegmentTabs(PhantomCore::TabGroupComponent &group, std::vector<std::wstring> labels)
+    {
+        const bool same = std::ranges::equal(group.Tabs(), labels, {}, &PhantomCore::Tab::label);
+        if (same)
+            return;
+        const auto count = static_cast<float>(labels.size());
+        const float width = count > 0 ? (FieldWidth - SegmentGap * (count - 1)) / count : 0;
+        std::vector<PhantomCore::Tab> tabs;
+        tabs.reserve(labels.size());
+        for (auto &label : labels)
+            tabs.push_back({std::move(label), width});
+        group.SetTabs(std::move(tabs));
     }
 
     // Drop-down boxes are white fields; their value and list style come from UiTheme::FormDropdown.

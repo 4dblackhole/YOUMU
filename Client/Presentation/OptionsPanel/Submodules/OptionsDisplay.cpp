@@ -10,7 +10,7 @@ using namespace options_ui;
 
 namespace
 {
-    // In drop-down order.
+    // In tab order.
     constexpr std::array RenderRateChoices{RenderRateMode::Display, RenderRateMode::DisplayDouble,
                                            RenderRateMode::Unlimited};
     constexpr std::size_t KeyBeamOpacitySlider = 0, BackgroundBrightnessSlider = 1;
@@ -33,7 +33,7 @@ void OptionsDisplay::Create()
     // Song and chart texts: the first notation of the file, or the romanized line.
     notationCombo_ = &CreateComboField("Notation", notationLabel_);
     // How often the engine renders: the display refresh rate, twice that rate, or after every update.
-    renderRateCombo_ = &CreateComboField("RenderRate", renderRateLabel_);
+    renderRateTabs_ = &CreateTabField("RenderRate", renderRateLabel_);
     sliders_[KeyBeamOpacitySlider].Create(
         context_,
         {[](const OptionValues &values) { return values.keyBeamOpacity; },
@@ -93,13 +93,14 @@ void OptionsDisplay::RefreshControls()
     notation.SetItems({std::wstring(texts.Get("Options.notationFirst")), std::wstring(texts.Get("Options.notationRomanized"))});
     notation.SetSelectedIndex(saved.notation == TextNotation::Romanized ? 1 : 0);
     SetCaption(context_.Fonts(), *renderRateLabel_, std::wstring(texts.Get("Options.renderRate")));
-    auto &renderRate = ui_kit::DropdownOf(*renderRateCombo_);
-    renderRate.SetItems({std::wstring(texts.Get("Options.renderRateDisplay")),
-                         std::wstring(texts.Get("Options.renderRateDouble")),
-                         std::wstring(texts.Get("Options.renderRateUnlimited"))});
+    auto &renderRate = ui_kit::TabsOf(*renderRateTabs_);
+    ShowSegmentTabs(renderRate, {std::wstring(texts.Get("Options.renderRateDisplay")),
+                                 std::wstring(texts.Get("Options.renderRateDouble")),
+                                 std::wstring(texts.Get("Options.renderRateUnlimited"))});
     const auto shown = std::ranges::find(RenderRateChoices, saved.renderRate);
-    renderRate.SetSelectedIndex(shown == RenderRateChoices.end() ? 0
-                                                                  : static_cast<std::size_t>(shown - RenderRateChoices.begin()));
+    renderRate.SetChosen(shown == RenderRateChoices.end()
+                             ? std::nullopt
+                             : std::optional{static_cast<std::size_t>(shown - RenderRateChoices.begin())});
 }
 
 bool OptionsDisplay::ProcessAction(const Action &action)
@@ -124,7 +125,7 @@ bool OptionsDisplay::ProcessAction(const Action &action)
     }
     const std::array choices{std::pair{windowModeCombo_, &OptionsDisplay::SelectWindowMode},
                              std::pair{notationCombo_, &OptionsDisplay::SelectNotation},
-                             std::pair{renderRateCombo_, &OptionsDisplay::SelectRenderRate}};
+                             std::pair{renderRateTabs_, &OptionsDisplay::SelectRenderRate}};
     for (const auto &[combo, select] : choices)
         if (action.source == combo->Id())
         {
@@ -245,7 +246,7 @@ void OptionsDisplay::EndPositionEdit()
 
 void OptionsDisplay::AppendCombos(std::vector<Visual2DNode *> &combos) const
 {
-    combos.insert(combos.end(), {skinCombo_, resolutionCombo_, notationCombo_, renderRateCombo_, windowModeCombo_});
+    combos.insert(combos.end(), {skinCombo_, resolutionCombo_, notationCombo_, windowModeCombo_});
 }
 
 void OptionsDisplay::OnToggle()
@@ -272,7 +273,7 @@ void OptionsDisplay::Shutdown() noexcept
     resolutions_.clear();
     windowModeLabel_ = windowModeCombo_ = nullptr;
     notationLabel_ = notationCombo_ = nullptr;
-    renderRateLabel_ = renderRateCombo_ = nullptr;
+    renderRateLabel_ = renderRateTabs_ = nullptr;
     for (auto &slider : sliders_)
         slider.Shutdown();
     positionLabel_ = positionBox_ = positionMonitor_ = positionPicture_ = positionCenter_ = nullptr;

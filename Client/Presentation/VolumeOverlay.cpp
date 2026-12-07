@@ -38,12 +38,6 @@ namespace
             throw std::logic_error("A volume overlay label is missing its text.");
         return *text;
     }
-    int Percent(const AudioVolumes &volumes, const VolumeTarget target)
-    {
-        if (target == VolumeTarget::Music)
-            return volumes.music;
-        return target == VolumeTarget::Effects ? volumes.effects : volumes.master;
-    }
 } // namespace
 
 void VolumeOverlay::Initialize(ScreenVisual2DManager &visuals, IWindowControl *window)
@@ -155,7 +149,7 @@ void VolumeOverlay::Refresh(const VolumeTarget target)
     {
         auto &meter = meters_[i];
         const bool active = static_cast<VolumeTarget>(i) == target;
-        const auto percent = Percent(volumes, static_cast<VolumeTarget>(i));
+        const auto percent = volumes.*ChannelOf(static_cast<VolumeTarget>(i));
         auto &label = Text(*meter.label);
         const std::wstring caption(Captions[i]);
         if (label.Text() != caption)
@@ -164,7 +158,7 @@ void VolumeOverlay::Refresh(const VolumeTarget target)
             label.SetFont(fonts_.Text(caption));
         }
         label.SetTextColor(active ? ui_colors::theme::Sun : CaptionColour);
-        const float height = TrackHeight * static_cast<float>(percent) / AudioVolumes::Maximum;
+        const float height = TrackHeight * VolumeFillRatio(volumes, static_cast<VolumeTarget>(i));
         meter.fill->SetVisible(percent > 0);
         meter.fill->SetBounds({(ColumnWidth - TrackWidth) * 0.5F, TrackBottom, TrackWidth, height});
         Paint(*meter.fill, active ? ui_colors::theme::Sun : ui_colors::White);

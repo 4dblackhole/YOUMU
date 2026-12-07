@@ -108,11 +108,25 @@ Scene·View·공용 부품에 const 참조로 빌려준다. 테스트는 자기 
 
 ### 음량
 
-Audio 섹션 맨 위의 `Master volume`·`Music volume`·`Effects volume`은 0–100% 막대다. 각각 한 줄에 항목명·막대·백분율을 둔다.
+Audio 섹션 맨 위의 `Master volume`은 0–100%, `Music volume`·`Effects volume`은 0–300% 막대다. 각각 한 줄에 항목명·막대·백분율을 둔다.
 누르거나 끄는 동안 값이 보이고 놓을 때 한 번 저장한다. 저장에 실패하면 저장된 값으로 돌아가고 안내 칸에 오류를 낸다.
 막대는 엔진 슬라이더다([버튼·스위치·탭·슬라이더](#버튼스위치탭슬라이더)). 끄는 중에 끊기면(서랍 닫힘, 창 비활성) 값이 돌아가고
 저장하지 않는다.
 배율은 백분율에 비례하고 전체 음량이 두 값을 함께 줄인다(전체 50%·음악 50% → 음악 0.25배).
+음악과 효과음 중 하나라도 100%를 넘으면 둘 다 둘 중 큰 값으로 나눠 큰 쪽이 1배가 된다(`AudioVolumes`).
+배율 = 전체 × 값 / (100 × max(100, 음악, 효과음)).
+
+| 전체 | 음악 | 효과음 | 음악 배율 | 효과음 배율 |
+| --- | --- | --- | --- | --- |
+| 100 | 50 | 100 | 0.5 | 1 |
+| 100 | 200 | 100 | 1 | 0.5 |
+| 100 | 150 | 300 | 0.5 | 1 |
+| 50 | 200 | 100 | 0.5 | 0.25 |
+| 100 | 0 | 300 | 0 | 1 |
+
+- 둘 다 100% 이하면 각 값이 그대로 배율이다. 0%는 언제나 무음이다.
+- 음악·효과음 막대는 값이 막대 길이보다 많아 포인터로 모든 정수에 닿지 않는다. 그래서 끄는 값이 100%에서 막대 한 단위가
+  덮는 값 안이면 100%를 보이고 놓으면 100%를 저장한다(`OptionsPercentSlider::Binding::mark`).
 
 - 음악: 플레이 음원(`Music` bus), 곡 선택 미리듣기, 타이틀 음악 플레이어, 에디터의 곡.
 - 효과음: 그 밖의 모든 bus(HitSound·TickSound·UserInputFeedback·UI)와 에디터의 히트사운드·메트로놈.
@@ -125,7 +139,8 @@ Audio 섹션 맨 위의 `Master volume`·`Music volume`·`Effects volume`은 0�
 
 어느 화면에서든(플레이 중 포함) Alt를 누른 채 휠을 돌리면 음량이 바뀐다(`Presentation/VolumeOverlay`).
 
-- 한 칸 5%, 0–100%. 바꿀 때마다 `Option.ini`에 저장한다. 플레이·에디터는 다음 프레임에 적용한다.
+- 한 칸 5%. 전체는 0–100%, 음악·효과음은 0–300%. 바꿀 때마다 `Option.ini`에 저장한다. 플레이·에디터는 다음 프레임에 적용한다.
+  막대 높이는 그 음량의 범위에 대한 비율이다(음악·효과음 100%는 막대의 1/3).
 - 바꾸는 동안 오른쪽 아래(F7 띠 위)에 남색 판의 세 막대(Master·Music·Effects)가 보인다. 포인터가 막대 위면 그 음량을,
   아니면 전체 음량을 바꾼다. 바꾸는 막대는 금색이다.
 - 마지막 변경 1.2초 뒤에 사라진다. Alt를 누른 채 포인터가 판 위에 있으면 남는다.
@@ -277,6 +292,7 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 | `GhostButton` | 바탕 없음, 코발트 글자·아이콘, 가리키면 옅은 코발트 | 모달의 닫기·Reset, 옵션 서랍 닫기, 키 설정 닫기·지우기 |
 | `Switch` | 켜짐 코발트, 꺼짐 회청색, 흰 손잡이 | Play options 줄, 곡 필터·기록 필터 줄 |
 | `FormTabs` | 13px 800, 고른 탭은 코발트 글자와 밑줄 | Play options 단위·모드 옵션 |
+| `SegmentedTabsLook`(`OptionsPanelStyle`) | `FormTabs` 글자, 흰 칸에 옅은 코발트 테두리, 고른 탭은 코발트 바탕에 흰 글자, 밑줄 없음 | 옵션의 프레임 제한 |
 | `CompactTabs` | 12px 800, 같은 색 | 기록 필터 Any/On/Off·모드 옵션 |
 | `PercentSlider` | 옅은 코발트 레일, 코발트 채움, 남색 손잡이(스킨 `Options/Slider.*` 그림이 있으면 그 그림), 값 `n%` | 옵션 음량·키 빔 불투명도·배경 밝기 |
 
@@ -335,12 +351,12 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 | | `Notation` | `first` | `first`, `romanized` | 옵션의 `Song text` |
 | | `KeyBeamOpacity` | `100` | 0~100 % | 모든 모드의 키빔 |
 | | `BackgroundBrightness` | `100` | 0(검정)~100(그림 그대로) % | 플레이·로딩 배경 |
-| | `RenderRate` | `display` | `display`, `double`, `unlimited` | 옵션의 "프레임 제한" |
+| | `RenderRate` | `double` | `display`, `double`, `unlimited` | 옵션의 "프레임 제한". 기본값은 값이 없을 때만 쓴다 |
 | `Audio` | `Middleware` | `FMOD` | `FMOD` | |
 | | `Output` | `Automatic` | `Automatic`, `WASAPI`, `ASIO` | |
 | | `DriverIndex` | `-1` | -1 이상 | 엔진이 보고한 장치 번호(0부터). `-1`은 기본 장치 |
 | | `DriverName` | 빈 값 | 한 줄 | |
-| | `MasterVolume`, `MusicVolume`, `EffectsVolume` | `100` | 0~100 % | [음량](#음량) |
+| | `MasterVolume`, `MusicVolume`, `EffectsVolume` | `100` | 전체 0~100 %, 음악·효과음 0~300 % | [음량](#음량) |
 | | `DspBufferLength` | `256` | `128`, `256`, `512`, `1024` 샘플 | 버퍼 개수는 4로 고정. 다음 시작부터 적용 |
 | | `MusicLoading` | `whole` | `whole`, `double` | [음악 불러오기](Gameplay/Audio.md#음악-불러오기) |
 | `Controls` | `RestartKey` | `192`(백틱) | 십진 Virtual-Key | 연주 키·ESC·Space·F7 불가 |
@@ -366,7 +382,9 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
     저장에 실패하면 이전 위치로 되돌린다.
   - 창 모드에서는 칸이 꺼진다. 제목 표시줄을 끌어 옮긴 위치를 `YOUMUGame`이 엔진 `TakeUserMove`로 받아 같은 두 줄에 저장한다.
 - `BackgroundBrightness`: 로딩 화면의 플레이 설정 판에서 바꿔도 여기에 저장된다. 옵션의 슬라이더는 놓을 때 저장한다.
-- `RenderRate`: `display`는 모니터 주사율의 1배, `double`은 2배, `unlimited`는 Update마다 한 번 그린다. 고르면 바로 저장하고
+- `RenderRate`: `display`는 모니터 주사율의 1배, `double`은 2배, `unlimited`는 Update마다 한 번 그린다. 옵션에서는 `1x`·`2x`·`Unlimited`
+  탭이다. 새 설치는 `double`이다. 이 줄이 있는 `Option.ini`는 그 값을 쓴다(저장할 때마다 이 줄을 쓴다). 줄이 없거나 값이
+  틀리면 `double`이다. 고르면 바로 저장하고
   다음 Update에 적용한다. 판정은 입력의 QPC 시각을 쓰므로 그리는 빈도와 무관하지만, `unlimited`는 입력 시각 오차가
   프레임 한 장의 시간까지 늘 수 있다.
   다른 프로그램 창이 앞에 있으면 어느 값이든 초당 30회 이하로만 그린다(옵션 없음). Update·입력·오디오는 그대로 돈다.

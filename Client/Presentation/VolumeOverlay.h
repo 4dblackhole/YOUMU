@@ -19,15 +19,29 @@ enum class VolumeTarget : std::size_t
     Effects
 };
 
-// Alt+wheel volume step: 5% per wheel notch, kept within 0..100%. Fractional (touchpad) turns round to notches.
+// The volume a target changes.
+[[nodiscard]] constexpr AudioVolumes::Channel ChannelOf(const VolumeTarget target) noexcept
+{
+    if (target == VolumeTarget::Music)
+        return &AudioVolumes::music;
+    return target == VolumeTarget::Effects ? &AudioVolumes::effects : &AudioVolumes::master;
+}
+
+// How much of a meter's track the target's volume fills: its percentage over the top of its range.
+[[nodiscard]] constexpr float VolumeFillRatio(const AudioVolumes &volumes, const VolumeTarget target) noexcept
+{
+    const auto channel = ChannelOf(target);
+    return static_cast<float>(volumes.*channel) / static_cast<float>(AudioVolumes::MaximumOf(channel));
+}
+
+// Alt+wheel volume step: 5% per wheel notch, kept within the volume's range. Fractional (touchpad) turns round to
+// notches.
 [[nodiscard]] inline AudioVolumes StepVolume(AudioVolumes volumes, const VolumeTarget target, const float notches)
 {
     constexpr int StepPercent = 5;
-    int &percent = target == VolumeTarget::Music     ? volumes.music
-                   : target == VolumeTarget::Effects ? volumes.effects
-                                                     : volumes.master;
+    const auto channel = ChannelOf(target);
     const auto change = static_cast<int>(std::lround(notches)) * StepPercent;
-    percent = std::clamp(percent + change, 0, AudioVolumes::Maximum);
+    volumes.*channel = std::clamp(volumes.*channel + change, 0, AudioVolumes::MaximumOf(channel));
     return volumes;
 }
 

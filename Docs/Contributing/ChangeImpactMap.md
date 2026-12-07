@@ -38,13 +38,14 @@
 | 작업 | 소유 코드 | 회귀 |
 | --- | --- | --- |
 | 옵션 패널·키 편집·Option.ini | OptionsPanel(+`Submodules`), `App/OptionSettings` | RunOptionsPanelTests, OptionTimingTests |
-| 음량 | `App/AudioVolumes.h`, VolumeOverlay, SceneWheel.h, `Audio/GameplayAudioRouter`, SongPreviewController, EditorPlayback | RunOptionsPanelTests, RunGameplayAudioRetirementTests, EditorPlaybackTests, 청음 |
+| 음량 | `App/AudioVolumes.h`(300%·상대값), VolumeOverlay, OptionsPercentSlider, SceneWheel.h, `Audio/GameplayAudioRouter`, SongPreviewController, EditorPlayback | RunOptionsPanelTests, RunGameplayAudioRetirementTests, EditorPlaybackTests, 청음 |
 | 경고 대화상자 | UiAlert, 엔진 Modal·ScrollView·Text/TextWrap·Button(밑줄), UiTheme(Dialog·AlertButton·DangerButton), EditorAlerts.cpp | RunOptionsPanelTests, RunResultPresentationTests, RunMusicSelectViewTests, EditorAudioViewTests |
 | 드롭다운 | 엔진 Dropdown·PopupList, UiTheme·UiKit, 화면의 목록 열림 처리(MusicSelectView, LogoView) | 엔진 TestVisual2DDropdown, RunOptionsPanelTests, RunMusicSelectViewTests(TestSortListThroughScreen), RunTitlePlayerTests |
 | 평평한 모달·대화상자 틀 | 엔진 Modal·겹침 층, UiModal, UiNameDialog, UiTheme(Dialog), SongFavoritesPanel, OsuImportPanel, OptionsInput(키 설정 창), OptionsPanel(Dismissed), SongFilterPanel·RecordFilterPanel·PlayOptionsPanel(Enter/Esc) | 엔진 TestVisual2DModal, RunMusicSelectViewTests(TestFavoriteFolders), RunSkinTests, RunOptionsPanelTests(TestNameDialog, 키 대기 Dismissed) |
 | 버튼·스위치·탭·슬라이더 | 엔진 Button·Switch·TabGroup·Slider·ControlFill(그림 조각), UiTheme(스킨 부품·Refresh·Revision)·UiKit, YOUMUGame(테마 새로 채움), UiModal, PlayOptionsPanel, SongFilterPanel, RecordFilterPanel, OptionsPercentSlider, 기본 스킨 `Common/Buttons`·`Editor/Timeline` | 엔진 TestVisual2DButtons(TestSlices), RunOptionsPanelTests(TestVolumes), RunMusicSelectViewTests, RunSkinTests(ThemeChecks) |
 | 글로벌 오프셋 칸 | 엔진 NumberBox, OptionsNumberBox, OptionsAudio, OptionsPanelStyle(`NumberBoxLook`) | 엔진 TestVisual2DButtons(숫자 상자), RunOptionsPanelTests(TestExtraOptions) |
 | 해상도 드롭다운·너비·높이 상자 | 엔진 NumberBox·WindowControl, OptionsNumberBox, OptionsDisplay·OptionsDisplayResolution, OptionsPanelStyle(`NumberBoxLook`) | 엔진 TestVisual2DButtons(숫자 상자), `--window-control`, RunOptionsPanelTests(TestExtraOptions) |
+| 프레임 제한 탭 | 엔진 TabGroup, OptionsCategory(`CreateTabField`), OptionsDisplay, OptionsPanelStyle(`SegmentedTabsLook`), `App/OptionSettings`(`RenderRate` 기본값) | 엔진 TestVisual2DButtons(탭), RunOptionsPanelTests(TestExtraOptions·TestOptionPersistence) |
 | 컨트롤 스타일·만들기(입력칸, 스크롤바) | UiTheme, UiKit | RunMusicSelectViewTests, RunOptionsPanelTests, RunSkinTests, RunEditorPresentationTests |
 | 툴팁 | 엔진 Tooltip, UiTheme(Tooltip), UiKit(Hint), `[Tooltips]` 문구 | 엔진 TestVisual2DHints, RunOptionsPanelTests(TestTooltipHints), RunMusicSelectViewTests, RunResultPresentationTests |
 | 스크롤(곡 목록·폴더 탭·옵션 본문) | 엔진 ScrollView·Scrollbar, SongListView, SongFavoriteTabs, OptionsPanel | TestSongListScrolling(RunMusicSelectViewTests), RunOptionsPanelTests, 엔진 TestVisual2DControls |

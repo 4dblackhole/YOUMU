@@ -35,13 +35,15 @@ void OptionsAudio::CreateVolumeControls()
     const std::array<OptionsPercentSlider::Binding, VolumeSliderCount> bindings{
         OptionsPercentSlider::Binding{[](const OptionValues &values) { return values.volumes.master; },
                                       [](OptionValues &values, const int percent) { values.volumes.master = percent; },
-                                      "Options.masterVolume"},
+                                      "Options.masterVolume", AudioVolumes::MaximumOf(&AudioVolumes::master)},
         OptionsPercentSlider::Binding{[](const OptionValues &values) { return values.volumes.music; },
                                       [](OptionValues &values, const int percent) { values.volumes.music = percent; },
-                                      "Options.musicVolume"},
+                                      "Options.musicVolume", AudioVolumes::MaximumOf(&AudioVolumes::music),
+                                      AudioVolumes::Unity},
         OptionsPercentSlider::Binding{[](const OptionValues &values) { return values.volumes.effects; },
                                       [](OptionValues &values, const int percent) { values.volumes.effects = percent; },
-                                      "Options.effectsVolume"}};
+                                      "Options.effectsVolume", AudioVolumes::MaximumOf(&AudioVolumes::effects),
+                                      AudioVolumes::Unity}};
     // The three volumes share one block of inline rows to keep the Audio section short.
     const float top = context_.NextInlineRows(VolumeSliderCount);
     for (std::size_t i = 0; i < VolumeSliderCount; ++i)
