@@ -49,7 +49,8 @@ class SongInformationPanel final
     void ShowPattern(const SongCatalogPattern &pattern, TextNotation notation);
     void ClearPattern();
     void ShowStats(const SongCatalogPattern &pattern);
-    void SetBpmHint(const PhantomCore::TooltipContent &hint);
+    // The tooltip of a figure cell, on its caption and its value; empty content removes it.
+    void SetStatHint(std::size_t stat, const PhantomCore::TooltipContent &hint);
 
     const SongSelectUi ui_;
     SongBackgroundPreview &artwork_; // MusicSelectView's, which outlives its parts.
