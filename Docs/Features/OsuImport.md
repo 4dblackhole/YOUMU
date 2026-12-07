@@ -74,6 +74,7 @@ git clone https://github.com/4dblackhole/OsuTaikoConverter.git ../OsuTaikoConver
 변환 결과의 범위:
 
 - 변환된 YMP는 `HP: 9.00`이다. 판정·점수·롱노트 동작과 JudgeLevel의 판정 범위는 [Client 판정 규칙](Gameplay/Rules.md)을 따른다.
+- osu! `PreviewTime`은 YMP `Preview Time`이 된다(`-1`·없음이면 쓰지 않음, 곡 선택은 처음부터).
 - 커스텀 샘플·영상·스토리보드는 가져오지 않고 기본 스킨 히트사운드를 쓴다.
 
 ## 차지된 위치의 노트

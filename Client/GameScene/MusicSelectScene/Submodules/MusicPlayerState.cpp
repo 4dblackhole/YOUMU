@@ -1,6 +1,7 @@
 #include "MusicPlayerState.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace
 {
@@ -69,6 +70,16 @@ std::uint64_t MusicPlayerState::ClampToTrack(const std::uint64_t position) const
         return position;
     const auto last = *duration_ > EndMarginMicroseconds ? *duration_ - EndMarginMicroseconds : 0;
     return std::min(position, last);
+}
+
+std::uint64_t PreviewStartMicroseconds(const std::optional<std::int64_t> previewMilliseconds) noexcept
+{
+    constexpr std::uint64_t MicrosecondsPerMillisecond = 1'000;
+    constexpr std::uint64_t Largest = std::numeric_limits<std::uint64_t>::max() / MicrosecondsPerMillisecond;
+    // The parser keeps only times of 0 or more.
+    if (!previewMilliseconds || *previewMilliseconds <= 0)
+        return 0;
+    return std::min(static_cast<std::uint64_t>(*previewMilliseconds), Largest) * MicrosecondsPerMillisecond;
 }
 
 std::optional<std::size_t> StepPlaylist(const std::size_t count, const std::size_t current, const int delta) noexcept

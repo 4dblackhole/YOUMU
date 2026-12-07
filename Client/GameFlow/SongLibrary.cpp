@@ -112,7 +112,7 @@ void SongLibrary::StepTrack(const int delta)
     if (song->audioPath == player_.CurrentTrack())
         player_.RestartTrack();
     else
-        player_.SyncTrack(song->audioPath, true);
+        player_.SyncTrack(song->audioPath, true, 0);
 }
 
 void SongLibrary::PreviousTrack()
@@ -132,7 +132,10 @@ void SongLibrary::UpdatePlayback(const double deltaSeconds, const Screen screen)
         trackChosen_ = true;
     player_.SetVolumeScale(options_.Values().volumes.Music());
     player_.SetLoading(options_.Values().musicLoading);
-    player_.SyncTrack(song != nullptr ? song->audioPath : std::filesystem::path{}, screen.resumesTrack);
+    const SongCatalogPattern *pattern = selection_.SelectedPattern();
+    const bool previewed = screen.startsAtPreview && pattern != nullptr;
+    const std::uint64_t start = previewed ? PreviewStartMicroseconds(pattern->pattern.previewMilliseconds) : 0;
+    player_.SyncTrack(song != nullptr ? song->audioPath : std::filesystem::path{}, screen.resumesTrack, start);
     if (player_.UpdatePreviewAudio(deltaSeconds, screen.atEnd))
         StepTrack(1);
 }
