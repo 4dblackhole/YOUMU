@@ -117,8 +117,12 @@ bool OptionsDisplay::ProcessAction(const Action &action)
     if (action.source == skinCombo_->Id())
         return SelectSkin(*selected);
     // The window and text choices end any number being typed first.
-    const std::array choices{std::pair{resolutionCombo_, &OptionsDisplay::SelectResolution},
-                             std::pair{windowModeCombo_, &OptionsDisplay::SelectWindowMode},
+    if (action.source == resolutionCombo_->Id())
+    {
+        SelectResolution(*selected);
+        return true;
+    }
+    const std::array choices{std::pair{windowModeCombo_, &OptionsDisplay::SelectWindowMode},
                              std::pair{notationCombo_, &OptionsDisplay::SelectNotation},
                              std::pair{renderRateCombo_, &OptionsDisplay::SelectRenderRate}};
     for (const auto &[combo, select] : choices)
@@ -204,29 +208,31 @@ OptionsPointer OptionsDisplay::ProcessPointer(const InputState &input, const std
         if (slider.IsDragging())
             return OptionsPointer::Sliding;
     // A resolution box's drag is the engine box's own; it holds the frame while it lasts.
-    if (ResolutionBoxDragging())
-        return OptionsPointer::Sliding;
+    for (const auto &box : resolutionBoxes_)
+        if (box.IsDragging())
+            return OptionsPointer::Sliding;
     return ProcessPositionDrag(input, canvasPointer, hoveredNode) ? OptionsPointer::Consumed : OptionsPointer::Free;
 }
 
+// The drawer routes key presses to the category that types; here only a position number takes them (a resolution
+// box takes its keys from the engine's keyboard router).
 void OptionsDisplay::HandleKey(const std::uint16_t virtualKey)
 {
-    EditPosition(virtualKey);
+    if (positionEdit_)
+        EditPosition(virtualKey);
 }
 
 bool OptionsDisplay::OwnsKeyboard() const noexcept
 {
-    const auto editing = [](const Visual2DNode *node) {
-        const auto *box = node != nullptr ? node->GetComponent<NumberBoxComponent>() : nullptr;
-        return box != nullptr && box->IsEditing();
-    };
-    return positionEdit_.has_value() || std::ranges::any_of(resolutionBoxes_, editing);
+    const auto typing = [](const OptionsNumberBox &box) { return box.OwnsKeyboard(); };
+    return positionEdit_.has_value() || std::ranges::any_of(resolutionBoxes_, typing);
 }
 
 void OptionsDisplay::CancelKeyboardEdit()
 {
     EndPositionEdit();
-    EndResolutionEdit();
+    for (auto &box : resolutionBoxes_)
+        box.EndEdit();
 }
 
 void OptionsDisplay::EndPositionEdit()
@@ -255,12 +261,14 @@ void OptionsDisplay::OnOpened()
 
 void OptionsDisplay::Shutdown() noexcept
 {
+    // A step a resolution box still waited for (the screen went with the keyboard on it) applies first, while the
+    // controls it refreshes are still here.
+    for (auto &box : resolutionBoxes_)
+        box.Shutdown();
     skinLabel_ = skinCombo_ = nullptr;
     skinNames_.clear();
     resolutionLabel_ = resolutionCombo_ = nullptr;
     resolutions_.clear();
-    resolutionBoxes_ = {};
-    pendingResolution_.reset();
     windowModeLabel_ = windowModeCombo_ = nullptr;
     notationLabel_ = notationCombo_ = nullptr;
     renderRateLabel_ = renderRateCombo_ = nullptr;

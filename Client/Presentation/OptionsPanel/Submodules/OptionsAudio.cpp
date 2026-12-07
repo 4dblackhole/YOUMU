@@ -12,8 +12,8 @@ using namespace options_ui;
 namespace
 {
     constexpr std::array VolumeNames{"Master", "Music", "Effects"};
-    // A press must move this far before it becomes a drag; then one Canvas pixel is one millisecond.
-    constexpr float OffsetDragThreshold = 4.0F, OffsetPixelsPerMs = 1.0F;
+    // After the drag threshold one Canvas pixel is one millisecond.
+    constexpr float OffsetPixelsPerMs = 1.0F;
 } // namespace
 
 std::vector<float> OptionsAudio::FieldHeights() const
@@ -71,11 +71,13 @@ void OptionsAudio::CreateOffsetControls()
     const NumberBoxRange range{std::numeric_limits<std::int32_t>::min(), std::numeric_limits<std::int32_t>::max(), 1, 0};
     auto look = NumberBoxLook(context_.Theme(), FieldBoxWidth, L"ms");
     look.pixelsPerStep = OffsetPixelsPerMs;
-    look.dragThreshold = OffsetDragThreshold;
+    look.dragThreshold = NumberDragThreshold;
     const Rect box = TopLeft({ContentLeft, top + ControlOffset, FieldBoxWidth, ControlHeight}, contentHeight);
-    offsetBox_ = &CreateNumberBox(content, {box.x, box.y, FieldBoxWidth + UnitRoom, box.height}, range,
-                                  context_.Settings().Values().globalOffsetMs, std::move(look), "Options.Offset.Input");
-    AddFieldLine(content, box, offsetBox_->ZIndex(), "Options.Offset.Line");
+    offset_.Create(context_, {box.x, box.y, FieldBoxWidth + UnitRoom, box.height}, range, std::move(look),
+                   "Options.Offset.Input",
+                   {[this] { return static_cast<double>(context_.Settings().Values().globalOffsetMs); },
+                    [this](const double value) { SaveOffset(static_cast<std::int32_t>(std::llround(value))); }});
+    AddFieldLine(content, box, offset_.Node().ZIndex(), "Options.Offset.Line");
 }
 
 void OptionsAudio::Refresh()
@@ -145,10 +147,7 @@ void OptionsAudio::RefreshDeviceControls()
 void OptionsAudio::RefreshOffsetControls()
 {
     SetCaption(context_.Fonts(), *offsetLabel_, std::wstring(Options(context_.Texts()).globalOffset));
-    // Typing or a drag shows its own text until it is saved or given up.
-    auto &box = OffsetBox();
-    if (!box.IsEditing() && !box.IsDragging())
-        box.SetValue(context_.Settings().Values().globalOffsetMs);
+    offset_.Refresh();
 }
 
 std::wstring OptionsAudio::Notice() const
@@ -181,7 +180,7 @@ bool OptionsAudio::ProcessAction(const Action &action)
     for (auto &volume : volumes_)
         if (volume.ProcessAction(context_, action))
             return true;
-    if (ProcessOffsetAction(action))
+    if (offset_.ProcessAction(context_, *this, action))
         return true;
     if (action.Type() != ActionType::SelectionChanged)
         return false;
@@ -289,89 +288,34 @@ OptionsPointer OptionsAudio::ProcessPointer(const InputState &, const std::optio
         if (volume.IsDragging())
             return OptionsPointer::Sliding;
     // The offset box's drag is the engine box's own; it holds the frame while it lasts.
-    return OffsetBox().IsDragging() ? OptionsPointer::Sliding : OptionsPointer::Free;
-}
-
-NumberBoxComponent &OptionsAudio::OffsetBox() const
-{
-    return RequireComponent<NumberBoxComponent>(*offsetBox_);
+    return offset_.IsDragging() ? OptionsPointer::Sliding : OptionsPointer::Free;
 }
 
 bool OptionsAudio::OwnsKeyboard() const noexcept
 {
-    const auto *box = offsetBox_ != nullptr ? offsetBox_->GetComponent<NumberBoxComponent>() : nullptr;
-    return box != nullptr && box->IsEditing();
-}
-
-bool OptionsAudio::ProcessOffsetAction(const Action &action)
-{
-    if (offsetBox_ == nullptr || action.source != offsetBox_->Id())
-        return false;
-    const auto type = action.Type();
-    if (type == ActionType::ValueChanged)
-        context_.CollapseCombos();
-    else if (action.FocusGained() == true)
-        context_.CancelOtherKeyboardEdits(*this); // A position number being typed ends; the keys are this box's.
-    else if (action.FocusGained() == false)
-        ShowSavedPendingOffset();
-    if (type != ActionType::ValueCommitted)
-        return true;
-    // The box keeps the value within int32 and whole.
-    const auto value = static_cast<std::int32_t>(std::llround(action.Value().value_or(0.0)));
-    if (OffsetBox().IsEditing())
-    {
-        pendingOffset_ = value;
-        return true;
-    }
-    pendingOffset_.reset();
-    SaveOffset(value);
-    context_.RefreshStatus();
-    return true;
+    return offset_.OwnsKeyboard();
 }
 
 void OptionsAudio::SaveOffset(const std::int32_t offset)
 {
-    if (offset == context_.Settings().Values().globalOffsetMs)
-        return;
-    auto candidate = context_.Settings().Values();
-    candidate.globalOffsetMs = offset;
-    static_cast<void>(context_.Save(candidate));
-}
-
-bool OptionsAudio::SavePendingOffset()
-{
-    const std::optional<std::int32_t> pending = std::exchange(pendingOffset_, std::nullopt);
-    if (!pending)
-        return false;
-    SaveOffset(*pending);
-    return true;
-}
-
-void OptionsAudio::ShowSavedPendingOffset()
-{
-    const bool saved = SavePendingOffset();
-    if (saved)
-        context_.RefreshStatus();
-}
-
-void OptionsAudio::OnClosed()
-{
-    ShowSavedPendingOffset();
+    if (offset != context_.Settings().Values().globalOffsetMs)
+    {
+        auto candidate = context_.Settings().Values();
+        candidate.globalOffsetMs = offset;
+        static_cast<void>(context_.Save(candidate));
+    }
+    context_.RefreshStatus();
 }
 
 void OptionsAudio::HandleKey(std::uint16_t)
 {
 }
 
-// Another keyboard edit starts: the offset box shows the saved value again and gives its focus up.
+// Another keyboard edit starts (or the drawer closes): steps already taken are saved, then the offset box shows the
+// saved value again and gives its focus up.
 void OptionsAudio::CancelKeyboardEdit()
 {
-    if (offsetBox_ == nullptr)
-        return;
-    // Steps already taken stay: they are saved (the footer shows how) before the box shows the saved value again.
-    ShowSavedPendingOffset();
-    OffsetBox().SetValue(context_.Settings().Values().globalOffsetMs);
-    OffsetBox().ReleaseFocus();
+    offset_.EndEdit();
 }
 
 void OptionsAudio::AppendCombos(std::vector<Visual2DNode *> &combos) const
@@ -387,8 +331,7 @@ void OptionsAudio::Shutdown() noexcept
     middlewareLabel_ = outputLabel_ = driverLabel_ = bufferLabel_ = musicLabel_ = nullptr;
     middlewareCombo_ = outputCombo_ = driverCombo_ = bufferCombo_ = musicCombo_ = nullptr;
     driverIndices_.clear();
-    // A step the box still waited to save (the screen went with the keyboard on it) is saved now; a failed save
-    // is reported by OptionSettings::Save's result, not by an exception.
-    static_cast<void>(SavePendingOffset());
-    offsetLabel_ = offsetBox_ = nullptr;
+    // A step the box still waited to save (the screen went with the keyboard on it) is saved now.
+    offset_.Shutdown();
+    offsetLabel_ = nullptr;
 }

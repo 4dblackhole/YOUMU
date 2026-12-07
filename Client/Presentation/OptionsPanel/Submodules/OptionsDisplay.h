@@ -1,5 +1,6 @@
 #pragma once
 #include "OptionsCategory.h"
+#include "OptionsNumberBox.h"
 #include "OptionsPercentSlider.h"
 
 #include <array>
@@ -39,21 +40,16 @@ class OptionsDisplay final : public OptionsCategory
     void SelectRenderRate(std::size_t index);
 
     // Resolution (OptionsDisplayResolution): a drop-down of the monitor's sizes (a size not in it shows as Custom)
-    // and, under it, a width box (256..monitor width) and a height box (144..monitor height). A pick sets both boxes.
-    // A box applies its side when its typing ends (Enter, a press elsewhere, a released drag, another edit, the
-    // drawer closing). Wheel and Up/Down steps made while it keeps the keyboard wait in pendingResolution_ and apply
-    // once then. Applied sizes are saved; a failed save puts the window back.
+    // and, under it, a width box (256..monitor width) and a height box (144..monitor height), drawer number boxes
+    // (OptionsNumberBox): a box applies its side with the window's other side when its typing ends. A pick sets
+    // both sides and drops a waiting step. The size the window took is saved; a failed save puts the window back.
     void CreateResolutionControls();
     void RefreshResolutionControls();
     void SelectResolution(std::size_t index);
     bool ProcessResolutionAction(const PhantomCore::Action &action);
     void ApplyResolution(PhantomCore::WindowResolution size);
-    // Applies a waiting step (pendingResolution_), if any.
-    void ApplyPendingResolution();
-    // Ends a box's typing: a waiting step applies, and the box shows the window's size and gives the keyboard up.
-    void EndResolutionEdit();
-    [[nodiscard]] PhantomCore::NumberBoxComponent &ResolutionBox(std::size_t side) const;
-    [[nodiscard]] bool ResolutionBoxDragging() const;
+    // The window's client size, or the saved one without a window.
+    [[nodiscard]] PhantomCore::WindowResolution CurrentResolution() const;
 
     // Screen position (OptionsDisplayPosition): a box with the monitor and the game picture inside it, X and Y
     // number fields and a Center button. Dragging the picture or entering a number moves the window when the
@@ -87,8 +83,7 @@ class OptionsDisplay final : public OptionsCategory
     std::vector<std::wstring> skinNames_;
     PhantomCore::Visual2DNode *resolutionLabel_{}, *resolutionCombo_{};
     std::vector<PhantomCore::WindowResolution> resolutions_;
-    std::array<PhantomCore::Visual2DNode *, 2> resolutionBoxes_{}; // Width, height: engine number boxes.
-    std::optional<PhantomCore::WindowResolution> pendingResolution_;
+    std::array<OptionsNumberBox, 2> resolutionBoxes_{}; // Width, height.
     PhantomCore::Visual2DNode *windowModeLabel_{}, *windowModeCombo_{};
     PhantomCore::Visual2DNode *notationLabel_{}, *notationCombo_{};
     PhantomCore::Visual2DNode *renderRateLabel_{}, *renderRateCombo_{};

@@ -620,7 +620,8 @@ namespace
         Check(nextRun.Load(error) && nextRun.Values().language == Language::Korean &&
               nextRun.Values().audioOutput == AudioOutputBackend::Asio,
               "The next run must read the most recent successful settings.");
-        Check(DriverIndexOf(nextRun.Values().audioDriver) == 5, "The next run must read the most recent successful settings.");
+        Check(DriverIndexOf(nextRun.Values().audioDriver) == 5,
+              "The next run must read the most recent successful settings.");
         backend->devices.clear();
         backend->driver = -1;
         panel.RefreshTexts();
@@ -641,6 +642,8 @@ namespace
         std::optional<WindowPosition> placement;
         bool reject{};
         int resizes{}; // Accepted SetClientSize calls.
+        // The largest client Windows lets the window take (its maximum tracking size); none takes any size.
+        std::optional<WindowResolution> largest;
         WindowResolution ClientSize() const noexcept override
         {
             return size;
@@ -656,7 +659,9 @@ namespace
                 error = "Injected resize failure";
                 return false;
             }
-            size = value;
+            size = largest ? WindowResolution{std::min(value.width, largest->width),
+                                              std::min(value.height, largest->height)}
+                           : value;
             ++resizes;
             error.clear();
             return true;
@@ -746,6 +751,7 @@ namespace
             const auto &width = *widthNode.GetComponent<NumberBoxComponent>();
             const auto &height = *heightNode.GetComponent<NumberBoxComponent>();
             auto &combo = Combo(canvas, "Options.Resolution.Combo");
+            const auto expect = [](const bool value, const char *message) { Check(value, message); };
             const auto at = [&](Visual2DNode &node) {
                 Reveal(canvas, node);
                 return Centre(node);
@@ -761,6 +767,10 @@ namespace
             };
             const auto key = [&](Visual2DNode &node, const std::uint16_t virtualKey) {
                 drive(at(node), false, false, {{TextInputEvent::EditKey{virtualKey, false, false, false}}});
+            };
+            const auto keys = [&](Visual2DNode &node, const std::uint16_t virtualKey, const int count) {
+                for (int repeat = 0; repeat < count; ++repeat)
+                    key(node, virtualKey);
             };
             // Clicks the box, replaces its text and presses last (Enter or Escape).
             const auto typeInto = [&](Visual2DNode &node, const std::wstring_view text, const std::uint16_t last) {
@@ -779,62 +789,111 @@ namespace
                 return width.Value() == shownWidth && height.Value() == shownHeight;
             };
             const auto pick = [&](const std::size_t index) {
-                Check(panel.ProcessAction(Select(canvas, "Options.Resolution.Combo", index)), "A resolution is picked.");
+                Check(panel.ProcessAction(Select(canvas, "Options.Resolution.Combo", index)),
+                      "A resolution is picked.");
             };
-            Check(shows(960, 540), "The boxes show the window's size.");
-            Check(width.Range().minimum == 256 && width.Range().maximum == 1920, "Width goes from 256 to the monitor's.");
-            Check(height.Range().minimum == 144 && height.Range().maximum == 1080, "Height goes from 144 to the monitor's.");
+            expect(shows(960, 540), "The boxes show the window's size.");
+            expect(width.Range().minimum == 256 && width.Range().maximum == 1920,
+                   "Width goes from 256 to the monitor's.");
+            expect(height.Range().minimum == 144 && height.Range().maximum == 1080,
+                   "Height goes from 144 to the monitor's.");
             pick(0);
-            Check(window.size == WindowResolution{1280, 720} && shows(1280, 720), "A pick sets both boxes.");
+            expect(window.size == WindowResolution{1280, 720} && shows(1280, 720), "A pick sets both boxes.");
             pick(1);
-            Check(shows(960, 540) && combo.Items().size() == 2, "A listed size adds no Custom item.");
+            expect(shows(960, 540) && combo.Items().size() == 2, "A listed size adds no Custom item.");
 
             typeInto(widthNode, L"1000", VK_RETURN);
-            Check(window.size == WindowResolution{1000, 540} && saved() == window.size,
-                  "Enter applies the typed width with the window's height and saves the size.");
-            Check(combo.Items().size() == 3 && combo.SelectedIndex() == 2, "A size not in the list is the last item.");
-            Check(combo.Items()[2] == L"Custom (1000 × 540)" && !panel.OwnsKeyboard(),
-                  "The drop-down shows it as Custom and the typing has ended.");
+            expect(window.size == WindowResolution{1000, 540} && saved() == window.size,
+                   "Enter applies the typed width with the window's height and saves the size.");
+            expect(combo.Items().size() == 3 && combo.SelectedIndex() == 2, "A size not in the list is the last item.");
+            expect(combo.Items()[2] == L"Custom (1000 × 540)" && !panel.OwnsKeyboard(),
+                   "The drop-down shows it as Custom and the typing has ended.");
+            pick(0);
+            expect(window.size == WindowResolution{1280, 720} && combo.Items().size() == 2,
+                   "Picking a listed size after Custom drops the Custom item.");
+            expect(combo.SelectedIndex() == 0 && shows(1280, 720), "The picked size stays selected.");
+            pick(1);
             typeInto(heightNode, L"2000", VK_RETURN);
-            Check(window.size == WindowResolution{1000, 1080} && shows(1000, 1080),
-                  "A height past the monitor is kept at the monitor's.");
+            expect(window.size == WindowResolution{960, 1080} && shows(960, 1080),
+                   "A height past the monitor is kept at the monitor's.");
             typeInto(widthNode, L"100", VK_RETURN);
-            Check(window.size == WindowResolution{256, 1080} && saved() == window.size, "A width under 256 is 256.");
+            expect(window.size == WindowResolution{256, 1080} && saved() == window.size, "A width under 256 is 256.");
             typeInto(widthNode, L"700", VK_ESCAPE);
-            Check(window.size.width == 256 && width.Value() == 256, "Escape drops the typed width.");
+            expect(window.size.width == 256 && width.Value() == 256, "Escape drops the typed width.");
+            clickOn(widthNode);
+            key(widthNode, VK_DOWN);
+            key(widthNode, VK_RETURN);
+            expect(window.size.width == 256 && width.Value() == 256, "Down stops at 256.");
 
             // Steps wait while the box keeps the keyboard and apply once when the typing ends.
             int resizes = window.resizes;
             clickOn(widthNode);
-            for (int step = 0; step < 3; ++step)
-                key(widthNode, VK_UP);
-            Check(width.Value() == 259 && window.size.width == 256, "Up steps the width box and waits.");
-            Check(window.resizes == resizes && saved().width == 256, "A waiting step neither resizes nor saves.");
+            keys(widthNode, VK_UP, 3);
+            expect(width.Value() == 259 && window.size.width == 256, "Up steps the width box and waits.");
+            expect(window.resizes == resizes && saved().width == 256, "A waiting step neither resizes nor saves.");
             clickOn(FindNode(canvas.Root(), "Options.Resolution.Label"));
-            Check(window.size.width == 259 && saved().width == 259, "A press elsewhere applies the steps.");
-            Check(window.resizes == resizes + 1 && !panel.OwnsKeyboard(), "The steps apply in one resize.");
+            expect(window.size.width == 259 && saved().width == 259, "A press elsewhere applies the steps.");
+            expect(window.resizes == resizes + 1 && !panel.OwnsKeyboard(), "The steps apply in one resize.");
             clickOn(widthNode);
             key(widthNode, VK_DOWN);
             clickOn(heightNode);
-            Check(window.size.width == 258 && height.IsEditing(), "Taking the height box applies the width's step first.");
+            expect(window.size.width == 258 && height.IsEditing(),
+                   "Taking the height box applies the width's step first.");
             key(heightNode, VK_DOWN);
             key(heightNode, VK_RETURN);
-            Check(window.size == WindowResolution{258, 1079} && saved() == window.size, "Enter applies the height's step.");
+            expect(window.size == WindowResolution{258, 1079} && saved() == window.size,
+                   "Enter applies the height's step.");
+            // Escape drops only typed text: the steps stay and apply as the typing ends.
+            clickOn(widthNode);
+            keys(widthNode, VK_UP, 3);
+            key(widthNode, VK_ESCAPE);
+            expect(window.size.width == 261 && saved().width == 261, "Escape after steps applies the steps.");
+            // A pick replaces both sides: a waiting step is dropped and the window resizes once.
             resizes = window.resizes;
             clickOn(widthNode);
             key(widthNode, VK_UP);
             pick(1);
-            Check(window.size == WindowResolution{960, 540} && window.resizes == resizes + 2,
-                  "A pick applies a waiting step, then the picked size.");
-            Check(shows(960, 540), "After a pick the boxes show it.");
-            drive(at(widthNode), false, false); // The box gives the keyboard up on the keyboard's next turn.
-            Check(!panel.OwnsKeyboard(), "After a pick nothing types.");
+            expect(window.size == WindowResolution{960, 540} && window.resizes == resizes + 1,
+                   "A pick drops a waiting step and resizes once.");
+            expect(shows(960, 540) && !panel.OwnsKeyboard(), "After a pick the boxes show it and nothing types.");
+            // Another refresh while a step waits keeps the step shown, and it applies when the typing ends. (The frame
+            // after the pick, the box gives the keyboard up, before the next press.)
+            drive(at(widthNode), false, false);
+            clickOn(widthNode);
+            key(widthNode, VK_UP);
+            panel.RefreshTexts();
+            expect(width.Value() == 961 && window.size.width == 960, "A refresh keeps a waiting step shown.");
+            key(widthNode, VK_RETURN);
+            expect(window.size.width == 961 && saved().width == 961, "The shown step applies when the typing ends.");
 
+            // A failed save puts the window back, as a pick's does.
+            SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_READONLY);
+            typeInto(widthNode, L"1100", VK_RETURN);
+            SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_NORMAL);
+            expect(window.size.width == 961 && saved().width == 961,
+                   "A box whose size cannot be saved puts the window back.");
+            expect(width.Value() == 961, "The box shows the window's width again.");
             window.reject = true;
             typeInto(widthNode, L"800", VK_RETURN);
-            Check(window.size.width == 960 && saved().width == 960, "A refused resize keeps the size and the saved one.");
-            Check(width.Value() == 960, "A refused resize shows the window's width again.");
             window.reject = false;
+            expect(window.size.width == 961 && saved().width == 961,
+                   "A refused resize keeps the size and the saved one.");
+            expect(width.Value() == 961, "A refused resize shows the window's width again.");
+            // Windows keeps a window under its largest size: the size saved and shown is the one the window took.
+            window.largest = WindowResolution{1500, 1000};
+            typeInto(widthNode, L"1800", VK_RETURN);
+            window.largest.reset();
+            expect(window.size.width == 1500 && saved().width == 1500, "The saved width is the one the window took.");
+            expect(width.Value() == 1500, "The box shows the width the window took.");
+            // A window larger than its monitor (moved from a larger one) shows its own size; a height keeps that width.
+            window.size = WindowResolution{2560, 1440};
+            panel.RefreshTexts();
+            expect(shows(2560, 1440) && width.Range().maximum == 2560,
+                   "A window larger than its monitor shows its size.");
+            typeInto(heightNode, L"1000", VK_RETURN);
+            expect(window.size == WindowResolution{2560, 1000} && saved() == window.size,
+                   "A height on a window wider than its monitor keeps its width.");
+            pick(1);
 
             // Held Up repeats a key a frame: 300 repeats resize nothing until the typing ends, then once.
             {
@@ -842,21 +901,21 @@ namespace
                 resizes = window.resizes;
                 clickOn(widthNode);
                 const auto began = std::chrono::steady_clock::now();
-                for (int repeat = 0; repeat < Repeats; ++repeat)
-                    key(widthNode, VK_UP);
+                keys(widthNode, VK_UP, Repeats);
                 const auto spent = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began);
-                Check(width.Value() == 960 + Repeats && window.resizes == resizes, "Held Up steps and resizes nothing yet.");
+                expect(width.Value() == 960 + Repeats && window.resizes == resizes,
+                       "Held Up steps and resizes nothing yet.");
                 key(widthNode, VK_RETURN);
-                Check(window.size.width == 960 + Repeats && window.resizes == resizes + 1, "The held steps apply once.");
-                std::cout << "Options resolution stress: " << Repeats << " held Up repeats in " << spent.count() << " ms."
-                          << std::endl;
+                expect(window.size.width == 960 + Repeats && window.resizes == resizes + 1,
+                       "The held steps apply once.");
+                std::cout << "Options resolution stress: " << Repeats << " held Up repeats in " << spent.count()
+                          << " ms." << std::endl;
                 clickOn(widthNode);
-                for (int repeat = 0; repeat < 2000; ++repeat)
-                    key(widthNode, VK_UP);
-                Check(width.Value() == 1920, "Steps stop at the monitor's width.");
+                keys(widthNode, VK_UP, 2000);
+                expect(width.Value() == 1920, "Steps stop at the monitor's width.");
                 key(widthNode, VK_RETURN);
-                Check(window.size.width == 1920 && combo.Items()[combo.SelectedIndex()] == L"Custom (1920 × 540)",
-                      "The width at the monitor's applies as a Custom size.");
+                expect(window.size.width == 1920 && combo.Items()[combo.SelectedIndex()] == L"Custom (1920 × 540)",
+                       "The width at the monitor's applies as a Custom size.");
             }
 
             // A drag: a pixel per Canvas unit from the width at the press, applied once on the release.
@@ -868,10 +927,33 @@ namespace
             drive({centre.x + 30, centre.y}, true, false);
             const bool waited = width.Value() == 990 && window.size.width == 960;
             drive({centre.x + 30, centre.y}, false, true);
-            Check(waited && window.size.width == 990, "A drag shows the width and applies it on the release.");
-            Check(window.resizes == resizes + 1 && !panel.OwnsKeyboard(), "A drag resizes once and leaves no typing.");
+            expect(waited && window.size.width == 990, "A drag shows the width and applies it on the release.");
+            expect(window.resizes == resizes + 1 && !panel.OwnsKeyboard(), "A drag resizes once and leaves no typing.");
             pick(1);
-            Check(window.size == WindowResolution{960, 540} && saved() == window.size, "The window is back at 960x540.");
+
+            // Keys the drawer routes (KeyPress) while a box types are the box's: no position number takes them.
+            {
+                const auto placement = window.placement;
+                const auto position = settings.Values().windowPosition;
+                clickOn(widthNode);
+                expect(panel.HandleKey('7', router) && panel.HandleKey(VK_RETURN, router),
+                       "The typing box holds the keys.");
+                expect(window.placement == placement && settings.Values().windowPosition == position,
+                       "Keys meant for a box move no window.");
+                key(widthNode, VK_ESCAPE);
+            }
+            // Closing the drawer applies a waiting step; the drawer opens again for the checks after these.
+            clickOn(widthNode);
+            key(widthNode, VK_UP);
+            panel.Toggle();
+            expect(window.size.width == 961 && saved().width == 961, "Closing the drawer applies a waiting step.");
+            drive(centre, false, false);
+            panel.Toggle();
+            panel.Update(.2);
+            Section(panel, canvas, "Display");
+            pick(1);
+            expect(window.size == WindowResolution{960, 540} && saved() == window.size,
+                   "The window is back at 960x540.");
         }
         Check(!FindNode(canvas.Root(), "Options.Position.X").IsEnabled() &&
                   !FindNode(canvas.Root(), "Options.Position.Center").IsEnabled(),
@@ -1086,7 +1168,8 @@ namespace
                 for (int repeat = 0; repeat < Repeats; ++repeat)
                     drive(centre, false, false, {{TextInputEvent::EditKey{VK_UP, false, false, false}}});
                 const auto spent = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began);
-                Check(offset.Value() == -5 + Repeats && offsetMs() == -5, "Held Up steps the box and saves nothing yet.");
+                Check(offset.Value() == -5 + Repeats && offsetMs() == -5,
+                      "Held Up steps the box and saves nothing yet.");
                 typeLine(std::to_wstring(-5 + Repeats), VK_RETURN);
                 OptionSettings reread(settings.Path(), assets);
                 std::string rereadError;
@@ -1149,7 +1232,8 @@ namespace
             drive(here(), false, false);
             Check(!offset.IsEditing() && offset.Text() == L"-5" && offsetMs() == -5,
                   "A position edit starting makes the offset field give the focus up.");
-            Check(panel.HandleKey('3', router) && panel.HandleKey(VK_BACK, router), "The position field takes the keys.");
+            Check(panel.HandleKey('3', router) && panel.HandleKey(VK_BACK, router),
+                  "The position field takes the keys.");
 
             // Closing the drawer (Ctrl+O) in a drag puts the offset back at once and saves nothing.
             drive(here(), true, true);
@@ -1158,7 +1242,8 @@ namespace
             panel.Toggle();
             const bool putBack = offset.Text() == L"-5";
             drive({here().x + 30, here().y}, false, true);
-            Check(dragging && putBack && offsetMs() == -5, "Closing the drawer in a drag puts the offset back unsaved.");
+            Check(dragging && putBack && offsetMs() == -5,
+                  "Closing the drawer in a drag puts the offset back unsaved.");
             panel.Toggle();
             panel.Update(.2);
             // Closing the drawer while a wheel or Up step waits saves the step.
@@ -1222,12 +1307,14 @@ namespace
         };
         click("Options.Key.Taiko.LeftKat.1");
         panel.HandleKey('D', router);
-        Check(!panel.OwnsKeyboard() && savedKey("LeftKat", 1) == 'D', "A key from the same column moves to the chosen slot.");
+        Check(!panel.OwnsKeyboard() && savedKey("LeftKat", 1) == 'D',
+              "A key from the same column moves to the chosen slot.");
         Check(savedKey("LeftKat", 0) == 0 && slotText("Options.Key.Taiko.LeftKat.0") == L"+",
               "The primary slot that used the key becomes unassigned.");
         click("Options.Key.Taiko.LeftDon.0");
         panel.HandleKey('K', router);
-        Check(!panel.OwnsKeyboard() && savedKey("LeftDon", 0) == 'K', "A key from another column moves to the chosen slot.");
+        Check(!panel.OwnsKeyboard() && savedKey("LeftDon", 0) == 'K',
+              "A key from another column moves to the chosen slot.");
         Check(savedKey("RightKat", 0) == 0 && slotText("Options.Key.Taiko.RightKat.0") == L"+",
               "The other column's slot that used the key becomes unassigned.");
         click("Options.Key.Taiko.LeftDon.0");
@@ -1259,7 +1346,8 @@ namespace
         }
         Check(clear.IsVisible(), "Pointing at an assigned auxiliary slot shows its clear button.");
         click("Options.Key.Taiko.LeftDon.3.Clear");
-        Check(settings.Values().modeKeys.at("Taiko").at("LeftDon")[3] == 0, "Auxiliary slot can be cleared independently.");
+        Check(settings.Values().modeKeys.at("Taiko").at("LeftDon")[3] == 0,
+              "Auxiliary slot can be cleared independently.");
         Check(FindNode(canvas.Root(), "Options.Key.Taiko.LeftDon.3").GetComponent<TextVisualComponent>()->Text() == L"+",
               "An unassigned auxiliary slot shows only a faint plus.");
         // The layer closing the key dialog on its own (a Scene leaving: CloseAll) ends a key wait in it, so the next
@@ -1580,7 +1668,8 @@ namespace
         InputStateTestAccess::Wheel(wheel, 1);
         static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
         static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
-        Check(Lit(canvas, "Audio") && !Lit(canvas, "Input"), "Scrolling by hand lights the section hanging at the top.");
+        Check(Lit(canvas, "Audio") && !Lit(canvas, "Input"),
+              "Scrolling by hand lights the section hanging at the top.");
         InputStateTestAccess::Wheel(wheel, 10);
         for (int i = 0; i < 10; ++i)
             static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
@@ -1647,7 +1736,8 @@ namespace
             pointer.leftButtonReleased = true;
             router.Process(canvas, pointer);
             static_cast<void>(panel.ProcessInput(InputState{}, Point{-500, 0}, {}, router));
-            Check(std::abs(Top(general) - before - 40.0F) < .01F, "A left drag on the body's blank area scrolls the body.");
+            Check(std::abs(Top(general) - before - 40.0F) < .01F,
+                  "A left drag on the body's blank area scrolls the body.");
         }
         // A bar drag cut short by Esc (which resets the router) does not come back when the drawer opens again.
         {
@@ -1679,7 +1769,8 @@ namespace
         auto &rail = FindNode(canvas.Root(), "Options.Rail");
         InputState keys;
         InputStateTestAccess::Key(keys, VK_UP);
-        Check(panel.ProcessInput(keys, Point{0, 0}, {}, router) && Lit(canvas, "Audio"), "Up moves to the previous section.");
+        Check(panel.ProcessInput(keys, Point{0, 0}, {}, router) && Lit(canvas, "Audio"),
+              "Up moves to the previous section.");
         panel.Update(.016);
         Check(rail.BoundsInCanvas().width == 184 &&
                   FindNode(FindNode(canvas.Root(), "Options.Rail.Audio"), "Label").IsVisible(),
@@ -1916,7 +2007,8 @@ namespace
         Check(settings.Values().keyBeamOpacity == 25 && settings.Values().volumes == AudioVolumes{100, 25, 100},
               "Releasing saves only the key beam opacity.");
         OptionSettings restoredBeam(settings.Path(), assets);
-        Check(restoredBeam.Load(error) && restoredBeam.Values().keyBeamOpacity == 25, "The key beam opacity survives restart.");
+        Check(restoredBeam.Load(error) && restoredBeam.Values().keyBeamOpacity == 25,
+              "The key beam opacity survives restart.");
         {
             std::ofstream file(folder / "BadBeam.ini");
             file << "[Display]\nKeyBeamOpacity=101\n";
