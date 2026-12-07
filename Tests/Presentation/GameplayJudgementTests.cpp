@@ -555,6 +555,14 @@ namespace
             Check(marker.Bounds().x >= 0 && marker.Bounds().x + marker.Bounds().width <= progress.NodeSize().width,
                   "Marker must remain inside the bar after resize.");
         }
+        {
+            // A BG that could not be read (no image) on the last, 100-wide viewport: the plain sky panel fills the
+            // screen and the authored (70, -25) offset does not apply.
+            presenter.SetBackgroundImage({}, {});
+            const auto bg = Node(root, "Background").Bounds();
+            Check(Near(bg.x, -50) && Near(bg.width, 100), "Without a BG image the offset does not move the plain panel.");
+            Check(Near(bg.y, -360) && Near(bg.height, 720), "Without a BG image the offset does not move the plain panel.");
+        }
         presenter.UpdatePresentation(RhythmTime{4'000'000});
         checkFraction(1);
         presenter.UpdatePresentation(RhythmTime{9'000'000});

@@ -2803,6 +2803,20 @@ namespace
             Check(band && band->IsVisible() == (scale < 1.0F),
                   "Letterbox bands appear only when the screen is narrower than 16:9.");
         }
+        {
+            // From the moved BG to a chart without an offset (the portrait one) on the 1920-wide screen: the new BG
+            // covers the 1920x720 board exactly around its centre again, and the backdrop stays under it.
+            select(1);
+            tick();
+            const auto native = visuals.GetImageSize(pageSprite->Style().normalImage).value_or(Size{});
+            const float cover = native.width > 0 ? std::max(1920 / native.width, 720 / native.height) : 0.0F;
+            const auto bg = pageBackground->BoundsInCanvas();
+            Check(pageBackground->IsVisible() && std::abs(bg.width - native.width * cover) < .01F &&
+                      std::abs(bg.height - native.height * cover) < .01F,
+                  "A chart without an offset covers the board exactly after a moved BG.");
+            Check(std::abs(bg.x + bg.width / 2) < .01F && std::abs(bg.y + bg.height / 2) < .01F && pageBackdrop->IsVisible(),
+                  "A chart without an offset is centred again after a moved BG.");
+        }
         select(2);
         tick();
         Check(!image->IsVisible() && !sprite->Style().normalImage.value,

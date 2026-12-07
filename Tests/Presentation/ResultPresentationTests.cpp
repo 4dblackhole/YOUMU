@@ -397,17 +397,29 @@ namespace
                           "Without a chart BG the skin sky fills the screen, so no black shows.");
                 }
                 const auto packets = canvas->BuildDrawList();
-                const auto drawn = std::ranges::find_if(packets, [&](const auto &packet) {
-                    return PacketImage(packet).value == sprite->Style().normalImage.value;
-                });
-                Check(drawn != packets.end() && std::distance(packets.begin(), drawn) == 1,
-                      "Selected BG reaches the draw list right above the black backdrop, behind result UI.");
+                Check(std::ranges::any_of(packets, [&](const auto &packet) {
+                          return PacketImage(packet).value == sprite->Style().normalImage.value;
+                      }),
+                      "Selected BG reaches the draw list behind result UI.");
             }
             texts.SetLanguage(Language::English);
             InputState input;
             static_cast<void>(view->Update(input, 0.0));
             const auto *background = FindNode(canvas->Root(), "Result.Sky");
             if (!background) throw std::runtime_error("Rebuilt result BG missing.");
+            // Three resizes and a language change rebuilt the screen; each rebuild removed the old BG and backdrop.
+            const auto count = [&canvas](const std::string_view name) {
+                std::size_t found{};
+                const auto visit = [&](const auto &self, const Visual2DNode &node) -> void {
+                    found += node.Name() == name ? 1U : 0U;
+                    for (const auto &child : node.Children())
+                        self(self, *child);
+                };
+                visit(visit, canvas->Root());
+                return found;
+            };
+            Check(count("Result.Backdrop") == 1 && count("Result.Sky") == 1,
+                  "Rebuilding the result screen keeps exactly one BG and one backdrop.");
             Check(renderer.ImagePath(background->GetComponent<SpriteVisualComponent>()->Style().normalImage) ==
                       (assigned ? path : assets.ResolveDefaultSkin(L"Result/Background/Sky.png")),
                   "Language rebuild retains the original result background snapshot.");

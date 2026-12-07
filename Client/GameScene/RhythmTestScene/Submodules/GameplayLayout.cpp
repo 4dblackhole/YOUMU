@@ -31,10 +31,9 @@ void GameplayPresenter::ApplyBackgroundBrightness()
 GameplayPresenter::Nodes GameplayPresenter::CreateNodes(Visual2DCanvas &canvas)
 {
     auto &root = canvas.Root();
-    const Rect screen{-CanvasReferenceWidth * 0.5F, -CanvasReferenceHeight * 0.5F, CanvasReferenceWidth,
-                      CanvasReferenceHeight};
-    auto &backdrop = CreateChartBackdrop(root, screen, "Backdrop");
-    auto &background = CreatePanel(root, screen, "Background");
+    // UpdateBackgroundLayout sizes both for the screen.
+    auto &backdrop = CreateChartBackdrop(root, "Backdrop");
+    auto &background = CreatePanel(root, CenteredScreenRect({CanvasReferenceWidth, CanvasReferenceHeight}), "Background");
     progressView_.Initialize(screenVisuals_, skin_, fonts_, root, *session_);
     hpView_.Initialize(screenVisuals_, skin_, root);
 
@@ -95,11 +94,9 @@ void GameplayPresenter::SetBackgroundImage(const ImageHandle image, const Size s
 
 void GameplayPresenter::UpdateBackgroundLayout()
 {
-    // Cover the viewport, then move by the authored centre offset over the black backdrop.
-    const bool image = backgroundImage_.value != 0;
-    const Size screen{nodes_->canvas.LogicalSize().width, CanvasReferenceHeight};
-    nodes_->backdrop.SetBounds({-screen.width * 0.5F, -screen.height * 0.5F, screen.width, screen.height});
-    nodes_->background.SetBounds(ChartBackgroundBounds(screen, backgroundSize_, image ? backgroundOffset_ : Point{}));
+    // backgroundSize_ is empty without an image, so the plain sky panel fills the screen without the offset.
+    LayoutChartBackground(nodes_->backdrop, nodes_->background, {{nodes_->canvas.LogicalSize().width, CanvasReferenceHeight}},
+                          backgroundSize_, backgroundOffset_);
 }
 
 void GameplayPresenter::CreatePresentation(Visual2DCanvas &canvas)

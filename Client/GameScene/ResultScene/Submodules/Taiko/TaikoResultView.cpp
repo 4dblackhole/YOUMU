@@ -169,19 +169,17 @@ void TaikoResultView::BuildBackground()
 {
     const auto size = canvas_->LogicalSize();
     auto &anchor = canvas_->AnchorNode(Anchor::Center);
-    const float referenceScale = size.height / Height;
-    const auto backgroundBounds = ChartBackgroundBounds(size, chartBackgroundSize_,
-        {static_cast<float>(context_.backgroundOffsetX) * referenceScale,
-         static_cast<float>(context_.backgroundOffsetY) * referenceScale});
-    // Black where the chart BG's offset leaves the screen; the skin sky always covers it.
-    auto &backdrop = CreateChartBackdrop(anchor, {-size.width * 0.5F, -size.height * 0.5F, size.width, size.height},
-                                         "Result.Backdrop");
+    // Black where the chart BG's offset leaves the screen. Without a chart BG chartBackgroundSize_ is empty, so the
+    // skin sky fills the screen and covers it.
+    auto &backdrop = CreateChartBackdrop(anchor, "Result.Backdrop");
     backdrop.SetZIndex(-11);
     backdropId_ = backdrop.Id();
-    auto &sky = CreateSprite(anchor, backgroundBounds,
+    auto &sky = CreateSprite(anchor, {},
                              images_.chartBackground ? images_.chartBackground.Get() : images_.sky.Get(), "Result.Sky");
     sky.SetZIndex(-10);
     backgroundId_ = sky.Id();
+    LayoutChartBackground(backdrop, sky, {size}, chartBackgroundSize_,
+                          {static_cast<float>(context_.backgroundOffsetX), static_cast<float>(context_.backgroundOffsetY)});
 
     // The 16:9 layout is never squeezed. A narrower screen shows it scaled
     // between top and bottom bands; a screen wider than 32:9 gets side bands.
