@@ -261,8 +261,9 @@ void OptionsDisplay::OnOpened()
 
 void OptionsDisplay::Shutdown() noexcept
 {
-    // A step a resolution box still waited for (the screen went with the keyboard on it) applies first, while the
-    // controls it refreshes are still here.
+    // Every box finishes (a waiting resolution step is dropped) before any forgets its node.
+    for (auto &box : resolutionBoxes_)
+        box.Finish();
     for (auto &box : resolutionBoxes_)
         box.Shutdown();
     skinLabel_ = skinCombo_ = nullptr;

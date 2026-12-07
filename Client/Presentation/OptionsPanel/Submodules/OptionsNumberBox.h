@@ -9,19 +9,22 @@
 // offset (Audio) and the resolution's width and height (Display):
 // - A value the box commits is applied at once when the box is not being typed in (Enter, a press elsewhere, a
 //   released drag). A step made while it keeps the keyboard (the wheel, Up/Down, held for repeats) waits and is
-//   applied once when the box gives the keyboard up, another edit starts, the drawer closes or the screen goes, so a
-//   held key does not write the options file (or resize the window) every repeat.
+//   applied once when the box gives the keyboard up, another edit starts or the drawer closes, so a held key does not
+//   write the options file (or resize the window) every repeat. When the screen goes, a waiting step is stored
+//   (Binding::store) without drawing anything, or dropped when the box has no store.
 // - Taking the keyboard ends the other categories' keyboard edits.
 // - Refresh shows the bound value unless the box is typed in or dragged: a waiting step and a drag stay shown.
 class OptionsNumberBox final
 {
   public:
-    // Where the shown value comes from and where a value goes. Both capture the category that owns this box, which
-    // outlives it.
+    // Where the shown value comes from and where a value goes. They capture the category that owns this box, which
+    // outlives it. apply may refresh the drawer; store, used while the screen shuts down, only keeps the value (no
+    // drawing, no window calls) and may be empty: then a step still waiting at the end is dropped.
     struct Binding
     {
         std::function<double()> read;
         std::function<void(double)> apply;
+        std::function<void(double)> store;
     };
 
     void Create(OptionsContext &context, PhantomCore::Rect bounds, PhantomCore::NumberBoxRange range,
@@ -37,7 +40,10 @@ class OptionsNumberBox final
     [[nodiscard]] bool OwnsKeyboard() const noexcept;
     [[nodiscard]] bool IsDragging() const noexcept;
     [[nodiscard]] PhantomCore::Visual2DNode &Node() const;
-    // Applies a waiting step and forgets the node: the screen is going with the keyboard on the box.
+    // The screen is going: a waiting step is stored (or dropped without a store). The node stays known, so a category
+    // can finish all its boxes before any forgets its node.
+    void Finish() noexcept;
+    // Finishes, then forgets the node before the Canvas goes.
     void Shutdown() noexcept;
 
   private:

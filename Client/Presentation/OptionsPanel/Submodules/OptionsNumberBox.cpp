@@ -94,10 +94,17 @@ Visual2DNode &OptionsNumberBox::Node() const
     return *node_;
 }
 
+void OptionsNumberBox::Finish() noexcept
+{
+    const std::optional<double> pending = std::exchange(pending_, std::nullopt);
+    // A failed save is reported by OptionSettings::Save's result, not by an exception.
+    if (pending && binding_.store)
+        binding_.store(*pending);
+}
+
 void OptionsNumberBox::Shutdown() noexcept
 {
-    // A failed save is reported by OptionSettings::Save's result, not by an exception.
-    ApplyPending();
+    Finish();
     node_ = nullptr;
     binding_ = {};
     releasing_ = false;

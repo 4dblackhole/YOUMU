@@ -1396,6 +1396,60 @@ namespace
         panelOwner.reset();
     }
 
+    // The screen goes (the drawer is destroyed) while a box still waits with a step, for each box in turn. A waiting
+    // resolution step is dropped: the window service may not be used once the screen shuts down. The offset's step is
+    // saved. Nothing is drawn again on the way out.
+    void TestStepsAtShutdown(const std::filesystem::path &folder)
+    {
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings settings(folder / "Shutdown.ini", assets);
+        std::string error;
+        Check(settings.Load(error), "Create the shutdown fixture.");
+        AudioSystem audio;
+        Check(audio.Initialize({}, &CreateBackend, &CreateClip, error), "Initialize the shutdown audio fixture.");
+        TextCatalog texts{assets};
+        TestWindow window;
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const std::vector<TextInputEvent> up{{TextInputEvent::EditKey{VK_UP, false, false, false}}};
+        constexpr std::array Boxes{"Options.Resolution.Height", "Options.Resolution.Width", "Options.Offset.Input"};
+        for (const std::string_view name : Boxes)
+        {
+            const OptionValues before = settings.Values();
+            const WindowResolution size = window.size;
+            const int resizes = window.resizes;
+            {
+                Visual2DCanvas canvas;
+                std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection,
+                                                       *themeOwner, &window);
+                auto &panel = *panelOwner;
+                panel.Toggle();
+                panel.Update(.2);
+                Visual2DInputRouter router;
+                Visual2DKeyboardRouter keyboard;
+                auto &node = FindNode(canvas.Root(), name);
+                Reveal(canvas, node);
+                const Point at = Centre(node);
+                Drive(panel, canvas, router, keyboard, at, true, true);
+                Drive(panel, canvas, router, keyboard, at, false, true);
+                Drive(panel, canvas, router, keyboard, at, false, false, up);
+                Check(panel.OwnsKeyboard(), "A box waits with a step as the screen goes.");
+                panelOwner.reset();
+            }
+            if (name == "Options.Offset.Input")
+            {
+                Check(settings.Values().globalOffsetMs == before.globalOffsetMs + 1,
+                      "The offset's waiting step is saved as the screen goes.");
+                continue;
+            }
+            Check(window.size == size && window.resizes == resizes,
+                  "A waiting resolution step resizes nothing on the way out.");
+            const auto &after = settings.Values();
+            Check(after.windowWidth == before.windowWidth && after.windowHeight == before.windowHeight,
+                  "A waiting resolution step is not saved on the way out.");
+        }
+    }
     void TestAlert()
     {
         Visual2DCanvas canvas;
@@ -2102,6 +2156,7 @@ int main()
         TestInvalidOptionFallback(folder);
         TestOptions(folder);
         TestExtraOptions(folder);
+        TestStepsAtShutdown(folder);
         TestSectionsAndJapanese(folder);
         TestVolumes(folder);
         TestAltWheelVolume();
