@@ -522,8 +522,8 @@ namespace
         static_cast<void>(state.Seek(1234.5));
         shell.Refresh(state);
         Check(thumbAt(), "The thumb stands at the time's place in the range.");
-        Check(shell.Footer().Node(shell.FooterControls().time)->GetComponent<TextFieldComponent>()->Text() == L"1234.5",
-              "The time field writes the time in fixed point.");
+        Check(shell.Footer().Node(shell.FooterControls().time)->GetComponent<TextFieldComponent>()->Text() == L"1235",
+              "The paused time field writes whole milliseconds, a half rounded away from zero.");
         const double endBefore = state.TimelineRangeMilliseconds().second;
         Check(!state.AddNote({40, {}}, 1), "A far note goes in.");
         shell.Refresh(state);
@@ -536,6 +536,14 @@ namespace
         Check(editor_nodes::NumberText(1'000'000) == L"1000000" && editor_nodes::NumberText(-0.25) == L"-0.25" &&
                   editor_nodes::NumberText(1.0 / 3.0) == L"0.333333",
               "Fixed point without exponent or trailing zeros.");
+        using editor_nodes::WholeNumberText;
+        Check(WholeNumberText(2'585'410.333333) == L"2585410" && WholeNumberText(1234.5) == L"1235",
+              "Whole milliseconds: a fraction rounds to the nearest, a half away from zero.");
+        Check(WholeNumberText(12'345'678.9) == L"12345679" && WholeNumberText(1e7) == L"10000000" &&
+                  WholeNumberText(1e15) == L"1000000000000000",
+              "Large times are whole numbers without an exponent.");
+        Check(WholeNumberText(-1234.6) == L"-1235" && WholeNumberText(-0.4) == L"0" && WholeNumberText(-0.0) == L"0",
+              "Negative times keep their sign; one that rounds to zero is 0, never -0.");
         // A part left alone keeps even a text written over it until its own number moves.
         auto &status = *shell.StatusLine()->GetComponent<TextVisualComponent>();
         status.SetText(L"Written over");
@@ -565,6 +573,14 @@ namespace
         Check(!state.TogglePlayback(), "Playback stops.");
         shell.Refresh(state);
         Check(timeField->IsEnabled(), "Stopping gives the time field back.");
+        // A typed fraction seeks to that exact time; the field then shows it in whole milliseconds.
+        auto &typed = *timeField->GetComponent<TextFieldComponent>();
+        typed.SetText(L"777.625");
+        static_cast<void>(shell.Handle(ActionOf(shell.Footer(), shell.FooterControls().time, Action::TextSubmitted{}),
+                                       context));
+        shell.Refresh(state);
+        Check(state.TimeMilliseconds() == 777.625 && typed.Text() == L"778",
+              "A typed fraction seeks exactly and shows as whole milliseconds.");
 
         // Back runs when released over it; a press released elsewhere runs nothing.
         Visual2DInputRouter pointer;
