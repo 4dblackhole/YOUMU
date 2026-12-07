@@ -3,6 +3,7 @@
 #include "Presentation/UiKit.h"
 
 #include <cmath>
+#include <cstdlib>
 
 using namespace PhantomCore;
 
@@ -75,15 +76,19 @@ bool OptionsPercentSlider::ProcessAction(OptionsContext &context, const Action &
 {
     if (slider_ == nullptr || action.source != slider_->Id())
         return false;
+    const auto dragged = static_cast<float>(action.Value().value_or(0.0));
     if (action.Type() == ActionType::ValueChanged)
     {
         context.CollapseCombos();
+        // A drag near the mark shows the mark, and the release reports it.
+        if (const int landed = Landed(dragged); static_cast<float>(landed) != dragged)
+            ui_kit::SliderOf(*slider_).SetValue(static_cast<float>(landed));
         return true;
     }
     if (action.Type() != ActionType::ValueCommitted)
         return true;
     // One save per drag: Option.ini is written when the button is released.
-    const int value = static_cast<int>(std::lround(action.Value().value_or(0.0F)));
+    const int value = Landed(dragged);
     if (value != binding_.read(context.Settings().Values()))
     {
         auto candidate = context.Settings().Values();
@@ -95,6 +100,18 @@ bool OptionsPercentSlider::ProcessAction(OptionsContext &context, const Action &
     return true;
 }
 
+int OptionsPercentSlider::Landed(const float value) const
+{
+    const int whole = static_cast<int>(std::lround(value));
+    if (!binding_.mark || slider_ == nullptr)
+        return whole;
+    // The values one track unit covers: a pointer step of one unit can pass over that many.
+    const auto &slider = ui_kit::SliderOf(*slider_);
+    const auto &look = slider.Style();
+    const float travel = slider_->NodeSize().width - look.valueWidth - look.valueGap - look.knobSize.width;
+    const int reach = travel > 0 ? static_cast<int>(std::ceil(static_cast<float>(binding_.maximum) / travel)) : 0;
+    return std::abs(whole - *binding_.mark) <= reach ? *binding_.mark : whole;
+}
 
 void OptionsPercentSlider::Shutdown() noexcept
 {

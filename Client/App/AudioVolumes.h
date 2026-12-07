@@ -10,21 +10,22 @@
 // the louder one plays at full and the other keeps its ratio to it.
 struct AudioVolumes
 {
-    static constexpr int Maximum = 100;
+    // One volume of the three, named by its member (&AudioVolumes::music).
+    using Channel = int AudioVolumes::*;
+    static constexpr int MasterMaximum = 100;
     static constexpr int LevelMaximum = 300; // Music and effects.
-    int master{Maximum}, music{Maximum}, effects{Maximum};
+    // The percentage that plays at gain 1.
+    static constexpr int Unity = 100;
+    int master{Unity}, music{Unity}, effects{Unity};
 
-    [[nodiscard]] static constexpr bool IsValidPercent(const int percent) noexcept
+    // The top of a channel's range; every range starts at 0.
+    [[nodiscard]] static constexpr int MaximumOf(const Channel channel) noexcept
     {
-        return percent >= 0 && percent <= Maximum;
-    }
-    [[nodiscard]] static constexpr bool IsValidLevel(const int percent) noexcept
-    {
-        return percent >= 0 && percent <= LevelMaximum;
+        return channel == &AudioVolumes::master ? MasterMaximum : LevelMaximum;
     }
     [[nodiscard]] constexpr bool IsValid() const noexcept
     {
-        return IsValidPercent(master) && IsValidLevel(music) && IsValidLevel(effects);
+        return InRange(&AudioVolumes::master) && InRange(&AudioVolumes::music) && InRange(&AudioVolumes::effects);
     }
     // Song audio: gameplay music, song select preview, the title player and the editor's music.
     [[nodiscard]] constexpr float Music() const noexcept
@@ -39,14 +40,18 @@ struct AudioVolumes
     friend constexpr bool operator==(const AudioVolumes &, const AudioVolumes &) = default;
 
   private:
-    // 100%, or the louder of music and effects when it is above 100%.
+    [[nodiscard]] constexpr bool InRange(const Channel channel) const noexcept
+    {
+        return this->*channel >= 0 && this->*channel <= MaximumOf(channel);
+    }
+    // Unity, or the louder of music and effects when it is above Unity.
     [[nodiscard]] constexpr int FullLevel() const noexcept
     {
-        return std::max({Maximum, music, effects});
+        return std::max({Unity, music, effects});
     }
     [[nodiscard]] constexpr float Gain(const int percent) const noexcept
     {
         return static_cast<float>(master) * static_cast<float>(percent) /
-               static_cast<float>(Maximum * FullLevel());
+               static_cast<float>(Unity * FullLevel());
     }
 };

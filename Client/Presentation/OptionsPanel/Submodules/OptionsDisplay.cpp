@@ -94,9 +94,9 @@ void OptionsDisplay::RefreshControls()
     notation.SetSelectedIndex(saved.notation == TextNotation::Romanized ? 1 : 0);
     SetCaption(context_.Fonts(), *renderRateLabel_, std::wstring(texts.Get("Options.renderRate")));
     auto &renderRate = ui_kit::TabsOf(*renderRateTabs_);
-    renderRate.SetTabs(SegmentTabs({std::wstring(texts.Get("Options.renderRateDisplay")),
-                                    std::wstring(texts.Get("Options.renderRateDouble")),
-                                    std::wstring(texts.Get("Options.renderRateUnlimited"))}));
+    ShowSegmentTabs(renderRate, {std::wstring(texts.Get("Options.renderRateDisplay")),
+                                 std::wstring(texts.Get("Options.renderRateDouble")),
+                                 std::wstring(texts.Get("Options.renderRateUnlimited"))});
     const auto shown = std::ranges::find(RenderRateChoices, saved.renderRate);
     renderRate.SetChosen(shown == RenderRateChoices.end()
                              ? std::nullopt

@@ -1,6 +1,8 @@
 #include "Audio/GameplayAudioRouter.h"
 #include "PhantomCore.h"
+#include "Presentation/VolumeOverlay.h"
 #include <array>
+#include <cmath>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -159,6 +161,37 @@ namespace
         audio.Shutdown();
     }
 
+    // Alt+wheel on effects while a play session follows the saved volumes (RhythmTestScene::FollowSavedVolumes and
+    // EditorScene hand each new AudioVolumes to their router): 100 -> 200 -> 100, a notch at a time, takes the Music
+    // bus 1 -> 0.5 -> 1 and keeps the effect buses at full from 100% on.
+    void TestFollowedVolumeSteps()
+    {
+        constexpr int Notches = 20; // 5% each.
+        busVolumes.clear();
+        AudioSystem audio;
+        std::string error;
+        Check(audio.Initialize({}, &CreateBusBackend, &CreateClip, error), error.c_str());
+        AudioPlaybackManager playback;
+        GameplayAudioRouter router(playback);
+        Check(router.Initialize(audio, error), error.c_str());
+        AudioVolumes saved;
+        const auto follow = [&](const float notches) {
+            saved = StepVolume(saved, VolumeTarget::Effects, notches);
+            router.SetVolumes(saved.Music(), saved.Effects());
+            const float music = 100.0F / static_cast<float>(saved.effects);
+            return std::abs(busVolumes.at("Music") - music) < 1e-6F && busVolumes.at("HitSound") == 1;
+        };
+        for (int notch = 0; notch < Notches; ++notch)
+            Check(follow(1), "Each notch above 100% lowers the music by the effects' ratio.");
+        Check(saved.effects == 200 && busVolumes.at("Music") == .5F, "Effects at 200% play the music at half.");
+        for (int notch = 0; notch < Notches; ++notch)
+            Check(follow(-1), "Each notch back raises the music again.");
+        Check(saved == AudioVolumes{} && busVolumes.at("Music") == 1 && busVolumes.at("TickSound") == 1,
+              "Back at 100% both play at full, as before.");
+        router.Shutdown();
+        audio.Shutdown();
+    }
+
     void TestRetirement(StopBehavior behavior)
     {
         const auto probe = std::make_shared<ClipProbe>();
@@ -280,6 +313,7 @@ int main()
     try
     {
         TestUserVolumes();
+        TestFollowedVolumeSteps();
         std::cout << "PASS player volumes\n";
     }
     catch (const std::exception& error)

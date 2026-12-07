@@ -125,6 +125,8 @@ Audio 섹션 맨 위의 `Master volume`은 0–100%, `Music volume`·`Effects vo
 | 100 | 0 | 300 | 0 | 1 |
 
 - 둘 다 100% 이하면 각 값이 그대로 배율이다. 0%는 언제나 무음이다.
+- 음악·효과음 막대는 값이 막대 길이보다 많아 포인터로 모든 정수에 닿지 않는다. 그래서 끄는 값이 100%에서 막대 한 단위가
+  덮는 값 안이면 100%를 보이고 놓으면 100%를 저장한다(`OptionsPercentSlider::Binding::mark`).
 
 - 음악: 플레이 음원(`Music` bus), 곡 선택 미리듣기, 타이틀 음악 플레이어, 에디터의 곡.
 - 효과음: 그 밖의 모든 bus(HitSound·TickSound·UserInputFeedback·UI)와 에디터의 히트사운드·메트로놈.
@@ -290,6 +292,7 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 | `GhostButton` | 바탕 없음, 코발트 글자·아이콘, 가리키면 옅은 코발트 | 모달의 닫기·Reset, 옵션 서랍 닫기, 키 설정 닫기·지우기 |
 | `Switch` | 켜짐 코발트, 꺼짐 회청색, 흰 손잡이 | Play options 줄, 곡 필터·기록 필터 줄 |
 | `FormTabs` | 13px 800, 고른 탭은 코발트 글자와 밑줄 | Play options 단위·모드 옵션 |
+| `SegmentedTabsLook`(`OptionsPanelStyle`) | `FormTabs` 글자, 흰 칸에 옅은 코발트 테두리, 고른 탭은 코발트 바탕에 흰 글자, 밑줄 없음 | 옵션의 프레임 제한 |
 | `CompactTabs` | 12px 800, 같은 색 | 기록 필터 Any/On/Off·모드 옵션 |
 | `PercentSlider` | 옅은 코발트 레일, 코발트 채움, 남색 손잡이(스킨 `Options/Slider.*` 그림이 있으면 그 그림), 값 `n%` | 옵션 음량·키 빔 불투명도·배경 밝기 |
 
@@ -380,7 +383,8 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
   - 창 모드에서는 칸이 꺼진다. 제목 표시줄을 끌어 옮긴 위치를 `YOUMUGame`이 엔진 `TakeUserMove`로 받아 같은 두 줄에 저장한다.
 - `BackgroundBrightness`: 로딩 화면의 플레이 설정 판에서 바꿔도 여기에 저장된다. 옵션의 슬라이더는 놓을 때 저장한다.
 - `RenderRate`: `display`는 모니터 주사율의 1배, `double`은 2배, `unlimited`는 Update마다 한 번 그린다. 옵션에서는 `1x`·`2x`·`Unlimited`
-  탭이다. 새 설치는 `double`이다. 저장할 때마다 이 줄을 쓰므로 있는 `Option.ini`의 값은 바뀌지 않는다. 고르면 바로 저장하고
+  탭이다. 새 설치는 `double`이다. 이 줄이 있는 `Option.ini`는 그 값을 쓴다(저장할 때마다 이 줄을 쓴다). 줄이 없거나 값이
+  틀리면 `double`이다. 고르면 바로 저장하고
   다음 Update에 적용한다. 판정은 입력의 QPC 시각을 쓰므로 그리는 빈도와 무관하지만, `unlimited`는 입력 시각 오차가
   프레임 한 장의 시간까지 늘 수 있다.
   다른 프로그램 창이 앞에 있으면 어느 값이든 초당 30회 이하로만 그린다(옵션 없음). Update·입력·오디오는 그대로 돈다.

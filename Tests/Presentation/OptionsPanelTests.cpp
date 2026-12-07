@@ -1064,8 +1064,15 @@ namespace
                   "The three tabs share the field width equally.");
             clickTab(2);
             Check(shows(RenderRateMode::Unlimited, 2), "The frame limit choice is saved at once.");
+            // A click refreshes the shown tab without building the tabs again (the clicked node and its hover stay).
+            const auto nodeOf = [&](const std::size_t index) {
+                const Visual2DNode *tab = rates.TabNode(index);
+                return tab != nullptr ? std::optional{tab->Id()} : std::nullopt;
+            };
+            const auto before = nodeOf(0);
             clickTab(0);
             Check(shows(RenderRateMode::Display, 0), "The frame limit can be the refresh rate.");
+            Check(before.has_value() && nodeOf(0) == before, "A click keeps the tab nodes; only new labels rebuild them.");
             clickTab(0);
             Check(shows(RenderRateMode::Display, 0), "A click on the chosen tab changes nothing.");
             SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_READONLY);
@@ -2026,6 +2033,9 @@ namespace
                   StepVolume({100, 290, 100}, VolumeTarget::Music, 3).music == 300 &&
                   StepVolume({100, 300, 300}, VolumeTarget::Effects, 1).effects == 300,
               "Alt+wheel takes music and effects past 100% up to 300%.");
+        Check(VolumeFillRatio(AudioVolumes{}, VolumeTarget::Music) == 100.0F / 300 &&
+                  VolumeFillRatio(AudioVolumes{}, VolumeTarget::Master) == 1,
+              "On the Alt+wheel meters 100% fills a third of a music or effects track and all of the master's.");
         InputState input;
         InputStateTestAccess::Wheel(input, 1);
         Check(SceneWheelDelta(input) == 1.0F, "Without Alt the screens see the wheel.");
@@ -2100,13 +2110,21 @@ namespace
         Check(drag(track, {SliderPoint(track, .5F), {bounds.x - 60, bounds.y}}) == L"0%" &&
                   settings.Values().volumes.music == 0,
               "A drag past the start stops at 0% and saves it.");
+        // Whole-pixel drags (one pixel a canvas unit at 1280x720, about 2.2% of the 0..300 track): the pixels either
+        // side of 100% land on 100%, and a few pixels on keep their own value.
+        const Point full = SliderPoint(track, 1.0F / 3);
+        for (const float x : {std::floor(full.x), std::ceil(full.x)})
+            Check(drag(track, {{x, full.y}}) == L"100%" && settings.Values().volumes.music == 100,
+                  "A whole-pixel drag next to 100% lands on 100% exactly.");
+        Check(drag(track, {{std::floor(full.x) + 4, full.y}}) != L"100%" && settings.Values().volumes.music > 100,
+              "A drag a few pixels past 100% keeps its own value.");
         Check(drag(track, {SliderPoint(track, .25F)}) == L"75%" &&
                   settings.Values().volumes == AudioVolumes{100, 75, 100},
               "Releasing saves only the dragged volume.");
         auto &effectsTrack = FindNode(canvas.Root(), "Options.Volume.Effects");
         auto &masterTrack = FindNode(canvas.Root(), "Options.Volume.Master");
         Check(ui_kit::SliderOf(effectsTrack).Range().maximum == AudioVolumes::LevelMaximum &&
-                  ui_kit::SliderOf(masterTrack).Range().maximum == AudioVolumes::Maximum,
+                  ui_kit::SliderOf(masterTrack).Range().maximum == AudioVolumes::MasterMaximum,
               "Music and effects go to 300%; the master stays at 100%.");
         Reveal(canvas, masterTrack);
         const auto masterBounds = masterTrack.BoundsInCanvas();
