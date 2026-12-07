@@ -10,6 +10,7 @@
 #include "Catalog/ChartHash.h"
 #include "SongSearchInputTests.h"
 #include "GameScene/MusicSelectScene/Submodules/EditorOsuImport.h"
+#include "GameScene/MusicSelectScene/Submodules/JudgementWindowHint.h"
 #include "GameScene/MusicSelectScene/Submodules/OsuImportAlert.h"
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
 #include "GameScene/MusicSelectScene/Submodules/SongSelectLayout.h"
@@ -253,6 +254,77 @@ namespace
             if (const auto *shown = ShownTooltip(*child))
                 return shown;
         return nullptr;
+    }
+    // The texts of the shown hint's colour bands, top down; empty while no hint with bands shows.
+    std::vector<std::wstring> ShownBands(Visual2DNode &node)
+    {
+        std::vector<std::wstring> texts;
+        if (node.Name() == "Tooltip" && node.IsVisible())
+        {
+            for (const auto &child : node.Children())
+                if (const auto *text = child->Name() == "Tooltip.Band" ? Find(*child, "Text") : nullptr)
+                    texts.emplace_back(text->GetComponent<TextVisualComponent>()->Text());
+            return texts;
+        }
+        for (const auto &child : node.Children())
+            if (auto shown = ShownBands(*child); !shown.empty())
+                return shown;
+        return texts;
+    }
+    // The JudgeLevel tooltip's band texts: the judgement's half windows at a level, MAX to BAD.
+    std::vector<std::wstring> Windows(std::initializer_list<std::wstring_view> milliseconds)
+    {
+        std::vector<std::wstring> texts;
+        for (const auto value : milliseconds)
+            texts.push_back(L"\u00B1" + std::wstring(value) + L" ms");
+        return texts;
+    }
+    // The bands' texts of a JudgeLevel hint, without the panel.
+    std::vector<std::wstring> HintTexts(const JudgeLevel level)
+    {
+        std::vector<std::wstring> texts;
+        for (const auto &band : song_select::JudgementWindowHint(level).bands)
+            texts.push_back(band.text);
+        return texts;
+    }
+    // The JudgeLevel tooltip: half windows at the level boundaries and a two-decimal level, in grade order and
+    // colour, with white text only on the dark BAD fill.
+    void TestJudgementWindowHint()
+    {
+        Check(HintTexts(JudgeLevel{50}) == Windows({L"4.5", L"9.5", L"23.5", L"54.5", L"90"}),
+              "JudgeLevel 50 shows the Rules.md table.");
+        Check(HintTexts(JudgeLevel{100}) == Windows({L"2.25", L"4.75", L"11.75", L"27.25", L"45"}),
+              "JudgeLevel 100 halves every window.");
+        Check(HintTexts(JudgeLevel{99.99}) == Windows({L"2.25", L"4.75", L"11.75", L"27.25", L"45.01"}),
+              "JudgeLevel 99.99 rounds each window to the microsecond, then to two decimals.");
+        Check(HintTexts(JudgeLevel{1}) == Windows({L"225", L"475", L"1175", L"2725", L"4500"}),
+              "JudgeLevel 1 widens every window fiftyfold.");
+        Check(HintTexts(JudgeLevel{1.01}) == Windows({L"222.77", L"470.3", L"1163.37", L"2698.02", L"4455.45"}),
+              "JudgeLevel 1.01 keeps two decimals and drops trailing zeros.");
+        Check(HintTexts(JudgeLevel{33.33}) == Windows({L"6.75", L"14.25", L"35.25", L"81.76", L"135.01"}),
+              "A two-decimal JudgeLevel scales by 50 / JudgeLevel.");
+        // 140625 µs is an exact half of a hundredth: it rounds up, not to even.
+        Check(HintTexts(JudgeLevel{32}) == Windows({L"7.03", L"14.84", L"36.72", L"85.16", L"140.63"}),
+              "Hundredths round half up (140.625 ms is 140.63).");
+        // The same windows as the judgement itself at that level.
+        const AccuracyRange range("Check", JudgeLevel{33.33});
+        Check(song_select::HalfWindowText(range.HalfWindow(JudgementGrade::Bad)) == L"\u00B1135.01 ms",
+              "The hint's BAD window is the judgement's.");
+        const auto hint = song_select::JudgementWindowHint(JudgeLevel{50});
+        bool coloured = hint.bands.size() == AccuracyRange::BandCount && hint.label.empty();
+        for (std::size_t index = 0; coloured && index < hint.bands.size(); ++index)
+        {
+            const auto grade = static_cast<JudgementGrade>(index);
+            const auto fill = hint.bands[index].fill, expected = LaneKeyBeam::GradeColor(grade);
+            const bool sameRedGreen = fill.red == expected.red && fill.green == expected.green;
+            const bool sameFill = sameRedGreen && fill.blue == expected.blue;
+            const auto text = hint.bands[index].textColor.value_or(PhantomCore::Color{0, 0, 0, 0});
+            const auto ink = grade == JudgementGrade::Bad ? ui_colors::White : ui_colors::theme::Ink;
+            const bool named = hint.bands[index].textColor.has_value() && text.red == ink.red;
+            const bool sameInk = named && text.green == ink.green && text.blue == ink.blue;
+            coloured = sameFill && sameInk;
+        }
+        Check(coloured, "Bands go MAX to BAD in the grade colours, each naming dark ink or, on BAD, white text.");
     }
     // The shown row of an open popup list whose text is text.
     Visual2DNode *FindRow(Visual2DNode &node, std::wstring_view text)
@@ -1948,8 +2020,11 @@ namespace
             SongSelectionState selection;
             SongCatalogEntry song;
             song.music.names = {"HP information"};
-            song.patterns.resize(2);
+            song.patterns.resize(4);
             song.patterns[0].pattern.hpLevel = HpLevel{17.25};
+            song.patterns[0].pattern.judgementLevel = JudgeLevel{40.37};
+            song.patterns[2].pattern.judgementLevel = JudgeLevel{100};
+            song.patterns[3].pattern.judgementLevel = JudgeLevel{1};
             EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};
@@ -1973,6 +2048,63 @@ namespace
             InputState input;
             static_cast<void>(view.Update(input, 0));
             Check(value->Text() == L"9.00", "Language switching refreshes HP without changing its value.");
+            const Point judgeLevel = Centre(*Find(canvas->Root(), "Detail.JudgeLevel.Value"));
+            const Point length = Centre(*Find(canvas->Root(), "Detail.Length.Value"));
+            const auto select = [&](const std::size_t index) {
+                selection.SelectPattern(index);
+                view.RefreshSelectionPresentation();
+            };
+            {
+                // Resting on JudgeLevel shows the chart's windows; changing the chart changes them while it shows.
+                Rest(view, input, judgeLevel);
+                Check(ShownBands(canvas->Root()) == Windows({L"4.5", L"9.5", L"23.5", L"54.5", L"90"}),
+                      "Resting on JudgeLevel shows the chart's judgement windows.");
+                Check(ShownTooltip(canvas->Root()) == nullptr, "The JudgeLevel hint is bands only.");
+                const std::array<std::pair<std::size_t, std::vector<std::wstring>>, 3> charts{{
+                    {2, Windows({L"2.25", L"4.75", L"11.75", L"27.25", L"45"})},
+                    {3, Windows({L"225", L"475", L"1175", L"2725", L"4500"})},
+                    {0, Windows({L"5.57", L"11.77", L"29.11", L"67.5", L"111.47"})}}};
+                for (const auto &[index, windows] : charts)
+                {
+                    select(index);
+                    Check(ShownBands(canvas->Root()) == windows,
+                          "Changing the chart changes the shown windows at once.");
+                    Rest(view, input, judgeLevel);
+                    Check(ShownBands(canvas->Root()) == windows, "The changed windows stay while the pointer rests.");
+                }
+                Rest(view, input, length);
+                Check(ShownBands(canvas->Root()).empty(), "Length has no window hint.");
+
+                // The play options' JudgeLevel does not change the chart's windows (user decision).
+                PlayOptions forced = selection.CurrentPlayOptions();
+                forced.judgeLevel = JudgeLevel{25};
+                selection.SetPlayOptions(forced);
+                view.RefreshSelectionPresentation();
+                Rest(view, input, judgeLevel);
+                Check(ShownBands(canvas->Root()) == std::get<1>(charts[2]),
+                      "A play option JudgeLevel leaves the hint at the chart's JudgeLevel.");
+                forced.judgeLevel.reset();
+                selection.SetPlayOptions(forced);
+                Rest(view, input, length);
+
+                // Short stress: the pointer goes on and off JudgeLevel and the chart changes under it many times.
+                using Clock = std::chrono::steady_clock;
+                const auto started = Clock::now();
+                for (int round = 0; round < 200; ++round)
+                {
+                    select(round % 2 == 0 ? 2U : 3U);
+                    Rest(view, input, judgeLevel);
+                    Rest(view, input, length);
+                }
+                Rest(view, input, judgeLevel);
+                const double ms = std::chrono::duration<double, std::milli>(Clock::now() - started).count();
+                Check(ShownBands(canvas->Root()) == std::get<1>(charts[1]) && canvas->Overlays().OpenCount() == 1,
+                      "After 200 hovers and chart changes one hint shows the last chart's windows.");
+                std::cout << "JudgeLevel hint stress: 200 hovers and chart changes " << ms << " ms" << std::endl;
+                Rest(view, input, length);
+                Check(canvas->Overlays().OpenCount() == 0, "Leaving JudgeLevel closes its hint.");
+                select(1);
+            }
             auto *panel = Find(canvas->Root(), "SongInformation");
             if (!panel) throw std::runtime_error("Song information column missing.");
             for (const auto width : {900U, 1280U, 1920U})
@@ -1998,6 +2130,11 @@ namespace
             EditCatalog(selection, [&](auto &catalog) { catalog.songs[0].patterns.clear(); });
             view.RebuildVisibleSongs();
             Check(value->Text().empty(), "A song without a pattern clears HP instead of showing a default chart.");
+            visuals.OnResize(1280, 720);
+            windowSize.SetClientSize({1280, 720});
+            view.OnResize(1280, 720);
+            Rest(view, input, Centre(*Find(canvas->Root(), "Detail.JudgeLevel.Value")));
+            Check(ShownBands(canvas->Root()).empty(), "A song without a pattern has no window hint.");
             EditCatalog(selection, [&](auto &catalog) { catalog.songs.clear(); });
             view.RebuildVisibleSongs();
             Check(value->Text().empty(), "An empty catalog clears the former HP information.");
@@ -3958,6 +4095,7 @@ int main()
         TestAlertHoldsKeys();
         TestNotationOption();
         TestOsuImportPanel();
+        TestJudgementWindowHint();
         TestBackgroundPreview(SongSelectPurpose::Gameplay);
         TestBackgroundPreview(SongSelectPurpose::Editor);
         TestBackgroundCacheLimit();
