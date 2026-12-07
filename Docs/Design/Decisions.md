@@ -342,6 +342,17 @@
 상세: [Presentation](../Features/Gameplay/Presentation.md), [Audio](../Features/Gameplay/Audio.md).
 검증: SampleRestartGateTests, ScreenMarkThinningTests, AllNotesGameplayTests, GameplayJudgementTests.
 
+## AUDIO-01 히트사운드 채널
+
+근거: 사용자 확정. 구현: 구현. 이유: 소리가 믹서에서 막 끝난 채널을 되감으면 그 타가 들리지 않는다.
+
+- 같은 소리 파일을 다시 칠 때 채널을 되감지 않고 새 채널에서 시작한다.
+- 소리 파일마다 채널 2개를 SwapChain의 버퍼처럼 한 타입(엔진 `SampleChannelRing`)으로 묶는다. 앞 소리의 꼬리는 이어진다.
+- 게임플레이와 에디터 미리듣기가 같다. 판정·정확도·점수·HP와 cue 수는 바뀌지 않는다.
+- 같은 믹서 주기의 같은 소리를 합치는 것은 링이 아니라 PERF-01(라우터)과 에디터 cue 합치기가 한다.
+
+상세: [Audio](../Features/Gameplay/Audio.md). 검증: 엔진 `SampleChannelRingTests`·`--sample-channels`, GameplayAudioRetirementTests.
+
 ## PLAY-01 플레이 옵션
 
 근거: 사용자 확정. 구현: 구현.
