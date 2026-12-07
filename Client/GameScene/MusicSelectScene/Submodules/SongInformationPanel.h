@@ -21,9 +21,17 @@ class SongInformationPanel final
     void RefreshTexts();
     // song: the picked song, or null when none is; pattern: its picked chart, or null when it has none.
     void Show(const SongCatalogEntry *song, const SongCatalogPattern *pattern, TextNotation notation);
+    // Call every frame: a changed name is measured after it is drawn, and the column is laid out again to that width.
+    void FitMeasuredText();
 
   private:
     using NodeRef = std::reference_wrapper<PhantomCore::Visual2DNode>;
+    // The widths the icons and the chart block were placed for (song_select::CaptionWidth).
+    struct CaptionWidths
+    {
+        float artist{}, title{}, creator{}, pattern{};
+        [[nodiscard]] bool operator==(const CaptionWidths &) const noexcept = default;
+    };
     struct Stat
     {
         PhantomCore::Visual2DNode &caption;
@@ -31,6 +39,7 @@ class SongInformationPanel final
     };
     [[nodiscard]] static std::array<Stat, StatCount> CreateStats(const UiFonts &fonts,
                                                                  PhantomCore::Visual2DNode &panel);
+    [[nodiscard]] CaptionWidths MeasureCaptions() const noexcept;
     void Layout();
     void LayoutNames(float center, float textWidth, float panelHeight);
     void LayoutDifficulty(float center, float textWidth, float panelHeight);
@@ -61,4 +70,5 @@ class SongInformationPanel final
     // Table rules: top, bottom, between the rows, then between the columns.
     std::array<NodeRef, 5> statRules_;
     std::array<Stat, StatCount> stats_;
+    CaptionWidths laidOut_;
 };

@@ -12,6 +12,7 @@
 #include "GameScene/MusicSelectScene/Submodules/EditorOsuImport.h"
 #include "GameScene/MusicSelectScene/Submodules/OsuImportAlert.h"
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
+#include "GameScene/MusicSelectScene/Submodules/SongSelectLayout.h"
 #include "GameScene/MusicSelectScene/Submodules/SongCatalogLoader.h"
 #include "GameScene/MusicSelectScene/Submodules/PendingLaunch.h"
 #include "GameScene/MusicSelectScene/Submodules/RecordLaunch.h"
@@ -216,6 +217,22 @@ namespace
             view.Shutdown();
             Check(visuals.CanvasCount() == 0, "BPM sort test releases its Canvas.");
         }
+    }
+    TextVisualComponent &TextOf(Visual2DNode &label)
+    {
+        auto *text = label.GetComponent<TextVisualComponent>();
+        if (text == nullptr)
+            throw std::runtime_error("The label must have its text.");
+        return *text;
+    }
+    // What the renderer does after drawing a label: publish the width it measured (TextMeasurement).
+    void PublishTextWidth(Visual2DNode &label, const float width)
+    {
+        std::vector<DrawPacket> packets;
+        TextOf(label).AppendDrawPackets(packets);
+        for (const auto &packet : packets)
+            if (const auto *text = std::get_if<TextPacket>(&packet.content); text != nullptr && text->measurement)
+                text->measurement->size = Size{width, 20.0F};
     }
     Visual2DNode &Need(Visual2DNode *node, const char *message)
     {
@@ -480,6 +497,9 @@ namespace
         }
         EditCatalog(state, [&](auto &catalog) { catalog.songs[0].music.names = {"Alpha", "Alpha Alias"}; });
         EditCatalog(state, [&](auto &catalog) { catalog.songs[0].patterns[0].pattern.name = "Konpaku Sariel Extremely Long Inner Oni Remix Edition"; });
+        EditCatalog(state, [&](auto &catalog) { catalog.songs[1].patterns[0].pattern.name = "EXTREME"; });
+        EditCatalog(state, [&](auto &catalog) { catalog.songs[1].patterns[0].pattern.makers = {"MAKER"}; });
+        EditCatalog(state, [&](auto &catalog) { catalog.songs[2].patterns[0].pattern.name = "Oni"; });
         state.RebuildVisibleSongs();
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
@@ -514,6 +534,59 @@ namespace
             auto &block = Need(Find(canvas->Root(), "DifficultyInformation"), "The detail column must have its difficulty block.");
             Check(block.BoundsInCanvas().width <= 400.01F && block.BoundsInCanvas().width >= 130.0F,
                   "A long chart name must not stretch the difficulty block past its largest width.");
+        }
+        // A name in capitals is wider than the common estimate (0.58 em a letter). Before its measurement the panel
+        // estimates capitals wide enough not to cut them; once the renderer has measured the name the block fits it.
+        // A short name measured next narrows it again, and a long one stops at the largest width.
+        {
+            auto &block = Need(Find(canvas->Root(), "DifficultyInformation"), "The detail column must have its difficulty block.");
+            auto &name = Need(Find(block, "SelectedDifficulty"), "The difficulty block must name its chart.");
+            const auto select = [&](const std::size_t song) {
+                state.SelectVisibleSong(song);
+                view.RebuildVisibleSongs();
+            };
+            const auto measure = [&](Visual2DNode &label, const float width) {
+                PublishTextWidth(label, width);
+                static_cast<void>(view.Update(input, 0));
+            };
+            constexpr float capitals = 74.0F; // EXTREME in Nunito Black at 15 px; the common estimate is 61 + 4.
+            select(1);
+            Check(TextOf(name).Text() == L"EXTREME" && name.ClipRect().has_value() && name.ClipRect()->width >= capitals,
+                  "Before its measurement a chart name in capitals is not cut.");
+            measure(name, capitals);
+            Check(name.ClipRect()->width >= capitals, "A measured chart name in capitals is shown whole.");
+
+            // Each name line's icon sits just before the measured name, and resting anywhere on the name hints it.
+            for (const auto &[labelName, iconName] : {std::pair{"SelectedArtist", "ArtistIcon"}, std::pair{"SelectedCreator", "CreatorIcon"}})
+            {
+                auto &label = Need(Find(canvas->Root(), labelName), "The detail column must show the name.");
+                const auto &icon = Need(Find(canvas->Root(), iconName), "The name must have its icon.");
+                const auto *collider = label.GetComponent<RectangleCollider2DComponent>();
+                if (collider == nullptr)
+                    throw std::runtime_error("The name line must take the pointer.");
+                const auto line = label.BoundsInCanvas();
+                const float center = line.x + line.width * 0.5F;
+                const auto iconRight = [&] { return icon.BoundsInCanvas().x + icon.BoundsInCanvas().width; };
+                const Point nearLeftEnd{line.width * 0.5F - 140.0F, line.height * 0.5F};
+                measure(label, 300.0F);
+                const float wideRight = iconRight();
+                Check(wideRight <= center - 150.0F - song_select::layout::NameIconGap + 0.01F && collider->HitTest(nearLeftEnd),
+                      "A wide measured name moves its icon left of it and widens its hover area.");
+                measure(label, 40.0F);
+                Check(iconRight() > wideRight && iconRight() <= center - 20.0F - song_select::layout::NameIconGap + 0.01F &&
+                          !collider->HitTest(nearLeftEnd),
+                      "A narrow measured name brings its icon back and narrows its hover area.");
+            }
+
+            const float wide = block.Bounds().width;
+            select(2);
+            measure(name, 25.0F);
+            Check(block.Bounds().width < wide && block.Bounds().width < 131.0F && name.ClipRect()->width >= 25.0F,
+                  "A short chart name measured next narrows the block to its smallest width.");
+            select(0);
+            measure(name, 1000.0F);
+            Check(block.Bounds().width <= 400.01F && name.ClipRect()->width < 1000.0F,
+                  "A measured long chart name still stops at the largest block width.");
         }
         // The + of a focused card is white on the card's blue; the other cards keep their own colour.
         if (purpose == SongSelectPurpose::Editor)
@@ -1407,6 +1480,12 @@ namespace
             Check(field(canvas->Root(), "SelectedSong").empty() && field(canvas->Root(), "SelectedArtist").empty() &&
                       field(canvas->Root(), "SelectedCreator").empty(),
                   "An empty catalog leaves the detail column empty.");
+            Check(field(canvas->Root(), "NoSongs") == L"NO DIFFICULTIES", "A loaded empty catalog keeps its one line.");
+            state.SetCatalogLoading(true);
+            view.RebuildVisibleSongs();
+            Check(Find(canvas->Root(), "NoSongs") == nullptr, "The first catalog load shows no line.");
+            state.SetCatalogLoading(false);
+            view.RebuildVisibleSongs();
             view.Shutdown();
         }
     }
@@ -1712,7 +1791,8 @@ namespace
                   "Native names persist together, and cancelling a name dialog preserves the draft name.");
             state.SelectFavoriteFolder(13);
             view.RebuildVisibleSongs();
-            Check(state.VisibleSongs().empty(), "Selecting a new empty favorite folder shows an empty result.");
+            Check(state.VisibleSongs().empty() && Find(canvas->Root(), "NoSongs") == nullptr,
+                  "Selecting a new empty favorite folder shows an empty list without a line.");
             click("Favorites.Manage");
             Check(!Find(canvas->Root(), "Favorites.Member.1")->IsEnabled(), "No selected pattern disables membership editing while folder management remains available.");
             const auto list = Find(canvas->Root(), "Favorites.Folders")->BoundsInCanvas();
@@ -1767,6 +1847,13 @@ namespace
             if (!canvas) throw std::runtime_error("Filter projection Canvas missing.");
             Check(!Find(canvas->Root(), "Difficulty.0") && Find(canvas->Root(), "Difficulty.1") &&
                       Find(canvas->Root(), "Difficulty.2"), "Only matching actual pattern rows are drawn.");
+            EditFilter(state, [&](auto &filter) { filter.notes.minimum = 1000; });
+            view.RebuildVisibleSongs();
+            Check(state.VisibleSongs().empty() && Find(canvas->Root(), "NoSongs") == nullptr,
+                  "A filter that matches no chart shows an empty list without a line.");
+            EditFilter(state, [&](auto &filter) { filter.notes.minimum = 100; });
+            view.RebuildVisibleSongs();
+            Check(Find(canvas->Root(), "Difficulty.2") != nullptr, "Loosening the filter brings its rows back.");
             Click(*canvas, *Find(canvas->Root(), "Difficulty.2"));
             InputState input;
             Check(!view.Update(input, 0) && state.PatternIndex() == 2,
@@ -3488,6 +3575,15 @@ int main()
         selection.SetSearchText(L"no matching song");
         view.RebuildVisibleSongs();
         Check(Cards(canvas->Root()) == 0, "Empty searches must remove the former cards.");
+        Check(Find(canvas->Root(), "NoSongs") == nullptr, "An empty search result is an empty list without a line.");
+        selection.SetCatalogLoading(true);
+        view.RebuildVisibleSongs();
+        Check(Find(canvas->Root(), "NoSongs") == nullptr, "An empty search result during a reload shows no line either.");
+        selection.SetCatalogLoading(false);
+        selection.SetSearchText({});
+        view.RebuildVisibleSongs();
+        Check(Cards(canvas->Root()) > 0 && Find(canvas->Root(), "NoSongs") == nullptr,
+              "Clearing the search brings the cards back without a line.");
         TestOptionsToggle(view, *canvas);
         view.Shutdown();
         Check(visuals.CanvasCount() == 0, "Virtualized view must release its Canvas.");
