@@ -35,6 +35,7 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include "../TestFailureReporting.h"
 
 using namespace PhantomCore;
 
@@ -984,6 +985,7 @@ namespace
 
 int main(int argc, char **argv)
 {
+    ReportTestFailuresWithoutWindows();
     try
     {
         Results results;

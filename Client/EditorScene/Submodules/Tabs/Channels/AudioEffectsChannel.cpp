@@ -48,7 +48,7 @@ void AudioEffectsChannel::DrawLane(const ComposeLane &lane)
     constexpr float top = layout::ChannelTop(layout::Channel::AudioEffects);
     for (const auto &effect : effects)
     {
-        const auto track = BuildAutomationTrack(state_.Document(), effect.type, {}, true);
+        const auto track = BuildAutomationTrack(state_->Document(), effect.type, {}, true);
         if (track.commands.empty())
             continue;
         const bool filter = effect.type != EffectCommandType::ReverbSend;
@@ -71,7 +71,7 @@ void AudioEffectsChannel::DrawLane(const ComposeLane &lane)
 
 void AudioEffectsChannel::DrawBusRow(Rect row)
 {
-    Button(row, std::wstring(texts_.Get("Editor.audioBus")) + L"  " + Wide(state_.EffectForm().audioBus), [](const EditorActionContext &context) {
+    Button(row, std::wstring(texts_.Get("Editor.audioBus")) + L"  " + Wide(state_->EffectForm().audioBus), [](const EditorActionContext &context) {
         constexpr std::array<std::string_view, 4> buses{"Music", "HitSound", "TickSound", "UserInputFeedback"};
         auto next = std::ranges::find(buses, context.state.EffectForm().audioBus);
         next = next == buses.end() || next + 1 == buses.end() ? buses.begin() : next + 1;

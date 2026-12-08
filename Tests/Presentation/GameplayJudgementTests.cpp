@@ -20,11 +20,13 @@
 #include <fstream>
 #include <limits>
 #include <map>
+#include <memory>
 #include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <variant>
+#include "../TestFailureReporting.h"
 
 using namespace PhantomCore;
 
@@ -201,14 +203,17 @@ namespace
         AssetRenderer renderer;
         ScreenVisual2DManager visuals;
         visuals.Initialize(renderer, {1280.0F, 720.0F});
-        Visual2DCanvas canvas;
+        // On the heap: tests keep their stack small (Debug borrow checks make the Canvas and view larger).
+        const auto canvasOwner = std::make_unique<Visual2DCanvas>();
+        Visual2DCanvas &canvas = *canvasOwner;
         auto &lane = canvas.Root().CreateChild("Lane");
         lane.Transform().SetRotationRollPitchYaw(0.0F, 0.0F, -HalfPi);
         auto &circle = CreateSprite(lane, {30.0F, 40.0F, 96.0F, 96.0F}, {}, "Circle");
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
-        GameplayJudgementView view(skin, fonts);
+        const auto viewOwner = std::make_unique<GameplayJudgementView>(skin, fonts);
+        GameplayJudgementView &view = *viewOwner;
         TextCatalog texts{assets};
         const AccuracyRange base;
         view.Initialize(visuals, canvas, circle, base, texts);
@@ -1473,6 +1478,7 @@ namespace
 
 int main()
 {
+    ReportTestFailuresWithoutWindows();
     try
     {
         TestGuideAndOverlays();

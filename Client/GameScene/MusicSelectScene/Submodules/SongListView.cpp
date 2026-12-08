@@ -95,7 +95,7 @@ namespace
 void SongListView::Attach(Visual2DCanvas &canvas, Visual2DInputRouter &router, Visual2DNode &viewport)
 {
     canvas_ = &canvas;
-    router_ = &router;
+    router_ = Borrowed<Visual2DInputRouter>(router);
     viewport_ = &viewport;
     content_ = &ui_kit::View(viewport).Content();
     content_->SetName("SongContent");
@@ -121,7 +121,9 @@ void SongListView::Shutdown() noexcept
     scrollbar_.reset();
     content_ = nullptr;
     viewport_ = nullptr;
-    router_ = nullptr;
+    router_.Reset();
+    // MusicSelectView destroys its tooltip right after this.
+    tooltip_.Reset();
     canvas_ = nullptr;
     firstVisibleRow_ = lastVisibleRow_ = 0;
     cardsDirty_ = true;

@@ -1,4 +1,6 @@
 #pragma once
+#include "PhantomCore.h"
+
 #include <functional>
 #include <memory>
 #include "Audio/EditorAudioAnalysis.h"
@@ -38,6 +40,14 @@ class AudioAnalysisWorker final
   private:
     struct State;
     std::unique_ptr<State> state_;
+
+  public:
+    // Lends this object to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.
+    [[nodiscard]] const PhantomCore::BorrowAnchor &Borrows() const noexcept { return borrows_; }
+
+  private:
+    // The anchor: last member, so it is checked first when this object goes.
+    [[msvc::no_unique_address]] PhantomCore::BorrowAnchor borrows_;
 };
 
 class EditorAnalysisController final
@@ -45,7 +55,10 @@ class EditorAnalysisController final
   public:
     EditorAnalysisController() = default;
     // Analysis runs only after this. The worker outlives the editor (the game client owns it).
-    void UseWorker(AudioAnalysisWorker &worker) noexcept { worker_ = &worker; }
+    void UseWorker(AudioAnalysisWorker &worker) noexcept
+    {
+        worker_ = PhantomCore::Borrowed<AudioAnalysisWorker>(worker);
+    }
     EditorAnalysisController(const EditorAnalysisController &) = delete;
     EditorAnalysisController &operator=(const EditorAnalysisController &) = delete;
     EditorAnalysisController(EditorAnalysisController &&) = delete;
@@ -103,7 +116,7 @@ class EditorAnalysisController final
     }
 
   private:
-    AudioAnalysisWorker *worker_{};
+    PhantomCore::Borrowed<AudioAnalysisWorker> worker_;
     void ClearSpectrum() noexcept;
     void RefreshSpectrumSources();
     void StartSpectrumJob(const EditorSpectrumRequest &);

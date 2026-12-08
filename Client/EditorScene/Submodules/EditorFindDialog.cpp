@@ -47,32 +47,32 @@ void EditorView::OpenFind()
     const bool empty = find_.find.notes.empty() && find_.replace.notes.empty();
     if (empty)
     {
-        find_.find = EmptyPattern(state_.Score().division);
+        find_.find = EmptyPattern(state_->Score().division);
         find_.replace = find_.find;
     }
-    find_.scope = state_.NoteSelectionRange();
+    find_.scope = state_->NoteSelectionRange();
     find_.matches.clear();
     find_.current = 0;
     find_.dragging.reset();
     find_.dirty = true;
     findOpen_ = true;
-    state_.RequestRebuild();
+    state_->RequestRebuild();
 }
 
 void EditorView::CloseFind()
 {
     findOpen_ = false;
     find_.dragging.reset();
-    state_.RequestRebuild();
+    state_->RequestRebuild();
 }
 
 void EditorView::RefreshFindMatches()
 {
-    if (!find_.dirty && find_.revision == state_.Document().Revision())
+    if (!find_.dirty && find_.revision == state_->Document().Revision())
         return;
-    find_.matches = FindNotePattern(state_.Document(), find_.find, find_.scope);
+    find_.matches = FindNotePattern(state_->Document(), find_.find, find_.scope);
     find_.current = find_.matches.empty() ? 0 : std::min(find_.current, find_.matches.size() - 1);
-    find_.revision = state_.Document().Revision();
+    find_.revision = state_->Document().Revision();
     find_.dirty = false;
 }
 
@@ -84,11 +84,11 @@ void EditorView::ShowFindMatch(const std::size_t index)
     find_.current = index % find_.matches.size();
     const auto &match = find_.matches[find_.current];
     // The match's notes become the selection, so both score views mark them; the cursor goes to the first.
-    state_.SelectNotes(match.notes);
-    if (const auto note = state_.Document().FindNote(match.notes.front()))
-        if (state_.ReportRefusal(state_.Seek(static_cast<double>(note->head.timing.count()) / 1000.0)))
+    state_->SelectNotes(match.notes);
+    if (const auto note = state_->Document().FindNote(match.notes.front()))
+        if (state_->ReportRefusal(state_->Seek(static_cast<double>(note->head.timing.count()) / 1000.0)))
             return;
-    state_.RequestRebuild();
+    state_->RequestRebuild();
 }
 
 void EditorView::ReplaceFindMatches(const bool all)
@@ -98,16 +98,17 @@ void EditorView::ReplaceFindMatches(const bool all)
         return;
     if (!find_.replace.Usable())
     {
-        state_.SetStatus("Draw the replacement inside its window.");
+        state_->SetStatus("Draw the replacement inside its window.");
         return;
     }
-    const auto &document = state_.Document();
+    const auto &document = state_->Document();
     const std::span<const PatternMatch> matches =
         all ? std::span<const PatternMatch>{find_.matches} : std::span<const PatternMatch>{&find_.matches[find_.current], 1};
     // One Replace is one Undo step, however many matches it changes.
-    if (state_.ReportRefusal(state_.Replace(ReplaceNotePattern(document, find_.replace, matches), document.Effects())))
+    const auto replaced = state_->Replace(ReplaceNotePattern(document, find_.replace, matches), document.Effects());
+    if (state_->ReportRefusal(replaced))
         return;
-    state_.SelectNotes({});
+    state_->SelectNotes({});
     find_.dirty = true;
     RefreshFindMatches();
 }
@@ -125,7 +126,7 @@ bool EditorView::UpdateFindPointer(const InputState &input, const Point point)
         else
             pattern.end = std::max(cell, pattern.begin + 1);
         find_.dirty = true;
-        state_.RequestRebuild();
+        state_->RequestRebuild();
         if (!input.IsMouseButtonDown(MouseButton::Left))
             find_.dragging.reset();
         return true;
@@ -152,12 +153,12 @@ bool EditorView::UpdateFindPointer(const InputState &input, const Point point)
             continue;
         if (!left)
             pattern.notes.erase(cell);
-        else if (const auto key = state_.Mode().PatternKey())
+        else if (const auto key = state_->Mode().PatternKey())
             pattern.notes.insert_or_assign(cell, *key);
         else
-            state_.SetStatus("Pick a short-note tool (W, E) to draw a pattern.");
+            state_->SetStatus("Pick a short-note tool (W, E) to draw a pattern.");
         find_.dirty = true;
-        state_.RequestRebuild();
+        state_->RequestRebuild();
         return true;
     }
     return false;
@@ -185,7 +186,7 @@ void EditorView::DrawPatternLane(const int index, const Rect lane, std::wstring 
     const float cellWidth = lane.width / static_cast<float>(pattern.cells);
     const float radius = std::clamp(cellWidth * .9F, 6.0F, 18.0F);
     for (const auto &[cell, key] : pattern.notes)
-        state_.Mode().DrawPatternNote(*this, {CellX(lane, pattern, cell), lane.y + lane.height * .5F}, radius, key);
+        state_->Mode().DrawPatternNote(*this, {CellX(lane, pattern, cell), lane.y + lane.height * .5F}, radius, key);
 }
 
 void EditorView::DrawFindDialog()

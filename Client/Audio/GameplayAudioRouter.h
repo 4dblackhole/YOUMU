@@ -152,9 +152,9 @@ private:
     float musicVolume_{1.0F}, effectsVolume_{1.0F}, musicFade_{1.0F};
     // Engine-owned; set by Initialize and null after Shutdown, so it also marks an initialized router. The engine
     // shuts audio down only after the Client's Shutdown has destroyed every Scene and with it this router.
-    PhantomCore::AudioSystem* audioSystem_{};
+    PhantomCore::Borrowed<PhantomCore::AudioSystem> audioSystem_;
     // SceneGameClient's; declared before its Scenes, so it outlives this router and every play session.
-    PhantomCore::AudioPlaybackManager& playback_;
+    PhantomCore::Borrowed<PhantomCore::AudioPlaybackManager> playback_;
     // Shared with AudioPlaybackManager, which keeps the bus of every voice it plays until that voice ends, so a bus
     // lives as long as any voice routed through it.
     std::map<std::string, std::shared_ptr<PhantomCore::AudioBus>, std::less<>>

@@ -62,8 +62,8 @@ class OptionsPanel final : private OptionsContext
     [[nodiscard]] const UiFonts &Fonts() const noexcept override { return theme_.Fonts(); }
     [[nodiscard]] const UiTheme &Theme() const noexcept override { return theme_; }
     [[nodiscard]] PhantomCore::ScreenVisual2DManager *Visuals() const noexcept override { return visuals_; }
-    [[nodiscard]] PhantomCore::AudioSystem &Audio() const noexcept override { return audio_; }
-    [[nodiscard]] PhantomCore::IWindowControl *Window() const noexcept override { return window_; }
+    [[nodiscard]] PhantomCore::AudioSystem &Audio() const noexcept override { return *audio_; }
+    [[nodiscard]] PhantomCore::IWindowControl *Window() const noexcept override { return window_.Get(); }
     [[nodiscard]] PhantomCore::Visual2DCanvas &Canvas() const noexcept override { return canvas_; }
     [[nodiscard]] PhantomCore::Visual2DNode &Content() const noexcept override { return *content_; }
     [[nodiscard]] float ContentHeight() const noexcept override { return contentHeight_; }
@@ -168,8 +168,8 @@ class OptionsPanel final : private OptionsContext
     SkinSetSelection &skin_; // Owned by the game client, which outlives every Scene and its views.
     const UiTheme &theme_;   // The same.
     PhantomCore::ScreenVisual2DManager *visuals_{};
-    PhantomCore::AudioSystem &audio_;
-    PhantomCore::IWindowControl *window_{};
+    PhantomCore::Borrowed<PhantomCore::AudioSystem> audio_;
+    PhantomCore::Borrowed<PhantomCore::IWindowControl> window_;
     PhantomCore::Visual2DCanvas &canvas_;
     OptionsStatus status_{};
     std::string statusDetail_;

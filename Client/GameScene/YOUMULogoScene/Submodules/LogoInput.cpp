@@ -26,7 +26,7 @@ void LogoView::ProcessPointer(const InputState &input)
         pointer.wheelDelta = SceneWheelDelta(input);
     inputRouter_.Process(nodes_->canvas, pointer);
     const KeyboardCanvas keyboardCanvas{&nodes_->canvas, &inputRouter_, {}};
-    static_cast<void>(keyboard_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_}));
+    static_cast<void>(keyboard_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_.Get()}));
 }
 
 void LogoView::UpdateSelectionFromPointer(const InputState &input)

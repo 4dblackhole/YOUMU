@@ -160,7 +160,7 @@ void EditorComposeTab::Build()
         heads_->Reset();
         Declare();
     }
-    const auto view = state_.Score().View();
+    const auto view = state_->Score().View();
     const bool realtime = view == ComposeView::Realtime;
     if (realtime)
     {
@@ -168,7 +168,7 @@ void EditorComposeTab::Build()
         DrawRuler();
         DrawChannels();
     }
-    state_.Mode().DrawChart(view_, state_, texts_);
+    state_->Mode().DrawChart(view_, *state_, texts_);
     if (realtime)
     {
         DrawCutsAndRange();
@@ -177,7 +177,7 @@ void EditorComposeTab::Build()
         Box({areas.judgeX - 1, layout::TrackTop, 2, layout::ChannelsBottom - layout::TrackTop}, theme::Sun);
         Box({areas.judgeX - 4, layout::TrackTop, 8, 4}, theme::Sun);
     }
-    if (state_.Mode().HasPendingPlacement() && view != ComposeView::Preview)
+    if (state_->Mode().HasPendingPlacement() && view != ComposeView::Preview)
         Label({layout::HeadWidth + 12, layout::FooterTop - 30, ContentRight() - layout::HeadWidth - 24, 24},
               std::wstring(Texts().finishLongNote), {13, theme::Brand, TextAlignment::Leading, 700});
     DrawPanel();
@@ -187,7 +187,7 @@ void EditorComposeTab::Build()
     if (toolMenu_.has_value() && !view_.Overlays().IsOpen(toolMenu_->overlay))
         toolMenu_.reset();
     // The controls show again only when what they show changed.
-    const auto &revisions = state_.Revisions();
+    const auto &revisions = state_->Revisions();
     const auto texts = texts_.Revision();
     const float width = view_.FrameLayout().width;
     if (toolMenuWatch_.Moved(revisions, texts, width))
@@ -210,7 +210,7 @@ void EditorComposeTab::Build()
 void EditorComposeTab::ShowTools()
 {
     EditorForm &form = FormOf();
-    const auto view = state_.Score().View();
+    const auto view = state_->Score().View();
     form.SetChosen(tools_.views, static_cast<std::size_t>(view));
     // Preview is read-only: no note tools or beat grid.
     const bool tools = view != ComposeView::Preview;
@@ -218,16 +218,16 @@ void EditorComposeTab::ShowTools()
         form.SetVisible(id, tools);
     form.SetVisible(tools_.lineBreak, view == ComposeView::Score);
     form.SetText(tools_.beatCaption, std::wstring(Texts().beatDivider));
-    form.SetText(tools_.division, L"1/" + std::to_wstring(state_.Score().division));
-    const bool custom = state_.Score().division > 16;
-    form.SetText(tools_.customDivision, custom ? std::to_wstring(state_.Score().division) : L"");
+    form.SetText(tools_.division, L"1/" + std::to_wstring(state_->Score().division));
+    const bool custom = state_->Score().division > 16;
+    form.SetText(tools_.customDivision, custom ? std::to_wstring(state_->Score().division) : L"");
 }
 
 void EditorComposeTab::ShowLineBreak()
 {
     // --- starts a new score row at the cursor's measure; lit while that measure already starts one.
     const auto &looks = view_.Theme().Editor();
-    FormOf().SetLook(tools_.lineBreak, state_.HasSystemBreakAtCursor() ? looks.toggleOn : looks.toggle);
+    FormOf().SetLook(tools_.lineBreak, state_->HasSystemBreakAtCursor() ? looks.toggleOn : looks.toggle);
     FormOf().SetText(tools_.lineBreak, L"---  " + std::wstring(texts_.Get("Editor.lineBreak")));
 }
 
@@ -236,7 +236,7 @@ void EditorComposeTab::ShowHeads()
     const auto cursor = HeadPosition();
     for (auto *channel : channels_)
         channel->ShowHead(*heads_, cursor);
-    heads_->SetText(rulerPosition_, PositionLabel(state_.Document().Timeline(), state_.TimeMilliseconds()));
+    heads_->SetText(rulerPosition_, PositionLabel(state_->Document().Timeline(), state_->TimeMilliseconds()));
 }
 
 void EditorComposeTab::DrawToolRow()
@@ -245,9 +245,9 @@ void EditorComposeTab::DrawToolRow()
     Box({0, layout::BodyTop, frame_.width, layout::ToolRowHeight}, {1, 1, 1, .5F});
     Box({0, layout::TrackTop - 1, frame_.width, 1}, theme::RuleStrong);
     // Preview is read-only: no note tools or beat grid.
-    if (state_.Score().View() == ComposeView::Preview)
+    if (state_->Score().View() == ComposeView::Preview)
         return;
-    state_.Mode().DrawTools(view_, state_, texts_);
+    state_->Mode().DrawTools(view_, *state_, texts_);
     // The engine slider (UiTheme::Editor().division): its 6-wide thumb's middle travels over BeatSliderWidth.
     const float middle = layout::BodyTop + layout::ToolRowHeight * .5F;
     view_.PlaceDivisionSlider({layout::BeatLeft + BeatCaptionRoom - ThumbRoom, middle - SliderHeight * .5F,
@@ -256,8 +256,8 @@ void EditorComposeTab::DrawToolRow()
 
 MusicalPosition EditorComposeTab::HeadPosition() const
 {
-    const auto &timeline = state_.Document().Timeline();
-    const auto whole = std::max(0.0L, timeline.WholeNotesAtTime(Microseconds(state_.TimeMilliseconds())));
+    const auto &timeline = state_->Document().Timeline();
+    const auto whole = std::max(0.0L, timeline.WholeNotesAtTime(Microseconds(state_->TimeMilliseconds())));
     return timeline.PositionAtWholeNotes(Rational{static_cast<std::int64_t>(std::floor(whole * 1024)), 1024});
 }
 
@@ -289,11 +289,11 @@ void EditorComposeTab::DrawRuler()
         Box({ruler.x, top + h - 1, ruler.width, 1}, ui_colors::Rgb(0x1F4C99, .14F));
     }
 
-    const auto &timeline = state_.Document().Timeline();
+    const auto &timeline = state_->Document().Timeline();
     const auto areas = Areas();
-    const auto axis = EditorTimeAxis::Realtime(timeline, state_.Score().realtimeZoom, areas.judgeX,
-                                               state_.TimeMilliseconds());
-    const int division = state_.Score().division;
+    const auto axis = EditorTimeAxis::Realtime(timeline, state_->Score().realtimeZoom, areas.judgeX,
+                                               state_->TimeMilliseconds());
+    const int division = state_->Score().division;
     const auto first = MeasureNearTime(timeline, axis.TimeAt(ruler.x).count() / 1000.0);
     const auto last = MeasureNearTime(timeline, axis.TimeAt(right).count() / 1000.0);
     constexpr float channelsTop = layout::ChannelTop(Channel::Music);
@@ -347,33 +347,33 @@ void EditorComposeTab::DrawPanelHeader(std::wstring title)
 
 void EditorComposeTab::DrawPanel()
 {
-    if (!state_.Panel())
+    if (!state_->Panel())
         return;
-    auto &channel = *channels_[static_cast<std::size_t>(*state_.Panel())];
+    auto &channel = *channels_[static_cast<std::size_t>(*state_->Panel())];
     DrawPanelHeader(std::wstring(texts_.Get(channel.CaptionKey())));
     channel.DrawPanel(PanelBody());
 }
 
 void EditorComposeTab::UpdateKeys(const InputState &input)
 {
-    state_.Mode().HandleToolKeys(state_, input);
+    state_->Mode().HandleToolKeys(*state_, input);
 }
 
 void EditorComposeTab::Wheel(int direction, std::optional<Point> point, bool control)
 {
     // Over the open panel the wheel scrolls its list; elsewhere Ctrl changes the realtime spacing.
-    const bool overPanel = point && state_.Panel() && point->x >= frame_.width - layout::InspectorWidth;
+    const bool overPanel = point && state_->Panel() && point->x >= frame_.width - layout::InspectorWidth;
     if (overPanel)
-        state_.ScrollList(direction);
-    else if (control && state_.Score().View() == ComposeView::Realtime)
-        NotesChannel::StepSpacing(state_, -direction);
+        state_->ScrollList(direction);
+    else if (control && state_->Score().View() == ComposeView::Realtime)
+        NotesChannel::StepSpacing(*state_, -direction);
     else
-        state_.ReportRefusal(state_.Mode().ScrollScore(state_, direction));
+        state_->ReportRefusal(state_->Mode().ScrollScore(*state_, direction));
 }
 
 bool EditorComposeTab::UpdatePointer(const InputState &input, Point point)
 {
-    if (state_.Mode().UpdateScoreSelection(state_, point, !input.IsMouseButtonDown(MouseButton::Left)))
+    if (state_->Mode().UpdateScoreSelection(*state_, point, !input.IsMouseButtonDown(MouseButton::Left)))
         return true;
     const bool pressed = input.WasMouseButtonPressed(MouseButton::Right);
     const bool released = input.WasMouseButtonReleased(MouseButton::Right);
@@ -382,7 +382,7 @@ bool EditorComposeTab::UpdatePointer(const InputState &input, Point point)
     // A right press on a tool button with variants lists them at its release over the same button (a menu opened at
     // the press would take the release as a press outside it and close); a press and its release may come in one
     // frame. A press the editor did not see (it closed an open menu) leaves nothing to release.
-    const auto menu = state_.Mode().ToolMenuAt(point, texts_);
+    const auto menu = state_->Mode().ToolMenuAt(point, texts_);
     if (pressed)
         rightPressGroup_ = menu.has_value() ? std::optional<std::size_t>{menu->group} : std::nullopt;
     if (released)
@@ -397,7 +397,7 @@ bool EditorComposeTab::UpdatePointer(const InputState &input, Point point)
     if (menu.has_value())
         return true;
     // Elsewhere a right press erases; the refused erase was this press, and nothing else takes it.
-    return pressed && state_.ReportRefusal(state_.Mode().EditScore(state_, point, true));
+    return pressed && state_->ReportRefusal(state_->Mode().EditScore(*state_, point, true));
 }
 
 void EditorComposeTab::Press(const InputState &input, Point point, bool doubleClick)
@@ -405,21 +405,21 @@ void EditorComposeTab::Press(const InputState &input, Point point, bool doubleCl
     // Alt+click picks notes one by one, like Ctrl+click in Explorer; it neither edits nor starts a range.
     if (input.IsKeyDown(VK_LMENU) || input.IsKeyDown(VK_RMENU))
     {
-        state_.Mode().ToggleScoreNote(state_, point);
+        state_->Mode().ToggleScoreNote(*state_, point);
         return;
     }
-    if (!state_.Mode().BeginScoreSelection(state_, point))
-        if (state_.ReportRefusal(state_.Mode().EditScore(state_, point, false)))
+    if (!state_->Mode().BeginScoreSelection(*state_, point))
+        if (state_->ReportRefusal(state_->Mode().EditScore(*state_, point, false)))
             return;
     if (doubleClick)
-        state_.ReportRefusal(state_.Mode().ActivateScore(state_, point));
+        state_->ReportRefusal(state_->Mode().ActivateScore(*state_, point));
 }
 
 void EditorComposeTab::OpenToolMenu(const EditorToolMenu &menu)
 {
     CloseToolMenu();
     // Opening the list ends a long note being placed, as choosing another tool does; the note selection stays.
-    static_cast<void>(state_.Mode().CancelPlacement());
+    static_cast<void>(state_->Mode().CancelPlacement());
     std::vector<PopupMenuItem> items;
     for (std::size_t index = 0; index < menu.items.size(); ++index)
         items.push_back({menu.items[index], false, {}, menu.checked == index});
@@ -456,7 +456,7 @@ IEditorTab::Answer EditorComposeTab::Handle(const Action &action, const EditorAc
     {
         const std::optional<ToolMenu> menu = std::exchange(toolMenu_, std::nullopt);
         if (const auto chosen = action.SelectedIndex(); chosen.has_value() && menu.has_value())
-            state_.Mode().ChooseToolVariant(context.state, menu->group, *chosen);
+            state_->Mode().ChooseToolVariant(context.state, menu->group, *chosen);
         return {true, {}};
     }
     if (auto answer = EditorFormTab::Handle(action, context); answer.handled)

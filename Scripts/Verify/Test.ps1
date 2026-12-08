@@ -79,7 +79,10 @@ try {
             # 로그는 검증 로그 폴더에 둡니다. 실패하면(던진 예외는 종료 코드 3) 그 로그의 해당 줄을 보여 줍니다.
             $smokeLogs = Join-Path $script:VerifyLogDir "$($route.TrimStart('-'))-$Configuration"
             Remove-Item -LiteralPath $smokeLogs -Recurse -Force -ErrorAction SilentlyContinue
-            $process = Start-Process -FilePath $exe -ArgumentList @($route, "--log-dir=`"$smokeLogs`"") -WorkingDirectory (Split-Path $exe) -WindowStyle Hidden -Wait -PassThru
+            New-Item -ItemType Directory -Force -Path $smokeLogs | Out-Null
+            # stderr: the C runtime's abort and assertion text and, in Debug, a broken borrow's report (object, file:line).
+            $stderr = Join-Path $smokeLogs 'stderr.txt'
+            $process = Start-Process -FilePath $exe -ArgumentList @($route, "--log-dir=`"$smokeLogs`"") -WorkingDirectory (Split-Path $exe) -WindowStyle Hidden -Wait -PassThru -RedirectStandardError $stderr
             # A screen's image that is still leased when the game ends belongs to an owner that outlived it (YOUMUGame).
             $leftLeases = Get-ChildItem -LiteralPath $smokeLogs -Filter *.log -ErrorAction SilentlyContinue |
                 Select-String -Pattern 'image leases left at shutdown' | Select-Object -First 1
@@ -89,6 +92,7 @@ try {
             "FAIL $route exit $($process.ExitCode) (log: $smokeLogs)"
             Get-ChildItem -LiteralPath $smokeLogs -Filter *.log -ErrorAction SilentlyContinue | Get-Content |
                 Select-String -Pattern 'threw|\]\s+thread |\]\s+at |error' | Select-Object -First 40 | ForEach-Object { "  $($_.Line)" }
+            Get-Content -LiteralPath $stderr -ErrorAction SilentlyContinue | Select-Object -First 20 | ForEach-Object { "  stderr: $_" }
         }
         $after = if (Test-Path -LiteralPath $options) { (Get-FileHash -LiteralPath $options).Hash } else { '' }
         # 새 워크트리에는 Option.ini가 없으므로 첫 smoke가 기본 파일을 만드는 것은 변경이 아닙니다.

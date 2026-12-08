@@ -57,6 +57,6 @@ void CrashDumpLog::OnCrashDump(const CrashDumpReport &report) noexcept
         game_log::WritePlain(std::string_view(line, std::min(static_cast<std::size_t>(length), sizeof(line) - 1)));
     // A stall has already written its statistics; a crash has not.
     if (report.reason != CrashDumpReason::Requested)
-        recent_.WriteToLog();
+        recent_->WriteToLog();
     game_log::Flush();
 }

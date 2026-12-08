@@ -27,7 +27,7 @@ class EditorPlayback final
     }
     void Initialize(PhantomCore::AudioSystem &audio) noexcept
     {
-        audio_ = &audio;
+        audio_ = PhantomCore::Borrowed<PhantomCore::AudioSystem>(audio);
     }
     // The player's volume at editor entry: music for the song, effects for hit sounds and the metronome.
     void SetVolumes(float music, float effects) noexcept
@@ -128,7 +128,7 @@ class EditorPlayback final
 
     // The engine's (EngineServices), lent by Initialize; the editor Scene calls Shutdown, which clears it, before the
     // engine shuts its services down. Empty before Initialize and after Shutdown.
-    PhantomCore::AudioSystem *audio_{};
+    PhantomCore::Borrowed<PhantomCore::AudioSystem> audio_;
     PhantomCore::AudioPlaybackManager voices_;
     // Shared with voices_ while the music voice plays; ClearSources hands it to AudioSystem::DiscardClip, which keeps
     // a clip still loading until its native I/O settles.

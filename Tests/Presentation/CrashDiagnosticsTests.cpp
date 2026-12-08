@@ -18,6 +18,7 @@
 #include <string_view>
 #include <thread>
 #include <vector>
+#include "../TestFailureReporting.h"
 
 using namespace PhantomCore;
 
@@ -370,6 +371,7 @@ namespace
 
 int wmain(int argc, wchar_t *argv[])
 {
+    ReportTestFailuresWithoutWindows();
     try
     {
         if (argc != 2)

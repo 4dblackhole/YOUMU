@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iostream>
 #include <string_view>
+#include "../TestFailureReporting.h"
 
 namespace
 {
@@ -31,6 +32,7 @@ namespace
 } // namespace
 int main()
 {
+    ReportTestFailuresWithoutWindows();
     try
     {
         const ScopedTestFolder fixture(fs::absolute("build/new-difficulty-tests"), L"run");

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "PhantomCore.h"
+
 #include <atomic>
 #include <filesystem>
 #include <thread>
@@ -13,6 +15,15 @@ class IFolderOpener
 
   protected:
     ~IFolderOpener() = default;
+
+  public:
+    // Lends this object to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.
+    [[nodiscard]] const PhantomCore::BorrowAnchor &Borrows() const noexcept { return borrows_; }
+
+  private:
+    // The anchor, in the interface so every implementation lends itself. It is checked after the implementation's
+    // members are gone.
+    [[msvc::no_unique_address]] PhantomCore::BorrowAnchor borrows_;
 };
 
 // Opens folders in Explorer on its own thread, so the game loop never waits for the shell. One open at a time: a

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "PhantomCore.h"
+
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -68,6 +70,14 @@ class RecentStatistics final
     mutable std::array<StatisticsSample, Capacity> logCopy_{};
     std::size_t next_{};
     std::size_t count_{};
+
+  public:
+    // Lends this object to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.
+    [[nodiscard]] const PhantomCore::BorrowAnchor &Borrows() const noexcept { return borrows_; }
+
+  private:
+    // The anchor: last member, so it is checked first when this object goes.
+    [[msvc::no_unique_address]] PhantomCore::BorrowAnchor borrows_;
 };
 
 // The log line of one sample, ending in "\r\n", written into line without

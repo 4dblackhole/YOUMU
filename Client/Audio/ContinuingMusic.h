@@ -96,8 +96,9 @@ class ContinuingMusic final
     // Stops the voice and lets the clip go; afterwards it owns nothing.
     void Stop() noexcept;
 
-    PhantomCore::AudioPlaybackManager *playback_; // The game client's (see the constructor); a pointer for moves.
-    PhantomCore::AudioSystem *audio_;             // The engine's (see the constructor); a pointer for moves.
+    // The game client's and the engine's (see the constructor); borrows, so the value can move.
+    PhantomCore::Borrowed<PhantomCore::AudioPlaybackManager> playback_;
+    PhantomCore::Borrowed<PhantomCore::AudioSystem> audio_;
     // Empty once taken or moved from.
     std::optional<Parts> parts_;
 };

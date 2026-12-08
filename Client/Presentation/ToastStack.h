@@ -83,9 +83,9 @@ class ToastStack final
 
     const UiFonts &fonts_;
     const SkinSetSelection &skin_;
-    IFolderOpener &folders_;
+    PhantomCore::Borrowed<IFolderOpener> folders_;
     PhantomCore::ScreenVisual2DManager *visuals_{}; // style-allow(raw-pointer-member): the engine's, borrowed from Initialize to Shutdown.
-    const PhantomCore::IWindowSize *window_{};      // style-allow(raw-pointer-member): the same.
+    PhantomCore::Borrowed<const PhantomCore::IWindowSize> window_; // the same.
     // Oldest first. Declared before canvas_: the toasts' icon ImageLeases end after the Canvas that draws them
     // (Visual2DGuide), and Shutdown releases the Canvas first.
     std::vector<Toast> toasts_;

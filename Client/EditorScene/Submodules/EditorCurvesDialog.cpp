@@ -48,21 +48,21 @@ namespace
 void EditorView::OpenCurves()
 {
     CurvesDraft draft;
-    draft.table = state_.Document().Effects().interpolations;
+    draft.table = state_->Document().Effects().interpolations;
     for (const auto &[name, expression] : draft.table)
         draft.origins.emplace(name, name);
-    draft.selected = CurveName(state_.EffectForm().curve);
+    draft.selected = CurveName(state_->EffectForm().curve);
     // A curve without a name in the list (a point's Step) starts at Linear.
     if (draft.selected.empty())
         draft.selected = BuiltIns.front();
     curves_ = std::move(draft);
-    state_.RequestRebuild();
+    state_->RequestRebuild();
 }
 
 void EditorView::CloseCurves()
 {
     curves_.reset();
-    state_.RequestRebuild();
+    state_->RequestRebuild();
 }
 
 void EditorView::ApplyCurves()
@@ -71,10 +71,10 @@ void EditorView::ApplyCurves()
     for (const auto &[name, expression] : curves_->table)
         if (!ValidName(name) || Validate(expression))
         {
-            state_.SetStatus("Fix the marked curve before applying.");
+            state_->SetStatus("Fix the marked curve before applying.");
             return;
         }
-    auto effects = state_.Document().Effects();
+    auto effects = state_->Document().Effects();
     effects.interpolations = curves_->table;
     // Renamed curves follow their effects; effects of a deleted curve fall back to Linear.
     for (auto &command : effects.commands)
@@ -89,10 +89,10 @@ void EditorView::ApplyCurves()
             command.curve = AutomationCurve::Linear;
     }
     // A refused table keeps the dialog open with the reason in the status line.
-    if (state_.ReportRefusal(state_.Replace(state_.Document().Pattern(), std::move(effects))))
+    if (state_->ReportRefusal(state_->Replace(state_->Document().Pattern(), std::move(effects))))
         return;
     // The panel's form takes the chosen curve.
-    state_.EditEffectForm([this](auto &form) { form.curve = CurveNamed(curves_->selected); });
+    state_->EditEffectForm([this](auto &form) { form.curve = CurveNamed(curves_->selected); });
     CloseCurves();
 }
 
@@ -305,6 +305,6 @@ std::optional<std::string> EditorView::RenameCurve(const std::string &name)
         curves_->origins.insert(std::move(origin));
     }
     curves_->selected = name;
-    state_.RequestRebuild();
+    state_->RequestRebuild();
     return std::nullopt;
 }

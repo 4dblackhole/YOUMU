@@ -473,6 +473,8 @@ namespace
             if (view_) view_->Shutdown();
             view_.reset();
             report_.cleaned = visuals_.CanvasCount() == 0;
+            // The engine ends its renderer after this, before it destroys the client: the manager lets it go now.
+            visuals_.Shutdown();
         }
       private:
         Report &report_;

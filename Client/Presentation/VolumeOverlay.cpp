@@ -42,7 +42,7 @@ namespace
 
 void VolumeOverlay::Initialize(ScreenVisual2DManager &visuals, IWindowControl *window)
 {
-    window_ = window;
+    window_ = Borrowed<IWindowControl>(window);
     canvas_ = visuals.CreateOwnedCanvas({{1280, 720}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
     auto *canvas = canvas_.Get();
     if (canvas == nullptr)
@@ -82,7 +82,7 @@ void VolumeOverlay::Shutdown() noexcept
 {
     meters_ = {};
     panel_ = nullptr;
-    window_ = nullptr;
+    window_.Reset();
     visibleSeconds_ = 0;
     canvas_.Reset();
 }

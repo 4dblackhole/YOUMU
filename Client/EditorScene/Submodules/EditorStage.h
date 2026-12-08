@@ -12,7 +12,7 @@ class EditorStage final
 {
   public:
     // visual: on a node of the owner's Canvas, which outlives the stage's use of it (Detach before the Canvas goes).
-    void Attach(EditorVisual &visual) noexcept { visual_ = &visual; }
+    void Attach(EditorVisual &visual) noexcept { visual_ = PhantomCore::Borrowed<EditorVisual>(visual); }
     void Detach() noexcept;
     [[nodiscard]] bool Attached() const noexcept { return visual_ != nullptr; }
     // A new build: what was drawn and the areas are dropped.
@@ -26,6 +26,6 @@ class EditorStage final
     [[nodiscard]] std::size_t RegionCount() const noexcept { return regions_.size(); }
 
   private:
-    EditorVisual *visual_{}; // Owned by the Canvas (see Attach).
+    PhantomCore::Borrowed<EditorVisual> visual_; // Owned by the Canvas (see Attach).
     std::vector<Control> regions_;
 };

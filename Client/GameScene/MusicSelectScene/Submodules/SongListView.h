@@ -46,7 +46,10 @@ class SongListView final
     void Attach(PhantomCore::Visual2DCanvas &canvas, PhantomCore::Visual2DInputRouter &router,
                 PhantomCore::Visual2DNode &viewport);
     // The screen's tooltip, for the card name hints.
-    void SetTooltip(PhantomCore::Tooltip &tooltip) noexcept { tooltip_ = &tooltip; }
+    void SetTooltip(PhantomCore::Tooltip &tooltip) noexcept
+    {
+        tooltip_ = PhantomCore::Borrowed<PhantomCore::Tooltip>(tooltip);
+    }
     // Call after the viewport was resized.
     void SetLayout();
 
@@ -112,11 +115,11 @@ class SongListView final
     // after the old cards are removed. MusicSelectView declares this view before its Canvas handle, so Shutdown keeps
     // it.
     SkinImageCache plusIcon_;
-    PhantomCore::Visual2DInputRouter *router_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DInputRouter> router_;
     PhantomCore::Visual2DNode *viewport_{};
     PhantomCore::Visual2DNode *content_{};
     std::optional<PhantomCore::NodeId> scrollbar_; // The viewport's bar, found again by id.
-    PhantomCore::Tooltip *tooltip_{};
+    PhantomCore::Borrowed<PhantomCore::Tooltip> tooltip_;
     std::vector<SongCard> cards_;
     std::vector<SongCard> rows_;
     std::vector<std::pair<PhantomCore::NodeId, std::size_t>> difficultyButtonIds_;

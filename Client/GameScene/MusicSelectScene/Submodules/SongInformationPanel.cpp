@@ -285,7 +285,7 @@ void SongInformationPanel::Layout()
     const Size panel = panel_.NodeSize();
     const float center = panel.width * 0.5F;
     const float textWidth = std::max(panel.width - 32.0F, 1.0F);
-    artwork_.LayoutPreview(TopLeft(
+    artwork_->LayoutPreview(TopLeft(
         {center - layout::JacketSize * 0.5F, layout::JacketTop, layout::JacketSize, layout::JacketSize}, panel.height));
     LayoutNames(center, textWidth, panel.height);
     LayoutDifficulty(center, textWidth, panel.height);

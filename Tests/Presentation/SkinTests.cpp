@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <string>
 #include <variant>
+#include "../TestFailureReporting.h"
 
 using namespace PhantomCore;
 
@@ -458,6 +459,7 @@ namespace
 } // namespace
 int wmain(int argc, wchar_t **argv)
 {
+    ReportTestFailuresWithoutWindows();
     try
     {
         Check(argc == 2, "Expected repository root.");
