@@ -116,7 +116,7 @@ void PlayOptionsPanel::LayoutNavigation()
 
 void PlayOptionsPanel::LayoutGeneral(const bool shown)
 {
-    const float left = ColumnLeft(0), right = ColumnLeft(1), inner = ColumnWidth - CardPadX * 2;
+    constexpr float left = ColumnLeft(0), right = ColumnLeft(1), inner = ColumnWidth - CardPadX * 2;
     // Overall Speed and Accelerate: title with the BPM / x tabs at its right, then the box and the other unit's value.
     const float unitWidth = UnitTabWidths[0] + UnitTabGap + UnitTabWidths[1];
     const std::array<float, 2> tops{0, TitleCard + CardGap};
@@ -183,7 +183,7 @@ void PlayOptionsPanel::LayoutGeneral(const bool shown)
 
 void PlayOptionsPanel::LayoutMode(const bool shown)
 {
-    const float left = ColumnLeft(0), right = ColumnLeft(1), inner = ColumnWidth - CardPadX * 2;
+    constexpr float left = ColumnLeft(0), right = ColumnLeft(1), inner = ColumnWidth - CardPadX * 2;
     // The mode's own options in the left column, one card each: name, then one tab per value.
     float top = 0;
     for (const auto &option : modeOptionCards_)
