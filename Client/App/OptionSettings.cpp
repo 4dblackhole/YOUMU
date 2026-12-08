@@ -741,26 +741,24 @@ std::filesystem::path OptionSettings::NextToExecutable(const BuiltInAssets &asse
     return assets.ExecutableDirectory() / L"Option.ini";
 }
 
-bool OptionSettings::Load(std::string &error)
+std::optional<std::string> OptionSettings::Load()
 {
-    error.clear();
     // Nothing of the file can be used: every value takes its default.
-    const auto unusable = [this, &error](std::string message) {
-        error = std::move(message);
-        loadWarning_ = error;
+    const auto unusable = [this](std::string message) -> std::optional<std::string> {
+        loadWarning_ = message;
         values_ = DefaultValues();
         ++revision_;
         KeepUnreadFile();
-        return false;
+        return message;
     };
     try
     {
         auto candidate = DefaultValues();
         if (!std::filesystem::exists(path_))
         {
-            if (!Save(candidate, error))
-                return unusable(error);
-            return true;
+            if (auto failed = Save(candidate))
+                return unusable(std::move(*failed));
+            return std::nullopt;
         }
         std::ifstream file(path_, std::ios::binary);
         if (!file) return unusable("Unable to read Option.ini.");
@@ -816,10 +814,9 @@ bool OptionSettings::Load(std::string &error)
         loadWarning_ = JoinProblems(problems);
         ++revision_;
         if (problems.empty())
-            return true;
+            return std::nullopt;
         KeepUnreadFile();
-        error = loadWarning_;
-        return false;
+        return loadWarning_;
     }
     catch (const std::exception &exception)
     {
@@ -844,20 +841,20 @@ void OptionSettings::KeepUnreadFile() const noexcept
     }
 }
 
-bool OptionSettings::Save(const OptionValues &values, std::string &error)
+std::optional<std::string> OptionSettings::Save(const OptionValues &values)
 {
-    error.clear();
     auto temporary = path_;
     temporary += L".tmp";
+    // The values in use stay; a half-written temporary file goes.
+    const auto failed = [&temporary](std::string message) -> std::optional<std::string> {
+        std::error_code ignored;
+        std::filesystem::remove(temporary, ignored);
+        return message;
+    };
     try
     {
         if (auto problem = Validate(values))
-        {
-            std::error_code ignored;
-            std::filesystem::remove(temporary, ignored);
-            error = std::move(*problem);
-            return false;
-        }
+            return failed(std::move(*problem));
         // Validate has checked that every name and text below can be written.
         // Allocate the publication candidate before replacing the persisted file.
         OptionValues candidate = values;
@@ -899,17 +896,14 @@ bool OptionSettings::Save(const OptionValues &values, std::string &error)
         // the new one, never an empty Option.ini.
         if (!file || !FlushToDisk(temporary) ||
             !MoveFileExW(temporary.c_str(), path_.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-            throw std::runtime_error("Unable to save Option.ini beside the executable.");
+            return failed("Unable to save Option.ini beside the executable.");
         values_ = std::move(candidate);
         loadWarning_.clear();
         ++revision_;
-        return true;
+        return std::nullopt;
     }
     catch (const std::exception &exception)
     {
-        std::error_code ignored;
-        std::filesystem::remove(temporary, ignored);
-        error = exception.what();
-        return false;
+        return failed(exception.what());
     }
 }

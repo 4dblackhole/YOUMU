@@ -234,22 +234,23 @@ namespace
       private:
         void RegisterAudio(AudioSystem &system, const std::filesystem::path &music)
         {
-            std::string error;
-            Require(audio_.Initialize(system, error), "Audio initialization: " + error);
+            const auto require = [](const std::optional<std::string> &failure, const std::string &what) {
+                Require(!failure, what + ": " + failure.value_or(std::string{}));
+            };
+            require(audio_.Initialize(system), "Audio initialization");
             // Use the production registry: one decoded sample/native channel per file.
             for (const auto &sound : TaikoPresentation.hitSounds)
             {
                 const std::vector<SoundId> ids(sound.soundIds.begin(), sound.soundIds.end());
-                Require(audio_.RegisterSoundAliases(ids, ModeHitSound(skin_, TaikoPresentation.hitSoundFolder, sound.file),
-                                                    error, AudioLoadMode::SampleAsync),
-                        "Sample registration: " + error);
+                require(audio_.RegisterSoundAliases(ids, ModeHitSound(skin_, TaikoPresentation.hitSoundFolder,
+                        sound.file),
+                                                    AudioLoadMode::SampleAsync),
+                        "Sample registration");
             }
             for (const auto &[id, path] : session_->HitSoundFiles())
-                Require(audio_.RegisterSound(id, path, AudioLoadMode::SampleAsync, error),
-                        "YME sample registration: " + error);
+                require(audio_.RegisterSound(id, path, AudioLoadMode::SampleAsync), "YME sample registration");
             audio_.PrepareAutomation(session_->Effects());
-            Require(audio_.RegisterSound("Music.Track", music, AudioLoadMode::StreamAsync, error),
-                    "Music registration: " + error);
+            require(audio_.RegisterSound("Music.Track", music, AudioLoadMode::StreamAsync), "Music registration");
             std::cout << "Actual audio output: " << static_cast<int>(system.ActiveOutput()) << '\n';
         }
 

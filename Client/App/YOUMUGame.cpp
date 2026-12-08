@@ -144,11 +144,10 @@ YOUMUGame::YOUMUGame(const BuiltInAssets &assets, const bool smokeTest, std::str
       volumeOverlay_(fonts_, optionSettings_), screenshots_(GameScreenshotDirectory(assets.ExecutableDirectory())),
       toasts_(fonts_, skins_, folderOpener_), diagnostics_(diagnostics), launch_(std::move(launch))
 {
-    std::string error;
     // Invalid/unwritable settings must not prevent startup. The options panel
     // retains the load warning until the user successfully saves new settings.
-    if (!optionSettings_.Load(error))
-        game_log::Write("Option.ini was not read: " + error);
+    if (const auto warning = optionSettings_.Load())
+        game_log::Write("Option.ini was not read: " + *warning);
     LogOptions(optionSettings_, DeviceRemovedData());
     if (diagnostics_ && launch_.watch)
         diagnostics_->Watch();
@@ -446,9 +445,8 @@ void YOUMUGame::SaveDraggedWindowPosition()
         return;
     auto candidate = optionSettings_.Values();
     candidate.windowPosition = position;
-    std::string error;
-    if (!optionSettings_.Save(candidate, error))
-        game_log::Write("The window position was not saved: " + error);
+    if (const auto error = optionSettings_.Save(candidate))
+        game_log::Write("The window position was not saved: " + *error);
 }
 
 YOUMUGame::~YOUMUGame()

@@ -346,7 +346,7 @@ namespace
         OptionSettings settings(path, assets);
         std::string error;
         { std::ofstream file(path); file << "[General]\nLanguage=en\n"; }
-        Check(settings.Load(error) && settings.Values().pauseResumeLeadInMs == DefaultPauseResumeLeadInMs &&
+        Check(!settings.Load() && settings.Values().pauseResumeLeadInMs == DefaultPauseResumeLeadInMs &&
                   settings.Values().pauseRewindMeasures == DefaultPauseRewindMeasures,
               "An Option.ini without [Pause] starts the menu at 0.5 seconds and the default measure count.");
         const GameplayPauseChoice menuDefaults;
@@ -357,9 +357,9 @@ namespace
         values.pauseResumeLeadInMs = 0;
         values.pauseRewindMeasures = 12;
         values.globalOffsetMs = -7;
-        Check(settings.Save(values, error), "Pause values must save.");
+        Check(!settings.Save(values), "Pause values must save.");
         OptionSettings reloaded(path, assets);
-        Check(reloaded.Load(error) && reloaded.Values().pauseResumeLeadInMs == 0 &&
+        Check(!reloaded.Load() && reloaded.Values().pauseResumeLeadInMs == 0 &&
                   reloaded.Values().pauseRewindMeasures == 12,
               "A saved zero-second Resume and 12-measure Rewind read back.");
         Check(reloaded.Values().language == Language::English && reloaded.Values().globalOffsetMs == -7,
@@ -369,7 +369,7 @@ namespace
               "ResumeLeadInMs=-500\nRewindMeasures=-1\n", "ResumeLeadInMs=abc\nRewindMeasures=\n"})
         {
             { std::ofstream file(path); file << "[General]\nLanguage=en\nGlobalOffsetMs=-7\n\n[Pause]\n" << entries; }
-            Check(settings.Load(error) && settings.LoadWarning().empty(),
+            Check(!settings.Load() && settings.LoadWarning().empty(),
                   "An out-of-range pause entry must not fail the rest of Option.ini.");
             Check(settings.Values().pauseResumeLeadInMs == DefaultPauseResumeLeadInMs &&
                       settings.Values().pauseRewindMeasures == DefaultPauseRewindMeasures,
@@ -378,12 +378,12 @@ namespace
                   "An out-of-range pause entry keeps the other entries.");
         }
         { std::ofstream file(path); file << "[Pause]\nResumeLeadInMs=3000\nRewindMeasures=65535\n"; }
-        Check(settings.Load(error) && settings.Values().pauseResumeLeadInMs == 3000 &&
+        Check(!settings.Load() && settings.Values().pauseResumeLeadInMs == 3000 &&
                   settings.Values().pauseRewindMeasures == 65535,
               "The largest pause values read as they are.");
         values = settings.Values();
         values.pauseResumeLeadInMs = 250;
-        Check(!settings.Save(values, error), "Saving a Resume lead-in between half-second steps is refused.");
+        Check(settings.Save(values).has_value(), "Saving a Resume lead-in between half-second steps is refused.");
     }
 
     void TestInvalidOptionFallback(const std::filesystem::path &folder)
@@ -398,9 +398,9 @@ namespace
         {
             auto previous = settings.Values();
             previous.audioDriver = NumberedAudioDriver{7};
-            Check(settings.Save(previous, error), "Could not prepare valid option values.");
+            Check(!settings.Save(previous), "Could not prepare valid option values.");
             { std::ofstream file(path); file << content; }
-            Check(!settings.Load(error) && !settings.LoadWarning().empty() &&
+            Check(settings.Load().has_value() && !settings.LoadWarning().empty() &&
                       settings.Values().audioDriver == SavedAudioDriver{},
                   "Failed reloads must publish defaults and retain a visible warning.");
             Check(settings.Values().audioMiddleware == "FMOD",
@@ -409,11 +409,11 @@ namespace
             const std::string preserved{std::istreambuf_iterator<char>(file), {}};
             Check(preserved == content, "Invalid option files must remain available for user repair.");
         }
-        Check(settings.Save(settings.Values(), error) && settings.LoadWarning().empty(),
+        Check(!settings.Save(settings.Values()) && settings.LoadWarning().empty(),
               "A successful user save must clear the startup warning.");
         // An existing file without the [Controls] section keeps the default restart key.
         { std::ofstream file(path); file << "[General]\nLanguage=en\n"; }
-        Check(settings.Load(error) && settings.Values().restartKey == DefaultRestartKey &&
+        Check(!settings.Load() && settings.Values().restartKey == DefaultRestartKey &&
                   settings.Values().skipKey == VK_SPACE,
               "Missing restart and skip key entries must read as backquote and Space.");
         for (const std::string content : {"[Controls]\nRestartKey=32\n", "[Controls]\nRestartKey=75\n",
@@ -421,28 +421,30 @@ namespace
                                           "[Controls]\nRestartKey=120\n"})
         {
             { std::ofstream file(path); file << content; }
-            Check(!settings.Load(error) && settings.Values().restartKey == DefaultRestartKey,
+            Check(settings.Load().has_value() && settings.Values().restartKey == DefaultRestartKey,
                   "A restart key on a fixed game control, a play key, the local offset -/+ or F9 must be refused.");
         }
         // A free key may replace Space as the skip key and is saved; Escape, F7, a play key or the restart key are
         // refused and only the skip key goes back to Space.
         { std::ofstream file(path); file << "[Controls]\nRestartKey=192\nSkipKey=119\n"; }
-        Check(settings.Load(error) && settings.Values().skipKey == VK_F8 && settings.Values().restartKey == DefaultRestartKey,
+        Check(!settings.Load() && settings.Values().skipKey == VK_F8 &&
+              settings.Values().restartKey == DefaultRestartKey,
               "A free skip key must be read.");
-        Check(settings.Save(settings.Values(), error) && settings.Load(error) && settings.Values().skipKey == VK_F8,
+        Check(!settings.Save(settings.Values()) && !settings.Load() && settings.Values().skipKey == VK_F8,
               "The skip key must survive saving.");
         for (const std::string content : {"[Controls]\nSkipKey=27\n", "[Controls]\nSkipKey=118\n", "[Controls]\nSkipKey=75\n", "[Controls]\nSkipKey=107\n", "[Controls]\nSkipKey=120\n",
                                           "[Controls]\nRestartKey=119\nSkipKey=119\n"})
         {
             { std::ofstream file(path); file << content; }
-            Check(!settings.Load(error) && settings.Values().skipKey == VK_SPACE &&
+            Check(settings.Load().has_value() && settings.Values().skipKey == VK_SPACE &&
                       settings.LoadWarning().find("Controls.SkipKey") != std::string::npos,
                   "A skip key on Escape, F7, a play key, the local offset +, F9 or the restart key must go back to Space.");
         }
         Check(settings.Values().restartKey == VK_F8, "Refusing the skip key keeps a valid restart key.");
         TestPauseChoiceEntries(path);
         OptionSettings unavailable(folder / "missing-directory" / "Option.ini", assets);
-        Check(!unavailable.Load(error) && unavailable.Values().audioDriver == SavedAudioDriver{} && !unavailable.LoadWarning().empty(),
+        Check(unavailable.Load().has_value() && unavailable.Values().audioDriver == SavedAudioDriver{} &&
+              !unavailable.LoadWarning().empty(),
               "Failure creating a first-run INI must still provide defaults.");
     }
 
@@ -473,10 +475,11 @@ namespace
             std::string error;
             { std::ofstream file(path); file << "[Audio]\n" << item.content; }
             OptionSettings settings(path, assets);
-            Check(settings.Load(error) && settings.Values().audioDriver == item.driver, item.content.c_str());
-            Check(settings.Save(settings.Values(), error), error.c_str());
+            Check(!settings.Load() && settings.Values().audioDriver == item.driver, item.content.c_str());
+            error = settings.Save(settings.Values()).value_or(std::string{});
+            Check(error.empty(), error.c_str());
             OptionSettings again(path, assets);
-            Check(again.Load(error) && again.Values().audioDriver == item.driver, item.content.c_str());
+            Check(!again.Load() && again.Values().audioDriver == item.driver, item.content.c_str());
         }
         for (const std::string content : {"DriverIndex=-2\n", "DriverIndex=two\n", "DriverIndex=\n"})
         {
@@ -484,7 +487,7 @@ namespace
             { std::ofstream file(path); file << "[Audio]\n" << content << "DriverName=Headphones\n"; }
             OptionSettings settings(path, assets);
             const SavedAudioDriver named = NamedAudioDriver{"Headphones", std::nullopt};
-            Check(!settings.Load(error) && settings.Values().audioDriver == named,
+            Check(settings.Load().has_value() && settings.Values().audioDriver == named,
                   "A bad number keeps its default and the name still counts.");
         }
     }
@@ -494,7 +497,8 @@ namespace
         std::string error;
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings settings(folder / "Option.ini", assets);
-        Check(settings.Load(error), error.c_str());
+        error = settings.Load().value_or(std::string{});
+        Check(error.empty(), error.c_str());
         Check(std::filesystem::exists(settings.Path()), "First load must create Option.ini.");
         const auto systemLanguage = PRIMARYLANGID(GetUserDefaultUILanguage());
         const auto expectedLanguage = systemLanguage == LANG_KOREAN ? Language::Korean :
@@ -510,19 +514,22 @@ namespace
         values.audioOutput = AudioOutputBackend::Wasapi;
         values.audioDriver = NamedAudioDriver{"Headphones", 2};
         values.songsPath = folder / L"한국어 Songs";
-        Check(settings.Save(values, error), error.c_str());
+        error = settings.Save(values).value_or(std::string{});
+        Check(error.empty(), error.c_str());
         OptionSettings restored(settings.Path(), assets);
-        Check(restored.Load(error), error.c_str());
+        error = restored.Load().value_or(std::string{});
+        Check(error.empty(), error.c_str());
         Check(restored.Values().songsPath == values.songsPath && restored.SongsRoot() == values.songsPath,
               "Unicode absolute Songs paths must persist in UTF-8 Option.ini.");
         auto relative = restored.Values();
         relative.songsPath = L"custom/Songs";
         Check(
-            restored.Save(relative, error) &&
+            !restored.Save(relative) &&
                 restored.SongsRoot() ==
                     (OptionSettings::NextToExecutable(assets).parent_path() / L"custom/Songs").lexically_normal(),
             "Relative Songs paths must use the executable directory, not the current working directory.");
-        Check(restored.Save(values, error), error.c_str());
+        error = restored.Save(values).value_or(std::string{});
+        Check(error.empty(), error.c_str());
         Check(restored.Values().skinSet == values.skinSet && restored.Values().audioDriver == values.audioDriver &&
               restored.Values().language == values.language,
               "Unicode skin, language and audio settings must survive another instance.");
@@ -532,7 +539,7 @@ namespace
             file << "[Audio]\nDriverIndex=-5\n";
         }
         OptionSettings invalid(folder / "invalid.ini", assets);
-        Check(!invalid.Load(error) && invalid.Values().audioDriver == SavedAudioDriver{},
+        Check(invalid.Load().has_value() && invalid.Values().audioDriver == SavedAudioDriver{},
               "Malformed settings must not publish a partial candidate.");
         // Risk report item 11: one unusable value keeps its default; the other values of the file still count, and
         // the file as read is kept beside it before a save rewrites it.
@@ -541,20 +548,22 @@ namespace
             file << "[Audio]\nDriverIndex=-5\nMusicVolume=40\nno separator here\n[Display]\nKeyBeamOpacity=30\n";
         }
         OptionSettings oneBad(folder / "one-bad.ini", assets);
-        Check(!oneBad.Load(error) && oneBad.Values().audioDriver == SavedAudioDriver{} && oneBad.Values().volumes.music == 40,
+        Check(oneBad.Load().has_value() && oneBad.Values().audioDriver == SavedAudioDriver{} &&
+              oneBad.Values().volumes.music == 40,
               "An unusable value keeps its default while the other values of the file are read.");
         Check(oneBad.Values().keyBeamOpacity == 30 && oneBad.LoadWarning().find("Audio.DriverIndex") != std::string::npos,
               "The warning names each value that kept its default.");
         Check(std::filesystem::exists(folder / "one-bad.ini.bad"), "The file as read is kept as Option.ini.bad.");
         values.audioDriver = NamedAudioDriver{"bad\nentry", 2};
-        Check(!restored.Save(values, error) && DriverNameOf(restored.Values().audioDriver) == "Headphones",
+        Check(restored.Save(values).has_value() && DriverNameOf(restored.Values().audioDriver) == "Headphones",
               "INI line injection must be rejected without changing values.");
 
         // The panel uses the existing audio system and real driver indices, not row indices.
         values = restored.Values();
         values.skinSet = L"Default Skin";
         values.audioDriver = NamedAudioDriver{"Headphones", 2};
-        Check(settings.Save(values, error), error.c_str());
+        error = settings.Save(values).value_or(std::string{});
+        Check(error.empty(), error.c_str());
         TextCatalog texts{assets};
         texts.SetLanguage(values.language);
         AudioSystem audio;
@@ -575,11 +584,11 @@ namespace
         panel.Update(0.2);
         Check(panel.IsVisible(), "The panel must finish its slide animation.");
         { std::ofstream file(settings.Path()); file << "[General]\nLanguage=zz\n"; }
-        Check(!settings.Load(error), "Invalid language must trigger startup fallback.");
+        Check(settings.Load().has_value(), "Invalid language must trigger startup fallback.");
         panel.Update(0);
         Check(FindNode(canvas.Root(), "Options.Status").GetComponent<TextVisualComponent>()->Text().find(L"Using defaults") != std::wstring::npos,
               "The panel must expose the retained startup warning.");
-        Check(settings.Save(values, error), "Could not restore the option test fixture.");
+        Check(!settings.Save(values), "Could not restore the option test fixture.");
         panel.Update(0);
         Section(panel, canvas, "Audio");
         Check(Combo(canvas, "Options.Middleware.Combo").Items() == std::vector<std::wstring>{L"FMOD"},
@@ -624,6 +633,12 @@ namespace
 
         Check(SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_READONLY) != FALSE,
               "Test file must be made read-only.");
+        const OptionValues inUse = settings.Values();
+        OptionValues louder = inUse;
+        louder.volumes.music = inUse.volumes.music == 100 ? 90 : 100;
+        const auto refused = settings.Save(louder);
+        Check(refused.has_value() && !refused->empty() && settings.Values().volumes == inUse.volumes,
+              "A read-only Option.ini returns why the values were not saved and keeps the ones in use.");
         Check(panel.ProcessAction(Select(canvas, "Options.Output.Combo", 1)) &&
               audio.ActiveOutput() == AudioOutputBackend::Asio && audio.ActiveDriverIndex() == 5,
               "Saving failure must restore runtime audio and preserve persisted values.");
@@ -639,7 +654,7 @@ namespace
               texts.CurrentLanguage() == Language::Korean,
               "Language must apply after a successful save.");
         OptionSettings nextRun(settings.Path(), assets);
-        Check(nextRun.Load(error) && nextRun.Values().language == Language::Korean &&
+        Check(!nextRun.Load() && nextRun.Values().language == Language::Korean &&
               nextRun.Values().audioOutput == AudioOutputBackend::Asio,
               "The next run must read the most recent successful settings.");
         Check(DriverIndexOf(nextRun.Values().audioDriver) == 5,
@@ -733,7 +748,7 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings settings(folder / "Extra.ini", assets);
         std::string error;
-        Check(settings.Load(error), "Create extra options fixture.");
+        Check(!settings.Load(), "Create extra options fixture.");
         AudioSystem audio;
         Check(audio.Initialize({}, &CreateBackend, &CreateClip, error), "Initialize extra option audio fixture.");
         TextCatalog texts{assets};
@@ -1247,8 +1262,7 @@ namespace
                       "Held Up steps the box and saves nothing yet.");
                 typeLine(std::to_wstring(-5 + Repeats), VK_RETURN);
                 OptionSettings reread(settings.Path(), assets);
-                std::string rereadError;
-                Check(reread.Load(rereadError) && reread.Values().globalOffsetMs == -5 + Repeats,
+                Check(!reread.Load() && reread.Values().globalOffsetMs == -5 + Repeats,
                       "Ending the typing saves the held steps once.");
                 std::cout << "Options offset stress: " << Repeats << " held Up repeats in " << spent.count()
                           << " ms; the same frames with the caret keys " << baseline.count() << " ms." << std::endl;
@@ -1330,8 +1344,7 @@ namespace
             // The checks below start from the -5 they expect, written the way the drawer saves.
             auto restoredOffset = settings.Values();
             restoredOffset.globalOffsetMs = -5;
-            std::string restoreError;
-            Check(settings.Save(restoredOffset, restoreError), "The offset goes back to -5 for the checks below.");
+            Check(!settings.Save(restoredOffset), "The offset goes back to -5 for the checks below.");
             // The closed drawer's box gives the keyboard up in the next keyboard turn.
             drive(here(), false, false);
             panel.Toggle();
@@ -1449,10 +1462,10 @@ namespace
               "ESC closes panel and cancels key capture without applying Escape as a game key.");
         auto candidate = settings.Values();
         candidate.modeKeys["FutureMode"]["Lane1"] = {'L'};
-        Check(settings.Save(candidate, error),
+        Check(!settings.Save(candidate),
               "Other mode settings can be preserved before loading its implementation.");
         OptionSettings restored(settings.Path(), assets);
-        Check(restored.Load(error) && restored.Values().globalOffsetMs == -5 && restored.Values().windowWidth == 960,
+        Check(!restored.Load() && restored.Values().globalOffsetMs == -5 && restored.Values().windowWidth == 960,
               "Resolution, offset and all mode profiles survive restart.");
         Check(restored.Values().modeKeys == candidate.modeKeys,
               "Resolution, offset and all mode profiles survive restart.");
@@ -1464,10 +1477,10 @@ namespace
         Check(restored.Values().windowPosition == WindowPosition{100, 270}, "The screen position survives restart.");
         Check(restored.Values().restartKey == VK_F8, "The restart key survives restart.");
         candidate.windowWidth = 0;
-        Check(!settings.Save(candidate, error), "Invalid saved resolution rejected.");
+        Check(settings.Save(candidate).has_value(), "Invalid saved resolution rejected.");
         candidate = settings.Values();
         candidate.modeKeys["Bad]\nsection"]["Lane1"] = {'L'};
-        Check(!settings.Save(candidate, error), "Mode names cannot inject INI sections.");
+        Check(settings.Save(candidate).has_value(), "Mode names cannot inject INI sections.");
         panelOwner.reset();
     }
 
@@ -1479,7 +1492,7 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings settings(folder / "Shutdown.ini", assets);
         std::string error;
-        Check(settings.Load(error), "Create the shutdown fixture.");
+        Check(!settings.Load(), "Create the shutdown fixture.");
         AudioSystem audio;
         Check(audio.Initialize({}, &CreateBackend, &CreateClip, error), "Initialize the shutdown audio fixture.");
         TextCatalog texts{assets};
@@ -1776,7 +1789,7 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings settings(folder / "Sections.ini", assets);
         std::string error;
-        Check(settings.Load(error), "Create section settings fixture.");
+        Check(!settings.Load(), "Create section settings fixture.");
         AudioSystem audio;
         Check(audio.Initialize({}, &CreateBackend, &CreateClip, error), "Initialize section audio fixture.");
         TextCatalog texts("Client/Texts/Languages");
@@ -1956,7 +1969,7 @@ namespace
                   status.find(texts.Get(Language::Japanese, "Options.audioError")) != std::wstring_view::npos,
               "Japanese changes explanations while captions and section names remain English.");
         OptionSettings restored(settings.Path(), assets);
-        Check(restored.Load(error) && restored.Values().language == Language::Japanese,
+        Check(!restored.Load() && restored.Values().language == Language::Japanese,
               "The ja setting survives restart with the existing INI field.");
         // Rail buttons keep their expanded width; only the icon column shows while the rail is folded.
         const auto click = [&](std::string_view name, const bool railButton = false)
@@ -2097,7 +2110,7 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings settings(folder / "Volumes.ini", assets);
         std::string error;
-        Check(settings.Load(error) && settings.Values().volumes == AudioVolumes{}, "First-run volumes are all 100%.");
+        Check(!settings.Load() && settings.Values().volumes == AudioVolumes{}, "First-run volumes are all 100%.");
         AudioSystem audio;
         Check(audio.Initialize({}, &CreateBackend, &CreateClip, error), "Initialize volume audio fixture.");
         TextCatalog texts{assets};
@@ -2170,22 +2183,22 @@ namespace
                   gains(settings.Values().volumes, .375F, 1),
               "Effects at 200% play at full and music keeps its ratio to them.");
         OptionSettings restored(settings.Path(), assets);
-        Check(restored.Load(error) && restored.Values().volumes == AudioVolumes{100, 75, 200},
+        Check(!restored.Load() && restored.Values().volumes == AudioVolumes{100, 75, 200},
               "Volumes survive restart.");
         auto candidate = settings.Values();
         candidate.volumes.effects = 301;
-        Check(!settings.Save(candidate, error) && settings.Values().volumes.effects == 200,
+        Check(settings.Save(candidate).has_value() && settings.Values().volumes.effects == 200,
               "Music and effects above 300% are rejected.");
         candidate = settings.Values();
         candidate.volumes.master = 101;
-        Check(!settings.Save(candidate, error) && settings.Values().volumes.master == 100,
+        Check(settings.Save(candidate).has_value() && settings.Values().volumes.master == 100,
               "A master volume above 100% is rejected.");
         {
             std::ofstream file(folder / "LoudVolume.ini");
             file << "[Audio]\nMasterVolume=80\nMusicVolume=300\nEffectsVolume=150\n";
         }
         OptionSettings loud(folder / "LoudVolume.ini", assets);
-        Check(loud.Load(error) && loud.Values().volumes == AudioVolumes{80, 300, 150} &&
+        Check(!loud.Load() && loud.Values().volumes == AudioVolumes{80, 300, 150} &&
                   gains(loud.Values().volumes, .8F, .4F),
               "Music and effects up to 300% are read from the file.");
         {
@@ -2193,14 +2206,16 @@ namespace
             file << "[Audio]\nMusicVolume=301\n";
         }
         OptionSettings tooLoud(folder / "TooLoudVolume.ini", assets);
-        Check(!tooLoud.Load(error) && tooLoud.Values().volumes == AudioVolumes{} && !tooLoud.LoadWarning().empty(),
+        Check(tooLoud.Load().has_value() && tooLoud.Values().volumes == AudioVolumes{} &&
+              !tooLoud.LoadWarning().empty(),
               "A music volume above 300% falls back to defaults with a warning.");
         {
             std::ofstream file(folder / "BadVolume.ini");
             file << "[Audio]\nMasterVolume=-1\n";
         }
         OptionSettings invalid(folder / "BadVolume.ini", assets);
-        Check(!invalid.Load(error) && invalid.Values().volumes == AudioVolumes{} && !invalid.LoadWarning().empty(),
+        Check(invalid.Load().has_value() && invalid.Values().volumes == AudioVolumes{} &&
+              !invalid.LoadWarning().empty(),
               "A volume outside its range falls back to defaults with a warning.");
 
         // The key beam opacity slider (Display) shares the volume slider: 100% at first, saved on release.
@@ -2216,7 +2231,7 @@ namespace
         Check(settings.Values().keyBeamOpacity == 25 && settings.Values().volumes == AudioVolumes{100, 75, 200},
               "Releasing saves only the key beam opacity.");
         OptionSettings restoredBeam(settings.Path(), assets);
-        Check(restoredBeam.Load(error) && restoredBeam.Values().keyBeamOpacity == 25,
+        Check(!restoredBeam.Load() && restoredBeam.Values().keyBeamOpacity == 25,
               "The key beam opacity survives restart.");
         {
             std::ofstream file(folder / "BadBeam.ini");
@@ -2242,17 +2257,17 @@ namespace
         panel.Toggle();
         panel.Update(.2);
         OptionSettings restoredBrightness(settings.Path(), assets);
-        Check(restoredBrightness.Load(error) && restoredBrightness.Values().backgroundBrightness == 50,
+        Check(!restoredBrightness.Load() && restoredBrightness.Values().backgroundBrightness == 50,
               "The background brightness survives restart.");
         OptionSettings invalidBeam(folder / "BadBeam.ini", assets);
-        Check(!invalidBeam.Load(error) && invalidBeam.Values().keyBeamOpacity == 100,
+        Check(invalidBeam.Load().has_value() && invalidBeam.Values().keyBeamOpacity == 100,
               "A key beam opacity outside 0..100 falls back to defaults.");
         {
             std::ofstream file(folder / "NoBeam.ini");
             file << "[Display]\nWidth=1280\n";
         }
         OptionSettings missingBeam(folder / "NoBeam.ini", assets);
-        Check(missingBeam.Load(error) && missingBeam.Values().keyBeamOpacity == 100,
+        Check(!missingBeam.Load() && missingBeam.Values().keyBeamOpacity == 100,
               "A file without the entry keeps the default key beam opacity.");
         Check(missingBeam.Values().renderRate == RenderRateMode::DisplayDouble,
               "A file without the entry renders at twice the display refresh rate.");
@@ -2261,12 +2276,12 @@ namespace
             file << "[Display]\nRenderRate=display\n";
         }
         OptionSettings displayRate(folder / "DisplayRate.ini", assets);
-        Check(displayRate.Load(error) && displayRate.Values().renderRate == RenderRateMode::Display,
+        Check(!displayRate.Load() && displayRate.Values().renderRate == RenderRateMode::Display,
               "An existing Option.ini keeps its frame limit; the 2x default is for a new install only.");
         auto dimmer = displayRate.Values();
         dimmer.backgroundBrightness = 40;
         OptionSettings rereadRate(folder / "DisplayRate.ini", assets);
-        Check(displayRate.Save(dimmer, error) && rereadRate.Load(error) &&
+        Check(!displayRate.Save(dimmer) && !rereadRate.Load() &&
                   rereadRate.Values().renderRate == RenderRateMode::Display,
               "Saving another option keeps the existing frame limit.");
         {
@@ -2274,7 +2289,7 @@ namespace
             file << "[Display]\nRenderRate=unlimited\n";
         }
         OptionSettings unlimitedRate(folder / "UnlimitedRate.ini", assets);
-        Check(unlimitedRate.Load(error) && unlimitedRate.Values().renderRate == RenderRateMode::Unlimited,
+        Check(!unlimitedRate.Load() && unlimitedRate.Values().renderRate == RenderRateMode::Unlimited,
               "The unlimited frame limit is read from the file.");
         {
             std::ofstream file(folder / "BadRate.ini");
@@ -2287,7 +2302,7 @@ namespace
             file << "[Display]\nWindowMode=fullscreen\n";
         }
         OptionSettings invalidWindowMode(folder / "BadWindowMode.ini", assets);
-        Check(!invalidWindowMode.Load(error) && invalidWindowMode.Values().windowMode == WindowMode::Windowed,
+        Check(invalidWindowMode.Load().has_value() && invalidWindowMode.Values().windowMode == WindowMode::Windowed,
               "An unknown window mode falls back to defaults.");
         Check(!missingBeam.Values().windowPosition.has_value(),
               "A file without the entries keeps the default window placement.");
@@ -2296,17 +2311,17 @@ namespace
             file << "[Display]\nWindowX=-20\nWindowY=35\n";
         }
         OptionSettings positioned(folder / "Position.ini", assets);
-        Check(positioned.Load(error) && positioned.Values().windowPosition == WindowPosition{-20, 35},
+        Check(!positioned.Load() && positioned.Values().windowPosition == WindowPosition{-20, 35},
               "The saved window position is read from the file.");
         {
             std::ofstream file(folder / "BadPosition.ini");
             file << "[Display]\nWindowX=left\n";
         }
         OptionSettings invalidPosition(folder / "BadPosition.ini", assets);
-        Check(!invalidPosition.Load(error) && !invalidPosition.Values().windowPosition.has_value(),
+        Check(invalidPosition.Load().has_value() && !invalidPosition.Values().windowPosition.has_value(),
               "A window position that is not a number falls back to defaults.");
         OptionSettings invalidRate(folder / "BadRate.ini", assets);
-        Check(!invalidRate.Load(error) && invalidRate.Values().renderRate == RenderRateMode::DisplayDouble,
+        Check(invalidRate.Load().has_value() && invalidRate.Values().renderRate == RenderRateMode::DisplayDouble,
               "An unknown frame limit falls back to defaults.");
         panelOwner.reset();
     }

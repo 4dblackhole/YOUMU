@@ -37,18 +37,15 @@ public:
     GameplayAudioRouter(const GameplayAudioRouter&) = delete;
     GameplayAudioRouter& operator=(const GameplayAudioRouter&) = delete;
 
-    [[nodiscard]] bool Initialize(
-        PhantomCore::AudioSystem& audioSystem,
-        std::string& errorMessage);
+    // Each of the next calls returns why it failed, or nothing.
+    [[nodiscard]] std::optional<std::string> Initialize(PhantomCore::AudioSystem& audioSystem);
     void Shutdown() noexcept;
-    [[nodiscard]] bool RegisterSound(
-        SoundId soundId,
-        const std::filesystem::path& path,
-        PhantomCore::AudioLoadMode loadMode,
-        std::string& errorMessage, bool restartWhilePlaying = true);
-    [[nodiscard]] bool RegisterSoundAliases(std::span<const SoundId> soundIds,
-                                            const std::filesystem::path &path, std::string &errorMessage,
-                                            PhantomCore::AudioLoadMode loadMode = PhantomCore::AudioLoadMode::Sample);
+    [[nodiscard]] std::optional<std::string> RegisterSound(SoundId soundId, const std::filesystem::path& path,
+                                                           PhantomCore::AudioLoadMode loadMode,
+                                                           bool restartWhilePlaying = true);
+    [[nodiscard]] std::optional<std::string> RegisterSoundAliases(
+        std::span<const SoundId> soundIds, const std::filesystem::path &path,
+        PhantomCore::AudioLoadMode loadMode = PhantomCore::AudioLoadMode::Sample);
     // Polls every clip once. A sound that failed to load fails the resources (LastError says which); the music's
     // failure does not: it is kept as MusicError, so the caller can go on without the music.
     AudioResourceState PrepareResources();
@@ -64,7 +61,7 @@ public:
                                                               std::uint64_t sourcePosition, double rate);
     // Sound files ready at the last PrepareResources; a file shared by several sound ids counts once.
     [[nodiscard]] FileProgress LoadedFiles() const noexcept { return loadedFiles_; }
-    bool ConfigurePlayback(const PlayOptions &options, std::string &error);
+    [[nodiscard]] std::optional<std::string> ConfigurePlayback(const PlayOptions &options);
     // The player's volume: music scales the Music bus, effects every other bus.
     // Chart volume automation multiplies on top of it.
     void SetVolumes(float music, float effects);

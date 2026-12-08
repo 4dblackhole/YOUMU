@@ -55,15 +55,11 @@ std::int32_t LocalOffsetStore::Get(const std::filesystem::path &pattern) const
     return found == values.end() ? 0 : found->second;
 }
 
-bool LocalOffsetStore::Set(const std::filesystem::path &pattern, const std::int32_t milliseconds,
-                           std::string &error) const
+std::optional<std::string> LocalOffsetStore::Set(const std::filesystem::path &pattern,
+                                                 const std::int32_t milliseconds) const
 {
-    error.clear();
     if (file_.empty() || pattern.empty())
-    {
-        error = "No local offset file or pattern.";
-        return false;
-    }
+        return "No local offset file or pattern.";
     auto values = Read(file_);
     const auto key = PatternKey(pattern);
     const auto clamped = std::clamp(milliseconds, -Limit, Limit);
@@ -83,16 +79,12 @@ bool LocalOffsetStore::Set(const std::filesystem::path &pattern, const std::int3
         stream << text.str();
         stream.close();
         if (!stream)
-        {
-            error = "Cannot write the local offset file.";
-            return false;
-        }
+            return "Cannot write the local offset file.";
     }
     if (!MoveFileExW(temporary.c_str(), file_.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
     {
         std::filesystem::remove(temporary, status);
-        error = "Cannot replace the local offset file.";
-        return false;
+        return "Cannot replace the local offset file.";
     }
-    return true;
+    return std::nullopt;
 }

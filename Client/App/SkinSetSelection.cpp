@@ -42,22 +42,18 @@ void SkinSetSelection::Initialize(const std::wstring &savedName)
 const std::wstring &SkinSetSelection::CurrentName() const noexcept { return currentName_; }
 std::uint64_t SkinSetSelection::Revision() const noexcept { return revision_; }
 
-bool SkinSetSelection::Select(const std::wstring &name, std::string &error)
+std::optional<std::string> SkinSetSelection::Select(const std::wstring &name)
 {
-    error.clear();
     const auto names = AvailableNames();
     if (std::ranges::find(names, name) == names.end())
-    {
-        error = "The selected skin set folder is unavailable.";
-        return false;
-    }
+        return "The selected skin set folder is unavailable.";
     if (name != currentName_)
     {
         currentName_ = name;
         ++revision_;
         images_.reset();
     }
-    return true;
+    return std::nullopt;
 }
 
 std::filesystem::path SkinSetSelection::Resolve(const std::filesystem::path &relativePath) const
