@@ -46,31 +46,13 @@ namespace
         const std::string_view maker = metadata.makers.empty() ? std::string_view{} : metadata.makers.front();
         return *song / SongLayout::ChartFolder / SongLayout::FolderName(maker, metadata.name);
     }
-    // The handle CreateFileW returned, closed when it leaves scope.
-    class FileHandle final
-    {
-      public:
-        explicit FileHandle(HANDLE handle) noexcept : handle_(handle) {}
-        FileHandle(const FileHandle &) = delete;
-        FileHandle &operator=(const FileHandle &) = delete;
-        ~FileHandle()
-        {
-            if (Valid())
-                CloseHandle(handle_);
-        }
-        [[nodiscard]] bool Valid() const noexcept { return handle_ != INVALID_HANDLE_VALUE; }
-        [[nodiscard]] HANDLE Get() const noexcept { return handle_; }
-
-      private:
-        const HANDLE handle_;
-    };
     // Creates the file and writes and flushes every byte. Returns the error to report when a byte did not reach
     // the disk; the handle is closed on return, so the caller can remove the file.
     std::optional<DWORD> WriteAndFlush(const fs::path &path, const std::string &bytes)
     {
-        const FileHandle file{
+        const PhantomCore::UniqueHandle file{
             CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr)};
-        if (!file.Valid())
+        if (!file)
             throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
         DWORD count{};
         const bool writeSucceeded =
