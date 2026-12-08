@@ -14,11 +14,12 @@ namespace
 
 UiNameDialog::UiNameDialog(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiTheme &theme,
                            std::string prefix, ScreenVisual2DManager *visuals)
-    : fonts_(theme.Fonts()), modal_(canvas, skin, theme, {prefix, Width, true, true, visuals, false})
+    : fonts_(theme.Fonts()), modal_(canvas, skin, theme, {prefix, Width, true, true,
+                                                          Borrowed<ScreenVisual2DManager>(visuals), false})
 {
     auto &body = modal_.Body();
-    caption_ = &CreateText(fonts_, body, prefix + ".Caption", 13, 600, Ink);
-    field_ = &CreateField(theme, body, prefix + ".Field", false);
+    caption_ = CreateText(*fonts_, body, prefix + ".Caption", 13, 600, Ink);
+    field_ = CreateField(theme, body, prefix + ".Field", false);
     Layout();
 }
 
@@ -35,7 +36,7 @@ void UiNameDialog::Open(Request request)
     check_ = std::move(request.check);
     tooLong_ = std::move(request.tooLong);
     modal_.SetTexts(request.title, L"", request.cancel, request.ok);
-    SetText(fonts_, *caption_, request.caption);
+    SetText(*fonts_, *caption_, request.caption);
     SetFieldText(*field_, request.name);
     // The field keeps at most its maximum length; a longer name shows cut, and saving the cut text would lose the rest.
     const std::wstring_view shown = FieldInput(*field_).Text();

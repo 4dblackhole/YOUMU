@@ -50,21 +50,21 @@ class OptionsPanel final : private OptionsContext
     static constexpr std::size_t SectionCount = 4; // General, Display, Audio, Input.
     struct Section
     {
-        PhantomCore::Visual2DNode *railButton{}, *railIcon{}, *railLabel{};
-        PhantomCore::Visual2DNode *headerIcon{}, *headerLabel{}, *rule{};
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> railButton, railIcon, railLabel;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> headerIcon, headerLabel, rule;
         float top{}, height{};
     };
 
     // OptionsContext: what the categories use.
-    [[nodiscard]] TextCatalog &Texts() const noexcept override { return texts_; }
-    [[nodiscard]] OptionSettings &Settings() const noexcept override { return options_; }
-    [[nodiscard]] SkinSetSelection &Skin() const noexcept override { return skin_; }
-    [[nodiscard]] const UiFonts &Fonts() const noexcept override { return theme_.Fonts(); }
-    [[nodiscard]] const UiTheme &Theme() const noexcept override { return theme_; }
-    [[nodiscard]] PhantomCore::ScreenVisual2DManager *Visuals() const noexcept override { return visuals_; }
+    [[nodiscard]] TextCatalog &Texts() const noexcept override { return *texts_; }
+    [[nodiscard]] OptionSettings &Settings() const noexcept override { return *options_; }
+    [[nodiscard]] SkinSetSelection &Skin() const noexcept override { return *skin_; }
+    [[nodiscard]] const UiFonts &Fonts() const noexcept override { return theme_->Fonts(); }
+    [[nodiscard]] const UiTheme &Theme() const noexcept override { return *theme_; }
+    [[nodiscard]] PhantomCore::ScreenVisual2DManager *Visuals() const noexcept override { return visuals_.Get(); }
     [[nodiscard]] PhantomCore::AudioSystem &Audio() const noexcept override { return *audio_; }
     [[nodiscard]] PhantomCore::IWindowControl *Window() const noexcept override { return window_.Get(); }
-    [[nodiscard]] PhantomCore::Visual2DCanvas &Canvas() const noexcept override { return canvas_; }
+    [[nodiscard]] PhantomCore::Visual2DCanvas &Canvas() const noexcept override { return *canvas_; }
     [[nodiscard]] PhantomCore::Visual2DNode &Content() const noexcept override { return *content_; }
     [[nodiscard]] float ContentHeight() const noexcept override { return contentHeight_; }
     [[nodiscard]] bool IsOpen() const noexcept override { return targetOpen_; }
@@ -132,11 +132,11 @@ class OptionsPanel final : private OptionsContext
     std::array<std::unique_ptr<OptionsCategory>, SectionCount> categories_;
 
     // Frame. These and the other node pointers (sections_, icons_) borrow nodes of the Canvas, which owns them.
-    PhantomCore::Visual2DNode *panel_{}, *rail_{}, *title_{}, *close_{}, *headerRule_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> panel_, rail_, title_, close_, headerRule_;
     // viewport_ is the body's scroll view and scrollbar_ its bar. content_ holds the sections in their own top-down
     // layout, as tall as the body; it hangs from the top of the view's content node, which the view moves.
-    PhantomCore::Visual2DNode *viewport_{}, *content_{}, *scrollbar_{};
-    PhantomCore::Visual2DNode *footer_{}, *footerRule_{}, *statusBar_{}, *statusIcon_{}, *statusLabel_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> viewport_, content_, scrollbar_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> footer_, footerRule_, statusBar_, statusIcon_, statusLabel_;
     // A skin line icon, its key and the image its sprite draws (ended with the panel, which its host ends before the
     // Canvas).
     struct Icon
@@ -163,14 +163,15 @@ class OptionsPanel final : private OptionsContext
     PhantomCore::Tooltip tooltip_;
     double frameSeconds_{};
 
-    TextCatalog &texts_;
-    OptionSettings &options_;
-    SkinSetSelection &skin_; // Owned by the game client, which outlives every Scene and its views.
-    const UiTheme &theme_;   // The same.
-    PhantomCore::ScreenVisual2DManager *visuals_{};
+    PhantomCore::Borrowed<TextCatalog> texts_;
+    PhantomCore::Borrowed<OptionSettings> options_;
+    // Owned by the game client, which outlives every Scene and its views.
+    PhantomCore::Borrowed<SkinSetSelection> skin_;
+    PhantomCore::Borrowed<const UiTheme> theme_;   // The same.
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
     PhantomCore::Borrowed<PhantomCore::AudioSystem> audio_;
     PhantomCore::Borrowed<PhantomCore::IWindowControl> window_;
-    PhantomCore::Visual2DCanvas &canvas_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
     OptionsStatus status_{};
     std::string statusDetail_;
     PhantomCore::NodeId panelId_{};

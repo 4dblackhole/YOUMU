@@ -29,18 +29,19 @@ void OptionsPercentSlider::Create(OptionsContext &context, const Binding binding
         trackWidth = InlineTrackWidth;
         height = InlineRowHeight;
         trackLeft = ContentLeft + InlineCaptionWidth;
-        label_ = &CreateCaption(context.Fonts(), content, {ContentLeft, controlTop, InlineCaptionWidth, InlineRowHeight}, 13, 600,
+        label_ = CreateCaption(context.Fonts(), content, {ContentLeft, controlTop, InlineCaptionWidth,
+                                                          InlineRowHeight}, 13, 600,
                                 LabelColor, name + ".Label");
     }
     else
     {
         const float top = context.NextField(ControlHeight);
         controlTop = top + ControlOffset;
-        label_ = &CreateFieldLabel(context.Fonts(), content, top, name + ".Label");
+        label_ = CreateFieldLabel(context.Fonts(), content, top, name + ".Label");
     }
     // The slider runs to the field's right end: the track, then the percentage.
     const float width = ContentLeft + FieldWidth - trackLeft;
-    slider_ = &ui_kit::Slider(context.Theme().PercentSlider(), content,
+    slider_ = ui_kit::Slider(context.Theme().PercentSlider(), content,
                               TopLeft({trackLeft, controlTop, width, height}, contentHeight),
                               SliderRange{0.0F, static_cast<float>(binding_.maximum), 1.0F},
                               static_cast<float>(binding_.read(context.Settings().Values())),
@@ -115,5 +116,6 @@ int OptionsPercentSlider::Landed(const float value) const
 
 void OptionsPercentSlider::Shutdown() noexcept
 {
-    label_ = slider_ = nullptr;
+    label_.Reset();
+    slider_.Reset();
 }

@@ -211,47 +211,47 @@ UiModal::UiModal(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiT
 {
     const auto &prefix = setup.prefix;
     // The engine frame's scrim takes every pointer, so nothing behind the modal reacts.
-    overlay_ = &modal_.Scrim();
-    panel_ = &modal_.Panel();
+    overlay_ = modal_.Scrim();
+    panel_ = modal_.Panel();
     Paint(*panel_, Surface);
-    band_ = &Fill(*panel_, "Band", Brand);
-    sparkle_ = &CreateText(fonts_, *panel_, "Sparkle", 18, 900, Sparkle);
-    SetText(fonts_, *sparkle_, L"✦");
-    title_ = &CreateText(fonts_, *panel_, prefix + ".Title", 26, 900, Ink);
+    band_ = Fill(*panel_, "Band", Brand);
+    sparkle_ = CreateText(*fonts_, *panel_, "Sparkle", 18, 900, Sparkle);
+    SetText(*fonts_, *sparkle_, L"✦");
+    title_ = CreateText(*fonts_, *panel_, prefix + ".Title", 26, 900, Ink);
     if (setup.close)
     {
-        ButtonStyle closeLook = theme_.GhostButton();
+        ButtonStyle closeLook = theme_->GhostButton();
         closeLook.padding = CloseInset;
-        closeIcon_ = LeaseIcon(setup.visuals, skin, L"Icons.x");
-        close_ = &ui_kit::IconButton(closeLook, *panel_, {}, closeIcon_.Get(), L"", prefix + ".Close");
+        closeIcon_ = LeaseIcon(setup.visuals.Get(), skin, L"Icons.x");
+        close_ = ui_kit::IconButton(closeLook, *panel_, {}, closeIcon_.Get(), L"", prefix + ".Close");
     }
-    body_ = &panel_->CreateChild(prefix + ".Body");
-    status_ = &panel_->CreateChild(prefix + ".Status");
-    statusBar_ = &Fill(*status_, "Bar", Danger);
-    statusIconImage_ = LeaseIcon(setup.visuals, skin, L"Icons.alert");
-    statusIcon_ = &CreateIcon(*status_, "Icon", statusIconImage_.Get(), Danger);
-    statusText_ = &CreateText(fonts_, *status_, prefix + ".StatusText", 13, 600, Danger);
+    body_ = panel_->CreateChild(prefix + ".Body");
+    status_ = panel_->CreateChild(prefix + ".Status");
+    statusBar_ = Fill(*status_, "Bar", Danger);
+    statusIconImage_ = LeaseIcon(setup.visuals.Get(), skin, L"Icons.alert");
+    statusIcon_ = CreateIcon(*status_, "Icon", statusIconImage_.Get(), Danger);
+    statusText_ = CreateText(*fonts_, *status_, prefix + ".StatusText", 13, 600, Danger);
     status_->SetVisible(false);
-    rule_ = &Fill(*panel_, "FooterRule", FooterRule);
+    rule_ = Fill(*panel_, "FooterRule", FooterRule);
 
     if (setup.reset)
     {
-        ButtonStyle resetLook = theme_.GhostButton();
+        ButtonStyle resetLook = theme_->GhostButton();
         resetLook.padding = ResetRoom;
         resetLook.iconSize = ResetIcon;
         resetLook.iconGap = ResetGap;
-        resetIcon_ = LeaseIcon(setup.visuals, skin, L"Icons.retry");
-        reset_ = &ui_kit::IconButton(resetLook, *panel_, {}, resetIcon_.Get(), L"", prefix + ".Reset");
+        resetIcon_ = LeaseIcon(setup.visuals.Get(), skin, L"Icons.retry");
+        reset_ = ui_kit::IconButton(resetLook, *panel_, {}, resetIcon_.Get(), L"", prefix + ".Reset");
     }
     if (setup.cancel)
     {
-        cancel_ = &ui_kit::Button(theme_.SecondaryButton(), *panel_, {}, L"", prefix + ".Cancel");
+        cancel_ = ui_kit::Button(theme_->SecondaryButton(), *panel_, {}, L"", prefix + ".Cancel");
         static_cast<void>(Fill(*cancel_, "Line", FieldLine));
     }
     // The primary action is the theme's cobalt parallelogram.
-    primary_ = &ui_kit::Button(theme_.PrimaryButton(), *panel_, {}, L"", prefix + ".Apply");
-    themeRevision_ = theme_.Revision();
-    const Visual2DNode *escape = cancel_ ? cancel_ : close_;
+    primary_ = ui_kit::Button(theme_->PrimaryButton(), *panel_, {}, L"", prefix + ".Apply");
+    themeRevision_ = theme_->Revision();
+    const Visual2DNode *escape = cancel_ ? cancel_.Get() : close_.Get();
     modal_.SetKeyButtons(primary_->Id(), escape ? std::optional<NodeId>{escape->Id()} : std::nullopt);
 }
 
@@ -268,12 +268,12 @@ void UiModal::SetTexts(const std::wstring_view title, const std::wstring_view re
 {
     if (!panel_)
         return;
-    SetText(fonts_, *title_, title);
-    if (reset_)
-        SetText(fonts_, *reset_, reset);
-    if (cancel_)
-        SetText(fonts_, *cancel_, cancel);
-    SetText(fonts_, *primary_, primary);
+    SetText(*fonts_, *title_, title);
+    if (reset_.Get())
+        SetText(*fonts_, *reset_, reset);
+    if (cancel_.Get())
+        SetText(*fonts_, *cancel_, cancel);
+    SetText(*fonts_, *primary_, primary);
 }
 
 void UiModal::SetStatus(const std::wstring_view text)
@@ -281,7 +281,7 @@ void UiModal::SetStatus(const std::wstring_view text)
     if (!status_)
         return;
     statusVisible_ = !text.empty();
-    SetText(fonts_, *statusText_, text);
+    SetText(*fonts_, *statusText_, text);
     status_->SetVisible(statusVisible_);
 }
 
@@ -293,11 +293,11 @@ Visual2DNode &UiModal::Body() const
 void UiModal::Layout(const float bodyHeight)
 {
     // A skin chosen since the modal was made gives the primary action its new shape.
-    if (themeRevision_ != theme_.Revision())
+    if (themeRevision_ != theme_->Revision())
     {
-        themeRevision_ = theme_.Revision();
+        themeRevision_ = theme_->Revision();
         if (auto *look = primary_->GetComponent<ButtonStyleComponent>())
-            look->SetStyle(theme_.PrimaryButton());
+            look->SetStyle(theme_->PrimaryButton());
     }
     bodyHeight_ = bodyHeight;
     const float statusSpace = statusVisible_ ? StatusGap + StatusHeight : 0.0F;
@@ -309,7 +309,7 @@ void UiModal::Layout(const float bodyHeight)
     Place(*sparkle_, {Padding, TitleTop + 2, SparkleWidth, 24}, height);
     Place(*title_, {Padding + SparkleWidth, TitleTop, width_ - Padding * 2 - SparkleWidth - CloseSize, TitleHeight},
           height);
-    if (close_)
+    if (close_.Get())
         Place(*close_, {width_ - Padding - CloseSize, TitleTop, CloseSize, CloseSize}, height);
     Place(*body_, {Padding, BodyTop, BodyWidth(), bodyHeight}, height);
     const float statusTop = BodyTop + bodyHeight + StatusGap;
@@ -325,7 +325,7 @@ void UiModal::LayoutFooter(const float panelHeight)
     const float ruleTop = panelHeight - BodyBottomSpace + FooterGap;
     Place(*rule_, {Padding, ruleTop, BodyWidth(), 1}, panelHeight);
     const float top = ruleTop + 1 + FooterPadding;
-    if (reset_)
+    if (reset_.Get())
     {
         const float resetWidth = ResetRoom + ResetIcon + ResetGap +
                                  EstimateWidth(Require<TextVisualComponent>(*reset_).Text(), 14) + ResetRoom;
@@ -334,7 +334,7 @@ void UiModal::LayoutFooter(const float panelHeight)
     float right = width_ - Padding;
     LayoutPrimary(right, top);
     right -= primary_->NodeSize().width + 8;
-    if (cancel_)
+    if (cancel_.Get())
     {
         const float width = EstimateWidth(Require<TextVisualComponent>(*cancel_).Text(), 14) + ButtonPadding * 2;
         Place(*cancel_, {right - width, top, width, ButtonHeight}, panelHeight);
@@ -362,7 +362,7 @@ bool UiModal::Owns(const NodeId source) const noexcept
 {
     if (!IsVisible())
         return false;
-    for (const auto *node = canvas_.FindNode(source); node; node = node->Parent())
+    for (const auto *node = canvas_->FindNode(source); node; node = node->Parent())
     {
         if (!node->IsVisible() || !node->IsEnabled())
             return false;

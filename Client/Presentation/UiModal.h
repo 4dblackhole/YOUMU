@@ -24,7 +24,7 @@ class UiModal final
         float width{560};
         bool close{true};
         bool cancel{true};
-        PhantomCore::ScreenVisual2DManager *visuals{}; // Icons are skipped without it (tests).
+        PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals; // Icons are skipped without it (tests).
         bool reset{true};
     };
     static constexpr float Padding = 24, BodyTop = 81, StatusGap = 12, StatusHeight = 30;
@@ -67,17 +67,17 @@ class UiModal final
   private:
     void LayoutFooter(float panelHeight);
     void LayoutPrimary(float right, float top);
-    const UiTheme &theme_;
-    const UiFonts &fonts_;
-    PhantomCore::Visual2DCanvas &canvas_;
+    PhantomCore::Borrowed<const UiTheme> theme_;
+    PhantomCore::Borrowed<const UiFonts> fonts_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
     // The close, status and reset icons' images; declared before modal_, whose nodes draw them.
     PhantomCore::ImageLease closeIcon_, statusIconImage_, resetIcon_;
     // The engine dialog frame: scrim and centred panel in the overlay layer.
     PhantomCore::Modal modal_;
     // Nodes of the frame (modal_), which owns them.
-    PhantomCore::Visual2DNode *overlay_{}, *panel_{}, *band_{}, *sparkle_{}, *title_{}, *close_{}, *body_{};
-    PhantomCore::Visual2DNode *status_{}, *statusBar_{}, *statusIcon_{}, *statusText_{}, *rule_{};
-    PhantomCore::Visual2DNode *reset_{}, *cancel_{}, *primary_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> overlay_, panel_, band_, sparkle_, title_, close_, body_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> status_, statusBar_, statusIcon_, statusText_, rule_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> reset_, cancel_, primary_;
     const float width_;
     float bodyHeight_{}, scale_{1};
     bool statusVisible_{};

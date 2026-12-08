@@ -28,12 +28,12 @@ void OptionsDisplay::Create()
 {
     CreateSkinControls();
     CreateResolutionControls();
-    windowModeCombo_ = &CreateComboField("WindowMode", windowModeLabel_);
+    windowModeCombo_ = CreateComboField("WindowMode", windowModeLabel_);
     CreatePositionControls();
     // Song and chart texts: the first notation of the file, or the romanized line.
-    notationCombo_ = &CreateComboField("Notation", notationLabel_);
+    notationCombo_ = CreateComboField("Notation", notationLabel_);
     // How often the engine renders: the display refresh rate, twice that rate, or after every update.
-    renderRateTabs_ = &CreateTabField("RenderRate", renderRateLabel_);
+    renderRateTabs_ = CreateTabField("RenderRate", renderRateLabel_);
     sliders_[KeyBeamOpacitySlider].Create(
         context_,
         {[](const OptionValues &values) { return values.keyBeamOpacity; },
@@ -50,7 +50,7 @@ void OptionsDisplay::Create()
 void OptionsDisplay::CreateSkinControls()
 {
     skinNames_ = context_.Skin().AvailableNames();
-    skinCombo_ = &CreateComboField("Skin", skinLabel_, skinNames_);
+    skinCombo_ = CreateComboField("Skin", skinLabel_, skinNames_);
 }
 
 void OptionsDisplay::Refresh()
@@ -90,7 +90,8 @@ void OptionsDisplay::RefreshControls()
     RefreshPositionControls();
     SetCaption(context_.Fonts(), *notationLabel_, std::wstring(texts.Get("Options.notation")));
     auto &notation = ui_kit::DropdownOf(*notationCombo_);
-    notation.SetItems({std::wstring(texts.Get("Options.notationFirst")), std::wstring(texts.Get("Options.notationRomanized"))});
+    notation.SetItems({std::wstring(texts.Get("Options.notationFirst")),
+                       std::wstring(texts.Get("Options.notationRomanized"))});
     notation.SetSelectedIndex(saved.notation == TextNotation::Romanized ? 1 : 0);
     SetCaption(context_.Fonts(), *renderRateLabel_, std::wstring(texts.Get("Options.renderRate")));
     auto &renderRate = ui_kit::TabsOf(*renderRateTabs_);
@@ -240,13 +241,14 @@ void OptionsDisplay::EndPositionEdit()
 {
     positionEdit_.reset();
     replacePositionDraft_ = false;
-    if (positionBox_)
+    if (positionBox_.Get())
         RefreshPositionControls();
 }
 
 void OptionsDisplay::AppendCombos(std::vector<Visual2DNode *> &combos) const
 {
-    combos.insert(combos.end(), {skinCombo_, resolutionCombo_, notationCombo_, windowModeCombo_});
+    combos.insert(combos.end(), {skinCombo_.Get(), resolutionCombo_.Get(), notationCombo_.Get(),
+                                 windowModeCombo_.Get()});
 }
 
 void OptionsDisplay::OnToggle()
@@ -267,16 +269,25 @@ void OptionsDisplay::Shutdown() noexcept
         box.Finish();
     for (auto &box : resolutionBoxes_)
         box.Shutdown();
-    skinLabel_ = skinCombo_ = nullptr;
+    skinLabel_.Reset();
+    skinCombo_.Reset();
     skinNames_.clear();
-    resolutionLabel_ = resolutionCombo_ = nullptr;
+    resolutionLabel_.Reset();
+    resolutionCombo_.Reset();
     resolutions_.clear();
-    windowModeLabel_ = windowModeCombo_ = nullptr;
-    notationLabel_ = notationCombo_ = nullptr;
-    renderRateLabel_ = renderRateTabs_ = nullptr;
+    windowModeLabel_.Reset();
+    windowModeCombo_.Reset();
+    notationLabel_.Reset();
+    notationCombo_.Reset();
+    renderRateLabel_.Reset();
+    renderRateTabs_.Reset();
     for (auto &slider : sliders_)
         slider.Shutdown();
-    positionLabel_ = positionBox_ = positionMonitor_ = positionPicture_ = positionCenter_ = nullptr;
+    positionLabel_.Reset();
+    positionBox_.Reset();
+    positionMonitor_.Reset();
+    positionPicture_.Reset();
+    positionCenter_.Reset();
     positionFields_ = {};
     positionDrag_.reset();
     positionEdit_.reset();

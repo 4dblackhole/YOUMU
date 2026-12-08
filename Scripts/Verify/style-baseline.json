@@ -257,17 +257,11 @@
  "Client/GameScene/YOUMULogoScene/Submodules/TitlePlayerView.cpp": {
   "catch": 1
  },
- "Client/GameScene/YOUMULogoScene/Submodules/TitlePlayerView.h": {
-  "raw-pointer-member": 4
- },
  "Client/GameScene/YOUMULogoScene/YOUMULogoScene.cpp": {
   "throw": 2
  },
  "Client/Presentation/LaneKeyBeam.cpp": {
   "throw": 1
- },
- "Client/Presentation/LaneKeyBeam.h": {
-  "raw-pointer-member": 1
  },
  "Client/Presentation/ModePresentation.h": {
   "raw-pointer-member": 1
@@ -275,23 +269,11 @@
  "Client/Presentation/OptionsPanel.cpp": {
   "throw": 1
  },
- "Client/Presentation/OptionsPanel.h": {
-  "raw-pointer-member": 3
- },
- "Client/Presentation/OptionsPanel/Submodules/OptionsAudio.h": {
-  "raw-pointer-member": 1
- },
- "Client/Presentation/OptionsPanel/Submodules/OptionsDisplay.h": {
-  "raw-pointer-member": 5
- },
- "Client/Presentation/OptionsPanel/Submodules/OptionsGeneral.h": {
-  "raw-pointer-member": 1
- },
  "Client/Presentation/OptionsPanel/Submodules/OptionsInput.cpp": {
   "throw": 1
  },
  "Client/Presentation/OptionsPanel/Submodules/OptionsInput.h": {
-  "raw-pointer-member": 6
+  "raw-pointer-member": 1
  },
  "Client/Presentation/OptionsPanel/Submodules/OptionsPanelStyle.h": {
   "enum-switch": 1,
@@ -306,15 +288,9 @@
  "Client/Presentation/PerformanceBand.cpp": {
   "throw": 3
  },
- "Client/Presentation/PerformanceBand.h": {
-  "raw-pointer-member": 1
- },
  "Client/Presentation/PlayOptionsPanel.cpp": {
   "enum-switch": 1,
   "throw": 1
- },
- "Client/Presentation/PlayOptionsPanel.h": {
-  "raw-pointer-member": 4
  },
  "Client/Presentation/SkinVisualComponent.cpp": {
   "throw": 3
@@ -323,23 +299,14 @@
   "enum-switch": 1,
   "throw": 2
  },
- "Client/Presentation/UiAlert.h": {
-  "raw-pointer-member": 3
- },
  "Client/Presentation/UiErrorLine.cpp": {
   "throw": 2
  },
  "Client/Presentation/UiModal.cpp": {
   "throw": 1
  },
- "Client/Presentation/UiModal.h": {
-  "raw-pointer-member": 2
- },
  "Client/Presentation/VolumeOverlay.cpp": {
   "throw": 3
- },
- "Client/Presentation/VolumeOverlay.h": {
-  "raw-pointer-member": 1
  },
  "Client/Records/LocalOffsetStore.cpp": {
   "bool-out-error": 1

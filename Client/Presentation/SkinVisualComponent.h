@@ -23,8 +23,8 @@ class SkinVisualComponent final : public PhantomCore::Visual2DComponent
   private:
     bool Refresh();
     void Apply();
-    PhantomCore::ScreenVisual2DManager &visuals_;
-    const SkinSetSelection &skin_;
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
+    PhantomCore::Borrowed<const SkinSetSelection> skin_;
     std::string scene_, key_, decoration_;
     PhantomCore::VisualStyle base_, images_;
     // The leased images (normal, hovered, pressed, disabled) of each key this node showed with the current skin, so

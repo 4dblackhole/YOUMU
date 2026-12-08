@@ -51,10 +51,10 @@ class UiNameDialog final
     // OK or Enter: the name if the check takes it, else its reason on the status line.
     [[nodiscard]] Answer Submit();
 
-    const UiFonts &fonts_;
+    PhantomCore::Borrowed<const UiFonts> fonts_;
     UiModal modal_;
     // Nodes of the modal's body, which owns them.
-    PhantomCore::Visual2DNode *caption_{}, *field_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> caption_, field_;
     NameCheck check_;
     std::optional<PhantomCore::NodeId> focusRequest_;
     // The cut text of a name longer than the field, refused while the field still holds it, and why.

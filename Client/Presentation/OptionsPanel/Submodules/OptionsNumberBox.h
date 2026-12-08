@@ -52,7 +52,7 @@ class OptionsNumberBox final
 
     Binding binding_;
     // A node of the options panel's Canvas, which owns it; Shutdown forgets it before the Canvas goes.
-    PhantomCore::Visual2DNode *node_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> node_;
     std::optional<double> pending_;
     // EndEdit asked the box to give the keyboard up; the engine does it on the keyboard's next turn. Until then the
     // box no longer counts as typing.

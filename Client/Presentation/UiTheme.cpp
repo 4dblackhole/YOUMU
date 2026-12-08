@@ -670,11 +670,11 @@ void UiTheme::Refresh(const SkinSetSelection &skin, ScreenVisual2DManager &visua
     // The screens see the new styles from the next frame: until the next Refresh the previous skin's images stay
     // leased, so a screen that still draws the old styles this frame keeps its pictures.
     std::vector<ImageLease> held;
-    primaryButton_ = MakePrimary(fonts_);
+    primaryButton_ = MakePrimary(*fonts_);
     ApplyPrimary(primaryButton_, skin, visuals, held);
-    percentSlider_ = MakePercentSlider(fonts_);
+    percentSlider_ = MakePercentSlider(*fonts_);
     ApplySlider(percentSlider_, skin, visuals, held, "Options", "Slider");
-    editor_ = MakeEditorLooks(fonts_);
+    editor_ = MakeEditorLooks(*fonts_);
     ApplySlant(editor_.back, skin, visuals, held, "Buttons.SlantRight", false);
     ApplySlant(editor_.save, skin, visuals, held, "Buttons.SlantLeft", true);
     editor_.back.icon = ReadIcon(skin, visuals, held, "arrow-left");

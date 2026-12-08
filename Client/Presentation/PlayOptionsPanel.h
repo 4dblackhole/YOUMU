@@ -64,7 +64,7 @@ class PlayOptionsPanel final
     enum Flag : std::size_t { Mirror, Random, IgnoreScroll, Metronome, MusicPitch, HitPitch, OverrideJudge, FlagCount };
     struct SwitchRow
     {
-        PhantomCore::Visual2DNode *row{}, *label{}, *toggle{}, *rule{};
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> row, label, toggle, rule;
     };
     // One mode option: its label and range text, then one tab per value from minimum to maximum.
     struct ModeOptionRow
@@ -95,28 +95,28 @@ class PlayOptionsPanel final
     void SetFlag(Flag flag, bool value);
     bool &FlagValue(Flag flag);
     [[nodiscard]] float ColumnHeight(std::size_t column) const noexcept;
-    const UiTheme &theme_;
+    PhantomCore::Borrowed<const UiTheme> theme_;
     PhantomCore::ImageLease rateMoreImage_; // The + icon's image; declared before modal_, whose nodes draw it.
     UiModal modal_;
-    PhantomCore::Visual2DCanvas &canvas_;
-    const TextCatalog &texts_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
+    PhantomCore::Borrowed<const TextCatalog> texts_;
     // These node pointers (to flags_) borrow nodes of the Canvas, which owns them.
-    std::array<PhantomCore::Visual2DNode *, 3> headings_{};
-    std::array<PhantomCore::Visual2DNode *, 2> columnRules_{};
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 3> headings_{};
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 2> columnRules_{};
     // The x / BPM tab groups of the scroll speed and of accelerate.
-    PhantomCore::Visual2DNode *unitTabs_{}, *rateUnitTabs_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> unitTabs_, rateUnitTabs_;
     // The x / BPM tabs keep the mockup's measured widths (13px Nunito 800); mode option tabs are fixed squares.
     static constexpr std::array<float, 2> UnitTabWidths{11.3F, 33.1F};
     static constexpr float UnitTabGap = 16, ModeTabWidth = 28, ModeTabGap = 8;
-    std::array<PhantomCore::Visual2DNode *, 2> subRules_{};
-    PhantomCore::Visual2DNode *rateRange_{}, *rateMore_{}, *rateMoreIcon_{}, *judgeUnit_{}, *probabilityUnit_{};
-    PhantomCore::Visual2DNode *gaugeLabel_{}, *gaugeClear_{}, *gauge_{};
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 2> subRules_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> rateRange_, rateMore_, rateMoreIcon_, judgeUnit_, probabilityUnit_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> gaugeLabel_, gaugeClear_, gauge_;
     // The current mode's options (ShowModeOptions); their nodes are borrowed like the ones above.
     std::vector<ModeOptionRow> modeOptionRows_;
-    std::array<PhantomCore::Visual2DNode *, FieldCount> labels_{}, fields_{};
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, FieldCount> labels_{}, fields_{};
     std::array<std::wstring, FieldCount> numbers_;
     std::array<SwitchRow, FlagCount> flags_{};
-    PhantomCore::ScreenVisual2DManager *visuals_{};
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
     PlayOptions draft_;
     std::optional<PlayOptions> applied_;
     std::optional<Field> errorField_;
