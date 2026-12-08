@@ -39,7 +39,7 @@ bool PlayBackground::Show()
 {
     try
     {
-        auto leased = visuals_.TryLeaseImage(read_.Request().path, read_.Request().fit);
+        auto leased = visuals_->TryLeaseImage(read_.Request().path, read_.Request().fit);
         if (auto *const failure = std::get_if<std::string>(&leased))
         {
             if (!image_)
@@ -49,7 +49,7 @@ bool PlayBackground::Show()
         ImageLease &image = std::get<ImageLease>(leased);
         if (image.Get().value == image_.Get().value)
             return false;
-        const auto size = DrawableImageSize(visuals_, image.Get());
+        const auto size = DrawableImageSize(*visuals_, image.Get());
         if (!size)
         {
             if (!image_)

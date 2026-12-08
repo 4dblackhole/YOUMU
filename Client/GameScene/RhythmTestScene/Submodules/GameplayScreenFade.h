@@ -28,8 +28,9 @@ class GameplayScreenFade final
     void Shutdown() noexcept;
 
   private:
-    PhantomCore::ScreenVisual2DManager &visuals_;
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
     PhantomCore::ScreenCanvasHandle handle_;
-    PhantomCore::Visual2DNode *cover_{}; // handle_'s Canvas owns it; Shutdown forgets it before releasing it.
+    // Handle_'s Canvas owns it; Shutdown forgets it before releasing it.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> cover_;
     float shown_{};
 };

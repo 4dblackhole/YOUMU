@@ -17,8 +17,8 @@ void BalloonNoteLook::CreateParts(NoteVisualLayers &layers, const NoteLookContex
 {
     const auto &art = context.art;
     CreateUprightHead(layers, art.balloon.head);
-    CreateFocusProcessing(layers, context.hudRoot, art.balloon.processing, context.id);
-    CreateHitCounter(layers, context.hudRoot, art.counter, context.fonts, context.id);
+    CreateFocusProcessing(layers, *context.hudRoot, art.balloon.processing, context.id);
+    CreateHitCounter(layers, *context.hudRoot, art.counter, *context.fonts, context.id);
 }
 
 float BalloonNoteLook::HitScale(const float completion) const noexcept

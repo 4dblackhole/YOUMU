@@ -29,7 +29,7 @@ class GameplayStatisticsView final
   private:
     struct Value
     {
-        PhantomCore::Visual2DNode *node{};
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> node;
         std::optional<std::uint64_t> shown;
         void Set(std::uint64_t value);
     };
@@ -37,7 +37,7 @@ class GameplayStatisticsView final
     Value combo_, score_;
     std::array<Value, 8> counts_;
     std::array<PhantomCore::Visual2DNode *, 8> labels_{}, dots_{};
-    PhantomCore::Visual2DNode *comboLabel_{}, *scorePanel_{}, *countsPanel_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> comboLabel_, scorePanel_, countsPanel_;
     // The panels' images; Shutdown keeps them (see GameplayPresenter).
     PhantomCore::ImageLease scorePanelImage_, countsPanelImage_;
     PhantomCore::Rect accuracyBounds_{};

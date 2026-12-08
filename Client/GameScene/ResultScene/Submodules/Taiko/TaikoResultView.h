@@ -72,10 +72,11 @@ class TaikoResultView final : public IResultView
                                         float contentLeft);
     void ProcessPointer(const PhantomCore::InputState &input);
     const TaikoPlayResult &result_;
-    PhantomCore::ScreenVisual2DManager &visuals_;
-    const TextCatalog &texts_;
-    const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
-    const UiTheme &theme_;         // The same; its fonts are the view's faces.
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
+    PhantomCore::Borrowed<const TextCatalog> texts_;
+    // The game client's; it outlives the view (see the constructor).
+    PhantomCore::Borrowed<const SkinSetSelection> skin_;
+    PhantomCore::Borrowed<const UiTheme> theme_;         // The same; its fonts are the view's faces.
     ResultViewContext context_;
     // The view's images, leased in LoadAssets and ended in Shutdown after the Canvas whose sprites draw them; declared
     // before the Canvas handle. Option tiles (Result/Options): a white tile the game tints and white line icons.
@@ -95,7 +96,8 @@ class TaikoResultView final : public IResultView
     Images images_;
     PhantomCore::Size chartBackgroundSize_{};
     PhantomCore::ScreenCanvasHandle canvasHandle_;
-    PhantomCore::Visual2DCanvas *canvas_{}; // canvasHandle_'s; Shutdown forgets it before releasing it.
+    // CanvasHandle_'s; Shutdown forgets it before releasing it.
+    PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
     PhantomCore::Visual2DInputRouter router_;
     std::optional<PhantomCore::Tooltip> tooltip_; // On canvasHandle_'s Canvas, from Initialize until Shutdown.
     PhantomCore::NodeId contentId_{}, backId_{}, retryId_{}, backdropId_{}, backgroundId_{}, frameId_{}, tooltipId_{};

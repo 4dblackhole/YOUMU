@@ -71,12 +71,12 @@ void GameplayProgressView::Initialize(ScreenVisual2DManager &visuals,
     if (height_ <= 0 || trackHeight_ <= 0 || emptyMarker)
         throw std::logic_error("Progress skin images must have a non-zero size.");
 
-    root_ = &CreateSprite(parent, {}, background, "Hud.GameProgress");
+    root_ = CreateSprite(parent, {}, background, "Hud.GameProgress");
     root_->SetZIndex(5);
-    track_ = &CreateSprite(*root_, {}, track, "Progress.Track");
-    fill_ = &CreateSprite(*root_, {}, fill, "Progress.Fill");
+    track_ = CreateSprite(*root_, {}, track, "Progress.Track");
+    fill_ = CreateSprite(*root_, {}, fill, "Progress.Fill");
     fill_->SetZIndex(1);
-    marker_ = &CreateSprite(*root_, {}, marker, "Progress.Marker");
+    marker_ = CreateSprite(*root_, {}, marker, "Progress.Marker");
     marker_->SetZIndex(2);
     CreateTimeLabels(fonts);
     Update(RhythmTime::min());
@@ -86,9 +86,9 @@ void GameplayProgressView::CreateTimeLabels(const UiFonts &fonts)
 {
     const auto total = FormatSeconds(std::max(endTime_.value_or(RhythmTime{}).count(), std::int64_t{}) / 1'000'000);
     labelWidth_ = std::max(40.0F, static_cast<float>(total.size()) * 7.0F);
-    currentLabel_ = &CreateLabel(*root_, {}, L"", "Progress.CurrentTime");
-    totalLabel_ = &CreateLabel(*root_, {}, total, "Progress.TotalTime");
-    for (auto *label : {currentLabel_, totalLabel_})
+    currentLabel_ = CreateLabel(*root_, {}, L"", "Progress.CurrentTime");
+    totalLabel_ = CreateLabel(*root_, {}, total, "Progress.TotalTime");
+    for (auto *label : {currentLabel_.Get(), totalLabel_.Get()})
     {
         label->SetZIndex(3);
         auto &text = RequireComponent<TextVisualComponent>(*label);
@@ -157,7 +157,12 @@ void GameplayProgressView::Update(const RhythmTime time)
 
 void GameplayProgressView::Shutdown() noexcept
 {
-    root_ = track_ = fill_ = marker_ = currentLabel_ = totalLabel_ = nullptr;
+    root_.Reset();
+    track_.Reset();
+    fill_.Reset();
+    marker_.Reset();
+    currentLabel_.Reset();
+    totalLabel_.Reset();
     endTime_.reset();
     displayedSeconds_.reset();
     height_ = trackHeight_ = labelWidth_ = fraction_ = 0;

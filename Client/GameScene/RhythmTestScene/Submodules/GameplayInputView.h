@@ -17,9 +17,9 @@ public:
     void Shutdown() noexcept;
 
 private:
-    std::array<PhantomCore::Visual2DNode*, 4> keyIndicators_{};
-    std::array<PhantomCore::Visual2DNode*, 4> keyGlows_{};
-    std::array<PhantomCore::Visual2DNode*, 4> keyPressFlashes_{};
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 4> keyIndicators_{};
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 4> keyGlows_{};
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 4> keyPressFlashes_{};
     std::array<double, 4> keyPressFlashRemainingSeconds_{};
     // The images the nodes draw; Shutdown keeps them (see GameplayPresenter).
     PhantomCore::ImageLease keyLight_, keyPressFlash_;

@@ -426,7 +426,9 @@ namespace
         TextCatalog texts{assets};
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
-        GameplayPresenter presenter(visuals, texts, skin, fonts);
+        // On the heap: the test's stack is near its limit (Debug borrow checks make the presenter and view larger).
+        const auto presenterOwner = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
+        GameplayPresenter &presenter = *presenterOwner;
         // Any built-in picture serves as the chart background here.
         const auto chartBackground = Result(skin, L"Background.Sky");
         presenter.ConfigureBackground(70, -25);
@@ -583,7 +585,8 @@ namespace
         // Test the view's constant allocation/resource boundary independently
         // of note/measure visual pools that legitimately change during play.
         Visual2DCanvas canvas;
-        GameplayProgressView view;
+        const auto viewOwner = std::make_unique<GameplayProgressView>();
+        GameplayProgressView &view = *viewOwner;
         pattern.timing = {{{1, {}}, TimingDirectiveType::Bpm, 240},
                           {{1, {}}, TimingDirectiveType::DelayMilliseconds, 500}};
         loaded = TaikoMode{}.CreateSession(pattern);
@@ -650,7 +653,9 @@ namespace
         TextCatalog texts{assets};
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
-        GameplayPresenter presenter(visuals, texts, skin, fonts);
+        // On the heap: tests keep their stack small (Debug borrow checks make the presenter larger).
+        const auto presenterOwner = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
+        GameplayPresenter &presenter = *presenterOwner;
         presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         presenter.UpdatePresentation({});
@@ -714,7 +719,9 @@ namespace
         TextCatalog texts{assets};
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
-        GameplayPresenter presenter(visuals, texts, skin, fonts);
+        // On the heap: tests keep their stack small (Debug borrow checks make the presenter larger).
+        const auto presenterOwner = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
+        GameplayPresenter &presenter = *presenterOwner;
         presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         for (const auto viewport : {Size{1280, 720}, Size{1920, 1080}, Size{2560, 1080}})
@@ -774,7 +781,9 @@ namespace
             TextCatalog texts{assets};
             SkinSetSelection skin{assets};
             const UiFonts fonts{assets};
-            GameplayPresenter presenter(visuals, texts, skin, fonts);
+            // On the heap: tests keep their stack small (Debug borrow checks make the presenter larger).
+        const auto presenterOwner = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
+        GameplayPresenter &presenter = *presenterOwner;
             presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
             auto &root = visuals.FindCanvas(1)->Root();
             presenter.UpdatePresentation({});
@@ -845,7 +854,9 @@ namespace
         TextCatalog texts{assets};
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
-        GameplayPresenter presenter(visuals, texts, skin, fonts);
+        // On the heap: tests keep their stack small (Debug borrow checks make the presenter larger).
+        const auto presenterOwner = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
+        GameplayPresenter &presenter = *presenterOwner;
         presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         for (const char first : {'C', 'D'})
@@ -932,7 +943,9 @@ namespace
         TextCatalog texts{assets};
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
-        GameplayPresenter presenter(visuals, texts, skin, fonts);
+        // On the heap: tests keep their stack small (Debug borrow checks make the presenter larger).
+        const auto presenterOwner = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
+        GameplayPresenter &presenter = *presenterOwner;
         presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         const auto &timeline = loaded.session->Timeline();
@@ -983,7 +996,9 @@ namespace
         TextCatalog texts{assets};
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
-        GameplayPresenter presenter(visuals, texts, skin, fonts);
+        // On the heap: tests keep their stack small (Debug borrow checks make the presenter larger).
+        const auto presenterOwner = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
+        GameplayPresenter &presenter = *presenterOwner;
         presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         NoteProcessResult rollover;
@@ -1052,7 +1067,9 @@ namespace
         TextCatalog texts{assets};
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
-        GameplayPresenter presenter(visuals, texts, skin, fonts);
+        // On the heap: tests keep their stack small (Debug borrow checks make the presenter larger).
+        const auto presenterOwner = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
+        GameplayPresenter &presenter = *presenterOwner;
         presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         const auto visibleTicks = [&]
@@ -1170,7 +1187,9 @@ namespace
         TextCatalog texts{assets};
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
-        GameplayPresenter presenter(visuals, texts, skin, fonts);
+        // On the heap: tests keep their stack small (Debug borrow checks make the presenter larger).
+        const auto presenterOwner = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
+        GameplayPresenter &presenter = *presenterOwner;
         presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         const auto hit = [&](char key, std::int64_t time)

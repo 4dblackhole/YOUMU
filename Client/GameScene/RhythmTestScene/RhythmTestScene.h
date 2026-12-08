@@ -77,8 +77,10 @@ class RhythmTestScene final : public PhantomCore::GameScene
     void ShowResult(PhantomCore::SceneManager &scenes);
     void UpdatePauseMenu(const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &scenes);
     // What each pause menu row does.
-    void Run(GameplayPauseCommand::Resume resume, const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &);
-    void Run(GameplayPauseCommand::Rewind rewind, const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &);
+    void Run(GameplayPauseCommand::Resume resume, const PhantomCore::UpdateContext &context,
+             PhantomCore::SceneManager &);
+    void Run(GameplayPauseCommand::Rewind rewind, const PhantomCore::UpdateContext &context,
+             PhantomCore::SceneManager &);
     void Run(GameplayPauseCommand::Retry, const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &);
     void Run(GameplayPauseCommand::Retire, const PhantomCore::UpdateContext &, PhantomCore::SceneManager &scenes);
     bool PreparePresentation();
@@ -150,10 +152,11 @@ class RhythmTestScene final : public PhantomCore::GameScene
     GameplaySessionController controller_;
     GameplayPresenter view_;
     GameplayPauseMenu pauseMenu_;
-    PhantomCore::ScreenVisual2DManager &visuals_;
-    const TextCatalog &texts_;
-    const SkinSetSelection &skin_; // The game client's; it outlives this Scene (see the constructor).
-    const UiFonts &fonts_;         // The same.
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
+    PhantomCore::Borrowed<const TextCatalog> texts_;
+    // The game client's; it outlives this Scene (see the constructor).
+    PhantomCore::Borrowed<const SkinSetSelection> skin_;
+    PhantomCore::Borrowed<const UiFonts> fonts_;         // The same.
     const BuiltInAssets &assets_;  // wWinMain's; it outlives the game client.
     AudioVolumes appliedVolumes_;
     // The loading screen's skin images; Shutdown ends them after loadingCanvas_.
@@ -164,10 +167,11 @@ class RhythmTestScene final : public PhantomCore::GameScene
     LoadingImages loadingImages_;
     PhantomCore::ScreenCanvasHandle loadingCanvas_;
     // loadingCanvas_'s Canvas owns these; Shutdown forgets them before releasing it.
-    PhantomCore::Visual2DNode *loadingBackdrop_{}; // Black behind the chart BG, where its offset leaves the screen.
-    PhantomCore::Visual2DNode *loadingBackground_{}; // The same.
-    PhantomCore::Visual2DNode *loadingCard_{};     // The same.
-    PhantomCore::Visual2DNode *loadingBarPiece_{}; // The same.
+    // Black behind the chart BG, where its offset leaves the screen.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> loadingBackdrop_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> loadingBackground_; // The same.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> loadingCard_;     // The same.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> loadingBarPiece_; // The same.
     std::optional<PhantomCore::EngineServices> services_;
     UiErrorLine errorLine_;
     ShownScreenError shownError_;
@@ -178,7 +182,7 @@ class RhythmTestScene final : public PhantomCore::GameScene
     GameplaySkipButton skipButton_;
     LoadingStartWait loadingWait_;
     bool attemptWasStarted_{}; // A Retry or restart brings the loading screen back.
-    OptionSettings *options_{}; // The game client's (see the constructors); null only in tests.
+    PhantomCore::Borrowed<OptionSettings> options_; // The game client's (see the constructors); null only in tests.
     std::uint64_t shownOffsetRevision_{};
     bool presentationReady_{};
     double nextPreparationPoll_{};

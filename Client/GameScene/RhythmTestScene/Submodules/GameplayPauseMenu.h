@@ -54,10 +54,11 @@ class GameplayPauseMenu final
     // Shrinks a value text the renderer measured wider than its cell ("128 bars"); RefreshRows starts it full size.
     void FitValues();
     [[nodiscard]] static float ValueTextSize() noexcept; // The value's full size, which RefreshRows starts from.
-    PhantomCore::ScreenVisual2DManager &visuals_;
-    const TextCatalog &texts_;
-    const SkinSetSelection &skin_; // The game client's; it outlives the menu (see the constructor).
-    const UiFonts &fonts_;         // The same.
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
+    PhantomCore::Borrowed<const TextCatalog> texts_;
+    // The game client's; it outlives the menu (see the constructor).
+    PhantomCore::Borrowed<const SkinSetSelection> skin_;
+    PhantomCore::Borrowed<const UiFonts> fonts_;         // The same.
     // The menu's skin images, leased by Build and ended in Shutdown after the Canvas whose sprites draw them. Each row's
     // name is one image with its icon (names), and another for the selected row (selectedNames).
     struct Images

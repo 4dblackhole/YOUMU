@@ -114,7 +114,7 @@ void GameplayJudgementView::Initialize(ScreenVisual2DManager &visuals, Visual2DC
     for (std::size_t index = 0; index < halfWindows_.size(); ++index)
         halfWindows_[index] = baseRange.Bands()[index].halfWindow;
     displayHalfWindow_ = baseRange.HalfWindow(JudgementGrade::Bad) + RhythmDuration{10'000};
-    visuals_ = &visuals;
+    visuals_ = visuals;
     CreateTimingGuide(canvas.Root(), texts);
     CreateJudgementImages(visuals, judgementCircle);
     OnResize(canvas.LogicalSize().width);
@@ -123,7 +123,7 @@ void GameplayJudgementView::Initialize(ScreenVisual2DManager &visuals, Visual2DC
 
 void GameplayJudgementView::CreateTimingGuide(Visual2DNode &root, const TextCatalog &texts)
 {
-    guide_ = &root.CreateChild("Hud.JudgementGuide");
+    guide_ = root.CreateChild("Hud.JudgementGuide");
     guide_->SetPosition({0.0F, -BarBelowGear});
     guide_->SetZIndex(5);
     CreateTimingPanel();
@@ -135,7 +135,7 @@ void GameplayJudgementView::CreateTimingGuide(Visual2DNode &root, const TextCata
 
 void GameplayJudgementView::CreateTimingPanel()
 {
-    timingPanelImage_ = LeaseSkinImage(*visuals_, skin_, InGame(skin_, L"Hud.TimingPanel"));
+    timingPanelImage_ = LeaseSkinImage(*visuals_, *skin_, InGame(*skin_, L"Hud.TimingPanel"));
     const auto image = timingPanelImage_.Get();
     // Each piece samples its own columns of the one image; OnResize places them.
     constexpr std::array<float, 6> columns{0.0F, WingWidth, PanelWidth * 0.5F - CentreHalf,
@@ -146,20 +146,20 @@ void GameplayJudgementView::CreateTimingPanel()
         piece.SetZIndex(-1);
         const float from = columns[index] / PanelWidth, to = columns[index + 1] / PanelWidth;
         piece.GetComponent<SpriteVisualComponent>()->SetUvTransform({to - from, 1.0F}, {from, 0.0F});
-        panelPieces_[index] = &piece;
+        panelPieces_[index] = piece;
     }
 }
 
 void GameplayJudgementView::CreateTimingBands()
 {
     const float halfWidth = static_cast<float>(displayHalfWindow_.count()) * ReferencePixelsPerMicrosecond;
-    margin_ = &CreatePanel(*guide_, {-halfWidth, 0.0F, halfWidth * 2.0F, BarHeight}, "Judgement.Margin");
+    margin_ = CreatePanel(*guide_, {-halfWidth, 0.0F, halfWidth * 2.0F, BarHeight}, "Judgement.Margin");
     Tint(*margin_, ui_colors::Rgb(0xC6D3E1));
     // Wide outer bands first; smaller bands cover the centre without gaps.
     for (std::size_t reverse = bands_.size(); reverse > 0; --reverse)
     {
         const std::size_t index = reverse - 1;
-        bands_[index] = &CreatePanel(*guide_, {}, "Judgement.Band." + std::to_string(index));
+        bands_[index] = CreatePanel(*guide_, {}, "Judgement.Band." + std::to_string(index));
         bands_[index]->SetZIndex(static_cast<int>(bands_.size() - index));
         Tint(*bands_[index], LaneKeyBeam::GradeColor(static_cast<JudgementGrade>(index)));
     }
@@ -173,9 +173,9 @@ void GameplayJudgementView::CreateTimingCaptions(const TextCatalog &texts)
     for (std::size_t index = 0; index < labels_.size(); ++index)
     {
         labels_[index] =
-            &CreateLabel(*guide_, {}, std::wstring(captions[index]), "Judgement.Caption." + std::to_string(index));
+            CreateLabel(*guide_, {}, std::wstring(captions[index]), "Judgement.Caption." + std::to_string(index));
         auto &label = *labels_[index]->GetComponent<TextVisualComponent>();
-        auto face = fonts_.Number(700, false);
+        auto face = fonts_->Number(700, false);
         label.SetFont(std::move(face.font));
         label.SetFontWeight(face.weight);
         label.SetFontSize(12.0F);
@@ -188,10 +188,10 @@ void GameplayJudgementView::CreateAverageError(const TextCatalog &texts)
 {
     const auto &text = Gameplay(texts);
     averageEmpty_ = std::wstring(text.averageErrorEmpty);
-    averageValue_ = &NumberLabel(fonts_, *guide_, "Judgement.Average", 800, 22.0F, Ink, TextAlignment::Trailing);
+    averageValue_ = NumberLabel(*fonts_, *guide_, "Judgement.Average", 800, 22.0F, Ink, TextAlignment::Trailing);
     const float numberWidth = AverageNumberRight - AverageNumberLeft;
     averageValue_->SetBounds({AverageNumberLeft, TabTop - TabHeight, numberWidth, TabHeight});
-    averageUnit_ = &NumberLabel(fonts_, *guide_, "Judgement.AverageUnit", 700, 13.0F, ui_colors::theme::InkSoft,
+    averageUnit_ = NumberLabel(*fonts_, *guide_, "Judgement.AverageUnit", 700, 13.0F, ui_colors::theme::InkSoft,
                                 TextAlignment::Leading);
     averageUnit_->GetComponent<TextVisualComponent>()->SetText(std::wstring(text.averageErrorUnit));
     averageUnit_->SetBounds({AverageUnitLeft, TabTop - TabHeight - AverageUnitDrop, 40.0F, TabHeight});
@@ -208,7 +208,7 @@ void GameplayJudgementView::CreateHitLines()
     for (std::size_t i = 0; i < hitLines_.size(); ++i)
     {
         auto &line = hitLines_[i];
-        line.node = &CreatePanel(*guide_, {-LineThickness * 0.5F, 0.0F, LineThickness, LineHeight},
+        line.node = CreatePanel(*guide_, {-LineThickness * 0.5F, 0.0F, LineThickness, LineHeight},
                                  "Judgement.HitLine." + std::to_string(i));
         line.node->SetPivot({0.5F, 0.5F});
         line.node->SetZIndex(7);
@@ -222,7 +222,7 @@ void GameplayJudgementView::CreateJudgementImages(ScreenVisual2DManager &visuals
     {
         // Word-only skin art at its 1080p size, like the other in-game parts.
         const std::string file = "Judgements." + std::string(ImageNames[index]);
-        judgementLeases_[index] = LeaseSkinImage(visuals, skin_, InGame(skin_, file));
+        judgementLeases_[index] = LeaseSkinImage(visuals, *skin_, InGame(*skin_, file));
         const auto image = judgementLeases_[index].Get();
         const auto size = ScaledImageSize(visuals, image);
         auto &node = CreateSprite(judgementCircle, {0.0F, 0.0F, size.width, size.height}, image,
@@ -235,7 +235,7 @@ void GameplayJudgementView::CreateJudgementImages(ScreenVisual2DManager &visuals
         // Follow the judgement-circle position/scale but keep the wording upright.
         node.Transform().SetRotationRollPitchYaw(0.0F, 0.0F, HalfPi);
         node.SetZIndex(1);
-        judgementImages_[index] = &node;
+        judgementImages_[index] = node;
     }
 }
 
@@ -467,10 +467,10 @@ void GameplayJudgementView::Reset() noexcept
         if (line.node != nullptr)
             line.node->SetVisible(false);
     }
-    for (auto *node : judgementImages_)
+    for (const auto &node : judgementImages_)
         if (node != nullptr)
             node->SetVisible(false);
-    activeJudgement_ = nullptr;
+    activeJudgement_.Reset();
     RefreshAverageError();
 }
 
@@ -479,14 +479,14 @@ void GameplayJudgementView::Shutdown() noexcept
     Reset();
     if (guide_ != nullptr)
         guide_->SetVisible(false);
-    guide_ = nullptr;
-    panelPieces_.fill(nullptr);
-    margin_ = nullptr;
-    bands_.fill(nullptr);
-    labels_.fill(nullptr);
-    averageValue_ = nullptr;
-    averageUnit_ = nullptr;
+    guide_.Reset();
+    panelPieces_.fill({});
+    margin_.Reset();
+    bands_.fill({});
+    labels_.fill({});
+    averageValue_.Reset();
+    averageUnit_.Reset();
     shownAverage_.reset();
     hitLines_ = {};
-    judgementImages_.fill(nullptr);
+    judgementImages_.fill({});
 }
