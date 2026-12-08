@@ -28,6 +28,8 @@ namespace
     constexpr std::array<std::optional<std::size_t>, 7> CardFlags{std::nullopt, std::nullopt, 6, std::nullopt, 3, 0, 1};
     // The icon of a mode option card.
     constexpr const wchar_t *ModeOptionIcon = L"Icons.keys";
+    // A mode's name in the texts: Modes.<mode id>.
+    constexpr std::string_view ModeTextPrefix = "Modes.";
     // The unit tabs: BPM first, as the design draws them.
     constexpr std::size_t BpmTab = 0, MultiplierTab = 1;
 
@@ -422,7 +424,7 @@ void PlayOptionsPanel::RefreshTexts()
     const auto &fonts = theme_->Fonts();
     modal_.SetTexts(get("title"), get("reset"), {}, get("done"));
     SetText(fonts, *navLabels_[0], get("general"));
-    const std::wstring_view modeName = texts_->Get("Modes." + subject_.mode);
+    const std::wstring_view modeName = texts_->Get(std::string(ModeTextPrefix) + subject_.mode);
     const std::wstring modeId = Wide(subject_.mode);
     SetText(fonts, *navLabels_[1], modeName.empty() ? std::wstring_view(modeId) : modeName);
     for (std::size_t i = 0; i < cards_.size(); ++i)
