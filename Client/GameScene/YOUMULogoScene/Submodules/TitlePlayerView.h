@@ -117,7 +117,7 @@ class TitlePlayerView final
     PhantomCore::Borrowed<const UiFonts> fonts_;         // The same.
     TitlePlayerDisplay display_;
     std::optional<float> seekDrag_;
-    PhantomCore::Size artworkImageSize_{};
+    std::optional<PhantomCore::Size> artworkImageSize_; // None without artwork.
     std::filesystem::path artworkPath_;
     // The shown album art; the art sprite borrows its handle.
     PhantomCore::ImageLease artwork_;

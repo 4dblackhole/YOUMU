@@ -75,7 +75,7 @@ class GameDiagnostics final : public PhantomCore::IEngineDiagnosticSink
     RecentStatistics recent_;
     std::atomic<bool> recentWritten_{};
     PhantomCore::Borrowed<PhantomCore::CrashDumpService> dumps_;
-    std::filesystem::path gpuDumpDirectory_;
+    std::optional<std::filesystem::path> gpuDumpDirectory_; // None until UseGpuDumpDirectory.
     bool watch_{};
     std::optional<BackgroundWorkLog> workLog_;
     std::size_t watchedBytes_{};

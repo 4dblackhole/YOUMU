@@ -2398,7 +2398,6 @@ namespace
             }
 
             GameplayAudioRouter router(playback_);
-            std::string error;
             Check(!router.Initialize(ctx.audio), "The audio resume fixture must initialize.");
             Check(!router.RegisterSound("Probe.Hit", "probe-hit.wav", AudioLoadMode::SampleAsync),
                   "The transient sample must load.");

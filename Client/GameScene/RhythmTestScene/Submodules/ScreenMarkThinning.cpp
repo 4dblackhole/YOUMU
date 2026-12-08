@@ -10,9 +10,9 @@ ScreenMarkThinning::ScreenMarkThinning(const float minimumScreenDistance, const 
 
 bool ScreenMarkThinning::Admit(const float localOffset) noexcept
 {
-    if (bandWidth_ <= 0.0 || !std::isfinite(localOffset))
+    if (!bandWidth_ || !std::isfinite(localOffset))
         return true;
-    const auto band = static_cast<std::int64_t>(std::floor(static_cast<double>(localOffset) / bandWidth_));
+    const auto band = static_cast<std::int64_t>(std::floor(static_cast<double>(localOffset) / *bandWidth_));
     if (lastBand_ == band)
         return false;
     lastBand_ = band;

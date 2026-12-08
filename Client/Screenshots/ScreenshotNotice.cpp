@@ -36,15 +36,15 @@ ScreenshotStep StepAfterSave(const ScreenshotSaveOutcome outcome, const bool ret
                              const std::int32_t errorCode)
 {
     if (outcome == ScreenshotSaveOutcome::Saved)
-        return {ScreenshotEnd{ScreenshotNotice::Saved, path, 0}, false};
+        return {ScreenshotEnd{ScreenshotNotice::Saved, path, std::nullopt}, false};
     if (outcome == ScreenshotSaveOutcome::Busy)
-        return {ScreenshotEnd{ScreenshotNotice::Busy, {}, 0}, false};
+        return {ScreenshotEnd{ScreenshotNotice::Busy, std::nullopt, std::nullopt}, false};
     if (outcome == ScreenshotSaveOutcome::Failed)
         return {ScreenshotEnd{NoticeOfWriteError(errorCode), path, errorCode}, false};
     // Cancelled: the next drawn frame once, then the player is told.
     if (!retry)
         return {std::nullopt, true};
-    return {ScreenshotEnd{ScreenshotNotice::Unreadable, path, 0}, false};
+    return {ScreenshotEnd{ScreenshotNotice::Unreadable, path, std::nullopt}, false};
 }
 
 ScreenshotNoticeText TextOf(const ScreenshotNotice notice) noexcept

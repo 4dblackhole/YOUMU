@@ -24,8 +24,13 @@ struct OsuImportDifficulty
     {
         std::string problem; // UTF-8 converter or validation message.
     };
+    // The converted chart's name and first maker (UTF-8, either may be empty).
+    struct Chart
+    {
+        std::string name, maker;
+    };
     std::filesystem::path source; // The .osu file.
-    std::string name, maker;      // UTF-8, from the converted chart; empty when conversion failed.
+    std::optional<Chart> chart;   // None when conversion failed.
     std::variant<Failed, Ready, AlreadyImported> state;
 
     [[nodiscard]] bool IsReady() const noexcept { return std::holds_alternative<Ready>(state); }

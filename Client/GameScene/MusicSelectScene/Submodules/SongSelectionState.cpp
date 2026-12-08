@@ -103,19 +103,20 @@ void SongSelectionState::FilterVisibleSongs()
     const auto terms = SplitSearchTerms(searchText_);
     const auto *folder = favorites_.Values().Find(favoriteFolder_);
     if (!folder) favoriteFolder_ = 0;
-    patternsFiltered_ = filter_.IsActive() || folder;
-    if (patternsFiltered_)
+    if (filter_.IsActive() || folder)
     {
-        filteredPatterns_.resize(catalog_.songs.size());
-        for (auto &indices : filteredPatterns_) indices.clear();
+        // The lists of the last filter are reused.
+        auto &kept = filteredPatterns_ ? *filteredPatterns_ : filteredPatterns_.emplace();
+        kept.resize(catalog_.songs.size());
+        for (auto &indices : kept) indices.clear();
     }
-    else filteredPatterns_.clear();
+    else filteredPatterns_.reset();
     visibleSongIndices_.clear();
     for (std::size_t index = 0; index < catalog_.songs.size(); ++index)
     {
         if (MatchesSearch(catalog_.songs[index], terms))
         {
-            if (patternsFiltered_)
+            if (filteredPatterns_)
             {
                 const auto &patterns = catalog_.songs[index].patterns;
                 for (std::size_t pattern = 0; pattern < patterns.size(); ++pattern)
@@ -123,9 +124,9 @@ void SongSelectionState::FilterVisibleSongs()
                     const auto &hash = patterns[pattern].chartHash;
                     const bool inFolder = !folder || (hash && folder->charts.contains(*hash));
                     if (inFolder && filter_.Matches(catalog_.songs[index], patterns[pattern]))
-                        filteredPatterns_[index].push_back(pattern);
+                        (*filteredPatterns_)[index].push_back(pattern);
                 }
-                if (filteredPatterns_[index].empty()) continue;
+                if ((*filteredPatterns_)[index].empty()) continue;
             }
             visibleSongIndices_.push_back(index);
         }
@@ -279,9 +280,9 @@ std::size_t SongSelectionState::VisiblePatternCount(std::size_t catalogIndex) co
 VisiblePatternList SongSelectionState::VisiblePatterns(std::size_t catalogIndex) const noexcept
 {
     if (catalogIndex >= catalog_.songs.size()) return VisiblePatternList::All(0);
-    if (!patternsFiltered_) return VisiblePatternList::All(catalog_.songs[catalogIndex].patterns.size());
-    if (catalogIndex >= filteredPatterns_.size()) return VisiblePatternList::Filtered({});
-    return VisiblePatternList::Filtered(filteredPatterns_[catalogIndex]);
+    if (!filteredPatterns_) return VisiblePatternList::All(catalog_.songs[catalogIndex].patterns.size());
+    if (catalogIndex >= filteredPatterns_->size()) return VisiblePatternList::Filtered({});
+    return VisiblePatternList::Filtered((*filteredPatterns_)[catalogIndex]);
 }
 
 std::vector<std::size_t> SongSelectionState::VisiblePatternIndices(std::size_t catalogIndex) const

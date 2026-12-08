@@ -119,9 +119,19 @@ class PlayOptionsPanel final
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
     PlayOptions draft_;
     std::optional<PlayOptions> applied_;
-    std::optional<Field> errorField_;
     std::optional<PhantomCore::NodeId> focusRequest_;
-    std::string error_;
+    // The field whose value was refused and why (ASCII numeric or domain text), until the next open or reset.
+    struct InvalidValue
+    {
+        Field field;
+        std::string reason;
+    };
+    std::optional<InvalidValue> invalid_;
+    // Whether the refused value is a random detail, which then stays shown so it can be repaired.
+    [[nodiscard]] bool RandomValueInvalid() const noexcept
+    {
+        return invalid_ && (invalid_->field == Seed || invalid_->field == Probability);
+    }
     std::uint32_t height_{720};
     bool rateExpanded_{}, overrideJudge_{};
 };

@@ -56,16 +56,16 @@ void ReleasedMusicBus::Apply()
     std::string ignored;
     for (auto &[type, entry] : effects_)
     {
-        if (!entry.active || !entry.effect)
+        if (!entry.from || !entry.effect)
             continue;
         if (Eased())
         {
             // At the end of its ease the effect leaves the sound unchanged; bypassing it takes it out entirely.
             static_cast<void>(entry.effect->SetBypass(true, ignored));
-            entry.active = false;
+            entry.from.reset();
             continue;
         }
-        const float value = EasedParameter(type, entry.from, progress_);
+        const float value = EasedParameter(type, *entry.from, progress_);
         static_cast<void>(entry.effect->SetParameter(audio_effects::ParameterOf(type), value, ignored));
     }
     SetPlayerVolume(playerVolume_);

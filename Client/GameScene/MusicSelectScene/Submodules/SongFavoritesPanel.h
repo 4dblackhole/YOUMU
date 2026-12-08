@@ -68,7 +68,8 @@ class SongFavoritesPanel final
     std::optional<std::string> chartHash_; // The open pattern's; membership buttons need it.
     std::string error_;
     SongCollectionChart label_;
-    std::wstring patternName_, notice_;
+    std::wstring patternName_;
+    std::optional<std::wstring> notice_; // The last import or export; none shows the hint.
     std::uint64_t selected_{};
     std::size_t first_{};
     // From Initialize until Shutdown, above the panel.
