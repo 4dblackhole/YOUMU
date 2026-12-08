@@ -265,13 +265,13 @@ void RhythmTestScene::Update(const UpdateContext &context, SceneManager &scenes)
     {
         if (context.totalSeconds >= nextPreparationPoll_)
             nextPreparationPoll_ = context.totalSeconds + 0.002;
+        if (LeaveLoadingOnEscape(context, scenes))
+            return;
         if (controller_.ChartError())
         {
-            ShowChartError(context, scenes);
+            ShowChartError();
             return;
         }
-        if (controller_.SessionReady() && context.input.WasKeyPressed(VK_ESCAPE))
-            controller_.OpenPauseMenu(context);
         UpdatePauseMenu(context, scenes);
         // A Retry chosen before the play screen exists still fades out first.
         static_cast<void>(controller_.UpdatePendingRetry(context));
@@ -281,6 +281,8 @@ void RhythmTestScene::Update(const UpdateContext &context, SceneManager &scenes)
         PresentScreenFade();
         return;
     }
+    if (LeaveLoadingOnEscape(context, scenes))
+        return;
     UpdateLoadingSettings(context);
     controller_.Update(context);
     UpdateSkipButton(context);
@@ -298,14 +300,26 @@ void RhythmTestScene::Update(const UpdateContext &context, SceneManager &scenes)
     if (controller_.ShouldShowResult())
         ShowResult(scenes);
 }
-// A chart that cannot be played has no session to pause or retry: the loading screen names why, and Esc goes back.
-void RhythmTestScene::ShowChartError(const UpdateContext &context, SceneManager &scenes)
+// A chart that cannot be played has no session to pause or retry: the loading screen names why, and Esc goes back
+// (LeaveLoadingOnEscape).
+void RhythmTestScene::ShowChartError()
 {
     loadingSettings_.Hide();
     PresentLoadingScreen();
     PresentScreenError();
-    if (context.input.WasKeyPressed(VK_ESCAPE) && !scenes.ChangeScene(LobbySceneId))
+}
+// Esc on the loading screen (also one a Retry opened) leaves for song select at once: no pause menu, no result, no
+// record. The play Scene is destroyed on exit, which stops the chart, sound and BG loads. A menu a loading failure
+// opened keeps Esc, and a chosen Retry's fade takes no input.
+bool RhythmTestScene::LeaveLoadingOnEscape(const UpdateContext &context, SceneManager &scenes)
+{
+    if (controller_.AttemptStarted() || controller_.PauseMenuOpen() || controller_.RetryPending())
+        return false;
+    if (!context.input.WasKeyPressed(VK_ESCAPE))
+        return false;
+    if (!scenes.ChangeScene(LobbySceneId))
         throw std::runtime_error("Failed to return to song select."); // style-allow(throw): a Scene id that is not registered is a bug.
+    return true;
 }
 void RhythmTestScene::UpdateSkipButton(const UpdateContext &context)
 {
