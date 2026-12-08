@@ -52,6 +52,11 @@ struct InputStateTestAccess
 
 namespace
 {
+#if defined(_DEBUG)
+    constexpr bool DebugBuild = true;
+#else
+    constexpr bool DebugBuild = false;
+#endif
 
     void Check(bool condition, const char *message)
     {
@@ -1013,6 +1018,13 @@ namespace
         Check(saved,"Entering the production result scene persists exactly one local record.");
         for(int i=0;i<5;++i)scene.Update({0,0,0,input,audio,{}},manager);
         Check(PlayRecordStore(database).Query(patternPath,"Taiko","",0,10).size()==1,"Repeated result updates do not duplicate records.");
+        {
+            // The saved line is developer information: Debug builds show it, Release builds do not.
+            const auto *line=scene.RecordStatusLine();
+            Check(line!=nullptr&&line->IsVisible()==DebugBuild,"The saved record line shows only in Debug builds.");
+            const auto *text=line!=nullptr?line->GetComponent<TextVisualComponent>():nullptr;
+            Check(text!=nullptr&&text->Text()==texts.Get("Records.saved"),"The line says the record was saved.");
+        }
         scene.Shutdown();
     }
     // A folder where the database file belongs makes every save fail until it is removed.
@@ -1085,6 +1097,13 @@ namespace
                 scene.Update({0,0,0,idle,audio,{}},manager);
             };
             waitForAlert();
+            {
+                // A failed save is named on the line in every build.
+                const auto *line=scene.RecordStatusLine();
+                const auto *text=line!=nullptr?line->GetComponent<TextVisualComponent>():nullptr;
+                Check(line!=nullptr&&line->IsVisible(),"A failed save shows its line in every build.");
+                Check(text!=nullptr&&text->Text()==texts.Get("Records.saveError"),"The line says the record was not saved.");
+            }
             const auto &content=alert.Content();
             Check(content.kind==AlertKind::Error &&
                   content.title==L"Record not saved"&& content.detail.starts_with(database.wstring()) &&

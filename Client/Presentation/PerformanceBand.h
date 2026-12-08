@@ -1,5 +1,6 @@
 #pragma once
 
+#include "App/BuildConfiguration.h"
 #include "PhantomCore.h"
 #include "Presentation/UiFonts.h"
 #include "Texts/TextCatalog.h"
@@ -16,11 +17,7 @@
 class PerformanceBand final
 {
   public:
-#if defined(_DEBUG)
-    static constexpr bool ShowsDrawCalls = true;
-#else
-    static constexpr bool ShowsDrawCalls = false;
-#endif
+    static constexpr bool ShowsDrawCalls = build_configuration::IsDebug;
     static constexpr float Height = 24;
 
     // fonts, texts: the game client's (members declared before the band) or a test's; they outlive the band.

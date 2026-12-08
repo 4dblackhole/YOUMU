@@ -73,6 +73,7 @@ void ResultScene::Initialize(const EngineServices &services)
         std::wstring(texts_.Get("Records.saving")), "Result.RecordStatus");
     auto &text = *recordStatus_->GetComponent<TextVisualComponent>();
     text.SetFontSize(13); text.SetTextColor(ui_colors::theme::Caption);
+    recordStatus_->SetVisible(ShowsSavedRecord);
     recordAlert_.emplace(*canvas, skin_, theme_, &visuals_);
 }
 void ResultScene::BeginScene()
@@ -112,6 +113,8 @@ void ResultScene::UpdateRecordStatus()
         return;
     auto &text = *recordStatus_->GetComponent<TextVisualComponent>();
     const bool saving = recordWrite_ != nullptr;
+    // A failed save shows in every build; saving and saved only in Debug builds.
+    recordStatus_->SetVisible(recordError_.has_value() || ShowsSavedRecord);
     // Compared as a view, so an unchanged line costs no string each frame.
     const auto status = texts_.Get(saving ? "Records.saving"
                                    : recordError_ ? "Records.saveError" : "Records.saved");

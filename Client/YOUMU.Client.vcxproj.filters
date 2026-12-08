@@ -339,6 +339,7 @@
     <ClInclude Include="Presentation\UiErrorLine.h"><Filter>Presentation</Filter></ClInclude>
     <ClCompile Include="Presentation\PerformanceBand.cpp"><Filter>Presentation</Filter></ClCompile>
     <ClInclude Include="Presentation\PerformanceBand.h"><Filter>Presentation</Filter></ClInclude>
+    <ClInclude Include="App\BuildConfiguration.h"><Filter>App</Filter></ClInclude>
     <ClCompile Include="Presentation\VolumeOverlay.cpp"><Filter>Presentation</Filter></ClCompile>
     <ClInclude Include="Presentation\VolumeOverlay.h"><Filter>Presentation</Filter></ClInclude>
     <ClCompile Include="Presentation\ToastStack.cpp"><Filter>Presentation</Filter></ClCompile>
