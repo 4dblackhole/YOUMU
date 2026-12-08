@@ -169,7 +169,7 @@ Menu.Button.Hovered=Menu/bar-hover.png
 | `Result` | `Background.Sky`, `Panels.*`, `Banner`, `BottomBar`, `ModeBadge`, `Mode.Taiko`, `Rank.*`, `Options.*`, 버튼 셋 |
 | `Loading` | `Card`, `BarTrack`, `BarFill` |
 | `Options` | `Drawer`, `Rail`, `RailButton`·`RailButton.On`, `KeyCard`, `Keys.Slot.Main/Sub/Empty/Waiting`, `Slider.Track`·`Slider.Fill`·`Slider.Thumb`(% 막대, 기본은 비움) |
-| `Common` | `Icons.<이름>` 37개(흰색 36px 선 아이콘, 게임이 글자색을 곱함), `Buttons.Slant`·`Buttons.SlantRight`·`Buttons.SlantLeft`(흰색 버튼 모양, 게임이 버튼 색을 곱함) |
+| `Common` | `Icons.<이름>` 44개(흰색 36px 선 아이콘, 게임이 글자색을 곱함), `Buttons.Slant`·`Buttons.SlantRight`·`Buttons.SlantLeft`(흰색 버튼 모양, 게임이 버튼 색을 곱함) |
 | `Editor` | `Timeline.Track/Fill/Thumb`, `Division.Track/Fill/Thumb`(에디터 슬라이더, 기본은 `Timeline.Thumb`만) |
 
 표의 `/`와 `*`는 여러 키를 줄여 쓴 것이다. 정확한 키는 내장 INI를 본다.

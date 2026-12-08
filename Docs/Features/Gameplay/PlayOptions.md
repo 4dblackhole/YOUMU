@@ -11,50 +11,64 @@
 ## 플레이 옵션 패널
 
 평평한 모달([UI-02](../../Design/Decisions.md#ui-02-ui-리디자인)). 바닥에 Reset과 `Done`뿐이다(✕·Cancel·Apply 없음). 배치값은 `PlayOptionsLayout`.
+왼쪽에 세로 탭 둘, 오른쪽에 두 열의 카드다. 탭을 바꿔도 본문 높이는 그대로다(220, 창 폭 760).
 
-| 열 | 항목 |
-| --- | --- |
-| Difficulty | Scroll speed, Accelerate, JudgeLevel 덮어쓰기, HP gauge |
-| Layout | Mirror, Random |
-| Assist | Ignore scroll effects, Metronome, 선곡 화면 Game mode의 [모드 옵션](#모드-옵션)(Taiko: Max strokes) |
+| 탭 | 왼쪽 열 | 오른쪽 열 |
+| --- | --- | --- |
+| General(모든 모드) | Overall Speed(BPM/x 탭, 값, NSV), Accelerate(BPM/x 탭, 값, Pitch: BGM·Hitsound) | JudgeLevel(스위치, 값), HP, Metronome |
+| 선곡 화면 Game mode의 이름(지금 Taiko) | 그 모드의 [모드 옵션](#모드-옵션), 하나에 카드 하나(Taiko: Max Stroke 1–4) | Mirror, Random(스위치, 시도 확률 %, Seed) |
 
-- 본문 스크롤 없음. 16:9보다 좁으면 창 전체를 줄인다.
-- Scroll speed·Accelerate는 탭 `x`·`BPM`과 숫자 칸. 탭을 바꿔도 숫자를 환산하지 않는다.
-- Random을 켜면 시드·시도 확률 칸, JudgeLevel 덮어쓰기를 켜면 값 칸이 나타난다. Accelerate 줄의 +/−로 BGM/HIT 음정 유지
-  스위치를 펼치고 접는다(접어도 값은 그대로).
-- HP gauge는 `HpGauges`(`Gauge/HpGaugeKind.h`) 드롭다운이고 이름 옆에 그 게이지의 클리어 기준(`Clear 60%`)을 보인다.
+- 열 때마다 General 탭이다. 본문 스크롤 없음. 화면에 들어가지 않을 때만 창 전체를 줄인다.
+- 숫자는 숫자 상자(엔진 `NumberBox`)다: 좌우로 끌면 한 칸씩, 누르면 입력, 입력 중에는 휠·↑/↓로 한 칸씩. Seed만 입력칸이다
+  (uint64가 숫자 상자의 15자리를 넘는다).
+
+| 값 | 범위 | 한 칸 |
+| --- | --- | --- |
+| Overall Speed x | 0.05–10.00 | 0.05 |
+| Overall Speed·Accelerate BPM | 1–9999 | 1 |
+| Accelerate x | 0.5–2.0 | 0.05 |
+| JudgeLevel | 1.00–100.00 | 0.01 |
+| Random 시도 확률 | 0–100% | 1 |
+
+- BPM/x 탭을 바꾸면 고른 채보의 Base BPM으로 값을 바꾼다(130에서 x1.20 ↔ 156 BPM). 값 상자 오른쪽에 다른 단위로 본 같은 값이
+  있다(Accelerate는 0.5–2.0x로 맞춘 배수). 고른 채보가 없으면(또는 Base BPM이 양수가 아니면) 바꾸지 않고 숫자를 새 단위의 범위에
+  맞추며, 다른 단위 값도 없다.
+- 꺼진 JudgeLevel·Random의 값은 그 자리에 흐리게 남고(비활성) 켜면 쓸 수 있다. 펼치고 접는 줄은 없다.
+- HP는 `HpGauges`(`Gauge/HpGaugeKind.h`) 드롭다운이고 항목은 이름과 클리어 기준(`Default · 60%`)이다.
   지금 Default 하나, 추가 게이지는 미정([HP-02](../../Design/Decisions.md#hp-02-hp-구조와-미정점)).
-- 항목명·버튼은 영어, 안내·오류 접두사는 EN/KO/JA 설명 언어다.
+- 항목명·버튼은 영어 한두 단어, 안내·오류 접두사는 EN/KO/JA 설명 언어다.
+- 아이콘은 스킨 `Common/Icons`(speed, rate, judge, heart, metronome, keys, mirror, random, sliders, drum)다.
 
 | 조작 | 동작 |
 | --- | --- |
 | 열기 | 하단 `Play options` 또는 `F1`(다른 패널·옵션 서랍이 닫혀 있을 때). 마지막 적용값을 보임 |
-| 닫기 | `Done`·`F1`·Esc·Enter(Esc·Enter는 입력칸 밖에서). 편집값 전체를 검증해 한 번 반영 |
+| 닫기 | `Done`·`F1`·Esc·Enter(Esc·Enter는 숫자 상자·입력칸 밖에서: 입력 중이면 먼저 그 입력이 받는다). 편집값 전체를 검증해 한 번 반영 |
 | Reset | 버튼 또는 `F2`. 편집값 전체를 `PlayOptions{}` 기본값으로. 닫을 때 적용. `Option.ini`는 안 건드림 |
 
-- 닫을 때 오류가 있으면 창을 열어 둔 채 그 입력에 포커스를 두고 오류 줄에 표시한다. 마지막 적용값은 보존한다.
-  꺼진 Random의 숨은 입력이 오류면 Random은 켜지 않고 그 입력만 다시 보인다.
+- 숫자 상자는 범위 안의 값만 가지므로 닫을 때 거절할 수 있는 것은 Seed뿐이다. Seed가 0..18446744073709551615의 정수가 아니면
+  창을 열어 둔 채 모드 탭으로 가서 Seed에 포커스를 두고 오류 줄에 표시한다. 마지막 적용값은 보존하고 Random은 켜지 않는다.
+  입력 중인 숫자 상자의 글은 Enter와 같이 받는다(숫자면 범위에 맞춘 값, 아니면 원래 값).
 - 열린 동안 선곡·검색·스크롤·플레이 진입·Ctrl+O를 막는다. 여닫은 프레임의 키를 선곡 화면이 다시 읽지 않는다.
 - Scene 숨김·종료는 미완료 편집을 적용하지 않는다.
 - 배지: 하단 Play options 옆에 기본과 다른 옵션 수(`ChangedPlayOptionCount`), 0이면 숨김. 하나씩 세는 것: 스크롤(단위나 값),
-  Accelerate, 음정 유지(둘 중 하나라도), JudgeLevel 덮어쓰기, Mirror, Random, Ignore scroll effects, Metronome,
+  Accelerate, 음정 유지(둘 중 하나라도), JudgeLevel 덮어쓰기, Mirror, Random, NSV, Metronome,
   기본이 아닌 HP gauge, 선곡 화면 모드의 기본과 다른 모드 옵션.
 
 ### 옵션과 기본값
 
 | 옵션 | 범위·단위 | 기본 |
 | --- | --- | --- |
-| Scroll speed | `x` 배수 또는 `BPM`, 양수 | x 1 |
+| Overall Speed | `x` 배수 또는 `BPM`(패널 범위는 위 표) | x 1 |
 | Accelerate | 0.5..2.0x 배수 또는 목표 BPM(양수) | 1.0 |
 | BGM / HIT 음정 유지 | 서로 독립 | BGM 끔(배속만큼 음높이 변함), HIT 켬 |
 | JudgeLevel 덮어쓰기 | 1.00..100.00, 0.01 간격 | 없음(채보 값) |
 | HP gauge | `HpGauges` | Default |
-| Mirror, Ignore scroll effects, Metronome | 켬·끔 | 끔 |
+| Mirror, NSV(ignore scroll effects), Metronome | 켬·끔 | 끔 |
 | Random | 시드 uint64, 시도 확률 0..100% | 끔, 시드 0, 100% |
-| Max strokes(Taiko) | 1..4 | 2 |
+| Max Stroke(Taiko) | 1..4 | 2 |
 
-- **Scroll speed**: BPM은 채보 Base BPM에 대한 비율로 전체 스크롤 거리를 조절한다.
-- **Ignore scroll effects**: YME의 Whole/Separate 스크롤 자동화만 무시한다. BPM·음악·판정 시각은 그대로다.
+- **Overall Speed**: BPM은 채보 Base BPM에 대한 비율로 전체 스크롤 거리를 조절한다.
+- **NSV**(ignore scroll effects): YME의 Whole/Separate 스크롤 자동화만 무시한다. BPM·음악·판정 시각은 그대로다.
 - **Metronome**: 살아 있는 마디의 4분음표 박을 내고 마디 첫 박을 강조한다. 일시정지 때 예약한 클릭을 버리고
   복귀·되감기·재시작 때 다시 맞춘다.
 - **Mirror**: 작은 동/캇, 큰 동/큰 캇, 동 버즈/캇 버즈의 색과 입력을 뒤집는다. 보라·롤·풍선·덴덴과 명시한 커스텀
@@ -69,7 +83,7 @@
     십수 배). 끄면 변환 없이 시작한다.
   - HIT 음정 유지는 켜면 원래 샘플 음정·길이로 재생, 끄면 배속만큼 pitch를 바꾼다.
 - **JudgeLevel**: 일반·Syncopation 판정과 결과·기록의 실제 JudgeLevel이 같은 값을 쓴다.
-- **Max strokes**: 각 열(Left Kat·Left Don·Right Don·Right Kat)에서 실제로 쓰는 할당 키 수. 기본 2 = 주 키와 첫 보조 키.
+- **Max Stroke**: 각 열(Left Kat·Left Don·Right Don·Right Kat)에서 실제로 쓰는 할당 키 수. 기본 2 = 주 키와 첫 보조 키.
   슬롯 순서대로 할당된 키만 세고 빈 슬롯은 건너뛴다. 넘는 키는 그 시도 동안 판정·자유 타격음·키 점등이 없다
   (`LimitKeysPerBinding`). 키 설정(`Option.ini`)과 판정·점수 규칙은 그대로다.
 

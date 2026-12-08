@@ -1,3 +1,4 @@
+#include "Texts/PlayOptionMarks.h"
 #include <Windows.h>
 #include "YOUMUAssets.h"
 #include "CanvasQueries.h"
@@ -797,6 +798,13 @@ namespace
               "The group panel is Note Statistics with counts, not accuracies.");
         for(const auto key:{"scrollSpeed","mirror","random","accelerate","judgeLevel","ignoreScrollEffects"})
             Check(FindNode(canvas->Root(),std::string("Result.Option.")+key)!=nullptr,"Applied play option renders a result icon.");
+        // The [PlayOptions] table owns option letters: the result tile and the record row read NSV from one key.
+        const std::wstring nsv(texts.Get("PlayOptions.ignoreScroll"));
+        const auto tokens = RecordOptionTokens(options, RecordOptionMarksOf(texts));
+        Check(nsv == L"NSV" && textOf("Result.OptionValue.ignoreScrollEffects") == nsv &&
+                  std::ranges::find(tokens, nsv) != tokens.end(),
+              "The result tile and the record row show the texts' one NSV.");
+        Check(textOf("Result.OptionValue.mirror") == texts.Get("PlayOptions.mirrorTile"), "The Mirror tile reads the texts.");
         Check(FindNode(canvas->Root(),"Result.Option.metronome")==nullptr,"The metronome does not change the play and has no tile.");
         Check(FindNode(canvas->Root(),"Result.Option.mode")==nullptr,"The mode is the top-left badge, not a tile.");
         Check(FindNode(canvas->Root(),"Result.Option.hpGauge")==nullptr,"The default HP gauge is a plain play and has no tile.");

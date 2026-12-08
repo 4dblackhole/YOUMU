@@ -300,6 +300,32 @@ namespace tests
                 "Invalid queries never mutate stored records.");
     }
 
+    // The English option letters (Client/Texts/Languages/en.ini [PlayOptions]); the views read them from the texts.
+    const RecordOptionMarks Marks{L"AC", L"JL", L"MR", L"RD", L"NSV", L"SS"};
+
+    // The record keeps the option's value (a true/false column), not its token, so a record saved before the token
+    // became NSV reads back as NSV.
+    void TestStoredIgnoreScrollShowsNsv()
+    {
+        TemporaryDirectory directory("youmu-record-nsv");
+        const auto database = directory.Path() / "plays.sqlite3";
+        const auto pattern = directory.Path() / "real-pattern.ymp";
+        std::ofstream(pattern) << "fixture";
+        PlayRecord r;
+        r.patternPath = pattern;
+        r.mode = "Taiko";
+        r.completed = true;
+        r.options.ignoreScrollEffects = true;
+        r.accuracy = AccuracyScore::FromUnits(90'000'000);
+        r.totalNotes = 10;
+        r.processedNotes = 10;
+        PlayRecordStore(database).Save(r);
+        const auto read = PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10);
+        Require(read.size() == 1 && read[0].options.ignoreScrollEffects &&
+                    RecordOptionTokens(read[0].options, Marks) == std::vector<std::wstring>{L"NSV"},
+                "A stored record with scroll effects ignored shows NSV.");
+    }
+
     void TestOldRecordSchemaDeleted()
     {
         TemporaryDirectory directory("youmu-record-schema");
@@ -783,7 +809,7 @@ namespace tests
     // A record row lists only what changes the play, in two capitals, and marks options it had to leave out.
     void TestRecordOptionText()
     {
-        Require(RecordOptionTokens(PlayOptions{}).empty(), "A plain play lists no options.");
+        Require(RecordOptionTokens(PlayOptions{}, Marks).empty(), "A plain play lists no options.");
         PlayOptions every;
         every.accelerate = 1.5;
         every.judgeLevel = JudgeLevel{70.0};
@@ -791,13 +817,13 @@ namespace tests
         every.scrollSpeed = 2.0;
         every.metronome = every.preserveMusicPitch = true;
         SetTaikoMaxStrokes(every, 3);
-        Require(RecordOptionTokens(every) == std::vector<std::wstring>{L"AC1.5x", L"JL", L"MR", L"RD", L"CS", L"SS2x"},
-                "Accelerate, judge level, Mirror, Random, constant speed and scroll speed; metronome, pitch and strokes stay out.");
+        Require(RecordOptionTokens(every, Marks) == std::vector<std::wstring>{L"AC1.5x", L"JL", L"MR", L"RD", L"NSV", L"SS2x"},
+                "Accelerate, judge level, Mirror, Random, NSV and scroll speed; metronome, pitch and strokes stay out.");
         PlayOptions bpm;
         bpm.scrollUnit = PlayOptions::ScrollUnit::Bpm;
         bpm.scrollSpeed = 180;
         bpm.accelerate = 0.75;
-        Require(RecordOptionTokens(bpm) == std::vector<std::wstring>{L"AC0.75x", L"SS180"},
+        Require(RecordOptionTokens(bpm, Marks) == std::vector<std::wstring>{L"AC0.75x", L"SS180"},
                 "A BPM scroll speed is a bare number; the Accelerate multiplier keeps its x.");
         const std::vector<std::wstring> tokens{L"AC1.5x", L"MR", L"RD"};
         Require(JoinRecordOptions(tokens, 3) == L"AC1.5x,MR,RD", "Options are joined with commas.");

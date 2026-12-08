@@ -167,7 +167,7 @@ void TaikoResultView::BuildOptions(Visual2DNode &root)
     if (o.mirror)
         tiles.push_back({"mirror",
                          images_.options.mirror.Get(),
-                         text("Result.optionMirror"),
+                         text("PlayOptions.mirrorTile"),
                          {option("mirror"), {}, L"Don / Kat"}});
     if (o.random.enabled)
     {
@@ -192,12 +192,12 @@ void TaikoResultView::BuildOptions(Visual2DNode &root)
     if (o.ignoreScrollEffects)
         tiles.push_back({"ignoreScrollEffects",
                          images_.options.ignoreScrollEffects.Get(),
-                         text("Result.optionIgnoreScroll"),
+                         text("PlayOptions.ignoreScroll"),
                          {option("ignoreScroll")}});
     // The default stroke count is a plain play; another one shows the afterimage icon and the count.
     if (const int strokes = TaikoMaxStrokes(o); strokes != TaikoDefaultStrokes)
         tiles.push_back({"maxStrokes", images_.options.maxStrokes.Get(), std::to_wstring(strokes),
-                         {option("maxStrokes"), {}, std::format(L"{} {}", option("maxStrokesRange"), strokes)}});
+                         {option("maxStrokes"), {}, std::to_wstring(strokes)}});
     // The default gauge is a plain play; another chosen gauge shows its name (HP-02 has none yet).
     if (const auto *gauge = FindHpGauge(o.hpGauge); gauge && o.hpGauge != HpGaugeKind::Default)
         tiles.push_back({"hpGauge", {}, std::wstring(gauge->name.begin(), gauge->name.end()), {option("hpGauge")},
