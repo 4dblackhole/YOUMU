@@ -405,7 +405,7 @@ void PlayOptionsPanel::RefreshTexts()
     SetText(fonts, *navLabels_[0], get("general"));
     SetText(fonts, *navLabels_[1], Wide(subject_.mode));
     for (std::size_t i = 0; i < cards_.size(); ++i)
-        SetText(fonts, *cards_[i].name, CardFlags[i] ? std::wstring() : get(CardKeys[i]));
+        SetText(fonts, *cards_[i].name, CardFlags[i] ? std::wstring_view() : get(CardKeys[i]));
     for (std::size_t i = 0; i < flags_.size(); ++i)
         SetText(fonts, *flags_[i].label, get(FlagTexts[i]));
     for (const auto &option : modeOptionCards_)
