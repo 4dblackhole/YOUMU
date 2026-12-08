@@ -34,11 +34,11 @@ namespace
 
     Visual2DNode &CreateSortSelector(Visual2DNode &panel, const SongSelectUi &ui, const SortMode sort)
     {
-        auto &selector = ui_kit::Dropdown(ui.theme.CompactDropdown(), panel,
-                                          TopLeft(layout::SortSelector, panel.NodeSize().height), SortNames(ui.texts),
+        auto &selector = ui_kit::Dropdown(ui.theme->CompactDropdown(), panel,
+                                          TopLeft(layout::SortSelector, panel.NodeSize().height), SortNames(*ui.texts),
                                           "SortSelector");
         selector.SetZIndex(10);
-        ApplySkinPart(selector, ui.visuals, ui.skin, "SortSelector", {1.0F, 1.0F, 1.0F, 0.74F});
+        ApplySkinPart(selector, *ui.visuals, *ui.skin, "SortSelector", {1.0F, 1.0F, 1.0F, 0.74F});
         auto &behavior = ui_kit::DropdownOf(selector);
         behavior.SetSelectedIndex(static_cast<std::size_t>(sort));
         return selector;
@@ -48,7 +48,7 @@ namespace
     {
         auto &button = CreateButton(panel, TopLeft(layout::FilterButton, panel.NodeSize().height), L"", "FilterButton");
         SetCornerRadius(button, 2.0F);
-        StyleText(ui.theme.Fonts(), RequireComponent<TextVisualComponent>(button), 13.0F, 800, theme::BrandText,
+        StyleText(ui.theme->Fonts(), RequireComponent<TextVisualComponent>(button), 13.0F, 800, theme::BrandText,
                   TextAlignment::Center);
         return button;
     }
@@ -63,24 +63,24 @@ namespace
 
 SongBrowserPanel::SongBrowserPanel(Visual2DNode &board, const SongSelectUi &ui, const SortMode sort,
                                    const std::wstring &searchText)
-    : ui_(ui), panel_(CreateColumn(board)), search_(panel_, ui, searchText),
-      sortSelector_(CreateSortSelector(panel_, ui, sort)), filterButton_(CreateFilterButton(panel_, ui)),
-      viewport_(CreateViewport(panel_))
+    : ui_(ui), panel_(CreateColumn(board)), search_(*panel_, ui, searchText),
+      sortSelector_(CreateSortSelector(*panel_, ui, sort)), filterButton_(CreateFilterButton(*panel_, ui)),
+      viewport_(CreateViewport(*panel_))
 {
 }
 
 void SongBrowserPanel::SetBounds(const Rect bounds)
 {
-    panel_.SetBounds(bounds);
-    viewport_.SetBounds(TopLeft(ViewportArea, panel_.NodeSize().height));
+    panel_->SetBounds(bounds);
+    viewport_->SetBounds(TopLeft(ViewportArea, panel_->NodeSize().height));
 }
 
 void SongBrowserPanel::RefreshTexts()
 {
-    SetCaption(ui_.theme.Fonts(), filterButton_, std::wstring(ui_.texts.Get("SongFilter.button")));
-    auto &sort = ui_kit::DropdownOf(sortSelector_);
+    SetCaption(ui_.theme->Fonts(), *filterButton_, std::wstring(ui_.texts->Get("SongFilter.button")));
+    auto &sort = ui_kit::DropdownOf(*sortSelector_);
     const std::size_t selected = sort.SelectedIndex();
-    sort.SetItems(SortNames(ui_.texts));
+    sort.SetItems(SortNames(*ui_.texts));
     sort.SetSelectedIndex(selected);
 }
 
@@ -91,19 +91,19 @@ void SongBrowserPanel::ShowFilterActive(const bool active)
     style.hovered = active ? theme::BrandDeep : PureWhite;
     style.pressed = theme::BrandDeep;
     style.disabled = style.normal;
-    RequireComponent<SpriteVisualComponent>(filterButton_).SetStyle(style);
-    RequireComponent<TextVisualComponent>(filterButton_).SetTextColor(active ? PureWhite : theme::BrandText);
+    RequireComponent<SpriteVisualComponent>(*filterButton_).SetStyle(style);
+    RequireComponent<TextVisualComponent>(*filterButton_).SetTextColor(active ? PureWhite : theme::BrandText);
 }
 
 std::optional<SongBrowserPanel::SortMode> SongBrowserPanel::ChosenSort(const Action &action) const
 {
     const auto selected = action.SelectedIndex();
-    if (!selected || action.source != sortSelector_.Id())
+    if (!selected || action.source != sortSelector_->Id())
         return std::nullopt;
     return static_cast<SortMode>(std::min<std::size_t>(*selected, static_cast<std::size_t>(SortMode::BaseBpm)));
 }
 
 bool SongBrowserPanel::IsFilterClick(const Action &action) const noexcept
 {
-    return action.Type() == ActionType::Clicked && action.source == filterButton_.Id();
+    return action.Type() == ActionType::Clicked && action.source == filterButton_->Id();
 }

@@ -52,33 +52,34 @@ namespace
 void SongFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
                                  ScreenVisual2DManager *visuals)
 {
-    canvas_ = &canvas;
-    texts_ = &texts;
-    modal_.emplace(canvas, skin, theme_, UiModal::Setup{"SongFilter", Width, true, true, visuals});
+    canvas_ = canvas;
+    texts_ = texts;
+    modal_.emplace(canvas, skin, *theme_, UiModal::Setup{"SongFilter", Width, true, true, visuals});
     auto &body = modal_->Body();
-    modeLabel_ = &CreateText(theme_.Fonts(), body, "SongFilter.ModeLabel", 13, 600, Ink);
-    mode_ = &ui_kit::Dropdown(theme_.FormDropdown(), body, {}, {}, "SongFilter.Mode");
+    modeLabel_ = CreateText(theme_->Fonts(), body, "SongFilter.ModeLabel", 13, 600, Ink);
+    mode_ = ui_kit::Dropdown(theme_->FormDropdown(), body, {}, {}, "SongFilter.Mode");
     mode_->SetZIndex(20);
     VisualStyle field{};
     field.normal = field.disabled = FieldFill;
     field.hovered = field.pressed = ui_colors::White;
     mode_->GetComponent<SpriteVisualComponent>()->SetStyle(field);
-    minimum_ = &CreateText(theme_.Fonts(), body, "SongFilter.Minimum", 13, 700, Caption);
-    maximum_ = &CreateText(theme_.Fonts(), body, "SongFilter.Maximum", 13, 700, Caption);
+    minimum_ = CreateText(theme_->Fonts(), body, "SongFilter.Minimum", 13, 700, Caption);
+    maximum_ = CreateText(theme_->Fonts(), body, "SongFilter.Maximum", 13, 700, Caption);
     for (std::size_t row = 0; row < SongFilterRowCount; ++row)
     {
         // The switch is its whole row up to the fields: a press on the row's name turns it too.
-        switches_[row] = &ui_kit::Switch(theme_.RowSwitch(), body, {}, "SongFilter.Switch." + std::to_string(row));
+        switches_[row] = ui_kit::Switch(theme_->RowSwitch(), body, {}, "SongFilter.Switch." + std::to_string(row));
         if (row < SongFilterRangeCount)
         {
-            dashes_[row] = &CreateText(theme_.Fonts(), body, "SongFilter.Dash." + std::to_string(row), 14, 400, Caption);
-            SetText(theme_.Fonts(), *dashes_[row], L"–");
+            dashes_[row] = CreateText(theme_->Fonts(), body, "SongFilter.Dash." + std::to_string(row), 14, 400,
+                                      Caption);
+            SetText(theme_->Fonts(), *dashes_[row], L"–");
             dashes_[row]->GetComponent<TextVisualComponent>()->SetHorizontalAlignment(TextAlignment::Center);
         }
     }
     for (std::size_t i = 0; i < fields_.size(); ++i)
     {
-        fields_[i] = &CreateField(theme_, body, "SongFilter.Field." + std::to_string(i), IsNumberField(i));
+        fields_[i] = CreateField(*theme_, body, "SongFilter.Field." + std::to_string(i), IsNumberField(i));
         FieldInput(*fields_[i]).SetPlaceholder(std::wstring(Placeholder(i)));
     }
     RefreshTexts();
@@ -118,7 +119,7 @@ void SongFilterPanel::Open(const SongFilter &filter, const SongCatalogLoadResult
 // Hiding the modal hides its fields; the Scene's keyboard router then drops a field's focus.
 void SongFilterPanel::Close() noexcept
 {
-    if (mode_)
+    if (mode_.Get())
         ui_kit::DropdownOf(*mode_).Close();
     if (modal_)
         modal_->SetVisible(false);
@@ -127,16 +128,27 @@ void SongFilterPanel::Close() noexcept
 void SongFilterPanel::Shutdown() noexcept
 {
     Close();
+    // The node borrows end before the dialog destroys the nodes.
+    modeLabel_.Reset();
+    mode_.Reset();
+    minimum_.Reset();
+    maximum_.Reset();
+    for (auto &node : switches_)
+        node.Reset();
+    for (auto &node : dashes_)
+        node.Reset();
+    for (auto &node : fields_)
+        node.Reset();
     modal_.reset();
-    canvas_ = nullptr;
-    texts_ = nullptr;
-    mode_ = nullptr;
+    canvas_.Reset();
+    texts_.Reset();
+    mode_.Reset();
 }
 
 void SongFilterPanel::SetViewport(std::uint32_t, const std::uint32_t height)
 {
     height_ = height;
-    if (canvas_)
+    if (canvas_.Get())
         Layout();
 }
 
@@ -172,9 +184,9 @@ void SongFilterPanel::RefreshTexts()
         return;
     modal_->SetTexts(texts_->Get("SongFilter.title"), texts_->Get("SongFilter.reset"), texts_->Get("SongFilter.cancel"),
                     texts_->Get("SongFilter.apply"));
-    SetText(theme_.Fonts(), *modeLabel_, texts_->Get("SongFilter.mode"));
-    SetText(theme_.Fonts(), *minimum_, texts_->Get("SongFilter.minimum"));
-    SetText(theme_.Fonts(), *maximum_, texts_->Get("SongFilter.maximum"));
+    SetText(theme_->Fonts(), *modeLabel_, texts_->Get("SongFilter.mode"));
+    SetText(theme_->Fonts(), *minimum_, texts_->Get("SongFilter.minimum"));
+    SetText(theme_->Fonts(), *maximum_, texts_->Get("SongFilter.maximum"));
     for (std::size_t row = 0; row < SongFilterRowCount; ++row)
         ui_kit::SwitchOf(*switches_[row]).SetCaption(std::wstring(texts_->Get(RowKeys[row])));
     std::vector<std::wstring> items;
@@ -210,7 +222,7 @@ void SongFilterPanel::RefreshRows()
         const bool available = RowAvailable(row);
         // A row the mode cannot filter names itself in the caption colour; one without a value only takes no press.
         auto &control = ui_kit::SwitchOf(*switches_[row]);
-        SwitchStyle look = theme_.RowSwitch();
+        SwitchStyle look = theme_->RowSwitch();
         if (!available)
         {
             look.caption.color = Caption;

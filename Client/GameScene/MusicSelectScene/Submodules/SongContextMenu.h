@@ -32,8 +32,8 @@ class SongContextMenu final
     [[nodiscard]] std::optional<std::size_t> ProcessAction(const PhantomCore::Action &action) const noexcept;
 
   private:
-    PhantomCore::Visual2DCanvas *canvas_{};
-    const TextCatalog *texts_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
+    PhantomCore::Borrowed<const TextCatalog> texts_;
     PhantomCore::PopupMenuStyle look_{};
     // The menu's owner: an empty node of its own under the Canvas root, so the menu's actions name this menu.
     std::optional<PhantomCore::NodeId> anchor_;

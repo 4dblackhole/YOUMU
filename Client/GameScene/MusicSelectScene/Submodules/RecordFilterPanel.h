@@ -60,21 +60,22 @@ class RecordFilterPanel final
     void Reset();
     // Borrowed at Initialize from SongRecordView, whose owner keeps the Canvas (owner of these nodes) and the
     // texts until Shutdown.
-    PhantomCore::Visual2DCanvas *canvas_{};
-    const TextCatalog *texts_{};
-    const UiTheme &theme_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
+    PhantomCore::Borrowed<const TextCatalog> texts_;
+    PhantomCore::Borrowed<const UiTheme> theme_;
     std::optional<UiModal> modal_; // Made by Initialize; Shutdown releases it before the host's Canvas.
-    PhantomCore::Visual2DNode *optionsHeading_{}, *rangesHeading_{}, *resultsHeading_{}, *minimum_{}, *maximum_{};
-    std::array<PhantomCore::Visual2DNode *, ChoiceCount> choiceLabels_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> optionsHeading_, rangesHeading_, resultsHeading_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> minimum_, maximum_;
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, ChoiceCount> choiceLabels_{};
     // Each choice's three tabs, one tab group.
-    std::array<PhantomCore::Visual2DNode *, ChoiceCount> choices_{};
-    std::array<PhantomCore::Visual2DNode *, ChoiceCount> choiceRules_{};
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, ChoiceCount> choices_{};
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, ChoiceCount> choiceRules_{};
     // The records' mode's options and, in the same order, their rows (ShowModeOptions); the row nodes are
     // borrowed like the ones above.
     std::vector<ModeOptionDefinition> modeOptions_;
     std::vector<ModeOptionRow> modeOptionRows_;
-    std::array<PhantomCore::Visual2DNode *, RecordFilterValueRowCount> switches_{};
-    std::array<PhantomCore::Visual2DNode *, FieldCount> fields_{};
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, RecordFilterValueRowCount> switches_{};
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, FieldCount> fields_{};
     RecordFilterDraft draft_;
     std::optional<RecordFilter> applied_;
     std::optional<std::string> error_;

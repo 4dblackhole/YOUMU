@@ -79,21 +79,21 @@ namespace
 void RecordFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
                                    ScreenVisual2DManager *visuals)
 {
-    canvas_ = &canvas;
-    texts_ = &texts;
-    modal_.emplace(canvas, skin, theme_, UiModal::Setup{"RecordFilter", Width, true, true, visuals});
+    canvas_ = canvas;
+    texts_ = texts;
+    modal_.emplace(canvas, skin, *theme_, UiModal::Setup{"RecordFilter", Width, true, true, visuals});
     auto &body = modal_->Body();
-    optionsHeading_ = &CreateText(theme_.Fonts(), body, "RecordFilter.Options", 14, 900, Ink);
-    rangesHeading_ = &CreateText(theme_.Fonts(), body, "RecordFilter.Ranges", 14, 900, Ink);
-    resultsHeading_ = &CreateText(theme_.Fonts(), body, "RecordFilter.Results", 14, 900, Ink);
-    minimum_ = &CreateText(theme_.Fonts(), body, "RecordFilter.Minimum", 13, 700, Caption);
-    maximum_ = &CreateText(theme_.Fonts(), body, "RecordFilter.Maximum", 13, 700, Caption);
+    optionsHeading_ = CreateText(theme_->Fonts(), body, "RecordFilter.Options", 14, 900, Ink);
+    rangesHeading_ = CreateText(theme_->Fonts(), body, "RecordFilter.Ranges", 14, 900, Ink);
+    resultsHeading_ = CreateText(theme_->Fonts(), body, "RecordFilter.Results", 14, 900, Ink);
+    minimum_ = CreateText(theme_->Fonts(), body, "RecordFilter.Minimum", 13, 700, Caption);
+    maximum_ = CreateText(theme_->Fonts(), body, "RecordFilter.Maximum", 13, 700, Caption);
     for (std::size_t i = 0; i < ChoiceCount; ++i)
     {
         const auto name = "RecordFilter.Choice." + std::to_string(i);
-        choiceLabels_[i] = &CreateText(theme_.Fonts(), body, name + ".Label", 13, 600, Ink);
-        choiceRules_[i] = &CreateRule(body, name + ".Rule");
-        choices_[i] = &ui_kit::Tabs(theme_.CompactTabs(), body, TabGap, name + ".Tabs");
+        choiceLabels_[i] = CreateText(theme_->Fonts(), body, name + ".Label", 13, 600, Ink);
+        choiceRules_[i] = CreateRule(body, name + ".Rule");
+        choices_[i] = ui_kit::Tabs(theme_->CompactTabs(), body, TabGap, name + ".Tabs");
     }
     // The mode option rows are made by Open for the records' mode (ShowModeOptions).
     modeOptions_.clear();
@@ -101,11 +101,11 @@ void RecordFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &te
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
     {
         // The switch is its whole row up to the fields: a press on the row's name turns it too.
-        switches_[row] = &ui_kit::Switch(theme_.RowSwitch(), body, {}, "RecordFilter.Switch." + std::to_string(row));
+        switches_[row] = ui_kit::Switch(theme_->RowSwitch(), body, {}, "RecordFilter.Switch." + std::to_string(row));
     }
     for (std::size_t i = 0; i < fields_.size(); ++i)
     {
-        fields_[i] = &CreateField(theme_, body, "RecordFilter.Field." + std::to_string(i), true);
+        fields_[i] = CreateField(*theme_, body, "RecordFilter.Field." + std::to_string(i), true);
         FieldInput(*fields_[i]).SetPlaceholder(std::wstring(Placeholders[i]));
     }
     RefreshTexts();
@@ -123,10 +123,10 @@ void RecordFilterPanel::ShowModeOptions(std::vector<ModeOptionDefinition> modeOp
     {
         const auto name = "RecordFilter." + ModeOptionNodeName(definition.key); // RecordFilter.MaxStrokes
         ModeOptionRow row;
-        row.label = Borrowed<Visual2DNode>(CreateText(theme_.Fonts(), body, name + ".Label", 13, 600, Ink));
+        row.label = Borrowed<Visual2DNode>(CreateText(theme_->Fonts(), body, name + ".Label", 13, 600, Ink));
         row.rule = Borrowed<Visual2DNode>(CreateRule(body, name + ".Rule"));
         // Tab 0 is Any, tab i the value minimum + i - 1 (RecordFilterDraft::modeOptions); RefreshTexts names them.
-        row.tabs = Borrowed<Visual2DNode>(ui_kit::Tabs(theme_.CompactTabs(), body, TabGap, name + ".Tabs"));
+        row.tabs = Borrowed<Visual2DNode>(ui_kit::Tabs(theme_->CompactTabs(), body, TabGap, name + ".Tabs"));
         modeOptionRows_.push_back(std::move(row));
     }
 }
@@ -138,7 +138,7 @@ void RecordFilterPanel::RemoveModeOptionRows() noexcept
     for (const auto &row : modeOptionRows_)
         ids.insert(ids.end(), {row.label->Id(), row.rule->Id(), row.tabs->Id()});
     modeOptionRows_.clear();
-    if (canvas_)
+    if (canvas_.Get())
     {
         auto &body = modal_->Body();
         for (const NodeId id : ids)
@@ -185,15 +185,31 @@ void RecordFilterPanel::Shutdown() noexcept
     // The Canvas that owns the mode option nodes is going away with the others; only the pointers are dropped.
     modeOptionRows_.clear();
     modeOptions_.clear();
+    // The node borrows end before the dialog destroys the nodes.
+    optionsHeading_.Reset();
+    rangesHeading_.Reset();
+    resultsHeading_.Reset();
+    minimum_.Reset();
+    maximum_.Reset();
+    for (auto &node : choiceLabels_)
+        node.Reset();
+    for (auto &node : choices_)
+        node.Reset();
+    for (auto &node : choiceRules_)
+        node.Reset();
+    for (auto &node : switches_)
+        node.Reset();
+    for (auto &node : fields_)
+        node.Reset();
     modal_.reset();
-    canvas_ = nullptr;
-    texts_ = nullptr;
+    canvas_.Reset();
+    texts_.Reset();
 }
 
 void RecordFilterPanel::SetViewport(const std::uint32_t height)
 {
     height_ = height;
-    if (canvas_)
+    if (canvas_.Get())
         Layout();
 }
 
@@ -254,18 +270,18 @@ void RecordFilterPanel::RefreshTexts()
         return;
     modal_->SetTexts(texts_->Get("RecordFilter.title"), texts_->Get("RecordFilter.reset"),
                     texts_->Get("RecordFilter.cancel"), texts_->Get("RecordFilter.apply"));
-    SetText(theme_.Fonts(), *optionsHeading_, texts_->Get("RecordFilter.options"));
-    SetText(theme_.Fonts(), *rangesHeading_, texts_->Get("RecordFilter.ranges"));
-    SetText(theme_.Fonts(), *resultsHeading_, texts_->Get("RecordFilter.results"));
-    SetText(theme_.Fonts(), *minimum_, texts_->Get("RecordFilter.minimum"));
-    SetText(theme_.Fonts(), *maximum_, texts_->Get("RecordFilter.maximum"));
+    SetText(theme_->Fonts(), *optionsHeading_, texts_->Get("RecordFilter.options"));
+    SetText(theme_->Fonts(), *rangesHeading_, texts_->Get("RecordFilter.ranges"));
+    SetText(theme_->Fonts(), *resultsHeading_, texts_->Get("RecordFilter.results"));
+    SetText(theme_->Fonts(), *minimum_, texts_->Get("RecordFilter.minimum"));
+    SetText(theme_->Fonts(), *maximum_, texts_->Get("RecordFilter.maximum"));
     const std::array<std::wstring, 3> flagItems{std::wstring{texts_->Get("RecordFilter.any")},
                                                 std::wstring{texts_->Get("RecordFilter.on")},
                                                 std::wstring{texts_->Get("RecordFilter.off")}};
     const std::array<std::wstring, 3> unitItems{flagItems[0], L"x", L"BPM"};
     for (std::size_t i = 0; i < ChoiceCount; ++i)
     {
-        SetText(theme_.Fonts(), *choiceLabels_[i], texts_->Get(ChoiceKeys[i]));
+        SetText(theme_->Fonts(), *choiceLabels_[i], texts_->Get(ChoiceKeys[i]));
         const auto &items = i == RecordFilterFlagCount ? unitItems : flagItems;
         ui_kit::TabsOf(*choices_[i]).SetTabs(SizedTabs({items.begin(), items.end()}, 0.0F));
     }
@@ -275,7 +291,7 @@ void RecordFilterPanel::RefreshTexts()
         const auto &row = modeOptionRows_[index];
         // The option's name as Play options shows it (ModeOptionDefinition::textKey).
         const auto label = "PlayOptions." + definition.textKey;
-        SetText(theme_.Fonts(), *row.label, texts_->Get(label));
+        SetText(theme_->Fonts(), *row.label, texts_->Get(label));
         std::vector<std::wstring> labels{flagItems[0]};
         for (int value = definition.minimum; value <= definition.maximum; ++value)
             labels.push_back(std::to_wstring(value));

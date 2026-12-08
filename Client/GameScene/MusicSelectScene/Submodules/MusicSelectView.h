@@ -40,7 +40,8 @@ class MusicSelectView final
                     OptionSettings &options, SkinSetSelection &skin, const UiTheme &theme,
                     std::filesystem::path recordDatabase)
         : selection_(state), features_(features), screenVisuals_(visuals), texts_(texts),
-          settings_(options), skin_(skin), theme_(theme), filterPanel_(theme), records_(texts, visuals, skin, theme, std::move(recordDatabase)),
+          settings_(options), skin_(skin), theme_(theme), filterPanel_(theme),
+          records_(texts, visuals, skin, theme, std::move(recordDatabase)),
           favoriteTabs_(skin, theme), osuImportPanel_(theme), deletionPrompt_(texts),
           artwork_(visuals, skin), songList_(visuals, skin, theme, state, texts, features.chartAdding)
     {
@@ -56,7 +57,8 @@ class MusicSelectView final
     void SetVisible(bool visible);
     void Initialize(const PhantomCore::EngineServices &services);
     // What this frame asks the scene to do, or nothing.
-    [[nodiscard]] std::optional<SongSelectCommand::Any> Update(const PhantomCore::InputState &rawInput, double deltaSeconds);
+    [[nodiscard]] std::optional<SongSelectCommand::Any> Update(const PhantomCore::InputState &rawInput,
+                                                               double deltaSeconds);
     void OnResize(const std::uint32_t width, const std::uint32_t height);
     void Shutdown() noexcept;
     void RebuildVisibleSongs();
@@ -166,13 +168,14 @@ class MusicSelectView final
     SongSelectionState &selection_;
     const SongSelectFeatures features_;
     std::optional<SongSelectCommand::Any> command_;
-    PhantomCore::ScreenVisual2DManager &screenVisuals_;
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> screenVisuals_;
     // Borrowed from YOUMUGame through the Scene; YOUMUGame outlives its Scenes (the engine's Shutdown destroys
     // them before it).
-    TextCatalog &texts_;
-    OptionSettings &settings_;
-    SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor). Options changes it.
-    const UiTheme &theme_;         // The same.
+    PhantomCore::Borrowed<TextCatalog> texts_;
+    PhantomCore::Borrowed<OptionSettings> settings_;
+    // The game client's; it outlives the view (see the constructor). Options changes it.
+    PhantomCore::Borrowed<SkinSetSelection> skin_;
+    PhantomCore::Borrowed<const UiTheme> theme_;         // The same.
     SongFilterPanel filterPanel_;
     // Borrows tooltip_ (SetTooltip) while the screen is initialized; its Shutdown lets it go.
     SongRecordView records_;
@@ -192,7 +195,7 @@ class MusicSelectView final
     PhantomCore::ScreenCanvasHandle canvasHandle_;
     // canvasHandle_ owns the Canvas and every node of this view and its panels; Shutdown forgets them before
     // releasing it.
-    PhantomCore::Visual2DCanvas *canvas_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
     PhantomCore::Visual2DInputRouter inputRouter_;
     // The search field's keyboard focus. Shutdown resets it before the Canvas goes.
     PhantomCore::Visual2DKeyboardRouter keyboardRouter_;

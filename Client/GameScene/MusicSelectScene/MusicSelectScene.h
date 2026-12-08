@@ -105,8 +105,8 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
     const std::unique_ptr<const ISongSelectRole> role_; // Declared before view_, which takes its features.
     // The game client's; the engine's Shutdown destroys the Scenes before its members, and no destructor here uses
     // them.
-    OptionSettings &options_;
-    TextCatalog &texts_;
+    PhantomCore::Borrowed<OptionSettings> options_;
+    PhantomCore::Borrowed<TextCatalog> texts_;
     const BuiltInAssets &assets_; // wWinMain's; it outlives the game client.
     // The game client's: game song select borrows the one the title also borrows, editor song select its own.
     PhantomCore::Borrowed<SongLibrary> library_;

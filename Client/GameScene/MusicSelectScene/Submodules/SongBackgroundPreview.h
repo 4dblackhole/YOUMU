@@ -33,7 +33,8 @@ class SongBackgroundPreview final
     // Starts showing a chart background; Update fades it in once it is decoded (at once without a renderer), as
     // ChartBackgroundCrossfade describes. The shown one stays until then. An empty path, or a picture that cannot be
     // read, fades to the skin background.
-    void SetImage(const std::filesystem::path &path, PhantomCore::Size viewport, double offsetX = 0, double offsetY = 0);
+    void SetImage(const std::filesystem::path &path, PhantomCore::Size viewport, double offsetX = 0,
+                  double offsetY = 0);
     // Polls the read, then advances the fades by deltaSeconds.
     void Update(double deltaSeconds);
     void LayoutBackground(PhantomCore::Size viewport);
@@ -55,8 +56,9 @@ class SongBackgroundPreview final
     void Apply();
     void Remember(const std::filesystem::path &path, PhantomCore::ImageLease image);
 
-    PhantomCore::ScreenVisual2DManager &visuals_;
-    const SkinSetSelection &skin_; // The game client's; it outlives the preview (see the constructor).
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
+    // The game client's; it outlives the preview (see the constructor).
+    PhantomCore::Borrowed<const SkinSetSelection> skin_;
     // The picture shown or being decoded with the screen it is read for, and the board it is laid out in (the
     // latest one, also for a picture still decoding).
     ScreenImageRead read_;
@@ -72,11 +74,13 @@ class SongBackgroundPreview final
     // The full-screen BG pictures, each with its own lease, and their alphas.
     ChartBackgroundCrossfade fade_;
     // Nodes of MusicSelectView's Canvas, which owns them; it calls Reset before releasing that Canvas.
-    PhantomCore::Visual2DNode *chartBackground_{};
-    PhantomCore::Visual2DNode *previousBackground_{}; // The same; draws the fade's Previous under chartBackground_.
-    PhantomCore::Visual2DNode *chartBackdrop_{}; // The same; black under both where an offset moves a picture.
-    PhantomCore::Visual2DNode *preview_{};
-    PhantomCore::Visual2DNode *previewImage_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> chartBackground_;
+    // The same; draws the fade's Previous under chartBackground_.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> previousBackground_;
+    // The same; black under both where an offset moves a picture.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> chartBackdrop_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> preview_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> previewImage_;
 
   public:
     // Lends this object to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.

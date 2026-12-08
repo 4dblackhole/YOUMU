@@ -47,16 +47,16 @@ void MusicSelectView::Initialize(const EngineServices &services)
     window_.Borrow(services.window);
     textInput_ = Borrowed<ITextInputHost>(services.textInput);
     artwork_.Initialize(services.visual2DRendering);
-    canvasHandle_ = screenVisuals_.CreateOwnedCanvas(
+    canvasHandle_ = screenVisuals_->CreateOwnedCanvas(
         {layout::CanvasSize, CanvasScaleMode::FixedHeight});
-    canvas_ = canvasHandle_.Get();
+    canvas_ = Borrowed<Visual2DCanvas>(canvasHandle_.Get());
     if (canvas_ == nullptr)
     {
         throw std::runtime_error("Failed to create the Lobby screen Canvas.");
     }
 
-    tooltip_.emplace(*canvas_, theme_.Tooltip());
-    parts_.emplace(*canvas_, SongSelectUi{screenVisuals_, skin_, theme_, texts_, *tooltip_}, artwork_,
+    tooltip_.emplace(*canvas_, theme_->Tooltip());
+    parts_.emplace(*canvas_, SongSelectUi{screenVisuals_, *skin_, *theme_, *texts_, *tooltip_}, artwork_,
                    selection_, features_);
     auto &browser = parts_->browser;
     songList_.Attach(*canvas_, inputRouter_, browser.Viewport());
@@ -64,22 +64,22 @@ void MusicSelectView::Initialize(const EngineServices &services)
     if (features_.records)
         records_.InitializeContent(parts_->board.Node());
     records_.SetTooltip(*tooltip_);
-    favoriteTabs_.Initialize(browser.Node(), screenVisuals_, texts_);
-    options_.emplace(*canvas_, services.audio, texts_, settings_, skin_, theme_, services.windowControl,
-                     &screenVisuals_);
-    filterPanel_.Initialize(*canvas_, texts_, skin_, &screenVisuals_);
+    favoriteTabs_.Initialize(browser.Node(), *screenVisuals_, *texts_);
+    options_.emplace(*canvas_, services.audio, *texts_, *settings_, *skin_, *theme_, services.windowControl,
+                     screenVisuals_.Get());
+    filterPanel_.Initialize(*canvas_, *texts_, *skin_, screenVisuals_.Get());
     if (features_.playControls)
-        playOptionsPanel_.emplace(*canvas_, texts_, skin_, theme_, &screenVisuals_);
-    favoritesPanel_.Initialize(*canvas_, texts_, skin_, theme_, &screenVisuals_);
+        playOptionsPanel_.emplace(*canvas_, *texts_, *skin_, *theme_, screenVisuals_.Get());
+    favoritesPanel_.Initialize(*canvas_, *texts_, *skin_, *theme_, screenVisuals_.Get());
     if (features_.chartAdding)
-        osuImportPanel_.Initialize(*canvas_, texts_);
+        osuImportPanel_.Initialize(*canvas_, *texts_);
     if (features_.records)
         records_.InitializeFilter(*canvas_);
-    songMenu_.Initialize(*canvas_, texts_, theme_);
-    alert_.emplace(*canvas_, skin_, theme_, &screenVisuals_);
+    songMenu_.Initialize(*canvas_, *texts_, *theme_);
+    alert_.emplace(*canvas_, *skin_, *theme_, screenVisuals_.Get());
     ApplyTexts();
     UpdateResponsiveLayout();
-    selection_.SetNotation(settings_.Values().notation);
+    selection_.SetNotation(settings_->Values().notation);
     ShowRebuiltSongs();
     UpdateSearchInputVisibility();
 }
@@ -106,13 +106,13 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
     const InputState &input = keyless ? *keyless : rawInput;
     SynchronizeSearchText();
     // The notation option changes the shown texts and the name/artist order.
-    if (selection_.Notation() != settings_.Values().notation)
+    if (selection_.Notation() != settings_->Values().notation)
     {
-        selection_.SetNotation(settings_.Values().notation);
+        selection_.SetNotation(settings_->Values().notation);
         ShowRebuiltSongs();
         songList_.EnsureFocusedVisible();
     }
-    if (textRevision_ != texts_.Revision())
+    if (textRevision_ != texts_->Revision())
     {
         ApplyTexts();
         songList_.Rebuild();
@@ -235,7 +235,7 @@ void MusicSelectView::Shutdown() noexcept
     artwork_.Reset();
     parts_.reset();
     tooltip_.reset();
-    canvas_ = nullptr;
+    canvas_.Reset();
     canvasHandle_.Reset();
 }
 
@@ -340,7 +340,7 @@ void MusicSelectView::RefreshSelectionPresentation()
     else
         artwork_.SetImage({}, viewport);
     parts_->information.Show(song, pattern, selection_.Notation());
-    parts_->footer.ShowError(LaunchErrorText(selection_, MusicSelect(texts_)));
+    parts_->footer.ShowError(LaunchErrorText(selection_, MusicSelect(*texts_)));
     parts_->footer.SetGoEnabled(pattern != nullptr);
 }
 
@@ -366,7 +366,7 @@ void MusicSelectView::ApplyTexts()
         parts_->importButton->RefreshTexts();
     const auto hint = [this](const Visual2DNode *node, const char *key) {
         if (node != nullptr)
-            tooltip_->Set(*node, {std::wstring(texts_.Get(key))});
+            tooltip_->Set(*node, {std::wstring(texts_->Get(key))});
     };
     hint(records_.QueryButton(), "Tooltips.filterRecords");
     hint(favoriteTabs_.ManageButton(), "Tooltips.favoriteFolders");
@@ -384,7 +384,7 @@ void MusicSelectView::ApplyTexts()
     RefreshPlayOptionsBadge();
     RefreshSelectionPresentation();
     RefreshSearchPresentation();
-    textRevision_ = texts_.Revision();
+    textRevision_ = texts_->Revision();
 }
 
 ImageFit MusicSelectView::ScreenFit() const

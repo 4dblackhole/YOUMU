@@ -16,7 +16,7 @@ class SongSearchBar final
     [[nodiscard]] bool IsClick(const PhantomCore::Action &action) const noexcept;
     // An action of the text field itself.
     [[nodiscard]] bool IsInput(const PhantomCore::Action &action) const noexcept;
-    [[nodiscard]] PhantomCore::NodeId InputId() const noexcept { return input_.Id(); }
+    [[nodiscard]] PhantomCore::NodeId InputId() const noexcept { return input_->Id(); }
     [[nodiscard]] PhantomCore::TextFieldComponent &Input();
     [[nodiscard]] const PhantomCore::TextFieldComponent &Input() const;
     // The field's text when it differs from the text last taken or shown, once.
@@ -27,9 +27,9 @@ class SongSearchBar final
   private:
     const SongSelectUi ui_;
     PhantomCore::ImageLease magnifier_; // The magnifier's image (see MusicSelectView::Parts).
-    PhantomCore::Visual2DNode &field_;
-    PhantomCore::Visual2DNode &countLabel_;
-    PhantomCore::Visual2DNode &input_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> field_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> countLabel_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> input_;
     // The text the song select last knew of: taken from the field or shown in it.
     std::wstring reported_;
 };
