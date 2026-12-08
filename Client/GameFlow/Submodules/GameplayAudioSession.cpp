@@ -42,6 +42,7 @@ void GameplayAudioSession::Register(AudioSystem &audio, const PlaySession &sessi
     error_.clear();
     musicWarning_.reset();
     musicFile_ = request.musicPath.filename();
+    musicPath_ = request.musicPath;
     std::string initializationError;
     if (!router_.Initialize(audio, initializationError))
     {
@@ -85,6 +86,17 @@ void GameplayAudioSession::Register(AudioSystem &audio, const PlaySession &sessi
     if (!router_.ConfigurePlayback(session.Options(), musicError))
         PlayWithoutMusic(musicError);
     error_ = hitSoundError;
+}
+
+std::optional<ContinuingMusic> GameplayAudioSession::ReleaseMusic(const RhythmTime time, const double rate)
+{
+    if (!musicRegistered_)
+        return std::nullopt;
+    const RhythmTime source = std::max(time + musicLead_, RhythmTime{});
+    std::optional<ContinuingMusic> music =
+        router_.ReleaseMusic(musicPath_, static_cast<std::uint64_t>(source.count()), rate);
+    musicRegistered_ = false;
+    return music;
 }
 
 void GameplayAudioSession::PlayWithoutMusic(std::string reason)
