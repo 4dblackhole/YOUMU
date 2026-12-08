@@ -668,3 +668,10 @@ bool SongCatalog::AttachPatternEffect(SongCatalogPattern& pattern, const Pattern
     pattern.effectPath = effectPath;
     return true;
 }
+
+std::optional<std::filesystem::path> AudioPathOf(const SongCatalogEntry &song)
+{
+    if (song.audioPath.empty())
+        return std::nullopt;
+    return song.audioPath;
+}

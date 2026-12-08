@@ -4,8 +4,10 @@
 #include <algorithm>
 #include <utility>
 
+// The Default Skin's table is read once here; the current set starts as it and is read from disk only when
+// Initialize or Select names a set (so a game that initializes with its saved set reads that set once).
 SkinSetSelection::SkinSetSelection(const BuiltInAssets &assets)
-    : assets_(assets), defaultImages_(LoadSkinImages(DefaultsRoot(), DefaultsRoot())), images_(LoadImages(currentName_))
+    : assets_(assets), defaultImages_(LoadSkinImages(DefaultsRoot(), DefaultsRoot())), images_(defaultImages_)
 {
 }
 

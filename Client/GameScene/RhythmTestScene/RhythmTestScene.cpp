@@ -514,7 +514,8 @@ ScreenErrorText RhythmTestScene::WidenScreenError(const ScreenErrorParts &parts)
 {
     const auto invalidText = Gameplay(*texts_).audioInitializationFailed;
     return {std::wstring(parts.kind),
-            parts.chartBackground ? launch_.backgroundPath.wstring() : Utf8ToWide(parts.location, invalidText),
+            parts.chartBackground ? launch_.backgroundPath.value_or(std::filesystem::path{}).wstring()
+                                  : Utf8ToWide(parts.location, invalidText),
             Utf8ToWide(parts.cause, invalidText)};
 }
 void RhythmTestScene::PresentScreenError()

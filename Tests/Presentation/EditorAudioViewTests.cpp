@@ -1353,7 +1353,7 @@ int main(int argc, char** argv)
         const auto &song = *songIt;
         TestEditorPlaybackWithFmod(song.audioPath);
         const auto &selected = song.patterns.front();
-        GameplayLaunchRequest launch{selected.patternPath, selected.effectPath, song.audioPath, selected.pattern.mode};
+        GameplayLaunchRequest launch = LaunchRequestOf(song, selected);
         launch.songsRoot = songsRoot;
         {
             AudioSystem previewAudio;

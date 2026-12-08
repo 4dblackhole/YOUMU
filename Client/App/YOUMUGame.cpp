@@ -244,9 +244,7 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
             catalog.songs, [](const auto &entry) { return !entry.patterns.empty(); });
         if (song == catalog.songs.end())
             throw std::runtime_error("Editor smoke requires an external Songs chart.");
-        GameplayLaunchRequest smokeRequest{song->patterns.front().patternPath,
-                                                        song->patterns.front().effectPath, song->audioPath,
-                                                        song->patterns.front().pattern.mode};
+        GameplayLaunchRequest smokeRequest = LaunchRequestOf(*song, song->patterns.front());
         smokeRequest.songsRoot = optionSettings_.SongsRoot();
         launchStore_.Set(std::move(smokeRequest));
     }
