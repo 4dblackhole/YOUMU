@@ -209,6 +209,7 @@ void GameplaySessionController::Shutdown() noexcept
     timer_.Stop();
     state_ = PlayState::Ending;
     result_.reset();
+    continuingMusic_.reset();
     playbackStart_.reset();
     playbackRequested_ = false;
     audio_.Shutdown();
@@ -222,6 +223,13 @@ void GameplaySessionController::Shutdown() noexcept
 std::unique_ptr<IPlayResult> GameplaySessionController::TakeResult()
 {
     return std::move(result_);
+}
+
+std::optional<ContinuingMusic> GameplaySessionController::TakeContinuingMusic() noexcept
+{
+    std::optional<ContinuingMusic> music = std::move(continuingMusic_);
+    continuingMusic_.reset();
+    return music;
 }
 
 bool GameplaySessionController::CanAdjustLocalOffset() const noexcept

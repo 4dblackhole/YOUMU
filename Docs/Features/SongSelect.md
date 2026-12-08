@@ -420,10 +420,13 @@ osu!의 컬렉션과 같다. 화면 이름 `Collections`(한국어 `컬렉션`),
 - 선택이 바뀌면 이전 로딩을 버리고 최신 선택을 연다. 버리는 clip은 `AudioSystem::DiscardClip`에 넘겨 디코딩을 멈춘다
   (곡을 빠르게 넘겨도 디코딩이 쌓이지 않음).
 - 실패한 파일은 매 Update 재시도하지 않는다. 다른 선택·재생 버튼·Scene 재진입 때 다시 시도한다.
-- 곡 끝: 곡 선택은 그 곡을 반복, 타이틀은 다음 곡. 화면이 바뀌는 즉시 그 화면의 규칙을 따른다.
+- 곡 끝: 곡 선택은 `SongPreviewController::RepeatPauseSeconds`(1초) 쉰 뒤 그 곡을 반복, 타이틀은 쉬지 않고 다음 곡.
+  화면이 바뀌는 즉시 그 화면의 규칙을 따른다.
 - 곡 선택은 들어올 때 일시정지·정지된 곡도 다시 재생한다(포커스한 곡이 없으면 소리를 끔).
 - 타이틀 ↔ 게임 곡 선택(Game Start, Back)은 곡과 소리를 그대로 잇는다.
 - 로딩·플레이·결과·에디터 곡 선택·에디터·`.osu` 가져오기·새 난이도로 갈 때는 소리를 멈추되 곡 선택은 남긴다.
-  결과에서 돌아오면 그 곡을 시작 위치부터 재생한다.
+- 결과에서 돌아올 때([플레이 결과](Gameplay/Results.md#음악)): 끝까지 마친 플레이의 곡이 아직 재생 중이면 끊지 않고 이어받는다
+  (같은 voice, 플레이의 재생 속도, 볼륨은 bus에서 voice로 같은 프레임에 옮김). 그 곡이 끝나면 1초 쉰 뒤 시작 위치부터 보통 속도로
+  반복한다. 이미 끝났거나 Retire했으면 시작 위치부터 재생한다. 선택한 곡·난이도는 그대로다.
 - 검증: `RunTitlePlayerTests`, `SceneStateTests`(`MusicPlayerState`, `PreviewStartMicroseconds`),
   `RunEditorPresentationTests`(`SongPreviewController`의 시작 위치·반복·이어 재생·길이 밖 위치·빠른 전환).

@@ -1,5 +1,7 @@
 #pragma once
 #include "PhantomCore.h"
+#include "App/OptionSettings.h"
+#include "GameFlow/PlayResultSlot.h"
 #include "Presentation/LiveWindow.h"
 #include "IResultRetry.h"
 #include "Mode/Results/IPlayResult.h"
@@ -15,6 +17,13 @@
 #include <optional>
 #include <string>
 class IResultView;
+// The music a completed play left playing, which the result screen keeps going: the game client's slot that holds it
+// and its options (the music volume). Both outlive every Scene; null when there is no such music (tests, records).
+struct ResultMusic
+{
+    PlayResultSlot *slot{};             // The game client's; it outlives every Scene.
+    const OptionSettings *options{};    // The game client's; it outlives every Scene.
+};
 class ResultScene final : public PhantomCore::GameScene
 {
   public:
@@ -22,7 +31,7 @@ class ResultScene final : public PhantomCore::GameScene
     // which also outlives every Scene; the save is queued there, so leaving this Scene never waits for it.
     ResultScene(std::unique_ptr<IPlayResult> result, PhantomCore::ScreenVisual2DManager &visuals,
                 const TextCatalog &texts, const SkinSetSelection &skin, const UiTheme &theme, RecordWriter &records,
-                ResultViewContext context = {}, std::unique_ptr<IResultRetry> retry = {});
+                ResultViewContext context = {}, std::unique_ptr<IResultRetry> retry = {}, ResultMusic music = {});
     ~ResultScene() override;
     void Initialize(const PhantomCore::EngineServices &services) override;
     void BeginScene() override;
@@ -58,6 +67,7 @@ class ResultScene final : public PhantomCore::GameScene
     std::unique_ptr<IResultRetry> retry_;
     bool retrying_{};
     RecordWriter &records_;
+    ResultMusic music_; // See the constructor.
     // The queued save of this result; empty when there is nothing to save. Polled each Update.
     std::shared_ptr<const RecordSave> recordWrite_;
     PhantomCore::ScreenVisual2DManager &visuals_;

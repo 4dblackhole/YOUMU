@@ -103,6 +103,8 @@ namespace
         const UiTheme &theme;
         RecordWriter &records;
         const BuiltInAssets &assets;
+        // The music volume for the music a completed play left playing.
+        const OptionSettings &options;
         // A smoke or rhythm debug run saves no record.
         bool realPlay{};
     };
@@ -125,7 +127,8 @@ namespace
             retry = std::make_unique<GameplayRetry>(sources.launchStore, std::move(launch), sources.chartLoads,
                                                     LocalOffsetFilePath(sources.assets.ExecutableDirectory()));
         return std::make_unique<ResultScene>(std::move(taken.result), sources.visuals, sources.texts, sources.skins,
-                                             sources.theme, sources.records, std::move(display), std::move(retry));
+                                             sources.theme, sources.records, std::move(display), std::move(retry),
+                                             ResultMusic{&sources.results, &sources.options});
     }
 } // namespace
 
@@ -288,7 +291,8 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
                                                             std::ref(texts_),
                                                             std::ref(results_), std::ref(optionSettings_)));
     const ResultSceneSources resultSources{results_, launchStore_, chartLoads_, ScreenVisuals(), texts_, skins_,
-                                           theme_, records_, assets_, !smokeTest_ && !rhythmDebugMode_};
+                                           theme_, records_, assets_, optionSettings_,
+                                           !smokeTest_ && !rhythmDebugMode_};
     requireRegistered(scenes.RegisterScene(std::string(ResultSceneId), SceneRetention::DestroyOnExit,
                                            [resultSources] { return CreateResultScene(resultSources); }));
 }
@@ -455,6 +459,8 @@ YOUMUGame::~YOUMUGame()
 
 void YOUMUGame::OnClientShuttingDown() noexcept
 {
+    // Music a play left playing stops before the engine shuts its audio down.
+    results_.StopMusic();
     performanceBand_.Shutdown();
     volumeOverlay_.Shutdown();
     toasts_.Shutdown();

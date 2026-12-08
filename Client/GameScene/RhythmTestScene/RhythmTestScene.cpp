@@ -217,6 +217,8 @@ bool RhythmTestScene::PreparePresentation()
 }
 void RhythmTestScene::BeginScene()
 {
+    // A retry from the result screen stops the music the last play left playing.
+    results_.StopMusic();
     view_.SetVisible(presentationReady_ && controller_.CurrentState() != PlayState::Loading);
     static_cast<void>(loadingCanvas_.SetVisible(true));
 }
@@ -533,6 +535,8 @@ bool RhythmTestScene::RetireForStress(const UpdateContext &context)
 void RhythmTestScene::ShowResult(SceneManager &scenes)
 {
     results_.PutPlayed(controller_.TakeResult());
+    // A completed play's music goes on (a retired one has none).
+    results_.PutMusic(controller_.TakeContinuingMusic());
     if (!scenes.ChangeScene(ResultSceneId))
         throw std::runtime_error("Failed to enter the Result Scene.");
 }

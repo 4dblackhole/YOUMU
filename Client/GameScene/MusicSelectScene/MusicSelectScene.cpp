@@ -53,6 +53,10 @@ void MusicSelectScene::BeginScene()
     active_ = true;
     keepPlaybackOnExit_ = false;
     view_.SetVisible(true);
+    // Back from a completed play's result: its music goes on here, still at its rate, and repeats from the preview.
+    if (recordedResults_ != nullptr)
+        if (std::optional<ContinuingMusic> music = recordedResults_->TakeMusic())
+            library_.Player().Adopt(std::move(*music));
     library_.SyncStart(SongLibrary::Screen::SongSelect);
     // A song that failed to open is tried again on entry, not on every frame.
     if (library_.Player().TrackFailed())
