@@ -107,4 +107,3 @@ NumberBoxComponent *OptionsNumberBox::Find() const noexcept
 {
     return node_ != nullptr ? node_->GetComponent<NumberBoxComponent>() : nullptr;
 }
-
