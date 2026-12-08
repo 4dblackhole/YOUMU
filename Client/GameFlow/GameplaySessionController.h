@@ -92,7 +92,7 @@ class GameplaySessionController final
     {
         if (retryFadeElapsed_)
             return std::min(*retryFadeElapsed_ / RetryFadeSeconds, 1.0);
-        return restartHoldStart_ ? restartHoldProgress_ : 0.0;
+        return restartHold_ ? restartHold_->progress : 0.0;
     }
     static constexpr double RetryFadeSeconds = 0.3;
     // Re-applies the player volumes to the running attempt's buses (Alt+wheel during play).
@@ -231,16 +231,21 @@ class GameplaySessionController final
     std::optional<ContinuingMusic> continuingMusic_;
     std::optional<PhantomCore::AudioClockSnapshot> playbackStart_;
     std::int64_t gameplayStartTicks_{};
-    // QPC time the restart key went down while counting, and the latest restart; earlier presses are ignored.
-    std::optional<std::int64_t> restartHoldStart_;
+    // A restart key hold being counted: the QPC time the key went down and the fraction of the hold reached.
+    struct RestartHold
+    {
+        std::int64_t start{};
+        double progress{};
+    };
+    std::optional<RestartHold> restartHold_;
+    // The latest restart; presses at or before it are ignored.
     std::int64_t restartHoldIgnoreTicks_{};
-    double restartHoldProgress_{}; // Fraction of the hold reached while restartHoldStart_ is set.
     std::optional<double> retryFadeElapsed_; // Seconds since a pause-menu Retry was chosen.
     double completedElapsedSeconds_{};
     std::int32_t offsetChangeMs_{}; // Local offset change since the session was compiled.
     bool startHeld_{};
     std::uint64_t offsetRevision_{};
-    RhythmTime firstNoteTime_{RhythmTime::max()};
+    std::optional<RhythmTime> firstNoteTime_; // None for a chart without notes.
     double playbackRate_{1.0};
     bool playbackRequested_{};
     const bool debugMode_;

@@ -8,7 +8,7 @@ using namespace PhantomCore;
 void GameplaySessionController::ResetTimeline()
 {
     feedback_.push_back(GameplayVisualReset{});
-    restartHoldStart_.reset();
+    restartHold_.reset();
     session_->Reset();
     audio_.PauseMusicAndStopSamples();
     audio_.ResetAutomation();
@@ -42,32 +42,32 @@ bool GameplaySessionController::RestartHoldCompleted(const UpdateContext &contex
             continue;
         if (event.Type() == InputEventType::KeyReleased)
         {
-            restartHoldStart_.reset();
+            restartHold_.reset();
             continue;
         }
-        if (event.Type() != InputEventType::KeyPressed || restartHoldStart_)
+        if (event.Type() != InputEventType::KeyPressed || restartHold_)
             continue;
         // A key still held from the previous restart, or from before the clock started, never counts.
         if (event.performanceCounterTicks <= restartHoldIgnoreTicks_)
             continue;
         if (state_ == PlayState::Gameplay && event.performanceCounterTicks < gameplayStartTicks_)
             continue;
-        restartHoldStart_ = event.performanceCounterTicks;
+        restartHold_ = RestartHold{event.performanceCounterTicks};
     }
-    if (!restartHoldStart_ || !input.IsKeyDown(restartKey))
+    if (!restartHold_ || !input.IsKeyDown(restartKey))
     {
-        restartHoldStart_.reset();
+        restartHold_.reset();
         return false;
     }
     const auto now = context.audio.CaptureClockSnapshot();
-    const auto heldTicks = now.performanceCounterTicks - *restartHoldStart_;
+    const auto heldTicks = now.performanceCounterTicks - restartHold_->start;
     const auto holdTicks = std::max<std::int64_t>(now.performanceCounterFrequency / RestartHoldDivisor, 1);
-    restartHoldProgress_ = std::clamp(static_cast<double>(heldTicks) / static_cast<double>(holdTicks), 0.0, 1.0);
+    restartHold_->progress = std::clamp(static_cast<double>(heldTicks) / static_cast<double>(holdTicks), 0.0, 1.0);
     if (heldTicks < holdTicks)
         return false;
     // Holding the key on after the restart must not restart again until it is released and pressed anew.
     restartHoldIgnoreTicks_ = now.performanceCounterTicks;
-    restartHoldStart_.reset();
+    restartHold_.reset();
     return true;
 }
 

@@ -35,8 +35,11 @@ class PlayBackground final
         return {Settled() && !path_.empty() ? 1U : 0U, path_.empty() ? 0U : 1U};
     }
     // The image shown, with a drawable size; empty while none is.
-    [[nodiscard]] PhantomCore::ImageHandle Image() const noexcept { return image_.Get(); }
-    [[nodiscard]] PhantomCore::Size ImageSize() const noexcept { return imageSize_; }
+    [[nodiscard]] PhantomCore::ImageHandle Image() const noexcept
+    {
+        return shown_ ? shown_->image.Get() : PhantomCore::ImageHandle{};
+    }
+    [[nodiscard]] PhantomCore::Size ImageSize() const noexcept { return shown_ ? shown_->size : PhantomCore::Size{}; }
     // Why the BG could not be shown (the screens keep their plain colour), or nothing.
     [[nodiscard]] const std::optional<std::string> &Warning() const noexcept { return warning_; }
     // Drops every decoded picture of the BG this Scene asked for and never registered.
@@ -51,8 +54,13 @@ class PlayBackground final
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_; // The game client's (see the constructor).
     std::filesystem::path path_;
     ScreenImageRead read_;
-    PhantomCore::ImageLease image_;
-    PhantomCore::Size imageSize_{};
+    // The image on screen and its drawable size, from the first BG shown until Reset.
+    struct Shown
+    {
+        PhantomCore::ImageLease image;
+        PhantomCore::Size size;
+    };
+    std::optional<Shown> shown_;
     std::optional<std::string> warning_;
     bool settled_{};
 };

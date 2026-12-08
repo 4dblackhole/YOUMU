@@ -1161,12 +1161,15 @@ namespace
         Check(std::holds_alternative<Difficulties>(scan), "The folder is scanned.");
         const auto &listed = std::get<Difficulties>(scan);
         Check(listed.size() == 3, "Every .osu of the folder is listed.");
-        Check(listed[0].IsReady() && listed[0].name == "Oni" && listed[0].maker == "Author",
+        const auto &oni = listed[0].chart;
+        Check(listed[0].IsReady() && oni,
+              "Taiko difficulties are converted, checked and offered with their own names.");
+        Check(oni && oni->name == "Oni" && oni->maker == "Author",
               "Taiko difficulties are converted, checked and offered with their own names.");
         Check(listed[1].IsReady(),
               "Taiko difficulties are converted, checked and offered with their own names.");
         const auto *rejected = listed[2].Problem();
-        Check(rejected && !rejected->empty() && listed[2].name.empty(),
+        Check(rejected && !rejected->empty() && !listed[2].chart,
               "A difficulty the converter rejects is listed with the converter's reason.");
         Check(!fs::exists(root) && sourceFiles() == 5,
               "A scan writes neither into Songs nor into the osu! song folder.");
@@ -1332,9 +1335,9 @@ namespace
         using Difficulty = OsuImportDifficulty;
         const auto difficulties = [] {
             std::vector<OsuImportDifficulty> rows(3);
-            rows[0] = {"a.osu", "Oni", "Author", Difficulty::Ready{}};
-            rows[1] = {"b.osu", "Hard", "Author", Difficulty::AlreadyImported{}};
-            rows[2] = {L"c [표준].osu", {}, {}, Difficulty::Failed{"Unsupported mode"}};
+            rows[0] = {"a.osu", Difficulty::Chart{"Oni", "Author"}, Difficulty::Ready{}};
+            rows[1] = {"b.osu", Difficulty::Chart{"Hard", "Author"}, Difficulty::AlreadyImported{}};
+            rows[2] = {L"c [표준].osu", std::nullopt, Difficulty::Failed{"Unsupported mode"}};
             return rows;
         };
         InputState none;
@@ -1750,7 +1753,6 @@ namespace
             for (std::size_t i = 0; i < 12; ++i) static_cast<void>(values.Create(L"Folder " + std::to_wstring(i + 1)));
             static_cast<void>(values.SetMembership(1, *state.Catalog().songs[0].patterns[0].chartHash, true));
             static_cast<void>(values.SetMembership(1, key, true));
-            std::string error;
             Check(!state.SaveFavorites(values), "Seed in-memory favorites.");
             SkinSetSelection skinSelection{assets};
             const UiFonts fonts{assets};

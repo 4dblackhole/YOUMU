@@ -28,7 +28,7 @@ void GameplaySessionController::StopClockAt(const std::int64_t ticks)
     playbackRequested_ = false;
     playbackStart_.reset();
     // Release edges are not tracked while the pause menu owns the keyboard.
-    restartHoldStart_.reset();
+    restartHold_.reset();
     // Transient samples are discarded, never resumed as background music.
     audio_.PauseMusicAndStopSamples();
 }
@@ -82,11 +82,11 @@ bool GameplaySessionController::RewindFromPause(const UpdateContext &context, st
 }
 std::optional<RhythmTime> GameplaySessionController::SkipTarget() const noexcept
 {
-    if (firstNoteTime_ == RhythmTime::max() || firstNoteTime_ < SkipMinimumFirstNote)
+    if (!firstNoteTime_ || *firstNoteTime_ < SkipMinimumFirstNote)
         return std::nullopt;
     if (state_ != PlayState::Gameplay || timer_.CurrentState() != RhythmTimer::State::Running)
         return std::nullopt;
-    const auto target = firstNoteTime_ - SkipLeadIn;
+    const auto target = *firstNoteTime_ - SkipLeadIn;
     if (time_ >= target)
         return std::nullopt;
     return target;

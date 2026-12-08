@@ -38,10 +38,10 @@ enum class ScreenshotSaveOutcome : std::uint8_t
 struct ScreenshotEnd
 {
     ScreenshotNotice notice{};
-    // The file it was (or would have been) saved as; empty when it was not taken (Busy).
-    std::filesystem::path path;
-    // The HRESULT of a failed write; 0 otherwise.
-    std::int32_t errorCode{};
+    // The file it was (or would have been) saved as; none when it was not taken (Busy).
+    std::optional<std::filesystem::path> path;
+    // The HRESULT of a failed write; none otherwise.
+    std::optional<std::int32_t> errorCode;
 };
 
 // What a finished save leads to: its end for the toast, or none when the next drawn frame is asked for instead

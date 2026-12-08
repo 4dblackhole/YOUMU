@@ -286,10 +286,10 @@ namespace
                 return row;
             }
             auto chart = std::get<ConvertedOsuChart>(std::move(converted));
-            row.name = chart.pattern.name;
-            row.maker = chart.pattern.makers.empty() ? std::string{} : chart.pattern.makers.front();
+            row.chart = Difficulty::Chart{chart.pattern.name,
+                                          chart.pattern.makers.empty() ? std::string{} : chart.pattern.makers.front()};
             row.state = PlacementState(session.songsRoot, chart);
-            session.labels.back() = row.name;
+            session.labels.back() = row.chart->name;
             session.charts.back() = std::move(chart);
         }
         catch (const std::exception &error)

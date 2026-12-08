@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <string_view>
 #include <utility>
 #include <iterator>
 
@@ -23,6 +24,11 @@ std::optional<AudioEffectType> EffectTypeOf(const EffectCommandType command) noe
     }
 }
 
+// The engine can fail without a message (a clip factory that gives nothing back); the caller still gets a reason.
+[[nodiscard]] std::string ReasonOr(std::string error, const std::string_view fallback)
+{
+    return error.empty() ? std::string(fallback) : std::move(error);
+}
 } // namespace
 
 GameplayAudioRouter::GameplayAudioRouter(
@@ -54,7 +60,7 @@ std::optional<std::string> GameplayAudioRouter::Initialize(AudioSystem& audioSys
         if (bus == nullptr)
         {
             Shutdown();
-            return error;
+            return ReasonOr(std::move(error), "The audio bus could not be created.");
         }
         ApplyBusVolume(name, *bus);
         buses_.emplace(std::string(name), std::move(bus));
@@ -110,7 +116,7 @@ std::optional<std::string> GameplayAudioRouter::RegisterSound(SoundId soundId, c
     std::string error;
     std::unique_ptr<AudioClip> clip = audioSystem_->LoadSound(path, loadMode, error);
     if (clip == nullptr)
-        return error;
+        return ReasonOr(std::move(error), "The sound could not be loaded.");
     clips_.insert_or_assign(
         std::move(soundId),
         RegisteredSound{std::move(clip), restartWhilePlaying && (loadMode == AudioLoadMode::Sample ||
@@ -136,7 +142,7 @@ std::optional<std::string> GameplayAudioRouter::RegisterSoundAliases(const std::
     std::string error;
     std::unique_ptr<AudioClip> loaded = audioSystem_->LoadSound(path, loadMode, error);
     if (loaded == nullptr)
-        return error;
+        return ReasonOr(std::move(error), "The sound could not be loaded.");
     const std::shared_ptr<AudioClip> clip = std::move(loaded);
     for (const SoundId& soundId : soundIds)
     {
@@ -158,7 +164,7 @@ std::optional<std::string> GameplayAudioRouter::ConfigurePlayback(const PlayOpti
         return std::nullopt;
     std::string error;
     if (!music->second.clip->PrepareTimeStretch(options.accelerate, error))
-        return error;
+        return ReasonOr(std::move(error), "The music's time-stretch could not be prepared.");
     return std::nullopt;
 }
 
@@ -236,8 +242,9 @@ std::optional<ContinuingMusic> GameplayAudioRouter::ReleaseMusic(std::filesystem
                 return entry.first.second == "Music" && EffectTypeOf(entry.first.first) == type;
             });
             const bool active = !bypassed && applied != appliedValues_.end();
-            const float from = active ? audio_effects::ParameterValue(type, applied->second) : 0.0F;
-            effects.emplace(type, ReleasedMusicBus::Effect{std::move(effect), from, active});
+            const auto from =
+                active ? std::optional(audio_effects::ParameterValue(type, applied->second)) : std::nullopt;
+            effects.emplace(type, ReleasedMusicBus::Effect{std::move(effect), from});
         }
     const auto volume = appliedValues_.find(std::pair{EffectCommandType::BusVolume, std::string_view{"Music"}});
     // A restart-key fade eases back with the automation, so the result screen does not jump to full volume.

@@ -171,8 +171,7 @@ void PlayOptionsPanel::Open(const PlayOptions &options, std::vector<ModeOptionDe
     draft_ = options;
     overrideJudge_ = options.judgeLevel.has_value();
     applied_.reset();
-    error_.clear();
-    errorField_.reset();
+    invalid_.reset();
     rateExpanded_ = false;
     modal_.SetVisible(true);
     RefreshValues();
@@ -184,8 +183,7 @@ void PlayOptionsPanel::Reset()
 {
     draft_ = {};
     overrideJudge_ = rateExpanded_ = false;
-    error_.clear();
-    errorField_.reset();
+    invalid_.reset();
     ui_kit::DropdownOf(*gauge_).Close();
     RefreshValues();
     RefreshTexts();
@@ -280,8 +278,7 @@ void PlayOptionsPanel::Close()
         Dismiss();
         return;
     }
-    error_ = *problem;
-    errorField_ = field;
+    invalid_ = InvalidValue{field, *problem};
     RefreshTexts();
     Layout();
     for (const auto &child : fields_[field]->Children())
@@ -318,10 +315,11 @@ void PlayOptionsPanel::RefreshTexts()
     const auto *gauge = FindHpGauge(draft_.hpGauge);
     SetText(theme_->Fonts(), *gaugeClear_, texts_->Format("PlayOptions.clear", std::format(L"{:g}",
             gauge ? gauge->clearPercent : 0.0)));
-    if (errorField_)
+    if (invalid_)
     {
-        const std::wstring detail(error_.begin(), error_.end()); // Existing numeric/domain diagnostics are ASCII.
-        modal_.SetStatus(texts_->Format("PlayOptions.invalidValue", get(FieldKeys.at(*errorField_)), detail));
+        // Existing numeric/domain diagnostics are ASCII.
+        const std::wstring detail(invalid_->reason.begin(), invalid_->reason.end());
+        modal_.SetStatus(texts_->Format("PlayOptions.invalidValue", get(FieldKeys.at(invalid_->field)), detail));
     }
     else
         modal_.SetStatus({});
