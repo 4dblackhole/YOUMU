@@ -25,15 +25,7 @@ namespace
     std::optional<std::filesystem::path> ShowCollectionFileDialog(const bool save, const std::wstring &suggestedName,
                                                                   const std::wstring &title, const std::wstring &fileType)
     {
-        const HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-        const struct ComScope
-        {
-            HRESULT result;
-            ~ComScope()
-            {
-                if (SUCCEEDED(result)) CoUninitialize();
-            }
-        } scope{initialized};
+        const auto apartment = ComApartment::TryEnter(COINIT_APARTMENTTHREADED);
         Microsoft::WRL::ComPtr<IFileDialog> dialog;
         HRESULT result = save ? CoCreateInstance(__uuidof(FileSaveDialog), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog))
                               : CoCreateInstance(__uuidof(FileOpenDialog), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog));

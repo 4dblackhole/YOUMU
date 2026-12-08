@@ -129,16 +129,7 @@ bool OptionsGeneral::SelectLanguage(const std::size_t index)
 
 void OptionsGeneral::ChooseSongsFolder()
 {
-    const HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    const struct ComScope
-    {
-        HRESULT result;
-        ~ComScope()
-        {
-            if (SUCCEEDED(result))
-                CoUninitialize();
-        }
-    } scope{initialized};
+    const auto apartment = ComApartment::TryEnter(COINIT_APARTMENTTHREADED);
     Microsoft::WRL::ComPtr<IFileOpenDialog> dialog;
     HRESULT result =
         CoCreateInstance(__uuidof(FileOpenDialog), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog));

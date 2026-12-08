@@ -22,28 +22,15 @@
 namespace
 {
     namespace fs = std::filesystem;
-    class Handle final
+    using PhantomCore::UniqueHandle;
+    // The handle a Win32 call returned; a call that gave none throws with its error, as the import reports it.
+    [[nodiscard]] UniqueHandle Required(const HANDLE value)
     {
-      public:
-        explicit Handle(HANDLE value) : value_(value)
-        {
-            if (!value || value == INVALID_HANDLE_VALUE)
-                throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
-        }
-        ~Handle()
-        {
-            CloseHandle(value_);
-        }
-        Handle(const Handle &) = delete;
-        Handle &operator=(const Handle &) = delete;
-        HANDLE Get() const noexcept
-        {
-            return value_;
-        }
-
-      private:
-        HANDLE value_;
-    };
+        UniqueHandle handle(value);
+        if (!handle)
+            throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
+        return handle;
+    }
     std::wstring Quote(std::wstring_view value)
     {
         std::wstring result = L"\"";
@@ -111,7 +98,7 @@ namespace
     };
     // Makes a Job object kill its processes when its last handle closes, so a converter never outlives this run
     // (or the game, if the game ends first).
-    void KillOnClose(const Handle &job)
+    void KillOnClose(const UniqueHandle &job)
     {
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -145,12 +132,12 @@ namespace
     RunEnd Run(const fs::path &exe, std::wstring command, const fs::path &directory, const std::stop_token stop)
     {
         SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
-        const Handle output(CreateFileW((directory / L"stdout").c_str(), GENERIC_WRITE, FILE_SHARE_READ, &security,
-                                  CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
-        const Handle errors(CreateFileW((directory / L"stderr").c_str(), GENERIC_WRITE, FILE_SHARE_READ, &security,
-                                  CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
-        const Handle input(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &security, OPEN_EXISTING, 0,
-                                 nullptr));
+        const auto output = Required(CreateFileW((directory / L"stdout").c_str(), GENERIC_WRITE, FILE_SHARE_READ,
+                                                 &security, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
+        const auto errors = Required(CreateFileW((directory / L"stderr").c_str(), GENERIC_WRITE, FILE_SHARE_READ,
+                                                 &security, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
+        const auto input = Required(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &security,
+                                                OPEN_EXISTING, 0, nullptr));
         SIZE_T size{};
         InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
         if (!size || GetLastError() != ERROR_INSUFFICIENT_BUFFER)
@@ -172,7 +159,7 @@ namespace
         startup.StartupInfo.hStdError = errors.Get();
         startup.StartupInfo.hStdInput = input.Get();
         startup.lpAttributeList = attributes;
-        const Handle job(CreateJobObjectW(nullptr, nullptr));
+        const auto job = Required(CreateJobObjectW(nullptr, nullptr));
         KillOnClose(job);
         PROCESS_INFORMATION process{};
         // Suspended until it is in the Job object, so not even its first instruction runs outside it.
@@ -180,7 +167,8 @@ namespace
                             CREATE_NO_WINDOW | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr,
                             &startup.StartupInfo, &process))
             throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
-        const Handle processHandle(process.hProcess), threadHandle(process.hThread);
+        const auto processHandle = Required(process.hProcess);
+        const auto threadHandle = Required(process.hThread);
         if (!AssignProcessToJobObject(job.Get(), processHandle.Get()))
         {
             const auto error = GetLastError();
@@ -211,22 +199,6 @@ namespace
         std::ranges::sort(files);
         return files;
     }
-    // COM for the folder dialog. A thread that already uses another apartment model keeps its own.
-    class ComApartment final
-    {
-      public:
-        ComApartment() : initialized_(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) {}
-        ~ComApartment()
-        {
-            if (initialized_)
-                CoUninitialize();
-        }
-        ComApartment(const ComApartment &) = delete;
-        ComApartment &operator=(const ComApartment &) = delete;
-
-      private:
-        bool initialized_;
-    };
     void RequireDialog(const HRESULT result)
     {
         if (FAILED(result))
@@ -409,7 +381,7 @@ namespace
 
 std::optional<std::filesystem::path> SelectOsuFolder(const TextCatalog &texts)
 {
-    const ComApartment apartment;
+    const auto apartment = PhantomCore::ComApartment::TryEnter(COINIT_APARTMENTTHREADED);
     Microsoft::WRL::ComPtr<IFileOpenDialog> dialog;
     RequireDialog(CoCreateInstance(__uuidof(FileOpenDialog), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)));
     DWORD options{};
