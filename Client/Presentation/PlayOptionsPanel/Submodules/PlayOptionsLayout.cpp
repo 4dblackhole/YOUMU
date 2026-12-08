@@ -6,45 +6,31 @@
 using namespace PhantomCore;
 using namespace ui_modal;
 
-// Body geometry from popups.css Play options: three 293.3 columns 16 apart, a 1px rule before the second and
-// third, content of those two indented 16. Fields are 40 tall, switch rows 48 with a bottom rule, groups 12 apart.
+// Body geometry of the play options design (proposals/play-options C): a 112 wide navigation, a rule, then two 282
+// wide columns of cards 16 apart. Spacing runs on a grid of 8: cards 12 apart, 12/14 inside, lines 10 apart.
 namespace
 {
-    constexpr float BodyWidth = 912, Gap = 16, ColumnWidth = (BodyWidth - Gap * 2) / 3, Indent = 16;
-    constexpr float HeadingHeight = 20, FirstTop = 32, FieldGap = 12, LabelHeight = 18, FieldHeight = 40;
-    constexpr float SwitchHeight = 48, SubIndent = 14, NumberWidth = 112, RandomGap = 14;
+    constexpr float BodyHeight = 220, BodyWidth = 712;
+    constexpr float NavWidth = 112, NavTabHeight = 36, NavGap = 8, NavIcon = 18, NavPadding = 10;
+    constexpr float ContentLeft = NavWidth + 20, ColumnGap = 16;
+    constexpr float ColumnWidth = (BodyWidth - ContentLeft - ColumnGap) / 2;
+    constexpr float CardPadX = 14, CardPadY = 12, CardLineGap = 10, CardGap = 12;
+    constexpr float TitleHeight = 24, ControlHeight = 28, IconSize = 18, IconGap = 8;
+    constexpr float SwitchWidth = 40, SwitchHeight = 24, InlineGap = 10, ToggleGap = 16;
+    // A card of one line (its name and its control), and of a title line over one or two lines of controls.
+    constexpr float LineCard = CardPadY * 2 + ControlHeight;
+    constexpr float TitleCard = CardPadY * 2 + TitleHeight + CardLineGap + ControlHeight;
+    constexpr float PitchCard = TitleCard + CardLineGap + SwitchHeight;
+    static_assert(TitleCard + CardGap + PitchCard <= BodyHeight, "The speed cards fit the body.");
+    static_assert(LineCard * 3 + CardGap * 2 <= BodyHeight, "The General right column fits the body.");
+
     [[nodiscard]] constexpr float ColumnLeft(const std::size_t column) noexcept
     {
-        return (ColumnWidth + Gap) * static_cast<float>(column) + (column == 0 ? 0.0F : Indent);
+        return ContentLeft + (ColumnWidth + ColumnGap) * static_cast<float>(column);
     }
-    [[nodiscard]] constexpr float ContentWidth(const std::size_t column) noexcept
+    [[nodiscard]] float LabelWidth(const Visual2DNode &label, const float size)
     {
-        return column == 0 ? ColumnWidth : ColumnWidth - Indent;
-    }
-    // Difficulty: scroll speed, accelerate (+ pitch switches), JudgeLevel override (+ box), HP gauge.
-    [[nodiscard]] constexpr float DifficultyHeight(const bool expanded, const bool judge) noexcept
-    {
-        float top = FirstTop + LabelHeight + 6 + FieldHeight + FieldGap; // Scroll speed.
-        top += 24 + 6 + FieldHeight + FieldGap;                          // Accelerate.
-        if (expanded)
-            top += 8 + SwitchHeight * 2 + 8;
-        top += SwitchHeight + (judge ? 8 + FieldHeight : 0.0F) + FieldGap;
-        return top + LabelHeight + 6 + FieldHeight; // HP gauge.
-    }
-    [[nodiscard]] constexpr float LayoutHeight(const bool random) noexcept
-    {
-        const float switches = FirstTop + SwitchHeight * 2 + FieldGap;
-        return random ? switches + RandomGap + (LabelHeight + 6 + FieldHeight) * 2 + 8 : switches;
-    }
-    // Assist: Ignore scroll effects and Metronome switches, then each mode option's label and its value tabs
-    // (Taiko: max strokes 1..4), FieldGap apart.
-    constexpr float ModeTabHeight = 28, ModeRowHeight = LabelHeight + 6 + ModeTabHeight;
-    [[nodiscard]] constexpr float AssistHeight(const std::size_t modeRows) noexcept
-    {
-        const float switches = FirstTop + SwitchHeight * 2 + FieldGap;
-        if (modeRows == 0)
-            return switches;
-        return switches + (ModeRowHeight + FieldGap) * static_cast<float>(modeRows) - FieldGap;
+        return EstimateWidth(label.GetComponent<TextVisualComponent>()->Text(), size) + 4;
     }
 } // namespace
 
@@ -54,148 +40,205 @@ void PlayOptionsPanel::SetViewport(const std::uint32_t height)
     Layout();
 }
 
-float PlayOptionsPanel::ColumnHeight(const std::size_t column) const noexcept
+void PlayOptionsPanel::PlaceCard(const CardNodes &card, const Rect bounds, const bool shown)
 {
-    // A hidden invalid random value must remain repairable without enabling Random.
-    const bool randomDetails = draft_.random.enabled || RandomValueInvalid();
-    if (column == 0)
-        return DifficultyHeight(rateExpanded_, overrideJudge_);
-    if (column == 1)
-        return LayoutHeight(randomDetails);
-    return AssistHeight(modeOptionRows_.size());
+    card.fill->SetVisible(shown);
+    for (const auto &edge : card.edges)
+        edge->SetVisible(shown);
+    card.icon->SetVisible(shown);
+    card.name->SetVisible(shown);
+    if (!shown)
+        return;
+    Place(*card.fill, bounds, BodyHeight);
+    Place(*card.edges[0], {bounds.x, bounds.y, bounds.width, 1}, BodyHeight);
+    Place(*card.edges[1], {bounds.x, bounds.y + bounds.height - 1, bounds.width, 1}, BodyHeight);
+    Place(*card.edges[2], {bounds.x, bounds.y, 1, bounds.height}, BodyHeight);
+    Place(*card.edges[3], {bounds.x + bounds.width - 1, bounds.y, 1, bounds.height}, BodyHeight);
+    PlaceTitle(card, bounds, shown);
 }
 
-void PlayOptionsPanel::PlaceSwitchRow(const Flag flag, const float left, const float top, const float width,
-                                      const float height)
+void PlayOptionsPanel::PlaceTitle(const CardNodes &card, const Rect bounds, const bool shown)
+{
+    if (!shown)
+        return;
+    // A one-line card centres its line; a titled card puts the title at the top.
+    const bool line = bounds.height <= LineCard;
+    const float lineTop = bounds.y + CardPadY + (line ? (ControlHeight - TitleHeight) / 2 : 0);
+    Place(*card.icon, {bounds.x + CardPadX, lineTop + (TitleHeight - IconSize) / 2, IconSize, IconSize}, BodyHeight);
+    const float nameLeft = bounds.x + CardPadX + IconSize + IconGap;
+    Place(*card.name, {nameLeft, lineTop, bounds.x + bounds.width - CardPadX - nameLeft, TitleHeight}, BodyHeight);
+}
+
+void PlayOptionsPanel::PlaceSwitchRow(const Flag flag, const Rect bounds, const float labelWidth, const bool shown)
 {
     auto &row = flags_[flag];
-    row.row->SetVisible(true);
-    Place(*row.row, {left, top, width, SwitchHeight}, height);
-    row.label->SetBounds({0, 0, width - 52, SwitchHeight});
-    row.toggle->SetBounds({width - 40, (SwitchHeight - 24) / 2, 40, 24});
-    row.rule->SetBounds({0, 0, width, 1});
+    row.row->SetVisible(shown);
+    if (!shown)
+        return;
+    Place(*row.row, bounds, BodyHeight);
+    // The name from the left and the switch at the right end, both centred in the row.
+    row.label->SetBounds({0, 0, labelWidth, bounds.height});
+    row.toggle->SetBounds({bounds.width - SwitchWidth, (bounds.height - SwitchHeight) / 2, SwitchWidth, SwitchHeight});
 }
 
-float PlayOptionsPanel::LayoutDifficulty(const float height)
+void PlayOptionsPanel::PlaceBox(const Box box, const Rect bounds, const bool shown)
 {
-    constexpr float left = ColumnLeft(0), width = ContentWidth(0);
-    float top = FirstTop;
-    Place(*labels_[Speed], {left, top, width, LabelHeight}, height);
-    top += LabelHeight + 6;
-    // The x / BPM tabs; the field follows 8 after them.
+    boxes_[box]->SetVisible(shown);
+    if (shown)
+        Place(*boxes_[box], bounds, BodyHeight);
+}
+
+void PlayOptionsPanel::LayoutNavigation()
+{
+    for (std::size_t i = 0; i < navTabs_.size(); ++i)
+    {
+        const bool chosen = (i == 0) == (pane_ == Pane::General);
+        auto &tab = *navTabs_[i];
+        Place(tab, {0, (NavTabHeight + NavGap) * static_cast<float>(i), NavWidth - NavPadding, NavTabHeight},
+              BodyHeight);
+        // The chosen tab is a cobalt face; the other shows through the panel until the pointer is over it.
+        const Color face = chosen ? ui_colors::theme::Brand : Color{1, 1, 1, 0};
+        tab.GetComponent<SpriteVisualComponent>()->SetStyle(
+            {face, chosen ? face : ui_colors::Rgb(0xFFFFFF, .6F), chosen ? face : ui_colors::Rgb(0xE6EEFC), face});
+        const Color ink = chosen ? ui_colors::White : Ink;
+        navLabels_[i]->GetComponent<TextVisualComponent>()->SetTextColor(ink);
+        navIcons_[i]->GetComponent<SpriteVisualComponent>()->SetTint(ink);
+        navIcons_[i]->SetBounds({NavPadding, (NavTabHeight - NavIcon) / 2, NavIcon, NavIcon});
+        navLabels_[i]->SetBounds({NavPadding + NavIcon + IconGap, 0, NavWidth - NavPadding * 2 - NavIcon - IconGap,
+                                  NavTabHeight});
+    }
+    Place(*navRule_, {NavWidth, 0, 1, BodyHeight}, BodyHeight);
+}
+
+void PlayOptionsPanel::LayoutGeneral(const bool shown)
+{
+    const float left = ColumnLeft(0), right = ColumnLeft(1), inner = ColumnWidth - CardPadX * 2;
+    // Overall Speed and Accelerate: title with the BPM / x tabs at its right, then the box and the other unit's value.
     const float unitWidth = UnitTabWidths[0] + UnitTabGap + UnitTabWidths[1];
-    const float fieldLeft = left + unitWidth + UnitTabGap - 8;
-    Place(*unitTabs_, {left, top, unitWidth, 28}, height);
-    ui_kit::TabsOf(*unitTabs_).SetChosen(draft_.scrollUnit == PlayOptions::ScrollUnit::Bpm ? 1 : 0);
-    PlaceField(*fields_[Speed], {fieldLeft, top, NumberWidth, FieldHeight}, height);
-    top += FieldHeight + FieldGap;
-
-    const float rateWidth = EstimateWidth(labels_[Rate]->GetComponent<TextVisualComponent>()->Text(), 13);
-    Place(*labels_[Rate], {left, top, rateWidth + 4, 24}, height);
-    Place(*rateRange_, {left + rateWidth + 8, top + 4, width - rateWidth - 8 - 32, 16}, height);
-    Place(*rateMore_, {left + width - 24, top, 24, 24}, height);
-    rateMoreIcon_->SetBounds({5, 5, 14, 14});
-    top += 24 + 6;
-    // Accelerate has the same x / BPM tabs before its field as the scroll speed.
-    Place(*rateUnitTabs_, {left, top, unitWidth, 28}, height);
-    ui_kit::TabsOf(*rateUnitTabs_).SetChosen(draft_.accelerateUnit == PlayOptions::ScrollUnit::Bpm ? 1 : 0);
-    PlaceField(*fields_[Rate], {fieldLeft, top, NumberWidth, FieldHeight}, height);
-    top += FieldHeight + FieldGap;
-    // The pitch switches hang 8 under the field and keep the usual gap below them.
-    if (rateExpanded_)
-        top += 8 - FieldGap;
-
-    flags_[MusicPitch].row->SetVisible(rateExpanded_);
-    flags_[HitPitch].row->SetVisible(rateExpanded_);
-    subRules_[0]->SetVisible(rateExpanded_);
-    if (rateExpanded_)
+    const std::array<float, 2> tops{0, TitleCard + CardGap};
+    const std::array<float, 2> heights{TitleCard, PitchCard};
+    for (std::size_t i = 0; i < unitTabs_.size(); ++i)
     {
-        Place(*subRules_[0], {left, top, 2, SwitchHeight * 2 + 8}, height);
-        PlaceSwitchRow(MusicPitch, left + SubIndent, top, width - SubIndent, height);
-        PlaceSwitchRow(HitPitch, left + SubIndent, top + SwitchHeight + 8, width - SubIndent, height);
-        top += SwitchHeight * 2 + 8 + FieldGap;
+        const auto box = static_cast<Box>(i);
+        const Rect card{left, tops[i], ColumnWidth, heights[i]};
+        PlaceCard(cards_[i == 0 ? SpeedCard : RateCard], card, shown);
+        unitTabs_[i]->SetVisible(shown);
+        alternates_[i]->SetVisible(shown);
+        PlaceBox(box, {left + CardPadX, tops[i] + CardPadY + TitleHeight + CardLineGap, BoxWidth, ControlHeight},
+                 shown);
+        if (!shown)
+            continue;
+        Place(*unitTabs_[i], {left + ColumnWidth - CardPadX - unitWidth, tops[i] + CardPadY - 2, unitWidth, 28},
+              BodyHeight);
+        ui_kit::TabsOf(*unitTabs_[i]).SetChosen(UnitOf(box) == PlayOptions::ScrollUnit::Bpm ? 0 : 1);
+        const float valueTop = tops[i] + CardPadY + TitleHeight + CardLineGap;
+        Place(*alternates_[i], {left + CardPadX + BoxWidth + InlineGap, valueTop, 90, ControlHeight}, BodyHeight);
     }
-
-    PlaceSwitchRow(OverrideJudge, left, top, width, height);
-    top += SwitchHeight;
-    fields_[Judge]->SetVisible(overrideJudge_);
-    judgeUnit_->SetVisible(overrideJudge_);
-    subRules_[1]->SetVisible(overrideJudge_);
-    if (overrideJudge_)
+    // NSV at the right end of the speed's value line.
+    const float nsvWidth = LabelWidth(*flags_[Nsv].label, 12);
+    PlaceSwitchRow(Nsv, {left + ColumnWidth - CardPadX - nsvWidth - 8 - SwitchWidth,
+                         CardPadY + TitleHeight + CardLineGap, nsvWidth + 8 + SwitchWidth, ControlHeight},
+                   nsvWidth, shown);
+    // Pitch: its name, then BGM and Hitsound at the right of Accelerate's last line.
+    const float pitchTop = tops[1] + PitchCard - CardPadY - SwitchHeight;
+    pitchLabel_->SetVisible(shown);
+    float toggleRight = left + ColumnWidth - CardPadX;
+    for (const Flag flag : {HitPitch, MusicPitch})
     {
-        top += 8;
-        Place(*subRules_[1], {left, top, 2, FieldHeight}, height);
-        PlaceField(*fields_[Judge], {left + SubIndent, top, NumberWidth, FieldHeight}, height);
-        Place(*judgeUnit_, {left + SubIndent + NumberWidth + 8, top, 60, FieldHeight}, height);
-        top += FieldHeight;
+        const float labelWidth = LabelWidth(*flags_[flag].label, 12);
+        const float width = labelWidth + 8 + SwitchWidth;
+        PlaceSwitchRow(flag, {toggleRight - width, pitchTop, width, SwitchHeight}, labelWidth, shown);
+        toggleRight -= width + ToggleGap;
     }
-    top += FieldGap;
+    if (shown)
+        Place(*pitchLabel_, {left + CardPadX, pitchTop, inner / 3, SwitchHeight}, BodyHeight);
 
-    const float gaugeWidth = EstimateWidth(gaugeLabel_->GetComponent<TextVisualComponent>()->Text(), 13);
-    Place(*gaugeLabel_, {left, top, gaugeWidth + 4, LabelHeight}, height);
-    Place(*gaugeClear_, {left + gaugeWidth + 8, top + 1, 120, 16}, height);
-    top += LabelHeight + 6;
-    Place(*gauge_, {left, top, width, FieldHeight}, height);
-    return top + FieldHeight;
+    // JudgeLevel: name, switch, then its value (dim while the chart's own JudgeLevel stays).
+    const float titleLeft = right + CardPadX + IconSize + IconGap;
+    const float boxLeft = right + ColumnWidth - CardPadX - BoxWidth;
+    PlaceCard(cards_[JudgeCard], {right, 0, ColumnWidth, LineCard}, shown);
+    PlaceSwitchRow(OverrideJudge, {titleLeft, CardPadY, boxLeft - InlineGap - titleLeft, ControlHeight},
+                   LabelWidth(*flags_[OverrideJudge].label, 14), shown);
+    PlaceBox(Judge, {boxLeft, CardPadY, BoxWidth, ControlHeight}, shown);
+    boxes_[Judge]->SetEnabled(overrideJudge_);
+    // HP: name and the gauge with its clear criterion.
+    const float hpTop = LineCard + CardGap;
+    PlaceCard(cards_[HpCard], {right, hpTop, ColumnWidth, LineCard}, shown);
+    gauge_->SetVisible(shown);
+    const float gaugeLeft = titleLeft + LabelWidth(*cards_[HpCard].name, 14) + InlineGap;
+    if (shown)
+        Place(*gauge_, {gaugeLeft, hpTop + CardPadY, right + ColumnWidth - CardPadX - gaugeLeft, ControlHeight},
+              BodyHeight);
+    // Metronome: a card that is one switch.
+    const float metronomeTop = hpTop + LineCard + CardGap;
+    PlaceCard(cards_[MetronomeCard], {right, metronomeTop, ColumnWidth, LineCard}, shown);
+    PlaceSwitchRow(Metronome, {titleLeft, metronomeTop + CardPadY, right + ColumnWidth - CardPadX - titleLeft,
+                               ControlHeight},
+                   LabelWidth(*flags_[Metronome].label, 14), shown);
 }
 
-float PlayOptionsPanel::LayoutLayoutColumn(const float height)
+void PlayOptionsPanel::LayoutMode(const bool shown)
 {
-    constexpr float left = ColumnLeft(1), width = ContentWidth(1);
-    PlaceSwitchRow(Mirror, left, FirstTop, width, height);
-    PlaceSwitchRow(Random, left, FirstTop + SwitchHeight + FieldGap, width, height);
-    const bool randomDetails = draft_.random.enabled || RandomValueInvalid();
-    for (auto *node : {labels_[Seed].Get(), fields_[Seed].Get(), labels_[Probability].Get(), fields_[Probability].Get(),
-                       probabilityUnit_.Get()})
-        node->SetVisible(randomDetails);
-    if (!randomDetails)
-        return FirstTop + SwitchHeight * 2 + FieldGap;
-    const float subLeft = left + SubIndent, subWidth = width - SubIndent;
-    float top = FirstTop + SwitchHeight * 2 + FieldGap + RandomGap;
-    Place(*labels_[Seed], {subLeft, top, subWidth, LabelHeight}, height);
-    PlaceField(*fields_[Seed], {subLeft, top + LabelHeight + 6, subWidth, FieldHeight}, height);
-    top += LabelHeight + 6 + FieldHeight + 8;
-    Place(*labels_[Probability], {subLeft, top, subWidth, LabelHeight}, height);
-    PlaceField(*fields_[Probability], {subLeft, top + LabelHeight + 6, NumberWidth, FieldHeight}, height);
-    Place(*probabilityUnit_, {subLeft + NumberWidth + 8, top + LabelHeight + 6, 20, FieldHeight}, height);
-    return top + LabelHeight + 6 + FieldHeight;
-}
-
-void PlayOptionsPanel::LayoutAssist(const float height)
-{
-    constexpr float left = ColumnLeft(2), width = ContentWidth(2);
-    PlaceSwitchRow(IgnoreScroll, left, FirstTop, width, height);
-    PlaceSwitchRow(Metronome, left, FirstTop + SwitchHeight + FieldGap, width, height);
-    float top = FirstTop + SwitchHeight * 2 + FieldGap;
-    for (const auto &row : modeOptionRows_)
+    const float left = ColumnLeft(0), right = ColumnLeft(1), inner = ColumnWidth - CardPadX * 2;
+    // The mode's own options in the left column, one card each: name, then one tab per value.
+    float top = 0;
+    for (const auto &option : modeOptionCards_)
     {
-        const float labelWidth = EstimateWidth(row.label->GetComponent<TextVisualComponent>()->Text(), 13);
-        Place(*row.label, {left, top, labelWidth + 4, LabelHeight}, height);
-        Place(*row.range, {left + labelWidth + 8, top + 1, width - labelWidth - 8, 16}, height);
-        // The chosen value, or the default when none is chosen yet.
-        const int chosen = ModeOptionValue(draft_.modeOptions, row.definition);
-        auto &tabs = ui_kit::TabsOf(*row.tabs);
+        PlaceCard(option.card, {left, top, ColumnWidth, TitleCard}, shown);
+        option.tabs->SetVisible(shown);
+        auto &tabs = ui_kit::TabsOf(*option.tabs);
         const auto count = static_cast<float>(tabs.Tabs().size());
-        Place(*row.tabs, {left, top + LabelHeight + 6, count * ModeTabWidth + std::max(count - 1, 0.0F) * ModeTabGap,
-                          ModeTabHeight}, height);
-        tabs.SetChosen(static_cast<std::size_t>(chosen - row.definition.minimum));
-        top += ModeRowHeight + FieldGap;
+        if (shown && count > 0)
+        {
+            const float width = (inner - ModeTabGap * (count - 1)) / count;
+            auto values = tabs.Tabs();
+            const bool resized = std::ranges::any_of(values, [width](const Tab &tab) { return tab.width != width; });
+            if (resized)
+            {
+                for (auto &tab : values)
+                    tab.width = width;
+                tabs.SetTabs(std::move(values));
+            }
+            Place(*option.tabs, {left + CardPadX, top + CardPadY + TitleHeight + CardLineGap, inner, ControlHeight},
+                  BodyHeight);
+            // The chosen value, or the default when none is chosen yet.
+            const int chosen = ModeOptionValue(draft_.modeOptions, option.definition);
+            tabs.SetChosen(static_cast<std::size_t>(chosen - option.definition.minimum));
+        }
+        top += TitleCard + CardGap;
     }
+    // Mirror and Random in the right column: the note layout.
+    const float titleLeft = right + CardPadX + IconSize + IconGap, titleWidth = right + ColumnWidth - CardPadX - titleLeft;
+    PlaceCard(cards_[MirrorCard], {right, 0, ColumnWidth, LineCard}, shown);
+    PlaceSwitchRow(Mirror, {titleLeft, CardPadY, titleWidth, ControlHeight}, LabelWidth(*flags_[Mirror].label, 14),
+                   shown);
+    const float randomTop = LineCard + CardGap;
+    PlaceCard(cards_[RandomCard], {right, randomTop, ColumnWidth, TitleCard}, shown);
+    PlaceSwitchRow(Random, {titleLeft, randomTop + CardPadY, titleWidth, TitleHeight},
+                   LabelWidth(*flags_[Random].label, 14), shown);
+    // The attempt probability and the seed: dim while Random is off (they keep their values); a refused seed stays
+    // in reach so it can be repaired without turning Random on.
+    const float valueTop = randomTop + CardPadY + TitleHeight + CardLineGap;
+    PlaceBox(Probability, {right + CardPadX, valueTop, BoxWidth + 24, ControlHeight}, shown);
+    boxes_[Probability]->SetEnabled(draft_.random.enabled);
+    seedLabel_->SetVisible(shown);
+    seed_->SetVisible(shown);
+    if (!shown)
+        return;
+    constexpr float seedWidth = 112;
+    const float seedLeft = right + ColumnWidth - CardPadX - seedWidth;
+    const float seedLabelWidth = LabelWidth(*seedLabel_, 12);
+    Place(*seedLabel_, {seedLeft - InlineGap - seedLabelWidth, valueTop, seedLabelWidth, ControlHeight}, BodyHeight);
+    PlaceField(*seed_, {seedLeft, valueTop, seedWidth, ControlHeight}, BodyHeight);
+    StyleField(*seed_, SeedReachable());
 }
 
 void PlayOptionsPanel::Layout()
 {
     if (height_ == 0)
         return;
-    const float height = std::max({ColumnHeight(0), ColumnHeight(1), ColumnHeight(2)});
-    modal_.Layout(height);
-    for (std::size_t i = 0; i < headings_.size(); ++i)
-        Place(*headings_[i], {ColumnLeft(i), 0, ContentWidth(i), HeadingHeight}, height);
-    for (std::size_t i = 0; i < columnRules_.size(); ++i)
-        Place(*columnRules_[i], {(ColumnWidth + Gap) * static_cast<float>(i + 1), 0, 1, height}, height);
-    static_cast<void>(LayoutDifficulty(height));
-    static_cast<void>(LayoutLayoutColumn(height));
-    LayoutAssist(height);
-    for (std::size_t i = 0; i < fields_.size(); ++i)
-        StyleField(*fields_[i], true);
+    modal_.Layout(BodyHeight);
+    LayoutNavigation();
+    LayoutGeneral(pane_ == Pane::General);
+    LayoutMode(pane_ == Pane::Mode);
 }

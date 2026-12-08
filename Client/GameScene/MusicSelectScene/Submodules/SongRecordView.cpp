@@ -6,6 +6,7 @@
 #include "Catalog/SongCatalog.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "Presentation/AccuracyText.h"
+#include "Texts/PlayOptionMarks.h"
 #include "Presentation/RankName.h"
 #include "Presentation/ScoreText.h"
 #include "Presentation/UiKit.h"
@@ -439,7 +440,7 @@ void SongRecordView::Show(const std::vector<LoadedRecord> &records)
         auto &score = CreateNumber(theme_->Fonts(), row, {mainLeft, 5.0F, 150.0F, 24.0F}, ScoreText(r.score),
                                    ScoreSize, 800, theme::Ink,
                                    "Score");
-        auto tokens = RecordOptionTokens(r.options);
+        auto tokens = RecordOptionTokens(r.options, RecordOptionMarksOf(*texts_));
         auto &options = CreateNumber(theme_->Fonts(), row, {mainLeft, OptionTop, ContentRight - mainLeft, OptionHeight},
                                      JoinRecordOptions(tokens, tokens.size()), OptionSize, 700, theme::BrandText,
                                      "Options", TextAlignment::Trailing, false);

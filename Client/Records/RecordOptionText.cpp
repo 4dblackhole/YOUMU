@@ -16,22 +16,22 @@ namespace
     }
 } // namespace
 
-std::vector<std::wstring> RecordOptionTokens(const PlayOptions &options)
+std::vector<std::wstring> RecordOptionTokens(const PlayOptions &options, const RecordOptionMarks &marks)
 {
     std::vector<std::wstring> tokens;
     if (options.accelerate != 1.0)
-        tokens.push_back(L"AC" + Decimal(options.accelerate) + L"x");
+        tokens.push_back(marks.accelerate + Decimal(options.accelerate) + L"x");
     if (options.judgeLevel)
-        tokens.emplace_back(L"JL");
+        tokens.push_back(marks.judgeLevel);
     if (options.mirror)
-        tokens.emplace_back(L"MR");
+        tokens.push_back(marks.mirror);
     if (options.random.enabled)
-        tokens.emplace_back(L"RD");
+        tokens.push_back(marks.random);
     if (options.ignoreScrollEffects)
-        tokens.emplace_back(L"CS");
+        tokens.push_back(marks.ignoreScroll);
     const bool bpmScroll = options.scrollUnit == PlayOptions::ScrollUnit::Bpm;
     if (bpmScroll || options.scrollSpeed != 1.0)
-        tokens.push_back(L"SS" + Decimal(options.scrollSpeed) + (bpmScroll ? L"" : L"x"));
+        tokens.push_back(marks.scrollSpeed + Decimal(options.scrollSpeed) + (bpmScroll ? L"" : L"x"));
     return tokens;
 }
 

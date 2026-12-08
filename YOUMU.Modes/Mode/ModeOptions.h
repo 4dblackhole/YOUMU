@@ -13,7 +13,7 @@ struct ModeOptionDefinition
 {
     // Stable key in PlayOptions::modeOptions, in records and in record queries (matched case-insensitively there).
     std::string key;
-    // PlayOptions.<textKey> names the option; PlayOptions.<textKey>Range describes what its values mean.
+    // PlayOptions.<textKey> names the option.
     std::string textKey;
     // The text key a record row's tooltip names it with (Records.stroke).
     std::string recordTextKey;
