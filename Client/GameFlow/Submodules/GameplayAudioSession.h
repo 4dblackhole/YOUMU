@@ -69,6 +69,9 @@ class GameplayAudioSession final
     void SetMusicFade(float fade) { router_.SetMusicFade(fade); }
     void PauseMusicAndStopSamples() { router_.PauseMusicAndStopSamples(); }
     void StopAllVoices() noexcept { router_.StopAllVoices(); }
+    // A completed play's music, still playing at chart time `time` and `rate` (Accelerate), leaves the session to go on
+    // into the result screen; empty without playing music. The session then has no music.
+    [[nodiscard]] std::optional<ContinuingMusic> ReleaseMusic(RhythmTime time, double rate);
     void Update() { router_.Update(); }
     [[nodiscard]] std::string_view Error() const noexcept;
     // Why this attempt plays without the chart's music file (it did not load, prepare or start); none while it plays
@@ -93,6 +96,7 @@ class GameplayAudioSession final
     bool registered_{};
     bool musicRegistered_{};
     std::filesystem::path musicFile_; // The music file's name, for MusicWarning.
+    std::filesystem::path musicPath_; // The whole path, which the continuing music names its song by.
     std::optional<std::string> musicWarning_;
     AudioResourceState resources_{AudioResourceState::Loading};
     double nextPoll_{};

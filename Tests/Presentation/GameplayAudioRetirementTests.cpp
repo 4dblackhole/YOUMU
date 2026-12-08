@@ -1,4 +1,6 @@
 #include "Audio/GameplayAudioRouter.h"
+#include "GameFlow/PlayResultSlot.h"
+#include "GameScene/MusicSelectScene/Submodules/SongPreviewController.h"
 #include "PhantomCore.h"
 #include "Presentation/VolumeOverlay.h"
 #include <array>
@@ -18,6 +20,7 @@ namespace
         StopBehavior stop{};
         AudioClipStatus state{AudioClipLoadState::Ready};
         bool playing{true};
+        float volume{1.0F};
         unsigned destroyed{};
         unsigned cancelled{};
     };
@@ -46,7 +49,8 @@ namespace
             return true;
         }
         bool SetPaused(bool, std::string& error) override { error.clear(); return true; }
-        bool SetVolume(float, std::string& error) override { error.clear(); return true; }
+        bool SetVolume(float volume, std::string& error) override
+        { probe_->volume = volume; error.clear(); return true; }
         bool SetPitch(float, std::string& error) override { error.clear(); return true; }
         bool SetDelay(std::uint64_t, std::optional<std::uint64_t>, std::string& error) override
         { error.clear(); return true; }
@@ -77,11 +81,35 @@ namespace
         std::shared_ptr<ClipProbe> probe_;
     };
 
+    unsigned clipsCreated{};
     std::unique_ptr<IAudioClipBackend> CreateClip(
         IAudioBackend&, const std::filesystem::path&, AudioLoadMode, std::string&)
     {
+        ++clipsCreated;
         return std::make_unique<ProbeClip>(nextClip);
     }
+
+    // The last parameter and bypass of each effect a probe bus added.
+    struct EffectState
+    {
+        float value{};
+        bool bypassed{};
+    };
+    std::map<AudioEffectType, EffectState> effectStates;
+    int liveEffects{}, liveBuses{};
+    class ProbeEffect final : public IAudioEffectBackend
+    {
+    public:
+        explicit ProbeEffect(AudioEffectType type) : type_(type) { ++liveEffects; }
+        ~ProbeEffect() override { --liveEffects; }
+        AudioEffectType Type() const noexcept override { return type_; }
+        bool SetBypass(bool bypass, std::string& error) override
+        { effectStates[type_].bypassed = bypass; error.clear(); return true; }
+        bool SetParameter(AudioEffectParameter, float value, std::string& error) override
+        { effectStates[type_].value = value; error.clear(); return true; }
+    private:
+        AudioEffectType type_;
+    };
 
     // Bus volumes by name, as the router sets them, and the mixer clock the bus probe reports (0: unknown).
     std::map<std::string, float, std::less<>> busVolumes;
@@ -89,7 +117,8 @@ namespace
     class ProbeBus final : public IAudioBusBackend
     {
     public:
-        explicit ProbeBus(std::string name) : name_(std::move(name)) {}
+        explicit ProbeBus(std::string name) : name_(std::move(name)) { ++liveBuses; }
+        ~ProbeBus() override { --liveBuses; }
         std::string_view Name() const noexcept override { return name_; }
         bool SetVolume(float volume, std::string& error) override
         { busVolumes[name_] = volume; error.clear(); return true; }
@@ -97,8 +126,8 @@ namespace
         bool SetMuted(bool, std::string& error) override { error.clear(); return true; }
         bool AddFadePoint(std::uint64_t, float, bool, std::string& error) override { error.clear(); return true; }
         bool ClearFadePoints(std::uint64_t, std::uint64_t, std::string& error) override { error.clear(); return true; }
-        std::unique_ptr<IAudioEffectBackend> AddEffect(AudioEffectType, std::string& error) override
-        { error = "No effects in the bus probe."; return {}; }
+        std::unique_ptr<IAudioEffectBackend> AddEffect(AudioEffectType type, std::string& error) override
+        { error.clear(); return std::make_unique<ProbeEffect>(type); }
     private:
         std::string name_;
     };
@@ -189,6 +218,238 @@ namespace
         Check(saved == AudioVolumes{} && busVolumes.at("Music") == 1 && busVolumes.at("TickSound") == 1,
               "Back at 100% both play at full, as before.");
         router.Shutdown();
+        audio.Shutdown();
+    }
+
+    // A started play's Music bus with the YME values a chart might leave at its end: half volume, a 500 Hz low-pass,
+    // a 2000 Hz high-pass, a 0.5 reverb send. Music volume 0.8; the probe song is a second long and plays from 0.2 s.
+    void StartPlayedMusic(GameplayAudioRouter &router, AudioSystem &audio)
+    {
+        std::string error;
+        Check(router.Initialize(audio, error), error.c_str());
+        router.SetVolumes(.8F, 1);
+        Check(router.RegisterSound("Music.Track", "song.ogg", AudioLoadMode::Sample, error, false), error.c_str());
+        Check(router.PrepareResources() == AudioResourceState::Ready, "The probe music loads.");
+        static_cast<void>(router.PrepareMusicAt(RhythmTime{200'000}));
+        const std::array automation{AutomationValue{EffectCommandType::BusVolume, "Music", .5},
+                                    AutomationValue{EffectCommandType::LowPassCutoff, "Music", 500},
+                                    AutomationValue{EffectCommandType::HighPassCutoff, "Music", 2000},
+                                    AutomationValue{EffectCommandType::ReverbSend, "Music", .5}};
+        router.ApplyAutomation(automation);
+    }
+
+    // A completed play's music leaves the router, eases its YME effects back to the original sound through the result
+    // screen, and song select takes it over without a new voice; at its end it pauses a second and plays the song
+    // again from its start position.
+    void TestMusicHandoff()
+    {
+        busVolumes.clear();
+        effectStates.clear();
+        auto probe = std::make_shared<ClipProbe>();
+        nextClip = probe;
+        AudioSystem audio;
+        std::string error;
+        Check(audio.Initialize({}, &CreateBusBackend, &CreateClip, error), error.c_str());
+        AudioPlaybackManager playback;
+        GameplayAudioRouter router(playback);
+        StartPlayedMusic(router, audio);
+        Check(busVolumes.at("Music") == .5F * .8F && effectStates.at(AudioEffectType::LowPass).value == 500,
+              "The play leaves its YME values on the Music bus.");
+
+        std::optional<ContinuingMusic> music = router.ReleaseMusic("song.ogg", 200'000, 1.5);
+        Check(music.has_value() && music->Playing() && music->AudioPath() == "song.ogg",
+              "A playing music voice leaves the router as continuing music.");
+        router.Shutdown();
+        playback.Update();
+        Check(playback.PlaybackCount() == 1 && probe->playing && music->Playing(),
+              "The play's shutdown leaves the carried voice playing.");
+        Check(busVolumes.at("Music") == .5F * .8F, "The hand-over keeps the music as loud as it was.");
+
+        PlayResultSlot slot;
+        slot.PutMusic(std::move(music));
+        slot.UpdateMusic(.15, .8F);
+        const auto &lowPass = effectStates.at(AudioEffectType::LowPass);
+        const float halfway = static_cast<float>(500 * std::sqrt(22'000.0 / 500));
+        Check(std::abs(lowPass.value - halfway) < 1 && !lowPass.bypassed,
+              "Halfway through the ease the low-pass cutoff stands halfway up in pitch.");
+        Check(std::abs(effectStates.at(AudioEffectType::Reverb).value - -60.0F) < .01F,
+              "Halfway through the ease the reverb is halfway down in dB.");
+        const float highHalfway = static_cast<float>(2000 * std::sqrt(10.0 / 2000));
+        Check(std::abs(effectStates.at(AudioEffectType::HighPass).value - highHalfway) < .1F,
+              "Halfway through the ease the high-pass cutoff stands halfway down in pitch.");
+        Check(std::abs(busVolumes.at("Music") - .75F * .8F) < 1e-6F,
+              "Halfway through the ease the volume automation is halfway back to 1.");
+        slot.UpdateMusic(.2, .6F);
+        const bool filtersOff =
+            effectStates.at(AudioEffectType::LowPass).bypassed && effectStates.at(AudioEffectType::HighPass).bypassed;
+        Check(filtersOff && effectStates.at(AudioEffectType::Reverb).bypassed,
+              "Once eased the effects are bypassed: the original sound.");
+        Check(busVolumes.at("Music") == .6F && slot.HasMusic(),
+              "Once eased the music follows the player's volume alone (Alt+wheel on the result screen).");
+
+        SongPreviewController preview(playback);
+        preview.Initialize(audio);
+        preview.SetVolumeScale(.6F);
+        unsigned clipsBefore = clipsCreated;
+        std::optional<ContinuingMusic> taken = slot.TakeMusic();
+        Check(taken.has_value() && !slot.HasMusic(), "Song select takes the music from the slot.");
+        preview.Adopt(std::move(*taken));
+        const bool sameVoice = playback.PlaybackCount() == 1 && clipsCreated == clipsBefore;
+        Check(preview.CurrentTrack() == "song.ogg" && preview.State().IsPlaying() && sameVoice,
+              "Song select plays the same voice on, opening nothing.");
+        Check(preview.State().PositionMicroseconds() == 725'000,
+              "The carried position counts at the play's rate (0.35 s at 1.5x after 0.2 s).");
+        Check(busVolumes.at("Music") == 1 && probe->volume == .6F,
+              "The player's volume moves from the bus to the voice in the same frame.");
+        static_cast<void>(preview.UpdatePreviewAudio(.1, SongPreviewController::EndBehavior::Repeat));
+        Check(preview.State().PositionMicroseconds() == 875'000, "Song select counts on at the carried rate.");
+
+        // A carried 1.5x song moved by the title's seek opens the file afresh at normal speed; so do a restart and a
+        // play after a stop.
+        const auto carry = [&] {
+            GameplayAudioRouter played(playback);
+            StartPlayedMusic(played, audio);
+            std::optional<ContinuingMusic> carried = played.ReleaseMusic("song.ogg", 200'000, 1.5);
+            played.Shutdown();
+            Check(carried.has_value(), "Another play hands its music on.");
+            preview.Adopt(std::move(*carried));
+        };
+        const auto reopensAtNormalSpeed = [&](const char *message, const auto &move) {
+            carry();
+            const unsigned opened = clipsCreated;
+            move();
+            const std::uint64_t from = preview.State().PositionMicroseconds();
+            static_cast<void>(preview.UpdatePreviewAudio(.1, SongPreviewController::EndBehavior::Repeat));
+            Check(clipsCreated == opened + 1 && preview.State().PositionMicroseconds() == from + 100'000, message);
+        };
+        reopensAtNormalSpeed("A seek in a carried song reopens it at normal speed.", [&] { preview.Seek(300'000); });
+        reopensAtNormalSpeed("A restart of a carried song reopens it at normal speed.", [&] { preview.RestartTrack(); });
+        reopensAtNormalSpeed("A play after a stop of a carried song reopens it at normal speed.", [&] {
+            preview.Stop();
+            preview.Play();
+        });
+        carry();
+        clipsBefore = clipsCreated;
+
+        // Its end: a second's pause, then the song from its start position at normal speed, from a new clip.
+        auto next = std::make_shared<ClipProbe>();
+        nextClip = next;
+        probe->playing = false;
+        playback.Update();
+        static_cast<void>(preview.UpdatePreviewAudio(.02, SongPreviewController::EndBehavior::Repeat));
+        Check(playback.PlaybackCount() == 0 && clipsCreated == clipsBefore, "At its end the carried song stops.");
+        double paused = 0;
+        while (clipsCreated == clipsBefore && paused < 2)
+        {
+            static_cast<void>(preview.UpdatePreviewAudio(.02, SongPreviewController::EndBehavior::Repeat));
+            paused += .02;
+        }
+        constexpr double Pause = SongPreviewController::RepeatPauseSeconds;
+        Check(paused >= Pause - .021 && paused <= Pause + .021,
+              "The repeat waits a second after the end.");
+        Check(preview.State().IsPlaying() && preview.State().PositionMicroseconds() == 0,
+              "The repeat plays the song from its start position.");
+        static_cast<void>(preview.UpdatePreviewAudio(.1, SongPreviewController::EndBehavior::Repeat));
+        Check(preview.State().PositionMicroseconds() == 100'000, "The repeat counts at normal speed.");
+
+        // The title during the pause: it takes the end as it is (steps to its next song) instead of repeating.
+        next->playing = false;
+        playback.Update();
+        static_cast<void>(preview.UpdatePreviewAudio(.02, SongPreviewController::EndBehavior::Repeat));
+        Check(preview.State().Transport() == MusicTransport::Stopped,
+              "While it waits to repeat, the song shows as stopped.");
+        const unsigned waiting = clipsCreated;
+        Check(preview.UpdatePreviewAudio(.02, SongPreviewController::EndBehavior::Report) && clipsCreated == waiting,
+              "The title during the pause reports the end and does not repeat.");
+        preview.Shutdown();
+        playback.Update();
+        Check(playback.PlaybackCount() == 0, "Song select's shutdown leaves no voice.");
+        audio.Shutdown();
+    }
+
+    // No music to carry: a router without a music voice gives none, and music the slot drops stops.
+    void TestMusicHandoffEnds()
+    {
+        busVolumes.clear();
+        effectStates.clear();
+        auto probe = std::make_shared<ClipProbe>();
+        nextClip = probe;
+        AudioSystem audio;
+        std::string error;
+        Check(audio.Initialize({}, &CreateBusBackend, &CreateClip, error), error.c_str());
+        AudioPlaybackManager playback;
+        {
+            GameplayAudioRouter silent(playback);
+            Check(silent.Initialize(audio, error), error.c_str());
+            Check(!silent.ReleaseMusic("song.ogg", 0, 1), "A play without music carries nothing.");
+            silent.Shutdown();
+        }
+        PlayResultSlot slot;
+        {
+            GameplayAudioRouter router(playback);
+            StartPlayedMusic(router, audio);
+            slot.PutMusic(router.ReleaseMusic("song.ogg", 200'000, 1));
+            router.Shutdown();
+        }
+        Check(slot.HasMusic() && playback.PlaybackCount() == 1, "The slot keeps the music after the play.");
+        slot.StopMusic();
+        playback.Update();
+        Check(!slot.HasMusic() && playback.PlaybackCount() == 0 && !probe->playing,
+              "A retry (or the game's shutdown) stops the kept music.");
+
+        // Music that plays out during the result screen is let go; song select then has nothing to take.
+        {
+            GameplayAudioRouter router(playback);
+            StartPlayedMusic(router, audio);
+            slot.PutMusic(router.ReleaseMusic("song.ogg", 200'000, 1));
+            router.Shutdown();
+        }
+        probe->playing = false;
+        playback.Update();
+        slot.UpdateMusic(.02, 1);
+        Check(!slot.HasMusic() && !slot.TakeMusic(), "Music that played out is let go.");
+
+        // An effect the chart set up and reset (bypassed) is already the original sound: the ease leaves it alone.
+        {
+            effectStates.clear();
+            GameplayAudioRouter router(playback);
+            StartPlayedMusic(router, audio);
+            router.ResetAutomation();
+            const EffectState reset = effectStates.at(AudioEffectType::LowPass);
+            slot.PutMusic(router.ReleaseMusic("song.ogg", 200'000, 1));
+            router.Shutdown();
+            slot.UpdateMusic(.35, 1);
+            const EffectState after = effectStates.at(AudioEffectType::LowPass);
+            Check(reset.bypassed && after.bypassed && after.value == reset.value,
+                  "A bypassed effect stays bypassed and unchanged through the ease.");
+            slot.StopMusic();
+        }
+
+        // Short stress: two hundred plays hand their music on and song select takes or drops it.
+        const int busesBefore = liveBuses;
+        SongPreviewController preview(playback);
+        preview.Initialize(audio);
+        for (int round = 0; round < 200; ++round)
+        {
+            probe = std::make_shared<ClipProbe>();
+            nextClip = probe;
+            GameplayAudioRouter router(playback);
+            StartPlayedMusic(router, audio);
+            slot.PutMusic(router.ReleaseMusic("song.ogg", 200'000, 1.25));
+            router.Shutdown();
+            slot.UpdateMusic(.02, 1);
+            if (round % 2 == 0)
+                if (std::optional<ContinuingMusic> music = slot.TakeMusic())
+                    preview.Adopt(std::move(*music));
+            static_cast<void>(preview.UpdatePreviewAudio(.3, SongPreviewController::EndBehavior::Repeat));
+            playback.Update();
+            Check(playback.PlaybackCount() <= 3, "Hand-overs never pile voices up.");
+        }
+        slot.StopMusic();
+        preview.Shutdown();
+        playback.Update();
+        Check(playback.PlaybackCount() == 0, "After two hundred hand-overs no voice is left.");
+        Check(liveBuses == busesBefore && liveEffects == 0, "After two hundred hand-overs no bus or effect is left.");
         audio.Shutdown();
     }
 
@@ -315,6 +576,9 @@ int main()
         TestUserVolumes();
         TestFollowedVolumeSteps();
         std::cout << "PASS player volumes\n";
+        TestMusicHandoff();
+        TestMusicHandoffEnds();
+        std::cout << "PASS music hand-over\n";
     }
     catch (const std::exception& error)
     {

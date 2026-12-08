@@ -92,6 +92,18 @@
   표시 범위를 넓혀도 1ms 간격을 유지하고, 축소 화면에서는 막대 폭만 최소 한 픽셀로 제한한다.
 - 범위는 최소 ±100ms이고 실제 입력 오차를 포함하도록 넓힌다.
 
+## 음악
+
+끝까지 마친 플레이의 남은 곡은 결과 화면에서 끊기지 않고 이어진다([ARC-01](../../Design/Decisions.md#arc-01-구조와-소유권)).
+
+- 재생 속도(Accelerate, pitch 유지 여부)는 플레이 그대로다(osu!와 같음).
+- 음악 bus의 YME 효과(`#LowPassCutoff`·`#HighPassCutoff`·`#ReverbSend`)와 bus 볼륨 자동화는 `ReleasedMusicBus::EaseSeconds`
+  (0.3초) 동안 원래 소리로 돌아간다. 필터 cutoff는 같은 비율로(low-pass는 22000 Hz, high-pass는 10 Hz까지), reverb는 dB로
+  -80 dB까지 옮긴 뒤 효과를 끈다. 볼륨 자동화는 1로 돌아간다.
+- 결과 화면 동안 Alt+휠로 바꾼 음악 볼륨을 따른다. 곡이 끝나면 놓는다.
+- Retire한 플레이(멈춘 음악)는 이어 재생하지 않는다. Back으로 곡 선택에 가면 곡 선택이 그 음악을 이어받는다.
+  Retry는 다음 플레이가 들어올 때 음악을 멈춘다.
+
 ## 화면 배치와 책임 경계
 
 [UI-02](../../Design/Decisions.md#ui-02-ui-리디자인)의 배치. 크기·좌표는 `TaikoResultLayout`, 글꼴은 `Presentation/UiFonts.h`가 정한다.
