@@ -12,10 +12,12 @@ using namespace PhantomCore;
 namespace
 {
     // Logical 1280x720 layout from the rhythmgameUI proposal (play-settings A): a navy plate
-    // 304 wide, 40 from the right edge, centred vertically. Rows are measured from the plate top.
-    constexpr float PlateWidth = 304.0F, PlateHeight = 182.0F, RightMargin = 40.0F, Padding = 20.0F;
-    constexpr float LabelWidth = 76.0F, RowHeight = 36.0F, ValueWidth = 46.0F;
-    constexpr float TitleTop = 16.0F, FirstRowTop = 42.0F, SecondRowTop = 80.0F, HintTop = 126.0F, HoldTop = 148.0F;
+    // 304 wide, 40 from the right edge, centred vertically. Rows are measured from the plate top. The brightness
+    // slider has its own row under its label, which is too long to share one.
+    constexpr float PlateWidth = 304.0F, PlateHeight = 200.0F, RightMargin = 40.0F, Padding = 20.0F;
+    constexpr float LabelWidth = 76.0F, LabelHeight = 20.0F, RowHeight = 36.0F, ValueWidth = 46.0F;
+    constexpr float TitleTop = 16.0F, BrightnessLabelTop = 40.0F, SliderRowTop = 60.0F, OffsetRowTop = 98.0F;
+    constexpr float HintTop = 144.0F, HoldTop = 166.0F;
     constexpr float TrackHeight = 6.0F, KnobSize = 12.0F, StepHeight = 28.0F, StepButtonWidth = 32.0F;
     constexpr Color Caption{0.737F, 0.816F, 0.933F, 1.0F}; // #BCD0EE
 
@@ -83,13 +85,14 @@ void GameplayLoadingSettings::Create(const std::uint32_t width, const std::uint3
                             std::wstring(text.Get("Gameplay.playSettings")), "Loading.Settings.Title", 13, 800, Caption,
                             TextAlignment::Leading));
 
-    // Background brightness: label, track with the gold fill and a white knob, value.
-    static_cast<void>(Label(*fonts_, panel, {Padding, y(FirstRowTop, RowHeight), LabelWidth, RowHeight},
+    // Background brightness: the label, then a row of the track with the gold fill and a white knob, and the value.
+    static_cast<void>(Label(*fonts_, panel,
+                            {Padding, y(BrightnessLabelTop, LabelHeight), PlateWidth - Padding * 2, LabelHeight},
                             std::wstring(text.Get("Options.backgroundBrightness")), "Loading.Settings.BrightnessLabel",
                             13, 700, ui_colors::White, TextAlignment::Leading));
-    const float trackLeft = Padding + LabelWidth + 10.0F;
+    const float trackLeft = Padding;
     const float trackWidth = PlateWidth - Padding - ValueWidth - 6.0F - trackLeft;
-    const float trackY = y(FirstRowTop, RowHeight) + (RowHeight - TrackHeight) * 0.5F;
+    const float trackY = y(SliderRowTop, RowHeight) + (RowHeight - TrackHeight) * 0.5F;
     track_ = CreatePanel(panel, {trackLeft, trackY, trackWidth, TrackHeight}, "Loading.Settings.BrightnessTrack");
     Tint(*track_, {1.0F, 1.0F, 1.0F, 0.22F});
     fill_ = CreatePanel(*track_, {0.0F, 0.0F, trackWidth, TrackHeight}, "Loading.Settings.BrightnessFill");
@@ -97,17 +100,17 @@ void GameplayLoadingSettings::Create(const std::uint32_t width, const std::uint3
     knob_ = CreatePanel(*track_, {0.0F, (TrackHeight - KnobSize) * 0.5F, KnobSize, KnobSize},
                          "Loading.Settings.BrightnessKnob");
     Tint(*knob_, ui_colors::White);
-    brightnessValue_ = NumberLabel(*fonts_, panel, {PlateWidth - Padding - ValueWidth, y(FirstRowTop, RowHeight),
+    brightnessValue_ = NumberLabel(*fonts_, panel, {PlateWidth - Padding - ValueWidth, y(SliderRowTop, RowHeight),
                                                     ValueWidth, RowHeight},
                                     "Loading.Settings.BrightnessValue", TextAlignment::Trailing);
 
     // Local offset: label and a -/value/+ stepper.
-    static_cast<void>(Label(*fonts_, panel, {Padding, y(SecondRowTop, RowHeight), LabelWidth, RowHeight},
+    static_cast<void>(Label(*fonts_, panel, {Padding, y(OffsetRowTop, RowHeight), LabelWidth, RowHeight},
                             std::wstring(text.Get("Gameplay.localOffset")), "Loading.Settings.OffsetLabel", 13, 700,
                             ui_colors::White, TextAlignment::Leading));
-    const float stepLeft = trackLeft;
+    const float stepLeft = Padding + LabelWidth + 10.0F;
     const float stepWidth = PlateWidth - Padding - stepLeft;
-    const float stepY = y(SecondRowTop, RowHeight) + (RowHeight - StepHeight) * 0.5F;
+    const float stepY = y(OffsetRowTop, RowHeight) + (RowHeight - StepHeight) * 0.5F;
     auto &stepper = CreatePanel(panel, {stepLeft, stepY, stepWidth, StepHeight}, "Loading.Settings.Offset");
     Tint(stepper, {1.0F, 1.0F, 1.0F, 0.10F});
     minus_ = CreatePanel(stepper, {0.0F, 0.0F, StepButtonWidth, StepHeight}, "Loading.Settings.OffsetMinus");

@@ -5,6 +5,7 @@
 #include "EngineWindow.h"
 #include "DrawPacketQueries.h"
 #include "GameFlow/GameplaySessionController.h"
+#include "GameFlow/YOUMUSceneIds.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayLoadingSettings.h"
 #include "GameScene/RhythmTestScene/Submodules/LoadingStartWait.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayPauseMenu.h"
@@ -410,6 +411,7 @@ namespace
     std::vector<std::uint64_t> musicSchedules;
     std::int64_t musicScheduleTicks{};
     std::size_t sampleStarts{}, clipLoads{}, musicResumes{};
+    std::size_t liveClips{}; // Sound files the engine holds open now.
     bool failNextMusicStart{};
     bool failSampleLoads{};
     // The music file opens but does not decode (Poll reports it), as a broken or unsupported file does.
@@ -525,7 +527,11 @@ namespace
             if (!music && sampleDelayMs)
                 samplesReadyAt = state_->readyAt = std::chrono::steady_clock::now() + std::chrono::milliseconds{sampleDelayMs};
             ++clipLoads;
+            ++liveClips;
         }
+        ~Clip() override { --liveClips; }
+        Clip(const Clip &) = delete;
+        Clip &operator=(const Clip &) = delete;
         bool PrepareTimeStretch(double rate, std::string &error) override
         {
             Check(state_->music, "Only BGM should be time-stretched for pitch preservation.");
@@ -2194,6 +2200,50 @@ namespace
             after.Shutdown();
         }
 
+        // The plate's texts, slider and stepper never overlap one another, and all stay inside the plate: the
+        // brightness label is long enough to run under a slider on its row, so the slider has the row below.
+        void CheckLoadingSettingsRows()
+        {
+            const auto *canvas = FindCanvasWith(visuals_, "Loading.Settings");
+            const auto *plate = canvas ? Find(canvas->Root(), "Loading.Settings") : nullptr;
+            if (plate == nullptr)
+                throw std::runtime_error("The loading screen's play settings plate must exist.");
+            constexpr std::array Parts{"Loading.Settings.Title", "Loading.Settings.BrightnessLabel",
+                                       "Loading.Settings.BrightnessTrack", "Loading.Settings.BrightnessValue",
+                                       "Loading.Settings.OffsetLabel", "Loading.Settings.Offset",
+                                       "Loading.Settings.Keys", "Loading.Settings.Hold"};
+            std::array<Rect, Parts.size()> bounds{};
+            for (std::size_t i = 0; i < Parts.size(); ++i)
+            {
+                const auto *part = Find(*plate, Parts[i]);
+                if (part == nullptr)
+                    throw std::runtime_error(std::string("The plate part must exist: ") + Parts[i]);
+                bounds[i] = part->BoundsInCanvas();
+            }
+            const auto inside = [outer = plate->BoundsInCanvas()](const Rect &r)
+            {
+                const bool across = r.x >= outer.x && r.x + r.width <= outer.x + outer.width;
+                return across && r.y >= outer.y && r.y + r.height <= outer.y + outer.height;
+            };
+            const auto overlap = [](const Rect &a, const Rect &b)
+            {
+                const bool across = a.x < b.x + b.width && b.x < a.x + a.width;
+                return across && a.y < b.y + b.height && b.y < a.y + a.height;
+            };
+            for (std::size_t i = 0; i < Parts.size(); ++i)
+            {
+                Check(inside(bounds[i]), "Every part of the play settings stays inside the plate.");
+                for (std::size_t j = i + 1; j < Parts.size(); ++j)
+                    if (overlap(bounds[i], bounds[j]))
+                        std::fprintf(stderr, "Overlapping plate parts: %s and %s\n", Parts[i], Parts[j]);
+                for (std::size_t j = i + 1; j < Parts.size(); ++j)
+                    Check(!overlap(bounds[i], bounds[j]), "No two parts of the play settings overlap.");
+            }
+            const Rect label = bounds[1], track = bounds[2];
+            Check(track.y + track.height <= label.y && track.x == label.x,
+                  "The brightness slider sits on its own row under its label, from the label's left edge.");
+        }
+
         // The loading screen's play settings (rhythmgameUI play-settings A): a 304-wide plate 40 from the
         // right edge, vertically centred. Screen = canvas at 1280x720, so the layout's numbers are pixels.
         void CheckLoadingSettings()
@@ -2209,17 +2259,18 @@ namespace
                 InputStateTestAccess::Button(input, down);
                 return settings.Update(input);
             };
-            constexpr float PlateLeft = 1280 - 40 - 304, PlateTop = 360 - 91;
+            constexpr float PlateLeft = 1280 - 40 - 304, PlateTop = 360 - 100;
+            CheckLoadingSettingsRows();
             Check(frame(PlateLeft + 20, PlateTop + 20, false).holdStart, "Resting the pointer on the plate holds the start.");
             Check(!frame(400, 300, false).holdStart, "Elsewhere the start is not held.");
-            const float rowTwo = PlateTop + 80 + 18;
+            const float rowTwo = PlateTop + 98 + 18;
             const auto plus = frame(1280 - 40 - 20 - 16, rowTwo, true);
             Check(plus.offsetDirection == 1 && plus.holdStart, "The plus button adds a step.");
             static_cast<void>(frame(1280 - 40 - 20 - 16, rowTwo, false));
             const auto minus = frame(PlateLeft + 106 + 16, rowTwo, true);
             Check(minus.offsetDirection == -1, "The minus button removes a step.");
             static_cast<void>(frame(PlateLeft + 106 + 16, rowTwo, false));
-            const float trackLeft = PlateLeft + 106, trackWidth = 304 - 20 - 46 - 6 - 106, rowOne = PlateTop + 42 + 18;
+            const float trackLeft = PlateLeft + 20, trackWidth = 304 - 20 - 46 - 6 - 20, rowOne = PlateTop + 60 + 18;
             const auto start = frame(trackLeft + trackWidth * .25F, rowOne, true);
             Check(start.brightness == 25 && start.holdStart && !start.brightnessCommitted,
                   "Pressing the slider sets the brightness under the pointer.");
@@ -2234,8 +2285,9 @@ namespace
             settings.Shutdown();
         }
 
-        // The loading screen's start rule: 3 seconds without activity, at once after Enter, never while the pointer
-        // rests on the plate or the window is not active; after a Retry only the plate holds.
+        // The loading screen's start rule: 1 second without activity, at once after a start key (any key but Esc, the
+        // offset keys with their modifiers and the tool keys), never while the pointer rests on the plate or the window
+        // is not active; after a Retry only the plate holds.
         void CheckLoadingWait()
         {
             InputState input;
@@ -2246,54 +2298,92 @@ namespace
                 frame.deltaSeconds = seconds;
                 return wait.Update(input, frame);
             };
-            Check(idle(1.0) && idle(1.0) && idle(0.9), "The start waits until 3 idle seconds have passed.");
-            Check(!idle(0.1), "After 3 idle seconds the start goes ahead.");
+            const auto press = [&](std::uint16_t key, LoadingStartWait::Frame frame = {0.01})
+            {
+                InputStateTestAccess::Begin(input);
+                InputStateTestAccess::Press(input, key, 1);
+                return wait.Update(input, frame);
+            };
+            const auto release = [&](std::uint16_t key, LoadingStartWait::Frame frame = {0.01})
+            {
+                InputStateTestAccess::Begin(input);
+                InputStateTestAccess::Release(input, key, 2);
+                return wait.Update(input, frame);
+            };
+            Check(idle(0.5) && idle(0.4), "The start waits until 1 idle second has passed.");
+            Check(!idle(0.1), "After 1 idle second the start goes ahead.");
 
             wait.Begin(true);
-            Check(idle(2.5), "A new loading screen counts again.");
+            Check(idle(0.8), "A new loading screen counts again.");
             InputStateTestAccess::Begin(input);
             InputStateTestAccess::Move(input, 3, -2);
             Check(wait.Update(input, {0.1}), "Moving the mouse holds the start.");
-            Check(idle(2.9) && !idle(0.1), "After the mouse stops, 3 seconds are counted again.");
+            Check(idle(0.9) && !idle(0.1), "After the mouse stops, 1 second is counted again.");
 
             wait.Begin(true);
             for (int i = 0; i < 20; ++i)
                 Check(idle(0.5, {0, true, true}), "The pointer resting on the plate holds the start indefinitely.");
-            Check(idle(2.9) && !idle(0.1), "The pointer leaving the plate and stopping counts 3 seconds.");
+            Check(idle(0.9) && !idle(0.1), "The pointer leaving the plate and stopping counts 1 second.");
 
-            wait.Begin(true);
-            Check(idle(2.9), "Idle time before a key press counts.");
-            InputStateTestAccess::Begin(input);
-            InputStateTestAccess::Press(input, VK_OEM_PLUS, 1);
-            Check(wait.Update(input, {0.05}), "A key press (an offset change) counts as activity.");
-            InputStateTestAccess::Begin(input);
-            InputStateTestAccess::Release(input, VK_OEM_PLUS, 1);
-            Check(wait.Update(input, {0.05}), "Letting a key go is not activity, but the count restarted.");
-            Check(idle(2.9) && !idle(0.1), "After the key, 3 seconds are counted again.");
-            wait.Begin(true);
-            InputStateTestAccess::Begin(input);
-            InputStateTestAccess::Wheel(input, 120);
-            Check(wait.Update(input, {2.0}) && idle(2.9) && !idle(0.1), "The wheel counts as activity too.");
+            // The offset keys (both rows), their step modifiers, the tool keys and Esc never start; pressing one counts
+            // as activity, letting it go does not.
+            for (const std::uint16_t key : std::initializer_list<std::uint16_t>{
+                     VK_OEM_PLUS, VK_OEM_MINUS, VK_ADD, VK_SUBTRACT, VK_LSHIFT, VK_RSHIFT, VK_LMENU, VK_LCONTROL, VK_F7,
+                     VK_F12, VK_ESCAPE})
+            {
+                Check(LoadingStartWait::KeepsWaiting(key), "The offset, modifier, tool and Esc keys keep the wait.");
+                wait.Begin(true);
+                Check(idle(0.9), "Idle time before a kept key counts.");
+                Check(press(key, {0.05}), "A kept key does not start; it counts as activity.");
+                Check(release(key, {0.05}), "Letting a kept key go is not activity, but the count restarted.");
+                Check(idle(0.9) && !idle(0.1), "After a kept key, 1 second is counted again.");
+            }
 
+            // Any other key starts at once, also over the plate and with the window inactive, and stays decided.
+            for (const std::uint16_t key : std::initializer_list<std::uint16_t>{VK_RETURN, VK_SPACE, VK_TAB, 'Q', 'F'})
+            {
+                Check(!LoadingStartWait::KeepsWaiting(key), "Enter, Space, letters and play keys are start keys.");
+                wait.Begin(true);
+                Check(idle(0.5, {0, true, true}), "The plate holds the start.");
+                Check(!press(key, {0.01, false, true}), "A start key starts at once, even over the plate.");
+                InputStateTestAccess::Begin(input);
+                InputStateTestAccess::Release(input, key, 2);
+                InputStateTestAccess::Move(input, 5, 5);
+                Check(!wait.Update(input, {0.01, false, true}), "After a start key nothing holds the start again.");
+                Check(!idle(0.01, {0, false, true}), "After a start key nothing holds the start again.");
+            }
+
+            // A start key pressed while the attempt is still being prepared is kept until it is ready: the Scene asks
+            // every frame, and the answer stays "go" from the press on.
             wait.Begin(true);
-            Check(idle(1.0, {0, true, true}), "The plate holds the start.");
+            Check(!press('Q') && !idle(0.01, {0, false, false}),
+                  "A start key before the attempt is ready stays decided.");
+            Check(!release('Q') && !idle(0.5, {0, true, true}),
+                  "A start key before the attempt is ready stays decided.");
+
+            // Enter that opened the play from song select and is still held is no new press: the start still waits.
             InputStateTestAccess::Begin(input);
             InputStateTestAccess::Press(input, VK_RETURN, 1);
-            Check(!wait.Update(input, {0.01, true, true}), "Enter starts at once, even over the plate.");
+            wait.Begin(true);
+            Check(idle(0.5) && idle(0.4), "A key held since song select is no press: the start still waits.");
+            Check(release(VK_RETURN, {0.05}) && !idle(0.1),
+                  "Letting the held key go neither starts nor counts as activity.");
+
+            wait.Begin(true);
+            Check(idle(0.9), "Idle time before the wheel counts.");
             InputStateTestAccess::Begin(input);
-            InputStateTestAccess::Release(input, VK_RETURN, 1);
-            InputStateTestAccess::Move(input, 5, 5);
-            Check(!wait.Update(input, {0.01, false, true}), "After Enter nothing holds the start again.");
+            InputStateTestAccess::Wheel(input, 120);
+            Check(wait.Update(input, {0.05}) && idle(0.9) && !idle(0.1), "The wheel counts as activity too.");
 
             wait.Begin(true);
             Check(idle(5.0, {0, false, false}), "An inactive game window holds the start.");
-            Check(idle(2.9) && !idle(0.1), "Back in the game window, 3 seconds are counted again.");
+            Check(idle(0.9) && !idle(0.1), "Back in the game window, 1 second is counted again.");
             wait.Begin(true);
-            Check(idle(2.0) && (wait.Interrupt(), idle(2.9)) && !idle(0.1),
-                  "The pause menu interrupts the count; after it 3 seconds are counted again.");
+            Check(idle(0.5) && (wait.Interrupt(), idle(0.9)) && !idle(0.1),
+                  "The pause menu interrupts the count; after it 1 second is counted again.");
 
             wait.Begin(true);
-            Check(!idle(4.0), "A load that already took 3 idle seconds starts as soon as it is ready.");
+            Check(!idle(1.5), "A load that already took 1 idle second starts as soon as it is ready.");
 
             wait.Begin(false);
             Check(!idle(0.01), "After a Retry the idle wait does not apply.");
@@ -2301,6 +2391,8 @@ namespace
             InputStateTestAccess::Begin(input);
             InputStateTestAccess::Move(input, 1, 1);
             Check(!wait.Update(input, {0.01}), "After a Retry moving the mouse does not hold the start.");
+            Check(idle(0.5, {0, true, true}) && !press(VK_SPACE, {0.01, true, true}),
+                  "After a Retry a start key starts over the plate too.");
         }
 
         // While the start is held the prepared attempt waits; releasing it starts at once.
@@ -3114,40 +3206,59 @@ namespace
     // The play Scene's SKIP button against the controller: shown while SKIP is possible, hidden under the pause menu,
     // a click in the same frame as ESC does not skip (ESC is taken first and the menu opens), and a click alone skips
     // and the button stays gone. Whether the button shows is what the renderer was given to draw.
+    // What the play Scene gave the renderer to draw since the flags were last cleared: the SKIP button, the pause menu
+    // and the loading screen.
+    class DrawnPanels final : public Visual2DRenderSystem
+    {
+      public:
+        explicit DrawnPanels(Visual2DRenderSystem &inner) : inner_(inner) {}
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path,
+                                                             const ImageFit fit) override
+        { return inner_.LoadImageFile(path, fit); }
+        ImagePreparationStatus PrepareImages(std::span<const ImageRequest> requests) override
+        { return inner_.PrepareImages(requests); }
+        std::optional<Size> GetImageSize(ImageHandle image) const noexcept override
+        { return inner_.GetImageSize(image); }
+        std::variant<ImageHandle, std::string> CreatePixelImage(std::uint32_t w, std::uint32_t h,
+                                                                std::span<const std::uint8_t> rgba8) override
+        { return inner_.CreatePixelImage(w, h, rgba8); }
+        void ReleaseImage(ImageHandle image) noexcept override { inner_.ReleaseImage(image); }
+        void ReleasePreparedFiles(std::span<const std::filesystem::path> paths) override
+        { inner_.ReleasePreparedFiles(paths); }
+        void SubmitScreen(const Visual2DCanvas &canvas, const RenderContext &ctx, Point origin,
+                          std::uint32_t z) override
+        {
+            skipDrawn |= FindNamedNode(canvas.Root(), "Gameplay.Skip") != nullptr;
+            menuDrawn |= FindNamedNode(canvas.Root(), "Pause.Panel") != nullptr;
+            loadingDrawn |= FindNamedNode(canvas.Root(), "Loading.Song") != nullptr;
+            inner_.SubmitScreen(canvas, ctx, origin, z);
+        }
+        void SubmitPlane(const Visual2DCanvas &canvas, const RenderContext &ctx, const Float4x4 &world, Size size,
+                         const Float4x4 &view) override
+        { inner_.SubmitPlane(canvas, ctx, world, size, view); }
+        RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t w, std::uint32_t h) override
+        { return inner_.CreateCanvasRenderTarget(w, h); }
+        void RenderToTexture(const Visual2DCanvas &canvas, const RenderTargetTextureHandle &target,
+                             const RenderContext &ctx) override { inner_.RenderToTexture(canvas, target, ctx); }
+        struct Seen
+        {
+            bool skip{}, menu{}, loading{};
+        };
+        void Clear() noexcept { skipDrawn = menuDrawn = loadingDrawn = false; }
+        // What was drawn since the last call; clears the flags.
+        [[nodiscard]] Seen Take() noexcept
+        {
+            const Seen seen{skipDrawn, menuDrawn, loadingDrawn};
+            Clear();
+            return seen;
+        }
+        bool skipDrawn{}, menuDrawn{}, loadingDrawn{};
+
+      private:
+        Visual2DRenderSystem &inner_;
+    };
     class SkipSceneClient final : public IGameClient
     {
-        class Rendering final : public Visual2DRenderSystem
-        {
-          public:
-            explicit Rendering(Visual2DRenderSystem &inner) : inner_(inner) {}
-            std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, const ImageFit fit) override
-            { return inner_.LoadImageFile(path, fit); }
-            ImagePreparationStatus PrepareImages(std::span<const ImageRequest> requests) override
-            { return inner_.PrepareImages(requests); }
-            std::optional<Size> GetImageSize(ImageHandle image) const noexcept override { return inner_.GetImageSize(image); }
-            std::variant<ImageHandle, std::string> CreatePixelImage(std::uint32_t w, std::uint32_t h, std::span<const std::uint8_t> rgba8) override
-            { return inner_.CreatePixelImage(w, h, rgba8); }
-            void ReleaseImage(ImageHandle image) noexcept override { inner_.ReleaseImage(image); }
-            void ReleasePreparedFiles(std::span<const std::filesystem::path> paths) override { inner_.ReleasePreparedFiles(paths); }
-            void SubmitScreen(const Visual2DCanvas &canvas, const RenderContext &ctx, Point origin, std::uint32_t z) override
-            {
-                skipDrawn |= FindNamedNode(canvas.Root(), "Gameplay.Skip") != nullptr;
-                menuDrawn |= FindNamedNode(canvas.Root(), "Pause.Panel") != nullptr;
-                inner_.SubmitScreen(canvas, ctx, origin, z);
-            }
-            void SubmitPlane(const Visual2DCanvas &canvas, const RenderContext &ctx, const Float4x4 &world, Size size,
-                             const Float4x4 &view) override
-            { inner_.SubmitPlane(canvas, ctx, world, size, view); }
-            RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t w, std::uint32_t h) override
-            { return inner_.CreateCanvasRenderTarget(w, h); }
-            void RenderToTexture(const Visual2DCanvas &canvas, const RenderTargetTextureHandle &target,
-                                 const RenderContext &ctx) override { inner_.RenderToTexture(canvas, target, ctx); }
-            bool skipDrawn{}, menuDrawn{}; // Since the last Update.
-
-          private:
-            Visual2DRenderSystem &inner_;
-        };
-
       public:
         explicit SkipSceneClient(bool &verified) : verified_(verified) {}
         EngineConfig GetEngineConfig() const override
@@ -3161,7 +3272,7 @@ namespace
         void Initialize(const EngineServices &services) override
         {
             services_.emplace(services);
-            rendering_ = std::make_unique<Rendering>(services.visual2DRendering);
+            rendering_ = std::make_unique<DrawnPanels>(services.visual2DRendering);
             visuals_.Initialize(*rendering_, {1280, 720});
             auto loaded = TaikoMode{}.CreateSession(Pattern());
             Check(loaded.Succeeded(), "SKIP scene fixture must load.");
@@ -3179,7 +3290,7 @@ namespace
             if (ctx.totalSeconds >= 15)
                 std::fprintf(stderr, "SKIP scene timeout: phase=%d skip=%d menu=%d\n", phase_, skipShown, menuShown);
             Check(ctx.totalSeconds < 15, "The SKIP scene check timed out.");
-            rendering_->skipDrawn = rendering_->menuDrawn = false;
+            rendering_->Clear();
             InputStateTestAccess::Begin(input_);
             const auto ticks = ctx.audio.CaptureClockSnapshot().performanceCounterTicks;
             Step(skipShown, menuShown, ticks);
@@ -3287,7 +3398,7 @@ namespace
         bool entered_{};
         InputState input_;
         std::optional<EngineServices> services_;
-        std::unique_ptr<Rendering> rendering_;
+        std::unique_ptr<DrawnPanels> rendering_;
         ScreenVisual2DManager visuals_;
         ChartLoadWorkers workers_;
         const BuiltInAssets assets_ = InstallTestAssets();
@@ -3438,6 +3549,275 @@ namespace
         PlayResultSlot result_;
         std::unique_ptr<RhythmTestScene> scene_;
     };
+    // Song select for the loading Esc checks: a route to return to, holding nothing of its own.
+    class SongSelectStub final : public GameScene
+    {
+      public:
+        void Update(const UpdateContext &, SceneManager &) override {}
+        void Render(const RenderContext &) override {}
+    };
+    // Esc on the loading screen goes straight back to song select: no pause menu, no result, and whatever the play
+    // Scene held is let go (canvases, image leases, voices, sound files) by the frame song select shows. Rounds
+    // repeat the entry quickly in four ways: Esc in the play Scene's first frame (the chart still opening on a
+    // worker in every other such round), Esc after the loading screen showed for a while, and a start key before
+    // the attempt was ready (it starts once ready), after which Esc pauses, and the loading screen a Retry opened
+    // leaves on Esc too, while Esc during the Retry's fade is ignored. The hidden test window is never active, so
+    // without a start key the attempt waits on the loading screen.
+    class LoadingEscapeClient final : public IGameClient
+    {
+        enum class Phase { SongSelect, Loading, Started, Menu, RetryFade, Reloaded, Leaving };
+
+      public:
+        explicit LoadingEscapeClient(bool &verified) : verified_(verified) {}
+        EngineConfig GetEngineConfig() const override
+        {
+            EngineConfig c;
+            c.showWindow = false;
+            c.audio.preferredBackend = AudioOutputBackend::NoSound;
+            c.audioClipBackendFactory = CreateClip;
+            return c;
+        }
+        void Initialize(const EngineServices &services) override
+        {
+            rendering_ = std::make_unique<DrawnPanels>(services.visual2DRendering);
+            visuals_.Initialize(*rendering_, {1280, 720});
+            background_ = assets_.ResolveDefaultSkin(L"Result/Background/Sky.png");
+            services_.emplace(EngineServices{services.meshRendering, services.textRendering, *rendering_,
+                                             services.audio, services.window});
+            scenes_.Initialize(*services_);
+            Check(scenes_.RegisterScene<SongSelectStub>(std::string(LobbySceneId), SceneRetention::KeepAlive),
+                  "Register the song select stub.");
+            Check(scenes_.RegisterScene<RhythmTestScene>(std::string(RhythmTestSceneId), SceneRetention::DestroyOnExit,
+                                                         std::ref(store_), std::ref(playback_), std::ref(workers_),
+                                                         std::ref(visuals_), std::cref(skins_), std::cref(fonts_),
+                                                         std::cref(assets_), false, std::ref(texts_),
+                                                         std::ref(result_)),
+                  "Register the play Scene.");
+            Check(scenes_.Start(LobbySceneId), "Song select starts.");
+            canvases_ = visuals_.CanvasCount();
+            leases_ = visuals_.LiveLeases();
+        }
+        bool Update(const UpdateContext &ctx) override
+        {
+            if (ctx.totalSeconds >= TimeoutSeconds)
+                std::fprintf(stderr,
+                             "Loading Esc timeout: round=%d phase=%d scene=%s canvases=%zu leases=%zu voices=%zu "
+                             "clips=%zu\n",
+                             round_, static_cast<int>(phase_), std::string(scenes_.CurrentSceneId()).c_str(),
+                             visuals_.CanvasCount(), visuals_.LiveLeases(), playback_.PlaybackCount(), liveClips);
+            Check(ctx.totalSeconds < TimeoutSeconds, "The loading Esc checks timed out.");
+            const auto drawn = rendering_->Take();
+            InputStateTestAccess::Begin(input_);
+            ticks_ = ctx.audio.CaptureClockSnapshot().performanceCounterTicks;
+            if (!Step(drawn, ctx.totalSeconds))
+            {
+                std::printf("Loading Esc: %d rounds, longest leaving frame %.1f ms, all released within %.0f ms.\n",
+                            Rounds, std::chrono::duration<double, std::milli>(longestLeave_).count(),
+                            longestRelease_ * 1000.0);
+                verified_ = true;
+                return false;
+            }
+            const auto before = std::chrono::steady_clock::now();
+            const UpdateContext update{ctx.deltaSeconds, ctx.totalSeconds, ctx.updateIndex, input_, ctx.audio,
+                                       ctx.performance};
+            static_cast<void>(scenes_.Update(update));
+            if (phase_ == Phase::Leaving)
+                longestLeave_ = std::max(longestLeave_, std::chrono::steady_clock::now() - before);
+            playback_.Update();
+            visuals_.Update(ctx.deltaSeconds);
+            return true;
+        }
+        void Render(const RenderContext &ctx) override
+        {
+            scenes_.Render(ctx);
+            visuals_.Render(ctx);
+        }
+        void OnResize(std::uint32_t width, std::uint32_t height) override
+        {
+            visuals_.OnResize(width, height);
+            scenes_.OnResize(width, height);
+        }
+        void Shutdown() noexcept override
+        {
+            scenes_.Shutdown();
+            playback_.StopAll();
+            visuals_.Shutdown();
+        }
+
+      private:
+        static constexpr int Rounds = 24, HeldFrames = 30;
+        static constexpr double TimeoutSeconds = 90, FadeMargin = 0.4, SettleSeconds = 0.5;
+
+        void Press(const std::uint16_t key)
+        {
+            InputStateTestAccess::Press(input_, key, ticks_);
+            InputStateTestAccess::Release(input_, key, ticks_ + 1);
+        }
+        // Rests the pointer on the play settings plate (laid out in window pixels), which holds the start.
+        void PointAtPlate()
+        {
+            const auto window = services_->window.ClientSize();
+            InputStateTestAccess::Pointer(input_, static_cast<float>(window.width) - 192.0F,
+                                          static_cast<float>(window.height) * 0.5F - 80.0F);
+        }
+        void Enter()
+        {
+            GameplayLaunchRequest request{"probe.ymp", {}, "probe-music.mp3", "Taiko"};
+            request.backgroundPath = background_;
+            // Every other first-frame round opens its chart on a worker, which is still running when Esc comes.
+            if (round_ % 8 == 4)
+                store_.Set({"youmu loading escape no such chart.ymp", {}, "probe-music.mp3", "Taiko"});
+            else
+            {
+                auto loaded = TaikoMode{}.CreateSession(Pattern());
+                Check(loaded.Succeeded(), "Loading Esc fixture must load.");
+                store_.SetValidated(request, std::move(loaded.session));
+            }
+            Check(scenes_.ChangeScene(RhythmTestSceneId), "Song select enters the play Scene.");
+            phase_ = Phase::Loading;
+            frames_ = 0;
+        }
+        void Leave()
+        {
+            leftAt_ = lastNow_;
+            Press(VK_ESCAPE);
+            phase_ = Phase::Leaving;
+            frames_ = 0;
+        }
+        [[nodiscard]] bool Released() const noexcept
+        {
+            const bool visuals = visuals_.CanvasCount() == canvases_ && visuals_.LiveLeases() == leases_;
+            return visuals && playback_.PlaybackCount() == 0 && liveClips == 0;
+        }
+        // One step per frame; false once every round is done.
+        bool Step(const DrawnPanels::Seen &drawn, const double now)
+        {
+            lastNow_ = now;
+            ++frames_;
+            const int kind = round_ % 4;
+            const bool inPlay = scenes_.CurrentSceneId() == RhythmTestSceneId;
+            switch (phase_)
+            {
+            case Phase::SongSelect:
+                if (round_ == Rounds)
+                    return false;
+                Enter();
+                return true;
+            case Phase::Leaving:
+                Check(!drawn.menu, "Esc on the loading screen opens no pause menu.");
+                if (inPlay)
+                {
+                    Check(frames_ < 3, "Esc on the loading screen leaves for song select in the next frame.");
+                    return true;
+                }
+                Check(scenes_.CurrentSceneId() == LobbySceneId && result_.Empty(),
+                      "Esc on the loading screen goes back to song select with no result.");
+                // Sound files end on the engine's audio ticks (retired clips), so this is a time, not a frame count.
+                if (!Released())
+                {
+                    if (now - leftAt_ >= SettleSeconds)
+                        std::fprintf(stderr, "Held after leaving: round=%d canvases=%zu/%zu leases=%zu/%zu voices=%zu "
+                                             "clips=%zu\n",
+                                     round_, visuals_.CanvasCount(), canvases_, visuals_.LiveLeases(), leases_,
+                                     playback_.PlaybackCount(), liveClips);
+                    Check(now - leftAt_ < SettleSeconds, "Leaving the loading screen lets go of all it held.");
+                    return true;
+                }
+                longestRelease_ = std::max(longestRelease_, now - leftAt_);
+                ++round_;
+                phase_ = Phase::SongSelect;
+                return true;
+            case Phase::Loading:
+                Check(inPlay && !drawn.menu, "The loading screen stays until Esc or a start.");
+                if (kind == 0)
+                    Leave(); // The play Scene's first frame: nothing is ready yet.
+                else if (kind == 1 && frames_ > HeldFrames)
+                {
+                    Check(!drawn.skip, "Without a start key the hidden window holds the attempt.");
+                    Leave();
+                }
+                else if (kind == 2)
+                {
+                    Press('Q'); // Before the attempt is ready: it starts once ready.
+                    PointAtPlate();
+                    phase_ = Phase::Started;
+                }
+                else if (kind == 3 && drawn.loading)
+                    Leave(); // The loading screen showed, the BG read and the music preparing.
+                return true;
+            case Phase::Started:
+                PointAtPlate();
+                if (!drawn.skip)
+                    return true;
+                Press(VK_ESCAPE); // The attempt runs: Esc pauses as before.
+                phase_ = Phase::Menu;
+                return true;
+            case Phase::Menu:
+                PointAtPlate();
+                Check(inPlay, "Esc after the start pauses the attempt and stays on the play screen.");
+                if (!drawn.menu)
+                    return true;
+                // Down twice from Resume to Retry, then Enter, a key a frame.
+                if (menuKeys_ < 2)
+                {
+                    Press(VK_DOWN);
+                    ++menuKeys_;
+                    return true;
+                }
+                Press(VK_RETURN);
+                menuKeys_ = 0;
+                retryAt_ = now;
+                phase_ = Phase::RetryFade;
+                return true;
+            case Phase::RetryFade:
+                PointAtPlate();
+                if (now - retryAt_ < GameplaySessionController::RetryFadeSeconds * 0.5)
+                    return true;
+                if (!escapeInFade_)
+                {
+                    Press(VK_ESCAPE); // The fade takes no input.
+                    escapeInFade_ = true;
+                    return true;
+                }
+                Check(inPlay, "Esc during a Retry's fade does not leave.");
+                if (now - retryAt_ >= GameplaySessionController::RetryFadeSeconds + FadeMargin)
+                    phase_ = Phase::Reloaded;
+                return true;
+            case Phase::Reloaded:
+                PointAtPlate(); // The plate holds the restarted attempt on its loading screen.
+                Check(inPlay && !drawn.menu && !drawn.skip,
+                      "After the Retry the loading screen shows again, Esc in the fade opened no menu.");
+                escapeInFade_ = false;
+                Leave();
+                return true;
+            }
+            return true;
+        }
+
+        bool &verified_;
+        Phase phase_{Phase::SongSelect};
+        int round_{}, frames_{}, menuKeys_{};
+        bool escapeInFade_{};
+        double retryAt_{}, leftAt_{}, lastNow_{}, longestRelease_{};
+        std::int64_t ticks_{};
+        std::size_t canvases_{}, leases_{};
+        std::chrono::steady_clock::duration longestLeave_{};
+        std::filesystem::path background_;
+        InputState input_;
+        std::optional<EngineServices> services_;
+        std::unique_ptr<DrawnPanels> rendering_;
+        ScreenVisual2DManager visuals_;
+        ChartLoadWorkers workers_;
+        const BuiltInAssets assets_ = InstallTestAssets();
+        const UiFonts fonts_{assets_};
+        SkinSetSelection skins_{assets_};
+        AudioPlaybackManager playback_;
+        TextCatalog texts_{assets_};
+        PlayResultSlot result_;
+        GameplayLaunchStore store_;
+        // Declared last: the play Scene it makes borrows everything above, and goes first.
+        SceneManager scenes_;
+    };
     // A chart that cannot be opened while its play screen loads: the loading screen names it, nothing is thrown, and
     // Esc returns to song select.
     class BrokenChartClient final : public IGameClient
@@ -3584,6 +3964,14 @@ int main(int argc, char **argv)
             Check(Run(std::make_unique<SkipSceneClient>(verified)) == 0 && verified,
                   "The play Scene's SKIP button must follow the controller, the menu and ESC.");
             std::puts("SKIP shows before a late first note, hides under the menu, loses to ESC and skips once on a click.");
+            return 0;
+        }
+        if (argc > 1 && std::string_view{argv[1]} == "--loading-escape")
+        {
+            bool verified{};
+            Check(Run(std::make_unique<LoadingEscapeClient>(verified)) == 0 && verified,
+                  "Esc on the loading screen must go back to song select and let go of everything it held.");
+            std::puts("Esc on the loading screen goes back to song select without a menu or result, releasing it all.");
             return 0;
         }
         if (argc > 1 && std::string_view{argv[1]} == "--broken-chart")

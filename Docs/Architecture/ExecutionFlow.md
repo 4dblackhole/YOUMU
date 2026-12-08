@@ -19,6 +19,7 @@ flowchart TD
     ED -->|Esc| ES
     S -->|"GO: worker가 세션 검증"| P["플레이 RhythmTestScene"]
     P -->|"모든 노트 처리 후 3초 · Retire · 남은 노트 없이 ESC"| R["결과 ResultScene"]
+    P -->|"로딩 화면의 ESC"| S
     R -->|"Retry: 새 세션"| P
     R -->|"Back · Esc · Enter"| S
     L -->|Exit| X["종료: Scene → 오디오 → 렌더러"]
