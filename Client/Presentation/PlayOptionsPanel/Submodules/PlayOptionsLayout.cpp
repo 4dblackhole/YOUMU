@@ -135,6 +135,8 @@ void PlayOptionsPanel::LayoutGeneral(const bool shown)
         Place(*unitTabs_[i], {left + ColumnWidth - CardPadX - unitWidth, tops[i] + CardPadY - 2, unitWidth, 28},
               BodyHeight);
         ui_kit::TabsOf(*unitTabs_[i]).SetChosen(UnitOf(box) == PlayOptions::ScrollUnit::Bpm ? 0 : 1);
+        // Without a chart's base BPM the unit cannot be converted, so its tabs wait.
+        unitTabs_[i]->SetEnabled(subject_.baseBpm.has_value());
         const float valueTop = tops[i] + CardPadY + TitleHeight + CardLineGap;
         Place(*alternates_[i], {left + CardPadX + BoxWidth + InlineGap, valueTop, 90, ControlHeight}, BodyHeight);
     }

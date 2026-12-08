@@ -104,7 +104,7 @@ PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &te
     }
     navRule_ = Borrowed<Visual2DNode>(CreateRule(body, "PlayOptions.NavRule"));
     for (std::size_t i = 0; i < cards_.size(); ++i)
-        cards_[i] = CreateCard(std::string("PlayOptions.") + CardKeys[i], CardIcons[i]);
+        cards_[i] = CreateCard(std::string("PlayOptions.") + CardKeys[i], CardIcons[i], icons_);
 
     // The switches: the cards' own (JudgeLevel, Metronome, Mirror, Random) and the inline ones (NSV, BGM, Hitsound).
     for (std::size_t i = 0; i < flags_.size(); ++i)
@@ -155,7 +155,8 @@ PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &te
     RefreshTexts();
 }
 
-PlayOptionsPanel::CardNodes PlayOptionsPanel::CreateCard(const std::string &name, const wchar_t *icon)
+PlayOptionsPanel::CardNodes PlayOptionsPanel::CreateCard(const std::string &name, const wchar_t *icon,
+                                                         std::vector<ImageLease> &leases)
 {
     auto &body = modal_.Body();
     CardNodes card;
@@ -170,8 +171,8 @@ PlayOptionsPanel::CardNodes PlayOptionsPanel::CreateCard(const std::string &name
         constexpr auto edge = ui_colors::Rgb(0xC7DAF4, .7F);
         card.edges[i]->GetComponent<SpriteVisualComponent>()->SetStyle({edge, edge, edge, edge});
     }
-    icons_.push_back(LeaseIcon(visuals_.Get(), *skin_, icon));
-    card.icon = Borrowed<Visual2DNode>(CreateIcon(body, name + ".Icon", icons_.back().Get(), BrandText));
+    leases.push_back(LeaseIcon(visuals_.Get(), *skin_, icon));
+    card.icon = Borrowed<Visual2DNode>(CreateIcon(body, name + ".Icon", leases.back().Get(), BrandText));
     card.name = Borrowed<Visual2DNode>(CreateText(theme_->Fonts(), body, name + ".Name", 14, 600, Ink));
     return card;
 }
@@ -212,7 +213,7 @@ void PlayOptionsPanel::ShowModeOptions(std::vector<ModeOptionDefinition> modeOpt
     {
         ModeOptionCard card;
         const auto name = "PlayOptions." + ModeOptionNodeName(definition.key); // PlayOptions.MaxStrokes
-        card.card = CreateCard(name, ModeOptionIcon);
+        card.card = CreateCard(name, ModeOptionIcon, modeOptionIcons_);
         std::vector<Tab> values;
         for (int value = definition.minimum; value <= definition.maximum; ++value)
             values.push_back({std::to_wstring(value), 0});
@@ -239,6 +240,8 @@ void PlayOptionsPanel::RemoveModeOptionCards() noexcept
     auto &body = modal_.Body();
     for (const NodeId id : ids)
         static_cast<void>(body.RemoveChild(id));
+    // Their icons' images go once no node draws them.
+    modeOptionIcons_.clear();
 }
 
 void PlayOptionsPanel::Open(const PlayOptions &options, PlayOptionsSubject subject)
@@ -248,6 +251,7 @@ void PlayOptionsPanel::Open(const PlayOptions &options, PlayOptionsSubject subje
     subject_.baseBpm = UsableBase(subject_.baseBpm);
     draft_ = options;
     overrideJudge_ = options.judgeLevel.has_value();
+    touched_ = {};
     applied_.reset();
     invalidSeed_ = false;
     pane_ = Pane::General;
@@ -261,6 +265,7 @@ void PlayOptionsPanel::Reset()
 {
     draft_ = {};
     overrideJudge_ = false;
+    touched_ = {};
     invalidSeed_ = false;
     ui_kit::DropdownOf(*gauge_).Close();
     RefreshValues();
@@ -304,6 +309,12 @@ void PlayOptionsPanel::RefreshValues()
     RefreshAlternates();
 }
 
+std::optional<double> PlayOptionsPanel::ChangedValue(const Box box) const
+{
+    const bool changed = touched_[box] || BoxOf(*boxes_[box]).IsEditing();
+    return changed ? std::optional<double>(BoxValue(box)) : std::nullopt;
+}
+
 double PlayOptionsPanel::BoxValue(const Box box) const
 {
     const auto &component = BoxOf(*boxes_[box]);
@@ -341,19 +352,19 @@ void PlayOptionsPanel::RefreshAlternates()
 void PlayOptionsPanel::ChangeUnit(const Box box, const PlayOptions::ScrollUnit unit)
 {
     auto &current = UnitOf(box);
-    if (current == unit)
+    // Without a chart's base BPM there is nothing to convert through: the unit and its number stay.
+    if (current == unit || !subject_.baseBpm)
         return;
     const double value = BoxValue(box);
     current = unit;
     ShowBoxRanges();
-    // Through the chart's base BPM, so the speed stays the same (130 BPM at x1.20 is 156); without a chart the
-    // number stays as it is, kept within the new unit's range.
-    double converted = value;
-    if (subject_.baseBpm)
-        converted = unit == PlayOptions::ScrollUnit::Bpm ? value * *subject_.baseBpm : value / *subject_.baseBpm;
+    // Through the chart's base BPM, so the speed stays the same (130 BPM at x1.20 is 156).
+    const double base = *subject_.baseBpm;
+    const double converted = unit == PlayOptions::ScrollUnit::Bpm ? value * base : value / base;
     auto &component = BoxOf(*boxes_[box]);
     component.SetValue(converted);
     ValueOf(box) = component.Value();
+    touched_[box] = true;
     RefreshAlternates();
 }
 
@@ -367,13 +378,19 @@ void PlayOptionsPanel::Close()
     if (!IsVisible())
         return;
     ui_kit::DropdownOf(*gauge_).Close();
+    // A box the player moved, stepped or typed in gives its value; the others keep the value they were opened with,
+    // even one outside the box's range or with more places than it shows.
     auto candidate = draft_;
-    candidate.scrollSpeed = BoxValue(Speed);
-    candidate.accelerate = BoxValue(Rate);
-    candidate.random.attemptProbability = BoxValue(Probability) / 100;
+    candidate.scrollSpeed = ChangedValue(Speed).value_or(draft_.scrollSpeed);
+    candidate.accelerate = ChangedValue(Rate).value_or(draft_.accelerate);
+    if (const auto percent = ChangedValue(Probability))
+        candidate.random.attemptProbability = *percent / 100;
     candidate.judgeLevel = std::nullopt;
     if (overrideJudge_)
-        candidate.judgeLevel = JudgeLevel{BoxValue(Judge)};
+    {
+        const double opened = draft_.judgeLevel ? draft_.judgeLevel->Value() : BoxValue(Judge);
+        candidate.judgeLevel = JudgeLevel{ChangedValue(Judge).value_or(opened)};
+    }
     // The boxes keep their numbers within range; only the seed is typed freely.
     const std::optional<std::uint64_t> seed = SeedOf(FieldInput(*seed_).Text());
     if (!seed)
@@ -405,7 +422,9 @@ void PlayOptionsPanel::RefreshTexts()
     const auto &fonts = theme_->Fonts();
     modal_.SetTexts(get("title"), get("reset"), {}, get("done"));
     SetText(fonts, *navLabels_[0], get("general"));
-    SetText(fonts, *navLabels_[1], Wide(subject_.mode));
+    const std::wstring_view modeName = texts_->Get("Modes." + subject_.mode);
+    const std::wstring modeId = Wide(subject_.mode);
+    SetText(fonts, *navLabels_[1], modeName.empty() ? std::wstring_view(modeId) : modeName);
     for (std::size_t i = 0; i < cards_.size(); ++i)
         SetText(fonts, *cards_[i].name, CardFlags[i] ? std::wstring_view() : get(CardKeys[i]));
     for (std::size_t i = 0; i < flags_.size(); ++i)
@@ -523,6 +542,7 @@ bool PlayOptionsPanel::ProcessChoice(const Action &action)
     for (std::size_t i = 0; i < boxes_.size(); ++i)
         if (action.Value() && action.source == boxes_[i]->Id())
         {
+            touched_[i] = true;
             if (i == Speed || i == Rate)
                 ValueOf(static_cast<Box>(i)) = *action.Value();
             RefreshAlternates();
