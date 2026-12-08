@@ -66,7 +66,7 @@
 | 모드 등록·키 정책·레인 입력 | `Modes/Mode`: PlayGameModeFactory, ModeInputLayout, `Submodules/PlaySession` | ModeRegistryTests, LaneRoutingTests, OptionTimingTests |
 | 모드별 Client 표현 | `Presentation/ModePresentation` | RunOptionsPanelTests, GameplayPauseTests, RunEditorPresentationTests |
 | 플레이 시계·Debug 정지·입력 순서 | `GameFlow/Submodules`: GameplaySessionController, GameplayInput.cpp, GameplayState.cpp; `Rhythm/Time` | RhythmCoreTests, InputOrderingTests, RunGameplayPauseTests |
-| ESC·재개·되감기·Retire | `GameFlow/Submodules/GameplayPause.cpp`, GameplayPauseMenu/Layout, GameplayScreenFade, PlaySessionSeeking.cpp | PlayPauseTests, GameplayPauseTests, ResultPresentationTests |
+| ESC·재개·되감기·Retire·SKIP | `GameFlow/Submodules/GameplayPause.cpp`, GameplayPauseMenu/Layout, GameplayScreenFade, GameplaySkipButton, PlaySessionSeeking.cpp, `App/OptionSettings`(SkipKey) | PlayPauseTests, GameplayPauseTests(TestSkipButton, CheckSkip, CheckSkipStress), ResultPresentationTests, RunOptionsPanelTests |
 | 플레이 오디오·히트사운드·YME 연결 | `GameFlow/Submodules/GameplayAudioSession`, `Audio/GameplayAudioRouter`, `Audio/SampleRestartGate`, TaikoChartAudio | SoundPolicyTests, SampleRestartGateTests, TestUnusedChartSoundsAreNotPrepared, GameplayPauseTests, AllNotesGameplayTests, RunGameplayAudioRetirementTests, 엔진 `SampleChannelRingTests`·`--sample-channels` |
 | 레인·노트·마디선·키빔·진행바·HUD | GameplayPresenter, GameplayLayout.cpp, GameplayNoteView, `NoteLooks/`, ScreenMarkThinning, GameplayInputView, GameplayProgressView, GameplayStatisticsView, `Presentation/LaneKeyBeam` | RunGameplayJudgementTests, RunAllNotesGameplayTests, ScreenMarkThinningTests |
 | Highlight·풍선/뎅뎅 그림·남은 타격 배지 | GameplayHighlightView, `NoteLooks/` | TestHighlightJudgementCircle, TestCountOnlyHeadsAndCounters, RunSkinTests |

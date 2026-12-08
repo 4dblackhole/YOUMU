@@ -389,7 +389,11 @@
 - Resume은 판정 상태를 유지하고 0~3초(기본 0.5초, 0초는 멈춘 시각) 앞에서 재개한다.
 - Rewind는 기본 4마디(조절 가능) 전의 마디 시작으로 가고 대상 시각 **이상**의 판정을 취소한다.
   이전 헤드·틱·물리 상태와 전체 입력·제어 마커는 보존한다.
-- Resume 값과 Rewind 마디 수는 마지막 값을 Option.ini에 기억한다. 한국어 표시는 "n초 앞으로", "n마디 앞으로"다.
+- Resume 값과 Rewind 마디 수는 마지막 값을 Option.ini에 기억한다. 표시는 한국어 "n초"·"n마디", 영어 "ns"·"n bars"다.
+- 메뉴 행 이름은 아이콘과 이름이 함께 든 스킨 그림이다. 설명 글은 두지 않는다. 카드 폭은 시안(440)의 2/3다.
+- SKIP(osu! 방식): 첫 노트가 3초 이상 뒤면 시계가 흐르는 동안 첫 노트 2초 전으로 옮길 수 있다. Space(`[Controls] SkipKey`)나
+  레인 아래 오른쪽 버튼으로 한다. Resume·Rewind와 같은 이동 경로를 쓰고 `Skip` 제어 마커를 남긴다. 판정·점수·HP·클리어 자격은
+  바꾸지 않는다. 버튼은 스킨 그림 하나를 그대로 그리고 반투명은 그림의 알파다.
 - Retry는 자산을 재사용하는 새 시도다. Retire는 남은 논리 노트를 MISS·0점으로 확정하고 이미 확정된 점수는 그대로 둔다.
 - 재시작은 화면을 검게 페이드아웃한다(osu! 방식). 재시작 키를 누르는 동안 화면과 음악이 누른 시간만큼 어두워지고 작아진다.
   메뉴의 Retry는 0.3초 페이드 뒤 재시작한다. 새 시도는 페이드인 없이 보인다.
@@ -398,19 +402,21 @@
   `CanUseHp`는 자격이며, 종료 HP 합격 여부와 함께 클리어를 정한다.
 - 일시정지 메뉴나 Rewind를 쓰면 HP 처리를 끈다. 이전 값·이력은 보존하고, Retry만 0%로 다시 켠다.
 
-상세: [Pause](../Features/Gameplay/Pause.md), [Audio](../Features/Gameplay/Audio.md).
-검증: PlayPauseTests, GameplayPauseTests, ResultPresentationTests.
+상세: [Pause](../Features/Gameplay/Pause.md), [SKIP](../Features/Gameplay/Presentation.md#skip),
+[Audio](../Features/Gameplay/Audio.md).
+검증: PlayPauseTests, GameplayPauseTests(TestSkipButton, CheckSkip, CheckSkipStress), ResultPresentationTests.
 
 ## DEBUG-01 디버그 조작
 
 근거: 사용자 확정. 구현: 구현. Release에서는 모두 꺼진다.
 
-- Space: 시간·노트 이동·음악을 멈춘다. 멈춘 채로 노트 입력·판정·히트사운드는 된다. ESC 메뉴 정지와 다르다.
+- F9: 시간·노트 이동·음악을 멈춘다. 멈춘 채로 노트 입력·판정·히트사운드는 된다. ESC 메뉴 정지와 다르다.
+  Space는 SKIP 키라 쓰지 않는다. F7(성능 표시)·F8(테스트의 재시작 키)과도 겹치지 않는다. F9를 연주 키로 정하면 연주가 이긴다.
 - 1/2 유지: 실제 1초당 차트 시간 -/+1초(Accelerate와 무관). 3/4 누름: -/+1 ms.
 - 현재 시각은 signed us와 소수 3자리 ms로 표시한다.
 - 뒤로 가면 대상 시각 이상의 판정을 취소하고 이전 이력을 복원한다. 과거 MISS 피드백·소리를 반복하지 않고,
   세션을 매번 새 시도로 초기화하지 않는다.
-- GOOD 우선 포커스는 정지 중 시간 탐색에도 적용한다. Space 재개는 음악 준비와 시계를 다시 맞춘다.
+- GOOD 우선 포커스는 정지 중 시간 탐색에도 적용한다. F9 재개는 음악 준비와 시계를 다시 맞춘다.
 
 상세: [Debugging](../Features/Gameplay/Debugging.md). 검증: GameplayPauseTests, GameplayJudgementTests.
 

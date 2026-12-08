@@ -77,6 +77,15 @@ class GameplaySessionController final
     // it; the Scene also calls it while the play screen is still being prepared.
     bool UpdatePendingRetry(const PhantomCore::UpdateContext &context);
     void RetireFromPause();
+    // SKIP (osu!'s): when the first note is SkipMinimumFirstNote or more into the chart, a running attempt may jump to
+    // SkipLeadIn before it. It takes the seek of Resume and Rewind (clock, DSP anchor, music preparation), records a
+    // Skip control and changes no judgement, score or HP.
+    static constexpr RhythmDuration SkipMinimumFirstNote{3'000'000}, SkipLeadIn{2'000'000};
+    // Where SKIP would move the clock now, or nothing while it cannot: the first note is too early, the clock does not
+    // run (Loading, Pause, a pending start, the Debug freeze) or it has reached the target.
+    [[nodiscard]] std::optional<RhythmTime> SkipTarget() const noexcept;
+    // The SKIP button: skips at this frame's clock; true when it moved. Update takes the skip key in input order.
+    bool Skip(const PhantomCore::UpdateContext &context);
     // Black over the whole screen, 0..1: the restart key's hold progress, or a chosen Retry's fade.
     // The music volume follows it down. A completed restart drops it to 0 at once.
     [[nodiscard]] double ScreenFade() const noexcept
@@ -174,6 +183,12 @@ class GameplaySessionController final
     void EnterGameplay(std::int64_t startTicks);
     void EnterEnding(PlayEndReason reason);
     void PauseAt(std::int64_t ticks, bool menuShown);
+    // Stops the running clock at ticks and enters Pause without a menu or a control record (PauseAt and SKIP).
+    void StopClockAt(std::int64_t ticks);
+    // SkipTarget allows SKIP and the clock at QPC ticks is still before its target.
+    [[nodiscard]] bool CanSkipAt(std::int64_t ticks) const;
+    // SKIP at QPC ticks when CanSkipAt; true when it moved.
+    bool SkipAt(const PhantomCore::UpdateContext &context, std::int64_t ticks);
     bool ContinueAt(const PhantomCore::UpdateContext &context, RhythmTime target,
                     PlayControlType action);
     void ResetTimeline();

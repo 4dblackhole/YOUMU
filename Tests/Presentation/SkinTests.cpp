@@ -137,7 +137,7 @@ namespace
                                  "[Logo]\nBackground=sky.png\nMenu.Button=button.png\n"
                                  "Menu.Button.Hovered=hover.png\n[MusicSelect]\nBackground=background.png\n"
                                  "Panels.Sheet=panel.png\nBack=panel.png\nSongCardFocused=panel.png\n"
-                                 "DifficultySelected=panel.png\n[InGame]\nnote=custom.png\n");
+                                 "DifficultySelected=panel.png\n[InGame]\nnote=custom.png\nSkip=custom.png\n");
         // The fixture's own selection, lent to the views below like the game client lends its one.
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection selection{assets};
@@ -145,6 +145,15 @@ namespace
         Check(selection.CurrentName() == L"Test Skin", "The isolated custom skin must be selected.");
         Check(InGame(selection, "note") == skin / "Play/custom.png",
               "Gameplay and editor must use the manifest's shared image mapping.");
+        // A state image counts only from the skin that drew the key: this skin's own Skip has no Hovered of its own, so
+        // the Default Skin's (made for its own Skip) is not borrowed, while the skin's own Menu.Button.Hovered and the
+        // Default Skin's selected pause names (with their default names) are used.
+        Check(!selection.Image("InGame", "Skip.Hovered").empty() && selection.StateImage("InGame", "Skip", "Hovered").empty(),
+              "A skin's own key never takes the Default Skin's state image.");
+        Check(selection.StateImage("Logo", "Menu.Button", "Hovered") == skin / "Title/hover.png" &&
+                  selection.StateImage("InGame", "Pause.Resume", "Selected") ==
+                      selection.Image("InGame", "Pause.Resume.Selected"),
+              "A state image from the same skin as its key is used.");
         Renderer renderer;
         ScreenVisual2DManager visuals;
         visuals.Initialize(renderer, {1280, 720});

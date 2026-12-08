@@ -1,4 +1,5 @@
 #include "GameFlow/GameplaySessionController.h"
+#include "App/ControlKeys.h"
 #include <algorithm>
 #include <cmath>
 
@@ -94,8 +95,8 @@ void GameplaySessionController::ProcessLocalOffsetKeys(const InputState &input)
         if (press == nullptr)
             continue;
         const std::uint16_t key = press->virtualKey;
-        const bool plus = key == VK_OEM_PLUS || key == VK_ADD;
-        const bool minus = key == VK_OEM_MINUS || key == VK_SUBTRACT;
+        const bool plus = HasKey(LocalOffsetPlusKeys, key);
+        const bool minus = HasKey(LocalOffsetMinusKeys, key);
         if (!plus && !minus)
             continue;
         // A key bound to the mode plays notes instead.
@@ -203,9 +204,17 @@ void GameplaySessionController::ProcessRhythmInput(const UpdateContext &context,
         {
             continue;
         }
+        const bool pressed = event.Type() == InputEventType::KeyPressed;
+        if (pressed && *key == launchRequest_.skipKey && CanSkipAt(event.performanceCounterTicks))
+        {
+            // Judge earlier edges on the running clock; later edges wait for the seek, as after Resume.
+            UpdateBeforeInput(input, eventIndex, timer_.Now(event.performanceCounterTicks));
+            static_cast<void>(SkipAt(context, event.performanceCounterTicks));
+            break;
+        }
         if constexpr (ReferenceTimeDebug)
         {
-            if (event.Type() == InputEventType::KeyPressed && *key == VK_SPACE)
+            if (pressed && *key == DebugFreezeKey && !session_->InputMapping().contains(*key))
             {
                 // Process earlier edges on the running clock before freezing;
                 // later edges in this batch use the exact frozen chart time.

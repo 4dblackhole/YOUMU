@@ -44,7 +44,7 @@ namespace
         Check(invalid.entries.empty() && !invalid.diagnostics.empty(), "Invalid UTF-8 must not enter UI text.");
         auto formats =
             ParseLanguageFile("[Pause]\nresumeValueFormat=\"{999999999999999999999999999999999999} s\"\n", "overflow");
-        ValidateTranslations(formats, {{"Pause.resumeValueFormat", L"{:.1f} s back"}});
+        ValidateTranslations(formats, {{"Pause.resumeValueFormat", L"{:.1f}s"}});
         Check(formats.entries.empty(), "An overflowing argument index must fall back safely.");
     }
     void Catalog(const std::filesystem::path &directory)
@@ -67,7 +67,7 @@ namespace
               "UI uses English while explicit pack reads preserve custom translated entries.");
         Check(logo.menu[3] == L"Exit" && original == L"직접 시작",
               "UI uses English while explicit pack reads preserve custom translated entries.");
-        Check(catalog.Get(Language::Korean, "Pause.resumeValueFormat") == L"{:.1f} s back" &&
+        Check(catalog.Get(Language::Korean, "Pause.resumeValueFormat") == L"{:.1f}s" &&
                   catalog.Diagnostics().size() == 2,
               "Incompatible format types and unknown keys must not replace defaults.");
         const int total = 12, done = 5, pending = 7;
