@@ -301,11 +301,11 @@ namespace tests
     }
 
     // The English option letters (Client/Texts/Languages/en.ini [PlayOptions]); the views read them from the texts.
-    const RecordOptionMarks Marks{L"AC", L"JL", L"MR", L"RD", L"NSV", L"SS"};
+    const RecordOptionMarks Marks{L"", L"J", L"MR", L"RD", L"NSV", L"OS", {L"x", L"BPM", L"%"}};
 
-    // The record keeps the option's value (a true/false column), not its token, so a record saved before the token
-    // became NSV reads back as NSV.
-    void TestStoredIgnoreScrollShowsNsv()
+    // The record keeps the options' values (a true/false column, the speed), not their letters, so a record saved
+    // before the letters became NSV and OS reads back with them.
+    void TestStoredOptionsShowCurrentMarks()
     {
         TemporaryDirectory directory("youmu-record-nsv");
         const auto database = directory.Path() / "plays.sqlite3";
@@ -316,14 +316,15 @@ namespace tests
         r.mode = "Taiko";
         r.completed = true;
         r.options.ignoreScrollEffects = true;
+        r.options.scrollSpeed = 1.5;
         r.accuracy = AccuracyScore::FromUnits(90'000'000);
         r.totalNotes = 10;
         r.processedNotes = 10;
         PlayRecordStore(database).Save(r);
         const auto read = PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10);
         Require(read.size() == 1 && read[0].options.ignoreScrollEffects &&
-                    RecordOptionTokens(read[0].options, Marks) == std::vector<std::wstring>{L"NSV"},
-                "A stored record with scroll effects ignored shows NSV.");
+                    RecordOptionTokens(read[0].options, Marks, 130.0) == std::vector<std::wstring>{L"NSV", L"OS195"},
+                "A stored record shows today's letters: NSV and OS.");
     }
 
     void TestOldRecordSchemaDeleted()
@@ -809,7 +810,19 @@ namespace tests
     // A record row lists only what changes the play, in two capitals, and marks options it had to leave out.
     void TestRecordOptionText()
     {
-        Require(RecordOptionTokens(PlayOptions{}, Marks).empty(), "A plain play lists no options.");
+        // Values read in the texts' units: one unit changes every multiplier.
+        Require(FormatMultiplier(1.5, Marks.units) == L"1.5x" && FormatMultiplier(1.25, Marks.units) == L"1.25x" &&
+                    FormatMultiplier(2.0, Marks.units) == L"2x",
+                "A multiplier keeps at most two places and no trailing zeros.");
+        Require(FormatBpm(162.5, Marks.units) == L"163 BPM" && FormatPercent(35, Marks.units) == L"35%",
+                "A BPM is whole with its unit after a space; a percentage keeps its places.");
+        PlayOptions chosen;
+        chosen.scrollSpeed = 195;
+        chosen.scrollUnit = PlayOptions::ScrollUnit::Bpm;
+        Require(FormatOverallSpeed(chosen, Marks.units) == L"195 BPM", "A chosen BPM reads as a BPM.");
+        const PlayOptionUnits times{L"×", L"BPM", L"%"};
+        Require(FormatMultiplier(1.5, times) == L"1.5×", "Another multiplier unit reaches every multiplier.");
+        Require(RecordOptionTokens(PlayOptions{}, Marks, 130.0).empty(), "A plain play lists no options.");
         PlayOptions every;
         every.accelerate = 1.5;
         every.judgeLevel = JudgeLevel{70.0};
@@ -817,17 +830,26 @@ namespace tests
         every.scrollSpeed = 2.0;
         every.metronome = every.preserveMusicPitch = true;
         SetTaikoMaxStrokes(every, 3);
-        Require(RecordOptionTokens(every, Marks) == std::vector<std::wstring>{L"AC1.5x", L"JL", L"MR", L"RD", L"NSV", L"SS2x"},
+        Require(RecordOptionTokens(every, Marks, 130.0) ==
+                    std::vector<std::wstring>{L"1.5x", L"J", L"MR", L"RD", L"NSV", L"OS260"},
                 "Accelerate, judge level, Mirror, Random, NSV and scroll speed; metronome, pitch and strokes stay out.");
         PlayOptions bpm;
         bpm.scrollUnit = PlayOptions::ScrollUnit::Bpm;
         bpm.scrollSpeed = 180;
         bpm.accelerate = 0.75;
-        Require(RecordOptionTokens(bpm, Marks) == std::vector<std::wstring>{L"AC0.75x", L"SS180"},
+        // The Overall Speed is the BPM it played at: x2 on a base BPM of 130 is OS260 above, a BPM stays itself, a
+        // multiplier rounds to a whole BPM (x1.25 at 130 is 162.5, OS163), and without a usable base BPM it stays x.
+        PlayOptions quarter;
+        quarter.scrollSpeed = 1.25;
+        Require(RecordOptionTokens(quarter, Marks, 130.0) == std::vector<std::wstring>{L"OS163"} &&
+                    RecordOptionTokens(quarter, Marks, std::nullopt) == std::vector<std::wstring>{L"OS1.25x"} &&
+                    RecordOptionTokens(quarter, Marks, 0.0) == std::vector<std::wstring>{L"OS1.25x"},
+                "A multiplier shows the BPM it played at, or stays a multiplier without a base BPM.");
+        Require(RecordOptionTokens(bpm, Marks, 130.0) == std::vector<std::wstring>{L"0.75x", L"OS180"},
                 "A BPM scroll speed is a bare number; the Accelerate multiplier keeps its x.");
-        const std::vector<std::wstring> tokens{L"AC1.5x", L"MR", L"RD"};
-        Require(JoinRecordOptions(tokens, 3) == L"AC1.5x,MR,RD", "Options are joined with commas.");
-        Require(JoinRecordOptions(tokens, 1) == L"AC1.5x,…" && JoinRecordOptions(tokens, 0) == L"…",
+        const std::vector<std::wstring> tokens{L"1.5x", L"MR", L"RD"};
+        Require(JoinRecordOptions(tokens, 3) == L"1.5x,MR,RD", "Options are joined with commas.");
+        Require(JoinRecordOptions(tokens, 1) == L"1.5x,…" && JoinRecordOptions(tokens, 0) == L"…",
                 "Options left out for room end in an ellipsis.");
         Require(JoinRecordOptions({}, 0).empty(), "No options, no text.");
     }

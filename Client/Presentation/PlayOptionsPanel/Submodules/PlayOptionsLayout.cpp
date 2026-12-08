@@ -84,8 +84,12 @@ void PlayOptionsPanel::PlaceSwitchRow(const Flag flag, const Rect bounds, const 
 void PlayOptionsPanel::PlaceBox(const Box box, const Rect bounds, const bool shown)
 {
     boxes_[box]->SetVisible(shown);
-    if (shown)
-        Place(*boxes_[box], bounds, BodyHeight);
+    boxLines_[box]->SetVisible(shown);
+    if (!shown)
+        return;
+    Place(*boxes_[box], bounds, BodyHeight);
+    // The line under the box itself, not under its unit.
+    Place(*boxLines_[box], {bounds.x, bounds.y + bounds.height - 2, BoxWidth, 2}, BodyHeight);
 }
 
 void PlayOptionsPanel::LayoutNavigation()

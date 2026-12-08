@@ -147,6 +147,8 @@ class PlayOptionsPanel final
     // The BPM / x tab groups of the speed and of Accelerate.
     std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 2> unitTabs_{};
     std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, BoxCount> boxes_{};
+    // The field line under each box, as the options drawer draws it (ui_form::AddFieldLine).
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, BoxCount> boxLines_{};
     // The value in the other unit beside the speed and Accelerate boxes ("x1.20", "156 BPM").
     std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 2> alternates_{};
     std::array<CardNodes, CardCount> cards_{};

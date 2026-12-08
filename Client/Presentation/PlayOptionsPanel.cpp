@@ -1,4 +1,5 @@
 #include "PlayOptionsPanel.h"
+#include "Texts/PlayOptionMarks.h"
 #include "Presentation/UiFormLooks.h"
 #include "Presentation/UiKit.h"
 #include <algorithm>
@@ -76,6 +77,7 @@ namespace
     {
         auto *const box = node.GetComponent<NumberBoxComponent>();
         if (box == nullptr)
+            // style-allow(throw): the constructor makes every box with its component; a missing one is a bug.
             throw std::logic_error("A play options number box has no NumberBoxComponent.");
         return *box;
     }
@@ -117,6 +119,7 @@ PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &te
     pitchLabel_ = Borrowed<Visual2DNode>(CreateText(fonts, body, "PlayOptions.Pitch", 12, 600, Caption));
 
     // BPM / x tabs before the speed and Accelerate boxes.
+    // The tabs' labels are the units' (RefreshTexts); their widths fit the default ones.
     const std::vector<Tab> unitTabs{{L"BPM", UnitTabWidths[0]}, {L"x", UnitTabWidths[1]}};
     for (std::size_t i = 0; i < unitTabs_.size(); ++i)
     {
@@ -131,6 +134,8 @@ PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &te
         auto look = ui_form::NumberBoxLook(*theme_, BoxWidth, i == Probability ? L"%" : L"");
         boxes_[i] = Borrowed<Visual2DNode>(CreateNumberBox(body, {}, {}, 0.0, std::move(look),
                                                            std::string("PlayOptions.") + BoxKeys[i] + ".Box"));
+        boxLines_[i] = Borrowed<Visual2DNode>(
+            ui_form::AddFieldLine(body, {}, boxes_[i]->ZIndex(), std::string("PlayOptions.") + BoxKeys[i] + ".Line"));
     }
     seedLabel_ = Borrowed<Visual2DNode>(CreateText(fonts, body, "PlayOptions.seed.Label", 12, 600, Caption));
     seed_ = Borrowed<Visual2DNode>(CreateField(*theme_, body, "PlayOptions.seed.Field", true));
@@ -323,8 +328,9 @@ void PlayOptionsPanel::RefreshAlternates()
             const double shown = box == Rate ? std::clamp(multiplier, PlayOptions::MinimumAccelerate,
                                                           PlayOptions::MaximumAccelerate)
                                              : multiplier;
-            text = units[i] == PlayOptions::ScrollUnit::Bpm ? std::format(L"x{:.2f}", shown)
-                                                             : std::format(L"{:.0f} BPM", value * base);
+            const PlayOptionUnits written = PlayOptionUnitsOf(*texts_);
+            text = units[i] == PlayOptions::ScrollUnit::Bpm ? FormatMultiplier(shown, written)
+                                                             : FormatBpm(value * base, written);
         }
         SetText(theme_->Fonts(), *alternates_[i], text);
     }
@@ -405,6 +411,19 @@ void PlayOptionsPanel::RefreshTexts()
     for (const auto &option : modeOptionCards_)
         SetText(fonts, *option.card.name, get(option.definition.textKey));
     SetText(fonts, *pitchLabel_, get("pitch"));
+    // The BPM / x tabs name the units every value is written in.
+    const PlayOptionUnits units = PlayOptionUnitsOf(*texts_);
+    for (const auto &unitTab : unitTabs_)
+    {
+        auto &group = ui_kit::TabsOf(*unitTab);
+        auto tabs = group.Tabs();
+        if (tabs.size() == 2 && (tabs[BpmTab].label != units.bpm || tabs[MultiplierTab].label != units.multiplier))
+        {
+            tabs[BpmTab].label = units.bpm;
+            tabs[MultiplierTab].label = units.multiplier;
+            group.SetTabs(std::move(tabs));
+        }
+    }
     SetText(fonts, *seedLabel_, get("seed"));
     // Each gauge with its clear criterion ("Default · 60%").
     std::vector<std::wstring> gauges;
