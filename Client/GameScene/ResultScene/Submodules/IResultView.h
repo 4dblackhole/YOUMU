@@ -17,8 +17,9 @@ struct ResultViewContext
     std::wstring patternCreator;
     bool canRetry{};
     std::wstring songArtist;
-    std::filesystem::path recordDatabase;
-    std::filesystem::path backgroundPath;
+    // The play record file to save this result in; none for a result that saves nothing (a replayed record).
+    std::optional<std::filesystem::path> recordDatabase;
+    std::optional<std::filesystem::path> backgroundPath; // The chart's BG; none for a chart without one.
     double backgroundOffsetX{}, backgroundOffsetY{}; // Logical units at reference height 720.
 };
 class IResultView

@@ -16,8 +16,8 @@
 class PlayBackground final
 {
   public:
-    // visuals: the game client's shared registry, which outlives every Scene. path: the launch's chart BG, or empty.
-    PlayBackground(PhantomCore::ScreenVisual2DManager &visuals, std::filesystem::path path)
+    // visuals: the game client's shared registry, which outlives every Scene. path: the launch's chart BG, if any.
+    PlayBackground(PhantomCore::ScreenVisual2DManager &visuals, std::optional<std::filesystem::path> path)
         : visuals_(visuals), path_(std::move(path))
     {
     }
@@ -28,11 +28,11 @@ class PlayBackground final
     // Polls the read. True when Image() changed: the first image shown, or a larger read that replaced it.
     [[nodiscard]] bool Update();
     // The first read finished (shown or failed), or there is no BG.
-    [[nodiscard]] bool Settled() const noexcept { return path_.empty() || settled_; }
+    [[nodiscard]] bool Settled() const noexcept { return !path_ || settled_; }
     // The BG counts one file on the loading bar.
     [[nodiscard]] FileProgress Progress() const noexcept
     {
-        return {Settled() && !path_.empty() ? 1U : 0U, path_.empty() ? 0U : 1U};
+        return {Settled() && path_ ? 1U : 0U, path_ ? 1U : 0U};
     }
     // The image shown, with a drawable size; empty while none is.
     [[nodiscard]] PhantomCore::ImageHandle Image() const noexcept
@@ -52,7 +52,7 @@ class PlayBackground final
     bool Show();
 
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_; // The game client's (see the constructor).
-    std::filesystem::path path_;
+    std::optional<std::filesystem::path> path_;
     ScreenImageRead read_;
     // The image on screen and its drawable size, from the first BG shown until Reset.
     struct Shown

@@ -10,7 +10,8 @@ void PlayBackground::Initialize(Visual2DRenderSystem &rendering, const Size wind
 {
     read_.Initialize(rendering);
     SetWindow(window);
-    read_.Start(path_);
+    if (path_)
+        read_.Start(*path_);
 }
 
 void PlayBackground::SetWindow(const Size window)
@@ -72,8 +73,8 @@ bool PlayBackground::Show()
 
 void PlayBackground::ReleasePrepared(Visual2DRenderSystem &rendering) const
 {
-    if (!path_.empty())
-        rendering.ReleasePreparedFiles(std::span{&path_, 1});
+    if (path_)
+        rendering.ReleasePreparedFiles(std::span{&*path_, 1});
 }
 
 void PlayBackground::Reset() noexcept

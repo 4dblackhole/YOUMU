@@ -839,7 +839,7 @@ namespace
             // The selection view already leases this same BG in the shared manager, read for the window; the Scene takes
             // its own lease of it while this one lives.
             const ImageLease selectedBackground = visuals_.LeaseImage(
-                request.backgroundPath,
+                *request.backgroundPath,
                 ScreenImageFit({static_cast<float>(services.window.ClientSize().width),
                                 static_cast<float>(services.window.ClientSize().height)}));
             store.SetValidated(request, std::move(loaded.session));
@@ -1047,7 +1047,8 @@ namespace
             request.backgroundOffsetX = 80;
             request.backgroundOffsetY = -20;
             failMusicLoads = music_;
-            rendering_ = std::make_unique<Rendering>(services.visual2DRendering, request.backgroundPath, broken_, skin_);
+            rendering_ = std::make_unique<Rendering>(services.visual2DRendering, *request.backgroundPath, broken_,
+                                                     skin_);
             visuals_.Initialize(*rendering_, {1280, 720});
             auto loaded = TaikoMode{}.CreateSession(Pattern());
             Check(loaded.Succeeded(), "Broken image fixture must load.");

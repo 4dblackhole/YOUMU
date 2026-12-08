@@ -873,7 +873,8 @@ namespace
         request.songsRoot = fixture.Path();
         request.musicPath = songFolder / L"Music/sample.wav";
         request.editorNewDifficulty =
-            std::make_shared<const SongCatalogEntry>(SongCatalogEntry{music, request.musicPath, parsedMusic.document, {}});
+            std::make_shared<const SongCatalogEntry>(
+                SongCatalogEntry{music, *request.musicPath, parsedMusic.document, {}});
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         EditorWorkspace state(skin, request);

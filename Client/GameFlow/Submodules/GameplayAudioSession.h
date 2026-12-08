@@ -96,8 +96,9 @@ class GameplayAudioSession final
     std::string error_;
     bool registered_{};
     bool musicRegistered_{};
-    std::filesystem::path musicFile_; // The music file's name, for MusicWarning.
-    std::filesystem::path musicPath_; // The whole path, which the continuing music names its song by.
+    // The music's whole path, which the continuing music names its song by (and MusicWarning by its file name);
+    // none for a song without music.
+    std::optional<std::filesystem::path> musicPath_;
     std::optional<std::string> musicWarning_;
     AudioResourceState resources_{AudioResourceState::Loading};
     double nextPoll_{};
