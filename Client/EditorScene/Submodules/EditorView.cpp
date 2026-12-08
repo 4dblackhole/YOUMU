@@ -29,7 +29,12 @@ EditorView::EditorView(ScreenVisual2DManager &manager, EditorWorkspace &state, T
     tabs_[static_cast<std::size_t>(EditorTab::Metadata)] = std::make_unique<EditorMetadataTab>(*this, state, texts);
 }
 
-EditorView::~EditorView() = default;
+// tabs_ is declared before the Canvas (its nodes call back into the tabs), so a view destroyed without Shutdown (an
+// early exit, a test whose Check throws) still ends every borrow before the Canvas goes. Shutdown is safe twice.
+EditorView::~EditorView()
+{
+    Shutdown();
+}
 
 IEditorTab &EditorView::CurrentTab() const noexcept
 {
