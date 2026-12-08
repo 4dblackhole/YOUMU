@@ -38,20 +38,21 @@ namespace
     constexpr NumberBoxRange JudgeLevels{1.0, 100.0, 0.01, 2};
     constexpr NumberBoxRange Percent{0.0, 100.0, 1.0, 0};
 
-    // The number the seed field holds, or why its text is not one.
-    [[nodiscard]] std::optional<std::string> SeedProblem(const std::wstring_view value, std::uint64_t &seed)
+    // The whole number 0..2^64-1 the seed field holds, or none for any other text.
+    [[nodiscard]] std::optional<std::uint64_t> SeedOf(const std::wstring_view value)
     {
         std::string ascii;
         for (const auto ch : value)
         {
             if (ch > 127)
-                return "Enter an ASCII number.";
+                return std::nullopt;
             ascii.push_back(static_cast<char>(ch));
         }
+        std::uint64_t seed{};
         const auto parsed = std::from_chars(ascii.data(), ascii.data() + ascii.size(), seed);
         if (parsed.ec != std::errc{} || parsed.ptr != ascii.data() + ascii.size())
-            return "Enter a whole number from 0 to 18446744073709551615.";
-        return std::nullopt;
+            return std::nullopt;
+        return seed;
     }
     [[nodiscard]] std::wstring Wide(const std::string_view text)
     {
@@ -119,8 +120,9 @@ PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &te
     pitchLabel_ = Borrowed<Visual2DNode>(CreateText(fonts, body, "PlayOptions.Pitch", 12, 600, Caption));
 
     // BPM / x tabs before the speed and Accelerate boxes.
-    // The tabs' labels are the units' (RefreshTexts); their widths fit the default ones.
-    const std::vector<Tab> unitTabs{{L"BPM", UnitTabWidths[0]}, {L"x", UnitTabWidths[1]}};
+    // The tabs' labels are the units' (the texts' [PlayOptions] table); their widths fit the default ones.
+    const PlayOptionUnits units = PlayOptionUnitsOf(texts);
+    const std::vector<Tab> unitTabs{{units.bpm, UnitTabWidths[0]}, {units.multiplier, UnitTabWidths[1]}};
     for (std::size_t i = 0; i < unitTabs_.size(); ++i)
     {
         unitTabs_[i] = Borrowed<Visual2DNode>(
@@ -131,7 +133,7 @@ PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &te
     }
     for (std::size_t i = 0; i < boxes_.size(); ++i)
     {
-        auto look = ui_form::NumberBoxLook(*theme_, BoxWidth, i == Probability ? L"%" : L"");
+        auto look = ui_form::NumberBoxLook(*theme_, BoxWidth, i == Probability ? units.percent : std::wstring());
         boxes_[i] = Borrowed<Visual2DNode>(CreateNumberBox(body, {}, {}, 0.0, std::move(look),
                                                            std::string("PlayOptions.") + BoxKeys[i] + ".Box"));
         boxLines_[i] = Borrowed<Visual2DNode>(
@@ -247,7 +249,7 @@ void PlayOptionsPanel::Open(const PlayOptions &options, PlayOptionsSubject subje
     draft_ = options;
     overrideJudge_ = options.judgeLevel.has_value();
     applied_.reset();
-    invalidSeed_.reset();
+    invalidSeed_ = false;
     pane_ = Pane::General;
     modal_.SetVisible(true);
     RefreshValues();
@@ -259,7 +261,7 @@ void PlayOptionsPanel::Reset()
 {
     draft_ = {};
     overrideJudge_ = false;
-    invalidSeed_.reset();
+    invalidSeed_ = false;
     ui_kit::DropdownOf(*gauge_).Close();
     RefreshValues();
     RefreshTexts();
@@ -373,10 +375,10 @@ void PlayOptionsPanel::Close()
     if (overrideJudge_)
         candidate.judgeLevel = JudgeLevel{BoxValue(Judge)};
     // The boxes keep their numbers within range; only the seed is typed freely.
-    std::uint64_t seed{};
-    if (auto problem = SeedProblem(FieldInput(*seed_).Text(), seed))
+    const std::optional<std::uint64_t> seed = SeedOf(FieldInput(*seed_).Text());
+    if (!seed)
     {
-        invalidSeed_ = std::move(problem);
+        invalidSeed_ = true;
         pane_ = Pane::Mode;
         RefreshTexts();
         Layout();
@@ -385,7 +387,7 @@ void PlayOptionsPanel::Close()
                 focusRequest_ = child->Id();
         return;
     }
-    candidate.random.seed = seed;
+    candidate.random.seed = *seed;
     applied_ = candidate;
     Dismiss();
 }
@@ -436,9 +438,7 @@ void PlayOptionsPanel::RefreshTexts()
     dropdown.SetSelectedIndex(GaugeIndex(draft_.hpGauge));
     if (invalidSeed_)
     {
-        // The seed's diagnostics are ASCII.
-        const std::wstring detail(invalidSeed_->begin(), invalidSeed_->end());
-        modal_.SetStatus(texts_->Format("PlayOptions.invalidValue", get("seed"), detail));
+        modal_.SetStatus(texts_->Format("PlayOptions.invalidValue", get("seed"), get("invalidSeed")));
     }
     else
         modal_.SetStatus({});

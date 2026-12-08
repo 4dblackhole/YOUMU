@@ -159,10 +159,10 @@ class PlayOptionsPanel final
     PlayOptions draft_;
     std::optional<PlayOptions> applied_;
     std::optional<PhantomCore::NodeId> focusRequest_;
-    // Why the seed was refused (ASCII), until the next open or reset.
-    std::optional<std::string> invalidSeed_;
+    // Whether Done refused the seed, until the next open or reset.
+    bool invalidSeed_{};
     // The seed takes input while Random is on, and while a refused seed waits to be repaired.
-    [[nodiscard]] bool SeedReachable() const noexcept { return draft_.random.enabled || invalidSeed_.has_value(); }
+    [[nodiscard]] bool SeedReachable() const noexcept { return draft_.random.enabled || invalidSeed_; }
     std::uint32_t height_{720};
     Pane pane_{Pane::General};
     bool overrideJudge_{};
