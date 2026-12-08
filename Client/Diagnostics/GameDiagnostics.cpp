@@ -166,23 +166,24 @@ void GameDiagnostics::OnGraphicsDeviceLost(const GraphicsDeviceLossReport &repor
 void GameDiagnostics::WriteGpuCrashDump(const GraphicsDeviceLossReport &report) const
 {
     const bool nothing = report.gpuCrashDump.empty() && report.frameDraws.empty();
-    if (nothing || gpuDumpDirectory_.empty())
+    if (nothing || !gpuDumpDirectory_)
         return;
+    const std::filesystem::path &directory = *gpuDumpDirectory_;
     SYSTEMTIME now{};
     GetLocalTime(&now);
     const std::wstring stem = std::format(L"youmu-{:04}{:02}{:02}-{:02}{:02}{:02}-gpu", now.wYear, now.wMonth, now.wDay,
                                           now.wHour, now.wMinute, now.wSecond);
     std::error_code ignored;
-    std::filesystem::create_directories(gpuDumpDirectory_, ignored);
-    WriteFrameDraws(report, gpuDumpDirectory_ / (stem + L"-frames"));
-    const std::filesystem::path memoryPath = gpuDumpDirectory_ / (stem + L"-process.dmp");
+    std::filesystem::create_directories(directory, ignored);
+    WriteFrameDraws(report, directory / (stem + L"-frames"));
+    const std::filesystem::path memoryPath = directory / (stem + L"-process.dmp");
     const std::uint64_t memoryBytes = WriteProcessMemory(memoryPath);
     game_log::Write(memoryBytes != 0 ? std::format("  process memory file: {} ({} MB)", memoryPath.filename().string(),
                                                    Megabytes(memoryBytes))
                                      : std::string("  process memory file could not be written"));
     if (report.gpuCrashDump.empty())
         return;
-    const std::filesystem::path dumpPath = gpuDumpDirectory_ / (stem + L".nv-gpudmp");
+    const std::filesystem::path dumpPath = directory / (stem + L".nv-gpudmp");
     std::ofstream dump(dumpPath, std::ios::binary);
     dump.write(reinterpret_cast<const char *>(report.gpuCrashDump.data()),
                static_cast<std::streamsize>(report.gpuCrashDump.size()));

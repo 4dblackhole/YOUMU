@@ -49,7 +49,7 @@ void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size vie
     read_.Start(path);
     fade_.DropNext();
     previewHandle_ = {};
-    previewImageSize_ = {};
+    previewImageSize_.reset();
     previewImage_->SetVisible(false);
     RequireComponent<SpriteVisualComponent>(*previewImage_).SetImage({});
     BindSkinImage(*preview_, *visuals_, *skin_, "MusicSelect", "Detail.JacketEmpty");
@@ -178,12 +178,11 @@ void SongBackgroundPreview::LayoutImage()
     const Size size{std::max(preview_->NodeSize().width - JacketRim * 2, 1.0F),
                     std::max(preview_->NodeSize().height - JacketRim * 2, 1.0F)};
     previewImage_->SetBounds({JacketRim, JacketRim, size.width, size.height});
-    if (previewImageSize_.width <= 0 || previewImageSize_.height <= 0)
+    if (!previewImageSize_)
         return;
-    const auto scale = std::max(size.width / previewImageSize_.width,
-                                size.height / previewImageSize_.height);
-    const Float2 uvScale{size.width / (previewImageSize_.width * scale),
-                                   size.height / (previewImageSize_.height * scale)};
+    const Size image = *previewImageSize_;
+    const auto scale = std::max(size.width / image.width, size.height / image.height);
+    const Float2 uvScale{size.width / (image.width * scale), size.height / (image.height * scale)};
     RequireComponent<SpriteVisualComponent>(*previewImage_).SetUvTransform(
         uvScale, {(1 - uvScale.x) * .5F, (1 - uvScale.y) * .5F});
 }
@@ -209,7 +208,7 @@ void SongBackgroundPreview::Reset() noexcept
     viewport_ = {};
     fade_.Clear();
     recent_.clear();
-    previewImageSize_ = {};
+    previewImageSize_.reset();
     chartBackgroundOffset_ = {};
     chartBackdrop_.Reset();
     chartBackground_.Reset();

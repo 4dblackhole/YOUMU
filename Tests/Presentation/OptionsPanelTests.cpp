@@ -344,7 +344,6 @@ namespace
     {
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings settings(path, assets);
-        std::string error;
         { std::ofstream file(path); file << "[General]\nLanguage=en\n"; }
         Check(!settings.Load() && settings.Values().pauseResumeLeadInMs == DefaultPauseResumeLeadInMs &&
                   settings.Values().pauseRewindMeasures == DefaultPauseRewindMeasures,
@@ -391,7 +390,6 @@ namespace
         const auto path = folder / L"설정 오류.ini";
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings settings(path, assets);
-        std::string error;
         for (const std::string content : {"[General]\nLanguage=zz\n", "missing separator\n",
                                           "[Audio]\nMiddleware=uninstalled\n", "[Audio]\nDspBufferLength=300\n",
                                           "[Audio]\nMusicLoading=triple\n"})
@@ -483,7 +481,6 @@ namespace
         }
         for (const std::string content : {"DriverIndex=-2\n", "DriverIndex=two\n", "DriverIndex=\n"})
         {
-            std::string error;
             { std::ofstream file(path); file << "[Audio]\n" << content << "DriverName=Headphones\n"; }
             OptionSettings settings(path, assets);
             const SavedAudioDriver named = NamedAudioDriver{"Headphones", std::nullopt};

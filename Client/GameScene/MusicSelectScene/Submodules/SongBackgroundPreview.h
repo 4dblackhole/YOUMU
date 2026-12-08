@@ -69,7 +69,7 @@ class SongBackgroundPreview final
     // it. MusicSelectView resets this preview before it releases the Canvas; Reset takes the pictures off the
     // sprites before the leases end.
     std::vector<Shown> recent_;
-    PhantomCore::Size previewImageSize_{};
+    std::optional<PhantomCore::Size> previewImageSize_; // None without a picture.
     PhantomCore::Point chartBackgroundOffset_{};
     // The full-screen BG pictures, each with its own lease, and their alphas.
     ChartBackgroundCrossfade fade_;

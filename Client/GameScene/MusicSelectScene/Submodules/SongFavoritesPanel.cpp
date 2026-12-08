@@ -113,7 +113,7 @@ void SongFavoritesPanel::Open(const SongFavorites &favorites, std::optional<std:
     chartHash_ = std::move(chartHash);
     label_ = std::move(label);
     patternName_ = std::move(name);
-    notice_.clear();
+    notice_.reset();
     error_ = favorites.LoadWarning().value_or(std::string{});
     selected_ = draft_.folders.empty() ? 0 : draft_.folders.front().id;
     first_ = 0;
@@ -198,7 +198,7 @@ void SongFavoritesPanel::RefreshTexts()
     Text(*pattern_, !chartHash_ ? std::wstring{texts_->Get("Favorites.noPattern")} :
         std::wstring{texts_->Get("Favorites.pattern")} + patternName_);
     // An error wins over the last import/export notice, which wins over the hint.
-    std::wstring status = notice_.empty() ? std::wstring{texts_->Get("Favorites.hint")} : notice_;
+    std::wstring status = notice_.value_or(std::wstring{texts_->Get("Favorites.hint")});
     if (!error_.empty()) status = std::wstring{texts_->Get("Favorites.error")} + DecodeDisplayText(error_);
     Text(*status_, std::move(status));
     for (auto *node : {pattern_.Get(), status_.Get()}) texts_->ApplyFont(RequireComponent<TextVisualComponent>(*node));

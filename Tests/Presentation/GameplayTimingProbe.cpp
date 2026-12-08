@@ -252,7 +252,6 @@ namespace
         double latencyMs{};
         RhythmTime end{};
         bool failed{};
-        std::string error;
     };
 
     std::uint16_t KeyFor(NoteVisualKind kind)

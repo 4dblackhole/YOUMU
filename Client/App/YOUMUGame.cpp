@@ -371,15 +371,18 @@ void YOUMUGame::UpdateScreenshots(const UpdateContext &context)
     {
         // The stress removes each file it saved at once, so a long run does not fill the disk. Files from before the
         // run are never touched; one taken with F12 during the run is removed too (a stress run keeps none).
-        if (stressShots && end.notice == ScreenshotNotice::Saved)
+        if (stressShots && end.notice == ScreenshotNotice::Saved && end.path)
         {
             std::error_code ignored;
-            static_cast<void>(std::filesystem::remove(end.path, ignored));
+            static_cast<void>(std::filesystem::remove(*end.path, ignored));
         }
         const ScreenshotNoticeText text = TextOf(end.notice);
-        const std::wstring detail = end.errorCode != 0
-                                        ? std::format(L"0x{:08X}", static_cast<std::uint32_t>(end.errorCode))
-                                        : end.path.filename().wstring();
+        // A failed write names its error code, the others the file; a screenshot not taken names nothing.
+        std::wstring detail;
+        if (end.errorCode)
+            detail = std::format(L"0x{:08X}", static_cast<std::uint32_t>(*end.errorCode));
+        else if (end.path)
+            detail = end.path->filename().wstring();
         toasts_.Show({text.tone, std::wstring(texts_.Get(text.titleKey)), texts_.Format(text.messageKey, detail),
                       screenshots_.Folder()});
     }

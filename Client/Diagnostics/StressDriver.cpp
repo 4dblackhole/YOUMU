@@ -32,9 +32,9 @@ StressDriver::StressDriver(const DiagnosticsLaunchOptions::StressRun &run, Gamep
 
 bool StressDriver::LoadPatterns()
 {
-    if (patternsLoaded_)
-        return !patterns_.empty();
-    patternsLoaded_ = true;
+    if (patterns_)
+        return !patterns_->empty();
+    auto &patterns = patterns_.emplace();
     const auto catalog = SongCatalog{}.Load(songsRoot_);
     for (const auto &song : catalog.songs)
     {
@@ -45,16 +45,16 @@ bool StressDriver::LoadPatterns()
             GameplayLaunchRequest request{pattern.patternPath, pattern.effectPath, song.audioPath, pattern.pattern.mode};
             request.songsRoot = songsRoot_;
             request.musicLoading = musicLoading_;
-            patterns_.push_back(std::move(request));
+            patterns.push_back(std::move(request));
         }
     }
-    game_log::Write(std::format("stress: {} playable patterns under the Songs folder", patterns_.size()));
-    return !patterns_.empty();
+    game_log::Write(std::format("stress: {} playable patterns under the Songs folder", patterns.size()));
+    return !patterns.empty();
 }
 
 GameplayLaunchRequest StressDriver::NextRequest()
 {
-    return patterns_[next_++ % patterns_.size()];
+    return (*patterns_)[next_++ % patterns_->size()];
 }
 
 void StressDriver::Enter(SceneManager &scenes, const std::string_view scene)
@@ -127,7 +127,7 @@ void StressDriver::UpdateCycle(const UpdateContext &context, SceneManager &scene
                             (loaded->diagnostics.empty() ? std::string{} : loaded->diagnostics.front().message));
             return;
         }
-        store_.SetValidated(patterns_[(next_ - 1) % patterns_.size()], std::move(loaded->session));
+        store_.SetValidated((*patterns_)[(next_ - 1) % patterns_->size()], std::move(loaded->session));
         Enter(scenes, RhythmTestSceneId);
         return;
     }

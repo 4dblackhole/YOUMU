@@ -36,7 +36,6 @@ namespace
         WriteFile(path, text);
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings settings(path, assets);
-        std::string error;
         const bool loaded = !settings.Load();
         values = settings.Values();
         return loaded;
@@ -97,7 +96,6 @@ namespace
         values.graphics.adapter = AdapterName{"Intel(R) UHD"};
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings settings(ini, assets);
-        std::string error;
         Check(!settings.Save(values), "The switches are saved with the rest of Option.ini.");
         OptionSettings reread(ini, assets);
         Check(!reread.Load() && SameSwitches(reread.Values().graphics, values.graphics),
@@ -129,7 +127,6 @@ namespace
         Check(Load(ini, Experiment, values), "The experiment switches load.");
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings settings(ini, assets);
-        std::string error;
         Check(!settings.Save(values), "Option.ini with the experiment switches is saved.");
         const std::string diagnostics = DiagnosticsText(ReadFile(ini));
         for (const char *key : {"DeviceRemovedData", "GraphicsValidation", "GraphicsAdapter", "AllowTearing",

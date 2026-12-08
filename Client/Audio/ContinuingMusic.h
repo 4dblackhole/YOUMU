@@ -22,10 +22,9 @@ class ReleasedMusicBus final
     struct Effect
     {
         std::unique_ptr<PhantomCore::AudioEffect> effect;
-        // The parameter it had (cutoff in Hz, reverb wet level in dB); meaningful only while active.
-        float from{};
-        // Not bypassed: it changes the sound and eases out.
-        bool active{};
+        // The parameter it had (cutoff in Hz, reverb wet level in dB) while it still changes the sound and eases
+        // out; none once it is bypassed.
+        std::optional<float> from;
     };
 
     // bus: the play's Music bus, shared with the playback manager while a voice plays through it.

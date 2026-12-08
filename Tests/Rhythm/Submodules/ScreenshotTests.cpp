@@ -88,7 +88,7 @@ namespace tests
                 "A saved screenshot ends with its file.");
         const auto busy = StepAfterSave(ScreenshotSaveOutcome::Busy, false, file, 0);
         Require(!busy.askAgain && busy.end.has_value(), "A skipped screenshot ends at once.");
-        Require(busy.end->notice == ScreenshotNotice::Busy && busy.end->path.empty(),
+        Require(busy.end->notice == ScreenshotNotice::Busy && !busy.end->path,
                 "A skipped screenshot ends without a file (none was asked for).");
         const auto full = StepAfterSave(ScreenshotSaveOutcome::Failed, false, file, static_cast<std::int32_t>(0x80070070));
         Require(full.end && full.end->notice == ScreenshotNotice::DiskFull && full.end->path == file,
