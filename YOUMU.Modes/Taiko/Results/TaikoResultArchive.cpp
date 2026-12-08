@@ -9,8 +9,9 @@ namespace
 {
     constexpr std::string_view Header = "taiko-result";
     // Version 2 adds each group's combo-counted notes. Version 1 details lived only in record databases
-    // before schema 4, which are set aside unread, so they are not read.
-    constexpr std::uint64_t Version = 2;
+    // before schema 4, which are set aside unread, so they are not read. Version 3 adds the Skip control; a version 2
+    // detail still reads, with its controls up to Retire. An older build refuses a version 3 detail by its version.
+    constexpr std::uint64_t Version = 3, OldestVersion = 2, SkipVersion = 3;
     // Bounds every stored list so a damaged count fails instead of asking for huge memory.
     constexpr std::uint64_t MaximumItems = 50'000'000;
 
@@ -219,8 +220,10 @@ std::unique_ptr<TaikoPlayResult> LoadTaikoResultDetail(PlayResultSummary summary
 {
     Reader r(detail);
     r.Expect(Header);
-    if (r.Count(std::numeric_limits<std::uint64_t>::max()) != Version)
+    const auto version = r.Count(std::numeric_limits<std::uint64_t>::max());
+    if (version < OldestVersion || version > Version)
         throw std::runtime_error("Unknown result detail version.");
+    const auto lastControl = version < SkipVersion ? PlayControlType::Retire : LastPlayControlType;
     auto result = std::make_unique<TaikoPlayResult>();
     auto &s = result->summary;
     s = std::move(summary);
@@ -254,7 +257,7 @@ std::unique_ptr<TaikoPlayResult> LoadTaikoResultDetail(PlayResultSummary summary
     for (auto count = r.Count(); count > 0; --count)
     {
         PlayControlEvent control;
-        control.type = static_cast<PlayControlType>(r.Count(static_cast<std::uint64_t>(PlayControlType::Retire)));
+        control.type = static_cast<PlayControlType>(r.Count(static_cast<std::uint64_t>(lastControl)));
         control.from = RhythmTime{r.Integer()};
         control.to = RhythmTime{r.Integer()};
         control.inputIndex = r.Size();

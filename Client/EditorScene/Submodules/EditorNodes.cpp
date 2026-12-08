@@ -1,4 +1,5 @@
 #include "EditorNodes.h"
+#include <cmath>
 #include <format>
 
 using namespace PhantomCore;
@@ -24,6 +25,14 @@ bool editor_nodes::IsWithin(const Visual2DNode &node, const Visual2DNode *root) 
             return true;
     }
     return false;
+}
+
+std::wstring editor_nodes::WholeNumberText(const double value)
+{
+    // Rounded first, so no fraction is left for the format's own rounding.
+    const std::wstring text = std::format(L"{:.0f}", std::round(value));
+    // -0 reads as 0.
+    return text == L"-0" ? std::wstring(L"0") : text;
 }
 
 std::wstring editor_nodes::NumberText(const double value)
