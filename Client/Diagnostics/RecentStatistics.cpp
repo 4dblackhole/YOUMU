@@ -28,6 +28,7 @@ class RecentStatistics::Hold final
     Hold &operator=(const Hold &) = delete;
 
   private:
+    // style-allow(raw-pointer-member): one call
     std::atomic_flag *const busy_; // Borrowed for one call on the statistics that own it.
 };
 

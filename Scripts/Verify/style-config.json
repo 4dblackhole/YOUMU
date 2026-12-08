@@ -1,5 +1,6 @@
 {
  "dirs": ["Client", "YOUMU.Rhythm", "YOUMU.Chart", "YOUMU.Modes", "YOUMU.Editor", "YOUMU.Assets"],
  "skip": ["/ThirdParty/", "/Assets/", "/Client/Texts/GameIdentity.h"],
+ "strict": ["raw-pointer-member"],
  "allow": []
 }

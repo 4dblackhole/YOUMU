@@ -92,6 +92,7 @@ namespace
     {
         bool ordered{};
         std::optional<std::string> (*value)(const std::string &){};
+        // style-allow(raw-pointer-member): static table
         const char *placeholder{};
     };
     constexpr FieldKind Number{true, NumberValue, " CAST(? AS REAL)"};
