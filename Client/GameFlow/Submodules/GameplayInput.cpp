@@ -16,6 +16,7 @@ void GameplaySessionController::ResetTimeline()
     time_ = initialTime_;
     state_ = PlayState::Loading;
     attemptStarted_ = false;
+    ++restarts_;
     result_.reset();
     playbackStart_.reset();
     playbackRequested_ = true;
@@ -80,7 +81,7 @@ void GameplaySessionController::ProcessControlKeys(const UpdateContext &context)
 
 std::int32_t GameplaySessionController::LocalOffsetStepMs(const InputState &input) noexcept
 {
-    if (input.IsKeyDown(VK_LMENU) || input.IsKeyDown(VK_RMENU))
+    if (input.IsKeyDown(VK_LCONTROL) || input.IsKeyDown(VK_RCONTROL))
         return 1;
     if (input.IsKeyDown(VK_LSHIFT) || input.IsKeyDown(VK_RSHIFT))
         return 20;

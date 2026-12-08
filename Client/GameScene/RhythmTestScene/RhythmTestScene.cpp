@@ -228,6 +228,8 @@ void RhythmTestScene::EndScene() noexcept
     ReleasePreparedImages();
     SaveLocalOffset();
     SavePauseChoice();
+    // A slider still held when the screen is left (Esc while dragging) keeps the value shown.
+    SaveBackgroundBrightness();
     view_.SetVisible(false);
     skipButton_.Hide();
     errorLine_.Hide();
@@ -348,9 +350,16 @@ void RhythmTestScene::UpdateLoadingSettings(const UpdateContext &context)
 {
     const auto &input = context.input;
     const bool started = controller_.AttemptStarted();
-    if (attemptWasStarted_ && !started)
-        loadingWait_.Begin(false);
+    // A Retry or the restart key: a new wait, with no start key decided yet. After a played attempt it skips the idle
+    // second (a quick restart stays quick); a Retry of an attempt that never started (a failed preparation) waits
+    // like a first entry.
+    if (controller_.Restarts() != loadingRestarts_)
+    {
+        loadingRestarts_ = controller_.Restarts();
+        loadingWait_.Begin(!attemptWasStarted_);
+    }
     attemptWasStarted_ = started;
+    loadingWait_.SetPlayKeys(PlayKeys());
     // Only the loading screen (before the attempt's clock first runs) shows the plate, and not
     // under the pause menu; elsewhere the start is never held.
     const bool loading = !started && !controller_.PauseMenuOpen();
@@ -371,11 +380,21 @@ void RhythmTestScene::UpdateLoadingSettings(const UpdateContext &context)
         ApplyBackgroundBrightness(*interaction.brightness);
     if (interaction.brightnessCommitted)
         SaveBackgroundBrightness();
-    // The buttons take the same step as the -/+ keys: 5 ms, Alt 1 ms, Shift 20 ms.
+    // The buttons take the same step as the -/+ keys: 5 ms, Ctrl 1 ms, Shift 20 ms.
     if (interaction.offsetDirection != 0)
         static_cast<void>(controller_.AdjustLocalOffset(interaction.offsetDirection *
                                                          GameplaySessionController::LocalOffsetStepMs(input)));
     loadingSettings_.SetValues(launch_.backgroundBrightness, controller_.LocalOffsetMs());
+}
+// The opened chart's play keys; none before it is open.
+PhysicalKeySet RhythmTestScene::PlayKeys() const
+{
+    PhysicalKeySet keys;
+    if (!controller_.SessionReady())
+        return keys;
+    for (const auto &[key, action] : controller_.Session().InputMapping())
+        keys.Insert(key);
+    return keys;
 }
 void RhythmTestScene::ApplyBackgroundBrightness(const int percent)
 {

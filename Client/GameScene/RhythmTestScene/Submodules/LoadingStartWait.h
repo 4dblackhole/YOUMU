@@ -1,12 +1,14 @@
 #pragma once
 
+#include "Common/RhythmTypes.h"
 #include "PhantomCore.h"
 
 #include <cstdint>
 
 // When a song's loading screen lets the prepared attempt start (user decisions 2026-11-24 and 2026-12-09):
 // - after 1 second without activity: a mouse move, button or wheel, or a key the screen keeps (KeepsWaiting);
-// - at once after any other key press (Enter among them), also one pressed before the attempt was ready;
+// - at once after any other key press (Enter among them), also one pressed before the attempt was ready; a play key
+//   always starts, also one the keys that keep the wait would hold (the player bound + to a lane);
 // - never while the pointer rests on the plate (or drags its slider) or the game window is not active.
 // The second counts from the loading screen's start, so a load that already took that long without activity
 // starts as soon as it is ready. After a Retry from the pause menu or the restart key only the plate holds, so a
@@ -28,14 +30,20 @@ class LoadingStartWait final
     void Interrupt() noexcept;
     // True while the start must wait.
     [[nodiscard]] bool Update(const PhantomCore::InputState &input, const Frame &frame) noexcept;
-    // A key that does not start the attempt: Esc (it leaves the loading screen), the local offset's -/+ with their
-    // step modifiers, and the Debug and game-wide tool keys. Pressing one counts as activity instead.
+    // The attempt's play keys (its input mapping); none before the chart is open.
+    void SetPlayKeys(const PhysicalKeySet &keys) noexcept { playKeys_ = keys; }
+    // A key that does not start the attempt unless it is a play key: Esc (it leaves the loading screen), the local
+    // offset's -/+ with their step modifiers, the Debug and game-wide tool keys, and system and device keys (Tab of
+    // Alt+Tab, locks, Pause, PrintScreen, the menu key, IME keys, volume, media, browser and launch keys). Pressing
+    // one counts as activity instead: the player is doing something else than starting.
     [[nodiscard]] static bool KeepsWaiting(std::uint16_t key) noexcept;
 
   private:
-    [[nodiscard]] static bool StartKeyPressed(const PhantomCore::InputState &input) noexcept;
-    [[nodiscard]] static bool Activity(const PhantomCore::InputState &input) noexcept;
+    [[nodiscard]] bool StartsAttempt(std::uint16_t key) const noexcept;
+    [[nodiscard]] bool StartKeyPressed(const PhantomCore::InputState &input) const noexcept;
+    [[nodiscard]] bool Activity(const PhantomCore::InputState &input) const noexcept;
 
+    PhysicalKeySet playKeys_;
     double idleSeconds_{};
     bool idleWait_{true};
     bool released_{};
