@@ -6,8 +6,8 @@
 #include <cstdint>
 
 // The SKIP button at the right under the lane (osu!'s SKIP). The game draws the skin image InGame Skip at its 1080p
-// size as it is; its translucency is the image's own alpha. Skip.Hovered, when the skin has it, shows while the pointer
-// is over the button. It owns a Canvas under the pause menu, created on first Show. Display and pointer only: the
+// size as it is; its translucency is the image's own alpha. Skip.Hovered shows while the pointer is over the button when
+// it comes from the same skin as Skip (SkinSetSelection::StateImage); otherwise Skip stays. It owns a Canvas under the pause menu, created on first Show. Display and pointer only: the
 // controller decides when SKIP is possible and performs it.
 class GameplaySkipButton final
 {
@@ -49,6 +49,6 @@ class GameplaySkipButton final
     PhantomCore::ScreenCanvasHandle handle_;
     // handle_'s Canvas owns it; Shutdown forgets it before releasing the Canvas.
     PhantomCore::Visual2DNode *button_{};
-    std::uint32_t width_{}, height_{};
     bool visible_{}, hovered_{};
+    bool createFailed_{}; // The Canvas could not be created; Shutdown lets the next attempt try again.
 };

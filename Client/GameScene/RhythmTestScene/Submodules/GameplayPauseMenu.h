@@ -51,6 +51,9 @@ class GameplayPauseMenu final
     [[nodiscard]] GameplayPauseCommand::Any CommandOfRow(std::size_t row) const;
     void ProcessPointer(const PhantomCore::InputState &input);
     void AnimatePreparing();
+    // Shrinks a value text the renderer measured wider than its cell ("128 bars"); RefreshRows starts it full size.
+    void FitValues();
+    [[nodiscard]] static float ValueTextSize() noexcept; // The value's full size, which RefreshRows starts from.
     PhantomCore::ScreenVisual2DManager &visuals_;
     const TextCatalog &texts_;
     const SkinSetSelection &skin_; // The game client's; it outlives the menu (see the constructor).

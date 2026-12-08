@@ -1,4 +1,5 @@
 #include "GameFlow/GameplaySessionController.h"
+#include "App/ControlKeys.h"
 #include <algorithm>
 #include <cmath>
 
@@ -28,9 +29,6 @@ namespace
 // The restart key (the options' choice, frozen in the launch request) restarts the attempt, but only
 // after it has been held for half a second.
 constexpr std::int64_t RestartHoldDivisor = 2;
-// Debug builds freeze and resume the clock with F9 (DEBUG-01). Space is the skip key's default, and F7 and F8 are
-// taken (performance display, tests' restart key). A play key bound to F9 plays notes instead.
-constexpr std::uint16_t DebugFreezeKey = VK_F9;
 } // namespace
 
 bool GameplaySessionController::RestartHoldCompleted(const UpdateContext &context)
@@ -97,8 +95,8 @@ void GameplaySessionController::ProcessLocalOffsetKeys(const InputState &input)
         if (press == nullptr)
             continue;
         const std::uint16_t key = press->virtualKey;
-        const bool plus = key == VK_OEM_PLUS || key == VK_ADD;
-        const bool minus = key == VK_OEM_MINUS || key == VK_SUBTRACT;
+        const bool plus = HasKey(LocalOffsetPlusKeys, key);
+        const bool minus = HasKey(LocalOffsetMinusKeys, key);
         if (!plus && !minus)
             continue;
         // A key bound to the mode plays notes instead.

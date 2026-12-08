@@ -415,11 +415,13 @@ namespace
         Check(settings.Load(error) && settings.Values().restartKey == DefaultRestartKey &&
                   settings.Values().skipKey == VK_SPACE,
               "Missing restart and skip key entries must read as backquote and Space.");
-        for (const std::string content : {"[Controls]\nRestartKey=32\n", "[Controls]\nRestartKey=75\n"})
+        for (const std::string content : {"[Controls]\nRestartKey=32\n", "[Controls]\nRestartKey=75\n",
+                                          "[Controls]\nRestartKey=187\n", "[Controls]\nRestartKey=109\n",
+                                          "[Controls]\nRestartKey=120\n"})
         {
             { std::ofstream file(path); file << content; }
             Check(!settings.Load(error) && settings.Values().restartKey == DefaultRestartKey,
-                  "A restart key on a fixed game control or a play key must be refused.");
+                  "A restart key on a fixed game control, a play key, the local offset -/+ or F9 must be refused.");
         }
         // A free key may replace Space as the skip key and is saved; Escape, F7, a play key or the restart key are
         // refused and only the skip key goes back to Space.
@@ -428,13 +430,13 @@ namespace
               "A free skip key must be read.");
         Check(settings.Save(settings.Values(), error) && settings.Load(error) && settings.Values().skipKey == VK_F8,
               "The skip key must survive saving.");
-        for (const std::string content : {"[Controls]\nSkipKey=27\n", "[Controls]\nSkipKey=118\n", "[Controls]\nSkipKey=75\n",
+        for (const std::string content : {"[Controls]\nSkipKey=27\n", "[Controls]\nSkipKey=118\n", "[Controls]\nSkipKey=75\n", "[Controls]\nSkipKey=107\n", "[Controls]\nSkipKey=120\n",
                                           "[Controls]\nRestartKey=119\nSkipKey=119\n"})
         {
             { std::ofstream file(path); file << content; }
             Check(!settings.Load(error) && settings.Values().skipKey == VK_SPACE &&
                       settings.LoadWarning().find("Controls.SkipKey") != std::string::npos,
-                  "A skip key on Escape, F7, a play key or the restart key must go back to Space.");
+                  "A skip key on Escape, F7, a play key, the local offset +, F9 or the restart key must go back to Space.");
         }
         Check(settings.Values().restartKey == VK_F8, "Refusing the skip key keeps a valid restart key.");
         TestPauseChoiceEntries(path);
