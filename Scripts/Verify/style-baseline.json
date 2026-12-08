@@ -169,7 +169,7 @@
   "throw": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/RecordFilterPanel.h": {
-  "raw-pointer-member": 2
+  "raw-pointer-member": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongBackgroundPreview.cpp": {
   "catch": 1
@@ -208,7 +208,7 @@
   "raw-pointer-member": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongListView.h": {
-  "raw-pointer-member": 6
+  "raw-pointer-member": 2
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongPreviewController.cpp": {
   "catch": 1
@@ -217,7 +217,7 @@
   "catch": 3
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongRecordView.h": {
-  "raw-pointer-member": 3
+  "raw-pointer-member": 2
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongSelectLayout.h": {
   "throw": 1
@@ -359,7 +359,7 @@
   "throw": 1
  },
  "Client/Presentation/PlayOptionsPanel.h": {
-  "raw-pointer-member": 5
+  "raw-pointer-member": 4
  },
  "Client/Presentation/SkinVisualComponent.cpp": {
   "throw": 3

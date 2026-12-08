@@ -127,15 +127,15 @@ void ToastStack::Show(ToastContent content)
 void ToastStack::Build(Toast &toast)
 {
     auto &anchor = canvas_.Get()->AnchorNode(Anchor::BottomRight);
-    toast.root = &anchor.CreateChild("Toast");
-    toast.plate = &CreateSprite(*toast.root, {0, 0, Width, Height}, {}, "Plate");
+    toast.root = Borrowed<Visual2DNode>(anchor.CreateChild("Toast"));
+    toast.plate = Borrowed<Visual2DNode>(CreateSprite(*toast.root, {0, 0, Width, Height}, {}, "Plate"));
     Require<SpriteVisualComponent>(*toast.plate).SetCornerRadius(Corner);
-    toast.band = &CreateSprite(*toast.root, {0, 0, Band, Height}, {}, "Band");
+    toast.band = Borrowed<Visual2DNode>(CreateSprite(*toast.root, {0, 0, Band, Height}, {}, "Band"));
     // The skin's white line icon, tinted; without it the toast has no icon rather than a square.
     toast.icon = LeaseSkinImage(*visuals_, skin_, skin_.Image("Common", IconKey(toast.content.tone)));
     if (toast.icon)
-        toast.iconNode = &CreateSprite(*toast.root, {IconLeft, (Height - IconSize) * 0.5F, IconSize, IconSize},
-                                       toast.icon.Get(), "Icon");
+        toast.iconNode = Borrowed<Visual2DNode>(CreateSprite(
+            *toast.root, {IconLeft, (Height - IconSize) * 0.5F, IconSize, IconSize}, toast.icon.Get(), "Icon"));
     const auto label = [&](const std::wstring &text, const Rect bounds, const float size, const std::uint16_t weight,
                            const char *const name) -> Visual2DNode &
     {
@@ -147,10 +147,12 @@ void ToastStack::Build(Toast &toast)
         component.SetHorizontalAlignment(TextAlignment::Leading);
         return node;
     };
-    toast.title = &label(toast.content.title, {TextLeft, Height - TitleTop - TitleHeight, TextWidth, TitleHeight},
-                         TitleSize, TitleWeight, "Title");
-    toast.message = &label(Shorten(toast.content.message), {TextLeft, MessageBottom, TextWidth, MessageHeight},
-                           MessageSize, MessageWeight, "Message");
+    toast.title = Borrowed<Visual2DNode>(label(toast.content.title,
+                                               {TextLeft, Height - TitleTop - TitleHeight, TextWidth, TitleHeight},
+                                               TitleSize, TitleWeight, "Title"));
+    toast.message = Borrowed<Visual2DNode>(label(Shorten(toast.content.message),
+                                                 {TextLeft, MessageBottom, TextWidth, MessageHeight}, MessageSize,
+                                                 MessageWeight, "Message"));
 }
 
 void ToastStack::Paint(const Toast &toast) const
@@ -169,9 +171,12 @@ void ToastStack::Paint(const Toast &toast) const
 
 void ToastStack::Remove(Toast &toast) noexcept
 {
-    if (toast.root != nullptr && canvas_.Get() != nullptr)
-        static_cast<void>(canvas_.Get()->AnchorNode(Anchor::BottomRight).RemoveChild(toast.root->Id()));
-    toast.root = toast.plate = toast.band = toast.iconNode = toast.title = toast.message = nullptr;
+    // The toast ends its borrows before its nodes go; the icon's image goes after them (the icon node drew it).
+    const std::optional<NodeId> root = toast.root ? std::optional(toast.root->Id()) : std::nullopt;
+    for (auto *const node : {&toast.root, &toast.plate, &toast.band, &toast.iconNode, &toast.title, &toast.message})
+        node->Reset();
+    if (root && canvas_.Get() != nullptr)
+        static_cast<void>(canvas_.Get()->AnchorNode(Anchor::BottomRight).RemoveChild(*root));
     toast.icon.Reset();
 }
 
@@ -265,7 +270,7 @@ bool ToastStack::IsShown() const noexcept
 
 const Visual2DNode *ToastStack::ToastNode(const std::size_t index) const noexcept
 {
-    return index < toasts_.size() ? toasts_[index].root : nullptr;
+    return index < toasts_.size() ? toasts_[index].root.Get() : nullptr;
 }
 
 void ToastStack::RefreshVisibility() noexcept

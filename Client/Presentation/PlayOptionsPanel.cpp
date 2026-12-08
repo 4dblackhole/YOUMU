@@ -138,12 +138,12 @@ void PlayOptionsPanel::ShowModeOptions(std::vector<ModeOptionDefinition> modeOpt
     {
         ModeOptionRow row;
         const auto name = "PlayOptions." + ModeOptionNodeName(definition.key); // PlayOptions.MaxStrokes
-        row.label = &CreateText(theme_.Fonts(), body, name + ".Label", 13, 600, Ink);
-        row.range = &CreateText(theme_.Fonts(), body, name + ".Range", 12, 600, Caption);
+        row.label = Borrowed<Visual2DNode>(CreateText(theme_.Fonts(), body, name + ".Label", 13, 600, Ink));
+        row.range = Borrowed<Visual2DNode>(CreateText(theme_.Fonts(), body, name + ".Range", 12, 600, Caption));
         std::vector<Tab> values;
         for (int value = definition.minimum; value <= definition.maximum; ++value)
             values.push_back({std::to_wstring(value), ModeTabWidth});
-        row.tabs = &ui_kit::Tabs(theme_.FormTabs(), body, ModeTabGap, name + ".Tabs");
+        row.tabs = Borrowed<Visual2DNode>(ui_kit::Tabs(theme_.FormTabs(), body, ModeTabGap, name + ".Tabs"));
         ui_kit::TabsOf(*row.tabs).SetTabs(std::move(values));
         row.definition = std::move(definition);
         modeOptionRows_.push_back(std::move(row));
@@ -152,14 +152,14 @@ void PlayOptionsPanel::ShowModeOptions(std::vector<ModeOptionDefinition> modeOpt
 
 void PlayOptionsPanel::RemoveModeOptionRows() noexcept
 {
-    auto &body = modal_.Body();
+    // The rows end their borrows before their nodes go.
+    std::vector<NodeId> ids;
     for (const auto &row : modeOptionRows_)
-    {
-        static_cast<void>(body.RemoveChild(row.label->Id()));
-        static_cast<void>(body.RemoveChild(row.range->Id()));
-        static_cast<void>(body.RemoveChild(row.tabs->Id()));
-    }
+        ids.insert(ids.end(), {row.label->Id(), row.range->Id(), row.tabs->Id()});
     modeOptionRows_.clear();
+    auto &body = modal_.Body();
+    for (const NodeId id : ids)
+        static_cast<void>(body.RemoveChild(id));
 }
 
 void PlayOptionsPanel::Open(const PlayOptions &options, std::vector<ModeOptionDefinition> modeOptions)

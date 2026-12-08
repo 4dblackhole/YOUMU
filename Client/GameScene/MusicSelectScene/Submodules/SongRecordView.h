@@ -118,7 +118,8 @@ private:
     // Each row's option line, its score and the options still shown (FitOptions).
     struct OptionLine
     {
-        PhantomCore::Visual2DNode *label{}, *score{};
+        // Nodes of a row under rows_; the lines end before the rows go.
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> label, score;
         std::vector<std::wstring> tokens;
         std::size_t shown{};
     };

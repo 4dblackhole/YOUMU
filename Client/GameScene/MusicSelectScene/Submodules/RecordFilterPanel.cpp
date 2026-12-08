@@ -123,27 +123,27 @@ void RecordFilterPanel::ShowModeOptions(std::vector<ModeOptionDefinition> modeOp
     {
         const auto name = "RecordFilter." + ModeOptionNodeName(definition.key); // RecordFilter.MaxStrokes
         ModeOptionRow row;
-        row.label = &CreateText(theme_.Fonts(), body, name + ".Label", 13, 600, Ink);
-        row.rule = &CreateRule(body, name + ".Rule");
+        row.label = Borrowed<Visual2DNode>(CreateText(theme_.Fonts(), body, name + ".Label", 13, 600, Ink));
+        row.rule = Borrowed<Visual2DNode>(CreateRule(body, name + ".Rule"));
         // Tab 0 is Any, tab i the value minimum + i - 1 (RecordFilterDraft::modeOptions); RefreshTexts names them.
-        row.tabs = &ui_kit::Tabs(theme_.CompactTabs(), body, TabGap, name + ".Tabs");
+        row.tabs = Borrowed<Visual2DNode>(ui_kit::Tabs(theme_.CompactTabs(), body, TabGap, name + ".Tabs"));
         modeOptionRows_.push_back(std::move(row));
     }
 }
 
 void RecordFilterPanel::RemoveModeOptionRows() noexcept
 {
+    // The rows end their borrows before their nodes go.
+    std::vector<NodeId> ids;
+    for (const auto &row : modeOptionRows_)
+        ids.insert(ids.end(), {row.label->Id(), row.rule->Id(), row.tabs->Id()});
+    modeOptionRows_.clear();
     if (canvas_)
     {
         auto &body = modal_->Body();
-        for (const auto &row : modeOptionRows_)
-        {
-            static_cast<void>(body.RemoveChild(row.label->Id()));
-            static_cast<void>(body.RemoveChild(row.rule->Id()));
-            static_cast<void>(body.RemoveChild(row.tabs->Id()));
-        }
+        for (const NodeId id : ids)
+            static_cast<void>(body.RemoveChild(id));
     }
-    modeOptionRows_.clear();
     modeOptions_.clear();
 }
 

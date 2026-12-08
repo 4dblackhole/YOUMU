@@ -39,9 +39,10 @@ class RecordFilterPanel final
     // over a rule.
     struct ModeOptionRow
     {
-        PhantomCore::Visual2DNode *label{}, *rule{};
+        // Under the dialog body; RemoveModeOptionRows ends these borrows before it removes the nodes.
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> label, rule;
         // Any, then one tab per value: one tab group.
-        PhantomCore::Visual2DNode *tabs{};
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> tabs;
     };
     // Replaces the mode option rows when the definitions differ from the shown ones.
     void ShowModeOptions(std::vector<ModeOptionDefinition> modeOptions);
