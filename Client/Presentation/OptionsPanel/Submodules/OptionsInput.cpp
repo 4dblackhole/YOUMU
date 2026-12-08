@@ -4,6 +4,7 @@
 #include "OptionsPanelStyle.h"
 #include "Presentation/ModePresentation.h"
 #include "Presentation/SkinVisualComponent.h"
+#include "Presentation/DisplayText.h"
 #include <algorithm>
 #include <stdexcept>
 #include <variant>
@@ -411,7 +412,7 @@ void OptionsInput::RefreshKeyControls()
                                            std::wstring(slot == 0 ? text.primary : text.auxiliary));
                 RequireComponent<TextVisualComponent>(*row.button)
                     .SetText(captureRow_ == rowIndex ? std::wstring(L"···")
-                             : binding.keys[slot] == 0 ? std::wstring(L"—")
+                             : binding.keys[slot] == 0 ? std::wstring(display_text::NoValue)
                                                        : KeyName(binding.keys[slot], texts));
             }
     }
@@ -434,9 +435,10 @@ void OptionsInput::RefreshKeyOverlay(KeyOverlay &overlay)
     for (const auto &binding : resolved.bindings)
     {
         const auto separator = mains.empty() ? L"" : L" · ";
-        mains += separator + (binding.keys.empty() || binding.keys[0] == 0 ? L"—" : KeyName(binding.keys[0], texts));
+        const bool hasMain = !binding.keys.empty() && binding.keys[0] != 0;
+        mains += separator + (hasMain ? KeyName(binding.keys[0], texts) : std::wstring(display_text::NoValue));
         const bool hasSub = binding.keys.size() > 1 && binding.keys[1] != 0;
-        subs += separator + (hasSub ? KeyName(binding.keys[1], texts) : std::wstring(L"—"));
+        subs += separator + (hasSub ? KeyName(binding.keys[1], texts) : std::wstring(display_text::NoValue));
     }
     RequireComponent<TextVisualComponent>(*overlay.openSummary).SetText(mains + L"  /  " + subs);
 

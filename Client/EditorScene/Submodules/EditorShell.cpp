@@ -3,6 +3,7 @@
 #include "EditorNodes.h"
 #include "EditorSupport.h"
 #include "EditorValueParsing.h"
+#include "Presentation/DisplayText.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiKit.h"
 #include "Texts/EditorScene/EditorTexts.h"
@@ -31,7 +32,8 @@ namespace
     {
         const auto rounded = static_cast<std::int64_t>(std::llround(milliseconds));
         const auto absolute = rounded < 0 ? -rounded : rounded;
-        return std::format(L"{}{}:{:02}.{:03}", rounded < 0 ? L"−" : L"", absolute / 60'000, absolute / 1000 % 60,
+        const auto sign = rounded < 0 ? display_text::Minus : std::wstring_view{};
+        return std::format(L"{}{}:{:02}.{:03}", sign, absolute / 60'000, absolute / 1000 % 60,
                            absolute % 1000);
     }
 

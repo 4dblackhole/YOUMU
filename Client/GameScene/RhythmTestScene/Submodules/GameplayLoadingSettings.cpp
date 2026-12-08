@@ -1,4 +1,5 @@
 #include "GameplayLoadingSettings.h"
+#include "Presentation/DisplayText.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
 
@@ -55,12 +56,6 @@ namespace
         node.GetComponent<SpriteVisualComponent>()->SetTint(color);
     }
 
-    std::wstring SignedMilliseconds(const std::int32_t value)
-    {
-        // An explicit plus for late, a typographic minus for early, no sign at zero.
-        const std::wstring sign = value > 0 ? L"+" : (value < 0 ? L"−" : L"");
-        return sign + std::to_wstring(value < 0 ? -value : value) + L" ms";
-    }
 } // namespace
 
 void GameplayLoadingSettings::Create(const std::uint32_t width, const std::uint32_t height)
@@ -176,7 +171,8 @@ void GameplayLoadingSettings::SetValues(const int brightnessPercent, const std::
     if (shownOffset_ != offsetMs)
     {
         shownOffset_ = offsetMs;
-        offsetValue_->GetComponent<TextVisualComponent>()->SetText(SignedMilliseconds(offsetMs));
+        offsetValue_->GetComponent<TextVisualComponent>()->SetText(display_text::SignedMilliseconds(offsetMs,
+                                                        texts_->Get(display_text::MillisecondsSuffixKey)));
     }
 }
 

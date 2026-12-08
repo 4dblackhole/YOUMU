@@ -3,6 +3,7 @@
 #include "App/AudioVolumes.h"
 #include "App/OptionSettings.h"
 #include "Presentation/UiFonts.h"
+#include "Texts/TextCatalog.h"
 #include "PhantomCore.h"
 
 #include <algorithm>
@@ -60,7 +61,10 @@ class VolumeOverlay final
 
     // fonts, options: the game client's, members declared before this overlay, so they outlive it. Each change is
     // saved through options.
-    VolumeOverlay(const UiFonts &fonts, OptionSettings &options) noexcept : fonts_(fonts), options_(options) {}
+    VolumeOverlay(const UiFonts &fonts, const TextCatalog &texts, OptionSettings &options) noexcept
+        : fonts_(fonts), texts_(texts), options_(options)
+    {
+    }
     VolumeOverlay(const VolumeOverlay &) = delete;
     VolumeOverlay &operator=(const VolumeOverlay &) = delete;
 
@@ -80,6 +84,7 @@ class VolumeOverlay final
     void Refresh(VolumeTarget target);
 
     PhantomCore::Borrowed<const UiFonts> fonts_;
+    PhantomCore::Borrowed<const TextCatalog> texts_;
     PhantomCore::Borrowed<OptionSettings> options_;
     PhantomCore::ScreenCanvasHandle canvas_;
     PhantomCore::Borrowed<PhantomCore::IWindowControl> window_;

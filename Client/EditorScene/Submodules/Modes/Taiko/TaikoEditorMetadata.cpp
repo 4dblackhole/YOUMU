@@ -2,6 +2,7 @@
 #include "../../EditorSupport.h"
 #include "TaikoEditorMode.h"
 #include "Parsing/ChartParser.h"
+#include "Presentation/DisplayText.h"
 #include <algorithm>
 #include <format>
 #include <tuple>
@@ -180,12 +181,14 @@ void TaikoEditorMode::DrawMetadata(IEditorModeDrawing &canvas, const IEditorCont
     float y = columns.top + HeadingRoom;
     const auto ymm = canvas.Areas().musicMetadata;
     canvas.Text({x1, y, w1, CaptionHeight}, std::wstring(text.ymmFile), CaptionSize, ui_colors::theme::Caption);
-    canvas.Text({x1, y + ValueDrop, w1, ValueHeight}, ymm ? ymm->filename().wstring() : std::wstring(L"—"), ValueSize,
+    canvas.Text({x1, y + ValueDrop, w1, ValueHeight},
+                ymm ? ymm->filename().wstring() : std::wstring(display_text::NoValue), ValueSize,
                 ui_colors::theme::InkSoft);
     y += RowStep;
     canvas.Text({x1, y, w1, CaptionHeight}, std::wstring(catalog.Get("Editor.effectFile")), CaptionSize,
                 ui_colors::theme::Caption);
-    canvas.Text({x1, y + ValueDrop, w1, ValueHeight}, p.effectFile.empty() ? std::wstring(L"—") : p.effectFile.wstring(),
+    canvas.Text({x1, y + ValueDrop, w1, ValueHeight},
+                p.effectFile.empty() ? std::wstring(display_text::NoValue) : p.effectFile.wstring(),
                 ValueSize, ui_colors::theme::InkSoft);
     y += RowStep;
     // BG: the whole image beside its path and x/y offset. It shows which image the chart uses, so the offset does not
@@ -213,7 +216,8 @@ void TaikoEditorMode::DrawMetadata(IEditorModeDrawing &canvas, const IEditorCont
         canvas.Box({x2, rowY + SoundStep - 1, w2, 1}, ui_colors::theme::Rule);
     }
     if (row == 0)
-        canvas.Text({x2, soundsTop + SoundTextDrop, w2, SoundTextHeight}, L"—", SoundIdSize, ui_colors::theme::Caption);
+        canvas.Text({x2, soundsTop + SoundTextDrop, w2, SoundTextHeight}, std::wstring(display_text::NoValue),
+                    SoundIdSize, ui_colors::theme::Caption);
 }
 
 void TaikoEditorMode::ShowMetadata(IEditorModeForm &form, IEditorContext &state, const TextCatalog &catalog)

@@ -6,6 +6,7 @@
 #include "App/OptionSettings.h"
 #include "Records/LocalOffsetStore.h"
 #include "Presentation/BackgroundLayout.h"
+#include "Presentation/DisplayText.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
 #include <cmath>
@@ -135,9 +136,9 @@ void RhythmTestScene::Initialize(const EngineServices &services)
     auto &title = CreateLabel(card, {-608, 6, 1216, 40}, launch_.songTitle, "Loading.Song");
     // Chart line: name, difficulty value (a dash until a formula exists) and the chart creator.
     auto patternLine = launch_.patternTitle.empty() ? launch_.patternPath.stem().wstring() : launch_.patternTitle;
-    patternLine += L" · —";
+    patternLine += L" · " + std::wstring(display_text::NoValue);
     if (!launch_.patternCreator.empty())
-        patternLine += L" · Chart by " + launch_.patternCreator;
+        patternLine += L" · " + std::wstring(texts_->Get("Tooltips.chartBy")) + L" " + launch_.patternCreator;
     auto &pattern = CreateLabel(card, {-608, -22, 1216, 24}, patternLine, "Loading.Pattern");
     const auto style = [this](Visual2DNode &node, float size, std::uint16_t weight, Color color)
     {
@@ -336,9 +337,7 @@ void RhythmTestScene::PresentLocalOffset(const double deltaSeconds)
     {
         shownOffsetRevision_ = revision;
         const auto value = controller_.LocalOffsetMs();
-        // An explicit plus for late, a typographic minus for early, no sign at zero.
-        const auto sign = value > 0 ? std::wstring(L"+") : (value < 0 ? std::wstring(L"−") : std::wstring());
-        const auto number = sign + std::to_wstring(value < 0 ? -value : value);
+        const auto number = display_text::SignedInteger(value);
         offsetNotice_.Show(std::vformat(Gameplay(*texts_).localOffsetFormat, std::make_wformat_args(number)),
                            Window().width, Window().height);
         return;

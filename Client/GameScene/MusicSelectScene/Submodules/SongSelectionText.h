@@ -1,6 +1,7 @@
 #pragma once
 #include "Catalog/SongCatalog.h"
 #include "Model/Submodules/NotationText.h"
+#include "Presentation/DisplayText.h"
 #include <Windows.h>
 #include <algorithm>
 #include <cwctype>
@@ -38,7 +39,7 @@ namespace song_select
     }
 
     [[nodiscard]] inline std::wstring DisplayLines(const std::vector<std::string> &values,
-                                                  std::wstring_view fallback = L"—")
+                                                  std::wstring_view fallback = display_text::NoValue)
     {
         std::wstring text;
         for (const auto &value : values)
@@ -67,7 +68,7 @@ namespace song_select
     [[nodiscard]] inline std::wstring SongArtist(const SongCatalogEntry &song, const TextNotation notation)
     {
         auto artist = ArtistName(song, notation);
-        return artist.empty() ? std::wstring{L"—"} : artist;
+        return artist.empty() ? std::wstring{display_text::NoValue} : artist;
     }
 
     // Every notation of a block, the romanized line first, for the tooltip of a line that shows one.

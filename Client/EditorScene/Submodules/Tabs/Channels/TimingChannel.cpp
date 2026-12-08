@@ -1,5 +1,6 @@
 #include "TimingChannel.h"
 #include "../../EditorTimingKinds.h"
+#include "Presentation/DisplayText.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -57,10 +58,14 @@ void TimingChannel::DrawLane(const ComposeLane &lane)
         const bool cut = delay && directive.value < 0;
         const auto color = !delay ? theme::Brand : cut ? ui_colors::Rgb(0xC8323A) : ui_colors::Rgb(0xB7790B);
         Box({x - 1, top + 4, 2, h - 8}, color);
-        const auto text = directive.type == TimingDirectiveType::Bpm ? Decimal(directive.value) + L" BPM"
+        const auto bpm = texts_->Get("Common.bpmSuffix");
+        const auto delayText = std::format(L"{} {}{:g}{}", texts_->Get("Editor.delayType"),
+                                       directive.value > 0 ? display_text::Plus : display_text::Minus,
+                                       std::abs(directive.value), texts_->Get(display_text::MillisecondsSuffixKey));
+        const auto text = directive.type == TimingDirectiveType::Bpm ? Decimal(directive.value) + std::wstring(bpm)
                           : directive.type == TimingDirectiveType::MeasureLength
                               ? Wide(MeasureLengthText(directive.ratio))
-                              : std::format(L"Delay {}{:g} ms", directive.value > 0 ? L"+" : L"−", std::abs(directive.value));
+                              : delayText;
         const bool selected = state_->Panel() == EditorPanel::Timing && state_->IsListRowSelected(i);
         Chip(x, top + h * .5F, text, color, selected);
     }
@@ -96,7 +101,8 @@ void TimingChannel::DrawPanel(Rect body)
         const auto value = t.type == TimingDirectiveType::MeasureLength ? Wide(MeasureLengthText(t.ratio))
                            : t.type == TimingDirectiveType::Bpm
                                ? Decimal(t.value)
-                               : std::format(L"{}{:g} ms", t.value > 0 ? L"+" : L"−", std::abs(t.value));
+                               : std::format(L"{}{:g}{}", t.value > 0 ? display_text::Plus : display_text::Minus,
+                                             std::abs(t.value), texts_->Get(display_text::MillisecondsSuffixKey));
         const std::array<std::pair<std::wstring, float>, 3> cells{
             std::pair{PositionCell(t.position), positionWidth}, std::pair{type, typeWidth},
             std::pair{value, body.width - positionWidth - typeWidth}};
@@ -117,7 +123,7 @@ void TimingChannel::DrawPanel(Rect body)
         y += RowHeight;
     }
     if (timing.empty())
-        Label({body.x + 8, y, body.width, RowHeight}, L"—", {15, theme::Caption});
+        Label({body.x + 8, y, body.width, RowHeight}, std::wstring(display_text::NoValue), {15, theme::Caption});
 
     float formTop = body.y + 26 + RowHeight * static_cast<float>(visibleRows) + 12;
     const std::array<std::wstring, 3> kinds{std::wstring(texts_->Get("Editor.bpm")), std::wstring(text.measureType),

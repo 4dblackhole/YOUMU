@@ -1,12 +1,12 @@
 #include "SongPreviewController.h"
 #include "App/MusicLoadMode.h"
 #include "Diagnostics/GameLog.h"
+#include "SongSelectLayout.h"
 #include <algorithm>
 using namespace PhantomCore;
 
 namespace
 {
-    constexpr double PreviewFadeSeconds = 0.2;
 }
 
 void SongPreviewController::SyncTrack(const std::filesystem::path &audioPath, const bool resume,
@@ -395,7 +395,7 @@ void SongPreviewController::Seek(const std::uint64_t positionMicroseconds)
 bool SongPreviewController::UpdatePreviewAudio(const double deltaSeconds, const EndBehavior endBehavior)
 {
     PollPendingTrack();
-    const float fadeStep = static_cast<float>(std::max(deltaSeconds, 0.0) / PreviewFadeSeconds);
+    const float fadeStep = static_cast<float>(std::max(deltaSeconds, 0.0) / song_select::PreviewFadeSeconds);
     const bool scaleChanged = volumeScale_ != appliedVolumeScale_;
     appliedVolumeScale_ = volumeScale_;
 
