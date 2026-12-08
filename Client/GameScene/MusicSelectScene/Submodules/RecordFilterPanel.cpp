@@ -1,5 +1,6 @@
 #include "RecordFilterPanel.h"
 #include "Texts/PlayOptionMarks.h"
+#include "Presentation/DisplayText.h"
 #include "SongSelectionText.h"
 #include "Presentation/UiKit.h"
 #include <algorithm>
@@ -281,7 +282,8 @@ void RecordFilterPanel::RefreshTexts()
                                                 std::wstring{texts_->Get("RecordFilter.on")},
                                                 std::wstring{texts_->Get("RecordFilter.off")}};
     const PlayOptionUnits units = PlayOptionUnitsOf(*texts_);
-    const std::array<std::wstring, 3> unitItems{flagItems[0], units.multiplier, units.bpm};
+    const std::array<std::wstring, 3> unitItems{flagItems[0], display_text::UnitOf(units.multiplier),
+                                                display_text::UnitOf(units.bpm)};
     for (std::size_t i = 0; i < ChoiceCount; ++i)
     {
         SetText(theme_->Fonts(), *choiceLabels_[i], texts_->Get(ChoiceKeys[i]));

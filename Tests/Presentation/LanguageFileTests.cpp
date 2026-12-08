@@ -121,7 +121,7 @@ int main()
         }
         // Screen words the code reads from the table (not written in code) are all there, in every language.
         shipped.SetLanguage(Language::Korean);
-        for (const auto key : {"Common.millisecondsSuffix", "Common.bpmSuffix", "MusicSelect.baseBpmLabel",
+        for (const auto key : {"Common.millisecondsSuffix", "Common.bpmSuffix", "Common.multiplierSuffix", "Common.percentSuffix", "MusicSelect.baseBpmLabel",
                                "MusicSelect.notesLabel", "MusicSelect.modeLabel", "Volume.master", "Volume.music",
                                "Volume.effects", "Options.widthLetter", "Options.heightLetter", "Options.xLetter",
                                "Options.yLetter", "Keys.escape", "Keys.enter", "Keys.openOptions", "Ranks.Y",

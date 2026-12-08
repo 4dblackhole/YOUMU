@@ -29,7 +29,7 @@ std::wstring FormatMultiplier(const double value, const PlayOptionUnits &units)
 
 std::wstring FormatBpm(const double bpm, const PlayOptionUnits &units)
 {
-    return WholeBpm(bpm) + L" " + units.bpm;
+    return WholeBpm(bpm) + units.bpm;
 }
 
 std::wstring FormatPercent(const double percent, const PlayOptionUnits &units)
