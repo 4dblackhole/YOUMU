@@ -34,8 +34,8 @@ class SongInformationPanel final
     };
     struct Stat
     {
-        PhantomCore::Visual2DNode &caption;
-        PhantomCore::Visual2DNode &value;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> caption;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> value;
     };
     [[nodiscard]] static std::array<Stat, StatCount> CreateStats(const UiFonts &fonts,
                                                                  PhantomCore::Visual2DNode &panel);
@@ -56,18 +56,18 @@ class SongInformationPanel final
     PhantomCore::Borrowed<SongBackgroundPreview> artwork_; // MusicSelectView's, which outlives its parts.
     // The artist's and the creator's icon images (see MusicSelectView::Parts).
     PhantomCore::ImageLease artistImage_, creatorImage_;
-    PhantomCore::Visual2DNode &panel_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> panel_;
     // A music note before the artist and a quill before the creator, in the light cobalt of the mock-up.
-    PhantomCore::Visual2DNode &artistLabel_;
-    PhantomCore::Visual2DNode &artistIcon_;
-    PhantomCore::Visual2DNode &songLabel_;
-    PhantomCore::Visual2DNode &creatorLabel_;
-    PhantomCore::Visual2DNode &creatorIcon_;
-    // Cobalt parallelogram with the chart name and its difficulty value.
-    PhantomCore::Visual2DNode &difficultyBlock_;
-    PhantomCore::Visual2DNode &patternLabel_;
-    PhantomCore::Visual2DNode &levelBadge_;
-    PhantomCore::Visual2DNode &levelValue_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> artistLabel_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> artistIcon_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> songLabel_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> creatorLabel_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> creatorIcon_;
+    // Cobalt parallelogram with the chart name and its difficulty value->
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> difficultyBlock_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> patternLabel_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> levelBadge_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> levelValue_;
     // Table rules: top, bottom, between the rows, then between the columns.
     std::array<NodeRef, 5> statRules_;
     std::array<Stat, StatCount> stats_;

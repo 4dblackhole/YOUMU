@@ -54,13 +54,13 @@ class SongFavoritesPanel final
     void MoveList(int delta);
     // Borrowed at Initialize from MusicSelectView, which keeps the Canvas (owner of these nodes) and the texts
     // until it calls Shutdown.
-    PhantomCore::Visual2DCanvas *canvas_{};
-    const TextCatalog *texts_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
+    PhantomCore::Borrowed<const TextCatalog> texts_;
     // The engine dialog frame from Initialize until Shutdown; it owns the nodes below.
     std::optional<PhantomCore::Modal> modal_;
-    PhantomCore::Visual2DNode *overlay_{}, *panel_{}, *title_{}, *pattern_{}, *list_{}, *status_{};
-    PhantomCore::Visual2DNode *create_{}, *rename_{}, *remove_{}, *apply_{}, *close_{}, *previous_{}, *next_{};
-    PhantomCore::Visual2DNode *import_{}, *export_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> overlay_, panel_, title_, pattern_, list_, status_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> create_, rename_, remove_, apply_, close_, previous_, next_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> import_, export_;
     std::vector<std::pair<PhantomCore::NodeId, std::uint64_t>> rowIds_, memberIds_;
     SongFavoritesValues draft_;
     std::optional<SongFavoritesValues> applied_;

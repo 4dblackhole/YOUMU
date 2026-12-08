@@ -31,10 +31,10 @@ class SongSelectFooter final
   private:
     struct PlayControls
     {
-        PhantomCore::Visual2DNode &modeSelector;
-        PhantomCore::Visual2DNode &optionsButton;
-        PhantomCore::Visual2DNode &badge;
-        PhantomCore::Visual2DNode &badgeText;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> modeSelector;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> optionsButton;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> badge;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> badgeText;
     };
     [[nodiscard]] static std::optional<PlayControls> CreatePlayControls(PhantomCore::Visual2DNode &board,
                                                                         const SongSelectUi &ui, bool wanted);
@@ -42,14 +42,14 @@ class SongSelectFooter final
 
     const SongSelectUi ui_;
     PhantomCore::ImageLease gear_; // The options gear's image (see MusicSelectView::Parts).
-    PhantomCore::Visual2DNode &bar_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> bar_;
     const std::optional<PlayControls> playControls_;
-    PhantomCore::Visual2DNode &optionButton_;
-    PhantomCore::Visual2DNode &backButton_;
-    PhantomCore::Visual2DNode &backLabel_;
-    PhantomCore::Visual2DNode &goButton_;
-    PhantomCore::Visual2DNode &goLabel_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> optionButton_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> backButton_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> backLabel_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> goButton_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> goLabel_;
     // Launch failures appear in a bubble right above GO instead of inside the song details.
-    PhantomCore::Visual2DNode &error_;
-    PhantomCore::Visual2DNode &errorLabel_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> error_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> errorLabel_;
 };

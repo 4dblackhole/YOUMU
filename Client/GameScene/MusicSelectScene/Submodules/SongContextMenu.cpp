@@ -5,8 +5,8 @@ using namespace PhantomCore;
 
 void SongContextMenu::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts, const UiTheme &theme)
 {
-    canvas_ = &canvas;
-    texts_ = &texts;
+    canvas_ = canvas;
+    texts_ = texts;
     look_ = theme.ContextMenu();
     anchor_ = canvas.Root().CreateChild("SongMenu").Id();
 }
@@ -15,8 +15,8 @@ void SongContextMenu::Shutdown() noexcept
 {
     Close();
     anchor_.reset();
-    canvas_ = nullptr;
-    texts_ = nullptr;
+    canvas_.Reset();
+    texts_.Reset();
 }
 
 void SongContextMenu::Open(const Point at, const std::vector<Item> &items)

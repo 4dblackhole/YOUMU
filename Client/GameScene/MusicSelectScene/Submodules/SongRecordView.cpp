@@ -110,43 +110,46 @@ namespace
 
 void SongRecordView::InitializeContent(Visual2DNode& board)
 {
-    const auto &text = MusicSelect(texts_);
+    const auto &text = MusicSelect(*texts_);
     auto &panel = board.CreateChild("RecordPanel");
     panel.SetBounds(TopLeft(CalculateFrame(layout::CanvasSize.width).record, layout::CanvasSize.height));
-    panel_ = &panel;
+    panel_ = panel;
     buttonIcons_.clear();
     modeOptionLeases_.clear();
-    auto &selector = ui_kit::Dropdown(theme_.CompactDropdown(), panel, {}, {std::wstring(text.personalRecord)}, "RecordSelector");
-    selector_ = &selector;
-    ApplySkinPart(selector, visuals_, skin_, "Records.Selector", theme::Surface);
+    auto &selector = ui_kit::Dropdown(theme_->CompactDropdown(), panel, {}, {std::wstring(text.personalRecord)},
+                                      "RecordSelector");
+    selector_ = selector;
+    ApplySkinPart(selector, *visuals_, *skin_, "Records.Selector", theme::Surface);
     // Icon-only controls; their names stay available to tooltips.
     const auto button = [this, &panel](const wchar_t *icon, const char *name,
-                                       Visual2DNode **glyphOut = nullptr) -> Visual2DNode * {
+                                       Borrowed<Visual2DNode> *glyphOut = nullptr) -> Visual2DNode & {
         auto &node = CreateButton(panel, {}, L"", name);
         ApplySpriteStyle(node, theme::Surface, PureWhite);
         SetCornerRadius(node, 2.0F);
-        const auto &image = buttonIcons_.emplace_back(LeaseSkinImage(visuals_, skin_, Common(skin_, icon)));
+        const auto &image = buttonIcons_.emplace_back(LeaseSkinImage(*visuals_, *skin_, Common(*skin_, icon)));
         auto &glyph = CreateSprite(node, {(ControlSize - 18.0F) * 0.5F, (ControlSize - 18.0F) * 0.5F, 18.0F, 18.0F},
                                    image.Get(), "Icon");
         RequireComponent<SpriteVisualComponent>(glyph).SetTint(theme::BrandText);
-        if (glyphOut) *glyphOut = &glyph;
-        return &node;
+        if (glyphOut) *glyphOut = Borrowed<Visual2DNode>(glyph);
+        return node;
     };
     // The magnifier; the button inverts while a filter is on.
     queryButton_ = button(L"Icons.search", "RecordQuery", &queryIcon_);
     RefreshQueryButton();
-    statusBand_ = LeaseSkinImage(visuals_, skin_, skin_.Image("MusicSelect", "Records.Band"));
-    pagerPlate_ = &CreatePanel(panel, {}, "RecordPagerPlate");
+    statusBand_ = LeaseSkinImage(*visuals_, *skin_, skin_->Image("MusicSelect", "Records.Band"));
+    pagerPlate_ = CreatePanel(panel, {}, "RecordPagerPlate");
     ApplyFlatStyle(*pagerPlate_, theme::SurfacePlate);
     SetCornerRadius(*pagerPlate_, 0.0F);
     previousButton_ = button(L"Icons.chev-left", "RecordPrevious");
     nextButton_ = button(L"Icons.chev-right", "RecordNext");
-    pageLabel_ = &CreateNumber(theme_.Fonts(), panel, {}, L"", 13.0F, 500, theme::InkSoft, "RecordPage", TextAlignment::Center, false);
-    rows_ = &panel.CreateChild("RecordRows");
+    pageLabel_ = CreateNumber(theme_->Fonts(), panel, {}, L"", 13.0F, 500, theme::InkSoft, "RecordPage",
+                              TextAlignment::Center, false);
+    rows_ = panel.CreateChild("RecordRows");
     // NO RECORD, loading and lookup errors use a row plate of their own.
-    messagePlate_ = &CreatePanel(panel, {}, "RecordMessagePlate");
-    ApplySkinPart(*messagePlate_, visuals_, skin_, "Records.Row", theme::SurfacePlate, 0.0F);
-    emptyMessage_ = &CreateNumber(theme_.Fonts(), panel, {}, std::wstring(text.noRecord), 20.0F, 700, theme::Caption, "NoRecord",
+    messagePlate_ = CreatePanel(panel, {}, "RecordMessagePlate");
+    ApplySkinPart(*messagePlate_, *visuals_, *skin_, "Records.Row", theme::SurfacePlate, 0.0F);
+    emptyMessage_ = CreateNumber(theme_->Fonts(), panel, {}, std::wstring(text.noRecord), 20.0F, 700, theme::Caption,
+                                 "NoRecord",
                                   TextAlignment::Center, false);
 }
 
@@ -161,7 +164,7 @@ void SongRecordView::RefreshQueryButton()
 
 void SongRecordView::InitializeFilter(Visual2DCanvas& canvas)
 {
-    filterPanel_.Initialize(canvas, texts_, skin_, &visuals_);
+    filterPanel_.Initialize(canvas, *texts_, *skin_, visuals_.Get());
 }
 
 void SongRecordView::SetBounds(const Rect bounds)
@@ -183,7 +186,8 @@ void SongRecordView::Layout()
     messagePlate_->SetBounds(TopLeft({0.0F, RowsTop, RowWidth, RowHeight}, height));
     emptyMessage_->SetBounds(TopLeft({ContentLeft, RowsTop + 12.0F, ContentRight - ContentLeft, 28.0F}, height));
     pagerPlate_->SetBounds(TopLeft({PagerCenter - PagerWidth * 0.5F, PagerTop, PagerWidth, ControlSize}, height));
-    previousButton_->SetBounds(TopLeft({PagerCenter - 24.0F - ControlSize, PagerTop, ControlSize, ControlSize}, height));
+    previousButton_->SetBounds(TopLeft({PagerCenter - 24.0F - ControlSize, PagerTop, ControlSize, ControlSize},
+                                       height));
     pageLabel_->SetBounds(TopLeft({PagerCenter - 24.0F, PagerTop, 48.0F, ControlSize}, height));
     nextButton_->SetBounds(TopLeft({PagerCenter + 24.0F, PagerTop, ControlSize, ControlSize}, height));
 }
@@ -279,7 +283,7 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
             static_cast<void>(rows_->RemoveChild(id));
         // A song without a chart leaves the record column empty.
         ShowMessage(!pattern_.empty());
-        SetMessage(std::wstring(texts_.Get("Records.loading")));
+        SetMessage(std::wstring(texts_->Get("Records.loading")));
     }
     if (job_.valid() && job_.wait_for(std::chrono::seconds{0}) == std::future_status::ready)
     {
@@ -296,7 +300,7 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
             if (jobRevision_ == revision_)
             {
                 ShowMessage(true);
-                SetMessage(std::wstring(texts_.Get("Records.loadError")) + DecodeDisplayText(error.what()));
+                SetMessage(std::wstring(texts_->Get("Records.loadError")) + DecodeDisplayText(error.what()));
             }
         }
     }
@@ -364,9 +368,9 @@ void SongRecordView::SetMessage(std::wstring message)
     // NO RECORD is a number-face line; loading and error sentences may need CJK glyphs.
     auto &text = RequireComponent<TextVisualComponent>(*emptyMessage_);
     if (UiFonts::NeedsCjkFace(message))
-        text.SetFont(theme_.Fonts().Text(message));
+        text.SetFont(theme_->Fonts().Text(message));
     else
-        text.SetFont(theme_.Fonts().Number(700, false).font);
+        text.SetFont(theme_->Fonts().Number(700, false).font);
     text.SetFontSize(message.size() > 24 ? 13.0F : 20.0F);
     text.SetText(std::move(message));
 }
@@ -384,7 +388,7 @@ std::optional<PlayRecord> SongRecordView::RecordAt(const NodeId hovered) const
 std::wstring SongRecordView::DescribeRecord(const PlayRecord &record) const
 {
     const std::wstring text = std::wstring(RankName(record.accuracy)) + L" · " + ScoreText(record.score) + L" · " +
-                        AccuracyText(record.accuracy) + L"\n" + std::wstring(texts_.Get(StatusKey(record))) +
+                        AccuracyText(record.accuracy) + L"\n" + std::wstring(texts_->Get(StatusKey(record))) +
                         OptionTokens(record);
     const auto played =
         std::chrono::sys_time<std::chrono::milliseconds>{std::chrono::milliseconds{record.playedAtMilliseconds}};
@@ -407,7 +411,7 @@ void SongRecordView::Show(const std::vector<LoadedRecord> &records)
         return;
     }
     ShowMessage(records.empty());
-    SetMessage(std::wstring(texts_.Get("MusicSelect.noRecord")));
+    SetMessage(std::wstring(texts_->Get("MusicSelect.noRecord")));
     next_ = records.size() > PageSize;
     ShowPager(true);
     const float height = rows_->NodeSize().height;
@@ -420,9 +424,10 @@ void SongRecordView::Show(const std::vector<LoadedRecord> &records)
                                  L"", "PlayRecord");
         shownRecords_.emplace_back(row.Id(), r);
         if (tooltip_ != nullptr)
-            tooltip_->Set(row, RecordTooltip(r, records[i].judgements, texts_, modeOptions_));
-        ApplySkinPart(row, visuals_, skin_, "Records.Row", theme::SurfacePlate, 0.0F);
-        static_cast<void>(CreateNumber(theme_.Fonts(), row, {ContentLeft, 7.0F, 48.0F, 38.0F}, std::wstring(RankName(r.accuracy)), 20.0F,
+            tooltip_->Set(row, RecordTooltip(r, records[i].judgements, *texts_, modeOptions_));
+        ApplySkinPart(row, *visuals_, *skin_, "Records.Row", theme::SurfacePlate, 0.0F);
+        static_cast<void>(CreateNumber(theme_->Fonts(), row, {ContentLeft, 7.0F, 48.0F, 38.0F},
+                                       std::wstring(RankName(r.accuracy)), 20.0F,
                                        800, theme::BrandText, "Rank", TextAlignment::Center));
         // The play's status is a band along the plate's slanted right end, in the colour its chip had
         // (user decision 2026-11-22); the tooltip's first line names it.
@@ -431,10 +436,11 @@ void SongRecordView::Show(const std::vector<LoadedRecord> &records)
 
         // Top line: the score, then the options that change the play at the right end. Options that do
         // not fit beside the score go, last first, with "…" (FitOptions).
-        auto &score = CreateNumber(theme_.Fonts(), row, {mainLeft, 5.0F, 150.0F, 24.0F}, ScoreText(r.score), ScoreSize, 800, theme::Ink,
+        auto &score = CreateNumber(theme_->Fonts(), row, {mainLeft, 5.0F, 150.0F, 24.0F}, ScoreText(r.score),
+                                   ScoreSize, 800, theme::Ink,
                                    "Score");
         auto tokens = RecordOptionTokens(r.options);
-        auto &options = CreateNumber(theme_.Fonts(), row, {mainLeft, OptionTop, ContentRight - mainLeft, OptionHeight},
+        auto &options = CreateNumber(theme_->Fonts(), row, {mainLeft, OptionTop, ContentRight - mainLeft, OptionHeight},
                                      JoinRecordOptions(tokens, tokens.size()), OptionSize, 700, theme::BrandText,
                                      "Options", TextAlignment::Trailing, false);
         optionLines_.push_back({Borrowed<Visual2DNode>(options), Borrowed<Visual2DNode>(score), std::move(tokens), 0});
@@ -445,11 +451,13 @@ void SongRecordView::Show(const std::vector<LoadedRecord> &records)
             std::chrono::sys_time<std::chrono::milliseconds>{std::chrono::milliseconds{r.playedAtMilliseconds}};
         auto date = std::format(L"{:%Y.%m.%d}", std::chrono::floor<std::chrono::days>(timestamp));
         const float accuracyRight = ShowModeOptions(row, r, ContentRight - EstimateCaptionWidth(date, 13.0F));
-        static_cast<void>(CreateNumber(theme_.Fonts(), row, {mainLeft, 29.0F, std::max(accuracyRight - mainLeft, 1.0F), 18.0F},
+        static_cast<void>(CreateNumber(theme_->Fonts(), row,
+                                       {mainLeft, 29.0F, std::max(accuracyRight - mainLeft, 1.0F), 18.0F},
                                        AccuracyText(r.accuracy), 13.0F, 500, theme::Caption, "Accuracy",
                                        TextAlignment::Leading, false));
 
-        static_cast<void>(CreateNumber(theme_.Fonts(), row, {ContentRight - 84.0F, 29.0F, 84.0F, 18.0F}, std::move(date), 13.0F, 500,
+        static_cast<void>(CreateNumber(theme_->Fonts(), row, {ContentRight - 84.0F, 29.0F, 84.0F, 18.0F},
+                                       std::move(date), 13.0F, 500,
                                        theme::Caption, "Date", TextAlignment::Trailing, false));
     }
 }
@@ -485,11 +493,11 @@ void SongRecordView::UseModeOptions(const std::string &mode)
     modeOptionIcons_.clear();
     for (const auto &definition : modeOptions_)
     {
-        auto path = Result(skin_, definition.iconKey);
+        auto path = Result(*skin_, definition.iconKey);
         auto found = modeOptionLeases_.find(path);
         if (found == modeOptionLeases_.end())
         {
-            auto lease = LeaseSkinImage(visuals_, skin_, path);
+            auto lease = LeaseSkinImage(*visuals_, *skin_, path);
             found = modeOptionLeases_.emplace(std::move(path), std::move(lease)).first;
         }
         modeOptionIcons_.push_back(found->second.Get());
@@ -523,7 +531,7 @@ float SongRecordView::ShowModeOptions(Visual2DNode &row, const PlayRecord &recor
         auto &icon = CreateSprite(row, TopLeft({left, 31.0F, ModeIconSize, ModeIconSize}, RowHeight),
                                   modeOptionIcons_[index], name + ".Icon");
         RequireComponent<SpriteVisualComponent>(icon).SetTint(theme::Caption);
-        static_cast<void>(CreateNumber(theme_.Fonts(), row, {left + ModeIconSize + ModeGap, 29.0F, valueWidth, 18.0F},
+        static_cast<void>(CreateNumber(theme_->Fonts(), row, {left + ModeIconSize + ModeGap, 29.0F, valueWidth, 18.0F},
                                        std::move(value), 13.0F, 500, theme::Caption, name, TextAlignment::Leading,
                                        false));
         right = left;
@@ -533,12 +541,12 @@ float SongRecordView::ShowModeOptions(Visual2DNode &row, const PlayRecord &recor
 
 void SongRecordView::RefreshTexts()
 {
-    const auto& text = MusicSelect(texts_);
-    if (selector_)
+    const auto& text = MusicSelect(*texts_);
+    if (selector_.Get())
     {
         ui_kit::DropdownOf(*selector_).SetItems({std::wstring(text.personalRecord)});
     }
-    if (queryButton_)
+    if (queryButton_.Get())
         ++revision_;
     filterPanel_.RefreshTexts();
 }
@@ -546,8 +554,17 @@ void SongRecordView::RefreshTexts()
 void SongRecordView::Shutdown() noexcept
 {
     filterPanel_.Shutdown();
-    panel_ = selector_ = messagePlate_ = emptyMessage_ = pageLabel_ = nullptr;
-    queryButton_ = pagerPlate_ = previousButton_ = nextButton_ = rows_ = nullptr;
+    panel_.Reset();
+    selector_.Reset();
+    messagePlate_.Reset();
+    emptyMessage_.Reset();
+    pageLabel_.Reset();
+    queryButton_.Reset();
+    queryIcon_.Reset();
+    pagerPlate_.Reset();
+    previousButton_.Reset();
+    nextButton_.Reset();
+    rows_.Reset();
     shownRecords_.clear();
     optionLines_.clear();
     // The mode option icons are chosen again (UseModeOptions) when a selection reaches the next content.

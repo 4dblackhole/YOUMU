@@ -2101,13 +2101,15 @@ namespace
         AudioSystem audio;
         Check(audio.Initialize({}, &CreateBackend, &CreateClip, error), "Initialize volume audio fixture.");
         TextCatalog texts{assets};
-        Visual2DCanvas canvas;
+        // On the heap: the test's stack is near its limit (Debug borrow checks make the Canvas and panel larger).
+        const auto canvasOwner = std::make_unique<Visual2DCanvas>();
+        Visual2DCanvas &canvas = *canvasOwner;
         Visual2DInputRouter router;
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
         const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
         const UiTheme &theme = *themeOwner;
-        std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection, theme);
+        auto panelOwner = std::make_unique<OptionsPanel>(canvas, audio, texts, settings, skinSelection, theme);
         auto &panel = *panelOwner;
         panel.Toggle();
         panel.Update(.2);

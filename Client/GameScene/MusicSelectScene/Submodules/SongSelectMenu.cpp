@@ -92,7 +92,7 @@ void MusicSelectView::AskToDeleteSong()
 
 void MusicSelectView::AskToDelete(const SongCatalogEntry &song, const std::optional<std::size_t> pattern)
 {
-    OpenAlert(deletionPrompt_.AskForSong(song, pattern, selection_.Notation(), settings_.SongsRoot()));
+    OpenAlert(deletionPrompt_.AskForSong(song, pattern, selection_.Notation(), settings_->SongsRoot()));
 }
 
 void MusicSelectView::AskToDeleteRecord(const PlayRecord &record)

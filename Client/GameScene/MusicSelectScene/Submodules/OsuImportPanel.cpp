@@ -33,13 +33,13 @@ Visual2DNode &OsuImportPanel::Button(Visual2DNode &parent, std::string name)
 }
 void OsuImportPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts)
 {
-    canvas_ = &canvas;
-    texts_ = &texts;
+    canvas_ = canvas;
+    texts_ = texts;
     // The engine dialog frame: a shade over the screen that takes every press missing the panel, and the
     // centred panel, above the song list and below lists and hints opened from it.
-    modal_.emplace(canvas, theme_.Dialog(), "OsuImport");
-    overlay_ = &modal_->Scrim();
-    panel_ = &modal_->Panel();
+    modal_.emplace(canvas, theme_->Dialog(), "OsuImport");
+    overlay_ = modal_->Scrim();
+    panel_ = modal_->Panel();
     ApplySpriteStyle(*panel_, PanelWhite, PanelWhite);
     const auto label = [this](const char *name, float size)
     {
@@ -50,25 +50,25 @@ void OsuImportPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts
         texts_->ApplyFont(text);
         return &node;
     };
-    title_ = label("OsuImport.Title", 24);
-    folder_ = label("OsuImport.Folder", 16);
-    status_ = label("OsuImport.Status", 14);
-    list_ = &panel_->CreateChild("OsuImport.Difficulties");
-    import_ = &Button(*panel_, "OsuImport.Import");
-    cancel_ = &Button(*panel_, "OsuImport.Cancel");
+    title_ = Borrowed<Visual2DNode>(label("OsuImport.Title", 24));
+    folder_ = Borrowed<Visual2DNode>(label("OsuImport.Folder", 16));
+    status_ = Borrowed<Visual2DNode>(label("OsuImport.Status", 14));
+    list_ = panel_->CreateChild("OsuImport.Difficulties");
+    import_ = Button(*panel_, "OsuImport.Import");
+    cancel_ = Button(*panel_, "OsuImport.Cancel");
     modal_->SetKeyButtons(import_->Id(), cancel_->Id());
-    previous_ = &Button(*panel_, "OsuImport.Previous");
-    next_ = &Button(*panel_, "OsuImport.Next");
+    previous_ = Button(*panel_, "OsuImport.Previous");
+    next_ = Button(*panel_, "OsuImport.Next");
     Text(*previous_, L"↑");
     Text(*next_, L"↓");
     ApplyButtonStyle(*import_, AccentBlue, AccentHover, PureWhite);
-    barTrack_ = &CreatePanel(*panel_, {}, "OsuImport.ProgressTrack");
+    barTrack_ = CreatePanel(*panel_, {}, "OsuImport.ProgressTrack");
     ApplyFlatStyle(*barTrack_, PaleBlue);
-    barFill_ = &CreatePanel(*barTrack_, {}, "OsuImport.ProgressFill");
+    barFill_ = CreatePanel(*barTrack_, {}, "OsuImport.ProgressFill");
     ApplyFlatStyle(*barFill_, AccentBlue);
-    count_ = label("OsuImport.ProgressCount", 17);
+    count_ = Borrowed<Visual2DNode>(label("OsuImport.ProgressCount", 17));
     // The count uses the number face, italic extra bold like the other counts of the game.
-    const auto countFace = fonts_.Number(800);
+    const auto countFace = fonts_->Number(800);
     auto &countText = RequireComponent<TextVisualComponent>(*count_);
     countText.SetFont(countFace.font);
     countText.SetFontWeight(countFace.weight);
@@ -137,16 +137,28 @@ void OsuImportPanel::Close() noexcept
 void OsuImportPanel::Shutdown() noexcept
 {
     if (modal_) modal_->Close();
+    // The node borrows end before the dialog destroys the nodes.
+    overlay_.Reset();
+    panel_.Reset();
+    title_.Reset();
+    folder_.Reset();
+    list_.Reset();
+    status_.Reset();
+    import_.Reset();
+    cancel_.Reset();
+    previous_.Reset();
+    next_.Reset();
+    barTrack_.Reset();
+    barFill_.Reset();
+    count_.Reset();
     modal_.reset();
-    overlay_ = panel_ = nullptr;
-    barTrack_ = barFill_ = count_ = nullptr;
     progress_.reset();
-    canvas_ = nullptr;
-    texts_ = nullptr;
+    canvas_.Reset();
+    texts_.Reset();
     rowIds_.clear();
     checkIds_.clear();
 }
-void OsuImportPanel::SetViewport() { if (panel_) Layout(); }
+void OsuImportPanel::SetViewport() { if (panel_.Get()) Layout(); }
 void OsuImportPanel::Layout()
 {
     // The engine frame scales the panel down where it does not fit.
@@ -173,9 +185,9 @@ void OsuImportPanel::Layout()
 }
 void OsuImportPanel::ShowListParts(const bool shown)
 {
-    for (auto *node : {list_, import_, previous_, next_})
+    for (auto *node : {list_.Get(), import_.Get(), previous_.Get(), next_.Get()})
         node->SetVisible(shown);
-    for (auto *node : {barTrack_, count_})
+    for (auto *node : {barTrack_.Get(), count_.Get()})
         node->SetVisible(!shown);
 }
 void OsuImportPanel::LayoutProgress(const float width)
@@ -199,14 +211,14 @@ void OsuImportPanel::RefreshTexts()
 {
     if (!panel_) return;
     for (const auto &[node, key] : std::vector<std::pair<Visual2DNode *, const char *>>{
-        {title_, progress_ ? "OsuImport.convertTitle" : "OsuImport.title"}, {import_, "OsuImport.import"},
-        {cancel_, "OsuImport.cancel"}})
+        {title_.Get(), progress_ ? "OsuImport.convertTitle" : "OsuImport.title"}, {import_.Get(), "OsuImport.import"},
+        {cancel_.Get(), "OsuImport.cancel"}})
     {
         Text(*node, std::wstring{texts_->Get(key)});
         texts_->ApplyFont(RequireComponent<TextVisualComponent>(*node));
     }
     Text(*folder_, folderName_);
-    for (auto *node : {folder_, status_}) texts_->ApplyFont(RequireComponent<TextVisualComponent>(*node));
+    for (auto *node : {folder_.Get(), status_.Get()}) texts_->ApplyFont(RequireComponent<TextVisualComponent>(*node));
     if (progress_)
     {
         Text(*count_, std::to_wstring(progress_->done) + L" / " + std::to_wstring(progress_->total));

@@ -69,13 +69,13 @@ void SongFavoritesPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &t
                                     const UiTheme &theme, ScreenVisual2DManager *visuals)
 {
     nameDialog_.emplace(canvas, skin, theme, "Favorites.Name", visuals);
-    canvas_ = &canvas;
-    texts_ = &texts;
+    canvas_ = canvas;
+    texts_ = texts;
     // The engine dialog frame: a shade over the screen that takes every press missing the panel, and the
     // centred panel, above the song list and below lists and hints opened from it.
     modal_.emplace(canvas, theme.Dialog(), "Favorites");
-    overlay_ = &modal_->Scrim();
-    panel_ = &modal_->Panel();
+    overlay_ = modal_->Scrim();
+    panel_ = modal_->Panel();
     ApplySpriteStyle(*panel_, PanelWhite, PanelWhite);
     const auto label = [this](const char *name, float size)
     {
@@ -86,20 +86,20 @@ void SongFavoritesPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &t
         texts_->ApplyFont(text);
         return &node;
     };
-    title_ = label("Favorites.Title", 24);
-    pattern_ = label("Favorites.Pattern", 16);
-    status_ = label("Favorites.Status", 14);
-    list_ = &panel_->CreateChild("Favorites.Folders");
-    create_ = &Button(*panel_, "Favorites.Create");
-    import_ = &Button(*panel_, "Favorites.Import");
-    export_ = &Button(*panel_, "Favorites.Export");
-    rename_ = &Button(*panel_, "Favorites.Rename");
-    remove_ = &Button(*panel_, "Favorites.Delete");
-    apply_ = &Button(*panel_, "Favorites.Apply");
-    close_ = &Button(*panel_, "Favorites.Close");
+    title_ = Borrowed<Visual2DNode>(label("Favorites.Title", 24));
+    pattern_ = Borrowed<Visual2DNode>(label("Favorites.Pattern", 16));
+    status_ = Borrowed<Visual2DNode>(label("Favorites.Status", 14));
+    list_ = panel_->CreateChild("Favorites.Folders");
+    create_ = Button(*panel_, "Favorites.Create");
+    import_ = Button(*panel_, "Favorites.Import");
+    export_ = Button(*panel_, "Favorites.Export");
+    rename_ = Button(*panel_, "Favorites.Rename");
+    remove_ = Button(*panel_, "Favorites.Delete");
+    apply_ = Button(*panel_, "Favorites.Apply");
+    close_ = Button(*panel_, "Favorites.Close");
     modal_->SetKeyButtons(apply_->Id(), close_->Id());
-    previous_ = &Button(*panel_, "Favorites.Previous");
-    next_ = &Button(*panel_, "Favorites.Next");
+    previous_ = Button(*panel_, "Favorites.Previous");
+    next_ = Button(*panel_, "Favorites.Next");
     Text(*previous_, L"↑");
     Text(*next_, L"↓");
     ApplyButtonStyle(*apply_, AccentBlue, AccentHover, PureWhite);
@@ -141,16 +141,31 @@ void SongFavoritesPanel::Shutdown() noexcept
 {
     Close();
     nameDialog_.reset();
+    // The node borrows end before the dialog destroys the nodes.
+    overlay_.Reset();
+    panel_.Reset();
+    title_.Reset();
+    pattern_.Reset();
+    list_.Reset();
+    status_.Reset();
+    create_.Reset();
+    rename_.Reset();
+    remove_.Reset();
+    apply_.Reset();
+    close_.Reset();
+    previous_.Reset();
+    next_.Reset();
+    import_.Reset();
+    export_.Reset();
     modal_.reset();
-    overlay_ = panel_ = import_ = export_ = nullptr;
-    canvas_ = nullptr;
-    texts_ = nullptr;
+    canvas_.Reset();
+    texts_.Reset();
     rowIds_.clear();
     memberIds_.clear();
 }
 void SongFavoritesPanel::SetViewport()
 {
-    if (panel_) Layout();
+    if (panel_.Get()) Layout();
     if (nameDialog_) nameDialog_->Layout();
 }
 void SongFavoritesPanel::Layout()
@@ -181,9 +196,9 @@ void SongFavoritesPanel::RefreshTexts()
 {
     if (!panel_) return;
     for (const auto &[node, key] : std::vector<std::pair<Visual2DNode *, const char *>>{
-        {title_, "Favorites.title"}, {create_, "Favorites.create"}, {rename_, "Favorites.rename"},
-        {remove_, "Favorites.remove"}, {apply_, "Favorites.apply"}, {close_, "Favorites.close"},
-        {import_, "Favorites.import"}, {export_, "Favorites.export"}})
+        {title_.Get(), "Favorites.title"}, {create_.Get(), "Favorites.create"}, {rename_.Get(), "Favorites.rename"},
+        {remove_.Get(), "Favorites.remove"}, {apply_.Get(), "Favorites.apply"}, {close_.Get(), "Favorites.close"},
+        {import_.Get(), "Favorites.import"}, {export_.Get(), "Favorites.export"}})
     {
         Text(*node, std::wstring{texts_->Get(key)});
         texts_->ApplyFont(RequireComponent<TextVisualComponent>(*node));
@@ -194,7 +209,7 @@ void SongFavoritesPanel::RefreshTexts()
     std::wstring status = notice_.empty() ? std::wstring{texts_->Get("Favorites.hint")} : notice_;
     if (!error_.empty()) status = std::wstring{texts_->Get("Favorites.error")} + DecodeDisplayText(error_);
     Text(*status_, std::move(status));
-    for (auto *node : {pattern_, status_}) texts_->ApplyFont(RequireComponent<TextVisualComponent>(*node));
+    for (auto *node : {pattern_.Get(), status_.Get()}) texts_->ApplyFont(RequireComponent<TextVisualComponent>(*node));
     RequireComponent<TextVisualComponent>(*status_).SetTextColor(error_.empty() ? MutedBlue : ui_colors::Error);
     RefreshRows();
 }

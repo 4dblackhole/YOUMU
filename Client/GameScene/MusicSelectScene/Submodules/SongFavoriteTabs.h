@@ -19,7 +19,7 @@ class SongFavoriteTabs final
     void Refresh(const SongFavorites &favorites, std::uint64_t selected);
     [[nodiscard]] std::optional<std::uint64_t> ProcessAction(const PhantomCore::Action &action);
     [[nodiscard]] bool IsManageAction(const PhantomCore::Action &action) const noexcept;
-    [[nodiscard]] const PhantomCore::Visual2DNode *ManageButton() const noexcept { return manage_; }
+    [[nodiscard]] const PhantomCore::Visual2DNode *ManageButton() const noexcept { return manage_.Get(); }
 
   private:
     struct Tab
@@ -32,14 +32,15 @@ class SongFavoriteTabs final
     void RevealSelected();
     [[nodiscard]] PhantomCore::ScrollViewComponent &View() const;
     void AddTab(std::uint64_t id, std::wstring name, bool selected, float &x);
-    const SkinSetSelection &skin_; // The game client's; it outlives the tabs (see the constructor).
-    const UiTheme &theme_;         // The same.
+    // The game client's; it outlives the tabs (see the constructor).
+    PhantomCore::Borrowed<const SkinSetSelection> skin_;
+    PhantomCore::Borrowed<const UiTheme> theme_;         // The same.
     // Borrowed at Initialize from MusicSelectView, which keeps the Canvas (owner of these nodes), the texts and
     // the visuals until it calls Shutdown.
-    const TextCatalog *texts_{};
-    PhantomCore::ScreenVisual2DManager *visuals_{};
+    PhantomCore::Borrowed<const TextCatalog> texts_;
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
     // viewport_ is the tabs' horizontal scroll view (the one owner of their position); scrollbar_ is its bar.
-    PhantomCore::Visual2DNode *root_{}, *viewport_{}, *content_{}, *scrollbar_{}, *manage_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> root_, viewport_, content_, scrollbar_, manage_;
     std::vector<Tab> tabs_;
     // The star's image (from Initialize) and the tabs' underlines (refreshed by Refresh after the old tabs are
     // removed). MusicSelectView declares the tabs before its Canvas handle, so Shutdown keeps them.

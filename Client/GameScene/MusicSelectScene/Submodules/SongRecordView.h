@@ -47,7 +47,7 @@ public:
     void OpenFilter();
     void CloseFilter();
     [[nodiscard]] bool FilterVisible() const noexcept { return filterPanel_.IsVisible(); }
-    [[nodiscard]] const PhantomCore::Visual2DNode *QueryButton() const noexcept { return queryButton_; }
+    [[nodiscard]] const PhantomCore::Visual2DNode *QueryButton() const noexcept { return queryButton_.Get(); }
     // keys: what a focused text field took in this Update.
     void UpdateFilter(std::span<const PhantomCore::Action> actions, const PhantomCore::InputState& input,
                       const PhantomCore::KeyboardResult& keys);
@@ -93,10 +93,11 @@ private:
     void ShowPager(bool visible);
     void ShowMessage(bool visible);
     void SetMessage(std::wstring message);
-    const TextCatalog& texts_;
-    PhantomCore::ScreenVisual2DManager& visuals_;
-    const SkinSetSelection& skin_; // The game client's; it outlives the view (see the constructor).
-    const UiTheme &theme_;         // The same.
+    PhantomCore::Borrowed<const TextCatalog> texts_;
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
+    // The game client's; it outlives the view (see the constructor).
+    PhantomCore::Borrowed<const SkinSetSelection> skin_;
+    PhantomCore::Borrowed<const UiTheme> theme_;         // The same.
     const std::filesystem::path database_;
     RecordFilterPanel filterPanel_;
     RecordFilter filter_;
@@ -130,6 +131,7 @@ private:
     PhantomCore::ImageLease statusBand_;
     std::vector<PhantomCore::ImageLease> buttonIcons_;
     std::map<std::filesystem::path, PhantomCore::ImageLease> modeOptionLeases_;
-    PhantomCore::Visual2DNode *panel_{}, *selector_{}, *messagePlate_{}, *emptyMessage_{};
-    PhantomCore::Visual2DNode *queryButton_{}, *queryIcon_{}, *pagerPlate_{}, *previousButton_{}, *nextButton_{}, *rows_{}, *pageLabel_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> panel_, selector_, messagePlate_, emptyMessage_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> queryButton_, queryIcon_, pagerPlate_, previousButton_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> nextButton_, rows_, pageLabel_;
 };

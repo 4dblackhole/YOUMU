@@ -23,14 +23,14 @@ class SongBrowserPanel final
     [[nodiscard]] std::optional<SortMode> ChosenSort(const PhantomCore::Action &action) const;
     [[nodiscard]] bool IsFilterClick(const PhantomCore::Action &action) const noexcept;
     [[nodiscard]] SongSearchBar &Search() noexcept { return search_; }
-    [[nodiscard]] PhantomCore::Visual2DNode &Node() noexcept { return panel_; }
-    [[nodiscard]] PhantomCore::Visual2DNode &Viewport() noexcept { return viewport_; }
+    [[nodiscard]] PhantomCore::Visual2DNode &Node() noexcept { return *panel_; }
+    [[nodiscard]] PhantomCore::Visual2DNode &Viewport() noexcept { return *viewport_; }
 
   private:
     const SongSelectUi ui_;
-    PhantomCore::Visual2DNode &panel_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> panel_;
     SongSearchBar search_;
-    PhantomCore::Visual2DNode &sortSelector_;
-    PhantomCore::Visual2DNode &filterButton_;
-    PhantomCore::Visual2DNode &viewport_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> sortSelector_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> filterButton_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> viewport_;
 };
