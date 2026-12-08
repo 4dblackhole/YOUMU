@@ -45,6 +45,10 @@ struct SongCatalogEntry
     std::vector<SongCatalogPattern> patterns;
 };
 
+// The song's background sound, or none when the YMM names none or its file is not there (audioPath is empty then).
+// Everything that hands the song to a play takes the path from here.
+[[nodiscard]] std::optional<std::filesystem::path> AudioPathOf(const SongCatalogEntry &song);
+
 struct SongCatalogLoadResult
 {
     std::vector<SongCatalogEntry> songs;

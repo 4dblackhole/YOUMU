@@ -12,8 +12,8 @@
 
 // The selected skin set and its image table. The game client (YOUMUGame) owns one as a value member and lends it
 // to the Scenes and views it creates, which never outlive it; Options changes it through Select.
-// The tables are read from disk when the set is made, initialized or changed by Select, never while a frame asks for
-// an image: Image and DefaultImageFor only read them.
+// The tables are read from disk when the set is made (the Default Skin's), initialized or changed by Select (the
+// named set's), never while a frame asks for an image: Image and DefaultImageFor only read them.
 class SkinSetSelection final
 {
   public:

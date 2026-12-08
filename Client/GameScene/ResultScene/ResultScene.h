@@ -85,7 +85,7 @@ class ResultScene final : public PhantomCore::GameScene
     PhantomCore::ScreenCanvasHandle recordStatusCanvas_;
     // recordStatusCanvas_'s; Shutdown forgets it before releasing it.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> recordStatus_;
-    std::filesystem::path recordPath_;
+    std::optional<std::filesystem::path> recordPath_; // None when the result saves nothing.
     // Why the last finished save failed; none while saving or after it kept the record.
     std::optional<std::string> recordError_;
     // A failed save asks on the record status Canvas, above the result, until it is answered.

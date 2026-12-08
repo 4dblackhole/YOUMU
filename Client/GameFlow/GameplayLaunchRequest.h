@@ -23,8 +23,8 @@ struct GameplayLaunchRequest
 {
     std::filesystem::path patternPath;
     std::optional<std::filesystem::path> effectPath;
-    // The background sound, started at timer 0; empty for a song without one.
-    std::filesystem::path musicPath;
+    // The background sound, started at timer 0; none for a song without one.
+    std::optional<std::filesystem::path> musicPath;
     std::string mode;
     // Display values decoded from the same catalog selection as the paths.
     // Result/retry uses this snapshot rather than reopening metadata files.
@@ -44,7 +44,7 @@ struct GameplayLaunchRequest
     int backgroundBrightness{100}; // Percent of the background image's brightness (0 = black).
     std::wstring songArtist;
     std::filesystem::path songsRoot;
-    std::filesystem::path backgroundPath;
+    std::optional<std::filesystem::path> backgroundPath; // The chart's BG; none for a chart without one.
     double backgroundOffsetX{}, backgroundOffsetY{};
 
     PlayOptions playOptions;
@@ -82,7 +82,7 @@ struct GameplayLaunchRequest
     {
         patternPath.clear();
         effectPath.reset();
-        musicPath.clear();
+        musicPath.reset();
         mode.clear();
         songTitle.clear();
         patternCreator.clear();
@@ -101,7 +101,20 @@ struct GameplayLaunchRequest
         backgroundBrightness = 100;
         songArtist.clear();
         songsRoot.clear();
-        backgroundPath.clear();
+        backgroundPath.reset();
         backgroundOffsetX = backgroundOffsetY = 0;
     }
 };
+
+// The launch of a catalog song's chart: its pattern, effect file, music (none for a song without one) and mode. Song
+// select, the stress route and the editor smoke make their requests here and add their own settings.
+[[nodiscard]] inline GameplayLaunchRequest LaunchRequestOf(const SongCatalogEntry &song,
+                                                           const SongCatalogPattern &pattern)
+{
+    GameplayLaunchRequest request;
+    request.patternPath = pattern.patternPath;
+    request.effectPath = pattern.effectPath;
+    request.musicPath = AudioPathOf(song);
+    request.mode = pattern.pattern.mode;
+    return request;
+}
