@@ -38,7 +38,6 @@ void GameplayAudioSession::Register(AudioSystem &audio, const PlaySession &sessi
     registered_ = true;
     error_.clear();
     musicWarning_.reset();
-    musicFile_ = request.musicPath.filename();
     musicPath_ = request.musicPath;
     if (auto failed = router_.Initialize(audio))
     {
@@ -76,10 +75,10 @@ void GameplayAudioSession::Register(AudioSystem &audio, const PlaySession &sessi
                 hitSoundError = std::move(failed);
         }
     }
-    if (!request.musicPath.empty())
+    if (request.musicPath)
     {
         auto musicError =
-            router_.RegisterSound("Music.Track", request.musicPath, MusicLoadMode(request.musicLoading));
+            router_.RegisterSound("Music.Track", *request.musicPath, MusicLoadMode(request.musicLoading));
         musicRegistered_ = !musicError;
         if (musicError)
             PlayWithoutMusic(std::move(*musicError));
@@ -92,11 +91,11 @@ void GameplayAudioSession::Register(AudioSystem &audio, const PlaySession &sessi
 
 std::optional<ContinuingMusic> GameplayAudioSession::ReleaseMusic(const RhythmTime time, const double rate)
 {
-    if (!musicRegistered_)
+    if (!musicRegistered_ || !musicPath_)
         return std::nullopt;
     const RhythmTime source = std::max(time + musicLead_, RhythmTime{});
     std::optional<ContinuingMusic> music =
-        router_.ReleaseMusic(musicPath_, static_cast<std::uint64_t>(source.count()), rate);
+        router_.ReleaseMusic(*musicPath_, static_cast<std::uint64_t>(source.count()), rate);
     musicRegistered_ = false;
     return music;
 }
@@ -106,7 +105,10 @@ void GameplayAudioSession::PlayWithoutMusic(std::string reason)
     router_.DropMusic();
     musicRegistered_ = false;
     if (!musicWarning_)
-        musicWarning_ = game_log::ToUtf8(musicFile_.wstring()) + ": " + std::move(reason);
+    {
+        const std::wstring file = musicPath_ ? musicPath_->filename().wstring() : std::wstring{};
+        musicWarning_ = game_log::ToUtf8(file) + ": " + std::move(reason);
+    }
 }
 
 AudioResourceState GameplayAudioSession::PrepareResourcesWithoutFailedMusic()

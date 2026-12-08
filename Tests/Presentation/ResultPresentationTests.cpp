@@ -356,7 +356,9 @@ namespace
             TextCatalog texts("Client/Texts/Languages");
             TaikoPlayResult result;
             ResultViewContext context;
-            context.backgroundPath = path;
+            // The empty entry stands for a chart without a BG.
+            if (!path.empty())
+                context.backgroundPath = path;
             context.backgroundOffsetX = 70;
             context.backgroundOffsetY = -25;
             SkinSetSelection skin{assets};

@@ -31,19 +31,12 @@ PointerInput MusicSelectView::CanvasPointerInput(const InputState &input)
 }
 
 // While the alert is open it answers every key and the pointer reaches only its Canvas layer;
-// queued actions of the controls under it are dropped.
+// queued actions of the controls under it are dropped. Its answer (a click through ProcessActions, or a key) is
+// taken in the same frame, so a closed alert holds none.
 bool MusicSelectView::ProcessAlert(const InputState &input)
 {
     if (!alert_->IsOpen())
-    {
-        // A click routed outside this frame may have answered (and closed) the alert already.
-        const auto answer = alert_->Update(input);
-        if (!answer)
-            return false;
-        AnswerDeletion(answer);
-        inputRouter_.Reset(*canvas_);
-        return true;
-    }
+        return false;
     inputRouter_.Process(*canvas_, CanvasPointerInput(input));
     alert_->ProcessActions(canvas_->TakeActions());
     AnswerDeletion(alert_->Update(input));

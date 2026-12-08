@@ -325,9 +325,7 @@ std::optional<GameplayLaunchRequest> MusicSelectScene::SelectedLaunchRequest(std
     request.backgroundBrightness = options_->Values().backgroundBrightness;
     request.playOptions = selection_.CurrentPlayOptions();
     request.songsRoot = library_->CatalogRoot();
-    request.backgroundPath =
-        SongLayout::BackgroundPathOfPattern(pattern.patternPath, pattern.pattern.backgroundFile)
-            .value_or(std::filesystem::path{});
+    request.backgroundPath = SongLayout::BackgroundPathOfPattern(pattern.patternPath, pattern.pattern.backgroundFile);
     request.backgroundOffsetX = pattern.pattern.backgroundOffsetX;
     request.backgroundOffsetY = pattern.pattern.backgroundOffsetY;
     request.songArtist = SongArtist(song, selection_.Notation());

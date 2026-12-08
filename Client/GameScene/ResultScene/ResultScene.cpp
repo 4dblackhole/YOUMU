@@ -48,7 +48,7 @@ ResultScene::ResultScene(std::unique_ptr<IPlayResult> result,
     if (!result_)
         throw std::invalid_argument("Result Scene requires a play result.");
     recordPath_ = context.recordDatabase;
-    if (!recordPath_.empty())
+    if (recordPath_)
         StartRecordWrite();
     context.canRetry = context.canRetry && static_cast<bool>(retry_);
     view_ = CreateResultView(*result_, visuals, texts, skin, theme, std::move(context));
@@ -57,13 +57,13 @@ ResultScene::~ResultScene() = default;
 void ResultScene::StartRecordWrite()
 {
     recordError_.reset();
-    recordWrite_ =records_->Enqueue(recordPath_, PlayRecord::From(*result_));
+    recordWrite_ =records_->Enqueue(*recordPath_, PlayRecord::From(*result_));
 }
 void ResultScene::Initialize(const EngineServices &services)
 {
     view_->Initialize(services);
     window_.Borrow(services.window);
-    if (recordPath_.empty())
+    if (!recordPath_)
         return;
     recordStatusCanvas_ = visuals_->CreateOwnedCanvas({{1280,720}, CanvasScaleMode::FixedHeight});
     auto *canvas = recordStatusCanvas_.Get();
@@ -103,7 +103,7 @@ void ResultScene::PollRecordWrite()
     // The status line only says the record was not kept; the alert names the file and the cause.
     recordAlert_->Show({AlertKind::Error, std::wstring(texts_->Get("Records.saveFailedTitle")),
                        std::wstring(texts_->Get("Records.saveFailedMessage")),
-                       recordPath_.wstring() + L"\n" + DecodeError(*recordError_),
+                       recordPath_.value_or(std::filesystem::path{}).wstring() + L"\n" + DecodeError(*recordError_),
                        {{std::wstring(texts_->Get("Alert.close")), false, false, true},
                         {std::wstring(texts_->Get("Alert.retry")), true}}});
 }
