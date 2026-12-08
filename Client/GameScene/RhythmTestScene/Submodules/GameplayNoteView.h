@@ -63,12 +63,13 @@ class GameplayNoteView final
                                     RhythmTime time);
     void PresentCompletionEffect(RhythmTime time);
 
-    const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
-    const UiFonts &fonts_;         // The same.
-    PhantomCore::ScreenVisual2DManager *visuals_{};
-    PhantomCore::Visual2DCanvas *canvas_{};
-    PhantomCore::Visual2DNode *laneRoot_{};
-    PhantomCore::Visual2DNode *noteRoot_{};
+    // The game client's; it outlives the view (see the constructor).
+    PhantomCore::Borrowed<const SkinSetSelection> skin_;
+    PhantomCore::Borrowed<const UiFonts> fonts_;         // The same.
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> laneRoot_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> noteRoot_;
     // The session controller's; GameplayPresenter shuts this view down before the session ends.
     const PlaySession *session_{};
     std::unordered_map<NoteId, NoteVisualLayers> noteVisuals_;

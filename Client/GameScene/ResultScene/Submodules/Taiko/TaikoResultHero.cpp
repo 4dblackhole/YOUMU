@@ -60,7 +60,7 @@ void TaikoResultView::BuildHero(Visual2DNode &root)
     slices.AddComponent<taiko_result_ui::RectangleBatchVisual>(std::move(ring_.rectangles));
 
     constexpr Rect rankBox{-118, 260, 236, 118};
-    const auto nativeSize = visuals_.GetImageSize(images_.rankImage.Get()).value_or(Size{});
+    const auto nativeSize = visuals_->GetImageSize(images_.rankImage.Get()).value_or(Size{});
     if (nativeSize.width <= 0 || nativeSize.height <= 0)
         throw std::logic_error("Result rank image must have a non-zero size.");
     const float scale = std::min(rankBox.width / nativeSize.width, rankBox.height / nativeSize.height);
@@ -71,7 +71,7 @@ void TaikoResultView::BuildHero(Visual2DNode &root)
     auto &score = NumberLabel(root, {centerX - 170, 376, 340, 44}, GroupedDigits(result_.summary.score),
                               {40, 800, Ink, TextAlignment::Center});
     score.SetName("Result.Score");
-    Hint(score, {std::wstring(texts_.Get("Tooltips.score"))});
+    Hint(score, {std::wstring(texts_->Get("Tooltips.score"))});
     BuildOptions(root);
 
     // Slice tooltip: hidden until the pointer rests on the band.
@@ -80,7 +80,7 @@ void TaikoResultView::BuildHero(Visual2DNode &root)
     tooltip.SetVisible(false);
     auto &caption = CreateLabel(tooltip, {0, 0, 10, 26}, L"", "Result.RingTooltipText");
     auto &captionText = *caption.GetComponent<TextVisualComponent>();
-    captionText.SetFont(theme_.Fonts().Text());
+    captionText.SetFont(theme_->Fonts().Text());
     captionText.SetFontSize(12);
     captionText.SetFontWeight(700);
     captionText.SetTextColor(White);
@@ -125,7 +125,7 @@ float TaikoResultView::WriteRingTooltipText(Visual2DNode &tooltip, const taiko_r
         total += entry.count;
     // Same truncation as accuracy: the share never rounds up.
     const auto hundredths = total ? slice.count * 10'000 / total : 0;
-    auto text = std::format(L"{} {} · {}.{:02}%", texts_.Get(judgements.at(slice.judgement).key), slice.count, hundredths / 100,
+    auto text = std::format(L"{} {} · {}.{:02}%", texts_->Get(judgements.at(slice.judgement).key), slice.count, hundredths / 100,
                             hundredths % 100);
     const float width = taiko_result_ui::layout::EstimateTextWidth(text, 12) + 20;
     auto &caption = *tooltip.Children().front();
@@ -151,8 +151,8 @@ void TaikoResultView::BuildOptions(Visual2DNode &root)
         Color ink{White};
         std::wstring glyph{}; // Drawn in place of a missing icon.
     };
-    const auto text = [&](const char *key) { return std::wstring(texts_.Get(key)); };
-    const auto option = [&](const char *key) { return std::wstring(texts_.Get(std::string("PlayOptions.") + key)); };
+    const auto text = [&](const char *key) { return std::wstring(texts_->Get(key)); };
+    const auto option = [&](const char *key) { return std::wstring(texts_->Get(std::string("PlayOptions.") + key)); };
     std::vector<Tile> tiles;
     if (o.accelerate != 1.0)
     {

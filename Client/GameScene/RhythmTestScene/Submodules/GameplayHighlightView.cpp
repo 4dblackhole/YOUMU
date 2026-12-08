@@ -25,14 +25,14 @@ void GameplayHighlightView::Initialize(ScreenVisual2DManager &visuals, const Ski
     circleSize_ = judgementCircle.NodeSize();
 
     // Between the measure lines and the judgement circle; a clipped branch keeps the glow inside the lane.
-    clip_ = &laneRoot.CreateChild("Lane.Highlight");
+    clip_ = laneRoot.CreateChild("Lane.Highlight");
     clip_->SetZIndex(2);
-    glow_ = &CreateSprite(*clip_, {}, glowImage, "Lane.Highlight.Glow");
+    glow_ = CreateSprite(*clip_, {}, glowImage, "Lane.Highlight.Glow");
     // Over the circle but under the judgement ring and text, which are the circle's later children.
-    gold_ = &CreateSprite(judgementCircle, {0.0F, 0.0F, circleSize_.width, circleSize_.height}, circleImage,
+    gold_ = CreateSprite(judgementCircle, {0.0F, 0.0F, circleSize_.width, circleSize_.height}, circleImage,
                           "Lane.JudgementCircle.Highlight");
     gold_->SetZIndex(-2);
-    ring_ = &CreateSprite(judgementCircle, {}, ringImage, "Lane.JudgementCircle.HighlightRing");
+    ring_ = CreateSprite(judgementCircle, {}, ringImage, "Lane.JudgementCircle.HighlightRing");
     ring_->SetZIndex(-1);
     Present(0.0F);
 }
@@ -72,7 +72,7 @@ void GameplayHighlightView::Update(const PlaySession &session, const RhythmTime 
 void GameplayHighlightView::Present(const float pulse)
 {
     const bool shown = strength_ > 0.0F;
-    for (auto *node : {glow_, gold_, ring_})
+    for (auto *node : {glow_.Get(), gold_.Get(), ring_.Get()})
         node->SetVisible(shown);
     if (!shown)
         return;
@@ -94,7 +94,10 @@ void GameplayHighlightView::Reset() noexcept
 
 void GameplayHighlightView::Shutdown() noexcept
 {
-    clip_ = glow_ = gold_ = ring_ = nullptr;
+    clip_.Reset();
+    glow_.Reset();
+    gold_.Reset();
+    ring_.Reset();
     lastTime_.reset();
     strength_ = 0.0F;
 }

@@ -9,13 +9,13 @@ void GameplayPresenter::Initialize(const EngineServices &,
                                    const PlaySession &session)
 {
     session_ = &session;
-    canvasHandle_ = screenVisuals_.CreateOwnedCanvas(
+    canvasHandle_ = screenVisuals_->CreateOwnedCanvas(
         {{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight});
     auto *const canvas = canvasHandle_.Get();
     if (!canvas)
         throw std::runtime_error("Failed to create the gameplay screen Canvas.");
     CreatePresentation(*canvas);
-    noteView_.Initialize(screenVisuals_, session);
+    noteView_.Initialize(*screenVisuals_, session);
     noteView_.SetLaneLayout(laneWidth_, judgementLocalY_);
 }
 
@@ -24,7 +24,7 @@ bool GameplayPresenter::PrepareAssets(const EngineServices &services)
     if (preparingImages_.empty())
     {
         std::vector<std::filesystem::path> paths;
-        GameplayNoteView::AppendImagePaths(skin_, paths);
+        GameplayNoteView::AppendImagePaths(*skin_, paths);
         for (const auto file : {L"Gear.Band",
                                 L"Hud.ScorePanel",
                                 L"Hud.JudgeCountsPanel",
@@ -61,7 +61,7 @@ bool GameplayPresenter::PrepareAssets(const EngineServices &services)
                                 L"Judgements.Recovery.PERFECT",
                                 L"Judgements.Recovery.GREAT",
                                 L"Judgements.Recovery.GOOD"})
-            paths.push_back(InGameSkinAssetPath(skin_, file));
+            paths.push_back(InGameSkinAssetPath(*skin_, file));
         for (auto &path : paths)
             preparingImages_.push_back({std::move(path), {}});
     }
@@ -81,7 +81,7 @@ bool GameplayPresenter::PrepareAssets(const EngineServices &services)
             return false;
         // The skin path now shows the Default Skin image it fell back to, while this play screen lives.
         if (image.fallback)
-            Alias(image.skin, screenVisuals_.LeaseImage(*image.fallback));
+            Alias(image.skin, screenVisuals_->LeaseImage(*image.fallback));
         ++preparedImages_;
     }
     return true;
@@ -98,7 +98,7 @@ void GameplayPresenter::ReplaceSkinImage(SkinImage &image, const std::string &er
     if (!image.fallback)
     {
         // DefaultImageFor returns an empty path when the Default Skin has no other image for it.
-        auto fallback = skin_.DefaultImageFor(image.skin);
+        auto fallback = skin_->DefaultImageFor(image.skin);
         if (!fallback.empty())
         {
             image.fallback = std::move(fallback);
@@ -109,13 +109,13 @@ void GameplayPresenter::ReplaceSkinImage(SkinImage &image, const std::string &er
     {
         constexpr std::array<std::uint8_t, 4> transparent{};
         // Without room for one more pixel image the path gets no image; a view that needs its size reports that.
-        auto made = screenVisuals_.LeasePixelImage(1, 1, transparent);
+        auto made = screenVisuals_->LeasePixelImage(1, 1, transparent);
         if (auto *const pixel = std::get_if<ImageLease>(&made))
             placeholder_ = std::move(*pixel);
     }
     // The placeholder lease stays the presenter's; the alias holds a lease of its own. Without a placeholder the path
     // keeps failing: the views lease skin images through LeaseSkinImage, which then gives them none (and logs it).
-    if (auto alias = screenVisuals_.LeaseAlias(image.skin, placeholder_))
+    if (auto alias = screenVisuals_->LeaseAlias(image.skin, placeholder_))
         aliases_.push_back(std::move(alias));
     ++preparedImages_;
 }
@@ -123,7 +123,7 @@ void GameplayPresenter::ReplaceSkinImage(SkinImage &image, const std::string &er
 void GameplayPresenter::Alias(const std::filesystem::path &skin, ImageLease fallback)
 {
     // A path registered already keeps its own image; the fallback lease then ends here.
-    if (auto alias = screenVisuals_.LeaseAlias(skin, fallback))
+    if (auto alias = screenVisuals_->LeaseAlias(skin, fallback))
         aliases_.push_back(std::move(alias));
 }
 
@@ -144,7 +144,7 @@ void GameplayPresenter::OnResize()
     if (nodes_)
     {
         UpdatePresentationLayout();
-        judgementView_.OnResize(nodes_->canvas.LogicalSize().width);
+        judgementView_.OnResize(nodes_->canvas->LogicalSize().width);
     }
 }
 

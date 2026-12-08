@@ -5,8 +5,10 @@
 #include "Presentation/UiFonts.h"
 #include "ScreenMarkThinning.h"
 
+#include <array>
 #include <format>
 #include <limits>
+#include <optional>
 
 using namespace PhantomCore;
 
@@ -58,10 +60,10 @@ void GameplayNoteView::AppendImagePaths(const SkinSetSelection &skin, std::vecto
 
 void GameplayNoteView::Attach(Visual2DCanvas &canvas, Visual2DNode &laneRoot)
 {
-    canvas_ = &canvas;
-    laneRoot_ = &laneRoot;
+    canvas_ = canvas;
+    laneRoot_ = laneRoot;
     // Note order is local to this layer, above the key beam and judgement circle.
-    noteRoot_ = &laneRoot.CreateChild("Lane.Notes");
+    noteRoot_ = laneRoot.CreateChild("Lane.Notes");
     noteRoot_->SetZIndex(4);
 }
 
@@ -69,7 +71,7 @@ void GameplayNoteView::Initialize(ScreenVisual2DManager &visuals, const PlaySess
 {
     if (!laneRoot_)
         throw std::logic_error("Note visuals require a Lane root.");
-    visuals_ = &visuals;
+    visuals_ = visuals;
     session_ = &session;
     noteImages_.clear();
     for (const auto file : NoteImageKeys)
@@ -134,11 +136,11 @@ void GameplayNoteView::Shutdown() noexcept
     largestHeadRadius_ = 0.0F;
     noteTravelDistance_ = 1.0F;
     pixelsPerWholeNote_ = 1.0F;
-    noteRoot_ = nullptr;
-    laneRoot_ = nullptr;
-    canvas_ = nullptr;
+    noteRoot_.Reset();
+    laneRoot_.Reset();
+    canvas_.Reset();
     session_ = nullptr;
-    visuals_ = nullptr;
+    visuals_.Reset();
 }
 
 void GameplayNoteView::ApplyFeedback(const GameplayNoteFeedback &feedback)
@@ -296,7 +298,7 @@ ImageHandle GameplayNoteView::NoteImage(std::wstring_view file)
     const auto found = noteImages_.find(file);
     if (found != noteImages_.end())
         return found->second.Get();
-    auto lease = LeaseSkinImage(*visuals_, skin_, InGameSkinAssetPath(skin_, file));
+    auto lease = LeaseSkinImage(*visuals_, *skin_, InGameSkinAssetPath(*skin_, file));
     const auto image = lease.Get();
     noteImages_.emplace(file, std::move(lease));
     return image;
@@ -557,13 +559,16 @@ void GameplayNoteView::RemoveUnusedNoteVisuals()
         }
         // Model IDs/images stay cached, so seeking backward can recreate visuals.
         // Remove independent HUD nodes before the Lane subtree owning long parts.
-        // The layers end their borrows before their nodes go.
-        std::vector<NodeId> ids;
-        for (const auto *node : {&it->second.processing, &it->second.counter, &it->second.root})
-            if (*node)
-                ids.push_back((*node)->Id());
+        // The layers end their borrows before their nodes go. A note has these three roots, so their ids stay on the
+        // stack (notes leave often during play); a root the note does not have has none.
+        const std::array roots{&it->second.processing, &it->second.counter, &it->second.root};
+        std::array<std::optional<NodeId>, roots.size()> ids{};
+        for (std::size_t index = 0; index < roots.size(); ++index)
+            if (*roots[index])
+                ids[index] = (*roots[index])->Id();
         it = noteVisuals_.erase(it);
-        for (const NodeId id : ids)
-            static_cast<void>(canvas_->RemoveNode(id));
+        for (const auto &id : ids)
+            if (id)
+                static_cast<void>(canvas_->RemoveNode(*id));
     }
 }

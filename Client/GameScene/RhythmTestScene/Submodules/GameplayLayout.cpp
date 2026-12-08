@@ -25,7 +25,8 @@ void GameplayPresenter::ApplyBackgroundBrightness()
     const Color base = backgroundImage_ ? Color{1, 1, 1, 1} : Color{0.941F, 0.973F, 1.0F, 1.0F};
     const float b = backgroundBrightness_;
     // A tint keeps the chart image; a whole style would reset it.
-    RequireComponent<SpriteVisualComponent>(nodes_->background).SetTint({base.red * b, base.green * b, base.blue * b, 1.0F});
+    RequireComponent<SpriteVisualComponent>(*nodes_->background)
+        .SetTint({base.red * b, base.green * b, base.blue * b, 1.0F});
 }
 
 GameplayPresenter::Nodes GameplayPresenter::CreateNodes(Visual2DCanvas &canvas)
@@ -33,16 +34,17 @@ GameplayPresenter::Nodes GameplayPresenter::CreateNodes(Visual2DCanvas &canvas)
     auto &root = canvas.Root();
     // UpdateBackgroundLayout sizes both for the screen.
     auto &backdrop = CreateChartBackdrop(root, "Backdrop");
-    auto &background = CreatePanel(root, CenteredScreenRect({CanvasReferenceWidth, CanvasReferenceHeight}), "Background");
-    progressView_.Initialize(screenVisuals_, skin_, fonts_, root, *session_);
-    hpView_.Initialize(screenVisuals_, skin_, root);
+    auto &background = CreatePanel(root, CenteredScreenRect({CanvasReferenceWidth, CanvasReferenceHeight}),
+                                   "Background");
+    progressView_.Initialize(*screenVisuals_, *skin_, *fonts_, root, *session_);
+    hpView_.Initialize(*screenVisuals_, *skin_, root);
 
     // Accuracy is fixed in the top-right panel, a number without a label.
     auto &accuracy = CreateLabel(root, {}, std::wstring(EmptyAccuracyText), "Hud.Accuracy");
     shownAccuracy_.reset();
     accuracy.SetZIndex(5);
     auto &accuracyText = RequireComponent<TextVisualComponent>(accuracy);
-    auto accuracyFace = fonts_.Number(800);
+    auto accuracyFace = fonts_->Number(800);
     accuracyText.SetFont(std::move(accuracyFace.font));
     accuracyText.SetFontWeight(accuracyFace.weight);
     accuracyText.SetFontSize(20.0F);
@@ -56,7 +58,7 @@ GameplayPresenter::Nodes GameplayPresenter::CreateNodes(Visual2DCanvas &canvas)
         L"", "Debug.NoteState");
     debugLabel->SetZIndex(30);
     auto &debugText = RequireComponent<TextVisualComponent>(*debugLabel);
-    texts_.ApplyFont(debugText);
+    texts_->ApplyFont(debugText);
     debugText.SetFontSize(16.0F);
     debugText.SetTextColor({0.12F, 0.16F, 0.24F, 1.0F});
 #endif
@@ -65,20 +67,21 @@ GameplayPresenter::Nodes GameplayPresenter::CreateNodes(Visual2DCanvas &canvas)
     auto &gear = root.CreateChild("ScrollGear");
     // The cobalt band with its hatch runs from the screen's left edge to the right edge; the input
     // panel and the lane cover all of it except the 4 px border and the strip left of the panel.
-    images_.gearBand = LeaseSkinImage(screenVisuals_, skin_, InGameSkinAssetPath(skin_, L"Gear.Band"));
+    images_.gearBand = LeaseSkinImage(*screenVisuals_, *skin_, InGameSkinAssetPath(*skin_, L"Gear.Band"));
     auto &border = CreateSprite(gear, {}, images_.gearBand.Get(), "ScrollGear.Border");
     // Author the lane in its reusable default orientation: local +Y is the
     // future-note direction and every lane-owned visual is a descendant.
     auto &lane = gear.CreateChild("ScrollGear.Lane");
     auto &inputRoot = gear.CreateChild("InputPresentation");
     inputRoot.SetZIndex(2);
-    images_.inputPanel = LeaseSkinImage(screenVisuals_, skin_, InGameSkinAssetPath(skin_, L"InputPanel"));
+    images_.inputPanel = LeaseSkinImage(*screenVisuals_, *skin_, InGameSkinAssetPath(*skin_, L"InputPanel"));
     const auto inputPanelImage = images_.inputPanel.Get();
-    inputPanelSize_ = ScaledImageSize(screenVisuals_, inputPanelImage);
+    inputPanelSize_ = ScaledImageSize(*screenVisuals_, inputPanelImage);
     auto &inputPanel = CreateSprite(inputRoot, {0.0F, 0.0F, inputPanelSize_.width, inputPanelSize_.height},
                                     inputPanelImage, "Input.Panel");
     inputPanel.SetZIndex(0);
-    return {canvas, backdrop, background, accuracy, debugLabel, gear, border, lane, inputRoot, inputPanel, {}};
+    return {canvas, backdrop, background, accuracy, Borrowed<Visual2DNode>(debugLabel), gear, border, lane, inputRoot,
+            inputPanel, {}};
 }
 
 void GameplayPresenter::SetBackgroundImage(const ImageHandle image, const Size size)
@@ -87,7 +90,7 @@ void GameplayPresenter::SetBackgroundImage(const ImageHandle image, const Size s
     backgroundSize_ = image ? size : Size{};
     if (!nodes_)
         return;
-    RequireComponent<SpriteVisualComponent>(nodes_->background).SetImage(backgroundImage_);
+    RequireComponent<SpriteVisualComponent>(*nodes_->background).SetImage(backgroundImage_);
     ApplyBackgroundBrightness();
     UpdateBackgroundLayout();
 }
@@ -95,7 +98,8 @@ void GameplayPresenter::SetBackgroundImage(const ImageHandle image, const Size s
 void GameplayPresenter::UpdateBackgroundLayout()
 {
     // backgroundSize_ is empty without an image, so the plain sky panel fills the screen without the offset.
-    LayoutChartBackground(nodes_->backdrop, nodes_->background, {{nodes_->canvas.LogicalSize().width, CanvasReferenceHeight}},
+    LayoutChartBackground(*nodes_->backdrop, *nodes_->background, {{nodes_->canvas->LogicalSize().width,
+                                                                    CanvasReferenceHeight}},
                           backgroundSize_, backgroundOffset_);
 }
 
@@ -103,17 +107,17 @@ void GameplayPresenter::CreatePresentation(Visual2DCanvas &canvas)
 {
     nodes_.emplace(CreateNodes(canvas));
     if (backgroundImage_)
-        RequireComponent<SpriteVisualComponent>(nodes_->background).SetImage(backgroundImage_);
+        RequireComponent<SpriteVisualComponent>(*nodes_->background).SetImage(backgroundImage_);
     ApplyBackgroundBrightness();
     CreateLaneVisuals();
-    inputView_.Initialize(screenVisuals_, skin_, nodes_->inputPanel);
-    statisticsView_.Initialize(screenVisuals_, skin_, fonts_, canvas.Root(), nodes_->inputPanel, texts_);
+    inputView_.Initialize(*screenVisuals_, *skin_, *nodes_->inputPanel);
+    statisticsView_.Initialize(*screenVisuals_, *skin_, *fonts_, canvas.Root(), *nodes_->inputPanel, *texts_);
     UpdatePresentationLayout();
 }
 
 void GameplayPresenter::CreateLaneVisuals()
 {
-    auto &lane = nodes_->laneRoot;
+    auto &lane = *nodes_->laneRoot;
     lane.SetPivot({0.5F, 0.5F});
     lane.SetZIndex(1);
 
@@ -124,22 +128,22 @@ void GameplayPresenter::CreateLaneVisuals()
 
     CreateLaneSurface();
 
-    images_.laneLight = LeaseSkinImage(screenVisuals_, skin_, InGameSkinAssetPath(skin_, L"LaneLight"));
+    images_.laneLight = LeaseSkinImage(*screenVisuals_, *skin_, InGameSkinAssetPath(*skin_, L"LaneLight"));
     const auto beamImage = images_.laneLight.Get();
-    keyBeam_.Initialize(lane, beamImage, ScaledImageSize(screenVisuals_, beamImage));
+    keyBeam_.Initialize(lane, beamImage, ScaledImageSize(*screenVisuals_, beamImage));
 
-    noteView_.Attach(nodes_->canvas, lane);
+    noteView_.Attach(*nodes_->canvas, lane);
 
-    images_.judgementCircle = LeaseSkinImage(screenVisuals_, skin_, InGameSkinAssetPath(skin_, L"JudgementCircle"));
+    images_.judgementCircle = LeaseSkinImage(*screenVisuals_, *skin_, InGameSkinAssetPath(*skin_, L"JudgementCircle"));
     const auto judgementImage = images_.judgementCircle.Get();
-    const auto judgementSize = ScaledImageSize(screenVisuals_, judgementImage);
+    const auto judgementSize = ScaledImageSize(*screenVisuals_, judgementImage);
     auto &judgementLine = CreateSprite(
         lane,
         {(laneWidth_ - judgementSize.width) * 0.5F, judgementLocalY_ - judgementSize.height * 0.5F,
          judgementSize.width, judgementSize.height},
         judgementImage, "Lane.JudgementCircle");
     judgementLine.SetZIndex(3);
-    highlightView_.Initialize(screenVisuals_, skin_, lane, judgementLine, judgementImage);
+    highlightView_.Initialize(*screenVisuals_, *skin_, lane, judgementLine, judgementImage);
     JudgeLevel level;
     const auto lanes = session_->Gear().Lanes();
     if (!lanes.empty() && !lanes.front().Notes().empty())
@@ -147,19 +151,19 @@ void GameplayPresenter::CreateLaneVisuals()
     // Keep the guide fixed for this play session. In particular, do not use
     // the current note's padded syncopation range to resize the HUD mid-play.
     const AccuracyRange baseRange{"Hud.Default", level};
-    judgementView_.Initialize(screenVisuals_, nodes_->canvas, judgementLine, baseRange, texts_);
+    judgementView_.Initialize(*screenVisuals_, *nodes_->canvas, judgementLine, baseRange, *texts_);
 }
 
 void GameplayPresenter::CreateLaneSurface()
 {
-    images_.lane = LeaseSkinImage(screenVisuals_, skin_, InGameSkinAssetPath(skin_, L"Lane"));
-    const auto tileSize = ScaledImageSize(screenVisuals_, images_.lane.Get());
+    images_.lane = LeaseSkinImage(*screenVisuals_, *skin_, InGameSkinAssetPath(*skin_, L"Lane"));
+    const auto tileSize = ScaledImageSize(*screenVisuals_, images_.lane.Get());
     laneWidth_ = tileSize.width;
     laneTileLength_ = tileSize.height;
     judgementLocalY_ = laneWidth_ * 0.5F;
     const float laneScreenLeft = GearMargin + inputPanelSize_.width;
     UpdateLaneSurfaceLayout(
-        std::max(nodes_->canvas.LogicalSize().width - laneScreenLeft - GearRightMargin, 1.0F));
+        std::max(nodes_->canvas->LogicalSize().width - laneScreenLeft - GearRightMargin, 1.0F));
 }
 
 void GameplayPresenter::UpdateLaneSurfaceLayout(const float laneLength)
@@ -175,7 +179,7 @@ void GameplayPresenter::UpdateLaneSurfaceLayout(const float laneLength)
     auto &laneTiles = nodes_->laneTiles;
     while (laneTiles.size() < requiredTiles)
     {
-        auto &tile = CreateSprite(nodes_->laneRoot, {}, images_.lane.Get(), "Lane.SurfaceTile");
+        auto &tile = CreateSprite(*nodes_->laneRoot, {}, images_.lane.Get(), "Lane.SurfaceTile");
         tile.SetZIndex(0);
         laneTiles.emplace_back(tile);
     }
@@ -199,7 +203,7 @@ void GameplayPresenter::UpdatePresentationLayout()
 {
     if (!nodes_)
         return;
-    const float logicalWidth = nodes_->canvas.LogicalSize().width;
+    const float logicalWidth = nodes_->canvas->LogicalSize().width;
     if (nodes_->noteDebugLabel != nullptr)
         nodes_->noteDebugLabel->SetBounds(
             {-logicalWidth * 0.5F + 12.0F, 160.0F, std::max(logicalWidth - 24.0F, 1.0F), 160.0F});
@@ -208,7 +212,7 @@ void GameplayPresenter::UpdatePresentationLayout()
     const float gearHeight = std::max(laneWidth_, inputPanelSize_.height);
     // Canvas +Y points up. Only the shared parent positions the entire gear:
     // its outer frame's bottom touches the screen's horizontal centre.
-    nodes_->scrollGearRoot.SetPosition({0.0F, gearHeight * 0.5F + GearPadding});
+    nodes_->scrollGearRoot->SetPosition({0.0F, gearHeight * 0.5F + GearPadding});
 
     UpdateBackgroundLayout();
     // The progress strip spans the bottom edge of the screen.
@@ -218,14 +222,14 @@ void GameplayPresenter::UpdatePresentationLayout()
     judgementView_.SetGuidePlacement(0.0F);
     hpView_.SetLayout(logicalWidth, gearHeight + GearPadding * 2.0F);
     statisticsView_.SetLayout(logicalWidth, inputPanelSize_);
-    nodes_->accuracyIndicator.SetBounds(statisticsView_.AccuracyBounds());
-    nodes_->scrollGearBorder.SetBounds({-logicalWidth * 0.5F, -gearHeight * 0.5F - GearPadding,
+    nodes_->accuracyIndicator->SetBounds(statisticsView_.AccuracyBounds());
+    nodes_->scrollGearBorder->SetBounds({-logicalWidth * 0.5F, -gearHeight * 0.5F - GearPadding,
                                         std::max(logicalWidth, 1.0F), gearHeight + GearPadding * 2.0F});
-    nodes_->laneRoot.SetSize({laneWidth_, laneLength});
-    nodes_->laneRoot.SetPosition({-logicalWidth * 0.5F + laneScreenLeft + laneLength * 0.5F, 0.0F});
+    nodes_->laneRoot->SetSize({laneWidth_, laneLength});
+    nodes_->laneRoot->SetPosition({-logicalWidth * 0.5F + laneScreenLeft + laneLength * 0.5F, 0.0F});
     UpdateLaneSurfaceLayout(laneLength);
     noteView_.SetLaneLayout(laneWidth_, judgementLocalY_);
     highlightView_.SetLaneLayout(laneWidth_, laneLength, judgementLocalY_);
-    nodes_->inputPresentationRoot.SetPosition(
+    nodes_->inputPresentationRoot->SetPosition(
         {-logicalWidth * 0.5F + GearMargin, -inputPanelSize_.height * 0.5F});
 }

@@ -22,8 +22,9 @@ class IResultView;
 // and its options (the music volume). Both outlive every Scene; null when there is no such music (tests, records).
 struct ResultMusic
 {
-    PlayResultSlot *slot{};             // The game client's; it outlives every Scene.
-    const OptionSettings *options{};    // The game client's; it outlives every Scene.
+    // The game client's; they outlive every Scene.
+    PhantomCore::Borrowed<PlayResultSlot> slot;
+    PhantomCore::Borrowed<const OptionSettings> options;
 };
 class ResultScene final : public PhantomCore::GameScene
 {
@@ -45,7 +46,7 @@ class ResultScene final : public PhantomCore::GameScene
     // show only in Debug builds (the alert reports a failure, the line only names it).
     static constexpr bool ShowsSavedRecord = build_configuration::IsDebug;
     // The record line, for regression tests; null when this result saves nothing.
-    [[nodiscard]] const PhantomCore::Visual2DNode *RecordStatusLine() const noexcept { return recordStatus_; }
+    [[nodiscard]] const PhantomCore::Visual2DNode *RecordStatusLine() const noexcept { return recordStatus_.Get(); }
     // The record failure alert, for regression tests.
     [[nodiscard]] const UiAlert &RecordAlert() const noexcept
     {
@@ -76,13 +77,14 @@ class ResultScene final : public PhantomCore::GameScene
     ResultMusic music_; // See the constructor.
     // The queued save of this result; empty when there is nothing to save. Polled each Update.
     std::shared_ptr<const RecordSave> recordWrite_;
-    PhantomCore::ScreenVisual2DManager &visuals_;
-    const TextCatalog &texts_;
-    const SkinSetSelection &skin_; // The game client's; it outlives every Scene.
-    const UiTheme &theme_;         // The same.
-    const UiFonts &fonts_;         // theme_'s.
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
+    PhantomCore::Borrowed<const TextCatalog> texts_;
+    PhantomCore::Borrowed<const SkinSetSelection> skin_; // The game client's; it outlives every Scene.
+    PhantomCore::Borrowed<const UiTheme> theme_;         // The same.
+    PhantomCore::Borrowed<const UiFonts> fonts_;         // theme_'s.
     PhantomCore::ScreenCanvasHandle recordStatusCanvas_;
-    PhantomCore::Visual2DNode *recordStatus_{}; // recordStatusCanvas_'s; Shutdown forgets it before releasing it.
+    // RecordStatusCanvas_'s; Shutdown forgets it before releasing it.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> recordStatus_;
     std::filesystem::path recordPath_;
     // Why the last finished save failed; none while saving or after it kept the record.
     std::optional<std::string> recordError_;

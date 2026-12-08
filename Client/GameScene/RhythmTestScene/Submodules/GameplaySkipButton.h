@@ -37,8 +37,8 @@ class GameplaySkipButton final
 
   private:
     void Create(std::uint32_t width, std::uint32_t height);
-    PhantomCore::ScreenVisual2DManager &visuals_;
-    const SkinSetSelection &skin_; // The game client's (see the constructor).
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
+    PhantomCore::Borrowed<const SkinSetSelection> skin_; // The game client's (see the constructor).
     // The leased images; ended in Shutdown after the Canvas whose sprite draws them. hovered is empty without
     // Skip.Hovered.
     struct Images
@@ -48,7 +48,7 @@ class GameplaySkipButton final
     Images images_;
     PhantomCore::ScreenCanvasHandle handle_;
     // handle_'s Canvas owns it; Shutdown forgets it before releasing the Canvas.
-    PhantomCore::Visual2DNode *button_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> button_;
     bool visible_{}, hovered_{};
     bool createFailed_{}; // The Canvas could not be created; Shutdown lets the next attempt try again.
 };

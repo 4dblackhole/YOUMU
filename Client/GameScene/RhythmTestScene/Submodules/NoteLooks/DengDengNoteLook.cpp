@@ -17,8 +17,8 @@ void DengDengNoteLook::CreateParts(NoteVisualLayers &layers, const NoteLookConte
 {
     const auto &art = context.art;
     CreateUprightHead(layers, art.dengDeng.head);
-    CreateFocusProcessing(layers, context.hudRoot, art.dengDeng.processing, context.id);
-    CreateHitCounter(layers, context.hudRoot, art.counter, context.fonts, context.id);
+    CreateFocusProcessing(layers, *context.hudRoot, art.dengDeng.processing, context.id);
+    CreateHitCounter(layers, *context.hudRoot, art.counter, *context.fonts, context.id);
 }
 
 float DengDengNoteLook::HitScale(float) const noexcept

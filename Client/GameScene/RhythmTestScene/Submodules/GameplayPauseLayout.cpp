@@ -46,13 +46,14 @@ void GameplayPauseMenu::Build()
     const auto size = canvas.LogicalSize();
     auto &root = canvas.CreateNode(Anchor::Center, "Pause.Root");
     rootId_ = root.Id();
-    const auto image = [this](const wchar_t *key) { return LeaseSkinImage(visuals_, skin_, InGame(skin_, key)); };
+    const auto image = [this](const wchar_t *key) { return LeaseSkinImage(*visuals_, *skin_, InGame(*skin_, key)); };
     images_ = {image(L"PauseBackdrop"), image(L"Pause.PrepTrack"), image(L"Pause.PrepFill"), image(L"Pause.Row"),
                image(L"Pause.Row.Selected"), image(L"Pause.Stepper"), image(L"Pause.Stepper.Selected")};
     for (std::size_t i = 0; i < NameKeys.size(); ++i)
     {
-        images_.names[i] = LeaseSkinImage(visuals_, skin_, InGame(skin_, NameKeys[i]));
-        images_.selectedNames[i] = LeaseSkinImage(visuals_, skin_, skin_.StateImage("InGame", NameKeys[i], "Selected"));
+        images_.names[i] = LeaseSkinImage(*visuals_, *skin_, InGame(*skin_, NameKeys[i]));
+        images_.selectedNames[i] =
+            LeaseSkinImage(*visuals_, *skin_, skin_->StateImage("InGame", NameKeys[i], "Selected"));
     }
     // A hatched navy veil instead of blurred glass; an image sprite so it blends over the play screen.
     static_cast<void>(CreateSprite(root, {-size.width / 2, -size.height / 2, size.width, size.height},
@@ -64,9 +65,9 @@ void GameplayPauseMenu::Build()
     menu.Transform().SetScale(scale, scale, 1);
 
     auto &title = CreateLabel(menu, {0, MenuHeight - TitleHeight, MenuWidth, TitleHeight},
-                              std::wstring(Pause(texts_).title), "Pause.Title");
+                              std::wstring(Pause(*texts_).title), "Pause.Title");
     auto &titleText = *title.GetComponent<TextVisualComponent>();
-    auto face = fonts_.Number(800);
+    auto face = fonts_->Number(800);
     titleText.SetFont(std::move(face.font));
     titleText.SetFontWeight(face.weight);
     titleText.SetFontSize(30);
@@ -88,7 +89,7 @@ void GameplayPauseMenu::Build()
 
     for (std::size_t i = 0; i < rows_.size(); ++i)
         BuildRow(menu, i);
-    textRevision_ = texts_.Revision();
+    textRevision_ = texts_->Revision();
     RefreshRows();
     router_.InvalidateHitTest();
 }
@@ -107,7 +108,7 @@ void GameplayPauseMenu::BuildRow(Visual2DNode &parent, std::size_t index)
     // its danger colour, which the image carries.
     const auto name = images_.names[index].Get();
     // A name the skin cannot draw takes no room (the row still works).
-    const auto size = TryScaledImageSize(visuals_, name).value_or(Size{});
+    const auto size = TryScaledImageSize(*visuals_, name).value_or(Size{});
     names_[index] =
         CreateSprite(action, {NameLeft, (RowHeight - size.height) * 0.5F, size.width, size.height}, name, "Pause.Name")
             .Id();
@@ -118,7 +119,8 @@ void GameplayPauseMenu::BuildRow(Visual2DNode &parent, std::size_t index)
 void GameplayPauseMenu::BuildSelector(Visual2DNode &parent, std::size_t index)
 {
     // The stepper art already contains both chevrons; the buttons are their hit areas.
-    auto &selector = CreateSprite(parent, {StepperLeft, (RowHeight - StepperHeight) * 0.5F, StepperWidth, StepperHeight},
+    auto &selector = CreateSprite(parent, {StepperLeft, (RowHeight - StepperHeight) * 0.5F, StepperWidth,
+                                           StepperHeight},
                                   images_.stepper.Get(), "Pause.Selector");
     selectors_[index] = selector.Id();
     for (const int direction : {-1, 1})
@@ -130,7 +132,7 @@ void GameplayPauseMenu::BuildSelector(Visual2DNode &parent, std::size_t index)
     }
     auto &value = CreateLabel(selector, {ValueInset, 0, ValueWidth, StepperHeight}, L"", "Pause.Value");
     auto &valueText = *value.GetComponent<TextVisualComponent>();
-    auto face = fonts_.Number(700, false);
+    auto face = fonts_->Number(700, false);
     valueText.SetFont(std::move(face.font));
     valueText.SetFontWeight(face.weight);
     valueText.SetFontSize(ValueFontSize);

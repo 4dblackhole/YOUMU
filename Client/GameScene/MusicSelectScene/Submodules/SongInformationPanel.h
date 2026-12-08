@@ -63,7 +63,7 @@ class SongInformationPanel final
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> songLabel_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> creatorLabel_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> creatorIcon_;
-    // Cobalt parallelogram with the chart name and its difficulty value->
+    // Cobalt parallelogram with the chart name and its difficulty value.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> difficultyBlock_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> patternLabel_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> levelBadge_;

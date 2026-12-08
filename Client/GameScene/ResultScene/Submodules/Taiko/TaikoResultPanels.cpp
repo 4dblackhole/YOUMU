@@ -40,7 +40,7 @@ void TaikoResultView::BuildSongBanner(Visual2DNode &root)
     Image(root, {0, 0, width, BannerHeight}, images_.banner.Get(), "Result.SongBanner");
     Image(root, {32, 21, 93, 30}, images_.modeBadge.Get(), "Result.ModeBadge");
     Image(root, {50, 28, 16, 16}, images_.modeIcon.Get(), "Result.ModeIcon");
-    NumberLabel(root, {70, 21, 52, 30}, std::wstring(texts_.Get("Result.modeName")), {12, 800, White}, false);
+    NumberLabel(root, {70, 21, 52, 30}, std::wstring(texts_->Get("Result.modeName")), {12, 800, White}, false);
 
     // Right block: difficulty name with its difficulty-value badge, then the chart creator.
     // Both rows start at the same x and the block ends at the right margin.
@@ -61,7 +61,7 @@ void TaikoResultView::BuildSongBanner(Visual2DNode &root)
     Image(root, {blockX, 41, creatorIconSize, creatorIconSize}, images_.creatorIcon.Get(), "Result.CreatorIcon", Ink);
     auto &creatorLine = Label(root, {blockX + creatorIconSize + creatorGap, 38, blockWidth - creatorIconSize - creatorGap, 20},
                               creator, {13, 600, Ink});
-    Hint(creatorLine, {std::wstring(texts_.Get("Tooltips.chartBy"))});
+    Hint(creatorLine, {std::wstring(texts_->Get("Tooltips.chartBy"))});
 
     constexpr float titleX = 145;
     const float titleWidth = std::max(blockX - 20 - titleX, 1.0F);
@@ -71,13 +71,13 @@ void TaikoResultView::BuildSongBanner(Visual2DNode &root)
 }
 void TaikoResultView::BuildHpGraph(Visual2DNode &root)
 {
-    const auto &text = Result(texts_);
+    const auto &text = Result(*texts_);
     const auto &summary = result_.summary;
     const bool applicable = !summary.hpGauges.empty() && summary.hpGauges.front().applicable;
     const double clearPercent = summary.hpGauges.empty() ? 60.0 : summary.hpGauges.front().clearPercent;
     // The title row carries the failure mark and the pause/Rewind usage so
     // nothing is written over the curve.
-    Label(root, {Margin, 107, 24, 16}, std::wstring(texts_.Get("Result.hp")), {13, 700, Caption});
+    Label(root, {Margin, 107, 24, 16}, std::wstring(texts_->Get("Result.hp")), {13, 700, Caption});
     const bool failedCompletedPlay =
         summary.endReason == PlayEndReason::Completed && summary.CanUseHp() && !summary.IsCleared();
     if (failedCompletedPlay && std::ranges::any_of(summary.hpGauges, [](const auto &hp) { return hp.applicable; }))
@@ -145,7 +145,7 @@ void TaikoResultView::BuildJudgements(Visual2DNode &root)
             mark.SetPosition({x + 4.5F, Height - (y + 16)});
             mark.Transform().SetRotationRollPitchYaw(0.0F, 0.0F, slant);
         }
-        NumberLabel(root, {x + 14, y, 96, rowHeight - 1}, std::wstring(texts_.Get(judgements[i].key)),
+        NumberLabel(root, {x + 14, y, 96, rowHeight - 1}, std::wstring(texts_->Get(judgements[i].key)),
                     {14, 700, InkSoft});
         NumberLabel(root, {x + 60, y, columnWidth - 60, rowHeight - 1}, std::to_wstring(judgements[i].count),
                     {22, 800, Ink, TextAlignment::Trailing});
@@ -155,7 +155,7 @@ void TaikoResultView::BuildJudgements(Visual2DNode &root)
 void TaikoResultView::BuildGroups(Visual2DNode &root)
 {
     // Note Statistics: notes that added to the combo out of each group's notes, then ticks taken out of all ticks.
-    const auto &text = Result(texts_);
+    const auto &text = Result(*texts_);
     Label(root, {Margin, 486, LeftWidth, 20}, std::wstring(text.groupTitle), {14, 900, Ink});
     constexpr float top = 512, rowHeight = 28;
     const auto ratio = [&](std::size_t part, std::size_t whole) { return Format(text.ratioFormat, part, whole); };
@@ -179,12 +179,12 @@ void TaikoResultView::BuildGroups(Visual2DNode &root)
 }
 void TaikoResultView::BuildSummary(Visual2DNode &root)
 {
-    const auto &text = Result(texts_);
+    const auto &text = Result(*texts_);
     BuildHpGraph(root);
     // One summary line: accuracy is the primary figure, maximum combo the smaller
     // one whose right edge lines up with the judgement counts below.
     Label(root, {Margin, 240, 200, 16}, std::wstring(text.accuracy), {13, 700, Caption});
-    Label(root, {ColumnRight - 160, 240, 160, 16}, std::wstring(texts_.Get("Result.maximumCombo")),
+    Label(root, {ColumnRight - 160, 240, 160, 16}, std::wstring(texts_->Get("Result.maximumCombo")),
           {13, 700, Caption, TextAlignment::Trailing});
     const auto accuracy = AccuracyText(result_.summary.accuracy);
     const auto number = accuracy.substr(0, accuracy.size() - 1);

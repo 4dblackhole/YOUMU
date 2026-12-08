@@ -103,10 +103,11 @@ class GameplayPresenter final
     void UpdateDebugPresentation(RhythmTime time);
 #endif
     void PresentJudgementFeedback(const GameplayNoteFeedback &feedback);
-    PhantomCore::ScreenVisual2DManager &screenVisuals_;
-    const TextCatalog &texts_;
-    const SkinSetSelection &skin_; // The game client's; it outlives the presenter (see the constructor).
-    const UiFonts &fonts_;         // The same.
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> screenVisuals_;
+    PhantomCore::Borrowed<const TextCatalog> texts_;
+    // The game client's; it outlives the presenter (see the constructor).
+    PhantomCore::Borrowed<const SkinSetSelection> skin_;
+    PhantomCore::Borrowed<const UiFonts> fonts_;         // The same.
     // The transparent image for a skin path whose Default Skin image did not decode either, and the aliases that
     // make skin paths register as a fallback (each leases its target). Declared before canvasHandle_, so the Canvas
     // goes first; Shutdown also ends them after it.
@@ -123,18 +124,18 @@ class GameplayPresenter final
     // Shutdown.
     struct Nodes
     {
-        PhantomCore::Visual2DCanvas &canvas;
+        PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas;
         // Black over the whole screen behind the chart BG, shown where the BG's offset moves it away.
-        PhantomCore::Visual2DNode &backdrop;
-        PhantomCore::Visual2DNode &background;
-        PhantomCore::Visual2DNode &accuracyIndicator;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> backdrop;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> background;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> accuracyIndicator;
         // Debug builds only; null in Release.
-        PhantomCore::Visual2DNode *noteDebugLabel;
-        PhantomCore::Visual2DNode &scrollGearRoot;
-        PhantomCore::Visual2DNode &scrollGearBorder;
-        PhantomCore::Visual2DNode &laneRoot;
-        PhantomCore::Visual2DNode &inputPresentationRoot;
-        PhantomCore::Visual2DNode &inputPanel;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> noteDebugLabel;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> scrollGearRoot;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> scrollGearBorder;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> laneRoot;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> inputPresentationRoot;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> inputPanel;
         std::vector<std::reference_wrapper<PhantomCore::Visual2DNode>> laneTiles;
     };
     // Also makes the progress and HP views, which stand between these nodes.
