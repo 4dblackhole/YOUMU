@@ -73,7 +73,10 @@ osu!처럼 **패턴(난이도)마다** 따로 두는 오프셋.
 - 적용: 곡 선택이 진입 요청에 그 패턴의 값을 넣는다(`GameplayLaunchRequest::localOffsetMs`). 세션은 글로벌 + 개별 오프셋으로
   노트·효과 시각을 컴파일한다. YMP Pattern Offset은 따로 그대로 더한다. 에디터는 글로벌 오프셋만 쓴다.
 - 플레이 중 조절: 첫 노트 시각 전(Loading·Gameplay)에만 된다. 일시정지 중과 첫 노트 시각 뒤에는 바뀌지 않는다.
-  `+`/`-`(숫자 패드 포함) 5 ms, Alt와 함께 1 ms, Shift와 함께 20 ms. 모드 키로 지정된 키는 노트 입력이 우선이다.
+  `+`/`-`(숫자 패드 포함) 5 ms, Ctrl과 함께 1 ms, Shift와 함께 20 ms(Ctrl과 Shift를 함께 누르면 1 ms). 왼쪽·오른쪽 모두 같다.
+  Alt는 단계 키가 아니다(Alt와 함께 눌러도 5 ms). 모드 키로 지정된 키는 노트 입력이 우선이다.
+  키는 누른 물리 키다: 한국어 자판이 Alt+`=`를 `VK_JUNJA`로 알려도 엔진이 `=` 키로 되돌린다.
+  검증: GameplayPauseTests `CheckLocalOffsetKeyMatrix`(두 줄의 +/- × 없음·Ctrl·Shift·Ctrl+Shift·Alt·Alt+Shift, 로딩과 플레이 중).
   바뀌면 화면 위쪽에 "개별 오프셋 +5 ms"가 1.5초 보인다. 로딩 화면 플레이 설정 판의 −/+ 버튼도 같은 규칙이다
   ([Presentation](Presentation.md)).
 - 동작: 재생 중인 음악은 건드리지 않고 차트 시계를 바뀐 만큼 옮긴다(`RhythmTimer::ShiftTimeline`). 그 뒤 음악을 다시 맞추는

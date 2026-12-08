@@ -78,6 +78,9 @@ class GameplaySessionController final
     bool UpdatePendingRetry(const PhantomCore::UpdateContext &context);
     // True while a chosen Retry fades out; the screen takes no input then.
     [[nodiscard]] bool RetryPending() const noexcept { return retryFadeElapsed_.has_value(); }
+    // How many times this session started over (a Retry, also from a failed preparation, or the restart key); each
+    // shows the loading screen again.
+    [[nodiscard]] std::uint32_t Restarts() const noexcept { return restarts_; }
     void RetireFromPause();
     // SKIP (osu!'s): when the first note is SkipMinimumFirstNote or more into the chart, a running attempt may jump to
     // SkipLeadIn before it. It takes the seek of Resume and Rewind (clock, DSP anchor, music preparation), records a
@@ -161,8 +164,9 @@ class GameplaySessionController final
     [[nodiscard]] bool CanAdjustLocalOffset() const noexcept;
     // Adds milliseconds, clamped to LocalOffsetStore::Limit; false when not allowed or unchanged.
     bool AdjustLocalOffset(std::int32_t milliseconds);
-    // The local offset step of one -/+ press: 5 ms, 1 ms with Alt, 20 ms with Shift, on either side. Raw Input
-    // reports VK_LMENU/VK_RMENU and VK_LSHIFT/VK_RSHIFT, never VK_MENU or VK_SHIFT.
+    // The local offset step of one -/+ press: 5 ms, 1 ms with Ctrl (also with Shift), 20 ms with Shift, on either side;
+    // Alt changes nothing. Raw Input reports VK_LCONTROL/VK_RCONTROL and VK_LSHIFT/VK_RSHIFT, never VK_CONTROL or
+    // VK_SHIFT.
     [[nodiscard]] static std::int32_t LocalOffsetStepMs(const PhantomCore::InputState &input) noexcept;
     // While held (the pointer rests on the loading screen's play settings), a prepared attempt
     // waits before scheduling its start; the music stays prepared.
@@ -253,4 +257,5 @@ class GameplaySessionController final
     const bool debugMode_;
     bool pauseMenuOpen_{};
     bool attemptStarted_{};
+    std::uint32_t restarts_{};
 };
