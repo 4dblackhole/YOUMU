@@ -79,12 +79,13 @@ class SongListView final
         std::size_t catalogIndex{};
         float top{};
         float height{};
-        PhantomCore::Visual2DNode *button{};
-        PhantomCore::Visual2DNode *title{};
-        PhantomCore::Visual2DNode *artist{};
+        // A shown card's nodes under content_ (empty for a layout row); the card ends them before its nodes go.
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> button;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> title;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> artist;
         std::size_t visiblePosition{};
         PhantomCore::NodeId createDifficultyId{};
-        PhantomCore::Visual2DNode *nowPlaying{};
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> nowPlaying;
         float textLeft{}, textWidth{};
         bool titleHinted{}, artistHinted{};
     };

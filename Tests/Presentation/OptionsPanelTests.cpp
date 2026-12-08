@@ -1689,6 +1689,16 @@ namespace
         Check(text.BoundsInCanvas().y > before, "The wheel scrolls the diagnosis inside its box.");
         alert.Hide();
         Check(!alert.IsOpen() && !alert.Update(enter), "A hidden alert answers nothing.");
+        // Short stress: 200 alerts in a row with three buttons, then one. Each replaces the buttons, ending their
+        // borrows before it removes their nodes; the last alert has exactly its one button.
+        for (int round = 0; round < 200; ++round)
+        {
+            alert.Show(unsaved);
+            alert.Show({AlertKind::Error, L"Conversion failed", L"", L"", {{L"OK", true}}});
+        }
+        Check(alert.ButtonNode(0) != nullptr && alert.ButtonNode(1) == nullptr,
+              "200 alerts leave the last one's button only.");
+        alert.Hide();
         router.Reset(canvas);
         alertOwner.reset();
     }

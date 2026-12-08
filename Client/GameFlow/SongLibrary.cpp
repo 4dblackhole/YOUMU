@@ -160,6 +160,9 @@ void SongLibrary::Shutdown() noexcept
     catalogLoader_.Cancel();
     player_.Shutdown();
     selection_.DropSongs();
+    // The preview let the audio system go and the songs are dropped: a later Initialize starts over (borrows the
+    // audio system, loads favorites and the catalog again).
+    initialized_ = false;
 }
 
 const SongCatalogEntry *SongLibrary::FocusedSong() const noexcept

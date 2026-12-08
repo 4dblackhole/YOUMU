@@ -68,8 +68,8 @@ class ToastStack final
         float rise{};
         // The icon's image; the icon node draws it until the toast leaves.
         PhantomCore::ImageLease icon;
-        // Nodes of the stack's Canvas, which owns them; root is removed when the toast leaves.
-        PhantomCore::Visual2DNode *root{}, *plate{}, *band{}, *iconNode{}, *title{}, *message{};
+        // Nodes of the stack's Canvas, which owns them; root is removed when the toast leaves, after these end.
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> root, plate, band, iconNode, title, message;
     };
 
     void Build(Toast &toast);

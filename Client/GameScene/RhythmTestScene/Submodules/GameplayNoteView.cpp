@@ -236,7 +236,7 @@ void GameplayNoteView::UpdateMeasureLines(RhythmTime time, bool enabled)
                                           // UI-02: 2 px at 50%, a supporting line quieter than the notes.
                                           SetColor(line, {.78F, .85F, .90F, .5F});
                                           line.SetZIndex(1);
-                                          measureLineVisuals_.push_back({{}, &line});
+                                          measureLineVisuals_.push_back({{}, Borrowed<Visual2DNode>(line)});
                                       }
                                       auto &visual = measureLineVisuals_[used++];
                                       visual.timing = it->timing;
@@ -278,7 +278,7 @@ void GameplayNoteView::UpdateTickVisuals(NoteVisualLayers &layers, const NotePre
         {
             auto &node = CreateSprite(*layers.root, {}, layers.tickImage, "LongNote.Tick");
             node.SetZIndex(4);
-            layers.ticks.push_back({{}, &node});
+            layers.ticks.push_back({{}, Borrowed<Visual2DNode>(node)});
         }
         auto &visual = layers.ticks[used++];
         visual.timing = *it;
@@ -311,7 +311,7 @@ void GameplayNoteView::CreateNoteVisual(const INote &note)
 
     NoteVisualLayers layers;
     layers.focus = look.Focus();
-    layers.root = &noteRoot_->CreateChild(std::format("Lane.Note.{}", note.Id()));
+    layers.root = Borrowed<Visual2DNode>(noteRoot_->CreateChild(std::format("Lane.Note.{}", note.Id())));
     layers.root->SetPivot({0.5F, 0.5F});
     layers.root->SetSize({diameter, diameter});
     layers.root->SetPosition({laneWidth_ * 0.5F, judgementLocalY_});
@@ -342,7 +342,7 @@ void GameplayNoteView::HideTransientNoteVisuals()
             continue;
         NoteVisualLayers &layers = visual->second;
         layers.root->SetVisible(false);
-        for (auto *node : {layers.processing, layers.counter})
+        for (auto *node : {layers.processing.Get(), layers.counter.Get()})
             if (node != nullptr)
                 node->SetVisible(false);
     }
@@ -557,10 +557,13 @@ void GameplayNoteView::RemoveUnusedNoteVisuals()
         }
         // Model IDs/images stay cached, so seeking backward can recreate visuals.
         // Remove independent HUD nodes before the Lane subtree owning long parts.
-        const auto &layers = it->second;
-        for (auto *node : {layers.processing, layers.counter, layers.root})
-            if (node)
-                static_cast<void>(canvas_->RemoveNode(node->Id()));
+        // The layers end their borrows before their nodes go.
+        std::vector<NodeId> ids;
+        for (const auto *node : {&it->second.processing, &it->second.counter, &it->second.root})
+            if (*node)
+                ids.push_back((*node)->Id());
         it = noteVisuals_.erase(it);
+        for (const NodeId id : ids)
+            static_cast<void>(canvas_->RemoveNode(id));
     }
 }

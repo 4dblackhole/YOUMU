@@ -2031,6 +2031,25 @@ namespace
               "A chart without a Preview Time starts at the beginning.");
         library.Shutdown();
     }
+    // The song library borrows the audio system for its preview from Initialize to Shutdown, and a library shut down
+    // and initialized again borrows it again (Shutdown does not leave it half initialized).
+    void TestSongLibraryInitializeAgain()
+    {
+        constexpr std::size_t Borrowing = PHANTOMCORE_CHECK_BORROWS ? 1 : 0;
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options("build/library-again-unused.ini", assets);
+        AudioSystem audio;
+        AudioPlaybackManager playback;
+        ChartLoadWorkers workers;
+        SongLibrary library(playback, options, assets, workers);
+        for (int round = 0; round < 3; ++round)
+        {
+            library.Initialize(audio);
+            Check(audio.Borrows().Count() == Borrowing, "An initialized library borrows the audio system once.");
+            library.Shutdown();
+            Check(audio.Borrows().Count() == 0, "Shutdown lets the audio system go.");
+        }
+    }
     void TestHpInformation()
     {
         for (const auto purpose : {SongSelectPurpose::Gameplay, SongSelectPurpose::Editor})
@@ -4116,6 +4135,7 @@ int main()
         TestFavoriteFolders();
         TestHpInformation();
         TestSongLibraryPreviewStart();
+        TestSongLibraryInitializeAgain();
         TestRecordHistoryView();
         TestDeletionPrompt();
         TestPendingLaunch();

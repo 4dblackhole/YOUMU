@@ -141,7 +141,7 @@ void SongListView::Rebuild()
         const auto index = selection_.VisibleSongs()[position];
         const bool focused = position == selection_.FocusedPosition();
         const float height = focused ? FocusedHeight(selection_.VisiblePatternCount(index)) : layout::SongHeight;
-        rows_.push_back({index, top, height, nullptr, nullptr, nullptr, position});
+        rows_.push_back({index, top, height, {}, {}, {}, position});
         top += height + (layout::SongPitch - layout::SongHeight);
     }
     contentHeight_ = rows_.empty() ? VisibleBottom()
@@ -165,13 +165,14 @@ void SongListView::UpdateVisibleCards()
         return;
     // The router finds the replaced cards again by id in its next hit test; a drag of the bar (not a card) goes on.
     ClearNameHints();
+    // The cards end their borrows before their nodes go.
+    cards_.clear();
+    difficultyButtonIds_.clear();
     std::vector<NodeId> ids;
     for (const auto &child : content_->Children())
         ids.push_back(child->Id());
     for (const auto id : ids)
         static_cast<void>(content_->RemoveChild(id));
-    cards_.clear();
-    difficultyButtonIds_.clear();
     if (addsDifficulties_)
         plusIcon_.Refresh(visuals_, skin_, Common(skin_, L"Icons.plus"));
     for (auto row = first; row != last; ++row)
@@ -242,8 +243,9 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
     }
     const auto createId = addsDifficulties_ ? CreateDifficultyButton(button, row.visiblePosition, focused) : 0;
     auto *nowPlaying = focused ? &CreateNowPlaying(button, textLeft) : nullptr;
-    cards_.push_back({row.catalogIndex, row.top, height, &button, &title, &artist, row.visiblePosition, createId,
-                      nowPlaying, textLeft, textWidth});
+    cards_.push_back({row.catalogIndex, row.top, height, Borrowed<Visual2DNode>(button), Borrowed<Visual2DNode>(title),
+                      Borrowed<Visual2DNode>(artist), row.visiblePosition, createId, Borrowed<Visual2DNode>(nowPlaying),
+                      textLeft, textWidth});
     ApplyNowPlaying(cards_.back());
 }
 
