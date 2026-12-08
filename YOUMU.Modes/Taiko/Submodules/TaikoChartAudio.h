@@ -21,6 +21,7 @@ inline std::string NoteSound(const PatternNote &note, TaikoAction action, bool b
 }
 struct TimedSoundBinding
 {
+    // style-allow(raw-pointer-member): domain library: no engine dependency
     const char *sound;
     int keyType;
 };

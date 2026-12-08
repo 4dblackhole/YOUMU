@@ -76,6 +76,7 @@ struct NoteVisualLayers
     RhythmTime timing{};
     RhythmTime endTime{};
     // A balloon or DengDeng's look, a constant of NoteLooks.cpp; none for a note that passes the judgement point.
+    // style-allow(raw-pointer-member): static table
     const IFocusNoteLook *focus{};
     PhantomCore::Size processingSize{};
     float diameter{};

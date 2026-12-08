@@ -30,9 +30,6 @@
  "Client/Audio/GameplayAudioRouter.h": {
   "bool-out-error": 4
  },
- "Client/Audio/SampleRestartGate.h": {
-  "raw-pointer-member": 2
- },
  "Client/Diagnostics/CrashDumpLog.cpp": {
   "enum-switch": 1
  },
@@ -112,9 +109,6 @@
  },
  "Client/EditorScene/Submodules/Modes/Taiko/TaikoRealtimeView.cpp": {
   "enum-switch": 1
- },
- "Client/EditorScene/Submodules/Tabs/Channels/EffectChannel.cpp": {
-  "raw-pointer-member": 2
  },
  "Client/EditorScene/Submodules/Tabs/EditorAudioTab.cpp": {
   "catch": 1
@@ -260,24 +254,15 @@
  "Client/Presentation/LaneKeyBeam.cpp": {
   "throw": 1
  },
- "Client/Presentation/ModePresentation.h": {
-  "raw-pointer-member": 1
- },
  "Client/Presentation/OptionsPanel.cpp": {
   "throw": 1
  },
  "Client/Presentation/OptionsPanel/Submodules/OptionsInput.cpp": {
   "throw": 1
  },
- "Client/Presentation/OptionsPanel/Submodules/OptionsInput.h": {
-  "raw-pointer-member": 1
- },
  "Client/Presentation/OptionsPanel/Submodules/OptionsPanelStyle.h": {
   "enum-switch": 1,
   "throw": 1
- },
- "Client/Presentation/OptionsPanel/Submodules/OptionsPercentSlider.h": {
-  "raw-pointer-member": 1
  },
  "Client/Presentation/OptionsPanel/Submodules/OptionsRail.cpp": {
   "throw": 1
@@ -315,8 +300,7 @@
   "throw": 15
  },
  "Client/Records/RecordCondition.cpp": {
-  "enum-switch": 1,
-  "raw-pointer-member": 1
+  "enum-switch": 1
  },
  "Client/Records/RecordFilter.cpp": {
   "throw": 1
@@ -354,7 +338,6 @@
  },
  "YOUMU.Chart/Catalog/ChartHash.cpp": {
   "const-cast": 1,
-  "raw-pointer-member": 1,
   "throw": 2
  },
  "YOUMU.Chart/Catalog/SongCatalog.cpp": {
@@ -391,7 +374,6 @@
   "throw": 5
  },
  "YOUMU.Editor/Audio/EditorAudioAnalysis.cpp": {
-  "raw-pointer-member": 2,
   "throw": 5
  },
  "YOUMU.Editor/Audio/Submodules/AudioDecode.cpp": {
@@ -421,9 +403,6 @@
  },
  "YOUMU.Modes/Taiko/Results/TaikoResultCollector.cpp": {
   "throw": 2
- },
- "YOUMU.Modes/Taiko/Submodules/TaikoChartAudio.h": {
-  "raw-pointer-member": 1
  },
  "YOUMU.Modes/Taiko/TaikoMode.cpp": {
   "catch": 1

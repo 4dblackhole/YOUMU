@@ -77,6 +77,7 @@ namespace
     // any time, so this is a value, not a throw.
     struct FileHashFailure
     {
+        // style-allow(raw-pointer-member): domain library: no engine dependency
         const char *step;
     };
 
