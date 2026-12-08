@@ -35,10 +35,10 @@ class SongDeletionPrompt final
     [[nodiscard]] Approved Answer(std::optional<std::size_t> chosen);
 
   private:
-    [[nodiscard]] std::wstring Text(const char *key) const { return std::wstring(texts_.Get(key)); }
+    [[nodiscard]] std::wstring Text(const char *key) const { return std::wstring(texts_->Get(key)); }
     [[nodiscard]] AlertContent Question(std::wstring title, std::wstring message, std::wstring detail) const;
     [[nodiscard]] AlertContent Failure(const std::string &problem) const;
 
-    const TextCatalog &texts_;
+    PhantomCore::Borrowed<const TextCatalog> texts_;
     Approved waiting_;
 };

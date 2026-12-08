@@ -94,12 +94,12 @@ namespace
 
 void SongListView::Attach(Visual2DCanvas &canvas, Visual2DInputRouter &router, Visual2DNode &viewport)
 {
-    canvas_ = &canvas;
+    canvas_ = canvas;
     router_ = Borrowed<Visual2DInputRouter>(router);
-    viewport_ = &viewport;
-    content_ = &ui_kit::View(viewport).Content();
+    viewport_ = viewport;
+    content_ = ui_kit::View(viewport).Content();
     content_->SetName("SongContent");
-    scrollbar_ = ui_kit::Scrollbar(theme_, viewport, ScrollbarRail(viewport.NodeSize(), theme_)).Id();
+    scrollbar_ = ui_kit::Scrollbar(*theme_, viewport, ScrollbarRail(viewport.NodeSize(), *theme_)).Id();
     UpdateScrollRange();
 }
 
@@ -108,7 +108,7 @@ void SongListView::SetLayout()
     if (viewport_ == nullptr)
         return;
     if (auto *bar = scrollbar_ ? canvas_->FindNode(*scrollbar_) : nullptr)
-        bar->SetBounds(ScrollbarRail(viewport_->NodeSize(), theme_));
+        bar->SetBounds(ScrollbarRail(viewport_->NodeSize(), *theme_));
     UpdateScrollRange();
     FollowScroll();
 }
@@ -119,12 +119,12 @@ void SongListView::Shutdown() noexcept
     cards_.clear();
     rows_.clear();
     scrollbar_.reset();
-    content_ = nullptr;
-    viewport_ = nullptr;
+    content_.Reset();
+    viewport_.Reset();
     router_.Reset();
     // MusicSelectView destroys its tooltip right after this.
     tooltip_.Reset();
-    canvas_ = nullptr;
+    canvas_.Reset();
     firstVisibleRow_ = lastVisibleRow_ = 0;
     cardsDirty_ = true;
 }
@@ -174,13 +174,13 @@ void SongListView::UpdateVisibleCards()
     for (const auto id : ids)
         static_cast<void>(content_->RemoveChild(id));
     if (addsDifficulties_)
-        plusIcon_.Refresh(visuals_, skin_, Common(skin_, L"Icons.plus"));
+        plusIcon_.Refresh(*visuals_, *skin_, Common(*skin_, L"Icons.plus"));
     for (auto row = first; row != last; ++row)
         CreateCard(*row, row->visiblePosition == selection_.FocusedPosition());
     // An empty catalog shows one line once it has loaded; an empty search, filter or folder shows an empty list.
     if (selection_.Catalog().songs.empty() && !selection_.CatalogLoading())
-        static_cast<void>(CreateNumber(theme_.Fonts(), *content_, {layout::SongLeft, 120.0F, layout::SongWidth, 28.0F},
-                                       std::wstring(MusicSelect(texts_).noDifficulties), 20.0F, 700, theme::Caption,
+        static_cast<void>(CreateNumber(theme_->Fonts(), *content_, {layout::SongLeft, 120.0F, layout::SongWidth, 28.0F},
+                                       std::wstring(MusicSelect(*texts_).noDifficulties), 20.0F, 700, theme::Caption,
                                        "NoSongs", TextAlignment::Center, false));
     firstVisibleRow_ = firstIndex;
     lastVisibleRow_ = lastIndex;
@@ -190,24 +190,24 @@ void SongListView::UpdateVisibleCards()
 
 void SongListView::CreateCard(const SongCard &row, const bool focused)
 {
-    const auto &text = MusicSelect(texts_);
+    const auto &text = MusicSelect(*texts_);
     const auto &song = selection_.Catalog().songs[row.catalogIndex];
     const float height = row.height;
     const float left = focused ? layout::SongLeft - layout::FocusedOutset : layout::SongLeft;
     const float width = focused ? layout::SongWidth + layout::FocusedOutset : layout::SongWidth;
     auto &button = CreateButton(*content_, TopLeft({left, row.top, width, height}, content_->NodeSize().height), L"",
                                 std::format("Song.{}", row.visiblePosition));
-    ApplySkinPart(button, visuals_, skin_, focused ? "SongCardFocused" : "SongCard",
+    ApplySkinPart(button, *visuals_, *skin_, focused ? "SongCardFocused" : "SongCard",
                   focused ? theme::Brand : CardWhite);
 
     // One line each: the representative title and artist. A card with a + button keeps room for it.
     const float textLeft = focused ? 34.0F : 28.0F;
     const float textWidth = std::max(width - textLeft - (addsDifficulties_ ? 56.0F : 44.0F), 1.0F);
-    auto &title = CreateCaption(theme_.Fonts(), button, {textLeft, 10.0F, textWidth, 20.0F}, SongTitle(song, selection_.Notation()), focused ? 17.0F : 15.0F,
+    auto &title = CreateCaption(theme_->Fonts(), button, {textLeft, 10.0F, textWidth, 20.0F}, SongTitle(song, selection_.Notation()), focused ? 17.0F : 15.0F,
                                 focused ? std::uint16_t{900} : std::uint16_t{800}, focused ? PureWhite : theme::Ink,
                                 "Title");
     title.SetClipRect({0.0F, 0.0F, textWidth, 20.0F});
-    auto &artist = CreateCaption(theme_.Fonts(), button, {textLeft, 30.0F, textWidth, 18.0F}, ArtistName(song, selection_.Notation()), 13.0F, 600,
+    auto &artist = CreateCaption(theme_->Fonts(), button, {textLeft, 30.0F, textWidth, 18.0F}, ArtistName(song, selection_.Notation()), 13.0F, 600,
                                  focused ? FocusedArtist : theme::Caption, "Artist");
     artist.SetClipRect({0.0F, 0.0F, textWidth, 18.0F});
 
@@ -215,7 +215,7 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
     {
         const float rowLeft = layout::DifficultyLeft;
         if (song.patterns.empty())
-            static_cast<void>(CreateNumber(theme_.Fonts(), button, {rowLeft, layout::DifficultyTop, layout::DifficultyWidth,
+            static_cast<void>(CreateNumber(theme_->Fonts(), button, {rowLeft, layout::DifficultyTop, layout::DifficultyWidth,
                                                     layout::DifficultyHeight},
                                            std::wstring(text.noDifficulties), 14.0F, 700, PureWhite,
                                            "NoDifficulties", TextAlignment::Leading, false));
@@ -230,14 +230,14 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
                         button.NodeSize().height),
                 PatternName(song.patterns[index], selection_.Notation()), std::format("Difficulty.{}", index));
             auto &difficultyText = RequireComponent<TextVisualComponent>(difficulty);
-            StyleText(theme_.Fonts(), difficultyText, 13.0F, 800, PureWhite);
+            StyleText(theme_->Fonts(), difficultyText, 13.0F, 800, PureWhite);
             difficultyText.SetContentBounds({20.0F, 0.0F, layout::DifficultyWidth - 20.0F - (layout::DifficultyLevelInset + 48.0F), layout::DifficultyHeight});
             // A chart without a calculated difficulty shows a dash.
             const auto &level = song.patterns[index].calculatedDifficulty;
-            static_cast<void>(CreateNumber(theme_.Fonts(), difficulty, {layout::DifficultyWidth - layout::DifficultyLevelInset - 48.0F, 0.0F, 48.0F, layout::DifficultyHeight},
+            static_cast<void>(CreateNumber(theme_->Fonts(), difficulty, {layout::DifficultyWidth - layout::DifficultyLevelInset - 48.0F, 0.0F, 48.0F, layout::DifficultyHeight},
                                            level ? std::format(L"{:.2f}", *level) : std::wstring(L"—"), 14.0F, 800,
                                            PureWhite, "Level", TextAlignment::Trailing));
-            StyleDifficulty(difficulty, visuals_, skin_, index == selection_.PatternIndex());
+            StyleDifficulty(difficulty, *visuals_, *skin_, index == selection_.PatternIndex());
             difficultyButtonIds_.push_back({difficulty.Id(), index});
         }
     }
@@ -345,7 +345,7 @@ NodeId SongListView::CreateDifficultyButton(Visual2DNode &card, const std::size_
         SetCornerRadius(button, 2.0F);
     }
     else
-        ApplySkinPart(button, visuals_, skin_, "AddDifficulty", PureWhite);
+        ApplySkinPart(button, *visuals_, *skin_, "AddDifficulty", PureWhite);
     auto &plus = CreateSprite(button, {(size - 16.0F) * 0.5F, (size - 16.0F) * 0.5F, 16.0F, 16.0F},
                               plusIcon_.Image(), "Icon");
     RequireComponent<SpriteVisualComponent>(plus).SetTint(focused ? PureWhite : theme::BrandText);
@@ -360,7 +360,7 @@ void SongListView::RefreshPatternSelection()
         return;
     for (const auto [id, patternIndex] : difficultyButtonIds_)
         if (auto *button = canvas_->FindNode(id))
-            StyleDifficulty(*button, visuals_, skin_, patternIndex == selection_.PatternIndex());
+            StyleDifficulty(*button, *visuals_, *skin_, patternIndex == selection_.PatternIndex());
 }
 
 std::optional<SongListView::Click> SongListView::ProcessAction(const Action &action) const

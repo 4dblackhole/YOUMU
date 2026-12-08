@@ -28,7 +28,7 @@ namespace
             CreatePanel(board, {0.0F, 0.0F, layout::CanvasSize.width, layout::CanvasSize.height}, "Background");
         ApplyFlatStyle(background, CanvasBlue);
         SetCornerRadius(background, 0.0F);
-        BindSkinImage(background, ui.visuals, ui.skin, "MusicSelect", "Background");
+        BindSkinImage(background, *ui.visuals, *ui.skin, "MusicSelect", "Background");
         artwork.CreateBackground(board);
         return background;
     }
@@ -37,7 +37,7 @@ namespace
                                   const std::string_view key, const Color fallback)
     {
         auto &part = CreatePanel(board, {}, name);
-        ApplySkinPart(part, ui.visuals, ui.skin, key, fallback, 0.0F);
+        ApplySkinPart(part, *ui.visuals, *ui.skin, key, fallback, 0.0F);
         return part;
     }
 
@@ -62,29 +62,29 @@ namespace
 // editor's song select uses the same sheet without the record column.
 SongSelectBoard::SongSelectBoard(Visual2DCanvas &canvas, std::string name, const SongSelectUi &ui,
                                  SongBackgroundPreview &artwork)
-    : board_(CreateBoard(canvas, std::move(name))), background_(CreateBackground(board_, ui, artwork)),
-      sheetEdge_(CreateSheetPart(board_, ui, "SheetEdge", "Panels.SheetEdge", {0.0F, 0.0F, 0.0F, 0.0F})),
-      sheet_(CreateSheetPart(board_, ui, "Sheet", "Panels.Sheet", theme::SurfaceSheet)),
-      sheetExtension_(CreateSheetPart(board_, ui, "SheetExtension", "Panels.Sheet", theme::SurfaceSheet)),
-      columnRule_(CreatePanel(board_, {}, "ColumnRule")), letterbox_(CreateLetterbox(canvas))
+    : board_(CreateBoard(canvas, std::move(name))), background_(CreateBackground(*board_, ui, artwork)),
+      sheetEdge_(CreateSheetPart(*board_, ui, "SheetEdge", "Panels.SheetEdge", {0.0F, 0.0F, 0.0F, 0.0F})),
+      sheet_(CreateSheetPart(*board_, ui, "Sheet", "Panels.Sheet", theme::SurfaceSheet)),
+      sheetExtension_(CreateSheetPart(*board_, ui, "SheetExtension", "Panels.Sheet", theme::SurfaceSheet)),
+      columnRule_(CreatePanel(*board_, {}, "ColumnRule")), letterbox_(CreateLetterbox(canvas))
 {
     // The image covers a 16:9 screen. A wider screen continues it with its right-most column.
     const float column = 1.0F / (layout::SheetImageWidth * 1.5F); // One source pixel at 1080p.
-    RequireComponent<SpriteVisualComponent>(sheetExtension_)
+    RequireComponent<SpriteVisualComponent>(*sheetExtension_)
         .SetUvTransform({column, 1.0F}, {1.0F - column * 2.0F, 0.0F});
-    sheetExtension_.SetVisible(false);
-    ApplyFlatStyle(columnRule_, theme::RuleStrong);
-    SetCornerRadius(columnRule_, 0.0F);
+    sheetExtension_->SetVisible(false);
+    ApplyFlatStyle(*columnRule_, theme::RuleStrong);
+    SetCornerRadius(*columnRule_, 0.0F);
 }
 
 void SongSelectBoard::Layout(const Size canvasSize, const SongSelectFrame &frame)
 {
     const float height = layout::CanvasSize.height;
     // The board holds the 16:9-or-wider arrangement and is scaled as a whole on narrower screens.
-    board_.SetSize({frame.width, height});
-    board_.SetPosition({0.0F, 0.0F});
-    board_.Transform().SetScale(frame.scale, frame.scale, 1.0F);
-    background_.SetBounds({0.0F, 0.0F, frame.width, height});
+    board_->SetSize({frame.width, height});
+    board_->SetPosition({0.0F, 0.0F});
+    board_->Transform().SetScale(frame.scale, frame.scale, 1.0F);
+    background_->SetBounds({0.0F, 0.0F, frame.width, height});
     LayoutLetterbox(canvasSize, frame);
     LayoutSheet(frame);
 }
@@ -92,17 +92,17 @@ void SongSelectBoard::Layout(const Size canvasSize, const SongSelectFrame &frame
 void SongSelectBoard::LayoutSheet(const SongSelectFrame &frame)
 {
     const float height = layout::CanvasSize.height;
-    sheetEdge_.SetBounds({layout::SheetEdgeLeft, 0.0F, layout::SheetEdgeWidth, height});
-    sheet_.SetBounds({layout::SheetLeft, 0.0F, layout::SheetImageWidth, height});
+    sheetEdge_->SetBounds({layout::SheetEdgeLeft, 0.0F, layout::SheetEdgeWidth, height});
+    sheet_->SetBounds({layout::SheetLeft, 0.0F, layout::SheetImageWidth, height});
 
     // Only a screen wider than 16:9 has room past the image.
     const float imageRight = layout::SheetLeft + layout::SheetImageWidth;
     const bool wider = frame.width > imageRight;
-    sheetExtension_.SetVisible(wider);
+    sheetExtension_->SetVisible(wider);
     if (wider)
-        sheetExtension_.SetBounds({imageRight, 0.0F, frame.width - imageRight, height});
+        sheetExtension_->SetBounds({imageRight, 0.0F, frame.width - imageRight, height});
 
-    columnRule_.SetBounds(TopLeft({frame.list.x - 1.0F, frame.list.y + layout::ColumnRuleInset, 1.0F,
+    columnRule_->SetBounds(TopLeft({frame.list.x - 1.0F, frame.list.y + layout::ColumnRuleInset, 1.0F,
                                    frame.list.height - layout::ColumnRuleInset * 2.0F},
                                   height));
 }

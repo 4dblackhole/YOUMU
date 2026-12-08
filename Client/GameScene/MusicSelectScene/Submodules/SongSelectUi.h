@@ -9,9 +9,9 @@
 // client's, the visuals the engine's, and the tooltip belongs to MusicSelectView, which owns the parts.
 struct SongSelectUi
 {
-    PhantomCore::ScreenVisual2DManager &visuals;
-    const SkinSetSelection &skin;
-    const UiTheme &theme;
-    const TextCatalog &texts;
-    PhantomCore::Tooltip &tooltip;
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals;
+    PhantomCore::Borrowed<const SkinSetSelection> skin;
+    PhantomCore::Borrowed<const UiTheme> theme;
+    PhantomCore::Borrowed<const TextCatalog> texts;
+    PhantomCore::Borrowed<PhantomCore::Tooltip> tooltip;
 };

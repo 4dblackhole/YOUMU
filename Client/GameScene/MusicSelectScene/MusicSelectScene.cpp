@@ -58,7 +58,7 @@ void MusicSelectScene::BeginScene()
         if (std::optional<ContinuingMusic> music = recordedResults_->TakeMusic())
         {
             // The music volume may have changed (Alt+wheel) during the play or the result screen.
-            library_->Player().SetVolumeScale(options_.Values().volumes.Music());
+            library_->Player().SetVolumeScale(options_->Values().volumes.Music());
             library_->Player().Adopt(std::move(*music));
         }
     library_->SyncStart(SongLibrary::Screen::SongSelect);
@@ -116,7 +116,7 @@ bool MusicSelectScene::Run(SongSelectCommand::ConvertOsu &, SceneManager &)
     library_->ReleaseAudio();
     try
     {
-        if (auto folder = SelectOsuFolder(texts_))
+        if (auto folder = SelectOsuFolder(*texts_))
         {
             osuImportFolder_ = folder->filename().native();
             // The scan converts into a temporary folder; Songs changes only after the user chose.
@@ -155,8 +155,8 @@ void MusicSelectScene::ShowImportAlert(const char *messageKey, const std::string
 }
 void MusicSelectScene::ShowErrorAlert(const char *titleKey, const char *messageKey, const std::string_view detail)
 {
-    view_.ShowAlert({AlertKind::Error, std::wstring(texts_.Get(titleKey)), std::wstring(texts_.Get(messageKey)),
-                      DecodeDisplayText(detail), {{std::wstring(texts_.Get("Alert.ok")), true}}});
+    view_.ShowAlert({AlertKind::Error, std::wstring(texts_->Get(titleKey)), std::wstring(texts_->Get(messageKey)),
+                      DecodeDisplayText(detail), {{std::wstring(texts_->Get("Alert.ok")), true}}});
 }
 void MusicSelectScene::FinishOsuScan(OsuImportScan scan)
 {
@@ -201,7 +201,7 @@ void MusicSelectScene::FinishOsuImport(const EditorOsuImportResult &result)
         selection_.SetCatalogLoading(false);
         view_.RebuildVisibleSongs();
     }
-    if (auto alert = OsuImportAlert(result, texts_))
+    if (auto alert = OsuImportAlert(result, *texts_))
         view_.ShowAlert(std::move(*alert));
 }
 bool MusicSelectScene::Run(SongSelectCommand::CreateDifficulty &, SceneManager &scenes)
@@ -215,9 +215,9 @@ bool MusicSelectScene::Run(SongSelectCommand::CreateDifficulty &, SceneManager &
     library_->ReleaseAudio();
     // No file exists until the editor's Create; leaving before it leaves the song unchanged.
     GameplayLaunchRequest request{{}, {}, song.audioPath, "Taiko", SongTitle(song, selection_.Notation()), L""};
-    request.globalOffsetMs = options_.Values().globalOffsetMs;
-    request.volumes = options_.Values().volumes;
-    request.musicLoading = options_.Values().musicLoading;
+    request.globalOffsetMs = options_->Values().globalOffsetMs;
+    request.volumes = options_->Values().volumes;
+    request.musicLoading = options_->Values().musicLoading;
     request.songsRoot = library_->CatalogRoot();
     request.songArtist = SongArtist(song, selection_.Notation());
     request.editorNewDifficulty = std::make_shared<const SongCatalogEntry>(song);
@@ -314,15 +314,15 @@ std::optional<GameplayLaunchRequest> MusicSelectScene::SelectedLaunchRequest(std
         pattern.patternPath, pattern.effectPath,
         song.audioPath,      pattern.pattern.mode,
         SongTitle(song, selection_.Notation()), MakerName(pattern, selection_.Notation())};
-    request.globalOffsetMs = options_.Values().globalOffsetMs;
+    request.globalOffsetMs = options_->Values().globalOffsetMs;
     request.localOffsetMs = LocalOffsetStore(LocalOffsetFilePath(assets_.ExecutableDirectory())).Get(pattern.patternPath);
-    request.volumes = options_.Values().volumes;
-    request.musicLoading = options_.Values().musicLoading;
+    request.volumes = options_->Values().volumes;
+    request.musicLoading = options_->Values().musicLoading;
     request.patternTitle = PatternName(pattern, selection_.Notation());
-    request.restartKey = options_.Values().restartKey;
-    request.skipKey = options_.Values().skipKey;
-    request.keyBeamOpacity = options_.Values().keyBeamOpacity;
-    request.backgroundBrightness = options_.Values().backgroundBrightness;
+    request.restartKey = options_->Values().restartKey;
+    request.skipKey = options_->Values().skipKey;
+    request.keyBeamOpacity = options_->Values().keyBeamOpacity;
+    request.backgroundBrightness = options_->Values().backgroundBrightness;
     request.playOptions = selection_.CurrentPlayOptions();
     request.songsRoot = library_->CatalogRoot();
     request.backgroundPath =
@@ -331,7 +331,7 @@ std::optional<GameplayLaunchRequest> MusicSelectScene::SelectedLaunchRequest(std
     request.backgroundOffsetX = pattern.pattern.backgroundOffsetX;
     request.backgroundOffsetY = pattern.pattern.backgroundOffsetY;
     request.songArtist = SongArtist(song, selection_.Notation());
-    if (const auto keys = options_.Values().modeKeys.find(request.mode); keys != options_.Values().modeKeys.end())
+    if (const auto keys = options_->Values().modeKeys.find(request.mode); keys != options_->Values().modeKeys.end())
         request.inputKeys = keys->second;
     return request;
 }

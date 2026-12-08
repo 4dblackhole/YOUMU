@@ -19,17 +19,17 @@ void SongBackgroundPreview::CreateBackground(Visual2DNode &board)
 {
     // Bottom to top: black where an offset leaves the board uncovered, the BG fading out, the selected chart's BG.
     // Without a chart BG the skin background under them shows.
-    chartBackdrop_ = &CreateChartBackdrop(board, "SongBackdrop");
-    previousBackground_ = &CreateSprite(board, {}, {}, "SongBackground.Previous");
-    chartBackground_ = &CreateSprite(board, {}, {}, "SongBackground");
+    chartBackdrop_ = CreateChartBackdrop(board, "SongBackdrop");
+    previousBackground_ = CreateSprite(board, {}, {}, "SongBackground.Previous");
+    chartBackground_ = CreateSprite(board, {}, {}, "SongBackground");
     Apply();
 }
 
 void SongBackgroundPreview::BindPreview(Visual2DNode &frame, Visual2DNode &image)
 {
-    preview_ = &frame;
-    previewImage_ = &image;
-    BindSkinImage(frame, visuals_, skin_, "MusicSelect", "Detail.JacketEmpty");
+    preview_ = frame;
+    previewImage_ = image;
+    BindSkinImage(frame, *visuals_, *skin_, "MusicSelect", "Detail.JacketEmpty");
 }
 
 void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size viewport,
@@ -52,7 +52,7 @@ void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size vie
     previewImageSize_ = {};
     previewImage_->SetVisible(false);
     RequireComponent<SpriteVisualComponent>(*previewImage_).SetImage({});
-    BindSkinImage(*preview_, visuals_, skin_, "MusicSelect", "Detail.JacketEmpty");
+    BindSkinImage(*preview_, *visuals_, *skin_, "MusicSelect", "Detail.JacketEmpty");
     if (path.empty())
     {
         Fail();
@@ -79,7 +79,7 @@ void SongBackgroundPreview::Show()
     try
     {
         const ImageRequest &request = read_.Request();
-        auto leased = visuals_.TryLeaseImage(request.path, request.fit);
+        auto leased = visuals_->TryLeaseImage(request.path, request.fit);
         auto *const found = std::get_if<ImageLease>(&leased);
         // Artwork that does not load keeps the empty jacket, like the failures caught below.
         if (found == nullptr)
@@ -88,9 +88,9 @@ void SongBackgroundPreview::Show()
             return;
         }
         const ImageHandle image = found->Get();
-        const auto size = DrawableImageSize(visuals_, image);
+        const auto size = DrawableImageSize(*visuals_, image);
         // The full-screen layer's own lease: the picture is registered now, so this only counts it once more.
-        auto layerLeased = visuals_.TryLeaseImage(request.path, request.fit);
+        auto layerLeased = visuals_->TryLeaseImage(request.path, request.fit);
         auto *const layerLease = std::get_if<ImageLease>(&layerLeased);
         if (!size || layerLease == nullptr)
         {
@@ -110,7 +110,7 @@ void SongBackgroundPreview::Show()
         Apply();
         LayoutImage();
         previewImage_->SetVisible(true);
-        BindSkinImage(*preview_, visuals_, skin_, "MusicSelect", "Detail.Jacket");
+        BindSkinImage(*preview_, *visuals_, *skin_, "MusicSelect", "Detail.Jacket");
     }
     catch (const std::exception &)
     {
@@ -202,7 +202,7 @@ void SongBackgroundPreview::Reset() noexcept
     // Song select's Shutdown is the one caller; its Initialize lends the renderer again.
     read_.Release();
     // The sprites let go of the shown pictures before the leases end.
-    for (auto *const node : {previewImage_, chartBackground_, previousBackground_})
+    for (auto *const node : {previewImage_.Get(), chartBackground_.Get(), previousBackground_.Get()})
         if (auto *const sprite = node ? node->GetComponent<SpriteVisualComponent>() : nullptr)
             sprite->SetImage({});
     previewHandle_ = {};
@@ -211,5 +211,9 @@ void SongBackgroundPreview::Reset() noexcept
     recent_.clear();
     previewImageSize_ = {};
     chartBackgroundOffset_ = {};
-    chartBackdrop_ = chartBackground_ = previousBackground_ = preview_ = previewImage_ = nullptr;
+    chartBackdrop_.Reset();
+    chartBackground_.Reset();
+    previousBackground_.Reset();
+    preview_.Reset();
+    previewImage_.Reset();
 }

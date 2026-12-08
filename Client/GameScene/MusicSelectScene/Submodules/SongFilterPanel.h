@@ -42,14 +42,14 @@ class SongFilterPanel final
     [[nodiscard]] bool RowAvailable(std::size_t row) const noexcept;
     // Borrowed at Initialize from MusicSelectView, which keeps the Canvas (owner of these nodes) and the texts
     // until it calls Shutdown.
-    PhantomCore::Visual2DCanvas *canvas_{};
-    const TextCatalog *texts_{};
-    const UiTheme &theme_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
+    PhantomCore::Borrowed<const TextCatalog> texts_;
+    PhantomCore::Borrowed<const UiTheme> theme_;
     std::optional<UiModal> modal_; // Made by Initialize; Shutdown releases it before the host's Canvas.
-    PhantomCore::Visual2DNode *modeLabel_{}, *mode_{}, *minimum_{}, *maximum_{};
-    std::array<PhantomCore::Visual2DNode *, SongFilterRowCount> switches_{};
-    std::array<PhantomCore::Visual2DNode *, SongFilterRangeCount> dashes_{};
-    std::array<PhantomCore::Visual2DNode *, FieldCount> fields_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> modeLabel_, mode_, minimum_, maximum_;
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, SongFilterRowCount> switches_{};
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, SongFilterRangeCount> dashes_{};
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, FieldCount> fields_{};
     std::vector<std::optional<std::string>> modes_; // Dropdown order; the first, empty one is every mode.
     SongFilterDraft draft_;
     SongFilterError error_{};

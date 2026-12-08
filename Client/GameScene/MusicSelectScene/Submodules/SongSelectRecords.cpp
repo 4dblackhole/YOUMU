@@ -24,7 +24,7 @@ void MusicSelectView::UpdateRecords()
     records_.Update(selection_.SelectedPattern());
     if (auto error = records_.TakeDeleteError())
     {
-        const auto text = [this](const char *key) { return std::wstring(texts_.Get(key)); };
+        const auto text = [this](const char *key) { return std::wstring(texts_->Get(key)); };
         ShowAlert({AlertKind::Error, text("Records.deleteFailedTitle"), text("Records.deleteFailedMessage"),
                    song_select::DecodeDisplayText(*error), {{text("Alert.ok"), true}}});
     }
