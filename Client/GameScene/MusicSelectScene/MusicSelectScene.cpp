@@ -214,7 +214,7 @@ bool MusicSelectScene::Run(SongSelectCommand::CreateDifficulty &, SceneManager &
     const auto &song = *focused;
     library_->ReleaseAudio();
     // No file exists until the editor's Create; leaving before it leaves the song unchanged.
-    GameplayLaunchRequest request{{}, {}, song.audioPath, "Taiko", SongTitle(song, selection_.Notation()), L""};
+    GameplayLaunchRequest request{{}, {}, AudioPathOf(song), "Taiko", SongTitle(song, selection_.Notation()), L""};
     request.globalOffsetMs = options_->Values().globalOffsetMs;
     request.volumes = options_->Values().volumes;
     request.musicLoading = options_->Values().musicLoading;
@@ -310,10 +310,9 @@ std::optional<GameplayLaunchRequest> MusicSelectScene::SelectedLaunchRequest(std
     if (patternName)
         *patternName = pattern.pattern.name;
 
-    GameplayLaunchRequest request{
-        pattern.patternPath, pattern.effectPath,
-        song.audioPath,      pattern.pattern.mode,
-        SongTitle(song, selection_.Notation()), MakerName(pattern, selection_.Notation())};
+    GameplayLaunchRequest request = LaunchRequestOf(song, pattern);
+    request.songTitle = SongTitle(song, selection_.Notation());
+    request.patternCreator = MakerName(pattern, selection_.Notation());
     request.globalOffsetMs = options_->Values().globalOffsetMs;
     request.localOffsetMs = LocalOffsetStore(LocalOffsetFilePath(assets_.ExecutableDirectory())).Get(pattern.patternPath);
     request.volumes = options_->Values().volumes;

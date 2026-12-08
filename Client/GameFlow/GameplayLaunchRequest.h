@@ -105,3 +105,16 @@ struct GameplayLaunchRequest
         backgroundOffsetX = backgroundOffsetY = 0;
     }
 };
+
+// The launch of a catalog song's chart: its pattern, effect file, music (none for a song without one) and mode. Song
+// select, the stress route and the editor smoke make their requests here and add their own settings.
+[[nodiscard]] inline GameplayLaunchRequest LaunchRequestOf(const SongCatalogEntry &song,
+                                                           const SongCatalogPattern &pattern)
+{
+    GameplayLaunchRequest request;
+    request.patternPath = pattern.patternPath;
+    request.effectPath = pattern.effectPath;
+    request.musicPath = AudioPathOf(song);
+    request.mode = pattern.pattern.mode;
+    return request;
+}
