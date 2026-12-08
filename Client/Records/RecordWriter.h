@@ -1,4 +1,6 @@
 #pragma once
+#include "PhantomCore.h"
+
 #include "Records/PlayRecordStore.h"
 #include <atomic>
 #include <filesystem>
@@ -45,4 +47,12 @@ class RecordWriter final
   private:
     struct State;
     std::unique_ptr<State> state_;
+
+  public:
+    // Lends this object to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.
+    [[nodiscard]] const PhantomCore::BorrowAnchor &Borrows() const noexcept { return borrows_; }
+
+  private:
+    // The anchor: last member, so it is checked first when this object goes.
+    [[msvc::no_unique_address]] PhantomCore::BorrowAnchor borrows_;
 };

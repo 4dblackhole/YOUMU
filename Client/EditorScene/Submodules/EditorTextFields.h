@@ -68,6 +68,6 @@ class EditorTextFields final
     const UiTheme &theme_;
     // The view's fields node and the host, from Initialize until Shutdown (the view keeps both alive).
     PhantomCore::Visual2DNode *parent_{};
-    PhantomCore::ITextInputHost *host_{}; // Borrowed like parent_; null without a window.
+    PhantomCore::Borrowed<PhantomCore::ITextInputHost> host_; // Borrowed like parent_; null without a window.
     std::map<std::string, Field, std::less<>> fields_;
 };

@@ -21,12 +21,12 @@ EditorFormId EditorModeForm::Label(const Rect rect, std::wstring text, const Edi
         style.fonts = {face.font, {}};
         style.weight = face.weight;
     }
-    return form_.Label(rect, std::move(text), style, look.alignment);
+    return form_->Label(rect, std::move(text), style, look.alignment);
 }
 
 EditorFormId EditorModeForm::Field(const Rect rect, std::wstring caption, const bool number, Commit commit)
 {
-    return form_.Field(rect, std::move(caption), number,
+    return form_->Field(rect, std::move(caption), number,
                        [commit = std::move(commit)](const EditorActionContext &, const std::string &typed) {
                            return commit(typed);
                        });
@@ -38,18 +38,18 @@ EditorFormId EditorModeForm::Button(const Rect rect, std::wstring text, Click cl
     while (look.text.size > SmallestButtonText && editor_ui::EstimateTextWidth(text, look.text.size) > rect.width - ButtonTextRoom)
         look.text.size -= 1;
     look.padding = 0;
-    return form_.Button(rect, std::move(text), look, [click = std::move(click)](const EditorActionContext &) { click(); });
+    return form_->Button(rect, std::move(text), look, [click = std::move(click)](const EditorActionContext &) { click(); });
 }
 
 EditorFormId EditorModeForm::Switch(const Rect row, std::wstring caption, std::function<void(bool)> toggle)
 {
-    return form_.Switch(row, std::move(caption),
+    return form_->Switch(row, std::move(caption),
                         [toggle = std::move(toggle)](const EditorActionContext &, const bool on) { toggle(on); });
 }
 
 EditorFormId EditorModeForm::Choice(const Rect row, std::vector<std::wstring> options,
                                     std::function<void(std::size_t)> choose)
 {
-    return form_.Choice(row, std::move(options), theme_.CompactTabs(),
+    return form_->Choice(row, std::move(options), theme_.CompactTabs(),
                         [choose = std::move(choose)](const EditorActionContext &, const std::size_t index) { choose(index); });
 }

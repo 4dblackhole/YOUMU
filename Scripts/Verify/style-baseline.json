@@ -39,9 +39,6 @@
  "Client/Diagnostics/GameDiagnostics.cpp": {
   "catch": 4
  },
- "Client/Diagnostics/GameDiagnostics.h": {
-  "raw-pointer-member": 1
- },
  "Client/Diagnostics/GameLog.cpp": {
   "catch": 2,
   "global-mutable": 3
@@ -60,9 +57,6 @@
  },
  "Client/EditorScene/Submodules/EditorAnalysisController.cpp": {
   "catch": 9
- },
- "Client/EditorScene/Submodules/EditorAnalysisController.h": {
-  "raw-pointer-member": 1
  },
  "Client/EditorScene/Submodules/EditorClipboard.cpp": {
   "throw": 2
@@ -101,7 +95,7 @@
  },
  "Client/EditorScene/Submodules/EditorView.cpp": {
   "catch": 1,
-  "throw": 2
+  "throw": 1
  },
  "Client/EditorScene/Submodules/EditorWorkspace.cpp": {
   "catch": 1,
@@ -214,13 +208,10 @@
   "raw-pointer-member": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongListView.h": {
-  "raw-pointer-member": 7
+  "raw-pointer-member": 6
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongPreviewController.cpp": {
   "catch": 1
- },
- "Client/GameScene/MusicSelectScene/Submodules/SongPreviewController.h": {
-  "raw-pointer-member": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongRecordView.cpp": {
   "catch": 3
@@ -330,7 +321,7 @@
   "throw": 1
  },
  "Client/Presentation/OptionsPanel.h": {
-  "raw-pointer-member": 4
+  "raw-pointer-member": 3
  },
  "Client/Presentation/OptionsPanel/Submodules/OptionsAudio.h": {
   "raw-pointer-member": 1
@@ -393,7 +384,7 @@
   "throw": 3
  },
  "Client/Presentation/VolumeOverlay.h": {
-  "raw-pointer-member": 2
+  "raw-pointer-member": 1
  },
  "Client/Records/LocalOffsetStore.cpp": {
   "bool-out-error": 1

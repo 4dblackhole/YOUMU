@@ -17,12 +17,12 @@ namespace
 
 std::wstring NotesChannel::HeadValue(MusicalPosition) const
 {
-    return std::to_wstring(state_.Document().HeadCount());
+    return std::to_wstring(state_->Document().HeadCount());
 }
 
 void NotesChannel::DrawPanel(PhantomCore::Rect)
 {
-    state_.Mode().DrawNotePanel(view_, state_, texts_);
+    state_->Mode().DrawNotePanel(view_, *state_, texts_);
 }
 
 void NotesChannel::StepSpacing(EditorWorkspace &state, const int direction)
@@ -64,5 +64,5 @@ void NotesChannel::ShowHead(EditorForm &heads, const MusicalPosition cursor)
     heads.SetText(lane_.caption, std::wstring(texts_.Get(CaptionKey())));
     heads.SetText(lane_.value, HeadValue(cursor));
     heads.SetText(lane_.spacingCaption, std::wstring(Texts().realtimeZoom));
-    heads.SetText(lane_.spacing, std::format(L"{}%", std::lround(state_.Score().realtimeZoom * 100)));
+    heads.SetText(lane_.spacing, std::format(L"{}%", std::lround(state_->Score().realtimeZoom * 100)));
 }

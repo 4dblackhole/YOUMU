@@ -23,10 +23,10 @@ void EditorMetadataTab::Resize()
 
 void EditorMetadataTab::Build()
 {
-    state_.Mode().DrawMetadata(view_, state_, texts_);
+    state_->Mode().DrawMetadata(view_, *state_, texts_);
     // In new looks the mode no longer holds its fields and declares them again.
     if (Restyled())
         watch_.Forget();
-    if (watch_.Moved(state_.Revisions(), texts_.Revision(), view_.FrameLayout().width))
-        state_.Mode().ShowMetadata(*modeForm_, state_, texts_);
+    if (watch_.Moved(state_->Revisions(), texts_.Revision(), view_.FrameLayout().width))
+        state_->Mode().ShowMetadata(*modeForm_, *state_, texts_);
 }

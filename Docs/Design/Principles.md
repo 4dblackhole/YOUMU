@@ -98,6 +98,7 @@
 | --- | --- |
 | [ID-01](Decisions.md#id-01-제품과-이름) | 제품·EXE 이름, 이름 범위 |
 | [ARC-01](Decisions.md#arc-01-구조와-소유권) | 저장소·모듈·Scene·소유권 |
+| [ARC-02](Decisions.md#arc-02-빌린-포인터-검사) | 빌린 포인터(`Borrowed<T>`)와 Debug 엄격 검사 |
 | [TIME-01](Decisions.md#time-01-시간과-입력) | 단일 시계, Raw Input, DSP, 판정 순서 |
 | [FMT-01](Decisions.md#fmt-01-파일-형식과-편집-원본) | 형식 분리, 곡 폴더, 원본 좌표 |
 | [LOAD-01](Decisions.md#load-01-로딩과-캐시) | 비동기 목록·세션, 자원 준비, 캐시 |

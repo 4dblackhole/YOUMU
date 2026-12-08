@@ -7,7 +7,7 @@ using namespace PhantomCore;
 void EditorTextFields::Initialize(Visual2DNode &parent, ITextInputHost *host) noexcept
 {
     parent_ = &parent;
-    host_ = host;
+    host_ = Borrowed<ITextInputHost>(host);
 }
 
 void EditorTextFields::Begin() noexcept
@@ -140,5 +140,5 @@ void EditorTextFields::Shutdown() noexcept
     // The Canvas owns the nodes and goes with the view.
     fields_.clear();
     parent_ = nullptr;
-    host_ = nullptr;
+    host_.Reset();
 }

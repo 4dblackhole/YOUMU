@@ -7,8 +7,11 @@ class LiveWindow final
 {
   public:
     // window: EngineServices::window, valid from Initialize until Shutdown.
-    void Borrow(const PhantomCore::IWindowSize &window) noexcept { window_ = &window; }
-    void Release() noexcept { window_ = nullptr; }
+    void Borrow(const PhantomCore::IWindowSize &window) noexcept
+    {
+        window_ = PhantomCore::Borrowed<const PhantomCore::IWindowSize>(window);
+    }
+    void Release() noexcept { window_.Reset(); }
     // The client size now; empty before Initialize and after Shutdown.
     [[nodiscard]] PhantomCore::WindowResolution Size() const noexcept
     {
@@ -22,5 +25,6 @@ class LiveWindow final
     }
 
   private:
-    const PhantomCore::IWindowSize *window_{}; // style-allow(raw-pointer-member): EngineServices::window, borrowed from Initialize until Shutdown.
+    // EngineServices::window, borrowed from Initialize until Shutdown.
+    PhantomCore::Borrowed<const PhantomCore::IWindowSize> window_;
 };

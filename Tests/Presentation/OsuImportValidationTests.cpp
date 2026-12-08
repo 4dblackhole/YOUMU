@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <string>
 #include <variant>
+#include "../TestFailureReporting.h"
 
 namespace
 {
@@ -624,6 +625,7 @@ namespace
 
 int wmain(int count, wchar_t *arguments[])
 {
+    ReportTestFailuresWithoutWindows();
     try
     {
         if (count == 3)

@@ -32,6 +32,7 @@
 #include <stdexcept>
 #include <string>
 #include <variant>
+#include "../TestFailureReporting.h"
 
 using namespace PhantomCore;
 
@@ -1394,6 +1395,7 @@ namespace
 } // namespace
 int main()
 {
+    ReportTestFailuresWithoutWindows();
     try
     {
         TestRecordWriterFinishesQueuedSaves();

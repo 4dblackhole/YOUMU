@@ -38,7 +38,7 @@ void EditorView::RouteInput(const InputState &input)
     pointer_.Process(*canvas.Get(), PointerOf(input, 0.0F));
     // A press on a field focuses it and places its caret; a press elsewhere blurs it. An open menu keeps the keys.
     const KeyboardCanvas keyboardCanvas{canvas.Get(), &pointer_, {}};
-    static_cast<void>(keyboard_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_}));
+    static_cast<void>(keyboard_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_.Get()}));
 }
 
 void EditorView::ProcessActions()
@@ -47,14 +47,14 @@ void EditorView::ProcessActions()
     for (const auto &action : canvas.Get()->TakeActions())
     {
         if (auto rejected = fields_.ProcessAction(action, ActionContext()))
-            state_.SetStatus(std::move(*rejected));
+            state_->SetStatus(std::move(*rejected));
         auto answer = shell_.Handle(action, ActionContext());
         if (answer.refused)
-            state_.SetStatus(std::move(*answer.refused));
+            state_->SetStatus(std::move(*answer.refused));
         if (answer.menu)
             chosen = answer.menu;
         if (auto tab = CurrentTab().Handle(action, ActionContext()); tab.refused)
-            state_.SetStatus(std::move(*tab.refused));
+            state_->SetStatus(std::move(*tab.refused));
         if (action.source == divisionSliderNode_->Id())
             ChangeDivision(action);
     }
@@ -71,8 +71,8 @@ void EditorView::ChangeDivision(const Action &action)
     if (!moved)
         return;
     const int division = static_cast<int>(std::lround(ui_kit::SliderOf(*divisionSliderNode_).Value()));
-    if (state_.Score().division != division)
-        state_.ReportRefusal(state_.SetDivision(division));
+    if (state_->Score().division != division)
+        state_->ReportRefusal(state_->SetDivision(division));
 }
 
 void EditorView::UpdateMenuKeys(const InputState &input, const bool typing)
@@ -101,19 +101,19 @@ void EditorView::EndEditing()
 {
     // The router gives up the focus first, which commits a composition into the field's text.
     if (auto rejected = fields_.EndEditing(ActionContext(), keyboard_))
-        state_.SetStatus(*rejected);
+        state_->SetStatus(*rejected);
     UpdateForms();
 }
 
 void EditorView::UpdateForms()
 {
     if (auto rejected = shell_.Update(ActionContext()))
-        state_.SetStatus(*rejected);
+        state_->SetStatus(*rejected);
     // Every tab: a field of a tab just hidden commits too.
     for (auto &tab : tabs_)
     {
         if (auto rejected = tab->UpdateFields(ActionContext()))
-            state_.SetStatus(*rejected);
+            state_->SetStatus(*rejected);
     }
 }
 
@@ -155,14 +155,14 @@ bool EditorView::Update(const UpdateContext &context)
     if (textRevision_ != texts_.Revision())
     {
         textRevision_ = texts_.Revision();
-        state_.RequestRebuild();
+        state_->RequestRebuild();
     }
     try
     {
         if (alert_->IsOpen())
         {
             leave = UpdateAlert(input);
-            if (state_.NeedsRebuild())
+            if (state_->NeedsRebuild())
                 Build();
             return leave;
         }
@@ -175,7 +175,7 @@ bool EditorView::Update(const UpdateContext &context)
         RouteInput(input);
         ProcessActions();
         if (auto rejected = fields_.Update(ActionContext()))
-            state_.SetStatus(*rejected);
+            state_->SetStatus(*rejected);
         UpdateForms();
         // While a field has focus its keys type text; editor shortcuts wait (Save commits the field first).
         const bool typing = typedIn || Typing();
@@ -192,11 +192,11 @@ bool EditorView::Update(const UpdateContext &context)
     }
     catch (const std::exception &e)
     {
-        state_.SetStatus(e.what());
+        state_->SetStatus(e.what());
     }
-    if (state_.NeedsRebuild())
+    if (state_->NeedsRebuild())
         Build();
-    shell_.Refresh(state_);
+    shell_.Refresh(*state_);
     return leave;
 }
 
@@ -221,38 +221,38 @@ bool EditorView::UpdateKeyboard(const InputState &input)
     if (input.WasKeyPressed(VK_ESCAPE))
     {
         // Escape clears the nearest state first: selection or placement, the panel, then the editor.
-        const bool selectedNotes = !state_.SelectedNoteIds().empty() || state_.NoteSelectionRange().has_value();
-        const bool interaction = state_.Mode().CancelInteraction();
+        const bool selectedNotes = !state_->SelectedNoteIds().empty() || state_->NoteSelectionRange().has_value();
+        const bool interaction = state_->Mode().CancelInteraction();
         if (selectedNotes || interaction)
         {
-            state_.SelectNotes({});
-            state_.RequestRebuild();
+            state_->SelectNotes({});
+            state_->RequestRebuild();
         }
-        else if (state_.Panel())
-            state_.ClosePanel();
+        else if (state_->Panel())
+            state_->ClosePanel();
         else
             leave = true;
     }
-    if (leave && state_.Document().Dirty())
+    if (leave && state_->Document().Dirty())
     {
         ConfirmLeave();
         leave = false;
     }
     // A refused key shows why in the status line and ends this frame's keys without leaving.
-    if (input.WasKeyPressed(VK_DELETE) && state_.ReportRefusal(state_.DeleteSelection()))
+    if (input.WasKeyPressed(VK_DELETE) && state_->ReportRefusal(state_->DeleteSelection()))
         return false;
     if (!controlDown && !altDown)
     {
-        if (input.WasKeyPressed('Z') && state_.ReportRefusal(state_.SeekFirstNote()))
+        if (input.WasKeyPressed('Z') && state_->ReportRefusal(state_->SeekFirstNote()))
             return false;
-        if (input.WasKeyPressed('X') && state_.ReportRefusal(state_.SeekLastNote()))
+        if (input.WasKeyPressed('X') && state_->ReportRefusal(state_->SeekLastNote()))
             return false;
     }
     if (!controlDown && !altDown)
         CurrentTab().UpdateKeys(input);
-    if (input.WasKeyPressed(VK_LEFT) && state_.ReportRefusal(state_.Seek(state_.TimeMilliseconds() - 1)))
+    if (input.WasKeyPressed(VK_LEFT) && state_->ReportRefusal(state_->Seek(state_->TimeMilliseconds() - 1)))
         return false;
-    if (input.WasKeyPressed(VK_RIGHT) && state_.ReportRefusal(state_.Seek(state_.TimeMilliseconds() + 1)))
+    if (input.WasKeyPressed(VK_RIGHT) && state_->ReportRefusal(state_->Seek(state_->TimeMilliseconds() + 1)))
         return false;
     return leave;
 }
@@ -289,7 +289,7 @@ void EditorView::UpdatePointer(const UpdateContext &context)
     if (std::ranges::none_of(fieldRects_, [&](const Rect &r) { return r.Contains(*point); }))
     {
         if (auto rejected = fields_.EndEditing(ActionContext(), keyboard_))
-            state_.SetStatus(*rejected);
+            state_->SetStatus(*rejected);
     }
     // A press that grabbed the division slider belongs to it.
     if (pointer_.CapturedNode() == divisionSliderNode_->Id())
@@ -332,13 +332,13 @@ void EditorView::UpdateTimelineNavigation(const InputState &input, bool keyboard
     const bool control = input.IsKeyDown(VK_LCONTROL) || input.IsKeyDown(VK_RCONTROL);
     const bool modified = control || input.IsKeyDown(VK_LMENU) || input.IsKeyDown(VK_RMENU);
     if (keyboardAllowed && !modified && input.WasKeyPressed(VK_SPACE))
-        state_.ReportRefusal(state_.TogglePlayback());
+        state_->ReportRefusal(state_->TogglePlayback());
     if (!pointerAllowed || SceneWheelDelta(input) == 0)
         return;
     const int direction = SceneWheelDelta(input) > 0 ? -1 : 1;
     CurrentTab().Wheel(direction, DesignPoint(input), control);
     // What the wheel changed raised its own number (the time, a list, the zoom); the screen draws again.
-    state_.RequestRedraw();
+    state_->RequestRedraw();
 }
 
 void EditorView::ExecuteMenuAction(EditorMenuAction action)
@@ -351,18 +351,18 @@ void EditorView::ExecuteMenuAction(EditorMenuAction action)
     };
     static constexpr std::array commands{
         MenuCommand{EditorMenuAction::Save, [](EditorView &view) { view.SaveDocument(); }},
-        MenuCommand{EditorMenuAction::Undo, [](EditorView &view) { view.state_.Undo(); }},
-        MenuCommand{EditorMenuAction::Redo, [](EditorView &view) { view.state_.Redo(); }},
-        MenuCommand{EditorMenuAction::Copy, [](EditorView &view) { view.state_.CopySelection(); }},
+        MenuCommand{EditorMenuAction::Undo, [](EditorView &view) { view.state_->Undo(); }},
+        MenuCommand{EditorMenuAction::Redo, [](EditorView &view) { view.state_->Redo(); }},
+        MenuCommand{EditorMenuAction::Copy, [](EditorView &view) { view.state_->CopySelection(); }},
         MenuCommand{EditorMenuAction::Paste, [](EditorView &view) { view.Paste(false); }},
         MenuCommand{EditorMenuAction::PasteWithBlanks, [](EditorView &view) { view.Paste(true); }},
         MenuCommand{EditorMenuAction::FindReplace, [](EditorView &view) { view.OpenFind(); }},
         MenuCommand{EditorMenuAction::OpenYmmFolder,
-                    [](EditorView &view) { view.OpenDocumentFolder(view.state_.MusicMetadataPath().value_or(std::filesystem::path{})); }},
+                    [](EditorView &view) { view.OpenDocumentFolder(view.state_->MusicMetadataPath().value_or(std::filesystem::path{})); }},
         MenuCommand{EditorMenuAction::OpenYmpFolder,
-                    [](EditorView &view) { view.OpenDocumentFolder(view.state_.Document().SourcePath()); }},
+                    [](EditorView &view) { view.OpenDocumentFolder(view.state_->Document().SourcePath()); }},
         MenuCommand{EditorMenuAction::OpenYmeFolder,
-                    [](EditorView &view) { view.OpenDocumentFolder(view.state_.Document().Effects().sourcePath); }}};
+                    [](EditorView &view) { view.OpenDocumentFolder(view.state_->Document().Effects().sourcePath); }}};
     if (const auto command = std::ranges::find(commands, action, &MenuCommand::action); command != commands.end())
         command->run(*this);
 }

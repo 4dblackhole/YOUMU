@@ -6,6 +6,7 @@
 #include <new>
 #include <sal.h>
 #include <stdexcept>
+#include "../TestFailureReporting.h"
 
 namespace
 {
@@ -82,6 +83,7 @@ void operator delete[](void *memory, std::size_t) noexcept { std::free(memory); 
 
 int main()
 {
+    ReportTestFailuresWithoutWindows();
     try
     {
         TestNumericAllocationFailure();

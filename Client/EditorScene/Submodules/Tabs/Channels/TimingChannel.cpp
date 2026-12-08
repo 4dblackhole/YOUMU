@@ -23,7 +23,7 @@ namespace
 
 std::wstring TimingChannel::HeadValue(MusicalPosition cursor) const
 {
-    const auto &document = state_.Document();
+    const auto &document = state_->Document();
     const auto &timeline = document.Timeline();
     double bpm = timeline.BaseBpm();
     std::optional<MusicalPosition> latest;
@@ -43,7 +43,7 @@ std::wstring TimingChannel::HeadValue(MusicalPosition cursor) const
 void TimingChannel::DrawLane(const ComposeLane &lane)
 {
     // BPM and length chips, delay chips (red cuts the section before it, dark gold pushes).
-    const auto &document = state_.Document();
+    const auto &document = state_->Document();
     const auto &timeline = document.Timeline();
     constexpr float top = layout::ChannelTop(layout::Channel::Timing), h = layout::ChannelHeight(layout::Channel::Timing);
     const auto &timing = document.Timing();
@@ -61,7 +61,7 @@ void TimingChannel::DrawLane(const ComposeLane &lane)
                           : directive.type == TimingDirectiveType::MeasureLength
                               ? Wide(MeasureLengthText(directive.ratio))
                               : std::format(L"Delay {}{:g} ms", directive.value > 0 ? L"+" : L"−", std::abs(directive.value));
-        const bool selected = state_.Panel() == EditorPanel::Timing && state_.IsListRowSelected(i);
+        const bool selected = state_->Panel() == EditorPanel::Timing && state_->IsListRowSelected(i);
         Chip(x, top + h * .5F, text, color, selected);
     }
 }
@@ -69,8 +69,8 @@ void TimingChannel::DrawLane(const ComposeLane &lane)
 void TimingChannel::DrawPanel(Rect body)
 {
     const auto &text = Texts();
-    const auto &timing = state_.Document().Timing();
-    const auto &form = state_.TimingForm();
+    const auto &timing = state_->Document().Timing();
+    const auto &form = state_->TimingForm();
     const auto &kind = TimingKind(form.kind);
     const bool cut = kind.Cuts(form);
     // The form keeps its height; the list takes what remains above it.
@@ -85,8 +85,8 @@ void TimingChannel::DrawPanel(Rect body)
     std::size_t selected = 0;
     for (std::size_t i = 0; i < timing.size(); ++i)
     {
-        selected += state_.IsListRowSelected(i) ? 1 : 0;
-        if (i < state_.ListOffset() || i >= state_.ListOffset() + visibleRows)
+        selected += state_->IsListRowSelected(i) ? 1 : 0;
+        if (i < state_->ListOffset() || i >= state_->ListOffset() + visibleRows)
             continue;
         const auto &t = timing[i];
         const auto type = t.type == TimingDirectiveType::Bpm             ? std::wstring(texts_.Get("Editor.bpm"))
@@ -100,7 +100,7 @@ void TimingChannel::DrawPanel(Rect body)
         const std::array<std::pair<std::wstring, float>, 3> cells{
             std::pair{PositionCell(t.position), positionWidth}, std::pair{type, typeWidth},
             std::pair{value, body.width - positionWidth - typeWidth}};
-        DrawListRow({body.x, y, body.width, RowHeight}, cells, state_.IsListRowSelected(i), state_.ListAnchor() == i,
+        DrawListRow({body.x, y, body.width, RowHeight}, cells, state_->IsListRowSelected(i), state_->ListAnchor() == i,
                     [t, i](const EditorActionContext &context) {
                         auto &state = context.state;
                         if (state.ReportRefusal(state.SelectListRow(i, context.view.ToggleSelection(), context.view.RangeSelection())))

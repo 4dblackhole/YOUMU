@@ -115,7 +115,7 @@ class EditorView final : public IEditorModeCanvas
                    bool number) override;
 
   private:
-    [[nodiscard]] EditorActionContext ActionContext() noexcept { return {*this, state_, texts_}; }
+    [[nodiscard]] EditorActionContext ActionContext() noexcept { return {*this, *state_, texts_}; }
     // The button's face; the caller registers its control.
     void DrawButton(PhantomCore::Rect r, std::wstring text, bool selected);
     [[nodiscard]] IEditorTab &CurrentTab() const noexcept;
@@ -222,7 +222,7 @@ class EditorView final : public IEditorModeCanvas
     // The game owns the screen manager and the texts, which outlive every scene.
     PhantomCore::ScreenVisual2DManager &visuals;
     // EditorScene declares its workspace before this view, so the workspace is destroyed after it.
-    EditorWorkspace &state_;
+    PhantomCore::Borrowed<EditorWorkspace> state_;
     TextCatalog &texts_;
     const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
     const UiTheme &theme_;         // The same.
@@ -257,7 +257,7 @@ class EditorView final : public IEditorModeCanvas
     static constexpr int MaximumSliderDivision = 16;
     // Owned by `canvas` like the nodes above; Shutdown clears them.
     PhantomCore::Visual2DNode *dialogScrim_{};
-    EditorVisual *dialogVisual_{}; // On a node of `canvas`, as the scrim.
+    PhantomCore::Borrowed<EditorVisual> dialogVisual_; // On a node of `canvas`, as the scrim.
     bool drawingDialog_{};
     // The theme revision the division slider was styled with (a skin change restyles it).
     std::uint64_t divisionTheme_{};
@@ -274,7 +274,7 @@ class EditorView final : public IEditorModeCanvas
     // The fields' keyboard focus. Shutdown resets it while the Canvas is alive.
     PhantomCore::Visual2DKeyboardRouter keyboard_;
     // EngineServices::textInput (null offscreen), which outlives the view.
-    PhantomCore::ITextInputHost *textInput_{};
+    PhantomCore::Borrowed<PhantomCore::ITextInputHost> textInput_;
     // Text contents of the last build, reused by the next one while their text and style stay the same.
     EditorTextCache textContents_;
     // Storage reused by every field declaration for its key.

@@ -143,10 +143,10 @@ void EditorAnalysisController::Stop() noexcept
     {
         job_->cancellation.request_stop();
         if (job_->ready.load(std::memory_order_acquire))
-            RetireAnalysis(worker_, std::move(job_->result));
+            RetireAnalysis(worker_.Get(), std::move(job_->result));
         job_.reset();
     }
-    RetireAnalysis(worker_, std::move(analysis_));
+    RetireAnalysis(worker_.Get(), std::move(analysis_));
     analysisFiles.clear();
     ++filesRevision_;
     analysisDirty = true;
@@ -170,7 +170,7 @@ EditorAnalysisPoll EditorAnalysisController::Update(const IEditorDocument &docum
             {
                 job_->cancellation.request_stop();
                 if (job_->ready.load(std::memory_order_acquire))
-                    RetireAnalysis(worker_, std::move(job_->result));
+                    RetireAnalysis(worker_.Get(), std::move(job_->result));
             }
             auto next = std::make_shared<EditorAnalysisJob>();
             worker_->Enqueue([next, files] {
@@ -206,7 +206,7 @@ EditorAnalysisPoll EditorAnalysisController::Update(const IEditorDocument &docum
         return failed;
     }
     ClearSpectrum();
-    RetireAnalysis(worker_, std::move(analysis_));
+    RetireAnalysis(worker_.Get(), std::move(analysis_));
     analysis_ = std::move(job_->result);
     analyzedFilesRevision_ = filesRevision_;
     ++analysisRevision_;

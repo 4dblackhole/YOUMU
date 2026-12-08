@@ -59,22 +59,22 @@ void EditorAudioTab::ShowTools()
     form.Place(tools_.offsetIncrease, Centred(plusX, OffsetStepWidth, StepSize));
 
     form.SetText(tools_.metronome, std::wstring(texts_.Get("Editor.metronome")));
-    form.SetOn(tools_.metronome, state_.Metronome().Enabled());
-    form.SetText(tools_.window, std::format(L"{:.1f} s", state_.AudioWindow()));
+    form.SetOn(tools_.metronome, state_->Metronome().Enabled());
+    form.SetText(tools_.window, std::format(L"{:.1f} s", state_->AudioWindow()));
     form.SetText(tools_.offsetCaption, std::wstring(texts_.Get("Editor.offset")));
     form.SetText(tools_.offsetDecrease, std::wstring(texts_.Get("Editor.offsetDecrease")));
     form.SetText(tools_.offsetIncrease, std::wstring(texts_.Get("Editor.offsetIncrease")));
-    form.SetText(tools_.offset, editor_nodes::NumberText(state_.Document().Header().PatternOffsetMilliseconds()));
+    form.SetText(tools_.offset, editor_nodes::NumberText(state_->Document().Header().PatternOffsetMilliseconds()));
 }
 
 void EditorAudioTab::DrawAudioAlignment(double begin)
 {
     const auto waveform = audioTracks_[0];
     const auto hits = audioTracks_[2];
-    const double end = begin + state_.AudioWindow();
+    const double end = begin + state_->AudioWindow();
     const auto xAt = [&](double seconds)
-    { return waveform.x + static_cast<float>((seconds - begin) / state_.AudioWindow()) * waveform.width; };
-    const auto &beats = state_.Metronome().Beats();
+    { return waveform.x + static_cast<float>((seconds - begin) / state_->AudioWindow()) * waveform.width; };
+    const auto &beats = state_->Metronome().Beats();
     for (auto beat = std::ranges::lower_bound(beats, begin, {}, &EditorMetronome::Beat::seconds);
          beat != beats.end() && beat->seconds < end; ++beat)
     {
@@ -84,7 +84,7 @@ void EditorAudioTab::DrawAudioAlignment(double begin)
     }
     // Expected hits are marked on the spectrum's own overlay so its tiles cannot cover them.
     auto &overlay = *audioOverlays_[1];
-    const auto &markers = state_.Analysis().Markers();
+    const auto &markers = state_->Analysis().Markers();
     for (auto marker = std::ranges::lower_bound(markers, begin, {}, &AudioMarker::seconds);
          marker != markers.end() && marker->seconds < end; ++marker)
         overlay.AddRectangle({xAt(marker->seconds) - waveform.x, hits.height - 8, 2, 8}, Blue, 0);

@@ -62,7 +62,7 @@ class EditorTabDrawing
     // The view owns every tab (EditorView::tabs_) and a tab owns its parts, so the view outlives them; the
     // view's own references to the workspace and texts outlive the view (EditorView).
     EditorView &view_;
-    EditorWorkspace &state_;
+    PhantomCore::Borrowed<EditorWorkspace> state_;
     TextCatalog &texts_;
     // The view's current frame (a member of the view); it changes with the window size.
     const editor_layout::Frame &frame_;

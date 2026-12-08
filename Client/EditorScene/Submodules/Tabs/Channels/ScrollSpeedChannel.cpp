@@ -7,12 +7,12 @@ namespace theme = ui_colors::theme;
 
 std::wstring ScrollSpeedChannel::HeadValue(MusicalPosition cursor) const
 {
-    return std::format(L"×{:.2f}", state_.Document().EffectValueAt(EffectCommandType::ScrollSpeed, cursor));
+    return std::format(L"×{:.2f}", state_->Document().EffectValueAt(EffectCommandType::ScrollSpeed, cursor));
 }
 
 void ScrollSpeedChannel::DrawLane(const ComposeLane &lane)
 {
-    const auto &document = state_.Document();
+    const auto &document = state_->Document();
     const auto whole = BuildAutomationTrack(document, EffectCommandType::ScrollSpeed, {}, true);
     const auto scale = Scale(.4F, 2, false);
     PlotCurve(lane, whole, 1, theme::Brand, scale);

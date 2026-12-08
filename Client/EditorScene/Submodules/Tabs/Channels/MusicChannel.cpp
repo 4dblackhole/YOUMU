@@ -10,7 +10,7 @@ namespace theme = ui_colors::theme;
 
 std::wstring MusicChannel::HeadValue(MusicalPosition) const
 {
-    return std::format(L"{:g} ms", state_.Document().Header().PatternOffsetMilliseconds());
+    return std::format(L"{:g} ms", state_->Document().Header().PatternOffsetMilliseconds());
 }
 
 void MusicChannel::DrawLane(const ComposeLane &lane)
@@ -20,7 +20,7 @@ void MusicChannel::DrawLane(const ComposeLane &lane)
     const float left = lane.left, right = lane.right;
     constexpr float top = layout::ChannelTop(layout::Channel::Music), h = layout::ChannelHeight(layout::Channel::Music) - 1;
     Box({left, top, right - left, h}, ui_colors::Rgb(0x0E1424, .92F));
-    const auto &sounds = state_.Analysis().Data().sounds;
+    const auto &sounds = state_->Analysis().Data().sounds;
     const auto music = sounds.find("Music");
     if (music == sounds.end() || !music->second.pcm)
         return;
@@ -41,7 +41,7 @@ void MusicChannel::DrawLane(const ComposeLane &lane)
 
 void MusicChannel::DrawPanel(Rect body)
 {
-    const auto offset = state_.Document().Header().PatternOffsetMilliseconds();
+    const auto offset = state_->Document().Header().PatternOffsetMilliseconds();
     Label({body.x, body.y, 60, 32}, std::wstring(texts_.Get("Editor.offset")), {13, theme::InkSoft, TextAlignment::Leading, 700});
     const Rect minus{body.x + 64, body.y, 40, 32}, value{body.x + 108, body.y, 92, 32}, plus{body.x + 204, body.y, 40, 32};
     Button(minus, std::wstring(texts_.Get("Editor.offsetDecrease")), PatternOffsetStep(-1));
@@ -49,7 +49,7 @@ void MusicChannel::DrawPanel(Rect body)
                true, false);
     Button(plus, std::wstring(texts_.Get("Editor.offsetIncrease")), PatternOffsetStep(1));
     DrawSwitch({body.x, body.y + 48, body.width, 32}, std::wstring(texts_.Get("Editor.metronome")),
-               state_.Metronome().Enabled(), [](const EditorActionContext &context) { context.state.ToggleMetronome(); });
+               state_->Metronome().Enabled(), [](const EditorActionContext &context) { context.state.ToggleMetronome(); });
     Button({body.x, body.y + 96, 96, 32}, std::wstring(texts_.Get("Editor.tabs.1")),
            [](const EditorActionContext &context) { context.state.SelectTab(EditorTab::Audio); });
 }

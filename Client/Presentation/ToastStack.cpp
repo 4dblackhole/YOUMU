@@ -72,7 +72,7 @@ namespace
 void ToastStack::Initialize(ScreenVisual2DManager &visuals, const IWindowSize &window)
 {
     visuals_ = &visuals;
-    window_ = &window;
+    window_ = Borrowed<const IWindowSize>(window);
     canvas_ = visuals.CreateOwnedCanvas({{1280, 720}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
     if (canvas_.Get() == nullptr)
         throw std::runtime_error("Failed to create the toast canvas."); // style-allow(throw): a screen manager that makes no Canvas is broken, as for the other overlays.
@@ -86,7 +86,7 @@ void ToastStack::Shutdown() noexcept
     canvas_.Reset();
     toasts_.clear();
     visuals_ = nullptr;
-    window_ = nullptr;
+    window_.Reset();
     lift_ = 0;
     pressedOnToast_ = pressedElsewhere_ = false;
 }
@@ -219,7 +219,7 @@ void ToastStack::TrackPress(const InputState &input, const std::optional<std::si
         {
             Toast &toast = toasts_[*hovered];
             if (toast.content.folder)
-                folders_.Open(*toast.content.folder);
+                folders_->Open(*toast.content.folder);
             toast.timeline.Dismiss();
         }
     }

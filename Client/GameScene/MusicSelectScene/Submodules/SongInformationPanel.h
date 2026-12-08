@@ -53,7 +53,7 @@ class SongInformationPanel final
     void SetStatHint(std::size_t stat, const PhantomCore::TooltipContent &hint);
 
     const SongSelectUi ui_;
-    SongBackgroundPreview &artwork_; // MusicSelectView's, which outlives its parts.
+    PhantomCore::Borrowed<SongBackgroundPreview> artwork_; // MusicSelectView's, which outlives its parts.
     // The artist's and the creator's icon images (see MusicSelectView::Parts).
     PhantomCore::ImageLease artistImage_, creatorImage_;
     PhantomCore::Visual2DNode &panel_;

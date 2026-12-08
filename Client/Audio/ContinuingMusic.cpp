@@ -72,7 +72,7 @@ void ReleasedMusicBus::Apply()
 }
 
 ContinuingMusic::ContinuingMusic(AudioPlaybackManager &playback, AudioSystem &audio, Parts parts)
-    : playback_(&playback), audio_(&audio), parts_(std::move(parts))
+    : playback_(playback), audio_(audio), parts_(std::move(parts))
 {
 }
 

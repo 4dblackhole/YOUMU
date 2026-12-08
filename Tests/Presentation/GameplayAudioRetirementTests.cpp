@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <stdexcept>
+#include "../TestFailureReporting.h"
 
 using namespace PhantomCore;
 
@@ -453,6 +454,28 @@ namespace
         audio.Shutdown();
     }
 
+    // Song select's preview borrows the engine's audio system until its Shutdown. The engine ends the audio system
+    // before the game client that owns the preview (YOUMUGame's song library), so a borrow kept past Shutdown stops a
+    // checked (Debug) run when the audio system goes; this one ends first.
+    void TestPreviewShutdownEndsAudioBorrow()
+    {
+        constexpr std::size_t Borrowing = PHANTOMCORE_CHECK_BORROWS ? 1 : 0;
+        AudioPlaybackManager playback;
+        SongPreviewController preview(playback);
+        {
+            AudioSystem audio;
+            std::string error;
+            Check(audio.Initialize({}, &CreateBusBackend, &CreateClip, error), error.c_str());
+            preview.Initialize(audio);
+            Check(audio.Borrows().Count() == Borrowing, "The preview borrows the audio system once initialized.");
+            preview.Shutdown();
+            Check(audio.Borrows().Count() == 0, "Shutdown lets the audio system go.");
+            audio.Shutdown();
+        }
+        // The audio system is gone, as after the engine's Run; the preview is destroyed later with nothing to stop.
+        Check(!preview.State().IsPlaying(), "The preview plays nothing after Shutdown.");
+    }
+
     void TestRetirement(StopBehavior behavior)
     {
         const auto probe = std::make_shared<ClipProbe>();
@@ -570,6 +593,7 @@ void TestCancelUnusedLoad()
 
 int main()
 {
+    ReportTestFailuresWithoutWindows();
     unsigned failures{};
     try
     {
@@ -578,6 +602,7 @@ int main()
         std::cout << "PASS player volumes\n";
         TestMusicHandoff();
         TestMusicHandoffEnds();
+        TestPreviewShutdownEndsAudioBorrow();
         std::cout << "PASS music hand-over\n";
     }
     catch (const std::exception& error)

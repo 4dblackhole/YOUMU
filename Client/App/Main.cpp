@@ -49,6 +49,20 @@ namespace
 #endif
     }
 
+    // The C runtime's abort box and Debug assertion boxes wait for a person. A run a test started must end on its own:
+    // the crash dump, the log line and the exit code report it, and the C runtime's own text goes to stderr (where a
+    // checked build also reports a broken borrow). A person's run keeps the boxes.
+    void ReportAbortsWithoutWindows() noexcept
+    {
+        static_cast<void>(_set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT));
+#ifdef _DEBUG
+        static_cast<void>(_CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG));
+        static_cast<void>(_CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR));
+        static_cast<void>(_CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG));
+        static_cast<void>(_CrtSetReportFile(_CRT_ERROR, _CRTDBG_FILE_STDERR));
+#endif
+    }
+
     using VersionFunction = LONG(WINAPI *)(OSVERSIONINFOW *);
     // The newest dump files that stay in <game>/Data/Crash.
     constexpr std::uint32_t KeptCrashDumps = 5;
@@ -186,17 +200,31 @@ namespace
 
     // Dump files go to crashDirectory: <game>/Data/Crash, or under --log-dir. Without them the game runs on, like
     // it runs without a log.
-    void UseCrashDumps(std::variant<CrashDumpService, std::string> &dumps, GameDiagnostics &diagnostics,
-                       const std::filesystem::path &crashDirectory)
+    // Lends the crash dump service to the diagnostics for the run and ends that borrow when it goes. Declared after
+    // the service, it goes first, so the service never ends while the diagnostics still borrow it.
+    class CrashDumpLoan final
     {
-        if (const std::string *const failure = std::get_if<std::string>(&dumps))
+      public:
+        CrashDumpLoan(std::variant<CrashDumpService, std::string> &dumps, GameDiagnostics &diagnostics,
+                      const std::filesystem::path &crashDirectory)
+            : diagnostics_(diagnostics)
         {
-            game_log::Write("crash dumps are off: " + *failure);
-            return;
+            if (const std::string *const failure = std::get_if<std::string>(&dumps))
+            {
+                game_log::Write("crash dumps are off: " + *failure);
+                return;
+            }
+            diagnostics.UseDumps(&std::get<CrashDumpService>(dumps));
+            diagnostics.UseGpuDumpDirectory(crashDirectory);
         }
-        diagnostics.UseDumps(&std::get<CrashDumpService>(dumps));
-        diagnostics.UseGpuDumpDirectory(crashDirectory);
-    }
+        ~CrashDumpLoan() { diagnostics_->UseDumps(nullptr); }
+        CrashDumpLoan(const CrashDumpLoan &) = delete;
+        CrashDumpLoan &operator=(const CrashDumpLoan &) = delete;
+
+      private:
+        // wWinMain's, declared before the service and this loan, so it outlives both.
+        PhantomCore::Borrowed<GameDiagnostics> diagnostics_;
+    };
 }
 
 int WINAPI wWinMain(
@@ -234,6 +262,9 @@ int WINAPI wWinMain(
     const bool smokeTest = route.smokeTest;
 
     LogStart(route.initialScene, smokeTest, launch);
+    // Tests start the game as a smoke test, a crash test or with a log folder of their own (--log-dir).
+    if (smokeTest || launch.crashTest.has_value() || !launch.logDirectory.empty())
+        ReportAbortsWithoutWindows();
     // A crash test asked for wrongly (several, or an unknown name) cannot check what was meant: the run reports it
     // like any other startup error and ends before the window, so no test runs.
     if (launch.crashTestError)
@@ -253,7 +284,7 @@ int WINAPI wWinMain(
                                                      : launch.logDirectory / L"Crash";
     std::variant<CrashDumpService, std::string> dumps =
         CrashDumpService::Start(crashDirectory, L"youmu", KeptCrashDumps, &dumpLog);
-    UseCrashDumps(dumps, *diagnostics, crashDirectory);
+    const CrashDumpLoan dumpLoan(dumps, *diagnostics, crashDirectory);
 
     // Specialized hidden routes exercise catalog widgets and layered Taiko
     // assets without changing the normal executable's Logo entry point.
