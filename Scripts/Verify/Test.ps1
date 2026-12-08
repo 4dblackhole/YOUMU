@@ -1,6 +1,7 @@
-﻿param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug', [string[]]$Runners = @(), [switch]$AllRunners, [switch]$Core,
-      [switch]$NoBuildCache, [switch]$Asan)
+﻿param([ValidateSet('Debug', 'Release', 'QA')][string]$Configuration = 'Debug', [string[]]$Runners = @(), [switch]$AllRunners, [switch]$Core,
+      [switch]$Smoke, [switch]$NoBuildCache, [switch]$Asan)
 # 로직·카탈로그 테스트, smoke 4종(-Core), 이름을 준 Presentation 러너(-Runners A,B 또는 -AllRunners)를 차례로 돌립니다.
+# -Smoke는 로직 테스트 없이 smoke 4종만 돌립니다(QA: 도메인 라이브러리는 Release 빌드를 쓰므로 로직 테스트는 Release가 봅니다).
 # smoke는 Client 프로젝트가 만든 게임 exe(msbuild의 TargetPath)만 실행하고, 실행한 경로를 출력합니다. 없으면 실패합니다.
 # 실행하는 동안 Engine 잠금을 쥐므로 다른 세션의 빌드·엔진 검사와 겹치지 않습니다. 로그: build/verify/
 # -AllRunners는 Tests/Presentation/Run*.ps1 전부입니다(측정 하네스 RunGameplayTimingProbe 제외).
@@ -12,7 +13,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Common.ps1')
 Enter-YoumuDevShell
 if (-not $env:FMOD_ROOT) { throw 'FMOD_ROOT를 설정하세요(Presentation 러너가 FMOD import library를 링크합니다).' }
-if ($Asan -and $Core) { throw '-Asan은 러너만 계측합니다. -Core 없이 실행하세요.' }
+if ($Asan -and ($Core -or $Smoke)) { throw '-Asan은 러너만 계측합니다. -Core·-Smoke 없이 실행하세요.' }
 # 스위치가 켠 환경 변수는 끝날 때(아래 finally) 원래 값으로 돌립니다. 셸에서 & 나 dot-source로 실행해도 다음 실행에
 # 남지 않습니다. 바꾸는 것은 try 안에서만 합니다.
 $savedTestEnvironment = @{ YOUMU_TEST_BUILD_CACHE = $env:YOUMU_TEST_BUILD_CACHE; YOUMU_TEST_ASAN = $env:YOUMU_TEST_ASAN }
@@ -68,6 +69,8 @@ try {
         $log = Join-Path $script:VerifyLogDir "logic-$Configuration.log"
         & "./bin/x64/$Configuration/YOUMU.Rhythm.Tests.exe" --catalog-root Client/Assets/Songs *> $log
         if ($LASTEXITCODE -ne 0) { $failed += 'logic'; Get-Content $log -Tail 15 } else { "PASS logic: $(Get-Content $log -Tail 1)" }
+    }
+    if ($Core -or $Smoke) {
         # 게임 exe는 Client 프로젝트의 출력 경로로 찾습니다. 폴더의 다른 exe(측정·진단용)를 게임으로 잘못 고르지 않습니다.
         $exe = "$(& msbuild Client/YOUMU.Client.vcxproj -nologo -getProperty:TargetPath "-p:Configuration=$Configuration" -p:Platform=x64)".Trim()
         if ($LASTEXITCODE -ne 0 -or -not $exe) { throw 'Client 프로젝트의 출력 경로(TargetPath)를 읽지 못했습니다.' }

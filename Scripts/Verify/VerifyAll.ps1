@@ -1,6 +1,7 @@
 ﻿param([string]$Runners = '', [switch]$SkipAnalysis, [switch]$Full, [switch]$Asan)
 # 코드 변경의 전체 검증을 차례로 실행합니다. 첫 실패 단계에서 멈춥니다(Docs/Contributing/Verification.md).
-#   Debug 빌드 → Debug 테스트 → Release 빌드 → Release 테스트 → Client 코드 분석 Debug/Release → 아키텍처 검사
+#   Debug 빌드 → Debug 테스트 → Release 빌드 → Release 테스트 → QA 빌드 → QA smoke·CrashDiagnosticsTests
+#   → Client 코드 분석 Debug/Release → 아키텍처 검사
 #   → 조건식 검사(count_conditions/count_expressions) → 스타일 검사(check_style: YOUMU, 서브모듈 엔진)
 # -Runners를 비우면 Presentation 러너 전부, 'A,B'를 주면 그 러너만 돌립니다.
 # 러너의 테스트 exe와 코드 분석은 지난 실행 뒤에 바뀐 부분만 다시 만듭니다(Test.ps1, Build.ps1).
@@ -26,6 +27,9 @@ Stage 'Debug tests' { powershell -NoProfile -ExecutionPolicy Bypass -File "$here
 if ($Asan) { Stage 'Debug ASan tests' { powershell -NoProfile -ExecutionPolicy Bypass -File "$here/Test.ps1" -Configuration Debug -Asan @runnerArgs } }
 Stage 'Release build' { powershell -NoProfile -ExecutionPolicy Bypass -File "$here/Build.ps1" -Configuration Release }
 Stage 'Release tests' { powershell -NoProfile -ExecutionPolicy Bypass -File "$here/Test.ps1" -Configuration Release -Core @runnerArgs }
+# QA(Release + 빌림 검사, 감시 모드 exe)는 smoke 4종과 빌림 위반이 덤프·로그에 남는지(CrashDiagnostics)만 봅니다.
+Stage 'QA build' { powershell -NoProfile -ExecutionPolicy Bypass -File "$here/Build.ps1" -Configuration QA }
+Stage 'QA tests' { powershell -NoProfile -ExecutionPolicy Bypass -File "$here/Test.ps1" -Configuration QA -Smoke -Runners CrashDiagnosticsTests }
 if (-not $SkipAnalysis) {
     Stage 'Debug analysis' { powershell -NoProfile -ExecutionPolicy Bypass -File "$here/Build.ps1" -Configuration Debug @analysisArgs }
     Stage 'Release analysis' { powershell -NoProfile -ExecutionPolicy Bypass -File "$here/Build.ps1" -Configuration Release @analysisArgs }

@@ -19,7 +19,7 @@
 | 문서만 바꿨을 때 | 링크·앵커, 공백(C++ 빌드 없음) | `python Scripts/Verify/check_links.py`, `git diff --check` |
 | PR 전(대상 검사) | 바꾼 범위의 빌드, 로직·smoke, 바꾼 기능의 러너([새 테스트](#기능-테스트-만들기) 포함), 조건식, [스타일](#스타일-검사), 코드·프로젝트를 바꿨으면 아키텍처 | `Build.ps1`, `Test.ps1 -Core -Runners <러너>`, `count_conditions.py --check`, `count_expressions.py --check`, `check_style.py --changed`, `Scripts/CheckArchitecture.ps1`, `git diff --check` |
 | 기능을 만들거나 바꿨을 때 | 그 동작만 되풀이하는 [대상 스트레스](#장시간-시험은-관련-변경이-있을-때만) | 임시 코드, `--stress=` |
-| main 병합 전(전체) | Debug/Release 솔루션 빌드, 로직·카탈로그, 구성마다 smoke 4종, 러너, Client 코드 분석, 아키텍처, 조건식, 스타일 | `VerifyAll.ps1` |
+| main 병합 전(전체) | Debug/Release 솔루션 빌드, 로직·카탈로그, 구성마다 smoke 4종, 러너, QA 빌드와 그 smoke 4종·`CrashDiagnosticsTests`, Client 코드 분석, 아키텍처, 조건식, 스타일 | `VerifyAll.ps1` |
 | 데모 갱신 전 | 병합 전 검사. 병합된 변경이 그 경로를 바꿨을 때만 [같은 부하](#gpu-장시간-시험)를 1~2분씩 | `StressClient`, `--stress=` |
 | 변경이 상당히 쌓였을 때 한 번 | [GPU 장시간 시험](#gpu-장시간-시험) 전체 | 같음 |
 | 큰 묶음을 병합한 뒤 한 번 | 러너를 AddressSanitizer로(해제한 메모리 읽기 같은 메모리 오류) | `VerifyAll.ps1 -Asan` |
@@ -94,9 +94,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 
 | 스크립트 | 인자(기본값) | 하는 일 |
 | --- | --- | --- |
-| `VerifyAll.ps1` | `-Runners "A,B"`(비우면 전부), `-SkipAnalysis`, `-Full`, `-Asan` | Debug 빌드 → Debug 테스트 →(`-Asan`: Debug ASan 러너) → Release 빌드 → Release 테스트 → Client 코드 분석 Debug/Release → 아키텍처 → 조건식 둘 → 스타일 self-test → 스타일(YOUMU, 서브모듈 엔진). 첫 실패에서 멈춘다 |
-| `Build.ps1` | `-Configuration`(Debug), `-Target`(Build), `-Analyze` | 솔루션 빌드. `-Analyze`는 Client 코드 분석만 |
-| `Test.ps1` | `-Configuration`(Debug), `-Core`, `-Runners A,B`, `-AllRunners`, `-NoBuildCache`, `-Asan` | `-Core`: 로직·카탈로그 테스트와 smoke 4종. 이어서 고른 러너 |
+| `VerifyAll.ps1` | `-Runners "A,B"`(비우면 전부), `-SkipAnalysis`, `-Full`, `-Asan` | Debug 빌드 → Debug 테스트 →(`-Asan`: Debug ASan 러너) → Release 빌드 → Release 테스트 → QA 빌드 → QA smoke 4종·`CrashDiagnostics` → Client 코드 분석 Debug/Release → 아키텍처 → 조건식 둘 → 스타일 self-test → 스타일(YOUMU, 서브모듈 엔진). 첫 실패에서 멈춘다 |
+| `Build.ps1` | `-Configuration`(Debug, Release, QA), `-Target`(Build), `-Analyze` | 솔루션 빌드. `-Analyze`는 Client 코드 분석만 |
+| `Test.ps1` | `-Configuration`(Debug, Release, QA), `-Core`, `-Smoke`, `-Runners A,B`, `-AllRunners`, `-NoBuildCache`, `-Asan` | `-Core`: 로직·카탈로그 테스트와 smoke 4종. `-Smoke`: smoke 4종만. 이어서 고른 러너 |
 | `SyntaxCheck.ps1` | `-Files a.cpp,b.cpp`, `-Tests` | 잠금 없이 `cl /Zs`로 문법만. `-Tests`는 `Pch.h`를 강제로 넣지 않는다 |
 | `Architecture.ps1` | `CheckArchitecture.ps1`의 인자 | `rg`를 확인하고 `Scripts/CheckArchitecture.ps1` 실행 |
 | `count_conditions.py` | `--check`, `--list`, `[폴더…]` | `if`·`while` 조건 안에 `&&`·`\|\|`가 세 개 이상인 자리(Tests 포함). `--check`는 있으면 종료 코드 1 |
@@ -208,7 +208,7 @@ python Scripts/Verify/check_style.py --self-test       # 규칙마다 일부러 
 
 | 작업 | 하는 일 | 하지 않는 것 |
 | --- | --- | --- |
-| `domain` | Debug/Release로 `Tests/Rhythm/YOUMU.Rhythm.Tests.vcxproj`를 빌드하고 로직 테스트 실행 | 엔진 checkout, FMOD SDK. 곡이 Git에 없어 `--catalog-root` 테스트(곡 목록·판정 회귀·YME·전체 노트 재생)는 개발 PC의 `Test.ps1`만 돌린다 |
+| `domain` | Debug/Release로 `Tests/Rhythm/YOUMU.Rhythm.Tests.vcxproj`를 빌드하고 로직 테스트 실행 | 엔진 checkout, FMOD SDK. 곡이 Git에 없어 `--catalog-root` 테스트(곡 목록·판정 회귀·YME·전체 노트 재생)는 개발 PC의 `Test.ps1`만 돌린다. QA는 도메인 라이브러리의 Release를 쓰므로 따로 없다(QA 빌드는 엔진 CPU CI와 `VerifyAll.ps1`) |
 | `architecture` | 엔진 서브모듈 checkout, `Scripts/CheckArchitecture.ps1 -AllowMissingConverter`, 스타일 self-test와 스타일 검사 | 엔진 빌드, FMOD 설치 |
 
 - `-AllowMissingConverter`는 변환기 형제 저장소가 없을 때만 변환기 프로젝트 세 개와 그 저장소 아래의 누락 참조를 경고로

@@ -36,6 +36,11 @@ struct DiagnosticsLaunchOptions
         // would. Nothing catches it: the dump service writes its file and
         // Windows ends the process.
         Crash,
+        // borrow: one Update destroys an object while a Borrowed still points
+        // at it. A build that checks borrows (Debug, QA) stops there: the dump
+        // and the log name the object and where it was borrowed. Other builds
+        // refuse the switch as a startup error.
+        BrokenBorrow,
     };
     std::optional<CrashTest> crashTest;
     // Why the command line's crash test cannot run: --crash-test= given more
@@ -43,11 +48,13 @@ struct DiagnosticsLaunchOptions
     // that is none of the above. crashTest is then empty, and the game reports
     // this as a startup error and ends before any test runs.
     std::optional<std::string> crashTestError;
-    // --diagnostics=watch: the watch mode, for this run only and without a
-    // change to Option.ini. Device removed data is on and every second of
-    // statistics goes to the log as it comes. It is the one switch here that
-    // players use: the launcher file next to the game passes it.
+    // The watch mode, for this run only and without a change to Option.ini.
+    // Device removed data is on and every second of statistics goes to the
+    // log as it comes. The QA build (YOUMU_QA_BUILD), the one testers start,
+    // always runs in it; another build only with --diagnostics=watch.
     bool watch{};
+    // Whether the command line asked for the watch mode with --diagnostics=watch.
+    bool watchAsked{};
     // --stress=cycle | --stress=editor with --stress-seconds=<n> (default 600): a hidden test route that repeats one
     // routine fast and then quits. cycle goes song select -> play -> result -> song select; editor adds, undoes and
     // redoes notes and re-enters the editor. Pair it with --diagnostics=watch to log every second. A normal run
@@ -70,6 +77,8 @@ struct DiagnosticsLaunchOptions
     [[nodiscard]] const char *CrashTestName() const noexcept;
     // "watch" or "normal", for the log.
     [[nodiscard]] const char *ModeName() const noexcept { return watch ? "watch" : "normal"; }
+    // Why a watch mode run watches, for the log: "--diagnostics=watch" or "QA build".
+    [[nodiscard]] const char *WatchReason() const noexcept { return watchAsked ? "--diagnostics=watch" : "QA build"; }
 };
 
 [[nodiscard]] DiagnosticsLaunchOptions ParseDiagnosticsLaunchOptions(std::wstring_view commandLine);
