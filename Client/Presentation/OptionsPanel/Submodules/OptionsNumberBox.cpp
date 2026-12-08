@@ -7,10 +7,9 @@ using namespace PhantomCore;
 using namespace options_ui;
 
 void OptionsNumberBox::Create(OptionsContext &context, const Rect bounds, const NumberBoxRange range,
-                              NumberBoxStyle style, const std::string &name, Binding binding)
+                              NumberBoxStyle style, const std::string &name, const double shown)
 {
-    binding_ = std::move(binding);
-    node_ = CreateNumberBox(context.Content(), bounds, range, binding_.read(), std::move(style), name);
+    node_ = CreateNumberBox(context.Content(), bounds, range, shown, std::move(style), name);
 }
 
 void OptionsNumberBox::SetRange(const NumberBoxRange range)
@@ -19,20 +18,24 @@ void OptionsNumberBox::SetRange(const NumberBoxRange range)
         box->SetRange(range);
 }
 
-void OptionsNumberBox::Refresh()
+void OptionsNumberBox::Refresh(const double shown)
 {
     auto *box = Find();
     if (box == nullptr)
         return;
     if (!OwnsKeyboard() && !box->IsDragging())
-        box->SetValue(binding_.read());
+        box->SetValue(shown);
 }
 
-bool OptionsNumberBox::ProcessAction(OptionsContext &context, const OptionsCategory &owner, const Action &action)
+std::optional<OptionsNumberBox::Handled> OptionsNumberBox::ProcessAction(OptionsContext &context,
+                                                                        const OptionsCategory &owner,
+                                                                        const Action &action)
 {
     if (node_ == nullptr || action.source != node_->Id())
-        return false;
+        return std::nullopt;
     const auto type = action.Type();
+    // Giving the keyboard up applies the step that waited; a value the same action commits replaces it.
+    Handled handled;
     if (type == ActionType::ValueChanged)
         context.CollapseCombos();
     else if (action.FocusGained() == true)
@@ -43,38 +46,37 @@ bool OptionsNumberBox::ProcessAction(OptionsContext &context, const OptionsCateg
     else if (action.FocusGained() == false)
     {
         releasing_ = false;
-        ApplyPending();
+        handled.apply = TakePending();
     }
     if (type != ActionType::ValueCommitted)
-        return true;
+        return handled;
     // The box keeps its value whole (or to its places) and in its range; a commit without a value changes nothing.
     const std::optional<double> value = action.Value();
     if (!value)
-        return true;
+        return handled;
     if (OwnsKeyboard())
     {
         pending_ = *value;
-        return true;
+        return handled;
     }
     pending_.reset();
-    binding_.apply(*value);
-    return true;
+    handled.apply = value;
+    return handled;
 }
 
-void OptionsNumberBox::EndEdit()
+std::optional<double> OptionsNumberBox::TakePending() noexcept
 {
-    ApplyPending();
+    return std::exchange(pending_, std::nullopt);
+}
+
+void OptionsNumberBox::EndEdit(const double shown)
+{
     auto *box = Find();
     if (box == nullptr || !box->IsEditing())
         return;
-    box->SetValue(binding_.read());
+    box->SetValue(shown);
     box->ReleaseFocus();
     releasing_ = true;
-}
-
-void OptionsNumberBox::DropPending() noexcept
-{
-    pending_.reset();
 }
 
 bool OptionsNumberBox::OwnsKeyboard() const noexcept
@@ -94,19 +96,10 @@ Visual2DNode &OptionsNumberBox::Node() const
     return *node_;
 }
 
-void OptionsNumberBox::Finish() noexcept
-{
-    const std::optional<double> pending = std::exchange(pending_, std::nullopt);
-    // A failed save is reported by OptionSettings::Save's result, not by an exception.
-    if (pending && binding_.store)
-        binding_.store(*pending);
-}
-
 void OptionsNumberBox::Shutdown() noexcept
 {
-    Finish();
+    pending_.reset();
     node_.Reset();
-    binding_ = {};
     releasing_ = false;
 }
 
@@ -115,9 +108,3 @@ NumberBoxComponent *OptionsNumberBox::Find() const noexcept
     return node_ != nullptr ? node_->GetComponent<NumberBoxComponent>() : nullptr;
 }
 
-void OptionsNumberBox::ApplyPending()
-{
-    const std::optional<double> pending = std::exchange(pending_, std::nullopt);
-    if (pending)
-        binding_.apply(*pending);
-}

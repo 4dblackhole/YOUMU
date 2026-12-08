@@ -50,7 +50,7 @@ bool EditorView::UpdateAlert(const InputState &input)
     auto &target = *canvas.Get();
     // The alert's detail scrolls with the wheel.
     pointer_.Process(target, PointerOf(input, SceneWheelDelta(input)));
-    static_cast<void>(target.TakeActions());
+    alert_->ProcessActions(target.TakeActions());
     const auto purpose = alertPurpose_;
     const auto chosen = alert_->Update(input);
     if (alert_->IsOpen())

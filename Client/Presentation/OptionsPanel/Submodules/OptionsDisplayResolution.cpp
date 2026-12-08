@@ -58,16 +58,7 @@ void OptionsDisplay::CreateResolutionControls()
         const float left = ContentLeft + static_cast<float>(side) * (SideBoxWidth + SideGap);
         auto &box = resolutionBoxes_[side];
         box.Create(context_, TopLeft({left, rowTop, SideBoxWidth, ControlHeight}, contentHeight),
-                   SideRange(side, LargestExtent, 0), std::move(look), name,
-                   // No store: a step still waiting as the screen goes is dropped, since the window service may not
-                   // be used once the screen shuts down.
-                   {[this, side] { return static_cast<double>(SideOf(CurrentResolution(), side)); },
-                    [this, side](const double value) {
-                        WindowResolution size = CurrentResolution();
-                        SideRef(size, side) = static_cast<std::uint32_t>(std::llround(value));
-                        ApplyResolution(size);
-                    },
-                    {}});
+                   SideRange(side, LargestExtent, 0), std::move(look), name, ShownSide(side));
         RequireComponent<NumberBoxComponent>(box.Node()).SetCaption(SideLetters[side]);
         const Rect line = TopLeft({left + SideLetterWidth, rowTop, SideBoxWidth - SideLetterWidth, ControlHeight},
                                   contentHeight);
@@ -80,6 +71,18 @@ WindowResolution OptionsDisplay::CurrentResolution() const
     const auto &saved = context_.Settings().Values();
     const auto *window = context_.Window();
     return window ? window->ClientSize() : WindowResolution{saved.windowWidth, saved.windowHeight};
+}
+
+double OptionsDisplay::ShownSide(const std::size_t side) const
+{
+    return static_cast<double>(SideOf(CurrentResolution(), side));
+}
+
+void OptionsDisplay::ApplySide(const std::size_t side, const double value)
+{
+    WindowResolution size = CurrentResolution();
+    SideRef(size, side) = static_cast<std::uint32_t>(std::llround(value));
+    ApplyResolution(size);
 }
 
 void OptionsDisplay::RefreshResolutionControls()
@@ -118,7 +121,7 @@ void OptionsDisplay::RefreshResolutionControls()
     {
         auto &box = resolutionBoxes_[side];
         box.SetRange(SideRange(side, SideOf(largest, side), SideOf(current, side)));
-        box.Refresh();
+        box.Refresh(static_cast<double>(SideOf(current, side)));
         box.Node().SetEnabled(window != nullptr);
     }
 }
@@ -131,17 +134,20 @@ void OptionsDisplay::SelectResolution(const std::size_t index)
         return;
     const WindowResolution size = resolutions_[index];
     for (auto &box : resolutionBoxes_)
-        box.DropPending();
+        static_cast<void>(box.TakePending());
     context_.CancelKeyboardEdit();
     ApplyResolution(size);
 }
 
 bool OptionsDisplay::ProcessResolutionAction(const Action &action)
 {
-    for (auto &box : resolutionBoxes_)
+    for (std::size_t side = 0; side < resolutionBoxes_.size(); ++side)
     {
-        if (!box.ProcessAction(context_, *this, action))
+        const auto handled = resolutionBoxes_[side].ProcessAction(context_, *this, action);
+        if (!handled)
             continue;
+        if (handled->apply)
+            ApplySide(side, *handled->apply);
         // The keys are this box's: a position number being typed ends. (The engine reports the other box's focus
         // loss first, so its waiting step has already applied.)
         if (action.FocusGained() == true)

@@ -45,7 +45,7 @@ bool MusicSelectView::ProcessAlert(const InputState &input)
         return true;
     }
     inputRouter_.Process(*canvas_, CanvasPointerInput(input));
-    static_cast<void>(canvas_->TakeActions());
+    alert_->ProcessActions(canvas_->TakeActions());
     AnswerDeletion(alert_->Update(input));
     if (!alert_->IsOpen())
         inputRouter_.Reset(*canvas_);

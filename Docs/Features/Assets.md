@@ -199,7 +199,8 @@ Menu.Button.Hovered=Menu/bar-hover.png
 
 선택과 갱신:
 
-- `SkinSetSelection`(`YOUMUGame`의 값 멤버)이 INI와 파일 경로를 선택당 한 번 캐시한다. 옵션 창의 스킨 변경만 그것을 바꾼다.
+- `SkinSetSelection`(`YOUMUGame`의 값 멤버)이 INI와 파일 경로를 선택당 한 번 캐시한다. 만들 때·시작할 때·다른 세트를 고를 때
+  읽고, 그림을 물을 때는 디스크를 읽지 않는다. 옵션 창의 스킨 변경만 그것을 바꾼다.
 - 살아 있는 타이틀·곡 선택은 스킨 변경 때 그림을 갱신한다(`SkinVisualComponent`). 플레이·에디터·리절트는 화면 진입 때 읽는다.
   스킨 부품은 보인 키의 그림을 지금 스킨 동안 `ImageLease`로 갖고, 스킨이 바뀌면 새 그림을 받은 뒤 앞 스킨의 `ImageLease`를 끝낸다.
   숨은 노드는 Update를 건너뛰므로 다시 보일 때 바뀐다(그때까지 앞 스킨 그림 하나의 `ImageLease`를 갖는다).

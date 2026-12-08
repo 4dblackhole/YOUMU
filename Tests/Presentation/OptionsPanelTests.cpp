@@ -1668,7 +1668,7 @@ namespace
         alert.Show(unsaved);
         static_cast<void>(alert.Update(idle));
         click(centre(*alert.ButtonNode(0)));
-        static_cast<void>(canvas.TakeActions());
+        alert.ProcessActions(canvas.TakeActions());
         Check(alert.Update(idle) == 0U && !alert.IsOpen(), "Clicking a button chooses it.");
 
         alert.Show(unsaved);
@@ -1732,7 +1732,7 @@ namespace
             return input;
         };
         const std::wstring longName(1200, L'n');
-        dialog.Open({L"Rename", L"Name", L"OK", L"Cancel", longName, nullptr, L"Too long"});
+        dialog.Open({L"Rename", L"Name", L"OK", L"Cancel", longName, L"Too long"});
         auto &field = FindNode(canvas.Root(), "Name.Field");
         Check(dialog.IsOpen() && status() == L"Too long", "A name longer than the field says so when it opens.");
         const Action ok{FindNode(canvas.Root(), "Name.Apply").Id(), Action::Clicked{}, 0};
@@ -1744,12 +1744,16 @@ namespace
               "Enter without a focused field is OK, and still refuses the cut name.");
         ui_modal::SetFieldText(field, L"Short");
         answer = dialog.ProcessInput(press(VK_RETURN), KeyboardResult{});
-        Check(answer.name == L"Short" && !dialog.IsOpen(), "An edited name is taken.");
-        dialog.Open({L"Rename", L"Name", L"OK", L"Cancel", L"Kept", nullptr, L"Too long"});
+        Check(answer.name == L"Short" && dialog.IsOpen(), "An edited name is handed to the opener, which decides.");
+        dialog.Refuse(L"Taken");
+        Check(dialog.IsOpen() && status() == L"Taken", "A name the opener refuses keeps the dialog open with why.");
+        dialog.Close();
+        Check(!dialog.IsOpen(), "The opener closes the dialog when it takes the name.");
+        dialog.Open({L"Rename", L"Name", L"OK", L"Cancel", L"Kept", L"Too long"});
         Check(status().empty(), "A name that fits opens without a reason.");
         answer = dialog.ProcessInput(press(VK_ESCAPE), KeyboardResult{});
         Check(answer.handled && !answer.name && !dialog.IsOpen(), "Escape without a focused field cancels.");
-        dialog.Open({L"Rename", L"Name", L"OK", L"Cancel", L"Kept", nullptr, L"Too long"});
+        dialog.Open({L"Rename", L"Name", L"OK", L"Cancel", L"Kept", L"Too long"});
         answer = dialog.ProcessInput(press(VK_RETURN), KeyboardResult{true});
         Check(!answer.handled && dialog.IsOpen(), "A key the focused field took is not the dialog's.");
         canvas.Overlays().CloseAll();
@@ -1757,7 +1761,7 @@ namespace
         // Short stress: open and close ten thousand times.
         for (int round = 0; round < 10000; ++round)
         {
-            dialog.Open({L"Rename", L"Name", L"OK", L"Cancel", L"Kept", nullptr, L"Too long"});
+            dialog.Open({L"Rename", L"Name", L"OK", L"Cancel", L"Kept", L"Too long"});
             dialog.Close();
         }
         Check(!dialog.IsOpen() && canvas.Overlays().OpenCount() == 0, "Ten thousand opens leave nothing open.");

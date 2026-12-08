@@ -4,9 +4,27 @@
 #include <algorithm>
 #include <utility>
 
+SkinSetSelection::SkinSetSelection(const BuiltInAssets &assets)
+    : assets_(assets), defaultImages_(LoadSkinImages(DefaultsRoot(), DefaultsRoot())), images_(LoadImages(currentName_))
+{
+}
+
 std::filesystem::path SkinSetSelection::SkinsRoot() const
 {
     return assets_.UserAssetRoot() / L"Skins";
+}
+
+std::filesystem::path SkinSetSelection::DefaultsRoot() const
+{
+    return assets_.Root() / L"assets/skins/Default Skin";
+}
+
+SkinImages SkinSetSelection::LoadImages(const std::wstring &name) const
+{
+    auto images = LoadSkinImages(SkinsRoot() / name, DefaultsRoot());
+    for (const auto &diagnostic : images.diagnostics)
+        OutputDebugStringA((diagnostic + "\n").c_str());
+    return images;
 }
 
 std::vector<std::wstring> SkinSetSelection::AvailableNames() const
@@ -36,7 +54,7 @@ void SkinSetSelection::Initialize(const std::wstring &savedName)
     currentName_ = std::ranges::find(names, savedName) != names.end()
         ? savedName : L"Default Skin";
     ++revision_;
-    images_.reset();
+    images_ = LoadImages(currentName_);
 }
 
 const std::wstring &SkinSetSelection::CurrentName() const noexcept { return currentName_; }
@@ -51,7 +69,7 @@ std::optional<std::string> SkinSetSelection::Select(const std::wstring &name)
     {
         currentName_ = name;
         ++revision_;
-        images_.reset();
+        images_ = LoadImages(currentName_);
     }
     return std::nullopt;
 }
@@ -63,17 +81,11 @@ std::filesystem::path SkinSetSelection::Resolve(const std::filesystem::path &rel
 
 std::filesystem::path SkinSetSelection::DefaultImageFor(const std::filesystem::path &image) const
 {
-    static_cast<void>(Image("InGame", ""));
-    const auto key = std::ranges::find_if(images_->paths, [&image](const auto &entry) { return entry.second == image; });
-    if (key == images_->paths.end())
+    const auto key = std::ranges::find_if(images_.paths, [&image](const auto &entry) { return entry.second == image; });
+    if (key == images_.paths.end())
         return {};
-    if (!defaultImages_)
-    {
-        const auto defaults = assets_.Root() / L"assets/skins/Default Skin";
-        defaultImages_ = LoadSkinImages(defaults, defaults);
-    }
-    const auto fallback = defaultImages_->paths.find(key->first);
-    if (fallback == defaultImages_->paths.end() || fallback->second == image)
+    const auto fallback = defaultImages_.paths.find(key->first);
+    if (fallback == defaultImages_.paths.end() || fallback->second == image)
         return {};
     return fallback->second;
 }
@@ -84,7 +96,7 @@ std::filesystem::path SkinSetSelection::StateImage(const std::string_view scene,
     auto stateImage = Image(scene, std::string(key) + "." + std::string(state));
     if (stateImage.empty())
         return {};
-    const auto defaults = (assets_.Root() / L"assets/skins/Default Skin").lexically_normal();
+    const auto defaults = DefaultsRoot().lexically_normal();
     const auto fromDefaults = [&defaults](const std::filesystem::path &image)
     {
         const auto relative = image.lexically_normal().lexically_relative(defaults);
@@ -97,13 +109,6 @@ std::filesystem::path SkinSetSelection::StateImage(const std::string_view scene,
 
 std::filesystem::path SkinSetSelection::Image(std::string_view scene, std::string_view key) const
 {
-    if (!images_)
-    {
-        const auto defaults = assets_.Root() / L"assets/skins/Default Skin";
-        images_ = LoadSkinImages(SkinsRoot() / currentName_, defaults);
-        for (const auto &diagnostic : images_->diagnostics)
-            OutputDebugStringA((diagnostic + "\n").c_str());
-    }
-    const auto found = images_->paths.find(SkinImageKey(scene, key));
-    return found == images_->paths.end() ? std::filesystem::path{} : found->second;
+    const auto found = images_.paths.find(SkinImageKey(scene, key));
+    return found == images_.paths.end() ? std::filesystem::path{} : found->second;
 }

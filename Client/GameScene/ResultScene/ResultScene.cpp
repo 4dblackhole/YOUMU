@@ -141,7 +141,7 @@ void ResultScene::UpdateRecordAlert(const InputState &input)
     pointer.leftButtonReleased = input.WasMouseButtonReleased(MouseButton::Left);
     pointer.wheelDelta = SceneWheelDelta(input);
     recordAlertInput_.Process(canvas, pointer);
-    static_cast<void>(canvas.TakeActions());
+    recordAlert_->ProcessActions(canvas.TakeActions());
     if (recordAlert_->Update(input) == RetryButton)
         StartRecordWrite();
     if (!recordAlert_->IsOpen())

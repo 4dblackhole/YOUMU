@@ -45,6 +45,8 @@ class SongFavoritesPanel final
     // Asks for a folder's name in the name dialog; the answer comes back as one of its actions.
     void EditName(bool create);
     // Creates or renames with the name the dialog took.
+    // A name the dialog handed on: refused there with its reason, or taken (ApplyName) and the dialog closed.
+    void TakeName(std::wstring name);
     void ApplyName(std::wstring name);
     // The set picker's answer, or the Windows file dialog's without one.
     [[nodiscard]] std::optional<std::filesystem::path> PickFile(bool save, const std::wstring &suggestedName) const;

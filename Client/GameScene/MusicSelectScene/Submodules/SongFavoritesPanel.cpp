@@ -261,20 +261,28 @@ void SongFavoritesPanel::EditName(bool create)
     const auto *folder = draft_.Find(selected_);
     if (!create && !folder) return;
     creating_ = create;
-    // The check runs while the dialog is open; this panel owns the dialog, so it outlives the check.
     nameDialog_->Open({std::wstring{texts_->Get(create ? "Favorites.create" : "Favorites.rename")},
                        std::wstring{texts_->Get("Favorites.name")}, std::wstring{texts_->Get("Favorites.ok")},
                        std::wstring{texts_->Get("Favorites.cancel")}, create ? L"" : folder->name,
-                       [this, create](std::wstring &name) -> std::optional<std::wstring>
-                       {
-                           auto checked = SongFavoritesValues::CheckFolderName(name);
-                           if (auto *problem = std::get_if<std::string>(&checked)) return DecodeDisplayText(*problem);
-                           name = std::move(std::get<std::wstring>(checked));
-                           if (auto problem = draft_.NameProblem(name, create ? 0 : selected_))
-                               return DecodeDisplayText(*problem);
-                           return std::nullopt;
-                       },
                        std::wstring{texts_->Get("Favorites.nameTooLong")}});
+}
+void SongFavoritesPanel::TakeName(std::wstring name)
+{
+    // The name dialog handed the name on: it stays open with the reason until a name passes.
+    auto checked = SongFavoritesValues::CheckFolderName(name);
+    if (auto *problem = std::get_if<std::string>(&checked))
+    {
+        nameDialog_->Refuse(DecodeDisplayText(*problem));
+        return;
+    }
+    name = std::move(std::get<std::wstring>(checked));
+    if (auto problem = draft_.NameProblem(name, creating_ ? 0 : selected_))
+    {
+        nameDialog_->Refuse(DecodeDisplayText(*problem));
+        return;
+    }
+    nameDialog_->Close();
+    ApplyName(std::move(name));
 }
 void SongFavoritesPanel::ApplyName(std::wstring name)
 {
@@ -348,7 +356,7 @@ bool SongFavoritesPanel::ProcessAction(const Action &action)
     if (nameDialog_ && nameDialog_->IsOpen())
     {
         auto answer = nameDialog_->ProcessAction(action);
-        if (answer.name) ApplyName(std::move(*answer.name));
+        if (answer.name) TakeName(std::move(*answer.name));
         return answer.handled;
     }
     if (action.Type() != ActionType::Clicked) return false;
@@ -397,7 +405,7 @@ void SongFavoritesPanel::ProcessInput(const InputState &input, const KeyboardRes
     if (nameDialog_ && nameDialog_->IsOpen())
     {
         auto answer = nameDialog_->ProcessInput(input, keys);
-        if (answer.name) ApplyName(std::move(*answer.name));
+        if (answer.name) TakeName(std::move(*answer.name));
         return;
     }
     if (pointer && list_->BoundsInCanvas().Contains(*pointer) && SceneWheelDelta(input) != 0)

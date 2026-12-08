@@ -15,9 +15,13 @@ void EditorAudioTab::InitializeAudioSelection()
         auto &track = node->CreateChild("Audio.Selection." + std::to_string(index));
         track.SetZIndex(2);
         track.AddComponent<RectangleCollider2DComponent>();
+        // A drag across the tracks needs every press, move and release, which the engine hands only to a pointer
+        // handler (an Action carries a click, not a drag). The handler borrows this tab; EditorView's Canvas, and
+        // so the handler, goes before the tabs, and Debug checks it.
         track.AddComponent<PointerReceiverComponent>(
-            [this](Visual2DNode &target, const PointerEvent &event, std::vector<Action> &)
-            { UpdateAudioSelection(target, event); });
+            [tab = PhantomCore::Borrowed<EditorAudioTab>(*this)](Visual2DNode &target, const PointerEvent &event,
+                                                                 std::vector<Action> &)
+            { tab->UpdateAudioSelection(target, event); });
         audioSelectionNodes_[index] = track;
     }
 }
