@@ -1,4 +1,5 @@
 #include "Audio/ContinuingMusic.h"
+#include "Audio/AudioEffectValues.h"
 
 #include <algorithm>
 #include <cmath>
@@ -15,16 +16,11 @@ namespace
     [[nodiscard]] float EasedParameter(const AudioEffectType type, const float from, const double progress)
     {
         if (type == AudioEffectType::Reverb)
-            return static_cast<float>(from + (ReleasedMusicBus::SilentReverbDb - from) * progress);
+            return static_cast<float>(from + (audio_effects::SilentReverbDb - from) * progress);
         const float to =
             type == AudioEffectType::LowPass ? ReleasedMusicBus::OpenLowPassHz : ReleasedMusicBus::OpenHighPassHz;
         const double start = std::max(static_cast<double>(from), 1.0);
         return static_cast<float>(start * std::pow(to / start, progress));
-    }
-
-    [[nodiscard]] AudioEffectParameter ParameterOf(const AudioEffectType type) noexcept
-    {
-        return type == AudioEffectType::Reverb ? AudioEffectParameter::WetLevelDb : AudioEffectParameter::CutoffHz;
     }
 } // namespace
 
@@ -70,7 +66,7 @@ void ReleasedMusicBus::Apply()
             continue;
         }
         const float value = EasedParameter(type, entry.from, progress_);
-        static_cast<void>(entry.effect->SetParameter(ParameterOf(type), value, ignored));
+        static_cast<void>(entry.effect->SetParameter(audio_effects::ParameterOf(type), value, ignored));
     }
     SetPlayerVolume(playerVolume_);
 }

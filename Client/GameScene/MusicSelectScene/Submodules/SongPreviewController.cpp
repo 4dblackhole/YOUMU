@@ -21,7 +21,8 @@ void SongPreviewController::SyncTrack(const std::filesystem::path &audioPath, co
         return;
     }
     // Song select keeps its song audible, but never retries a file that already failed every frame.
-    const bool idle = !transport_.IsPlaying() && !trackFailed_;
+    // Nor one waiting out the pause before its repeat.
+    const bool idle = !transport_.IsPlaying() && !trackFailed_ && !repeatWait_;
     if (resume && idle)
         Play();
 }
@@ -85,6 +86,15 @@ void SongPreviewController::Adopt(ContinuingMusic music)
     trackFailed_ = false;
     startPastEndReported_ = false;
     repeatWait_.reset();
+    if (audioPlayback_.FindVoice(parts->voice) == nullptr)
+    {
+        // It ended just now, before the manager let it go: the song starts at its start position at once.
+        audioSystem_->DiscardClip(std::move(parts->clip));
+        transport_.BeginTrack();
+        transport_.Seek(startMicroseconds_);
+        LoadTrack();
+        return;
+    }
     slot.clip = std::move(parts->clip);
     slot.playbackId = parts->voice;
     slot.audioPath = trackPath_;
@@ -151,6 +161,8 @@ void SongPreviewController::RestartTrack()
 
 void SongPreviewController::LoadTrack()
 {
+    // A file opened afresh plays at normal speed.
+    transportRate_ = 1.0;
     if (pendingPreviewSlot_)
     {
         StopPreviewSlot(previewSlots_[*pendingPreviewSlot_]);
@@ -247,6 +259,10 @@ void SongPreviewController::PlayPendingPreview(const std::size_t slotIndex)
 
 bool SongPreviewController::RestartVoice(PreviewSlot &slot)
 {
+    // A carried song's voice keeps the play's pitch only as set when it started (a restart would play it at 1, and a
+    // time-stretched clip at the play's tempo); its callers open the file afresh at normal speed instead.
+    if (slot.carriedBus)
+        return false;
     // Rewinding or seeking reuses the channel. It resumes once the stream has reached the new position.
     AudioPlaybackSettings settings;
     settings.volume = slot.volume * volumeScale_;
@@ -291,6 +307,7 @@ void SongPreviewController::Play()
         return;
     // A stopped song (the title's Stop, or audio released for play) plays again from its start position.
     const bool fromStop = transport_.Transport() == MusicTransport::Stopped;
+    repeatWait_.reset();
     transport_.Play();
     if (fromStop)
         transport_.Seek(ResolveStartPosition());
@@ -436,7 +453,13 @@ bool SongPreviewController::UpdatePreviewAudio(const double deltaSeconds, const 
 
     if (repeatWait_)
     {
-        // The pause between the end of the song and its repeat.
+        // The pause between the end of the song and its repeat. A screen that does not repeat (the title) takes the
+        // end as it is.
+        if (endBehavior != EndBehavior::Repeat)
+        {
+            repeatWait_.reset();
+            return true;
+        }
         *repeatWait_ -= std::max(deltaSeconds, 0.0);
         if (*repeatWait_ > 0.0)
             return false;
@@ -452,8 +475,10 @@ bool SongPreviewController::UpdatePreviewAudio(const double deltaSeconds, const 
             return false;
         if (endBehavior == EndBehavior::Repeat)
         {
-            // Song select repeats from the start position of the chart chosen now (osu! does the same), after a pause.
+            // Song select repeats from the start position of the chart chosen now (osu! does the same), after a pause;
+            // the song shows as stopped while it waits.
             repeatWait_ = RepeatPauseSeconds;
+            transport_.Stop();
             return false;
         }
         transport_.Stop();

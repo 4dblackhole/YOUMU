@@ -191,6 +191,7 @@
     <ClInclude Include="Audio\GameplayAudioRouter.h" />
     <ClCompile Include="Audio\ContinuingMusic.cpp" />
     <ClInclude Include="Audio\ContinuingMusic.h" />
+    <ClInclude Include="Audio\AudioEffectValues.h" />
     <ClCompile Include="EditorScene\EditorScene.cpp" />
     <ClInclude Include="EditorScene\EditorScene.h" />
     <ClCompile Include="EditorScene\Submodules\EditorAnalysisController.cpp" />
