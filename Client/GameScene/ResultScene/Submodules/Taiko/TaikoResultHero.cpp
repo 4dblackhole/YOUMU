@@ -1,4 +1,5 @@
 #include "Presentation/UiFonts.h"
+#include "Texts/PlayOptionMarks.h"
 #include "Taiko/TaikoModeOptions.h"
 #include "TaikoResultBatchVisual.h"
 #include "TaikoResultLayout.h"
@@ -25,16 +26,6 @@ namespace
     double Hundredths(const double value)
     {
         return std::round(value * 100) / 100;
-    }
-    // A multiplier keeps one decimal (×2.0, ×1.25); a BPM target shows as set.
-    std::wstring ScrollCaption(const PlayOptions &options)
-    {
-        if (options.scrollUnit == PlayOptions::ScrollUnit::Bpm)
-            return std::format(L"{:g}BPM", options.scrollSpeed);
-        auto text = std::format(L"{:g}", options.scrollSpeed);
-        if (text.find(L'.') == std::wstring::npos)
-            text += L".0";
-        return L"×" + text;
     }
 } // namespace
 void TaikoResultView::BuildHero(Visual2DNode &root)
@@ -153,28 +144,31 @@ void TaikoResultView::BuildOptions(Visual2DNode &root)
     };
     const auto text = [&](const char *key) { return std::wstring(texts_->Get(key)); };
     const auto option = [&](const char *key) { return std::wstring(texts_->Get(std::string("PlayOptions.") + key)); };
+    // Every value in the play options' own units (FormatMultiplier and the rest, the texts' [PlayOptions] table).
+    const PlayOptionUnits units = PlayOptionUnitsOf(*texts_);
     std::vector<Tile> tiles;
     if (o.accelerate != 1.0)
     {
-        auto note = std::format(L"{:.2f}x", o.accelerate);
+        auto note = FormatMultiplier(o.accelerate, units);
         if (o.preserveMusicPitch)
             note += L" · " + option("musicPitch");
         if (o.preserveHitSoundPitch)
             note += L" · " + option("hitPitch");
-        tiles.push_back({"accelerate", images_.options.accelerate.Get(), std::format(L"{:.2f}×", o.accelerate),
+        tiles.push_back({"accelerate", images_.options.accelerate.Get(), FormatMultiplier(o.accelerate, units),
                          {option("accelerate"), {}, std::move(note)}, Sun, BrandDeep});
     }
     if (o.mirror)
         tiles.push_back({"mirror",
                          images_.options.mirror.Get(),
                          text("PlayOptions.mirrorTile"),
-                         {option("mirror"), {}, L"Don / Kat"}});
+                         {option("mirror"), {}, option("mirrorDetail")}});
     if (o.random.enabled)
     {
         const double percent = Hundredths(o.random.attemptProbability * 100);
-        tiles.push_back({"random", images_.options.random.Get(), std::format(L"{:g}%", percent),
+        tiles.push_back({"random", images_.options.random.Get(), FormatPercent(percent, units),
                          {option("random"), {},
-                          std::format(L"{} {:g}% · {} {}", option("probability"), percent, option("seed"), o.random.seed)}});
+                          std::format(L"{} {} · {} {}", option("probability"), FormatPercent(percent, units),
+                                      option("seed"), o.random.seed)}});
     }
     if (o.judgeLevel)
     {
@@ -184,9 +178,8 @@ void TaikoResultView::BuildOptions(Visual2DNode &root)
     }
     if (o.scrollUnit == PlayOptions::ScrollUnit::Bpm || o.scrollSpeed != 1.0)
     {
-        const bool bpm = o.scrollUnit == PlayOptions::ScrollUnit::Bpm;
-        tiles.push_back({"scrollSpeed", images_.options.scrollSpeed.Get(), ScrollCaption(o),
-                         {option("scrollSpeed"), {}, std::format(L"{:g}{}", o.scrollSpeed, bpm ? L" BPM" : L"x")}});
+        tiles.push_back({"scrollSpeed", images_.options.scrollSpeed.Get(), FormatOverallSpeed(o, units),
+                         {option("scrollSpeed"), {}, FormatOverallSpeed(o, units)}});
     }
     // The metronome only adds a click; it does not change the play, so it has no tile (user decision 2026-11-22).
     if (o.ignoreScrollEffects)

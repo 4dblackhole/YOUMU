@@ -181,9 +181,7 @@ namespace options_ui
     inline void AddFieldLine(PhantomCore::Visual2DNode &parent, const PhantomCore::Rect bounds, const int boxZIndex,
                              const std::string &name)
     {
-        auto &line = PhantomCore::CreateSprite(parent, {bounds.x, bounds.y, bounds.width, 2}, {}, name);
-        SetPanelColor(line, FieldLineColor);
-        line.SetZIndex(boxZIndex + 1);
+        static_cast<void>(ui_form::AddFieldLine(parent, bounds, boxZIndex, name));
     }
     inline void AddFieldLine(PhantomCore::Visual2DNode &parent, const PhantomCore::Visual2DNode &field,
                              const std::string &name)

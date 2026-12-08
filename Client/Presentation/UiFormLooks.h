@@ -48,4 +48,14 @@ namespace ui_form
         style.underlineThickness = 0;
         return style;
     }
+    // The field line under a box (a number box, a text field): 2 tall at the box's bottom, above the box.
+    inline PhantomCore::Visual2DNode &AddFieldLine(PhantomCore::Visual2DNode &parent, const PhantomCore::Rect bounds,
+                                                   const int boxZIndex, const std::string &name)
+    {
+        auto &line = PhantomCore::CreateSprite(parent, {bounds.x, bounds.y, bounds.width, 2}, {}, name);
+        line.GetComponent<PhantomCore::SpriteVisualComponent>()->SetStyle(
+            {FieldLineColor, FieldLineColor, FieldLineColor, FieldLineColor});
+        line.SetZIndex(boxZIndex + 1);
+        return line;
+    }
 } // namespace ui_form

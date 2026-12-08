@@ -151,8 +151,8 @@ namespace
         auto &canvas = *f.canvas;
         f.panel->Open({}, Taiko());
         const auto bounds = Find(canvas.Root(), "PlayOptions.Panel").BoundsInCanvas();
-        Check(std::abs(bounds.width - 760) < .5F && bounds.x > -640 && bounds.x + bounds.width < 640 && bounds.height <= 720,
-              "The flat modal is 760 wide, centred and within 1280x720.");
+        Check(std::abs(bounds.width - 760) < .5F && bounds.height <= 720, "The flat modal is 760 wide and fits 720 tall.");
+        Check(bounds.x > -640 && bounds.x + bounds.width < 640, "The flat modal is centred within 1280.");
         Check(f.panel->ShownPane() == PlayOptionsPanel::Pane::General, "Play options open on the General tab.");
         const auto &modeLabel = Find(Find(canvas.Root(), "PlayOptions.Tab.Mode"), "Label");
         Check(modeLabel.GetComponent<TextVisualComponent>()->Text() == L"Taiko",
@@ -267,7 +267,7 @@ namespace
         Check(f.panel->ProcessAction(ChooseTab(canvas, "PlayOptions.Unit", L"BPM")) &&
                   ChosenTab(canvas, "PlayOptions.Unit") == L"BPM" && Box(canvas, 0).Value() == 156,
               "x1.20 at base BPM 130 becomes 156 BPM.");
-        Check(TextOf(canvas, "PlayOptions.scrollSpeed.Other") == L"x1.20", "A BPM shows its multiplier.");
+        Check(TextOf(canvas, "PlayOptions.scrollSpeed.Other") == L"1.2x", "A BPM shows its multiplier.");
         Check(Box(canvas, 0).Range().decimals == 0 && Box(canvas, 0).Range().step == 1, "A BPM box counts whole BPM.");
         Check(f.panel->ProcessAction(ChooseTab(canvas, "PlayOptions.Unit", L"x")) && Box(canvas, 0).Value() == 1.2,
               "156 BPM at base BPM 130 is x1.20 again.");
@@ -276,12 +276,12 @@ namespace
         // A dragged or stepped box reports its value: the other unit follows it.
         Box(canvas, 1).SetValue(195);
         Check(f.panel->ProcessAction(ActionFor(canvas, "PlayOptions.accelerate.Box", Action::ValueCommitted{195})) &&
-                  TextOf(canvas, "PlayOptions.accelerate.Other") == L"x1.50",
+                  TextOf(canvas, "PlayOptions.accelerate.Other") == L"1.5x",
               "The other unit follows a committed value.");
         // Accelerate keeps its 0.5..2 multiplier: a BPM past twice the base shows x2.00.
         Box(canvas, 1).SetValue(400);
         static_cast<void>(f.panel->ProcessAction(ActionFor(canvas, "PlayOptions.accelerate.Box", Action::ValueCommitted{400})));
-        Check(TextOf(canvas, "PlayOptions.accelerate.Other") == L"x2.00", "Accelerate shows the multiplier it can play.");
+        Check(TextOf(canvas, "PlayOptions.accelerate.Other") == L"2x", "Accelerate shows the multiplier it can play.");
         // Ranges: a box keeps its number within its unit's range.
         f.panel->ProcessAction(ChooseTab(canvas, "PlayOptions.RateUnit", L"x"));
         Check(Box(canvas, 1).Value() == 2.0, "400 BPM at base 130 is kept at x2.00 when Accelerate turns to x.");
@@ -291,9 +291,8 @@ namespace
         Check(Box(canvas, 0).Value() == .05, "The speed multiplier starts at x0.05.");
         f.panel->Close();
         const auto applied = f.panel->TakeApplied();
-        Check(applied && applied->accelerateUnit == PlayOptions::ScrollUnit::Multiplier && applied->accelerate == 2.0 &&
-                  applied->scrollSpeed == .05,
-              "Done takes the boxes' values in their units.");
+        Check(applied && applied->accelerateUnit == PlayOptions::ScrollUnit::Multiplier, "Done takes Accelerate's unit.");
+        Check(applied->accelerate == 2.0 && applied->scrollSpeed == .05, "Done takes the boxes' values in their units.");
 
         // Without a chart: no base BPM, so the number stays (kept within range) and no other unit is shown.
         f.panel->Open(options, Taiko(std::nullopt));
@@ -339,8 +338,8 @@ namespace
         auto applied = panel.TakeApplied();
         Check(applied && applied->scrollUnit == PlayOptions::ScrollUnit::Bpm && applied->scrollSpeed == 240,
               "Done applies the speed in BPM.");
-        Check(applied->random.enabled && applied->mirror && applied->metronome && applied->ignoreScrollEffects,
-              "Done applies every switch.");
+        Check(applied->random.enabled && applied->mirror, "Done applies Random and Mirror.");
+        Check(applied->metronome && applied->ignoreScrollEffects, "Done applies Metronome and NSV.");
         Check(applied->random.seed == UINT64_MAX && applied->random.attemptProbability == .35,
               "Done applies the Random details with uint64 precision.");
         Check(applied->accelerate == 1.5 && applied->preserveMusicPitch && applied->preserveHitSoundPitch,
@@ -384,13 +383,12 @@ namespace
         const auto defaults = panel.TakeApplied();
         Check(defaults && defaults->scrollUnit == PlayOptions::ScrollUnit::Multiplier && defaults->scrollSpeed == 1,
               "Esc applies every default.");
-        Check(defaults->accelerate == 1 && defaults->random.enabled && !defaults->mirror && !defaults->metronome,
-              "Esc applies every default and the Random just turned on.");
+        Check(defaults->accelerate == 1 && defaults->random.enabled, "Esc applies the default rate and the Random just turned on.");
+        Check(!defaults->mirror && !defaults->metronome, "Esc applies the default switches.");
         Check(!defaults->ignoreScrollEffects && defaults->random.seed == 0 && defaults->random.attemptProbability == 1,
               "Esc applies every default.");
-        Check(!defaults->preserveMusicPitch && defaults->preserveHitSoundPitch && !defaults->judgeLevel &&
-                  TaikoMaxStrokes(*defaults) == 2,
-              "Esc applies every default, the chart's JudgeLevel included.");
+        Check(!defaults->preserveMusicPitch && defaults->preserveHitSoundPitch, "Esc applies the default pitch switches.");
+        Check(!defaults->judgeLevel && TaikoMaxStrokes(*defaults) == 2, "Esc applies the chart's JudgeLevel and Max Stroke 2.");
         // A switch on the other tab takes no action: a stale click is refused.
         panel.Open({}, Taiko());
         Check(!panel.ProcessAction(ActionFor(canvas, "PlayOptions.mirror")), "Hidden controls reject stale actions.");
@@ -425,7 +423,7 @@ namespace
             panel->Open({}, Taiko());
             PlayOptions options;
             options.ignoreScrollEffects = options.mirror = true;
-            const auto tokens = RecordOptionTokens(options, RecordOptionMarksOf(renamed));
+            const auto tokens = RecordOptionTokens(options, RecordOptionMarksOf(renamed), std::nullopt);
             const auto &label = Find(Find(canvas->Root(), "PlayOptions.ignoreScroll"), "Label");
             Check(label.GetComponent<TextVisualComponent>()->Text() == L"XSV" &&
                       tokens == std::vector<std::wstring>{L"MI", L"XSV"},
@@ -521,23 +519,9 @@ namespace
         bool Update(const UpdateContext &context) override
         {
             if (context.totalSeconds > 10) throw std::runtime_error("Native play option render timed out.");
-            // TEMPORARY capture (not committed): General, then the mode's tab.
-            if (!shots_.empty() && report_.rendered)
-            {
-                static_cast<void>(view_->Update({}, 1.0 / 60));
-                if (frame_ == 30) Click("PlayOptions.Tab.Mode");
-                return frame_ < 90;
-            }
             return !report_.rendered;
         }
-        void Render(const RenderContext &context) override
-        {
-            visuals_.Render(context); report_.rendered = true;
-            if (shots_.empty()) return;
-            ++frame_;
-            if (frame_ == 20) saves_.push_back(context.SaveImageFile(std::filesystem::path(shots_) / L"general.png"));
-            if (frame_ == 50) saves_.push_back(context.SaveImageFile(std::filesystem::path(shots_) / L"mode.png"));
-        }
+        void Render(const RenderContext &context) override { visuals_.Render(context); report_.rendered = true; }
         void OnResize(std::uint32_t width, std::uint32_t height) override
         { visuals_.OnResize(width, height); if (view_) view_->OnResize(width, height); }
         void Shutdown() noexcept override
@@ -567,9 +551,6 @@ namespace
             Check(!view_->Update(release, 0), "Panel presses never launch or leave selection.");
         }
         Report &report_; Visual2DCanvas *canvas_{};
-        std::wstring shots_ = [] { wchar_t b[MAX_PATH]{}; const DWORD n = GetEnvironmentVariableW(L"YOUMU_PLAY_OPTIONS_SHOTS", b, MAX_PATH); return std::wstring(b, n < MAX_PATH ? n : 0); }();
-        int frame_{};
-        std::vector<decltype(std::declval<const RenderContext &>().SaveImageFile(std::filesystem::path{}))> saves_;
         ScreenVisual2DManager visuals_; SongSelectionState selection_; TextCatalog texts_{"Client/Texts/Languages"};
         // The fixture's own assets, fonts and skin selection, lent to the options and the view; declared before them.
         const BuiltInAssets assets_ = InstallTestAssets();
