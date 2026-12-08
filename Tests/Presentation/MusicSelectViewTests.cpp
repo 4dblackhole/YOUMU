@@ -48,6 +48,7 @@
 #include <atomic>
 #include <string>
 #include <variant>
+#include "../TestFailureReporting.h"
 using namespace PhantomCore;
 
 void TestPlayOptionsPanel();
@@ -1401,8 +1402,11 @@ namespace
         const UiFonts fonts{assets};
         const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
         const UiTheme &theme = *themeOwner;
-        MusicSelectView view(visuals, selection, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts,
-                             options, skinSelection, theme, PlayRecordDatabasePath(assets.ExecutableDirectory()));
+        // On the heap: tests keep their stack small (Debug borrow checks make views larger).
+        const auto viewOwner = std::make_unique<MusicSelectView>(
+            visuals, selection, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options,
+            skinSelection, theme, PlayRecordDatabasePath(assets.ExecutableDirectory()));
+        MusicSelectView &view = *viewOwner;
         view.Initialize(services);
         InputState input;
         InputStateTestAccess::Key(input, VK_LCONTROL, true);
@@ -4102,6 +4106,7 @@ namespace
 
 int main()
 {
+    ReportTestFailuresWithoutWindows();
     try
     {
         TestConverterProcess();

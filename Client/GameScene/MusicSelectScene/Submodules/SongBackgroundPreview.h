@@ -77,4 +77,12 @@ class SongBackgroundPreview final
     PhantomCore::Visual2DNode *chartBackdrop_{}; // The same; black under both where an offset moves a picture.
     PhantomCore::Visual2DNode *preview_{};
     PhantomCore::Visual2DNode *previewImage_{};
+
+  public:
+    // Lends this object to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.
+    [[nodiscard]] const PhantomCore::BorrowAnchor &Borrows() const noexcept { return borrows_; }
+
+  private:
+    // The anchor: last member, so it is checked first when this object goes.
+    [[msvc::no_unique_address]] PhantomCore::BorrowAnchor borrows_;
 };

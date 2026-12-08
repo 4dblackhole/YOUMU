@@ -113,7 +113,7 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     SongLibrary titleLibrary_;
     SongLibrary editorLibrary_;
     PerformanceBand performanceBand_;
-    PhantomCore::IRenderRateControl *renderRateControl_{}; // Engine-owned.
+    PhantomCore::Borrowed<PhantomCore::IRenderRateControl> renderRateControl_; // Engine-owned.
     VolumeOverlay volumeOverlay_;
     // Opens the screenshot folder from a toast's click; lent to toasts_, declared after it.
     ExplorerFolderOpener folderOpener_;
@@ -121,10 +121,10 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     // skins_ and folderOpener_, declared before them.
     ScreenshotCapture screenshots_;
     ToastStack toasts_;
-    PhantomCore::IWindowControl *windowControl_{};         // Engine-owned; null in offscreen runs.
+    PhantomCore::Borrowed<PhantomCore::IWindowControl> windowControl_;         // Engine-owned; null in offscreen runs.
     std::uint64_t lastPerformanceMeasurementIndex_{};
     std::uint64_t themeSkinRevision_{};
-    GameDiagnostics *const diagnostics_{}; // Owned by wWinMain; null when nothing is recorded.
+    const PhantomCore::Borrowed<GameDiagnostics> diagnostics_; // Owned by wWinMain; null when nothing is recorded.
     const DiagnosticsLaunchOptions launch_;
     // Only a --stress=... run has one (hidden test route).
     std::optional<StressDriver> stress_;

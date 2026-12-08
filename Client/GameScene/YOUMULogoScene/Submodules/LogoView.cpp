@@ -16,7 +16,7 @@ LogoView::LogoView(ScreenVisual2DManager &screenVisuals, TextCatalog &texts, Opt
 void LogoView::Initialize(const EngineServices &services)
 {
     window_.Borrow(services.window);
-    textInput_ = services.textInput;
+    textInput_ = Borrowed<ITextInputHost>(services.textInput);
 
     // FixedHeight keeps the title measured against a 720-unit vertical
     // reference while expanding the logical width for wider screens.
@@ -124,7 +124,7 @@ void LogoView::Shutdown() noexcept
     if (nodes_)
         inputRouter_.Reset(nodes_->canvas);
     keyboard_.Reset();
-    textInput_ = nullptr;
+    textInput_.Reset();
     // Everything on the Canvas is forgotten before its tree is destroyed.
     tooltip_.reset();
     options_.reset();

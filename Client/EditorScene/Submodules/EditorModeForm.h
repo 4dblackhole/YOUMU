@@ -14,23 +14,23 @@ class EditorModeForm final : public IEditorModeForm
     {
     }
 
-    [[nodiscard]] EditorModeAreas Areas() const override { return areas_.Areas(); }
-    [[nodiscard]] bool Holds(Id id) const override { return form_.Node(id) != nullptr; }
+    [[nodiscard]] EditorModeAreas Areas() const override { return areas_->Areas(); }
+    [[nodiscard]] bool Holds(Id id) const override { return form_->Node(id) != nullptr; }
     Id Label(PhantomCore::Rect rect, std::wstring text, const EditorFormText &look) override;
     Id Field(PhantomCore::Rect rect, std::wstring caption, bool number, Commit commit) override;
     Id Button(PhantomCore::Rect rect, std::wstring text, Click click) override;
     Id Switch(PhantomCore::Rect row, std::wstring caption, std::function<void(bool on)> toggle) override;
     Id Choice(PhantomCore::Rect row, std::vector<std::wstring> options, std::function<void(std::size_t)> choose) override;
-    void SetText(Id id, const std::wstring &text) override { form_.SetText(id, text); }
-    void SetChosen(Id id, std::size_t index) override { form_.SetChosen(id, index); }
-    void SetOn(Id id, bool on) override { form_.SetOn(id, on); }
-    void SetVisible(Id id, bool visible) override { form_.SetVisible(id, visible); }
-    void SetEnabled(Id id, bool enabled) override { form_.SetEnabled(id, enabled); }
-    void Place(Id id, PhantomCore::Rect rect) override { form_.Place(id, rect); }
-    void Reset() override { form_.Reset(); }
+    void SetText(Id id, const std::wstring &text) override { form_->SetText(id, text); }
+    void SetChosen(Id id, std::size_t index) override { form_->SetChosen(id, index); }
+    void SetOn(Id id, bool on) override { form_->SetOn(id, on); }
+    void SetVisible(Id id, bool visible) override { form_->SetVisible(id, visible); }
+    void SetEnabled(Id id, bool enabled) override { form_->SetEnabled(id, enabled); }
+    void Place(Id id, PhantomCore::Rect rect) override { form_->Place(id, rect); }
+    void Reset() override { form_->Reset(); }
 
   private:
-    EditorForm &form_;
+    PhantomCore::Borrowed<EditorForm> form_;
     const UiTheme &theme_;
-    const IEditorModeDrawing &areas_;
+    PhantomCore::Borrowed<const IEditorModeDrawing> areas_;
 };

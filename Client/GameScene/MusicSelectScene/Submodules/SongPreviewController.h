@@ -53,7 +53,7 @@ class SongPreviewController final
 
     void Initialize(PhantomCore::AudioSystem &audio)
     {
-        audioSystem_ = &audio;
+        audioSystem_ = PhantomCore::Borrowed<PhantomCore::AudioSystem>(audio);
     }
     // Makes audioPath the current song. startMicroseconds is where it starts and repeats: song select's chosen chart
     // preview position, 0 on the title. A different song starts there; the same song keeps its transport and takes
@@ -117,8 +117,8 @@ class SongPreviewController final
     // The slot's voice, or null when it has none or the manager dropped it.
     [[nodiscard]] PhantomCore::AudioVoice *FindVoice(const PreviewSlot &slot) noexcept;
 
-    PhantomCore::AudioPlaybackManager &audioPlayback_;
-    PhantomCore::AudioSystem *audioSystem_{};
+    PhantomCore::Borrowed<PhantomCore::AudioPlaybackManager> audioPlayback_;
+    PhantomCore::Borrowed<PhantomCore::AudioSystem> audioSystem_;
     std::array<PreviewSlot, 2> previewSlots_{};
     std::optional<std::size_t> currentPreviewSlot_;
     std::optional<std::size_t> pendingPreviewSlot_;

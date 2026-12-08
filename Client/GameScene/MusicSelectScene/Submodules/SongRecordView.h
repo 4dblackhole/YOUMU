@@ -40,7 +40,10 @@ public:
     void Update(const SongCatalogPattern* selected);
     void Invalidate() noexcept { ++revision_; }
     // Rows hint what they do not show (judgement counts, mode, time) on this tooltip.
-    void SetTooltip(PhantomCore::Tooltip &tooltip) noexcept { tooltip_ = &tooltip; }
+    void SetTooltip(PhantomCore::Tooltip &tooltip) noexcept
+    {
+        tooltip_ = PhantomCore::Borrowed<PhantomCore::Tooltip>(tooltip);
+    }
     void OpenFilter();
     void CloseFilter();
     [[nodiscard]] bool FilterVisible() const noexcept { return filterPanel_.IsVisible(); }
@@ -100,7 +103,8 @@ private:
     std::future<Page> job_;
     std::optional<std::int64_t> pendingDelete_;
     std::optional<std::string> deleteError_;
-    PhantomCore::Tooltip *tooltip_{}; // MusicSelectView's (SetTooltip); it outlives this view's use of it.
+    // MusicSelectView's (SetTooltip); it outlives this view's use of it.
+    PhantomCore::Borrowed<PhantomCore::Tooltip> tooltip_;
     std::filesystem::path pattern_;
     std::string mode_, query_;
     // The selected mode's options and, in the same order, their icons (UseModeOptions).

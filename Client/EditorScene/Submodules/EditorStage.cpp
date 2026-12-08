@@ -7,7 +7,7 @@ using namespace PhantomCore;
 void EditorStage::Detach() noexcept
 {
     regions_.clear();
-    visual_ = nullptr;
+    visual_.Reset();
 }
 
 void EditorStage::Begin()

@@ -93,7 +93,7 @@ class LogoView final
     // The keyboard focus: an open drop-down list of the options drawer takes it.
     PhantomCore::Visual2DKeyboardRouter keyboard_;
     // EngineServices::textInput, borrowed from Initialize until Shutdown; null without a window.
-    PhantomCore::ITextInputHost *textInput_{};
+    PhantomCore::Borrowed<PhantomCore::ITextInputHost> textInput_;
     std::optional<PhantomCore::Point> canvasPointer_;
     static constexpr std::size_t MenuItems = 4;
     // The Canvas of canvasHandle_ and its nodes, which it owns: from Initialize until Shutdown.

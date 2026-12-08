@@ -32,7 +32,7 @@ class EditorScene final : public PhantomCore::GameScene
   private:
     // Declared before the view, which borrows it for its whole life and so is destroyed first.
     EditorWorkspace workspace_;
-    AudioAnalysisWorker &analysis_;
+    PhantomCore::Borrowed<AudioAnalysisWorker> analysis_;
     EditorView view_;
     // Volume changes saved while editing (Alt+wheel) reach the playback; it started with the launch request's.
     const OptionSettings &options_; // The game client's (see the constructor).

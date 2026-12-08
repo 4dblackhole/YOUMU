@@ -86,7 +86,7 @@ void SongPreviewController::Adopt(ContinuingMusic music)
     trackFailed_ = false;
     startPastEndReported_ = false;
     repeatWait_.reset();
-    if (audioPlayback_.FindVoice(parts->voice) == nullptr)
+    if (audioPlayback_->FindVoice(parts->voice) == nullptr)
     {
         // It ended just now, before the manager let it go: the song starts at its start position at once.
         audioSystem_->DiscardClip(std::move(parts->clip));
@@ -243,7 +243,7 @@ void SongPreviewController::PlayPendingPreview(const std::size_t slotIndex)
     settings.startPositionMicroseconds = transport_.PositionMicroseconds();
     settings.startPaused = seeks || !transport_.IsPlaying();
     std::string errorMessage;
-    const std::optional<AudioPlaybackId> playbackId = audioPlayback_.Play(slot.clip, settings, nullptr, errorMessage);
+    const std::optional<AudioPlaybackId> playbackId = audioPlayback_->Play(slot.clip, settings, nullptr, errorMessage);
     if (!playbackId)
     {
         FailTrack(errorMessage);
@@ -269,7 +269,7 @@ bool SongPreviewController::RestartVoice(PreviewSlot &slot)
     settings.startPositionMicroseconds = transport_.PositionMicroseconds();
     settings.startPaused = true;
     std::string errorMessage;
-    if (!slot.playbackId || !audioPlayback_.Restart(*slot.playbackId, settings, nullptr, errorMessage))
+    if (!slot.playbackId || !audioPlayback_->Restart(*slot.playbackId, settings, nullptr, errorMessage))
         return false;
     slot.awaitingPreparation = true;
     return true;
@@ -509,7 +509,7 @@ SongPreviewController::PreviewSlot *SongPreviewController::CurrentSlot() noexcep
 
 AudioVoice *SongPreviewController::FindVoice(const PreviewSlot &slot) noexcept
 {
-    return slot.playbackId ? audioPlayback_.FindVoice(*slot.playbackId) : nullptr;
+    return slot.playbackId ? audioPlayback_->FindVoice(*slot.playbackId) : nullptr;
 }
 
 void SongPreviewController::ReleaseAudio() noexcept
@@ -530,6 +530,8 @@ void SongPreviewController::StopPreviewAudio() noexcept
 void SongPreviewController::Shutdown() noexcept
 {
     StopPreviewAudio();
+    // The engine's audio system goes before the game client that owns this; nothing here uses it after Shutdown.
+    audioSystem_.Reset();
 }
 
 void SongPreviewController::ReleaseSlots() noexcept
@@ -549,7 +551,7 @@ void SongPreviewController::StopPreviewSlot(PreviewSlot &slot) noexcept
         try
         {
             std::string ignoredError;
-            static_cast<void>(audioPlayback_.Stop(*slot.playbackId, ignoredError));
+            static_cast<void>(audioPlayback_->Stop(*slot.playbackId, ignoredError));
         }
         catch (...)
         {

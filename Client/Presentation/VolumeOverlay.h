@@ -82,7 +82,7 @@ class VolumeOverlay final
     const UiFonts &fonts_;
     OptionSettings &options_;
     PhantomCore::ScreenCanvasHandle canvas_;
-    PhantomCore::IWindowControl *window_{};
+    PhantomCore::Borrowed<PhantomCore::IWindowControl> window_;
     // This and meters_ hold nodes of canvas_, which owns them; Shutdown forgets them as it releases canvas_.
     PhantomCore::Visual2DNode *panel_{};
     std::array<Meter, 3> meters_{};

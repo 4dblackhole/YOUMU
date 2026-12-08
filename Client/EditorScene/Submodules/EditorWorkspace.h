@@ -1,4 +1,6 @@
 #pragma once
+#include "PhantomCore.h"
+
 #include "EditorAction.h"
 #include "EditorAnalysisController.h"
 #include "App/MusicLoadMode.h"
@@ -380,6 +382,14 @@ class EditorWorkspace final : public IEditorContext
     bool nextXToMusicEnd_{};
     std::uint64_t audioSourceRevision_{};
     bool creating_{};
+
+  public:
+    // Lends this object to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.
+    [[nodiscard]] const PhantomCore::BorrowAnchor &Borrows() const noexcept { return borrows_; }
+
+  private:
+    // The anchor: last member, so it is checked first when this object goes.
+    [[msvc::no_unique_address]] PhantomCore::BorrowAnchor borrows_;
 };
 
 // The pattern offset's controls, which the Audio tab and the Music panel share: a step of milliseconds from the offset

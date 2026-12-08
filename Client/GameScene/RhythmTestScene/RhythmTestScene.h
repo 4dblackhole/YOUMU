@@ -139,7 +139,7 @@ class RhythmTestScene final : public PhantomCore::GameScene
     void ReleasePreparedImages() noexcept;
     // The window's client size now (EngineServices::window); empty before Initialize.
     [[nodiscard]] PhantomCore::WindowResolution Window() const noexcept;
-    PlayResultSlot &results_; // The game client's (see the constructor).
+    PhantomCore::Borrowed<PlayResultSlot> results_; // The game client's (see the constructor).
     // The launch store's snapshot, taken once; declared before controller_, which starts from a copy of it.
     GameplayLaunchRequest launch_;
     // The chart BG both screens show, read at the window's screen step; declared after launch_, whose path it takes.

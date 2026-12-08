@@ -32,48 +32,48 @@ YOUMULogoScene::~YOUMULogoScene() = default;
 void YOUMULogoScene::Initialize(const EngineServices &services)
 {
     // The first title entry starts scanning the Songs folder.
-    library_.Initialize(services.audio);
+    library_->Initialize(services.audio);
     view_.Initialize(services);
 }
 void YOUMULogoScene::BeginScene()
 {
     keepPlaybackOnExit_ = false;
     // Back from song select: the title plays from the beginning from its first frame, buttons included.
-    library_.SyncStart(SongLibrary::Screen::Title);
+    library_->SyncStart(SongLibrary::Screen::Title);
     view_.BeginScene();
     ShowPlayer();
 }
 void YOUMULogoScene::EndScene() noexcept
 {
     if (!keepPlaybackOnExit_)
-        library_.ReleaseAudio();
+        library_->ReleaseAudio();
     keepPlaybackOnExit_ = false;
     view_.EndScene();
 }
 void YOUMULogoScene::Update(const UpdateContext &context,
                                  SceneManager &scenes)
 {
-    if (library_.SongsRootChanged())
-        library_.RefreshCatalog();
-    library_.PollCatalog();
-    library_.ChooseTitleTrack();
+    if (library_->SongsRootChanged())
+        library_->RefreshCatalog();
+    library_->PollCatalog();
+    library_->ChooseTitleTrack();
     ShowPlayer();
     const auto command = view_.Update(context.input, context.deltaSeconds);
     if (command.player)
         std::visit([this](const auto kind) { Run(kind); }, *command.player);
-    library_.UpdatePlayback(context.deltaSeconds, SongLibrary::Screen::Title);
+    library_->UpdatePlayback(context.deltaSeconds, SongLibrary::Screen::Title);
     ShowPlayer();
     if (command.menu)
         std::visit([&](const auto kind) { Run(kind, scenes); }, *command.menu);
 }
 
-void YOUMULogoScene::Run(TitlePlayerCommand::TogglePlay) { library_.Player().TogglePlay(); }
-void YOUMULogoScene::Run(TitlePlayerCommand::Stop) { library_.Player().Stop(); }
-void YOUMULogoScene::Run(TitlePlayerCommand::Next) { library_.StepTrack(1); }
-void YOUMULogoScene::Run(TitlePlayerCommand::Previous) { library_.PreviousTrack(); }
+void YOUMULogoScene::Run(TitlePlayerCommand::TogglePlay) { library_->Player().TogglePlay(); }
+void YOUMULogoScene::Run(TitlePlayerCommand::Stop) { library_->Player().Stop(); }
+void YOUMULogoScene::Run(TitlePlayerCommand::Next) { library_->StepTrack(1); }
+void YOUMULogoScene::Run(TitlePlayerCommand::Previous) { library_->PreviousTrack(); }
 void YOUMULogoScene::Run(const TitlePlayerCommand::Seek seek)
 {
-    auto &player = library_.Player();
+    auto &player = library_->Player();
     if (const auto duration = player.State().DurationMicroseconds())
         player.Seek(static_cast<std::uint64_t>(
             std::llround(static_cast<double>(seek.ratio) * static_cast<double>(*duration))));
@@ -98,7 +98,7 @@ bool YOUMULogoScene::ArtworkSource::Matches(const SongCatalogPattern &chart) con
 
 void YOUMULogoScene::ShowPlayer()
 {
-    const auto *song = library_.FocusedSong();
+    const auto *song = library_->FocusedSong();
     if (song == nullptr)
     {
         player_ = {};
@@ -118,14 +118,14 @@ void YOUMULogoScene::ShowPlayer()
         artworkSource_.reset(); // player_.song was replaced without its artwork.
     }
     ShowArtwork(*song);
-    const auto &state = library_.Player().State();
+    const auto &state = library_->Player().State();
     player_.playback = {state.IsPlaying(), state.PositionMicroseconds(), state.DurationMicroseconds()};
     view_.SetPlayer(player_);
 }
 
 void YOUMULogoScene::ShowArtwork(const SongCatalogEntry &song)
 {
-    const auto *chart = ArtworkChart(song, library_.Selection().PatternIndex());
+    const auto *chart = ArtworkChart(song, library_->Selection().PatternIndex());
     if (chart == nullptr)
     {
         player_.song->artwork.clear();
@@ -134,7 +134,7 @@ void YOUMULogoScene::ShowArtwork(const SongCatalogEntry &song)
     }
     if (artworkSource_ && artworkSource_->Matches(*chart))
         return;
-    player_.song->artwork = library_.FocusedArtwork();
+    player_.song->artwork = library_->FocusedArtwork();
     artworkSource_ = ArtworkSource{chart->patternPath, chart->pattern.backgroundFile};
 }
 
@@ -160,6 +160,6 @@ void YOUMULogoScene::OnResize(std::uint32_t width, std::uint32_t height)
 }
 void YOUMULogoScene::Shutdown() noexcept
 {
-    library_.Shutdown();
+    library_->Shutdown();
     view_.Shutdown();
 }

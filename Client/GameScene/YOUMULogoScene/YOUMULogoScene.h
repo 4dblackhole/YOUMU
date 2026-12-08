@@ -78,7 +78,7 @@ class YOUMULogoScene final : public PhantomCore::GameScene
 
     // The game client's; game song select borrows the same one, so a song keeps playing and stays selected between
     // them. The engine's Shutdown destroys the Scenes before the game client's members.
-    SongLibrary &library_;
+    PhantomCore::Borrowed<SongLibrary> library_;
     // The title player shows the song in the chosen notation. Borrowed from YOUMUGame, which outlives its
     // Scenes: the engine's Shutdown destroys them before it.
     OptionSettings &options_;

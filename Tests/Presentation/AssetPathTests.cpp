@@ -14,6 +14,7 @@
 #include <span>
 #include <stdexcept>
 #include <vector>
+#include "../TestFailureReporting.h"
 
 namespace
 {
@@ -59,6 +60,7 @@ namespace
 
 int wmain(int argc, wchar_t *argv[])
 {
+    ReportTestFailuresWithoutWindows();
     try
     {
         if (argc != 3)

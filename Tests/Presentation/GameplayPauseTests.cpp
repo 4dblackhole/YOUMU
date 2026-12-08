@@ -30,6 +30,7 @@
 #include <optional>
 #include <thread>
 #include <variant>
+#include "../TestFailureReporting.h"
 
 using namespace PhantomCore;
 
@@ -3521,6 +3522,7 @@ namespace
 } // namespace
 int main(int argc, char **argv)
 {
+    ReportTestFailuresWithoutWindows();
     try
     {
         if (argc > 1 && (std::string_view{argv[1]} == "--cold-start" || std::string_view{argv[1]} == "--cold-start-options"))

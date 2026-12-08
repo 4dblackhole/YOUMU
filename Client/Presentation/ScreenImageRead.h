@@ -23,7 +23,10 @@ class ScreenImageRead final
   public:
     // The renderer decodes on its worker. It is the engine's, which outlives every Scene view. Without one (tests),
     // every read is ready at once.
-    void Initialize(PhantomCore::Visual2DRenderSystem &rendering) noexcept { rendering_ = &rendering; }
+    void Initialize(PhantomCore::Visual2DRenderSystem &rendering) noexcept
+    {
+        rendering_ = PhantomCore::Borrowed<PhantomCore::Visual2DRenderSystem>(rendering);
+    }
     // The screen pixels the image covers; Update reads again when it needs a larger step than the read.
     void SetScreen(PhantomCore::ImageFit screen) noexcept { screen_ = screen; }
     // Reads path for the screen, dropping a read of another picture still being decoded. An empty path reads
@@ -37,11 +40,18 @@ class ScreenImageRead final
     void DropPending() noexcept;
     // Forgets the picture too.
     void Clear() noexcept;
+    // Forgets the picture and lets the renderer go, when the owner shuts down; Initialize lends one again.
+    void Release() noexcept
+    {
+        Clear();
+        rendering_.Reset();
+    }
 
   private:
     PhantomCore::ImageRequest request_;
     PhantomCore::ImageFit screen_{};
-    PhantomCore::Visual2DRenderSystem *rendering_{}; // style-allow(raw-pointer-member): the engine's, borrowed (see Initialize); null in tests.
+    // The engine's, borrowed (see Initialize); null in tests.
+    PhantomCore::Borrowed<PhantomCore::Visual2DRenderSystem> rendering_;
     // Whether request_ is being decoded, to be reported once ready.
     bool pending_{};
 };

@@ -1,4 +1,6 @@
 #pragma once
+#include "PhantomCore.h"
+
 #include "Audio/ContinuingMusic.h"
 #include "Mode/Results/IPlayResult.h"
 #include <memory>
@@ -64,4 +66,12 @@ class PlayResultSlot final
     // Owns the voice: dropping it stops the music.
     std::optional<ContinuingMusic> music_;
     bool recorded_{};
+
+  public:
+    // Lends this object to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.
+    [[nodiscard]] const PhantomCore::BorrowAnchor &Borrows() const noexcept { return borrows_; }
+
+  private:
+    // The anchor: last member, so it is checked first when this object goes.
+    [[msvc::no_unique_address]] PhantomCore::BorrowAnchor borrows_;
 };

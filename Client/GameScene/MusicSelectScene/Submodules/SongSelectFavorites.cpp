@@ -56,7 +56,7 @@ bool MusicSelectView::ProcessFavoritesPanel(const InputState &input)
     favoritesPanel_.ProcessInput(input, keys_, canvasPointer_);
     // A name dialog that opened gives its field the keyboard.
     if (const auto field = favoritesPanel_.TakeFocusRequest();
-        field && keyboardRouter_.Focus(*canvas_, *field, textInput_))
+        field && keyboardRouter_.Focus(*canvas_, *field, textInput_.Get()))
     {
         if (auto *node = canvas_->FindNode(*field))
             node->GetComponent<TextFieldComponent>()->SelectAll();

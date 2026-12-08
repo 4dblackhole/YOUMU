@@ -45,7 +45,7 @@ MusicSelectView::Parts::Parts(Visual2DCanvas &canvas, const SongSelectUi &ui, So
 void MusicSelectView::Initialize(const EngineServices &services)
 {
     window_.Borrow(services.window);
-    textInput_ = services.textInput;
+    textInput_ = Borrowed<ITextInputHost>(services.textInput);
     artwork_.Initialize(services.visual2DRendering);
     canvasHandle_ = screenVisuals_.CreateOwnedCanvas(
         {layout::CanvasSize, CanvasScaleMode::FixedHeight});
@@ -301,7 +301,7 @@ bool MusicSelectView::ProcessPlayOptionsPanel(const InputState &input)
     playOptionsPanel_->ProcessInput(input, keys_);
     // A failed Done points at the field to fix.
     if (const auto field = playOptionsPanel_->TakeFocusRequest();
-        field && keyboardRouter_.Focus(*canvas_, *field, textInput_))
+        field && keyboardRouter_.Focus(*canvas_, *field, textInput_.Get()))
     {
         if (auto *node = canvas_->FindNode(*field))
             node->GetComponent<TextFieldComponent>()->SelectAll();
@@ -452,7 +452,7 @@ void MusicSelectView::FocusSearch(const bool selectAll)
 {
     auto &search = parts_->browser.Search();
     const bool focused = keyboardRouter_.FocusedNode() == search.InputId() ||
-                         keyboardRouter_.Focus(*canvas_, search.InputId(), textInput_);
+                         keyboardRouter_.Focus(*canvas_, search.InputId(), textInput_.Get());
     if (focused && selectAll)
         search.Input().SelectAll();
     RefreshSearchPresentation();

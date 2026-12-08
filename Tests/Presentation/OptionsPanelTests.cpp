@@ -26,6 +26,7 @@
 #include <ranges>
 #include <string_view>
 #include <utility>
+#include "../TestFailureReporting.h"
 
 using namespace PhantomCore;
 
@@ -2301,6 +2302,7 @@ namespace
 
 int main()
 {
+    ReportTestFailuresWithoutWindows();
     const auto folder = std::filesystem::temp_directory_path() /
         (L"YOUMUOptionsTest-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
          std::to_wstring(std::chrono::steady_clock::now().time_since_epoch().count()));
