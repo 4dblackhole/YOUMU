@@ -19,17 +19,18 @@
 
 실행 파일은 둘이다. 어느 쪽도 `Option.ini`를 바꾸지 않는다.
 
-| 띄우는 방법 | 실행 파일(빌드 구성) | 모드 | 남는 것 |
-| --- | --- | --- | --- |
-| 실행 파일 그대로 | `<게임 이름>.exe`(Release) | 일반 | 로그, 덤프, 문제가 났을 때의 최근 2분 통계, 오류 창. 1초마다 쓰는 것 없음 |
-| 게임 폴더의 `Run in watch mode.bat`(인자 `--diagnostics=watch`) | `<게임 이름> QA.exe`(QA) | 감시 | 일반 기록 + [DRED](#장치-제거-추가-정보dred) + 1초 통계 줄 + [작업](#메인-루프-밖의-작업) 시작·끝 줄 + 멈춤 한도 3초 + 빌림 검사 |
+| 실행 파일(빌드 구성) | 모드 | 남는 것 |
+| --- | --- | --- |
+| `<게임 이름>.exe`(Release) | 일반. 인자 `--diagnostics=watch`가 있으면 감시 | 로그, 덤프, 문제가 났을 때의 최근 2분 통계, 오류 창. 1초마다 쓰는 것 없음 |
+| `<게임 이름> QA.exe`(QA) | 언제나 감시 | 일반 기록 + [DRED](#장치-제거-추가-정보dred) + 1초 통계 줄 + [작업](#메인-루프-밖의-작업) 시작·끝 줄 + 멈춤 한도 3초 + 빌림 검사 |
 
 - QA는 Release 최적화에 엔진의 [빌림 검사](../../Dependencies/PhantomCore/Docs/BorrowedPointers.md)를 켠 구성이다
   ([ARC-02](../Design/Decisions.md#arc-02-빌린-포인터-검사)). 빌림이 남은 채 객체가 소멸하면 그 자리에서 멈추고,
   `-terminate.dmp`와 로그의 `crash cause:` 줄이 객체와 빌린 자리(소스 파일·줄)를 남긴다. 보통 실행 파일은 검사하지 않는다.
-- QA 실행 파일 이름은 Client 프로젝트의 `TargetName`(게임 이름 + ` QA`)이다. bat는 그 이름을 적고 있다.
+- QA 실행 파일 이름은 Client 프로젝트의 `TargetName`(게임 이름 + ` QA`)이다. 전처리기 정의 `YOUMU_QA_BUILD`가 감시 모드를
+  켠다(`LaunchDiagnostics`). QA에서는 `--diagnostics=watch`를 줘도 같다.
 
-- 로그의 `mode: normal` 또는 `mode: watch (--diagnostics=watch): …` 줄이 모드를 말한다.
+- 로그의 `mode: normal`, `mode: watch (--diagnostics=watch): …` 또는 `mode: watch (QA build): …` 줄이 모드와 그 까닭을 말한다.
   감시 모드의 창 제목에는 `[감시 모드]`가 붙는다(언어 파일 `Startup.watchTitle`).
 - 감시 모드는 켜는 쪽으로만 합친다. [그래픽 장치 시험 설정](#그래픽-장치-시험-설정)은 건드리지 않는다
   (화면 동작이 달라지면 일반 실행과 비교할 수 없다).

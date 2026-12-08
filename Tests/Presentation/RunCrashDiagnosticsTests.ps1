@@ -11,7 +11,7 @@ $objects = Join-Path $testRoot 'obj'
 New-Item -ItemType Directory -Path $objects -Force | Out-Null
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
 # QA: Release with borrow checks (Directory.Build.props). Its domain libraries are the Release build (YOUMU.sln).
-if ($Configuration -eq 'QA') { $runtime += '/DPHANTOMCORE_CHECK_BORROWS=1' }
+if ($Configuration -eq 'QA') { $runtime += @('/DPHANTOMCORE_CHECK_BORROWS=1', '/DYOUMU_QA_BUILD=1') }
 $libraryConfiguration = if ($Configuration -eq 'QA') { 'Release' } else { $Configuration }
 $checksBorrows = $Configuration -ne 'Release'
 $units = @('Pch', 'GameLog', 'RecentStatistics', 'BackgroundWorkLog', 'GameDiagnostics', 'CrashDumpLog', 'LaunchDiagnostics')
@@ -84,6 +84,12 @@ try {
            Absent = @('scene: ', 'crash test: throwing', 'crash test: faulting', 'exit code') })
     # A broken borrow: a checked build (Debug, QA) stops in std::terminate (exit code 3 in an automated run, no box),
     # and the log and the dump's comment name the object and where it was borrowed. Release refuses the test.
+    # The QA build always watches: its run without --diagnostics=watch is a watch mode run that names the build.
+    if ($Configuration -eq 'QA') {
+        $runs[0].Expected = @('YOUMU, built', '(QA)', 'start: scene ', 'mode: watch (QA build)', 'device removed data on',
+            'work started: read song list (thread ', 'exit code 0')
+        $runs[0].Absent = @('mode: normal')
+    }
     $brokenBorrow = 'Visual2DNode "crash test node" was destroyed while borrowed 1 time(s)'
     if ($checksBorrows) {
         $runs += @{ Name = 'borrow'; Arguments = @('--smoke-lobby', '--crash-test=borrow'); ExitCode = 3; Dump = 'terminate'

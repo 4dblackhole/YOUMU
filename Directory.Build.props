@@ -27,12 +27,13 @@
     </ClCompile>
   </ItemDefinitionGroup>
 
-  <!-- QA is Release with the engine's borrow checks on, the build the watch mode launcher starts. The engine's own
-       Directory.Build.props does the same for the engine projects; the linker refuses a mix. -->
+  <!-- QA is Release with the engine's borrow checks on: the testers' build, which always runs in the watch mode
+       (YOUMU_QA_BUILD, Docs/Features/CrashDiagnostics.md). The engine's own Directory.Build.props sets the same borrow
+       checks for the engine projects; the linker refuses a mix. -->
   <ItemDefinitionGroup Condition="'$(Configuration)' == 'QA'">
     <ClCompile>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
-      <PreprocessorDefinitions>PHANTOMCORE_CHECK_BORROWS=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>PHANTOMCORE_CHECK_BORROWS=1;YOUMU_QA_BUILD=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
   </ItemDefinitionGroup>
 </Project>

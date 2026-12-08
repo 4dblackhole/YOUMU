@@ -56,9 +56,8 @@ msbuild YOUMU.sln /m /p:Configuration=QA /p:Platform=x64
 ```text
 demo/
   Y's Orchestral Unison - Melodic Ultimatum.exe
-  Y's Orchestral Unison - Melodic Ultimatum QA.exe   감시 모드 exe(빌림 검사)
+  Y's Orchestral Unison - Melodic Ultimatum QA.exe   언제나 감시 모드(빌림 검사)
   fmod.dll
-  Run in watch mode.bat      QA exe를 감시 모드로 띄움
   Option.ini                 없으면 처음 실행 때 기본값으로 생성
   README.txt
   Asset/                     Assets가 아닌 단수 Asset
@@ -70,9 +69,8 @@ demo/
   Licenses/                  배포 폰트 고지
 ```
 
-- 넣는 것: `bin/x64/Release`의 게임 EXE, `bin/x64/QA`의 QA EXE, `fmod.dll`, `Run in watch mode.bat`(원본 `Client/Launch`, QA 빌드가 `bin/x64/QA`에 복사).
-  bat로 띄운 실행만 [감시 모드](CrashDiagnostics.md#일반-실행과-감시-모드)이고 QA EXE다. bat는 QA 실행 파일 이름을 적고 있으므로
-  `Client/Texts/GameIdentity.props`의 게임 이름을 바꾸면 함께 고친다.
+- 넣는 것: `bin/x64/Release`의 게임 EXE, `bin/x64/QA`의 QA EXE, `fmod.dll`.
+  QA EXE는 인자 없이 [감시 모드](CrashDiagnostics.md#일반-실행과-감시-모드)로 돈다. 감시 모드 launcher(bat)는 두지 않는다.
 - 빼는 것: `.lib`, `.pdb`, 테스트 EXE, `fmodL.dll`, 기본 스킨·글꼴의 외부 복사본.
 - 두 EXE와 각각의 `.pdb`는 배포본과 짝지어 따로 보관한다(사용자가 보낸 덤프를 읽는 데 필요,
   [크래시 진단](CrashDiagnostics.md#덤프-읽기와-pdb-보관)).

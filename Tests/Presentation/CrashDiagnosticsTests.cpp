@@ -130,11 +130,18 @@ namespace
         Check(std::string_view(several.CrashTestName()) == "none", "A run with a crash test error runs none.");
 
         const auto watched = ParseDiagnosticsLaunchOptions(LR"("C:\Games\game.exe" --diagnostics=watch)");
-        Check(watched.watch && !watched.crashTest, "--diagnostics=watch must be read alone.");
+        Check(watched.watch && watched.watchAsked && !watched.crashTest, "--diagnostics=watch must be read alone.");
+        Check(std::string_view(watched.WatchReason()) == "--diagnostics=watch", "An asked watch mode says so.");
+        Check(!plain.watchAsked && !device.watchAsked, "A run without --diagnostics=watch did not ask for it.");
+        Check(std::string_view(watched.ModeName()) == "watch", "The watch mode has its name for the log.");
+        // The QA build watches without being asked; another build runs normally then.
+#if defined(YOUMU_QA_BUILD)
+        Check(plain.watch && device.watch, "The QA build always runs in the watch mode.");
+        Check(std::string_view(plain.WatchReason()) == "QA build", "The QA build's watch mode names the build.");
+#else
         Check(!plain.watch && !device.watch, "A run without --diagnostics=watch is a normal run.");
-        const bool modes = std::string_view(watched.ModeName()) == "watch" &&
-                           std::string_view(plain.ModeName()) == "normal";
-        Check(modes, "Each mode has its name for the log.");
+        Check(std::string_view(plain.ModeName()) == "normal", "The normal mode has its name for the log.");
+#endif
         // The limits are constants, so the compiler checks them: each mode has its own, the watch mode's shorter.
         static_assert(GameDiagnostics::StallSeconds(false) == GameDiagnostics::MainLoopStallSeconds);
         static_assert(GameDiagnostics::StallSeconds(true) == GameDiagnostics::WatchedMainLoopStallSeconds);
