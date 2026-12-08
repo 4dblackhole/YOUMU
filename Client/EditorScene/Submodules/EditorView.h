@@ -289,7 +289,7 @@ class EditorView final : public IEditorModeCanvas
     std::optional<PhantomCore::Rect> divisionRect_;
     // The chart's BG (empty when the file is missing) and the song's YMM, looked up on disk once at the start
     // of each content build; Areas hands them to every caller of that build.
-    std::filesystem::path buildBackground_, buildMusicMetadata_;
+    std::optional<std::filesystem::path> buildBackground_, buildMusicMetadata_; // Areas().background, musicMetadata
     bool buildFailed_{};
     bool leaveRequested_{};
     bool findOpen_{};

@@ -180,9 +180,8 @@ void RhythmTestScene::UpdateLoadingBackgroundLayout()
     if (!loadingBackground_ || !loadingCanvas_.Get()) return;
     const Point offset{static_cast<float>(launch_.backgroundOffsetX), static_cast<float>(launch_.backgroundOffsetY)};
     // Same rule as the play screen; without an image the plain panel fills the screen and the offset does not apply.
-    const bool image = background_.Image().value != 0;
     LayoutChartBackground(*loadingBackdrop_, *loadingBackground_, {loadingCanvas_.Get()->LogicalSize()},
-                          image ? background_.ImageSize() : Size{}, offset);
+                          background_.ImageSize(), offset);
 }
 bool RhythmTestScene::PreparePresentation()
 {

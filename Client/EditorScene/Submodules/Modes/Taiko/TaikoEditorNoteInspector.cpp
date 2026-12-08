@@ -107,11 +107,10 @@ void TaikoEditorNoteInspector::Field(IEditorModeCanvas &canvas, IEditorContext &
                      true);
 }
 void TaikoEditorNoteInspector::PositionFields(IEditorModeCanvas &canvas, IEditorContext &state,
-                                              const TextCatalog &catalog, float y,
+                                              const TextCatalog &catalog, const PhantomCore::Rect &body, float y,
                                               std::wstring_view label, std::string &measure, std::string &beat)
 {
     const auto &text = TaikoEditor(catalog);
-    const auto body = canvas.Areas().inspector;
     const float half = (body.width - 8) * .5F;
     Field(canvas, state, catalog, y, std::wstring(label) + L" " + std::wstring(text.measure), measure, body.x, half);
     Field(canvas, state, catalog, y, text.beatPosition, beat, body.x + half + 8, half);
@@ -121,7 +120,11 @@ void TaikoEditorNoteInspector::Draw(IEditorModeCanvas &canvas, IEditorContext &s
 {
     Refresh(state.Document());
     const auto &text = TaikoEditor(catalog);
-    const auto body = canvas.Areas().inspector;
+    // The note panel draws only while it is open (the common view gives its body then).
+    const auto panel = canvas.Areas().inspector;
+    if (!panel)
+        return;
+    const PhantomCore::Rect body = *panel;
     if (!selected_)
     {
         canvas.Text({body.x, body.y, body.width, 40}, std::wstring(text.selectNoteHelp), 13, ui_colors::theme::Caption);
@@ -139,14 +142,14 @@ void TaikoEditorNoteInspector::Draw(IEditorModeCanvas &canvas, IEditorContext &s
                   });
     const auto &head = selected_->head;
     float y = body.y + 42;
-    PositionFields(canvas, state, catalog, y, text.startPosition, draft_.startMeasure, draft_.startBeat);
+    PositionFields(canvas, state, catalog, body, y, text.startPosition, draft_.startMeasure, draft_.startBeat);
     canvas.Text({body.x, y + 56, body.width, 18}, millisecondsText(head.timing.count() / 1000.0), 13,
                 ui_colors::theme::InkSoft);
     y += 80;
     const auto *tool = Find(draft_.tool);
     if (tool && FindTaikoNote(static_cast<int>(tool->note))->longNote)
     {
-        PositionFields(canvas, state, catalog, y, text.endPosition, draft_.endMeasure, draft_.endBeat);
+        PositionFields(canvas, state, catalog, body, y, text.endPosition, draft_.endMeasure, draft_.endBeat);
         if (selected_->tail)
             canvas.Text({body.x, y + 56, body.width, 18}, millisecondsText(selected_->tail->timing.count() / 1000.0),
                         13, ui_colors::theme::InkSoft);

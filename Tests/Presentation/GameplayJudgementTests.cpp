@@ -435,7 +435,7 @@ namespace
         // The Scene's PlayBackground leases the BG and hands it over before the play screen exists.
         const ImageLease backgroundLease = visuals.LeaseImage(chartBackground);
         const ImageHandle expectedBackground = backgroundLease.Get();
-        presenter.SetBackgroundImage(expectedBackground, visuals.GetImageSize(expectedBackground).value_or(Size{}));
+        presenter.SetBackgroundImage(expectedBackground, visuals.GetImageSize(expectedBackground));
         presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         const auto *backgroundSprite = Node(root, "Background").GetComponent<SpriteVisualComponent>();

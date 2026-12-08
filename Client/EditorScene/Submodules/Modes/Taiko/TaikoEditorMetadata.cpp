@@ -178,9 +178,9 @@ void TaikoEditorMode::DrawMetadata(IEditorModeDrawing &canvas, const IEditorCont
     const auto &p = state.Document().Pattern();
     const float x1 = lefts[1], w1 = widths[1];
     float y = columns.top + HeadingRoom;
-    const auto ymm = canvas.Areas().musicMetadata.filename();
+    const auto ymm = canvas.Areas().musicMetadata;
     canvas.Text({x1, y, w1, CaptionHeight}, std::wstring(text.ymmFile), CaptionSize, ui_colors::theme::Caption);
-    canvas.Text({x1, y + ValueDrop, w1, ValueHeight}, ymm.empty() ? std::wstring(L"—") : ymm.wstring(), ValueSize,
+    canvas.Text({x1, y + ValueDrop, w1, ValueHeight}, ymm ? ymm->filename().wstring() : std::wstring(L"—"), ValueSize,
                 ui_colors::theme::InkSoft);
     y += RowStep;
     canvas.Text({x1, y, w1, CaptionHeight}, std::wstring(catalog.Get("Editor.effectFile")), CaptionSize,
@@ -193,12 +193,12 @@ void TaikoEditorMode::DrawMetadata(IEditorModeDrawing &canvas, const IEditorCont
     const auto preview = canvas.Areas().background;
     const PhantomCore::Rect thumbnail{x1, y + FieldDrop, ThumbnailWidth, ThumbnailHeight};
     canvas.Box(thumbnail, ui_colors::theme::ImageWell);
-    if (preview.empty())
+    if (!preview)
         canvas.Text({thumbnail.x + (thumbnail.width - NoImageWidth) * .5F + NoImageIndent, thumbnail.y + (thumbnail.height - NoImageHeight) * .5F,
                      NoImageWidth, NoImageHeight},
                     L"NO IMAGE", NoImageSize, ui_colors::theme::Caption);
     else
-        canvas.ContainedThumbnail(thumbnail, preview, {1, 1, 1, 1});
+        canvas.ContainedThumbnail(thumbnail, *preview, {1, 1, 1, 1});
 
     // Hit sounds: one row per sound; the button below them edits the table as text (ShowMetadata).
     const float x2 = lefts[2], w2 = widths[2];

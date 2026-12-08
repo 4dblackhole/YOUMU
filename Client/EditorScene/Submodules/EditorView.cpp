@@ -244,7 +244,7 @@ void EditorView::DrawContained(const Rect r, const ImageHandle handle, const Col
 {
     if (handle.value == 0)
         throw std::runtime_error("The chart background image could not be loaded.");
-    DrawImage(ContainedImageBounds(r, visuals->GetImageSize(handle).value_or(Size{})), handle, tint);
+    DrawImage(ContainedImageBounds(r, visuals->GetImageSize(handle)), handle, tint);
 }
 
 void EditorView::Icon(Rect r, std::wstring_view name, Color tint)
@@ -464,8 +464,8 @@ void EditorView::FindChartFiles()
     auto path =
         SongLayout::BackgroundPath(state_->Request().SongFolder(), state_->Document().Header().BackgroundFile());
     const bool found = path && std::filesystem::is_regular_file(*path, error);
-    buildBackground_ = found ? std::move(*path) : std::filesystem::path{};
-    buildMusicMetadata_ = state_->MusicMetadataPath().value_or(std::filesystem::path{});
+    buildBackground_ = found ? std::move(path) : std::nullopt;
+    buildMusicMetadata_ = state_->MusicMetadataPath();
 }
 
 void EditorView::BuildContent()

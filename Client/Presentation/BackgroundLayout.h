@@ -55,13 +55,14 @@ inline constexpr float ChartBackgroundReferenceHeight = 720;
 // by the centre offset (in the viewport's units). Its size does not depend on the offset, so a moved image leaves an
 // edge on the side it moves away from; the screen shows CreateChartBackdrop there. Without an image size it is the
 // viewport and the offset does not apply.
-[[nodiscard]] inline PhantomCore::Rect ChartBackgroundBounds(const PhantomCore::Size viewport, const PhantomCore::Size image,
+[[nodiscard]] inline PhantomCore::Rect ChartBackgroundBounds(const PhantomCore::Size viewport,
+                                                             const std::optional<PhantomCore::Size> image,
                                                              const PhantomCore::Point offset = {}) noexcept
 {
-    if (image.width <= 0 || image.height <= 0)
+    if (!image || image->width <= 0 || image->height <= 0)
         return CenteredScreenRect(viewport);
-    const float scale = std::max(viewport.width / image.width, viewport.height / image.height);
-    const float width = image.width * scale, height = image.height * scale;
+    const float scale = std::max(viewport.width / image->width, viewport.height / image->height);
+    const float width = image->width * scale, height = image->height * scale;
     return {-width / 2 + offset.x, -height / 2 + offset.y, width, height};
 }
 
@@ -88,11 +89,11 @@ struct ChartBackgroundScreen
 };
 
 // Lays out a screen's chart BG and the backdrop under it; every screen with a chart BG calls this on each layout.
-// image: the BG's size, empty without a BG (the BG node then fills the screen and the offset does not apply).
+// image: the BG's size, none without a BG (the BG node then fills the screen and the offset does not apply).
 // offset: the chart's authored offset, in units of a ChartBackgroundReferenceHeight-high screen; it is scaled to the
 // screen's height here.
 inline void LayoutChartBackground(PhantomCore::Visual2DNode &backdrop, PhantomCore::Visual2DNode &background,
-                                  const ChartBackgroundScreen &screen, const PhantomCore::Size image,
+                                  const ChartBackgroundScreen &screen, const std::optional<PhantomCore::Size> image,
                                   const PhantomCore::Point offset)
 {
     const float scale = screen.size.height / ChartBackgroundReferenceHeight;
@@ -119,11 +120,11 @@ inline constexpr float ChartBackgroundCoverTolerance = 0.01F;
 
 // The largest rectangle with the image's ratio inside `area`, centred, so the whole image shows (contain).
 // Without an image size it is the area itself.
-inline PhantomCore::Rect ContainedImageBounds(PhantomCore::Rect area, PhantomCore::Size image)
+inline PhantomCore::Rect ContainedImageBounds(PhantomCore::Rect area, std::optional<PhantomCore::Size> image)
 {
-    if (image.width <= 0 || image.height <= 0)
+    if (!image || image->width <= 0 || image->height <= 0)
         return area;
-    const float scale = std::min(area.width / image.width, area.height / image.height);
-    const float width = image.width * scale, height = image.height * scale;
+    const float scale = std::min(area.width / image->width, area.height / image->height);
+    const float width = image->width * scale, height = image->height * scale;
     return {area.x + (area.width - width) / 2, area.y + (area.height - height) / 2, width, height};
 }

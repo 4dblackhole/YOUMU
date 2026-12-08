@@ -28,12 +28,12 @@ struct EditorModeAreas
                             editor_layout::FooterTop - editor_layout::TrackTop};
     // The body between the tab bar and the footer (Metadata).
     PhantomCore::Rect body{0, editor_layout::BodyTop, editor_layout::BaseWidth, editor_layout::BodyHeight};
-    // The chart's BG image for Preview and Metadata; empty when it has none.
-    std::filesystem::path background;
-    // The YMM of the song folder being edited; empty when it has none.
-    std::filesystem::path musicMetadata;
-    // Body of the open note panel; empty while it is closed.
-    PhantomCore::Rect inspector{};
+    // The chart's BG image for Preview and Metadata; none when it has none.
+    std::optional<std::filesystem::path> background;
+    // The YMM of the song folder being edited; none when it has none.
+    std::optional<std::filesystem::path> musicMetadata;
+    // Body of the open note panel; none while it is closed.
+    std::optional<PhantomCore::Rect> inspector;
 };
 
 // Drawing supplied by the common view for one build. A mode owns its layout and hit testing; it never retains this
