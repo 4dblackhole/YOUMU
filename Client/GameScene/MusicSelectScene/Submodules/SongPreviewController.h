@@ -67,7 +67,8 @@ class SongPreviewController final
     // Takes over the music a completed play left playing: its voice goes on without a break at its rate (Accelerate)
     // and position, its YME effects ease back, and the player's volume moves from the bus to the voice in the same
     // frame. It becomes the current song; at its end Repeat waits RepeatPauseSeconds and plays the song from its start
-    // position at normal speed. Without an audio system the music is dropped (stopped).
+    // position at normal speed. A restart, seek or stop of it opens the file afresh at normal speed. Music that has
+    // just ended starts the song from its start position at once. Without an audio system the music is dropped.
     void Adopt(ContinuingMusic music);
     void Play();
     void Pause();

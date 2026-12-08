@@ -424,9 +424,11 @@ osu!의 컬렉션과 같다. 화면 이름 `Collections`(한국어 `컬렉션`),
   화면이 바뀌는 즉시 그 화면의 규칙을 따른다.
 - 곡 선택은 들어올 때 일시정지·정지된 곡도 다시 재생한다(포커스한 곡이 없으면 소리를 끔).
 - 타이틀 ↔ 게임 곡 선택(Game Start, Back)은 곡과 소리를 그대로 잇는다.
-- 로딩·플레이·결과·에디터 곡 선택·에디터·`.osu` 가져오기·새 난이도로 갈 때는 소리를 멈추되 곡 선택은 남긴다.
+- 로딩(플레이)·에디터 곡 선택·에디터·`.osu` 가져오기·새 난이도로 갈 때는 미리듣기 소리를 멈추되 곡 선택은 남긴다.
+  끝까지 마친 플레이의 곡은 플레이 음악 그대로 결과와 곡 선택까지 이어진다(아래).
 - 결과에서 돌아올 때([플레이 결과](Gameplay/Results.md#음악)): 끝까지 마친 플레이의 곡이 아직 재생 중이면 끊지 않고 이어받는다
   (같은 voice, 플레이의 재생 속도, 볼륨은 bus에서 voice로 같은 프레임에 옮김). 그 곡이 끝나면 1초 쉰 뒤 시작 위치부터 보통 속도로
   반복한다. 이미 끝났거나 Retire했으면 시작 위치부터 재생한다. 선택한 곡·난이도는 그대로다.
 - 검증: `RunTitlePlayerTests`, `SceneStateTests`(`MusicPlayerState`, `PreviewStartMicroseconds`),
+  `RunGameplayAudioRetirementTests`(넘겨받기·반복 전 1초·이어받은 곡의 재시작), `RunGameplayPauseTests`(완료·Retire·Escape의 넘김),
   `RunEditorPresentationTests`(`SongPreviewController`의 시작 위치·반복·이어 재생·길이 밖 위치·빠른 전환).

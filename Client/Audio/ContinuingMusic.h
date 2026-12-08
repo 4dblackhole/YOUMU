@@ -16,8 +16,8 @@ class ReleasedMusicBus final
 {
   public:
     static constexpr double EaseSeconds = 0.3;
-    // Where an eased effect ends before it is bypassed: open filters and a silent reverb send.
-    static constexpr float OpenLowPassHz = 22'000.0F, OpenHighPassHz = 10.0F, SilentReverbDb = -80.0F;
+    // Where an eased filter ends before it is bypassed: open (a reverb ends silent, audio_effects::SilentReverbDb).
+    static constexpr float OpenLowPassHz = 22'000.0F, OpenHighPassHz = 10.0F;
 
     struct Effect
     {
@@ -29,7 +29,7 @@ class ReleasedMusicBus final
     };
 
     // bus: the play's Music bus, shared with the playback manager while a voice plays through it.
-    // automationVolume: the bus volume automation it had (1 without one).
+    // automationVolume: the bus volume automation it had (1 without one), times any restart-key fade.
     ReleasedMusicBus(std::shared_ptr<PhantomCore::AudioBus> bus,
                      std::map<PhantomCore::AudioEffectType, Effect> effects, double automationVolume);
 

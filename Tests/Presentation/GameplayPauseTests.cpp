@@ -1249,6 +1249,7 @@ namespace
                 auto result = controller_->TakeResult();
                 Check(!controller_->TakeResult() && !controller_->ShouldShowResult(),
                       "Result ownership must be transferred only once.");
+                Check(!controller_->TakeContinuingMusic(), "A retired play hands no music on (its music stops).");
                 const auto *taiko = dynamic_cast<const TaikoPlayResult *>(result.get());
                 if (!taiko)
                     throw std::runtime_error("Retirement result missing.");
@@ -2181,6 +2182,12 @@ namespace
             Check(result && result->ModeId() == "Probe" &&
                       result->Summary().endReason == PlayEndReason::Completed,
                   "Ending must preserve a mode-specific polymorphic result.");
+            {
+                std::optional<ContinuingMusic> music = common->TakeContinuingMusic();
+                Check(music && music->Playing() && music->AudioPath() == "probe-music.mp3",
+                      "A completed play hands its playing music on.");
+                Check(!common->TakeContinuingMusic(), "The music is handed on once.");
+            }
             common->Update(ctx);
             Check(!common->ShouldShowResult() && !common->TakeResult(), "Ending must never generate a second result.");
         }
@@ -2218,6 +2225,8 @@ namespace
                           "The immediate result must be a normal completion at the Escape time.");
                     Check(result->Summary().endTime == controller.Time(),
                           "The immediate result must be a normal completion at the Escape time.");
+                    Check(controller.TakeContinuingMusic().has_value(),
+                          "Escape after the last target completes the play and hands its music on.");
                 }
                 else
                     Check(controller.PauseMenuOpen() && !controller.ShouldShowResult(),

@@ -56,7 +56,11 @@ void MusicSelectScene::BeginScene()
     // Back from a completed play's result: its music goes on here, still at its rate, and repeats from the preview.
     if (recordedResults_ != nullptr)
         if (std::optional<ContinuingMusic> music = recordedResults_->TakeMusic())
+        {
+            // The music volume may have changed (Alt+wheel) during the play or the result screen.
+            library_.Player().SetVolumeScale(options_.Values().volumes.Music());
             library_.Player().Adopt(std::move(*music));
+        }
     library_.SyncStart(SongLibrary::Screen::SongSelect);
     // A song that failed to open is tried again on entry, not on every frame.
     if (library_.Player().TrackFailed())
