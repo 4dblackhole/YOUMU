@@ -83,7 +83,7 @@ class EditorComposeTab final : public EditorFormTab
     Tools tools_{};
     // The heads shown only in Realtime: on their own node under the form's, owned by the Canvas from Initialize until
     // Shutdown.
-    PhantomCore::Visual2DNode *headsNode_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> headsNode_;
     std::optional<EditorForm> heads_;
     EditorForm::Id rulerPosition_{};
     // The view tabs and Beat follow the view and the division; the captions the language; Line break the cursor's

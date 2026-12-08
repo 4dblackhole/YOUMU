@@ -35,6 +35,6 @@ class EditorScene final : public PhantomCore::GameScene
     PhantomCore::Borrowed<AudioAnalysisWorker> analysis_;
     EditorView view_;
     // Volume changes saved while editing (Alt+wheel) reach the playback; it started with the launch request's.
-    const OptionSettings &options_; // The game client's (see the constructor).
+    PhantomCore::Borrowed<const OptionSettings> options_; // The game client's (see the constructor).
     AudioVolumes appliedVolumes_;
 };

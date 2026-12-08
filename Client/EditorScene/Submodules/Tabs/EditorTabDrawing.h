@@ -63,7 +63,7 @@ class EditorTabDrawing
     // view's own references to the workspace and texts outlive the view (EditorView).
     EditorView &view_;
     PhantomCore::Borrowed<EditorWorkspace> state_;
-    TextCatalog &texts_;
+    PhantomCore::Borrowed<TextCatalog> texts_;
     // The view's current frame (a member of the view); it changes with the window size.
     const editor_layout::Frame &frame_;
 };

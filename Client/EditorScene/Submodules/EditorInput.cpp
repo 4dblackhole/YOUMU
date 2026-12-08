@@ -152,9 +152,9 @@ bool EditorView::Update(const UpdateContext &context)
 {
     bool leave = false;
     const auto &input = context.input;
-    if (textRevision_ != texts_.Revision())
+    if (textRevision_ != texts_->Revision())
     {
-        textRevision_ = texts_.Revision();
+        textRevision_ = texts_->Revision();
         state_->RequestRebuild();
     }
     try

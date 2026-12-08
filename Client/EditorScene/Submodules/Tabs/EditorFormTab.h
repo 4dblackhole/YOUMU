@@ -39,7 +39,7 @@ class EditorFormTab : public EditorTabBase
 
   private:
     // Over the frame, above the surface; owned by the Canvas from InitializeForm until Shutdown.
-    PhantomCore::Visual2DNode *formNode_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> formNode_;
     std::optional<EditorForm> form_;
     // The theme revision the form was declared in.
     std::uint64_t themeRevision_{};

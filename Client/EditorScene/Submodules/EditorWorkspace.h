@@ -365,7 +365,8 @@ class EditorWorkspace final : public IEditorContext
     // The playback's music warning the status line last took; the same one is not shown again.
     std::optional<std::string> shownMusicWarning_;
     std::filesystem::path savedPath_;
-    const SkinSetSelection &skin_; // The game client's; it outlives the workspace (see the constructor).
+    // The game client's; it outlives the workspace (see the constructor).
+    PhantomCore::Borrowed<const SkinSetSelection> skin_;
     GameplayLaunchRequest request_;
     std::unique_ptr<IEditorDocument> editor_;
     // Counts the documents editor_ has held (EditorDocumentKey); Create's replacement starts the next one.

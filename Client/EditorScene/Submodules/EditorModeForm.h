@@ -31,6 +31,6 @@ class EditorModeForm final : public IEditorModeForm
 
   private:
     PhantomCore::Borrowed<EditorForm> form_;
-    const UiTheme &theme_;
+    PhantomCore::Borrowed<const UiTheme> theme_;
     PhantomCore::Borrowed<const IEditorModeDrawing> areas_;
 };

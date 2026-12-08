@@ -40,7 +40,7 @@ void EditorWorkspace::Initialize()
 void EditorWorkspace::UpdateAnalysis()
 {
     // A failure replaces the status text as it is (its number goes up); the rebuild it requests shows it.
-    const auto source = analysis_.Update(Document(), *mode_, skin_, request_);
+    const auto source = analysis_.Update(Document(), *mode_, *skin_, request_);
     if (source.error)
     {
         status_ = *source.error;
@@ -140,7 +140,8 @@ std::optional<std::string> EditorWorkspace::PrepareAudioPreview()
     constexpr double ShortestMetronomeSeconds = 8.0;
     const double end = std::max(ChartEnd().count() / 1'000'000.0,
                                 analysis_.MusicDurationSeconds().value_or(ShortestMetronomeSeconds));
-    metronome_.Prepare(skin_, Document(), DocumentKey(), end, analysis_.Files(), analysis_.FilesRevision(), analysis_.Markers());
+    metronome_.Prepare(*skin_, Document(), DocumentKey(), end, analysis_.Files(), analysis_.FilesRevision(),
+                       analysis_.Markers());
     return std::nullopt;
 }
 std::optional<EditError> EditorWorkspace::SetPatternOffset(double milliseconds)

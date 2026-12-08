@@ -39,9 +39,9 @@ IEditorTab &EditorView::CurrentTab() const noexcept
 void EditorView::Initialize(const EngineServices &services)
 {
     window_.Borrow(services.window);
-    canvas = visuals.CreateOwnedCanvas({{layout::BaseWidth, layout::Height}, CanvasScaleMode::FixedHeight});
+    canvas = visuals->CreateOwnedCanvas({{layout::BaseWidth, layout::Height}, CanvasScaleMode::FixedHeight});
     static_cast<void>(canvas.SetVisible(true));
-    node = &canvas.Get()->CreateNode(Anchor::Center, "Editor");
+    node = canvas.Get()->CreateNode(Anchor::Center, "Editor");
     // The editor draws on a surface above the sliders, whose own track and thumb it replaces;
     // the sliders still take the pointer through it. Spectrum tiles sit above the surface.
     auto &surface = node->CreateChild("Editor.Surface");
@@ -49,7 +49,7 @@ void EditorView::Initialize(const EngineServices &services)
     stage_.Attach(surface.AddComponent<EditorVisual>());
     // While Curves or Find is open the scrim stands above the shell and the tabs' controls and takes every press
     // under it; the dialog draws on its own surface above the scrim and its fields stand above that.
-    dialogScrim_ = &CreatePanel(*node, {}, "Editor.DialogScrim");
+    dialogScrim_ = CreatePanel(*node, {}, "Editor.DialogScrim");
     dialogScrim_->AddComponent<RectangleCollider2DComponent>();
     dialogScrim_->AddComponent<PointerReceiverComponent>();
     dialogScrim_->SetZIndex(DialogScrimZ);
@@ -58,7 +58,7 @@ void EditorView::Initialize(const EngineServices &services)
     dialogSurface.SetZIndex(DialogSurfaceZ);
     dialogVisual_ = Borrowed<EditorVisual>(dialogSurface.AddComponent<EditorVisual>());
     // The beat division slider stands where the Compose tab's tool row places it, above the surface.
-    divisionSliderNode_ = &ui_kit::Slider(theme_.Editor().division, *node, {}, {1, MaximumSliderDivision, 1},
+    divisionSliderNode_ = ui_kit::Slider(theme_->Editor().division, *node, {}, {1, MaximumSliderDivision, 1},
                                           static_cast<float>(std::min(state_->Score().division, MaximumSliderDivision)),
                                           0, "Beat division");
     divisionSliderNode_->SetZIndex(DivisionSliderZ);
@@ -67,9 +67,9 @@ void EditorView::Initialize(const EngineServices &services)
     std::array<std::string_view, EditorTabCount> tabKeys{};
     for (std::size_t index = 0; index < tabs_.size(); ++index)
         tabKeys[index] = tabs_[index]->CaptionKey();
-    shell_.Initialize(*canvas.Get(), *node, texts_, tabKeys, ShellCommands());
-    alert_.emplace(*canvas.Get(), skin_, theme_, &visuals);
-    fieldsNode_ = &node->CreateChild("Editor.Fields");
+    shell_.Initialize(*canvas.Get(), *node, *texts_, tabKeys, ShellCommands());
+    alert_.emplace(*canvas.Get(), *skin_, *theme_, visuals.Get());
+    fieldsNode_ = node->CreateChild("Editor.Fields");
     fieldsNode_->SetZIndex(FieldsZ);
     textInput_ = Borrowed<ITextInputHost>(services.textInput);
     fields_.Initialize(*fieldsNode_, services.textInput);
@@ -89,21 +89,21 @@ void EditorView::Shutdown() noexcept
     alert_.reset();
     shell_.Shutdown();
     fields_.Shutdown();
-    fieldsNode_ = nullptr;
+    fieldsNode_.Reset();
     textContents_.Clear();
     fieldRects_.clear();
     for (auto &tab : tabs_)
         tab->Shutdown();
-    // The dialog's visual is a component on the Canvas: its borrow ends before the Canvas destroys it.
+    // The dialog's visual and the view's nodes are on the Canvas: their borrows end before the Canvas destroys them.
     dialogVisual_.Reset();
+    node.Reset();
+    divisionSliderNode_.Reset();
+    dialogScrim_.Reset();
     canvas.Reset();
     // With the Canvas gone nothing draws the build images or the icons any more.
     buildImages_.clear();
     drawnImages_.clear();
     iconImages_.clear();
-    node = nullptr;
-    divisionSliderNode_ = nullptr;
-    dialogScrim_ = nullptr;
     divisionRect_.reset();
 }
 
@@ -220,7 +220,7 @@ ImageHandle EditorView::LeaseForBuild(const std::filesystem::path &path, const I
     if (const BuildImage *const built = FindBuilt(buildImages_, path, step))
         return built->image.Get();
     // The previous build's lease of the same image ends only after this one is taken (EndBuild), so it stays loaded.
-    buildImages_.push_back({path, step, visuals.LeaseImage(path, fit)});
+    buildImages_.push_back({path, step, visuals->LeaseImage(path, fit)});
     return buildImages_.back().image.Get();
 }
 
@@ -230,7 +230,7 @@ ImageHandle EditorView::LeaseSkinForBuild(const std::filesystem::path &path)
         return built->image.Get();
     // A skin image the shown build could not load is not read (nor logged) again by every build after it.
     const BuildImage *const drawn = FindBuilt(drawnImages_, path, 0);
-    ImageLease lease = drawn != nullptr && !drawn->image ? ImageLease{} : LeaseSkinImage(visuals, skin_, path);
+    ImageLease lease = drawn != nullptr && !drawn->image ? ImageLease{} : LeaseSkinImage(*visuals, *skin_, path);
     buildImages_.push_back({path, 0, std::move(lease)});
     return buildImages_.back().image.Get();
 }
@@ -239,22 +239,22 @@ void EditorView::DrawContained(const Rect r, const ImageHandle handle, const Col
 {
     if (handle.value == 0)
         throw std::runtime_error("The chart background image could not be loaded.");
-    DrawImage(ContainedImageBounds(r, visuals.GetImageSize(handle).value_or(Size{})), handle, tint);
+    DrawImage(ContainedImageBounds(r, visuals->GetImageSize(handle).value_or(Size{})), handle, tint);
 }
 
 void EditorView::Icon(Rect r, std::wstring_view name, Color tint)
 {
-    Image(r, Common(skin_, L"Icons." + std::wstring(name)), tint);
+    Image(r, Common(*skin_, L"Icons." + std::wstring(name)), tint);
 }
 
 ImageHandle EditorView::IconImage(const std::wstring_view name)
 {
     // An icon the skin cannot give leaves an empty handle: the button then shows no icon.
-    auto path = Common(skin_, L"Icons." + std::wstring(name));
+    auto path = Common(*skin_, L"Icons." + std::wstring(name));
     auto found = iconImages_.find(path);
     if (found == iconImages_.end())
     {
-        auto lease = LeaseSkinImage(visuals, skin_, path);
+        auto lease = LeaseSkinImage(*visuals, *skin_, path);
         found = iconImages_.emplace(std::move(path), std::move(lease)).first;
     }
     return found->second.Get();
@@ -292,7 +292,7 @@ void EditorView::Label(Rect r, std::wstring text, EditorTextStyle style)
 
 EditorTextSet EditorView::Texts() const noexcept
 {
-    return Editor(texts_);
+    return Editor(*texts_);
 }
 
 void EditorView::Control(Rect r, EditorAction action)
@@ -424,7 +424,7 @@ EditorVisual &EditorView::Surface() noexcept
 void EditorView::SyncDialogScrim()
 {
     const bool open = DialogOpen();
-    dialogScrim_->GetComponent<SpriteVisualComponent>()->SetTint(theme_.Editor().cover);
+    dialogScrim_->GetComponent<SpriteVisualComponent>()->SetTint(theme_->Editor().cover);
     if (dialogScrim_->IsVisible() != open)
     {
         dialogScrim_->SetVisible(open);
@@ -448,7 +448,7 @@ void EditorView::EndBuild()
     stage_.Finish();
     dialogVisual_->Finish();
     textContents_.EndBuild();
-    textRevision_ = texts_.Revision();
+    textRevision_ = texts_->Revision();
     state_->FinishBuild();
 }
 

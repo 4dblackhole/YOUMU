@@ -5,7 +5,7 @@ using namespace PhantomCore;
 
 void EditorFormTab::InitializeForm(Visual2DNode &editorNode, std::string name)
 {
-    formNode_ = &editorNode.CreateChild(std::move(name));
+    formNode_ = editorNode.CreateChild(std::move(name));
     // With the view's own fields: below the dialog scrim, which covers them while Curves or Find is open.
     formNode_->SetZIndex(EditorView::FieldsZ);
     form_.emplace(view_.Theme(), *formNode_);
@@ -31,7 +31,7 @@ void EditorFormTab::PlaceForm(const Rect rect)
 void EditorFormTab::Shutdown() noexcept
 {
     form_.reset();
-    formNode_ = nullptr;
+    formNode_.Reset();
 }
 
 void EditorFormTab::Show(const bool current)
@@ -66,5 +66,5 @@ bool EditorFormTab::Editing() const
 
 bool EditorFormTab::Contains(const Visual2DNode &node) const noexcept
 {
-    return editor_nodes::IsWithin(node, formNode_);
+    return editor_nodes::IsWithin(node, formNode_.Get());
 }

@@ -6,7 +6,7 @@ using namespace PhantomCore;
 
 void EditorTextFields::Initialize(Visual2DNode &parent, ITextInputHost *host) noexcept
 {
-    parent_ = &parent;
+    parent_ = parent;
     host_ = Borrowed<ITextInputHost>(host);
 }
 
@@ -31,7 +31,7 @@ void EditorTextFields::Declare(std::string_view key, const Rect bounds, const st
     if (entry == fields_.end())
     {
         entry = fields_.emplace(std::string(key), Field{}).first;
-        entry->second.node = &ui_kit::EditorField(theme_, *parent_, bounds, number, std::string(key));
+        entry->second.node = ui_kit::EditorField(*theme_, *parent_, bounds, number, std::string(key));
     }
     auto &field = entry->second;
     field.declared = true;
@@ -139,6 +139,6 @@ void EditorTextFields::Shutdown() noexcept
 {
     // The Canvas owns the nodes and goes with the view.
     fields_.clear();
-    parent_ = nullptr;
+    parent_.Reset();
     host_.Reset();
 }

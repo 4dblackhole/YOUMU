@@ -91,7 +91,8 @@ class GameplayAudioSession final
     [[nodiscard]] AudioResourceState PrepareResourcesWithoutFailedMusic();
 
     GameplayAudioRouter router_;
-    const SkinSetSelection &skin_; // The game client's; it outlives the session (see the constructor).
+    // The game client's; it outlives the session (see the constructor).
+    PhantomCore::Borrowed<const SkinSetSelection> skin_;
     std::string error_;
     bool registered_{};
     bool musicRegistered_{};
