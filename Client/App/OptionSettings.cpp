@@ -702,24 +702,11 @@ namespace
 
 namespace
 {
-    // Closes a file handle when its scope ends.
-    struct HandleCloser
-    {
-        void operator()(const HANDLE handle) const noexcept
-        {
-            CloseHandle(handle);
-        }
-    };
-    using UniqueHandle = std::unique_ptr<void, HandleCloser>;
-
     [[nodiscard]] bool FlushToDisk(const std::filesystem::path &path) noexcept
     {
-        const HANDLE opened = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
-                                          FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (opened == INVALID_HANDLE_VALUE)
-            return false;
-        const UniqueHandle handle(opened);
-        return FlushFileBuffers(handle.get()) != FALSE;
+        const UniqueHandle handle(
+            CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+        return handle && FlushFileBuffers(handle.Get()) != FALSE;
     }
 }
 

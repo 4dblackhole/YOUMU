@@ -31,15 +31,17 @@ void ExplorerFolderOpener::Open(const std::filesystem::path &folder)
     thread_ = std::jthread(
         [this, folder]
         {
-            // The shell wants a single-threaded apartment on the thread that calls it.
-            const HRESULT apartment = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-            const auto target = NearestExistingFolder(folder);
-            const auto problem = target.empty() ? std::optional<std::string>("No part of the folder exists.")
-                                                : TryOpenFolderInExplorer(target);
-            if (problem)
-                game_log::Write("open folder " + game_log::ToUtf8(folder.wstring()) + ": " + *problem);
-            if (SUCCEEDED(apartment))
-                CoUninitialize();
+            {
+                // The shell wants a single-threaded apartment on the thread that calls it.
+                const auto apartment =
+                    PhantomCore::ComApartment::TryEnter(COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+                const auto target = NearestExistingFolder(folder);
+                const auto problem = target.empty() ? std::optional<std::string>("No part of the folder exists.")
+                                                    : TryOpenFolderInExplorer(target);
+                if (problem)
+                    game_log::Write("open folder " + game_log::ToUtf8(folder.wstring()) + ": " + *problem);
+            }
+            // The apartment is left before the next open may start.
             opening_.store(false);
         });
 }
