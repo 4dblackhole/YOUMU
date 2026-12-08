@@ -46,21 +46,34 @@ namespace game_log
             hiddenFolders[1] = {ToUtf8(UserProfileFolder()), "%USERPROFILE%"};
         }
 
-        [[nodiscard]] std::string HideFolders(const std::string_view line)
+        // The hidden folder that starts the text, the game folder first; none when no folder starts it.
+        [[nodiscard]] const HiddenFolder *FolderAtStart(const std::string_view text) noexcept
         {
-            std::string text(line);
             for (const HiddenFolder &folder : hiddenFolders)
             {
                 // A drive root or an unset variable would replace far too much.
-                if (folder.path.size() < 4)
-                    continue;
-                for (std::size_t at = text.find(folder.path); at != std::string::npos;
-                     at = text.find(folder.path, at + folder.shown.size()))
-                {
-                    text.replace(at, folder.path.size(), folder.shown);
-                }
+                if (folder.path.size() >= 4 && text.starts_with(folder.path))
+                    return &folder;
             }
-            return text;
+            return nullptr;
+        }
+
+        // Copies the line into the buffer with the hidden folders replaced, and returns how much it wrote. It
+        // allocates nothing, so a crash handler's line is hidden too. The end of a line too long for the buffer
+        // is cut.
+        [[nodiscard]] std::size_t HideFoldersInto(const std::string_view line, const std::span<char> buffer) noexcept
+        {
+            std::size_t written = 0;
+            for (std::size_t at = 0; at < line.size() && written < buffer.size();)
+            {
+                const HiddenFolder *const folder = FolderAtStart(line.substr(at));
+                const std::string_view piece = folder != nullptr ? folder->shown : line.substr(at, 1);
+                const std::size_t copied = std::min(piece.size(), buffer.size() - written);
+                std::copy_n(piece.data(), copied, buffer.data() + written);
+                written += copied;
+                at += folder != nullptr ? folder->path.size() : 1;
+            }
+            return written;
         }
 
         // "youmu-20261125-061530.log". Names carry their time, so name order is age order.
@@ -91,15 +104,17 @@ namespace game_log
 
         // Allocates nothing: the line is built in a buffer on the stack and
         // goes out in one WriteFile.
-        void WriteStamped(const std::string_view shown) noexcept
+        void WriteStamped(const std::string_view line) noexcept
         {
             SYSTEMTIME now{};
             GetLocalTime(&now);
+            char hidden[LineCapacity];
+            const std::size_t shown = HideFoldersInto(line, hidden);
             char text[LineCapacity];
             // A line longer than the buffer loses its end, never its beginning.
             const int length =
                 std::snprintf(text, sizeof(text) - 2, "[%02u:%02u:%02u.%03u] %.*s", now.wHour, now.wMinute, now.wSecond,
-                              now.wMilliseconds, static_cast<int>(shown.size()), shown.data());
+                              now.wMilliseconds, static_cast<int>(shown), hidden);
             if (length <= 0)
                 return;
             std::size_t size = std::min(static_cast<std::size_t>(length), sizeof(text) - 3);
@@ -115,7 +130,7 @@ namespace game_log
         {
             try
             {
-                WriteStamped(HideFolders(line));
+                WriteStamped(line);
                 if (toDisk)
                     Flush();
             }

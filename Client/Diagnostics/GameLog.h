@@ -46,9 +46,9 @@ namespace game_log
     void WriteNow(std::string_view line) noexcept;
 
     // For a handler that must not allocate (a crash, a stalled loop). WritePlain
-    // puts the time in front like Write but replaces no folder names, so the
-    // line must not hold a path. WriteRaw sends the bytes as they are, in one
-    // piece; the caller ends its own lines with "\r\n".
+    // is Write without the try: the time in front and the same folder names
+    // replaced, in fixed buffers. WriteRaw sends the bytes as they are, in one
+    // piece, with no folder replaced; the caller ends its own lines with "\r\n".
     void WritePlain(std::string_view line) noexcept;
     void WriteRaw(const char *text, std::size_t length) noexcept;
     void Flush() noexcept;
