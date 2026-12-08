@@ -38,7 +38,7 @@ class UiTheme final
     [[nodiscard]] std::uint64_t Revision() const noexcept { return revision_; }
 
     // The faces of what has no control style yet (labels and captions).
-    [[nodiscard]] const UiFonts &Fonts() const noexcept { return fonts_; }
+    [[nodiscard]] const UiFonts &Fonts() const noexcept { return *fonts_; }
     // The song search field.
     [[nodiscard]] const PhantomCore::TextFieldStyle &SearchField() const noexcept { return searchField_; }
     // A field of a panel or dialog form; a number field draws the Barlow number face.
@@ -139,7 +139,7 @@ class UiTheme final
         PhantomCore::TextFieldStyle number;
     };
 
-    const UiFonts &fonts_;
+    PhantomCore::Borrowed<const UiFonts> fonts_;
     const PhantomCore::TextFieldStyle searchField_;
     const FieldPair formField_;
     const FieldPair editorField_;

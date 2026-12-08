@@ -39,13 +39,13 @@ void OptionsDisplay::CreatePositionControls()
     const float contentHeight = context_.ContentHeight();
     const float top = context_.NextField(PositionControlHeight);
     const float boxTop = top + ControlOffset;
-    positionLabel_ = &CreateFieldLabel(context_.Fonts(), content, top, "Options.Position.Label");
-    positionBox_ = &CreatePanel(content, TopLeft({ContentLeft, boxTop, FieldWidth, PositionBoxHeight}, contentHeight),
+    positionLabel_ = CreateFieldLabel(context_.Fonts(), content, top, "Options.Position.Label");
+    positionBox_ = CreatePanel(content, TopLeft({ContentLeft, boxTop, FieldWidth, PositionBoxHeight}, contentHeight),
                                 "Options.Position.Box");
     SetPanelColor(*positionBox_, PositionBoxColor);
-    positionMonitor_ = &CreateSprite(*positionBox_, {}, {}, "Options.Position.Monitor");
+    positionMonitor_ = CreateSprite(*positionBox_, {}, {}, "Options.Position.Monitor");
     // The picture is the drag target; the monitor only shows where it can go.
-    positionPicture_ = &CreatePanel(*positionMonitor_, {}, "Options.Position.Picture");
+    positionPicture_ = CreatePanel(*positionMonitor_, {}, "Options.Position.Picture");
     positionPicture_->AddComponent<RectangleCollider2DComponent>();
     positionPicture_->AddComponent<PointerReceiverComponent>();
 
@@ -57,14 +57,14 @@ void OptionsDisplay::CreatePositionControls()
         auto &letter = CreateCaption(context_.Fonts(), content, {left, rowTop, PositionAxisWidth, ControlHeight},
                                      AxisLetterSize, AxisLetterWeight, LabelColor, name + ".Label");
         SetCaption(context_.Fonts(), letter, axis == 0 ? L"X" : L"Y");
-        positionFields_[axis] = &CreateButton(
+        positionFields_[axis] = CreateButton(
             content, TopLeft({left + PositionAxisWidth, rowTop, PositionNumberWidth, ControlHeight}, contentHeight), L"",
             name);
         StyleFieldButton(context_.Fonts(), *positionFields_[axis], true);
         AddFieldLine(content, *positionFields_[axis], name + ".Line");
         left += PositionAxisWidth + PositionNumberWidth + PositionAxisGap;
     }
-    positionCenter_ = &CreateButton(
+    positionCenter_ = CreateButton(
         content,
         TopLeft({ContentLeft + FieldWidth - PositionCenterWidth, rowTop + (ControlHeight - PositionCenterHeight) * 0.5F,
                  PositionCenterWidth, PositionCenterHeight},
@@ -132,7 +132,7 @@ void OptionsDisplay::RefreshPositionControls()
     SetColors(*positionPicture_, PositionPictureColor, PositionPictureHover, PositionPictureHover, PositionPictureDisabled);
     positionPicture_->SetEnabled(view.adjustable);
     positionCenter_->SetEnabled(view.adjustable);
-    for (auto *field : positionFields_)
+    for (const auto &field : positionFields_)
         field->SetEnabled(view.adjustable);
     // A drag in progress shows its draft until the release moves the window.
     ShowPosition(view, positionDrag_ ? positionDrag_->value : view.position);

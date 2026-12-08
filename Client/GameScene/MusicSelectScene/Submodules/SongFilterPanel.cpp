@@ -54,7 +54,8 @@ void SongFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &text
 {
     canvas_ = canvas;
     texts_ = texts;
-    modal_.emplace(canvas, skin, *theme_, UiModal::Setup{"SongFilter", Width, true, true, visuals});
+    modal_.emplace(canvas, skin, *theme_,
+                   UiModal::Setup{"SongFilter", Width, true, true, Borrowed<ScreenVisual2DManager>(visuals)});
     auto &body = modal_->Body();
     modeLabel_ = CreateText(theme_->Fonts(), body, "SongFilter.ModeLabel", 13, 600, Ink);
     mode_ = ui_kit::Dropdown(theme_->FormDropdown(), body, {}, {}, "SongFilter.Mode");

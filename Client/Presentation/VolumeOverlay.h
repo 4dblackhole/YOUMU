@@ -73,18 +73,18 @@ class VolumeOverlay final
   private:
     struct Meter
     {
-        PhantomCore::Visual2DNode *column{}, *label{}, *track{}, *fill{}, *value{};
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> column, label, track, fill, value;
     };
     [[nodiscard]] std::optional<PhantomCore::Point> CanvasPointer(const PhantomCore::InputState &input) const;
     [[nodiscard]] VolumeTarget TargetAt(std::optional<PhantomCore::Point> pointer) const;
     void Refresh(VolumeTarget target);
 
-    const UiFonts &fonts_;
-    OptionSettings &options_;
+    PhantomCore::Borrowed<const UiFonts> fonts_;
+    PhantomCore::Borrowed<OptionSettings> options_;
     PhantomCore::ScreenCanvasHandle canvas_;
     PhantomCore::Borrowed<PhantomCore::IWindowControl> window_;
     // This and meters_ hold nodes of canvas_, which owns them; Shutdown forgets them as it releases canvas_.
-    PhantomCore::Visual2DNode *panel_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> panel_;
     std::array<Meter, 3> meters_{};
     double visibleSeconds_{};
 };

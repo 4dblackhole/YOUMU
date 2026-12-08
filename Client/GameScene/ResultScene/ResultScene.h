@@ -83,7 +83,7 @@ class ResultScene final : public PhantomCore::GameScene
     PhantomCore::Borrowed<const UiTheme> theme_;         // The same.
     PhantomCore::Borrowed<const UiFonts> fonts_;         // theme_'s.
     PhantomCore::ScreenCanvasHandle recordStatusCanvas_;
-    // RecordStatusCanvas_'s; Shutdown forgets it before releasing it.
+    // recordStatusCanvas_'s; Shutdown forgets it before releasing it.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> recordStatus_;
     std::filesystem::path recordPath_;
     // Why the last finished save failed; none while saving or after it kept the record.

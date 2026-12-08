@@ -53,11 +53,11 @@ void OptionsAudio::CreateVolumeControls()
 
 void OptionsAudio::CreateDeviceControls()
 {
-    middlewareCombo_ = &CreateComboField("Middleware", middlewareLabel_);
-    outputCombo_ = &CreateComboField("Output", outputLabel_);
-    driverCombo_ = &CreateComboField("Driver", driverLabel_);
-    bufferCombo_ = &CreateComboField("Buffer", bufferLabel_);
-    musicCombo_ = &CreateComboField("MusicLoading", musicLabel_);
+    middlewareCombo_ = CreateComboField("Middleware", middlewareLabel_);
+    outputCombo_ = CreateComboField("Output", outputLabel_);
+    driverCombo_ = CreateComboField("Driver", driverLabel_);
+    bufferCombo_ = CreateComboField("Buffer", bufferLabel_);
+    musicCombo_ = CreateComboField("MusicLoading", musicLabel_);
     ui_kit::DropdownOf(*middlewareCombo_).SetItems({std::wstring(context_.Texts().Get("Options.middlewareFmod"))});
 }
 
@@ -68,9 +68,10 @@ void OptionsAudio::CreateOffsetControls()
     auto &content = context_.Content();
     const float contentHeight = context_.ContentHeight();
     const float top = context_.NextField(ControlHeight);
-    offsetLabel_ = &CreateFieldLabel(context_.Fonts(), content, top, "Options.Offset.Label");
+    offsetLabel_ = CreateFieldLabel(context_.Fonts(), content, top, "Options.Offset.Label");
     // Whole milliseconds within int32; a drag moves a millisecond per Canvas unit.
-    const NumberBoxRange range{std::numeric_limits<std::int32_t>::min(), std::numeric_limits<std::int32_t>::max(), 1, 0};
+    const NumberBoxRange range{std::numeric_limits<std::int32_t>::min(), std::numeric_limits<std::int32_t>::max(), 1,
+                               0};
     auto look = NumberBoxLook(context_.Theme(), FieldBoxWidth, L"ms");
     look.pixelsPerStep = OffsetPixelsPerMs;
     look.dragThreshold = NumberDragThreshold;
@@ -98,9 +99,10 @@ void OptionsAudio::RefreshDeviceControls()
 {
     const auto &text = Options(context_.Texts());
     auto &audio = context_.Audio();
-    const std::array labels{std::pair{middlewareLabel_, text.middleware}, std::pair{outputLabel_, text.output},
-                            std::pair{driverLabel_, text.driver}, std::pair{bufferLabel_, text.buffer},
-                            std::pair{musicLabel_, text.musicLoading}};
+    const std::array labels{std::pair{middlewareLabel_.Get(), text.middleware}, std::pair{outputLabel_.Get(),
+                                                                                          text.output},
+                            std::pair{driverLabel_.Get(), text.driver}, std::pair{bufferLabel_.Get(), text.buffer},
+                            std::pair{musicLabel_.Get(), text.musicLoading}};
     for (const auto &[node, value] : labels)
         SetCaption(context_.Fonts(), *node, std::wstring(value));
 
@@ -324,7 +326,8 @@ void OptionsAudio::CancelKeyboardEdit()
 
 void OptionsAudio::AppendCombos(std::vector<Visual2DNode *> &combos) const
 {
-    combos.insert(combos.end(), {middlewareCombo_, outputCombo_, driverCombo_, bufferCombo_, musicCombo_});
+    combos.insert(combos.end(), {middlewareCombo_.Get(), outputCombo_.Get(), driverCombo_.Get(), bufferCombo_.Get(),
+                                 musicCombo_.Get()});
 }
 
 
@@ -332,10 +335,18 @@ void OptionsAudio::Shutdown() noexcept
 {
     for (auto &volume : volumes_)
         volume.Shutdown();
-    middlewareLabel_ = outputLabel_ = driverLabel_ = bufferLabel_ = musicLabel_ = nullptr;
-    middlewareCombo_ = outputCombo_ = driverCombo_ = bufferCombo_ = musicCombo_ = nullptr;
+    middlewareLabel_.Reset();
+    outputLabel_.Reset();
+    driverLabel_.Reset();
+    bufferLabel_.Reset();
+    musicLabel_.Reset();
+    middlewareCombo_.Reset();
+    outputCombo_.Reset();
+    driverCombo_.Reset();
+    bufferCombo_.Reset();
+    musicCombo_.Reset();
     driverIndices_.clear();
     // A step the box still waited to save (the screen went with the keyboard on it) is saved now.
     offset_.Shutdown();
-    offsetLabel_ = nullptr;
+    offsetLabel_.Reset();
 }

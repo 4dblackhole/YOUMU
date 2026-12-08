@@ -9,7 +9,8 @@
 
 using namespace PhantomCore;
 
-SkinVisualComponent::SkinVisualComponent(ScreenVisual2DManager &visuals, const SkinSetSelection &skin, std::string scene,
+SkinVisualComponent::SkinVisualComponent(ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+                                         std::string scene,
                                          std::string key, VisualStyle base, float radius)
     : visuals_(visuals), skin_(skin), scene_(std::move(scene)), key_(std::move(key)), base_(base), radius_(radius)
 {
@@ -40,14 +41,15 @@ void SkinVisualComponent::Update(double)
 }
 bool SkinVisualComponent::Refresh()
 {
-    const auto &skin = skin_;
+    const auto &skin = *skin_;
     if (loaded_ && revision_ == skin.Revision())
         return false;
     const bool sameSkin = revision_ == skin.Revision();
     auto shown = std::find_if(held_.begin(), held_.end(), [this](const KeyImages &held) { return held.key == key_; });
     if (!sameSkin || shown == held_.end())
     {
-        const auto load = [&](const std::string &key) { return LeaseSkinImage(visuals_, skin, skin.Image(scene_, key)); };
+        const auto load = [&](const std::string &key) { return LeaseSkinImage(*visuals_, skin, skin.Image(scene_,
+                key)); };
         KeyImages images{key_, load(key_), load(key_ + ".Hovered"), load(key_ + ".Pressed"), load(key_ + ".Disabled")};
         // Another skin's images leave once the new ones are taken; Apply puts the new ones on the sprite next.
         if (!sameSkin)
@@ -113,7 +115,8 @@ void BindSkinPart(Visual2DNode &node, ScreenVisual2DManager &visuals, const Skin
     BindSkinImage(node, visuals, skin, std::move(scene), std::move(key));
     node.GetComponent<SkinVisualComponent>()->UseImageOpacity();
 }
-ImageLease LeaseSkinImage(ScreenVisual2DManager &visuals, const SkinSetSelection &skin, const std::filesystem::path &path)
+ImageLease LeaseSkinImage(ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+                          const std::filesystem::path &path)
 {
     if (path.empty())
         return {};

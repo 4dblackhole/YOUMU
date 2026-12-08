@@ -11,7 +11,7 @@ void LogoView::ProcessPointer(const InputState &input)
     canvasPointer_ = input.IsMouseInsideWindow()
                          ? MapScreenPointer(
                                {static_cast<float>(input.MousePositionX()), static_cast<float>(input.MousePositionY())},
-                               window_.Pixels(), nodes_->canvas)
+                               window_.Pixels(), *nodes_->canvas)
                          : std::nullopt;
 
     PointerInput pointer{};
@@ -22,10 +22,10 @@ void LogoView::ProcessPointer(const InputState &input)
     pointer.leftButtonReleased = input.WasMouseButtonReleased(MouseButton::Left);
     pointer.timestampTicks = LatestPointerTimestamp(input);
     // Only an open drop-down list takes the wheel through the router; the options drawer reads it itself.
-    if (nodes_->canvas.Overlays().KeyboardHeldBy(OverlayTier::Popup))
+    if (nodes_->canvas->Overlays().KeyboardHeldBy(OverlayTier::Popup))
         pointer.wheelDelta = SceneWheelDelta(input);
-    inputRouter_.Process(nodes_->canvas, pointer);
-    const KeyboardCanvas keyboardCanvas{&nodes_->canvas, &inputRouter_, {}};
+    inputRouter_.Process(*nodes_->canvas, pointer);
+    const KeyboardCanvas keyboardCanvas{nodes_->canvas.Get(), &inputRouter_, {}};
     static_cast<void>(keyboard_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_.Get()}));
 }
 
@@ -87,7 +87,7 @@ bool LogoView::ApplyOptionsAction(const Action &action)
 
 bool LogoView::ApplyMenuActions()
 {
-    for (const Action &action : nodes_->canvas.TakeActions())
+    for (const Action &action : nodes_->canvas->TakeActions())
     {
         if (ApplyOptionsAction(action))
             return true;
@@ -121,7 +121,8 @@ void LogoView::SetSelectedMenuItem(const std::size_t index)
     selectedMenuIndex_ = index;
     for (std::size_t buttonIndex = 0; buttonIndex < MenuItems; ++buttonIndex)
     {
-        ApplyButtonSelectionStyle(nodes_->menuButtons[buttonIndex], screenVisuals_, skin_, buttonIndex == selectedMenuIndex_);
+        ApplyButtonSelectionStyle(nodes_->menuButtons[buttonIndex], *screenVisuals_, *skin_,
+                                  buttonIndex == selectedMenuIndex_);
     }
     // The chosen item slides right, so the buttons move and hit-testing must follow.
     LayoutMenu();

@@ -17,18 +17,18 @@ void OptionsCategory::AppendCombos(std::vector<Visual2DNode *> &) const {}
 
 void OptionsCategory::UpdateModal(NodeId) {}
 
-Visual2DNode &OptionsCategory::CreateComboField(const std::string &name, Visual2DNode *&label,
+Visual2DNode &OptionsCategory::CreateComboField(const std::string &name, Borrowed<Visual2DNode> &label,
                                                 std::vector<std::wstring> items)
 {
     return CreateComboField(name, label, std::move(items), ControlHeight);
 }
 
-Visual2DNode &OptionsCategory::CreateComboField(const std::string &name, Visual2DNode *&label,
+Visual2DNode &OptionsCategory::CreateComboField(const std::string &name, Borrowed<Visual2DNode> &label,
                                                 std::vector<std::wstring> items, const float fieldControlHeight)
 {
     auto &content = context_.Content();
     const float top = context_.NextField(fieldControlHeight);
-    label = &CreateFieldLabel(context_.Fonts(), content, top, "Options." + name + ".Label");
+    label = CreateFieldLabel(context_.Fonts(), content, top, "Options." + name + ".Label");
     auto &combo = ui_kit::Dropdown(
         context_.Theme().FormDropdown(), content,
         TopLeft({ContentLeft, top + ControlOffset, FieldWidth, ControlHeight}, context_.ContentHeight()),
@@ -38,11 +38,11 @@ Visual2DNode &OptionsCategory::CreateComboField(const std::string &name, Visual2
     return combo;
 }
 
-Visual2DNode &OptionsCategory::CreateTabField(const std::string &name, Visual2DNode *&label)
+Visual2DNode &OptionsCategory::CreateTabField(const std::string &name, Borrowed<Visual2DNode> &label)
 {
     auto &content = context_.Content();
     const float top = context_.NextField(ControlHeight);
-    label = &CreateFieldLabel(context_.Fonts(), content, top, "Options." + name + ".Label");
+    label = CreateFieldLabel(context_.Fonts(), content, top, "Options." + name + ".Label");
     auto &tabs =
         ui_kit::Tabs(SegmentedTabsLook(context_.Theme()), content, SegmentGap, "Options." + name + ".Tabs");
     tabs.SetBounds(TopLeft({ContentLeft, top + ControlOffset, FieldWidth, ControlHeight}, context_.ContentHeight()));

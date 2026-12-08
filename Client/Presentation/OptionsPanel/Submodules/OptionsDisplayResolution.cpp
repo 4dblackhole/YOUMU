@@ -41,7 +41,7 @@ namespace
 
 void OptionsDisplay::CreateResolutionControls()
 {
-    resolutionCombo_ = &CreateComboField("Resolution", resolutionLabel_, {}, ResolutionControlHeight);
+    resolutionCombo_ = CreateComboField("Resolution", resolutionLabel_, {}, ResolutionControlHeight);
     auto &content = context_.Content();
     const float contentHeight = context_.ContentHeight();
     // The row under the drop-down, in the content's top-left coordinates.

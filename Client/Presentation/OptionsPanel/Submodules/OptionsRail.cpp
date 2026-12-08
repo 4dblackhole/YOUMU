@@ -20,7 +20,7 @@ namespace
 
 void OptionsPanel::CreateRail()
 {
-    rail_ = &CreatePanel(*panel_, TopLeft({0, 0, RailWidth, PanelHeight}, PanelHeight), "Options.Rail");
+    rail_ = CreatePanel(*panel_, TopLeft({0, 0, RailWidth, PanelHeight}, PanelHeight), "Options.Rail");
     rail_->SetZIndex(30);
     SetPanelColor(*rail_, RailColor);
     BindPart(*rail_, "Rail");
@@ -31,17 +31,18 @@ void OptionsPanel::CreateRail()
         auto &section = sections_[i];
         const float top = RailButtonTop + RailButtonHeight * static_cast<float>(i);
         // Buttons keep the expanded width; the rail's clip shows only the icon column while collapsed.
-        section.railButton = &CreateButton(*rail_, TopLeft({0, top, RailExpandedWidth, RailButtonHeight}, PanelHeight),
+        section.railButton = CreateButton(*rail_, TopLeft({0, top, RailExpandedWidth, RailButtonHeight}, PanelHeight),
                                            L"", std::string("Options.Rail.") + SectionNames[i]);
         SetColors(*section.railButton, Transparent, RailHover, RailOn, Transparent);
         BindPart(*section.railButton, "RailButton");
         auto &marker = CreateSprite(*section.railButton, TopLeft({0, 0, 4, RailButtonHeight}, RailButtonHeight), {},
                                     "Marker");
         SetPanelColor(marker, ui_colors::theme::Sun);
-        section.railIcon = &CreateIcon(*section.railButton, {20, (RailButtonHeight - RailIconSize) * 0.5F,
+        section.railIcon = CreateIcon(*section.railButton, {20, (RailButtonHeight - RailIconSize) * 0.5F,
                                                              RailIconSize, RailIconSize},
                                        SectionIcons[i], RailIdleColor, "Icon");
-        section.railLabel = &CreateCaption(theme_.Fonts(), *section.railButton, {62, 0, RailExpandedWidth - 74, RailButtonHeight}, 15,
+        section.railLabel = CreateCaption(theme_->Fonts(), *section.railButton, {62, 0, RailExpandedWidth - 74,
+                                                                                 RailButtonHeight}, 15,
                                            800, ui_colors::White, "Label");
     }
     ApplyRailWidth();
@@ -85,15 +86,16 @@ void OptionsPanel::CreateSectionHeader(const std::size_t index)
     const float top = section.top;
     if (index > 0)
     {
-        section.rule = &CreateSprite(*content_, TopLeft({ContentLeft, top, FieldWidth, 1}, contentHeight_), {},
+        section.rule = CreateSprite(*content_, TopLeft({ContentLeft, top, FieldWidth, 1}, contentHeight_), {},
                                      std::string("Options.Section.") + SectionNames[index] + ".Rule");
         SetPanelColor(*section.rule, ui_colors::theme::Rule);
     }
     const float headerTop = top + SectionPaddingTop;
-    section.headerIcon = &CreateIcon(*content_, {ContentLeft, headerTop + 2, 22, 22}, SectionIcons[index],
+    section.headerIcon = CreateIcon(*content_, {ContentLeft, headerTop + 2, 22, 22}, SectionIcons[index],
                                      ui_colors::theme::Brand,
                                      std::string("Options.Section.") + SectionNames[index] + ".Icon");
-    section.headerLabel = &CreateCaption(theme_.Fonts(), *content_, {ContentLeft + 32, headerTop, FieldWidth - 32, SectionHeaderHeight},
+    section.headerLabel = CreateCaption(theme_->Fonts(), *content_, {ContentLeft + 32, headerTop, FieldWidth - 32,
+                                                                     SectionHeaderHeight},
                                          20, 900, HeadingColor,
                                          std::string("Options.Section.") + SectionNames[index]);
 }
@@ -244,7 +246,7 @@ void OptionsPanel::UpdateContentLayout()
 // The bar runs down the drawer's right edge, the right end of the body.
 void OptionsPanel::UpdateScrollbar()
 {
-    const float thickness = theme_.Scrollbar(ScrollAxis::Vertical).thickness;
+    const float thickness = theme_->Scrollbar(ScrollAxis::Vertical).thickness;
     scrollbar_->SetBounds({BodyWidth - thickness, 0, thickness, viewportHeight_});
 }
 
@@ -261,7 +263,7 @@ bool OptionsPanel::BarDragging() const
 
 bool OptionsPanel::CanProcessAction(NodeId source) const noexcept
 {
-    const auto *node = canvas_.FindNode(source);
+    const auto *node = canvas_->FindNode(source);
     // A visible modal (the key settings) admits only its own descendants.
     const auto *category = ModalCategory();
     const auto *modal = category ? category->VisibleModal() : nullptr;

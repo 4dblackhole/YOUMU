@@ -31,7 +31,7 @@ void OptionsGeneral::CreateLanguageControls()
     std::vector<std::wstring> languageNames;
     for (const LanguageProfile &profile : context_.Texts().Languages())
         languageNames.emplace_back(profile.displayName);
-    languageCombo_ = &CreateComboField("Language", languageLabel_, std::move(languageNames));
+    languageCombo_ = CreateComboField("Language", languageLabel_, std::move(languageNames));
 }
 
 void OptionsGeneral::CreateSongsControls()
@@ -40,19 +40,22 @@ void OptionsGeneral::CreateSongsControls()
     const float contentHeight = context_.ContentHeight();
     const float top = context_.NextField(SongsControlHeight);
     const float controlTop = top + ControlOffset;
-    songsLabel_ = &CreateFieldLabel(context_.Fonts(), content, top, "Options.Songs.Label");
-    songsField_ = &CreateButton(content, TopLeft({ContentLeft, controlTop, PathWidth, ControlHeight}, contentHeight), L"",
+    songsLabel_ = CreateFieldLabel(context_.Fonts(), content, top, "Options.Songs.Label");
+    songsField_ = CreateButton(content, TopLeft({ContentLeft, controlTop, PathWidth, ControlHeight}, contentHeight),
+                               L"",
                                 "Options.Songs.Folder");
     StyleFieldButton(context_.Fonts(), *songsField_, false);
     AddFieldLine(content, *songsField_, "Options.Songs.Line");
-    songsBrowse_ = &CreateButton(
-        content, TopLeft({ContentLeft + FieldWidth - BrowseWidth, controlTop + 4, BrowseWidth, ButtonHeight}, contentHeight),
+    songsBrowse_ = CreateButton(
+        content, TopLeft({ContentLeft + FieldWidth - BrowseWidth, controlTop + 4, BrowseWidth, ButtonHeight},
+                         contentHeight),
         L"", "Options.Songs.Browse");
     SetColors(*songsBrowse_, ui_colors::Rgb(0xFFFFFF, .72F), FieldHoverColor, FieldPressedColor, FieldDisabledColor);
-    StyleCaption(context_.Fonts(), RequireComponent<TextVisualComponent>(*songsBrowse_), 13, 800, ui_colors::theme::BrandText,
+    StyleCaption(context_.Fonts(), RequireComponent<TextVisualComponent>(*songsBrowse_), 13, 800,
+                 ui_colors::theme::BrandText,
                  TextAlignment::Center);
     AddFieldLine(content, *songsBrowse_, "Options.Songs.BrowseLine");
-    songsDefault_ = &CreateButton(
+    songsDefault_ = CreateButton(
         content, TopLeft({ContentLeft, controlTop + ControlHeight + 6, 160, ButtonHeight}, contentHeight), L"",
         "Options.Songs.Default");
     SetColors(*songsDefault_, {1, 1, 1, 0}, ui_colors::Rgb(0x1F4C99, .06F), ui_colors::Rgb(0x1F4C99, .12F),
@@ -180,11 +183,15 @@ void OptionsGeneral::UseDefaultSongsFolder()
 
 void OptionsGeneral::AppendCombos(std::vector<Visual2DNode *> &combos) const
 {
-    combos.push_back(languageCombo_);
+    combos.push_back(languageCombo_.Get());
 }
 
 void OptionsGeneral::Shutdown() noexcept
 {
-    languageLabel_ = languageCombo_ = nullptr;
-    songsLabel_ = songsField_ = songsBrowse_ = songsDefault_ = nullptr;
+    languageLabel_.Reset();
+    languageCombo_.Reset();
+    songsLabel_.Reset();
+    songsField_.Reset();
+    songsBrowse_.Reset();
+    songsDefault_.Reset();
 }
