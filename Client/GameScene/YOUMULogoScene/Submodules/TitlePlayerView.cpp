@@ -284,7 +284,7 @@ void TitlePlayerView::ApplyArtwork(const std::filesystem::path &path)
     // leased first, so a larger step of the same file may borrow the old one's texture; the old lease ends after.
     auto &sprite = RequireComponent<SpriteVisualComponent>(*nodes_->artworkImage);
     artwork_ = image ? std::move(*image) : ImageLease{};
-    artworkImageSize_ = artwork_ ? DrawableImageSize(*visuals_, artwork_.Get()).value_or(Size{}) : Size{};
+    artworkImageSize_ = artwork_ ? DrawableImageSize(*visuals_, artwork_.Get()) : std::nullopt;
     artworkReadFit_ = artworkFit_;
     sprite.SetImage(artwork_.Get());
     nodes_->artworkImage->SetVisible(static_cast<bool>(artwork_));
@@ -319,13 +319,12 @@ bool TitlePlayerView::ArtworkTooSmall() const noexcept
 
 void TitlePlayerView::LayoutArtworkImage()
 {
-    if (!nodes_ || artworkImageSize_.width <= 0 || artworkImageSize_.height <= 0)
+    if (!nodes_ || !artworkImageSize_)
         return;
     // Cover the square from the middle of the chart background, like the song select jacket.
-    const auto scale = std::max(ArtworkBounds.width / artworkImageSize_.width,
-                                ArtworkBounds.height / artworkImageSize_.height);
-    const Float2 uvScale{ArtworkBounds.width / (artworkImageSize_.width * scale),
-                         ArtworkBounds.height / (artworkImageSize_.height * scale)};
+    const Size image = *artworkImageSize_;
+    const auto scale = std::max(ArtworkBounds.width / image.width, ArtworkBounds.height / image.height);
+    const Float2 uvScale{ArtworkBounds.width / (image.width * scale), ArtworkBounds.height / (image.height * scale)};
     RequireComponent<SpriteVisualComponent>(*nodes_->artworkImage).SetUvTransform(
         uvScale, {(1 - uvScale.x) * .5F, (1 - uvScale.y) * .5F});
 }
@@ -429,7 +428,7 @@ void TitlePlayerView::Reset() noexcept
 {
     seekDrag_.reset();
     artworkPath_.clear();
-    artworkImageSize_ = {};
+    artworkImageSize_.reset();
     elapsedText_.clear();
     lengthText_.clear();
     display_ = {};

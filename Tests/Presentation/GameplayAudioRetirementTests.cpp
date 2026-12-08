@@ -89,6 +89,12 @@ namespace
         ++clipsCreated;
         return std::make_unique<ProbeClip>(nextClip);
     }
+    // A clip factory that fails without saying why.
+    std::unique_ptr<IAudioClipBackend> CreateNoClip(
+        IAudioBackend&, const std::filesystem::path&, AudioLoadMode, std::string&)
+    {
+        return nullptr;
+    }
 
     // The last parameter and bypass of each effect a probe bus added.
     struct EffectState
@@ -162,6 +168,35 @@ namespace
     std::unique_ptr<IAudioBackend> CreateBusBackend() { return std::make_unique<BusBackend>(); }
 
     // The player's music volume scales the Music bus, effects every other bus, under chart automation.
+    // A sound the engine cannot load without a message still gives the session a reason (its warning names it);
+    // the next sound that loads registers as before.
+    void TestLoadFailureWithoutMessage()
+    {
+        AudioSystem audio;
+        std::string error;
+        Check(audio.Initialize({}, &CreateBusBackend, &CreateNoClip, error), error.c_str());
+        AudioPlaybackManager playback;
+        GameplayAudioRouter router(playback);
+        error = router.Initialize(audio).value_or(std::string{});
+        Check(error.empty(), error.c_str());
+        const auto music = router.RegisterSound("Music.Track", "song.ogg", AudioLoadMode::StreamAsync);
+        Check(music && !music->empty(), "A music file the engine cannot load without a message still has a reason.");
+        const std::array<SoundId, 2> aliases{"Alias.Left", "Alias.Right"};
+        const auto hits = router.RegisterSoundAliases(aliases, "don.wav");
+        Check(hits && !hits->empty(), "Hit sounds the engine cannot load without a message still have a reason.");
+        router.Shutdown();
+        // The probe clip the working factory hands out, as the other tests set it.
+        nextClip = std::make_shared<ClipProbe>();
+        AudioSystem working;
+        Check(working.Initialize({}, &CreateBusBackend, &CreateClip, error), error.c_str());
+        error = router.Initialize(working).value_or(std::string{});
+        Check(error.empty(), error.c_str());
+        error = router.RegisterSound("Music.Track", "song.ogg", AudioLoadMode::Sample).value_or(std::string{});
+        Check(error.empty(), "After a failed load the same router registers a sound that loads.");
+        router.Shutdown();
+        nextClip.reset();
+    }
+
     void TestUserVolumes()
     {
         busVolumes.clear();
@@ -612,6 +647,7 @@ int main()
     unsigned failures{};
     try
     {
+        TestLoadFailureWithoutMessage();
         TestUserVolumes();
         TestFollowedVolumeSteps();
         std::cout << "PASS player volumes\n";

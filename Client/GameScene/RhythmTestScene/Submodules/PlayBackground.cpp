@@ -24,7 +24,7 @@ bool PlayBackground::Update()
     if (outcome.failure)
     {
         // A larger read that fails keeps the image shown; only a BG never shown warns.
-        if (!image_)
+        if (!shown_)
             warning_ = std::move(*outcome.failure);
         settled_ = true;
         return false;
@@ -42,30 +42,29 @@ bool PlayBackground::Show()
         auto leased = visuals_->TryLeaseImage(read_.Request().path, read_.Request().fit);
         if (auto *const failure = std::get_if<std::string>(&leased))
         {
-            if (!image_)
+            if (!shown_)
                 warning_ = std::move(*failure);
             return false;
         }
         ImageLease &image = std::get<ImageLease>(leased);
-        if (image.Get().value == image_.Get().value)
+        if (shown_ && image.Get().value == shown_->image.Get().value)
             return false;
         const auto size = DrawableImageSize(*visuals_, image.Get());
         if (!size)
         {
-            if (!image_)
+            if (!shown_)
                 warning_ = "Background image has no size.";
             return false;
         }
         // The new lease is taken before the old one ends; the Scene puts the new image on both screens in this same
         // Update, before a frame draws again.
-        image_ = std::move(image);
-        imageSize_ = *size;
+        shown_ = Shown{std::move(image), *size};
         warning_.reset();
         return true;
     }
     catch (const std::exception &error) // style-allow(catch): the upload throws on device errors; the optional BG only warns.
     {
-        if (!image_)
+        if (!shown_)
             warning_ = error.what();
         return false;
     }
@@ -80,8 +79,7 @@ void PlayBackground::ReleasePrepared(Visual2DRenderSystem &rendering) const
 void PlayBackground::Reset() noexcept
 {
     read_.Clear();
-    image_.Reset();
-    imageSize_ = {};
+    shown_.reset();
     warning_.reset();
     settled_ = false;
 }

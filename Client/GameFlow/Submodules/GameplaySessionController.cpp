@@ -55,10 +55,14 @@ void GameplaySessionController::UseSession(GameplaySessionFactory::Result opened
     session_ = std::move(session);
     heldKeys_.reserve(session_->InputMapping().size());
     playbackRate_ = session_->Options().accelerate;
-    firstNoteTime_ = RhythmTime::max();
+    firstNoteTime_.reset();
     for (const Lane &lane : session_->Gear().Lanes())
-        if (!lane.Notes().empty())
-            firstNoteTime_ = std::min(firstNoteTime_, lane.Notes().front().Timing());
+    {
+        if (lane.Notes().empty())
+            continue;
+        const RhythmTime first = lane.Notes().front().Timing();
+        firstNoteTime_ = firstNoteTime_ ? std::min(*firstNoteTime_, first) : first;
+    }
     time_ = initialTime_;
     sessionInitialized_ = true;
 }
@@ -240,7 +244,7 @@ bool GameplaySessionController::CanAdjustLocalOffset() const noexcept
     if (playbackStart_)
         return false;
     const bool clockState = state_ == PlayState::Gameplay || state_ == PlayState::Loading;
-    return clockState && time_ < firstNoteTime_;
+    return clockState && (!firstNoteTime_ || time_ < *firstNoteTime_);
 }
 
 bool GameplaySessionController::AdjustLocalOffset(const std::int32_t milliseconds)

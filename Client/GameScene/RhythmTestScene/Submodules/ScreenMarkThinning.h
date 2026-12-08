@@ -21,6 +21,6 @@ class ScreenMarkThinning final
 
   private:
     // Local units per band; zero or less draws every mark.
-    double bandWidth_{};
+    std::optional<double> bandWidth_; // None when marks are not thinned.
     std::optional<std::int64_t> lastBand_;
 };

@@ -173,6 +173,6 @@ class SongSelectionState final
     SongFavorites favorites_;
     std::uint64_t favoriteFolder_{};
     std::optional<LaunchError> launchError_;
-    bool patternsFiltered_{};
-    std::vector<std::vector<std::size_t>> filteredPatterns_;
+    // The charts the filter or the collection keeps, per catalog song; none while charts are not filtered.
+    std::optional<std::vector<std::vector<std::size_t>>> filteredPatterns_;
 };

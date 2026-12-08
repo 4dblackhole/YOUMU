@@ -5,6 +5,7 @@
 #include "PhantomCore.h"
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -32,8 +33,8 @@ class StressDriver final
     GameplayLaunchStore &store_; // The game client's (see the constructor).
     const std::filesystem::path songsRoot_;
     const MusicLoading musicLoading_;
-    std::vector<GameplayLaunchRequest> patterns_;
-    bool patternsLoaded_{};
+    // The playable patterns of the Songs folder, read once on first use.
+    std::optional<std::vector<GameplayLaunchRequest>> patterns_;
     std::size_t next_{};
     PlaySessionLoader loader_;
     std::string scene_;          // The Scene seen in the last Update.

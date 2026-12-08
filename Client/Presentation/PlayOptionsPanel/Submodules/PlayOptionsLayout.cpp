@@ -57,7 +57,7 @@ void PlayOptionsPanel::SetViewport(const std::uint32_t height)
 float PlayOptionsPanel::ColumnHeight(const std::size_t column) const noexcept
 {
     // A hidden invalid random value must remain repairable without enabling Random.
-    const bool randomDetails = draft_.random.enabled || errorField_ == Seed || errorField_ == Probability;
+    const bool randomDetails = draft_.random.enabled || RandomValueInvalid();
     if (column == 0)
         return DifficultyHeight(rateExpanded_, overrideJudge_);
     if (column == 1)
@@ -144,7 +144,7 @@ float PlayOptionsPanel::LayoutLayoutColumn(const float height)
     constexpr float left = ColumnLeft(1), width = ContentWidth(1);
     PlaceSwitchRow(Mirror, left, FirstTop, width, height);
     PlaceSwitchRow(Random, left, FirstTop + SwitchHeight + FieldGap, width, height);
-    const bool randomDetails = draft_.random.enabled || errorField_ == Seed || errorField_ == Probability;
+    const bool randomDetails = draft_.random.enabled || RandomValueInvalid();
     for (auto *node : {labels_[Seed].Get(), fields_[Seed].Get(), labels_[Probability].Get(), fields_[Probability].Get(),
                        probabilityUnit_.Get()})
         node->SetVisible(randomDetails);
