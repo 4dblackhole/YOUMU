@@ -41,6 +41,27 @@ namespace
             name[length] = start[length] < 128 ? static_cast<char>(start[length]) : '?';
         name[length] = '\0';
     }
+
+    // What ended the process as the code that ended it noted it, one log line per line: a broken borrow names the
+    // object and where each borrow was made (source files of the build, not of this PC). Lines past the buffer are cut.
+    void WriteCause(const char *cause) noexcept
+    {
+        std::string_view rest(cause);
+        const char *prefix = "crash cause: ";
+        while (!rest.empty())
+        {
+            const std::size_t end = rest.find('\n');
+            const std::string_view part = rest.substr(0, end);
+            char line[512];
+            const int length = std::snprintf(line, sizeof(line), "%s%.*s", prefix, static_cast<int>(part.size()),
+                                             part.data());
+            if (length > 0)
+                game_log::WritePlain(
+                    std::string_view(line, std::min(static_cast<std::size_t>(length), sizeof(line) - 1)));
+            prefix = "";
+            rest = end == std::string_view::npos ? std::string_view() : rest.substr(end + 1);
+        }
+    }
 } // namespace
 
 void CrashDumpLog::OnCrashDump(const CrashDumpReport &report) noexcept
@@ -55,6 +76,8 @@ void CrashDumpLog::OnCrashDump(const CrashDumpReport &report) noexcept
                                      report.dumpWritten ? "written: " : "not written", report.dumpWritten ? name : "");
     if (length > 0)
         game_log::WritePlain(std::string_view(line, std::min(static_cast<std::size_t>(length), sizeof(line) - 1)));
+    if (report.cause != nullptr)
+        WriteCause(report.cause);
     // A stall has already written its statistics; a crash has not.
     if (report.reason != CrashDumpReason::Requested)
         recent_->WriteToLog();

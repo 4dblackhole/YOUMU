@@ -72,7 +72,7 @@ namespace
         Check(stall.crashTest == CrashTest::StallMainLoop, "--crash-test=stall must be read.");
         Check(stall.logDirectory == LR"(C:\Temp\my logs)", "A quoted --log-dir keeps its spaces and loses its quotes.");
 
-        // Each of the five, given once, is read as itself with its name for the log, and is no error.
+        // Each of the five that every build runs, given once, is read as itself with its name for the log, and is no error.
         struct OneCrashTest
         {
             std::wstring_view commandLine;
@@ -107,9 +107,24 @@ namespace
         const auto unknown = ParseDiagnosticsLaunchOptions(L"game.exe --crash-test=devices --smoke-lobby");
         Check(!unknown.crashTest && unknown.crashTestError, "An unknown crash test name must be an error.");
         Check(*unknown.crashTestError ==
-                  "--crash-test=devices is not a crash test; a run takes one of device, gpu-hang, stall, exception "
-                  "or crash",
+                  "--crash-test=devices is not a crash test; a run takes one of device, gpu-hang, stall, exception, "
+                  "crash or borrow",
               "An unknown crash test name must be named with the ones there are.");
+
+        // borrow runs only where borrows are checked (Debug, QA); elsewhere it is an error that runs nothing.
+        const auto borrow = ParseDiagnosticsLaunchOptions(L"game.exe --crash-test=borrow --smoke-lobby");
+        if constexpr (PHANTOMCORE_CHECK_BORROWS != 0)
+        {
+            Check(borrow.crashTest == CrashTest::BrokenBorrow && !borrow.crashTestError,
+                  "--crash-test=borrow must be read in a build that checks borrows.");
+            Check(std::string_view(borrow.CrashTestName()) == "borrow", "The borrow test has its name for the log.");
+        }
+        else
+        {
+            Check(!borrow.crashTest && borrow.crashTestError ==
+                                           "--crash-test=borrow needs a build that checks borrows (Debug or QA)",
+                  "--crash-test=borrow must be refused where borrows are not checked.");
+        }
         const auto empty = ParseDiagnosticsLaunchOptions(L"game.exe --crash-test=");
         Check(!empty.crashTest && empty.crashTestError, "An empty crash test name must be an error.");
         Check(std::string_view(several.CrashTestName()) == "none", "A run with a crash test error runs none.");
@@ -334,6 +349,25 @@ namespace
               "A crash is written with its code, address, thread and dump file name.");
         Check(after.find("someone") == std::string::npos, "The folder of the dump must not appear in the log.");
         Check(Count(after, "recent statistics, 1 seconds") == 3, "A crash is followed by the statistics.");
+        Check(after.find("crash cause: ") == std::string::npos, "A crash without a noted cause writes no cause.");
+
+        // A noted cause (a broken borrow) follows the crash line, one log line per line of it, in order.
+        CrashDumpReport stopped;
+        stopped.reason = CrashDumpReason::Terminate;
+        stopped.threadId = 78;
+        stopped.dumpWritten = true;
+        stopped.dumpPath = LR"(C:\Game\Data\Crash\youmu-20261125-101011-terminate.dmp)";
+        stopped.cause = "PhantomCore: class Node \"row\" was destroyed while borrowed 2 time(s):\n"
+                        "  borrowed at C:\\src\\Rows.cpp(10) in Make\n  borrowed at C:\\src\\Rows.cpp(20) in Keep";
+        dumpLog.OnCrashDump(stopped);
+        const std::string caused = ReadAll(session.File());
+        const std::size_t line = caused.find("crash: std::terminate, ");
+        const std::size_t first =
+            caused.find("crash cause: PhantomCore: class Node \"row\" was destroyed while borrowed 2 time(s):\r\n", line);
+        const std::size_t second = caused.find("]   borrowed at C:\\src\\Rows.cpp(10) in Make\r\n", first);
+        const std::size_t third = caused.find("]   borrowed at C:\\src\\Rows.cpp(20) in Keep\r\n", second);
+        Check(line != std::string::npos && first != std::string::npos, "A noted cause follows the crash line.");
+        Check(second != std::string::npos && third != std::string::npos, "Each line of the cause is a log line.");
     }
     // Not a pass/fail check: prints what the game loop pays for the diagnostics. The sample is added once a
     // second; the Scene name is compared on every Update.

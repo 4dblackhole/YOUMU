@@ -17,12 +17,17 @@
 
 ## 일반 실행과 감시 모드
 
-실행 파일은 하나이고 띄우는 방법이 둘이다. 어느 쪽도 `Option.ini`를 바꾸지 않는다.
+실행 파일은 둘이다. 어느 쪽도 `Option.ini`를 바꾸지 않는다.
 
-| 띄우는 방법 | 모드 | 남는 것 |
-| --- | --- | --- |
-| 실행 파일 그대로 | 일반 | 로그, 덤프, 문제가 났을 때의 최근 2분 통계, 오류 창. 1초마다 쓰는 것 없음 |
-| 게임 폴더의 `Run in watch mode.bat`(인자 `--diagnostics=watch`) | 감시 | 일반 기록 + [DRED](#장치-제거-추가-정보dred) + 1초 통계 줄 + [작업](#메인-루프-밖의-작업) 시작·끝 줄 + 멈춤 한도 3초 |
+| 띄우는 방법 | 실행 파일(빌드 구성) | 모드 | 남는 것 |
+| --- | --- | --- | --- |
+| 실행 파일 그대로 | `<게임 이름>.exe`(Release) | 일반 | 로그, 덤프, 문제가 났을 때의 최근 2분 통계, 오류 창. 1초마다 쓰는 것 없음 |
+| 게임 폴더의 `Run in watch mode.bat`(인자 `--diagnostics=watch`) | `<게임 이름> QA.exe`(QA) | 감시 | 일반 기록 + [DRED](#장치-제거-추가-정보dred) + 1초 통계 줄 + [작업](#메인-루프-밖의-작업) 시작·끝 줄 + 멈춤 한도 3초 + 빌림 검사 |
+
+- QA는 Release 최적화에 엔진의 [빌림 검사](../../Dependencies/PhantomCore/Docs/BorrowedPointers.md)를 켠 구성이다
+  ([ARC-02](../Design/Decisions.md#arc-02-빌린-포인터-검사)). 빌림이 남은 채 객체가 소멸하면 그 자리에서 멈추고,
+  `-terminate.dmp`와 로그의 `crash cause:` 줄이 객체와 빌린 자리(소스 파일·줄)를 남긴다. 보통 실행 파일은 검사하지 않는다.
+- QA 실행 파일 이름은 Client 프로젝트의 `TargetName`(게임 이름 + ` QA`)이다. bat는 그 이름을 적고 있다.
 
 - 로그의 `mode: normal` 또는 `mode: watch (--diagnostics=watch): …` 줄이 모드를 말한다.
   감시 모드의 창 제목에는 `[감시 모드]`가 붙는다(언어 파일 `Startup.watchTitle`).
@@ -40,7 +45,7 @@
 
 | 줄 | 언제 | 뜻 |
 | --- | --- | --- |
-| `YOUMU, built <날짜> <시각> (Release)` | 시작 | 빌드 날짜·시각·구성. 보관한 PDB와 짝을 찾는 열쇠 |
+| `YOUMU, built <날짜> <시각> (Release)` | 시작 | 빌드 날짜·시각·구성(`Debug`, `Release`, `QA`). 보관한 PDB와 짝을 찾는 열쇠 |
 | `windows …` | 시작 | Windows 빌드, 논리 프로세서 수, 메모리 |
 | `start: scene YOUMU.Lobby, smoke test no, crash test none` | 시작 | 첫 Scene, smoke 여부, 크래시 시험 이름 |
 | `mode: …` | 시작 | 일반/감시 |
@@ -68,7 +73,7 @@
 | 그래픽 장치 끊김 | `graphics device lost: …` | 실패한 호출·결과, 제거 사유, 프레임 번호·화면 크기·draw 수, 그래픽 메모리, DRED 줄(끈 실행은 켜는 법), GPU 덤프 상태·파일, `work in progress`, 최근 통계 |
 | 실행을 끝낸 예외 | `fatal error: …` | 예외 문구, 최근 통계(장치 끊김 뒤에 오면 다시 적지 않음) |
 | 메인 루프가 한도 동안 한 바퀴도 못 돎 | `main loop stalled: …` | 멈춘 시간, 메인 스레드 ID, 그 전까지 돈 횟수, `work in progress`, 최근 통계, `-stall.dmp`. 풀리면 `main loop resumed after … s` |
-| 잡히지 않은 예외로 죽음 | `crash: …` | 사유, 예외 코드·주소, 스레드 ID, 덤프 파일 이름, 최근 통계 |
+| 잡히지 않은 예외로 죽음 | `crash: …` | 사유, 예외 코드·주소, 스레드 ID, 덤프 파일 이름, 원인 글(`crash cause:` 줄, 있을 때), 최근 통계 |
 
 멈춤은 창을 끌거나 크기를 바꾸는 동안, 메뉴·대화 상자, 디버거 중단에는 알리지 않는다(엔진이 구분).
 
@@ -109,25 +114,26 @@
 | 파일 이름 끝 | 언제 | 로그의 줄 |
 | --- | --- | --- |
 | `-crash.dmp` | 잡히지 않은 구조적 예외(접근 위반, 스택 넘침) | `crash: unhandled exception, code 0x… at 0x…, thread …, dump written: …` |
-| `-terminate.dmp` | `std::terminate` | `crash: std::terminate, …` |
+| `-terminate.dmp` | `std::terminate`. 빌림 검사 실패(QA·Debug)도 여기다 | `crash: std::terminate, …`. 빌림 검사 실패면 이어서 `crash cause: PhantomCore: <객체> was destroyed while borrowed N time(s):`와 빌림마다 `  borrowed at <파일>(<줄>) in <함수>` |
 | `-purecall.dmp` | 순수 가상 함수 호출 | `crash: pure virtual call, …` |
 | `-invalid-parameter.dmp` | C 런타임이 인자를 거부 | `crash: the C runtime rejected an argument, …` |
 | `-stall.dmp` | 메인 루프 멈춤. 게임은 계속 돈다 | `dump requested, …, dump written: …` |
 
-- 모든 스레드의 호출 스택과 모듈 목록이 들어가고 힙은 없다(수백 KB~수 MB).
+- 모든 스레드의 호출 스택과 모듈 목록이 들어가고 힙은 없다(수백 KB~수 MB). 빌림 검사 실패의 덤프에는 로그의 `crash cause:`와
+  같은 글이 comment stream으로 들어간다(디버거가 열 때 보임).
 - 로그에는 덤프 파일 이름만 적는다. 덤프 안에는 모듈의 전체 경로(사용자 이름 포함 가능)가 있다.
 - 장치 끊김과 `Run`이 잡는 예외는 프로세스가 죽는 것이 아니므로 덤프 없이 로그만 남는다.
 - 자동 실행(smoke, `--crash-test=`, `--log-dir=`)은 C 런타임의 abort 대화상자와 assert 창(`assert()`, Debug 런타임 검사)을 끈다. `std::terminate`는
-  덤프와 로그 줄을 남기고 종료 코드 3으로 끝나고, 사람을 기다리지 않는다. C 런타임 문구와 Debug 빌드의 빌림 검사 보고(대상,
-  빌린 파일·줄)는 stderr로 간다(`Test.ps1`은 smoke의 stderr를 `<로그 폴더>/stderr.txt`에 받아 실패 때 보인다). 사람이 띄운
-  실행은 그대로다.
+  덤프와 로그 줄을 남기고 종료 코드 3으로 끝나고, 사람을 기다리지 않는다. C 런타임 문구는 stderr로 간다.
+  빌림 검사 보고(대상, 빌린 파일·줄)는 stderr와 함께 로그·덤프에도 남는다(`Test.ps1`은 smoke의 stderr를 `<로그 폴더>/stderr.txt`에
+  받아 실패 때 보인다). 사람이 띄운 실행은 그대로다. QA도 같다(Release 런타임이라 assert 창은 원래 없다).
 
 ### 덤프 읽기와 PDB 보관
 
 호출 스택을 함수 이름으로 보려면 **그 빌드의** 실행 파일과 PDB가 필요하다.
 
-- 배포 폴더를 만들 때 같은 빌드의 `bin/x64/Release/Y's Orchestral Unison - Melodic Ultimatum.exe`와 `.pdb`를 보관 폴더에
-  함께 복사한다. 로그 첫 줄의 빌드 시각으로 짝을 찾는다. PDB는 배포 폴더에 넣지 않는다([자산·스킨](Assets.md#release-배포-절차)).
+- 배포 폴더를 만들 때 같은 빌드의 `bin/x64/Release/Y's Orchestral Unison - Melodic Ultimatum.exe`와 `.pdb`,
+  `bin/x64/QA/Y's Orchestral Unison - Melodic Ultimatum QA.exe`와 `.pdb`를 보관 폴더에 함께 복사한다. 로그 첫 줄의 빌드 시각으로 짝을 찾는다. PDB는 배포 폴더에 넣지 않는다([자산·스킨](Assets.md#release-배포-절차)).
 - Visual Studio에서 `.dmp`를 열고 기호 경로에 보관 폴더를 넣거나 아래처럼 본다.
   `-stall.dmp`는 예외 정보가 없으므로 `.ecxr` 대신 `~*k`로 본다(메인 스레드는 `main loop stalled` 줄의 스레드 ID).
 
@@ -203,6 +209,7 @@ MSBuild 속성 `YoumuGraphicsSwitches=false`로 빌드하면 위 여섯 키를 �
 | `--crash-test=stall` | 시작 0.5초 뒤 Update 한 번이 3초 동안 돌아오지 않는다. 이 실행만 멈춤 한도 1초 |
 | `--crash-test=exception` | 시작 0.5초 뒤 Update가 예외를 던진다. 치명적 오류로 끝난다(로그, 오류 창, 종료 코드 1, 덤프 없음) |
 | `--crash-test=crash` | 시작 0.5초 뒤 Update가 접근 위반을 일으킨다. `-crash.dmp`가 남고 종료 코드 0xC0000005 |
+| `--crash-test=borrow` | 시작 0.5초 뒤 Update가 빌린 노드(`crash test node`)를 지운다. 빌림을 검사하는 빌드(Debug, QA)만 받는다: `-terminate.dmp`, `crash cause:` 줄, 자동 실행이면 종료 코드 3. Release는 시작 오류(`--crash-test=borrow needs a build that checks borrows (Debug or QA)`, 종료 코드 1) |
 | `--log-dir=<폴더>` | 로그를 준 폴더에, 덤프를 `<폴더>/Crash`에 쓴다(따옴표 경로 가능). 시험이 사용자 폴더를 건드리지 않게 한다 |
 
 - `--crash-test=`는 한 실행에 하나다. 둘 이상(같은 이름 두 번 포함)이거나 모르는 이름이면 `start:`·`mode:` 줄 다음에
@@ -244,6 +251,7 @@ smoke 경로(`--smoke-*`)는 엔진 `ThrownExceptionWatch`를 만든다. 성공�
 
 ## 검증
 
-- `Tests/Presentation/RunCrashDiagnosticsTests.ps1`: 단위 검사 뒤 게임을 숨김 창으로 여덟 번 실행해(정상, 감시, 크래시 시험 넷,
-  잘못 준 크래시 시험 둘) 종료 코드, 로그 줄, 덤프 파일을 본다.
+- `Tests/Presentation/RunCrashDiagnosticsTests.ps1`(Debug, Release, QA): 단위 검사 뒤 게임을 숨김 창으로 아홉 번 실행해(정상, 감시,
+  크래시 시험 다섯, 잘못 준 크래시 시험 둘) 종료 코드, 로그 줄, 덤프 파일을 본다. `borrow`는 Debug·QA에서 덤프의 comment까지,
+  Release에서 시작 오류를 본다. `VerifyAll.ps1`이 QA로도 돌린다.
 - `Tests/Presentation/RunGraphicsSwitchesTests.ps1`: 빌드 스위치가 켜진 빌드와 꺼진 빌드를 본다.

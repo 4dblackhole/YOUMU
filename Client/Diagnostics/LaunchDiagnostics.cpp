@@ -1,4 +1,5 @@
 #include "Diagnostics/LaunchDiagnostics.h"
+#include "PhantomCore.h"
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -24,8 +25,9 @@ namespace
         {CrashTest::StallMainLoop, "stall"},
         {CrashTest::ThrowException, "exception"},
         {CrashTest::Crash, "crash"},
+        {CrashTest::BrokenBorrow, "borrow"},
     });
-    constexpr std::string_view CrashTestNames = "device, gpu-hang, stall, exception or crash";
+    constexpr std::string_view CrashTestNames = "device, gpu-hang, stall, exception, crash or borrow";
 
     // The text after the switch: up to the closing quote when it starts with
     // one, otherwise up to the next space.
@@ -103,7 +105,11 @@ namespace
         if (given > 1)
             return std::format("--crash-test= was given {} times; a run takes one crash test: {}", given,
                                CrashTestNames);
-        if (given == 0 || CrashTestNamed(commandLine))
+        const std::optional<CrashTest> named = CrashTestNamed(commandLine);
+        // A build without borrow checks runs on past a broken borrow, so the test could only pass unseen.
+        if (named == CrashTest::BrokenBorrow && PHANTOMCORE_CHECK_BORROWS == 0)
+            return "--crash-test=borrow needs a build that checks borrows (Debug or QA)";
+        if (given == 0 || named)
             return std::nullopt;
         return std::format("--crash-test={} is not a crash test; a run takes one of {}",
                            Narrow(SwitchValue(commandLine, CrashTestSwitch)), CrashTestNames);

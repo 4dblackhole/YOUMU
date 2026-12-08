@@ -58,13 +58,16 @@
 - 검사는 Debug(검사 구성)에서 엄격하다: 빌림이 남은 채 객체가 소멸하는 순간 객체와 빌린 자리를 보고하고 멈춘다. 이유: 쓰지 않는
   댕글링도 가장 일찍 잡고, 대상마다 추가 할당이 없다. 그래서 빌림을 먼저 끝내고(`Reset`, 빌림을 든 구조체 제거) 객체를 없앤다.
 - Release는 `Borrowed<T>`가 `T*`와 같고 검사하지 않는다. Debug 테스트와 smoke가 지나간 경로만 보장한다.
+- QA 구성(Release 최적화 + 검사 켬)을 따로 둔다. 보통 배포 exe(Release)는 검사하지 않고, 감시 모드 launcher만 QA exe를 띄운다.
+  위반하면 멈추고 덤프와 로그에 객체와 빌린 자리를 남긴다. 이유: 사람이 Debug로는 견딜 수 없는 긴 플레이에서도 수명 위반을 잡되,
+  보통 실행의 비용과 동작은 바꾸지 않는다([CrashDiagnostics](../Features/CrashDiagnostics.md#일반-실행과-감시-모드)).
 - 세대 번호 핸들(노드 id로 다시 찾기)은 쓰지 않는다. 이유: Release에도 조회 비용이 있고 노드가 아닌 객체(`AudioSystem` 등)는 막지
   못하며, null을 건너뛰는 코드가 늘면 버그가 숨는다.
 - 소유자를 가리키는 위쪽 참조(부모 노드, 컴포넌트의 주인, 자기를 소유한 객체)는 그대로 둔다.
 - `YOUMUGame`이 빌린 엔진 서비스(창, 렌더 속도)는 `OnClientShuttingDown`에서 놓는다. 엔진의 `Run`이 그것을 게임 클라이언트보다 먼저
   없애기 때문이다. Scene과 그 하위 객체의 빌림은 Scene의 `Shutdown`이 놓는다.
 
-상세: [ExecutionFlow](../Architecture/ExecutionFlow.md). 검증: 엔진 `BorrowedTests`, `GameplayAudioRetirementTests`(곡 선택 미리듣기가 `Shutdown`에서 `AudioSystem`을 놓음), Debug smoke·러너, `check_style.py`.
+상세: [ExecutionFlow](../Architecture/ExecutionFlow.md). 검증: 엔진 `BorrowedTests`, `GameplayAudioRetirementTests`(곡 선택 미리듣기가 `Shutdown`에서 `AudioSystem`을 놓음), Debug smoke·러너, QA smoke와 `CrashDiagnosticsTests`의 `--crash-test=borrow`, `check_style.py`.
 
 ## TIME-01 시간과 입력
 

@@ -76,6 +76,8 @@ namespace
     {
 #ifdef _DEBUG
         constexpr const char *configuration = "Debug";
+#elif PHANTOMCORE_CHECK_BORROWS
+        constexpr const char *configuration = "QA";
 #else
         constexpr const char *configuration = "Release";
 #endif
