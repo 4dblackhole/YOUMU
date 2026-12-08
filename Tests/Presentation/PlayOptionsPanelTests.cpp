@@ -516,7 +516,16 @@ namespace
             Press("PlayOptions.scrollSpeed.Box");
             auto &speed = Box(*canvas_, 0);
             Check(speed.IsEditing(), "A press on a box opens it for typing.");
-            speed.SetValue(2.75);
+            // Typed and taken with Enter: the box reports the value, so Done applies it.
+            InputState typing;
+            InputStateTestAccess::Text(typing, {TextInputEvent::EditKey{'A', true, false, false}});
+            for (const char32_t typed : {U'2', U'.', U'7', U'5'})
+                InputStateTestAccess::Text(typing, {TextInputEvent::Character{typed}});
+            Check(!view_->Update(typing, 0), "Typing in a box never leaves song selection.");
+            InputState enter; InputStateTestAccess::Key(enter, VK_RETURN, true);
+            InputStateTestAccess::Text(enter, {TextInputEvent::EditKey{VK_RETURN, false, false, false}});
+            Check(!view_->Update(enter, 0) && speed.Value() == 2.75, "Enter takes the typed speed.");
+            Check(Find(canvas_->Root(), "PlayOptions.Overlay").IsVisible(), "Enter in a box leaves the panel open.");
             InputState controls; InputStateTestAccess::Key(controls, VK_LCONTROL, true); InputStateTestAccess::Key(controls, 'O', true);
             Check(!view_->Update(controls, 0) &&
                       !Find(canvas_->Root(), "Options.Panel").IsVisible(), "Play panel isolates Ctrl+O from global options.");
