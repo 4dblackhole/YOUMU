@@ -79,19 +79,19 @@ class OptionsDisplay final : public OptionsCategory
     void EndPositionEdit();
 
     // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
-    PhantomCore::Visual2DNode *skinLabel_{}, *skinCombo_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> skinLabel_, skinCombo_;
     std::vector<std::wstring> skinNames_;
-    PhantomCore::Visual2DNode *resolutionLabel_{}, *resolutionCombo_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> resolutionLabel_, resolutionCombo_;
     std::vector<PhantomCore::WindowResolution> resolutions_;
     std::array<OptionsNumberBox, 2> resolutionBoxes_{}; // Width, height.
-    PhantomCore::Visual2DNode *windowModeLabel_{}, *windowModeCombo_{};
-    PhantomCore::Visual2DNode *notationLabel_{}, *notationCombo_{};
-    PhantomCore::Visual2DNode *renderRateLabel_{}, *renderRateTabs_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> windowModeLabel_, windowModeCombo_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> notationLabel_, notationCombo_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> renderRateLabel_, renderRateTabs_;
     std::array<OptionsPercentSlider, SliderCount> sliders_{};
 
-    PhantomCore::Visual2DNode *positionLabel_{}, *positionBox_{}, *positionMonitor_{}, *positionPicture_{};
-    PhantomCore::Visual2DNode *positionCenter_{};
-    std::array<PhantomCore::Visual2DNode *, 2> positionFields_{}; // X, Y.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> positionLabel_, positionBox_, positionMonitor_, positionPicture_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> positionCenter_;
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 2> positionFields_{}; // X, Y.
     std::optional<PositionDrag> positionDrag_;
     std::optional<std::size_t> positionEdit_; // The axis whose number is being typed.
     std::wstring positionDraft_;

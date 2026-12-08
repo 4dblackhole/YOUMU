@@ -81,7 +81,8 @@ void RecordFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &te
 {
     canvas_ = canvas;
     texts_ = texts;
-    modal_.emplace(canvas, skin, *theme_, UiModal::Setup{"RecordFilter", Width, true, true, visuals});
+    modal_.emplace(canvas, skin, *theme_,
+                   UiModal::Setup{"RecordFilter", Width, true, true, Borrowed<ScreenVisual2DManager>(visuals)});
     auto &body = modal_->Body();
     optionsHeading_ = CreateText(theme_->Fonts(), body, "RecordFilter.Options", 14, 900, Ink);
     rangesHeading_ = CreateText(theme_->Fonts(), body, "RecordFilter.Ranges", 14, 900, Ink);

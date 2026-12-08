@@ -10,7 +10,7 @@ void OptionsNumberBox::Create(OptionsContext &context, const Rect bounds, const 
                               NumberBoxStyle style, const std::string &name, Binding binding)
 {
     binding_ = std::move(binding);
-    node_ = &CreateNumberBox(context.Content(), bounds, range, binding_.read(), std::move(style), name);
+    node_ = CreateNumberBox(context.Content(), bounds, range, binding_.read(), std::move(style), name);
 }
 
 void OptionsNumberBox::SetRange(const NumberBoxRange range)
@@ -105,7 +105,7 @@ void OptionsNumberBox::Finish() noexcept
 void OptionsNumberBox::Shutdown() noexcept
 {
     Finish();
-    node_ = nullptr;
+    node_.Reset();
     binding_ = {};
     releasing_ = false;
 }

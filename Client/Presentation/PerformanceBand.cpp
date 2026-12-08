@@ -58,14 +58,14 @@ void PerformanceBand::Initialize(ScreenVisual2DManager &visuals)
     auto *canvas = canvas_.Get();
     if (canvas == nullptr)
         throw std::runtime_error("Failed to create the performance band canvas.");
-    band_ = &canvas->AnchorNode(Anchor::BottomRight).CreateChild("Performance.Band");
-    body_ = &CreateSprite(*band_, {}, {}, "Body");
+    band_ = canvas->AnchorNode(Anchor::BottomRight).CreateChild("Performance.Band");
+    body_ = CreateSprite(*band_, {}, {}, "Body");
     Paint(*body_, BandColour);
     // The left edge leans like "/": a clipped strip holds a turned rectangle whose left side is the edge.
     auto &edge = band_->CreateChild("Edge");
     edge.SetBounds({0, 0, Slant, Height});
     edge.SetClipRect({0, 0, Slant, Height});
-    slant_ = &CreateSprite(edge, {}, {}, "Slant");
+    slant_ = CreateSprite(edge, {}, {}, "Slant");
     Paint(*slant_, BandColour);
     slant_->SetPivot({0, 0});
     slant_->SetSize({Slant * 3, Height * 3});
@@ -79,7 +79,9 @@ void PerformanceBand::Shutdown() noexcept
 {
     parts_.clear();
     segments_.clear();
-    band_ = body_ = slant_ = nullptr;
+    band_.Reset();
+    body_.Reset();
+    slant_.Reset();
     canvas_.Reset();
 }
 
@@ -100,7 +102,7 @@ void PerformanceBand::Update()
 {
     if (band_ == nullptr || !visible_)
         return;
-    if (textRevision_ != texts_.Revision())
+    if (textRevision_ != texts_->Revision())
     {
         BuildSegments(last_ ? &*last_ : nullptr);
         return;
@@ -124,7 +126,7 @@ void PerformanceBand::BuildSegments(const PerformanceStatistics *performance)
     const auto value = [performance](const std::uint64_t PerformanceStatistics::*member) {
         return performance != nullptr ? std::to_wstring(performance->*member) : std::wstring(Unmeasured);
     };
-    const auto name = [this](const char *key) { return std::wstring(texts_.Get(key)); };
+    const auto name = [this](const char *key) { return std::wstring(texts_->Get(key)); };
     segments_ = {{name("Performance.fps"), value(&PerformanceStatistics::framesPerSecond), false},
                  {name("Performance.ups"), value(&PerformanceStatistics::updatesPerSecond), true}};
     if constexpr (ShowsDrawCalls)
@@ -132,23 +134,23 @@ void PerformanceBand::BuildSegments(const PerformanceStatistics *performance)
         segments_.push_back({name("Performance.draws"), value(&PerformanceStatistics::drawCallsPerFrame), true});
         segments_.push_back({name("Performance.peak"), value(&PerformanceStatistics::peakDrawCallsPerFrame), false});
     }
-    textRevision_ = texts_.Revision();
-    const auto numberFace = fonts_.Number(800);
+    textRevision_ = texts_->Revision();
+    const auto numberFace = fonts_->Number(800);
     while (parts_.size() < segments_.size())
     {
         Parts parts;
-        parts.name = &CreateLabel(*band_, {}, L"", "Name");
+        parts.name = CreateLabel(*band_, {}, L"", "Name");
         auto &nameText = Text(*parts.name);
         nameText.SetFontSize(NameSize);
         nameText.SetFontWeight(600);
         nameText.SetTextColor(NameColour);
-        parts.value = &CreateLabel(*band_, {}, L"", "Value");
+        parts.value = CreateLabel(*band_, {}, L"", "Value");
         auto &valueText = Text(*parts.value);
         valueText.SetFont(numberFace.font);
         valueText.SetFontSize(NumberSize);
         valueText.SetFontWeight(numberFace.weight);
         valueText.SetTextColor(ui_colors::White);
-        parts.rule = &CreateSprite(*band_, {}, {}, "Rule");
+        parts.rule = CreateSprite(*band_, {}, {}, "Rule");
         Paint(*parts.rule, RuleColour);
         parts_.push_back(parts);
     }
@@ -161,7 +163,7 @@ void PerformanceBand::BuildSegments(const PerformanceStatistics *performance)
         if (!used)
             continue;
         SetText(*parts_[i].name, segments_[i].name);
-        Text(*parts_[i].name).SetFont(fonts_.Text(segments_[i].name));
+        Text(*parts_[i].name).SetFont(fonts_->Text(segments_[i].name));
         SetText(*parts_[i].value, segments_[i].value);
     }
     Layout();

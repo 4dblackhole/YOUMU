@@ -20,7 +20,7 @@ void LogoView::Initialize(const EngineServices &services)
 
     // FixedHeight keeps the title measured against a 720-unit vertical
     // reference while expanding the logical width for wider screens.
-    canvasHandle_ = screenVisuals_.CreateOwnedCanvas(
+    canvasHandle_ = screenVisuals_->CreateOwnedCanvas(
         {{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight});
     auto *const canvas = canvasHandle_.Get();
     if (canvas == nullptr)
@@ -30,12 +30,12 @@ void LogoView::Initialize(const EngineServices &services)
 
     nodes_.emplace(CreateNodes(*canvas));
     SetSelectedMenuItem(GameStartIndex);
-    player_.Create(nodes_->board);
+    player_.Create(*nodes_->board);
     skinRevision_.reset();
     RefreshSkinImages();
-    options_.emplace(*canvas, services.audio, texts_, settings_, skin_, theme_, services.windowControl,
-                     &screenVisuals_);
-    tooltip_.emplace(*canvas, theme_.Tooltip());
+    options_.emplace(*canvas, services.audio, *texts_, *settings_, *skin_, *theme_, services.windowControl,
+                     screenVisuals_.Get());
+    tooltip_.emplace(*canvas, theme_->Tooltip());
     ApplyTexts();
     UpdateLayout();
 }
@@ -43,7 +43,7 @@ void LogoView::Initialize(const EngineServices &services)
 void LogoView::BeginScene()
 {
     RefreshSkinImages();
-    if (textRevision_ != texts_.Revision())
+    if (textRevision_ != texts_->Revision())
     {
         ApplyTexts();
     }
@@ -55,7 +55,7 @@ void LogoView::EndScene() noexcept
     if (nodes_)
     {
         tooltip_->Hide();
-        nodes_->canvas.Overlays().CloseAll();
+        nodes_->canvas->Overlays().CloseAll();
         keyboard_.Reset();
     }
     static_cast<void>(canvasHandle_.SetVisible(false));
@@ -74,11 +74,11 @@ LogoCommand LogoView::Update(const InputState &rawInput, const double deltaSecon
     // While an open drop-down list holds the keyboard the routers give it the keys and the wheel (ProcessPointer
     // takes rawInput); the screen keeps updating, its own handlers without them.
     std::optional<InputState> keyless;
-    if (nodes_->canvas.Overlays().KeyboardHeldBy(OverlayTier::Popup))
+    if (nodes_->canvas->Overlays().KeyboardHeldBy(OverlayTier::Popup))
         keyless.emplace(rawInput.WithoutKeysOrWheel());
     const InputState &input = keyless ? *keyless : rawInput;
     RefreshSkinImages();
-    if (textRevision_ != texts_.Revision())
+    if (textRevision_ != texts_->Revision())
         ApplyTexts();
     options_->Update(deltaSeconds);
     AnimateFeathers(deltaSeconds);
@@ -92,7 +92,7 @@ LogoCommand LogoView::Update(const InputState &rawInput, const double deltaSecon
     {
         player_.CancelSeek();
         // The drawer took this frame's input; only its own actions (a list's choice among them) still count.
-        for (const Action &action : nodes_->canvas.TakeActions())
+        for (const Action &action : nodes_->canvas->TakeActions())
             static_cast<void>(ApplyOptionsAction(action));
         return command_;
     }
@@ -122,7 +122,7 @@ void LogoView::Shutdown() noexcept
 {
     window_.Release();
     if (nodes_)
-        inputRouter_.Reset(nodes_->canvas);
+        inputRouter_.Reset(*nodes_->canvas);
     keyboard_.Reset();
     textInput_.Reset();
     // Everything on the Canvas is forgotten before its tree is destroyed.

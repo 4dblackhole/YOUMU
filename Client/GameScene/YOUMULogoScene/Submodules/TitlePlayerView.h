@@ -72,15 +72,15 @@ class TitlePlayerView final
     // The transport buttons, for their tooltips.
     [[nodiscard]] const PhantomCore::Visual2DNode *PlayButton() const noexcept
     {
-        return nodes_ ? nodes_->playButton : nullptr;
+        return nodes_ ? nodes_->playButton.Get() : nullptr;
     }
     [[nodiscard]] const PhantomCore::Visual2DNode *StopButton() const noexcept
     {
-        return nodes_ ? nodes_->stopButton : nullptr;
+        return nodes_ ? nodes_->stopButton.Get() : nullptr;
     }
     [[nodiscard]] const PhantomCore::Visual2DNode *NextButton() const noexcept
     {
-        return nodes_ ? nodes_->nextButton : nullptr;
+        return nodes_ ? nodes_->nextButton.Get() : nullptr;
     }
     [[nodiscard]] bool SeekDragging() const noexcept { return seekDrag_.has_value(); }
     void Reset() noexcept;
@@ -89,10 +89,11 @@ class TitlePlayerView final
     // Nodes of the board's Canvas, which owns them; LogoView calls Reset before releasing that Canvas.
     struct Nodes
     {
-        PhantomCore::Visual2DNode *artworkBox{}, *artworkImage{}, *artworkFrame{};
-        PhantomCore::Visual2DNode *musicIcon{}, *artistLabel{}, *titleLabel{}, *elapsedLabel{}, *lengthLabel{};
-        PhantomCore::Visual2DNode *seekTrack{}, *seekFill{}, *seekKnob{};
-        PhantomCore::Visual2DNode *playButton{}, *playIcon{}, *stopButton{}, *stopIcon{}, *nextButton{}, *nextIcon{};
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> artworkBox, artworkImage, artworkFrame;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> musicIcon, artistLabel, titleLabel, elapsedLabel, lengthLabel;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> seekTrack, seekFill, seekKnob;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> playButton, playIcon, stopButton;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> stopIcon, nextButton, nextIcon;
         PhantomCore::ImageHandle playImage{}, pauseImage{};
     };
 
@@ -110,9 +111,10 @@ class TitlePlayerView final
     void ApplyProgress();
     [[nodiscard]] float SeekRatioAt(PhantomCore::Point canvasPointer) const;
 
-    PhantomCore::ScreenVisual2DManager &visuals_;
-    const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
-    const UiFonts &fonts_;         // The same.
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
+    // The game client's; it outlives the view (see the constructor).
+    PhantomCore::Borrowed<const SkinSetSelection> skin_;
+    PhantomCore::Borrowed<const UiFonts> fonts_;         // The same.
     TitlePlayerDisplay display_;
     std::optional<float> seekDrag_;
     PhantomCore::Size artworkImageSize_{};

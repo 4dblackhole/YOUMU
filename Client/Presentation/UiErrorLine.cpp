@@ -75,7 +75,7 @@ void UiErrorLine::Present(const ScreenErrorText &text, const std::uint32_t width
         Require<TextVisualComponent>(*location_).SetText(text.location);
         Require<TextVisualComponent>(*cause_).SetText(text.cause);
         // The face follows the text so Korean or Japanese causes keep one typeface.
-        Require<TextVisualComponent>(*cause_).SetFont(fonts_.Text(text.cause));
+        Require<TextVisualComponent>(*cause_).SetFont(fonts_->Text(text.cause));
     }
     if (!shown_)
         static_cast<void>(handle_.SetVisible(true));
@@ -86,27 +86,27 @@ void UiErrorLine::Present(const ScreenErrorText &text, const std::uint32_t width
 
 void UiErrorLine::Build()
 {
-    handle_ = visuals_.CreateOwnedCanvas({{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
+    handle_ = visuals_->CreateOwnedCanvas({{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
     auto *canvas = handle_.Get();
     if (canvas == nullptr)
         throw std::runtime_error("Failed to create the screen error line Canvas.");
     auto &root = canvas->CreateNode(Anchor::Center, "Hud.ErrorLine");
-    plate_ = &CreatePanel(root, {}, "Hud.Error");
+    plate_ = CreatePanel(root, {}, "Hud.Error");
     Paint(*plate_, PlateColour);
-    mark_ = &CreatePanel(*plate_, {0.0F, 0.0F, MarkWidth, Height}, "Hud.Error.Mark");
+    mark_ = CreatePanel(*plate_, {0.0F, 0.0F, MarkWidth, Height}, "Hud.Error.Mark");
     Paint(*mark_, ui_colors::theme::Danger);
-    iconImage_ = LeaseSkinImage(visuals_, skin_, Common(skin_, L"Icons.alert"));
-    icon_ = &CreateSprite(*plate_, {PaddingLeft, Height - PaddingY - 1.0F - IconSize, IconSize, IconSize},
+    iconImage_ = LeaseSkinImage(*visuals_, *skin_, Common(*skin_, L"Icons.alert"));
+    icon_ = CreateSprite(*plate_, {PaddingLeft, Height - PaddingY - 1.0F - IconSize, IconSize, IconSize},
                           iconImage_.Get(), "Hud.Error.Icon");
     Paint(*icon_, ui_colors::theme::Danger);
-    kind_ = &CreateLabel(*plate_, {}, L"", "Hud.Error.Kind");
-    Style(*kind_, fonts_.Text(), TextSize, 800, ui_colors::theme::Danger);
-    chip_ = &CreatePanel(*plate_, {}, "Hud.Error.LocationChip");
+    kind_ = CreateLabel(*plate_, {}, L"", "Hud.Error.Kind");
+    Style(*kind_, fonts_->Text(), TextSize, 800, ui_colors::theme::Danger);
+    chip_ = CreatePanel(*plate_, {}, "Hud.Error.LocationChip");
     Paint(*chip_, ChipColour);
-    location_ = &CreateLabel(*chip_, {}, L"", "Hud.Error.Location");
+    location_ = CreateLabel(*chip_, {}, L"", "Hud.Error.Location");
     Style(*location_, TextFont{TextFontSource::System, L"Consolas"}, LocationSize, 500, ui_colors::theme::InkSoft);
-    cause_ = &CreateLabel(*plate_, {}, L"", "Hud.Error.Cause");
-    Style(*cause_, fonts_.Text(), TextSize, 600, ui_colors::theme::Ink);
+    cause_ = CreateLabel(*plate_, {}, L"", "Hud.Error.Cause");
+    Style(*cause_, fonts_->Text(), TextSize, 600, ui_colors::theme::Ink);
 }
 
 void UiErrorLine::Layout()
@@ -157,7 +157,13 @@ void UiErrorLine::OnResize(const std::uint32_t width, const std::uint32_t height
 
 void UiErrorLine::Shutdown() noexcept
 {
-    plate_ = mark_ = icon_ = kind_ = chip_ = location_ = cause_ = nullptr;
+    plate_.Reset();
+    mark_.Reset();
+    icon_.Reset();
+    kind_.Reset();
+    chip_.Reset();
+    location_.Reset();
+    cause_.Reset();
     text_ = {};
     shown_ = false;
     handle_.Reset();

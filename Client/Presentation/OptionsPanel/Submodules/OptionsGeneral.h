@@ -24,6 +24,6 @@ class OptionsGeneral final : public OptionsCategory
     void UseDefaultSongsFolder();
 
     // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
-    PhantomCore::Visual2DNode *languageLabel_{}, *languageCombo_{};
-    PhantomCore::Visual2DNode *songsLabel_{}, *songsField_{}, *songsBrowse_{}, *songsDefault_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> languageLabel_, languageCombo_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> songsLabel_, songsField_, songsBrowse_, songsDefault_;
 };

@@ -55,10 +55,10 @@ class OptionsAudio final : public OptionsCategory
 
     std::array<OptionsPercentSlider, VolumeSliderCount> volumes_{};
     // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
-    PhantomCore::Visual2DNode *middlewareLabel_{}, *outputLabel_{}, *driverLabel_{}, *bufferLabel_{},
-        *musicLabel_{}, *offsetLabel_{};
-    PhantomCore::Visual2DNode *middlewareCombo_{}, *outputCombo_{}, *driverCombo_{}, *bufferCombo_{},
-        *musicCombo_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> middlewareLabel_, outputLabel_, driverLabel_, bufferLabel_,
+        musicLabel_, offsetLabel_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> middlewareCombo_, outputCombo_, driverCombo_, bufferCombo_,
+        musicCombo_;
     std::vector<int> driverIndices_;
     // The offset box (typing, a drag of 1 ms per Canvas unit, the wheel and Up/Down while it has the keyboard), with
     // its "ms" unit. It saves what it applies and shows the footer's result; a step waiting as the screen goes is

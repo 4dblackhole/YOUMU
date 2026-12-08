@@ -96,7 +96,7 @@ class TaikoResultView final : public IResultView
     Images images_;
     PhantomCore::Size chartBackgroundSize_{};
     PhantomCore::ScreenCanvasHandle canvasHandle_;
-    // CanvasHandle_'s; Shutdown forgets it before releasing it.
+    // canvasHandle_'s; Shutdown forgets it before releasing it.
     PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
     PhantomCore::Visual2DInputRouter router_;
     std::optional<PhantomCore::Tooltip> tooltip_; // On canvasHandle_'s Canvas, from Initialize until Shutdown.

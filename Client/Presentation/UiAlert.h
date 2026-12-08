@@ -72,17 +72,18 @@ class UiAlert final
     [[nodiscard]] float TextWidth(PhantomCore::Visual2DNode &node, float estimate) const;
     void Choose(std::size_t index) noexcept;
 
-    const SkinSetSelection &skin_; // The game client's; it outlives the alert (see the constructor).
-    const UiTheme &theme_;         // The same.
-    const UiFonts &fonts_;         // theme_'s.
-    PhantomCore::Visual2DCanvas &canvas_;
-    PhantomCore::ScreenVisual2DManager *visuals_{};
+    // The game client's; it outlives the alert (see the constructor).
+    PhantomCore::Borrowed<const SkinSetSelection> skin_;
+    PhantomCore::Borrowed<const UiTheme> theme_;         // The same.
+    PhantomCore::Borrowed<const UiFonts> fonts_;         // theme_'s.
+    PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
     // The icon's image (Show); declared before modal_, whose nodes draw it.
     PhantomCore::ImageLease iconImage_;
     // The engine dialog frame, which owns every node below.
     PhantomCore::Modal modal_;
-    PhantomCore::Visual2DNode *panel_{}, *band_{}, *icon_{}, *title_{}, *message_{};
-    PhantomCore::Visual2DNode *detailBox_{}, *detailLine_{}, *detailView_{}, *detail_{}, *rule_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> panel_, band_, icon_, title_, message_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> detailBox_, detailLine_, detailView_, detail_, rule_;
     // Under panel_; MakeButtons ends these borrows before it removes the buttons for new ones.
     std::vector<PhantomCore::Borrowed<PhantomCore::Visual2DNode>> buttons_;
     AlertContent content_;
