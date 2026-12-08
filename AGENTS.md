@@ -42,7 +42,8 @@
   YMM/YMP/YME로 바꾸는 일만 한다. 나머지 가져오기는 Client다: `OsuImportValidation`이 실제 플레이 세션으로 검사하고
   `OsuSongPlacement`가 이름을 정해 Songs에 복사·잠금·게시한다.
 - Scene ID는 `Client/GameFlow/YOUMUSceneIds.h`에 둔다. 팩토리는 유지 방식을 명시해 등록하고 지연된 `ChangeScene`을 쓴다.
-  플레이 Scene은 `DestroyOnExit`이며 밖으로는 결과 데이터만 나간다.
+  플레이 Scene은 `DestroyOnExit`이며 밖으로는 결과 데이터와, 끝까지 마친 플레이라면 아직 재생 중인 음악
+  (`ContinuingMusic`, move로 넘기는 하나)만 나간다(Decisions ARC-01).
 - 입력은 Win32 Virtual-Key 값과 순서가 보장된 Raw Input QPC 시각을 쓴다. 세션마다 `RhythmTimer` 하나가 입력과 DSP 시간을
   변환하고, 일시정지 뒤에는 DSP 기준을 다시 잡는다. 렌더링 시각은 판정 근거가 아니다.
   템포 위치는 프레임마다 적분하지 않고 로드할 때 정수 마이크로초로 컴파일한다.
