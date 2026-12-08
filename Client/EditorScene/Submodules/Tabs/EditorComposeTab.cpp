@@ -279,14 +279,14 @@ void EditorComposeTab::DrawRuler()
     const float right = ContentRight();
     const Rect ruler{layout::HeadWidth, layout::TrackTop, right - layout::HeadWidth, layout::RulerHeight};
     Box(ruler, ui_colors::Rgb(0xEAF1FA, .97F));
-    Box({ruler.x, ruler.y + ruler.height - 1, ruler.width, 1}, ui_colors::Rgb(0x1F4C99, .25F));
+    Box({ruler.x, ruler.y + ruler.height - 1, ruler.width, 1}, ui_colors::Faded(ui_colors::theme::Brand, .25F));
     // Channel rows alternate light washes under the shared time axis.
     for (std::size_t i = 1; i < layout::ChannelCount; ++i)
     {
         const auto channel = static_cast<Channel>(i);
         const float top = layout::ChannelTop(channel), h = layout::ChannelHeight(channel);
         Box({ruler.x, top, ruler.width, h}, {1, 1, 1, i % 2 ? .8F : .6F});
-        Box({ruler.x, top + h - 1, ruler.width, 1}, ui_colors::Rgb(0x1F4C99, .14F));
+        Box({ruler.x, top + h - 1, ruler.width, 1}, ui_colors::Faded(ui_colors::theme::Brand, .14F));
     }
 
     const auto &timeline = state_->Document().Timeline();
@@ -317,10 +317,10 @@ void EditorComposeTab::DrawRuler()
             const bool measureStart = i == 0, beat = i % division == 0;
             const float top = measureStart ? 4.0F : beat ? 14.0F : 19.0F;
             Box({x, ruler.y + top, measureStart ? 2.0F : 1.0F, layout::RulerHeight - top - 1},
-                measureStart ? theme::Brand : ui_colors::Rgb(0x1F4C99, beat ? .55F : .25F));
+                measureStart ? theme::Brand : ui_colors::Faded(ui_colors::theme::Brand, beat ? .55F : .25F));
             if (beat)
                 Box({x, channelsTop, 1, layout::ChannelsBottom - channelsTop},
-                    ui_colors::Rgb(0x1F4C99, measureStart ? .28F : .09F));
+                    ui_colors::Faded(ui_colors::theme::Brand, measureStart ? .28F : .09F));
             if (measureStart)
                 Label({x + 5, ruler.y + 2, 60, 16}, std::to_wstring(m + 1), {13, theme::Brand, TextAlignment::Leading, 800, true});
         }

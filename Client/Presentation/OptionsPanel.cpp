@@ -421,7 +421,7 @@ void OptionsPanel::RefreshTexts()
         SetCaption(theme_->Fonts(), *sections_[i].railLabel, name);
         tooltip_.Set(*sections_[i].railButton, {name});
     }
-    tooltip_.Set(*close_, ui_kit::Hint(L"", L"Esc"));
+    tooltip_.Set(*close_, ui_kit::Hint(L"", std::wstring(texts_->Get("Keys.escape"))));
     for (const auto &category : categories_)
         category->Refresh();
     RefreshStatus();

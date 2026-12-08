@@ -56,7 +56,8 @@ void EditorComposeTab::DrawCutsAndRange()
         return;
     const float a = axis.X(timeline.Compile(range->first)), b = axis.X(timeline.Compile(range->second));
     const float x0 = std::clamp(std::min(a, b), left, right), x1 = std::clamp(std::max(a, b), left, right);
-    Box({x0, layout::TrackTop, std::max(0.0F, x1 - x0), layout::RulerHeight}, ui_colors::Rgb(0x1F4C99, .16F));
+    Box({x0, layout::TrackTop, std::max(0.0F, x1 - x0), layout::RulerHeight},
+        ui_colors::Faded(ui_colors::theme::Brand, .16F));
     for (const float x : {a, b})
         if (x >= left && x <= right)
             Box({x - 1, layout::TrackTop, 2, layout::RulerHeight + layout::LaneHeight}, theme::Sun);

@@ -1,4 +1,5 @@
 #include "AudioEffectsChannel.h"
+#include "Presentation/DisplayText.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -30,7 +31,7 @@ std::wstring AudioEffectsChannel::HeadValue(MusicalPosition) const
         append(std::format(L"LP {}", std::lround(lowPass)));
     if (highPass != 20)
         append(std::format(L"HP {}", std::lround(highPass)));
-    return text.empty() ? L"—" : text;
+    return text.empty() ? std::wstring(display_text::NoValue) : text;
 }
 
 void AudioEffectsChannel::DrawLane(const ComposeLane &lane)

@@ -152,8 +152,9 @@ namespace
     constexpr float ButtonTextSize = 14, GhostPadding = 17;
     constexpr std::uint16_t ButtonWeight = 800;
     constexpr Color PrimaryHover = ui_colors::Rgb(0x2A5DB4), SecondaryFill = ui_colors::Rgb(0xFFFFFF, .72F);
-    constexpr Color PressedFill = ui_colors::Rgb(0xE6EEFC), GhostHover = ui_colors::Rgb(0x1F4C99, .08F);
-    constexpr Color GhostPressed = ui_colors::Rgb(0x1F4C99, .16F), ClearFill{1, 1, 1, 0};
+    constexpr Color PressedFill = ui_colors::Rgb(0xE6EEFC), GhostHover = ui_colors::Faded(ui_colors::theme::Brand,
+                                                 .08F);
+    constexpr Color GhostPressed = ui_colors::Faded(ui_colors::theme::Brand, .16F), ClearFill{1, 1, 1, 0};
     constexpr Color DisabledCaption{0.294F, 0.380F, 0.518F, 0.6F};
     constexpr Color SwitchOff = ui_colors::Rgb(0x7F97B0), DimKnob = ui_colors::Rgb(0xFFFFFF, .7F);
     constexpr float FormTabSize = 13, CompactTabSize = 12;
@@ -178,7 +179,7 @@ namespace
     // On the menu's dark plate: a key at an item's right end like a hint's note, a disabled item fainter.
     constexpr Color MenuDetail = HintNote, MenuDisabled = ui_colors::Rgb(0xFFFFFF, .38F);
     // Dialogs: a navy scrim over the screen; a panel scales down only where it does not fit.
-    constexpr Color DialogScrim = ui_colors::Rgb(0x142F5E, .42F);
+    constexpr Color DialogScrim = ui_colors::Faded(ui_colors::theme::BrandDeep, .42F);
     // The chart editor's shell (editor_layout places it): File and Edit on the navy bar, their light menus, the tab
     // bar's 15px captions, Back and Save, the transport's 20px icons, the rate controls and the two sliders.
     constexpr float EditorMenuWidth = 248, EditorMenuRow = 34, EditorMenuPadding = 1, EditorMenuInset = 14;
@@ -216,7 +217,8 @@ namespace
     constexpr Color ZoneFill = ui_colors::Rgb(0xF5F9FE);
     constexpr std::uint16_t ViewTabWeight = 800, BeatCaptionWeight = 700, ComposeNumberWeight = 800, ToggleWeight = 700;
     constexpr std::uint16_t HeadCaptionWeight = 700;
-    constexpr Color HeadColumnFill = ui_colors::Rgb(0x1F4C99, .08F), LaneColumnFill = ui_colors::Rgb(0xFFFFFF, .1F);
+    constexpr Color HeadColumnFill = ui_colors::Faded(ui_colors::theme::Brand, .08F),
+                                                      LaneColumnFill = ui_colors::Rgb(0xFFFFFF, .1F);
     constexpr Color LaneStepFill = ui_colors::Rgb(0xFFFFFF, .12F), LaneSpacingCaption = ui_colors::Rgb(0xFFFFFF, .62F);
     // A filter row's switch: the track first, its caption after it.
     constexpr float RowSwitchWidth = 40, RowSwitchHeight = 24, RowSwitchCaptionSize = 13;

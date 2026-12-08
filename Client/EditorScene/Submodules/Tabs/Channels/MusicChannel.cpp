@@ -1,5 +1,6 @@
 #include "MusicChannel.h"
 #include "../../EditorNodes.h"
+#include "Presentation/DisplayText.h"
 #include <algorithm>
 #include <format>
 using namespace PhantomCore;
@@ -10,7 +11,8 @@ namespace theme = ui_colors::theme;
 
 std::wstring MusicChannel::HeadValue(MusicalPosition) const
 {
-    return std::format(L"{:g} ms", state_->Document().Header().PatternOffsetMilliseconds());
+    return std::format(L"{:g}{}", state_->Document().Header().PatternOffsetMilliseconds(),
+                       texts_->Get(display_text::MillisecondsSuffixKey));
 }
 
 void MusicChannel::DrawLane(const ComposeLane &lane)

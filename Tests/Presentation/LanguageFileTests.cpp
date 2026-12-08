@@ -3,6 +3,7 @@
 #include "Texts/GameScene/ResultScene/ResultTexts.h"
 #include "Texts/GameScene/MusicSelectScene/MusicSelectTexts.h"
 #include "Texts/TextCatalog.h"
+#include "Presentation/DisplayText.h"
 #include "Texts/Submodules/ExplanationKeys.h"
 #include "ScopedTestFolder.h"
 #include <Windows.h>
@@ -118,6 +119,31 @@ int main()
                       shipped.Get("MusicSelect.patternErrorPrefix") == shipped.Get(language, "MusicSelect.patternErrorPrefix"),
                   "Explanations and error notices use the selected language.");
         }
+        // Screen words the code reads from the table (not written in code) are all there, in every language.
+        shipped.SetLanguage(Language::Korean);
+        for (const auto key : {"Common.millisecondsSuffix", "Common.bpmSuffix", "MusicSelect.baseBpmLabel",
+                               "MusicSelect.notesLabel", "MusicSelect.modeLabel", "Volume.master", "Volume.music",
+                               "Volume.effects", "Options.widthLetter", "Options.heightLetter", "Options.xLetter",
+                               "Options.yLetter", "Keys.escape", "Keys.enter", "Keys.openOptions", "Ranks.Y",
+                                   "Ranks.SS",
+                               "Ranks.F", "Tooltips.chartBy", "Editor.delayType"})
+            Check(!shipped.Get(key).empty(),
+                  "Every screen word the code reads has a text in the table.");
+        Check(shipped.Format("Keys.eitherFormat", shipped.Get("Keys.escape"),
+              shipped.Get("Keys.enter")) == L"Esc / Enter",
+              "Two shortcuts of one button are written from the table.");
+        Check(shipped.Format("MusicSelect.bpmRangeFormat", std::wstring(L"120-180")) == L"BPM 120-180",
+              "The BPM range hint is written from the table.");
+        // The shared marks and the signed milliseconds every screen writes.
+        const auto ms = shipped.Get(display_text::MillisecondsSuffixKey);
+        Check(display_text::SignedMilliseconds(5, ms) == L"+5 ms" &&
+              display_text::SignedMilliseconds(-3, ms) == L"\u22123 ms",
+              "Later is +, earlier a typographic minus, with the table's unit.");
+        Check(display_text::SignedMilliseconds(0, ms) == L"0 ms" && display_text::SignedInteger(-12) == L"\u221212",
+              "Zero has no sign.");
+        Check(display_text::UnitOf(ms) == L"ms" && display_text::UnitOf(L"") == L"" &&
+              display_text::NoValue == L"\u2014",
+              "A unit written apart drops the suffix's space; a missing value is a dash.");
         std::cout
             << "UTF-8 language files, English fallback, format validation and immutable catalog ownership passed.\n";
         return 0;

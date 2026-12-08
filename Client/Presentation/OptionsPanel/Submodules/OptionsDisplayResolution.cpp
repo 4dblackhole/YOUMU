@@ -18,7 +18,7 @@ namespace
     constexpr float SidePixelsPerStep = 1.0F;
     constexpr std::size_t WidthSide = 0;
     constexpr std::array SideNames{"Width", "Height"};
-    constexpr std::array SideLetters{L"W", L"H"};
+    constexpr std::array SideLetterKeys{"Options.widthLetter", "Options.heightLetter"};
 
     [[nodiscard]] std::uint32_t &SideRef(WindowResolution &size, const std::size_t side) noexcept
     {
@@ -59,7 +59,8 @@ void OptionsDisplay::CreateResolutionControls()
         auto &box = resolutionBoxes_[side];
         box.Create(context_, TopLeft({left, rowTop, SideBoxWidth, ControlHeight}, contentHeight),
                    SideRange(side, LargestExtent, 0), std::move(look), name, ShownSide(side));
-        RequireComponent<NumberBoxComponent>(box.Node()).SetCaption(SideLetters[side]);
+        RequireComponent<NumberBoxComponent>(box.Node())
+            .SetCaption(std::wstring(context_.Texts().Get(SideLetterKeys[side])));
         const Rect line = TopLeft({left + SideLetterWidth, rowTop, SideBoxWidth - SideLetterWidth, ControlHeight},
                                   contentHeight);
         AddFieldLine(content, line, box.Node().ZIndex(), name + ".Line");

@@ -2,6 +2,7 @@
 #include "TaikoResultView.h"
 #include "Texts/GameScene/ResultScene/ResultTexts.h"
 #include "Presentation/AccuracyText.h"
+#include "Presentation/DisplayText.h"
 #include <algorithm>
 #include <array>
 #include <climits>
@@ -19,7 +20,7 @@ namespace
     std::wstring Decode(std::string_view text)
     {
         if (text.empty())
-            return L"—";
+            return std::wstring(display_text::NoValue);
         if (text.size() > static_cast<std::size_t>(INT_MAX))
             return L"�";
         const auto size = static_cast<int>(text.size());
@@ -45,7 +46,8 @@ void TaikoResultView::BuildSongBanner(Visual2DNode &root)
     // Right block: difficulty name with its difficulty-value badge, then the chart creator.
     // Both rows start at the same x and the block ends at the right margin.
     const auto pattern = Decode(result_.summary.patternName);
-    const auto creator = context_.patternCreator.empty() ? std::wstring(L"—") : context_.patternCreator;
+    const auto creator =
+        context_.patternCreator.empty() ? std::wstring(display_text::NoValue) : context_.patternCreator;
     constexpr float badgeWidth = 40, badgeGap = 8, creatorIconSize = 14, creatorGap = 6;
     const float patternWidth = taiko_result_ui::layout::EstimateTextWidth(pattern, 16);
     const float creatorWidth = taiko_result_ui::layout::EstimateTextWidth(creator, 13);
@@ -56,7 +58,7 @@ void TaikoResultView::BuildSongBanner(Visual2DNode &root)
     Label(root, {blockX, 14, nameWidth + 2, 24}, pattern, {16, 700, BrandText});
     // The difficulty value has no formula yet, so the badge shows a dash.
     Fill(root, {blockX + nameWidth + badgeGap, 15, badgeWidth, 22}, ui_colors::theme::Badge, "Result.LevelBadge");
-    NumberLabel(root, {blockX + nameWidth + badgeGap, 15, badgeWidth, 22}, L"—",
+    NumberLabel(root, {blockX + nameWidth + badgeGap, 15, badgeWidth, 22}, std::wstring(display_text::NoValue),
                 {14, 800, BrandText, TextAlignment::Center});
     Image(root, {blockX, 41, creatorIconSize, creatorIconSize}, images_.creatorIcon.Get(), "Result.CreatorIcon", Ink);
     auto &creatorLine = Label(root, {blockX + creatorIconSize + creatorGap, 38, blockWidth - creatorIconSize - creatorGap, 20},
@@ -65,8 +67,10 @@ void TaikoResultView::BuildSongBanner(Visual2DNode &root)
 
     constexpr float titleX = 145;
     const float titleWidth = std::max(blockX - 20 - titleX, 1.0F);
-    Label(root, {titleX, 11, titleWidth, 30}, context_.songTitle.empty() ? L"—" : context_.songTitle, {24, 900, Ink});
-    Label(root, {titleX, 41, titleWidth, 20}, context_.songArtist.empty() ? L"—" : context_.songArtist,
+    Label(root, {titleX, 11, titleWidth, 30},
+          context_.songTitle.empty() ? std::wstring(display_text::NoValue) : context_.songTitle, {24, 900, Ink});
+    Label(root, {titleX, 41, titleWidth, 20},
+          context_.songArtist.empty() ? std::wstring(display_text::NoValue) : context_.songArtist,
           {14, 700, Caption});
 }
 void TaikoResultView::BuildHpGraph(Visual2DNode &root)
