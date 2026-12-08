@@ -170,7 +170,12 @@ namespace
         Check(audio.Initialize({}, &CreateBusBackend, &CreateClip, error), error.c_str());
         AudioPlaybackManager playback;
         GameplayAudioRouter router(playback);
-        Check(router.Initialize(audio, error), error.c_str());
+        Check(router.RegisterSound("Probe.Early", "early.wav", AudioLoadMode::Sample).has_value(),
+              "A sound registered before Initialize returns why it was not registered.");
+        error = router.Initialize(audio).value_or(std::string{});
+        Check(error.empty(), error.c_str());
+        Check(router.RegisterSound("", "empty-id.wav", AudioLoadMode::Sample).has_value(),
+              "A sound without an id returns why it was not registered.");
         Check(busVolumes.at("Music") == 1 && busVolumes.at("HitSound") == 1, "Buses start at full volume.");
         router.SetVolumes(.5F, .25F);
         Check(busVolumes.at("Music") == .5F && busVolumes.at("HitSound") == .25F && busVolumes.at("TickSound") == .25F,
@@ -185,7 +190,7 @@ namespace
               "A new player volume keeps the bus's current automation value.");
         router.ResetAutomation();
         Check(busVolumes.at("HitSound") == .5F, "Resetting automation returns the bus to the player's volume.");
-        Check(router.Initialize(audio, error) && busVolumes.at("Music") == 1 && busVolumes.at("TickSound") == .5F,
+        Check(!router.Initialize(audio) && busVolumes.at("Music") == 1 && busVolumes.at("TickSound") == .5F,
               "Buses created again keep the player's volume.");
         router.Shutdown();
         audio.Shutdown();
@@ -203,7 +208,8 @@ namespace
         Check(audio.Initialize({}, &CreateBusBackend, &CreateClip, error), error.c_str());
         AudioPlaybackManager playback;
         GameplayAudioRouter router(playback);
-        Check(router.Initialize(audio, error), error.c_str());
+        error = router.Initialize(audio).value_or(std::string{});
+        Check(error.empty(), error.c_str());
         AudioVolumes saved;
         const auto follow = [&](const float notches) {
             saved = StepVolume(saved, VolumeTarget::Effects, notches);
@@ -227,9 +233,11 @@ namespace
     void StartPlayedMusic(GameplayAudioRouter &router, AudioSystem &audio)
     {
         std::string error;
-        Check(router.Initialize(audio, error), error.c_str());
+        error = router.Initialize(audio).value_or(std::string{});
+        Check(error.empty(), error.c_str());
         router.SetVolumes(.8F, 1);
-        Check(router.RegisterSound("Music.Track", "song.ogg", AudioLoadMode::Sample, error, false), error.c_str());
+        error = router.RegisterSound("Music.Track", "song.ogg", AudioLoadMode::Sample, false).value_or(std::string{});
+        Check(error.empty(), error.c_str());
         Check(router.PrepareResources() == AudioResourceState::Ready, "The probe music loads.");
         static_cast<void>(router.PrepareMusicAt(RhythmTime{200'000}));
         const std::array automation{AutomationValue{EffectCommandType::BusVolume, "Music", .5},
@@ -381,7 +389,8 @@ namespace
         AudioPlaybackManager playback;
         {
             GameplayAudioRouter silent(playback);
-            Check(silent.Initialize(audio, error), error.c_str());
+            error = silent.Initialize(audio).value_or(std::string{});
+            Check(error.empty(), error.c_str());
             Check(!silent.ReleaseMusic("song.ogg", 0, 1), "A play without music carries nothing.");
             silent.Shutdown();
         }
@@ -489,10 +498,12 @@ namespace
         Check(initialized, error.c_str());
         AudioPlaybackManager playback;
         GameplayAudioRouter router(playback);
-        const bool routerReady = router.Initialize(audio, error);
+        error = router.Initialize(audio).value_or(std::string{});
+        const bool routerReady = error.empty();
         Check(routerReady, error.c_str());
         const std::array<SoundId, 2> aliases{"Alias.Left", "Alias.Right"};
-        const bool registered = router.RegisterSoundAliases(aliases, "fake-clip.wav", error);
+        error = router.RegisterSoundAliases(aliases, "fake-clip.wav").value_or(std::string{});
+        const bool registered = error.empty();
         Check(registered, error.c_str());
         const std::array cues{AudioCueRequest{"Alias.Left"}};
         router.PlayNow(cues);
@@ -530,9 +541,11 @@ void TestCueCounts()
     Check(audio.Initialize({}, &CreateBusBackend, &CreateClip, error), error.c_str());
     AudioPlaybackManager playback;
     GameplayAudioRouter router(playback);
-    Check(router.Initialize(audio, error), error.c_str());
+    error = router.Initialize(audio).value_or(std::string{});
+    Check(error.empty(), error.c_str());
     const std::array<SoundId, 2> aliases{"Hit.Note", "Hit.Free"};
-    Check(router.RegisterSoundAliases(aliases, "don.wav", error), error.c_str());
+    error = router.RegisterSoundAliases(aliases, "don.wav").value_or(std::string{});
+    Check(error.empty(), error.c_str());
     const auto play = [&](const char *const sound) {
         const std::array cue{AudioCueRequest{sound}};
         router.PlayNow(cue);
@@ -558,7 +571,7 @@ void TestCueCounts()
     mixerClock = 300;
     play("Hit.Note");
     Check(same({5, 2, 1, 1, 1, 0}), "A sample that ended starts on a new voice.");
-    Check(router.Initialize(audio, error) && same({}), "A new session starts its counts at 0.");
+    Check(!router.Initialize(audio) && same({}), "A new session starts its counts at 0.");
     router.Shutdown();
     audio.Shutdown();
     mixerClock = 0;
@@ -579,9 +592,11 @@ void TestCancelUnusedLoad()
     Check(audio.Initialize(config, nullptr, &CreateClip, error), error.c_str());
     AudioPlaybackManager playback;
     GameplayAudioRouter router(playback);
-    Check(router.Initialize(audio, error), error.c_str());
+    error = router.Initialize(audio).value_or(std::string{});
+    Check(error.empty(), error.c_str());
     const std::array<SoundId, 1> music{"Music"};
-    Check(router.RegisterSoundAliases(music, "song.mp3", error), error.c_str());
+    error = router.RegisterSoundAliases(music, "song.mp3").value_or(std::string{});
+    Check(error.empty(), error.c_str());
     router.Shutdown();
     Check(probe->cancelled == 1, "Leaving the play cancels the loading only the router held.");
     probe->state = std::string("cancelled");

@@ -145,11 +145,10 @@ bool OptionsDisplay::SelectSkin(const std::size_t index)
     candidate.skinSet = skinNames_[index];
     if (context_.Save(candidate))
     {
-        std::string error;
-        if (!context_.Skin().Select(candidate.skinSet, error))
+        if (auto error = context_.Skin().Select(candidate.skinSet))
         {
             context_.SetStatus(OptionsStatus::SaveFailed);
-            context_.StatusDetail() = std::move(error);
+            context_.StatusDetail() = std::move(*error);
         }
         context_.SkinChanged();
     }

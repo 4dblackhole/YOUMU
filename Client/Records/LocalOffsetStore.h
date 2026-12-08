@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 
 // Per-pattern local offsets in milliseconds (osu!-style), added to the global offset when a
@@ -14,8 +15,8 @@ class LocalOffsetStore final
     explicit LocalOffsetStore(std::filesystem::path file) : file_(std::move(file)) {}
     // Zero for an unknown pattern or an unreadable file.
     [[nodiscard]] std::int32_t Get(const std::filesystem::path &pattern) const;
-    // Rewrites the file atomically (temporary file, then replace). False with an error message on failure.
-    [[nodiscard]] bool Set(const std::filesystem::path &pattern, std::int32_t milliseconds, std::string &error) const;
+    // Rewrites the file atomically (temporary file, then replace). Why it was not written, or nothing.
+    [[nodiscard]] std::optional<std::string> Set(const std::filesystem::path &pattern, std::int32_t milliseconds) const;
     // Values are clamped to this range in both directions.
     static constexpr std::int32_t Limit = 1000;
 
