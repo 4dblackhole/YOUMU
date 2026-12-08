@@ -46,7 +46,7 @@ class EditorTextCache
         PhantomCore::TextContentHandle content;
         std::uint64_t build{};
     };
-    const UiFonts &fonts_;
+    PhantomCore::Borrowed<const UiFonts> fonts_;
     std::unordered_map<Key, Entry, KeyHash> entries_;
     std::uint64_t build_{};
 };

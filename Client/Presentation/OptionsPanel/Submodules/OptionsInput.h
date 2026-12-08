@@ -86,9 +86,10 @@ class OptionsInput final : public OptionsCategory
 
     std::vector<ModeInputLayout> inputLayouts_;
     // The rows, overlays and labels hold nodes of the options panel's Canvas, which owns them; Shutdown forgets
-    // them before the Canvas goes.
-    std::vector<KeyRow> keyRows_;
+    // them before the Canvas goes. The overlays come before the rows: an overlay's modal owns the nodes of its rows,
+    // so the rows' borrows end first when the category goes without Shutdown (a constructor that throws).
     std::vector<KeyOverlay> keyOverlays_;
+    std::vector<KeyRow> keyRows_;
     std::vector<PhantomCore::Borrowed<PhantomCore::Visual2DNode>> modeLabels_;
     std::optional<std::size_t> captureRow_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> restartKeyLabel_, restartKeyButton_;

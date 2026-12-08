@@ -78,8 +78,8 @@ void TimingChannel::DrawPanel(Rect body)
     const auto visibleRows = static_cast<std::size_t>(std::max(3.0F, (body.height - formHeight - 26) / RowHeight));
     const float typeWidth = 84, positionWidth = 96;
     const std::array<std::pair<std::wstring_view, float>, 3> columns{
-        std::pair{texts_.Get("Editor.position"), positionWidth}, std::pair{texts_.Get("Editor.type"), typeWidth},
-        std::pair{texts_.Get("Editor.value"), body.width - positionWidth - typeWidth}};
+        std::pair{texts_->Get("Editor.position"), positionWidth}, std::pair{texts_->Get("Editor.type"), typeWidth},
+        std::pair{texts_->Get("Editor.value"), body.width - positionWidth - typeWidth}};
     DrawListHeader(body, columns);
     float y = body.y + 26;
     std::size_t selected = 0;
@@ -89,7 +89,7 @@ void TimingChannel::DrawPanel(Rect body)
         if (i < state_->ListOffset() || i >= state_->ListOffset() + visibleRows)
             continue;
         const auto &t = timing[i];
-        const auto type = t.type == TimingDirectiveType::Bpm             ? std::wstring(texts_.Get("Editor.bpm"))
+        const auto type = t.type == TimingDirectiveType::Bpm             ? std::wstring(texts_->Get("Editor.bpm"))
                           : t.type == TimingDirectiveType::MeasureLength ? std::wstring(text.measureType)
                                                                          : std::wstring(text.delayType);
         const bool removes = t.type == TimingDirectiveType::DelayMilliseconds && t.value < 0;
@@ -120,7 +120,7 @@ void TimingChannel::DrawPanel(Rect body)
         Label({body.x + 8, y, body.width, RowHeight}, L"—", {15, theme::Caption});
 
     float formTop = body.y + 26 + RowHeight * static_cast<float>(visibleRows) + 12;
-    const std::array<std::wstring, 3> kinds{std::wstring(texts_.Get("Editor.bpm")), std::wstring(text.measureType),
+    const std::array<std::wstring, 3> kinds{std::wstring(texts_->Get("Editor.bpm")), std::wstring(text.measureType),
                                             std::wstring(text.delayType)};
     Segmented({body.x, formTop, body.width, 30}, kinds, static_cast<std::size_t>(form.kind), [](const EditorActionContext &context, std::size_t i) {
         context.state.EditTimingForm([i](auto &edited) { edited.kind = static_cast<EditorTimingKind>(i); });
@@ -149,7 +149,7 @@ void TimingChannel::DrawPanel(Rect body)
                              });
                          });
     formTop += 54;
-    field({body.x, formTop, half, 32}, kind.ValueCaption(texts_, text), kind.ValueField());
+    field({body.x, formTop, half, 32}, kind.ValueCaption(*texts_, text), kind.ValueField());
     if (cut)
     {
         // The field may hold a half-typed value such as "-"; it then reads as no cut.
@@ -157,7 +157,7 @@ void TimingChannel::DrawPanel(Rect body)
         const double removed = delay ? -*delay : 0;
         Icon({body.x, formTop + 42, 15, 15}, L"alert", theme::Danger);
         Text({body.x + 20, formTop + 40, body.width - 20, 34},
-             WrapCaption(texts_.Format("Editor.delayCutFormat", removed), 12, body.width - 20), 12, theme::Danger);
+             WrapCaption(texts_->Format("Editor.delayCutFormat", removed), 12, body.width - 20), 12, theme::Danger);
     }
     DrawPanelActions(body, selected, [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.DeleteSelection()); },
                      [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.AddTiming()); },

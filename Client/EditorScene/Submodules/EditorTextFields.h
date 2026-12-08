@@ -56,7 +56,7 @@ class EditorTextFields final
     struct Field
     {
         // The field's node under parent_, which the Canvas owns.
-        PhantomCore::Visual2DNode *node{};
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> node;
         EditorFieldEdit edit;
         Commit commit;
         Typing typing;
@@ -65,9 +65,9 @@ class EditorTextFields final
     [[nodiscard]] static PhantomCore::TextFieldComponent &Input(const Field &field);
     // Commits the typed text of the field with key (the commit may run a build that declares the fields again).
     [[nodiscard]] std::optional<std::string> CommitField(const std::string &key, const EditorActionContext &context);
-    const UiTheme &theme_;
+    PhantomCore::Borrowed<const UiTheme> theme_;
     // The view's fields node and the host, from Initialize until Shutdown (the view keeps both alive).
-    PhantomCore::Visual2DNode *parent_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> parent_;
     PhantomCore::Borrowed<PhantomCore::ITextInputHost> host_; // Borrowed like parent_; null without a window.
     std::map<std::string, Field, std::less<>> fields_;
 };

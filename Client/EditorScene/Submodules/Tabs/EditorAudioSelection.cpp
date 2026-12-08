@@ -18,7 +18,7 @@ void EditorAudioTab::InitializeAudioSelection()
         track.AddComponent<PointerReceiverComponent>(
             [this](Visual2DNode &target, const PointerEvent &event, std::vector<Action> &)
             { UpdateAudioSelection(target, event); });
-        audioSelectionNodes_[index] = &track;
+        audioSelectionNodes_[index] = track;
     }
 }
 
@@ -56,12 +56,12 @@ void EditorAudioTab::DrawAudioSelection(const double begin)
     const auto &selection = state_->SelectedAudioRange();
     if (!selection)
     {
-        Label(line, std::wstring(texts_.Get("Editor.audioSelectionHelp")), {12, ui_colors::theme::Caption, TextAlignment::Leading, 600});
+        Label(line, std::wstring(texts_->Get("Editor.audioSelectionHelp")), {12, ui_colors::theme::Caption, TextAlignment::Leading, 600});
         return;
     }
     const double firstMs = selection->begin.count() / 1000.0;
     const double lastMs = selection->end.count() / 1000.0;
-    Label(line, texts_.Format("Editor.audioSelectionFormat", firstMs, lastMs, lastMs - firstMs),
+    Label(line, texts_->Format("Editor.audioSelectionFormat", firstMs, lastMs, lastMs - firstMs),
           {12, ui_colors::theme::InkSoft, TextAlignment::Leading, 700});
     const double first = (firstMs / 1000.0 - begin) / state_->AudioWindow();
     const double last = (lastMs / 1000.0 - begin) / state_->AudioWindow();
@@ -75,7 +75,7 @@ void EditorAudioTab::DrawAudioSelection(const double begin)
     Box({std::min(waveform.x + right, waveform.x + waveform.width - 1), waveform.y, 1, waveform.height}, Blue);
     for (std::size_t track = 0; track < audioOverlays_.size(); ++track)
     {
-        auto *overlay = audioOverlays_[track];
+        auto *overlay = audioOverlays_[track].Get();
         const float trackHeight = audioTracks_[track + 1].height;
         overlay->AddRectangle({left, 0, right - left, trackHeight}, fill, 0);
         overlay->AddRectangle({std::min(left, waveform.width - 1), 0, 1, trackHeight}, Blue, 0);

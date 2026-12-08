@@ -27,12 +27,12 @@ TextContentHandle EditorTextCache::Get(std::wstring_view text, Style style)
         std::uint16_t weight = style.weight;
         if (style.number)
         {
-            auto face = fonts_.Number(style.weight);
+            auto face = fonts_->Number(style.weight);
             font = std::move(face.font);
             weight = face.weight;
         }
         else
-            font = fonts_.Text(text);
+            font = fonts_->Text(text);
         auto content = std::make_shared<const TextContent>(
             TextContent{std::wstring(text), std::move(font), style.size, style.alignment, weight});
         const Key key{content->value, style};

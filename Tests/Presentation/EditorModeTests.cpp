@@ -1621,9 +1621,10 @@ Dip: 1-3*u*(1-u)
         request.musicPath = songFolder / L"Music/sample.wav";
         request.editorNewDifficulty =
             std::make_shared<const SongCatalogEntry>(SongCatalogEntry{music, request.musicPath, parsedMusic.document, {}});
+        // The drafts outlive draftOf: the skin they borrow is the test's.
+        const BuiltInAssets assets = InstallTestAssets();
+        const SkinSetSelection skin{assets};
         const auto draftOf = [&](const char *name) {
-            const BuiltInAssets assets = InstallTestAssets();
-            SkinSetSelection skin{assets};
             auto state = std::make_unique<EditorWorkspace>(skin, request);
             state->Initialize();
             auto pattern = state->Document().Pattern();

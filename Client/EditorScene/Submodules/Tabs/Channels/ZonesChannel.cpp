@@ -50,7 +50,7 @@ void ZonesChannel::ShowHead(EditorForm &heads, const MusicalPosition cursor)
     {
         const bool bars = ZoneKinds[i].type == EffectCommandType::MeasureLineVisible;
         const bool on = AutomationValueAt(ZoneKinds[i].type, {}, bars ? 1 : 0) >= .5;
-        heads.SetText(rows_[i].name, std::wstring(texts_.Get(ZoneKinds[i].key)));
+        heads.SetText(rows_[i].name, std::wstring(texts_->Get(ZoneKinds[i].key)));
         heads.SetText(rows_[i].state, on ? L"On" : L"Off");
     }
 }

@@ -94,11 +94,11 @@ class EditorForm final
     {
         // Under parent_ (a field under its box), owned by the Canvas; the form removes them (Reset), as
         // EditorTextFields does its fields.
-        PhantomCore::Visual2DNode *node{};
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> node;
         // A field's caption above it.
-        PhantomCore::Visual2DNode *caption{};
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> caption;
         // A field's box (the field and the underline are inside it): what places and hides the field.
-        PhantomCore::Visual2DNode *frame{};
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> frame;
         Command command;
         // A label's faces: its look's, or none for the theme's choice by text.
         PhantomCore::TextFontSet fonts;
@@ -139,8 +139,8 @@ class EditorForm final
     // Commits a field's typed text; the commit may declare the form again, so the field is found again by id after it.
     [[nodiscard]] std::optional<std::string> CommitField(Id id, const EditorActionContext &context);
 
-    const UiTheme &theme_;
-    PhantomCore::Visual2DNode &parent_; // Owned by the Canvas (see the constructor).
+    PhantomCore::Borrowed<const UiTheme> theme_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> parent_; // Owned by the Canvas (see the constructor).
     std::vector<Item> items_;
     std::vector<Pending> pending_;
     std::uint64_t generation_{};
