@@ -45,6 +45,14 @@ namespace
                                           "PlayOptions.judgeLevel.Box", "PlayOptions.probability.Box"};
         return *Find(canvas.Root(), names[index]).GetComponent<NumberBoxComponent>();
     }
+    // A box's value as a drag or a step leaves it: the box takes it and reports it to the panel.
+    void Commit(PlayOptionsPanel &panel, Visual2DCanvas &canvas, std::size_t index, double value)
+    {
+        static constexpr std::array names{"PlayOptions.scrollSpeed.Box", "PlayOptions.accelerate.Box",
+                                          "PlayOptions.judgeLevel.Box", "PlayOptions.probability.Box"};
+        Box(canvas, index).SetValue(value);
+        static_cast<void>(panel.ProcessAction(ActionFor(canvas, names[index], Action::ValueCommitted{value})));
+    }
     TextFieldComponent &Seed(Visual2DCanvas &canvas)
     {
         return ui_modal::FieldInput(Find(canvas.Root(), "PlayOptions.seed.Field"));
@@ -361,14 +369,14 @@ namespace
         f.Click("PlayOptions.ignoreScroll"); f.Click("PlayOptions.metronome");
         f.Click("PlayOptions.musicPitch"); f.Click("PlayOptions.overrideJudge");
         Check(Find(canvas.Root(), "PlayOptions.judgeLevel.Box").IsEnabled(), "Taking JudgeLevel over enables its box.");
-        Box(canvas, 0).SetValue(240); Box(canvas, 1).SetValue(1.5); Box(canvas, 2).SetValue(60);
+        Commit(panel, canvas, 0, 240); Commit(panel, canvas, 1, 1.5); Commit(panel, canvas, 2, 60);
         f.Click("PlayOptions.Tab.Mode");
         f.Click("PlayOptions.random"); f.Click("PlayOptions.mirror");
         Check(ChosenTab(canvas, "PlayOptions.MaxStrokes.Tabs") == L"2", "Max Stroke starts on its default, 2.");
         Check(panel.ProcessAction(ChooseTab(canvas, "PlayOptions.MaxStrokes.Tabs", L"3")) &&
                   ChosenTab(canvas, "PlayOptions.MaxStrokes.Tabs") == L"3",
               "A Max Stroke tab selects itself.");
-        Box(canvas, 3).SetValue(35);
+        Commit(panel, canvas, 3, 35);
         Seed(canvas).SetText(L"18446744073709551615");
         Check(!panel.TakeApplied(), "Editing never publishes before the panel closes.");
         panel.ProcessInput({}, {});
