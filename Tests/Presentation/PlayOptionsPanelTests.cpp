@@ -138,6 +138,30 @@ namespace
         Check(SwitchOn(canvas, "PlayOptions.mirror") != before, "A press on a flag's name turns its switch.");
         press(Find(row, "Switch"));
         Check(SwitchOn(canvas, "PlayOptions.mirror") == before, "A press on the switch turns it back.");
+        // Short stress: the mode option rows replaced 300 times (none, then the Taiko ones again). Each replacement
+        // ends the rows' borrows before it removes their nodes, and the Canvas keeps one set of rows.
+        const auto countNodes = [](const Visual2DNode &root) {
+            std::size_t count = 0;
+            std::vector<const Visual2DNode *> open{&root};
+            while (!open.empty())
+            {
+                const Visual2DNode *node = open.back();
+                open.pop_back();
+                ++count;
+                for (const auto &child : node->Children())
+                    open.push_back(child.get());
+            }
+            return count;
+        };
+        const std::size_t nodesBefore = countNodes(canvas.Root());
+        for (int round = 0; round < 300; ++round)
+        {
+            panel.Open({}, {});
+            panel.Open({}, TaikoOptionDefinitions());
+        }
+        canvas.Update(0.0);
+        Check(countNodes(canvas.Root()) == nodesBefore,
+              "Replacing the mode option rows 300 times keeps one set of rows.");
         std::cout << "Play options flag row: name and switch presses passed." << std::endl;
     }
 

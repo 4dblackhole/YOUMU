@@ -117,7 +117,7 @@
 - 모든 스레드의 호출 스택과 모듈 목록이 들어가고 힙은 없다(수백 KB~수 MB).
 - 로그에는 덤프 파일 이름만 적는다. 덤프 안에는 모듈의 전체 경로(사용자 이름 포함 가능)가 있다.
 - 장치 끊김과 `Run`이 잡는 예외는 프로세스가 죽는 것이 아니므로 덤프 없이 로그만 남는다.
-- 자동 실행(smoke, `--crash-test=`, `--log-dir=`)은 C 런타임의 abort 대화상자와 Debug assert 창을 끈다. `std::terminate`는
+- 자동 실행(smoke, `--crash-test=`, `--log-dir=`)은 C 런타임의 abort 대화상자와 assert 창(`assert()`, Debug 런타임 검사)을 끈다. `std::terminate`는
   덤프와 로그 줄을 남기고 종료 코드 3으로 끝나고, 사람을 기다리지 않는다. C 런타임 문구와 Debug 빌드의 빌림 검사 보고(대상,
   빌린 파일·줄)는 stderr로 간다(`Test.ps1`은 smoke의 stderr를 `<로그 폴더>/stderr.txt`에 받아 실패 때 보인다). 사람이 띄운
   실행은 그대로다.

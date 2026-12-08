@@ -265,6 +265,9 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
         displayRevision_ = revision_;
         next_ = false;
         ShowPager(false);
+        // The option lines end their borrows before their rows go.
+        shownRecords_.clear();
+        optionLines_.clear();
         std::vector<NodeId> ids;
         for (const auto &child : rows_->Children())
         {
@@ -274,8 +277,6 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
         }
         for (auto id : ids)
             static_cast<void>(rows_->RemoveChild(id));
-        shownRecords_.clear();
-        optionLines_.clear();
         // A song without a chart leaves the record column empty.
         ShowMessage(!pattern_.empty());
         SetMessage(std::wstring(texts_.Get("Records.loading")));
@@ -436,7 +437,7 @@ void SongRecordView::Show(const std::vector<LoadedRecord> &records)
         auto &options = CreateNumber(theme_.Fonts(), row, {mainLeft, OptionTop, ContentRight - mainLeft, OptionHeight},
                                      JoinRecordOptions(tokens, tokens.size()), OptionSize, 700, theme::BrandText,
                                      "Options", TextAlignment::Trailing, false);
-        optionLines_.push_back({&options, &score, std::move(tokens), 0});
+        optionLines_.push_back({Borrowed<Visual2DNode>(options), Borrowed<Visual2DNode>(score), std::move(tokens), 0});
         optionLines_.back().shown = optionLines_.back().tokens.size();
 
         // Bottom line: the accuracy, the mode options and the date.

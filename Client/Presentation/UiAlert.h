@@ -83,7 +83,8 @@ class UiAlert final
     PhantomCore::Modal modal_;
     PhantomCore::Visual2DNode *panel_{}, *band_{}, *icon_{}, *title_{}, *message_{};
     PhantomCore::Visual2DNode *detailBox_{}, *detailLine_{}, *detailView_{}, *detail_{}, *rule_{};
-    std::vector<PhantomCore::Visual2DNode *> buttons_;
+    // Under panel_; MakeButtons ends these borrows before it removes the buttons for new ones.
+    std::vector<PhantomCore::Borrowed<PhantomCore::Visual2DNode>> buttons_;
     AlertContent content_;
     std::optional<std::size_t> chosen_;
     // Heights and widths the last layout used, so measured text can correct it once.
