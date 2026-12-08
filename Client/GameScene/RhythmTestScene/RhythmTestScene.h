@@ -119,7 +119,9 @@ class RhythmTestScene final : public PhantomCore::GameScene
     };
     [[nodiscard]] ScreenErrorParts CurrentScreenError() const;
     [[nodiscard]] ScreenErrorText WidenScreenError(const ScreenErrorParts &parts) const;
-    void ShowChartError(const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &scenes);
+    void ShowChartError();
+    // Esc before the attempt starts leaves for song select; true when it did.
+    bool LeaveLoadingOnEscape(const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &scenes);
     // Widens the error again only when it changed, so a shown error costs no text work per frame.
     void PresentScreenError();
     // Black over everything while a restart darkens the screen (held restart key or a chosen Retry).
