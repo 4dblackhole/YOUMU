@@ -40,5 +40,6 @@ class InternedName final
 
   private:
     // Null for the empty name; otherwise an entry of the table, which outlives every InternedName.
+    // style-allow(raw-pointer-member): domain library: no engine dependency
     const std::string *name_{};
 };

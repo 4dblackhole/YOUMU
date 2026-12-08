@@ -59,6 +59,7 @@ namespace
         }
 
       private:
+        // style-allow(raw-pointer-member): one call
         sqlite3 *db_; // Borrowed for one scope; the function that opened the connection owns it.
         bool committed_{};
     };

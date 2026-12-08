@@ -48,6 +48,7 @@ struct ModePresentation
     std::string_view modeId;
     std::wstring_view hitSoundFolder;
     std::span<const ModeHitSoundFile> hitSounds;
+    // style-allow(raw-pointer-member): static table
     const ModeKeyOverlay *keyOverlay{};
     std::span<const ModeBindingCaption> bindingCaptions;
 };

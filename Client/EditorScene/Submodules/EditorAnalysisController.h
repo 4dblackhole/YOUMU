@@ -143,5 +143,6 @@ class EditorAnalysisController final
     std::vector<AudioMarker> audioMarkers;
     std::optional<EditorDocumentKey> audioMarkerDocument_;
     // Compared, never dereferenced: the workspace keeps one mode for its whole life.
+    // style-allow(raw-pointer-member): identity key: compared only
     const IEditorAudioSource *audioMarkerMode{};
 };

@@ -16,7 +16,9 @@ class SampleRestartGate final
   public:
     struct Request
     {
+        // style-allow(raw-pointer-member): identity key: compared only
         const void *voice{};
+        // style-allow(raw-pointer-member): identity key: compared only
         const void *bus{};
         float volume{};
         float pitch{};

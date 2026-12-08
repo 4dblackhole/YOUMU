@@ -143,6 +143,7 @@ class GameplayPresenter final
     std::optional<Nodes> nodes_;
     // The session controller's, which outlives this view: RhythmTestScene declares controller_ before view_
     // and shuts view_ down first.
+    // style-allow(raw-pointer-member): domain type: no anchor
     const PlaySession *session_{};
     // The views lease the images their nodes draw and keep the leases past their Shutdown, because Shutdown removes
     // the Canvas after theirs; the leases end with the view or are replaced by its next Initialize.

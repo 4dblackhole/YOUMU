@@ -50,8 +50,8 @@
 
 ## ARC-02 빌린 포인터 검사
 
-근거: 사용자 확정. 구현: 일부(엔진 대상, Client의 엔진 타입·Client 객체 빌림, 지우고 다시 만드는 행·카드·토스트·노트·버튼의 노드, 모든 화면(곡 선택·플레이·결과·타이틀·에디터)과
-Presentation 공용 UI의 노드·Canvas·서비스 빌림. 새 날 포인터 빌림 멤버를 막는 style 검사는 이어서 넣는다).
+근거: 사용자 확정. 구현: 구현(엔진 대상, Client의 객체·노드·Canvas·서비스 빌림 멤버 전부. 새 raw pointer 멤버는 style 검사의
+엄격 `raw-pointer-member`가 막는다).
 
 - 호출보다 오래 남는 빌림(멤버, 저장한 콜백의 대상)은 엔진의 `Borrowed<T>`로 둔다. 빌려 주는 객체는 `BorrowAnchor`를 갖는다
   (계약: 엔진 `Docs/BorrowedPointers.md`). 이유: "빌린 것은 소유자보다 오래 살지 않는다"를 주석이 아니라 실행으로 검사한다.
@@ -64,7 +64,7 @@ Presentation 공용 UI의 노드·Canvas·서비스 빌림. 새 날 포인터 �
 - `YOUMUGame`이 빌린 엔진 서비스(창, 렌더 속도)는 `OnClientShuttingDown`에서 놓는다. 엔진의 `Run`이 그것을 게임 클라이언트보다 먼저
   없애기 때문이다. Scene과 그 하위 객체의 빌림은 Scene의 `Shutdown`이 놓는다.
 
-상세: [ExecutionFlow](../Architecture/ExecutionFlow.md). 검증: 엔진 `BorrowedTests`, `GameplayAudioRetirementTests`(곡 선택 미리듣기가 `Shutdown`에서 `AudioSystem`을 놓음).
+상세: [ExecutionFlow](../Architecture/ExecutionFlow.md). 검증: 엔진 `BorrowedTests`, `GameplayAudioRetirementTests`(곡 선택 미리듣기가 `Shutdown`에서 `AudioSystem`을 놓음), Debug smoke·러너, `check_style.py`.
 
 ## TIME-01 시간과 입력
 

@@ -20,6 +20,7 @@ struct HpNoteState
 {
     HpNoteDefinition definition;
     // The note's kind, chosen from definition.target.kind; the kinds live for the whole process.
+    // style-allow(raw-pointer-member): domain library: no engine dependency
     const IHpNoteKind *kind{};
     std::vector<double> hits;
     std::vector<bool> resolvedTicks;

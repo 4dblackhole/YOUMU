@@ -71,6 +71,7 @@ class GameplayNoteView final
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> laneRoot_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> noteRoot_;
     // The session controller's; GameplayPresenter shuts this view down before the session ends.
+    // style-allow(raw-pointer-member): domain type: no anchor
     const PlaySession *session_{};
     std::unordered_map<NoteId, NoteVisualLayers> noteVisuals_;
     GameplayNoteVisibility visibility_;
