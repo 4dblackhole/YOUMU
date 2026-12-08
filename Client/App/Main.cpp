@@ -55,6 +55,9 @@ namespace
     void ReportAbortsWithoutWindows() noexcept
     {
         static_cast<void>(_set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT));
+        // assert() in a windowed program opens its own box unless its message goes to stderr (the engine's and the
+        // audio decoders' asserts too).
+        static_cast<void>(_set_error_mode(_OUT_TO_STDERR));
 #ifdef _DEBUG
         static_cast<void>(_CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG));
         static_cast<void>(_CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR));

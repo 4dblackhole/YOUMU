@@ -49,7 +49,8 @@ struct NoteArt
 struct TimedVisual
 {
     RhythmTime timing{};
-    PhantomCore::Visual2DNode *node{}; // The note root's or the lane root's child; the Canvas owns it.
+    // The note root's or the lane root's child; the Canvas owns it.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> node;
 };
 
 class IFocusNoteLook;
@@ -58,16 +59,17 @@ class IFocusNoteLook;
 // counter sit on the Canvas root above the lane. The Canvas owns them all; GameplayNoteView removes them.
 struct NoteVisualLayers
 {
-    PhantomCore::Visual2DNode *root{}; // The nodes below are borrowed from the Canvas like root.
-    PhantomCore::Visual2DNode *ambient{}; // The head.
-    PhantomCore::Visual2DNode *overlay{}; // The head's untinted overlay; none on an upright head.
-    PhantomCore::Visual2DNode *body{}; // Long-note parts; none on a note without them.
-    PhantomCore::Visual2DNode *bodyOverlay{}; // The same.
-    PhantomCore::Visual2DNode *tail{}; // The same.
-    PhantomCore::Visual2DNode *tailOverlay{}; // The same.
-    PhantomCore::Visual2DNode *processing{}; // A focus note's HUD-level art.
-    PhantomCore::Visual2DNode *counter{}; // The remaining-hit badge of a note that counts hits.
-    PhantomCore::Visual2DNode *counterText{}; // The badge's number.
+    // The nodes below are borrowed from the Canvas like root; GameplayNoteView drops the layers before it removes them.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> root;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> ambient; // The head.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> overlay; // The head's untinted overlay; none on an upright head.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> body; // Long-note parts; none on a note without them.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> bodyOverlay; // The same.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> tail; // The same.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> tailOverlay; // The same.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> processing; // A focus note's HUD-level art.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> counter; // The remaining-hit badge of a note that counts hits.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> counterText; // The badge's number.
     std::vector<TimedVisual> ticks;
     PhantomCore::ImageHandle tickImage{};
     PhantomCore::Size tickSize{};

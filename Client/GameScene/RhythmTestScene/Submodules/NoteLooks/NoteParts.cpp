@@ -40,20 +40,20 @@ void CreateLongNoteParts(NoteVisualLayers &layers, const LongPartArt &parts, con
     layers.tailHeight = tail.size.height;
     const float bodyX = (diameter - layers.bodyWidth) * 0.5F;
     const float tailX = (diameter - layers.tailWidth) * 0.5F;
-    layers.body = &CreateSprite(*layers.root, {bodyX, diameter * 0.5F, layers.bodyWidth, InitialBodyLength},
+    layers.body = CreateSprite(*layers.root, {bodyX, diameter * 0.5F, layers.bodyWidth, InitialBodyLength},
                                 body.image, "AmbientBody");
     RequireComponent<SpriteVisualComponent>(*layers.body).SetTint(ambientColor);
     layers.body->SetZIndex(BodyZ);
-    layers.bodyOverlay = &CreateSprite(*layers.root, {bodyX, diameter * 0.5F, layers.bodyWidth, InitialBodyLength},
+    layers.bodyOverlay = CreateSprite(*layers.root, {bodyX, diameter * 0.5F, layers.bodyWidth, InitialBodyLength},
                                        bodyOverlay, "BodyOverlay");
     layers.bodyOverlay->SetZIndex(BodyOverlayZ);
-    layers.tail = &CreateSprite(*layers.root, {tailX, 0.0F, layers.tailWidth, layers.tailHeight},
+    layers.tail = CreateSprite(*layers.root, {tailX, 0.0F, layers.tailWidth, layers.tailHeight},
                                 tail.image, "AmbientTail");
     RequireComponent<SpriteVisualComponent>(*layers.tail).SetTint(ambientColor);
     layers.tail->SetZIndex(TailZ);
     layers.tail->SetPivot({0.5F, 0.5F});
     layers.tail->SetPosition({tailX + layers.tailWidth * 0.5F, layers.tailHeight * 0.5F});
-    layers.tailOverlay = &CreateSprite(*layers.root, {tailX, 0.0F, layers.tailWidth, layers.tailHeight},
+    layers.tailOverlay = CreateSprite(*layers.root, {tailX, 0.0F, layers.tailWidth, layers.tailHeight},
                                        tailOverlay, "TailOverlay");
     layers.tailOverlay->SetZIndex(TailOverlayZ);
     layers.tailOverlay->SetPivot({0.5F, 0.5F});
@@ -66,11 +66,11 @@ void CreateLongNoteParts(NoteVisualLayers &layers, const LongPartArt &parts, con
 void CreateTintedHead(NoteVisualLayers &layers, const TintedHeadArt &art, const Color ambientColor)
 {
     const auto &head = art.head;
-    layers.ambient = &CreateSprite(*layers.root, {0.0F, 0.0F, head.size.width, head.size.height}, head.image,
+    layers.ambient = CreateSprite(*layers.root, {0.0F, 0.0F, head.size.width, head.size.height}, head.image,
                                    "AmbientHead");
     RequireComponent<SpriteVisualComponent>(*layers.ambient).SetTint(ambientColor);
     layers.ambient->SetZIndex(HeadZ);
-    layers.overlay = &CreateSprite(*layers.root, {0.0F, 0.0F, head.size.width, head.size.height}, art.overlay,
+    layers.overlay = CreateSprite(*layers.root, {0.0F, 0.0F, head.size.width, head.size.height}, art.overlay,
                                    "UntintedOverlay");
     RequireComponent<SpriteVisualComponent>(*layers.overlay).SetTint(ui_colors::White);
     layers.overlay->SetZIndex(HeadOverlayZ);
@@ -79,7 +79,7 @@ void CreateTintedHead(NoteVisualLayers &layers, const TintedHeadArt &art, const 
 void CreateUprightHead(NoteVisualLayers &layers, const NoteSprite &head)
 {
     const float diameter = layers.diameter;
-    layers.ambient = &CreateSprite(*layers.root, {0.0F, 0.0F, head.size.width, head.size.height}, head.image,
+    layers.ambient = CreateSprite(*layers.root, {0.0F, 0.0F, head.size.width, head.size.height}, head.image,
                                    "AmbientHead");
     RequireComponent<SpriteVisualComponent>(*layers.ambient).SetTint(ui_colors::White);
     layers.ambient->SetZIndex(HeadZ);
@@ -93,7 +93,7 @@ void CreateFocusProcessing(NoteVisualLayers &layers, Visual2DNode &hudRoot, cons
                            const NoteId id)
 {
     layers.processingSize = processing.size;
-    layers.processing = &CreateSprite(hudRoot, {0.0F, 0.0F, layers.processingSize.width, layers.processingSize.height},
+    layers.processing = CreateSprite(hudRoot, {0.0F, 0.0F, layers.processingSize.width, layers.processingSize.height},
                                       processing.image, std::format("Hud.NoteProcessing.{}", id));
     layers.processing->SetPivot(PlatePivot(layers.processingSize));
     layers.processing->SetZIndex(ProcessingZ);
@@ -103,11 +103,11 @@ void CreateFocusProcessing(NoteVisualLayers &layers, Visual2DNode &hudRoot, cons
 void CreateHitCounter(NoteVisualLayers &layers, Visual2DNode &hudRoot, const NoteSprite &counter,
                       const UiFonts &fonts, const NoteId id)
 {
-    layers.counter = &CreateSprite(hudRoot, {0.0F, 0.0F, counter.size.width, counter.size.height}, counter.image,
+    layers.counter = CreateSprite(hudRoot, {0.0F, 0.0F, counter.size.width, counter.size.height}, counter.image,
                                    std::format("Hud.NoteCounter.{}", id));
     layers.counter->SetZIndex(CounterZ);
     layers.counter->SetVisible(false);
-    layers.counterText = &CreateLabel(*layers.counter, {}, L"", "RemainingHits");
+    layers.counterText = CreateLabel(*layers.counter, {}, L"", "RemainingHits");
     auto &text = RequireComponent<TextVisualComponent>(*layers.counterText);
     auto face = fonts.Number(CounterFontWeight);
     text.SetFont(std::move(face.font));

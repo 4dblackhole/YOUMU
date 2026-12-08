@@ -132,9 +132,13 @@ UiAlert::UiAlert(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiT
 
 void UiAlert::MakeButtons()
 {
-    for (auto *button : buttons_)
-        static_cast<void>(panel_->RemoveChild(button->Id()));
+    // The buttons end their borrows before their nodes go.
+    std::vector<NodeId> ids;
+    for (const auto &button : buttons_)
+        ids.push_back(button->Id());
     buttons_.clear();
+    for (const NodeId id : ids)
+        static_cast<void>(panel_->RemoveChild(id));
     for (std::size_t index = 0; index < content_.buttons.size(); ++index)
     {
         const auto &content = content_.buttons[index];
@@ -148,7 +152,7 @@ void UiAlert::MakeButtons()
                 if (event.Type() == PointerEventType::Click)
                     Choose(index);
             });
-        buttons_.push_back(&button);
+        buttons_.emplace_back(button);
     }
     // Enter chooses the primary button, Esc the cancel button (or the only one).
     const auto &buttons = content_.buttons;
@@ -217,7 +221,7 @@ bool UiAlert::IsOpen() const noexcept
 
 Visual2DNode *UiAlert::ButtonNode(const std::size_t index) const noexcept
 {
-    return index < buttons_.size() ? buttons_[index] : nullptr;
+    return index < buttons_.size() ? buttons_[index].Get() : nullptr;
 }
 
 float UiAlert::TextHeight(Visual2DNode &node, const float estimate) const
@@ -328,7 +332,7 @@ std::optional<std::size_t> UiAlert::Update(const InputState &input)
     // The alert holds no field, and no field outside it keeps the focus while it is open: no key is a field's.
     if (const auto key = modal_.KeyChoice(input, KeyboardResult{}))
     {
-        const auto button = std::ranges::find(buttons_, *key, &Visual2DNode::Id);
+        const auto button = std::ranges::find(buttons_, *key, [](const auto &node) { return node->Id(); });
         if (button != buttons_.end())
             Choose(static_cast<std::size_t>(button - buttons_.begin()));
     }
