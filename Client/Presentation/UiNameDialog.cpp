@@ -33,7 +33,6 @@ void UiNameDialog::Layout()
 
 void UiNameDialog::Open(Request request)
 {
-    check_ = std::move(request.check);
     tooLong_ = std::move(request.tooLong);
     modal_.SetTexts(request.title, L"", request.cancel, request.ok);
     SetText(*fonts_, *caption_, request.caption);
@@ -55,7 +54,6 @@ void UiNameDialog::Open(Request request)
 void UiNameDialog::Close() noexcept
 {
     modal_.SetVisible(false);
-    check_ = nullptr;
     focusRequest_.reset();
     cut_.reset();
 }
@@ -74,17 +72,13 @@ UiNameDialog::Answer UiNameDialog::Submit()
         Layout();
         return {true, std::nullopt};
     }
-    if (check_)
-    {
-        if (auto problem = check_(name))
-        {
-            modal_.SetStatus(*problem);
-            Layout();
-            return {true, std::nullopt};
-        }
-    }
-    Close();
     return {true, std::move(name)};
+}
+
+void UiNameDialog::Refuse(const std::wstring &reason)
+{
+    modal_.SetStatus(reason);
+    Layout();
 }
 
 UiNameDialog::Answer UiNameDialog::ProcessAction(const Action &action)

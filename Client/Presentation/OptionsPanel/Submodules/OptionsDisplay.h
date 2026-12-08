@@ -50,6 +50,10 @@ class OptionsDisplay final : public OptionsCategory
     void ApplyResolution(PhantomCore::WindowResolution size);
     // The window's client size, or the saved one without a window.
     [[nodiscard]] PhantomCore::WindowResolution CurrentResolution() const;
+    // The window's current width (side 0) or height (side 1) a resolution box shows.
+    [[nodiscard]] double ShownSide(std::size_t side) const;
+    // A value a resolution box hands back: that side with the window's other side.
+    void ApplySide(std::size_t side, double value);
 
     // Screen position (OptionsDisplayPosition): a box with the monitor and the game picture inside it, X and Y
     // number fields and a Center button. Dragging the picture or entering a number moves the window when the

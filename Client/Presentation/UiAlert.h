@@ -6,6 +6,7 @@
 
 #include <array>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -37,9 +38,9 @@ struct AlertContent
 // The shared alert dialog (UI-02 common part): a 480 wide panel in the engine dialog frame (Modal) over its host's
 // Canvas, above every dialog opened before it; a press outside it does nothing and reaches nothing below. Its buttons
 // are UiKit buttons and a long detail scrolls in an engine scroll view.
-// The host routes pointer input to its Canvas as usual and, while IsOpen(), calls Update instead of
-// handling its own input. Ctrl+C copies the detail (or the message) because engine text cannot be
-// selected.
+// The host routes pointer input to its Canvas as usual and, while IsOpen(), hands the Canvas's actions to
+// ProcessActions and calls Update instead of handling its own input. Ctrl+C copies the detail (or the message)
+// because engine text cannot be selected.
 class UiAlert final
 {
   public:
@@ -58,13 +59,16 @@ class UiAlert final
     {
         return content_;
     }
-    // Returns the chosen button and closes the alert: a click, Enter for the primary button, Esc for
+    // The host Canvas's actions of this frame, taken while the alert is open: a button's click chooses it (Update
+    // returns it); the other actions are dropped, since nothing under the alert takes input.
+    void ProcessActions(std::span<const PhantomCore::Action> actions) noexcept;
+    // Returns the chosen button and closes the alert: a click (ProcessActions), Enter for the primary button, Esc for
     // the cancel button (or the only one). Keys count from the frame after Show.
     [[nodiscard]] std::optional<std::size_t> Update(const PhantomCore::InputState &input);
     [[nodiscard]] PhantomCore::Visual2DNode *ButtonNode(std::size_t index) const noexcept;
 
   private:
-    // Makes the buttons of the shown content, each a UiKit button whose click answers the alert.
+    // Makes the buttons of the shown content, UiKit buttons whose clicks ProcessActions reads.
     void MakeButtons();
     [[nodiscard]] std::vector<float> Measurements() const;
     void Layout();
