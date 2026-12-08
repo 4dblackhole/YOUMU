@@ -1980,8 +1980,19 @@ namespace
         }
 
         // A song without a background sound plays on the same clock: notes, pause, resume, retry and the end.
+        // A song without music as the catalog has it (an empty audio path), launched the way song select makes its
+        // request (LaunchRequestOf): no music file is opened, nothing warns, and the play runs to its result.
         void CheckPlayWithoutMusic(const UpdateContext &ctx)
         {
+            SongCatalogEntry silentSong;
+            silentSong.metadataPath = "probe.ymm";
+            SongCatalogPattern silentChart;
+            silentChart.patternPath = "probe.ymp";
+            silentChart.pattern.mode = "Taiko";
+            Check(!AudioPathOf(silentSong), "A catalog song with an empty audio path has no music.");
+            SongCatalogEntry heard = silentSong;
+            heard.audioPath = "probe-music.mp3";
+            Check(AudioPathOf(heard) == std::filesystem::path{"probe-music.mp3"}, "A song's music path is kept.");
             const auto start = [&](const RhythmTime time) {
                 auto pattern = Pattern();
                 pattern.notes.clear();
@@ -1989,8 +2000,8 @@ namespace
                 pattern.notes.push_back({.position = {1, {}}, .keyType = 1});
                 auto loaded = TaikoMode{}.CreateSession(pattern);
                 Check(loaded.Succeeded(), "The song without music must load.");
-                const GameplayLaunchRequest request{"probe.ymp", {}, {}, "Taiko"};
-                Check(request.IsValid(), "A song without music can be launched.");
+                const GameplayLaunchRequest request = LaunchRequestOf(silentSong, silentChart);
+                Check(request.IsValid() && !request.musicPath, "A song without music can be launched, without music.");
                 auto controller = std::make_unique<GameplaySessionController>(request, playback_, skins_, workers_, false,
                                                                               std::move(loaded.session));
                 controller->InitializeSession();
@@ -2058,6 +2069,8 @@ namespace
             const auto *taiko = dynamic_cast<const TaikoPlayResult *>(result.get());
             Check(taiko && taiko->summary.processedNotes == 2 && taiko->summary.unprocessedNotes == 0,
                   "Every note of the song without music is in the result.");
+            Check(!ending->MusicWarning() && ending->ErrorMessage().empty(),
+                  "A song without music plays to its result without a warning on the error line.");
             ending->Shutdown();
             Check(musicStarts.size() == musicBefore, "A song without music never starts a music voice.");
         }

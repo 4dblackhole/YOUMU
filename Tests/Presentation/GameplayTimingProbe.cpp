@@ -367,7 +367,8 @@ namespace
             results_.renders.reserve(std::size_t{1} << 22);
             results_.stalls.reserve(std::size_t{1} << 16);
             results_.tickNodes.reserve(std::size_t{1} << 22);
-            GameplayLaunchRequest request{pattern->patternPath, pattern->effectPath, song->audioPath, "Taiko"};
+            GameplayLaunchRequest request = LaunchRequestOf(*song, *pattern);
+            request.mode = "Taiko";
             request.songsRoot = options_.songsRoot;
             request.playOptions = sessionOptions.play;
             request.musicLoading = options_.musicLoading;

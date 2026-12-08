@@ -42,7 +42,7 @@ bool StressDriver::LoadPatterns()
         {
             if (!IsSupportedPlayGameMode(pattern.pattern.mode))
                 continue;
-            GameplayLaunchRequest request{pattern.patternPath, pattern.effectPath, song.audioPath, pattern.pattern.mode};
+            GameplayLaunchRequest request = LaunchRequestOf(song, pattern);
             request.songsRoot = songsRoot_;
             request.musicLoading = musicLoading_;
             patterns.push_back(std::move(request));
