@@ -35,7 +35,8 @@ OptionsPanel::OptionsPanel(Visual2DCanvas &canvas, AudioSystem &audio, TextCatal
                   std::make_unique<OptionsDisplay>(static_cast<OptionsContext &>(*this)),
                   std::make_unique<OptionsAudio>(static_cast<OptionsContext &>(*this)),
                   std::make_unique<OptionsInput>(static_cast<OptionsContext &>(*this))},
-      tooltip_(canvas, theme.Tooltip()), texts_(texts), options_(options), skin_(skin), theme_(theme), visuals_(visuals),
+      tooltip_(canvas,
+               theme.Tooltip()), texts_(texts), options_(options), skin_(skin), theme_(theme), visuals_(visuals),
       audio_(audio), window_(window), canvas_(canvas)
 {
     for (const auto &category : categories_)
@@ -56,9 +57,9 @@ OptionsPanel::~OptionsPanel()
 
 void OptionsPanel::CreateFrame()
 {
-    auto &leftAnchor = canvas_.AnchorNode(Anchor::MiddleLeft);
+    auto &leftAnchor = canvas_->AnchorNode(Anchor::MiddleLeft);
     leftAnchor.SetZIndex(100);
-    panel_ = &CreatePanel(leftAnchor, {-PanelWidth, -PanelHeight * 0.5F, PanelWidth, PanelHeight}, "Options.Panel");
+    panel_ = CreatePanel(leftAnchor, {-PanelWidth, -PanelHeight * 0.5F, PanelWidth, PanelHeight}, "Options.Panel");
     panel_->SetZIndex(100);
     SetPanelColor(*panel_, DrawerColor);
     BindPart(*panel_, "Drawer");
@@ -67,36 +68,38 @@ void OptionsPanel::CreateFrame()
     panelId_ = panel_->Id();
 
     // Header: title and close button above the scrolling body.
-    title_ = &CreateCaption(theme_.Fonts(), *panel_, {BodyLeft + 24, 21, 240, 30}, 26, 900, HeadingColor, "Options.Title");
-    close_ = &ui_kit::Button(theme_.GhostButton(), *panel_, TopLeft({PanelWidth - 46, 18, 32, 32}, PanelHeight), L"",
+    title_ = CreateCaption(theme_->Fonts(), *panel_, {BodyLeft + 24, 21, 240, 30}, 26, 900, HeadingColor,
+                           "Options.Title");
+    close_ = ui_kit::Button(theme_->GhostButton(), *panel_, TopLeft({PanelWidth - 46, 18, 32, 32}, PanelHeight), L"",
                              "Options.Close");
     CreateIcon(*close_, {6, 6, 20, 20}, "Icons.x", ui_colors::theme::BrandText, "Icon");
-    headerRule_ = &CreateSprite(*panel_, TopLeft({BodyLeft, HeaderHeight - 1, BodyWidth, 1}, PanelHeight), {},
+    headerRule_ = CreateSprite(*panel_, TopLeft({BodyLeft, HeaderHeight - 1, BodyWidth, 1}, PanelHeight), {},
                                 "Options.HeaderRule");
     SetPanelColor(*headerRule_, ui_colors::theme::Rule);
 
-    viewport_ = &ui_kit::ScrollView(*panel_, {}, ScrollAxis::Vertical, BodyWheelStep, "Options.Viewport");
+    viewport_ = ui_kit::ScrollView(*panel_, {}, ScrollAxis::Vertical, BodyWheelStep, "Options.Viewport");
     // A left drag on the body's blank area scrolls it (the engine view); the panel's own blank area does it below.
     View().SetDragScrolls(true);
-    content_ = &View().Content().CreateChild("Options.Content");
-    scrollbar_ = &ui_kit::Scrollbar(theme_, *viewport_, {}, "Options.Scrollbar");
+    content_ = View().Content().CreateChild("Options.Content");
+    scrollbar_ = ui_kit::Scrollbar(*theme_, *viewport_, {}, "Options.Scrollbar");
 
     // Footer: recovery and error notices stay outside the scrolling body.
-    footer_ = &panel_->CreateChild("Options.Footer");
-    footerRule_ = &CreateSprite(*footer_, {}, {}, "Rule");
+    footer_ = panel_->CreateChild("Options.Footer");
+    footerRule_ = CreateSprite(*footer_, {}, {}, "Rule");
     SetPanelColor(*footerRule_, ui_colors::theme::Rule);
-    statusBar_ = &CreateSprite(*footer_, {}, {}, "Bar");
-    statusIcon_ = &CreateSprite(*footer_, {}, {}, "Icon");
+    statusBar_ = CreateSprite(*footer_, {}, {}, "Bar");
+    statusIcon_ = CreateSprite(*footer_, {}, {}, "Icon");
     ApplyIcon(icons_.emplace_back(Icon{*statusIcon_, "Icons.alert", {}}));
-    statusLabel_ = &CreateLabel(*footer_, {}, L"", "Options.Status");
-    StyleCaption(theme_.Fonts(), RequireComponent<TextVisualComponent>(*statusLabel_), 13, 400, ui_colors::theme::Danger);
+    statusLabel_ = CreateLabel(*footer_, {}, L"", "Options.Status");
+    StyleCaption(theme_->Fonts(), RequireComponent<TextVisualComponent>(*statusLabel_), 13, 400,
+                 ui_colors::theme::Danger);
     footer_->SetVisible(false);
 }
 
 void OptionsPanel::BindPart(Visual2DNode &node, std::string key)
 {
-    if (visuals_)
-        BindSkinPart(node, *visuals_, skin_, "Options", std::move(key));
+    if (visuals_.Get())
+        BindSkinPart(node, *visuals_, *skin_, "Options", std::move(key));
 }
 
 Visual2DNode &OptionsPanel::CreateIcon(Visual2DNode &parent, const Rect bounds, std::string key, const Color tint,
@@ -121,7 +124,7 @@ void OptionsPanel::SetIconKey(Visual2DNode &icon, std::string key)
 
 void OptionsPanel::ApplyIcon(Icon &icon)
 {
-    auto image = visuals_ ? LeaseSkinImage(*visuals_, skin_, skin_.Image("Common", icon.key)) : ImageLease{};
+    auto image = visuals_ ? LeaseSkinImage(*visuals_, *skin_, skin_->Image("Common", icon.key)) : ImageLease{};
     auto &sprite = RequireComponent<SpriteVisualComponent>(icon.node.get());
     // Without an icon image the node would draw a solid tinted square, so it stays transparent.
     auto style = sprite.Style();
@@ -180,7 +183,7 @@ void OptionsPanel::Toggle()
 void OptionsPanel::Update(const double deltaSeconds)
 {
     // A new saved value or a new theme (the skin chosen here gives its controls new parts) refreshes the drawer.
-    if (optionRevision_ != options_.Revision() || themeRevision_ != theme_.Revision())
+    if (optionRevision_ != options_->Revision() || themeRevision_ != theme_->Revision())
         RefreshTexts();
     frameSeconds_ = deltaSeconds;
     const float direction = targetOpen_ ? 1.0F : -1.0F;
@@ -209,7 +212,7 @@ void OptionsPanel::Close(Visual2DInputRouter *inputRouter)
     railKeyboard_ = railPointerInside_ = false;
     CollapseCombos();
     if (inputRouter)
-        inputRouter->Reset(canvas_);
+        inputRouter->Reset(*canvas_);
     else
         hitTestDirty_ = true;
 }
@@ -260,7 +263,7 @@ bool OptionsPanel::HandleKey(std::uint16_t virtualKey, Visual2DInputRouter &inpu
     if (auto *modal = ModalCategory())
     {
         modal->EscapeModal();
-        inputRouter.Reset(canvas_);
+        inputRouter.Reset(*canvas_);
         return true;
     }
     Close(&inputRouter);
@@ -378,7 +381,8 @@ bool OptionsPanel::ProcessAction(const Action &action)
     if (action.Type() == ActionType::Dismissed)
     {
         const bool dismissed =
-            std::ranges::any_of(categories_, [&action](const auto &category) { return category->ProcessDismissed(action); });
+            std::ranges::any_of(categories_,
+                                [&action](const auto &category) { return category->ProcessDismissed(action); });
         if (dismissed)
             return true;
     }
@@ -400,20 +404,21 @@ bool OptionsPanel::ProcessAction(const Action &action)
                 return true;
             }
     }
-    return std::ranges::any_of(categories_, [&action](const auto &category) { return category->ProcessAction(action); });
+    return std::ranges::any_of(categories_,
+                               [&action](const auto &category) { return category->ProcessAction(action); });
 }
 
 void OptionsPanel::RefreshTexts()
 {
-    const OptionTextSet &text = Options(texts_);
-    SetCaption(theme_.Fonts(), *title_, std::wstring(text.title));
+    const OptionTextSet &text = Options(*texts_);
+    SetCaption(theme_->Fonts(), *title_, std::wstring(text.title));
     constexpr std::array SectionTextKeys{"Options.sections.General", "Options.sections.Display",
                                          "Options.sections.Audio", "Options.sections.Input"};
     for (std::size_t i = 0; i < sections_.size(); ++i)
     {
-        const std::wstring name(texts_.Get(SectionTextKeys[i]));
-        SetCaption(theme_.Fonts(), *sections_[i].headerLabel, name);
-        SetCaption(theme_.Fonts(), *sections_[i].railLabel, name);
+        const std::wstring name(texts_->Get(SectionTextKeys[i]));
+        SetCaption(theme_->Fonts(), *sections_[i].headerLabel, name);
+        SetCaption(theme_->Fonts(), *sections_[i].railLabel, name);
         tooltip_.Set(*sections_[i].railButton, {name});
     }
     tooltip_.Set(*close_, ui_kit::Hint(L"", L"Esc"));
@@ -421,20 +426,20 @@ void OptionsPanel::RefreshTexts()
         category->Refresh();
     RefreshStatus();
     RefreshRail();
-    optionRevision_ = options_.Revision();
-    themeRevision_ = theme_.Revision();
+    optionRevision_ = options_->Revision();
+    themeRevision_ = theme_->Revision();
 }
 
 bool OptionsPanel::Save(const OptionValues &candidate)
 {
-    const bool saved = options_.Save(candidate, statusDetail_);
+    const bool saved = options_->Save(candidate, statusDetail_);
     status_ = saved ? OptionsStatus::None : OptionsStatus::SaveFailed;
     return saved;
 }
 
 std::wstring OptionsPanel::StatusText(bool &error) const
 {
-    const auto &text = Options(texts_);
+    const auto &text = Options(*texts_);
     std::wstring value;
     error = status_ != OptionsStatus::None;
     if (status_ == OptionsStatus::SaveFailed)
@@ -457,11 +462,11 @@ std::wstring OptionsPanel::StatusText(bool &error) const
     }
     if (!statusDetail_.empty())
         value += L"\n" + WideText(statusDetail_);
-    if (!options_.LoadWarning().empty())
+    if (!options_->LoadWarning().empty())
     {
         if (!value.empty())
             value += L"\n";
-        value += std::wstring(text.loadWarning) + L"\n" + WideText(options_.LoadWarning());
+        value += std::wstring(text.loadWarning) + L"\n" + WideText(options_->LoadWarning());
     }
     return value;
 }
@@ -470,7 +475,7 @@ void OptionsPanel::RefreshStatus()
 {
     bool error = false;
     const auto value = WrapText(StatusText(error), 13, StatusTextWidth);
-    SetCaption(theme_.Fonts(), *statusLabel_, value);
+    SetCaption(theme_->Fonts(), *statusLabel_, value);
     const auto colour = error ? ui_colors::theme::Danger : WarningColor;
     RequireComponent<TextVisualComponent>(*statusLabel_).SetTextColor(colour);
     SetPanelColor(*statusBar_, colour);

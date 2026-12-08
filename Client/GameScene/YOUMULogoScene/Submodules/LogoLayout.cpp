@@ -54,7 +54,7 @@ LogoView::Nodes LogoView::CreateNodes(Visual2DCanvas &canvas) const
         node.SetVisible(false);
         return node;
     };
-    const auto text = Logo(texts_);
+    const auto text = Logo(*texts_);
     const auto item = [&](const std::size_t index, const char *name) -> Visual2DNode & {
         auto &button = CreateButton(board, {}, std::wstring(text.menu[index]), name);
         button.SetZIndex(10);
@@ -80,13 +80,14 @@ LogoView::Nodes LogoView::CreateNodes(Visual2DCanvas &canvas) const
 
 void LogoView::RefreshSkinImages()
 {
-    const auto revision = skin_.Revision();
+    const auto revision = skin_->Revision();
     if (revision == skinRevision_ || !nodes_)
         return;
     // The new images go on the nodes before the previous ones end.
-    SkinImages images{SkinImage(screenVisuals_, skin_, "Background"), SkinImage(screenVisuals_, skin_, "Sky.Feather"),
-                      SkinImage(screenVisuals_, skin_, "SelectionCursor")};
-    auto &sky = RequireComponent<SpriteVisualComponent>(nodes_->background);
+    SkinImages images{SkinImage(*screenVisuals_, *skin_, "Background"), SkinImage(*screenVisuals_, *skin_,
+                                                                                  "Sky.Feather"),
+                      SkinImage(*screenVisuals_, *skin_, "SelectionCursor")};
+    auto &sky = RequireComponent<SpriteVisualComponent>(*nodes_->background);
     const auto background = images.background.Get();
     sky.SetImage(background);
     // An authored sky keeps its own colours; without one the flat sky colour remains.
@@ -97,7 +98,7 @@ void LogoView::RefreshSkinImages()
         RequireComponent<SpriteVisualComponent>(node).SetImage(feather);
         node.SetVisible(static_cast<bool>(feather));
     }
-    RequireComponent<SpriteVisualComponent>(nodes_->selectionCursor)
+    RequireComponent<SpriteVisualComponent>(*nodes_->selectionCursor)
         .SetImage(images.cursor.Get());
     for (Visual2DNode &button : nodes_->menuButtons)
         button.GetComponent<SkinVisualComponent>()->Update(0);
@@ -107,35 +108,35 @@ void LogoView::RefreshSkinImages()
 
 void LogoView::ApplyTexts()
 {
-    const auto &text = Logo(texts_);
+    const auto &text = Logo(*texts_);
     const auto hint = [this](const Visual2DNode *node, TooltipContent value) {
         if (node != nullptr)
             tooltip_->Set(*node, std::move(value));
     };
-    hint(player_.PlayButton(), ui_kit::Hint(std::wstring(texts_.Get("Tooltips.playPause")), L"Space"));
-    hint(player_.StopButton(), {std::wstring(texts_.Get("Tooltips.stop"))});
-    hint(player_.NextButton(), ui_kit::Hint(std::wstring(texts_.Get("Tooltips.nextSong")), L"→"));
+    hint(player_.PlayButton(), ui_kit::Hint(std::wstring(texts_->Get("Tooltips.playPause")), L"Space"));
+    hint(player_.StopButton(), {std::wstring(texts_->Get("Tooltips.stop"))});
+    hint(player_.NextButton(), ui_kit::Hint(std::wstring(texts_->Get("Tooltips.nextSong")), L"→"));
     for (std::size_t index = 0; index < MenuItems; ++index)
     {
         auto &component = RequireComponent<TextVisualComponent>(nodes_->menuButtons[index]);
         component.SetText(std::wstring(text.menu[index]));
-        component.SetFont(theme_.Fonts().Text(text.menu[index]));
+        component.SetFont(theme_->Fonts().Text(text.menu[index]));
     }
     options_->RefreshTexts();
-    textRevision_ = texts_.Revision();
+    textRevision_ = texts_->Revision();
 }
 
 void LogoView::UpdateLayout()
 {
-    const Size logical = nodes_->canvas.LogicalSize();
+    const Size logical = nodes_->canvas->LogicalSize();
     const TitleFrame frame = CalculateFrame(logical.width);
-    auto &board = nodes_->board;
+    auto &board = *nodes_->board;
     board.SetSize({frame.width, ReferenceSize.height});
     board.SetPosition({0.0F, 0.0F});
     board.Transform().SetScale(frame.scale, frame.scale, 1.0F);
-    nodes_->background.SetBounds({0.0F, 0.0F, frame.width, ReferenceSize.height});
+    nodes_->background->SetBounds({0.0F, 0.0F, frame.width, ReferenceSize.height});
     LayoutMenu();
-    player_.Layout(board.NodeSize(), frame.scale * nodes_->canvas.PixelScale());
+    player_.Layout(board.NodeSize(), frame.scale * nodes_->canvas->PixelScale());
 
     const float contentWidth = frame.width * frame.scale, contentHeight = ReferenceSize.height * frame.scale;
     const float vertical = (logical.height - contentHeight) * 0.5F, horizontal = (logical.width - contentWidth) * 0.5F;
@@ -155,7 +156,7 @@ void LogoView::UpdateLayout()
 
 void LogoView::LayoutMenu()
 {
-    const Size board = nodes_->board.NodeSize();
+    const Size board = nodes_->board->NodeSize();
     const float left = (board.width - MenuButton.width) * 0.5F + MenuCenterOffsetX - SelectedShift * 0.5F;
     for (std::size_t i = 0; i < MenuItems; ++i)
     {
@@ -164,7 +165,8 @@ void LogoView::LayoutMenu()
                           MenuButton.width, MenuButton.height};
         nodes_->menuButtons[i].get().SetBounds(TopLeft(bounds, board.height));
         if (selected)
-            nodes_->selectionCursor.SetBounds(TopLeft({bounds.x + CursorLeft, bounds.y + (bounds.height - CursorSize.height) * 0.5F,
+            nodes_->selectionCursor->SetBounds(TopLeft({bounds.x + CursorLeft,
+                                                        bounds.y + (bounds.height - CursorSize.height) * 0.5F,
                                                  CursorSize.width, CursorSize.height},
                                                 board.height));
     }
@@ -175,7 +177,7 @@ void LogoView::AnimateFeathers(const double deltaSeconds)
     if (!nodes_)
         return;
     featherSeconds_ += deltaSeconds;
-    const Size board = nodes_->board.NodeSize();
+    const Size board = nodes_->board->NodeSize();
     const auto &feathers = nodes_->feathers;
     for (std::size_t i = 0; i < feathers.size(); ++i)
     {

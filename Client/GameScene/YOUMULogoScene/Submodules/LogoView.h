@@ -69,13 +69,14 @@ class LogoView final
         const PhantomCore::InputState &input) noexcept;
 
     LiveWindow window_;
-    PhantomCore::ScreenVisual2DManager &screenVisuals_;
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> screenVisuals_;
     // Borrowed from YOUMUGame through the title Scene; YOUMUGame outlives its Scenes (the engine's Shutdown
     // destroys them before it).
-    TextCatalog &texts_;
-    OptionSettings &settings_; // The same.
-    SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor). Options changes it.
-    const UiTheme &theme_;         // The same.
+    PhantomCore::Borrowed<TextCatalog> texts_;
+    PhantomCore::Borrowed<OptionSettings> settings_; // The same.
+    // The game client's; it outlives the view (see the constructor). Options changes it.
+    PhantomCore::Borrowed<SkinSetSelection> skin_;
+    PhantomCore::Borrowed<const UiTheme> theme_;         // The same.
     std::uint64_t textRevision_{};
     // The skin revision the images were applied for; empty until they are applied to the current Canvas.
     std::optional<std::uint64_t> skinRevision_;
@@ -100,13 +101,13 @@ class LogoView final
     struct Nodes
     {
         using NodeRef = std::reference_wrapper<PhantomCore::Visual2DNode>;
-        PhantomCore::Visual2DCanvas &canvas;
-        PhantomCore::Visual2DNode &board;
-        PhantomCore::Visual2DNode &background;
+        PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> board;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> background;
         std::array<NodeRef, 7> feathers;
         std::array<NodeRef, 4> letterbox;
         std::array<NodeRef, MenuItems> menuButtons;
-        PhantomCore::Visual2DNode &selectionCursor;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> selectionCursor;
 
         // The menu item the node is, if it is one.
         [[nodiscard]] std::optional<std::size_t> MenuItemOf(PhantomCore::NodeId id) const noexcept;

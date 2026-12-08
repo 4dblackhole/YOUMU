@@ -29,7 +29,7 @@ class LaneKeyBeam final
         const NoteProcessResult &result) noexcept;
 
   private:
-    PhantomCore::Visual2DNode *node_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> node_;
     PhantomCore::Color color_{1, 1, 1, 1};
     float opacity_{1};
     float aspectRatio_{1};

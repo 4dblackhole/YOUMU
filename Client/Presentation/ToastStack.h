@@ -81,10 +81,11 @@ class ToastStack final
     void TrackPress(const PhantomCore::InputState &input, std::optional<std::size_t> hovered);
     void RefreshVisibility() noexcept;
 
-    const UiFonts &fonts_;
-    const SkinSetSelection &skin_;
+    PhantomCore::Borrowed<const UiFonts> fonts_;
+    PhantomCore::Borrowed<const SkinSetSelection> skin_;
     PhantomCore::Borrowed<IFolderOpener> folders_;
-    PhantomCore::ScreenVisual2DManager *visuals_{}; // style-allow(raw-pointer-member): the engine's, borrowed from Initialize to Shutdown.
+    // The engine's, borrowed from Initialize to Shutdown.
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
     PhantomCore::Borrowed<const PhantomCore::IWindowSize> window_; // the same.
     // Oldest first. Declared before canvas_: the toasts' icon ImageLeases end after the Canvas that draws them
     // (Visual2DGuide), and Shutdown releases the Canvas first.

@@ -145,7 +145,8 @@ float PlayOptionsPanel::LayoutLayoutColumn(const float height)
     PlaceSwitchRow(Mirror, left, FirstTop, width, height);
     PlaceSwitchRow(Random, left, FirstTop + SwitchHeight + FieldGap, width, height);
     const bool randomDetails = draft_.random.enabled || errorField_ == Seed || errorField_ == Probability;
-    for (auto *node : {labels_[Seed], fields_[Seed], labels_[Probability], fields_[Probability], probabilityUnit_})
+    for (auto *node : {labels_[Seed].Get(), fields_[Seed].Get(), labels_[Probability].Get(), fields_[Probability].Get(),
+                       probabilityUnit_.Get()})
         node->SetVisible(randomDetails);
     if (!randomDetails)
         return FirstTop + SwitchHeight * 2 + FieldGap;

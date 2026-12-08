@@ -39,7 +39,7 @@ class OptionsPercentSlider final
 
     Binding binding_{};
     // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
-    PhantomCore::Visual2DNode *label_{}, *slider_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> label_, slider_;
     // The theme revision the slider's style came from.
     std::uint64_t themeRevision_{};
 };

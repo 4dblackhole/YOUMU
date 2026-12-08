@@ -47,27 +47,28 @@ void VolumeOverlay::Initialize(ScreenVisual2DManager &visuals, IWindowControl *w
     auto *canvas = canvas_.Get();
     if (canvas == nullptr)
         throw std::runtime_error("Failed to create the volume overlay canvas.");
-    panel_ = &CreateSprite(canvas->AnchorNode(Anchor::BottomRight),
+    panel_ = CreateSprite(canvas->AnchorNode(Anchor::BottomRight),
                            {-Margin - PlateWidth, BottomMargin, PlateWidth, PlateHeight}, {}, "Volume.Overlay");
     Paint(*panel_, PlateColour);
-    const auto numberFace = fonts_.Number(800);
+    const auto numberFace = fonts_->Number(800);
     for (std::size_t i = 0; i < meters_.size(); ++i)
     {
         auto &meter = meters_[i];
         const std::string name = std::string("Volume.") + (i == 0 ? "Master" : i == 1 ? "Music" : "Effects");
-        meter.column = &panel_->CreateChild(name);
+        meter.column = panel_->CreateChild(name);
         meter.column->SetBounds({Padding + ColumnWidth * static_cast<float>(i), 0, ColumnWidth, PlateHeight});
-        meter.label = &CreateLabel(*meter.column, {0, PlateHeight - 8 - LabelHeight, ColumnWidth, LabelHeight}, L"",
+        meter.label = CreateLabel(*meter.column, {0, PlateHeight - 8 - LabelHeight, ColumnWidth, LabelHeight}, L"",
                                    "Label");
         auto &label = Text(*meter.label);
         label.SetFontSize(11);
         label.SetFontWeight(700);
         label.SetHorizontalAlignment(TextAlignment::Center);
-        meter.track = &CreateSprite(*meter.column, {(ColumnWidth - TrackWidth) * 0.5F, TrackBottom, TrackWidth, TrackHeight},
+        meter.track = CreateSprite(*meter.column, {(ColumnWidth - TrackWidth) * 0.5F, TrackBottom, TrackWidth,
+                                                   TrackHeight},
                                     {}, "Track");
         Paint(*meter.track, TrackColour);
-        meter.fill = &CreateSprite(*meter.column, {}, {}, "Fill");
-        meter.value = &CreateLabel(*meter.column, {0, 8, ColumnWidth, ValueHeight}, L"", "Value");
+        meter.fill = CreateSprite(*meter.column, {}, {}, "Fill");
+        meter.value = CreateLabel(*meter.column, {0, 8, ColumnWidth, ValueHeight}, L"", "Value");
         auto &value = Text(*meter.value);
         value.SetFont(numberFace.font);
         value.SetFontSize(16);
@@ -81,7 +82,7 @@ void VolumeOverlay::Initialize(ScreenVisual2DManager &visuals, IWindowControl *w
 void VolumeOverlay::Shutdown() noexcept
 {
     meters_ = {};
-    panel_ = nullptr;
+    panel_.Reset();
     window_.Reset();
     visibleSeconds_ = 0;
     canvas_.Reset();
@@ -117,12 +118,12 @@ void VolumeOverlay::Update(const InputState &input, const double deltaSeconds)
     if (IsAltDown(input) && wheel != 0.0F)
     {
         const auto target = TargetAt(CanvasPointer(input));
-        auto candidate = options_.Values();
+        auto candidate = options_->Values();
         candidate.volumes = StepVolume(candidate.volumes, target, wheel);
         std::string error;
         // A failed save keeps the saved volumes; the meters show what is in effect.
-        if (candidate.volumes != options_.Values().volumes)
-            static_cast<void>(options_.Save(candidate, error));
+        if (candidate.volumes != options_->Values().volumes)
+            static_cast<void>(options_->Save(candidate, error));
         visibleSeconds_ = ShowSeconds;
         Refresh(target);
         static_cast<void>(canvas_.SetVisible(true));
@@ -144,7 +145,7 @@ void VolumeOverlay::Update(const InputState &input, const double deltaSeconds)
 
 void VolumeOverlay::Refresh(const VolumeTarget target)
 {
-    const auto &volumes = options_.Values().volumes;
+    const auto &volumes = options_->Values().volumes;
     for (std::size_t i = 0; i < meters_.size(); ++i)
     {
         auto &meter = meters_[i];
@@ -155,7 +156,7 @@ void VolumeOverlay::Refresh(const VolumeTarget target)
         if (label.Text() != caption)
         {
             label.SetText(caption);
-            label.SetFont(fonts_.Text(caption));
+            label.SetFont(fonts_->Text(caption));
         }
         label.SetTextColor(active ? ui_colors::theme::Sun : CaptionColour);
         const float height = TrackHeight * VolumeFillRatio(volumes, static_cast<VolumeTarget>(i));

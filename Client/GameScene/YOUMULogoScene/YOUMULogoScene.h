@@ -81,7 +81,7 @@ class YOUMULogoScene final : public PhantomCore::GameScene
     PhantomCore::Borrowed<SongLibrary> library_;
     // The title player shows the song in the chosen notation. Borrowed from YOUMUGame, which outlives its
     // Scenes: the engine's Shutdown destroys them before it.
-    OptionSettings &options_;
+    PhantomCore::Borrowed<OptionSettings> options_;
     LogoView view_;
     // What the player shows, updated in place each frame. The title and artist are decoded again only when
     // playerText_ no longer matches the focused song, so a playing song costs no text work per frame.

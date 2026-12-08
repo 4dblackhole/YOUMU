@@ -42,21 +42,21 @@ class PerformanceBand final
         bool separated{};
     };
     [[nodiscard]] const std::vector<Segment> &Segments() const noexcept { return segments_; }
-    [[nodiscard]] PhantomCore::Visual2DNode *Band() const noexcept { return band_; }
+    [[nodiscard]] PhantomCore::Visual2DNode *Band() const noexcept { return band_.Get(); }
 
   private:
     struct Parts
     {
-        PhantomCore::Visual2DNode *name{}, *value{}, *rule{};
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> name, value, rule;
     };
     void BuildSegments(const PhantomCore::PerformanceStatistics *performance);
     void Layout();
 
-    const UiFonts &fonts_;
-    const TextCatalog &texts_;
+    PhantomCore::Borrowed<const UiFonts> fonts_;
+    PhantomCore::Borrowed<const TextCatalog> texts_;
     PhantomCore::ScreenCanvasHandle canvas_;
     // These and parts_ hold nodes of canvas_, which owns them; Shutdown forgets them as it releases canvas_.
-    PhantomCore::Visual2DNode *band_{}, *body_{}, *slant_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> band_, body_, slant_;
     std::vector<Segment> segments_;
     std::vector<Parts> parts_;
     // Empty until the engine's first sample arrives.

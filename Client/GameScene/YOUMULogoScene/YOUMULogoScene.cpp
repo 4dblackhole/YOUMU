@@ -107,7 +107,7 @@ void YOUMULogoScene::ShowPlayer()
         view_.SetPlayer(player_);
         return;
     }
-    const auto notation = options_.Values().notation;
+    const auto notation = options_->Values().notation;
     if (!playerText_ || !playerText_->Matches(*song, notation))
     {
         auto title = song_select::SongTitle(*song, notation);

@@ -116,18 +116,18 @@ UiAlert::UiAlert(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiT
     : skin_(skin), theme_(theme), fonts_(theme.Fonts()), canvas_(canvas), visuals_(visuals),
       modal_(canvas, theme.Dialog(), "Alert")
 {
-    panel_ = &modal_.Panel();
+    panel_ = modal_.Panel();
     Paint(*panel_, PanelColour);
-    band_ = &Fill(*panel_, "Alert.Band", BandColour(AlertKind::Error));
-    icon_ = &CreateSprite(*panel_, {}, {}, "Alert.Icon");
-    title_ = &Text(*panel_, "Alert.Title");
-    message_ = &Text(*panel_, "Alert.Message");
-    detailBox_ = &Fill(*panel_, "Alert.Detail", DetailColour);
-    detailLine_ = &Fill(*detailBox_, "Stripe", BandColour(AlertKind::Error));
+    band_ = Fill(*panel_, "Alert.Band", BandColour(AlertKind::Error));
+    icon_ = CreateSprite(*panel_, {}, {}, "Alert.Icon");
+    title_ = Text(*panel_, "Alert.Title");
+    message_ = Text(*panel_, "Alert.Message");
+    detailBox_ = Fill(*panel_, "Alert.Detail", DetailColour);
+    detailLine_ = Fill(*detailBox_, "Stripe", BandColour(AlertKind::Error));
     // The detail scrolls by the wheel in an engine scroll view.
-    detailView_ = &ui_kit::ScrollView(*detailBox_, {}, ScrollAxis::Vertical, DetailWheelStep, "View");
-    detail_ = &Text(ui_kit::View(*detailView_).Content(), "Text");
-    rule_ = &Fill(*panel_, "Alert.Rule", ui_colors::theme::Rule);
+    detailView_ = ui_kit::ScrollView(*detailBox_, {}, ScrollAxis::Vertical, DetailWheelStep, "View");
+    detail_ = Text(ui_kit::View(*detailView_).Content(), "Text");
+    rule_ = Fill(*panel_, "Alert.Rule", ui_colors::theme::Rule);
 }
 
 void UiAlert::MakeButtons()
@@ -142,9 +142,9 @@ void UiAlert::MakeButtons()
     for (std::size_t index = 0; index < content_.buttons.size(); ++index)
     {
         const auto &content = content_.buttons[index];
-        const auto &look = content.primary ? theme_.PrimaryButton()
-                           : content.left  ? theme_.DangerButton()
-                                           : theme_.AlertButton();
+        const auto &look = content.primary ? theme_->PrimaryButton()
+                           : content.left  ? theme_->DangerButton()
+                                           : theme_->AlertButton();
         auto &button = ui_kit::Button(look, *panel_, {}, content.label, "Alert.Button" + std::to_string(index));
         // The alert owns the buttons, so the handler never outlives the object it reaches.
         Require<PointerReceiverComponent>(button).SetHandler(
@@ -173,8 +173,8 @@ void UiAlert::Show(AlertContent content)
     if (content.buttons.empty())
         throw std::invalid_argument("An alert needs at least one button.");
     // Open lists, menus and hints close; a dialog open below stays there, under the alert.
-    canvas_.Overlays().CloseTier(OverlayTier::Popup);
-    canvas_.Overlays().CloseTier(OverlayTier::Hint);
+    canvas_->Overlays().CloseTier(OverlayTier::Popup);
+    canvas_->Overlays().CloseTier(OverlayTier::Hint);
     content_ = std::move(content);
     chosen_.reset();
     keysReady_ = false;
@@ -184,7 +184,7 @@ void UiAlert::Show(AlertContent content)
     Paint(*detailLine_, colour);
     // The skin's white line icon, tinted; without the skin it stays out rather than drawing a square.
     const auto *const key = content_.kind == AlertKind::Info ? "Icons.info" : "Icons.alert";
-    auto image = visuals_ != nullptr ? LeaseSkinImage(*visuals_, skin_, skin_.Image("Common", key)) : ImageLease{};
+    auto image = visuals_ != nullptr ? LeaseSkinImage(*visuals_, *skin_, skin_->Image("Common", key)) : ImageLease{};
     Paint(*icon_, image ? IconColour(content_.kind) : Transparent);
     if (image)
     {
@@ -192,10 +192,10 @@ void UiAlert::Show(AlertContent content)
         iconImage_ = std::move(image);
     }
 
-    StyleText(*title_, content_.title, fonts_.Text(content_.title), TitleSize, 900, ui_colors::theme::Ink,
+    StyleText(*title_, content_.title, fonts_->Text(content_.title), TitleSize, 900, ui_colors::theme::Ink,
               TextAlignment::Leading);
     const auto message = WrapText(content_.message, MessageSize, BodyWidth);
-    StyleText(*message_, message, fonts_.Text(message), MessageSize, 500, ui_colors::theme::InkSoft,
+    StyleText(*message_, message, fonts_->Text(message), MessageSize, 500, ui_colors::theme::InkSoft,
               TextAlignment::Leading);
     StyleText(*detail_, WrapText(content_.detail, DetailSize, DetailTextWidth),
               TextFont{TextFontSource::System, L"Consolas"}, DetailSize, 500, ui_colors::theme::Ink,

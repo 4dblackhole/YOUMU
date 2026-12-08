@@ -71,7 +71,7 @@ namespace
 
 void ToastStack::Initialize(ScreenVisual2DManager &visuals, const IWindowSize &window)
 {
-    visuals_ = &visuals;
+    visuals_ = visuals;
     window_ = Borrowed<const IWindowSize>(window);
     canvas_ = visuals.CreateOwnedCanvas({{1280, 720}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
     if (canvas_.Get() == nullptr)
@@ -85,7 +85,7 @@ void ToastStack::Shutdown() noexcept
     // counts them shuts down.
     canvas_.Reset();
     toasts_.clear();
-    visuals_ = nullptr;
+    visuals_.Reset();
     window_.Reset();
     lift_ = 0;
     pressedOnToast_ = pressedElsewhere_ = false;
@@ -132,7 +132,7 @@ void ToastStack::Build(Toast &toast)
     Require<SpriteVisualComponent>(*toast.plate).SetCornerRadius(Corner);
     toast.band = Borrowed<Visual2DNode>(CreateSprite(*toast.root, {0, 0, Band, Height}, {}, "Band"));
     // The skin's white line icon, tinted; without it the toast has no icon rather than a square.
-    toast.icon = LeaseSkinImage(*visuals_, skin_, skin_.Image("Common", IconKey(toast.content.tone)));
+    toast.icon = LeaseSkinImage(*visuals_, *skin_, skin_->Image("Common", IconKey(toast.content.tone)));
     if (toast.icon)
         toast.iconNode = Borrowed<Visual2DNode>(CreateSprite(
             *toast.root, {IconLeft, (Height - IconSize) * 0.5F, IconSize, IconSize}, toast.icon.Get(), "Icon"));
@@ -141,7 +141,7 @@ void ToastStack::Build(Toast &toast)
     {
         auto &node = CreateLabel(*toast.root, bounds, text, name);
         auto &component = Require<TextVisualComponent>(node);
-        component.SetFont(fonts_.Text(text));
+        component.SetFont(fonts_->Text(text));
         component.SetFontSize(size);
         component.SetFontWeight(weight);
         component.SetHorizontalAlignment(TextAlignment::Leading);

@@ -2588,9 +2588,10 @@ namespace
         ReleasingRenderer renderer;
         ScreenVisual2DManager visuals;
         visuals.Initialize(renderer, {1280, 720});
-        Visual2DCanvas canvas{{1280, 720}};
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
+        // After the skin: the background's skin parts on it borrow the skin.
+        Visual2DCanvas canvas{{1280, 720}};
         SongBackgroundPreview preview(visuals, skin);
         preview.CreateBackground(canvas.Root());
         auto &frame = CreateSprite(canvas.Root(), {}, {}, "Frame");
@@ -2647,9 +2648,10 @@ namespace
         ReleasingRenderer renderer;
         ScreenVisual2DManager visuals;
         visuals.Initialize(renderer, {1280, 720});
-        Visual2DCanvas canvas{{1280, 720}};
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
+        // After the skin: the background's skin parts on it borrow the skin.
+        Visual2DCanvas canvas{{1280, 720}};
         SongBackgroundPreview preview(visuals, skin);
         preview.CreateBackground(canvas.Root());
         auto &frame = CreateSprite(canvas.Root(), {}, {}, "Frame");
@@ -2701,9 +2703,10 @@ namespace
         ReleasingRenderer renderer;
         ScreenVisual2DManager visuals;
         visuals.Initialize(renderer, {1280, 720});
-        Visual2DCanvas canvas{{1280, 720}};
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
+        // After the skin: the background's skin parts on it borrow the skin.
+        Visual2DCanvas canvas{{1280, 720}};
         SongBackgroundPreview preview(visuals, skin);
         preview.Initialize(renderer);
         preview.CreateBackground(canvas.Root());
@@ -2855,9 +2858,10 @@ namespace
         ReleasingRenderer renderer;
         ScreenVisual2DManager visuals;
         visuals.Initialize(renderer, {1280, 720});
-        Visual2DCanvas canvas{{1280, 720}};
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
+        // After the skin: the background's skin parts on it borrow the skin.
+        Visual2DCanvas canvas{{1280, 720}};
         SongBackgroundPreview preview(visuals, skin);
         preview.Initialize(renderer);
         preview.CreateBackground(canvas.Root());

@@ -39,8 +39,8 @@ class OptionsInput final : public OptionsCategory
     {
         std::string mode, binding, displayName;
         std::size_t slot{};
-        PhantomCore::Visual2DNode *label{}, *button{};
-        PhantomCore::Visual2DNode *clear{};
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> label, button;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> clear;
         // Whether the slot holds a key, as last drawn; the clear button needs one.
         bool assigned{};
     };
@@ -55,9 +55,9 @@ class OptionsInput final : public OptionsCategory
         // The engine dialog frame; it owns scrim, panel and the nodes in the panel. Held by pointer: the overlays
         // live in a vector and a frame stays where the layer keeps it.
         std::unique_ptr<PhantomCore::Modal> modal;
-        PhantomCore::Visual2DNode *scrim{}, *panel{}, *close{}, *status{}, *statusIcon{}, *title{};
-        PhantomCore::Visual2DNode *open{}, *openTitle{}, *openSummary{};
-        std::vector<PhantomCore::Visual2DNode *> faces;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> scrim, panel, close, status, statusIcon, title;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> open, openTitle, openSummary;
+        std::vector<PhantomCore::Borrowed<PhantomCore::Visual2DNode>> faces;
         std::size_t firstRow{}, rowCount{};
     };
 
@@ -89,8 +89,8 @@ class OptionsInput final : public OptionsCategory
     // them before the Canvas goes.
     std::vector<KeyRow> keyRows_;
     std::vector<KeyOverlay> keyOverlays_;
-    std::vector<PhantomCore::Visual2DNode *> modeLabels_;
+    std::vector<PhantomCore::Borrowed<PhantomCore::Visual2DNode>> modeLabels_;
     std::optional<std::size_t> captureRow_;
-    PhantomCore::Visual2DNode *restartKeyLabel_{}, *restartKeyButton_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> restartKeyLabel_, restartKeyButton_;
     bool capturingRestartKey_{};
 };
