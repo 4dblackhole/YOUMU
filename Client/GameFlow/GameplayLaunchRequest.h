@@ -56,6 +56,7 @@ struct GameplayLaunchRequest
     // Measurement only (Tests/Presentation/GameplayTimingProbe.cpp): a non-owning observer of
     // the clock anchors, clock reads and immediate cues. The game never sets it. The measurement's
     // results own the probe and outlive the client that runs the session.
+    // style-allow(raw-pointer-member): ClientLogic: no engine dependency
     IGameplayTimingProbe *timingProbe{};
 
     // The song folder this request works in (SongLayout): the pattern's own, or the song a

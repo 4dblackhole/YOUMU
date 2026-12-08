@@ -94,7 +94,9 @@ void EffectChannel::SelectEffectRow(const EditorActionContext &context, std::siz
 // What the form under the list shows for the selected kind; the list gets the panel height the form leaves.
 struct EffectChannel::FormShape
 {
+    // style-allow(raw-pointer-member): one call
     const EffectCommandType *type{};
+    // style-allow(raw-pointer-member): one call
     const EditorEffectDefinition *definition{};
     bool sound{}, editable{}, toggle{}, area{}, exclude{}, targets{}, typeSelector{};
     [[nodiscard]] float Height() const noexcept

@@ -134,6 +134,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 찾을 수 있는 것을 센다. 엔진 저장소에 같은 파일이 있고, 저장소마다 `style-config.json`이 범위를 정한다.
 
 - YOUMU 범위: `Client`와 도메인 라이브러리. `Tests`, `/ThirdParty/`, `/Assets/`, 생성 파일 `Client/Texts/GameIdentity.h`는 뺀다.
+- 엄격 규칙(`style-config.json`의 `strict`): YOUMU는 `raw-pointer-member`. 이유 주석이 있어도 세므로 멤버로 남는 빌림은
+  `Borrowed<T>`로 두고, 빌림이 아닌 포인터만 `style-allow`에 종류(`static table`, `one call`, `identity key: compared only`,
+  `domain type: no anchor`, `ClientLogic: no engine dependency`, `domain library: no engine dependency`)를 적는다. 엔진은 비어 있다.
 - `VerifyAll.ps1`은 YOUMU와 서브모듈 엔진을, 도메인 CI는 YOUMU를 검사한다.
 
 | 규칙 | 세는 것 |
@@ -142,7 +145,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 | `static-local` | 함수 안의 가변 `static` 객체(`const`·`constexpr` 아님) |
 | `global-mutable` | namespace 범위의 가변 변수, 클래스의 가변 `static` 데이터 멤버 |
 | `shared-ptr-reason` | `shared_ptr`를 담는 클래스 멤버·namespace 변수인데 그 선언이나 바로 윗줄에 주석이 없음 |
-| `raw-pointer-member` | 클래스의 raw pointer 데이터 멤버인데 그 선언이나 바로 윗줄에 주석이 없음 |
+| `raw-pointer-member` | 클래스의 raw pointer 데이터 멤버(멤버 포인터 `T C::*` 제외)인데 그 선언이나 바로 윗줄에 주석이 없음. 엄격 규칙이면 주석이 있어도 |
 | `raw-new`, `release` | `new` 식, `.release()` |
 | `throw`, `catch` | `throw`, `catch (` |
 | `mutable` | 클래스의 `mutable` 데이터 멤버 |

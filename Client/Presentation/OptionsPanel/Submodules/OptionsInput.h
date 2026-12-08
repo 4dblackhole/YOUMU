@@ -47,6 +47,7 @@ class OptionsInput final : public OptionsCategory
     // The key rows of a mode with an overlay are children of its modal.
     struct KeyOverlay
     {
+        // style-allow(raw-pointer-member): static table
         const ModeKeyOverlay *description{};
         std::string mode;
         // The leased skin image of each face (same order as faces); declared before the modal, whose nodes draw them,

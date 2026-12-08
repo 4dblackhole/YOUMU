@@ -18,6 +18,7 @@ class OptionsPercentSlider final
     {
         int (*read)(const OptionValues &){};
         void (*write)(OptionValues &, int){};
+        // style-allow(raw-pointer-member): static table
         const char *textKey{};
         int maximum{MaxScreenPercent};
         std::optional<int> mark;

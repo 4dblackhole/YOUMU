@@ -113,6 +113,7 @@ namespace
 
     struct PcmView
     {
+        // style-allow(raw-pointer-member): domain library: no engine dependency
         const float *samples{};
         std::size_t frames{};
         std::uint32_t channels{};
@@ -311,6 +312,7 @@ namespace
     // a shorter one is analysed inside every column and max-pooled, so no attack between windows is skipped.
     struct WindowSpectra
     {
+        // style-allow(raw-pointer-member): domain library: no engine dependency
         const SpectrumPlan *plan{};
         float normalization{};
         std::int64_t gridStep{}, gridFirst{}; // gridStep is 0 while the window is analysed per column
