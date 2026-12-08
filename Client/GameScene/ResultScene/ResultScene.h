@@ -1,5 +1,6 @@
 #pragma once
 #include "PhantomCore.h"
+#include "App/BuildConfiguration.h"
 #include "App/OptionSettings.h"
 #include "GameFlow/PlayResultSlot.h"
 #include "Presentation/LiveWindow.h"
@@ -40,6 +41,11 @@ class ResultScene final : public PhantomCore::GameScene
     void Render(const PhantomCore::RenderContext &context) override;
     void OnResize(std::uint32_t width, std::uint32_t height) override;
     void Shutdown() noexcept override;
+    // The bottom bar's record line: a failed save shows in every build; saving and saved are developer information and
+    // show only in Debug builds (the alert reports a failure, the line only names it).
+    static constexpr bool ShowsSavedRecord = build_configuration::IsDebug;
+    // The record line, for regression tests; null when this result saves nothing.
+    [[nodiscard]] const PhantomCore::Visual2DNode *RecordStatusLine() const noexcept { return recordStatus_; }
     // The record failure alert, for regression tests.
     [[nodiscard]] const UiAlert &RecordAlert() const noexcept
     {
