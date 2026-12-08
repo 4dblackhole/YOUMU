@@ -65,6 +65,15 @@ class IEditorModeDrawing
     }
     // A press area over artwork the mode drew itself; it runs when pressed.
     virtual void Region(PhantomCore::Rect r, std::function<void()> action) = 0;
+
+  public:
+    // Lends this object to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.
+    [[nodiscard]] const PhantomCore::BorrowAnchor &Borrows() const noexcept { return borrows_; }
+
+  private:
+    // The anchor, in the interface so every implementation lends itself. It is checked after the implementation's
+    // members are gone.
+    [[msvc::no_unique_address]] PhantomCore::BorrowAnchor borrows_;
 };
 
 // The drawing with the build-declared controls the tool row and the note panel still use until they move to forms

@@ -35,7 +35,7 @@ class EditorComposeTab final : public EditorFormTab
     void Resize() override;
     void Show(bool current) override;
     void Build() override;
-    [[nodiscard]] bool HasInspector() const noexcept override { return state_.Panel().has_value(); }
+    [[nodiscard]] bool HasInspector() const noexcept override { return state_->Panel().has_value(); }
     void UpdateKeys(const PhantomCore::InputState &input) override;
     void Wheel(int direction, std::optional<PhantomCore::Point> point, bool control) override;
     bool UpdatePointer(const PhantomCore::InputState &input, PhantomCore::Point point) override;

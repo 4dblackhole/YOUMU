@@ -24,13 +24,13 @@ EditorShellCommands EditorView::ShellCommands()
 void EditorView::StepPlaybackRate(int direction, bool coarse)
 {
     const double step = coarse ? CoarseRateStep : FineRateStep;
-    const double next = std::round((state_.PlaybackRate() + step * direction) * RateGrid) / RateGrid;
-    state_.ReportRefusal(state_.SetPlaybackRate(std::clamp(next, EditorPlayback::MinimumRate, EditorPlayback::MaximumRate)));
+    const double next = std::round((state_->PlaybackRate() + step * direction) * RateGrid) / RateGrid;
+    state_->ReportRefusal(state_->SetPlaybackRate(std::clamp(next, EditorPlayback::MinimumRate, EditorPlayback::MaximumRate)));
 }
 
 void EditorView::SyncInputControls()
 {
-    const auto current = static_cast<std::size_t>(state_.Tab());
+    const auto current = static_cast<std::size_t>(state_->Tab());
     for (std::size_t index = 0; index < tabs_.size(); ++index)
         tabs_[index]->SyncInput(index == current && !buildFailed_);
     const bool showDivision = divisionRect_.has_value() && !buildFailed_;
@@ -54,5 +54,5 @@ void EditorView::SyncInputControls()
 void EditorView::SyncDivisionSlider()
 {
     ui_kit::SliderOf(*divisionSliderNode_).SetValue(
-        static_cast<float>(std::min(state_.Score().division, MaximumSliderDivision)));
+        static_cast<float>(std::min(state_->Score().division, MaximumSliderDivision)));
 }

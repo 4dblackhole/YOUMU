@@ -199,7 +199,8 @@ void SongBackgroundPreview::LayoutPreview(const Rect bounds)
 
 void SongBackgroundPreview::Reset() noexcept
 {
-    read_.Clear();
+    // Song select's Shutdown is the one caller; its Initialize lends the renderer again.
+    read_.Release();
     // The sprites let go of the shown pictures before the leases end.
     for (auto *const node : {previewImage_, chartBackground_, previousBackground_})
         if (auto *const sprite = node ? node->GetComponent<SpriteVisualComponent>() : nullptr)

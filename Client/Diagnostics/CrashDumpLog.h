@@ -18,5 +18,5 @@ class CrashDumpLog final : public PhantomCore::ICrashDumpObserver
     void OnCrashDump(const PhantomCore::CrashDumpReport &report) noexcept override;
 
   private:
-    const RecentStatistics &recent_;
+    PhantomCore::Borrowed<const RecentStatistics> recent_;
 };

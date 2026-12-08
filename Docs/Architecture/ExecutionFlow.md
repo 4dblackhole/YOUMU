@@ -107,6 +107,8 @@ flowchart TD
 - F7은 `YOUMUGame`이 받아 성능 띠(`Presentation/PerformanceBand`)를 켜고 끈다. 띠는 `YOUMUGame`의 Canvas(모든 Scene
   Canvas 위)에 있어 Scene 전환과 무관하다.
 - 종료는 활성 Scene부터 `Shutdown`해 Canvas observer와 voice를 놓고, 남은 전역 재생을 멈춘 뒤 엔진 장치를 역순으로 닫는다.
+  `YOUMUGame::OnClientShuttingDown`은 그 전에 엔진에서 빌린 창·렌더 속도 서비스를 놓고, 곡 선택 미리듣기는 `Shutdown`에서
+  `AudioSystem`을 놓는다. 엔진의 `Run`이 그것들을 게임 클라이언트보다 먼저 없앤다([ARC-02](../Design/Decisions.md#arc-02-빌린-포인터-검사)).
 - 엔진 루프에서 예외가 나면 GPU 대기를 시도한 뒤 Client를 먼저 `Shutdown`하고 오디오와 renderer를 정리한다.
 
 ## 플레이 한 프레임

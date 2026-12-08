@@ -74,7 +74,7 @@ void ZonesChannel::DrawLane(const ComposeLane &lane)
         const bool bars = row.type == EffectCommandType::MeasureLineVisible;
         if (r != 0)
             Box({left, rowTop, right - left, 1}, ui_colors::Rgb(0x1F4C99, .08F));
-        const auto track = BuildAutomationTrack(state_.Document(), row.type, {}, true);
+        const auto track = BuildAutomationTrack(state_->Document(), row.type, {}, true);
         for (float x = left; x < right; x += Step)
         {
             const bool on = TrackValueAt(track, lane.axis.TimeAt(x), bars ? 1 : 0) >= .5;

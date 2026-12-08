@@ -555,6 +555,6 @@ void EditorPlayback::Shutdown() noexcept
 {
     wanted_ = false;
     ClearSources();
-    audio_ = nullptr;
+    audio_.Reset();
     clock_.Stop();
 }

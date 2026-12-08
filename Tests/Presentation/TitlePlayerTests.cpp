@@ -17,6 +17,7 @@
 #include <stdexcept>
 #include <string>
 #include <variant>
+#include "../TestFailureReporting.h"
 
 namespace PhantomCore
 {
@@ -417,6 +418,7 @@ namespace
 
 int wmain()
 {
+    ReportTestFailuresWithoutWindows();
     try
     {
         EmptyLibraryDisablesThePlayer();

@@ -32,6 +32,7 @@
 #include <thread>
 #include <string>
 #include <variant>
+#include "../TestFailureReporting.h"
 
 using namespace PhantomCore;
 
@@ -1303,6 +1304,7 @@ static void TestEditorShortcutsWhileTyping()
 
 int main(int argc, char** argv)
 {
+    ReportTestFailuresWithoutWindows();
     try
     {
         // The runner's own assets, for the tests below that take them; the tests above make their own.
@@ -1321,7 +1323,10 @@ int main(int argc, char** argv)
         pattern.baseBpm = 120;
         pattern.patternOffsetMilliseconds = -500;
         SkinSetSelection skin{assets};
-        EditorWorkspace range(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        // On the heap: main's stack is near its limit (Debug borrow checks make the workspace larger).
+        const auto rangeOwner =
+            std::make_unique<EditorWorkspace>(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        EditorWorkspace &range = *rangeOwner;
         Accept(range.AddNote({0, {}}, 1));
         Accept(range.AddNote({1, {}}, 2));
         Check(range.TimelineRangeMilliseconds() == std::pair{-500.0, 3500.0},

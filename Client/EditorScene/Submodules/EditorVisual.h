@@ -58,6 +58,14 @@ class EditorVisual final : public PhantomCore::Visual2DComponent
     // Shared with the last batch packet in packets_ (RectangleBatchPacket::rectangles is a shared handle). It is filled
     // only until Finish or the next AddPacket; the renderer copies the handle when it appends the packets.
     std::shared_ptr<std::vector<PhantomCore::RectanglePrimitive>> pendingRectangles_;
+
+  public:
+    // Lends this object to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.
+    [[nodiscard]] const PhantomCore::BorrowAnchor &Borrows() const noexcept { return borrows_; }
+
+  private:
+    // The anchor: last member, so it is checked first when this object goes.
+    [[msvc::no_unique_address]] PhantomCore::BorrowAnchor borrows_;
 };
 struct Control
 {

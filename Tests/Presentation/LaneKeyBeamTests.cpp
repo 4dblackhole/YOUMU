@@ -3,6 +3,7 @@
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include "../TestFailureReporting.h"
 
 using namespace PhantomCore;
 
@@ -18,6 +19,7 @@ bool Near(float left, float right)
 
 int main()
 {
+    ReportTestFailuresWithoutWindows();
     try
     {
 

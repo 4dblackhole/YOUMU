@@ -42,7 +42,7 @@ bool EffectChannel::Holds(const EditorEffectSelection &selection) const
 
 bool EffectChannel::Lists(std::size_t row) const
 {
-    const auto &effects = state_.Document().Effects();
+    const auto &effects = state_->Document().Effects();
     return row < effects.commands.size() && ChannelOf(effects.commands[row].Type()) == channel_;
 }
 
@@ -111,7 +111,7 @@ struct EffectChannel::FormShape
 
 EffectChannel::FormShape EffectChannel::ShapeOf(const std::vector<EditorEffectSelection> &types) const
 {
-    const auto &draft = state_.EffectForm();
+    const auto &draft = state_->EffectForm();
     FormShape shape;
     shape.type = std::get_if<EffectCommandType>(&draft.selection);
     shape.sound = std::holds_alternative<EditorHitSoundTarget>(draft.selection);
@@ -129,7 +129,7 @@ EffectChannel::FormShape EffectChannel::ShapeOf(const std::vector<EditorEffectSe
 
 void EffectChannel::DrawPanel(Rect body)
 {
-    const auto &effects = state_.Document().Effects();
+    const auto &effects = state_->Document().Effects();
     const auto total = effects.commands.size() + effects.hitSoundChanges.size();
     std::vector<std::size_t> rows;
     for (std::size_t row = 0; row < total; ++row)
@@ -138,11 +138,11 @@ void EffectChannel::DrawPanel(Rect body)
 
     const std::vector<EditorEffectSelection> types = Kinds();
     // A form left on another channel's type starts on this channel's first type.
-    if (!Holds(state_.EffectForm().selection) && !types.empty())
-        state_.EditEffectForm([&types](auto &form) { form.selection = types.front(); });
+    if (!Holds(state_->EffectForm().selection) && !types.empty())
+        state_->EditEffectForm([&types](auto &form) { form.selection = types.front(); });
     const auto shape = ShapeOf(types);
     const auto visibleRows = static_cast<std::size_t>(std::max(3.0F, (body.height - shape.Height() - 26) / RowHeight));
-    const auto choices = state_.Mode().SoundChoices(texts_);
+    const auto choices = state_->Mode().SoundChoices(texts_);
     const auto selected = DrawRows(body, rows, visibleRows, choices);
 
     float formTop = body.y + 26 + RowHeight * static_cast<float>(visibleRows) + 12;
@@ -173,7 +173,7 @@ void EffectChannel::DrawPanel(Rect body)
 std::size_t EffectChannel::DrawRows(Rect body, std::span<const std::size_t> rows, std::size_t visibleRows,
                                     const std::span<const EditorSoundChoice> choices)
 {
-    const auto &effects = state_.Document().Effects();
+    const auto &effects = state_->Document().Effects();
     const float positionWidth = 96, typeWidth = KindColumnWidth();
     const std::array<std::pair<std::wstring_view, float>, 3> columns{
         std::pair{texts_.Get("Editor.position"), positionWidth}, std::pair{texts_.Get(KindColumnKey()), typeWidth},
@@ -184,8 +184,8 @@ std::size_t EffectChannel::DrawRows(Rect body, std::span<const std::size_t> rows
     for (std::size_t index = 0; index < rows.size(); ++index)
     {
         const auto row = rows[index];
-        selected += state_.IsListRowSelected(row) ? 1 : 0;
-        if (index < state_.ListOffset() || index >= state_.ListOffset() + visibleRows)
+        selected += state_->IsListRowSelected(row) ? 1 : 0;
+        if (index < state_->ListOffset() || index >= state_->ListOffset() + visibleRows)
             continue;
         std::wstring position, label, value;
         if (row < effects.commands.size())
@@ -214,8 +214,8 @@ std::size_t EffectChannel::DrawRows(Rect body, std::span<const std::size_t> rows
         const std::array<std::pair<std::wstring, float>, 3> cells{
             std::pair{position, positionWidth}, std::pair{label, typeWidth},
             std::pair{value, body.width - positionWidth - typeWidth}};
-        DrawListRow({body.x, y, body.width, RowHeight}, cells, state_.IsListRowSelected(row),
-                    state_.ListAnchor() == row, [row](const EditorActionContext &context) { SelectEffectRow(context, row); });
+        DrawListRow({body.x, y, body.width, RowHeight}, cells, state_->IsListRowSelected(row),
+                    state_->ListAnchor() == row, [row](const EditorActionContext &context) { SelectEffectRow(context, row); });
         y += RowHeight;
     }
     if (rows.empty())
@@ -226,7 +226,7 @@ std::size_t EffectChannel::DrawRows(Rect body, std::span<const std::size_t> rows
 void EffectChannel::DrawTypeSelector(Rect row, const std::vector<EditorEffectSelection> &types, const FormShape &shape,
                                      const std::span<const EditorSoundChoice> choices)
 {
-    const auto &draft = state_.EffectForm();
+    const auto &draft = state_->EffectForm();
     std::vector<std::wstring> names;
     std::size_t current = 0;
     for (std::size_t i = 0; i < types.size(); ++i)
@@ -249,7 +249,7 @@ void EffectChannel::DrawTypeSelector(Rect row, const std::vector<EditorEffectSel
 void EffectChannel::DrawFormFields(Rect body, float formTop, const FormShape &shape)
 {
     const auto &text = Texts();
-    const auto &draft = state_.EffectForm();
+    const auto &draft = state_->EffectForm();
     const auto field = [this, &draft](Rect r, std::wstring_view label, std::string EditorEffectForm::*member) {
         DraftField(r, label, draft.*member, [member](EditorWorkspace &state, const std::string &typed) {
             state.EditEffectForm([&](auto &form) { form.*member = typed; });
@@ -348,7 +348,7 @@ void EffectChannel::SelectEffectType(EditorWorkspace &state, const EditorEffectS
 void EffectChannel::DrawExcludeChips(Rect row)
 {
     // Syncopation On: notes exactly on a ticked grid keep their normal windows.
-    const auto &draft = state_.EffectForm();
+    const auto &draft = state_->EffectForm();
     std::vector<std::size_t> divisions;
     for (std::size_t start = 0; start < draft.excluded.size();)
     {
@@ -383,7 +383,7 @@ void EffectChannel::DrawExcludeChips(Rect row)
     }
     // Other divisors as quarter note ÷ n, separated by |.
     const Rect custom{x, row.y + 18, row.x + row.width - x, 28};
-    InputField(custom, std::wstring(texts_.Get("Editor.exclude")), Wide(state_.EffectForm().excluded),
+    InputField(custom, std::wstring(texts_.Get("Editor.exclude")), Wide(state_->EffectForm().excluded),
                [](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
                    context.state.EditEffectForm([&typed](auto &form) { form.excluded = typed; });
                    context.state.RequestRebuild();
@@ -395,9 +395,9 @@ void EffectChannel::DrawExcludeChips(Rect row)
 void EffectChannel::DrawCurveRow(Rect row)
 {
     // Built-in curves and the YME's own [Interpolation] names; Curves… edits the table.
-    const auto &draft = state_.EffectForm();
+    const auto &draft = state_->EffectForm();
     std::vector<CommandCurve> curves{AutomationCurve::Linear, AutomationCurve::Exponential, AutomationCurve::Harmonic};
-    for (const auto &[name, expression] : state_.Document().Effects().interpolations)
+    for (const auto &[name, expression] : state_->Document().Effects().interpolations)
         curves.emplace_back(NamedCurve{name, nullptr});
     const auto current = std::ranges::find_if(curves, [&](const auto &curve) { return SameCurve(curve, draft.curve); });
     const auto &text = Texts();

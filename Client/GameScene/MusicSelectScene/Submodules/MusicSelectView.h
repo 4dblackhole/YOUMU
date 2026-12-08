@@ -174,7 +174,7 @@ class MusicSelectView final
     SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor). Options changes it.
     const UiTheme &theme_;         // The same.
     SongFilterPanel filterPanel_;
-    // Borrows tooltip_ (SetTooltip) while the screen is initialized; it has no destructor that uses it.
+    // Borrows tooltip_ (SetTooltip) while the screen is initialized; its Shutdown lets it go.
     SongRecordView records_;
     SongFavoriteTabs favoriteTabs_;
     SongFavoritesPanel favoritesPanel_;
@@ -183,8 +183,8 @@ class MusicSelectView final
     std::vector<SongMenuEntry> songMenuEntries_; // The open menu's, in its order.
     SongDeletionPrompt deletionPrompt_;
     SongBackgroundPreview artwork_;
-    // Borrows tooltip_, inputRouter_ and canvas_ (Attach), declared after it and so destroyed first; it has no
-    // destructor that uses them, and Shutdown forgets the router and Canvas.
+    // Borrows tooltip_, inputRouter_ and canvas_ (Attach), declared after it and so destroyed first; its Shutdown
+    // lets the tooltip and router go and forgets the Canvas.
     SongListView songList_;
     std::uint64_t textRevision_{};
     LiveWindow window_;
@@ -197,7 +197,7 @@ class MusicSelectView final
     // The search field's keyboard focus. Shutdown resets it before the Canvas goes.
     PhantomCore::Visual2DKeyboardRouter keyboardRouter_;
     // EngineServices::textInput (null without a window), which outlives the view.
-    PhantomCore::ITextInputHost *textInput_{};
+    PhantomCore::Borrowed<PhantomCore::ITextInputHost> textInput_;
     // Which keys a focused field took in this Update (KeyboardResult::Captures); the screen's shortcuts wait for them.
     PhantomCore::KeyboardResult keys_{};
     std::optional<PhantomCore::Point> canvasPointer_;

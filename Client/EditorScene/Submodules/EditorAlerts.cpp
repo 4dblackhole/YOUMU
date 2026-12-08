@@ -24,7 +24,7 @@ void EditorView::ShowAlert(AlertContent content, AlertPurpose purpose)
     pointer_.Reset(*canvas.Get());
     alertPurpose_ = purpose;
     alert_->Show(std::move(content));
-    state_.RequestRebuild();
+    state_->RequestRebuild();
 }
 
 void EditorView::ShowFailure(AlertKind kind, std::string_view titleKey, std::string_view messageKey, std::string detail)
@@ -56,7 +56,7 @@ bool EditorView::UpdateAlert(const InputState &input)
     if (alert_->IsOpen())
         return false;
     pointer_.Reset(target);
-    state_.RequestRebuild();
+    state_->RequestRebuild();
     if (!chosen || purpose != AlertPurpose::Leave)
         return false;
     if (*chosen == Discard)
@@ -67,11 +67,11 @@ bool EditorView::UpdateAlert(const InputState &input)
 
 bool EditorView::SaveDocument()
 {
-    const bool creating = state_.Creating();
+    const bool creating = state_->Creating();
     // A refused or failed write names the document it was writing.
     const auto showStopped = [this, creating](const std::string &reason)
     {
-        const auto path = state_.Document().SourcePath();
+        const auto path = state_->Document().SourcePath();
         const std::string detail = path.empty() ? std::string{} : Utf8(path.wstring()) + "\n";
         ShowFailure(AlertKind::Error, creating ? "Editor.createFailedTitle" : "Editor.saveFailedTitle",
                     creating ? "MusicSelect.createDifficultyError" : "Editor.saveFailedMessage", detail + reason);
@@ -79,7 +79,7 @@ bool EditorView::SaveDocument()
     std::optional<EditorWorkspace::SaveRefusal> refused;
     try
     {
-        refused = state_.Save();
+        refused = state_->Save();
     }
     catch (const std::exception &error)
     {
@@ -103,7 +103,7 @@ bool EditorView::SaveDocument()
     }
     const auto key = failure->reason == Failure::ExistingFolder ? "MusicSelect.createDifficultyExists"
                                                                 : "MusicSelect.createDifficultyNameError";
-    state_.SetStatus(Utf8(std::wstring(texts_.Get(key))) + " (" + failure->detail + ")");
+    state_->SetStatus(Utf8(std::wstring(texts_.Get(key))) + " (" + failure->detail + ")");
     return false;
 }
 
@@ -113,7 +113,7 @@ void EditorView::Paste(bool includeBlanks)
     std::optional<EditError> refused;
     try
     {
-        refused = state_.PasteSelection(includeBlanks);
+        refused = state_->PasteSelection(includeBlanks);
     }
     catch (const std::exception &error)
     {

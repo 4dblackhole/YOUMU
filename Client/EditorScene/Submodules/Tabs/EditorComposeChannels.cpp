@@ -11,8 +11,8 @@ namespace theme = ui_colors::theme;
 
 void EditorComposeTab::DrawChannels()
 {
-    const auto axis = EditorTimeAxis::Realtime(state_.Document().Timeline(), state_.Score().realtimeZoom, Areas().judgeX,
-                                               state_.TimeMilliseconds());
+    const auto axis = EditorTimeAxis::Realtime(state_->Document().Timeline(), state_->Score().realtimeZoom, Areas().judgeX,
+                                               state_->TimeMilliseconds());
     const ComposeLane lane{axis, layout::HeadWidth, ContentRight()};
     for (auto *channel : channels_)
         channel->DrawLane(lane);
@@ -20,11 +20,11 @@ void EditorComposeTab::DrawChannels()
 
 void EditorComposeTab::DrawCutsAndRange()
 {
-    const auto &document = state_.Document();
+    const auto &document = state_->Document();
     const auto &timeline = document.Timeline();
     const float left = layout::HeadWidth, right = ContentRight();
-    const auto axis = EditorTimeAxis::Realtime(timeline, state_.Score().realtimeZoom, Areas().judgeX,
-                                               state_.TimeMilliseconds());
+    const auto axis = EditorTimeAxis::Realtime(timeline, state_->Score().realtimeZoom, Areas().judgeX,
+                                               state_->TimeMilliseconds());
     // A negative delay removes the section from its new time up to the directive's former time.
     const float top = layout::LaneTop, bottom = layout::ChannelsBottom;
     for (const auto &directive : document.Timing())
@@ -51,7 +51,7 @@ void EditorComposeTab::DrawCutsAndRange()
     }
 
     // The dragged beat range: a wash on the ruler, gold edges and its extent with the note count.
-    const auto &range = state_.NoteSelectionRange();
+    const auto &range = state_->NoteSelectionRange();
     if (!range)
         return;
     const float a = axis.X(timeline.Compile(range->first)), b = axis.X(timeline.Compile(range->second));
@@ -61,7 +61,7 @@ void EditorComposeTab::DrawCutsAndRange()
         if (x >= left && x <= right)
             Box({x - 1, layout::TrackTop, 2, layout::RulerHeight + layout::LaneHeight}, theme::Sun);
     std::size_t notes = 0;
-    for (const auto id : state_.SelectedNoteIds())
+    for (const auto id : state_->SelectedNoteIds())
         if (const auto note = document.FindNote(id); note && note->head.note.sourceOrder == id)
             ++notes;
     const auto label = [](MusicalPosition p) {

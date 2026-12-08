@@ -109,7 +109,7 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
     TextCatalog &texts_;
     const BuiltInAssets &assets_; // wWinMain's; it outlives the game client.
     // The game client's: game song select borrows the one the title also borrows, editor song select its own.
-    SongLibrary &library_;
+    PhantomCore::Borrowed<SongLibrary> library_;
     SongSelectionState &selection_;
     MusicSelectView view_;
     bool active_{};
@@ -120,6 +120,6 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
     std::wstring osuImportFolder_; // Name of the osu! song folder being imported, for the list's heading.
     PendingLaunch<PlaySessionLoader> play_;
     PendingLaunch<EditorDocumentLoader> editor_;
-    PlayResultSlot *recordedResults_{}; // See the constructor.
+    PhantomCore::Borrowed<PlayResultSlot> recordedResults_; // See the constructor.
     RecordLaunch record_;
 };

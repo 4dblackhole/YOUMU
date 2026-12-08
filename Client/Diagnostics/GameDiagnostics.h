@@ -39,7 +39,10 @@ class GameDiagnostics final : public PhantomCore::IEngineDiagnosticSink
     [[nodiscard]] const RecentStatistics &Recent() const noexcept { return recent_; }
 
     // The service that writes the dump of a stalled loop; it must outlive Run. Null (the default) writes none.
-    void UseDumps(PhantomCore::CrashDumpService *dumps) noexcept { dumps_ = dumps; }
+    void UseDumps(PhantomCore::CrashDumpService *dumps) noexcept
+    {
+        dumps_ = PhantomCore::Borrowed<PhantomCore::CrashDumpService>(dumps);
+    }
     // Where the graphics driver's crash dump goes when the device is lost: <folder>/youmu-<time>-gpu.nv-gpudmp
     // and the same dump as text beside it (.json). Empty (the default) writes none.
     void UseGpuDumpDirectory(std::filesystem::path directory) { gpuDumpDirectory_ = std::move(directory); }
@@ -71,11 +74,19 @@ class GameDiagnostics final : public PhantomCore::IEngineDiagnosticSink
 
     RecentStatistics recent_;
     std::atomic<bool> recentWritten_{};
-    PhantomCore::CrashDumpService *dumps_{};
+    PhantomCore::Borrowed<PhantomCore::CrashDumpService> dumps_;
     std::filesystem::path gpuDumpDirectory_;
     bool watch_{};
     std::optional<BackgroundWorkLog> workLog_;
     std::size_t watchedBytes_{};
     bool showFatalErrors_{};
     std::wstring fatalErrorNote_;
+
+  public:
+    // Lends this object to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.
+    [[nodiscard]] const PhantomCore::BorrowAnchor &Borrows() const noexcept { return borrows_; }
+
+  private:
+    // The anchor: last member, so it is checked first when this object goes.
+    [[msvc::no_unique_address]] PhantomCore::BorrowAnchor borrows_;
 };

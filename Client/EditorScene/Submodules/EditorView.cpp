@@ -33,7 +33,7 @@ EditorView::~EditorView() = default;
 
 IEditorTab &EditorView::CurrentTab() const noexcept
 {
-    return *tabs_[static_cast<std::size_t>(state_.Tab())];
+    return *tabs_[static_cast<std::size_t>(state_->Tab())];
 }
 
 void EditorView::Initialize(const EngineServices &services)
@@ -56,10 +56,10 @@ void EditorView::Initialize(const EngineServices &services)
     dialogScrim_->SetVisible(false);
     auto &dialogSurface = node->CreateChild("Editor.DialogSurface");
     dialogSurface.SetZIndex(DialogSurfaceZ);
-    dialogVisual_ = &dialogSurface.AddComponent<EditorVisual>();
+    dialogVisual_ = Borrowed<EditorVisual>(dialogSurface.AddComponent<EditorVisual>());
     // The beat division slider stands where the Compose tab's tool row places it, above the surface.
     divisionSliderNode_ = &ui_kit::Slider(theme_.Editor().division, *node, {}, {1, MaximumSliderDivision, 1},
-                                          static_cast<float>(std::min(state_.Score().division, MaximumSliderDivision)),
+                                          static_cast<float>(std::min(state_->Score().division, MaximumSliderDivision)),
                                           0, "Beat division");
     divisionSliderNode_->SetZIndex(DivisionSliderZ);
     for (auto &tab : tabs_)
@@ -71,7 +71,7 @@ void EditorView::Initialize(const EngineServices &services)
     alert_.emplace(*canvas.Get(), skin_, theme_, &visuals);
     fieldsNode_ = &node->CreateChild("Editor.Fields");
     fieldsNode_->SetZIndex(FieldsZ);
-    textInput_ = services.textInput;
+    textInput_ = Borrowed<ITextInputHost>(services.textInput);
     fields_.Initialize(*fieldsNode_, services.textInput);
     ReloadSize();
     Build();
@@ -94,6 +94,8 @@ void EditorView::Shutdown() noexcept
     fieldRects_.clear();
     for (auto &tab : tabs_)
         tab->Shutdown();
+    // The dialog's visual is a component on the Canvas: its borrow ends before the Canvas destroys it.
+    dialogVisual_.Reset();
     canvas.Reset();
     // With the Canvas gone nothing draws the build images or the icons any more.
     buildImages_.clear();
@@ -102,7 +104,6 @@ void EditorView::Shutdown() noexcept
     node = nullptr;
     divisionSliderNode_ = nullptr;
     dialogScrim_ = nullptr;
-    dialogVisual_ = nullptr;
     divisionRect_.reset();
 }
 
@@ -146,7 +147,7 @@ void EditorView::ReloadSize()
     for (auto &tab : tabs_)
         tab->Resize();
     pointer_.InvalidateHitTest();
-    state_.RequestRebuild();
+    state_->RequestRebuild();
 }
 
 void EditorView::DrawLetterbox()
@@ -400,7 +401,7 @@ EditorModeAreas EditorView::Areas() const noexcept
     areas.background = buildBackground_;
     areas.musicMetadata = buildMusicMetadata_;
     areas.tools.y = layout::BodyTop;
-    if (state_.Panel() == EditorPanel::Notes)
+    if (state_->Panel() == EditorPanel::Notes)
         areas.inspector = PanelBody();
     return areas;
 }
@@ -448,23 +449,24 @@ void EditorView::EndBuild()
     dialogVisual_->Finish();
     textContents_.EndBuild();
     textRevision_ = texts_.Revision();
-    state_.FinishBuild();
+    state_->FinishBuild();
 }
 
 void EditorView::FindChartFiles()
 {
     // The chart's BG for Preview and the Metadata thumbnail, from the song folder's BG folder.
     std::error_code error;
-    auto path = SongLayout::BackgroundPath(state_.Request().SongFolder(), state_.Document().Header().BackgroundFile());
+    auto path =
+        SongLayout::BackgroundPath(state_->Request().SongFolder(), state_->Document().Header().BackgroundFile());
     const bool found = path && std::filesystem::is_regular_file(*path, error);
     buildBackground_ = found ? std::move(*path) : std::filesystem::path{};
-    buildMusicMetadata_ = state_.MusicMetadataPath().value_or(std::filesystem::path{});
+    buildMusicMetadata_ = state_->MusicMetadataPath().value_or(std::filesystem::path{});
 }
 
 void EditorView::BuildContent()
 {
     FindChartFiles();
-    const auto current = static_cast<std::size_t>(state_.Tab());
+    const auto current = static_cast<std::size_t>(state_->Tab());
     for (std::size_t index = 0; index < tabs_.size(); ++index)
         tabs_[index]->Show(index == current);
     BeginBuild();
@@ -473,7 +475,7 @@ void EditorView::BuildContent()
     Box({0, 0, frame_.width, layout::Height}, ui_colors::theme::Surface);
     CurrentTab().Build();
     // Before the footer, so a curve failure the tab just drew shows in this build's status line.
-    state_.ReportAutomationError();
+    state_->ReportAutomationError();
     SyncInputControls();
     fieldsCovered_ = alert_->IsOpen();
     drawingDialog_ = true;
@@ -495,7 +497,7 @@ void EditorView::Build()
     {
         // Drop partial packets and their callbacks. Keep navigation and time
         // correction available, with no automatic retry until the next action.
-        state_.SetStatus(error.what());
+        state_->SetStatus(error.what());
         buildFailed_ = true;
         for (auto &tab : tabs_)
             tab->BuildFailed();
@@ -504,11 +506,11 @@ void EditorView::Build()
         divisionSliderNode_->SetVisible(false);
         pointer_.InvalidateHitTest();
         Box({0, 0, frame_.width, layout::Height}, ui_colors::theme::Surface);
-        Label({24, layout::BodyTop + 16, frame_.width - 48, 24}, Wide(state_.Status()),
+        Label({24, layout::BodyTop + 16, frame_.width - 48, 24}, Wide(state_->Status()),
               {14, ui_colors::theme::Danger, TextAlignment::Leading, 700});
         SyncInputControls();
         EndBuild();
     }
     // The shell shows what this build's state changed (its parts compare their own numbers).
-    shell_.Refresh(state_);
+    shell_.Refresh(*state_);
 }

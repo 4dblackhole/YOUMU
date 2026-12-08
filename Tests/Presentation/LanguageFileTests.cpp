@@ -11,6 +11,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <type_traits>
+#include "../TestFailureReporting.h"
 
 namespace
 {
@@ -93,6 +94,7 @@ namespace
 } // namespace
 int main()
 {
+    ReportTestFailuresWithoutWindows();
     try
     {
         static_assert(!std::is_copy_constructible_v<TextCatalog>);

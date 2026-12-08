@@ -48,6 +48,23 @@
 
 상세: [ExecutionFlow](../Architecture/ExecutionFlow.md). 검증: CheckArchitecture, SceneStateTests.
 
+## ARC-02 빌린 포인터 검사
+
+근거: 사용자 확정. 구현: 일부(엔진 대상과 Client의 엔진 타입 빌림. Client 객체·서비스·노드 빌림은 화면 단위로 이어서 바꾼다).
+
+- 호출보다 오래 남는 빌림(멤버, 저장한 콜백의 대상)은 엔진의 `Borrowed<T>`로 둔다. 빌려 주는 객체는 `BorrowAnchor`를 갖는다
+  (계약: 엔진 `Docs/BorrowedPointers.md`). 이유: "빌린 것은 소유자보다 오래 살지 않는다"를 주석이 아니라 실행으로 검사한다.
+- 검사는 Debug(검사 구성)에서 엄격하다: 빌림이 남은 채 객체가 소멸하는 순간 객체와 빌린 자리를 보고하고 멈춘다. 이유: 쓰지 않는
+  댕글링도 가장 일찍 잡고, 대상마다 추가 할당이 없다. 그래서 빌림을 먼저 끝내고(`Reset`, 빌림을 든 구조체 제거) 객체를 없앤다.
+- Release는 `Borrowed<T>`가 `T*`와 같고 검사하지 않는다. Debug 테스트와 smoke가 지나간 경로만 보장한다.
+- 세대 번호 핸들(노드 id로 다시 찾기)은 쓰지 않는다. 이유: Release에도 조회 비용이 있고 노드가 아닌 객체(`AudioSystem` 등)는 막지
+  못하며, null을 건너뛰는 코드가 늘면 버그가 숨는다.
+- 소유자를 가리키는 위쪽 참조(부모 노드, 컴포넌트의 주인, 자기를 소유한 객체)는 그대로 둔다.
+- `YOUMUGame`이 빌린 엔진 서비스(창, 렌더 속도)는 `OnClientShuttingDown`에서 놓는다. 엔진의 `Run`이 그것을 게임 클라이언트보다 먼저
+  없애기 때문이다. Scene과 그 하위 객체의 빌림은 Scene의 `Shutdown`이 놓는다.
+
+상세: [ExecutionFlow](../Architecture/ExecutionFlow.md). 검증: 엔진 `BorrowedTests`, `GameplayAudioRetirementTests`(곡 선택 미리듣기가 `Shutdown`에서 `AudioSystem`을 놓음).
+
 ## TIME-01 시간과 입력
 
 근거: 프로젝트 계약. 구현: 구현.

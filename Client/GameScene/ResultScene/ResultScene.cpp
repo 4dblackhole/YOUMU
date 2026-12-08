@@ -57,7 +57,7 @@ ResultScene::~ResultScene() = default;
 void ResultScene::StartRecordWrite()
 {
     recordError_.reset();
-    recordWrite_ =records_.Enqueue(recordPath_, PlayRecord::From(*result_));
+    recordWrite_ =records_->Enqueue(recordPath_, PlayRecord::From(*result_));
 }
 void ResultScene::Initialize(const EngineServices &services)
 {

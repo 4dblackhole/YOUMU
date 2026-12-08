@@ -72,7 +72,7 @@ class ResultScene final : public PhantomCore::GameScene
     std::unique_ptr<IResultView> view_;
     std::unique_ptr<IResultRetry> retry_;
     bool retrying_{};
-    RecordWriter &records_;
+    PhantomCore::Borrowed<RecordWriter> records_;
     ResultMusic music_; // See the constructor.
     // The queued save of this result; empty when there is nothing to save. Polled each Update.
     std::shared_ptr<const RecordSave> recordWrite_;

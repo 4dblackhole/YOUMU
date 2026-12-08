@@ -11,6 +11,7 @@
 #include <chrono>
 #include <optional>
 #include <thread>
+#include "../TestFailureReporting.h"
 
 using namespace PhantomCore;
 
@@ -283,6 +284,7 @@ namespace
 
 int main(int argc, char** argv)
 {
+    ReportTestFailuresWithoutWindows();
     try
     {
         bool verified = false;

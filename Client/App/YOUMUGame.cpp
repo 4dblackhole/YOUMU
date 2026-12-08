@@ -205,7 +205,7 @@ EngineConfig YOUMUGame::GetEngineConfig() const
     config.showWindow = !smokeTest_;
     config.autoExitAfterRenderedFrames = smokeFrames(3);
 
-    config.diagnostics.sink = diagnostics_;
+    config.diagnostics.sink = diagnostics_.Get();
     config.diagnostics.graphicsDeviceRemovedData = DeviceRemovedData();
     config.diagnostics.gpuCrashDumps = GpuCrashDumps();
     config.diagnostics.graphics = GraphicsSwitchesForRun(optionSettings_.Values());
@@ -306,8 +306,8 @@ void YOUMUGame::OnClientInitialized(const EngineServices &services)
 {
     // This hook runs before the first update/render; output switching retains clips.
     RestoreSavedAudioDriver(services.audio);
-    renderRateControl_ = services.renderRateControl;
-    windowControl_ = services.windowControl;
+    renderRateControl_ = PhantomCore::Borrowed<PhantomCore::IRenderRateControl>(services.renderRateControl);
+    windowControl_ = PhantomCore::Borrowed<PhantomCore::IWindowControl>(services.windowControl);
     // The performance band is Client presentation, so the game owns it and
     // chooses F7 independently from Engine scheduling.
     performanceBand_.Initialize(ScreenVisuals());
@@ -466,6 +466,9 @@ void YOUMUGame::OnClientShuttingDown() noexcept
     toasts_.Shutdown();
     // The theme's skin images end before the screen manager's Shutdown (no frame draws after this).
     theme_.ReleaseImages();
+    // Run destroys its window and render rate service before the game client: the borrows end here.
+    renderRateControl_.Reset();
+    windowControl_.Reset();
 }
 
 void YOUMUGame::RestoreSavedAudioDriver(AudioSystem &audio) const

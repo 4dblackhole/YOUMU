@@ -553,5 +553,7 @@ void SongRecordView::Shutdown() noexcept
     mode_.clear();
     modeOptions_.clear();
     modeOptionIcons_.clear();
+    // MusicSelectView destroys its tooltip after this.
+    tooltip_.Reset();
     ++revision_;
 }

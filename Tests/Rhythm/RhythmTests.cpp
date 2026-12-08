@@ -6,11 +6,13 @@
 #include <optional>
 #include <string_view>
 #include <vector>
+#include "../TestFailureReporting.h"
 
 using namespace tests;
 
 int main(const int argumentCount, char *arguments[])
 {
+    ReportTestFailuresWithoutWindows();
     std::optional<std::filesystem::path> catalogRoot;
     std::optional<std::filesystem::path> traceDirectory;
     std::string_view filter;

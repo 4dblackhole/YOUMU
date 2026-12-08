@@ -25,7 +25,7 @@ MusicSelectScene::MusicSelectScene(ScreenVisual2DManager &visuals,
                                    const UiTheme &theme, const BuiltInAssets &assets,
                                    PlayResultSlot *recordedResults)
     : launchRequest_(request), role_(CreateSongSelectRole(purpose)), options_(options), texts_(texts), assets_(assets), library_(library),
-      selection_(library_.Selection()),
+      selection_(library_->Selection()),
       view_(visuals, selection_, role_->Features(), texts, options, skin, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory())),
       osuImport_(assets), play_(workers), editor_(workers),
@@ -37,12 +37,12 @@ MusicSelectScene::~MusicSelectScene() = default;
 void MusicSelectScene::Initialize(const EngineServices &services)
 {
     // The title normally started the scan already; a direct entry (smoke routes) starts it here.
-    library_.Initialize(services.audio);
+    library_->Initialize(services.audio);
     view_.Initialize(services);
 }
 void MusicSelectScene::BeginScene()
 {
-    library_.LoadFavorites();
+    library_->LoadFavorites();
     // Initialize started the first load. Re-entry still observes user edits.
     if (!firstEntry_ && !osuImport_.Busy())
     {
@@ -58,35 +58,35 @@ void MusicSelectScene::BeginScene()
         if (std::optional<ContinuingMusic> music = recordedResults_->TakeMusic())
         {
             // The music volume may have changed (Alt+wheel) during the play or the result screen.
-            library_.Player().SetVolumeScale(options_.Values().volumes.Music());
-            library_.Player().Adopt(std::move(*music));
+            library_->Player().SetVolumeScale(options_.Values().volumes.Music());
+            library_->Player().Adopt(std::move(*music));
         }
-    library_.SyncStart(SongLibrary::Screen::SongSelect);
+    library_->SyncStart(SongLibrary::Screen::SongSelect);
     // A song that failed to open is tried again on entry, not on every frame.
-    if (library_.Player().TrackFailed())
-        library_.Player().RestartTrack();
+    if (library_->Player().TrackFailed())
+        library_->Player().RestartTrack();
 }
 void MusicSelectScene::EndScene() noexcept
 {
     active_ = false;
     CancelLaunches();
     if (!keepPlaybackOnExit_)
-        library_.ReleaseAudio();
+        library_->ReleaseAudio();
     keepPlaybackOnExit_ = false;
     view_.SetVisible(false);
 }
 void MusicSelectScene::Update(const UpdateContext &context, SceneManager &scenes)
 {
-    if (library_.SongsRootChanged())
+    if (library_->SongsRootChanged())
         RefreshCatalog();
     PollOsuImport();
-    if (library_.PollCatalog())
+    if (library_->PollCatalog())
         view_.RefreshCatalogPresentation();
     auto command = view_.Update(context.input, context.deltaSeconds);
-    library_.UpdatePlayback(context.deltaSeconds, SongLibrary::Screen::SongSelect);
-    const auto *focused = library_.FocusedSong();
-    const bool focusedHeard = focused != nullptr && focused->audioPath == library_.Player().CurrentTrack();
-    view_.SetNowPlaying(focusedHeard && library_.Player().State().IsPlaying());
+    library_->UpdatePlayback(context.deltaSeconds, SongLibrary::Screen::SongSelect);
+    const auto *focused = library_->FocusedSong();
+    const bool focusedHeard = focused != nullptr && focused->audioPath == library_->Player().CurrentTrack();
+    view_.SetNowPlaying(focusedHeard && library_->Player().State().IsPlaying());
     // A command or a load that requested a Scene change ends this Update, so a second one cannot follow it.
     if (command && std::visit([&](auto &kind) { return Run(kind, scenes); }, *command))
         return;
@@ -113,14 +113,14 @@ bool MusicSelectScene::Run(SongSelectCommand::ConvertOsu &, SceneManager &)
 {
     if (selection_.CatalogLoading() || osuImport_.Busy())
         return false;
-    library_.ReleaseAudio();
+    library_->ReleaseAudio();
     try
     {
         if (auto folder = SelectOsuFolder(texts_))
         {
             osuImportFolder_ = folder->filename().native();
             // The scan converts into a temporary folder; Songs changes only after the user chose.
-            osuImport_.StartScan(*folder, library_.CatalogRoot());
+            osuImport_.StartScan(*folder, library_->CatalogRoot());
             selection_.SetCatalogLoading(true);
             selection_.ClearLaunchError();
             view_.RebuildVisibleSongs();
@@ -212,13 +212,13 @@ bool MusicSelectScene::Run(SongSelectCommand::CreateDifficulty &, SceneManager &
     if (focused == nullptr)
         return false;
     const auto &song = *focused;
-    library_.ReleaseAudio();
+    library_->ReleaseAudio();
     // No file exists until the editor's Create; leaving before it leaves the song unchanged.
     GameplayLaunchRequest request{{}, {}, song.audioPath, "Taiko", SongTitle(song, selection_.Notation()), L""};
     request.globalOffsetMs = options_.Values().globalOffsetMs;
     request.volumes = options_.Values().volumes;
     request.musicLoading = options_.Values().musicLoading;
-    request.songsRoot = library_.CatalogRoot();
+    request.songsRoot = library_->CatalogRoot();
     request.songArtist = SongArtist(song, selection_.Notation());
     request.editorNewDifficulty = std::make_shared<const SongCatalogEntry>(song);
     selection_.ClearLaunchError();
@@ -261,7 +261,7 @@ bool MusicSelectScene::Run(SongSelectCommand::DeleteFiles &command, SceneManager
     if (osuImport_.Busy())
         return false;
     // The preview may hold the song's audio open; the list scans Songs again afterwards.
-    library_.ReleaseAudio();
+    library_->ReleaseAudio();
     CancelLaunches();
     if (const auto problem = TryRecyclePaths(command.deletion.paths))
         ShowErrorAlert("SongMenu.deleteFailedTitle", "SongMenu.deleteFailedMessage", *problem);
@@ -284,7 +284,7 @@ void MusicSelectScene::OnResize(std::uint32_t width, std::uint32_t height)
 void MusicSelectScene::Shutdown() noexcept
 {
     CancelLaunches();
-    library_.Shutdown();
+    library_->Shutdown();
     view_.Shutdown();
 }
 
@@ -324,7 +324,7 @@ std::optional<GameplayLaunchRequest> MusicSelectScene::SelectedLaunchRequest(std
     request.keyBeamOpacity = options_.Values().keyBeamOpacity;
     request.backgroundBrightness = options_.Values().backgroundBrightness;
     request.playOptions = selection_.CurrentPlayOptions();
-    request.songsRoot = library_.CatalogRoot();
+    request.songsRoot = library_->CatalogRoot();
     request.backgroundPath =
         SongLayout::BackgroundPathOfPattern(pattern.patternPath, pattern.pattern.backgroundFile)
             .value_or(std::filesystem::path{});
@@ -414,7 +414,7 @@ bool MusicSelectScene::PollRecordOpen(SceneManager &scenes)
 
 void MusicSelectScene::RefreshCatalog()
 {
-    if (!library_.RefreshCatalog()) return;
+    if (!library_->RefreshCatalog()) return;
     CancelLaunches();
     if (active_)
         view_.RebuildVisibleSongs();

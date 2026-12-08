@@ -61,7 +61,7 @@ void ComposeChannel::DeclareHead(EditorForm &heads)
 
 void ComposeChannel::ShowOpen(EditorForm &heads, const EditorForm::Id column, const EditorForm::Id mark)
 {
-    const bool open = state_.Panel() == channel_;
+    const bool open = state_->Panel() == channel_;
     if (shownOpen_ == open)
         return;
     shownOpen_ = open;
@@ -78,18 +78,18 @@ void ComposeChannel::ShowHead(EditorForm &heads, const MusicalPosition cursor)
 
 double ComposeChannel::AutomationValueAt(EffectCommandType type, std::string_view target, double fallback) const
 {
-    const auto track = BuildAutomationTrack(state_.Document(), type, target, target.empty());
-    return TrackValueAt(track, Microseconds(state_.TimeMilliseconds()), fallback);
+    const auto track = BuildAutomationTrack(state_->Document(), type, target, target.empty());
+    return TrackValueAt(track, Microseconds(state_->TimeMilliseconds()), fallback);
 }
 
 bool ComposeChannel::SelectedRow(std::size_t row) const
 {
-    return state_.Panel().has_value() && state_.IsListRowSelected(row);
+    return state_->Panel().has_value() && state_->IsListRowSelected(row);
 }
 
 std::size_t ComposeChannel::RowOf(const EffectCommand &command) const
 {
-    return static_cast<std::size_t>(&command - state_.Document().Effects().commands.data());
+    return static_cast<std::size_t>(&command - state_->Document().Effects().commands.data());
 }
 
 float ComposeChannel::CurveScale::Y(double value) const

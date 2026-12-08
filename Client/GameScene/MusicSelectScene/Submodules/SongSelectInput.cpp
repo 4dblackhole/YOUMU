@@ -58,7 +58,7 @@ void MusicSelectView::ProcessPointer(const InputState &input)
     inputRouter_.Process(*canvas_, pointer);
     // A press on the search field focuses it; a press elsewhere blurs it and still reaches what it hit.
     const KeyboardCanvas keyboardCanvas{canvas_, &inputRouter_, {}};
-    keys_ = keyboardRouter_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_});
+    keys_ = keyboardRouter_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_.Get()});
     // What was typed in this Update filters the list in this Update.
     SynchronizeSearchText();
     // The wheel or a bar drag routed above may have moved the list.
