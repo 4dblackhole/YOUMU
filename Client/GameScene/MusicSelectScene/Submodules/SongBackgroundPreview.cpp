@@ -164,7 +164,8 @@ void SongBackgroundPreview::LayoutBackground(Size viewport)
     const ChartBackgroundScreen screen{viewport, {viewport.width / 2, viewport.height / 2}};
     const auto layout = [&](Visual2DNode &node, const ChartBackgroundCrossfade::Layer &layer) {
         const ChartBackgroundPicture *const picture = layer.picture ? &*layer.picture : nullptr;
-        LayoutChartBackground(*chartBackdrop_, node, screen, picture ? picture->size : Size{},
+        LayoutChartBackground(*chartBackdrop_, node, screen,
+                              picture ? std::optional<Size>{picture->size} : std::nullopt,
                               picture ? picture->offset : Point{});
     };
     layout(*previousBackground_, fade_.Previous());

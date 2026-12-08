@@ -94,7 +94,7 @@ class TaikoResultView final : public IResultView
         PhantomCore::ImageLease chartBackground; // The chart's own background; empty when it does not load.
     };
     Images images_;
-    PhantomCore::Size chartBackgroundSize_{};
+    std::optional<PhantomCore::Size> chartBackgroundSize_; // None without a chart BG.
     PhantomCore::ScreenCanvasHandle canvasHandle_;
     // canvasHandle_'s; Shutdown forgets it before releasing it.
     PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;

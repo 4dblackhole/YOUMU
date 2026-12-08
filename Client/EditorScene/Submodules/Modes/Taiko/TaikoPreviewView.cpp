@@ -81,8 +81,8 @@ TaikoPreviewView::Gear TaikoPreviewView::DrawGear(TaikoEditorMode &mode, IEditor
     const auto area = mode.areas_.score;
     canvas.Box(area, ui_colors::Rgb(0xBCD3F7));
     // The whole BG at its own ratio inside the area (user decision); the play offset does not apply here.
-    if (!mode.areas_.background.empty())
-        canvas.ContainedImage(area, mode.areas_.background, White);
+    if (mode.areas_.background)
+        canvas.ContainedImage(area, *mode.areas_.background, White);
     canvas.Box(area, ui_colors::Rgb(0xF0F8FF, .32F));
     const float gearTop = std::round(area.y + area.height * .5F - 160);
     Gear gear;
