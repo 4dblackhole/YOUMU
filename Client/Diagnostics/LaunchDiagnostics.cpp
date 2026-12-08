@@ -1,4 +1,5 @@
 #include "Diagnostics/LaunchDiagnostics.h"
+#include "PhantomCore.h"
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -9,6 +10,13 @@ namespace
 {
     constexpr std::wstring_view LogDirectorySwitch = L"--log-dir=";
     constexpr std::wstring_view CrashTestSwitch = L"--crash-test=";
+
+#if defined(YOUMU_QA_BUILD)
+    // The testers' build: it always runs in the watch mode, so it needs no launcher.
+    constexpr bool QaBuild = true;
+#else
+    constexpr bool QaBuild = false;
+#endif
 
     using CrashTest = DiagnosticsLaunchOptions::CrashTest;
     // The name after --crash-test=, which is also the log's name for the test. Each name is a literal, so data()
@@ -24,8 +32,9 @@ namespace
         {CrashTest::StallMainLoop, "stall"},
         {CrashTest::ThrowException, "exception"},
         {CrashTest::Crash, "crash"},
+        {CrashTest::BrokenBorrow, "borrow"},
     });
-    constexpr std::string_view CrashTestNames = "device, gpu-hang, stall, exception or crash";
+    constexpr std::string_view CrashTestNames = "device, gpu-hang, stall, exception, crash or borrow";
 
     // The text after the switch: up to the closing quote when it starts with
     // one, otherwise up to the next space.
@@ -103,7 +112,11 @@ namespace
         if (given > 1)
             return std::format("--crash-test= was given {} times; a run takes one crash test: {}", given,
                                CrashTestNames);
-        if (given == 0 || CrashTestNamed(commandLine))
+        const std::optional<CrashTest> named = CrashTestNamed(commandLine);
+        // A build without borrow checks runs on past a broken borrow, so the test could only pass unseen.
+        if (named == CrashTest::BrokenBorrow && PHANTOMCORE_CHECK_BORROWS == 0)
+            return "--crash-test=borrow needs a build that checks borrows (Debug or QA)";
+        if (given == 0 || named)
             return std::nullopt;
         return std::format("--crash-test={} is not a crash test; a run takes one of {}",
                            Narrow(SwitchValue(commandLine, CrashTestSwitch)), CrashTestNames);
@@ -117,7 +130,8 @@ DiagnosticsLaunchOptions ParseDiagnosticsLaunchOptions(const std::wstring_view c
     options.crashTestError = CrashTestError(commandLine);
     if (!options.crashTestError)
         options.crashTest = CrashTestNamed(commandLine);
-    options.watch = commandLine.find(L"--diagnostics=watch") != std::wstring_view::npos;
+    options.watchAsked = commandLine.find(L"--diagnostics=watch") != std::wstring_view::npos;
+    options.watch = options.watchAsked || QaBuild;
     options.stress = ParseStressRun(commandLine);
     return options;
 }

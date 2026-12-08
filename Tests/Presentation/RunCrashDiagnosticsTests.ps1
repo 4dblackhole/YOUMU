@@ -1,4 +1,4 @@
-param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug')
+param([ValidateSet('Debug', 'Release', 'QA')][string]$Configuration = 'Debug')
 # 크래시 진단 기록: 단위 검사(실행 인자, 최근 통계, 로그 파일 보관·폴더 이름 가림, 장치 끊김·치명적 오류·멈춤·크래시 줄,
 # 진행 중인 작업 줄, 감시 모드의 작업 시작·끝 줄)를 돌린 뒤,
 # 게임 exe를 숨김 창으로 여덟 번 실행해(정상, 감시 모드, 그래픽 장치 일부러 제거, Update 일부러 멈춤, 예외 던지기, 일부러 죽기,
@@ -10,6 +10,10 @@ $testRoot = Join-Path $repoRoot ('build/crash-diagnostics-tests/' + $Configurati
 $objects = Join-Path $testRoot 'obj'
 New-Item -ItemType Directory -Path $objects -Force | Out-Null
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
+# QA: Release with borrow checks (Directory.Build.props). Its domain libraries are the Release build (YOUMU.sln).
+if ($Configuration -eq 'QA') { $runtime += @('/DPHANTOMCORE_CHECK_BORROWS=1', '/DYOUMU_QA_BUILD=1') }
+$libraryConfiguration = if ($Configuration -eq 'QA') { 'Release' } else { $Configuration }
+$checksBorrows = $Configuration -ne 'Release'
 $units = @('Pch', 'GameLog', 'RecentStatistics', 'BackgroundWorkLog', 'GameDiagnostics', 'CrashDumpLog', 'LaunchDiagnostics')
 $clientObjects = $units | ForEach-Object { "build/obj/YOUMU.Client/x64/$Configuration/$_.obj" }
 $testExe = Join-Path $testRoot 'CrashDiagnosticsTests.exe'
@@ -34,7 +38,7 @@ Push-Location $repoRoot
 try {
     & cl /nologo /W4 /analyze /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /DWIN32_LEAN_AND_MEAN /DUNICODE /D_UNICODE `
         /IClient /ITests/Presentation /IYOUMU.Chart /IYOUMU.Assets/Public /IDependencies/PhantomCore/Engine/SDK `
-        Tests/Presentation/CrashDiagnosticsTests.cpp @clientObjects "bin/x64/$Configuration/YOUMU.Assets.lib" `
+        Tests/Presentation/CrashDiagnosticsTests.cpp @clientObjects "bin/x64/$libraryConfiguration/YOUMU.Assets.lib" `
         "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" `
         "/Fo$objects/" "/Fe$testExe" /link /OPT:NOICF /OPT:NOREF `
         "/LIBPATH:$env:FMOD_ROOT/api/core/lib/x64" user32.lib gdi32.lib ole32.lib shell32.lib
@@ -78,6 +82,30 @@ try {
         @{ Name = 'unknown'; Arguments = @('--smoke-lobby', '--crash-test=devices'); ExitCode = 1
            Expected = @('crash test none', 'startup error: --crash-test=devices is not a crash test; a run takes one of device, ')
            Absent = @('scene: ', 'crash test: throwing', 'crash test: faulting', 'exit code') })
+    # A broken borrow: a checked build (Debug, QA) stops in std::terminate (exit code 3 in an automated run, no box),
+    # and the log and the dump's comment name the object and where it was borrowed. Release refuses the test.
+    # The QA build always watches: its run without --diagnostics=watch is a watch mode run that names the build.
+    if ($Configuration -eq 'QA') {
+        $runs[0].Expected = @('YOUMU, built', '(QA)', 'start: scene ', 'mode: watch (QA build)', 'device removed data on',
+            'work started: read song list (thread ', 'exit code 0')
+        $runs[0].Absent = @('mode: normal')
+        # The watch mode records the last frames and the process memory when the device is lost (GPU crash dumps).
+        $runs[2].Dump = 'gpu-process'
+        $runs[2].Expected += @('frame draws file: ', 'process memory file: youmu-')
+    }
+    $brokenBorrow = 'Visual2DNode "crash test node" was destroyed while borrowed 1 time(s)'
+    if ($checksBorrows) {
+        $runs += @{ Name = 'borrow'; Arguments = @('--smoke-lobby', '--crash-test=borrow'); ExitCode = 3; Dump = 'terminate'
+            DumpText = $brokenBorrow
+            Expected = @('crash test borrow', 'crash test: removing a borrowed node', 'crash: std::terminate, ',
+                'dump written: youmu-', "crash cause: PhantomCore: class PhantomCore::$brokenBorrow", 'borrowed at ',
+                'YOUMUGame.cpp(', 'recent statistics, ')
+            Absent = @('exit code') }
+    } else {
+        $runs += @{ Name = 'borrow'; Arguments = @('--smoke-lobby', '--crash-test=borrow'); ExitCode = 1
+            Expected = @('crash test none', 'startup error: --crash-test=borrow needs a build that checks borrows (Debug or QA)')
+            Absent = @('scene: ', 'crash test: removing', 'exit code') }
+    }
     foreach ($run in $runs) {
         $logFolder = Join-Path $testRoot ('logs-' + $run.Name)
         $arguments = $run.Arguments + ('--log-dir="' + $logFolder + '"')
@@ -91,6 +119,9 @@ try {
         foreach ($dump in $dumps) {
             $head = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dump.FullName), 0, 4)
             if ($head -ne 'MDMP' -or $dump.Name -notlike "*-$($run.Dump).dmp") { throw "$($run.Name): $($dump.Name) is not the expected minidump." }
+            # The cause rides in the dump as its comment stream, a plain string.
+            $bytes = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dump.FullName))
+            if ($run.DumpText -and -not $bytes.Contains($run.DumpText)) { throw "$($run.Name): the dump's comment has no '$($run.DumpText)'." }
         }
         Write-Output "PASS $($run.Name): exit $($process.ExitCode), $(@($text -split "`r`n").Count - 1) log lines, $($dumps.Count) dump(s)$(if ($dumps.Count) { ", $([int]($dumps[0].Length / 1KB)) KB" })"
     }
