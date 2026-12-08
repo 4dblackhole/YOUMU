@@ -155,8 +155,8 @@ namespace
         Check(bounds.x > -640 && bounds.x + bounds.width < 640, "The flat modal is centred within 1280.");
         Check(f.panel->ShownPane() == PlayOptionsPanel::Pane::General, "Play options open on the General tab.");
         const auto &modeLabel = Find(Find(canvas.Root(), "PlayOptions.Tab.Mode"), "Label");
-        Check(modeLabel.GetComponent<TextVisualComponent>()->Text() == L"Taiko",
-              "The second tab is named after the selected mode.");
+        Check(modeLabel.GetComponent<TextVisualComponent>()->Text() == f.texts.Get("Modes.Taiko"),
+              "The second tab is named after the selected mode, from the texts.");
         for (const auto *general : {"PlayOptions.scrollSpeed.Box", "PlayOptions.accelerate.Box", "PlayOptions.judgeLevel.Box",
                                     "PlayOptions.HpGauge", "PlayOptions.metronome", "PlayOptions.ignoreScroll",
                                     "PlayOptions.musicPitch", "PlayOptions.hitPitch"})
@@ -294,14 +294,52 @@ namespace
         Check(applied && applied->accelerateUnit == PlayOptions::ScrollUnit::Multiplier, "Done takes Accelerate's unit.");
         Check(applied->accelerate == 2.0 && applied->scrollSpeed == .05, "Done takes the boxes' values in their units.");
 
-        // Without a chart: no base BPM, so the number stays (kept within range) and no other unit is shown.
+        // Without a chart there is no base BPM to convert through: the unit tabs wait, the unit and its number stay,
+        // and nothing stands beside the box.
         f.panel->Open(options, Taiko(std::nullopt));
         Check(TextOf(canvas, "PlayOptions.scrollSpeed.Other").empty(), "Without a chart nothing stands beside the box.");
-        f.panel->ProcessAction(ChooseTab(canvas, "PlayOptions.Unit", L"BPM"));
-        Check(Box(canvas, 0).Value() == 1, "Without a chart x1.20 stays a number, a whole BPM within range.");
+        Check(!Find(canvas.Root(), "PlayOptions.Unit").IsEnabled() && !Find(canvas.Root(), "PlayOptions.RateUnit").IsEnabled(),
+              "Without a chart the unit tabs wait.");
+        Check(!f.panel->ProcessAction(ChooseTab(canvas, "PlayOptions.Unit", L"BPM")), "A waiting unit tab takes no click.");
+        Check(ChosenTab(canvas, "PlayOptions.Unit") == L"x" && Box(canvas, 0).Value() == 1.2,
+              "Without a chart x1.20 stays x1.20.");
         f.panel->Open(options, Taiko(0.0));
-        Check(TextOf(canvas, "PlayOptions.scrollSpeed.Other").empty(), "A base BPM of 0 counts as none.");
+        Check(TextOf(canvas, "PlayOptions.scrollSpeed.Other").empty() && !Find(canvas.Root(), "PlayOptions.Unit").IsEnabled(),
+              "A base BPM of 0 counts as none.");
         std::cout << "Play options units: BPM and x conversion, other-unit values and ranges passed." << std::endl;
+    }
+
+    // A box the player did not touch keeps the value it was opened with, even outside its range or with more places
+    // than it shows; a touched one gives the box's value.
+    void TestUntouchedValuesKept()
+    {
+        Fixture f;
+        auto &canvas = *f.canvas;
+        PlayOptions odd;
+        odd.scrollSpeed = 0.03;
+        odd.accelerate = 1.125;
+        odd.random.attemptProbability = .125;
+        odd.judgeLevel = JudgeLevel{72.5};
+        f.panel->Open(odd, Taiko());
+        f.panel->Close();
+        const auto kept = f.panel->TakeApplied();
+        Check(kept && kept->scrollSpeed == 0.03 && kept->accelerate == 1.125, "Untouched speeds keep their values.");
+        Check(kept->random.attemptProbability == .125 && kept->judgeLevel == JudgeLevel{72.5},
+              "Untouched Random and JudgeLevel keep their values.");
+        PlayOptions fast;
+        fast.scrollSpeed = 12;
+        f.panel->Open(fast, Taiko());
+        Check(Box(canvas, 0).Value() == 10, "The box shows the most it holds.");
+        f.panel->Close();
+        Check(f.panel->TakeApplied()->scrollSpeed == 12, "An untouched speed past the box's range stays.");
+        // A touched box gives its value: a committed step, then Done.
+        f.panel->Open(odd, Taiko());
+        Box(canvas, 1).SetValue(1.5);
+        static_cast<void>(f.panel->ProcessAction(ActionFor(canvas, "PlayOptions.accelerate.Box", Action::ValueCommitted{1.5})));
+        f.panel->Close();
+        const auto touched = f.panel->TakeApplied();
+        Check(touched && touched->accelerate == 1.5 && touched->scrollSpeed == 0.03,
+              "Only the touched box changes its value.");
     }
 
     void TestDraftValidationAndReset()
@@ -410,7 +448,7 @@ namespace
     {
         const auto folder = std::filesystem::temp_directory_path() / L"youmu-play-option-letters";
         std::filesystem::create_directories(folder);
-        std::ofstream(folder / L"en.ini") << "[PlayOptions]\nignoreScroll=\"XSV\"\nmirrorMark=\"MI\"\n";
+        std::ofstream(folder / L"en.ini") << "[Modes]\nTaiko=\"TK\"\n[PlayOptions]\nignoreScroll=\"XSV\"\nmirrorMark=\"MI\"\n";
         {
             auto canvas = std::make_unique<Visual2DCanvas>(Size{1280, 720}, CanvasScaleMode::Fixed);
             const TextCatalog renamed(folder);
@@ -428,6 +466,10 @@ namespace
             Check(label.GetComponent<TextVisualComponent>()->Text() == L"XSV" &&
                       tokens == std::vector<std::wstring>{L"MI", L"XSV"},
                   "A renamed option letter reaches the panel and the record row from one key.");
+            const auto &modeLabel = Find(Find(canvas->Root(), "PlayOptions.Tab.Mode"), "Label");
+            Check(modeLabel.GetComponent<TextVisualComponent>()->Text() == L"TK", "A renamed mode names the mode's tab.");
+            panel->Open({}, {"Drums", {}, std::nullopt});
+            Check(modeLabel.GetComponent<TextVisualComponent>()->Text() == L"Drums", "A mode the texts do not name shows its id.");
             panel.reset(); // Before the Canvas it draws on.
         }
         std::error_code error;
@@ -513,6 +555,23 @@ namespace
             Check(!selection_.CurrentPlayOptions().mirror && selection_.CurrentPlayOptions().scrollSpeed == 1,
                   "Closing after F2 applies the defaults to the play options only.");
             Click("PlayOptions"); static_cast<void>(view_->Update({}, .2));
+            // Short stress: a panel with real images opened 600 times, its mode option cards replaced each time. The
+            // cards' icon leases go with them, so the live leases stay where one opening left them.
+            const std::size_t leasesBefore = visuals_.LiveLeases();
+            {
+                PlayOptionsPanel extra(*canvas_, texts_, skin_, theme_, &visuals_);
+                extra.SetViewport(720);
+                extra.Open({}, {"Taiko", TaikoOptionDefinitions(), 130.0});
+                const std::size_t opened = visuals_.LiveLeases();
+                for (int round = 0; round < 300; ++round)
+                {
+                    extra.Open({}, {"Taiko", {}, std::nullopt});
+                    extra.Open({}, {"Taiko", TaikoOptionDefinitions(), 130.0});
+                }
+                Check(visuals_.LiveLeases() == opened, "Replacing the mode option cards 600 times keeps one set of icon leases.");
+                extra.Dismiss();
+            }
+            Check(visuals_.LiveLeases() == leasesBefore, "A panel that goes releases every icon lease it took.");
             report_.tested = true;
         }
         catch (const std::exception &error) { std::cerr << "Native Play options: " << error.what() << '\n'; throw; }
@@ -567,6 +626,7 @@ void TestPlayOptionsPanel()
     TestSwitchRowPress();
     TestPanes();
     TestUnits();
+    TestUntouchedValuesKept();
     TestDraftValidationAndReset();
     TestFunctionKeysWhileTyping();
     TestOptionLetters();

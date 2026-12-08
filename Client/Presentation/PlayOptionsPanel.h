@@ -102,7 +102,9 @@ class PlayOptionsPanel final
         CardNodes card;
         PhantomCore::Borrowed<PhantomCore::Visual2DNode> tabs;
     };
-    [[nodiscard]] CardNodes CreateCard(const std::string &name, const wchar_t *icon);
+    // leases keeps the icon's image while the card's nodes draw it.
+    [[nodiscard]] CardNodes CreateCard(const std::string &name, const wchar_t *icon,
+                                       std::vector<PhantomCore::ImageLease> &leases);
     void PlaceCard(const CardNodes &card, PhantomCore::Rect topLeftBounds, bool shown);
     // Replaces the mode option cards when the mode's definitions differ from the shown ones.
     void ShowModeOptions(std::vector<ModeOptionDefinition> modeOptions);
@@ -119,6 +121,8 @@ class PlayOptionsPanel final
     void ShowBoxRanges();
     // The value each number box holds, typed text taken as Enter would.
     [[nodiscard]] double BoxValue(Box box) const;
+    // The box's value when the player changed it (touched_, or typing now); none for a box left as it opened.
+    [[nodiscard]] std::optional<double> ChangedValue(Box box) const;
     // Turns the speed or Accelerate between a multiplier and a BPM through the base BPM (none without a chart).
     void ChangeUnit(Box box, PlayOptions::ScrollUnit unit);
     void RefreshValues();
@@ -136,6 +140,8 @@ class PlayOptionsPanel final
     PhantomCore::Borrowed<const UiTheme> theme_;
     // The skin icons' images; declared before modal_, whose nodes draw them.
     std::vector<PhantomCore::ImageLease> icons_;
+    // The mode option cards' icons, released with the cards (RemoveModeOptionCards).
+    std::vector<PhantomCore::ImageLease> modeOptionIcons_;
     UiModal modal_;
     PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
     PhantomCore::Borrowed<const TextCatalog> texts_;
@@ -166,4 +172,6 @@ class PlayOptionsPanel final
     std::uint32_t height_{720};
     Pane pane_{Pane::General};
     bool overrideJudge_{};
+    // The boxes the player moved, stepped or that took a unit change since the panel opened or reset.
+    std::array<bool, BoxCount> touched_{};
 };
