@@ -38,7 +38,9 @@
 **그 밖**
 
 - 모든 노트 처리 뒤 3초가 지나면 Result로 간다(디버그 모드 세션 제외). 일시정지 중에는 이 시간이 흐르지 않는다.
-- 화면·오디오 준비 중에도 ESC·Retry·Retire는 된다. Resume/Rewind는 준비가 끝나야 켜진다.
+- 로딩 화면(시도의 시계가 처음 흐르기 전)의 ESC는 메뉴를 열지 않고 곡 선택으로 간다
+  ([로딩 화면의 Esc](Presentation.md#로딩-화면)).
+- 준비 실패로 열린 메뉴에서도 Retry·Retire는 된다. Resume/Rewind는 준비가 끝나야 켜진다.
 - F9 정지/재개는 Debug 빌드의 디버그 조작이다([Debugging](Debugging.md)). 정지 중에도 판정을 허용하고 메뉴 사용 플래그를
   세우지 않는다.
 - [SKIP](Presentation.md#skip)도 Resume·Rewind와 같은 이동(`ContinueAt`)을 쓴다. 메뉴를 열지 않고 Pause 상태로 음악 준비를

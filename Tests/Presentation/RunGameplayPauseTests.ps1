@@ -35,6 +35,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Unreadable music warning test failed.' }
 & "./bin/x64/$Configuration/GameplayPauseTests.exe" --skip-scene
 if ($LASTEXITCODE -ne 0) { throw 'SKIP scene test failed.' }
 
+& "./bin/x64/$Configuration/GameplayPauseTests.exe" --loading-escape
+if ($LASTEXITCODE -ne 0) { throw 'Loading screen Esc test failed.' }
+
 & "./bin/x64/$Configuration/GameplayPauseTests.exe" --broken-chart
 if ($LASTEXITCODE -ne 0) { throw 'Broken chart loading test failed.' }
 
