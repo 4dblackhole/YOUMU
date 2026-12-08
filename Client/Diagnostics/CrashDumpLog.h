@@ -3,6 +3,11 @@
 #include "Diagnostics/RecentStatistics.h"
 #include "PhantomCore.h"
 
+// The folder this build's sources were compiled from, with its trailing separator, as the compiler wrote it in
+// source locations (a broken borrow's report names them); empty when it wrote relative paths. Crash cause lines
+// show the source files below it relative to it.
+[[nodiscard]] std::string_view BuildSourceRoot() noexcept;
+
 // What the game writes when the dump service has written a dump: one line
 // with the reason and the dump's file name, and after a crash the last two
 // minutes of statistics.

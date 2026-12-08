@@ -75,16 +75,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 ### CrashDiagnosticsTests의 게임 실행
 
 숨김 창, 모두 `--smoke-lobby`와 함께, 로그와 덤프는 `--log-dir`의 임시 폴더. 덤프는 표에 적힌 실행에만 하나씩 있어야 한다.
+구성은 Debug·Release·QA다(`-Configuration`). QA가 다른 칸은 표에 따로 적는다.
 
-| 실행 | 종료 코드 | 확인 |
-| --- | --- | --- |
-| 정상 | 0 | `mode: normal`, 작업 시작·끝 줄 없음 |
-| `--diagnostics=watch` | 0 | `mode: watch`, `device removed data on`, `main loop watched at 3 s`, 곡 목록 읽기의 시작·끝 줄 |
-| `--crash-test=device` | 1 | 장치 끊김·진행 중인 작업·최근 통계·치명적 오류 줄 |
-| `--crash-test=stall` | 0 | 멈춤·진행 중인 작업·풀림 줄, `-stall.dmp` |
-| `--crash-test=exception` | 1 | 치명적 오류 줄 |
-| `--crash-test=crash` | 0xC0000005 | 크래시 줄, `-crash.dmp` |
-| 크래시 시험 두 개, 모르는 이름(`devices`) | 1 | `startup error:` 줄, Scene 줄·시험 줄 없음 |
+| 실행 | 종료 코드 | 확인 | QA |
+| --- | --- | --- | --- |
+| 정상 | 0 | `mode: normal`, 작업 시작·끝 줄 없음 | `(QA)`, `mode: watch (QA build)`, 곡 목록 읽기의 시작 줄 |
+| `--diagnostics=watch` | 0 | `mode: watch`, `device removed data on`, `main loop watched at 3 s`, 곡 목록 읽기의 시작·끝 줄 | 같음 |
+| `--crash-test=device` | 1 | 장치 끊김·진행 중인 작업·최근 통계·치명적 오류 줄 | 감시 모드라 `frame draws file:`, `process memory file:` 줄과 `-gpu-process.dmp` |
+| `--crash-test=stall` | 0 | 멈춤·진행 중인 작업·풀림 줄, `-stall.dmp` | 같음 |
+| `--crash-test=exception` | 1 | 치명적 오류 줄 | 같음 |
+| `--crash-test=crash` | 0xC0000005 | 크래시 줄, `-crash.dmp` | 같음 |
+| `--crash-test=borrow` | Debug 3, Release 1 | Debug: 크래시 줄, `crash cause:` 줄, 저장소 기준 경로 `borrowed at Client\App\YOUMUGame.cpp(`, `-terminate.dmp`와 그 comment. Release: `startup error:` 줄 | Debug와 같음 |
+| 크래시 시험 두 개, 모르는 이름(`devices`) | 1 | `startup error:` 줄, Scene 줄·시험 줄 없음 | 같음 |
 
 ## GameplayTimingProbe
 
