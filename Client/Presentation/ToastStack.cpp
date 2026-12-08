@@ -81,8 +81,10 @@ void ToastStack::Initialize(ScreenVisual2DManager &visuals, const IWindowSize &w
 
 void ToastStack::Shutdown() noexcept
 {
-    // The Canvas (and the nodes that draw the icons) goes first, then the icon leases, all before the manager that
-    // counts them shuts down.
+    // Each toast still shown ends its borrows and its nodes go (Remove), then the Canvas, then the icon leases, all
+    // before the manager that counts them shuts down.
+    for (auto &toast : toasts_)
+        Remove(toast);
     canvas_.Reset();
     toasts_.clear();
     visuals_.Reset();
