@@ -56,7 +56,8 @@ void OptionsDisplay::CreatePositionControls()
         const std::string name = std::string("Options.Position.") + PositionAxisNames[axis];
         auto &letter = CreateCaption(context_.Fonts(), content, {left, rowTop, PositionAxisWidth, ControlHeight},
                                      AxisLetterSize, AxisLetterWeight, LabelColor, name + ".Label");
-        SetCaption(context_.Fonts(), letter, axis == 0 ? L"X" : L"Y");
+        SetCaption(context_.Fonts(), letter,
+                   std::wstring(context_.Texts().Get(axis == 0 ? "Options.xLetter" : "Options.yLetter")));
         positionFields_[axis] = CreateButton(
             content, TopLeft({left + PositionAxisWidth, rowTop, PositionNumberWidth, ControlHeight}, contentHeight), L"",
             name);

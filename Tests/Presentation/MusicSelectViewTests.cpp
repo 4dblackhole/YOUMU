@@ -285,9 +285,21 @@ namespace
     std::vector<std::wstring> HintTexts(const JudgeLevel level)
     {
         std::vector<std::wstring> texts;
-        for (const auto &band : song_select::JudgementWindowHint(level).bands)
+        for (const auto &band : song_select::JudgementWindowHint(level, L" ms").bands)
             texts.push_back(band.text);
         return texts;
+    }
+    // A rank's letters come from the text table; its identifier (the skin image Rank.<id>) does not.
+    void TestRankText()
+    {
+        TextCatalog texts("Client/Texts/Languages");
+        Check(RankId(AccuracyScore::FromUnits(AccuracyScore::MaximumUnits)) == "Y" &&
+                  RankText(AccuracyScore::FromUnits(AccuracyScore::MaximumUnits), texts) == L"Y",
+              "100% is rank Y.");
+        Check(RankId(AccuracyScore::FromUnits(98'000'000)) == "SS" &&
+              RankText(AccuracyScore::FromUnits(97'999'999), texts) == L"S",
+              "98% is SS, just under it S.");
+        Check(RankId(AccuracyScore{}) == "F" && RankText(AccuracyScore{}, texts) == L"F", "Under 70% is F.");
     }
     // The JudgeLevel tooltip: half windows at the level boundaries and a two-decimal level, in grade order and
     // colour, with white text only on the dark BAD fill.
@@ -310,9 +322,9 @@ namespace
               "Hundredths round half up (140.625 ms is 140.63).");
         // The same windows as the judgement itself at that level.
         const AccuracyRange range("Check", JudgeLevel{33.33});
-        Check(song_select::HalfWindowText(range.HalfWindow(JudgementGrade::Bad)) == L"\u00B1135.01 ms",
+        Check(song_select::HalfWindowText(range.HalfWindow(JudgementGrade::Bad), L" ms") == L"\u00B1135.01 ms",
               "The hint's BAD window is the judgement's.");
-        const auto hint = song_select::JudgementWindowHint(JudgeLevel{50});
+        const auto hint = song_select::JudgementWindowHint(JudgeLevel{50}, L" ms");
         bool coloured = hint.bands.size() == AccuracyRange::BandCount && hint.label.empty();
         for (std::size_t index = 0; coloured && index < hint.bands.size(); ++index)
         {
@@ -3953,7 +3965,7 @@ namespace
             const auto newest = stored().front();
             auto *box = Find(canvas->Root(), "Alert.Detail");
             const auto detail = box ? textOf(*box, "Text") : std::wstring{};
-            const auto line = std::wstring(RankName(newest.accuracy)) + L" · " + ScoreText(newest.score) + L" · " +
+            const auto line = RankText(newest.accuracy, texts) + L" · " + ScoreText(newest.score) + L" · " +
                               AccuracyText(newest.accuracy);
             const bool named = detail.starts_with(L"Delete fixture [Recorded]\n" + line + L"\nCleared\n");
             Check(named && detail.ends_with(L" UTC"),
@@ -4176,6 +4188,7 @@ int main()
         TestNotationOption();
         TestOsuImportPanel();
         TestJudgementWindowHint();
+        TestRankText();
         TestBackgroundPreview(SongSelectPurpose::Gameplay);
         TestBackgroundPreview(SongSelectPurpose::Editor);
         TestBackgroundCacheLimit();

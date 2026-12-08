@@ -3,6 +3,7 @@
 #include "SongSelectionText.h"
 #include "Presentation/UiKit.h"
 #include "Texts/GameScene/MusicSelectScene/MusicSelectTexts.h"
+#include "Presentation/DisplayText.h"
 
 #include <cmath>
 #include <numbers>
@@ -235,7 +236,8 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
             // A chart without a calculated difficulty shows a dash.
             const auto &level = song.patterns[index].calculatedDifficulty;
             static_cast<void>(CreateNumber(theme_->Fonts(), difficulty, {layout::DifficultyWidth - layout::DifficultyLevelInset - 48.0F, 0.0F, 48.0F, layout::DifficultyHeight},
-                                           level ? std::format(L"{:.2f}", *level) : std::wstring(L"—"), 14.0F, 800,
+                                           level ? std::format(L"{:.2f}",
+                                               *level) : std::wstring(display_text::NoValue), 14.0F, 800,
                                            PureWhite, "Level", TextAlignment::Trailing));
             StyleDifficulty(difficulty, *visuals_, *skin_, index == selection_.PatternIndex());
             difficultyButtonIds_.push_back({difficulty.Id(), index});

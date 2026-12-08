@@ -168,9 +168,11 @@ void SongSelectFooter::LayoutBadge(const PlayControls &controls)
 void SongSelectFooter::RefreshTexts()
 {
     const auto text = MusicSelect(*ui_.texts);
-    ui_.tooltip->Set(*backButton_, ui_kit::Hint(L"", L"Esc"));
-    ui_.tooltip->Set(*goButton_, ui_kit::Hint(L"", L"Enter"));
-    ui_.tooltip->Set(*optionButton_, ui_kit::Hint(std::wstring(ui_.texts->Get("Tooltips.options")), L"Ctrl+O"));
+    const auto &texts = *ui_.texts;
+    ui_.tooltip->Set(*backButton_, ui_kit::Hint(L"", std::wstring(texts.Get("Keys.escape"))));
+    ui_.tooltip->Set(*goButton_, ui_kit::Hint(L"", std::wstring(texts.Get("Keys.enter"))));
+    ui_.tooltip->Set(*optionButton_, ui_kit::Hint(std::wstring(texts.Get("Tooltips.options")),
+                                                  std::wstring(texts.Get("Keys.openOptions"))));
     SetCaption(ui_.theme->Fonts(), *backLabel_, std::wstring(text.back));
     SetCaption(ui_.theme->Fonts(), *goLabel_, std::wstring(text.go));
     if (!playControls_)

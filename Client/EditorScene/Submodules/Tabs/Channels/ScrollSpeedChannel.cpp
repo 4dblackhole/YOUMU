@@ -18,7 +18,7 @@ void ScrollSpeedChannel::DrawLane(const ComposeLane &lane)
     PlotCurve(lane, whole, 1, theme::Brand, scale);
     const float one = scale.Y(1);
     for (float x = lane.left; x < lane.right; x += 6)
-        Box({x, one, 3, 1}, ui_colors::Rgb(0x1F4C99, .35F));
+        Box({x, one, 3, 1}, ui_colors::Faded(ui_colors::theme::Brand, .35F));
     const auto separate = BuildAutomationTrack(document, EffectCommandType::NoteSpeed, {}, true);
     for (std::size_t i = 0; i < separate.commands.size(); ++i)
     {

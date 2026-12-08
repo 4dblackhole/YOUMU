@@ -387,7 +387,7 @@ std::optional<PlayRecord> SongRecordView::RecordAt(const NodeId hovered) const
 
 std::wstring SongRecordView::DescribeRecord(const PlayRecord &record) const
 {
-    const std::wstring text = std::wstring(RankName(record.accuracy)) + L" · " + ScoreText(record.score) + L" · " +
+    const std::wstring text = RankText(record.accuracy, *texts_) + L" · " + ScoreText(record.score) + L" · " +
                         AccuracyText(record.accuracy) + L"\n" + std::wstring(texts_->Get(StatusKey(record))) +
                         OptionTokens(record);
     const auto played =
@@ -427,7 +427,7 @@ void SongRecordView::Show(const std::vector<LoadedRecord> &records)
             tooltip_->Set(row, RecordTooltip(r, records[i].judgements, *texts_, modeOptions_));
         ApplySkinPart(row, *visuals_, *skin_, "Records.Row", theme::SurfacePlate, 0.0F);
         static_cast<void>(CreateNumber(theme_->Fonts(), row, {ContentLeft, 7.0F, 48.0F, 38.0F},
-                                       std::wstring(RankName(r.accuracy)), 20.0F,
+                                       RankText(r.accuracy, *texts_), 20.0F,
                                        800, theme::BrandText, "Rank", TextAlignment::Center));
         // The play's status is a band along the plate's slanted right end, in the colour its chip had
         // (user decision 2026-11-22); the tooltip's first line names it.

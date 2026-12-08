@@ -1,6 +1,7 @@
 #include "OptionsAudio.h"
 #include "OptionsPanelStyle.h"
 #include "Presentation/UiKit.h"
+#include "Presentation/DisplayText.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -72,7 +73,8 @@ void OptionsAudio::CreateOffsetControls()
     // Whole milliseconds within int32; a drag moves a millisecond per Canvas unit.
     const NumberBoxRange range{std::numeric_limits<std::int32_t>::min(), std::numeric_limits<std::int32_t>::max(), 1,
                                0};
-    auto look = NumberBoxLook(context_.Theme(), FieldBoxWidth, L"ms");
+    auto look = NumberBoxLook(context_.Theme(), FieldBoxWidth,
+                              display_text::UnitOf(context_.Texts().Get(display_text::MillisecondsSuffixKey)));
     look.pixelsPerStep = OffsetPixelsPerMs;
     look.dragThreshold = NumberDragThreshold;
     const Rect box = TopLeft({ContentLeft, top + ControlOffset, FieldBoxWidth, ControlHeight}, contentHeight);

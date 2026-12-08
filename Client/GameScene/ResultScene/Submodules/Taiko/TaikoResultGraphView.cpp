@@ -3,6 +3,7 @@
 #include "TaikoResultLayout.h"
 #include "TaikoResultView.h"
 #include "Texts/GameScene/ResultScene/ResultTexts.h"
+#include "Presentation/DisplayText.h"
 #include <algorithm>
 #include <cmath>
 
@@ -15,7 +16,8 @@ namespace
     std::wstring Clock(double seconds)
     {
         const auto whole = static_cast<long long>(std::floor(std::abs(seconds)));
-        return std::format(L"{}{}:{:02}", seconds < 0 && whole > 0 ? L"−" : L"", whole / 60, whole % 60);
+        const auto sign = seconds < 0 && whole > 0 ? display_text::Minus : std::wstring_view{};
+        return std::format(L"{}{}:{:02}", sign, whole / 60, whole % 60);
     }
 } // namespace
 void TaikoResultView::BuildGraphs(Visual2DNode &root)
@@ -97,10 +99,13 @@ void TaikoResultView::BuildGraphLabels(Visual2DNode &root, const taiko_result_ui
           {12, 700, Caption, TextAlignment::Trailing});
     const float histogramAxis = HistogramTop + ChartHeight + 4;
     NumberLabel(root, {c.rightX, histogramAxis, third, 16},
-                std::format(L"{} −{:.0f} ms", text.early, data.halfRangeMilliseconds), axis, false);
+                std::format(L"{} {}{:.0f}{}", text.early, display_text::Minus, data.halfRangeMilliseconds,
+                            texts_->Get(display_text::MillisecondsSuffixKey)),
+                axis, false);
     NumberLabel(root, {c.rightX + third, histogramAxis, third, 16}, L"0", centered(axis, TextAlignment::Center), false);
     NumberLabel(root, {c.rightX + third * 2, histogramAxis, third, 16},
-                std::format(L"+{:.0f} ms {}", data.halfRangeMilliseconds, text.late),
+                std::format(L"{}{:.0f}{} {}", display_text::Plus, data.halfRangeMilliseconds,
+                            texts_->Get(display_text::MillisecondsSuffixKey), text.late),
                 centered(axis, TextAlignment::Trailing), false);
     Label(root, {c.rightX, 417, c.sideWidth, 20}, std::wstring(text.scatter), caption);
     const float scatterAxis = ScatterTop + ChartHeight + 4;

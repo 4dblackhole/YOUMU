@@ -4,6 +4,7 @@
 #include "SongBackgroundPreview.h"
 #include "SongSelectLayout.h"
 #include "SongSelectionText.h"
+#include "Presentation/DisplayText.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -83,7 +84,7 @@ namespace
     {
         // The last note decides a song's length, not its background sound (user decision 12-03).
         if (!pattern.chartEndSeconds)
-            return L"—";
+            return std::wstring(display_text::NoValue);
         const auto seconds = static_cast<std::int64_t>(*pattern.chartEndSeconds);
         return std::format(L"{}:{:02}", seconds / 60, seconds % 60);
     }
@@ -130,7 +131,8 @@ SongInformationPanel::SongInformationPanel(Visual2DNode &board, const SongSelect
                                   "SelectedDifficulty")),
       levelBadge_(CreateSkinPanel(*difficultyBlock_, ui, "LevelBadge", "Detail.LevelBadge", theme::Sun)),
       // The value comes from the catalog; a chart without a calculated difficulty shows a dash.
-      levelValue_(CreateNumber(ui.theme->Fonts(), *levelBadge_, {0.0F, 0.0F, BadgeWidth, BadgeHeight}, L"—", 14.0F, 800,
+      levelValue_(CreateNumber(ui.theme->Fonts(), *levelBadge_, {0.0F, 0.0F, BadgeWidth, BadgeHeight},
+                  std::wstring(display_text::NoValue), 14.0F, 800,
                                theme::BrandDeep, "SelectedLevel", TextAlignment::Center)),
       statRules_(CreateRules(*panel_, std::make_index_sequence<std::tuple_size_v<decltype(statRules_)>>{})),
       stats_(CreateStats(ui.theme->Fonts(), *panel_))
@@ -154,12 +156,13 @@ void SongInformationPanel::SetBounds(const Rect bounds)
 
 void SongInformationPanel::RefreshTexts()
 {
-    const std::array<std::wstring, StatCount> captions{L"Base BPM",
-                                                       std::wstring(ui_.texts->Get("MusicSelect.durationLabel")),
-                                                       L"Notes",
-                                                       std::wstring(ui_.texts->Get("MusicSelect.judgeLevelLabel")),
-                                                       std::wstring(ui_.texts->Get("MusicSelect.hpLevelLabel")),
-                                                       L"Mode"};
+    const auto &texts = *ui_.texts;
+    const std::array<std::wstring, StatCount> captions{std::wstring(texts.Get("MusicSelect.baseBpmLabel")),
+                                                       std::wstring(texts.Get("MusicSelect.durationLabel")),
+                                                       std::wstring(texts.Get("MusicSelect.notesLabel")),
+                                                       std::wstring(texts.Get("MusicSelect.judgeLevelLabel")),
+                                                       std::wstring(texts.Get("MusicSelect.hpLevelLabel")),
+                                                       std::wstring(texts.Get("MusicSelect.modeLabel"))};
     for (std::size_t i = 0; i < captions.size(); ++i)
         SetCaption(ui_.theme->Fonts(), *stats_[i].caption, captions[i]);
 }
@@ -207,7 +210,7 @@ void SongInformationPanel::ShowPattern(const SongCatalogPattern &pattern, const 
     SetCaption(ui_.theme->Fonts(), *patternLabel_, PatternName(pattern, notation));
     RequireComponent<TextVisualComponent>(*levelValue_)
         .SetText(pattern.calculatedDifficulty ? std::format(L"{:.2f}", *pattern.calculatedDifficulty)
-                                              : std::wstring(L"—"));
+                                              : std::wstring(display_text::NoValue));
     const std::wstring creator = MakerName(pattern, notation);
     SetCaption(ui_.theme->Fonts(), *creatorLabel_, creator);
     ui_.tooltip->Set(*creatorLabel_, {AllNames(pattern.pattern.makers, pattern.pattern.romanizedMaker)});
@@ -244,15 +247,17 @@ void SongInformationPanel::ShowStats(const SongCatalogPattern &pattern)
     // timing sections is its tooltip.
     const bool knownBase = std::isfinite(pattern.pattern.baseBpm) && pattern.pattern.baseBpm > 0;
     const auto range = BpmRangeText(pattern);
-    SetStatHint(BpmStat, range.empty() ? TooltipContent{} : TooltipContent{L"BPM " + range});
-    SetStatHint(JudgeLevelStat, JudgementWindowHint(pattern.pattern.judgementLevel));
+    SetStatHint(BpmStat, range.empty() ? TooltipContent{}
+                                       : TooltipContent{ui_.texts->Format("MusicSelect.bpmRangeFormat", range)});
+    SetStatHint(JudgeLevelStat, JudgementWindowHint(pattern.pattern.judgementLevel,
+                                                    ui_.texts->Get(display_text::MillisecondsSuffixKey)));
     const std::array<std::wstring, StatCount> values{
-        knownBase ? BpmText(pattern.pattern.baseBpm) : std::wstring(L"—"),
+        knownBase ? BpmText(pattern.pattern.baseBpm) : std::wstring(display_text::NoValue),
         DurationText(pattern),
-        pattern.noteCount ? std::to_wstring(*pattern.noteCount) : std::wstring(L"—"),
+        pattern.noteCount ? std::to_wstring(*pattern.noteCount) : std::wstring(display_text::NoValue),
         std::format(L"{:.2f}", pattern.pattern.judgementLevel.Value()),
         std::format(L"{:.2f}", pattern.pattern.hpLevel.Value()),
-        pattern.pattern.mode.empty() ? std::wstring(L"—") : DecodeDisplayText(pattern.pattern.mode)};
+        pattern.pattern.mode.empty() ? std::wstring(display_text::NoValue) : DecodeDisplayText(pattern.pattern.mode)};
     for (std::size_t i = 0; i < values.size(); ++i)
     {
         stats_[i].caption->SetVisible(true);

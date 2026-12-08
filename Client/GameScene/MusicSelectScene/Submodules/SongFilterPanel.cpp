@@ -1,6 +1,7 @@
 #include "SongFilterPanel.h"
 #include "SongSelectionText.h"
 #include "Presentation/UiKit.h"
+#include "Presentation/DisplayText.h"
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -210,7 +211,7 @@ void SongFilterPanel::RefreshValues()
     {
         const auto &value = i + 1 == fields_.size() ? draft_.tag : draft_.values[i];
         const bool available = RowAvailable(i / 2);
-        SetFieldText(*fields_[i], available ? std::wstring_view{value} : L"—");
+        SetFieldText(*fields_[i], available ? std::wstring_view{value} : display_text::NoValue);
     }
     RefreshRows();
 }

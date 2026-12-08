@@ -17,10 +17,10 @@ namespace
     constexpr float Padding = 12, ColumnWidth = 64, PlateHeight = VolumeOverlay::CornerTop - BottomMargin;
     constexpr float TrackWidth = 8, TrackHeight = 80, TrackBottom = 34, LabelHeight = 18, ValueHeight = 22;
     constexpr float PlateWidth = Padding * 2 + ColumnWidth * 3;
-    constexpr auto PlateColour = ui_colors::Rgb(0x142F5E, .86F);
+    constexpr auto PlateColour = ui_colors::Faded(ui_colors::theme::BrandDeep, .86F);
     constexpr Color TrackColour{1, 1, 1, .18F}, CaptionColour{1, 1, 1, .62F};
-    // Captions are English, like the options' item names.
-    constexpr std::array<const wchar_t *, 3> Captions{L"Master", L"Music", L"Effects"};
+    // The captions' text keys, in VolumeTarget order.
+    constexpr std::array<std::string_view, 3> CaptionKeys{"Volume.master", "Volume.music", "Volume.effects"};
 
     void Paint(Visual2DNode &node, const Color colour)
     {
@@ -151,7 +151,7 @@ void VolumeOverlay::Refresh(const VolumeTarget target)
         const bool active = static_cast<VolumeTarget>(i) == target;
         const auto percent = volumes.*ChannelOf(static_cast<VolumeTarget>(i));
         auto &label = Text(*meter.label);
-        const std::wstring caption(Captions[i]);
+        const std::wstring caption(texts_->Get(CaptionKeys[i]));
         if (label.Text() != caption)
         {
             label.SetText(caption);

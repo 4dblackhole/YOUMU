@@ -58,7 +58,8 @@ void OptionsGeneral::CreateSongsControls()
     songsDefault_ = CreateButton(
         content, TopLeft({ContentLeft, controlTop + ControlHeight + 6, 160, ButtonHeight}, contentHeight), L"",
         "Options.Songs.Default");
-    SetColors(*songsDefault_, {1, 1, 1, 0}, ui_colors::Rgb(0x1F4C99, .06F), ui_colors::Rgb(0x1F4C99, .12F),
+    SetColors(*songsDefault_, {1, 1, 1, 0}, ui_colors::Faded(ui_colors::theme::Brand, .06F),
+              ui_colors::Faded(ui_colors::theme::Brand, .12F),
               {1, 1, 1, 0});
     auto &defaultText = RequireComponent<TextVisualComponent>(*songsDefault_);
     StyleCaption(context_.Fonts(), defaultText, 13, 800, ui_colors::theme::BrandText);

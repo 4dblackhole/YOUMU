@@ -117,7 +117,7 @@ void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, cons
         }
         const bool now = m == current;
         canvas.Box({std::round(x0), top + 2, now ? 2.0F : 1.5F, numberHeight + lane - 2},
-                   now ? ui_colors::theme::Brand : ui_colors::Rgb(0x142F5E, .7F));
+                   now ? ui_colors::theme::Brand : ui_colors::Faded(ui_colors::theme::BrandDeep, .7F));
         canvas.Box({std::round(x0), laneTop, 2, lane}, White);
         canvas.Text({x0 + 5, top, 60, 14}, std::to_wstring(m + 1), now ? 14.0F : 13.0F,
                     now ? ui_colors::theme::Brand : ui_colors::Rgb(0x2A4269, .75F));
