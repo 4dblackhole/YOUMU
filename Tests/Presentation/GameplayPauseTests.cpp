@@ -8,6 +8,7 @@
 #include "GameScene/RhythmTestScene/Submodules/GameplayLoadingSettings.h"
 #include "GameScene/RhythmTestScene/Submodules/LoadingStartWait.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayPauseMenu.h"
+#include "GameScene/RhythmTestScene/Submodules/GameplaySkipButton.h"
 #include "GameScene/RhythmTestScene/RhythmTestScene.h"
 #include "Presentation/BackgroundLayout.h"
 #include "Taiko/Results/TaikoPlayResult.h"
@@ -65,13 +66,15 @@ namespace
     class NullRenderer final : public Visual2DRenderSystem
     {
       public:
+        // Sized: every image loads with a handle of its own and reports this pixel size.
+        std::optional<Size> imageSize;
         std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &, ImageFit) override
         {
-            return ImageHandle{};
+            return imageSize ? ImageHandle{++loadedImages_} : ImageHandle{};
         }
         std::optional<Size> GetImageSize(ImageHandle) const noexcept override
         {
-            return std::nullopt;
+            return imageSize;
         }
         void SubmitScreen(const Visual2DCanvas &, const RenderContext &, Point,
                           std::uint32_t) override
@@ -89,6 +92,9 @@ namespace
                              const RenderContext &) override
         {
         }
+
+      private:
+        std::uint64_t loadedImages_{};
     };
     const Visual2DNode *Find(const Visual2DNode &node, std::string_view name)
     {
@@ -98,6 +104,94 @@ namespace
             if (const auto *found = Find(*child, name))
                 return found;
         return nullptr;
+    }
+    // A PNG's pixel size from its header.
+    [[nodiscard]] Size PngSize(const std::filesystem::path &path)
+    {
+        std::ifstream file(path, std::ios::binary);
+        std::array<unsigned char, 24> header{};
+        file.read(reinterpret_cast<char *>(header.data()), header.size());
+        Check(file.gcount() == 24, "A skin image must be a PNG.");
+        const auto word = [&header](std::size_t at) {
+            return static_cast<float>((header[at] << 24) | (header[at + 1] << 16) | (header[at + 2] << 8) | header[at + 3]);
+        };
+        return {word(16), word(20)};
+    }
+    // Each row has its name image, and the shipped Default Skin images fit the layout at their 1080p size (x 2/3): the
+    // row and stepper art is as wide as the layout and every name ends before its row's stepper.
+    void CheckPauseRowImages(const Visual2DCanvas &canvas, const SkinSetSelection &skin)
+    {
+        for (std::size_t row = 0; row < 4; ++row)
+        {
+            const auto *frame = Find(canvas.Root(), "Pause.Row." + std::to_string(row));
+            Check(frame && Find(*frame, "Pause.Name"), "Every pause row draws its name image.");
+        }
+        const auto logical = [&skin](const char *key) {
+            const auto size = PngSize(skin.Image("InGame", key));
+            return Size{size.width * 2 / 3, size.height * 2 / 3};
+        };
+        const auto *resume = Find(canvas.Root(), "Pause.Row.0");
+        const auto *selector = resume ? Find(*resume, "Pause.Selector") : nullptr;
+        if (!selector)
+            throw std::runtime_error("Resume has its stepper.");
+        const float stepperLeft = selector->BoundsInCanvas().x - resume->BoundsInCanvas().x;
+        Check(std::abs(logical("Pause.Row").width - 306) < .5F && std::abs(logical("Pause.Stepper").width - 136) < .5F &&
+                  std::abs(selector->NodeSize().width - 136) < .001F,
+              "The row and stepper art match the 306-wide row and the 136-wide stepper.");
+        for (const auto *key : {"Pause.Resume", "Pause.Rewind", "Pause.Retry", "Pause.Retire", "Pause.Resume.Selected",
+                                "Pause.Rewind.Selected", "Pause.Retry.Selected", "Pause.Retire.Selected"})
+        {
+            const auto name = logical(key);
+            Check(name.height <= 52 && 22 + name.width + 8 <= stepperLeft, "Every name image ends before its row's stepper.");
+        }
+    }
+    // The SKIP button shows only while available, at the right under the lane at the image's 1080p size, and a left
+    // press on it (not beside it) reports the skip. It hides as soon as SKIP is no longer possible.
+    void TestSkipButton()
+    {
+        NullRenderer renderer;
+        renderer.imageSize = Size{302, 81};
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        GameplaySkipButton button(visuals, skin);
+        InputState input;
+        Check(!button.Update(input, false, 1280, 720) && !button.Visible() && visuals.CanvasCount() == 0,
+              "No SKIP button (or Canvas) while SKIP is not possible.");
+        Check(!button.Update(input, true, 1280, 720) && button.Visible(), "The SKIP button shows while SKIP is possible.");
+        auto *canvas = visuals.FindCanvas(1);
+        const auto *node = canvas ? Find(canvas->Root(), "Gameplay.Skip") : nullptr;
+        if (!node)
+            throw std::runtime_error("SKIP button missing.");
+        const auto bounds = node->BoundsInCanvas();
+        // Canvas positions are from the screen's centre with +Y up.
+        Check(std::abs(bounds.width - 302.0F * 2 / 3) < .01F && std::abs(bounds.height - 54) < .01F,
+              "SKIP is the image at its 1080p size.");
+        Check(std::abs(bounds.x + bounds.width - (640 - 41.5F)) < .01F && std::abs(bounds.y + bounds.height - 8) < .01F,
+              "SKIP's top is 352 down and its right edge 41.5 in from the right.");
+        const auto pressAt = [&](float x, float y)
+        {
+            InputStateTestAccess::Begin(input);
+            InputStateTestAccess::Pointer(input, x, y);
+            InputStateTestAccess::Button(input, true);
+            const bool pressed = button.Update(input, true, 1280, 720);
+            InputStateTestAccess::Begin(input);
+            InputStateTestAccess::Button(input, false);
+            static_cast<void>(button.Update(input, true, 1280, 720));
+            return pressed;
+        };
+        // The window's origin is its top-left with +Y down.
+        const float centreX = 640 + bounds.x + bounds.width / 2, centreY = 360 - (bounds.y + bounds.height / 2);
+        Check(!pressAt(640 + bounds.x - 10, centreY), "A press beside the button does not skip.");
+        Check(pressAt(centreX, centreY), "A left press on the button skips.");
+        Check(!button.Update(input, false, 1280, 720) && !button.Visible(), "The button hides once SKIP is gone.");
+        InputStateTestAccess::Begin(input);
+        InputStateTestAccess::Pointer(input, centreX, centreY);
+        InputStateTestAccess::Button(input, true);
+        Check(!button.Update(input, false, 1280, 720), "A press while SKIP is not possible does nothing.");
+        button.Shutdown();
+        Check(visuals.CanvasCount() == 0, "The SKIP Canvas is owned and released.");
     }
     void TestMenu()
     {
@@ -141,9 +235,12 @@ namespace
         if (!firstRow || !secondRow)
             throw std::runtime_error("The Penpot action rows must exist.");
         const auto firstBounds = firstRow->BoundsInCanvas(), secondBounds = secondRow->BoundsInCanvas();
-        Check(std::abs(firstBounds.width - 533) < .001F && std::abs(firstBounds.height - 52) < .001F &&
+        Check(std::abs(firstBounds.width - 306) < .001F && std::abs(firstBounds.height - 52) < .001F &&
                   std::abs(firstBounds.y - secondBounds.y - 62) < .001F,
-              "Pause rows are 533x52 with 10 between Resume and Rewind.");
+              "Pause rows are 306x52 (the 293 card and its slant) with 10 between Resume and Rewind.");
+        const auto *panelNode = Find(canvas->Root(), "Pause.Panel");
+        Check(panelNode && std::abs(panelNode->NodeSize().width - 293) < .001F, "The pause card is 293 wide (2/3 of 440).");
+        CheckPauseRowImages(*canvas, skin);
         const auto *title = Find(canvas->Root(), "Pause.Title");
         const auto *preparing = Find(canvas->Root(), "Pause.Preparing");
         Check(title && title->GetComponent<TextVisualComponent>()->Text() == L"PAUSED" && preparing,
@@ -218,10 +315,14 @@ namespace
         }
         texts.SetLanguage(Language::English);
         static_cast<void>(menu.Update(input));
+        // The rows' names are images: the only texts are the title and the two values, without descriptions.
         const auto packets = canvas->BuildDrawList();
-        Check(std::ranges::any_of(packets,
-                                  [](const auto &packet) { return PacketText(packet) && PacketText(packet)->value == L"Resume"; }),
-              "Pause menu must use the current language.");
+        const auto drawnTexts = std::ranges::count_if(
+            packets, [](const auto &packet) { return PacketText(packet) != nullptr && !PacketText(packet)->value.empty(); });
+        Check(drawnTexts == 3 && std::ranges::none_of(packets, [](const auto &packet) {
+                  return PacketText(packet) && (PacketText(packet)->value == L"Resume" || PacketText(packet)->value == L"Start over");
+              }),
+              "The pause menu draws no row names or descriptions as text.");
         menu.Show(1280, 720, false, 12);
         const auto *waiting = Find(canvas->Root(), "Pause.Preparing");
         Check(waiting && waiting->IsVisible() && !Find(canvas->Root(), "Pause.0")->IsEnabled(),
@@ -232,7 +333,7 @@ namespace
         const auto *resumeSelector = Find(*Find(canvas->Root(), "Pause.Row.0"), "Pause.Selector");
         const auto *resumeValue = resumeSelector ? Find(*resumeSelector, "Pause.Value") : nullptr;
         const bool resumeValueReadable =
-            resumeValue && resumeValue->GetComponent<TextVisualComponent>()->Text() == L"1.0 s back";
+            resumeValue && resumeValue->GetComponent<TextVisualComponent>()->Text() == L"1.0s";
         Check(!Find(canvas->Root(), "Pause.Preparing")->IsVisible() && !Find(canvas->Root(), "Pause.0")->IsEnabled() &&
               resumeValueReadable,
               "A failed preparation keeps Resume/Rewind off without the band and keeps their values readable.");
@@ -251,7 +352,7 @@ namespace
         Check(visuals.CanvasCount() == 0, "Pause Canvas must be owned and released.");
     }
     // The scene starts the menu from the Option.ini choice; only a value changed in the menu is saved again.
-    // Korean shows the values as "n초 앞으로" and "n마디 앞으로"; English and Japanese keep "s back"/"bars back".
+    // Korean shows the values as "n초" and "n마디"; English and Japanese keep "ns"/"n bars".
     void TestSavedChoiceAndValueText()
     {
         NullRenderer renderer;
@@ -284,11 +385,11 @@ namespace
                 throw std::runtime_error("Pause value text missing.");
             return std::wstring(value->GetComponent<TextVisualComponent>()->Text());
         };
-        Check(valueText("Pause.Row.0") == L"0.0초 앞으로" && valueText("Pause.Row.1") == L"12마디 앞으로",
-              "Korean shows the Resume and Rewind values as n초 앞으로 and n마디 앞으로.");
+        Check(valueText("Pause.Row.0") == L"0.0초" && valueText("Pause.Row.1") == L"12마디",
+              "Korean shows the Resume and Rewind values as n초 and n마디, without 앞으로.");
         static_cast<void>(menu.HandleKey(VK_RIGHT));
         Check(menu.ChoiceChanged() && menu.Choice().leadIn.count() == 500'000 &&
-                  valueText("Pause.Row.0") == L"0.5초 앞으로",
+                  valueText("Pause.Row.0") == L"0.5초",
               "Changing a value in the menu marks the choice for saving.");
         static_cast<void>(menu.HandleKey(VK_LEFT));
         Check(menu.ChoiceChanged() && menu.Choice().leadIn.count() == 0,
@@ -298,8 +399,8 @@ namespace
         {
             texts.SetLanguage(language);
             static_cast<void>(menu.Update(input));
-            Check(valueText("Pause.Row.0") == L"0.0 s back" && valueText("Pause.Row.1") == L"12 bars back",
-                  "English and Japanese keep the English value wording.");
+            Check(valueText("Pause.Row.0") == L"0.0s" && valueText("Pause.Row.1") == L"12 bars",
+                  "English and Japanese keep the English value wording, without back.");
         }
         menu.Shutdown();
     }
@@ -1196,6 +1297,9 @@ namespace
                 CheckAutomaticFocus(ctx);
                 CheckDebugTimeline(ctx);
                 CheckRestartHold(ctx);
+                CheckSkip(ctx);
+                CheckSkipStress(ctx);
+                CheckSkipEdges(ctx);
                 CheckLocalOffsetKeys(ctx);
                 CheckPlayWithoutMusic(ctx);
                 CheckUnreadableMusic(ctx);
@@ -1382,23 +1486,23 @@ namespace
                 const auto samples = sampleStarts;
                 InputStateTestAccess::Begin(input);
                 const auto ticks = ctx.audio.CaptureClockSnapshot().performanceCounterTicks;
-                InputStateTestAccess::Press(input, VK_SPACE, ticks);
+                InputStateTestAccess::Press(input, VK_F9, ticks);
                 InputStateTestAccess::Press(input, 'C', ticks + 1);
                 [[maybe_unused]] const auto beforeFrozen = std::chrono::steady_clock::now();
                 frame();
                 [[maybe_unused]] const auto afterFrozen = std::chrono::steady_clock::now();
                 Check(controller.CurrentState() == PlayState::Gameplay && !controller.PauseMenuOpen() &&
                       controller.Session().FinalizedNoteCount() == priorNotes + 1,
-                      "A note input after Space in the same batch must still be judged and play a hit sound.");
+                      "A note input after F9 in the same batch must still be judged and play a hit sound.");
                 Check(sampleStarts > samples,
-                      "A note input after Space in the same batch must still be judged and play a hit sound.");
+                      "A note input after F9 in the same batch must still be judged and play a hit sound.");
                 const auto frozen = controller.Time();
-                edge(VK_SPACE, false);
+                edge(VK_F9, false);
                 edge('C', false);
 #if defined(_DEBUG)
                 InputStateTestAccess::Begin(input);
                 frame(.5);
-                Check(controller.Time() == frozen, "Space must freeze the chart clock without opening the menu.");
+                Check(controller.Time() == frozen, "F9 must freeze the chart clock without opening the menu.");
                 edge('1', true, .25);
                 Check(controller.Time() == frozen - RhythmDuration{250'000}, "Key 1 must move backwards at 1x.");
                 const auto noRepeatedMiss = [&]
@@ -1443,21 +1547,21 @@ namespace
                 Check(controller.Session().FinalizedNoteCount() == priorNotes + 1 && controller.Time() == frozen,
                       "A restored note must be playable while the clock stays frozen.");
                 edge('C', false);
-                edge(VK_SPACE, true);
+                edge(VK_F9, true);
                 WaitForGameplay(controller, ctx);
                 Check(musicStarts.back().startPositionMicroseconds == static_cast<std::uint64_t>(frozen.count()),
-                      "Space resume must align music to the frozen chart position.");
-                edge(VK_SPACE, false);
-                edge(VK_SPACE, true);
-                edge(VK_SPACE, false);
+                      "F9 resume must align music to the frozen chart position.");
+                edge(VK_F9, false);
+                edge(VK_F9, true);
+                edge(VK_F9, false);
                 const auto stopped = controller.Time();
                 InputStateTestAccess::Begin(input);
                 const auto resumeTicks = ctx.audio.CaptureClockSnapshot().performanceCounterTicks;
-                InputStateTestAccess::Press(input, VK_SPACE, resumeTicks);
+                InputStateTestAccess::Press(input, VK_F9, resumeTicks);
                 InputStateTestAccess::Press(input, VK_ESCAPE, resumeTicks + 1);
                 frame();
                 Check(controller.CurrentState() == PlayState::Pause && controller.PauseMenuOpen(),
-                      "ESC after Space in one batch must cancel resume preparation and open the normal menu.");
+                      "ESC after F9 in one batch must cancel resume preparation and open the normal menu.");
                 edge('2', true, .5);
                 Check(controller.Time() == stopped, "Debug seeking must not run inside the ESC menu.");
 #else
@@ -1476,9 +1580,9 @@ namespace
                 const auto lowerBound = chartMicroseconds(afterFrozen, beforeLastFrame) - 1'000;
                 const auto upperBound = chartMicroseconds(beforeFrozen, std::chrono::steady_clock::now()) + 1'000;
                 Check(progress > 0 && progress >= lowerBound && progress <= upperBound,
-                      "Release must ignore Space and all four debug timeline keys.");
+                      "Release must ignore F9 and all four debug timeline keys.");
                 Check(controller.CurrentState() == PlayState::Gameplay,
-                      "Release must ignore Space and all four debug timeline keys.");
+                      "Release must ignore F9 and all four debug timeline keys.");
 #endif
                 controller.Shutdown();
             }
@@ -1515,6 +1619,249 @@ namespace
 
         // The default backquote restart key restarts the attempt only after a half-second hold; a tap, the old
         // R key and a key held on through a restart must leave the attempt running.
+        // SKIP: the fixture's first note is 12.25 s in, so Space or the button moves the clock to 10.25 s through the
+        // Resume/Rewind seek. Mashing, Space under the menu, ESC or Rewind right after it, the music start, the clock
+        // and the first note's judgement time after the move, HP, and the recorded controls.
+        void CheckSkip(const UpdateContext &ctx)
+        {
+            constexpr RhythmTime firstNote{12'250'000}, target{10'250'000};
+            auto loaded = TaikoMode(PlaySessionOptions{}).CreateSession(Pattern());
+            Check(loaded.Succeeded(), "SKIP fixture must load.");
+            GameplaySessionController controller({"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, skins_,
+                                                   workers_, false, std::move(loaded.session));
+            controller.InitializeSession();
+            controller.Start(*services_, RhythmTime{-2'000'000});
+            Check(!controller.SkipTarget() && !controller.Skip(ctx), "SKIP waits until the clock runs.");
+            WaitForGameplay(controller, ctx);
+            Check(controller.SkipTarget() == target, "A first note 12.25 s in offers SKIP to 2 s before it.");
+            InputState input;
+            const auto frame = [&] { controller.Update({0.0, ctx.totalSeconds, ctx.updateIndex, input, ctx.audio, {}}); };
+            const auto press = [&](std::initializer_list<std::uint16_t> keys)
+            {
+                InputStateTestAccess::Begin(input);
+                auto ticks = ctx.audio.CaptureClockSnapshot().performanceCounterTicks;
+                for (const auto key : keys)
+                {
+                    InputStateTestAccess::Press(input, key, ticks);
+                    InputStateTestAccess::Release(input, key, ++ticks);
+                    ++ticks;
+                }
+                frame();
+            };
+            const auto resumes = musicResumes;
+            // Mashing Space in one batch skips once; the presses after it wait for the seek.
+            press({VK_SPACE, VK_SPACE, VK_SPACE});
+            Check(controller.CurrentState() == PlayState::Pause && !controller.PauseMenuOpen() &&
+                      controller.Time() == target,
+                  "Space moves the clock to 2 s before the first note and waits for the music seek, without the menu.");
+            press({VK_SPACE});
+            Check(controller.Time() == target && !controller.Skip(ctx), "SKIP during its seek does nothing more.");
+            WaitForGameplay(controller, ctx);
+            Check(musicStarts.back().startPositionMicroseconds == static_cast<std::uint64_t>(target.count()) &&
+                      musicResumes == resumes + 1,
+                  "The music starts once, at the target.");
+            CheckClockAlignment(ctx, target, controller);
+            Check(!controller.SkipTarget(), "SKIP is gone once the clock reached its target.");
+            press({VK_SPACE});
+            Check(controller.CurrentState() == PlayState::Gameplay && controller.Time() >= target,
+                  "Space after the target plays on.");
+            Check(controller.Session().FinalizedNoteCount() == 0 && controller.Session().CanUseHp() && !controller.HpDisabled(),
+                  "SKIP judges nothing and keeps HP and records.");
+            // The first note after the move is judged against the music: press when the clock reaches it.
+            InputState empty;
+            while (controller.Time() < firstNote)
+                controller.Update({0.0, ctx.totalSeconds, ctx.updateIndex, empty, ctx.audio, {}});
+            InputStateTestAccess::Begin(input);
+            const auto hitTicks = ctx.audio.CaptureClockSnapshot().performanceCounterTicks;
+            InputStateTestAccess::Press(input, 'C', hitTicks);
+            frame();
+            const auto expectedError = ScheduledChartTime(ctx, target, hitTicks) - firstNote;
+            const auto hit = std::ranges::find_if(controller.Feedback(), [](const GameplayFeedback &feedback) {
+                const auto *note = std::get_if<GameplayNoteFeedback>(&feedback);
+                return note != nullptr && std::ranges::any_of(note->result.events, [](const auto &event) {
+                    return event.type == NoteEventType::HitAccepted;
+                });
+            });
+            Check(hit != controller.Feedback().end(), "The first note after SKIP takes the hit.");
+            const auto &events = std::get<GameplayNoteFeedback>(*hit).result.events;
+            const auto accepted = std::ranges::find(events, NoteEventType::HitAccepted, &NoteEvent::type);
+            const auto errorGap = accepted->judgement.signedError - expectedError;
+            Check(errorGap >= RhythmDuration{-5'000} && errorGap <= RhythmDuration{5'000} &&
+                      controller.Session().FinalizedNoteCount() == 1,
+                  "After SKIP the first note's judgement time follows the music start.");
+            InputStateTestAccess::Begin(input);
+            InputStateTestAccess::Release(input, 'C', ctx.audio.CaptureClockSnapshot().performanceCounterTicks);
+            frame();
+            // Rewind goes back before the target: SKIP is offered again, and Space with ESC in one batch skips and
+            // then opens the menu at the target.
+            controller.OpenPauseMenu(ctx);
+            Check(controller.RewindFromPause(ctx, 4) && controller.Time() == RhythmTime{8'250'000} &&
+                      controller.Session().FinalizedNoteCount() == 0,
+                  "Rewind after SKIP restores the note it judged.");
+            WaitForGameplay(controller, ctx);
+            Check(controller.SkipTarget() == target, "SKIP is offered again after Rewind went back before its target.");
+            // Under the pause menu neither Space nor the button moves the clock.
+            controller.OpenPauseMenu(ctx);
+            const auto paused = controller.Time();
+            press({VK_SPACE});
+            Check(!controller.SkipTarget() && !controller.Skip(ctx) && controller.Time() == paused,
+                  "SKIP does nothing under the pause menu.");
+            Check(controller.ResumeFromPause(ctx, RhythmDuration{}), "Resume from the menu.");
+            WaitForGameplay(controller, ctx);
+            press({VK_SPACE, VK_ESCAPE});
+            Check(controller.PauseMenuOpen() && controller.Time() == target,
+                  "ESC right after SKIP opens the menu at the target.");
+            Check(controller.RewindFromPause(ctx, 4) && controller.Time() == RhythmTime{6'250'000},
+                  "Rewind from the menu right after SKIP.");
+            WaitForGameplay(controller, ctx);
+            // The button skips at this frame's clock like the key.
+            Check(controller.Skip(ctx) && controller.Time() == target, "The SKIP button moves to the same target.");
+            WaitForGameplay(controller, ctx);
+            controller.OpenPauseMenu(ctx);
+            controller.RetireFromPause();
+            const auto result = controller.TakeResult();
+            if (!result)
+                throw std::runtime_error("SKIP fixture must end with a result.");
+            const auto &controls = result->Summary().controls;
+            const auto skips = std::ranges::count(controls, PlayControlType::Skip, &PlayControlEvent::type);
+            const auto skipToTarget = [target](const PlayControlEvent &control) {
+                if (control.type != PlayControlType::Skip)
+                    return true;
+                return control.to == target && control.from < target && !control.pauseMenuShown;
+            };
+            Check(skips == 3 && std::ranges::all_of(controls, skipToTarget),
+                  "Each SKIP records one Skip control from its press time to the target, without the menu.");
+            controller.Shutdown();
+        }
+        // A chart whose only note is at position; started at -2 s and running.
+        [[nodiscard]] std::unique_ptr<GameplaySessionController> RunningWithNoteAt(const UpdateContext &ctx,
+                                                                                    const MusicalPosition position,
+                                                                                    const double accelerate = 1.0)
+        {
+            PatternDocument pattern;
+            pattern.mode = "Taiko";
+            pattern.notes.push_back({.position = position, .keyType = 1});
+            PlaySessionOptions options;
+            options.play.accelerate = accelerate;
+            auto loaded = TaikoMode(options).CreateSession(pattern);
+            Check(loaded.Succeeded(), "SKIP edge fixture must load.");
+            auto controller = std::make_unique<GameplaySessionController>(
+                GameplayLaunchRequest{"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, skins_, workers_, false,
+                std::move(loaded.session));
+            controller->InitializeSession();
+            controller->Start(*services_, RhythmTime{-2'000'000});
+            WaitForGameplay(*controller, ctx);
+            return controller;
+        }
+        // The 3 s boundary (a first note at 2.999 s has no SKIP, at 3.000 s it skips to 1 s), Accelerate 1.5 (the target
+        // and the music start are chart time), Retry after SKIP (SKIP is offered again and the new attempt's controls
+        // start empty) and the menu's Resume with its lead-in after SKIP.
+        void CheckSkipEdges(const UpdateContext &ctx)
+        {
+            // 120 BPM in 4/4: a measure is 2 s, so measure 1 at 999/2000 is 2.999 s and at 1/2 is 3 s.
+            auto early = RunningWithNoteAt(ctx, {1, {999, 2000}});
+            Check(!early->SkipTarget() && !early->Skip(ctx), "A first note at 2.999 s offers no SKIP.");
+            early->Shutdown();
+            auto boundary = RunningWithNoteAt(ctx, {1, {1, 2}});
+            Check(boundary->SkipTarget() == RhythmTime{1'000'000} && boundary->Skip(ctx) &&
+                      boundary->Time() == RhythmTime{1'000'000},
+                  "A first note at exactly 3 s skips to 1 s.");
+            WaitForGameplay(*boundary, ctx);
+            boundary->Shutdown();
+
+            // Accelerate 1.5: the target is 2 s of chart time before the note (1.33 s of real time), and the music
+            // starts there; the clock runs 1.5 times faster from it.
+            auto fast = RunningWithNoteAt(ctx, {6, {}}, 1.5);
+            const RhythmTime fastTarget{10'000'000};
+            Check(fast->SkipTarget() == fastTarget && fast->Skip(ctx) && fast->Time() == fastTarget,
+                  "With Accelerate 1.5 SKIP moves to 2 s of chart time before the first note.");
+            WaitForGameplay(*fast, ctx);
+            Check(musicStarts.back().startPositionMicroseconds == static_cast<std::uint64_t>(fastTarget.count()),
+                  "With Accelerate 1.5 the music starts at the chart-time target.");
+            InputState empty;
+            fast->Update({0.0, ctx.totalSeconds, ctx.updateIndex, empty, ctx.audio, {}});
+            const auto from = fast->Time();
+            const auto before = std::chrono::steady_clock::now();
+            std::this_thread::sleep_for(std::chrono::milliseconds{200});
+            fast->Update({0.0, ctx.totalSeconds, ctx.updateIndex, empty, ctx.audio, {}});
+            const auto real = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - before).count();
+            const auto moved = static_cast<double>((fast->Time() - from).count());
+            Check(moved >= 1.5 * 200'000 - 5'000 && moved <= 1.5 * real + 5'000,
+                  "After SKIP the accelerated clock runs 1.5 times real time.");
+            fast->Shutdown();
+
+            // Retry after SKIP: a new attempt from -2 s offers SKIP again and records only its own controls.
+            auto retried = RunningWithNoteAt(ctx, {6, {}});
+            const RhythmTime target{10'000'000};
+            Check(retried->Skip(ctx), "SKIP before Retry.");
+            WaitForGameplay(*retried, ctx);
+            retried->OpenPauseMenu(ctx);
+            retried->RetryFromPause(ctx);
+            CompleteRetryFade(*retried, ctx);
+            WaitForGameplay(*retried, ctx);
+            Check(retried->SkipTarget() == target && retried->Time() < RhythmTime{},
+                  "After Retry the new attempt starts before the note and offers SKIP again.");
+            retried->OpenPauseMenu(ctx);
+            retried->RetireFromPause();
+            const auto result = retried->TakeResult();
+            if (!result)
+                throw std::runtime_error("The retried attempt must end with a result.");
+            Check(std::ranges::none_of(result->Summary().controls,
+                                       [](const PlayControlEvent &control) { return control.type == PlayControlType::Skip; }),
+                  "Retry clears the earlier attempt's Skip marker.");
+            retried->Shutdown();
+
+            // SKIP, then the menu's Resume with a 0.5 s lead-in: the clock goes back before the target and SKIP returns.
+            auto resumed = RunningWithNoteAt(ctx, {6, {}});
+            Check(resumed->Skip(ctx), "SKIP before Resume.");
+            WaitForGameplay(*resumed, ctx);
+            resumed->OpenPauseMenu(ctx);
+            const auto paused = resumed->Time();
+            Check(resumed->ResumeFromPause(ctx, RhythmDuration{500'000}) &&
+                      resumed->Time() == paused - RhythmDuration{500'000},
+                  "Resume after SKIP takes its lead-in from the paused time.");
+            WaitForGameplay(*resumed, ctx);
+            CheckClockAlignment(ctx, paused - RhythmDuration{500'000}, *resumed);
+            Check(resumed->SkipTarget() == target, "Resume back before the target offers SKIP again.");
+            resumed->Shutdown();
+        }
+        // Short stress: SKIP, the menu and Rewind back before the target, many times on one attempt. The clock lands on
+        // the target every time, nothing is judged and each round adds exactly one Skip control.
+        void CheckSkipStress(const UpdateContext &ctx)
+        {
+            constexpr RhythmTime target{10'250'000};
+            constexpr int Rounds = 40;
+            auto loaded = TaikoMode(PlaySessionOptions{}).CreateSession(Pattern());
+            Check(loaded.Succeeded(), "SKIP stress fixture must load.");
+            GameplaySessionController controller({"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, skins_,
+                                                   workers_, false, std::move(loaded.session));
+            controller.InitializeSession();
+            controller.Start(*services_, RhythmTime{-2'000'000});
+            WaitForGameplay(controller, ctx);
+            const auto loads = clipLoads;
+            const auto started = std::chrono::steady_clock::now();
+            for (int round = 0; round < Rounds; ++round)
+            {
+                Check(controller.Skip(ctx) && controller.Time() == target, "Every SKIP round lands on the target.");
+                WaitForGameplay(controller, ctx);
+                controller.OpenPauseMenu(ctx);
+                Check(controller.RewindFromPause(ctx, 4) && controller.Time() == RhythmTime{6'250'000},
+                      "Every round rewinds before the target.");
+                WaitForGameplay(controller, ctx);
+            }
+            const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+            std::printf("SKIP stress: %d rounds in %.2f s\n", Rounds, seconds);
+            Check(clipLoads == loads && controller.Session().FinalizedNoteCount() == 0,
+                  "SKIP rounds reuse the loaded clips and judge nothing.");
+            controller.OpenPauseMenu(ctx);
+            controller.RetireFromPause();
+            const auto result = controller.TakeResult();
+            if (!result)
+                throw std::runtime_error("SKIP stress must end with a result.");
+            Check(std::ranges::count(result->Summary().controls, PlayControlType::Skip, &PlayControlEvent::type) == Rounds,
+                  "Each SKIP round records one Skip control.");
+            controller.Shutdown();
+        }
         void CheckRestartHold(const UpdateContext &ctx)
         {
             auto pattern = Pattern();
@@ -2130,20 +2477,27 @@ namespace
                   "A zero-second Resume keeps the judged notes and starts music at the paused time.");
             CheckClockAlignment(ctx, paused);
         }
+        // The chart time the clock should show at QPC ticks: target at the last scheduled music start, which
+        // ScheduleGameplay reserves 20 ms after it set the music's DSP delay.
+        [[nodiscard]] RhythmTime ScheduledChartTime(const UpdateContext &ctx, RhythmTime target, std::int64_t ticks) const
+        {
+            const auto frequency = ctx.audio.CaptureClockSnapshot().performanceCounterFrequency;
+            const auto startTicks = musicScheduleTicks + frequency / 50;
+            return target + RhythmDuration{static_cast<std::int64_t>(static_cast<long double>(ticks - startTicks) *
+                                                                     1'000'000 / frequency)};
+        }
         void CheckClockAlignment(const UpdateContext &ctx, RhythmTime target)
+        {
+            CheckClockAlignment(ctx, target, *controller_);
+        }
+        void CheckClockAlignment(const UpdateContext &ctx, RhythmTime target, GameplaySessionController &controller)
         {
             const auto before = ctx.audio.CaptureClockSnapshot();
             InputState empty;
-            controller_->Update({0, ctx.totalSeconds + 1, ctx.updateIndex, empty, ctx.audio, {}});
+            controller.Update({0, ctx.totalSeconds + 1, ctx.updateIndex, empty, ctx.audio, {}});
             const auto after = ctx.audio.CaptureClockSnapshot();
-            const auto startTicks = musicScheduleTicks + before.performanceCounterFrequency / 50;
-            const auto elapsed = [&](std::int64_t ticks)
-            {
-                return RhythmDuration{static_cast<std::int64_t>(static_cast<long double>(ticks - startTicks) *
-                                                                   1'000'000 / before.performanceCounterFrequency)};
-            };
-            Check(controller_->Time() >= target + elapsed(before.performanceCounterTicks) - RhythmDuration{5'000} &&
-                      controller_->Time() <= target + elapsed(after.performanceCounterTicks) + RhythmDuration{5'000},
+            Check(controller.Time() >= ScheduledChartTime(ctx, target, before.performanceCounterTicks) - RhythmDuration{5'000} &&
+                      controller.Time() <= ScheduledChartTime(ctx, target, after.performanceCounterTicks) + RhythmDuration{5'000},
                   "The DSP scheduling lead must also be reflected in the QPC gameplay epoch.");
         }
         void CheckSharedLifecycle(const UpdateContext &ctx)
@@ -2746,6 +3100,194 @@ namespace
         std::unique_ptr<Rendering> rendering_;
         std::unique_ptr<RhythmTestScene> scene_;
     };
+    // The play Scene's SKIP button against the controller: shown while SKIP is possible, hidden under the pause menu,
+    // a click in the same frame as ESC does not skip (ESC is taken first and the menu opens), and a click alone skips
+    // and the button stays gone. Whether the button shows is what the renderer was given to draw.
+    class SkipSceneClient final : public IGameClient
+    {
+        class Rendering final : public Visual2DRenderSystem
+        {
+          public:
+            explicit Rendering(Visual2DRenderSystem &inner) : inner_(inner) {}
+            std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, const ImageFit fit) override
+            { return inner_.LoadImageFile(path, fit); }
+            ImagePreparationStatus PrepareImages(std::span<const ImageRequest> requests) override
+            { return inner_.PrepareImages(requests); }
+            std::optional<Size> GetImageSize(ImageHandle image) const noexcept override { return inner_.GetImageSize(image); }
+            std::variant<ImageHandle, std::string> CreatePixelImage(std::uint32_t w, std::uint32_t h, std::span<const std::uint8_t> rgba8) override
+            { return inner_.CreatePixelImage(w, h, rgba8); }
+            void ReleaseImage(ImageHandle image) noexcept override { inner_.ReleaseImage(image); }
+            void ReleasePreparedFiles(std::span<const std::filesystem::path> paths) override { inner_.ReleasePreparedFiles(paths); }
+            void SubmitScreen(const Visual2DCanvas &canvas, const RenderContext &ctx, Point origin, std::uint32_t z) override
+            {
+                skipDrawn |= FindNamedNode(canvas.Root(), "Gameplay.Skip") != nullptr;
+                menuDrawn |= FindNamedNode(canvas.Root(), "Pause.Panel") != nullptr;
+                inner_.SubmitScreen(canvas, ctx, origin, z);
+            }
+            void SubmitPlane(const Visual2DCanvas &canvas, const RenderContext &ctx, const Float4x4 &world, Size size,
+                             const Float4x4 &view) override
+            { inner_.SubmitPlane(canvas, ctx, world, size, view); }
+            RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t w, std::uint32_t h) override
+            { return inner_.CreateCanvasRenderTarget(w, h); }
+            void RenderToTexture(const Visual2DCanvas &canvas, const RenderTargetTextureHandle &target,
+                                 const RenderContext &ctx) override { inner_.RenderToTexture(canvas, target, ctx); }
+            bool skipDrawn{}, menuDrawn{}; // Since the last Update.
+
+          private:
+            Visual2DRenderSystem &inner_;
+        };
+
+      public:
+        explicit SkipSceneClient(bool &verified) : verified_(verified) {}
+        EngineConfig GetEngineConfig() const override
+        {
+            EngineConfig c;
+            c.showWindow = false;
+            c.audio.preferredBackend = AudioOutputBackend::NoSound;
+            c.audioClipBackendFactory = CreateClip;
+            return c;
+        }
+        void Initialize(const EngineServices &services) override
+        {
+            services_.emplace(services);
+            rendering_ = std::make_unique<Rendering>(services.visual2DRendering);
+            visuals_.Initialize(*rendering_, {1280, 720});
+            auto loaded = TaikoMode{}.CreateSession(Pattern());
+            Check(loaded.Succeeded(), "SKIP scene fixture must load.");
+            GameplayLaunchStore store;
+            store.SetValidated({"probe.ymp", {}, "probe-music.mp3", "Taiko"}, std::move(loaded.session));
+            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false, texts_, result_);
+            const EngineServices wrapped{services.meshRendering, services.textRendering, *rendering_, services.audio,
+                                         services.window};
+            scene_->Initialize(wrapped);
+            scene_->BeginScene();
+        }
+        bool Update(const UpdateContext &ctx) override
+        {
+            const bool skipShown = rendering_->skipDrawn, menuShown = rendering_->menuDrawn;
+            if (ctx.totalSeconds >= 15)
+                std::fprintf(stderr, "SKIP scene timeout: phase=%d skip=%d menu=%d\n", phase_, skipShown, menuShown);
+            Check(ctx.totalSeconds < 15, "The SKIP scene check timed out.");
+            rendering_->skipDrawn = rendering_->menuDrawn = false;
+            InputStateTestAccess::Begin(input_);
+            const auto ticks = ctx.audio.CaptureClockSnapshot().performanceCounterTicks;
+            Step(skipShown, menuShown, ticks);
+            scene_->Update({ctx.deltaSeconds, ctx.totalSeconds, ctx.updateIndex, input_, ctx.audio, ctx.performance}, scenes_);
+            playback_.Update();
+            visuals_.Update(ctx.deltaSeconds);
+            return !verified_;
+        }
+        void Render(const RenderContext &context) override
+        {
+            scene_->Render(context);
+            visuals_.Render(context);
+        }
+        void OnResize(std::uint32_t width, std::uint32_t height) override
+        {
+            visuals_.OnResize(width, height);
+            if (scene_)
+                scene_->OnResize(width, height);
+        }
+        void Shutdown() noexcept override
+        {
+            if (scene_)
+                scene_->Shutdown();
+            scene_.reset();
+            playback_.StopAll();
+            visuals_.Shutdown();
+        }
+
+      private:
+        // Puts the pointer on the SKIP button (window pixels: top-left origin, +Y down) and presses the left button.
+        void ClickSkip()
+        {
+            const auto *canvas = FindCanvasWith(visuals_, "Gameplay.Skip");
+            const auto *button = canvas ? FindNamedNode(canvas->Root(), "Gameplay.Skip") : nullptr;
+            if (!button)
+                throw std::runtime_error("The SKIP button must exist to be clicked.");
+            const auto window = services_->window.ClientSize();
+            const float scale = static_cast<float>(window.height) / canvas->LogicalSize().height;
+            const auto bounds = button->BoundsInCanvas();
+            const float x = (canvas->LogicalSize().width * 0.5F + bounds.x + bounds.width * 0.5F) * scale;
+            const float y = (canvas->LogicalSize().height * 0.5F - bounds.y - bounds.height * 0.5F) * scale;
+            InputStateTestAccess::Pointer(input_, x, y);
+            InputStateTestAccess::Button(input_, true);
+        }
+        void Press(std::uint16_t key, std::int64_t ticks)
+        {
+            InputStateTestAccess::Press(input_, key, ticks);
+            InputStateTestAccess::Release(input_, key, ticks + 1);
+        }
+        // One step per frame; each waits for what the last frames drew.
+        void Step(const bool skipShown, const bool menuShown, const std::int64_t ticks)
+        {
+            InputStateTestAccess::Button(input_, false);
+            // Enter starts the attempt at once: the hidden test window is never active, which would hold the start.
+            if (!entered_)
+            {
+                Press(VK_RETURN, ticks);
+                entered_ = true;
+                return;
+            }
+            switch (phase_)
+            {
+            case 0: // The attempt runs before its first note: SKIP shows. ESC opens the menu.
+                if (!skipShown)
+                    return;
+                Press(VK_ESCAPE, ticks);
+                phase_ = 1;
+                return;
+            case 1: // Under the menu SKIP is hidden. Enter resumes (Resume is selected).
+                if (!menuShown)
+                    return;
+                Check(!skipShown, "The SKIP button hides under the pause menu.");
+                Press(VK_RETURN, ticks);
+                phase_ = 2;
+                return;
+            case 2: // Back in play, SKIP shows again. ESC and a click in one frame: ESC wins, nothing skips.
+                if (!skipShown || menuShown)
+                    return;
+                Press(VK_ESCAPE, ticks);
+                ClickSkip();
+                phase_ = 3;
+                return;
+            case 3:
+                if (!menuShown)
+                    return;
+                Check(!skipShown, "A click in the same frame as ESC does not skip; the menu opens.");
+                Press(VK_RETURN, ticks);
+                phase_ = 4;
+                return;
+            case 4: // SKIP is still offered (that click did not skip). A click alone skips.
+                if (!skipShown || menuShown)
+                    return;
+                ClickSkip();
+                phase_ = 5;
+                return;
+            default: // The button never comes back: the clock is past the target, 2 s before the first note.
+                Check(!skipShown && !menuShown, "After SKIP the button is gone for good.");
+                if (++framesAfterSkip_ >= 30)
+                    verified_ = true;
+                return;
+            }
+        }
+        bool &verified_;
+        int phase_{}, framesAfterSkip_{};
+        bool entered_{};
+        InputState input_;
+        std::optional<EngineServices> services_;
+        std::unique_ptr<Rendering> rendering_;
+        ScreenVisual2DManager visuals_;
+        ChartLoadWorkers workers_;
+        const BuiltInAssets assets_ = InstallTestAssets();
+        const UiFonts fonts_{assets_};
+        SkinSetSelection skins_{assets_};
+        AudioPlaybackManager playback_;
+        SceneManager scenes_;
+        TextCatalog texts_{assets_};
+        PlayResultSlot result_;
+        std::unique_ptr<RhythmTestScene> scene_;
+    };
     // A resolution change before the play Scene is made, as from the options (the engine started at 1280x720): the
     // Scene takes the window's size when it starts (EngineServices::window), so its loading play settings are laid out
     // for 960x540 from the first frame, and the chart BG is read at 960x540's step like song select's, not 1280x720's.
@@ -3024,6 +3566,14 @@ int main(int argc, char **argv)
             std::puts("The play BG shares song select's read, reads larger windows once and survives Retry and re-entry.");
             return 0;
         }
+        if (argc > 1 && std::string_view{argv[1]} == "--skip-scene")
+        {
+            bool verified{};
+            Check(Run(std::make_unique<SkipSceneClient>(verified)) == 0 && verified,
+                  "The play Scene's SKIP button must follow the controller, the menu and ESC.");
+            std::puts("SKIP shows before a late first note, hides under the menu, loses to ESC and skips once on a click.");
+            return 0;
+        }
         if (argc > 1 && std::string_view{argv[1]} == "--broken-chart")
         {
             bool verified{};
@@ -3033,6 +3583,7 @@ int main(int argc, char **argv)
             return 0;
         }
         TestMenu();
+        TestSkipButton();
         TestSavedChoiceAndValueText();
         TestEmptyGameplayEntry();
         TestActualMusicSeek();

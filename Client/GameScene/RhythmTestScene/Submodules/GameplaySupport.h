@@ -8,6 +8,7 @@
 #include <cmath>
 #include <format>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 
 constexpr PhantomCore::Color DonRed{0.95F, 0.25F, 0.29F, 1.0F};
@@ -59,16 +60,28 @@ constexpr RhythmDuration MissedTravelDuration{220'000};
 constexpr RhythmDuration FocusSuccessDuration{200'000};
 constexpr float TwoPi = 6.28318530717958647692F;
 
-[[nodiscard]] inline PhantomCore::Size ScaledImageSize(
+// An in-game skin image's logical size (its native size at the 1080p scale), or nothing when no size is known: an
+// empty image, or a renderer that reports none.
+[[nodiscard]] inline std::optional<PhantomCore::Size> TryScaledImageSize(
     const PhantomCore::ScreenVisual2DManager &rendering,
     const PhantomCore::ImageHandle image)
 {
     const PhantomCore::Size imageSize = rendering.GetImageSize(image).value_or(PhantomCore::Size{});
     if (imageSize.width <= 0.0F || imageSize.height <= 0.0F)
+        return std::nullopt;
+    return PhantomCore::Size{imageSize.width * InGameAssetScale, imageSize.height * InGameAssetScale};
+}
+
+[[nodiscard]] inline PhantomCore::Size ScaledImageSize(
+    const PhantomCore::ScreenVisual2DManager &rendering,
+    const PhantomCore::ImageHandle image)
+{
+    const auto size = TryScaledImageSize(rendering, image);
+    if (!size)
     {
         throw std::logic_error("An in-game skin image must have a non-zero native size.");
     }
-    return {imageSize.width * InGameAssetScale, imageSize.height * InGameAssetScale};
+    return *size;
 }
 
 template <typename ComponentType>

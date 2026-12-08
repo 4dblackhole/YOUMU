@@ -14,7 +14,7 @@ inline constexpr auto ExplanationTextKeys = std::to_array<std::string_view>({
     "MusicSelect.createDifficultyNameError", "MusicSelect.importFailedMessage", "MusicSelect.importPartialMessage", "MusicSelect.noDifficulties", "MusicSelect.catalogErrorPrefix", "MusicSelect.unsupportedModePrefix",
     "MusicSelect.patternErrorPrefix", "MusicSelect.unknownChartError",
     "Result.pauseUsed", "Result.rewindUsed", "Result.noHpData", "Result.noTimingData",
-    "Gameplay.audioInitializationFailed", "Pause.preparing", "Pause.retryDescription", "Pause.retireDescription",
+    "Gameplay.audioInitializationFailed", "Pause.preparing",
     "Pause.resumeValueFormat", "Pause.rewindValueFormat",
     "Options.windowError", "Options.inputError", "Options.noDrivers",
     "Options.saveError", "Options.audioError", "Options.outputFallback", "Options.driverUnavailable", "Options.loadWarning", "Options.bufferRestart",

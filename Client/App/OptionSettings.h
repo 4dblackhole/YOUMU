@@ -74,6 +74,7 @@ struct OptionValues
     std::int32_t globalOffsetMs{};
     std::filesystem::path songsPath; // Empty selects the development/deployment default.
     std::uint16_t restartKey{DefaultRestartKey}; // [Controls] RestartKey; a missing entry keeps the default.
+    std::uint16_t skipKey{DefaultSkipKey}; // [Controls] SkipKey, the same way. It has no control in the options panel.
     // [Pause] The pause menu's last Resume lead-in (0..3000 ms in 500 ms steps) and Rewind measure count.
     // A missing or out-of-range entry reads as the default without failing the rest of the file.
     int pauseResumeLeadInMs{DefaultPauseResumeLeadInMs};

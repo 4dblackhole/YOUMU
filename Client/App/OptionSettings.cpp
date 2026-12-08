@@ -7,6 +7,7 @@
 
 #include <cctype>
 #include <charconv>
+#include <format>
 #include <fstream>
 #include <memory>
 #include <stdexcept>
@@ -445,28 +446,50 @@ namespace
                                   saved == values.modeKeys.end() ? InputKeyOverrides{} : saved->second);
     }
 
-    [[nodiscard]] Problem ValidateRestartKey(const OptionValues &values)
+    // A key the player chooses for a game control pressed during play (the restart key, the skip key): no fixed game
+    // control, no key the play screen uses itself (the local offset's -/+, the Debug freeze) and no play key of any
+    // installed mode. name goes into the problem.
+    [[nodiscard]] Problem ValidateGameControlKey(const OptionValues &values, const std::uint16_t key,
+                                                 const std::string_view name)
     {
-        const auto layouts = AvailableInputLayouts();
-        // The restart key is held during play, so no play key of any installed mode may share it.
-        if (IsReservedGameControlKey(values.restartKey))
-            return "The restart key is reserved for another game control.";
-        for (auto layout : layouts)
+        if (IsReservedGameControlKey(key))
+            return std::format("The {} key is reserved for another game control.", name);
+        if (IsPlayScreenKey(key))
+            return std::format("The {} key is used by the play screen (local offset or Debug freeze).", name);
+        for (auto layout : AvailableInputLayouts())
         {
             const auto resolved = ResolveSavedLayout(std::move(layout), values);
             if (const auto *problem = std::get_if<std::string>(&resolved))
                 return *problem;
-            if (UsesKey(std::get<ModeInputLayout>(resolved), values.restartKey))
-                return "The restart key cannot also be a play key.";
+            if (UsesKey(std::get<ModeInputLayout>(resolved), key))
+                return std::format("The {} key cannot also be a play key.", name);
         }
         return std::nullopt;
+    }
+
+    [[nodiscard]] Problem ValidateRestartKey(const OptionValues &values)
+    {
+        return ValidateGameControlKey(values, values.restartKey, "restart");
+    }
+
+    // Space, the skip key's default, is a fixed game control that no play key can take; any other choice follows the
+    // same rules as the restart key and differs from it.
+    [[nodiscard]] Problem ValidateSkipKey(const OptionValues &values)
+    {
+        if (values.skipKey == DefaultSkipKey)
+            return std::nullopt;
+        if (values.skipKey == values.restartKey)
+            return "The skip key cannot also be the restart key.";
+        return ValidateGameControlKey(values, values.skipKey, "skip");
     }
 
     [[nodiscard]] Problem Validate(const OptionValues &values)
     {
         if (auto problem = ValidateFields(values))
             return problem;
-        return ValidateRestartKey(values);
+        if (auto problem = ValidateRestartKey(values))
+            return problem;
+        return ValidateSkipKey(values);
     }
 
     // The restart key and the play keys are checked together after the whole file: a clash gives the restart key
@@ -481,6 +504,16 @@ namespace
         values.restartKey = defaults.restartKey;
         if (ValidateRestartKey(values))
             values.modeKeys = defaults.modeKeys;
+    }
+
+    // Checked after the restart key and the play keys are settled; a clash gives the skip key its default (Space).
+    void RepairSkipKey(OptionValues &values, std::vector<std::string> &problems)
+    {
+        const auto problem = ValidateSkipKey(values);
+        if (!problem)
+            return;
+        problems.push_back(std::string("Controls.SkipKey: ") + *problem);
+        values.skipKey = DefaultValues().skipKey;
     }
 
     // Problems are joined on separate lines for the options panel and the log.
@@ -643,7 +676,11 @@ namespace
         if (section == "Display")
             return ReadDisplay(values, key, value);
         if (section == "Controls")
+        {
+            if (key == "SkipKey")
+                return ReadInto(values.skipKey, value);
             return key == "RestartKey" ? ReadInto(values.restartKey, value) : std::nullopt;
+        }
         if (section == "Pause")
         {
             if (key == "ResumeLeadInMs")
@@ -785,6 +822,7 @@ bool OptionSettings::Load(std::string &error)
             problems.push_back("the rest of the file could not be read");
         file.close();
         RepairRestartKey(candidate, problems);
+        RepairSkipKey(candidate, problems);
         if (auto problem = Validate(candidate))
             return unusable(std::move(*problem));
         values_ = std::move(candidate);
@@ -855,7 +893,7 @@ bool OptionSettings::Save(const OptionValues &values, std::string &error)
              << "\r\nDspBufferLength=" << values.dspBufferLength
              << "\r\nMusicLoading="
              << std::ranges::find(MusicLoadingChoices, values.musicLoading, &MusicLoadingChoice::value)->name
-             << "\r\n\r\n[Controls]\r\nRestartKey=" << values.restartKey
+             << "\r\n\r\n[Controls]\r\nRestartKey=" << values.restartKey << "\r\nSkipKey=" << values.skipKey
              << "\r\n\r\n[Pause]\r\nResumeLeadInMs=" << values.pauseResumeLeadInMs
              << "\r\nRewindMeasures=" << values.pauseRewindMeasures << DiagnosticsSection(values);
         for (const auto &[mode, bindings] : values.modeKeys)

@@ -93,7 +93,8 @@ RhythmTestScene::RhythmTestScene(GameplayLaunchStore &request,
       view_(visuals, texts, skin, fonts), pauseMenu_(visuals, texts, skin, fonts),
       visuals_(visuals), texts_(texts), skin_(skin), fonts_(fonts), assets_(assets),
       appliedVolumes_(launch_.volumes), errorLine_(visuals, skin, fonts), screenFade_(visuals),
-      offsetNotice_(visuals, fonts), loadingSettings_(visuals, texts, fonts), options_(options)
+      offsetNotice_(visuals, fonts), loadingSettings_(visuals, texts, fonts), skipButton_(visuals, skin),
+      options_(options)
 {
     view_.ConfigureBackground(launch_.backgroundOffsetX, launch_.backgroundOffsetY);
     view_.ConfigureKeyBeamOpacity(launch_.keyBeamOpacity);
@@ -228,6 +229,7 @@ void RhythmTestScene::EndScene() noexcept
     SaveLocalOffset();
     SavePauseChoice();
     view_.SetVisible(false);
+    skipButton_.Hide();
     errorLine_.Hide();
     screenFade_.Present(0.0, 0, 0);
     static_cast<void>(loadingCanvas_.SetVisible(false));
@@ -281,6 +283,7 @@ void RhythmTestScene::Update(const UpdateContext &context, SceneManager &scenes)
     }
     UpdateLoadingSettings(context);
     controller_.Update(context);
+    UpdateSkipButton(context);
     PresentLocalOffset(context.deltaSeconds);
     PresentLoadingScreen();
     UpdatePauseMenu(context, scenes);
@@ -303,6 +306,13 @@ void RhythmTestScene::ShowChartError(const UpdateContext &context, SceneManager 
     PresentScreenError();
     if (context.input.WasKeyPressed(VK_ESCAPE) && !scenes.ChangeScene(LobbySceneId))
         throw std::runtime_error("Failed to return to song select."); // style-allow(throw): a Scene id that is not registered is a bug.
+}
+void RhythmTestScene::UpdateSkipButton(const UpdateContext &context)
+{
+    const auto window = Window();
+    const bool available = controller_.SkipTarget().has_value();
+    if (skipButton_.Update(context.input, available, window.width, window.height) && controller_.Skip(context))
+        skipButton_.Hide();
 }
 void RhythmTestScene::PresentLocalOffset(const double deltaSeconds)
 {
@@ -562,6 +572,7 @@ void RhythmTestScene::OnResize(std::uint32_t width, std::uint32_t height)
     screenFade_.OnResize(width, height);
     offsetNotice_.OnResize(width, height);
     loadingSettings_.OnResize(width, height);
+    skipButton_.OnResize(width, height);
     UpdateLoadingBackgroundLayout();
     pauseMenu_.OnResize(width, height);
 }
@@ -572,6 +583,7 @@ void RhythmTestScene::Shutdown() noexcept
     screenFade_.Shutdown();
     offsetNotice_.Shutdown();
     loadingSettings_.Shutdown();
+    skipButton_.Shutdown();
     loadingBackdrop_ = nullptr;
     loadingBackground_ = nullptr;
     loadingCard_ = nullptr;

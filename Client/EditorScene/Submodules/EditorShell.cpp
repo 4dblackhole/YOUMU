@@ -308,7 +308,8 @@ void EditorShell::ShowTransport(const EditorWorkspace &state)
 void EditorShell::ShowTime(const EditorWorkspace &state)
 {
     const double now = state.TimeMilliseconds();
-    footer_->SetText(controls_.time, state.Playing() ? TimeLabel(now) : editor_nodes::NumberText(now));
+    // Paused, it shows whole milliseconds; a typed fraction still seeks there.
+    footer_->SetText(controls_.time, state.Playing() ? TimeLabel(now) : editor_nodes::WholeNumberText(now));
     const auto [begin, end] = range_;
     const double fraction = end > begin ? std::clamp((now - begin) / (end - begin), 0.0, 1.0) : 0.0;
     ui_kit::SliderOf(*timeline_).SetValue(static_cast<float>(fraction));
