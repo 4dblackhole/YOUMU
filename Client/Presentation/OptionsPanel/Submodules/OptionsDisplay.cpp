@@ -232,8 +232,14 @@ bool OptionsDisplay::OwnsKeyboard() const noexcept
 void OptionsDisplay::CancelKeyboardEdit()
 {
     EndPositionEdit();
-    for (auto &box : resolutionBoxes_)
-        box.EndEdit();
+    // Each box's waiting step applies before it shows the window's size again.
+    for (std::size_t side = 0; side < resolutionBoxes_.size(); ++side)
+    {
+        auto &box = resolutionBoxes_[side];
+        if (const auto pending = box.TakePending())
+            ApplySide(side, *pending);
+        box.EndEdit(ShownSide(side));
+    }
 }
 
 void OptionsDisplay::EndPositionEdit()
@@ -263,9 +269,7 @@ void OptionsDisplay::OnOpened()
 
 void OptionsDisplay::Shutdown() noexcept
 {
-    // Every box finishes (a waiting resolution step is dropped) before any forgets its node.
-    for (auto &box : resolutionBoxes_)
-        box.Finish();
+    // A resolution step still waiting is dropped: the window service may not be used once the screen shuts down.
     for (auto &box : resolutionBoxes_)
         box.Shutdown();
     skinLabel_.Reset();

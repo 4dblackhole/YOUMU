@@ -48,6 +48,12 @@ struct InputStateTestAccess
         input.SetMousePosition(static_cast<std::int32_t>(canvasPoint.x + 640),
                                static_cast<std::int32_t>(360 - canvasPoint.y), true);
     }
+    // The left button going down (or up) over a Canvas point of the same window.
+    static void Button(InputState &input, Point canvasPoint, bool down)
+    {
+        Mouse(input, canvasPoint);
+        input.SetMouseButton(MouseButton::Left, down, 1);
+    }
 };
 } // namespace PhantomCore
 
@@ -1131,6 +1137,20 @@ namespace
             {
                 scene.Update({0,0,0,enter,audio,{}},manager);
                 Check(!alert.IsOpen(),"Retry closes the alert while it saves again.");
+                waitForAlert();
+                // A click on Retry chooses it as Enter does: the alert closes and the save is tried again.
+                const auto *retry=alert.ButtonNode(1);
+                if(retry==nullptr)
+                    throw std::runtime_error("The alert has its Retry button.");
+                const auto bounds=retry->BoundsInCanvas();
+                const Point centre{bounds.x+bounds.width/2,bounds.y+bounds.height/2};
+                // One input carried across both frames, as the window keeps it: the release follows the press.
+                InputState pointer;
+                InputStateTestAccess::Button(pointer,centre,true);
+                scene.Update({0,0,0,pointer,audio,{}},manager);
+                InputStateTestAccess::Button(pointer,centre,false);
+                scene.Update({0,0,0,pointer,audio,{}},manager);
+                Check(!alert.IsOpen(),"A click on Retry closes the alert while it saves again.");
                 waitForAlert();
                 scene.Update({0,0,0,escape,audio,{}},manager);
                 Check(!alert.IsOpen(),"A repeated failure asks again, and Close (Esc) keeps the result screen.");

@@ -6,6 +6,7 @@
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
 #include "Presentation/OptionsPanel.h"
 #include "Presentation/SkinVisualComponent.h"
+#include <chrono>
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -260,6 +261,37 @@ namespace
         Check(leasesAfterPair != 0 && visuals.LiveLeases() == leasesAfterPair,
               "Skin switches keep the number of live skin image leases.");
         Check(visuals.ImageCount() == imagesAfterPair, "Skin switches keep the number of registered images.");
+        // The image table changes only at Select, never while a frame asks for an image: an edit on disk shows once
+        // the set is selected again, selecting the set in use keeps its table and revision, and each of 200 switches
+        // takes the selected set's table.
+        {
+            Write(skin / "skin.ini", "[Folders]\nInGame=Play\n[InGame]\nnote=custom.png\n");
+            const auto edited = skin / "Play/custom.png";
+            const auto fallback = defaults / "InGame/note.png";
+            Check(selection.Image("InGame", "note") == fallback, "An edit on disk waits for Select.");
+            const auto revision = selection.Revision();
+            error = selection.Select(L"Test Skin").value_or(std::string{});
+            Check(error.empty() && selection.Revision() == revision, "Selecting the set in use keeps its revision.");
+            Check(selection.Image("InGame", "note") == fallback, "Selecting the set in use keeps its table.");
+            const auto started = std::chrono::steady_clock::now();
+            for (int round = 0; round < 200; ++round)
+            {
+                const bool toDefault = round % 2 == 0;
+                const auto counted = selection.Revision();
+                error = selection.Select(toDefault ? L"Default Skin" : L"Test Skin").value_or(std::string{});
+                Check(error.empty() && selection.Revision() == counted + 1, "Each switch counts one revision.");
+                Check(selection.Image("InGame", "note") == (toDefault ? fallback : edited),
+                      "Each switch takes the selected set's table.");
+            }
+            const double ms =
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+            std::cout << "Skin table stress: 200 switches " << ms << " ms" << std::endl;
+            Write(skin / "skin.ini", "[Folders]\nInGame=Play\n[InGame]\nnote=missing.png\n");
+            error = selection.Select(L"Default Skin").value_or(std::string{});
+            Check(error.empty(), error.c_str());
+            error = selection.Select(L"Test Skin").value_or(std::string{});
+            Check(error.empty(), error.c_str());
+        }
         // The song select jacket frame switches between two keys on every selection: the node keeps both keys' images
         // leased, so switching reads nothing and leases nothing more.
         Visual2DCanvas jacketCanvas{{1280, 720}};

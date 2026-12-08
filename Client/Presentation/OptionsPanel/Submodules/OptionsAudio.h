@@ -50,6 +50,9 @@ class OptionsAudio final : public OptionsCategory
     void RestoreAudio(PhantomCore::AudioOutputBackend output, std::optional<int> driver, std::string &error);
     [[nodiscard]] std::string DriverName(std::optional<int> index) const;
     [[nodiscard]] bool SavedDriverActive(const SavedAudioDriver &saved) const;
+    // The saved offset the box shows, and a value the box hands back saved with the footer refreshed.
+    [[nodiscard]] double SavedOffset() const;
+    void ApplyOffset(double value);
     // Saves the offset when it differs from the saved one (the footer is not refreshed).
     void SaveOffset(std::int32_t offset);
 
