@@ -250,7 +250,7 @@ Menu.Button.Hovered=Menu/bar-hover.png
 | `InGame/Pause/Backdrop.png` | 1920×1080 | 일시정지 덮개(남색 58%, 화면 전체로 늘림) |
 | `InGame/Pause/` 행·값 선택기·준비 중 띠 | 459×78, 204×54, 406×9 | 일시정지 메뉴 |
 | `InGame/Pause/{Resume,Rewind,Retry,Retire}[.Selected].png` | 높이 45, 폭 136~169 | 행 이름과 아이콘(남색, Retire 빨강, `.Selected`는 흰색). 크기 그대로 그림 |
-| `InGame/Skip[.Hovered].png` | 302×81 | SKIP 버튼(남색 55% 기운 띠와 흰 글자, 가리킴은 코발트 85%). 크기·알파 그대로 그림 |
+| `InGame/Skip[.Hovered].png` | 302×81 | [SKIP](Gameplay/Presentation.md#skip) 버튼(모양은 [UI](../Design/UI.md)). 크기·알파 그대로 그림 |
 | `Result/Background/Sky.png` | 1920×1080 | 곡 BG가 없을 때의 하늘 |
 | `Result/Panels/{Left,Right}.png` | 690×1080, 768×1080 | 양옆 열 뒤 흰 막 |
 | `Result/Banner.png`, `Result/BottomBar.png` | 1920×108, 1920×96 | 위 머리 띠와 아래 띠(가로로 늘림) |

@@ -7,6 +7,7 @@
 
 #include <cctype>
 #include <charconv>
+#include <format>
 #include <fstream>
 #include <memory>
 #include <stdexcept>
@@ -445,42 +446,41 @@ namespace
                                   saved == values.modeKeys.end() ? InputKeyOverrides{} : saved->second);
     }
 
-    [[nodiscard]] Problem ValidateRestartKey(const OptionValues &values)
+    // A key the player chooses for a game control pressed during play (the restart key, the skip key): no fixed game
+    // control, no key the play screen uses itself (the local offset's -/+, the Debug freeze) and no play key of any
+    // installed mode. name goes into the problem.
+    [[nodiscard]] Problem ValidateGameControlKey(const OptionValues &values, const std::uint16_t key,
+                                                 const std::string_view name)
     {
-        const auto layouts = AvailableInputLayouts();
-        // The restart key is held during play, so no play key of any installed mode may share it.
-        if (IsReservedGameControlKey(values.restartKey))
-            return "The restart key is reserved for another game control.";
-        for (auto layout : layouts)
-        {
-            const auto resolved = ResolveSavedLayout(std::move(layout), values);
-            if (const auto *problem = std::get_if<std::string>(&resolved))
-                return *problem;
-            if (UsesKey(std::get<ModeInputLayout>(resolved), values.restartKey))
-                return "The restart key cannot also be a play key.";
-        }
-        return std::nullopt;
-    }
-
-    // The skip key is pressed during play too. Space, its default, is a fixed game control that no play key can take;
-    // any other choice must be free like the restart key, and differ from it.
-    [[nodiscard]] Problem ValidateSkipKey(const OptionValues &values)
-    {
-        if (values.skipKey == DefaultSkipKey)
-            return std::nullopt;
-        if (IsReservedGameControlKey(values.skipKey))
-            return "The skip key is reserved for another game control.";
-        if (values.skipKey == values.restartKey)
-            return "The skip key cannot also be the restart key.";
+        if (IsReservedGameControlKey(key))
+            return std::format("The {} key is reserved for another game control.", name);
+        if (IsPlayScreenKey(key))
+            return std::format("The {} key is used by the play screen (local offset or Debug freeze).", name);
         for (auto layout : AvailableInputLayouts())
         {
             const auto resolved = ResolveSavedLayout(std::move(layout), values);
             if (const auto *problem = std::get_if<std::string>(&resolved))
                 return *problem;
-            if (UsesKey(std::get<ModeInputLayout>(resolved), values.skipKey))
-                return "The skip key cannot also be a play key.";
+            if (UsesKey(std::get<ModeInputLayout>(resolved), key))
+                return std::format("The {} key cannot also be a play key.", name);
         }
         return std::nullopt;
+    }
+
+    [[nodiscard]] Problem ValidateRestartKey(const OptionValues &values)
+    {
+        return ValidateGameControlKey(values, values.restartKey, "restart");
+    }
+
+    // Space, the skip key's default, is a fixed game control that no play key can take; any other choice follows the
+    // same rules as the restart key and differs from it.
+    [[nodiscard]] Problem ValidateSkipKey(const OptionValues &values)
+    {
+        if (values.skipKey == DefaultSkipKey)
+            return std::nullopt;
+        if (values.skipKey == values.restartKey)
+            return "The skip key cannot also be the restart key.";
+        return ValidateGameControlKey(values, values.skipKey, "skip");
     }
 
     [[nodiscard]] Problem Validate(const OptionValues &values)

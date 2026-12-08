@@ -92,7 +92,7 @@ void GameplayPauseMenu::RefreshRows()
                                                                         : images_.row.Get());
         if (auto *name = canvas.FindNode(names_[i]))
         {
-            // A skin without the selected name keeps the plain one on the selected row.
+            // A skin without its own selected name keeps its plain one on the selected row (SkinSetSelection::StateImage).
             const auto &selectedName = images_.selectedNames[i];
             auto &sprite = *name->GetComponent<SpriteVisualComponent>();
             sprite.SetImage(selected && selectedName ? selectedName.Get() : images_.names[i].Get());
@@ -109,7 +109,11 @@ void GameplayPauseMenu::RefreshRows()
             if (auto *value = canvas.FindNode(values_[i]))
             {
                 auto &valueText = *value->GetComponent<TextVisualComponent>();
-                valueText.SetText(values[i]);
+                if (valueText.Text() != values[i])
+                {
+                    valueText.SetText(values[i]);
+                    valueText.SetFontSize(ValueTextSize());
+                }
                 valueText.SetTextColor({ui_colors::theme::Ink.red, ui_colors::theme::Ink.green, ui_colors::theme::Ink.blue,
                                         available ? 1.0F : 0.4F});
             }
@@ -225,6 +229,7 @@ std::optional<GameplayPauseCommand::Any> GameplayPauseMenu::Update(const InputSt
     if (textRevision_ != texts_.Revision())
         Build();
     AnimatePreparing();
+    FitValues();
     const auto oldFocus = focus_;
     ProcessPointer(input);
     if (oldFocus != focus_)

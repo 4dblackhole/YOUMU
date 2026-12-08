@@ -82,6 +82,23 @@ std::filesystem::path SkinSetSelection::DefaultImageFor(const std::filesystem::p
     return fallback->second;
 }
 
+std::filesystem::path SkinSetSelection::StateImage(const std::string_view scene, const std::string_view key,
+                                                  const std::string_view state) const
+{
+    auto stateImage = Image(scene, std::string(key) + "." + std::string(state));
+    if (stateImage.empty())
+        return {};
+    const auto defaults = (assets_.Root() / L"assets/skins/Default Skin").lexically_normal();
+    const auto fromDefaults = [&defaults](const std::filesystem::path &image)
+    {
+        const auto relative = image.lexically_normal().lexically_relative(defaults);
+        return !relative.empty() && *relative.begin() != "..";
+    };
+    if (fromDefaults(Image(scene, key)) != fromDefaults(stateImage))
+        return {};
+    return stateImage;
+}
+
 std::filesystem::path SkinSetSelection::Image(std::string_view scene, std::string_view key) const
 {
     if (!images_)

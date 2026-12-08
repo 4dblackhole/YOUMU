@@ -164,7 +164,7 @@ Audio 섹션 맨 위의 `Master volume`은 0–100%, `Music volume`·`Effects vo
 - Taiko 기본 키(왼쪽 캇·왼쪽 동·오른쪽 동·오른쪽 캇): 메인 D·C·M·K, 첫 보조 F·V·N·J.
 
 재시작 키(Input 섹션 맨 위): 플레이 중 0.5초 길게 누르면 시도를 처음부터 다시 한다. 칸을 누르고 새 키를 누르면 저장한다.
-설치된 모드의 연주 키와 ESC·Space·F7은 거부하고 입력 대기를 유지한다. 플레이는 진입 때의 재시작 키를 복사해 쓴다.
+설치된 모드의 연주 키와 ESC·Space·F7, 플레이 화면 키(−/+, F9)는 거부하고 입력 대기를 유지한다. 플레이는 진입 때의 재시작 키를 복사해 쓴다.
 
 `IPlayGameMode::InputLayout`이 stable mode/binding ID, 표시 이름, semantic action, 기본·보조 키 목록을 준다.
 `ResolveInputLayout`이 기본값과 저장된 변경값을 검증하고, `PlaySession`이 해결된 목록을 소유해 판정·held·키 불빛·입력 기록에
@@ -362,8 +362,8 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 | | `MasterVolume`, `MusicVolume`, `EffectsVolume` | `100` | 전체 0~100 %, 음악·효과음 0~300 % | [음량](#음량) |
 | | `DspBufferLength` | `256` | `128`, `256`, `512`, `1024` 샘플 | 버퍼 개수는 4로 고정. 다음 시작부터 적용 |
 | | `MusicLoading` | `whole` | `whole`, `double` | [음악 불러오기](Gameplay/Audio.md#음악-불러오기) |
-| `Controls` | `RestartKey` | `192`(백틱) | 십진 Virtual-Key | 연주 키·ESC·Space·F7 불가 |
-| | `SkipKey` | `32`(Space) | 십진 Virtual-Key | [SKIP](Gameplay/Presentation.md#skip). Space 또는 연주 키·ESC·F7·재시작 키가 아닌 키. 옵션 창에 칸 없음 |
+| `Controls` | `RestartKey` | `192`(백틱) | 십진 Virtual-Key | 연주 키·ESC·Space·F7, 플레이 화면 키(로컬 오프셋 −/+, Debug 정지 F9) 불가 |
+| | `SkipKey` | `32`(Space) | 십진 Virtual-Key | [SKIP](Gameplay/Presentation.md#skip). Space, 또는 `RestartKey`와 같은 조건이고 재시작 키가 아닌 키. 옵션 창에 칸 없음 |
 | `Pause` | `ResumeLeadInMs` | `500` | 0~3000, 500 단위 | 옵션 창에 칸 없음([Pause](Gameplay/Pause.md)) |
 | | `RewindMeasures` | `4` | 1~65535 | 위와 같음 |
 | `Diagnostics` | `DeviceRemovedData` | `0` | `0`, `1` | [크래시 진단 기록](CrashDiagnostics.md) |

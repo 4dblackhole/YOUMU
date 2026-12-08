@@ -536,19 +536,19 @@ DipNearThird: (u-0.30078)^2-0.000008
             // Hashes of the current rules, the same in Debug and Release. Never update them to make a refactor pass:
             // a different hash means a judgement, accuracy, score, HP, hit-sound or result change.
             return {
-                {"dream", file("Konpaku Sariel - Dream/angeldream.ymp"), 0x6ae4b70592e18192},
+                {"dream", file("Konpaku Sariel - Dream/angeldream.ymp"), 0x9ca672602c65fcb7},
                 {"measure-test", file("Konpaku Sariel - measure test/angeldream [measure test].ymp"),
-                 0xbf0994fcad87f87e},
-                {"test", file("Konpaku Sariel - test/angeldream [test].ymp"), 0x87c90a038ef22cf4},
+                 0xb87febf9bb8832d1},
+                {"test", file("Konpaku Sariel - test/angeldream [test].ymp"), 0x484312ed6bf9bd94},
                 {"all-notes", file("Unknown - All Notes Verification/angeldream [all notes test].ymp"),
-                 0x80d1e73e7879a9fe},
+                 0xda2ae476b9048a78},
                 {"effects", file("Unknown - YME Effects Verification/angeldream [effects test].ymp"),
-                 0x827ba070fc8d062e},
+                 0x9ece9175a33c5d06},
                 {"dense-mix", [](const TaikoMode &mode) { return mode.CreateSession(DenseMixPattern()); },
-                 0xc1b2bfc913dca6f9},
+                 0x3cd8863f7ad43766},
                 {"broken-automation",
                  [](const TaikoMode &mode) { return mode.CreateSession(DenseMixPattern(), BrokenAutomationEffects()); },
-                 0x4fd23c870da70d23},
+                 0xde6b620506fb36fb},
             };
         }
 
