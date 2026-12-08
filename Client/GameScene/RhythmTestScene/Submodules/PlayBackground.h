@@ -39,7 +39,11 @@ class PlayBackground final
     {
         return shown_ ? shown_->image.Get() : PhantomCore::ImageHandle{};
     }
-    [[nodiscard]] PhantomCore::Size ImageSize() const noexcept { return shown_ ? shown_->size : PhantomCore::Size{}; }
+    // The shown image's size; none while no image is shown.
+    [[nodiscard]] std::optional<PhantomCore::Size> ImageSize() const noexcept
+    {
+        return shown_ ? std::optional{shown_->size} : std::nullopt;
+    }
     // Why the BG could not be shown (the screens keep their plain colour), or nothing.
     [[nodiscard]] const std::optional<std::string> &Warning() const noexcept { return warning_; }
     // Drops every decoded picture of the BG this Scene asked for and never registered.

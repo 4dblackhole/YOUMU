@@ -61,7 +61,7 @@ void TaikoResultView::LoadAssets()
     images_.retryIcon = icon(L"Icons.retry");
     images_.creatorIcon = icon(L"Icons.pencil");
     images_.chartBackground.Reset();
-    chartBackgroundSize_ = {};
+    chartBackgroundSize_.reset();
     if (context_.backgroundPath)
     {
         try
@@ -169,7 +169,7 @@ void TaikoResultView::BuildBackground()
 {
     const auto size = canvas_->LogicalSize();
     auto &anchor = canvas_->AnchorNode(Anchor::Center);
-    // Black where the chart BG's offset leaves the screen. Without a chart BG chartBackgroundSize_ is empty, so the
+    // Black where the chart BG's offset leaves the screen. Without a chart BG chartBackgroundSize_ is none, so the
     // skin sky fills the screen and covers it.
     auto &backdrop = CreateChartBackdrop(anchor, "Result.Backdrop");
     backdrop.SetZIndex(-11);

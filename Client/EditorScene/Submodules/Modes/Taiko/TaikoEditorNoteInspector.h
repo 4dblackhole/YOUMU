@@ -32,8 +32,8 @@ class TaikoEditorNoteInspector final
     void Refresh(const IEditorDocument &);
     void Field(IEditorModeCanvas &, IEditorContext &, const TextCatalog &, float y,
                std::wstring_view label, std::string &value, float x, float width);
-    void PositionFields(IEditorModeCanvas &, IEditorContext &, const TextCatalog &, float y,
-                        std::wstring_view label, std::string &measure, std::string &beat);
+    void PositionFields(IEditorModeCanvas &, IEditorContext &, const TextCatalog &, const PhantomCore::Rect &body,
+                        float y, std::wstring_view label, std::string &measure, std::string &beat);
     std::optional<EditorNoteSelection> selected_;
     // The document revision the selection was last read at; none makes the next Refresh read it again.
     std::optional<std::uint64_t> revision_;

@@ -56,7 +56,7 @@ class GameplayPresenter final
     }
     // Shows the chart's BG: an image registered by the Scene's PlayBackground, with its drawable size, or an empty
     // one for the plain colour. Applies at once when the play screen already exists.
-    void SetBackgroundImage(PhantomCore::ImageHandle image, PhantomCore::Size size);
+    void SetBackgroundImage(PhantomCore::ImageHandle image, std::optional<PhantomCore::Size> size);
     void SetVisible(bool visible)
     {
         static_cast<void>(canvasHandle_.SetVisible(visible));
@@ -87,7 +87,7 @@ class GameplayPresenter final
 
   private:
     PhantomCore::ImageHandle backgroundImage_{};
-    PhantomCore::Size backgroundSize_{};
+    std::optional<PhantomCore::Size> backgroundSize_; // None without an image.
     PhantomCore::Point backgroundOffset_{};
     float backgroundBrightness_{1.0F};
     void ApplyBackgroundBrightness();
