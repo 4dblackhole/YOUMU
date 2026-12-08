@@ -19,9 +19,11 @@ using namespace taiko_result_ui::layout;
 
 namespace
 {
+    // The skin image of a rank names it by its identifier, which the text table's letters never change.
     std::wstring RankImageKey(const AccuracyScore accuracy)
     {
-        return L"Rank." + std::wstring(RankName(accuracy));
+        const auto id = RankId(accuracy);
+        return L"Rank." + std::wstring(id.begin(), id.end());
     }
     constexpr Color White{1, 1, 1, 1};
 } // namespace
@@ -246,7 +248,8 @@ void TaikoResultView::BuildActions(Visual2DNode &root)
     auto &back = Button(root, {0, Height - BottomBarHeight, 136, BottomBarHeight}, "Result.Back",
                         std::wstring(text.back), 17, White, images_.backIcon.Get(), 30);
     backId_ = back.Id();
-    Hint(back, ui_kit::Hint(L"", L"Esc / Enter"));
+    Hint(back, ui_kit::Hint(L"", texts_->Format("Keys.eitherFormat", texts_->Get("Keys.escape"),
+                                                 texts_->Get("Keys.enter"))));
     constexpr float retryWidth = 240, retryHeight = 84, replayWidth = 125;
     auto &replay = Button(root, {width - retryWidth - replayWidth, Height - BottomBarHeight, replayWidth, BottomBarHeight},
                           "Result.Replay", std::wstring(text.replay), 16,

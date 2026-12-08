@@ -1,6 +1,7 @@
 #include "PerformanceBand.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
+#include "Presentation/DisplayText.h"
 
 #include <algorithm>
 #include <cmath>
@@ -13,9 +14,8 @@ namespace
     constexpr float PaddingLeft = 18, PaddingRight = 12, Gap = 6, RuleMargin = 4, RuleHeight = 10;
     constexpr float NumberMinWidth = 30, Slant = 8, NameSize = 11, NumberSize = 15, TextSlack = 4;
     constexpr std::uint32_t CanvasOrder = 1000;
-    constexpr auto BandColour = ui_colors::Rgb(0x142F5E, .86F);
+    constexpr auto BandColour = ui_colors::Faded(ui_colors::theme::BrandDeep, .86F);
     constexpr Color NameColour{1, 1, 1, .62F}, RuleColour{1, 1, 1, .3F};
-    constexpr const wchar_t *Unmeasured = L"—";
 
     void Paint(Visual2DNode &node, const Color colour)
     {
@@ -124,7 +124,7 @@ void PerformanceBand::Update()
 void PerformanceBand::BuildSegments(const PerformanceStatistics *performance)
 {
     const auto value = [performance](const std::uint64_t PerformanceStatistics::*member) {
-        return performance != nullptr ? std::to_wstring(performance->*member) : std::wstring(Unmeasured);
+        return performance != nullptr ? std::to_wstring(performance->*member) : std::wstring(display_text::NoValue);
     };
     const auto name = [this](const char *key) { return std::wstring(texts_->Get(key)); };
     segments_ = {{name("Performance.fps"), value(&PerformanceStatistics::framesPerSecond), false},

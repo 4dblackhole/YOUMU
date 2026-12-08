@@ -73,16 +73,17 @@ void ZonesChannel::DrawLane(const ComposeLane &lane)
         const float rowTop = top + 1.5F + rowHeight * static_cast<float>(r), middle = rowTop + rowHeight * .5F;
         const bool bars = row.type == EffectCommandType::MeasureLineVisible;
         if (r != 0)
-            Box({left, rowTop, right - left, 1}, ui_colors::Rgb(0x1F4C99, .08F));
+            Box({left, rowTop, right - left, 1}, ui_colors::Faded(ui_colors::theme::Brand, .08F));
         const auto track = BuildAutomationTrack(state_->Document(), row.type, {}, true);
         for (float x = left; x < right; x += Step)
         {
             const bool on = TrackValueAt(track, lane.axis.TimeAt(x), bars ? 1 : 0) >= .5;
             if (bars)
             {
-                Box({x, middle - (on ? 1.0F : 0.0F), Step, on ? 2.0F : 1.0F}, ui_colors::Rgb(0x1F4C99, on ? .45F : .16F));
+                Box({x, middle - (on ? 1.0F : 0.0F), Step, on ? 2.0F : 1.0F},
+                    ui_colors::Faded(ui_colors::theme::Brand, on ? .45F : .16F));
                 if (!on && static_cast<int>(x) % 9 < 3)
-                    Box({x, middle - 4, 1, 8}, ui_colors::Rgb(0x1F4C99, .16F));
+                    Box({x, middle - 4, 1, 8}, ui_colors::Faded(ui_colors::theme::Brand, .16F));
             }
             else if (on)
                 Box({x, rowTop + 3, Step, rowHeight - 6}, {row.color.red, row.color.green, row.color.blue, .38F});
@@ -101,7 +102,8 @@ void ZonesChannel::DrawLane(const ComposeLane &lane)
                 for (const auto division : ExcludedDivisions(command))
                     text += L" 1/" + std::to_wstring(division * 4);
             }
-            Chip(x, middle, text, on ? row.color : ui_colors::Rgb(0x142F5E, .7F), SelectedRow(RowOf(command)),
+            Chip(x, middle, text, on ? row.color : ui_colors::Faded(ui_colors::theme::BrandDeep, .7F),
+                 SelectedRow(RowOf(command)),
                  rowHeight - 3);
         }
     }

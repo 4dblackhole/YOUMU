@@ -141,7 +141,8 @@ YOUMUGame::YOUMUGame(const BuiltInAssets &assets, const bool smokeTest, std::str
       texts_(assets), optionSettings_(OptionSettings::NextToExecutable(assets), assets),
       titleLibrary_(AudioPlayback(), optionSettings_, assets_, chartLoads_),
       editorLibrary_(AudioPlayback(), optionSettings_, assets_, chartLoads_), performanceBand_(fonts_, texts_),
-      volumeOverlay_(fonts_, optionSettings_), screenshots_(GameScreenshotDirectory(assets.ExecutableDirectory())),
+      volumeOverlay_(fonts_, texts_, optionSettings_),
+                     screenshots_(GameScreenshotDirectory(assets.ExecutableDirectory())),
       toasts_(fonts_, skins_, folderOpener_), diagnostics_(diagnostics), launch_(std::move(launch))
 {
     // Invalid/unwritable settings must not prevent startup. The options panel

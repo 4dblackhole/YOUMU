@@ -1,4 +1,5 @@
 #include "EffectChannel.h"
+#include "Presentation/DisplayText.h"
 #include <algorithm>
 #include <format>
 using namespace PhantomCore;
@@ -221,7 +222,7 @@ std::size_t EffectChannel::DrawRows(Rect body, std::span<const std::size_t> rows
         y += RowHeight;
     }
     if (rows.empty())
-        Label({body.x + 8, y, body.width, RowHeight}, L"—", {15, theme::Caption});
+        Label({body.x + 8, y, body.width, RowHeight}, std::wstring(display_text::NoValue), {15, theme::Caption});
     return selected;
 }
 

@@ -6,6 +6,7 @@
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
 #include "Texts/GameScene/RhythmTestScene/GameplayTexts.h"
+#include "Presentation/DisplayText.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -412,10 +413,8 @@ void GameplayJudgementView::RefreshAverageError()
     std::wstring text = averageEmpty_;
     if (tenths)
     {
-        // A typographic minus for early, an explicit plus for late, no sign at zero.
-        const wchar_t *sign = *tenths > 0 ? L"+" : (*tenths < 0 ? L"−" : L"");
         const std::int64_t magnitude = *tenths < 0 ? -*tenths : *tenths;
-        text = std::format(L"{}{}.{}", sign, magnitude / 10, magnitude % 10);
+        text = std::format(L"{}{}.{}", display_text::SignOf(*tenths), magnitude / 10, magnitude % 10);
     }
     averageValue_->GetComponent<TextVisualComponent>()->SetText(std::move(text));
 }

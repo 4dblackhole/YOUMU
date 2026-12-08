@@ -1,6 +1,7 @@
 #include "Automation/AutomationCurves.h"
 #include "Automation/InterpolationExpression.h"
 #include "EditorView.h"
+#include "Texts/EditorScene/EditorTexts.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -134,7 +135,8 @@ void EditorView::DrawCurveList(Rect dialog, float listTop)
     // Built-ins (read-only, formula shown) then the YME's own curves.
     float y = listTop;
     Box({dialog.x + 24, y, ListWidth, 1}, theme::Rule);
-    const auto row = [&](const std::string &name, std::wstring caption, bool bad) {
+    // name is the curve's name in the YME; shown is what the list writes (a built-in's from the text table).
+    const auto row = [&](const std::string &name, const std::wstring &shown, std::wstring caption, bool bad) {
         const Rect r{dialog.x + 24, y, ListWidth, RowHeight};
         const bool on = curves_->selected == name;
         if (on)
@@ -142,7 +144,8 @@ void EditorView::DrawCurveList(Rect dialog, float listTop)
             Box(r, White);
             Box({r.x, r.y, 4, r.height}, theme::Brand);
         }
-        Label({r.x + 12, r.y, r.width - 24, r.height}, Wide(name), {14, bad ? theme::Danger : theme::Ink, TextAlignment::Leading, 700});
+        Label({r.x + 12, r.y, r.width - 24, r.height}, shown, {14, bad ? theme::Danger : theme::Ink,
+              TextAlignment::Leading, 700});
         if (!caption.empty())
             Label({r.x + 12, r.y, r.width - 20, r.height}, std::move(caption), {11, theme::Caption, TextAlignment::Trailing, 600});
         Box({r.x, r.y + r.height - 1, r.width, 1}, theme::Rule);
@@ -153,9 +156,9 @@ void EditorView::DrawCurveList(Rect dialog, float listTop)
         y += RowHeight;
     };
     for (std::size_t i = 0; i < BuiltIns.size(); ++i)
-        row(std::string(BuiltIns[i]), {}, false);
+        row(std::string(BuiltIns[i]), std::wstring(Editor(*texts_).curves[i]), {}, false);
     for (const auto &[name, expression] : curves_->table)
-        row(name, {}, !ValidName(name) || Validate(expression).has_value());
+        row(name, Wide(name), {}, !ValidName(name) || Validate(expression).has_value());
     Button({dialog.x + 24, y + 6, 84, 30}, std::wstring(texts_->Get("Editor.add")), [](const EditorActionContext &context) {
         auto &curves = *context.view.curves_;
         std::string name = "Curve";
@@ -238,7 +241,8 @@ void EditorView::DrawCurvePreview(Rect plot, const CurveChoice &choice)
     Box({plot.x, plot.y + plot.height - 1, plot.width, 1}, theme::RuleStrong);
     Box({plot.x, plot.y, 1, plot.height}, theme::RuleStrong);
     for (float t = 0; t < 1; t += .04F)
-        Box({plot.x + plot.width * t, plot.y + plot.height * (1 - t) - 1, 3, 1.5F}, ui_colors::Rgb(0x1F4C99, .35F));
+        Box({plot.x + plot.width * t, plot.y + plot.height * (1 - t) - 1, 3, 1.5F},
+            ui_colors::Faded(ui_colors::theme::Brand, .35F));
     std::optional<InterpolationExpression> compiled;
     if (!choice.builtIn)
         if (auto parsed = InterpolationExpression::Parse(choice.expression); std::holds_alternative<InterpolationExpression>(parsed))
