@@ -261,11 +261,15 @@ namespace
             const std::string profile = game_log::ToUtf8(profileFolder);
             const std::string game = game_log::ToUtf8(FindExecutableDirectory().wstring());
             game_log::Write("songs " + profile + "\\Music\\Songs and " + game + "\\Data");
-            game_log::WritePlain("plain line");
+            // A crash handler's line (no allocation) hides the same folders.
+            const std::string plain = "plain " + profile + "\\Crash and " + game + "\\Data\\Crash";
+            game_log::WritePlain(plain);
             game_log::WriteNow("last line");
             const std::string text = ReadAll(file);
             Check(text.find("songs %USERPROFILE%\\Music\\Songs and <game>\\Data\r\n") != std::string::npos,
                   "The profile and game folders must be replaced in a log line.");
+            Check(text.find("plain %USERPROFILE%\\Crash and <game>\\Data\\Crash\r\n") != std::string::npos,
+                  "The profile and game folders must be replaced in a handler's line too.");
             Check(text.find(profile) == std::string::npos, "The profile folder must not appear in the log.");
             const bool stamped = text.size() > 15 && text[0] == '[' && text[13] == ']';
             Check(stamped, "A line starts with the time of day in brackets.");
@@ -375,6 +379,28 @@ namespace
         const std::size_t third = caused.find("]   borrowed at C:\\src\\Rows.cpp(20) in Keep\r\n", second);
         Check(line != std::string::npos && first != std::string::npos, "A noted cause follows the crash line.");
         Check(second != std::string::npos && third != std::string::npos, "Each line of the cause is a log line.");
+
+        // Source files of this build read relative to the repository; any other folder of the profile is hidden.
+        const std::string_view root = BuildSourceRoot();
+        Check(root.size() > 3 && (root.ends_with('\\') || root.ends_with('/')),
+              "The build's source folder is known and ends with a separator.");
+        wchar_t profileFolder[MAX_PATH]{};
+        GetEnvironmentVariableW(L"USERPROFILE", profileFolder, MAX_PATH);
+        const std::string profile = game_log::ToUtf8(profileFolder);
+        const std::string located = "PhantomCore: class Node \"cell\" was destroyed while borrowed 2 time(s):\n"
+                                    "  borrowed at " + std::string(root) + "Client\\App\\Cells.cpp(30) in Fill\n"
+                                    "  borrowed at " + profile + "\\elsewhere\\Other.cpp(5) in Lend";
+        CrashDumpReport placed = stopped;
+        placed.cause = located.c_str();
+        dumpLog.OnCrashDump(placed);
+        const std::string relative = ReadAll(session.File());
+        const std::size_t cell = relative.find("crash cause: PhantomCore: class Node \"cell\"");
+        Check(relative.find("]   borrowed at Client\\App\\Cells.cpp(30) in Fill\r\n", cell) != std::string::npos,
+              "A source file of the build is written relative to the repository.");
+        Check(relative.find("]   borrowed at %USERPROFILE%\\elsewhere\\Other.cpp(5) in Lend\r\n", cell) !=
+                  std::string::npos,
+              "A cause line hides the profile folder like any log line.");
+        Check(relative.find(root, cell) == std::string::npos, "The build's source folder must not appear in the log.");
     }
     // Not a pass/fail check: prints what the game loop pays for the diagnostics. The sample is added once a
     // second; the Scene name is compared on every Update.

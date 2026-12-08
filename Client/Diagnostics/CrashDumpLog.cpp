@@ -3,6 +3,9 @@
 #include "Diagnostics/GameLog.h"
 
 #include <cstdio>
+#include <source_location>
+#include <span>
+#include <string_view>
 
 using namespace PhantomCore;
 
@@ -42,8 +45,30 @@ namespace
         name[length] = '\0';
     }
 
+    // This file as the build names it, below the folder the sources were compiled from.
+    constexpr std::string_view ThisSourceFile = "Client\\Diagnostics\\CrashDumpLog.cpp";
+
+    // Copies the text into the buffer without the build's source folder, so a source file reads relative to the
+    // repository (Client\..., Dependencies\PhantomCore\...) and the building PC's folders stay out of the log.
+    // Returns how much it wrote; allocates nothing. The end of a text too long for the buffer is cut.
+    [[nodiscard]] std::size_t WithoutSourceRoot(const std::string_view text, const std::span<char> buffer) noexcept
+    {
+        const std::string_view root = BuildSourceRoot();
+        std::size_t written = 0;
+        for (std::size_t at = 0; at < text.size() && written < buffer.size();)
+        {
+            if (!root.empty() && text.substr(at).starts_with(root))
+            {
+                at += root.size();
+                continue;
+            }
+            buffer[written++] = text[at++];
+        }
+        return written;
+    }
+
     // What ended the process as the code that ended it noted it, one log line per line: a broken borrow names the
-    // object and where each borrow was made (source files of the build, not of this PC). Lines past the buffer are cut.
+    // object and where each borrow was made. Lines past the buffer are cut.
     void WriteCause(const char *cause) noexcept
     {
         std::string_view rest(cause);
@@ -51,10 +76,11 @@ namespace
         while (!rest.empty())
         {
             const std::size_t end = rest.find('\n');
-            const std::string_view part = rest.substr(0, end);
+            char relative[512];
+            const std::size_t size = WithoutSourceRoot(rest.substr(0, end), relative);
             char line[512];
-            const int length = std::snprintf(line, sizeof(line), "%s%.*s", prefix, static_cast<int>(part.size()),
-                                             part.data());
+            const int length =
+                std::snprintf(line, sizeof(line), "%s%.*s", prefix, static_cast<int>(size), relative);
             if (length > 0)
                 game_log::WritePlain(
                     std::string_view(line, std::min(static_cast<std::size_t>(length), sizeof(line) - 1)));
@@ -63,6 +89,14 @@ namespace
         }
     }
 } // namespace
+
+std::string_view BuildSourceRoot() noexcept
+{
+    const std::string_view here = std::source_location::current().file_name();
+    if (!here.ends_with(ThisSourceFile))
+        return {};
+    return here.substr(0, here.size() - ThisSourceFile.size());
+}
 
 void CrashDumpLog::OnCrashDump(const CrashDumpReport &report) noexcept
 {

@@ -64,6 +64,8 @@
 
 로그를 남에게 건넬 수 있으므로 게임 폴더는 `<game>`, Windows 사용자 프로필 폴더는 `%USERPROFILE%`로 바꿔 적는다.
 대소문자까지 같은 경우만 바꾼다. 그 밖의 위치(다른 드라이브의 Songs 폴더 등)는 그대로 적힌다.
+크래시·멈춤 처리기의 줄도 할당 없이 같게 바꾼다(`game_log::WritePlain`). 1초 통계 줄(`WriteRaw`)에는 경로가 없다.
+`crash cause:` 줄의 소스 파일은 빌드한 소스 폴더를 뺀 저장소 기준 경로다(`BuildSourceRoot`, 예: `Client\App\YOUMUGame.cpp(447)`).
 
 ## 문제가 났을 때 적히는 것
 
@@ -115,7 +117,7 @@
 | 파일 이름 끝 | 언제 | 로그의 줄 |
 | --- | --- | --- |
 | `-crash.dmp` | 잡히지 않은 구조적 예외(접근 위반, 스택 넘침) | `crash: unhandled exception, code 0x… at 0x…, thread …, dump written: …` |
-| `-terminate.dmp` | `std::terminate`. 빌림 검사 실패(QA·Debug)도 여기다 | `crash: std::terminate, …`. 빌림 검사 실패면 이어서 `crash cause: PhantomCore: <객체> was destroyed while borrowed N time(s):`와 빌림마다 `  borrowed at <파일>(<줄>) in <함수>` |
+| `-terminate.dmp` | `std::terminate`. 빌림 검사 실패(QA·Debug)도 여기다 | `crash: std::terminate, …`. 빌림 검사 실패면 이어서 `crash cause: PhantomCore: <객체> was destroyed while borrowed N time(s):`와 빌림마다 `  borrowed at <저장소 기준 파일>(<줄>) in <함수>` |
 | `-purecall.dmp` | 순수 가상 함수 호출 | `crash: pure virtual call, …` |
 | `-invalid-parameter.dmp` | C 런타임이 인자를 거부 | `crash: the C runtime rejected an argument, …` |
 | `-stall.dmp` | 메인 루프 멈춤. 게임은 계속 돈다 | `dump requested, …, dump written: …` |
