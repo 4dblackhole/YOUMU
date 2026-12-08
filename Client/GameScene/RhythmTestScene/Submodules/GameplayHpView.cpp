@@ -22,12 +22,12 @@ void GameplayHpView::Initialize(ScreenVisual2DManager &visuals, const SkinSetSel
     { return LeaseSkinImage(visuals, skin, InGame(skin, key)); };
     images_ = {image(L"Hud.HpGauge.FillLow"), image(L"Hud.HpGauge.FillClear"), image(L"Hud.HpGauge.Frame"),
                image(L"Hud.HpGauge.ClearMarker"), image(L"Hud.HpGauge.Lock")};
-    frame_ = &CreateSprite(parent, {0, 0, FrameWidth, FrameHeight}, images_.frame.Get(), "Hud.HP.Frame");
+    frame_ = CreateSprite(parent, {0, 0, FrameWidth, FrameHeight}, images_.frame.Get(), "Hud.HP.Frame");
     frame_->SetZIndex(5);
-    fill_ = &CreateSprite(*frame_, {}, images_.low.Get(), "Hud.HP.Fill");
-    clearMarker_ = &CreateSprite(*frame_, {}, images_.clearMarker.Get(), "Hud.HP.ClearMarker");
+    fill_ = CreateSprite(*frame_, {}, images_.low.Get(), "Hud.HP.Fill");
+    clearMarker_ = CreateSprite(*frame_, {}, images_.clearMarker.Get(), "Hud.HP.ClearMarker");
     clearMarker_->SetZIndex(1);
-    lock_ = &CreateSprite(*frame_, {1, (FrameHeight - LockSize.height) * 0.5F, LockSize.width, LockSize.height},
+    lock_ = CreateSprite(*frame_, {1, (FrameHeight - LockSize.height) * 0.5F, LockSize.width, LockSize.height},
                           images_.lock.Get(), "Hud.HP.Lock");
     lock_->SetZIndex(2);
     Apply();

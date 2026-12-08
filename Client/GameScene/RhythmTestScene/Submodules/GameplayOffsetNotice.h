@@ -32,11 +32,11 @@ class GameplayOffsetNotice final
     void Shutdown() noexcept;
 
   private:
-    PhantomCore::ScreenVisual2DManager &visuals_;
-    const UiFonts &fonts_;
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
+    PhantomCore::Borrowed<const UiFonts> fonts_;
     PhantomCore::ScreenCanvasHandle handle_;
     // handle_'s Canvas owns these; Shutdown forgets them before releasing it.
-    PhantomCore::Visual2DNode *plate_{};
-    PhantomCore::Visual2DNode *label_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> plate_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> label_;
     double elapsed_{};
 };

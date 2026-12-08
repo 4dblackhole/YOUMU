@@ -23,14 +23,17 @@ class GameplayHpView final
     void Update(const GameplayHpState &state);
     void Shutdown() noexcept
     {
-        frame_ = fill_ = clearMarker_ = lock_ = nullptr;
+        frame_.Reset();
+        fill_.Reset();
+        clearMarker_.Reset();
+        lock_.Reset();
         state_ = {};
     }
 
   private:
     void Apply();
     // Nodes of GameplayPresenter's Canvas, which owns them; the presenter calls Shutdown before releasing it.
-    PhantomCore::Visual2DNode *frame_{}, *fill_{}, *clearMarker_{}, *lock_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> frame_, fill_, clearMarker_, lock_;
     // The gauge's images; Shutdown keeps them (see GameplayPresenter). The fill shows low or clear.
     struct Images
     {

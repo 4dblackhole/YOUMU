@@ -43,7 +43,8 @@ namespace
     // Count dots keep the established judgement colours.
     Color CountColor(std::size_t index)
     {
-        constexpr std::array<Color, 3> others{ui_colors::Rgb(0x829AB3), ui_colors::Rgb(0x4F9FDF), ui_colors::Rgb(0xFF3A26)};
+        constexpr std::array<Color, 3> others{ui_colors::Rgb(0x829AB3), ui_colors::Rgb(0x4F9FDF),
+                                              ui_colors::Rgb(0xFF3A26)};
         return index < 5 ? LaneKeyBeam::GradeColor(static_cast<JudgementGrade>(index)) : others[index - 5];
     }
 } // namespace
@@ -60,16 +61,16 @@ void GameplayStatisticsView::Initialize(ScreenVisual2DManager &visuals, const Sk
 {
     Shutdown();
     using namespace ui_colors::theme;
-    combo_.node = &Number(fonts, inputPanel, "Hud.Combo", 26, Ink, TextAlignment::Center);
+    combo_.node = Number(fonts, inputPanel, "Hud.Combo", 26, Ink, TextAlignment::Center);
     const std::wstring comboCaption(texts.Get("Gameplay.combo"));
-    comboLabel_ = &Text(inputPanel, "Hud.ComboLabel", comboCaption, fonts.Text(comboCaption), 13, 700, InkSoft,
+    comboLabel_ = Text(inputPanel, "Hud.ComboLabel", comboCaption, fonts.Text(comboCaption), 13, 700, InkSoft,
                         TextAlignment::Center);
     scorePanelImage_ = LeaseSkinImage(visuals, skin, InGame(skin, L"Hud.ScorePanel"));
-    scorePanel_ = &CreateSprite(root, {}, scorePanelImage_.Get(), "Hud.ScorePanel");
+    scorePanel_ = CreateSprite(root, {}, scorePanelImage_.Get(), "Hud.ScorePanel");
     scorePanel_->SetZIndex(4);
-    score_.node = &Number(fonts, *scorePanel_, "Hud.Score", 30, Ink, TextAlignment::Trailing);
+    score_.node = Number(fonts, *scorePanel_, "Hud.Score", 30, Ink, TextAlignment::Trailing);
     countsPanelImage_ = LeaseSkinImage(visuals, skin, InGame(skin, L"Hud.JudgeCountsPanel"));
-    countsPanel_ = &CreateSprite(root, {}, countsPanelImage_.Get(), "Hud.JudgeCountsPanel");
+    countsPanel_ = CreateSprite(root, {}, countsPanelImage_.Get(), "Hud.JudgeCountsPanel");
     countsPanel_->SetZIndex(4);
     const std::array<std::wstring_view, 8> names{
         texts.Get("Judgements.MAX"), texts.Get("Judgements.PERFECT"), texts.Get("Judgements.GREAT"),
@@ -85,7 +86,8 @@ void GameplayStatisticsView::Initialize(ScreenVisual2DManager &visuals, const Sk
         auto face = fonts.Number(700, false);
         labels_[i] = &Text(*countsPanel_, "Hud.JudgementLabel" + name, std::wstring(names[i]), std::move(face.font), 12,
                            face.weight, InkSoft, TextAlignment::Leading);
-        counts_[i].node = &Number(fonts, *countsPanel_, "Hud.JudgementCount" + name, 14, Ink, TextAlignment::Trailing, false);
+        counts_[i].node = Number(fonts, *countsPanel_, "Hud.JudgementCount" + name, 14, Ink, TextAlignment::Trailing,
+                                 false);
     }
 }
 void GameplayStatisticsView::SetLayout(float width, Size inputPanel)
@@ -106,7 +108,8 @@ void GameplayStatisticsView::SetLayout(float width, Size inputPanel)
     accuracyBounds_ = {scorePanel.x + TextLeft, scorePanel.y + accuracyY, lineWidth, AccuracyLineHeight};
 
     const float countsWidth = std::min(CountsWidth, std::max(width, 1.0F));
-    countsPanel_->SetBounds({width * 0.5F - countsWidth, HalfHeight - CountsTop - CountsHeight, countsWidth, CountsHeight});
+    countsPanel_->SetBounds({width * 0.5F - countsWidth, HalfHeight - CountsTop - CountsHeight, countsWidth,
+                             CountsHeight});
     const float cellStep = (countsWidth - CountsInset) / 4;
     const float cellWidth = std::max(cellStep - 6, 1.0F);
     for (std::size_t i = 0; i < counts_.size(); ++i)
@@ -133,6 +136,8 @@ void GameplayStatisticsView::Shutdown() noexcept
     combo_ = score_ = {};
     counts_ = {};
     labels_ = dots_ = {};
-    comboLabel_ = scorePanel_ = countsPanel_ = nullptr;
+    comboLabel_.Reset();
+    scorePanel_.Reset();
+    countsPanel_.Reset();
     accuracyBounds_ = {};
 }

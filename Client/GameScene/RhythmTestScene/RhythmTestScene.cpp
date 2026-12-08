@@ -111,12 +111,12 @@ RhythmTestScene::~RhythmTestScene() = default;
 void RhythmTestScene::Initialize(const EngineServices &services)
 {
     services_.emplace(services);
-    loadingCanvas_ = visuals_.CreateOwnedCanvas({{1280, 720}, CanvasScaleMode::FixedHeight});
+    loadingCanvas_ = visuals_->CreateOwnedCanvas({{1280, 720}, CanvasScaleMode::FixedHeight});
     auto *canvas = loadingCanvas_.Get();
     if (!canvas) throw std::runtime_error("Failed to create loading canvas.");
     auto &root = canvas->AnchorNode(Anchor::Center);
-    loadingBackdrop_ = &CreateChartBackdrop(root, "Loading.Backdrop");
-    loadingBackground_ = &CreatePanel(root, {}, "Loading.Background");
+    loadingBackdrop_ = CreateChartBackdrop(root, "Loading.Backdrop");
+    loadingBackground_ = CreatePanel(root, {}, "Loading.Background");
     loadingBackground_->GetComponent<SpriteVisualComponent>()->SetTint({.94F, .97F, 1, 1});
     UpdateLoadingBackgroundLayout();
     // Attach song select's BG (the same window step, so the same handle) before the first loading frame, and
@@ -127,9 +127,9 @@ void RhythmTestScene::Initialize(const EngineServices &services)
     // Redesigned loading screen (UI-02): one band across the screen introduces the song
     // and chart. The band is wider than any supported aspect so it always reaches both edges.
     const auto loadingImage = [this](const wchar_t *key)
-    { return LeaseSkinImage(visuals_, skin_, Loading(skin_, key)); };
+    { return LeaseSkinImage(*visuals_, *skin_, Loading(*skin_, key)); };
     loadingImages_ = {loadingImage(L"Card"), loadingImage(L"BarTrack"), loadingImage(L"BarFill")};
-    loadingCard_ = &root.CreateChild("Loading.Card");
+    loadingCard_ = root.CreateChild("Loading.Card");
     auto &card = *loadingCard_;
     static_cast<void>(CreateSprite(card, {-2000, -80, 4000, 160}, loadingImages_.card.Get(), "Loading.TitlePlate"));
     auto &title = CreateLabel(card, {-608, 6, 1216, 40}, launch_.songTitle, "Loading.Song");
@@ -142,7 +142,7 @@ void RhythmTestScene::Initialize(const EngineServices &services)
     const auto style = [this](Visual2DNode &node, float size, std::uint16_t weight, Color color)
     {
         auto &text = *node.GetComponent<TextVisualComponent>();
-        text.SetFont(fonts_.Text(text.Text()));
+        text.SetFont(fonts_->Text(text.Text()));
         text.SetFontSize(size);
         text.SetFontWeight(weight);
         text.SetHorizontalAlignment(TextAlignment::Center);
@@ -155,8 +155,8 @@ void RhythmTestScene::Initialize(const EngineServices &services)
                              loadingImages_.barTrack.Get(), "Loading.Bar");
     bar.SetClipRect({0, 0, LoadingBarWidth, LoadingBarHeight});
     loadingBarPiece_ =
-        &CreateSprite(bar, {0, 0, 0, LoadingBarHeight}, loadingImages_.barFill.Get(), "Loading.BarPiece");
-    FillLoadingBar(loadingBarPiece_, 0.0F);
+        CreateSprite(bar, {0, 0, 0, LoadingBarHeight}, loadingImages_.barFill.Get(), "Loading.BarPiece");
+    FillLoadingBar(loadingBarPiece_.Get(), 0.0F);
     static_cast<void>(PreparePresentation());
 }
 void RhythmTestScene::UpdateBackground()
@@ -324,7 +324,7 @@ void RhythmTestScene::PresentLocalOffset(const double deltaSeconds)
         // An explicit plus for late, a typographic minus for early, no sign at zero.
         const auto sign = value > 0 ? std::wstring(L"+") : (value < 0 ? std::wstring(L"−") : std::wstring());
         const auto number = sign + std::to_wstring(value < 0 ? -value : value);
-        offsetNotice_.Show(std::vformat(Gameplay(texts_).localOffsetFormat, std::make_wformat_args(number)),
+        offsetNotice_.Show(std::vformat(Gameplay(*texts_).localOffsetFormat, std::make_wformat_args(number)),
                            Window().width, Window().height);
         return;
     }
@@ -437,9 +437,9 @@ void RhythmTestScene::PresentLoadingScreen()
     if (presentationReady_)
         view_.SetVisible(!loading);
     static_cast<void>(loadingCanvas_.SetVisible(loading));
-    if (loadingCard_)
+    if (loadingCard_.Get())
         loadingCard_->SetVisible(!controller_.PauseMenuOpen());
-    FillLoadingBar(loadingBarPiece_, LoadingFraction());
+    FillLoadingBar(loadingBarPiece_.Get(), LoadingFraction());
 }
 float RhythmTestScene::LoadingFraction() const
 {
@@ -456,7 +456,7 @@ float RhythmTestScene::LoadingFraction() const
 }
 RhythmTestScene::ScreenErrorParts RhythmTestScene::CurrentScreenError() const
 {
-    const auto &text = Gameplay(texts_);
+    const auto &text = Gameplay(*texts_);
     switch (controller_.ErrorSource())
     {
     case GameplayErrorSource::Chart:
@@ -481,7 +481,7 @@ RhythmTestScene::ScreenErrorParts RhythmTestScene::CurrentScreenError() const
 }
 ScreenErrorText RhythmTestScene::WidenScreenError(const ScreenErrorParts &parts) const
 {
-    const auto invalidText = Gameplay(texts_).audioInitializationFailed;
+    const auto invalidText = Gameplay(*texts_).audioInitializationFailed;
     return {std::wstring(parts.kind),
             parts.chartBackground ? launch_.backgroundPath.wstring() : Utf8ToWide(parts.location, invalidText),
             Utf8ToWide(parts.cause, invalidText)};
@@ -491,7 +491,7 @@ void RhythmTestScene::PresentScreenError()
     if (!services_)
         return;
     const auto parts = CurrentScreenError();
-    const auto revision = texts_.Revision();
+    const auto revision = texts_->Revision();
     if (!shownError_.Matches(parts, revision))
     {
         errorText_ = WidenScreenError(parts);
@@ -584,10 +584,10 @@ void RhythmTestScene::Shutdown() noexcept
     offsetNotice_.Shutdown();
     loadingSettings_.Shutdown();
     skipButton_.Shutdown();
-    loadingBackdrop_ = nullptr;
-    loadingBackground_ = nullptr;
-    loadingCard_ = nullptr;
-    loadingBarPiece_ = nullptr;
+    loadingBackdrop_.Reset();
+    loadingBackground_.Reset();
+    loadingCard_.Reset();
+    loadingBarPiece_.Reset();
     loadingCanvas_.Reset();
     loadingImages_ = {};
     view_.Shutdown(); // Release session observers before the session.

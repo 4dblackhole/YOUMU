@@ -126,9 +126,11 @@ namespace
         if (display.canRetry)
             retry = std::make_unique<GameplayRetry>(sources.launchStore, std::move(launch), sources.chartLoads,
                                                     LocalOffsetFilePath(sources.assets.ExecutableDirectory()));
+        ResultMusic music{PhantomCore::Borrowed<PlayResultSlot>(sources.results),
+                          PhantomCore::Borrowed<const OptionSettings>(sources.options)};
         return std::make_unique<ResultScene>(std::move(taken.result), sources.visuals, sources.texts, sources.skins,
                                              sources.theme, sources.records, std::move(display), std::move(retry),
-                                             ResultMusic{&sources.results, &sources.options});
+                                             std::move(music));
     }
 } // namespace
 

@@ -6,8 +6,9 @@
 struct NoteLookContext
 {
     const NoteArt &art;
-    PhantomCore::Visual2DNode &hudRoot; // The Canvas root: focus art and badges sit above the lane.
-    const UiFonts &fonts;
+    // The Canvas root: focus art and badges sit above the lane.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> hudRoot;
+    PhantomCore::Borrowed<const UiFonts> fonts;
     PhantomCore::Color ambientColor;
     NoteId id{};
     bool hasEndTime{};  // The chart gives the note an end time.

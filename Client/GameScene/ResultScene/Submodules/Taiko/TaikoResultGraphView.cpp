@@ -20,9 +20,9 @@ namespace
 } // namespace
 void TaikoResultView::BuildGraphs(Visual2DNode &root)
 {
-    const auto &text = Result(texts_);
+    const auto &text = Result(*texts_);
     const auto &c = columns_;
-    Label(root, {c.rightX, 104, c.sideWidth, 20}, std::wstring(texts_.Get("Result.timing")), {14, 900, Ink});
+    Label(root, {c.rightX, 104, c.sideWidth, 20}, std::wstring(texts_->Get("Result.timing")), {14, 900, Ink});
     BuildTimingStatistics(root);
     Fill(root, HistogramChart(c), ui_colors::theme::Plot, "Result.HistogramChart");
     Fill(root, ScatterChart(c), ui_colors::theme::Plot, "Result.ScatterChart");
@@ -60,21 +60,21 @@ void TaikoResultView::BuildGraphs(Visual2DNode &root)
 }
 void TaikoResultView::BuildTimingStatistics(Visual2DNode &root)
 {
-    const auto &text = Result(texts_);
+    const auto &text = Result(*texts_);
     const auto &c = columns_;
     // The figures that read the graphs sit above them.
     const std::array<std::wstring, 4> names{std::wstring(text.mean), std::wstring(text.standardDeviation),
-                                            std::wstring(text.variance), std::wstring(texts_.Get("Result.samples"))};
+                                            std::wstring(text.variance), std::wstring(texts_->Get("Result.samples"))};
     const auto milliseconds = [this](const std::optional<double> &value)
     {
-        return value ? Format(std::wstring(texts_.Get("Result.millisecondsFormat")), *value)
-                     : std::wstring(texts_.Get("Result.emptyMilliseconds"));
+        return value ? Format(std::wstring(texts_->Get("Result.millisecondsFormat")), *value)
+                     : std::wstring(texts_->Get("Result.emptyMilliseconds"));
     };
     const std::array<std::wstring, 4> values{
         milliseconds(result_.meanErrorMilliseconds), milliseconds(result_.standardDeviationMilliseconds),
         result_.varianceMillisecondsSquared
-            ? Format(std::wstring(texts_.Get("Result.varianceFormat")), *result_.varianceMillisecondsSquared)
-            : std::wstring(texts_.Get("Result.emptyVariance")),
+            ? Format(std::wstring(texts_->Get("Result.varianceFormat")), *result_.varianceMillisecondsSquared)
+            : std::wstring(texts_->Get("Result.emptyVariance")),
         std::to_wstring(result_.timingErrors.size())};
     const float step = (c.sideWidth + 8) / 4;
     for (std::size_t i = 0; i < names.size(); ++i)
@@ -87,7 +87,7 @@ void TaikoResultView::BuildTimingStatistics(Visual2DNode &root)
 }
 void TaikoResultView::BuildGraphLabels(Visual2DNode &root, const taiko_result_ui::GraphData &data)
 {
-    const auto &text = Result(texts_);
+    const auto &text = Result(*texts_);
     const auto &c = columns_;
     const TextStyle caption{13, 700, Ink}, axis{12, 500, Caption};
     const auto centered = [](TextStyle style, TextAlignment alignment) { style.alignment = alignment; return style; };

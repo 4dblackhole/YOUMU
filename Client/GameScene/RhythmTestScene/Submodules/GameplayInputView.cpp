@@ -40,13 +40,13 @@ void GameplayInputView::Initialize(
         RequireComponent<SpriteVisualComponent>(glow).SetTint(keys[index].baseColor);
         glow.SetVisible(false);
         glow.SetZIndex(1);
-        keyGlows_[index] = &glow;
+        keyGlows_[index] = glow;
 
         keyFaces_[index] = LeaseSkinImage(visuals, skin, InGameSkinAssetPath(skin, keys[index].image));
         auto &face = CreateSprite(inputPanel, bounds, keyFaces_[index].Get(), "Input.Key.Face");
         RequireComponent<SpriteVisualComponent>(face).SetTint(keys[index].baseColor);
         face.SetZIndex(2);
-        keyIndicators_[index] = &face;
+        keyIndicators_[index] = face;
 
         auto &pressFlash = CreateSprite(inputPanel,
                                                        {bounds.x - (pressFlashSize.width - bounds.width) * 0.5F,
@@ -56,7 +56,7 @@ void GameplayInputView::Initialize(
         RequireComponent<SpriteVisualComponent>(pressFlash).SetTint(KeyPressFlashColor);
         pressFlash.SetVisible(false);
         pressFlash.SetZIndex(3);
-        keyPressFlashes_[index] = &pressFlash;
+        keyPressFlashes_[index] = pressFlash;
     }
 }
 
@@ -111,8 +111,8 @@ void GameplayInputView::Update(
 
 void GameplayInputView::Shutdown() noexcept
 {
-    keyIndicators_.fill(nullptr);
-    keyGlows_.fill(nullptr);
-    keyPressFlashes_.fill(nullptr);
+    keyIndicators_.fill({});
+    keyGlows_.fill({});
+    keyPressFlashes_.fill({});
     keyPressFlashRemainingSeconds_.fill(0.0);
 }

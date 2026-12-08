@@ -19,12 +19,12 @@ void GameplayScreenFade::Present(const double opacity, const std::uint32_t width
         return;
     if (!handle_)
     {
-        handle_ = visuals_.CreateOwnedCanvas({{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
+        handle_ = visuals_->CreateOwnedCanvas({{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
         auto *canvas = handle_.Get();
         if (canvas == nullptr)
             throw std::runtime_error("Failed to create the gameplay screen fade Canvas.");
         canvas->SetViewportSize({static_cast<float>(width), static_cast<float>(height)});
-        cover_ = &CreatePanel(canvas->CreateNode(Anchor::Center, "Gameplay.ScreenFade"),
+        cover_ = CreatePanel(canvas->CreateNode(Anchor::Center, "Gameplay.ScreenFade"),
                               {-CoverExtent * 0.5F, -CoverExtent * 0.5F, CoverExtent, CoverExtent},
                               "Gameplay.ScreenFade.Cover");
     }
@@ -41,7 +41,7 @@ void GameplayScreenFade::OnResize(const std::uint32_t width, const std::uint32_t
 
 void GameplayScreenFade::Shutdown() noexcept
 {
-    cover_ = nullptr;
+    cover_.Reset();
     shown_ = 0.0F;
     handle_.Reset();
 }

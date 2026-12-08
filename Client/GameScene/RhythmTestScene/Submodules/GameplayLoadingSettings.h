@@ -53,19 +53,19 @@ class GameplayLoadingSettings final
     // The brightness under pointer on the slider; none while the track has no width.
     [[nodiscard]] std::optional<int> BrightnessAt(PhantomCore::Point pointer) const;
 
-    PhantomCore::ScreenVisual2DManager &visuals_;
-    const TextCatalog &texts_;
-    const UiFonts &fonts_;
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
+    PhantomCore::Borrowed<const TextCatalog> texts_;
+    PhantomCore::Borrowed<const UiFonts> fonts_;
     PhantomCore::ScreenCanvasHandle handle_;
     // handle_'s Canvas owns these; Shutdown forgets them before releasing it.
-    PhantomCore::Visual2DNode *plate_{};
-    PhantomCore::Visual2DNode *track_{};
-    PhantomCore::Visual2DNode *fill_{};
-    PhantomCore::Visual2DNode *knob_{};
-    PhantomCore::Visual2DNode *brightnessValue_{};
-    PhantomCore::Visual2DNode *minus_{};
-    PhantomCore::Visual2DNode *plus_{};
-    PhantomCore::Visual2DNode *offsetValue_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> plate_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> track_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> fill_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> knob_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> brightnessValue_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> minus_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> plus_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> offsetValue_;
     std::uint32_t width_{}, height_{};
     std::optional<int> shownBrightness_; // None until the slider first shows a value.
     std::optional<std::int32_t> shownOffset_;

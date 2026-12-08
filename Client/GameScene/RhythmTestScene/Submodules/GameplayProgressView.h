@@ -37,12 +37,12 @@ class GameplayProgressView final
         PhantomCore::ImageLease background, track, fill, marker;
     };
     Images images_;
-    PhantomCore::Visual2DNode *root_{};
-    PhantomCore::Visual2DNode *track_{};
-    PhantomCore::Visual2DNode *fill_{};
-    PhantomCore::Visual2DNode *marker_{};
-    PhantomCore::Visual2DNode *currentLabel_{};
-    PhantomCore::Visual2DNode *totalLabel_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> root_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> track_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> fill_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> marker_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> currentLabel_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> totalLabel_;
     std::optional<RhythmTime> endTime_; // The last note's end; none without playable notes.
     std::optional<std::int64_t> displayedSeconds_; // None until the label first shows a time.
     float height_{};

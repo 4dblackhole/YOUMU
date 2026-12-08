@@ -33,7 +33,7 @@ class GameplayHighlightView final
     void Present(float pulse);
 
     // Nodes of GameplayPresenter's Canvas, which owns them; the presenter calls Shutdown before releasing it.
-    PhantomCore::Visual2DNode *clip_{}, *glow_{}, *gold_{}, *ring_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> clip_, glow_, gold_, ring_;
     // The glow's and the ring's images; Shutdown keeps them (see GameplayPresenter). The circle image is the
     // presenter's lease.
     PhantomCore::ImageLease glowImage_, ringImage_;

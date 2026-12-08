@@ -36,7 +36,7 @@ void GameplayPauseMenu::Show(std::uint32_t width, std::uint32_t height, bool can
     // A choice saved on a longer chart opens at this chart's largest count.
     choice_.measures = std::min(choice_.measures, maxMeasures_);
     if (!handle_)
-        handle_ = visuals_.CreateOwnedCanvas({{1280, 720}, CanvasScaleMode::FixedHeight, {}, 10});
+        handle_ = visuals_->CreateOwnedCanvas({{1280, 720}, CanvasScaleMode::FixedHeight, {}, 10});
     if (!handle_)
         throw std::runtime_error("Failed to create pause menu Canvas.");
     handle_.Get()->SetViewportSize({static_cast<float>(width), static_cast<float>(height)});
@@ -66,7 +66,7 @@ void GameplayPauseMenu::RefreshRows()
 {
     if (!handle_)
         return;
-    const auto &text = Pause(texts_);
+    const auto &text = Pause(*texts_);
     const double seconds = static_cast<double>(choice_.leadIn.count()) / 1'000'000;
     // Only pending preparation says so; after a failure the values stay readable at 40%.
     const bool preparing = !canResume_ && !failed_;
@@ -226,7 +226,7 @@ std::optional<GameplayPauseCommand::Any> GameplayPauseMenu::Update(const InputSt
     std::optional<GameplayPauseCommand::Any> result;
     if (!visible_ || !handle_)
         return result;
-    if (textRevision_ != texts_.Revision())
+    if (textRevision_ != texts_->Revision())
         Build();
     AnimatePreparing();
     FitValues();

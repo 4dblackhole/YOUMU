@@ -12,5 +12,5 @@ void RollNoteLook::CreateParts(NoteVisualLayers &layers, const NoteLookContext &
         CreateLongNoteParts(layers, art.*parts_, art.tick, context.ambientColor);
     CreateTintedHead(layers, art.*head_, context.ambientColor);
     if (context.hasProgress)
-        CreateHitCounter(layers, context.hudRoot, art.counter, context.fonts, context.id);
+        CreateHitCounter(layers, *context.hudRoot, art.counter, *context.fonts, context.id);
 }

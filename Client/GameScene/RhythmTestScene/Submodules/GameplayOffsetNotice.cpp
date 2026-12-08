@@ -19,7 +19,7 @@ void GameplayOffsetNotice::Show(std::wstring text, const std::uint32_t width, co
 {
     if (!handle_)
     {
-        handle_ = visuals_.CreateOwnedCanvas({{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
+        handle_ = visuals_->CreateOwnedCanvas({{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
         auto *canvas = handle_.Get();
         if (canvas == nullptr)
             throw std::runtime_error("Failed to create the local offset notice Canvas.");
@@ -27,9 +27,9 @@ void GameplayOffsetNotice::Show(std::wstring text, const std::uint32_t width, co
         // Centre anchor with +Y up, like the screen error line; the plate sits below that line.
         auto &root = canvas->CreateNode(Anchor::Center, "Gameplay.OffsetNotice");
         const float top = canvas->LogicalSize().height * 0.5F;
-        plate_ = &CreatePanel(root, {-PlateWidth * 0.5F, top - PlateTop - PlateHeight, PlateWidth, PlateHeight},
+        plate_ = CreatePanel(root, {-PlateWidth * 0.5F, top - PlateTop - PlateHeight, PlateWidth, PlateHeight},
                               "Gameplay.OffsetNotice.Plate");
-        label_ = &CreateLabel(*plate_, {0.0F, 0.0F, PlateWidth, PlateHeight}, L"", "Gameplay.OffsetNotice.Text");
+        label_ = CreateLabel(*plate_, {0.0F, 0.0F, PlateWidth, PlateHeight}, L"", "Gameplay.OffsetNotice.Text");
         auto &label = *label_->GetComponent<TextVisualComponent>();
         label.SetFontSize(17.0F);
         label.SetFontWeight(700);
@@ -37,7 +37,7 @@ void GameplayOffsetNotice::Show(std::wstring text, const std::uint32_t width, co
         label.SetHorizontalAlignment(TextAlignment::Center);
     }
     auto &label = *label_->GetComponent<TextVisualComponent>();
-    label.SetFont(fonts_.Text(text));
+    label.SetFont(fonts_->Text(text));
     label.SetText(std::move(text));
     elapsed_ = 0.0;
     Update(0.0);
@@ -69,7 +69,7 @@ void GameplayOffsetNotice::OnResize(const std::uint32_t width, const std::uint32
 
 void GameplayOffsetNotice::Shutdown() noexcept
 {
-    plate_ = nullptr;
-    label_ = nullptr;
+    plate_.Reset();
+    label_.Reset();
     handle_.Reset();
 }
