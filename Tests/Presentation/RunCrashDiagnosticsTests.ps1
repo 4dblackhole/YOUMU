@@ -89,6 +89,9 @@ try {
         $runs[0].Expected = @('YOUMU, built', '(QA)', 'start: scene ', 'mode: watch (QA build)', 'device removed data on',
             'work started: read song list (thread ', 'exit code 0')
         $runs[0].Absent = @('mode: normal')
+        # The watch mode records the last frames and the process memory when the device is lost (GPU crash dumps).
+        $runs[2].Dump = 'gpu-process'
+        $runs[2].Expected += @('frame draws file: ', 'process memory file: youmu-')
     }
     $brokenBorrow = 'Visual2DNode "crash test node" was destroyed while borrowed 1 time(s)'
     if ($checksBorrows) {
