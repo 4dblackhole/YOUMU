@@ -9,6 +9,10 @@
       <Configuration>Release</Configuration>
       <Platform>x64</Platform>
     </ProjectConfiguration>
+    <ProjectConfiguration Include="QA|x64">
+      <Configuration>QA</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>17.0</VCProjectVersion>
@@ -31,6 +35,13 @@
     <WholeProgramOptimization>true</WholeProgramOptimization>
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='QA|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <Import Project="Texts\GameIdentity.props" />
   <ImportGroup Label="ExtensionSettings" />
@@ -39,6 +50,9 @@
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
   <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='QA|x64'">
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros">
@@ -54,6 +68,13 @@
     <OutDir>$(BaseOutputPath)$(Platform)\$(Configuration)\</OutDir>
     <IntDir>$(BaseIntermediateOutputPath)$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
     <TargetName>$(GameExecutableName)</TargetName>
+    <!-- QA: Release with the engine's borrow checks (Docs/Features/CrashDiagnostics.md). Its own name, so the watch mode
+         launcher can start it beside the normal EXE. -->
+    <TargetName Condition="'$(Configuration)'=='QA'">$(GameExecutableName) QA</TargetName>
+    <!-- The projects that do not include PhantomCore.h (domain libraries, the converter) have no QA configuration:
+         YOUMU.sln builds their Release for QA, and their outputs are read from there. -->
+    <YoumuLibraryConfiguration>$(Configuration)</YoumuLibraryConfiguration>
+    <YoumuLibraryConfiguration Condition="'$(Configuration)'=='QA'">Release</YoumuLibraryConfiguration>
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
@@ -71,7 +92,7 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <AdditionalLibraryDirectories>$(FmodLibraryDir);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>mfplat.lib;mfreadwrite.lib;mfuuid.lib;ole32.lib;comdlg32.lib;$(BaseIntermediateOutputPath)YOUMU.Assets\$(Platform)\$(Configuration)\YOUMU.Assets.res;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>mfplat.lib;mfreadwrite.lib;mfuuid.lib;ole32.lib;comdlg32.lib;$(BaseIntermediateOutputPath)YOUMU.Assets\$(Platform)\$(YoumuLibraryConfiguration)\YOUMU.Assets.res;%(AdditionalDependencies)</AdditionalDependencies>
       <GenerateDebugInformation>true</GenerateDebugInformation>
     </Link>
   </ItemDefinitionGroup>
@@ -103,6 +124,9 @@
   <ItemGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <FmodRuntime Include="$(FmodLibraryDir)\fmod.dll" />
   </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)|$(Platform)'=='QA|x64'">
+    <FmodRuntime Include="$(FmodLibraryDir)\fmod.dll" />
+  </ItemGroup>
   <Target Name="CopyRuntimeFiles" AfterTargets="Build">
     <ItemGroup>
       <LanguageFiles Include="Texts\Languages\*.ini" />
@@ -123,18 +147,20 @@
           DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <Copy Condition="'$(PhantomCoreAftermath)' == 'true'" SourceFiles="$(AftermathRoot)\LICENSE"
           DestinationFiles="$(OutDir)ThirdPartyNotices\NsightAftermath\LICENSE.txt" SkipUnchangedFiles="true" />
-    <!-- The watch mode launcher goes next to the EXE, where a deployment keeps it (Docs/Features/Assets.md). -->
-    <Copy SourceFiles="@(WatchLauncher)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+    <!-- The watch mode launcher starts the QA EXE, so it goes next to that one, as a deployment keeps them
+         (Docs/Features/Assets.md). -->
+    <Copy Condition="'$(Configuration)' == 'QA'" SourceFiles="@(WatchLauncher)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <!-- The converter lives under <asset root>/Submodules: Client/Assets in the repository (the last built
          configuration's copy) and Asset beside the EXE in a deployment, which the output folder mirrors. -->
-    <Copy SourceFiles="$(ProjectDir)..\..\OsuTaikoConverter\bin\$(Platform)\$(Configuration)\OsuTaikoConverter.exe"
+    <Copy SourceFiles="$(ProjectDir)..\..\OsuTaikoConverter\bin\$(Platform)\$(YoumuLibraryConfiguration)\OsuTaikoConverter.exe"
           DestinationFolder="$(ProjectDir)Assets\Submodules" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="$(ProjectDir)..\..\OsuTaikoConverter\bin\$(Platform)\$(Configuration)\OsuTaikoConverter.exe"
+    <Copy SourceFiles="$(ProjectDir)..\..\OsuTaikoConverter\bin\$(Platform)\$(YoumuLibraryConfiguration)\OsuTaikoConverter.exe"
           DestinationFolder="$(OutDir)Asset\Submodules" SkipUnchangedFiles="true" />
   </Target>
   <Target Name="EnsureFmodLibraries" BeforeTargets="PrepareForBuild">
     <Error Condition="'$(Configuration)' == 'Debug' and !Exists('$(FmodLibraryDir)\fmodL_vc.lib')" Text="FMOD debug x64 library was not found. Set FMOD_ROOT or pass /p:FmodRoot=&quot;path to FMOD Studio API Windows&quot;." />
     <Error Condition="'$(Configuration)' == 'Release' and !Exists('$(FmodLibraryDir)\fmod_vc.lib')" Text="FMOD release x64 library was not found. Set FMOD_ROOT or pass /p:FmodRoot=&quot;path to FMOD Studio API Windows&quot;." />
+    <Error Condition="'$(Configuration)' == 'QA' and !Exists('$(FmodLibraryDir)\fmod_vc.lib')" Text="FMOD release x64 library was not found. Set FMOD_ROOT or pass /p:FmodRoot=&quot;path to FMOD Studio API Windows&quot;." />
   </Target>
   <ItemGroup><ProjectReference Include="..\YOUMU.Editor\YOUMU.Editor.vcxproj"><Project>{A7777777-7777-4777-8777-777777777777}</Project></ProjectReference></ItemGroup>
   <ItemGroup><ProjectReference Include="YOUMU.ClientLogic.vcxproj"><Project>{A8888888-8888-4888-8888-888888888888}</Project></ProjectReference></ItemGroup>
@@ -592,7 +618,15 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <PhantomCoreLtcgStamp>$(IntDir)PhantomCoreLtcg.inputs.stamp</PhantomCoreLtcgStamp>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='QA|x64'">
+    <PhantomCoreLtcgStamp>$(IntDir)PhantomCoreLtcg.inputs.stamp</PhantomCoreLtcgStamp>
+  </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Link>
+      <LinkTimeCodeGenerationObjectFile>$(IntDir)$(TargetName).iobj</LinkTimeCodeGenerationObjectFile>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='QA|x64'">
     <Link>
       <LinkTimeCodeGenerationObjectFile>$(IntDir)$(TargetName).iobj</LinkTimeCodeGenerationObjectFile>
     </Link>
@@ -600,8 +634,11 @@
   <ItemGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <FileWrites Include="$(PhantomCoreLtcgStamp)" />
   </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)|$(Platform)'=='QA|x64'">
+    <FileWrites Include="$(PhantomCoreLtcgStamp)" />
+  </ItemGroup>
   <Target Name="InvalidatePhantomCoreLtcgCache" BeforeTargets="Link"
-          Condition="'$(Configuration)|$(Platform)'=='Release|x64'"
+          Condition="'$(Configuration)|$(Platform)'=='Release|x64' or '$(Configuration)|$(Platform)'=='QA|x64'"
           Inputs="$(ProjectDir)..\Dependencies\PhantomCore\bin\$(Platform)\$(Configuration)\PhantomCore.lib;$(ProjectDir)..\Dependencies\PhantomCore\Engine\SDK\PhantomCore.h;$(MSBuildProjectFullPath)"
           Outputs="$(PhantomCoreLtcgStamp)">
     <Message Importance="High" Text="PhantomCore SDK changed: refreshing Client incremental LTCG state." />

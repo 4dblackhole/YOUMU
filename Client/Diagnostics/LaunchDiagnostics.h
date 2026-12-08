@@ -36,6 +36,11 @@ struct DiagnosticsLaunchOptions
         // would. Nothing catches it: the dump service writes its file and
         // Windows ends the process.
         Crash,
+        // borrow: one Update destroys an object while a Borrowed still points
+        // at it. A build that checks borrows (Debug, QA) stops there: the dump
+        // and the log name the object and where it was borrowed. Other builds
+        // refuse the switch as a startup error.
+        BrokenBorrow,
     };
     std::optional<CrashTest> crashTest;
     // Why the command line's crash test cannot run: --crash-test= given more

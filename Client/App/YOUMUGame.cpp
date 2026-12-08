@@ -229,7 +229,8 @@ EngineConfig YOUMUGame::GetEngineConfig() const
         config.diagnostics.mainLoopStallSeconds = StallTestLimitSeconds;
         config.autoExitAfterRenderedFrames = smokeFrames(StallTestFrames);
     }
-    if (launch_.crashTest == CrashTest::ThrowException || launch_.crashTest == CrashTest::Crash)
+    if (launch_.crashTest == CrashTest::ThrowException || launch_.crashTest == CrashTest::Crash ||
+        launch_.crashTest == CrashTest::BrokenBorrow)
         config.autoExitAfterRenderedFrames = smokeFrames(FailTestFrames);
     return config;
 }
@@ -412,7 +413,8 @@ void YOUMUGame::RecordDiagnostics(const UpdateContext &context, const bool measu
 }
 
 // The hidden crash tests, half a second into the run and once: an Update that does not come back for a while
-// (stall), one that throws (exception), one that faults the way a wild pointer does (crash).
+// (stall), one that throws (exception), one that faults the way a wild pointer does (crash), one that destroys what a
+// Borrowed still points at (borrow).
 void YOUMUGame::FailOnceForTest(const UpdateContext &context)
 {
     if (failedForTest_ || context.totalSeconds < 0.5)
@@ -435,6 +437,15 @@ void YOUMUGame::FailOnceForTest(const UpdateContext &context)
         // A test must not leave a Windows error box on screen. This is the only place that asks for that.
         SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
         RaiseException(EXCEPTION_ACCESS_VIOLATION, EXCEPTION_NONCONTINUABLE, 0, nullptr);
+    }
+    if (launch_.crashTest == CrashTest::BrokenBorrow)
+    {
+        game_log::WriteNow("crash test: removing a borrowed node");
+        // Only builds that check borrows accept this test, and they stop in RemoveNode.
+        Visual2DCanvas canvas;
+        Visual2DNode &node = canvas.Root().CreateChild("crash test node");
+        [[maybe_unused]] const Borrowed<Visual2DNode> borrow(node);
+        static_cast<void>(canvas.RemoveNode(node.Id()));
     }
 }
 

@@ -48,6 +48,7 @@ Visual Studio x64 개발자 PowerShell에서 FMOD SDK 경로를 설정하고 빌
 ```powershell
 $env:FMOD_ROOT = 'C:/Program Files (x86)/FMOD SoundSystem/FMOD Studio API Windows'
 msbuild YOUMU.sln /m /p:Configuration=Release /p:Platform=x64
+msbuild YOUMU.sln /m /p:Configuration=QA /p:Platform=x64
 ```
 
 배포본의 배치(곡 없는 기본본). 사용자 파일 폴더는 비워 둬도 된다.
@@ -55,8 +56,9 @@ msbuild YOUMU.sln /m /p:Configuration=Release /p:Platform=x64
 ```text
 demo/
   Y's Orchestral Unison - Melodic Ultimatum.exe
+  Y's Orchestral Unison - Melodic Ultimatum QA.exe   감시 모드 exe(빌림 검사)
   fmod.dll
-  Run in watch mode.bat      이것으로 띄운 실행만 감시 모드
+  Run in watch mode.bat      QA exe를 감시 모드로 띄움
   Option.ini                 없으면 처음 실행 때 기본값으로 생성
   README.txt
   Asset/                     Assets가 아닌 단수 Asset
@@ -68,11 +70,11 @@ demo/
   Licenses/                  배포 폰트 고지
 ```
 
-- 넣는 것: `bin/x64/Release`의 게임 EXE, `fmod.dll`, `Run in watch mode.bat`(원본 `Client/Launch`).
-  bat로 띄운 실행만 [감시 모드](CrashDiagnostics.md#일반-실행과-감시-모드)다. bat는 실행 파일 이름을 적고 있으므로
+- 넣는 것: `bin/x64/Release`의 게임 EXE, `bin/x64/QA`의 QA EXE, `fmod.dll`, `Run in watch mode.bat`(원본 `Client/Launch`, QA 빌드가 `bin/x64/QA`에 복사).
+  bat로 띄운 실행만 [감시 모드](CrashDiagnostics.md#일반-실행과-감시-모드)이고 QA EXE다. bat는 QA 실행 파일 이름을 적고 있으므로
   `Client/Texts/GameIdentity.props`의 게임 이름을 바꾸면 함께 고친다.
 - 빼는 것: `.lib`, `.pdb`, 테스트 EXE, `fmodL.dll`, 기본 스킨·글꼴의 외부 복사본.
-- EXE와 `.pdb`는 배포본과 짝지어 따로 보관한다(사용자가 보낸 덤프를 읽는 데 필요,
+- 두 EXE와 각각의 `.pdb`는 배포본과 짝지어 따로 보관한다(사용자가 보낸 덤프를 읽는 데 필요,
   [크래시 진단](CrashDiagnostics.md#덤프-읽기와-pdb-보관)).
 - 변환기는 게임 EXE 옆이 아니라 `Asset/Submodules/`에 둔다(빌드가 `bin/x64/<구성>/Asset/Submodules/`에 복사).
   가져오기 버튼만 쓴다.
@@ -81,9 +83,9 @@ demo/
 - 곡은 제공할 것만 [곡 폴더](#곡-폴더-배치)째 `Asset/Songs`에 넣는다. Songs 없이도 시작하지만 곡 목록은 빈다.
   음악·이미지의 배포 권한은 해당 계약으로 확인한다.
 - 배포 파일은 깨끗한 폴더에 필요한 파일만 복사해 만든다.
-- 기존 배포본 갱신: 변환기가 바뀌었으면 두 EXE를 함께 교체한다. `fmod.dll`은 FMOD 버전이 바뀔 때만 교체한다.
+- 기존 배포본 갱신: 게임 EXE와 QA EXE는 같은 커밋의 것으로 함께 교체한다. 변환기가 바뀌었으면 변환기 EXE도 교체한다. `fmod.dll`은 FMOD 버전이 바뀔 때만 교체한다.
   `Option.ini`, 사용자 Songs/Skins/Collections, 편집한 언어파일은 보존하고, 새 번역은 원본의 추가 키를 사용자 수정본에 병합한다.
-- Release는 C/C++ 런타임을 정적 링크(`/MT`, `Directory.Build.props`)하므로 Visual C++ 재배포 패키지가 필요 없다.
+- Release·QA는 C/C++ 런타임을 정적 링크(`/MT`, `Directory.Build.props`)하므로 Visual C++ 재배포 패키지가 필요 없다.
   `cl`을 직접 부르는 `Tests/Presentation/Run*.ps1`도 Release에서 `/MT`를 쓴다. 확인: `dumpbin /dependents`에 `fmod.dll`과
   Windows 시스템 DLL만 남아야 한다.
 - FMOD DLL 동봉 조건과 크레딧·로고는 [FMOD 라이선스](https://www.fmod.com/licensing)와
