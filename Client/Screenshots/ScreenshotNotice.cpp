@@ -40,7 +40,11 @@ ScreenshotStep StepAfterSave(const ScreenshotSaveOutcome outcome, const bool ret
     if (outcome == ScreenshotSaveOutcome::Busy)
         return {ScreenshotEnd{ScreenshotNotice::Busy, std::nullopt, std::nullopt}, false};
     if (outcome == ScreenshotSaveOutcome::Failed)
-        return {ScreenshotEnd{NoticeOfWriteError(errorCode), path, errorCode}, false};
+    {
+        // A failed write without a code (0) names the file, as a code does not tell more than "failed".
+        const auto code = errorCode != 0 ? std::optional(errorCode) : std::nullopt;
+        return {ScreenshotEnd{NoticeOfWriteError(errorCode), path, code}, false};
+    }
     // Cancelled: the next drawn frame once, then the player is told.
     if (!retry)
         return {std::nullopt, true};

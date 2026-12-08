@@ -6,9 +6,6 @@
   "catch": 3,
   "enum-switch": 5
  },
- "Client/App/SkinSetSelection.h": {
-  "mutable": 2
- },
  "Client/App/YOUMUGame.cpp": {
   "enum-switch": 2,
   "throw": 3

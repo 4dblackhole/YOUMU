@@ -94,6 +94,9 @@ namespace tests
         Require(full.end && full.end->notice == ScreenshotNotice::DiskFull && full.end->path == file,
                 "A failed write ends with its reason and the file it was for.");
         Require(full.end->errorCode == static_cast<std::int32_t>(0x80070070), "The failure keeps its code.");
+        const auto uncoded = StepAfterSave(ScreenshotSaveOutcome::Failed, false, file, 0);
+        Require(uncoded.end && !uncoded.end->errorCode && uncoded.end->path == file,
+                "A failed write without a code names its file, not 0x00000000.");
         // A frame that was not drawn: asked again once, then the player is told.
         const auto first = StepAfterSave(ScreenshotSaveOutcome::Cancelled, false, file, 0);
         Require(first.askAgain && !first.end, "The first missed frame asks for the next one and shows nothing yet.");

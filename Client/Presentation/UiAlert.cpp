@@ -146,12 +146,6 @@ void UiAlert::MakeButtons()
                            : content.left  ? theme_->DangerButton()
                                            : theme_->AlertButton();
         auto &button = ui_kit::Button(look, *panel_, {}, content.label, "Alert.Button" + std::to_string(index));
-        // The alert owns the buttons, so the handler never outlives the object it reaches.
-        Require<PointerReceiverComponent>(button).SetHandler(
-            [this, index](Visual2DNode &, const PointerEvent &event, std::vector<Action> &) {
-                if (event.Type() == PointerEventType::Click)
-                    Choose(index);
-            });
         buttons_.emplace_back(button);
     }
     // Enter chooses the primary button, Esc the cancel button (or the only one).
@@ -309,6 +303,22 @@ void UiAlert::Choose(const std::size_t index) noexcept
 {
     chosen_ = index;
     Hide();
+}
+
+void UiAlert::ProcessActions(const std::span<const Action> actions) noexcept
+{
+    for (const Action &action : actions)
+    {
+        if (chosen_ || !IsOpen())
+            return;
+        if (action.Type() != ActionType::Clicked)
+            continue;
+        const auto clicked = std::ranges::find_if(buttons_, [&action](const auto &button) {
+            return button->Id() == action.source;
+        });
+        if (clicked != buttons_.end())
+            Choose(static_cast<std::size_t>(clicked - buttons_.begin()));
+    }
 }
 
 std::optional<std::size_t> UiAlert::Update(const InputState &input)

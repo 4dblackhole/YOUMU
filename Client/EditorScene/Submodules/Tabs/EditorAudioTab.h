@@ -106,4 +106,10 @@ class EditorAudioTab final : public EditorFormTab
     std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 2> audioRoots_{};
     std::array<PhantomCore::Borrowed<EditorVisual>, 2> audioOverlays_{};
     std::array<std::map<std::int64_t, AudioTile>, 2> audioTiles_;
+    // The anchor: last member, so it is checked first when this tab goes (the selection nodes' handlers borrow it).
+    [[msvc::no_unique_address]] PhantomCore::BorrowAnchor borrows_;
+
+  public:
+    // Lends this tab to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.
+    [[nodiscard]] const PhantomCore::BorrowAnchor &Borrows() const noexcept { return borrows_; }
 };

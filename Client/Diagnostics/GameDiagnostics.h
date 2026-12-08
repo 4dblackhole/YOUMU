@@ -45,7 +45,10 @@ class GameDiagnostics final : public PhantomCore::IEngineDiagnosticSink
     }
     // Where the graphics driver's crash dump goes when the device is lost: <folder>/youmu-<time>-gpu.nv-gpudmp
     // and the same dump as text beside it (.json). Empty (the default) writes none.
-    void UseGpuDumpDirectory(std::filesystem::path directory) { gpuDumpDirectory_ = std::move(directory); }
+    void UseGpuDumpDirectory(std::filesystem::path directory)
+    {
+        gpuDumpDirectory_ = directory.empty() ? std::nullopt : std::optional(std::move(directory));
+    }
     // After this the game shows a fatal error itself, with note and the log file under the message; without
     // it the engine's plain dialog stays. Hidden runs never call it.
     void ShowFatalErrors(std::wstring note);

@@ -12,12 +12,14 @@
 
 // The selected skin set and its image table. The game client (YOUMUGame) owns one as a value member and lends it
 // to the Scenes and views it creates, which never outlive it; Options changes it through Select.
+// The tables are read from disk when the set is made, initialized or changed by Select, never while a frame asks for
+// an image: Image and DefaultImageFor only read them.
 class SkinSetSelection final
 {
   public:
     // Borrows the built-in assets for the user skin folder and the Default Skin fallback. Their owner (wWinMain for
     // the game, the test itself in tests) is declared before this selection's owner, so they outlive it.
-    explicit SkinSetSelection(const BuiltInAssets &assets) noexcept : assets_(assets) {}
+    explicit SkinSetSelection(const BuiltInAssets &assets);
     SkinSetSelection(const SkinSetSelection &) = delete;
     SkinSetSelection &operator=(const SkinSetSelection &) = delete;
 
@@ -40,12 +42,15 @@ class SkinSetSelection final
 
   private:
     [[nodiscard]] std::filesystem::path SkinsRoot() const;
+    [[nodiscard]] std::filesystem::path DefaultsRoot() const;
+    // The image table of the named set over the Default Skin.
+    [[nodiscard]] SkinImages LoadImages(const std::wstring &name) const;
 
     const BuiltInAssets &assets_;
     std::wstring currentName_{L"Default Skin"};
     std::uint64_t revision_{};
-    mutable std::optional<SkinImages> images_;
-    mutable std::optional<SkinImages> defaultImages_;
+    SkinImages defaultImages_; // The Default Skin's own table, the fallback of every set.
+    SkinImages images_;        // The current set's.
 
   public:
     // Lends this object to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.
