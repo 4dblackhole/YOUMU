@@ -76,6 +76,8 @@ class GameplaySessionController final
     // Advances a chosen Retry's fade and restarts at its end; true while one is pending. Update calls
     // it; the Scene also calls it while the play screen is still being prepared.
     bool UpdatePendingRetry(const PhantomCore::UpdateContext &context);
+    // True while a chosen Retry fades out; the screen takes no input then.
+    [[nodiscard]] bool RetryPending() const noexcept { return retryFadeElapsed_.has_value(); }
     void RetireFromPause();
     // SKIP (osu!'s): when the first note is SkipMinimumFirstNote or more into the chart, a running attempt may jump to
     // SkipLeadIn before it. It takes the seek of Resume and Rewind (clock, DSP anchor, music preparation), records a
