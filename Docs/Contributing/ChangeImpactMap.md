@@ -53,7 +53,7 @@
 | F12 스크린샷·토스트 | `Client/Screenshots`, ToastStack, ToastMotion, FolderOpener, YOUMUGame(F12·ClaimsPointer·렌더 훅), GameDataPaths, `[Screenshot]` 문구, 엔진 `RenderContext::SaveImageFile`·`ClaimsPointer` | TestScreenshotNames·TestScreenshotNotices·TestToastMotion, RunMusicSelectViewTests(TestCornerToasts), `--stress=cycle --stress-screenshots`, 엔진 `--image-files`·`--pointer-claim` |
 | 문구·언어·글꼴·색 | `Client/Texts`, UiColors.h, UiFonts.h, UiTheme, `YOUMU.Assets/Assets/Fonts` | RunLanguageFileTests, 해당 화면 러너 |
 | 스킨·자산·배포 | `App/SkinManifest`, SkinSetSelection, AssetPaths.h, GameDataPaths, SkinVisualComponent, `YOUMU.Assets` | RunSkinTests, RunAssetPathTests, RunFailureBoundaryTests |
-| 로그·덤프·실행 인자·그래픽 장치 시험 설정 | `Client/Diagnostics`, `App/Main.cpp`, `Client/Launch` | RunCrashDiagnosticsTests, RunGraphicsSwitchesTests |
+| 로그·덤프·실행 인자·그래픽 장치 시험 설정 | `Client/Diagnostics`, `App/Main.cpp` | RunCrashDiagnosticsTests, RunGraphicsSwitchesTests |
 | 시작·Scene 수명·launch snapshot | `Client/App`, `Client/GameFlow`, 각 Scene 주 파일 | SceneStateTests, ResultPresentationTests, smoke |
 | 엔진 API·GPU·장치 수명 | PhantomCore 저장소([EngineOverview](../../Dependencies/PhantomCore/Docs/EngineOverview.md)) | 엔진 저장소 회귀 |
 

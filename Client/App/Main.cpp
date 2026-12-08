@@ -76,7 +76,7 @@ namespace
     {
 #ifdef _DEBUG
         constexpr const char *configuration = "Debug";
-#elif PHANTOMCORE_CHECK_BORROWS
+#elif defined(YOUMU_QA_BUILD)
         constexpr const char *configuration = "QA";
 #else
         constexpr const char *configuration = "Release";
@@ -102,11 +102,11 @@ namespace
 
         game_log::Write(std::format("start: scene {}, smoke test {}, crash test {}", initialScene,
                                     smokeTest ? "yes" : "no", launch.CrashTestName()));
-        // Which of the two ways of starting the game this run is: the launcher file passes --diagnostics=watch.
-        game_log::Write(launch.watch
-                            ? "mode: watch (--diagnostics=watch): device removed data on, statistics every second, "
-                              "main loop watched at 3 s"
-                            : "mode: normal");
+        // Whether this run watches, and why: the QA build always does, another build with --diagnostics=watch.
+        game_log::Write(launch.watch ? std::format("mode: watch ({}): device removed data on, statistics every second, "
+                                                   "main loop watched at 3 s",
+                                                   launch.WatchReason())
+                                     : std::string("mode: normal"));
     }
 
     // A normal run throws no C++ exception (Docs/Design/Principles.md); smoke runs check it. A smoke run that

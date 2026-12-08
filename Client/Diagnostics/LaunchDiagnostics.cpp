@@ -11,6 +11,13 @@ namespace
     constexpr std::wstring_view LogDirectorySwitch = L"--log-dir=";
     constexpr std::wstring_view CrashTestSwitch = L"--crash-test=";
 
+#if defined(YOUMU_QA_BUILD)
+    // The testers' build: it always runs in the watch mode, so it needs no launcher.
+    constexpr bool QaBuild = true;
+#else
+    constexpr bool QaBuild = false;
+#endif
+
     using CrashTest = DiagnosticsLaunchOptions::CrashTest;
     // The name after --crash-test=, which is also the log's name for the test. Each name is a literal, so data()
     // ends with a null.
@@ -123,7 +130,8 @@ DiagnosticsLaunchOptions ParseDiagnosticsLaunchOptions(const std::wstring_view c
     options.crashTestError = CrashTestError(commandLine);
     if (!options.crashTestError)
         options.crashTest = CrashTestNamed(commandLine);
-    options.watch = commandLine.find(L"--diagnostics=watch") != std::wstring_view::npos;
+    options.watchAsked = commandLine.find(L"--diagnostics=watch") != std::wstring_view::npos;
+    options.watch = options.watchAsked || QaBuild;
     options.stress = ParseStressRun(commandLine);
     return options;
 }
