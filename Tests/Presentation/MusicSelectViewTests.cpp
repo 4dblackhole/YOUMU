@@ -918,6 +918,28 @@ namespace
         Check(toasts.Count() == 0, "Every toast leaves after its time.");
         toasts.Shutdown();
         Check(visuals.CanvasCount() == 0 && visuals.LiveLeases() == 0, "The stack releases its Canvas and its icons.");
+
+        // The game closes right after a screenshot: Shutdown with toasts on screen (entering or held), many times.
+        for (int round = 0; round < 100; ++round)
+        {
+            toasts.Initialize(visuals, window);
+            for (std::size_t index = 0; index < ToastStack::MaxShown; ++index)
+                show(round % 2 == 0 ? ToastTone::Success : ToastTone::Warning);
+            toasts.Update(away, round % 2 == 0 ? 0.0 : ToastTiming::Enter, false);
+            Check(toasts.Count() == ToastStack::MaxShown && toasts.IsShown(), "The toasts are on screen at Shutdown.");
+            toasts.Shutdown();
+            Check(toasts.Count() == 0 && visuals.CanvasCount() == 0 && visuals.LiveLeases() == 0,
+                  "Shutdown with toasts on screen releases them, the Canvas and the icons.");
+        }
+        // A stack that goes without Shutdown while it shows a toast does the same.
+        {
+            ToastStack early{fonts, skin, folders};
+            early.Initialize(visuals, window);
+            early.Show({ToastTone::Error, L"Import failed", L"Song.osz", folder});
+            early.Update(away, 0.0, false);
+        }
+        Check(visuals.CanvasCount() == 0 && visuals.LiveLeases() == 0,
+              "A stack destroyed while it shows a toast releases its Canvas and its icons.");
     }
 
     void TestSongPanelTransparency(SongSelectPurpose purpose)

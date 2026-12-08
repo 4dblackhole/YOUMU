@@ -40,6 +40,8 @@ class ToastStack final
         : fonts_(fonts), skin_(skin), folders_(folders)
     {
     }
+    // A stack destroyed without Shutdown (an early exit) ends its toasts' borrows in the same order.
+    ~ToastStack() { Shutdown(); }
     ToastStack(const ToastStack &) = delete;
     ToastStack &operator=(const ToastStack &) = delete;
 
@@ -87,8 +89,8 @@ class ToastStack final
     // The engine's, borrowed from Initialize to Shutdown.
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
     PhantomCore::Borrowed<const PhantomCore::IWindowSize> window_; // the same.
-    // Oldest first. Declared before canvas_: the toasts' icon ImageLeases end after the Canvas that draws them
-    // (Visual2DGuide), and Shutdown releases the Canvas first.
+    // Oldest first. Each toast's icon ImageLease ends after the node that draws it (Remove, Visual2DGuide); Shutdown
+    // removes every toast before the Canvas goes.
     std::vector<Toast> toasts_;
     PhantomCore::ScreenCanvasHandle canvas_;
     float lift_{};
