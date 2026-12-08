@@ -142,7 +142,7 @@ void EffectChannel::DrawPanel(Rect body)
         state_->EditEffectForm([&types](auto &form) { form.selection = types.front(); });
     const auto shape = ShapeOf(types);
     const auto visibleRows = static_cast<std::size_t>(std::max(3.0F, (body.height - shape.Height() - 26) / RowHeight));
-    const auto choices = state_->Mode().SoundChoices(texts_);
+    const auto choices = state_->Mode().SoundChoices(*texts_);
     const auto selected = DrawRows(body, rows, visibleRows, choices);
 
     float formTop = body.y + 26 + RowHeight * static_cast<float>(visibleRows) + 12;
@@ -176,8 +176,8 @@ std::size_t EffectChannel::DrawRows(Rect body, std::span<const std::size_t> rows
     const auto &effects = state_->Document().Effects();
     const float positionWidth = 96, typeWidth = KindColumnWidth();
     const std::array<std::pair<std::wstring_view, float>, 3> columns{
-        std::pair{texts_.Get("Editor.position"), positionWidth}, std::pair{texts_.Get(KindColumnKey()), typeWidth},
-        std::pair{texts_.Get("Editor.value"), body.width - positionWidth - typeWidth}};
+        std::pair{texts_->Get("Editor.position"), positionWidth}, std::pair{texts_->Get(KindColumnKey()), typeWidth},
+        std::pair{texts_->Get("Editor.value"), body.width - positionWidth - typeWidth}};
     DrawListHeader(body, columns);
     float y = body.y + 26;
     std::size_t selected = 0;
@@ -195,7 +195,7 @@ std::size_t EffectChannel::DrawRows(Rect body, std::span<const std::size_t> rows
             position = PositionCell(command.position);
             label = KindCell(command);
             if (rowDefinition && rowDefinition->value == EditorEffectValue::Toggle)
-                value = std::wstring(texts_.Get(command.endValue >= .5 ? "Editor.toggleOn" : "Editor.toggleOff"));
+                value = std::wstring(texts_->Get(command.endValue >= .5 ? "Editor.toggleOn" : "Editor.toggleOff"));
             else
                 value = Decimal(command.beginValue);
             if (command.endPosition)
@@ -269,8 +269,8 @@ void EffectChannel::DrawFormFields(Rect body, float formTop, const FormShape &sh
                          });
     if (shape.toggle)
     {
-        const std::array<std::wstring, 2> states{std::wstring(texts_.Get("Editor.toggleOn")),
-                                                 std::wstring(texts_.Get("Editor.toggleOff"))};
+        const std::array<std::wstring, 2> states{std::wstring(texts_->Get("Editor.toggleOn")),
+                                                 std::wstring(texts_->Get("Editor.toggleOff"))};
         Segmented({body.x + (third + 8) * 2, formTop, third, 32}, states, draft.beginValue == "1" ? 0 : 1,
                   [](const EditorActionContext &context, std::size_t i) {
                       context.state.EditEffectForm([i](auto &form) { form.beginValue = form.endValue = i == 0 ? "1" : "0"; });
@@ -286,7 +286,7 @@ void EffectChannel::DrawFormFields(Rect body, float formTop, const FormShape &sh
     const bool area = shape.area;
     if (shape.definition && shape.definition->area)
     {
-        DrawSwitch({body.x, formTop, body.width, 28}, std::wstring(texts_.Get("Editor.area")), area, [area](const EditorActionContext &context) {
+        DrawSwitch({body.x, formTop, body.width, 28}, std::wstring(texts_->Get("Editor.area")), area, [area](const EditorActionContext &context) {
             // Turning the area on ends it a measure after its start; a start that is not a number says so.
             const auto start = ParseInteger(context.state.EffectForm().startMeasure);
             const auto *refused = std::get_if<std::string>(&start);
@@ -358,7 +358,7 @@ void EffectChannel::DrawExcludeChips(Rect row)
             divisions.push_back(static_cast<std::size_t>(*division));
         start = end + 1;
     }
-    Label({row.x, row.y - 2, row.width, 16}, std::wstring(texts_.Get("Editor.excludeHelp")),
+    Label({row.x, row.y - 2, row.width, 16}, std::wstring(texts_->Get("Editor.excludeHelp")),
           {11, theme::Caption, TextAlignment::Leading, 600});
     float x = row.x;
     for (const auto division : ExcludePresets)
@@ -383,7 +383,7 @@ void EffectChannel::DrawExcludeChips(Rect row)
     }
     // Other divisors as quarter note ÷ n, separated by |.
     const Rect custom{x, row.y + 18, row.x + row.width - x, 28};
-    InputField(custom, std::wstring(texts_.Get("Editor.exclude")), Wide(state_->EffectForm().excluded),
+    InputField(custom, std::wstring(texts_->Get("Editor.exclude")), Wide(state_->EffectForm().excluded),
                [](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
                    context.state.EditEffectForm([&typed](auto &form) { form.excluded = typed; });
                    context.state.RequestRebuild();
@@ -406,13 +406,13 @@ void EffectChannel::DrawCurveRow(Rect row)
     if (named == nullptr && current != curves.end())
         name = text.curves[static_cast<std::size_t>(current - curves.begin())];
     const float buttonWidth = 84;
-    Label({row.x, row.y, 44, row.height}, std::wstring(texts_.Get("Editor.curve")), {12, theme::Caption, TextAlignment::Leading, 700});
+    Label({row.x, row.y, 44, row.height}, std::wstring(texts_->Get("Editor.curve")), {12, theme::Caption, TextAlignment::Leading, 700});
     // The click runs after this frame's list is gone: capture the next index, never an iterator into it.
     const auto next = current == curves.end() ? 0 : static_cast<std::size_t>(current - curves.begin() + 1) % curves.size();
     Button({row.x + 48, row.y, row.width - 48 - buttonWidth - 8, row.height}, name, [choice = curves[next]](const EditorActionContext &context) {
         context.state.EditEffectForm([&choice](auto &form) { form.curve = choice; });
         context.state.RequestRebuild();
     });
-    Button({row.x + row.width - buttonWidth, row.y, buttonWidth, row.height}, std::wstring(texts_.Get("Editor.curvesButton")),
+    Button({row.x + row.width - buttonWidth, row.y, buttonWidth, row.height}, std::wstring(texts_->Get("Editor.curvesButton")),
            [](const EditorActionContext &context) { context.view.OpenCurves(); });
 }

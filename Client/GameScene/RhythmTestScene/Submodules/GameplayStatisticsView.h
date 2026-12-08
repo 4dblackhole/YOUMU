@@ -36,7 +36,7 @@ class GameplayStatisticsView final
     // Nodes of GameplayPresenter's Canvas, which owns them; the presenter calls Shutdown before releasing it.
     Value combo_, score_;
     std::array<Value, 8> counts_;
-    std::array<PhantomCore::Visual2DNode *, 8> labels_{}, dots_{};
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 8> labels_{}, dots_{};
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> comboLabel_, scorePanel_, countsPanel_;
     // The panels' images; Shutdown keeps them (see GameplayPresenter).
     PhantomCore::ImageLease scorePanelImage_, countsPanelImage_;

@@ -69,6 +69,6 @@ void EditorComposeTab::DrawCutsAndRange()
     };
     DrawComposeChip(view_, std::max(x0, left + 4) - 3, layout::TrackTop + layout::RulerHeight * .5F,
                     std::format(L"{} → {} · {} {}", label(range->first), label(range->second), notes,
-                                texts_.Get("Editor.notesSuffix")),
+                                texts_->Get("Editor.notesSuffix")),
                     theme::BrandDeep, false);
 }

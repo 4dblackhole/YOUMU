@@ -53,7 +53,7 @@ void GameplayAudioSession::Register(AudioSystem &audio, const PlaySession &sessi
 
     std::string hitSoundError;
     if (const auto *presentation = FindModePresentation(session.InputLayout().modeId))
-        RegisterModeHitSounds(router_, skin_, *presentation, hitSoundError);
+        RegisterModeHitSounds(router_, *skin_, *presentation, hitSoundError);
     router_.PrepareAutomation(session.Effects());
 
     // Decode chart resources once on session entry, never on a key press.
@@ -73,7 +73,8 @@ void GameplayAudioSession::Register(AudioSystem &audio, const PlaySession &sessi
         std::string error;
         for (const bool accent : {false, true})
             if (!router_.RegisterSound(accent ? "Gameplay.Metronome.Accent" : "Gameplay.Metronome.Beat",
-                EditorSound(skin_, accent ? L"MetronomeAccent.wav" : L"MetronomeBeat.wav"), AudioLoadMode::SampleAsync, error, false)
+                EditorSound(*skin_, accent ? L"MetronomeAccent.wav" : L"MetronomeBeat.wav"),
+                AudioLoadMode::SampleAsync, error, false)
                 && hitSoundError.empty()) hitSoundError = error;
     }
     std::string musicError;

@@ -12,12 +12,12 @@ namespace
 
 EditorFormId EditorModeForm::Label(const Rect rect, std::wstring text, const EditorFormText &look)
 {
-    const auto &label = theme_.Editor().formLabel;
+    const auto &label = theme_->Editor().formLabel;
     ControlTextStyle style{{}, look.size.value_or(label.size), look.weight.value_or(label.weight),
                            look.color.value_or(label.color)};
     if (look.number)
     {
-        const auto face = theme_.Fonts().Number(style.weight);
+        const auto face = theme_->Fonts().Number(style.weight);
         style.fonts = {face.font, {}};
         style.weight = face.weight;
     }
@@ -34,7 +34,7 @@ EditorFormId EditorModeForm::Field(const Rect rect, std::wstring caption, const 
 
 EditorFormId EditorModeForm::Button(const Rect rect, std::wstring text, Click click)
 {
-    ButtonStyle look = theme_.SecondaryButton();
+    ButtonStyle look = theme_->SecondaryButton();
     while (look.text.size > SmallestButtonText && editor_ui::EstimateTextWidth(text, look.text.size) > rect.width - ButtonTextRoom)
         look.text.size -= 1;
     look.padding = 0;
@@ -50,6 +50,6 @@ EditorFormId EditorModeForm::Switch(const Rect row, std::wstring caption, std::f
 EditorFormId EditorModeForm::Choice(const Rect row, std::vector<std::wstring> options,
                                     std::function<void(std::size_t)> choose)
 {
-    return form_->Choice(row, std::move(options), theme_.CompactTabs(),
+    return form_->Choice(row, std::move(options), theme_->CompactTabs(),
                         [choose = std::move(choose)](const EditorActionContext &, const std::size_t index) { choose(index); });
 }

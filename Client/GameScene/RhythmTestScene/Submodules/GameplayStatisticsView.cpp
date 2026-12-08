@@ -79,12 +79,12 @@ void GameplayStatisticsView::Initialize(ScreenVisual2DManager &visuals, const Sk
     for (std::size_t i = 0; i < names.size(); ++i)
     {
         const auto name = std::to_string(i);
-        dots_[i] = &CreatePanel(*countsPanel_, {}, "Hud.JudgementDot" + name);
+        dots_[i] = CreatePanel(*countsPanel_, {}, "Hud.JudgementDot" + name);
         auto &dot = *dots_[i]->GetComponent<SpriteVisualComponent>();
         dot.SetTint(CountColor(i));
         dot.SetCornerRadius(3);
         auto face = fonts.Number(700, false);
-        labels_[i] = &Text(*countsPanel_, "Hud.JudgementLabel" + name, std::wstring(names[i]), std::move(face.font), 12,
+        labels_[i] = Text(*countsPanel_, "Hud.JudgementLabel" + name, std::wstring(names[i]), std::move(face.font), 12,
                            face.weight, InkSoft, TextAlignment::Leading);
         counts_[i].node = Number(fonts, *countsPanel_, "Hud.JudgementCount" + name, 14, Ink, TextAlignment::Trailing,
                                  false);
@@ -135,7 +135,8 @@ void GameplayStatisticsView::Shutdown() noexcept
 {
     combo_ = score_ = {};
     counts_ = {};
-    labels_ = dots_ = {};
+    labels_ = {};
+    dots_ = {};
     comboLabel_.Reset();
     scorePanel_.Reset();
     countsPanel_.Reset();

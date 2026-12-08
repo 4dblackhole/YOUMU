@@ -43,10 +43,10 @@ void EditorView::SyncInputControls()
     }
     if (showDivision)
         PlaceNode(*divisionSliderNode_, *divisionRect_);
-    if (divisionTheme_ != theme_.Revision())
+    if (divisionTheme_ != theme_->Revision())
     {
-        divisionTheme_ = theme_.Revision();
-        ui_kit::SliderOf(*divisionSliderNode_).SetStyle(theme_.Editor().division);
+        divisionTheme_ = theme_->Revision();
+        ui_kit::SliderOf(*divisionSliderNode_).SetStyle(theme_->Editor().division);
     }
     SyncDivisionSlider();
 }

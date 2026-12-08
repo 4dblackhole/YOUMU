@@ -72,7 +72,7 @@ void ComposeChannel::ShowOpen(EditorForm &heads, const EditorForm::Id column, co
 void ComposeChannel::ShowHead(EditorForm &heads, const MusicalPosition cursor)
 {
     ShowOpen(heads, head_.column, head_.mark);
-    heads.SetText(head_.caption, std::wstring(texts_.Get(captionKey_)));
+    heads.SetText(head_.caption, std::wstring(texts_->Get(captionKey_)));
     heads.SetText(head_.value, HeadValue(cursor));
 }
 
@@ -181,9 +181,9 @@ float ComposeChannel::DrawPanelActions(Rect body, std::size_t selected, EditorAc
     const Rect adder{applier.x - 8 - 64, y, 64, ActionHeight};
     if (selected > 1)
         Label({remover.x + remover.width + 6, y, adder.x - remover.x - remover.width - 12, ActionHeight},
-              texts_.Format("Editor.selectedCountFormat", selected), {11, theme::Caption, TextAlignment::Center, 600});
-    Button(adder, std::wstring(texts_.Get("Editor.add")), std::move(add));
-    Button(applier, std::wstring(texts_.Get("Editor.applyRow")), std::move(apply), true);
+              texts_->Format("Editor.selectedCountFormat", selected), {11, theme::Caption, TextAlignment::Center, 600});
+    Button(adder, std::wstring(texts_->Get("Editor.add")), std::move(add));
+    Button(applier, std::wstring(texts_->Get("Editor.applyRow")), std::move(apply), true);
     return y;
 }
 

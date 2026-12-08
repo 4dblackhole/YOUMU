@@ -58,12 +58,12 @@ void EditorAudioTab::ShowTools()
     form.Place(tools_.offset, Centred(valueX, OffsetWidth, OffsetHeight));
     form.Place(tools_.offsetIncrease, Centred(plusX, OffsetStepWidth, StepSize));
 
-    form.SetText(tools_.metronome, std::wstring(texts_.Get("Editor.metronome")));
+    form.SetText(tools_.metronome, std::wstring(texts_->Get("Editor.metronome")));
     form.SetOn(tools_.metronome, state_->Metronome().Enabled());
     form.SetText(tools_.window, std::format(L"{:.1f} s", state_->AudioWindow()));
-    form.SetText(tools_.offsetCaption, std::wstring(texts_.Get("Editor.offset")));
-    form.SetText(tools_.offsetDecrease, std::wstring(texts_.Get("Editor.offsetDecrease")));
-    form.SetText(tools_.offsetIncrease, std::wstring(texts_.Get("Editor.offsetIncrease")));
+    form.SetText(tools_.offsetCaption, std::wstring(texts_->Get("Editor.offset")));
+    form.SetText(tools_.offsetDecrease, std::wstring(texts_->Get("Editor.offsetDecrease")));
+    form.SetText(tools_.offsetIncrease, std::wstring(texts_->Get("Editor.offsetIncrease")));
     form.SetText(tools_.offset, editor_nodes::NumberText(state_->Document().Header().PatternOffsetMilliseconds()));
 }
 

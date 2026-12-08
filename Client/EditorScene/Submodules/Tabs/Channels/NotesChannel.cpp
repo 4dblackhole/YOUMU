@@ -22,7 +22,7 @@ std::wstring NotesChannel::HeadValue(MusicalPosition) const
 
 void NotesChannel::DrawPanel(PhantomCore::Rect)
 {
-    state_->Mode().DrawNotePanel(view_, *state_, texts_);
+    state_->Mode().DrawNotePanel(view_, *state_, *texts_);
 }
 
 void NotesChannel::StepSpacing(EditorWorkspace &state, const int direction)
@@ -61,7 +61,7 @@ void NotesChannel::DeclareHead(EditorForm &heads)
 void NotesChannel::ShowHead(EditorForm &heads, const MusicalPosition cursor)
 {
     ShowOpen(heads, lane_.column, lane_.mark);
-    heads.SetText(lane_.caption, std::wstring(texts_.Get(CaptionKey())));
+    heads.SetText(lane_.caption, std::wstring(texts_->Get(CaptionKey())));
     heads.SetText(lane_.value, HeadValue(cursor));
     heads.SetText(lane_.spacingCaption, std::wstring(Texts().realtimeZoom));
     heads.SetText(lane_.spacing, std::format(L"{}%", std::lround(state_->Score().realtimeZoom * 100)));

@@ -8,7 +8,7 @@ namespace layout = editor_layout;
 std::wstring HitSoundsChannel::HeadValue(MusicalPosition cursor) const
 {
     std::wstring text;
-    for (const auto &choice : state_->Mode().SoundChoices(texts_))
+    for (const auto &choice : state_->Mode().SoundChoices(*texts_))
     {
         std::string sound = "Def";
         std::optional<MusicalPosition> latest;
@@ -33,7 +33,7 @@ void HitSoundsChannel::DrawLane(const ComposeLane &lane)
     const auto &document = state_->Document();
     const auto &timeline = document.Timeline();
     const auto &effects = document.Effects();
-    const auto choices = state_->Mode().SoundChoices(texts_);
+    const auto choices = state_->Mode().SoundChoices(*texts_);
     for (std::size_t i = 0; i < effects.hitSoundChanges.size(); ++i)
     {
         const auto &change = effects.hitSoundChanges[i];
@@ -55,7 +55,7 @@ void HitSoundsChannel::DrawLane(const ComposeLane &lane)
 std::vector<EditorEffectSelection> HitSoundsChannel::Kinds() const
 {
     std::vector<EditorEffectSelection> kinds;
-    for (const auto &choice : state_->Mode().SoundChoices(texts_))
+    for (const auto &choice : state_->Mode().SoundChoices(*texts_))
         kinds.emplace_back(EditorHitSoundTarget{choice.keyType});
     return kinds;
 }

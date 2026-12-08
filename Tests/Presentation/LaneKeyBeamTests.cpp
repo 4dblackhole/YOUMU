@@ -23,8 +23,9 @@ int main()
     try
     {
 
-        LaneKeyBeam beam;
+        // The Canvas outlives the beam that borrows its lane, also when a Check throws.
         Visual2DCanvas canvas;
+        LaneKeyBeam beam;
         auto& lane = canvas.CreateNode(Anchor::Center, "Lane");
         lane.SetSize({152, 1000});
         beam.Initialize(lane, {}, {50, 250});
