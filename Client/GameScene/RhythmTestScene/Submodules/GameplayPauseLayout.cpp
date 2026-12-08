@@ -1,26 +1,33 @@
 #include "GameplayPauseMenu.h"
+#include "GameplaySupport.h"
 #include "App/AssetPaths.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
 #include "Texts/GameScene/RhythmTestScene/PauseTexts.h"
 #include <algorithm>
+#include <cmath>
 #include <format>
 
 using namespace PhantomCore;
 
 namespace
 {
-    // Redesigned pause menu (UI-02), in logical units of the 1280x720 screen. The card
-    // is 520 wide: a slanted PAUSED title, then Resume and Rewind with value steppers,
-    // a rule, and Retry and Retire with a short description. Rows jut 6.5 to the left.
-    constexpr float MenuWidth = 520, MenuHeight = 307, TitleHeight = 30;
-    constexpr float RowWidth = 533, RowHeight = 52, RowLeft = -6.5F;
+    // Redesigned pause menu (UI-02), in logical units of the 1280x720 screen. The card is 293 wide: a slanted PAUSED
+    // title, then Resume and Rewind with value steppers, a rule, and Retry and Retire. Each row's name is a skin image
+    // with its icon. The slanted rows are 13 wider than the card and jut 6.5 to the left.
+    constexpr float MenuWidth = 293, MenuHeight = 307, TitleHeight = 30;
+    constexpr float RowWidth = MenuWidth + 13, RowHeight = 52, RowLeft = -6.5F;
     constexpr std::array<float, 4> RowTops{46, 108, 193, 255};
     constexpr float RuleTop = 176, RuleInset = 12;
-    constexpr float CaptionLeft = 30, StepperLeft = 346.5F, StepperWidth = 172, StepperHeight = 36;
-    constexpr float PrepTop = 35, PrepHeight = 6, PrepWidth = 497;
+    constexpr float NameLeft = 22, StepperWidth = 136, StepperHeight = 36, StepperRight = 14.5F;
+    // The value between the stepper's chevrons: 64 wide, its text 13 high, down to 9 when it would not fit.
+    constexpr float ValueInset = 36, ValueWidth = StepperWidth - ValueInset * 2, ValueFontSize = 13, MinimumValueFontSize = 9;
+    constexpr float StepperLeft = RowWidth - StepperRight - StepperWidth;
+    constexpr float PrepTop = 35, PrepHeight = 6, PrepWidth = MenuWidth - 23;
     constexpr Color White{1, 1, 1, 1}, Clear{0, 0, 0, 0};
+    // The rows' name images in row order; the skin's Name.Selected is the name on the selected row.
+    constexpr std::array<const char *, 4> NameKeys{"Pause.Resume", "Pause.Rewind", "Pause.Retry", "Pause.Retire"};
 
     VisualStyle Transparent()
     {
@@ -29,20 +36,6 @@ namespace
         return style;
     }
 } // namespace
-
-Visual2DNode &GameplayPauseMenu::Label(Visual2DNode &parent, Rect bounds, std::wstring text,
-                                          float size, Color color, std::uint16_t weight)
-{
-    auto font = fonts_.Text(text);
-    auto &node = CreateLabel(parent, bounds, std::move(text), "Pause.Label");
-    auto &component = *node.GetComponent<TextVisualComponent>();
-    component.SetFont(std::move(font));
-    component.SetFontSize(size);
-    component.SetFontWeight(weight);
-    component.SetTextColor(color);
-    node.SetClipRect({0, 0, bounds.width, bounds.height});
-    return node;
-}
 
 void GameplayPauseMenu::Build()
 {
@@ -56,6 +49,11 @@ void GameplayPauseMenu::Build()
     const auto image = [this](const wchar_t *key) { return LeaseSkinImage(visuals_, skin_, InGame(skin_, key)); };
     images_ = {image(L"PauseBackdrop"), image(L"Pause.PrepTrack"), image(L"Pause.PrepFill"), image(L"Pause.Row"),
                image(L"Pause.Row.Selected"), image(L"Pause.Stepper"), image(L"Pause.Stepper.Selected")};
+    for (std::size_t i = 0; i < NameKeys.size(); ++i)
+    {
+        images_.names[i] = LeaseSkinImage(visuals_, skin_, InGame(skin_, NameKeys[i]));
+        images_.selectedNames[i] = LeaseSkinImage(visuals_, skin_, skin_.StateImage("InGame", NameKeys[i], "Selected"));
+    }
     // A hatched navy veil instead of blurred glass; an image sprite so it blends over the play screen.
     static_cast<void>(CreateSprite(root, {-size.width / 2, -size.height / 2, size.width, size.height},
         images_.backdrop.Get(), "Pause.Dim"));
@@ -97,7 +95,6 @@ void GameplayPauseMenu::Build()
 
 void GameplayPauseMenu::BuildRow(Visual2DNode &parent, std::size_t index)
 {
-    const auto &text = Pause(texts_);
     auto &frame = CreateSprite(parent, {RowLeft, MenuHeight - RowTops[index] - RowHeight, RowWidth, RowHeight},
                                images_.row.Get(), "Pause.Row." + std::to_string(index));
     frames_[index] = frame.Id();
@@ -106,19 +103,16 @@ void GameplayPauseMenu::BuildRow(Visual2DNode &parent, std::size_t index)
                                    std::format("Pause.{}", index));
     action.GetComponent<SpriteVisualComponent>()->SetStyle(Transparent());
     rows_[index] = action.Id();
-    captions_[index] = Label(action, {CaptionLeft, 0, 220, RowHeight}, std::wstring(text.actions[index]), 19,
-                             ui_colors::theme::Ink, 900).Id();
+    // The name with its icon at its 1080p size, centred on the row's height. Retire's is set apart by the rule and
+    // its danger colour, which the image carries.
+    const auto name = images_.names[index].Get();
+    // A name the skin cannot draw takes no room (the row still works).
+    const auto size = TryScaledImageSize(visuals_, name).value_or(Size{});
+    names_[index] =
+        CreateSprite(action, {NameLeft, (RowHeight - size.height) * 0.5F, size.width, size.height}, name, "Pause.Name")
+            .Id();
     if (index < 2)
-    {
         BuildSelector(frame, index);
-        return;
-    }
-    // Retry and Retire say what they do; Retire is set apart by the rule and its danger colour.
-    auto &description = Label(action, {250, 0, RowWidth - 250 - 14.5F, RowHeight},
-                              std::wstring(index == 2 ? text.retryDescription : text.retireDescription), 12,
-                              ui_colors::theme::Caption, 400);
-    description.GetComponent<TextVisualComponent>()->SetHorizontalAlignment(TextAlignment::Trailing);
-    descriptions_[index - 2] = description.Id();
 }
 
 void GameplayPauseMenu::BuildSelector(Visual2DNode &parent, std::size_t index)
@@ -134,13 +128,37 @@ void GameplayPauseMenu::BuildSelector(Visual2DNode &parent, std::size_t index)
         button.GetComponent<SpriteVisualComponent>()->SetStyle(Transparent());
         (direction < 0 ? previous_ : next_)[index] = button.Id();
     }
-    auto &value = CreateLabel(selector, {36, 0, StepperWidth - 72, StepperHeight}, L"", "Pause.Value");
+    auto &value = CreateLabel(selector, {ValueInset, 0, ValueWidth, StepperHeight}, L"", "Pause.Value");
     auto &valueText = *value.GetComponent<TextVisualComponent>();
     auto face = fonts_.Number(700, false);
     valueText.SetFont(std::move(face.font));
     valueText.SetFontWeight(face.weight);
-    valueText.SetFontSize(13);
+    valueText.SetFontSize(ValueFontSize);
     valueText.SetTextColor(ui_colors::theme::Ink);
     valueText.SetHorizontalAlignment(TextAlignment::Center);
     values_[index] = value.Id();
+}
+
+void GameplayPauseMenu::FitValues()
+{
+    if (!handle_)
+        return;
+    for (const auto id : values_)
+    {
+        auto *value = handle_.Get()->FindNode(id);
+        auto *text = value ? value->GetComponent<TextVisualComponent>() : nullptr;
+        if (text == nullptr)
+            continue;
+        // The renderer measures each new text or size once it drew it; until then there is nothing to fit.
+        const auto measured = text->MeasuredSize();
+        if (!measured || measured->width <= ValueWidth)
+            continue;
+        const float fitted = text->FontSize() * ValueWidth / measured->width;
+        text->SetFontSize(std::max(MinimumValueFontSize, std::floor(fitted * 2) / 2));
+    }
+}
+
+float GameplayPauseMenu::ValueTextSize() noexcept
+{
+    return ValueFontSize;
 }

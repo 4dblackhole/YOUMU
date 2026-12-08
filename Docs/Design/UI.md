@@ -155,6 +155,8 @@ F7 FPS 띠는 [타이틀 메뉴 조작](../Features/Title.md#타이틀-메뉴-�
 - 점수·정확도: 오른쪽 위 판에 세로로 쌓는다(윗줄 점수, 아랫줄 정확도, 오른쪽 정렬, 폭 고정).
 - HUD 문구에는 흰 반투명 바탕판을 둔다. 판정 표시는 판정원 바로 위의 판정 글자뿐이다(링 없음).
 - Highlight 구간은 판정원을 금빛으로 강화한다.
+- SKIP: 레인 바로 아래 오른쪽 빈자리에 남색 55% 기운 띠와 흰 `›› SKIP`(가리키면 코발트 85%). 첫 노트로 건너뛸 수 있는 동안만
+  보인다([SKIP](../Features/Gameplay/Presentation.md#skip)).
 - 풍선·뎅뎅은 일반 노트와 같은 원판에 매듭·손잡이만 더한다. 남은 타격 수는 배지 하나로 통일한다.
 
 ### 정확도 표시
@@ -183,6 +185,7 @@ F7 FPS 띠는 [타이틀 메뉴 조작](../Features/Title.md#타이틀-메뉴-�
 계약: [일시정지 화면](../Features/Gameplay/Pause.md#일시정지-화면). 로딩 준비 실패도 같은 메뉴를 쓴다.
 
 - 큰 기울인 `PAUSED` 제목 아래 Resume·Rewind(값 선택기)·Retry·Retire 네 행. 선택 행은 금빛 왼쪽 줄이다.
+- 행 이름 앞에 아이콘(재생·되감기·다시·깃발)이 있고 설명 글은 없다. 카드 폭은 시안 440의 2/3(293)이다.
 - Retire는 구분선과 위험 색으로 떨어뜨린다. 배경은 흐림 유리 대신 사선 결이 있는 남색 덮개다.
 - 준비 중과 준비 실패에는 Resume·Rewind 행이 꺼진다.
 
@@ -233,10 +236,12 @@ F7 FPS 띠는 [타이틀 메뉴 조작](../Features/Title.md#타이틀-메뉴-�
 - 게임이 읽는 부품(결과, 플레이 HUD·기어, 풍선·뎅뎅, Highlight, 일시정지, 로딩, 곡 선택, 타이틀, 옵션, 공용 아이콘)은
   모두 `Default Skin`에 있다. skin.ini 문법과 PNG 목록은 [자산](../Features/Assets.md#skinini와-씬별-이미지)이다.
 - 규격: 투명 PNG, 1080p 기준(논리 × 1.5). 글자는 굽지 않는다. 버튼 라벨 아이콘은 `Common/Icons`에 따로 둔다.
+  예외(사용자 확정): SKIP 버튼(`InGame/Skip`)과 일시정지 행 이름(`InGame/Pause/Resume` 등)은 아이콘과 글자를 그림에 굽는다.
   상태 이미지는 `이름.Hovered.png`처럼 skin.ini 키와 같은 이름이다.
 - 게임이 아직 읽지 않는 부품(리플레이 표시, 에디터, 공용 버튼·입력칸·팝업·알림 그림, 시안 글꼴의 숫자 그림)은 저장소에 두지 않는다.
   쓰게 될 때 시안에서 뽑아 `Default Skin`에 넣는다.
 - 다시 만들기: PNG는 시안 폴더의 `tools/skin_export.py`, 상태표 그림은 `tools/kit_capture.py`.
+  SKIP과 일시정지 메뉴 그림은 `proposals/skip-pause/skin_parts.py <Default Skin 폴더>`다.
 
 ## 넣지 않는 것
 

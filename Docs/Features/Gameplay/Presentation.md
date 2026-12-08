@@ -24,13 +24,14 @@
 | `GameplayJudgementView` | 하단 타이밍 인디케이터와 판정 글자 |
 | `GameplayStatisticsView` / `GameplayProgressView` / `GameplayHpView` / `GameplayHighlightView` | 콤보·점수·판정 수 / 진행바 / HP 게이지 / Highlight |
 | `GameplayLoadingSettings`, `LoadingStartWait` | 로딩 화면의 플레이 설정 판, 시작 대기 |
+| `GameplaySkipButton` | [SKIP](#skip) 버튼 그림과 클릭(이동 여부와 이동은 컨트롤러) |
 | `PlayBackground` | 로딩·플레이 화면이 함께 그리는 채보 BG의 읽기와 handle([로딩 배경](#로딩-화면)) |
 | `LaneKeyBeam`, `UiErrorLine`(`Client/Presentation`) | 키빔, 화면 오류 줄 |
 
 - View는 `Client/GameScene/RhythmTestScene/Submodules`에 있다.
 - Canvas가 노드를 소유하고 View는 비소유 포인터만 갖는다. `Shutdown`은 포인터를 놓은 뒤 Canvas handle을 반납한다.
 - 표시가 관찰하는 `PlaySession`은 Presenter보다 오래 살아야 한다.
-- Canvas 층: 플레이 설정 판 9 < 일시정지 메뉴 10 < 오류 줄 11.
+- Canvas 층: SKIP 8 < 플레이 설정 판 9 < 일시정지 메뉴 10 < 오류 줄 11.
 
 ## 키빔과 배경
 
@@ -260,6 +261,26 @@ Rewind·뒤로 탐색은 남은 판정 이력으로 다시 계산하며, Resume�
   시간 문구는 음수 대신 `0:00`이다.
 - 같은 `RhythmTimer` 시각을 쓴다(별도 진행 시계 없음).
 - 현재/전체 시간은 `m:ss`이고 전체 시간은 마지막 노트 시각이다.
+
+## SKIP
+
+osu!의 SKIP이다. 결정은 [PAUSE-01](../../Design/Decisions.md#pause-01-일시정지와-복원).
+
+- 첫 노트(모든 레인의 첫 노트 중 가장 이른 것)가 채보 시각 3초 이상(3초 포함)이면 첫 노트 2초 전으로 옮길 수 있다.
+- 3초와 2초는 채보 시간이다. Accelerate 2.0이면 목표는 실제로 첫 노트 1초 전이다(osu!와 같다).
+- 목표보다 늦은 시각에서 시작한 시도(중간 지점부터 시작)에는 SKIP이 없다. Retry로 새 시도가 시작 전부터 시작하면 다시 있다.
+- 옮길 수 있는 때: Gameplay 상태이고 시계가 흐르며(Loading·일시정지·음악 준비 중·Debug 정지 아님) 현재 시각이 목표보다 앞.
+  그동안만 버튼이 보인다. Rewind로 목표 앞으로 돌아가면 다시 보인다.
+- 키: `Option.ini` `[Controls] SkipKey`(기본 Space, [옵션 파일](../TextManagement.md)). 같은 프레임의 앞선 입력은 원래 시각으로 판정하고
+  SKIP 뒤의 입력은 이동이 끝날 때까지 받지 않는다(Resume 뒤와 같다). 한 프레임에 여러 번 눌러도 한 번만 옮긴다.
+- 버튼: 레인 아래 오른쪽(그림의 위 352, 오른쪽 끝이 화면 오른쪽에서 41.5). 왼쪽 버튼을 누르면 그 프레임의 키 입력을 판정한 뒤
+  그 프레임의 시계로 옮긴다.
+- 그림: 스킨 `InGame` `Skip`을 1080p 크기 그대로 그린다. 반투명은 그림의 알파이고 코드는 색·알파를 바꾸지 않는다.
+  포인터가 올라 있는 동안 `Skip.Hovered`를 쓰되, `Skip`과 같은 스킨에서 온 것만 쓴다(`SkinSetSelection::StateImage`).
+  자기 `Skip`만 둔 스킨은 Default Skin의 `Skip.Hovered`를 빌리지 않고 `Skip`을 그대로 둔다. 모양은 [UI](../../Design/UI.md).
+- 이동은 Resume·Rewind와 같은 `ContinueAt`이다: 시계 이동, 자동화 재평가, 음악 탐색과 QPC·DSP 시작 예약.
+  그동안 상태는 메뉴 없는 Pause이고 ESC는 목표 시각에서 메뉴를 연다.
+- 판정·점수·HP·클리어 자격은 바꾸지 않는다. `Skip` 제어 마커(출발·도착 시각, 메뉴 없음)를 남긴다.
 
 ## 판정 인디케이터와 판정 글자
 

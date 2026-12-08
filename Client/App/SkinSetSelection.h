@@ -29,6 +29,11 @@ class SkinSetSelection final
     // The Default Skin's image for the same key as image (a path Image returned), or empty when image already is
     // the default one or no key names it. A skin image that does not decode falls back to it.
     [[nodiscard]] std::filesystem::path DefaultImageFor(const std::filesystem::path &image) const;
+    // The state image of key (key.Hovered, key.Selected, ...) when it comes from the same skin as key's own image, or
+    // empty. A skin that draws key itself but not its state does not borrow the Default Skin's state image, which was
+    // made for the Default Skin's key image; the caller then shows key's own image.
+    [[nodiscard]] std::filesystem::path StateImage(std::string_view scene, std::string_view key,
+                                                   std::string_view state) const;
 
   private:
     [[nodiscard]] std::filesystem::path SkinsRoot() const;

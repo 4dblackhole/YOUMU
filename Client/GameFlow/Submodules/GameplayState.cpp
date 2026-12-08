@@ -40,7 +40,7 @@ void GameplaySessionController::UpdatePause(const UpdateContext &context)
     if (playbackRequested_)
     {
         // ESC cancels the pending start at its frozen target. Record the newly
-        // shown menu too, including a Space resume that was not yet practice.
+        // shown menu too, including a Debug freeze resume or SKIP that was not yet practice.
         if (context.input.WasKeyPressed(VK_ESCAPE))
         {
             PauseAt(context.audio.CaptureClockSnapshot().performanceCounterTicks, true);

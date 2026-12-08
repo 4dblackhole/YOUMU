@@ -2,6 +2,7 @@
 #include "Records/PlayRecordStore.h"
 #include "Records/RecordOptionText.h"
 #include "Taiko/Results/TaikoPlayResult.h"
+#include "Taiko/Results/TaikoResultArchive.h"
 #include "Taiko/TaikoModeOptions.h"
 #include "TestSupport.h"
 #include <algorithm>
@@ -624,7 +625,8 @@ namespace tests
         s.playOptions.mirror = true;
         s.playOptions.accelerate = 1.25;
         s.controls = {{PlayControlType::Pause, RhythmTime{5'000}, RhythmTime{5'000}, 3, true},
-                      {PlayControlType::Resume, RhythmTime{5'000}, RhythmTime{4'000}, 3, false}};
+                      {PlayControlType::Resume, RhythmTime{5'000}, RhythmTime{4'000}, 3, false},
+                      {PlayControlType::Skip, RhythmTime{-1'000'000}, RhythmTime{8'000'000}, 3, false}};
         s.hpGauges = {{83.25, true, true, 60.0}};
         s.hpHistory = std::vector<HpHistoryPoint>{{RhythmTime{0}, 0.0}, {RhythmTime{1'500'000}, 12.5}};
         result.judgements = {302, 62, 30, 2, 0, 6};
@@ -666,7 +668,30 @@ namespace tests
                 "End reason and JudgeLevel survive the record.");
         Require(r.initialTime == s.initialTime && r.endTime == s.endTime, "Start and end times survive the record.");
         Require(r.playOptions.mirror && r.playOptions.accelerate == 1.25, "Play options survive the record.");
-        Require(r.controls.size() == 2 && r.controls[1].to == RhythmTime{4'000}, "Control markers survive the record.");
+        Require(r.controls.size() == 3 && r.controls[1].to == RhythmTime{4'000}, "Control markers survive the record.");
+        Require(r.controls[2].type == PlayControlType::Skip && r.controls[2].to == RhythmTime{8'000'000},
+                "A Skip marker survives the record.");
+        // Details are written as version 3. A version 2 detail (before Skip) still reads; one that names a Skip control
+        // is refused, as an older build refuses version 3 by its version.
+        Require(record.detail.starts_with("taiko-result 3"), "Result details are written as version 3.");
+        auto version2 = record.detail;
+        version2.replace(0, std::string_view("taiko-result 3").size(), "taiko-result 2");
+        bool skipInVersion2Refused = false;
+        try
+        {
+            static_cast<void>(LoadTaikoResultDetail(s, version2));
+        }
+        catch (const std::exception &)
+        {
+            skipInVersion2Refused = true;
+        }
+        Require(skipInVersion2Refused, "A version 2 detail cannot name a Skip control.");
+        auto withoutSkip = result;
+        withoutSkip.summary.controls.pop_back();
+        auto version2WithoutSkip = SaveTaikoResultDetail(withoutSkip);
+        version2WithoutSkip.replace(0, std::string_view("taiko-result 3").size(), "taiko-result 2");
+        const auto old = LoadTaikoResultDetail(withoutSkip.summary, version2WithoutSkip);
+        Require(old != nullptr && old->summary.controls.size() == 2, "A version 2 detail still reads.");
         Require(r.controls[0].pauseMenuShown && r.controls[0].inputIndex == 3, "Control marker fields survive the record.");
         Require(r.hpGauges.size() == 1 && r.hpGauges[0].percent == 83.25, "HP gauges survive the record.");
         Require(r.hpGauges[0].passed && r.hpHistory.has_value(), "The gauge clear and the HP curve survive the record.");
@@ -707,10 +732,10 @@ namespace tests
         badGrade.replace(badGrade.find(" 4 0\n"), 5, " 9 0\n");
         Require(rejects("") && rejects(record.detail.substr(0, record.detail.size() / 2)),
                 "A missing or cut detail is rejected.");
-        Require(rejects(record.detail + "1") && rejects("taiko-result 3\n"), "A padded or newer detail is rejected.");
+        Require(rejects(record.detail + "1") && rejects("taiko-result 4\n"), "A padded or newer detail is rejected.");
         // Version 1 details lived only in record databases before schema 4, which are set aside unread.
         auto first = record.detail;
-        first.replace(first.find("taiko-result 2"), 14, "taiko-result 1");
+        first.replace(first.find("taiko-result 3"), 14, "taiko-result 1");
         Require(rejects(first), "A version 1 detail is no longer read.");
         Require(rejects(badGrade), "An out-of-range value is rejected.");
     }
