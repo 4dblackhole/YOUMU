@@ -381,9 +381,8 @@ void RhythmTestScene::SaveBackgroundBrightness() noexcept
     {
         auto values = options_->Values();
         values.backgroundBrightness = launch_.backgroundBrightness;
-        std::string error;
-        if (!options_->Save(values, error))
-            OutputDebugStringA(("Background brightness was not saved: " + error + "\n").c_str());
+        if (const auto error = options_->Save(values))
+            OutputDebugStringA(("Background brightness was not saved: " + *error + "\n").c_str());
     }
     catch (const std::exception &failure)
     {
@@ -402,9 +401,8 @@ void RhythmTestScene::SavePauseChoice() noexcept
         if (values.pauseResumeLeadInMs == options_->Values().pauseResumeLeadInMs &&
             values.pauseRewindMeasures == options_->Values().pauseRewindMeasures)
             return;
-        std::string error;
-        if (!options_->Save(values, error))
-            OutputDebugStringA(("Pause menu values were not saved: " + error + "\n").c_str());
+        if (const auto error = options_->Save(values))
+            OutputDebugStringA(("Pause menu values were not saved: " + *error + "\n").c_str());
     }
     catch (const std::exception &failure)
     {
@@ -417,9 +415,9 @@ void RhythmTestScene::SaveLocalOffset() noexcept
         return;
     try
     {
-        std::string error;
-        if (!LocalOffsetStore(LocalOffsetFilePath(assets_.ExecutableDirectory())).Set(launch_.patternPath, controller_.LocalOffsetMs(), error))
-            OutputDebugStringA(("Local offset was not saved: " + error + "\n").c_str());
+        const LocalOffsetStore store(LocalOffsetFilePath(assets_.ExecutableDirectory()));
+        if (const auto error = store.Set(launch_.patternPath, controller_.LocalOffsetMs()))
+            OutputDebugStringA(("Local offset was not saved: " + *error + "\n").c_str());
     }
     catch (const std::exception &failure)
     {

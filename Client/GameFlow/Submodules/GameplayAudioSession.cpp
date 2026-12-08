@@ -15,23 +15,20 @@ using namespace PhantomCore;
 namespace
 {
     // Each skin file is decoded once and shared by its sound ids. A missing file
-    // does not stop the others; the first failure is reported to the Scene.
-    void RegisterModeHitSounds(GameplayAudioRouter &router, const SkinSetSelection &skin,
-                               const ModePresentation &presentation, std::string &errorMessage)
+    // does not stop the others; the first failure is returned for the Scene.
+    std::optional<std::string> RegisterModeHitSounds(GameplayAudioRouter &router, const SkinSetSelection &skin,
+                                                     const ModePresentation &presentation)
     {
-        std::string firstError;
+        std::optional<std::string> firstError;
         for (const ModeHitSoundFile &sound : presentation.hitSounds)
         {
             const std::vector<SoundId> ids(sound.soundIds.begin(), sound.soundIds.end());
-            std::string registrationError;
-            if (!router.RegisterSoundAliases(ids, ModeHitSound(skin, presentation.hitSoundFolder, sound.file),
-                                             registrationError, AudioLoadMode::SampleAsync) &&
-                firstError.empty())
-            {
-                firstError = ids.front() + ": " + registrationError;
-            }
+            const auto failed = router.RegisterSoundAliases(
+                ids, ModeHitSound(skin, presentation.hitSoundFolder, sound.file), AudioLoadMode::SampleAsync);
+            if (failed && !firstError)
+                firstError = ids.front() + ": " + *failed;
         }
-        errorMessage = std::move(firstError);
+        return firstError;
     }
 } // namespace
 
@@ -43,17 +40,16 @@ void GameplayAudioSession::Register(AudioSystem &audio, const PlaySession &sessi
     musicWarning_.reset();
     musicFile_ = request.musicPath.filename();
     musicPath_ = request.musicPath;
-    std::string initializationError;
-    if (!router_.Initialize(audio, initializationError))
+    if (auto failed = router_.Initialize(audio))
     {
-        error_ = initializationError;
+        error_ = std::move(*failed);
         return;
     }
     router_.SetVolumes(request.volumes.Music(), request.volumes.Effects());
 
-    std::string hitSoundError;
+    std::optional<std::string> hitSoundError;
     if (const auto *presentation = FindModePresentation(session.InputLayout().modeId))
-        RegisterModeHitSounds(router_, *skin_, *presentation, hitSoundError);
+        hitSoundError = RegisterModeHitSounds(router_, *skin_, *presentation);
     router_.PrepareAutomation(session.Effects());
 
     // Decode chart resources once on session entry, never on a key press.
@@ -63,30 +59,35 @@ void GameplayAudioSession::Register(AudioSystem &audio, const PlaySession &sessi
         chartSounds[path].push_back(id);
     for (const auto &[path, ids] : chartSounds)
     {
-        std::string error;
-        if (!router_.RegisterSoundAliases(ids, path, error, AudioLoadMode::SampleAsync) && hitSoundError.empty())
-            hitSoundError = ids.front() + ": " + error;
+        const auto failed = router_.RegisterSoundAliases(ids, path, AudioLoadMode::SampleAsync);
+        if (failed && !hitSoundError)
+            hitSoundError = ids.front() + ": " + *failed;
     }
 
     if (session.Options().metronome)
     {
-        std::string error;
         for (const bool accent : {false, true})
-            if (!router_.RegisterSound(accent ? "Gameplay.Metronome.Accent" : "Gameplay.Metronome.Beat",
-                EditorSound(*skin_, accent ? L"MetronomeAccent.wav" : L"MetronomeBeat.wav"),
-                AudioLoadMode::SampleAsync, error, false)
-                && hitSoundError.empty()) hitSoundError = error;
+        {
+            auto failed = router_.RegisterSound(accent ? "Gameplay.Metronome.Accent" : "Gameplay.Metronome.Beat",
+                                                EditorSound(*skin_, accent ? L"MetronomeAccent.wav"
+                                                                           : L"MetronomeBeat.wav"),
+                                                AudioLoadMode::SampleAsync, false);
+            if (failed && !hitSoundError)
+                hitSoundError = std::move(failed);
+        }
     }
-    std::string musicError;
     if (!request.musicPath.empty())
-        musicRegistered_ = router_.RegisterSound("Music.Track", request.musicPath, MusicLoadMode(request.musicLoading),
-                                                 musicError);
-    if (!musicError.empty())
-        PlayWithoutMusic(musicError);
+    {
+        auto musicError =
+            router_.RegisterSound("Music.Track", request.musicPath, MusicLoadMode(request.musicLoading));
+        musicRegistered_ = !musicError;
+        if (musicError)
+            PlayWithoutMusic(std::move(*musicError));
+    }
     // Also sets the hit sounds' pitch; it fails only when the music's time-stretch cannot be prepared.
-    if (!router_.ConfigurePlayback(session.Options(), musicError))
-        PlayWithoutMusic(musicError);
-    error_ = hitSoundError;
+    if (auto musicError = router_.ConfigurePlayback(session.Options()))
+        PlayWithoutMusic(std::move(*musicError));
+    error_ = hitSoundError.value_or(std::string{});
 }
 
 std::optional<ContinuingMusic> GameplayAudioSession::ReleaseMusic(const RhythmTime time, const double rate)
