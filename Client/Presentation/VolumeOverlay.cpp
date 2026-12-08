@@ -120,10 +120,9 @@ void VolumeOverlay::Update(const InputState &input, const double deltaSeconds)
         const auto target = TargetAt(CanvasPointer(input));
         auto candidate = options_->Values();
         candidate.volumes = StepVolume(candidate.volumes, target, wheel);
-        std::string error;
         // A failed save keeps the saved volumes; the meters show what is in effect.
         if (candidate.volumes != options_->Values().volumes)
-            static_cast<void>(options_->Save(candidate, error));
+            static_cast<void>(options_->Save(candidate));
         visibleSeconds_ = ShowSeconds;
         Refresh(target);
         static_cast<void>(canvas_.SetVisible(true));

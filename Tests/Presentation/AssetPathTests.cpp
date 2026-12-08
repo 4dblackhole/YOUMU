@@ -85,12 +85,13 @@ int wmain(int argc, wchar_t *argv[])
         }
         OptionSettings options(OptionSettings::NextToExecutable(assets), assets);
         std::string error;
-        Check(options.Load(error), error.c_str());
+        error = options.Load().value_or(std::string{});
+        Check(error.empty(), error.c_str());
         Check(options.SongsRoot() == (expectedExecutable / L"../customSongs").lexically_normal(),
               "Configured relative Songs paths must stay executable-relative after moving the executable.");
         auto values = options.Values();
         values.songsPath.clear();
-        Check(options.Save(values, error) && options.SongsRoot() == assets.UserSongsRoot(),
+        Check(!options.Save(values) && options.SongsRoot() == assets.UserSongsRoot(),
               "Restoring the default Songs folder must reuse the development/deployment asset rule.");
         Check(assets.ResolveDefaultSkin(L"path-test.dat") == expectedAssets / L"Skins/Default Skin/path-test.dat",
               "External default skins must use the same root as Songs.");

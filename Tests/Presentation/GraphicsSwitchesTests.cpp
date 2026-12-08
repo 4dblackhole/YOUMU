@@ -37,7 +37,7 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings settings(path, assets);
         std::string error;
-        const bool loaded = settings.Load(error);
+        const bool loaded = !settings.Load();
         values = settings.Values();
         return loaded;
     }
@@ -98,13 +98,13 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings settings(ini, assets);
         std::string error;
-        Check(settings.Save(values, error), "The switches are saved with the rest of Option.ini.");
+        Check(!settings.Save(values), "The switches are saved with the rest of Option.ini.");
         OptionSettings reread(ini, assets);
-        Check(reread.Load(error) && SameSwitches(reread.Values().graphics, values.graphics),
+        Check(!reread.Load() && SameSwitches(reread.Values().graphics, values.graphics),
               "Saved switches read back the same.");
         Check(reread.Values().renderRateOverrideHz == 300U, "The saved render rate override reads back the same.");
         values.graphics.adapter = AdapterName{"123"};
-        Check(!settings.Save(values, error), "An adapter name that would read back as a number is not saved.");
+        Check(settings.Save(values).has_value(), "An adapter name that would read back as a number is not saved.");
     }
 
     std::string ReadFile(const std::filesystem::path &path)
@@ -130,7 +130,7 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings settings(ini, assets);
         std::string error;
-        Check(settings.Save(values, error), "Option.ini with the experiment switches is saved.");
+        Check(!settings.Save(values), "Option.ini with the experiment switches is saved.");
         const std::string diagnostics = DiagnosticsText(ReadFile(ini));
         for (const char *key : {"DeviceRemovedData", "GraphicsValidation", "GraphicsAdapter", "AllowTearing",
                                 "SwapChainBuffers", "WaitableSwapChain", "RenderRateOverrideHz"})
@@ -145,7 +145,8 @@ namespace
         Check(ascii, "The [Diagnostics] comments are ASCII.");
 
         OptionSettings reread(ini, assets);
-        Check(reread.Load(error) && reread.LoadWarning().empty(), "A saved file with its comments loads without a warning.");
+        Check(!reread.Load() &&
+              reread.LoadWarning().empty(), "A saved file with its comments loads without a warning.");
         const bool same = SameSwitches(reread.Values().graphics, values.graphics) && reread.Values().deviceRemovedData;
         Check(same && reread.Values().renderRateOverrideHz == 300U, "The saved values read back the same past the comments.");
 

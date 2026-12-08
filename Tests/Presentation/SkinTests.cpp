@@ -219,8 +219,13 @@ namespace
         // another skin and returning explicitly invalidates the snapshot.
         Write(skin / "skin.ini", "[Folders]\nInGame=Play\n[InGame]\nnote=missing.png\n");
         Check(selection.Image("InGame", "note") == skin / "Play/custom.png", "The manifest must be cached.");
+        const std::wstring before = selection.CurrentName();
+        const auto unknown = selection.Select(L"No Such Skin");
+        Check(unknown.has_value() && selection.CurrentName() == before,
+              "An unknown skin set returns why it was not selected and the current one stays.");
         std::string error;
-        Check(selection.Select(L"Default Skin", error), error.c_str());
+        error = selection.Select(L"Default Skin").value_or(std::string{});
+        Check(error.empty(), error.c_str());
         visuals.Update(0);
         static_cast<void>(logo.Update(InputState{}, 0));
         static_cast<void>(logo.Update(InputState{}, 0));
@@ -233,7 +238,8 @@ namespace
               Image(back), "Returning to the default skin must restore the built-in title and song-select parts.");
         Check(Image(back).value != customSheet.value && Image(Find(logoRoot, "YOUMU.LogoBackground")),
               "Returning to the default skin must restore the built-in title and song-select parts.");
-        Check(selection.Select(L"Test Skin", error), error.c_str());
+        error = selection.Select(L"Test Skin").value_or(std::string{});
+        Check(error.empty(), error.c_str());
         Check(selection.Image("InGame", "note") == defaults / "InGame/note.png",
               "Re-selecting must reload edited configuration and use per-element fallback.");
         // 50 skin switches: the skin parts lease the selected skin's images and let the other skin's go, so the live
@@ -241,7 +247,8 @@ namespace
         std::size_t leasesAfterPair{}, imagesAfterPair{};
         for (int round = 0; round < 50; ++round)
         {
-            Check(selection.Select(round % 2 == 0 ? L"Default Skin" : L"Test Skin", error), error.c_str());
+            error = selection.Select(round % 2 == 0 ? L"Default Skin" : L"Test Skin").value_or(std::string{});
+            Check(error.empty(), error.c_str());
             visuals.Update(0);
             static_cast<void>(logo.Update(InputState{}, 0));
             if (round == 1)
@@ -270,14 +277,17 @@ namespace
         // Leaving the test skin ends the leases of its own images. Its manifest was edited above, so it gets its own
         // sheet again and is read anew by selecting it again.
         Write(skin / "skin.ini", "[Folders]\nMusicSelect=Select\n[MusicSelect]\nPanels.Sheet=panel.png\n");
-        Check(selection.Select(L"Default Skin", error), error.c_str());
+        error = selection.Select(L"Default Skin").value_or(std::string{});
+        Check(error.empty(), error.c_str());
         const ImageHandle defaultSheet = Image(sheet);
-        Check(selection.Select(L"Test Skin", error), error.c_str());
+        error = selection.Select(L"Test Skin").value_or(std::string{});
+        Check(error.empty(), error.c_str());
         visuals.Update(0);
         const ImageHandle testSheet = Image(sheet);
         Check(testSheet && testSheet.value != defaultSheet.value && visuals.LeaseCount(testSheet) > 0,
               "The test skin's own sheet is leased while it is shown.");
-        Check(selection.Select(L"Default Skin", error), error.c_str());
+        error = selection.Select(L"Default Skin").value_or(std::string{});
+        Check(error.empty(), error.c_str());
         visuals.Update(0);
         static_cast<void>(logo.Update(InputState{}, 0));
         // A hidden part (the wide-screen sheet extension) skips Update, so it keeps the test skin's image until it is shown.
@@ -362,7 +372,8 @@ namespace
         Check(knobOf() != nullptr && knobOf()->NodeSize().width == 10.0F, "The drawer's sliders start coloured.");
 
         std::string error;
-        Check(selection.Select(L"Theme Skin", error), error.c_str());
+        error = selection.Select(L"Theme Skin").value_or(std::string{});
+        Check(error.empty(), error.c_str());
         theme.Refresh(selection, visuals);
         const auto &slider = theme.PercentSlider();
         Check(slider.rail.states.normalImage && slider.rail.slices.left == 48.0F && slider.knobSize.width == 48.0F,
@@ -382,7 +393,8 @@ namespace
         const auto loaded = renderer.loaded.size();
         for (int round = 0; round < 50; ++round)
         {
-            Check(selection.Select(round % 2 == 0 ? L"Default Skin" : L"Theme Skin", error), error.c_str());
+            error = selection.Select(round % 2 == 0 ? L"Default Skin" : L"Theme Skin").value_or(std::string{});
+            Check(error.empty(), error.c_str());
             theme.Refresh(selection, visuals);
             panel.Update(0);
         }

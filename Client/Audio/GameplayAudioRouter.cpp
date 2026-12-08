@@ -36,9 +36,7 @@ GameplayAudioRouter::~GameplayAudioRouter()
     Shutdown();
 }
 
-bool GameplayAudioRouter::Initialize(
-    AudioSystem& audioSystem,
-    std::string& errorMessage)
+std::optional<std::string> GameplayAudioRouter::Initialize(AudioSystem& audioSystem)
 {
     Shutdown();
     audioSystem_ = Borrowed<AudioSystem>(audioSystem);
@@ -51,22 +49,21 @@ bool GameplayAudioRouter::Initialize(
         "UI"};
     for (const std::string_view name : BusNames)
     {
-        std::unique_ptr<AudioBus> bus =
-            audioSystem.CreateBus(name, nullptr, errorMessage);
+        std::string error;
+        std::unique_ptr<AudioBus> bus = audioSystem.CreateBus(name, nullptr, error);
         if (bus == nullptr)
         {
             Shutdown();
-            return false;
+            return error;
         }
         ApplyBusVolume(name, *bus);
         buses_.emplace(std::string(name), std::move(bus));
     }
 
-    errorMessage.clear();
     lastError_.clear();
     musicError_.clear();
     counts_ = {};
-    return true;
+    return std::nullopt;
 }
 
 void GameplayAudioRouter::Shutdown() noexcept
@@ -101,46 +98,32 @@ void GameplayAudioRouter::Shutdown() noexcept
     musicError_.clear();
 }
 
-bool GameplayAudioRouter::RegisterSound(
-    SoundId soundId,
-    const std::filesystem::path& path,
-    const AudioLoadMode loadMode,
-    std::string& errorMessage, const bool restartWhilePlaying)
+std::optional<std::string> GameplayAudioRouter::RegisterSound(SoundId soundId, const std::filesystem::path& path,
+                                                              const AudioLoadMode loadMode,
+                                                              const bool restartWhilePlaying)
 {
     if (audioSystem_ == nullptr)
-    {
-        errorMessage = "The gameplay audio router is not initialized.";
-        return false;
-    }
+        return "The gameplay audio router is not initialized.";
     if (soundId.empty())
-    {
-        errorMessage = "A gameplay sound ID cannot be empty.";
-        return false;
-    }
+        return "A gameplay sound ID cannot be empty.";
 
-    std::unique_ptr<AudioClip> clip =
-        audioSystem_->LoadSound(path, loadMode, errorMessage);
+    std::string error;
+    std::unique_ptr<AudioClip> clip = audioSystem_->LoadSound(path, loadMode, error);
     if (clip == nullptr)
-    {
-        return false;
-    }
+        return error;
     clips_.insert_or_assign(
         std::move(soundId),
         RegisteredSound{std::move(clip), restartWhilePlaying && (loadMode == AudioLoadMode::Sample ||
                                              loadMode == AudioLoadMode::SampleAsync)});
-    errorMessage.clear();
-    return true;
+    return std::nullopt;
 }
 
-bool GameplayAudioRouter::RegisterSoundAliases(const std::span<const SoundId> soundIds,
-                                               const std::filesystem::path &path, std::string &errorMessage,
-                                               const AudioLoadMode loadMode)
+std::optional<std::string> GameplayAudioRouter::RegisterSoundAliases(const std::span<const SoundId> soundIds,
+                                                                     const std::filesystem::path &path,
+                                                                     const AudioLoadMode loadMode)
 {
     if (audioSystem_ == nullptr)
-    {
-        errorMessage = "The gameplay audio router is not initialized.";
-        return false;
-    }
+        return "The gameplay audio router is not initialized.";
     if (soundIds.empty() ||
         std::ranges::any_of(
             soundIds,
@@ -148,16 +131,12 @@ bool GameplayAudioRouter::RegisterSoundAliases(const std::span<const SoundId> so
             {
                 return soundId.empty();
             }))
-    {
-        errorMessage = "Gameplay sound aliases require non-empty IDs.";
-        return false;
-    }
+        return "Gameplay sound aliases require non-empty IDs.";
 
-    std::unique_ptr<AudioClip> loaded = audioSystem_->LoadSound(path, loadMode, errorMessage);
+    std::string error;
+    std::unique_ptr<AudioClip> loaded = audioSystem_->LoadSound(path, loadMode, error);
     if (loaded == nullptr)
-    {
-        return false;
-    }
+        return error;
     const std::shared_ptr<AudioClip> clip = std::move(loaded);
     for (const SoundId& soundId : soundIds)
     {
@@ -166,20 +145,21 @@ bool GameplayAudioRouter::RegisterSoundAliases(const std::span<const SoundId> so
             RegisteredSound{clip, loadMode == AudioLoadMode::Sample ||
                 loadMode == AudioLoadMode::SampleAsync});
     }
-    errorMessage.clear();
-    return true;
+    return std::nullopt;
 }
 
-bool GameplayAudioRouter::ConfigurePlayback(const PlayOptions &options, std::string &error)
+std::optional<std::string> GameplayAudioRouter::ConfigurePlayback(const PlayOptions &options)
 {
     options.Validate();
     musicPitch_ = static_cast<float>(options.preserveMusicPitch ? 1.0 : options.accelerate);
     hitSoundPitch_ = static_cast<float>(options.preserveHitSoundPitch ? 1.0 : options.accelerate);
     const auto music = clips_.find("Music.Track");
-    if (music != clips_.end() && options.preserveMusicPitch && options.accelerate != 1.0)
-        return music->second.clip->PrepareTimeStretch(options.accelerate, error);
-    error.clear();
-    return true;
+    if (music == clips_.end() || !options.preserveMusicPitch || options.accelerate == 1.0)
+        return std::nullopt;
+    std::string error;
+    if (!music->second.clip->PrepareTimeStretch(options.accelerate, error))
+        return error;
+    return std::nullopt;
 }
 
 AudioResourceState GameplayAudioRouter::PrepareResources()

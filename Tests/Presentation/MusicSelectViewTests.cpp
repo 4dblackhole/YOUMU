@@ -4079,7 +4079,8 @@ namespace
         auto values = options.Values();
         values.notation = TextNotation::Romanized;
         std::string error;
-        Check(options.Save(values, error), error.c_str());
+        error = options.Save(values).value_or(std::string{});
+        Check(error.empty(), error.c_str());
         static_cast<void>(view.Update(none, 0));
         Check(caption("Song.0", "Title") == L"Aaa" && caption("Song.0", "Artist") == L"Hiiragi" &&
               caption("Song.1", "Title") == L"Middle",
@@ -4089,7 +4090,8 @@ namespace
         Check(Find(canvas->Root(), "Difficulty.0")->GetComponent<TextVisualComponent>()->Text() == L"Soflan",
               "The chart name follows the notation.");
         values.notation = TextNotation::First;
-        Check(options.Save(values, error), error.c_str());
+        error = options.Save(values).value_or(std::string{});
+        Check(error.empty(), error.c_str());
         static_cast<void>(view.Update(none, 0));
         Check(caption("Song.1", "Title") == L"\u30AA\u30E2\u30A4" && state.FocusedPosition() == 1,
               "Switching back restores the first notation.");

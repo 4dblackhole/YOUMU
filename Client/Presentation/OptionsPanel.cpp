@@ -432,9 +432,10 @@ void OptionsPanel::RefreshTexts()
 
 bool OptionsPanel::Save(const OptionValues &candidate)
 {
-    const bool saved = options_->Save(candidate, statusDetail_);
-    status_ = saved ? OptionsStatus::None : OptionsStatus::SaveFailed;
-    return saved;
+    auto failed = options_->Save(candidate);
+    status_ = failed ? OptionsStatus::SaveFailed : OptionsStatus::None;
+    statusDetail_ = std::move(failed).value_or(std::string{});
+    return status_ == OptionsStatus::None;
 }
 
 std::wstring OptionsPanel::StatusText(bool &error) const

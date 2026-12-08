@@ -3,19 +3,10 @@
   "catch": 1
  },
  "Client/App/OptionSettings.cpp": {
-  "bool-out-error": 2,
   "catch": 3,
-  "enum-switch": 5,
-  "throw": 1
- },
- "Client/App/OptionSettings.h": {
-  "bool-out-error": 2
- },
- "Client/App/SkinSetSelection.cpp": {
-  "bool-out-error": 1
+  "enum-switch": 5
  },
  "Client/App/SkinSetSelection.h": {
-  "bool-out-error": 1,
   "mutable": 2
  },
  "Client/App/YOUMUGame.cpp": {
@@ -23,12 +14,8 @@
   "throw": 3
  },
  "Client/Audio/GameplayAudioRouter.cpp": {
-  "bool-out-error": 4,
   "catch": 1,
   "enum-switch": 1
- },
- "Client/Audio/GameplayAudioRouter.h": {
-  "bool-out-error": 4
  },
  "Client/Diagnostics/CrashDumpLog.cpp": {
   "enum-switch": 1
@@ -289,12 +276,6 @@
  },
  "Client/Presentation/VolumeOverlay.cpp": {
   "throw": 3
- },
- "Client/Records/LocalOffsetStore.cpp": {
-  "bool-out-error": 1
- },
- "Client/Records/LocalOffsetStore.h": {
-  "bool-out-error": 1
  },
  "Client/Records/PlayRecordStore.cpp": {
   "throw": 15

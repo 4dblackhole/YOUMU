@@ -25,7 +25,8 @@ class SkinSetSelection final
     [[nodiscard]] std::vector<std::wstring> AvailableNames() const;
     [[nodiscard]] const std::wstring &CurrentName() const noexcept;
     [[nodiscard]] std::uint64_t Revision() const noexcept;
-    [[nodiscard]] bool Select(const std::wstring &name, std::string &error);
+    // Why the set cannot be used (the current one stays), or nothing.
+    [[nodiscard]] std::optional<std::string> Select(const std::wstring &name);
     [[nodiscard]] std::filesystem::path Resolve(const std::filesystem::path &relativePath) const;
     [[nodiscard]] std::filesystem::path Image(std::string_view scene, std::string_view key) const;
     // The Default Skin's image for the same key as image (a path Image returned), or empty when image already is

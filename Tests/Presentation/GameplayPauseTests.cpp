@@ -2363,13 +2363,22 @@ namespace
             for (bool musicPitch : {false,true}) for (bool hitPitch : {false,true})
             {
                 GameplayAudioRouter optionRouter(playback_); std::string error;
-                Check(optionRouter.Initialize(ctx.audio,error),error.c_str());
-                Check(optionRouter.RegisterSound("Music.Track","probe-music.mp3",AudioLoadMode::StreamAsyncAccurate,error),error.c_str());
-                Check(optionRouter.RegisterSound("Probe.Hit","probe-hit.wav",AudioLoadMode::SampleAsync,error),error.c_str());
-                Check(optionRouter.RegisterSound("Gameplay.Metronome.Beat","probe-click.wav",AudioLoadMode::SampleAsync,error,false),error.c_str());
+                error = optionRouter.Initialize(ctx.audio).value_or(std::string{});
+                Check(error.empty(), error.c_str());
+                error = optionRouter.RegisterSound("Music.Track","probe-music.mp3",AudioLoadMode::StreamAsyncAccurate)
+                    .value_or(std::string{});
+                Check(error.empty(), error.c_str());
+                error = optionRouter.RegisterSound("Probe.Hit","probe-hit.wav",AudioLoadMode::SampleAsync)
+                    .value_or(std::string{});
+                Check(error.empty(), error.c_str());
+                error = optionRouter.RegisterSound("Gameplay.Metronome.Beat", "probe-click.wav",
+                                                   AudioLoadMode::SampleAsync, false)
+                    .value_or(std::string{});
+                Check(error.empty(), error.c_str());
                 PlayOptions options;options.accelerate=1.5;options.preserveMusicPitch=musicPitch;options.preserveHitSoundPitch=hitPitch;
                 const auto requests=stretchRequests.size();
-                Check(optionRouter.ConfigurePlayback(options,error),error.c_str());
+                error = optionRouter.ConfigurePlayback(options).value_or(std::string{});
+                Check(error.empty(), error.c_str());
                 Check(stretchRequests.size()==requests+(musicPitch?1:0),"Only preserved BGM requests offline stretch.");
                 const std::array<AudioCueRequest,1> hit{{{"Probe.Hit"}}};optionRouter.PlayNow(hit);
                 Check(sampleSettings.back().pitch==(hitPitch?1.0F:1.5F),"Hit pitch can be selected independently.");
@@ -2390,10 +2399,10 @@ namespace
 
             GameplayAudioRouter router(playback_);
             std::string error;
-            Check(router.Initialize(ctx.audio, error), "The audio resume fixture must initialize.");
-            Check(router.RegisterSound("Probe.Hit", "probe-hit.wav", AudioLoadMode::SampleAsync, error),
+            Check(!router.Initialize(ctx.audio), "The audio resume fixture must initialize.");
+            Check(!router.RegisterSound("Probe.Hit", "probe-hit.wav", AudioLoadMode::SampleAsync),
                   "The transient sample must load.");
-            Check(router.RegisterSound("Music.Track", "probe-music.mp3", AudioLoadMode::StreamAsyncAccurate, error),
+            Check(!router.RegisterSound("Music.Track", "probe-music.mp3", AudioLoadMode::StreamAsyncAccurate),
                   "The background music must load.");
             const auto voicesBefore = playback_.PlaybackCount();
             const std::array<AudioCueRequest, 1> cue{{{"Probe.Hit"}}};
@@ -2633,10 +2642,12 @@ namespace
         Check(audio.Initialize(config, nullptr, nullptr, error), error.c_str());
         AudioPlaybackManager playback;
         GameplayAudioRouter router(playback);
-        Check(router.Initialize(audio, error), error.c_str());
+        error = router.Initialize(audio).value_or(std::string{});
+        Check(error.empty(), error.c_str());
         const auto path =
             std::filesystem::path("Client/Assets/Songs/Takahashi yoko - Angel Dream Handshaking/Music/angel dream hand shaking.mp3");
-        Check(router.RegisterSound("Music.Track", path, AudioLoadMode::StreamAsyncAccurate, error), error.c_str());
+        error = router.RegisterSound("Music.Track", path, AudioLoadMode::StreamAsyncAccurate).value_or(std::string{});
+        Check(error.empty(), error.c_str());
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
         while (router.PrepareResources() == AudioResourceState::Loading && std::chrono::steady_clock::now() < deadline)
         {

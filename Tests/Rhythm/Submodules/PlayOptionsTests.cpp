@@ -748,15 +748,15 @@ namespace tests
         const auto second = directory.Path() / "Songs" / "B" / "Easy.ymp";
         LocalOffsetStore store(file);
         Require(store.Get(first) == 0 && !std::filesystem::exists(file), "Without a file every offset is zero.");
-        std::string error;
-        Require(store.Set(first, 15, error) && store.Set(second, -40, error) && error.empty(), "Offsets save.");
+        Require(LocalOffsetStore({}).Set(first, 15).has_value(), "A store without a file returns why it did not save.");
+        Require(!store.Set(first, 15) && !store.Set(second, -40), "Offsets save.");
         Require(LocalOffsetStore(file).Get(first) == 15 && LocalOffsetStore(file).Get(second) == -40,
                 "A new store instance reads each pattern's offset.");
         auto spelled = directory.Path() / "songs" / "a" / "." / "HARD.YMP";
         Require(store.Get(spelled) == 15, "Patterns are matched by their normalized, case-insensitive path.");
-        Require(store.Set(first, 5000, error) && store.Get(first) == LocalOffsetStore::Limit,
+        Require(!store.Set(first, 5000) && store.Get(first) == LocalOffsetStore::Limit,
                 "Offsets are clamped to the limit.");
-        Require(store.Set(first, 0, error) && store.Get(first) == 0 && store.Get(second) == -40,
+        Require(!store.Set(first, 0) && store.Get(first) == 0 && store.Get(second) == -40,
                 "A zero offset is removed without touching other patterns.");
         {
             std::ofstream damaged(file, std::ios::app | std::ios::binary);
