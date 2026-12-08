@@ -19,7 +19,7 @@ namespace
     Visual2DNode &CreateField(Visual2DNode &browser, const SongSelectUi &ui, const ImageHandle magnifierImage)
     {
         auto &search = CreateButton(browser, TopLeft(layout::SearchField, browser.NodeSize().height), L"", "SearchField");
-        ApplySkinPart(search, ui.visuals, ui.skin, "SearchField", {1.0F, 1.0F, 1.0F, 0.74F});
+        ApplySkinPart(search, *ui.visuals, *ui.skin, "SearchField", {1.0F, 1.0F, 1.0F, 0.74F});
         // A magnifier leads the field; the song count sits at its right end.
         auto &magnifier = CreateSprite(search, {12.0F, (layout::SearchField.height - 16.0F) * 0.5F, 16.0F, 16.0F},
                                        magnifierImage, "SearchIcon");
@@ -30,40 +30,40 @@ namespace
     Visual2DNode &CreateInput(Visual2DNode &field, const SongSelectUi &ui, const std::wstring &text)
     {
         const Rect bounds{TextLeft, 0.0F, layout::SearchField.width - TextLeft - CountRoom, layout::SearchField.height};
-        auto &input = ui_kit::SearchField(ui.theme, field, bounds, "SearchInput");
+        auto &input = ui_kit::SearchField(*ui.theme, field, bounds, "SearchInput");
         RequireComponent<TextFieldComponent>(input).SetText(text);
         return input;
     }
 } // namespace
 
 SongSearchBar::SongSearchBar(Visual2DNode &browser, const SongSelectUi &ui, const std::wstring &text)
-    : ui_(ui), magnifier_(LeaseSkinImage(ui.visuals, ui.skin, Common(ui.skin, L"Icons.search"))),
+    : ui_(ui), magnifier_(LeaseSkinImage(*ui.visuals, *ui.skin, Common(*ui.skin, L"Icons.search"))),
       field_(CreateField(browser, ui, magnifier_.Get())),
-      countLabel_(CreateNumber(ui.theme.Fonts(), field_,
+      countLabel_(CreateNumber(ui.theme->Fonts(), *field_,
                                {layout::SearchField.width - 88.0F, 0.0F, 80.0F, layout::SearchField.height}, L"",
                                12.0F, 500, theme::Caption, "SearchCount", TextAlignment::Trailing, false)),
-      input_(CreateInput(field_, ui, text)), reported_(text)
+      input_(CreateInput(*field_, ui, text)), reported_(text)
 {
 }
 
 bool SongSearchBar::IsClick(const Action &action) const noexcept
 {
-    return action.Type() == ActionType::Clicked && action.source == field_.Id();
+    return action.Type() == ActionType::Clicked && action.source == field_->Id();
 }
 
 bool SongSearchBar::IsInput(const Action &action) const noexcept
 {
-    return action.source == input_.Id();
+    return action.source == input_->Id();
 }
 
 TextFieldComponent &SongSearchBar::Input()
 {
-    return RequireComponent<TextFieldComponent>(input_);
+    return RequireComponent<TextFieldComponent>(*input_);
 }
 
 const TextFieldComponent &SongSearchBar::Input() const
 {
-    return *input_.GetComponent<TextFieldComponent>();
+    return *input_->GetComponent<TextFieldComponent>();
 }
 
 std::optional<std::wstring> SongSearchBar::TakeText()
@@ -77,7 +77,7 @@ std::optional<std::wstring> SongSearchBar::TakeText()
 
 void SongSearchBar::Show(const std::wstring &text, const std::size_t songs)
 {
-    const auto words = MusicSelect(ui_.texts);
+    const auto words = MusicSelect(*ui_.texts);
     auto &input = Input();
     input.SetPlaceholder(std::wstring(words.searchSongs));
     if (!input.HasKeyboardFocus() && input.Text() != text)
@@ -85,6 +85,6 @@ void SongSearchBar::Show(const std::wstring &text, const std::size_t songs)
         input.SetText(text);
         reported_ = text;
     }
-    RequireComponent<TextVisualComponent>(countLabel_)
+    RequireComponent<TextVisualComponent>(*countLabel_)
         .SetText(std::vformat(words.songCountFormat, std::make_wformat_args(songs)));
 }

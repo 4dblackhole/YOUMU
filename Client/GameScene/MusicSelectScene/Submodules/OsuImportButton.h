@@ -13,7 +13,7 @@ class OsuImportButton final
   private:
     const SongSelectUi ui_;
     PhantomCore::ImageLease icon_; // The folder icon's image (see MusicSelectView::Parts).
-    PhantomCore::Visual2DNode &button_;
-    PhantomCore::Visual2DNode &label_;
-    PhantomCore::Visual2DNode &help_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> button_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> label_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> help_;
 };

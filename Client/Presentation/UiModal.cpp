@@ -107,18 +107,40 @@ namespace ui_modal
         throw std::logic_error("A field box made by CreateField has its text field."); // style-allow(throw): a programming error, not user data.
     }
 
-    std::optional<FieldRequest> FieldRequestOf(const std::span<Visual2DNode *const> fields, const Action &action)
+    namespace
     {
-        const auto fromField = std::ranges::any_of(fields, [&action](const Visual2DNode *field) {
-            return std::ranges::any_of(field->Children(), [&action](const auto &child) {
+        // Whether action comes from the text field in field's box.
+        [[nodiscard]] bool FromField(const Visual2DNode &field, const Action &action)
+        {
+            return std::ranges::any_of(field.Children(), [&action](const auto &child) {
                 return child->Id() == action.source && child->GetComponent<TextFieldComponent>() != nullptr;
             });
-        });
-        if (!fromField)
-            return std::nullopt;
-        if (action.Type() == ActionType::TextSubmitted)
-            return FieldRequest::Apply;
-        return action.Type() == ActionType::TextCanceled ? FieldRequest::Close : FieldRequest::None;
+        }
+        [[nodiscard]] std::optional<FieldRequest> RequestOf(const bool fromField, const Action &action)
+        {
+            if (!fromField)
+                return std::nullopt;
+            if (action.Type() == ActionType::TextSubmitted)
+                return FieldRequest::Apply;
+            return action.Type() == ActionType::TextCanceled ? FieldRequest::Close : FieldRequest::None;
+        }
+    } // namespace
+
+    std::optional<FieldRequest> FieldRequestOf(const std::span<Visual2DNode *const> fields, const Action &action)
+    {
+        return RequestOf(std::ranges::any_of(fields, [&action](const Visual2DNode *field) {
+                             return FromField(*field, action);
+                         }),
+                         action);
+    }
+
+    std::optional<FieldRequest> FieldRequestOf(const std::span<const Borrowed<Visual2DNode>> fields,
+                                               const Action &action)
+    {
+        return RequestOf(std::ranges::any_of(fields, [&action](const Borrowed<Visual2DNode> &field) {
+                             return FromField(*field, action);
+                         }),
+                         action);
     }
 
     bool ScreenKeyPressed(const InputState &input, const KeyboardResult &keys, const std::uint16_t virtualKey) noexcept
@@ -285,7 +307,8 @@ void UiModal::Layout(const float bodyHeight)
     scale_ = modal_.Scale();
     Place(*band_, {0, 0, width_, BandHeight}, height);
     Place(*sparkle_, {Padding, TitleTop + 2, SparkleWidth, 24}, height);
-    Place(*title_, {Padding + SparkleWidth, TitleTop, width_ - Padding * 2 - SparkleWidth - CloseSize, TitleHeight}, height);
+    Place(*title_, {Padding + SparkleWidth, TitleTop, width_ - Padding * 2 - SparkleWidth - CloseSize, TitleHeight},
+          height);
     if (close_)
         Place(*close_, {width_ - Padding - CloseSize, TitleTop, CloseSize, CloseSize}, height);
     Place(*body_, {Padding, BodyTop, BodyWidth(), bodyHeight}, height);

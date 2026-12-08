@@ -23,27 +23,31 @@ namespace
 
 void SongFavoriteTabs::Initialize(Visual2DNode &parent, ScreenVisual2DManager &visuals, const TextCatalog &texts)
 {
-    texts_ = &texts;
-    visuals_ = &visuals;
-    root_ = &parent.CreateChild("Favorites.Tabs");
-    viewport_ = &ui_kit::ScrollView(*root_, {}, ScrollAxis::Horizontal, WheelStep, "Favorites.TabViewport");
-    content_ = &View().Content();
+    texts_ = texts;
+    visuals_ = visuals;
+    root_ = parent.CreateChild("Favorites.Tabs");
+    viewport_ = ui_kit::ScrollView(*root_, {}, ScrollAxis::Horizontal, WheelStep, "Favorites.TabViewport");
+    content_ = View().Content();
     content_->SetName("Favorites.TabContent");
-    scrollbar_ = &ui_kit::Scrollbar(theme_, *viewport_, {}, "Favorites.TabScroll");
+    scrollbar_ = ui_kit::Scrollbar(*theme_, *viewport_, {}, "Favorites.TabScroll");
     // The star opens folder management; it is an icon, not a caption. It stands beside the tabs inside their view
     // (outside the clipped content), so the wheel over it scrolls the tabs too.
-    manage_ = &CreateButton(*viewport_, {}, L"", "Favorites.Manage");
+    manage_ = CreateButton(*viewport_, {}, L"", "Favorites.Manage");
     ApplySpriteStyle(*manage_, {1.0F, 1.0F, 1.0F, 0.0F}, {1.0F, 1.0F, 1.0F, 0.72F});
-    star_ = LeaseSkinImage(visuals, skin_, Common(skin_, L"Icons.star"));
+    star_ = LeaseSkinImage(visuals, *skin_, Common(*skin_, L"Icons.star"));
     auto &star = CreateSprite(*manage_, {(ManageWidth - 18.0F) * 0.5F, (TabHeight - 18.0F) * 0.5F, 18.0F, 18.0F},
                               star_.Get(), "Icon");
     RequireComponent<SpriteVisualComponent>(star).SetTint(theme::BrandText);
 }
 void SongFavoriteTabs::Shutdown() noexcept
 {
-    root_ = viewport_ = content_ = scrollbar_ = manage_ = nullptr;
-    texts_ = nullptr;
-    visuals_ = nullptr;
+    root_.Reset();
+    viewport_.Reset();
+    content_.Reset();
+    scrollbar_.Reset();
+    manage_.Reset();
+    texts_.Reset();
+    visuals_.Reset();
     tabs_.clear();
     revision_.reset();
 }
@@ -86,7 +90,7 @@ void SongFavoriteTabs::AddTab(std::uint64_t id, std::wstring name, bool selected
     auto &sprite = RequireComponent<SpriteVisualComponent>(button);
     sprite.SetStyle(style);
     sprite.SetCornerRadius(0.0F);
-    StyleText(theme_.Fonts(), RequireComponent<TextVisualComponent>(button), 13.0F, 800, selected ? theme::BrandText : theme::InkSoft,
+    StyleText(theme_->Fonts(), RequireComponent<TextVisualComponent>(button), 13.0F, 800, selected ? theme::BrandText : theme::InkSoft,
               TextAlignment::Center);
     tabs_.push_back({button.Id(), id, x, width});
     x += width + TabGap;
@@ -97,8 +101,8 @@ void SongFavoriteTabs::Refresh(const SongFavorites &favorites, std::uint64_t sel
     if (revision_ == favorites.Revision() && selected_ == selected && textRevision_ == texts_->Revision()) return;
     for (const auto &tab : tabs_) static_cast<void>(content_->RemoveChild(tab.node));
     tabs_.clear();
-    chosenUnderline_.Refresh(*visuals_, skin_, skin_.Image("MusicSelect", "Category.Selected"));
-    hoveredUnderline_.Refresh(*visuals_, skin_, skin_.Image("MusicSelect", "Category.Hovered"));
+    chosenUnderline_.Refresh(*visuals_, *skin_, skin_->Image("MusicSelect", "Category.Selected"));
+    hoveredUnderline_.Refresh(*visuals_, *skin_, skin_->Image("MusicSelect", "Category.Hovered"));
     float x{};
     AddTab(0, std::wstring{texts_->Get("Favorites.all")}, selected == 0, x);
     for (const auto &folder : favorites.Values().folders)
@@ -118,7 +122,7 @@ void SongFavoriteTabs::Layout()
     View().SetContentLength(extent_);
     manage_->SetBounds({width + 4.0F, 0, ManageWidth, TabHeight});
     // The horizontal bar lives in the gap under the tabs (outside the view) and appears only on overflow.
-    scrollbar_->SetBounds({0, ScrollbarTop, width, theme_.Scrollbar(ScrollAxis::Horizontal).thickness});
+    scrollbar_->SetBounds({0, ScrollbarTop, width, theme_->Scrollbar(ScrollAxis::Horizontal).thickness});
 }
 std::optional<std::uint64_t> SongFavoriteTabs::ProcessAction(const Action &action)
 {

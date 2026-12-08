@@ -157,9 +157,6 @@
  "Client/GameScene/MusicSelectScene/Submodules/MusicSelectView.cpp": {
   "throw": 2
  },
- "Client/GameScene/MusicSelectScene/Submodules/OsuImportPanel.h": {
-  "raw-pointer-member": 4
- },
  "Client/GameScene/MusicSelectScene/Submodules/OsuImportValidation.cpp": {
   "enum-switch": 1,
   "throw": 4
@@ -168,23 +165,11 @@
   "catch": 3,
   "throw": 1
  },
- "Client/GameScene/MusicSelectScene/Submodules/RecordFilterPanel.h": {
-  "raw-pointer-member": 1
- },
  "Client/GameScene/MusicSelectScene/Submodules/SongBackgroundPreview.cpp": {
   "catch": 1
  },
- "Client/GameScene/MusicSelectScene/Submodules/SongBackgroundPreview.h": {
-  "raw-pointer-member": 1
- },
  "Client/GameScene/MusicSelectScene/Submodules/SongCatalogLoader.h": {
   "catch": 1
- },
- "Client/GameScene/MusicSelectScene/Submodules/SongContextMenu.h": {
-  "raw-pointer-member": 2
- },
- "Client/GameScene/MusicSelectScene/Submodules/SongFavoriteTabs.h": {
-  "raw-pointer-member": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongFavorites.cpp": {
   "catch": 5,
@@ -198,26 +183,14 @@
   "catch": 1,
   "throw": 1
  },
- "Client/GameScene/MusicSelectScene/Submodules/SongFavoritesPanel.h": {
-  "raw-pointer-member": 4
- },
  "Client/GameScene/MusicSelectScene/Submodules/SongFilterPanel.cpp": {
   "enum-switch": 1
- },
- "Client/GameScene/MusicSelectScene/Submodules/SongFilterPanel.h": {
-  "raw-pointer-member": 1
- },
- "Client/GameScene/MusicSelectScene/Submodules/SongListView.h": {
-  "raw-pointer-member": 2
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongPreviewController.cpp": {
   "catch": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongRecordView.cpp": {
   "catch": 3
- },
- "Client/GameScene/MusicSelectScene/Submodules/SongRecordView.h": {
-  "raw-pointer-member": 2
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongSelectLayout.h": {
   "throw": 1

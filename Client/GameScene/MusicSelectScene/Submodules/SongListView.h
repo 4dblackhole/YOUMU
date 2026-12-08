@@ -92,7 +92,8 @@ class SongListView final
 
     void UpdateVisibleCards();
     void CreateCard(const SongCard &row, bool focused);
-    PhantomCore::NodeId CreateDifficultyButton(PhantomCore::Visual2DNode &card, std::size_t visiblePosition, bool focused);
+    PhantomCore::NodeId CreateDifficultyButton(PhantomCore::Visual2DNode &card, std::size_t visiblePosition,
+                                               bool focused);
     void ApplyNowPlaying(const SongCard &card) const;
     void HintName(PhantomCore::Visual2DNode &line, const std::vector<std::string> &names, std::string_view romanized,
                   bool &hinted);
@@ -103,22 +104,23 @@ class SongListView final
     [[nodiscard]] PhantomCore::ScrollViewComponent *View() const noexcept;
     [[nodiscard]] float ScrollOffset() const noexcept;
 
-    PhantomCore::ScreenVisual2DManager &visuals_;
-    const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
-    const UiTheme &theme_;         // The same.
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
+    // The game client's; it outlives the view (see the constructor).
+    PhantomCore::Borrowed<const SkinSetSelection> skin_;
+    PhantomCore::Borrowed<const UiTheme> theme_;         // The same.
     const SongSelectionState &selection_;
-    const TextCatalog &texts_;
+    PhantomCore::Borrowed<const TextCatalog> texts_;
     const bool addsDifficulties_{};
     // Borrowed from MusicSelectView (Attach, SetTooltip), which owns the Canvas, its nodes, the router and the
     // tooltip and calls Shutdown before releasing them.
-    PhantomCore::Visual2DCanvas *canvas_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
     // The add-difficulty button's + image (only where difficulties are added), refreshed each time the cards are made
     // after the old cards are removed. MusicSelectView declares this view before its Canvas handle, so Shutdown keeps
     // it.
     SkinImageCache plusIcon_;
     PhantomCore::Borrowed<PhantomCore::Visual2DInputRouter> router_;
-    PhantomCore::Visual2DNode *viewport_{};
-    PhantomCore::Visual2DNode *content_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> viewport_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> content_;
     std::optional<PhantomCore::NodeId> scrollbar_; // The viewport's bar, found again by id.
     PhantomCore::Borrowed<PhantomCore::Tooltip> tooltip_;
     std::vector<SongCard> cards_;

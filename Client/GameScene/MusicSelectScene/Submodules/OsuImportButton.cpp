@@ -29,22 +29,23 @@ namespace
 } // namespace
 
 OsuImportButton::OsuImportButton(Visual2DNode &board, const SongSelectUi &ui)
-    : ui_(ui), icon_(LeaseSkinImage(ui.visuals, ui.skin, Common(ui.skin, L"Icons.folder"))),
+    : ui_(ui), icon_(LeaseSkinImage(*ui.visuals, *ui.skin, Common(*ui.skin, L"Icons.folder"))),
       button_(CreateImportButton(board, icon_.Get())),
-      label_(CreateCaption(ui.theme.Fonts(), button_, {TextLeft, 10, TextWidth, 24}, L"", 17.0F, 800, PureWhite, "Label")),
-      help_(CreateCaption(ui.theme.Fonts(), button_, {TextLeft, 36, TextWidth, 18}, L"", 12.0F, 600, Color{1, 1, 1, .78F},
-                          "Help"))
+      label_(CreateCaption(ui.theme->Fonts(), *button_, {TextLeft, 10, TextWidth, 24}, L"", 17.0F, 800, PureWhite,
+                           "Label")),
+      help_(CreateCaption(ui.theme->Fonts(), *button_, {TextLeft, 36, TextWidth, 18}, L"", 12.0F, 600,
+                          Color{1, 1, 1, .78F}, "Help"))
 {
 }
 
 void OsuImportButton::RefreshTexts()
 {
-    const auto text = MusicSelect(ui_.texts);
-    SetCaption(ui_.theme.Fonts(), label_, std::wstring(text.convertOsu));
-    SetCaption(ui_.theme.Fonts(), help_, std::wstring(text.convertOsuHelp));
+    const auto text = MusicSelect(*ui_.texts);
+    SetCaption(ui_.theme->Fonts(), *label_, std::wstring(text.convertOsu));
+    SetCaption(ui_.theme->Fonts(), *help_, std::wstring(text.convertOsuHelp));
 }
 
 bool OsuImportButton::IsClick(const Action &action) const noexcept
 {
-    return action.Type() == ActionType::Clicked && action.source == button_.Id();
+    return action.Type() == ActionType::Clicked && action.source == button_->Id();
 }
