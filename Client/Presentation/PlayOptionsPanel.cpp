@@ -1,5 +1,6 @@
 #include "PlayOptionsPanel.h"
 #include "Texts/PlayOptionMarks.h"
+#include "Presentation/DisplayText.h"
 #include "Presentation/UiFormLooks.h"
 #include "Presentation/UiKit.h"
 #include <algorithm>
@@ -122,9 +123,10 @@ PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &te
     pitchLabel_ = Borrowed<Visual2DNode>(CreateText(fonts, body, "PlayOptions.Pitch", 12, 600, Caption));
 
     // BPM / x tabs before the speed and Accelerate boxes.
-    // The tabs' labels are the units' (the texts' [PlayOptions] table); their widths fit the default ones.
+    // The tabs' labels are the units (the texts' Common suffixes, written apart); their widths fit the default ones.
     const PlayOptionUnits units = PlayOptionUnitsOf(texts);
-    const std::vector<Tab> unitTabs{{units.bpm, UnitTabWidths[0]}, {units.multiplier, UnitTabWidths[1]}};
+    const std::vector<Tab> unitTabs{{display_text::UnitOf(units.bpm), UnitTabWidths[0]},
+                                    {display_text::UnitOf(units.multiplier), UnitTabWidths[1]}};
     for (std::size_t i = 0; i < unitTabs_.size(); ++i)
     {
         unitTabs_[i] = Borrowed<Visual2DNode>(
@@ -135,7 +137,8 @@ PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &te
     }
     for (std::size_t i = 0; i < boxes_.size(); ++i)
     {
-        auto look = ui_form::NumberBoxLook(*theme_, BoxWidth, i == Probability ? units.percent : std::wstring());
+        const std::wstring unit = i == Probability ? display_text::UnitOf(units.percent) : std::wstring();
+        auto look = ui_form::NumberBoxLook(*theme_, BoxWidth, unit);
         boxes_[i] = Borrowed<Visual2DNode>(CreateNumberBox(body, {}, {}, 0.0, std::move(look),
                                                            std::string("PlayOptions.") + BoxKeys[i] + ".Box"));
         boxLines_[i] = Borrowed<Visual2DNode>(
@@ -436,14 +439,15 @@ void PlayOptionsPanel::RefreshTexts()
     SetText(fonts, *pitchLabel_, get("pitch"));
     // The BPM / x tabs name the units every value is written in.
     const PlayOptionUnits units = PlayOptionUnitsOf(*texts_);
+    const std::wstring bpm = display_text::UnitOf(units.bpm), multiplier = display_text::UnitOf(units.multiplier);
     for (const auto &unitTab : unitTabs_)
     {
         auto &group = ui_kit::TabsOf(*unitTab);
         auto tabs = group.Tabs();
-        if (tabs.size() == 2 && (tabs[BpmTab].label != units.bpm || tabs[MultiplierTab].label != units.multiplier))
+        if (tabs.size() == 2 && (tabs[BpmTab].label != bpm || tabs[MultiplierTab].label != multiplier))
         {
-            tabs[BpmTab].label = units.bpm;
-            tabs[MultiplierTab].label = units.multiplier;
+            tabs[BpmTab].label = bpm;
+            tabs[MultiplierTab].label = multiplier;
             group.SetTabs(std::move(tabs));
         }
     }
@@ -452,7 +456,7 @@ void PlayOptionsPanel::RefreshTexts()
     std::vector<std::wstring> gauges;
     for (const auto &gauge : HpGauges)
         gauges.push_back(texts_->Format("PlayOptions.hpGaugeItem", Wide(gauge.name),
-                                        std::format(L"{:g}", gauge.clearPercent)));
+                                        FormatPercent(gauge.clearPercent, units)));
     auto &dropdown = ui_kit::DropdownOf(*gauge_);
     if (dropdown.Items() != gauges)
         dropdown.SetItems(std::move(gauges));

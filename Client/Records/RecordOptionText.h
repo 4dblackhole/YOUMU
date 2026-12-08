@@ -6,8 +6,8 @@
 #include <vector>
 
 // How play option values read everywhere (the panel, the result tiles and tooltips, the record rows and filter). The
-// units are the texts' ([PlayOptions] multiplierUnit, bpmUnit, percentUnit: PlayOptionUnitsOf), so one key changes
-// them all; the rules here only place them.
+// units are the texts' suffixes, written right after the number (Common multiplierSuffix, bpmSuffix, percentSuffix:
+// PlayOptionUnitsOf), so one key changes them all; the rules here only place them.
 struct PlayOptionUnits
 {
     std::wstring multiplier, bpm, percent;
@@ -16,7 +16,7 @@ struct PlayOptionUnits
 [[nodiscard]] std::wstring OptionNumber(double value);
 // The number then the multiplier unit: 1.5x.
 [[nodiscard]] std::wstring FormatMultiplier(double value, const PlayOptionUnits &units);
-// A whole BPM (half away from zero), a space and the BPM unit: 195 BPM.
+// A whole BPM (half away from zero) then the BPM unit: 195 BPM.
 [[nodiscard]] std::wstring FormatBpm(double bpm, const PlayOptionUnits &units);
 // The number then the percent unit: 35%.
 [[nodiscard]] std::wstring FormatPercent(double percent, const PlayOptionUnits &units);

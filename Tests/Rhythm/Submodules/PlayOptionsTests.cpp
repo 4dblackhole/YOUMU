@@ -301,7 +301,7 @@ namespace tests
     }
 
     // The English option letters (Client/Texts/Languages/en.ini [PlayOptions]); the views read them from the texts.
-    const RecordOptionMarks Marks{L"", L"J", L"MR", L"RD", L"NSV", L"OS", {L"x", L"BPM", L"%"}};
+    const RecordOptionMarks Marks{L"", L"J", L"MR", L"RD", L"NSV", L"OS", {L"x", L" BPM", L"%"}};
 
     // The record keeps the options' values (a true/false column, the speed), not their letters, so a record saved
     // before the letters became NSV and OS reads back with them.
@@ -820,7 +820,7 @@ namespace tests
         chosen.scrollSpeed = 195;
         chosen.scrollUnit = PlayOptions::ScrollUnit::Bpm;
         Require(FormatOverallSpeed(chosen, Marks.units) == L"195 BPM", "A chosen BPM reads as a BPM.");
-        const PlayOptionUnits times{L"×", L"BPM", L"%"};
+        const PlayOptionUnits times{L"×", L" BPM", L"%"};
         Require(FormatMultiplier(1.5, times) == L"1.5×", "Another multiplier unit reaches every multiplier.");
         Require(RecordOptionTokens(PlayOptions{}, Marks, 130.0).empty(), "A plain play lists no options.");
         PlayOptions every;
