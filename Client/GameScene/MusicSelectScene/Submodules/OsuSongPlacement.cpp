@@ -101,32 +101,25 @@ namespace
         {
             fs::create_directories(songsRoot);
             const auto path = songsRoot / L".osu-import.lock";
-            const HANDLE handle =
+            PhantomCore::UniqueHandle handle(
                 ::CreateFileW(path.c_str(), GENERIC_WRITE | DELETE, 0, nullptr, CREATE_NEW,
-                              FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
-            if (handle == INVALID_HANDLE_VALUE)
+                              FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr));
+            if (!handle)
                 return "Another import into this Songs folder is running, or its lock path is occupied (Windows error " +
                        std::to_string(::GetLastError()) + "): " + Utf8(path);
-            return SongsImportLock(handle);
-        }
-        ~SongsImportLock()
-        {
-            if (handle_ != INVALID_HANDLE_VALUE)
-                ::CloseHandle(handle_);
+            return SongsImportLock(std::move(handle));
         }
         // Moving hands the handle over; only the last owner closes it.
-        SongsImportLock(SongsImportLock &&other) noexcept : handle_(std::exchange(other.handle_, INVALID_HANDLE_VALUE))
-        {
-        }
+        SongsImportLock(SongsImportLock &&) noexcept = default;
         SongsImportLock(const SongsImportLock &) = delete;
         SongsImportLock &operator=(const SongsImportLock &) = delete;
         SongsImportLock &operator=(SongsImportLock &&) = delete;
 
       private:
-        explicit SongsImportLock(const HANDLE handle) noexcept : handle_(handle)
+        explicit SongsImportLock(PhantomCore::UniqueHandle handle) noexcept : handle_(std::move(handle))
         {
         }
-        HANDLE handle_{INVALID_HANDLE_VALUE};
+        PhantomCore::UniqueHandle handle_;
     };
 
     // A private folder beside Songs (same volume), so the live catalog never sees half-written files.
