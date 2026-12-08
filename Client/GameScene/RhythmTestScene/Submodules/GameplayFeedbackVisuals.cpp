@@ -43,7 +43,7 @@ void GameplayPresenter::UpdateAccuracyPresentation()
     // Runs every frame; the text is rebuilt only when the accuracy changes.
     if (accuracy == shownAccuracy_)
         return;
-    RequireComponent<TextVisualComponent>(nodes_->accuracyIndicator)
+    RequireComponent<TextVisualComponent>(*nodes_->accuracyIndicator)
         .SetText(accuracy ? AccuracyText(*accuracy) : std::wstring(EmptyAccuracyText));
     shownAccuracy_ = accuracy;
 }
@@ -51,7 +51,7 @@ void GameplayPresenter::UpdateAccuracyPresentation()
 #if defined(_DEBUG)
 void GameplayPresenter::UpdateDebugPresentation(const RhythmTime time)
 {
-    const auto &text = Gameplay(texts_);
+    const auto &text = Gameplay(*texts_);
     std::wstring debug(text.focusNone);
     if (session_->Gear().LaneCount() > 0)
     {

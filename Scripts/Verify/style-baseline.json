@@ -223,26 +223,14 @@
  "Client/GameScene/RhythmTestScene/Submodules/GameplayJudgementView.cpp": {
   "throw": 1
  },
- "Client/GameScene/RhythmTestScene/Submodules/GameplayJudgementView.h": {
-  "raw-pointer-member": 6
- },
  "Client/GameScene/RhythmTestScene/Submodules/GameplayLoadingSettings.cpp": {
   "throw": 1
- },
- "Client/GameScene/RhythmTestScene/Submodules/GameplayLoadingSettings.h": {
-  "raw-pointer-member": 7
  },
  "Client/GameScene/RhythmTestScene/Submodules/GameplayNoteView.cpp": {
   "throw": 2
  },
- "Client/GameScene/RhythmTestScene/Submodules/GameplayNoteView.h": {
-  "raw-pointer-member": 3
- },
  "Client/GameScene/RhythmTestScene/Submodules/GameplayOffsetNotice.cpp": {
   "throw": 1
- },
- "Client/GameScene/RhythmTestScene/Submodules/GameplayOffsetNotice.h": {
-  "raw-pointer-member": 1
  },
  "Client/GameScene/RhythmTestScene/Submodules/GameplayPauseMenu.cpp": {
   "throw": 1
@@ -253,14 +241,8 @@
  "Client/GameScene/RhythmTestScene/Submodules/GameplayProgressView.cpp": {
   "throw": 2
  },
- "Client/GameScene/RhythmTestScene/Submodules/GameplayProgressView.h": {
-  "raw-pointer-member": 6
- },
  "Client/GameScene/RhythmTestScene/Submodules/GameplayScreenFade.cpp": {
   "throw": 1
- },
- "Client/GameScene/RhythmTestScene/Submodules/GameplayStatisticsView.h": {
-  "raw-pointer-member": 2
  },
  "Client/GameScene/RhythmTestScene/Submodules/GameplaySupport.h": {
   "enum-switch": 1,

@@ -48,7 +48,7 @@ class PlayBackground final
     // Registers the finished read and puts it on screen in place of the one shown; false when it cannot be shown.
     bool Show();
 
-    PhantomCore::ScreenVisual2DManager &visuals_; // The game client's (see the constructor).
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_; // The game client's (see the constructor).
     std::filesystem::path path_;
     ScreenImageRead read_;
     PhantomCore::ImageLease image_;

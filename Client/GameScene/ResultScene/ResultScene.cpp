@@ -65,16 +65,16 @@ void ResultScene::Initialize(const EngineServices &services)
     window_.Borrow(services.window);
     if (recordPath_.empty())
         return;
-    recordStatusCanvas_ = visuals_.CreateOwnedCanvas({{1280,720}, CanvasScaleMode::FixedHeight});
+    recordStatusCanvas_ = visuals_->CreateOwnedCanvas({{1280,720}, CanvasScaleMode::FixedHeight});
     auto *canvas = recordStatusCanvas_.Get();
     if (!canvas) throw std::runtime_error("Failed to create the record status canvas.");
     // Save line in the bottom bar, right after the Back block.
-    recordStatus_ = &CreateLabel(canvas->AnchorNode(Anchor::BottomLeft), {156, 0, 560, 64},
-        std::wstring(texts_.Get("Records.saving")), "Result.RecordStatus");
+    recordStatus_ = CreateLabel(canvas->AnchorNode(Anchor::BottomLeft), {156, 0, 560, 64},
+        std::wstring(texts_->Get("Records.saving")), "Result.RecordStatus");
     auto &text = *recordStatus_->GetComponent<TextVisualComponent>();
     text.SetFontSize(13); text.SetTextColor(ui_colors::theme::Caption);
     recordStatus_->SetVisible(ShowsSavedRecord);
-    recordAlert_.emplace(*canvas, skin_, theme_, &visuals_);
+    recordAlert_.emplace(*canvas, *skin_, *theme_, visuals_.Get());
 }
 void ResultScene::BeginScene()
 {
@@ -101,11 +101,11 @@ void ResultScene::PollRecordWrite()
     if (!recordError_ || !recordAlert_)
         return;
     // The status line only says the record was not kept; the alert names the file and the cause.
-    recordAlert_->Show({AlertKind::Error, std::wstring(texts_.Get("Records.saveFailedTitle")),
-                       std::wstring(texts_.Get("Records.saveFailedMessage")),
+    recordAlert_->Show({AlertKind::Error, std::wstring(texts_->Get("Records.saveFailedTitle")),
+                       std::wstring(texts_->Get("Records.saveFailedMessage")),
                        recordPath_.wstring() + L"\n" + DecodeError(*recordError_),
-                       {{std::wstring(texts_.Get("Alert.close")), false, false, true},
-                        {std::wstring(texts_.Get("Alert.retry")), true}}});
+                       {{std::wstring(texts_->Get("Alert.close")), false, false, true},
+                        {std::wstring(texts_->Get("Alert.retry")), true}}});
 }
 void ResultScene::UpdateRecordStatus()
 {
@@ -116,14 +116,14 @@ void ResultScene::UpdateRecordStatus()
     // A failed save shows in every build; saving and saved only in Debug builds.
     recordStatus_->SetVisible(recordError_.has_value() || ShowsSavedRecord);
     // Compared as a view, so an unchanged line costs no string each frame.
-    const auto status = texts_.Get(saving ? "Records.saving"
+    const auto status = texts_->Get(saving ? "Records.saving"
                                    : recordError_ ? "Records.saveError" : "Records.saved");
     if (text.Text() == status)
         return;
     // Saved is green, a failed save red; the result itself stays on screen.
     text.SetTextColor(saving ? ui_colors::theme::Caption
                       : recordError_ ? ui_colors::theme::Danger : ui_colors::theme::Ok);
-    text.SetFont(fonts_.Text(status));
+    text.SetFont(fonts_->Text(status));
     text.SetText(std::wstring(status));
 }
 void ResultScene::UpdateRecordAlert(const InputState &input)
@@ -199,7 +199,8 @@ bool ResultScene::AdvanceRetry(SceneManager &scenes, const double deltaSeconds)
     }
     retrying_ = false;
     const auto window = window_.Size();
-    retryError_.Present({std::wstring(texts_.Get("Result.retryFailed")), {}, DecodeError(progress.error)}, window.width,
+    retryError_.Present({std::wstring(texts_->Get("Result.retryFailed")), {}, DecodeError(progress.error)},
+                        window.width,
                         window.height);
     return false;
 }
@@ -221,7 +222,7 @@ void ResultScene::Shutdown() noexcept
     if (retry_)
         retry_->Cancel();
     retryError_.Shutdown();
-    recordStatus_ = nullptr;
+    recordStatus_.Reset();
     recordStatusCanvas_.Reset();
     view_->Shutdown();
 }

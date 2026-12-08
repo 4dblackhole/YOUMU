@@ -40,9 +40,9 @@ TaikoResultView::~TaikoResultView()
 void TaikoResultView::LoadAssets()
 {
     const auto skin = [this](const std::wstring_view key)
-    { return LeaseSkinImage(visuals_, skin_, Result(skin_, key)); };
+    { return LeaseSkinImage(*visuals_, *skin_, Result(*skin_, key)); };
     const auto icon = [this](const std::wstring_view key)
-    { return LeaseSkinImage(visuals_, skin_, Common(skin_, key)); };
+    { return LeaseSkinImage(*visuals_, *skin_, Common(*skin_, key)); };
     images_.sky = skin(L"Background.Sky");
     images_.leftScrim = skin(L"Panels.Left");
     images_.rightScrim = skin(L"Panels.Right");
@@ -68,9 +68,9 @@ void TaikoResultView::LoadAssets()
         {
             // A background that does not load is left out, like the failures caught below. The view leases the
             // chart's picture, so it leaves with the result screen.
-            auto leased = visuals_.TryLeaseImage(context_.backgroundPath);
+            auto leased = visuals_->TryLeaseImage(context_.backgroundPath);
             if (auto *const found = std::get_if<ImageLease>(&leased))
-                if (const auto size = DrawableImageSize(visuals_, found->Get()))
+                if (const auto size = DrawableImageSize(*visuals_, found->Get()))
                 {
                     images_.chartBackground = std::move(*found);
                     chartBackgroundSize_ = *size;
@@ -86,17 +86,17 @@ void TaikoResultView::Initialize(const EngineServices &services)
 {
     window_.Borrow(services.window);
     // The Canvas takes the registry's viewport, which follows the window.
-    canvasHandle_ = visuals_.CreateOwnedCanvas({{ReferenceWidth, Height}, CanvasScaleMode::FixedHeight});
-    canvas_ = canvasHandle_.Get();
+    canvasHandle_ = visuals_->CreateOwnedCanvas({{ReferenceWidth, Height}, CanvasScaleMode::FixedHeight});
+    canvas_ = Borrowed<Visual2DCanvas>(canvasHandle_.Get());
     if (!canvas_)
         throw std::runtime_error("Failed to create result Canvas.");
-    tooltip_.emplace(*canvas_, theme_.Tooltip());
+    tooltip_.emplace(*canvas_, theme_->Tooltip());
     LoadAssets();
     Build();
 }
 Visual2DNode &TaikoResultView::Label(Visual2DNode &root, Rect designBounds, std::wstring text, TextStyle style)
 {
-    auto font = theme_.Fonts().Text(text);
+    auto font = theme_->Fonts().Text(text);
     auto &label = CreateLabel(root, Bounds(designBounds), std::move(text), "Result.Label");
     auto &component = *label.GetComponent<TextVisualComponent>();
     component.SetFont(std::move(font));
@@ -112,7 +112,7 @@ Visual2DNode &TaikoResultView::NumberLabel(Visual2DNode &root, Rect designBounds
 {
     auto &label = CreateLabel(root, Bounds(designBounds), std::move(text), "Result.Number");
     auto &component = *label.GetComponent<TextVisualComponent>();
-    auto face = theme_.Fonts().Number(style.weight, italic);
+    auto face = theme_->Fonts().Number(style.weight, italic);
     component.SetFont(std::move(face.font));
     component.SetFontSize(style.size);
     component.SetFontWeight(face.weight);
@@ -148,13 +148,13 @@ Visual2DNode &TaikoResultView::Button(Visual2DNode &root, Rect designBounds, std
     sprite.SetStyle(style);
     sprite.SetCornerRadius(0);
     const auto key = button.Name().substr(std::string_view("Result.").size()) + "Button";
-    BindSkinImage(button, visuals_, skin_, "Result", key);
+    BindSkinImage(button, *visuals_, *skin_, "Result", key);
     constexpr float iconSize = 18, gap = 8;
     auto &glyph = CreateSprite(button, {contentLeft, (designBounds.height - iconSize) * 0.5F, iconSize, iconSize}, icon,
                                "Result.ButtonIcon");
     glyph.GetComponent<SpriteVisualComponent>()->SetTint(textColor);
     const float textLeft = contentLeft + iconSize + gap;
-    auto font = theme_.Fonts().Text(title);
+    auto font = theme_->Fonts().Text(title);
     auto &caption = CreateLabel(button, {textLeft, 0, std::max(designBounds.width - textLeft, 1.0F), designBounds.height},
                                 std::move(title), "Result.ButtonText");
     auto &text = *caption.GetComponent<TextVisualComponent>();
@@ -233,12 +233,12 @@ void TaikoResultView::Build()
     BuildHero(root);
     BuildGraphs(root);
     BuildActions(root);
-    textRevision_ = texts_.Revision();
+    textRevision_ = texts_->Revision();
     router_.InvalidateHitTest();
 }
 void TaikoResultView::BuildActions(Visual2DNode &root)
 {
-    const auto &text = Result(texts_);
+    const auto &text = Result(*texts_);
     const float width = columns_.width;
     Image(root, {0, Height - BottomBarHeight, width, BottomBarHeight}, images_.bottomBar.Get(), "Result.BottomBar");
     // Back sits in the bottom-left corner; Retry is the single primary action and
@@ -296,7 +296,7 @@ std::optional<ResultCommand::Any> TaikoResultView::Update(const InputState &inpu
 {
     if (!canvas_)
         return std::nullopt;
-    if (textRevision_ != texts_.Revision())
+    if (textRevision_ != texts_->Revision())
         Build();
     ProcessPointer(input);
     tooltip_->Update(deltaSeconds, input, router_.HoveredNode());
@@ -317,7 +317,7 @@ void TaikoResultView::OnResize(std::uint32_t width, std::uint32_t height)
 {
     if (width == 0 || height == 0)
         return;
-    if (canvas_)
+    if (canvas_.Get())
     {
         canvas_->SetViewportSize({static_cast<float>(width), static_cast<float>(height)});
         Build();
@@ -326,11 +326,11 @@ void TaikoResultView::OnResize(std::uint32_t width, std::uint32_t height)
 void TaikoResultView::Shutdown() noexcept
 {
     window_.Release();
-    if (canvas_)
+    if (canvas_.Get())
         router_.Reset(*canvas_);
     tooltip_.reset();
     contentId_ = backId_ = retryId_ = backdropId_ = backgroundId_ = frameId_ = tooltipId_ = 0;
-    canvas_ = nullptr;
+    canvas_.Reset();
     canvasHandle_.Reset();
     // The nodes that drew the images are gone.
     images_ = {};

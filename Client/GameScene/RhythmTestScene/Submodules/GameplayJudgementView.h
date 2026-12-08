@@ -37,7 +37,7 @@ class GameplayJudgementView final
     // One translucent vertical line per timed hit, coloured by its judgement.
     struct HitLine
     {
-        PhantomCore::Visual2DNode *node{};
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> node;
         PhantomCore::Color color{};
         RhythmDuration error{};
         std::uint64_t order{};
@@ -73,18 +73,19 @@ class GameplayJudgementView final
     std::array<RhythmDuration, AccuracyRange::BandCount> halfWindows_{};
     RhythmDuration displayHalfWindow_{};
     float pixelsPerMicrosecond_{};
-    const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
-    const UiFonts &fonts_;         // The same.
-    PhantomCore::ScreenVisual2DManager *visuals_{};
-    PhantomCore::Visual2DNode *guide_{};
+    // The game client's; it outlives the view (see the constructor).
+    PhantomCore::Borrowed<const SkinSetSelection> skin_;
+    PhantomCore::Borrowed<const UiFonts> fonts_;         // The same.
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> guide_;
     // Hud.TimingPanel cut into left wing, filler, centre (with the tab),
     // filler and right wing; only the fillers stretch with the guide width.
-    std::array<PhantomCore::Visual2DNode *, 5> panelPieces_{};
-    PhantomCore::Visual2DNode *margin_{};
-    std::array<PhantomCore::Visual2DNode *, AccuracyRange::BandCount> bands_{};
-    std::array<PhantomCore::Visual2DNode *, 2> labels_{};
-    PhantomCore::Visual2DNode *averageValue_{};
-    PhantomCore::Visual2DNode *averageUnit_{};
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 5> panelPieces_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> margin_;
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, AccuracyRange::BandCount> bands_{};
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 2> labels_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> averageValue_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> averageUnit_;
     std::wstring averageEmpty_;
     // Shown mean in tenths of a millisecond; empty while no hit line is drawn.
     std::optional<std::int64_t> shownAverage_;
@@ -93,10 +94,10 @@ class GameplayJudgementView final
     std::array<HitLine, 64> hitLines_{};
     std::uint64_t nextLineOrder_{};
     // MAX..POOR, then the BAD-recovery words for MAX..GOOD.
-    std::array<PhantomCore::Visual2DNode *, 11> judgementImages_{};
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 11> judgementImages_{};
     // The images of the timing panel and of judgementImages_; Shutdown keeps them (see GameplayPresenter).
     PhantomCore::ImageLease timingPanelImage_;
     std::array<PhantomCore::ImageLease, 11> judgementLeases_;
-    PhantomCore::Visual2DNode *activeJudgement_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> activeJudgement_;
     double judgementElapsedSeconds_{FeedbackSeconds};
 };

@@ -63,7 +63,7 @@ namespace
 
 void GameplayLoadingSettings::Create(const std::uint32_t width, const std::uint32_t height)
 {
-    handle_ = visuals_.CreateOwnedCanvas({{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
+    handle_ = visuals_->CreateOwnedCanvas({{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
     auto *canvas = handle_.Get();
     if (canvas == nullptr)
         throw std::runtime_error("Failed to create the loading play settings Canvas.");
@@ -71,37 +71,38 @@ void GameplayLoadingSettings::Create(const std::uint32_t width, const std::uint3
     auto &root = canvas->AnchorNode(Anchor::MiddleRight);
     // +Y is up. The plate hangs left of the right-middle anchor; its children use the plate's
     // own space (origin at its bottom-left), so a row measured from the top sits at y(...).
-    plate_ = &CreatePanel(root, {-RightMargin - PlateWidth, -PlateHeight * 0.5F, PlateWidth, PlateHeight},
+    plate_ = CreatePanel(root, {-RightMargin - PlateWidth, -PlateHeight * 0.5F, PlateWidth, PlateHeight},
                           "Loading.Settings");
     auto plate = ui_colors::theme::BrandDeep;
     plate.alpha = 0.86F;
     Tint(*plate_, plate);
     auto &panel = *plate_;
     const auto y = [](const float fromTop, const float height) { return PlateHeight - fromTop - height; };
-    const auto &text = texts_;
-    static_cast<void>(Label(fonts_, panel, {Padding, y(TitleTop, 16), PlateWidth - Padding * 2, 16},
+    const auto &text = *texts_;
+    static_cast<void>(Label(*fonts_, panel, {Padding, y(TitleTop, 16), PlateWidth - Padding * 2, 16},
                             std::wstring(text.Get("Gameplay.playSettings")), "Loading.Settings.Title", 13, 800, Caption,
                             TextAlignment::Leading));
 
     // Background brightness: label, track with the gold fill and a white knob, value.
-    static_cast<void>(Label(fonts_, panel, {Padding, y(FirstRowTop, RowHeight), LabelWidth, RowHeight},
+    static_cast<void>(Label(*fonts_, panel, {Padding, y(FirstRowTop, RowHeight), LabelWidth, RowHeight},
                             std::wstring(text.Get("Options.backgroundBrightness")), "Loading.Settings.BrightnessLabel",
                             13, 700, ui_colors::White, TextAlignment::Leading));
     const float trackLeft = Padding + LabelWidth + 10.0F;
     const float trackWidth = PlateWidth - Padding - ValueWidth - 6.0F - trackLeft;
     const float trackY = y(FirstRowTop, RowHeight) + (RowHeight - TrackHeight) * 0.5F;
-    track_ = &CreatePanel(panel, {trackLeft, trackY, trackWidth, TrackHeight}, "Loading.Settings.BrightnessTrack");
+    track_ = CreatePanel(panel, {trackLeft, trackY, trackWidth, TrackHeight}, "Loading.Settings.BrightnessTrack");
     Tint(*track_, {1.0F, 1.0F, 1.0F, 0.22F});
-    fill_ = &CreatePanel(*track_, {0.0F, 0.0F, trackWidth, TrackHeight}, "Loading.Settings.BrightnessFill");
+    fill_ = CreatePanel(*track_, {0.0F, 0.0F, trackWidth, TrackHeight}, "Loading.Settings.BrightnessFill");
     Tint(*fill_, ui_colors::theme::Sun);
-    knob_ = &CreatePanel(*track_, {0.0F, (TrackHeight - KnobSize) * 0.5F, KnobSize, KnobSize},
+    knob_ = CreatePanel(*track_, {0.0F, (TrackHeight - KnobSize) * 0.5F, KnobSize, KnobSize},
                          "Loading.Settings.BrightnessKnob");
     Tint(*knob_, ui_colors::White);
-    brightnessValue_ = &NumberLabel(fonts_, panel, {PlateWidth - Padding - ValueWidth, y(FirstRowTop, RowHeight), ValueWidth, RowHeight},
+    brightnessValue_ = NumberLabel(*fonts_, panel, {PlateWidth - Padding - ValueWidth, y(FirstRowTop, RowHeight),
+                                                    ValueWidth, RowHeight},
                                     "Loading.Settings.BrightnessValue", TextAlignment::Trailing);
 
     // Local offset: label and a -/value/+ stepper.
-    static_cast<void>(Label(fonts_, panel, {Padding, y(SecondRowTop, RowHeight), LabelWidth, RowHeight},
+    static_cast<void>(Label(*fonts_, panel, {Padding, y(SecondRowTop, RowHeight), LabelWidth, RowHeight},
                             std::wstring(text.Get("Gameplay.localOffset")), "Loading.Settings.OffsetLabel", 13, 700,
                             ui_colors::White, TextAlignment::Leading));
     const float stepLeft = trackLeft;
@@ -109,22 +110,24 @@ void GameplayLoadingSettings::Create(const std::uint32_t width, const std::uint3
     const float stepY = y(SecondRowTop, RowHeight) + (RowHeight - StepHeight) * 0.5F;
     auto &stepper = CreatePanel(panel, {stepLeft, stepY, stepWidth, StepHeight}, "Loading.Settings.Offset");
     Tint(stepper, {1.0F, 1.0F, 1.0F, 0.10F});
-    minus_ = &CreatePanel(stepper, {0.0F, 0.0F, StepButtonWidth, StepHeight}, "Loading.Settings.OffsetMinus");
-    plus_ = &CreatePanel(stepper, {stepWidth - StepButtonWidth, 0.0F, StepButtonWidth, StepHeight},
+    minus_ = CreatePanel(stepper, {0.0F, 0.0F, StepButtonWidth, StepHeight}, "Loading.Settings.OffsetMinus");
+    plus_ = CreatePanel(stepper, {stepWidth - StepButtonWidth, 0.0F, StepButtonWidth, StepHeight},
                          "Loading.Settings.OffsetPlus");
-    for (auto *button : {minus_, plus_})
+    for (auto *button : {minus_.Get(), plus_.Get()})
         Tint(*button, {1.0F, 1.0F, 1.0F, 0.16F});
-    static_cast<void>(Label(fonts_, *minus_, {0, 0, StepButtonWidth, StepHeight}, L"−", "Loading.Settings.OffsetMinus.Text", 16, 700,
+    static_cast<void>(Label(*fonts_, *minus_, {0, 0, StepButtonWidth, StepHeight}, L"−",
+                            "Loading.Settings.OffsetMinus.Text", 16, 700,
                             ui_colors::White, TextAlignment::Center));
-    static_cast<void>(Label(fonts_, *plus_, {0, 0, StepButtonWidth, StepHeight}, L"+", "Loading.Settings.OffsetPlus.Text", 16, 700,
+    static_cast<void>(Label(*fonts_, *plus_, {0, 0, StepButtonWidth, StepHeight}, L"+",
+                            "Loading.Settings.OffsetPlus.Text", 16, 700,
                             ui_colors::White, TextAlignment::Center));
-    offsetValue_ = &NumberLabel(fonts_, stepper, {StepButtonWidth, 0, stepWidth - StepButtonWidth * 2, StepHeight},
+    offsetValue_ = NumberLabel(*fonts_, stepper, {StepButtonWidth, 0, stepWidth - StepButtonWidth * 2, StepHeight},
                                 "Loading.Settings.OffsetValue", TextAlignment::Center);
 
-    static_cast<void>(Label(fonts_, panel, {Padding, y(HintTop, 16), PlateWidth - Padding * 2, 16},
+    static_cast<void>(Label(*fonts_, panel, {Padding, y(HintTop, 16), PlateWidth - Padding * 2, 16},
                             std::wstring(text.Get("Gameplay.localOffsetKeys")), "Loading.Settings.Keys", 11, 600, Caption,
                             TextAlignment::Leading));
-    static_cast<void>(Label(fonts_, panel, {Padding, y(HoldTop, 16), PlateWidth - Padding * 2, 16},
+    static_cast<void>(Label(*fonts_, panel, {Padding, y(HoldTop, 16), PlateWidth - Padding * 2, 16},
                             std::wstring(text.Get("Gameplay.holdToWait")), "Loading.Settings.Hold", 11, 600,
                             ui_colors::theme::Sun, TextAlignment::Leading));
 }
@@ -246,7 +249,14 @@ void GameplayLoadingSettings::OnResize(const std::uint32_t width, const std::uin
 
 void GameplayLoadingSettings::Shutdown() noexcept
 {
-    plate_ = track_ = fill_ = knob_ = brightnessValue_ = minus_ = plus_ = offsetValue_ = nullptr;
+    plate_.Reset();
+    track_.Reset();
+    fill_.Reset();
+    knob_.Reset();
+    brightnessValue_.Reset();
+    minus_.Reset();
+    plus_.Reset();
+    offsetValue_.Reset();
     shownBrightness_.reset();
     shownOffset_.reset();
     visible_ = false;

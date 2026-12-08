@@ -16,7 +16,7 @@ namespace
 
 void GameplaySkipButton::Create(const std::uint32_t width, const std::uint32_t height)
 {
-    handle_ = visuals_.CreateOwnedCanvas({{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
+    handle_ = visuals_->CreateOwnedCanvas({{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
     auto *canvas = handle_.Get();
     // Without a Canvas there is no button for this attempt and it is not asked for again; the skip key still works.
     if (canvas == nullptr)
@@ -26,14 +26,14 @@ void GameplaySkipButton::Create(const std::uint32_t width, const std::uint32_t h
         return;
     }
     canvas->SetViewportSize({static_cast<float>(width), static_cast<float>(height)});
-    images_ = {LeaseSkinImage(visuals_, skin_, InGame(skin_, L"Skip")),
-               LeaseSkinImage(visuals_, skin_, skin_.StateImage("InGame", "Skip", "Hovered"))};
+    images_ = {LeaseSkinImage(*visuals_, *skin_, InGame(*skin_, L"Skip")),
+               LeaseSkinImage(*visuals_, *skin_, skin_->StateImage("InGame", "Skip", "Hovered"))};
     // Without a drawable image the button takes no room and cannot be pressed; the skip key still works.
-    const auto size = TryScaledImageSize(visuals_, images_.normal.Get()).value_or(Size{});
+    const auto size = TryScaledImageSize(*visuals_, images_.normal.Get()).value_or(Size{});
     // +Y is up from the right-middle anchor; the image hangs left of it.
     auto &root = canvas->AnchorNode(Anchor::MiddleRight);
     const float bottom = canvas->LogicalSize().height * 0.5F - Top - size.height;
-    button_ = &CreateSprite(root, {-RightMargin - size.width, bottom, size.width, size.height}, images_.normal.Get(),
+    button_ = CreateSprite(root, {-RightMargin - size.width, bottom, size.width, size.height}, images_.normal.Get(),
                             "Gameplay.Skip");
 }
 
@@ -84,7 +84,7 @@ void GameplaySkipButton::OnResize(const std::uint32_t width, const std::uint32_t
 void GameplaySkipButton::Shutdown() noexcept
 {
     visible_ = hovered_ = createFailed_ = false;
-    button_ = nullptr;
+    button_.Reset();
     handle_.Reset();
     images_ = {};
 }
