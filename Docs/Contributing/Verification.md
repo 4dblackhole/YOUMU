@@ -95,7 +95,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 | 스크립트 | 인자(기본값) | 하는 일 |
 | --- | --- | --- |
 | `VerifyAll.ps1` | `-Runners "A,B"`(비우면 전부), `-SkipAnalysis`, `-Full`, `-Asan` | Debug 빌드 → Debug 테스트 →(`-Asan`: Debug ASan 러너) → Release 빌드 → Release 테스트 → QA 빌드 → QA smoke 4종·`CrashDiagnostics` → Client 코드 분석 Debug/Release → 아키텍처 → 조건식 둘 → 스타일 self-test → 스타일(YOUMU, 서브모듈 엔진). 첫 실패에서 멈춘다 |
-| `Build.ps1` | `-Configuration`(Debug, Release, QA), `-Target`(Build), `-Analyze` | 솔루션 빌드. `-Analyze`는 Client 코드 분석만 |
+| `Build.ps1` | `-Configuration`(Debug, Release, QA), `-Target`(Build), `-Analyze` | 솔루션 빌드. `-Analyze`는 Client 코드 분석만. QA는 솔루션(이 스크립트, `YOUMU.sln`)으로만 빌드한다: 도메인 라이브러리를 Release로 쓰는 매핑이 솔루션에만 있어 Client 프로젝트만 QA로 빌드하면 MSB8013으로 실패한다 |
 | `Test.ps1` | `-Configuration`(Debug, Release, QA), `-Core`, `-Smoke`, `-Runners A,B`, `-AllRunners`, `-NoBuildCache`, `-Asan` | `-Core`: 로직·카탈로그 테스트와 smoke 4종. `-Smoke`: smoke 4종만. 이어서 고른 러너 |
 | `SyntaxCheck.ps1` | `-Files a.cpp,b.cpp`, `-Tests` | 잠금 없이 `cl /Zs`로 문법만. `-Tests`는 `Pch.h`를 강제로 넣지 않는다 |
 | `Architecture.ps1` | `CheckArchitecture.ps1`의 인자 | `rg`를 확인하고 `Scripts/CheckArchitecture.ps1` 실행 |

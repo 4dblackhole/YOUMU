@@ -29,7 +29,9 @@ Stage 'Release build' { powershell -NoProfile -ExecutionPolicy Bypass -File "$he
 Stage 'Release tests' { powershell -NoProfile -ExecutionPolicy Bypass -File "$here/Test.ps1" -Configuration Release -Core @runnerArgs }
 # QA(Release + 빌림 검사, 감시 모드 exe)는 smoke 4종과 빌림 위반이 덤프·로그에 남는지(CrashDiagnostics)만 봅니다.
 Stage 'QA build' { powershell -NoProfile -ExecutionPolicy Bypass -File "$here/Build.ps1" -Configuration QA }
-Stage 'QA tests' { powershell -NoProfile -ExecutionPolicy Bypass -File "$here/Test.ps1" -Configuration QA -Smoke -Runners CrashDiagnosticsTests }
+$qaArgs = @('-Smoke', '-Runners', 'CrashDiagnosticsTests')
+if ($Full) { $qaArgs += '-NoBuildCache' }
+Stage 'QA tests' { powershell -NoProfile -ExecutionPolicy Bypass -File "$here/Test.ps1" -Configuration QA @qaArgs }
 if (-not $SkipAnalysis) {
     Stage 'Debug analysis' { powershell -NoProfile -ExecutionPolicy Bypass -File "$here/Build.ps1" -Configuration Debug @analysisArgs }
     Stage 'Release analysis' { powershell -NoProfile -ExecutionPolicy Bypass -File "$here/Build.ps1" -Configuration Release @analysisArgs }
