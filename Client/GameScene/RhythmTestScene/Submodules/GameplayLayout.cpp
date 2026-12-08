@@ -84,10 +84,10 @@ GameplayPresenter::Nodes GameplayPresenter::CreateNodes(Visual2DCanvas &canvas)
             inputPanel, {}};
 }
 
-void GameplayPresenter::SetBackgroundImage(const ImageHandle image, const Size size)
+void GameplayPresenter::SetBackgroundImage(const ImageHandle image, const std::optional<Size> size)
 {
     backgroundImage_ = image;
-    backgroundSize_ = image ? size : Size{};
+    backgroundSize_ = image ? size : std::nullopt;
     if (!nodes_)
         return;
     RequireComponent<SpriteVisualComponent>(*nodes_->background).SetImage(backgroundImage_);
@@ -97,7 +97,7 @@ void GameplayPresenter::SetBackgroundImage(const ImageHandle image, const Size s
 
 void GameplayPresenter::UpdateBackgroundLayout()
 {
-    // backgroundSize_ is empty without an image, so the plain sky panel fills the screen without the offset.
+    // backgroundSize_ is none without an image, so the plain sky panel fills the screen without the offset.
     LayoutChartBackground(*nodes_->backdrop, *nodes_->background, {{nodes_->canvas->LogicalSize().width,
                                                                     CanvasReferenceHeight}},
                           backgroundSize_, backgroundOffset_);

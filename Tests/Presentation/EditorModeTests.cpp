@@ -152,7 +152,12 @@ namespace
         std::vector<bool> selectedButtons;
         float deviceScale{1};
         float PixelScale() const noexcept override { return deviceScale; }
-        EditorModeAreas areas;
+        // The note panel is open (an empty body: these checks look at what is drawn, not where).
+        EditorModeAreas areas = [] {
+            EditorModeAreas open;
+            open.inspector = Rect{};
+            return open;
+        }();
         EditorModeAreas Areas() const noexcept override { return areas; }
         // The canvas's own selection, standing in for the one the game client lends the common view.
         const BuiltInAssets assets = InstallTestAssets();
@@ -1975,10 +1980,10 @@ namespace
     // The editor's previews contain the whole image; every image is read for the screen pixels its box covers.
     void TestImageBoxes()
     {
-        const auto inside = ContainedImageBounds({0, 100, 1280, 500}, {2400, 800});
+        const auto inside = ContainedImageBounds({0, 100, 1280, 500}, Size{2400, 800});
         Check(NearAll({inside.x, inside.y, inside.width, inside.height}, {0, 100 + (500 - 1280 / 3.0F) / 2, 1280, 1280 / 3.0F}),
               "A wide image must fit the area's width and centre vertically.");
-        const auto upright = ContainedImageBounds({0, 100, 1280, 500}, {800, 1600});
+        const auto upright = ContainedImageBounds({0, 100, 1280, 500}, Size{800, 1600});
         Check(NearAll({upright.x, upright.y, upright.width, upright.height}, {(1280 - 250) / 2.0F, 100, 250, 500}),
               "A tall image must fit the area's height and centre horizontally.");
         // The Metadata thumbnail (and every image read at its box) asks for the box's screen pixels.
