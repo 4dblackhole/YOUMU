@@ -35,9 +35,9 @@ void EditorScene::Update(const UpdateContext &context, SceneManager &scenes)
         static_cast<void>(scenes.ChangeScene(EditorSongSelectSceneId));
         return;
     }
-    if (options_.Values().volumes != appliedVolumes_)
+    if (options_->Values().volumes != appliedVolumes_)
     {
-        appliedVolumes_ = options_.Values().volumes;
+        appliedVolumes_ = options_->Values().volumes;
         workspace_.SetVolumes(appliedVolumes_);
     }
     workspace_.UpdatePlayback();

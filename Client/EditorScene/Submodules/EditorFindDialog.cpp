@@ -199,7 +199,7 @@ void EditorView::DrawFindDialog()
     const Rect dialog{(frame_.width - DialogWidth) * .5F, (layout::Height - DialogHeight) * .5F, DialogWidth, DialogHeight};
     Box(dialog, theme::Surface);
     Control(dialog, [](const EditorActionContext &) {});
-    Label({dialog.x + 24, dialog.y + 16, 400, 28}, std::wstring(texts_.Get("Editor.menuFindReplace")),
+    Label({dialog.x + 24, dialog.y + 16, 400, 28}, std::wstring(texts_->Get("Editor.menuFindReplace")),
           {18, theme::Ink, TextAlignment::Leading, 900});
     const Rect close{dialog.x + dialog.width - 44, dialog.y + 14, 32, 32};
     Icon({close.x + 7, close.y + 7, 18, 18}, L"x", theme::InkSoft);
@@ -221,8 +221,8 @@ void EditorView::DrawFindDialog()
 
     const Rect findLane{dialog.x + 24, dialog.y + 92, dialog.width - 48, LaneHeight};
     const Rect replaceLane{dialog.x + 24, dialog.y + 192, dialog.width - 48, LaneHeight};
-    DrawPatternLane(0, findLane, std::wstring(texts_.Get("Editor.findLane")));
-    DrawPatternLane(1, replaceLane, std::wstring(texts_.Get("Editor.replaceLane")));
+    DrawPatternLane(0, findLane, std::wstring(texts_->Get("Editor.findLane")));
+    DrawPatternLane(1, replaceLane, std::wstring(texts_->Get("Editor.replaceLane")));
 
     // Bottom row: the match count, previous/next, Replace and Replace all.
     const float rowY = dialog.y + dialog.height - 24 - 36;
@@ -239,8 +239,8 @@ void EditorView::DrawFindDialog()
             context.view.ShowFindMatch(context.view.find_.current + 1);
     });
     const float right = dialog.x + dialog.width - 24;
-    FlatButton({right - 140 - 8 - 120, rowY, 120, 36}, std::wstring(texts_.Get("Editor.replaceOne")),
+    FlatButton({right - 140 - 8 - 120, rowY, 120, 36}, std::wstring(texts_->Get("Editor.replaceOne")),
                [](const EditorActionContext &context) { context.view.ReplaceFindMatches(false); });
-    FlatButton({right - 140, rowY, 140, 36}, std::wstring(texts_.Get("Editor.replaceAll")),
+    FlatButton({right - 140, rowY, 140, 36}, std::wstring(texts_->Get("Editor.replaceAll")),
                [](const EditorActionContext &context) { context.view.ReplaceFindMatches(true); }, true);
 }

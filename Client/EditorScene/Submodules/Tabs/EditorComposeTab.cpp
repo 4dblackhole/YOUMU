@@ -60,7 +60,7 @@ namespace
 void EditorComposeTab::Initialize(Visual2DNode &editorNode)
 {
     InitializeForm(editorNode, "Compose.Form");
-    headsNode_ = &FormNode().CreateChild("Compose.Heads");
+    headsNode_ = FormNode().CreateChild("Compose.Heads");
     heads_.emplace(view_.Theme(), *headsNode_);
     // Sized first: a form places its controls from its node's top-left.
     Resize();
@@ -82,7 +82,7 @@ void EditorComposeTab::DeclareTools()
 {
     EditorForm &form = FormOf();
     const auto &looks = view_.Theme().Editor();
-    auto tabs = ViewTabs(texts_, looks.viewTabs);
+    auto tabs = ViewTabs(*texts_, looks.viewTabs);
     const Rect tabsRow{layout::ViewTabsLeft, layout::BodyTop, TabsWidth(tabs), ViewTabHeight};
     tools_.views = form.Tabs(tabsRow, std::move(tabs), looks.viewTabs, layout::ViewTabGap,
                              [](const EditorActionContext &context, const std::size_t index) {
@@ -126,7 +126,7 @@ void EditorComposeTab::Shutdown() noexcept
 {
     CloseToolMenu();
     heads_.reset();
-    headsNode_ = nullptr;
+    headsNode_.Reset();
     tools_ = {};
     EditorFormTab::Shutdown();
 }
@@ -168,7 +168,7 @@ void EditorComposeTab::Build()
         DrawRuler();
         DrawChannels();
     }
-    state_->Mode().DrawChart(view_, *state_, texts_);
+    state_->Mode().DrawChart(view_, *state_, *texts_);
     if (realtime)
     {
         DrawCutsAndRange();
@@ -188,14 +188,14 @@ void EditorComposeTab::Build()
         toolMenu_.reset();
     // The controls show again only when what they show changed.
     const auto &revisions = state_->Revisions();
-    const auto texts = texts_.Revision();
+    const auto texts = texts_->Revision();
     const float width = view_.FrameLayout().width;
     if (toolMenuWatch_.Moved(revisions, texts, width))
         CloseToolMenu();
     headsNode_->SetVisible(realtime);
     if (captionsWatch_.Moved(revisions, texts, width))
     {
-        auto tabs = ViewTabs(texts_, view_.Theme().Editor().viewTabs);
+        auto tabs = ViewTabs(*texts_, view_.Theme().Editor().viewTabs);
         FormOf().Place(tools_.views, {layout::ViewTabsLeft, layout::BodyTop, TabsWidth(tabs), ViewTabHeight});
         FormOf().SetTabs(tools_.views, std::move(tabs));
     }
@@ -228,7 +228,7 @@ void EditorComposeTab::ShowLineBreak()
     // --- starts a new score row at the cursor's measure; lit while that measure already starts one.
     const auto &looks = view_.Theme().Editor();
     FormOf().SetLook(tools_.lineBreak, state_->HasSystemBreakAtCursor() ? looks.toggleOn : looks.toggle);
-    FormOf().SetText(tools_.lineBreak, L"---  " + std::wstring(texts_.Get("Editor.lineBreak")));
+    FormOf().SetText(tools_.lineBreak, L"---  " + std::wstring(texts_->Get("Editor.lineBreak")));
 }
 
 void EditorComposeTab::ShowHeads()
@@ -247,7 +247,7 @@ void EditorComposeTab::DrawToolRow()
     // Preview is read-only: no note tools or beat grid.
     if (state_->Score().View() == ComposeView::Preview)
         return;
-    state_->Mode().DrawTools(view_, *state_, texts_);
+    state_->Mode().DrawTools(view_, *state_, *texts_);
     // The engine slider (UiTheme::Editor().division): its 6-wide thumb's middle travels over BeatSliderWidth.
     const float middle = layout::BodyTop + layout::ToolRowHeight * .5F;
     view_.PlaceDivisionSlider({layout::BeatLeft + BeatCaptionRoom - ThumbRoom, middle - SliderHeight * .5F,
@@ -350,7 +350,7 @@ void EditorComposeTab::DrawPanel()
     if (!state_->Panel())
         return;
     auto &channel = *channels_[static_cast<std::size_t>(*state_->Panel())];
-    DrawPanelHeader(std::wstring(texts_.Get(channel.CaptionKey())));
+    DrawPanelHeader(std::wstring(texts_->Get(channel.CaptionKey())));
     channel.DrawPanel(PanelBody());
 }
 
@@ -382,7 +382,7 @@ bool EditorComposeTab::UpdatePointer(const InputState &input, Point point)
     // A right press on a tool button with variants lists them at its release over the same button (a menu opened at
     // the press would take the release as a press outside it and close); a press and its release may come in one
     // frame. A press the editor did not see (it closed an open menu) leaves nothing to release.
-    const auto menu = state_->Mode().ToolMenuAt(point, texts_);
+    const auto menu = state_->Mode().ToolMenuAt(point, *texts_);
     if (pressed)
         rightPressGroup_ = menu.has_value() ? std::optional<std::size_t>{menu->group} : std::nullopt;
     if (released)

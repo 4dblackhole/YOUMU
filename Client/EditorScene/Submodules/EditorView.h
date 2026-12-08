@@ -92,11 +92,11 @@ class EditorView final : public IEditorModeCanvas
 
     // IEditorModeCanvas
     EditorModeAreas Areas() const noexcept override;
-    [[nodiscard]] const SkinSetSelection &Skin() const noexcept override { return skin_; }
+    [[nodiscard]] const SkinSetSelection &Skin() const noexcept override { return *skin_; }
     // The fonts this view was lent; the tabs draw their own text packets with them.
-    [[nodiscard]] const UiFonts &Fonts() const noexcept { return theme_.Fonts(); }
+    [[nodiscard]] const UiFonts &Fonts() const noexcept { return theme_->Fonts(); }
     // The theme this view was lent; a tab makes its engine controls with it.
-    [[nodiscard]] const UiTheme &Theme() const noexcept { return theme_; }
+    [[nodiscard]] const UiTheme &Theme() const noexcept { return *theme_; }
     // The skin's common icon name (Icons.<name>) as an image a control draws (leased once per path, see iconImages_);
     // empty when the skin has no such image.
     [[nodiscard]] PhantomCore::ImageHandle IconImage(std::wstring_view name);
@@ -107,7 +107,8 @@ class EditorView final : public IEditorModeCanvas
     void ContainedThumbnail(PhantomCore::Rect r, const std::filesystem::path &image, PhantomCore::Color tint) override;
     float PixelScale() const noexcept override;
     void Box(PhantomCore::Rect r, PhantomCore::Color color, float radius = 0) override;
-    void Text(PhantomCore::Rect r, std::wstring text, float size = 20, PhantomCore::Color color = editor_ui::Ink) override;
+    void Text(PhantomCore::Rect r, std::wstring text, float size = 20,
+              PhantomCore::Color color = editor_ui::Ink) override;
     // A mode's callbacks capture the mode and its context, which the view does not own (IEditorModeCanvas).
     void Button(PhantomCore::Rect r, std::wstring text, std::function<void()> action, bool selected = false) override;
     void Region(PhantomCore::Rect r, std::function<void()> action) override;
@@ -115,7 +116,7 @@ class EditorView final : public IEditorModeCanvas
                    bool number) override;
 
   private:
-    [[nodiscard]] EditorActionContext ActionContext() noexcept { return {*this, *state_, texts_}; }
+    [[nodiscard]] EditorActionContext ActionContext() noexcept { return {*this, *state_, *texts_}; }
     // The button's face; the caller registers its control.
     void DrawButton(PhantomCore::Rect r, std::wstring text, bool selected);
     [[nodiscard]] IEditorTab &CurrentTab() const noexcept;
@@ -220,12 +221,13 @@ class EditorView final : public IEditorModeCanvas
     bool UpdateAlert(const PhantomCore::InputState &input);
 
     // The game owns the screen manager and the texts, which outlive every scene.
-    PhantomCore::ScreenVisual2DManager &visuals;
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals;
     // EditorScene declares its workspace before this view, so the workspace is destroyed after it.
     PhantomCore::Borrowed<EditorWorkspace> state_;
-    TextCatalog &texts_;
-    const SkinSetSelection &skin_; // The game client's; it outlives the view (see the constructor).
-    const UiTheme &theme_;         // The same.
+    PhantomCore::Borrowed<TextCatalog> texts_;
+    // The game client's; it outlives the view (see the constructor).
+    PhantomCore::Borrowed<const SkinSetSelection> skin_;
+    PhantomCore::Borrowed<const UiTheme> theme_;         // The same.
     // One page per EditorTab, in tab bar order.
     std::array<std::unique_ptr<IEditorTab>, EditorTabCount> tabs_;
     std::uint64_t textRevision_{};
@@ -251,12 +253,12 @@ class EditorView final : public IEditorModeCanvas
     // Declared after tabs_: the canvas, whose nodes call back into the tabs, is destroyed first.
     PhantomCore::ScreenCanvasHandle canvas;
     // The nodes and the visual below are owned by `canvas`; Shutdown clears them together with resetting it.
-    PhantomCore::Visual2DNode *node{};
-    PhantomCore::Visual2DNode *divisionSliderNode_{}; // Owned by `canvas` (see above).
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> node;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> divisionSliderNode_; // Owned by `canvas` (see above).
     // The division slider covers 1/1..1/16 (a larger division is typed); it stands above the surface and the fields.
     static constexpr int MaximumSliderDivision = 16;
     // Owned by `canvas` like the nodes above; Shutdown clears them.
-    PhantomCore::Visual2DNode *dialogScrim_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> dialogScrim_;
     PhantomCore::Borrowed<EditorVisual> dialogVisual_; // On a node of `canvas`, as the scrim.
     bool drawingDialog_{};
     // The theme revision the division slider was styled with (a skin change restyles it).
@@ -270,7 +272,7 @@ class EditorView final : public IEditorModeCanvas
     EditorShell shell_;
     EditorTextFields fields_;
     // The node the fields live under (above the surface), owned by `canvas`; Shutdown clears it.
-    PhantomCore::Visual2DNode *fieldsNode_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> fieldsNode_;
     // The fields' keyboard focus. Shutdown resets it while the Canvas is alive.
     PhantomCore::Visual2DKeyboardRouter keyboard_;
     // EngineServices::textInput (null offscreen), which outlives the view.

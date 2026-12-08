@@ -19,7 +19,7 @@ void SongLibrary::Initialize(AudioSystem &audio)
         return;
     initialized_ = true;
     player_.Initialize(audio);
-    player_.SetLoading(options_.Values().musicLoading);
+    player_.SetLoading(options_->Values().musicLoading);
     LoadFavorites();
     RefreshCatalog();
 }
@@ -31,7 +31,7 @@ void SongLibrary::LoadFavorites()
 
 bool SongLibrary::RefreshCatalog()
 {
-    const auto root = options_.SongsRoot();
+    const auto root = options_->SongsRoot();
     if (!catalogLoader_.Refresh(root))
         return false;
     selection_.SetCatalogLoading(true);
@@ -46,7 +46,7 @@ bool SongLibrary::RefreshCatalog()
 
 bool SongLibrary::SongsRootChanged() const
 {
-    return catalogRoot_ != options_.SongsRoot();
+    return catalogRoot_ != options_->SongsRoot();
 }
 
 bool SongLibrary::PollCatalog()
@@ -142,8 +142,8 @@ void SongLibrary::UpdatePlayback(const double deltaSeconds, const Screen screen)
     const auto *song = FocusedSong();
     if (screen.choosesTrack && song != nullptr)
         trackChosen_ = true;
-    player_.SetVolumeScale(options_.Values().volumes.Music());
-    player_.SetLoading(options_.Values().musicLoading);
+    player_.SetVolumeScale(options_->Values().volumes.Music());
+    player_.SetLoading(options_->Values().musicLoading);
     player_.SyncTrack(song != nullptr ? song->audioPath : std::filesystem::path{}, screen.resumesTrack,
                       StartFor(screen));
     if (player_.UpdatePreviewAudio(deltaSeconds, screen.atEnd))

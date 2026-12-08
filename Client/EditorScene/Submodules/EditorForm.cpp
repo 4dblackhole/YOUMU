@@ -45,29 +45,29 @@ const EditorForm::Item *EditorForm::Find(const Id id) const noexcept
 Visual2DNode *EditorForm::Node(const Id id) const noexcept
 {
     const Item *item = Find(id);
-    return item != nullptr ? item->node : nullptr;
+    return item != nullptr ? item->node.Get() : nullptr;
 }
 
 Rect EditorForm::Local(const Rect rect) const noexcept
 {
-    return {rect.x, parent_.NodeSize().height - rect.y - rect.height, rect.width, rect.height};
+    return {rect.x, parent_->NodeSize().height - rect.y - rect.height, rect.width, rect.height};
 }
 
 TextFont EditorForm::LabelFont(const TextFontSet &fonts, const std::wstring_view text) const
 {
-    return fonts == TextFontSet{} ? theme_.Fonts().Text(text) : fonts.For(text);
+    return fonts == TextFontSet{} ? theme_->Fonts().Text(text) : fonts.For(text);
 }
 
 EditorForm::Id EditorForm::Add(Visual2DNode &node, Command command, Visual2DNode *caption)
 {
-    items_.push_back({&node, caption, nullptr, std::move(command), {}});
+    items_.push_back({node, Borrowed<Visual2DNode>(caption), {}, std::move(command), {}});
     return {items_.size() - 1, generation_};
 }
 
 Visual2DNode &EditorForm::Caption(const Rect rect, std::wstring text)
 {
-    auto &caption = CreateLabel(parent_, Local(rect), L"", "Caption");
-    editor_nodes::ShowText(theme_.Fonts(), caption, std::move(text), {{}, CaptionSize, CaptionWeight, theme::Caption},
+    auto &caption = CreateLabel(*parent_, Local(rect), L"", "Caption");
+    editor_nodes::ShowText(theme_->Fonts(), caption, std::move(text), {{}, CaptionSize, CaptionWeight, theme::Caption},
                            TextAlignment::Leading);
     return caption;
 }
@@ -75,8 +75,8 @@ Visual2DNode &EditorForm::Caption(const Rect rect, std::wstring text)
 EditorForm::Id EditorForm::Label(const Rect rect, std::wstring text, const ControlTextStyle &look,
                                  const TextAlignment alignment)
 {
-    auto &node = CreateLabel(parent_, Local(rect), L"", "Label");
-    editor_nodes::ShowText(theme_.Fonts(), node, std::move(text), look, alignment);
+    auto &node = CreateLabel(*parent_, Local(rect), L"", "Label");
+    editor_nodes::ShowText(theme_->Fonts(), node, std::move(text), look, alignment);
     const Id id = Add(node, std::monostate{});
     items_.back().fonts = look.fonts;
     return id;
@@ -84,14 +84,14 @@ EditorForm::Id EditorForm::Label(const Rect rect, std::wstring text, const Contr
 
 EditorForm::Id EditorForm::Field(const Rect rect, std::wstring caption, const bool number, EditorFieldCommit commit)
 {
-    auto &frame = CreatePanel(parent_, Local(rect), "Field.Box");
-    frame.GetComponent<SpriteVisualComponent>()->SetTint(theme_.Editor().fieldFill);
+    auto &frame = CreatePanel(*parent_, Local(rect), "Field.Box");
+    frame.GetComponent<SpriteVisualComponent>()->SetTint(theme_->Editor().fieldFill);
     auto &underline = CreatePanel(frame, {}, "Field.Underline");
-    underline.GetComponent<SpriteVisualComponent>()->SetTint(theme_.Editor().fieldUnderline);
-    auto &node = ui_kit::EditorField(theme_, frame, {}, number, "Field");
+    underline.GetComponent<SpriteVisualComponent>()->SetTint(theme_->Editor().fieldUnderline);
+    auto &node = ui_kit::EditorField(*theme_, frame, {}, number, "Field");
     Visual2DNode *label = caption.empty() ? nullptr : &Caption(CaptionAbove(rect), std::move(caption));
     const Id id = Add(node, FieldCommand{std::move(commit), {}}, label);
-    items_.back().frame = &frame;
+    items_.back().frame = frame;
     PlaceField(items_.back(), rect);
     return id;
 }
@@ -107,21 +107,21 @@ void EditorForm::PlaceField(const Item &item, const Rect rect)
 
 EditorForm::Id EditorForm::Button(const Rect rect, std::wstring text, const ButtonStyle &look, EditorAction action)
 {
-    auto &node = ui_kit::Button(look, parent_, Local(rect), std::move(text), "Button");
+    auto &node = ui_kit::Button(look, *parent_, Local(rect), std::move(text), "Button");
     return Add(node, std::move(action));
 }
 
 EditorForm::Id EditorForm::Switch(const Rect row, std::wstring caption, Toggle toggle)
 {
     // The whole row is the switch: its caption and the track at the right end.
-    auto &node = ui_kit::Switch(theme_.Editor().formSwitch, parent_, Local(row), "Switch");
+    auto &node = ui_kit::Switch(theme_->Editor().formSwitch, *parent_, Local(row), "Switch");
     ui_kit::SwitchOf(node).SetCaption(std::move(caption));
     return Add(node, std::move(toggle));
 }
 
 EditorForm::Id EditorForm::Choice(const Rect row, std::vector<std::wstring> options, const TabStyle &look, Choose choose)
 {
-    auto &node = ui_kit::Tabs(look, parent_, ChoiceGap, "Choice");
+    auto &node = ui_kit::Tabs(look, *parent_, ChoiceGap, "Choice");
     node.SetBounds(Local(row));
     const float count = static_cast<float>(std::max<std::size_t>(options.size(), 1));
     const float width = (row.width - ChoiceGap * (count - 1)) / count;
@@ -135,7 +135,7 @@ EditorForm::Id EditorForm::Choice(const Rect row, std::vector<std::wstring> opti
 EditorForm::Id EditorForm::Tabs(const Rect row, std::vector<Tab> tabs, const TabStyle &look, const float gap,
                                 Choose choose)
 {
-    auto &node = ui_kit::Tabs(look, parent_, gap, "Tabs");
+    auto &node = ui_kit::Tabs(look, *parent_, gap, "Tabs");
     node.SetBounds(Local(row));
     ui_kit::TabsOf(node).SetTabs(std::move(tabs));
     return Add(node, std::move(choose));
@@ -143,7 +143,7 @@ EditorForm::Id EditorForm::Tabs(const Rect row, std::vector<Tab> tabs, const Tab
 
 EditorForm::Id EditorForm::Box(const Rect rect, const Color color)
 {
-    auto &node = CreatePanel(parent_, Local(rect), "Box");
+    auto &node = CreatePanel(*parent_, Local(rect), "Box");
     node.GetComponent<SpriteVisualComponent>()->SetTint(color);
     return Add(node, std::monostate{});
 }
@@ -234,7 +234,7 @@ void EditorForm::SetEnabled(const Id id, const bool enabled)
     // A field that takes no typing shows it in its box.
     if (item->frame != nullptr)
     {
-        const auto &looks = theme_.Editor();
+        const auto &looks = theme_->Editor();
         item->frame->GetComponent<SpriteVisualComponent>()->SetTint(enabled ? looks.fieldFill : looks.fieldDisabled);
     }
 }
@@ -276,11 +276,15 @@ void EditorForm::Reset()
                     pending_.push_back({std::move(*typed), field->commit});
             }
         }
-        // A field goes with its box.
-        Visual2DNode *top = item.frame != nullptr ? item.frame : item.node;
-        static_cast<void>(parent_.RemoveChild(top->Id()));
-        if (item.caption != nullptr)
-            static_cast<void>(parent_.RemoveChild(item.caption->Id()));
+        // A field goes with its box. The item's borrows end before its nodes go.
+        const NodeId top = (item.frame ? *item.frame : *item.node).Id();
+        const auto caption = item.caption ? std::optional<NodeId>{item.caption->Id()} : std::nullopt;
+        item.node.Reset();
+        item.caption.Reset();
+        item.frame.Reset();
+        static_cast<void>(parent_->RemoveChild(top));
+        if (caption)
+            static_cast<void>(parent_->RemoveChild(*caption));
     }
     items_.clear();
     ++generation_;

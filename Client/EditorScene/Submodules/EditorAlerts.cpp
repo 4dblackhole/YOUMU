@@ -29,18 +29,18 @@ void EditorView::ShowAlert(AlertContent content, AlertPurpose purpose)
 
 void EditorView::ShowFailure(AlertKind kind, std::string_view titleKey, std::string_view messageKey, std::string detail)
 {
-    ShowAlert({kind, std::wstring(texts_.Get(titleKey)), std::wstring(texts_.Get(messageKey)), Wide(detail),
-               {{std::wstring(texts_.Get("Alert.close")), true, false, true}}},
+    ShowAlert({kind, std::wstring(texts_->Get(titleKey)), std::wstring(texts_->Get(messageKey)), Wide(detail),
+               {{std::wstring(texts_->Get("Alert.close")), true, false, true}}},
               AlertPurpose::Notice);
 }
 
 void EditorView::ConfirmLeave()
 {
     // Discard stands apart at the left; Esc cancels and Enter saves.
-    ShowAlert({AlertKind::Warning, std::wstring(texts_.Get("Editor.unsavedTitle")), std::wstring(Texts().discardChanges),
+    ShowAlert({AlertKind::Warning, std::wstring(texts_->Get("Editor.unsavedTitle")), std::wstring(Texts().discardChanges),
                {},
-               {{std::wstring(texts_.Get("Editor.discard")), false, true},
-                {std::wstring(texts_.Get("Editor.cancel")), false, false, true},
+               {{std::wstring(texts_->Get("Editor.discard")), false, true},
+                {std::wstring(texts_->Get("Editor.cancel")), false, false, true},
                 {std::wstring(Texts().save), true}}},
               AlertPurpose::Leave);
 }
@@ -103,7 +103,7 @@ bool EditorView::SaveDocument()
     }
     const auto key = failure->reason == Failure::ExistingFolder ? "MusicSelect.createDifficultyExists"
                                                                 : "MusicSelect.createDifficultyNameError";
-    state_->SetStatus(Utf8(std::wstring(texts_.Get(key))) + " (" + failure->detail + ")");
+    state_->SetStatus(Utf8(std::wstring(texts_->Get(key))) + " (" + failure->detail + ")");
     return false;
 }
 

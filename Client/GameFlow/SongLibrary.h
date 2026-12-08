@@ -74,7 +74,7 @@ class SongLibrary final
   private:
     // Which songs of the visible list have a background sound to play.
     [[nodiscard]] std::vector<bool> AudibleSongs() const;
-    const OptionSettings &options_; // Only read: the Songs folder (see the constructor).
+    PhantomCore::Borrowed<const OptionSettings> options_; // Only read: the Songs folder (see the constructor).
     SongSelectionState selection_;
     SongPreviewController player_;
     SongCatalogLoader catalogLoader_;

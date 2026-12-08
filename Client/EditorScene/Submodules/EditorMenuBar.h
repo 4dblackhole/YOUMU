@@ -74,15 +74,15 @@ class EditorMenuBar final
     void LayoutDocument();
     [[nodiscard]] PhantomCore::Visual2DNode &ButtonOf(EditorMenu menu) const noexcept;
 
-    const UiTheme &theme_;
+    PhantomCore::Borrowed<const UiTheme> theme_;
     // Between Initialize and Shutdown: the editor's Canvas and frame node, and the game's texts, which outlive every
     // scene. Shutdown clears every node pointer before the view resets the Canvas.
-    PhantomCore::Visual2DCanvas *canvas_{};
-    TextCatalog *texts_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
+    PhantomCore::Borrowed<TextCatalog> texts_;
     // Nodes created under the frame node, owned by the Canvas.
-    PhantomCore::Visual2DNode *bar_{}, *file_{}, *edit_{};
-    PhantomCore::Visual2DNode *title_{}, *artist_{}, *pattern_{}, *dirtyDot_{}, *modeBadge_{}, *modeLabel_{};
-    PhantomCore::Visual2DNode *newBadge_{}, *newLabel_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> bar_, file_, edit_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> title_, artist_, pattern_, dirtyDot_, modeBadge_, modeLabel_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> newBadge_, newLabel_;
     EditorMenuDocument document_;
     float width_{1280}, scale_{1};
     // The open menu and its overlay.

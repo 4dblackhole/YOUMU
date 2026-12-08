@@ -180,7 +180,7 @@ namespace
 
 void EditorAudioTab::Initialize(Visual2DNode &editorNode)
 {
-    node = &editorNode;
+    node = editorNode;
     InitializeAudioSelection();
     InitializeForm(editorNode, "Audio.Tools");
     DeclareTools();
@@ -192,12 +192,12 @@ void EditorAudioTab::Shutdown() noexcept
     // Dropping the tiles releases their images.
     for (auto &tiles : audioTiles_)
         tiles.clear();
-    audioRoots_.fill(nullptr);
-    audioOverlays_.fill(nullptr);
+    audioRoots_.fill({});
+    audioOverlays_.fill({});
     audioColumnsKey_.reset();
-    audioSelectionNodes_.fill(nullptr);
+    audioSelectionNodes_.fill({});
     selectionDrag_.reset();
-    node = nullptr;
+    node.Reset();
     tools_ = {};
     EditorFormTab::Shutdown();
 }
@@ -217,7 +217,7 @@ void EditorAudioTab::Show(bool current)
     shown_ = current;
     if (!current)
         state_->Analysis().StopSpectrum();
-    for (auto *root : audioRoots_)
+    for (const auto &root : audioRoots_)
         if (root)
             root->SetVisible(current);
 }
@@ -225,17 +225,17 @@ void EditorAudioTab::Show(bool current)
 void EditorAudioTab::BuildFailed() noexcept
 {
     EditorFormTab::BuildFailed();
-    for (auto *root : audioRoots_)
+    for (const auto &root : audioRoots_)
         if (root)
             root->SetVisible(false);
-    for (auto *track : audioSelectionNodes_)
+    for (const auto &track : audioSelectionNodes_)
         track->SetVisible(false);
     selectionDrag_.reset();
 }
 
 void EditorAudioTab::SyncInput(bool usable)
 {
-    for (auto *track : audioSelectionNodes_)
+    for (const auto &track : audioSelectionNodes_)
         track->SetVisible(usable);
 }
 
@@ -254,10 +254,10 @@ void EditorAudioTab::PrepareAudioTrack(std::size_t track, Rect rect, std::int64_
     {
         auto &root = node->CreateChild(track == 0 ? "Audio.MusicSpectrum" : "Audio.HitSpectrum");
         root.SetZIndex(2);
-        audioRoots_[track] = &root;
+        audioRoots_[track] = root;
         auto &overlay = root.CreateChild("Ruler");
         overlay.SetZIndex(1);
-        audioOverlays_[track] = &overlay.AddComponent<EditorVisual>();
+        audioOverlays_[track] = overlay.AddComponent<EditorVisual>();
     }
     PlaceNode(*audioRoots_[track], rect);
     audioRoots_[track]->SetClipRect({0, 0, rect.width, rect.height});
@@ -269,10 +269,11 @@ void EditorAudioTab::PrepareAudioTrack(std::size_t track, Rect rect, std::int64_
         // Retain one neighbouring tile on each side for short back-seeks.
         if (invalidate || it->first < first - 1 || it->first > last + 1)
         {
-            // The image is released before the node that draws it is removed.
+            // The image is released and the tile's borrow ends before the node that draws it is removed.
             it->second.image.Reset();
-            static_cast<void>(audioRoots_[track]->RemoveChild(it->second.node->Id()));
+            const NodeId removed = it->second.node->Id();
             it = tiles.erase(it);
+            static_cast<void>(audioRoots_[track]->RemoveChild(removed));
         }
         else
         {
@@ -300,7 +301,7 @@ void EditorAudioTab::ShowSpectrumTile(AudioTile &tile, std::shared_ptr<const Spe
     const auto &source = *tile.levels;
     if (!spectrumImagesUnsupported_ && !spectrumImagesFull_)
     {
-        auto made = visuals.LeasePixelImage(static_cast<std::uint32_t>(source.columns),
+        auto made = visuals->LeasePixelImage(static_cast<std::uint32_t>(source.columns),
                                             static_cast<std::uint32_t>(source.bands), SpectrumPixels(source));
         if (auto *const image = std::get_if<ImageLease>(&made))
         {
@@ -381,7 +382,7 @@ void EditorAudioTab::UpdateAudioTiles(double begin, double minimumHz, double max
             {
                 auto &tileNode = audioRoots_[track]->CreateChild("Spectrum.Tile");
                 tileNode.AddComponent<EditorVisual>();
-                tile = tiles.emplace(index, AudioTile{&tileNode}).first;
+                tile = tiles.emplace(index, AudioTile{tileNode}).first;
                 if (!detail)
                 {
                     auto overview = OverviewTile(BuildSpectrumColumns(state_->Analysis().Data(), markers, track,
@@ -431,8 +432,8 @@ void EditorAudioTab::DrawAudioSpectrum(std::size_t track, const double minimumHz
         overlay.AddRectangle({0, rect.height - (y - rect.y), rect.width, 1}, {1, 1, 1, .10F}, 0);
         // Labels live in the overlay so the spectrum tiles cannot cover them (local origin bottom-left).
         const auto label = frequency >= 1000
-                               ? Decimal(frequency / 1000, 0) + std::wstring(texts_.Get("Common.kilohertzSuffix"))
-                               : Decimal(frequency, 0) + std::wstring(texts_.Get("Common.hertzSuffix"));
+                               ? Decimal(frequency / 1000, 0) + std::wstring(texts_->Get("Common.kilohertzSuffix"))
+                               : Decimal(frequency, 0) + std::wstring(texts_->Get("Common.hertzSuffix"));
         const float top = std::clamp(y - 8, rect.y, rect.y + rect.height - 16) - rect.y;
         DrawPacket packet{};
         packet.bounds = {rect.width - 52, rect.height - top - 15, 46, 15};
@@ -470,7 +471,7 @@ void EditorAudioTab::DrawAudioTimeRuler(const double begin)
     {
         const float x = waveform.x + static_cast<float>((seconds - begin) / state_->AudioWindow()) * waveform.width;
         Label({std::clamp(x + 4, waveform.x, waveform.x + waveform.width - 70), waveform.y + waveform.height - 18, 66, 16},
-              Decimal(seconds, step < 1 ? 2 : 0) + std::wstring(texts_.Get("Common.secondsSuffix")),
+              Decimal(seconds, step < 1 ? 2 : 0) + std::wstring(texts_->Get("Common.secondsSuffix")),
               {11, {1, 1, 1, .6F}, TextAlignment::Leading, 700, true});
         Box({x, waveform.y, 1, waveform.height}, {1, 1, 1, .08F});
         for (std::size_t track = 0; track < audioOverlays_.size(); ++track)
@@ -560,6 +561,6 @@ void EditorAudioTab::Build()
         DeclareTools();
         toolsWatch_.Forget();
     }
-    if (toolsWatch_.Moved(state_->Revisions(), texts_.Revision(), frame_.width))
+    if (toolsWatch_.Moved(state_->Revisions(), texts_->Revision(), frame_.width))
         ShowTools();
 }

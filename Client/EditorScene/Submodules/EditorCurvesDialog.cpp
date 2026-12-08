@@ -105,7 +105,7 @@ void EditorView::DrawCurvesDialog()
     const Rect dialog{(frame_.width - DialogWidth) * .5F, (layout::Height - DialogHeight) * .5F, DialogWidth, DialogHeight};
     Box(dialog, theme::Surface);
     Control(dialog, [](const EditorActionContext &) {});
-    Label({dialog.x + 24, dialog.y + 16, 300, 28}, std::wstring(texts_.Get("Editor.curvesTitle")),
+    Label({dialog.x + 24, dialog.y + 16, 300, 28}, std::wstring(texts_->Get("Editor.curvesTitle")),
           {18, theme::Ink, TextAlignment::Leading, 900});
     const Rect close{dialog.x + dialog.width - 44, dialog.y + 14, 32, 32};
     Icon({close.x + 7, close.y + 7, 18, 18}, L"x", theme::InkSoft);
@@ -156,7 +156,7 @@ void EditorView::DrawCurveList(Rect dialog, float listTop)
         row(std::string(BuiltIns[i]), {}, false);
     for (const auto &[name, expression] : curves_->table)
         row(name, {}, !ValidName(name) || Validate(expression).has_value());
-    Button({dialog.x + 24, y + 6, 84, 30}, std::wstring(texts_.Get("Editor.add")), [](const EditorActionContext &context) {
+    Button({dialog.x + 24, y + 6, 84, 30}, std::wstring(texts_->Get("Editor.add")), [](const EditorActionContext &context) {
         auto &curves = *context.view.curves_;
         std::string name = "Curve";
         for (int i = 1; curves.table.contains(name); ++i)
@@ -182,9 +182,9 @@ float EditorView::DrawCurveEditor(Rect area, const CurveChoice &choice)
     if (choice.editable)
     {
         // A rename takes effect on Enter or leaving the field; the expression is checked as it is typed.
-        InputField(nameField, std::wstring(texts_.Get("Editor.curveName")), Wide(curves_->selected),
+        InputField(nameField, std::wstring(texts_->Get("Editor.curveName")), Wide(curves_->selected),
                    [](const EditorActionContext &context, const std::string &typed) { return context.view.RenameCurve(typed); });
-        InputField(expressionField, std::wstring(texts_.Get("Editor.curveExpression")), Wide(choice.expression),
+        InputField(expressionField, std::wstring(texts_->Get("Editor.curveExpression")), Wide(choice.expression),
                    [](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
                        auto &curves = *context.view.curves_;
                        curves.table[curves.selected] = typed;
@@ -200,19 +200,19 @@ float EditorView::DrawCurveEditor(Rect area, const CurveChoice &choice)
     }
     else
     {
-        readOnlyField(nameField, std::wstring(texts_.Get("Editor.curveName")), Wide(curves_->selected));
-        readOnlyField(expressionField, std::wstring(texts_.Get("Editor.curveExpression")), Wide(choice.expression));
+        readOnlyField(nameField, std::wstring(texts_->Get("Editor.curveName")), Wide(curves_->selected));
+        readOnlyField(expressionField, std::wstring(texts_->Get("Editor.curveExpression")), Wide(choice.expression));
     }
     top += 118;
     if (choice.builtIn)
         return top + 4;
     const auto problem = Validate(choice.expression);
     const bool nameOk = ValidName(curves_->selected);
-    std::wstring status = !nameOk     ? std::wstring(texts_.Get("Editor.curveNameError"))
+    std::wstring status = !nameOk     ? std::wstring(texts_->Get("Editor.curveNameError"))
                           : problem   ? Wide(problem->message)
-                                      : std::wstring(texts_.Get("Editor.curveValid"));
+                                      : std::wstring(texts_->Get("Editor.curveValid"));
     if (problem && problem->position)
-        status += texts_.Format("Editor.curvePositionFormat", *problem->position + 1);
+        status += texts_->Format("Editor.curvePositionFormat", *problem->position + 1);
     Label({left, top, editWidth, 18}, status, {12, nameOk && !problem ? theme::Ok : theme::Danger, TextAlignment::Leading, 700});
     // Insertion chips append at the end of the expression.
     float x = left;
@@ -285,7 +285,7 @@ void EditorView::DrawCurveActions(Rect dialog, const CurveChoice &choice)
             context.state.RequestRebuild();
         });
     Button({dialog.x + dialog.width - 24 - 96 - 8 - 96, actions, 96, 32}, std::wstring(Texts().cancel), [](const EditorActionContext &context) { context.view.CloseCurves(); });
-    Button({dialog.x + dialog.width - 24 - 96, actions, 96, 32}, std::wstring(texts_.Get("Editor.applyRow")),
+    Button({dialog.x + dialog.width - 24 - 96, actions, 96, 32}, std::wstring(texts_->Get("Editor.applyRow")),
            [](const EditorActionContext &context) { context.view.ApplyCurves(); }, true);
 }
 

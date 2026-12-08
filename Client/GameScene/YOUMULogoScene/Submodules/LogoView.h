@@ -38,6 +38,11 @@ class LogoView final
     // skin, theme: the game client's, which outlive every Scene; the options panel changes the skin.
     LogoView(PhantomCore::ScreenVisual2DManager &screenVisuals, TextCatalog &texts, OptionSettings &options,
              SkinSetSelection &skin, const UiTheme &theme) noexcept;
+    // player_ is declared before the Canvas handle (its art lease outlives the Canvas), so a view destroyed without
+    // Shutdown (an early exit) still forgets the player's nodes first.
+    ~LogoView() { Shutdown(); }
+    LogoView(const LogoView &) = delete;
+    LogoView &operator=(const LogoView &) = delete;
 
     void Initialize(const PhantomCore::EngineServices &services);
     void BeginScene();

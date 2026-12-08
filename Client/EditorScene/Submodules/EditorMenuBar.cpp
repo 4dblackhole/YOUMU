@@ -81,22 +81,22 @@ namespace
 
 void EditorMenuBar::Initialize(Visual2DCanvas &canvas, Visual2DNode &parent, TextCatalog &texts)
 {
-    canvas_ = &canvas;
-    texts_ = &texts;
-    bar_ = &CreatePanel(parent, {}, "Editor.MenuBar");
+    canvas_ = canvas;
+    texts_ = texts;
+    bar_ = CreatePanel(parent, {}, "Editor.MenuBar");
     bar_->SetZIndex(BarZ);
-    const auto &look = theme_.Editor().menuButton;
-    file_ = &ui_kit::Button(look, *bar_, {0, 0, FileWidth, Height}, L"File", "Editor.Menu.File");
-    edit_ = &ui_kit::Button(look, *bar_, {FileWidth, 0, EditWidth, Height}, L"Edit", "Editor.Menu.Edit");
-    title_ = &CreateLabel(*bar_, {}, L"", "Editor.Document.Title");
-    artist_ = &CreateLabel(*bar_, {}, L"", "Editor.Document.Artist");
-    pattern_ = &CreateLabel(*bar_, {}, L"", "Editor.Document.Pattern");
-    dirtyDot_ = &CreatePanel(*bar_, {}, "Editor.Document.Unsaved");
+    const auto &look = theme_->Editor().menuButton;
+    file_ = ui_kit::Button(look, *bar_, {0, 0, FileWidth, Height}, L"File", "Editor.Menu.File");
+    edit_ = ui_kit::Button(look, *bar_, {FileWidth, 0, EditWidth, Height}, L"Edit", "Editor.Menu.Edit");
+    title_ = CreateLabel(*bar_, {}, L"", "Editor.Document.Title");
+    artist_ = CreateLabel(*bar_, {}, L"", "Editor.Document.Artist");
+    pattern_ = CreateLabel(*bar_, {}, L"", "Editor.Document.Pattern");
+    dirtyDot_ = CreatePanel(*bar_, {}, "Editor.Document.Unsaved");
     dirtyDot_->GetComponent<SpriteVisualComponent>()->SetCornerRadius(DotRadius);
-    newBadge_ = &CreatePanel(*bar_, {}, "Editor.Document.New");
-    newLabel_ = &CreateLabel(*newBadge_, {}, L"", "Editor.Document.NewLabel");
-    modeBadge_ = &CreatePanel(*bar_, {}, "Editor.Document.Mode");
-    modeLabel_ = &CreateLabel(*modeBadge_, {}, L"", "Editor.Document.ModeLabel");
+    newBadge_ = CreatePanel(*bar_, {}, "Editor.Document.New");
+    newLabel_ = CreateLabel(*newBadge_, {}, L"", "Editor.Document.NewLabel");
+    modeBadge_ = CreatePanel(*bar_, {}, "Editor.Document.Mode");
+    modeLabel_ = CreateLabel(*modeBadge_, {}, L"", "Editor.Document.ModeLabel");
     Restyle();
     Resize(width_, scale_);
 }
@@ -105,12 +105,12 @@ void EditorMenuBar::Restyle()
 {
     if (bar_ == nullptr)
         return;
-    const auto &looks = theme_.Editor();
+    const auto &looks = theme_->Editor();
     Tint(*bar_, looks.menuBar);
     Tint(*dirtyDot_, looks.unsaved);
     Tint(*newBadge_, looks.newBadge);
     Tint(*modeBadge_, looks.modeBadge);
-    for (Visual2DNode *button : {file_, edit_})
+    for (Visual2DNode *button : {file_.Get(), edit_.Get()})
         button->GetComponent<ButtonStyleComponent>()->SetStyle(looks.menuButton);
 }
 
@@ -140,7 +140,7 @@ void EditorMenuBar::LayoutDocument()
         node.SetBounds({x, (Height - line) * .5F, w, line});
         x += w + DocumentGap;
     };
-    const auto &looks = theme_.Editor();
+    const auto &looks = theme_->Editor();
     place(*title_, document_.title, looks.title.size);
     place(*artist_, document_.artist.empty() ? std::wstring{} : L"· " + document_.artist, looks.artist.size);
     place(*pattern_, document_.pattern.empty() ? std::wstring{} : L"[" + document_.pattern + L"]", looks.pattern.size);
@@ -161,8 +161,8 @@ void EditorMenuBar::Show(const EditorMenuDocument &document, const bool dirty)
     if (bar_ == nullptr)
         return;
     document_ = document;
-    const UiFonts &fonts = theme_.Fonts();
-    const auto &looks = theme_.Editor();
+    const UiFonts &fonts = theme_->Fonts();
+    const auto &looks = theme_->Editor();
     using editor_nodes::ShowText;
     Caption(*file_, std::wstring(texts_->Get("Editor.fileMenu")));
     Caption(*edit_, std::wstring(texts_->Get("Editor.editMenu")));
@@ -211,7 +211,7 @@ void EditorMenuBar::Toggle(const EditorMenu menu, const bool keyboard)
     std::vector<PopupMenuItem> items;
     for (const MenuItem &item : Items(menu))
         items.push_back({std::wstring(texts_->Get(item.label)), false, std::wstring(item.shortcut)});
-    PopupMenuStyle style = theme_.Editor().menu;
+    PopupMenuStyle style = theme_->Editor().menu;
     style.list = style.list.Scaled(scale_);
     style.width *= scale_;
     Visual2DNode &button = ButtonOf(menu);
@@ -251,7 +251,7 @@ EditorMenuBar::Answer EditorMenuBar::Handle(const Action &action)
 
 bool EditorMenuBar::Contains(const Visual2DNode &node) const noexcept
 {
-    return editor_nodes::IsWithin(node, bar_);
+    return editor_nodes::IsWithin(node, bar_.Get());
 }
 
 void EditorMenuBar::Shutdown() noexcept
@@ -259,8 +259,17 @@ void EditorMenuBar::Shutdown() noexcept
     Close();
     if (bar_ != nullptr)
         bar_->SetVisible(false);
-    canvas_ = nullptr;
-    texts_ = nullptr;
-    bar_ = file_ = edit_ = nullptr;
-    title_ = artist_ = pattern_ = dirtyDot_ = modeBadge_ = modeLabel_ = newBadge_ = newLabel_ = nullptr;
+    canvas_.Reset();
+    texts_.Reset();
+    bar_.Reset();
+    file_.Reset();
+    edit_.Reset();
+    title_.Reset();
+    artist_.Reset();
+    pattern_.Reset();
+    dirtyDot_.Reset();
+    modeBadge_.Reset();
+    modeLabel_.Reset();
+    newBadge_.Reset();
+    newLabel_.Reset();
 }

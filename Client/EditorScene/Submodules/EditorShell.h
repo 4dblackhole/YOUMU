@@ -79,9 +79,9 @@ class EditorShell final
     };
     [[nodiscard]] const Controls &FooterControls() const noexcept { return controls_; }
     [[nodiscard]] EditorForm &Footer() noexcept { return *footer_; }
-    [[nodiscard]] PhantomCore::Visual2DNode *Timeline() const noexcept { return timeline_; }
-    [[nodiscard]] PhantomCore::Visual2DNode *Tabs() const noexcept { return tabs_; }
-    [[nodiscard]] PhantomCore::Visual2DNode *StatusLine() const noexcept { return status_; }
+    [[nodiscard]] PhantomCore::Visual2DNode *Timeline() const noexcept { return timeline_.Get(); }
+    [[nodiscard]] PhantomCore::Visual2DNode *Tabs() const noexcept { return tabs_.Get(); }
+    [[nodiscard]] PhantomCore::Visual2DNode *StatusLine() const noexcept { return status_.Get(); }
 
   private:
     [[nodiscard]] bool Moved(Part part, const EditorWorkspace &state);
@@ -96,16 +96,16 @@ class EditorShell final
     // The theme's looks into the shell's nodes; every part shows again.
     void Restyle();
 
-    const UiTheme &theme_;
+    PhantomCore::Borrowed<const UiTheme> theme_;
     EditorMenuBar menus_;
     // Between Initialize and Shutdown: the game's texts, which outlive every scene.
-    TextCatalog *texts_{};
+    PhantomCore::Borrowed<TextCatalog> texts_;
     std::array<std::string_view, EditorTabCount> tabKeys_{};
     // Nodes under the frame node, owned by the Canvas; Shutdown removes them.
-    PhantomCore::Visual2DNode *frame_{}, *tabBar_{}, *tabRule_{}, *tabs_{}, *status_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> frame_, tabBar_, tabRule_, tabs_, status_;
     // The footer's own nodes (Canvas-owned, removed with the footer).
-    PhantomCore::Visual2DNode *footerNode_{}, *footerRule_{}, *rateFrame_{};
-    PhantomCore::Visual2DNode *timeline_{}, *length_{}; // Canvas-owned, under footerNode_.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> footerNode_, footerRule_, rateFrame_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> timeline_, length_; // Canvas-owned, under footerNode_.
     // The footer's buttons and field under footerNode_, from Initialize until Shutdown.
     std::optional<EditorForm> footer_;
     Controls controls_{};
