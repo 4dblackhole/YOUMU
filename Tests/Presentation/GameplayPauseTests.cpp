@@ -421,6 +421,9 @@ namespace
     int musicLoadingPolls{};
     int sampleDelayMs{};
     std::chrono::steady_clock::time_point samplesReadyAt{};
+    // A music file that takes this long to decode; CancelLoading (the engine's DiscardClip) ends it at once.
+    int musicDecodeMs{};
+    std::size_t musicDecodeCancels{};
     struct ClipState
     {
         bool music{};
@@ -526,10 +529,20 @@ namespace
             state_->music = music;
             if (!music && sampleDelayMs)
                 samplesReadyAt = state_->readyAt = std::chrono::steady_clock::now() + std::chrono::milliseconds{sampleDelayMs};
+            if (music && musicDecodeMs)
+                state_->readyAt = std::chrono::steady_clock::now() + std::chrono::milliseconds{musicDecodeMs};
             ++clipLoads;
             ++liveClips;
         }
         ~Clip() override { --liveClips; }
+        bool CancelLoading() noexcept override
+        {
+            if (!state_->music || std::chrono::steady_clock::now() >= state_->readyAt)
+                return false;
+            state_->readyAt = std::chrono::steady_clock::now();
+            ++musicDecodeCancels;
+            return true;
+        }
         Clip(const Clip &) = delete;
         Clip &operator=(const Clip &) = delete;
         bool PrepareTimeStretch(double rate, std::string &error) override
@@ -1308,6 +1321,7 @@ namespace
                 CheckSkipStress(ctx);
                 CheckSkipEdges(ctx);
                 CheckLocalOffsetKeys(ctx);
+                CheckLocalOffsetKeyMatrix(ctx);
                 CheckPlayWithoutMusic(ctx);
                 CheckUnreadableMusic(ctx);
                 CheckLoadingSettings();
@@ -2127,7 +2141,75 @@ namespace
             failMusicLoads = false;
         }
 
-        // +/- change the pattern's local offset by 5 ms (Alt 1 ms, Shift 20 ms) only before the first
+        // Every offset key with every step modifier, on the loading screen (the start held) and in play: main-row and
+        // numeric-pad plus and minus x no modifier 5 ms, Ctrl 1 ms, Shift 20 ms, Ctrl with Shift 1 ms (Ctrl wins,
+        // pressed in either order), left and right modifiers, the modifier pressed before the key in the same frame.
+        // Alt is no step modifier: Alt with +/- is 5 ms, and Alt with Shift 20 ms. Keys reach the game as the physical
+        // key on every keyboard layout (the Korean layout's Alt+= as VK_JUNJA is normalized by the engine, PhantomCore
+        // NormalizeRawKey, and checked by its CPU tests).
+        void CheckLocalOffsetKeyMatrix(const UpdateContext &ctx)
+        {
+            struct Step
+            {
+                std::vector<std::uint16_t> modifiers;
+                std::int32_t ms;
+            };
+            const std::array<Step, 11> steps{{{{}, 5},
+                                             {{VK_LCONTROL}, 1},
+                                             {{VK_RCONTROL}, 1},
+                                             {{VK_LSHIFT}, 20},
+                                             {{VK_RSHIFT}, 20},
+                                             {{VK_LCONTROL, VK_LSHIFT}, 1},
+                                             {{VK_LSHIFT, VK_LCONTROL}, 1},
+                                             {{VK_RSHIFT, VK_RCONTROL}, 1},
+                                             {{VK_LMENU}, 5},
+                                             {{VK_RMENU}, 5},
+                                             {{VK_LMENU, VK_LSHIFT}, 20}}};
+            for (const bool playing : {false, true})
+            {
+                auto pattern = Pattern();
+                pattern.notes.push_back({.position = {0, {}}, .keyType = 1});
+                auto loaded = TaikoMode(PlaySessionOptions{}).CreateSession(pattern);
+                Check(loaded.Succeeded(), "Offset key matrix fixture must load.");
+                GameplaySessionController controller({"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, skins_,
+                                                     workers_, false, std::move(loaded.session));
+                controller.InitializeSession();
+                controller.SetStartHeld(!playing);
+                controller.Start(*services_, RhythmTime{-20'000'000});
+                if (playing)
+                    WaitForGameplay(controller, ctx);
+                InputState input;
+                const auto press = [&](const std::vector<std::uint16_t> &modifiers, const std::uint16_t key)
+                {
+                    const auto ticks = ctx.audio.CaptureClockSnapshot().performanceCounterTicks;
+                    InputStateTestAccess::Begin(input);
+                    for (const auto modifier : modifiers)
+                        InputStateTestAccess::Press(input, modifier, ticks);
+                    InputStateTestAccess::Press(input, key, ticks);
+                    controller.Update({0.0, ctx.totalSeconds, ctx.updateIndex, input, ctx.audio, {}});
+                    InputStateTestAccess::Begin(input);
+                    InputStateTestAccess::Release(input, key, ticks);
+                    for (const auto modifier : modifiers)
+                        InputStateTestAccess::Release(input, modifier, ticks);
+                    controller.Update({0.0, ctx.totalSeconds, ctx.updateIndex, input, ctx.audio, {}});
+                };
+                const PlayState state = playing ? PlayState::Gameplay : PlayState::Loading;
+                for (const auto &step : steps)
+                    for (const auto &[plus, minus] :
+                         {std::pair{VK_OEM_PLUS, VK_OEM_MINUS}, std::pair{VK_ADD, VK_SUBTRACT}})
+                    {
+                        const auto before = controller.LocalOffsetMs();
+                        press(step.modifiers, static_cast<std::uint16_t>(plus));
+                        Check(controller.LocalOffsetMs() == before + step.ms, "Plus adds its step.");
+                        press(step.modifiers, static_cast<std::uint16_t>(minus));
+                        Check(controller.LocalOffsetMs() == before && controller.CurrentState() == state,
+                              "Minus removes the same step, and the screen stays.");
+                    }
+                Check(controller.LocalOffsetRevision() == steps.size() * 4, "Every press changed the offset once.");
+                controller.Shutdown();
+            }
+        }
+        // +/- change the pattern's local offset by 5 ms (Ctrl 1 ms, Shift 20 ms) only before the first
         // note's time; the chart clock moves back by the change while the music keeps playing.
         void CheckLocalOffsetKeys(const UpdateContext &ctx)
         {
@@ -2163,13 +2245,13 @@ namespace
                   "Plus adds 5 ms.");
             Check(controller.Time() < before + RhythmDuration{200'000},
                   "The chart clock keeps running (moved back by the change, not restarted).");
-            // Raw Input reports the modifier of each side (VK_LMENU, VK_RSHIFT), never VK_MENU or VK_SHIFT.
-            press({VK_LMENU, VK_OEM_MINUS});
-            Check(controller.LocalOffsetMs() == 14, "Left Alt with minus removes 1 ms.");
+            // Raw Input reports the modifier of each side (VK_LCONTROL, VK_RSHIFT), never VK_CONTROL or VK_SHIFT.
+            press({VK_LCONTROL, VK_OEM_MINUS});
+            Check(controller.LocalOffsetMs() == 14, "Left Ctrl with minus removes 1 ms.");
             press({VK_RSHIFT, VK_ADD});
             Check(controller.LocalOffsetMs() == 34, "Right Shift with the numeric-pad plus adds 20 ms.");
-            press({VK_RMENU, VK_ADD});
-            Check(controller.LocalOffsetMs() == 35, "Right Alt with the numeric-pad plus adds 1 ms.");
+            press({VK_RCONTROL, VK_ADD});
+            Check(controller.LocalOffsetMs() == 35, "Right Ctrl with the numeric-pad plus adds 1 ms.");
             press({VK_LSHIFT, VK_OEM_MINUS});
             Check(controller.LocalOffsetMs() == 15, "Left Shift with minus removes 20 ms.");
             press({VK_SUBTRACT});
@@ -2327,11 +2409,16 @@ namespace
 
             // The offset keys (both rows), their step modifiers, the tool keys and Esc never start; pressing one counts
             // as activity, letting it go does not.
+            // So do system and device keys: Tab (Alt+Tab), locks, Pause, PrintScreen, Windows and menu keys, IME keys,
+            // volume, media and browser keys.
             for (const std::uint16_t key : std::initializer_list<std::uint16_t>{
                      VK_OEM_PLUS, VK_OEM_MINUS, VK_ADD, VK_SUBTRACT, VK_LSHIFT, VK_RSHIFT, VK_LMENU, VK_LCONTROL, VK_F7,
-                     VK_F12, VK_ESCAPE})
+                     VK_F8, VK_F9, VK_F12, VK_ESCAPE, VK_TAB, VK_CAPITAL, VK_NUMLOCK, VK_SCROLL, VK_PAUSE, VK_SNAPSHOT,
+                     VK_LWIN, VK_APPS, VK_HANGUL, VK_HANJA, VK_JUNJA, VK_PROCESSKEY, VK_OEM_ENLW, VK_VOLUME_UP,
+                     VK_VOLUME_MUTE, VK_MEDIA_PLAY_PAUSE, VK_BROWSER_BACK, VK_LAUNCH_MAIL, VK_SLEEP})
             {
-                Check(LoadingStartWait::KeepsWaiting(key), "The offset, modifier, tool and Esc keys keep the wait.");
+                Check(LoadingStartWait::KeepsWaiting(key),
+                      "Offset, modifier, tool, system and device keys keep the wait.");
                 wait.Begin(true);
                 Check(idle(0.9), "Idle time before a kept key counts.");
                 Check(press(key, {0.05}), "A kept key does not start; it counts as activity.");
@@ -2340,9 +2427,11 @@ namespace
             }
 
             // Any other key starts at once, also over the plate and with the window inactive, and stays decided.
-            for (const std::uint16_t key : std::initializer_list<std::uint16_t>{VK_RETURN, VK_SPACE, VK_TAB, 'Q', 'F'})
+            for (const std::uint16_t key :
+                 std::initializer_list<std::uint16_t>{VK_RETURN, VK_SPACE, 'Q', 'F', '7', VK_F1, VK_OEM_COMMA, VK_UP})
             {
-                Check(!LoadingStartWait::KeepsWaiting(key), "Enter, Space, letters and play keys are start keys.");
+                Check(!LoadingStartWait::KeepsWaiting(key),
+                      "Enter, Space, letters, digits and other keys are start keys.");
                 wait.Begin(true);
                 Check(idle(0.5, {0, true, true}), "The plate holds the start.");
                 Check(!press(key, {0.01, false, true}), "A start key starts at once, even over the plate.");
@@ -2385,6 +2474,18 @@ namespace
             wait.Begin(true);
             Check(!idle(1.5), "A load that already took 1 idle second starts as soon as it is ready.");
 
+            // A play key always starts, also one the wait would keep (the player bound + to a lane): it is the play.
+            PhysicalKeySet playKeys;
+            playKeys.Insert(VK_OEM_PLUS);
+            wait.SetPlayKeys(playKeys);
+            wait.Begin(true);
+            Check(!press(VK_OEM_PLUS), "A play key on + starts the attempt.");
+            wait.Begin(true);
+            Check(press(VK_OEM_MINUS, {0.05}) && release(VK_OEM_MINUS, {0.05}), "The other offset key still keeps it.");
+            wait.SetPlayKeys({});
+            wait.Begin(true);
+            Check(press(VK_OEM_PLUS, {0.05}), "Without that binding + keeps the wait again.");
+
             wait.Begin(false);
             Check(!idle(0.01), "After a Retry the idle wait does not apply.");
             Check(idle(0.5, {0, true, true}), "After a Retry the plate still holds the start.");
@@ -2416,7 +2517,7 @@ namespace
             }
             Check(controller.CurrentState() == PlayState::Loading && !controller.AttemptStarted(),
                   "A held start keeps the attempt on the loading screen.");
-            // The -/+ keys work on the loading screen with the same steps: 5 ms, Alt 1 ms, Shift 20 ms.
+            // The -/+ keys work on the loading screen with the same steps: 5 ms, Ctrl 1 ms, Shift 20 ms.
             const auto press = [&](std::initializer_list<std::uint16_t> keys)
             {
                 const auto ticks = ctx.audio.CaptureClockSnapshot().performanceCounterTicks;
@@ -2430,16 +2531,19 @@ namespace
                 controller.Update({0.005, ctx.totalSeconds, ctx.updateIndex, input, ctx.audio, {}});
             };
             press({VK_OEM_PLUS});
-            press({VK_RMENU, VK_OEM_PLUS});
-            Check(controller.LocalOffsetMs() == 6, "On the loading screen plus adds 5 ms, and 1 ms with Alt.");
+            press({VK_RCONTROL, VK_OEM_PLUS});
+            Check(controller.LocalOffsetMs() == 6, "On the loading screen plus adds 5 ms, and 1 ms with Ctrl.");
             press({VK_LSHIFT, VK_SUBTRACT});
             Check(controller.LocalOffsetMs() == -14 && controller.CurrentState() == PlayState::Loading,
                   "On the loading screen Shift with minus removes 20 ms, and the screen stays.");
             // The loading plate's buttons take the step from the same rule.
             InputStateTestAccess::Begin(input);
             Check(GameplaySessionController::LocalOffsetStepMs(input) == 5, "A button press without a modifier is 5 ms.");
+            InputStateTestAccess::Press(input, VK_LCONTROL, 0);
+            Check(GameplaySessionController::LocalOffsetStepMs(input) == 1, "A button press with Ctrl is 1 ms.");
+            InputStateTestAccess::Release(input, VK_LCONTROL, 0);
             InputStateTestAccess::Press(input, VK_LMENU, 0);
-            Check(GameplaySessionController::LocalOffsetStepMs(input) == 1, "A button press with Alt is 1 ms.");
+            Check(GameplaySessionController::LocalOffsetStepMs(input) == 5, "Alt is no step modifier: 5 ms.");
             InputStateTestAccess::Release(input, VK_LMENU, 0);
             InputStateTestAccess::Press(input, VK_RSHIFT, 0);
             Check(GameplaySessionController::LocalOffsetStepMs(input) == 20, "A button press with Shift is 20 ms.");
@@ -3215,8 +3319,19 @@ namespace
         std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path,
                                                              const ImageFit fit) override
         { return inner_.LoadImageFile(path, fit); }
+        // A request for slowImage stays Pending until slowUntil (its read still running), and says so in slowPending.
         ImagePreparationStatus PrepareImages(std::span<const ImageRequest> requests) override
-        { return inner_.PrepareImages(requests); }
+        {
+            auto status = inner_.PrepareImages(requests);
+            const auto slow = [this](const ImageRequest &request) { return request.path.filename() == slowImage; };
+            const bool reading = std::chrono::steady_clock::now() < slowUntil;
+            if (reading && std::ranges::any_of(requests, slow))
+            {
+                slowPending = true;
+                return ImagePreparation::Pending;
+            }
+            return status;
+        }
         std::optional<Size> GetImageSize(ImageHandle image) const noexcept override
         { return inner_.GetImageSize(image); }
         std::variant<ImageHandle, std::string> CreatePixelImage(std::uint32_t w, std::uint32_t h,
@@ -3253,6 +3368,9 @@ namespace
             return seen;
         }
         bool skipDrawn{}, menuDrawn{}, loadingDrawn{};
+        std::filesystem::path slowImage;
+        std::chrono::steady_clock::time_point slowUntil{};
+        bool slowPending{};
 
       private:
         Visual2DRenderSystem &inner_;
@@ -3558,14 +3676,19 @@ namespace
     };
     // Esc on the loading screen goes straight back to song select: no pause menu, no result, and whatever the play
     // Scene held is let go (canvases, image leases, voices, sound files) by the frame song select shows. Rounds
-    // repeat the entry quickly in four ways: Esc in the play Scene's first frame (the chart still opening on a
-    // worker in every other such round), Esc after the loading screen showed for a while, and a start key before
-    // the attempt was ready (it starts once ready), after which Esc pauses, and the loading screen a Retry opened
-    // leaves on Esc too, while Esc during the Retry's fade is ignored. The hidden test window is never active, so
-    // without a start key the attempt waits on the loading screen.
+    // repeat the entry quickly in six ways:
+    // 0. Esc in the play Scene's first frame (the chart still opening on a worker in every other such round);
+    // 1. Esc after the loading screen showed for a while;
+    // 2. a start key before the attempt was ready (it starts once ready), then Esc pauses, the menu's Retry, Esc in
+    //    the Retry's fade (ignored), and Esc on the loading screen the Retry opened;
+    // 3. Esc while the BG is still being read and the music still decoding (both slow): the decode is cancelled;
+    // 4. a start key, then a hit sound fails to load and the menu opens; its Retry opens a loading screen that waits
+    //    like a first entry (the early start key is forgotten), and Esc there;
+    // 5. Esc while dragging the brightness slider: the dragged value is saved to Option.ini.
+    // The hidden test window is never active, so without a start key the attempt waits on the loading screen.
     class LoadingEscapeClient final : public IGameClient
     {
-        enum class Phase { SongSelect, Loading, Started, Menu, RetryFade, Reloaded, Leaving };
+        enum class Phase { SongSelect, Loading, Started, Menu, RetryFade, Reloaded, Failed, Dragging, Leaving };
 
       public:
         explicit LoadingEscapeClient(bool &verified) : verified_(verified) {}
@@ -3587,11 +3710,16 @@ namespace
             scenes_.Initialize(*services_);
             Check(scenes_.RegisterScene<SongSelectStub>(std::string(LobbySceneId), SceneRetention::KeepAlive),
                   "Register the song select stub.");
+            std::error_code ignored;
+            std::filesystem::remove_all(optionFolder_, ignored);
+            std::filesystem::create_directories(optionFolder_, ignored);
+            const auto loadWarning = options_.Load();
+            Check(!loadWarning, "A new Option.ini loads with defaults.");
             Check(scenes_.RegisterScene<RhythmTestScene>(std::string(RhythmTestSceneId), SceneRetention::DestroyOnExit,
                                                          std::ref(store_), std::ref(playback_), std::ref(workers_),
                                                          std::ref(visuals_), std::cref(skins_), std::cref(fonts_),
                                                          std::cref(assets_), false, std::ref(texts_),
-                                                         std::ref(result_)),
+                                                         std::ref(result_), std::ref(options_)),
                   "Register the play Scene.");
             Check(scenes_.Start(LobbySceneId), "Song select starts.");
             canvases_ = visuals_.CanvasCount();
@@ -3642,11 +3770,18 @@ namespace
             scenes_.Shutdown();
             playback_.StopAll();
             visuals_.Shutdown();
+            failSampleLoads = false;
+            musicDecodeMs = 0;
+            std::error_code ignored;
+            std::filesystem::remove_all(optionFolder_, ignored);
         }
 
       private:
-        static constexpr int Rounds = 24, HeldFrames = 30;
-        static constexpr double TimeoutSeconds = 90, FadeMargin = 0.4, SettleSeconds = 0.5;
+        static constexpr int Kinds = 6, Rounds = 24, HeldFrames = 30, SlowReadMs = 1500;
+        static constexpr double TimeoutSeconds = 120, FadeMargin = 0.4, SettleSeconds = 0.5, EscapeDuringRead = 0.15;
+        // The brightness slider's row on the plate, in window pixels (GameplayLoadingSettings: the plate 304 wide,
+        // 40 from the right, 200 high and centred; the track 20 from its left, 212 long, its row 60..96 from its top).
+        static constexpr float TrackFromRight = 40 + 304 - 20, TrackLength = 212, TrackAboveCentre = 100 - 78;
 
         void Press(const std::uint16_t key)
         {
@@ -3660,12 +3795,26 @@ namespace
             InputStateTestAccess::Pointer(input_, static_cast<float>(window.width) - 192.0F,
                                           static_cast<float>(window.height) * 0.5F - 80.0F);
         }
-        void Enter()
+        // Puts the pointer on the brightness track at percent of its length.
+        void PointAtTrack(const int percent)
         {
+            const auto window = services_->window.ClientSize();
+            const float x = static_cast<float>(window.width) - TrackFromRight + TrackLength * percent / 100;
+            InputStateTestAccess::Pointer(input_, x, static_cast<float>(window.height) * 0.5F - TrackAboveCentre);
+        }
+        void Enter(const double now)
+        {
+            const int kind = round_ % Kinds;
             GameplayLaunchRequest request{"probe.ymp", {}, "probe-music.mp3", "Taiko"};
             request.backgroundPath = background_;
+            enteredAt_ = now;
+            failSampleLoads = kind == 4;
+            musicDecodeMs = kind == 3 ? SlowReadMs : 0;
+            rendering_->slowImage = kind == 3 ? background_.filename() : std::filesystem::path{};
+            rendering_->slowUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds{SlowReadMs};
+            rendering_->slowPending = false;
             // Every other first-frame round opens its chart on a worker, which is still running when Esc comes.
-            if (round_ % 8 == 4)
+            if (round_ % (Kinds * 2) == Kinds)
                 store_.Set({"youmu loading escape no such chart.ymp", {}, "probe-music.mp3", "Taiko"});
             else
             {
@@ -3680,6 +3829,8 @@ namespace
         void Leave()
         {
             leftAt_ = lastNow_;
+            readingAtLeave_ = rendering_->slowPending;
+            cancelsAtLeave_ = musicDecodeCancels;
             Press(VK_ESCAPE);
             phase_ = Phase::Leaving;
             frames_ = 0;
@@ -3694,17 +3845,18 @@ namespace
         {
             lastNow_ = now;
             ++frames_;
-            const int kind = round_ % 4;
+            const int kind = round_ % Kinds;
             const bool inPlay = scenes_.CurrentSceneId() == RhythmTestSceneId;
             switch (phase_)
             {
             case Phase::SongSelect:
                 if (round_ == Rounds)
                     return false;
-                Enter();
+                Enter(now);
                 return true;
             case Phase::Leaving:
                 Check(!drawn.menu, "Esc on the loading screen opens no pause menu.");
+                InputStateTestAccess::Button(input_, false);
                 if (inPlay)
                 {
                     Check(frames_ < 3, "Esc on the loading screen leaves for song select in the next frame.");
@@ -3724,6 +3876,11 @@ namespace
                     return true;
                 }
                 longestRelease_ = std::max(longestRelease_, now - leftAt_);
+                if (kind == 3)
+                    Check(readingAtLeave_ && musicDecodeCancels == cancelsAtLeave_ + 1,
+                          "Esc during the BG read and the music decode cancels the decode and drops the read.");
+                if (kind == 5)
+                    CheckSavedBrightness();
                 ++round_;
                 phase_ = Phase::SongSelect;
                 return true;
@@ -3742,8 +3899,36 @@ namespace
                     PointAtPlate();
                     phase_ = Phase::Started;
                 }
-                else if (kind == 3 && drawn.loading)
-                    Leave(); // The loading screen showed, the BG read and the music preparing.
+                else if (kind == 3 && drawn.loading && now - enteredAt_ >= EscapeDuringRead)
+                    Leave(); // The BG still being read and the music still decoding.
+                else if (kind == 4)
+                {
+                    Press('Q'); // Decided before the hit sounds fail.
+                    phase_ = Phase::Failed;
+                }
+                else if (kind == 5 && drawn.loading)
+                {
+                    PointAtTrack(dragFrom_);
+                    InputStateTestAccess::Button(input_, true);
+                    phase_ = Phase::Dragging;
+                    frames_ = 0;
+                }
+                return true;
+            case Phase::Failed:
+                if (!drawn.menu)
+                    return true;
+                // The failed preparation's menu selects Retry, which loads the hit sounds again (now readable).
+                failSampleLoads = false;
+                Press(VK_RETURN);
+                retryAt_ = now;
+                phase_ = Phase::RetryFade;
+                escapeInFade_ = true; // No Esc in this fade: it is checked in kind 2.
+                return true;
+            case Phase::Dragging:
+                PointAtTrack(dragTo_); // Still held.
+                if (frames_ < 3)
+                    return true;
+                Leave(); // Esc with the slider in hand.
                 return true;
             case Phase::Started:
                 PointAtPlate();
@@ -3770,7 +3955,8 @@ namespace
                 phase_ = Phase::RetryFade;
                 return true;
             case Phase::RetryFade:
-                PointAtPlate();
+                if (kind == 2)
+                    PointAtPlate();
                 if (now - retryAt_ < GameplaySessionController::RetryFadeSeconds * 0.5)
                     return true;
                 if (!escapeInFade_)
@@ -3781,24 +3967,44 @@ namespace
                 }
                 Check(inPlay, "Esc during a Retry's fade does not leave.");
                 if (now - retryAt_ >= GameplaySessionController::RetryFadeSeconds + FadeMargin)
+                {
                     phase_ = Phase::Reloaded;
+                    frames_ = 0;
+                }
                 return true;
             case Phase::Reloaded:
-                PointAtPlate(); // The plate holds the restarted attempt on its loading screen.
+                if (kind == 2)
+                    PointAtPlate(); // The plate holds the restarted attempt on its loading screen.
                 Check(inPlay && !drawn.menu && !drawn.skip,
                       "After the Retry the loading screen shows again, Esc in the fade opened no menu.");
+                // After a failed preparation the early start key is forgotten: the loading screen waits as at first.
+                if (kind == 4 && frames_ < HeldFrames)
+                    return true;
                 escapeInFade_ = false;
                 Leave();
                 return true;
             }
             return true;
         }
+        // The slider's dragged value is in the options and in the file, and the next drag goes the other way.
+        void CheckSavedBrightness()
+        {
+            Check(options_.Values().backgroundBrightness == dragTo_,
+                  "Esc while dragging the brightness slider saves the dragged value.");
+            OptionSettings reread(optionFolder_ / "Option.ini", assets_);
+            const auto warning = reread.Load();
+            Check(!warning && reread.Values().backgroundBrightness == dragTo_,
+                  "The dragged brightness is in Option.ini.");
+            std::swap(dragFrom_, dragTo_);
+        }
 
         bool &verified_;
         Phase phase_{Phase::SongSelect};
         int round_{}, frames_{}, menuKeys_{};
-        bool escapeInFade_{};
-        double retryAt_{}, leftAt_{}, lastNow_{}, longestRelease_{};
+        bool escapeInFade_{}, readingAtLeave_{};
+        int dragFrom_{25}, dragTo_{75};
+        std::size_t cancelsAtLeave_{};
+        double retryAt_{}, leftAt_{}, lastNow_{}, longestRelease_{}, enteredAt_{};
         std::int64_t ticks_{};
         std::size_t canvases_{}, leases_{};
         std::chrono::steady_clock::duration longestLeave_{};
@@ -3815,6 +4021,8 @@ namespace
         TextCatalog texts_{assets_};
         PlayResultSlot result_;
         GameplayLaunchStore store_;
+        const std::filesystem::path optionFolder_ = std::filesystem::temp_directory_path() / L"youmu-loading-escape";
+        OptionSettings options_{optionFolder_ / "Option.ini", assets_};
         // Declared last: the play Scene it makes borrows everything above, and goes first.
         SceneManager scenes_;
     };

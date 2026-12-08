@@ -120,6 +120,7 @@ class RhythmTestScene final : public PhantomCore::GameScene
     [[nodiscard]] ScreenErrorParts CurrentScreenError() const;
     [[nodiscard]] ScreenErrorText WidenScreenError(const ScreenErrorParts &parts) const;
     void ShowChartError();
+    [[nodiscard]] PhysicalKeySet PlayKeys() const;
     // Esc before the attempt starts leaves for song select; true when it did.
     bool LeaveLoadingOnEscape(const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &scenes);
     // Widens the error again only when it changed, so a shown error costs no text work per frame.
@@ -183,7 +184,8 @@ class RhythmTestScene final : public PhantomCore::GameScene
     GameplayLoadingSettings loadingSettings_;
     GameplaySkipButton skipButton_;
     LoadingStartWait loadingWait_;
-    bool attemptWasStarted_{}; // A Retry or restart brings the loading screen back.
+    std::uint32_t loadingRestarts_{}; // The controller's Restarts the start wait was last begun for.
+    bool attemptWasStarted_{};        // Whether the attempt before a restart had started.
     PhantomCore::Borrowed<OptionSettings> options_; // The game client's (see the constructors); null only in tests.
     std::uint64_t shownOffsetRevision_{};
     bool presentationReady_{};
