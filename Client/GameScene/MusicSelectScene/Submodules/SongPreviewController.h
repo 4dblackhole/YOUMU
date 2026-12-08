@@ -1,5 +1,6 @@
 #pragma once
 #include "App/MusicLoading.h"
+#include "Audio/ContinuingMusic.h"
 #include "PhantomCore.h"
 #include "MusicPlayerState.h"
 #include <array>
@@ -25,6 +26,9 @@ class SongPreviewController final
         float targetVolume{};
         // A voice started or restarted away from the file start stays paused until its seek is prepared.
         bool awaitingPreparation{};
+        // The Music bus of a completed play's song this slot took over (Adopt): it eases the play's YME effects back.
+        // Dropped with the slot, after the voice stops.
+        std::optional<ReleasedMusicBus> carriedBus;
     };
 
   public:
@@ -33,6 +37,8 @@ class SongPreviewController final
         Repeat,
         Report,
     };
+    // Repeat waits this long after a song ends before it starts it again.
+    static constexpr double RepeatPauseSeconds = 1.0;
 
     explicit SongPreviewController(PhantomCore::AudioPlaybackManager &playback)
         : audioPlayback_(playback)
@@ -58,6 +64,11 @@ class SongPreviewController final
     void SetStartPosition(std::uint64_t startMicroseconds) noexcept;
     // Starts the current song again from its start position, even when it is the same file.
     void RestartTrack();
+    // Takes over the music a completed play left playing: its voice goes on without a break at its rate (Accelerate)
+    // and position, its YME effects ease back, and the player's volume moves from the bus to the voice in the same
+    // frame. It becomes the current song; at its end Repeat waits RepeatPauseSeconds and plays the song from its start
+    // position at normal speed. Without an audio system the music is dropped (stopped).
+    void Adopt(ContinuingMusic music);
     void Play();
     void Pause();
     void TogglePlay();
@@ -114,6 +125,10 @@ class SongPreviewController final
     MusicPlayerState transport_;
     // Where the current song starts and repeats (SyncTrack).
     std::uint64_t startMicroseconds_{};
+    // Source time per second of the current voice: the carried song's Accelerate, otherwise 1.
+    double transportRate_{1.0};
+    // Seconds left before Repeat starts the ended song again; empty unless waiting.
+    std::optional<double> repeatWait_;
     // The start lay past the song's end and was logged; reset when the start or the song changes.
     bool startPastEndReported_{};
     float volumeScale_{1.0F}, appliedVolumeScale_{1.0F};

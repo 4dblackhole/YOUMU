@@ -92,7 +92,8 @@ flowchart TD
   `EndScene → Shutdown → delete` 순서로 파기되어 다음 곡·모드에 상태가 남지 않는다.
 - 세션을 받은 뒤 그림과 오디오를 비동기로 준비한다. Gameplay가 시작되기 전에는 플레이 화면을 보이지 않는다
   ([상태 전이](Gameplay.md#상태-전이)).
-- 결과 `unique_ptr`는 `PlayResultSlot`으로 옮겨지고 Result factory가 소비한다. Result는 카탈로그·채보를 다시 읽지 않고
+- 결과 `unique_ptr`는 `PlayResultSlot`으로 옮겨지고 Result factory가 소비한다. 끝까지 마친 플레이의 음악(`ContinuingMusic`)도
+  같은 슬롯으로 옮겨지고, Result가 매 프레임 갱신하며, 게임 곡 선택이 들어올 때 가져간다(Retry는 플레이가 들어올 때 멈춘다). Result는 카탈로그·채보를 다시 읽지 않고
   BG 경로·오프셋도 snapshot에서 값으로 받는다. `IResultView`가 모드별 표시를 맡는다.
 - Retry는 snapshot을 복원해 새 세션을 만든다. Replay는 비활성이다([플레이 결과](../Features/Gameplay/Results.md)).
 - 플레이 옵션은 launch·session·result에 값으로 고정한다([PlayOptions](../Features/Gameplay/PlayOptions.md)).

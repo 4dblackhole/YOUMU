@@ -29,7 +29,11 @@
   Client는 단일 공개 SDK만 쓴다. 노트·포맷·분석 코드는 UI와 엔진에 의존하지 않는다.
 - Scene은 수명·조립·전환, Controller는 세션·시계·오디오, Presenter는 Canvas·노드를 소유한다.
   자기 상태가 있는 일은 전용 객체에 맡긴다(예: `GameplayAudioSession`, `GameplayNoteView`).
-- 플레이 Scene은 `DestroyOnExit`다. 들어갈 때는 값 snapshot, 나올 때는 결과 데이터만 넘긴다.
+- 플레이 Scene은 `DestroyOnExit`다. 들어갈 때는 값 snapshot, 나올 때는 결과 데이터와, 끝까지 마친 플레이라면 아직 재생 중인
+  음악 객체(`ContinuingMusic`: voice·clip·Music bus와 그 효과) 하나만 넘긴다. 음악은 소유자가 하나이고 move로 넘어간다
+  (플레이 router → `PlayResultSlot` → 곡 선택 재생기). 이유: 결과 화면과 곡 선택에서 남은 곡을 끊지 않고 이어 듣는다
+  (osu!와 같음, 사용자 결정). Retire한 플레이는 넘기지 않는다. 동작: [플레이 결과](../Features/Gameplay/Results.md#음악),
+  [곡 선택](../Features/SongSelect.md#미리듣기와-타이틀-플레이어).
 - 노트는 `INote`/`INoteRule`/`INoteSoundPolicy`와 의미 이벤트로 확장한다.
 - 새 모드는 `IPlayGameMode`, 에디터 모드는 `IEditorMode`와 `IEditorDocument`를 구현한다.
   모드 생성은 `PlayGameModeFactory`의 등록 표, 키 정책은 `ModeInputLayout`, 효과음 파일·키 편집 형태·문구는

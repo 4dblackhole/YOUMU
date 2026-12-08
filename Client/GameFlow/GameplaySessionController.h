@@ -137,6 +137,8 @@ class GameplaySessionController final
     }
     // Transfer an already finalized Ending result once; never retain play objects.
     std::unique_ptr<IPlayResult> TakeResult();
+    // The music a completed play left playing (not a retired one), taken once with the result.
+    [[nodiscard]] std::optional<ContinuingMusic> TakeContinuingMusic() noexcept;
 
     // The pattern's local offset (osu!-style), adjustable before the first note reaches the
     // judgement line. The session was compiled with the launch request's offset; a later
@@ -210,6 +212,8 @@ class GameplaySessionController final
     RhythmTime initialTime_{-2'000'000};
     PlayState state_{PlayState::Loading};
     std::unique_ptr<IPlayResult> result_;
+    // Set by a completed ending, until TakeContinuingMusic.
+    std::optional<ContinuingMusic> continuingMusic_;
     std::optional<PhantomCore::AudioClockSnapshot> playbackStart_;
     std::int64_t gameplayStartTicks_{};
     // QPC time the restart key went down while counting, and the latest restart; earlier presses are ignored.

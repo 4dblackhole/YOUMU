@@ -92,6 +92,8 @@
     <ClCompile Include="App\Main.cpp"><Filter>App</Filter></ClCompile>
     <ClCompile Include="Audio\GameplayAudioRouter.cpp"><Filter>Audio</Filter></ClCompile>
     <ClInclude Include="Audio\GameplayAudioRouter.h"><Filter>Audio</Filter></ClInclude>
+    <ClCompile Include="Audio\ContinuingMusic.cpp"><Filter>Audio</Filter></ClCompile>
+    <ClInclude Include="Audio\ContinuingMusic.h"><Filter>Audio</Filter></ClInclude>
     <ClCompile Include="EditorScene\EditorScene.cpp"><Filter>EditorScene</Filter></ClCompile>
     <ClInclude Include="EditorScene\EditorScene.h"><Filter>EditorScene</Filter></ClInclude>
     <ClCompile Include="EditorScene\Submodules\EditorAnalysisController.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>

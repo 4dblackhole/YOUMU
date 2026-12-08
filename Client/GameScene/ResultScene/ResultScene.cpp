@@ -39,8 +39,9 @@ namespace
 ResultScene::ResultScene(std::unique_ptr<IPlayResult> result,
                          ScreenVisual2DManager &visuals, const TextCatalog &texts, const SkinSetSelection &skin,
                          const UiTheme &theme, RecordWriter &records, ResultViewContext context,
-                         std::unique_ptr<IResultRetry> retry)
-    : result_(std::move(result)), retry_(std::move(retry)), records_(records), visuals_(visuals), texts_(texts),
+                         std::unique_ptr<IResultRetry> retry, const ResultMusic music)
+    : result_(std::move(result)), retry_(std::move(retry)), records_(records), music_(music), visuals_(visuals),
+      texts_(texts),
       skin_(skin), theme_(theme), fonts_(theme.Fonts()),
       retryError_(visuals, skin, theme.Fonts())
 {
@@ -145,6 +146,9 @@ void ResultScene::UpdateRecordAlert(const InputState &input)
 }
 void ResultScene::Update(const UpdateContext &context, SceneManager &scenes)
 {
+    // The played song goes on: its YME effects ease back and it follows the music volume (Alt+wheel).
+    if (music_.slot != nullptr && music_.options != nullptr)
+        music_.slot->UpdateMusic(context.deltaSeconds, music_.options->Values().volumes.Music());
     PollRecordWrite();
     if (recordAlert_ && recordAlert_->IsOpen())
     {

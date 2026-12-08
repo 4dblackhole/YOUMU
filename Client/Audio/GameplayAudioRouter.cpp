@@ -21,6 +21,16 @@ std::optional<AudioEffectType> EffectTypeOf(const EffectCommandType command) noe
     default: return std::nullopt;
     }
 }
+
+// An effect's parameter for an automation value: reverb takes a 0..1 send as -80..0 dB of wet level, the filters
+// take the cutoff in Hz as written.
+float ParameterValueOf(const AudioEffectType effect, const double value) noexcept
+{
+    constexpr double SilentDb = -80.0;
+    if (effect == AudioEffectType::Reverb)
+        return static_cast<float>(SilentDb + std::clamp(value, 0.0, 1.0) * -SilentDb);
+    return static_cast<float>(value);
+}
 } // namespace
 
 GameplayAudioRouter::GameplayAudioRouter(
@@ -232,6 +242,51 @@ void GameplayAudioRouter::DropMusic()
     if (audioSystem_ != nullptr)
         audioSystem_->DiscardClip(std::move(music->second.clip));
     clips_.erase(music);
+}
+
+std::optional<ContinuingMusic> GameplayAudioRouter::ReleaseMusic(std::filesystem::path audioPath,
+                                                                 const std::uint64_t sourcePosition, const double rate)
+{
+    const auto music = clips_.find("Music.Track");
+    const auto bus = buses_.find("Music");
+    const bool parts = music != clips_.end() && bus != buses_.end();
+    if (!parts || audioSystem_ == nullptr || FindMusicVoice() == nullptr)
+        return std::nullopt;
+    const AudioPlaybackId voice = *musicVoice_;
+    std::erase(voices_, voice);
+    musicVoice_.reset();
+    musicPositioned_ = false;
+    musicPastEnd_ = false;
+    std::shared_ptr<AudioClip> clip = std::move(music->second.clip);
+    clips_.erase(music);
+
+    // The effects go with the bus, each with the value it had; a bypassed one is already the original sound.
+    std::map<AudioEffectType, ReleasedMusicBus::Effect> effects;
+    if (const auto found = effects_.find("Music"); found != effects_.end())
+    {
+        for (auto &[type, effect] : found->second)
+        {
+            const auto bypassed = bypassedEffects_.find(std::pair{std::string_view{"Music"}, type});
+            // The Music bus's value for the command that drives this effect.
+            const auto applied = std::ranges::find_if(appliedValues_, [type](const auto &entry) {
+                return entry.first.second == "Music" && EffectTypeOf(entry.first.first) == type;
+            });
+            const bool active = bypassed == bypassedEffects_.end() && applied != appliedValues_.end();
+            const float from = active ? ParameterValueOf(type, applied->second) : 0.0F;
+            if (bypassed != bypassedEffects_.end())
+                bypassedEffects_.erase(bypassed);
+            effects.emplace(type, ReleasedMusicBus::Effect{std::move(effect), from, active});
+        }
+        effects_.erase(found);
+    }
+    const auto volume = appliedValues_.find(std::pair{EffectCommandType::BusVolume, std::string_view{"Music"}});
+    const double automation = volume == appliedValues_.end() ? 1.0 : volume->second;
+    ReleasedMusicBus released(std::move(bus->second), std::move(effects), automation);
+    // Later volume and automation calls of this session no longer reach the released bus.
+    buses_.erase(bus);
+    released.SetPlayerVolume(musicVolume_ * musicFade_);
+    return ContinuingMusic(playback_, *audioSystem_,
+                           {std::move(clip), voice, std::move(released), std::move(audioPath), sourcePosition, rate});
 }
 
 void GameplayAudioRouter::PlayNow(

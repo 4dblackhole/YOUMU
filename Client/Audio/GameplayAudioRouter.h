@@ -3,6 +3,7 @@
 #include "PhantomCore.h"
 
 #include "App/FileProgress.h"
+#include "Audio/ContinuingMusic.h"
 #include "Audio/SampleRestartGate.h"
 #include "Mode/PlayGameMode.h"
 #include "Time/RhythmTimer.h"
@@ -56,6 +57,11 @@ public:
     [[nodiscard]] std::string_view MusicError() const noexcept { return musicError_; }
     // Forgets the music clip, its voice and MusicError, so the session plays on without music.
     void DropMusic();
+    // The music voice, its clip, the Music bus and that bus's effects leave the router as a finished play's continuing
+    // music (with the YME values they had, to ease out); the router plays on without music. Empty without a live music
+    // voice.
+    [[nodiscard]] std::optional<ContinuingMusic> ReleaseMusic(std::filesystem::path audioPath,
+                                                              std::uint64_t sourcePosition, double rate);
     // Sound files ready at the last PrepareResources; a file shared by several sound ids counts once.
     [[nodiscard]] FileProgress LoadedFiles() const noexcept { return loadedFiles_; }
     bool ConfigurePlayback(const PlayOptions &options, std::string &error);
