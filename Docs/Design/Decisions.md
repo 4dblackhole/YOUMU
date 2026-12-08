@@ -85,7 +85,7 @@
 - Pause·seek 뒤에는 DSP 기준을 새로 잡는다. BPM·박자·효과 시각은 로딩 때 컴파일한다.
 - DSP 기준점과 재생 위치는 같은 clock snapshot 추정값으로 읽는다. 예약 시각이 지났는지는 날 DSP clock과 비교한다.
 - 개별 오프셋은 패턴마다 저장하고 글로벌 오프셋에 더해 컴파일한다(osu!와 같음). 첫 노트 전에만 `+`/`-`로
-  5 ms(Alt 1 ms, Shift 20 ms)씩 바꾼다. 재생 중인 음악은 두고 차트 시계만 옮긴다.
+  5 ms(Ctrl 1 ms, Shift 20 ms)씩 바꾼다. 재생 중인 음악은 두고 차트 시계만 옮긴다.
 
 상세: [Rules](../Features/Gameplay/Rules.md), [Audio](../Features/Gameplay/Audio.md).
 검증: InputOrderingTests, PlayPauseTests, GameplayPauseTests.
