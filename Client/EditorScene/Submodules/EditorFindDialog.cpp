@@ -1,4 +1,5 @@
 #include "EditorView.h"
+#include "Presentation/DisplayText.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -215,9 +216,11 @@ void EditorView::DrawFindDialog()
         find.dirty = true;
         context.state.RequestRebuild();
     };
-    Button({stepperX, dialog.y + 14, 32, 32}, L"−", [resize, measures](const EditorActionContext &context) { resize(context, std::max(1, measures - 1)); });
+    Button({stepperX, dialog.y + 14, 32, 32}, std::wstring(display_text::Minus), [resize,
+           measures](const EditorActionContext &context) { resize(context, std::max(1, measures - 1)); });
     Label({stepperX + 32, dialog.y + 14, 56, 32}, std::to_wstring(measures), {15, theme::Brand, TextAlignment::Center, 800, true});
-    Button({stepperX + 88, dialog.y + 14, 32, 32}, L"+", [resize, measures](const EditorActionContext &context) { resize(context, std::min(MaximumMeasures, measures + 1)); });
+    Button({stepperX + 88, dialog.y + 14, 32, 32}, std::wstring(display_text::Plus), [resize,
+           measures](const EditorActionContext &context) { resize(context, std::min(MaximumMeasures, measures + 1)); });
 
     const Rect findLane{dialog.x + 24, dialog.y + 92, dialog.width - 48, LaneHeight};
     const Rect replaceLane{dialog.x + 24, dialog.y + 192, dialog.width - 48, LaneHeight};

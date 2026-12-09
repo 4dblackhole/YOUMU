@@ -126,7 +126,9 @@ int main()
                                "Volume.effects", "Options.widthLetter", "Options.heightLetter", "Options.xLetter",
                                "Options.yLetter", "Keys.escape", "Keys.enter", "Keys.openOptions", "Ranks.Y",
                                    "Ranks.SS",
-                               "Ranks.F", "Tooltips.chartBy", "Editor.delayType"})
+                               "Ranks.F", "Keys.save", "Keys.undo", "Keys.redo", "Keys.copy", "Keys.paste",
+                                   "Keys.pasteWithBlanks",
+                               "Keys.findReplace", "Tooltips.chartBy", "Editor.delayType"})
             Check(!shipped.Get(key).empty(),
                   "Every screen word the code reads has a text in the table.");
         Check(shipped.Format("Keys.eitherFormat", shipped.Get("Keys.escape"),
