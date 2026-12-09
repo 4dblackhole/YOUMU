@@ -3,6 +3,7 @@
 #include "Presentation/UiColors.h"
 #include "Presentation/UiKit.h"
 #include "Presentation/UiFonts.h"
+#include "Presentation/UiFormLooks.h"
 #include "Texts/Options/OptionTexts.h"
 #include <Windows.h>
 #include <algorithm>
@@ -55,9 +56,9 @@ namespace options_ui
 
     constexpr auto DrawerColor = ui_colors::Rgb(0xF3F8FE);
     constexpr auto RailColor = ui_colors::theme::BrandDeep;
-    constexpr auto FieldColor = ui_colors::Rgb(0xFFFFFF, .74F), FieldHoverColor = ui_colors::Rgb(0xFFFFFF);
-    constexpr auto FieldPressedColor = ui_colors::Rgb(0xE6EEFC), FieldDisabledColor = ui_colors::Rgb(0xFFFFFF, .4F);
-    constexpr auto FieldLineColor = ui_colors::Rgb(0xB5CFF5);
+    // The field colours, number boxes and segmented tabs are the light panels' shared form looks.
+    using ui_form::FieldColor, ui_form::FieldHoverColor, ui_form::FieldPressedColor, ui_form::FieldDisabledColor;
+    using ui_form::FieldLineColor, ui_form::NumberBoxLook, ui_form::SegmentedTabsLook, ui_form::SegmentBorder;
     constexpr auto RailIdleColor = ui_colors::Rgb(0xFFFFFF, .62F);
     constexpr auto WarningColor = ui_colors::Rgb(0x6E4700);
     constexpr auto ModalColor = ui_colors::Rgb(0xF0F8FF, .98F);
@@ -180,51 +181,16 @@ namespace options_ui
     inline void AddFieldLine(PhantomCore::Visual2DNode &parent, const PhantomCore::Rect bounds, const int boxZIndex,
                              const std::string &name)
     {
-        auto &line = PhantomCore::CreateSprite(parent, {bounds.x, bounds.y, bounds.width, 2}, {}, name);
-        SetPanelColor(line, FieldLineColor);
-        line.SetZIndex(boxZIndex + 1);
+        static_cast<void>(ui_form::AddFieldLine(parent, bounds, boxZIndex, name));
     }
     inline void AddFieldLine(PhantomCore::Visual2DNode &parent, const PhantomCore::Visual2DNode &field,
                              const std::string &name)
     {
         AddFieldLine(parent, field.Bounds(), field.ZIndex(), name);
     }
-    // A number box of the drawer: the theme's number text in the field colours (white while typing), boxWidth wide,
-    // with its unit after it in the caption colour.
-    [[nodiscard]] inline PhantomCore::NumberBoxStyle NumberBoxLook(const UiTheme &theme, const float boxWidth,
-                                                                    std::wstring unit)
-    {
-        PhantomCore::NumberBoxStyle style;
-        style.field = theme.FormField(true);
-        style.frame = PhantomCore::ControlFill::Solid(FieldColor);
-        style.frame.states.hovered = FieldHoverColor;
-        style.frame.states.pressed = FieldPressedColor;
-        style.frame.states.disabled = FieldDisabledColor;
-        style.frame.states.focused = FieldHoverColor;
-        style.boxWidth = boxWidth;
-        style.unit = std::move(unit);
-        style.unitText = {theme.Fonts().TextSet(), 13, 400, ui_colors::theme::Caption};
-        return style;
-    }
 
-    // A row of segmented tabs (frame limit): FormTabs' text on white fields with a field-line border, the chosen tab
-    // filled with the brand colour. The tabs share the field width equally, SegmentGap apart (the gap is given where
-    // the row is made, ui_kit::Tabs).
-    constexpr float SegmentGap = 4, SegmentBorder = 1;
-    [[nodiscard]] inline PhantomCore::TabStyle SegmentedTabsLook(const UiTheme &theme)
-    {
-        PhantomCore::TabStyle style = theme.FormTabs();
-        style.chosenText = ui_colors::White;
-        style.background = PhantomCore::StateColors::Solid(FieldColor);
-        style.background.hovered = FieldHoverColor;
-        style.background.pressed = FieldPressedColor;
-        style.background.disabled = FieldDisabledColor;
-        style.chosenBackground = PhantomCore::StateColors::Solid(ui_colors::theme::Brand);
-        style.border = FieldLineColor;
-        style.borderThickness = SegmentBorder;
-        style.underlineThickness = 0;
-        return style;
-    }
+    // A row of segmented tabs (frame limit, SegmentedTabsLook) shares the field width equally, SegmentGap apart.
+    constexpr float SegmentGap = 4;
     // Gives the row its labels, equally wide. The engine builds the tab nodes again on every SetTabs, so only new
     // labels set them: a refresh after a click keeps the clicked node and its hover.
     inline void ShowSegmentTabs(PhantomCore::TabGroupComponent &group, std::vector<std::wstring> labels)

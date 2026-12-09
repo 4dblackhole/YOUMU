@@ -7,11 +7,12 @@
 #include <array>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 // Options that differ from a plain play, counted by group as the Play options badge shows them: scroll speed or
-// unit, Accelerate, either pitch setting, JudgeLevel override, Mirror, Random, Ignore scroll effects, Metronome,
-// a non-default HP gauge, and each of the current mode's options (`modeOptions`) away from its default.
+// unit, Accelerate, either pitch setting, JudgeLevel override, Mirror, Random, NSV (ignore scroll effects),
+// Metronome, a non-default HP gauge, and each of the current mode's options (`modeOptions`) away from its default.
 [[nodiscard]] inline std::size_t ChangedPlayOptionCount(const PlayOptions &options,
                                                         std::span<const ModeOptionDefinition> modeOptions)
 {
@@ -29,21 +30,35 @@
     return static_cast<std::size_t>(std::ranges::count(changed, true) + modeChanged);
 }
 
-// Play options (UI-02 flat modal): Difficulty, Layout and Assist columns. Edits apply when the panel closes
-// (Done, Escape, Enter, F1); there is no cancel. Reset (or F2) restores PlayOptions{} in the edit.
+// What Play options opens for: the mode the song selection names (the second tab's name and its own options) and the
+// selected chart's base BPM, which turns a multiplier into a BPM and back; none without a selected chart.
+struct PlayOptionsSubject
+{
+    std::string mode;
+    std::vector<ModeOptionDefinition> modeOptions;
+    std::optional<double> baseBpm;
+};
+
+// Play options (UI-02 flat modal, Docs/Features/Gameplay/PlayOptions.md): a General tab with the options of every
+// mode and a tab named after the selected mode with its own options, each a fixed-height pane of cards in two
+// columns. Numbers are number boxes (drag, click to type, wheel). Edits apply when the panel closes (Done, Escape,
+// Enter, F1); there is no cancel. Reset (or F2) restores PlayOptions{} in the edit.
 class PlayOptionsPanel final
 {
   public:
+    enum class Pane : std::uint8_t
+    {
+        General,
+        Mode,
+    };
     // canvas: the host's, which releases the panel before the Canvas. texts, theme: the game client's (or a test's),
-    // which outlive every view and so this panel. skin is read only here (the modal's icons). visuals may be null
-    // (tests).
+    // which outlive every view and so this panel. skin is read only here (the icons). visuals may be null (tests).
     PlayOptionsPanel(PhantomCore::Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
                      const UiTheme &theme, PhantomCore::ScreenVisual2DManager *visuals = nullptr);
     PlayOptionsPanel(const PlayOptionsPanel &) = delete;
     PlayOptionsPanel &operator=(const PlayOptionsPanel &) = delete;
-    // modeOptions: the current mode's own options (IPlayGameMode::OptionDefinitions), shown as rows of value tabs
-    // under the Assist switches.
-    void Open(const PlayOptions &options, std::vector<ModeOptionDefinition> modeOptions);
+    // Opens on the General tab with these options for this subject.
+    void Open(const PlayOptions &options, PlayOptionsSubject subject);
     // Done/Esc validates and publishes the edited options.
     void Close();
     // Lifetime cleanup does not publish unfinished input.
@@ -51,87 +66,112 @@ class PlayOptionsPanel final
     void SetViewport(std::uint32_t height);
     void RefreshTexts();
     [[nodiscard]] bool IsVisible() const noexcept { return modal_.IsVisible(); }
+    [[nodiscard]] Pane ShownPane() const noexcept { return pane_; }
     bool ProcessAction(const PhantomCore::Action &action);
-    // keys: what a focused text field took in this Update (the Scene's keyboard router). F1 and F2 work even
-    // while a field has the focus.
+    // keys: what a focused text field or number box took in this Update (the Scene's keyboard router). F1 and F2 work
+    // even while one has the focus.
     void ProcessInput(const PhantomCore::InputState &input, const PhantomCore::KeyboardResult &keys);
     [[nodiscard]] std::optional<PlayOptions> TakeApplied();
-    // The text field a failed Done asks the Scene to focus (with its text selected), once.
+    // The seed field a failed Done asks the Scene to focus (with its text selected), once.
     [[nodiscard]] std::optional<PhantomCore::NodeId> TakeFocusRequest();
 
   private:
-    enum Field : std::size_t { Speed, Rate, Judge, Seed, Probability, FieldCount };
-    enum Flag : std::size_t { Mirror, Random, IgnoreScroll, Metronome, MusicPitch, HitPitch, OverrideJudge, FlagCount };
+    // The BPM / x tabs keep the design's measured widths (13px Nunito 800); a mode option's value tabs share its
+    // card's width ModeTabGap apart. Number boxes are BoxWidth wide.
+    static constexpr std::array<float, 2> UnitTabWidths{33.1F, 11.3F};
+    static constexpr float UnitTabGap = 16, ModeTabGap = 8, BoxWidth = 72;
+    enum Box : std::size_t { Speed, Rate, Judge, Probability, BoxCount };
+    enum Flag : std::size_t { Mirror, Random, Nsv, Metronome, MusicPitch, HitPitch, OverrideJudge, FlagCount };
+    enum Card : std::size_t { SpeedCard, RateCard, JudgeCard, HpCard, MetronomeCard, MirrorCard, RandomCard, CardCount };
+    // A card: its fill and frame lines, its icon and, for a card that is not a switch, its name.
+    struct CardNodes
+    {
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> fill, icon, name;
+        std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 4> edges{};
+    };
+    // A switch with its name; the row (a button over both) turns it.
     struct SwitchRow
     {
-        PhantomCore::Borrowed<PhantomCore::Visual2DNode> row, label, toggle, rule;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> row, label, toggle;
     };
-    // One mode option: its label and range text, then one tab per value from minimum to maximum.
-    struct ModeOptionRow
+    // One mode option: a card with its name and one tab per value from minimum to maximum.
+    struct ModeOptionCard
     {
         ModeOptionDefinition definition;
-        // Under the dialog body; RemoveModeOptionRows ends these borrows before it removes the nodes.
-        PhantomCore::Borrowed<PhantomCore::Visual2DNode> label, range;
-        // The value tabs (minimum..maximum), one tab group.
+        // Under the dialog body; RemoveModeOptionCards ends these borrows before it removes the nodes.
+        CardNodes card;
         PhantomCore::Borrowed<PhantomCore::Visual2DNode> tabs;
     };
-    // Replaces the mode option rows when the mode's definitions differ from the shown ones.
+    // leases keeps the icon's image while the card's nodes draw it.
+    [[nodiscard]] CardNodes CreateCard(const std::string &name, const wchar_t *icon,
+                                       std::vector<PhantomCore::ImageLease> &leases);
+    void PlaceCard(const CardNodes &card, PhantomCore::Rect topLeftBounds, bool shown);
+    // Replaces the mode option cards when the mode's definitions differ from the shown ones.
     void ShowModeOptions(std::vector<ModeOptionDefinition> modeOptions);
-    void RemoveModeOptionRows() noexcept;
+    void RemoveModeOptionCards() noexcept;
     void Layout();
-    float LayoutDifficulty(float height);
-    float LayoutLayoutColumn(float height);
-    void LayoutAssist(float height);
-    void PlaceSwitchRow(Flag flag, float left, float top, float width, float height);
-    void ShowNumbers();
-    void SynchronizeText();
-    [[nodiscard]] bool AnyFieldFocused();
+    void LayoutNavigation();
+    void LayoutGeneral(bool shown);
+    void LayoutMode(bool shown);
+    // A card's name, icon and right control on one line (the line is the card's top inside its padding).
+    void PlaceTitle(const CardNodes &card, PhantomCore::Rect cardBounds, bool shown);
+    void PlaceSwitchRow(Flag flag, PhantomCore::Rect topLeftBounds, float labelWidth, bool shown);
+    void PlaceBox(Box box, PhantomCore::Rect topLeftBounds, bool shown);
+    // The number box's range and places for its unit (Speed, Rate) or its option.
+    void ShowBoxRanges();
+    // The value each number box holds, typed text taken as Enter would.
+    [[nodiscard]] double BoxValue(Box box) const;
+    // The box's value when the player changed it (touched_, or typing now); none for a box left as it opened.
+    [[nodiscard]] std::optional<double> ChangedValue(Box box) const;
+    // Turns the speed or Accelerate between a multiplier and a BPM through the base BPM (none without a chart).
+    void ChangeUnit(Box box, PlayOptions::ScrollUnit unit);
     void RefreshValues();
+    void RefreshAlternates();
     void Reset();
-    // A tab group or a switch reports its own change (SelectionChanged, ValueCommitted); true when one of ours did.
+    void ShowPane(Pane pane);
+    // A tab group, a switch or a number box reports its own change; true when one of ours did.
     bool ProcessChoice(const PhantomCore::Action &action);
     // Flips a flag and shows it: a click on its row or a turn of its switch.
     void ToggleFlag(std::size_t index);
-    void SetFlag(Flag flag, bool value);
     bool &FlagValue(Flag flag);
-    [[nodiscard]] float ColumnHeight(std::size_t column) const noexcept;
+    [[nodiscard]] PlayOptions::ScrollUnit &UnitOf(Box box);
+    [[nodiscard]] double &ValueOf(Box box);
+
     PhantomCore::Borrowed<const UiTheme> theme_;
-    PhantomCore::ImageLease rateMoreImage_; // The + icon's image; declared before modal_, whose nodes draw it.
+    // The skin icons' images; declared before modal_, whose nodes draw them.
+    std::vector<PhantomCore::ImageLease> icons_;
+    // The mode option cards' icons, released with the cards (RemoveModeOptionCards).
+    std::vector<PhantomCore::ImageLease> modeOptionIcons_;
     UiModal modal_;
     PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
     PhantomCore::Borrowed<const TextCatalog> texts_;
-    // These node pointers (to flags_) borrow nodes of the Canvas, which owns them.
-    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 3> headings_{};
-    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 2> columnRules_{};
-    // The x / BPM tab groups of the scroll speed and of accelerate.
-    PhantomCore::Borrowed<PhantomCore::Visual2DNode> unitTabs_, rateUnitTabs_;
-    // The x / BPM tabs keep the mockup's measured widths (13px Nunito 800); mode option tabs are fixed squares.
-    static constexpr std::array<float, 2> UnitTabWidths{11.3F, 33.1F};
-    static constexpr float UnitTabGap = 16, ModeTabWidth = 28, ModeTabGap = 8;
-    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 2> subRules_{};
-    PhantomCore::Borrowed<PhantomCore::Visual2DNode> rateRange_, rateMore_, rateMoreIcon_, judgeUnit_, probabilityUnit_;
-    PhantomCore::Borrowed<PhantomCore::Visual2DNode> gaugeLabel_, gaugeClear_, gauge_;
-    // The current mode's options (ShowModeOptions); their nodes are borrowed like the ones above.
-    std::vector<ModeOptionRow> modeOptionRows_;
-    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, FieldCount> labels_{}, fields_{};
-    std::array<std::wstring, FieldCount> numbers_;
-    std::array<SwitchRow, FlagCount> flags_{};
+    PhantomCore::Borrowed<const SkinSetSelection> skin_;
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
+    // These node pointers borrow nodes of the Canvas (under the dialog body), which owns them.
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 2> navTabs_{}, navIcons_{}, navLabels_{};
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> navRule_, pitchLabel_, seedLabel_, seed_, gauge_;
+    // The BPM / x tab groups of the speed and of Accelerate.
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 2> unitTabs_{};
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, BoxCount> boxes_{};
+    // The field line under each box, as the options drawer draws it (ui_form::AddFieldLine).
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, BoxCount> boxLines_{};
+    // The value in the other unit beside the speed and Accelerate boxes ("x1.20", "156 BPM").
+    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 2> alternates_{};
+    std::array<CardNodes, CardCount> cards_{};
+    std::array<SwitchRow, FlagCount> flags_{};
+    // The current mode's options (ShowModeOptions); their nodes are borrowed like the ones above.
+    std::vector<ModeOptionCard> modeOptionCards_;
+    PlayOptionsSubject subject_;
     PlayOptions draft_;
     std::optional<PlayOptions> applied_;
     std::optional<PhantomCore::NodeId> focusRequest_;
-    // The field whose value was refused and why (ASCII numeric or domain text), until the next open or reset.
-    struct InvalidValue
-    {
-        Field field;
-        std::string reason;
-    };
-    std::optional<InvalidValue> invalid_;
-    // Whether the refused value is a random detail, which then stays shown so it can be repaired.
-    [[nodiscard]] bool RandomValueInvalid() const noexcept
-    {
-        return invalid_ && (invalid_->field == Seed || invalid_->field == Probability);
-    }
+    // Whether Done refused the seed, until the next open or reset.
+    bool invalidSeed_{};
+    // The seed takes input while Random is on, and while a refused seed waits to be repaired.
+    [[nodiscard]] bool SeedReachable() const noexcept { return draft_.random.enabled || invalidSeed_; }
     std::uint32_t height_{720};
-    bool rateExpanded_{}, overrideJudge_{};
+    Pane pane_{Pane::General};
+    bool overrideJudge_{};
+    // The boxes the player moved, stepped or that took a unit change since the panel opened or reset.
+    std::array<bool, BoxCount> touched_{};
 };

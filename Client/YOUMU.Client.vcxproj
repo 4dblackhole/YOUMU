@@ -470,6 +470,7 @@
     <ClCompile Include="Presentation\UiKit.cpp" />
     <ClCompile Include="Presentation\UiTheme.cpp" />
     <ClInclude Include="Presentation\UiKit.h" />
+    <ClInclude Include="Presentation\UiFormLooks.h" />
     <ClInclude Include="Presentation\UiTheme.h" />
     <ClInclude Include="Presentation\ModePresentation.h" />
     <ClCompile Include="Presentation\ModePresentation.cpp" />
@@ -487,6 +488,7 @@
     <ClInclude Include="Texts\Options\OptionTexts.h" />
     <ClCompile Include="Texts\TextCatalog.cpp" />
     <ClInclude Include="Texts\TextCatalog.h" />
+    <ClInclude Include="Texts\PlayOptionMarks.h" />
   </ItemGroup>
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\EditorModeFactory.cpp" /></ItemGroup>
   <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\EditorModeFactory.h" /></ItemGroup>

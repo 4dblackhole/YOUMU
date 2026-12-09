@@ -1,40 +1,62 @@
 #include "PlayOptionsPanel.h"
-#include "Presentation/SkinVisualComponent.h"
+#include "Texts/PlayOptionMarks.h"
+#include "Presentation/DisplayText.h"
+#include "Presentation/UiFormLooks.h"
 #include "Presentation/UiKit.h"
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <format>
 #include <utility>
-#include <variant>
 
 using namespace PhantomCore;
 using namespace ui_modal;
 
 namespace
 {
-    constexpr float Width = 960;
-    constexpr std::array FieldKeys{"scrollSpeed", "accelerate", "judgeLevel", "seed", "probability"};
+    constexpr float Width = 760;
+    constexpr std::array BoxKeys{"scrollSpeed", "accelerate", "judgeLevel", "probability"};
     constexpr std::array FlagKeys{"mirror", "random", "ignoreScroll", "metronome", "musicPitch", "hitPitch",
                                   "overrideJudge"};
-    constexpr std::array GroupKeys{"difficultyGroup", "layoutGroup", "assistGroup"};
-    // The number the field holds, or why its text is not one.
-    template <class T> std::variant<T, std::string> Number(const std::wstring &value)
+    // The switches' names (PlayOptions.<key>): the result screen keeps the longer pitch texts for its tooltips.
+    constexpr std::array FlagTexts{"mirror", "random", "ignoreScroll", "metronome", "bgm", "hitsound", "judgeLevel"};
+    // The cards and their skin icons: Overall Speed, Accelerate, JudgeLevel, HP, Metronome, Mirror, Random.
+    constexpr std::array CardKeys{"scrollSpeed", "accelerate", "overrideJudge", "hpGauge", "metronome", "mirror",
+                                  "random"};
+    constexpr std::array CardIcons{L"Icons.speed", L"Icons.rate", L"Icons.judge", L"Icons.heart", L"Icons.metronome",
+                                   L"Icons.mirror", L"Icons.random"};
+    // The cards whose name is a switch's (the whole title line turns it); the others name themselves.
+    constexpr std::array<std::optional<std::size_t>, 7> CardFlags{std::nullopt, std::nullopt, 6, std::nullopt, 3, 0, 1};
+    // The icon of a mode option card.
+    constexpr const wchar_t *ModeOptionIcon = L"Icons.keys";
+    // A mode's name in the texts: Modes.<mode id>.
+    constexpr std::string_view ModeTextPrefix = "Modes.";
+    // The unit tabs: BPM first, as the design draws them.
+    constexpr std::size_t BpmTab = 0, MultiplierTab = 1;
+
+    // Number box ranges. A BPM is a whole number; a multiplier keeps two places.
+    constexpr NumberBoxRange SpeedMultiplier{0.05, 10.0, 0.05, 2};
+    constexpr NumberBoxRange Bpm{1.0, 9999.0, 1.0, 0};
+    constexpr NumberBoxRange AccelerateMultiplier{PlayOptions::MinimumAccelerate, PlayOptions::MaximumAccelerate, 0.05, 2};
+    constexpr NumberBoxRange JudgeLevels{1.0, 100.0, 0.01, 2};
+    constexpr NumberBoxRange Percent{0.0, 100.0, 1.0, 0};
+
+    // The whole number 0..2^64-1 the seed field holds, or none for any other text.
+    [[nodiscard]] std::optional<std::uint64_t> SeedOf(const std::wstring_view value)
     {
         std::string ascii;
         for (const auto ch : value)
         {
             if (ch > 127)
-                return "Enter an ASCII number (decimal point: .).";
+                return std::nullopt;
             ascii.push_back(static_cast<char>(ch));
         }
-        T number{};
-        const auto parsed = std::from_chars(ascii.data(), ascii.data() + ascii.size(), number);
+        std::uint64_t seed{};
+        const auto parsed = std::from_chars(ascii.data(), ascii.data() + ascii.size(), seed);
         if (parsed.ec != std::errc{} || parsed.ptr != ascii.data() + ascii.size())
-            return "Enter a valid number (decimal point: .).";
-        return number;
+            return std::nullopt;
+        return seed;
     }
-    // The text JudgeLevel's constructor throws for a value it does not take.
-    constexpr const char *InvalidJudgeLevel = "JudgeLevel must be 1.00..100.00 in steps of 0.01.";
     [[nodiscard]] std::wstring Wide(const std::string_view text)
     {
         return {text.begin(), text.end()};
@@ -44,69 +66,120 @@ namespace
         const auto found = std::ranges::find(HpGauges, kind, &HpGaugeDescription::kind);
         return found == HpGauges.end() ? 0 : static_cast<std::size_t>(found - HpGauges.begin());
     }
+    // A known base BPM, or none.
+    [[nodiscard]] std::optional<double> UsableBase(const std::optional<double> base) noexcept
+    {
+        if (!base || !std::isfinite(*base) || *base <= 0)
+            return std::nullopt;
+        return base;
+    }
+    [[nodiscard]] double Within(const NumberBoxRange &range, const double value)
+    {
+        return RoundToPlaces(std::clamp(value, range.minimum, range.maximum), range.decimals);
+    }
+    [[nodiscard]] NumberBoxComponent &BoxOf(Visual2DNode &node)
+    {
+        auto *const box = node.GetComponent<NumberBoxComponent>();
+        if (box == nullptr)
+            // style-allow(throw): the constructor makes every box with its component; a missing one is a bug.
+            throw std::logic_error("A play options number box has no NumberBoxComponent.");
+        return *box;
+    }
 } // namespace
 
 PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
                                    const UiTheme &theme, ScreenVisual2DManager *visuals)
     : theme_(theme), modal_(canvas, skin, theme, {"PlayOptions", Width, false, false,
                                                   Borrowed<ScreenVisual2DManager>(visuals)}), canvas_(canvas),
-      texts_(texts), visuals_(visuals)
+      texts_(texts), skin_(skin), visuals_(visuals)
 {
     auto &body = modal_.Body();
-    for (std::size_t i = 0; i < headings_.size(); ++i)
-        headings_[i] = CreateText(theme_->Fonts(), body, "PlayOptions.Group." + std::to_string(i), 14, 900, Ink);
-    for (std::size_t i = 0; i < columnRules_.size(); ++i)
-        columnRules_[i] = CreateRule(body, "PlayOptions.ColumnRule." + std::to_string(i));
-    for (std::size_t i = 0; i < subRules_.size(); ++i)
+    const auto &fonts = theme_->Fonts();
+    // Navigation: General and the selected mode's tab, then a rule before the panes.
+    constexpr std::array navIcons{L"Icons.sliders", L"Icons.drum"};
+    for (std::size_t i = 0; i < navTabs_.size(); ++i)
     {
-        subRules_[i] = CreateRule(body, "PlayOptions.SubRule." + std::to_string(i));
-        subRules_[i]->GetComponent<SpriteVisualComponent>()->SetStyle(
-            {FieldLine, FieldLine, FieldLine, FieldLine});
+        const std::string name = i == 0 ? "PlayOptions.Tab.General" : "PlayOptions.Tab.Mode";
+        navTabs_[i] = Borrowed<Visual2DNode>(CreateButton(body, {}, L"", name));
+        icons_.push_back(LeaseIcon(visuals, skin, navIcons[i]));
+        navIcons_[i] = Borrowed<Visual2DNode>(CreateIcon(*navTabs_[i], "Icon", icons_.back().Get(), Ink));
+        navLabels_[i] = Borrowed<Visual2DNode>(CreateText(fonts, *navTabs_[i], "Label", 14, 700, Ink));
     }
-    const std::vector<Tab> unitTabs{{L"x", UnitTabWidths[0]}, {L"BPM", UnitTabWidths[1]}};
-    unitTabs_ = ui_kit::Tabs(theme_->FormTabs(), body, UnitTabGap, "PlayOptions.Unit");
-    ui_kit::TabsOf(*unitTabs_).SetTabs(unitTabs);
-    rateUnitTabs_ = ui_kit::Tabs(theme_->FormTabs(), body, UnitTabGap, "PlayOptions.RateUnit");
-    ui_kit::TabsOf(*rateUnitTabs_).SetTabs(unitTabs);
-    rateRange_ = CreateText(theme_->Fonts(), body, "PlayOptions.accelerate.Range", 12, 600, Caption);
-    rateMore_ = CreateButton(body, {}, L"", "PlayOptions.accelerate.More");
-    rateMore_->GetComponent<SpriteVisualComponent>()->SetStyle(
-        {{1, 1, 1, 0}, ui_colors::Rgb(0xFFFFFF, .8F), ui_colors::Rgb(0xE6EEFC), {1, 1, 1, 0}});
-    rateMoreImage_ = LeaseIcon(visuals, skin, L"Icons.plus");
-    rateMoreIcon_ = CreateIcon(*rateMore_, "Icon", rateMoreImage_.Get(), BrandText);
-    judgeUnit_ = CreateText(theme_->Fonts(), body, "PlayOptions.judgeLevel.Unit", 13, 400, Caption);
-    probabilityUnit_ = CreateText(theme_->Fonts(), body, "PlayOptions.probability.Unit", 13, 400, Caption);
-    SetText(theme_->Fonts(), *probabilityUnit_, L"%");
-    gaugeLabel_ = CreateText(theme_->Fonts(), body, "PlayOptions.HpGauge.Label", 13, 600, Ink);
-    gaugeClear_ = CreateText(theme_->Fonts(), body, "PlayOptions.HpGauge.Clear", 12, 600, Caption);
-    std::vector<std::wstring> gauges;
-    for (const auto &gauge : HpGauges)
-        gauges.push_back(Wide(gauge.name));
-    gauge_ = ui_kit::Dropdown(theme_->FormDropdown(), body, {}, std::move(gauges), "PlayOptions.HpGauge");
-    gauge_->SetZIndex(20);
-    gauge_->GetComponent<SpriteVisualComponent>()->SetStyle(
-        {ui_colors::Rgb(0xFFFFFF, .74F), ui_colors::White, ui_colors::White, ui_colors::Rgb(0xFFFFFF, .74F)});
-    // The mode option rows are made by Open for the mode it is given (ShowModeOptions).
-    for (std::size_t i = 0; i < fields_.size(); ++i)
-    {
-        const auto name = std::string("PlayOptions.") + FieldKeys[i];
-        labels_[i] = CreateText(theme_->Fonts(), body, name + ".Label", 13, 600, Ink);
-        // Every field holds a number (the seed is a uint64), so all show the number face.
-        fields_[i] = CreateField(*theme_, body, name + ".Field", true);
-    }
-    labels_[Judge]->SetVisible(false); // The override switch names the JudgeLevel box.
+    navRule_ = Borrowed<Visual2DNode>(CreateRule(body, "PlayOptions.NavRule"));
+    for (std::size_t i = 0; i < cards_.size(); ++i)
+        cards_[i] = CreateCard(std::string("PlayOptions.") + CardKeys[i], CardIcons[i], icons_);
+
+    // The switches: the cards' own (JudgeLevel, Metronome, Mirror, Random) and the inline ones (NSV, BGM, Hitsound).
     for (std::size_t i = 0; i < flags_.size(); ++i)
     {
         auto &flag = flags_[i];
-        flag.row = CreateButton(body, {}, L"", std::string("PlayOptions.") + FlagKeys[i]);
-        flag.row->GetComponent<SpriteVisualComponent>()->SetStyle({{1, 1, 1, 0}, {1, 1, 1, 0}, {1, 1, 1, 0}, {1, 1, 1,
-                0}});
-        flag.label = CreateText(theme_->Fonts(), *flag.row, "Label", 14, 600, Ink);
-        flag.toggle = ui_kit::Switch(*theme_, *flag.row, {}, "Switch");
-        flag.rule = CreateRule(*flag.row, "Rule");
+        flag.row = Borrowed<Visual2DNode>(CreateButton(body, {}, L"", std::string("PlayOptions.") + FlagKeys[i]));
+        flag.row->GetComponent<SpriteVisualComponent>()->SetStyle({{1, 1, 1, 0}, {1, 1, 1, 0}, {1, 1, 1, 0}, {1, 1, 1, 0}});
+        const bool inline_ = i == Nsv || i == MusicPitch || i == HitPitch;
+        flag.label = Borrowed<Visual2DNode>(CreateText(fonts, *flag.row, "Label", inline_ ? 12.0F : 14.0F,
+                                                       inline_ ? 700 : 600, Ink));
+        flag.toggle = Borrowed<Visual2DNode>(ui_kit::Switch(*theme_, *flag.row, {}, "Switch"));
     }
+    pitchLabel_ = Borrowed<Visual2DNode>(CreateText(fonts, body, "PlayOptions.Pitch", 12, 600, Caption));
+
+    // BPM / x tabs before the speed and Accelerate boxes.
+    // The tabs' labels are the units (the texts' Common suffixes, written apart); their widths fit the default ones.
+    const PlayOptionUnits units = PlayOptionUnitsOf(texts);
+    const std::vector<Tab> unitTabs{{display_text::UnitOf(units.bpm), UnitTabWidths[0]},
+                                    {display_text::UnitOf(units.multiplier), UnitTabWidths[1]}};
+    for (std::size_t i = 0; i < unitTabs_.size(); ++i)
+    {
+        unitTabs_[i] = Borrowed<Visual2DNode>(
+            ui_kit::Tabs(theme_->FormTabs(), body, UnitTabGap, i == 0 ? "PlayOptions.Unit" : "PlayOptions.RateUnit"));
+        ui_kit::TabsOf(*unitTabs_[i]).SetTabs(unitTabs);
+        alternates_[i] = Borrowed<Visual2DNode>(CreateText(
+            fonts, body, i == 0 ? "PlayOptions.scrollSpeed.Other" : "PlayOptions.accelerate.Other", 12, 600, Caption));
+    }
+    for (std::size_t i = 0; i < boxes_.size(); ++i)
+    {
+        const std::wstring unit = i == Probability ? display_text::UnitOf(units.percent) : std::wstring();
+        auto look = ui_form::NumberBoxLook(*theme_, BoxWidth, unit);
+        boxes_[i] = Borrowed<Visual2DNode>(CreateNumberBox(body, {}, {}, 0.0, std::move(look),
+                                                           std::string("PlayOptions.") + BoxKeys[i] + ".Box"));
+        boxLines_[i] = Borrowed<Visual2DNode>(
+            ui_form::AddFieldLine(body, {}, boxes_[i]->ZIndex(), std::string("PlayOptions.") + BoxKeys[i] + ".Line"));
+    }
+    seedLabel_ = Borrowed<Visual2DNode>(CreateText(fonts, body, "PlayOptions.seed.Label", 12, 600, Caption));
+    seed_ = Borrowed<Visual2DNode>(CreateField(*theme_, body, "PlayOptions.seed.Field", true));
+
+    std::vector<std::wstring> gauges;
+    for (const auto &gauge : HpGauges)
+        gauges.push_back(Wide(gauge.name));
+    gauge_ = Borrowed<Visual2DNode>(ui_kit::Dropdown(theme_->FormDropdown(), body, {}, std::move(gauges),
+                                                     "PlayOptions.HpGauge"));
+    gauge_->SetZIndex(20);
+    gauge_->GetComponent<SpriteVisualComponent>()->SetStyle({ui_form::FieldColor, ui_form::FieldHoverColor,
+                                                              ui_form::FieldPressedColor, ui_form::FieldColor});
+    // The mode option cards are made by Open for the mode it is given (ShowModeOptions).
     Dismiss();
     RefreshTexts();
+}
+
+PlayOptionsPanel::CardNodes PlayOptionsPanel::CreateCard(const std::string &name, const wchar_t *icon,
+                                                         std::vector<ImageLease> &leases)
+{
+    auto &body = modal_.Body();
+    CardNodes card;
+    card.fill = Borrowed<Visual2DNode>(CreateRule(body, name + ".Card"));
+    card.fill->GetComponent<SpriteVisualComponent>()->SetStyle(
+        {ui_colors::Rgb(0xFFFFFF, .72F), ui_colors::Rgb(0xFFFFFF, .72F), ui_colors::Rgb(0xFFFFFF, .72F),
+         ui_colors::Rgb(0xFFFFFF, .72F)});
+    // The frame: four lines in the light rule colour around the fill.
+    for (std::size_t i = 0; i < card.edges.size(); ++i)
+    {
+        card.edges[i] = Borrowed<Visual2DNode>(CreateRule(body, name + ".Edge." + std::to_string(i)));
+        constexpr auto edge = ui_colors::Rgb(0xC7DAF4, .7F);
+        card.edges[i]->GetComponent<SpriteVisualComponent>()->SetStyle({edge, edge, edge, edge});
+    }
+    leases.push_back(LeaseIcon(visuals_.Get(), *skin_, icon));
+    card.icon = Borrowed<Visual2DNode>(CreateIcon(body, name + ".Icon", leases.back().Get(), BrandText));
+    card.name = Borrowed<Visual2DNode>(CreateText(theme_->Fonts(), body, name + ".Name", 14, 600, Ink));
+    return card;
 }
 
 bool &PlayOptionsPanel::FlagValue(const Flag flag)
@@ -115,7 +188,7 @@ bool &PlayOptionsPanel::FlagValue(const Flag flag)
     {
     case Mirror: return draft_.mirror;
     case Random: return draft_.random.enabled;
-    case IgnoreScroll: return draft_.ignoreScrollEffects;
+    case Nsv: return draft_.ignoreScrollEffects;
     case Metronome: return draft_.metronome;
     case MusicPitch: return draft_.preserveMusicPitch;
     case HitPitch: return draft_.preserveHitSoundPitch;
@@ -124,55 +197,69 @@ bool &PlayOptionsPanel::FlagValue(const Flag flag)
     }
 }
 
-void PlayOptionsPanel::SetFlag(const Flag flag, const bool value)
+PlayOptions::ScrollUnit &PlayOptionsPanel::UnitOf(const Box box)
 {
-    FlagValue(flag) = value;
-    ui_kit::ShowSwitch(*flags_[flag].toggle, value, true);
+    return box == Speed ? draft_.scrollUnit : draft_.accelerateUnit;
+}
+
+double &PlayOptionsPanel::ValueOf(const Box box)
+{
+    return box == Speed ? draft_.scrollSpeed : draft_.accelerate;
 }
 
 void PlayOptionsPanel::ShowModeOptions(std::vector<ModeOptionDefinition> modeOptions)
 {
-    const bool same = std::ranges::equal(modeOptions, modeOptionRows_, {}, {}, &ModeOptionRow::definition);
+    const bool same = std::ranges::equal(modeOptions, modeOptionCards_, {}, {}, &ModeOptionCard::definition);
     if (same)
         return;
-    RemoveModeOptionRows();
+    RemoveModeOptionCards();
     auto &body = modal_.Body();
     for (auto &definition : modeOptions)
     {
-        ModeOptionRow row;
+        ModeOptionCard card;
         const auto name = "PlayOptions." + ModeOptionNodeName(definition.key); // PlayOptions.MaxStrokes
-        row.label = Borrowed<Visual2DNode>(CreateText(theme_->Fonts(), body, name + ".Label", 13, 600, Ink));
-        row.range = Borrowed<Visual2DNode>(CreateText(theme_->Fonts(), body, name + ".Range", 12, 600, Caption));
+        card.card = CreateCard(name, ModeOptionIcon, modeOptionIcons_);
         std::vector<Tab> values;
         for (int value = definition.minimum; value <= definition.maximum; ++value)
-            values.push_back({std::to_wstring(value), ModeTabWidth});
-        row.tabs = Borrowed<Visual2DNode>(ui_kit::Tabs(theme_->FormTabs(), body, ModeTabGap, name + ".Tabs"));
-        ui_kit::TabsOf(*row.tabs).SetTabs(std::move(values));
-        row.definition = std::move(definition);
-        modeOptionRows_.push_back(std::move(row));
+            values.push_back({std::to_wstring(value), 0});
+        card.tabs = Borrowed<Visual2DNode>(
+            ui_kit::Tabs(ui_form::SegmentedTabsLook(*theme_), body, ModeTabGap, name + ".Tabs"));
+        ui_kit::TabsOf(*card.tabs).SetTabs(std::move(values));
+        card.definition = std::move(definition);
+        modeOptionCards_.push_back(std::move(card));
     }
 }
 
-void PlayOptionsPanel::RemoveModeOptionRows() noexcept
+void PlayOptionsPanel::RemoveModeOptionCards() noexcept
 {
-    // The rows end their borrows before their nodes go.
+    // The cards end their borrows before their nodes go.
     std::vector<NodeId> ids;
-    for (const auto &row : modeOptionRows_)
-        ids.insert(ids.end(), {row.label->Id(), row.range->Id(), row.tabs->Id()});
-    modeOptionRows_.clear();
+    for (const auto &option : modeOptionCards_)
+    {
+        const auto &card = option.card;
+        ids.insert(ids.end(), {card.fill->Id(), card.icon->Id(), card.name->Id(), option.tabs->Id()});
+        for (const auto &edge : card.edges)
+            ids.push_back(edge->Id());
+    }
+    modeOptionCards_.clear();
     auto &body = modal_.Body();
     for (const NodeId id : ids)
         static_cast<void>(body.RemoveChild(id));
+    // Their icons' images go once no node draws them.
+    modeOptionIcons_.clear();
 }
 
-void PlayOptionsPanel::Open(const PlayOptions &options, std::vector<ModeOptionDefinition> modeOptions)
+void PlayOptionsPanel::Open(const PlayOptions &options, PlayOptionsSubject subject)
 {
-    ShowModeOptions(std::move(modeOptions));
+    ShowModeOptions(std::move(subject.modeOptions));
+    subject_ = std::move(subject);
+    subject_.baseBpm = UsableBase(subject_.baseBpm);
     draft_ = options;
     overrideJudge_ = options.judgeLevel.has_value();
+    touched_ = {};
     applied_.reset();
-    invalid_.reset();
-    rateExpanded_ = false;
+    invalidSeed_ = false;
+    pane_ = Pane::General;
     modal_.SetVisible(true);
     RefreshValues();
     RefreshTexts();
@@ -182,42 +269,108 @@ void PlayOptionsPanel::Open(const PlayOptions &options, std::vector<ModeOptionDe
 void PlayOptionsPanel::Reset()
 {
     draft_ = {};
-    overrideJudge_ = rateExpanded_ = false;
-    invalid_.reset();
+    overrideJudge_ = false;
+    touched_ = {};
+    invalidSeed_ = false;
     ui_kit::DropdownOf(*gauge_).Close();
     RefreshValues();
     RefreshTexts();
     Layout();
 }
 
+void PlayOptionsPanel::ShowPane(const Pane pane)
+{
+    pane_ = pane;
+    ui_kit::DropdownOf(*gauge_).Close();
+    Layout();
+}
+
+void PlayOptionsPanel::ShowBoxRanges()
+{
+    const auto rangeOf = [this](const Box box) {
+        if (box == Judge)
+            return JudgeLevels;
+        if (box == Probability)
+            return Percent;
+        if (UnitOf(box) == PlayOptions::ScrollUnit::Bpm)
+            return Bpm;
+        return box == Speed ? SpeedMultiplier : AccelerateMultiplier;
+    };
+    for (std::size_t i = 0; i < boxes_.size(); ++i)
+        BoxOf(*boxes_[i]).SetRange(rangeOf(static_cast<Box>(i)));
+}
+
 void PlayOptionsPanel::RefreshValues()
 {
-    numbers_ = {std::format(L"{:g}", draft_.scrollSpeed), std::format(L"{:g}", draft_.accelerate),
-                std::format(L"{:.2f}", draft_.judgeLevel.value_or(JudgeLevel{}).Value()),
-                std::to_wstring(draft_.random.seed), std::format(L"{:g}", draft_.random.attemptProbability * 100)};
-    ShowNumbers();
+    ShowBoxRanges();
+    const std::array values{draft_.scrollSpeed, draft_.accelerate, draft_.judgeLevel.value_or(JudgeLevel{}).Value(),
+                            draft_.random.attemptProbability * 100};
+    for (std::size_t i = 0; i < boxes_.size(); ++i)
+        BoxOf(*boxes_[i]).SetValue(values[i]);
+    SetFieldText(*seed_, std::to_wstring(draft_.random.seed));
     ui_kit::DropdownOf(*gauge_).SetSelectedIndex(GaugeIndex(draft_.hpGauge));
     for (std::size_t i = 0; i < flags_.size(); ++i)
         ui_kit::ShowSwitch(*flags_[i].toggle, FlagValue(static_cast<Flag>(i)), true);
+    RefreshAlternates();
 }
 
-void PlayOptionsPanel::SynchronizeText()
+std::optional<double> PlayOptionsPanel::ChangedValue(const Box box) const
 {
-    for (std::size_t i = 0; i < fields_.size(); ++i)
-        numbers_[i] = FieldInput(*fields_[i]).Text();
+    const bool changed = touched_[box] || BoxOf(*boxes_[box]).IsEditing();
+    return changed ? std::optional<double>(BoxValue(box)) : std::nullopt;
 }
 
-void PlayOptionsPanel::ShowNumbers()
+double PlayOptionsPanel::BoxValue(const Box box) const
 {
-    for (std::size_t i = 0; i < fields_.size(); ++i)
-        SetFieldText(*fields_[i], numbers_[i]);
+    const auto &component = BoxOf(*boxes_[box]);
+    if (!component.IsEditing())
+        return component.Value();
+    // Typed text counts as Enter would take it: a number within the range, or the value again.
+    const auto typed = ParseNumber(component.Text());
+    return typed ? Within(component.Range(), *typed) : component.Value();
 }
 
-bool PlayOptionsPanel::AnyFieldFocused()
+void PlayOptionsPanel::RefreshAlternates()
 {
-    return std::ranges::any_of(fields_, [](const Borrowed<Visual2DNode> &field) {
-        return FieldInput(*field).HasKeyboardFocus();
-    });
+    // The speed and Accelerate in the other unit; nothing to show without a chart's base BPM.
+    const std::array units{draft_.scrollUnit, draft_.accelerateUnit};
+    for (std::size_t i = 0; i < alternates_.size(); ++i)
+    {
+        const auto box = static_cast<Box>(i);
+        std::wstring text;
+        if (subject_.baseBpm)
+        {
+            const double value = BoxValue(box);
+            const double base = *subject_.baseBpm;
+            const double multiplier = units[i] == PlayOptions::ScrollUnit::Bpm ? value / base : value;
+            const double shown = box == Rate ? std::clamp(multiplier, PlayOptions::MinimumAccelerate,
+                                                          PlayOptions::MaximumAccelerate)
+                                             : multiplier;
+            const PlayOptionUnits written = PlayOptionUnitsOf(*texts_);
+            text = units[i] == PlayOptions::ScrollUnit::Bpm ? FormatMultiplier(shown, written)
+                                                             : FormatBpm(value * base, written);
+        }
+        SetText(theme_->Fonts(), *alternates_[i], text);
+    }
+}
+
+void PlayOptionsPanel::ChangeUnit(const Box box, const PlayOptions::ScrollUnit unit)
+{
+    auto &current = UnitOf(box);
+    // Without a chart's base BPM there is nothing to convert through: the unit and its number stay.
+    if (current == unit || !subject_.baseBpm)
+        return;
+    const double value = BoxValue(box);
+    current = unit;
+    ShowBoxRanges();
+    // Through the chart's base BPM, so the speed stays the same (130 BPM at x1.20 is 156).
+    const double base = *subject_.baseBpm;
+    const double converted = unit == PlayOptions::ScrollUnit::Bpm ? value * base : value / base;
+    auto &component = BoxOf(*boxes_[box]);
+    component.SetValue(converted);
+    ValueOf(box) = component.Value();
+    touched_[box] = true;
+    RefreshAlternates();
 }
 
 std::optional<NodeId> PlayOptionsPanel::TakeFocusRequest()
@@ -230,65 +383,40 @@ void PlayOptionsPanel::Close()
     if (!IsVisible())
         return;
     ui_kit::DropdownOf(*gauge_).Close();
-    SynchronizeText();
+    // A box the player moved, stepped or typed in gives its value; the others keep the value they were opened with,
+    // even one outside the box's range or with more places than it shows.
     auto candidate = draft_;
-    // Each assignment is checked at once so that a domain problem names the edited field.
-    Field field = Speed;
-    const auto problem = [&]() -> std::optional<std::string> {
-        auto speed = Number<double>(numbers_[field]);
-        if (auto *invalid = std::get_if<std::string>(&speed))
-            return std::move(*invalid);
-        candidate.scrollSpeed = std::get<double>(speed);
-        if (auto invalid = candidate.Problem())
-            return invalid;
-        field = Rate;
-        auto rate = Number<double>(numbers_[field]);
-        if (auto *invalid = std::get_if<std::string>(&rate))
-            return std::move(*invalid);
-        candidate.accelerate = std::get<double>(rate);
-        if (auto invalid = candidate.Problem())
-            return invalid;
-        field = Seed;
-        auto seed = Number<std::uint64_t>(numbers_[field]);
-        if (auto *invalid = std::get_if<std::string>(&seed))
-            return std::move(*invalid);
-        candidate.random.seed = std::get<std::uint64_t>(seed);
-        field = Probability;
-        auto probability = Number<double>(numbers_[field]);
-        if (auto *invalid = std::get_if<std::string>(&probability))
-            return std::move(*invalid);
-        candidate.random.attemptProbability = std::get<double>(probability) / 100;
-        if (auto invalid = candidate.Problem())
-            return invalid;
-        field = Judge;
-        candidate.judgeLevel = std::nullopt;
-        if (!overrideJudge_)
-            return std::nullopt;
-        auto level = Number<double>(numbers_[field]);
-        if (auto *invalid = std::get_if<std::string>(&level))
-            return std::move(*invalid);
-        if (!JudgeLevel::IsValid(std::get<double>(level)))
-            return InvalidJudgeLevel;
-        candidate.judgeLevel = JudgeLevel{std::get<double>(level)};
-        return std::nullopt;
-    }();
-    if (!problem)
+    candidate.scrollSpeed = ChangedValue(Speed).value_or(draft_.scrollSpeed);
+    candidate.accelerate = ChangedValue(Rate).value_or(draft_.accelerate);
+    if (const auto percent = ChangedValue(Probability))
+        candidate.random.attemptProbability = *percent / 100;
+    candidate.judgeLevel = std::nullopt;
+    if (overrideJudge_)
     {
-        applied_ = candidate;
-        Dismiss();
+        const double opened = draft_.judgeLevel ? draft_.judgeLevel->Value() : BoxValue(Judge);
+        candidate.judgeLevel = JudgeLevel{ChangedValue(Judge).value_or(opened)};
+    }
+    // The boxes keep their numbers within range; only the seed is typed freely.
+    const std::optional<std::uint64_t> seed = SeedOf(FieldInput(*seed_).Text());
+    if (!seed)
+    {
+        invalidSeed_ = true;
+        pane_ = Pane::Mode;
+        RefreshTexts();
+        Layout();
+        for (const auto &child : seed_->Children())
+            if (child->GetComponent<TextFieldComponent>() != nullptr)
+                focusRequest_ = child->Id();
         return;
     }
-    invalid_ = InvalidValue{field, *problem};
-    RefreshTexts();
-    Layout();
-    for (const auto &child : fields_[field]->Children())
-        if (child->GetComponent<TextFieldComponent>() != nullptr)
-            focusRequest_ = child->Id();
+    candidate.random.seed = *seed;
+    applied_ = candidate;
+    Dismiss();
 }
 
 void PlayOptionsPanel::Dismiss() noexcept
 {
-    // Hiding the modal hides its fields; the Scene's keyboard router then drops a field's focus.
+    // Hiding the modal hides its boxes and fields; the Scene's keyboard router then drops a focus.
     ui_kit::DropdownOf(*gauge_).Close();
     modal_.SetVisible(false);
 }
@@ -296,30 +424,46 @@ void PlayOptionsPanel::Dismiss() noexcept
 void PlayOptionsPanel::RefreshTexts()
 {
     const auto get = [this](std::string_view key) { return texts_->Get(std::string("PlayOptions.") + std::string(key)); };
+    const auto &fonts = theme_->Fonts();
     modal_.SetTexts(get("title"), get("reset"), {}, get("done"));
-    for (std::size_t i = 0; i < headings_.size(); ++i)
-        SetText(theme_->Fonts(), *headings_[i], get(GroupKeys[i]));
-    for (std::size_t i = 0; i < labels_.size(); ++i)
-        SetText(theme_->Fonts(), *labels_[i], get(FieldKeys[i]));
+    SetText(fonts, *navLabels_[0], get("general"));
+    const std::wstring_view modeName = texts_->Get(std::string(ModeTextPrefix) + subject_.mode);
+    const std::wstring modeId = Wide(subject_.mode);
+    SetText(fonts, *navLabels_[1], modeName.empty() ? std::wstring_view(modeId) : modeName);
+    for (std::size_t i = 0; i < cards_.size(); ++i)
+        SetText(fonts, *cards_[i].name, CardFlags[i] ? std::wstring_view() : get(CardKeys[i]));
     for (std::size_t i = 0; i < flags_.size(); ++i)
-        SetText(theme_->Fonts(), *flags_[i].label, get(FlagKeys[i]));
-    SetText(theme_->Fonts(), *rateRange_,
-            get(draft_.accelerateUnit == PlayOptions::ScrollUnit::Bpm ? "accelerateBpmRange" : "accelerateRange"));
-    SetText(theme_->Fonts(), *judgeUnit_, get("judgeRange"));
-    SetText(theme_->Fonts(), *gaugeLabel_, get("hpGauge"));
-    for (const auto &row : modeOptionRows_)
+        SetText(fonts, *flags_[i].label, get(FlagTexts[i]));
+    for (const auto &option : modeOptionCards_)
+        SetText(fonts, *option.card.name, get(option.definition.textKey));
+    SetText(fonts, *pitchLabel_, get("pitch"));
+    // The BPM / x tabs name the units every value is written in.
+    const PlayOptionUnits units = PlayOptionUnitsOf(*texts_);
+    const std::wstring bpm = display_text::UnitOf(units.bpm), multiplier = display_text::UnitOf(units.multiplier);
+    for (const auto &unitTab : unitTabs_)
     {
-        SetText(theme_->Fonts(), *row.label, get(row.definition.textKey));
-        SetText(theme_->Fonts(), *row.range, get(row.definition.textKey + "Range"));
+        auto &group = ui_kit::TabsOf(*unitTab);
+        auto tabs = group.Tabs();
+        if (tabs.size() == 2 && (tabs[BpmTab].label != bpm || tabs[MultiplierTab].label != multiplier))
+        {
+            tabs[BpmTab].label = bpm;
+            tabs[MultiplierTab].label = multiplier;
+            group.SetTabs(std::move(tabs));
+        }
     }
-    const auto *gauge = FindHpGauge(draft_.hpGauge);
-    SetText(theme_->Fonts(), *gaugeClear_, texts_->Format("PlayOptions.clear", std::format(L"{:g}",
-            gauge ? gauge->clearPercent : 0.0)));
-    if (invalid_)
+    SetText(fonts, *seedLabel_, get("seed"));
+    // Each gauge with its clear criterion ("Default · 60%").
+    std::vector<std::wstring> gauges;
+    for (const auto &gauge : HpGauges)
+        gauges.push_back(texts_->Format("PlayOptions.hpGaugeItem", Wide(gauge.name),
+                                        FormatPercent(gauge.clearPercent, units)));
+    auto &dropdown = ui_kit::DropdownOf(*gauge_);
+    if (dropdown.Items() != gauges)
+        dropdown.SetItems(std::move(gauges));
+    dropdown.SetSelectedIndex(GaugeIndex(draft_.hpGauge));
+    if (invalidSeed_)
     {
-        // Existing numeric/domain diagnostics are ASCII.
-        const std::wstring detail(invalid_->reason.begin(), invalid_->reason.end());
-        modal_.SetStatus(texts_->Format("PlayOptions.invalidValue", get(FieldKeys.at(invalid_->field)), detail));
+        modal_.SetStatus(texts_->Format("PlayOptions.invalidValue", get("seed"), get("invalidSeed")));
     }
     else
         modal_.SetStatus({});
@@ -329,9 +473,9 @@ bool PlayOptionsPanel::ProcessAction(const Action &action)
 {
     if (!IsVisible() || !modal_.Owns(action.source))
         return false;
-    SynchronizeText();
-    // A click into a field closes the gauge list; Enter or Escape in a field closes the panel like Done.
-    if (const auto request = FieldRequestOf(fields_, action))
+    // A click into the seed closes the gauge list; Enter or Escape in it closes the panel like Done.
+    const std::array<const Borrowed<Visual2DNode>, 1> fields{seed_};
+    if (const auto request = FieldRequestOf(fields, action))
     {
         if (action.FocusGained().value_or(false))
             ui_kit::DropdownOf(*gauge_).Close();
@@ -343,7 +487,6 @@ bool PlayOptionsPanel::ProcessAction(const Action &action)
     {
         if (*selected < HpGauges.size())
             draft_.hpGauge = HpGauges[*selected].kind;
-        RefreshTexts();
         return true;
     }
     if (ProcessChoice(action))
@@ -360,50 +503,55 @@ bool PlayOptionsPanel::ProcessAction(const Action &action)
         Reset();
         return true;
     }
+    for (std::size_t i = 0; i < navTabs_.size(); ++i)
+        if (action.source == navTabs_[i]->Id())
+        {
+            ShowPane(i == 0 ? Pane::General : Pane::Mode);
+            return true;
+        }
     for (std::size_t i = 0; i < flags_.size(); ++i)
         if (action.source == flags_[i].row->Id())
         {
             ToggleFlag(i);
             return true;
         }
-    if (action.source == rateMore_->Id())
-    {
-        rateExpanded_ = !rateExpanded_;
-        Layout();
-        return true;
-    }
     return false;
 }
 
 void PlayOptionsPanel::ToggleFlag(const std::size_t index)
 {
     const auto flag = static_cast<Flag>(index);
-    SetFlag(flag, !FlagValue(flag));
+    FlagValue(flag) = !FlagValue(flag);
+    ui_kit::ShowSwitch(*flags_[flag].toggle, FlagValue(flag), true);
     Layout();
 }
 
 bool PlayOptionsPanel::ProcessChoice(const Action &action)
 {
     const std::optional<std::size_t> tab = action.SelectedIndex();
-    if (tab && action.source == unitTabs_->Id())
-    {
-        draft_.scrollUnit = *tab == 1 ? PlayOptions::ScrollUnit::Bpm : PlayOptions::ScrollUnit::Multiplier;
-        Layout();
-        return true;
-    }
-    // Accelerate as a multiplier or as a target BPM that each chart divides by its base BPM.
-    if (tab && action.source == rateUnitTabs_->Id())
-    {
-        draft_.accelerateUnit = *tab == 1 ? PlayOptions::ScrollUnit::Bpm : PlayOptions::ScrollUnit::Multiplier;
-        RefreshTexts();
-        Layout();
-        return true;
-    }
-    for (const auto &row : modeOptionRows_)
-        if (tab && action.source == row.tabs->Id())
+    for (std::size_t i = 0; i < unitTabs_.size(); ++i)
+        if (tab && action.source == unitTabs_[i]->Id())
         {
-            draft_.modeOptions.Set(row.definition.key, row.definition.minimum + static_cast<int>(*tab));
+            const auto unit = *tab == BpmTab ? PlayOptions::ScrollUnit::Bpm : PlayOptions::ScrollUnit::Multiplier;
+            ChangeUnit(i == 0 ? Speed : Rate, unit);
             Layout();
+            return true;
+        }
+    for (const auto &option : modeOptionCards_)
+        if (tab && action.source == option.tabs->Id())
+        {
+            draft_.modeOptions.Set(option.definition.key, option.definition.minimum + static_cast<int>(*tab));
+            Layout();
+            return true;
+        }
+    // A number box moved or took its value: the speed and Accelerate keep the draft and the other unit in step.
+    for (std::size_t i = 0; i < boxes_.size(); ++i)
+        if (action.Value() && action.source == boxes_[i]->Id())
+        {
+            touched_[i] = true;
+            if (i == Speed || i == Rate)
+                ValueOf(static_cast<Box>(i)) = *action.Value();
+            RefreshAlternates();
             return true;
         }
     // The switch turned itself over; the draft decides, and the switch shows the draft again.
@@ -420,16 +568,15 @@ void PlayOptionsPanel::ProcessInput(const InputState &input, const KeyboardResul
 {
     if (!IsVisible())
         return;
-    SynchronizeText();
-    for (std::size_t i = 0; i < fields_.size(); ++i)
-        StyleField(*fields_[i], true);
+    StyleField(*seed_, SeedReachable());
     // F2 restores the defaults like Reset, and F1 closes the panel it opened (osu!'s mod select keys).
     if (ScreenKeyPressed(input, keys, VK_F2))
         Reset();
-    // Enter and Esc are the close buttons' clicks (the primary action closes the panel too).
+    // Enter is Done's click. The panel has no cancel, so Escape and F1 (osu!'s mod select key) close it like Done;
+    // a box or the seed being typed in takes Escape and Enter first.
     if (const auto click = modal_.KeyClick(input, keys))
         static_cast<void>(ProcessAction(*click));
-    else if (ScreenKeyPressed(input, keys, VK_F1))
+    else if (ScreenKeyPressed(input, keys, VK_F1) || ScreenKeyPressed(input, keys, VK_ESCAPE))
         Close();
 }
 

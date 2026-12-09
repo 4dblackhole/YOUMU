@@ -59,6 +59,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestAcceleratedClockAndWindows", TestAcceleratedClockAndWindows},
         {"TestTaikoPlayOptions", TestTaikoPlayOptions},
         {"TestPersistentRecordConditions", TestPersistentRecordConditions},
+        {"TestStoredOptionsShowCurrentMarks", TestStoredOptionsShowCurrentMarks},
         {"TestOldRecordSchemaDeleted", TestOldRecordSchemaDeleted},
         {"TestRecordOldRulesDeleted", TestRecordOldRulesDeleted},
         {"TestRecordModeOptions", TestRecordModeOptions},

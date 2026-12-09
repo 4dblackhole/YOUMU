@@ -21,6 +21,7 @@ namespace tests
     void TestAcceleratedClockAndWindows();
     void TestTaikoPlayOptions();
     void TestPersistentRecordConditions();
+    void TestStoredOptionsShowCurrentMarks();
     void TestOldRecordSchemaDeleted();
     void TestRecordOldRulesDeleted();
     void TestRecordModeOptions();

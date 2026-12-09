@@ -1,37 +1,75 @@
 #include "Records/RecordOptionText.h"
 #include <algorithm>
+#include <cmath>
 #include <format>
 
 namespace
 {
-    // Two decimals at most, without trailing zeros: 1.5, 1.25, 180.
-    [[nodiscard]] std::wstring Decimal(const double value)
+    // A whole BPM, rounded half away from zero.
+    [[nodiscard]] std::wstring WholeBpm(const double bpm)
     {
-        auto text = std::format(L"{:.2f}", value);
-        while (text.ends_with(L'0'))
-            text.pop_back();
-        if (text.ends_with(L'.'))
-            text.pop_back();
-        return text;
+        return std::to_wstring(std::llround(bpm));
     }
 } // namespace
 
-std::vector<std::wstring> RecordOptionTokens(const PlayOptions &options)
+std::wstring OptionNumber(const double value)
+{
+    auto text = std::format(L"{:.2f}", value);
+    while (text.ends_with(L'0'))
+        text.pop_back();
+    if (text.ends_with(L'.'))
+        text.pop_back();
+    return text;
+}
+
+std::wstring FormatMultiplier(const double value, const PlayOptionUnits &units)
+{
+    return OptionNumber(value) + units.multiplier;
+}
+
+std::wstring FormatBpm(const double bpm, const PlayOptionUnits &units)
+{
+    return WholeBpm(bpm) + units.bpm;
+}
+
+std::wstring FormatPercent(const double percent, const PlayOptionUnits &units)
+{
+    return OptionNumber(percent) + units.percent;
+}
+
+std::wstring FormatOverallSpeed(const PlayOptions &options, const PlayOptionUnits &units)
+{
+    if (options.scrollUnit == PlayOptions::ScrollUnit::Bpm)
+        return FormatBpm(options.scrollSpeed, units);
+    return FormatMultiplier(options.scrollSpeed, units);
+}
+
+std::vector<std::wstring> RecordOptionTokens(const PlayOptions &options, const RecordOptionMarks &marks,
+                                             const std::optional<double> baseBpm)
 {
     std::vector<std::wstring> tokens;
     if (options.accelerate != 1.0)
-        tokens.push_back(L"AC" + Decimal(options.accelerate) + L"x");
+        tokens.push_back(marks.accelerate + FormatMultiplier(options.accelerate, marks.units));
     if (options.judgeLevel)
-        tokens.emplace_back(L"JL");
+        tokens.push_back(marks.judgeLevel);
     if (options.mirror)
-        tokens.emplace_back(L"MR");
+        tokens.push_back(marks.mirror);
     if (options.random.enabled)
-        tokens.emplace_back(L"RD");
+        tokens.push_back(marks.random);
     if (options.ignoreScrollEffects)
-        tokens.emplace_back(L"CS");
+        tokens.push_back(marks.ignoreScroll);
+    // The Overall Speed as the BPM it played at: a BPM as it was chosen, a multiplier times the chart's base BPM;
+    // a multiplier on a chart without a usable base BPM stays a multiplier.
     const bool bpmScroll = options.scrollUnit == PlayOptions::ScrollUnit::Bpm;
-    if (bpmScroll || options.scrollSpeed != 1.0)
-        tokens.push_back(L"SS" + Decimal(options.scrollSpeed) + (bpmScroll ? L"" : L"x"));
+    if (!bpmScroll && options.scrollSpeed == 1.0)
+        return tokens;
+    const bool knownBase = baseBpm && std::isfinite(*baseBpm) && *baseBpm > 0;
+    if (bpmScroll)
+        tokens.push_back(marks.scrollSpeed + WholeBpm(options.scrollSpeed));
+    else if (knownBase)
+        tokens.push_back(marks.scrollSpeed + WholeBpm(options.scrollSpeed * *baseBpm));
+    else
+        tokens.push_back(marks.scrollSpeed + FormatMultiplier(options.scrollSpeed, marks.units));
     return tokens;
 }
 

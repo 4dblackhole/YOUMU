@@ -353,6 +353,7 @@
     <ClCompile Include="Presentation\UiKit.cpp"><Filter>Presentation</Filter></ClCompile>
     <ClCompile Include="Presentation\UiTheme.cpp"><Filter>Presentation</Filter></ClCompile>
     <ClInclude Include="Presentation\UiKit.h"><Filter>Presentation</Filter></ClInclude>
+    <ClInclude Include="Presentation\UiFormLooks.h"><Filter>Presentation</Filter></ClInclude>
     <ClInclude Include="Presentation\UiTheme.h"><Filter>Presentation</Filter></ClInclude>
     <ClInclude Include="Presentation\ModePresentation.h"><Filter>Presentation</Filter></ClInclude>
     <ClCompile Include="Presentation\ModePresentation.cpp"><Filter>Presentation</Filter></ClCompile>
@@ -370,6 +371,7 @@
     <ClInclude Include="Texts\Options\OptionTexts.h"><Filter>Texts\Options</Filter></ClInclude>
     <ClCompile Include="Texts\TextCatalog.cpp"><Filter>Texts</Filter></ClCompile>
     <ClInclude Include="Texts\TextCatalog.h"><Filter>Texts</Filter></ClInclude>
+    <ClInclude Include="Texts\PlayOptionMarks.h"><Filter>Texts</Filter></ClInclude>
     <Filter Include="EditorScene\Submodules\Modes" />
     <Filter Include="EditorScene\Submodules\Tabs" />
     <Filter Include="EditorScene\Submodules\Tabs\Channels" />
