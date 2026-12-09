@@ -40,20 +40,20 @@ namespace
     {
         EditorMenuAction action;
         std::string_view label;
-        std::wstring_view shortcut;
+        std::string_view shortcut; // The shortcut's text key ([Keys]); empty without one.
     };
     constexpr std::array FileItems{
-        MenuItem{EditorMenuAction::Save, "Editor.menuSave", L"Ctrl+S"},
-        MenuItem{EditorMenuAction::OpenYmmFolder, "Editor.openYmmFolder", L""},
-        MenuItem{EditorMenuAction::OpenYmpFolder, "Editor.openYmpFolder", L""},
-        MenuItem{EditorMenuAction::OpenYmeFolder, "Editor.openYmeFolder", L""}};
+        MenuItem{EditorMenuAction::Save, "Editor.menuSave", "Keys.save"},
+        MenuItem{EditorMenuAction::OpenYmmFolder, "Editor.openYmmFolder", ""},
+        MenuItem{EditorMenuAction::OpenYmpFolder, "Editor.openYmpFolder", ""},
+        MenuItem{EditorMenuAction::OpenYmeFolder, "Editor.openYmeFolder", ""}};
     constexpr std::array EditItems{
-        MenuItem{EditorMenuAction::Undo, "Editor.menuUndo", L"Ctrl+Z"},
-        MenuItem{EditorMenuAction::Redo, "Editor.menuRedo", L"Ctrl+Y"},
-        MenuItem{EditorMenuAction::Copy, "Editor.menuCopy", L"Ctrl+C"},
-        MenuItem{EditorMenuAction::Paste, "Editor.menuPaste", L"Ctrl+V"},
-        MenuItem{EditorMenuAction::PasteWithBlanks, "Editor.menuPasteWithBlanks", L"Ctrl+Shift+V"},
-        MenuItem{EditorMenuAction::FindReplace, "Editor.menuFindReplace", L"Ctrl+F"}};
+        MenuItem{EditorMenuAction::Undo, "Editor.menuUndo", "Keys.undo"},
+        MenuItem{EditorMenuAction::Redo, "Editor.menuRedo", "Keys.redo"},
+        MenuItem{EditorMenuAction::Copy, "Editor.menuCopy", "Keys.copy"},
+        MenuItem{EditorMenuAction::Paste, "Editor.menuPaste", "Keys.paste"},
+        MenuItem{EditorMenuAction::PasteWithBlanks, "Editor.menuPasteWithBlanks", "Keys.pasteWithBlanks"},
+        MenuItem{EditorMenuAction::FindReplace, "Editor.menuFindReplace", "Keys.findReplace"}};
     // The bar's parts from its left end: File, Edit, then the document; the mode badge at the right end.
     constexpr float FileWidth = 56, EditWidth = 58, DocumentLeft = 130, DocumentGap = 8, EdgeGap = 16;
     constexpr float BadgeWidth = 93, BadgeHeight = 24, BadgeTop = 6, NewWidth = 40, NewHeight = 18, DotSize = 8;
@@ -210,7 +210,10 @@ void EditorMenuBar::Toggle(const EditorMenu menu, const bool keyboard)
         return;
     std::vector<PopupMenuItem> items;
     for (const MenuItem &item : Items(menu))
-        items.push_back({std::wstring(texts_->Get(item.label)), false, std::wstring(item.shortcut)});
+    {
+        const auto shortcut = item.shortcut.empty() ? std::wstring{} : std::wstring(texts_->Get(item.shortcut));
+        items.push_back({std::wstring(texts_->Get(item.label)), false, shortcut});
+    }
     PopupMenuStyle style = theme_->Editor().menu;
     style.list = style.list.Scaled(scale_);
     style.width *= scale_;

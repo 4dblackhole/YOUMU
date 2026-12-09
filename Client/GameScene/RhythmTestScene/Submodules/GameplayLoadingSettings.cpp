@@ -113,10 +113,10 @@ void GameplayLoadingSettings::Create(const std::uint32_t width, const std::uint3
                          "Loading.Settings.OffsetPlus");
     for (auto *button : {minus_.Get(), plus_.Get()})
         Tint(*button, {1.0F, 1.0F, 1.0F, 0.16F});
-    static_cast<void>(Label(*fonts_, *minus_, {0, 0, StepButtonWidth, StepHeight}, L"−",
+    static_cast<void>(Label(*fonts_, *minus_, {0, 0, StepButtonWidth, StepHeight}, std::wstring(display_text::Minus),
                             "Loading.Settings.OffsetMinus.Text", 16, 700,
                             ui_colors::White, TextAlignment::Center));
-    static_cast<void>(Label(*fonts_, *plus_, {0, 0, StepButtonWidth, StepHeight}, L"+",
+    static_cast<void>(Label(*fonts_, *plus_, {0, 0, StepButtonWidth, StepHeight}, std::wstring(display_text::Plus),
                             "Loading.Settings.OffsetPlus.Text", 16, 700,
                             ui_colors::White, TextAlignment::Center));
     offsetValue_ = NumberLabel(*fonts_, stepper, {StepButtonWidth, 0, stepWidth - StepButtonWidth * 2, StepHeight},
