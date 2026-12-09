@@ -1,3 +1,4 @@
+#include "Texts/PlayOptionMarks.h"
 #include <Windows.h>
 #include "YOUMUAssets.h"
 #include "CanvasQueries.h"
@@ -797,13 +798,20 @@ namespace
               "The group panel is Note Statistics with counts, not accuracies.");
         for(const auto key:{"scrollSpeed","mirror","random","accelerate","judgeLevel","ignoreScrollEffects"})
             Check(FindNode(canvas->Root(),std::string("Result.Option.")+key)!=nullptr,"Applied play option renders a result icon.");
+        // The [PlayOptions] table owns option letters: the result tile and the record row read NSV from one key.
+        const std::wstring nsv(texts.Get("PlayOptions.ignoreScroll"));
+        const auto tokens = RecordOptionTokens(options, RecordOptionMarksOf(texts), std::nullopt);
+        Check(nsv == L"NSV" && textOf("Result.OptionValue.ignoreScrollEffects") == nsv &&
+                  std::ranges::find(tokens, nsv) != tokens.end(),
+              "The result tile and the record row show the texts' one NSV.");
+        Check(textOf("Result.OptionValue.mirror") == texts.Get("PlayOptions.mirrorTile"), "The Mirror tile reads the texts.");
         Check(FindNode(canvas->Root(),"Result.Option.metronome")==nullptr,"The metronome does not change the play and has no tile.");
         Check(FindNode(canvas->Root(),"Result.Option.mode")==nullptr,"The mode is the top-left badge, not a tile.");
         Check(FindNode(canvas->Root(),"Result.Option.hpGauge")==nullptr,"The default HP gauge is a plain play and has no tile.");
-        Check(textOf("Result.OptionValue.accelerate")==L"1.50×" && textOf("Result.OptionValue.random")==L"35%",
+        Check(textOf("Result.OptionValue.accelerate")==L"1.5x" && textOf("Result.OptionValue.random")==L"35%",
               "Tiles show the Accelerate rate and the Random probability.");
-        Check(textOf("Result.OptionValue.scrollSpeed")==L"×2.0" && textOf("Result.OptionValue.judgeLevel")==L"60",
-              "Tiles show the scroll multiplier with one decimal and the JudgeLevel.");
+        Check(textOf("Result.OptionValue.scrollSpeed")==L"2x" && textOf("Result.OptionValue.judgeLevel")==L"60",
+              "Tiles show the Overall Speed in the play options' multiplier unit and the JudgeLevel.");
         {
             // A changed stroke count: the afterimage icon with the count under it.
             Check(FindNode(canvas->Root(),"Result.Option.maxStrokes")!=nullptr && textOf("Result.OptionValue.maxStrokes")==L"3",

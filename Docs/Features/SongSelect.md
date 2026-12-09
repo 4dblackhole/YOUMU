@@ -46,11 +46,11 @@
   버림)·모드 옵션·날짜(UTC, `2026.11.08`).
 - 옵션 약어(`Records/RecordOptionText`): 플레이를 바꾸는 옵션만 아래 순서로 쉼표로 잇는다. 메트로놈·음높이 유지는 적지 않는다.
 
-  | Accelerate | JudgeLevel 직접 지정 | Mirror | Random | 변속 효과 무시 | 스크롤 속도 |
+  | Accelerate | JudgeLevel 직접 지정 | Mirror | Random | NSV(변속 효과 무시) | Overall Speed(채보 Base BPM 기준 BPM) |
   | --- | --- | --- | --- | --- | --- |
-  | `AC1.5x`(배율) | `JL` | `MR` | `RD` | `CS` | `SS2x`, BPM 단위 `SS180` |
+  | `1.5x`(배율) | `J` | `MR` | `RD` | `NSV` | `OS195`(130에서 x1.5, 반올림), BPM 단위 `OS180`, Base BPM 없으면 `OS1.5x` |
 
-  자리에 안 들어가면 뒤부터 빼고 `…`를 붙인다(`AC1.5x,JL,MR,…`).
+  자리에 안 들어가면 뒤부터 빼고 `…`를 붙인다(`1.5x,J,MR,…`).
 - [모드 옵션](Gameplay/PlayOptions.md#모드-옵션)은 아이콘과 숫자다. Taiko는 Max strokes이고 기본값 2도 늘 보인다.
 - 상태(Cleared·Practice·Failed, 중간에 그만두면 Failed)는 판의 오른쪽 끝을 따르는 색 띠(초록·남색·빨강, `Records.Band`를 칠함)다.
   색만으로 구분하지 않도록 툴팁 첫 줄에 상태 이름을 적는다.

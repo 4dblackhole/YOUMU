@@ -23,6 +23,13 @@
   (`Scripts/GenerateEnglishTexts.ps1`). 한국어 C++ 상수로 돌아가는 경로는 없다.
 - 번역하지 않는 것: 곡명·아티스트·패턴 이름·폴더, 장치·물리 키 이름, 차트·엔진이 준 진단 원문, PNG에 그려진 글자(스킨 자산).
   런타임 진단은 View가 원문에 현재 언어 접두사를 붙이므로 언어를 바꾸면 표시 중인 오류 제목도 바뀐다.
+- 플레이 옵션의 글자(패널 이름, 결과 타일 글자, 곡 선택 기록 줄 약어)는 `[PlayOptions]` 표가 소유한다. 쓰는 곳이 달라도 글자가
+  같으면 키 하나를 같이 쓴다(`ignoreScroll` = `NSV`: 패널 스위치·결과 타일·기록 줄). 코드에 옵션 글자를 적지 않는다
+  (`RecordOptionMarksOf`, `Texts/PlayOptionMarks.h`).
+- 숫자 뒤 단위는 `[Common]`의 접미사 키 하나씩이다(`millisecondsSuffix` ` ms`, `bpmSuffix` ` BPM`, `multiplierSuffix` `x`,
+  `percentSuffix` `%`; 키 이름은 `Presentation/DisplayText.h`). 단위만 따로 쓰는 자리(단위 탭, 숫자 상자의 단위)는 앞 공백을 뺀다
+  (`display_text::UnitOf`). 플레이 옵션 값은 모두 같은 규칙으로 쓴다(`Records/RecordOptionText.h`: 배수는 둘째 자리까지 뒤 0 없이
+  `1.5x`, BPM은 정수 `195 BPM`, 백분율 `35%`).
 - 읽은 문자열은 실행 중 불변이다. `TextCatalog`는 복사·이동할 수 없고, 화면의 `string_view`는 카탈로그보다 오래 살지 않는다.
 
 INI 문법:

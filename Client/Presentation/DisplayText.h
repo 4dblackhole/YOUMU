@@ -26,8 +26,11 @@ namespace display_text
     {
         return std::wstring(SignOf(value)) + std::to_wstring(value < 0 ? -value : value);
     }
-    // The text table's key of " ms" after a number.
+    // The text table's keys of the units written after a number: " ms", " BPM", the "x" of a multiplier, "%".
     inline constexpr std::string_view MillisecondsSuffixKey = "Common.millisecondsSuffix";
+    inline constexpr std::string_view BpmSuffixKey = "Common.bpmSuffix";
+    inline constexpr std::string_view MultiplierSuffixKey = "Common.multiplierSuffix";
+    inline constexpr std::string_view PercentSuffixKey = "Common.percentSuffix";
     // A unit written apart from its number (a number box's unit label): the suffix without its leading spaces.
     [[nodiscard]] inline std::wstring UnitOf(const std::wstring_view suffix)
     {

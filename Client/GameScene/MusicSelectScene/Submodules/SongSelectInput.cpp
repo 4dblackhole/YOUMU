@@ -239,9 +239,16 @@ bool MusicSelectView::OnListClick(const SongListView::PatternClicked &click)
 void MusicSelectView::OpenPlayOptions()
 {
     LeaveSearch();
-    // The panel shows the options of the mode the selector names besides the common ones.
+    // The panel shows the options of the mode the selector names besides the common ones, and turns BPM and
+    // multipliers into each other through the selected chart's base BPM.
     if (!options_->IsVisible())
-        playOptionsPanel_->Open(selection_.CurrentPlayOptions(), ModeOptionDefinitions(selection_.Mode()));
+    {
+        const SongCatalogPattern *const pattern = selection_.SelectedPattern();
+        PlayOptionsSubject subject{selection_.Mode(), ModeOptionDefinitions(selection_.Mode()), std::nullopt};
+        if (pattern != nullptr)
+            subject.baseBpm = pattern->pattern.baseBpm;
+        playOptionsPanel_->Open(selection_.CurrentPlayOptions(), std::move(subject));
+    }
     inputRouter_.Reset(*canvas_);
 }
 

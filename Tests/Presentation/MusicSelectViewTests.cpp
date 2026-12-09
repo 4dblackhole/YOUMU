@@ -3747,7 +3747,7 @@ namespace
             Rest(view,input,Centre(newest));
             const auto *tip=ShownTooltip(canvas->Root());
             const std::wstring hint=tip?std::wstring(tip->Text()):L"";
-            Check(hint.starts_with(L"Cleared\nJudge 70.00 · Combo 321\nMAX 5 · PERFECT 4\nGREAT 3 · GOOD 2\nBAD 1 · OK 7\nMISS 0 · POOR 8\nRND\nStroke 2\n"),
+            Check(hint.starts_with(L"Cleared\nJudge 70.00 · Combo 321\nMAX 5 · PERFECT 4\nGREAT 3 · GOOD 2\nBAD 1 · OK 7\nMISS 0 · POOR 8\nRD\nStroke 2\n"),
                   "A record row's tooltip gives the judge level, combo, judgement counts, options and strokes, not the mode.");
             Check(hint.find(L" UTC · Pause menu used")!=std::wstring::npos,"The tooltip ends with the play time and the pause menu use.");
             {

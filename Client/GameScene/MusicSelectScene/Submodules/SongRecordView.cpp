@@ -6,6 +6,7 @@
 #include "Catalog/SongCatalog.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "Presentation/AccuracyText.h"
+#include "Texts/PlayOptionMarks.h"
 #include "Presentation/RankName.h"
 #include "Presentation/ScoreText.h"
 #include "Presentation/UiKit.h"
@@ -54,24 +55,16 @@ namespace
         return record.completed ? theme::InkSoft : theme::Danger;
     }
 
-    // Only what differs from a plain play, each part after " · ".
-    [[nodiscard]] std::wstring OptionTokens(const PlayRecord &record)
+    // Only what differs from a plain play, each part after " · ": the row's option letters (the texts' [PlayOptions]
+    // table) and the metronome, which the row leaves out because it does not change the play.
+    [[nodiscard]] std::wstring OptionTokens(const PlayRecord &record, const TextCatalog &texts,
+                                            const std::optional<double> baseBpm)
     {
-        const auto &o = record.options;
         std::wstring text;
-        const auto add = [&text](const std::wstring &token) { text += L" · " + token; };
-        if (o.accelerate != 1.0)
-            add(std::format(L"{:.2f}x", o.accelerate));
-        if (o.scrollUnit == PlayOptions::ScrollUnit::Bpm || o.scrollSpeed != 1.0)
-            add(std::format(L"{:g}{}", o.scrollSpeed, o.scrollUnit == PlayOptions::ScrollUnit::Bpm ? L" BPM" : L"x"));
-        if (o.ignoreScrollEffects)
-            add(L"FIX");
-        if (o.metronome)
-            add(L"MET");
-        if (o.mirror)
-            add(L"MIR");
-        if (o.random.enabled)
-            add(L"RND");
+        for (const auto &token : RecordOptionTokens(record.options, RecordOptionMarksOf(texts), baseBpm))
+            text += L" · " + token;
+        if (record.options.metronome)
+            text += L" · " + std::wstring(texts.Get("PlayOptions.metronome"));
         return text;
     }
 
@@ -82,7 +75,8 @@ namespace
     [[nodiscard]] TooltipContent RecordTooltip(const PlayRecord &record,
                                             const std::vector<JudgementCount> &judgements,
                                             const TextCatalog &texts,
-                                            std::span<const ModeOptionDefinition> modeOptions)
+                                            std::span<const ModeOptionDefinition> modeOptions,
+                                            const std::optional<double> baseBpm)
     {
         std::wstring text = std::wstring(texts.Get(StatusKey(record))) + L"\n" +
                             std::format(L"{} {:.2f} · {} {}", texts.Get("Records.judge"), record.judgeLevel.Value(),
@@ -92,7 +86,7 @@ namespace
             text += i % 2 == 0 ? L"\n" : L" · ";
             text += std::wstring(texts.Get(judgements[i].key)) + L" " + std::to_wstring(judgements[i].count);
         }
-        if (const auto options = OptionTokens(record); !options.empty())
+        if (const auto options = OptionTokens(record, texts, baseBpm); !options.empty())
             text += L"\n" + options.substr(3);
         for (const auto &definition : modeOptions)
             text += std::format(L"\n{} {}", texts.Get(definition.recordTextKey),
@@ -255,6 +249,7 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
     const std::string noMode;
     const auto &pattern = selected ? selected->patternPath : noPattern;
     const auto &mode = selected ? selected->pattern.mode : noMode;
+    baseBpm_ = selected ? std::optional<double>(selected->pattern.baseBpm) : std::nullopt;
     if (pattern != pattern_ || mode != mode_)
     {
         if (mode != mode_ && !mode.empty())
@@ -389,7 +384,7 @@ std::wstring SongRecordView::DescribeRecord(const PlayRecord &record) const
 {
     const std::wstring text = RankText(record.accuracy, *texts_) + L" · " + ScoreText(record.score) + L" · " +
                         AccuracyText(record.accuracy) + L"\n" + std::wstring(texts_->Get(StatusKey(record))) +
-                        OptionTokens(record);
+                        OptionTokens(record, *texts_, baseBpm_);
     const auto played =
         std::chrono::sys_time<std::chrono::milliseconds>{std::chrono::milliseconds{record.playedAtMilliseconds}};
     return text + std::format(L"\n{:%Y.%m.%d %H:%M} UTC", std::chrono::floor<std::chrono::minutes>(played));
@@ -424,7 +419,7 @@ void SongRecordView::Show(const std::vector<LoadedRecord> &records)
                                  L"", "PlayRecord");
         shownRecords_.emplace_back(row.Id(), r);
         if (tooltip_ != nullptr)
-            tooltip_->Set(row, RecordTooltip(r, records[i].judgements, *texts_, modeOptions_));
+            tooltip_->Set(row, RecordTooltip(r, records[i].judgements, *texts_, modeOptions_, baseBpm_));
         ApplySkinPart(row, *visuals_, *skin_, "Records.Row", theme::SurfacePlate, 0.0F);
         static_cast<void>(CreateNumber(theme_->Fonts(), row, {ContentLeft, 7.0F, 48.0F, 38.0F},
                                        RankText(r.accuracy, *texts_), 20.0F,
@@ -439,7 +434,7 @@ void SongRecordView::Show(const std::vector<LoadedRecord> &records)
         auto &score = CreateNumber(theme_->Fonts(), row, {mainLeft, 5.0F, 150.0F, 24.0F}, ScoreText(r.score),
                                    ScoreSize, 800, theme::Ink,
                                    "Score");
-        auto tokens = RecordOptionTokens(r.options);
+        auto tokens = RecordOptionTokens(r.options, RecordOptionMarksOf(*texts_), baseBpm_);
         auto &options = CreateNumber(theme_->Fonts(), row, {mainLeft, OptionTop, ContentRight - mainLeft, OptionHeight},
                                      JoinRecordOptions(tokens, tokens.size()), OptionSize, 700, theme::BrandText,
                                      "Options", TextAlignment::Trailing, false);
