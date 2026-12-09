@@ -224,6 +224,8 @@ MSBuild 속성 `YoumuGraphicsSwitches=false`로 빌드하면 위 여섯 키를 �
 
 `--stress=cycle|editor`는 한 동작을 빠르게 되풀이하고 `--stress-seconds=<초>`(기본 600) 뒤에 끝나는 숨은 시험 경로다
 (`Client/Diagnostics/StressDriver`). `--diagnostics=watch`와 함께 띄워 1초 통계의 memory·handles·vram·heap·draw가 늘어나는지 본다.
+이 경로의 플레이 요청은 로딩 화면의 시작 대기를 쓰지 않는다(`GameplayLaunchRequest::loadingStartWait`; 창이 포인터 아래에 열려도
+시도가 로딩 화면에 머물지 않음). 보통 실행의 시작 대기는 그대로다.
 10초마다 `stress: …` 줄에 되풀이한 횟수를 적는다.
 
 | 인자 | 하는 일 |
