@@ -93,9 +93,9 @@ void EditorShell::Initialize(Visual2DCanvas &canvas, Visual2DNode &frame, TextCa
     controls_.back = footer.Button({}, L"", looks.back, std::move(commands.back));
     controls_.save = footer.Button({}, L"", looks.save, std::move(commands.save));
     controls_.play = footer.Button({}, L"", looks.play, std::move(commands.playPause));
-    controls_.slower = footer.Button({}, L"−", looks.rateStep, std::move(commands.slower));
+    controls_.slower = footer.Button({}, std::wstring(display_text::Minus), looks.rateStep, std::move(commands.slower));
     controls_.rate = footer.Button({}, L"", looks.rate, std::move(commands.resetRate));
-    controls_.faster = footer.Button({}, L"+", looks.rateStep, std::move(commands.faster));
+    controls_.faster = footer.Button({}, std::wstring(display_text::Plus), looks.rateStep, std::move(commands.faster));
     controls_.time = footer.Field({}, L"", true, NumberCommit([](EditorWorkspace &state, const double milliseconds) {
         return state.Seek(milliseconds);
     }));
