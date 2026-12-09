@@ -58,7 +58,7 @@ void TimingChannel::DrawLane(const ComposeLane &lane)
         const bool cut = delay && directive.value < 0;
         const auto color = !delay ? theme::Brand : cut ? ui_colors::Rgb(0xC8323A) : ui_colors::Rgb(0xB7790B);
         Box({x - 1, top + 4, 2, h - 8}, color);
-        const auto bpm = texts_->Get("Common.bpmSuffix");
+        const auto bpm = texts_->Get(display_text::BpmSuffixKey);
         const auto delayText = std::format(L"{} {}{:g}{}", texts_->Get("Editor.delayType"),
                                        directive.value > 0 ? display_text::Plus : display_text::Minus,
                                        std::abs(directive.value), texts_->Get(display_text::MillisecondsSuffixKey));
