@@ -373,7 +373,8 @@ void RhythmTestScene::UpdateLoadingSettings(const UpdateContext &context)
     const auto interaction = loadingSettings_.Update(input);
     // The game window is active when this thread's window is the active one (another program takes it away).
     const LoadingStartWait::Frame frame{context.deltaSeconds, GetActiveWindow() != nullptr, interaction.holdStart};
-    controller_.SetStartHeld(loadingWait_.Update(input, frame));
+    const bool held = loadingWait_.Update(input, frame);
+    controller_.SetStartHeld(held && launch_.loadingStartWait);
     if (interaction.brightness)
         ApplyBackgroundBrightness(*interaction.brightness);
     if (interaction.brightnessCommitted)

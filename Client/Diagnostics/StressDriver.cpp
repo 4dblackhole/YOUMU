@@ -45,6 +45,7 @@ bool StressDriver::LoadPatterns()
             GameplayLaunchRequest request = LaunchRequestOf(song, pattern);
             request.songsRoot = songsRoot_;
             request.musicLoading = musicLoading_;
+            request.loadingStartWait = false;
             patterns.push_back(std::move(request));
         }
     }

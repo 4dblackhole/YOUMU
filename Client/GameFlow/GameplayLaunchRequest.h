@@ -58,6 +58,10 @@ struct GameplayLaunchRequest
     // results own the probe and outlive the client that runs the session.
     // style-allow(raw-pointer-member): ClientLogic: no engine dependency
     IGameplayTimingProbe *timingProbe{};
+    // Whether the loading screen holds the start (LoadingStartWait: the idle second, the pointer on the play settings
+    // plate). Only the hidden stress route turns it off: its window can open under the pointer, which would keep
+    // every attempt on the loading screen.
+    bool loadingStartWait{true};
 
     // The song folder this request works in (SongLayout): the pattern's own, or the song a
     // new difficulty will be created in. Empty when the files are outside a song folder.
@@ -89,6 +93,7 @@ struct GameplayLaunchRequest
         patternTitle.clear();
         editorNewDifficulty.reset();
         timingProbe = nullptr;
+        loadingStartWait = true;
         globalOffsetMs = 0;
         localOffsetMs = 0;
         volumes = {};

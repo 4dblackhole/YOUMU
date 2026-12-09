@@ -3408,8 +3408,12 @@ namespace
             visuals_.Initialize(*rendering_, {1280, 720});
             auto loaded = TaikoMode{}.CreateSession(Pattern());
             Check(loaded.Succeeded(), "SKIP scene fixture must load.");
+            // The stress route's launch: the loading screen does not hold the start, so the attempt starts in the
+            // hidden test window (never active, which would hold it) with no key pressed.
+            GameplayLaunchRequest request{"probe.ymp", {}, "probe-music.mp3", "Taiko"};
+            request.loadingStartWait = false;
             GameplayLaunchStore store;
-            store.SetValidated({"probe.ymp", {}, "probe-music.mp3", "Taiko"}, std::move(loaded.session));
+            store.SetValidated(request, std::move(loaded.session));
             scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false, texts_, result_);
             const EngineServices wrapped{services.meshRendering, services.textRendering, *rendering_, services.audio,
                                          services.window};
@@ -3476,13 +3480,6 @@ namespace
         void Step(const bool skipShown, const bool menuShown, const std::int64_t ticks)
         {
             InputStateTestAccess::Button(input_, false);
-            // Enter starts the attempt at once: the hidden test window is never active, which would hold the start.
-            if (!entered_)
-            {
-                Press(VK_RETURN, ticks);
-                entered_ = true;
-                return;
-            }
             switch (phase_)
             {
             case 0: // The attempt runs before its first note: SKIP shows. ESC opens the menu.
@@ -3527,7 +3524,6 @@ namespace
         }
         bool &verified_;
         int phase_{}, framesAfterSkip_{};
-        bool entered_{};
         InputState input_;
         std::optional<EngineServices> services_;
         std::unique_ptr<DrawnPanels> rendering_;
