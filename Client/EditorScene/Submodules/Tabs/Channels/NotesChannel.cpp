@@ -1,4 +1,5 @@
 #include "NotesChannel.h"
+#include "Presentation/DisplayText.h"
 #include <cmath>
 #include <format>
 #include <string>
@@ -50,11 +51,13 @@ void NotesChannel::DeclareHead(EditorForm &heads)
                               TextAlignment::Trailing);
     lane_.spacingCaption = heads.Label({left, top + SpacingCaptionTop, SpacingCaptionWidth, SpacingCaptionHeight}, L"",
                                        looks.laneSpacingCaption);
-    lane_.narrower = heads.Button({left, stepTop, StepWidth, StepHeight}, L"−", looks.laneStep,
+    lane_.narrower = heads.Button({left, stepTop, StepWidth, StepHeight}, std::wstring(display_text::Minus),
+                                  looks.laneStep,
                                   [](const EditorActionContext &context) { StepSpacing(context.state, -1); });
     lane_.spacing = heads.Label({left + StepWidth, stepTop, right - StepWidth * 2 - left, StepHeight}, L"",
                                 looks.laneSpacing, TextAlignment::Center);
-    lane_.wider = heads.Button({right - StepWidth, stepTop, StepWidth, StepHeight}, L"+", looks.laneStep,
+    lane_.wider = heads.Button({right - StepWidth, stepTop, StepWidth, StepHeight}, std::wstring(display_text::Plus),
+                               looks.laneStep,
                                [](const EditorActionContext &context) { StepSpacing(context.state, 1); });
 }
 

@@ -1,5 +1,6 @@
 #include "EditorAudioTab.h"
 #include "../EditorNodes.h"
+#include "Presentation/DisplayText.h"
 #include <algorithm>
 #include <format>
 
@@ -29,10 +30,10 @@ void EditorAudioTab::DeclareTools()
         if (context.state.Metronome().Enabled() != on)
             context.state.ToggleMetronome();
     });
-    tools_.zoomOut = form.Button({}, L"−", looks.audioStep,
+    tools_.zoomOut = form.Button({}, std::wstring(display_text::Minus), looks.audioStep,
                                  [](const EditorActionContext &context) { context.state.ZoomAudioOut(); });
     tools_.window = form.Label({}, L"", looks.audioWindow, TextAlignment::Center);
-    tools_.zoomIn = form.Button({}, L"+", looks.audioStep,
+    tools_.zoomIn = form.Button({}, std::wstring(display_text::Plus), looks.audioStep,
                                 [](const EditorActionContext &context) { context.state.ZoomAudioIn(); });
     tools_.offsetCaption = form.Label({}, L"", looks.audioCaption, TextAlignment::Trailing);
     tools_.offsetDecrease = form.Button({}, L"", looks.audioStep, PatternOffsetStep(-1));
