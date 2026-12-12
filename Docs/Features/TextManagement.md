@@ -115,7 +115,7 @@ Scene·View·공용 부품에 const 참조로 빌려준다. 테스트는 자기 
 
 ### 음량
 
-Audio 섹션 맨 위의 `Master volume`은 0–100%, `Music volume`·`Effects volume`은 0–300% 막대다. 각각 한 줄에 항목명·막대·백분율을 둔다.
+Audio 섹션 맨 위의 `Master volume`은 0–100%, `Music volume`·`Effects volume`은 0–200% 막대다. 각각 한 줄에 항목명·막대·백분율을 둔다.
 누르거나 끄는 동안 값이 보이고 놓을 때 한 번 저장한다. 저장에 실패하면 저장된 값으로 돌아가고 안내 칸에 오류를 낸다.
 막대는 엔진 슬라이더다([버튼·스위치·탭·슬라이더](#버튼스위치탭슬라이더)). 끄는 중에 끊기면(서랍 닫힘, 창 비활성) 값이 돌아가고
 저장하지 않는다.
@@ -146,8 +146,8 @@ Audio 섹션 맨 위의 `Master volume`은 0–100%, `Music volume`·`Effects vo
 
 어느 화면에서든(플레이 중 포함) Alt를 누른 채 휠을 돌리면 음량이 바뀐다(`Presentation/VolumeOverlay`).
 
-- 한 칸 5%. 전체는 0–100%, 음악·효과음은 0–300%. 바꿀 때마다 `Option.ini`에 저장한다. 플레이·에디터는 다음 프레임에 적용한다.
-  막대 높이는 그 음량의 범위에 대한 비율이다(음악·효과음 100%는 막대의 1/3).
+- 한 칸 5%. 전체는 0–100%, 음악·효과음은 0–200%. 바꿀 때마다 `Option.ini`에 저장한다. 플레이·에디터는 다음 프레임에 적용한다.
+  막대 높이는 그 음량의 범위에 대한 비율이다(음악·효과음 100%는 막대의 절반).
 - 바꾸는 동안 오른쪽 아래(F7 띠 위)에 남색 판의 세 막대(Master·Music·Effects)가 보인다. 포인터가 막대 위면 그 음량을,
   아니면 전체 음량을 바꾼다. 바꾸는 막대는 금색이다.
 - 마지막 변경 1.2초 뒤에 사라진다. Alt를 누른 채 포인터가 판 위에 있으면 남는다.
@@ -366,7 +366,7 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 | | `Output` | `Automatic` | `Automatic`, `WASAPI`, `ASIO` | |
 | | `DriverIndex` | `-1` | -1 이상 | 엔진이 보고한 장치 번호(0부터). `-1`은 기본 장치 |
 | | `DriverName` | 빈 값 | 한 줄 | |
-| | `MasterVolume`, `MusicVolume`, `EffectsVolume` | `100` | 전체 0~100 %, 음악·효과음 0~300 % | [음량](#음량) |
+| | `MasterVolume`, `MusicVolume`, `EffectsVolume` | `100` | 전체 0~100 %, 음악·효과음 0~200 %(예전 최대 300 % 때 저장한 201~300은 경고 없이 200으로 읽음) | [음량](#음량) |
 | | `DspBufferLength` | `256` | `128`, `256`, `512`, `1024` 샘플 | 버퍼 개수는 4로 고정. 다음 시작부터 적용 |
 | | `MusicLoading` | `whole` | `whole`, `double` | [음악 불러오기](Gameplay/Audio.md#음악-불러오기) |
 | `Controls` | `RestartKey` | `192`(백틱) | 십진 Virtual-Key | 연주 키·ESC·Space·F7, 플레이 화면 키(로컬 오프셋 −/+, Debug 정지 F9) 불가 |

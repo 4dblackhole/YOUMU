@@ -377,25 +377,35 @@ bool SongFavoritesPanel::ProcessAction(const Action &action)
         }
         if (action.source == previous_->Id()) { MoveList(-1); return true; }
         if (action.source == next_->Id()) { MoveList(1); return true; }
+        // The whole name row is the check box's hit area too: it selects the folder and puts the chart in or out.
         for (const auto &[node, id] : rowIds_) if (action.source == node)
         {
             selected_ = id;
-            RefreshRows();
+            ToggleMember(id);
             return true;
         }
-        for (const auto &[node, id] : memberIds_) if (action.source == node && chartHash_)
+        for (const auto &[node, id] : memberIds_) if (action.source == node)
         {
-            const auto *folder = draft_.Find(id);
-            const auto problem = folder ? draft_.SetMembership(id, *chartHash_, !folder->charts.contains(*chartHash_), label_)
-                                        : std::nullopt;
-            if (problem) { ShowError(*problem); return true; }
-            RefreshRows();
+            ToggleMember(id);
             return true;
         }
     }
     // Reading or writing a collection file fails for real: a damaged file or a write error.
     catch (const std::exception &exception) { ShowError(exception.what()); return true; }
     return false;
+}
+void SongFavoritesPanel::ToggleMember(const std::uint64_t id)
+{
+    // Without a selected chart the check boxes wait; the row still selects its folder.
+    const auto *folder = chartHash_ ? draft_.Find(id) : nullptr;
+    const auto problem = folder ? draft_.SetMembership(id, *chartHash_, !folder->charts.contains(*chartHash_), label_)
+                                : std::nullopt;
+    if (problem)
+    {
+        ShowError(*problem);
+        return;
+    }
+    RefreshRows();
 }
 void SongFavoritesPanel::ProcessInput(const InputState &input, const KeyboardResult &keys,
                                       const std::optional<Point> pointer)

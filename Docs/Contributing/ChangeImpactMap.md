@@ -38,7 +38,7 @@
 | 작업 | 소유 코드 | 회귀 |
 | --- | --- | --- |
 | 옵션 패널·키 편집·Option.ini | OptionsPanel(+`Submodules`), `App/OptionSettings` | RunOptionsPanelTests, OptionTimingTests |
-| 음량 | `App/AudioVolumes.h`(300%·상대값), VolumeOverlay, OptionsPercentSlider, SceneWheel.h, `Audio/GameplayAudioRouter`, SongPreviewController, EditorPlayback | RunOptionsPanelTests, RunGameplayAudioRetirementTests, EditorPlaybackTests, 청음 |
+| 음량 | `App/AudioVolumes.h`(200%·상대값), VolumeOverlay, OptionsPercentSlider, SceneWheel.h, `Audio/GameplayAudioRouter`, SongPreviewController, EditorPlayback | RunOptionsPanelTests, RunGameplayAudioRetirementTests, EditorPlaybackTests, 청음 |
 | 경고 대화상자 | UiAlert, 엔진 Modal·ScrollView·Text/TextWrap·Button(밑줄), UiTheme(Dialog·AlertButton·DangerButton), EditorAlerts.cpp | RunOptionsPanelTests, RunResultPresentationTests, RunMusicSelectViewTests, EditorAudioViewTests |
 | 드롭다운 | 엔진 Dropdown·PopupList, UiTheme·UiKit, 화면의 목록 열림 처리(MusicSelectView, LogoView) | 엔진 TestVisual2DDropdown, RunOptionsPanelTests, RunMusicSelectViewTests(TestSortListThroughScreen), RunTitlePlayerTests |
 | 평평한 모달·대화상자 틀 | 엔진 Modal·겹침 층, UiModal, UiNameDialog, UiTheme(Dialog), SongFavoritesPanel, OsuImportPanel, OptionsInput(키 설정 창), OptionsPanel(Dismissed), SongFilterPanel·RecordFilterPanel·PlayOptionsPanel(Enter/Esc) | 엔진 TestVisual2DModal, RunMusicSelectViewTests(TestFavoriteFolders), RunSkinTests, RunOptionsPanelTests(TestNameDialog, 키 대기 Dismissed) |

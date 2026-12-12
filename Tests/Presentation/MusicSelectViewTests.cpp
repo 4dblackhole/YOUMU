@@ -668,10 +668,25 @@ namespace
             }
 
             const float wide = block.Bounds().width;
+            // The block's picture keeps its slanted ends: each end is the same share of the drawn height at any block
+            // width, so only the middle stretches and the slant's angle stays.
+            const auto slantKept = [&] {
+                const auto &sprite = *block.GetComponent<SpriteVisualComponent>();
+                const ImageSlices slices = sprite.Slices();
+                const auto picture = visuals.GetImageSize(sprite.Style().normalImage);
+                constexpr float share = song_select::layout::DifficultyBlockEndShare;
+                if (!picture || !slices.Sliced())
+                    return false;
+                const bool ends = std::abs(slices.left - picture->height * share) < .001F && slices.right == slices.left;
+                const bool source = slices.source.width == picture->width && slices.source.height == picture->height;
+                return ends && source && block.Bounds().height == song_select::layout::DifficultyBlock.height;
+            };
+            Check(slantKept(), "A wide block keeps the picture's slanted ends.");
             select(2);
             measure(name, 25.0F);
             Check(block.Bounds().width < wide && block.Bounds().width < 131.0F && name.ClipRect()->width >= 25.0F,
                   "A short chart name measured next narrows the block to its smallest width.");
+            Check(slantKept(), "The narrowest block keeps the same slanted ends: it is not squeezed.");
             select(0);
             measure(name, 1000.0F);
             Check(block.Bounds().width <= 400.01F && name.ClipRect()->width < 1000.0F,
@@ -1313,11 +1328,16 @@ namespace
         PressOutsideListControls(view, canvas, "OsuImport", {Point{row.x + row.width / 2, row.y - 2.5F}}); // Under the first row.
         Check(need("OsuImport.Check.0").GetComponent<TextVisualComponent>()->Text() == L"✓",
               "A press outside the import list's controls changes no check.");
-        // A name cell is a control of its own: a click selects its row and leaves the check alone.
+        // The whole name cell is the check box's hit area too: a click selects its row and turns its check.
+        const auto checkText = [&] { return std::wstring(need("OsuImport.Check.0").GetComponent<TextVisualComponent>()->Text()); };
         PressOverList(view, need("OsuImport.Overlay"), need("OsuImport.Panel"), Centre(need("OsuImport.Difficulty.0")),
                       "Holding a name cell leaves the shade as it was.", "Clicking a name cell leaves the shade as it was.");
-        Check(need("OsuImport.Check.0").GetComponent<TextVisualComponent>()->Text() == L"✓",
-              "Clicking a name cell leaves its check as it was.");
+        Check(checkText().empty(), "Clicking a ready difficulty's name cell unchecks it.");
+        const auto name = need("OsuImport.Difficulty.0").BoundsInCanvas();
+        PressOverList(view, need("OsuImport.Overlay"), need("OsuImport.Panel"), {name.x + name.width - 4, name.y + 4},
+                      "Holding a name cell's far corner leaves the shade as it was.",
+                      "Clicking a name cell's far corner leaves the shade as it was.");
+        Check(checkText() == L"✓", "Anywhere on the name cell, up to its far corner, checks it again.");
     }
     // The difficulty list: only convertible difficulties can be checked, a selected failure
     // explains itself, and the answer is delivered exactly once.
@@ -1380,6 +1400,8 @@ namespace
         PressOutsideOsuImportControls(view, *canvas);
         click("OsuImport.Difficulty.2");
         Check(label("OsuImport.Status") == L"Unsupported mode", "A selected failure shows the converter's reason.");
+        Check(label("OsuImport.Check.2").empty() && label("OsuImport.Check.0") == L"✓",
+              "A failed difficulty's name cell selects it but cannot check it.");
         click("OsuImport.Check.0");
         Check(label("OsuImport.Check.0").empty() && !node("OsuImport.Import").IsEnabled(),
               "Import needs at least one checked difficulty.");
@@ -1836,6 +1858,17 @@ namespace
             PressOutsideListControls(view, *canvas, "Favorites");
             click("Favorites.Member.2");
             Check(!state.Favorites().Values().Find(2)->charts.contains(key), "Membership edits remain a draft.");
+            {
+                // The folder's whole name row is the check box's hit area too: it selects the folder and turns the
+                // chart's membership, still in the draft.
+                const auto member = [&] { return std::wstring(Find(canvas->Root(), "Favorites.Member.2")->GetComponent<TextVisualComponent>()->Text()); };
+                Check(member() == L"✓", "The check box put the chart in the folder.");
+                click("Favorites.Folder.2");
+                Check(member().empty(), "Clicking the folder's name takes the chart out again.");
+                click("Favorites.Folder.2");
+                Check(member() == L"✓" && !state.Favorites().Values().Find(2)->charts.contains(key),
+                      "Clicking the name again puts it back, still a draft.");
+            }
             click("Favorites.Close");
             Check(!state.Favorites().Values().Find(2)->charts.contains(key), "Close cancels membership changes.");
             click("Favorites.Manage");
@@ -1862,6 +1895,8 @@ namespace
                     return answer;
                 });
                 click("Favorites.Manage");
+                // Selecting folder 1 by its name turns the chart's membership; the second click turns it back.
+                click("Favorites.Folder.1");
                 click("Favorites.Folder.1");
                 click("Favorites.Export");
                 Check(suggested == L"Folder 1.json" && SongFavorites::ReadCollectionFile(shared).charts.contains(key),
@@ -1911,6 +1946,10 @@ namespace
                   "Selecting a new empty favorite folder shows an empty list without a line.");
             click("Favorites.Manage");
             Check(!Find(canvas->Root(), "Favorites.Member.1")->IsEnabled(), "No selected pattern disables membership editing while folder management remains available.");
+            click("Favorites.Folder.1");
+            Check(Find(canvas->Root(), "Favorites.Member.1")->GetComponent<TextVisualComponent>()->Text().empty() &&
+                      !Find(canvas->Root(), "Favorites.Member.1")->IsEnabled(),
+                  "Without a selected pattern a folder's name only selects it.");
             const auto list = Find(canvas->Root(), "Favorites.Folders")->BoundsInCanvas();
             InputState listWheel;
             InputStateTestAccess::Mouse(listWheel, {list.x + 10, list.y + 10}, -1);
@@ -2774,8 +2813,9 @@ namespace
     {
         using Fade = ChartBackgroundCrossfade;
         constexpr double Quarter = Fade::FadeSeconds / 4;
-        const auto picture = [](const wchar_t *path, const Point offset = {}) {
-            return ChartBackgroundPicture{path, ImageLease{}, Size{16, 9}, offset};
+        // size tells two reads of one path apart (a larger read for a larger window).
+        const auto picture = [](const wchar_t *path, const Size size = {16, 9}) {
+            return ChartBackgroundPicture{path, ImageLease{}, size};
         };
         const auto on = [](const Fade::Layer &layer) {
             return layer.picture ? layer.picture->path.wstring() : std::wstring{};
@@ -2814,8 +2854,8 @@ namespace
             whole(fade, L"a", true);
             fade.Show(picture(L"b"));
             fade.Advance(Quarter, true);
-            fade.Show(picture(L"a", {5, 0}));
-            Check(on(fade.Current()) == L"a" && fade.Current().alpha == .75F && fade.Current().picture->offset.x == 5,
+            fade.Show(picture(L"a", {32, 18}));
+            Check(on(fade.Current()) == L"a" && fade.Current().alpha == .75F && fade.Current().picture->size.width == 32,
                   "Back to the BG under: it goes on top at 1 - x with the new picture...");
             Check(on(fade.Previous()) == L"b" && fade.Previous().alpha == 1 && !fade.Next(),
                   "...over the other at 1: .75A + .25B as before.");
@@ -2840,16 +2880,12 @@ namespace
                   "Once the layer under is free, the waiting BG goes on top.");
         }
         {
-            // Offsets and Holds: every held picture of the path moves; the waiting and shown ones are held.
+            // Holds: the waiting and shown pictures are the selection's.
             Fade fade;
             whole(fade, L"a", true);
             fade.Show(picture(L"b"));
             fade.Advance(Quarter, true);
             fade.Show(picture(L"c"));
-            fade.SetOffset(L"a", {5, 0});
-            fade.SetOffset(L"c", {7, 0});
-            Check(fade.Previous().picture->offset.x == 5 && fade.Next()->offset.x == 7,
-                  "An offset change reaches the layer under and the waiting picture.");
             Check(fade.Holds(L"b") && fade.Holds(L"c") && !fade.Holds(L"a"),
                   "The shown and waiting BGs are held; the one under is not the selection's.");
         }
@@ -2980,40 +3016,20 @@ namespace
         Check(!under.IsVisible() && image(under) == 0,
               "Under a BG that covers the board the previous one leaves at once and its sprite lets go of it.");
 
-        // B -> C, moved by its offset: it leaves the left and top of the board uncovered.
-        preview.SetImage(L"bg-c.jpg", viewport, 70, -25);
-        Check(image(top) == handle(L"bg-c.jpg") && shown(top) == 0 && image(under) == handle(L"bg-b.jpg"),
-              "A decoded BG with an offset goes on top of the shown one.");
-        {
-            const Rect moved = top.Bounds(), centred = under.Bounds();
-            Check(same(moved.x + moved.width / 2, 640 + 70) && same(moved.y + moved.height / 2, 360 - 25),
-                  "Each layer is placed by its own chart's offset: the new one moved...");
-            Check(same(centred.x, 0) && same(centred.y, 0) && same(centred.width, 1280),
-                  "...and the previous one still centred.");
-            Check(!ChartBackgroundCovers(backdrop, top), "The moved BG leaves part of the board uncovered.");
-        }
-        Check(quarters(top, under) == std::pair{fadingIn, true},
-              "The moved BG fades in over the previous one, which stays whole.");
-        Check(quarters(under, top) == std::pair{fadingOut, true},
-              "Then the previous BG fades out where the moved one leaves the board uncovered, to the black backdrop.");
-        Check(!under.IsVisible() && image(under) == 0 && shown(backdrop) == 1,
-              "The previous BG's sprite lets go of it; the backdrop stays.");
-
-        // C -> no BG: the backdrop goes first (only the uncovered edge shows it), then C over the skin background.
+        // B -> no BG: under the covering BG the backdrop leaves at once, then B fades out over the skin background.
         preview.SetImage({}, viewport);
-        Check(image(top) == handle(L"bg-c.jpg") && shown(top) == 1, "Going to no BG starts from the shown one.");
-        Check(quarters(backdrop, top) == std::pair{fadingOut, true},
-              "To no BG, the backdrop fades out first while the moved BG stays whole.");
-        Check(quarters(top, backdrop) == std::pair{fadingOut, true},
-              "Then the moved BG fades out over the skin background.");
+        Check(image(top) == handle(L"bg-b.jpg") && shown(top) == 1, "Going to no BG starts from the shown one.");
+        Check(quarters(top, under).first == fadingOut && shown(backdrop) == 0,
+              "To no BG, the covered backdrop goes at once and the BG fades out over the skin background.");
         Check(!top.IsVisible() && image(top) == 0 && !backdrop.IsVisible(), "No BG leaves the skin background alone.");
 
-        // No BG -> D, moved the other way: D comes in over the skin background first, then the backdrop at its edge.
-        preview.SetImage(L"bg-d.jpg", viewport, -70, 30);
+        // No BG -> D: D comes in over the skin background, then the backdrop it covers at once.
+        preview.SetImage(L"bg-d.jpg", viewport);
         Check(quarters(top, backdrop) == std::pair{fadingIn, true},
-              "From no BG, a moved BG fades in over the skin background first.");
-        Check(quarters(backdrop, top) == std::pair{fadingIn, true},
-              "Then the backdrop fades in where the moved BG leaves the board uncovered.");
+              "From no BG, a BG fades in over the skin background first.");
+        preview.Update(Quarter);
+        Check(shown(backdrop) == 1 && ChartBackgroundCovers(backdrop, top),
+              "Then the backdrop it covers comes in at once.");
 
         // D -> an unreadable BG: D stays while the read runs, then fades to the skin background.
         renderer.unreadable.insert(L"bg-e.jpg");
@@ -3042,22 +3058,22 @@ namespace
         preview.Update(Quarter);
         Check(shown(backdrop) == 1, "The backdrop follows on the next frame.");
 
-        // A moved BG fading in over a centred one while the window widens: each layer keeps its own offset at the new
-        // size, and on the wider board the moved BG covers it, so the BG under leaves at once once the moved one is in.
-        preview.SetImage(L"bg-g.jpg", viewport, 0, -25);
+        // A BG fading in over another while the window widens: both layers are laid out centred for the new board,
+        // and the BG under leaves at once once the new one is in.
+        preview.SetImage(L"bg-g.jpg", viewport);
         preview.Update(Quarter);
         preview.LayoutBackground({1920, 720});
         {
-            const Rect moved = top.Bounds(), centred = under.Bounds();
-            Check(same(moved.width, 1920) && same(moved.x + moved.width / 2, 960) && same(moved.y + moved.height / 2, 335),
-                  "After a resize the fading-in BG is placed for the new board by its own offset...");
+            const Rect fading = top.Bounds(), centred = under.Bounds();
+            Check(same(fading.width, 1920) && same(fading.x + fading.width / 2, 960) && same(fading.y + fading.height / 2, 360),
+                  "After a resize the fading-in BG is centred on the new board...");
             Check(same(centred.width, 1920) && same(centred.y + centred.height / 2, 360) && image(under) == handle(L"bg-a.jpg"),
-                  "...and the BG under it by its own (none).");
-            Check(ChartBackgroundCovers(backdrop, top), "On the wider board the moved BG covers it.");
+                  "...and so is the BG under it.");
+            Check(ChartBackgroundCovers(backdrop, top), "On the wider board the BG covers it.");
         }
         for (int step = 0; step < 3; ++step)
             preview.Update(Quarter);
-        Check(shown(top) == 1 && shown(under) == 1, "The BG under stays whole until the moved one is in.");
+        Check(shown(top) == 1 && shown(under) == 1, "The BG under stays whole until the new one is in.");
         preview.Update(Quarter);
         Check(!under.IsVisible(), "On the wider board the covered BG under leaves at once.");
         preview.LayoutBackground(viewport);
@@ -3079,8 +3095,8 @@ namespace
         preview.SetScreen({1280, 720});
 
         // Back to the BG under the one fading in (K -> L -> K): the layers trade places, so K is whole again within
-        // the rest of one fade step. K is read again for a larger window meanwhile, and its offset changes while it
-        // is read.
+        // the rest of one fade step. K is read again for a larger window meanwhile, and selected twice while it is
+        // read.
         preview.SetImage(L"bg-k.jpg", viewport);
         settle();
         const auto smallK = handle(L"bg-k.jpg");
@@ -3090,10 +3106,10 @@ namespace
               "L fades in over K.");
         renderer.pendingPolls = 2;
         preview.SetScreen({2560, 1440});
-        preview.SetImage(L"bg-k.jpg", viewport, 40, 0);
-        preview.SetImage(L"bg-k.jpg", viewport, 50, 0);
-        Check(image(under) == smallK && same(under.Bounds().x + under.Bounds().width / 2, 640 + 50),
-              "An offset change of the selected chart's BG moves the layer that holds it, here the one under.");
+        preview.SetImage(L"bg-k.jpg", viewport);
+        preview.SetImage(L"bg-k.jpg", viewport);
+        Check(image(under) == smallK && same(under.Bounds().x + under.Bounds().width / 2, 640),
+              "Selecting the BG under again leaves it centred where it is.");
         for (int poll = 0; poll < 5 && handle(L"bg-k.jpg") == smallK; ++poll)
             preview.Update(0);
         const auto largeK = handle(L"bg-k.jpg");
@@ -3104,8 +3120,8 @@ namespace
         preview.Update(Quarter);
         Check(shown(top) == 1, "K is whole again after the rest of one fade step.");
         settle();
-        Check(!under.IsVisible() && same(top.Bounds().x + top.Bounds().width / 2, 640 + 50),
-              "Then L leaves under K, which keeps its new offset.");
+        Check(!under.IsVisible() && same(top.Bounds().x + top.Bounds().width / 2, 640),
+              "Then L leaves under K, which stays centred.");
         preview.SetScreen({1280, 720});
 
         // A BG that fails to read while another fades in: the shown ones fade to the skin background.
@@ -3168,7 +3184,7 @@ namespace
         constexpr std::size_t KeptAtMost = SongBackgroundPreview::RecentBackgrounds + 3;
         Check(liveBackgrounds() <= KeptAtMost, "Browsing keeps the recent pictures and the ones the layers draw.");
 
-        // Stress: a new song every 240 Hz frame for 1,000 frames (each picture ready at once, offsets mixed). The board
+        // Stress: a new song every 240 Hz frame for 1,000 frames (each picture ready at once). The board
         // always shows one whole picture over the backdrop, a layer's picture changes only as described above, and
         // every drawn picture stays leased.
         settle();
@@ -3179,8 +3195,7 @@ namespace
         float lastAlpha = shown(top);
         for (int index = 0; index < 1'000; ++index)
         {
-            const double offset = index % 3 == 0 ? 60.0 : 0.0;
-            preview.SetImage(L"bg-run-" + std::to_wstring(index) + L".jpg", viewport, offset, -offset);
+            preview.SetImage(L"bg-run-" + std::to_wstring(index) + L".jpg", viewport);
             preview.Update(Frame);
             whole = whole && same(std::max(shown(top), shown(under)), 1) && same(shown(backdrop), 1);
             const bool kept = image(top) == lastTop;
@@ -3468,35 +3483,31 @@ namespace
             // Narrower than 16:9, the 16:9 arrangement is scaled down between letterbox bands.
             const float scale = std::min(1.0F, size.width / 1280.0F);
             const float coveredWidth = std::max(size.width, 1280.0F) * scale, coveredHeight = 720.0F * scale;
-            // The 16:9 artwork covers the arrangement at its own size, as osu! places a BG, whatever its offset.
+            // The 16:9 artwork covers the arrangement at its own size, centred: song select does not apply the
+            // chart's authored offset (the loading, play and result screens do).
             const float cover = std::max(coveredWidth / 1600, coveredHeight / 900);
             Check(std::abs(bg.width - 1600 * cover) < .01F && std::abs(bg.height - 900 * cover) < .01F,
                   "Selected artwork covers the whole 16:9-or-wider arrangement at its own size and source aspect ratio.");
-            Check(std::abs(bg.x + bg.width / 2 - 35 * scale) < .01F && std::abs(bg.y + bg.height / 2 + 15 * scale) < .01F,
-                  "Changing authored offsets for the same BG updates its framing without another image load.");
-            // Moved right, it leaves the left edge to the black backdrop. On the 16:9 screen it is exactly as high as
-            // the arrangement, so moving down also leaves the top edge; on the wider one it is taller and still covers.
-            Check(std::abs(bg.x - (-coveredWidth / 2 + 35 * scale)) < .01F,
-                  "The authored offset moves the artwork off the left edge.");
-            const float top = bg.y + bg.height;
-            Check(width != 900U || std::abs(top - (coveredHeight / 2 - 15 * scale)) < .01F,
-                  "On a 16:9 screen the authored offset also moves the artwork off the top edge.");
-            Check(width != 1920U || top >= coveredHeight / 2, "On a wider screen the taller artwork still covers the top.");
+            Check(std::abs(bg.x + bg.width / 2) < .01F && std::abs(bg.y + bg.height / 2) < .01F,
+                  "A chart BG with an authored offset is centred in song select, after the offset changed too.");
+            const bool across = bg.x <= -coveredWidth / 2 + .01F && bg.x + bg.width >= coveredWidth / 2 - .01F;
+            const bool down = bg.y <= -coveredHeight / 2 + .01F && bg.y + bg.height >= coveredHeight / 2 - .01F;
+            Check(across && down, "The centred artwork covers the whole arrangement: no edge is left to the backdrop.");
             const auto edge = pageBackdrop->BoundsInCanvas();
             Check(pageBackdrop->IsVisible() && std::abs(edge.x + coveredWidth / 2) < .01F &&
                       std::abs(edge.width - coveredWidth) < .01F,
-                  "A black backdrop fills the arrangement behind the moved artwork.");
+                  "A black backdrop fills the arrangement behind the artwork.");
             Check(std::abs(edge.y + coveredHeight / 2) < .01F && std::abs(edge.height - coveredHeight) < .01F,
-                  "A black backdrop fills the arrangement behind the moved artwork.");
+                  "A black backdrop fills the arrangement behind the artwork.");
             Check(DrawsBelow(*pageBackdrop, *pageBackground) && HasTint(*pageBackdrop, ChartBackgroundEdge),
-                  "A black backdrop fills the arrangement behind the moved artwork.");
+                  "A black backdrop fills the arrangement behind the artwork.");
             const auto *band = Find(canvas->Root(), "SongSelect.LetterboxBand");
             Check(band && band->IsVisible() == (scale < 1.0F),
                   "Letterbox bands appear only when the screen is narrower than 16:9.");
         }
         {
-            // From the moved BG to a chart without an offset (the portrait one) on the 1920-wide screen: the new BG
-            // covers the 1920x720 board exactly around its centre again, and the backdrop stays under it.
+            // From the chart with an offset to one without (the portrait one) on the 1920-wide screen: the new BG
+            // covers the 1920x720 board exactly around its centre too, and the backdrop stays under it.
             select(1);
             tick();
             const auto native = visuals.GetImageSize(pageSprite->Style().normalImage).value_or(Size{});
@@ -3504,9 +3515,9 @@ namespace
             const auto bg = pageBackground->BoundsInCanvas();
             Check(pageBackground->IsVisible() && std::abs(bg.width - native.width * cover) < .01F &&
                       std::abs(bg.height - native.height * cover) < .01F,
-                  "A chart without an offset covers the board exactly after a moved BG.");
+                  "A chart without an offset covers the board exactly, as the one with an offset did.");
             Check(std::abs(bg.x + bg.width / 2) < .01F && std::abs(bg.y + bg.height / 2) < .01F && pageBackdrop->IsVisible(),
-                  "A chart without an offset is centred again after a moved BG.");
+                  "A chart without an offset is centred, as the one with an offset was.");
         }
         select(2);
         tick();

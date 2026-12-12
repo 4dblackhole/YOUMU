@@ -5,7 +5,7 @@
 // The player's volume settings in whole percent, saved in Option.ini. Each
 // playback path multiplies its own gain by Music() or Effects(); Master scales
 // both. The gain is linear in the percentage.
-// Master is 0..100%. Music and effects are 0..300%: up to 100% each plays at its own
+// Master is 0..100%. Music and effects are 0..200%: up to 100% each plays at its own
 // percentage; when either is above 100%, both are divided by the larger of the two, so
 // the louder one plays at full and the other keeps its ratio to it.
 struct AudioVolumes
@@ -13,7 +13,7 @@ struct AudioVolumes
     // One volume of the three, named by its member (&AudioVolumes::music).
     using Channel = int AudioVolumes::*;
     static constexpr int MasterMaximum = 100;
-    static constexpr int LevelMaximum = 300; // Music and effects.
+    static constexpr int LevelMaximum = 200; // Music and effects.
     // The percentage that plays at gain 1.
     static constexpr int Unity = 100;
     int master{Unity}, music{Unity}, effects{Unity};

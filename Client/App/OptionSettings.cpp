@@ -208,6 +208,21 @@ namespace
         return std::nullopt;
     }
 
+    // The top of music and effects before it became AudioVolumes::LevelMaximum.
+    constexpr int FormerLevelMaximum = 300;
+
+    // A music or effects volume. One a file saved when the top was FormerLevelMaximum (201..300%) is read as today's
+    // top, so the player's "as loud as it goes" stays; any other value is read as it is and checked like the rest.
+    [[nodiscard]] Problem ReadLevelVolume(int &target, const std::string_view value)
+    {
+        int number{};
+        if (auto problem = ReadInto(number, value))
+            return problem;
+        const bool formerTop = number > AudioVolumes::LevelMaximum && number <= FormerLevelMaximum;
+        target = formerTop ? AudioVolumes::LevelMaximum : number;
+        return std::nullopt;
+    }
+
     // A missing, malformed or out-of-range pause entry keeps its default instead of failing the file.
     template <class Valid> void ReadPauseValue(int &target, const std::string_view value, Valid valid)
     {
@@ -390,7 +405,7 @@ namespace
         if (values.audioMiddleware != "FMOD")
             return "Only the FMOD audio middleware is installed.";
         if (!values.volumes.IsValid())
-            return "MasterVolume must be 0..100 and MusicVolume and EffectsVolume 0..300.";
+            return "MasterVolume must be 0..100 and MusicVolume and EffectsVolume 0..200.";
         if (std::ranges::find(DspBufferLengths, values.dspBufferLength) == DspBufferLengths.end())
             return "DspBufferLength must be 128, 256, 512 or 1024 samples.";
         if (std::ranges::find(MusicLoadingChoices, values.musicLoading, &MusicLoadingChoice::value) == MusicLoadingChoices.end())
@@ -654,8 +669,8 @@ namespace
         else if (key == "DriverName")
             values.audioDriver = MakeSavedAudioDriver(std::string(value), DriverIndexOf(values.audioDriver));
         else if (key == "MasterVolume") return ReadInto(values.volumes.master, value);
-        else if (key == "MusicVolume") return ReadInto(values.volumes.music, value);
-        else if (key == "EffectsVolume") return ReadInto(values.volumes.effects, value);
+        else if (key == "MusicVolume") return ReadLevelVolume(values.volumes.music, value);
+        else if (key == "EffectsVolume") return ReadLevelVolume(values.volumes.effects, value);
         else if (key == "DspBufferLength") return ReadInto(values.dspBufferLength, value);
         else if (key == "MusicLoading")
         {

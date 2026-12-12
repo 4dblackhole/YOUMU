@@ -2074,12 +2074,13 @@ namespace
                   StepVolume({100, 0, 100}, VolumeTarget::Music, -1).music == 0,
               "Alt+wheel keeps the master within 0..100%.");
         Check(StepVolume({100, 0, 100}, VolumeTarget::Effects, 3).effects == 115 &&
-                  StepVolume({100, 290, 100}, VolumeTarget::Music, 3).music == 300 &&
-                  StepVolume({100, 300, 300}, VolumeTarget::Effects, 1).effects == 300,
-              "Alt+wheel takes music and effects past 100% up to 300%.");
-        Check(VolumeFillRatio(AudioVolumes{}, VolumeTarget::Music) == 100.0F / 300 &&
+                  StepVolume({100, 190, 100}, VolumeTarget::Music, 3).music == 200 &&
+                  StepVolume({100, 200, 200}, VolumeTarget::Effects, 1).effects == 200,
+              "Alt+wheel takes music and effects past 100% up to 200%.");
+        Check(VolumeFillRatio(AudioVolumes{}, VolumeTarget::Music) == 100.0F / 200 &&
+                  VolumeFillRatio({100, 200, 100}, VolumeTarget::Music) == 1 &&
                   VolumeFillRatio(AudioVolumes{}, VolumeTarget::Master) == 1,
-              "On the Alt+wheel meters 100% fills a third of a music or effects track and all of the master's.");
+              "On the Alt+wheel meters 100% fills half a music or effects track, 200% all of it, and the master's all.");
         InputState input;
         InputStateTestAccess::Wheel(input, 1);
         Check(SceneWheelDelta(input) == 1.0F, "Without Alt the screens see the wheel.");
@@ -2088,12 +2089,34 @@ namespace
               "With Alt held the wheel belongs to the volume control, not to a screen.");
     }
 
+    // Music and effects saved when their top was 300%: 201..300% reads as today's 200% top without a warning, so the
+    // player's "as loud as it goes" stays; values within the range are read as they are.
+    void TestFormerTopVolumes(const std::filesystem::path &folder)
+    {
+        const BuiltInAssets assets = InstallTestAssets();
+        {
+            std::ofstream file(folder / "FormerTopVolume.ini");
+            file << "[Audio]\nMasterVolume=90\nMusicVolume=250\nEffectsVolume=300\n";
+        }
+        OptionSettings formerTop(folder / "FormerTopVolume.ini", assets);
+        Check(!formerTop.Load() && formerTop.Values().volumes == AudioVolumes{90, 200, 200} &&
+                  formerTop.LoadWarning().empty(),
+              "Music at 250% and effects at 300% from an older file read as 200%, without a warning.");
+        {
+            std::ofstream file(folder / "FormerTopOne.ini");
+            file << "[Audio]\nMusicVolume=201\nEffectsVolume=150\n";
+        }
+        OptionSettings formerOne(folder / "FormerTopOne.ini", assets);
+        Check(!formerOne.Load() && formerOne.Values().volumes == AudioVolumes{100, 200, 150},
+              "201% reads as 200% and a value within the range stays.");
+    }
+
     void TestVolumes(const std::filesystem::path &folder)
     {
         constexpr AudioVolumes half{50, 50, 100};
         Check(half.Music() == .25F && half.Effects() == .5F && AudioVolumes{}.Music() == 1,
               "Master scales music and effects linearly.");
-        // Music and effects go to 300%; above 100% both are divided by the larger, so it plays at full.
+        // Music and effects go to 200%; above 100% both are divided by the larger, so it plays at full.
         const auto gains = [](const AudioVolumes volumes, const float music, const float effects) {
             constexpr float Tolerance = 1e-6F;
             return std::abs(volumes.Music() - music) < Tolerance && std::abs(volumes.Effects() - effects) < Tolerance;
@@ -2102,11 +2125,11 @@ namespace
               "Up to 100% each volume plays at its own percentage, as before.");
         Check(gains({100, 101, 100}, 1, 100.0F / 101) && gains({100, 200, 100}, 1, .5F),
               "Music above 100% plays at full and effects keep their ratio to it.");
-        Check(gains({100, 100, 200}, .5F, 1) && gains({100, 150, 300}, .5F, 1) && gains({100, 300, 300}, 1, 1),
+        Check(gains({100, 100, 200}, .5F, 1) && gains({100, 75, 150}, .5F, 1) && gains({100, 200, 200}, 1, 1),
               "The larger of music and effects is the one at full.");
-        Check(gains({50, 200, 100}, .5F, .25F) && gains({0, 300, 100}, 0, 0),
+        Check(gains({50, 200, 100}, .5F, .25F) && gains({0, 200, 100}, 0, 0),
               "Master still scales both after the division.");
-        Check(gains({100, 0, 0}, 0, 0) && gains({100, 0, 300}, 0, 1) && gains({100, 300, 0}, 1, 0),
+        Check(gains({100, 0, 0}, 0, 0) && gains({100, 0, 200}, 0, 1) && gains({100, 200, 0}, 1, 0),
               "A volume at 0% stays silent beside one above 100%.");
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings settings(folder / "Volumes.ini", assets);
@@ -2140,38 +2163,38 @@ namespace
         auto &track = FindNode(canvas.Root(), "Options.Volume.Music");
         Reveal(canvas, track);
         Check(SliderText(track) == L"100%", "Each volume shows its saved percentage.");
-        // The music track runs 0..300%: a quarter of it is 75%.
+        // The music track runs 0..200%: a quarter of it is 50%.
         Drive(panel, canvas, router, keyboard, SliderPoint(track, .25F), true, true);
-        Check(SliderText(track) == L"75%" && settings.Values().volumes.music == 100,
+        Check(SliderText(track) == L"50%" && settings.Values().volumes.music == 100,
               "Dragging shows the new value but saves only on release.");
         for (const float ratio : {.5F, .1F, .75F})
             Drive(panel, canvas, router, keyboard, SliderPoint(track, ratio), true, false);
-        Check(SliderText(track) == L"225%" && settings.Values().volumes.music == 100,
+        Check(SliderText(track) == L"150%" && settings.Values().volumes.music == 100,
               "A drag through several values saves none of them.");
         const auto bounds = track.BoundsInCanvas();
         Drive(panel, canvas, router, keyboard, {bounds.x + bounds.width + 40, bounds.y}, true, false);
         Drive(panel, canvas, router, keyboard, {bounds.x + bounds.width + 40, bounds.y}, false, true);
-        Check(SliderText(track) == L"300%" && settings.Values().volumes.music == 300,
-              "A drag released past the end saves the 300% maximum.");
+        Check(SliderText(track) == L"200%" && settings.Values().volumes.music == 200,
+              "A drag released past the end saves the 200% maximum.");
         Check(drag(track, {SliderPoint(track, .5F), {bounds.x - 60, bounds.y}}) == L"0%" &&
                   settings.Values().volumes.music == 0,
               "A drag past the start stops at 0% and saves it.");
-        // Whole-pixel drags (one pixel a canvas unit at 1280x720, about 2.2% of the 0..300 track): the pixels either
+        // Whole-pixel drags (one pixel a canvas unit at 1280x720, about 1.5% of the 0..200 track): the pixels either
         // side of 100% land on 100%, and a few pixels on keep their own value.
-        const Point full = SliderPoint(track, 1.0F / 3);
+        const Point full = SliderPoint(track, 1.0F / 2);
         for (const float x : {std::floor(full.x), std::ceil(full.x)})
             Check(drag(track, {{x, full.y}}) == L"100%" && settings.Values().volumes.music == 100,
                   "A whole-pixel drag next to 100% lands on 100% exactly.");
         Check(drag(track, {{std::floor(full.x) + 4, full.y}}) != L"100%" && settings.Values().volumes.music > 100,
               "A drag a few pixels past 100% keeps its own value.");
-        Check(drag(track, {SliderPoint(track, .25F)}) == L"75%" &&
-                  settings.Values().volumes == AudioVolumes{100, 75, 100},
+        Check(drag(track, {SliderPoint(track, .25F)}) == L"50%" &&
+                  settings.Values().volumes == AudioVolumes{100, 50, 100},
               "Releasing saves only the dragged volume.");
         auto &effectsTrack = FindNode(canvas.Root(), "Options.Volume.Effects");
         auto &masterTrack = FindNode(canvas.Root(), "Options.Volume.Master");
         Check(ui_kit::SliderOf(effectsTrack).Range().maximum == AudioVolumes::LevelMaximum &&
                   ui_kit::SliderOf(masterTrack).Range().maximum == AudioVolumes::MasterMaximum,
-              "Music and effects go to 300%; the master stays at 100%.");
+              "Music and effects go to 200%; the master stays at 100%.");
         Reveal(canvas, masterTrack);
         const auto masterBounds = masterTrack.BoundsInCanvas();
         Check(drag(masterTrack, {SliderPoint(masterTrack, .5F), {masterBounds.x + masterBounds.width + 40,
@@ -2179,29 +2202,31 @@ namespace
                   settings.Values().volumes.master == 100,
               "The master slider stops at 100%.");
         Reveal(canvas, effectsTrack);
-        Check(drag(effectsTrack, {SliderPoint(effectsTrack, 2.0F / 3)}) == L"200%" &&
-                  settings.Values().volumes == AudioVolumes{100, 75, 200} &&
-                  gains(settings.Values().volumes, .375F, 1),
-              "Effects at 200% play at full and music keeps its ratio to them.");
+        const auto effectsBounds = effectsTrack.BoundsInCanvas();
+        Check(drag(effectsTrack, {SliderPoint(effectsTrack, .5F), {effectsBounds.x + effectsBounds.width + 40,
+                                                                    effectsBounds.y}}) == L"200%" &&
+                  settings.Values().volumes == AudioVolumes{100, 50, 200} &&
+                  gains(settings.Values().volumes, .25F, 1),
+              "Effects stop at 200%, play at full there, and music keeps its ratio to them.");
         OptionSettings restored(settings.Path(), assets);
-        Check(!restored.Load() && restored.Values().volumes == AudioVolumes{100, 75, 200},
+        Check(!restored.Load() && restored.Values().volumes == AudioVolumes{100, 50, 200},
               "Volumes survive restart.");
         auto candidate = settings.Values();
-        candidate.volumes.effects = 301;
+        candidate.volumes.effects = 201;
         Check(settings.Save(candidate).has_value() && settings.Values().volumes.effects == 200,
-              "Music and effects above 300% are rejected.");
+              "Music and effects above 200% are rejected.");
         candidate = settings.Values();
         candidate.volumes.master = 101;
         Check(settings.Save(candidate).has_value() && settings.Values().volumes.master == 100,
               "A master volume above 100% is rejected.");
         {
             std::ofstream file(folder / "LoudVolume.ini");
-            file << "[Audio]\nMasterVolume=80\nMusicVolume=300\nEffectsVolume=150\n";
+            file << "[Audio]\nMasterVolume=80\nMusicVolume=200\nEffectsVolume=150\n";
         }
         OptionSettings loud(folder / "LoudVolume.ini", assets);
-        Check(!loud.Load() && loud.Values().volumes == AudioVolumes{80, 300, 150} &&
-                  gains(loud.Values().volumes, .8F, .4F),
-              "Music and effects up to 300% are read from the file.");
+        Check(!loud.Load() && loud.Values().volumes == AudioVolumes{80, 200, 150} &&
+                  gains(loud.Values().volumes, .8F, .6F),
+              "Music and effects up to 200% are read from the file.");
         {
             std::ofstream file(folder / "TooLoudVolume.ini");
             file << "[Audio]\nMusicVolume=301\n";
@@ -2209,7 +2234,7 @@ namespace
         OptionSettings tooLoud(folder / "TooLoudVolume.ini", assets);
         Check(tooLoud.Load().has_value() && tooLoud.Values().volumes == AudioVolumes{} &&
               !tooLoud.LoadWarning().empty(),
-              "A music volume above 300% falls back to defaults with a warning.");
+              "A music volume above even the former 300% keeps its default with a warning.");
         {
             std::ofstream file(folder / "BadVolume.ini");
             file << "[Audio]\nMasterVolume=-1\n";
@@ -2229,7 +2254,7 @@ namespace
         Check(SliderText(beamTrack) == L"25%" && settings.Values().keyBeamOpacity == 100,
               "Dragging the key beam slider shows its value but saves only on release.");
         Drive(panel, canvas, router, keyboard, SliderPoint(beamTrack, .25F), false, true);
-        Check(settings.Values().keyBeamOpacity == 25 && settings.Values().volumes == AudioVolumes{100, 75, 200},
+        Check(settings.Values().keyBeamOpacity == 25 && settings.Values().volumes == AudioVolumes{100, 50, 200},
               "Releasing saves only the key beam opacity.");
         OptionSettings restoredBeam(settings.Path(), assets);
         Check(!restoredBeam.Load() && restoredBeam.Values().keyBeamOpacity == 25,
@@ -2344,6 +2369,7 @@ int main()
         TestStepsAtShutdown(folder);
         TestSectionsAndJapanese(folder);
         TestVolumes(folder);
+        TestFormerTopVolumes(folder);
         TestAltWheelVolume();
         TestTooltipHints();
         TestAlert();
