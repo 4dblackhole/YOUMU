@@ -2089,6 +2089,28 @@ namespace
               "With Alt held the wheel belongs to the volume control, not to a screen.");
     }
 
+    // Music and effects saved when their top was 300%: 201..300% reads as today's 200% top without a warning, so the
+    // player's "as loud as it goes" stays; values within the range are read as they are.
+    void TestFormerTopVolumes(const std::filesystem::path &folder)
+    {
+        const BuiltInAssets assets = InstallTestAssets();
+        {
+            std::ofstream file(folder / "FormerTopVolume.ini");
+            file << "[Audio]\nMasterVolume=90\nMusicVolume=250\nEffectsVolume=300\n";
+        }
+        OptionSettings formerTop(folder / "FormerTopVolume.ini", assets);
+        Check(!formerTop.Load() && formerTop.Values().volumes == AudioVolumes{90, 200, 200} &&
+                  formerTop.LoadWarning().empty(),
+              "Music at 250% and effects at 300% from an older file read as 200%, without a warning.");
+        {
+            std::ofstream file(folder / "FormerTopOne.ini");
+            file << "[Audio]\nMusicVolume=201\nEffectsVolume=150\n";
+        }
+        OptionSettings formerOne(folder / "FormerTopOne.ini", assets);
+        Check(!formerOne.Load() && formerOne.Values().volumes == AudioVolumes{100, 200, 150},
+              "201% reads as 200% and a value within the range stays.");
+    }
+
     void TestVolumes(const std::filesystem::path &folder)
     {
         constexpr AudioVolumes half{50, 50, 100};
@@ -2207,12 +2229,12 @@ namespace
               "Music and effects up to 200% are read from the file.");
         {
             std::ofstream file(folder / "TooLoudVolume.ini");
-            file << "[Audio]\nMusicVolume=201\n";
+            file << "[Audio]\nMusicVolume=301\n";
         }
         OptionSettings tooLoud(folder / "TooLoudVolume.ini", assets);
         Check(tooLoud.Load().has_value() && tooLoud.Values().volumes == AudioVolumes{} &&
               !tooLoud.LoadWarning().empty(),
-              "A music volume above 200% (a file saved when the top was 300%) keeps its default with a warning.");
+              "A music volume above even the former 300% keeps its default with a warning.");
         {
             std::ofstream file(folder / "BadVolume.ini");
             file << "[Audio]\nMasterVolume=-1\n";
@@ -2347,6 +2369,7 @@ int main()
         TestStepsAtShutdown(folder);
         TestSectionsAndJapanese(folder);
         TestVolumes(folder);
+        TestFormerTopVolumes(folder);
         TestAltWheelVolume();
         TestTooltipHints();
         TestAlert();
