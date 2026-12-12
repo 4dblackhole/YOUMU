@@ -104,6 +104,7 @@ class MusicSelectView final
     // are tried in this order: Options and Play options, the song browser's tabs, buttons and selectors (only
     // while Options is closed), then for clicks the records, footer and search field, and the song list.
     [[nodiscard]] std::optional<bool> ProcessAction(const PhantomCore::Action &action);
+    // The footer's options and play options buttons (the drawer's own actions go to ApplyOptionsAction first).
     [[nodiscard]] std::optional<bool> ProcessOptionsAction(const PhantomCore::Action &action);
     // An action of the options drawer's controls, applied with the texts and list it changes; false for another.
     bool ApplyOptionsAction(const PhantomCore::Action &action);
