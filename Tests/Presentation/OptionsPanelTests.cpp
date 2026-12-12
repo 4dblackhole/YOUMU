@@ -1,4 +1,5 @@
 #include "App/OptionSettings.h"
+#include "OptionsTestPoints.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayPauseAction.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "Presentation/ModePresentation.h"
@@ -251,26 +252,9 @@ namespace
     // Scrolls the drawer's body until node is inside it, as a wheel turn would; the pointer reaches only what shows.
     void Reveal(Visual2DCanvas &canvas, Visual2DNode &node)
     {
-        constexpr float Margin = 8;
-        auto &viewport = FindNode(canvas.Root(), "Options.Viewport");
-        auto &view = *viewport.GetComponent<ScrollViewComponent>();
-        const auto shown = viewport.BoundsInCanvas();
-        const auto bounds = node.BoundsInCanvas();
-        // +Y is up: a node below the body needs a larger offset, one above it a smaller one.
-        if (const float below = shown.y - bounds.y; below > 0)
-            static_cast<void>(view.SetOffset(view.Offset() + below + Margin));
-        else if (const float above = bounds.y + bounds.height - (shown.y + shown.height); above > 0)
-            static_cast<void>(view.SetOffset(view.Offset() - above - Margin));
-        canvas.Update(0);
+        options_test::Reveal(canvas, FindNode(canvas.Root(), "Options.Viewport"), node);
     }
-    // A point on a percent slider's track at ratio of its range; the value text follows the track.
-    Point SliderPoint(Visual2DNode &slider, const float ratio)
-    {
-        const auto &look = ui_kit::SliderOf(slider).Style();
-        const auto bounds = slider.BoundsInCanvas();
-        const float track = bounds.width - look.valueWidth - look.valueGap;
-        return {bounds.x + look.knobSize.width / 2 + (track - look.knobSize.width) * ratio, bounds.y + bounds.height / 2};
-    }
+    using options_test::SliderPoint;
     std::wstring SliderText(Visual2DNode &slider)
     {
         return std::wstring(FindNode(slider, "Slider.Value").GetComponent<TextVisualComponent>()->Text());

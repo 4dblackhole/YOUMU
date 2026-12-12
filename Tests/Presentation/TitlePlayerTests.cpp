@@ -3,6 +3,7 @@
 #include <Windows.h>
 #include "App/AssetPaths.h"
 #include "GameScene/YOUMULogoScene/Submodules/LogoView.h"
+#include "OptionsTestPoints.h"
 #include "YOUMUAssets.h"
 #include "TestAssets.h"
 #include "../CommandChecks.h"
@@ -55,6 +56,10 @@ namespace PhantomCore
         static void Button(InputState &input, TestPointer &pointer, const bool down)
         {
             input.SetMouseButton(MouseButton::Left, down, ++pointer.ticks);
+        }
+        static void Wheel(InputState &input, TestPointer &pointer, const float delta)
+        {
+            input.AddMouseWheel(delta, ++pointer.ticks);
         }
     };
 } // namespace PhantomCore
@@ -167,6 +172,8 @@ namespace
             return pressed.player ? pressed : released;
         }
         Visual2DNode &Root() { return visuals_.FindCanvas(1)->Root(); }
+        Visual2DCanvas &Canvas() { return *visuals_.FindCanvas(1); }
+        OptionSettings &Options() { return options_; }
         ScreenVisual2DManager &Visuals() { return visuals_; }
         [[nodiscard]] std::uint64_t Loaded() const { return renderer_.loaded; }
         [[nodiscard]] bool Released(std::uint64_t image) const { return renderer_.released.contains(image); }
@@ -392,6 +399,60 @@ namespace
         static_cast<void>(title.Frame(empty, [](InputState &input, TestPointer &) { Access::Key(input, VK_ESCAPE, false); }));
         Check(!dropdown.IsOpen() && panel.IsVisible(), "Escape closes the list and leaves the drawer open.");
     }
+    // A volume slider in the title's options drawer saves where it was let go when the last move and the release come
+    // in one Update: the drawer hears both actions, and the release saves.
+    void OptionsSliderSavesOnTheTitle()
+    {
+        // The harness's Option.ini folder, made so the drawer can save; removed again at the end.
+        const auto folder = fs::temp_directory_path() / L"youmu-title-player-tests";
+        fs::create_directories(folder);
+        const auto owner = std::make_unique<TitleHarness>(); // On the heap: tests keep their stack small.
+        auto &title = *owner;
+        const TitlePlayerDisplay empty;
+        static_cast<void>(title.Frame(empty, [](InputState &input, TestPointer &) {
+            Access::Key(input, VK_LCONTROL, true);
+            Access::Key(input, 'O', true);
+        }));
+        for (int frame = 0; frame < 20; ++frame)
+            static_cast<void>(title.Frame(empty, [](InputState &input, TestPointer &) {
+                Access::Key(input, VK_LCONTROL, false);
+                Access::Key(input, 'O', false);
+            }));
+        // The title Canvas is 1280x720 with its origin at the centre and Y up; the window is the same size.
+        // The wheel over the drawer scrolls its body until the music volume row is inside it, as a player scrolls.
+        auto &track = Find(title.Root(), "Options.Volume.Music");
+        const Rect body = Find(title.Root(), "Options.Viewport").BoundsInCanvas();
+        const float overX = body.x + body.width * .5F + 640.0F, overY = 360.0F - (body.y + body.height * .5F);
+        for (int turn = 0; turn < 60 && track.BoundsInCanvas().y < body.y; ++turn)
+            static_cast<void>(title.Frame(empty, [&](InputState &input, TestPointer &pointer) {
+                Access::Pointer(input, pointer, overX, overY);
+                Access::Wheel(input, pointer, -1.0F);
+            }));
+        for (int frame = 0; frame < 30; ++frame)
+            static_cast<void>(title.Frame(empty, [](InputState &, TestPointer &) {}));
+        const Rect row = track.BoundsInCanvas();
+        Check(row.y >= body.y && row.y + row.height <= body.y + body.height,
+              "The wheel scrolls the title's drawer to the music volume.");
+        const auto frame = [&](const float ratio, const std::optional<bool> button) {
+            const Point at = options_test::SliderPoint(track, ratio);
+            static_cast<void>(title.Frame(empty, [&](InputState &input, TestPointer &pointer) {
+                Access::Pointer(input, pointer, at.x + 640.0F, 360.0F - at.y);
+                if (button)
+                    Access::Button(input, pointer, *button);
+            }));
+        };
+        Check(title.Options().Values().volumes.music == 100, "The music volume starts at 100%.");
+        frame(.25F, std::nullopt);
+        frame(.25F, true);
+        Check(ui_kit::SliderOf(track).IsDragging(), "The press on the title's music track starts a drag.");
+        frame(.5F, false);
+        // Within a value of 150%: a point on the track lands within one Canvas unit, about 1.5%.
+        const int music = title.Options().Values().volumes.music;
+        Check(music == static_cast<int>(std::lround(ui_kit::SliderOf(track).Value())) && std::abs(music - 150) <= 2,
+              "A drag released in the Update of its last move saves where it was let go on the title.");
+        std::error_code removed;
+        fs::remove_all(folder, removed);
+    }
     // The title keeps moving behind an open list: the drawer finishes its slide with the list open.
     void ScreenMovesBehindOpenList()
     {
@@ -425,7 +486,9 @@ int wmain()
         SongPlayerKeysAndButtons();
         OptionsListKeys();
         ScreenMovesBehindOpenList();
-        std::cout << "Title player keys, buttons, seek drag, empty state and Space/Enter split and options list keys passed.\n";
+        OptionsSliderSavesOnTheTitle();
+        std::cout << "Title player keys, buttons, seek drag, empty state and Space/Enter split, options list keys and "
+                     "options slider saves passed.\n";
         return 0;
     }
     catch (const std::exception &error)
