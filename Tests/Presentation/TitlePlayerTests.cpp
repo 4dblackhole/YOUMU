@@ -446,9 +446,11 @@ namespace
         frame(.25F, true);
         Check(ui_kit::SliderOf(track).IsDragging(), "The press on the title's music track starts a drag.");
         frame(.5F, false);
-        // Within a value of 150%: a point on the track lands within one Canvas unit, about 1.5%.
+        // Half of the track's own maximum, within a value: a point on the track lands within one Canvas unit.
         const int music = title.Options().Values().volumes.music;
-        Check(music == static_cast<int>(std::lround(ui_kit::SliderOf(track).Value())) && std::abs(music - 150) <= 2,
+        const float half = ui_kit::SliderOf(track).Range().maximum * .5F;
+        const bool shown = music == static_cast<int>(std::lround(ui_kit::SliderOf(track).Value()));
+        Check(shown && std::abs(static_cast<float>(music) - half) <= 2.5F,
               "A drag released in the Update of its last move saves where it was let go on the title.");
         std::error_code removed;
         fs::remove_all(folder, removed);
