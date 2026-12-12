@@ -416,28 +416,29 @@ namespace
             static_cast<void>(view.Update(input, 0));
         };
         const auto music = [&] { return options.Values().volumes.music; };
-        // The release saved what the track shows, within a value of the aimed percentage (a point on the track lands
-        // within one Canvas unit, about 1.5%).
-        const auto saved = [&](const int aimed) {
+        // The release saved what the track shows, within a value of the aimed share of the track's own maximum (a
+        // point on the track lands within one Canvas unit, under 1.5% of a 0..300 track).
+        const float maximum = ui_kit::SliderOf(track).Range().maximum;
+        const auto saved = [&](const float ratio) {
             const int shown = static_cast<int>(std::lround(ui_kit::SliderOf(track).Value()));
-            return music() == shown && std::abs(shown - aimed) <= 2;
+            return music() == shown && std::abs(static_cast<float>(shown) - ratio * maximum) <= 2.5F;
         };
         Check(music() == 100, "The music volume starts at 100%.");
         frame(options_test::SliderPoint(track, .25F), std::nullopt);
         frame(options_test::SliderPoint(track, .25F), true);
         Check(ui_kit::SliderOf(track).IsDragging(), "The press on the music track starts a drag.");
         frame(options_test::SliderPoint(track, .5F), false);
-        Check(saved(150), "A drag released in the Update of its last move saves where it was let go.");
+        Check(saved(.5F), "A drag released in the Update of its last move saves where it was let go.");
         frame(options_test::SliderPoint(track, .25F), true);
         frame(options_test::SliderPoint(track, .25F), false);
-        Check(saved(75), "A click on the track saves its value.");
+        Check(saved(.25F), "A click on the track saves its value.");
         // Short stress: drags that end with a move and a release in one Update, each one saved.
         for (int drag = 0; drag < 200; ++drag)
         {
             const float ratio = drag % 2 == 0 ? .75F : .1F;
             frame(options_test::SliderPoint(track, .5F), true);
             frame(options_test::SliderPoint(track, ratio), false);
-            Check(saved(drag % 2 == 0 ? 225 : 30), "Every drag of a quick series saves its value.");
+            Check(saved(ratio), "Every drag of a quick series saves its value.");
         }
         auto restored = options.Values();
         restored.volumes.music = 100;
