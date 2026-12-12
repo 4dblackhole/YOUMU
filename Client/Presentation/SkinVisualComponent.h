@@ -17,6 +17,9 @@ class SkinVisualComponent final : public PhantomCore::Visual2DComponent
     void Configure(std::string key, std::string decoration = {});
     // The image carries its designed opacity; the fallback colour's alpha applies only without it.
     void UseImageOpacity();
+    // The image's left and right ends, each endShare of its height wide, keep their shape (a slanted end keeps its
+    // angle) and only the middle stretches; 0 stretches the whole image. A colour fill without an image is not sliced.
+    void KeepEnds(float endShare);
     void SetBaseStyle(const PhantomCore::VisualStyle &style);
     void Update(double elapsedSeconds) override;
 
@@ -37,6 +40,7 @@ class SkinVisualComponent final : public PhantomCore::Visual2DComponent
     };
     std::vector<KeyImages> held_;
     float radius_{};
+    float endShare_{};
     std::uint64_t revision_{};
     bool loaded_{};
     bool imageOpacity_{};

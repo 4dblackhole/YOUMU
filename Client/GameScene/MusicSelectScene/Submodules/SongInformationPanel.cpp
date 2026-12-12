@@ -146,6 +146,8 @@ SongInformationPanel::SongInformationPanel(Visual2DNode &board, const SongSelect
         TakePointer(*stats_[hinted].caption);
         TakePointer(*stats_[hinted].value);
     }
+    // The block narrows and widens with the chart name; its slanted ends keep their angle.
+    RequireComponent<SkinVisualComponent>(*difficultyBlock_).KeepEnds(layout::DifficultyBlockEndShare);
 }
 
 void SongInformationPanel::SetBounds(const Rect bounds)

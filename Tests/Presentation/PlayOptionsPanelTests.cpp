@@ -293,6 +293,15 @@ namespace
         // Ranges: a box keeps its number within its unit's range.
         f.panel->ProcessAction(ChooseTab(canvas, "PlayOptions.RateUnit", L"x"));
         Check(Box(canvas, 1).Value() == 2.0, "400 BPM at base 130 is kept at x2.00 when Accelerate turns to x.");
+        // Steps: a drag tick or a wheel notch moves Accelerate x by 0.01 and JudgeLevel by a whole level, from where
+        // the value is (typing still takes two places).
+        Check(Box(canvas, 1).Range().step == .01 && Box(canvas, 1).Range().decimals == 2,
+              "Accelerate x steps by 0.01.");
+        const NumberBoxRange judge = Box(canvas, 2).Range();
+        Check(judge.step == 1 && judge.decimals == 2, "JudgeLevel steps by 1.00 and keeps two places.");
+        Check(judge.minimum == 1 && judge.maximum == 100, "JudgeLevel stays within 1.00..100.00.");
+        Box(canvas, 2).SetValue(72.34);
+        Check(Box(canvas, 2).Value() == 72.34, "A JudgeLevel with two places still fits the box.");
         Box(canvas, 0).SetValue(20);
         Check(Box(canvas, 0).Value() == 10, "The speed multiplier stops at x10.");
         Box(canvas, 0).SetValue(0);
@@ -348,6 +357,37 @@ namespace
         const auto touched = f.panel->TakeApplied();
         Check(touched && touched->accelerate == 1.5 && touched->scrollSpeed == 0.03,
               "Only the touched box changes its value.");
+    }
+
+    // The Pitch switches read as "the pitch changes": on, the BGM or hit sounds follow Accelerate's pitch; off, they
+    // keep theirs. The saved values keep their meaning (preserve...Pitch), so a switch shows the opposite of its value.
+    void TestPitchSwitches()
+    {
+        Fixture f;
+        auto &canvas = *f.canvas;
+        PlayOptions defaults;
+        f.panel->Open(defaults, Taiko());
+        Check(SwitchOn(canvas, "PlayOptions.musicPitch") && !defaults.preserveMusicPitch,
+              "By default the BGM follows Accelerate's pitch: its Pitch switch is on.");
+        Check(!SwitchOn(canvas, "PlayOptions.hitPitch") && defaults.preserveHitSoundPitch,
+              "By default the hit sounds keep their pitch: their Pitch switch is off.");
+        f.Click("PlayOptions.musicPitch");
+        f.Click("PlayOptions.hitPitch");
+        Check(!SwitchOn(canvas, "PlayOptions.musicPitch") && SwitchOn(canvas, "PlayOptions.hitPitch"),
+              "Clicking each row turns its switch.");
+        f.panel->Close();
+        const auto turned = f.panel->TakeApplied();
+        Check(turned && turned->preserveMusicPitch && !turned->preserveHitSoundPitch,
+              "BGM switched off keeps its pitch; hit sounds switched on follow Accelerate.");
+        // A saved setting opens as it was: its preserve values show reversed and come back unchanged.
+        f.panel->Open(*turned, Taiko());
+        Check(!SwitchOn(canvas, "PlayOptions.musicPitch") && SwitchOn(canvas, "PlayOptions.hitPitch"),
+              "Saved preserve values open as the opposite switches.");
+        f.panel->Close();
+        const auto kept = f.panel->TakeApplied();
+        Check(kept && kept->preserveMusicPitch == turned->preserveMusicPitch &&
+                  kept->preserveHitSoundPitch == turned->preserveHitSoundPitch,
+              "Opening and closing keeps the saved pitch values.");
     }
 
     void TestDraftValidationAndReset()
@@ -644,6 +684,7 @@ void TestPlayOptionsPanel()
     TestPanes();
     TestUnits();
     TestUntouchedValuesKept();
+    TestPitchSwitches();
     TestDraftValidationAndReset();
     TestFunctionKeysWhileTyping();
     TestOptionLetters();

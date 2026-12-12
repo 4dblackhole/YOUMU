@@ -322,19 +322,24 @@ bool OsuImportPanel::ProcessAction(const Action &action)
     if (action.source == import_->Id()) { AnswerImport(); return true; }
     if (action.source == previous_->Id()) { MoveList(-1); return true; }
     if (action.source == next_->Id()) { MoveList(1); return true; }
+    // The whole name row is the check box's hit area too: it selects the row (its status line) and checks it.
     for (const auto &[node, index] : rowIds_) if (action.source == node)
     {
         selected_ = index;
-        RefreshRows();
+        ToggleChecked(index);
         return true;
     }
     for (const auto &[node, index] : checkIds_) if (action.source == node)
     {
-        if (difficulties_[index].IsReady()) checked_[index] = !checked_[index];
-        RefreshRows();
+        ToggleChecked(index);
         return true;
     }
     return false;
+}
+void OsuImportPanel::ToggleChecked(const std::size_t index)
+{
+    if (difficulties_[index].IsReady()) checked_[index] = !checked_[index];
+    RefreshRows();
 }
 void OsuImportPanel::ProcessInput(const InputState &input, std::optional<Point> pointer)
 {

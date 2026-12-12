@@ -134,6 +134,9 @@ class PlayOptionsPanel final
     // Flips a flag and shows it: a click on its row or a turn of its switch.
     void ToggleFlag(std::size_t index);
     bool &FlagValue(Flag flag);
+    // Whether a flag's switch shows on. A Pitch switch is on when the pitch follows Accelerate, the opposite of its
+    // saved preserve value (PlayOptions::preserveMusicPitch, preserveHitSoundPitch); the others show their value.
+    [[nodiscard]] bool SwitchOn(Flag flag);
     [[nodiscard]] PlayOptions::ScrollUnit &UnitOf(Box box);
     [[nodiscard]] double &ValueOf(Box box);
 

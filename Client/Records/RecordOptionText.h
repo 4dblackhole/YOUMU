@@ -20,6 +20,8 @@ struct PlayOptionUnits
 [[nodiscard]] std::wstring FormatBpm(double bpm, const PlayOptionUnits &units);
 // The number then the percent unit: 35%.
 [[nodiscard]] std::wstring FormatPercent(double percent, const PlayOptionUnits &units);
+// A JudgeLevel with two places, as the song details show it: 30.00.
+[[nodiscard]] std::wstring FormatJudgeLevel(double level);
 // The Overall Speed as it was chosen: a multiplier (1.5x) or a BPM (195 BPM).
 [[nodiscard]] std::wstring FormatOverallSpeed(const PlayOptions &options, const PlayOptionUnits &units);
 
@@ -33,7 +35,7 @@ struct RecordOptionMarks
 
 // A record row's play options, like osu!'s mod letters (user decision 2026-11-22): only what changes the play
 // itself. The Accelerate mark (none today) with its multiplier (records keep a multiplier: 1.5x), the judge level
-// mark when the player set one, Mirror, Random, the scroll effects mark (NSV) and the Overall Speed mark with the BPM
+// mark with the level the player set (J30.00), Mirror, Random, the scroll effects mark (NSV) and the Overall Speed mark with the BPM
 // it played at (OS195: a chosen BPM, or the multiplier times baseBpm, the record's chart's base BPM, rounded to a
 // whole BPM; OS1.5x without a usable base BPM), in that order. Metronome and pitch keeping do not change the play;
 // the stroke count has its own icon on the row.
