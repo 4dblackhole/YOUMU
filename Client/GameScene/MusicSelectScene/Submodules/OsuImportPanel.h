@@ -53,6 +53,8 @@ class OsuImportPanel final
     void RefreshRows();
     void RefreshStatus();
     void MoveList(int delta);
+    // Checks or unchecks a ready difficulty (the check box or anywhere on its name row).
+    void ToggleChecked(std::size_t index);
     void AnswerImport();
     void AnswerCancel();
     void Finish(OsuImportChoice choice);

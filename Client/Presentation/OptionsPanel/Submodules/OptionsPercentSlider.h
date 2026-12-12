@@ -5,14 +5,14 @@
 #include <string>
 
 // A 0..maximum% slider shared by the categories: the three volumes (Audio, inline rows; music and effects go to
-// 300%) and the key beam opacity and background brightness (Display, captioned rows). The engine slider
+// 200%) and the key beam opacity and background brightness (Display, captioned rows). The engine slider
 // (UiTheme::PercentSlider) takes the press and the drag; the value is saved once, when the drag is released (its
 // ValueCommitted).
 class OptionsPercentSlider final
 {
   public:
     // Which saved value the slider shows and changes, its caption's text key and the top of its range. A slider with
-    // more values than track units (music and effects, 0..300) has a mark a drag lands on when it comes within one
+    // more values than track units (music and effects, 0..200) has a mark a drag lands on when it comes within one
     // track unit's worth of values, so the mark is reachable by the pointer.
     struct Binding
     {

@@ -32,9 +32,9 @@ class SongBackgroundPreview final
     void SetScreen(PhantomCore::ImageFit screen) noexcept { read_.SetScreen(screen); }
     // Starts showing a chart background; Update fades it in once it is decoded (at once without a renderer), as
     // ChartBackgroundCrossfade describes. The shown one stays until then. An empty path, or a picture that cannot be
-    // read, fades to the skin background.
-    void SetImage(const std::filesystem::path &path, PhantomCore::Size viewport, double offsetX = 0,
-                  double offsetY = 0);
+    // read, fades to the skin background. Every picture is centred: song select does not apply the chart's authored
+    // offset (the loading, play and result screens do).
+    void SetImage(const std::filesystem::path &path, PhantomCore::Size viewport);
     // Polls the read, then advances the fades by deltaSeconds.
     void Update(double deltaSeconds);
     void LayoutBackground(PhantomCore::Size viewport);
@@ -70,14 +70,13 @@ class SongBackgroundPreview final
     // sprites before the leases end.
     std::vector<Shown> recent_;
     std::optional<PhantomCore::Size> previewImageSize_; // None without a picture.
-    PhantomCore::Point chartBackgroundOffset_{};
     // The full-screen BG pictures, each with its own lease, and their alphas.
     ChartBackgroundCrossfade fade_;
     // Nodes of MusicSelectView's Canvas, which owns them; it calls Reset before releasing that Canvas.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> chartBackground_;
     // The same; draws the fade's Previous under chartBackground_.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> previousBackground_;
-    // The same; black under both where an offset moves a picture.
+    // The same; black under both layers while they fade over each other.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> chartBackdrop_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> preview_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> previewImage_;

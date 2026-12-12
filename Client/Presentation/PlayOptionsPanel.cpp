@@ -37,8 +37,9 @@ namespace
     // Number box ranges. A BPM is a whole number; a multiplier keeps two places.
     constexpr NumberBoxRange SpeedMultiplier{0.05, 10.0, 0.05, 2};
     constexpr NumberBoxRange Bpm{1.0, 9999.0, 1.0, 0};
-    constexpr NumberBoxRange AccelerateMultiplier{PlayOptions::MinimumAccelerate, PlayOptions::MaximumAccelerate, 0.05, 2};
-    constexpr NumberBoxRange JudgeLevels{1.0, 100.0, 0.01, 2};
+    constexpr NumberBoxRange AccelerateMultiplier{PlayOptions::MinimumAccelerate, PlayOptions::MaximumAccelerate, 0.01, 2};
+    // A drag or a step moves a whole level; typing still takes two places.
+    constexpr NumberBoxRange JudgeLevels{1.0, 100.0, 1.0, 2};
     constexpr NumberBoxRange Percent{0.0, 100.0, 1.0, 0};
 
     // The whole number 0..2^64-1 the seed field holds, or none for any other text.
@@ -182,6 +183,12 @@ PlayOptionsPanel::CardNodes PlayOptionsPanel::CreateCard(const std::string &name
     return card;
 }
 
+bool PlayOptionsPanel::SwitchOn(const Flag flag)
+{
+    const bool pitch = flag == MusicPitch || flag == HitPitch;
+    return FlagValue(flag) != pitch;
+}
+
 bool &PlayOptionsPanel::FlagValue(const Flag flag)
 {
     switch (flag)
@@ -310,7 +317,7 @@ void PlayOptionsPanel::RefreshValues()
     SetFieldText(*seed_, std::to_wstring(draft_.random.seed));
     ui_kit::DropdownOf(*gauge_).SetSelectedIndex(GaugeIndex(draft_.hpGauge));
     for (std::size_t i = 0; i < flags_.size(); ++i)
-        ui_kit::ShowSwitch(*flags_[i].toggle, FlagValue(static_cast<Flag>(i)), true);
+        ui_kit::ShowSwitch(*flags_[i].toggle, SwitchOn(static_cast<Flag>(i)), true);
     RefreshAlternates();
 }
 
@@ -522,7 +529,7 @@ void PlayOptionsPanel::ToggleFlag(const std::size_t index)
 {
     const auto flag = static_cast<Flag>(index);
     FlagValue(flag) = !FlagValue(flag);
-    ui_kit::ShowSwitch(*flags_[flag].toggle, FlagValue(flag), true);
+    ui_kit::ShowSwitch(*flags_[flag].toggle, SwitchOn(flag), true);
     Layout();
 }
 

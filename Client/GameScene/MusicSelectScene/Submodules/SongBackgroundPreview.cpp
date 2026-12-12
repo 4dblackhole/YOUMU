@@ -17,8 +17,8 @@ namespace
 
 void SongBackgroundPreview::CreateBackground(Visual2DNode &board)
 {
-    // Bottom to top: black where an offset leaves the board uncovered, the BG fading out, the selected chart's BG.
-    // Without a chart BG the skin background under them shows.
+    // Bottom to top: black under the fading pictures, the BG fading out, the selected chart's BG. Without a chart BG
+    // the skin background under them shows.
     chartBackdrop_ = CreateChartBackdrop(board, "SongBackdrop");
     previousBackground_ = CreateSprite(board, {}, {}, "SongBackground.Previous");
     chartBackground_ = CreateSprite(board, {}, {}, "SongBackground");
@@ -32,15 +32,12 @@ void SongBackgroundPreview::BindPreview(Visual2DNode &frame, Visual2DNode &image
     BindSkinImage(frame, *visuals_, *skin_, "MusicSelect", "Detail.JacketEmpty");
 }
 
-void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size viewport,
-                                     double offsetX, double offsetY)
+void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size viewport)
 {
-    chartBackgroundOffset_ = {static_cast<float>(offsetX), static_cast<float>(offsetY)};
     viewport_ = viewport;
+    // The same picture stays as it is shown or read; its layers are laid out for the viewport given.
     if (read_.Request().path == path)
     {
-        // The same picture: a new authored offset applies at once, on every layer that holds it.
-        fade_.SetOffset(path, chartBackgroundOffset_);
         Apply();
         return;
     }
@@ -106,7 +103,7 @@ void SongBackgroundPreview::Show()
         auto &sprite = RequireComponent<SpriteVisualComponent>(*previewImage_);
         sprite.SetImage(image);
         sprite.SetTint(PureWhite);
-        fade_.Show({path, std::move(*layerLease), *size, chartBackgroundOffset_});
+        fade_.Show({path, std::move(*layerLease), *size});
         Apply();
         LayoutImage();
         previewImage_->SetVisible(true);
@@ -164,9 +161,9 @@ void SongBackgroundPreview::LayoutBackground(Size viewport)
     const ChartBackgroundScreen screen{viewport, {viewport.width / 2, viewport.height / 2}};
     const auto layout = [&](Visual2DNode &node, const ChartBackgroundCrossfade::Layer &layer) {
         const ChartBackgroundPicture *const picture = layer.picture ? &*layer.picture : nullptr;
+        // Centred: song select does not apply the chart's authored offset.
         LayoutChartBackground(*chartBackdrop_, node, screen,
-                              picture ? std::optional<Size>{picture->size} : std::nullopt,
-                              picture ? picture->offset : Point{});
+                              picture ? std::optional<Size>{picture->size} : std::nullopt, Point{});
     };
     layout(*previousBackground_, fade_.Previous());
     layout(*chartBackground_, fade_.Current());
@@ -210,7 +207,6 @@ void SongBackgroundPreview::Reset() noexcept
     fade_.Clear();
     recent_.clear();
     previewImageSize_.reset();
-    chartBackgroundOffset_ = {};
     chartBackdrop_.Reset();
     chartBackground_.Reset();
     previousBackground_.Reset();

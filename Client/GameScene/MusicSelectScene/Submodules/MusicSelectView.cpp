@@ -333,10 +333,11 @@ void MusicSelectView::RefreshSelectionPresentation()
     const auto viewport = parts_->board.Node().NodeSize();
     // The picture is read for the window from its first request, also before the first layout and on re-entry.
     artwork_.SetScreen(ScreenFit());
+    // Song select shows the chart BG centred; its authored offset is for the loading, play and result screens.
     if (pattern != nullptr)
         artwork_.SetImage(SongLayout::BackgroundPathOfPattern(pattern->patternPath, pattern->pattern.backgroundFile)
                               .value_or(std::filesystem::path{}),
-                          viewport, pattern->pattern.backgroundOffsetX, pattern->pattern.backgroundOffsetY);
+                          viewport);
     else
         artwork_.SetImage({}, viewport);
     parts_->information.Show(song, pattern, selection_.Notation());

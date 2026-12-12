@@ -37,6 +37,11 @@ std::wstring FormatPercent(const double percent, const PlayOptionUnits &units)
     return OptionNumber(percent) + units.percent;
 }
 
+std::wstring FormatJudgeLevel(const double level)
+{
+    return std::format(L"{:.2f}", level);
+}
+
 std::wstring FormatOverallSpeed(const PlayOptions &options, const PlayOptionUnits &units)
 {
     if (options.scrollUnit == PlayOptions::ScrollUnit::Bpm)
@@ -51,7 +56,7 @@ std::vector<std::wstring> RecordOptionTokens(const PlayOptions &options, const R
     if (options.accelerate != 1.0)
         tokens.push_back(marks.accelerate + FormatMultiplier(options.accelerate, marks.units));
     if (options.judgeLevel)
-        tokens.push_back(marks.judgeLevel);
+        tokens.push_back(marks.judgeLevel + FormatJudgeLevel(options.judgeLevel->Value()));
     if (options.mirror)
         tokens.push_back(marks.mirror);
     if (options.random.enabled)
