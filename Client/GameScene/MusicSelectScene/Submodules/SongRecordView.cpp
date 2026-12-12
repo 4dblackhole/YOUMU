@@ -79,7 +79,7 @@ namespace
                                             const std::optional<double> baseBpm)
     {
         std::wstring text = std::wstring(texts.Get(StatusKey(record))) + L"\n" +
-                            std::format(L"{} {:.2f} · {} {}", texts.Get("Records.judge"), record.judgeLevel.Value(),
+                            std::format(L"{} {} · {} {}", texts.Get("Records.judge"), FormatJudgeLevel(record.judgeLevel.Value()),
                                         texts.Get("Records.combo"), record.maximumCombo);
         for (std::size_t i = 0; i < judgements.size(); ++i)
         {

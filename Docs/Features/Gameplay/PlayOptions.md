@@ -26,8 +26,8 @@
 | --- | --- | --- |
 | Overall Speed x | 0.05–10.00 | 0.05 |
 | Overall Speed·Accelerate BPM | 1–9999 | 1 |
-| Accelerate x | 0.5–2.0 | 0.05 |
-| JudgeLevel | 1.00–100.00 | 0.01 |
+| Accelerate x | 0.5–2.0 | 0.01 |
+| JudgeLevel | 1.00–100.00 | 1.00(입력은 0.01까지) |
 | Random 시도 확률 | 0–100% | 1 |
 
 - BPM/x 탭을 바꾸면 고른 채보의 Base BPM으로 값을 바꾼다(130에서 x1.20 ↔ 156 BPM). 값 상자 오른쪽에 다른 단위로 본 같은 값이
@@ -69,6 +69,9 @@
 | Mirror, NSV(ignore scroll effects), Metronome | 켬·끔 | 끔 |
 | Random | 시드 uint64, 시도 확률 0..100% | 끔, 시드 0, 100% |
 | Max Stroke(Taiko) | 1..4 | 2 |
+
+- 패널의 Pitch 스위치(BGM, Hitsound)는 "음높이가 바뀐다"로 읽는다: 켜면 Accelerate만큼 음높이가 바뀌고 끄면 유지한다(사용자 결정).
+  저장값은 음정 유지(`PreserveMusicPitch`·`PreserveHitSoundPitch`)이므로 스위치는 저장값의 반대를 보인다. 기본은 BGM 켬, Hitsound 끔이다.
 
 - **Overall Speed**: BPM은 채보 Base BPM에 대한 비율로 전체 스크롤 거리를 조절한다.
 - **NSV**(ignore scroll effects): YME의 Whole/Separate 스크롤 자동화만 무시한다. BPM·음악·판정 시각은 그대로다.

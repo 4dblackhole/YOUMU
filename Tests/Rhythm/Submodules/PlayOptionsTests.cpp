@@ -317,14 +317,17 @@ namespace tests
         r.completed = true;
         r.options.ignoreScrollEffects = true;
         r.options.scrollSpeed = 1.5;
+        r.options.judgeLevel = JudgeLevel{30.0};
+        r.judgeLevel = JudgeLevel{30.0}; // The play used the level it set.
         r.accuracy = AccuracyScore::FromUnits(90'000'000);
         r.totalNotes = 10;
         r.processedNotes = 10;
         PlayRecordStore(database).Save(r);
         const auto read = PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10);
         Require(read.size() == 1 && read[0].options.ignoreScrollEffects &&
-                    RecordOptionTokens(read[0].options, Marks, 130.0) == std::vector<std::wstring>{L"NSV", L"OS195"},
-                "A stored record shows today's letters: NSV and OS.");
+                    RecordOptionTokens(read[0].options, Marks, 130.0) ==
+                        std::vector<std::wstring>{L"J30.00", L"NSV", L"OS195"},
+                "A stored record shows today's letters and the level it kept: J30.00, NSV and OS.");
     }
 
     void TestOldRecordSchemaDeleted()
@@ -820,6 +823,9 @@ namespace tests
         chosen.scrollSpeed = 195;
         chosen.scrollUnit = PlayOptions::ScrollUnit::Bpm;
         Require(FormatOverallSpeed(chosen, Marks.units) == L"195 BPM", "A chosen BPM reads as a BPM.");
+        Require(FormatJudgeLevel(30) == L"30.00" && FormatJudgeLevel(72.5) == L"72.50",
+                "A JudgeLevel keeps two places, as the song details show it.");
+        Require(FormatJudgeLevel(1) == L"1.00" && FormatJudgeLevel(100) == L"100.00", "Both ends keep two places too.");
         const PlayOptionUnits times{L"×", L" BPM", L"%"};
         Require(FormatMultiplier(1.5, times) == L"1.5×", "Another multiplier unit reaches every multiplier.");
         Require(RecordOptionTokens(PlayOptions{}, Marks, 130.0).empty(), "A plain play lists no options.");
@@ -831,7 +837,7 @@ namespace tests
         every.metronome = every.preserveMusicPitch = true;
         SetTaikoMaxStrokes(every, 3);
         Require(RecordOptionTokens(every, Marks, 130.0) ==
-                    std::vector<std::wstring>{L"1.5x", L"J", L"MR", L"RD", L"NSV", L"OS260"},
+                    std::vector<std::wstring>{L"1.5x", L"J70.00", L"MR", L"RD", L"NSV", L"OS260"},
                 "Accelerate, judge level, Mirror, Random, NSV and scroll speed; metronome, pitch and strokes stay out.");
         PlayOptions bpm;
         bpm.scrollUnit = PlayOptions::ScrollUnit::Bpm;
@@ -845,6 +851,10 @@ namespace tests
                     RecordOptionTokens(quarter, Marks, std::nullopt) == std::vector<std::wstring>{L"OS1.25x"} &&
                     RecordOptionTokens(quarter, Marks, 0.0) == std::vector<std::wstring>{L"OS1.25x"},
                 "A multiplier shows the BPM it played at, or stays a multiplier without a base BPM.");
+        PlayOptions judged;
+        judged.judgeLevel = JudgeLevel{72.5};
+        Require(RecordOptionTokens(judged, Marks, 130.0) == std::vector<std::wstring>{L"J72.50"},
+                "The judge level mark carries the level the player set.");
         Require(RecordOptionTokens(bpm, Marks, 130.0) == std::vector<std::wstring>{L"0.75x", L"OS180"},
                 "A BPM scroll speed is a bare number; the Accelerate multiplier keeps its x.");
         const std::vector<std::wstring> tokens{L"1.5x", L"MR", L"RD"};

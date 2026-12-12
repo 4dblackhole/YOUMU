@@ -51,13 +51,6 @@ void ChartBackgroundCrossfade::Hide() noexcept
     next_.reset();
 }
 
-void ChartBackgroundCrossfade::SetOffset(const std::filesystem::path &path, const Point offset) noexcept
-{
-    for (auto *const held : {&current_.picture, &previous_.picture, &next_})
-        if (*held && (*held)->path == path)
-            (*held)->offset = offset;
-}
-
 bool ChartBackgroundCrossfade::Advance(const double seconds, const bool covers)
 {
     const double elapsed = std::isfinite(seconds) ? std::max(seconds, 0.0) : 0.0;

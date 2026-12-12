@@ -80,6 +80,9 @@ namespace song_select
         constexpr float CreatorTop = 335.5F;
         constexpr float DifficultyBlockTop = 367.5F;
         constexpr PhantomCore::Size DifficultyBlock{196.0F / 1.5F, 32.0F};
+        // Each slanted end of the block's picture is this share of its height wide (22 of 48 px in the Default Skin);
+        // the ends keep their angle at any block width and only the middle stretches.
+        constexpr float DifficultyBlockEndShare = 22.0F / 48.0F;
         // The block may reach the figures table's width less a margin on each side, so it never crowds the column
         // edges or the table below; a longer chart name is clipped instead of stretching it further.
         constexpr float DifficultyBlockMargin = 24.0F;

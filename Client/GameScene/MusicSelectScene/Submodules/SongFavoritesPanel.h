@@ -54,6 +54,8 @@ class SongFavoritesPanel final
     void ExportCollection();
     void ShowSelected();
     void MoveList(int delta);
+    // Puts the selected chart in a folder or takes it out (the check box or anywhere on the folder's name row).
+    void ToggleMember(std::uint64_t id);
     // Borrowed at Initialize from MusicSelectView, which keeps the Canvas (owner of these nodes) and the texts
     // until it calls Shutdown.
     PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;

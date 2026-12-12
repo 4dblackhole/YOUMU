@@ -11,8 +11,6 @@ struct ChartBackgroundPicture
     std::filesystem::path path;
     PhantomCore::ImageLease image;
     PhantomCore::Size size{};
-    // The chart's authored offset, in ChartBackgroundReferenceHeight units.
-    PhantomCore::Point offset{};
 };
 
 // Song select's chart BG change, as osu! does it: the shown BG stays until the next one is decoded, then the next one
@@ -24,7 +22,7 @@ class ChartBackgroundCrossfade final
 {
   public:
     // Seconds one step (one part fading fully in or out) takes.
-    static constexpr double FadeSeconds = 0.5;
+    static constexpr double FadeSeconds = 0.2;
 
     // A full-screen sprite: the picture it draws and how far it is faded in (0 to 1).
     struct Layer
@@ -41,8 +39,6 @@ class ChartBackgroundCrossfade final
     void Hide() noexcept;
     // The selection changed: a picture waiting for the one before is dropped; the shown ones stay.
     void DropNext() noexcept { next_.reset(); }
-    // A new authored offset for every held picture of path.
-    void SetOffset(const std::filesystem::path &path, PhantomCore::Point offset) noexcept;
     // Advances the fades by seconds (a negative or non-finite time advances nothing). covers: whether Current, as
     // laid out, covers the whole screen, so nothing under it shows. True when a layer or alpha changed.
     bool Advance(double seconds, bool covers);

@@ -29,6 +29,11 @@ void SkinVisualComponent::UseImageOpacity()
     imageOpacity_ = true;
     Apply();
 }
+void SkinVisualComponent::KeepEnds(const float endShare)
+{
+    endShare_ = endShare;
+    Apply();
+}
 void SkinVisualComponent::SetBaseStyle(const VisualStyle &style)
 {
     base_ = style;
@@ -90,6 +95,14 @@ void SkinVisualComponent::Apply()
     }
     sprite->SetStyle(style);
     sprite->SetCornerRadius(image ? 0.0F : radius_);
+    if (endShare_ > 0)
+    {
+        // The ends follow the skin's own picture, whatever its size.
+        ImageSlices slices{};
+        if (const auto size = image ? visuals_->GetImageSize(image) : std::nullopt)
+            slices = {size->height * endShare_, size->height * endShare_, *size};
+        sprite->SetSlices(slices);
+    }
     if (!decoration_.empty())
         for (const auto &child : Owner().Children())
             if (child->Name() == decoration_)
