@@ -84,6 +84,9 @@ class SongPreviewController final
     bool UpdatePreviewAudio(double deltaSeconds, EndBehavior endBehavior);
     // Releases every voice but remembers the song, stopped; playing it again starts at its start position.
     void ReleaseAudio() noexcept;
+    // ReleaseAudio, then waits until the audio system closed every file the preview's clips read, so the song's files
+    // can be deleted next.
+    void CloseAudioFiles();
     // Releases every voice and forgets the song.
     void StopPreviewAudio() noexcept;
     // Hands clips that are still busy to the audio system before it shuts down.

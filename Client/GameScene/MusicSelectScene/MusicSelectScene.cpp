@@ -260,8 +260,8 @@ bool MusicSelectScene::Run(SongSelectCommand::DeleteFiles &command, SceneManager
 {
     if (osuImport_.Busy())
         return false;
-    // The preview may hold the song's audio open; the list scans Songs again afterwards.
-    library_->ReleaseAudio();
+    // The preview holds the song's audio open until its clips are released; the list scans Songs again afterwards.
+    library_->CloseSongFiles();
     CancelLaunches();
     if (const auto problem = TryRecyclePaths(command.deletion.paths))
         ShowErrorAlert("SongMenu.deleteFailedTitle", "SongMenu.deleteFailedMessage", *problem);

@@ -1609,6 +1609,57 @@ int main(int argc, char** argv)
             for (int i = 0; i < 10; ++i) playback.Update();
             std::error_code removed;
             std::filesystem::remove_all(copyFolder, removed);
+
+            // Deleting the previewed song: CloseAudioFiles closes its file before it returns, so the file moves at
+            // once (as the Recycle Bin moves it), in each music loading mode, while the song plays or still opens.
+            SongPreviewController deleting(playback);
+            deleting.Initialize(previewAudio);
+            const auto deleteFolder = std::filesystem::temp_directory_path() / "YOUMUPreviewDelete";
+            std::filesystem::create_directories(deleteFolder);
+            const auto doomed = deleteFolder / song.audioPath.filename();
+            const auto moved = deleteFolder / "moved";
+            constexpr int DeleteRounds = 12;
+            int deleted = 0;
+            const auto deleteStarted = std::chrono::steady_clock::now();
+            for (const auto loading : {MusicLoading::WholeFile, MusicLoading::DoubleBuffer})
+            {
+                deleting.SetLoading(loading);
+                for (int round = 0; round < DeleteRounds; ++round)
+                {
+                    std::filesystem::copy_file(song.audioPath, doomed,
+                                               std::filesystem::copy_options::overwrite_existing);
+                    // Even rounds delete once the song plays, odd rounds while it still opens.
+                    const bool playing = round % 2 == 0;
+                    const auto playDeadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+                    do
+                    {
+                        previewAudio.Update();
+                        playback.Update();
+                        deleting.SyncTrack(doomed, true, 0);
+                        static_cast<void>(
+                            deleting.UpdatePreviewAudio(.02, SongPreviewController::EndBehavior::Repeat));
+                        std::this_thread::sleep_for(std::chrono::milliseconds{1});
+                    } while (playing && playback.PlaybackCount() == 0 &&
+                             std::chrono::steady_clock::now() < playDeadline);
+                    Check(!playing || playback.PlaybackCount() == 1, "The song to delete plays");
+                    deleting.CloseAudioFiles();
+                    Check(playback.PlaybackCount() == 0, "Closing the song's files stops its voice");
+                    std::error_code renamed;
+                    std::filesystem::rename(doomed, moved, renamed);
+                    Check(!renamed, ("The previewed song's file moves right after CloseAudioFiles: " +
+                                     renamed.message()).c_str());
+                    std::error_code erased;
+                    deleted += std::filesystem::remove(moved, erased) ? 1 : 0;
+                }
+            }
+            Check(deleted == 2 * DeleteRounds, "Every previewed copy is deleted");
+            std::cout << "Preview delete stress: " << deleted << " deletes "
+                      << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - deleteStarted)
+                             .count()
+                      << " ms" << std::endl;
+            deleting.Shutdown();
+            for (int i = 0; i < 10; ++i) playback.Update();
+            std::filesystem::remove_all(deleteFolder, removed);
         }
         // Cancellation must leave the shared queue available for the next real
         // analysis, including when the requesting editor has been destroyed. The test owns the worker the way
