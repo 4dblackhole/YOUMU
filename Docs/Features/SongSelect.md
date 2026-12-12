@@ -286,7 +286,8 @@
   차트 세트 폴더에 그 둘뿐이면 폴더째, 다른 파일이 있으면 그 파일과 폴더는 남긴다.
 - 곡(`PlanSongDeletion`): YMM이 있는 `Music`의 상위 곡 폴더 전체.
 - 지울 경로는 모두 Songs 폴더 안이어야 한다(대소문자 무시). Songs 자체나 그 밖은 거부하고 오류 알림.
-- 확인하면 미리듣기 음원을 놓고 `TryRecyclePaths`(SHFileOperation, 되돌리기 가능)로 보낸 뒤 목록을 다시 읽는다.
+- 확인하면 미리듣기 음원을 놓고 그 파일이 닫힐 때까지 기다린 다음(`SongLibrary::CloseSongFiles`)
+  `TryRecyclePaths`(SHFileOperation, 되돌리기 가능)로 보내고 목록을 다시 읽는다.
   휴지통에 못 넣는 항목(네트워크 드라이브 등)은 Windows가 영구 삭제 전에 한 번 더 묻는다. 실패하면 `Not deleted` 알림.
 - 기록 DB·컬렉션·곡별 오프셋은 그대로 둔다(대상이 없는 항목은 표시되지 않을 뿐).
 
@@ -305,7 +306,8 @@
 소유: `SongContextMenu`(항목을 엔진 메뉴로 열고 고른 번호를 돌려줌), `SongSelectMenu.cpp`(우클릭 판정과 항목 실행), `SongDeletionPrompt`(질문과 승인된 답),
 `MusicSelectScene`(Edit·휴지통·탐색기 실행).
 검증: `TestSongDeletionPlan`(지울 경로 계획과 거부), `RunMusicSelectViewTests`의 `TestSongContextMenu`·`TestRecordDeletion`,
-`TestRecordFilters`(`Delete`가 한 줄만 지움). 실제 휴지통 이동과 탐색기 열기는 자동 검사 밖이다(사용자 파일을 건드림).
+`TestRecordFilters`(`Delete`가 한 줄만 지움), `EditorAudioViewTests`(미리듣기 중·여는 중인 곡의 파일이 `CloseAudioFiles` 직후
+옮겨지고 지워짐, 두 Music loading 각 12회). 실제 휴지통 이동과 탐색기 열기는 자동 검사 밖이다(사용자 파일을 건드림).
 
 ## 컬렉션(즐겨찾기 폴더)
 
