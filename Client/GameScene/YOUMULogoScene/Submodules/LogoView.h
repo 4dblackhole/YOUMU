@@ -65,6 +65,8 @@ class LogoView final
     void HandleKeyboard(const PhantomCore::InputState &input);
     void HandlePlayerKeyboard(const PhantomCore::InputState &input);
     [[nodiscard]] bool ApplyMenuActions();
+    // One action that is not the options drawer's: the menu, the options item or the player.
+    [[nodiscard]] bool ApplyMenuAction(const PhantomCore::Action &action);
     // An action of the options drawer's controls, applied with the skin and texts it changes; false for another.
     bool ApplyOptionsAction(const PhantomCore::Action &action);
     void SetSelectedMenuItem(std::size_t index);
