@@ -61,6 +61,8 @@ bool SongLibrary::PollCatalog()
     {
         // The song keeps playing: the player follows its audio path, not a catalog index.
         selection_.FinishCatalog(std::move(*catalog));
+        catalogStamp_ = catalogLoader_.TakeScanStamp();
+        StopVanishedTrack();
         selection_.ClearLaunchError();
         const bool noSongs = selection_.Catalog().songs.empty();
         if (noSongs && !selection_.Catalog().diagnostics.empty())
@@ -69,6 +71,51 @@ bool SongLibrary::PollCatalog()
         changed = true;
     }
     return changed;
+}
+
+void SongLibrary::CheckSongsFolder()
+{
+    // Before the first screen's Initialize nothing was scanned; that Initialize starts the first scan.
+    if (initialized_)
+        ++requestedChecks_;
+}
+
+bool SongLibrary::PollSongsFolderCheck()
+{
+    // A listing that began before the newest request (the player went to Explorer or the editor meanwhile) may miss
+    // what changed: it answers nothing and another listing follows. One that ran during a scan waits for it too.
+    if (const auto stamp = catalogLoader_.PollCheck())
+    {
+        const bool current = listedChecks_ == requestedChecks_;
+        if (current && !catalogLoader_.Scanning() && !SongsRootChanged())
+        {
+            answeredChecks_ = listedChecks_;
+            return catalogStamp_ != stamp && RefreshCatalog();
+        }
+    }
+    // A scan reads the folder as it begins; a request made while it runs is listed once it is done, so a change in
+    // the middle of a long first scan is still seen. Another Songs folder is scanned by the screens at once.
+    const bool waiting = answeredChecks_ != requestedChecks_;
+    const bool free = !catalogLoader_.Checking() && !catalogLoader_.Scanning();
+    if (waiting && free && !SongsRootChanged())
+    {
+        listedChecks_ = requestedChecks_;
+        catalogLoader_.StartCheck(options_->SongsRoot());
+    }
+    return false;
+}
+
+void SongLibrary::StopVanishedTrack()
+{
+    const auto &track = player_.CurrentTrack();
+    if (track.empty())
+        return;
+    const auto &songs = selection_.Catalog().songs;
+    if (std::ranges::any_of(songs, [&track](const SongCatalogEntry &song) { return song.audioPath == track; }))
+        return;
+    player_.StopPreviewAudio();
+    // The title picks another song; song select plays the focused one again.
+    trackChosen_ = false;
 }
 
 void SongLibrary::ChooseTitleTrack()

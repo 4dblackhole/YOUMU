@@ -156,8 +156,16 @@ class SongSelectionState final
     void SortVisibleSongs();
     // Focuses the song that had the focus if it is still listed, and keeps its chart when that is still shown.
     void RestoreFocus(std::optional<std::size_t> previousCatalogIndex, std::size_t previousPatternIndex);
-    using SelectionPaths = std::pair<std::filesystem::path, std::filesystem::path>;
+    // The focused song and chart by path, and where they stood (the visible position and the chart's row), for a
+    // catalog that replaces the list.
+    struct SelectionPaths
+    {
+        std::filesystem::path song, pattern;
+        std::size_t position{}, row{};
+    };
     [[nodiscard]] SelectionPaths CurrentSelectionPaths() const;
+    // Focuses the same song and chart again; a song that is gone leaves the focus at its place (the song after it, or
+    // the last one), and a chart that is gone leaves it at the chart's row.
     void RestoreSelection(const SelectionPaths& paths);
     PlayOptions playOptions_;
     std::string selectedMode_{"Taiko"};

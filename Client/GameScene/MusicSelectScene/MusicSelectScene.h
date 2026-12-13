@@ -99,6 +99,8 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
     // An error alert with an OK button; detail is UTF-8.
     void ShowErrorAlert(const char *titleKey, const char *messageKey, std::string_view detail);
     void RefreshCatalog();
+    // A scan of the Songs folder started: a launch waiting on the old list is cancelled.
+    void CatalogScanStarted();
     [[nodiscard]] bool PollPatternLoad(PhantomCore::SceneManager &scenes);
     [[nodiscard]] bool PollEditorLoad(PhantomCore::SceneManager &scenes);
     GameplayLaunchStore &launchRequest_; // The game client's (see the constructor).

@@ -1,5 +1,6 @@
 #pragma once
 #include "Catalog/SongCatalog.h"
+#include "Catalog/SongsFolderStamp.h"
 #include "GameFlow/ChartLoadJob.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "PhantomCore.h"
@@ -8,6 +9,8 @@
 #include <cwctype>
 #include <memory>
 #include <mutex>
+#include <optional>
+#include <utility>
 
 // KeepAlive retains copied-data jobs across play/editor transitions. A new root
 // cancels the old generation; only the current generation can publish progress.
@@ -34,6 +37,12 @@ public:
         job_ = StartChartLoad(workers_, [cache, progress, root](std::stop_token stop)
         {
             PhantomCore::BackgroundWork work("read song list");
+            // The folder as this scan begins reading it; a later check compares with it.
+            auto stamp = SongsFolderStamp::Take(root);
+            {
+                const std::scoped_lock lock(progress->mutex);
+                progress->stamp = std::move(stamp);
+            }
             auto result = cache->Load(root, stop, [progress, stop](SongCatalogEntry entry)
             {
                 // After a stop nothing more is published; the scan returns a cancelled result at its next stage.
@@ -51,8 +60,29 @@ public:
         });
         return true;
     }
+    // Starts listing root on a worker (SongsFolderStamp), unless a listing is already running; PollCheck gives it.
+    void StartCheck(const std::filesystem::path& root)
+    {
+        if (checkJob_.Busy()) return;
+        checkJob_ = StartChartLoad(workers_, [root](std::stop_token)
+        {
+            PhantomCore::BackgroundWork work("check song folders");
+            return SongsFolderStamp::Take(root);
+        });
+    }
+    [[nodiscard]] std::optional<SongsFolderStamp> PollCheck() { return checkJob_.Poll(); }
+    [[nodiscard]] bool Checking() const noexcept { return checkJob_.Busy(); }
+    [[nodiscard]] bool Scanning() const noexcept { return job_.Busy(); }
+    // The folder as the scan that Poll just gave began reading it; none when that scan failed before listing it.
+    [[nodiscard]] std::optional<SongsFolderStamp> TakeScanStamp()
+    {
+        if (!progress_) return {};
+        const std::scoped_lock lock(progress_->mutex);
+        return std::exchange(progress_->stamp, std::nullopt);
+    }
     void Cancel() noexcept
     {
+        checkJob_.Cancel();
         job_.Cancel();
         cache_.reset();
         progress_.reset();
@@ -91,6 +121,7 @@ private:
         std::atomic<bool> pending{};
         std::mutex mutex;
         std::vector<SongCatalogEntry> entries;
+        std::optional<SongsFolderStamp> stamp; // Set when the scan begins.
     };
     static std::filesystem::path CachePath(const std::filesystem::path &root)
     {
@@ -110,5 +141,7 @@ private:
     std::shared_ptr<SongCatalog> cache_;
     std::shared_ptr<Progress> progress_; // Shared the same way; the job publishes scanned songs into it.
     ChartLoadJob<SongCatalogLoadResult> job_;
+    // A listing of the Songs folder to compare with the last scan's (SongLibrary::CheckSongsFolder).
+    ChartLoadJob<SongsFolderStamp> checkJob_;
     std::filesystem::path loadingRoot_;
 };

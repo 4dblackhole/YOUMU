@@ -175,6 +175,8 @@ int main(const int argumentCount, char *arguments[])
         {"TestChartLoadCancellation", TestChartLoadCancellation},
         {"TestChartLoadJobLifetime", TestChartLoadJobLifetime},
         {"TestSongCatalogProgressSelection", TestSongCatalogProgressSelection},
+        {"TestSongCatalogRemovedSelection", TestSongCatalogRemovedSelection},
+        {"TestSongsFolderStamp", TestSongsFolderStamp},
         {"TestChartSaveFailureRecovery", TestChartSaveFailureRecovery},
         {"TestChartSavePathCollisions", TestChartSavePathCollisions},
         {"TestChartParserBoundaries", TestChartParserBoundaries},

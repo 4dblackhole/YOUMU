@@ -2175,6 +2175,130 @@ namespace
             Check(audio.Borrows().Count() == 0, "Shutdown lets the audio system go.");
         }
     }
+    // Songs changed outside the game (Explorer): the library scans again only when the Songs folder changed since its
+    // last scan, so entering a screen or coming back to the window with nothing changed reads nothing.
+    void TestSongLibraryRefreshIfChanged()
+    {
+        // The test song folder the runner copied in (beside the folder's .gitkeep).
+        std::filesystem::path source;
+        std::error_code missing;
+        for (std::filesystem::directory_iterator entry("Client/Assets/Songs", missing), end; !missing && entry != end;
+             entry.increment(missing))
+            if (entry->is_directory())
+            {
+                source = entry->path();
+                break;
+            }
+        if (source.empty())
+            throw std::runtime_error("The test song is missing from Client/Assets/Songs.");
+        const auto fixture = std::filesystem::temp_directory_path() /
+                             ("YOUMURefreshIfChanged-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        const auto songs = fixture / "Songs";
+        std::filesystem::create_directories(songs);
+        std::filesystem::copy(source, songs / "A", std::filesystem::copy_options::recursive);
+        std::filesystem::copy(source, songs / "B", std::filesystem::copy_options::recursive);
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options(fixture / "Option.ini", assets);
+        static_cast<void>(options.Load());
+        auto values = options.Values();
+        values.songsPath = songs;
+        Check(!options.Save(values).has_value(), "The test points the Songs folder at its copy.");
+        AudioSystem audio;
+        AudioPlaybackManager playback;
+        ChartLoadWorkers workers;
+        SongLibrary library(playback, options, assets, workers);
+        library.CheckSongsFolder();
+        Check(!library.CheckingSongsFolder() && !library.PollSongsFolderCheck(), "Before Initialize nothing is checked.");
+        library.Initialize(audio);
+        // Waits for the scan that started (catalog loading ends), then gives the song count.
+        const auto scanned = [&] {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+            while (library.Selection().CatalogLoading() && std::chrono::steady_clock::now() < deadline)
+            {
+                static_cast<void>(library.PollCatalog());
+                std::this_thread::sleep_for(std::chrono::milliseconds{2});
+            }
+            return library.Selection().Catalog().songs.size();
+        };
+        Check(scanned() == 2, "The first scan reads both copies of the test song.");
+        // A check as a screen makes it: the listing runs on a worker; the frame only polls. True when a scan started.
+        long long longestPollMicroseconds = 0;
+        const auto check = [&] {
+            library.CheckSongsFolder();
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+            bool started = false;
+            while (std::chrono::steady_clock::now() < deadline)
+            {
+                const auto poll = std::chrono::steady_clock::now();
+                started = library.PollSongsFolderCheck();
+                longestPollMicroseconds = std::max<long long>(longestPollMicroseconds,
+                    std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - poll).count());
+                if (started || !library.CheckingSongsFolder())
+                    break;
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            }
+            return started;
+        };
+        // Stress: 200 entries or returns to the window with nothing changed start no scan.
+        int scans = 0;
+        const auto start = std::chrono::steady_clock::now();
+        for (int round = 0; round < 200; ++round)
+            scans += check() ? 1 : 0;
+        const double each = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / 200;
+        std::cout << "Unchanged Songs check: " << each << " ms each on the worker (2 songs), longest frame poll "
+                  << longestPollMicroseconds << " us.\n";
+        Check(scans == 0 && !library.Selection().CatalogLoading(), "200 checks of an unchanged Songs folder scan nothing.");
+        // Many checks asked at once (a window that comes back in front many times quickly) run one listing at a time.
+        for (int round = 0; round < 50; ++round)
+            library.CheckSongsFolder();
+        Check(!check(), "Checks asked many times at once still scan nothing when nothing changed.");
+        // Explorer deletes song B: the next check scans and B leaves the list; a second check finds nothing new.
+        library.Selection().SelectVisibleSong(1);
+        const auto parked = fixture / "Parked";
+        std::filesystem::rename(songs / "B", parked);
+        Check(check() && scanned() == 1, "A deleted song leaves the list on the next check.");
+        Check(library.FocusedSong() != nullptr && library.Selection().FocusedPosition() == 0,
+              "The focus moves from the deleted song to its neighbour.");
+        Check(!check(), "Nothing changed since that scan.");
+        // Restored from the Recycle Bin, then a new song copied in.
+        std::filesystem::rename(parked, songs / "B");
+        Check(check() && scanned() == 2, "A restored song comes back on the next check.");
+        std::filesystem::copy(source, songs / "C", std::filesystem::copy_options::recursive);
+        Check(check() && scanned() == 3, "A song copied in appears on the next check.");
+        // A listing that finished before the folder changed and a newer request came (the player left for the editor,
+        // saved, and came back) answers nothing: another listing sees the change.
+        library.CheckSongsFolder();
+        static_cast<void>(library.PollSongsFolderCheck());
+        std::this_thread::sleep_for(std::chrono::milliseconds{300});
+        std::filesystem::copy(source, songs / "D", std::filesystem::copy_options::recursive);
+        Check(check() && scanned() == 4, "A listing older than the newest request is listed again and sees the new song.");
+        // A request made while a scan runs waits for it, then is listed: a song removed meanwhile still leaves.
+        const auto settle = [&] {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+            while (std::chrono::steady_clock::now() < deadline)
+            {
+                static_cast<void>(library.PollSongsFolderCheck());
+                static_cast<void>(library.PollCatalog());
+                if (!library.Selection().CatalogLoading() && !library.CheckingSongsFolder())
+                    break;
+                std::this_thread::sleep_for(std::chrono::milliseconds{2});
+            }
+            return library.Selection().Catalog().songs.size();
+        };
+        Check(library.RefreshCatalog(), "A scan starts (as an import or a deletion starts one).");
+        library.CheckSongsFolder();
+        std::filesystem::rename(songs / "C", fixture / "ParkedC");
+        Check(settle() == 3, "A song removed while a scan runs leaves once the waiting request is listed.");
+        // Requests made while the screen cannot scan (an osu! import busy) wait and are answered afterwards.
+        std::filesystem::rename(fixture / "ParkedC", songs / "C");
+        library.CheckSongsFolder();
+        library.CheckSongsFolder();
+        Check(library.CheckingSongsFolder() && settle() == 4, "Waiting requests are answered once polling resumes.");
+        library.Shutdown();
+        std::error_code ignored;
+        std::filesystem::remove_all(fixture, ignored);
+    }
+
     void TestHpInformation()
     {
         for (const auto purpose : {SongSelectPurpose::Gameplay, SongSelectPurpose::Editor})
@@ -4239,6 +4363,7 @@ int main()
         TestHpInformation();
         TestSongLibraryPreviewStart();
         TestSongLibraryInitializeAgain();
+        TestSongLibraryRefreshIfChanged();
         TestRecordHistoryView();
         TestDeletionPrompt();
         TestPendingLaunch();
