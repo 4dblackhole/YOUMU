@@ -1,5 +1,6 @@
 #include <Windows.h>
 #include "MusicSelectTestInput.h"
+#include "OptionsTestPoints.h"
 #include "Presentation/UiKit.h"
 #include "Presentation/UiModal.h"
 #include "App/AssetPaths.h"
@@ -396,6 +397,54 @@ namespace
         InputStateTestAccess::Key(keys, 'O', false);
         static_cast<void>(view.Update(keys, .2));
     }
+    // A volume slider in song select's options drawer saves what the player let go at: a drag whose last move and
+    // release come in one Update (one mouse report carries both; the drawer hears both actions, the release saves), a
+    // click, and many such drags in a row. The saved volume goes back to 100% at the end.
+    void TestOptionsSliderSaves(MusicSelectView &view, Visual2DCanvas &canvas, OptionSettings &options)
+    {
+        ToggleOptions(view);
+        InputState input;
+        static_cast<void>(view.Update(input, .5));
+        auto &track = Need(Find(canvas.Root(), "Options.Volume.Music"), "The music volume slider must exist.");
+        options_test::Reveal(canvas, Need(Find(canvas.Root(), "Options.Viewport"), "The options body must exist."),
+                             track);
+        const auto frame = [&](const Point at, const std::optional<bool> button) {
+            InputStateTestAccess::Begin(input);
+            InputStateTestAccess::Mouse(input, at, 0);
+            if (button)
+                InputStateTestAccess::Button(input, *button);
+            static_cast<void>(view.Update(input, 0));
+        };
+        const auto music = [&] { return options.Values().volumes.music; };
+        // The release saved what the track shows, within a value of the aimed share of the track's own maximum (a
+        // point on the track lands within one Canvas unit, under 1.5% of a 0..300 track).
+        const float maximum = ui_kit::SliderOf(track).Range().maximum;
+        const auto saved = [&](const float ratio) {
+            const int shown = static_cast<int>(std::lround(ui_kit::SliderOf(track).Value()));
+            return music() == shown && std::abs(static_cast<float>(shown) - ratio * maximum) <= 2.5F;
+        };
+        Check(music() == 100, "The music volume starts at 100%.");
+        frame(options_test::SliderPoint(track, .25F), std::nullopt);
+        frame(options_test::SliderPoint(track, .25F), true);
+        Check(ui_kit::SliderOf(track).IsDragging(), "The press on the music track starts a drag.");
+        frame(options_test::SliderPoint(track, .5F), false);
+        Check(saved(.5F), "A drag released in the Update of its last move saves where it was let go.");
+        frame(options_test::SliderPoint(track, .25F), true);
+        frame(options_test::SliderPoint(track, .25F), false);
+        Check(saved(.25F), "A click on the track saves its value.");
+        // Short stress: drags that end with a move and a release in one Update, each one saved.
+        for (int drag = 0; drag < 200; ++drag)
+        {
+            const float ratio = drag % 2 == 0 ? .75F : .1F;
+            frame(options_test::SliderPoint(track, .5F), true);
+            frame(options_test::SliderPoint(track, ratio), false);
+            Check(saved(ratio), "Every drag of a quick series saves its value.");
+        }
+        auto restored = options.Values();
+        restored.volumes.music = 100;
+        Check(!options.Save(restored), "The test puts the music volume back.");
+        ToggleOptions(view);
+    }
     // The list scrolls through the engine scroll view (the one owner of its position) from a list at its top:
     // the wheel over a card, a drawer that owns the wheel, a bar drag that leaves the list, a list that shrinks
     // until it fits and grows again, and many quick turns. It ends at the top again.
@@ -734,6 +783,7 @@ namespace
         Drag(view, input, Centre(thumb), {grab.x, grab.y + 100});
         Check(HasCard(canvas->Root(), 0), "Dragging back to the top shows the first card again.");
         TestSongListScrolling(view, *canvas, input, thumb);
+        TestOptionsSliderSaves(view, *canvas, options);
 
         // The focused card's title gives way to the now-playing mark only while its song plays.
         auto &card = Need(Find(canvas->Root(), "Song.0"), "The focused card must exist.");

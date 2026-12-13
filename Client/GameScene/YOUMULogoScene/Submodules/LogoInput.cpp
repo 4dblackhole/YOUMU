@@ -87,33 +87,39 @@ bool LogoView::ApplyOptionsAction(const Action &action)
 
 bool LogoView::ApplyMenuActions()
 {
+    // The first action answered ends the frame's action handling. The options drawer still hears every action of its
+    // own: a slider's last move and its release can come in one Update, and only the release saves.
+    bool handled = false;
     for (const Action &action : nodes_->canvas->TakeActions())
     {
         if (ApplyOptionsAction(action))
-            return true;
-        const auto item = action.Type() == ActionType::Clicked ? nodes_->MenuItemOf(action.source) : std::nullopt;
-        if (item == OptionIndex)
-        {
-            options_->Toggle();
-            return true;
-        }
-        if (options_->IsVisible())
-        {
-            continue;
-        }
-        if (auto request = player_.ProcessAction(action))
-        {
-            command_.player = request;
-            return true;
-        }
-        if (item)
-        {
-            SetSelectedMenuItem(*item);
-            ActivateMenuItem(*item);
-            return true;
-        }
+            handled = true;
+        else if (!handled)
+            handled = ApplyMenuAction(action);
     }
-    return false;
+    return handled;
+}
+
+bool LogoView::ApplyMenuAction(const Action &action)
+{
+    const auto item = action.Type() == ActionType::Clicked ? nodes_->MenuItemOf(action.source) : std::nullopt;
+    if (item == OptionIndex)
+    {
+        options_->Toggle();
+        return true;
+    }
+    if (options_->IsVisible())
+        return false;
+    if (auto request = player_.ProcessAction(action))
+    {
+        command_.player = request;
+        return true;
+    }
+    if (!item)
+        return false;
+    SetSelectedMenuItem(*item);
+    ActivateMenuItem(*item);
+    return true;
 }
 
 void LogoView::SetSelectedMenuItem(const std::size_t index)

@@ -60,11 +60,18 @@ void MusicSelectView::ProcessPointer(const InputState &input)
 
 bool MusicSelectView::ProcessActions()
 {
-    // The first action a control answers ends the frame's action handling with that answer.
+    // The first action a control answers ends the frame's action handling with that answer. The options drawer still
+    // hears every action of its own: a slider's last move and its release can come in one Update, and only the
+    // release saves.
+    std::optional<bool> answer;
     for (const Action &action : canvas_->TakeActions())
-        if (const auto answer = ProcessAction(action))
-            return *answer;
-    return false;
+    {
+        if (ApplyOptionsAction(action))
+            answer = answer.value_or(true);
+        else if (!answer)
+            answer = ProcessAction(action);
+    }
+    return answer.value_or(false);
 }
 
 std::optional<bool> MusicSelectView::ProcessAction(const Action &action)
@@ -95,8 +102,6 @@ bool MusicSelectView::ApplyOptionsAction(const Action &action)
 
 std::optional<bool> MusicSelectView::ProcessOptionsAction(const Action &action)
 {
-    if (ApplyOptionsAction(action))
-        return true;
     if (parts_->footer.IsOptions(action))
     {
         LeaveSearch();
