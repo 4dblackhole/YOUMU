@@ -2933,6 +2933,8 @@ namespace
                 struct Record
                 {
                     std::size_t calls{};
+                    // The last part: its events and the keys its end holds.
+                    std::array<std::size_t, 3> range{};
                     RhythmTime until{};
                     bool judges{};
                 };
@@ -2940,6 +2942,7 @@ namespace
                 void Judge(const PlayStretch &stretch, PlaySession &session, IPlayStepReceiver &receiver) override
                 {
                     ++record_.calls;
+                    record_.range = {stretch.firstEvent, stretch.endEvent, stretch.heldBeforeEvent};
                     record_.until = stretch.until;
                     if (record_.judges)
                         receiver.Receive(session.UpdateHolding(stretch.until, {}), false);
@@ -2977,8 +2980,13 @@ namespace
             Check(controller.Session().FinalizedNoteCount() == 2 && controller.Feedback().size() == 1,
                   "What the source judges must reach the screen.");
             InputStateTestAccess::Begin(input);
-            InputStateTestAccess::Press(input, VK_ESCAPE, ctx.audio.CaptureClockSnapshot().performanceCounterTicks);
+            const auto ticks = ctx.audio.CaptureClockSnapshot().performanceCounterTicks;
+            InputStateTestAccess::Press(input, 'D', ticks);
+            InputStateTestAccess::Press(input, VK_ESCAPE, ticks + 1);
+            InputStateTestAccess::Release(input, 'D', ticks + 2);
             frame();
+            Check(record.range == std::array<std::size_t, 3>{0, 1, 1} && record.until == controller.Time(),
+                  "A frame with ESC must end before it: no later key, and no later release of a held one.");
             Check(controller.ShouldShowResult(), "ESC is the controller's with any source.");
         }
         void CheckConfirmedRewindExample(const UpdateContext &ctx)

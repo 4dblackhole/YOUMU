@@ -6,8 +6,8 @@
 #include <cstdio>
 #include <initializer_list>
 #include <memory>
-#include <optional>
 #include <stdexcept>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -18,7 +18,10 @@ namespace PhantomCore
 struct InputStateTestAccess
 {
     static void Begin(InputState &input) { input.BeginUpdate(); }
-    static void Set(InputState &input, std::uint16_t key, bool down, std::int64_t ticks) { input.SetKey(key, down, ticks); }
+    static void Set(InputState &input, std::uint16_t key, bool down, std::int64_t ticks)
+    {
+        input.SetKey(key, down, ticks);
+    }
 };
 } // namespace PhantomCore
 
@@ -39,13 +42,6 @@ namespace
         std::int64_t ticks{};
         PhysicalKey key{};
         bool down{};
-    };
-
-    // What the source handed on, in order.
-    struct Received
-    {
-        bool pressed{};
-        std::size_t events{};
     };
 
     // A Taiko session with the clock running from chart time 0, played through a KeyboardInputSource.
@@ -73,7 +69,8 @@ namespace
             Judge(0, edges.size(), edges.size(), until);
         }
         // One part of the frame Begin filled.
-        void Judge(const std::size_t first, const std::size_t end, const std::size_t heldBefore, const std::int64_t until)
+        void Judge(const std::size_t first, const std::size_t end, const std::size_t heldBefore,
+                   const std::int64_t until)
         {
             source_.Judge({input_, first, end, heldBefore, timer_, startTicks, RhythmTime{until}}, *session_, *this);
         }
@@ -94,13 +91,11 @@ namespace
         [[nodiscard]] const PlaySession &Session() const noexcept { return *session_; }
 
         std::int64_t startTicks{};
-        std::vector<Received> received;
+        // Whether each result the source handed on came from a press, in order.
+        std::vector<bool> received;
 
       private:
-        void Receive(const NoteProcessResult result, const bool keyPressed) override
-        {
-            received.push_back({keyPressed, result.events.size()});
-        }
+        void Receive(NoteProcessResult, const bool keyPressed) override { received.push_back(keyPressed); }
         std::unique_ptr<PlaySession> session_;
         RhythmTimer timer_;
         InputState input_;
@@ -114,7 +109,8 @@ namespace
     // A Don Buzz from 1 s to 2 s with a tick each 1/16 (0.25 s).
     [[nodiscard]] std::vector<PatternNote> Buzz()
     {
-        return {{.position = {0, {1, 4}}, .keyType = 17, .actionType = 1, .extraData = {"Action=Don", "TickDivision=16"}},
+        const std::vector<std::string> options{"Action=Don", "TickDivision=16"};
+        return {{.position = {0, {1, 4}}, .keyType = 17, .actionType = 1, .extraData = options},
                 {.position = {0, {2, 4}}, .keyType = 17, .actionType = 2}};
     }
     [[nodiscard]] PhysicalKeySet Keys(const std::initializer_list<PhysicalKey> keys)
@@ -124,33 +120,54 @@ namespace
             set.Insert(key);
         return set;
     }
-    [[nodiscard]] bool IsInput(const AttemptStep &step, const std::int64_t time, const PhysicalKey key, const InputEdge edge)
+    // One step as text, so a test compares a whole log with what the rules say it holds.
+    [[nodiscard]] std::string Input(const std::int64_t time, const PhysicalKey key, const bool down)
     {
-        const auto *input = std::get_if<AttemptInput>(&step);
-        return input != nullptr && input->time == RhythmTime{time} && std::pair{input->key, input->edge} == std::pair{key, edge};
+        return (down ? "press " : "release ") + std::to_string(key) + " at " + std::to_string(time);
     }
-    [[nodiscard]] bool IsClock(const AttemptStep &step, const std::int64_t time, const PhysicalKeySet &held)
+    [[nodiscard]] std::string Clock(const std::int64_t time, const PhysicalKeySet &held)
     {
-        const auto *clock = std::get_if<AttemptClock>(&step);
-        return clock != nullptr && clock->time == RhythmTime{time} && clock->heldKeys == held;
+        std::string text = "clock at " + std::to_string(time) + " holding";
+        for (PhysicalKey key = 0; key < PhysicalKeySet::Capacity; ++key)
+            if (held.Contains(key))
+                text += ' ' + std::to_string(key);
+        return text;
+    }
+    [[nodiscard]] std::string Describe(const AttemptStep &step)
+    {
+        if (const auto *input = std::get_if<AttemptInput>(&step))
+            return Input(input->time.count(), input->key, input->edge == InputEdge::Pressed);
+        if (const auto *clock = std::get_if<AttemptClock>(&step))
+            return Clock(clock->time.count(), clock->heldKeys);
+        return "a control";
+    }
+    void CheckSteps(Fixture &play, const std::vector<std::string> &expected, const char *message)
+    {
+        std::vector<std::string> steps;
+        for (const auto &step : play.TakeSteps())
+            steps.push_back(Describe(step));
+        if (steps == expected)
+            return;
+        for (const auto &step : steps)
+            std::fprintf(stderr, "  %s\n", step.c_str());
+        Check(false, message);
     }
 
-    // Two keys of one frame: the clock runs to just before the first one only, each key at its own time, then to the end.
+    // Two keys of one frame: the clock runs to just before the first one only, each key at its own time,
+    // then to the end.
     void TestFrameOrder()
     {
         Fixture play({Don(1, 4), Don(2, 4)});
-        play.Frame({{Second, DonKey, true}, {Second + 10, DonKey, false}, {2 * Second, OtherDonKey, true}}, 2 * Second + 500);
-        Check(play.received.size() == 5, "A frame is one clock step, its keys and one clock step.");
-        Check(!play.received[0].pressed && play.received[1].pressed && !play.received[2].pressed && play.received[3].pressed &&
-                  !play.received[4].pressed,
-              "Only a key press is handed on as a press.");
+        play.Frame({{Second, DonKey, true}, {Second + 10, DonKey, false}, {2 * Second, OtherDonKey, true}},
+                   2 * Second + 500);
+        Check(play.received == std::vector{false, true, false, true, false},
+              "A frame is one clock step, its keys and one clock step, and only a key press is handed on as a press.");
         Check(play.Session().FinalizedNoteCount() == 2 && play.Session().AccuracyRate() == 1.0,
               "Both keys must be judged at their own time, not at the frame's.");
-        const auto steps = play.TakeSteps();
-        Check(steps.size() == 3 && IsInput(steps[0], Second, DonKey, InputEdge::Pressed) &&
-                  IsInput(steps[1], Second + 10, DonKey, InputEdge::Released) &&
-                  IsInput(steps[2], 2 * Second, OtherDonKey, InputEdge::Pressed),
-              "The clock steps of keys the inputs already tell leave nothing in the log.");
+        CheckSteps(play,
+                   {Input(Second, DonKey, true), Input(Second + 10, DonKey, false),
+                    Input(2 * Second, OtherDonKey, true)},
+                   "The clock steps of keys the inputs already tell leave nothing in the log.");
     }
 
     // A note the clock passes before a late key of the same frame is missed first.
@@ -158,9 +175,8 @@ namespace
     {
         Fixture play({Don(1, 4), Don(2, 4)});
         play.Frame({{2 * Second, DonKey, true}}, 2 * Second + 500);
-        const auto steps = play.TakeSteps();
-        Check(steps.size() == 2 && IsClock(steps[0], 2 * Second - 1, {}) && IsInput(steps[1], 2 * Second, DonKey, InputEdge::Pressed),
-              "The clock must reach one microsecond before the first key, with that key not held yet.");
+        CheckSteps(play, {Clock(2 * Second - 1, {}), Input(2 * Second, DonKey, true)},
+                   "The clock must reach one microsecond before the first key, with that key not held yet.");
     }
 
     // Keys that changed while nothing was judged are known only from the snapshot, with the frame's own edges undone.
@@ -171,10 +187,8 @@ namespace
         play.Unjudged({{100'000, KatKey, true}});
         // The Don press comes before the clock's start: it is held, not judged.
         play.Frame({{400'000, DonKey, true}, {900'000, KatKey, false}}, 950'000);
-        auto steps = play.TakeSteps();
-        Check(steps.size() == 2 && IsClock(steps[0], 899'999, Keys({DonKey, KatKey})) &&
-                  IsInput(steps[1], 900'000, KatKey, InputEdge::Released),
-              "Keys held since before the clock's start must be held, not pressed.");
+        CheckSteps(play, {Clock(899'999, Keys({DonKey, KatKey})), Input(900'000, KatKey, false)},
+                   "Keys held since before the clock's start must be held, not pressed.");
     }
 
     // ESC: later keys are not judged, and the held keys are the ones before ESC, so a release after it cannot fail the
@@ -188,24 +202,23 @@ namespace
         play.Judge(0, 0, 0, exit);
         const auto &accuracy = play.Session().Gear().Lanes().front().Notes().front().Accuracy();
         Check(accuracy.acceptedTicks == 2, "Both Buzz ticks up to ESC must be accepted, the one at its time included.");
-        const auto steps = play.TakeSteps();
-        Check(steps.size() == 2 && IsInput(steps[0], Second, DonKey, InputEdge::Pressed) && IsClock(steps[1], exit, Keys({DonKey})),
-              "The last clock step must hold the keys held before ESC, and nothing after ESC may be judged.");
+        CheckSteps(play, {Input(Second, DonKey, true), Clock(exit, Keys({DonKey}))},
+                   "The last clock step must hold the keys held before ESC, and nothing after ESC may be judged.");
     }
 
     // A control key inside a frame splits it: the clock runs to just before it, also after a key of the same part.
     void TestSplitFrame()
     {
+        constexpr std::int64_t control = 2 * Second + 200'000;
         Fixture play({Don(1, 4), Don(2, 4), Don(3, 4)});
-        play.Begin({{Second, DonKey, true}, {2 * Second + 200'000, VK_SPACE, true}, {3 * Second, OtherDonKey, true}});
-        play.Judge(0, 1, 1, 2 * Second + 200'000 - 1);
+        play.Begin({{Second, DonKey, true}, {control, VK_SPACE, true}, {3 * Second, OtherDonKey, true}});
+        play.Judge(0, 1, 1, control - 1);
         Check(play.Session().FinalizedNoteCount() == 2, "The part before the control key must miss the note it passed.");
         play.Judge(2, 3, 3, 3 * Second);
-        const auto steps = play.TakeSteps();
-        Check(steps.size() == 3 && IsInput(steps[0], Second, DonKey, InputEdge::Pressed) &&
-                  IsClock(steps[1], 2 * Second + 200'000 - 1, Keys({DonKey})) &&
-                  IsInput(steps[2], 3 * Second, OtherDonKey, InputEdge::Pressed),
-              "Each part must judge its own events once, with the keys of its own end.");
+        CheckSteps(play,
+                   {Input(Second, DonKey, true), Clock(control - 1, Keys({DonKey})),
+                    Input(3 * Second, OtherDonKey, true)},
+                   "Each part must judge its own events once, with the keys of its own end.");
     }
 
     // A key no binding uses is neither judged nor a reason to run the clock in the middle of a frame.
@@ -213,8 +226,9 @@ namespace
     {
         Fixture play({Don(1, 4)});
         play.Frame({{Second, UnmappedKey, true}}, Second + 500);
-        Check(play.received.size() == 1 && play.TakeSteps().empty(), "An unmapped key must leave one clock step and no log.");
+        Check(play.received == std::vector{false}, "An unmapped key must leave one clock step.");
         Check(play.Keys().held.Empty() && play.Keys().pressed.Empty(), "An unmapped key must not be lit.");
+        CheckSteps(play, {}, "An unmapped key must leave no log.");
     }
 
     // The keys to light follow the snapshot: a tap inside one frame is pressed but no longer held.
