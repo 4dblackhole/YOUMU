@@ -274,7 +274,7 @@ void RhythmTestScene::Update(const UpdateContext &context, SceneManager &scenes)
     for (const auto &feedback : controller_.Feedback())
         view_.ApplyFeedback(feedback);
     if (controller_.CurrentState() == PlayState::Gameplay)
-        view_.UpdateInputPresentation(context.input, context.deltaSeconds);
+        view_.UpdateInputPresentation(controller_.Keys(), context.deltaSeconds);
     PresentScreenError();
     PresentScreenFade();
     if (controller_.ShouldShowResult())

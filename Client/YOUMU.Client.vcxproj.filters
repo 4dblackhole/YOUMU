@@ -262,6 +262,9 @@
     <ClInclude Include="GameFlow\GameplayTimingProbe.h"><Filter>GameFlow</Filter></ClInclude>
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayFeedbackVisuals.cpp"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClCompile>
     <ClCompile Include="GameFlow\Submodules\GameplayInput.cpp"><Filter>GameFlow\Submodules</Filter></ClCompile>
+    <ClInclude Include="GameFlow\PlayInputSource.h"><Filter>GameFlow</Filter></ClInclude>
+    <ClInclude Include="GameFlow\Submodules\KeyboardInputSource.h"><Filter>GameFlow\Submodules</Filter></ClInclude>
+    <ClCompile Include="GameFlow\Submodules\KeyboardInputSource.cpp"><Filter>GameFlow\Submodules</Filter></ClCompile>
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayInputView.cpp"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClCompile>
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayHighlightView.cpp"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClCompile>
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayLayout.cpp"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClCompile>
