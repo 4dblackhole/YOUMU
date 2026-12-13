@@ -1,10 +1,10 @@
 #include "PlaySession.h"
 #include <stdexcept>
 
-class PlaySession::StepReplayer final
+class PlaySession::HistoryStep final
 {
   public:
-    StepReplayer(PlaySession &session, const bool actionHeldAfter) noexcept
+    HistoryStep(PlaySession &session, const bool actionHeldAfter) noexcept
         : session_(session), actionHeldAfter_(actionHeldAfter)
     {
     }
@@ -23,19 +23,31 @@ class PlaySession::StepReplayer final
         session_.AccumulateAccuracy(session_.gear_.Update(clock.time, session_.heldActions_));
     }
     // The history holds input and clock steps only.
-    void operator()(const AttemptRewind &) const noexcept {}
-    void operator()(const AttemptRetire &) const noexcept {}
-    void operator()(const AttemptControl &) const noexcept {}
+    template <class Control> void operator()(const Control &) const noexcept {}
 
   private:
     PlaySession &session_;
     bool actionHeldAfter_;
 };
 
-void PlaySession::RecordControl(const PlayControlEvent &event)
+void PlaySession::RecordPause(const RhythmTime time, const bool menuShown)
 {
-    hpDisabled_ |= event.pauseMenuShown || event.type == PlayControlType::Rewind;
-    attempt_.Add(AttemptControl{event.type, event.from, event.to, event.pauseMenuShown});
+    hpDisabled_ |= menuShown;
+    attempt_.Add(AttemptPause{time, menuShown});
+}
+void PlaySession::RecordResume(const RhythmTime from, const RhythmTime to)
+{
+    attempt_.Add(AttemptResume{from, to});
+}
+void PlaySession::RecordSkip(const RhythmTime from, const RhythmTime to)
+{
+    attempt_.Add(AttemptSkip{from, to});
+}
+void PlaySession::Rewind(const RhythmTime from, const RhythmTime to)
+{
+    hpDisabled_ = true;
+    attempt_.Add(AttemptRewind{from, to});
+    RewindJudgements(to);
 }
 void PlaySession::RewindJudgements(RhythmTime target)
 {
@@ -46,12 +58,11 @@ void PlaySession::RewindJudgements(RhythmTime target)
     // history is deliberately not assumed to be sorted by chart time.
     std::erase_if(judgementHistory_, [this, target](const JudgementStep &step)
                   { return StepTime(attempt_.Steps()[step.index]) >= target; });
-    attempt_.Add(AttemptRewind{target});
     ResetNoteState(!hpDisabled_);
     if (resultCollector_)
         resultCollector_->ResetJudgements();
     for (const auto &step : judgementHistory_)
-        std::visit(StepReplayer{*this, step.actionHeldAfter}, attempt_.Steps()[step.index]);
+        std::visit(HistoryStep{*this, step.actionHeldAfter}, attempt_.Steps()[step.index]);
     // Catch up to the open left boundary without grading target-time notes. The catch-up is a clock step like any
     // other; a replay that runs it again after its own rewind finds nothing left to judge.
     static_cast<void>(UpdateNotes(target - RhythmDuration{1}, HeldKeySet()));

@@ -26,26 +26,34 @@ struct AttemptClock
     RhythmTime time{};
     PhysicalKeySet heldKeys;
 };
-// RewindJudgements: the judgements at or after target were undone.
+// The steps below are the attempt's controls. Each is both the marker a result or a replay shows and what it did to the
+// judgements, so the two cannot disagree. A pause, a resume and a skip judge nothing; a shown menu turns HP off.
+struct AttemptPause
+{
+    RhythmTime time{};
+    bool menuShown{};
+};
+struct AttemptResume
+{
+    RhythmTime from{}, to{};
+};
+struct AttemptSkip
+{
+    RhythmTime from{}, to{};
+};
+// The judgements at or after `to` were undone and HP went off.
 struct AttemptRewind
 {
-    RhythmTime target{};
+    RhythmTime from{}, to{};
 };
-// RetireRemaining: every unfinished note became a MISS.
+// Every unfinished note became a MISS.
 struct AttemptRetire
 {
     RhythmTime time{};
 };
-// A pause menu or transport action. It marks where the clock was and went; what it did to the judgements is in the
-// steps around it.
-struct AttemptControl
-{
-    PlayControlType type{};
-    RhythmTime from{}, to{};
-    bool pauseMenuShown{};
-};
-using AttemptStep = std::variant<AttemptInput, AttemptClock, AttemptRewind, AttemptRetire, AttemptControl>;
-// When the step happened on the chart clock; a control's starting time, a rewind's target.
+using AttemptStep = std::variant<AttemptInput, AttemptClock, AttemptPause, AttemptResume, AttemptSkip, AttemptRewind,
+                                 AttemptRetire>;
+// When the step happened on the chart clock: where it started from when it moved the clock.
 [[nodiscard]] RhythmTime StepTime(const AttemptStep &step) noexcept;
 
 // Everything that decided the outcome of one attempt, in the order it happened. Times are not sorted: Resume and

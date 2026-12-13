@@ -90,6 +90,8 @@ int main(const int argumentCount, char *arguments[])
         {"TestLongNoteRewindState", TestLongNoteRewindState},
         {"TestRetireAndRetryEligibility", TestRetireAndRetryEligibility},
         {"TestReplayHeldKeysWithoutInput", TestReplayHeldKeysWithoutInput},
+        {"TestRewindAfterLostKey", TestRewindAfterLostKey},
+        {"TestReplayIdleFrames", TestReplayIdleFrames},
         {"TestReplayTransport", TestReplayTransport},
         {"TestReplayAttemptLifetime", TestReplayAttemptLifetime},
         {"TestReplayFormat", TestReplayFormat},

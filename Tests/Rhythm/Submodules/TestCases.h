@@ -52,6 +52,8 @@ namespace tests
     void TestLongNoteRewindState();
     void TestRetireAndRetryEligibility();
     void TestReplayHeldKeysWithoutInput();
+    void TestRewindAfterLostKey();
+    void TestReplayIdleFrames();
     void TestReplayTransport();
     void TestReplayAttemptLifetime();
     void TestReplayFormat();

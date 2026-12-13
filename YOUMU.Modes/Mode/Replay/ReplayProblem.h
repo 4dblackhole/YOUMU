@@ -9,6 +9,8 @@ enum class ReplayProblem
     ChartNotOpened,
     // Judging the log again gives another result than the record, such as after a change of the judgement rules.
     ResultDiffers,
+    // The record has no result detail to compare with: not a difference, but nothing says the replay is right either.
+    ResultMissing,
     // The replay's bytes or the record's result detail cannot be read.
     Damaged,
     // The replay was written by a newer build.

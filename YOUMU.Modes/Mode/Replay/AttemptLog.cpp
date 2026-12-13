@@ -7,9 +7,39 @@ namespace
     {
         RhythmTime operator()(const AttemptInput &input) const noexcept { return input.time; }
         RhythmTime operator()(const AttemptClock &clock) const noexcept { return clock.time; }
-        RhythmTime operator()(const AttemptRewind &rewind) const noexcept { return rewind.target; }
+        RhythmTime operator()(const AttemptPause &pause) const noexcept { return pause.time; }
+        RhythmTime operator()(const AttemptResume &resume) const noexcept { return resume.from; }
+        RhythmTime operator()(const AttemptSkip &skip) const noexcept { return skip.from; }
+        RhythmTime operator()(const AttemptRewind &rewind) const noexcept { return rewind.from; }
         RhythmTime operator()(const AttemptRetire &retire) const noexcept { return retire.time; }
-        RhythmTime operator()(const AttemptControl &control) const noexcept { return control.from; }
+    };
+
+    // The marker of a control step, without the inputs before it; none for an input or a clock step.
+    struct MarkerOfStep
+    {
+        using Marker = std::optional<PlayControlEvent>;
+        Marker operator()(const AttemptInput &) const noexcept { return std::nullopt; }
+        Marker operator()(const AttemptClock &) const noexcept { return std::nullopt; }
+        Marker operator()(const AttemptPause &pause) const noexcept
+        {
+            return PlayControlEvent{PlayControlType::Pause, pause.time, pause.time, 0, pause.menuShown};
+        }
+        Marker operator()(const AttemptResume &resume) const noexcept
+        {
+            return PlayControlEvent{PlayControlType::Resume, resume.from, resume.to};
+        }
+        Marker operator()(const AttemptSkip &skip) const noexcept
+        {
+            return PlayControlEvent{PlayControlType::Skip, skip.from, skip.to};
+        }
+        Marker operator()(const AttemptRewind &rewind) const noexcept
+        {
+            return PlayControlEvent{PlayControlType::Rewind, rewind.from, rewind.to};
+        }
+        Marker operator()(const AttemptRetire &retire) const noexcept
+        {
+            return PlayControlEvent{PlayControlType::Retire, retire.time, retire.time};
+        }
     };
 } // namespace
 
@@ -41,8 +71,11 @@ std::vector<PlayControlEvent> AttemptLog::Controls() const
     {
         if (std::holds_alternative<AttemptInput>(step))
             ++inputs;
-        else if (const auto *control = std::get_if<AttemptControl>(&step))
-            controls.push_back({control->type, control->from, control->to, inputs, control->pauseMenuShown});
+        else if (auto marker = std::visit(MarkerOfStep{}, step))
+        {
+            marker->inputIndex = inputs;
+            controls.push_back(*marker);
+        }
     }
     return controls;
 }
