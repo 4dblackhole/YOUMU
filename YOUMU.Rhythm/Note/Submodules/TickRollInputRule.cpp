@@ -17,6 +17,17 @@ TickRollInputRule::TickRollInputRule(std::vector<NoteAction> acceptedActions,
     }
 }
 
+PerfectPlay TickRollInputRule::PlanPerfectPlay(const NoteRuleContext &) const
+{
+    PerfectPlay play;
+    for (const RhythmTime tick : tickTimes_)
+        play.hits.push_back({acceptedActions_.front(), tick});
+    // The last tick ends the roll; one without ticks ends at its tail.
+    if (tickTimes_.empty())
+        play.end = endTime_;
+    return play;
+}
+
 void TickRollInputRule::Reset() noexcept
 {
     state_ = NoteState::Active;

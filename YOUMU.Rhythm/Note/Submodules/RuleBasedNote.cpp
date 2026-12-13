@@ -83,6 +83,11 @@ const AccuracyRange &RuleBasedNote::Profile() const noexcept
     return profile_;
 }
 
+PerfectPlay RuleBasedNote::PlanPerfectPlay() const
+{
+    return rule_->PlanPerfectPlay(Context());
+}
+
 JudgementResult RuleBasedNote::Preview(const RhythmInputEvent &input) const noexcept
 {
     // Count-only intervals and a hold's body have no head timing grade.
@@ -154,6 +159,20 @@ NoteProcessResult RuleBasedNote::MarkMissed(const RhythmTime time)
 {
     NoteProcessResult result;
     rule_->MarkMissed(Context(), time, result);
+    AccumulateAccuracy(result);
+    AppendAudioCues(result);
+    return result;
+}
+
+bool RuleBasedNote::CanFinishEarly() const noexcept
+{
+    return rule_->CanFinishEarly();
+}
+
+NoteProcessResult RuleBasedNote::FinishEarly(const RhythmTime time)
+{
+    NoteProcessResult result;
+    rule_->FinishEarly(Context(), time, result);
     AccumulateAccuracy(result);
     AppendAudioCues(result);
     return result;

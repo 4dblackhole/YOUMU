@@ -26,12 +26,15 @@ class RuleBasedNote final : public INote
     [[nodiscard]] std::wstring DebugText() const override;
 #endif
     [[nodiscard]] const AccuracyRange &Profile() const noexcept override;
+    [[nodiscard]] PerfectPlay PlanPerfectPlay() const override;
     [[nodiscard]] JudgementResult Preview(
         const RhythmInputEvent &input) const noexcept override;
     [[nodiscard]] bool CanAccept(const RhythmInputEvent &input) const noexcept override;
     [[nodiscard]] NoteProcessResult ProcessInput(const RhythmInputEvent &input) override;
     [[nodiscard]] NoteProcessResult Update(const NoteUpdateContext &update) override;
     [[nodiscard]] NoteProcessResult MarkMissed(RhythmTime time) override;
+    [[nodiscard]] bool CanFinishEarly() const noexcept override;
+    [[nodiscard]] NoteProcessResult FinishEarly(RhythmTime time) override;
     void Reset() noexcept override;
     void RecordEarlyBad() noexcept override;
     [[nodiscard]] bool IsWrongPress(const RhythmInputEvent &input) const noexcept override;

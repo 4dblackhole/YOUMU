@@ -139,6 +139,13 @@ namespace
         if (refused)
             throw std::runtime_error(refused->message);
     }
+    void Accept(const std::optional<EditorWorkspace::BlockRefusal> &refused)
+    {
+        if (!refused)
+            return;
+        const auto *error = std::get_if<EditError>(&*refused);
+        throw std::runtime_error(error ? error->message : "The mode refused a note of the block.");
+    }
     void AcceptSave(const std::optional<EditorWorkspace::SaveRefusal> &refused)
     {
         if (refused)
@@ -748,6 +755,106 @@ namespace
 
     // Score rows start at measure 1 and at each YMP system break (---), then every four measures.
     // The --- toggle starts a row at the cursor's measure or removes that break, as one Undo step.
+    // No edit makes an ordinary note at the time a long note ends (user decision): not a property edit, whichever line
+    // comes first, nor a block that brings the pair along. One that a hand-written chart has stays, and stays editable.
+    void TestNotesAtLongNoteEnds()
+    {
+        constexpr int Don = 1, Kat = 2, Roll = 11;
+        constexpr std::size_t PairHead = 0, PairDon = 2, SecondHead = 3, LateDon = 5;
+        const MusicalPosition PairEnd{0, {1, 2}}, SecondEnd{2, {1, 2}}, Late{2, {3, 4}}, DelayedEnd{4, {1, 4}},
+            Delayed{4, {3, 8}};
+        PatternDocument source;
+        source.baseBpm = 120;
+        const auto add = [&source](const MusicalPosition position, const int key, const int action)
+        { source.notes.push_back({.position = position, .keyType = key, .actionType = action, .sourceOrder = source.notes.size()}); };
+        add({0, {}}, Roll, 1);
+        add(PairEnd, Roll, 2);
+        add(PairEnd, Don, 0); // Written by hand: the end of the first roll.
+        add({2, {}}, Roll, 1);
+        add(SecondEnd, Roll, 2);
+        add(Late, Don, 0);
+        add({4, {}}, Roll, 1);
+        add(DelayedEnd, Roll, 2);
+        // 250 ms taken back at 3/8: the beats 1/4 and 3/8 of this measure fall on one time.
+        source.timing.push_back({Delayed, TimingDirectiveType::DelayMilliseconds, -250});
+
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(source));
+        const auto &document = state.Document();
+        Check(document.Timeline().Compile(DelayedEnd) == document.Timeline().Compile(Delayed),
+              "The delay must put both positions on one time.");
+        const auto refuses = [&document](const MusicalPosition position, const int key,
+                                         const std::optional<MusicalPosition> end = {},
+                                         const std::optional<std::size_t> edited = {})
+        { return CheckPlacement(document, position, key, end, edited).has_value(); };
+
+        Check(refuses(SecondEnd, Don, {}, LateDon), "A note after the end's line must not move onto that end.");
+        Check(refuses(SecondEnd, Don, {}, PairDon), "Nor may one before it.");
+        Check(refuses({2, {}}, Roll, Late, SecondHead), "A long note's end must not move onto a note.");
+        Check(refuses(Delayed, Don), "Another position at the same time is the same conflict.");
+        Check(!refuses({2, {5, 8}}, Don, {}, LateDon) && !refuses({2, {}}, Roll, MusicalPosition{2, {5, 8}}, SecondHead),
+              "Moves next to each other stay allowed.");
+        Check(!refuses(PairEnd, Kat, {}, PairDon) && !refuses({0, {}}, Roll, PairEnd, PairHead) &&
+                  !refuses({0, {1, 8}}, Roll, PairEnd, PairHead),
+              "A pair the chart already has must not stop other edits of its notes.");
+
+        // A copied block with the pair inside is refused whole, with the place of the note.
+        state.SelectNoteRange({0, {}}, PairEnd);
+        state.CopySelection();
+        Accept(state.Seek(document.Timeline().Compile({6, {}}).count() / 1000.0));
+        const auto text = ChartEditor::WritePattern(document.Pattern());
+        const auto revision = document.Revision();
+        for (const bool blanks : {false, true})
+        {
+            const auto refused = state.PasteSelection(blanks);
+            const auto *note = refused ? std::get_if<EditorWorkspace::RefusedNote>(&*refused) : nullptr;
+            Check(note != nullptr && note->position == MusicalPosition{6, {1, 2}},
+                  "Pasting a note on its own roll's end must be refused at its position.");
+            Check(document.Revision() == revision && !document.CanUndo() &&
+                      ChartEditor::WritePattern(document.Pattern()) == text,
+                  "A refused paste must leave the chart and its history as they were.");
+        }
+        // Without the pair the same paste works, though the chart still has its own.
+        state.SelectNoteRange({2, {}}, SecondEnd);
+        state.CopySelection();
+        Accept(state.PasteSelection(false));
+        Check(document.Notes().size() == source.notes.size() + 2, "A roll alone is pasted.");
+        // Pasted over the note that stood there, it replaces it as any overlap does.
+        Accept(state.Seek(document.Timeline().Compile({2, {1, 4}}).count() / 1000.0));
+        Accept(state.PasteSelection(false));
+        Check(std::ranges::none_of(document.Notes(), [](const auto &note) { return note.note.sourceOrder == LateDon; }),
+              "A roll whose end lands on a note replaces the note.");
+        state.Undo();
+        state.Undo();
+
+        // The pattern replacement goes the same way; here its note lands on the end's time from another position.
+        auto replaced = document.Pattern();
+        replaced.notes.push_back({.position = Delayed, .keyType = Don, .sourceOrder = 100});
+        const auto refused = state.ReplaceNotes(std::move(replaced));
+        Check(refused && std::get<EditorWorkspace::RefusedNote>(*refused).position == Delayed,
+              "A replacement on a long note's end must be refused at its position.");
+        TextCatalog texts(assets);
+        std::set<std::wstring> messages;
+        for (const auto language : {Language::English, Language::Korean, Language::Japanese})
+        {
+            texts.SetLanguage(language);
+            const auto message = texts.Format("Editor.noteAtLongEndFormat", 7, std::wstring(L"1/2"));
+            Check(message.find(L"7") != std::wstring::npos && message.find(L"1/2") != std::wstring::npos,
+                  "The message must name the measure and the beat in every language.");
+            messages.insert(message);
+        }
+        Check(messages.size() == 3, "Each language must have its own text.");
+
+        // A timing edit moves times, not notes, so it is never refused for this.
+        auto plain = source;
+        plain.timing.clear();
+        plain.notes.push_back({.position = Delayed, .keyType = Don, .sourceOrder = plain.notes.size()});
+        EditorWorkspace timed(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(plain));
+        Accept(timed.WriteTiming(source.timing.front()));
+        Check(timed.Document().Notes().size() == plain.notes.size(), "The timing edit keeps every note.");
+    }
+
     void TestScoreSystemBreaks()
     {
         const BuiltInAssets assets = InstallTestAssets();
@@ -2221,6 +2328,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     const BuiltInAssets assets = InstallTestAssets();
     const TestCatalogs catalogs{assets};
     TestPlayableNotesFollowEdits();
+    TestNotesAtLongNoteEnds();
     TestChartBackgroundBounds();
     TestImageBoxes();
     TestChartBackgroundPreviews(texts);

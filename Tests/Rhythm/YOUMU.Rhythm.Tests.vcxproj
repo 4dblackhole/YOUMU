@@ -53,6 +53,9 @@
     <ClCompile Include="Submodules\PlayPauseTests.cpp" />
     <ClInclude Include="Submodules\ReplaySupport.h" />
     <ClCompile Include="Submodules\ReplayTests.cpp" />
+    <ClCompile Include="Submodules\RollFocusTests.cpp" />
+    <ClInclude Include="Submodules\ChartBuilder.h" />
+    <ClCompile Include="Submodules\AutoPlayTests.cpp" />
     <ClCompile Include="Submodules\ReplayRecordTests.cpp" />
   </ItemGroup>
   <ItemGroup><ClCompile Include="Submodules\OptionTimingTests.cpp" /></ItemGroup>

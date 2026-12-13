@@ -7,7 +7,7 @@
 - 규칙·노트: `YOUMU.Rhythm/Note/Submodules`(`RuleBasedNote`, `INoteRule.h`, `NoteTypes.h`, `NoteSoundPolicy.h`).
 - 포커스·판정 범위·시간: `YOUMU.Rhythm`의 `Lane`, `AccuracyRange`, `RhythmTimer`. 세션·집계: `YOUMU.Modes`의 `PlaySession`.
 - Taiko 조립: `YOUMU.Modes/Taiko/Submodules`의 `TaikoSessionBuilder`, `TaikoNoteKinds`(일반), `TaikoLongNoteFactory`(롱노트).
-- 검증(`YOUMU.Rhythm.Tests`): `RhythmCoreTests`, `AccuracyTests`, `JudgementSequenceTests`, `TaikoModeTests`,
+- 검증(`YOUMU.Rhythm.Tests`): `RhythmCoreTests`, `AccuracyTests`, `JudgementSequenceTests`, `RollFocusTests`, `TaikoModeTests`,
   `TestJudgementRegression`([Debugging](Debugging.md)).
 
 ## 롱노트 겹침과 유지 입력
@@ -16,7 +16,8 @@ Taiko는 한 레인에서 롱노트가 겹치지 않는다([GAME-06](../../Desig
 
 - tail은 같은 종류의 가장 먼저 열린 head와 짝짓는다.
 - 시각상 가장 앞 롱노트를 남기고, 시작이 그 끝 이하(끝=시작 포함)인 롱노트를 끝 줄과 함께 지운다.
-- 지운 롱노트, 남은 롱노트 안의 일반 노트, 짝 없는 tail, 닫히지 않은 head는 `ModeLoadResult::diagnostics`에
+- 남은 롱노트의 끝과 같은 시각(us)의 일반 노트는 플레이한다(`LongNotePlace::AtEnd`). 미리듣기에도 나온다.
+- 지운 롱노트, 남은 롱노트 안이나 끝 시각의 일반 노트, 짝 없는 tail, 닫히지 않은 head는 `ModeLoadResult::diagnostics`에
   원래 파일·행의 Warning을 남긴다. 유효 노트의 플레이 결과는 그대로다.
 - 새 배치가 겹치는 노트를 대체하는 규칙은 [Taiko 에디터](../ChartEditor.md) 소유다.
 
@@ -78,13 +79,19 @@ Debug/Release 공통이다([GAME-01](../../Design/Decisions.md#game-01-rpg-포�
   그 첫 후보로 포커스를 옮기고 건너뛴 미처리 노트를 MISS로 확정한다. 입력 색은 후보 선택에 쓰지 않는다.
 - Good 후보가 없으면 현재 노트의 전체 판정 범위가 끝날 때까지(끝 시각 포함) 유지한다.
 - 후보마다 실제 범위를 쓰므로 Syncopation 추가 범위도 반영한다.
-- 진행 중인 롱노트 몸통은 건너뛰지 않는다(테일 종료·틱 규칙 유지).
+- 목표 횟수를 다 채운 Roll·BigRoll은 뒤의 노트가 Good 범위에 드는 시각에 Completed가 되고 포커스를 넘긴다. 입력이 없어도 같고,
+  후보를 찾는 방법은 위와 같다(뒤 노트가 롱노트여도 head 시각 기준의 Good 범위).
+  - 판정 글자·콤보·HP·정확도는 그 시각에 확정된다. 화면에는 테일까지 그린다(TickRoll의 조기 완료와 같음).
+  - 뒤 노트가 롱노트면 head 전의 입력은 판정 없이 거부되고, Roll의 틱 소리 대신 일반 입력 소리가 난다.
+  - 다 채우지 않았거나 뒤에 Good인 노트가 없으면 테일까지 Roll이 받는다.
+- 그 밖의 진행 중인 롱노트 몸통은 건너뛰지 않는다(테일 종료·틱 규칙 유지).
 - 같은 시각의 입력 경로도 같은 갱신을 쓰고, 확정한 MISS를 되풀이하지 않는다.
 - early Bad 입력은 포커스를 유지한다([BAD 복귀](#bad-복귀-판정)).
 - 겹친 노트의 성공 입력은 한 번에 하나다.
 
 `TaikoMode`는 Don, Kat, BigDon, BigKat, Purple, Roll, TickRoll, Balloon, DengDeng, Buzz를 모두 **한 Lane**에 넣는다.
-long-note head를 받은 뒤 일치하는 tail을 받을 때까지 같은 Lane의 중복 head와 일반 Down은 무시한다.
+long-note head를 받은 뒤 일치하는 tail을 받을 때까지 같은 Lane의 중복 head와 일반 Down은 무시한다. tail과 같은 시각의 일반 Down은
+줄 순서와 상관없이 플레이한다([롱노트 겹침](#롱노트-겹침과-유지-입력)).
 
 ## 교체 가능한 노트 규칙
 

@@ -199,8 +199,12 @@
 - 후보 선택은 입력 유무·색과 무관하다. 입력이 오면 이미 선택된 노트가 그 색을 판정한다.
 - GOOD 후보가 없으면 포커스 노트를 판정 범위 끝까지 유지한다. 끝은 포함하고 그다음 us에 만료한다.
 - EARLY BAD는 포커스를 유지한다(배드말림 방지). 그 노트는 BAD다([GAME-05](#game-05-bad-복귀-판정)).
+- Roll·BigRoll이 목표 횟수를 다 채웠고 뒤 노트가 자기 GOOD 범위에 들면 **입력이 없어도** Roll을 Completed로 끝내고 포커스를 옮긴다.
+  다 채운 Roll이 뒤 노트의 입력을 가져가 MISS로 만들지 않게 한다(배드말림 방지와 같은 이유). 후보는 위와 같은 방식으로 찾는다.
+  - 다 채우지 않은 Roll은 테일까지 포커스를 쥔다. 채우는 입력은 Roll의 것이고, 같은 us의 다음 입력부터 뒤 노트로 간다.
+  - 뒤 노트가 GOOD 범위 밖이거나 없으면 추가 타격은 테일까지 Roll이 받는다.
 - 성공 입력 하나는 노트 하나에만 간다. "앞 MISS + 뒤 HIT"는 정상 조합이다.
-- 진행 중인 롱노트 몸통과 확정된 헤드는 자기 테일·틱 규칙을 따른다. 후보의 실제 GOOD 프로필과
+- 그 밖의 진행 중인 롱노트 몸통과 확정된 헤드는 자기 테일·틱 규칙을 따른다. 후보의 실제 GOOD 프로필과
   Syncopation 확장을 쓴다. 일반 Update와 timestamp 입력이 같은 포커스 갱신을 쓴다.
 
 필수 사례(레벨 50, 일반 노트 GOOD ±54.5 ms / BAD ±90 ms):
@@ -214,7 +218,7 @@
 | 0 / 200 ms | 90 ms / 90.001 ms | 앞 유지 / 앞 MISS |
 | 0 / 0 ms | 0 ms, 입력 하나 | 안정 순서의 첫 노트만 HIT |
 
-상세: [Rules](../Features/Gameplay/Rules.md). 검증: RhythmCoreTests(TestLaneFocusRules), InputOrderingTests, GameplayPauseTests.
+상세: [Rules](../Features/Gameplay/Rules.md). 검증: RhythmCoreTests(TestLaneFocusRules), RollFocusTests, InputOrderingTests, GameplayPauseTests.
 
 ## GAME-02 판정과 정확도
 
@@ -340,6 +344,10 @@
 - 끝 줄이 없는 시작 줄은 플레이하지 않고 Warning을 남기며 채보 끝까지 레인을 차지한다.
   음수 delay로 끝이 시작보다 앞서는 롱노트는 경고 없이 빠지고 레인을 차지하지 않는다.
 - 일반 노트(`ActionType` 0)는 이 규칙의 대상이 아니다. 남은 롱노트 안의 일반 노트는 무시한다.
+- 남은 롱노트의 끝과 같은 시각(컴파일한 us)의 일반 노트는 안이 아니다. 줄 순서와 상관없이 플레이하고 Warning을 남긴다.
+  에디터는 이런 노트가 새로 생기는 편집을 거절한다. 같은 시각의 두 노트는 롱노트를 먼저 끝내야 칠 수 있어 의도한 채보로 보기
+  어렵지만, 이미 있는 채보는 맞게 플레이되어야 하기 때문이다. BPM·delay·마디 길이 편집은 노트가 아니라 시각을 바꾸므로
+  막지 않는다.
 - 파일은 고치지 않는다. 에디터는 빠진 롱노트를 문서에 두고 저장해도 남긴다. Compose의 보기와 예상 히트사운드는
   플레이처럼 빼고 보여 준다. 겹침을 만드는 배치·속성 편집은 거절하고, 빠진 롱노트 자리에 노트를 놓으면
   [EDIT-01](#edit-01-에디터)의 대체 규칙대로 함께 지운다.
@@ -410,6 +418,22 @@
 - Reset은 전체를 기본값으로 되돌리고 닫을 때 적용한다. 별도 취소·파일 저장은 없다.
 
 상세: [PlayOptions](../Features/Gameplay/PlayOptions.md). 검증: PlayOptionsTests, MusicSelectViewTests, GameplayPauseTests.
+
+## AUTO-01 오토플레이
+
+근거: 사용자 확정. 구현: 입력 만들기와 한 번 실행만 구현, 스위치·재생·결과 화면은 미구현.
+
+- 완벽하게 친 [리플레이](#data-01-결과와-기록)를 만들어 리플레이처럼 재생한다. 재생 코드가 하나로 남고, 이동·속도·정지를 따로 만들지
+  않으며, 재생 중에 판단하는 것이 없어 결과가 언제나 같다.
+- Roll은 끝날 때 모든 타격이 끝나는 일정한 속도로 친다. 첫 타격은 head, 마지막 타격은 tail이고 횟수가 1이면 head를 친다.
+  Big roll·풍선·뎅뎅도 횟수가 정해져 있어 같은 규칙을 쓴다.
+- 켜는 곳은 Play options의 General에 있는 `Auto` 스위치다. 끌 때까지 켜져 있고 배지에 하나로 센다.
+- 끝나면 결과 화면을 보이고 랭크 원 바로 위에 `AUTO PLAY`를 표시한다.
+- 기록·리플레이·클리어·최고 점수를 저장하지 않는다.
+- 재생 중에는 개별 오프셋 조절 키를 받지 않는다.
+- 에디터 Preview의 자동 연주는 그대로 둔다.
+
+상세: [AutoPlay](../Features/Gameplay/AutoPlay.md). 검증: AutoPlayTests, JudgementRegressionTests, AllNotesGameplayTests.
 
 ## PAUSE-01 일시정지와 복원
 

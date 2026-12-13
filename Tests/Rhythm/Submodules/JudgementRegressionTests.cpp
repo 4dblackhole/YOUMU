@@ -235,40 +235,13 @@ namespace tests
             std::vector<ScriptInput> inputs_;
         };
 
-        // Every note hit on time with the right colour, as AllNotesReplay plays it.
-        [[nodiscard]] std::vector<ScriptInput> ExactScript(const std::span<const NoteScriptInfo> notes)
+        // Every note played to 100%: the inputs of the mode's own perfect play (IPlayGameMode::CreateAutoPlay).
+        [[nodiscard]] std::vector<ScriptInput> ExactScript(const TaikoMode &mode, const PlaySession &session)
         {
-            ScriptBuilder script;
-            for (const auto &note : notes)
-            {
-                const PhysicalKey key = IsKatVisual(note.visual) ? KatKeys[0] : DonKeys[0];
-                switch (note.target.kind)
-                {
-                case NoteAccuracyKind::Hold:
-                    script.Tap(note.timing, key, note.end - note.timing + OneMicrosecond);
-                    break;
-                case NoteAccuracyKind::Ticks:
-                    for (const auto tick : note.ticks)
-                        script.Tap(tick, key);
-                    break;
-                case NoteAccuracyKind::HitCount:
-                    for (std::size_t hit = 0; hit < note.target.hits; ++hit)
-                    {
-                        const bool kat = note.visual == NoteVisualKind::DengDeng && hit % 2 != 0;
-                        script.Tap(note.timing + RhythmDuration{static_cast<long long>(hit) * 80'000},
-                                   kat ? KatKeys[0] : DonKeys[0]);
-                    }
-                    break;
-                case NoteAccuracyKind::TimingHits:
-                    script.Tap(note.timing, key);
-                    if (note.target.hits == 2)
-                        script.Tap(note.timing, note.visual == NoteVisualKind::Purple ? KatKeys[0]
-                                                : key == DonKeys[0]                     ? DonKeys[1]
-                                                                                        : KatKeys[1]);
-                    break;
-                }
-            }
-            return script.Take();
+            std::vector<ScriptInput> script;
+            for (const auto &input : mode.CreateAutoPlay(session).value().log.Inputs())
+                script.push_back({input.time, input.key, input.edge});
+            return script;
         }
 
         // Early, late, wrong-colour, doubled and missing hits, under- and over-counted rolls, partial tick rolls and
@@ -545,19 +518,19 @@ DipNearThird: (u-0.30078)^2-0.000008
             // Hashes of the current rules, the same in Debug and Release. Never update them to make a refactor pass:
             // a different hash means a judgement, accuracy, score, HP, hit-sound or result change.
             return {
-                {"dream", file("Konpaku Sariel - Dream/angeldream.ymp"), 0x9ca672602c65fcb7},
+                {"dream", file("Konpaku Sariel - Dream/angeldream.ymp"), 0x14d7ce79b748e816},
                 {"measure-test", file("Konpaku Sariel - measure test/angeldream [measure test].ymp"),
-                 0xb87febf9bb8832d1},
-                {"test", file("Konpaku Sariel - test/angeldream [test].ymp"), 0x484312ed6bf9bd94},
+                 0xb058be882ea0268c},
+                {"test", file("Konpaku Sariel - test/angeldream [test].ymp"), 0x9e134067718d8724},
                 {"all-notes", file("Unknown - All Notes Verification/angeldream [all notes test].ymp"),
-                 0xda2ae476b9048a78},
+                 0x32ef9847d9c6bac2},
                 {"effects", file("Unknown - YME Effects Verification/angeldream [effects test].ymp"),
-                 0x9ece9175a33c5d06},
+                 0x4542d660b0138fb8},
                 {"dense-mix", [](const TaikoMode &mode) { return mode.CreateSession(DenseMixPattern()); },
-                 0x3cd8863f7ad43766},
+                 0xc68680b86d391a47},
                 {"broken-automation",
                  [](const TaikoMode &mode) { return mode.CreateSession(DenseMixPattern(), BrokenAutomationEffects()); },
-                 0xde6b620506fb36fb},
+                 0x48bfa8ade1d530c8},
             };
         }
 
@@ -639,7 +612,7 @@ DipNearThird: (u-0.30078)^2-0.000008
             switch (script)
             {
             case ScriptKind::Exact:
-                inputs = ExactScript(notes);
+                inputs = ExactScript(mode, session);
                 play.Run(inputs, from, to);
                 break;
             case ScriptKind::Offsets:
@@ -689,7 +662,7 @@ DipNearThird: (u-0.30078)^2-0.000008
             }
             case ScriptKind::Retire:
                 end = at(55);
-                inputs = ExactScript(notes);
+                inputs = ExactScript(mode, session);
                 play.Run(inputs, from, end);
                 session.RetireRemaining(end);
                 reason = PlayEndReason::Interrupted;

@@ -72,8 +72,8 @@ class EditorWorkspace::NoteList final : public EditorWorkspace::ListKind
     {
         return std::holds_alternative<NoteClip>(clipboard.items);
     }
-    std::optional<EditError> Paste(EditorWorkspace &workspace, const Clipboard &clipboard, MusicalPosition anchor,
-                                   bool includeBlanks) const override;
+    std::optional<BlockRefusal> Paste(EditorWorkspace &workspace, const Clipboard &clipboard, MusicalPosition anchor,
+                                      bool includeBlanks) const override;
     bool Erase(const EditorWorkspace &workspace, PatternDocument &pattern, EffectDocument &) const override
     {
         if (workspace.selectedNotes_.empty())
@@ -84,8 +84,10 @@ class EditorWorkspace::NoteList final : public EditorWorkspace::ListKind
     }
 };
 
-std::optional<EditError> EditorWorkspace::NoteList::Paste(EditorWorkspace &workspace, const Clipboard &clipboard,
-                                                          MusicalPosition anchor, bool includeBlanks) const
+std::optional<EditorWorkspace::BlockRefusal> EditorWorkspace::NoteList::Paste(EditorWorkspace &workspace,
+                                                                              const Clipboard &clipboard,
+                                                                              MusicalPosition anchor,
+                                                                              bool includeBlanks) const
 {
     const auto &copied = std::get<NoteClip>(clipboard.items);
     const auto &document = workspace.Document();
@@ -146,7 +148,7 @@ std::optional<EditError> EditorWorkspace::NoteList::Paste(EditorWorkspace &works
     std::erase_if(pattern.notes, [&removed](const auto &note) { return removed.contains(note.sourceOrder); });
     pattern.notes.insert(pattern.notes.end(), added.begin(), added.end());
     // One replacement is one history action, including everything overwritten.
-    return workspace.Replace(std::move(pattern), document.Effects());
+    return workspace.ReplaceNotes(std::move(pattern));
 }
 
 // Timing: the selected rows of the timing list.
@@ -174,8 +176,8 @@ class EditorWorkspace::TimingList final : public EditorWorkspace::ListKind
     {
         return std::holds_alternative<TimingClip>(clipboard.items);
     }
-    std::optional<EditError> Paste(EditorWorkspace &workspace, const Clipboard &clipboard, MusicalPosition anchor,
-                                   bool includeBlanks) const override
+    std::optional<BlockRefusal> Paste(EditorWorkspace &workspace, const Clipboard &clipboard, MusicalPosition anchor,
+                                      bool includeBlanks) const override
     {
         const auto &copied = std::get<TimingClip>(clipboard.items);
         const auto &timeline = workspace.Document().Timeline();
@@ -255,8 +257,8 @@ class EditorWorkspace::EffectList final : public EditorWorkspace::ListKind
     {
         return std::holds_alternative<EffectClip>(clipboard.items);
     }
-    std::optional<EditError> Paste(EditorWorkspace &workspace, const Clipboard &clipboard, MusicalPosition anchor,
-                                   bool includeBlanks) const override;
+    std::optional<BlockRefusal> Paste(EditorWorkspace &workspace, const Clipboard &clipboard, MusicalPosition anchor,
+                                      bool includeBlanks) const override;
     bool Erase(const EditorWorkspace &workspace, PatternDocument &, EffectDocument &effects) const override
     {
         const auto &selected = workspace.effectRows_.rows;
@@ -274,8 +276,10 @@ class EditorWorkspace::EffectList final : public EditorWorkspace::ListKind
     }
 };
 
-std::optional<EditError> EditorWorkspace::EffectList::Paste(EditorWorkspace &workspace, const Clipboard &clipboard,
-                                                            MusicalPosition anchor, bool includeBlanks) const
+std::optional<EditorWorkspace::BlockRefusal> EditorWorkspace::EffectList::Paste(EditorWorkspace &workspace,
+                                                                                const Clipboard &clipboard,
+                                                                                MusicalPosition anchor,
+                                                                                bool includeBlanks) const
 {
     const auto &copied = std::get<EffectClip>(clipboard.items);
     const auto &timeline = workspace.Document().Timeline();

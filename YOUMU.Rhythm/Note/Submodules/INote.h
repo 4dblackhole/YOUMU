@@ -17,12 +17,18 @@ class INote
     [[nodiscard]] virtual std::wstring DebugText() const = 0;
 #endif
     [[nodiscard]] virtual const AccuracyRange &Profile() const noexcept = 0;
+    // How to play this note to 100% (INoteRule).
+    [[nodiscard]] virtual PerfectPlay PlanPerfectPlay() const = 0;
     [[nodiscard]] virtual JudgementResult Preview(
         const RhythmInputEvent &input) const noexcept = 0;
     [[nodiscard]] virtual bool CanAccept(const RhythmInputEvent &input) const noexcept = 0;
     [[nodiscard]] virtual NoteProcessResult ProcessInput(const RhythmInputEvent &input) = 0;
     [[nodiscard]] virtual NoteProcessResult Update(const NoteUpdateContext &update) = 0;
     [[nodiscard]] virtual NoteProcessResult MarkMissed(RhythmTime time) = 0;
+    // The note took everything it needs and only waits for its end (INoteRule).
+    [[nodiscard]] virtual bool CanFinishEarly() const noexcept { return false; }
+    // Completes the note at time; called only while CanFinishEarly.
+    [[nodiscard]] virtual NoteProcessResult FinishEarly(RhythmTime) { return {}; }
     virtual void Reset() noexcept = 0;
     // The lane reports an early BAD on this note's timing target; the note stays in focus and settles as a BAD.
     virtual void RecordEarlyBad() noexcept {}
