@@ -17,6 +17,7 @@ class TimedSequenceInputRule final : public INoteRule
     TimedSequenceInputRule(std::vector<NoteAction> repeatingSequence, std::size_t requiredHitCount,
                            RhythmTime endTime, bool allowAnyStartingAction = false);
 
+    [[nodiscard]] PerfectPlay PlanPerfectPlay(const NoteRuleContext &context) const override;
     void Reset() noexcept override;
     [[nodiscard]] NoteState State() const noexcept override;
     [[nodiscard]] bool CanAccept(const NoteRuleContext &context, const RhythmInputEvent &input,

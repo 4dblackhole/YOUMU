@@ -6,9 +6,7 @@
 #include <utility>
 #include <vector>
 
-// A Taiko chart's notes in authored order (musical position, then source ID), paired before gameplay sorts by
-// timestamp: a negative delay may move a tail before its head without changing either source ID. Taiko has one
-// lane, so the long-note rule (Model/Submodules/LongNotePairing.h) sees every note of the chart.
+// Where an ordinary note lies among the long notes play keeps.
 enum class LongNotePlace : std::uint8_t
 {
     Outside,
@@ -20,6 +18,9 @@ enum class LongNotePlace : std::uint8_t
     AtEnd
 };
 
+// A Taiko chart's notes in authored order (musical position, then source ID), paired before gameplay sorts by
+// timestamp: a negative delay may move a tail before its head without changing either source ID. Taiko has one
+// lane, so the long-note rule (Model/Submodules/LongNotePairing.h) sees every note of the chart.
 struct TaikoResolvedNotes
 {
     // Without the ordinary notes a negative delay skips and without Reversed long notes, which play drops silently.

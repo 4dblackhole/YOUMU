@@ -25,6 +25,7 @@
     <ClInclude Include="Note\Submodules\INoteRule.h"><Filter>Note\Submodules</Filter></ClInclude>
     <ClCompile Include="Note\Submodules\NoteSoundPolicy.cpp"><Filter>Note\Submodules</Filter></ClCompile>
     <ClInclude Include="Note\Submodules\NoteSoundPolicy.h"><Filter>Note\Submodules</Filter></ClInclude>
+    <ClInclude Include="Note\Submodules\PerfectPlay.h"><Filter>Note\Submodules</Filter></ClInclude>
     <ClCompile Include="Note\Submodules\NoteAccuracyKinds.cpp"><Filter>Note\Submodules</Filter></ClCompile>
     <ClInclude Include="Note\Submodules\NoteAccuracyKinds.h"><Filter>Note\Submodules</Filter></ClInclude>
     <ClCompile Include="Note\Submodules\NoteTypes.cpp"><Filter>Note\Submodules</Filter></ClCompile>
