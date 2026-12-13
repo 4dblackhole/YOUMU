@@ -9,6 +9,7 @@
 #include "Mode/Results/IPlayResultCollector.h"
 #include "Parsing/ChartParser.h"
 #include "Presentation/LaneKeyBeam.h"
+#include "Presentation/ModePresentation.h"
 #include "MusicSelectTestInput.h"
 #include "Presentation/UiErrorLine.h"
 #include "Taiko/TaikoMode.h"
@@ -17,6 +18,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <format>
 #include <fstream>
 #include <limits>
 #include <map>
@@ -637,8 +639,9 @@ namespace
         PatternDocument pattern;
         pattern.mode = "Taiko";
         pattern.baseBpm = 180;
+        constexpr int don = 1, kinds = 2; // Dons and kats by turns.
         for (std::int64_t i = 0; i < 5000; ++i)
-            pattern.notes.push_back({{i / 16, {i % 16, 16}}, 1});
+            pattern.notes.push_back({{i / 16, {i % 16, 16}}, don + static_cast<int>(i % kinds)});
         auto loaded = TaikoMode{}.CreateSession(pattern);
         Check(loaded.Succeeded(), "Large visibility fixture must compile.");
         loaded.session->SetNoteScrollMultiplier(5000, .001);
@@ -677,6 +680,14 @@ namespace
                   "Notes must render above the judgement circle, which remains above the key beam.");
         };
         checkOrder();
+        for (const auto &note : loaded.session->Gear().Lanes().front().Notes())
+        {
+            auto *const shown = Find(root, std::format("Lane.Note.{}", note.Id()));
+            const NotePresentationInfo *const info = loaded.session->FindNotePresentation(note.Id());
+            if (shown != nullptr && info != nullptr)
+                Check(SameRgb(Tint(Node(*shown, "AmbientHead")), NoteColor("Taiko", info->visualKind)),
+                      "A note's head is tinted with its mode's colour.");
+        }
         Check(Node(root, "Lane.Note.1").ZIndex() > Node(root, "Lane.Note.5000").ZIndex(),
               "A very slow future note must remain behind earlier notes despite its unusual visibility.");
         loaded.session->SetNoteScrollMultiplier(5000, 1);
@@ -787,7 +798,7 @@ namespace
             presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
             auto &root = visuals.FindCanvas(1)->Root();
             presenter.UpdatePresentation({});
-            auto &counter = Node(root, "Hud.NoteCounter.1");
+            auto &counter = Node(root, "Hud.Hits.1");
             const auto &remaining = *Node(counter, "RemainingHits").GetComponent<TextVisualComponent>();
             Check(!counter.IsVisible(), "A hit counter must stay hidden before the first accepted hit.");
             for (int index = 0; index < 3; ++index)
@@ -811,7 +822,7 @@ namespace
             }
             if (type == 11 || type == 13)
             {
-                Check(!Find(root, "Hud.NoteProcessing.1"), "Roll counters must not replace the moving roll head.");
+                Check(!Find(root, "Hud.Focus.1"), "Roll counters must not replace the moving roll head.");
                 presenter.ApplyFeedback(
                     {.keyPressed = true,
                      .result = loaded.session->ProcessInput('C', InputEdge::Pressed, RhythmTime{1'200'000})});
@@ -826,7 +837,7 @@ namespace
             loaded.session->Reset();
             presenter.ApplyFeedback(GameplayVisualReset{});
             presenter.UpdatePresentation(RhythmTime{500'000});
-            Check(!Node(root, "Hud.NoteCounter.1").IsVisible() &&
+            Check(!Node(root, "Hud.Hits.1").IsVisible() &&
                       loaded.session->Gear().Lanes().front().Notes().front().Progress() == NoteProgress{0, 3},
                   "Reset must clear roll/balloon/DengDeng progress and hide its counter.");
             presenter.ApplyFeedback({.result = loaded.session->Update(RhythmTime{1'500'000})});

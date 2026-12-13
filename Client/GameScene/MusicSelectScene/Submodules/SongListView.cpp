@@ -116,9 +116,9 @@ void SongListView::SetLayout()
 
 void SongListView::Shutdown() noexcept
 {
-    difficultyButtonIds_.clear();
     cards_.clear();
     rows_.clear();
+    emptyLine_.reset();
     scrollbar_.reset();
     content_.Reset();
     viewport_.Reset();
@@ -162,31 +162,61 @@ void SongListView::UpdateVisibleCards()
     const auto last = std::ranges::upper_bound(first, rows_.end(), end, {}, &SongCard::top);
     const auto firstIndex = static_cast<std::size_t>(first - rows_.begin());
     const auto lastIndex = static_cast<std::size_t>(last - rows_.begin());
-    if (!cardsDirty_ && firstIndex == firstVisibleRow_ && lastIndex == lastVisibleRow_)
+    const float height = content_->NodeSize().height;
+    const bool remakes = cardsDirty_ || height != cardsHeight_;
+    if (!remakes && firstIndex == firstVisibleRow_ && lastIndex == lastVisibleRow_)
         return;
     // The router finds the replaced cards again by id in its next hit test; a drag of the bar (not a card) goes on.
-    ClearNameHints();
-    // The cards end their borrows before their nodes go.
-    cards_.clear();
-    difficultyButtonIds_.clear();
-    std::vector<NodeId> ids;
-    for (const auto &child : content_->Children())
-        ids.push_back(child->Id());
-    for (const auto id : ids)
-        static_cast<void>(content_->RemoveChild(id));
-    if (addsDifficulties_)
-        plusIcon_.Refresh(*visuals_, *skin_, Common(*skin_, L"Icons.plus"));
-    for (auto row = first; row != last; ++row)
-        CreateCard(*row, row->visiblePosition == selection_.FocusedPosition());
-    // An empty catalog shows one line once it has loaded; an empty search, filter or folder shows an empty list.
-    if (selection_.Catalog().songs.empty() && !selection_.CatalogLoading())
-        static_cast<void>(CreateNumber(theme_->Fonts(), *content_, {layout::SongLeft, 120.0F, layout::SongWidth, 28.0F},
-                                       std::wstring(MusicSelect(*texts_).noDifficulties), 20.0F, 700, theme::Caption,
-                                       "NoSongs", TextAlignment::Center, false));
+    if (remakes)
+    {
+        RemoveAllCards();
+        if (addsDifficulties_)
+            plusIcon_.Refresh(*visuals_, *skin_, Common(*skin_, L"Icons.plus"));
+        // An empty catalog shows one line once it has loaded; an empty search, filter or folder shows an empty list.
+        if (selection_.Catalog().songs.empty() && !selection_.CatalogLoading())
+            emptyLine_ = CreateNumber(theme_->Fonts(), *content_,
+                                      {layout::SongLeft, 120.0F, layout::SongWidth, 28.0F},
+                                      std::wstring(MusicSelect(*texts_).noDifficulties), 20.0F, 700, theme::Caption,
+                                      "NoSongs", TextAlignment::Center, false).Id();
+    }
+    else
+        RemoveCardsOutside(firstIndex, lastIndex);
+    for (std::size_t index = firstIndex; index < lastIndex; ++index)
+    {
+        const bool kept = index >= firstVisibleRow_ && index < lastVisibleRow_;
+        if (!kept)
+            CreateCard(rows_[index], index == selection_.FocusedPosition());
+    }
     firstVisibleRow_ = firstIndex;
     lastVisibleRow_ = lastIndex;
+    cardsHeight_ = height;
     cardsDirty_ = false;
     router_->InvalidateHitTest();
+}
+
+void SongListView::RemoveCardsOutside(const std::size_t first, const std::size_t last)
+{
+    for (auto card = cards_.begin(); card != cards_.end();)
+    {
+        if (card->visiblePosition >= first && card->visiblePosition < last)
+        {
+            ++card;
+            continue;
+        }
+        ClearNameHints(*card);
+        // The card ends its borrows before its node goes.
+        const NodeId id = card->button->Id();
+        card = cards_.erase(card);
+        static_cast<void>(content_->RemoveChild(id));
+    }
+}
+
+void SongListView::RemoveAllCards()
+{
+    RemoveCardsOutside(0, 0);
+    if (emptyLine_)
+        static_cast<void>(content_->RemoveChild(*std::exchange(emptyLine_, std::nullopt)));
+    firstVisibleRow_ = lastVisibleRow_ = 0;
 }
 
 void SongListView::CreateCard(const SongCard &row, const bool focused)
@@ -212,6 +242,7 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
                                  focused ? FocusedArtist : theme::Caption, "Artist");
     artist.SetClipRect({0.0F, 0.0F, textWidth, 18.0F});
 
+    std::vector<std::pair<NodeId, std::size_t>> difficulties;
     if (focused)
     {
         const float rowLeft = layout::DifficultyLeft;
@@ -240,14 +271,14 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
                                                *level) : std::wstring(display_text::NoValue), 14.0F, 800,
                                            PureWhite, "Level", TextAlignment::Trailing));
             StyleDifficulty(difficulty, *visuals_, *skin_, index == selection_.PatternIndex());
-            difficultyButtonIds_.push_back({difficulty.Id(), index});
+            difficulties.push_back({difficulty.Id(), index});
         }
     }
     const auto createId = addsDifficulties_ ? CreateDifficultyButton(button, row.visiblePosition, focused) : 0;
     auto *nowPlaying = focused ? &CreateNowPlaying(button, textLeft) : nullptr;
     cards_.push_back({row.catalogIndex, row.top, height, Borrowed<Visual2DNode>(button), Borrowed<Visual2DNode>(title),
                       Borrowed<Visual2DNode>(artist), row.visiblePosition, createId, Borrowed<Visual2DNode>(nowPlaying),
-                      textLeft, textWidth});
+                      textLeft, textWidth, false, false, std::move(difficulties)});
     ApplyNowPlaying(cards_.back());
 }
 
@@ -315,19 +346,16 @@ void SongListView::HintName(Visual2DNode &line, const std::vector<std::string> &
     tooltip_->SetLine(line, {all.empty() ? std::wstring(text.Text()) : std::move(all)});
 }
 
-void SongListView::ClearNameHints()
+void SongListView::ClearNameHints(SongCard &card)
 {
     if (tooltip_ == nullptr)
         return;
-    for (auto &card : cards_)
-    {
-        // Only lines that were hinted are registered; the rest need no call.
-        if (card.titleHinted)
-            tooltip_->Set(*card.title, {});
-        if (card.artistHinted)
-            tooltip_->Set(*card.artist, {});
-        card.titleHinted = card.artistHinted = false;
-    }
+    // Only lines that were hinted are registered; the rest need no call.
+    if (card.titleHinted)
+        tooltip_->Set(*card.title, {});
+    if (card.artistHinted)
+        tooltip_->Set(*card.artist, {});
+    card.titleHinted = card.artistHinted = false;
 }
 
 NodeId SongListView::CreateDifficultyButton(Visual2DNode &card, const std::size_t visiblePosition, const bool focused)
@@ -360,9 +388,10 @@ void SongListView::RefreshPatternSelection()
 {
     if (!canvas_)
         return;
-    for (const auto [id, patternIndex] : difficultyButtonIds_)
-        if (auto *button = canvas_->FindNode(id))
-            StyleDifficulty(*button, *visuals_, *skin_, patternIndex == selection_.PatternIndex());
+    for (const auto &card : cards_)
+        for (const auto [id, patternIndex] : card.difficulties)
+            if (auto *button = canvas_->FindNode(id))
+                StyleDifficulty(*button, *visuals_, *skin_, patternIndex == selection_.PatternIndex());
 }
 
 std::optional<SongListView::Click> SongListView::ProcessAction(const Action &action) const
@@ -375,10 +404,10 @@ std::optional<SongListView::Click> SongListView::ProcessAction(const Action &act
             return CreateDifficultyClicked{card.visiblePosition};
         if (card.button != nullptr && action.source == card.button->Id())
             return SongClicked{card.visiblePosition};
+        for (const auto [id, patternIndex] : card.difficulties)
+            if (action.source == id)
+                return PatternClicked{patternIndex};
     }
-    for (const auto [id, patternIndex] : difficultyButtonIds_)
-        if (action.source == id)
-            return PatternClicked{patternIndex};
     return std::nullopt;
 }
 
@@ -386,11 +415,11 @@ std::optional<SongListView::ContextTarget> SongListView::ContextTargetAt(const N
 {
     if (hovered == 0)
         return std::nullopt;
-    for (const auto [id, patternIndex] : difficultyButtonIds_)
-        if (id == hovered)
-            return ContextTarget{selection_.FocusedPosition(), patternIndex};
     for (const auto &card : cards_)
     {
+        for (const auto [id, patternIndex] : card.difficulties)
+            if (id == hovered)
+                return ContextTarget{card.visiblePosition, patternIndex};
         const bool onCard = card.button != nullptr && card.button->Id() == hovered;
         if (onCard || card.createDifficultyId == hovered)
             return ContextTarget{card.visiblePosition, std::nullopt};

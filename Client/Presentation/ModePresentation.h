@@ -1,15 +1,17 @@
 #pragma once
 
+#include "Mode/Submodules/NoteVisualKind.h"
 #include "PhantomCore.h"
 
 #include <span>
 #include <string_view>
 
 // Client-only presentation registered per game mode id. Judgement, notes and
-// input layouts stay in YOUMU.Modes; an entry only names the skin files, key
-// editor and captions the Client shows for that mode. A supported mode without
-// an entry plays without built-in hit sounds, edits its keys as inline rows in
-// the Input tab and shows the binding display names declared by its layout.
+// input layouts stay in YOUMU.Modes; an entry only names the skin files, note
+// colours, key editor and captions the Client shows for that mode. A supported
+// mode without an entry plays without built-in hit sounds and with untinted
+// notes, edits its keys as inline rows in the Input tab and shows the binding
+// display names declared by its layout.
 // Entries are defined in ModePresentation.cpp.
 
 struct ModeBindingCaption
@@ -43,6 +45,18 @@ struct ModeKeyOverlay
     std::span<const ModeKeyOverlayFace> faces;
 };
 
+// The colour that tints the grey note art of one kind.
+struct ModeNoteColor
+{
+    NoteVisualKind kind{};
+    PhantomCore::Color color;
+};
+struct ModeNoteColors
+{
+    PhantomCore::Color standard; // Kinds that byKind does not list.
+    std::span<const ModeNoteColor> byKind;
+};
+
 struct ModePresentation
 {
     std::string_view modeId;
@@ -51,9 +65,12 @@ struct ModePresentation
     // style-allow(raw-pointer-member): static table
     const ModeKeyOverlay *keyOverlay{};
     std::span<const ModeBindingCaption> bindingCaptions;
+    ModeNoteColors noteColors;
 };
 
 extern const ModePresentation TaikoPresentation;
 
 [[nodiscard]] std::span<const ModePresentation *const> ModePresentations() noexcept;
 [[nodiscard]] const ModePresentation *FindModePresentation(std::string_view modeId) noexcept;
+// White (no tint) for a mode without an entry.
+[[nodiscard]] PhantomCore::Color NoteColor(std::string_view modeId, NoteVisualKind kind) noexcept;
