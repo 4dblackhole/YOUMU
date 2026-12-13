@@ -258,6 +258,12 @@ std::optional<EditError> EditorWorkspace::Replace(PatternDocument pattern, Effec
     DocumentChanged();
     return std::nullopt;
 }
+std::optional<EditorWorkspace::BlockRefusal> EditorWorkspace::ReplaceNotes(PatternDocument pattern)
+{
+    if (const auto position = mode_->FindRefusedNote(Document(), pattern))
+        return RefusedNote{*position};
+    return Replace(std::move(pattern), Document().Effects());
+}
 std::optional<EditError> EditorWorkspace::AddNote(MusicalPosition position, int keyType,
                                                   std::optional<MusicalPosition> end, std::vector<std::string> extra,
                                                   std::span<const std::size_t> replaced)

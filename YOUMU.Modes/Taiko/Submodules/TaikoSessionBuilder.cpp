@@ -92,11 +92,16 @@ ModeLoadResult TaikoSessionBuilder::CreateSession(const PatternDocument &pattern
         // Match the original RPG Lane transaction: while a long-note
         // head is waiting for its tail, ordinary Down events in that same
         // lane do not create a second focus target inside the roll.
-        else if (chart.insideLongNote[index])
+        else if (chart.places[index] == LongNotePlace::Inside)
             build.diagnostics.push_back({DiagnosticSeverity::Warning, source.source,
                 "Ignored ordinary note inside an active long note."});
         else
+        {
+            if (chart.places[index] == LongNotePlace::AtEnd)
+                build.diagnostics.push_back({DiagnosticSeverity::Warning, source.source,
+                    "Ordinary note at the same time as the end of a long note."});
             AddTapNote(compiledNote, build);
+        }
     }
 
     for (std::size_t index = 0; index < chart.notes.size(); ++index)

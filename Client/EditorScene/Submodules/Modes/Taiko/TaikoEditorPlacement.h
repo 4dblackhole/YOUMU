@@ -41,6 +41,14 @@ inline bool IsSameOrdinaryNote(const IEditorDocument &document, std::span<const 
     return existing->head.note.position == position && existing->head.note.keyType == keyType;
 }
 
+// The ordinary notes of found and added that lie at the time a long note ends.
+[[nodiscard]] inline LongNoteEndNotes EndNotesWith(std::vector<CompiledPatternNote> found,
+                                                   std::span<const CompiledPatternNote> added)
+{
+    found.insert(found.end(), added.begin(), added.end());
+    return NotesAtLongNoteEnds(ResolveTaikoNotes(std::move(found)));
+}
+
 // Checks the document as it will be after the replaced notes are removed: why the placement is refused, or nothing.
 [[nodiscard]] inline std::optional<EditError> CheckPlacement(const IEditorDocument &document, MusicalPosition position,
                                                              int keyType, std::optional<MusicalPosition> end = {},
@@ -71,6 +79,13 @@ inline bool IsSameOrdinaryNote(const IEditorDocument &document, std::span<const 
     notes.reserve(found.size() + 2);
     for (const auto *note : found)
         notes.push_back(*note);
+    // A note at a long note's end that is there already stays editable; an edit must not make another.
+    std::vector<CompiledPatternNote> original;
+    if (edited)
+        original.push_back(edited->head);
+    if (edited && edited->tail)
+        original.push_back(*edited->tail);
+    const auto endNotesBefore = EndNotesWith(notes, original);
     notes.push_back({{position,
                       keyType,
                       end ? 1 : 0,
@@ -98,8 +113,8 @@ inline bool IsSameOrdinaryNote(const IEditorDocument &document, std::span<const 
     const auto chart = ResolveTaikoNotes(std::move(notes));
     if (std::ranges::any_of(chart.roles, [](const auto &role) { return role.fate == LongNoteFate::Overlapped; }))
         return EditError{"Taiko long notes cannot overlap another long note."};
-    for (std::size_t i = 0; i < chart.notes.size(); ++i)
-        if (chart.notes[i].note.actionType == static_cast<int>(TaikoPatternAction::Down) && chart.insideLongNote[i])
-            return EditError{"A Taiko ordinary note cannot be placed inside a long note."};
+    const bool inside = std::ranges::find(chart.places, LongNotePlace::Inside) != chart.places.end();
+    if (inside || !std::ranges::includes(endNotesBefore, NotesAtLongNoteEnds(chart)))
+        return EditError{"A Taiko ordinary note cannot be placed inside a long note or at its end."};
     return std::nullopt;
 }

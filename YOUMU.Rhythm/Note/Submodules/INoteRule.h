@@ -47,6 +47,16 @@ class INoteRule
                             NoteProcessResult &output) = 0;
     [[nodiscard]] virtual RhythmTime ExpireTime(
         const NoteRuleContext &context) const noexcept = 0;
+    // The note took everything it needs and only waits for its end. The lane then ends it with FinishEarly as soon as
+    // a later note is within its GOOD range, so that note takes the next input.
+    [[nodiscard]] virtual bool CanFinishEarly() const noexcept
+    {
+        return false;
+    }
+    // Completes the note at time; called only while CanFinishEarly.
+    virtual void FinishEarly(const NoteRuleContext &, RhythmTime, NoteProcessResult &)
+    {
+    }
     [[nodiscard]] virtual std::optional<NoteProgress> Progress() const noexcept
     {
         return std::nullopt;

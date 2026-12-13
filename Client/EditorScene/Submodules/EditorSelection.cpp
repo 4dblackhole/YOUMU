@@ -140,7 +140,7 @@ MusicalPosition EditorWorkspace::CursorGridPosition() const
     return NearestGridPosition(Document().Timeline(), timeMs_, score_.division);
 }
 
-std::optional<EditError> EditorWorkspace::PasteSelection(bool includeBlanks)
+std::optional<EditorWorkspace::BlockRefusal> EditorWorkspace::PasteSelection(bool includeBlanks)
 {
     if (!clipboard_)
         return std::nullopt;

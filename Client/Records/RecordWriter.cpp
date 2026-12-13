@@ -13,6 +13,7 @@ struct RecordWriter::State
     {
         std::filesystem::path database;
         PlayRecord record;
+        // Shared with the Scene that queued the save: either may go first, the Scene by leaving, this by finishing.
         std::shared_ptr<RecordSave> status;
     };
 
