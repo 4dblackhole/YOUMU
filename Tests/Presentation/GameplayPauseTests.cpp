@@ -1322,6 +1322,7 @@ namespace
                 CheckLoadingWait();
                 CheckSharedLifecycle(ctx);
                 CheckCompletionEscape(ctx);
+                CheckOtherInputSource(ctx);
                 CheckTransientVoices(ctx);
                 controller_->OpenPauseMenu(ctx);
                 controller_->RetryFromPause(ctx);
@@ -2921,6 +2922,64 @@ namespace
                     Check(controller.PauseMenuOpen() && !controller.ShouldShowResult(),
                           "Escape must open pause while any lane still has a target.");
             }
+        }
+        // A source of another kind (a recorded play): everything the session judges must come from it, so a controller
+        // that updated the session itself would miss the notes the source leaves alone.
+        void CheckOtherInputSource(const UpdateContext &ctx)
+        {
+            class ScriptedSource final : public IPlayInputSource
+            {
+              public:
+                struct Record
+                {
+                    std::size_t calls{};
+                    RhythmTime until{};
+                    bool judges{};
+                };
+                explicit ScriptedSource(Record &record) : record_(record) { keys_.held.Insert('M'); }
+                void Judge(const PlayStretch &stretch, PlaySession &session, IPlayStepReceiver &receiver) override
+                {
+                    ++record_.calls;
+                    record_.until = stretch.until;
+                    if (record_.judges)
+                        receiver.Receive(session.UpdateHolding(stretch.until, {}), false);
+                }
+                const PlayKeyState &Keys() const noexcept override { return keys_; }
+
+              private:
+                Record &record_;
+                PlayKeyState keys_;
+            };
+            ScriptedSource::Record record;
+            auto created = ProbeMode{}.CreateSession({}, {});
+            GameplaySessionController controller({"probe.ymp", {}, "probe-music.mp3", "Probe"}, playback_, skins_,
+                                                 workers_, false, std::move(created.session),
+                                                 std::make_unique<ScriptedSource>(record));
+            controller.InitializeSession();
+            controller.Start(*services_, RhythmTime{300'000});
+            WaitForGameplay(controller, ctx);
+            const auto *last = controller.Session().Gear().FindLane(1)->CurrentNote();
+            std::this_thread::sleep_for(last->ExpireTime() - controller.Time() + RhythmDuration{10'000});
+            InputState input;
+            InputStateTestAccess::Press(input, 'C', ctx.audio.CaptureClockSnapshot().performanceCounterTicks);
+            const auto frame = [&] { controller.Update({0, ctx.totalSeconds, ctx.updateIndex, input, ctx.audio, {}}); };
+            const auto calls = record.calls;
+            frame();
+            Check(controller.Time() > last->ExpireTime() && record.calls == calls + 1 && record.until == controller.Time(),
+                  "Each frame must ask the source once to judge up to the frame's clock.");
+            Check(controller.Session().FinalizedNoteCount() == 0 && controller.Feedback().empty(),
+                  "The controller must judge nothing the source does not.");
+            Check(controller.Keys().held.Contains('M') && !controller.Keys().held.Contains('C'),
+                  "The keys to light are the source's, not the keyboard's.");
+            record.judges = true;
+            InputStateTestAccess::Begin(input);
+            frame();
+            Check(controller.Session().FinalizedNoteCount() == 2 && controller.Feedback().size() == 1,
+                  "What the source judges must reach the screen.");
+            InputStateTestAccess::Begin(input);
+            InputStateTestAccess::Press(input, VK_ESCAPE, ctx.audio.CaptureClockSnapshot().performanceCounterTicks);
+            frame();
+            Check(controller.ShouldShowResult(), "ESC is the controller's with any source.");
         }
         void CheckConfirmedRewindExample(const UpdateContext &ctx)
         {

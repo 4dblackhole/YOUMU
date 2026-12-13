@@ -1,6 +1,7 @@
 #pragma once
 #include "App/FileProgress.h"
 #include "GameFlow/GameplayFeedback.h"
+#include "GameFlow/PlayInputSource.h"
 #include "GameplayJudgementView.h"
 #include "GameplayProgressView.h"
 #include "GameplayHpView.h"
@@ -83,7 +84,7 @@ class GameplayPresenter final
     // Drops decoded images this screen asked for and never registered (the Scene ended before it used them).
     void ReleasePreparedImages(PhantomCore::Visual2DRenderSystem &rendering) const;
     [[nodiscard]] RhythmTime InitialTimelineTime() const;
-    void UpdateInputPresentation(const PhantomCore::InputState &input, const double deltaSeconds);
+    void UpdateInputPresentation(const PlayKeyState &keys, const double deltaSeconds);
 
   private:
     PhantomCore::ImageHandle backgroundImage_{};
