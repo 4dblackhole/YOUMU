@@ -29,7 +29,8 @@ image_ = screenVisuals_.LeaseImage(imagePath); // ImageLease 멤버, canvasHandl
   `canvasHandle_.Reset()`을 부른다. 이동 전용 handle이라 초기화 예외나 Scene 소멸 때도 등록이 풀린다.
 - Canvas Update, 창 크기 반영(`SetViewportSize`), `SubmitScreen`은 `SceneGameClient`가 한다. Scene의 `Render`에서 부르지 않는다.
 - 그림은 엔진의 이동 전용 `ImageLease`(참조 수를 세는 RAII image handle)로 소유한다. 같은 경로·읽기 크기(2의 거듭제곱
-  단계)는 같은 handle이고 참조 수가 0이 되면 놓인다([엔진 이미지 캐시](../../Dependencies/PhantomCore/Docs/Visual2DRendererLifecycle.md#이미지-캐시)).
+  단계)는 같은 handle이고 참조 수가 0이 되면 놓인다. 놓인 파일 그림의 텍스처는 엔진이 한도 안에서 보관했다가 다시 받을 때
+  쓴다([엔진 이미지 캐시](../../Dependencies/PhantomCore/Docs/Visual2DRendererLifecycle.md#이미지-캐시)).
 - sprite는 `Get()`의 handle 값만 가지므로, 그림을 그리는 클래스가 `ImageLease`를 값 멤버로 갖고 그 노드보다 오래 둔다.
   - Canvas handle을 가진 클래스: `ImageLease` 멤버를 Canvas handle보다 먼저 선언하고, `Shutdown`에서 Canvas를 놓은 뒤 끝낸다.
   - 소유자의 Canvas에 노드를 만드는 부품(곡 선택 `Parts`, `UiModal`, `OptionsPanel`): 자기 멤버로 갖는다. 소유자는 같은
