@@ -79,6 +79,7 @@
 | 플레이 옵션·모드 옵션·배속·Random | `Mode/PlayOptions`, `Mode/ModeOptions`, `Taiko/TaikoModeOptions`, TaikoNoteTransform, `Presentation/PlayOptionsPanel` | PlayOptionsTests, RunMusicSelectViewTests, GameplayPauseTests, RunResultPresentationTests |
 | 오토플레이 입력 만들기 | `Rhythm/Note`(규칙마다 `PlanPerfectPlay`, PerfectPlay), `Modes/Taiko/TaikoAutoPlay`, `Modes/Mode/Replay/AutoPlay` | AutoPlayTests, JudgementRegressionTests(exact·retire), RunAllNotesGameplayTests |
 | 리플레이 로그·형식·일치 검사 | `Modes/Mode/Replay`, PlaySession(단계를 남기는 조건), `Records/RecordReplayCheck`, `Records/PlayRecordStore`(`Replays`) | ReplayTests, ReplayRecordTests, JudgementRegressionTests, GameplayPauseTests(CheckRecordedReplay) |
+| 리플레이 조작 띠·막대·제어 표시 | `RhythmTestScene/Submodules`의 ReplayControls·ReplayControlValues·ReplayMarks, UiTheme(`Replay`), 문구 `[Replay]` | RunReplayControlsTests |
 | 기록·기록 필터 | `Client/Records`, RecordFilterPanel, SongRecordView, `Taiko/Results` | RecordFilterTests, PlayOptionsTests, RunMusicSelectViewTests, RunResultPresentationTests |
 | 정확도 표시 형식 | `Presentation/AccuracyText.h` | TestAccuracyText, RunGameplayJudgementTests |
 | 결과·그래프·판정 비율 원·Retry | `Modes/Mode/Results`, `Taiko/Results`, `GameScene/ResultScene` | PlayResultTests, ResultPresentationTests |
