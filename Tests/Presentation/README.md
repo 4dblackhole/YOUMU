@@ -68,7 +68,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 
 | 인자 | 동작 |
 | --- | --- |
-| `-Effects` | `TEST_YME_EFFECTS`로 컴파일해 AngelDream `YME Effects Verification`(논리 노트 15개)을 연주한다. Buzz 헤드를 일부러 늦게 쳐 몸통 틱 37개 중 35개 성공·2개 실패, 최종 정확도 97.8897%여야 한다 |
+| `-Effects` | `TEST_YME_EFFECTS`로 컴파일해 AngelDream `YME Effects Verification`(논리 노트 15개)을 연주한다. 모든 노트가 정확도 100%여야 한다 |
 | `-SongFilter <곡>` | 원본 PCM의 첫 어택과 컴파일된 첫 노트 시각을 1 ms 안에서 비교하고 처음 4초를 재생·판정한다(첫 노트를 첫 어택에 맞춘 채보용) |
 | `-FullResult -SongFilter <곡>` | 그 곡을 보이는 창과 실제 출력으로 끝까지 돌리고 결과 화면을 60초 보여 준다. 개인 기록을 쓰지 않는다 |
 
