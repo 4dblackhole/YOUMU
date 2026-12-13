@@ -1,5 +1,6 @@
 #include "TaikoRealtimeView.h"
 #include "../../EditorSupport.h"
+#include "../../EditorTime.h"
 #include "../../EditorTimeAxis.h"
 #include "Taiko/Submodules/TaikoChartNotes.h"
 #include "TaikoEditorMode.h"
@@ -38,7 +39,7 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, c
     const auto &timeline = state.Document().Timeline();
     const auto lane = mode.areas_.lane;
     const float right = lane.x + lane.width, centerY = lane.y + lane.height * .5F;
-    const int subdivisionsPerWholeNote = state.Score().division * 4;
+    const int division = state.Score().division;
     const float pixelScale = std::max(.001F, canvas.PixelScale());
     // Bar lines are 5 and grid ticks 2 device pixels wide at any window size.
     const float tickWidth = 2.0F / pixelScale, measureWidth = 5.0F / pixelScale;
@@ -66,8 +67,7 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, c
     // Drawing and input share the same visible snap positions.
     for (std::int64_t m = gridBegin; m < std::min(currentMeasure + 64, MaximumMeasureCount); ++m)
     {
-        const int count = static_cast<int>(
-            std::min(4096.0L, std::ceil(timeline.MeasureLength(m).Value() * subdivisionsPerWholeNote)));
+        const int count = static_cast<int>(std::min<std::int64_t>(4096, GridStepsInMeasure(timeline, m, division)));
         const auto span = timeline.MeasureSpan(m);
         if (span.begin > visibleEnd)
             break;
@@ -81,7 +81,7 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, c
         float lastDrawnX = -std::numeric_limits<float>::infinity();
         for (int i = 0; i < count; ++i)
         {
-            const MusicalPosition p{m, {i, subdivisionsPerWholeNote}};
+            const MusicalPosition p{m, {i, division}};
             if (!timeline.IsPositionActive(p))
                 continue;
             const float x = axis.X(timeline.Compile(p));
