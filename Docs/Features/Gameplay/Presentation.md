@@ -26,13 +26,14 @@
 | `GameplayStatisticsView` / `GameplayProgressView` / `GameplayHpView` / `GameplayHighlightView` | 콤보·점수·판정 수 / 진행바 / HP 게이지 / Highlight |
 | `GameplayLoadingSettings`, `LoadingStartWait` | 로딩 화면의 플레이 설정 판, 시작 대기 |
 | `GameplaySkipButton` | [SKIP](#skip) 버튼 그림과 클릭(이동 여부와 이동은 컨트롤러) |
+| `ReplayControls`, `ReplayMarks` | [리플레이 조작 부품](Replay.md#조작-부품)(아직 Scene이 쓰지 않음) |
 | `PlayBackground` | 로딩·플레이 화면이 함께 그리는 채보 BG의 읽기와 handle([로딩 배경](#로딩-화면)) |
 | `LaneKeyBeam`, `UiErrorLine`(`Client/Presentation`) | 키빔, 화면 오류 줄 |
 
 - View는 `Client/GameScene/RhythmTestScene/Submodules`에 있다.
 - Canvas가 노드를 소유하고 View는 비소유 포인터만 갖는다. `Shutdown`은 포인터를 놓은 뒤 Canvas handle을 반납한다.
 - 표시가 관찰하는 `PlaySession`은 Presenter보다 오래 살아야 한다.
-- Canvas 층: SKIP 8 < 플레이 설정 판 9 < 일시정지 메뉴 10 < 오류 줄 11.
+- Canvas 층: 리플레이 조작 7 < SKIP 8 < 플레이 설정 판 9 < 일시정지 메뉴 10 < 오류 줄 11.
 
 ## 키빔과 배경
 

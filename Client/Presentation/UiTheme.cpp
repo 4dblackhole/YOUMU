@@ -200,6 +200,11 @@ namespace
     constexpr float TimelineRailHeight = 6, DivisionRailHeight = 4;
     // Without the skin's thumb the timeline's is a white bar of its size; the division's a cobalt one.
     constexpr PhantomCore::Size TimelineThumb{8, 26}, DivisionThumb{6, 18};
+    constexpr float ReplayBackTextSize = 16, ReplayBackPadding = 24, ReplayTextSize = 16, ReplayTimeSize = 12;
+    constexpr float ReplayRailHeight = 8;
+    // The progress bar's marker is drawn for 1080p.
+    constexpr float ProgressMarkerScale = 2.0F / 3.0F;
+    constexpr PhantomCore::Size ReplayKnob{14, 14};
     constexpr Color TabBarFill = ui_colors::Rgb(0xFFFFFF, .55F), FooterFill = ui_colors::Rgb(0xFFFFFF, .7F);
     constexpr Color ArtistText = ui_colors::Rgb(0xFFFFFF, .72F), ModeBadgeFill = ui_colors::Rgb(0xFFFFFF, .12F);
     constexpr Color FieldFill = ui_colors::Rgb(0xFFFFFF, .74F), FieldUnderline = ui_colors::Rgb(0xB5CFF5);
@@ -608,6 +613,44 @@ namespace
         return picture;
     }
 
+    // The replay's looks over the editor's, which already have their skin parts when the skin gives them.
+    [[nodiscard]] UiTheme::ReplayLooks MakeReplayLooks(const UiFonts &fonts, const UiTheme::EditorLooks &editor)
+    {
+        UiTheme::ReplayLooks looks;
+        looks.back = editor.back;
+        looks.back.text.size = ReplayBackTextSize;
+        looks.back.padding = ReplayBackPadding;
+        looks.play = editor.play;
+        looks.play.iconTint = theme::Brand;
+        looks.pause = editor.pause;
+        looks.pause.iconTint = theme::Brand;
+        const auto number = fonts.Number(RateWeight, true);
+        looks.jump = MakeGhost(fonts);
+        looks.jump.text = {{number.font, {}}, ReplayTextSize, number.weight, theme::Brand};
+        looks.jump.alignment = TextAlignment::Center;
+        looks.jump.padding = 0;
+        looks.rateStep = editor.rateStep;
+        looks.rate = editor.rate;
+        looks.changedRate = editor.changedRate;
+
+        looks.bar.rail = ControlFill::Solid(TimelineRail);
+        looks.bar.railHeight = ReplayRailHeight;
+        looks.bar.fill = ControlFill::Solid(theme::Brand);
+        looks.bar.knob = ControlFill::Solid(ui_colors::White);
+        looks.bar.knobSize = ReplayKnob;
+        const auto time = fonts.Number(RateWeight, false);
+        looks.time = {{time.font, {}}, ReplayTimeSize, time.weight, theme::InkSoft};
+        looks.strip = theme::Surface;
+        looks.rule = theme::RuleStrong;
+        looks.flag = theme::BrandDeep;
+        looks.flagBars = ui_colors::White;
+        looks.bracket = theme::Brand;
+        looks.tag = editor.back.frame;
+        looks.tag.states.normal = theme::Brand;
+        looks.tagText = {{number.font, {}}, ReplayTextSize, number.weight, ui_colors::White};
+        return looks;
+    }
+
     void ApplyPrimary(ButtonStyle &style, const SkinSetSelection &skin, ScreenVisual2DManager &visuals,
                       HeldImages &held)
     {
@@ -631,17 +674,24 @@ namespace
         return LeaseInto(held, visuals, skin, skin.Image("Common", "Icons." + name));
     }
 
+    // A slider's knob picture: its key after the slider's, and its logical size over its pixels.
+    struct SliderKnobPicture
+    {
+        std::string_view suffix{".Thumb"};
+        float scale{ThumbScale};
+    };
+
     void ApplySlider(SliderStyle &style, const SkinSetSelection &skin, ScreenVisual2DManager &visuals, HeldImages &held,
-                     const std::string_view scene, const std::string &prefix)
+                     const std::string_view scene, const std::string &prefix, const SliderKnobPicture &knob = {})
     {
         if (const auto track = ReadFinished(skin, visuals, held, scene, prefix + ".Track"))
             style.rail = Sliced(*track, BarEndShare, true, true);
         if (const auto fill = ReadFinished(skin, visuals, held, scene, prefix + ".Fill"))
             style.fill = Sliced(*fill, BarEndShare, true, true);
-        if (const auto thumb = ReadFinished(skin, visuals, held, scene, prefix + ".Thumb"))
+        if (const auto thumb = ReadFinished(skin, visuals, held, scene, prefix + std::string(knob.suffix)))
         {
             style.knob = {thumb->states, {0.0F, 0.0F, thumb->size}, 0.0F};
-            style.knobSize = {thumb->size.width * ThumbScale, thumb->size.height * ThumbScale};
+            style.knobSize = {thumb->size.width * knob.scale, thumb->size.height * knob.scale};
         }
     }
 } // namespace
@@ -663,7 +713,7 @@ UiTheme::UiTheme(const UiFonts &fonts)
       dangerButton_(Underlined(MakeButton(fonts, States(SecondaryFill, theme::DangerSurface, PressedFill, SecondaryFill),
                                           theme::Danger),
                                DangerUnderline, theme::Danger)),
-      editor_(MakeEditorLooks(fonts))
+      editor_(MakeEditorLooks(fonts)), replay_(MakeReplayLooks(fonts, editor_))
 {
 }
 
@@ -684,6 +734,8 @@ void UiTheme::Refresh(const SkinSetSelection &skin, ScreenVisual2DManager &visua
     editor_.pause.icon = ReadIcon(skin, visuals, held, "pause");
     ApplySlider(editor_.timeline, skin, visuals, held, "Editor", "Timeline");
     ApplySlider(editor_.division, skin, visuals, held, "Editor", "Division");
+    replay_ = MakeReplayLooks(*fonts_, editor_);
+    ApplySlider(replay_.bar, skin, visuals, held, "InGame", "Progress", {".Marker", ProgressMarkerScale});
     previousImages_ = std::exchange(images_, std::move(held));
     ++revision_;
 }

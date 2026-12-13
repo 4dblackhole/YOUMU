@@ -414,6 +414,8 @@
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayScreenFade.cpp" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayOffsetNotice.cpp" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplaySkipButton.cpp" />
+    <ClCompile Include="GameScene\RhythmTestScene\Submodules\ReplayControls.cpp" />
+    <ClCompile Include="GameScene\RhythmTestScene\Submodules\ReplayMarks.cpp" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayLoadingSettings.cpp" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\LoadingStartWait.cpp" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayPauseLayout.cpp" />
@@ -421,6 +423,9 @@
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayScreenFade.h" />
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayOffsetNotice.h" />
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplaySkipButton.h" />
+    <ClInclude Include="GameScene\RhythmTestScene\Submodules\ReplayControls.h" />
+    <ClInclude Include="GameScene\RhythmTestScene\Submodules\ReplayControlValues.h" />
+    <ClInclude Include="GameScene\RhythmTestScene\Submodules\ReplayMarks.h" />
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayLoadingSettings.h" />
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\LoadingStartWait.h" />
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayPauseAction.h" />
