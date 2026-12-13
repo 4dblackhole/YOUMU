@@ -143,7 +143,7 @@ namespace
 
         OptionSettings reread(ini, assets);
         Check(!reread.Load() &&
-              reread.LoadWarning().empty(), "A saved file with its comments loads without a warning.");
+              !reread.LoadWarning(), "A saved file with its comments loads without a warning.");
         const bool same = SameSwitches(reread.Values().graphics, values.graphics) && reread.Values().deviceRemovedData;
         Check(same && reread.Values().renderRateOverrideHz == 300U, "The saved values read back the same past the comments.");
 

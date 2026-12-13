@@ -4,6 +4,7 @@
 #include "ChartBackgroundCrossfade.h"
 #include "Presentation/ScreenImageRead.h"
 #include <filesystem>
+#include <optional>
 #include <vector>
 
 class SongBackgroundPreview final
@@ -31,10 +32,10 @@ class SongBackgroundPreview final
     // needs a larger size step (a picture set after this, in the same frame, is read for it at once).
     void SetScreen(PhantomCore::ImageFit screen) noexcept { read_.SetScreen(screen); }
     // Starts showing a chart background; Update fades it in once it is decoded (at once without a renderer), as
-    // ChartBackgroundCrossfade describes. The shown one stays until then. An empty path, or a picture that cannot be
+    // ChartBackgroundCrossfade describes. The shown one stays until then. No path, or a picture that cannot be
     // read, fades to the skin background. Every picture is centred: song select does not apply the chart's authored
     // offset (the loading, play and result screens do).
-    void SetImage(const std::filesystem::path &path, PhantomCore::Size viewport);
+    void SetImage(const std::optional<std::filesystem::path> &path, PhantomCore::Size viewport);
     // Polls the read, then advances the fades by deltaSeconds.
     void Update(double deltaSeconds);
     void LayoutBackground(PhantomCore::Size viewport);

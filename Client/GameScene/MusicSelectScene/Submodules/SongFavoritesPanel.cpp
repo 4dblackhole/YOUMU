@@ -115,7 +115,7 @@ void SongFavoritesPanel::Open(const SongFavorites &favorites, std::optional<std:
     patternName_ = std::move(name);
     notice_.reset();
     error_ = favorites.LoadWarning().value_or(std::string{});
-    selected_ = draft_.folders.empty() ? 0 : draft_.folders.front().id;
+    SelectFirst();
     first_ = 0;
     applied_.reset();
     waitRelease_ = discardKeys_ = false;
@@ -243,7 +243,7 @@ void SongFavoritesPanel::RefreshRows()
         text.SetFontSize(16);
         texts_->ApplyFont(text);
     }
-    const bool chosen = draft_.Find(selected_) != nullptr;
+    const bool chosen = Selected() != nullptr;
     rename_->SetEnabled(chosen);
     remove_->SetEnabled(chosen);
     export_->SetEnabled(chosen);
@@ -258,7 +258,7 @@ void SongFavoritesPanel::MoveList(int delta)
 }
 void SongFavoritesPanel::EditName(bool create)
 {
-    const auto *folder = draft_.Find(selected_);
+    const auto *folder = Selected();
     if (!create && !folder) return;
     creating_ = create;
     nameDialog_->Open({std::wstring{texts_->Get(create ? "Favorites.create" : "Favorites.rename")},
@@ -276,7 +276,7 @@ void SongFavoritesPanel::TakeName(std::wstring name)
         return;
     }
     name = std::move(std::get<std::wstring>(checked));
-    if (auto problem = draft_.NameProblem(name, creating_ ? 0 : selected_))
+    if (auto problem = draft_.NameProblem(name, creating_ ? std::nullopt : selected_))
     {
         nameDialog_->Refuse(DecodeDisplayText(*problem));
         return;
@@ -294,10 +294,13 @@ void SongFavoritesPanel::ApplyName(std::wstring name)
         selected_ = std::get<std::uint64_t>(created);
         first_ = draft_.folders.size() > Rows ? draft_.folders.size() - Rows : 0;
     }
-    else if (auto problem = draft_.Rename(selected_, std::move(name)))
+    else if (selected_)
     {
-        ShowError(std::move(*problem));
-        return;
+        if (auto problem = draft_.Rename(*selected_, std::move(name)))
+        {
+            ShowError(std::move(*problem));
+            return;
+        }
     }
     RefreshRows();
 }
@@ -305,9 +308,19 @@ std::optional<NodeId> SongFavoritesPanel::TakeFocusRequest() noexcept
 {
     return nameDialog_ ? nameDialog_->TakeFocusRequest() : std::nullopt;
 }
+const SongFavoriteFolder *SongFavoritesPanel::Selected() const noexcept
+{
+    return selected_ ? draft_.Find(*selected_) : nullptr;
+}
+void SongFavoritesPanel::SelectFirst() noexcept
+{
+    selected_.reset();
+    if (!draft_.folders.empty()) selected_ = draft_.folders.front().id;
+}
 void SongFavoritesPanel::ShowSelected()
 {
-    const auto found = std::ranges::find(draft_.folders, selected_, &SongFavoriteFolder::id);
+    if (!selected_) return;
+    const auto found = std::ranges::find(draft_.folders, *selected_, &SongFavoriteFolder::id);
     const auto index = static_cast<std::size_t>(found - draft_.folders.begin());
     if (index < first_) first_ = index;
     else if (index >= first_ + Rows) first_ = index + 1 - Rows;
@@ -339,7 +352,7 @@ void SongFavoritesPanel::ImportCollection()
 }
 void SongFavoritesPanel::ExportCollection()
 {
-    const auto *folder = draft_.Find(selected_);
+    const auto *folder = Selected();
     if (!folder) return;
     const auto path = PickFile(true, SongFavorites::CollectionFileStem(folder->name) + L".json");
     discardKeys_ = waitRelease_ = true;
@@ -370,8 +383,8 @@ bool SongFavoritesPanel::ProcessAction(const Action &action)
         if (action.source == rename_->Id()) { EditName(false); return true; }
         if (action.source == remove_->Id())
         {
-            draft_.Remove(selected_);
-            selected_ = draft_.folders.empty() ? 0 : draft_.folders.front().id;
+            if (selected_) draft_.Remove(*selected_);
+            SelectFirst();
             RefreshRows();
             return true;
         }

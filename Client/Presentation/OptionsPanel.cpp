@@ -463,11 +463,11 @@ std::wstring OptionsPanel::StatusText(bool &error) const
     }
     if (!statusDetail_.empty())
         value += L"\n" + WideText(statusDetail_);
-    if (!options_->LoadWarning().empty())
+    if (const auto &warning = options_->LoadWarning())
     {
         if (!value.empty())
             value += L"\n";
-        value += std::wstring(text.loadWarning) + L"\n" + WideText(options_->LoadWarning());
+        value += std::wstring(text.loadWarning) + L"\n" + WideText(*warning);
     }
     return value;
 }

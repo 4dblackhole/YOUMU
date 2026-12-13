@@ -310,7 +310,8 @@ void EditorShell::ShowTransport(const EditorWorkspace &state)
     footer.SetLook(controls_.play, state.Playing() ? looks.pause : looks.play);
     const bool changed = std::abs(state.PlaybackRate() - RateUnit) > RateTolerance;
     footer.SetLook(controls_.rate, changed ? looks.changedRate : looks.rate);
-    footer.SetText(controls_.rate, std::format(L"{:.2f}x", state.PlaybackRate()));
+    footer.SetText(controls_.rate, std::format(L"{:.2f}{}", state.PlaybackRate(),
+                                                  texts_->Get(display_text::MultiplierSuffixKey)));
     // While playing the field shows the running time and takes no typing.
     footer.SetEnabled(controls_.time, !state.Playing());
 }

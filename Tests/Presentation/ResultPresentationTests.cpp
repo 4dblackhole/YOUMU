@@ -993,7 +993,7 @@ namespace
             for(int i=0;i<3;++i)
                 last=writer.Enqueue(database,record);
         }
-        Check(last->Finished()&&last->Error().empty(),"The record writer finishes its queue before it is destroyed.");
+        Check(last->Finished()&&!last->Error(),"The record writer finishes its queue before it is destroyed.");
         Check(PlayRecordStore(database).Query(patternPath,"Taiko","",0,10).size()==3,"Every queued record is kept.");
     }
     void TestResultRecordSaving()

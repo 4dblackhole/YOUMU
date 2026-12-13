@@ -119,11 +119,11 @@ void EditorWorkspace::UpdatePlayback()
     }
     // An error that stopped playback is shown before the music warning, which it would otherwise cover.
     const auto &warning = playback_.MusicWarning();
-    if (!playback_.Error().empty())
+    if (const auto &error = playback_.Error())
     {
         shownMusicWarning_ = warning;
-        if (status_ != playback_.Error())
-            SetStatus(playback_.Error());
+        if (status_ != *error)
+            SetStatus(*error);
     }
     else if (warning != shownMusicWarning_)
     {

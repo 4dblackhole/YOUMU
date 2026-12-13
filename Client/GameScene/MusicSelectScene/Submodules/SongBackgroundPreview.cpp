@@ -32,25 +32,30 @@ void SongBackgroundPreview::BindPreview(Visual2DNode &frame, Visual2DNode &image
     BindSkinImage(frame, *visuals_, *skin_, "MusicSelect", "Detail.JacketEmpty");
 }
 
-void SongBackgroundPreview::SetImage(const std::filesystem::path &path, Size viewport)
+void SongBackgroundPreview::SetImage(const std::optional<std::filesystem::path> &path, Size viewport)
 {
     viewport_ = viewport;
     // The same picture stays as it is shown or read; its layers are laid out for the viewport given.
-    if (read_.Request().path == path)
+    const auto &request = read_.Request();
+    const bool same = request ? path == request->path : !path;
+    if (same)
     {
         Apply();
         return;
     }
     // A picture still being decoded, or waiting to fade in, for the previous selection is dropped as the path
     // changes. The shown BG stays until the new one is decoded.
-    read_.Start(path);
+    if (path)
+        read_.Start(*path);
+    else
+        read_.Clear();
     fade_.DropNext();
     previewHandle_ = {};
     previewImageSize_.reset();
     previewImage_->SetVisible(false);
     RequireComponent<SpriteVisualComponent>(*previewImage_).SetImage({});
     BindSkinImage(*preview_, *visuals_, *skin_, "MusicSelect", "Detail.JacketEmpty");
-    if (path.empty())
+    if (!path)
     {
         Fail();
         return;
@@ -75,7 +80,7 @@ void SongBackgroundPreview::Show()
 {
     try
     {
-        const ImageRequest &request = read_.Request();
+        const ImageRequest &request = read_.Request().value(); // Update reported it ready.
         auto leased = visuals_->TryLeaseImage(request.path, request.fit);
         auto *const found = std::get_if<ImageLease>(&leased);
         // Artwork that does not load keeps the empty jacket, like the failures caught below.
@@ -119,7 +124,8 @@ void SongBackgroundPreview::Show()
 void SongBackgroundPreview::Fail()
 {
     // A larger read of the shown picture that fails keeps it, as ScreenImageRead keeps what the caller shows.
-    if (fade_.Holds(read_.Request().path))
+    const auto &request = read_.Request();
+    if (request && fade_.Holds(request->path))
         return;
     fade_.Hide();
     Apply();

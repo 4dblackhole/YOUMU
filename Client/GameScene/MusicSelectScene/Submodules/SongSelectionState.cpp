@@ -47,7 +47,7 @@ void SongSelectionState::SetFilter(SongFilter filter)
     RebuildVisibleSongs();
 }
 
-void SongSelectionState::SelectFavoriteFolder(const std::uint64_t folder)
+void SongSelectionState::SelectFavoriteFolder(const std::optional<std::uint64_t> folder)
 {
     favoriteFolder_ = folder;
     RebuildVisibleSongs();
@@ -101,8 +101,8 @@ void SongSelectionState::RebuildVisibleSongs()
 void SongSelectionState::FilterVisibleSongs()
 {
     const auto terms = SplitSearchTerms(searchText_);
-    const auto *folder = favorites_.Values().Find(favoriteFolder_);
-    if (!folder) favoriteFolder_ = 0;
+    const auto *folder = favoriteFolder_ ? favorites_.Values().Find(*favoriteFolder_) : nullptr;
+    if (!folder) favoriteFolder_.reset();
     if (filter_.IsActive() || folder)
     {
         // The lists of the last filter are reused.

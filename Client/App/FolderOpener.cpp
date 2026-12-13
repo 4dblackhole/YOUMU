@@ -8,7 +8,7 @@
 #include <system_error>
 #include <utility>
 
-std::filesystem::path NearestExistingFolder(const std::filesystem::path &folder)
+std::optional<std::filesystem::path> NearestExistingFolder(const std::filesystem::path &folder)
 {
     std::error_code error;
     for (std::filesystem::path at = folder; !at.empty(); at = at.parent_path())
@@ -18,7 +18,7 @@ std::filesystem::path NearestExistingFolder(const std::filesystem::path &folder)
         if (at == at.parent_path())
             break;
     }
-    return {};
+    return std::nullopt;
 }
 
 void ExplorerFolderOpener::Open(const std::filesystem::path &folder)
@@ -36,8 +36,8 @@ void ExplorerFolderOpener::Open(const std::filesystem::path &folder)
                 const auto apartment =
                     PhantomCore::ComApartment::TryEnter(COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
                 const auto target = NearestExistingFolder(folder);
-                const auto problem = target.empty() ? std::optional<std::string>("No part of the folder exists.")
-                                                    : TryOpenFolderInExplorer(target);
+                const auto problem = target ? TryOpenFolderInExplorer(*target)
+                                            : std::optional<std::string>("No part of the folder exists.");
                 if (problem)
                     game_log::Write("open folder " + game_log::ToUtf8(folder.wstring()) + ": " + *problem);
             }

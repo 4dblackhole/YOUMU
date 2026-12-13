@@ -123,12 +123,13 @@ private:
         std::vector<SongCatalogEntry> entries;
         std::optional<SongsFolderStamp> stamp; // Set when the scan begins.
     };
-    static std::filesystem::path CachePath(const std::filesystem::path &root)
+    // The index file of a Songs root; none (an index in memory only) without a user cache directory.
+    static std::optional<std::filesystem::path> CachePath(const std::filesystem::path &root)
     {
         wchar_t *directory{};
         std::size_t count{};
         if (_wdupenv_s(&directory, &count, L"LOCALAPPDATA") != 0 || !directory)
-            return {}; // Read-only in-memory index if no user cache directory is available.
+            return std::nullopt;
         const std::unique_ptr<wchar_t, decltype(&std::free)> owned(directory, &std::free);
         std::uint64_t hash = 14695981039346656037ULL;
         for (const auto character : root.lexically_normal().generic_wstring())

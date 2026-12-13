@@ -239,7 +239,7 @@ namespace
 }
 
 SongCatalog SongCatalog::MetadataIndex(
-    std::filesystem::path cacheFile, PatternNoteCounter countNotes)
+    std::optional<std::filesystem::path> cacheFile, PatternNoteCounter countNotes)
 {
     if (!countNotes) throw std::invalid_argument("A catalog index requires a logical note counter.");
     SongCatalog catalog(std::move(countNotes));
@@ -248,11 +248,11 @@ SongCatalog SongCatalog::MetadataIndex(
     return catalog;
 }
 
-void SongCatalog::ReadIndex(const std::filesystem::path &root)
+void SongCatalog::ReadIndex(const std::filesystem::path &cacheFile, const std::filesystem::path &root)
 {
     try
     {
-        std::ifstream file(cacheFile_, std::ios::binary | std::ios::ate);
+        std::ifstream file(cacheFile, std::ios::binary | std::ios::ate);
         if (!file || file.tellg() < 24 || file.tellg() > static_cast<std::streamoff>(MaximumBytes)) return;
         std::string bytes(static_cast<std::size_t>(file.tellg()), '\0');
         file.seekg(0);
@@ -276,15 +276,14 @@ void SongCatalog::ReadIndex(const std::filesystem::path &root)
     catch (...) { /* An optional, disposable index must never prevent source loading. */ }
 }
 
-void SongCatalog::WriteIndex(const std::filesystem::path &root)
+void SongCatalog::WriteIndex(const std::filesystem::path &cacheFile, const std::filesystem::path &root)
 {
     // The index is disposable: a folder, file or rename that fails returns early and leaves it dirty for the next
     // scan. Only a real error (an oversized collection, memory) throws, and it is dropped here for the same reason.
     try
     {
-        if (cacheFile_.empty()) return;
         std::error_code statusError;
-        const auto status = std::filesystem::symlink_status(cacheFile_, statusError);
+        const auto status = std::filesystem::symlink_status(cacheFile, statusError);
         if (!statusError && std::filesystem::exists(status) && !std::filesystem::is_regular_file(status)) return;
         Writer payload;
         payload.Path(root);
@@ -294,11 +293,11 @@ void SongCatalog::WriteIndex(const std::filesystem::path &root)
         header.Number(Checksum(payload.bytes));
         if (payload.bytes.size() + header.bytes.size() > MaximumBytes) return;
         std::error_code error;
-        std::filesystem::create_directories(cacheFile_.parent_path(), error);
+        std::filesystem::create_directories(cacheFile.parent_path(), error);
         if (error) return;
         // The time, the writing thread and this catalog keep temporary names apart without a shared counter:
         // one thread writes one index at a time, and catalogs alive at once have different addresses.
-        auto temporaryPath = cacheFile_;
+        auto temporaryPath = cacheFile;
         temporaryPath += "." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "." +
                          std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) + "." +
                          std::to_string(reinterpret_cast<std::uintptr_t>(this)) + ".tmp";
@@ -315,13 +314,13 @@ void SongCatalog::WriteIndex(const std::filesystem::path &root)
             file.close();
             if (!file) return;
         }
-        std::filesystem::rename(temporary.Path(), cacheFile_, error);
+        std::filesystem::rename(temporary.Path(), cacheFile, error);
         if (error)
         {
             // Windows rename doesn't replace an existing file. A concurrent
             // reader may rebuild during this gap; it never receives partial data.
-            std::filesystem::remove(cacheFile_, error);
-            std::filesystem::rename(temporary.Path(), cacheFile_, error);
+            std::filesystem::remove(cacheFile, error);
+            std::filesystem::rename(temporary.Path(), cacheFile, error);
             if (error) return;
         }
         temporary.Release();
