@@ -26,6 +26,7 @@ classDiagram
     IPlayGameMode ..> PlaySession : 채보에서 만듦
     PlaySession *-- ScrollGear
     PlaySession *-- AccuracyRange
+    PlaySession *-- AttemptLog : 끝나면 결과로 옮김
     PlaySession *-- IPlayResultCollector
     PlaySession o-- IHpGauge : 비소유 참조
     IPlayResultCollector <|.. TaikoResultCollector

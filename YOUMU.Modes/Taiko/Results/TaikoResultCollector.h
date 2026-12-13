@@ -8,19 +8,13 @@ class TaikoResultCollector final : public IPlayResultCollector
   public:
     explicit TaikoResultCollector(PlayResultSummary summary, std::size_t reserveNotes);
     void RegisterNote(NoteId id, TaikoNoteType type, RhythmTime time);
-    void RecordInput(const RhythmInputEvent &input) override;
-    void RecordControl(PlayControlEvent event) override;
     void Consume(const NoteProcessResult &result, bool keyPressed) override;
     void RecordRetirement(const NoteAccuracy &accuracy) override;
-    void SetInputMapping(std::map<PhysicalKey, NoteAction> mapping);
     void SetInitialTime(RhythmTime time) noexcept override;
     void Reset() noexcept override;
     void ResetJudgements() noexcept override;
     PlayStatistics Statistics() const noexcept override;
-    std::unique_ptr<IPlayResult> TakeResult(PlayEndReason reason, RhythmTime time,
-                                          std::uint32_t score,
-                                          std::vector<HpGaugeState> hp = {},
-                                          std::optional<std::vector<HpHistoryPoint>> hpHistory = std::nullopt) override;
+    std::unique_ptr<IPlayResult> TakeResult(PlayOutcome outcome) override;
 
   private:
     // The first BAD or POOR a note took (normal and big notes, a Buzz head); an early BAD is pending until something

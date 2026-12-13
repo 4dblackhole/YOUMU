@@ -233,7 +233,7 @@ namespace tests
         Require(Near(gauge.State().percent, 100), "HP clamps to 100.");
         session.RewindJudgements(RhythmTime{1'500'000});
         Require(Near(gauge.State().percent, 90), "Rewind replays earlier changes, recovering discarded saturation.");
-        session.RecordControl({PlayControlType::Resume, RhythmTime{1'500'000}, RhythmTime{1'000'000}});
+        session.RecordResume(RhythmTime{1'500'000}, RhythmTime{1'000'000});
         Require(Near(gauge.State().percent, 90), "Resume preserves HP.");
         static_cast<void>(session.Update(RhythmTime{2'000'000}));
         Require(Near(gauge.State().percent, 60) && gauge.State().passed, "MISS drains at final judgement; 60 passes.");
@@ -306,10 +306,9 @@ namespace tests
         Require(Near(gauge.State().percent, 60) && gauge.History() && !gauge.History()->empty(),
                 "The gauge records real HP changes before deactivation.");
         const auto points = gauge.History()->size();
-        session.RecordControl({PlayControlType::Pause, RhythmTime{750'000}, RhythmTime{750'000}, 0, true});
-        session.RewindJudgements(RhythmTime{500'000});
-        session.RecordControl({PlayControlType::Rewind, RhythmTime{750'000}, RhythmTime{500'000}});
-        session.RecordControl({PlayControlType::Resume, RhythmTime{750'000}, RhythmTime{250'000}});
+        session.RecordPause(RhythmTime{750'000}, true);
+        session.Rewind(RhythmTime{750'000}, RhythmTime{500'000});
+        session.RecordResume(RhythmTime{750'000}, RhythmTime{250'000});
         for (const auto time : {500'000, 1'000'000})
             static_cast<void>(session.ProcessInput('C', InputEdge::Pressed, RhythmTime{time}));
         session.RetireRemaining(RhythmTime{1'100'000});
@@ -327,15 +326,14 @@ namespace tests
         auto &retry = *loaded.session;
         auto retryGauge = GaugeFor(retry);
         Bind(retry, retryGauge);
-        retry.RecordControl({PlayControlType::Pause, {}, {}, 0, true});
+        retry.RecordPause({}, true);
         retry.Reset();
         Require(retry.CanUseHp() && Near(retryGauge.State().percent, 0) && retryGauge.History()->empty(),
                 "Retry re-enables HP and clears the old history.");
-        retry.RecordControl({PlayControlType::Pause, {}, {}, 0, false});
+        retry.RecordPause({}, false);
         static_cast<void>(retry.ProcessInput('C', InputEdge::Pressed, {}));
         Require(retry.CanUseHp() && Near(retryGauge.State().percent, 30), "Debug pause retains its existing exception.");
-        retry.RecordControl({PlayControlType::Rewind, RhythmTime{250'000}, {}});
-        retry.RewindJudgements({});
+        retry.Rewind(RhythmTime{250'000}, {});
         static_cast<void>(retry.Update(RhythmTime{2'000'000}));
         Require(!retry.CanUseHp() && Near(retryGauge.State().percent, 30), "Rewind alone disables HP without clearing its value.");
     }

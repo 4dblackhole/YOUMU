@@ -30,7 +30,8 @@ namespace tests
         Require(HasEvent(session.Update(RhythmTime{125'000}, held), NoteEventType::TickAccepted),
                 "Remapped auxiliary held state processes scheduled Buzz ticks.");
         auto result = session.TakeResult(PlayEndReason::Interrupted, RhythmTime{125'000});
-        Require(result->Summary().inputMapping.at('S') == 1 && result->Summary().inputs.front().physicalKey == 'S',
+        const auto &replay = result->Summary().replay;
+        Require(replay && replay->keys.at("LeftDon").front() == 'S' && replay->log.Inputs().front().key == 'S',
                 "Input trace records actual physical keys and their mapping.");
         options.inputKeys["LeftDon"] = {'S', 0, 0, 'A'};
         auto sparse = TaikoMode(options).CreateSession(pattern);

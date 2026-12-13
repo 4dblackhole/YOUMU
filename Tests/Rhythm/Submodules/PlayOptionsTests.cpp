@@ -554,8 +554,8 @@ namespace tests
                     records[0].options.modeOptions.All().size() == 1,
                 "Each Taiko record's max strokes becomes its maxStrokes mode option.");
         Require(PlayRecordStore(migrated).LoadDetail(2) == "detail", "Migrated records keep their detail.");
-        Require(scalar(migrated, "PRAGMA user_version") == 5 && PlayRecordStore::SchemaVersion == 5,
-                "The migrated database is at schema 5.");
+        Require(scalar(migrated, "PRAGMA user_version") == 6 && PlayRecordStore::SchemaVersion == 6,
+                "The migrated database is at schema 6, past 5.");
         Require(scalar(migrated, "SELECT COUNT(*) FROM Plays") == 3 &&
                     scalar(migrated, "SELECT COUNT(*) FROM PlayModeOptions") == 2,
                 "Records of other modes stay, without Taiko's option.");
@@ -575,7 +575,7 @@ namespace tests
         Require(PlayRecordStore(migrated).Query(pattern, "Taiko", "", 0, 10).size() == 2,
                 "Opening a migrated database again changes nothing.");
 
-        // A fresh database starts at schema 5 and round-trips the options; a missing one is saved at its default.
+        // A fresh database starts at schema 6 and round-trips the options; a missing one is saved at its default.
         const auto database = directory.Path() / "fresh" / "plays.sqlite3";
         PlayRecord record;
         record.patternPath = pattern;
@@ -587,9 +587,9 @@ namespace tests
         auto saved = PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10);
         ModeOptionValues four;
         four.Set("maxStrokes", 4);
-        Require(scalar(database, "PRAGMA user_version") == 5 &&
+        Require(scalar(database, "PRAGMA user_version") == 6 &&
                     scalar(database, "SELECT COUNT(*) FROM pragma_table_info('Plays') WHERE name = 'MaxStrokes'") == 0,
-                "A new database starts at schema 5 without the old column.");
+                "A new database starts at schema 6 without the old column.");
         Require(saved.size() == 2 && saved[1].options.modeOptions == four && strokesOf(saved[0]) == 2,
                 "Mode options round-trip; a record without one keeps the default it played with.");
         Require(PlayRecordStore(database).Query(pattern, "Taiko", "maxstrokes = 2", 0, 10).size() == 1,

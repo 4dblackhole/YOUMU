@@ -17,26 +17,22 @@ namespace tests
             static_cast<void>(s.ProcessInput('C', InputEdge::Pressed, RhythmTime{us}));
             static_cast<void>(s.ProcessInput('C', InputEdge::Released, RhythmTime{us + 1}));
         }
-        s.RecordControl(
-            {PlayControlType::Pause, RhythmTime{800'000}, RhythmTime{800'000}, 0, true});
+        s.RecordPause(RhythmTime{800'000}, true);
         Require(!s.CanUseHp(), "The first pause menu must disable HP for this attempt.");
-        s.RewindJudgements(RhythmTime{500'000});
-        s.RecordControl({PlayControlType::Rewind, RhythmTime{800'000}, RhythmTime{500'000}});
+        s.Rewind(RhythmTime{800'000}, RhythmTime{500'000});
         Require(s.FinalizedNoteCount() == 1 && s.Gear().Lanes().front().CurrentNote()->Timing().count() == 500'000,
                 "Rewind must retain earlier grades and undo target-time grades.");
         static_cast<void>(s.ProcessInput('C', InputEdge::Pressed, RhythmTime{510'000}));
         static_cast<void>(s.ProcessInput('C', InputEdge::Released, RhythmTime{510'001}));
-        s.RecordControl(
-            {PlayControlType::Pause, RhythmTime{900'000}, RhythmTime{900'000}, 0, true});
-        s.RewindJudgements({});
-        s.RecordControl({PlayControlType::Rewind, RhythmTime{900'000}, {}});
+        s.RecordPause(RhythmTime{900'000}, true);
+        s.Rewind(RhythmTime{900'000}, {});
         Require(s.FinalizedNoteCount() == 0, "Repeated rewind must undo the newer branch too.");
         static_cast<void>(s.ProcessInput('C', InputEdge::Pressed, {}));
         auto result = s.TakeResult(PlayEndReason::Interrupted, RhythmTime{1});
         const auto *taiko = dynamic_cast<const TaikoPlayResult *>(result.get());
         if (!taiko)
             throw std::runtime_error("Taiko rewind result required.");
-        Require(taiko->summary.inputs.size() == 7 && taiko->summary.controls.size() == 4 &&
+        Require(taiko->summary.replay->log.Inputs().size() == 7 && taiko->summary.controls.size() == 4 &&
                 taiko->summary.controls[1].inputIndex == 4,
                 "Replay inputs and ordered pause/rewind markers must survive cancellation.");
         Require(taiko->summary.controls[3].inputIndex == 6,
@@ -78,14 +74,11 @@ namespace tests
             Require(loaded.Succeeded(), "Retirement fixture must load.");
             auto &s = *loaded.session;
             static_cast<void>(s.ProcessInput('C', InputEdge::Pressed, {}));
-            s.RecordControl(
-                {PlayControlType::Pause, RhythmTime{300'000}, RhythmTime{300'000}, 0, true});
+            s.RecordPause(RhythmTime{300'000}, true);
             s.Reset();
             Require(s.CanUseHp(), "Retry must reset pause eligibility for a new attempt.");
             static_cast<void>(s.ProcessInput('C', InputEdge::Pressed, {}));
-            s.RecordControl(
-                {PlayControlType::Pause, RhythmTime{300'000}, RhythmTime{300'000}, 0, true});
-            s.RecordControl({PlayControlType::Retire, RhythmTime{300'000}, RhythmTime{300'000}});
+            s.RecordPause(RhythmTime{300'000}, true);
             s.RetireRemaining(RhythmTime{300'000});
             auto result = s.TakeResult(PlayEndReason::Interrupted, RhythmTime{300'000});
             const auto *taiko = dynamic_cast<const TaikoPlayResult *>(result.get());
@@ -96,7 +89,7 @@ namespace tests
             Require(taiko->okCount == 0 && taiko->notes[0].accuracy.Units() == 0 &&
                     taiko->notes[0].finalState == NoteState::Missed,
                     "Every unfinished long note must retire as a zero-score logical MISS.");
-            Require(taiko->summary.inputs.size() == 1 && taiko->summary.controls.size() == 2 &&
+            Require(taiko->summary.replay->log.Inputs().size() == 1 && taiko->summary.controls.size() == 2 &&
                     !taiko->summary.CanUseHp(),
                     "The new attempt must omit old controls and preserve its own retirement markers.");
             Require(!taiko->summary.IsCleared(),
@@ -108,7 +101,7 @@ namespace tests
         auto completed = TaikoMode{}.CreateSession(pattern);
         Require(completed.Succeeded(), "Completed practice fixture must load.");
         auto &session = *completed.session;
-        session.RecordControl({PlayControlType::Pause, {}, {}, 0, true});
+        session.RecordPause({}, true);
         static_cast<void>(session.ProcessInput('C', InputEdge::Pressed, {}));
         auto result = session.TakeResult(PlayEndReason::Completed, {});
         Require(result->Summary().processedNotes == 1 && !result->Summary().IsCleared() &&

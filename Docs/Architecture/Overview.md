@@ -52,7 +52,7 @@ flowchart LR
 | PhantomCore | Win32·D3D12·Raw Input·오디오 장치·GPU/음성 자원·엔진 루프·Scene 관리·Visual2D | 재사용 엔진. 게임 규칙·곡·Scene ID는 Client 소유 |
 | `YOUMU.Rhythm` | `RhythmTimer`·`AccuracyRange`·`INote`/`INoteRule`·`Lane`·`ScrollGear`·`IHpGauge` | 엔진·UI·파일 형식을 모르는 시간·판정·이벤트 값 |
 | `YOUMU.Chart` | YMM/YMP/YME 파서·타이밍 컴파일(`MusicalTimeline`)·`SongCatalog`·`ChartEditor`(편집 원본·저장) | 모드별 노트 의미와 화면·장치를 모른다 |
-| `YOUMU.Modes` | `IPlayGameMode`·`PlaySession`·Taiko 노트 구성·사운드 정책·결과 | 채보를 모드 노트로 만든다. 순수 세션 상태만 소유 |
+| `YOUMU.Modes` | `IPlayGameMode`·`PlaySession`·Taiko 노트 구성·사운드 정책·결과·리플레이 로그와 형식·세션의 HP 게이지 생성(`CreateSessionHpGauge`) | 채보를 모드 노트로 만든다. 순수 세션 상태만 소유 |
 | `YOUMU.Editor` | 주입받은 PCM의 파형·FFT 분석 | 엔진 디코더·Scene·UI를 모른다 |
 | Client | App·Scene·Controller·Presenter·옵션·기록·자산 연결 | 엔진은 `PhantomCore.h`/`PhantomCore.vcxproj`로만 쓴다 |
 | `YOUMU.Assets` | 기본 스킨·글꼴·라이선스·기본 제공곡 | 사용자 편집본·개인 곡·설정·기록과 분리 |

@@ -260,7 +260,7 @@ bool GameplaySessionController::AdjustLocalOffset(const std::int32_t millisecond
     // A positive offset plays the notes later against the music. The music keeps playing as
     // scheduled; the chart clock moves back by the change and every later music preparation
     // (start, resume, rewind, retry) runs ahead of chart time by the accumulated change.
-    const RhythmDuration delta{static_cast<std::int64_t>(applied) * 1000};
+    const RhythmDuration delta = LocalOffsetOf(applied);
     audio_.SetMusicLead(audio_.MusicLead() + delta);
     if (state_ == PlayState::Gameplay)
     {

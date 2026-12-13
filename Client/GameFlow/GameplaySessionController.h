@@ -164,6 +164,11 @@ class GameplaySessionController final
     [[nodiscard]] bool CanAdjustLocalOffset() const noexcept;
     // Adds milliseconds, clamped to LocalOffsetStore::Limit; false when not allowed or unchanged.
     bool AdjustLocalOffset(std::int32_t milliseconds);
+    // A local offset in chart time.
+    [[nodiscard]] static constexpr RhythmDuration LocalOffsetOf(const std::int32_t milliseconds) noexcept
+    {
+        return RhythmDuration{static_cast<std::int64_t>(milliseconds) * 1000};
+    }
     // The local offset step of one -/+ press: 5 ms, 1 ms with Ctrl (also with Shift), 20 ms with Shift, on either side;
     // Alt changes nothing. Raw Input reports VK_LCONTROL/VK_RCONTROL and VK_LSHIFT/VK_RSHIFT, never VK_CONTROL or
     // VK_SHIFT.
@@ -197,8 +202,8 @@ class GameplaySessionController final
     [[nodiscard]] bool CanSkipAt(std::int64_t ticks) const;
     // SKIP at QPC ticks when CanSkipAt; true when it moved.
     bool SkipAt(const PhantomCore::UpdateContext &context, std::int64_t ticks);
-    bool ContinueAt(const PhantomCore::UpdateContext &context, RhythmTime target,
-                    PlayControlType action);
+    // Moves the stopped clock to target and plays on once the music is there. The caller records the control first.
+    bool ContinueAt(const PhantomCore::UpdateContext &context, RhythmTime target);
     void ResetTimeline();
     void ProcessControlKeys(const PhantomCore::UpdateContext &context);
     // +/- (and the numeric pad) change the local offset by 5 ms; Alt makes it 1 ms, Shift 20 ms.

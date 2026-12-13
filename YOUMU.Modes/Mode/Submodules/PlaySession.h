@@ -5,8 +5,8 @@
 #include "Gauge/IHpGauge.h"
 #include "Timing/MetronomeBeats.h"
 #include "Mode/ModeInputLayout.h"
+#include "Mode/Replay/AttemptLog.h"
 #include "Mode/Results/IPlayResultCollector.h"
-#include "Mode/Results/PlayControlEvent.h"
 #include "Mode/Submodules/PlaySessionTypes.h"
 #include <algorithm>
 #include <deque>
@@ -82,6 +82,8 @@ class PlaySession final
                                                          RhythmTime time);
     [[nodiscard]] NoteProcessResult Update(
         RhythmTime time, std::span<const PhysicalKey> heldPhysicalKeys = {});
+    // Update with the held keys as a set, as an attempt's clock step keeps them.
+    [[nodiscard]] NoteProcessResult UpdateHolding(RhythmTime time, const PhysicalKeySet &heldKeys);
     // The reference remains valid until the next evaluation or SetEffects.
     [[nodiscard]] const std::vector<AutomationValue> &EvaluateAutomation(
         RhythmTime time) const;
@@ -100,9 +102,23 @@ class PlaySession final
         return rest.starts_with(' ') ? rest.substr(1) : rest;
     }
     void Reset() noexcept;
-    void RewindJudgements(RhythmTime target);
+    // The attempt's controls. Each call is one step of the log: the marker and what it does to the judgements together.
+    // A shown pause menu turns HP off for the attempt; an invisible one (Debug) does not.
+    void RecordPause(RhythmTime time, bool menuShown);
+    void RecordResume(RhythmTime from, RhythmTime to);
+    void RecordSkip(RhythmTime from, RhythmTime to);
+    // Turns HP off, then undoes the judgements at or after `to`.
+    void Rewind(RhythmTime from, RhythmTime to);
+    // Ends every unfinished note as a MISS.
     void RetireRemaining(RhythmTime time);
-    void RecordControl(PlayControlEvent event);
+    // Undoes the judgements at or after target without a control: the Debug seek backwards, which judges active HP
+    // again and drops the replay (DropReplay).
+    void RewindJudgements(RhythmTime target);
+    // The chart file this session was made from (ChartFileHash); the result keeps it with the replay. None for a
+    // session made from a document.
+    void SetChartHash(std::optional<std::string> hash) { chartHash_ = std::move(hash); }
+    // The result of this attempt keeps no replay (a Debug seek moved the clock without a control); Reset allows it again.
+    void DropReplay() noexcept { keepsReplay_ = false; }
     bool CanUseHp() const noexcept
     {
         return !hpDisabled_ && PlayableNoteCount() != 0;
@@ -113,7 +129,9 @@ class PlaySession final
     }
     void SetResultCollector(std::unique_ptr<IPlayResultCollector> collector);
     void SetResultInitialTime(RhythmTime time) noexcept;
-    std::unique_ptr<IPlayResult> TakeResult(PlayEndReason reason, RhythmTime time);
+    // localOffsetChange: how far the local offset moved after this session was compiled (AttemptReplay).
+    std::unique_ptr<IPlayResult> TakeResult(PlayEndReason reason, RhythmTime time,
+                                            RhythmDuration localOffsetChange = {});
     [[nodiscard]] std::optional<double> AccuracyRate() const noexcept;
     [[nodiscard]] std::optional<AccuracyScore> Accuracy() const noexcept;
     [[nodiscard]] std::uint32_t Score() const noexcept;
@@ -128,21 +146,30 @@ class PlaySession final
         std::string text;
         std::size_t locationLength{};
     };
+    // A step of attempt_ that the current judgements come from.
     struct JudgementStep
     {
-        RhythmTime time{};
-        std::optional<RhythmInputEvent> input;
-        PhysicalKeySet heldKeys;
+        std::size_t index{};
+        // Whether the input's action was held after it. The steps a Rewind removes may have pressed another key of
+        // the action, so judging the input again cannot work it out.
+        bool actionHeldAfter{};
     };
+    // Passes one step of judgementHistory_ to the notes again.
+    class HistoryStep;
     void ResetNoteState(bool resetHp = true) noexcept;
     void ApplyPhysicalInput(PhysicalKey key, InputEdge edge);
     void ResolveHeldActions(std::span<const PhysicalKey> keys);
     void ResolveHeldActions(const PhysicalKeySet &keys);
+    // Judges the notes up to time with the keys resolved already; heldBefore is what was held before that.
+    NoteProcessResult UpdateNotes(RhythmTime time, const PhysicalKeySet &heldBefore);
     [[nodiscard]] PhysicalKeySet HeldKeySet() const;
     void RefreshHeldActions();
     NoteProcessResult RouteLaneInput(const RhythmInputEvent &input);
+    AttemptLog attempt_;
+    // The input and clock steps that still count, in the order they ran: Rewind takes out the ones it undoes.
     std::vector<JudgementStep> judgementHistory_;
-    PhysicalKeySet lastRecordedHeldKeys_;
+    std::optional<std::string> chartHash_;
+    bool keepsReplay_{true};
     bool hpDisabled_{};
     void AccumulateAccuracy(const NoteProcessResult &result, bool keyPressed = false);
     void ResolveSoundOverrides(NoteProcessResult &result) const;

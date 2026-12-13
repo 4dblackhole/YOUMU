@@ -314,17 +314,17 @@ namespace tests
         Require(taiko->notes[0].accuracy.Units() == 0 && taiko->notes[2].accuracy.Units() == 33'333'333 &&
                 taiko->notes[3].accuracy.Units() == 0,
                 "A POOR normal note scores zero; groups retain partial roll accuracy and note weights.");
-        const auto &inputs = taiko->summary.inputs;
+        const auto inputs = taiko->summary.replay->log.Inputs();
         Require(inputs.size() == 8 && inputs[0].time.count() == -1'000'000 && inputs[3].time == inputs[4].time,
                 "Input logs must preserve signed microseconds, physical keys, edges and tied event order.");
         Require(inputs[3].edge == InputEdge::Pressed && inputs[4].edge == InputEdge::Released &&
-                inputs[4].physicalKey == 'C',
+                inputs[4].key == 'C',
                 "Input logs must preserve signed microseconds, physical keys, edges and tied event order.");
-        Require(taiko->summary.inputMapping.at('C') == inputs[3].action &&
+        Require(taiko->summary.replay->keys.at("LeftDon").front() == 'C' && inputs[3].key == 'C' &&
                 taiko->summary.initialTime.count() == -2'000'000,
                 "Input logs must preserve signed microseconds, physical keys, edges and tied event order.");
         loaded.session.reset();
-        Require(result->Summary().inputs.size() == 8 && taiko->notes.size() == 4,
+        Require(result->Summary().replay->log.Inputs().size() == 8 && taiko->notes.size() == 4,
                 "Result ownership must be independent of the destroyed play session.");
     }
 
@@ -363,7 +363,7 @@ namespace tests
                     "Every long-note kind contributes exactly one combo on successful completion.");
             Require(taiko->timingErrors.size() == (type == TaikoNoteType::Buzz ? 1U : 0U),
                     "Buzz head and HoldStarted must not duplicate one timing error.");
-            Require(taiko->summary.inputs.size() ==
+            Require(taiko->summary.replay->log.Inputs().size() ==
                         (type == TaikoNoteType::TickRoll || type == TaikoNoteType::BigTickRoll ? 3U : 1U),
                     "Reset must remove the previous run's log.");
         }
