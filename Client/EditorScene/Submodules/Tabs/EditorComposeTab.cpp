@@ -1,4 +1,5 @@
 #include "App/AssetPaths.h"
+#include "../EditorTime.h"
 #include "../EditorTimeAxis.h"
 #include "EditorComposeTab.h"
 #include "Presentation/UiKit.h"
@@ -27,11 +28,10 @@ namespace
     // The cursor's position over the heads, at the ruler's height.
     constexpr float PositionInset = 10;
 
-    std::wstring PositionLabel(const MusicalTimeline &timeline, double milliseconds)
+    // The cursor's grid position (the one a step moves from): its measure and the reduced whole-note fraction in it.
+    std::wstring PositionLabel(const MusicalTimeline &timeline, const double milliseconds, const int division)
     {
-        const auto whole = std::max(0.0L, timeline.WholeNotesAtTime(Microseconds(milliseconds)));
-        const auto position = timeline.PositionAtWholeNotes(
-            Rational{static_cast<std::int64_t>(std::floor(whole * 16)), 16});
+        const auto position = NearestGridPosition(timeline, milliseconds, division);
         return std::format(L"{} · {}", position.measure + 1, Wide(Fraction(position.fraction)));
     }
 
@@ -236,7 +236,8 @@ void EditorComposeTab::ShowHeads()
     const auto cursor = HeadPosition();
     for (auto *channel : channels_)
         channel->ShowHead(*heads_, cursor);
-    heads_->SetText(rulerPosition_, PositionLabel(state_->Document().Timeline(), state_->TimeMilliseconds()));
+    heads_->SetText(rulerPosition_, PositionLabel(state_->Document().Timeline(), state_->TimeMilliseconds(),
+                                                  state_->Score().division));
 }
 
 void EditorComposeTab::DrawToolRow()

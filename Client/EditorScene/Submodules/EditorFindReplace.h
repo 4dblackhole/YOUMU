@@ -12,12 +12,12 @@
 // those notes and nothing else: no other note, no long note, on either edge or inside.
 struct NotePattern
 {
-    int division{4};          // Beat divider: cells per quarter note.
+    int division{16};         // Beat division: cells per whole note.
     int cells{16};            // Lane length in cells.
     int begin{0}, end{4};     // Window edges in cells, begin < end.
     std::map<int, int> notes; // Cell -> persisted key of a short note.
 
-    [[nodiscard]] Rational CellLength() const { return Rational{1, static_cast<Rational::Representation>(division) * 4}; }
+    [[nodiscard]] Rational CellLength() const { return Rational{1, static_cast<Rational::Representation>(division)}; }
     [[nodiscard]] bool Usable() const noexcept;
 };
 
