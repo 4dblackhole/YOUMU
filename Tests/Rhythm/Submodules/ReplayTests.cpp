@@ -1,4 +1,5 @@
 #include "ReplaySupport.h"
+#include "Taiko/TaikoModeOptions.h"
 #include <format>
 
 namespace tests
@@ -41,7 +42,7 @@ namespace tests
         // The replay without its clock steps: only what the player's keys and the menu did.
         [[nodiscard]] AttemptReplay WithoutClock(const AttemptReplay &replay)
         {
-            AttemptReplay inputs{{}, replay.inputMapping, replay.localOffsetChange};
+            AttemptReplay inputs{{}, replay.keys, replay.localOffsetChange};
             for (const auto &step : replay.log.Steps())
                 if (!std::holds_alternative<AttemptClock>(step))
                     inputs.log.Add(step);
@@ -80,9 +81,7 @@ namespace tests
         [[nodiscard]] AttemptReplay WidestReplay()
         {
             AttemptReplay replay;
-            for (PhysicalKey i = 0; i < 8; ++i)
-                replay.inputMapping.emplace(static_cast<PhysicalKey>('A' + i), i % 2 + 1U);
-            replay.inputMapping.emplace(PhysicalKey{255}, 1U);
+            replay.keys = {{"First", {'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'}}, {"Second", {0, 255}}};
             replay.localOffsetChange = RhythmDuration{-1'000'000};
             PhysicalKeySet held;
             held.Insert('A');
@@ -298,7 +297,7 @@ namespace tests
         const auto decoded = DecodeReplay(bytes);
         Require(std::holds_alternative<AttemptReplay>(decoded), "The widest values must read back.");
         const auto &again = std::get<AttemptReplay>(decoded);
-        Require(EncodeReplay(again) == bytes && again.inputMapping == replay.inputMapping,
+        Require(EncodeReplay(again) == bytes && again.keys == replay.keys,
                 "Every field must survive the round trip.");
         Require(again.localOffsetChange == replay.localOffsetChange, "A negative local offset change survives.");
         const auto &clock = std::get<AttemptClock>(again.log.Steps()[0]);
@@ -328,9 +327,9 @@ namespace tests
         longer.push_back({});
         Require(ProblemOf(longer) == ReplayProblem::Damaged, "Bytes after the last step are damage.");
 
-        // "YMRP", version u16, local offset change i64, keys u16, { key u16, action u32 }..., steps u32, steps.
-        constexpr std::size_t VersionAt = 4, KeysAt = 14, FirstKeyAt = 16, KeyBytes = 6;
-        const std::size_t stepsAt = FirstKeyAt + replay.inputMapping.size() * KeyBytes, firstStepAt = stepsAt + 4;
+        // "YMRP", version u16, local offset change i64, columns u8, { id length u8, id, slots u8, keys u8 }..., steps u32.
+        constexpr std::size_t VersionAt = 4, ColumnsAt = 14, FirstIdLengthAt = 15, FirstSlotsAt = 21, FirstKeyAt = 22;
+        constexpr std::size_t SecondIdAt = 31, SecondKeyAt = 39, StepsAt = 40, FirstStepAt = 44;
         const auto with = [&bytes](const std::size_t at, const std::uint8_t value)
         {
             auto changed = bytes;
@@ -340,21 +339,24 @@ namespace tests
         Require(with(0, 'X') == ReplayProblem::Damaged, "Other data is not a replay.");
         Require(with(VersionAt, 2) == ReplayProblem::UnknownVersion, "A newer format is named as such.");
         Require(with(VersionAt, 0) == ReplayProblem::Damaged, "There is no version 0.");
-        Require(with(KeysAt + 1, 0xFF) == ReplayProblem::Damaged, "More keys than bytes are damage.");
-        Require(with(FirstKeyAt + 1, 1) == ReplayProblem::Damaged, "A key of 256 or more is damage.");
-        Require(with(FirstKeyAt, 'B') == ReplayProblem::Damaged, "A key mapped twice is damage.");
-        Require(with(stepsAt + 3, 0xFF) == ReplayProblem::Damaged,
+        for (const auto count : {ColumnsAt, FirstIdLengthAt, FirstSlotsAt})
+            Require(with(count, 0xFF) == ReplayProblem::Damaged, "More columns, letters or slots than bytes are damage.");
+        Require(with(FirstIdLengthAt, 0) == ReplayProblem::Damaged, "A column has a name.");
+        Require(with(SecondIdAt, 'A') == ReplayProblem::Damaged, "Columns out of order are damage.");
+        Require(with(FirstKeyAt, 'B') == ReplayProblem::Damaged, "A key in two slots of a column is damage.");
+        Require(with(SecondKeyAt, 'A') == ReplayProblem::Damaged, "A key in two columns is damage.");
+        Require(with(StepsAt + 3, 0xFF) == ReplayProblem::Damaged,
                 "A huge step count is refused before anything is reserved for it.");
-        Require(with(firstStepAt, 8) == ReplayProblem::Damaged, "An unknown step is damage.");
+        Require(with(FirstStepAt, 8) == ReplayProblem::Damaged, "An unknown step is damage.");
 
         const auto single = [&replay](AttemptStep step)
         {
-            AttemptReplay one{{}, replay.inputMapping, {}};
+            AttemptReplay one{{}, replay.keys, {}};
             one.log.Add(std::move(step));
             return EncodeReplay(one);
         };
         Require(ProblemOf(single(AttemptInput{{}, 'Z', InputEdge::Pressed})) == ReplayProblem::Damaged,
-                "A key outside the mapping is damage.");
+                "A key of no column is damage.");
         Require(ProblemOf(single(AttemptRetire{FarthestTime + RhythmDuration{1}})) == ReplayProblem::Damaged,
                 "A time beyond a year is damage.");
         Require(ProblemOf(single(AttemptRewind{{}, RhythmTime::min()})) == ReplayProblem::Damaged,
@@ -367,6 +369,96 @@ namespace tests
         auto flag = single(AttemptPause{{}, true});
         flag.back() = std::byte{2};
         Require(ProblemOf(flag) == ReplayProblem::Damaged, "A flag is 0 or 1.");
+    }
+
+    // A replay keeps which column of the mode each key played, left or right, and its slot: the settings may change after
+    // the play, and the action is the same on both sides.
+    void TestReplayKeyColumns()
+    {
+        const auto pattern = MixedPattern();
+        const auto sessionWith = [&pattern](const InputKeyOverrides &keys, const int maxStrokes)
+        {
+            PlaySessionOptions options;
+            options.inputKeys = keys;
+            options.play.modeOptions.Set(TaikoMaxStrokesKey, maxStrokes);
+            auto loaded = TaikoMode{options}.CreateSession(pattern);
+            Require(loaded.Succeeded(), "The key column fixture must load.");
+            return std::move(loaded.session);
+        };
+        const InputKeyOverrides left{{"LeftKat", {'Q', 'W', 'E', 'R'}}, {"LeftDon", {'A', 'S', 0, 'G'}},
+                                     {"RightDon", {'B', 'N', 'M', 'L'}}, {"RightKat", {'U', 'I', 'O', 'P'}}};
+        const InputKeyOverrides swapped{{"LeftKat", left.at("RightKat")}, {"LeftDon", left.at("RightDon")},
+                                        {"RightDon", left.at("LeftDon")}, {"RightKat", left.at("LeftKat")}};
+        const InputKeyOverrides emptyColumn{{"LeftKat", {0, 0, 0, 0}}, {"LeftDon", {'A', 0, 0, 0}},
+                                            {"RightDon", {0, 0, 0, 0}}, {"RightKat", {0, 0, 'O', 0}}};
+        const auto play = [](std::unique_ptr<PlaySession> session)
+        {
+            // Every key the session has, in turn, so each slot is in the log.
+            ScriptedAttempt attempt(std::move(session));
+            const auto keys = KeysOf(attempt.Session().InputLayout());
+            attempt.Run(Start, RhythmTime{-1'900'000});
+            RhythmTime at{-1'800'000};
+            for (const auto &[id, slots] : keys)
+                for (const auto key : slots)
+                    if (key != 0)
+                    {
+                        attempt.Tap(key, at);
+                        at += RhythmDuration{110'000};
+                    }
+            attempt.Run(at, Finish);
+            return attempt.End(PlayEndReason::Completed, Finish);
+        };
+        const auto check = [&](const InputKeyOverrides &played, const InputKeyOverrides &now, const std::string &name)
+        {
+            for (int strokes = 1; strokes <= 4; ++strokes)
+            {
+                const auto result = play(sessionWith(played, strokes));
+                const auto expected = KeysOf(sessionWith(played, strokes)->InputLayout());
+                const auto where = name + ", max strokes " + std::to_string(strokes);
+                Require(result->Summary().replay->keys == expected, where + ": the replay keeps the keys that played.");
+                for (const auto &[id, slots] : expected)
+                    Require(std::ranges::count_if(slots, [](const PhysicalKey key) { return key != 0; }) <= strokes,
+                            where + ": no column keeps more keys than Max strokes.");
+                // Played again by someone whose keys and Max strokes are others.
+                const auto session = sessionWith(now, 5 - strokes);
+                RequireReplayMatches(*session, *result, where);
+                Require(KeysOf(session->InputLayout()) == expected &&
+                            session->InputMapping() == InputMappingOf(session->InputLayout()),
+                        where + ": the replay brings its own columns, whatever the settings are now.");
+            }
+        };
+        check(left, {}, "own keys, then the defaults");
+        check({}, left, "the defaults, then own keys");
+        check(left, swapped, "left and right swapped after the play");
+        check(swapped, left, "left and right swapped back");
+        check(emptyColumn, left, "columns without a key");
+        check(left, emptyColumn, "columns emptied after the play");
+        Require(play(sessionWith(left, 4))->Summary().replay->keys != play(sessionWith(swapped, 4))->Summary().replay->keys,
+                "The same keys on the other side are another layout, though every action is the same.");
+
+        // Columns that are not the mode's.
+        const auto result = play(sessionWith(left, 2));
+        const auto problemOf = [&](const auto &change)
+        {
+            auto replay = *result->Summary().replay;
+            change(replay.keys);
+            return CheckReplay(*sessionWith({}, 2), replay, *result);
+        };
+        Require(problemOf([](auto &keys) { keys.erase("RightKat"); }) == ReplayProblem::Damaged, "A missing column.");
+        Require(problemOf([](auto &keys) { keys.emplace("Pedal", std::vector<PhysicalKey>{'Z'}); }) ==
+                    ReplayProblem::Damaged,
+                "A column too many.");
+        Require(problemOf([](auto &keys) { keys.clear(); }) == ReplayProblem::Damaged, "No column at all.");
+        Require(problemOf([](auto &keys)
+                          {
+                              auto column = keys.extract("LeftKat");
+                              column.key() = "LeftRim";
+                              keys.insert(std::move(column));
+                          }) == ReplayProblem::Damaged,
+                "As many columns, one of another name.");
+        Require(problemOf([](auto &keys) { keys.at("LeftKat").push_back('Z'); }) == ReplayProblem::Damaged,
+                "More slots than the mode has.");
+        Require(!problemOf([](auto &keys) { keys.at("LeftKat").resize(2); }), "Fewer slots leave the rest unassigned.");
     }
 
     // Any one byte of a played replay changed: it is refused, or what it now says is played without an exception and

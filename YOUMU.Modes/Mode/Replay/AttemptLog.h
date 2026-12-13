@@ -1,9 +1,9 @@
 #pragma once
 #include "Common/RhythmTypes.h"
+#include "Mode/ModeInputLayout.h"
 #include "Mode/Results/PlayControlEvent.h"
 #include "Note/Submodules/NoteTypes.h"
 #include <cstddef>
-#include <map>
 #include <optional>
 #include <span>
 #include <variant>
@@ -12,7 +12,7 @@
 // The steps of an attempt: each one is a call that reached its PlaySession, so running them in order on a new
 // session of the same chart judges the same play again (RunAttemptStep).
 
-// One key edge passed to ProcessInput. The key's action comes from the attempt's input mapping.
+// One key edge passed to ProcessInput. The key's column and action come from the attempt's keys (AttemptReplay).
 struct AttemptInput
 {
     RhythmTime time{};
@@ -79,7 +79,10 @@ class AttemptLog final
 struct AttemptReplay
 {
     AttemptLog log;
-    std::map<PhysicalKey, NoteAction> inputMapping;
+    // The keys that played, by the mode's column (ModeInputBinding::id) and in slot order, as Max strokes left them; 0
+    // is an unassigned slot. The player's key settings may change later, and the action alone would not say which
+    // column (left or right) a key belonged to.
+    InputKeyOverrides keys;
     // How far the local offset moved after the chart was compiled; the music is that much ahead of chart time.
     RhythmDuration localOffsetChange{};
 };

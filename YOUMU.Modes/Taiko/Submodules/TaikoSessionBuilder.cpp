@@ -247,10 +247,7 @@ void TaikoSessionBuilder::ConfigureInput(PlaySession &session, ModeInputLayout i
 {
     // Max strokes: only each column's first assigned keys play; the key overlay follows the same layout.
     inputLayout = LimitKeysPerBinding(std::move(inputLayout), static_cast<std::size_t>(TaikoMaxStrokes(play)));
-    std::map<PhysicalKey, NoteAction> inputMapping;
-    for (const auto &binding : inputLayout.bindings)
-        for (const auto key : binding.keys)
-            if (key != 0) inputMapping.emplace(key, binding.action);
+    auto inputMapping = InputMappingOf(inputLayout);
     session.SetInputLayout(std::move(inputLayout));
     session.SetInputMapping(std::move(inputMapping));
     session.SetFreeInputCue(ActionValue(TaikoAction::Don),

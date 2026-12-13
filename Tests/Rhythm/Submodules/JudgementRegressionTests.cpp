@@ -582,7 +582,7 @@ DipNearThird: (u-0.30078)^2-0.000008
                        summary.judgementLevel.Format(), inputs.size(), summary.controls.size(),
                        summary.pauseMenuUsed, summary.CanUseHp(), summary.IsCleared());
             for (const auto &input : inputs)
-                trace.Line("RI {} {} {} {}", input.time.count(), summary.replay->inputMapping.at(input.key), input.key,
+                trace.Line("RI {} {} {} {}", input.time.count(), session.InputMapping().at(input.key), input.key,
                            static_cast<int>(input.edge));
             for (const auto &control : summary.controls)
                 trace.Line("RK {} {} {} {} {}", static_cast<int>(control.type), control.from.count(),

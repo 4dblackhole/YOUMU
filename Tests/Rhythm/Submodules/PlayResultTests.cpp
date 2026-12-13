@@ -320,7 +320,7 @@ namespace tests
         Require(inputs[3].edge == InputEdge::Pressed && inputs[4].edge == InputEdge::Released &&
                 inputs[4].key == 'C',
                 "Input logs must preserve signed microseconds, physical keys, edges and tied event order.");
-        Require(taiko->summary.replay->inputMapping.at('C') == 1 && inputs[3].key == 'C' &&
+        Require(taiko->summary.replay->keys.at("LeftDon").front() == 'C' && inputs[3].key == 'C' &&
                 taiko->summary.initialTime.count() == -2'000'000,
                 "Input logs must preserve signed microseconds, physical keys, edges and tied event order.");
         loaded.session.reset();
