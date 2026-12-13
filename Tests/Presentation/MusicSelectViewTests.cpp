@@ -2009,7 +2009,7 @@ namespace
             click("Favorites.Folder.13");
             click("Favorites.Delete");
             click("Favorites.Apply");
-            Check(state.FavoriteFolder() == 0 && state.VisibleSongs().size() == 1 && state.VisiblePatternCount(0) == 3,
+            Check(!state.FavoriteFolder() && state.VisibleSongs().size() == 1 && state.VisiblePatternCount(0) == 3,
                   "Deleting the selected folder returns to All and leaves every chart intact.");
             texts.SetLanguage(Language::English);
             static_cast<void>(view.Update(none, 0));

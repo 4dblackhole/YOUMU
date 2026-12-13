@@ -213,14 +213,12 @@ namespace
 
     // A music or effects volume. One a file saved when the top was FormerLevelMaximum (201..300%) is read as today's
     // top, so the player's "as loud as it goes" stays; any other value is read as it is and checked like the rest.
-    [[nodiscard]] Problem ReadLevelVolume(int &target, const std::string_view value)
+    // None when the text is not an integer.
+    [[nodiscard]] std::optional<int> ReadLevelVolume(const std::string_view value)
     {
-        int number{};
-        if (auto problem = ReadInto(number, value))
-            return problem;
-        const bool formerTop = number > AudioVolumes::LevelMaximum && number <= FormerLevelMaximum;
-        target = formerTop ? AudioVolumes::LevelMaximum : number;
-        return std::nullopt;
+        const std::optional<int> number = ReadInteger<int>(value);
+        const bool formerTop = number && *number > AudioVolumes::LevelMaximum && *number <= FormerLevelMaximum;
+        return formerTop ? std::optional{AudioVolumes::LevelMaximum} : number;
     }
 
     // A missing, malformed or out-of-range pause entry keeps its default instead of failing the file.
@@ -405,7 +403,8 @@ namespace
         if (values.audioMiddleware != "FMOD")
             return "Only the FMOD audio middleware is installed.";
         if (!values.volumes.IsValid())
-            return "MasterVolume must be 0..100 and MusicVolume and EffectsVolume 0..200.";
+            return std::format("MasterVolume must be 0..{} and MusicVolume and EffectsVolume 0..{}.",
+                               AudioVolumes::MasterMaximum, AudioVolumes::LevelMaximum);
         if (std::ranges::find(DspBufferLengths, values.dspBufferLength) == DspBufferLengths.end())
             return "DspBufferLength must be 128, 256, 512 or 1024 samples.";
         if (std::ranges::find(MusicLoadingChoices, values.musicLoading, &MusicLoadingChoice::value) == MusicLoadingChoices.end())
@@ -532,8 +531,10 @@ namespace
     }
 
     // Problems are joined on separate lines for the options panel and the log.
-    [[nodiscard]] std::string JoinProblems(const std::vector<std::string> &problems)
+    [[nodiscard]] Problem JoinProblems(const std::vector<std::string> &problems)
     {
+        if (problems.empty())
+            return std::nullopt;
         std::string text;
         for (const auto &problem : problems)
             text += (text.empty() ? "" : "\n") + problem;
@@ -669,8 +670,13 @@ namespace
         else if (key == "DriverName")
             values.audioDriver = MakeSavedAudioDriver(std::string(value), DriverIndexOf(values.audioDriver));
         else if (key == "MasterVolume") return ReadInto(values.volumes.master, value);
-        else if (key == "MusicVolume") return ReadLevelVolume(values.volumes.music, value);
-        else if (key == "EffectsVolume") return ReadLevelVolume(values.volumes.effects, value);
+        else if (key == "MusicVolume" || key == "EffectsVolume")
+        {
+            const std::optional<int> level = ReadLevelVolume(value);
+            if (!level)
+                return InvalidInteger;
+            (key == "MusicVolume" ? values.volumes.music : values.volumes.effects) = *level;
+        }
         else if (key == "DspBufferLength") return ReadInto(values.dspBufferLength, value);
         else if (key == "MusicLoading")
         {
@@ -828,9 +834,8 @@ std::optional<std::string> OptionSettings::Load()
         values_ = std::move(candidate);
         loadWarning_ = JoinProblems(problems);
         ++revision_;
-        if (problems.empty())
-            return std::nullopt;
-        KeepUnreadFile();
+        if (loadWarning_)
+            KeepUnreadFile();
         return loadWarning_;
     }
     catch (const std::exception &exception)
@@ -913,7 +918,7 @@ std::optional<std::string> OptionSettings::Save(const OptionValues &values)
             !MoveFileExW(temporary.c_str(), path_.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
             return failed("Unable to save Option.ini beside the executable.");
         values_ = std::move(candidate);
-        loadWarning_.clear();
+        loadWarning_.reset();
         ++revision_;
         return std::nullopt;
     }

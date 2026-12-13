@@ -68,10 +68,12 @@ ScrollViewComponent &SongFavoriteTabs::View() const
 {
     return ui_kit::View(*viewport_);
 }
-void SongFavoriteTabs::AddTab(std::uint64_t id, std::wstring name, bool selected, float &x)
+void SongFavoriteTabs::AddTab(const std::optional<std::uint64_t> folder, std::wstring name, const bool selected, float &x)
 {
+    // Collection ids start at 1, so the All tab's node can be named 0.
+    const std::string nodeName = "Favorites.Tab." + std::to_string(folder.value_or(0));
     const float width = TabWidth(name);
-    auto &button = CreateButton(*content_, {x, 0, width, TabHeight}, std::move(name), "Favorites.Tab." + std::to_string(id));
+    auto &button = CreateButton(*content_, {x, 0, width, TabHeight}, std::move(name), nodeName);
     button.SetClipRect({0, 0, width, TabHeight});
     // Underline tabs: no tab surface, only the underline image on the chosen or hovered tab.
     VisualStyle style{};
@@ -92,10 +94,10 @@ void SongFavoriteTabs::AddTab(std::uint64_t id, std::wstring name, bool selected
     sprite.SetCornerRadius(0.0F);
     StyleText(theme_->Fonts(), RequireComponent<TextVisualComponent>(button), 13.0F, 800, selected ? theme::BrandText : theme::InkSoft,
               TextAlignment::Center);
-    tabs_.push_back({button.Id(), id, x, width});
+    tabs_.push_back({button.Id(), folder, x, width});
     x += width + TabGap;
 }
-void SongFavoriteTabs::Refresh(const SongFavorites &favorites, std::uint64_t selected)
+void SongFavoriteTabs::Refresh(const SongFavorites &favorites, const std::optional<std::uint64_t> selected)
 {
     if (!root_) return;
     if (revision_ == favorites.Revision() && selected_ == selected && textRevision_ == texts_->Revision()) return;
@@ -104,7 +106,7 @@ void SongFavoriteTabs::Refresh(const SongFavorites &favorites, std::uint64_t sel
     chosenUnderline_.Refresh(*visuals_, *skin_, skin_->Image("MusicSelect", "Category.Selected"));
     hoveredUnderline_.Refresh(*visuals_, *skin_, skin_->Image("MusicSelect", "Category.Hovered"));
     float x{};
-    AddTab(0, std::wstring{texts_->Get("Favorites.all")}, selected == 0, x);
+    AddTab(std::nullopt, std::wstring{texts_->Get("Favorites.all")}, !selected, x);
     for (const auto &folder : favorites.Values().folders)
         AddTab(folder.id, folder.name, selected == folder.id, x);
     extent_ = std::max(x - TabGap, 0.0F);
@@ -124,10 +126,10 @@ void SongFavoriteTabs::Layout()
     // The horizontal bar lives in the gap under the tabs (outside the view) and appears only on overflow.
     scrollbar_->SetBounds({0, ScrollbarTop, width, theme_->Scrollbar(ScrollAxis::Horizontal).thickness});
 }
-std::optional<std::uint64_t> SongFavoriteTabs::ProcessAction(const Action &action)
+std::optional<SongFavoriteTabs::Choice> SongFavoriteTabs::ProcessAction(const Action &action)
 {
     if (action.Type() == ActionType::Clicked)
-        for (const auto &tab : tabs_) if (action.source == tab.node) return tab.folder;
+        for (const auto &tab : tabs_) if (action.source == tab.node) return Choice{tab.folder};
     return std::nullopt;
 }
 bool SongFavoriteTabs::IsManageAction(const Action &action) const noexcept

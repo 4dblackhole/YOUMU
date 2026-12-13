@@ -192,7 +192,8 @@ std::wstring SongFavoritesValues::FolderName(std::wstring_view name)
     if (const auto *problem = std::get_if<std::string>(&checked)) throw std::invalid_argument(*problem);
     return std::move(std::get<std::wstring>(checked));
 }
-std::optional<std::string> SongFavoritesValues::NameProblem(std::wstring_view name, std::uint64_t except) const
+std::optional<std::string> SongFavoritesValues::NameProblem(std::wstring_view name,
+                                                            const std::optional<std::uint64_t> except) const
 {
     const auto *found = FindName(name);
     if (found && found->id != except) return "Another collection already has this name.";
@@ -284,13 +285,13 @@ struct SongFavorites::Scan
     std::wstring skipped;
 };
 
-SongFavorites::Scan SongFavorites::ScanDirectory() const
+SongFavorites::Scan SongFavorites::ScanDirectory(const std::filesystem::path &directory) const
 {
     Scan scan;
     scan.values.nextId = values_.nextId;
-    if (!std::filesystem::exists(directory_)) return scan;
+    if (!std::filesystem::exists(directory)) return scan;
     std::vector<std::filesystem::path> paths;
-    for (const auto &entry : std::filesystem::directory_iterator(directory_))
+    for (const auto &entry : std::filesystem::directory_iterator(directory))
         if (IsJsonFile(entry)) paths.push_back(entry.path());
     std::ranges::sort(paths, {}, FileKey);
     for (const auto &path : paths)
@@ -333,9 +334,9 @@ SongFavorites::Scan SongFavorites::ScanDirectory() const
     return scan;
 }
 
-void SongFavorites::WriteChanges(SongFavoritesValues &candidate)
+void SongFavorites::WriteChanges(const std::filesystem::path &directory, SongFavoritesValues &candidate)
 {
-    std::filesystem::create_directories(directory_);
+    std::filesystem::create_directories(directory);
     // Never write over a file that someone still owns or that could not be read.
     std::set<std::wstring> taken;
     for (const auto &path : unreadable_) taken.insert(FileKey(path));
@@ -366,9 +367,9 @@ void SongFavorites::WriteChanges(SongFavoritesValues &candidate)
             return !own.contains(key) && (taken.contains(key) || std::filesystem::exists(path));
         };
         const auto stem = CollectionFileStem(folder.name);
-        auto path = directory_ / (stem + L".json");
+        auto path = directory / (stem + L".json");
         for (int copy = 2; occupied(path); ++copy)
-            path = directory_ / (stem + L" (" + std::to_wstring(copy) + L").json");
+            path = directory / (stem + L" (" + std::to_wstring(copy) + L").json");
         taken.insert(FileKey(path));
         next[folder.id] = {path};
         changed.push_back(&folder);
@@ -390,9 +391,9 @@ void SongFavorites::WriteChanges(SongFavoritesValues &candidate)
     if (!stale.empty()) throw std::runtime_error("Cannot remove the old collection files: " + Utf8Text(stale));
 }
 
-void SongFavorites::MoveLegacyFile()
+void SongFavorites::MoveLegacyFile(const std::filesystem::path &legacyFile)
 {
-    const auto folders = ReadLegacyFavoritesJson(ReadWholeFile(legacyFile_));
+    const auto folders = ReadLegacyFavoritesJson(ReadWholeFile(legacyFile));
     auto candidate = values_;
     for (const auto &legacy : folders)
     {
@@ -415,12 +416,12 @@ void SongFavorites::MoveLegacyFile()
         }
         candidate.Merge(std::move(collection));
     }
-    WriteChanges(candidate);
-    const auto folder = legacyFile_.parent_path();
+    WriteChanges(*directory_, candidate); // Load moves the file only when there is a folder.
+    const auto folder = legacyFile.parent_path();
     auto kept = folder / L"favorites.v1.json";
     for (int copy = 2; std::filesystem::exists(kept); ++copy)
         kept = folder / (L"favorites.v1 (" + std::to_wstring(copy) + L").json");
-    if (!MoveFileExW(legacyFile_.c_str(), kept.c_str(), MOVEFILE_WRITE_THROUGH))
+    if (!MoveFileExW(legacyFile.c_str(), kept.c_str(), MOVEFILE_WRITE_THROUGH))
         throw std::runtime_error("The collections were moved, but favorites.json could not be renamed.");
 }
 
@@ -428,14 +429,14 @@ std::optional<std::string> SongFavorites::Load()
 {
     ++revision_;
     blocked_.reset();
-    if (directory_.empty())
+    if (!directory_)
     {
         loadWarning_.reset();
         return std::nullopt;
     }
     try
     {
-        auto scan = ScanDirectory();
+        auto scan = ScanDirectory(*directory_);
         values_ = std::move(scan.values);
         files_ = std::move(scan.files);
         unreadable_ = std::move(scan.unreadable);
@@ -448,11 +449,11 @@ std::optional<std::string> SongFavorites::Load()
         blocked_ = exception.what();
         return blocked_;
     }
-    if (!legacyFile_.empty() && std::filesystem::exists(legacyFile_))
+    if (legacyFile_ && std::filesystem::exists(*legacyFile_))
     {
         try
         {
-            MoveLegacyFile();
+            MoveLegacyFile(*legacyFile_);
         }
         catch (const std::exception &exception)
         {
@@ -472,12 +473,12 @@ std::optional<std::string> SongFavorites::Save(SongFavoritesValues candidate)
     try
     {
         ValidateSongFavorites(candidate);
-        if (directory_.empty())
+        if (!directory_)
         {
             std::ranges::sort(candidate.folders, NameBefore);
             values_ = std::move(candidate);
         }
-        else WriteChanges(candidate);
+        else WriteChanges(*directory_, candidate);
         ++revision_;
         return std::nullopt;
     }
@@ -485,7 +486,7 @@ std::optional<std::string> SongFavorites::Save(SongFavoritesValues candidate)
     {
         std::string problem = exception.what();
         // Some files may already be written: show what is on disk now.
-        if (!directory_.empty())
+        if (directory_)
             static_cast<void>(Load());
         return problem;
     }

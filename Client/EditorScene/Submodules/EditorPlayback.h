@@ -56,7 +56,8 @@ class EditorPlayback final
     {
         return musicDuration_;
     }
-    [[nodiscard]] const std::string &Error() const noexcept
+    // What stopped playback, until it starts again; none while nothing failed.
+    [[nodiscard]] const std::optional<std::string> &Error() const noexcept
     {
         return error_;
     }
@@ -147,6 +148,6 @@ class EditorPlayback final
     float musicVolume_{1}, effectsVolume_{1};
     PhantomCore::AudioLoadMode musicMode_{PhantomCore::AudioLoadMode::StreamAsyncAccurate};
     bool wanted_{}, primed_{}, musicPositioned_{};
-    std::string error_;
+    std::optional<std::string> error_;
     std::optional<std::string> musicWarning_;
 };

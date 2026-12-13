@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <filesystem>
+#include <optional>
 #include <thread>
 
 // Opens a folder for the player (a toast's click). Tests give a fake so no Explorer window opens.
@@ -47,5 +48,5 @@ class ExplorerFolderOpener final : public IFolderOpener
     std::jthread thread_;
 };
 
-// folder, or its nearest parent that exists; empty when none does.
-[[nodiscard]] std::filesystem::path NearestExistingFolder(const std::filesystem::path &folder);
+// folder, or its nearest parent that exists; none when no part of it does.
+[[nodiscard]] std::optional<std::filesystem::path> NearestExistingFolder(const std::filesystem::path &folder);

@@ -1,7 +1,7 @@
 #pragma once
 #include "EffectChannel.h"
 
-// Scroll speed: Whole (ScrollSpeed) as a curve around ×1 and Separate (NoteSpeed) as markers.
+// Scroll speed: Whole (ScrollSpeed) as a curve around 1x and Separate (NoteSpeed) as markers.
 class ScrollSpeedChannel final : public EffectChannel
 {
   public:

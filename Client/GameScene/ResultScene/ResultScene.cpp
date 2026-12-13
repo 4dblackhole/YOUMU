@@ -94,9 +94,7 @@ void ResultScene::PollRecordWrite()
 {
     if (!recordWrite_ || !recordWrite_->Finished())
         return;
-    // RecordSave reports a kept record as an empty error.
-    if (const auto &error = recordWrite_->Error(); !error.empty())
-        recordError_ = error;
+    recordError_ = recordWrite_->Error();
     recordWrite_.reset();
     if (!recordError_ || !recordAlert_)
         return;

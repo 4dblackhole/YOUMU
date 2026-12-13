@@ -40,7 +40,8 @@ bool PlayBackground::Show()
 {
     try
     {
-        auto leased = visuals_->TryLeaseImage(read_.Request().path, read_.Request().fit);
+        const ImageRequest &request = read_.Request().value(); // Update reported it ready.
+        auto leased = visuals_->TryLeaseImage(request.path, request.fit);
         if (auto *const failure = std::get_if<std::string>(&leased))
         {
             if (!shown_)

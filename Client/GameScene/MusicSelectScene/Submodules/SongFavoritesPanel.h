@@ -52,6 +52,10 @@ class SongFavoritesPanel final
     [[nodiscard]] std::optional<std::filesystem::path> PickFile(bool save, const std::wstring &suggestedName) const;
     void ImportCollection();
     void ExportCollection();
+    // The chosen collection in the draft; null without one.
+    [[nodiscard]] const SongFavoriteFolder *Selected() const noexcept;
+    // Chooses the first collection, or none when the draft is empty.
+    void SelectFirst() noexcept;
     void ShowSelected();
     void MoveList(int delta);
     // Puts the selected chart in a folder or takes it out (the check box or anywhere on the folder's name row).
@@ -74,7 +78,7 @@ class SongFavoritesPanel final
     SongCollectionChart label_;
     std::wstring patternName_;
     std::optional<std::wstring> notice_; // The last import or export; none shows the hint.
-    std::uint64_t selected_{};
+    std::optional<std::uint64_t> selected_; // The chosen collection; none while there is none.
     std::size_t first_{};
     // From Initialize until Shutdown, above the panel.
     std::optional<UiNameDialog> nameDialog_;

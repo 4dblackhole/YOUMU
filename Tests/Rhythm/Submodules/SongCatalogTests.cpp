@@ -548,6 +548,12 @@ namespace tests
         Require(SongCatalog::MetadataIndex(directoryTarget, CountPlayableNotes).Load(root).PatternCount() == 1 &&
             std::filesystem::is_directory(directoryTarget),
             "An unusable cache path must preserve both source loading and an existing directory.");
+        {
+            // Without an index file the catalog still reads the songs, scan after scan, and writes nothing.
+            auto memoryOnly = SongCatalog::MetadataIndex(std::nullopt, CountPlayableNotes);
+            Require(memoryOnly.Load(root).PatternCount() == 1 && memoryOnly.Load(root).PatternCount() == 1,
+                    "A catalog without an index file reads the songs on every scan.");
+        }
         WriteTextFile(effect, "Version: invalid\n");
         const auto invalid = load();
         Require(invalid.PatternCount() == 0 && !invalid.Succeeded(),

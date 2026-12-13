@@ -114,7 +114,8 @@ class OptionSettings final
     [[nodiscard]] const OptionValues &Values() const noexcept { return values_; }
     [[nodiscard]] std::filesystem::path SongsRoot() const;
     [[nodiscard]] std::uint64_t Revision() const noexcept { return revision_; }
-    [[nodiscard]] const std::string &LoadWarning() const noexcept { return loadWarning_; }
+    // What the last Load could not use, until the next Save; none when all was used.
+    [[nodiscard]] const std::optional<std::string> &LoadWarning() const noexcept { return loadWarning_; }
     // A value that cannot be used keeps its default (a missing or unreadable file: every value) and the warning is
     // returned; the file as read is copied to Option.ini.bad, since the next save rewrites it. Nothing: all was used.
     [[nodiscard]] std::optional<std::string> Load();
@@ -127,7 +128,7 @@ class OptionSettings final
     const BuiltInAssets &assets_;
     std::filesystem::path path_;
     OptionValues values_;
-    std::string loadWarning_;
+    std::optional<std::string> loadWarning_;
     std::uint64_t revision_{};
 
   public:

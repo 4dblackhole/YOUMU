@@ -128,9 +128,9 @@ std::optional<bool> MusicSelectView::ProcessBrowserAction(const Action &action)
         LeaveSearch();
         return false;
     }
-    if (auto folder = favoriteTabs_.ProcessAction(action))
+    if (const auto tab = favoriteTabs_.ProcessAction(action))
     {
-        selection_.SelectFavoriteFolder(*folder);
+        selection_.SelectFavoriteFolder(tab->folder);
         ShowRebuiltSongs();
         return true;
     }

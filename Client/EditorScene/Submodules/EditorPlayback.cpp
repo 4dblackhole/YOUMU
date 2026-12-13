@@ -44,7 +44,7 @@ std::optional<std::string> EditorPlayback::Toggle()
     }
     if (!audio_ || !audio_->IsInitialized())
         return std::string("The editor audio system is not initialized.");
-    error_.clear();
+    error_.reset();
     wanted_ = true;
     return std::nullopt;
 }
