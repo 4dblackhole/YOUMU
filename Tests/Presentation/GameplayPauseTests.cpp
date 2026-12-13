@@ -14,7 +14,10 @@
 #include "Presentation/BackgroundLayout.h"
 #include "Taiko/Results/TaikoPlayResult.h"
 #include "Taiko/TaikoMode.h"
+#include "Mode/Submodules/SessionHpGauge.h"
 #include "Parsing/LoadCancellation.h"
+#include "Records/RecordReplayCheck.h"
+#include "ScopedTestFolder.h"
 #include "Note/Submodules/RuleBasedNote.h"
 #include "Note/Submodules/TapInputRule.h"
 #include "../CommandChecks.h"
@@ -647,13 +650,6 @@ namespace
     {
       public:
         PlayStatistics Statistics() const noexcept override { return {}; }
-        void RecordInput(const RhythmInputEvent &) override
-        {
-        }
-        void RecordControl(PlayControlEvent event) override
-        {
-            summary_.controls.push_back(event);
-        }
         void Consume(const NoteProcessResult &, bool) override
         {
         }
@@ -671,17 +667,11 @@ namespace
         void ResetJudgements() noexcept override
         {
         }
-        std::unique_ptr<IPlayResult> TakeResult(PlayEndReason reason, RhythmTime time,
-                                              std::uint32_t score,
-                                              std::vector<HpGaugeState> hp = {},
-                                              std::optional<std::vector<HpHistoryPoint>> = std::nullopt) override
+        std::unique_ptr<IPlayResult> TakeResult(PlayOutcome outcome) override
         {
             auto result = std::make_unique<ProbeResult>();
             result->summary = summary_;
-            result->summary.endReason = reason;
-            result->summary.endTime = time;
-            result->summary.score = score;
-            result->summary.hpGauges = std::move(hp);
+            std::move(outcome).MoveInto(result->summary);
             return result;
         }
 
@@ -1321,6 +1311,8 @@ namespace
                 CheckSkip(ctx);
                 CheckSkipStress(ctx);
                 CheckSkipEdges(ctx);
+                CheckRecordedReplay(ctx, PlayEndReason::Completed);
+                CheckRecordedReplay(ctx, PlayEndReason::Interrupted);
                 CheckLocalOffsetKeys(ctx);
                 CheckLocalOffsetKeyMatrix(ctx);
                 CheckPlayWithoutMusic(ctx);
@@ -1754,6 +1746,130 @@ namespace
             Check(skips == 3 && std::ranges::all_of(controls, skipToTarget),
                   "Each SKIP records one Skip control from its press time to the target, without the menu.");
             controller.Shutdown();
+        }
+        // A play of a chart file on the running game clock, from Loading to its record: a key held since before the
+        // clock started, a local offset change, taps at whatever time the frame gives, ESC inside a held Buzz, keys
+        // that change under the menu, Resume with a lead-in, Rewind, then the end or Retire. The record saved from
+        // its result must hold a replay that judges to exactly that record.
+        void CheckRecordedReplay(const UpdateContext &ctx, const PlayEndReason reason)
+        {
+            const ScopedTestFolder folder(std::filesystem::temp_directory_path(), L"YOUMU-real-replay");
+            const auto chart = folder.Path() / "real.ymp", database = folder.Path() / "data" / "plays.sqlite3";
+            // 120 BPM: Don 0 s, Kat 0.5 s, a Don Buzz 1.0-2.0 s, Don 2.5 s, Kat 3.0 s.
+            std::ofstream(chart, std::ios::binary)
+                << "Version: 1\nPattern Name: Real\nMode: Taiko\nBase BPM: 120\n[Pattern]\n0/1,1,0\n1/4,2,0\n1/2,"
+                << static_cast<int>(TaikoNoteType::Buzz) << ",1,,Action=Don,TickDivision=16\n--\n0/1,"
+                << static_cast<int>(TaikoNoteType::Buzz) << ",2\n1/4,1,0\n1/2,2,0\n";
+            GameplayLaunchRequest request{chart, {}, "probe-music.mp3", "Taiko"};
+            request.globalOffsetMs = 7;
+            request.localOffsetMs = -4;
+            request.playOptions.accelerate = 1.1;
+            GameplaySessionController controller(request, playback_, skins_, workers_, false);
+            controller.InitializeSession();
+            Check(controller.SessionReady(), "The replay chart must open from its file.");
+            const auto gauge = CreateSessionHpGauge(controller.Session());
+            controller.SetHpGauges(std::array{std::ref(*gauge)});
+            constexpr std::uint16_t Don = 'C', OtherDon = 'M', Kat = 'D';
+            InputState input;
+            const auto now = [&] { return ctx.audio.CaptureClockSnapshot().performanceCounterTicks; };
+            const auto frame = [&](const double seconds = 0.0)
+            { controller.Update({seconds, ctx.totalSeconds, ctx.updateIndex, input, ctx.audio, {}}); };
+            const auto runUntil = [&](const std::int64_t milliseconds)
+            {
+                const auto started = std::chrono::steady_clock::now();
+                while (controller.Time() < RhythmTime{milliseconds * 1000})
+                {
+                    Check(std::chrono::steady_clock::now() - started < std::chrono::seconds{10}, "The replay play stalled.");
+                    InputStateTestAccess::Begin(input);
+                    frame();
+                    std::this_thread::sleep_for(std::chrono::milliseconds{2});
+                }
+            };
+            const auto edge = [&](const std::uint16_t key, const bool down)
+            {
+                InputStateTestAccess::Begin(input);
+                if (down) InputStateTestAccess::Press(input, key, now());
+                else InputStateTestAccess::Release(input, key, now());
+                frame();
+            };
+            const auto tap = [&](const std::uint16_t key, const std::int64_t milliseconds)
+            {
+                runUntil(milliseconds);
+                edge(key, true);
+                runUntil(milliseconds + 30);
+                edge(key, false);
+            };
+            InputStateTestAccess::Begin(input);
+            InputStateTestAccess::Press(input, OtherDon, now()); // Down before the clock runs: never judged, only held.
+            controller.Start(*services_, RhythmTime{-400'000});
+            WaitForGameplay(controller, ctx);
+            edge(VK_OEM_PLUS, true);
+            edge(VK_OEM_PLUS, false);
+            Check(controller.LocalOffsetChanged(), "The local offset moves before the first note.");
+            tap(Don, -10);
+            tap(Kat, 520);
+            runUntil(990);
+            edge(Don, true); // The Buzz head; from here both Don keys are down.
+            runUntil(1'300);
+            edge(Don, false); // The ticks go on with the key held since Loading.
+            runUntil(1'500);
+            {
+                // ESC and a release right after it in one batch: the release is not judged.
+                InputStateTestAccess::Begin(input);
+                const auto ticks = now();
+                InputStateTestAccess::Press(input, VK_ESCAPE, ticks);
+                InputStateTestAccess::Release(input, OtherDon, ticks + 1);
+                frame();
+            }
+            Check(controller.PauseMenuOpen(), "ESC inside the Buzz opens the menu.");
+            InputStateTestAccess::Begin(input);
+            InputStateTestAccess::Release(input, VK_ESCAPE, now());
+            frame();
+            Check(controller.ResumeFromPause(ctx, RhythmDuration{500'000}), "Resume with a lead-in.");
+            WaitForGameplay(controller, ctx);
+            runUntil(1'700);
+            controller.OpenPauseMenu(ctx);
+            InputStateTestAccess::Begin(input);
+            InputStateTestAccess::Press(input, Don, now()); // Goes down under the menu.
+            frame();
+            Check(controller.RewindFromPause(ctx, 1) && controller.Time() == RhythmTime{3'000},
+                  "Rewind to the first measure, 3 ms in by the compiled offset.");
+            WaitForGameplay(controller, ctx);
+            tap(Kat, 480);
+            runUntil(1'600);
+            edge(Don, false);
+            if (reason == PlayEndReason::Interrupted)
+            {
+                controller.OpenPauseMenu(ctx);
+                controller.RetireFromPause();
+            }
+            else
+            {
+                tap(Don, 2'490);
+                tap(Kat, 3'040);
+                runUntil(3'300);
+                InputStateTestAccess::Begin(input);
+                frame(3.0);
+            }
+            const auto result = controller.TakeResult();
+            controller.Shutdown();
+            if (!result)
+                throw std::runtime_error("The replay play must end with a result.");
+            const auto &summary = result->Summary();
+            Check(summary.endReason == reason && summary.replay.has_value(), "The finished play keeps its replay.");
+            Check(summary.replay->localOffsetChange == RhythmDuration{5'000}, "The replay keeps the offset change.");
+            const PlayRecordStore store(database);
+            store.Save(PlayRecord::From(*result));
+            auto records = store.Query(chart, "Taiko", "", 0, 10);
+            Check(records.size() == 1, "The play is recorded once.");
+            records.front().detail = store.LoadDetail(records.front().id);
+            const auto replay = store.LoadReplay(records.front().id);
+            if (!replay)
+                throw std::runtime_error("The record of a real play must hold its replay.");
+            Check(!CheckRecordReplay(records.front(), *replay),
+                  "The replay of a real play must judge to exactly its record.");
+            std::printf("Real replay: %zu steps, %zu bytes, score %u, %zu controls\n", summary.replay->log.Steps().size(),
+                        replay->data.size(), summary.score, summary.controls.size());
         }
         // A chart whose only note is at position; started at -2 s and running.
         [[nodiscard]] std::unique_ptr<GameplaySessionController> RunningWithNoteAt(const UpdateContext &ctx,

@@ -173,6 +173,7 @@ void GameplaySessionController::ProcessDebugTimeline(const InputState &input,
     const auto before = timer_.Now(clock.performanceCounterTicks);
     const auto after = before + RhythmDuration{deltaMicroseconds};
     audio_.PauseMusicAndStopSamples();
+    session_->DropReplay();
     if (after < before)
     {
         feedback_.push_back(GameplayVisualReset{});

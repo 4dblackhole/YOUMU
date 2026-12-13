@@ -5,10 +5,11 @@
 #include "Gauge/IHpGauge.h"
 #include <algorithm>
 #include "Mode/PlayOptions.h"
+#include "Mode/Replay/AttemptLog.h"
 #include "Mode/Results/PlayControlEvent.h"
 #include "Note/Submodules/NoteTypes.h"
 #include <filesystem>
-#include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -34,12 +35,13 @@ struct PlayResultSummary
     RhythmTime endTime{};
     JudgeLevel judgementLevel;
     PlayOptions playOptions;
-    std::map<PhysicalKey, NoteAction> inputMapping;
-    // Append order resolves ties at the same microsecond. These are the
-    // exact mapped press/release events passed to judgement, including blanks.
-    std::vector<RhythmInputEvent> inputs;
     std::vector<PlayControlEvent> controls;
-    RhythmDuration globalOffset{}; // Reproduce the compiled timing in a future replay.
+    RhythmDuration globalOffset{}; // The compiled offset, local offset included; a replay compiles the chart with it.
+    // The whole attempt, undone parts included. None for a result read back from a record and for an attempt that
+    // cannot be played again.
+    std::optional<AttemptReplay> replay;
+    // The chart file the replay belongs to (ChartFileHash); none when the session was not made from a file.
+    std::optional<std::string> chartHash;
     bool pauseMenuUsed{};
     std::vector<HpGaugeState> hpGauges;
     std::optional<std::vector<HpHistoryPoint>> hpHistory;

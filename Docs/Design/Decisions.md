@@ -648,7 +648,7 @@ SceneStateTests, SkinTests, TitlePlayerTests, EditorAudioViewTests, 화면 캡�
 
 ## DATA-01 결과와 기록
 
-근거: 사용자 확정 + 프로젝트 계약. 구현: 결과·로컬 기록 구현, 리플레이 재생 미구현.
+근거: 사용자 확정 + 프로젝트 계약. 구현: 결과·로컬 기록과 리플레이의 저장·일치 검사 구현, 리플레이 재생·화면 미구현.
 
 - 실제 시도의 정확도·판정·오차·그룹 통계·옵션을 결과로 넘긴다. 논리 노트 평균과 개별 입력 판정 개수의 분모를 섞지 않는다.
 - 결과 화면은 HP 판정이 가능한 정상 종료 실패만 HP 그래프 안에 표시한다. HP가 꺼진 완주는 실패가 아니다.
@@ -657,6 +657,13 @@ SceneStateTests, SkinTests, TitlePlayerTests, EditorAudioViewTests, 화면 캡�
   정확도·점수·HP와는 무관하다. 판정 글자는 처리 비율로 정한다(100% MAX, 99% PERFECT, 90% GREAT, 그 밖 GOOD).
 - 기록은 SQLite이며 게임 폴더의 `Data/Result/plays.sqlite3`다. `%LOCALAPPDATA%`의 옛 기록은 읽지 않는다.
 - 조회 조건은 제한된 내부 조건 텍스트로 만들어 SQL 매개변수로 바인딩한다. 임의 SQL 실행으로 넓히지 않는다.
+- 리플레이는 입력·제어 로그만 저장하고 같은 채보로 다시 판정해 재현한다. 판정 코드가 하나로 남고, 저장한 것이 맞는지
+  기록과 비교해 확인할 수 있다.
+  - 기록되는 플레이 모두(Retire 포함)를 기록 DB 안에 기록과 함께 저장하고 함께 지운다.
+  - 채보를 고치면 그 전의 리플레이는 재생하지 않는다. 그때의 채보는 보관하지 않고 해시로만 확인한다.
+  - 다시 판정한 결과가 기록과 다르면(규칙 변경 등) 재생하지 않는다. 정식 버전을 확정한 뒤 다시 고려한다.
+  - 재생(미구현): Rewind로 취소한 연주는 보이지 않고 위치만 표시한다. 속도를 바꾸면 음높이도 함께 변한다. 이동은 시간
+    단위이고 진행 막대를 끌어서 할 수 있다.
 - 기록에 SCORE·최대 콤보·결과 상세를 저장한다. 기록을 누르면 결과 화면을 다시 보고, 그 화면에는 Back과 Retry가 있다.
 - 기록 필터: 옵션, 결과 상태(Completed·Cleared·Pause menu used), 범위, 시드, Max strokes(Any/1~4)를 지정한 것만 AND로 결합한다.
   미지정은 제한 없음이다. 끈 줄은 값을 남긴 채 조건에서 빠진다. 적용 전에는 조건이 바뀌지 않고
@@ -664,14 +671,14 @@ SceneStateTests, SkinTests, TitlePlayerTests, EditorAudioViewTests, 화면 캡�
 - 스키마는 5다. 모드에만 있는 옵션은 모드가 `IPlayGameMode::OptionDefinitions`로 선언하고 공통
   `PlayOptions::modeOptions`에 키로 담으며, 기록은 `PlayModeOptions` 줄로 저장한다(기록을 Taiko에서 분리).
   Play options·기록 필터·기록 줄은 현재 모드의 정의로 줄을 만든다.
-- 스키마 4 DB는 열 때 한 트랜잭션으로 5로 옮긴다. 스키마 1~3(예전 판정 규칙의 기록)과 옆에 남은
+- 스키마 4 DB는 5로, 5는 6(`Replays` 표)으로 열 때 각각 한 트랜잭션으로 옮긴다. 스키마 1~3(예전 판정 규칙의 기록)과 옆에 남은
   `plays.v<숫자>[ (<숫자>)].sqlite3`는 지운다.
 - 그 밖의 손상·미지원 버전 DB는 오류로 알리고 보존한다. 원본 음원·곡·스킨·설정도 사용자 데이터로 보존한다.
 - 입력·제어 로그와 현재 가지의 최종 통계는 별개다. 취소된 입력도 로그에 남지만, 제어 마커를 무시한
   전체 재판정으로 통계를 다시 만들지 않는다.
 
-상세: [Results](../Features/Gameplay/Results.md), [PlayOptions](../Features/Gameplay/PlayOptions.md).
-검증: PlayResultTests, PlayPauseTests, MusicSelectViewTests, ResultPresentationTests.
+상세: [Results](../Features/Gameplay/Results.md), [PlayOptions](../Features/Gameplay/PlayOptions.md), [Replay](../Features/Gameplay/Replay.md).
+검증: PlayResultTests, PlayPauseTests, ReplayTests, ReplayRecordTests, MusicSelectViewTests, ResultPresentationTests.
 
 ## HP-01 기본 HP 설계
 
@@ -714,12 +721,12 @@ SceneStateTests, SkinTests, TitlePlayerTests, EditorAudioViewTests, 화면 캡�
 | 항목 | 상태 |
 | --- | --- |
 | 추가 HP 게이지(플로팅 등) | 미정 |
-| 리플레이 재생·파일 저장 | 미구현(메모리 입력·제어 로그와 기록 DB는 구현) |
+| 리플레이 재생·화면, 리플레이 파일 내보내기 | 미구현(저장과 일치 검사는 구현, [리플레이](../Features/Gameplay/Replay.md)) |
 | 계산 난이도 | 미정(표시는 `—`) |
 | 랭크 콘텐츠, 서버·라이선스 인증, 공용 미디어 ID, BGA | [검토 제안](Proposals/RankedContent.md), 미구현. 공용 미디어 저장소는 채택하지 않음(곡 폴더가 확정) |
 | 예전 배치 Songs의 이전 도구 | 미구현. 예전 배치 곡은 목록에 나오지 않음 |
 | 곡 이동 때 기록·개별 오프셋 연결 유지 | 미구현. YMP 절대 경로로 이어져 곡 폴더를 옮기거나 이름을 바꾸면 끊김(컬렉션은 채보 해시로 찾아 유지됨) |
-| 음원·채보 해시 검증 | 미구현. 곡 파일에는 적지 않기로 확정, 저장 위치는 미정 |
+| 음원·채보 해시 검증 | 미구현(리플레이만 기록 DB의 채보 해시로 확인). 곡 파일에는 적지 않기로 확정, 저장 위치는 미정 |
 | Taiko 외의 모드, YMP/YME 외의 편집 형식 | 없음. 확장 인터페이스가 있다고 다른 모드를 추정하지 않음 |
 | Penpot의 나머지 시안 요소 | 시안. 구현 여부는 기능 문서로 확인 |
 | UI-02의 남은 항목 | [UI 리디자인](UI.md)의 "미구현" 표시 |

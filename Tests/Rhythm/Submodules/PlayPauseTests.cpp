@@ -36,7 +36,7 @@ namespace tests
         const auto *taiko = dynamic_cast<const TaikoPlayResult *>(result.get());
         if (!taiko)
             throw std::runtime_error("Taiko rewind result required.");
-        Require(taiko->summary.inputs.size() == 7 && taiko->summary.controls.size() == 4 &&
+        Require(taiko->summary.replay->log.Inputs().size() == 7 && taiko->summary.controls.size() == 4 &&
                 taiko->summary.controls[1].inputIndex == 4,
                 "Replay inputs and ordered pause/rewind markers must survive cancellation.");
         Require(taiko->summary.controls[3].inputIndex == 6,
@@ -96,7 +96,7 @@ namespace tests
             Require(taiko->okCount == 0 && taiko->notes[0].accuracy.Units() == 0 &&
                     taiko->notes[0].finalState == NoteState::Missed,
                     "Every unfinished long note must retire as a zero-score logical MISS.");
-            Require(taiko->summary.inputs.size() == 1 && taiko->summary.controls.size() == 2 &&
+            Require(taiko->summary.replay->log.Inputs().size() == 1 && taiko->summary.controls.size() == 2 &&
                     !taiko->summary.CanUseHp(),
                     "The new attempt must omit old controls and preserve its own retirement markers.");
             Require(!taiko->summary.IsCleared(),

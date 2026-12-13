@@ -1,5 +1,6 @@
 #include "Taiko/TaikoMode.h"
 #include "Automation/EffectValidation.h"
+#include "Catalog/ChartHash.h"
 #include "Parsing/ChartParser.h"
 #include "Parsing/LoadCancellation.h"
 #include "Taiko/Submodules/TaikoInputBinding.h"
@@ -39,6 +40,7 @@ ModeLoadResult TaikoMode::LoadSession(
     if (ChartLoadStopped(stop))
         return ModeLoadResult::Cancelled();
     const ChartParser parser;
+    auto chartHash = TryChartFileHash(patternPath);
     ParseResult<PatternDocument> pattern = parser.ParsePatternFile(patternPath);
     ParseResult<EffectDocument> effect;
     const auto resolvedEffect = effectPath ? *effectPath : pattern.document.effectFile.empty()
@@ -68,6 +70,8 @@ ModeLoadResult TaikoMode::LoadSession(
     if (created.cancelled)
         return created;
     result.session = std::move(created.session);
+    if (result.session)
+        result.session->SetChartHash(std::move(chartHash));
     result.diagnostics.insert(result.diagnostics.end(),
                               std::make_move_iterator(created.diagnostics.begin()),
                               std::make_move_iterator(created.diagnostics.end()));
