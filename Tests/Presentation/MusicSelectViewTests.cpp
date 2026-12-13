@@ -2207,7 +2207,8 @@ namespace
         AudioPlaybackManager playback;
         ChartLoadWorkers workers;
         SongLibrary library(playback, options, assets, workers);
-        Check(!library.RefreshCatalogIfChanged(), "Before Initialize nothing is scanned.");
+        library.CheckSongsFolder();
+        Check(!library.CheckingSongsFolder() && !library.PollSongsFolderCheck(), "Before Initialize nothing is checked.");
         library.Initialize(audio);
         // Waits for the scan that started (catalog loading ends), then gives the song count.
         const auto scanned = [&] {
@@ -2220,27 +2221,50 @@ namespace
             return library.Selection().Catalog().songs.size();
         };
         Check(scanned() == 2, "The first scan reads both copies of the test song.");
+        // A check as a screen makes it: the listing runs on a worker; the frame only polls. True when a scan started.
+        long long longestPollMicroseconds = 0;
+        const auto check = [&] {
+            library.CheckSongsFolder();
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+            bool started = false;
+            while (std::chrono::steady_clock::now() < deadline)
+            {
+                const auto poll = std::chrono::steady_clock::now();
+                started = library.PollSongsFolderCheck();
+                longestPollMicroseconds = std::max<long long>(longestPollMicroseconds,
+                    std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - poll).count());
+                if (started || !library.CheckingSongsFolder())
+                    break;
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            }
+            return started;
+        };
         // Stress: 200 entries or returns to the window with nothing changed start no scan.
         int scans = 0;
         const auto start = std::chrono::steady_clock::now();
         for (int round = 0; round < 200; ++round)
-            scans += library.RefreshCatalogIfChanged() ? 1 : 0;
+            scans += check() ? 1 : 0;
         const double each = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / 200;
-        std::cout << "Unchanged Songs check: " << each << " ms each (2 songs).\n";
+        std::cout << "Unchanged Songs check: " << each << " ms each on the worker (2 songs), longest frame poll "
+                  << longestPollMicroseconds << " us.\n";
         Check(scans == 0 && !library.Selection().CatalogLoading(), "200 checks of an unchanged Songs folder scan nothing.");
+        // Many checks asked at once (a window that comes back in front many times quickly) run one listing at a time.
+        for (int round = 0; round < 50; ++round)
+            library.CheckSongsFolder();
+        Check(!check(), "Checks asked many times at once still scan nothing when nothing changed.");
         // Explorer deletes song B: the next check scans and B leaves the list; a second check finds nothing new.
         library.Selection().SelectVisibleSong(1);
         const auto parked = fixture / "Parked";
         std::filesystem::rename(songs / "B", parked);
-        Check(library.RefreshCatalogIfChanged() && scanned() == 1, "A deleted song leaves the list on the next check.");
+        Check(check() && scanned() == 1, "A deleted song leaves the list on the next check.");
         Check(library.FocusedSong() != nullptr && library.Selection().FocusedPosition() == 0,
               "The focus moves from the deleted song to its neighbour.");
-        Check(!library.RefreshCatalogIfChanged(), "Nothing changed since that scan.");
+        Check(!check(), "Nothing changed since that scan.");
         // Restored from the Recycle Bin, then a new song copied in.
         std::filesystem::rename(parked, songs / "B");
-        Check(library.RefreshCatalogIfChanged() && scanned() == 2, "A restored song comes back on the next check.");
+        Check(check() && scanned() == 2, "A restored song comes back on the next check.");
         std::filesystem::copy(source, songs / "C", std::filesystem::copy_options::recursive);
-        Check(library.RefreshCatalogIfChanged() && scanned() == 3, "A song copied in appears on the next check.");
+        Check(check() && scanned() == 3, "A song copied in appears on the next check.");
         library.Shutdown();
         std::error_code ignored;
         std::filesystem::remove_all(fixture, ignored);

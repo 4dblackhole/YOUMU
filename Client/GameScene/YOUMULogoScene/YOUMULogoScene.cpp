@@ -38,7 +38,7 @@ void YOUMULogoScene::Initialize(const EngineServices &services)
 void YOUMULogoScene::BeginScene()
 {
     // Songs added, removed or edited since the last scan (the first entry's Initialize started it).
-    library_->RefreshCatalogIfChanged();
+    library_->CheckSongsFolder();
     keepPlaybackOnExit_ = false;
     // Back from song select: the title plays from the beginning from its first frame, buttons included.
     library_->SyncStart(SongLibrary::Screen::Title);
@@ -59,7 +59,8 @@ void YOUMULogoScene::Update(const UpdateContext &context,
         library_->RefreshCatalog();
     // Back from another program (Explorer deleting or restoring songs).
     else if (context.cameToFront)
-        library_->RefreshCatalogIfChanged();
+        library_->CheckSongsFolder();
+    static_cast<void>(library_->PollSongsFolderCheck());
     library_->PollCatalog();
     library_->ChooseTitleTrack();
     ShowPlayer();
