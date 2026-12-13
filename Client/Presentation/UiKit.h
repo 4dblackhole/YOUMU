@@ -56,6 +56,10 @@ namespace ui_kit
                                                     PhantomCore::Rect bounds, PhantomCore::SliderRange range, float value,
                                                     float valueWidth, std::string name);
     [[nodiscard]] PhantomCore::SliderComponent &SliderOf(PhantomCore::Visual2DNode &node);
+    // A line of text in a text look, placed by the screen; the face is the one for text.
+    [[nodiscard]] PhantomCore::Visual2DNode &Label(const PhantomCore::ControlTextStyle &look,
+                                                   PhantomCore::Visual2DNode &parent, std::wstring text,
+                                                   PhantomCore::TextAlignment alignment, std::string name);
     // A hint: its label, its shortcut written like L"Ctrl+O" (a chord, chips joined by "+") or L"Esc / Enter"
     // (alternatives, joined by "/"), and a lighter note.
     [[nodiscard]] PhantomCore::TooltipContent Hint(std::wstring label, std::wstring_view keys = {},

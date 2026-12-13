@@ -127,6 +127,21 @@ class UiTheme final
         PhantomCore::ControlTextStyle audioWindow, audioCaption;
     };
     [[nodiscard]] const EditorLooks &Editor() const noexcept { return editor_; }
+    // The replay's strip at the bottom of the play screen: Back, the transport and the playback rate look like the
+    // editor's; the bar is the play screen's progress bar (the skin's InGame Progress pictures), higher.
+    struct ReplayLooks
+    {
+        PhantomCore::ButtonStyle back, play, pause, jump, rateStep, rate, changedRate;
+        PhantomCore::SliderStyle bar;
+        PhantomCore::ControlTextStyle time;
+        PhantomCore::Color strip, rule;
+        // Where the original play paused (a flag with two bars) and where it moved its clock (a bracket).
+        PhantomCore::Color flag, flagBars, bracket;
+        // The slanted plate at the top left that names what plays.
+        PhantomCore::ControlFill tag;
+        PhantomCore::ControlTextStyle tagText;
+    };
+    [[nodiscard]] const ReplayLooks &Replay() const noexcept { return replay_; }
     // An alert's plain button (the secondary one over an underline that turns cobalt while pointed) and its
     // irreversible action (Discard: the same in red).
     [[nodiscard]] const PhantomCore::ButtonStyle &AlertButton() const noexcept { return alertButton_; }
@@ -166,6 +181,7 @@ class UiTheme final
     const PhantomCore::ButtonStyle dangerButton_;
     // Filled again from the skin by Refresh.
     EditorLooks editor_;
+    ReplayLooks replay_;
     // The skin images the styles name: the last Refresh's, and the one before it, which screens may still draw until
     // they see the new revision (the next frame).
     std::vector<PhantomCore::ImageLease> images_, previousImages_;

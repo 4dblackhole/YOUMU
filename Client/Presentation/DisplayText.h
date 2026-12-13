@@ -1,6 +1,8 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
+#include <format>
 #include <string>
 #include <string_view>
 
@@ -13,6 +15,8 @@ namespace display_text
     inline constexpr std::wstring_view NoValue = L"—";
     // The signs of signed values: an explicit plus for later or more, a typographic minus for earlier or less.
     inline constexpr std::wstring_view Plus = L"+", Minus = L"−", PlusMinus = L"±";
+    // Between a departure and an arrival.
+    inline constexpr std::wstring_view To = L" → ";
 
     // Plus above zero, Minus below it, nothing at zero.
     template <typename Number> [[nodiscard]] constexpr std::wstring_view SignOf(const Number value) noexcept
@@ -25,6 +29,17 @@ namespace display_text
     [[nodiscard]] inline std::wstring SignedInteger(const std::int64_t value)
     {
         return std::wstring(SignOf(value)) + std::to_wstring(value < 0 ? -value : value);
+    }
+    // A length or a place in a song: "1:05".
+    [[nodiscard]] inline std::wstring MinutesSeconds(const std::int64_t seconds)
+    {
+        return std::format(L"{}:{:02}", seconds / 60, seconds % 60);
+    }
+    // A place in a song to a tenth of a second, cut: "1:05.3". A time before the song's start reads as its start.
+    [[nodiscard]] inline std::wstring MinutesSecondsTenths(const std::int64_t microseconds)
+    {
+        const std::int64_t tenths = std::max(microseconds, std::int64_t{}) / 100'000;
+        return std::format(L"{}.{}", MinutesSeconds(tenths / 10), tenths % 10);
     }
     // The text table's keys of the units written after a number: " ms", " BPM", the "x" of a multiplier, "%".
     inline constexpr std::string_view MillisecondsSuffixKey = "Common.millisecondsSuffix";

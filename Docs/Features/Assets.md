@@ -292,6 +292,7 @@ Menu.Button.Hovered=Menu/bar-hover.png
 ### 진행 막대 그림
 
 경로: `Default Skin/InGame/Progress`. 투명 배경 RGBA PNG 넷이고 따로 교체할 수 있다. 시간 문구는 런타임 글자다.
+리플레이 조작 띠의 막대도 `Track`·`Fill`·`Marker`를 쓴다.
 
 | 파일 | 크기 | 형태 |
 | --- | --- | --- |
