@@ -10,7 +10,6 @@
 #include "Parsing/ChartParser.h"
 #include "Presentation/LaneKeyBeam.h"
 #include "Presentation/ModePresentation.h"
-#include "MusicSelectTestInput.h"
 #include "Presentation/UiErrorLine.h"
 #include "Taiko/TaikoMode.h"
 #include "Time/RhythmTimer.h"
@@ -471,10 +470,10 @@ namespace
         auto &leftKatGlow = firstChild("Input.Key.Glow");
         auto &leftKatFlash = firstChild("Input.Key.PressFlash");
         const auto pressOnly = [&](const std::uint16_t key) {
-            InputState input;
-            InputStateTestAccess::Begin(input);
-            InputStateTestAccess::Key(input, key, true);
-            presenter.UpdateInputPresentation(input, 0.0);
+            PlayKeyState state;
+            state.held.Insert(key);
+            state.pressed.Insert(key);
+            presenter.UpdateInputPresentation(state, 0.0);
         };
         auto &leftKatFace = firstChild("Input.Key.Face");
         pressOnly('F');

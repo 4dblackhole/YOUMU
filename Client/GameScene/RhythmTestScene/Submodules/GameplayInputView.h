@@ -2,6 +2,7 @@
 
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
+#include "GameFlow/PlayInputSource.h"
 #include "Mode/ModeInputLayout.h"
 #include <array>
 
@@ -12,8 +13,8 @@ class GameplayInputView final
 public:
     void Initialize(PhantomCore::ScreenVisual2DManager& visuals, const SkinSetSelection& skin,
         PhantomCore::Visual2DNode& inputPanel);
-    void Update(const ModeInputLayout& layout, const PhantomCore::InputState& input,
-        double deltaSeconds);
+    // state: keys of the session that has this layout.
+    void Update(const ModeInputLayout& layout, const PlayKeyState& state, double deltaSeconds);
     void Shutdown() noexcept;
 
 private:

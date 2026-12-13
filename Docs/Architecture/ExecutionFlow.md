@@ -117,7 +117,7 @@ flowchart TD
 엔진은 `Update`를 가능한 한 자주, `Render`는 주사율에 맞춰 부른다. 판정은 `Update` 안에서 입력 이벤트의 QPC 시각과
 세션의 `RhythmTimer` 하나로만 한다([TIME-01](../Design/Decisions.md#time-01-시간과-입력)).
 
-`Update`의 순서(`GameplaySessionController`, `Client/GameFlow/Submodules/GameplayInput.cpp`):
+`Update`의 순서(`GameplaySessionController`. 2와 3은 [`IPlayInputSource`](Gameplay.md#클래스)인 `KeyboardInputSource`가 한다):
 
 1. 재시작 키와 ESC를 처리한다. ESC가 눌린 묶음에서는 ESC 시각에서 판정을 멈추고 그 뒤의 입력은 노트에 넣지 않는다.
 2. 입력 이벤트를 시각 순서로 `PlaySession`에 넣는다. 입력 사이에 완전히 지나간 노트는 그 입력보다 먼저 처리한다
