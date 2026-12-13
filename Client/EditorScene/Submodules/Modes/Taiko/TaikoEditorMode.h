@@ -33,6 +33,8 @@ class TaikoEditorMode final : public IEditorMode
     void HandleToolKeys(IEditorContext &, const PhantomCore::InputState &) override;
     bool HandleToolKey(IEditorContext &, std::uint16_t);
     std::optional<EditError> PlaceNote(IEditorContext &, MusicalPosition) override;
+    std::optional<MusicalPosition> FindRefusedNote(const IEditorDocument &document,
+                                                   const PatternDocument &pattern) const override;
     bool HasPendingPlacement() const noexcept override
     {
         return pending_.has_value();

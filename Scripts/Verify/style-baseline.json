@@ -174,9 +174,6 @@
  "Client/GameScene/ResultScene/Submodules/ResultViewFactory.cpp": {
   "throw": 1
  },
- "Client/GameScene/ResultScene/Submodules/Taiko/TaikoResultBatchVisual.h": {
-  "shared-ptr-reason": 1
- },
  "Client/GameScene/ResultScene/Submodules/Taiko/TaikoResultHero.cpp": {
   "throw": 2
  },
@@ -283,8 +280,7 @@
   "catch": 1
  },
  "Client/Records/RecordWriter.cpp": {
-  "catch": 2,
-  "shared-ptr-reason": 1
+  "catch": 2
  },
  "Client/Texts/Submodules/LanguageFile.cpp": {
   "enum-switch": 1

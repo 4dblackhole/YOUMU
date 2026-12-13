@@ -72,7 +72,7 @@
 | Highlight·풍선/뎅뎅 그림·남은 타격 배지 | GameplayHighlightView, `NoteLooks/` | TestHighlightJudgementCircle, TestCountOnlyHeadsAndCounters, RunSkinTests |
 | 로딩 화면·화면 오류 줄·준비 실패·개별 오프셋 | `Presentation/UiErrorLine`, RhythmTestScene, GameplayLoadingSettings, LoadingStartWait, GameplayOffsetNotice, `Records/LocalOffsetStore` | TestScreenErrorLine, RunGameplayPauseTests, TestLocalOffsetStore |
 | 판정 인디케이터·판정 글자 | GameplayJudgementView, GameplayFeedbackVisuals.cpp | GameplayJudgementTests |
-| 판정·정확도·POOR·Buzz | `YOUMU.Rhythm`(`Note`, `Judgement`, `Lane`), PlaySession | AccuracyTests, JudgementSequenceTests, InputOrderingTests, BuzzReplayTests, PlayPauseTests, JudgementRegressionTests(기준 hash) |
+| 판정·정확도·POOR·Buzz | `YOUMU.Rhythm`(`Note`, `Judgement`, `Lane`), PlaySession | AccuracyTests, JudgementSequenceTests, InputOrderingTests, RollFocusTests, BuzzReplayTests, PlayPauseTests, JudgementRegressionTests(기준 hash) |
 | Taiko 노트 종류·사운드 정책 | `Modes/Taiko/Submodules` | TaikoModeTests, SoundPolicyTests, EditorModeTests |
 | JudgeLevel | `Rhythm/Judgement`, PatternParser, TaikoSessionBuilder | RhythmCoreTests, ChartParserTests, NewDifficultyTests |
 | HP·게이지 표시 | `Rhythm/Gauge`, `Modes/Mode/Submodules/SessionHpGauge`(생성), GameplayHpView, PlaySession | HpGaugeTests, SongCatalogTests, GameplayJudgementTests, GameplayPauseTests |

@@ -78,6 +78,24 @@ void TaikoEditorMode::SelectTool(int value)
     pending_.reset();
 }
 
+std::optional<MusicalPosition> TaikoEditorMode::FindRefusedNote(const IEditorDocument &document,
+                                                                const PatternDocument &pattern) const
+{
+    // A note beyond the last measure has no time; the document's own check refuses it and says so.
+    if (!std::ranges::all_of(pattern.notes, [](const PatternNote &note) { return note.position.measure < MaximumMeasureCount; }))
+        return std::nullopt;
+    const auto before = NotesAtLongNoteEnds(ResolveTaikoNotes(document.Notes()));
+    const auto after = ResolveTaikoNotes(document.Timeline().CompileNotes(pattern));
+    // A block edit gives its notes new IDs, so a pair it brings is never one the document had.
+    for (std::size_t i = 0; i < after.notes.size(); ++i)
+    {
+        const auto &note = after.notes[i];
+        if (after.places[i] == LongNotePlace::AtEnd && !before.contains({note.note.sourceOrder, note.timing}))
+            return note.note.position;
+    }
+    return std::nullopt;
+}
+
 std::optional<EditError> TaikoEditorMode::PlaceNote(IEditorContext &state, MusicalPosition p)
 {
     // Realtime selection and placement keep the cursor and second-click grid fixed.

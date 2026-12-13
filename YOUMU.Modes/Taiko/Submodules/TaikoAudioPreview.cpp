@@ -61,7 +61,7 @@ TaikoAudioPreview BuildTaikoAudioPreview(const PatternDocument &,
                 return {{}, std::move(error)};
             continue;
         }
-        if (action != TaikoPatternAction::Down || chart.insideLongNote[index])
+        if (action != TaikoPatternAction::Down || chart.places[index] == LongNotePlace::Inside)
             continue;
         TaikoNoteKindOf(note.keyType).AppendTapPreview(note, compiled.timing, writer);
     }

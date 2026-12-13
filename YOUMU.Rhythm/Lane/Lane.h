@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <vector>
@@ -62,7 +63,12 @@ class Lane final
     friend class ScrollGear;
 
     void AdvancePastTerminalNotes() noexcept;
+    // The note the focus moves to at time: the current one, or the first later one within GOOD once the current one is
+    // a late BAD.
     [[nodiscard]] std::size_t GoodFocusIndex(RhythmTime time) const noexcept;
+    // The first note after the current one whose own GOOD range around its head holds time; none when there is none
+    // or a live long note comes before it.
+    [[nodiscard]] std::optional<std::size_t> FirstGoodNoteAfterCurrent(RhythmTime time) const noexcept;
     void ResolveFocus(RhythmTime time, RhythmTime updateTime,
                       std::span<const NoteAction> heldActions, NoteProcessResult &result);
     [[nodiscard]] NoteEvent MakeEarlyBadEvent(const INote &note,
