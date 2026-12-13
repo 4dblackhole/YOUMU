@@ -519,6 +519,13 @@ void SongPreviewController::ReleaseAudio() noexcept
     trackFailed_ = false;
 }
 
+void SongPreviewController::CloseAudioFiles()
+{
+    ReleaseAudio();
+    if (audioSystem_ != nullptr)
+        audioSystem_->ReleaseRetiredClips();
+}
+
 void SongPreviewController::StopPreviewAudio() noexcept
 {
     ReleaseSlots();
