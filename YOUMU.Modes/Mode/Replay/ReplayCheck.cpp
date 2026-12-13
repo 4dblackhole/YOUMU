@@ -1,7 +1,6 @@
 #include "ReplayCheck.h"
 #include "Mode/Submodules/PlaySession.h"
 #include "Mode/Submodules/SessionHpGauge.h"
-#include <algorithm>
 #include <array>
 #include <functional>
 #include <tuple>
@@ -27,13 +26,21 @@ namespace
         void operator()(const AttemptRetire &retire) const { session.RetireRemaining(retire.time); }
     };
 
-    [[nodiscard]] bool FitsLayout(const AttemptReplay &replay, const ModeInputLayout &layout)
+    // The mode's layout with the replay's keys, or nothing when its columns are not the mode's or hold more slots.
+    [[nodiscard]] std::optional<ModeInputLayout> LayoutOf(const AttemptReplay &replay, ModeInputLayout layout)
     {
-        return std::ranges::all_of(replay.inputMapping, [&layout](const auto &mapped)
-                                   {
-                                       return std::ranges::find(layout.bindings, mapped.second,
-                                                                &ModeInputBinding::action) != layout.bindings.end();
-                                   });
+        if (replay.keys.size() != layout.bindings.size())
+            return std::nullopt;
+        for (auto &binding : layout.bindings)
+        {
+            const auto recorded = replay.keys.find(binding.id);
+            const auto slots = binding.keys.size();
+            if (recorded == replay.keys.end() || recorded->second.size() > slots)
+                return std::nullopt;
+            binding.keys = recorded->second;
+            binding.keys.resize(slots, 0);
+        }
+        return layout;
     }
 
     // What a record keeps in columns beside the detail and a replay decides.
@@ -53,9 +60,12 @@ void RunAttemptStep(PlaySession &session, const AttemptStep &step)
 std::variant<std::unique_ptr<IPlayResult>, ReplayProblem> RunReplay(PlaySession &session, const AttemptReplay &replay,
                                                                     const PlayResultSummary &recorded)
 {
-    if (!FitsLayout(replay, session.InputLayout()))
+    auto layout = LayoutOf(replay, session.InputLayout());
+    if (!layout)
         return ReplayProblem::Damaged;
-    session.SetInputMapping(replay.inputMapping);
+    auto mapping = InputMappingOf(*layout);
+    session.SetInputLayout(std::move(*layout));
+    session.SetInputMapping(std::move(mapping));
     const auto gauge = CreateSessionHpGauge(session);
     session.SetHpGauges(std::array{std::ref(*gauge)});
     session.SetResultInitialTime(recorded.initialTime);

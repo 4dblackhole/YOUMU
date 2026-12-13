@@ -1,8 +1,12 @@
 #include "ReplayFormat.h"
+#include <algorithm>
 #include <array>
 #include <concepts>
 #include <cstdint>
+#include <iterator>
 #include <limits>
+#include <string>
+#include <utility>
 
 namespace
 {
@@ -34,11 +38,18 @@ namespace
     // The shortest step: its kind and a one-byte time.
     constexpr std::size_t MinimumStepBytes = 2;
 
-    using InputMapping = std::map<PhysicalKey, NoteAction>;
-
-    [[nodiscard]] constexpr std::size_t HeldBytes(const std::size_t mappedKeys) noexcept
+    [[nodiscard]] constexpr std::size_t HeldBytes(const std::size_t assignedKeys) noexcept
     {
-        return (mappedKeys + BitsPerByte - 1) / BitsPerByte;
+        return (assignedKeys + BitsPerByte - 1) / BitsPerByte;
+    }
+
+    // The keys of every column in the format's order, without the unassigned slots: the bits of a clock step.
+    [[nodiscard]] std::vector<PhysicalKey> AssignedKeys(const InputKeyOverrides &columns)
+    {
+        std::vector<PhysicalKey> assigned;
+        for (const auto &[id, keys] : columns)
+            std::ranges::copy_if(keys, std::back_inserter(assigned), [](const PhysicalKey key) { return key != 0; });
+        return assigned;
     }
 
     class ByteWriter final
@@ -130,7 +141,8 @@ namespace
     {
       public:
         // Both are borrowed for one EncodeReplay call.
-        StepWriter(ByteWriter &out, const InputMapping &mapping) noexcept : out_(out), mapping_(mapping)
+        StepWriter(ByteWriter &out, const std::span<const PhysicalKey> assigned) noexcept
+            : out_(out), assigned_(assigned)
         {
         }
         void operator()(const AttemptInput &input)
@@ -142,14 +154,10 @@ namespace
         {
             Begin(StepKind::Clock, clock.time);
             std::array<std::uint8_t, HeldBytes(PhysicalKeySet::Capacity)> held{};
-            std::size_t bit = 0;
-            for (const auto &[key, action] : mapping_)
-            {
-                if (clock.heldKeys.Contains(key))
+            for (std::size_t bit = 0; bit < assigned_.size(); ++bit)
+                if (clock.heldKeys.Contains(assigned_[bit]))
                     held[bit / BitsPerByte] |= static_cast<std::uint8_t>(1U << (bit % BitsPerByte));
-                ++bit;
-            }
-            for (std::size_t i = 0; i < HeldBytes(mapping_.size()); ++i)
+            for (std::size_t i = 0; i < HeldBytes(assigned_.size()); ++i)
                 out_.Integer(held[i]);
         }
         void operator()(const AttemptPause &pause)
@@ -179,7 +187,7 @@ namespace
             previous_ = time;
         }
         ByteWriter &out_;
-        const InputMapping &mapping_;
+        std::span<const PhysicalKey> assigned_;
         RhythmTime previous_{};
     };
 
@@ -188,7 +196,7 @@ namespace
     {
       public:
         // Both are borrowed for one DecodeReplay call.
-        StepReader(ByteReader &in, const InputMapping &mapping) noexcept : in_(in), mapping_(mapping)
+        StepReader(ByteReader &in, const std::span<const PhysicalKey> assigned) noexcept : in_(in), assigned_(assigned)
         {
         }
         [[nodiscard]] AttemptStep Read()
@@ -227,41 +235,68 @@ namespace
         [[nodiscard]] PhysicalKey Key() noexcept
         {
             const PhysicalKey key = in_.Integer<std::uint8_t>();
-            if (!mapping_.contains(key))
+            if (std::ranges::find(assigned_, key) == assigned_.end())
                 in_.Fail();
             return key;
         }
         [[nodiscard]] PhysicalKeySet HeldKeys()
         {
             PhysicalKeySet held;
-            std::size_t bit = 0;
             std::uint8_t bits{};
-            for (const auto &[key, action] : mapping_)
+            for (std::size_t bit = 0; bit < assigned_.size(); ++bit)
             {
-                if (bit++ % BitsPerByte == 0)
+                if (bit % BitsPerByte == 0)
                     bits = in_.Integer<std::uint8_t>();
                 if ((bits & 1U) != 0)
-                    held.Insert(key);
+                    held.Insert(assigned_[bit]);
                 bits >>= 1;
             }
             return held;
         }
         ByteReader &in_;
-        const InputMapping &mapping_;
+        std::span<const PhysicalKey> assigned_;
         RhythmTime previous_{};
     };
 
-    [[nodiscard]] InputMapping ReadMapping(ByteReader &in)
+    void WriteColumns(ByteWriter &out, const InputKeyOverrides &columns)
     {
-        InputMapping mapping;
-        for (auto left = in.Integer<std::uint16_t>(); left > 0 && !in.Failed(); --left)
+        out.Integer(static_cast<std::uint8_t>(columns.size()));
+        for (const auto &[id, keys] : columns)
         {
-            const auto key = in.Integer<std::uint16_t>();
-            const auto action = in.Integer<std::uint32_t>();
-            if (key >= PhysicalKeySet::Capacity || !mapping.emplace(key, action).second)
-                in.Fail();
+            out.Integer(static_cast<std::uint8_t>(id.size()));
+            for (const char c : id)
+                out.Integer(static_cast<std::uint8_t>(c));
+            out.Integer(static_cast<std::uint8_t>(keys.size()));
+            for (const auto key : keys)
+                out.Integer(static_cast<std::uint8_t>(key));
         }
-        return mapping;
+    }
+
+    // Columns out of order, named twice or not at all, and a key in two slots fail the reader.
+    [[nodiscard]] InputKeyOverrides ReadColumns(ByteReader &in)
+    {
+        InputKeyOverrides columns;
+        PhysicalKeySet used;
+        std::string previous;
+        for (auto left = in.Integer<std::uint8_t>(); left > 0 && !in.Failed(); --left)
+        {
+            std::string id(in.Integer<std::uint8_t>(), '\0');
+            for (char &c : id)
+                c = static_cast<char>(in.Integer<std::uint8_t>());
+            if (id <= previous)
+                in.Fail();
+            std::vector<PhysicalKey> keys(in.Integer<std::uint8_t>());
+            for (auto &key : keys)
+            {
+                key = in.Integer<std::uint8_t>();
+                if (key != 0 && used.Contains(key))
+                    in.Fail();
+                used.Insert(key);
+            }
+            previous = id;
+            columns.emplace(std::move(id), std::move(keys));
+        }
+        return columns;
     }
 } // namespace
 
@@ -272,15 +307,11 @@ std::vector<std::byte> EncodeReplay(const AttemptReplay &replay)
         out.Integer(static_cast<std::uint8_t>(c));
     out.Integer(FormatVersion);
     out.Integer(static_cast<std::uint64_t>(replay.localOffsetChange.count()));
-    out.Integer(static_cast<std::uint16_t>(replay.inputMapping.size()));
-    for (const auto &[key, action] : replay.inputMapping)
-    {
-        out.Integer(key);
-        out.Integer(action);
-    }
+    WriteColumns(out, replay.keys);
     const auto steps = replay.log.Steps();
     out.Integer(static_cast<std::uint32_t>(steps.size()));
-    StepWriter writer(out, replay.inputMapping);
+    const auto assigned = AssignedKeys(replay.keys);
+    StepWriter writer(out, assigned);
     for (const auto &step : steps)
         std::visit(writer, step);
     return out.Take();
@@ -301,12 +332,13 @@ std::variant<AttemptReplay, ReplayProblem> DecodeReplay(const std::span<const st
     replay.localOffsetChange = RhythmDuration{static_cast<std::int64_t>(in.Integer<std::uint64_t>())};
     if (!IsUsableTime(replay.localOffsetChange))
         return ReplayProblem::Damaged;
-    replay.inputMapping = ReadMapping(in);
+    replay.keys = ReadColumns(in);
     const auto steps = in.Integer<std::uint32_t>();
     if (in.Failed() || steps > in.Left() / MinimumStepBytes)
         return ReplayProblem::Damaged;
     replay.log.Reserve(steps);
-    StepReader reader(in, replay.inputMapping);
+    const auto assigned = AssignedKeys(replay.keys);
+    StepReader reader(in, assigned);
     for (std::uint32_t i = 0; i < steps && !in.Failed(); ++i)
         replay.log.Add(reader.Read());
     if (in.Failed() || in.Left() != 0)

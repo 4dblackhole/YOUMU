@@ -110,6 +110,10 @@ namespace tests
         Require(replay.has_value() && !record.replay, "The replay is read for one record, not by the query.");
         Require(!CheckRecordReplay(record, *replay), "A stored replay gives the stored result, options included.");
 
+        const auto stored = DecodeReplay(replay->data);
+        Require(std::get<AttemptReplay>(stored).keys.at("LeftDon") == std::vector<PhysicalKey>{'S', 0, 0, 'A'},
+                "The stored replay names the column and slot of the player's own keys.");
+
         const auto changed = [&](const auto &change)
         {
             auto other = record;

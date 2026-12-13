@@ -58,6 +58,7 @@ namespace tests
     void TestReplayAttemptLifetime();
     void TestReplayFormat();
     void TestReplayFormatDamage();
+    void TestReplayKeyColumns();
     void TestReplayChangedBytes();
     void TestReplayLongChart();
     void TestRecordReplayCheck();

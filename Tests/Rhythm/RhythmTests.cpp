@@ -96,6 +96,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestReplayAttemptLifetime", TestReplayAttemptLifetime},
         {"TestReplayFormat", TestReplayFormat},
         {"TestReplayFormatDamage", TestReplayFormatDamage},
+        {"TestReplayKeyColumns", TestReplayKeyColumns},
         {"TestReplayChangedBytes", TestReplayChangedBytes},
         {"TestReplayLongChart", TestReplayLongChart},
         {"TestRecordReplayCheck", TestRecordReplayCheck},
