@@ -75,21 +75,34 @@ bool SongLibrary::PollCatalog()
 
 void SongLibrary::CheckSongsFolder()
 {
-    // Before the first screen's Initialize nothing was scanned; another folder is scanned by the screens at once; a
-    // running scan already reads the folder as it is.
-    if (!initialized_ || SongsRootChanged() || catalogLoader_.Scanning())
-        return;
-    catalogLoader_.StartCheck(options_->SongsRoot());
+    // Before the first screen's Initialize nothing was scanned; that Initialize starts the first scan.
+    if (initialized_)
+        ++requestedChecks_;
 }
 
 bool SongLibrary::PollSongsFolderCheck()
 {
-    const auto stamp = catalogLoader_.PollCheck();
-    if (!stamp || catalogLoader_.Scanning() || SongsRootChanged())
-        return false;
-    if (catalogStamp_ == stamp)
-        return false;
-    return RefreshCatalog();
+    // A listing that began before the newest request (the player went to Explorer or the editor meanwhile) may miss
+    // what changed: it answers nothing and another listing follows. One that ran during a scan waits for it too.
+    if (const auto stamp = catalogLoader_.PollCheck())
+    {
+        const bool current = listedChecks_ == requestedChecks_;
+        if (current && !catalogLoader_.Scanning() && !SongsRootChanged())
+        {
+            answeredChecks_ = listedChecks_;
+            return catalogStamp_ != stamp && RefreshCatalog();
+        }
+    }
+    // A scan reads the folder as it begins; a request made while it runs is listed once it is done, so a change in
+    // the middle of a long first scan is still seen. Another Songs folder is scanned by the screens at once.
+    const bool waiting = answeredChecks_ != requestedChecks_;
+    const bool free = !catalogLoader_.Checking() && !catalogLoader_.Scanning();
+    if (waiting && free && !SongsRootChanged())
+    {
+        listedChecks_ = requestedChecks_;
+        catalogLoader_.StartCheck(options_->SongsRoot());
+    }
+    return false;
 }
 
 void SongLibrary::StopVanishedTrack()

@@ -2265,6 +2265,35 @@ namespace
         Check(check() && scanned() == 2, "A restored song comes back on the next check.");
         std::filesystem::copy(source, songs / "C", std::filesystem::copy_options::recursive);
         Check(check() && scanned() == 3, "A song copied in appears on the next check.");
+        // A listing that finished before the folder changed and a newer request came (the player left for the editor,
+        // saved, and came back) answers nothing: another listing sees the change.
+        library.CheckSongsFolder();
+        static_cast<void>(library.PollSongsFolderCheck());
+        std::this_thread::sleep_for(std::chrono::milliseconds{300});
+        std::filesystem::copy(source, songs / "D", std::filesystem::copy_options::recursive);
+        Check(check() && scanned() == 4, "A listing older than the newest request is listed again and sees the new song.");
+        // A request made while a scan runs waits for it, then is listed: a song removed meanwhile still leaves.
+        const auto settle = [&] {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+            while (std::chrono::steady_clock::now() < deadline)
+            {
+                static_cast<void>(library.PollSongsFolderCheck());
+                static_cast<void>(library.PollCatalog());
+                if (!library.Selection().CatalogLoading() && !library.CheckingSongsFolder())
+                    break;
+                std::this_thread::sleep_for(std::chrono::milliseconds{2});
+            }
+            return library.Selection().Catalog().songs.size();
+        };
+        Check(library.RefreshCatalog(), "A scan starts (as an import or a deletion starts one).");
+        library.CheckSongsFolder();
+        std::filesystem::rename(songs / "C", fixture / "ParkedC");
+        Check(settle() == 3, "A song removed while a scan runs leaves once the waiting request is listed.");
+        // Requests made while the screen cannot scan (an osu! import busy) wait and are answered afterwards.
+        std::filesystem::rename(fixture / "ParkedC", songs / "C");
+        library.CheckSongsFolder();
+        library.CheckSongsFolder();
+        Check(library.CheckingSongsFolder() && settle() == 4, "Waiting requests are answered once polling resumes.");
         library.Shutdown();
         std::error_code ignored;
         std::filesystem::remove_all(fixture, ignored);

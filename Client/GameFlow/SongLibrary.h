@@ -2,6 +2,7 @@
 #include "PhantomCore.h"
 #include "App/OptionSettings.h"
 #include "Catalog/SongsFolderStamp.h"
+#include <cstdint>
 #include <optional>
 #include "GameScene/MusicSelectScene/Submodules/SongCatalogLoader.h"
 #include "GameScene/MusicSelectScene/Submodules/SongPreviewController.h"
@@ -45,14 +46,21 @@ class SongLibrary final
     // fresh entries replace them; a different folder starts from an empty list and forgets the song.
     // Returns false when the same folder is already being scanned.
     bool RefreshCatalog();
-    // Songs changed outside the game (Explorer): lists the Songs folder on a worker (SongsFolderStamp: song
-    // folders, Music and chart set files, no file opened), so the frame does not wait. Screens call it on entry and
-    // when the window comes back in front; nothing before Initialize, or while a scan or a check runs.
+    // Songs changed outside the game (Explorer): asks for a look at the Songs folder. Screens ask on entry and when
+    // the window comes back in front; the request waits (a scan or another listing running, an import busy) until
+    // PollSongsFolderCheck can answer it. Nothing before Initialize.
     void CheckSongsFolder();
-    // Each frame: when the listing is done and differs from the one the last scan began with (a song, chart set or
-    // catalog file added, removed, renamed or rewritten), starts a scan. Returns whether a scan started.
+    // Each frame a screen may scan: lists the Songs folder on a worker for the waiting requests (SongsFolderStamp:
+    // song folders, Music and chart set files, no file opened), so the frame does not wait. A listing that answers
+    // every request made before it began and differs from the one the last scan began with (a song, chart set or
+    // catalog file added, removed, renamed or rewritten) starts a scan; a listing older than a newer request is
+    // listed again. Returns whether a scan started.
     bool PollSongsFolderCheck();
-    [[nodiscard]] bool CheckingSongsFolder() const noexcept { return catalogLoader_.Checking(); }
+    // Whether a request still waits for its answer or a listing runs.
+    [[nodiscard]] bool CheckingSongsFolder() const noexcept
+    {
+        return answeredChecks_ != requestedChecks_ || catalogLoader_.Checking();
+    }
     [[nodiscard]] bool SongsRootChanged() const;
     // Publishes scanned songs. Returns true when the list changed.
     bool PollCatalog();
@@ -95,6 +103,9 @@ class SongLibrary final
     std::filesystem::path catalogRoot_;
     // The Songs folder as the last finished scan began reading it; none before the first one.
     std::optional<SongsFolderStamp> catalogStamp_;
+    // Requests counted as they come (CheckSongsFolder); the count the running or last listing began for; the count
+    // answered. A listing answers only when no request came after it began.
+    std::uint64_t requestedChecks_{}, listedChecks_{}, answeredChecks_{};
     std::mt19937 random_{std::random_device{}()};
     bool initialized_{};
     // Set once a song was picked for the title or heard in song select; a new Songs folder clears it.

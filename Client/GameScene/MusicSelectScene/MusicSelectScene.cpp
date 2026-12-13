@@ -44,7 +44,7 @@ void MusicSelectScene::BeginScene()
 {
     library_->LoadFavorites();
     // Initialize started the first load. Re-entry sees songs added, removed or edited since the last scan.
-    if (!firstEntry_ && !osuImport_.Busy())
+    if (!firstEntry_)
         library_->CheckSongsFolder();
     firstEntry_ = false;
     view_.RebuildVisibleSongs();
@@ -77,8 +77,9 @@ void MusicSelectScene::Update(const UpdateContext &context, SceneManager &scenes
 {
     if (library_->SongsRootChanged())
         RefreshCatalog();
-    // Back from another program (Explorer deleting or restoring songs): the list follows what changed.
-    else if (context.cameToFront && !osuImport_.Busy())
+    // Back from another program (Explorer deleting or restoring songs): the list follows what changed. During an osu!
+    // import the request waits and is answered once the import ends, whatever its result.
+    else if (context.cameToFront)
         library_->CheckSongsFolder();
     if (!osuImport_.Busy() && library_->PollSongsFolderCheck())
         CatalogScanStarted();
