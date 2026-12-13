@@ -1,4 +1,5 @@
 #include "ScrollSpeedChannel.h"
+#include "Presentation/DisplayText.h"
 #include <format>
 using namespace PhantomCore;
 
@@ -7,7 +8,8 @@ namespace theme = ui_colors::theme;
 
 std::wstring ScrollSpeedChannel::HeadValue(MusicalPosition cursor) const
 {
-    return std::format(L"×{:.2f}", state_->Document().EffectValueAt(EffectCommandType::ScrollSpeed, cursor));
+    return std::format(L"{:.2f}{}", state_->Document().EffectValueAt(EffectCommandType::ScrollSpeed, cursor),
+                       texts_->Get(display_text::MultiplierSuffixKey));
 }
 
 void ScrollSpeedChannel::DrawLane(const ComposeLane &lane)
@@ -29,7 +31,8 @@ void ScrollSpeedChannel::DrawLane(const ComposeLane &lane)
         const float y = scale.Y(command.beginValue);
         const bool selected = SelectedRow(RowOf(command));
         Box({x - 5, y - 5, 10, 10}, selected ? theme::BrandDeep : theme::Sun, 2);
-        Label({x + 9, y - 8, 60, 16}, L"×" + std::format(L"{:g}", command.beginValue),
+        Label({x + 9, y - 8, 60, 16},
+              std::format(L"{:g}{}", command.beginValue, texts_->Get(display_text::MultiplierSuffixKey)),
               {12, theme::BrandDeep, TextAlignment::Leading, 800, true});
     }
 }

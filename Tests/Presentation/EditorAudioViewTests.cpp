@@ -1479,7 +1479,14 @@ int main(int argc, char** argv)
             awaitVoice();
             Check(previewLoadCalls == 6, "Returning to song select reopens the released song");
             preview.StopPreviewAudio();
-            Check(playback.PlaybackCount() == 0 && preview.CurrentTrack().empty(), "Stopping preview must stop its own voice");
+            Check(playback.PlaybackCount() == 0 && !preview.CurrentTrack(), "Stopping preview must stop its own voice");
+            // A song without a sound (the YMM names none, or its file is gone) after one that has it.
+            preview.SyncTrack(song.audioPath, false, 0);
+            Check(preview.CurrentTrack() == song.audioPath, "The song with a sound is the current one");
+            preview.SyncTrack(std::nullopt, true, 0);
+            Check(!preview.CurrentTrack() && !preview.TrackFailed() &&
+                      preview.State().Transport() == MusicTransport::Stopped,
+                  "A song without a sound leaves nothing to play and is no failure");
             for (int i = 0; i < 10; ++i) static_cast<void>(preview.UpdatePreviewAudio(.02, SongPreviewController::EndBehavior::Repeat));
             preview.Shutdown();
 

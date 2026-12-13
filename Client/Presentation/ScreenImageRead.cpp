@@ -9,24 +9,24 @@ using namespace PhantomCore;
 void ScreenImageRead::Start(const std::filesystem::path &path)
 {
     DropPending();
-    request_ = {path, screen_};
-    pending_ = !path.empty();
+    request_ = ImageRequest{path, screen_};
+    pending_ = true;
 }
 
 ScreenImageReadOutcome ScreenImageRead::Update()
 {
     // A picture shown or still decoding for a smaller screen is read again; the shown one stays until then.
-    if (!request_.path.empty() && ImageFitGrew(request_.fit, screen_))
+    if (request_ && ImageFitGrew(request_->fit, screen_))
     {
         DropPending();
-        request_.fit = screen_;
+        request_->fit = screen_;
         pending_ = true;
     }
-    if (!pending_)
+    if (!pending_ || !request_)
         return {};
     if (rendering_ != nullptr)
     {
-        auto status = rendering_->PrepareImages(std::span{&request_, 1});
+        auto status = rendering_->PrepareImages(std::span{&*request_, 1});
         if (auto *const reason = std::get_if<std::string>(&status))
         {
             pending_ = false;
@@ -41,11 +41,11 @@ ScreenImageReadOutcome ScreenImageRead::Update()
 
 void ScreenImageRead::DropPending() noexcept
 {
-    if (!std::exchange(pending_, false) || rendering_ == nullptr)
+    if (!std::exchange(pending_, false) || rendering_ == nullptr || !request_)
         return;
     try
     {
-        rendering_->ReleasePreparedImages(std::span{&request_, 1});
+        rendering_->ReleasePreparedImages(std::span{&*request_, 1});
     }
     catch (const std::exception &) // style-allow(catch): the list of a noexcept drop may fail to allocate; nothing is lost.
     {
@@ -56,5 +56,5 @@ void ScreenImageRead::DropPending() noexcept
 void ScreenImageRead::Clear() noexcept
 {
     DropPending();
-    request_ = {};
+    request_.reset();
 }

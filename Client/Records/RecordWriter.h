@@ -5,6 +5,7 @@
 #include <atomic>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 
 // How one queued record save ended. The writer fills it on its thread; the Scene that queued the save reads it.
@@ -16,15 +17,15 @@ class RecordSave final
     {
         return finished_.load(std::memory_order_acquire);
     }
-    // Why the save failed; empty when it kept the record. Read only after Finished.
-    [[nodiscard]] const std::string &Error() const noexcept
+    // Why the save failed; none when it kept the record. Read only after Finished.
+    [[nodiscard]] const std::optional<std::string> &Error() const noexcept
     {
         return error_;
     }
 
   private:
     friend class RecordWriter;
-    std::string error_;
+    std::optional<std::string> error_;
     std::atomic<bool> finished_{};
 };
 

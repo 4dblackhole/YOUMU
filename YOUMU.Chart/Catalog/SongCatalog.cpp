@@ -409,7 +409,8 @@ SongCatalogLoadResult SongCatalog::Load(
         musicCache_.clear();
         patternCache_.clear();
         effectCache_.clear();
-        ReadIndex(songsRoot);
+        if (cacheFile_)
+            ReadIndex(*cacheFile_, songsRoot);
         cachedRoot_ = songsRoot;
     }
     SongCatalogLoadResult result;
@@ -476,8 +477,8 @@ SongCatalogLoadResult SongCatalog::Load(
     // A cancelled scan leaves the index for the next one to write (it stays dirty).
     if (ChartLoadStopped(stop))
         return CancelledCatalog();
-    if (metadataOnly_ && cacheDirty_)
-        WriteIndex(songsRoot);
+    if (metadataOnly_ && cacheDirty_ && cacheFile_)
+        WriteIndex(*cacheFile_, songsRoot);
     return result;
 }
 

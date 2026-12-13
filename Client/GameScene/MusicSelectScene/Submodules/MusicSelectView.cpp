@@ -335,11 +335,10 @@ void MusicSelectView::RefreshSelectionPresentation()
     artwork_.SetScreen(ScreenFit());
     // Song select shows the chart BG centred; its authored offset is for the loading, play and result screens.
     if (pattern != nullptr)
-        artwork_.SetImage(SongLayout::BackgroundPathOfPattern(pattern->patternPath, pattern->pattern.backgroundFile)
-                              .value_or(std::filesystem::path{}),
+        artwork_.SetImage(SongLayout::BackgroundPathOfPattern(pattern->patternPath, pattern->pattern.backgroundFile),
                           viewport);
     else
-        artwork_.SetImage({}, viewport);
+        artwork_.SetImage(std::nullopt, viewport);
     parts_->information.Show(song, pattern, selection_.Notation());
     parts_->footer.ShowError(LaunchErrorText(selection_, MusicSelect(*texts_)));
     parts_->footer.SetGoEnabled(pattern != nullptr);

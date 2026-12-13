@@ -29,13 +29,13 @@ class ScreenImageRead final
     }
     // The screen pixels the image covers; Update reads again when it needs a larger step than the read.
     void SetScreen(PhantomCore::ImageFit screen) noexcept { screen_ = screen; }
-    // Reads path for the screen, dropping a read of another picture still being decoded. An empty path reads
-    // nothing.
+    // Reads path for the screen, dropping a read of another picture still being decoded.
     void Start(const std::filesystem::path &path);
     // Reads again when the screen grew past the read's step, then polls the read.
     [[nodiscard]] ScreenImageReadOutcome Update();
-    // The picture and the fit it is read for (or was last read for).
-    [[nodiscard]] const PhantomCore::ImageRequest &Request() const noexcept { return request_; }
+    // The picture and the fit it is read for (or was last read for); none before a Start and after Clear. It is there
+    // whenever Update reports ready.
+    [[nodiscard]] const std::optional<PhantomCore::ImageRequest> &Request() const noexcept { return request_; }
     // Forgets a read still being decoded; its decoded pixels are dropped.
     void DropPending() noexcept;
     // Forgets the picture too.
@@ -48,7 +48,7 @@ class ScreenImageRead final
     }
 
   private:
-    PhantomCore::ImageRequest request_;
+    std::optional<PhantomCore::ImageRequest> request_;
     PhantomCore::ImageFit screen_{};
     // The engine's, borrowed (see Initialize); null in tests.
     PhantomCore::Borrowed<PhantomCore::Visual2DRenderSystem> rendering_;

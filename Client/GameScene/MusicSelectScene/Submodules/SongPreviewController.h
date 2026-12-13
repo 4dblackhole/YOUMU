@@ -55,11 +55,12 @@ class SongPreviewController final
     {
         audioSystem_ = PhantomCore::Borrowed<PhantomCore::AudioSystem>(audio);
     }
-    // Makes audioPath the current song. startMicroseconds is where it starts and repeats: song select's chosen chart
+    // Makes audioPath the current song; none (no song, or one without a sound) leaves nothing to play.
+    // startMicroseconds is where it starts and repeats: song select's chosen chart
     // preview position, 0 on the title. A different song starts there; the same song keeps its transport and takes
     // startMicroseconds only for its next start (a repeat, a restart, a play after a stop). resume plays it if it was
     // paused or stopped. A start at or past the song's end plays from the beginning and is logged once.
-    void SyncTrack(const std::filesystem::path &audioPath, bool resume, std::uint64_t startMicroseconds);
+    void SyncTrack(const std::optional<std::filesystem::path> &audioPath, bool resume, std::uint64_t startMicroseconds);
     // Takes startMicroseconds for the current song's next start without changing the song (a screen's first frame).
     void SetStartPosition(std::uint64_t startMicroseconds) noexcept;
     // Starts the current song again from its start position, even when it is the same file.
@@ -92,12 +93,13 @@ class SongPreviewController final
     // Hands clips that are still busy to the audio system before it shuts down.
     void Shutdown() noexcept;
 
-    [[nodiscard]] const std::filesystem::path &CurrentTrack() const noexcept { return trackPath_; }
+    // The current song's audio file; none without one.
+    [[nodiscard]] const std::optional<std::filesystem::path> &CurrentTrack() const noexcept { return trackPath_; }
     [[nodiscard]] const MusicPlayerState &State() const noexcept { return transport_; }
     [[nodiscard]] bool TrackFailed() const noexcept { return trackFailed_; }
 
   private:
-    void BeginTrack(const std::filesystem::path &audioPath);
+    void BeginTrack(const std::optional<std::filesystem::path> &audioPath);
     // The current song's transport starts again at its start position (a repeat or a restart).
     void BeginTransport();
     // The start position where a voice can start in the song's known length, or else 0 (and the game log says so
@@ -125,7 +127,7 @@ class SongPreviewController final
     std::array<PreviewSlot, 2> previewSlots_{};
     std::optional<std::size_t> currentPreviewSlot_;
     std::optional<std::size_t> pendingPreviewSlot_;
-    std::filesystem::path trackPath_;
+    std::optional<std::filesystem::path> trackPath_;
     MusicPlayerState transport_;
     // Where the current song starts and repeats (SyncTrack).
     std::uint64_t startMicroseconds_{};

@@ -47,8 +47,9 @@ struct SongFavoritesValues
     // A collection read from a file joins the one with the same name (its charts are added, labels kept
     // where this side had none); otherwise it becomes a new collection. Returns the id it ends up in.
     std::uint64_t Merge(SongFavoriteFolder collection);
-    // Why the name is taken by a collection other than `except`; nothing when it is free.
-    [[nodiscard]] std::optional<std::string> NameProblem(std::wstring_view name, std::uint64_t except = 0) const;
+    // Why the name is taken by a collection (other than `except`, when one is renamed); nothing when it is free.
+    [[nodiscard]] std::optional<std::string> NameProblem(std::wstring_view name,
+                                                         std::optional<std::uint64_t> except = std::nullopt) const;
     // The name without the spaces around it, or why it cannot name a collection.
     [[nodiscard]] static std::variant<std::wstring, std::string> CheckFolderName(std::wstring_view name);
     // The same for a name read from a collection file, where a bad name means a damaged file: throws
@@ -58,12 +59,14 @@ struct SongFavoritesValues
 };
 
 // Collections are one JSON file each in a folder (Asset/Collections) so players can copy, send and
-// import them. An empty folder keeps everything in memory. The favorites.json of earlier versions
+// import them. Without a folder everything stays in memory. The favorites.json of earlier versions
 // (paths, all folders in one file) is moved in once by Load and then kept as favorites.v1.json.
 class SongFavorites final
 {
   public:
-    explicit SongFavorites(std::filesystem::path directory = {}, std::filesystem::path legacyFile = {})
+    // legacyFile: where the favorites.json of earlier versions may be; none when there is nothing to move in.
+    explicit SongFavorites(std::optional<std::filesystem::path> directory = std::nullopt,
+                           std::optional<std::filesystem::path> legacyFile = std::nullopt)
         : directory_(std::move(directory)), legacyFile_(std::move(legacyFile))
     {
     }
@@ -71,7 +74,6 @@ class SongFavorites final
     [[nodiscard]] std::uint64_t Revision() const noexcept { return revision_; }
     // What the last Load could not read, or nothing.
     [[nodiscard]] const std::optional<std::string> &LoadWarning() const noexcept { return blocked_ ? blocked_ : loadWarning_; }
-    [[nodiscard]] const std::filesystem::path &Directory() const noexcept { return directory_; }
     // Reads every collection file. Unreadable files are skipped, reported and never overwritten.
     // Why something was skipped or the folder could not be read, or nothing when all was read.
     [[nodiscard]] std::optional<std::string> Load();
@@ -86,11 +88,11 @@ class SongFavorites final
 
   private:
     struct Scan;
-    [[nodiscard]] Scan ScanDirectory() const;
-    void WriteChanges(SongFavoritesValues &candidate);
-    void MoveLegacyFile();
-    std::filesystem::path directory_;
-    std::filesystem::path legacyFile_;
+    [[nodiscard]] Scan ScanDirectory(const std::filesystem::path &directory) const;
+    void WriteChanges(const std::filesystem::path &directory, SongFavoritesValues &candidate);
+    void MoveLegacyFile(const std::filesystem::path &legacyFile);
+    std::optional<std::filesystem::path> directory_; // None keeps the collections in memory.
+    std::optional<std::filesystem::path> legacyFile_;
     SongFavoritesValues values_;
     // Each collection's files; more than one when several files had the same name.
     std::map<std::uint64_t, std::vector<std::filesystem::path>> files_;

@@ -80,8 +80,9 @@ public:
         : countNotes_(std::move(countNotes)) {}
     // List-only projection: validates changed source files in full, then drops
     // note/timing/effect bodies. Gameplay must still load the selected pattern.
+    // cacheFile: the disk index read before and written after a scan; none keeps the index in memory only.
     [[nodiscard]] static SongCatalog MetadataIndex(
-        std::filesystem::path cacheFile, PatternNoteCounter countNotes);
+        std::optional<std::filesystem::path> cacheFile, PatternNoteCounter countNotes);
     // Updates the parse caches and the disk index, so one catalog runs one Load at a time.
     [[nodiscard]] SongCatalogLoadResult Load(
         const std::filesystem::path& songsRoot, std::stop_token stop = {},
@@ -89,8 +90,8 @@ public:
 
   private:
     using DiscoveredFiles = std::map<std::filesystem::path, std::filesystem::directory_entry>;
-    void ReadIndex(const std::filesystem::path &root);
-    void WriteIndex(const std::filesystem::path &root);
+    void ReadIndex(const std::filesystem::path &cacheFile, const std::filesystem::path &root);
+    void WriteIndex(const std::filesystem::path &cacheFile, const std::filesystem::path &root);
     void PruneDeletedCache(const DiscoveredFiles &discovered);
     [[nodiscard]] std::optional<SongCatalogEntry> LoadMusicEntry(
         const std::filesystem::directory_entry &file, const ChartParser &parser, SongCatalogLoadResult &result);
@@ -101,7 +102,7 @@ public:
         const DiscoveredFiles &discovered, const ChartParser &parser, SongCatalogLoadResult &result);
     PatternNoteCounter countNotes_;
     bool metadataOnly_{};
-    std::filesystem::path cacheFile_;
+    std::optional<std::filesystem::path> cacheFile_;
     std::filesystem::path cachedRoot_;
     bool cacheDirty_{};
     template <class Document> struct CachedDocument

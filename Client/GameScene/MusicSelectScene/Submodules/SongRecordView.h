@@ -106,7 +106,7 @@ private:
     std::optional<std::string> deleteError_;
     // MusicSelectView's (SetTooltip); it outlives this view's use of it.
     PhantomCore::Borrowed<PhantomCore::Tooltip> tooltip_;
-    std::filesystem::path pattern_;
+    std::optional<std::filesystem::path> pattern_; // The selected chart; none while the song has none.
     // The selected chart's base BPM, which turns a record's Overall Speed multiplier into the BPM it played at.
     std::optional<double> baseBpm_;
     std::string mode_, query_;

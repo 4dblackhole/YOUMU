@@ -108,8 +108,8 @@ class SongSelectionState final
     [[nodiscard]] const std::wstring &SearchText() const noexcept { return searchText_; }
     [[nodiscard]] const SongFilter &Filter() const noexcept { return filter_; }
     [[nodiscard]] const SongFavorites &Favorites() const noexcept { return favorites_; }
-    // Zero selects All.
-    [[nodiscard]] std::uint64_t FavoriteFolder() const noexcept { return favoriteFolder_; }
+    // The chosen collection; none lists all songs.
+    [[nodiscard]] std::optional<std::uint64_t> FavoriteFolder() const noexcept { return favoriteFolder_; }
     // Empty while nothing failed.
     [[nodiscard]] const std::optional<LaunchError> &Error() const noexcept { return launchError_; }
 
@@ -121,7 +121,7 @@ class SongSelectionState final
     void SetNotation(TextNotation notation);
     void SetSearchText(std::wstring text);
     void SetFilter(SongFilter filter);
-    void SelectFavoriteFolder(std::uint64_t folder);
+    void SelectFavoriteFolder(std::optional<std::uint64_t> folder);
     // Takes collections that were not read yet (LoadFavorites reads them).
     void UseFavorites(SongFavorites favorites);
     // Why some collections could not be read; nothing when all were.
@@ -179,7 +179,7 @@ class SongSelectionState final
     std::wstring searchText_;
     SongFilter filter_;
     SongFavorites favorites_;
-    std::uint64_t favoriteFolder_{};
+    std::optional<std::uint64_t> favoriteFolder_;
     std::optional<LaunchError> launchError_;
     // The charts the filter or the collection keeps, per catalog song; none while charts are not filtered.
     std::optional<std::vector<std::vector<std::size_t>>> filteredPatterns_;

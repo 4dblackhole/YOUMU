@@ -387,7 +387,7 @@ namespace
             musicMode = mode;
             Accept(playback.Toggle());
             playback.Update(files, 1, {}, 1, Time{3'000'000});
-            Check(playback.Active() && playback.Error().empty() && probes.back()->path == "music",
+            Check(playback.Active() && !playback.Error() && probes.back()->path == "music",
                   "Music plays the same however it is loaded.");
             playback.Shutdown();
         }
@@ -443,7 +443,7 @@ namespace
               "Resuming continues the hit sounds from the kept position.");
         dspClock = resumed + 48000;
         update();
-        Check(!playback.Active() && playback.Position() == chartEnd && playback.Error().empty(),
+        Check(!playback.Active() && playback.Position() == chartEnd && !playback.Error(),
               "Playback without music stops at the chart's end.");
 
         // At or past the end there is nothing to play: the cursor stays where the user put it.
@@ -452,7 +452,7 @@ namespace
             Accept(playback.Seek(past));
             Accept(playback.Toggle());
             update();
-            Check(!playback.Active() && playback.Position() == past && playback.Error().empty(),
+            Check(!playback.Active() && playback.Position() == past && !playback.Error(),
                   "Space past the end keeps the cursor and starts nothing.");
         }
         Accept(playback.Seek(Time{400'000}));
@@ -471,7 +471,7 @@ namespace
         playback.Pause();
         Accept(playback.Toggle());
         playback.Update(files, 3, cues, 1, chartEnd);
-        Check(playback.Active() && !playback.MusicDuration() && playback.Error().empty(),
+        Check(playback.Active() && !playback.MusicDuration() && !playback.Error(),
               "A background sound removed later leaves the hit sounds playing.");
         playback.Shutdown();
         audio.Update();
@@ -497,7 +497,7 @@ namespace
         Accept(playback.Seek(Time{-100'000}));
         Accept(playback.Toggle());
         playback.Update(files, 1, cues, 1, chartEnd);
-        Check(playback.Active() && playback.Error().empty() && !playback.MusicDuration(),
+        Check(playback.Active() && !playback.Error() && !playback.MusicDuration(),
               "Music that does not decode leaves playback running without it.");
         Check(playback.MusicWarning() && playback.MusicWarning()->find("music probe decode failure") != std::string::npos,
               "The music warning says why the music did not decode.");
@@ -509,7 +509,7 @@ namespace
               "The hit sounds play at their chart times without the music.");
         dspClock = 5280 + 96000;
         playback.Update(files, 1, cues, 1, chartEnd);
-        Check(!playback.Active() && playback.Position() == chartEnd && playback.Error().empty(),
+        Check(!playback.Active() && playback.Position() == chartEnd && !playback.Error(),
               "Without its music playback stops at the chart's end.");
 
         // New files read the music again; once it decodes it plays and the warning is gone.
@@ -683,7 +683,7 @@ void TestEditorPlayback()
     failDuration = true;
     update();
     // Music whose length cannot be read is like no music (FMT-01): the hit sounds go on and the music only warns.
-    Check(playback.Active() && playback.Error().empty() && !playback.MusicDuration(),
+    Check(playback.Active() && !playback.Error() && !playback.MusicDuration(),
           "A music duration failure goes on without the music.");
     Check(playback.MusicWarning() && playback.MusicWarning()->find("duration probe failure") != std::string::npos,
           "A music duration failure warns why.");
@@ -747,8 +747,8 @@ void TestEditorPlaybackWithFmod(const std::filesystem::path &musicPath)
     const auto update = [&]
     {
         playback.Update(files, 1, {}, 1, Time{});
-        if (!playback.Error().empty())
-            throw std::runtime_error(playback.Error());
+        if (playback.Error())
+            throw std::runtime_error(*playback.Error());
     };
     for (int attempt = 0; attempt < 12; ++attempt)
     {
