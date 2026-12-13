@@ -9,7 +9,7 @@
   RunGameplayJudgementTests = GameplayJudgement + LaneKeyBeam,
   RunEditorPresentationTests = EditorAudioView + EditorMode + EditorFoundation + EditorMenu + EditorPlayback +
   EditorMetronome + EditorAudioAnalysisIntegration.
-- `--catalog-root`가 필요한 로직 테스트: TestSongCatalog, TestYmeEffects, TestAngelDreamAllNotesReplay, TestJudgementRegression.
+- `--catalog-root`가 필요한 로직 테스트: TestSongCatalog, TestYmeEffects, TestAngelDreamAllNotesReplay, TestAutoPlayCatalog, TestJudgementRegression.
 - RunGameplayTimingProbe는 측정 하네스다(`-AllRunners`에서 빠짐). 플레이 타이밍·오디오 지연을 바꾸면 전후를 비교한다.
 
 ## 곡 선택·타이틀
@@ -72,11 +72,12 @@
 | Highlight·풍선/뎅뎅 그림·남은 타격 배지 | GameplayHighlightView, `NoteLooks/` | TestHighlightJudgementCircle, TestCountOnlyHeadsAndCounters, RunSkinTests |
 | 로딩 화면·화면 오류 줄·준비 실패·개별 오프셋 | `Presentation/UiErrorLine`, RhythmTestScene, GameplayLoadingSettings, LoadingStartWait, GameplayOffsetNotice, `Records/LocalOffsetStore` | TestScreenErrorLine, RunGameplayPauseTests, TestLocalOffsetStore |
 | 판정 인디케이터·판정 글자 | GameplayJudgementView, GameplayFeedbackVisuals.cpp | GameplayJudgementTests |
-| 판정·정확도·POOR·Buzz | `YOUMU.Rhythm`(`Note`, `Judgement`, `Lane`), PlaySession | AccuracyTests, JudgementSequenceTests, InputOrderingTests, BuzzReplayTests, PlayPauseTests, JudgementRegressionTests(기준 hash) |
+| 판정·정확도·POOR·Buzz | `YOUMU.Rhythm`(`Note`, `Judgement`, `Lane`), PlaySession | AccuracyTests, JudgementSequenceTests, InputOrderingTests, RollFocusTests, BuzzReplayTests, PlayPauseTests, JudgementRegressionTests(기준 hash) |
 | Taiko 노트 종류·사운드 정책 | `Modes/Taiko/Submodules` | TaikoModeTests, SoundPolicyTests, EditorModeTests |
 | JudgeLevel | `Rhythm/Judgement`, PatternParser, TaikoSessionBuilder | RhythmCoreTests, ChartParserTests, NewDifficultyTests |
 | HP·게이지 표시 | `Rhythm/Gauge`, `Modes/Mode/Submodules/SessionHpGauge`(생성), GameplayHpView, PlaySession | HpGaugeTests, SongCatalogTests, GameplayJudgementTests, GameplayPauseTests |
 | 플레이 옵션·모드 옵션·배속·Random | `Mode/PlayOptions`, `Mode/ModeOptions`, `Taiko/TaikoModeOptions`, TaikoNoteTransform, `Presentation/PlayOptionsPanel` | PlayOptionsTests, RunMusicSelectViewTests, GameplayPauseTests, RunResultPresentationTests |
+| 오토플레이 입력 만들기 | `Rhythm/Note`(규칙마다 `PlanPerfectPlay`, PerfectPlay), `Modes/Taiko/TaikoAutoPlay`, `Modes/Mode/Replay/AutoPlay` | AutoPlayTests, JudgementRegressionTests(exact·retire), RunAllNotesGameplayTests |
 | 리플레이 로그·형식·일치 검사 | `Modes/Mode/Replay`, PlaySession(단계를 남기는 조건), `Records/RecordReplayCheck`, `Records/PlayRecordStore`(`Replays`) | ReplayTests, ReplayRecordTests, JudgementRegressionTests, GameplayPauseTests(CheckRecordedReplay) |
 | 기록·기록 필터 | `Client/Records`, RecordFilterPanel, SongRecordView, `Taiko/Results` | RecordFilterTests, PlayOptionsTests, RunMusicSelectViewTests, RunResultPresentationTests |
 | 정확도 표시 형식 | `Presentation/AccuracyText.h` | TestAccuracyText, RunGameplayJudgementTests |

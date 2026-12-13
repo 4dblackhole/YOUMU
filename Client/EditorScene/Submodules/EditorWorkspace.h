@@ -206,8 +206,16 @@ class EditorWorkspace final : public IEditorContext
     [[nodiscard]] std::optional<EditError> SelectListRow(std::size_t row, bool toggle, bool range);
     bool IsListRowSelected(std::size_t) const noexcept;
     void CopySelection();
+    // The position of a note the mode refuses in a block edit (IEditorMode::FindRefusedNote); the view words it.
+    struct RefusedNote
+    {
+        MusicalPosition position;
+    };
+    using BlockRefusal = std::variant<EditError, RefusedNote>;
     // The copied block is all-or-nothing: a refusal leaves the document as it was.
-    [[nodiscard]] std::optional<EditError> PasteSelection(bool includeBlanks);
+    [[nodiscard]] std::optional<BlockRefusal> PasteSelection(bool includeBlanks);
+    // Replaces the notes by an edited block's result as one edit, unless the mode refuses a note of it.
+    [[nodiscard]] std::optional<BlockRefusal> ReplaceNotes(PatternDocument pattern);
     // The Beat divider tick nearest the cursor: the paste destination and the panels' "current position".
     [[nodiscard]] MusicalPosition CursorGridPosition() const;
     [[nodiscard]] std::optional<EditError> DeleteSelection();
@@ -329,8 +337,8 @@ class EditorWorkspace final : public IEditorContext
         [[nodiscard]] virtual std::optional<Clipboard> Copy(const EditorWorkspace &) const = 0;
         [[nodiscard]] virtual bool Holds(const Clipboard &) const noexcept = 0;
         // Writes a clip this kind holds at `anchor` as one edit (all or nothing).
-        [[nodiscard]] virtual std::optional<EditError> Paste(EditorWorkspace &, const Clipboard &, MusicalPosition anchor,
-                                                             bool includeBlanks) const = 0;
+        [[nodiscard]] virtual std::optional<BlockRefusal> Paste(EditorWorkspace &, const Clipboard &,
+                                                                MusicalPosition anchor, bool includeBlanks) const = 0;
         // Removes the selected items from the copies; false when nothing is selected.
         [[nodiscard]] virtual bool Erase(const EditorWorkspace &, PatternDocument &, EffectDocument &) const = 0;
         // The workspace's row selection of this list and its row count; the note list has none (notes are

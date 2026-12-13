@@ -208,6 +208,8 @@ class EditorView final : public IEditorModeCanvas
     // folder goes to the status line); returns whether the document was written.
     bool SaveDocument();
     void Paste(bool includeBlanks);
+    // What stopped a paste or a pattern replacement, for the alert or the status line.
+    [[nodiscard]] std::string RefusalText(const EditorWorkspace::BlockRefusal &refused) const;
     // Shared alert (UI-02): unsaved changes on leaving, save and paste failures. While it is open it
     // takes the pointer and keys; returns true when the editor should leave.
     enum class AlertPurpose

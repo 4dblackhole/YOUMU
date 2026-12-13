@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Note/Submodules/NoteTypes.h"
+#include "Note/Submodules/PerfectPlay.h"
 #include <span>
 
 struct NoteRuleContext
@@ -34,6 +35,8 @@ class INoteRule
     {
         return {};
     }
+    // How to play this note to 100%, whatever state it is in.
+    [[nodiscard]] virtual PerfectPlay PlanPerfectPlay(const NoteRuleContext &context) const = 0;
     virtual void Reset() noexcept = 0;
     [[nodiscard]] virtual NoteState State() const noexcept = 0;
     [[nodiscard]] virtual bool CanAccept(const NoteRuleContext &context,
@@ -47,6 +50,16 @@ class INoteRule
                             NoteProcessResult &output) = 0;
     [[nodiscard]] virtual RhythmTime ExpireTime(
         const NoteRuleContext &context) const noexcept = 0;
+    // The note took everything it needs and only waits for its end. The lane then ends it with FinishEarly as soon as
+    // a later note is within its GOOD range, so that note takes the next input.
+    [[nodiscard]] virtual bool CanFinishEarly() const noexcept
+    {
+        return false;
+    }
+    // Completes the note at time; called only while CanFinishEarly.
+    virtual void FinishEarly(const NoteRuleContext &, RhythmTime, NoteProcessResult &)
+    {
+    }
     [[nodiscard]] virtual std::optional<NoteProgress> Progress() const noexcept
     {
         return std::nullopt;

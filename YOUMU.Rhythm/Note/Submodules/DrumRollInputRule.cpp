@@ -16,6 +16,14 @@ DrumRollInputRule::DrumRollInputRule(std::vector<NoteAction> acceptedActions,
     }
 }
 
+PerfectPlay DrumRollInputRule::PlanPerfectPlay(const NoteRuleContext &context) const
+{
+    PerfectPlay play{.end = endTime_};
+    for (std::size_t i = 0; i < requiredHitCount_; ++i)
+        play.hits.push_back({acceptedActions_.front(), EvenHitTime(context.noteTime, endTime_, requiredHitCount_, i)});
+    return play;
+}
+
 void DrumRollInputRule::Reset() noexcept
 {
     state_ = NoteState::Active;
@@ -61,12 +69,28 @@ void DrumRollInputRule::Update(const NoteRuleContext &context, const NoteUpdateC
     {
         return;
     }
+    Settle(context, endTime_, output);
+}
+
+bool DrumRollInputRule::CanFinishEarly() const noexcept
+{
+    return !IsTerminal(state_) && Filled();
+}
+
+void DrumRollInputRule::FinishEarly(const NoteRuleContext &context, const RhythmTime time, NoteProcessResult &output)
+{
+    if (CanFinishEarly())
+        Settle(context, time, output);
+}
+
+void DrumRollInputRule::Settle(const NoteRuleContext &context, const RhythmTime time, NoteProcessResult &output)
+{
     const NoteState before = state_;
-    state_ = tickCount_ >= requiredHitCount_ ? NoteState::Completed : NoteState::Missed;
+    state_ = Filled() ? NoteState::Completed : NoteState::Missed;
     output.events.push_back(MakeEvent(
         context,
         state_ == NoteState::Completed ? NoteEventType::Completed : NoteEventType::Missed,
-        before, state_, {JudgementGrade::Unjudged, {}, 1.0}, endTime_, tickCount_));
+        before, state_, {JudgementGrade::Unjudged, {}, 1.0}, time, tickCount_));
 }
 
 void DrumRollInputRule::MarkMissed(const NoteRuleContext &context, const RhythmTime time,

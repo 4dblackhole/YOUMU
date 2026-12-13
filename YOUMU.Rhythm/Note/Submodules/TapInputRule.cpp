@@ -10,6 +10,11 @@ TapInputRule::TapInputRule(const NoteAction requiredAction,
 {
 }
 
+PerfectPlay TapInputRule::PlanPerfectPlay(const NoteRuleContext &context) const
+{
+    return {.hits = {{requiredAction_, context.noteTime}}};
+}
+
 void TapInputRule::Reset() noexcept
 {
     state_ = NoteState::Pending;

@@ -25,6 +25,7 @@ namespace taiko_result_ui
         }
 
       private:
+        // Shared with the draw packets, which copy only this handle: a frame keeps its geometry without a copy.
         std::shared_ptr<const std::vector<PhantomCore::RectanglePrimitive>> rectangles_;
     };
 } // namespace taiko_result_ui

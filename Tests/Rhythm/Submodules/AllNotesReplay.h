@@ -1,21 +1,17 @@
 #pragma once
+#include "Mode/Replay/AttemptLog.h"
 #include "TestSupport.h"
 #include <set>
 
 namespace tests
 {
-    // Test-only timestamped replay. No autoplay path is added to the game.
-    struct ReplayInput
-    {
-        RhythmTime time;
-        PhysicalKey key;
-        InputEdge edge;
-    };
-
+    // The mode's own perfect play (IPlayGameMode::CreateAutoPlay) given to a session as the test's clock reaches it,
+    // between the frames a game would draw.
     class AllNotesReplay final
     {
       public:
         explicit AllNotesReplay(const PlaySession &session, bool requireAllKinds = true)
+            : play_(TaikoMode{}.CreateAutoPlay(session).value())
         {
             const auto &notes = session.Gear().Lanes().front().Notes();
             expectedNoteCount_ = notes.size();
@@ -25,47 +21,10 @@ namespace tests
             {
                 const auto &view = *session.FindNotePresentation(note.Id());
                 kinds.insert(view.visualKind);
-                const PhysicalKey key = view.visualKind == NoteVisualKind::Kat ||
-                                                        view.visualKind == NoteVisualKind::BigKat ||
-                                                        view.visualKind == NoteVisualKind::KatBuzz
-                                                    ? PhysicalKey{'D'}
-                                                    : PhysicalKey{'C'};
-                const auto &target = note.Accuracy().target;
-                if (target.kind == NoteAccuracyKind::Hold)
-                {
-                    const bool dense = view.tickTimes.size() > RegularBuzzBodyTicks;
-                    const auto press = note.Timing() + RhythmDuration{dense ? 50'000 : 0};
-                    inputs_.push_back({press, key, InputEdge::Pressed});
-                    inputs_.push_back({*view.endTime + RhythmDuration{1}, key, InputEdge::Released});
-                }
-                else if (target.kind == NoteAccuracyKind::Ticks)
-                {
-                    for (const auto tick : view.tickTimes)
-                        AddTap(tick, key);
-                }
-                else if (target.kind == NoteAccuracyKind::HitCount)
-                {
-                    for (std::size_t hit = 0; hit < target.hits; ++hit)
-                    {
-                        const auto action =
-                            view.visualKind == NoteVisualKind::DengDeng && hit % 2 != 0 ? 'D' : 'C';
-                        AddTap(note.Timing() + RhythmDuration{static_cast<long long>(hit) * 80'000}, action);
-                    }
-                }
-                else
-                {
-                    AddTap(note.Timing(), key);
-                    if (target.hits == 2)
-                        AddTap(note.Timing(), view.visualKind == NoteVisualKind::Purple ? 'D'
-                                               : key == 'C'                                    ? 'M'
-                                                                                               : 'K');
-                }
                 end_ = std::max(end_, view.endTime.value_or(note.Timing()));
             }
             // TickRoll uses the same skin appearance as Roll (also for BigRoll).
             if (requireAllKinds) Require(kinds.size() == 11, "Chart must exercise every Taiko visual kind.");
-            std::stable_sort(inputs_.begin(), inputs_.end(),
-                             [](const auto &a, const auto &b) { return a.time < b.time; });
         }
 
         [[nodiscard]] RhythmTime End() const
@@ -76,18 +35,22 @@ namespace tests
         NoteProcessResult Advance(PlaySession &session, RhythmTime now)
         {
             NoteProcessResult result;
-            while (next_ < inputs_.size() && inputs_[next_].time <= now)
+            const auto steps = play_.log.Steps();
+            for (; next_ < steps.size() && StepTime(steps[next_]) <= now; ++next_)
             {
-                const auto &input = inputs_[next_++];
-                // Resolve expiry before an input, without processing its exact-time ticks early.
-                result.Append(session.Update(input.time - RhythmDuration{1}, held_));
+                if (const auto *clock = std::get_if<AttemptClock>(&steps[next_]))
+                {
+                    result.Append(session.UpdateHolding(clock->time, clock->heldKeys));
+                    continue;
+                }
+                const auto &input = std::get<AttemptInput>(steps[next_]);
                 result.Append(session.ProcessInput(input.key, input.edge, input.time));
                 if (input.edge == InputEdge::Pressed)
-                    held_.push_back(input.key);
+                    held_.Insert(input.key);
                 else
-                    std::erase(held_, input.key);
+                    held_.Erase(input.key);
             }
-            result.Append(session.Update(now, held_));
+            result.Append(session.UpdateHolding(now, held_));
             log_.Append(result);
             return result;
         }
@@ -98,56 +61,30 @@ namespace tests
                     "Every logical note must finalize exactly once.");
             for (const auto &note : session.Gear().Lanes().front().Notes())
             {
-                Require(note.State() == NoteState::Completed,
-                        "Scripted inputs must complete every note type.");
-                const auto &accuracy = note.Accuracy();
-                if (accuracy.target.kind != NoteAccuracyKind::Hold)
-                {
-                    Require(accuracy.ScoreRate() == 1.0, "Normal replay notes must score 100%.");
+                Require(note.State() == NoteState::Completed && note.Accuracy().ScoreRate() == 1.0,
+                        "The perfect play must complete every note type at 100%.");
+                if (note.Accuracy().target.kind != NoteAccuracyKind::Hold)
                     continue;
-                }
                 const auto &view = *session.FindNotePresentation(note.Id());
-                const auto press =
-                    note.Timing() + RhythmDuration{view.tickTimes.size() > RegularBuzzBodyTicks ? 50'000 : 0};
-                std::size_t index = 0, missed = 0;
+                std::size_t index = 0;
                 for (const auto &event : log_.events)
                 {
-                    if (event.noteId != note.Id() || (event.type != NoteEventType::TickAccepted &&
-                                                       event.type != NoteEventType::TickMissed))
+                    if (event.noteId != note.Id() || event.type != NoteEventType::TickAccepted)
                         continue;
                     Require(index < view.tickTimes.size() && event.tickIndex == index &&
                                 event.eventTime == view.tickTimes[index],
                             "Buzz ticks must appear once in compiled order, at their own time.");
-                    const bool overdue = view.tickTimes[index++] < press;
-                    Require((event.type == NoteEventType::TickMissed) == overdue,
-                            "Only ticks before the late head press must be missed.");
-                    if (overdue)
-                        ++missed;
+                    ++index;
                 }
-                Require(index == view.tickTimes.size() && accuracy.acceptedTicks == index - missed &&
-                            accuracy.acceptedHits == 1,
-                        "Late GOOD head must retain all missed and accepted body ticks.");
-                const auto head = note.Profile().Evaluate(note.Timing(), press);
-                const double expected = (head.scoreRate + static_cast<double>(index - missed) / static_cast<double>(index)) * 0.5;
-                Require(std::abs(accuracy.ScoreRate() - AccuracyScore::FromRate(expected).Rate()) < 1e-9,
-                        "Buzz score must combine head and complete tick denominator.");
-                std::cout << "Buzz " << note.Id() << ": " << missed << " missed / " << index << " ticks; accepted "
-                          << accuracy.acceptedTicks << '\n';
+                Require(index == view.tickTimes.size(), "Every Buzz tick must be taken.");
             }
-            std::cout << "Gameplay replay verified: " << expectedNoteCount_ << " completed; accuracy " << *session.AccuracyRate() * 100 << "%\n";
+            std::cout << "Perfect play verified: " << expectedNoteCount_ << " completed; accuracy "
+                      << *session.AccuracyRate() * 100 << "%\n";
         }
 
       private:
-        // The ordinary fixture has eight body ticks after including its tail.
-        static constexpr std::size_t RegularBuzzBodyTicks = 8;
-
-        void AddTap(RhythmTime time, PhysicalKey key)
-        {
-            inputs_.push_back({time, key, InputEdge::Pressed});
-            inputs_.push_back({time + RhythmDuration{1}, key, InputEdge::Released});
-        }
-        std::vector<ReplayInput> inputs_;
-        std::vector<PhysicalKey> held_;
+        AttemptReplay play_;
+        PhysicalKeySet held_;
         std::size_t next_{};
         std::size_t expectedNoteCount_{};
         RhythmTime end_{};

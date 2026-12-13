@@ -17,6 +17,15 @@ TimedSequenceInputRule::TimedSequenceInputRule(std::vector<NoteAction> repeating
     }
 }
 
+PerfectPlay TimedSequenceInputRule::PlanPerfectPlay(const NoteRuleContext &context) const
+{
+    PerfectPlay play;
+    for (std::size_t i = 0; i < requiredHitCount_; ++i)
+        play.hits.push_back({repeatingSequence_[i % repeatingSequence_.size()],
+                             EvenHitTime(context.noteTime, endTime_, requiredHitCount_, i)});
+    return play;
+}
+
 void TimedSequenceInputRule::Reset() noexcept
 {
     state_ = NoteState::Active;

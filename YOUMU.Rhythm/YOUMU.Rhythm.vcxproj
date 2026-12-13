@@ -33,6 +33,7 @@
     <ClInclude Include="Note\Submodules\INoteRule.h" />
     <ClCompile Include="Note\Submodules\NoteSoundPolicy.cpp" />
     <ClInclude Include="Note\Submodules\NoteSoundPolicy.h" />
+    <ClInclude Include="Note\Submodules\PerfectPlay.h" />
     <ClCompile Include="Note\Submodules\NoteAccuracyKinds.cpp" />
     <ClInclude Include="Note\Submodules\NoteAccuracyKinds.h" />
     <ClCompile Include="Note\Submodules\NoteTypes.cpp" />

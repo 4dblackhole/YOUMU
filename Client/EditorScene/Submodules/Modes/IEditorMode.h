@@ -141,6 +141,15 @@ class IEditorMode : public IEditorAudioSource
     }
     // The edits below return why the context or the mode refused them (IEditorContext), or nothing.
     [[nodiscard]] virtual std::optional<EditError> PlaceNote(IEditorContext &, MusicalPosition) = 0;
+    // A block edit (paste, pattern replacement) turns document into pattern, with the same timing: where the first note
+    // is that the mode would not let the user place there, or nothing. What the document already had is not counted.
+    [[nodiscard]] virtual std::optional<MusicalPosition> FindRefusedNote(const IEditorDocument &document,
+                                                                         const PatternDocument &pattern) const
+    {
+        static_cast<void>(document);
+        static_cast<void>(pattern);
+        return std::nullopt;
+    }
     virtual bool HasPendingPlacement() const noexcept = 0;
     virtual bool CancelInteraction() noexcept = 0;
     // Ends only a long note being placed (opening a tool's variants); the note selection and drafts stay. True when

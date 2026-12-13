@@ -150,7 +150,11 @@ std::size_t Lane::GoodFocusIndex(const RhythmTime time) const noexcept
     const auto judgement = current->Profile().Evaluate(current->Timing(), time);
     if (judgement.grade != JudgementGrade::Bad || judgement.signedError <= RhythmDuration::zero())
         return currentIndex_;
+    return FirstGoodNoteAfterCurrent(time).value_or(currentIndex_);
+}
 
+std::optional<std::size_t> Lane::FirstGoodNoteAfterCurrent(const RhythmTime time) const noexcept
+{
     const auto lower = time < RhythmTime::min() + maximumGoodHalfWindow_
                            ? RhythmTime::min() : time - maximumGoodHalfWindow_;
     const auto upper = time > RhythmTime::max() - maximumGoodHalfWindow_
@@ -161,7 +165,7 @@ std::size_t Lane::GoodFocusIndex(const RhythmTime time) const noexcept
     // A live long-note body keeps its existing focus policy through the tail.
     for (auto note = first; note != candidate; ++note)
         if (!IsTimingNote(**note) && time <= (*note)->ExpireTime())
-            return currentIndex_;
+            return std::nullopt;
     for (auto note = candidate; note != notes_.end() && (*note)->Timing() <= upper; ++note)
     {
         if ((*note)->Profile().IsWithin(JudgementGrade::Good, (*note)->Timing(), time))
@@ -169,7 +173,7 @@ std::size_t Lane::GoodFocusIndex(const RhythmTime time) const noexcept
         if (!IsTimingNote(**note) && time <= (*note)->ExpireTime())
             break;
     }
-    return currentIndex_;
+    return std::nullopt;
 }
 
 void Lane::ResolveFocus(const RhythmTime time, const RhythmTime updateTime,
@@ -184,6 +188,14 @@ void Lane::ResolveFocus(const RhythmTime time, const RhythmTime updateTime,
         if (current->State() == NoteState::Completed ||
             current->State() == NoteState::Missed)
         {
+            ++currentIndex_;
+            continue;
+        }
+        // A roll that took all its hits leaves the next note to the next input once that note is within GOOD
+        // (user decision), as a late BAD does below; an unfilled one keeps the focus to its tail.
+        if (current->CanFinishEarly() && FirstGoodNoteAfterCurrent(time))
+        {
+            result.Append(current->FinishEarly(time));
             ++currentIndex_;
             continue;
         }

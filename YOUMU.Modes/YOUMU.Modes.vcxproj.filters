@@ -26,6 +26,10 @@
     <ClInclude Include="Mode\PlayGameMode.h"><Filter>Mode</Filter></ClInclude>
     <ClInclude Include="Mode\Replay\AttemptLog.h"><Filter>Mode\Replay</Filter></ClInclude>
     <ClCompile Include="Mode\Replay\AttemptLog.cpp"><Filter>Mode\Replay</Filter></ClCompile>
+    <ClInclude Include="Mode\Replay\AutoPlay.h"><Filter>Mode\Replay</Filter></ClInclude>
+    <ClCompile Include="Mode\Replay\AutoPlay.cpp"><Filter>Mode\Replay</Filter></ClCompile>
+    <ClInclude Include="Taiko\TaikoAutoPlay.h"><Filter>Taiko</Filter></ClInclude>
+    <ClCompile Include="Taiko\TaikoAutoPlay.cpp"><Filter>Taiko</Filter></ClCompile>
     <ClInclude Include="Mode\Replay\ReplayCheck.h"><Filter>Mode\Replay</Filter></ClInclude>
     <ClCompile Include="Mode\Replay\ReplayCheck.cpp"><Filter>Mode\Replay</Filter></ClCompile>
     <ClInclude Include="Mode\Replay\ReplayFormat.h"><Filter>Mode\Replay</Filter></ClInclude>

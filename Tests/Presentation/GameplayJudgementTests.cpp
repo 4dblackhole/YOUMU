@@ -1058,6 +1058,59 @@ namespace
         CheckOverlay(root, "POOR");
         presenter.Shutdown();
     }
+    // A roll that ends early, because the next note is within GOOD, is still drawn up to its tail like a tick roll, and
+    // its judgement text and combo come at the early end.
+    void TestEarlyEndedRollStaysVisible()
+    {
+        for (const int type : {11, 12, 13, 14})
+        {
+            AssetRenderer renderer;
+            ScreenVisual2DManager visuals;
+            visuals.Initialize(renderer, {1280, 720});
+            PatternDocument pattern;
+            pattern.mode = "Taiko";
+            pattern.baseBpm = 120;
+            // 0-0.5 s with a Don on the tail; the tick roll's one tick is its head.
+            pattern.notes = {{{0, {}}, type, 1, {}, {type % 2 == 1 ? "HitCount=1" : "TickDivision=1"}},
+                             {{0, {1, 4}}, type, 2},
+                             {{0, {1, 4}}, 1}};
+            for (std::size_t i = 0; i < pattern.notes.size(); ++i)
+                pattern.notes[i].sourceOrder = i;
+            auto loaded = TaikoMode{}.CreateSession(pattern);
+            Check(loaded.Succeeded(), "Early roll fixture must load.");
+            MeshRenderSystem meshes;
+            TextRenderSystem textRendering;
+            AudioSystem audio;
+            FixedWindowSize windowSize{{1280, 720}};
+            const BuiltInAssets assets = InstallTestAssets();
+            TextCatalog texts{assets};
+            SkinSetSelection skin{assets};
+            const UiFonts fonts{assets};
+            const auto presenter = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
+            presenter->Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
+            auto &root = visuals.FindCanvas(1)->Root();
+            static_cast<void>(loaded.session->ProcessInput('C', InputEdge::Pressed, {}));
+            // The Don's GOOD begins 54.5 ms before the tail.
+            constexpr RhythmTime early{445'500}, shown{499'999}, tail{500'000};
+            presenter->ApplyFeedback({.result = loaded.session->Update(early)});
+            const auto &roll = loaded.session->Gear().Lanes().front().Notes().front();
+            Check(roll.State() == NoteState::Completed, "The roll must have ended before its tail.");
+            for (const auto time : {early, shown})
+            {
+                presenter->UpdatePresentation(time);
+                const auto *node = Find(root, "Lane.Note.1");
+                Check(node != nullptr && node->IsVisible(), "An early ended roll must stay visible up to its tail.");
+            }
+            Check(loaded.session->Statistics().combo == 1, "The combo counts the roll at its early end.");
+            presenter->UpdatePresentation(tail);
+            const auto *gone = Find(root, "Lane.Note.1");
+            Check(gone == nullptr || !gone->IsVisible(), "It goes at its tail.");
+            const auto *next = Find(root, "Lane.Note.2");
+            Check(next != nullptr && next->IsVisible(), "The note on the tail waits to be hit.");
+            presenter->Shutdown();
+        }
+    }
+
     void TestRollCompletionAndProcessedTicks()
     {
         AssetRenderer renderer;
@@ -1522,6 +1575,7 @@ int main()
         TestHighlightJudgementCircle();
         TestPresenterEventPriority();
         TestRollCompletionAndProcessedTicks();
+        TestEarlyEndedRollStaysVisible();
         TestPlayBackgroundScreenSteps();
         std::puts("Gameplay progress and judgement guide/marker/overlay tests passed.");
         return 0;

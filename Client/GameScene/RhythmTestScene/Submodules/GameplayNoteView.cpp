@@ -417,10 +417,11 @@ void GameplayNoteView::UpdateNote(const INote &model, const RhythmTime time, con
     const auto position = LaneObjectPosition(targetTime, time, speed);
     layers.root->SetPosition(position);
     const bool focusVisible = !completed && (!processing || missed);
-    // A tick roll completes as soon as its last tick is settled, which can be before its tail; it is still
-    // drawn up to the tail, as before.
-    const bool tickRoll = model.Accuracy().target.kind == NoteAccuracyKind::Ticks;
-    const bool settledRollShown = completed && tickRoll && time < layers.endTime;
+    // A tick roll completes as soon as its last tick is settled, and a filled roll once the next note is within GOOD.
+    // Both can be before the tail; they are still drawn up to it.
+    const auto kind = model.Accuracy().target.kind;
+    const bool roll = kind == NoteAccuracyKind::Ticks || kind == NoteAccuracyKind::HitCount;
+    const bool settledRollShown = completed && roll && time < layers.endTime;
     const bool laneVisible = (!completed || settledRollShown) && !missed;
     const bool showLaneHead = focusNote ? focusVisible : laneVisible;
     layers.root->SetVisible(showLaneHead);
