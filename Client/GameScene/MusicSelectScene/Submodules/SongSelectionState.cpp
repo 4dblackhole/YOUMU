@@ -310,7 +310,12 @@ SongSelectionState::SelectionPaths SongSelectionState::CurrentSelectionPaths() c
     if (song == nullptr)
         return {};
     const auto *const pattern = SelectedPattern();
-    return {song->metadataPath, pattern != nullptr ? pattern->patternPath : std::filesystem::path{}};
+    const auto visiblePatterns = VisiblePatterns(visibleSongIndices_[focusedSongPosition_]);
+    std::size_t row = 0;
+    while (row < visiblePatterns.size() && visiblePatterns[row] != selectedPatternIndex_)
+        ++row;
+    return {song->metadataPath, pattern != nullptr ? pattern->patternPath : std::filesystem::path{},
+            focusedSongPosition_, row < visiblePatterns.size() ? row : 0};
 }
 
 void SongSelectionState::RestoreSelection(const SelectionPaths& paths)
@@ -318,21 +323,28 @@ void SongSelectionState::RestoreSelection(const SelectionPaths& paths)
     visibleSongIndices_.clear();
     focusedSongPosition_ = 0;
     RebuildVisibleSongs();
-    for (std::size_t position = 0; position < visibleSongIndices_.size(); ++position)
+    if (visibleSongIndices_.empty() || paths.song.empty())
+        return;
+    const auto found = std::ranges::find(visibleSongIndices_, paths.song,
+                                         [this](const std::size_t index) -> const std::filesystem::path & {
+                                             return catalog_.songs[index].metadataPath;
+                                         });
+    const bool songKept = found != visibleSongIndices_.end();
+    focusedSongPosition_ = songKept ? static_cast<std::size_t>(found - visibleSongIndices_.begin())
+                                    : std::min(paths.position, visibleSongIndices_.size() - 1);
+    const auto& song = catalog_.songs[visibleSongIndices_[focusedSongPosition_]];
+    const auto visiblePatterns = VisiblePatterns(visibleSongIndices_[focusedSongPosition_]);
+    if (visiblePatterns.empty())
     {
-        const auto& song = catalog_.songs[visibleSongIndices_[position]];
-        if (song.metadataPath != paths.first) continue;
-        focusedSongPosition_ = position;
-        const auto visiblePatterns = VisiblePatterns(visibleSongIndices_[position]);
-        selectedPatternIndex_ = visiblePatterns.empty() ? 0 : visiblePatterns.front();
-        for (std::size_t row = 0; row < visiblePatterns.size(); ++row)
-            if (song.patterns[visiblePatterns[row]].patternPath == paths.second)
-            {
-                selectedPatternIndex_ = visiblePatterns[row];
-                break;
-            }
-        break;
+        selectedPatternIndex_ = 0;
+        return;
     }
+    // Another song starts on its first chart; the same song keeps its chart, or the chart now at its row.
+    std::size_t row = songKept ? std::min(paths.row, visiblePatterns.size() - 1) : 0;
+    for (std::size_t candidate = 0; songKept && candidate < visiblePatterns.size(); ++candidate)
+        if (song.patterns[visiblePatterns[candidate]].patternPath == paths.pattern)
+            row = candidate;
+    selectedPatternIndex_ = visiblePatterns[row];
 }
 
 void SongSelectionState::MergeCatalogProgress(std::vector<SongCatalogEntry> entries)

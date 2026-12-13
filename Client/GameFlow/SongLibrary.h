@@ -1,6 +1,7 @@
 #pragma once
 #include "PhantomCore.h"
 #include "App/OptionSettings.h"
+#include "Catalog/SongsFolderStamp.h"
 #include "GameScene/MusicSelectScene/Submodules/SongCatalogLoader.h"
 #include "GameScene/MusicSelectScene/Submodules/SongPreviewController.h"
 #include "GameScene/MusicSelectScene/Submodules/SongSelectionState.h"
@@ -43,6 +44,10 @@ class SongLibrary final
     // fresh entries replace them; a different folder starts from an empty list and forgets the song.
     // Returns false when the same folder is already being scanned.
     bool RefreshCatalog();
+    // Scans the Songs folder again only when it changed since the last scan began (SongsFolderStamp: a song, chart
+    // set or catalog file added, removed, renamed or rewritten, as by Explorer) or another folder is chosen. Screens
+    // call it on entry and when the window comes back in front. Returns whether a scan started.
+    bool RefreshCatalogIfChanged();
     [[nodiscard]] bool SongsRootChanged() const;
     // Publishes scanned songs. Returns true when the list changed.
     bool PollCatalog();
@@ -76,11 +81,17 @@ class SongLibrary final
   private:
     // Which songs of the visible list have a background sound to play.
     [[nodiscard]] std::vector<bool> AudibleSongs() const;
+    // Starts a scan of the Songs folder as stamp saw it.
+    bool StartCatalogScan(SongsFolderStamp stamp);
+    // After a scan: a song heard whose audio is no longer in the catalog (its files went) stops.
+    void StopVanishedTrack();
     PhantomCore::Borrowed<const OptionSettings> options_; // Only read: the Songs folder (see the constructor).
     SongSelectionState selection_;
     SongPreviewController player_;
     SongCatalogLoader catalogLoader_;
     std::filesystem::path catalogRoot_;
+    // The Songs folder as the last scan began; none before the first scan.
+    std::optional<SongsFolderStamp> catalogStamp_;
     std::mt19937 random_{std::random_device{}()};
     bool initialized_{};
     // Set once a song was picked for the title or heard in song select; a new Songs folder clears it.

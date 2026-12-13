@@ -43,11 +43,9 @@ void MusicSelectScene::Initialize(const EngineServices &services)
 void MusicSelectScene::BeginScene()
 {
     library_->LoadFavorites();
-    // Initialize started the first load. Re-entry still observes user edits.
+    // Initialize started the first load. Re-entry sees songs added, removed or edited since the last scan.
     if (!firstEntry_ && !osuImport_.Busy())
-    {
-        RefreshCatalog();
-    }
+        RefreshCatalogIfChanged();
     firstEntry_ = false;
     view_.RebuildVisibleSongs();
     active_ = true;
@@ -79,6 +77,9 @@ void MusicSelectScene::Update(const UpdateContext &context, SceneManager &scenes
 {
     if (library_->SongsRootChanged())
         RefreshCatalog();
+    // Back from another program (Explorer deleting or restoring songs): the list follows what changed.
+    else if (context.cameToFront && !osuImport_.Busy())
+        RefreshCatalogIfChanged();
     PollOsuImport();
     if (library_->PollCatalog())
         view_.RefreshCatalogPresentation();
@@ -412,6 +413,13 @@ bool MusicSelectScene::PollRecordOpen(SceneManager &scenes)
 void MusicSelectScene::RefreshCatalog()
 {
     if (!library_->RefreshCatalog()) return;
+    CancelLaunches();
+    if (active_)
+        view_.RebuildVisibleSongs();
+}
+void MusicSelectScene::RefreshCatalogIfChanged()
+{
+    if (!library_->RefreshCatalogIfChanged()) return;
     CancelLaunches();
     if (active_)
         view_.RebuildVisibleSongs();
