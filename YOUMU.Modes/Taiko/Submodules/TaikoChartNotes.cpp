@@ -40,18 +40,31 @@ namespace
             if (output != i)
                 chart.notes[output] = std::move(chart.notes[i]);
             chart.roles[output] = role;
-            chart.insideLongNote[output] = chart.insideLongNote[i];
+            chart.places[output] = chart.places[i];
             ++output;
         }
         chart.notes.resize(output);
         chart.roles.resize(output);
-        chart.insideLongNote.resize(output);
+        chart.places.resize(output);
+    }
+
+    // When every Played long note ends, sorted.
+    [[nodiscard]] std::vector<RhythmTime> PlayedEnds(const TaikoResolvedNotes &chart)
+    {
+        std::vector<RhythmTime> ends;
+        for (std::size_t i = 0; i < chart.notes.size(); ++i)
+            if (chart.roles[i].fate == LongNoteFate::Played && EndpointOf(chart.notes[i].note) == LongNoteEndpoint::Tail)
+                ends.push_back(chart.notes[i].timing);
+        std::ranges::sort(ends);
+        return ends;
     }
 
     // Walks the chart in authored order: a Played head opens until its tail, a head no tail closes never ends.
-    void MarkInsideLongNotes(TaikoResolvedNotes &chart)
+    void PlaceOrdinaryNotes(TaikoResolvedNotes &chart)
     {
-        std::size_t open = 0;
+        const auto ends = PlayedEnds(chart);
+        // The ends of the long notes open here. More than one only when a negative delay reorders their times.
+        std::vector<RhythmTime> open;
         bool unended = false;
         for (std::size_t i = 0; i < chart.notes.size(); ++i)
         {
@@ -59,11 +72,18 @@ namespace
             const auto fate = chart.roles[i].fate;
             const bool head = endpoint == LongNoteEndpoint::Head;
             if (endpoint == LongNoteEndpoint::None)
-                chart.insideLongNote[i] = open != 0 || unended;
+            {
+                const auto time = chart.notes[i].timing;
+                const bool inside = std::ranges::any_of(open, [time](const RhythmTime end) { return end != time; });
+                if (inside || unended)
+                    chart.places[i] = LongNotePlace::Inside;
+                else if (std::ranges::binary_search(ends, time))
+                    chart.places[i] = LongNotePlace::AtEnd;
+            }
             else if (fate == LongNoteFate::Played && head)
-                ++open;
+                open.push_back(chart.notes[*chart.roles[i].partner].timing);
             else if (fate == LongNoteFate::Played)
-                --open;
+                open.erase(std::ranges::find(open, chart.notes[i].timing));
             else if (fate == LongNoteFate::Unmatched && head)
                 unended = true;
         }
@@ -86,11 +106,20 @@ TaikoResolvedNotes ResolveTaikoNotes(std::vector<CompiledPatternNote> notes)
     for (const auto &note : notes)
         marks.push_back({EndpointOf(note.note), note.note.keyType, note.timing});
     auto roles = ResolveLongNotes(marks);
-    std::vector<bool> inside(notes.size());
-    TaikoResolvedNotes chart{std::move(notes), std::move(roles), std::move(inside)};
+    std::vector<LongNotePlace> places(notes.size(), LongNotePlace::Outside);
+    TaikoResolvedNotes chart{std::move(notes), std::move(roles), std::move(places)};
     KeepNotes(chart, [](const LongNoteRole &role) { return role.fate != LongNoteFate::Reversed; });
-    MarkInsideLongNotes(chart);
+    PlaceOrdinaryNotes(chart);
     return chart;
+}
+
+LongNoteEndNotes NotesAtLongNoteEnds(const TaikoResolvedNotes &chart)
+{
+    LongNoteEndNotes found;
+    for (std::size_t i = 0; i < chart.notes.size(); ++i)
+        if (chart.places[i] == LongNotePlace::AtEnd)
+            found.emplace(chart.notes[i].note.sourceOrder, chart.notes[i].timing);
+    return found;
 }
 
 std::vector<CompiledPatternNote> PlayableInSourceOrder(std::vector<CompiledPatternNote> notes)

@@ -110,7 +110,7 @@ bool EditorView::SaveDocument()
 void EditorView::Paste(bool includeBlanks)
 {
     // The copied block is all-or-nothing, so a refusal or a failure changed nothing.
-    std::optional<EditError> refused;
+    std::optional<EditorWorkspace::BlockRefusal> refused;
     try
     {
         refused = state_->PasteSelection(includeBlanks);
@@ -120,5 +120,13 @@ void EditorView::Paste(bool includeBlanks)
         refused = EditError{error.what()};
     }
     if (refused)
-        ShowFailure(AlertKind::Warning, "Editor.pasteFailedTitle", "Editor.pasteFailedMessage", refused->message);
+        ShowFailure(AlertKind::Warning, "Editor.pasteFailedTitle", "Editor.pasteFailedMessage", RefusalText(*refused));
+}
+
+std::string EditorView::RefusalText(const EditorWorkspace::BlockRefusal &refused) const
+{
+    if (const auto *error = std::get_if<EditError>(&refused))
+        return error->message;
+    const auto &position = std::get<EditorWorkspace::RefusedNote>(refused).position;
+    return Utf8(texts_->Format("Editor.noteAtLongEndFormat", position.measure + 1, Wide(Fraction(position.fraction))));
 }

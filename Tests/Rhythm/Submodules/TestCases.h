@@ -59,6 +59,14 @@ namespace tests
     void TestReplayFormat();
     void TestReplayFormatDamage();
     void TestReplayKeyColumns();
+    void TestFilledRollGivesNextNoteItsInput();
+    void TestUnfilledRollKeepsFocus();
+    void TestRollFocusMovesWithTime();
+    void TestRollFocusBeforeLongNote();
+    void TestRollFocusRewind();
+    void TestOtherLongNotesKeepFocusRules();
+    void TestNoteAtLongNoteEnd();
+    void TestRollFocusManyNotes();
     void TestReplayChangedBytes();
     void TestReplayLongChart();
     void TestRecordReplayCheck();
