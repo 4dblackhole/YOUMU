@@ -68,6 +68,20 @@ Visual2DNode &ui_kit::Button(const ButtonStyle &look, Visual2DNode &parent, cons
     return CreateButton(parent, bounds, std::move(text), look, std::move(name));
 }
 
+Visual2DNode &ui_kit::Label(const ControlTextStyle &look, Visual2DNode &parent, std::wstring text,
+                            const TextAlignment alignment, std::string name)
+{
+    Visual2DNode &node = CreateLabel(parent, {}, L"", std::move(name));
+    auto &label = *node.GetComponent<TextVisualComponent>();
+    label.SetFont(look.fonts.For(text));
+    label.SetFontSize(look.size);
+    label.SetFontWeight(look.weight);
+    label.SetTextColor(look.color);
+    label.SetHorizontalAlignment(alignment);
+    label.SetText(std::move(text));
+    return node;
+}
+
 Visual2DNode &ui_kit::IconButton(const ButtonStyle &look, Visual2DNode &parent, const Rect bounds, const ImageHandle icon,
                                  std::wstring text, std::string name)
 {
