@@ -352,7 +352,7 @@ namespace
               "ResumeLeadInMs=-500\nRewindMeasures=-1\n", "ResumeLeadInMs=abc\nRewindMeasures=\n"})
         {
             { std::ofstream file(path); file << "[General]\nLanguage=en\nGlobalOffsetMs=-7\n\n[Pause]\n" << entries; }
-            Check(!settings.Load() && settings.LoadWarning().empty(),
+            Check(!settings.Load() && !settings.LoadWarning(),
                   "An out-of-range pause entry must not fail the rest of Option.ini.");
             Check(settings.Values().pauseResumeLeadInMs == DefaultPauseResumeLeadInMs &&
                       settings.Values().pauseRewindMeasures == DefaultPauseRewindMeasures,
@@ -382,7 +382,7 @@ namespace
             previous.audioDriver = NumberedAudioDriver{7};
             Check(!settings.Save(previous), "Could not prepare valid option values.");
             { std::ofstream file(path); file << content; }
-            Check(settings.Load().has_value() && !settings.LoadWarning().empty() &&
+            Check(settings.Load().has_value() && settings.LoadWarning().has_value() &&
                       settings.Values().audioDriver == SavedAudioDriver{},
                   "Failed reloads must publish defaults and retain a visible warning.");
             Check(settings.Values().audioMiddleware == "FMOD",
@@ -391,7 +391,7 @@ namespace
             const std::string preserved{std::istreambuf_iterator<char>(file), {}};
             Check(preserved == content, "Invalid option files must remain available for user repair.");
         }
-        Check(!settings.Save(settings.Values()) && settings.LoadWarning().empty(),
+        Check(!settings.Save(settings.Values()) && !settings.LoadWarning(),
               "A successful user save must clear the startup warning.");
         // An existing file without the [Controls] section keeps the default restart key.
         { std::ofstream file(path); file << "[General]\nLanguage=en\n"; }
@@ -419,14 +419,14 @@ namespace
         {
             { std::ofstream file(path); file << content; }
             Check(settings.Load().has_value() && settings.Values().skipKey == VK_SPACE &&
-                      settings.LoadWarning().find("Controls.SkipKey") != std::string::npos,
+                      settings.LoadWarning().value_or("").find("Controls.SkipKey") != std::string::npos,
                   "A skip key on Escape, F7, a play key, the local offset +, F9 or the restart key must go back to Space.");
         }
         Check(settings.Values().restartKey == VK_F8, "Refusing the skip key keeps a valid restart key.");
         TestPauseChoiceEntries(path);
         OptionSettings unavailable(folder / "missing-directory" / "Option.ini", assets);
         Check(unavailable.Load().has_value() && unavailable.Values().audioDriver == SavedAudioDriver{} &&
-              !unavailable.LoadWarning().empty(),
+              unavailable.LoadWarning().has_value(),
               "Failure creating a first-run INI must still provide defaults.");
     }
 
@@ -532,7 +532,7 @@ namespace
         Check(oneBad.Load().has_value() && oneBad.Values().audioDriver == SavedAudioDriver{} &&
               oneBad.Values().volumes.music == 40,
               "An unusable value keeps its default while the other values of the file are read.");
-        Check(oneBad.Values().keyBeamOpacity == 30 && oneBad.LoadWarning().find("Audio.DriverIndex") != std::string::npos,
+        Check(oneBad.Values().keyBeamOpacity == 30 && oneBad.LoadWarning().value_or("").find("Audio.DriverIndex") != std::string::npos,
               "The warning names each value that kept its default.");
         Check(std::filesystem::exists(folder / "one-bad.ini.bad"), "The file as read is kept as Option.ini.bad.");
         values.audioDriver = NamedAudioDriver{"bad\nentry", 2};
@@ -2084,7 +2084,7 @@ namespace
         }
         OptionSettings formerTop(folder / "FormerTopVolume.ini", assets);
         Check(!formerTop.Load() && formerTop.Values().volumes == AudioVolumes{90, 200, 200} &&
-                  formerTop.LoadWarning().empty(),
+                  !formerTop.LoadWarning(),
               "Music at 250% and effects at 300% from an older file read as 200%, without a warning.");
         {
             std::ofstream file(folder / "FormerTopOne.ini");
@@ -2093,6 +2093,14 @@ namespace
         OptionSettings formerOne(folder / "FormerTopOne.ini", assets);
         Check(!formerOne.Load() && formerOne.Values().volumes == AudioVolumes{100, 200, 150},
               "201% reads as 200% and a value within the range stays.");
+        {
+            std::ofstream file(folder / "TextVolume.ini");
+            file << "[Audio]\nMusicVolume=loud\nEffectsVolume=150\n";
+        }
+        OptionSettings text(folder / "TextVolume.ini", assets);
+        Check(text.Load().has_value() && text.Values().volumes == AudioVolumes{100, 100, 150} &&
+                  text.LoadWarning().value_or("").find("Audio.MusicVolume") != std::string::npos,
+              "A volume that is not a number keeps its default with a warning; the other one is read.");
     }
 
     void TestVolumes(const std::filesystem::path &folder)
@@ -2217,7 +2225,7 @@ namespace
         }
         OptionSettings tooLoud(folder / "TooLoudVolume.ini", assets);
         Check(tooLoud.Load().has_value() && tooLoud.Values().volumes == AudioVolumes{} &&
-              !tooLoud.LoadWarning().empty(),
+              tooLoud.LoadWarning().has_value(),
               "A music volume above even the former 300% keeps its default with a warning.");
         {
             std::ofstream file(folder / "BadVolume.ini");
@@ -2225,7 +2233,7 @@ namespace
         }
         OptionSettings invalid(folder / "BadVolume.ini", assets);
         Check(invalid.Load().has_value() && invalid.Values().volumes == AudioVolumes{} &&
-              !invalid.LoadWarning().empty(),
+              invalid.LoadWarning().has_value(),
               "A volume outside its range falls back to defaults with a warning.");
 
         // The key beam opacity slider (Display) shares the volume slider: 100% at first, saved on release.

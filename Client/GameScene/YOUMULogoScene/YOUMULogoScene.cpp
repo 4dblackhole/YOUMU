@@ -134,7 +134,7 @@ void YOUMULogoScene::ShowArtwork(const SongCatalogEntry &song)
     const auto *chart = ArtworkChart(song, library_->Selection().PatternIndex());
     if (chart == nullptr)
     {
-        player_.song->artwork.clear();
+        player_.song->artwork.reset();
         artworkSource_.reset();
         return;
     }

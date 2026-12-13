@@ -9,7 +9,7 @@ namespace
 {
 }
 
-void SongPreviewController::SyncTrack(const std::filesystem::path &audioPath, const bool resume,
+void SongPreviewController::SyncTrack(const std::optional<std::filesystem::path> &audioPath, const bool resume,
                                       const std::uint64_t startMicroseconds)
 {
     if (audioSystem_ == nullptr)
@@ -35,7 +35,7 @@ void SongPreviewController::SetStartPosition(const std::uint64_t startMicrosecon
     startPastEndReported_ = false;
 }
 
-void SongPreviewController::BeginTrack(const std::filesystem::path &audioPath)
+void SongPreviewController::BeginTrack(const std::optional<std::filesystem::path> &audioPath)
 {
     FadeOutCurrent();
     trackPath_ = audioPath;
@@ -43,7 +43,7 @@ void SongPreviewController::BeginTrack(const std::filesystem::path &audioPath)
     startPastEndReported_ = false;
     repeatWait_.reset();
     transportRate_ = 1.0;
-    if (trackPath_.empty())
+    if (!trackPath_)
     {
         if (pendingPreviewSlot_)
             StopPreviewSlot(previewSlots_[*pendingPreviewSlot_]);
@@ -97,7 +97,7 @@ void SongPreviewController::Adopt(ContinuingMusic music)
     }
     slot.clip = std::move(parts->clip);
     slot.playbackId = parts->voice;
-    slot.audioPath = trackPath_;
+    slot.audioPath = *trackPath_;
     slot.volume = 1.0F;
     slot.targetVolume = 1.0F;
     // The bus kept automation times the player's volume; now the voice takes the player's volume and the bus only the
@@ -134,13 +134,13 @@ void SongPreviewController::ReportStartPastEnd(const std::uint64_t rejectedMicro
     const std::string length =
         durationMicroseconds ? std::to_string(*durationMicroseconds / PerMillisecond) + " ms" : "length unknown";
     game_log::Write("song preview position " + std::to_string(rejectedMicroseconds / PerMillisecond) +
-                    " ms cannot start in " + game_log::ToUtf8(trackPath_.wstring()) + " (" + length +
+                    " ms cannot start in " + game_log::ToUtf8(trackPath_->wstring()) + " (" + length +
                     "); it plays from the beginning");
 }
 
 void SongPreviewController::RestartTrack()
 {
-    if (trackPath_.empty() || audioSystem_ == nullptr)
+    if (!trackPath_ || audioSystem_ == nullptr)
         return;
     trackFailed_ = false;
     repeatWait_.reset();
@@ -178,14 +178,14 @@ void SongPreviewController::LoadTrack()
 
     std::string errorMessage;
     std::unique_ptr<AudioClip> loadedClip =
-        audioSystem_->LoadSound(trackPath_, MusicLoadMode(loading_), errorMessage);
+        audioSystem_->LoadSound(*trackPath_, MusicLoadMode(loading_), errorMessage);
     if (loadedClip == nullptr)
     {
         FailTrack(errorMessage);
         return;
     }
     slot.clip = std::shared_ptr<AudioClip>(std::move(loadedClip));
-    slot.audioPath = trackPath_;
+    slot.audioPath = *trackPath_;
     pendingPreviewSlot_ = slotIndex;
 }
 
@@ -193,7 +193,7 @@ void SongPreviewController::FailTrack(const std::string_view reason)
 {
     trackFailed_ = true;
     transport_.Stop();
-    game_log::Write("song preview not played: " + game_log::ToUtf8(trackPath_.wstring()) + ": " + std::string(reason));
+    game_log::Write("song preview not played: " + game_log::ToUtf8(trackPath_->wstring()) + ": " + std::string(reason));
 }
 
 void SongPreviewController::PollPendingTrack()
@@ -206,7 +206,7 @@ void SongPreviewController::PollPendingTrack()
         return;
     const auto slotIndex = *pendingPreviewSlot_;
     pendingPreviewSlot_.reset();
-    const bool current = pending.audioPath == trackPath_;
+    const bool current = trackPath_ == pending.audioPath;
     if (current && status == AudioClipStatus{AudioClipLoadState::Ready})
     {
         std::string error;
@@ -303,7 +303,7 @@ void SongPreviewController::SetVolumeScale(const float scale) noexcept
 
 void SongPreviewController::Play()
 {
-    if (trackPath_.empty() || audioSystem_ == nullptr)
+    if (!trackPath_ || audioSystem_ == nullptr)
         return;
     // A stopped song (the title's Stop, or audio released for play) plays again from its start position.
     const bool fromStop = transport_.Transport() == MusicTransport::Stopped;
@@ -361,7 +361,7 @@ void SongPreviewController::TogglePlay()
 
 void SongPreviewController::Stop()
 {
-    if (trackPath_.empty())
+    if (!trackPath_)
         return;
     repeatWait_.reset();
     transport_.Stop();
@@ -379,7 +379,7 @@ void SongPreviewController::Stop()
 
 void SongPreviewController::Seek(const std::uint64_t positionMicroseconds)
 {
-    if (trackPath_.empty())
+    if (!trackPath_)
         return;
     repeatWait_.reset();
     transport_.Seek(positionMicroseconds);
@@ -529,7 +529,7 @@ void SongPreviewController::CloseAudioFiles()
 void SongPreviewController::StopPreviewAudio() noexcept
 {
     ReleaseSlots();
-    trackPath_.clear();
+    trackPath_.reset();
     transport_ = {};
     trackFailed_ = false;
 }

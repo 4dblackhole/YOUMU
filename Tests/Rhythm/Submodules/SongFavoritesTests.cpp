@@ -210,7 +210,16 @@ namespace tests
         static_cast<void>(values.SetMembership(first, *song.patterns[0].chartHash, true));
         static_cast<void>(values.SetMembership(first, *song.patterns[2].chartHash, true));
         static_cast<void>(values.SetMembership(first, *other.patterns[0].chartHash, true));
+        Require(values.NameProblem(L"practice").has_value() && values.NameProblem(L"practice", second).has_value(),
+                "A name another collection has is taken, whatever its letter case.");
+        Require(!values.NameProblem(L"practice", first) && !values.NameProblem(L"Free"),
+                "A collection may keep its own name, and a new name is free.");
         Require(!state.SaveFavorites(values), "Seed favorite selection.");
+        Require(!state.FavoriteFolder() && state.VisibleSongs().size() == 3, "All is chosen at first.");
+        state.SelectFavoriteFolder(first);
+        Require(state.FavoriteFolder() == first && state.VisibleSongs().size() == 2, "A chosen collection lists its songs.");
+        state.SelectFavoriteFolder(std::nullopt);
+        Require(!state.FavoriteFolder() && state.VisibleSongs().size() == 3, "Choosing All lists every song again.");
         state.SelectFavoriteFolder(first);
         state.RebuildVisibleSongs();
         Require(state.VisibleSongs() == std::vector<std::size_t>{0, 1} &&
@@ -232,7 +241,7 @@ namespace tests
         state.SetFilter({});
         state.SetSearchText({});
         state.RebuildVisibleSongs();
-        Require(state.FavoriteFolder() == 0 && state.VisibleSongs().size() == 3 && state.VisiblePatternCount(0) == 3,
+        Require(!state.FavoriteFolder() && state.VisibleSongs().size() == 3 && state.VisiblePatternCount(0) == 3,
                 "Deleting the active folder returns to All and restores songs without patterns.");
         Require(state.Catalog().songs[0].patterns.size() == 3, "Favorites never destructively trim the source catalog.");
     }

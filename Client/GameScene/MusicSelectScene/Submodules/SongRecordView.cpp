@@ -245,16 +245,15 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
     if (!rows_)
         return;
     // Compared in place and copied only when the selection changed: this runs every frame.
-    const std::filesystem::path noPattern;
     const std::string noMode;
-    const auto &pattern = selected ? selected->patternPath : noPattern;
     const auto &mode = selected ? selected->pattern.mode : noMode;
+    const bool samePattern = selected ? pattern_ == selected->patternPath : !pattern_;
     baseBpm_ = selected ? std::optional<double>(selected->pattern.baseBpm) : std::nullopt;
-    if (pattern != pattern_ || mode != mode_)
+    if (!samePattern || mode != mode_)
     {
         if (mode != mode_ && !mode.empty())
             UseModeOptions(mode);
-        pattern_ = pattern;
+        pattern_ = selected ? std::optional{selected->patternPath} : std::nullopt;
         mode_ = mode;
         offset_ = 0;
         ++revision_;
@@ -277,7 +276,7 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
         for (auto id : ids)
             static_cast<void>(rows_->RemoveChild(id));
         // A song without a chart leaves the record column empty.
-        ShowMessage(!pattern_.empty());
+        ShowMessage(pattern_.has_value());
         SetMessage(std::wstring(texts_->Get("Records.loading")));
     }
     if (job_.valid() && job_.wait_for(std::chrono::seconds{0}) == std::future_status::ready)
@@ -287,7 +286,7 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
             auto page = job_.get();
             if (page.deleteError)
                 deleteError_ = std::move(page.deleteError);
-            if (jobRevision_ == revision_ && !pattern_.empty())
+            if (jobRevision_ == revision_ && pattern_)
                 Show(page.rows);
         }
         catch (const std::exception &error)
@@ -304,7 +303,7 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
     {
         jobRevision_ = revision_;
         const auto deleteId = std::exchange(pendingDelete_, std::nullopt);
-        if (pattern_.empty() && !deleteId)
+        if (!pattern_ && !deleteId)
             return;
         const auto database = database_;
         job_ = std::async(std::launch::async,
@@ -326,10 +325,10 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
                                             page.deleteError = error.what();
                                         }
                                     }
-                                    if (pattern.empty())
+                                    if (!pattern)
                                         return page;
                                     auto &rows = page.rows;
-                                    for (auto &record : store.Query(pattern, mode, condition, offset, PageSize + 1))
+                                    for (auto &record : store.Query(*pattern, mode, condition, offset, PageSize + 1))
                                         rows.push_back({std::move(record), {}});
                                     // The shown rows' details give their tooltips' judgement counts.
                                     for (std::size_t i = 0; i < std::min(rows.size(), PageSize); ++i)

@@ -85,7 +85,7 @@ namespace
     [[nodiscard]] bool SameArtwork(const std::optional<TitlePlayerSong> &left,
                                    const std::optional<TitlePlayerSong> &right)
     {
-        const std::filesystem::path none;
+        const std::optional<std::filesystem::path> none;
         return (left ? left->artwork : none) == (right ? right->artwork : none);
     }
 
@@ -234,7 +234,7 @@ void TitlePlayerView::SetDisplay(const TitlePlayerDisplay &display)
     // Another screen that registered the same file at the same size step may release it; a released album art
     // registers again.
     if (artworkChanged || songChanged || ArtworkReleased())
-        ApplyArtwork(display_.song ? display_.song->artwork : std::filesystem::path{});
+        ApplyArtwork(display_.song ? display_.song->artwork : std::nullopt);
     if ((playingChanged || songChanged) && nodes_)
         RequireComponent<SpriteVisualComponent>(*nodes_->playIcon).SetImage(display_.playback.playing ? nodes_->pauseImage : nodes_->playImage);
     ApplyProgress();
@@ -264,7 +264,7 @@ bool TitlePlayerView::ArtworkReleased() const noexcept
     return artwork_ && !DrawableImageSize(*visuals_, artwork_.Get());
 }
 
-void TitlePlayerView::ApplyArtwork(const std::filesystem::path &path)
+void TitlePlayerView::ApplyArtwork(const std::optional<std::filesystem::path> &path)
 {
     if (!nodes_)
         return;
@@ -274,7 +274,7 @@ void TitlePlayerView::ApplyArtwork(const std::filesystem::path &path)
     // The same art read for a larger box: a read that fails keeps the smaller one shown.
     const bool growing = path == artworkPath_ && artwork_ && !released;
     artworkPath_ = path;
-    std::optional<ImageLease> image = LeaseArtwork(path);
+    std::optional<ImageLease> image = path ? LeaseArtwork(*path) : std::nullopt;
     if (!image && growing)
     {
         artworkReadFit_ = artworkFit_;
@@ -294,8 +294,6 @@ void TitlePlayerView::ApplyArtwork(const std::filesystem::path &path)
 
 std::optional<ImageLease> TitlePlayerView::LeaseArtwork(const std::filesystem::path &path)
 {
-    if (path.empty())
-        return std::nullopt;
     try
     {
         auto leased = visuals_->TryLeaseImage(path, artworkFit_);
@@ -427,7 +425,7 @@ float TitlePlayerView::SeekRatioAt(const Point canvasPointer) const
 void TitlePlayerView::Reset() noexcept
 {
     seekDrag_.reset();
-    artworkPath_.clear();
+    artworkPath_.reset();
     artworkImageSize_.reset();
     elapsedText_.clear();
     lengthText_.clear();

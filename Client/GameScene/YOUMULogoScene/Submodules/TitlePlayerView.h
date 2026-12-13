@@ -13,7 +13,7 @@ struct TitlePlayerSong
 {
     std::wstring title;
     std::wstring artist;
-    std::filesystem::path artwork;
+    std::optional<std::filesystem::path> artwork; // The chart BG shown as album art; none without one.
 };
 
 // Where the current song is; it changes every frame while it plays.
@@ -101,8 +101,8 @@ class TitlePlayerView final
     void CreateInformation(PhantomCore::Visual2DNode &board, Nodes &nodes);
     void CreateControls(PhantomCore::Visual2DNode &board, Nodes &nodes);
     void ApplySong();
-    void ApplyArtwork(const std::filesystem::path &path);
-    // The album art leased for artworkFit_, or none when the path is empty or the file does not load.
+    void ApplyArtwork(const std::optional<std::filesystem::path> &path);
+    // The album art leased for artworkFit_, or none when the file does not load.
     [[nodiscard]] std::optional<PhantomCore::ImageLease> LeaseArtwork(const std::filesystem::path &path);
     // The shown art was read for a smaller size step than its box now needs.
     [[nodiscard]] bool ArtworkTooSmall() const noexcept;
@@ -118,7 +118,7 @@ class TitlePlayerView final
     TitlePlayerDisplay display_;
     std::optional<float> seekDrag_;
     std::optional<PhantomCore::Size> artworkImageSize_; // None without artwork.
-    std::filesystem::path artworkPath_;
+    std::optional<std::filesystem::path> artworkPath_;
     // The shown album art; the art sprite borrows its handle.
     PhantomCore::ImageLease artwork_;
     // The line icons' images, leased again by Create. Reset keeps them: LogoView releases the Canvas after it and
