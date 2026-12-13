@@ -52,8 +52,7 @@ class TaikoSessionBuilder final
     [[nodiscard]] static std::string OverlappedLongNoteMessage(const TaikoResolvedNotes &chart,
                                                                const LongNoteRole &role);
     static void AddTapNote(const CompiledPatternNote &compiledNote, NoteBuild &build);
-    static void ConfigureInput(PlaySession &session, TaikoResultCollector &collector, ModeInputLayout inputLayout,
-                               const PlayOptions &play);
+    static void ConfigureInput(PlaySession &session, ModeInputLayout inputLayout, const PlayOptions &play);
     static void AddLongNote(const CompiledPatternNote &head,
                             const CompiledPatternNote &tail,
                             const MusicalTimeline &timeline,

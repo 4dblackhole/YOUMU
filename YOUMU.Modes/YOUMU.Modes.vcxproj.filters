@@ -3,6 +3,7 @@
   <ItemGroup>
     <Filter Include="Mode" />
     <Filter Include="Mode\Submodules" />
+    <Filter Include="Mode\Replay" />
     <Filter Include="Taiko" />
     <Filter Include="Taiko\Submodules" />
     <ClCompile Include="Taiko\Submodules\TaikoAudioPreview.cpp">
@@ -23,6 +24,15 @@
       <Filter>Taiko\Submodules</Filter>
     </ClInclude>
     <ClInclude Include="Mode\PlayGameMode.h"><Filter>Mode</Filter></ClInclude>
+    <ClInclude Include="Mode\Replay\AttemptLog.h"><Filter>Mode\Replay</Filter></ClInclude>
+    <ClCompile Include="Mode\Replay\AttemptLog.cpp"><Filter>Mode\Replay</Filter></ClCompile>
+    <ClInclude Include="Mode\Replay\ReplayCheck.h"><Filter>Mode\Replay</Filter></ClInclude>
+    <ClCompile Include="Mode\Replay\ReplayCheck.cpp"><Filter>Mode\Replay</Filter></ClCompile>
+    <ClInclude Include="Mode\Replay\ReplayFormat.h"><Filter>Mode\Replay</Filter></ClInclude>
+    <ClCompile Include="Mode\Replay\ReplayFormat.cpp"><Filter>Mode\Replay</Filter></ClCompile>
+    <ClInclude Include="Mode\Replay\ReplayProblem.h"><Filter>Mode\Replay</Filter></ClInclude>
+    <ClInclude Include="Mode\Submodules\SessionHpGauge.h"><Filter>Mode\Submodules</Filter></ClInclude>
+    <ClCompile Include="Mode\Submodules\SessionHpGauge.cpp"><Filter>Mode\Submodules</Filter></ClCompile>
     <ClInclude Include="Mode\Submodules\NoteVisualKind.h"><Filter>Mode\Submodules</Filter></ClInclude>
     <ClCompile Include="Mode\Submodules\PlaySession.cpp"><Filter>Mode\Submodules</Filter></ClCompile>
     <ClCompile Include="Mode\Submodules\PlaySessionSeeking.cpp"><Filter>Mode\Submodules</Filter></ClCompile>

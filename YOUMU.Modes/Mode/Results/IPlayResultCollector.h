@@ -2,6 +2,10 @@
 #include "Mode/Results/IPlayResult.h"
 #include <array>
 #include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
 
 struct PlayStatistics
 {
@@ -17,21 +21,43 @@ struct PlayStatistics
     std::size_t timingErrorCount{};
 };
 
+// What the session knows of a finished attempt; the collector adds it to its own judgement data.
+struct PlayOutcome
+{
+    PlayEndReason endReason{PlayEndReason::Interrupted};
+    RhythmTime endTime{};
+    std::uint32_t score{};
+    std::vector<PlayControlEvent> controls;
+    std::vector<HpGaugeState> hpGauges;
+    std::optional<std::vector<HpHistoryPoint>> hpHistory;
+    std::optional<AttemptReplay> replay;
+    std::optional<std::string> chartHash;
+
+    // Moves the outcome into a result's summary.
+    void MoveInto(PlayResultSummary &summary) &&
+    {
+        summary.endReason = endReason;
+        summary.endTime = endTime;
+        summary.score = score;
+        summary.controls = std::move(controls);
+        summary.pauseMenuUsed = std::ranges::any_of(summary.controls, &PlayControlEvent::pauseMenuShown);
+        summary.hpGauges = std::move(hpGauges);
+        summary.hpHistory = std::move(hpHistory);
+        summary.replay = std::move(replay);
+        summary.chartHash = std::move(chartHash);
+    }
+};
+
 class IPlayResultCollector
 {
   public:
     virtual ~IPlayResultCollector() = default;
-    virtual void RecordInput(const RhythmInputEvent &input) = 0;
-    virtual void RecordControl(PlayControlEvent event) = 0;
     virtual void Consume(const NoteProcessResult &result, bool keyPressed) = 0;
     virtual void RecordRetirement(const NoteAccuracy &accuracy) = 0;
     virtual void SetInitialTime(RhythmTime time) noexcept = 0;
     virtual void Reset() noexcept = 0;
-    // Rewind replaces judgement data but retains the complete replay trace.
+    // Rewind replaces the judgement data; the session judges the steps before its target again.
     virtual void ResetJudgements() noexcept = 0;
     virtual PlayStatistics Statistics() const noexcept = 0;
-    virtual std::unique_ptr<IPlayResult> TakeResult(PlayEndReason reason, RhythmTime time,
-                                                  std::uint32_t score,
-                                                  std::vector<HpGaugeState> hp = {},
-                                                  std::optional<std::vector<HpHistoryPoint>> hpHistory = std::nullopt) = 0;
+    virtual std::unique_ptr<IPlayResult> TakeResult(PlayOutcome outcome) = 0;
 };

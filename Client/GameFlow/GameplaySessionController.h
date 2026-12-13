@@ -164,6 +164,11 @@ class GameplaySessionController final
     [[nodiscard]] bool CanAdjustLocalOffset() const noexcept;
     // Adds milliseconds, clamped to LocalOffsetStore::Limit; false when not allowed or unchanged.
     bool AdjustLocalOffset(std::int32_t milliseconds);
+    // A local offset in chart time.
+    [[nodiscard]] static constexpr RhythmDuration LocalOffsetOf(const std::int32_t milliseconds) noexcept
+    {
+        return RhythmDuration{static_cast<std::int64_t>(milliseconds) * 1000};
+    }
     // The local offset step of one -/+ press: 5 ms, 1 ms with Ctrl (also with Shift), 20 ms with Shift, on either side;
     // Alt changes nothing. Raw Input reports VK_LCONTROL/VK_RCONTROL and VK_LSHIFT/VK_RSHIFT, never VK_CONTROL or
     // VK_SHIFT.

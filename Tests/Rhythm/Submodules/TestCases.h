@@ -51,6 +51,16 @@ namespace tests
     void TestRewindJudgementsAndTrace();
     void TestLongNoteRewindState();
     void TestRetireAndRetryEligibility();
+    void TestReplayHeldKeysWithoutInput();
+    void TestReplayTransport();
+    void TestReplayAttemptLifetime();
+    void TestReplayFormat();
+    void TestReplayFormatDamage();
+    void TestReplayChangedBytes();
+    void TestReplayLongChart();
+    void TestRecordReplayCheck();
+    void TestReplaySchemaMigration();
+    void TestReplayRecordStore();
     void TestYmeSyntax();
     void TestShortestNumberText();
     void TestRuntimeAutomationRecovery();

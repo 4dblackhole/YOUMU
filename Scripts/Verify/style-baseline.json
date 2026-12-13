@@ -189,8 +189,8 @@
  },
  "Client/GameScene/RhythmTestScene/RhythmTestScene.cpp": {
   "catch": 4,
-  "enum-switch": 2,
-  "throw": 3
+  "enum-switch": 1,
+  "throw": 2
  },
  "Client/GameScene/RhythmTestScene/Submodules/GameplayJudgementView.cpp": {
   "throw": 1

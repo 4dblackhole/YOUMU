@@ -77,6 +77,7 @@
 | JudgeLevel | `Rhythm/Judgement`, PatternParser, TaikoSessionBuilder | RhythmCoreTests, ChartParserTests, NewDifficultyTests |
 | HP·게이지 표시 | `Rhythm/Gauge`, GameplayHpView, PlaySession | HpGaugeTests, SongCatalogTests, GameplayJudgementTests, GameplayPauseTests |
 | 플레이 옵션·모드 옵션·배속·Random | `Mode/PlayOptions`, `Mode/ModeOptions`, `Taiko/TaikoModeOptions`, TaikoNoteTransform, `Presentation/PlayOptionsPanel` | PlayOptionsTests, RunMusicSelectViewTests, GameplayPauseTests, RunResultPresentationTests |
+| 리플레이 로그·형식·일치 검사 | `Modes/Mode/Replay`, PlaySession(단계를 남기는 조건), `Records/RecordReplayCheck`, `Records/PlayRecordStore`(`Replays`) | ReplayTests, ReplayRecordTests, JudgementRegressionTests, GameplayPauseTests(CheckRecordedReplay) |
 | 기록·기록 필터 | `Client/Records`, RecordFilterPanel, SongRecordView, `Taiko/Results` | RecordFilterTests, PlayOptionsTests, RunMusicSelectViewTests, RunResultPresentationTests |
 | 정확도 표시 형식 | `Presentation/AccuracyText.h` | TestAccuracyText, RunGameplayJudgementTests |
 | 결과·그래프·판정 비율 원·Retry | `Modes/Mode/Results`, `Taiko/Results`, `GameScene/ResultScene` | PlayResultTests, ResultPresentationTests |

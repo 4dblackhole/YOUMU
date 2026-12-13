@@ -987,6 +987,7 @@ namespace
         struct Cleanup { std::filesystem::path path; ~Cleanup(){std::error_code e;std::filesystem::remove_all(path,e);} } cleanup{directory};
         const auto database=directory/"plays.sqlite3", patternPath=directory/"fixture.ymp";
         PlayRecord record;record.patternPath=patternPath;record.mode="Taiko";record.totalNotes=record.processedNotes=1;
+        record.replay=RecordedReplay{std::string(64,'a'),std::vector<std::byte>(1000,std::byte{7})};
         std::shared_ptr<const RecordSave> last;
         {
             RecordWriter writer;
@@ -995,6 +996,9 @@ namespace
         }
         Check(last->Finished()&&!last->Error(),"The record writer finishes its queue before it is destroyed.");
         Check(PlayRecordStore(database).Query(patternPath,"Taiko","",0,10).size()==3,"Every queued record is kept.");
+        const auto replay=PlayRecordStore(database).LoadReplay(3);
+        Check(replay&&replay->data==record.replay->data&&replay->chartHash==record.replay->chartHash,
+              "The writer keeps each record's replay.");
     }
     void TestResultRecordSaving()
     {

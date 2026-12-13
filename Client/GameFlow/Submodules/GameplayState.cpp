@@ -154,5 +154,5 @@ void GameplaySessionController::EnterEnding(PlayEndReason reason)
     audio_.StopAllVoices();
     // Preserve the displayed end time, while stopping the judgement clock.
     timer_.Stop();
-    result_ = session_->TakeResult(reason, time_);
+    result_ = session_->TakeResult(reason, time_, LocalOffsetOf(offsetChangeMs_));
 }

@@ -48,6 +48,8 @@
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\ScreenMarkThinning.cpp"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClCompile>
     <ClInclude Include="Records\PlayRecordStore.h"><Filter>Records</Filter></ClInclude>
     <ClCompile Include="Records\PlayRecordStore.cpp"><Filter>Records</Filter></ClCompile>
+    <ClInclude Include="Records\RecordReplayCheck.h"><Filter>Records</Filter></ClInclude>
+    <ClCompile Include="Records\RecordReplayCheck.cpp"><Filter>Records</Filter></ClCompile>
     <ClInclude Include="Records\RecordJudgements.h"><Filter>Records</Filter></ClInclude>
     <ClCompile Include="Records\RecordJudgements.cpp"><Filter>Records</Filter></ClCompile>
     <ClInclude Include="Records\RecordOptionText.h"><Filter>Records</Filter></ClInclude>

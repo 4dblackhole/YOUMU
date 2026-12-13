@@ -47,6 +47,8 @@
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\ScreenMarkThinning.cpp" />
     <ClInclude Include="Records\PlayRecordStore.h" />
     <ClCompile Include="Records\PlayRecordStore.cpp" />
+    <ClInclude Include="Records\RecordReplayCheck.h" />
+    <ClCompile Include="Records\RecordReplayCheck.cpp" />
     <ClInclude Include="Records\RecordJudgements.h" />
     <ClCompile Include="Records\RecordJudgements.cpp" />
     <ClInclude Include="Records\RecordOptionText.h" />

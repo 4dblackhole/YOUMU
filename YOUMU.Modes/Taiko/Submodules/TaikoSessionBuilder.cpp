@@ -106,7 +106,7 @@ ModeLoadResult TaikoSessionBuilder::CreateSession(const PatternDocument &pattern
     if (ChartLoadStopped(stop))
         return ModeLoadResult::Cancelled();
 
-    ConfigureInput(*session, *collector, std::move(inputLayout), options.play);
+    ConfigureInput(*session, std::move(inputLayout), options.play);
     auto measureLines = BuildMeasureLines(timeline, effectLookup);
     if (auto *error = std::get_if<Diagnostic>(&measureLines))
     {
@@ -243,8 +243,7 @@ void TaikoSessionBuilder::AddTapNote(const CompiledPatternNote &compiledNote, No
     build.collector.RegisterNote(noteId, type, compiledNote.timing);
 }
 
-void TaikoSessionBuilder::ConfigureInput(PlaySession &session, TaikoResultCollector &collector,
-                                         ModeInputLayout inputLayout, const PlayOptions &play)
+void TaikoSessionBuilder::ConfigureInput(PlaySession &session, ModeInputLayout inputLayout, const PlayOptions &play)
 {
     // Max strokes: only each column's first assigned keys play; the key overlay follows the same layout.
     inputLayout = LimitKeysPerBinding(std::move(inputLayout), static_cast<std::size_t>(TaikoMaxStrokes(play)));
@@ -253,8 +252,7 @@ void TaikoSessionBuilder::ConfigureInput(PlaySession &session, TaikoResultCollec
         for (const auto key : binding.keys)
             if (key != 0) inputMapping.emplace(key, binding.action);
     session.SetInputLayout(std::move(inputLayout));
-    session.SetInputMapping(inputMapping);
-    collector.SetInputMapping(std::move(inputMapping));
+    session.SetInputMapping(std::move(inputMapping));
     session.SetFreeInputCue(ActionValue(TaikoAction::Don),
                             Cue(DonFreeInput, "UserInputFeedback"));
     session.SetFreeInputCue(ActionValue(TaikoAction::Kat),
