@@ -33,7 +33,7 @@
 | 등록 위치 | 등록할 것 |
 | --- | --- |
 | [PlayGameModeFactory](../../YOUMU.Modes/Mode/PlayGameModeFactory.cpp) | 모드 ID와 생성 함수. 지원 여부와 설정 화면용 입력 레이아웃도 여기서 조회한다. |
-| [ModePresentation](../../Client/Presentation/ModePresentation.cpp) | 모드별 데이터 항목 하나: `HitSounds/<폴더>`의 기본 타격음 파일과 그것을 쓰는 사운드 ID, 선택적인 키 오버레이(노드 이름 접두사, 제목 문구 키, 바인딩별 키 이미지·색·위치), 바인딩 번역 키. 항목이 없으면 기본 타격음이 없고 옵션 Input은 줄 단위 키 편집과 레이아웃의 표시 이름을 쓴다. |
+| [ModePresentation](../../Client/Presentation/ModePresentation.cpp) | 모드별 데이터 항목 하나: `HitSounds/<폴더>`의 기본 타격음 파일과 그것을 쓰는 사운드 ID, 선택적인 키 오버레이(노드 이름 접두사, 제목 문구 키, 바인딩별 키 이미지·색·위치), 바인딩 번역 키, 노트 종류별 색. 항목이 없으면 기본 타격음이 없고 노트 그림을 색 없이 그리며 옵션 Input은 줄 단위 키 편집과 레이아웃의 표시 이름을 쓴다. |
 | [EditorModeFactory](../../Client/EditorScene/Submodules/Modes/EditorModeFactory.cpp) | 에디터용 `IEditorMode` 구현. |
 | [ResultViewFactory](../../Client/GameScene/ResultScene/Submodules/ResultViewFactory.cpp) | 결과 화면. `IPlayResult`·`IPlayResultCollector`(`YOUMU.Modes/Mode/Results`)를 구현한다. `JudgementCounts()`는 기록 툴팁의 판정 개수를 표시 순서대로, `SaveDetail()`은 기록에 남길 결과 상세를 돌려준다(모드의 `LoadResult`가 다시 읽는다). |
 

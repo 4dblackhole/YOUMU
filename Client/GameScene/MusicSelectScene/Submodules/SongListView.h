@@ -88,16 +88,22 @@ class SongListView final
         PhantomCore::Borrowed<PhantomCore::Visual2DNode> nowPlaying;
         float textLeft{}, textWidth{};
         bool titleHinted{}, artistHinted{};
+        // The focused card's difficulty buttons with their catalog pattern index.
+        std::vector<std::pair<PhantomCore::NodeId, std::size_t>> difficulties;
     };
 
+    // Removes the cards that left the view and makes those that entered it; a new list or height makes all of them.
     void UpdateVisibleCards();
+    // Removes the cards whose row lies outside [first, last).
+    void RemoveCardsOutside(std::size_t first, std::size_t last);
+    void RemoveAllCards();
     void CreateCard(const SongCard &row, bool focused);
     PhantomCore::NodeId CreateDifficultyButton(PhantomCore::Visual2DNode &card, std::size_t visiblePosition,
                                                bool focused);
     void ApplyNowPlaying(const SongCard &card) const;
     void HintName(PhantomCore::Visual2DNode &line, const std::vector<std::string> &names, std::string_view romanized,
                   bool &hinted);
-    void ClearNameHints();
+    void ClearNameHints(SongCard &card);
     void UpdateScrollRange();
     [[nodiscard]] float VisibleBottom() const noexcept;
     // The viewport's scroll view; null before Attach and after Shutdown.
@@ -114,7 +120,7 @@ class SongListView final
     // Borrowed from MusicSelectView (Attach, SetTooltip), which owns the Canvas, its nodes, the router and the
     // tooltip and calls Shutdown before releasing them.
     PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
-    // The add-difficulty button's + image (only where difficulties are added), refreshed each time the cards are made
+    // The add-difficulty button's + image (only where difficulties are added), refreshed each time all cards are made
     // after the old cards are removed. MusicSelectView declares this view before its Canvas handle, so Shutdown keeps
     // it.
     SkinImageCache plusIcon_;
@@ -125,8 +131,10 @@ class SongListView final
     PhantomCore::Borrowed<PhantomCore::Tooltip> tooltip_;
     std::vector<SongCard> cards_;
     std::vector<SongCard> rows_;
-    std::vector<std::pair<PhantomCore::NodeId, std::size_t>> difficultyButtonIds_;
+    std::optional<PhantomCore::NodeId> emptyLine_; // The line an empty catalog shows.
+    // The rows [first, last) that have cards.
     std::size_t firstVisibleRow_{}, lastVisibleRow_{};
+    float cardsHeight_{}; // The content's height the cards were placed in (they count from its bottom).
     bool cardsDirty_{true};
     bool nowPlaying_{};
     // The view's revision the cards were made for.

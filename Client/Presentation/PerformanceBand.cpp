@@ -94,15 +94,14 @@ void PerformanceBand::SetVisible(const bool visible) noexcept
 void PerformanceBand::Refresh(const PerformanceStatistics &performance)
 {
     last_ = performance;
-    if (band_ != nullptr)
-        BuildSegments(&*last_);
+    measured_ = true;
 }
 
 void PerformanceBand::Update()
 {
     if (band_ == nullptr || !visible_)
         return;
-    if (textRevision_ != texts_->Revision())
+    if (measured_ || textRevision_ != texts_->Revision())
     {
         BuildSegments(last_ ? &*last_ : nullptr);
         return;
@@ -135,6 +134,7 @@ void PerformanceBand::BuildSegments(const PerformanceStatistics *performance)
         segments_.push_back({name("Performance.peak"), value(&PerformanceStatistics::peakDrawCallsPerFrame), false});
     }
     textRevision_ = texts_->Revision();
+    measured_ = false;
     const auto numberFace = fonts_->Number(800);
     while (parts_.size() < segments_.size())
     {
