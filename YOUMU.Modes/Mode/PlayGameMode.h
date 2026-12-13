@@ -46,6 +46,10 @@ class IPlayGameMode
     // Throws when the detail is damaged or the mode keeps none.
     [[nodiscard]] virtual std::unique_ptr<IPlayResult> LoadResult(PlayResultSummary summary,
                                                                   std::string_view detail) const;
+    // The perfect play of `session`, made by this mode, as a replay to run on it or on another session of the same chart
+    // and options (Mode/Replay/AutoPlay.h). It uses the mode's default keys (InputLayout), not the player's. Nothing
+    // for a mode that cannot play itself.
+    [[nodiscard]] virtual std::optional<AttemptReplay> CreateAutoPlay(const PlaySession &session) const;
     // The integer play options this mode declares for itself (ModeOptionDefinition). The option panels, record
     // filters and records show and store exactly these; a mode without any keeps the empty default.
     [[nodiscard]] virtual std::vector<ModeOptionDefinition> OptionDefinitions() const;

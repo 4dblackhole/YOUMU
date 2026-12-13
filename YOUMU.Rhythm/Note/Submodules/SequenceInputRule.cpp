@@ -15,6 +15,14 @@ SequenceInputRule::SequenceInputRule(std::vector<NoteAction> sequence,
     }
 }
 
+PerfectPlay SequenceInputRule::PlanPerfectPlay(const NoteRuleContext &context) const
+{
+    PerfectPlay play;
+    for (const NoteAction action : sequence_)
+        play.hits.push_back({action, context.noteTime});
+    return play;
+}
+
 void SequenceInputRule::Reset() noexcept
 {
     state_ = NoteState::Pending;

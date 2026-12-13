@@ -15,6 +15,7 @@ class CountedHitInputRule final : public INoteRule
                         bool requireDistinctPhysicalKeys = false,
                         RhythmDuration maximumInterHitDuration = RhythmDuration::max());
 
+    [[nodiscard]] PerfectPlay PlanPerfectPlay(const NoteRuleContext &context) const override;
     void Reset() noexcept override;
     [[nodiscard]] NoteState State() const noexcept override;
     [[nodiscard]] bool CanAccept(const NoteRuleContext &context, const RhythmInputEvent &input,

@@ -148,6 +148,14 @@ int main(const int argumentCount, char *arguments[])
         {"TestOtherLongNotesKeepFocusRules", TestOtherLongNotesKeepFocusRules},
         {"TestNoteAtLongNoteEnd", TestNoteAtLongNoteEnd},
         {"TestRollFocusManyNotes", TestRollFocusManyNotes},
+        {"TestAutoPlayIsPerfect", TestAutoPlayIsPerfect},
+        {"TestAutoPlayCountedHits", TestAutoPlayCountedHits},
+        {"TestAutoPlayAfterLongNotes", TestAutoPlayAfterLongNotes},
+        {"TestAutoPlayHardCharts", TestAutoPlayHardCharts},
+        {"TestAutoPlayImpossibleCharts", TestAutoPlayImpossibleCharts},
+        {"TestAutoPlayKeys", TestAutoPlayKeys},
+        {"TestAutoPlayModeWithoutPlan", TestAutoPlayModeWithoutPlan},
+        {"TestAutoPlayLongChart", TestAutoPlayLongChart},
         {"TestPoorSingleNoteAccuracy", TestPoorSingleNoteAccuracy},
         {"TestPoorLargeNoteAccuracy", TestPoorLargeNoteAccuracy},
         {"TestBuzzTickColorFocus", TestBuzzTickColorFocus},
@@ -209,6 +217,7 @@ int main(const int argumentCount, char *arguments[])
         tests.push_back({"TestSongCatalog", [&] { TestSongCatalog(*catalogRoot); }});
         tests.push_back({"TestYmeEffects", [&] { TestYmeEffects(*catalogRoot); }});
         tests.push_back({"TestAngelDreamAllNotesReplay", [&] { TestAngelDreamAllNotesReplay(*catalogRoot); }});
+        tests.push_back({"TestAutoPlayCatalog", [&] { TestAutoPlayCatalog(*catalogRoot); }});
         tests.push_back({"TestJudgementRegression", [&] { TestJudgementRegression(*catalogRoot, traceDirectory); }});
     }
     std::size_t selected = 0, failures = 0;

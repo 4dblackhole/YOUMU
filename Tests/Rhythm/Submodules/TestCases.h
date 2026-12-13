@@ -67,6 +67,15 @@ namespace tests
     void TestOtherLongNotesKeepFocusRules();
     void TestNoteAtLongNoteEnd();
     void TestRollFocusManyNotes();
+    void TestAutoPlayIsPerfect();
+    void TestAutoPlayCountedHits();
+    void TestAutoPlayAfterLongNotes();
+    void TestAutoPlayHardCharts();
+    void TestAutoPlayImpossibleCharts();
+    void TestAutoPlayKeys();
+    void TestAutoPlayModeWithoutPlan();
+    void TestAutoPlayLongChart();
+    void TestAutoPlayCatalog(const std::filesystem::path &songsRoot);
     void TestReplayChangedBytes();
     void TestReplayLongChart();
     void TestRecordReplayCheck();

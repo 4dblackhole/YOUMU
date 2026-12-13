@@ -419,6 +419,22 @@
 
 상세: [PlayOptions](../Features/Gameplay/PlayOptions.md). 검증: PlayOptionsTests, MusicSelectViewTests, GameplayPauseTests.
 
+## AUTO-01 오토플레이
+
+근거: 사용자 확정. 구현: 입력 만들기와 한 번 실행만 구현, 스위치·재생·결과 화면은 미구현.
+
+- 완벽하게 친 [리플레이](#data-01-결과와-기록)를 만들어 리플레이처럼 재생한다. 재생 코드가 하나로 남고, 이동·속도·정지를 따로 만들지
+  않으며, 재생 중에 판단하는 것이 없어 결과가 언제나 같다.
+- Roll은 끝날 때 모든 타격이 끝나는 일정한 속도로 친다. 첫 타격은 head, 마지막 타격은 tail이고 횟수가 1이면 head를 친다.
+  Big roll·풍선·뎅뎅도 횟수가 정해져 있어 같은 규칙을 쓴다.
+- 켜는 곳은 Play options의 General에 있는 `Auto` 스위치다. 끌 때까지 켜져 있고 배지에 하나로 센다.
+- 끝나면 결과 화면을 보이고 랭크 원 바로 위에 `AUTO PLAY`를 표시한다.
+- 기록·리플레이·클리어·최고 점수를 저장하지 않는다.
+- 재생 중에는 개별 오프셋 조절 키를 받지 않는다.
+- 에디터 Preview의 자동 연주는 그대로 둔다.
+
+상세: [AutoPlay](../Features/Gameplay/AutoPlay.md). 검증: AutoPlayTests, JudgementRegressionTests, AllNotesGameplayTests.
+
 ## PAUSE-01 일시정지와 복원
 
 근거: 프로젝트 계약 + 사용자 확정. 구현: 구현(리플레이 재생은 미구현).
