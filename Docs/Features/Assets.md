@@ -228,6 +228,9 @@ Menu.Button.Hovered=Menu/bar-hover.png
 
 - 창이 커져 더 큰 단계가 필요할 때만 다시 읽는다. 작아지면 가진 그림을 그대로 쓴다.
 - 스킨 그림은 원본 크기로 읽는다.
+- 어느 화면도 갖지 않게 된 파일 그림은 엔진이 256장·192 MB까지 보관한다(`YOUMUGame`의 `KeptImages`,
+  [엔진 이미지 캐시](../../Dependencies/PhantomCore/Docs/Visual2DRendererLifecycle.md#이미지-캐시)). 화면에 다시 들어갈 때 읽지 않는다.
+  파일을 고치거나 바꾸면 다음에 받을 때 새로 읽는다. 다른 스킨의 그림은 오래된 순서로 밀려난다.
 
 ## Scene별 PNG
 
