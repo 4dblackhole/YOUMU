@@ -127,6 +127,8 @@ namespace tests
     void TestChartLoadCancellation();
     void TestChartLoadJobLifetime();
     void TestSongCatalogProgressSelection();
+    void TestSongCatalogRemovedSelection();
+    void TestSongsFolderStamp();
     void TestInvalidNumericFieldsReportDiagnostics();
     void TestNumericFieldsRejectEmbeddedNulls();
     void TestTimingMicrosecondsAndEffects();

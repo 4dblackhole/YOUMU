@@ -17,10 +17,12 @@
     <ClCompile Include="Catalog\SongCatalog.cpp" />
     <ClCompile Include="Catalog\SongCatalogIndex.cpp" />
     <ClCompile Include="Catalog\SongLayout.cpp" />
+    <ClCompile Include="Catalog\SongsFolderStamp.cpp" />
     <ClInclude Include="Catalog\ChartHash.h" />
     <ClInclude Include="Catalog\SongCatalogCacheVersion.h" />
     <ClInclude Include="Catalog\SongCatalog.h" />
     <ClInclude Include="Catalog\SongLayout.h" />
+    <ClInclude Include="Catalog\SongsFolderStamp.h" />
     <ClCompile Include="Editing\ChartEditor.cpp" />
     <ClInclude Include="Editing\ChartEditor.h" />
     <ClInclude Include="Model\Submodules\ChartTypes.h" />

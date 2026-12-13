@@ -2,8 +2,12 @@
 #include "Catalog/ChartHash.h"
 #include "Catalog/SongCatalogCacheVersion.h"
 #include "Catalog/SongLayout.h"
+#include "Catalog/SongsFolderStamp.h"
 #include "Mode/PlayGameModeFactory.h"
+#include <chrono>
 #include <cmath>
+#include <fstream>
+#include <iostream>
 #include <map>
 
 namespace tests
@@ -25,6 +29,83 @@ namespace tests
                         pattern.noteCount == expected.at(pattern.patternPath),
                         "The disk index must preserve logical counts without retaining note bodies.");
         }
+    }
+
+    namespace
+    {
+        // A song folder as SongLayout places it: Music with a YMM and its audio, one chart set with a YMP and a YME.
+        void WriteStampSong(const std::filesystem::path &folder)
+        {
+            std::filesystem::create_directories(folder / "Music");
+            std::filesystem::create_directories(folder / "Chart" / "Set");
+            std::ofstream(folder / "Music" / "song.ymm") << "metadata";
+            std::ofstream(folder / "Music" / "song.mp3") << "audio";
+            std::ofstream(folder / "Chart" / "Set" / "oni.ymp") << "pattern";
+            std::ofstream(folder / "Chart" / "Set" / "oni.yme") << "effects";
+        }
+    } // namespace
+
+    // The Songs folder stamp a screen compares on entry and when the window comes back: equal while nothing changed,
+    // different after a song, a chart or a catalog file was removed, restored, added or rewritten.
+    void TestSongsFolderStamp()
+    {
+        TemporaryDirectory fixture("YOUMUSongsFolderStamp");
+        const auto songs = fixture.Path() / "Songs";
+        WriteStampSong(songs / "A");
+        WriteStampSong(songs / "B");
+        const auto first = SongsFolderStamp::Take(songs);
+        Require(first.EntryCount() > 0 && SongsFolderStamp::Take(songs) == first, "An untouched Songs folder keeps its stamp.");
+        // Explorer removes a song folder, then restores it from the Recycle Bin.
+        const auto parked = fixture.Path() / "Parked";
+        std::filesystem::rename(songs / "B", parked);
+        const auto removed = SongsFolderStamp::Take(songs);
+        Require(removed != first && removed.EntryCount() < first.EntryCount(), "A removed song changes the stamp.");
+        std::filesystem::rename(parked, songs / "B");
+        const auto restored = SongsFolderStamp::Take(songs);
+        Require(restored != removed && SongsFolderStamp::Take(songs) == restored,
+                "A restored song changes the stamp again, and it stays.");
+        // One chart deleted inside a chart set, a file rewritten in place, a new song copied in.
+        std::filesystem::remove(songs / "A" / "Chart" / "Set" / "oni.ymp");
+        const auto chartGone = SongsFolderStamp::Take(songs);
+        Require(chartGone != restored, "A chart deleted inside its chart set changes the stamp.");
+        std::ofstream(songs / "A" / "Music" / "song.ymm", std::ios::trunc) << "edited metadata, longer";
+        const auto rewritten = SongsFolderStamp::Take(songs);
+        Require(rewritten != chartGone, "A catalog file rewritten in place (another size) changes the stamp.");
+        const auto audio = songs / "B" / "Music" / "song.mp3";
+        std::filesystem::last_write_time(audio, std::filesystem::last_write_time(audio) + std::chrono::seconds{5});
+        const auto touched = SongsFolderStamp::Take(songs);
+        Require(touched != rewritten, "A newer write time alone changes the stamp.");
+        WriteStampSong(songs / "C");
+        Require(SongsFolderStamp::Take(songs) != touched, "A song copied in changes the stamp.");
+        // Missing folders give empty stamps that equal each other.
+        const auto missing = SongsFolderStamp::Take(fixture.Path() / "NoSongs");
+        Require(missing.EntryCount() == 0 && missing == SongsFolderStamp::Take(fixture.Path() / "AlsoNoSongs"),
+                "A missing Songs folder gives an empty stamp.");
+
+        // Time: a stamp of 250 and of 500 songs (each folder listed, no file opened), warm, best of five. The time grows
+        // with the song count; a few hundred songs take a few milliseconds.
+        const auto timeStamp = [](const std::filesystem::path &root) {
+            static_cast<void>(SongsFolderStamp::Take(root));
+            auto best = std::chrono::steady_clock::duration::max();
+            for (int round = 0; round < 5; ++round)
+            {
+                const auto start = std::chrono::steady_clock::now();
+                static_cast<void>(SongsFolderStamp::Take(root));
+                best = std::min(best, std::chrono::steady_clock::now() - start);
+            }
+            return std::chrono::duration<double, std::milli>(best).count();
+        };
+        const auto many = fixture.Path() / "Many";
+        for (int song = 0; song < 500; ++song)
+        {
+            WriteStampSong(many / std::to_string(song));
+            if (song == 249)
+                std::filesystem::copy(many, fixture.Path() / "Half", std::filesystem::copy_options::recursive);
+        }
+        const double half = timeStamp(fixture.Path() / "Half"), whole = timeStamp(many);
+        std::cout << "Songs folder stamp: 250 songs " << half << " ms, 500 songs " << whole << " ms.\n";
+        Require(whole < 200.0, "A stamp of 500 songs stays well under a frame hitch the player notices.");
+        Require(whole < half * 4.0, "Twice the songs take about twice the time, not more.");
     }
 
     void TestSongCatalog(const std::filesystem::path &songsRoot)

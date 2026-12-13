@@ -160,4 +160,60 @@ namespace tests
         Require(!state.CatalogLoading() && index == 1 && state.PatternIndex() == 0,
             "Final catalog sorting must preserve selected metadata and pattern paths.");
     }
+
+    // A scan after songs were removed outside the game (Explorer): the focus stays where the removed song or chart was.
+    void TestSongCatalogRemovedSelection()
+    {
+        const auto chart = [](const char *path) {
+            SongCatalogPattern pattern;
+            pattern.patternPath = path;
+            pattern.pattern.mode = "Taiko";
+            return pattern;
+        };
+        const auto song = [&](const char *metadata, const char *name, std::vector<SongCatalogPattern> patterns) {
+            SongCatalogEntry entry;
+            entry.metadataPath = metadata;
+            entry.music.names = {name};
+            entry.patterns = std::move(patterns);
+            return entry;
+        };
+        const auto catalog = [](std::vector<SongCatalogEntry> songs) {
+            SongCatalogLoadResult result;
+            result.songs = std::move(songs);
+            return result;
+        };
+        const auto a = song("a.ymm", "A", {chart("a1.ymp")});
+        const auto b = song("b.ymm", "B", {chart("b1.ymp"), chart("b2.ymp"), chart("b3.ymp")});
+        const auto c = song("c.ymm", "C", {chart("c1.ymp"), chart("c2.ymp")});
+        const auto focused = [](const SongSelectionState &state) {
+            const auto *const song = state.FocusedSong();
+            const auto *const pattern = state.SelectedPattern();
+            return std::pair{song ? song->music.names.front() : std::string{},
+                             pattern ? pattern->patternPath.string() : std::string{}};
+        };
+        SongSelectionState state;
+        state.FinishCatalog(catalog({a, b, c}));
+        state.SelectVisibleSong(1);
+        state.SelectPattern(2);
+        Require(focused(state) == std::pair{std::string{"B"}, std::string{"b3.ymp"}}, "B's third chart is focused.");
+        // The focused chart goes: the same song keeps the focus at that row (now the last chart).
+        state.FinishCatalog(catalog({a, song("b.ymm", "B", {chart("b1.ymp"), chart("b2.ymp")}), c}));
+        Require(focused(state) == std::pair{std::string{"B"}, std::string{"b2.ymp"}},
+                "A removed chart leaves the focus on its song's chart at that row.");
+        // The focused song goes: the song after it takes its place, on its first chart.
+        state.FinishCatalog(catalog({a, c}));
+        Require(focused(state) == std::pair{std::string{"C"}, std::string{"c1.ymp"}},
+                "A removed song leaves the focus on the song after it.");
+        // The last song goes: the focus goes to the one before it, which is now last.
+        state.FinishCatalog(catalog({a}));
+        Require(focused(state) == std::pair{std::string{"A"}, std::string{"a1.ymp"}},
+                "A removed last song leaves the focus on the new last song.");
+        // Restored songs: the focused song stays focused wherever it now sorts.
+        state.FinishCatalog(catalog({a, b, c}));
+        Require(focused(state).first == "A", "Restored songs keep the focus on the song that had it.");
+        state.FinishCatalog(catalog({}));
+        Require(state.FocusedSong() == nullptr && state.VisibleSongs().empty(), "No songs left: nothing is focused.");
+        state.FinishCatalog(catalog({a, b}));
+        Require(focused(state).first == "A", "From an empty list the first song is focused.");
+    }
 }
