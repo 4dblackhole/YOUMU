@@ -1,3 +1,4 @@
+#include "EditorTime.h"
 #include "EditorView.h"
 #include "Presentation/DisplayText.h"
 #include <algorithm>
@@ -23,19 +24,19 @@ namespace
         const float cell = std::round((x - lane.x) / lane.width * static_cast<float>(pattern.cells));
         return std::clamp(static_cast<int>(cell), 0, pattern.cells);
     }
-    // One 4/4 measure at the Beat divider, with a one-beat window to start from.
+    // One 4/4 measure (a whole note) at the Beat division, with a one-beat (quarter note) window to start from.
     NotePattern EmptyPattern(const int division)
     {
         NotePattern pattern;
         pattern.division = division;
-        pattern.cells = division * 4;
+        pattern.cells = division;
         pattern.begin = 0;
-        pattern.end = std::min(pattern.cells, division);
+        pattern.end = std::max(1, division / 4);
         return pattern;
     }
     void ResizePattern(NotePattern &pattern, const int measures)
     {
-        pattern.cells = pattern.division * 4 * measures;
+        pattern.cells = pattern.division * measures;
         pattern.end = std::min(pattern.end, pattern.cells);
         pattern.begin = std::min(pattern.begin, pattern.end - 1);
         std::erase_if(pattern.notes, [&pattern](const auto &note) { return note.first > pattern.cells; });
@@ -173,10 +174,9 @@ void EditorView::DrawPatternLane(const int index, const Rect lane, std::wstring 
     Box(lane, ui_colors::Rgb(0x141A2C));
     const float x0 = CellX(lane, pattern, pattern.begin), x1 = CellX(lane, pattern, pattern.end);
     Box({x0, lane.y, x1 - x0, lane.height}, ui_colors::Rgb(0x4D9CFF, .22F));
-    const int beat = pattern.division, measure = pattern.division * 4;
     for (int cell = 1; cell < pattern.cells; ++cell)
     {
-        const bool onMeasure = cell % measure == 0, onBeat = cell % beat == 0;
+        const bool onMeasure = cell % pattern.division == 0, onBeat = IsQuarterNoteStep(cell, pattern.division);
         const float x = std::round(CellX(lane, pattern, cell));
         const float tick = onBeat ? lane.height : lane.height * .4F;
         Box({x, lane.y + (lane.height - tick) * .5F, onMeasure ? 2.0F : 1.0F, tick},
@@ -207,7 +207,7 @@ void EditorView::DrawFindDialog()
     Control(close, [](const EditorActionContext &context) { context.view.CloseFind(); });
 
     // Lane length in measures, shared by both lanes.
-    const int measures = std::max(1, find_.find.cells / (find_.find.division * 4));
+    const int measures = std::max(1, find_.find.cells / find_.find.division);
     const float stepperX = dialog.x + dialog.width - 44 - 8 - 120;
     const auto resize = [](const EditorActionContext &context, int count) {
         auto &find = context.view.find_;
