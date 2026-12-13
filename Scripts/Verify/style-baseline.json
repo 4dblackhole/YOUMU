@@ -62,9 +62,6 @@
   "catch": 3,
   "throw": 1
  },
- "Client/EditorScene/Submodules/EditorSelection.cpp": {
-  "throw": 1
- },
  "Client/EditorScene/Submodules/EditorTextDialog.cpp": {
   "throw": 1
  },
@@ -220,7 +217,6 @@
   "throw": 1
  },
  "Client/GameScene/RhythmTestScene/Submodules/GameplaySupport.h": {
-  "enum-switch": 1,
   "throw": 2
  },
  "Client/GameScene/YOUMULogoScene/Submodules/LogoStyle.h": {

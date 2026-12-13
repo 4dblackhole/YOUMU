@@ -104,6 +104,27 @@ namespace
               "Unregistered modes use the default inline key rows without built-in hit sounds.");
     }
 
+    // The colours each mode's grey note art is tinted with, as the gameplay lane shows them.
+    void TestModeNoteColors()
+    {
+        constexpr Color red{0.95F, 0.25F, 0.29F, 1.0F}, blue{0.18F, 0.58F, 0.95F, 1.0F};
+        constexpr Color purple{0.65F, 0.25F, 0.90F, 1.0F}, gold{1.0F, 0.64F, 0.12F, 1.0F}, white{1, 1, 1, 1};
+        const auto same = [](const Color left, const Color right) {
+            return std::array{left.red, left.green, left.blue, left.alpha} ==
+                   std::array{right.red, right.green, right.blue, right.alpha};
+        };
+        using enum NoteVisualKind;
+        const std::array expected{std::pair{Unknown, red},  std::pair{Don, red},         std::pair{Kat, blue},
+                                  std::pair{BigDon, red},   std::pair{BigKat, blue},     std::pair{Purple, purple},
+                                  std::pair{Roll, gold},    std::pair{BigRoll, gold},    std::pair{Balloon, gold},
+                                  std::pair{DengDeng, gold}, std::pair{DonBuzz, red},    std::pair{KatBuzz, blue}};
+        for (const auto &[kind, color] : expected)
+        {
+            Check(same(NoteColor("Taiko", kind), color), "Every Taiko note kind keeps its colour.");
+            Check(same(NoteColor("Unknown", kind), white), "A mode without an entry shows its note art untinted.");
+        }
+    }
+
     class TestBackend final : public IAudioBackend
     {
       public:
@@ -2355,6 +2376,7 @@ int main()
     {
         std::filesystem::create_directory(folder);
         TestModePresentationRegistry();
+        TestModeNoteColors();
         TestInvalidOptionFallback(folder);
         TestOptions(folder);
         TestExtraOptions(folder);

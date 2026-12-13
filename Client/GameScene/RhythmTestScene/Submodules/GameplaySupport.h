@@ -11,9 +11,6 @@
 #include <optional>
 #include <stdexcept>
 
-constexpr PhantomCore::Color DonRed{0.95F, 0.25F, 0.29F, 1.0F};
-constexpr PhantomCore::Color KatBlue{0.18F, 0.58F, 0.95F, 1.0F};
-constexpr PhantomCore::Color RollGold{1.0F, 0.64F, 0.12F, 1.0F};
 constexpr std::array<PhantomCore::Color, 4> InputKeyBaseColors{{
     {0.04F, 0.57F, 0.81F, 1.0F},
     {0.92F, 0.07F, 0.11F, 1.0F},
@@ -127,25 +124,4 @@ inline void SetColor(PhantomCore::Visual2DNode &node, const PhantomCore::Color c
     MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(),
                         static_cast<int>(value.size()), result.data(), length);
     return result;
-}
-
-[[nodiscard]] inline PhantomCore::Color AmbientColor(
-    const NoteVisualKind visualKind) noexcept
-{
-    switch (visualKind)
-    {
-    case NoteVisualKind::Purple:
-        return {0.65F, 0.25F, 0.90F, 1.0F};
-    case NoteVisualKind::Kat:
-    case NoteVisualKind::BigKat:
-    case NoteVisualKind::KatBuzz:
-        return KatBlue;
-    case NoteVisualKind::Roll:
-    case NoteVisualKind::BigRoll:
-    case NoteVisualKind::Balloon:
-    case NoteVisualKind::DengDeng:
-        return RollGold;
-    default:
-        return DonRed;
-    }
 }

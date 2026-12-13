@@ -611,6 +611,104 @@ namespace
         view.SetVisible(true);
         view.Shutdown();
     }
+    // What a card shows: its place, every text below it and how many difficulties it lists.
+    struct CardLook
+    {
+        Rect bounds;
+        std::vector<std::wstring> texts;
+
+        void Read(const Visual2DNode &node)
+        {
+            if (const auto *text = node.GetComponent<TextVisualComponent>())
+                texts.emplace_back(text->Text());
+            for (const auto &child : node.Children())
+                Read(*child);
+        }
+        bool operator==(const CardLook &other) const
+        {
+            const auto values = [](const Rect &rect) { return std::array{rect.x, rect.y, rect.width, rect.height}; };
+            return values(bounds) == values(other.bounds) && texts == other.texts;
+        }
+    };
+    std::map<std::string, CardLook> CardLooks(const Visual2DNode &content)
+    {
+        std::map<std::string, CardLook> looks;
+        for (const auto &card : content.Children())
+        {
+            CardLook look{card->Bounds(), {}};
+            look.Read(*card);
+            Check(looks.emplace(std::string{card->Name()}, std::move(look)).second, "A row has one card only.");
+        }
+        return looks;
+    }
+    std::map<std::string, NodeId> CardIds(const Visual2DNode &content)
+    {
+        std::map<std::string, NodeId> ids;
+        for (const auto &card : content.Children())
+            ids.emplace(card->Name(), card->Id());
+        return ids;
+    }
+    // The list while it scrolls: cards still in view keep their nodes, and whatever the jumps were, the cards are the
+    // ones a list made afresh at that place shows.
+    void TestSongListKeepsCards(MusicSelectView &view, Visual2DCanvas &canvas, const std::size_t songs)
+    {
+        auto &content = Need(Find(canvas.Root(), "SongContent"), "The song list must have its content.");
+        auto &viewport = Need(Find(canvas.Root(), "SongViewport"), "The song viewport must exist.");
+        auto *const scroll = viewport.GetComponent<ScrollViewComponent>();
+        if (scroll == nullptr)
+            throw std::runtime_error("The song viewport must be a scroll view.");
+        const Point onList = Centre(viewport);
+        InputState input;
+        const auto kept = [&](const std::map<std::string, NodeId> &before) {
+            const auto after = CardIds(content);
+            return std::ranges::count_if(after, [&](const auto &card) {
+                const auto found = before.find(card.first);
+                return found != before.end() && found->second == card.second;
+            });
+        };
+        const auto jump = [&](const float offset) {
+            static_cast<void>(scroll->SetOffset(offset));
+            InputStateTestAccess::Begin(input);
+            InputStateTestAccess::Mouse(input, onList, 0);
+            static_cast<void>(view.Update(input, 0));
+        };
+        const auto matchesFresh = [&] {
+            const float offset = scroll->Offset();
+            const auto scrolled = CardLooks(content);
+            view.RebuildVisibleSongs(); // Makes all cards, and scrolls to the focused one.
+            jump(offset);
+            const auto fresh = CardLooks(content);
+            return !scrolled.empty() && scrolled == fresh;
+        };
+        jump(0);
+        auto before = CardIds(content);
+        Wheel(view, input, onList, -1);
+        Check(kept(before) + 2 >= static_cast<std::ptrdiff_t>(before.size()),
+              "A turn of the wheel keeps the cards that stay in view.");
+        Check(matchesFresh(), "Cards kept through a scroll equal newly made ones.");
+        // Fast turns down the list and back, in steps below and above the view's height.
+        const float end = scroll->MaximumOffset();
+        // The view's height in closed cards, one more at each side, and a partly shown one at each end.
+        constexpr float songPitch = 64.0F;
+        const auto most = static_cast<std::size_t>(std::ceil(viewport.NodeSize().height / songPitch)) + 4;
+        for (const float step : {37.0F, 64.0F, 301.0F, 2'111.0F, 40'009.0F})
+        {
+            const float length = std::min(end, step * 200);
+            for (float offset = 0; offset < length; offset += step)
+            {
+                jump(offset);
+                Check(Cards(content) <= most, "A fast scroll never holds more cards than the view shows.");
+            }
+            Check(matchesFresh(), "After a fast scroll down the cards equal newly made ones.");
+            for (float offset = length; offset > 0; offset -= step)
+                jump(offset);
+            jump(0);
+            Check(HasCard(content, 0) && matchesFresh(), "After a fast scroll up the cards equal newly made ones.");
+        }
+        jump(end);
+        Check(HasCard(content, songs - 1) && Cards(content) <= most, "The end of the list shows the last song.");
+        jump(0);
+    }
     // Common parts in the song list: the shared scrollbar, the now-playing mark and card name hints.
     void TestSongListCommonParts(SongSelectPurpose purpose)
     {
@@ -834,6 +932,18 @@ namespace
         band.SetVisible(true);
         band.Update();
         Check(segments[0].value == L"144" && segments[1].value == L"1000", "The band reads FPS 144 | UPS 1000.");
+        // Hidden, it takes measurements without writing them; shown again, it reads the newest one.
+        band.SetVisible(false);
+        for (const std::uint64_t frames : {60U, 72U})
+        {
+            measured.framesPerSecond = frames;
+            band.Refresh(measured);
+            band.Update();
+            Check(segments[0].value == L"144", "A hidden band does not rebuild its text.");
+        }
+        band.SetVisible(true);
+        band.Update();
+        Check(segments[0].value == L"72" && segments[1].value == L"1000", "A band shown again reads the newest values.");
         if constexpr (PerformanceBand::ShowsDrawCalls)
             Check(segments[2].name == L"Draws" && segments[2].value == L"87" && segments[3].value == L"120",
                   "Debug builds add the draw calls and the busiest frame.");
@@ -4482,6 +4592,7 @@ int main()
             Check(Cards(canvas->Root()) < 20 && HasCard(canvas->Root(), target),
                   "Focus changes must preserve the original row index and keep the active tree bounded.");
         }
+        TestSongListKeepsCards(view, *canvas, 5000);
         visuals.OnResize(900, 720);
         windowSize.SetClientSize({900, 720});
         view.OnResize(900, 720);

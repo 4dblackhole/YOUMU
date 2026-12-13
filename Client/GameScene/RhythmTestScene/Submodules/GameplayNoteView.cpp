@@ -1,4 +1,5 @@
 #include "GameplayNoteView.h"
+#include "Presentation/ModePresentation.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "GameplaySupport.h"
 #include "NoteLooks/NoteLooks.h"
@@ -313,6 +314,8 @@ void GameplayNoteView::CreateNoteVisual(const INote &note)
 
     NoteVisualLayers layers;
     layers.focus = look.Focus();
+    // Notes come and go all through a play: their node names (here and in NoteParts) fit
+    // the string's own buffer up to 99,999 notes, so a name allocates nothing.
     layers.root = Borrowed<Visual2DNode>(noteRoot_->CreateChild(std::format("Lane.Note.{}", note.Id())));
     layers.root->SetPivot({0.5F, 0.5F});
     layers.root->SetSize({diameter, diameter});
@@ -328,7 +331,7 @@ void GameplayNoteView::CreateNoteVisual(const INote &note)
     look.CreateParts(layers, {.art = art_,
                               .hudRoot = canvas_->Root(),
                               .fonts = fonts_,
-                              .ambientColor = AmbientColor(visualKind),
+                              .ambientColor = NoteColor(session_->InputLayout().modeId, visualKind),
                               .id = note.Id(),
                               .hasEndTime = hasEndTime,
                               .hasProgress = note.Progress().has_value()});
