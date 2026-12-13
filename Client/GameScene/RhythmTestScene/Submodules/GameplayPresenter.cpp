@@ -212,7 +212,7 @@ void GameplayPresenter::UpdatePresentation(const RhythmTime time)
     highlightView_.Update(*session_, time);
 }
 
-void GameplayPresenter::UpdateInputPresentation(const InputState& input, const double deltaSeconds)
+void GameplayPresenter::UpdateInputPresentation(const PlayKeyState &keys, const double deltaSeconds)
 {
-    inputView_.Update(session_->InputLayout(), input, deltaSeconds);
+    inputView_.Update(session_->InputLayout(), keys, deltaSeconds);
 }

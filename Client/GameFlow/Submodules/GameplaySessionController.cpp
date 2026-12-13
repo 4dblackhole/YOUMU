@@ -1,32 +1,19 @@
 #include "GameFlow/GameplaySessionController.h"
+#include "GameFlow/Submodules/KeyboardInputSource.h"
 #include "Records/LocalOffsetStore.h"
 #include <algorithm>
+#include <utility>
 using namespace PhantomCore;
 
-namespace
+GameplaySessionController::GameplaySessionController(GameplayLaunchRequest request, AudioPlaybackManager &playback,
+                                                     const SkinSetSelection &skin, ChartLoadWorkers &workers,
+                                                     const bool debug, std::unique_ptr<PlaySession> prepared,
+                                                     std::unique_ptr<IPlayInputSource> input)
+    : launchRequest_(std::move(request)), session_(std::move(prepared)),
+      inputSource_(input ? std::move(input) : std::make_unique<KeyboardInputSource>()), sessionFactory_(workers),
+      audio_(playback, skin), debugMode_(debug)
 {
-    bool IsKeyDownBeforeExit(const InputState &input, std::uint16_t key, bool beforeExit)
-    {
-        bool down = input.IsKeyDown(key);
-        if (!beforeExit)
-            return down;
-        // The InputState snapshot includes the whole frame. Undo edges after
-        // ESC so later releases cannot fail a Buzz tick at the exit time.
-        const auto events = input.Events();
-        for (auto event = events.rbegin(); event != events.rend(); ++event)
-        {
-            if (event->Type() == InputEventType::KeyPressed && event->Key() == VK_ESCAPE)
-                break;
-            if (event->Key() != key)
-                continue;
-            if (event->Type() == InputEventType::KeyPressed)
-                down = false;
-            else if (event->Type() == InputEventType::KeyReleased)
-                down = true;
-        }
-        return down;
-    }
-} // namespace
+}
 
 void GameplaySessionController::InitializeSession()
 {
@@ -53,7 +40,6 @@ void GameplaySessionController::UseSession(GameplaySessionFactory::Result opened
         return;
     }
     session_ = std::move(session);
-    heldKeys_.reserve(session_->InputMapping().size());
     playbackRate_ = session_->Options().accelerate;
     firstNoteTime_.reset();
     for (const Lane &lane : session_->Gear().Lanes())
@@ -146,8 +132,10 @@ void GameplaySessionController::UpdateGameplay(const UpdateContext &context)
     ProcessDebugTimeline(context.input, clock, context.deltaSeconds);
     // Freeze gameplay at ESC's timestamp, not at the later frame
     // clock. Inputs after ESC must not turn unfinished notes into hits/misses.
-    const auto exitTicks = ExitTicks(context.input);
-    ProcessRhythmInput(context, exitTicks);
+    const auto &input = context.input;
+    const auto exitTicks = ExitTicks(input);
+    const auto end = EventsBeforeExit(input, exitTicks);
+    const auto judged = ProcessTransportKeys(context, end);
     if (state_ != PlayState::Gameplay)
     {
         // A Debug freeze resume or SKIP can start asynchronous music preparation before ESC
@@ -159,7 +147,8 @@ void GameplaySessionController::UpdateGameplay(const UpdateContext &context)
     time_ = timer_.Now(exitTicks.value_or(clock.performanceCounterTicks));
     if (launchRequest_.timingProbe != nullptr && !exitTicks)
         launchRequest_.timingProbe->OnGameplayClock(clock, time_);
-    UpdateSession(context.input, time_, exitTicks.has_value());
+    // At an exit the held keys are the ones before ESC, so later releases cannot fail a Buzz tick at the exit time.
+    JudgeInput(input, judged, end, exitTicks ? LastEscape(input) : end, time_);
     audio_.ApplyAutomation(session_->EvaluateAutomation(time_));
     if (!exitTicks && timer_.CurrentState() == RhythmTimer::State::Running)
         audio_.ScheduleMetronome(session_->metronomeBeats, time_, playbackRate_, timer_);
@@ -176,8 +165,7 @@ void GameplaySessionController::UpdateGameplay(const UpdateContext &context)
 std::optional<std::int64_t> GameplaySessionController::ExitTicks(const InputState &input) const
 {
     for (const auto &event : input.Events())
-        if (event.Type() == InputEventType::KeyPressed && event.Key() == VK_ESCAPE &&
-            event.performanceCounterTicks >= gameplayStartTicks_)
+        if (IsEscapePress(event) && event.performanceCounterTicks >= gameplayStartTicks_)
             return event.performanceCounterTicks;
     return std::nullopt;
 }
@@ -271,17 +259,6 @@ bool GameplaySessionController::AdjustLocalOffset(const std::int32_t millisecond
     return true;
 }
 
-void GameplaySessionController::UpdateSession(const InputState &input,
-                                              const RhythmTime time, bool beforeExit)
-{
-    heldKeys_.clear();
-    // Capacity was reserved when the session was initialized.
-    for (const auto &[key, action] : session_->InputMapping())
-        if (IsKeyDownBeforeExit(input, key, beforeExit))
-            heldKeys_.push_back(key);
-    ConsumeResult(session_->Update(time, heldKeys_));
-}
-
 bool GameplaySessionController::IsPatternComplete() const noexcept
 {
     if (session_ == nullptr || session_->Gear().Lanes().empty())
@@ -292,7 +269,7 @@ bool GameplaySessionController::IsPatternComplete() const noexcept
                                { return lane.CurrentNote() == nullptr; });
 }
 
-void GameplaySessionController::ConsumeResult(NoteProcessResult result, bool pressed)
+void GameplaySessionController::Receive(NoteProcessResult result, const bool pressed)
 {
     auto *const probe = launchRequest_.timingProbe;
     if (probe != nullptr)

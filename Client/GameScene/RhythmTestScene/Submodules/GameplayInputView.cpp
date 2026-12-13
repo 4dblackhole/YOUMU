@@ -61,7 +61,7 @@ void GameplayInputView::Initialize(
 }
 
 void GameplayInputView::Update(
-    const ModeInputLayout& layout, const InputState &input, const double deltaSeconds)
+    const ModeInputLayout& layout, const PlayKeyState &state, const double deltaSeconds)
 {
     for (std::size_t index = 0; index < keyIndicators_.size(); ++index)
     {
@@ -72,12 +72,12 @@ void GameplayInputView::Update(
         const auto auxiliary = std::span(keys).subspan(1);
         // An unassigned primary (0) never lights or flashes; auxiliary keys still light the key the same way.
         const PhysicalKey primary = keys.front();
-        const bool primaryPressed = primary != 0 && input.IsKeyDown(primary);
+        const bool primaryPressed = primary != 0 && state.held.Contains(primary);
         const bool secondaryPressed =
-            std::ranges::any_of(auxiliary, [&input](auto key) { return key != 0 && input.IsKeyDown(key); });
+            std::ranges::any_of(auxiliary, [&state](auto key) { return key != 0 && state.held.Contains(key); });
         // Every assigned key lights the key identically; only the first assigned key adds the cross-shaped flash.
         const bool anyPressed = primaryPressed || secondaryPressed;
-        const bool primaryPressedThisFrame = primary != 0 && input.WasKeyPressed(primary);
+        const bool primaryPressedThisFrame = primary != 0 && state.pressed.Contains(primary);
         const Color &faceColor = anyPressed ? InputKeyPressedColors[index] : InputKeyBaseColors[index];
         if (keyIndicators_[index] != nullptr)
         {

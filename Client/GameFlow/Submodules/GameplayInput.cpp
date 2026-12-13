@@ -2,6 +2,7 @@
 #include "App/ControlKeys.h"
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 using namespace PhantomCore;
 
@@ -186,88 +187,76 @@ void GameplaySessionController::ProcessDebugTimeline(const InputState &input,
     audio_.SeekMetronome(session_->metronomeBeats, after);
 }
 
-void GameplaySessionController::ProcessRhythmInput(const UpdateContext &context,
-                                                   std::optional<std::int64_t> exitTicks)
+bool GameplaySessionController::IsEscapePress(const InputEvent &event) noexcept
+{
+    return event.Type() == InputEventType::KeyPressed && event.Key() == VK_ESCAPE;
+}
+
+std::size_t GameplaySessionController::LastEscape(const InputState &input) noexcept
+{
+    const auto events = input.Events();
+    for (std::size_t index = events.size(); index > 0; --index)
+        if (IsEscapePress(events[index - 1]))
+            return index - 1;
+    return events.size();
+}
+
+std::size_t GameplaySessionController::EventsBeforeExit(const InputState &input,
+                                                        const std::optional<std::int64_t> exitTicks) const
+{
+    const auto events = input.Events();
+    if (!exitTicks)
+        return events.size();
+    const auto exit = std::ranges::find_if(events, [&](const InputEvent &event) {
+        if (event.performanceCounterTicks < gameplayStartTicks_)
+            return false;
+        return event.performanceCounterTicks > *exitTicks || IsEscapePress(event);
+    });
+    return static_cast<std::size_t>(std::distance(events.begin(), exit));
+}
+
+void GameplaySessionController::JudgeInput(const InputState &input, const std::size_t first, const std::size_t end,
+                                           const std::size_t heldBefore, const RhythmTime until)
+{
+    inputSource_->Judge({input, first, end, heldBefore, timer_, gameplayStartTicks_, until}, *session_, *this);
+}
+
+std::size_t GameplaySessionController::ProcessTransportKeys(const UpdateContext &context, const std::size_t end)
 {
     const auto &input = context.input;
-    bool synchronized = false;
     const auto events = input.Events();
-    for (std::size_t eventIndex = 0; eventIndex < events.size(); ++eventIndex)
+    std::size_t judged = 0;
+    // Judge earlier edges on the running clock, up to just before the control key.
+    const auto judgeUntil = [&](const std::size_t index) {
+        const auto time = timer_.Now(events[index].performanceCounterTicks);
+        JudgeInput(input, judged, index, index, time - RhythmDuration{1});
+        judged = index + 1;
+    };
+    for (std::size_t index = 0; index < end; ++index)
     {
-        const auto &event = events[eventIndex];
-        if (event.performanceCounterTicks < gameplayStartTicks_)
+        const auto &event = events[index];
+        const auto ticks = event.performanceCounterTicks;
+        if (ticks < gameplayStartTicks_ || event.Type() != InputEventType::KeyPressed)
             continue;
-        if (exitTicks && event.performanceCounterTicks > *exitTicks)
-            break;
-        if (event.Type() == InputEventType::KeyPressed && event.Key() == VK_ESCAPE)
-            break;
-        // Only key presses and releases carry a key.
         const auto key = event.Key();
-        if (!key)
+        if (key == launchRequest_.skipKey && CanSkipAt(ticks))
         {
-            continue;
-        }
-        const bool pressed = event.Type() == InputEventType::KeyPressed;
-        if (pressed && *key == launchRequest_.skipKey && CanSkipAt(event.performanceCounterTicks))
-        {
-            // Judge earlier edges on the running clock; later edges wait for the seek, as after Resume.
-            UpdateBeforeInput(input, eventIndex, timer_.Now(event.performanceCounterTicks));
-            static_cast<void>(SkipAt(context, event.performanceCounterTicks));
+            // Later edges wait for the seek, as after Resume.
+            judgeUntil(index);
+            static_cast<void>(SkipAt(context, ticks));
             break;
         }
         if constexpr (ReferenceTimeDebug)
         {
-            if (pressed && *key == DebugFreezeKey && !session_->InputMapping().contains(*key))
+            if (key == DebugFreezeKey && !session_->InputMapping().contains(DebugFreezeKey))
             {
-                // Process earlier edges on the running clock before freezing;
-                // later edges in this batch use the exact frozen chart time.
-                UpdateBeforeInput(input, eventIndex, timer_.Now(event.performanceCounterTicks));
-                ToggleDebugTimeline(context, event.performanceCounterTicks);
-                synchronized = false;
+                // Later edges in this batch use the exact frozen chart time.
+                judgeUntil(index);
+                ToggleDebugTimeline(context, ticks);
                 if (state_ != PlayState::Gameplay)
                     break;
-                continue;
             }
         }
-        if (!session_->InputMapping().contains(*key))
-            continue;
-        const auto edge = event.Type() == InputEventType::KeyPressed
-                              ? InputEdge::Pressed
-                              : InputEdge::Released;
-        const auto eventTime = timer_.Now(event.performanceCounterTicks);
-        if (!synchronized)
-        {
-            UpdateBeforeInput(input, eventIndex, eventTime);
-            synchronized = true;
-        }
-        NoteProcessResult result = session_->ProcessInput(*key, edge, eventTime);
-        ConsumeResult(std::move(result), edge == InputEdge::Pressed);
     }
-}
-
-void GameplaySessionController::UpdateBeforeInput(const InputState &input,
-                                                  const std::size_t eventIndex,
-                                                  const RhythmTime time)
-{
-    // Raw Input's snapshot is after the entire message batch. Undo this edge
-    // and every later edge to recover the physical state immediately before
-    // the first judged input, including keys already held during Loading/Pause.
-    heldKeys_.clear();
-    const auto remaining = input.Events().subspan(eventIndex);
-    for (const auto &[key, action] : session_->InputMapping())
-    {
-        bool down = input.IsKeyDown(key);
-        for (auto event = remaining.rbegin(); event != remaining.rend(); ++event)
-            if (event->Key() == key)
-            {
-                if (event->Type() == InputEventType::KeyPressed)
-                    down = false;
-                else if (event->Type() == InputEventType::KeyReleased)
-                    down = true;
-            }
-        if (down)
-            heldKeys_.push_back(key);
-    }
-    if (time != RhythmTime::min())
-        ConsumeResult(session_->Update(time - RhythmDuration{1}, heldKeys_));
+    return judged;
 }

@@ -3,11 +3,13 @@
 #include "GameFlow/GameplayLaunchRequest.h"
 #include "GameFlow/GameplayFeedback.h"
 #include "GameFlow/GameplayTimingProbe.h"
+#include "GameFlow/PlayInputSource.h"
 #include "Mode/Submodules/PlaySession.h"
 #include "GameFlow/Submodules/GameplaySessionFactory.h"
 #include "PhantomCore.h"
 #include "Time/RhythmTimer.h"
 #include <algorithm>
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <span>
@@ -33,18 +35,16 @@ enum class PlayState
     Ending
 };
 
-class GameplaySessionController final
+class GameplaySessionController final : private IPlayStepReceiver
 {
   public:
     // workers: the game client's chart load workers, used when no validated session came with the request.
     // skin: the game client's selection, lent to the audio session; it outlives every Scene.
+    // input: what plays the notes; the player's keys unless given.
     GameplaySessionController(GameplayLaunchRequest request, PhantomCore::AudioPlaybackManager &playback,
                               const SkinSetSelection &skin, ChartLoadWorkers &workers, bool debug,
-                              std::unique_ptr<PlaySession> prepared = {})
-        : launchRequest_(std::move(request)), session_(std::move(prepared)), sessionFactory_(workers),
-          audio_(playback, skin), debugMode_(debug)
-    {
-    }
+                              std::unique_ptr<PlaySession> prepared = {},
+                              std::unique_ptr<IPlayInputSource> input = {});
     ~GameplaySessionController()
     {
         Shutdown();
@@ -123,6 +123,8 @@ class GameplaySessionController final
     {
         return time_;
     }
+    // The play keys to light; they follow the frames judged while Gameplay runs.
+    [[nodiscard]] const PlayKeyState &Keys() const noexcept { return inputSource_->Keys(); }
     std::span<const GameplayFeedback> Feedback() const noexcept
     {
         return feedback_;
@@ -183,7 +185,6 @@ class GameplaySessionController final
 #else
     static constexpr bool ReferenceTimeDebug = false;
 #endif
-    std::vector<PhysicalKey> heldKeys_;
     void RegisterAudio(PhantomCore::AudioSystem &audio);
     void UpdateLoading(const PhantomCore::UpdateContext &context);
     void UpdateGameplay(const PhantomCore::UpdateContext &context);
@@ -215,17 +216,27 @@ class GameplaySessionController final
                               const double deltaSeconds);
     // QPC time of this frame's first ESC press since the clock started, if any.
     [[nodiscard]] std::optional<std::int64_t> ExitTicks(const PhantomCore::InputState &input) const;
+    [[nodiscard]] static bool IsEscapePress(const PhantomCore::InputEvent &event) noexcept;
+    // The index of this frame's last ESC press, or the number of events without one.
+    [[nodiscard]] static std::size_t LastEscape(const PhantomCore::InputState &input) noexcept;
     // Ends a running attempt 3 seconds after its last note (never in Debug).
     void UpdateCompletion(double deltaSeconds);
-    void ProcessRhythmInput(const PhantomCore::UpdateContext &context, std::optional<std::int64_t> exitTicks);
-    void UpdateBeforeInput(const PhantomCore::InputState &input, std::size_t eventIndex,
-                           RhythmTime time);
-    void UpdateSession(const PhantomCore::InputState &input, const RhythmTime time,
-                       bool beforeExit = false);
+    // How many of this frame's events come before ESC; all of them without an exit.
+    [[nodiscard]] std::size_t EventsBeforeExit(const PhantomCore::InputState &input,
+                                               std::optional<std::int64_t> exitTicks) const;
+    // Takes SKIP and the Debug freeze among the first `end` events, each after judging what came before it. Returns
+    // the index of the first event not judged yet.
+    std::size_t ProcessTransportKeys(const PhantomCore::UpdateContext &context, std::size_t end);
+    // Has the input source judge the events [first, end) and the clock up to `until`, with the keys held before the
+    // event heldBefore.
+    void JudgeInput(const PhantomCore::InputState &input, std::size_t first, std::size_t end, std::size_t heldBefore,
+                    RhythmTime until);
     bool IsPatternComplete() const noexcept;
-    void ConsumeResult(NoteProcessResult result, bool pressed = false);
+    // Plays a judged step's sounds at once and keeps it for the screen.
+    void Receive(NoteProcessResult result, bool pressed) override;
     GameplayLaunchRequest launchRequest_;
     std::unique_ptr<PlaySession> session_;
+    std::unique_ptr<IPlayInputSource> inputSource_;
     GameplaySessionFactory sessionFactory_;
     // Takes the opened chart for this attempt, or remembers why it cannot be played.
     void UseSession(GameplaySessionFactory::Result opened);
