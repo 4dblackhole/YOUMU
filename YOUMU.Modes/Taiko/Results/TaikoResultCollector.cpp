@@ -40,7 +40,6 @@ TaikoResultCollector::TaikoResultCollector(PlayResultSummary summary, std::size_
     result_->summary = std::move(summary);
     result_->notes.reserve(reserveNotes);
     result_->timingErrors.reserve(reserveNotes);
-    result_->summary.inputs.reserve(reserveNotes);
     noteIndices_.reserve(reserveNotes);
     tallies_.reserve(reserveNotes);
 }
@@ -51,27 +50,10 @@ void TaikoResultCollector::RegisterNote(NoteId id, TaikoNoteType type, RhythmTim
     result_->notes.push_back({id, type, time});
     tallies_.emplace_back();
 }
-void TaikoResultCollector::RecordInput(const RhythmInputEvent &input)
-{
-    if (result_)
-        result_->summary.inputs.push_back(input);
-}
-void TaikoResultCollector::RecordControl(PlayControlEvent event)
-{
-    if (!result_)
-        return;
-    event.inputIndex = result_->summary.inputs.size();
-    result_->summary.controls.push_back(event);
-    result_->summary.pauseMenuUsed |= event.pauseMenuShown;
-}
 void TaikoResultCollector::SetInitialTime(RhythmTime time) noexcept
 {
     if (result_)
         result_->summary.initialTime = time;
-}
-void TaikoResultCollector::SetInputMapping(std::map<PhysicalKey, NoteAction> mapping)
-{
-    result_->summary.inputMapping = std::move(mapping);
 }
 void TaikoResultCollector::ConsumeEvent(const NoteEvent &event, bool keyPressed)
 {
@@ -241,11 +223,6 @@ void TaikoResultCollector::Consume(const NoteProcessResult &result, bool keyPres
 void TaikoResultCollector::Reset() noexcept
 {
     ResetJudgements();
-    if (!result_)
-        return;
-    result_->summary.inputs.clear();
-    result_->summary.controls.clear();
-    result_->summary.pauseMenuUsed = false;
 }
 void TaikoResultCollector::ResetJudgements() noexcept
 {
@@ -324,18 +301,11 @@ void TaikoResultCollector::Summarize()
         result_->standardDeviationMilliseconds = std::sqrt(*result_->varianceMillisecondsSquared);
     }
 }
-std::unique_ptr<IPlayResult> TaikoResultCollector::TakeResult(PlayEndReason reason, RhythmTime time,
-                                                           std::uint32_t score,
-                                                           std::vector<HpGaugeState> hp,
-                                                           std::optional<std::vector<HpHistoryPoint>> hpHistory)
+std::unique_ptr<IPlayResult> TaikoResultCollector::TakeResult(PlayOutcome outcome)
 {
     if (!result_)
         throw std::logic_error("The play result was already transferred.");
-    result_->summary.endReason = reason;
-    result_->summary.endTime = time;
-    result_->summary.score = score;
-    result_->summary.hpGauges = std::move(hp);
-    result_->summary.hpHistory = std::move(hpHistory);
+    std::move(outcome).MoveInto(result_->summary);
     Summarize();
     return std::move(result_);
 }

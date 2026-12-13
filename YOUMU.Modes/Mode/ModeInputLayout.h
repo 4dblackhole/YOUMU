@@ -32,6 +32,10 @@ struct PlaySessionOptions
     InputKeyOverrides inputKeys;
     PlayOptions play;
 };
+// Every binding's key slots by its id, unassigned ones (0) included.
+[[nodiscard]] InputKeyOverrides KeysOf(const ModeInputLayout &layout);
+// The action of every assigned key.
+[[nodiscard]] std::map<PhysicalKey, NoteAction> InputMappingOf(const ModeInputLayout &layout);
 // Keys no play input may use: outside the Virtual-Key range, ESC, Space and F7.
 [[nodiscard]] bool IsReservedGameControlKey(PhysicalKey key) noexcept;
 // Resolve and validate before publishing settings or constructing a session: the layout with the player's keys,

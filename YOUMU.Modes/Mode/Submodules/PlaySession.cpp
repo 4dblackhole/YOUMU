@@ -78,7 +78,6 @@ void PlaySession::SetInputMapping(std::map<PhysicalKey, NoteAction> mapping)
     inputMapping_ = std::move(mapping);
     heldPhysicalKeys_.clear();
     heldActions_.clear();
-    lastRecordedHeldKeys_.Clear();
 }
 
 void PlaySession::SetFreeInputCue(const NoteAction action, AudioCueRequest cue)
@@ -202,8 +201,7 @@ NoteProcessResult PlaySession::ProcessInput(const PhysicalKey physicalKey,
     const bool actionHeld = std::ranges::any_of(heldPhysicalKeys_, [&](auto key)
                                                { return inputMapping_.at(key) == mapping->second; });
     const RhythmInputEvent input{time, mapping->second, physicalKey, edge, actionHeld};
-    judgementHistory_.push_back({time, input, {}});
-    if (resultCollector_) resultCollector_->RecordInput(input);
+    judgementHistory_.push_back({attempt_.Add(AttemptInput{time, physicalKey, edge}), actionHeld});
     result = RouteLaneInput(input);
     RefreshHeldActions();
     AccumulateAccuracy(result, edge == InputEdge::Pressed);
@@ -244,16 +242,26 @@ NoteProcessResult PlaySession::RouteLaneInput(const RhythmInputEvent &input)
 NoteProcessResult PlaySession::Update(
     const RhythmTime time, const std::span<const PhysicalKey> heldPhysicalKeys)
 {
+    const auto before = HeldKeySet();
     ResolveHeldActions(heldPhysicalKeys);
+    return UpdateNotes(time, before);
+}
+
+NoteProcessResult PlaySession::UpdateHolding(const RhythmTime time, const PhysicalKeySet &heldKeys)
+{
+    const auto before = HeldKeySet();
+    ResolveHeldActions(heldKeys);
+    return UpdateNotes(time, before);
+}
+
+NoteProcessResult PlaySession::UpdateNotes(const RhythmTime time, const PhysicalKeySet &heldBefore)
+{
     NoteProcessResult result = gear_.Update(time, heldActions_);
-    // Do not record every unlimited-loop update. Keep only state-changing
-    // updates and held-state edges, sufficient to reproduce long-note ticks.
+    // Do not record every unlimited-loop update. Keep only the ones that judged something or whose held keys the
+    // steps before do not give, which is enough to judge the attempt again, long-note ticks included.
     const auto held = HeldKeySet();
-    if (!result.events.empty() || !result.finalizedAccuracies.empty() || held != lastRecordedHeldKeys_)
-    {
-        judgementHistory_.push_back({time, {}, held});
-        lastRecordedHeldKeys_ = held;
-    }
+    if (!result.events.empty() || !result.finalizedAccuracies.empty() || held != heldBefore)
+        judgementHistory_.push_back({attempt_.Add(AttemptClock{time, held})});
     AccumulateAccuracy(result);
     ResolveSoundOverrides(result);
     return result;
@@ -379,7 +387,8 @@ void PlaySession::Reset() noexcept
     if (resultCollector_)
         resultCollector_->Reset();
     judgementHistory_.clear();
-    lastRecordedHeldKeys_.Clear();
+    attempt_.Clear();
+    keepsReplay_ = true;
     hpDisabled_ = false;
 }
 void PlaySession::ResetNoteState(bool resetHp) noexcept
@@ -452,17 +461,25 @@ void PlaySession::SetResultInitialTime(RhythmTime time) noexcept
 {
     if (resultCollector_) resultCollector_->SetInitialTime(time);
 }
-std::unique_ptr<IPlayResult> PlaySession::TakeResult(PlayEndReason reason, RhythmTime time)
+std::unique_ptr<IPlayResult> PlaySession::TakeResult(const PlayEndReason reason, const RhythmTime time,
+                                                     const RhythmDuration localOffsetChange)
 {
     if (!resultCollector_) throw std::logic_error("The mode has no result collector.");
-    std::vector<HpGaugeState> hp;
-    hp.reserve(hpGauges_.size());
-    for (const IHpGauge &gauge : hpGauges_) hp.push_back(gauge.State());
-    std::optional<std::vector<HpHistoryPoint>> history;
+    PlayOutcome outcome{.endReason = reason, .endTime = time, .score = Score(), .controls = attempt_.Controls()};
+    outcome.hpGauges.reserve(hpGauges_.size());
+    for (const IHpGauge &gauge : hpGauges_) outcome.hpGauges.push_back(gauge.State());
     if (!hpGauges_.empty())
         if (const auto points = hpGauges_.front().get().History())
-            history.emplace(points->begin(), points->end());
-    return resultCollector_->TakeResult(reason, time, Score(), std::move(hp), std::move(history));
+            outcome.hpHistory.emplace(points->begin(), points->end());
+    // The history names steps of the log that leaves here.
+    judgementHistory_.clear();
+    AttemptLog log = std::exchange(attempt_, {});
+    if (keepsReplay_)
+    {
+        outcome.replay = AttemptReplay{std::move(log), KeysOf(inputLayout_), localOffsetChange};
+        outcome.chartHash = chartHash_;
+    }
+    return resultCollector_->TakeResult(std::move(outcome));
 }
 
 const std::optional<NoteAccuracy> &PlaySession::LastNoteAccuracy() const noexcept

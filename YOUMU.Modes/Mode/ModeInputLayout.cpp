@@ -14,6 +14,24 @@ namespace
 }
 } // namespace
 
+InputKeyOverrides KeysOf(const ModeInputLayout &layout)
+{
+    InputKeyOverrides keys;
+    for (const auto &binding : layout.bindings)
+        keys.emplace(binding.id, binding.keys);
+    return keys;
+}
+
+std::map<PhysicalKey, NoteAction> InputMappingOf(const ModeInputLayout &layout)
+{
+    std::map<PhysicalKey, NoteAction> mapping;
+    for (const auto &binding : layout.bindings)
+        for (const auto key : binding.keys)
+            if (key != 0)
+                mapping.emplace(key, binding.action);
+    return mapping;
+}
+
 bool IsReservedGameControlKey(PhysicalKey key) noexcept
 {
     if (key < 8 || key > 254)

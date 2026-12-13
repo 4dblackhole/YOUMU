@@ -15,7 +15,7 @@ void GameplaySessionController::PauseAt(std::int64_t ticks, bool menuShown)
 {
     StopClockAt(ticks);
     pauseMenuOpen_ = menuShown;
-    session_->RecordControl({PlayControlType::Pause, time_, time_, 0, menuShown});
+    session_->RecordPause(time_, menuShown);
 }
 void GameplaySessionController::StopClockAt(const std::int64_t ticks)
 {
@@ -40,18 +40,17 @@ bool GameplaySessionController::ResumeFromPause(const UpdateContext &context, Rh
         return false;
     // Preserve note rules, judgement history and score. Only the transport moves; a zero lead-in
     // continues from the paused time.
-    return ContinueAt(context, time_ - leadIn, PlayControlType::Resume);
+    const auto target = time_ - leadIn;
+    session_->RecordResume(time_, target);
+    return ContinueAt(context, target);
 }
-bool GameplaySessionController::ContinueAt(const UpdateContext &context, RhythmTime target,
-                                           PlayControlType action)
+bool GameplaySessionController::ContinueAt(const UpdateContext &context, RhythmTime target)
 {
-    const auto from = time_;
     audio_.PauseMusicAndStopSamples();
     audio_.ResetAutomation();
     const auto clock = context.audio.CaptureClockSnapshot();
     timer_.Seek(target, clock.performanceCounterTicks);
     time_ = target;
-    session_->RecordControl({action, from, target});
     audio_.ApplyAutomation(session_->EvaluateAutomation(target));
     feedback_.push_back(GameplayVisualReset{}); // Invalidate visuals only; Resume keeps domain state.
     completedElapsedSeconds_ = 0;
@@ -77,8 +76,8 @@ bool GameplaySessionController::RewindFromPause(const UpdateContext &context, st
         target = spans[index > measures ? index - measures : 0].begin;
     }
     // Use compiled measure starts, not a fixed duration or the current BPM.
-    session_->RewindJudgements(target);
-    return ContinueAt(context, target, PlayControlType::Rewind);
+    session_->Rewind(time_, target);
+    return ContinueAt(context, target);
 }
 std::optional<RhythmTime> GameplaySessionController::SkipTarget() const noexcept
 {
@@ -108,7 +107,8 @@ bool GameplaySessionController::SkipAt(const UpdateContext &context, const std::
     const auto target = *SkipTarget();
     StopClockAt(ticks);
     // Nothing is judged between here and the target: every note is at least SkipLeadIn later.
-    return ContinueAt(context, target, PlayControlType::Skip);
+    session_->RecordSkip(time_, target);
+    return ContinueAt(context, target);
 }
 void GameplaySessionController::RetryFromPause(const UpdateContext &)
 {
@@ -140,7 +140,6 @@ void GameplaySessionController::RetireFromPause()
 {
     if (state_ != PlayState::Pause)
         return;
-    session_->RecordControl({PlayControlType::Retire, time_, time_});
     session_->RetireRemaining(time_);
     EnterEnding(PlayEndReason::Interrupted);
 }

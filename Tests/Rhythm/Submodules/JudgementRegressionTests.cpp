@@ -1,6 +1,7 @@
 #include "Gauge/BasicHpGauge.h"
 #include "Taiko/Submodules/TaikoInputBinding.h"
 #include "Taiko/TaikoModeOptions.h"
+#include "ReplaySupport.h"
 #include "TestSupport.h"
 #include <format>
 #include <functional>
@@ -12,6 +13,7 @@
 // and a retire). Each step's note events, hit sounds, finalized accuracies, statistics, HP and automation values,
 // and the final result and record detail, are written to a trace whose hash must stay as recorded. A refactor of
 // judgement, accuracy, score, HP or result code must not change a single line.
+// Every case's replay is then written, read back and judged again on a new session: it must give the same result.
 // To see what changed, run YOUMU.Rhythm.Tests with --trace-dir <folder> on both builds and compare the files.
 namespace tests
 {
@@ -397,6 +399,13 @@ namespace tests
             {ScriptKind::Retire, "retire"},
         }};
 
+        // How the rewind script goes back: as the game does, or after a Debug seek to the same place.
+        enum class RewindKind
+        {
+            Game,
+            AfterSeek
+        };
+
         struct OptionCase
         {
             std::string_view name;
@@ -552,8 +561,9 @@ DipNearThird: (u-0.30078)^2-0.000008
             };
         }
 
-        void TraceNotesAndResult(JudgementTrace &trace, PlaySession &session, const PlayEndReason reason,
-                                 const RhythmTime end)
+        [[nodiscard]] std::unique_ptr<IPlayResult> TraceNotesAndResult(JudgementTrace &trace, PlaySession &session,
+                                                                       const PlayEndReason reason,
+                                                                       const RhythmTime end)
         {
             for (const auto &lane : session.Gear().Lanes())
                 for (const auto &note : lane.Notes())
@@ -561,16 +571,18 @@ DipNearThird: (u-0.30078)^2-0.000008
                     trace.Line("N {} {} {}", note.Id(), note.Timing().count(), static_cast<int>(note.State()));
                     TraceAccuracy(trace, "N", note.Accuracy());
                 }
-            const auto result = session.TakeResult(reason, end);
+            auto result = session.TakeResult(reason, end);
             Require(result != nullptr, "Every regression case must produce a result.");
             const auto &summary = result->Summary();
+            Require(summary.replay.has_value(), "Every attempt must leave its replay.");
+            const auto inputs = summary.replay->log.Inputs();
             trace.Line("R {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}", summary.accuracy.Units(), summary.score,
                        summary.totalNotes, summary.processedNotes, summary.unprocessedNotes, summary.maximumCombo,
                        static_cast<int>(summary.endReason), summary.initialTime.count(), summary.endTime.count(),
-                       summary.judgementLevel.Format(), summary.inputs.size(), summary.controls.size(),
+                       summary.judgementLevel.Format(), inputs.size(), summary.controls.size(),
                        summary.pauseMenuUsed, summary.CanUseHp(), summary.IsCleared());
-            for (const auto &input : summary.inputs)
-                trace.Line("RI {} {} {} {}", input.time.count(), input.action, input.physicalKey,
+            for (const auto &input : inputs)
+                trace.Line("RI {} {} {} {}", input.time.count(), session.InputMapping().at(input.key), input.key,
                            static_cast<int>(input.edge));
             for (const auto &control : summary.controls)
                 trace.Line("RK {} {} {} {} {}", static_cast<int>(control.type), control.from.count(),
@@ -583,6 +595,7 @@ DipNearThird: (u-0.30078)^2-0.000008
             for (const auto &count : result->JudgementCounts())
                 trace.Line("RJ {} {}", count.key, count.count);
             trace.Line("RD {}", result->SaveDetail());
+            return result;
         }
 
         struct CaseCounts
@@ -593,7 +606,8 @@ DipNearThird: (u-0.30078)^2-0.000008
         };
 
         void PlayCase(const ChartCase &chart, const OptionCase &option, const ScriptKind script,
-                      JudgementTrace &trace, CaseCounts &counts)
+                      const std::string_view scriptName, const RewindKind rewind, JudgementTrace &trace,
+                      CaseCounts &counts)
         {
             const TaikoMode mode(option.options);
             auto loaded = chart.load(mode);
@@ -641,8 +655,8 @@ DipNearThird: (u-0.30078)^2-0.000008
                 inputs = MashScript(0x5EED'0002, from, to);
                 const auto pause = at(40);
                 play.Run(inputs, from, pause);
-                session.RecordControl({PlayControlType::Pause, pause, pause, 0, true});
-                session.RecordControl({PlayControlType::Resume, pause, pause});
+                session.RecordPause(pause, true);
+                session.RecordResume(pause, pause);
                 trace.Line("P {}", pause.count());
                 play.Run(inputs, pause + OneMicrosecond, to);
                 break;
@@ -661,8 +675,10 @@ DipNearThird: (u-0.30078)^2-0.000008
                 }
                 inputs = CompletedBefore(MashScript(0x5EED'0003, from, to), rewindAt);
                 play.Run(inputs, from, rewindAt);
-                session.RewindJudgements(target);
-                session.RecordControl({PlayControlType::Rewind, rewindAt, target});
+                // The recorded traces judge HP again up to the target first, as the Debug seek does.
+                if (rewind == RewindKind::AfterSeek)
+                    session.RewindJudgements(target);
+                session.Rewind(rewindAt, target);
                 play.ForgetHeldKeys();
                 trace.Line("W {} {}", rewindAt.count(), target.count());
                 TraceSessionState(trace, session, gauge);
@@ -675,16 +691,20 @@ DipNearThird: (u-0.30078)^2-0.000008
                 end = at(55);
                 inputs = ExactScript(notes);
                 play.Run(inputs, from, end);
-                session.RecordControl({PlayControlType::Retire, end, end});
                 session.RetireRemaining(end);
                 reason = PlayEndReason::Interrupted;
                 TraceSessionState(trace, session, gauge);
                 break;
             }
-            TraceNotesAndResult(trace, session, reason, end);
+            const auto result = TraceNotesAndResult(trace, session, reason, end);
             ++counts.cases;
             counts.notes += notes.size();
             counts.inputs += inputs.size();
+            if (script == ScriptKind::Rewind && rewind == RewindKind::AfterSeek)
+                return; // A seek is not in the log; the case is played again the game's way.
+            const auto again = chart.load(mode);
+            RequireReplayMatches(*again.session, *result,
+                                 chart.name + " " + std::string(option.name) + " " + std::string(scriptName));
         }
     } // namespace
 
@@ -703,7 +723,13 @@ DipNearThird: (u-0.30078)^2-0.000008
                 for (const auto &[script, scriptName] : Scripts)
                 {
                     JudgementTrace trace(traceDirectory.has_value());
-                    PlayCase(chart, option, script, trace, counts);
+                    PlayCase(chart, option, script, scriptName, RewindKind::AfterSeek, trace, counts);
+                    if (script == ScriptKind::Rewind)
+                    {
+                        JudgementTrace untraced(false);
+                        CaseCounts uncounted;
+                        PlayCase(chart, option, script, scriptName, RewindKind::Game, untraced, uncounted);
+                    }
                     chartTrace.Line("{} {} {:016x}", option.name, scriptName, trace.Hash());
                     if (traceDirectory)
                         dump += std::format("### {} {} {:016x}\n{}", option.name, scriptName, trace.Hash(),

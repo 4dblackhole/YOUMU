@@ -14,8 +14,8 @@ enum class PlayControlType
 };
 // The largest PlayControlType; a saved record with a larger value is refused. New types go after it and move it.
 inline constexpr PlayControlType LastPlayControlType = PlayControlType::Skip;
-// Ordered markers for a future replay view. Chart time can move backwards;
-// inputIndex ties each marker to the append-only physical input history.
+// Ordered markers for the result and a replay view. Chart time can move backwards;
+// inputIndex is the number of inputs the attempt took before the marker (AttemptLog::Controls).
 struct PlayControlEvent
 {
     PlayControlType type{};

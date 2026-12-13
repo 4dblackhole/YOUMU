@@ -16,13 +16,11 @@
 #include "Submodules/GameplayPresenter.h"
 #include "Submodules/GameplaySupport.h"
 #include "Texts/GameScene/RhythmTestScene/GameplayTexts.h"
-#include "Gauge/BasicHpGauge.h"
-#include "Gauge/HpGaugeKind.h"
+#include "Mode/Submodules/SessionHpGauge.h"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <format>
-#include <span>
 #include <stdexcept>
 #include <variant>
 
@@ -30,18 +28,6 @@ using namespace PhantomCore;
 
 namespace
 {
-    // Builds the gauge chosen in Play options. Only the default gauge exists (HP-02).
-    std::unique_ptr<IHpGauge> CreateHpGauge(const HpGaugeKind kind, const HpLevel level,
-                                            const std::span<const HpNoteDefinition> notes)
-    {
-        switch (kind)
-        {
-        case HpGaugeKind::Default:
-            return std::make_unique<BasicHpGauge>(level, notes);
-        }
-        throw std::invalid_argument("Unknown HP gauge.");
-    }
-
     // The debug route plays its built-in chart from the default Songs folder when the request names none.
     GameplayLaunchRequest WithSongsRoot(GameplayLaunchRequest request, const BuiltInAssets &assets)
     {
@@ -199,15 +185,7 @@ bool RhythmTestScene::PreparePresentation()
     if (!images || audio == AudioResourceState::Loading)
         return false;
     view_.Initialize(*services_, controller_.Session());
-    const auto &session = controller_.Session();
-    std::vector<HpNoteDefinition> hpNotes;
-    hpNotes.reserve(session.PlayableNoteCount());
-    for (const auto &lane : session.Gear().Lanes())
-        for (const auto &note : lane.Notes())
-            hpNotes.push_back({note.Id(), note.Accuracy().target,
-                note.Profile().HalfWindow(JudgementGrade::Great),
-                note.Profile().HalfWindow(JudgementGrade::Good)});
-    hpGauges_.push_back(CreateHpGauge(launch_.playOptions.hpGauge, session.HealthLevel(), hpNotes));
+    hpGauges_.push_back(CreateSessionHpGauge(controller_.Session()));
     std::vector<std::reference_wrapper<IHpGauge>> borrowedGauges;
     for (const auto &gauge : hpGauges_) borrowedGauges.push_back(*gauge);
     controller_.SetHpGauges(borrowedGauges);

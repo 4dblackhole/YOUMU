@@ -119,7 +119,7 @@ void GameplaySessionController::ToggleDebugTimeline(const UpdateContext &context
         time_ = timer_.Now(ticks);
         timer_.Pause(ticks);
         audio_.PauseMusicAndStopSamples();
-        session_->RecordControl({PlayControlType::Pause, time_, time_});
+        session_->RecordPause(time_, false);
     }
     else if (timer_.CurrentState() == State::Paused)
     {
@@ -133,7 +133,8 @@ void GameplaySessionController::ToggleDebugTimeline(const UpdateContext &context
         // Keep accepting note input while frozen, but wait for music seek and
         // the shared QPC/DSP start deadline when returning to normal playback.
         state_ = PlayState::Pause;
-        static_cast<void>(ContinueAt(context, time_, PlayControlType::Resume));
+        session_->RecordResume(time_, time_);
+        static_cast<void>(ContinueAt(context, time_));
     }
 }
 
@@ -173,6 +174,7 @@ void GameplaySessionController::ProcessDebugTimeline(const InputState &input,
     const auto before = timer_.Now(clock.performanceCounterTicks);
     const auto after = before + RhythmDuration{deltaMicroseconds};
     audio_.PauseMusicAndStopSamples();
+    session_->DropReplay();
     if (after < before)
     {
         feedback_.push_back(GameplayVisualReset{});

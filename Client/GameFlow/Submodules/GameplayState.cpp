@@ -94,7 +94,7 @@ void GameplaySessionController::FailPlaybackPreparation()
     audio_.StopAllVoices();
     state_ = PlayState::Pause;
     pauseMenuOpen_ = true;
-    session_->RecordControl({PlayControlType::Pause, time_, time_, 0, true});
+    session_->RecordPause(time_, true);
 }
 
 void GameplaySessionController::ScheduleGameplay(const UpdateContext &context)
@@ -154,5 +154,5 @@ void GameplaySessionController::EnterEnding(PlayEndReason reason)
     audio_.StopAllVoices();
     // Preserve the displayed end time, while stopping the judgement clock.
     timer_.Stop();
-    result_ = session_->TakeResult(reason, time_);
+    result_ = session_->TakeResult(reason, time_, LocalOffsetOf(offsetChangeMs_));
 }

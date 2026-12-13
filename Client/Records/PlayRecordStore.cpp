@@ -1,5 +1,6 @@
 #include "PlayRecordStore.h"
 #include "RecordCondition.h"
+#include "Mode/Replay/ReplayFormat.h"
 #include "Mode/PlayGameModeFactory.h"
 #include <algorithm>
 #include <array>
@@ -147,18 +148,18 @@ namespace
     }
     // Schemas 1..3 hold records judged by earlier rules; the user dropped them all (schema 1: no score,
     // schema 2/3: before BAD recovery). The file is deleted and a fresh one starts. Schema 4 is migrated instead.
-    constexpr int MaxStrokesColumnSchema = 4;
+    constexpr int MaxStrokesColumnSchema = 4, ModeOptionsSchema = 5;
     [[nodiscard]] bool IsOldSchema(int schema) noexcept
     {
         return schema > 0 && schema < MaxStrokesColumnSchema;
     }
-    // The Plays columns of schema 5, in table order. Schema 4 had the same ones plus MaxStrokes at the end.
+    // The Plays columns since schema 5, in table order. Schema 4 had the same ones plus MaxStrokes at the end.
     constexpr const char *PlaysColumns =
         "Id, PlayedAt, Pattern, Mode, Accuracy, TotalNotes, ProcessedNotes, Completed, Cleared, PauseMenuUsed, "
         "JudgeLevel, ScrollSpeed, ScrollUnit, IgnoreScrollEffects, Metronome, Mirror, Random, RandomSeed, "
         "RandomProbability, Accelerate, PreserveMusicPitch, PreserveHitSoundPitch, JudgeOverride, GlobalOffset, "
         "Score, MaximumCombo, HpGauge, Detail";
-    // CREATE TABLE <name> with the schema 5 Plays columns; `name` may start with IF NOT EXISTS.
+    // CREATE TABLE <name> with the Plays columns since schema 5; `name` may start with IF NOT EXISTS.
     [[nodiscard]] std::string CreatePlaysTable(std::string_view name)
     {
         return std::format(
@@ -177,11 +178,16 @@ namespace
     constexpr const char *CreatePlayModeOptionsTable =
         "CREATE TABLE IF NOT EXISTS PlayModeOptions (PlayId INTEGER NOT NULL REFERENCES Plays(Id) ON DELETE CASCADE, "
         "Key TEXT NOT NULL, Value INTEGER NOT NULL, PRIMARY KEY(PlayId, Key))";
+    // At most one replay per play, with the hash of the chart it was played on and EncodeReplay's bytes. As with the
+    // option rows, Delete removes it itself.
+    constexpr const char *CreateReplaysTable =
+        "CREATE TABLE IF NOT EXISTS Replays (PlayId INTEGER PRIMARY KEY REFERENCES Plays(Id) ON DELETE CASCADE, "
+        "ChartHash TEXT NOT NULL, Data BLOB NOT NULL)";
     constexpr const char *CreatePatternHistoryIndex =
         "CREATE INDEX IF NOT EXISTS PatternHistory ON Plays(Pattern, Mode, Id DESC)";
-    void SetSchema(sqlite3 *db)
+    void SetSchema(sqlite3 *db, const int version)
     {
-        Execute(db, std::format("PRAGMA user_version={}", PlayRecordStore::SchemaVersion).c_str());
+        Execute(db, std::format("PRAGMA user_version={}", version).c_str());
     }
     // Schema 4 -> 5 in one transaction, keeping every record: Plays is rebuilt without MaxStrokes (copy into a new
     // table, drop the old one, rename; no ALTER TABLE DROP COLUMN, which older SQLite lacks), and each Taiko play's
@@ -203,7 +209,18 @@ namespace
         Execute(db, "DROP TABLE Plays"); // Drops PatternHistory with it.
         Execute(db, "ALTER TABLE PlaysNew RENAME TO Plays");
         Execute(db, CreatePatternHistoryIndex);
-        SetSchema(db);
+        SetSchema(db, ModeOptionsSchema);
+        transaction.Commit();
+    }
+    // Schema 5 -> 6 in one transaction: the empty Replays table is added and nothing else changes.
+    void AddReplaysTable(sqlite3 *db)
+    {
+        Transaction transaction(db);
+        // Another connection may have added it while this one waited for the write lock.
+        if (SchemaOf(db) != ModeOptionsSchema)
+            return;
+        Execute(db, CreateReplaysTable);
+        SetSchema(db, PlayRecordStore::SchemaVersion);
         transaction.Commit();
     }
     void CreateSchema(sqlite3 *db)
@@ -214,8 +231,9 @@ namespace
             return;
         Execute(db, CreatePlaysTable("IF NOT EXISTS Plays").c_str());
         Execute(db, CreatePlayModeOptionsTable);
+        Execute(db, CreateReplaysTable);
         Execute(db, CreatePatternHistoryIndex);
-        SetSchema(db);
+        SetSchema(db, PlayRecordStore::SchemaVersion);
         transaction.Commit();
     }
     Database Open(const std::filesystem::path &path)
@@ -232,6 +250,11 @@ namespace
         if (schema == MaxStrokesColumnSchema)
         {
             MigrateMaxStrokesColumn(db.get());
+            schema = SchemaOf(db.get());
+        }
+        if (schema == ModeOptionsSchema)
+        {
+            AddReplaysTable(db.get());
             schema = SchemaOf(db.get());
         }
         if (schema != 0 && schema != PlayRecordStore::SchemaVersion)
@@ -253,6 +276,23 @@ namespace
     void Text(sqlite3 *db, sqlite3_stmt *statement, int column, std::string_view value)
     {
         Check(db, sqlite3_bind_text(statement, column, value.data(), static_cast<int>(value.size()), SQLITE_TRANSIENT));
+    }
+    // Deletes the rows `sql` (DELETE ... WHERE <id column>=?) names; true when there were any.
+    bool DeleteRows(sqlite3 *db, const char *sql, const std::int64_t id)
+    {
+        auto statement = Prepare(db, sql);
+        Check(db, sqlite3_bind_int64(statement.get(), 1, id));
+        Check(db, sqlite3_step(statement.get()));
+        return sqlite3_changes(db) > 0;
+    }
+    void SaveReplay(sqlite3 *db, const std::int64_t playId, const RecordedReplay &replay)
+    {
+        auto s = Prepare(db, "INSERT INTO Replays (PlayId, ChartHash, Data) VALUES (?, ?, ?)");
+        Check(db, sqlite3_bind_int64(s.get(), 1, playId));
+        Text(db, s.get(), 2, replay.chartHash);
+        // The record outlives the statement, so SQLite needs no copy of the bytes.
+        Check(db, sqlite3_bind_blob64(s.get(), 3, replay.data.data(), replay.data.size(), SQLITE_STATIC));
+        Check(db, sqlite3_step(s.get()));
     }
     std::string ReadText(sqlite3_stmt *s, int column)
     {
@@ -303,6 +343,9 @@ PlayRecord PlayRecord::From(const IPlayResult &result)
     r.globalOffset = s.globalOffset;
     // The result writes its own detail; the record's mode reads it back in LoadResult.
     r.detail = result.SaveDetail();
+    // Without the chart file's hash nothing could tell later whether the replay still fits the chart.
+    if (s.replay && s.chartHash)
+        r.replay = RecordedReplay{*s.chartHash, EncodeReplay(*s.replay)};
     return r;
 }
 std::unique_ptr<IPlayResult> PlayRecord::LoadKeptResult(std::string patternName) const
@@ -344,7 +387,7 @@ void PlayRecordStore::Save(const PlayRecord &r) const
     if (auto problem = ModeOptionProblem(modeOptions, definitions))
         throw std::invalid_argument(*problem);
     auto db = Open(path_);
-    // The play and its option rows are written together or not at all.
+    // The play, its option rows and its replay are written together or not at all.
     Transaction transaction(db.get());
     auto s = Prepare(db.get(), "INSERT INTO Plays VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
     const auto integer = [&](int index, std::int64_t value)
@@ -389,6 +432,8 @@ void PlayRecordStore::Save(const PlayRecord &r) const
         Check(db.get(), sqlite3_bind_int64(option.get(), 3, value));
         Check(db.get(), sqlite3_step(option.get()));
     }
+    if (r.replay)
+        SaveReplay(db.get(), playId, *r.replay);
     // Finalized before COMMIT, so that no statement keeps the write open.
     option.reset();
     s.reset();
@@ -498,19 +543,12 @@ bool PlayRecordStore::Delete(const std::int64_t id) const
     if (!std::filesystem::exists(path_))
         return false;
     auto db = Open(path_);
-    // The option rows go with the play, in the same transaction: the store does not turn foreign keys on, so the
-    // schema's cascade is not relied on, and a later play could reuse the id.
+    // The option rows and the replay go with the play, in the same transaction: the store does not turn foreign keys
+    // on, so the schema's cascade is not relied on, and a later play could reuse the id.
     Transaction transaction(db.get());
-    auto options = Prepare(db.get(), "DELETE FROM PlayModeOptions WHERE PlayId=?");
-    Check(db.get(), sqlite3_bind_int64(options.get(), 1, id));
-    Check(db.get(), sqlite3_step(options.get()));
-    auto play = Prepare(db.get(), "DELETE FROM Plays WHERE Id=?");
-    Check(db.get(), sqlite3_bind_int64(play.get(), 1, id));
-    Check(db.get(), sqlite3_step(play.get()));
-    const bool deleted = sqlite3_changes(db.get()) > 0;
-    // Finalized before COMMIT, so that no statement keeps the write open.
-    options.reset();
-    play.reset();
+    static_cast<void>(DeleteRows(db.get(), "DELETE FROM PlayModeOptions WHERE PlayId=?", id));
+    static_cast<void>(DeleteRows(db.get(), "DELETE FROM Replays WHERE PlayId=?", id));
+    const bool deleted = DeleteRows(db.get(), "DELETE FROM Plays WHERE Id=?", id);
     transaction.Commit();
     return deleted;
 }
@@ -525,4 +563,24 @@ std::string PlayRecordStore::LoadDetail(std::int64_t id) const
     const int status = sqlite3_step(s.get());
     Check(db.get(), status);
     return status == SQLITE_ROW ? ReadText(s.get(), 0) : std::string{};
+}
+
+std::optional<RecordedReplay> PlayRecordStore::LoadReplay(const std::int64_t id) const
+{
+    if (!std::filesystem::exists(path_))
+        return std::nullopt;
+    auto db = Open(path_);
+    auto s = Prepare(db.get(), "SELECT ChartHash, Data FROM Replays WHERE PlayId=?");
+    Check(db.get(), sqlite3_bind_int64(s.get(), 1, id));
+    const int status = sqlite3_step(s.get());
+    Check(db.get(), status);
+    if (status != SQLITE_ROW)
+        return std::nullopt;
+    RecordedReplay replay{ReadText(s.get(), 0), {}};
+    // The pointer is null for an empty blob.
+    const auto *data = static_cast<const std::byte *>(sqlite3_column_blob(s.get(), 1));
+    const auto size = static_cast<std::size_t>(sqlite3_column_bytes(s.get(), 1));
+    if (data != nullptr)
+        replay.data.assign(data, data + size);
+    return replay;
 }
