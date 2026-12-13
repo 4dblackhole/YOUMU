@@ -159,6 +159,20 @@ NoteProcessResult RuleBasedNote::MarkMissed(const RhythmTime time)
     return result;
 }
 
+bool RuleBasedNote::CanFinishEarly() const noexcept
+{
+    return rule_->CanFinishEarly();
+}
+
+NoteProcessResult RuleBasedNote::FinishEarly(const RhythmTime time)
+{
+    NoteProcessResult result;
+    rule_->FinishEarly(Context(), time, result);
+    AccumulateAccuracy(result);
+    AppendAudioCues(result);
+    return result;
+}
+
 bool RuleBasedNote::JudgesTiming() const noexcept
 {
     return accuracy_.JudgesTiming();

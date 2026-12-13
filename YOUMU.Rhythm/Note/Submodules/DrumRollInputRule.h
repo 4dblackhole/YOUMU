@@ -25,8 +25,14 @@ class DrumRollInputRule final : public INoteRule
                     NoteProcessResult &output) override;
     [[nodiscard]] RhythmTime ExpireTime(const NoteRuleContext &context) const noexcept override;
     [[nodiscard]] std::optional<NoteProgress> Progress() const noexcept override;
+    // With every required hit taken, more hits change nothing (user decision: the focus may then move on early).
+    [[nodiscard]] bool CanFinishEarly() const noexcept override;
+    void FinishEarly(const NoteRuleContext &context, RhythmTime time, NoteProcessResult &output) override;
 
   private:
+    [[nodiscard]] bool Filled() const noexcept { return tickCount_ >= requiredHitCount_; }
+    // Completed when filled, else Missed: a roll that took some of its hits still scores their share.
+    void Settle(const NoteRuleContext &context, RhythmTime time, NoteProcessResult &output);
     const std::vector<NoteAction> acceptedActions_;
     const RhythmTime endTime_{};
     NoteState state_{NoteState::Active};
