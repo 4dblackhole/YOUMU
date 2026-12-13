@@ -13,7 +13,8 @@
 //
 // Times are whole microseconds, stored as the signed difference from the step before (zigzag varint), because the
 // clock may go back. A key edge adds its key (u8); a clock step one bit per mapped key in mapping order, set when it
-// was held; a control its type (u8), its destination (varint, from its own time) and whether the menu showed (u8).
+// was held; a pause whether the menu showed (u8); a resume, a skip and a rewind where the clock went (varint, from the
+// step's own time).
 [[nodiscard]] std::vector<std::byte> EncodeReplay(const AttemptReplay &replay);
 // Damaged for bytes no EncodeReplay wrote (cut short, a count beyond the bytes, an unknown step, an unmapped key),
 // UnknownVersion for a later format. Never throws for bad bytes or reserves more than they can hold.

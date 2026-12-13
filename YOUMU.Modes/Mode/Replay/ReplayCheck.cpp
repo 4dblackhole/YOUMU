@@ -20,12 +20,11 @@ namespace
         {
             static_cast<void>(session.UpdateHolding(clock.time, clock.heldKeys));
         }
-        void operator()(const AttemptRewind &rewind) const { session.RewindJudgements(rewind.target); }
+        void operator()(const AttemptPause &pause) const { session.RecordPause(pause.time, pause.menuShown); }
+        void operator()(const AttemptResume &resume) const { session.RecordResume(resume.from, resume.to); }
+        void operator()(const AttemptSkip &skip) const { session.RecordSkip(skip.from, skip.to); }
+        void operator()(const AttemptRewind &rewind) const { session.Rewind(rewind.from, rewind.to); }
         void operator()(const AttemptRetire &retire) const { session.RetireRemaining(retire.time); }
-        void operator()(const AttemptControl &control) const
-        {
-            session.RecordControl({control.type, control.from, control.to, 0, control.pauseMenuShown});
-        }
     };
 
     [[nodiscard]] bool FitsLayout(const AttemptReplay &replay, const ModeInputLayout &layout)

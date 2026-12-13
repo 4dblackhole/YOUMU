@@ -399,6 +399,13 @@ namespace tests
             {ScriptKind::Retire, "retire"},
         }};
 
+        // How the rewind script goes back: as the game does, or after a Debug seek to the same place.
+        enum class RewindKind
+        {
+            Game,
+            AfterSeek
+        };
+
         struct OptionCase
         {
             std::string_view name;
@@ -599,7 +606,8 @@ DipNearThird: (u-0.30078)^2-0.000008
         };
 
         void PlayCase(const ChartCase &chart, const OptionCase &option, const ScriptKind script,
-                      const std::string_view scriptName, JudgementTrace &trace, CaseCounts &counts)
+                      const std::string_view scriptName, const RewindKind rewind, JudgementTrace &trace,
+                      CaseCounts &counts)
         {
             const TaikoMode mode(option.options);
             auto loaded = chart.load(mode);
@@ -647,8 +655,8 @@ DipNearThird: (u-0.30078)^2-0.000008
                 inputs = MashScript(0x5EED'0002, from, to);
                 const auto pause = at(40);
                 play.Run(inputs, from, pause);
-                session.RecordControl({PlayControlType::Pause, pause, pause, 0, true});
-                session.RecordControl({PlayControlType::Resume, pause, pause});
+                session.RecordPause(pause, true);
+                session.RecordResume(pause, pause);
                 trace.Line("P {}", pause.count());
                 play.Run(inputs, pause + OneMicrosecond, to);
                 break;
@@ -667,8 +675,10 @@ DipNearThird: (u-0.30078)^2-0.000008
                 }
                 inputs = CompletedBefore(MashScript(0x5EED'0003, from, to), rewindAt);
                 play.Run(inputs, from, rewindAt);
-                session.RewindJudgements(target);
-                session.RecordControl({PlayControlType::Rewind, rewindAt, target});
+                // The recorded traces judge HP again up to the target first, as the Debug seek does.
+                if (rewind == RewindKind::AfterSeek)
+                    session.RewindJudgements(target);
+                session.Rewind(rewindAt, target);
                 play.ForgetHeldKeys();
                 trace.Line("W {} {}", rewindAt.count(), target.count());
                 TraceSessionState(trace, session, gauge);
@@ -681,19 +691,20 @@ DipNearThird: (u-0.30078)^2-0.000008
                 end = at(55);
                 inputs = ExactScript(notes);
                 play.Run(inputs, from, end);
-                session.RecordControl({PlayControlType::Retire, end, end});
                 session.RetireRemaining(end);
                 reason = PlayEndReason::Interrupted;
                 TraceSessionState(trace, session, gauge);
                 break;
             }
             const auto result = TraceNotesAndResult(trace, session, reason, end);
-            const auto again = chart.load(mode);
-            RequireReplayMatches(*again.session, *result,
-                                 chart.name + " " + std::string(option.name) + " " + std::string(scriptName));
             ++counts.cases;
             counts.notes += notes.size();
             counts.inputs += inputs.size();
+            if (script == ScriptKind::Rewind && rewind == RewindKind::AfterSeek)
+                return; // A seek is not in the log; the case is played again the game's way.
+            const auto again = chart.load(mode);
+            RequireReplayMatches(*again.session, *result,
+                                 chart.name + " " + std::string(option.name) + " " + std::string(scriptName));
         }
     } // namespace
 
@@ -712,7 +723,13 @@ DipNearThird: (u-0.30078)^2-0.000008
                 for (const auto &[script, scriptName] : Scripts)
                 {
                     JudgementTrace trace(traceDirectory.has_value());
-                    PlayCase(chart, option, script, scriptName, trace, counts);
+                    PlayCase(chart, option, script, scriptName, RewindKind::AfterSeek, trace, counts);
+                    if (script == ScriptKind::Rewind)
+                    {
+                        JudgementTrace untraced(false);
+                        CaseCounts uncounted;
+                        PlayCase(chart, option, script, scriptName, RewindKind::Game, untraced, uncounted);
+                    }
                     chartTrace.Line("{} {} {:016x}", option.name, scriptName, trace.Hash());
                     if (traceDirectory)
                         dump += std::format("### {} {} {:016x}\n{}", option.name, scriptName, trace.Hash(),

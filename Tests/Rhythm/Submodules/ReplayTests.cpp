@@ -91,9 +91,11 @@ namespace tests
             replay.log.Add(AttemptInput{FarthestTime, 255, InputEdge::Released});
             replay.log.Add(AttemptInput{FarthestTime, 'A', InputEdge::Pressed});
             replay.log.Add(AttemptClock{RhythmTime{-1}, {}});
-            replay.log.Add(AttemptRewind{RhythmTime{-1'000'000}});
-            replay.log.Add(AttemptControl{PlayControlType::Rewind, RhythmTime{64}, RhythmTime{-1'000'000}, false});
-            replay.log.Add(AttemptControl{PlayControlType::Skip, RhythmTime{-65}, RhythmTime{8'192}, true});
+            replay.log.Add(AttemptRewind{RhythmTime{64}, RhythmTime{-1'000'000}});
+            replay.log.Add(AttemptSkip{RhythmTime{-65}, RhythmTime{8'192}});
+            replay.log.Add(AttemptPause{RhythmTime{8'193}, true});
+            replay.log.Add(AttemptPause{RhythmTime{8'193}, false});
+            replay.log.Add(AttemptResume{RhythmTime{8'193}, -FarthestTime});
             replay.log.Add(AttemptRetire{RhythmTime{}});
             return replay;
         }
@@ -122,11 +124,11 @@ namespace tests
             const auto first = BuzzHead + RhythmDuration{400'000}, second = first + RhythmDuration{400'000};
             attempt.Run(BuzzHead + FrameStep, first);
             attempt.Pause(first);
-            attempt.Control(PlayControlType::Resume, first, first);
+            attempt.Session().RecordResume(first, first);
             attempt.SetHeld({});
             attempt.Run(first + FrameStep, second);
             attempt.Pause(second);
-            attempt.Control(PlayControlType::Resume, second, first);
+            attempt.Session().RecordResume(second, first);
             attempt.SetHeld({'V'});
             attempt.Run(first, Finish);
             CheckMixed(*attempt.End(PlayEndReason::Completed, Finish), "changed during Pause");
@@ -157,6 +159,56 @@ namespace tests
         }
     }
 
+    // A Rewind judges the steps before its target again from the same log, so a key let go without an event must not stay
+    // down there either. It shows when the target lies between a tick and the frame that judged it: that frame is undone,
+    // and the rewind judges the tick itself with the keys its history left.
+    void TestRewindAfterLostKey()
+    {
+        const auto pattern = MixedPattern();
+        ScriptedAttempt attempt(SessionOf(pattern));
+        const auto ticks = [&attempt]
+        {
+            const auto &buzz = attempt.Session().Gear().Lanes().front().Notes()[4];
+            return std::pair{buzz.Accuracy().acceptedTicks, buzz.ProcessedTickCount()};
+        };
+        attempt.Run(Start, BuzzHead - RhythmDuration{20'000});
+        attempt.Press('C', BuzzHead);
+        attempt.SetHeld({}); // The window lost focus in the frame of the press.
+        constexpr RhythmTime FirstTick = BuzzHead + RhythmDuration{250'000};
+        constexpr RhythmTime Target = FirstTick + RhythmDuration{5'000}, Judged = FirstTick + RhythmDuration{10'000};
+        attempt.Run(BuzzHead + FrameStep, FirstTick - RhythmDuration{10'000});
+        static_cast<void>(attempt.Session().Update(Judged));
+        const auto before = ticks();
+        Require(before == std::pair<std::size_t, std::size_t>{0, 1}, "A tick passed while no key was held is missed.");
+        attempt.Pause(Judged);
+        attempt.Session().Rewind(Judged, Target);
+        Require(ticks() == before, "Rewind must not accept a tick with a key that was already let go.");
+        attempt.SetHeld({'V'});
+        attempt.Run(Target, Finish);
+        const auto result = attempt.End(PlayEndReason::Completed, Finish);
+        CheckMixed(*result, "rewind after a lost key");
+    }
+
+    // Frames that judge nothing and change no key add no step, however many there are and whatever is held, and neither
+    // does the frame after a press or a release.
+    void TestReplayIdleFrames()
+    {
+        const auto pattern = MixedPattern();
+        const auto stepsAfter = [&pattern](const RhythmTime start)
+        {
+            ScriptedAttempt attempt(SessionOf(pattern));
+            attempt.Run(start, RhythmTime{-1'000'000});
+            attempt.SetHeld({'C', 'D'});
+            attempt.Run(RhythmTime{-1'000'000}, RhythmTime{-500'000});
+            attempt.Release('D', RhythmTime{-400'000});
+            attempt.Run(RhythmTime{-400'000}, RhythmTime{-300'000});
+            return attempt.End(PlayEndReason::Interrupted, RhythmTime{-300'000})->Summary().replay->log.Steps().size();
+        };
+        // One clock step for the keys first seen held, and the release.
+        Require(stepsAfter(Start) == 2, "Only what changed is logged.");
+        Require(stepsAfter(RhythmTime{-600'000'000}) == 2, "Ten idle minutes add nothing.");
+    }
+
     // The clock goes back, jumps ahead and stops: a local offset change before the first note, SKIP, a resume with a
     // lead-in, two rewinds (the second to before the first) and a retire.
     void TestReplayTransport()
@@ -165,7 +217,7 @@ namespace tests
         {
             ScriptedAttempt attempt(SessionOf(pattern));
             attempt.Run(Start, RhythmTime{-1'000'000});
-            attempt.Control(PlayControlType::Skip, RhythmTime{-1'000'000}, RhythmTime{-500'000});
+            attempt.Session().RecordSkip(RhythmTime{-1'000'000}, RhythmTime{-500'000});
             attempt.SetHeld({'F'});
             attempt.Run(RhythmTime{-500'000}, RhythmTime{-100'000});
             attempt.Run(RhythmTime{-115'000}, RhythmTime{-10'000}); // +15 ms: the chart clock moves back as much.
@@ -188,23 +240,22 @@ namespace tests
         attempt.Tap('C', RhythmTime{500'000}); // POOR: the second note is a Kat.
         attempt.Run(RhythmTime{550'000}, RhythmTime{1'200'000});
         attempt.Pause(RhythmTime{1'200'000});
-        attempt.Control(PlayControlType::Resume, RhythmTime{1'200'000}, RhythmTime{700'000});
+        attempt.Session().RecordResume(RhythmTime{1'200'000}, RhythmTime{700'000});
         attempt.Tap('D', RhythmTime{900'000});
         attempt.Run(RhythmTime{950'000}, RhythmTime{1'900'000});
         attempt.Press('C', BuzzHead);
         attempt.Run(BuzzHead + FrameStep, RhythmTime{2'900'000});
         attempt.Pause(RhythmTime{2'900'000});
-        attempt.Rewind(RhythmTime{2'900'000}, BuzzHead); // The press that held C is undone with the Buzz.
+        attempt.Session().Rewind(RhythmTime{2'900'000}, BuzzHead); // The press that held C is undone with the Buzz.
         attempt.Run(BuzzHead, RhythmTime{2'300'000});
         attempt.Pause(RhythmTime{2'300'000});
-        attempt.Rewind(RhythmTime{2'300'000}, RhythmTime{500'000});
+        attempt.Session().Rewind(RhythmTime{2'300'000}, RhythmTime{500'000});
         attempt.SetHeld({});
         attempt.Tap('K', RhythmTime{511'000});
         attempt.Run(RhythmTime{560'000}, RhythmTime{2'005'000});
         attempt.Press('M', RhythmTime{2'010'000});
         attempt.Run(RhythmTime{2'020'000}, RhythmTime{3'100'000});
         attempt.Pause(RhythmTime{3'100'000});
-        attempt.Control(PlayControlType::Retire, RhythmTime{3'100'000}, RhythmTime{3'100'000});
         attempt.Session().RetireRemaining(RhythmTime{3'100'000});
         const auto result = attempt.End(PlayEndReason::Interrupted, RhythmTime{3'100'000});
         CheckMixed(*result, "pauses, rewinds and retire");
@@ -254,8 +305,15 @@ namespace tests
         Require(clock.time == -FarthestTime && clock.heldKeys == std::get<AttemptClock>(replay.log.Steps()[0]).heldKeys,
                 "Held keys beyond the first byte survive.");
         const auto controls = again.log.Controls();
-        Require(controls.size() == 2 && controls[0].inputIndex == 2 && controls[1].pauseMenuShown,
-                "Control markers survive with the inputs before them.");
+        constexpr std::array Types{PlayControlType::Rewind, PlayControlType::Skip,   PlayControlType::Pause,
+                                   PlayControlType::Pause,  PlayControlType::Resume, PlayControlType::Retire};
+        Require(std::ranges::equal(controls, Types, {}, &PlayControlEvent::type),
+                "Every control step is its own marker, in order.");
+        Require(controls[0].from == RhythmTime{64} && controls[0].to == RhythmTime{-1'000'000} &&
+                    controls[4].to == -FarthestTime,
+                "The markers keep where the clock was and went.");
+        Require(controls[0].inputIndex == 2 && controls[2].pauseMenuShown && !controls[3].pauseMenuShown,
+                "The markers keep the inputs before them and whether the menu showed.");
         Require(!ProblemOf(EncodeReplay({})), "An empty replay reads back.");
     }
 
@@ -287,7 +345,7 @@ namespace tests
         Require(with(FirstKeyAt, 'B') == ReplayProblem::Damaged, "A key mapped twice is damage.");
         Require(with(stepsAt + 3, 0xFF) == ReplayProblem::Damaged,
                 "A huge step count is refused before anything is reserved for it.");
-        Require(with(firstStepAt, 6) == ReplayProblem::Damaged, "An unknown step is damage.");
+        Require(with(firstStepAt, 8) == ReplayProblem::Damaged, "An unknown step is damage.");
 
         const auto single = [&replay](AttemptStep step)
         {
@@ -299,12 +357,9 @@ namespace tests
                 "A key outside the mapping is damage.");
         Require(ProblemOf(single(AttemptRetire{FarthestTime + RhythmDuration{1}})) == ReplayProblem::Damaged,
                 "A time beyond a year is damage.");
-        Require(ProblemOf(single(AttemptRewind{RhythmTime::min()})) == ReplayProblem::Damaged,
+        Require(ProblemOf(single(AttemptRewind{{}, RhythmTime::min()})) == ReplayProblem::Damaged,
                 "The rewind target the session refuses never reaches it.");
-        Require(ProblemOf(single(AttemptControl{static_cast<PlayControlType>(9), {}, {}, false})) ==
-                    ReplayProblem::Damaged,
-                "An unknown control is damage.");
-        auto flag = single(AttemptControl{PlayControlType::Pause, {}, {}, true});
+        auto flag = single(AttemptPause{{}, true});
         flag.back() = std::byte{2};
         Require(ProblemOf(flag) == ReplayProblem::Damaged, "A flag is 0 or 1.");
     }
@@ -319,11 +374,10 @@ namespace tests
         attempt.Tap('C', RhythmTime{-5'000});
         attempt.Run(RhythmTime{50'000}, RhythmTime{700'000});
         attempt.Pause(RhythmTime{700'000});
-        attempt.Rewind(RhythmTime{700'000}, RhythmTime{});
+        attempt.Session().Rewind(RhythmTime{700'000}, RhythmTime{});
         attempt.Tap('C', RhythmTime{3'000});
         attempt.Run(RhythmTime{50'000}, RhythmTime{1'600'000});
         attempt.Pause(RhythmTime{1'600'000});
-        attempt.Control(PlayControlType::Retire, RhythmTime{1'600'000}, RhythmTime{1'600'000});
         attempt.Session().RetireRemaining(RhythmTime{1'600'000});
         const auto result = attempt.End(PlayEndReason::Interrupted, RhythmTime{1'600'000});
         const auto played = EncodeReplay(*result->Summary().replay);

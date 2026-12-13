@@ -21,9 +21,11 @@ namespace
         Press,
         Release,
         Clock,
+        Pause,
+        Resume,
+        Skip,
         Rewind,
-        Retire,
-        Control
+        Retire
     };
     // The shortest step: its kind and a one-byte time.
     constexpr std::size_t MinimumStepBytes = 2;
@@ -146,21 +148,26 @@ namespace
             for (std::size_t i = 0; i < HeldBytes(mapping_.size()); ++i)
                 out_.Integer(held[i]);
         }
-        void operator()(const AttemptRewind &rewind) { Begin(StepKind::Rewind, rewind.target); }
-        void operator()(const AttemptRetire &retire) { Begin(StepKind::Retire, retire.time); }
-        void operator()(const AttemptControl &control)
+        void operator()(const AttemptPause &pause)
         {
-            Begin(StepKind::Control, control.from);
-            out_.Integer(static_cast<std::uint8_t>(control.type));
-            Time(control.to);
-            out_.Integer(static_cast<std::uint8_t>(control.pauseMenuShown));
+            Begin(StepKind::Pause, pause.time);
+            out_.Integer(static_cast<std::uint8_t>(pause.menuShown));
         }
+        void operator()(const AttemptResume &resume) { Move(StepKind::Resume, resume.from, resume.to); }
+        void operator()(const AttemptSkip &skip) { Move(StepKind::Skip, skip.from, skip.to); }
+        void operator()(const AttemptRewind &rewind) { Move(StepKind::Rewind, rewind.from, rewind.to); }
+        void operator()(const AttemptRetire &retire) { Begin(StepKind::Retire, retire.time); }
 
       private:
         void Begin(const StepKind kind, const RhythmTime time)
         {
             out_.Integer(static_cast<std::uint8_t>(kind));
             Time(time);
+        }
+        void Move(const StepKind kind, const RhythmTime from, const RhythmTime to)
+        {
+            Begin(kind, from);
+            Time(to);
         }
         void Time(const RhythmTime time)
         {
@@ -184,7 +191,8 @@ namespace
         {
             // What follows each kind's time, in the order of StepKind.
             constexpr std::array Kinds{&StepReader::Press,  &StepReader::Release, &StepReader::Clock,
-                                       &StepReader::Rewind, &StepReader::Retire,  &StepReader::Control};
+                                       &StepReader::Pause,  &StepReader::Resume,  &StepReader::Skip,
+                                       &StepReader::Rewind, &StepReader::Retire};
             const auto kind = in_.Integer<std::uint8_t>();
             const auto time = Time();
             if (kind >= Kinds.size())
@@ -202,16 +210,11 @@ namespace
             return AttemptInput{time, Key(), InputEdge::Released};
         }
         [[nodiscard]] AttemptStep Clock(const RhythmTime time) { return AttemptClock{time, HeldKeys()}; }
-        [[nodiscard]] AttemptStep Rewind(const RhythmTime time) { return AttemptRewind{time}; }
+        [[nodiscard]] AttemptStep Pause(const RhythmTime time) { return AttemptPause{time, in_.Flag()}; }
+        [[nodiscard]] AttemptStep Resume(const RhythmTime from) { return AttemptResume{from, Time()}; }
+        [[nodiscard]] AttemptStep Skip(const RhythmTime from) { return AttemptSkip{from, Time()}; }
+        [[nodiscard]] AttemptStep Rewind(const RhythmTime from) { return AttemptRewind{from, Time()}; }
         [[nodiscard]] AttemptStep Retire(const RhythmTime time) { return AttemptRetire{time}; }
-        [[nodiscard]] AttemptStep Control(const RhythmTime from)
-        {
-            const auto type = in_.Integer<std::uint8_t>();
-            if (type > static_cast<std::uint8_t>(LastPlayControlType))
-                in_.Fail();
-            const auto to = Time();
-            return AttemptControl{static_cast<PlayControlType>(type), from, to, in_.Flag()};
-        }
         [[nodiscard]] RhythmTime Time() noexcept
         {
             previous_ = in_.TimeAfter(previous_);

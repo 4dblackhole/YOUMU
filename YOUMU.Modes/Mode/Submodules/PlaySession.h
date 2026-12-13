@@ -7,7 +7,6 @@
 #include "Mode/ModeInputLayout.h"
 #include "Mode/Replay/AttemptLog.h"
 #include "Mode/Results/IPlayResultCollector.h"
-#include "Mode/Results/PlayControlEvent.h"
 #include "Mode/Submodules/PlaySessionTypes.h"
 #include <algorithm>
 #include <deque>
@@ -103,9 +102,18 @@ class PlaySession final
         return rest.starts_with(' ') ? rest.substr(1) : rest;
     }
     void Reset() noexcept;
-    void RewindJudgements(RhythmTime target);
+    // The attempt's controls. Each call is one step of the log: the marker and what it does to the judgements together.
+    // A shown pause menu turns HP off for the attempt; an invisible one (Debug) does not.
+    void RecordPause(RhythmTime time, bool menuShown);
+    void RecordResume(RhythmTime from, RhythmTime to);
+    void RecordSkip(RhythmTime from, RhythmTime to);
+    // Turns HP off, then undoes the judgements at or after `to`.
+    void Rewind(RhythmTime from, RhythmTime to);
+    // Ends every unfinished note as a MISS.
     void RetireRemaining(RhythmTime time);
-    void RecordControl(const PlayControlEvent &event);
+    // Undoes the judgements at or after target without a control: the Debug seek backwards, which judges active HP
+    // again and drops the replay (DropReplay).
+    void RewindJudgements(RhythmTime target);
     // The chart file this session was made from (ChartFileHash); the result keeps it with the replay. None for a
     // session made from a document.
     void SetChartHash(std::optional<std::string> hash) { chartHash_ = std::move(hash); }
@@ -147,7 +155,7 @@ class PlaySession final
         bool actionHeldAfter{};
     };
     // Passes one step of judgementHistory_ to the notes again.
-    class StepReplayer;
+    class HistoryStep;
     void ResetNoteState(bool resetHp = true) noexcept;
     void ApplyPhysicalInput(PhysicalKey key, InputEdge edge);
     void ResolveHeldActions(std::span<const PhysicalKey> keys);

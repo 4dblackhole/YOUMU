@@ -57,16 +57,7 @@ namespace tests
         }
         // The keys the next frames see, without a judged input.
         void SetHeld(std::vector<PhysicalKey> keys) { held_ = std::move(keys); }
-        void Control(const PlayControlType type, const RhythmTime from, const RhythmTime to, const bool menu = false)
-        {
-            session_->RecordControl({type, from, to, 0, menu});
-        }
-        void Pause(const RhythmTime at) { Control(PlayControlType::Pause, at, at, true); }
-        void Rewind(const RhythmTime from, const RhythmTime to)
-        {
-            session_->RewindJudgements(to);
-            Control(PlayControlType::Rewind, from, to);
-        }
+        void Pause(const RhythmTime at) { session_->RecordPause(at, true); }
         [[nodiscard]] std::unique_ptr<IPlayResult> End(const PlayEndReason reason, const RhythmTime at,
                                                       const RhythmDuration localOffsetChange = {})
         {

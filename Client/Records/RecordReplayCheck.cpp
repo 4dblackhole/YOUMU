@@ -7,7 +7,7 @@
 
 namespace
 {
-    // The recorded result, or nothing when its detail is missing or damaged.
+    // The recorded result, or nothing when its detail is damaged.
     [[nodiscard]] std::unique_ptr<IPlayResult> KeptResult(const PlayRecord &record)
     {
         try
@@ -27,6 +27,9 @@ std::optional<ReplayProblem> CheckRecordReplay(const PlayRecord &record, const R
     const auto decoded = DecodeReplay(replay.data);
     if (const auto *problem = std::get_if<ReplayProblem>(&decoded))
         return *problem;
+    // Every column and the detail are written with the replay, so only a detail its mode left empty can be missing.
+    if (record.detail.empty())
+        return ReplayProblem::ResultMissing;
     if (TryChartFileHash(record.patternPath) != replay.chartHash)
         return ReplayProblem::ChartChanged;
     // The replay brings its own keys; the session needs none of the player's current ones.

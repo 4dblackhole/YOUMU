@@ -123,8 +123,8 @@ namespace tests
         Require(changed([](PlayRecord &r) { r.options.judgeLevel = r.judgeLevel = JudgeLevel{95}; }) ==
                     ReplayProblem::ResultDiffers,
                 "Other judgement ranges give another result.");
-        Require(changed([](PlayRecord &r) { r.detail.clear(); }) == ReplayProblem::Damaged,
-                "A record without its detail cannot be compared.");
+        Require(changed([](PlayRecord &r) { r.detail.clear(); }) == ReplayProblem::ResultMissing,
+                "A record without a detail is not a different result; there is nothing to compare.");
         Require(changed([](PlayRecord &r) { r.detail.resize(r.detail.size() / 2); }) == ReplayProblem::Damaged,
                 "A damaged detail cannot be compared.");
         Require(changed([](PlayRecord &r) { r.mode = "Drum"; }) == ReplayProblem::ChartNotOpened,

@@ -94,7 +94,7 @@ void GameplaySessionController::FailPlaybackPreparation()
     audio_.StopAllVoices();
     state_ = PlayState::Pause;
     pauseMenuOpen_ = true;
-    session_->RecordControl({PlayControlType::Pause, time_, time_, 0, true});
+    session_->RecordPause(time_, true);
 }
 
 void GameplaySessionController::ScheduleGameplay(const UpdateContext &context)

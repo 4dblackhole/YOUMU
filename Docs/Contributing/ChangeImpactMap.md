@@ -75,7 +75,7 @@
 | 판정·정확도·POOR·Buzz | `YOUMU.Rhythm`(`Note`, `Judgement`, `Lane`), PlaySession | AccuracyTests, JudgementSequenceTests, InputOrderingTests, BuzzReplayTests, PlayPauseTests, JudgementRegressionTests(기준 hash) |
 | Taiko 노트 종류·사운드 정책 | `Modes/Taiko/Submodules` | TaikoModeTests, SoundPolicyTests, EditorModeTests |
 | JudgeLevel | `Rhythm/Judgement`, PatternParser, TaikoSessionBuilder | RhythmCoreTests, ChartParserTests, NewDifficultyTests |
-| HP·게이지 표시 | `Rhythm/Gauge`, GameplayHpView, PlaySession | HpGaugeTests, SongCatalogTests, GameplayJudgementTests, GameplayPauseTests |
+| HP·게이지 표시 | `Rhythm/Gauge`, `Modes/Mode/Submodules/SessionHpGauge`(생성), GameplayHpView, PlaySession | HpGaugeTests, SongCatalogTests, GameplayJudgementTests, GameplayPauseTests |
 | 플레이 옵션·모드 옵션·배속·Random | `Mode/PlayOptions`, `Mode/ModeOptions`, `Taiko/TaikoModeOptions`, TaikoNoteTransform, `Presentation/PlayOptionsPanel` | PlayOptionsTests, RunMusicSelectViewTests, GameplayPauseTests, RunResultPresentationTests |
 | 리플레이 로그·형식·일치 검사 | `Modes/Mode/Replay`, PlaySession(단계를 남기는 조건), `Records/RecordReplayCheck`, `Records/PlayRecordStore`(`Replays`) | ReplayTests, ReplayRecordTests, JudgementRegressionTests, GameplayPauseTests(CheckRecordedReplay) |
 | 기록·기록 필터 | `Client/Records`, RecordFilterPanel, SongRecordView, `Taiko/Results` | RecordFilterTests, PlayOptionsTests, RunMusicSelectViewTests, RunResultPresentationTests |
