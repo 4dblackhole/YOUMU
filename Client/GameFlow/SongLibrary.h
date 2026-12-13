@@ -60,6 +60,8 @@ class SongLibrary final
     void UpdatePlayback(double deltaSeconds, Screen screen);
     // Leaving for loading, play, results or the editor silences the song but keeps it selected.
     void ReleaseAudio() noexcept;
+    // Before song files are deleted: ReleaseAudio, and the audio files the song played from are closed on return.
+    void CloseSongFiles();
     void Shutdown() noexcept;
 
     [[nodiscard]] const SongCatalogEntry *FocusedSong() const noexcept;

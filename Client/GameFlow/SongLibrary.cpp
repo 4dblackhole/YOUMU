@@ -155,6 +155,11 @@ void SongLibrary::ReleaseAudio() noexcept
     player_.ReleaseAudio();
 }
 
+void SongLibrary::CloseSongFiles()
+{
+    player_.CloseAudioFiles();
+}
+
 void SongLibrary::Shutdown() noexcept
 {
     catalogLoader_.Cancel();
