@@ -46,6 +46,10 @@ namespace
     constexpr double StallTestLimitSeconds = 1.0;
     constexpr DWORD StallTestHoldMilliseconds = 3000;
 
+    // The file images no screen holds any more that the renderer keeps, so a screen entered again does not read them:
+    // the Default Skin has some 220 images, and a full HD chart background takes about 11 MB with its mip levels.
+    constexpr ReleasedImageLimits KeptImages{256, 192ULL * 1024 * 1024};
+
     [[nodiscard]] const char *Name(const AudioOutputBackend output) noexcept
     {
         switch (output)
@@ -196,6 +200,7 @@ EngineConfig YOUMUGame::GetEngineConfig() const
     config.windowPosition = optionSettings_.Values().windowPosition;
     const auto color = ui_colors::ClearBackground;
     config.clearColor = {color.red, color.green, color.blue, color.alpha};
+    config.releasedImages = KeptImages;
     config.renderRateMode = optionSettings_.Values().renderRate;
     config.audio.preferredBackend = optionSettings_.Values().audioOutput;
     // The mixer buffer is chosen in the options and only read here, at start.
