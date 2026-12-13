@@ -1,12 +1,12 @@
 #include "GameplayProgressView.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "App/AssetPaths.h"
+#include "Presentation/DisplayText.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
 #include "Mode/Submodules/PlaySession.h"
 
 #include <algorithm>
-#include <format>
 #include <stdexcept>
 
 using namespace PhantomCore;
@@ -23,11 +23,6 @@ namespace
         if (!component)
             throw std::logic_error("A progress node is missing its presentation component.");
         return *component;
-    }
-
-    std::wstring FormatSeconds(const std::int64_t seconds)
-    {
-        return std::format(L"{}:{:02}", seconds / 60, seconds % 60);
     }
 } // namespace
 
@@ -84,7 +79,7 @@ void GameplayProgressView::Initialize(ScreenVisual2DManager &visuals,
 
 void GameplayProgressView::CreateTimeLabels(const UiFonts &fonts)
 {
-    const auto total = FormatSeconds(std::max(endTime_.value_or(RhythmTime{}).count(), std::int64_t{}) / 1'000'000);
+    const auto total = display_text::MinutesSeconds(std::max(endTime_.value_or(RhythmTime{}).count(), std::int64_t{}) / 1'000'000);
     labelWidth_ = std::max(40.0F, static_cast<float>(total.size()) * 7.0F);
     currentLabel_ = CreateLabel(*root_, {}, L"", "Progress.CurrentTime");
     totalLabel_ = CreateLabel(*root_, {}, total, "Progress.TotalTime");
@@ -150,7 +145,7 @@ void GameplayProgressView::Update(const RhythmTime time)
     const auto seconds = elapsed.count() / 1'000'000;
     if (seconds != displayedSeconds_)
     {
-        RequireComponent<TextVisualComponent>(*currentLabel_).SetText(FormatSeconds(seconds));
+        RequireComponent<TextVisualComponent>(*currentLabel_).SetText(display_text::MinutesSeconds(seconds));
         displayedSeconds_ = seconds;
     }
 }

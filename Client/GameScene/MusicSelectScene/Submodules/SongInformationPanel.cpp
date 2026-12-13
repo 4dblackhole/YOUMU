@@ -85,8 +85,7 @@ namespace
         // The last note decides a song's length, not its background sound (user decision 12-03).
         if (!pattern.chartEndSeconds)
             return std::wstring(display_text::NoValue);
-        const auto seconds = static_cast<std::int64_t>(*pattern.chartEndSeconds);
-        return std::format(L"{}:{:02}", seconds / 60, seconds % 60);
+        return display_text::MinutesSeconds(static_cast<std::int64_t>(*pattern.chartEndSeconds));
     }
 
     // The range of the valid timing sections (one value without BPM changes), or empty when it is unknown.

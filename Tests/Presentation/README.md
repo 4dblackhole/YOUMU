@@ -44,6 +44,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 | NewDifficultyTests | 새 난이도 만들기와 네이티브 대화상자(타이머가 자동 조작): Unicode 메타데이터, 기본 타이밍, YME·YMM 경로, 덮어쓰기 없음, 잘못된 이름·BPM·JudgeLevel, 취소, `SongCatalog` 다시 찾기 | |
 | OptionsPanelTests | 옵션 서랍, 음량, 키 설정과 모드 표현 등록부, 설정 저장·되돌리기(오디오 장치·해상도·Songs 경로, 실제 FMOD의 Automatic → WASAPI), 공용 툴팁·옵션 드롭다운(엔진 `Dropdown`)·경고 대화상자. 계약: [TextManagement](../../Docs/Features/TextManagement.md), [UI](../../Docs/Design/UI.md) | |
 | OsuImportValidationTests | `OsuImportValidation`(변환기 출력의 JSON·파일 참조·실제 세션 노트 수)과 `OsuSongPlacement`(이름, 참조 다시 쓰기, 같은 음원·배경 재사용, 충돌, 잠금, 실패한 게시 되돌리기). 계약: [osu! 가져오기](../../Docs/Features/OsuImport.md) | exe 직접: `OsuImportValidationTests.exe <result.json> <출력 폴더>` |
+| ReplayControlsTests | 리플레이 조작 부품(GPU 없음): 버튼과 키의 명령, 속도 양 끝, 막대의 양 끝·창 밖·끌기 취소(창 전환, Esc, 길이·창 크기 변경), 제어 표시의 위치·툴팁·겹침, 4:3~32:9 배치, 표시 500개로 1,000번 반복. 계약: [리플레이](../../Docs/Features/Gameplay/Replay.md#조작-부품) | |
 | ResultPresentationTests | 결과 화면: 판정 비율 원, 랭크 11개의 경계(정확도 21개), 정확도 버림 표시, 오차 그래프(표본 10,003개), 점수·최대 콤보 숫자, 툴팁, BG, HP 그림과 실패 표시. 숨긴 D3D12/FMOD의 실제 Scene 전환(플레이 → 결과 → Retry·돌아가기). 계약: [결과](../../Docs/Features/Gameplay/Results.md) | FMOD |
 | SkinTests | `SkinManifest` 읽기(인코딩·경로·중복), 부품별 내장 대체, 캐시·다시 읽기, 로고·곡 선택·옵션 아이콘의 그림 교체와 기본 스킨 복원. 계약: [자산·스킨](../../Docs/Features/Assets.md) | |
 | TitlePlayerTests | `LogoView`·`TitlePlayerView`의 키(Space·Left·Right·Enter), 버튼·진행 막대 클릭과 끌기 탐색, 빈 재생 목록, 앨범 아트 자르기. 계약: [타이틀](../../Docs/Features/Title.md) | |
