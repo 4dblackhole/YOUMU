@@ -79,7 +79,7 @@ void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, cons
         for (auto m = rowBegin; m < last; ++m)
             cells.emplace_back(m, row, static_cast<int>(m - rowBegin));
     }
-    const int subdivisions = state.Score().division * 4;
+    const int subdivisions = state.Score().division;
     cells_.clear();
     for (std::size_t cell = 0; cell < cells.size(); ++cell)
     {
@@ -96,7 +96,7 @@ void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, cons
         canvas.Box({bandLeft, laneTop, bandRight - bandLeft, 1}, {1, 1, 1, .07F});
         canvas.Box({bandLeft, laneTop + lane - 1, bandRight - bandLeft, 1}, {1, 1, 1, .07F});
         const long double length = std::max(1e-9L, timeline.MeasureLength(m).Value());
-        const auto count = static_cast<int>(std::min(4096.0L, std::ceil(length * subdivisions)));
+        const auto count = static_cast<int>(std::min<std::int64_t>(4096, GridStepsInMeasure(timeline, m, subdivisions)));
         // Beats and grid; positions cut away by a negative delay are washed red and do not snap.
         for (int i = 0; i < count; ++i)
         {
@@ -111,7 +111,7 @@ void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, cons
             grid_.push_back({{x, laneTop + lane * .5F}, p});
             if (i == 0)
                 continue;
-            const bool beat = i % state.Score().division == 0;
+            const bool beat = IsQuarterNoteStep(i, subdivisions);
             canvas.Box({std::round(x), laneTop + (beat ? 0 : lane * .3F), 1, beat ? lane : lane * .4F},
                        {1, 1, 1, beat ? .22F : .08F});
         }

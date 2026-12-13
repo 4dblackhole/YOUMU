@@ -622,7 +622,8 @@ namespace
                  {1, {1, 8}, Don}, {1, {2, 8}, Don}, {3, {0, 1}, Don}, {3, {1, 8}, Don}, {3, {2, 8}, Don},
                  {3, {3, 8}, Don}, {3, {4, 8}, Kat}, {5, {0, 1}, Kat}, {5, {1, 8}, Don}, {5, {2, 8}, Don}})
             Accept(chart.AddNote({measure, fraction}, key));
-        NotePattern find{2, 16, 0, 3, {{1, Don}, {2, Don}}};
+        // Cells are Beat division steps of a whole note: 8 = eighth notes.
+        NotePattern find{8, 16, 0, 3, {{1, Don}, {2, Don}}};
         auto matches = FindNotePattern(chart, find, std::nullopt);
         Check(matches.size() == 1 && matches.front().begin == Rational{1, 1} && matches.front().notes.size() == 2,
               "1/2 'd d' with blanks around must match only the measure that has those blanks.");
@@ -632,7 +633,7 @@ namespace
         ChartEditor overlap(PatternDocument{});
         for (const auto fraction : {Rational{0, 1}, Rational{2, 16}, Rational{4, 16}})
             Accept(overlap.AddNote({0, fraction}, Don));
-        const NotePattern spaced{4, 16, 0, 2, {{0, Don}, {2, Don}}};
+        const NotePattern spaced{16, 16, 0, 2, {{0, Don}, {2, Don}}};
         matches = FindNotePattern(overlap, spaced, std::nullopt);
         Check(matches.size() == 1 && matches.front().begin == Rational{},
               "Matches go from the start and never share a note with an earlier match.");
@@ -641,7 +642,7 @@ namespace
         Accept(chart.AddNote({1, {4, 8}}, Don));
         matches = FindNotePattern(chart, find, std::nullopt);
         Check(matches.size() == 1, "A note after the trailing blank must not stop the match.");
-        const NotePattern replacement{2, 16, 0, 4, {{1, Don}, {2, Kat}, {3, Don}, {4, Kat}}};
+        const NotePattern replacement{8, 16, 0, 4, {{1, Don}, {2, Kat}, {3, Don}, {4, Kat}}};
         const auto before = chart.Notes().size();
         Accept(chart.Replace(ReplaceNotePattern(chart, replacement, matches), chart.Effects()));
         std::vector<std::pair<Rational, int>> measure2;
@@ -1007,9 +1008,10 @@ namespace
             std::pair{6, Color{.8F, .35F, 1, 1}}, std::pair{5, Color{1, .55F, .1F, 1}}};
         state.SetRealtime(true);
         Accept(state.Seek(0));
+        // The cases name quarter-note divisions; the Beat division counts whole-note steps (d quarters = 4d steps).
         for (const auto &[division, expected] : cases)
         {
-            Accept(state.SetDivision(division));
+            Accept(state.SetDivision(division * 4));
             RecordingCanvas grid;
             grid.deviceScale = .5F;
             state.Mode().DrawChart(grid, state, catalogs.Get(Language::English));
@@ -1032,6 +1034,71 @@ namespace
             }
             Check(foundTick && foundBar, "Realtime grid must use the requested colors and device-pixel widths.");
         }
+    }
+
+    // The Beat grid counts whole-note steps and starts again at each measure line: a step is the note value at the
+    // tempo in force, a measure that is not whole steps ends with a shorter step, and the cursor's grid position (what
+    // the position caption shows) changes at every wheel step with a small reduced fraction. A 7/10 measure at 180 BPM
+    // and a BPM change inside the next measure, at 1/4, 1/3 and 1/16, forward and back. The chart is not edited.
+    void TestBeatGridFollowsMeasures()
+    {
+        PatternDocument pattern;
+        pattern.baseBpm = 120;
+        pattern.timing = {{{0, {}}, TimingDirectiveType::Bpm, 120},
+                          {{1, {}}, TimingDirectiveType::MeasureLength, 0, {7, 10}},
+                          {{1, {}}, TimingDirectiveType::Bpm, 180},
+                          {{2, {}}, TimingDirectiveType::MeasureLength, 0, {1, 1}},
+                          {{2, {3, 8}}, TimingDirectiveType::Bpm, 90}};
+        pattern.notes = {{{0, {1, 4}}, 1}, {{1, {1, 2}}, 2}, {{2, {3, 8}}, 1}};
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        state.SetRealtime(true);
+        const auto revision = state.Document().Revision();
+        const auto &timeline = state.Document().Timeline();
+        const auto milliseconds = [&](const MusicalPosition &at) { return timeline.Compile(at).count() / 1000.0; };
+        for (const int division : {4, 3, 16})
+        {
+            Accept(state.SetDivision(division));
+            Accept(state.Seek(0));
+            // Each measure's steps from its own line, then the line after the third measure.
+            std::vector<MusicalPosition> grid;
+            for (std::int64_t m = 0; m < 3; ++m)
+                for (std::int64_t k = 0; Rational{k, division} < timeline.MeasureLength(m); ++k)
+                    grid.push_back({m, {k, division}});
+            grid.push_back({3, {}});
+            for (std::size_t i = 0; i + 1 < grid.size(); ++i)
+            {
+                Check(state.CursorGridPosition() == grid[i] && grid[i].fraction.Denominator() <= division,
+                      "The cursor's grid position is the measure's step, a reduced fraction of the division.");
+                const double before = state.TimeMilliseconds();
+                Accept(state.Mode().ScrollScore(state, 1));
+                Check(state.CursorGridPosition() == grid[i + 1], "One wheel step moves to the next grid position.");
+                Check(std::abs(state.TimeMilliseconds() - before - (milliseconds(grid[i + 1]) - milliseconds(grid[i]))) <
+                          .002,
+                      "One wheel step lasts the grid step at the tempo in force.");
+            }
+            for (std::size_t i = grid.size() - 1; i > 0; --i)
+            {
+                Accept(state.Mode().ScrollScore(state, -1));
+                Check(state.CursorGridPosition() == grid[i - 1], "A wheel step back returns to the previous position.");
+            }
+        }
+        // The note values themselves (a whole note is 240,000 / BPM ms) at 1/4.
+        Accept(state.SetDivision(4));
+        const auto step = [&](const MusicalPosition from) {
+            Accept(state.Seek(milliseconds(from)));
+            Accept(state.Mode().ScrollScore(state, 1));
+            return state.TimeMilliseconds() - milliseconds(from);
+        };
+        Check(std::abs(step({0, {}}) - 500) < .002, "At 120 BPM a 1/4 step is a quarter note, 500 ms.");
+        Check(std::abs(step({1, {}}) - 1000.0 / 3) < .002, "At 180 BPM a 1/4 step is a quarter note, 333 ms.");
+        Check(std::abs(step({1, {1, 2}}) - 800.0 / 3) < .002 && state.CursorGridPosition() == MusicalPosition{2, {}},
+              "The 7/10 measure ends with a 1/5 step (267 ms at 180 BPM) on the next measure's line.");
+        Check(std::abs(step({2, {1, 4}}) - 500) < .002,
+              "A step across the BPM change at 3/8 is 1/8 at 180 BPM and 1/8 at 90 BPM, 500 ms.");
+        Check(std::abs(step({2, {1, 2}}) - 2000.0 / 3) < .002, "At 90 BPM a 1/4 step is a quarter note, 667 ms.");
+        Check(state.Document().Revision() == revision, "Moving on the grid does not edit the chart.");
     }
 
     void TestRealtimeZoomAndTransport()
@@ -2169,6 +2236,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestTaikoScoreInteractions();
     TestPreviewMatchesPlay();
     TestRealtimeZoomAndTransport();
+    TestBeatGridFollowsMeasures();
     TestLastNoteSeeking();
     TestSelectionClipboardAndHistory();
     TestDelayViewsAndSnapping();

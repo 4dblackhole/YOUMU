@@ -137,13 +137,7 @@ void EditorWorkspace::CopySelection()
 
 MusicalPosition EditorWorkspace::CursorGridPosition() const
 {
-    const auto &timeline = Document().Timeline();
-    const auto divisions = static_cast<std::int64_t>(score_.division) * 4;
-    const auto whole = std::max(0.0L, timeline.WholeNotesAtTime(Microseconds(timeMs_)));
-    const auto value = std::round(whole * divisions);
-    if (!std::isfinite(value) || value >= std::numeric_limits<std::int64_t>::max())
-        throw std::out_of_range("The cursor position exceeds the supported musical range.");
-    return timeline.PositionAtWholeNotes({static_cast<std::int64_t>(value), divisions});
+    return NearestGridPosition(Document().Timeline(), timeMs_, score_.division);
 }
 
 std::optional<EditError> EditorWorkspace::PasteSelection(bool includeBlanks)

@@ -19,7 +19,8 @@ inline constexpr std::size_t ComposeViewCount = 3;
 
 struct EditorScoreState
 {
-    int division{4};
+    // Beat division: grid steps to a whole note (16 = sixteenth notes), counted from each measure line (EditorTime.h).
+    int division{16};
     std::int64_t firstMeasure{};
     [[nodiscard]] constexpr ComposeView View() const noexcept { return view_; }
     constexpr void Show(ComposeView view) noexcept { view_ = view; }

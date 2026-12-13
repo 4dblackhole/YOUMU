@@ -770,7 +770,7 @@ namespace
         InputStateTestAccess::Reset(input);
         static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
         Check(state.Score().division == 16, "A press at the slider's end over 1/32 sets 1/16.");
-        Accept(state.SetDivision(4));
+        Accept(state.SetDivision(16));  // Back to the default, sixteenth notes.
         state.SelectTab(EditorTab::Audio);
         view.Build();
         std::cout << "Editor division slider: end press over a typed division passed." << std::endl;
@@ -1864,7 +1864,8 @@ int main(int argc, char** argv)
         InputState input;
         const auto navigationRevision = state.Document().Revision();
         Accept(state.Seek(0));
-        Accept(state.SetDivision(4));
+        // 1/16: sixteenth notes (the Beat division counts whole-note steps).
+        Accept(state.SetDivision(16));
         InputStateTestAccess::Wheel(input, -1);
         Check(!view.Update({0, 0, 1, input, audio, {}}), "Audio wheel unexpectedly left the editor.");
         const auto nextTime = state.Document().Timeline().Compile({0, {1, 16}}).count() / 1000.0;
