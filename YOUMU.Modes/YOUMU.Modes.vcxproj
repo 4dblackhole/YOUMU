@@ -48,6 +48,10 @@
   <ItemGroup>
     <ClInclude Include="Mode\Replay\AttemptLog.h" />
     <ClCompile Include="Mode\Replay\AttemptLog.cpp" />
+    <ClInclude Include="Mode\Replay\AutoPlay.h" />
+    <ClCompile Include="Mode\Replay\AutoPlay.cpp" />
+    <ClInclude Include="Taiko\TaikoAutoPlay.h" />
+    <ClCompile Include="Taiko\TaikoAutoPlay.cpp" />
     <ClInclude Include="Mode\Replay\ReplayCheck.h" />
     <ClCompile Include="Mode\Replay\ReplayCheck.cpp" />
     <ClInclude Include="Mode\Replay\ReplayFormat.h" />

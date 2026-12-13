@@ -26,6 +26,7 @@ class RuleBasedNote final : public INote
     [[nodiscard]] std::wstring DebugText() const override;
 #endif
     [[nodiscard]] const AccuracyRange &Profile() const noexcept override;
+    [[nodiscard]] PerfectPlay PlanPerfectPlay() const override;
     [[nodiscard]] JudgementResult Preview(
         const RhythmInputEvent &input) const noexcept override;
     [[nodiscard]] bool CanAccept(const RhythmInputEvent &input) const noexcept override;

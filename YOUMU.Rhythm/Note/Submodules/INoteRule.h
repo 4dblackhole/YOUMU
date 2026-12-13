@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Note/Submodules/NoteTypes.h"
+#include "Note/Submodules/PerfectPlay.h"
 #include <span>
 
 struct NoteRuleContext
@@ -34,6 +35,8 @@ class INoteRule
     {
         return {};
     }
+    // How to play this note to 100%, whatever state it is in.
+    [[nodiscard]] virtual PerfectPlay PlanPerfectPlay(const NoteRuleContext &context) const = 0;
     virtual void Reset() noexcept = 0;
     [[nodiscard]] virtual NoteState State() const noexcept = 0;
     [[nodiscard]] virtual bool CanAccept(const NoteRuleContext &context,

@@ -16,6 +16,11 @@ CountedHitInputRule::CountedHitInputRule(const NoteAction requiredAction,
 {
 }
 
+PerfectPlay CountedHitInputRule::PlanPerfectPlay(const NoteRuleContext &context) const
+{
+    return {.hits = std::vector<PerfectHit>(requiredHitCount_, {requiredAction_, context.noteTime})};
+}
+
 void CountedHitInputRule::Reset() noexcept
 {
     state_ = NoteState::Pending;
