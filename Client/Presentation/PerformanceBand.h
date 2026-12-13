@@ -29,9 +29,10 @@ class PerformanceBand final
     void Shutdown() noexcept;
     void SetVisible(bool visible) noexcept;
     [[nodiscard]] bool IsVisible() const noexcept { return visible_; }
-    // Takes a new measurement; values read "—" until the first one arrives.
+    // Takes a new measurement, which the next Update of a shown band writes; values read "—" until the first one.
     void Refresh(const PhantomCore::PerformanceStatistics &performance);
-    // Lays the band out again once the renderer has measured its text or the language changed.
+    // Writes a new measurement or language, and lays the band out again once the renderer has measured its text. A
+    // hidden band does nothing.
     void Update();
 
     // The band's segments for tests: each name and its value, in order.
@@ -61,6 +62,7 @@ class PerformanceBand final
     std::vector<Parts> parts_;
     // Empty until the engine's first sample arrives.
     std::optional<PhantomCore::PerformanceStatistics> last_;
+    bool measured_{}; // last_ is not written yet.
     std::uint64_t textRevision_{};
     float laidOutWidth_{};
     bool visible_{};

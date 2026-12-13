@@ -94,7 +94,7 @@ void CreateFocusProcessing(NoteVisualLayers &layers, Visual2DNode &hudRoot, cons
 {
     layers.processingSize = processing.size;
     layers.processing = CreateSprite(hudRoot, {0.0F, 0.0F, layers.processingSize.width, layers.processingSize.height},
-                                      processing.image, std::format("Hud.NoteProcessing.{}", id));
+                                      processing.image, std::format("Hud.Focus.{}", id));
     layers.processing->SetPivot(PlatePivot(layers.processingSize));
     layers.processing->SetZIndex(ProcessingZ);
     layers.processing->SetVisible(false);
@@ -104,7 +104,7 @@ void CreateHitCounter(NoteVisualLayers &layers, Visual2DNode &hudRoot, const Not
                       const UiFonts &fonts, const NoteId id)
 {
     layers.counter = CreateSprite(hudRoot, {0.0F, 0.0F, counter.size.width, counter.size.height}, counter.image,
-                                   std::format("Hud.NoteCounter.{}", id));
+                                   std::format("Hud.Hits.{}", id));
     layers.counter->SetZIndex(CounterZ);
     layers.counter->SetVisible(false);
     layers.counterText = CreateLabel(*layers.counter, {}, L"", "RemainingHits");
