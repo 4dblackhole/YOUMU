@@ -16,6 +16,14 @@ DrumRollInputRule::DrumRollInputRule(std::vector<NoteAction> acceptedActions,
     }
 }
 
+PerfectPlay DrumRollInputRule::PlanPerfectPlay(const NoteRuleContext &context) const
+{
+    PerfectPlay play{.end = endTime_};
+    for (std::size_t i = 0; i < requiredHitCount_; ++i)
+        play.hits.push_back({acceptedActions_.front(), EvenHitTime(context.noteTime, endTime_, requiredHitCount_, i)});
+    return play;
+}
+
 void DrumRollInputRule::Reset() noexcept
 {
     state_ = NoteState::Active;

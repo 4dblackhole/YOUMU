@@ -15,6 +15,18 @@ HoldInputRule::HoldInputRule(const NoteAction requiredAction, const RhythmTime e
         throw std::invalid_argument("A hold cannot reject its required action.");
 }
 
+PerfectPlay HoldInputRule::PlanPerfectPlay(const NoteRuleContext &context) const
+{
+    PerfectPlay play{.hits = {{requiredAction_, context.noteTime}}};
+    // A negative delay can put ticks before the head; no press can take those.
+    for (const RhythmTime tick : tickTimes_)
+        if (tick >= context.noteTime)
+            play.heldThrough.push_back(tick);
+    if (play.heldThrough.empty() || play.heldThrough.back() != endTime_)
+        play.heldThrough.push_back(endTime_);
+    return play;
+}
+
 void HoldInputRule::Reset() noexcept
 {
     state_ = NoteState::Pending;

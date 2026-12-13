@@ -13,6 +13,7 @@ class DrumRollInputRule final : public INoteRule
     DrumRollInputRule(std::vector<NoteAction> acceptedActions, RhythmTime endTime,
                       std::size_t requiredHitCount = 1);
 
+    [[nodiscard]] PerfectPlay PlanPerfectPlay(const NoteRuleContext &context) const override;
     void Reset() noexcept override;
     [[nodiscard]] NoteState State() const noexcept override;
     [[nodiscard]] bool CanAccept(const NoteRuleContext &context, const RhythmInputEvent &input,

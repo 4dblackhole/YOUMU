@@ -17,6 +17,8 @@ class INote
     [[nodiscard]] virtual std::wstring DebugText() const = 0;
 #endif
     [[nodiscard]] virtual const AccuracyRange &Profile() const noexcept = 0;
+    // How to play this note to 100% (INoteRule).
+    [[nodiscard]] virtual PerfectPlay PlanPerfectPlay() const = 0;
     [[nodiscard]] virtual JudgementResult Preview(
         const RhythmInputEvent &input) const noexcept = 0;
     [[nodiscard]] virtual bool CanAccept(const RhythmInputEvent &input) const noexcept = 0;

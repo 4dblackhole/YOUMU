@@ -70,6 +70,7 @@
 | [Gameplay/Pause](Features/Gameplay/Pause.md) | ESC 메뉴, 재개, 되감기, Retry, Retire |
 | [Gameplay/Results](Features/Gameplay/Results.md) | 랭크, 통계, 그래프, 입력 로그 |
 | [Gameplay/Replay](Features/Gameplay/Replay.md) | 시도 로그, 리플레이 형식, 일치 검사 |
+| [Gameplay/AutoPlay](Features/Gameplay/AutoPlay.md) | 완벽하게 치는 입력과 그 실행 |
 | [Gameplay/Debugging](Features/Gameplay/Debugging.md) | Debug 전용 정지·시간 탐색 |
 
 ## 형식

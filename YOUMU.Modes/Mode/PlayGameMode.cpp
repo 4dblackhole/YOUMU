@@ -17,6 +17,11 @@ std::unique_ptr<IPlayResult> IPlayGameMode::LoadResult(PlayResultSummary, std::s
     throw std::runtime_error("This game mode keeps no result detail.");
 }
 
+std::optional<AttemptReplay> IPlayGameMode::CreateAutoPlay(const PlaySession &) const
+{
+    return std::nullopt;
+}
+
 std::vector<ModeOptionDefinition> IPlayGameMode::OptionDefinitions() const
 {
     return {};

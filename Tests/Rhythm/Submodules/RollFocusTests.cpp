@@ -1,3 +1,4 @@
+#include "ChartBuilder.h"
 #include "Editing/ChartEditor.h"
 #include "ReplaySupport.h"
 #include "Taiko/Results/TaikoPlayResult.h"
@@ -9,59 +10,11 @@ namespace tests
 {
     namespace
     {
-        // At 120 BPM a whole note is 2 s, so every microsecond of the fixtures is an exact position.
-        constexpr std::int64_t MeasureMicroseconds = 2'000'000;
         constexpr RhythmTime RollTail{1'000'000};
         // GOOD at judge level 50.
         constexpr RhythmDuration GoodHalfWindow{54'500}, OneMicrosecond{1};
         constexpr std::size_t RollHits = 5;
 
-        [[nodiscard]] MusicalPosition PositionAt(const RhythmTime time)
-        {
-            return {time.count() / MeasureMicroseconds, {time.count() % MeasureMicroseconds, MeasureMicroseconds}};
-        }
-
-        class ChartBuilder final
-        {
-          public:
-            ChartBuilder()
-            {
-                pattern_.mode = "Taiko";
-                pattern_.baseBpm = 120;
-                pattern_.judgementLevel = 50;
-            }
-            ChartBuilder &Tap(const TaikoNoteType type, const RhythmTime at)
-            {
-                return Add(type, TaikoPatternAction::Down, at, {});
-            }
-            ChartBuilder &Head(const TaikoNoteType type, const RhythmTime at, std::vector<std::string> extra)
-            {
-                return Add(type, TaikoPatternAction::LongNoteStart, at, std::move(extra));
-            }
-            ChartBuilder &Tail(const TaikoNoteType type, const RhythmTime at)
-            {
-                return Add(type, TaikoPatternAction::LongNoteEnd, at, {});
-            }
-            ChartBuilder &Long(const TaikoNoteType type, const RhythmTime from, const RhythmTime to,
-                               std::vector<std::string> extra)
-            {
-                return Head(type, from, std::move(extra)).Tail(type, to);
-            }
-            [[nodiscard]] const PatternDocument &Pattern() const noexcept { return pattern_; }
-
-          private:
-            ChartBuilder &Add(const TaikoNoteType type, const TaikoPatternAction action, const RhythmTime at,
-                              std::vector<std::string> extra)
-            {
-                pattern_.notes.push_back({.position = PositionAt(at),
-                                          .keyType = static_cast<int>(type),
-                                          .actionType = static_cast<int>(action),
-                                          .extraData = std::move(extra),
-                                          .sourceOrder = pattern_.notes.size()});
-                return *this;
-            }
-            PatternDocument pattern_;
-        };
         [[nodiscard]] const std::vector<std::string> &FiveHits()
         {
             static const std::vector<std::string> extra{"HitCount=5"};

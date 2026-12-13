@@ -5,6 +5,7 @@
 #include "Parsing/LoadCancellation.h"
 #include "Taiko/Submodules/TaikoInputBinding.h"
 #include "Taiko/Submodules/TaikoSessionBuilder.h"
+#include "Taiko/TaikoAutoPlay.h"
 #include "Taiko/TaikoModeOptions.h"
 #include "Taiko/Results/TaikoResultArchive.h"
 
@@ -117,6 +118,11 @@ ModeLoadResult TaikoMode::CreateSession(const PatternDocument &pattern,
 std::unique_ptr<IPlayResult> TaikoMode::LoadResult(PlayResultSummary summary, std::string_view detail) const
 {
     return LoadTaikoResultDetail(std::move(summary), detail);
+}
+
+std::optional<AttemptReplay> TaikoMode::CreateAutoPlay(const PlaySession &session) const
+{
+    return BuildTaikoAutoPlay(session, InputLayout());
 }
 
 std::vector<ModeOptionDefinition> TaikoMode::OptionDefinitions() const
