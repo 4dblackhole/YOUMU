@@ -668,7 +668,8 @@ SceneStateTests, SkinTests, TitlePlayerTests, EditorAudioViewTests, 화면 캡�
 - 기록 필터: 옵션, 결과 상태(Completed·Cleared·Pause menu used), 범위, 시드, Max strokes(Any/1~4)를 지정한 것만 AND로 결합한다.
   미지정은 제한 없음이다. 끈 줄은 값을 남긴 채 조건에서 빠진다. 적용 전에는 조건이 바뀌지 않고
   닫기·Escape·Scene 숨김은 편집을 취소한다.
-- 스키마는 5다. 모드에만 있는 옵션은 모드가 `IPlayGameMode::OptionDefinitions`로 선언하고 공통
+- 스키마는 6이다. 표는 `Plays`, `PlayModeOptions`, `Replays`다.
+- 모드에만 있는 옵션은 모드가 `IPlayGameMode::OptionDefinitions`로 선언하고 공통
   `PlayOptions::modeOptions`에 키로 담으며, 기록은 `PlayModeOptions` 줄로 저장한다(기록을 Taiko에서 분리).
   Play options·기록 필터·기록 줄은 현재 모드의 정의로 줄을 만든다.
 - 스키마 4 DB는 5로, 5는 6(`Replays` 표)으로 열 때 각각 한 트랜잭션으로 옮긴다. 스키마 1~3(예전 판정 규칙의 기록)과 옆에 남은
