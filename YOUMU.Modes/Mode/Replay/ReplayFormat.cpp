@@ -10,6 +10,10 @@ namespace
     constexpr std::uint16_t FormatVersion = 1;
     // Far beyond any chart, and small enough that judging a damaged replay cannot overflow a time.
     constexpr RhythmTime LatestTime = std::chrono::hours{24 * 365};
+    [[nodiscard]] constexpr bool IsUsableTime(const RhythmTime time) noexcept
+    {
+        return time >= -LatestTime && time <= LatestTime;
+    }
     constexpr std::size_t BitsPerByte = 8;
     // A varint carries seven bits of the value in each byte; the top bit says that another byte follows.
     constexpr unsigned VarintBits = 7;
@@ -112,7 +116,7 @@ namespace
             const auto difference = Signed();
             const bool inRange = difference >= -2 * LatestTime.count() && difference <= 2 * LatestTime.count();
             const auto time = previous + RhythmTime{inRange ? difference : 0};
-            failed_ |= !inRange || time < -LatestTime || time > LatestTime;
+            failed_ |= !inRange || !IsUsableTime(time);
             return time;
         }
 
@@ -295,6 +299,8 @@ std::variant<AttemptReplay, ReplayProblem> DecodeReplay(const std::span<const st
         return ReplayProblem::Damaged;
     AttemptReplay replay;
     replay.localOffsetChange = RhythmDuration{static_cast<std::int64_t>(in.Integer<std::uint64_t>())};
+    if (!IsUsableTime(replay.localOffsetChange))
+        return ReplayProblem::Damaged;
     replay.inputMapping = ReadMapping(in);
     const auto steps = in.Integer<std::uint32_t>();
     if (in.Failed() || steps > in.Left() / MinimumStepBytes)

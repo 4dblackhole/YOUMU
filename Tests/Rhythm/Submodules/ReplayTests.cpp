@@ -359,6 +359,11 @@ namespace tests
                 "A time beyond a year is damage.");
         Require(ProblemOf(single(AttemptRewind{{}, RhythmTime::min()})) == ReplayProblem::Damaged,
                 "The rewind target the session refuses never reaches it.");
+        for (const auto change : {FarthestTime + RhythmDuration{1}, -FarthestTime - RhythmDuration{1}, RhythmDuration::min(),
+                                  RhythmDuration::max()})
+            Require(ProblemOf(EncodeReplay({{}, {}, change})) == ReplayProblem::Damaged,
+                    "A local offset change beyond a year is damage: the music position is computed from it.");
+        Require(!ProblemOf(EncodeReplay({{}, {}, -FarthestTime})), "A change of exactly a year still reads.");
         auto flag = single(AttemptPause{{}, true});
         flag.back() = std::byte{2};
         Require(ProblemOf(flag) == ReplayProblem::Damaged, "A flag is 0 or 1.");
