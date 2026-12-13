@@ -2175,6 +2175,77 @@ namespace
             Check(audio.Borrows().Count() == 0, "Shutdown lets the audio system go.");
         }
     }
+    // Songs changed outside the game (Explorer): the library scans again only when the Songs folder changed since its
+    // last scan, so entering a screen or coming back to the window with nothing changed reads nothing.
+    void TestSongLibraryRefreshIfChanged()
+    {
+        // The test song folder the runner copied in (beside the folder's .gitkeep).
+        std::filesystem::path source;
+        std::error_code missing;
+        for (std::filesystem::directory_iterator entry("Client/Assets/Songs", missing), end; !missing && entry != end;
+             entry.increment(missing))
+            if (entry->is_directory())
+            {
+                source = entry->path();
+                break;
+            }
+        if (source.empty())
+            throw std::runtime_error("The test song is missing from Client/Assets/Songs.");
+        const auto fixture = std::filesystem::temp_directory_path() /
+                             ("YOUMURefreshIfChanged-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        const auto songs = fixture / "Songs";
+        std::filesystem::create_directories(songs);
+        std::filesystem::copy(source, songs / "A", std::filesystem::copy_options::recursive);
+        std::filesystem::copy(source, songs / "B", std::filesystem::copy_options::recursive);
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options(fixture / "Option.ini", assets);
+        static_cast<void>(options.Load());
+        auto values = options.Values();
+        values.songsPath = songs;
+        Check(!options.Save(values).has_value(), "The test points the Songs folder at its copy.");
+        AudioSystem audio;
+        AudioPlaybackManager playback;
+        ChartLoadWorkers workers;
+        SongLibrary library(playback, options, assets, workers);
+        Check(!library.RefreshCatalogIfChanged(), "Before Initialize nothing is scanned.");
+        library.Initialize(audio);
+        // Waits for the scan that started (catalog loading ends), then gives the song count.
+        const auto scanned = [&] {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+            while (library.Selection().CatalogLoading() && std::chrono::steady_clock::now() < deadline)
+            {
+                static_cast<void>(library.PollCatalog());
+                std::this_thread::sleep_for(std::chrono::milliseconds{2});
+            }
+            return library.Selection().Catalog().songs.size();
+        };
+        Check(scanned() == 2, "The first scan reads both copies of the test song.");
+        // Stress: 200 entries or returns to the window with nothing changed start no scan.
+        int scans = 0;
+        const auto start = std::chrono::steady_clock::now();
+        for (int round = 0; round < 200; ++round)
+            scans += library.RefreshCatalogIfChanged() ? 1 : 0;
+        const double each = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / 200;
+        std::cout << "Unchanged Songs check: " << each << " ms each (2 songs).\n";
+        Check(scans == 0 && !library.Selection().CatalogLoading(), "200 checks of an unchanged Songs folder scan nothing.");
+        // Explorer deletes song B: the next check scans and B leaves the list; a second check finds nothing new.
+        library.Selection().SelectVisibleSong(1);
+        const auto parked = fixture / "Parked";
+        std::filesystem::rename(songs / "B", parked);
+        Check(library.RefreshCatalogIfChanged() && scanned() == 1, "A deleted song leaves the list on the next check.");
+        Check(library.FocusedSong() != nullptr && library.Selection().FocusedPosition() == 0,
+              "The focus moves from the deleted song to its neighbour.");
+        Check(!library.RefreshCatalogIfChanged(), "Nothing changed since that scan.");
+        // Restored from the Recycle Bin, then a new song copied in.
+        std::filesystem::rename(parked, songs / "B");
+        Check(library.RefreshCatalogIfChanged() && scanned() == 2, "A restored song comes back on the next check.");
+        std::filesystem::copy(source, songs / "C", std::filesystem::copy_options::recursive);
+        Check(library.RefreshCatalogIfChanged() && scanned() == 3, "A song copied in appears on the next check.");
+        library.Shutdown();
+        std::error_code ignored;
+        std::filesystem::remove_all(fixture, ignored);
+    }
+
     void TestHpInformation()
     {
         for (const auto purpose : {SongSelectPurpose::Gameplay, SongSelectPurpose::Editor})
@@ -4239,6 +4310,7 @@ int main()
         TestHpInformation();
         TestSongLibraryPreviewStart();
         TestSongLibraryInitializeAgain();
+        TestSongLibraryRefreshIfChanged();
         TestRecordHistoryView();
         TestDeletionPrompt();
         TestPendingLaunch();

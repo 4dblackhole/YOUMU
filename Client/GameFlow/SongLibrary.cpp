@@ -31,9 +31,28 @@ void SongLibrary::LoadFavorites()
 
 bool SongLibrary::RefreshCatalog()
 {
+    return StartCatalogScan(SongsFolderStamp::Take(options_->SongsRoot()));
+}
+
+bool SongLibrary::RefreshCatalogIfChanged()
+{
+    // Before the first screen's Initialize nothing was scanned yet; that Initialize starts the scan.
+    if (!initialized_)
+        return false;
+    if (SongsRootChanged())
+        return RefreshCatalog();
+    auto stamp = SongsFolderStamp::Take(options_->SongsRoot());
+    if (catalogStamp_ == stamp)
+        return false;
+    return StartCatalogScan(std::move(stamp));
+}
+
+bool SongLibrary::StartCatalogScan(SongsFolderStamp stamp)
+{
     const auto root = options_->SongsRoot();
     if (!catalogLoader_.Refresh(root))
         return false;
+    catalogStamp_ = std::move(stamp);
     selection_.SetCatalogLoading(true);
     if (root == catalogRoot_)
         return true;
@@ -61,6 +80,7 @@ bool SongLibrary::PollCatalog()
     {
         // The song keeps playing: the player follows its audio path, not a catalog index.
         selection_.FinishCatalog(std::move(*catalog));
+        StopVanishedTrack();
         selection_.ClearLaunchError();
         const bool noSongs = selection_.Catalog().songs.empty();
         if (noSongs && !selection_.Catalog().diagnostics.empty())
@@ -69,6 +89,19 @@ bool SongLibrary::PollCatalog()
         changed = true;
     }
     return changed;
+}
+
+void SongLibrary::StopVanishedTrack()
+{
+    const auto &track = player_.CurrentTrack();
+    if (track.empty())
+        return;
+    const auto &songs = selection_.Catalog().songs;
+    if (std::ranges::any_of(songs, [&track](const SongCatalogEntry &song) { return song.audioPath == track; }))
+        return;
+    player_.StopPreviewAudio();
+    // The title picks another song; song select plays the focused one again.
+    trackChosen_ = false;
 }
 
 void SongLibrary::ChooseTitleTrack()
