@@ -334,7 +334,9 @@ TaikoEditorMode::MetadataForm TaikoEditorMode::DeclareMetadata(IEditorModeForm &
 
     // Hit sounds: the button under the rows edits the table in the Windows text editor (it has many lines).
     const float x2 = columns.lefts[2], w2 = columns.widths[2];
-    const float tableTop = columns.top + HeadingRoom + SoundStep * static_cast<float>(shape.hitSounds) + TableGap;
+    // An empty table still takes a row: DrawMetadata writes its — there.
+    const auto soundRows = static_cast<float>(std::max<std::size_t>(shape.hitSounds, 1));
+    const float tableTop = columns.top + HeadingRoom + SoundStep * soundRows + TableGap;
     static_cast<void>(form.Button({x2, tableTop, std::min(w2, TableWidth), TableHeight}, std::wstring(text.hitSoundTable),
                                   [&state, &catalog] {
                                       const auto &labels = Editor(catalog);

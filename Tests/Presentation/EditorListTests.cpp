@@ -314,6 +314,46 @@ namespace
               "A first row without a name leaves no romanized name to the next maker.");
     }
 
+    // The romanized name belongs to the maker, not to the first place: it stays while the first maker is the same one
+    // (renamed or not) and goes when another becomes the first, also when the first is removed.
+    void TestRomanizedName(const Fixture &fixture)
+    {
+        const auto owner = fixture.Open(PatternOf("Konpaku", {"콘파쿠", "요우무"}));
+        Screen &screen = *owner;
+        const auto revision = screen.State().Document().Revision();
+        screen.PressEditList();
+        screen.Press(screen.Part(1, "Star"));
+        screen.Press(screen.Part(1, "Star"));
+        screen.Press(screen.Node("Editor.List.Apply"));
+        Check(screen.State().Document().Revision() == revision && screen.Pattern().romanizedMaker == "Konpaku",
+              "A first maker moved away and back is as it was.");
+
+        screen.PressEditList();
+        screen.Type(0, 1, L"콘파쿠 요우키");
+        screen.Type(1, 1, L"유유코");
+        screen.Press(screen.Node("Editor.List.Apply"));
+        Check(screen.Pattern().makers == Makers{"콘파쿠 요우키", "유유코"} && screen.Pattern().romanizedMaker == "Konpaku",
+              "A renamed first maker keeps the romanized name.");
+        screen.State().Undo();
+
+        screen.PressEditList();
+        screen.Press(screen.Part(0, "Remove"));
+        Check(screen.Field(0, 0).Text().empty(), "The maker after a removed first one has no romanized name yet.");
+        screen.Press(screen.Node("Editor.List.Apply"));
+        Check(screen.Pattern().makers == Makers{"요우무"} && screen.Pattern().romanizedMaker.empty(),
+              "A removed first maker takes the romanized name along.");
+        screen.State().Undo();
+        Check(screen.Pattern().makers == Makers{"콘파쿠", "요우무"} && screen.Pattern().romanizedMaker == "Konpaku",
+              "Undo brings the maker and the romanized name back.");
+
+        screen.PressEditList();
+        screen.Press(screen.Part(1, "Star"));
+        screen.Type(0, 0, L"Youmu");
+        screen.Press(screen.Node("Editor.List.Cancel"));
+        Check(screen.Pattern().makers.front() == "콘파쿠" && screen.Pattern().romanizedMaker == "Konpaku",
+              "Cancel keeps the first maker and the romanized name.");
+    }
+
     // Cancel, the close button and Escape (in a field too) drop the edit; Enter ends the typing first and then applies.
     void TestClosing(const Fixture &fixture)
     {
@@ -455,6 +495,23 @@ namespace
         Check(reread.Succeeded() && reread.document.makers == Makers{"콘파쿠", "Guest"} &&
                   reread.document.romanizedMaker == "Konpaku",
               "The file has the makers and the first one's romanized name.");
+
+        // Another first maker, saved over the file: only the new one's name is in it, and Undo has the old one's.
+        const auto saved = [&path] { return ChartParser{}.ParsePatternFile(path).document; };
+        screen.PressEditList();
+        screen.Press(screen.Part(1, "Star"));
+        screen.Press(screen.Node("Editor.List.Apply"));
+        Check(!screen.State().Save(), "The changed makers are saved.");
+        Check(saved().makers == Makers{"Guest", "콘파쿠"} && saved().romanizedMaker.empty(),
+              "The old first maker's romanized name is not left to the new one.");
+        screen.State().Undo();
+        Check(screen.Pattern().makers.front() == "콘파쿠" && screen.Pattern().romanizedMaker == "Konpaku",
+              "Undo after a save brings the old romanized name back.");
+        screen.State().Redo();
+        screen.PressEditList();
+        screen.Type(0, 0, L"Guest R");
+        screen.Press(screen.Node("Editor.List.Apply"));
+        Check(!screen.State().Save() && saved().romanizedMaker == "Guest R", "The new first maker's romanized name is saved.");
     }
 
     // Many rows: the rows outside the view are hidden, Add and the wheel reach the end, and the time per row does not
@@ -534,6 +591,7 @@ void TestEditorList(const EngineServices &services, TextCatalog &texts)
     const Fixture fixture{services, texts, skin, *theme};
     TestEmptyRows(fixture);
     TestRepresentative(fixture);
+    TestRomanizedName(fixture);
     TestClosing(fixture);
     TestModal(fixture);
     TestLongText(fixture);
