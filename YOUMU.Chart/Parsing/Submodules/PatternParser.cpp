@@ -77,9 +77,58 @@ void ParsePatternNoteLine(const std::string_view line, const std::int64_t measur
     result.document.notes.push_back(std::move(note));
 }
 
+// The romanized maker line without a number, the first maker's wherever it stands: files from before each maker had a
+// line keep it above the makers. FinishPattern gives it to that maker.
+struct FirstMakerRomanized
+{
+    std::string name;
+    std::size_t lineNumber{};
+};
+
+constexpr std::string_view RomanizedMakerKey = "Romanized Pattern Maker";
+
+// Gives the maker the romanized name of a line. A maker that already has one keeps it: the second is never given to
+// somebody else.
+void RomanizeMaker(PatternMaker &maker, const std::string_view romanized, const std::size_t lineNumber,
+                   ParseResult<PatternDocument> &result)
+{
+    if (maker.romanized.empty())
+        maker.romanized = std::string(romanized);
+    else if (!romanized.empty())
+        AddDiagnostic(result.diagnostics, result.document.sourcePath, lineNumber,
+                      "A pattern maker has more than one romanized name; the first one counts.",
+                      DiagnosticSeverity::Warning);
+}
+
+// A `Romanized Pattern Maker` line. One with a number (or any other suffix, as the makers' lines) belongs to the maker
+// line before it.
+void ParseRomanizedMaker(const std::string_view key, const std::string_view value, const std::size_t lineNumber,
+                         std::optional<FirstMakerRomanized> &first, ParseResult<PatternDocument> &result)
+{
+    // An empty line names nobody yet.
+    if (value.empty())
+        return;
+    if (key != RomanizedMakerKey)
+    {
+        if (!result.document.makers.empty())
+            RomanizeMaker(result.document.makers.back(), value, lineNumber, result);
+        else
+            AddDiagnostic(result.diagnostics, result.document.sourcePath, lineNumber,
+                          "A numbered romanized maker line must follow its Pattern Maker line.",
+                          DiagnosticSeverity::Warning);
+        return;
+    }
+    if (!first)
+        first = FirstMakerRomanized{std::string(value), lineNumber};
+    else
+        AddDiagnostic(result.diagnostics, result.document.sourcePath, lineNumber,
+                      "A pattern maker has more than one romanized name; the first one counts.",
+                      DiagnosticSeverity::Warning);
+}
+
 // A `Key: value` line outside [Pattern] and [Time Signature].
 void ParseMetadataField(const std::string_view line, const std::string &section, const std::size_t lineNumber,
-                        ParseResult<PatternDocument> &result)
+                        std::optional<FirstMakerRomanized> &firstMakerRomanized, ParseResult<PatternDocument> &result)
 {
     const auto &sourcePath = result.document.sourcePath;
     const auto [key, value] = SplitKeyValue(line);
@@ -121,11 +170,11 @@ void ParseMetadataField(const std::string_view line, const std::string &section,
     }
     else if (key == "Romanized Pattern Name")
         result.document.romanizedName = std::string(value);
-    else if (key == "Romanized Pattern Maker")
-        result.document.romanizedMaker = std::string(value);
+    else if (key.starts_with(RomanizedMakerKey))
+        ParseRomanizedMaker(key, value, lineNumber, firstMakerRomanized, result);
     else if (StartsWithInsensitive(key, "Pattern Maker") &&
              !StartsWithInsensitive(key, "Pattern Maker Count"))
-        result.document.makers.emplace_back(value);
+        result.document.makers.push_back({std::string(value), {}});
     else if (key == "Pattern Name")
         result.document.name = std::string(value);
     else if (key == "Mode")
@@ -206,8 +255,15 @@ void ParseMetadataField(const std::string_view line, const std::string &section,
 }
 
 // Checks that need the whole file, then drops out-of-measure entries and puts breaks and notes in order.
-void FinishPattern(ParseResult<PatternDocument> &result)
+void FinishPattern(const std::optional<FirstMakerRomanized> &firstMakerRomanized, ParseResult<PatternDocument> &result)
 {
+    if (firstMakerRomanized)
+    {
+        // Without a maker line the name is kept on a maker without a name, so saving does not lose it.
+        if (result.document.makers.empty())
+            result.document.makers.emplace_back();
+        RomanizeMaker(result.document.makers.front(), firstMakerRomanized->name, firstMakerRomanized->lineNumber, result);
+    }
     if (result.document.baseBpm <= 0.0)
     {
         AddDiagnostic(result.diagnostics, result.document.sourcePath, 1, "Base BPM must be greater than zero.");
@@ -237,6 +293,7 @@ ParseResult<PatternDocument> ChartParser::ParsePattern(const std::string_view ut
     std::int64_t timingMeasure = 0;
     std::int64_t patternMeasure = 0;
     std::size_t sourceOrder = 0;
+    std::optional<FirstMakerRomanized> firstMakerRomanized;
 
     for (const auto &[lineNumber, rawLine] : EnumerateLines(utf8))
     {
@@ -276,9 +333,9 @@ ParseResult<PatternDocument> ChartParser::ParsePattern(const std::string_view ut
             continue;
         }
 
-        ParseMetadataField(line, section, lineNumber, result);
+        ParseMetadataField(line, section, lineNumber, firstMakerRomanized, result);
     }
 
-    FinishPattern(result);
+    FinishPattern(firstMakerRomanized, result);
     return result;
 }
