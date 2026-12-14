@@ -122,7 +122,7 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, c
             if (end > left)
             {
                 const Rect body{left, centerY - thickness * .5F, end - left, thickness};
-                canvas.Box(body, Gold, thickness * .5F);
+                canvas.Box(body, LongBodyColor(TaikoEditorMode::VisualTool(*realtimeHead)), thickness * .5F);
                 if (realtimeHead)
                     mode.bodyHits_.push_back({body, realtimeHead->sourceOrder});
             }
