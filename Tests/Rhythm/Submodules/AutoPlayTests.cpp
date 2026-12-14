@@ -1,4 +1,6 @@
 #include "ChartBuilder.h"
+#include "GameFlow/AutoPlayLaunch.h"
+#include "Mode/PlayGameModeFactory.h"
 #include "Mode/Replay/AutoPlay.h"
 #include "ReplaySupport.h"
 #include "Taiko/Results/TaikoPlayResult.h"
@@ -36,9 +38,9 @@ namespace tests
                                                               const PlaySessionOptions &options = {})
         {
             const TaikoMode mode(options);
-            auto result = RunAutoPlay(mode, *Load(mode, chart, name), Start);
-            Require(result != nullptr, name + ": Taiko plays itself.");
-            return result;
+            auto run = RunAutoPlay(mode, *Load(mode, chart, name), Start);
+            Require(run && run->result, name + ": Taiko plays itself.");
+            return std::move(run->result);
         }
 
         // Comparing every state of a whole song takes far longer than the rest of its check.
@@ -238,7 +240,7 @@ namespace tests
                 span.initialTime = Start;
                 span.endTime = Tail + RhythmDuration{100'000};
                 auto run = RunReplay(*Load(TaikoMode{}, Document(chart.Pattern()), name), withoutClock, span);
-                needClock += !IsPerfectPlay(std::get<std::unique_ptr<IPlayResult>>(run)->Summary());
+                needClock += !IsPerfectPlay(std::get<ReplayRun>(run).result->Summary());
             }
         Require(needClock == 1, "Without its clock step the Buzz takes the next note's input; nothing else does.");
     }
@@ -372,11 +374,70 @@ namespace tests
         const auto pattern = MixedChart();
         const SilentMode mode;
         const auto loaded = mode.CreateSession(pattern, {}, {});
-        Require(!mode.CreateAutoPlay(*loaded.session) && RunAutoPlay(mode, *loaded.session, Start) == nullptr,
+        Require(!mode.CreateAutoPlay(*loaded.session) && !RunAutoPlay(mode, *loaded.session, Start),
                 "A mode that does not say how has no auto play.");
+        Require(!mode.CanAutoPlay() && TaikoMode{}.CanAutoPlay(), "And says so before there is a session.");
         Require(loaded.session->FinalizedNoteCount() == 0 &&
                     HasEvent(loaded.session->ProcessInput('C', InputEdge::Pressed, {}), NoteEventType::HitAccepted),
                 "Its session is untouched and plays as ever.");
+    }
+
+    // It goes on as long after its last note as a player's does: 3 real seconds, whatever Accelerate is.
+    void TestAutoPlayEnd()
+    {
+        const auto pattern = MixedChart();
+        for (const double accelerate : {0.5, 1.0, 2.0})
+        {
+            PlaySessionOptions options;
+            options.play.accelerate = accelerate;
+            const auto result = PlayItself(Document(pattern), "end", options);
+            const auto last = StepTime(result->Summary().replay->log.Steps().back());
+            const RhythmDuration delay{static_cast<std::int64_t>(3'000'000 * accelerate)};
+            Require(result->Summary().endTime == last + delay,
+                    std::format("At {}x the play ends 3 real seconds after its last step.", accelerate));
+            Require(result->Summary().endReason == PlayEndReason::Completed, "It is a completed play.");
+        }
+    }
+
+    // What song select and Retry hand to the play Scene: the script a checked replay of the same play gives, on a session
+    // with the mode's keys whatever the player set, and no result to go back to.
+    void TestAutoPlayLaunch()
+    {
+        const auto pattern = MixedChart();
+        for (auto [name, options] : OptionCases())
+        {
+            options.play.autoPlay = true;
+            const TaikoMode mode(options);
+            const auto load = [&] { return Load(mode, Document(pattern), name); };
+            auto launch = OpenAutoPlay(mode, *load(), load());
+            Require(launch && launch->result && launch->replay.session, name + ": Taiko opens its own play.");
+            Require(launch->tagKey == "Replay.autoPlay" && !launch->record && !launch->backToResult,
+                    name + ": it is named an auto play, belongs to no record and goes back to song select.");
+            const auto &summary = launch->result->Summary();
+            Require(summary.playOptions.autoPlay && IsPerfectPlay(summary), name + ": its result says what it is.");
+
+            auto checked = OpenReplay(*load(), *summary.replay, *launch->result);
+            Require(std::holds_alternative<ReplayScript>(checked), name + ": its log is a replay like any other.");
+            const auto &expected = std::get<ReplayScript>(checked);
+            const auto &script = launch->replay.script;
+            Require(std::ranges::equal(script.steps, expected.steps, {}, &ReplayStep::playsAt, &ReplayStep::playsAt) &&
+                        script.start == expected.start && script.end == expected.end,
+                    name + ": the script is the one the check would give.");
+            Require(script.hp.PercentAt(script.end) == expected.hp.PercentAt(script.end), name + ": with the same HP.");
+
+            auto &session = *launch->replay.session;
+            Require(KeysOf(session.InputLayout()) == KeysOf(TaikoMode{}.InputLayout()),
+                    name + ": the screen shows the mode's own keys.");
+            ReplayPlayback playback(std::move(launch->replay.script.steps));
+            while (playback.Next(session, summary.endTime))
+            {
+            }
+            Require(session.Score() == summary.score && session.Accuracy() == summary.accuracy,
+                    name + ": what is shown ends with the result's score.");
+        }
+        const SilentMode silent;
+        const auto load = [&] { return std::move(silent.CreateSession(pattern, {}, {}).session); };
+        Require(!OpenAutoPlay(silent, *load(), load()), "A mode without auto play opens none.");
     }
 
     // Every chart of the catalog plays itself to 100%, and how long that takes beside loading it.
@@ -397,7 +458,7 @@ namespace tests
             const auto begin = now();
             const auto session = Load(mode, chart, name);
             const auto loaded = now();
-            notes += RunAutoPlay(mode, *session, Start)->Summary().totalNotes;
+            notes += RunAutoPlay(mode, *session, Start)->result->Summary().totalNotes;
             const std::chrono::duration<double, std::milli> play = now() - loaded;
             loading += loaded - begin;
             playing += play;
@@ -426,11 +487,12 @@ namespace tests
             }
             const TaikoMode mode;
             const auto session = Load(mode, Document(chart.Pattern()), "long chart");
+            auto playing = Load(mode, Document(chart.Pattern()), "long chart");
             const auto begin = std::chrono::steady_clock::now();
-            const auto result = RunAutoPlay(mode, *session, Start);
+            const auto launch = OpenAutoPlay(mode, *session, std::move(playing));
             const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - begin;
-            Require(IsPerfectPlay(result->Summary()), "The long chart is played to 100%.");
-            const auto steps = result->Summary().replay->log.Steps().size();
+            Require(launch && IsPerfectPlay(launch->result->Summary()), "The long chart is played to 100%.");
+            const auto steps = launch->replay.script.steps.size();
             std::cout << std::format("Auto play of {} notes: {} steps ({} KB), {:.1f} ms\n", notes, steps,
                                      steps * sizeof(AttemptStep) / 1024, spent.count());
         };

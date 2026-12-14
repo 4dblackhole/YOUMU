@@ -25,10 +25,14 @@ class GameplayLaunchStore final
         preparedSession_.reset();
         replay_ = std::move(replay);
     }
-    void SetValidated(GameplayLaunchRequest request, std::unique_ptr<PlaySession> session)
+    // The opened chart of a new play (PlaySessionLoader): a player's or, with Auto, the mode's own.
+    void SetValidated(GameplayLaunchRequest request, PreparedPlay play)
     {
         Set(std::move(request));
-        preparedSession_ = std::move(session);
+        if (auto *const replay = std::get_if<ReplayLaunch>(&play))
+            replay_ = std::move(*replay);
+        else
+            preparedSession_ = std::get<std::unique_ptr<PlaySession>>(std::move(play));
     }
     // The editor's document, opened by song select before the editor Scene is entered.
     void SetValidatedDocument(GameplayLaunchRequest request, std::unique_ptr<IEditorDocument> document)

@@ -30,9 +30,7 @@ namespace
     {
         if (loaded.Succeeded())
             return std::move(loaded.session);
-        return ChartOpenError{FileName(request.patternPath), loaded.diagnostics.empty()
-                                                                 ? std::string("Unknown chart error.")
-                                                                 : loaded.diagnostics.front().message};
+        return ChartOpenError{FileName(request.patternPath), loaded.Problem()};
     }
 } // namespace
 
@@ -56,7 +54,10 @@ std::optional<GameplaySessionFactory::Result> GameplaySessionFactory::Poll(const
     auto loaded = loader_.Poll();
     if (!loaded)
         return std::nullopt;
-    return TakeLoadedSession(std::move(*loaded), request);
+    if (auto *const problem = std::get_if<std::string>(&*loaded))
+        return ChartOpenError{FileName(request.patternPath), std::move(*problem)};
+    // A player's: the controller's own request never asks for Auto.
+    return std::get<std::unique_ptr<PlaySession>>(std::get<PreparedPlay>(std::move(*loaded)));
 }
 
 std::unique_ptr<PlaySession> GameplaySessionFactory::CreateDemoSession()

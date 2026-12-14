@@ -42,6 +42,9 @@ struct PlayOptions
     bool preserveHitSoundPitch{true};
     std::optional<JudgeLevel> judgeLevel;
     HpGaugeKind hpGauge{HpGaugeKind::Default};
+    // The mode plays the chart itself (Mode/Replay/AutoPlay.h) and nothing of it is saved, so a record never holds
+    // this. Off in a session of a mode that cannot (PlayOptionsIn).
+    bool autoPlay{};
     // Options a game mode declares for itself (IPlayGameMode::OptionDefinitions), such as Taiko's max strokes, by
     // key. The mode checks them against its definitions and fills its defaults (IPlayGameMode::PrepareOptions).
     ModeOptionValues modeOptions;

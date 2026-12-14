@@ -3263,16 +3263,32 @@ namespace
         { std::ofstream out(file); out << "[Difficulty]\nMode: Taiko\nJudgeLevel: 50\nHP: 9\n[Pattern]\n"; }
         PlaySessionLoader loader(workers);
         loader.Start({file, {}, "unused.mp3", "Taiko"});
-        std::optional<ModeLoadResult> loaded;
+        std::optional<PlaySessionLoader::Result> loaded;
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
         while (!(loaded = loader.Poll()) && std::chrono::steady_clock::now() < deadline)
             std::this_thread::sleep_for(std::chrono::milliseconds{1});
-        Check(loaded && !loaded->Succeeded() && !loaded->diagnostics.empty(),
+        Check(loaded && std::holds_alternative<std::string>(*loaded) && !std::get<std::string>(*loaded).empty(),
               "The normal song-selection loader reports an empty-chart error before scene entry.");
-        Check(!loaded->session, "The normal song-selection loader reports an empty-chart error before scene entry.");
         for (const bool onWorker : {false, true})
             Check(causeOf({file, {}, "unused.mp3", "Taiko"}, onWorker).cause.find("no playable notes") != std::string::npos,
                   "A chart with no notes says so.");
+        // A chart the controller opens itself is for a player, whatever the request's Auto says: no plate on its result,
+        // and its record is kept.
+        { std::ofstream out(file); out << "Version: 1\nMode: Taiko\nBase BPM: 120\n[Pattern]\n0/1,1,0\n"; }
+        GameplayLaunchRequest asked{file, {}, "unused.mp3", "Taiko"};
+        asked.playOptions.autoPlay = asked.playOptions.mirror = true;
+        for (const bool onWorker : {false, true})
+        {
+            GameplaySessionController attempt(asked, playback, skin, workers, false);
+            const auto until = std::chrono::steady_clock::now() + std::chrono::seconds{5};
+            if (!onWorker)
+                attempt.InitializeSession();
+            while (onWorker && !attempt.PrepareSession() && std::chrono::steady_clock::now() < until)
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            Check(attempt.SessionReady(), "The chart opens.");
+            Check(!attempt.Session().Options().autoPlay && attempt.Session().Options().mirror,
+                  "A player's session is no auto play.");
+        }
     }
     // The play Scene's chart BG on the real renderer, read at song select's screen step:
     // - song select's reduced read (a 640x360 window reads the 1920x1080 BG at the 1024 step) is on the first loading

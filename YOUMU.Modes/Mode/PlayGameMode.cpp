@@ -12,6 +12,11 @@ bool ModeLoadResult::Succeeded() const noexcept
     });
 }
 
+std::string ModeLoadResult::Problem() const
+{
+    return diagnostics.empty() ? std::string("Unknown chart error.") : diagnostics.front().message;
+}
+
 std::unique_ptr<IPlayResult> IPlayGameMode::LoadResult(PlayResultSummary, std::string_view) const
 {
     throw std::runtime_error("This game mode keeps no result detail.");
@@ -20,6 +25,11 @@ std::unique_ptr<IPlayResult> IPlayGameMode::LoadResult(PlayResultSummary, std::s
 std::optional<AttemptReplay> IPlayGameMode::CreateAutoPlay(const PlaySession &) const
 {
     return std::nullopt;
+}
+
+bool IPlayGameMode::CanAutoPlay() const noexcept
+{
+    return false;
 }
 
 std::vector<ModeOptionDefinition> IPlayGameMode::OptionDefinitions() const

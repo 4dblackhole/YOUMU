@@ -43,6 +43,10 @@ struct ReplayScript
     RhythmDuration localOffsetChange{};
 };
 
+// The script of a replay that was played to its end: the run's result and the steps it gave.
+[[nodiscard]] ReplayScript MakeReplayScript(const PlayResultSummary &played, std::vector<AttemptJudgedStep> steps,
+                                            RhythmDuration localOffsetChange);
+
 // Plays `replay` once from start to end on `session`, a new one of the same chart and options, and makes its script
 // when that gives exactly `recorded` (RunCheckedReplay). The session has ended with it: the script plays on another new
 // one, with the replay's keys (UseReplayKeys).

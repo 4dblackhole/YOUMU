@@ -18,6 +18,8 @@
 class PlaySession final
 {
   public:
+    // A play that ran to its end goes on this long after its last note, in real time whatever Accelerate is.
+    static constexpr RhythmDuration CompletionDelay{3'000'000};
     // Resolves the per-chart units: the clock, audio, results and records read the Accelerate multiplier.
     void SetPlayOptions(PlayOptions options, double baseBpm)
     {

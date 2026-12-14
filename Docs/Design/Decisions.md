@@ -406,6 +406,7 @@
 | 음정 | BGM·HIT 음정 유지를 따로 선택 |
 | JudgeLevel | 채보 기본값 또는 0.01 단위 덮어쓰기. 실제 사용 값을 결과·기록에 보존 |
 | Max Stroke | Taiko 열마다 쓰는 할당 키 수 1~4, 기본 2. 넘는 키는 입력 없음. 판정·점수 불변 |
+| Auto | 모드가 스스로 친다([AUTO-01](#auto-01-오토플레이)). 저장하지 않음 |
 
 - 순서는 Mirror 다음 Random이다.
 - 선택은 앱 실행 중 유지하고, 플레이 시작 때 값으로 복사한다. Retry는 방금의 옵션·시드를 다시 쓴다.
@@ -421,7 +422,7 @@
 
 ## AUTO-01 오토플레이
 
-근거: 사용자 확정. 구현: 입력 만들기와 한 번 실행만 구현, 스위치·재생·결과 화면은 미구현.
+근거: 사용자 확정. 구현: 구현.
 
 - 완벽하게 친 [리플레이](#data-01-결과와-기록)를 만들어 리플레이처럼 재생한다. 재생 코드가 하나로 남고, 이동·속도·정지를 따로 만들지
   않으며, 재생 중에 판단하는 것이 없어 결과가 언제나 같다.
@@ -429,11 +430,15 @@
   Big roll·풍선·뎅뎅도 횟수가 정해져 있어 같은 규칙을 쓴다.
 - 켜는 곳은 Play options의 General에 있는 `Auto` 스위치다. 끌 때까지 켜져 있고 배지에 하나로 센다.
 - 끝나면 결과 화면을 보이고 랭크 원 바로 위에 `AUTO PLAY`를 표시한다.
+- 중간에 Back이면 결과 없이 곡 선택으로 간다.
 - 기록·리플레이·클리어·최고 점수를 저장하지 않는다.
+- 결과의 Retry는 같은 옵션의 오토플레이다. 그래서 Replay 버튼은 끈다.
+- 스스로 칠 수 없는 모드에서는 `Auto`가 꺼진 채이고 평소 플레이를 한다.
 - 재생 중에는 개별 오프셋 조절 키를 받지 않는다.
 - 에디터 Preview의 자동 연주는 그대로 둔다.
 
-상세: [AutoPlay](../Features/Gameplay/AutoPlay.md). 검증: AutoPlayTests, JudgementRegressionTests, AllNotesGameplayTests.
+상세: [AutoPlay](../Features/Gameplay/AutoPlay.md). 검증: AutoPlayTests, ReplaySceneTests, ResultPresentationTests,
+MusicSelectViewTests(플레이 옵션), JudgementRegressionTests, AllNotesGameplayTests.
 
 ## PAUSE-01 일시정지와 복원
 
