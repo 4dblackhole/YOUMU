@@ -14,10 +14,12 @@ YMP에는 곡(YMM)을 가리키는 항목이 없다. `Songs/<곡 폴더>/Chart/<
 Effect file: angeldream [long notes test].yme
 BG: bg1.png
 offset: 0, 0
-Romanized Pattern Maker:
-Pattern Maker 1: Maker Name
-Romanized Pattern Name:
 Pattern Name: Long Notes Test
+Romanized Pattern Name:
+Pattern Maker 1: 콘파쿠 요우무
+Romanized Pattern Maker: Konpaku Youmu
+Pattern Maker 2: 사이교우지 유유코
+Romanized Pattern Maker 2: Saigyouji Yuyuko
 Tags: test,long-note
 Pattern Offset: 104
 Preview Time: 61234
@@ -35,10 +37,10 @@ HP: 9.00
 | `Effect file` | YMP 폴더 기준 YME 경로. 같은 이름 YME를 자동으로 찾지 않는다 | 없음 |
 | `BG` | 곡 폴더의 `BG` 폴더 기준 그림 경로. 절대 경로와 `..`는 오류 | 화면의 기본 바탕 |
 | `offset` | 배경 중심의 `x, y` 이동. 엔진 2D 논리 좌표(기준 높이 720), +X 오른쪽·+Y 위. 유한해야 한다 | `0, 0` |
-| `Romanized Pattern Maker` | 대표(첫) 제작자의 로마자 표기. 제작자 묶음 맨 위 줄. 비울 수 있다 | 빈 값 |
-| `Pattern Maker ...` | `Pattern Maker`로 시작하는 줄마다 제작자 하나. `Pattern Maker Count`는 읽지 않는다 | |
-| `Romanized Pattern Name` | 패턴 이름의 로마자 표기. `Pattern Name` 바로 위 줄. 비울 수 있다 | 빈 값 |
 | `Pattern Name` | 곡 선택에 보이는 패턴 이름 | |
+| `Romanized Pattern Name` | 패턴 이름의 로마자 표기. `Pattern Name` 바로 아래 줄. 비울 수 있다 | 빈 값 |
+| `Pattern Maker ...` | `Pattern Maker`로 시작하는 줄마다 제작자 하나. 첫 제작자가 대표다. 번호는 읽지 않고 줄 순서가 순서다. `Pattern Maker Count`는 읽지 않는다 | |
+| `Romanized Pattern Maker`, `Romanized Pattern Maker ...` | 그 제작자의 로마자 표기. 제작자 줄 바로 아래 줄. 비울 수 있다([제작자의 로마자 줄](#제작자의-로마자-줄)) | 빈 값 |
 | `Tags` | 쉼표로 구분한 태그 | |
 | `Pattern Offset` | 패턴 오프셋(ms, 유한 실수). 양수면 모든 노트가 늦어진다 | 0 |
 | `Preview Time` | 곡 선택 미리듣기가 시작·반복하는 위치. 음원 시작부터의 ms, 0 이상 정수. 채보 시간(`Pattern Offset`)과 무관 | 없음(처음부터) |
@@ -51,12 +53,27 @@ HP: 9.00
   빈 값은 없음과 같다. 여러 줄이면 마지막 줄이 정한다(잘못된·빈 줄이면 위치 없음).
   저장은 값이 있을 때만 `Pattern Offset` 아래에 쓴다. 쓰는 곳: [곡 선택](../Features/SongSelect.md#미리듣기와-타이틀-플레이어).
 - `JudgeLevel`·`HP`는 정수 표기도 읽고 저장은 소수 둘째 자리 고정이다. 범위 밖, 소수 셋째 자리, NaN·무한대는 오류다.
-- 로마자 줄은 [YMM과 같은 규칙](Ymm.md#로마자-줄과-표시)으로 보인다. 로마자 표시에서 줄이 비어 있으면 난이도명과 대표
-  제작자를 적힌 그대로 보인다(다른 제작자가 대신하지 않음). 저장할 때 두 로마자 줄은 비어 있어도 쓴다.
+- 로마자 줄은 [YMM과 같은 규칙](Ymm.md#로마자-줄과-표시)으로 보인다. 로마자 표시에서 줄이 비어 있으면 난이도명과
+  제작자를 적힌 그대로 보인다(다른 제작자가 대신하지 않음). 저장할 때 로마자 줄은 비어 있어도 쓴다.
 - 알 수 없는 항목은 Warning이다(예전 파일의 `Music metadata:` 포함, 에디터 저장 때 사라짐).
 - 숫자 형식이 잘못된 YMP, 지정한 YME가 없거나 잘못된 YMP는 진단을 남기고 catalog에서 그 패턴만 빠진다.
 - 배경 그림은 선곡·로딩·플레이·리절트의 전체 배경이다. 크기와 오프셋 적용, 그림이 없거나 디코드에 실패할 때 화면마다
   보이는 바탕은 [배경 배치](../Features/Gameplay/Presentation.md#키빔과-배경)를 따른다. 시간·판정에는 영향이 없다. BGA·MP4 등은 미정이다.
+
+### 제작자의 로마자 줄
+
+제작자마다 이름 줄 바로 아래에 한 줄을 쓴다. 첫 제작자의 줄에는 번호가 없고, 둘째부터는 이름 줄과 같은 번호를 쓴다.
+
+| 줄 | 누구의 것 |
+| --- | --- |
+| `Romanized Pattern Maker`(번호 없음) | 첫 제작자. 줄이 어디에 있어도 같다(맨 위에 두던 예전 파일도 이 규칙으로 읽는다) |
+| `Romanized Pattern Maker 2` 등 | 바로 앞에 나온 제작자 줄의 제작자. 번호의 숫자는 보지 않는다 |
+
+- 빈 줄은 없는 것과 같다.
+- 한 제작자에 두 번 나오면 먼저 나온 것을 쓰고, 번호 붙은 줄 앞에 제작자 줄이 없으면 버린다. 둘 다 Warning이고
+  다른 제작자에게 붙이지 않는다.
+- 제작자 줄 없이 번호 없는 줄만 있으면 이름이 빈 제작자의 로마자로 남긴다(저장해도 사라지지 않음).
+- 제작자가 없으면 저장할 때 빈 `Romanized Pattern Maker` 줄만 쓴다.
 
 ### HP 게이지
 

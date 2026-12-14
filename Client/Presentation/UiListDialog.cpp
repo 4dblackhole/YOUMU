@@ -74,12 +74,11 @@ void UiListDialog::Open(const EditableList &list, const Texts &texts)
     captions_.clear();
     for (const NodeId id : captions)
         static_cast<void>(modal_.Body().RemoveChild(id));
-    columns_ = list.columns;
     starred_ = list.starred;
-    for (const auto &column : columns_)
+    for (const auto &column : list.columns)
     {
         auto &caption = CreateText(*fonts_, modal_.Body(), prefix_ + ".Caption", CaptionSize, CaptionWeight, Caption);
-        SetText(*fonts_, caption, column.caption);
+        SetText(*fonts_, caption, column);
         captions_.emplace_back(caption);
     }
     for (const auto &row : list.rows)
@@ -120,7 +119,7 @@ void UiListDialog::AddRow(const EditableListRow &texts)
     row.node = node;
     if (starred_)
         row.star = ui_kit::IconButton(IconLook(*theme_, Caption), node, {}, starIcon_.Get(), L"", "Star");
-    for (std::size_t column = 0; column < columns_.size(); ++column)
+    for (std::size_t column = 0; column < captions_.size(); ++column)
     {
         auto &field = CreateField(*theme_, node, "Field", false);
         auto &input = FieldInput(field);
@@ -201,7 +200,7 @@ float UiListDialog::ColumnWidth() const noexcept
     // The scrollbar's strip stays free beside the rows, also while they do not scroll.
     const float rows = modal_.BodyWidth() - theme_->Scrollbar(ScrollAxis::Vertical).thickness;
     const float icons = (IconButtonSize + ColumnGap) * (starred_ ? 2.0F : 1.0F);
-    const float count = static_cast<float>(std::max<std::size_t>(columns_.size(), 1));
+    const float count = static_cast<float>(std::max<std::size_t>(captions_.size(), 1));
     return (rows - icons - ColumnGap * (count - 1)) / count;
 }
 
@@ -244,9 +243,7 @@ void UiListDialog::LayoutRow(Row &row, const bool first) const
     }
     for (std::size_t column = 0; column < row.cells.size(); ++column)
     {
-        auto &field = *row.cells[column].field;
-        PlaceField(field, {ColumnLeft(column), FieldTop, ColumnWidth(), FieldHeight}, RowHeight);
-        field.SetVisible(first || !columns_[column].firstRowOnly);
+        PlaceField(*row.cells[column].field, {ColumnLeft(column), FieldTop, ColumnWidth(), FieldHeight}, RowHeight);
     }
     Place(*row.remove, {ColumnLeft(row.cells.size()), IconTop, IconButtonSize, IconButtonSize}, RowHeight);
 }
@@ -329,10 +326,8 @@ UiListDialog::Answer UiListDialog::ProcessAction(const Action &action)
     LayoutRows();
     static_cast<void>(View().SetOffset(View().MaximumOffset()));
     ShowRowsInView();
-    // The first field the new row shows.
     const auto &cells = rows_.back().cells;
-    const auto shown = std::ranges::find_if(cells, [](const Cell &cell) { return cell.field->IsVisible(); });
-    focusRequest_ = shown != cells.end() ? InputOf(*shown->field) : std::nullopt;
+    focusRequest_ = cells.empty() ? std::nullopt : InputOf(*cells.front().field);
     return {true, std::nullopt};
 }
 

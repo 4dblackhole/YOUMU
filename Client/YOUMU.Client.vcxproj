@@ -251,6 +251,8 @@
     <ClCompile Include="EditorScene\Submodules\EditorAlerts.cpp" />
     <ClCompile Include="EditorScene\Submodules\EditorCurvesDialog.cpp" />
     <ClCompile Include="EditorScene\Submodules\EditorListWindow.cpp" />
+    <ClInclude Include="EditorScene\Submodules\EditorSavedBand.h" />
+    <ClCompile Include="EditorScene\Submodules\EditorSavedBand.cpp" />
     <ClInclude Include="EditorScene\Submodules\EditorAction.h" />
     <ClCompile Include="EditorScene\Submodules\EditorTextCache.cpp" />
     <ClInclude Include="EditorScene\Submodules\EditorTextCache.h" />
@@ -608,6 +610,7 @@
     <ClInclude Include="Presentation\EditableList.h" />
     <ClInclude Include="Presentation\UiListDialog.h" />
     <ClCompile Include="Presentation\UiListDialog.cpp" />
+    <ClInclude Include="Presentation\NoticeFade.h" />
     <ClInclude Include="Presentation\UiNameDialog.h" />
     <ClCompile Include="Presentation\UiNameDialog.cpp" />
     <ClInclude Include="Presentation\PlayOptionsPanel.h" />

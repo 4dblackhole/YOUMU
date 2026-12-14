@@ -981,12 +981,18 @@ out << "Version: " << pattern.version << "\n[Metadata]\n"
     << "Effect file: " << Utf8(pattern.effectFile) << '\n'
     << "BG: " << Utf8(pattern.backgroundFile) << '\n'
     << "offset: " << Shortest{pattern.backgroundOffsetX} << ", " << Shortest{pattern.backgroundOffsetY} << '\n'
-    // Each block starts with its romanized line, written even when empty so it can be filled in.
-    << "Romanized Pattern Name: " << pattern.romanizedName << '\n'
+    // A romanized line stands right below the text it romanizes, written even when empty so it can be filled in.
     << "Pattern Name: " << pattern.name << '\n'
-    << "Romanized Pattern Maker: " << pattern.romanizedMaker << '\n';
+    << "Romanized Pattern Name: " << pattern.romanizedName << '\n';
+// The first maker's romanized line has no number, like the one line of files from before each maker had one.
+if (pattern.makers.empty())
+    out << "Romanized Pattern Maker: \n";
 for (std::size_t i = 0; i < pattern.makers.size(); ++i)
-    out << "Pattern Maker " << i << ": " << pattern.makers[i] << '\n';
+{
+    const std::string number = std::to_string(i + 1);
+    out << "Pattern Maker " << number << ": " << pattern.makers[i].name << '\n'
+        << "Romanized Pattern Maker" << (i == 0 ? "" : " " + number) << ": " << pattern.makers[i].romanized << '\n';
+}
 out << "Tags: ";
 for (std::size_t i = 0; i < pattern.tags.size(); ++i)
     out << (i ? ", " : "") << pattern.tags[i];

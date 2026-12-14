@@ -1040,8 +1040,8 @@ namespace
                 return label != nullptr && label->Text() == text;
             });
         };
-        // Romanized name, name, tags, JudgeLevel, HP, Base BPM, Offset, BG, x, y.
-        constexpr std::size_t NameField = 1, BaseBpmField = 5;
+        // Name, romanized name, tags, JudgeLevel, HP, Base BPM, Offset, BG, x, y.
+        constexpr std::size_t NameField = 0, RomanizedNameField = 1, BaseBpmField = 5;
         show();
         auto all = fields();
         Check(all.size() == 10, "The pattern and the BG make ten fields.");
@@ -1049,12 +1049,20 @@ namespace
         Check(valueOf(all[BaseBpmField]) == bpm, "The Base BPM field shows the document's value.");
         commit(all[NameField], L"Song A");
         Check(state.Document().Pattern().name == "Song A", "A committed name goes into the pattern.");
+        commit(fields()[RomanizedNameField], L"Song R");
+        const Rect namePlace = fields()[NameField]->Parent()->BoundsInCanvas();
+        const Rect romanizedPlace = fields()[RomanizedNameField]->Parent()->BoundsInCanvas();
+        Check(state.Document().Pattern().romanizedName == "Song R" && romanizedPlace.x == namePlace.x &&
+                  romanizedPlace.y + romanizedPlace.height < namePlace.y,
+              "The romanized name stands right below the name.");
         // Chart by shows every maker on one line, cut where it does not fit; the rows below keep their place.
         Check(reads(L"—") && button(texts.Get("Editor.editList")) != nullptr, "A chart without makers says so.");
         const Rect bpmPlace = fields()[BaseBpmField]->Parent()->Bounds();
-        const auto setMakers = [&](std::vector<std::string> makers) {
+        const auto setMakers = [&](const std::vector<std::string> &names) {
             auto pattern = state.Document().Pattern();
-            pattern.makers = std::move(makers);
+            pattern.makers.clear();
+            for (const auto &name : names)
+                pattern.makers.push_back({name, {}});
             Check(!state.Replace(std::move(pattern), state.Document().Effects()), "The makers go in.");
             show();
         };
@@ -1184,7 +1192,7 @@ namespace
         state.Initialize();
         auto pattern = state.Document().Pattern();
         pattern.name = "Leases";
-        pattern.makers = {"Tester"};
+        pattern.makers = {PatternMaker{"Tester"}};
         pattern.backgroundFile = "sky.png";
         Check(!state.Replace(std::move(pattern), state.Document().Effects()), "The BG fixture takes its pattern.");
         Check(!state.Save(), "The BG fixture's difficulty is created.");

@@ -37,6 +37,7 @@ namespace tests
     void TestScreenshotNotices();
     void TestScreenshotSteps();
     void TestToastMotion();
+    void TestNoticeFade();
     void TestIntervalRangeQueries();
     void TestLongViewportIndexEdits();
     void TestUnusedChartSoundsAreNotPrepared();
@@ -167,6 +168,7 @@ namespace tests
     void TestNumericFieldsRejectEmbeddedNulls();
     void TestTimingMicrosecondsAndEffects();
     void TestRomanizedNotation();
+    void TestRomanizedMakers();
     void TestPreviewTimeField();
     void TestSongCatalogPreviewTime();
     void TestPreviewStartMicroseconds();

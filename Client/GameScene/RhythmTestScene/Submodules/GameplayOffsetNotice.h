@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PhantomCore.h"
+#include "Presentation/NoticeFade.h"
 #include "Presentation/UiFonts.h"
 
 #include <cstdint>
@@ -38,5 +39,6 @@ class GameplayOffsetNotice final
     // handle_'s Canvas owns these; Shutdown forgets them before releasing it.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> plate_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> label_;
-    double elapsed_{};
+    static constexpr double HoldSeconds = 1.5, FadeSeconds = 0.3;
+    NoticeFade fade_{HoldSeconds, FadeSeconds};
 };

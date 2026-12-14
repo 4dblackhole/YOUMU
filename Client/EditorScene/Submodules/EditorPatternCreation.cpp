@@ -43,7 +43,7 @@ namespace
         if (!song)
             return CreationFailure{Failure::InvalidMetadata,
                                    "The selected song's YMM is not in a song folder's Music folder."};
-        const std::string_view maker = metadata.makers.empty() ? std::string_view{} : metadata.makers.front();
+        const std::string_view maker = metadata.makers.empty() ? std::string_view{} : metadata.makers.front().name;
         return *song / SongLayout::ChartFolder / SongLayout::FolderName(maker, metadata.name);
     }
     // Creates the file and writes and flushes every byte. Returns the error to report when a byte did not reach
@@ -134,7 +134,6 @@ std::variant<SongCatalogPattern, CreationFailure> TryCreate(const fs::path &song
     pattern.name = metadata.name;
     pattern.romanizedName = metadata.romanizedName;
     pattern.makers = metadata.makers;
-    pattern.romanizedMaker = metadata.romanizedMaker;
     pattern.tags = metadata.tags;
     pattern.mode = "Taiko";
     pattern.baseBpm = metadata.baseBpm;
