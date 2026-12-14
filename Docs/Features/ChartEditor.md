@@ -67,6 +67,8 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 - Preview: 기어·입력 패널·레인에 Whole 누적 거리, 노트별 Separate 배율, Bar lines 꺼짐을 적용한 읽기 전용 보기.
   지나간 노트는 사라지고 롤 헤드는 판정원에 머물며 자동 연주로 친 쪽 키가 켜진다. 편집 표시는 없다.
 - 노트 그림은 선택한 스킨의 InGame PNG(없으면 내장 기본본)다. 롱노트 헤드에 종류와 요구 연타 수 또는 틱 간격을 적는다.
+  풍선은 게임과 같은 Don 적색 계열이다(헤드는 스킨 PNG, Score의 원과 몸통은 Don 색, Realtime의 몸통은 Don 레인 색).
+  롤·뎅뎅의 몸통은 롤 금색이다(`TaikoEditorNoteLook.h`의 `LaneColor`, `LongBodyColor`, `ScoreColor`).
   틱 간격 표시는 4분음표가 한 박이고 파일의 `TickDivision`은 온음표 분할이다(16 → 1/4박).
 
 ### 편집 패널

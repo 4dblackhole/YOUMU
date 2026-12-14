@@ -116,7 +116,7 @@ namespace
         using enum NoteVisualKind;
         const std::array expected{std::pair{Unknown, red},  std::pair{Don, red},         std::pair{Kat, blue},
                                   std::pair{BigDon, red},   std::pair{BigKat, blue},     std::pair{Purple, purple},
-                                  std::pair{Roll, gold},    std::pair{BigRoll, gold},    std::pair{Balloon, gold},
+                                  std::pair{Roll, gold},    std::pair{BigRoll, gold},    std::pair{Balloon, red},
                                   std::pair{DengDeng, gold}, std::pair{DonBuzz, red},    std::pair{KatBuzz, blue}};
         for (const auto &[kind, color] : expected)
         {

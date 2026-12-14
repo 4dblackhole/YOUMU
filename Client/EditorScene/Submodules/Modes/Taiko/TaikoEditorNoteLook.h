@@ -8,7 +8,8 @@
 // art and every Compose view read the same looks.
 namespace taiko_note_look
 {
-    inline constexpr PhantomCore::Color Don{1, .33F, .43F, 1}, Kat{.10F, .76F, .82F, 1}, Gold{.96F, .80F, .29F, 1};
+    inline constexpr PhantomCore::Color Don{1, .33F, .43F, 1}, Kat{.10F, .76F, .82F, 1}, Gold{.96F, .80F, .29F, 1},
+                                        PurpleLane{.65F, .30F, .85F, 1};
 
     enum class NoteHue
     {
@@ -38,7 +39,7 @@ namespace taiko_note_look
         Look(TaikoNoteType::TickRoll, NoteHue::Gold),
         Look(TaikoNoteType::BigRoll, NoteHue::Gold, true),
         Look(TaikoNoteType::BigTickRoll, NoteHue::Gold, true),
-        Look(TaikoNoteType::Balloon, NoteHue::Gold, false, true),
+        Look(TaikoNoteType::Balloon, NoteHue::Don, false, true),
         Look(TaikoNoteType::DengDeng, NoteHue::Gold, false, true),
         Look(TaikoNoteType::Buzz, NoteHue::Don, false, false, true),
         NoteLook{KatBuzzTool, NoteHue::Kat, false, false, true}};
@@ -51,6 +52,19 @@ namespace taiko_note_look
         const bool amongRolls =
             tool > static_cast<int>(TaikoNoteType::Purple) && tool < static_cast<int>(TaikoNoteType::Roll);
         return {tool, amongRolls ? NoteHue::Gold : NoteHue::Don};
+    }
+    // The lane colour of a hue: what the grey note art is tinted with, and the long-note bodies of its notes.
+    constexpr PhantomCore::Color LaneColor(NoteHue hue) noexcept
+    {
+        constexpr std::array<PhantomCore::Color, 4> hues{Don, Kat, PurpleLane, Gold};
+        return hues[static_cast<std::size_t>(hue)];
+    }
+    // The body of a long note in the Realtime lane: a balloon or DengDeng takes its hue, every other long note
+    // (rolls, buzzes, an ID no tool makes) keeps the roll gold.
+    constexpr PhantomCore::Color LongBodyColor(int tool) noexcept
+    {
+        const auto look = LookOf(tool);
+        return look.focus ? LaneColor(look.hue) : Gold;
     }
     // Rolls drawn with the big body.
     constexpr bool IsBigRoll(int keyType) noexcept

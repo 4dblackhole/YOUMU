@@ -159,8 +159,7 @@ void TaikoEditorMode::Circle(IEditorModeDrawing &canvas, float x, float y, int t
     const auto look = LookOf(type);
     const bool custom = look.focus;
     const bool big = look.big;
-    constexpr std::array<Color, 4> hues{Don, Kat, Color{.65F, .30F, .85F, 1}, Gold};
-    const auto color = hues[static_cast<std::size_t>(look.hue)];
+    const auto color = LaneColor(look.hue);
     const auto file = type == static_cast<int>(TaikoNoteType::Balloon)    ? L"Balloon"
                       : type == static_cast<int>(TaikoNoteType::DengDeng) ? L"DengDeng"
                       : big                                               ? L"bignote"
