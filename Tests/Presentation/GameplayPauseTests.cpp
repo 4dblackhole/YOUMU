@@ -2526,8 +2526,7 @@ namespace
                 throw std::runtime_error("The loading screen's play settings plate must exist.");
             constexpr std::array Parts{"Loading.Settings.Title", "Loading.Settings.BrightnessLabel",
                                        "Loading.Settings.BrightnessTrack", "Loading.Settings.BrightnessValue",
-                                       "Loading.Settings.OffsetLabel", "Loading.Settings.Offset",
-                                       "Loading.Settings.Keys", "Loading.Settings.Hold"};
+                                       "Loading.Settings.OffsetLabel", "Loading.Settings.Offset"};
             std::array<Rect, Parts.size()> bounds{};
             for (std::size_t i = 0; i < Parts.size(); ++i)
             {
@@ -2558,6 +2557,13 @@ namespace
             const Rect label = bounds[1], track = bounds[2];
             Check(track.y + track.height <= label.y && track.x == label.x,
                   "The brightness slider sits on its own row under its label, from the label's left edge.");
+            // The plate holds no explanation line (UI-02): the keys and the hold hint are gone, and the plate ends one
+            // title margin under the offset row.
+            Check(Find(*plate, "Loading.Settings.Keys") == nullptr && Find(*plate, "Loading.Settings.Hold") == nullptr,
+                  "The play settings plate shows no explanation lines.");
+            const Rect outer = plate->BoundsInCanvas(), offset = bounds[5];
+            Check(std::abs(outer.height - 150.0F) < .01F && std::abs(offset.y - outer.y - 20.0F) < .01F,
+                  "The plate is as high as its rows: the offset stepper ends 20 above the plate's bottom.");
         }
 
         // The loading screen's play settings (rhythmgameUI play-settings A): a 304-wide plate 40 from the
@@ -2575,7 +2581,7 @@ namespace
                 InputStateTestAccess::Button(input, down);
                 return settings.Update(input);
             };
-            constexpr float PlateLeft = 1280 - 40 - 304, PlateTop = 360 - 100;
+            constexpr float PlateLeft = 1280 - 40 - 304, PlateHeight = 150, PlateTop = 360 - PlateHeight * .5F;
             CheckLoadingSettingsRows();
             Check(frame(PlateLeft + 20, PlateTop + 20, false).holdStart, "Resting the pointer on the plate holds the start.");
             Check(!frame(400, 300, false).holdStart, "Elsewhere the start is not held.");
@@ -4100,8 +4106,9 @@ namespace
         static constexpr int Kinds = 6, Rounds = 24, HeldFrames = 30, SlowReadMs = 1500;
         static constexpr double TimeoutSeconds = 120, FadeMargin = 0.4, SettleSeconds = 0.5, EscapeDuringRead = 0.15;
         // The brightness slider's row on the plate, in window pixels (GameplayLoadingSettings: the plate 304 wide,
-        // 40 from the right, 200 high and centred; the track 20 from its left, 212 long, its row 60..96 from its top).
-        static constexpr float TrackFromRight = 40 + 304 - 20, TrackLength = 212, TrackAboveCentre = 100 - 78;
+        // 40 from the right, 150 high and centred; the track 20 from its left, 212 long, its row 60..96 from its top).
+        static constexpr float PlateHeight = 150, TrackFromRight = 40 + 304 - 20, TrackLength = 212,
+                               TrackAboveCentre = PlateHeight * .5F - 78;
 
         void Press(const std::uint16_t key)
         {
@@ -4113,7 +4120,7 @@ namespace
         {
             const auto window = services_->window.ClientSize();
             InputStateTestAccess::Pointer(input_, static_cast<float>(window.width) - 192.0F,
-                                          static_cast<float>(window.height) * 0.5F - 80.0F);
+                                          static_cast<float>(window.height) * 0.5F - 60.0F);
         }
         // Puts the pointer on the brightness track at percent of its length.
         void PointAtTrack(const int percent)

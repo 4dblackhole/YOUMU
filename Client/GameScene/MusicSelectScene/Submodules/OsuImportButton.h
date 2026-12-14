@@ -15,5 +15,4 @@ class OsuImportButton final
     PhantomCore::ImageLease icon_; // The folder icon's image (see MusicSelectView::Parts).
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> button_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> label_;
-    PhantomCore::Borrowed<PhantomCore::Visual2DNode> help_;
 };

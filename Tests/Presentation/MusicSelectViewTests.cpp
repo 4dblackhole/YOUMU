@@ -1242,6 +1242,31 @@ namespace
             auto *button=Find(canvas->Root(),"FilterButton");
             Check(button && button->GetComponent<TextVisualComponent>()->TextColor().alpha==1,
                   "Translucent control surfaces keep opaque captions.");
+            {
+                // The search field shares the sort selector's left edge and the filter button's right edge.
+                const auto *search=Find(canvas->Root(),"SearchField"), *sort=Find(canvas->Root(),"SortSelector");
+                if (!search || !sort || !button) throw std::runtime_error("Song-select search, sort or filter parts missing.");
+                const auto field=search->BoundsInCanvas(), sorted=sort->BoundsInCanvas(), filter=button->BoundsInCanvas();
+                Check(std::abs(field.x-sorted.x)<.01F && std::abs(field.x+field.width-(filter.x+filter.width))<.01F,
+                      "The search field lines up with the sort selector on the left and the filter button on the right.");
+            }
+            {
+                // The jacket frame picture is the jacket's square (196) with a shadow band of 10 along its right and
+                // bottom; the cover sits one border (3) inside the square on all four sides.
+                const auto *frame=Find(canvas->Root(),"BackgroundPreview"), *cover=Find(canvas->Root(),"PreviewImage");
+                if (!frame || !cover) throw std::runtime_error("Song-select jacket parts missing.");
+                const float scale=std::min(1.0F,canvas->LogicalSize().width/1280.0F);
+                const auto outer=frame->BoundsInCanvas(), inner=cover->BoundsInCanvas();
+                const float shadow=song_select::layout::JacketShadow*scale, border=song_select::layout::JacketBorder*scale;
+                const float left=outer.x, right=outer.x+outer.width-shadow, bottom=outer.y+shadow, top=outer.y+outer.height;
+                Check(std::abs(right-left-song_select::layout::JacketSize*scale)<.01F &&
+                          std::abs(top-bottom-song_select::layout::JacketSize*scale)<.01F,
+                      "The jacket frame's square is the jacket size; the shadow band lies outside it.");
+                Check(std::abs(inner.x-left-border)<.01F && std::abs(right-(inner.x+inner.width)-border)<.01F,
+                      "The jacket cover sits the same border inside the frame's square on the left and the right.");
+                Check(std::abs(top-(inner.y+inner.height)-border)<.01F && std::abs(inner.y-bottom-border)<.01F,
+                      "The jacket cover sits the same border inside the frame's square on the top and the bottom.");
+            }
         }
         Check(renderer.loaded.size()==1,"Resizing list cards must not request unselected chart BGs.");
         view.Shutdown();
@@ -3774,9 +3799,10 @@ namespace
             visuals.OnResize(width, 720);
             windowSize.SetClientSize({width, 720});
             view.OnResize(width, 720);
-            Check(image->NodeSize().width == 196 && image->NodeSize().height == 196 &&
-                      preview->NodeSize().width == 206,
-                  "The square jacket keeps its size inside the frame's rim on every screen width.");
+            constexpr float coverSize = song_select::layout::JacketSize - 2 * song_select::layout::JacketBorder;
+            Check(image->NodeSize().width == coverSize && image->NodeSize().height == coverSize &&
+                      preview->NodeSize().width == song_select::layout::JacketSize + song_select::layout::JacketShadow,
+                  "The square cover keeps its size inside the frame's border on every screen width.");
             const auto bg = pageBackground->BoundsInCanvas();
             const auto size = canvas->LogicalSize();
             // Narrower than 16:9, the 16:9 arrangement is scaled down between letterbox bands.
@@ -4663,6 +4689,12 @@ int main()
         const auto size = canvas->LogicalSize();
         Check(importBounds.x + importBounds.width <= -size.width * .5F + 362 && importBounds.y > 0,
               "Import osu! folder must sit at the top of the left column.");
+        // The button holds a name only (UI-02 allows no explanatory line); the name sits in the middle of the button.
+        const auto *importLabel = Find(*importButton, "Label");
+        Check(Find(*importButton, "Help") == nullptr && importLabel != nullptr &&
+                  std::abs(importLabel->BoundsInCanvas().y + importLabel->BoundsInCanvas().height * .5F -
+                           (importBounds.y + importBounds.height * .5F)) < .01F,
+              "Import osu! folder shows no explanation line and keeps its name vertically centred.");
         Click(*canvas, *importButton);
         Check(Asks<SongSelectCommand::ConvertOsu>(editor.Update(input, 0)), "Import osu! folder must issue the import command.");
         editor.Shutdown();
