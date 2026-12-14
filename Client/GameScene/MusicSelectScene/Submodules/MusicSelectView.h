@@ -79,6 +79,12 @@ class MusicSelectView final
     void SetCollectionFilePicker(CollectionFilePicker picker);
     // The scene reports whether the focused song is the one being heard.
     void SetNowPlaying(const bool playing) { songList_.SetNowPlaying(playing); }
+    // Whether a panel that changes what a play starts with is open: the options drawer or Play options.
+    [[nodiscard]] bool OptionsOpen() const noexcept
+    {
+        const bool drawer = options_.has_value() && options_->IsOpen();
+        return drawer || (playOptionsPanel_.has_value() && playOptionsPanel_->IsVisible());
+    }
 
   private:
     // Shows the songs the selection lists anew, from the top.
