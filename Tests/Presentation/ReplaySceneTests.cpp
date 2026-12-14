@@ -210,9 +210,10 @@ namespace
       private:
         static constexpr std::array<std::uint16_t, 9> PlayKeys{
             'C', 'D', 'K', 'M', VK_OEM_PLUS, VK_OEM_MINUS, VK_F9, VK_RETURN, VK_UP};
-        static constexpr int RepeatRounds = 90;
-        // Over the 40 rounds measured: wider than the 28 MB a reading swings by, narrower than 1 MB lost a round.
-        static constexpr std::size_t MaximumGrowth = 40U << 20;
+        static constexpr int RepeatRounds = 130;
+        // Over the 70 rounds measured: wider than the 57 MB the lowest of ten rounds swings by in 300 rounds, and what
+        // 1 MB lost a round adds up to.
+        static constexpr std::size_t MaximumGrowth = 70U << 20;
 
         // 120 BPM: Don 0 s, Kat 0.5 s, Don 1.0 s, Kat 1.5 s.
         void WriteChart() const

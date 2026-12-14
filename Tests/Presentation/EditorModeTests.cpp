@@ -2467,7 +2467,8 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     Accept(state.PlaceNote({3, {}}));
     static_cast<void>(state.Analysis().CacheAudioMarkers(state.Document(), state.DocumentKey(), state.Mode()));
     Check(probe->markerCalls == 2, "An edit must invalidate the mode marker cache.");
-    EditorView view(visuals, state, texts, skin, theme);
+    const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme); // On the heap: tests keep their stack small.
+    EditorView &view = *viewOwner;
     view.Initialize(services);
     const auto hasText = [&](std::wstring_view text)
     { return std::ranges::any_of(packets(), [text](const auto &p) { return PacketText(p) && PacketText(p)->value == text; }); };

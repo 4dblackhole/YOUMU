@@ -10,6 +10,7 @@
 #include "EditorVisual.h"
 #include "EditorWorkspace.h"
 #include "Presentation/UiAlert.h"
+#include "Presentation/UiListDialog.h"
 #include "Tabs/IEditorTab.h"
 #include "Texts/EditorScene/EditorTexts.h"
 #include <array>
@@ -173,7 +174,8 @@ class EditorView final : public IEditorModeCanvas
     void ReplaceFindMatches(bool all);
 
     // Input: both routers take this Update's pointer and keys; then the controls' actions run.
-    void RouteInput(const PhantomCore::InputState &input);
+    // wheel is the open window's; the editor reads it itself otherwise. Returns what a focused field took of the keys.
+    PhantomCore::KeyboardResult RouteInput(const PhantomCore::InputState &input, float wheel);
     void ProcessActions();
     void ChangeDivision(const PhantomCore::Action &action);
     // Alt+F, F10 and Alt+E open a menu; a Ctrl shortcut closes an open menu and runs its action. typing: a field has
@@ -221,6 +223,11 @@ class EditorView final : public IEditorModeCanvas
     void ShowFailure(AlertKind kind, std::string_view titleKey, std::string_view messageKey, std::string detail);
     void ConfirmLeave();
     bool UpdateAlert(const PhantomCore::InputState &input);
+    // The list window (EditorListWindow.cpp), opened by a mode's request (IEditorContext::EditList). While it is open
+    // it takes the pointer and keys like the alert.
+    void OpenList(EditorListRequest request);
+    void UpdateList(const PhantomCore::InputState &input);
+    void TakeListAnswer(UiListDialog::Answer answer);
 
     // The game owns the screen manager and the texts, which outlive every scene.
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals;
@@ -271,6 +278,9 @@ class EditorView final : public IEditorModeCanvas
     PhantomCore::Visual2DInputRouter pointer_;
     std::optional<UiAlert> alert_; // On `canvas`, from the constructor until Shutdown.
     AlertPurpose alertPurpose_{};
+    std::optional<UiListDialog> list_; // On `canvas`, from Initialize until Shutdown.
+    // The open list's apply (EditorListRequest); empty while the window is closed.
+    std::function<std::optional<EditError>(std::vector<EditableListRow>)> applyList_;
     EditorShell shell_;
     EditorTextFields fields_;
     // The node the fields live under (above the surface), owned by `canvas`; Shutdown clears it.

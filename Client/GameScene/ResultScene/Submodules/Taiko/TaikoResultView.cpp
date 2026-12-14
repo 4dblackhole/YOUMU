@@ -303,6 +303,7 @@ std::optional<ResultCommand::Any> TaikoResultView::Update(const InputState &inpu
         return std::nullopt;
     if (textRevision_ != texts_->Revision())
         Build();
+    PlaceAccuracyPercent();
     ProcessPointer(input);
     tooltip_->Update(deltaSeconds, input, router_.HoveredNode());
     for (const auto &action : canvas_->TakeActions())
@@ -337,6 +338,8 @@ void TaikoResultView::Shutdown() noexcept
         router_.Reset(*canvas_);
     tooltip_.reset();
     contentId_ = backId_ = retryId_ = replayId_ = backdropId_ = backgroundId_ = frameId_ = tooltipId_ = 0;
+    accuracyNumberId_ = accuracyPercentId_ = 0;
+    percentPlacedFor_.reset();
     canvas_.Reset();
     canvasHandle_.Reset();
     // The nodes that drew the images are gone.

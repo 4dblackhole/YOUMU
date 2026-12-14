@@ -243,7 +243,8 @@ Menu.Button.Hovered=Menu/bar-hover.png
 | `MusicSelect/Panels/SheetEdge.png` | 54×1080 | 면 가장자리의 그림자 띠 |
 | `MusicSelect/Records/Row.png`, `Band.png` | 504×78 | 기록 줄 판, 같은 크기의 흰 그림에 판 오른쪽 끝을 따르는 폭 9의 띠(게임이 상태 색으로 칠함) |
 | `MusicSelect/Records/Selector.png` | 372×48 | 기록 선택 상자(정렬 선택 상자와 같은 모양, 불투명 바탕) |
-| `MusicSelect/Detail/` | | 재킷 틀·빈 재킷·난이도 블록·값 배지 |
+| `MusicSelect/Detail/Jacket.png`, `JacketEmpty.png` | 309×309 | 재킷 틀(구멍이 뚫린 틀, 구멍 없는 빈 틀): 왼쪽 위의 한 변 196 정사각(안쪽에 폭 3의 흰 테두리)과 그 오른쪽·아래의 폭 10 그림자 |
+| `MusicSelect/Detail/` | | 난이도 블록·값 배지 |
 | `Options/Drawer.png`, `Rail.png` | 648×1080, 96×1080 | 서랍 바탕, 분류 막대(펼치면 가로로 늘림) |
 | `Options/RailButton[.Hovered/.On].png` | 276×90 | 분류 버튼(펼친 폭 기준) |
 | `Options/KeyCard[.Hovered].png` | 480×96 | Input 카드 |

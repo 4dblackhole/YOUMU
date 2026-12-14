@@ -167,7 +167,8 @@ void LogoView::UpdateLayout()
 void LogoView::LayoutMenu()
 {
     const Size board = nodes_->board->NodeSize();
-    const float left = (board.width - MenuButton.width) * 0.5F + MenuCenterOffsetX - SelectedShift * 0.5F;
+    // The resting items are centred on the board; the chosen one slides right from there.
+    const float left = (board.width - MenuButton.width) * 0.5F + MenuCenterOffsetX;
     for (std::size_t i = 0; i < MenuItems; ++i)
     {
         const bool selected = i == selectedMenuIndex_;

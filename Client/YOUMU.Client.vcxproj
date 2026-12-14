@@ -249,6 +249,7 @@
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\ZonesChannel.cpp" />
     <ClCompile Include="EditorScene\Submodules\EditorAlerts.cpp" />
     <ClCompile Include="EditorScene\Submodules\EditorCurvesDialog.cpp" />
+    <ClCompile Include="EditorScene\Submodules\EditorListWindow.cpp" />
     <ClInclude Include="EditorScene\Submodules\EditorAction.h" />
     <ClCompile Include="EditorScene\Submodules\EditorTextCache.cpp" />
     <ClInclude Include="EditorScene\Submodules\EditorTextCache.h" />
@@ -600,6 +601,9 @@
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorSelection.cpp" /></ItemGroup>
   <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorLayout.h" /></ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Presentation\EditableList.h" />
+    <ClInclude Include="Presentation\UiListDialog.h" />
+    <ClCompile Include="Presentation\UiListDialog.cpp" />
     <ClInclude Include="Presentation\UiNameDialog.h" />
     <ClCompile Include="Presentation\UiNameDialog.cpp" />
     <ClInclude Include="Presentation\PlayOptionsPanel.h" />
