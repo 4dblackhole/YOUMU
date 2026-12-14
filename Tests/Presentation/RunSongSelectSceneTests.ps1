@@ -1,0 +1,15 @@
+param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug')
+$ErrorActionPreference = 'Stop'
+$runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
+# Song select reaches the editor's and the play loader's code, so the whole Client is linked but its entry point.
+$project = [xml](Get-Content -LiteralPath 'Client/YOUMU.Client.vcxproj' -Raw)
+$sources = $project.Project.ItemGroup.ClCompile.Include | Where-Object { $_ }
+$objects = $sources | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) } | Where-Object { $_ -ne 'Main' } |
+    ForEach-Object { "build/obj/YOUMU.Client/x64/$Configuration/$_.obj" }
+$libraries = @('Editor', 'Modes', 'Chart', 'Rhythm', 'ClientLogic', 'Assets') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
+$testObjects = "build/obj/SongSelectSceneTests/$Configuration"
+New-Item -ItemType Directory -Path $testObjects -Force | Out-Null
+& cl /nologo /analyze /W4 /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Modes /IYOUMU.Chart /IYOUMU.Rhythm /IYOUMU.Editor /IYOUMU.Assets/Public /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/SongSelectSceneTests.cpp @objects @libraries "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" "/Fo$testObjects/" "/Febin/x64/$Configuration/SongSelectSceneTests.exe" /link /OPT:NOICF /OPT:NOREF "/LIBPATH:$env:FMOD_ROOT/api/core/lib/x64" "build/obj/YOUMU.Assets/x64/$Configuration/YOUMU.Assets.res" user32.lib gdi32.lib ole32.lib shell32.lib mfplat.lib mfreadwrite.lib mfuuid.lib
+if ($LASTEXITCODE -ne 0) { throw 'Song select scene test compilation failed.' }
+& "./bin/x64/$Configuration/SongSelectSceneTests.exe"
+if ($LASTEXITCODE -ne 0) { throw 'Song select scene tests failed.' }

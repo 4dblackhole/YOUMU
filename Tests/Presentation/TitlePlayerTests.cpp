@@ -399,6 +399,61 @@ namespace
         static_cast<void>(title.Frame(empty, [](InputState &input, TestPointer &) { Access::Key(input, VK_ESCAPE, false); }));
         Check(!dropdown.IsOpen() && panel.IsVisible(), "Escape closes the list and leaves the drawer open.");
     }
+    // The open drawer holds the title: no menu or player key or click works, a click outside only closes the drawer,
+    // and the title stands dimmed and a little right meanwhile.
+    void OptionsHoldTheTitle()
+    {
+        const auto owner = std::make_unique<TitleHarness>(); // On the heap: tests keep their stack small.
+        auto &title = *owner;
+        TitlePlayerDisplay song;
+        song.song = TitlePlayerSong{};
+        const auto idle = [&title, &song](const int frames) {
+            for (int frame = 0; frame < frames; ++frame)
+                static_cast<void>(title.Frame(song, [](InputState &, TestPointer &) {}));
+        };
+        const auto open = [&title, &song, &idle] {
+            static_cast<void>(title.Frame(song, [](InputState &input, TestPointer &) {
+                Access::Key(input, VK_LCONTROL, true);
+                Access::Key(input, 'O', true);
+            }));
+            static_cast<void>(title.Frame(song, [](InputState &input, TestPointer &) {
+                Access::Key(input, VK_LCONTROL, false);
+                Access::Key(input, 'O', false);
+            }));
+            idle(20);
+        };
+        auto &panel = Find(title.Root(), "Options.Panel");
+        auto &dim = Find(title.Root(), "Options.ScreenDim");
+        auto &menu = Find(title.Root(), "YOUMU.GameStart");
+        const float before = menu.BoundsInCanvas().x;
+        open();
+        Check(panel.IsVisible() && dim.IsVisible(), "The drawer opens over a dimmed title.");
+        Check(std::abs(menu.BoundsInCanvas().x - before - 21.6F) < .01F, "The title moves 21.6 right.");
+        for (const auto key : {VK_RETURN, VK_SPACE, VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN})
+        {
+            const auto command = title.Key(song, static_cast<std::uint16_t>(key));
+            Check(!command.player && !command.menu, "No key reaches the title under the open drawer.");
+        }
+        const Rect start = menu.BoundsInCanvas();
+        const Point onMenu{start.x + start.width * .5F + 640.0F, 360.0F - (start.y + start.height * .5F)};
+        const auto click = [&title, &song](const Point at) { return title.Click(song, at.x, at.y); };
+        auto command = click(onMenu);
+        Check(!command.menu && !dim.IsEnabled(), "A click on the menu only closes the drawer.");
+        idle(20);
+        Check(!panel.IsVisible() && !dim.IsVisible() && std::abs(menu.BoundsInCanvas().x - before) < .001F, "The title is back.");
+        open();
+        command = click({NextX + 21.6F, ButtonY});
+        Check(!command.player && !dim.IsEnabled(), "A click on the player only closes the drawer.");
+        command = click({NextX, ButtonY});
+        Check(command.player.has_value(), "The next click works at once, also during the slide.");
+        idle(20);
+        command = click(onMenu);
+        Check(command.menu.has_value(), "The menu works again.");
+        open();
+        static_cast<void>(title.Key(song, VK_ESCAPE));
+        Check(!dim.IsEnabled(), "Escape closes the drawer.");
+        Check(title.Key(song, VK_RETURN).menu.has_value(), "Enter runs the menu again at once.");
+    }
     // A volume slider in the title's options drawer saves where it was let go when the last move and the release come
     // in one Update: the drawer hears both actions, and the release saves.
     void OptionsSliderSavesOnTheTitle()
@@ -487,6 +542,7 @@ int wmain()
         EmptyLibraryDisablesThePlayer();
         SongPlayerKeysAndButtons();
         OptionsListKeys();
+        OptionsHoldTheTitle();
         ScreenMovesBehindOpenList();
         OptionsSliderSavesOnTheTitle();
         std::cout << "Title player keys, buttons, seek drag, empty state and Space/Enter split, options list keys and "

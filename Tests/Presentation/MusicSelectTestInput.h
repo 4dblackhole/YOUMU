@@ -20,6 +20,19 @@ struct InputStateTestAccess
     {
         input.SetMouseButton(PhantomCore::MouseButton::Right, down, 1);
     }
+    static void AnyButton(PhantomCore::InputState &input, PhantomCore::MouseButton button, bool down)
+    {
+        input.SetMouseButton(button, down, 1);
+    }
+    static void AddWheel(PhantomCore::InputState &input, float turn)
+    {
+        input.AddMouseWheel(turn, 1);
+    }
+    // What the engine does when another program's window comes to the front.
+    static void LoseWindow(PhantomCore::InputState &input)
+    {
+        input.Reset();
+    }
     // A text event as the window's text input host records it while a field is focused.
     static void Text(PhantomCore::InputState &input, PhantomCore::TextInputEvent event)
     {

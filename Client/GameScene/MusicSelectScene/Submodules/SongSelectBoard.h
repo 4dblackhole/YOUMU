@@ -16,6 +16,8 @@ class SongSelectBoard final
                     SongBackgroundPreview &artwork);
     // Scales the board to the Canvas and lays out the sheet and the bands.
     void Layout(PhantomCore::Size canvasSize, const song_select::SongSelectFrame &frame);
+    // Moves the whole board right by shift (the open options drawer); true when it moved.
+    bool SetShift(float shift);
     [[nodiscard]] PhantomCore::Visual2DNode &Node() noexcept { return *board_; }
 
   private:
@@ -30,4 +32,5 @@ class SongSelectBoard final
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> sheetExtension_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> columnRule_;
     std::array<NodeRef, 4> letterbox_;
+    float shift_{};
 };
