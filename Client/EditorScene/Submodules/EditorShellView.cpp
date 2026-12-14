@@ -15,10 +15,12 @@ EditorShellCommands EditorView::ShellCommands()
     // Each reaches the view through the context it is lent, like every EditorAction (it captures nothing).
     return {[](const EditorActionContext &context) { context.view.leaveRequested_ = true; },
             [](const EditorActionContext &context) { static_cast<void>(context.view.SaveDocument()); },
-            [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.TogglePlayback()); },
-            [](const EditorActionContext &context) { context.view.StepPlaybackRate(-1, context.view.shiftDown_); },
-            [](const EditorActionContext &context) { context.view.StepPlaybackRate(1, context.view.shiftDown_); },
-            [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.SetPlaybackRate(1)); }};
+            {[](const EditorActionContext &context) { context.state.ReportRefusal(context.state.TogglePlayback()); },
+             [](const EditorActionContext &context) { context.view.StepPlaybackRate(-1, context.view.shiftDown_); },
+             [](const EditorActionContext &context) { context.view.StepPlaybackRate(1, context.view.shiftDown_); },
+             [](const EditorActionContext &context) {
+                 context.state.ReportRefusal(context.state.SetPlaybackRate(1));
+             }}};
 }
 
 void EditorView::StepPlaybackRate(int direction, bool coarse)

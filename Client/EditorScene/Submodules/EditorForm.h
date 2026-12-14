@@ -47,6 +47,8 @@ class EditorForm final
     Id Button(PhantomCore::Rect rect, std::wstring text, const PhantomCore::ButtonStyle &look, EditorAction action);
     // A switch over the whole row: its caption, then the track at the right end. A press anywhere on the row turns it.
     Id Switch(PhantomCore::Rect row, std::wstring caption, Toggle toggle);
+    // The same in a look of its own.
+    Id Switch(PhantomCore::Rect row, std::wstring caption, const PhantomCore::SwitchStyle &look, Toggle toggle);
     // One of options (a segmented row of equal tabs).
     Id Choice(PhantomCore::Rect row, std::vector<std::wstring> options, const PhantomCore::TabStyle &look, Choose choose);
     // One of tabs, each as wide as it says, gap apart from the row's left end (SetTabs gives new captions).

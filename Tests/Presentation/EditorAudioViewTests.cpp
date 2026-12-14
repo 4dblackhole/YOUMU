@@ -790,7 +790,16 @@ namespace
         static_cast<void>(frame());
         Check(cover->IsVisible(), "Find shows the scrim over the shell.");
         const auto tab = state.Tab();
-        const int backX = static_cast<int>(80 * 1.5F), backY = static_cast<int>(688 * 1.5F);
+        // Both the tabs on the menu bar and Back lie under the scrim.
+        auto *tabs = FindNode(canvas.Root(), "Editor.Tabs");
+        if (tabs == nullptr)
+            throw std::runtime_error("The tabs are missing.");
+        const std::size_t other = tab == EditorTab::Metadata ? 0 : 2;
+        PressNode(canvas, view, input, audio, *ui_kit::TabsOf(*tabs).TabNode(other));
+        Check(state.Tab() == tab && cover->IsVisible(), "A tab under Find takes no press.");
+        PressNode(canvas, view, input, audio, *FindNode(canvas.Root(), "Editor.Menu.File"));
+        Check(canvas.Overlays().OpenCount() == 0, "File under Find opens no menu.");
+        const int backX = static_cast<int>(80 * 1.5F), backY = static_cast<int>(698 * 1.5F);
         InputStateTestAccess::Click(input, backX, backY);
         bool left = frame();
         InputStateTestAccess::Release(input, backX, backY);
@@ -799,17 +808,11 @@ namespace
         left = frame() || left;
         Check(!left && state.Tab() == tab, "Back under Find takes no press.");
         // The time field under the scrim takes no focus either.
-        const int timeX = static_cast<int>((172 + 12 + 44 + 12 + 64) * 1.5F);
-        InputStateTestAccess::Click(input, timeX, backY);
-        static_cast<void>(frame());
-        InputStateTestAccess::Release(input, timeX, backY);
-        static_cast<void>(frame());
-        InputStateTestAccess::Reset(input);
-        static_cast<void>(frame());
-        auto *footer = FindNode(canvas.Root(), "Editor.Footer");
-        auto *timeField = footer != nullptr ? FindNode(*footer, "Field") : nullptr;
+        auto *transport = FindNode(canvas.Root(), "Editor.Transport");
+        auto *timeField = transport != nullptr ? FindNode(*transport, "Field") : nullptr;
         if (timeField == nullptr)
             throw std::runtime_error("The time field is missing.");
+        PressNode(canvas, view, input, audio, *timeField);
         Check(!timeField->GetComponent<TextFieldComponent>()->HasKeyboardFocus(), "The time field under Find takes no focus.");
         InputStateTestAccess::Key(input, VK_ESCAPE);
         static_cast<void>(frame());
@@ -1103,9 +1106,10 @@ namespace
                   << std::endl;
     }
 
-    // The Compose tool row and heads as engine controls (C-1..C-3, C-17, C-26, C-27): the view tabs choose the view and
-    // Preview hides the Beat row; Line break toggles at the cursor's measure and lights; the heads show only in Realtime;
-    // the spacing steps stop at both ends. Short stress: 200 view changes and the spacing to both ends by presses.
+    // The Compose views, tool row and heads as engine controls (C-1..C-3, C-17, C-26, C-27): the view tabs choose the
+    // view and Preview hides the Beat row; Line break toggles at the cursor's measure and lights; the heads show only in
+    // Realtime; the spacing steps stop at both ends. Short stress: 200 view changes and the spacing to both ends by
+    // presses.
     void TestComposeToolRow(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
                             AudioSystem &audio)
     {
@@ -1118,15 +1122,12 @@ namespace
         auto *slider = FindNode(canvas.Root(), "Beat division");
         if (form == nullptr || heads == nullptr || slider == nullptr)
             throw std::runtime_error("The Compose controls are missing.");
-        Visual2DNode *tabsNode = nullptr;
-        Visual2DNode *field = nullptr;
-        for (const auto &child : form->Children())
-        {
-            tabsNode = tabsNode == nullptr && child->Name() == "Tabs" ? child.get() : tabsNode;
-            field = field == nullptr && child->Name() == "Field.Box" ? child.get() : field;
-        }
+        // The views are on the transport row; the Beat field is the tool row's.
+        auto *transport = FindNode(canvas.Root(), "Editor.Transport");
+        auto *tabsNode = transport != nullptr ? FindNode(*transport, "Tabs") : nullptr;
+        auto *field = FindNode(*form, "Field.Box");
         if (tabsNode == nullptr || field == nullptr)
-            throw std::runtime_error("The Compose tool row has its view tabs and Beat field.");
+            throw std::runtime_error("The transport has the view tabs and the Compose tool row its Beat field.");
         auto &tabs = ui_kit::TabsOf(*tabsNode);
         const auto pressView = [&](const ComposeView target) {
             PressNode(canvas, view, input, audio, *tabs.TabNode(static_cast<std::size_t>(target)));
@@ -1247,7 +1248,8 @@ namespace
         state.SelectNotes({});
         view.Build();
         const auto frame = [&] { static_cast<void>(view.Update({0, 0, 1, input, audio, {}})); };
-        const int laneY = static_cast<int>((editor_layout::LaneTop + 60) * 1.5F), footerY = static_cast<int>(690 * 1.5F);
+        const int laneY = static_cast<int>((editor_layout::LaneTop + 60) * 1.5F);
+        const int footerY = static_cast<int>(698 * 1.5F);
         InputStateTestAccess::Click(input, static_cast<int>(400 * 1.5F), laneY);
         frame();
         InputStateTestAccess::Hold(input, static_cast<int>(800 * 1.5F), laneY);
@@ -1791,8 +1793,9 @@ int main(int argc, char** argv)
                 });
         };
         // The frame's track rows: waveform 1.2, music 1, expected hits .8 of the body below the tool row.
-        const float trackUnit = (642.0F - 138.0F - 20.0F - 24.0F) / 3;
-        const float musicTop = 138 + trackUnit * 1.2F + 36, hitTop = musicTop + trackUnit + 8;
+        constexpr float tracksTop = editor_layout::BodyTop + 58, tracksBottom = editor_layout::BodyBottom - 14;
+        const float trackUnit = (tracksBottom - tracksTop - 20.0F - 24.0F) / 3;
+        const float musicTop = tracksTop + trackUnit * 1.2F + 36, hitTop = musicTop + trackUnit + 8;
         Check(coloredIn(musicTop, musicTop + trackUnit) > 10 && coloredIn(hitTop, hitTop + trackUnit * .8F) > 10,
               "Music and expected hits must produce separate visible spectrum "
               "cells.");
@@ -1923,7 +1926,8 @@ int main(int argc, char** argv)
         Check(hasText(L"Audio") && hasText(L"Waveform") && hasText(L"File"), "Audio and menu labels not localized");
         Check(hasText(L"Metronome") && hasText(L"−1") && hasText(L"+1"),
               "Audio tab must expose offset adjustment and metronome controls.");
-        // Footer rate: − and + step 0.05 within 0.25..2.00; the value resets to 1.00x. Buttons run when released.
+        // The transport's rate: − and + step 0.05 within 0.25..2.00; the value resets to 1.00x.
+        // Buttons run when released.
         const auto clickFrame = [&](float x, float y) {
             const int screenX = static_cast<int>(x * 1.5F), screenY = static_cast<int>(y * 1.5F);
             InputStateTestAccess::Click(input, screenX, screenY);
@@ -1933,18 +1937,26 @@ int main(int argc, char** argv)
             InputStateTestAccess::Reset(input);
             static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
         };
-        const float rateLeft = 172 + 12 + 44 + 12 + 128 + 12, rateY = 656 + 32;
+        const auto rateButton = [&](const std::wstring_view caption) -> Point {
+            auto *transport = FindNode(canvas->Root(), "Editor.Transport");
+            const auto *button = transport != nullptr ? NodeWithText(*transport, "Button", caption) : nullptr;
+            if (button == nullptr)
+                throw std::runtime_error("The transport has its rate buttons.");
+            const Rect bounds = button->BoundsInCanvas();
+            return {bounds.x + bounds.width * .5F + 640, 360 - bounds.y - bounds.height * .5F};
+        };
+        const Point slower = rateButton(L"−"), faster = rateButton(L"+");
         for (int i = 0; i < 25; ++i)
-            clickFrame(rateLeft + 30 + 62 + 15, rateY);
+            clickFrame(faster.x, faster.y);
         Check(state.PlaybackRate() == 2.0, "The + step must stop at double speed.");
         visuals.Render({});
         Check(hasText(L"2.00x"), "Current rate label missing.");
         for (int i = 0; i < 40; ++i)
-            clickFrame(rateLeft + 15, rateY);
+            clickFrame(slower.x, slower.y);
         Check(state.PlaybackRate() == .25, "The − step must stop at quarter speed.");
-        clickFrame(rateLeft + 30 + 31, rateY);
+        clickFrame((slower.x + faster.x) * .5F, slower.y);
         Check(state.PlaybackRate() == 1.0, "Clicking the rate value must return to 1.00x.");
-        TestFooterControls(view, state, input, audio, rateLeft + 30 + 62 + 15, rateY);
+        TestFooterControls(view, state, input, audio, faster.x, faster.y);
         TestDivisionEnd(*canvas, view, state, input, audio);
         TestDragOverShell(view, state, input, audio);
         TestDialogCoversShell(*canvas, view, state, input, audio);
@@ -2077,7 +2089,8 @@ int main(int argc, char** argv)
             Accept(state.Seek(noteMs + 5));
             view.Build();
             // Judge line and lane centre of the 16:9 frame with no panel open, in window pixels.
-            const int judgeX = static_cast<int>((184 + 152 * .62F) * 1.5F), laneY = static_cast<int>(236 * 1.5F);
+            const int judgeX = static_cast<int>((184 + 152 * .62F) * 1.5F);
+            const int laneY = static_cast<int>((editor_layout::LaneTop + 76) * 1.5F);
             const auto press = [&](std::int64_t ticks) {
                 InputStateTestAccess::ClickAt(input, judgeX, laneY, ticks, 10'000'000);
                 static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
