@@ -486,7 +486,7 @@ MusicSelectViewTests(플레이 옵션), JudgementRegressionTests, AllNotesGamepl
 
 - `IEditorDocument`의 원본은 안정 ID·유리수 위치 트리이고 게임플레이 `INote` 상태와 분리한다.
   `IEditorMode`는 모드별 도구·배치·표시, Workspace는 공통 명령과 수명을 소유한다.
-- 화면은 탭 단위다. `EditorView`는 탭 바·아래 띠·공용 창(알림·곡선·찾기)과 `IEditorTab` 배열을 갖는다.
+- 화면은 탭 단위다. `EditorView`는 셸(메뉴 줄·재생 줄·아래 줄)·공용 창(알림·곡선·찾기)과 `IEditorTab` 배열을 갖는다.
   탭 본문(Compose·Audio·Metadata)은 탭마다 다른 클래스·파일이다. 새 탭은 `IEditorTab`을 구현해 배열에 더한다.
 - Undo/Redo는 32동작이다. 선택·다중 선택·복사·붙여넣기를 지원한다.
 - Ctrl+V는 실제로 겹치는 노트만, Ctrl+Shift+V는 복사 영역의 공백까지 교체한다.

@@ -180,32 +180,39 @@ namespace
     constexpr Color MenuDetail = HintNote, MenuDisabled = ui_colors::Rgb(0xFFFFFF, .38F);
     // Dialogs: a navy scrim over the screen; a panel scales down only where it does not fit.
     constexpr Color DialogScrim = ui_colors::Faded(ui_colors::theme::BrandDeep, .42F);
-    // The chart editor's shell (editor_layout places it): File and Edit on the navy bar, their light menus, the tab
-    // bar's 15px captions, Back and Save, the transport's 20px icons, the rate controls and the two sliders.
+    // The chart editor's shell (editor_layout places it): File, Edit and the tabs on the navy bar, the light menus,
+    // the transport's 16px icons, its rate controls and metronome, the two sliders, Back and Save.
     constexpr float EditorMenuWidth = 248, EditorMenuRow = 34, EditorMenuPadding = 1, EditorMenuInset = 14;
     constexpr float EditorMenuTextSize = 14, EditorMenuKeySize = 12;
     constexpr std::uint16_t EditorMenuWeight = 600, EditorMenuButtonWeight = 700;
     constexpr Color EditorMenuText = ui_colors::Rgb(0xFFFFFF, .82F), EditorMenuHover = ui_colors::Rgb(0xFFFFFF, .1F);
     constexpr Color EditorMenuOpen = ui_colors::Rgb(0xFFFFFF, .14F), EditorMenuPointed = ui_colors::Rgb(0xE6EEFC);
     constexpr Color EditorMenuDisabled = ui_colors::Rgb(0x4B6184, .45F);
-    constexpr float EditorTabSize = 15, EditorTabRule = 3;
-    constexpr Color EditorTabLocked = ui_colors::Rgb(0x4B6184, .38F);
-    constexpr float BackTextSize = 18, BackPadding = 28, BackIconGap = 8, SaveTextSize = 22, SavePadding = 32;
+    constexpr float EditorTabSize = 14, EditorTabRule = 3;
+    constexpr Color EditorTabText = ui_colors::Rgb(0xFFFFFF, .62F), EditorTabLocked = ui_colors::Rgb(0xFFFFFF, .22F);
+    constexpr float BackTextSize = 16, BackPadding = 24, BackIconSize = 16, BackIconGap = 8;
+    constexpr float SaveTextSize = 18, SavePadding = 16;
     constexpr std::uint16_t BackWeight = 800, SaveWeight = 900;
     constexpr Color BackHover = ui_colors::Rgb(0x1D3F7A), BackPressed = ui_colors::Rgb(0x0E2347);
-    constexpr float TransportIconSize = 20, TransportPadding = 12;
-    constexpr float RateStepSize = 16, RateValueSize = 17, RateLine = 3;
+    constexpr float TransportIconSize = 16, TransportPadding = 6;
+    constexpr float RateStepSize = 14, RateValueSize = 14, RateLine = 3;
+    constexpr float TransportSwitchWidth = 36, TransportSwitchHeight = 20, TransportSwitchKnob = 16;
+    constexpr float TransportSwitchInset = 2, TransportSwitchCaption = 12, TransportSwitchGap = 8;
+    constexpr Color TransportSwitchOff = ui_colors::Rgb(0x0F2A47, .2F);
     constexpr std::uint16_t RateWeight = 800;
     constexpr Color TimelineRail = ui_colors::Rgb(0x0F2A47, .14F);
+    constexpr Color TimelineFill = ui_colors::Faded(theme::Brand, .55F);
     constexpr float TimelineRailHeight = 6, DivisionRailHeight = 4;
     // Without the skin's thumb the timeline's is a white bar of its size; the division's a cobalt one.
     constexpr PhantomCore::Size TimelineThumb{8, 26}, DivisionThumb{6, 18};
-    constexpr float ReplayBackTextSize = 16, ReplayBackPadding = 24, ReplayTextSize = 16, ReplayTimeSize = 12;
-    constexpr float ReplayRailHeight = 8;
+    constexpr float ReplayBackTextSize = 16, ReplayBackIconSize = 18, ReplayBackPadding = 24;
+    constexpr float ReplayTextSize = 16, ReplayTimeSize = 12;
+    constexpr float ReplayRailHeight = 8, ReplayIconSize = 20, ReplayIconPadding = 12;
+    constexpr float ReplayRateStepSize = 16, ReplayRateValueSize = 17;
     // The progress bar's marker is drawn for 1080p.
     constexpr float ProgressMarkerScale = 2.0F / 3.0F;
     constexpr PhantomCore::Size ReplayKnob{14, 14};
-    constexpr Color TabBarFill = ui_colors::Rgb(0xFFFFFF, .55F), FooterFill = ui_colors::Rgb(0xFFFFFF, .7F);
+    constexpr Color TransportFill = ui_colors::Rgb(0xE6EEF9), FooterFill = ui_colors::Rgb(0xFFFFFF, .7F);
     constexpr Color ArtistText = ui_colors::Rgb(0xFFFFFF, .72F), ModeBadgeFill = ui_colors::Rgb(0xFFFFFF, .12F);
     constexpr Color FieldFill = ui_colors::Rgb(0xFFFFFF, .74F), FieldUnderline = ui_colors::Rgb(0xB5CFF5);
     constexpr Color FieldDisabled = ui_colors::Rgb(0xFFFFFF, .35F);
@@ -214,7 +221,8 @@ namespace
     constexpr float FormSwitchWidth = 44, FormSwitchHeight = 24, FormSwitchCaptionSize = 14, SwitchCaptionGap = 12;
     constexpr std::uint16_t FormSwitchCaptionWeight = 600;
     // Compose's tool row and heads (editor_layout gives their places).
-    constexpr float ViewTabSize = 14, ViewTabRule = 3, BeatCaptionSize = 13, BeatValueSize = 20, BeatPrefixSize = 14;
+    constexpr float ViewTabSize = 13, ViewTabRule = 3, BeatCaptionSize = 13, BeatValueSize = 20, BeatPrefixSize = 14;
+    constexpr Color ViewTabOff = ui_colors::Faded(theme::Caption, .45F);
     constexpr float ToggleTextSize = 13, HeadCaptionSize = 13, HeadValueSize = 14, HeadCaptionInset = 8;
     constexpr float LaneCaptionSize = 14, LaneSpacingCaptionSize = 12, LaneStepSize = 16, HeadIconSize = 18;
     constexpr float HeadIconInset = 9, ZoneNameSize = 12, ZoneStateSize = 13;
@@ -233,7 +241,7 @@ namespace
     constexpr float AudioStepSize = 15, AudioStepLineHeight = 2, AudioTextSize = 13;
     constexpr std::uint16_t AudioStepWeight = 800, AudioWindowWeight = 800, AudioCaptionWeight = 700;
     constexpr std::uint16_t FormLabelWeight = 700;
-    constexpr float TitleSize = 15, NameSize = 14, BadgeTextSize = 12, StatusSize = 13, LengthSize = 14;
+    constexpr float TitleSize = 15, NameSize = 14, BadgeTextSize = 12, StatusSize = 13, LengthSize = 13;
     constexpr std::uint16_t TitleWeight = 800, NameWeight = 600, BadgeWeight = 800, StatusWeight = 600, LengthWeight = 700;
     // An alert's plain and irreversible buttons: a 2px underline, light at rest, strong while pointed or held.
     constexpr float DialogUnderline = 2;
@@ -354,6 +362,55 @@ namespace
         return style;
     }
 
+    [[nodiscard]] UiTheme::TransportLooks MakeTransportLooks(const UiFonts &fonts)
+    {
+        UiTheme::TransportLooks looks;
+        looks.fill = TransportFill;
+        looks.views.text = Text(fonts, ViewTabSize, ViewTabWeight, theme::Caption);
+        looks.views.chosenText = theme::BrandText;
+        looks.views.disabledText = ViewTabOff;
+        looks.views.underline = theme::Brand;
+        looks.views.underlineThickness = ViewTabRule;
+
+        looks.play = MakeGhost(fonts);
+        looks.play.iconTint = theme::InkSoft;
+        looks.play.iconSize = TransportIconSize;
+        looks.play.padding = TransportPadding;
+        looks.play.alignment = TextAlignment::Center;
+        looks.pause = looks.firstNote = looks.lastNote = looks.play;
+        auto &metronome = looks.metronome;
+        metronome = MakeSwitch();
+        metronome.off = TransportSwitchOff;
+        metronome.trackSize = {TransportSwitchWidth, TransportSwitchHeight};
+        metronome.knobSize = TransportSwitchKnob;
+        metronome.inset = TransportSwitchInset;
+        metronome.cornerRadius = TransportSwitchHeight * .5F;
+        metronome.caption = Text(fonts, TransportSwitchCaption, FormSwitchCaptionWeight, theme::Ink);
+        metronome.captionGap = TransportSwitchGap;
+
+        looks.rateStep = MakeButton(fonts, States(ui_colors::White, PressedFill, GhostPressed, ui_colors::White), theme::Brand);
+        looks.rateStep.frame.cornerRadius = 0;
+        looks.rateStep.text = Text(fonts, RateStepSize, RateWeight, theme::Brand);
+        looks.rateStep.padding = 0;
+        looks.rate = looks.rateStep;
+        const auto number = fonts.Number(RateWeight, false);
+        looks.rate.text = {{number.font, {}}, RateValueSize, number.weight, theme::Ink};
+        looks.changedRate = looks.rate;
+        looks.changedRate.text.color = theme::Brand;
+        looks.changedRate.underline = ControlFill::Solid(theme::Sun);
+        looks.changedRate.underlineHeight = RateLine;
+
+        looks.timeline.rail = ControlFill::Solid(TimelineRail);
+        looks.timeline.railHeight = TimelineRailHeight;
+        looks.timeline.fill = ControlFill::Solid(TimelineFill);
+        looks.timeline.knob = ControlFill::Solid(ui_colors::White);
+        looks.timeline.knobSize = TimelineThumb;
+
+        const auto length = fonts.Number(LengthWeight);
+        looks.length = {{length.font, {}}, LengthSize, length.weight, theme::Caption};
+        return looks;
+    }
+
     [[nodiscard]] UiTheme::EditorLooks MakeEditorLooks(const UiFonts &fonts)
     {
         UiTheme::EditorLooks looks;
@@ -381,10 +438,10 @@ namespace
         list.detail = {{key.font, {}}, EditorMenuKeySize, key.weight, theme::Caption};
         list.disabledItem = EditorMenuDisabled;
 
-        looks.tabs.text = Text(fonts, EditorTabSize, ButtonWeight, theme::Caption);
-        looks.tabs.chosenText = theme::BrandText;
+        looks.tabs.text = Text(fonts, EditorTabSize, TabWeight, EditorTabText);
+        looks.tabs.chosenText = ui_colors::White;
         looks.tabs.disabledText = EditorTabLocked;
-        looks.tabs.underline = theme::Brand;
+        looks.tabs.underline = theme::Sun;
         looks.tabs.underlineThickness = EditorTabRule;
 
         looks.back = MakeButton(fonts, States(theme::BrandDeep, BackHover, BackPressed, theme::Caption), ui_colors::White);
@@ -392,42 +449,19 @@ namespace
         looks.back.text = Text(fonts, BackTextSize, BackWeight, ui_colors::White);
         looks.back.alignment = TextAlignment::Leading;
         looks.back.padding = BackPadding;
+        looks.back.iconSize = BackIconSize;
         looks.back.iconGap = BackIconGap;
         looks.save = MakePrimary(fonts);
         looks.save.text = Text(fonts, SaveTextSize, SaveWeight, ui_colors::White);
         looks.save.padding = SavePadding;
 
-        looks.play = MakeGhost(fonts);
-        looks.play.iconTint = theme::InkSoft;
-        looks.play.iconSize = TransportIconSize;
-        looks.play.padding = TransportPadding;
-        looks.play.alignment = TextAlignment::Center;
-        looks.pause = looks.play;
-
-        looks.rateStep = MakeButton(fonts, States(ui_colors::White, PressedFill, GhostPressed, ui_colors::White), theme::Brand);
-        looks.rateStep.frame.cornerRadius = 0;
-        looks.rateStep.text = Text(fonts, RateStepSize, RateWeight, theme::Brand);
-        looks.rateStep.padding = 0;
-        looks.rate = looks.rateStep;
-        const auto number = fonts.Number(RateWeight, false);
-        looks.rate.text = {{number.font, {}}, RateValueSize, number.weight, theme::Ink};
-        looks.changedRate = looks.rate;
-        looks.changedRate.text.color = theme::Brand;
-        looks.changedRate.underline = ControlFill::Solid(theme::Sun);
-        looks.changedRate.underlineHeight = RateLine;
-
-        looks.timeline.rail = ControlFill::Solid(TimelineRail);
-        looks.timeline.railHeight = TimelineRailHeight;
-        looks.timeline.fill = ControlFill::Solid(theme::Brand);
-        looks.timeline.knob = ControlFill::Solid(ui_colors::White);
-        looks.timeline.knobSize = TimelineThumb;
-        looks.division = looks.timeline;
+        looks.division.rail = ControlFill::Solid(TimelineRail);
         looks.division.railHeight = DivisionRailHeight;
+        looks.division.fill = ControlFill::Solid(theme::Brand);
         looks.division.knob = ControlFill::Solid(theme::Brand);
         looks.division.knobSize = DivisionThumb;
 
         looks.menuBar = theme::BrandDeep;
-        looks.tabBar = TabBarFill;
         looks.footer = FooterFill;
         looks.rule = theme::RuleStrong;
         looks.cover = DialogScrim;
@@ -442,8 +476,6 @@ namespace
         looks.unsaved = theme::Sun;
         looks.status = Text(fonts, StatusSize, StatusWeight, theme::Caption);
         looks.statusError = theme::Danger;
-        const auto length = fonts.Number(LengthWeight);
-        looks.length = {{length.font, {}}, LengthSize, length.weight, theme::Caption};
         looks.fieldFill = FieldFill;
         looks.fieldUnderline = FieldUnderline;
         looks.fieldDisabled = FieldDisabled;
@@ -453,10 +485,6 @@ namespace
         looks.formSwitch.caption = Text(fonts, FormSwitchCaptionSize, FormSwitchCaptionWeight, theme::Ink);
         looks.formSwitch.captionGap = SwitchCaptionGap;
 
-        looks.viewTabs.text = Text(fonts, ViewTabSize, ViewTabWeight, theme::Caption);
-        looks.viewTabs.chosenText = theme::BrandText;
-        looks.viewTabs.underline = theme::Brand;
-        looks.viewTabs.underlineThickness = ViewTabRule;
         const auto numberText = [&fonts](const float size, const Color colour) -> ControlTextStyle {
             const auto face = fonts.Number(ComposeNumberWeight, false);
             return {{face.font, {}}, size, face.weight, colour};
@@ -614,24 +642,33 @@ namespace
     }
 
     // The replay's looks over the editor's, which already have their skin parts when the skin gives them.
-    [[nodiscard]] UiTheme::ReplayLooks MakeReplayLooks(const UiFonts &fonts, const UiTheme::EditorLooks &editor)
+    [[nodiscard]] UiTheme::ReplayLooks MakeReplayLooks(const UiFonts &fonts, const UiTheme::EditorLooks &editor,
+                                                       const UiTheme::TransportLooks &transport)
     {
         UiTheme::ReplayLooks looks;
         looks.back = editor.back;
         looks.back.text.size = ReplayBackTextSize;
         looks.back.padding = ReplayBackPadding;
-        looks.play = editor.play;
+        looks.back.iconSize = ReplayBackIconSize;
+        looks.play = transport.play;
         looks.play.iconTint = theme::Brand;
-        looks.pause = editor.pause;
+        looks.play.iconSize = ReplayIconSize;
+        looks.play.padding = ReplayIconPadding;
+        looks.pause = transport.pause;
+        looks.pause.iconSize = ReplayIconSize;
+        looks.pause.padding = ReplayIconPadding;
         looks.pause.iconTint = theme::Brand;
         const auto number = fonts.Number(RateWeight, true);
         looks.jump = MakeGhost(fonts);
         looks.jump.text = {{number.font, {}}, ReplayTextSize, number.weight, theme::Brand};
         looks.jump.alignment = TextAlignment::Center;
         looks.jump.padding = 0;
-        looks.rateStep = editor.rateStep;
-        looks.rate = editor.rate;
-        looks.changedRate = editor.changedRate;
+        looks.rateStep = transport.rateStep;
+        looks.rateStep.text.size = ReplayRateStepSize;
+        looks.rate = transport.rate;
+        looks.rate.text.size = ReplayRateValueSize;
+        looks.changedRate = transport.changedRate;
+        looks.changedRate.text.size = ReplayRateValueSize;
 
         looks.bar.rail = ControlFill::Solid(TimelineRail);
         looks.bar.railHeight = ReplayRailHeight;
@@ -713,7 +750,8 @@ UiTheme::UiTheme(const UiFonts &fonts)
       dangerButton_(Underlined(MakeButton(fonts, States(SecondaryFill, theme::DangerSurface, PressedFill, SecondaryFill),
                                           theme::Danger),
                                DangerUnderline, theme::Danger)),
-      editor_(MakeEditorLooks(fonts)), replay_(MakeReplayLooks(fonts, editor_))
+      editor_(MakeEditorLooks(fonts)), transport_(MakeTransportLooks(fonts)),
+      replay_(MakeReplayLooks(fonts, editor_, transport_))
 {
 }
 
@@ -727,14 +765,17 @@ void UiTheme::Refresh(const SkinSetSelection &skin, ScreenVisual2DManager &visua
     percentSlider_ = MakePercentSlider(*fonts_);
     ApplySlider(percentSlider_, skin, visuals, held, "Options", "Slider");
     editor_ = MakeEditorLooks(*fonts_);
+    transport_ = MakeTransportLooks(*fonts_);
     ApplySlant(editor_.back, skin, visuals, held, "Buttons.SlantRight", false);
     ApplySlant(editor_.save, skin, visuals, held, "Buttons.SlantLeft", true);
     editor_.back.icon = ReadIcon(skin, visuals, held, "arrow-left");
-    editor_.play.icon = ReadIcon(skin, visuals, held, "play");
-    editor_.pause.icon = ReadIcon(skin, visuals, held, "pause");
-    ApplySlider(editor_.timeline, skin, visuals, held, "Editor", "Timeline");
+    transport_.play.icon = ReadIcon(skin, visuals, held, "play");
+    transport_.pause.icon = ReadIcon(skin, visuals, held, "pause");
+    transport_.firstNote.icon = ReadIcon(skin, visuals, held, "prev");
+    transport_.lastNote.icon = ReadIcon(skin, visuals, held, "next");
+    ApplySlider(transport_.timeline, skin, visuals, held, "Editor", "Timeline");
     ApplySlider(editor_.division, skin, visuals, held, "Editor", "Division");
-    replay_ = MakeReplayLooks(*fonts_, editor_);
+    replay_ = MakeReplayLooks(*fonts_, editor_, transport_);
     ApplySlider(replay_.bar, skin, visuals, held, "InGame", "Progress", {".Marker", ProgressMarkerScale});
     previousImages_ = std::exchange(images_, std::move(held));
     ++revision_;

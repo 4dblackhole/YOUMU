@@ -2,12 +2,14 @@
 #include "QuietTextHost.h"
 #include "Editing/ChartEditor.h"
 #include "EditorScene/Submodules/EditorForm.h"
+#include "EditorScene/Submodules/EditorLayout.h"
 #include "EditorScene/Submodules/EditorModeForm.h"
 #include "EditorScene/Submodules/EditorNodes.h"
 #include "EditorScene/Submodules/EditorShell.h"
 #include "EditorScene/Submodules/EditorStage.h"
 #include "EditorScene/Submodules/EditorSupport.h"
 #include "EditorScene/Submodules/EditorTextFields.h"
+#include "EditorScene/Submodules/EditorTransport.h"
 #include "EditorScene/Submodules/EditorView.h"
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
 #include "Presentation/UiKit.h"
@@ -472,43 +474,58 @@ namespace
     void TestShell(const UiTheme &theme, EditorUnderTest &editor, TextCatalog &texts, const EditorActionContext &context)
     {
         using Part = EditorShell::Part;
+        using Row = EditorTransport::Part;
+        using Controls = EditorTransport::Controls;
         Visual2DCanvas canvas{{1280, 720}};
         auto &frame = canvas.CreateNode(Anchor::Center, "Editor");
         EditorShell shell{theme};
         int backs = 0;
         const EditorAction none = [](const EditorActionContext &) {};
         shell.Initialize(canvas, frame, texts, {"Editor.tabs.0", "Editor.tabs.1", "Editor.tabs.2"},
-                         {[&backs](const EditorActionContext &) { ++backs; }, none, none, none, none, none});
+                         {[&backs](const EditorActionContext &) { ++backs; }, none, {none, none, none, none}});
         shell.Resize(1280, 1);
         EditorWorkspace &state = editor.state;
         shell.Refresh(state);
+        constexpr auto ShellParts = static_cast<std::size_t>(Part::Count);
+        constexpr auto RowParts = static_cast<std::size_t>(Row::Count);
+        // The shell's parts, then the transport's.
         const auto counts = [&shell] {
-            std::array<std::size_t, static_cast<std::size_t>(Part::Count)> all{};
-            for (std::size_t part = 0; part < all.size(); ++part)
+            std::array<std::size_t, ShellParts + RowParts> all{};
+            for (std::size_t part = 0; part < ShellParts; ++part)
                 all[part] = shell.Redraws(static_cast<Part>(part));
+            for (std::size_t part = 0; part < RowParts; ++part)
+                all[ShellParts + part] = shell.Transport().Redraws(static_cast<Row>(part));
             return all;
         };
-        const auto redrawn = [&](const char *name, const std::vector<Part> &expected, const auto &change) {
+        const auto redrawn = [&](const char *name, const std::vector<Part> &bars, const std::vector<Row> &row,
+                                 const auto &change) {
             const auto before = counts();
             change();
             shell.Refresh(state);
             const auto after = counts();
             for (std::size_t part = 0; part < before.size(); ++part)
             {
-                const bool wanted = std::ranges::find(expected, static_cast<Part>(part)) != expected.end();
+                const bool wanted = part < ShellParts
+                                        ? std::ranges::find(bars, static_cast<Part>(part)) != bars.end()
+                                        : std::ranges::find(row, static_cast<Row>(part - ShellParts)) != row.end();
                 if (wanted != (after[part] > before[part]))
                     throw std::runtime_error(std::string("Shell: ") + name + " redrew the wrong parts.");
             }
         };
-        redrawn("nothing", {}, [] {});
-        redrawn("Seek", {Part::Time}, [&] { static_cast<void>(state.Seek(250)); });
-        redrawn("SetStatus", {Part::Status}, [&] { state.SetStatus("Probe status"); });
-        redrawn("SetPlaybackRate", {Part::Transport, Part::Time}, [&] { static_cast<void>(state.SetPlaybackRate(1.5)); });
-        redrawn("SelectTab", {Part::Menu, Part::Tabs, Part::Status, Part::Captions},
+        redrawn("nothing", {}, {}, [] {});
+        redrawn("Seek", {}, {Row::Time}, [&] { static_cast<void>(state.Seek(250)); });
+        redrawn("SetStatus", {Part::Status}, {}, [&] { state.SetStatus("Probe status"); });
+        redrawn("SetPlaybackRate", {}, {Row::Controls, Row::Time},
+                [&] { static_cast<void>(state.SetPlaybackRate(1.5)); });
+        redrawn("ToggleMetronome", {}, {Row::Controls, Row::Time}, [&] {
+            state.ToggleMetronome();
+            state.ToggleMetronome();
+        });
+        redrawn("SelectTab", {Part::Menu, Part::Tabs, Part::Captions}, {Row::Views},
                 [&] { state.SelectTab(EditorTab::Metadata); });
-        redrawn("SetDivision", {}, [&] { static_cast<void>(state.SetDivision(8)); });
-        redrawn("ScrollList", {}, [&] { state.ScrollList(1); });
-        redrawn("AddNote", {Part::Menu, Part::Captions, Part::Time, Part::Range},
+        redrawn("SetDivision", {}, {}, [&] { static_cast<void>(state.SetDivision(8)); });
+        redrawn("ScrollList", {}, {}, [&] { state.ScrollList(1); });
+        redrawn("AddNote", {Part::Menu, Part::Captions}, {Row::Time, Row::Range},
                 [&] { Check(!state.AddNote({2, {}}, 1), "A note goes in."); });
         Check(shell.Footer().Node(shell.FooterControls().save)->GetComponent<TextVisualComponent>()->Text() ==
                   texts.Get("Editor.saveDirty"),
@@ -517,12 +534,12 @@ namespace
         const auto thumbAt = [&] {
             const auto [begin, end] = state.TimelineRangeMilliseconds();
             const double expected = (state.TimeMilliseconds() - begin) / (end - begin);
-            return std::abs(ui_kit::SliderOf(*shell.Timeline()).Value() - expected) < 1e-4;
+            return std::abs(ui_kit::SliderOf(*shell.Transport().Timeline()).Value() - expected) < 1e-4;
         };
         static_cast<void>(state.Seek(1234.5));
         shell.Refresh(state);
         Check(thumbAt(), "The thumb stands at the time's place in the range.");
-        Check(shell.Footer().Node(shell.FooterControls().time)->GetComponent<TextFieldComponent>()->Text() == L"1235",
+        Check(shell.Transport().Node(&Controls::time)->GetComponent<TextFieldComponent>()->Text() == L"1235",
               "The paused time field writes whole milliseconds, a half rounded away from zero.");
         const double endBefore = state.TimelineRangeMilliseconds().second;
         Check(!state.AddNote({40, {}}, 1), "A far note goes in.");
@@ -553,16 +570,17 @@ namespace
         state.SetStatus("Probe status 2");
         shell.Refresh(state);
         Check(status.Text() == L"Probe status 2", "The status line shows its own change.");
-        // The status line reads at the right end of the tab bar, after the tabs.
+        // The status line reads between Back and Save.
         const Rect statusBounds = shell.StatusLine()->BoundsInCanvas();
-        const Rect tabsBounds = shell.Tabs()->BoundsInCanvas();
-        Check(statusBounds.x >= tabsBounds.x + tabsBounds.width && statusBounds.x + statusBounds.width <= 640,
-              "The status line stands after the tabs, inside the tab bar.");
+        const Rect backBounds = shell.Footer().Node(shell.FooterControls().back)->BoundsInCanvas();
+        const Rect saveBounds = shell.Footer().Node(shell.FooterControls().save)->BoundsInCanvas();
+        Check(statusBounds.x >= backBounds.x + backBounds.width && statusBounds.x + statusBounds.width <= saveBounds.x,
+              "The status line stands between Back and Save.");
 
         // While playing the time field shows the running time and takes no typing.
-        Visual2DNode *timeField = shell.Footer().Node(shell.FooterControls().time);
+        Visual2DNode *timeField = shell.Transport().Node(&Controls::time);
         if (timeField == nullptr)
-            throw std::runtime_error("The footer has its time field.");
+            throw std::runtime_error("The transport has its time field.");
         Check(timeField->IsEnabled(), "The time field takes typing while stopped.");
         if (const auto refused = state.TogglePlayback())
             throw std::runtime_error("Playback must start for the time field check: " + refused->message);
@@ -576,8 +594,7 @@ namespace
         // A typed fraction seeks to that exact time; the field then shows it in whole milliseconds.
         auto &typed = *timeField->GetComponent<TextFieldComponent>();
         typed.SetText(L"777.625");
-        static_cast<void>(shell.Handle(ActionOf(shell.Footer(), shell.FooterControls().time, Action::TextSubmitted{}),
-                                       context));
+        static_cast<void>(shell.Handle(Action{timeField->Id(), Action::TextSubmitted{}, 0}, context));
         shell.Refresh(state);
         Check(state.TimeMilliseconds() == 777.625 && typed.Text() == L"778",
               "A typed fraction seeks exactly and shows as whole milliseconds.");
@@ -636,7 +653,7 @@ namespace
         }
         const auto tabMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
         Check(nodes() == before, "Switching tabs keeps the shell's nodes.");
-        Visual2DNode *timeline = shell.Timeline();
+        Visual2DNode *timeline = shell.Transport().Timeline();
         const Rect track = timeline->BoundsInCanvas();
         const float y = track.y + track.height * .5F;
         began = std::chrono::steady_clock::now();
@@ -668,7 +685,7 @@ namespace
         auto &skinFrame = skinCanvas.CreateNode(Anchor::Center, "Editor");
         EditorShell themed{skinned};
         themed.Initialize(skinCanvas, skinFrame, texts, {"Editor.tabs.0", "Editor.tabs.1", "Editor.tabs.2"},
-                          {none, none, none, none, none, none});
+                          {none, none, {none, none, none, none}});
         themed.Resize(1280, 1);
         themed.Refresh(state);
         const auto backLook = [&themed] {
@@ -689,7 +706,209 @@ namespace
         // The theme was made before pictures, so it would outlive it: its images end here, while pictures lives.
         skinned.ReleaseImages();
         Check(pictures.LiveLeases() == 0, "Releasing the theme's images ends every lease it held.");
-        std::cout << "Editor shell: own numbers only, release to run, tab bar and timeline passed." << std::endl;
+        std::cout << "Editor shell: own numbers only, release to run, tabs and timeline passed." << std::endl;
+    }
+
+    // The bars divide the frame at every aspect ratio: the menu bar with the tabs on top, the body between, the
+    // transport row and the footer at the bottom. Nothing in the rows overlaps or leaves them, in any language and at
+    // either end of the rate; the views' place does not change with the tab.
+    void TestShellLayout(const UiTheme &theme, EditorUnderTest &editor, TextCatalog &texts)
+    {
+        namespace layout = editor_layout;
+        using Controls = EditorTransport::Controls;
+        static_assert(layout::BodyTop == 36 && layout::BodyBottom == 644 && layout::BodyHeight == 608);
+        static_assert(layout::BodyBottom + layout::TransportHeight + layout::FooterHeight == layout::Height);
+        static_assert(layout::ChannelsBottom <= layout::BodyBottom);
+        Visual2DCanvas canvas{{1280, 720}};
+        auto &frame = canvas.CreateNode(Anchor::Center, "Editor");
+        EditorShell shell{theme};
+        const EditorAction none = [](const EditorActionContext &) {};
+        shell.Initialize(canvas, frame, texts, {"Editor.tabs.0", "Editor.tabs.1", "Editor.tabs.2"},
+                         {none, none, {none, none, none, none}});
+        EditorWorkspace &state = editor.state;
+        const auto named = [&frame](const std::string_view name) -> Rect {
+            for (const auto &child : frame.Children())
+            {
+                if (child->Name() == name)
+                    return child->BoundsInCanvas();
+            }
+            throw std::runtime_error("The shell has its bars.");
+        };
+        const auto same = [](const float a, const float b) { return std::abs(a - b) < .01F; };
+        // rects in order from left to right, each inside bar and after the one before it.
+        const auto inOrder = [](const Rect bar, const std::vector<Rect> &rects) {
+            float right = bar.x;
+            for (const Rect &rect : rects)
+            {
+                const bool inside = rect.y >= bar.y - .01F && rect.y + rect.height <= bar.y + bar.height + .01F;
+                if (!inside || rect.x < right - .01F)
+                    return false;
+                right = rect.x + rect.width;
+            }
+            return right <= bar.x + bar.width + .01F;
+        };
+        const auto before = texts.CurrentLanguage();
+        for (const Language language : {Language::English, Language::Korean, Language::Japanese})
+        {
+            texts.SetLanguage(language);
+            // 16:9, 21:9, 32:9, and 4:3, which scales the 16:9 frame between letterbox bands.
+            for (const float width : {1280.0F, 1680.0F, 2560.0F, 960.0F})
+            {
+                const auto fitted = layout::CalculateFrame(width);
+                frame.Transform().SetScale(fitted.scale, fitted.scale, 1);
+                shell.Resize(fitted.width, fitted.scale);
+                state.SelectTab(EditorTab::Compose);
+                shell.Refresh(state);
+                canvas.Update(0.0);
+                const float halfHeight = layout::Height * .5F * fitted.scale;
+                const float halfWidth = fitted.width * .5F * fitted.scale, menuHeight = layout::MenuHeight * fitted.scale;
+                const Rect menu = named("Editor.MenuBar"), row = named("Editor.Transport");
+                const Rect footer = named("Editor.Footer");
+                const bool top = same(menu.y + menu.height, halfHeight) && same(menu.height, menuHeight);
+                const bool bottom = same(footer.y, -halfHeight) && same(row.y, footer.y + footer.height);
+                Check(top && bottom, "The menu bar is at the top, the transport stands on the footer.");
+                Check(same(row.y + row.height, halfHeight - layout::BodyBottom * fitted.scale),
+                      "The body ends where the transport starts.");
+                for (const Rect &bar : {menu, row, footer})
+                    Check(same(bar.x, -halfWidth) && same(bar.width, halfWidth * 2), "A bar is as wide as the frame.");
+                std::vector<Rect> controls;
+                for (const auto control : {&Controls::views, &Controls::play, &Controls::first, &Controls::last,
+                                           &Controls::time, &Controls::slower, &Controls::rate, &Controls::faster,
+                                           &Controls::metronome})
+                    controls.push_back(shell.Transport().Node(control)->BoundsInCanvas());
+                controls.push_back(shell.Transport().Timeline()->BoundsInCanvas());
+                Check(inOrder(row, controls), "The transport's controls stand side by side inside the row.");
+                Check(controls.back().width >= 400 * fitted.scale, "The timeline keeps most of the row.");
+                const Rect views = controls.front(), tabs = shell.Tabs()->BoundsInCanvas();
+                Check(inOrder(menu, {tabs}), "The tabs are on the menu bar.");
+                state.SelectTab(EditorTab::Audio);
+                shell.Refresh(state);
+                const Rect moved = shell.Transport().Node(&Controls::views)->BoundsInCanvas();
+                Check(same(moved.x, views.x) && same(moved.width, views.width), "The view tabs keep their place.");
+            }
+        }
+        texts.SetLanguage(before);
+        frame.Transform().SetScale(1, 1, 1);
+        shell.Shutdown();
+        std::cout << "Editor shell layout: bars and controls at 16:9, 21:9, 32:9 and 4:3 in 3 languages passed."
+                  << std::endl;
+    }
+
+    // The transport's own controls: the view tabs are Compose's and off elsewhere; the jumps go where Z and X go, from
+    // any tab; the metronome's switch and the workspace agree; Create locks the tabs and with them the views. Short
+    // stress: 1,000 view changes and metronome toggles keep the row's nodes.
+    void TestTransport(const UiTheme &theme, EditorUnderTest &editor, TextCatalog &texts,
+                       const EditorActionContext &context)
+    {
+        using Controls = EditorTransport::Controls;
+        Visual2DCanvas canvas{{1280, 720}};
+        auto &frame = canvas.CreateNode(Anchor::Center, "Editor");
+        EditorTransport row{theme};
+        const EditorAction none = [](const EditorActionContext &) {};
+        row.Initialize(frame, texts, {none, none, none, none});
+        row.Resize(1280);
+        EditorWorkspace &state = editor.state;
+        Visual2DInputRouter pointer;
+        const auto feed = [&](const Point at, const bool down, const bool released) {
+            PointerInput input;
+            input.available = true;
+            input.position = at;
+            input.leftButtonDown = input.leftButtonPressed = down;
+            input.leftButtonReleased = released;
+            pointer.Process(canvas, input);
+            canvas.Update(0.0);
+            for (const Action &action : canvas.TakeActions())
+                static_cast<void>(row.Handle(action, context));
+            row.Refresh(state);
+        };
+        const auto press = [&](const Visual2DNode &node) {
+            const Rect bounds = node.BoundsInCanvas();
+            const Point at{bounds.x + bounds.width * .5F, bounds.y + bounds.height * .5F};
+            feed(at, true, false);
+            feed(at, false, true);
+        };
+        const auto views = [&row]() -> TabGroupComponent & { return ui_kit::TabsOf(*row.Node(&Controls::views)); };
+        const auto pressView = [&](const ComposeView view) { press(*views().TabNode(static_cast<std::size_t>(view))); };
+        const auto enabled = [&views] {
+            return std::ranges::all_of(views().Tabs(), [](const Tab &tab) { return tab.enabled; });
+        };
+
+        state.SelectTab(EditorTab::Compose);
+        state.SetRealtime(true);
+        row.Refresh(state);
+        canvas.Update(0.0);
+        Check(enabled() && views().Chosen() == std::size_t{0}, "Compose opens on Realtime with the views on.");
+        pressView(ComposeView::Score);
+        Check(state.Score().View() == ComposeView::Score && views().Chosen() == std::size_t{1}, "Score is the view.");
+        pressView(ComposeView::Preview);
+        Check(state.Score().View() == ComposeView::Preview, "Preview shows the play screen.");
+        pressView(ComposeView::Score);
+        for (const EditorTab tab : {EditorTab::Audio, EditorTab::Metadata})
+        {
+            state.SelectTab(tab);
+            row.Refresh(state);
+            canvas.Update(0.0);
+            Check(!enabled() && views().Chosen() == std::size_t{1}, "Another tab turns the views off and keeps it.");
+            pressView(ComposeView::Realtime);
+            Check(state.Tab() == tab && state.Score().View() == ComposeView::Score, "An off view takes no press.");
+        }
+
+        // The jumps from the Metadata tab: the first note, then 0 ms, then the first note again, as Z does.
+        Check(!state.Document().Notes().empty(), "The fixture has notes.");
+        Check(!state.SeekFirstNote(), "Z goes to the first note.");
+        const double first = state.TimeMilliseconds();
+        Check(!state.Seek(first + 500), "The cursor leaves the first note.");
+        press(*row.Node(&Controls::first));
+        Check(state.TimeMilliseconds() == first, "The first jump goes to the first note.");
+        press(*row.Node(&Controls::first));
+        Check(state.TimeMilliseconds() == 0, "Pressed again it goes to 0 ms.");
+        press(*row.Node(&Controls::last));
+        const double last = state.TimeMilliseconds();
+        Check(!state.Seek(0) && !state.SeekLastNote() && state.TimeMilliseconds() == last, "The last jump is X.");
+
+        // The metronome: a press turns it, and a change from elsewhere (the Audio tab's switch) shows here.
+        const auto on = [&row] { return ui_kit::SwitchOf(*row.Node(&Controls::metronome)).IsOn(); };
+        if (state.Metronome().Enabled())
+            state.ToggleMetronome();
+        row.Refresh(state);
+        Check(!on(), "The switch shows the metronome off.");
+        press(*row.Node(&Controls::metronome));
+        Check(on() && state.Metronome().Enabled(), "A press turns it on.");
+        state.ToggleMetronome();
+        row.Refresh(state);
+        Check(!on(), "Turned off elsewhere, the switch shows it.");
+
+        state.SelectTab(EditorTab::Compose);
+        row.Refresh(state);
+        canvas.Update(0.0);
+        const auto nodes = [&frame] {
+            std::size_t count = 0;
+            for (std::vector<const Visual2DNode *> stack{&frame}; !stack.empty();)
+            {
+                const Visual2DNode *node = stack.back();
+                stack.pop_back();
+                ++count;
+                for (const auto &child : node->Children())
+                    stack.push_back(child.get());
+            }
+            return count;
+        };
+        const std::size_t before = nodes();
+        const auto began = std::chrono::steady_clock::now();
+        for (int round = 0; round < 1000; ++round)
+        {
+            const auto view = static_cast<ComposeView>(round % 3);
+            pressView(view);
+            press(*row.Node(&Controls::metronome));
+            Check(state.Score().View() == view && on() == (round % 2 == 0), "Each press changes its own.");
+        }
+        const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+        Check(nodes() == before, "View changes and toggles make no nodes.");
+        state.SetRealtime(true);
+        row.Shutdown();
+        Check(nodes() == 1, "Shutdown removes the row.");
+        std::cout << "Editor transport: views, jumps, metronome passed; 1,000 view changes and toggles " << elapsed
+                  << " ms." << std::endl;
     }
 
     // The Taiko Metadata form: the mode lists its fields and buttons and the editor makes them. Values show the
@@ -954,6 +1173,8 @@ void TestEditorFoundation(ScreenVisual2DManager &visuals, const EngineServices &
     TestFormStress(theme);
     TestStage(context);
     TestShell(theme, *editor, texts, context);
+    TestShellLayout(theme, *editor, texts);
+    TestTransport(theme, *editor, texts, context);
     TestMetadataForm(theme, *editor, texts, context);
     TestContainedImageFits(editor->view, visuals);
     editor->view.Shutdown();

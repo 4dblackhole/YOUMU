@@ -113,8 +113,13 @@ EditorForm::Id EditorForm::Button(const Rect rect, std::wstring text, const Butt
 
 EditorForm::Id EditorForm::Switch(const Rect row, std::wstring caption, Toggle toggle)
 {
+    return Switch(row, std::move(caption), theme_->Editor().formSwitch, std::move(toggle));
+}
+
+EditorForm::Id EditorForm::Switch(const Rect row, std::wstring caption, const SwitchStyle &look, Toggle toggle)
+{
     // The whole row is the switch: its caption and the track at the right end.
-    auto &node = ui_kit::Switch(theme_->Editor().formSwitch, *parent_, Local(row), "Switch");
+    auto &node = ui_kit::Switch(look, *parent_, Local(row), "Switch");
     ui_kit::SwitchOf(node).SetCaption(std::move(caption));
     return Add(node, std::move(toggle));
 }

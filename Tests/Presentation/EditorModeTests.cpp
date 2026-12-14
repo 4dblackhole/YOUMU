@@ -107,10 +107,13 @@ namespace
 } // namespace
 namespace
 {
-    // Default areas lent to a mode: lane at y 160..312 with the judgement line at 184 + 152 * .62.
+    // Default areas lent to a mode: editor_layout's lane with the judgement line at 184 + 152 * .62.
     // Score (cursor in the first row): bar lines from x 40, measures 300 wide, the first lane band
-    // centred at y 173.5 (31 high below a 16-high number band, 10 below the area top 132).
-    constexpr float JudgeX = 184 + 152 * .62F, LaneY = 236, ScoreLeft = 40, MeasureWidth = 300, ScoreY = 173.5F;
+    // centred 41.5 under the area's top (31 high below a 16-high number band, 10 below the top).
+    constexpr float JudgeX = 184 + 152 * .62F, ScoreLeft = 40, MeasureWidth = 300;
+    // The middle of the realtime lane and of the score's first row.
+    constexpr float LaneTop = editor_layout::LaneTop, LaneHeight = editor_layout::LaneHeight;
+    constexpr float LaneY = LaneTop + LaneHeight * .5F, ScoreY = editor_layout::TrackTop + 41.5F;
     // Taiko tools whose note is hit twice (big Don 3, big Kat 4, purple 5): two expected-hit markers.
     [[nodiscard]] constexpr bool BigOrPurple(const int tool) noexcept
     {
@@ -526,7 +529,7 @@ namespace
         state.SetRealtime(true);
         state.SelectTool(1);
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
-        for (const Point outside : {Point{120, LaneY}, {1290, LaneY}, {JudgeX, 150}, {JudgeX, 320}})
+        for (const Point outside : {Point{120, LaneY}, {1290, LaneY}, {JudgeX, LaneY - 86}, {JudgeX, LaneY + 84}})
             Accept(state.Mode().EditScore(state, outside, false));
         Check(state.Document().Notes().empty(), "Clicks outside the realtime lane must not place notes.");
         Accept(state.Mode().EditScore(state, {JudgeX, LaneY}, false));
@@ -944,7 +947,7 @@ namespace
         RecordingCanvas realtime;
         state.Mode().DrawChart(realtime, state, catalogs.Get(Language::English));
         Check(std::ranges::any_of(realtime.rectangles, [](const auto &rect)
-                                  { return std::abs(rect.x + rect.width * .5F - JudgeX) < .01F && rect.y == 160 &&
+                                  { return std::abs(rect.x + rect.width * .5F - JudgeX) < .01F && rect.y == LaneTop &&
                                            rect.width == 5; }),
               "Realtime must draw the clipped measure start at the judgement line.");
         state.SelectTool(1);
@@ -1129,9 +1132,9 @@ namespace
             {
                 const auto &rect = grid.rectangles[i];
                 const float center = rect.x + rect.width * .5F;
-                if (rect.y == 160 && rect.height == 152)
+                if (rect.y == LaneTop && rect.height == LaneHeight)
                     foundBar |= std::abs(center - JudgeX) < .01F && rect.width * grid.deviceScale >= 5;
-                if (std::abs(rect.y - (160 + 152 * .18F)) >= .01F || std::abs(center - tickX) >= .02F) continue;
+                if (std::abs(rect.y - (LaneTop + LaneHeight * .18F)) >= .01F || std::abs(center - tickX) >= .02F) continue;
                 if (std::abs(rect.width * grid.deviceScale - 2) >= .01F) continue;
                 const auto &color = grid.rectangleColors[i];
                 const bool rgbMatches = std::abs(color.red - expected.red) < .001F &&
@@ -1227,8 +1230,8 @@ namespace
                       empty.rectangles,
                       [](const auto &rect)
                       {
-                          const bool origin = rect.x == 184 && rect.y == 160;
-                          return origin && rect.width == 1096 && rect.height == 152;
+                          const bool origin = rect.x == 184 && rect.y == LaneTop;
+                          return origin && rect.width == 1096 && rect.height == LaneHeight;
                       }),
                   "Spacing must not resize the realtime lane.");
             // An eighth note stays inside the lane even at 400%.

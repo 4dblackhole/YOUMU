@@ -2,7 +2,6 @@
 #include "../EditorTime.h"
 #include "../EditorTimeAxis.h"
 #include "EditorComposeTab.h"
-#include "Presentation/UiKit.h"
 #include <algorithm>
 #include <format>
 #include <span>
@@ -17,10 +16,6 @@ using layout::Channel;
 
 namespace
 {
-    // The view tabs' captions in ComposeView order, each as wide as its text.
-    constexpr std::array<std::string_view, ComposeViewCount> ViewKeys{"Editor.realtime", "Editor.overview",
-                                                                       "Editor.preview"};
-    constexpr float ViewTabRoom = 2, ViewTabHeight = 40;
     // The Beat row after the tool strip: caption, the slider, the division, then 1/ and the field for 1/17..1/1024.
     constexpr float BeatCaptionWidth = 30, BeatCaptionRoom = 38, CaptionHeight = 20, SliderRoom = 10, ThumbRoom = 3;
     constexpr float SliderHeight = 18, DivisionWidth = 44, DivisionHeight = 24, DivisionRoom = 50, PrefixWidth = 16;
@@ -33,27 +28,6 @@ namespace
     {
         const auto position = NearestGridPosition(timeline, milliseconds, division);
         return std::format(L"{} · {}", position.measure + 1, Wide(Fraction(position.fraction)));
-    }
-
-    // Each tab as wide as its caption in the look's text size.
-    [[nodiscard]] std::vector<Tab> ViewTabs(const TextCatalog &texts, const TabStyle &look)
-    {
-        std::vector<Tab> tabs;
-        for (const auto key : ViewKeys)
-        {
-            std::wstring caption(texts.Get(key));
-            const float width = EstimateTextWidth(caption, look.text.size) + ViewTabRoom;
-            tabs.push_back({std::move(caption), width});
-        }
-        return tabs;
-    }
-
-    [[nodiscard]] float TabsWidth(const std::vector<Tab> &tabs) noexcept
-    {
-        float width = 0;
-        for (const Tab &tab : tabs)
-            width += tab.width;
-        return width + layout::ViewTabGap * static_cast<float>(tabs.empty() ? 0 : tabs.size() - 1);
     }
 } // namespace
 
@@ -74,7 +48,7 @@ void EditorComposeTab::Declare()
         channel->DeclareHead(*heads_);
     rulerPosition_ = heads_->Label({0, layout::TrackTop, layout::HeadWidth - PositionInset, layout::RulerHeight}, L"",
                                    view_.Theme().Editor().rulerPosition, TextAlignment::Trailing);
-    for (EditorRevisionWatch *watch : {&toolsWatch_, &captionsWatch_, &lineBreakWatch_, &headsWatch_})
+    for (EditorRevisionWatch *watch : {&toolsWatch_, &lineBreakWatch_, &headsWatch_})
         watch->Forget();
 }
 
@@ -82,16 +56,6 @@ void EditorComposeTab::DeclareTools()
 {
     EditorForm &form = FormOf();
     const auto &looks = view_.Theme().Editor();
-    auto tabs = ViewTabs(*texts_, looks.viewTabs);
-    const Rect tabsRow{layout::ViewTabsLeft, layout::BodyTop, TabsWidth(tabs), ViewTabHeight};
-    tools_.views = form.Tabs(tabsRow, std::move(tabs), looks.viewTabs, layout::ViewTabGap,
-                             [](const EditorActionContext &context, const std::size_t index) {
-                                 const auto view = static_cast<ComposeView>(index);
-                                 if (view == ComposeView::Preview)
-                                     context.state.SetPreview();
-                                 else
-                                     context.state.SetRealtime(view == ComposeView::Realtime);
-                             });
     const float middle = layout::BodyTop + layout::ToolRowHeight * .5F;
     float x = layout::BeatLeft;
     tools_.beatCaption = form.Label({x, middle - CaptionHeight * .5F, BeatCaptionWidth, CaptionHeight}, L"",
@@ -140,7 +104,7 @@ void EditorComposeTab::Resize()
         headsNode_->SetBounds({0, 0, size.width, size.height});
     }
     CloseToolMenu();
-    for (EditorRevisionWatch *watch : {&toolsWatch_, &captionsWatch_, &lineBreakWatch_, &headsWatch_})
+    for (EditorRevisionWatch *watch : {&toolsWatch_, &lineBreakWatch_, &headsWatch_})
         watch->Forget();
 }
 
@@ -178,7 +142,7 @@ void EditorComposeTab::Build()
         Box({areas.judgeX - 4, layout::TrackTop, 8, 4}, theme::Sun);
     }
     if (state_->Mode().HasPendingPlacement() && view != ComposeView::Preview)
-        Label({layout::HeadWidth + 12, layout::FooterTop - 30, ContentRight() - layout::HeadWidth - 24, 24},
+        Label({layout::HeadWidth + 12, layout::BodyBottom - 30, ContentRight() - layout::HeadWidth - 24, 24},
               std::wstring(Texts().finishLongNote), {13, theme::Brand, TextAlignment::Leading, 700});
     DrawPanel();
     DrawToolRow();
@@ -193,12 +157,6 @@ void EditorComposeTab::Build()
     if (toolMenuWatch_.Moved(revisions, texts, width))
         CloseToolMenu();
     headsNode_->SetVisible(realtime);
-    if (captionsWatch_.Moved(revisions, texts, width))
-    {
-        auto tabs = ViewTabs(*texts_, view_.Theme().Editor().viewTabs);
-        FormOf().Place(tools_.views, {layout::ViewTabsLeft, layout::BodyTop, TabsWidth(tabs), ViewTabHeight});
-        FormOf().SetTabs(tools_.views, std::move(tabs));
-    }
     if (toolsWatch_.Moved(revisions, texts, width))
         ShowTools();
     if (lineBreakWatch_.Moved(revisions, texts, width))
@@ -211,7 +169,6 @@ void EditorComposeTab::ShowTools()
 {
     EditorForm &form = FormOf();
     const auto view = state_->Score().View();
-    form.SetChosen(tools_.views, static_cast<std::size_t>(view));
     // Preview is read-only: no note tools or beat grid.
     const bool tools = view != ComposeView::Preview;
     for (const auto id : {tools_.beatCaption, tools_.division, tools_.prefix, tools_.customDivision})
@@ -265,7 +222,7 @@ MusicalPosition EditorComposeTab::HeadPosition() const
 void EditorComposeTab::DrawHeads()
 {
     // The head column's backgrounds; its buttons and values are the heads form above them.
-    const float bottom = layout::FooterTop;
+    const float bottom = layout::BodyBottom;
     Box({0, layout::TrackTop, layout::HeadWidth, bottom - layout::TrackTop}, {1, 1, 1, .62F});
     Box({layout::HeadWidth - 1, layout::TrackTop, 1, bottom - layout::TrackTop}, theme::RuleStrong);
     Box({0, layout::TrackTop, layout::HeadWidth, layout::RulerHeight}, ui_colors::Rgb(0xEAF1FA, .97F));
@@ -335,7 +292,7 @@ void EditorComposeTab::DrawRuler()
 void EditorComposeTab::DrawPanelHeader(std::wstring title)
 {
     const float left = frame_.width - layout::InspectorWidth;
-    const float h = layout::FooterTop - layout::TrackTop;
+    const float h = layout::BodyBottom - layout::TrackTop;
     Box({left, layout::TrackTop, layout::InspectorWidth, h}, ui_colors::Rgb(0xF4F8FD));
     Box({left, layout::TrackTop, 4, h}, theme::Brand);
     Box({left, layout::TrackTop + 47, layout::InspectorWidth, 1}, theme::Rule);
