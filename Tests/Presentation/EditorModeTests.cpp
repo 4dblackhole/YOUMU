@@ -8,6 +8,7 @@
 #include "EditorScene/Submodules/EditorView.h"
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorMode.h"
+#include "EditorScene/Submodules/Modes/Taiko/TaikoEditorNoteLook.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorNoteInspector.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorPlacement.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorTool.h"
@@ -159,6 +160,8 @@ namespace
       public:
         std::vector<Rect> rectangles;
         std::vector<Color> rectangleColors;
+        // Only what Box drew (flat bodies and bars), apart from the images.
+        std::vector<std::pair<Rect, Color>> boxes;
         std::vector<bool> selectedButtons;
         float deviceScale{1};
         float PixelScale() const noexcept override { return deviceScale; }
@@ -193,6 +196,7 @@ namespace
         {
             rectangles.push_back(r);
             rectangleColors.push_back(color);
+            boxes.emplace_back(r, color);
         }
         void Text(Rect, std::wstring text, float, Color) override
         {
@@ -2254,6 +2258,48 @@ namespace
     }
 
     // A long body selected in either view resolves its head and keeps the audio cursor.
+    // A balloon is red like a Don note, in every view the editor draws it: the look table, the Score colours and the
+    // Realtime long-note body. A roll and a DengDeng keep the roll gold, and a buzz keeps its gold body too.
+    void TestBalloonColors(const BuiltInAssets &assets, const TestCatalogs &catalogs)
+    {
+        using namespace taiko_note_look;
+        const auto same = [](const Color a, const Color b)
+        { return std::array{a.red, a.green, a.blue, a.alpha} == std::array{b.red, b.green, b.blue, b.alpha}; };
+        constexpr int roll = static_cast<int>(TaikoNoteType::Roll), balloon = static_cast<int>(TaikoNoteType::Balloon),
+                      dengDeng = static_cast<int>(TaikoNoteType::DengDeng), buzz = static_cast<int>(TaikoNoteType::Buzz);
+        Check(LookOf(balloon).hue == NoteHue::Don && LookOf(roll).hue == NoteHue::Gold &&
+                  LookOf(dengDeng).hue == NoteHue::Gold,
+              "A balloon has the Don hue; a roll and a DengDeng keep the gold hue.");
+        Check(same(ScoreColor(balloon), ScoreDon) && same(ScoreColor(roll), ScoreGold) && same(ScoreColor(dengDeng), ScoreGold),
+              "The Score colours: balloon red, roll and DengDeng gold.");
+        Check(same(LongBodyColor(balloon), Don) && !same(LongBodyColor(balloon), LongBodyColor(dengDeng)),
+              "The Realtime body of a balloon is red, unlike a DengDeng's.");
+        Check(same(LongBodyColor(roll), Gold) && same(LongBodyColor(dengDeng), Gold) && same(LongBodyColor(buzz), Gold),
+              "The Realtime body of a roll, a DengDeng and a buzz stays gold.");
+        // Drawn: a lone long note of each kind in the Realtime lane makes one wide body of its colour.
+        SkinSetSelection skin{assets};
+        const auto bodyColor = [&](const int keyType)
+        {
+            PatternDocument pattern;
+            pattern.baseBpm = 120;
+            pattern.notes = {{{0, {1, 16}}, keyType, 1}, {{0, {5, 16}}, keyType, 2}};
+            EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+            state.SetRealtime(true);
+            Accept(state.Seek(0));
+            RecordingCanvas canvas;
+            state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
+            std::optional<Color> body;
+            for (const auto &[rect, color] : canvas.boxes)
+                if (rect.width >= 100 && rect.height >= 20 && rect.height < 100)
+                    body = color;
+            return body;
+        };
+        const auto rollBody = bodyColor(roll), balloonBody = bodyColor(balloon), dengDengBody = bodyColor(dengDeng);
+        if (!rollBody || !balloonBody || !dengDengBody)
+            throw std::runtime_error("A Realtime long note must draw a body.");
+        Check(same(*rollBody, Gold) && same(*balloonBody, Don) && same(*dengDengBody, Gold),
+              "A balloon's Realtime body is red; a roll's and a DengDeng's stay gold.");
+    }
     void TestLongBodySelection(const BuiltInAssets &assets, const TestCatalogs &catalogs)
     {
         PatternDocument pattern;
@@ -2341,6 +2387,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestTaikoToolGroups(texts);
     TestInspectorAcrossViews(assets, catalogs);
     TestLongBodySelection(assets, catalogs);
+    TestBalloonColors(assets, catalogs);
     TestTaikoEditing();
     TestTaikoPlacementConflicts();
     TestFindReplacePatterns();
