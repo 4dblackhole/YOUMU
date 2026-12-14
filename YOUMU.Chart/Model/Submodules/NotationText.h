@@ -20,8 +20,7 @@ enum class TextNotation
     return !utf8.empty() && std::ranges::all_of(utf8, roman);
 }
 
-// The text to show for one block of notations (Music Name, Artist, Pattern Maker lines) and the
-// romanized line above it.
+// The text to show for one block of notations (Music Name, Artist lines) and its romanized line.
 //   First:     the first notation that is not empty.
 //   Romanized: the romanized line. When that line is empty, a notation that is already Roman
 //              text stands in for it (the first such one), and failing that the first notation.
@@ -41,7 +40,7 @@ enum class TextNotation
     return first == notations.end() ? std::string_view{} : std::string_view{*first};
 }
 
-// The same rule for a text with a single notation (Pattern Name).
+// The same rule for a text with a single notation (Pattern Name, one Pattern Maker).
 [[nodiscard]] inline std::string_view NotationText(const std::string_view text, const std::string_view romanized,
                                                    const TextNotation notation) noexcept
 {
