@@ -33,16 +33,20 @@ namespace editor_layout
     // Score view only: the --- line break toggle after the Beat input.
     inline constexpr float LineBreakLeft = BeatLeft + 38 + BeatSliderWidth + 10 + 50 + 16 + 84 + 20, LineBreakWidth = 132;
     inline constexpr float HeadWidth = 184, HeadButtonWidth = 36, InspectorWidth = 348;
-    inline constexpr float RulerHeight = 28, LaneHeight = 152;
+    inline constexpr float RulerHeight = 20, LaneHeight = 96;
     inline constexpr float LaneTop = TrackTop + RulerHeight;
-    // The lane is the game's 228-pixel lane at the editor's height.
-    inline constexpr float LaneScale = LaneHeight / 228.0F;
+    // The lane from its top: the long notes' captions, the notes, the music's waveform.
+    inline constexpr float LaneCaptionHeight = 14, LaneWaveHeight = 20;
+    inline constexpr float LaneNotesTop = LaneTop + LaneCaptionHeight;
+    inline constexpr float LaneNotesHeight = LaneHeight - LaneCaptionHeight - LaneWaveHeight;
+    inline constexpr float LaneWaveTop = LaneNotesTop + LaneNotesHeight;
+    // The game's big note, 192 pixels, fills the notes' height.
+    inline constexpr float LaneScale = LaneNotesHeight / 192.0F;
     inline constexpr float JudgeOffset = LaneHeight * .62F;
 
     enum class Channel
     {
         Notes,
-        Music,
         Timing,
         ScrollSpeed,
         Volume,
@@ -50,8 +54,8 @@ namespace editor_layout
         HitSounds,
         Zones,
     };
-    inline constexpr std::size_t ChannelCount = 8;
-    inline constexpr std::array<float, ChannelCount> ChannelHeights{LaneHeight, 40, 44, 52, 46, 44, 42, 57};
+    inline constexpr std::size_t ChannelCount = 7;
+    inline constexpr std::array<float, ChannelCount> ChannelHeights{LaneHeight, 44, 52, 46, 44, 42, 57};
     [[nodiscard]] constexpr float ChannelTop(Channel channel) noexcept
     {
         float top = TrackTop + RulerHeight;
