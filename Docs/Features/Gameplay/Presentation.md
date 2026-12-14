@@ -201,6 +201,8 @@
 풍선·뎅뎅([UI-02](../../Design/Decisions.md#ui-02-ui-리디자인)):
 
 - 롱노트 body/tail 없이 전용 PNG만 쓴다. 원판 중심이 노트 위치다.
+- 색은 PNG에 들어 있다(코드는 곱하지 않는다). 기본 스킨의 풍선(`Balloon`, `BalloonProcessing`)은 Don 노트가 화면에 보이는
+  색(회색 노트 그림 × `DonRed`)이고, 뎅뎅은 롤과 같은 금색이다. 스킨을 바꾸면 그 스킨의 그림 색이 그대로 보인다.
 - 시작~종료 시각에 입력이 없으면 판정원에 멈춘다. 첫 유효 입력부터 화면 가운데 처리 그림(`BalloonProcessing`·`DengDengProcessing`)으로 바뀐다.
 - Balloon은 `accepted/required` 진행률만큼 0.72→1.10배로 커지고, 완료하면 1.40배까지 커지며 200 ms 동안 사라진다(터짐).
 - DengDeng은 0.6초에 한 바퀴 시계 방향으로 돌고, 완료하면 200 ms 페이드아웃한다.
