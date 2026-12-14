@@ -229,7 +229,7 @@ namespace
         const UiFonts fonts{assets};
         const auto themeOwner = std::make_unique<UiTheme>(fonts); // On the heap: tests keep their stack small.
         QuietTextHost host;
-        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, *themeOwner); // On the heap, as the theme.
+        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, *themeOwner);
         EditorView &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, windowSize, nullptr, nullptr, &host});
         state.SelectTab(EditorTab::Audio);
@@ -345,7 +345,7 @@ namespace
         const UiFonts fonts{assets};
         const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
         const UiTheme &theme = *themeOwner;
-        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme); // On the heap, as the theme.
+        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme);
         EditorView &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, windowSize});
         const auto build = [&] {

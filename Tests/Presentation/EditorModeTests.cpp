@@ -438,7 +438,7 @@ namespace
         state.ZoomAudioIn();
         Accept(state.Seek(0));
         state.SelectTab(EditorTab::Audio);
-        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme); // On the heap, as the theme.
+        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme);
         EditorView &view = *viewOwner;
         view.Initialize(services);
         visuals.Render({});
@@ -2427,7 +2427,7 @@ namespace
         const UiTheme &theme = *themeOwner;
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern, EffectDocument{}));
         state.Initialize();
-        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme); // On the heap, as the theme.
+        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme);
         EditorView &view = *viewOwner;
         view.Initialize(services);
         const EditorActionContext context{view, state, texts};
