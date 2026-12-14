@@ -53,7 +53,7 @@ namespace song_select
 
         // Song list column (local to the list column).
         constexpr PhantomCore::Rect Tabs{16.0F, 16.0F, 336.0F, 34.0F};
-        constexpr PhantomCore::Rect SearchField{28.0F, 68.0F, 336.0F, 40.0F};
+        constexpr PhantomCore::Rect SearchField{Tabs.x, 68.0F, Tabs.width, 40.0F}; // Same left and right edges as the tabs.
         constexpr PhantomCore::Rect SortSelector{16.0F, 118.0F, 248.0F, 32.0F};
         constexpr PhantomCore::Rect FilterButton{272.0F, 118.0F, 80.0F, 32.0F};
         constexpr float ViewportTop = 160.0F;
@@ -75,6 +75,11 @@ namespace song_select
         // Song detail column (local to the detail column, centred horizontally).
         constexpr float JacketSize = 196.0F;
         constexpr float JacketTop = 51.5F;
+        // The frame picture (Detail.Jacket, Detail.JacketEmpty) is the jacket's square with its top left corner at the
+        // picture's top left: a white border JacketBorder wide inside the square, and the shadow band JacketShadow wide
+        // along its right and bottom edges. The cover fills the square inside the border.
+        constexpr float JacketBorder = 3.0F;
+        constexpr float JacketShadow = 10.0F;
         constexpr float ArtistTop = 265.5F;
         constexpr float TitleTop = 293.5F;
         constexpr float CreatorTop = 335.5F;

@@ -19,7 +19,7 @@ struct MusicSelectTextSet
     std::wstring_view unsupportedModePrefix;
     std::wstring_view patternErrorPrefix;
     std::wstring_view unknownChartError;
-    std::wstring_view newDifficulty, convertOsu, convertOsuHelp;
+    std::wstring_view newDifficulty, convertOsu;
 };
 
 [[nodiscard]] MusicSelectTextSet MusicSelect(const TextCatalog &texts);
