@@ -77,12 +77,21 @@ SongSelectBoard::SongSelectBoard(Visual2DCanvas &canvas, std::string name, const
     SetCornerRadius(*columnRule_, 0.0F);
 }
 
+bool SongSelectBoard::SetShift(const float shift)
+{
+    if (shift_ == shift)
+        return false;
+    shift_ = shift;
+    board_->SetPosition({shift_, 0.0F});
+    return true;
+}
+
 void SongSelectBoard::Layout(const Size canvasSize, const SongSelectFrame &frame)
 {
     const float height = layout::CanvasSize.height;
     // The board holds the 16:9-or-wider arrangement and is scaled as a whole on narrower screens.
     board_->SetSize({frame.width, height});
-    board_->SetPosition({0.0F, 0.0F});
+    board_->SetPosition({shift_, 0.0F});
     board_->Transform().SetScale(frame.scale, frame.scale, 1.0F);
     background_->SetBounds({0.0F, 0.0F, frame.width, height});
     LayoutLetterbox(canvasSize, frame);

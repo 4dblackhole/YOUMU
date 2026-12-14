@@ -119,6 +119,8 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
     }
     UpdateRecords();
     options_->Update(deltaSeconds);
+    if (parts_->board.SetShift(options_->ScreenShift()))
+        inputRouter_.InvalidateHitTest();
     const bool controlDown =
         input.IsKeyDown(VK_LCONTROL) || input.IsKeyDown(VK_RCONTROL);
     const bool optionsShortcut = controlDown && input.WasKeyPressed(static_cast<std::uint16_t>('O'));
@@ -127,7 +129,7 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
     // F1 opens Play options straight away (game song select only). The opening frame ends here so the
     // panel does not also read this F1 as its close key.
     const bool playOptionsShortcut = parts_->footer.HasPlayOptions() && input.WasKeyPressed(VK_F1);
-    if (playOptionsShortcut && !IsSelectionModalVisible() && !options_->IsVisible())
+    if (playOptionsShortcut && !IsSelectionModalVisible() && !options_->IsOpen())
     {
         OpenPlayOptions();
         UpdateSearchInputVisibility();
@@ -135,7 +137,7 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
     }
     ProcessPointer(rawInput);
     // Hints rest while a panel, the options drawer or the right-click menu covers the screen.
-    const bool covered = IsSelectionModalVisible() || options_->IsVisible() || songMenu_.IsOpen();
+    const bool covered = IsSelectionModalVisible() || options_->IsOpen() || songMenu_.IsOpen();
     songList_.RefreshNameHints();
     tooltip_->Update(deltaSeconds, input, inputRouter_.HoveredNode(), !covered, canvasPointer_);
     // Panels are processed in order; the first one that consumes input stops the rest.
@@ -480,7 +482,7 @@ void MusicSelectView::UpdateSearchInputVisibility()
     if (!parts_)
         return;
     // Whatever covers the field takes the keyboard from it.
-    const bool covered = IsSelectionModalVisible() || options_->IsVisible() || alert_->IsOpen();
+    const bool covered = IsSelectionModalVisible() || options_->IsOpen() || alert_->IsOpen();
     const bool editing = keyboardRouter_.FocusedNode() == parts_->browser.Search().InputId();
     if ((covered || !visible_) && editing)
         LeaveSearch();

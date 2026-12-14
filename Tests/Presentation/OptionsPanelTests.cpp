@@ -329,7 +329,8 @@ namespace
         Check(!panel.ProcessAction(Select(canvas, "Options.Language.Combo", 1)),
               "Pending selections must be ignored during panel closing.");
         panel.Update(.05);
-        Check(panel.IsVisible() && panel.HandleKey(VK_ESCAPE, router), "Repeated ESC during closing must be consumed.");
+        Check(panel.IsVisible() && !panel.IsOpen() && !panel.HandleKey(VK_ESCAPE, router),
+              "While it slides out the drawer already leaves ESC to its host.");
         panel.Update(.2);
         Check(!panel.IsVisible() && !panel.HandleKey(VK_ESCAPE, router),
               "A closed panel must release ESC to its host.");
@@ -1923,28 +1924,25 @@ namespace
         InputStateTestAccess::Wheel(wheel, -100);
         static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
 
-        // Up/Down step through the rail and expand its names; a pointer move folds them again.
+        // Up and Down are no keys of the drawer; only the pointer resting on the rail expands its names.
         auto &rail = FindNode(canvas.Root(), "Options.Rail");
+        Check(Lit(canvas, "Input"), "The last section is lit at the bottom.");
         InputState keys;
         InputStateTestAccess::Key(keys, VK_UP);
-        Check(panel.ProcessInput(keys, Point{0, 0}, {}, router) && Lit(canvas, "Audio"),
-              "Up moves to the previous section.");
+        Check(!panel.ProcessInput(keys, Point{0, 0}, {}, router) && Lit(canvas, "Input"), "Up moves to no other section.");
         panel.Update(.016);
-        Check(rail.BoundsInCanvas().width == 184 &&
-                  FindNode(FindNode(canvas.Root(), "Options.Rail.Audio"), "Label").IsVisible(),
-              "Keyboard navigation expands the rail with section names.");
+        Check(rail.BoundsInCanvas().width == 64, "A key does not expand the rail.");
         InputState move;
         InputStateTestAccess::Move(move);
-        static_cast<void>(panel.ProcessInput(move, Point{0, 0}, {}, router));
-        panel.Update(.016);
-        Check(rail.BoundsInCanvas().width == 64, "A pointer move folds the keyboard expansion.");
         const auto railBounds = rail.BoundsInCanvas();
         const Point onRail{railBounds.x + 20, railBounds.y + 300};
         static_cast<void>(panel.ProcessInput(move, onRail, {}, router));
         panel.Update(.2);
         Check(rail.BoundsInCanvas().width == 64, "The rail waits before expanding under the pointer.");
         panel.Update(.15);
-        Check(rail.BoundsInCanvas().width == 184, "Resting on the rail expands it over the body.");
+        Check(rail.BoundsInCanvas().width == 184 &&
+                  FindNode(FindNode(canvas.Root(), "Options.Rail.Audio"), "Label").IsVisible(),
+              "Resting on the rail expands it over the body with section names.");
         static_cast<void>(panel.ProcessInput(move, Point{railBounds.x + 300, railBounds.y + 300}, {}, router));
         panel.Update(.016);
         Check(rail.BoundsInCanvas().width == 64, "Leaving the expanded rail folds it at once.");
