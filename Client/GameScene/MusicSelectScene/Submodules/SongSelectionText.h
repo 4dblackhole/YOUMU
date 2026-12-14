@@ -71,19 +71,28 @@ namespace song_select
         return artist.empty() ? std::wstring{display_text::NoValue} : artist;
     }
 
-    // Every notation of a block, the romanized line first, for the tooltip of a line that shows one.
+    // Between the names a tooltip lists.
+    inline constexpr const wchar_t *NameSeparator = L" · ";
+
+    // Every notation of a block for the tooltip of a line that shows one: the first, the romanized one after it as in
+    // the file, then the others.
     [[nodiscard]] inline std::wstring AllNames(const std::vector<std::string> &values, const std::string_view romanized)
     {
-        std::wstring names = DecodeDisplayText(romanized);
+        std::wstring names;
+        const auto add = [&names](const std::string_view name) {
+            if (!name.empty())
+                names += (names.empty() ? L"" : NameSeparator) + DecodeDisplayText(name);
+        };
+        bool romanizedAdded = false;
         for (const auto &value : values)
         {
             if (value.empty() || value == romanized)
                 continue;
-            if (!names.empty())
-                names += L" · ";
-            names += DecodeDisplayText(value);
+            add(value);
+            if (!std::exchange(romanizedAdded, true))
+                add(romanized);
         }
-        return names;
+        return romanizedAdded ? names : DecodeDisplayText(romanized);
     }
 
     [[nodiscard]] inline std::size_t NameCount(const std::vector<std::string> &values, const std::string_view romanized)
@@ -100,13 +109,31 @@ namespace song_select
         return name.empty() ? pattern.patternPath.stem().wstring() : DecodeDisplayText(name);
     }
 
-    // The representative (first) maker; empty when the chart names none. Makers are different
-    // people, so only the romanized line replaces the first one, never another maker.
+    // One maker in the chosen notation; as written when they have no romanized name.
+    [[nodiscard]] inline std::wstring MakerName(const PatternMaker &maker, const TextNotation notation)
+    {
+        return DecodeDisplayText(NotationText(maker.name, maker.romanized, notation));
+    }
+
+    // The representative (first) maker; empty when the chart names none.
     [[nodiscard]] inline std::wstring MakerName(const SongCatalogPattern &pattern, const TextNotation notation)
     {
         const auto &makers = pattern.pattern.makers;
-        const std::string_view first = makers.empty() ? std::string_view{} : std::string_view{makers.front()};
-        return DecodeDisplayText(NotationText(first, pattern.pattern.romanizedMaker, notation));
+        return makers.empty() ? std::wstring{} : MakerName(makers.front(), notation);
+    }
+
+    // Every maker in the chosen notation, for the tooltip of the line that shows the first. Makers are different
+    // people, so each is named once.
+    [[nodiscard]] inline std::wstring AllMakers(const SongCatalogPattern &pattern, const TextNotation notation)
+    {
+        std::wstring names;
+        for (const auto &maker : pattern.pattern.makers)
+        {
+            const auto name = MakerName(maker, notation);
+            if (!name.empty())
+                names += (names.empty() ? L"" : NameSeparator) + name;
+        }
+        return names;
     }
 
     [[nodiscard]] inline std::wstring Lowercase(std::wstring value)

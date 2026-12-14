@@ -18,7 +18,7 @@ enum class EditorChange : std::uint8_t
     Forms,     // The Timing and effect drafts.
     Score,     // The division, the spacing, the first measure.
     Transport, // Playing, its rate, the metronome, the audio window.
-    Status,    // The status line and the saved path.
+    Status,    // The status line.
     Mode,      // The mode's own state (tool, placement, variant).
     Timeline,  // The timeline's range beyond the chart: the music's length once playback opened it.
     Lists,     // The open panel's list scrolled.

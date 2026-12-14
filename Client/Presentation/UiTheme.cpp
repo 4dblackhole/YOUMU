@@ -242,6 +242,10 @@ namespace
     constexpr float AudioStepSize = 15, AudioStepLineHeight = 2, AudioTextSize = 13;
     constexpr std::uint16_t AudioStepWeight = 800, AudioWindowWeight = 800, AudioCaptionWeight = 700;
     constexpr std::uint16_t FormLabelWeight = 700;
+    // The saved band over the editor: black, not the navy of the menus, so it reads as a notice (osu!).
+    constexpr Color SavedBandFill = ui_colors::Rgb(0x000000, .62F), SavedFileText = ui_colors::Rgb(0xFFFFFF, .8F);
+    constexpr float SavedTitleSize = 24, SavedFileSize = 13;
+    constexpr std::uint16_t SavedTitleWeight = 800, SavedFileWeight = 600;
     constexpr float TitleSize = 15, NameSize = 14, BadgeTextSize = 12, StatusSize = 13, LengthSize = 13;
     constexpr std::uint16_t TitleWeight = 800, NameWeight = 600, BadgeWeight = 800, StatusWeight = 600, LengthWeight = 700;
     // An alert's plain and irreversible buttons: a 2px underline, light at rest, strong while pointed or held.
@@ -475,8 +479,10 @@ namespace
         looks.modeBadge = ModeBadgeFill;
         looks.newBadge = theme::Sun;
         looks.unsaved = theme::Sun;
-        looks.status = Text(fonts, StatusSize, StatusWeight, theme::Caption);
-        looks.statusError = theme::Danger;
+        looks.status = Text(fonts, StatusSize, StatusWeight, theme::Danger);
+        looks.savedBand = SavedBandFill;
+        looks.savedTitle = Text(fonts, SavedTitleSize, SavedTitleWeight, ui_colors::White);
+        looks.savedFile = Text(fonts, SavedFileSize, SavedFileWeight, SavedFileText);
         looks.fieldFill = FieldFill;
         looks.fieldUnderline = FieldUnderline;
         looks.fieldDisabled = FieldDisabled;
