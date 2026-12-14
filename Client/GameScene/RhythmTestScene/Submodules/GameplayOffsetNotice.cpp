@@ -2,8 +2,6 @@
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
 
-#include <algorithm>
-#include <cmath>
 #include <stdexcept>
 
 using namespace PhantomCore;
@@ -11,7 +9,6 @@ using namespace PhantomCore;
 namespace
 {
     constexpr float PlateWidth = 280.0F, PlateHeight = 36.0F, PlateTop = 64.0F;
-    constexpr double HoldSeconds = 1.5, FadeSeconds = 0.3;
     constexpr float PlateAlpha = 0.85F;
 } // namespace
 
@@ -39,25 +36,24 @@ void GameplayOffsetNotice::Show(std::wstring text, const std::uint32_t width, co
     auto &label = *label_->GetComponent<TextVisualComponent>();
     label.SetFont(fonts_->Text(text));
     label.SetText(std::move(text));
-    elapsed_ = 0.0;
+    fade_.Restart();
     Update(0.0);
     static_cast<void>(handle_.SetVisible(true));
 }
 
 void GameplayOffsetNotice::Update(const double deltaSeconds)
 {
-    if (!handle_ || !std::isfinite(deltaSeconds))
+    if (!handle_)
         return;
-    elapsed_ += std::max(deltaSeconds, 0.0);
-    const double fade = std::clamp((elapsed_ - HoldSeconds) / FadeSeconds, 0.0, 1.0);
-    const auto alpha = static_cast<float>(1.0 - fade);
+    fade_.Advance(deltaSeconds);
+    const float alpha = fade_.Opacity();
     auto plate = ui_colors::theme::BrandDeep;
     plate.alpha = PlateAlpha * alpha;
     plate_->GetComponent<SpriteVisualComponent>()->SetTint(plate);
     auto text = ui_colors::White;
     text.alpha = alpha;
     label_->GetComponent<TextVisualComponent>()->SetTextColor(text);
-    if (fade >= 1.0)
+    if (fade_.Over())
         static_cast<void>(handle_.SetVisible(false));
 }
 

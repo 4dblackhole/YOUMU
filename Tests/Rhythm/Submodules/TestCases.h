@@ -37,6 +37,7 @@ namespace tests
     void TestScreenshotNotices();
     void TestScreenshotSteps();
     void TestToastMotion();
+    void TestNoticeFade();
     void TestIntervalRangeQueries();
     void TestLongViewportIndexEdits();
     void TestUnusedChartSoundsAreNotPrepared();
