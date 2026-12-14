@@ -95,6 +95,12 @@ namespace taiko_result_ui::layout
         return width;
     }
 
+    // The percent sign sits right after the accuracy number, whose width is the one the renderer drew.
+    constexpr PhantomCore::Rect AccuracyPercentBounds(const float numberWidth)
+    {
+        return {Margin + numberWidth + 4, 278, 32, 26};
+    }
+
     template <typename... Args> std::wstring Format(std::wstring_view value, Args &&...args)
     {
         return std::vformat(value, std::make_wformat_args(args...));

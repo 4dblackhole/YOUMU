@@ -14,7 +14,8 @@
 - 16:9~32:9는 논리 폭만 늘고 메뉴와 플레이어는 가운데다. 16:9보다 좁으면 16:9 배치 전체를 같은 비율로 줄이고 위아래에
   `#04070D` 띠, 32:9보다 넓으면 좌우에 띠를 둔다.
 - 배경은 스킨의 `[Logo] Background`(없으면 단색 하늘색)이고 그 위로 깃털(`Sky.Feather`)이 떨어진다.
-- 고른 메뉴 항목은 코발트 막대(`Menu.ButtonSelected`)에 깃털 커서(`SelectionCursor`)가 들어온다. 나머지는 `Menu.Button`.
+- 메뉴 항목은 화면(보드) 가운데에 선다. 고른 항목은 거기서 12 오른쪽으로 밀리고, 코발트 막대(`Menu.ButtonSelected`)에
+  깃털 커서(`SelectionCursor`)가 들어온다. 나머지는 `Menu.Button`.
   스킨 규칙은 [skin.ini](Assets.md#skinini와-씬별-이미지).
 
 ## 음악 플레이어

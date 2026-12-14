@@ -50,6 +50,8 @@ class TaikoResultView final : public IResultView
     void BuildGraphLabels(PhantomCore::Visual2DNode &root, const taiko_result_ui::GraphData &data);
     void BuildActions(PhantomCore::Visual2DNode &root);
     void UpdateRingTooltip(std::optional<PhantomCore::Point> pointer);
+    // Puts the percent sign right after the accuracy number once the renderer has measured it.
+    void PlaceAccuracyPercent();
     // Writes the slice's judgement, count and share into the tooltip's caption; returns the tooltip width.
     float WriteRingTooltipText(PhantomCore::Visual2DNode &tooltip, const taiko_result_ui::RingSlice &slice,
                                float height) const;
@@ -115,5 +117,7 @@ class TaikoResultView final : public IResultView
     };
     std::optional<HoveredSlice> hoveredSlice_;
     std::uint64_t textRevision_{};
+    PhantomCore::NodeId accuracyNumberId_{}, accuracyPercentId_{};
+    std::optional<float> percentPlacedFor_; // The number width the sign was last placed for; Build forgets it.
     LiveWindow window_;
 };

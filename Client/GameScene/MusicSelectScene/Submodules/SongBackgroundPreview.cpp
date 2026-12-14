@@ -9,12 +9,6 @@ using namespace PhantomCore;
 
 using namespace song_select;
 
-namespace
-{
-    // The exported frame is 309px for a 196px picture at 1.5x: 5 logical px of rim per side.
-    constexpr float JacketRim = 5.0F;
-}
-
 void SongBackgroundPreview::CreateBackground(Visual2DNode &board)
 {
     // Bottom to top: black under the fading pictures, the BG fading out, the selected chart's BG. Without a chart BG
@@ -179,9 +173,11 @@ void SongBackgroundPreview::LayoutImage()
 {
     if (previewImage_ == nullptr)
         return;
-    const Size size{std::max(preview_->NodeSize().width - JacketRim * 2, 1.0F),
-                    std::max(preview_->NodeSize().height - JacketRim * 2, 1.0F)};
-    previewImage_->SetBounds({JacketRim, JacketRim, size.width, size.height});
+    // The frame node is the jacket's square plus the shadow band along its right and bottom. Y is up, so the band is
+    // under the square: the cover sits one border in from the square's left and top.
+    const Size size{std::max(preview_->NodeSize().width - layout::JacketShadow - layout::JacketBorder * 2, 1.0F),
+                    std::max(preview_->NodeSize().height - layout::JacketShadow - layout::JacketBorder * 2, 1.0F)};
+    previewImage_->SetBounds({layout::JacketBorder, layout::JacketShadow + layout::JacketBorder, size.width, size.height});
     if (!previewImageSize_)
         return;
     const Size image = *previewImageSize_;
@@ -195,8 +191,8 @@ void SongBackgroundPreview::LayoutPreview(const Rect bounds)
 {
     if (!preview_)
         return;
-    preview_->SetBounds({bounds.x - JacketRim, bounds.y - JacketRim, bounds.width + JacketRim * 2,
-                         bounds.height + JacketRim * 2});
+    preview_->SetBounds({bounds.x, bounds.y - layout::JacketShadow, bounds.width + layout::JacketShadow,
+                         bounds.height + layout::JacketShadow});
     LayoutImage();
 }
 
