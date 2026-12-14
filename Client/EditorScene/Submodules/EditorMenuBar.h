@@ -2,9 +2,11 @@
 #include "PhantomCore.h"
 #include "Presentation/UiTheme.h"
 #include "Texts/TextCatalog.h"
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 enum class EditorMenuAction
 {
@@ -32,9 +34,9 @@ struct EditorMenuDocument
     [[nodiscard]] friend bool operator==(const EditorMenuDocument &, const EditorMenuDocument &) = default;
 };
 
-// The navy menu bar: File and Edit (engine buttons that open engine popup menus in the Canvas's overlays, each item
-// with its key at the right end) and the document's names, mode and unsaved dot. It only names the chosen action; the
-// editor runs it.
+// The navy bar at the top: File and Edit (engine buttons that open engine popup menus in the Canvas's overlays, each
+// item with its key at the right end), the editor's tabs, and the document's names, mode and unsaved dot. It only names
+// the chosen action or tab; the editor runs it.
 class EditorMenuBar final
 {
   public:
@@ -50,6 +52,8 @@ class EditorMenuBar final
     void Resize(float frameWidth, float scale);
     // The document, the unsaved dot and the captions in the current language.
     void Show(const EditorMenuDocument &document, bool dirty);
+    // The editor's tabs (each as wide as it says, off ones locked) and the chosen one; the document's names follow.
+    void ShowTabs(std::vector<PhantomCore::Tab> tabs, std::size_t chosen);
     // Opens menu under its button, or closes it when it is the open one; another open menu closes. From the keyboard
     // the first item is pointed at, so Enter runs it.
     void Toggle(EditorMenu menu, bool keyboard);
@@ -59,11 +63,15 @@ class EditorMenuBar final
     void Restyle();
     // The open menu's list (its rows, for a test that presses them); null while none is open.
     [[nodiscard]] PhantomCore::Visual2DNode *OpenList() noexcept;
-    // An action of the bar's nodes: a click on File or Edit opens its menu, a menu's choice names its action.
+    // The tabs' node, for a test that reads and presses them; null outside Initialize and Shutdown.
+    [[nodiscard]] PhantomCore::Visual2DNode *Tabs() const noexcept { return tabs_.Get(); }
+    // An action of the bar's nodes: a click on File or Edit opens its menu, a menu's choice names its action, a
+    // press on another tab its index.
     struct Answer
     {
         bool handled{};
         std::optional<EditorMenuAction> action;
+        std::optional<std::size_t> tab;
     };
     [[nodiscard]] Answer Handle(const PhantomCore::Action &action);
     // Whether node is the bar or one of its parts (its controls take the pointer from the editor below).
@@ -72,6 +80,7 @@ class EditorMenuBar final
 
   private:
     void LayoutDocument();
+    [[nodiscard]] Answer HandleMenu(EditorMenu menu, const PhantomCore::Action &action);
     [[nodiscard]] PhantomCore::Visual2DNode &ButtonOf(EditorMenu menu) const noexcept;
 
     PhantomCore::Borrowed<const UiTheme> theme_;
@@ -80,11 +89,13 @@ class EditorMenuBar final
     PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
     PhantomCore::Borrowed<TextCatalog> texts_;
     // Nodes created under the frame node, owned by the Canvas.
-    PhantomCore::Borrowed<PhantomCore::Visual2DNode> bar_, file_, edit_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> bar_, file_, edit_, tabs_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> title_, artist_, pattern_, dirtyDot_, modeBadge_, modeLabel_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> newBadge_, newLabel_;
     EditorMenuDocument document_;
     float width_{1280}, scale_{1};
+    // The tabs' right end; the document's names start after it.
+    float tabsRight_{};
     // The open menu and its overlay.
     std::optional<EditorMenu> open_;
     PhantomCore::OverlayId overlay_{};

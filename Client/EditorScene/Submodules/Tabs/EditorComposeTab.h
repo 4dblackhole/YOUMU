@@ -46,7 +46,7 @@ class EditorComposeTab final : public EditorFormTab
     // The tool row's controls and the heads, declared once (again after a skin change).
     void Declare();
     void DeclareTools();
-    // The tool row: the view tabs, the Beat caption, division and field, and Line break; Preview hides all but the tabs.
+    // The tool row: the Beat caption, division and field, and Line break; Preview hides all of it.
     void ShowTools();
     void ShowLineBreak();
     void ShowHeads();
@@ -78,7 +78,7 @@ class EditorComposeTab final : public EditorFormTab
 
     struct Tools
     {
-        EditorForm::Id views, beatCaption, division, prefix, customDivision, lineBreak, menuAnchor;
+        EditorForm::Id beatCaption, division, prefix, customDivision, lineBreak, menuAnchor;
     };
     Tools tools_{};
     // The heads shown only in Realtime: on their own node under the form's, owned by the Canvas from Initialize until
@@ -86,10 +86,9 @@ class EditorComposeTab final : public EditorFormTab
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> headsNode_;
     std::optional<EditorForm> heads_;
     EditorForm::Id rulerPosition_{};
-    // The view tabs and Beat follow the view and the division; the captions the language; Line break the cursor's
-    // measure; the heads the time, the document, the open panel and the spacing.
+    // Beat follows the view and the division; Line break the cursor's measure; the heads the time, the document, the
+    // open panel and the spacing.
     EditorRevisionWatch toolsWatch_{EditorChange::Layout, EditorChange::Score};
-    EditorRevisionWatch captionsWatch_{};
     EditorRevisionWatch lineBreakWatch_{EditorChange::Time, EditorChange::Document, EditorChange::Layout};
     EditorRevisionWatch headsWatch_{EditorChange::Time, EditorChange::Document, EditorChange::Layout,
                                     EditorChange::Score};

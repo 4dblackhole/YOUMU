@@ -131,7 +131,7 @@ Rect EditorView::PanelBody() const noexcept
 {
     const float left = frame_.width - layout::InspectorWidth;
     return {left + 20, layout::TrackTop + 48 + 12, layout::InspectorWidth - 40,
-            layout::FooterTop - layout::TrackTop - 48 - 12 - 16};
+            layout::BodyBottom - layout::TrackTop - 48 - 12 - 16};
 }
 
 std::optional<Point> EditorView::DesignPoint(const InputState &input) const
@@ -401,7 +401,7 @@ EditorModeAreas EditorView::Areas() const noexcept
     const float right = ContentRight();
     areas.lane = {layout::HeadWidth, layout::LaneTop, right - layout::HeadWidth, layout::LaneHeight};
     areas.judgeX = layout::HeadWidth + layout::JudgeOffset;
-    areas.score = {0, layout::TrackTop, right, layout::FooterTop - layout::TrackTop};
+    areas.score = {0, layout::TrackTop, right, layout::BodyBottom - layout::TrackTop};
     areas.body = {0, layout::BodyTop, frame_.width, layout::BodyHeight};
     areas.background = buildBackground_;
     areas.musicMetadata = buildMusicMetadata_;

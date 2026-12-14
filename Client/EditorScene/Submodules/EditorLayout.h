@@ -10,21 +10,22 @@
 namespace editor_layout
 {
     inline constexpr float Height = 720, BaseWidth = 1280, MaximumWidth = 2560;
-    inline constexpr float MenuHeight = 36;
-    inline constexpr float TabsTop = MenuHeight, TabsHeight = 44, TabsLeft = 24, TabGap = 28;
-    inline constexpr float BodyTop = TabsTop + TabsHeight;
-    inline constexpr float FooterHeight = 64, FooterTop = Height - FooterHeight;
-    inline constexpr float BodyHeight = FooterTop - BodyTop;
+    // Top bar: the menus, the tabs TabsGap after them, the document's names, the mode badge.
+    inline constexpr float MenuHeight = 36, TabsGap = 20, TabGap = 20, DocumentGap = 24;
+    // From the bottom: the footer (Back, the status line, Save) and the transport row above it; the body is the rest.
+    inline constexpr float FooterHeight = 44, BackWidth = 140, SaveWidth = 160, StatusLeft = 8, StatusRight = 16;
+    inline constexpr float TransportHeight = 32, TransportTop = Height - FooterHeight - TransportHeight;
+    inline constexpr float BodyTop = MenuHeight, BodyBottom = TransportTop, BodyHeight = BodyBottom - BodyTop;
 
-    // Footer: Back block, transport, timeline, Save block. Blocks lean by Slant.
-    inline constexpr float Slant = 24, BackWidth = 172, SaveWidth = 196;
-    inline constexpr float PlaySize = 44, TimeWidth = 128, ControlHeight = 36;
-    inline constexpr float RateStepWidth = 30, RateValueWidth = 62;
-    inline constexpr float TimelineHeight = 28, TimelineTrack = 6;
+    // Transport: the view tabs, play and the two jumps, the time, the rate, the metronome, the timeline, the length.
+    // The view tabs take ViewsWidth, or more when their captions need it.
+    inline constexpr float ViewsWidth = 168, ViewTabsLeft = 16, ViewTabGap = 16;
+    inline constexpr float PlaySize = 28, TimeWidth = 88, ControlHeight = 24, ControlGap = 8, TransportGap = 16;
+    inline constexpr float RateStepWidth = 24, RateValueWidth = 52;
+    inline constexpr float TimelineHeight = 24, MinimumTimeline = 40, LengthWidth = 64;
 
     // Compose: tool row above the track area of channel heads and time axis.
     inline constexpr float ToolRowHeight = 52, TrackTop = BodyTop + ToolRowHeight;
-    inline constexpr float ViewTabsLeft = 16, ViewTabGap = 18;
     inline constexpr float ToolButtonWidth = 48, ToolStripPadding = 4, ToolStripLeft = 234;
     inline constexpr float ToolStripWidth = ToolButtonWidth * 7 + ToolStripPadding * 2;
     // Beat: caption, 1/1..1/16 slider, value and direct 1/N input.

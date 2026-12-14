@@ -75,26 +75,24 @@ class UiTheme final
     // Every dialog and alert: a navy scrim; a panel scales down only where it does not fit the screen.
     [[nodiscard]] const PhantomCore::ModalStyle &Dialog() const noexcept { return dialog_; }
     // The chart editor's shell: the menu bar's File and Edit and their light menus (the key at each item's right end),
-    // the tab bar, Back and Save (the skin's Buttons.SlantRight / SlantLeft shapes tinted, boxes without them), the
-    // transport's play and pause (the skin's icons), the playback rate's steps and value (cobalt over a gold line once
-    // it is not 1.00x), the footer timeline (the skin's Editor Timeline pictures; the thumb by default) and the beat
-    // division slider (the skin's Editor Division pictures, colours by default).
+    // the tabs, Back and Save (the skin's Buttons.SlantRight / SlantLeft shapes tinted, boxes without them) and the
+    // beat division slider (the skin's Editor Division pictures, colours by default).
     struct EditorLooks
     {
         PhantomCore::ButtonStyle menuButton;
         PhantomCore::PopupMenuStyle menu;
         PhantomCore::TabStyle tabs;
-        PhantomCore::ButtonStyle back, save, play, pause, rateStep, rate, changedRate;
-        PhantomCore::SliderStyle timeline, division;
-        // The bars: the navy menu bar, the tab bar's and the footer's light fills, their rules, and the cover that
-        // dims them under a dialog drawn on the editor's surface.
-        PhantomCore::Color menuBar, tabBar, footer, rule, cover;
+        PhantomCore::ButtonStyle back, save;
+        PhantomCore::SliderStyle division;
+        // The bars: the navy menu bar, the footer's light fill, the bars' rules, and the cover that dims them under a
+        // dialog drawn on the editor's surface.
+        PhantomCore::Color menuBar, footer, rule, cover;
         // The menu bar's names: title, · artist, [difficulty], the mode badge and the New badge with their fills, and
         // the unsaved dot.
         PhantomCore::ControlTextStyle title, artist, pattern, mode, newLabel;
         PhantomCore::Color modeBadge, newBadge, unsaved;
-        // The status line (a saved path in the caption colour, an error in red) and the length after the timeline.
-        PhantomCore::ControlTextStyle status, length;
+        // The status line (a saved path in the caption colour, an error in red).
+        PhantomCore::ControlTextStyle status;
         PhantomCore::Color statusError;
         // An inline field's white box and its underline, and the box of a field that takes no typing.
         PhantomCore::Color fieldFill, fieldUnderline, fieldDisabled;
@@ -102,9 +100,8 @@ class UiTheme final
         PhantomCore::ControlTextStyle formLabel;
         // A form's switch: the whole row, its caption before the track.
         PhantomCore::SwitchStyle formSwitch;
-        // Compose: the view tabs (Realtime, Score, Preview), the Beat row (its caption, the division, the 1/ before the
-        // field) and the Line break toggle off and on.
-        PhantomCore::TabStyle viewTabs;
+        // Compose: the Beat row (its caption, the division, the 1/ before the field) and the Line break toggle off and
+        // on.
         PhantomCore::ControlTextStyle beatCaption, beatValue, beatPrefix;
         PhantomCore::ButtonStyle toggle, toggleOn;
         // The channel heads: the icon column closed and open (the channel sets its icon on a copy), the caption over the
@@ -127,6 +124,20 @@ class UiTheme final
         PhantomCore::ControlTextStyle audioWindow, audioCaption;
     };
     [[nodiscard]] const EditorLooks &Editor() const noexcept { return editor_; }
+    // The chart editor's transport row: the Compose view tabs, play and pause and the jumps to the first and the last
+    // note (the skin's icons), the playback rate's steps and value (cobalt over a gold line once it is not 1.00x), the
+    // metronome (its caption, then a small track), the timeline (the skin's Editor Timeline pictures; the thumb by
+    // default) and the length after it.
+    struct TransportLooks
+    {
+        PhantomCore::Color fill;
+        PhantomCore::TabStyle views;
+        PhantomCore::ButtonStyle play, pause, firstNote, lastNote, rateStep, rate, changedRate;
+        PhantomCore::SwitchStyle metronome;
+        PhantomCore::SliderStyle timeline;
+        PhantomCore::ControlTextStyle length;
+    };
+    [[nodiscard]] const TransportLooks &Transport() const noexcept { return transport_; }
     // The replay's strip at the bottom of the play screen: Back, the transport and the playback rate look like the
     // editor's; the bar is the play screen's progress bar (the skin's InGame Progress pictures), higher.
     struct ReplayLooks
@@ -181,6 +192,7 @@ class UiTheme final
     const PhantomCore::ButtonStyle dangerButton_;
     // Filled again from the skin by Refresh.
     EditorLooks editor_;
+    TransportLooks transport_;
     ReplayLooks replay_;
     // The skin images the styles name: the last Refresh's, and the one before it, which screens may still draw until
     // they see the new revision (the next frame).

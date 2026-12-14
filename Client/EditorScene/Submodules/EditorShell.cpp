@@ -2,16 +2,10 @@
 #include "EditorLayout.h"
 #include "EditorNodes.h"
 #include "EditorSupport.h"
-#include "EditorValueParsing.h"
-#include "Presentation/DisplayText.h"
-#include "Presentation/UiColors.h"
 #include "Presentation/UiKit.h"
 #include "Texts/EditorScene/EditorTexts.h"
 #include <algorithm>
-#include <array>
-#include <cmath>
 #include <cwctype>
-#include <format>
 #include <optional>
 #include <utility>
 
@@ -21,48 +15,13 @@ namespace layout = editor_layout;
 namespace
 {
     constexpr std::int32_t ShellZ = 3;
-    constexpr float HalfHeight = layout::Height * .5F, LineShare = 1.36F;
-    constexpr float RuleThickness = 1, TabTop = 4, TabHeight = 40;
-    constexpr float StatusGap = 24, LengthRoom = 4, Gap = 12;
-    // The timeline's thumb travels between these insets of the drawn track.
-    constexpr float TimelineInset = 4, MinimumTimeline = 40;
-    constexpr double RateUnit = 1, RateTolerance = 1e-9;
-
-    [[nodiscard]] std::wstring TimeLabel(const double milliseconds)
-    {
-        const auto rounded = static_cast<std::int64_t>(std::llround(milliseconds));
-        const auto absolute = rounded < 0 ? -rounded : rounded;
-        const auto sign = rounded < 0 ? display_text::Minus : std::wstring_view{};
-        return std::format(L"{}{}:{:02}.{:03}", sign, absolute / 60'000, absolute / 1000 % 60,
-                           absolute % 1000);
-    }
-
-    // rect from the top-left of a parent height high to the parent's own Y-up coordinates.
-    [[nodiscard]] Rect Within(const Rect rect, const float height) noexcept
-    {
-        return {rect.x, height - rect.y - rect.height, rect.width, rect.height};
-    }
-
-    // A line of text centred in rect (frame coordinates from the top-left of a parent height high).
-    [[nodiscard]] Rect Line(const Rect rect, const float size, const float height) noexcept
-    {
-        const float line = size * LineShare;
-        return Within({rect.x, rect.y + (rect.height - line) * .5F, rect.width, line}, height);
-    }
-
-    void Tint(Visual2DNode &node, const Color colour)
-    {
-        node.GetComponent<SpriteVisualComponent>()->SetTint(colour);
-    }
 } // namespace
 
 EditorShell::EditorShell(const UiTheme &theme) noexcept
-    : theme_(theme), menus_(theme),
-      watches_{EditorRevisionWatch{EditorChange::Document, EditorChange::Layout}, EditorRevisionWatch{EditorChange::Layout},
-               EditorRevisionWatch{EditorChange::Status, EditorChange::Layout},
-               EditorRevisionWatch{EditorChange::Layout, EditorChange::Document}, EditorRevisionWatch{EditorChange::Transport},
-               EditorRevisionWatch{EditorChange::Time, EditorChange::Transport, EditorChange::Document, EditorChange::Timeline},
-               EditorRevisionWatch{EditorChange::Document, EditorChange::Timeline}}
+    : theme_(theme), menus_(theme), transport_(theme),
+      watches_{{EditorRevisionWatch{EditorChange::Document, EditorChange::Layout},
+                EditorRevisionWatch{EditorChange::Layout}, EditorRevisionWatch{EditorChange::Status},
+                EditorRevisionWatch{EditorChange::Layout, EditorChange::Document}}}
 {
 }
 
@@ -73,78 +32,41 @@ void EditorShell::Initialize(Visual2DCanvas &canvas, Visual2DNode &frame, TextCa
     tabKeys_ = tabKeys;
     frame_ = frame;
     menus_.Initialize(canvas, frame, texts);
+    transport_.Initialize(frame, texts, std::move(commands.transport));
     const auto &looks = theme_->Editor();
-
-    tabBar_ = CreatePanel(frame, {}, "Editor.TabBar");
-    tabBar_->SetZIndex(ShellZ);
-    tabRule_ = CreatePanel(*tabBar_, {}, "Editor.TabBar.Rule");
-    tabs_ = ui_kit::Tabs(looks.tabs, *tabBar_, layout::TabGap, "Editor.Tabs");
-    status_ = CreateLabel(*tabBar_, {}, L"", "Editor.Status");
-
     footerNode_ = CreatePanel(frame, {0, 0, layout::BaseWidth, layout::FooterHeight}, "Editor.Footer");
     footerNode_->SetZIndex(ShellZ);
-    footerRule_ = CreatePanel(*footerNode_, {}, "Editor.Footer.Rule");
-    rateFrame_ = CreatePanel(*footerNode_, {}, "Editor.Rate.Frame");
-    timeline_ = ui_kit::Slider(looks.timeline, *footerNode_, {}, {0, 1, 0}, 0, 0, "Editor timeline");
-    length_ = CreateLabel(*footerNode_, {}, L"", "Editor.Length");
-
+    status_ = CreateLabel(*footerNode_, {}, L"", "Editor.Status");
     footer_.emplace(*theme_, *footerNode_);
-    EditorForm &footer = *footer_;
-    controls_.back = footer.Button({}, L"", looks.back, std::move(commands.back));
-    controls_.save = footer.Button({}, L"", looks.save, std::move(commands.save));
-    controls_.play = footer.Button({}, L"", looks.play, std::move(commands.playPause));
-    controls_.slower = footer.Button({}, std::wstring(display_text::Minus), looks.rateStep, std::move(commands.slower));
-    controls_.rate = footer.Button({}, L"", looks.rate, std::move(commands.resetRate));
-    controls_.faster = footer.Button({}, std::wstring(display_text::Plus), looks.rateStep, std::move(commands.faster));
-    controls_.time = footer.Field({}, L"", true, NumberCommit([](EditorWorkspace &state, const double milliseconds) {
-        return state.Seek(milliseconds);
-    }));
+    controls_.back = footer_->Button({}, L"", looks.back, std::move(commands.back));
+    controls_.save = footer_->Button({}, L"", looks.save, std::move(commands.save));
     Restyle();
-    PlaceBars();
+    PlaceFooter();
 }
 
 void EditorShell::Restyle()
 {
     const auto &looks = theme_->Editor();
     themeRevision_ = theme_->Revision();
-    Tint(*tabBar_, looks.tabBar);
-    Tint(*footerNode_, looks.footer);
-    for (Visual2DNode *rule : {tabRule_.Get(), footerRule_.Get(), rateFrame_.Get()})
-        Tint(*rule, looks.rule);
-    TabStyle tabs = looks.tabs;
-    tabs.gap = layout::TabGap;
-    ui_kit::TabsOf(*tabs_).SetStyle(std::move(tabs));
-    ui_kit::SliderOf(*timeline_).SetStyle(looks.timeline);
+    footerNode_->GetComponent<SpriteVisualComponent>()->SetTint(looks.footer);
     footer_->SetLook(controls_.back, looks.back);
     footer_->SetLook(controls_.save, looks.save);
     menus_.Restyle();
-    // Every part shows again in the new looks (play and pause, the rate's).
-    for (EditorRevisionWatch &watch : watches_)
-        watch.Forget();
+    transport_.Restyle();
+    watches_.Forget();
 }
-
-
 
 void EditorShell::Shutdown() noexcept
 {
     menus_.Shutdown();
+    transport_.Shutdown();
     footer_.reset();
-    // The bars' ids are kept and every borrow into the bars ends before the frame removes them.
-    const auto idOf = [](const Borrowed<Visual2DNode> &node) {
-        return node ? std::optional<NodeId>{node->Id()} : std::nullopt;
-    };
-    const std::array bars{idOf(tabBar_), idOf(footerNode_)};
-    for (auto *node : {&tabBar_, &tabRule_, &tabs_, &status_, &footerNode_, &footerRule_, &rateFrame_, &timeline_,
-                       &length_})
-        node->Reset();
-    if (frame_)
-    {
-        for (const auto &bar : bars)
-        {
-            if (bar)
-                static_cast<void>(frame_->RemoveChild(*bar));
-        }
-    }
+    // The footer's id is kept and every borrow into it ends before the frame removes it.
+    const auto footer = footerNode_ ? std::optional<NodeId>{footerNode_->Id()} : std::nullopt;
+    status_.Reset();
+    footerNode_.Reset();
+    if (footer)
+        static_cast<void>(frame_->RemoveChild(*footer));
     frame_.Reset();
     texts_.Reset();
 }
@@ -152,59 +74,47 @@ void EditorShell::Shutdown() noexcept
 void EditorShell::Resize(const float frameWidth, const float scale)
 {
     width_ = frameWidth;
-    scale_ = scale;
     menus_.Resize(frameWidth, scale);
-    PlaceBars();
+    transport_.Resize(frameWidth);
+    PlaceFooter();
 }
 
-void EditorShell::PlaceBars()
+void EditorShell::PlaceFooter()
 {
-    if (tabBar_ == nullptr)
+    if (footerNode_ == nullptr)
         return;
-    tabBar_->SetBounds({-width_ * .5F, HalfHeight - layout::TabsTop - layout::TabsHeight, width_, layout::TabsHeight});
-    tabRule_->SetBounds({0, 0, width_, RuleThickness});
-    footerNode_->SetBounds({-width_ * .5F, -HalfHeight, width_, layout::FooterHeight});
-    footerRule_->SetBounds({0, layout::FooterHeight - RuleThickness, width_, RuleThickness});
+    constexpr float FooterHeight = layout::FooterHeight;
+    footerNode_->SetBounds({-width_ * .5F, -layout::Height * .5F, width_, FooterHeight});
+    footer_->Place(controls_.back, {0, 0, layout::BackWidth, FooterHeight});
+    const float saveX = width_ - layout::SaveWidth;
+    footer_->Place(controls_.save, {saveX, 0, layout::SaveWidth, FooterHeight});
+    // The status line reads from Back to Save.
+    const float left = layout::BackWidth + layout::StatusLeft;
+    const Rect status{left, 0, std::max(0.0F, saveX - layout::StatusRight - left), FooterHeight};
+    status_->SetBounds(editor_nodes::Line(status, theme_->Editor().status.size, FooterHeight));
     // Everything placed by the frame's width shows again.
-    for (EditorRevisionWatch &watch : watches_)
-        watch.Forget();
-}
-
-std::size_t EditorShell::Redraws(const Part part) const noexcept
-{
-    return redraws_[static_cast<std::size_t>(part)];
-}
-
-bool EditorShell::Moved(const Part part, const EditorWorkspace &state)
-{
-    const auto index = static_cast<std::size_t>(part);
-    if (!watches_[index].Moved(state.Revisions(), texts_->Revision(), width_))
-        return false;
-    ++redraws_[index];
-    return true;
+    watches_.Forget();
 }
 
 void EditorShell::Refresh(const EditorWorkspace &state)
 {
-    if (tabBar_ == nullptr)
+    if (footerNode_ == nullptr)
         return;
     // A skin change while the editor lives: every part takes the theme's new looks.
     if (theme_->Revision() != themeRevision_)
         Restyle();
-    if (Moved(Part::Menu, state))
+    const auto moved = [&](const Part part) {
+        return watches_.Moved(part, state.Revisions(), texts_->Revision(), width_);
+    };
+    if (moved(Part::Menu))
         ShowMenu(state);
-    if (Moved(Part::Tabs, state))
+    if (moved(Part::Tabs))
         ShowTabs(state);
-    if (Moved(Part::Status, state))
+    if (moved(Part::Status))
         ShowStatus(state);
-    if (Moved(Part::Captions, state))
+    if (moved(Part::Captions))
         ShowCaptions(state);
-    if (Moved(Part::Range, state))
-        ShowRange(state);
-    if (Moved(Part::Transport, state))
-        ShowTransport(state);
-    if (Moved(Part::Time, state))
-        ShowTime(state);
+    transport_.Refresh(state);
 }
 
 void EditorShell::ShowMenu(const EditorWorkspace &state)
@@ -222,26 +132,19 @@ void EditorShell::ShowMenu(const EditorWorkspace &state)
 void EditorShell::ShowTabs(const EditorWorkspace &state)
 {
     std::vector<Tab> tabs;
-    float width = 0;
     for (std::size_t index = 0; index < tabKeys_.size(); ++index)
     {
-        const auto tab = static_cast<EditorTab>(index);
-        std::wstring caption(texts_->Get(tabKeys_[index]));
-        const float tabWidth = editor_ui::EstimateTextWidth(caption, theme_->Editor().tabs.text.size) + 2;
-        width += tabWidth + (index > 0 ? layout::TabGap : 0);
         // A new difficulty opens only the tabs it can be made in until Create.
-        tabs.push_back({std::move(caption), tabWidth, !state.Creating() || OpensWhileCreating(tab)});
+        const bool enabled = !state.Creating() || OpensWhileCreating(static_cast<EditorTab>(index));
+        std::wstring caption(texts_->Get(tabKeys_[index]));
+        tabs.push_back(editor_nodes::CaptionTab(std::move(caption), theme_->Editor().tabs, enabled));
     }
-    tabsRight_ = layout::TabsLeft + width;
-    tabs_->SetBounds(Within({layout::TabsLeft, TabTop, width, TabHeight}, layout::TabsHeight));
-    auto &group = ui_kit::TabsOf(*tabs_);
-    group.SetTabs(std::move(tabs));
-    group.SetChosen(static_cast<std::size_t>(state.Tab()));
+    menus_.ShowTabs(std::move(tabs), static_cast<std::size_t>(state.Tab()));
 }
 
 void EditorShell::ShowStatus(const EditorWorkspace &state)
 {
-    // Status and the last saved file read at the right end of the tab bar.
+    // An error, or the last saved file.
     const auto savedPath = state.SavedPath().wstring();
     const bool saved = state.Status().empty() && !savedPath.empty();
     std::wstring text = saved ? texts_->Format("Editor.savedFormat", savedPath) : editor_ui::Wide(state.Status());
@@ -249,10 +152,7 @@ void EditorShell::ShowStatus(const EditorWorkspace &state)
     ControlTextStyle look = looks.status;
     if (!saved)
         look.color = looks.statusError;
-    const float left = tabsRight_ + StatusGap;
-    status_->SetBounds(Line({left, 0, std::max(0.0F, width_ - left - StatusGap), layout::TabsHeight}, look.size,
-                            layout::TabsHeight));
-    editor_nodes::ShowText(theme_->Fonts(), *status_, std::move(text), look, TextAlignment::Trailing);
+    editor_nodes::ShowText(theme_->Fonts(), *status_, std::move(text), look, TextAlignment::Leading);
 }
 
 void EditorShell::ShowCaptions(const EditorWorkspace &state)
@@ -264,107 +164,35 @@ void EditorShell::ShowCaptions(const EditorWorkspace &state)
     footer_->SetText(controls_.save, std::wstring(state.Creating() ? texts_->Get("Editor.create") : save));
 }
 
-void EditorShell::ShowRange(const EditorWorkspace &state)
-{
-    range_ = state.TimelineRangeMilliseconds();
-    const std::wstring length = TimeLabel(range_.second);
-    const auto &lengthLook = theme_->Editor().length;
-    const float lengthWidth = editor_ui::EstimateTextWidth(length, lengthLook.size) + LengthRoom;
-    editor_nodes::ShowText(theme_->Fonts(), *length_, length, lengthLook, TextAlignment::Leading);
-
-    // Back, the transport between, Save; the timeline takes what the transport leaves.
-    const float height = layout::FooterHeight, middle = height * .5F;
-    const Rect back{0, 0, layout::BackWidth, height};
-    const Rect save{width_ - layout::SaveWidth, 0, layout::SaveWidth, height};
-    const float areaLeft = layout::BackWidth + Gap, areaRight = save.x - 2 * Gap;
-    const Rect play{areaLeft, middle - layout::PlaySize * .5F, layout::PlaySize, layout::PlaySize};
-    const float controlTop = middle - layout::ControlHeight * .5F;
-    const Rect time{play.x + play.width + Gap, controlTop, layout::TimeWidth, layout::ControlHeight};
-    const float rateX = time.x + time.width + Gap;
-    const float rateWidth = layout::RateStepWidth * 2 + layout::RateValueWidth;
-    const float timelineX = rateX + rateWidth + Gap;
-    const float timelineRight = areaRight - lengthWidth - Gap;
-    const float timelineWidth = std::max(MinimumTimeline, timelineRight - timelineX);
-    EditorForm &footer = *footer_;
-    footer.Place(controls_.back, back);
-    footer.Place(controls_.save, save);
-    footer.Place(controls_.play, play);
-    footer.Place(controls_.time, time);
-    rateFrame_->SetBounds(Within({rateX - RuleThickness, controlTop - RuleThickness, rateWidth + RuleThickness * 2,
-                                  layout::ControlHeight + RuleThickness * 2},
-                                 height));
-    footer.Place(controls_.slower, {rateX, controlTop, layout::RateStepWidth, layout::ControlHeight});
-    footer.Place(controls_.rate, {rateX + layout::RateStepWidth, controlTop, layout::RateValueWidth, layout::ControlHeight});
-    footer.Place(controls_.faster, {rateX + layout::RateStepWidth + layout::RateValueWidth, controlTop,
-                                    layout::RateStepWidth, layout::ControlHeight});
-    timeline_->SetBounds(Within({timelineX + TimelineInset, middle - layout::TimelineHeight * .5F,
-                                 timelineWidth - TimelineInset * 2, layout::TimelineHeight},
-                                height));
-    length_->SetBounds(Line({timelineX + timelineWidth + Gap, 0, lengthWidth, height}, lengthLook.size, height));
-}
-
-void EditorShell::ShowTransport(const EditorWorkspace &state)
-{
-    const auto &looks = theme_->Editor();
-    EditorForm &footer = *footer_;
-    footer.SetLook(controls_.play, state.Playing() ? looks.pause : looks.play);
-    const bool changed = std::abs(state.PlaybackRate() - RateUnit) > RateTolerance;
-    footer.SetLook(controls_.rate, changed ? looks.changedRate : looks.rate);
-    footer.SetText(controls_.rate, std::format(L"{:.2f}{}", state.PlaybackRate(),
-                                                  texts_->Get(display_text::MultiplierSuffixKey)));
-    // While playing the field shows the running time and takes no typing.
-    footer.SetEnabled(controls_.time, !state.Playing());
-}
-
-void EditorShell::ShowTime(const EditorWorkspace &state)
-{
-    const double now = state.TimeMilliseconds();
-    // Paused, it shows whole milliseconds; a typed fraction still seeks there.
-    footer_->SetText(controls_.time, state.Playing() ? TimeLabel(now) : editor_nodes::WholeNumberText(now));
-    const auto [begin, end] = range_;
-    const double fraction = end > begin ? std::clamp((now - begin) / (end - begin), 0.0, 1.0) : 0.0;
-    ui_kit::SliderOf(*timeline_).SetValue(static_cast<float>(fraction));
-}
-
 EditorShell::Answer EditorShell::Handle(const Action &action, const EditorActionContext &context)
 {
-    if (tabBar_ == nullptr)
+    if (footerNode_ == nullptr)
         return {};
     if (const auto menu = menus_.Handle(action); menu.handled)
+    {
+        if (menu.tab.has_value() && *menu.tab < EditorTabCount)
+            context.state.SelectTab(static_cast<EditorTab>(*menu.tab));
         return {true, menu.action, {}};
-    if (action.source == tabs_->Id())
-    {
-        if (const auto chosen = action.SelectedIndex(); chosen.has_value() && *chosen < EditorTabCount)
-            context.state.SelectTab(static_cast<EditorTab>(*chosen));
-        return {true, {}, {}};
     }
-    if (action.source == timeline_->Id())
-    {
-        // Dragging seeks at every change, as a press on the track does.
-        if (action.Type() == ActionType::ValueChanged)
-        {
-            const auto [begin, end] = context.state.TimelineRangeMilliseconds();
-            const double value = ui_kit::SliderOf(*timeline_).Value();
-            context.state.ReportRefusal(context.state.Seek(std::round(std::lerp(begin, end, value))));
-        }
-        return {true, {}, {}};
-    }
-    const auto answer = footer_->Handle(action, context);
-    return {answer.handled, {}, answer.refused};
+    auto transport = transport_.Handle(action, context);
+    if (transport.handled)
+        return {true, {}, std::move(transport.refused)};
+    auto footer = footer_->Handle(action, context);
+    return {footer.handled, {}, std::move(footer.refused)};
 }
 
 std::optional<std::string> EditorShell::Update(const EditorActionContext &context)
 {
-    return footer_.has_value() ? footer_->Update(context) : std::nullopt;
+    return transport_.Update(context);
 }
 
 bool EditorShell::Editing() const
 {
-    return footer_.has_value() && footer_->Editing();
+    return transport_.Editing();
 }
 
 bool EditorShell::Contains(const Visual2DNode &node) const noexcept
 {
-    const bool bars = editor_nodes::IsWithin(node, tabBar_.Get()) || editor_nodes::IsWithin(node, footerNode_.Get());
-    return bars || menus_.Contains(node);
+    const bool bars = menus_.Contains(node) || transport_.Contains(node);
+    return bars || editor_nodes::IsWithin(node, footerNode_.Get());
 }
