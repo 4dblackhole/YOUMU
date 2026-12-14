@@ -140,7 +140,7 @@ void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, con
             continue;
         const int visual = TaikoEditorMode::VisualTool(n);
         const float radius = IsBig(n.keyType) ? bigRadius_ : normalRadius_;
-        if (mode.inspector_.IsSelected(n.sourceOrder) || state.SelectedNoteIds().contains(n.sourceOrder))
+        if (state.SelectedNoteIds().contains(n.sourceOrder))
             canvas.Box({point->x - radius - 4, point->y - radius - 4, (radius + 4) * 2, (radius + 4) * 2},
                        ui_colors::theme::Sun, radius + 4);
         canvas.Box({point->x - radius - 1, point->y - radius - 1, (radius + 1) * 2, (radius + 1) * 2}, White, radius + 1);

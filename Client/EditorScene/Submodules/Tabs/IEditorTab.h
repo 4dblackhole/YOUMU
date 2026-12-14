@@ -28,6 +28,8 @@ class IEditorTab
     virtual void SyncInput(bool usable) { static_cast<void>(usable); }
     // Keys after the shared shortcuts, without Ctrl or Alt, while no field types and no modal is open.
     virtual void UpdateKeys(const PhantomCore::InputState &input) { static_cast<void>(input); }
+    // Keys that act on the field being typed in, besides the text it takes itself.
+    virtual void UpdateTypingKeys(const PhantomCore::InputState &input) { static_cast<void>(input); }
     // One wheel step (+1 later) over the frame; the shell rebuilds afterwards.
     virtual void Wheel(int direction, std::optional<PhantomCore::Point> point, bool control)
     {

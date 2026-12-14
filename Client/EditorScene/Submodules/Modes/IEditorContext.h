@@ -89,6 +89,8 @@ class IEditorContext
     [[nodiscard]] virtual std::optional<EditError> SetFirstMeasure(std::int64_t) = 0;
     virtual double TimeMilliseconds() const noexcept = 0;
     [[nodiscard]] virtual std::optional<EditError> Seek(double milliseconds) = 0;
+    // From the chart's start or its first note to the end of the chart or the music (the timeline's ends).
+    [[nodiscard]] virtual std::pair<double, double> TimelineRangeMilliseconds() const = 0;
     virtual void SelectTool(int) = 0;
     virtual void SelectTimingPosition(MusicalPosition) = 0;
     virtual void RequestRebuild() noexcept = 0;

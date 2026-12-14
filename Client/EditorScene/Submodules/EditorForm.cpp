@@ -90,7 +90,7 @@ EditorForm::Id EditorForm::Field(const Rect rect, std::wstring caption, const bo
     underline.GetComponent<SpriteVisualComponent>()->SetTint(theme_->Editor().fieldUnderline);
     auto &node = ui_kit::EditorField(*theme_, frame, {}, number, "Field");
     Visual2DNode *label = caption.empty() ? nullptr : &Caption(CaptionAbove(rect), std::move(caption));
-    const Id id = Add(node, FieldCommand{std::move(commit), {}}, label);
+    const Id id = Add(node, FieldCommand{std::move(commit), {}, {}}, label);
     items_.back().frame = frame;
     PlaceField(items_.back(), rect);
     return id;
@@ -265,6 +265,42 @@ void EditorForm::SetEnabled(const Id id, const bool enabled)
     }
 }
 
+void EditorForm::SetPlaceholder(const Id id, const std::wstring &text)
+{
+    const Item *item = Find(id);
+    const bool field = item != nullptr && std::holds_alternative<FieldCommand>(item->command);
+    if (field && Input(*item->node).Placeholder() != text)
+        Input(*item->node).SetPlaceholder(text);
+}
+
+void EditorForm::SetStep(const Id id, Step step)
+{
+    Item *item = Find(id);
+    if (auto *field = item != nullptr ? std::get_if<FieldCommand>(&item->command) : nullptr)
+        field->step = std::move(step);
+}
+
+std::wstring EditorForm::Typed(const Id id) const
+{
+    const Item *item = Find(id);
+    const bool field = item != nullptr && std::holds_alternative<FieldCommand>(item->command);
+    return field ? std::wstring(Input(*item->node).Text()) : std::wstring{};
+}
+
+void EditorForm::StepTyped(const int by)
+{
+    for (Item &item : items_)
+    {
+        auto *field = std::get_if<FieldCommand>(&item.command);
+        if (field == nullptr || !field->step || !Input(*item.node).HasKeyboardFocus())
+            continue;
+        // Like typing: the next Update reads the change, and leaving the field or Enter commits it.
+        Input(*item.node)
+            .SetText(editor_ui::Wide(field->step(editor_ui::Utf8(std::wstring(Input(*item.node).Text())), by)));
+        return;
+    }
+}
+
 void EditorForm::SetLook(const Id id, const ButtonStyle &look)
 {
     const Item *item = Find(id);
@@ -313,6 +349,8 @@ void EditorForm::Reset()
             static_cast<void>(parent_->RemoveChild(*caption));
     }
     items_.clear();
+    typed_ = nullptr;
+    submitted_ = nullptr;
     ++generation_;
 }
 
@@ -358,12 +396,25 @@ EditorForm::Answer EditorForm::Run(const std::size_t index, FieldCommand &field,
     {
         // Escape: the document's value comes back (the router already took the focus).
         input.SetText(field.edit.Cancel());
+        Notify(typed_, context);
         return {true, {}};
     }
     if (action.Type() != ActionType::TextSubmitted)
         return {true, {}};
     static_cast<void>(field.edit.Read(input.Text()));
-    return {true, CommitField({index, generation_}, context)};
+    const std::uint64_t generation = generation_;
+    auto refused = CommitField({index, generation}, context);
+    // A commit that declared the form again took the typing with it.
+    if (!refused && generation_ == generation)
+        Notify(submitted_, context);
+    return {true, std::move(refused)};
+}
+
+void EditorForm::Notify(const EditorAction &listener, const EditorActionContext &context)
+{
+    // A copy: it may declare the form again, which drops it.
+    if (const EditorAction run = listener)
+        run(context);
 }
 
 // Each command below is copied out before it runs: it may declare the form again and remove the item that held it.
@@ -410,6 +461,7 @@ std::optional<std::string> EditorForm::Update(const EditorActionContext &context
             refused = std::move(failed);
     }
     const std::uint64_t generation = generation_;
+    bool typed = false;
     // A commit that declares the form again ends the walk: the new fields start from their own state.
     for (std::size_t index = 0; index < items_.size() && generation_ == generation; ++index)
     {
@@ -418,12 +470,14 @@ std::optional<std::string> EditorForm::Update(const EditorActionContext &context
         if (field == nullptr)
             continue;
         const auto &input = Input(*item.node);
-        static_cast<void>(field->edit.Read(input.Text()));
+        typed = field->edit.Read(input.Text()) || typed;
         if (!field->edit.FocusLeft(input.HasKeyboardFocus()))
             continue;
         if (auto failed = CommitField({index, generation}, context))
             refused = std::move(failed);
     }
+    if (typed && generation_ == generation)
+        Notify(typed_, context);
     return refused;
 }
 

@@ -97,7 +97,7 @@ class EditorWorkspace final : public IEditorContext
         return request_;
     }
     [[nodiscard]] std::optional<EditError> PlaceNote(MusicalPosition position);
-    [[nodiscard]] std::pair<double, double> TimelineRangeMilliseconds() const;
+    [[nodiscard]] std::pair<double, double> TimelineRangeMilliseconds() const override;
     // Whether the song has a background sound to play and analyse: a Music file that is not known to be unreadable.
     [[nodiscard]] bool HasMusic() const;
     [[nodiscard]] RhythmTime ChartEnd() const;

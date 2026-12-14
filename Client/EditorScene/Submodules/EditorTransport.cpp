@@ -24,15 +24,6 @@ namespace
     // The view tabs' captions in ComposeView order.
     constexpr std::array<std::string_view, ComposeViewCount> ViewKeys{"Editor.realtime", "Editor.overview"};
 
-    [[nodiscard]] std::wstring TimeLabel(const double milliseconds)
-    {
-        const auto rounded = static_cast<std::int64_t>(std::llround(milliseconds));
-        const auto absolute = rounded < 0 ? -rounded : rounded;
-        const auto sign = rounded < 0 ? display_text::Minus : std::wstring_view{};
-        return std::format(L"{}{}:{:02}.{:03}", sign, absolute / 60'000, absolute / 1000 % 60,
-                           absolute % 1000);
-    }
-
     // A control height high at x, centred on the row (so the same from the row's top and from its bottom).
     [[nodiscard]] constexpr Rect Centred(const float x, const float width, const float height) noexcept
     {
@@ -222,7 +213,7 @@ void EditorTransport::Place(const float viewTabsWidth)
 void EditorTransport::ShowRange(const EditorWorkspace &state)
 {
     range_ = state.TimelineRangeMilliseconds();
-    editor_nodes::ShowText(theme_->Fonts(), *length_, TimeLabel(range_.second), theme_->Transport().length,
+    editor_nodes::ShowText(theme_->Fonts(), *length_, editor_nodes::TimeText(range_.second), theme_->Transport().length,
                            TextAlignment::Leading);
 }
 
@@ -244,7 +235,7 @@ void EditorTransport::ShowTime(const EditorWorkspace &state)
 {
     const double now = state.TimeMilliseconds();
     // Paused, it shows whole milliseconds; a typed fraction still seeks there.
-    form_->SetText(controls_.time, state.Playing() ? TimeLabel(now) : editor_nodes::WholeNumberText(now));
+    form_->SetText(controls_.time, state.Playing() ? editor_nodes::TimeText(now) : editor_nodes::WholeNumberText(now));
     const auto [begin, end] = range_;
     const double fraction = end > begin ? std::clamp((now - begin) / (end - begin), 0.0, 1.0) : 0.0;
     ui_kit::SliderOf(*timeline_).SetValue(static_cast<float>(fraction));
