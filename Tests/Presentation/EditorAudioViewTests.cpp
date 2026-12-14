@@ -321,9 +321,10 @@ namespace
               "After a skin change the Audio tool row is declared again.");
         Check(window->Text() == std::format(L"{:.1f} s", state.AudioWindow()), "The tool row shows the range again.");
         view.Shutdown();
-        std::cout << "Editor audio offset field: press anywhere in the box, Enter, refusal, Escape, Undo, a long offset "
-                     "and skin change passed."
-                  << std::endl;
+        std::cout
+            << "Editor audio offset field: press anywhere in the box, Enter, refusal, Escape, Undo, a long offset "
+               "and skin change passed."
+            << std::endl;
     }
 
     // With pixel images each spectrum tile is one texture; rectangles remain when slots run out.

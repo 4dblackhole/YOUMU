@@ -22,7 +22,8 @@ struct EditorModeAreas
                             editor_layout::ToolRowHeight};
     PhantomCore::Rect lane{editor_layout::HeadWidth, editor_layout::LaneTop,
                            editor_layout::BaseWidth - editor_layout::HeadWidth, editor_layout::LaneHeight};
-    // Where the lane's notes are: under their captions and over the waveform, which the common view draws over the lane.
+    // Where the lane's notes are: under their captions and over the waveform, which the common view draws over the
+    // lane.
     PhantomCore::Rect laneNotes{editor_layout::HeadWidth, editor_layout::LaneNotesTop,
                                 editor_layout::BaseWidth - editor_layout::HeadWidth, editor_layout::LaneNotesHeight};
     // Current-time x of the realtime lane (the judgement line).
