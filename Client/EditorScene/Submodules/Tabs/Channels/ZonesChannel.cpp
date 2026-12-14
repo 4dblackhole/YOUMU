@@ -1,15 +1,14 @@
 #include "ZonesChannel.h"
+#include <algorithm>
 #include <array>
 #include <string_view>
-#include <tuple>
 using namespace PhantomCore;
 
 using namespace editor_ui;
-namespace layout = editor_layout;
 
 namespace
 {
-    // The three rows of the head and the lane, in UiTheme's zoneColors order: each with its name and its command.
+    // The three rows of the graph and the head's squares, in UiTheme's zoneColors order.
     struct ZoneKind
     {
         std::string_view key;
@@ -19,27 +18,23 @@ namespace
         ZoneKind{"Editor.zoneSyncopation", EffectCommandType::SyncopationZone},
         ZoneKind{"Editor.zoneHighlight", EffectCommandType::Highlight},
         ZoneKind{"Editor.zoneBarLines", EffectCommandType::MeasureLineVisible}};
-    constexpr float ZoneRowHeight = 18, MarkInset = 8, MarkTop = 3.5F, MarkWidth = 3, MarkHeight = 11;
-    constexpr float NameInset = 17, NameWidth = 90, StateWidth = 40, StateInset = 10;
+    constexpr float SquareSize = 8, SquareGap = 4, SquareInset = 8;
+    // A graph row's name at its left end.
+    constexpr float NameInset = 8, NameWidth = 100, NameSize = 12;
 } // namespace
 
-void ZonesChannel::DeclareHead(EditorForm &heads)
+void ZonesChannel::DeclareHead(EditorForm &heads, const Rect row)
 {
-    ComposeChannel::DeclareHead(heads);
-    // The rows lie over the caption, which still takes the presses that open the panel.
-    constexpr float top = layout::ChannelTop(layout::Channel::Zones), h = layout::ChannelHeight(layout::Channel::Zones);
-    const auto &looks = view_.Theme().Editor();
-    static_cast<void>(heads.Box({layout::HeadButtonWidth + 1, top, layout::HeadWidth - layout::HeadButtonWidth - 2, h - 1},
-                                looks.zoneFill));
-    const float first = top + (h - ZoneRowHeight * 3) * .5F;
-    for (std::size_t i = 0; i < ZoneKinds.size(); ++i)
+    ComposeChannel::DeclareHead(heads, row);
+    // A square per zone at the row's right end, lit in the zone's colour while it is on.
+    float x = row.x + row.width - SquareInset - SquareSize;
+    for (auto square = squares_.rbegin(); square != squares_.rend(); ++square)
     {
-        const float y = first + ZoneRowHeight * static_cast<float>(i);
-        static_cast<void>(heads.Box({layout::HeadButtonWidth + MarkInset, y + MarkTop, MarkWidth, MarkHeight},
-                                    looks.zoneColors[i]));
-        rows_[i].name = heads.Label({layout::HeadButtonWidth + NameInset, y, NameWidth, ZoneRowHeight}, L"", looks.zoneName);
-        rows_[i].state = heads.Label({layout::HeadWidth - StateWidth - StateInset, y, StateWidth, ZoneRowHeight}, L"",
-                                     looks.zoneState, TextAlignment::Trailing);
+        const Rect at{x, row.y + (row.height - SquareSize) * .5F, SquareSize, SquareSize};
+        const auto index = static_cast<std::size_t>(squares_.rend() - square - 1);
+        static_cast<void>(heads.Box(at, view_.Theme().Compose().zoneOff));
+        *square = heads.Box(at, view_.Theme().Compose().zoneColors[index]);
+        x -= SquareSize + SquareGap;
     }
 }
 
@@ -49,20 +44,17 @@ void ZonesChannel::ShowHead(EditorForm &heads, const MusicalPosition cursor)
     for (std::size_t i = 0; i < ZoneKinds.size(); ++i)
     {
         const bool bars = ZoneKinds[i].type == EffectCommandType::MeasureLineVisible;
-        const bool on = AutomationValueAt(ZoneKinds[i].type, {}, bars ? 1 : 0) >= .5;
-        heads.SetText(rows_[i].name, std::wstring(texts_->Get(ZoneKinds[i].key)));
-        heads.SetText(rows_[i].state, on ? L"On" : L"Off");
+        heads.SetVisible(squares_[i], AutomationValueAt(ZoneKinds[i].type, {}, bars ? 1 : 0) >= .5);
     }
 }
 
-void ZonesChannel::DrawLane(const ComposeLane &lane)
+void ZonesChannel::DrawGraph(const ComposeGraph &graph)
 {
     // Three rows; bar lines off are dotted.
-    constexpr float Step = 3;
-    const float left = lane.left, right = lane.right;
-    constexpr float top = layout::ChannelTop(layout::Channel::Zones), h = layout::ChannelHeight(layout::Channel::Zones);
-    const float rowHeight = (h - 3) / 3;
-    const auto &colors = view_.Theme().Editor().zoneColors;
+    constexpr float Step = 3, ChipHeight = 18;
+    const float left = graph.Left(), right = graph.Right();
+    const float top = graph.area.y, rowHeight = (graph.area.height - 3) / 3;
+    const auto &colors = view_.Theme().Compose().zoneColors;
     for (std::size_t r = 0; r < ZoneKinds.size(); ++r)
     {
         const struct
@@ -77,7 +69,7 @@ void ZonesChannel::DrawLane(const ComposeLane &lane)
         const auto track = BuildAutomationTrack(state_->Document(), row.type, {}, true);
         for (float x = left; x < right; x += Step)
         {
-            const bool on = TrackValueAt(track, lane.axis.TimeAt(x), bars ? 1 : 0) >= .5;
+            const bool on = TrackValueAt(track, graph.axis.TimeAt(x), bars ? 1 : 0) >= .5;
             if (bars)
             {
                 Box({x, middle - (on ? 1.0F : 0.0F), Step, on ? 2.0F : 1.0F},
@@ -88,10 +80,12 @@ void ZonesChannel::DrawLane(const ComposeLane &lane)
             else if (on)
                 Box({x, rowTop + 3, Step, rowHeight - 6}, {row.color.red, row.color.green, row.color.blue, .38F});
         }
+        Label({left + NameInset, rowTop, NameWidth, rowHeight}, std::wstring(texts_->Get(ZoneKinds[r].key)),
+              {NameSize, ui_colors::theme::InkSoft, TextAlignment::Leading, 700});
         for (std::size_t i = 0; i < track.commands.size(); ++i)
         {
-            const float x = lane.axis.X(track.spans[i].first);
-            if (!lane.Visible(x, 80))
+            const float x = graph.axis.X(track.spans[i].first);
+            if (!graph.Visible(x, 80))
                 continue;
             const auto &command = *track.commands[i];
             const bool on = command.beginValue >= .5;
@@ -103,8 +97,7 @@ void ZonesChannel::DrawLane(const ComposeLane &lane)
                     text += L" 1/" + std::to_wstring(division * 4);
             }
             Chip(x, middle, text, on ? row.color : ui_colors::Faded(ui_colors::theme::BrandDeep, .7F),
-                 SelectedRow(RowOf(command)),
-                 rowHeight - 3);
+                 SelectedRow(RowOf(command)), std::min(ChipHeight, rowHeight - 3));
         }
     }
 }

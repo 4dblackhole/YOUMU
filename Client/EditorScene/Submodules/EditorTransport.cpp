@@ -22,8 +22,7 @@ namespace
     constexpr float TimelineInset = 4;
     constexpr double RateUnit = 1, RateTolerance = 1e-9;
     // The view tabs' captions in ComposeView order.
-    constexpr std::array<std::string_view, ComposeViewCount> ViewKeys{"Editor.realtime", "Editor.overview",
-                                                                       "Editor.preview"};
+    constexpr std::array<std::string_view, ComposeViewCount> ViewKeys{"Editor.realtime", "Editor.overview"};
 
     [[nodiscard]] std::wstring TimeLabel(const double milliseconds)
     {
@@ -42,11 +41,7 @@ namespace
 
     void ChooseView(const EditorActionContext &context, const std::size_t index)
     {
-        const auto view = static_cast<ComposeView>(index);
-        if (view == ComposeView::Preview)
-            context.state.SetPreview();
-        else
-            context.state.SetRealtime(view == ComposeView::Realtime);
+        context.state.SetRealtime(static_cast<ComposeView>(index) == ComposeView::Realtime);
     }
 } // namespace
 

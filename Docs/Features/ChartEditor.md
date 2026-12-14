@@ -1,6 +1,6 @@
 # 차트 에디터
 
-YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋이고 플레이 모습은 Compose의 Preview로 본다.
+YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋이고 플레이 모습은 Compose의 Realtime 보기 위쪽 Preview로 본다.
 진입은 타이틀 → Editor → [에디터 곡 선택](EditorSongSelect.md)의 난이도 또는 [새 난이도](#새-난이도)다.
 결정: [EDIT-01·02](../Design/Decisions.md#edit-01-에디터), [UI-01](../Design/Decisions.md#ui-01-화면과-키-설정),
 [UI-02](../Design/Decisions.md#ui-02-ui-리디자인). 시안: [UI 리디자인](../Design/UI.md#차트-에디터).
@@ -14,7 +14,7 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 | --- | --- | --- | --- |
 | 메뉴 줄 | 0 | 36 | File·Edit, 화면 탭(Compose·Audio·Metadata), 문서 이름(`대표 곡명 · 아티스트 [난이도]`), 새 난이도의 `New`, 저장 안 한 변경의 금빛 점, 모드 표시 |
 | 본문 | 36 | 608 | 고른 화면 탭 |
-| 재생 줄 | 644 | 32 | 보기 탭(Realtime·Score·Preview), 재생/일시정지, 첫 노트·마지막 노트로 이동(Z·X와 같음), 현재 시각, 재생 속도, Metronome, 타임라인, 곡 길이 |
+| 재생 줄 | 644 | 32 | 보기 탭(Realtime·Score), 재생/일시정지, 첫 노트·마지막 노트로 이동(Z·X와 같음), 현재 시각, 재생 속도, Metronome, 타임라인, 곡 길이 |
 | 아래 줄 | 676 | 44 | Back, 상태 문구(입력 오류·저장 경로·화면 구성 오류), Save(새 난이도는 Create) |
 
 - 재생 줄은 모든 화면 탭에서 같은 자리다. 보기 탭은 Compose의 것이라 다른 화면 탭에서는 꺼진 채 자리를 지키고 고른 보기를 유지한다.
@@ -32,10 +32,23 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 
 ### Compose
 
-- 하위 보기는 Realtime(처음)·Score·Preview이고 재생 줄의 보기 탭으로 고른다.
-- 도구 줄: 노트 도구, Beat 눈금. Preview에서는 숨긴다.
-  Beat(글·분할·입력칸)·Line break는 엔진 컨트롤이고 뗄 때 실행한다. 노트 도구 띠는 모드가 그리는 그림이다.
-- Realtime: 눈금자(마디 번호·박·눈금, 누르면 그 시각) → 레인 → 채널을 같은 시간축에 쌓는다.
+자리는 `editor_layout::RealtimePlaces`·`ScorePlaces`가 정한다(1280×720, 경계 높이 H = 360).
+
+| 자리 | Realtime | Score |
+| --- | --- | --- |
+| Tools | 왼쪽 위 288×H | 왼쪽 위 288×248 |
+| Preview | 가운데 열. 그림은 16:9(최대 704×396), 양옆은 어두운 색 | 없음 |
+| Inspector | 오른쪽 위 288×H | Tools 아래 288×360 |
+| 줄 머리 | 왼쪽 184. 레인 머리와 효과 행 6개(높이 16~22) | 없음 |
+| 눈금자·레인 | 20 · 96, 화면 오른쪽 끝까지 | 없음 |
+| 그래프 | 레인 아래, 목록 앞까지. 고른 효과 행 하나 | 없음 |
+| 목록 | 오른쪽 아래 288. H 360에서 5행 | 없음 |
+| 악보 | 없음 | Tools 오른쪽 전부 |
+
+- 넓은 화면에서는 가운데(Preview 열, 시간축, 악보)만 넓어진다.
+- Tools: 노트 도구 띠(모드가 그리는 그림), Beat(글·분할·입력칸·슬라이더), Line break(Score에서만 켜짐), 롱노트 끝을 기다릴 때의
+  안내. 도구 띠 말고는 엔진 컨트롤이고 뗄 때 실행한다.
+- Realtime: 눈금자(마디 번호·박·눈금, 누르면 그 시각) → 레인 → 고른 효과 행의 그래프를 같은 시간축에 놓는다.
   금빛 세로선이 현재 시각(판정선), 음수 delay로 잘린 구간은 빨간 빗금이다.
 
   | 레인 안(위에서부터) | 높이 | 내용 |
@@ -46,20 +59,20 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 
   레인 안이면 높이와 관계없이(파형 포함) 그 시각의 노트를 놓고 고르고 지운다. 마디선은 파형 위까지 긋는다.
 
-  | 채널 | 내용 |
-  | --- | --- |
-  | Timing | BPM·마디 길이·delay 칩 |
-  | Scroll speed | Whole 곡선, Separate 금빛 표지 |
-  | Volume | 대상별 곡선 |
-  | Audio FX | Reverb send·Low-pass·High-pass(쓰는 효과만) |
-  | Hit sounds | 동/캇 소리 바뀜 |
-  | Zones | Syncopation·Highlight·Bar lines 세 줄 |
+  | 효과 행 | 그래프 | 머리의 값 |
+  | --- | --- | --- |
+  | Timing | BPM·마디 길이·delay 칩 | BPM · 마디 길이 |
+  | Scroll speed | Whole 곡선, Separate 금빛 표지 | Whole |
+  | Volume | 대상별 곡선 | HitSound |
+  | Audio FX | Reverb send·Low-pass·High-pass(쓰는 효과만) | 기본값이 아닌 것 |
+  | Hit sounds | 동/캇 소리 바뀜 | 동 · 캇 소리 |
+  | Zones | Syncopation·Highlight·Bar lines 세 줄 | 켜진 것이 색으로 보이는 네모 셋 |
 
-- 채널 머리: 아이콘이나 이름 칸을 누르면(뗄 때) 그 채널의 편집 패널을 열고 다시 누르면 닫는다. 레인 머리는 Notes 패널을
-  연다. 머리 오른쪽에 현재 시각의 값을 둔다. 머리는 엔진 컨트롤이고 시각·문서·열린 패널·Spacing이 바뀔 때만 다시 보인다.
+- 효과 행의 머리를 누르면(뗄 때) 그 행을 고른다(금빛 표지). 고른 행의 그래프와 목록이 보이고 Inspector가 그 행의 칸을 보인다.
+  고른 행은 편집 세션에만 남고 처음은 Timing이다. 레인 머리의 이름 줄을 누르면 Inspector가 노트로 돌아간다.
 - Realtime 시간축: 현재 시각(ms)이 판정선이고 노트의 컴파일 시각 차이(차트 offset·delay 포함)가 간격이다.
   속도는 Base BPM 고정이며 Whole·Separate 효과를 적용하지 않는다(Preview만 적용). 같은 시간 차이는 같은 화면 거리다.
-  노트·롱노트·마디선·그리드·선택·스냅·채널이 이 축을 함께 쓴다.
+  노트·롱노트·마디선·그리드·선택·스냅·그래프가 이 축을 함께 쓴다.
 - Spacing(레인 머리 −/+, Ctrl+휠): 25·35·50·70·100·140·200·280·400%. 처음 50%. 레인·서클 크기는 그대로이고 시간축
   배율만 바뀐다. 100%는 게임과 같은 간격(Base BPM의 16분음표 = 일반 노트 지름의 85%)이다.
 - Realtime 그리드: 현재 마디의 앞 1마디부터 뒤 63마디까지, 마디당 최대 4096개. 틱 색은 약분한 박자 위치의 분모로 정하고
@@ -71,19 +84,28 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
   잘린 위치는 빨갛고 눈금에 붙지 않는다.
 - Score의 `---  Line break`(한국어 `줄바꿈`) 버튼: 커서가 있는 마디를 새 줄의 시작으로 만들거나 그 줄바꿈을 지운다.
   이미 있으면 켜진 모양, Undo 한 번, 1마디는 거부(항상 줄의 시작).
-- Preview: 기어·입력 패널·레인에 Whole 누적 거리, 노트별 Separate 배율, Bar lines 꺼짐을 적용한 읽기 전용 보기.
-  지나간 노트는 사라지고 롤 헤드는 판정원에 머물며 자동 연주로 친 쪽 키가 켜진다. 편집 표시는 없다.
+- Preview: 현재 시각의 플레이 화면(1280×720)을 그림 크기로 줄여 보인다(`EditorPreviewPane`: 플레이 화면 좌표의 노드를 줄이고
+  그림 밖을 잘라 냄). 기어·입력 패널·레인에 Whole 누적 거리, 노트별 Separate 배율, Bar lines 꺼짐을 적용한다.
+  지나간 노트는 사라지고 롤 헤드는 판정원에 머물며 자동 연주로 친 쪽 키가 켜진다. 누를 수 없고 편집 표시는 없다.
+  BG 파일을 읽지 못하면 BG 없이 그린다(로그에 파일 이름).
 - 노트 그림은 선택한 스킨의 InGame PNG(없으면 내장 기본본)에 플레이의 노트 색을 곱한다(`ColorOf`, 모든 보기 공통). 롱노트 헤드에 종류와 요구 연타 수 또는 틱 간격을 적는다.
   틱 간격 표시는 4분음표가 한 박이고 파일의 `TickDivision`은 온음표 분할이다(16 → 1/4박).
 
-### 편집 패널
+### Inspector와 목록
 
-채널 머리로 오른쪽 패널을 연다. 패널은 내용을 덮지 않고 시간축을 민다. 열린 패널의 목록이 Copy·Paste·Delete의
-대상이다(Notes 패널은 노트).
+Inspector는 노트나 고른 효과 행 하나를 고친다. Copy·Paste·Delete도 같은 대상에 듣는다.
 
-- 목록: 클릭은 한 행, Ctrl+클릭은 더하기/빼기, Shift+클릭은 주 행부터 연속. 주 행(금빛 표지)이 아래 칸으로 고치는 행이다.
-  패널 위의 휠은 목록을 넘긴다.
-- 아래 줄: Delete(고른 행 수), Add(칸의 위치에 추가, 같은 위치·종류는 교체), Apply(주 행을 칸 내용으로 바꿈, Undo 한 번).
+| 하는 일 | Inspector |
+| --- | --- |
+| 효과 행의 머리나 목록의 행을 누름 | 그 효과 행 |
+| 레인·악보·레인 머리를 누름, Esc | 노트(고른 효과 행과 그 그래프·목록은 그대로) |
+
+- 목록: 고른 행의 변경을 문서의 순서로 보인다(위치·종류·값). 클릭은 한 행, Ctrl+클릭은 더하기/빼기,
+  Shift+클릭은 주 행부터 연속. 주 행(금빛 표지)이 Inspector의 칸으로 고치는 행이다. 목록 위의 휠은 목록을 넘기고 마지막 행에서 멈춘다.
+- Inspector 맨 아래: Delete(고른 행이 있을 때만 켜짐, 여럿이면 개수), Add(칸의 위치에 추가, 같은 위치·종류는 교체),
+  Apply(주 행을 칸 내용으로 바꿈, Undo 한 번).
+- 칸은 초안이다. Enter나 포커스가 떠날 때 초안에 들어가고 Add·Apply를 눌러야 문서에 들어간다. 효과 행의 칸은 엔진 컨트롤이고
+  종류·Area처럼 칸의 구성이 바뀔 때만 다시 만든다(`IComposeChannel::ShowPanel`).
 - 위치 칸(마디·박)의 시계 버튼: 현재 시각에서 가장 가까운 Beat 눈금의 마디·박을 칸에 넣는다. Area의 끝 위치 칸에도 있다.
   칸만 바꾸며 Add·Apply를 눌러야 문서에 들어간다.
 - Timing: BPM·Length·Delay. 음수 delay는 잘라 내는 구간을 경고한다. 마디 길이는 마디 단위로 적용한다(이월 규칙).
@@ -98,7 +120,7 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
   직접 입력(4분음표 ÷ n, n은 1~1024, `|`로 구분)을 둔다. 목록에는 `−1/8|1/16`처럼 적는다. Highlight는 언어 파일의 이름으로 적는다.
 - Hit sounds: 대상(Taiko는 Don sound·Kat sound, 각각 독립 지시문)과 히트사운드 표의 인덱스. 대상 목록은 모드가 준다.
   모드의 대상에 없는 히트사운드 변경은 목록에 남아 지울 수 있고 다른 수정·저장에서도 보존한다.
-- Notes: 선택한 노트의 종류, 시작/끝 마디·박, 연타 수·틱 분할, 히트사운드, Apply·Revert([조작](#조작)).
+- 노트: 선택한 노트 하나의 종류, 시작/끝 마디·박, 연타 수·틱 분할, 히트사운드, Apply·Revert([조작](#조작)).
 
 효과 문법은 [YME](../Formats/Yme.md)가 기준이다.
 
@@ -107,7 +129,7 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 - 왼쪽 목록(Linear·Exponential·Harmonic은 읽기 전용), 이름과 식, 식 검사 결과와 멈춘 위치(몇 번째 글자),
   넣기 칩(u·From·To·연산자·괄호·Bezier), 미리보기 그래프(점선은 Linear).
 - Apply는 표를 편집 기록 한 번으로 저장한다. 이름을 바꾼 곡선은 쓰던 효과가 따라가고, 지운 곡선을 쓰던 효과는 Linear가 된다.
-  연 패널의 칸에는 고른 곡선이 들어간다.
+  Inspector의 칸에는 고른 곡선이 들어간다.
 - 창이 열린 동안 Esc는 창만 닫는다.
 
 ### Audio·Metadata
@@ -202,12 +224,12 @@ Edit 메뉴의 `Find / Replace`(Ctrl+F)가 가운데 창을 연다. 찾기 레�
   다중 선택은 노트 종류를 하나로 바꾸지 않는다.
 - 구간의 금빛 가장자리를 끌면 그 끝만 옮기고 옮긴 구간으로 노트를 다시 고른다. 가장자리 위에 노트가 있으면 노트 클릭이 먼저이므로
   레인 위아래로 튀어나온 부분을 잡는다.
-- Alt+클릭은 노트를 하나씩 선택에 더하거나 뺀다(롱노트는 시작·끝 함께). 고른 노트가 하나면 Notes 패널이 그 노트를 보인다.
-- 패널 목록의 선택은 [편집 패널](#편집-패널)과 같다.
+- Alt+클릭은 노트를 하나씩 선택에 더하거나 뺀다(롱노트는 시작·끝 함께). 고른 노트가 하나면 Inspector가 그 노트를 보인다.
+- 목록의 선택은 [Inspector와 목록](#inspector와-목록)과 같다.
 
 복사·붙여넣기:
 
-- Ctrl+C는 노트 선택 또는 열린 패널의 선택을 복사한다. 다른 패널 종류로는 붙여넣지 않는다.
+- Ctrl+C는 노트 선택 또는 Inspector가 고치는 효과 행의 선택을 복사한다. 다른 종류의 목록으로는 붙여넣지 않는다.
 - Ctrl+V는 실제로 겹치는 항목만 교체하고 복사본의 빈 구간에 있는 기존 노트는 보존한다.
   Ctrl+Shift+V(공백 포함 붙여넣기)는 복사 구간 전체를 지운 뒤 붙여넣는다.
 - 붙여넣은 결과에 롱노트의 끝과 같은 시각의 일반 노트가 새로 생기면 전체를 거절하고 `Paste failed` 대화상자에 마디와 박자를
@@ -220,7 +242,7 @@ Edit 메뉴의 `Find / Replace`(Ctrl+F)가 가운데 창을 연다. 찾기 레�
 
 삭제·기록:
 
-- Delete는 열린 패널의 선택(Notes 패널이거나 패널이 없으면 노트)을 묶어서 지운다.
+- Delete는 Inspector가 고치는 대상의 선택(Inspector가 노트를 고치는 동안은 노트)을 묶어서 지운다.
 - Undo/Redo는 노트·BPM·마디 길이·효과·메타데이터의 최근 32동작이다. 선택·재생·스크롤은 기록하지 않는다.
   Undo 뒤의 새 편집은 Redo 분기를 버리고, 저장 시점으로 돌아오면 Dirty가 풀린다.
 - 첫 저장이 자동으로 정한 YME 참조도 기록에 넣으므로 메타데이터 Undo/Redo로 사라지지 않는다.
@@ -249,9 +271,9 @@ Edit 메뉴의 `Find / Replace`(Ctrl+F)가 가운데 창을 연다. 찾기 레�
 | Space | 재생/일시정지(모든 탭). Ctrl/Alt 조합과 열린 메뉴에서는 동작하지 않는다 |
 | Z / X | 첫 노트 / 마지막 노트로 이동(아래) |
 | ←/→ | 1ms 이동 |
-| 휠 | Score·Realtime·Preview·Audio에서 Beat 한 눈금씩 이동. 편집 패널 위에서는 목록 넘기기 |
+| 휠 | Score·Realtime·Audio에서 Beat 한 눈금씩 이동. 효과 목록 위에서는 목록 넘기기 |
 | Ctrl+휠 | Realtime Spacing |
-| Esc | 메뉴·창 닫기 → 선택·배치 취소 → 패널 닫기 → Back 순으로 하나만 |
+| Esc | 메뉴·창 닫기 → 선택·배치 취소 → Inspector를 노트로 → Back 순으로 하나만 |
 
 메뉴:
 
@@ -267,7 +289,7 @@ W 동/캇, E 큰 동/큰 캇/보라, R 롤/큰 롤, T 틱롤/큰 틱롤, Y 풍�
 
 - 선택된 버튼이나 키를 다시 누르면 묶음 안의 다음 변형으로 순환한다. 다른 묶음에서 돌아오면 이전 변형을 기억한다.
   버튼 아래 점이 현재 변형이다. 우클릭을 떼면 그 묶음의 변형 목록(엔진 팝업 메뉴, 현재 도구에 체크)을 연다. 목록이 열린
-  동안 에디터 키·누름은 목록의 것이고, Esc·밖 누름·탭이나 패널 바꿈이 닫는다.
+  동안 에디터 키·누름은 목록의 것이고, Esc·밖 누름·탭이나 Inspector 대상 바꿈이 닫는다.
 
 노트 놓기·지우기(Score·Realtime 레인):
 
@@ -279,7 +301,7 @@ W 동/캇, E 큰 동/큰 캇/보라, R 롤/큰 롤, T 틱롤/큰 틱롤, Y 풍�
 
 노트 고르기·고치기(Q):
 
-- 노트 헤드·끝점·몸통을 누르면 Notes 패널이 종류, 연타 수/틱 분할(1~1024), 히트사운드 ID, 시작·끝의 마디/박을 보인다.
+- 노트 헤드·끝점·몸통을 누르면 Inspector가 종류, 연타 수/틱 분할(1~1024), 히트사운드 ID, 시작·끝의 마디/박을 보인다.
   끝점을 눌러도 같은 시작 노트를 고친다. 마디 번호는 1부터, 박은 YMP와 같은 온음표 기준 N/D, 컴파일된 ms는 읽기 전용이다.
 - 종류는 같은 도구 묶음 안에서만 바꾼다(큰 캇 → 큰 동/보라). 롱노트의 끝점 연결 ID는 유지한다.
 - 거부(원본·revision 보존): 다른 묶음으로 바꾸는 초안, 범위 밖 위치, 시작·끝 역전이나 일치, 다른 노트와의 금지된 겹침
@@ -332,13 +354,15 @@ EditorScene                     조립 흐름만
     EditorRevisions             바뀐 부분(EditorChange)마다 번호. 변경 함수가 자기 부분만 올림
     IEditorMode                 도구/배치/그리기/좌표/히트사운드 정책
       Modes/Taiko/TaikoEditorMode
-        TaikoComposeView        Compose 보기마다 그리기·좌표→위치(Realtime/Score/Preview)
+        TaikoComposeView        Compose 보기마다 그리기·좌표→위치(Realtime/Score)
+        TaikoPreviewView        Preview 그림(플레이 화면 좌표, 누름 없음)
     IEditorDocument             공통 편집용 데이터와 파일 형식별 수정/저장
       ChartEditor               현재 YMP/YME 구현(YOUMU.Chart/Editing)
     EditorAnalysisController    IEditorAudioSource의 파일/marker 비동기 분석, marker 캐시
     EditorPlayback              에디터 전용 Voice/Clip, DSP 기준 재생/seek/정지
     EditorMetronome             박자 눈금과 클릭 cue 캐시
-  EditorView                    즉시 모드 화면 구성, 탭 배열, 포인터 라우터 하나(경고 열림 때 휠 포함)
+  EditorView                    화면 구성, 탭 배열, 포인터 라우터 하나(경고 열림 때 휠 포함)
+    EditorSurface               함께 다시 그리는 그림 하나(노드 하나): 그림, 누름 영역, 그림 lease, 글 캐시. 모드에 주는 그리기 계약의 구현
     EditorStage                 한 빌드의 그림(EditorVisual)과 누름 영역. 나중에 더한 영역이 위
     EditorShell                 메뉴 줄·재생 줄·아래 줄(Back·상태 문구·Save). 부분마다 자기 번호가 바뀔 때만 노드를 고침
       EditorMenuBar             File·Edit 버튼과 엔진 팝업 메뉴, 화면 탭, 문서 이름. 고른 의도와 탭만 돌려줌, 문서·모드·Scene을 모름
@@ -347,10 +371,12 @@ EditorScene                     조립 흐름만
     EditorCurvesDialog / EditorFindDialog
     IEditorTab                  탭 본문의 그리기·입력 계약(Submodules/Tabs)
       EditorFormTab             자기 양식(EditorForm)을 가진 탭: 액션·포커스 확정·컨트롤 위 누름·현재 탭일 때만 보임
-        EditorComposeTab        도구 줄 양식과 머리 양식(Realtime만), 그 아래 그림(모드 도구 띠·눈금자·채널 줄·채보·패널),
-                                도구 변형 메뉴(엔진 팝업). 부분마다 자기 번호일 때만
-          EditorComposeChannels 채널 줄 돌기·잘린 구간·구간 선택
-          IComposeChannel       채널마다 머리 컨트롤(머리 양식에 선언)·채널 줄·편집 패널(Tabs/Channels)
+        EditorComposeTab        Tools 양식, 줄 머리 양식, Inspector 양식과 그림 넷(도구 띠·시간축이나 악보·목록·Preview).
+                                그림마다 EditorSurface와 자기 번호. 도구 변형 메뉴(엔진 팝업)
+          EditorComposeChannels 시간축 그림(눈금자·그래프·파형·잘린 구간·구간 선택)
+          EditorLaneHead        레인 머리(노트 수, Spacing)
+          EditorPreviewPane     플레이 화면 1280×720을 줄여 잘라 내는 노드 자리와 그 그림
+          IComposeChannel       효과 행마다 머리·그래프·목록·Inspector 양식(Tabs/Channels)
         EditorAudioTab          파형·스펙트럼(EditorAudioSelection)과 도구 줄 양식(EditorAudioControls, 자기 번호일 때만)
         EditorMetadataTab       모드의 Metadata 그림(빌드마다)과 양식(EditorForm + EditorModeForm, 자기 번호일 때만)
     EditorTextFields            키별 엔진 입력칸 노드(빌드마다 선언)

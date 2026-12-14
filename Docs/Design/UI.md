@@ -245,14 +245,15 @@ F7 FPS 띠는 [타이틀 메뉴 조작](../Features/Title.md#타이틀-메뉴-�
 
 ## 차트 에디터
 
-계약: [차트 에디터](../Features/ChartEditor.md#화면-구성)(도구·키·채널·편집 패널·Audio·Metadata 포함).
+계약: [차트 에디터](../Features/ChartEditor.md#화면-구성)(배치·도구·키·효과 행·Inspector·Audio·Metadata 포함).
 
 - 탭은 Compose·Audio·Metadata다. Test 플레이는 Compose의 Preview가 대신한다.
 - 위: 남색 메뉴 줄(File·Edit, 화면 탭, 문서 이름(대표 곡명·아티스트·[난이도]), 저장 안 함 표시(금빛 점)). 고른 화면 탭은 금빛 밑줄.
 - 재생 줄(아래 줄 바로 위에 고정, 모든 탭 공통): Compose의 보기 탭, 재생·이동, 현재 시각, 재생 속도 −/+, Metronome, 타임라인.
 - 아래 줄: Back, 상태 문구, Save.
-- Compose의 하위 보기는 Realtime·Score·Preview다. Realtime은 레인(플레이와 같은 에셋,
-  [EDIT-01](Decisions.md#edit-01-에디터)대로 등속 축) 아래에 채널을 같은 시간축으로 쌓고, 채널의 편집 패널은 오른쪽에서 내용을 밀어낸다.
+- Compose의 보기는 Realtime·Score다. Realtime은 위에 Tools·Preview·Inspector, 아래에 줄 머리·시간축(눈금자·레인·고른 효과 행의
+  그래프)·목록을 둔다. 레인은 플레이와 같은 에셋이고 [EDIT-01](Decisions.md#edit-01-에디터)대로 등속 축이다.
+  Score는 Preview를 접고 Inspector를 Tools 아래에 두어 악보를 넓힌다.
 
 ## 스킨 부품
 

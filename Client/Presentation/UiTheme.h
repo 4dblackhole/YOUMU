@@ -100,30 +100,38 @@ class UiTheme final
         PhantomCore::ControlTextStyle formLabel;
         // A form's switch: the whole row, its caption before the track.
         PhantomCore::SwitchStyle formSwitch;
-        // Compose: the Beat row (its caption, the division, the 1/ before the field) and the Line break toggle off and
-        // on.
-        PhantomCore::ControlTextStyle beatCaption, beatValue, beatPrefix;
-        PhantomCore::ButtonStyle toggle, toggleOn;
-        // The channel heads: the icon column closed and open (the channel sets its icon on a copy), the caption over the
-        // rest of the row, the value at its right end, the open channel's mark and the rule under each head; the cursor's
-        // position over the heads.
-        PhantomCore::ButtonStyle headColumn, headColumnOpen, headCaption;
-        PhantomCore::ControlTextStyle headValue, rulerPosition;
-        PhantomCore::Color headMark, headRule;
-        // The lane head over its cobalt picture: the caption, the note count, the Spacing caption, the −/+ steps and
-        // the spacing.
-        PhantomCore::ButtonStyle laneCaption, laneStep;
-        PhantomCore::ControlTextStyle laneValue, laneSpacingCaption, laneSpacing;
-        // The Zones head's row names and their On/Off states, the rows' colours (Syncopation, Highlight, bar lines) and
-        // the head's fill under them.
-        PhantomCore::ControlTextStyle zoneName, zoneState;
-        std::array<PhantomCore::Color, 3> zoneColors;
-        PhantomCore::Color zoneFill;
         // The Audio tab's tool row: the range and offset steps, the shown range and the Offset caption.
         PhantomCore::ButtonStyle audioStep;
         PhantomCore::ControlTextStyle audioWindow, audioCaption;
     };
     [[nodiscard]] const EditorLooks &Editor() const noexcept { return editor_; }
+    // The Compose screen of the chart editor (editor_layout places it).
+    struct ComposeLooks
+    {
+        // The tools: the Beat row (its caption, the division, the 1/ before the field) and a button off and on (Line
+        // break, the Inspector's).
+        PhantomCore::ControlTextStyle beatCaption, beatValue, beatPrefix;
+        PhantomCore::ButtonStyle toggle, toggleOn;
+        // An effect row's head: the whole row as a button, lit while it is the chosen one, its caption, its value, the
+        // chosen row's mark and the rule under each; the cursor's position over the heads.
+        PhantomCore::ButtonStyle headRow, headRowChosen;
+        PhantomCore::ControlTextStyle headCaption, headValue, rulerPosition;
+        PhantomCore::Color headMark, headRule;
+        // The lane head over its cobalt picture: the caption's row, the caption, the note count, the Spacing caption,
+        // the −/+ steps and the spacing.
+        PhantomCore::ButtonStyle laneRow, laneStep;
+        PhantomCore::ControlTextStyle laneCaption, laneValue, laneSpacingCaption, laneSpacing;
+        // The zones' colours (Syncopation, Highlight, bar lines) and a zone's square while it is off.
+        std::array<PhantomCore::Color, 3> zoneColors;
+        PhantomCore::Color zoneOff;
+        // The Inspector: a row's caption, one of a few options, a small switch, Delete, and an Exclude preset that is
+        // on.
+        PhantomCore::ControlTextStyle panelCaption;
+        PhantomCore::TabStyle segments;
+        PhantomCore::SwitchStyle panelSwitch;
+        PhantomCore::ButtonStyle remove, excludeOn;
+    };
+    [[nodiscard]] const ComposeLooks &Compose() const noexcept { return compose_; }
     // The chart editor's transport row: the Compose view tabs, play and pause and the jumps to the first and the last
     // note (the skin's icons), the playback rate's steps and value (cobalt over a gold line once it is not 1.00x), the
     // metronome (its caption, then a small track), the timeline (the skin's Editor Timeline pictures; the thumb by
@@ -192,6 +200,7 @@ class UiTheme final
     const PhantomCore::ButtonStyle dangerButton_;
     // Filled again from the skin by Refresh.
     EditorLooks editor_;
+    ComposeLooks compose_;
     TransportLooks transport_;
     ReplayLooks replay_;
     // The skin images the styles name: the last Refresh's, and the one before it, which screens may still draw until

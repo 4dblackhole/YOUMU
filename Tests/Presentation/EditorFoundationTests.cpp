@@ -12,6 +12,7 @@
 #include "EditorScene/Submodules/EditorTransport.h"
 #include "EditorScene/Submodules/EditorView.h"
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
+#include "EditorScene/Submodules/Tabs/EditorPreviewPane.h"
 #include "Presentation/UiKit.h"
 #include "Parsing/ChartParser.h"
 #include "ScopedTestFolder.h"
@@ -125,9 +126,8 @@ namespace
                [&] { Check(!state.SetPlaybackRate(1.5), "A rate goes in without audio."); });
         raises("SelectTimingPosition", {EditorChange::Forms, EditorChange::Layout, EditorChange::Mode},
                [&] { state.SelectTimingPosition({2, {}}); });
-        raises("ScrollList", {EditorChange::Lists}, [&] { state.ScrollList(1); });
+        raises("ScrollList", {EditorChange::Lists}, [&] { state.ScrollList(1, 5); });
         raises("ClosePanel", {EditorChange::Layout}, [&] { state.ClosePanel(); });
-        raises("SetPreview", {EditorChange::Layout, EditorChange::Mode}, [&] { state.SetPreview(); });
         raises("SetRealtime", {EditorChange::Layout}, [&] { state.SetRealtime(true); });
         raises("ToggleMetronome", {EditorChange::Transport}, [&] { state.ToggleMetronome(); });
         raises("ZoomAudioIn", {EditorChange::Transport}, [&] { state.ZoomAudioIn(); });
@@ -524,7 +524,7 @@ namespace
         redrawn("SelectTab", {Part::Menu, Part::Tabs, Part::Captions}, {Row::Views},
                 [&] { state.SelectTab(EditorTab::Metadata); });
         redrawn("SetDivision", {}, {}, [&] { static_cast<void>(state.SetDivision(8)); });
-        redrawn("ScrollList", {}, {}, [&] { state.ScrollList(1); });
+        redrawn("ScrollList", {}, {}, [&] { state.ScrollList(1, 5); });
         redrawn("AddNote", {Part::Menu, Part::Captions}, {Row::Time, Row::Range},
                 [&] { Check(!state.AddNote({2, {}}, 1), "A note goes in."); });
         Check(shell.Footer().Node(shell.FooterControls().save)->GetComponent<TextVisualComponent>()->Text() ==
@@ -718,7 +718,6 @@ namespace
         using Controls = EditorTransport::Controls;
         static_assert(layout::BodyTop == 36 && layout::BodyBottom == 644 && layout::BodyHeight == 608);
         static_assert(layout::BodyBottom + layout::TransportHeight + layout::FooterHeight == layout::Height);
-        static_assert(layout::ChannelsBottom <= layout::BodyBottom);
         Visual2DCanvas canvas{{1280, 720}};
         auto &frame = canvas.CreateNode(Anchor::Center, "Editor");
         EditorShell shell{theme};
@@ -794,6 +793,89 @@ namespace
                   << std::endl;
     }
 
+    // Compose's places at every divider height, from 16:9 to 32:9, in both views: every place has a size, none overlaps
+    // another or leaves the body, the sides and the lane keep their size, and a wider screen widens only the middle.
+    void TestComposePlaces()
+    {
+        namespace layout = editor_layout;
+        const Rect body{0, layout::BodyTop, 0, layout::BodyHeight};
+        const auto apart = [](const Rect &a, const Rect &b) {
+            const bool beside = a.x + a.width <= b.x + .01F || b.x + b.width <= a.x + .01F;
+            return beside || a.y + a.height <= b.y + .01F || b.y + b.height <= a.y + .01F;
+        };
+        const auto fits = [&](const std::vector<Rect> &rects, const float width) {
+            for (std::size_t i = 0; i < rects.size(); ++i)
+            {
+                const Rect &rect = rects[i];
+                const bool sized = rect.width > 0 && rect.height > 0;
+                const bool across = rect.x >= 0 && rect.x + rect.width <= width + .01F;
+                const bool down = rect.y >= body.y && rect.y + rect.height <= body.y + body.height + .01F;
+                Check(sized && across && down, "A Compose place lies in the body.");
+                for (std::size_t j = i + 1; j < rects.size(); ++j)
+                    Check(apart(rect, rects[j]), "Compose places do not overlap.");
+            }
+        };
+        std::size_t checked = 0;
+        for (const float width : {1280.0F, 1680.0F, 2560.0F})
+        {
+            for (int split = MinEditorSplitHeight; split <= MaxEditorSplitHeight; ++split)
+            {
+                if (FitEditorSplitHeight(split) != split)
+                    continue;
+                const auto at = layout::RealtimePlaces(width, static_cast<float>(split));
+                fits({at.tools, at.previewColumn, at.inspector, at.heads, at.ruler, at.lane, at.graph, at.list}, width);
+                const bool sides = at.tools.width == 288 && at.inspector.width == 288 && at.list.width == 288;
+                Check(sides && at.lane.height == 96, "The sides and the lane keep their size.");
+                const bool inside = at.preview.x >= at.previewColumn.x &&
+                                    at.preview.x + at.preview.width <= at.previewColumn.x + at.previewColumn.width;
+                Check(inside && std::abs(at.preview.width * 9 / 16 - at.preview.height) < .5F,
+                      "Preview is a 16:9 picture inside its column.");
+                const Rect last = at.EffectHead(layout::EffectRows.size() - 1);
+                Check(last.y + last.height <= at.graph.y + at.graph.height + .01F, "Every effect row's head fits.");
+                Check(layout::VisibleListRows(at.list.height) >= 3, "The list shows three rows at least.");
+                ++checked;
+            }
+            const auto score = layout::ScorePlaces(width);
+            fits({score.tools, score.inspector, score.score}, width);
+        }
+        Check(layout::VisibleListRows(layout::RealtimePlaces(1280, DefaultEditorSplitHeight).list.height) == 5,
+              "Five rows at the default divider.");
+        std::cout << "Compose places: " << checked << " divider heights and widths passed." << std::endl;
+    }
+
+    // Preview's pane shows the play screen's 1280x720 scaled into the picture and cuts off what lies outside it, so
+    // nodes placed as on the play screen stand where they should.
+    void TestPreviewPane(ScreenVisual2DManager &visuals)
+    {
+        Visual2DCanvas canvas{{1280, 720}};
+        auto &parent = canvas.CreateNode(Anchor::Center, "Editor");
+        const BuiltInAssets assets = InstallTestAssets();
+        const SkinSetSelection skin{assets};
+        const UiFonts fonts{assets};
+        EditorPreviewPane pane{skin, fonts};
+        pane.Initialize(visuals, parent, 1);
+        const auto places = editor_layout::RealtimePlaces(1280, DefaultEditorSplitHeight);
+        const auto toNode = [](const Rect &r) { return Rect{r.x - 640, 360 - r.y - r.height, r.width, r.height}; };
+        pane.Place(toNode(places.previewColumn), toNode(places.preview), 1.5F);
+        // A panel over the whole play screen covers the picture; one half outside it is clipped there.
+        auto &full = CreatePanel(pane.Screen(), {-640, -360, 1280, 720}, "Full");
+        auto &corner = CreatePanel(pane.Screen(), {600, 320, 160, 160}, "Corner");
+        canvas.Update(0.0);
+        const Rect picture = toNode(places.preview), covered = full.BoundsInCanvas(), outside = corner.BoundsInCanvas();
+        const auto same = [](const float a, const float b) { return std::abs(a - b) < .01F; };
+        Check(same(covered.x, picture.x) && same(covered.y, picture.y), "The play screen fills the picture.");
+        Check(same(covered.width, picture.width) && same(covered.height, picture.height),
+              "The play screen fills the picture.");
+        Check(outside.x + outside.width > picture.x + picture.width, "The fixture reaches past the picture.");
+        const Visual2DNode *clip = pane.Screen().Parent();
+        Check(clip != nullptr && clip->ClipRect().has_value(), "The picture cuts off what lies outside it.");
+        Check(clip == nullptr || same(clip->ClipRect()->width, picture.width), "The cut is the picture's own size.");
+        Check(same(pane.Surface().PixelScale(), 1.5F * picture.height / 720),
+              "A play screen pixel is as small as it is drawn.");
+        pane.Shutdown();
+        std::cout << "Preview pane: the play screen scaled and clipped into its picture passed." << std::endl;
+    }
+
     // The transport's own controls: the view tabs are Compose's and off elsewhere; the jumps go where Z and X go, from
     // any tab; the metronome's switch and the workspace agree; Create locks the tabs and with them the views. Short
     // stress: 1,000 view changes and metronome toggles keep the row's nodes.
@@ -840,9 +922,6 @@ namespace
         Check(enabled() && views().Chosen() == std::size_t{0}, "Compose opens on Realtime with the views on.");
         pressView(ComposeView::Score);
         Check(state.Score().View() == ComposeView::Score && views().Chosen() == std::size_t{1}, "Score is the view.");
-        pressView(ComposeView::Preview);
-        Check(state.Score().View() == ComposeView::Preview, "Preview shows the play screen.");
-        pressView(ComposeView::Score);
         for (const EditorTab tab : {EditorTab::Audio, EditorTab::Metadata})
         {
             state.SelectTab(tab);
@@ -897,7 +976,7 @@ namespace
         const auto began = std::chrono::steady_clock::now();
         for (int round = 0; round < 1000; ++round)
         {
-            const auto view = static_cast<ComposeView>(round % 3);
+            const auto view = static_cast<ComposeView>(round % 2);
             pressView(view);
             press(*row.Node(&Controls::metronome));
             Check(state.Score().View() == view && on() == (round % 2 == 0), "Each press changes its own.");
@@ -1105,7 +1184,7 @@ namespace
         Check(!state.Replace(std::move(pattern), state.Document().Effects()), "The BG fixture takes its pattern.");
         Check(!state.Save(), "The BG fixture's difficulty is created.");
         state.SelectTab(EditorTab::Compose);
-        state.SetPreview();
+        state.SetRealtime(true);
         const std::size_t leasesBefore = visuals.LiveLeases();
         const auto view = std::make_unique<EditorView>(visuals, state, texts, skin, theme);
         view->Initialize(services);
@@ -1135,6 +1214,8 @@ namespace
               "The Preview draws the chart BG it leases, held by one lease.");
         for (int frame = 0; drawn && frame < 300; ++frame)
         {
+            // Preview draws again only when its own numbers moved.
+            state.RequestRebuild();
             view->Build();
             Check(drawsChart() && visuals.LeaseCount(ImageHandle{chartImage}) == 1,
                   "Every build draws the same lease of the chart BG; it is never read again.");
@@ -1175,6 +1256,8 @@ void TestEditorFoundation(ScreenVisual2DManager &visuals, const EngineServices &
     TestShell(theme, *editor, texts, context);
     TestShellLayout(theme, *editor, texts);
     TestTransport(theme, *editor, texts, context);
+    TestComposePlaces();
+    TestPreviewPane(visuals);
     TestMetadataForm(theme, *editor, texts, context);
     TestContainedImageFits(editor->view, visuals);
     editor->view.Shutdown();
