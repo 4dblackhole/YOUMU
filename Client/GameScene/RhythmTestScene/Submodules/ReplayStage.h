@@ -6,6 +6,7 @@
 #include "ReplayControls.h"
 #include "Texts/TextCatalog.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -31,7 +32,13 @@ class ReplayStage final
     ReplayStage(ReplayLaunch launch, PhantomCore::ScreenVisual2DManager &visuals, const UiTheme &theme,
                 const TextCatalog &texts);
 
-    [[nodiscard]] RhythmTime Start() const noexcept { return span_.start; }
+    // The bar and the clock start where the attempt did, or earlier when this window shows the first note only later than
+    // the attempt's did (another shape of window or skin). Returns that time.
+    RhythmTime StartBy(const RhythmTime firstNoteHidden) noexcept
+    {
+        span_.start = std::min(span_.start, firstNoteHidden);
+        return span_.start;
+    }
     [[nodiscard]] const RecordedHp &Hp() const noexcept { return hp_; }
 
     // Shows the controls once the attempt runs, takes this frame's input and performs it on the controller. Back wins

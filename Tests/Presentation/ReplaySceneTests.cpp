@@ -200,7 +200,7 @@ namespace
       private:
         static constexpr std::array<std::uint16_t, 9> PlayKeys{
             'C', 'D', 'K', 'M', VK_OEM_PLUS, VK_OEM_MINUS, VK_F9, VK_RETURN, VK_UP};
-        static constexpr int RepeatRounds = 30;
+        static constexpr int RepeatRounds = 90;
         static constexpr std::size_t MaximumGrowth = 24U << 20;
 
         // 120 BPM: Don 0 s, Kat 0.5 s, Don 1.0 s, Kat 1.5 s.
@@ -440,21 +440,23 @@ namespace
             if (!released())
                 return Check(frames_ < 600, "Leaving a replay lets go of its voices.");
             const int round = phase_ / 2;
-            // The first rounds fill what is kept for the whole run (images, decoded sounds, pools).
-            constexpr int WarmUp = 6;
+            // The first rounds fill what is kept for the whole run: images and sounds at once, the memory pools of the
+            // engine and the driver over some 50 rounds (150 rounds stay level after that).
+            constexpr int WarmUp = 6, PoolsFull = 50;
             if (round == WarmUp)
             {
                 canvases_ = visuals_.CanvasCount();
                 leases_ = visuals_.LiveLeases();
-                bytes_ = PrivateBytes();
             }
+            if (round == PoolsFull)
+                bytes_ = PrivateBytes();
             if (round > WarmUp)
                 Check(visuals_.CanvasCount() == canvases_ && visuals_.LiveLeases() == leases_,
                       "Each round ends with the Canvases and images of the one before.");
             if (round + 1 < RepeatRounds)
                 return NextPhase();
             const auto after = PrivateBytes();
-            std::printf("Replay opened and left %d times: %zu canvases, %zu leases, %.1f MB -> %.1f MB\n", RepeatRounds,
+            std::printf("Replay opened and left %d times: %zu canvases, %zu leases, %.1f MB after 50 -> %.1f MB\n", RepeatRounds,
                         canvases_, leases_, static_cast<double>(bytes_) / 1048576.0,
                         static_cast<double>(after) / 1048576.0);
             Check(after < bytes_ + MaximumGrowth, "Repeated replays do not grow the memory.");
@@ -505,7 +507,10 @@ namespace
         {
             if (phase_ == 0)
             {
-                const TaikoMode mode;
+                // Slow notes: in this window the first one shows earlier than the second the log starts before it.
+                PlaySessionOptions options;
+                options.play.scrollSpeed = 0.25;
+                const TaikoMode mode(options);
                 const auto planned = mode.LoadSession(chart_), checked = mode.LoadSession(chart_);
                 auto playing = mode.LoadSession(chart_);
                 auto result = RunAutoPlay(mode, *planned.session, RhythmTime{-1'000'000});
@@ -521,6 +526,16 @@ namespace
                 if (!InReplay() || !Shown("Replay.Strip"))
                     return;
                 Check(TextOf("Replay.Tag.Text") == texts_.Get("Replay.autoPlay"), "The plate names the autoplay.");
+                shownAt_ = now_;
+                return NextPhase();
+            }
+            if (phase_ == 2)
+            {
+                constexpr double LogLead = 1.0;
+                if (TextOf("Replay.Time") == L"0:00")
+                    return;
+                // The label leaves 0:00 a second after the chart's 0.
+                Check(now_ - shownAt_ > LogLead + 1.5, "The play starts before its first note is on screen.");
                 Press(VK_ESCAPE);
                 return NextPhase();
             }
@@ -534,7 +549,7 @@ namespace
         bool &verified_;
         Step step_{Step::ToTheEnd};
         int phase_{}, frames_{}, resultScreens_{};
-        double now_{};
+        double now_{}, shownAt_{};
         std::int64_t ticks_{};
         std::size_t canvases_{}, leases_{}, bytes_{};
         std::wstring stoppedAt_;
