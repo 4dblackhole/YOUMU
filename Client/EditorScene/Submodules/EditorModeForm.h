@@ -18,6 +18,10 @@ class EditorModeForm final : public IEditorModeForm
     [[nodiscard]] bool Holds(Id id) const override { return form_->Node(id) != nullptr; }
     Id Label(PhantomCore::Rect rect, std::wstring text, const EditorFormText &look) override;
     Id Field(PhantomCore::Rect rect, std::wstring caption, bool number, Commit commit) override;
+    Id Value(PhantomCore::Rect rect, std::wstring caption, const std::wstring &text) override
+    {
+        return form_->Value(rect, std::move(caption), text);
+    }
     Id Button(PhantomCore::Rect rect, std::wstring text, Click click) override;
     Id Switch(PhantomCore::Rect row, std::wstring caption, std::function<void(bool on)> toggle) override;
     Id Choice(PhantomCore::Rect row, std::vector<std::wstring> options, std::function<void(std::size_t)> choose) override;

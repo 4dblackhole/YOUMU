@@ -48,6 +48,8 @@ class IEditorModeForm
     virtual Id Label(PhantomCore::Rect rect, std::wstring text, const EditorFormText &look) = 0;
     // A single-line field with its caption above it (none when empty).
     virtual Id Field(PhantomCore::Rect rect, std::wstring caption, bool number, Commit commit) = 0;
+    // A value that is only read, in a field's place (its caption above it); a long one ends in an ellipsis.
+    virtual Id Value(PhantomCore::Rect rect, std::wstring caption, const std::wstring &text) = 0;
     // Runs click when released over it.
     virtual Id Button(PhantomCore::Rect rect, std::wstring text, Click click) = 0;
     virtual Id Switch(PhantomCore::Rect row, std::wstring caption, std::function<void(bool on)> toggle) = 0;
