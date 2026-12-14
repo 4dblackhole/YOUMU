@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <variant>
 
 // A replay on its way to the play Scene: what plays, what the screen calls it and where it leads.
 struct ReplayLaunch
@@ -19,3 +20,7 @@ struct ReplayLaunch
     // Where Back leads before the end: to the result, or to song select when there was none before.
     bool backToResult{true};
 };
+
+// What an opened chart enters the play Scene with: the session a player plays (never null), or a replay, which brings
+// its own.
+using PreparedPlay = std::variant<std::unique_ptr<PlaySession>, ReplayLaunch>;

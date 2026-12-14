@@ -176,5 +176,5 @@
 - `GameplayPauseTests`(CheckRecordedReplay, CheckReplayOnTheClock): 실제 `GameplaySessionController`와 게임 시계로 친 플레이를 저장하고
   검사한 뒤 다시 게임 시계로 재생한다. 정지, 이동 100번, 2배속, 원래 결과와의 비교.
 - `ReplayTests`·`AutoPlayTests`의 `RequirePlaybackMatches`: 프레임마다의 상태, 어느 방향으로 이동해도 같은 상태, 끝의 점수·콤보·정확도.
-- `RunReplaySceneTests`: 실제 결과 화면 → 리플레이 → 결과 화면. 끝까지, 정지와 ±5초, 로딩 중 Esc, 90번 반복(음성·그림·메모리),
+- `RunReplaySceneTests`: 실제 결과 화면 → 리플레이 → 결과 화면(오토플레이 부분은 [오토플레이](AutoPlay.md#검증)). 끝까지, 정지와 ±5초, 로딩 중 Esc, 90번 반복(음성·그림·메모리),
   바뀐 채보, 없는 음악 파일.

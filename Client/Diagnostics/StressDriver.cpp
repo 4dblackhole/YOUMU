@@ -122,13 +122,13 @@ void StressDriver::UpdateCycle(const UpdateContext &context, SceneManager &scene
         auto loaded = loader_.Poll();
         if (!loaded)
             return;
-        if (!loaded->Succeeded())
+        if (const auto *const problem = std::get_if<std::string>(&*loaded))
         {
-            game_log::Write("stress: a pattern did not load: " +
-                            (loaded->diagnostics.empty() ? std::string{} : loaded->diagnostics.front().message));
+            game_log::Write("stress: a pattern did not load: " + *problem);
             return;
         }
-        store_.SetValidated((*patterns_)[(next_ - 1) % patterns_->size()], std::move(loaded->session));
+        store_.SetValidated((*patterns_)[(next_ - 1) % patterns_->size()],
+                            std::get<PreparedPlay>(std::move(*loaded)));
         Enter(scenes, RhythmTestSceneId);
         return;
     }

@@ -229,8 +229,8 @@ class GameplaySessionController final : private IPlayStepReceiver
     // QPC time of this frame's first ESC press since the clock started, if any.
     [[nodiscard]] std::optional<std::int64_t> ExitTicks(const PhantomCore::InputState &input) const;
     [[nodiscard]] static bool IsEscapePress(const PhantomCore::InputEvent &event) noexcept;
-    // Ends a running attempt at its known end (IPlayInputSource::End), or 3 seconds after its last note (never in
-    // Debug).
+    // Ends a running attempt at its known end (IPlayInputSource::End), or PlaySession::CompletionDelay after
+    // its last note (never in Debug).
     void UpdateCompletion(double deltaSeconds);
     // How many of this frame's events come before ESC; all of them without an exit.
     [[nodiscard]] std::size_t EventsBeforeExit(const PhantomCore::InputState &input,

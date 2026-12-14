@@ -26,6 +26,7 @@ class TaikoMode final : public IPlayGameMode
     [[nodiscard]] std::unique_ptr<IPlayResult> LoadResult(PlayResultSummary summary,
                                                           std::string_view detail) const override;
     [[nodiscard]] std::optional<AttemptReplay> CreateAutoPlay(const PlaySession &session) const override;
+    [[nodiscard]] bool CanAutoPlay() const noexcept override { return true; }
     // Max strokes (TaikoModeOptions.h).
     [[nodiscard]] std::vector<ModeOptionDefinition> OptionDefinitions() const override;
 

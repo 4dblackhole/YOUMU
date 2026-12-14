@@ -979,6 +979,65 @@ namespace
         Check(data.rectangles.size() == 2 && data.maximumBinCount == 0, "Empty graphs must not invent samples.");
     }
     // Closing the game right after plays still keeps every queued record: the writer's destructor finishes them.
+    // The plate over the ring that names an auto play: on its result only, apart from everything around it on every
+    // shape of window. A player's 100% has none.
+    void TestAutoPlayPlate()
+    {
+        const BuiltInAssets assets = InstallTestAssets();
+        TextCatalog texts{assets};
+        SkinSetSelection skin{assets};
+        const UiFonts fonts{assets};
+        const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        MeshRenderSystem meshes;
+        TextRenderSystem textRendering;
+        AudioSystem audio;
+        for (const WindowResolution size : {WindowResolution{1024, 768}, WindowResolution{1280, 720},
+                                            WindowResolution{2560, 1080}, WindowResolution{3440, 1440},
+                                            WindowResolution{3840, 1080}, WindowResolution{720, 1280}})
+            for (const bool autoPlay : {true, false})
+            {
+                NullRenderer renderer;
+                ScreenVisual2DManager visuals;
+                visuals.Initialize(renderer, {static_cast<float>(size.width), static_cast<float>(size.height)});
+                FixedWindowSize windowSize{{size.width, size.height}};
+                TaikoPlayResult result;
+                result.summary.accuracy = AccuracyScore::FromUnits(AccuracyScore::MaximumUnits);
+                result.summary.score = 100'000'000;
+                result.summary.playOptions.autoPlay = autoPlay;
+                result.summary.playOptions.mirror = true;
+                auto view = CreateResultView(result, visuals, texts, skin, *theme);
+                view->Initialize({meshes, textRendering, renderer, audio, windowSize});
+                const auto *canvas = visuals.FindCanvas(1);
+                if (!canvas)
+                    throw std::runtime_error("Result Canvas missing.");
+                const auto *plate = FindNode(canvas->Root(), "Result.AutoPlay");
+                const auto *label = FindNode(canvas->Root(), "Result.AutoPlayText");
+                Check((plate != nullptr) == autoPlay && (label != nullptr) == autoPlay,
+                      "Only an auto play is called one, however well a player played.");
+                Check(!FindNode(canvas->Root(), "Result.Option.autoPlay") && FindNode(canvas->Root(), "Result.Option.mirror"),
+                      "The plate says it; the option tiles stay what they are.");
+                if (plate && label)
+                {
+                    Check(label->GetComponent<TextVisualComponent>()->Text() == texts.Get("Replay.autoPlay"),
+                          "It has the replay screen's words.");
+                    const auto boundsOf = [canvas](const std::string_view name) {
+                        const auto *node = FindNode(canvas->Root(), name);
+                        if (!node)
+                            throw std::runtime_error("A result part is missing.");
+                        return node->BoundsInCanvas();
+                    };
+                    const auto box = plate->BoundsInCanvas();
+                    const auto ring = boundsOf("Result.RankRing"), banner = boundsOf("Result.SongBanner");
+                    Check(std::abs(box.x + box.width * .5F - (ring.x + ring.width * .5F)) < .5F, "It is centred on the ring.");
+                    Check(box.y >= ring.y + ring.height && box.y + box.height <= banner.y,
+                          "It stands between the ring and the banner.");
+                    const auto area = boundsOf("Result.Content");
+                    Check(box.x >= area.x && box.x + box.width <= area.x + area.width, "It is on the screen.");
+                }
+                view->Shutdown();
+            }
+    }
+
     void TestRecordWriterFinishesQueuedSaves()
     {
         const auto directory=std::filesystem::temp_directory_path()/
@@ -1448,6 +1507,7 @@ int main()
         TestMillisecondHistogram();
         TestHistogramJudgementColors();
         TestGraphsAndView();
+        TestAutoPlayPlate();
         bool verified{};
         Check(Run(std::make_unique<TransitionGame>(verified)) == 0 && verified,
               "Actual D3D12/FMOD Result transition must complete.");

@@ -1,15 +1,26 @@
 #pragma once
-#include "GameFlow/GameplayLaunchRequest.h"
+#include "Diagnostics/GameLog.h"
+#include "GameFlow/AutoPlayLaunch.h"
 #include "GameFlow/ChartLoadJob.h"
+#include "GameFlow/GameplayLaunchRequest.h"
 #include "Mode/PlayGameModeFactory.h"
+#include "Mode/Replay/AutoPlay.h"
 #include "Parsing/LoadCancellation.h"
 #include "PhantomCore.h"
+#include <optional>
 #include <stdexcept>
+#include <string>
+#include <utility>
+#include <variant>
 
-// The worker owns a request snapshot and domain data only. Poll never waits.
+// Opens a chart for the play Scene: the session a player plays or, when the request's options ask for Auto and its mode
+// can, the replay of the mode's own play. The worker owns a request snapshot and domain data only. Poll never waits.
 class PlaySessionLoader final
 {
   public:
+    // What the play Scene is entered with, or why the chart cannot be played (UTF-8).
+    using Result = std::variant<PreparedPlay, std::string>;
+
     // The workers belong to the game client, which outlives every loader (see ChartLoadWorkers).
     explicit PlaySessionLoader(ChartLoadWorkers &workers) noexcept : workers_(workers) {}
     bool Busy() const noexcept { return job_.Busy(); }
@@ -18,63 +29,80 @@ class PlaySessionLoader final
     {
         if (Busy())
             throw std::logic_error("A pattern load is already in progress.");
-        job_ = StartChartLoad(workers_, [request = std::move(request)](std::stop_token stop)
+        job_ = StartChartLoad(workers_, [request = std::move(request)](std::stop_token stop) -> std::optional<Result>
         {
             PhantomCore::BackgroundWork work("load chart");
+            std::optional<Result> opened;
             try
             {
-                if (ChartLoadStopped(stop))
-                    return Cancelled(work);
-                const auto mode = TryCreatePlayGameMode(request.mode,
-                    {request.CompiledOffset(), request.inputKeys, request.playOptions});
-                if (!mode)
-                    return UnsupportedMode(request, work);
-                auto result = mode->LoadSession(request.patternPath, request.effectPath, stop);
-                if (result.cancelled || ChartLoadStopped(stop))
-                    return Cancelled(work);
-                if (result.Succeeded() && !result.session->CanEnterGameplay())
-                {
-                    result.session.reset();
-                    result.diagnostics.push_back({DiagnosticSeverity::Error, {request.patternPath, 1, 1},
-                        "A chart with no playable notes cannot be played."});
-                }
-                if (!result.Succeeded())
-                    work.Failed();
-                return result;
+                opened = Open(request, stop);
             }
-            catch (const std::exception& error)
+            catch (const std::exception &error)
             {
-                work.Failed();
-                ModeLoadResult result;
-                result.diagnostics.push_back({DiagnosticSeverity::Error, {request.patternPath, 1, 1}, error.what()});
-                return result;
+                opened = std::string(error.what());
             }
+            if (!opened)
+                work.Cancelled();
+            else if (std::holds_alternative<std::string>(*opened))
+                work.Failed();
+            return opened;
         });
     }
     // A cancelled load has nothing to show and is dropped like one that has not finished.
-    std::optional<ModeLoadResult> Poll()
+    std::optional<Result> Poll()
     {
-        auto result = job_.Poll();
-        if (result && result->cancelled)
-            return {};
-        return result;
+        auto finished = job_.Poll();
+        if (!finished)
+            return std::nullopt;
+        return std::move(*finished);
     }
+
   private:
-    [[nodiscard]] static ModeLoadResult Cancelled(PhantomCore::BackgroundWork& work)
+    // Nothing when the load was cancelled.
+    [[nodiscard]] static std::optional<Result> Open(const GameplayLaunchRequest &request, const std::stop_token stop)
     {
-        work.Cancelled();
-        return ModeLoadResult::Cancelled();
+        if (ChartLoadStopped(stop))
+            return std::nullopt;
+        const PlayOptions options = PlayOptionsIn(request.mode, request.playOptions);
+        const auto mode = TryCreatePlayGameMode(request.mode, {request.CompiledOffset(), request.inputKeys, options});
+        // A chart for a mode this build lacks fails like a chart that does not open.
+        if (!mode)
+            return "Unsupported game mode: " + request.mode;
+        auto loaded = LoadSession(*mode, request, stop);
+        if (!loaded)
+            return std::nullopt;
+        if (auto *const problem = std::get_if<std::string>(&*loaded))
+            return std::move(*problem);
+        auto session = std::get<std::unique_ptr<PlaySession>>(std::move(*loaded));
+        if (!options.autoPlay)
+            return PreparedPlay{std::move(session)};
+        // That session is judged to its end; the play is shown on a second one.
+        auto playing = LoadSession(*mode, request, stop);
+        if (!playing)
+            return std::nullopt;
+        if (auto *const problem = std::get_if<std::string>(&*playing))
+            return std::move(*problem);
+        auto launch = OpenAutoPlay(*mode, *session, std::get<std::unique_ptr<PlaySession>>(std::move(*playing)));
+        if (!launch)
+            return std::string("The mode cannot play this chart itself.");
+        // A chart nobody can play to the full still plays; the log says which one.
+        if (!IsPerfectPlay(launch->result->Summary()))
+            game_log::Write("auto play: not every note can be hit in " + game_log::ToUtf8(request.patternPath.wstring()));
+        return PreparedPlay{std::move(*launch)};
     }
-    // A chart for a mode this build lacks fails like a chart that does not open.
-    [[nodiscard]] static ModeLoadResult UnsupportedMode(const GameplayLaunchRequest& request,
-                                                        PhantomCore::BackgroundWork& work)
+    // A session of the chart that can enter play, or why there is none; nothing when the load was cancelled.
+    [[nodiscard]] static std::optional<std::variant<std::unique_ptr<PlaySession>, std::string>> LoadSession(
+        const IPlayGameMode &mode, const GameplayLaunchRequest &request, const std::stop_token stop)
     {
-        work.Failed();
-        ModeLoadResult result;
-        result.diagnostics.push_back({DiagnosticSeverity::Error, {request.patternPath, 1, 1},
-            "Unsupported game mode: " + request.mode});
-        return result;
+        auto loaded = mode.LoadSession(request.patternPath, request.effectPath, stop);
+        if (loaded.cancelled || ChartLoadStopped(stop))
+            return std::nullopt;
+        if (!loaded.Succeeded())
+            return loaded.Problem();
+        if (!loaded.session->CanEnterGameplay())
+            return std::string("A chart with no playable notes cannot be played.");
+        return std::move(loaded.session);
     }
     ChartLoadWorkers &workers_;
-    ChartLoadJob<ModeLoadResult> job_;
+    ChartLoadJob<std::optional<Result>> job_; // Empty inside: the load was cancelled.
 };

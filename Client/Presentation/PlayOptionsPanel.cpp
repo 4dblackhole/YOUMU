@@ -17,16 +17,18 @@ namespace
     constexpr float Width = 760;
     constexpr std::array BoxKeys{"scrollSpeed", "accelerate", "judgeLevel", "probability"};
     constexpr std::array FlagKeys{"mirror", "random", "ignoreScroll", "metronome", "musicPitch", "hitPitch",
-                                  "overrideJudge"};
+                                  "overrideJudge", "autoPlay"};
     // The switches' names (PlayOptions.<key>): the result screen keeps the longer pitch texts for its tooltips.
-    constexpr std::array FlagTexts{"mirror", "random", "ignoreScroll", "metronome", "bgm", "hitsound", "judgeLevel"};
-    // The cards and their skin icons: Overall Speed, Accelerate, JudgeLevel, HP, Metronome, Mirror, Random.
+    constexpr std::array FlagTexts{"mirror", "random",   "ignoreScroll", "metronome",
+                                   "bgm",    "hitsound", "judgeLevel",   "autoPlay"};
+    // The cards and their skin icons: Overall Speed, Accelerate, JudgeLevel, HP, Metronome, Mirror, Random, Auto.
     constexpr std::array CardKeys{"scrollSpeed", "accelerate", "overrideJudge", "hpGauge", "metronome", "mirror",
-                                  "random"};
+                                  "random", "autoPlay"};
     constexpr std::array CardIcons{L"Icons.speed", L"Icons.rate", L"Icons.judge", L"Icons.heart", L"Icons.metronome",
-                                   L"Icons.mirror", L"Icons.random"};
+                                   L"Icons.mirror", L"Icons.random", L"Icons.play"};
     // The cards whose name is a switch's (the whole title line turns it); the others name themselves.
-    constexpr std::array<std::optional<std::size_t>, 7> CardFlags{std::nullopt, std::nullopt, 6, std::nullopt, 3, 0, 1};
+    constexpr std::array<std::optional<std::size_t>, 8> CardFlags{std::nullopt, std::nullopt, 6, std::nullopt,
+                                                                3,            0,            1, 7};
     // The icon of a mode option card.
     constexpr const wchar_t *ModeOptionIcon = L"Icons.keys";
     // A mode's name in the texts: Modes.<mode id>.
@@ -110,7 +112,7 @@ PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &te
     for (std::size_t i = 0; i < cards_.size(); ++i)
         cards_[i] = CreateCard(std::string("PlayOptions.") + CardKeys[i], CardIcons[i], icons_);
 
-    // The switches: the cards' own (JudgeLevel, Metronome, Mirror, Random) and the inline ones (NSV, BGM, Hitsound).
+    // The switches: the cards' own (JudgeLevel, Metronome, Mirror, Random, Auto) and the inline ones (NSV, BGM, Hitsound).
     for (std::size_t i = 0; i < flags_.size(); ++i)
     {
         auto &flag = flags_[i];
@@ -186,7 +188,7 @@ PlayOptionsPanel::CardNodes PlayOptionsPanel::CreateCard(const std::string &name
 bool PlayOptionsPanel::SwitchOn(const Flag flag)
 {
     const bool pitch = flag == MusicPitch || flag == HitPitch;
-    return FlagValue(flag) != pitch;
+    return SwitchReachable(flag) && FlagValue(flag) != pitch;
 }
 
 bool &PlayOptionsPanel::FlagValue(const Flag flag)
@@ -200,6 +202,7 @@ bool &PlayOptionsPanel::FlagValue(const Flag flag)
     case MusicPitch: return draft_.preserveMusicPitch;
     case HitPitch: return draft_.preserveHitSoundPitch;
     case OverrideJudge: return overrideJudge_;
+    case AutoPlay: return draft_.autoPlay;
     default: throw std::logic_error("Unknown play option flag.");
     }
 }
@@ -317,7 +320,11 @@ void PlayOptionsPanel::RefreshValues()
     SetFieldText(*seed_, std::to_wstring(draft_.random.seed));
     ui_kit::DropdownOf(*gauge_).SetSelectedIndex(GaugeIndex(draft_.hpGauge));
     for (std::size_t i = 0; i < flags_.size(); ++i)
-        ui_kit::ShowSwitch(*flags_[i].toggle, SwitchOn(static_cast<Flag>(i)), true);
+    {
+        const auto flag = static_cast<Flag>(i);
+        flags_[i].row->SetEnabled(SwitchReachable(flag));
+        ui_kit::ShowSwitch(*flags_[i].toggle, SwitchOn(flag), SwitchReachable(flag));
+    }
     RefreshAlternates();
 }
 
@@ -529,7 +536,7 @@ void PlayOptionsPanel::ToggleFlag(const std::size_t index)
 {
     const auto flag = static_cast<Flag>(index);
     FlagValue(flag) = !FlagValue(flag);
-    ui_kit::ShowSwitch(*flags_[flag].toggle, SwitchOn(flag), true);
+    ui_kit::ShowSwitch(*flags_[flag].toggle, SwitchOn(flag), SwitchReachable(flag));
     Layout();
 }
 

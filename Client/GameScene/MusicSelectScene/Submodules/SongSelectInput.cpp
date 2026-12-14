@@ -250,7 +250,8 @@ void MusicSelectView::OpenPlayOptions()
     if (!options_->IsOpen())
     {
         const SongCatalogPattern *const pattern = selection_.SelectedPattern();
-        PlayOptionsSubject subject{selection_.Mode(), ModeOptionDefinitions(selection_.Mode()), std::nullopt};
+        PlayOptionsSubject subject{selection_.Mode(), ModeOptionDefinitions(selection_.Mode()), std::nullopt,
+                                   CanAutoPlay(selection_.Mode())};
         if (pattern != nullptr)
             subject.baseBpm = pattern->pattern.baseBpm;
         playOptionsPanel_->Open(selection_.CurrentPlayOptions(), std::move(subject));

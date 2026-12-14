@@ -50,6 +50,11 @@ namespace taiko_result_ui::layout
     // Centre ring: 344 across; slices fill radii 86..96 of the 100-unit ring drawing.
     inline constexpr float RingSize = 344, RingCenterY = 337;
     inline constexpr float RingInnerRadius = RingSize * 0.5F * 0.86F, RingOuterRadius = RingSize * 0.5F * 0.96F;
+    // The plate that names an auto play, over the ring and centred on it.
+    inline constexpr PhantomCore::Size AutoPlayPlate{148, 32};
+    inline constexpr float AutoPlayTop = 125, AutoPlayTextSize = 18;
+    static_assert(AutoPlayTop > BannerHeight && AutoPlayTop + AutoPlayPlate.height < RingCenterY - RingSize * 0.5F,
+                  "The auto play plate stands between the banner and the ring.");
     // Right column plots, relative to the column's left edge and sized from its width.
     inline constexpr float HistogramTop = 214, ScatterTop = 441, ChartHeight = 171;
     constexpr PhantomCore::Rect HistogramChart(const Columns &c) { return {c.rightX, HistogramTop, c.sideWidth, ChartHeight}; }

@@ -40,7 +40,7 @@
 
 키빔(`LaneKeyBeam`):
 
-- 등록된 게임 키의 Pressed 입력을 판정한 뒤 Scene이 `OnKeyPressed(result)`를 넘긴다. 수동 입력만 빔을 켠다(자동 MISS·키 해제는 없음).
+- 등록된 게임 키의 Pressed 입력을 판정한 뒤 Scene이 `OnKeyPressed(result)`를 넘긴다. 플레이어·[리플레이](Replay.md#재생)·[오토플레이](AutoPlay.md)의 누름만 빔을 켠다(자동 MISS·키 해제는 없음).
 - 색: 빈 입력·범위 밖 입력·정확도 없는 Roll tick은 흰색, 판정 결과는 `AccuracyRange::DefaultAccInfo`의 등급 색을 점수로 보간,
   POOR(`IsPoor`)는 적색(`WrongInputColor`).
 - 200 ms 선형 알파 페이드. 재입력은 색·알파를 초기화한다. 표시용 `deltaSeconds`로 진행하며 판정 타이머와 무관하다.

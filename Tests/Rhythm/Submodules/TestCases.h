@@ -76,6 +76,8 @@ namespace tests
     void TestAutoPlayImpossibleCharts();
     void TestAutoPlayKeys();
     void TestAutoPlayModeWithoutPlan();
+    void TestAutoPlayEnd();
+    void TestAutoPlayLaunch();
     void TestAutoPlayLongChart();
     void TestAutoPlayCatalog(const std::filesystem::path &songsRoot);
     void TestReplayChangedBytes();

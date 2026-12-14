@@ -30,7 +30,7 @@ gh pr list -R 4dblackhole/PhantomCore
 | 플레이 옵션·로컬 기록 | [PlayOptions](Features/Gameplay/PlayOptions.md) |
 | 결과 화면·통계·그래프·기록 DB | [Results](Features/Gameplay/Results.md) |
 | 리플레이 저장·일치 검사, 결과 화면에서 재생(이동·속도·제어 표시) | [Replay](Features/Gameplay/Replay.md) |
-| 오토플레이의 입력 만들기와 실행(화면은 미구현) | [AutoPlay](Features/Gameplay/AutoPlay.md) |
+| 오토플레이(Play options의 Auto, 재생, 결과의 `AUTO PLAY`) | [AutoPlay](Features/Gameplay/AutoPlay.md) |
 | 기본 HP 게이지(클리어 60%) | [YMP의 HP](Formats/Ymp.md#hp-게이지) |
 | 곡 선택(검색·필터·정렬·컬렉션·미리듣기) | [SongSelect](Features/SongSelect.md) |
 | 차트 에디터, 새 난이도, osu! 가져오기 | [ChartEditor](Features/ChartEditor.md), [EditorSongSelect](Features/EditorSongSelect.md) |
@@ -46,7 +46,6 @@ gh pr list -R 4dblackhole/PhantomCore
 
 기준은 [PLAN-01](Design/Decisions.md#plan-01-제안과-미구현-범위)이다. 작업 지시가 아니다.
 
-- 오토플레이의 `Auto` 스위치와 화면([AutoPlay](Features/Gameplay/AutoPlay.md)).
 - 리플레이 파일 내보내기([Replay](Features/Gameplay/Replay.md)). 저장 기능이 생기기 전의 플레이는 리플레이가 없다.
 - 추가 HP 게이지, 계산 난이도(표시는 `—`).
 - 예전 배치 Songs의 이전 도구. 곡 폴더를 옮기거나 이름을 바꿀 때 기록·개별 오프셋 연결 유지.
