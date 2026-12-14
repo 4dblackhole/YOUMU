@@ -107,30 +107,25 @@ class TaikoEditorMode final : public IEditorMode
     const std::array<TaikoComposeView *, ComposeViewCount> views_{&realtime_, &score_};
     // The notes the views draw, paired as play pairs them.
     TaikoPlayableNotes playable_;
-    // Metadata: an empty Chart by row added but not yet named.
-    bool addingMaker_{};
     // What the Metadata form was declared for: a change of any of these declares it again (its rows moved).
     struct MetadataShape
     {
         PhantomCore::Rect body;
-        std::size_t makerRows{};
         std::size_t hitSounds{};
         std::uint64_t texts{};
         [[nodiscard]] friend bool operator==(const MetadataShape &left, const MetadataShape &right) noexcept
         {
-            const bool same = left.makerRows == right.makerRows && left.hitSounds == right.hitSounds;
             const bool place = left.body.x == right.body.x && left.body.y == right.body.y;
             const bool size = left.body.width == right.body.width && left.body.height == right.body.height;
             const bool layout = place && size;
-            return same && layout && left.texts == right.texts;
+            return layout && left.hitSounds == right.hitSounds && left.texts == right.texts;
         }
     };
     // The Metadata form's fields, set again with the document's values at each ShowMetadata.
     struct MetadataIds
     {
-        IEditorModeForm::Id romanizedName, name, romanizedMaker, tags, judgement, hp, baseBpm, offset;
+        IEditorModeForm::Id romanizedName, name, makers, tags, judgement, hp, baseBpm, offset;
         IEditorModeForm::Id background, backgroundX, backgroundY;
-        std::vector<IEditorModeForm::Id> makers;
     };
     struct MetadataForm
     {
@@ -141,9 +136,6 @@ class TaikoEditorMode final : public IEditorMode
     // Declares the whole Metadata form (TaikoEditorMetadata.cpp).
     [[nodiscard]] MetadataForm DeclareMetadata(IEditorModeForm &, IEditorContext &, const TextCatalog &,
                                                const MetadataShape &shape);
-    // The Chart by rows inside column (its x, top and width) and their Add button; returns where the next row starts.
-    [[nodiscard]] float DeclareMakers(IEditorModeForm &, IEditorContext &, const TextCatalog &, MetadataIds &ids,
-                                      PhantomCore::Rect column, std::size_t rows);
     void Circle(IEditorModeDrawing &, float x, float y, int type, float radius);
     // A long-note tool's button icon: its head at the left and the body running right, as in the lane.
     void LongNoteIcon(IEditorModeDrawing &, PhantomCore::Rect button, int type, float radius);

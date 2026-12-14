@@ -29,6 +29,7 @@
 #include <cmath>
 #include <functional>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -991,7 +992,7 @@ namespace
     }
 
     // The Taiko Metadata form: the mode lists its fields and buttons and the editor makes them. Values show the
-    // document; a commit edits it; adding and removing a Chart by row keeps every other value.
+    // document; a commit edits it; Chart by is one line whatever the makers (EditorListTests edits them).
     void TestMetadataForm(const UiTheme &theme, EditorUnderTest &editor, TextCatalog &texts,
                           const EditorActionContext &context)
     {
@@ -1032,44 +1033,60 @@ namespace
             Check(answer.handled && !answer.refused, "A metadata field commits.");
             show();
         };
-        const auto press = [&](Visual2DNode *target) {
-            if (target == nullptr)
-                throw std::runtime_error("The metadata button is there.");
-            static_cast<void>(form.Handle(Action{target->Id(), Action::Clicked{}, 0}, context));
-            show();
+        // The label of node that reads text.
+        const auto reads = [&node](const std::wstring_view text) {
+            return std::ranges::any_of(node.Children(), [text](const auto &child) {
+                const auto *label = child->Name() == "Label" ? child->template GetComponent<TextVisualComponent>() : nullptr;
+                return label != nullptr && label->Text() == text;
+            });
         };
-        // Romanized name, name, romanized makers, the Chart by rows, tags, JudgeLevel, HP, Base BPM, Offset, BG, x, y:
-        // with one Chart by row Base BPM is the eighth.
-        constexpr std::size_t NameField = 1, FirstMaker = 3;
+        // Romanized name, name, tags, JudgeLevel, HP, Base BPM, Offset, BG, x, y.
+        constexpr std::size_t NameField = 1, BaseBpmField = 5;
         show();
         auto all = fields();
-        Check(all.size() == 12, "The pattern, its one Chart by row and the BG make twelve fields.");
+        Check(all.size() == 10, "The pattern and the BG make ten fields.");
         const std::wstring bpm = editor_nodes::NumberText(state.Document().Pattern().baseBpm);
-        Check(valueOf(all[FirstMaker + 4]) == bpm, "The Base BPM field shows the document's value.");
+        Check(valueOf(all[BaseBpmField]) == bpm, "The Base BPM field shows the document's value.");
         commit(all[NameField], L"Song A");
         Check(state.Document().Pattern().name == "Song A", "A committed name goes into the pattern.");
-        commit(fields()[FirstMaker], L"Alice");
-        const std::wstring add(texts.Get("Editor.add"));
-        press(button(add));
-        all = fields();
-        Check(all.size() == 13 && valueOf(all[FirstMaker + 1]).empty(), "Add shows an empty Chart by row.");
-        Check(valueOf(all[NameField]) == L"Song A" && valueOf(all[FirstMaker]) == L"Alice",
-              "Adding a row keeps the other values.");
-        commit(all[FirstMaker + 1], L"Bob");
-        Check(state.Document().Pattern().makers == std::vector<std::string>{"Alice", "Bob"}, "The new row joins the makers.");
-        press(button(L"✕"));
-        all = fields();
-        Check(state.Document().Pattern().makers == std::vector<std::string>{"Alice"} && all.size() == 12,
-              "✕ removes its row.");
-        // The empty row Add shows goes with its ✕ alone; text that changes nothing records nothing.
+        // Chart by shows every maker on one line, cut where it does not fit; the rows below keep their place.
+        Check(reads(L"—") && button(texts.Get("Editor.editList")) != nullptr, "A chart without makers says so.");
+        const Rect bpmPlace = fields()[BaseBpmField]->Parent()->Bounds();
+        const auto setMakers = [&](std::vector<std::string> makers) {
+            auto pattern = state.Document().Pattern();
+            pattern.makers = std::move(makers);
+            Check(!state.Replace(std::move(pattern), state.Document().Effects()), "The makers go in.");
+            show();
+        };
+        setMakers({"Alice", "Bob"});
+        Check(reads(L"Alice, Bob"), "Chart by names the makers in their order.");
+        setMakers(std::vector<std::string>(40, "A maker"));
+        Check(std::ranges::any_of(node.Children(), [](const auto &child) {
+                  const auto *label = child->Name() == "Label" ? child->template GetComponent<TextVisualComponent>() : nullptr;
+                  return label != nullptr && label->Text().starts_with(L"A maker, A maker") && label->Text().ends_with(L"…");
+              }),
+              "Makers past the line end in an ellipsis.");
+        const Rect bpmAfter = fields()[BaseBpmField]->Parent()->Bounds();
+        Check(bpmAfter.x == bpmPlace.x && bpmAfter.y == bpmPlace.y, "Forty makers leave the Base BPM where it was.");
+        setMakers({"Alice"});
+        // The hit sound table's button stands under the rows, and under the — of an empty table, which takes a row too.
+        const auto tableTop = [&] { return button(texts.Get("Editor.hitSoundTable"))->Bounds().y; };
+        const auto setSounds = [&](const std::map<std::string, std::filesystem::path> &sounds) {
+            auto effects = state.Document().Effects();
+            effects.hitSounds.clear();
+            effects.hitSounds.insert(sounds.begin(), sounds.end());
+            Check(!state.Replace(state.Document().Pattern(), std::move(effects)), "The hit sounds go in.");
+            show();
+        };
+        const float empty = tableTop();
+        setSounds({{"1", "a.wav"}});
+        const float one = tableTop();
+        setSounds({{"1", "a.wav"}, {"2", "b.wav"}});
+        Check(empty == one && tableTop() < one, "An empty hit sound table keeps the room of one row over its button.");
+        setSounds({});
         const auto revision = state.Document().Revision();
-        press(button(add));
-        Check(fields().size() == 13, "Add shows an empty row.");
-        press(button(L"✕"));
-        Check(fields().size() == 12 && state.Document().Revision() == revision,
-              "✕ on the empty row removes it without an edit.");
         // 60.000 is the Base BPM already there: the text changed, the value did not.
-        commit(fields()[FirstMaker + 4], editor_nodes::NumberText(state.Document().Pattern().baseBpm) + L".000");
+        commit(fields()[BaseBpmField], editor_nodes::NumberText(state.Document().Pattern().baseBpm) + L".000");
         Check(state.Document().Revision() == revision, "A commit that leaves the values as they are records nothing.");
         // A form made again (a new editor screen) is declared again: its fields show the document.
         {
@@ -1090,26 +1107,14 @@ namespace
             show();
                     Check(valueOf(fields()[NameField]) == L"Song A", "Going back to the first form shows its values again.");
         }
-        // The first form was declared again: its fields are new nodes.
-        all = fields();
-        Check(valueOf(all[NameField]) == L"Song A" && valueOf(all[FirstMaker + 4]) == bpm,
-              "Removing a row keeps the other values.");
-
-        // Short stress: fifty rows added, named and removed leave the form as it was.
-        const std::size_t before = node.Children().size();
-        const auto began = std::chrono::steady_clock::now();
-        for (int round = 0; round < 50; ++round)
-        {
-            press(button(add));
-            commit(fields()[FirstMaker + 1], L"Maker " + std::to_wstring(round));
-            press(button(L"✕"));
-        }
-        const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
-        Check(node.Children().size() == before && state.Document().Pattern().makers == std::vector<std::string>{"Alice"},
-              "Rows added and removed fifty times leave the form and the makers as they were.");
-        std::cout << "Editor metadata stress: 50 Chart by rows added and removed in " << elapsed << " ms." << std::endl;
+        // An emptied form (new looks) is declared again: its fields are new nodes.
         form.Reset();
-        std::cout << "Editor metadata form: values, commit, Chart by rows and their neighbours passed." << std::endl;
+        show();
+        all = fields();
+        Check(valueOf(all[NameField]) == L"Song A" && valueOf(all[BaseBpmField]) == bpm,
+              "A form declared again keeps the values.");
+        form.Reset();
+        std::cout << "Editor metadata form: values, commit, Chart by line and its neighbours passed." << std::endl;
     }
 
     // The topmost press area wins; outside every area there is none; Begin drops them.

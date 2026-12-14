@@ -14,11 +14,12 @@ namespace
 {
     // Logical 1280x720 layout from the rhythmgameUI proposal (play-settings A): a navy plate
     // 304 wide, 40 from the right edge, centred vertically. Rows are measured from the plate top. The brightness
-    // slider has its own row under its label, which is too long to share one.
-    constexpr float PlateWidth = 304.0F, PlateHeight = 200.0F, RightMargin = 40.0F, Padding = 20.0F;
+    // slider has its own row under its label, which is too long to share one. The plate ends one title margin
+    // under the last row: it holds no explanatory lines (UI-02).
+    constexpr float PlateWidth = 304.0F, RightMargin = 40.0F, Padding = 20.0F;
     constexpr float LabelWidth = 76.0F, LabelHeight = 20.0F, RowHeight = 36.0F, ValueWidth = 46.0F;
     constexpr float TitleTop = 16.0F, BrightnessLabelTop = 40.0F, SliderRowTop = 60.0F, OffsetRowTop = 98.0F;
-    constexpr float HintTop = 144.0F, HoldTop = 166.0F;
+    constexpr float PlateHeight = OffsetRowTop + RowHeight + TitleTop;
     constexpr float TrackHeight = 6.0F, KnobSize = 12.0F, StepHeight = 28.0F, StepButtonWidth = 32.0F;
     constexpr Color Caption{0.737F, 0.816F, 0.933F, 1.0F}; // #BCD0EE
 
@@ -121,13 +122,6 @@ void GameplayLoadingSettings::Create(const std::uint32_t width, const std::uint3
                             ui_colors::White, TextAlignment::Center));
     offsetValue_ = NumberLabel(*fonts_, stepper, {StepButtonWidth, 0, stepWidth - StepButtonWidth * 2, StepHeight},
                                 "Loading.Settings.OffsetValue", TextAlignment::Center);
-
-    static_cast<void>(Label(*fonts_, panel, {Padding, y(HintTop, 16), PlateWidth - Padding * 2, 16},
-                            std::wstring(text.Get("Gameplay.localOffsetKeys")), "Loading.Settings.Keys", 11, 600, Caption,
-                            TextAlignment::Leading));
-    static_cast<void>(Label(*fonts_, panel, {Padding, y(HoldTop, 16), PlateWidth - Padding * 2, 16},
-                            std::wstring(text.Get("Gameplay.holdToWait")), "Loading.Settings.Hold", 11, 600,
-                            ui_colors::theme::Sun, TextAlignment::Leading));
 }
 
 void GameplayLoadingSettings::Show(const std::uint32_t width, const std::uint32_t height)

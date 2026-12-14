@@ -181,6 +181,17 @@ void TaikoResultView::BuildGroups(Visual2DNode &root)
           Format(text.noteCounts, summary.totalNotes, summary.processedNotes, summary.unprocessedNotes),
           {12, 400, Caption});
 }
+void TaikoResultView::PlaceAccuracyPercent()
+{
+    const auto *number = canvas_->FindNode(accuracyNumberId_);
+    auto *percent = canvas_->FindNode(accuracyPercentId_);
+    const auto *text = number != nullptr ? number->GetComponent<TextVisualComponent>() : nullptr;
+    const auto measured = text != nullptr ? text->MeasuredSize() : std::nullopt;
+    if (percent == nullptr || !measured || percentPlacedFor_ == measured->width)
+        return;
+    percentPlacedFor_ = measured->width;
+    percent->SetBounds(Bounds(AccuracyPercentBounds(measured->width)));
+}
 void TaikoResultView::BuildSummary(Visual2DNode &root)
 {
     const auto &text = Result(*texts_);
@@ -192,10 +203,13 @@ void TaikoResultView::BuildSummary(Visual2DNode &root)
           {13, 700, Caption, TextAlignment::Trailing});
     const auto accuracy = AccuracyText(result_.summary.accuracy);
     const auto number = accuracy.substr(0, accuracy.size() - 1);
-    const float numberWidth = EstimateNumberWidth(number, AccuracySize);
     auto &accuracyLabel = NumberLabel(root, {Margin, 258, 250, 56}, number, {AccuracySize, 800, Ink});
     accuracyLabel.SetName("Result.Accuracy");
-    NumberLabel(root, {Margin + numberWidth + 4, 278, 32, 26}, L"%", {22, 700, InkSoft}, false);
+    accuracyNumberId_ = accuracyLabel.Id();
+    // The sign follows the number's drawn width (PlaceAccuracyPercent); until it is drawn, the estimate places it.
+    accuracyPercentId_ = NumberLabel(root, AccuracyPercentBounds(EstimateNumberWidth(number, AccuracySize)), L"%",
+                                     {22, 700, InkSoft}, false).Id();
+    percentPlacedFor_.reset();
     // The maximum combo out of the notes that can add to it (one per logical note), right under its caption.
     auto &combo = NumberLabel(root, {ColumnRight - 200, 258, 200, 40},
                               Format(text.ratioFormat, result_.summary.maximumCombo, result_.summary.totalNotes),

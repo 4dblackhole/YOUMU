@@ -9,12 +9,14 @@
 #include "EditorAudioAnalysisIntegrationTests.h"
 #include "EditorMetronomeTests.h"
 #include "EditorFoundationTests.h"
+#include "EditorListTests.h"
 #include "EditorModeTests.h"
 #include "EditorPlaybackTests.h"
 #include "EditorScene/Submodules/EditorNodes.h"
 #include "EditorScene/Submodules/EditorView.h"
 #include "EditorScene/Submodules/Tabs/EditorComposeTab.h"
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
+#include "EditorTestInput.h"
 #include "GameScene/MusicSelectScene/Submodules/SongPreviewController.h"
 #include "Presentation/UiKit.h"
 #include "QuietTextHost.h"
@@ -36,100 +38,6 @@
 #include "../TestFailureReporting.h"
 
 using namespace PhantomCore;
-
-namespace PhantomCore
-{
-struct InputStateTestAccess
-{
-    static void Wheel(InputState &input, float delta)
-    {
-        Reset(input);
-        input.AddMouseWheel(delta, 1);
-    }
-    static void WheelAt(InputState &input, float delta, int x, int y)
-    {
-        Wheel(input, delta);
-        input.SetMousePosition(x, y, true);
-    }
-    static void Key(InputState &input, std::uint16_t key)
-    {
-        Reset(input);
-        input.SetKey(key, true, 1);
-    }
-    // A new frame's input, as the window starts one: no key, press or text event is left from the last.
-    static void Reset(InputState &input)
-    {
-        input.Reset();
-        input.textEvents_.clear();
-    }
-    // A key pressed as the window reports it: its state and the edit key an open list or menu reads.
-    static void EditKey(InputState &input, std::uint16_t key)
-    {
-        Reset(input);
-        input.SetKey(key, true, 1);
-        input.SetTextRecording(true);
-        input.PushTextEvent(TextInputEvent{TextInputEvent::EditKey{key, false, false, false}});
-    }
-    static void Chord(InputState &input, std::uint16_t modifier, std::uint16_t key)
-    {
-        Reset(input);
-        input.SetKey(modifier, true, 1);
-        input.SetKey(key, true, 2);
-    }
-    static void RightClick(InputState &input, int x, int y)
-    {
-        Reset(input);
-        input.SetMousePosition(x, y, true);
-        input.SetMouseButton(MouseButton::Right, true, 1);
-    }
-    static void Click(InputState &input, int x, int y)
-    {
-        Reset(input);
-        input.SetMousePosition(x, y, true);
-        input.SetMouseButton(MouseButton::Left, true, 1);
-    }
-    // A left press stamped with QPC ticks, for double-click timing.
-    static void ClickAt(InputState &input, int x, int y, std::int64_t ticks, std::int64_t frequency)
-    {
-        Reset(input);
-        input.SetPerformanceCounterFrequency(frequency);
-        input.SetMousePosition(x, y, true);
-        input.SetMouseButton(MouseButton::Left, true, ticks);
-    }
-    // A frame with the left button still held over the point (no press, no release).
-    static void Hold(InputState &input, int x, int y)
-    {
-        Reset(input);
-        input.SetMousePosition(x, y, true);
-        input.mouseButtonsDown_[static_cast<std::size_t>(MouseButton::Left)] = true;
-    }
-    // The frame after Click: the button comes up over the same point.
-    // A right press and its release in the same frame over the point.
-    static void RightTap(InputState &input, int x, int y)
-    {
-        Reset(input);
-        input.SetMousePosition(x, y, true);
-        input.SetMouseButton(MouseButton::Right, true, 1);
-        input.SetMouseButton(MouseButton::Right, false, 2);
-    }
-    // The right button let go over the point (a right press's end).
-    static void RightRelease(InputState &input, int x, int y)
-    {
-        Reset(input);
-        input.SetMousePosition(x, y, true);
-        input.mouseButtonsDown_[static_cast<std::size_t>(MouseButton::Right)] = true;
-        input.SetMouseButton(MouseButton::Right, false, 2);
-    }
-    static void Release(InputState &input, int x, int y)
-    {
-        Reset(input);
-        input.SetMousePosition(x, y, true);
-        input.mouseButtonsDown_[static_cast<std::size_t>(MouseButton::Left)] = true;
-        input.SetMouseButton(MouseButton::Left, false, 2);
-    }
-};
-} // namespace PhantomCore
-
 
 namespace
 {
@@ -414,9 +322,10 @@ namespace
               "After a skin change the Audio tool row is declared again.");
         Check(window->Text() == std::format(L"{:.1f} s", state.AudioWindow()), "The tool row shows the range again.");
         view.Shutdown();
-        std::cout << "Editor audio offset field: press anywhere in the box, Enter, refusal, Escape, Undo, a long offset "
-                     "and skin change passed."
-                  << std::endl;
+        std::cout
+            << "Editor audio offset field: press anywhere in the box, Enter, refusal, Escape, Undo, a long offset "
+               "and skin change passed."
+            << std::endl;
     }
 
     // With pixel images each spectrum tile is one texture; rectangles remain when slots run out.
@@ -1418,29 +1327,25 @@ namespace
         if (metadata == nullptr)
             throw std::runtime_error("The Metadata form is missing.");
         Visual2DNode *field = nullptr;
-        Visual2DNode *add = nullptr;
-        std::size_t rows = 0;
-        const std::wstring addCaption(texts.Get("Editor.add"));
+        Visual2DNode *editList = nullptr;
+        const std::wstring editListCaption(texts.Get("Editor.editList"));
         for (const auto &child : metadata->Children())
         {
-            rows += child->Name() == "Field.Box" ? 1 : 0;
             if (field == nullptr && child->Name() == "Field.Box")
                 field = child->Children().back().get();
             const auto *label = child->Name() == "Button" ? child->GetComponent<TextVisualComponent>() : nullptr;
-            add = label != nullptr && label->Text() == addCaption ? child.get() : add;
+            editList = label != nullptr && label->Text() == editListCaption ? child.get() : editList;
         }
-        if (field == nullptr || add == nullptr)
-            throw std::runtime_error("The Metadata form has its fields and Add.");
+        if (field == nullptr || editList == nullptr)
+            throw std::runtime_error("The Metadata form has its fields and Edit list.");
         view.OpenCurves();
         frame();
         const auto pressAt = [&](const Visual2DNode &target) { PressNode(canvas, view, input, audio, target); };
         pressAt(*field);
         Check(!field->GetComponent<TextFieldComponent>()->HasKeyboardFocus(), "A Metadata field under Curves takes no focus.");
-        pressAt(*add);
-        std::size_t after = 0;
-        for (const auto &child : metadata->Children())
-            after += child->Name() == "Field.Box" ? 1 : 0;
-        Check(after == rows, "Add under Curves takes no press.");
+        pressAt(*editList);
+        const auto *list = FindNode(canvas.Root(), "Editor.List.Overlay");
+        Check(list != nullptr && !list->IsVisible(), "Edit list under Curves takes no press.");
         InputStateTestAccess::Key(input, VK_ESCAPE);
         frame();
         InputStateTestAccess::Reset(input);
@@ -2305,6 +2210,7 @@ int main(int argc, char** argv)
         TestEditorModes(visuals, {meshes, textRendering, renderer, audio, windowSize}, texts,
                         [&renderer]() -> const std::vector<DrawPacket> & { return renderer.packets; });
         TestEditorFoundation(visuals, {meshes, textRendering, renderer, audio, windowSize}, texts);
+        TestEditorList({meshes, textRendering, renderer, audio, windowSize}, texts);
         TestSavePublishesEffectPath();
         std::cout << "Editor audio view tests passed.\n";
         return 0;

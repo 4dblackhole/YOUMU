@@ -21,7 +21,8 @@ struct EditorModeAreas
 {
     PhantomCore::Rect tools{0, editor_layout::BodyTop, editor_layout::SideWidth, editor_layout::ToolStripHeight};
     PhantomCore::Rect lane{DefaultPlaces().lane};
-    // Where the lane's notes are: under their captions and over the waveform, which the common view draws over the lane.
+    // Where the lane's notes are: under their captions and over the waveform, which the common view draws over the
+    // lane.
     PhantomCore::Rect laneNotes{DefaultPlaces().LaneNotes()};
     // Current-time x of the realtime lane (the judgement line).
     float judgeX{editor_layout::HeadWidth + editor_layout::JudgeOffset};
