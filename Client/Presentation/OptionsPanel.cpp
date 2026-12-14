@@ -25,6 +25,18 @@ namespace
 {
     constexpr Color Transparent{1, 1, 1, 0};
     constexpr float StatusTextWidth = 282, StatusLineHeight = 18;
+
+    // Takes every press over its node and lets the wheel through to what lies below.
+    class ScreenCoverComponent final : public Visual2DComponent
+    {
+      public:
+        [[nodiscard]] bool HitTest(const Point localPosition) const override
+        {
+            const Size size = Owner().NodeSize();
+            return Rect{0, 0, size.width, size.height}.Contains(localPosition);
+        }
+        [[nodiscard]] bool PassesWheel() const noexcept override { return true; }
+    };
 } // namespace
 
 OptionsPanel::OptionsPanel(Visual2DCanvas &canvas, AudioSystem &audio, TextCatalog &texts, OptionSettings &options,
@@ -59,6 +71,11 @@ void OptionsPanel::CreateFrame()
 {
     auto &leftAnchor = canvas_->AnchorNode(Anchor::MiddleLeft);
     leftAnchor.SetZIndex(100);
+    dim_ = CreatePanel(leftAnchor, {}, "Options.ScreenDim");
+    dim_->SetZIndex(99);
+    RequireComponent<SpriteVisualComponent>(*dim_).SetCornerRadius(0.0F);
+    dim_->AddComponent<ScreenCoverComponent>();
+    dim_->SetVisible(false);
     panel_ = CreatePanel(leftAnchor, {-PanelWidth, -PanelHeight * 0.5F, PanelWidth, PanelHeight}, "Options.Panel");
     panel_->SetZIndex(100);
     SetPanelColor(*panel_, DrawerColor);
@@ -161,8 +178,9 @@ void OptionsPanel::Toggle()
         category->OnToggle();
     CancelKeyboardEdit();
     CollapseCombos();
-    railKeyboard_ = railPointerInside_ = false;
+    railPointerInside_ = false;
     railHoverSeconds_ = 0.0F;
+    outsidePress_.reset();
     if (railExpanded_)
     {
         railExpanded_ = false;
@@ -175,6 +193,7 @@ void OptionsPanel::Toggle()
         RefreshIcons();
     }
     panel_->SetVisible(true);
+    ApplyAnimationPosition();
     dragging_ = false;
     previousDragPoint_.reset();
     hitTestDirty_ = true;
@@ -192,7 +211,7 @@ void OptionsPanel::Update(const double deltaSeconds)
     ApplyAnimationPosition();
     UpdateRailExpansion(deltaSeconds);
     RefreshRail();
-    if (!targetOpen_ && animationProgress_ <= 0.0F)
+    if (!IsVisible())
         panel_->SetVisible(false);
 }
 
@@ -207,9 +226,12 @@ void OptionsPanel::Close(Visual2DInputRouter *inputRouter)
     targetOpen_ = false;
     dragging_ = false;
     previousDragPoint_.reset();
+    outsidePress_.reset();
+    // The screen behind takes input again at once, while the drawer still slides out.
+    ApplyAnimationPosition();
     for (const auto &category : categories_)
         category->OnClosed();
-    railKeyboard_ = railPointerInside_ = false;
+    railPointerInside_ = false;
     CollapseCombos();
     if (inputRouter)
         inputRouter->Reset(*canvas_);
@@ -245,12 +267,10 @@ OptionsCategory *OptionsPanel::ModalCategory() const noexcept
 
 bool OptionsPanel::HandleKey(std::uint16_t virtualKey, Visual2DInputRouter &inputRouter)
 {
-    if (!IsVisible())
+    if (!targetOpen_)
         return false;
     if (virtualKey != VK_ESCAPE)
     {
-        if (!targetOpen_)
-            return false;
         // One keyboard edit at a time: the category that holds it takes the key.
         const auto editing = std::ranges::find_if(categories_, [](const auto &category) {
             return category->OwnsKeyboard();
@@ -300,45 +320,51 @@ bool OptionsPanel::ProcessInput(const InputState &input, const std::optional<Poi
         modal->UpdateModal(hoveredNode);
         return !canvasPointer || !modal->VisibleModal()->BoundsInCanvas().Contains(*canvasPointer);
     }
-    const bool panelShown = IsVisible();
-    if (!panelShown)
+    if (!IsVisible())
         return false;
-
-    // The rail moves between sections with Up/Down; a pointer move ends keyboard expansion.
-    bool consumedKey = false;
-    for (const auto &event : input.Events())
-    {
-        const bool pointerEvent = event.Type() == InputEventType::MouseMoved ||
-                                  event.Type() == InputEventType::MouseButtonPressed;
-        if (pointerEvent)
-            railKeyboard_ = false;
-        const auto *press = std::get_if<InputEvent::KeyPress>(&event.kind);
-        if (!targetOpen_ || press == nullptr)
-            continue;
-        if (press->virtualKey == VK_UP || press->virtualKey == VK_DOWN)
-        {
-            StepSection(press->virtualKey == VK_UP ? -1 : 1);
-            consumedKey = true;
-        }
-    }
     railPointerInside_ = canvasPointer.has_value() && rail_->BoundsInCanvas().Contains(*canvasPointer);
-    if (consumedKey)
-        inputRouter.InvalidateHitTest();
-    return ProcessPointer(input, canvasPointer, hoveredNode, inputRouter, consumedKey);
+    if (ProcessPointer(input, canvasPointer, hoveredNode, inputRouter))
+        return true;
+    CloseOnOutsideClick(input, hoveredNode, inputRouter);
+    return false;
+}
+
+void OptionsPanel::CloseOnOutsideClick(const InputState &input, const NodeId hoveredNode, Visual2DInputRouter &inputRouter)
+{
+    const bool outside = hoveredNode == dim_->Id();
+    for (const MouseButton button : {MouseButton::Left, MouseButton::Right, MouseButton::Middle})
+    {
+        if (outside && input.WasMouseButtonPressed(button))
+            outsidePress_ = button;
+        if (outsidePress_ != button || input.IsMouseButtonDown(button))
+            continue;
+        // Up again: over the drawer, or because another window came to the front, it closes nothing.
+        outsidePress_.reset();
+        if (outside && input.WasMouseButtonReleased(button))
+            Close(&inputRouter);
+    }
+}
+
+bool OptionsPanel::TakesWheelAt(const std::optional<Point> pointer) const noexcept
+{
+    return targetOpen_ && pointer.has_value() && panel_->BoundsInCanvas().Contains(*pointer);
 }
 
 bool OptionsPanel::ProcessPointer(const InputState &input, const std::optional<Point> canvasPointer,
-                                  const NodeId hoveredNode, Visual2DInputRouter &inputRouter, const bool consumedKey)
+                                  const NodeId hoveredNode, Visual2DInputRouter &inputRouter)
 {
     // A slider drag holds the frame; a finished offset or position drag also drops the release's click.
     for (const auto &category : categories_)
     {
         const auto pointer = category->ProcessPointer(input, canvasPointer, hoveredNode);
         if (pointer == OptionsPointer::Sliding)
-            return consumedKey;
+            return false;
         if (pointer == OptionsPointer::Consumed)
             return true;
     }
+    // Sliding out, the drawer no longer scrolls.
+    if (!targetOpen_)
+        return false;
     // The bar drags the view itself, also outside the panel.
     FollowScroll(inputRouter);
     const bool insidePanel = canvasPointer.has_value() && panel_->BoundsInCanvas().Contains(*canvasPointer);
@@ -346,12 +372,12 @@ bool OptionsPanel::ProcessPointer(const InputState &input, const std::optional<P
     {
         dragging_ = false;
         previousDragPoint_.reset();
-        return consumedKey;
+        return false;
     }
     if (!insidePanel)
-        return consumedKey;
+        return false;
 
-    // The wheel anywhere in the drawer scrolls the body; the Scene gives the router no wheel while it is shown.
+    // The wheel anywhere in the drawer scrolls the body; the Scene gives the router no wheel there (TakesWheelAt).
     if (SceneWheelDelta(input) != 0.0F && !AnyComboExpanded())
         ScrollBodyBy(-SceneWheelDelta(input) * View().WheelStep(), inputRouter);
 
@@ -373,7 +399,7 @@ bool OptionsPanel::ProcessPointer(const InputState &input, const std::optional<P
         dragging_ = false;
         previousDragPoint_.reset();
     }
-    return consumedKey;
+    return false;
 }
 
 bool OptionsPanel::ProcessAction(const Action &action)
@@ -506,10 +532,26 @@ bool OptionsPanel::IsVisible() const noexcept
     return targetOpen_ || animationProgress_ > 0.0F;
 }
 
+float OptionsPanel::SlideShare() const noexcept
+{
+    return animationProgress_ * animationProgress_ * (3.0F - 2.0F * animationProgress_);
+}
+
+float OptionsPanel::ScreenShift() const noexcept
+{
+    return PanelWidth * ScreenShiftShare * SlideShare();
+}
+
 void OptionsPanel::ApplyAnimationPosition()
 {
-    const float eased = animationProgress_ * animationProgress_ * (3.0F - 2.0F * animationProgress_);
-    panel_->SetBounds({-PanelWidth * (1.0F - eased), -PanelHeight * 0.5F, PanelWidth, PanelHeight});
+    const float share = SlideShare();
+    panel_->SetBounds({-PanelWidth * (1.0F - share), -PanelHeight * 0.5F, PanelWidth, PanelHeight});
+    // The dim fades with the slide over the whole Canvas; it takes presses only while the drawer is open.
+    const Size screen = canvas_->LogicalSize();
+    dim_->SetBounds({0, -screen.height * 0.5F, screen.width, screen.height});
+    SetPanelColor(*dim_, ui_colors::Faded(ScreenDim, share));
+    dim_->SetEnabled(targetOpen_);
+    dim_->SetVisible(IsVisible());
 }
 
 void OptionsPanel::ApplyScrollOffset(Visual2DInputRouter &inputRouter)

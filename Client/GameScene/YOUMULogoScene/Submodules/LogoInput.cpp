@@ -108,7 +108,7 @@ bool LogoView::ApplyMenuAction(const Action &action)
         options_->Toggle();
         return true;
     }
-    if (options_->IsVisible())
+    if (options_->IsOpen())
         return false;
     if (auto request = player_.ProcessAction(action))
     {

@@ -126,13 +126,23 @@ void LogoView::ApplyTexts()
     textRevision_ = texts_->Revision();
 }
 
+void LogoView::ShiftBoard()
+{
+    auto &board = *nodes_->board;
+    const float shift = options_->ScreenShift();
+    if (board.Position().x == shift)
+        return;
+    board.SetPosition({shift, 0.0F});
+    inputRouter_.InvalidateHitTest();
+}
+
 void LogoView::UpdateLayout()
 {
     const Size logical = nodes_->canvas->LogicalSize();
     const TitleFrame frame = CalculateFrame(logical.width);
     auto &board = *nodes_->board;
     board.SetSize({frame.width, ReferenceSize.height});
-    board.SetPosition({0.0F, 0.0F});
+    board.SetPosition({options_->ScreenShift(), 0.0F});
     board.Transform().SetScale(frame.scale, frame.scale, 1.0F);
     nodes_->background->SetBounds({0.0F, 0.0F, frame.width, ReferenceSize.height});
     LayoutMenu();

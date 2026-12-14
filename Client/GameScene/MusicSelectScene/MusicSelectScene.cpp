@@ -87,6 +87,10 @@ void MusicSelectScene::Update(const UpdateContext &context, SceneManager &scenes
     if (library_->PollCatalog())
         view_.RefreshCatalogPresentation();
     auto command = view_.Update(context.input, context.deltaSeconds);
+    // A start copies the options when it is asked for. Opening what changes them while its chart still opens drops it,
+    // so a play never begins with the options from before the change.
+    if (view_.OptionsOpen())
+        CancelLaunches();
     library_->UpdatePlayback(context.deltaSeconds, SongLibrary::Screen::SongSelect);
     const auto *focused = library_->FocusedSong();
     const bool focusedHeard = focused != nullptr && focused->audioPath == library_->Player().CurrentTrack();

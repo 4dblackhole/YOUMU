@@ -148,7 +148,7 @@ void OptionsPanel::UpdateRailExpansion(const double deltaSeconds)
     else
         railHoverSeconds_ = 0.0F;
     const bool hovered = railHoverSeconds_ >= RailExpandDelaySeconds;
-    const bool expand = targetOpen_ && (railKeyboard_ || hovered);
+    const bool expand = targetOpen_ && hovered;
     if (expand == railExpanded_)
         return;
     railExpanded_ = expand;
@@ -178,14 +178,6 @@ void OptionsPanel::ScrollToSection(const std::size_t index)
     previousDragPoint_.reset();
     UpdateContentLayout();
     hitTestDirty_ = true;
-}
-
-void OptionsPanel::StepSection(const int delta)
-{
-    const auto last = static_cast<int>(sections_.size()) - 1;
-    const auto next = std::clamp(static_cast<int>(activeSection_) + delta, 0, last);
-    railKeyboard_ = true;
-    ScrollToSection(static_cast<std::size_t>(next));
 }
 
 void OptionsPanel::SpySection()

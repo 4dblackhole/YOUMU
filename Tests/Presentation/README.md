@@ -47,6 +47,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 | ReplayControlsTests | 리플레이 조작 부품(GPU 없음): 버튼과 키의 명령, 속도 양 끝, 막대의 양 끝·창 밖·끌기 취소(창 전환, Esc, 길이·창 크기 변경), 제어 표시의 위치·툴팁·겹침, 4:3~32:9 배치, 표시 500개로 1,000번 반복. 계약: [리플레이](../../Docs/Features/Gameplay/Replay.md#조작-부품) | |
 | ResultPresentationTests | 결과 화면: 판정 비율 원, 랭크 11개의 경계(정확도 21개), 정확도 버림 표시, 오차 그래프(표본 10,003개), 점수·최대 콤보 숫자, 툴팁, BG, HP 그림과 실패 표시. 숨긴 D3D12/FMOD의 실제 Scene 전환(플레이 → 결과 → Retry·돌아가기). 계약: [결과](../../Docs/Features/Gameplay/Results.md) | FMOD |
 | SkinTests | `SkinManifest` 읽기(인코딩·경로·중복), 부품별 내장 대체, 캐시·다시 읽기, 로고·곡 선택·옵션 아이콘의 그림 교체와 기본 스킨 복원. 계약: [자산·스킨](../../Docs/Features/Assets.md) | |
+| SongSelectOptionsTests | 실제 SceneManager·곡 목록·채보 로더로 돌리는 곡 선택 Scene(GPU 없음): 채보를 여는 동안 옵션을 열면 진입 취소, 옵션 패널이 열린 동안의 클릭·끌기·키·목록·숫자 입력·키 설정 창, 어둡게 하기와 밀기(4:3~32:9), 300번 반복. 계약: [열린 동안의 뒤 화면](../../Docs/Features/TextManagement.md#열린-동안의-뒤-화면) | |
 | TitlePlayerTests | `LogoView`·`TitlePlayerView`의 키(Space·Left·Right·Enter), 버튼·진행 막대 클릭과 끌기 탐색, 빈 재생 목록, 앨범 아트 자르기. 계약: [타이틀](../../Docs/Features/Title.md) | |
 | [GameplayTimingProbe](#gameplaytimingprobe) | 측정 하네스(통과/실패 없음, `-AllRunners`·`VerifyAll`에서 제외) | FMOD, `-BuildOnly`, probe 인자. 기본 구성 Release |
 
