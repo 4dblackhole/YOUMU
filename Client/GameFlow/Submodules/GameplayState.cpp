@@ -148,8 +148,10 @@ void GameplaySessionController::EnterEnding(PlayEndReason reason)
     playbackRequested_ = false;
     playbackStart_.reset();
     pauseMenuOpen_ = false;
-    // A completed play's music goes on into the result screen; a retired one was paused and stops with the rest.
-    if (reason == PlayEndReason::Completed)
+    // A completed play's music goes on into the result screen; a retired one was paused and stops with the rest, and so
+    // does a replay at another speed than the song's.
+    const bool ownSpeed = playbackRate_ == session_->Options().accelerate;
+    if (reason == PlayEndReason::Completed && ownSpeed)
         continuingMusic_ = audio_.ReleaseMusic(time_, playbackRate_);
     audio_.StopAllVoices();
     // Preserve the displayed end time, while stopping the judgement clock.

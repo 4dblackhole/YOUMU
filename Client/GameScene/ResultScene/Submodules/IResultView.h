@@ -9,7 +9,8 @@ struct ResultCommand final
 {
     struct Back {};
     struct Retry {};
-    using Any = std::variant<Back, Retry>;
+    struct Replay {};
+    using Any = std::variant<Back, Retry, Replay>;
 };
 struct ResultViewContext
 {
@@ -21,6 +22,7 @@ struct ResultViewContext
     std::optional<std::filesystem::path> recordDatabase;
     std::optional<std::filesystem::path> backgroundPath; // The chart's BG; none for a chart without one.
     double backgroundOffsetX{}, backgroundOffsetY{}; // Logical units at reference height 720.
+    bool canReplay{};
 };
 class IResultView
 {

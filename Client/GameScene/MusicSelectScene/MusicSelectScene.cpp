@@ -411,7 +411,7 @@ bool MusicSelectScene::PollRecordOpen(SceneManager &scenes)
     auto &opened = std::get<RecordLaunch::Opened>(*finished);
     // Retry plays the selected pattern, like Retry after a play.
     launchRequest_.Set(std::move(opened.request));
-    recordedResults_->PutRecorded(std::move(opened.result));
+    recordedResults_->PutRecorded(std::move(opened.result), std::move(opened.record));
     if (!scenes.ChangeScene(ResultSceneId))
         throw std::runtime_error("Failed to open the record's result.");
     return true;

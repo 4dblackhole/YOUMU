@@ -70,6 +70,16 @@ class GameplaySessionController final : private IPlayStepReceiver
     // true means the command was accepted once. CurrentState remains Pause
     // until background-music preparation and the shared start deadline finish.
     bool ResumeFromPause(const PhantomCore::UpdateContext &context, RhythmDuration leadIn);
+    // A recorded play's transport (IPlayInputSource::MoveTo), with no pause menu and nothing judged or recorded by it.
+    // Stop freezes the clock now; Continue goes on from there once the music is there again; MoveTo goes to another
+    // time and then does the same, or stays stopped without `play`. Each does nothing before the attempt started.
+    void Stop(const PhantomCore::UpdateContext &context);
+    void Continue(const PhantomCore::UpdateContext &context);
+    void MoveTo(const PhantomCore::UpdateContext &context, RhythmTime time, bool play);
+    // How fast the play runs, beside Accelerate; the music's pitch follows. A running play goes on from its time now.
+    void SetSpeed(const PhantomCore::UpdateContext &context, double speed);
+    // How far the music is ahead of chart time, for a play recorded after its local offset changed.
+    void SetMusicLead(const RhythmDuration lead) noexcept { audio_.SetMusicLead(lead); }
     bool RewindFromPause(const PhantomCore::UpdateContext &context, std::size_t measures);
     // Closes the menu and fades the screen to black for RetryFadeSeconds before the attempt restarts.
     void RetryFromPause(const PhantomCore::UpdateContext &context);
@@ -203,6 +213,8 @@ class GameplaySessionController final : private IPlayStepReceiver
     [[nodiscard]] bool CanSkipAt(std::int64_t ticks) const;
     // SKIP at QPC ticks when CanSkipAt; true when it moved.
     bool SkipAt(const PhantomCore::UpdateContext &context, std::int64_t ticks);
+    // Moves the stopped clock to target; the play stays stopped.
+    void MoveClock(const PhantomCore::UpdateContext &context, RhythmTime target);
     // Moves the stopped clock to target and plays on once the music is there. The caller records the control first.
     bool ContinueAt(const PhantomCore::UpdateContext &context, RhythmTime target);
     void ResetTimeline();
@@ -217,9 +229,8 @@ class GameplaySessionController final : private IPlayStepReceiver
     // QPC time of this frame's first ESC press since the clock started, if any.
     [[nodiscard]] std::optional<std::int64_t> ExitTicks(const PhantomCore::InputState &input) const;
     [[nodiscard]] static bool IsEscapePress(const PhantomCore::InputEvent &event) noexcept;
-    // The index of this frame's last ESC press, or the number of events without one.
-    [[nodiscard]] static std::size_t LastEscape(const PhantomCore::InputState &input) noexcept;
-    // Ends a running attempt 3 seconds after its last note (never in Debug).
+    // Ends a running attempt at its known end (IPlayInputSource::End), or 3 seconds after its last note (never in
+    // Debug).
     void UpdateCompletion(double deltaSeconds);
     // How many of this frame's events come before ESC; all of them without an exit.
     [[nodiscard]] std::size_t EventsBeforeExit(const PhantomCore::InputState &input,
@@ -227,10 +238,8 @@ class GameplaySessionController final : private IPlayStepReceiver
     // Takes SKIP and the Debug freeze among the first `end` events, each after judging what came before it. Returns
     // the index of the first event not judged yet.
     std::size_t ProcessTransportKeys(const PhantomCore::UpdateContext &context, std::size_t end);
-    // Has the input source judge the events [first, end) and the clock up to `until`, with the keys held before the
-    // event heldBefore.
-    void JudgeInput(const PhantomCore::InputState &input, std::size_t first, std::size_t end, std::size_t heldBefore,
-                    RhythmTime until);
+    // Has the input source judge the events [first, end) and the clock up to `until`.
+    void JudgeInput(const PhantomCore::InputState &input, std::size_t first, std::size_t end, RhythmTime until);
     bool IsPatternComplete() const noexcept;
     // Plays a judged step's sounds at once and keeps it for the screen.
     void Receive(NoteProcessResult result, bool pressed) override;

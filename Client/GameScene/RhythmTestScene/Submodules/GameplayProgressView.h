@@ -24,6 +24,7 @@ class GameplayProgressView final
     }
     void SetLayout(PhantomCore::Rect bounds);
     void Update(RhythmTime time);
+    void SetVisible(bool visible);
     void Shutdown() noexcept;
 
   private:

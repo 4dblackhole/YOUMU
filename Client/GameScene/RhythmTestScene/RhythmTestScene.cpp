@@ -12,6 +12,7 @@
 #include <cmath>
 #include "GameFlow/YOUMUSceneIds.h"
 #include "GameFlow/GameplaySessionController.h"
+#include "GameFlow/Submodules/ReplayInputSource.h"
 #include "Submodules/GameplayPauseMenu.h"
 #include "Submodules/GameplayPresenter.h"
 #include "Submodules/GameplaySupport.h"
@@ -22,6 +23,7 @@
 #include <filesystem>
 #include <format>
 #include <stdexcept>
+#include <utility>
 #include <variant>
 
 using namespace PhantomCore;
@@ -34,6 +36,12 @@ namespace
         if (request.songsRoot.empty())
             request.songsRoot = assets.UserSongsRoot();
         return request;
+    }
+
+    [[nodiscard]] std::unique_ptr<IPlayInputSource> InputOf(ReplayScript &script)
+    {
+        return std::make_unique<ReplayInputSource>(ReplayPlayback(std::move(script.steps)),
+                                                   PlayEnd{script.end, script.endReason});
     }
 
     constexpr float LoadingBarWidth = 420.0F;
@@ -53,36 +61,44 @@ namespace
 
 RhythmTestScene::RhythmTestScene(GameplayLaunchStore &request, AudioPlaybackManager &playback,
                                  ChartLoadWorkers &workers, ScreenVisual2DManager &visuals,
-                                 const SkinSetSelection &skin, const UiFonts &fonts, const BuiltInAssets &assets,
+                                 const SkinSetSelection &skin, const UiTheme &theme, const BuiltInAssets &assets,
                                  const bool debug, const TextCatalog &texts, PlayResultSlot &results,
                                  OptionSettings &options)
-    : RhythmTestScene(request, playback, workers, visuals, skin, fonts, assets, debug, texts, results, &options)
+    : RhythmTestScene(request, playback, workers, visuals, skin, theme, assets, debug, texts, results, &options)
 {
 }
 
 RhythmTestScene::RhythmTestScene(GameplayLaunchStore &request, AudioPlaybackManager &playback,
                                  ChartLoadWorkers &workers, ScreenVisual2DManager &visuals,
-                                 const SkinSetSelection &skin, const UiFonts &fonts, const BuiltInAssets &assets,
+                                 const SkinSetSelection &skin, const UiTheme &theme, const BuiltInAssets &assets,
                                  const bool debug, const TextCatalog &texts, PlayResultSlot &results)
-    : RhythmTestScene(request, playback, workers, visuals, skin, fonts, assets, debug, texts, results, nullptr)
+    : RhythmTestScene(request, playback, workers, visuals, skin, theme, assets, debug, texts, results, nullptr)
 {
 }
 
 RhythmTestScene::RhythmTestScene(GameplayLaunchStore &request,
                                  AudioPlaybackManager &playback, ChartLoadWorkers &workers,
                                  ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
-                                 const UiFonts &fonts, const BuiltInAssets &assets, bool debug,
+                                 const UiTheme &theme, const BuiltInAssets &assets, bool debug,
                                  const TextCatalog &texts,
                                  PlayResultSlot &results,
                                  OptionSettings *options)
-    : results_(results), launch_(request.Snapshot()), background_(visuals, launch_.backgroundPath),
-      controller_(WithSongsRoot(launch_, assets), playback, skin, workers, debug, request.TakeValidatedSession()),
-      view_(visuals, texts, skin, fonts), pauseMenu_(visuals, texts, skin, fonts),
-      visuals_(visuals), texts_(texts), skin_(skin), fonts_(fonts), assets_(assets),
-      appliedVolumes_(launch_.volumes), errorLine_(visuals, skin, fonts), screenFade_(visuals),
-      offsetNotice_(visuals, fonts), loadingSettings_(visuals, texts, fonts), skipButton_(visuals, skin),
-      options_(options)
+    : results_(results), launch_(request.Snapshot()), replayLaunch_(request.TakeReplay()),
+      background_(visuals, launch_.backgroundPath),
+      controller_(WithSongsRoot(launch_, assets), playback, skin, workers, debug,
+                  replayLaunch_ ? std::move(replayLaunch_->replay.session) : request.TakeValidatedSession(),
+                  replayLaunch_ ? InputOf(replayLaunch_->replay.script) : nullptr),
+      view_(visuals, texts, skin, theme.Fonts()), pauseMenu_(visuals, texts, skin, theme.Fonts()),
+      visuals_(visuals), texts_(texts), skin_(skin), fonts_(theme.Fonts()), assets_(assets),
+      appliedVolumes_(launch_.volumes), errorLine_(visuals, skin, theme.Fonts()), screenFade_(visuals),
+      offsetNotice_(visuals, theme.Fonts()), loadingSettings_(visuals, texts, theme.Fonts()),
+      skipButton_(visuals, skin), options_(options)
 {
+    if (replayLaunch_)
+    {
+        controller_.SetMusicLead(replayLaunch_->replay.script.localOffsetChange);
+        replay_.emplace(*std::exchange(replayLaunch_, std::nullopt), visuals, theme, texts);
+    }
     view_.ConfigureBackground(launch_.backgroundOffsetX, launch_.backgroundOffsetY);
     view_.ConfigureKeyBeamOpacity(launch_.keyBeamOpacity);
     view_.ConfigureBackgroundBrightness(launch_.backgroundBrightness);
@@ -189,7 +205,9 @@ bool RhythmTestScene::PreparePresentation()
     std::vector<std::reference_wrapper<IHpGauge>> borrowedGauges;
     for (const auto &gauge : hpGauges_) borrowedGauges.push_back(*gauge);
     controller_.SetHpGauges(borrowedGauges);
-    controller_.Start(*services_, view_.InitialTimelineTime());
+    const auto start = view_.InitialTimelineTime();
+    controller_.Start(*services_, replay_ ? replay_->StartBy(start) : start);
+    view_.SetProgressVisible(!replay_); // The replay's own bar stands in its place.
     view_.SetVisible(false);
     presentationReady_ = true;
     return true;
@@ -210,6 +228,8 @@ void RhythmTestScene::EndScene() noexcept
     SaveBackgroundBrightness();
     view_.SetVisible(false);
     skipButton_.Hide();
+    if (replay_)
+        replay_->Hide();
     errorLine_.Hide();
     screenFade_.Present(0.0, 0, 0);
     static_cast<void>(loadingCanvas_.SetVisible(false));
@@ -237,14 +257,67 @@ void RhythmTestScene::FollowSavedVolumes()
     controller_.SetVolumes(appliedVolumes_);
 }
 
+bool RhythmTestScene::PollPresentation(const double totalSeconds)
+{
+    if (presentationReady_)
+        return true;
+    if (totalSeconds < nextPreparationPoll_)
+        return false;
+    if (PreparePresentation())
+        return true;
+    nextPreparationPoll_ = totalSeconds + 0.002;
+    return false;
+}
+
+void RhythmTestScene::PresentPlay(const double deltaSeconds)
+{
+    const bool playing = controller_.CurrentState() == PlayState::Gameplay;
+    if (playing)
+        view_.AdvanceEffects(deltaSeconds);
+    for (const auto &feedback : controller_.Feedback())
+        view_.ApplyFeedback(feedback);
+    if (playing)
+        view_.UpdateInputPresentation(controller_.Keys(), deltaSeconds);
+    else if (replay_) // Stopped, perhaps at a place the bar went to: the keys held there, none of them new.
+        view_.UpdateInputPresentation({controller_.Keys().held, {}}, deltaSeconds);
+}
+
+void RhythmTestScene::UpdateReplay(const UpdateContext &context, SceneManager &scenes)
+{
+    // The recorded play takes its keys from the replay, and its controls are the replay's own: nothing in the play
+    // reads the keyboard, so no key can restart it, open the menu, skip, freeze it or change the local offset.
+    const InputState none;
+    if (PollPresentation(context.totalSeconds))
+    {
+        controller_.Update({context.deltaSeconds, context.totalSeconds, context.updateIndex, none, context.audio,
+                            context.performance, context.cameToFront});
+        PresentPlay(context.deltaSeconds);
+    }
+    PresentLoadingScreen();
+    PresentScreenError();
+    if (const auto leaving = replay_->Update(context, controller_, Window()))
+        LeaveReplay(*leaving, scenes);
+}
+
+void RhythmTestScene::LeaveReplay(const ReplayStage::Leaving leaving, SceneManager &scenes)
+{
+    const auto next = replay_->Leave(leaving, *results_);
+    results_->PutMusic(controller_.TakeContinuingMusic());
+    if (!scenes.ChangeScene(std::string(next)))
+        throw std::runtime_error("Failed to leave the replay."); // style-allow(throw): an unregistered Scene is a bug.
+}
+
 void RhythmTestScene::Update(const UpdateContext &context, SceneManager &scenes)
 {
     UpdateBackground();
     FollowSavedVolumes();
-    if (!presentationReady_ && (context.totalSeconds < nextPreparationPoll_ || !PreparePresentation()))
+    if (replay_)
     {
-        if (context.totalSeconds >= nextPreparationPoll_)
-            nextPreparationPoll_ = context.totalSeconds + 0.002;
+        UpdateReplay(context, scenes);
+        return;
+    }
+    if (!PollPresentation(context.totalSeconds))
+    {
         if (LeaveLoadingOnEscape(context, scenes))
             return;
         if (controller_.ChartError())
@@ -269,12 +342,7 @@ void RhythmTestScene::Update(const UpdateContext &context, SceneManager &scenes)
     PresentLocalOffset(context.deltaSeconds);
     PresentLoadingScreen();
     UpdatePauseMenu(context, scenes);
-    if (controller_.CurrentState() == PlayState::Gameplay)
-        view_.AdvanceEffects(context.deltaSeconds);
-    for (const auto &feedback : controller_.Feedback())
-        view_.ApplyFeedback(feedback);
-    if (controller_.CurrentState() == PlayState::Gameplay)
-        view_.UpdateInputPresentation(controller_.Keys(), context.deltaSeconds);
+    PresentPlay(context.deltaSeconds);
     PresentScreenError();
     PresentScreenFade();
     if (controller_.ShouldShowResult())
@@ -563,9 +631,15 @@ void RhythmTestScene::Render(const RenderContext &)
 {
     if (presentationReady_)
     {
-        const auto hp = hpGauges_.front()->State();
-        view_.UpdateHp({hp.percent, hp.clearPercent, controller_.HpDisabled()});
-        view_.UpdatePresentation(controller_.Time());
+        const auto time = controller_.Time();
+        if (replay_)
+            view_.UpdateHp({replay_->Hp().PercentAt(time), replay_->Hp().ClearPercent(), replay_->Hp().OffAt(time)});
+        else
+        {
+            const auto hp = hpGauges_.front()->State();
+            view_.UpdateHp({hp.percent, hp.clearPercent, controller_.HpDisabled()});
+        }
+        view_.UpdatePresentation(time);
     }
 }
 WindowResolution RhythmTestScene::Window() const noexcept
@@ -584,10 +658,14 @@ void RhythmTestScene::OnResize(std::uint32_t width, std::uint32_t height)
     skipButton_.OnResize(width, height);
     UpdateLoadingBackgroundLayout();
     pauseMenu_.OnResize(width, height);
+    if (replay_)
+        replay_->OnResize(width, height);
 }
 void RhythmTestScene::Shutdown() noexcept
 {
     pauseMenu_.Shutdown();
+    if (replay_)
+        replay_->Shutdown();
     errorLine_.Shutdown();
     screenFade_.Shutdown();
     offsetNotice_.Shutdown();

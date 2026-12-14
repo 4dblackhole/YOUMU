@@ -3,6 +3,7 @@
 #include "App/AssetPaths.h"
 #include "Catalog/SongCatalog.h"
 #include "EditorScene/EditorScene.h"
+#include "GameFlow/GameplayReplay.h"
 #include "GameFlow/GameplayRetry.h"
 #include "GameFlow/SongLibrary.h"
 #include "GameFlow/YOUMUSceneIds.h"
@@ -126,7 +127,11 @@ namespace
             display.recordDatabase = PlayRecordDatabasePath(sources.assets.ExecutableDirectory());
         // A retry restores the played selection without retaining any note, timer or voice from the completed
         // session.
-        std::unique_ptr<IResultRetry> retry;
+        std::unique_ptr<IResultLaunch> retry, replay;
+        const bool launchable = display.canRetry && taken.result != nullptr;
+        if (launchable && GameplayReplay::HasReplay(*taken.result, taken.record))
+            replay = std::make_unique<GameplayReplay>(sources.launchStore, sources.chartLoads, sources.texts,
+                                                      std::move(taken.record), launch.effectPath);
         if (display.canRetry)
             retry = std::make_unique<GameplayRetry>(sources.launchStore, std::move(launch), sources.chartLoads,
                                                     LocalOffsetFilePath(sources.assets.ExecutableDirectory()));
@@ -134,7 +139,7 @@ namespace
                           PhantomCore::Borrowed<const OptionSettings>(sources.options)};
         return std::make_unique<ResultScene>(std::move(taken.result), sources.visuals, sources.texts, sources.skins,
                                              sources.theme, sources.records, std::move(display), std::move(retry),
-                                             std::move(music));
+                                             std::move(music), std::move(replay));
     }
 } // namespace
 
@@ -293,7 +298,7 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
                                                             SceneRetention::DestroyOnExit, std::ref(launchStore_),
                                                             std::ref(AudioPlayback()), std::ref(chartLoads_),
                                                             std::ref(ScreenVisuals()), std::cref(skins_),
-                                                            std::cref(fonts_), std::cref(assets_), rhythmDebugMode_,
+                                                            std::cref(theme_), std::cref(assets_), rhythmDebugMode_,
                                                             std::ref(texts_),
                                                             std::ref(results_), std::ref(optionSettings_)));
     const ResultSceneSources resultSources{results_, launchStore_, chartLoads_, ScreenVisuals(), texts_, skins_,

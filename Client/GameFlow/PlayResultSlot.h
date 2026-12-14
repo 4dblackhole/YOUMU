@@ -3,6 +3,7 @@
 
 #include "Audio/ContinuingMusic.h"
 #include "Mode/Results/IPlayResult.h"
+#include "Records/PlayRecordStore.h"
 #include <memory>
 #include <optional>
 #include <utility>
@@ -19,8 +20,11 @@ class PlayResultSlot final
     struct Taken
     {
         std::unique_ptr<IPlayResult> result;
-        // The result came from a record (song select), so the result screen does not save it again.
+        // The result was shown before (a record from song select, a play whose replay ended), so the result screen does
+        // not save it again.
         bool recorded{};
+        // What keeps such a result's replay; a played result has its own.
+        std::optional<PlayRecord> record;
     };
 
     // A finished play: the result screen saves its record.
@@ -28,16 +32,17 @@ class PlayResultSlot final
     {
         result_ = std::move(result);
     }
-    // A record opened from song select: shown again, never saved again.
-    void PutRecorded(std::unique_ptr<IPlayResult> result) noexcept
+    // Shown again, never saved again; record: see Taken.
+    void PutRecorded(std::unique_ptr<IPlayResult> result, std::optional<PlayRecord> record = {}) noexcept
     {
         result_ = std::move(result);
+        record_ = std::move(record);
         recorded_ = true;
     }
     // Empties the slot for the result Scene.
     [[nodiscard]] Taken Take() noexcept
     {
-        return {std::move(result_), std::exchange(recorded_, false)};
+        return {std::move(result_), std::exchange(recorded_, false), std::exchange(record_, std::nullopt)};
     }
     [[nodiscard]] bool Empty() const noexcept { return result_ == nullptr; }
 
@@ -66,6 +71,7 @@ class PlayResultSlot final
     // Owns the voice: dropping it stops the music.
     std::optional<ContinuingMusic> music_;
     bool recorded_{};
+    std::optional<PlayRecord> record_;
 
   public:
     // Lends this object to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.

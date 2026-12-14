@@ -67,6 +67,8 @@ class GameplayAudioSession final
     void SetVolumes(const AudioVolumes &volumes) { router_.SetVolumes(volumes.Music(), volumes.Effects()); }
     void ResetAutomation() { router_.ResetAutomation(); }
     void SetMusicFade(float fade) { router_.SetMusicFade(fade); }
+    // A replay's speed on top of Accelerate; the music takes it when it is prepared next.
+    void SetMusicSpeed(double speed) noexcept { router_.SetMusicSpeed(speed); }
     void PauseMusicAndStopSamples() { router_.PauseMusicAndStopSamples(); }
     void StopAllVoices() noexcept { router_.StopAllVoices(); }
     // A completed play's music, still playing at chart time `time` and `rate` (Accelerate), leaves the session to go on
