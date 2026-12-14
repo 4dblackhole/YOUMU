@@ -3,12 +3,14 @@
 #include "CanvasQueries.h"
 #include "GameFlow/GameplayReplay.h"
 #include "GameFlow/GameplayRetry.h"
+#include "GameFlow/PlaySessionLoader.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include "GameScene/ResultScene/ResultScene.h"
 #include "GameScene/RhythmTestScene/RhythmTestScene.h"
 #include "Mode/Replay/AutoPlay.h"
 #include "Mode/Submodules/SessionHpGauge.h"
 #include "Records/LocalOffsetStore.h"
+#include "Records/RecordReplayCheck.h"
 #include "ScopedTestFolder.h"
 #include "Taiko/TaikoMode.h"
 #include "TestAssets.h"
@@ -21,6 +23,9 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <variant>
+#include <vector>
 #include "../TestFailureReporting.h"
 
 using namespace PhantomCore;
@@ -105,7 +110,11 @@ namespace
             Repeats,        // Replay and Esc again and again.
             ChangedChart,   // The button says why it does not play.
             MissingMusic,   // Plays without its music.
-            AutoPlay,       // Its own name, and Back leads to song select.
+            AutoPlayLeft,    // From song select; its own name, and Back leads there again.
+            AutoPlayToEnd,   // Its result, Retry and what is not saved.
+            AutoPlayRepeats, // Started and left again and again.
+            OwnPlay,         // A player's play after them, saved as ever.
+            StoppedLoads,    // Cancelled and broken loads.
             Done
         };
 
@@ -145,7 +154,7 @@ namespace
         }
         bool Update(const UpdateContext &context) override
         {
-            constexpr double TimeoutSeconds = 120;
+            constexpr double TimeoutSeconds = 240;
             if (context.totalSeconds >= TimeoutSeconds)
                 std::fprintf(stderr, "Replay scene timeout: step=%d phase=%d scene=%s frames=%d screens=%d\n",
                              static_cast<int>(step_), phase_, std::string(scenes_.CurrentSceneId()).c_str(), frames_,
@@ -241,15 +250,20 @@ namespace
         {
             auto taken = results_.Take();
             Check(taken.result != nullptr, "The result screen has a result to show.");
-            Check(taken.recorded == (resultScreens_ > 0), "Only the play's own first result screen saves a record.");
+            Check(taken.recorded != std::exchange(expectsRecord_, false), "Only a play's own first result screen saves a record.");
             ++resultScreens_;
             shownResult_ = taken.result.get();
             const auto launch = store_.Snapshot();
             ResultViewContext display{L"Replay fixture", L"Regression", launch.IsValid()};
-            Check(GameplayReplay::HasReplay(*taken.result, taken.record),
-                  "A result keeps its replay from screen to screen.");
-            auto replay = std::make_unique<GameplayReplay>(store_, workers_, texts_, std::move(taken.record),
-                                                           launch.effectPath);
+            if (!taken.recorded)
+                display.recordDatabase = database_;
+            const bool hasReplay = GameplayReplay::HasReplay(*taken.result, taken.record);
+            Check(hasReplay != taken.result->Summary().playOptions.autoPlay,
+                  "A player's result keeps its replay from screen to screen; an autoplay's has none.");
+            std::unique_ptr<GameplayReplay> replay;
+            if (hasReplay)
+                replay = std::make_unique<GameplayReplay>(store_, workers_, texts_, std::move(taken.record),
+                                                          launch.effectPath);
             auto retry = std::make_unique<GameplayRetry>(store_, launch, workers_, folder_.Path() / "offsets.ini");
             auto scene = std::make_unique<ResultScene>(std::move(taken.result), visuals_, texts_, skins_, theme_,
                                                        records_, std::move(display), std::move(retry), ResultMusic{},
@@ -334,7 +348,11 @@ namespace
             case Step::Repeats: return Repeat();
             case Step::ChangedChart: return ChangeChart();
             case Step::MissingMusic: return LoseMusic();
-            case Step::AutoPlay: return PlayItself();
+            case Step::AutoPlayLeft: return LeaveAutoPlay();
+            case Step::AutoPlayToEnd: return FinishAutoPlay();
+            case Step::AutoPlayRepeats: return RepeatAutoPlay();
+            case Step::OwnPlay: return PlayByHand();
+            case Step::StoppedLoads: return StopLoads();
             case Step::Done: return;
             }
         }
@@ -502,57 +520,258 @@ namespace
                 return;
             CheckReturned();
             Check(frames_ > 10, "Without its music the replay still plays to its end.");
-            Next(Step::AutoPlay);
+            Press(VK_ESCAPE);
+            Next(Step::AutoPlayLeft);
         }
 
-        // What autoplay will hand over: its own log and name, no result to go back to.
-        void PlayItself()
+        // Song select's Go with these options: opens the chart and enters the play Scene. True once it is entered.
+        [[nodiscard]] bool Start(const PlayOptions &options)
         {
-            if (phase_ == 0)
+            auto request = store_.Snapshot();
+            request.playOptions = options;
+            if (!loader_.Busy())
+                loader_.Start(request);
+            auto loaded = loader_.Poll();
+            if (!loaded)
+                return false;
+            Check(std::holds_alternative<PreparedPlay>(*loaded), "The chart opens.");
+            store_.SetValidated(request, std::get<PreparedPlay>(std::move(*loaded)));
+            Check(scenes_.ChangeScene(RhythmTestSceneId), "The play Scene is entered.");
+            return true;
+        }
+        [[nodiscard]] bool OnSongSelect() const { return scenes_.CurrentSceneId() == LobbySceneId; }
+        // The records saved so far; a play's own result is the only thing that adds one.
+        [[nodiscard]] std::vector<PlayRecord> Records() const
+        {
+            return PlayRecordStore(database_).Query(chart_, "Taiko", "", 0, 100);
+        }
+
+        // Back before the end: song select, with no result. Slow notes, so the first one shows before the log starts.
+        void LeaveAutoPlay()
+        {
+            switch (phase_)
             {
-                // Slow notes: in this window the first one shows earlier than the second the log starts before it.
-                PlaySessionOptions options;
-                options.play.scrollSpeed = 0.25;
-                const TaikoMode mode(options);
-                const auto planned = mode.LoadSession(chart_), checked = mode.LoadSession(chart_);
-                auto playing = mode.LoadSession(chart_);
-                auto result = RunAutoPlay(mode, *planned.session, RhythmTime{-1'000'000});
-                auto script = OpenReplay(*checked.session, *result->Summary().replay, *result);
-                Check(std::holds_alternative<ReplayScript>(script), "An autoplay opens like a replay.");
-                store_.SetReplay({{std::get<ReplayScript>(std::move(script)), std::move(playing.session)},
-                                  "Replay.autoPlay", std::move(result), std::nullopt, false});
-                Check(scenes_.ChangeScene(RhythmTestSceneId), "Autoplay enters the play Scene.");
-                return NextPhase();
+            case 0:
+            {
+                WriteMusic(music_, 12); // The step before took it away.
+                PlayOptions options;
+                options.autoPlay = true;
+                options.scrollSpeed = 0.25;
+                if (Start(options))
+                    NextPhase();
+                return;
             }
-            if (phase_ == 1)
-            {
+            case 1:
                 if (!InReplay() || !Shown("Replay.Strip"))
                     return;
                 Check(TextOf("Replay.Tag.Text") == texts_.Get("Replay.autoPlay"), "The plate names the autoplay.");
                 shownAt_ = now_;
                 return NextPhase();
-            }
-            if (phase_ == 2)
+            case 2:
             {
-                constexpr double LogLead = 1.0;
+                constexpr double LogLead = 2.0;
                 if (TextOf("Replay.Time") == L"0:00")
                     return;
                 // The label leaves 0:00 a second after the chart's 0.
-                Check(now_ - shownAt_ > LogLead + 1.5, "The play starts before its first note is on screen.");
+                Check(now_ - shownAt_.value() > LogLead + 1.5, "The play starts before its first note is on screen.");
+                shownAt_.reset();
                 Press(VK_ESCAPE);
+                return NextPhase();
+            }
+            default:
+                if (frames_ < 3)
+                    return;
+                Check(OnSongSelect() && results_.Empty(), "Back in an autoplay leads to song select, with no result.");
+                return Next(Step::AutoPlayToEnd);
+            }
+        }
+
+        // To its result and, with Retry, the same play again; the player's keys change nothing. Back leads to song select
+        // with the music going on, and nothing of it is saved.
+        void FinishAutoPlay()
+        {
+            constexpr int Retries = 2;
+            const bool starting = phase_ == 0;
+            if (starting)
+            {
+                PlayOptions options;
+                options.autoPlay = options.mirror = true;
+                options.random = {true, 77, 0.5};
+                options.accelerate = 2;
+                if (Start(options))
+                    NextPhase();
+                return;
+            }
+            const bool last = phase_ == 2 * Retries + 3;
+            if (last)
+            {
+                if (frames_ < 3)
+                    return;
+                Check(OnSongSelect() && results_.Empty() && results_.HasMusic(),
+                      "Song select follows the result, with the song still playing.");
+                results_.StopMusic();
+                Check(Records().size() == 1, "Played to the end three times, an autoplay saves nothing.");
+                return Next(Step::AutoPlayRepeats);
+            }
+            if (phase_ % 2 == 1)
+            {
+                if (InReplay())
+                {
+                    if (Shown("Replay.Strip") && !shownAt_)
+                        shownAt_ = now_;
+                    for (const std::uint16_t key : PlayKeys)
+                        Press(key);
+                    return;
+                }
+                // The result before it stays on screen while Retry opens the chart.
+                if (!OnResult() || !shownAt_)
+                    return;
+                // 2 s before the first note, 1.5 s of notes, the last key up and 3 s, the notes at twice the speed.
+                Check(now_ - shownAt_.value() > (2.0 + 1.5) / 2 + 3.0 - 0.2, "It goes on 3 s after its last note.");
+                shownAt_.reset();
                 return NextPhase();
             }
             if (frames_ < 3)
                 return;
-            Check(scenes_.CurrentSceneId() == LobbySceneId && results_.Empty(),
-                  "Back in an autoplay leads to song select, with no result.");
+            const auto &summary = shownResult_->Summary();
+            Check(IsPerfectPlay(summary) && summary.score == 100'000'000, "Every note was hit.");
+            const auto &played = summary.playOptions;
+            Check(played.autoPlay && played.mirror && played.accelerate == 2, "Each retry plays the same options.");
+            Check(played.random.enabled && played.random.seed == 77, "Its Random keeps the seed.");
+            Check(Shown("Result.AutoPlay") != nullptr, "The result says it is an autoplay.");
+            Check(!Shown("Result.RecordStatus"), "It has no line about a saved record.");
+            Check(!Shown("Result.Replay")->IsEnabled() && Shown("Result.Retry")->IsEnabled(),
+                  "Retry plays it again; there is no replay to open.");
+            if (phase_ < 2 * Retries + 2)
+                Click("Result.Retry");
+            else
+                Press(VK_ESCAPE);
+            NextPhase();
+        }
+
+        // Started and left again and again, at once and while it plays.
+        void RepeatAutoPlay()
+        {
+            constexpr int Rounds = 60, WarmUp = 6;
+            switch (phase_ % 3)
+            {
+            case 0:
+            {
+                PlayOptions options;
+                options.autoPlay = true;
+                if (Start(options))
+                    NextPhase();
+                return;
+            }
+            case 1:
+            {
+                const bool ready = InReplay() && (phase_ % 2 == 1 || Shown("Replay.Strip"));
+                if (!ready)
+                    return;
+                Press(VK_ESCAPE);
+                return NextPhase();
+            }
+            default:
+                break;
+            }
+            if (frames_ < 3)
+                return;
+            Check(OnSongSelect() && results_.Empty(), "Each round ends on song select.");
+            if (playback_.PlaybackCount() != 0)
+                return Check(frames_ < 600, "Leaving an autoplay lets go of its voices.");
+            const int round = phase_ / 3;
+            if (round == WarmUp)
+            {
+                canvases_ = visuals_.CanvasCount();
+                leases_ = visuals_.LiveLeases();
+            }
+            if (round > WarmUp)
+                Check(visuals_.CanvasCount() == canvases_ && visuals_.LiveLeases() == leases_,
+                      "Each round ends with the Canvases and images of the one before.");
+            if (round + 1 < Rounds)
+                return NextPhase();
+            Check(Records().size() == 1, "No round saved anything.");
+            std::printf("Autoplay started and left %d times: %zu canvases, %zu leases\n", Rounds, canvases_, leases_);
+            Next(Step::OwnPlay);
+        }
+
+        // Auto off again: the player's play, its record and its replay are what they always were.
+        void PlayByHand()
+        {
+            switch (phase_)
+            {
+            case 0:
+                expectsRecord_ = true;
+                if (Start({}))
+                    NextPhase();
+                return;
+            case 1:
+                if (InReplay())
+                {
+                    Check(!Shown("Replay.Strip"), "A player's play has no replay controls.");
+                    if (Shown("Hud.GameProgress") && frames_ % 10 == 0)
+                        Press('C');
+                    return;
+                }
+                if (OnResult())
+                    NextPhase();
+                return;
+            case 2:
+            {
+                if (frames_ < 3)
+                    return;
+                const auto &summary = shownResult_->Summary();
+                Check(!summary.playOptions.autoPlay && !Shown("Result.AutoPlay"), "It is not called an autoplay.");
+                Check(Shown("Result.Replay")->IsEnabled(), "It has its replay.");
+                if (Records().size() < 2)
+                    return Check(frames_ < 6'000, "Its record is saved.");
+                const auto records = Records();
+                Check(records.size() == 2, "One play is one record.");
+                PlayRecord record = records.front(); // The newest.
+                const PlayRecordStore store(database_);
+                record.detail = store.LoadDetail(record.id);
+                record.replay = store.LoadReplay(record.id);
+                Check(record.score == summary.score && record.replay && !record.options.autoPlay,
+                      "The record is the play's, with its replay.");
+                Check(!CheckRecordReplay(record, *record.replay), "The saved replay gives the same play.");
+                return NextPhase();
+            }
+            default:
+                return Next(Step::StoppedLoads);
+            }
+        }
+
+        // A load left while it opens the chart hands nothing over, and a broken chart says why, as without Auto.
+        void StopLoads()
+        {
+            auto request = store_.Snapshot();
+            request.playOptions.autoPlay = true;
+            if (phase_ == 0)
+            {
+                for (int i = 0; i < 100; ++i)
+                {
+                    loader_.Start(request);
+                    loader_.Cancel();
+                    Check(!loader_.Busy() && !loader_.Poll(), "A cancelled load hands nothing over.");
+                }
+                request.patternPath = folder_.Path() / "gone.ymp";
+                loader_.Start(request);
+                return NextPhase();
+            }
+            const auto loaded = loader_.Poll();
+            if (!loaded)
+                return;
+            Check(std::holds_alternative<std::string>(*loaded) && !std::get<std::string>(*loaded).empty(),
+                  "A chart that does not open says why.");
             Next(Step::Done);
         }
 
         bool &verified_;
         Step step_{Step::ToTheEnd};
         int phase_{}, frames_{}, resultScreens_{};
-        double now_{}, shownAt_{};
+        bool expectsRecord_{true}; // The next result screen is a play's own.
+        double now_{};
+        std::optional<double> shownAt_; // When the controls of the autoplay running now showed.
         std::int64_t ticks_{};
         std::size_t canvases_{}, leases_{};
         std::size_t bytes_{std::numeric_limits<std::size_t>::max()}, lastBytes_{bytes_};
@@ -560,12 +779,14 @@ namespace
         const IPlayResult *played_{}, *shownResult_{}; // Compared as addresses only.
         const ResultScene *resultScene_{};             // The current result screen while OnResult().
         const ScopedTestFolder folder_{std::filesystem::temp_directory_path(), L"YOUMU-replay-scene"};
-        const std::filesystem::path chart_ = folder_.Path() / "replay.ymp", music_ = folder_.Path() / "music.wav";
+        const std::filesystem::path chart_ = folder_.Path() / "replay.ymp", music_ = folder_.Path() / "music.wav",
+                                    database_ = folder_.Path() / "plays.sqlite3";
         InputState input_;
         Point pointer_{};
         std::optional<EngineServices> services_;
         ScreenVisual2DManager visuals_;
         ChartLoadWorkers workers_;
+        PlaySessionLoader loader_{workers_};
         const BuiltInAssets assets_ = InstallTestAssets();
         const UiFonts fonts_{assets_};
         UiTheme theme_{fonts_};
@@ -588,8 +809,8 @@ int main()
         bool verified{};
         Check(Run(std::make_unique<ReplayClient>(verified)) == 0 && verified,
               "The replay must run from result to result.");
-        std::puts("Replay from the result screen: to the end, stop, jump, back, repeats, changed chart, no music, "
-                  "autoplay.");
+        std::puts("Replay from the result screen: to the end, stop, jump, back, repeats, changed chart, no music. "
+                  "Autoplay from song select: back, to the end, Retry, repeats, nothing saved, a play by hand after.");
         return 0;
     }
     catch (const std::exception &error)

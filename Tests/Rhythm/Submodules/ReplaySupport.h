@@ -23,8 +23,8 @@ namespace tests
         const auto &replay = std::get<AttemptReplay>(decoded);
         Require(EncodeReplay(replay) == bytes, name + ": the replay read back must hold every step.");
         const auto run = RunReplay(session, replay, recorded.Summary());
-        Require(std::holds_alternative<std::unique_ptr<IPlayResult>>(run), name + ": the replay's keys fit the mode.");
-        const auto &played = *std::get<std::unique_ptr<IPlayResult>>(run);
+        Require(std::holds_alternative<ReplayRun>(run), name + ": the replay's keys fit the mode.");
+        const auto &played = *std::get<ReplayRun>(run).result;
         Require(played.SaveDetail() == recorded.SaveDetail(), name + ": the replay must give the same result detail.");
         Require(played.Summary().score == recorded.Summary().score &&
                     played.Summary().maximumCombo == recorded.Summary().maximumCombo,

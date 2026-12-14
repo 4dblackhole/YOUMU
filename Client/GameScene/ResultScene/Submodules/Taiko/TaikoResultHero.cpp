@@ -35,6 +35,14 @@ void TaikoResultView::BuildHero(Visual2DNode &root)
     const float centerX = columns_.centerX + columns_.sideWidth * 0.5F;
     Image(root, {centerX - RingSize * 0.5F, RingCenterY - RingSize * 0.5F, RingSize, RingSize}, images_.rankRing.Get(),
           "Result.RankRing");
+    if (result_.summary.playOptions.autoPlay)
+    {
+        const Rect plate{centerX - AutoPlayPlate.width * 0.5F, AutoPlayTop, AutoPlayPlate.width, AutoPlayPlate.height};
+        Fill(root, plate, ui_colors::theme::Brand, "Result.AutoPlay");
+        Label(root, plate, std::wstring(texts_->Get("Replay.autoPlay")),
+              {AutoPlayTextSize, 800, White, TextAlignment::Center})
+            .SetName("Result.AutoPlayText");
+    }
     const auto judgements = result_.JudgementCounts();
     if (judgements.size() != taiko_result_ui::RingJudgementCount)
         throw std::logic_error("Taiko result judgements must match the judgement ring.");

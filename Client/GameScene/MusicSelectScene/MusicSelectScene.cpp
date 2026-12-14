@@ -353,15 +353,13 @@ bool MusicSelectScene::PollPatternLoad(SceneManager &scenes)
     auto loaded = play_.Poll([this](const GameplayLaunchRequest &request) { return SelectionStillIs(request); });
     if (!loaded)
         return false;
-    auto &result = loaded->result;
-    if (!result.Succeeded())
+    if (const auto *const problem = std::get_if<std::string>(&loaded->result))
     {
-        selection_.SetLaunchError(SongSelectionState::LaunchErrorKind::Pattern,
-            result.diagnostics.empty() ? std::string{} : result.diagnostics.front().message);
+        selection_.SetLaunchError(SongSelectionState::LaunchErrorKind::Pattern, *problem);
         view_.RefreshSelectionPresentation();
         return false;
     }
-    launchRequest_.SetValidated(std::move(loaded->request), std::move(result.session));
+    launchRequest_.SetValidated(std::move(loaded->request), std::get<PreparedPlay>(std::move(loaded->result)));
     if (!scenes.ChangeScene(RhythmTestSceneId))
         throw std::runtime_error("Failed to enter transient gameplay.");
     return true;

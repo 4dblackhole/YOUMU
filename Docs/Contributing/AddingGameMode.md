@@ -28,9 +28,9 @@
    - 기본 타격 사운드 ID와 자유 입력 cue는 세션에 연결한다.
    - 사운드 ID의 스킨 음원 파일은 아래 표현 등록부에 선언한다. 등록·디코딩·재생은 Client(`GameplayAudioSession`)가 한다.
 
-6. 오토플레이를 하려면 `IPlayGameMode::CreateAutoPlay`를 재정의한다([오토플레이](../Features/Gameplay/AutoPlay.md), 본보기
+6. 오토플레이를 하려면 `IPlayGameMode::CreateAutoPlay`와 `CanAutoPlay`를 함께 재정의한다([오토플레이](../Features/Gameplay/AutoPlay.md), 본보기
    `TaikoAutoPlay`). 새 노트 규칙은 `PlanPerfectPlay`에 100%가 되는 action과 시각을 함께 적는다. 재정의하지 않은 모드는 오토플레이가
-   없다.
+   없고 Play options의 Auto가 눌리지 않는다.
 
 ## 등록과 표현
 

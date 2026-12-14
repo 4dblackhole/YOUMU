@@ -267,13 +267,17 @@ namespace tests
         r.accuracy = AccuracyScore::FromUnits(99'123'456);
         r.totalNotes = 123;
         r.processedNotes = 123;
+        r.options.autoPlay = true; // Never saved from a play; nothing keeps it if it were.
         PlayRecordStore(database).Save(r);
+        r.options.autoPlay = false;
         r.judgeLevel = 50;
         r.options.random.enabled = false;
         r.options.judgeLevel.reset();
         PlayRecordStore(database).Save(r);
         auto all = PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10);
         Require(all.size() == 2 && all[0].id > all[1].id, "A new store instance sees persistent newest-first records.");
+        Require(std::ranges::none_of(all, [](const PlayRecord &read) { return read.options.autoPlay; }),
+                "A record played again is a player's play.");
         const auto filtered =
             PlayRecordStore(database).Query(pattern, "Taiko", "JudgeLevel >= 60 AND Random = true", 0, 10);
         Require(filtered.size() == 1 && filtered[0].accuracy.Units() == 99'123'456 &&

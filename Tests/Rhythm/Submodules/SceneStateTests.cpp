@@ -405,6 +405,22 @@ namespace tests
         auto transferred = store.TakeValidatedSession();
         Require(transferred.get() == identity && !store.TakeValidatedSession(),
                 "A validated play session must transfer ownership once without reparsing.");
+        // An auto play takes the same way in and leaves no session for a player.
+        const GameplayLaunchRequest request{"validated.ymp", {}, "music.mp3", "Taiko"};
+        const auto autoPlay = [] {
+            return PreparedPlay{ReplayLaunch{{{}, std::make_unique<PlaySession>()}, "Replay.autoPlay", nullptr, {}, false}};
+        };
+        store.SetValidated(request, autoPlay());
+        Require(!store.TakeValidatedSession() && store.Snapshot().patternPath == "validated.ymp",
+                "An auto play has its own session.");
+        const auto replay = store.TakeReplay();
+        Require(replay && replay->tagKey == "Replay.autoPlay" && !store.TakeReplay(), "It is taken once.");
+        store.SetValidated(request, autoPlay());
+        store.SetValidated(request, std::make_unique<PlaySession>());
+        Require(!store.TakeReplay() && store.TakeValidatedSession(), "A player's play after it drops what was not taken.");
+        store.SetValidated(request, autoPlay());
+        store.Set(request);
+        Require(!store.TakeReplay(), "So does any other launch.");
         GameplayLaunchRequest firstLaunch{"first.ymp", {}, "first.mp3", "Taiko", L"Played title", L"Played creator"};
         firstLaunch.songArtist = L"Played artist";
         store.Set(firstLaunch);

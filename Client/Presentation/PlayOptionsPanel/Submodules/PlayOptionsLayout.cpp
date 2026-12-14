@@ -2,6 +2,7 @@
 #include "Presentation/UiKit.h"
 #include <algorithm>
 #include <array>
+#include <utility>
 
 using namespace PhantomCore;
 using namespace ui_modal;
@@ -10,7 +11,7 @@ using namespace ui_modal;
 // wide columns of cards 16 apart. Spacing runs on a grid of 8: cards 12 apart, 12/14 inside, lines 10 apart.
 namespace
 {
-    constexpr float BodyHeight = 220, BodyWidth = 712;
+    constexpr float BodyHeight = 244, BodyWidth = 712;
     constexpr float NavWidth = 112, NavTabHeight = 36, NavGap = 8, NavIcon = 18, NavPadding = 10;
     constexpr float ContentLeft = NavWidth + 20, ColumnGap = 16;
     constexpr float ColumnWidth = (BodyWidth - ContentLeft - ColumnGap) / 2;
@@ -22,7 +23,7 @@ namespace
     constexpr float TitleCard = CardPadY * 2 + TitleHeight + CardLineGap + ControlHeight;
     constexpr float PitchCard = TitleCard + CardLineGap + SwitchHeight;
     static_assert(TitleCard + CardGap + PitchCard <= BodyHeight, "The speed cards fit the body.");
-    static_assert(LineCard * 3 + CardGap * 2 <= BodyHeight, "The General right column fits the body.");
+    static_assert(LineCard * 4 + CardGap * 3 <= BodyHeight, "The General right column fits the body.");
 
     [[nodiscard]] constexpr float ColumnLeft(const std::size_t column) noexcept
     {
@@ -175,12 +176,15 @@ void PlayOptionsPanel::LayoutGeneral(const bool shown)
     if (shown)
         Place(*gauge_, {gaugeLeft, hpTop + CardPadY, right + ColumnWidth - CardPadX - gaugeLeft, ControlHeight},
               BodyHeight);
-    // Metronome: a card that is one switch.
-    const float metronomeTop = hpTop + LineCard + CardGap;
-    PlaceCard(cards_[MetronomeCard], {right, metronomeTop, ColumnWidth, LineCard}, shown);
-    PlaceSwitchRow(Metronome, {titleLeft, metronomeTop + CardPadY, right + ColumnWidth - CardPadX - titleLeft,
-                               ControlHeight},
-                   LabelWidth(*flags_[Metronome].label, 14), shown);
+    // Metronome and Auto: cards that are one switch.
+    float top = hpTop + LineCard + CardGap;
+    for (const auto &[card, flag] : {std::pair{MetronomeCard, Metronome}, std::pair{AutoPlayCard, AutoPlay}})
+    {
+        PlaceCard(cards_[card], {right, top, ColumnWidth, LineCard}, shown);
+        PlaceSwitchRow(flag, {titleLeft, top + CardPadY, right + ColumnWidth - CardPadX - titleLeft, ControlHeight},
+                       LabelWidth(*flags_[flag].label, 14), shown);
+        top += LineCard + CardGap;
+    }
 }
 
 void PlayOptionsPanel::LayoutMode(const bool shown)

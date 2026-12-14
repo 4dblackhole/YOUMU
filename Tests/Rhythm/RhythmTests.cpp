@@ -157,6 +157,8 @@ int main(const int argumentCount, char *arguments[])
         {"TestAutoPlayImpossibleCharts", TestAutoPlayImpossibleCharts},
         {"TestAutoPlayKeys", TestAutoPlayKeys},
         {"TestAutoPlayModeWithoutPlan", TestAutoPlayModeWithoutPlan},
+        {"TestAutoPlayEnd", TestAutoPlayEnd},
+        {"TestAutoPlayLaunch", TestAutoPlayLaunch},
         {"TestAutoPlayLongChart", TestAutoPlayLongChart},
         {"TestPoorSingleNoteAccuracy", TestPoorSingleNoteAccuracy},
         {"TestPoorLargeNoteAccuracy", TestPoorLargeNoteAccuracy},

@@ -13,6 +13,8 @@ GameplaySessionController::GameplaySessionController(GameplayLaunchRequest reque
       inputSource_(input ? std::move(input) : std::make_unique<KeyboardInputSource>()), sessionFactory_(workers),
       audio_(playback, skin), debugMode_(debug)
 {
+    // An auto play comes with its session and input (PlaySessionLoader); a chart opened here is for a player.
+    launchRequest_.playOptions.autoPlay = false;
 }
 
 void GameplaySessionController::InitializeSession()
@@ -183,7 +185,7 @@ void GameplaySessionController::UpdateCompletion(const double deltaSeconds)
     if (debugMode_ || !IsPatternComplete())
         return;
     completedElapsedSeconds_ += deltaSeconds;
-    if (completedElapsedSeconds_ >= 3.0)
+    if (completedElapsedSeconds_ >= std::chrono::duration<double>(PlaySession::CompletionDelay).count())
         EnterEnding(PlayEndReason::Completed);
 }
 std::string_view GameplaySessionController::ErrorMessage() const noexcept

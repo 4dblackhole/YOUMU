@@ -84,7 +84,8 @@ flowchart TD
 플레이와 결과:
 
 - Lobby의 GO/Enter는 선택 경로를 `PlaySessionLoader` worker에 넘긴다. 완료한 세션을 `GameplayLaunchStore::SetValidated`로
-  기록하고 RhythmTest 전환을 요청한다. 이전 선택의 늦은 결과는 게시하지 않는다.
+  기록하고 RhythmTest 전환을 요청한다. 이전 선택의 늦은 결과는 게시하지 않는다. Auto가 켜져 있으면 세션 대신
+  [오토플레이](../Features/Gameplay/AutoPlay.md#시작과-끝)의 `ReplayLaunch`를 같은 길로 넘긴다.
 - RhythmTest의 Controller가 검증된 세션을 한 번 인계받는다. 검증된 세션이 없는 Result Retry·직접 진입은 Controller가
   worker에서 만든다.
 - 플레이·에디터 Scene은 생성될 때 store의 Snapshot(경로, 플레이 옵션, 선택 당시 Songs 루트, BG 경로·오프셋)을 복사한다.

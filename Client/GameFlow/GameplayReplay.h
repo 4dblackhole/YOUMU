@@ -21,7 +21,7 @@ class GameplayReplay final : public IResultLaunch
     GameplayReplay(GameplayLaunchStore &store, ChartLoadWorkers &workers, const TextCatalog &texts,
                    std::optional<PlayRecord> record, std::optional<std::filesystem::path> effectPath);
 
-    // Whether there is a replay to play; it may still not fit the chart any more.
+    // Whether there is a replay to play; it may still not fit the chart any more. An auto play's result has none.
     [[nodiscard]] static bool HasReplay(const IPlayResult &result, const std::optional<PlayRecord> &record) noexcept;
 
     [[nodiscard]] Progress Advance(PhantomCore::SceneManager &scenes, std::unique_ptr<IPlayResult> &result) override;
