@@ -62,7 +62,7 @@ namespace
         std::uint64_t images_{};
     };
 
-    class StubScene final : public GameScene
+    class OtherScreen final : public GameScene
     {
       public:
         void Update(const UpdateContext &, SceneManager &) override {}
@@ -132,7 +132,7 @@ namespace
             }), "Song select registers.");
             for (const auto id : {LogoSceneId, RhythmTestSceneId, EditorSceneId, ResultSceneId})
                 Check(scenes.RegisterScene(std::string(id), SceneRetention::KeepAlive,
-                                           [] { return std::make_unique<StubScene>(); }),
+                                           [] { return std::make_unique<OtherScreen>(); }),
                       "The other screens register.");
             Check(scenes.Start(LobbySceneId), "Song select starts.");
             Until([this] { return !library.Selection().CatalogLoading() && !library.Selection().VisibleSongs().empty(); },
@@ -268,7 +268,7 @@ namespace
             return {std::round(static_cast<float>(size.width) / 2 + canvas.x * scale),
                     std::round(static_cast<float>(size.height) / 2 - canvas.y * scale)};
         }
-        ScopedTestFolder folder_{fs::temp_directory_path() / L"youmu-song-select-scene-tests", L"game"};
+        ScopedTestFolder folder_{fs::temp_directory_path() / L"youmu-song-select-options-tests", L"game"};
         const BuiltInAssets assets_ = InstallTestAssets();
         NullRenderer renderer_;
         MeshRenderSystem meshes_;
@@ -610,7 +610,7 @@ int main()
         TestControlsInUse();
         TestDimAndShift();
         TestRepeatedUse();
-        std::cout << "Song select scene tests passed.\n";
+        std::cout << "Song select options tests passed.\n";
         return 0;
     }
     catch (const std::exception &error)
