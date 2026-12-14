@@ -36,7 +36,7 @@ namespace taiko_note_look
         Look(TaikoNoteType::TickRoll, NoteHue::Gold),
         Look(TaikoNoteType::BigRoll, NoteHue::Gold, true),
         Look(TaikoNoteType::BigTickRoll, NoteHue::Gold, true),
-        Look(TaikoNoteType::Balloon, NoteHue::Gold, false, true),
+        Look(TaikoNoteType::Balloon, NoteHue::Don, false, true),
         Look(TaikoNoteType::DengDeng, NoteHue::Gold, false, true),
         Look(TaikoNoteType::Buzz, NoteHue::Don, false, false, true),
         NoteLook{KatBuzzTool, NoteHue::Kat, false, false, true}};
