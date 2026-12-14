@@ -32,13 +32,12 @@ void EditorView::ReleaseControls()
     pointer_.Reset(*canvas.Get());
 }
 
-void EditorView::RouteInput(const InputState &input)
+KeyboardResult EditorView::RouteInput(const InputState &input, const float wheel)
 {
-    // The editor reads the wheel itself (UpdateTimelineNavigation); its controls take none.
-    pointer_.Process(*canvas.Get(), PointerOf(input, 0.0F));
+    pointer_.Process(*canvas.Get(), PointerOf(input, wheel));
     // A press on a field focuses it and places its caret; a press elsewhere blurs it. An open menu keeps the keys.
     const KeyboardCanvas keyboardCanvas{canvas.Get(), &pointer_, {}};
-    static_cast<void>(keyboard_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_.Get()}));
+    return keyboard_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_.Get()});
 }
 
 void EditorView::ProcessActions()
@@ -166,13 +165,22 @@ bool EditorView::Update(const UpdateContext &context)
                 Build();
             return leave;
         }
+        if (list_->IsOpen())
+        {
+            UpdateList(input);
+            if (state_->NeedsRebuild())
+                Build();
+            shell_.Refresh(*state_);
+            return false;
+        }
         // What a menu (the menu bar's or a tab's) open at the start of this Update saw is its own: the editor below takes
         // no key or press.
         const bool menuWasOpen = PopupOpen();
         // A field typed in at the start of this Update keeps its keys (its Escape that ends the typing included).
         const bool typedIn = Typing();
         shiftDown_ = input.IsKeyDown(VK_LSHIFT) || input.IsKeyDown(VK_RSHIFT);
-        RouteInput(input);
+        // The editor reads the wheel itself (UpdateTimelineNavigation); its controls take none.
+        static_cast<void>(RouteInput(input, 0.0F));
         ProcessActions();
         if (auto rejected = fields_.Update(ActionContext()))
             state_->SetStatus(*rejected);
@@ -189,6 +197,8 @@ bool EditorView::Update(const UpdateContext &context)
             ClosePopups();
         if (!menuOpen)
             UpdatePointer(context);
+        if (auto request = state_->TakeListRequest())
+            OpenList(std::move(*request));
     }
     catch (const std::exception &e)
     {
