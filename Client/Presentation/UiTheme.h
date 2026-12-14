@@ -91,9 +91,11 @@ class UiTheme final
         // the unsaved dot.
         PhantomCore::ControlTextStyle title, artist, pattern, mode, newLabel;
         PhantomCore::Color modeBadge, newBadge, unsaved;
-        // The status line (a saved path in the caption colour, an error in red).
+        // The status line's errors.
         PhantomCore::ControlTextStyle status;
-        PhantomCore::Color statusError;
+        // The band a save shows: its fill, "Saved" and the file's name.
+        PhantomCore::Color savedBand;
+        PhantomCore::ControlTextStyle savedTitle, savedFile;
         // An inline field's white box and its underline, and the box of a field that takes no typing.
         PhantomCore::Color fieldFill, fieldUnderline, fieldDisabled;
         // A mode's form label when it names no look of its own.

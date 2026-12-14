@@ -134,6 +134,8 @@
     <ClCompile Include="EditorScene\Submodules\EditorAlerts.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\EditorCurvesDialog.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\EditorListWindow.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
+    <ClInclude Include="EditorScene\Submodules\EditorSavedBand.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
+    <ClCompile Include="EditorScene\Submodules\EditorSavedBand.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
     <ClInclude Include="EditorScene\Submodules\EditorAction.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
     <ClCompile Include="EditorScene\Submodules\EditorTextCache.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
     <ClInclude Include="EditorScene\Submodules\EditorTextCache.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
@@ -483,6 +485,7 @@
     <ClInclude Include="Presentation\EditableList.h"><Filter>Presentation</Filter></ClInclude>
     <ClInclude Include="Presentation\UiListDialog.h"><Filter>Presentation</Filter></ClInclude>
     <ClCompile Include="Presentation\UiListDialog.cpp"><Filter>Presentation</Filter></ClCompile>
+    <ClInclude Include="Presentation\NoticeFade.h"><Filter>Presentation</Filter></ClInclude>
     <ClInclude Include="Presentation\UiNameDialog.h"><Filter>Presentation</Filter></ClInclude>
     <ClCompile Include="Presentation\UiNameDialog.cpp"><Filter>Presentation</Filter></ClCompile>
     <ClInclude Include="Presentation\PlayOptionsPanel.h"><Filter>Presentation</Filter></ClInclude>

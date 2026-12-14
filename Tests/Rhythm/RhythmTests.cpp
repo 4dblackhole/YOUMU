@@ -75,6 +75,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestScreenshotNotices", TestScreenshotNotices},
         {"TestScreenshotSteps", TestScreenshotSteps},
         {"TestToastMotion", TestToastMotion},
+        {"TestNoticeFade", TestNoticeFade},
         {"TestIntervalRangeQueries", TestIntervalRangeQueries},
         {"TestLongViewportIndexEdits", TestLongViewportIndexEdits},
         {"TestUnusedChartSoundsAreNotPrepared", TestUnusedChartSoundsAreNotPrepared},
