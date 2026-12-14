@@ -15,7 +15,7 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 | 메뉴 줄 | 0 | 36 | File·Edit, 화면 탭(Compose·Audio·Metadata), 문서 이름(`대표 곡명 · 아티스트 [난이도]`), 새 난이도의 `New`, 저장 안 한 변경의 금빛 점, 모드 표시 |
 | 본문 | 36 | 608 | 고른 화면 탭 |
 | 재생 줄 | 644 | 32 | 보기 탭(Realtime·Score·Preview), 재생/일시정지, 첫 노트·마지막 노트로 이동(Z·X와 같음), 현재 시각, 재생 속도, Metronome, 타임라인, 곡 길이 |
-| 아래 줄 | 676 | 44 | Back, 상태 문구(입력 오류·저장 경로·화면 구성 오류), Save(새 난이도는 Create) |
+| 아래 줄 | 676 | 44 | Back, 상태 문구(입력 오류·화면 구성 오류), Save(새 난이도는 Create) |
 
 - 재생 줄은 모든 화면 탭에서 같은 자리다. 보기 탭은 Compose의 것이라 다른 화면 탭에서는 꺼진 채 자리를 지키고 고른 보기를 유지한다.
 - 현재 시각은 ms 입력칸이다. 재생 중에는 꺼져 틀이 흐려지고 흐르는 시각만 보인다.
@@ -28,6 +28,10 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 - Curves·Find가 열린 동안 막(`Editor.DialogScrim`)이 셸과 탭의 엔진 컨트롤 위에 서서 화면 전체를 어둡게 하고 그 아래의 누르기를
   받는다. 대화상자는 막 위의 자기 그림 층에 그리고 그 입력칸은 막 위로 올라간다. Alt+F·F10·Alt+E는 메뉴를 열지 않는다
   (대화상자가 엔진 대화상자로 옮기기 전까지).
+- 저장(Create 포함)에 성공하면 화면 가운데를 가로지르는 반투명 검은 띠(`EditorSavedBand`, 높이 96)에 `Saved`와 YMP 파일 이름을
+  보인다. 2초 뒤 0.3초 동안 흐려지며 사라지고, 보이거나 흐려지는 중에 다시 저장하면 처음부터다.
+  띠는 누르기를 받지 않아 아래의 칸·노트를 그대로 누를 수 있고, 화면 탭을 바꿔도 이어진다. 대화상자보다는 아래다.
+  실패하면 띠 없이 경고만 보인다.
 - 끌기(선택 사각형 등)는 셸 위로 지나가도 이어지고 셸 위에서 떼어도 끝난다. 셸 컨트롤 위의 새 누름만 그 컨트롤 것이다.
 
 ### Compose
@@ -134,16 +138,15 @@ Metadata 탭:
 
 | 묶음 | 칸 |
 | --- | --- |
-| Pattern | Name (romanized)·Name, Chart by(제작자 요약 한 줄과 [목록 창](#목록-창) 버튼), Tags(쉼표 구분), JudgeLevel, HP, Base BPM, Offset |
+| Pattern | Name·Name (romanized), Chart by(제작자 요약 한 줄과 [목록 창](#목록-창) 버튼), Tags(쉼표 구분), JudgeLevel, HP, Base BPM, Offset |
 | Files | Music YMM과 Effect file(표시만), BG 미리보기와 x·y |
 | Hit sounds | 히트사운드 표(소유 파일은 YME, 사운드 상대 경로도 YME 폴더 기준) |
 
-- 로마자 이름 칸은 파일과 같이 이름 위이고 비워 둘 수 있다.
+- 로마자 이름 칸은 파일과 같이 이름 바로 아래이고 비워 둘 수 있다.
 - Chart by는 제작자를 대표부터 쉼표로 이은 한 줄이다. 넘치면 `…`로 끝나고, 없으면 `—`다. 제작자가 몇 명이든 아래 칸은
-  제자리다. `Edit list`가 목록 창을 연다(열: Romanized·Name).
-  - 로마자 이름은 파일에 한 줄뿐이라 대표(첫 행)만 갖는다. 다른 행을 대표로 바꾸면 그 행의 칸은 비어 있고, 창이 열린 동안
-    옛 대표로 돌아가면 값이 다시 보인다. Apply는 대표의 것만 쓴다.
-  - 이름이 빈 행은 제작자가 아니다. 이름의 앞뒤 공백은 버린다. 제작자가 하나도 없으면 첫 행의 로마자 줄은 그대로 남는다.
+  제자리다. `Edit list`가 목록 창을 연다(열: Name·Romanized).
+  - 로마자 이름은 제작자마다 하나이고, 대표를 바꾸거나 이름을 고쳐도 그 사람을 따라간다.
+  - 이름이 빈 행은 제작자가 아니다. 이름의 앞뒤 공백은 버린다. 이름이 있는 행이 하나도 없으면 로마자 이름만 있는 첫 행은 남는다.
 - JudgeLevel(Accuracy Difficulty)과 HP는 1.00~100.00, JudgeLevel은 0.01 단위.
 - YMM은 편집 중인 [곡 폴더](Assets.md#곡-폴더-배치)의 것이고 BG는 그 곡 폴더의 `BG` 기준이다. 진입할 때 복사한 Songs 루트를
   쓰므로 도중에 폴더 설정이 바뀌어도 따라가지 않는다.
@@ -360,7 +363,7 @@ EditorScene                     조립 흐름만
     EditorMetronome             박자 눈금과 클릭 cue 캐시
   EditorView                    즉시 모드 화면 구성, 탭 배열, 포인터 라우터 하나(경고 열림 때 휠 포함)
     EditorStage                 한 빌드의 그림(EditorVisual)과 누름 영역. 나중에 더한 영역이 위
-    EditorShell                 메뉴 줄·재생 줄·아래 줄(Back·상태 문구·Save). 부분마다 자기 번호가 바뀔 때만 노드를 고침
+    EditorShell                 메뉴 줄·재생 줄·아래 줄(Back·상태 문구·Save)·저장 띠(EditorSavedBand, 저장 수가 늘면 보임). 부분마다 자기 번호가 바뀔 때만 노드를 고침
       EditorMenuBar             File·Edit 버튼과 엔진 팝업 메뉴, 화면 탭, 문서 이름. 고른 의도와 탭만 돌려줌, 문서·모드·Scene을 모름
       EditorTransport           재생 줄: 보기 탭·재생·이동·시각·속도·Metronome·타임라인·길이
     EditorShellView             셸 버튼의 명령(EditorShellCommands)·배속 걸음·박자 분할 슬라이더
@@ -497,6 +500,7 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
 | Taiko 도구·배치·스냅, 편집 패널, Score·Preview, 찾기·바꾸기, 테스트 전용 모드·문서 adapter 연결 | `EditorModeTests` |
 | 메뉴, 메트로놈, 재생 | `EditorMenuTests`, `EditorMetronomeTests`, `EditorPlaybackTests` |
 | 목록 창: 빈 행, 대표 바꾸기, 닫는 방법마다 버림·적용, 거부, 새 난이도 저장 왕복, 많은 행 | `EditorListTests` |
+| 저장 띠: 시간, 다시 저장, 실패, 띠 아래 누르기, 탭 전환·나가기, 1000번 저장 | `EditorSavedBandTests` |
 | 새 난이도의 만들기 전 상태·Create·거부 시 초안 보존 | `NewDifficultyTests` |
 
 러너는 `Tests/Presentation`의 `RunEditorPresentationTests.ps1`·`RunNewDifficultyTests.ps1`이다

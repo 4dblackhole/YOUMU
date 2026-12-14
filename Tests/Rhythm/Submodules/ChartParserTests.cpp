@@ -497,16 +497,16 @@ Version: 1
                 "A chart without a preview position is written without the line.");
     }
 
-    // Each block of notations has a romanized line of its own above it.
+    // Each block of notations has a romanized line of its own, below its first notation; files from before had it above.
     void TestRomanizedNotation()
     {
         ChartParser parser;
         const auto music = parser.ParseMusic("Version: 1\nFile: a.mp3\n"
-                                             "Romanized Music Name: Omoiyoshino\n"
                                              "Music Name 1: \xE3\x82\xAA\xE3\x83\xA2\xE3\x82\xA4\n"
+                                             "Romanized Music Name: Omoiyoshino\n"
                                              "Music Name 2: Second\n"
-                                             "Romanized Artist: \n"
                                              "Artist Vocal: \xE9\xAB\x98\xE5\xAE\xAE\n"
+                                             "Romanized Artist: \n"
                                              "Artist Vocal Romanized: Takamiya Nasuno\n",
                                              "memory.ymm");
         Require(music.diagnostics.empty() && music.document.romanizedName == "Omoiyoshino" &&
@@ -514,6 +514,20 @@ Version: 1
                 "The romanized lines are their own fields; role-style Artist lines stay notations.");
         Require(music.document.romanizedArtist.empty() && music.document.artists.size() == 2,
                 "The romanized lines are their own fields; role-style Artist lines stay notations.");
+        const auto above = parser.ParseMusic("Version: 1\nRomanized Music Name: R\nMusic Name 1: A\nMusic Name 2: B\n"
+                                             "Romanized Artist: S\nArtist 1: C\n",
+                                             "memory.ymm");
+        const auto below = parser.ParseMusic("Version: 1\nMusic Name 1: A\nRomanized Music Name: R\nMusic Name 2: B\n"
+                                             "Artist 1: C\nRomanized Artist: S\n",
+                                             "memory.ymm");
+        for (const auto *const order : {&above, &below})
+        {
+            Require(order->diagnostics.empty() && order->document.names == std::vector<std::string>{"A", "B"} &&
+                        order->document.artists == std::vector<std::string>{"C"},
+                    "The romanized line takes no notation's place, above its block or below the first one.");
+            Require(order->document.romanizedName == "R" && order->document.romanizedArtist == "S",
+                    "The romanized line above its block reads as the one below the first notation.");
+        }
         using enum TextNotation;
         Require(NotationText(music.document.names, music.document.romanizedName, First) ==
                         "\xE3\x82\xAA\xE3\x83\xA2\xE3\x82\xA4" &&
@@ -539,22 +553,24 @@ Version: 1
         pattern.mode = "Taiko";
         pattern.romanizedName = "Soflan(^^)";
         pattern.name = "\xE3\x82\xBD\xE3\x83\x95\xE3\x83\xA9\xE3\x83\xB3(^^)";
-        pattern.romanizedMaker = "Konpaku Sariel";
-        pattern.makers = {"\xE9\xAD\x82\xE9\xAD\x84", "Second"};
+        pattern.makers = {PatternMaker{"\xE9\xAD\x82\xE9\xAD\x84", "Konpaku Sariel"}, PatternMaker{"Second"},
+                          PatternMaker{"Third", "T"}};
         const auto text = ChartEditor::WritePattern(pattern);
-        const auto name = text.find("Romanized Pattern Name: Soflan(^^)\nPattern Name: ");
-        const auto maker = text.find("Romanized Pattern Maker: Konpaku Sariel\nPattern Maker 0: ");
-        Require(name != std::string::npos && maker != std::string::npos,
-                "The writer puts each romanized line directly above its block.");
+        Require(text.find("Pattern Name: \xE3\x82\xBD\xE3\x83\x95\xE3\x83\xA9\xE3\x83\xB3(^^)\n"
+                          "Romanized Pattern Name: Soflan(^^)\n"
+                          "Pattern Maker 1: \xE9\xAD\x82\xE9\xAD\x84\nRomanized Pattern Maker: Konpaku Sariel\n"
+                          "Pattern Maker 2: Second\nRomanized Pattern Maker 2: \n"
+                          "Pattern Maker 3: Third\nRomanized Pattern Maker 3: T\n") != std::string::npos,
+                "The writer puts each romanized line right below its text; the first maker's has no number.");
         const auto parsed = parser.ParsePattern(text, "memory.ymp");
         Require(parsed.diagnostics.empty() && parsed.document.romanizedName == pattern.romanizedName &&
-                parsed.document.romanizedMaker == pattern.romanizedMaker,
+                parsed.document.makers == pattern.makers,
                 "Romanized chart lines survive a save and load round trip.");
-        Require(parsed.document.name == pattern.name && parsed.document.makers == pattern.makers &&
+        Require(parsed.document.name == pattern.name &&
                 ChartEditor::WritePattern(parsed.document) == text,
                 "Romanized chart lines survive a save and load round trip.");
         const auto empty = parser.ParsePattern(ChartEditor::WritePattern(PatternDocument{}), "memory.ymp");
-        Require(empty.diagnostics.empty() && empty.document.romanizedName.empty() && empty.document.romanizedMaker.empty(),
+        Require(empty.diagnostics.empty() && empty.document.romanizedName.empty() && empty.document.makers.empty(),
                 "Empty romanized lines are written and read back as empty.");
 
         // The editor's undo history carries the romanized lines like every other metadata field.
@@ -564,7 +580,74 @@ Version: 1
         RequireEdit(editor.Replace(renamed, editor.Effects()));
         Require(editor.Dirty() && editor.Pattern().romanizedName == "Changed", "A romanized line edit is a document change.");
         editor.Undo();
-        Require(editor.Pattern().romanizedName == "Soflan(^^)" && editor.Pattern().romanizedMaker == "Konpaku Sariel",
+        Require(editor.Pattern().romanizedName == "Soflan(^^)" && editor.Pattern().makers == pattern.makers,
                 "Undo restores the romanized lines.");
+    }
+
+    // Which maker a romanized line belongs to, in files written before each maker had one, now, and by hand.
+    void TestRomanizedMakers()
+    {
+        using Makers = std::vector<PatternMaker>;
+        struct Case
+        {
+            const char *lines;
+            Makers makers;
+            std::size_t warnings;
+        };
+        const std::vector<Case> cases{
+            // Before: one line above the makers, for the first.
+            {"Romanized Pattern Maker: R\nPattern Maker 0: A\nPattern Maker 1: B\n", {{"A", "R"}, {"B", ""}}, 0},
+            {"Romanized Pattern Maker:\nPattern Maker 1: A\nPattern Maker Count: 1\n", {{"A", ""}}, 0},
+            // Now: each below its maker. The line without a number is the first maker's wherever it stands.
+            {"Pattern Maker 1: A\nRomanized Pattern Maker: R\nPattern Maker 2: B\nRomanized Pattern Maker 2: S\n",
+             {{"A", "R"}, {"B", "S"}},
+             0},
+            {"Pattern Maker 1: A\nPattern Maker 2: B\nRomanized Pattern Maker: R\n", {{"A", "R"}, {"B", ""}}, 0},
+            // By hand: the first with a number, other suffixes, numbers that do not match.
+            {"Pattern Maker 1: A\nRomanized Pattern Maker 1: R\n", {{"A", "R"}}, 0},
+            {"Pattern Maker: A\nPattern Maker: B\nRomanized Pattern Maker 7: S\n", {{"A", ""}, {"B", "S"}}, 0},
+            // Two names for one maker: the first one counts and nobody else gets the second.
+            {"Pattern Maker 1: A\nPattern Maker 2: B\nRomanized Pattern Maker 2: S\nRomanized Pattern Maker 3: T\n",
+             {{"A", ""}, {"B", "S"}},
+             1},
+            {"Pattern Maker 1: A\nRomanized Pattern Maker 1: R\nRomanized Pattern Maker: T\nPattern Maker 2: B\n",
+             {{"A", "R"}, {"B", ""}},
+             1},
+            {"Romanized Pattern Maker: R\nRomanized Pattern Maker: T\nPattern Maker 1: A\n", {{"A", "R"}}, 1},
+            // An empty line takes no place from a later one.
+            {"Romanized Pattern Maker:\nPattern Maker 1: A\nRomanized Pattern Maker 1: R\n", {{"A", "R"}}, 0},
+            // A numbered line without a maker before it is nobody's; one without a number waits for the first maker, and
+            // without any it stays on a maker without a name.
+            {"Romanized Pattern Maker 1: R\nPattern Maker 1: A\n", {{"A", ""}}, 1},
+            {"Romanized Pattern Maker: R\n", {{"", "R"}}, 0},
+            {"Romanized Pattern Maker:\n", {}, 0},
+        };
+        const ChartParser parser;
+        for (const auto &item : cases)
+        {
+            const std::string head = "Version: 1\n[Metadata]\n" + std::string(item.lines) +
+                                     "Pattern Name: N\nBase BPM: 120\n[Difficulty]\nMode: Taiko\n";
+            const auto parsed = parser.ParsePattern(head, "memory.ymp");
+            Require(parsed.document.makers == item.makers, item.lines);
+            const auto warnings = std::ranges::count(parsed.diagnostics, DiagnosticSeverity::Warning, &Diagnostic::severity);
+            Require(parsed.Succeeded() && static_cast<std::size_t>(warnings) == item.warnings, item.lines);
+            // Written and read again, the makers and the text stay.
+            const auto text = ChartEditor::WritePattern(parsed.document);
+            const auto again = parser.ParsePattern(text, "memory.ymp");
+            Require(again.diagnostics.empty() && again.document.makers == item.makers, item.lines);
+            Require(ChartEditor::WritePattern(again.document) == text, item.lines);
+        }
+        // The name's romanized line reads the same above and below it.
+        for (const char *const lines : {"Romanized Pattern Name: R\nPattern Name: N\n", "Pattern Name: N\nRomanized Pattern Name: R\n"})
+        {
+            const auto parsed = parser.ParsePattern(std::string("[Metadata]\n") + lines, "memory.ymp");
+            Require(parsed.document.name == "N" && parsed.document.romanizedName == "R", lines);
+        }
+        // Many makers: each keeps its own name.
+        PatternDocument many;
+        for (int index = 0; index < 2000; ++index)
+            many.makers.push_back({"Maker " + std::to_string(index), index % 2 == 0 ? std::string{} : "R" + std::to_string(index)});
+        Require(parser.ParsePattern(ChartEditor::WritePattern(many), "memory.ymp").document.makers == many.makers,
+                "Two thousand makers keep their own romanized names.");
     }
 } // namespace tests

@@ -166,13 +166,10 @@ class EditorWorkspace final : public IEditorContext
     {
         return status_;
     }
-    const std::filesystem::path &SavedPath() const noexcept
-    {
-        return savedPath_;
-    }
+    // How many times Save wrote the document: the screen says so when it grows.
+    [[nodiscard]] std::uint64_t Saves() const noexcept { return saves_; }
     void SetStatus(std::string value)
     {
-        savedPath_.clear();
         status_ = std::move(value);
         Changed(EditorChange::Status);
     }
@@ -379,7 +376,7 @@ class EditorWorkspace final : public IEditorContext
     std::string reportedAutomationError_;
     // The playback's music warning the status line last took; the same one is not shown again.
     std::optional<std::string> shownMusicWarning_;
-    std::filesystem::path savedPath_;
+    std::uint64_t saves_{};
     std::optional<EditorListRequest> listRequest_;
     // The game client's; it outlives the workspace (see the constructor).
     PhantomCore::Borrowed<const SkinSetSelection> skin_;

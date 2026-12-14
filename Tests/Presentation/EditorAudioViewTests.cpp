@@ -12,6 +12,7 @@
 #include "EditorListTests.h"
 #include "EditorModeTests.h"
 #include "EditorPlaybackTests.h"
+#include "EditorSavedBandTests.h"
 #include "EditorScene/Submodules/EditorNodes.h"
 #include "EditorScene/Submodules/EditorView.h"
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
@@ -2110,6 +2111,7 @@ int main(int argc, char** argv)
                         [&renderer]() -> const std::vector<DrawPacket> & { return renderer.packets; });
         TestEditorFoundation(visuals, {meshes, textRendering, renderer, audio, windowSize}, texts);
         TestEditorList({meshes, textRendering, renderer, audio, windowSize}, texts);
+        TestEditorSavedBand({meshes, textRendering, renderer, audio, windowSize}, texts);
         TestSavePublishesEffectPath();
         std::cout << "Editor audio view tests passed.\n";
         return 0;

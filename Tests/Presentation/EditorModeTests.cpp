@@ -1390,16 +1390,16 @@ namespace
         auto metadata = state.Document().Pattern();
         metadata.name = "Changed";
         metadata.romanizedName = "Changed (romanized)";
-        metadata.romanizedMaker = "Maker (romanized)";
+        metadata.makers = {PatternMaker{"Maker", "Maker (romanized)"}};
         Accept(state.Replace(metadata, state.Document().Effects()));
         state.Undo();
         Check(state.Document().Pattern().name.empty() && state.Document().Pattern().romanizedName.empty() &&
-                  state.Document().Pattern().romanizedMaker.empty(),
+                  state.Document().Pattern().makers.empty(),
               "Metadata edits must participate in the same history.");
         state.Redo();
         Check(state.Document().Pattern().name == "Changed", "Metadata redo must restore its value.");
         Check(state.Document().Pattern().romanizedName == "Changed (romanized)" &&
-                  state.Document().Pattern().romanizedMaker == "Maker (romanized)",
+                  state.Document().Pattern().makers == metadata.makers,
               "Metadata redo must restore the romanized lines too.");
     }
 
@@ -1821,7 +1821,7 @@ Dip: 1-3*u*(1-u)
             state->Initialize();
             auto pattern = state->Document().Pattern();
             pattern.name = name;
-            pattern.makers = {"Tester"};
+            pattern.makers = {PatternMaker{"Tester"}};
             auto effects = state->Document().Effects();
             effects.hitSounds["1"] = "custom.wav";
             Accept(state->Replace(std::move(pattern), std::move(effects)));

@@ -40,6 +40,7 @@ void EditorShell::Initialize(Visual2DCanvas &canvas, Visual2DNode &frame, TextCa
     footer_.emplace(*theme_, *footerNode_);
     controls_.back = footer_->Button({}, L"", looks.back, std::move(commands.back));
     controls_.save = footer_->Button({}, L"", looks.save, std::move(commands.save));
+    saved_ = EditorSavedBand::Create(frame, *theme_);
     Restyle();
     PlaceFooter();
 }
@@ -63,10 +64,15 @@ void EditorShell::Shutdown() noexcept
     footer_.reset();
     // The footer's id is kept and every borrow into it ends before the frame removes it.
     const auto footer = footerNode_ ? std::optional<NodeId>{footerNode_->Id()} : std::nullopt;
+    const auto saved = saved_ ? std::optional<NodeId>{saved_->Owner().Id()} : std::nullopt;
     status_.Reset();
     footerNode_.Reset();
-    if (footer)
-        static_cast<void>(frame_->RemoveChild(*footer));
+    saved_.Reset();
+    for (const auto &node : {footer, saved})
+    {
+        if (node)
+            static_cast<void>(frame_->RemoveChild(*node));
+    }
     frame_.Reset();
     texts_.Reset();
 }
@@ -77,6 +83,8 @@ void EditorShell::Resize(const float frameWidth, const float scale)
     menus_.Resize(frameWidth, scale);
     transport_.Resize(frameWidth);
     PlaceFooter();
+    if (saved_)
+        saved_->Resize(frameWidth);
 }
 
 void EditorShell::PlaceFooter()
@@ -115,6 +123,13 @@ void EditorShell::Refresh(const EditorWorkspace &state)
     if (moved(Part::Captions))
         ShowCaptions(state);
     transport_.Refresh(state);
+    ShowSaved(state);
+}
+
+void EditorShell::ShowSaved(const EditorWorkspace &state)
+{
+    if (std::exchange(shownSaves_, state.Saves()) != state.Saves())
+        saved_->Show(std::wstring(texts_->Get("Editor.saved")), state.Document().SourcePath().filename().wstring());
 }
 
 void EditorShell::ShowMenu(const EditorWorkspace &state)
@@ -144,15 +159,8 @@ void EditorShell::ShowTabs(const EditorWorkspace &state)
 
 void EditorShell::ShowStatus(const EditorWorkspace &state)
 {
-    // An error, or the last saved file.
-    const auto savedPath = state.SavedPath().wstring();
-    const bool saved = state.Status().empty() && !savedPath.empty();
-    std::wstring text = saved ? texts_->Format("Editor.savedFormat", savedPath) : editor_ui::Wide(state.Status());
-    const auto &looks = theme_->Editor();
-    ControlTextStyle look = looks.status;
-    if (!saved)
-        look.color = looks.statusError;
-    editor_nodes::ShowText(theme_->Fonts(), *status_, std::move(text), look, TextAlignment::Leading);
+    editor_nodes::ShowText(theme_->Fonts(), *status_, editor_ui::Wide(state.Status()), theme_->Editor().status,
+                           TextAlignment::Leading);
 }
 
 void EditorShell::ShowCaptions(const EditorWorkspace &state)

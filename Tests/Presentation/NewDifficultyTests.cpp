@@ -48,7 +48,7 @@ int main()
         SongCatalogEntry song{music, sample, parsedMusic.document, {}};
         PatternDocument draft;
         draft.name = "Beginner";
-        draft.makers = {"Tester"};
+        draft.makers = {PatternMaker{"Tester"}};
         draft.tags = {"new", "chart"};
         const auto created = Create(root, song, draft);
         Check(created.patternPath == songFolder / L"Chart/Tester - Beginner/음악 [Beginner].ymp",
@@ -124,7 +124,7 @@ int main()
         Check(outsideRefused, "A YMM outside a song folder's Music folder cannot receive a difficulty.");
         // Metadata typed before Create, including fields the former dialog did not ask for.
         draft.name = "Metadata";
-        draft.makers = {"Tester", "테스터"};
+        draft.makers = {PatternMaker{"Tester", "T"}, PatternMaker{"테스터", "Teseuteo"}};
         draft.judgementLevel = 80.25;
         draft.hpLevel = 7.5;
         draft.backgroundFile = "bg.png";
@@ -136,7 +136,7 @@ int main()
               "Create keeps the judgement and HP levels typed before it.");
         Check(reread.document.backgroundFile == fs::path("bg.png") && reread.document.backgroundOffsetX == 12 &&
               reread.document.backgroundOffsetY == -4, "Create keeps the BG file, its offset and every maker.");
-        Check(reread.document.makers.size() == 2, "Create keeps the BG file, its offset and every maker.");
+        Check(reread.document.makers == draft.makers, "Create keeps the BG file, its offset and every maker.");
         const auto catalog = SongCatalog{}.Load(root);
         Check(catalog.songs.size() == 1 && catalog.PatternCount() == 4, "New difficulties reload into the catalog.");
         Check(Read(music) == "Version: 1\nFile: sample.wav\nMusic Name 1: Test\nArtist 1: Test\n",
