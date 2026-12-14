@@ -1,24 +1,17 @@
 #include "EditorListTests.h"
-#include "CanvasQueries.h"
 #include "Editing/ChartEditor.h"
-#include "EditorScene/Submodules/EditorView.h"
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
-#include "EditorTestInput.h"
+#include "EditorTestScreen.h"
 #include "Parsing/ChartParser.h"
-#include "QuietTextHost.h"
-#include "ScopedTestFolder.h"
 #include "TestAssets.h"
 #include <algorithm>
 #include <chrono>
-#include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
-#include <variant>
 #include <vector>
 #include <Windows.h>
 
@@ -31,23 +24,6 @@ namespace
         if (!value)
             throw std::runtime_error(message);
     }
-
-    class IconRenderer final : public Visual2DRenderSystem
-    {
-      public:
-        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &, ImageFit) override
-        {
-            return ImageHandle{++loaded_};
-        }
-        std::optional<Size> GetImageSize(ImageHandle) const noexcept override { return Size{48, 48}; }
-        void SubmitScreen(const Visual2DCanvas &, const RenderContext &, Point, std::uint32_t) override {}
-        void SubmitPlane(const Visual2DCanvas &, const RenderContext &, const Float4x4 &, Size, const Float4x4 &) override {}
-        RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t, std::uint32_t) override { return {}; }
-        void RenderToTexture(const Visual2DCanvas &, const RenderTargetTextureHandle &, const RenderContext &) override {}
-
-      private:
-        std::uint64_t loaded_{};
-    };
 
     using Makers = std::vector<std::string>;
 
@@ -62,81 +38,16 @@ namespace
         return pattern;
     }
 
-    // The editor's screen on the Metadata tab, 1280x720 shown in 1280x720, driven one Update at a time as a user does.
-    class Screen
+    // The editor's screen with its list window.
+    class Screen final : public EditorTestScreen
     {
       public:
         Screen(const EngineServices &services, TextCatalog &texts, std::unique_ptr<EditorWorkspace> state,
                const SkinSetSelection &skin, const UiTheme &theme)
-            : texts_(texts), state_(std::move(state)), services_(services)
+            : EditorTestScreen(services, texts, std::move(state), skin, theme), texts_(texts)
         {
-            visuals_.Initialize(renderer_, {1280, 720});
-            view_ = std::make_unique<EditorView>(visuals_, *state_, texts, skin, theme);
-            view_->Initialize({services.meshRendering, services.textRendering, renderer_, services.audio, window_, nullptr, nullptr,
-                               &host_});
-            state_->SelectTab(EditorTab::Metadata);
-            Frame();
-            canvas_ = FindCanvasWith(visuals_, "Editor.List.Panel");
-            Check(canvas_ != nullptr, "The editor has its list window.");
-        }
-        ~Screen() { view_->Shutdown(); }
-        Screen(const Screen &) = delete;
-        Screen &operator=(const Screen &) = delete;
-
-        void Frame()
-        {
-            left_ = view_->Update({0, 0, 1, input_, services_.audio, {}}) || left_;
-            InputStateTestAccess::Reset(input_);
-        }
-        void Press(const Visual2DNode &node)
-        {
-            const Rect at = node.BoundsInCanvas();
-            const Size logical = canvas_->LogicalSize();
-            const int x = static_cast<int>(at.x + at.width * .5F + logical.width * .5F);
-            const int y = static_cast<int>(logical.height * .5F - at.y - at.height * .5F);
-            InputStateTestAccess::Click(input_, x, y);
-            Frame();
-            InputStateTestAccess::Release(input_, x, y);
-            Frame();
-            Frame();
-        }
-        void Key(const std::uint16_t key)
-        {
-            InputStateTestAccess::EditKey(input_, key);
-            Frame();
-            Frame();
-        }
-        void Wheel(const Visual2DNode &over, const float turn)
-        {
-            const Rect at = over.BoundsInCanvas();
-            const Size logical = canvas_->LogicalSize();
-            InputStateTestAccess::Wheel(input_, turn);
-            InputStateTestAccess::Move(input_, static_cast<int>(at.x + at.width * .5F + logical.width * .5F),
-                                       static_cast<int>(logical.height * .5F - at.y - at.height * .5F));
-            Frame();
         }
 
-        [[nodiscard]] const Visual2DNode &Node(const std::string_view name) const
-        {
-            const auto *found = FindNamedNode(canvas_->Root(), name);
-            Check(found != nullptr, std::string(name) + " is on the screen.");
-            return *found;
-        }
-        // The editor's button of that caption.
-        [[nodiscard]] const Visual2DNode &Button(const std::wstring_view caption) const
-        {
-            for (std::vector<const Visual2DNode *> stack{&canvas_->Root()}; !stack.empty();)
-            {
-                const Visual2DNode *node = stack.back();
-                stack.pop_back();
-                const auto *label = node->Name() == "Button" ? node->GetComponent<TextVisualComponent>() : nullptr;
-                if (label != nullptr && label->Text() == caption)
-                    return *node;
-                for (const auto &child : node->Children())
-                    stack.push_back(child.get());
-            }
-            throw std::runtime_error("The editor has its button.");
-        }
         void PressEditList()
         {
             Press(Button(texts_.Get("Editor.editList")));
@@ -185,35 +96,9 @@ namespace
         {
             Field(row, column).SetText(text);
         }
-        [[nodiscard]] const PatternDocument &Pattern() const { return state_->Document().Pattern(); }
-        [[nodiscard]] EditorWorkspace &State() noexcept { return *state_; }
-        [[nodiscard]] bool Left() const noexcept { return left_; }
-        [[nodiscard]] std::size_t Leases() const noexcept { return visuals_.LiveLeases(); }
-        [[nodiscard]] std::size_t NodeCount() const
-        {
-            std::size_t count = 0;
-            for (std::vector<const Visual2DNode *> stack{&canvas_->Root()}; !stack.empty(); ++count)
-            {
-                const Visual2DNode *node = stack.back();
-                stack.pop_back();
-                for (const auto &child : node->Children())
-                    stack.push_back(child.get());
-            }
-            return count;
-        }
 
       private:
         TextCatalog &texts_;
-        std::unique_ptr<EditorWorkspace> state_;
-        EngineServices services_;
-        IconRenderer renderer_;
-        ScreenVisual2DManager visuals_;
-        FixedWindowSize window_{{1280, 720}};
-        QuietTextHost host_;
-        InputState input_;
-        std::unique_ptr<EditorView> view_;
-        const Visual2DCanvas *canvas_{};
-        bool left_{};
     };
 
     // What every case below starts from.
@@ -460,26 +345,8 @@ namespace
     // New difficulty: the makers edited in the window are in the file Create writes, and read back.
     void TestSaved(const Fixture &fixture)
     {
-        namespace fs = std::filesystem;
-        const ScopedTestFolder folder(fs::temp_directory_path() / L"youmu-editor-list", L"saved");
-        const auto song = folder.Path() / L"Artist - Song";
-        const auto music = song / L"Music/song.ymm";
-        fs::create_directories(music.parent_path());
-        std::ofstream(music, std::ios::binary) << "Version: 1\nFile: sample.wav\nMusic Name 1: Test\nArtist 1: Test\n";
-        std::ofstream(song / L"Music/sample.wav", std::ios::binary) << "fixture";
-        const auto parsed = ChartParser{}.ParseMusicFile(music);
-        Check(parsed.Succeeded(), "The fixture's YMM parses.");
-        GameplayLaunchRequest request;
-        request.mode = "Taiko";
-        request.songsRoot = folder.Path();
-        request.musicPath = song / L"Music/sample.wav";
-        request.editorNewDifficulty = std::make_shared<const SongCatalogEntry>(
-            SongCatalogEntry{music, *request.musicPath, parsed.document, {}});
-        auto state = std::make_unique<EditorWorkspace>(fixture.skin, request);
-        state->Initialize();
-        auto pattern = state->Document().Pattern();
-        pattern.name = "Saved";
-        Check(!state->Replace(std::move(pattern), state->Document().Effects()), "The draft takes its name.");
+        const NewDifficultyFolder song(L"maker-list");
+        auto state = song.Open(fixture.skin, "Saved");
         const auto owner = std::make_unique<Screen>(fixture.services, fixture.texts, std::move(state), fixture.skin, fixture.theme);
         Screen &screen = *owner;
         screen.PressEditList();

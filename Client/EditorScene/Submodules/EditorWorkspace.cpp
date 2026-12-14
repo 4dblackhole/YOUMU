@@ -542,10 +542,9 @@ std::optional<EditorWorkspace::SaveRefusal> EditorWorkspace::Save()
             return SaveRefusal{std::move(*refused)};
     const auto &effectPath = Document().Effects().sourcePath;
     request_.effectPath = effectPath.empty() ? std::nullopt : std::optional{effectPath};
+    // The last error goes, and the saved document shows as no longer changed.
     SetStatus({});
-    savedPath_ = Document().SourcePath();
-    // The saved path (status) and the saved document (no longer changed) show.
-    Changed(EditorChange::Status);
+    ++saves_;
     Changed(EditorChange::Document);
     return std::nullopt;
 }

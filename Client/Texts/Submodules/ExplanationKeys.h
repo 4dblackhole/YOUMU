@@ -8,7 +8,7 @@
 inline constexpr auto ExplanationTextKeys = std::to_array<std::string_view>({
     "Editor.selectionHelp",
     "Editor.offsetAudioHelp", "Editor.finishLongNote", "Editor.timingHelp", "Editor.metadataHelp",
-    "Editor.audioHelp", "Editor.analyzingAudio", "Editor.excludeHelp", "Editor.delayCutFormat", "Editor.selectedCountFormat", "Editor.curveValid", "Editor.curveNameError", "Editor.curvePositionFormat", "Editor.audioSelectionHelp", "Editor.discardChanges", "Editor.saveFailedMessage", "Editor.pasteFailedMessage", "Editor.noteAtLongEndFormat", "Editor.savedFormat",
+    "Editor.audioHelp", "Editor.analyzingAudio", "Editor.excludeHelp", "Editor.delayCutFormat", "Editor.selectedCountFormat", "Editor.curveValid", "Editor.curveNameError", "Editor.curvePositionFormat", "Editor.audioSelectionHelp", "Editor.discardChanges", "Editor.saveFailedMessage", "Editor.pasteFailedMessage", "Editor.noteAtLongEndFormat",
     "TaikoEditor.effectsHelp", "TaikoEditor.selectNoteHelp",
     "MusicSelect.createDifficultyError", "MusicSelect.createDifficultyExists",
     "MusicSelect.createDifficultyNameError", "MusicSelect.importFailedMessage", "MusicSelect.importPartialMessage", "MusicSelect.noDifficulties", "MusicSelect.catalogErrorPrefix", "MusicSelect.unsupportedModePrefix",
