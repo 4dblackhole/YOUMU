@@ -168,6 +168,7 @@ namespace tests
     void TestNumericFieldsRejectEmbeddedNulls();
     void TestTimingMicrosecondsAndEffects();
     void TestRomanizedNotation();
+    void TestRomanizedMakers();
     void TestPreviewTimeField();
     void TestSongCatalogPreviewTime();
     void TestPreviewStartMicroseconds();

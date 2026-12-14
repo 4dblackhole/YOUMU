@@ -25,15 +25,16 @@ namespace
             throw std::runtime_error(message);
     }
 
-    using Makers = std::vector<std::string>;
+    using Makers = std::vector<PatternMaker>;
+    // The window's columns.
+    constexpr std::size_t Name = 0, Romanized = 1;
 
-    [[nodiscard]] PatternDocument PatternOf(std::string romanized, Makers makers)
+    [[nodiscard]] PatternDocument PatternOf(Makers makers)
     {
         PatternDocument pattern;
         pattern.mode = "Taiko";
         pattern.name = "Easy";
         pattern.baseBpm = 120;
-        pattern.romanizedMaker = std::move(romanized);
         pattern.makers = std::move(makers);
         return pattern;
     }
@@ -72,7 +73,7 @@ namespace
             std::ranges::sort(rows, [](const auto *a, const auto *b) { return a->Bounds().y > b->Bounds().y; });
             return rows;
         }
-        // Parts of a row: "Star", "Remove"; Field(row, 0) is Romanized, 1 the name.
+        // Parts of a row: "Star", "Remove".
         [[nodiscard]] Visual2DNode &Part(const std::size_t row, const std::string_view name) const
         {
             for (const auto &child : Rows().at(row)->Children())
@@ -122,13 +123,13 @@ namespace
     // only empties the last one. Apply drops the rows without a name.
     void TestEmptyRows(const Fixture &fixture)
     {
-        const auto owner = fixture.Open(PatternOf({}, {}));
+        const auto owner = fixture.Open(PatternOf({}));
         Screen &screen = *owner;
         const auto revision = screen.State().Document().Revision();
         screen.PressEditList();
-        Check(screen.Rows().size() == 1 && screen.Field(0, 1).Text().empty(), "No makers show one empty row.");
+        Check(screen.Rows().size() == 1 && screen.Field(0, Name).Text().empty(), "No makers show one empty row.");
         screen.Press(screen.Node("Editor.List.Add"));
-        Check(screen.Rows().size() == 2 && screen.Field(1, 1).HasKeyboardFocus(), "Add puts the keyboard in the new row's name.");
+        Check(screen.Rows().size() == 2 && screen.Field(1, Name).HasKeyboardFocus(), "Add puts the keyboard in the new row's name.");
         screen.Press(screen.Part(1, "Remove"));
         Check(screen.Rows().size() == 1, "✕ removes the empty row Add made.");
         screen.Press(screen.Part(0, "Remove"));
@@ -137,118 +138,99 @@ namespace
         Check(!screen.IsOpen() && screen.State().Document().Revision() == revision, "Empty rows change nothing.");
 
         screen.PressEditList();
-        screen.Type(0, 1, L" Alice ");
+        screen.Type(0, Name, L" Alice ");
         for (int added = 0; added < 3; ++added)
             screen.Press(screen.Node("Editor.List.Add"));
-        screen.Type(1, 1, L"   ");
-        screen.Type(3, 1, L"Bob");
+        screen.Type(1, Name, L"   ");
+        screen.Type(3, Name, L"Bob");
         screen.Press(screen.Node("Editor.List.Apply"));
-        Check(screen.Pattern().makers == Makers{"Alice", "Bob"}, "Rows without a name are no makers.");
+        Check(screen.Pattern().makers == Makers{{"Alice", ""}, {"Bob", ""}}, "Rows without a name are no makers.");
         screen.PressEditList();
         Check(screen.Rows().size() == 2, "The window opens with the document's makers.");
         screen.Press(screen.Part(1, "Remove"));
         screen.Press(screen.Part(0, "Remove"));
-        Check(screen.Rows().size() == 1 && screen.Field(0, 1).Text().empty(), "✕ on the only row empties it.");
+        Check(screen.Rows().size() == 1 && screen.Field(0, Name).Text().empty(), "✕ on the only row empties it.");
         screen.Press(screen.Node("Editor.List.Apply"));
         Check(screen.Pattern().makers.empty(), "No maker is left.");
         screen.State().Undo();
-        Check(screen.Pattern().makers == Makers{"Alice", "Bob"}, "One Undo brings every maker back.");
+        Check(screen.Pattern().makers == Makers{{"Alice", ""}, {"Bob", ""}}, "One Undo brings every maker back.");
     }
 
-    // The star moves its row to the first place. Only the first row shows the romanized field; a row that comes back
-    // to the first place has its own text again, and Apply writes the first row's.
+    // The star moves its row, with both names, to the first place.
     void TestRepresentative(const Fixture &fixture)
     {
-        const auto owner = fixture.Open(PatternOf("Konpaku", {"콘파쿠", "요우무", "유유코"}));
+        const Makers before{{"콘파쿠", "Konpaku"}, {"요우무", "Youmu"}, {"유유코", ""}};
+        const auto owner = fixture.Open(PatternOf(before));
         Screen &screen = *owner;
         screen.PressEditList();
-        Check(screen.Field(0, 0).Text() == L"Konpaku" && screen.FieldBox(0, 0).IsVisible(), "The first row has the romanized name.");
-        Check(!screen.FieldBox(1, 0).IsVisible() && !screen.FieldBox(2, 0).IsVisible(), "The other rows have none.");
+        Check(screen.Rows().size() == 3 && screen.Field(0, Name).Text() == L"콘파쿠" &&
+                  screen.Field(1, Romanized).Text() == L"Youmu",
+              "Every row shows its maker's name and romanized name.");
+        Check(screen.FieldBox(0, Name).BoundsInCanvas().x < screen.FieldBox(0, Romanized).BoundsInCanvas().x,
+              "The name stands before its romanized name.");
         screen.Press(screen.Part(2, "Star"));
-        Check(screen.Field(0, 1).Text() == L"유유코" && screen.Field(1, 1).Text() == L"콘파쿠" &&
-                  screen.Field(2, 1).Text() == L"요우무",
+        Check(screen.Field(0, Name).Text() == L"유유코" && screen.Field(1, Name).Text() == L"콘파쿠" &&
+                  screen.Field(2, Name).Text() == L"요우무",
               "The starred row goes first and the others keep their order.");
-        Check(screen.FieldBox(0, 0).IsVisible() && screen.Field(0, 0).Text().empty() && !screen.FieldBox(1, 0).IsVisible(),
-              "The new first row's romanized name starts empty.");
-        screen.Press(screen.Part(1, "Star"));
-        Check(screen.Field(0, 1).Text() == L"콘파쿠" && screen.Field(0, 0).Text() == L"Konpaku",
-              "The old first row comes back with its romanized name.");
-        const auto revision = screen.State().Document().Revision();
+        Check(screen.Field(0, Romanized).Text().empty() && screen.Field(1, Romanized).Text() == L"Konpaku" &&
+                  screen.Field(2, Romanized).Text() == L"Youmu",
+              "A romanized name goes with its maker.");
         screen.Press(screen.Part(0, "Star"));
-        Check(screen.Field(0, 1).Text() == L"콘파쿠", "The first row's star changes nothing.");
-        screen.Press(screen.Part(2, "Star"));
-        screen.Type(0, 0, L"Youmu");
+        Check(screen.Field(0, Name).Text() == L"유유코", "The first row's star changes nothing.");
+        screen.Type(0, Romanized, L" Yuyuko ");
         screen.Press(screen.Node("Editor.List.Apply"));
-        Check(screen.Pattern().makers == Makers{"요우무", "콘파쿠", "유유코"} && screen.Pattern().romanizedMaker == "Youmu",
-              "Apply writes the order and the first row's romanized name.");
-        Check(screen.State().Document().Revision() != revision, "Apply is an edit.");
+        Check(screen.Pattern().makers == Makers{{"유유코", "Yuyuko"}, {"콘파쿠", "Konpaku"}, {"요우무", "Youmu"}},
+              "Apply writes the order and every romanized name.");
         screen.State().Undo();
-        Check(screen.Pattern().romanizedMaker == "Konpaku" && screen.Pattern().makers.front() == "콘파쿠",
-              "One Undo brings the order and the romanized name back.");
-        // Removing the first row makes the next one first.
+        Check(screen.Pattern().makers == before, "One Undo brings the makers back.");
+        // There and back is no edit.
+        const auto revision = screen.State().Document().Revision();
         screen.PressEditList();
-        screen.Press(screen.Part(0, "Remove"));
-        Check(screen.Field(0, 1).Text() == L"요우무" && screen.FieldBox(0, 0).IsVisible(), "The next row becomes the first.");
-        screen.Press(screen.Node("Editor.List.Cancel"));
-        Check(screen.Pattern().makers.size() == 3, "Cancel keeps the makers.");
-        // So does clearing its name: the romanized name goes with the maker it belonged to.
-        screen.PressEditList();
-        screen.Type(0, 1, L"");
+        screen.Press(screen.Part(1, "Star"));
+        screen.Press(screen.Part(1, "Star"));
         screen.Press(screen.Node("Editor.List.Apply"));
-        Check(screen.Pattern().makers == Makers{"요우무", "유유코"} && screen.Pattern().romanizedMaker.empty(),
-              "A first row without a name leaves no romanized name to the next maker.");
+        Check(screen.State().Document().Revision() == revision, "A first maker moved away and back is as it was.");
     }
 
-    // The romanized name belongs to the maker, not to the first place: it stays while the first maker is the same one
-    // (renamed or not) and goes when another becomes the first, also when the first is removed.
+    // A romanized name stays with its maker when the name is corrected and goes when the maker does.
     void TestRomanizedName(const Fixture &fixture)
     {
-        const auto owner = fixture.Open(PatternOf("Konpaku", {"콘파쿠", "요우무"}));
+        const Makers before{{"콘파쿠", "Konpaku"}, {"요우무", "Youmu"}};
+        const auto owner = fixture.Open(PatternOf(before));
         Screen &screen = *owner;
-        const auto revision = screen.State().Document().Revision();
         screen.PressEditList();
-        screen.Press(screen.Part(1, "Star"));
-        screen.Press(screen.Part(1, "Star"));
+        screen.Type(0, Name, L"콘파쿠 요우키");
         screen.Press(screen.Node("Editor.List.Apply"));
-        Check(screen.State().Document().Revision() == revision && screen.Pattern().romanizedMaker == "Konpaku",
-              "A first maker moved away and back is as it was.");
-
-        screen.PressEditList();
-        screen.Type(0, 1, L"콘파쿠 요우키");
-        screen.Type(1, 1, L"유유코");
-        screen.Press(screen.Node("Editor.List.Apply"));
-        Check(screen.Pattern().makers == Makers{"콘파쿠 요우키", "유유코"} && screen.Pattern().romanizedMaker == "Konpaku",
-              "A renamed first maker keeps the romanized name.");
+        Check(screen.Pattern().makers == Makers{{"콘파쿠 요우키", "Konpaku"}, {"요우무", "Youmu"}},
+              "A corrected name keeps its romanized name.");
         screen.State().Undo();
-
         screen.PressEditList();
         screen.Press(screen.Part(0, "Remove"));
-        Check(screen.Field(0, 0).Text().empty(), "The maker after a removed first one has no romanized name yet.");
         screen.Press(screen.Node("Editor.List.Apply"));
-        Check(screen.Pattern().makers == Makers{"요우무"} && screen.Pattern().romanizedMaker.empty(),
-              "A removed first maker takes the romanized name along.");
+        Check(screen.Pattern().makers == Makers{{"요우무", "Youmu"}}, "A removed maker takes the romanized name along.");
         screen.State().Undo();
-        Check(screen.Pattern().makers == Makers{"콘파쿠", "요우무"} && screen.Pattern().romanizedMaker == "Konpaku",
-              "Undo brings the maker and the romanized name back.");
-
+        screen.PressEditList();
+        screen.Type(0, Name, L"");
+        screen.Press(screen.Node("Editor.List.Apply"));
+        Check(screen.Pattern().makers == Makers{{"요우무", "Youmu"}}, "A row without a name is no maker.");
+        screen.State().Undo();
         screen.PressEditList();
         screen.Press(screen.Part(1, "Star"));
-        screen.Type(0, 0, L"Youmu");
+        screen.Type(0, Romanized, L"Other");
         screen.Press(screen.Node("Editor.List.Cancel"));
-        Check(screen.Pattern().makers.front() == "콘파쿠" && screen.Pattern().romanizedMaker == "Konpaku",
-              "Cancel keeps the first maker and the romanized name.");
+        Check(screen.Pattern().makers == before, "Cancel keeps the makers.");
     }
 
     // Cancel, the close button and Escape (in a field too) drop the edit; Enter ends the typing first and then applies.
     void TestClosing(const Fixture &fixture)
     {
-        const auto owner = fixture.Open(PatternOf("Alice R", {"Alice"}));
+        const auto owner = fixture.Open(PatternOf({{"Alice", "Alice R"}}));
         Screen &screen = *owner;
         const auto revision = screen.State().Document().Revision();
         const auto edit = [&screen] {
             screen.PressEditList();
-            Check(screen.Field(0, 1).Text() == L"Alice", "The window opens with the document's rows, not the dropped ones.");
-            screen.Type(0, 1, L"Changed");
+            Check(screen.Field(0, Name).Text() == L"Alice", "The window opens with the document's rows, not the dropped ones.");
+            screen.Type(0, Name, L"Changed");
         };
         const auto dropped = [&](const std::string &how) {
             Check(!screen.IsOpen() && screen.State().Document().Revision() == revision, how + " drops the edit.");
@@ -264,8 +246,8 @@ namespace
         screen.Key(VK_ESCAPE);
         dropped("Escape");
         edit();
-        screen.Press(screen.FieldBox(0, 1));
-        Check(screen.Field(0, 1).HasKeyboardFocus(), "A press puts the keyboard in the field.");
+        screen.Press(screen.FieldBox(0, Name));
+        Check(screen.Field(0, Name).HasKeyboardFocus(), "A press puts the keyboard in the field.");
         screen.Key(VK_ESCAPE);
         dropped("Escape in a field");
         // Applying the rows as they are records nothing; a chart with only a romanized line keeps it.
@@ -273,23 +255,23 @@ namespace
         screen.Press(screen.Node("Editor.List.Apply"));
         dropped("Apply without a change");
         edit();
-        screen.Press(screen.FieldBox(0, 1));
+        screen.Press(screen.FieldBox(0, Name));
         screen.Key(VK_RETURN);
-        Check(screen.IsOpen() && !screen.Field(0, 1).HasKeyboardFocus(), "Enter ends the typing.");
+        Check(screen.IsOpen() && !screen.Field(0, Name).HasKeyboardFocus(), "Enter ends the typing.");
         screen.Key(VK_RETURN);
-        Check(!screen.IsOpen() && screen.Pattern().makers == Makers{"Changed"}, "Enter again applies.");
-        const auto alone = fixture.Open(PatternOf("Only romanized", {}));
+        Check(!screen.IsOpen() && screen.Pattern().makers == Makers{{"Changed", "Alice R"}}, "Enter again applies.");
+        const auto alone = fixture.Open(PatternOf({{"", "Only romanized"}}));
         const auto before = alone->State().Document().Revision();
         alone->PressEditList();
-        Check(alone->Field(0, 0).Text() == L"Only romanized", "The romanized line shows without a maker.");
+        Check(alone->Field(0, Romanized).Text() == L"Only romanized", "The romanized line shows without a maker.");
         alone->Press(alone->Node("Editor.List.Apply"));
-        Check(alone->State().Document().Revision() == before, "A romanized line without makers stays as it is.");
+        Check(alone->State().Document().Revision() == before, "A romanized name without its maker stays as it is.");
     }
 
     // The editor below takes no key, wheel or press; a list a mode refuses stays open with the reason.
     void TestModal(const Fixture &fixture)
     {
-        const auto owner = fixture.Open(PatternOf({}, {"Alice"}));
+        const auto owner = fixture.Open(PatternOf({{"Alice", ""}}));
         Screen &screen = *owner;
         Check(!screen.State().AddNote({1, {}}, 1) && !screen.State().Seek(1000), "The fixture has a note and a time.");
         screen.Frame();
@@ -308,7 +290,7 @@ namespace
         screen.Key(VK_ESCAPE);
 
         int asked = 0;
-        screen.State().EditList({{L"Files", {{L"File", false}}, {{L"a.wav"}, {L"b.wav"}}, false},
+        screen.State().EditList({{L"Files", {L"File"}, {{L"a.wav"}, {L"b.wav"}}, false},
                                  [&asked](const std::vector<EditableListRow> &rows) -> std::optional<EditError> {
                                      Check(rows.size() == 2 && rows[1] == EditableListRow{L"c.wav"}, "The edited rows are handed on.");
                                      return ++asked == 1 ? std::optional{EditError{"No such file."}} : std::nullopt;
@@ -333,13 +315,13 @@ namespace
     void TestLongText(const Fixture &fixture)
     {
         const std::string longName(1500, 'a');
-        const auto owner = fixture.Open(PatternOf({}, {longName, "Bob"}));
+        const auto owner = fixture.Open(PatternOf({{longName, longName}, {"Bob", ""}}));
         Screen &screen = *owner;
         screen.PressEditList();
-        Check(screen.Field(0, 1).Text().size() < longName.size(), "The field shows the name cut.");
+        Check(screen.Field(0, Name).Text().size() < longName.size(), "The field shows the name cut.");
         screen.Press(screen.Part(1, "Star"));
         screen.Press(screen.Node("Editor.List.Apply"));
-        Check(screen.Pattern().makers == Makers{"Bob", longName}, "A name that was not edited is not cut.");
+        Check(screen.Pattern().makers == Makers{{"Bob", ""}, {longName, longName}}, "A name that was not edited is not cut.");
     }
 
     // New difficulty: the makers edited in the window are in the file Create writes, and read back.
@@ -350,35 +332,27 @@ namespace
         const auto owner = std::make_unique<Screen>(fixture.services, fixture.texts, std::move(state), fixture.skin, fixture.theme);
         Screen &screen = *owner;
         screen.PressEditList();
-        screen.Type(0, 0, L"Konpaku");
-        screen.Type(0, 1, L"콘파쿠");
+        screen.Type(0, Name, L"콘파쿠");
+        screen.Type(0, Romanized, L"Konpaku");
         screen.Press(screen.Node("Editor.List.Add"));
-        screen.Type(1, 1, L"Guest");
+        screen.Type(1, Name, L"Guest");
         screen.Press(screen.Node("Editor.List.Apply"));
         Check(!screen.State().Save(), "Create writes the new difficulty.");
         const auto path = screen.State().Document().SourcePath();
         Check(path.parent_path().filename() == L"콘파쿠 - Saved", "The chart folder takes the first maker.");
-        const auto reread = ChartParser{}.ParsePatternFile(path);
-        Check(reread.Succeeded() && reread.document.makers == Makers{"콘파쿠", "Guest"} &&
-                  reread.document.romanizedMaker == "Konpaku",
-              "The file has the makers and the first one's romanized name.");
+        const auto saved = [&path] { return ChartParser{}.ParsePatternFile(path); };
+        Check(saved().Succeeded() && saved().document.makers == Makers{{"콘파쿠", "Konpaku"}, {"Guest", ""}},
+              "The file has every maker with the romanized name.");
 
-        // Another first maker, saved over the file: only the new one's name is in it, and Undo has the old one's.
-        const auto saved = [&path] { return ChartParser{}.ParsePatternFile(path).document; };
+        // Another first maker, saved over the file and read back; Undo after the save has the old order.
         screen.PressEditList();
         screen.Press(screen.Part(1, "Star"));
+        screen.Type(0, Romanized, L"Guest R");
         screen.Press(screen.Node("Editor.List.Apply"));
-        Check(!screen.State().Save(), "The changed makers are saved.");
-        Check(saved().makers == Makers{"Guest", "콘파쿠"} && saved().romanizedMaker.empty(),
-              "The old first maker's romanized name is not left to the new one.");
+        Check(!screen.State().Save() && saved().document.makers == Makers{{"Guest", "Guest R"}, {"콘파쿠", "Konpaku"}},
+              "The changed makers are saved, each with the romanized name.");
         screen.State().Undo();
-        Check(screen.Pattern().makers.front() == "콘파쿠" && screen.Pattern().romanizedMaker == "Konpaku",
-              "Undo after a save brings the old romanized name back.");
-        screen.State().Redo();
-        screen.PressEditList();
-        screen.Type(0, 0, L"Guest R");
-        screen.Press(screen.Node("Editor.List.Apply"));
-        Check(!screen.State().Save() && saved().romanizedMaker == "Guest R", "The new first maker's romanized name is saved.");
+        Check(screen.Pattern().makers == Makers{{"콘파쿠", "Konpaku"}, {"Guest", ""}}, "Undo after a save brings the old makers back.");
     }
 
     // Many rows: the rows outside the view are hidden, Add and the wheel reach the end, and the time per row does not
@@ -389,8 +363,8 @@ namespace
         {
             Makers makers;
             for (std::size_t index = 0; index < count; ++index)
-                makers.push_back("Maker " + std::to_string(index));
-            const auto owner = fixture.Open(PatternOf({}, makers));
+                makers.push_back({"Maker " + std::to_string(index), "R" + std::to_string(index)});
+            const auto owner = fixture.Open(PatternOf(makers));
             Screen &screen = *owner;
             const auto began = std::chrono::steady_clock::now();
             const auto since = [](const auto start) {
@@ -414,7 +388,7 @@ namespace
             Check(!screen.Rows().front()->IsVisible() && shown() == 6, "The wheel scrolls the rows.");
             Check(painted(), "A row scrolled into the view is painted at once.");
             screen.Press(screen.Node("Editor.List.Add"));
-            Check(screen.Rows().back()->IsVisible() && screen.Field(count, 1).HasKeyboardFocus(), "Add scrolls to the new row.");
+            Check(screen.Rows().back()->IsVisible() && screen.Field(count, Name).HasKeyboardFocus(), "Add scrolls to the new row.");
             const auto edits = std::chrono::steady_clock::now();
             for (int round = 0; round < 10; ++round)
             {
@@ -422,14 +396,14 @@ namespace
                 screen.Press(screen.Node("Editor.List.Add"));
             }
             const double edited = since(edits) / 10;
-            screen.Type(count, 1, L"Last");
+            screen.Type(count, Name, L"Last");
             screen.Press(screen.Node("Editor.List.Apply"));
-            makers.emplace_back("Last");
+            makers.push_back({"Last", ""});
             Check(screen.Pattern().makers == makers, "Every row is written.");
             std::cout << "Editor list: " << count << " rows opened in " << opened << " ms, removed and added in " << edited
                       << " ms." << std::endl;
         }
-        const auto owner = fixture.Open(PatternOf("A", {"Alice", "Bob"}));
+        const auto owner = fixture.Open(PatternOf({{"Alice", "A"}, {"Bob", ""}}));
         Screen &screen = *owner;
         screen.PressEditList();
         screen.Key(VK_ESCAPE);

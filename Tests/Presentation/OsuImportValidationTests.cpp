@@ -87,7 +87,7 @@ namespace
         PatternDocument pattern;
         pattern.mode = "Taiko";
         pattern.name = "Oni";
-        pattern.makers = {"Test author"};
+        pattern.makers = {PatternMaker{"Test author"}};
         pattern.effectFile = fs::path(L"맵 [Oni].yme");
         pattern.notes.push_back({.position = {0, {0, 1}}, .keyType = 12, .actionType = 1});
         pattern.notes.push_back({.position = {0, {1, 4}}, .keyType = 12, .actionType = 2});

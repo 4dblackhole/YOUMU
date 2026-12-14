@@ -287,7 +287,7 @@ namespace
             }
             auto chart = std::get<ConvertedOsuChart>(std::move(converted));
             row.chart = Difficulty::Chart{chart.pattern.name,
-                                          chart.pattern.makers.empty() ? std::string{} : chart.pattern.makers.front()};
+                                          chart.pattern.makers.empty() ? std::string{} : chart.pattern.makers.front().name};
             row.state = PlacementState(session.songsRoot, chart);
             session.labels.back() = row.chart->name;
             session.charts.back() = std::move(chart);
