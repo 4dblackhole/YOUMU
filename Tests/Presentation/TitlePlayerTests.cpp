@@ -510,6 +510,29 @@ namespace
         std::error_code removed;
         fs::remove_all(folder, removed);
     }
+    // The resting menu items are centred on the screen at 16:9 and at 21:9; only the chosen one slides 12 to the right.
+    void MenuIsCenteredOnTheScreen()
+    {
+        const auto owner = std::make_unique<TitleHarness>(); // On the heap: tests keep their stack small.
+        auto &title = *owner;
+        const TitlePlayerDisplay empty;
+        const auto centreOf = [&title](const char *name)
+        {
+            const Rect bounds = Find(title.Root(), name).BoundsInCanvas();
+            return bounds.x + bounds.width * .5F;
+        };
+        for (const auto [width, height] : {std::pair{1280U, 720U}, std::pair{2560U, 1080U}, std::pair{2560U, 1440U}})
+        {
+            title.Resize(width, height);
+            static_cast<void>(title.Frame(empty, [](InputState &, TestPointer &) {}));
+            for (const char *resting : {"YOUMU.Editor", "YOUMU.Option", "YOUMU.Exit"})
+                Check(std::abs(centreOf(resting)) < .01F, "A resting menu item is centred on the screen.");
+            Check(std::abs(centreOf("YOUMU.GameStart") - 12.0F) < .01F, "The chosen menu item sits 12 right of the centre.");
+        }
+        static_cast<void>(title.Key(empty, VK_DOWN));
+        Check(std::abs(centreOf("YOUMU.GameStart")) < .01F && std::abs(centreOf("YOUMU.Editor") - 12.0F) < .01F,
+              "Choosing another item moves the 12 shift with it and leaves the first item centred.");
+    }
     // The title keeps moving behind an open list: the drawer finishes its slide with the list open.
     void ScreenMovesBehindOpenList()
     {
@@ -543,6 +566,7 @@ int wmain()
         SongPlayerKeysAndButtons();
         OptionsListKeys();
         OptionsHoldTheTitle();
+        MenuIsCenteredOnTheScreen();
         ScreenMovesBehindOpenList();
         OptionsSliderSavesOnTheTitle();
         std::cout << "Title player keys, buttons, seek drag, empty state and Space/Enter split, options list keys and "

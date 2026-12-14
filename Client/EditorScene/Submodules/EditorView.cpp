@@ -74,6 +74,7 @@ void EditorView::Initialize(const EngineServices &services)
         tabKeys[index] = tabs_[index]->CaptionKey();
     shell_.Initialize(*canvas.Get(), *node, *texts_, tabKeys, ShellCommands());
     alert_.emplace(*canvas.Get(), *skin_, *theme_, visuals.Get());
+    list_.emplace(*canvas.Get(), *skin_, *theme_, "Editor.List", visuals.Get());
     fieldsNode_ = node->CreateChild("Editor.Fields");
     fieldsNode_->SetZIndex(FieldsZ);
     textInput_ = Borrowed<ITextInputHost>(services.textInput);
@@ -91,6 +92,8 @@ void EditorView::Shutdown() noexcept
         pointer_.Reset(*canvas.Get());
     }
     alert_.reset();
+    list_.reset();
+    applyList_ = nullptr;
     shell_.Shutdown();
     fields_.Shutdown();
     fieldsNode_.Reset();

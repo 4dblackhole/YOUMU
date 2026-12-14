@@ -7,7 +7,7 @@
   Presentation 러너(`Tests/Presentation/Run<이름>.ps1`)다. `Test…`는 테스트 함수다.
 - 묶음 러너: RunMusicSelectViewTests = MusicSelectView + SongSearchInput + PlayOptionsPanel,
   RunGameplayJudgementTests = GameplayJudgement + LaneKeyBeam,
-  RunEditorPresentationTests = EditorAudioView + EditorMode + EditorFoundation + EditorMenu + EditorPlayback +
+  RunEditorPresentationTests = EditorAudioView + EditorMode + EditorFoundation + EditorList + EditorMenu + EditorPlayback +
   EditorMetronome + EditorAudioAnalysisIntegration.
 - `--catalog-root`가 필요한 로직 테스트: TestSongCatalog, TestYmeEffects, TestAngelDreamAllNotesReplay, TestAutoPlayCatalog, TestJudgementRegression.
 - RunGameplayTimingProbe는 측정 하네스다(`-AllRunners`에서 빠짐). 플레이 타이밍·오디오 지연을 바꾸면 전후를 비교한다.
@@ -96,6 +96,7 @@
 | 조립·모드/문서 교체 | EditorScene, EditorWorkspace, `Modes/`, `Chart/Editing/IEditorDocument` | EditorModeTests |
 | 바뀐 부분 번호·양식·그린 영역 | EditorRevisions, EditorForm, EditorFieldEdit, EditorTextFields, EditorStage | EditorFoundationTests, EditorModeTests, EditorAudioViewTests |
 | 모드 양식(Metadata) | `Modes/IEditorModeForm`, EditorModeForm, EditorForm, `Tabs/EditorFormTab`, `Tabs/EditorMetadataTab`, `Modes/Taiko/TaikoEditorMetadata.cpp` | EditorFoundationTests, EditorModeTests, NewDifficultyTests |
+| 목록 창(Chart by) | `Presentation/UiListDialog`, EditableList.h, EditorListWindow.cpp, `Modes/IEditorContext`(EditList), `Modes/Taiko/TaikoEditorMetadata.cpp` | EditorListTests |
 | 셸(메뉴 줄·화면 탭·재생 줄·아래 줄·박자 분할) | EditorShell, EditorMenuBar, EditorTransport, EditorShellView.cpp, EditorInput.cpp, `UiTheme::Editor`·`Transport` | EditorFoundationTests, EditorMenuTests, EditorAudioViewTests, NewDifficultyTests |
 | 화면 배치·Compose 효과 행·목록·Inspector·Preview 자리 | EditorLayout, EditorView, EditorSurface, EditorShellView.cpp, `Tabs/`, `Tabs/Channels/`, EditorCurvesDialog.cpp, `Modes/Taiko`, `UiTheme::Compose` | EditorModeTests, EditorAudioViewTests, EditorFoundationTests |
 | 메뉴·선택·붙여넣기·찾기/바꾸기·대화상자 | EditorMenuBar, EditorInput.cpp, EditorSelection.cpp, EditorClipboard.cpp, EditorFindReplace, EditorAlerts.cpp | EditorMenuTests, EditorModeTests, EditorAudioViewTests, ChartEditorTests |

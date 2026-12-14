@@ -1141,7 +1141,8 @@ namespace
                 // A bar line runs from the lane's top to the waveform.
                 if (rect.y == LaneTop && rect.height == Places.LaneWave().y - LaneTop)
                     foundBar |= std::abs(center - JudgeX) < .01F && rect.width * grid.deviceScale >= 5;
-                if (std::abs(rect.y - (NotesTop + NotesHeight * .18F)) >= .01F || std::abs(center - tickX) >= .02F) continue;
+                if (std::abs(rect.y - (NotesTop + NotesHeight * .18F)) >= .01F || std::abs(center - tickX) >= .02F)
+                    continue;
                 if (std::abs(rect.width * grid.deviceScale - 2) >= .01F) continue;
                 const auto &color = grid.rectangleColors[i];
                 const bool rgbMatches = std::abs(color.red - expected.red) < .001F &&
@@ -2181,9 +2182,9 @@ namespace
         Check(!ImageFitGrew({}, ImageFitFor({128, 72}, 4)), "An image read at the file's size is never read again for a fit.");
     }
 
-    // The realtime lane: a big note fills the notes' height and nothing but the lane's fill and the selection reaches the
-    // captions or the waveform; a press on the captions or the waveform edits the lane as one on the notes does. Preview
-    // keeps the play screen's sizes whatever the lane's.
+    // The realtime lane: a big note fills the notes' height and nothing but the lane's fill and the selection reaches
+    // the captions or the waveform; a press on the captions or the waveform edits the lane as one on the notes does.
+    // Preview keeps the play screen's sizes whatever the lane's.
     void TestLaneArrangement(const TestCatalogs &catalogs)
     {
         PatternDocument pattern;
@@ -2235,7 +2236,8 @@ namespace
             Accept(state.Mode().ActivateScore(state, {donX, outside}));
             state.Mode().ToggleScoreNote(state, {donX, outside});
         }
-        Check(state.TimeMilliseconds() == 0 && state.SelectedNoteIds().empty(), "Presses outside the lane pick nothing.");
+        Check(state.TimeMilliseconds() == 0 && state.SelectedNoteIds().empty(),
+              "Presses outside the lane pick nothing.");
         state.Mode().ToggleScoreNote(state, {donX, LaneTop + LaneHeight - 2});
         Check(state.SelectedNoteIds().size() == 1, "Ctrl on the waveform adds the note over it.");
         Accept(state.Mode().ActivateScore(state, {donX, LaneTop + LaneHeight - 2}));
@@ -2253,8 +2255,9 @@ namespace
                   std::ranges::any_of(preview.imageRectangles,
                                       [](const Rect &rect) { return Near(rect.width, 128 * PlayScale); }),
               "Preview's big and normal notes are the play screen's.");
-        std::cout << "Editor lane: notes between captions and waveform, presses over the whole lane, Preview's sizes passed."
-                  << std::endl;
+        std::cout
+            << "Editor lane: notes between captions and waveform, presses over the whole lane, Preview's sizes passed."
+            << std::endl;
     }
 
     // Preview and the Metadata thumbnail both show the whole BG inside their area, without the chart's offset.
@@ -2469,7 +2472,8 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     Accept(state.PlaceNote({3, {}}));
     static_cast<void>(state.Analysis().CacheAudioMarkers(state.Document(), state.DocumentKey(), state.Mode()));
     Check(probe->markerCalls == 2, "An edit must invalidate the mode marker cache.");
-    EditorView view(visuals, state, texts, skin, theme);
+    const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme); // On the heap: tests keep their stack small.
+    EditorView &view = *viewOwner;
     view.Initialize(services);
     const auto hasText = [&](std::wstring_view text)
     { return std::ranges::any_of(packets(), [text](const auto &p) { return PacketText(p) && PacketText(p)->value == text; }); };

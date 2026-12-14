@@ -154,11 +154,16 @@ Metadata 탭:
 
 | 묶음 | 칸 |
 | --- | --- |
-| Pattern | Name (romanized)·Name, Chart by (romanized)·Chart by(여러 줄, 첫 줄 ★이 대표, Add·✕), Tags(쉼표 구분), JudgeLevel, HP, Base BPM, Offset |
+| Pattern | Name (romanized)·Name, Chart by(제작자 요약 한 줄과 [목록 창](#목록-창) 버튼), Tags(쉼표 구분), JudgeLevel, HP, Base BPM, Offset |
 | Files | Music YMM과 Effect file(표시만), BG 미리보기와 x·y |
 | Hit sounds | 히트사운드 표(소유 파일은 YME, 사운드 상대 경로도 YME 폴더 기준) |
 
-- 로마자 칸은 파일과 같이 각 묶음의 맨 위이고 비워 둘 수 있다.
+- 로마자 이름 칸은 파일과 같이 이름 위이고 비워 둘 수 있다.
+- Chart by는 제작자를 대표부터 쉼표로 이은 한 줄이다. 넘치면 `…`로 끝나고, 없으면 `—`다. 제작자가 몇 명이든 아래 칸은
+  제자리다. `Edit list`가 목록 창을 연다(열: Romanized·Name).
+  - 로마자 이름은 파일에 한 줄뿐이라 대표(첫 행)만 갖는다. 다른 행을 대표로 바꾸면 그 행의 칸은 비어 있고, 창이 열린 동안
+    옛 대표로 돌아가면 값이 다시 보인다. Apply는 대표의 것만 쓴다.
+  - 이름이 빈 행은 제작자가 아니다. 이름의 앞뒤 공백은 버린다. 제작자가 하나도 없으면 첫 행의 로마자 줄은 그대로 남는다.
 - JudgeLevel(Accuracy Difficulty)과 HP는 1.00~100.00, JudgeLevel은 0.01 단위.
 - YMM은 편집 중인 [곡 폴더](Assets.md#곡-폴더-배치)의 것이고 BG는 그 곡 폴더의 `BG` 기준이다. 진입할 때 복사한 Songs 루트를
   쓰므로 도중에 폴더 설정이 바뀌어도 따라가지 않는다.
@@ -168,9 +173,9 @@ Metadata 탭:
   ([그림을 읽는 크기](Assets.md#그림을-읽는-크기)). 미리보기는 창이 커져 더 큰 단계가 필요하면
   다시 읽고, 앞 단계 그림은 놓지 않는다(경로마다 단계 수만큼).
 - 칸과 버튼은 엔진 컨트롤이다. 모드가 목록만 말하고 에디터가 만든다(`IEditorModeForm`). 문서·배치·문구가 바뀔 때만
-  값을 다시 보이고, 줄 수(제작자 줄, 히트사운드 줄)나 화면 폭이 바뀌거나 양식이 새로 만들어지면 양식을 다시 선언한다.
-  버튼(Add·✕·히트사운드 표)은 뗄 때 실행한다. 여러 줄인 히트사운드 표만 Windows 글 편집 창이다.
-- Add가 보인 빈 줄의 ✕는 그 줄만 지우고 문서는 바꾸지 않는다. 확정한 글이 값을 바꾸지 않으면 기록하지 않는다(Undo 없음).
+  값을 다시 보이고, 히트사운드 줄 수나 화면 폭이 바뀌거나 양식이 새로 만들어지면 양식을 다시 선언한다.
+  버튼(Edit list·히트사운드 표)은 뗄 때 실행한다. 여러 줄인 히트사운드 표만 Windows 글 편집 창이다.
+- 확정한 글이나 목록이 값을 바꾸지 않으면 기록하지 않는다(Undo 없음).
 
 ### 새 난이도
 
@@ -196,6 +201,19 @@ Metadata 탭:
 - 확인과 실패는 공용 경고 대화상자([경고·오류](../Design/UI.md#경고오류))다. 저장 안 한 변경이 있을 때 Back·Esc는
   `Discard`·`Cancel`·`Save`를 묻고, Save가 실패하면 에디터에 남는다. 저장 실패와 채보 형식이 아닌 클립보드의
   `Paste failed`도 같은 대화상자다.
+
+#### 목록 창
+
+여러 줄인 값을 행마다 고치는 공용 창이다(`UiListDialog`, 평평한 모달). 모드가 열·행·적용 함수를 `IEditorContext::EditList`로
+넘기면 그 Update 끝에 열린다.
+
+- 행마다 입력칸과 ✕, 대표가 있는 목록은 ★가 있다. 첫 행의 ★는 금빛(대표)이고, 다른 행의 ★를 누르면 그 행이 첫 행이 된다.
+- ✕는 글이 있든 없든 그 행을 지운다. 하나 남은 행은 지우지 않고 비운다.
+- Add는 끝에 빈 행을 더하고 그 칸에 키보드 포커스를 준다. 목록은 6행 높이에서 스크롤한다.
+- Apply에 적용 함수가 거부하면 이유를 창에 보이고 열린 채로 둔다. 받아들이면 편집 한 번(Undo 한 번)이다.
+- Cancel·✕ 단추·Esc(입력 중에도)는 고친 것을 버린다. Enter는 입력 중이면 입력을 끝내고, 아니면 Apply다.
+- 칸보다 긴 글(1000자)은 잘려 보이고, 고치지 않으면 원래 글 그대로 넘긴다.
+- 열린 동안 에디터는 키·휠·누르기를 받지 않는다.
 
 ## 찾기·바꾸기
 
@@ -369,6 +387,7 @@ EditorScene                     조립 흐름만
       EditorTransport           재생 줄: 보기 탭·재생·이동·시각·속도·Metronome·타임라인·길이
     EditorShellView             셸 버튼의 명령(EditorShellCommands)·배속 걸음·박자 분할 슬라이더
     EditorCurvesDialog / EditorFindDialog
+    EditorListWindow            목록 창(UiListDialog)을 모드의 요청(EditorListRequest)으로 열고 답을 넘김
     IEditorTab                  탭 본문의 그리기·입력 계약(Submodules/Tabs)
       EditorFormTab             자기 양식(EditorForm)을 가진 탭: 액션·포커스 확정·컨트롤 위 누름·현재 탭일 때만 보임
         EditorComposeTab        Tools 양식, 줄 머리 양식, Inspector 양식과 그림 넷(도구 띠·시간축이나 악보·목록·Preview).
@@ -501,6 +520,7 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
 | Audio 탭 draw packet, 타임라인 범위·슬라이더, 탭별 숨김, 언어 전환 | `EditorAudioViewTests` |
 | Taiko 도구·배치·스냅, 편집 패널, Score·Preview, 찾기·바꾸기, 테스트 전용 모드·문서 adapter 연결 | `EditorModeTests` |
 | 메뉴, 메트로놈, 재생 | `EditorMenuTests`, `EditorMetronomeTests`, `EditorPlaybackTests` |
+| 목록 창: 빈 행, 대표 바꾸기, 닫는 방법마다 버림·적용, 거부, 새 난이도 저장 왕복, 많은 행 | `EditorListTests` |
 | 새 난이도의 만들기 전 상태·Create·거부 시 초안 보존 | `NewDifficultyTests` |
 
 러너는 `Tests/Presentation`의 `RunEditorPresentationTests.ps1`·`RunNewDifficultyTests.ps1`이다
