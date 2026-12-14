@@ -43,6 +43,9 @@ class EditorForm final
     // A text field in its white box over an underline, with its caption above it (none when empty); commit decides
     // whether to take what is typed. rect is the box; the text sits inset in it.
     Id Field(PhantomCore::Rect rect, std::wstring caption, bool number, EditorFieldCommit commit);
+    // A value that is only read, in a field's place: its caption, the box without an underline and the text, which ends
+    // in an ellipsis where it does not fit (SetText gives a new one).
+    Id Value(PhantomCore::Rect rect, std::wstring caption, const std::wstring &text);
     // Runs action when it is released over it.
     Id Button(PhantomCore::Rect rect, std::wstring text, const PhantomCore::ButtonStyle &look, EditorAction action);
     // A switch over the whole row: its caption, then the track at the right end. A press anywhere on the row turns it.
@@ -104,6 +107,8 @@ class EditorForm final
         Command command;
         // A label's faces: its look's, or none for the theme's choice by text.
         PhantomCore::TextFontSet fonts;
+        // A value's text is shortened to the label's width.
+        bool shortened{};
     };
     // What was typed in a field removed while typed in, committed at the next Update.
     struct Pending

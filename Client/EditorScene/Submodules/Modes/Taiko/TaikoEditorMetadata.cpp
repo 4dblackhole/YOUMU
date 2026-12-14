@@ -11,23 +11,18 @@ using namespace editor_ui;
 
 namespace
 {
-    std::string Join(const std::vector<std::string> &values)
-    {
-        std::string result;
-        for (const auto &value : values)
-        {
-            if (!result.empty())
-                result += '\n';
-            result += value;
-        }
-        return result;
-    }
     std::string JoinTags(const std::vector<std::string> &tags)
     {
         std::string result;
         for (const auto &tag : tags)
             result += (result.empty() ? "" : ", ") + tag;
         return result;
+    }
+    // The text without the spaces and tabs around it.
+    [[nodiscard]] std::string Trimmed(const std::string &text)
+    {
+        const auto first = text.find_first_not_of(" \t");
+        return first == std::string::npos ? std::string{} : text.substr(first, text.find_last_not_of(" \t") - first + 1);
     }
     std::vector<std::string> SplitTags(const std::string &value)
     {
@@ -36,24 +31,8 @@ namespace
         std::string tag;
         while (std::getline(in, tag, ','))
         {
-            const auto first = tag.find_first_not_of(" \t");
-            if (first == std::string::npos)
-                continue;
-            result.push_back(tag.substr(first, tag.find_last_not_of(" \t") - first + 1));
-        }
-        return result;
-    }
-    std::vector<std::string> Lines(const std::string &value)
-    {
-        std::vector<std::string> result;
-        std::istringstream in(value);
-        std::string line;
-        while (std::getline(in, line))
-        {
-            if (!line.empty() && line.back() == '\r')
-                line.pop_back();
-            if (!line.empty())
-                result.push_back(line);
+            if (auto trimmed = Trimmed(tag); !trimmed.empty())
+                result.push_back(std::move(trimmed));
         }
         return result;
     }
@@ -89,7 +68,7 @@ namespace
     };
     constexpr float ColumnGap = 48, ColumnInset = 24, TopInset = 14, HeadingRoom = 36, RowStep = 62;
     constexpr float FieldDrop = 20, FieldHeight = 32, FieldGap = 10;
-    constexpr float MakerStep = 38, MarkRoom = 38, AddWidth = 84, AddHeight = 28, CloseSize = 28;
+    constexpr float EditListWidth = 88, EditListGap = 8;
     constexpr float ThumbnailWidth = 128, ThumbnailHeight = 72, ThumbnailRoom = 140;
     constexpr float SoundStep = 42, TableWidth = 140, TableHeight = 32, TableGap = 12;
     // What only reads: headings, the file captions over their values, the hit sound rows' id and path, the thumbnail's
@@ -98,8 +77,8 @@ namespace
     constexpr float ValueDrop = 26, ValueSize = 14, ValueHeight = 22;
     constexpr float SoundTextDrop = 10, SoundIdWidth = 28, SoundPathLeft = 32, SoundIdSize = 15, SoundPathSize = 13;
     constexpr float SoundTextHeight = 20, NoImageSize = 11, NoImageWidth = 80, NoImageHeight = 16, NoImageIndent = 10;
-    // The Chart by row's ★ and ✕ at its right end.
-    constexpr float StarInset = 28, StarDrop = 6, StarSize = 20, StarTextSize = 15, CloseInset = 32, CloseDrop = 2;
+    // The Chart by window's columns.
+    constexpr std::size_t RomanizedColumn = 0, NameColumn = 1;
 
     [[nodiscard]] Columns ColumnsOf(const PhantomCore::Rect body) noexcept
     {
@@ -133,21 +112,71 @@ namespace
         return names && levels && numbers;
     }
 
-    // Commits typed text into the pattern; the document validates the whole pattern.
+    // Puts the edited pattern into the document, which validates the whole pattern, or returns why it is refused.
+    // Values left as they are record nothing (no edit, no unsaved mark).
+    [[nodiscard]] std::optional<EditError> ReplacePattern(IEditorContext &state, PatternDocument pattern)
+    {
+        if (SameMetadata(pattern, state.Document().Pattern()))
+            return std::nullopt;
+        if (auto refused = state.Replace(std::move(pattern), state.Document().Effects()))
+            return refused;
+        state.RequestRebuild();
+        return std::nullopt;
+    }
+
+    // Commits typed text into the pattern.
     [[nodiscard]] IEditorModeForm::Commit PatternCommit(IEditorContext &state, Apply apply)
     {
         return [&state, apply = std::move(apply)](const std::string &typed) -> std::optional<std::string> {
             auto p = state.Document().Pattern();
             if (auto rejected = apply(p, typed))
                 return rejected;
-            // Text that leaves the values as they are records nothing (no edit, no unsaved mark).
-            if (SameMetadata(p, state.Document().Pattern()))
-                return std::nullopt;
-            if (auto refused = state.Replace(p, state.Document().Effects()))
+            if (auto refused = ReplacePattern(state, std::move(p)))
                 return std::move(refused->message);
-            state.RequestRebuild();
             return std::nullopt;
         };
+    }
+
+    // Chart by on one line, the representative first.
+    [[nodiscard]] std::wstring MakerSummary(const PatternDocument &pattern)
+    {
+        std::wstring names;
+        for (const auto &maker : pattern.makers)
+            names += (names.empty() ? L"" : L", ") + Wide(maker);
+        return names.empty() ? std::wstring(display_text::NoValue) : names;
+    }
+
+    // The list window's rows: a maker each, the first with the file's one romanized line.
+    [[nodiscard]] EditableList MakerList(const PatternDocument &pattern, const TextCatalog &catalog)
+    {
+        EditableList list{std::wstring(Editor(catalog).makers),
+                          {{std::wstring(catalog.Get("Editor.listRomanized")), true},
+                           {std::wstring(catalog.Get("Editor.listName")), false}},
+                          {},
+                          true};
+        for (const auto &maker : pattern.makers)
+            list.rows.push_back({std::wstring{}, Wide(maker)});
+        if (list.rows.empty())
+            list.rows.push_back({std::wstring{}, std::wstring{}});
+        list.rows.front()[RomanizedColumn] = Wide(pattern.romanizedMaker);
+        return list;
+    }
+
+    // Writes the window's rows into the pattern. A row without a name is no maker; the romanized line is the first
+    // maker's, as the file says. Without any maker the first row's line stays.
+    void SetMakers(PatternDocument &pattern, const std::vector<EditableListRow> &rows)
+    {
+        pattern.makers.clear();
+        pattern.romanizedMaker = rows.empty() ? std::string{} : Trimmed(Utf8(rows.front()[RomanizedColumn]));
+        for (const auto &row : rows)
+        {
+            auto name = Trimmed(Utf8(row[NameColumn]));
+            if (name.empty())
+                continue;
+            if (pattern.makers.empty())
+                pattern.romanizedMaker = Trimmed(Utf8(row[RomanizedColumn]));
+            pattern.makers.push_back(std::move(name));
+        }
     }
 
     // The hit sound table as the text the Windows editor shows, from the document as it is now.
@@ -223,9 +252,7 @@ void TaikoEditorMode::DrawMetadata(IEditorModeDrawing &canvas, const IEditorCont
 void TaikoEditorMode::ShowMetadata(IEditorModeForm &form, IEditorContext &state, const TextCatalog &catalog)
 {
     const auto &p = state.Document().Pattern();
-    // Chart by: one row per creator, and an empty one while there is none or Add was pressed.
-    const std::size_t makerRows = p.makers.size() + (p.makers.empty() || addingMaker_ ? 1 : 0);
-    const MetadataShape shape{form.Areas().body, makerRows, state.Document().Effects().hitSounds.size(), catalog.Revision()};
+    const MetadataShape shape{form.Areas().body, state.Document().Effects().hitSounds.size(), catalog.Revision()};
     // A form made again (a new editor screen) holds none of the ids declared on the last one.
     const bool held = metadata_.has_value() && form.Holds(metadata_->ids.name);
     if (!held || metadata_->shape != shape)
@@ -236,9 +263,7 @@ void TaikoEditorMode::ShowMetadata(IEditorModeForm &form, IEditorContext &state,
     const MetadataIds &ids = metadata_->ids;
     form.SetText(ids.romanizedName, Wide(p.romanizedName));
     form.SetText(ids.name, Wide(p.name));
-    form.SetText(ids.romanizedMaker, Wide(p.romanizedMaker));
-    for (std::size_t row = 0; row < ids.makers.size(); ++row)
-        form.SetText(ids.makers[row], row < p.makers.size() ? Wide(p.makers[row]) : std::wstring{});
+    form.SetText(ids.makers, MakerSummary(p));
     form.SetText(ids.tags, Wide(JoinTags(p.tags)));
     form.SetText(ids.judgement, Wide(p.judgementLevel.Format()));
     form.SetText(ids.hp, Wide(p.hpLevel.Format()));
@@ -269,10 +294,19 @@ TaikoEditorMode::MetadataForm TaikoEditorMode::DeclareMetadata(IEditorModeForm &
     ids.name = field(FieldIn(x0, y, w0), std::wstring(text.patternName),
                      TextValue([](auto &d, const auto &value) { d.name = value; }), false);
     y += RowStep;
-    ids.romanizedMaker = field(FieldIn(x0, y, w0), std::wstring(catalog.Get("Editor.romanizedMakers")),
-                               TextValue([](auto &d, const auto &value) { d.romanizedMaker = value; }), false);
+    // Chart by: the makers on one line and the window that edits them, so any number of them keeps the rows below.
+    ids.makers = form.Value(FieldIn(x0, y, w0 - EditListWidth - EditListGap), std::wstring(text.makers),
+                            MakerSummary(state.Document().Pattern()));
+    static_cast<void>(form.Button(FieldIn(x0 + w0 - EditListWidth, y, EditListWidth),
+                                  std::wstring(catalog.Get("Editor.editList")), [&state, &catalog] {
+                                      state.EditList({MakerList(state.Document().Pattern(), catalog),
+                                                      [&state](const std::vector<EditableListRow> &rows) {
+                                                          auto pattern = state.Document().Pattern();
+                                                          SetMakers(pattern, rows);
+                                                          return ReplacePattern(state, std::move(pattern));
+                                                      }});
+                                  }));
     y += RowStep;
-    y = DeclareMakers(form, state, catalog, ids, {x0, y, w0, 0}, shape.makerRows);
     ids.tags = field(FieldIn(x0, y, w0), std::wstring(text.tags),
                      TextValue([](auto &d, const auto &value) { d.tags = SplitTags(value); }), false);
     y += RowStep;
@@ -320,62 +354,4 @@ TaikoEditorMode::MetadataForm TaikoEditorMode::DeclareMetadata(IEditorModeForm &
                                       state.RequestRebuild();
                                   }));
     return {shape, std::move(ids)};
-}
-
-float TaikoEditorMode::DeclareMakers(IEditorModeForm &form, IEditorContext &state, const TextCatalog &catalog,
-                                     MetadataIds &ids, const PhantomCore::Rect column, const std::size_t rows)
-{
-    const auto &text = Editor(catalog);
-    // Chart by: one row per creator; the first (★) is the one shown in song select and results.
-    for (std::size_t i = 0; i < rows; ++i)
-    {
-        const float rowY = column.y + FieldDrop + MakerStep * static_cast<float>(i);
-        // Only the first row carries the caption. An added empty row joins the document once a name is typed.
-        ids.makers.push_back(form.Field({column.x, rowY, column.width - MarkRoom, FieldHeight},
-                                        i == 0 ? std::wstring(text.makers) : std::wstring{}, false,
-                                        [this, &state, i](const std::string &typed) -> std::optional<std::string> {
-                                            addingMaker_ = false;
-                                            auto d = state.Document().Pattern();
-                                            if (d.makers.size() <= i)
-                                                d.makers.resize(i + 1);
-                                            d.makers[i] = typed;
-                                            std::erase_if(d.makers, [](const std::string &maker) { return maker.empty(); });
-                                            if (d.makers == state.Document().Pattern().makers)
-                                            {
-                                                state.RequestRebuild();
-                                                return std::nullopt;
-                                            }
-                                            if (auto refused = state.Replace(d, state.Document().Effects()))
-                                                return std::move(refused->message);
-                                            state.RequestRebuild();
-                                            return std::nullopt;
-                                        }));
-        if (i == 0)
-        {
-            static_cast<void>(form.Label({column.x + column.width - StarInset, rowY + StarDrop, StarSize, StarSize}, L"★",
-                                         {StarTextSize, ui_colors::theme::Sun, std::nullopt, PhantomCore::TextAlignment::Leading}));
-            continue;
-        }
-        static_cast<void>(form.Button({column.x + column.width - CloseInset, rowY + CloseDrop, CloseSize, CloseSize}, L"✕",
-                                      [this, &state, i] {
-            auto d = state.Document().Pattern();
-            // The empty row Add showed is only a row: it goes without touching the document.
-            if (i >= d.makers.size())
-            {
-                addingMaker_ = false;
-                state.RequestRebuild();
-                return;
-            }
-            d.makers.erase(d.makers.begin() + static_cast<std::ptrdiff_t>(i));
-            if (state.ReportRefusal(state.Replace(d, state.Document().Effects())))
-                return;
-            state.RequestRebuild();
-        }));
-    }
-    const float addTop = column.y + FieldDrop + MakerStep * static_cast<float>(rows);
-    static_cast<void>(form.Button({column.x, addTop, AddWidth, AddHeight}, std::wstring(catalog.Get("Editor.add")), [this, &state] {
-        addingMaker_ = true;
-        state.RequestRebuild();
-    }));
-    return addTop + MarkRoom;
 }

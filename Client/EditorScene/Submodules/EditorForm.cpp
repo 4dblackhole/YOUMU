@@ -60,7 +60,7 @@ TextFont EditorForm::LabelFont(const TextFontSet &fonts, const std::wstring_view
 
 EditorForm::Id EditorForm::Add(Visual2DNode &node, Command command, Visual2DNode *caption)
 {
-    items_.push_back({node, Borrowed<Visual2DNode>(caption), {}, std::move(command), {}});
+    items_.push_back({node, Borrowed<Visual2DNode>(caption), {}, std::move(command), {}, false});
     return {items_.size() - 1, generation_};
 }
 
@@ -103,6 +103,22 @@ void EditorForm::PlaceField(const Item &item, const Rect rect)
     // anywhere in the box puts the keyboard in the field (the text sits inset by the field's padding).
     item.frame->Children().front()->SetBounds({0, 0, rect.width, UnderlineHeight});
     item.node->SetBounds({0, 0, std::max(rect.width, 1.0F), std::max(rect.height, 1.0F)});
+}
+
+EditorForm::Id EditorForm::Value(const Rect rect, std::wstring caption, const std::wstring &text)
+{
+    static_cast<void>(Box(rect, theme_->Editor().fieldFill));
+    if (!caption.empty())
+        static_cast<void>(Add(Caption(CaptionAbove(rect), std::move(caption)), std::monostate{}));
+    // The text reads like a field's, from the same inset.
+    const TextFieldStyle &look = theme_->EditorField(false);
+    const Rect inside{rect.x + look.horizontalPadding, rect.y,
+                      std::max(rect.width - look.horizontalPadding * 2, 1.0F), rect.height};
+    const Id id = Label(inside, {}, look.text);
+    items_.back().node->SetBounds(editor_nodes::Line(inside, look.text.size, parent_->NodeSize().height));
+    items_.back().shortened = true;
+    SetText(id, text);
+    return id;
 }
 
 EditorForm::Id EditorForm::Button(const Rect rect, std::wstring text, const ButtonStyle &look, EditorAction action)
@@ -171,9 +187,14 @@ void EditorForm::Show(const Item &item, std::monostate, const std::wstring &text
 {
     // A label keeps the faces it was declared with.
     auto *label = item.node->GetComponent<TextVisualComponent>();
-    if (label == nullptr || label->Text() == text)
+    if (label == nullptr)
         return;
-    label->SetText(text);
+    const std::wstring shown =
+        item.shortened ? ShortenText(text, label->FontSize(), item.node->NodeSize().width) : text;
+    if (label->Text() == shown)
+        return;
+    label->SetText(shown);
+    // The whole text chooses the face: an ellipsis alone would turn Latin text to the Korean one.
     label->SetFont(LabelFont(item.fonts, text));
 }
 

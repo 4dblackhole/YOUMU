@@ -11,6 +11,7 @@
 #include "Modes/IEditorMode.h"
 #include <algorithm>
 #include <optional>
+#include <utility>
 
 class EditorWorkspace final : public IEditorContext
 {
@@ -138,6 +139,12 @@ class EditorWorkspace final : public IEditorContext
     {
         revisions_.RaiseAll();
         rebuild_ = true;
+    }
+    void EditList(EditorListRequest request) override { listRequest_ = std::move(request); }
+    // The list a mode asked to edit, once.
+    [[nodiscard]] std::optional<EditorListRequest> TakeListRequest() noexcept
+    {
+        return std::exchange(listRequest_, std::nullopt);
     }
     // The screen builds again without a part changing (a view's own scroll); no number moves.
     void RequestRedraw() noexcept { rebuild_ = true; }
@@ -373,6 +380,7 @@ class EditorWorkspace final : public IEditorContext
     // The playback's music warning the status line last took; the same one is not shown again.
     std::optional<std::string> shownMusicWarning_;
     std::filesystem::path savedPath_;
+    std::optional<EditorListRequest> listRequest_;
     // The game client's; it outlives the workspace (see the constructor).
     PhantomCore::Borrowed<const SkinSetSelection> skin_;
     GameplayLaunchRequest request_;

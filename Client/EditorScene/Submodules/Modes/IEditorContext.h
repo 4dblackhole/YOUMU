@@ -1,12 +1,15 @@
 #pragma once
 #include "Editing/IEditorDocument.h"
+#include "Presentation/EditableList.h"
 #include <algorithm>
 #include <array>
+#include <functional>
 #include <iterator>
 #include <optional>
 #include <set>
 #include <span>
 #include <string>
+#include <vector>
 
 // The Compose views, in view tab order: the realtime lane, the score rows and the read-only play Preview.
 enum class ComposeView
@@ -64,6 +67,15 @@ struct EditorDocumentKey
     bool operator==(const EditorDocumentKey &) const = default;
 };
 
+// A list a mode asks the editor to let the user edit in the list window. apply takes the edited rows, or returns why it
+// refuses them (the window then stays open with the reason). It may capture the context, never a value local to the
+// call that asked.
+struct EditorListRequest
+{
+    EditableList list;
+    std::function<std::optional<EditError>(std::vector<EditableListRow>)> apply;
+};
+
 // Modes can inspect the score and submit edits, but cannot access the worker,
 // launch request, other mode, or common view's internal rebuild flag.
 // An edit the document or the context refuses (an overlapping note, a time out of range) returns its EditError and
@@ -81,6 +93,8 @@ class IEditorContext
     virtual void SelectTool(int) = 0;
     virtual void SelectTimingPosition(MusicalPosition) = 0;
     virtual void RequestRebuild() noexcept = 0;
+    // Opens the list window with the request's rows at the end of this Update.
+    virtual void EditList(EditorListRequest request) = 0;
     // Shows a refusal in the status line, as the view does with one returned to it; true when there was one.
     // For a mode's button actions, which return nothing to the view.
     virtual bool ReportRefusal(std::optional<EditError> refused) = 0;
