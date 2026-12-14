@@ -138,7 +138,7 @@ F7 FPS 띠는 [타이틀 메뉴 조작](../Features/Title.md#타이틀-메뉴-�
 계약: [플레이 옵션 패널](../Features/Gameplay/PlayOptions.md#플레이-옵션-패널), [기록 필터](../Features/Gameplay/PlayOptions.md#기록-필터),
 [곡 필터](../Features/SongSelect.md#검색과-정렬), [키 설정](../Features/TextManagement.md#키-설정).
 
-- Play options·Song filters·Record filters·컬렉션 이름 창은 평평한 모달(`UiModal`)이다. 모달·경고·컬렉션·osu! 가져오기·키
+- Play options·Song filters·Record filters·컬렉션 이름 창·에디터 목록 창은 평평한 모달(`UiModal`)이다. 모달·경고·컬렉션·osu! 가져오기·키
   설정 창은 모두 엔진 대화상자 틀(`Modal`)에 있어 나중에 연 창이 위이고, 그 위에 목록·메뉴, 맨 위에 툴팁이 뜬다.
   막은 모두 `UiTheme::Dialog()`(남색)다. 창은 화면에 들어가지 않을 때만 줄고(창마다 폭을 따로 맞추지 않음), 창 크기가 바뀌면
   다시 가운데에 선다. `Enter`는 주 버튼, `Esc`는 Cancel(없으면 ✕)이고 입력칸에 포커스가 있으면 칸이 먼저 받는다.
