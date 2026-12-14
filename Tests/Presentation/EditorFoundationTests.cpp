@@ -28,6 +28,7 @@
 #include <cmath>
 #include <functional>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -989,6 +990,21 @@ namespace
         const Rect bpmAfter = fields()[BaseBpmField]->Parent()->Bounds();
         Check(bpmAfter.x == bpmPlace.x && bpmAfter.y == bpmPlace.y, "Forty makers leave the Base BPM where it was.");
         setMakers({"Alice"});
+        // The hit sound table's button stands under the rows, and under the — of an empty table, which takes a row too.
+        const auto tableTop = [&] { return button(texts.Get("Editor.hitSoundTable"))->Bounds().y; };
+        const auto setSounds = [&](const std::map<std::string, std::filesystem::path> &sounds) {
+            auto effects = state.Document().Effects();
+            effects.hitSounds.clear();
+            effects.hitSounds.insert(sounds.begin(), sounds.end());
+            Check(!state.Replace(state.Document().Pattern(), std::move(effects)), "The hit sounds go in.");
+            show();
+        };
+        const float empty = tableTop();
+        setSounds({{"1", "a.wav"}});
+        const float one = tableTop();
+        setSounds({{"1", "a.wav"}, {"2", "b.wav"}});
+        Check(empty == one && tableTop() < one, "An empty hit sound table keeps the room of one row over its button.");
+        setSounds({});
         const auto revision = state.Document().Revision();
         // 60.000 is the Base BPM already there: the text changed, the value did not.
         commit(fields()[BaseBpmField], editor_nodes::NumberText(state.Document().Pattern().baseBpm) + L".000");
