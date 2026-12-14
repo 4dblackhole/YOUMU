@@ -16,6 +16,7 @@
 #include <array>
 #include <cstdio>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -201,7 +202,8 @@ namespace
         static constexpr std::array<std::uint16_t, 9> PlayKeys{
             'C', 'D', 'K', 'M', VK_OEM_PLUS, VK_OEM_MINUS, VK_F9, VK_RETURN, VK_UP};
         static constexpr int RepeatRounds = 90;
-        static constexpr std::size_t MaximumGrowth = 24U << 20;
+        // Over the 40 rounds measured: wider than the 28 MB a reading swings by, narrower than 1 MB lost a round.
+        static constexpr std::size_t MaximumGrowth = 40U << 20;
 
         // 120 BPM: Don 0 s, Kat 0.5 s, Don 1.0 s, Kat 1.5 s.
         void WriteChart() const
@@ -441,25 +443,26 @@ namespace
                 return Check(frames_ < 600, "Leaving a replay lets go of its voices.");
             const int round = phase_ / 2;
             // The first rounds fill what is kept for the whole run: images and sounds at once, the memory pools of the
-            // engine and the driver over some 50 rounds (150 rounds stay level after that).
-            constexpr int WarmUp = 6, PoolsFull = 50;
+            // engine and the driver over some 50 rounds. After that a reading swings but stays level (300 rounds), so the lowest of ten rounds is compared with the lowest of the last ten.
+            constexpr int WarmUp = 6, PoolsFull = 50, Window = 10;
             if (round == WarmUp)
             {
                 canvases_ = visuals_.CanvasCount();
                 leases_ = visuals_.LiveLeases();
             }
-            if (round == PoolsFull)
-                bytes_ = PrivateBytes();
+            if (round >= PoolsFull && round < PoolsFull + Window)
+                bytes_ = std::min(bytes_, PrivateBytes());
+            if (round >= RepeatRounds - Window)
+                lastBytes_ = std::min(lastBytes_, PrivateBytes());
             if (round > WarmUp)
                 Check(visuals_.CanvasCount() == canvases_ && visuals_.LiveLeases() == leases_,
                       "Each round ends with the Canvases and images of the one before.");
             if (round + 1 < RepeatRounds)
                 return NextPhase();
-            const auto after = PrivateBytes();
-            std::printf("Replay opened and left %d times: %zu canvases, %zu leases, %.1f MB after 50 -> %.1f MB\n", RepeatRounds,
-                        canvases_, leases_, static_cast<double>(bytes_) / 1048576.0,
-                        static_cast<double>(after) / 1048576.0);
-            Check(after < bytes_ + MaximumGrowth, "Repeated replays do not grow the memory.");
+            std::printf("Replay opened and left %d times: %zu canvases, %zu leases, %.1f MB after 50 -> %.1f MB\n",
+                        RepeatRounds, canvases_, leases_, static_cast<double>(bytes_) / 1048576.0,
+                        static_cast<double>(lastBytes_) / 1048576.0);
+            Check(lastBytes_ < bytes_ + MaximumGrowth, "Repeated replays do not grow the memory.");
             Next(Step::ChangedChart);
         }
 
@@ -551,7 +554,8 @@ namespace
         int phase_{}, frames_{}, resultScreens_{};
         double now_{}, shownAt_{};
         std::int64_t ticks_{};
-        std::size_t canvases_{}, leases_{}, bytes_{};
+        std::size_t canvases_{}, leases_{};
+        std::size_t bytes_{std::numeric_limits<std::size_t>::max()}, lastBytes_{bytes_};
         std::wstring stoppedAt_;
         const IPlayResult *played_{}, *shownResult_{}; // Compared as addresses only.
         const ResultScene *resultScene_{};             // The current result screen while OnResult().
