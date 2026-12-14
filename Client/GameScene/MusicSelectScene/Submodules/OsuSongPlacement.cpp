@@ -400,7 +400,7 @@ namespace
             FromUtf8(SongLayout::NamePart(NotationText(music.names, music.romanizedName, TextNotation::Romanized)))
                 .native();
         const std::string_view maker =
-            chart.pattern.makers.empty() ? std::string_view{} : std::string_view{chart.pattern.makers.front()};
+            chart.pattern.makers.empty() ? std::string_view{} : std::string_view{chart.pattern.makers.front().name};
         // A new song folder is named by the start of its Title, for people, and its audio: the SHA-256 of the bytes,
         // all 64 digits, never shortened (user decisions 2026-11-23, 2026-12-03). Other audio with the same title
         // gets a folder of its own; nothing reads the name back.

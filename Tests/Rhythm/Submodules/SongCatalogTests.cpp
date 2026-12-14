@@ -159,7 +159,7 @@ namespace tests
                 if (angelDream)
                 {
                     const std::string_view maker =
-                        pattern.pattern.makers.empty() ? std::string_view{} : pattern.pattern.makers.front();
+                        pattern.pattern.makers.empty() ? std::string_view{} : pattern.pattern.makers.front().name;
                     Require(pattern.effectPath.has_value() &&
                             pattern.effectPath->parent_path() == pattern.patternPath.parent_path() &&
                             pattern.effectPath->stem() == pattern.patternPath.stem(),
@@ -453,6 +453,7 @@ namespace tests
         WriteTextFile(song / "Music/valid.mp3", "audio-placeholder");
         WriteTextFile(effect, "Version: 1\n");
         std::string source = "Version: 1\nEffect file: valid.yme\n"
+            "Romanized Pattern Maker: R\nPattern Maker 1: A\nPattern Maker 2: B\nRomanized Pattern Maker 2: S\n"
             "Pattern Name: Valid\nMode: Taiko\nBase BPM: 120\nJudgeLevel: 40.37\nHP: 17.25\n[Time Signature]\n1/4,#bpm 250\n1/4,#bpm 180\n[Pattern]\n0/1,1,0\n";
         WriteTextFile(pattern, source);
         std::size_t countCalculations{};
@@ -486,6 +487,14 @@ namespace tests
                 "A new catalog instance must reuse the disk index without rewriting it.");
         Require(std::filesystem::last_write_time(cache) == savedAt,
                 "A new catalog instance must reuse the disk index without rewriting it.");
+        const std::vector<PatternMaker> makers{{"A", "R"}, {"B", "S"}};
+        Require(first.songs.front().patterns.front().pattern.makers == makers &&
+                restored.songs.front().patterns.front().pattern.makers == makers,
+                "The index keeps every maker with their romanized name.");
+        std::ifstream read(pattern, std::ios::binary);
+        Require(std::string(std::istreambuf_iterator<char>(read), {}) == source,
+                "Reading a chart in the old line order leaves its file as it is.");
+        read.close();
         // Collections find charts by the SHA-256 of the pattern file; the index keeps it.
         Require(ChartBytesHash("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
                 "Chart hashes are SHA-256 in lowercase hex.");

@@ -6,10 +6,10 @@
 ```text
 Version: 1
 File: angel dream hand shaking.mp3
-Romanized Music Name:
 Music Name 1: Angel Dream Handshaking
-Romanized Artist:
+Romanized Music Name:
 Artist Composer: Takahashi yoko
+Romanized Artist:
 Tags: taiko no tatsujin,test
 ```
 
@@ -17,7 +17,7 @@ Tags: taiko no tatsujin,test
 | --- | --- |
 | `Version` | 정수 형식 버전. 기본 1. 정수가 아니면 오류 |
 | `File` | [배경소리](#배경소리) 음원 경로. YMM 폴더 기준. 생략·빈 값 가능 |
-| `Romanized Music Name`, `Romanized Artist` | 그 묶음의 로마자 표기 한 줄. 묶음 맨 위에 두며 비울 수 있다 |
+| `Romanized Music Name`, `Romanized Artist` | 그 묶음의 로마자 표기 한 줄. 묶음의 첫 원어 줄 바로 아래에 두며 비울 수 있다. 읽을 때는 자리와 무관하다 |
 | `Music Name ...` | `Music Name`으로 시작하는 줄마다 표시 곡명 하나 |
 | `Artist ...` | `Artist`로 시작하는 줄(`Artist Vocal:` 등)마다 표시 아티스트 하나 |
 | `Tags` | 쉼표로 구분한 태그 |

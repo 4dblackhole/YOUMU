@@ -132,16 +132,15 @@ Metadata 탭:
 
 | 묶음 | 칸 |
 | --- | --- |
-| Pattern | Name (romanized)·Name, Chart by(제작자 요약 한 줄과 [목록 창](#목록-창) 버튼), Tags(쉼표 구분), JudgeLevel, HP, Base BPM, Offset |
+| Pattern | Name·Name (romanized), Chart by(제작자 요약 한 줄과 [목록 창](#목록-창) 버튼), Tags(쉼표 구분), JudgeLevel, HP, Base BPM, Offset |
 | Files | Music YMM과 Effect file(표시만), BG 미리보기와 x·y |
 | Hit sounds | 히트사운드 표(소유 파일은 YME, 사운드 상대 경로도 YME 폴더 기준) |
 
-- 로마자 이름 칸은 파일과 같이 이름 위이고 비워 둘 수 있다.
+- 로마자 이름 칸은 파일과 같이 이름 바로 아래이고 비워 둘 수 있다.
 - Chart by는 제작자를 대표부터 쉼표로 이은 한 줄이다. 넘치면 `…`로 끝나고, 없으면 `—`다. 제작자가 몇 명이든 아래 칸은
-  제자리다. `Edit list`가 목록 창을 연다(열: Romanized·Name).
-  - 로마자 이름은 파일에 한 줄뿐이라 대표(첫 행)만 갖는다. 다른 행을 대표로 바꾸면 그 행의 칸은 비어 있고, 창이 열린 동안
-    옛 대표로 돌아가면 값이 다시 보인다. Apply는 대표의 것만 쓴다.
-  - 이름이 빈 행은 제작자가 아니다. 이름의 앞뒤 공백은 버린다. 제작자가 하나도 없으면 첫 행의 로마자 줄은 그대로 남는다.
+  제자리다. `Edit list`가 목록 창을 연다(열: Name·Romanized).
+  - 로마자 이름은 제작자마다 하나이고, 대표를 바꾸거나 이름을 고쳐도 그 사람을 따라간다.
+  - 이름이 빈 행은 제작자가 아니다. 이름의 앞뒤 공백은 버린다. 이름이 있는 행이 하나도 없으면 로마자 이름만 있는 첫 행은 남는다.
 - JudgeLevel(Accuracy Difficulty)과 HP는 1.00~100.00, JudgeLevel은 0.01 단위.
 - YMM은 편집 중인 [곡 폴더](Assets.md#곡-폴더-배치)의 것이고 BG는 그 곡 폴더의 `BG` 기준이다. 진입할 때 복사한 Songs 루트를
   쓰므로 도중에 폴더 설정이 바뀌어도 따라가지 않는다.

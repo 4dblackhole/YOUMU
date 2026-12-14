@@ -81,7 +81,7 @@ namespace
             if (!song->music.names.empty()) resultContext_.songTitle = Utf8ToWide(song->music.names.front(), L"");
             if (!song->music.artists.empty()) resultContext_.songArtist = Utf8ToWide(song->music.artists.front(), L"");
             if (!song->patterns.empty() && !song->patterns.front().pattern.makers.empty())
-                resultContext_.patternCreator = Utf8ToWide(song->patterns.front().pattern.makers.front(), L"");
+                resultContext_.patternCreator = Utf8ToWide(song->patterns.front().pattern.makers.front().name, L"");
             const auto charts = root / "Takahashi yoko - Angel Dream Handshaking/Chart";
             auto loaded = TaikoMode{}.LoadSession(!songFilter_.empty() ? song->patterns.front().patternPath : charts / (effects_
                 ? "Unknown - YME Effects Verification/angeldream [effects test].ymp"
