@@ -78,7 +78,7 @@ namespace
     constexpr float SoundTextDrop = 10, SoundIdWidth = 28, SoundPathLeft = 32, SoundIdSize = 15, SoundPathSize = 13;
     constexpr float SoundTextHeight = 20, NoImageSize = 11, NoImageWidth = 80, NoImageHeight = 16, NoImageIndent = 10;
     // The Chart by window's columns.
-    constexpr std::size_t RomanizedColumn = 0, NameColumn = 1;
+    constexpr std::size_t NameColumn = 0, RomanizedColumn = 1;
 
     [[nodiscard]] Columns ColumnsOf(const PhantomCore::Rect body) noexcept
     {
@@ -101,8 +101,8 @@ namespace
     // Whether the values the Metadata form edits are the same in both patterns.
     [[nodiscard]] bool SameMetadata(const PatternDocument &left, const PatternDocument &right)
     {
-        const bool names = std::tie(left.romanizedName, left.name, left.romanizedMaker, left.makers, left.tags) ==
-                           std::tie(right.romanizedName, right.name, right.romanizedMaker, right.makers, right.tags);
+        const bool names = std::tie(left.name, left.romanizedName, left.makers, left.tags) ==
+                           std::tie(right.name, right.romanizedName, right.makers, right.tags);
         const bool levels = left.judgementLevel.Format() == right.judgementLevel.Format() &&
                             left.hpLevel.Format() == right.hpLevel.Format();
         const bool numbers = std::tie(left.baseBpm, left.patternOffsetMilliseconds, left.backgroundOffsetX,
@@ -142,41 +142,39 @@ namespace
     {
         std::wstring names;
         for (const auto &maker : pattern.makers)
-            names += (names.empty() ? L"" : L", ") + Wide(maker);
+        {
+            if (!maker.name.empty())
+                names += (names.empty() ? L"" : L", ") + Wide(maker.name);
+        }
         return names.empty() ? std::wstring(display_text::NoValue) : names;
     }
 
-    // The list window's rows: a maker each, the first with the file's one romanized line.
+    // The list window's rows: a maker each.
     [[nodiscard]] EditableList MakerList(const PatternDocument &pattern, const TextCatalog &catalog)
     {
         EditableList list{std::wstring(Editor(catalog).makers),
-                          {{std::wstring(catalog.Get("Editor.listRomanized")), true},
-                           {std::wstring(catalog.Get("Editor.listName")), false}},
+                          {std::wstring(catalog.Get("Editor.listName")), std::wstring(catalog.Get("Editor.listRomanized"))},
                           {},
                           true};
         for (const auto &maker : pattern.makers)
-            list.rows.push_back({std::wstring{}, Wide(maker)});
-        if (list.rows.empty())
-            list.rows.push_back({std::wstring{}, std::wstring{}});
-        list.rows.front()[RomanizedColumn] = Wide(pattern.romanizedMaker);
+            list.rows.push_back({Wide(maker.name), Wide(maker.romanized)});
         return list;
     }
 
-    // Writes the window's rows into the pattern. A row without a name is no maker; the romanized line is the first
-    // maker's, as the file says. Without any maker the first row's line stays.
+    // Writes the window's rows into the pattern. A row without a name is no maker. Only when no row has one, a romanized
+    // name without its maker stays, as a file may hold it.
     void SetMakers(PatternDocument &pattern, const std::vector<EditableListRow> &rows)
     {
-        pattern.makers.clear();
-        pattern.romanizedMaker = rows.empty() ? std::string{} : Trimmed(Utf8(rows.front()[RomanizedColumn]));
+        std::vector<PatternMaker> named, unnamed;
         for (const auto &row : rows)
         {
-            auto name = Trimmed(Utf8(row[NameColumn]));
-            if (name.empty())
-                continue;
-            if (pattern.makers.empty())
-                pattern.romanizedMaker = Trimmed(Utf8(row[RomanizedColumn]));
-            pattern.makers.push_back(std::move(name));
+            PatternMaker maker{Trimmed(Utf8(row[NameColumn])), Trimmed(Utf8(row[RomanizedColumn]))};
+            if (!maker.name.empty())
+                named.push_back(std::move(maker));
+            else if (!maker.romanized.empty() && unnamed.empty())
+                unnamed.push_back(std::move(maker));
         }
+        pattern.makers = std::move(named.empty() ? unnamed : named);
     }
 
     // The hit sound table as the text the Windows editor shows, from the document as it is now.
@@ -281,18 +279,18 @@ TaikoEditorMode::MetadataForm TaikoEditorMode::DeclareMetadata(IEditorModeForm &
     const auto &text = Editor(catalog);
     const Columns columns = ColumnsOf(shape.body);
     MetadataIds ids;
-    // The pattern: each block starts with its romanized line, as in the file. An empty one is fine: the romanized
-    // display then uses the text below it when that is already in Roman letters.
+    // The pattern: the romanized name stands right below the name, as in the file. An empty one is fine: the romanized
+    // display then shows the name as written.
     const float x0 = columns.lefts[0], w0 = columns.widths[0], half0 = (w0 - FieldGap) * .5F;
     float y = columns.top + HeadingRoom;
     const auto field = [&](const PhantomCore::Rect rect, std::wstring caption, Apply apply, const bool number) {
         return form.Field(rect, std::move(caption), number, PatternCommit(state, std::move(apply)));
     };
-    ids.romanizedName = field(FieldIn(x0, y, w0), std::wstring(catalog.Get("Editor.romanizedName")),
-                              TextValue([](auto &d, const auto &value) { d.romanizedName = value; }), false);
-    y += RowStep;
     ids.name = field(FieldIn(x0, y, w0), std::wstring(text.patternName),
                      TextValue([](auto &d, const auto &value) { d.name = value; }), false);
+    y += RowStep;
+    ids.romanizedName = field(FieldIn(x0, y, w0), std::wstring(catalog.Get("Editor.romanizedName")),
+                              TextValue([](auto &d, const auto &value) { d.romanizedName = value; }), false);
     y += RowStep;
     // Chart by: the makers on one line and the window that edits them, so any number of them keeps the rows below.
     ids.makers = form.Value(FieldIn(x0, y, w0 - EditListWidth - EditListGap), std::wstring(text.makers),

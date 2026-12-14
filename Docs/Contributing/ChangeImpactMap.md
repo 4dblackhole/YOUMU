@@ -7,7 +7,7 @@
   Presentation 러너(`Tests/Presentation/Run<이름>.ps1`)다. `Test…`는 테스트 함수다.
 - 묶음 러너: RunMusicSelectViewTests = MusicSelectView + SongSearchInput + PlayOptionsPanel,
   RunGameplayJudgementTests = GameplayJudgement + LaneKeyBeam,
-  RunEditorPresentationTests = EditorAudioView + EditorMode + EditorFoundation + EditorList + EditorMenu + EditorPlayback +
+  RunEditorPresentationTests = EditorAudioView + EditorMode + EditorFoundation + EditorList + EditorSavedBand + EditorMenu + EditorPlayback +
   EditorMetronome + EditorAudioAnalysisIntegration.
 - `--catalog-root`가 필요한 로직 테스트: TestSongCatalog, TestYmeEffects, TestAngelDreamAllNotesReplay, TestAutoPlayCatalog, TestJudgementRegression.
 - RunGameplayTimingProbe는 측정 하네스다(`-AllRunners`에서 빠짐). 플레이 타이밍·오디오 지연을 바꾸면 전후를 비교한다.
@@ -27,7 +27,7 @@
 | 곡 목록·곡 폴더 배치·캐시·비동기 로딩 | `GameFlow/ChartLoadJob`, SongCatalogLoader, `Chart/Catalog`(SongCatalog, SongLayout, SongsFolderStamp), PlaySessionLoader, 다시 탐색하는 때(`SongLibrary::CheckSongsFolder`·`PollSongsFolderCheck`, 엔진 `UpdateContext::cameToFront`) | ChartLoadingTests, SongCatalogTests, SongsFolderStampTests, MusicSelectViewTests, GameplayPauseTests |
 | 미리듣기·공유 곡 목록 | `GameFlow/SongLibrary`, SongPreviewController(반복 전 1초, Adopt), MusicPlayerState, `Audio/ContinuingMusic`·`GameFlow/PlayResultSlot`(플레이→결과→곡 선택 음악), YMP `Preview Time`(PatternParser, ChartEditor::WritePattern, SongCatalogIndex, 변환기) | TestMusicPlayerTransport, TestMusicPlaylistSteps, TestPreviewStartMicroseconds, TestPreviewTimeField, TestSongCatalogPreviewTime, RunGameplayAudioRetirementTests(TestMusicHandoff), RunEditorPresentationTests, MusicSelectViewTests, 변환기 TestPreviewTime |
 | 타이틀·음악 플레이어 | `YOUMULogoScene`(+`Submodules`: TitlePlayerView, LogoView, LogoInput.cpp) | RunTitlePlayerTests, RunSkinTests |
-| 곡·채보 표기(로마자 줄) | `Chart/Model/Submodules/NotationText`, MusicParser, PatternParser, SongSelectionText.h, OptionsDisplay, 변환기 | TestRomanizedNotation, TestSongSelectionNotation, RunMusicSelectViewTests, RunOptionsPanelTests, RunOsuImportValidationTests |
+| 곡·채보 표기(로마자 줄) | `Chart/Model/Submodules/NotationText`, MusicParser, PatternParser, SongSelectionText.h, OptionsDisplay, 변환기 | TestRomanizedNotation, TestRomanizedMakers, TestSongSelectionNotation, RunMusicSelectViewTests, RunOptionsPanelTests, RunOsuImportValidationTests |
 | 우클릭 메뉴·삭제 | 엔진 PopupMenu·PopupList, UiTheme(ContextMenu), SongContextMenu, SongDeletionPrompt, SongSelectMenu.cpp, SongSelectCommand.h, `GameFlow/SongDeletion` | SongDeletionTests, TestSongContextMenu, TestDeletionPrompt |
 | 새 난이도·.osu 가져오기 | `EditorScene/Submodules/EditorPatternCreation`, EditorOsuImport, OsuImportValidation, OsuSongPlacement, OsuImportPanel, OsuImportAlert, OsuImportButton | RunNewDifficultyTests, TestNewDifficultyDraft, RunOsuImportValidationTests, RunMusicSelectViewTests |
 
@@ -99,6 +99,7 @@
 | 목록 창(Chart by) | `Presentation/UiListDialog`, EditableList.h, EditorListWindow.cpp, `Modes/IEditorContext`(EditList), `Modes/Taiko/TaikoEditorMetadata.cpp` | EditorListTests |
 | 셸(메뉴 줄·화면 탭·재생 줄·아래 줄·박자 분할) | EditorShell, EditorMenuBar, EditorTransport, EditorShellView.cpp, EditorInput.cpp, `UiTheme::Editor`·`Transport` | EditorFoundationTests, EditorMenuTests, EditorAudioViewTests, NewDifficultyTests |
 | 화면 배치·Compose 효과 행·목록·Inspector·Preview 자리 | EditorLayout, EditorView, EditorSurface, EditorShellView.cpp, `Tabs/`, `Tabs/Channels/`, EditorCurvesDialog.cpp, `Modes/Taiko`, `UiTheme::Compose` | EditorModeTests, EditorAudioViewTests, EditorFoundationTests |
+| 저장 띠 | EditorSavedBand, EditorShell(ShowSaved), EditorWorkspace(Saves), `Presentation/NoticeFade.h`(개별 오프셋 알림과 함께 씀) | EditorSavedBandTests, TestNoticeFade |
 | 메뉴·선택·붙여넣기·찾기/바꾸기·대화상자 | EditorMenuBar, EditorInput.cpp, EditorSelection.cpp, EditorClipboard.cpp, EditorFindReplace, EditorAlerts.cpp | EditorMenuTests, EditorModeTests, EditorAudioViewTests, ChartEditorTests |
 | 노트·타이밍·효과 편집·Undo/Redo·저장 | TaikoEditorNoteInspector, EditorForms, `Chart/Editing/ChartEditor`, `Chart/Utility/IntervalIndex` | ChartEditorTests, ChartReviewRegressionTests, EditorModeTests, PerformanceRegressionTests |
 | 파형·FFT·배속·offset·메트로놈 | EditorAnalysisController, EditorSpectrumCache, `Tabs/EditorAudioTab`(도구 줄 `Tabs/EditorAudioControls`, `Tabs/EditorFormTab`), EditorPlayback, EditorMetronome, `YOUMU.Editor/Audio` | EditorAudioAnalysisTests, EditorAudioAnalysisIntegrationTests, EditorAudioViewTests, EditorMetronomeTests, EditorPlaybackTests |

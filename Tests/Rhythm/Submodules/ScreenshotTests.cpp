@@ -1,9 +1,11 @@
+#include "Presentation/NoticeFade.h"
 #include "Presentation/ToastMotion.h"
 #include "Screenshots/ScreenshotNaming.h"
 #include "Screenshots/ScreenshotNotice.h"
 #include "TestSupport.h"
 
 #include <cmath>
+#include <limits>
 #include <set>
 #include <vector>
 
@@ -55,6 +57,27 @@ namespace tests
         Require(unique.size() == taken.size(), "Screenshots in one second never share a name.");
         Require(taken.back() == folder.Path() / ScreenshotFileName(Noon, 302),
                 "The names skip the two files on disk and continue in order.");
+    }
+
+    // The saved band's and the local offset notice's time: whole, then an even fade, then over.
+    void TestNoticeFade()
+    {
+        NoticeFade fade{2.0, 0.4};
+        Require(fade.Opacity() == 1.0F && !fade.Over(), "A notice starts whole.");
+        fade.Advance(2.0);
+        Require(fade.Opacity() == 1.0F && !fade.Over(), "The notice is whole to the end of its hold.");
+        fade.Advance(0.1);
+        Require(Near(fade.Opacity(), 0.75) && !fade.Over(), "A quarter of the fade takes a quarter of the opacity.");
+        fade.Advance(0.2);
+        Require(Near(fade.Opacity(), 0.25) && !fade.Over(), "The fade is even.");
+        fade.Restart();
+        Require(fade.Opacity() == 1.0F && !fade.Over(), "A restart shows the notice whole again.");
+        fade.Advance(-5.0);
+        fade.Advance(std::numeric_limits<double>::quiet_NaN());
+        fade.Advance(std::numeric_limits<double>::infinity());
+        Require(fade.Opacity() == 1.0F && !fade.Over(), "Time that is not a step forward changes nothing.");
+        fade.Advance(100.0);
+        Require(fade.Opacity() == 0.0F && fade.Over(), "One long step ends the notice.");
     }
 
     void TestScreenshotNotices()

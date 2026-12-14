@@ -214,7 +214,7 @@ void SongInformationPanel::ShowPattern(const SongCatalogPattern &pattern, const 
                                               : std::wstring(display_text::NoValue));
     const std::wstring creator = MakerName(pattern, notation);
     SetCaption(ui_.theme->Fonts(), *creatorLabel_, creator);
-    ui_.tooltip->Set(*creatorLabel_, {AllNames(pattern.pattern.makers, pattern.pattern.romanizedMaker)});
+    ui_.tooltip->Set(*creatorLabel_, {AllMakers(pattern, notation)});
     creatorIcon_->SetVisible(!creator.empty());
 }
 

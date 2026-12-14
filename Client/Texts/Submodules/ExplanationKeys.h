@@ -10,7 +10,7 @@ inline constexpr auto ExplanationTextKeys = std::to_array<std::string_view>({
     "Editor.offsetAudioHelp", "Editor.finishLongNote", "Editor.timingHelp", "Editor.metadataHelp",
     "Editor.audioHelp", "Editor.analyzingAudio", "Editor.delayCutFormat", "Editor.curveValid", "Editor.curveNameError",
     "Editor.curvePositionFormat", "Editor.audioSelectionHelp", "Editor.discardChanges", "Editor.saveFailedMessage",
-    "Editor.pasteFailedMessage", "Editor.noteAtLongEndFormat", "Editor.savedFormat",
+    "Editor.pasteFailedMessage", "Editor.noteAtLongEndFormat",
     "TaikoEditor.effectsHelp",
     "MusicSelect.createDifficultyError", "MusicSelect.createDifficultyExists",
     "MusicSelect.createDifficultyNameError", "MusicSelect.importFailedMessage", "MusicSelect.importPartialMessage",
