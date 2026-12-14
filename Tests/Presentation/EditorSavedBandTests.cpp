@@ -170,15 +170,16 @@ namespace
         Check(screen.Shown() && under->Children().back()->GetComponent<TextFieldComponent>()->HasKeyboardFocus(),
               "A press on the band reaches the field under it.");
         screen.Key(VK_ESCAPE);
-        // Compose: a channel head under it opens its panel, and the time still moves.
+        // Compose: the ruler reaches under it and takes a press, and the time still moves.
         screen.State().SelectTab(EditorTab::Compose);
         screen.State().SetRealtime(true);
         screen.PressSave();
-        constexpr float Middle = editor_layout::ChannelTop(editor_layout::Channel::ScrollSpeed) +
-                                 editor_layout::ChannelHeight(editor_layout::Channel::ScrollSpeed) * .5F;
-        static_assert(Middle > 312 && Middle < 408, "The channel head lies under the band.");
-        screen.PressAt(80, static_cast<int>(Middle));
-        Check(screen.Shown() && screen.State().Panel().has_value(), "A press on the band opens the channel under it.");
+        const Rect ruler = editor_layout::RealtimePlaces(1280, DefaultEditorSplitHeight).ruler;
+        const float pressY = ruler.y + 4;
+        Check(pressY > 312 && pressY < 408, "The ruler's top lies under the band.");
+        const double before = screen.State().TimeMilliseconds();
+        screen.PressAt(static_cast<int>(ruler.x + ruler.width * .5F), static_cast<int>(pressY));
+        Check(screen.Shown() && screen.State().TimeMilliseconds() > before, "A press on the band reaches the ruler.");
         Check(!screen.State().Seek(250) && screen.State().TimeMilliseconds() == 250, "The time moves under the band.");
         screen.Edit();
         screen.Frame();
