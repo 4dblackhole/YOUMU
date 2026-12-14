@@ -192,15 +192,6 @@ bool GameplaySessionController::IsEscapePress(const InputEvent &event) noexcept
     return event.Type() == InputEventType::KeyPressed && event.Key() == VK_ESCAPE;
 }
 
-std::size_t GameplaySessionController::LastEscape(const InputState &input) noexcept
-{
-    const auto events = input.Events();
-    for (std::size_t index = events.size(); index > 0; --index)
-        if (IsEscapePress(events[index - 1]))
-            return index - 1;
-    return events.size();
-}
-
 std::size_t GameplaySessionController::EventsBeforeExit(const InputState &input,
                                                         const std::optional<std::int64_t> exitTicks) const
 {
@@ -216,9 +207,9 @@ std::size_t GameplaySessionController::EventsBeforeExit(const InputState &input,
 }
 
 void GameplaySessionController::JudgeInput(const InputState &input, const std::size_t first, const std::size_t end,
-                                           const std::size_t heldBefore, const RhythmTime until)
+                                           const RhythmTime until)
 {
-    inputSource_->Judge({input, first, end, heldBefore, timer_, gameplayStartTicks_, until}, *session_, *this);
+    inputSource_->Judge({input, first, end, timer_, gameplayStartTicks_, until}, *session_, *this);
 }
 
 std::size_t GameplaySessionController::ProcessTransportKeys(const UpdateContext &context, const std::size_t end)
@@ -229,7 +220,7 @@ std::size_t GameplaySessionController::ProcessTransportKeys(const UpdateContext 
     // Judge earlier edges on the running clock, up to just before the control key.
     const auto judgeUntil = [&](const std::size_t index) {
         const auto time = timer_.Now(events[index].performanceCounterTicks);
-        JudgeInput(input, judged, index, index, time - RhythmDuration{1});
+        JudgeInput(input, judged, index, time - RhythmDuration{1});
         judged = index + 1;
     };
     for (std::size_t index = 0; index < end; ++index)

@@ -382,6 +382,10 @@
     <ClInclude Include="GameFlow\PlayInputSource.h" />
     <ClInclude Include="GameFlow\Submodules\KeyboardInputSource.h" />
     <ClCompile Include="GameFlow\Submodules\KeyboardInputSource.cpp" />
+    <ClInclude Include="GameFlow\Submodules\ReplayInputSource.h" />
+    <ClCompile Include="GameFlow\Submodules\ReplayInputSource.cpp" />
+    <ClInclude Include="GameFlow\GameplayReplay.h" />
+    <ClCompile Include="GameFlow\GameplayReplay.cpp" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayInputView.cpp" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayHighlightView.cpp" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayLayout.cpp" />
@@ -418,6 +422,7 @@
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayOffsetNotice.cpp" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplaySkipButton.cpp" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\ReplayControls.cpp" />
+    <ClCompile Include="GameScene\RhythmTestScene\Submodules\ReplayStage.cpp" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\ReplayMarks.cpp" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayLoadingSettings.cpp" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\LoadingStartWait.cpp" />
@@ -427,6 +432,7 @@
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayOffsetNotice.h" />
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplaySkipButton.h" />
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\ReplayControls.h" />
+    <ClInclude Include="GameScene\RhythmTestScene\Submodules\ReplayStage.h" />
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\ReplayControlValues.h" />
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\ReplayMarks.h" />
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayLoadingSettings.h" />
@@ -545,7 +551,7 @@
     <ClInclude Include="Records\RecordWriter.h" />
     <ClCompile Include="Records\RecordWriter.cpp" />
     <ClInclude Include="GameScene\ResultScene\ResultScene.h" />
-    <ClInclude Include="GameScene\ResultScene\IResultRetry.h" />
+    <ClInclude Include="GameScene\ResultScene\IResultLaunch.h" />
     <ClInclude Include="GameScene\ResultScene\Submodules\IResultView.h" />
     <ClCompile Include="GameScene\ResultScene\Submodules\ResultViewFactory.cpp" />
     <ClInclude Include="GameScene\ResultScene\Submodules\ResultViewFactory.h" />

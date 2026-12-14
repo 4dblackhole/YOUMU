@@ -3,6 +3,7 @@
 #include "App/OptionSettings.h"
 #include "App/SkinSetSelection.h"
 #include "Presentation/UiFonts.h"
+#include "Presentation/UiTheme.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "GameFlow/PlayResultSlot.h"
 #include "Texts/TextCatalog.h"
@@ -17,8 +18,10 @@
 #include "Submodules/GameplayScreenFade.h"
 #include "Submodules/GameplaySkipButton.h"
 #include "Submodules/LoadingStartWait.h"
+#include "Submodules/ReplayStage.h"
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -33,9 +36,9 @@ class RhythmTestScene final : public PhantomCore::GameScene
                              PhantomCore::AudioPlaybackManager &playback,
                              ChartLoadWorkers &workers,
                              PhantomCore::ScreenVisual2DManager &screenVisuals,
-                             // The game client's skin selection and fonts; they outlive every Scene.
+                             // The game client's skin selection and theme; they outlive every Scene.
                              const SkinSetSelection &skin,
-                             const UiFonts &fonts,
+                             const UiTheme &theme,
                              // wWinMain's built-in assets: the default Songs folder and the local offset file.
                              // They outlive the game client and so every Scene.
                              const BuiltInAssets &assets,
@@ -51,7 +54,7 @@ class RhythmTestScene final : public PhantomCore::GameScene
     // Tests without options: nothing is read from or saved to them.
     RhythmTestScene(GameplayLaunchStore &launchRequest, PhantomCore::AudioPlaybackManager &playback,
                     ChartLoadWorkers &workers, PhantomCore::ScreenVisual2DManager &screenVisuals,
-                    const SkinSetSelection &skin, const UiFonts &fonts, const BuiltInAssets &assets, bool debugMode,
+                    const SkinSetSelection &skin, const UiTheme &theme, const BuiltInAssets &assets, bool debugMode,
                     const TextCatalog &texts, PlayResultSlot &results);
 
     ~RhythmTestScene() override;
@@ -71,9 +74,16 @@ class RhythmTestScene final : public PhantomCore::GameScene
     // Both public constructors build the Scene here; options is null only for tests.
     RhythmTestScene(GameplayLaunchStore &launchRequest, PhantomCore::AudioPlaybackManager &playback,
                     ChartLoadWorkers &workers, PhantomCore::ScreenVisual2DManager &screenVisuals,
-                    const SkinSetSelection &skin, const UiFonts &fonts, const BuiltInAssets &assets, bool debugMode,
+                    const SkinSetSelection &skin, const UiTheme &theme, const BuiltInAssets &assets, bool debugMode,
                     const TextCatalog &texts, PlayResultSlot &results, OptionSettings *options);
 
+    // A replay's frame: the same screen without the player's keys, menu, SKIP and local offset.
+    void UpdateReplay(const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &scenes);
+    void LeaveReplay(ReplayStage::Leaving leaving, PhantomCore::SceneManager &scenes);
+    // Prepares the session, the images and the sounds at a steady pace; true once the play screen exists.
+    [[nodiscard]] bool PollPresentation(double totalSeconds);
+    // Hands what the controller judged in this frame, and the keys to light, to the play screen.
+    void PresentPlay(double deltaSeconds);
     void ShowResult(PhantomCore::SceneManager &scenes);
     void UpdatePauseMenu(const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &scenes);
     // What each pause menu row does.
@@ -147,6 +157,9 @@ class RhythmTestScene final : public PhantomCore::GameScene
     PhantomCore::Borrowed<PlayResultSlot> results_; // The game client's (see the constructor).
     // The launch store's snapshot, taken once; declared before controller_, which starts from a copy of it.
     GameplayLaunchRequest launch_;
+    // The replay this Scene plays, until the controller and replay_ have taken it over in the constructor; none for a
+    // player's play.
+    std::optional<ReplayLaunch> replayLaunch_;
     // The chart BG both screens show, read at the window's screen step; declared after launch_, whose path it takes.
     PlayBackground background_;
     // Lent to controller_'s session by reference. Declared before controller_ so they outlive it, and
@@ -183,6 +196,7 @@ class RhythmTestScene final : public PhantomCore::GameScene
     GameplayOffsetNotice offsetNotice_;
     GameplayLoadingSettings loadingSettings_;
     GameplaySkipButton skipButton_;
+    std::optional<ReplayStage> replay_; // Only when this Scene plays a replay.
     LoadingStartWait loadingWait_;
     std::uint32_t loadingRestarts_{}; // The controller's Restarts the start wait was last begun for.
     bool attemptWasStarted_{};        // Whether the attempt before a restart had started.

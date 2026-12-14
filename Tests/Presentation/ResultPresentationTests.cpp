@@ -884,7 +884,7 @@ namespace
         if (!retry || !replay)
             throw std::runtime_error("Result retry/replay nodes must exist.");
         Check(retry->IsEnabled() && !replay->IsEnabled(),
-              "Retry is available for a played selection; replay remains disabled.");
+              "Retry is available for a played selection; Replay is off for a result without one.");
         Check(retry->Bounds().x == 1040 && retry->Bounds().width == 240 && retry->Bounds().height == 84,
               "Retry rises above the bottom bar at the right edge with the Replay text button beside it.");
         Check(retry->Bounds().y == 0 && replay->Bounds().x == 915 && replay->Bounds().width == 125,
@@ -1065,14 +1065,15 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         GameplayRetry retry(store, played, workers, LocalOffsetFilePath(assets.ExecutableDirectory()));
         SceneManager manager;
+        std::unique_ptr<IPlayResult> result; // A Retry leaves it alone.
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
-        auto progress = retry.Advance(manager);
-        while (progress.state == IResultRetry::Progress::State::Loading && std::chrono::steady_clock::now() < deadline)
+        auto progress = retry.Advance(manager, result);
+        while (progress.state == IResultLaunch::Progress::State::Loading && std::chrono::steady_clock::now() < deadline)
         {
             std::this_thread::sleep_for(std::chrono::milliseconds{1});
-            progress = retry.Advance(manager);
+            progress = retry.Advance(manager, result);
         }
-        Check(progress.state == IResultRetry::Progress::State::Failed && !progress.error.empty(),
+        Check(progress.state == IResultLaunch::Progress::State::Failed && !progress.error.empty(),
               "Retry of a chart that no longer opens fails with its cause.");
         Check(!store.TakeValidatedSession(), "A failed Retry hands no session to the play Scene.");
     }
@@ -1190,11 +1191,11 @@ namespace
         }
     };
     // The production Retry loads the played chart (GameplayRetry); this fixture hands over an in-memory session.
-    class FixtureRetry final : public IResultRetry
+    class FixtureRetry final : public IResultLaunch
     {
       public:
         explicit FixtureRetry(std::function<void()> prepare) : prepare_(std::move(prepare)) {}
-        [[nodiscard]] Progress Advance(SceneManager &manager) override
+        [[nodiscard]] Progress Advance(SceneManager &manager, std::unique_ptr<IPlayResult> &) override
         {
             prepare_();
             Check(manager.ChangeScene(RhythmTestSceneId), "Retry queues the play Scene.");
@@ -1232,7 +1233,7 @@ namespace
                                                         SceneRetention::DestroyOnExit, std::ref(launch_),
                                                         std::ref(AudioPlayback()), std::ref(workers_),
                                                         std::ref(ScreenVisuals()), std::cref(skins_),
-                                                        std::cref(fonts_), std::cref(assets_), false,
+                                                        std::cref(theme_), std::cref(assets_), false,
                                                         std::ref(texts_), std::ref(pending_)),
                   "Register production gameplay Scene.");
             Check(scenes.RegisterScene(std::string(ResultSceneId),

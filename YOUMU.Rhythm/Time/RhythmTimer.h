@@ -15,6 +15,9 @@ public:
         Paused,
     };
 
+    // Accelerate (0.5 to 2) times a replay's speed (0.25 to 2).
+    static constexpr double MinimumPlaybackRate = 0.125, MaximumPlaybackRate = 4.0;
+
     void Start(
         std::int64_t performanceCounterTicks,
         std::int64_t performanceCounterFrequency,

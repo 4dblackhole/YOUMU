@@ -370,7 +370,7 @@ AudioPlaybackSettings GameplayAudioRouter::PausedMusicSettings(const std::uint64
 {
     AudioPlaybackSettings settings;
     settings.startPaused = true;
-    settings.pitch = musicPitch_;
+    settings.pitch = musicPitch_ * musicSpeed_;
     settings.startPositionMicroseconds = sourcePosition;
     return settings;
 }

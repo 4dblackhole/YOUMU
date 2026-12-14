@@ -44,7 +44,7 @@ bool GameplaySessionController::ResumeFromPause(const UpdateContext &context, Rh
     session_->RecordResume(time_, target);
     return ContinueAt(context, target);
 }
-bool GameplaySessionController::ContinueAt(const UpdateContext &context, RhythmTime target)
+void GameplaySessionController::MoveClock(const UpdateContext &context, const RhythmTime target)
 {
     audio_.PauseMusicAndStopSamples();
     audio_.ResetAutomation();
@@ -54,12 +54,49 @@ bool GameplaySessionController::ContinueAt(const UpdateContext &context, RhythmT
     audio_.ApplyAutomation(session_->EvaluateAutomation(target));
     feedback_.push_back(GameplayVisualReset{}); // Invalidate visuals only; Resume keeps domain state.
     completedElapsedSeconds_ = 0;
-    playbackRequested_ = true;
     playbackStart_.reset();
+}
+bool GameplaySessionController::ContinueAt(const UpdateContext &context, const RhythmTime target)
+{
+    MoveClock(context, target);
+    playbackRequested_ = true;
     audio_.ResetPollDeadline();
     pauseMenuOpen_ = false;
     PrepareGameplay(context);
     return true; // Accepted once; seek completion is polled by the Pause state.
+}
+void GameplaySessionController::Stop(const UpdateContext &context)
+{
+    if (attemptStarted_ && state_ != PlayState::Ending)
+        StopClockAt(context.audio.CaptureClockSnapshot().performanceCounterTicks);
+}
+void GameplaySessionController::Continue(const UpdateContext &context)
+{
+    if (attemptStarted_ && CanContinue())
+        static_cast<void>(ContinueAt(context, time_));
+}
+void GameplaySessionController::MoveTo(const UpdateContext &context, const RhythmTime time, const bool play)
+{
+    Stop(context);
+    if (!attemptStarted_ || !CanContinue())
+        return;
+    if (!inputSource_->MoveTo(*session_, time))
+        return;
+    MoveClock(context, time);
+    if (play)
+        Continue(context);
+}
+void GameplaySessionController::SetSpeed(const UpdateContext &context, const double speed)
+{
+    // Starting the music and the clock again together keeps them exactly in step; changing the pitch of the running
+    // voice would move them apart by up to a mixer block each time.
+    const bool playing = state_ == PlayState::Gameplay || playbackRequested_;
+    if (playing)
+        Stop(context);
+    playbackRate_ = session_->Options().accelerate * speed;
+    audio_.SetMusicSpeed(speed);
+    if (playing)
+        Continue(context);
 }
 bool GameplaySessionController::RewindFromPause(const UpdateContext &context, std::size_t measures)
 {

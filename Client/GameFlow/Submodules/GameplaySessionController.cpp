@@ -148,7 +148,7 @@ void GameplaySessionController::UpdateGameplay(const UpdateContext &context)
     if (launchRequest_.timingProbe != nullptr && !exitTicks)
         launchRequest_.timingProbe->OnGameplayClock(clock, time_);
     // At an exit the held keys are the ones before ESC, so later releases cannot fail a Buzz tick at the exit time.
-    JudgeInput(input, judged, end, exitTicks ? LastEscape(input) : end, time_);
+    JudgeInput(input, judged, end, time_);
     audio_.ApplyAutomation(session_->EvaluateAutomation(time_));
     if (!exitTicks && timer_.CurrentState() == RhythmTimer::State::Running)
         audio_.ScheduleMetronome(session_->metronomeBeats, time_, playbackRate_, timer_);
@@ -174,6 +174,12 @@ void GameplaySessionController::UpdateCompletion(const double deltaSeconds)
     // Completion is only detected while the song clock runs without the pause menu.
     if (pauseMenuOpen_ || timer_.CurrentState() != RhythmTimer::State::Running)
         return;
+    if (const auto end = inputSource_->End())
+    {
+        if (time_ >= end->time)
+            EnterEnding(end->reason);
+        return;
+    }
     if (debugMode_ || !IsPatternComplete())
         return;
     completedElapsedSeconds_ += deltaSeconds;

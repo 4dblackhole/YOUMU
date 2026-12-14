@@ -41,6 +41,9 @@ namespace tests
             return result;
         }
 
+        // Comparing every state of a whole song takes far longer than the rest of its check.
+        constexpr std::size_t PlaybackCheckedNotes = 100;
+
         // Every note at 100% in one combo with nothing refused, and the log gives the same play on a new session, also
         // through the stored format.
         void RequirePerfect(const LoadChart &chart, const std::string &name, const PlaySessionOptions &options = {})
@@ -61,6 +64,8 @@ namespace tests
                     name + ": every timed hit is on its note to the microsecond.");
             Require(summary.controls.empty() && summary.CanUseHp(), name + ": no control, and HP stays on.");
             RequireReplayMatches(*Load(TaikoMode{options}, chart, name), *result, name);
+            if (summary.totalNotes < PlaybackCheckedNotes)
+                RequirePlaybackMatches([&] { return Load(TaikoMode{options}, chart, name); }, *result, name);
         }
 
         struct OptionCase

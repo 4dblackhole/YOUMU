@@ -14,12 +14,14 @@ classDiagram
     RhythmTestScene *-- GameplayPresenter : 화면
     RhythmTestScene *-- PlayBackground : 로딩·플레이 BG
     RhythmTestScene *-- GameplayPauseMenu
+    RhythmTestScene *-- ReplayStage : 리플레이일 때만
     RhythmTestScene *-- GameplayScreenFade
     RhythmTestScene *-- IHpGauge : 게이지 소유
     GameplaySessionController *-- PlaySession
     GameplaySessionController *-- RhythmTimer
     GameplaySessionController *-- IPlayInputSource
     IPlayInputSource <|.. KeyboardInputSource
+    IPlayInputSource <|.. ReplayInputSource
     IPlayInputSource ..> PlaySession : 입력과 시계를 넣음
     GameplaySessionController *-- GameplayAudioSession
     GameplaySessionController *-- GameplaySessionFactory
@@ -46,8 +48,9 @@ classDiagram
 - Controller는 모든 모드가 함께 쓰는 실행 상태(`PlayState`)와 시계·입력·오디오 연결을 맡는다. 노트 규칙은 모른다.
 - `IPlayInputSource`(`Client/GameFlow/PlayInputSource.h`)가 플레이의 입력을 정한다. 흐르는 플레이를 판정하는 호출
   (`ProcessInput`, `UpdateHolding`)은 모두 여기서 나온다. Controller는 시계가 흐르는 동안 세션을 직접 갱신하지 않는다. 자기
-  시계 단계를 가진 입력에 갱신이 하나 더 들어가면 기록된 입력보다 먼저 노트가 판정되기 때문이다. 지금 구현은 플레이어의 키
-  (`KeyboardInputSource`) 하나다.
+  시계 단계를 가진 입력에 갱신이 하나 더 들어가면 기록된 입력보다 먼저 노트가 판정되기 때문이다. 구현은 플레이어의 키
+  (`KeyboardInputSource`)와 [리플레이](../Features/Gameplay/Replay.md#재생)의 단계(`ReplayInputSource`)다. 리플레이는 끝나는 시각
+  (`End`)을 알고 다른 시각으로 옮길 수 있다(`MoveTo`).
 - Controller는 ESC·SKIP·재시작·개별 오프셋·Debug 정지 키를 맡고, 한 프레임의 입력을 SKIP·Debug 정지 자리에서 나눠 넘긴다.
 - 화면에 켤 키(`PlayKeyState`)도 `IPlayInputSource`가 준다. 값은 키이고, 열과 칸은 같은 세션의 `InputLayout`에서 구한다.
 - `PlaySession`은 모드가 채보로 만든 순수 상태다. 입력(키·QPC 시각)을 받아 `NoteProcessResult`(`NoteEvent`·

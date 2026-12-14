@@ -190,6 +190,20 @@ NoteProcessResult PlaySession::ProcessInput(const PhysicalKey physicalKey,
                                                     const InputEdge edge,
                                                     const RhythmTime time)
 {
+    return JudgeInput({time, physicalKey, edge}, std::nullopt);
+}
+
+NoteProcessResult PlaySession::Repeat(const AttemptJudgedStep &judged)
+{
+    if (const auto *clock = std::get_if<AttemptClock>(&judged.step))
+        return UpdateHolding(clock->time, clock->heldKeys);
+    // The judged steps are inputs and clock steps only.
+    return JudgeInput(std::get<AttemptInput>(judged.step), judged.actionHeldAfter);
+}
+
+NoteProcessResult PlaySession::JudgeInput(const AttemptInput &edgeInput, const std::optional<bool> actionHeldAfter)
+{
+    const auto [time, physicalKey, edge] = edgeInput;
     NoteProcessResult result;
     const auto mapping = inputMapping_.find(physicalKey);
     if (mapping == inputMapping_.end() || gear_.LaneCount() == 0)
@@ -198,8 +212,8 @@ NoteProcessResult PlaySession::ProcessInput(const PhysicalKey physicalKey,
     }
 
     ApplyPhysicalInput(physicalKey, edge);
-    const bool actionHeld = std::ranges::any_of(heldPhysicalKeys_, [&](auto key)
-                                               { return inputMapping_.at(key) == mapping->second; });
+    const bool actionHeld = actionHeldAfter.value_or(std::ranges::any_of(
+        heldPhysicalKeys_, [&](auto key) { return inputMapping_.at(key) == mapping->second; }));
     const RhythmInputEvent input{time, mapping->second, physicalKey, edge, actionHeld};
     judgementHistory_.push_back({attempt_.Add(AttemptInput{time, physicalKey, edge}), actionHeld});
     result = RouteLaneInput(input);
@@ -460,6 +474,14 @@ void PlaySession::SetResultCollector(std::unique_ptr<IPlayResultCollector> colle
 void PlaySession::SetResultInitialTime(RhythmTime time) noexcept
 {
     if (resultCollector_) resultCollector_->SetInitialTime(time);
+}
+std::vector<AttemptJudgedStep> PlaySession::JudgedSteps() const
+{
+    std::vector<AttemptJudgedStep> steps;
+    steps.reserve(judgementHistory_.size());
+    for (const auto &judged : judgementHistory_)
+        steps.push_back({attempt_.Steps()[judged.index], judged.actionHeldAfter});
+    return steps;
 }
 std::unique_ptr<IPlayResult> PlaySession::TakeResult(const PlayEndReason reason, const RhythmTime time,
                                                      const RhythmDuration localOffsetChange)

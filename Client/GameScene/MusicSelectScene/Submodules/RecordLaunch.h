@@ -9,7 +9,7 @@
 #include <string>
 #include <variant>
 
-// Opens a clicked record: its detail loads on a worker, and the launch Retry will repeat waits with it.
+// Opens a clicked record: its detail and replay load on a worker, and the launch Retry will repeat waits with it.
 class RecordLaunch final
 {
   public:
@@ -17,6 +17,8 @@ class RecordLaunch final
     {
         GameplayLaunchRequest request;
         std::unique_ptr<IPlayResult> result;
+        // The record itself, with its detail and its replay for the result screen's Replay.
+        PlayRecord record;
     };
     // The opened record, or why it cannot be shown (UTF-8).
     using Finished = std::variant<Opened, std::string>;
@@ -30,6 +32,11 @@ class RecordLaunch final
     [[nodiscard]] std::optional<Finished> Poll();
 
   private:
-    std::future<std::unique_ptr<IPlayResult>> job_;
+    struct Read
+    {
+        std::unique_ptr<IPlayResult> result; // Null when the record keeps none.
+        PlayRecord record;
+    };
+    std::future<Read> job_;
     std::optional<GameplayLaunchRequest> request_;
 };

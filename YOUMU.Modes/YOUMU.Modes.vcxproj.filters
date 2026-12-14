@@ -32,6 +32,8 @@
     <ClCompile Include="Taiko\TaikoAutoPlay.cpp"><Filter>Taiko</Filter></ClCompile>
     <ClInclude Include="Mode\Replay\ReplayCheck.h"><Filter>Mode\Replay</Filter></ClInclude>
     <ClCompile Include="Mode\Replay\ReplayCheck.cpp"><Filter>Mode\Replay</Filter></ClCompile>
+    <ClInclude Include="Mode\Replay\ReplayPlayback.h"><Filter>Mode\Replay</Filter></ClInclude>
+    <ClCompile Include="Mode\Replay\ReplayPlayback.cpp"><Filter>Mode\Replay</Filter></ClCompile>
     <ClInclude Include="Mode\Replay\ReplayFormat.h"><Filter>Mode\Replay</Filter></ClInclude>
     <ClCompile Include="Mode\Replay\ReplayFormat.cpp"><Filter>Mode\Replay</Filter></ClCompile>
     <ClInclude Include="Mode\Replay\ReplayProblem.h"><Filter>Mode\Replay</Filter></ClInclude>

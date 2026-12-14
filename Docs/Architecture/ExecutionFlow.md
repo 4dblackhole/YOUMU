@@ -96,7 +96,8 @@ flowchart TD
 - 결과 `unique_ptr`는 `PlayResultSlot`으로 옮겨지고 Result factory가 소비한다. 끝까지 마친 플레이의 음악(`ContinuingMusic`)도
   같은 슬롯으로 옮겨지고, Result가 매 프레임 갱신하며, 게임 곡 선택이 들어올 때 가져간다(Retry는 플레이가 들어올 때 멈춘다). Result는 카탈로그·채보를 다시 읽지 않고
   BG 경로·오프셋도 snapshot에서 값으로 받는다. `IResultView`가 모드별 표시를 맡는다.
-- Retry는 snapshot을 복원해 새 세션을 만든다. Replay는 비활성이다([플레이 결과](../Features/Gameplay/Results.md)).
+- Retry는 snapshot을 복원해 새 세션을 만든다. Replay는 작업 스레드에서 리플레이를 열고 결과와 함께
+  `GameplayLaunchStore::SetReplay`로 넘긴다. 플레이 Scene이 그 결과를 `PlayResultSlot`으로 돌려준다([리플레이](../Features/Gameplay/Replay.md#재생)).
 - 플레이 옵션은 launch·session·result에 값으로 고정한다([PlayOptions](../Features/Gameplay/PlayOptions.md)).
 
 ## 프레임과 종료
@@ -117,7 +118,8 @@ flowchart TD
 엔진은 `Update`를 가능한 한 자주, `Render`는 주사율에 맞춰 부른다. 판정은 `Update` 안에서 입력 이벤트의 QPC 시각과
 세션의 `RhythmTimer` 하나로만 한다([TIME-01](../Design/Decisions.md#time-01-시간과-입력)).
 
-`Update`의 순서(`GameplaySessionController`. 2와 3은 [`IPlayInputSource`](Gameplay.md#클래스)인 `KeyboardInputSource`가 한다):
+`Update`의 순서(`GameplaySessionController`. 2와 3은 [`IPlayInputSource`](Gameplay.md#클래스)인 `KeyboardInputSource`가
+한다. 리플레이는 `ReplayInputSource`가 2와 3 대신 그 시각까지의 기록된 단계를 넣고, 1은 없다):
 
 1. 재시작 키와 ESC를 처리한다. ESC가 눌린 묶음에서는 ESC 시각에서 판정을 멈추고 그 뒤의 입력은 노트에 넣지 않는다.
 2. 입력 이벤트를 시각 순서로 `PlaySession`에 넣는다. 입력 사이에 완전히 지나간 노트는 그 입력보다 먼저 처리한다

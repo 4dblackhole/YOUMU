@@ -67,6 +67,9 @@ public:
     void SetVolumes(float music, float effects);
     // Extra 0..1 factor on the Music bus only, e.g. while a held restart key fades the screen out.
     void SetMusicFade(float fade);
+    // How fast the music plays beside Accelerate, its pitch with it (a replay's speed). The next PrepareMusicAt takes
+    // it.
+    void SetMusicSpeed(double speed) noexcept { musicSpeed_ = static_cast<float>(speed); }
 
     // Input-driven cues start immediately. Timeline scheduling remains a
     // separate path for music and other deliberately future playback.
@@ -145,7 +148,7 @@ private:
     // Applies the player's volume times the bus's current automation value.
     void ApplyBusVolume(std::string_view busId, PhantomCore::AudioBus& bus);
 
-    float musicPitch_{1.0F}, hitSoundPitch_{1.0F};
+    float musicPitch_{1.0F}, hitSoundPitch_{1.0F}, musicSpeed_{1.0F};
     float musicVolume_{1.0F}, effectsVolume_{1.0F}, musicFade_{1.0F};
     // Engine-owned; set by Initialize and null after Shutdown, so it also marks an initialized router. The engine
     // shuts audio down only after the Client's Shutdown has destroyed every Scene and with it this router.
