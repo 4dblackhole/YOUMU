@@ -205,7 +205,8 @@ bool RhythmTestScene::PreparePresentation()
     std::vector<std::reference_wrapper<IHpGauge>> borrowedGauges;
     for (const auto &gauge : hpGauges_) borrowedGauges.push_back(*gauge);
     controller_.SetHpGauges(borrowedGauges);
-    controller_.Start(*services_, replay_ ? replay_->Start() : view_.InitialTimelineTime());
+    const auto start = view_.InitialTimelineTime();
+    controller_.Start(*services_, replay_ ? replay_->StartBy(start) : start);
     view_.SetProgressVisible(!replay_); // The replay's own bar stands in its place.
     view_.SetVisible(false);
     presentationReady_ = true;

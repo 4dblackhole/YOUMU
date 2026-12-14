@@ -648,6 +648,19 @@ namespace tests
             std::cout << std::format("Replay of {} notes: {} steps, {} bytes, detail {} bytes, checked in {:.1f} ms\n",
                                      notes, result->Summary().replay->log.Steps().size(), bytes.size(),
                                      result->SaveDetail().size(), spent.count());
+            // The bar's far end and back to the start: the whole log once, then the session emptied.
+            const auto playing = SessionOf(pattern);
+            auto opened = OpenReplay(*SessionOf(pattern), std::get<AttemptReplay>(decoded), *result);
+            ReplayPlayback playback(std::move(std::get<ReplayScript>(opened).steps));
+            const auto moved = [&](const RhythmTime to)
+            {
+                const auto from = std::chrono::steady_clock::now();
+                playback.MoveTo(*playing, to);
+                return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
+            };
+            const double ahead = moved(end), back = moved(end - RhythmDuration{5'000'000}), home = moved(Start);
+            std::cout << std::format("Moving in it: to the end {:.1f} ms, 5 s back {:.1f} ms, to the start {:.1f} ms\n", ahead,
+                                     back, home);
             constexpr std::size_t LargestNote = 32;
             Require(bytes.size() < static_cast<std::size_t>(notes) * LargestNote,
                     "A replay stays within 32 bytes a note.");
