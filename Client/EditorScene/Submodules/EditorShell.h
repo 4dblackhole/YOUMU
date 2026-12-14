@@ -3,6 +3,7 @@
 #include "EditorForm.h"
 #include "EditorMenuBar.h"
 #include "EditorRevisions.h"
+#include "EditorSavedBand.h"
 #include "EditorTransport.h"
 #include "EditorWorkspace.h"
 #include "PhantomCore.h"
@@ -21,8 +22,8 @@ struct EditorShellCommands
     EditorTransportCommands transport;
 };
 
-// The editor's frame around the tabs: the menu bar with the tabs, the transport row (EditorTransport) and the footer
-// (Back, the status line, Save). Engine controls on nodes of the editor's Canvas; each part changes its nodes only
+// The editor's frame around the tabs: the menu bar with the tabs, the transport row (EditorTransport), the footer
+// (Back, the status line, Save) and the band that says a save succeeded (EditorSavedBand). Engine controls on nodes of the editor's Canvas; each part changes its nodes only
 // when its own numbers (EditorRevisions), the texts or the frame changed.
 class EditorShell final
 {
@@ -87,6 +88,8 @@ class EditorShell final
     void ShowStatus(const EditorWorkspace &state);
     void ShowCaptions(const EditorWorkspace &state);
     void PlaceFooter();
+    // Shows the band when the workspace has saved since the last look.
+    void ShowSaved(const EditorWorkspace &state);
     // The theme's looks into the shell's nodes; every part shows again.
     void Restyle();
 
@@ -101,6 +104,10 @@ class EditorShell final
     // The footer's buttons under footerNode_, from Initialize until Shutdown.
     std::optional<EditorForm> footer_;
     Controls controls_{};
+    // On a node under the frame node like the ones above.
+    PhantomCore::Borrowed<EditorSavedBand> saved_;
+    // The workspace's saves when the band was last shown.
+    std::uint64_t shownSaves_{};
     float width_{1280};
     std::uint64_t themeRevision_{};
     EditorPartWatches<Part> watches_;

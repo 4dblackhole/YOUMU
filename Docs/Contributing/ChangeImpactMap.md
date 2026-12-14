@@ -7,7 +7,7 @@
   Presentation 러너(`Tests/Presentation/Run<이름>.ps1`)다. `Test…`는 테스트 함수다.
 - 묶음 러너: RunMusicSelectViewTests = MusicSelectView + SongSearchInput + PlayOptionsPanel,
   RunGameplayJudgementTests = GameplayJudgement + LaneKeyBeam,
-  RunEditorPresentationTests = EditorAudioView + EditorMode + EditorFoundation + EditorList + EditorMenu + EditorPlayback +
+  RunEditorPresentationTests = EditorAudioView + EditorMode + EditorFoundation + EditorList + EditorSavedBand + EditorMenu + EditorPlayback +
   EditorMetronome + EditorAudioAnalysisIntegration.
 - `--catalog-root`가 필요한 로직 테스트: TestSongCatalog, TestYmeEffects, TestAngelDreamAllNotesReplay, TestAutoPlayCatalog, TestJudgementRegression.
 - RunGameplayTimingProbe는 측정 하네스다(`-AllRunners`에서 빠짐). 플레이 타이밍·오디오 지연을 바꾸면 전후를 비교한다.
@@ -98,6 +98,7 @@
 | 모드 양식(Metadata) | `Modes/IEditorModeForm`, EditorModeForm, EditorForm, `Tabs/EditorFormTab`, `Tabs/EditorMetadataTab`, `Modes/Taiko/TaikoEditorMetadata.cpp` | EditorFoundationTests, EditorModeTests, NewDifficultyTests |
 | 목록 창(Chart by) | `Presentation/UiListDialog`, EditableList.h, EditorListWindow.cpp, `Modes/IEditorContext`(EditList), `Modes/Taiko/TaikoEditorMetadata.cpp` | EditorListTests |
 | 셸(메뉴 줄·화면 탭·재생 줄·아래 줄·박자 분할) | EditorShell, EditorMenuBar, EditorTransport, EditorShellView.cpp, EditorInput.cpp, `UiTheme::Editor`·`Transport` | EditorFoundationTests, EditorMenuTests, EditorAudioViewTests, NewDifficultyTests |
+| 저장 띠 | EditorSavedBand, EditorShell(ShowSaved), EditorWorkspace(Saves), `Presentation/NoticeFade.h`(개별 오프셋 알림과 함께 씀) | EditorSavedBandTests, TestNoticeFade |
 | 화면 배치·Compose 채널·편집 패널 | EditorLayout, EditorView, EditorShellView.cpp, `Tabs/`, `Tabs/Channels/`, EditorCurvesDialog.cpp, `Modes/Taiko` | EditorModeTests, EditorAudioViewTests |
 | 메뉴·선택·붙여넣기·찾기/바꾸기·대화상자 | EditorMenuBar, EditorInput.cpp, EditorSelection.cpp, EditorClipboard.cpp, EditorFindReplace, EditorAlerts.cpp | EditorMenuTests, EditorModeTests, EditorAudioViewTests, ChartEditorTests |
 | 노트·타이밍·효과 편집·Undo/Redo·저장 | TaikoEditorNoteInspector, EditorForms, `Chart/Editing/ChartEditor`, `Chart/Utility/IntervalIndex` | ChartEditorTests, ChartReviewRegressionTests, EditorModeTests, PerformanceRegressionTests |
