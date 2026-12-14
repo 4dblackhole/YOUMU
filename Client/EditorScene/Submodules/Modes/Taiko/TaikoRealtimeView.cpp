@@ -15,6 +15,8 @@ using namespace taiko_note_look;
 
 namespace
 {
+    constexpr float CaptionInset = 4, CaptionWidth = 220, CaptionHeight = 16, SelectionRing = 3;
+
     Color RealtimeTickColor(const Rational &fraction)
     {
         // Reduced positions give the coarsest matching note value priority.
@@ -37,8 +39,10 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, c
 {
     const auto labels = TaikoEditor(catalog);
     const auto &timeline = state.Document().Timeline();
-    const auto lane = mode.areas_.lane;
-    const float right = lane.x + lane.width, centerY = lane.y + lane.height * .5F;
+    const auto lane = mode.areas_.lane, notes = mode.areas_.laneNotes;
+    const float right = lane.x + lane.width, centerY = notes.y + notes.height * .5F;
+    // Bar lines run from the lane's top to the waveform under the notes.
+    const float barHeight = notes.y + notes.height - lane.y;
     const int division = state.Score().division;
     const float pixelScale = std::max(.001F, canvas.PixelScale());
     // Bar lines are 5 and grid ticks 2 device pixels wide at any window size.
@@ -77,7 +81,7 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, c
         const bool barInLane = barX >= lane.x && barX <= right;
         if (span.end > span.begin && barInLane &&
             state.Document().EffectValueAt(EffectCommandType::MeasureLineVisible, span.sourceBegin) >= .5)
-            canvas.Box({barX - measureWidth * .5F, lane.y, measureWidth, lane.height}, {1, 1, 1, .85F});
+            canvas.Box({barX - measureWidth * .5F, lane.y, measureWidth, barHeight}, {1, 1, 1, .85F});
         float lastDrawnX = -std::numeric_limits<float>::infinity();
         for (int i = 0; i < count; ++i)
         {
@@ -91,7 +95,7 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, c
             {
                 auto color = RealtimeTickColor(p.fraction);
                 color.alpha = .55F;
-                canvas.Box({x - tickWidth * .5F, lane.y + lane.height * .18F, tickWidth, lane.height * .64F}, color);
+                canvas.Box({x - tickWidth * .5F, notes.y + notes.height * .18F, tickWidth, notes.height * .64F}, color);
                 lastDrawnX = x;
             }
             grid_.push_back({x, p});
@@ -122,12 +126,15 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, c
             if (end > left)
             {
                 const Rect body{left, centerY - thickness * .5F, end - left, thickness};
-                canvas.Box(body, Gold, thickness * .5F);
+                canvas.Box(body, ColorOf(TaikoEditorMode::VisualTool(*realtimeHead)), thickness * .5F);
                 if (realtimeHead)
                     mode.bodyHits_.push_back({body, realtimeHead->sourceOrder});
             }
-            if (realtimeHead && *headX >= lane.x && *headX <= right - 120)
-                canvas.Text({*headX - 40, centerY - (big ? bigRadius : normalRadius) - 22, 220, 18},
+            // Its caption runs over the notes from the head's left edge.
+            const float headRadius = big ? bigRadius : normalRadius;
+            if (realtimeHead && *headX >= lane.x - headRadius && *headX <= right)
+                canvas.Text({std::max(lane.x + CaptionInset, *headX - headRadius), lane.y - 1, CaptionWidth,
+                             CaptionHeight},
                             mode.LongNoteCaption(state.Document(), *realtimeHead, n.note, labels), 12, White);
             headX.reset();
         }
@@ -141,8 +148,9 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, c
         if (x < lane.x + radius || x > right - radius)
             continue;
         if (mode.inspector_.IsSelected(n.note.sourceOrder) || state.SelectedNoteIds().contains(n.note.sourceOrder))
-            canvas.Box({x - radius - 5, centerY - radius - 5, (radius + 5) * 2, (radius + 5) * 2},
-                       ui_colors::theme::Sun, radius + 5);
+            canvas.Box({x - radius - SelectionRing, centerY - radius - SelectionRing,
+                        (radius + SelectionRing) * 2, (radius + SelectionRing) * 2},
+                       ui_colors::theme::Sun, radius + SelectionRing);
         mode.Circle(canvas, x, centerY, TaikoEditorMode::VisualTool(n.note), radius);
         mode.noteHits_.push_back({{x, centerY}, n.note.sourceOrder, n.note.position});
     }

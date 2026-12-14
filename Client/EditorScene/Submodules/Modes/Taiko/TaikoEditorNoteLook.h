@@ -8,8 +8,6 @@
 // art and every Compose view read the same looks.
 namespace taiko_note_look
 {
-    inline constexpr PhantomCore::Color Don{1, .33F, .43F, 1}, Kat{.10F, .76F, .82F, 1}, Gold{.96F, .80F, .29F, 1};
-
     enum class NoteHue
     {
         Don,
@@ -63,12 +61,11 @@ namespace taiko_note_look
         return LookOf(keyType).big;
     }
 
-    // Flat score colours (play's ambient note colours).
-    inline constexpr PhantomCore::Color ScoreDon = ui_colors::Rgb(0xF2404A), ScoreKat = ui_colors::Rgb(0x2E94F2),
-                                        ScorePurple = ui_colors::Rgb(0xA640E6), ScoreGold = ui_colors::Rgb(0xFFA31F);
-    constexpr PhantomCore::Color ScoreColor(int visualTool) noexcept
+    // Play's ambient note colours, the same in every view, in NoteHue order.
+    constexpr PhantomCore::Color ColorOf(int visualTool) noexcept
     {
-        constexpr std::array<PhantomCore::Color, 4> hues{ScoreDon, ScoreKat, ScorePurple, ScoreGold};
+        constexpr std::array<PhantomCore::Color, 4> hues{ui_colors::Rgb(0xF2404A), ui_colors::Rgb(0x2E94F2),
+                                                         ui_colors::Rgb(0xA640E6), ui_colors::Rgb(0xFFA31F)};
         return hues[static_cast<std::size_t>(LookOf(visualTool).hue)];
     }
 } // namespace taiko_note_look

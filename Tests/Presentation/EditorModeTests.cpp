@@ -107,20 +107,22 @@ namespace
 } // namespace
 namespace
 {
-    // Default areas lent to a mode: editor_layout's lane with the judgement line at 184 + 152 * .62.
+    // Default areas lent to a mode: editor_layout's lane and its judgement line.
     // Score (cursor in the first row): bar lines from x 40, measures 300 wide, the first lane band
     // centred 41.5 under the area's top (31 high below a 16-high number band, 10 below the top).
-    constexpr float JudgeX = 184 + 152 * .62F, ScoreLeft = 40, MeasureWidth = 300;
-    // The middle of the realtime lane and of the score's first row.
+    constexpr float JudgeX = editor_layout::HeadWidth + editor_layout::JudgeOffset, ScoreLeft = 40, MeasureWidth = 300;
+    // The middle of the realtime lane's notes and of the score's first row.
     constexpr float LaneTop = editor_layout::LaneTop, LaneHeight = editor_layout::LaneHeight;
-    constexpr float LaneY = LaneTop + LaneHeight * .5F, ScoreY = editor_layout::TrackTop + 41.5F;
+    constexpr float NotesTop = editor_layout::LaneNotesTop, NotesHeight = editor_layout::LaneNotesHeight;
+    constexpr float LaneY = NotesTop + NotesHeight * .5F, ScoreY = editor_layout::TrackTop + 41.5F;
     // Taiko tools whose note is hit twice (big Don 3, big Kat 4, purple 5): two expected-hit markers.
     [[nodiscard]] constexpr bool BigOrPurple(const int tool) noexcept
     {
         return tool >= 3 && tool <= 5;
     }
-    // At spacing 1 a whole note at Base BPM spans 16 sixteenths of 85% of the 128 * 152 / 228 head.
-    constexpr float WholeNotePixels = 128 * (152 / 228.0F) * 16 * .85F;
+    // At spacing 1 a whole note at Base BPM spans 16 sixteenths of 85% of a normal head: the game's 128 pixels where
+    // its big note of 192 fills the notes' 62.
+    constexpr float NormalHead = 128 * (62 / 192.0F), WholeNotePixels = NormalHead * 16 * .85F;
 
     // The editor's range queries fill a caller's buffer; the checks read a fresh one.
     std::vector<const CompiledPatternNote *> NotesInMeasures(const IEditorDocument &document, std::int64_t begin,
@@ -529,7 +531,8 @@ namespace
         state.SetRealtime(true);
         state.SelectTool(1);
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
-        for (const Point outside : {Point{120, LaneY}, {1290, LaneY}, {JudgeX, LaneY - 86}, {JudgeX, LaneY + 84}})
+        for (const Point outside : {Point{120, LaneY}, {1290, LaneY}, {JudgeX, LaneTop - 1},
+                                    {JudgeX, LaneTop + LaneHeight + 1}})
             Accept(state.Mode().EditScore(state, outside, false));
         Check(state.Document().Notes().empty(), "Clicks outside the realtime lane must not place notes.");
         Accept(state.Mode().EditScore(state, {JudgeX, LaneY}, false));
@@ -548,7 +551,8 @@ namespace
         canvas.rectangles.clear();
         canvas.rectangleColors.clear();
         state.Mode().DrawTools(canvas, state, catalogs.Get(Language::English));
-        // Roll, tick roll and balloon buttons draw a gold long-note body; the buzz body takes its Don/Kat colour.
+        // Roll, tick roll and balloon buttons draw a gold long-note body; the buzz body takes its Don/Kat colour
+        // (play's note colours).
         const auto bodies = [&canvas](float red, float green) {
             return std::ranges::count_if(std::views::iota(std::size_t{}, canvas.rectangles.size()), [&](std::size_t i) {
                 const auto &color = canvas.rectangleColors[i];
@@ -556,7 +560,7 @@ namespace
                 return wide && std::abs(color.red - red) < .01F && std::abs(color.green - green) < .01F;
             });
         };
-        Check(bodies(.96F, .80F) == 3 && bodies(1, .33F) == 1, "Long-note tool buttons must show a long-note body.");
+        Check(bodies(1, .64F) == 3 && bodies(.95F, .25F) == 1, "Long-note tool buttons must show a long-note body.");
         canvas.actions.front()();
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
         Accept(state.Mode().EditScore(state, {700, LaneY}, false));
@@ -1132,9 +1136,10 @@ namespace
             {
                 const auto &rect = grid.rectangles[i];
                 const float center = rect.x + rect.width * .5F;
-                if (rect.y == LaneTop && rect.height == LaneHeight)
+                // A bar line runs from the lane's top to the waveform.
+                if (rect.y == LaneTop && rect.height == editor_layout::LaneWaveTop - LaneTop)
                     foundBar |= std::abs(center - JudgeX) < .01F && rect.width * grid.deviceScale >= 5;
-                if (std::abs(rect.y - (LaneTop + LaneHeight * .18F)) >= .01F || std::abs(center - tickX) >= .02F) continue;
+                if (std::abs(rect.y - (NotesTop + NotesHeight * .18F)) >= .01F || std::abs(center - tickX) >= .02F) continue;
                 if (std::abs(rect.width * grid.deviceScale - 2) >= .01F) continue;
                 const auto &color = grid.rectangleColors[i];
                 const bool rgbMatches = std::abs(color.red - expected.red) < .001F &&
@@ -1242,11 +1247,10 @@ namespace
                   "Realtime snapping must use the same zoomed time coordinates as drawing.");
             RecordingCanvas notes;
             state.Mode().DrawChart(notes, state, catalogs.Get(Language::English));
-            const float head = 128 * (152 / 228.0F);
             Check(std::ranges::any_of(notes.imageRectangles, [&](const auto &rect) {
-                      return std::abs(rect.x + head * .5F - x) < .1F && std::abs(rect.width - head) < .01F;
+                      return std::abs(rect.x + NormalHead * .5F - x) < .1F && std::abs(rect.width - NormalHead) < .01F;
                   }),
-                  "Spacing must scale note distance without scaling the game-sized skin head.");
+                  "Spacing must scale note distance without scaling the skin's head.");
             const auto revision = state.Document().Revision();
             Accept(state.SetRealtimeZoom(1));
             Check(state.Document().Revision() == revision && state.Document().Notes().front().timing.count() == 250'000,
@@ -2175,6 +2179,82 @@ namespace
         Check(!ImageFitGrew({}, ImageFitFor({128, 72}, 4)), "An image read at the file's size is never read again for a fit.");
     }
 
+    // The realtime lane: a big note fills the notes' height and nothing but the lane's fill and the selection reaches the
+    // captions or the waveform; a press on the captions or the waveform edits the lane as one on the notes does. Preview
+    // keeps the play screen's sizes whatever the lane's.
+    void TestLaneArrangement(const TestCatalogs &catalogs)
+    {
+        PatternDocument pattern;
+        pattern.baseBpm = 120;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        state.SetRealtime(true);
+        Accept(state.AddNote({0, {}}, static_cast<int>(TaikoNoteType::BigDon)));
+        Accept(state.AddNote({0, {1, 4}}, static_cast<int>(TaikoNoteType::Don)));
+        Accept(state.AddNote({0, {1, 2}}, static_cast<int>(TaikoNoteType::BigRoll), MusicalPosition{1, {}}));
+        Accept(state.Seek(0));
+        RecordingCanvas lane;
+        state.Mode().DrawChart(lane, state, catalogs.Get(Language::English));
+        float tallest = 0;
+        for (const Rect &image : lane.imageRectangles)
+        {
+            Check(image.y >= NotesTop - .01F && image.y + image.height <= NotesTop + NotesHeight + .01F,
+                  "Notes and the judgement circle stay between the captions and the waveform.");
+            tallest = std::max(tallest, image.height);
+        }
+        Check(Near(tallest, NotesHeight), "A big note fills the notes' height.");
+        Check(lane.labels.size() == 1, "The long note has its caption.");
+
+        // Placing, then erasing, at the lane's top, in the notes and on the waveform: only the press's time counts. The
+        // default spacing is 50%.
+        state.SelectTool(1);
+        const float placeX = JudgeX + WholeNotePixels * .5F * 1.25F;
+        const auto count = state.Document().Notes().size();
+        const auto redraw = [&] { state.Mode().DrawChart(lane, state, catalogs.Get(Language::English)); };
+        for (const float y : {LaneTop + 2, LaneY, LaneTop + LaneHeight - 2})
+        {
+            redraw();
+            Accept(state.Mode().EditScore(state, {placeX, y}, false));
+            Check(state.Document().Notes().size() == count + 1 &&
+                      state.Document().Notes().back().note.position == MusicalPosition{1, {1, 4}},
+                  "A press anywhere in the lane's height places the note of its time.");
+            redraw();
+            Accept(state.Mode().EditScore(state, {placeX + NormalHead, y}, true));
+            Check(state.Document().Notes().size() == count + 1, "An erasing press beside the note leaves it.");
+            Accept(state.Mode().EditScore(state, {placeX + 3, y}, true));
+            Check(state.Document().Notes().size() == count, "An erasing press over or under the note erases it.");
+        }
+        // A double-click or a Ctrl press picks the note of its time in the lane, and nothing above or below it.
+        redraw();
+        const float donX = JudgeX + WholeNotePixels * .5F * .25F;
+        for (const float outside : {LaneTop - 3, LaneTop + LaneHeight + 3})
+        {
+            Accept(state.Mode().ActivateScore(state, {donX, outside}));
+            state.Mode().ToggleScoreNote(state, {donX, outside});
+        }
+        Check(state.TimeMilliseconds() == 0 && state.SelectedNoteIds().empty(), "Presses outside the lane pick nothing.");
+        state.Mode().ToggleScoreNote(state, {donX, LaneTop + LaneHeight - 2});
+        Check(state.SelectedNoteIds().size() == 1, "Ctrl on the waveform adds the note over it.");
+        Accept(state.Mode().ActivateScore(state, {donX, LaneTop + LaneHeight - 2}));
+        Check(state.TimeMilliseconds() == 500, "A double-click on the waveform moves the cursor to the note over it.");
+
+        state.SetPreview();
+        RecordingCanvas preview;
+        state.Mode().DrawChart(preview, state, catalogs.Get(Language::English));
+        constexpr float PlayLane = 152, PlayScale = 2.0F / 3.0F;
+        Check(std::ranges::any_of(preview.rectangles,
+                                  [](const Rect &rect) { return rect.height == PlayLane && rect.width > 1000; }),
+              "Preview's lane is the play screen's.");
+        Check(std::ranges::any_of(preview.imageRectangles,
+                                  [](const Rect &rect) { return Near(rect.width, 192 * PlayScale); }) &&
+                  std::ranges::any_of(preview.imageRectangles,
+                                      [](const Rect &rect) { return Near(rect.width, 128 * PlayScale); }),
+              "Preview's big and normal notes are the play screen's.");
+        std::cout << "Editor lane: notes between captions and waveform, presses over the whole lane, Preview's sizes passed."
+                  << std::endl;
+    }
+
     // Preview and the Metadata thumbnail both show the whole BG inside their area, without the chart's offset.
     void TestChartBackgroundPreviews(TextCatalog &texts)
     {
@@ -2337,6 +2417,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestChartBackgroundPreviews(texts);
     TestPlayableNotesMatchRangePairing();
     TestInitialSelectionAndRealtimeGrid();
+    TestLaneArrangement(catalogs);
     TestVorbisAudioView(visuals, services, texts, packets);
     TestTaikoToolGroups(texts);
     TestInspectorAcrossViews(assets, catalogs);

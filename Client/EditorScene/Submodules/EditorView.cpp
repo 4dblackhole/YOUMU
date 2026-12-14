@@ -400,6 +400,7 @@ EditorModeAreas EditorView::Areas() const noexcept
     EditorModeAreas areas;
     const float right = ContentRight();
     areas.lane = {layout::HeadWidth, layout::LaneTop, right - layout::HeadWidth, layout::LaneHeight};
+    areas.laneNotes = {areas.lane.x, layout::LaneNotesTop, areas.lane.width, layout::LaneNotesHeight};
     areas.judgeX = layout::HeadWidth + layout::JudgeOffset;
     areas.score = {0, layout::TrackTop, right, layout::BodyBottom - layout::TrackTop};
     areas.body = {0, layout::BodyTop, frame_.width, layout::BodyHeight};

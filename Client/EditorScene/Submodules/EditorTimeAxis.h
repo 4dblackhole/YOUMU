@@ -15,11 +15,12 @@ struct EditorTimeAxis
     long double pixelsPerMicrosecond{};
     RhythmTime now{};
 
-    // At Base BPM and spacing 1, a sixteenth note spans 85% of a normal head.
+    // At Base BPM and spacing 1, a sixteenth note spans 85% of a normal head (headDiameter: a view that draws the
+    // notes at another size than the lane's).
     [[nodiscard]] static EditorTimeAxis Realtime(const MusicalTimeline &timeline, double spacing, float judgeX,
-                                                 double nowMilliseconds)
+                                                 double nowMilliseconds, float headDiameter = NormalHeadDiameter)
     {
-        const long double pixelsPerWholeNote = NormalHeadDiameter * 16.0L * .85L * spacing;
+        const long double pixelsPerWholeNote = headDiameter * 16.0L * .85L * spacing;
         return {judgeX, timeline.BaseBpm() / 240'000'000.0L * pixelsPerWholeNote, Microseconds(nowMilliseconds)};
     }
     [[nodiscard]] float X(RhythmTime time) const noexcept

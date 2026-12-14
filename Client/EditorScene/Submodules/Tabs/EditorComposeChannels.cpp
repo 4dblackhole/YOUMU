@@ -18,6 +18,34 @@ void EditorComposeTab::DrawChannels()
         channel->DrawLane(lane);
 }
 
+void EditorComposeTab::DrawWaveform()
+{
+    constexpr float Step = 3, Top = layout::LaneWaveTop, Height = layout::LaneWaveHeight, Middle = Top + Height * .5F;
+    // A full-scale sample reaches this share of the strip on each side of its middle.
+    constexpr float Reach = .45F;
+    const float left = layout::HeadWidth, right = ContentRight();
+    Box({left, Top, right - left, Height}, ui_colors::Rgb(0x0E1424));
+    Box({left, Top, right - left, 1}, ui_colors::Rgb(0xFFFFFF, .12F));
+    const auto &sounds = state_->Analysis().Data().sounds;
+    const auto music = sounds.find("Music");
+    if (music == sounds.end() || !music->second.pcm)
+        return;
+    const auto axis = EditorTimeAxis::Realtime(state_->Document().Timeline(), state_->Score().realtimeZoom,
+                                               Areas().judgeX, state_->TimeMilliseconds());
+    const double begin = axis.TimeAt(left).count() / 1'000'000.0;
+    const double window = axis.TimeAt(right).count() / 1'000'000.0 - begin;
+    const auto columns = static_cast<std::size_t>(std::max(1.0F, (right - left) / Step));
+    const auto peaks = BuildAudioWaveform(*music->second.pcm, begin, window, columns);
+    for (std::size_t column = 0; column < peaks.size(); ++column)
+    {
+        const float upper = std::clamp(peaks[column].maximum, -1.0F, 1.0F) * Height * Reach;
+        const float lower = std::clamp(peaks[column].minimum, -1.0F, 1.0F) * Height * Reach;
+        if (upper > lower)
+            Box({left + Step * static_cast<float>(column), Middle - upper, Step - 1, upper - lower},
+                ui_colors::Rgb(0x35C47A));
+    }
+}
+
 void EditorComposeTab::DrawCutsAndRange()
 {
     const auto &document = state_->Document();
@@ -38,13 +66,14 @@ void EditorComposeTab::DrawCutsAndRange()
         if (x1 <= x0)
             continue;
         Box({x0, top, x1 - x0, bottom - top}, ui_colors::Rgb(0xE5484D, .16F));
-        // Diagonal hatching over the lane, drawn as short steps.
-        for (float start = x0 - layout::LaneHeight; start < x1; start += 10)
-            for (float d = 0; d < layout::LaneHeight; d += 3)
+        // Diagonal hatching over the lane down to the waveform, drawn as short steps.
+        constexpr float Hatched = layout::LaneWaveTop - layout::LaneTop;
+        for (float start = x0 - Hatched; start < x1; start += 10)
+            for (float d = 0; d < Hatched; d += 3)
             {
                 const float x = start + d;
                 if (x >= x0 && x < x1)
-                    Box({x, top + layout::LaneHeight - d - 3, 1.5F, 3}, ui_colors::Rgb(0xE5484D, .45F));
+                    Box({x, top + Hatched - d - 3, 1.5F, 3}, ui_colors::Rgb(0xE5484D, .45F));
             }
         Box({axis.X(begin) - 1, top, 2, bottom - top}, ui_colors::Rgb(0xE5484D));
         Box({axis.X(end) - 1, top, 2, bottom - top}, ui_colors::Rgb(0xE5484D));

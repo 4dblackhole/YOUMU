@@ -224,7 +224,8 @@ namespace
     constexpr float ViewTabSize = 13, ViewTabRule = 3, BeatCaptionSize = 13, BeatValueSize = 20, BeatPrefixSize = 14;
     constexpr Color ViewTabOff = ui_colors::Faded(theme::Caption, .45F);
     constexpr float ToggleTextSize = 13, HeadCaptionSize = 13, HeadValueSize = 14, HeadCaptionInset = 8;
-    constexpr float LaneCaptionSize = 14, LaneSpacingCaptionSize = 12, LaneStepSize = 16, HeadIconSize = 18;
+    constexpr float LaneCaptionSize = 14, LaneSpacingCaptionSize = 12, LaneStepSize = 14;
+    constexpr float LaneCountSize = 16, HeadIconSize = 18;
     constexpr float HeadIconInset = 9, ZoneNameSize = 12, ZoneStateSize = 13;
     constexpr Color SyncopationColor = ui_colors::Rgb(0xA640E6), HighlightColor = ui_colors::Rgb(0xF29A1E);
     constexpr Color ZoneFill = ui_colors::Rgb(0xF5F9FE);
@@ -519,10 +520,6 @@ namespace
         looks.rulerPosition = numberText(HeadValueSize, theme::Brand);
         looks.headMark = theme::Sun;
         looks.headRule = theme::Rule;
-        looks.laneColumn = looks.headColumn;
-        looks.laneColumn.frame.states = States(LaneColumnFill, LaneStepFill, GhostPressed, LaneColumnFill);
-        looks.laneColumn.iconTint = ui_colors::White;
-        looks.laneColumnOpen = looks.headColumnOpen;
         looks.laneCaption = looks.headCaption;
         looks.laneCaption.frame.states = States(ClearFill, LaneColumnFill, LaneStepFill, ClearFill);
         looks.laneCaption.text = Text(fonts, LaneCaptionSize, HeadCaptionWeight, ui_colors::White);
@@ -530,7 +527,7 @@ namespace
         looks.laneStep.frame.cornerRadius = 0;
         looks.laneStep.text = Text(fonts, LaneStepSize, ComposeNumberWeight, ui_colors::White);
         looks.laneStep.padding = 0;
-        looks.laneValue = numberText(HeadValueSize, theme::Sun);
+        looks.laneValue = numberText(LaneCountSize, theme::Sun);
         looks.laneSpacingCaption = Text(fonts, LaneSpacingCaptionSize, HeadCaptionWeight, LaneSpacingCaption);
         looks.laneSpacing = numberText(LaneStepSize, ui_colors::White);
         looks.zoneName = Text(fonts, ZoneNameSize, HeadCaptionWeight, theme::Ink);

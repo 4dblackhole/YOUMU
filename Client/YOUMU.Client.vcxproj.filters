@@ -123,7 +123,6 @@
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\ComposeAutomationTrack.cpp"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\ComposeChannel.cpp"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\NotesChannel.cpp"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClCompile>
-    <ClCompile Include="EditorScene\Submodules\Tabs\Channels\MusicChannel.cpp"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\TimingChannel.cpp"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\EffectChannel.cpp"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\ScrollSpeedChannel.cpp"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClCompile>
@@ -156,7 +155,6 @@
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\ComposeAutomationTrack.h"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClInclude>
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\ComposeChannel.h"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClInclude>
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\NotesChannel.h"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClInclude>
-    <ClInclude Include="EditorScene\Submodules\Tabs\Channels\MusicChannel.h"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClInclude>
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\TimingChannel.h"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClInclude>
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\EffectChannel.h"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClInclude>
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\ScrollSpeedChannel.h"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClInclude>

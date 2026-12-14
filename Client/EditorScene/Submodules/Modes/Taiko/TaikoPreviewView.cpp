@@ -45,7 +45,8 @@ struct TaikoPreviewView::AutoPlay
 
 namespace
 {
-    constexpr float k = editor_layout::LaneScale, laneHeight = editor_layout::LaneHeight;
+    // The play screen's own sizes: the game's 228-pixel lane at 152, its normal note's head of 128.
+    constexpr float laneHeight = 152, k = laneHeight / 228.0F, HeadDiameter = 128 * k;
     constexpr RhythmDuration LightTime{90'000};
 } // namespace
 
@@ -54,7 +55,8 @@ void TaikoPreviewView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, co
     const auto &document = state.Document();
     const auto gear = DrawGear(mode, canvas);
     const auto now = Microseconds(state.TimeMilliseconds());
-    const auto axis = EditorTimeAxis::Realtime(document.Timeline(), 1, gear.judgeX, state.TimeMilliseconds());
+    const auto axis = EditorTimeAxis::Realtime(document.Timeline(), 1, gear.judgeX, state.TimeMilliseconds(),
+                                               HeadDiameter);
     const Scroll scroll{document, now, state.TimeMilliseconds(), axis.pixelsPerMicrosecond, gear.judgeX};
     DrawMeasureLines(canvas, gear, scroll);
     const float judgement = 144 * k;
@@ -198,10 +200,10 @@ void TaikoPreviewView::DrawNotes(TaikoEditorMode &mode, IEditorModeCanvas &canva
             {
                 const float start = std::max(gear.judgeX, open->second);
                 const bool big = IsBigRoll(head->note.keyType);
-                const float thickness = EditorTimeAxis::NormalHeadDiameter * (big ? 1.5F : 1) * .75F;
+                const float thickness = HeadDiameter * (big ? 1.5F : 1) * .75F;
                 if (end > start && !LookOf(head->note.keyType).focus)
                     canvas.Box({start, gear.centerY - thickness * .5F, std::min(end, lane.x + lane.width) - start, thickness},
-                               ui_colors::Rgb(0xFFA31F), thickness * .5F);
+                               ColorOf(TaikoEditorMode::VisualTool(head->note)), thickness * .5F);
                 heads_.emplace_back(head, start);
             }
             open.reset();
@@ -213,7 +215,7 @@ void TaikoPreviewView::DrawNotes(TaikoEditorMode &mode, IEditorModeCanvas &canva
     for (auto it = heads_.rbegin(); it != heads_.rend(); ++it)
     {
         const auto &[note, x] = *it;
-        const float radius = EditorTimeAxis::NormalHeadDiameter * .5F * (IsBig(note->note.keyType) ? 1.5F : 1);
+        const float radius = HeadDiameter * .5F * (IsBig(note->note.keyType) ? 1.5F : 1);
         if (x - radius > lane.x + lane.width || x + radius < lane.x)
             continue;
         mode.Circle(canvas, x, gear.centerY, TaikoEditorMode::VisualTool(note->note), radius);

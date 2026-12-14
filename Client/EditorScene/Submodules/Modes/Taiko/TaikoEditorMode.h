@@ -172,6 +172,8 @@ class TaikoEditorMode final : public IEditorMode
     };
     std::vector<RangeEdgeHit> rangeEdgeHits_;
     // The note (head, tail or long-note body) under the point, as the selection tool would pick it.
+    // Where a press at point looks for a note (TaikoComposeView::PickPoint); none outside what the view lets edit.
+    [[nodiscard]] std::optional<PhantomCore::Point> PickPoint(const IEditorContext &, PhantomCore::Point) const;
     [[nodiscard]] const NoteHit *NoteHitAt(const IEditorContext &, PhantomCore::Point) const;
     [[nodiscard]] std::optional<std::size_t> NoteAt(const IEditorContext &, PhantomCore::Point) const;
     std::optional<MusicalPosition> pending_;

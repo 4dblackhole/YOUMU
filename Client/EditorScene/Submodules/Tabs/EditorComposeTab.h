@@ -2,7 +2,6 @@
 #include "../EditorRevisions.h"
 #include "Channels/AudioEffectsChannel.h"
 #include "Channels/HitSoundsChannel.h"
-#include "Channels/MusicChannel.h"
 #include "Channels/NotesChannel.h"
 #include "Channels/ScrollSpeedChannel.h"
 #include "Channels/TimingChannel.h"
@@ -20,10 +19,10 @@ class EditorComposeTab final : public EditorFormTab
 {
   public:
     EditorComposeTab(EditorView &view, EditorWorkspace &state, TextCatalog &texts) noexcept
-        : EditorFormTab(view, state, texts), notes_(view, state, texts), music_(view, state, texts),
+        : EditorFormTab(view, state, texts), notes_(view, state, texts),
           timing_(view, state, texts), scrollSpeed_(view, state, texts), volume_(view, state, texts),
           audioEffects_(view, state, texts), hitSounds_(view, state, texts), zones_(view, state, texts),
-          channels_{&notes_, &music_, &timing_, &scrollSpeed_, &volume_, &audioEffects_, &hitSounds_, &zones_}
+          channels_{&notes_, &timing_, &scrollSpeed_, &volume_, &audioEffects_, &hitSounds_, &zones_}
     {
     }
     // channels_ points into this tab's own members.
@@ -61,12 +60,13 @@ class EditorComposeTab final : public EditorFormTab
     void OpenToolMenu(const EditorToolMenu &menu);
     void CloseToolMenu() noexcept;
 
+    // The music's waveform along the lane's bottom, over the mode's chart (EditorComposeChannels).
+    void DrawWaveform();
     // Realtime channels under the lane, negative-delay cuts and the dragged beat range (EditorComposeChannels).
     void DrawChannels();
     void DrawCutsAndRange();
 
     NotesChannel notes_;
-    MusicChannel music_;
     TimingChannel timing_;
     ScrollSpeedChannel scrollSpeed_;
     VolumeChannel volume_;
