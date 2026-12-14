@@ -395,6 +395,8 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 | | `SkipKey` | `32`(Space) | 십진 Virtual-Key | [SKIP](Gameplay/Presentation.md#skip). Space, 또는 `RestartKey`와 같은 조건이고 재시작 키가 아닌 키. 옵션 창에 칸 없음 |
 | `Pause` | `ResumeLeadInMs` | `500` | 0~3000, 500 단위 | 옵션 창에 칸 없음([Pause](Gameplay/Pause.md)) |
 | | `RewindMeasures` | `4` | 1~65535 | 위와 같음 |
+| `Editor` | `SplitHeight` | `360` | 240~392는 8 단위, 최대 396. 논리 px | 에디터 Compose의 경계 위 높이. 옵션 창에 칸 없음 |
+| | `RowOrder` | `Timing,Speed,Volume,AudioFX,HitSounds,Zones` | 행 이름 목록(쉼표) | 에디터 효과 행의 위부터의 순서. 위와 같음 |
 | `Diagnostics` | `DeviceRemovedData` | `0` | `0`, `1` | [크래시 진단 기록](CrashDiagnostics.md) |
 | | `GraphicsValidation`, `GraphicsAdapter`, `AllowTearing`, `SwapChainBuffers`, `WaitableSwapChain`, `RenderRateOverrideHz` | `0`, `Default`, `1`, `2`, `0`, `0` | [그래픽 장치 시험 설정](CrashDiagnostics.md#그래픽-장치-시험-설정) | 시작할 때만 읽음. 옵션 창에 칸 없음 |
 | `Keys.<mode ID>` | `<binding ID>` | 모드 기본값 | 십진 Virtual-Key 목록(쉼표) | 첫 값이 메인 키. 바꾼 줄만 기록 |
@@ -428,6 +430,9 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
   다시 시작 안내를 둔다.
 - `MusicLoading`: 고른 뒤에 불러오는 음악부터 플레이·미리듣기·에디터가 따른다.
 - `Pause`: 일시정지 메뉴에서 마지막으로 고른 값. 플레이 화면을 나갈 때 저장한다.
+- `Editor`: 채보가 아니라 사람의 배치라서 모든 채보에서 같다. 잘못된 값도 경고 없이 쓸 수 있는 값으로 읽는다.
+  - `SplitHeight`: 쓸 수 있는 가장 가까운 높이로 맞춘다. 정수가 아니면 기본값이다.
+  - `RowOrder`: 모르는 이름과 되풀이된 이름은 버리고, 빠진 행은 기본 순서로 뒤에 붙인다.
 - `Keys.<mode ID>`: 빈 칸을 허용하는 레이아웃(Taiko)의 빈 칸은 `0`으로 저장한다. 키 값은 8~254.
   설치되지 않은 모드의 유효한 키 설정도 보존한다. 첫 파일에는 Keys 섹션이 없다. 예: `[Keys.Taiko]` 아래 `LeftKat=68,70`.
 
@@ -440,7 +445,7 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 잘못된 값 처리:
 
 - 잘못된 값(범위 밖, 형식 오류, 미설치 미들웨어, `=` 없는 줄, 8192바이트를 넘는 줄)은 그 키만 기본값으로 읽고 나머지는 그대로 쓴다.
-  `[Diagnostics]`도 같다. `[Pause]`의 잘못된 값은 경고 없이 기본값이다.
+  `[Diagnostics]`도 같다. `[Pause]`와 `[Editor]`는 경고하지 않는다.
 - 설치된 모드의 알 수 없는 binding·개수, 키 충돌, 예약 키도 잘못된 값이다.
 - 재시작 키와 연주 키의 충돌은 파일을 다 읽은 뒤 본다. 재시작 키를 먼저 기본값으로 돌리고 그래도 겹치면 연주 키를 기본값으로 돌린다.
   그다음 SKIP 키를 보고, 맞지 않으면 SKIP 키만 Space로 돌린다.
