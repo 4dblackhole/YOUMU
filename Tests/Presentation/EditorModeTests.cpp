@@ -8,6 +8,7 @@
 #include "EditorScene/Submodules/EditorView.h"
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorMode.h"
+#include "EditorScene/Submodules/Modes/Taiko/TaikoEditorNoteLook.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorNoteInspector.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorPlacement.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorTool.h"
@@ -162,6 +163,8 @@ namespace
       public:
         std::vector<Rect> rectangles;
         std::vector<Color> rectangleColors;
+        // Only what Box drew (flat bodies and bars), apart from the images.
+        std::vector<std::pair<Rect, Color>> boxes;
         std::vector<bool> selectedButtons;
         float deviceScale{1};
         float PixelScale() const noexcept override { return deviceScale; }
@@ -196,6 +199,7 @@ namespace
         {
             rectangles.push_back(r);
             rectangleColors.push_back(color);
+            boxes.emplace_back(r, color);
         }
         void Text(Rect, std::wstring text, float, Color) override
         {
@@ -553,8 +557,8 @@ namespace
         canvas.rectangles.clear();
         canvas.rectangleColors.clear();
         state.Mode().DrawTools(canvas, state, catalogs.Get(Language::English));
-        // Roll, tick roll and balloon buttons draw a gold long-note body; the buzz body takes its Don/Kat colour
-        // (play's note colours).
+        // Roll and tick roll buttons draw a gold long-note body, the balloon a Don red one; the buzz body takes its
+        // Don/Kat colour (play's note colours).
         const auto bodies = [&canvas](float red, float green) {
             return std::ranges::count_if(std::views::iota(std::size_t{}, canvas.rectangles.size()), [&](std::size_t i) {
                 const auto &color = canvas.rectangleColors[i];
@@ -562,7 +566,7 @@ namespace
                 return wide && std::abs(color.red - red) < .01F && std::abs(color.green - green) < .01F;
             });
         };
-        Check(bodies(1, .64F) == 3 && bodies(.95F, .25F) == 1, "Long-note tool buttons must show a long-note body.");
+        Check(bodies(1, .64F) == 2 && bodies(.95F, .25F) == 2, "Long-note tool buttons must show a long-note body.");
         canvas.actions.front()();
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
         Accept(state.Mode().EditScore(state, {700, LaneY}, false));
@@ -2338,6 +2342,46 @@ namespace
               "Invalid inspector edits must preserve the document.");
     }
 
+    // A balloon is red like a Don note in every view, which all read one colour table; a roll and a DengDeng are gold
+    // and a buzz takes the colour of its drum side.
+    void TestBalloonColors(const BuiltInAssets &assets, const TestCatalogs &catalogs)
+    {
+        using namespace taiko_note_look;
+        const auto same = [](const Color a, const Color b)
+        { return std::array{a.red, a.green, a.blue, a.alpha} == std::array{b.red, b.green, b.blue, b.alpha}; };
+        constexpr int roll = static_cast<int>(TaikoNoteType::Roll), balloon = static_cast<int>(TaikoNoteType::Balloon),
+                      dengDeng = static_cast<int>(TaikoNoteType::DengDeng), buzz = static_cast<int>(TaikoNoteType::Buzz);
+        constexpr int don = static_cast<int>(TaikoNoteType::Don), kat = static_cast<int>(TaikoNoteType::Kat);
+        Check(same(ColorOf(balloon), ColorOf(don)) && !same(ColorOf(balloon), ColorOf(roll)), "A balloon is Don red.");
+        Check(same(ColorOf(dengDeng), ColorOf(roll)), "A DengDeng is the roll gold.");
+        Check(same(ColorOf(buzz), ColorOf(don)) && same(ColorOf(KatBuzzTool), ColorOf(kat)),
+              "A buzz takes its drum side's colour.");
+        // Drawn: a lone long note of each kind in the Realtime lane makes one wide body of its colour.
+        SkinSetSelection skin{assets};
+        const auto bodyColor = [&](const int keyType)
+        {
+            PatternDocument pattern;
+            pattern.baseBpm = 120;
+            pattern.notes = {{{0, {1, 16}}, keyType, 1}, {{0, {5, 16}}, keyType, 2}};
+            EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+            state.SetRealtime(true);
+            Accept(state.Seek(0));
+            RecordingCanvas canvas;
+            state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
+            // A body is long and thinner than the notes' part of the lane, which tells it from the lane's own fill.
+            std::optional<Color> body;
+            for (const auto &[rect, color] : canvas.boxes)
+                if (rect.width >= 50 && rect.height >= 20 && rect.height < editor_layout::LaneNotesHeight)
+                    body = color;
+            return body;
+        };
+        const auto rollBody = bodyColor(roll), balloonBody = bodyColor(balloon), dengDengBody = bodyColor(dengDeng);
+        if (!rollBody || !balloonBody || !dengDengBody)
+            throw std::runtime_error("A Realtime long note must draw a body.");
+        Check(same(*rollBody, ColorOf(roll)) && same(*balloonBody, ColorOf(don)) && same(*dengDengBody, ColorOf(roll)),
+              "A balloon's Realtime body is red; a roll's and a DengDeng's stay gold.");
+    }
+
     // A long body selected in either view resolves its head and keeps the audio cursor.
     void TestLongBodySelection(const BuiltInAssets &assets, const TestCatalogs &catalogs)
     {
@@ -2427,6 +2471,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestTaikoToolGroups(texts);
     TestInspectorAcrossViews(assets, catalogs);
     TestLongBodySelection(assets, catalogs);
+    TestBalloonColors(assets, catalogs);
     TestTaikoEditing();
     TestTaikoPlacementConflicts();
     TestFindReplacePatterns();

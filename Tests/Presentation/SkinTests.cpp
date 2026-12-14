@@ -1,18 +1,27 @@
+#include <Windows.h>
+#include <wincodec.h>
+#include <wrl/client.h>
 #include "App/AssetPaths.h"
 #include "App/GameDataPaths.h"
 #include "TestAssets.h"
 #include "App/SkinManifest.h"
 #include "GameScene/YOUMULogoScene/Submodules/LogoView.h"
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
+#include "Presentation/ModePresentation.h"
 #include "Presentation/OptionsPanel.h"
 #include "Presentation/SkinVisualComponent.h"
+#include <algorithm>
+#include <array>
 #include <chrono>
+#include <cmath>
 #include <fstream>
+#include <map>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
 #include <string>
 #include <variant>
+#include <vector>
 #include "../TestFailureReporting.h"
 
 using namespace PhantomCore;
@@ -37,6 +46,63 @@ namespace
     {
         fs::create_directories(target.parent_path());
         fs::copy_file(source, target, fs::copy_options::overwrite_existing);
+    }
+    // The most common fully opaque colour of a picture: a balloon's plate, a note's face.
+    std::array<int, 3> DominantColor(const fs::path &file)
+    {
+        using Microsoft::WRL::ComPtr;
+        const HRESULT initialized = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        Check(SUCCEEDED(initialized) || initialized == RPC_E_CHANGED_MODE, "COM must start to read a picture.");
+        ComPtr<IWICImagingFactory> factory;
+        ComPtr<IWICBitmapDecoder> decoder;
+        ComPtr<IWICBitmapFrameDecode> frame;
+        ComPtr<IWICFormatConverter> converter;
+        Check(SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                         IID_PPV_ARGS(&factory))) &&
+                  SUCCEEDED(factory->CreateDecoderFromFilename(file.c_str(), nullptr, GENERIC_READ,
+                                                               WICDecodeMetadataCacheOnDemand, &decoder)) &&
+                  SUCCEEDED(decoder->GetFrame(0, &frame)),
+              "A skin picture must decode.");
+        Check(SUCCEEDED(factory->CreateFormatConverter(&converter)) &&
+                  SUCCEEDED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone,
+                                                  nullptr, 0, WICBitmapPaletteTypeCustom)),
+              "A skin picture must convert to 32-bit pixels.");
+        UINT width = 0, height = 0;
+        Check(SUCCEEDED(converter->GetSize(&width, &height)), "A skin picture must have a size.");
+        std::vector<BYTE> pixels(static_cast<std::size_t>(width) * height * 4);
+        Check(SUCCEEDED(converter->CopyPixels(nullptr, width * 4, static_cast<UINT>(pixels.size()), pixels.data())),
+              "A skin picture's pixels must be readable.");
+        std::map<std::array<int, 3>, std::size_t> counts;
+        for (std::size_t i = 0; i + 3 < pixels.size(); i += 4)
+            if (pixels[i + 3] == 255)
+                ++counts[{pixels[i + 2], pixels[i + 1], pixels[i]}];
+        Check(!counts.empty(), "A skin picture must have opaque pixels.");
+        return std::ranges::max_element(counts, {}, [](const auto &entry) { return entry.second; })->first;
+    }
+    // The colour a grey note picture shows once the mode tints it.
+    std::array<int, 3> TintedColor(const std::array<int, 3> &grey, const Color tint)
+    {
+        return {static_cast<int>(std::lround(grey[0] * tint.red)), static_cast<int>(std::lround(grey[1] * tint.green)),
+                static_cast<int>(std::lround(grey[2] * tint.blue))};
+    }
+    bool Near(const std::array<int, 3> &a, const std::array<int, 3> &b)
+    {
+        return std::abs(a[0] - b[0]) <= 1 && std::abs(a[1] - b[1]) <= 1 && std::abs(a[2] - b[2]) <= 1;
+    }
+    // The balloon is drawn red, like a Don note, in play (head and processing picture); the DengDeng keeps the roll gold.
+    void BalloonArtChecks(const fs::path &defaults)
+    {
+        const auto folder = defaults / "InGame";
+        const auto face = DominantColor(folder / "note.png");
+        const auto don = TintedColor(face, NoteColor("Taiko", NoteVisualKind::Don));
+        const auto roll = TintedColor(face, NoteColor("Taiko", NoteVisualKind::Roll));
+        const auto balloon = DominantColor(folder / "Balloon.png"), balloonProcessing = DominantColor(folder / "BalloonProcessing.png");
+        const auto dengDeng = DominantColor(folder / "DengDeng.png"), dengDengProcessing = DominantColor(folder / "DengDengProcessing.png");
+        Check(Near(balloon, don) && Near(balloonProcessing, don),
+              "The balloon pictures show the colour a Don note shows.");
+        Check(balloon[0] > balloon[1] * 2 && balloon[0] > balloon[2] * 2, "The balloon is red.");
+        Check(!Near(balloon, dengDeng) && !Near(balloonProcessing, dengDengProcessing) && !Near(balloon, roll),
+              "A balloon differs in colour from a DengDeng and from a roll.");
     }
     void ManifestChecks(const fs::path &root, const fs::path &defaults)
     {
@@ -512,6 +578,7 @@ int wmain(int argc, wchar_t **argv)
         Check(root == assets.ExecutableDirectory() / "Asset",
               "Skin fixtures must run in an isolated deployment directory.");
         const auto defaults = assets.Root() / "assets/skins/Default Skin";
+        BalloonArtChecks(defaults);
         ManifestChecks(root / "fixtures", defaults);
         ViewChecks(fs::path(argv[1]), root / "Skins/Test Skin", defaults);
         ThemeChecks(root / "Skins/Theme Skin", defaults);
