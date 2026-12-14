@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
+#include <utility>
 #include <vector>
 
 // What part of the editor's state changed. Each part of the screen remembers the numbers it showed and redraws only
@@ -83,4 +84,38 @@ class EditorRevisionWatch final
     std::vector<std::uint64_t> seen_;
     std::uint64_t texts_{};
     std::optional<float> width_;
+};
+
+// The watches of an object's parts (Part: its enum, ending in Count), and how many times each part showed again (a
+// test sees that unrelated changes leave a part alone).
+template <typename Part> class EditorPartWatches final
+{
+  public:
+    static constexpr std::size_t PartCount = static_cast<std::size_t>(Part::Count);
+    // watches: in Part order.
+    explicit EditorPartWatches(std::array<EditorRevisionWatch, PartCount> watches) : watches_(std::move(watches)) {}
+
+    [[nodiscard]] bool Moved(const Part part, const EditorRevisions &revisions, const std::uint64_t texts,
+                             const float width)
+    {
+        const auto index = static_cast<std::size_t>(part);
+        if (!watches_[index].Moved(revisions, texts, width))
+            return false;
+        ++redraws_[index];
+        return true;
+    }
+    // Every part shows again.
+    void Forget() noexcept
+    {
+        for (EditorRevisionWatch &watch : watches_)
+            watch.Forget();
+    }
+    [[nodiscard]] std::size_t Redraws(const Part part) const noexcept
+    {
+        return redraws_[static_cast<std::size_t>(part)];
+    }
+
+  private:
+    std::array<EditorRevisionWatch, PartCount> watches_;
+    std::array<std::size_t, PartCount> redraws_{};
 };

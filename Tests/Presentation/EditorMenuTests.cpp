@@ -43,6 +43,7 @@ namespace
         QuietTextHost host;
         EditorMenuBar *bar{};
         std::vector<EditorMenuAction> chosen;
+        std::vector<std::size_t> tabs;
         std::size_t foreign{};
         NodeId probe{};
 
@@ -54,6 +55,8 @@ namespace
                 const auto answer = bar->Handle(action);
                 if (answer.action)
                     chosen.push_back(*answer.action);
+                if (answer.tab)
+                    tabs.push_back(*answer.tab);
                 foreign += action.source == probe ? 1 : 0;
             }
         }
@@ -170,6 +173,27 @@ void TestEditorMenu()
     menu.Show(document, false);
     Check(text(file) == L"File" && text(edit) == L"Edit" && !unsaved->IsVisible(),
           "The bar shows the language and the saved state again.");
+
+    // The tabs stand between Edit and the document's names; a press on another tab names it, a locked one nothing.
+    const auto tab = [](const wchar_t *caption, const bool enabled) { return Tab{caption, 60, enabled}; };
+    menu.ShowTabs({tab(L"Compose", true), tab(L"Audio", true), tab(L"Metadata", false)}, 0);
+    screen.canvas.Update(0.0);
+    auto &tabs = *menu.Tabs();
+    const Rect tabsBounds = tabs.BoundsInCanvas(), editBounds = edit->BoundsInCanvas();
+    Check(tabsBounds.x > editBounds.x + editBounds.width && title->BoundsInCanvas().x > tabsBounds.x + tabsBounds.width,
+          "The tabs stand between Edit and the title.");
+    auto &group = *tabs.GetComponent<TabGroupComponent>();
+    screen.Click(CenterOf(*group.TabNode(1)));
+    Check(screen.tabs == std::vector<std::size_t>{1} && screen.chosen.empty(), "A press on a tab names it once.");
+    screen.Click(CenterOf(*group.TabNode(2)));
+    Check(screen.tabs.size() == 1, "A locked tab takes no press.");
+    const std::wstring longTitle(200, L'W');
+    menu.Show({longTitle, longTitle, longTitle, L"TAIKO"}, true);
+    const Rect mode = Find(screen.canvas.Root(), "Editor.Document.Mode")->BoundsInCanvas();
+    const Rect names = title->BoundsInCanvas();
+    Check(names.x > tabsBounds.x + tabsBounds.width && names.x + names.width <= mode.x,
+          "A long title stays between the tabs and the mode badge.");
+    menu.Show(document, false);
 
     const std::array fileActions{EditorMenuAction::Save, EditorMenuAction::OpenYmmFolder,
                                  EditorMenuAction::OpenYmpFolder, EditorMenuAction::OpenYmeFolder};

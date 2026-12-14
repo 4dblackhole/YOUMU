@@ -229,7 +229,9 @@
     <ClCompile Include="EditorScene\Submodules\EditorNodes.cpp" />
     <ClInclude Include="EditorScene\Submodules\EditorNodes.h" />
     <ClCompile Include="EditorScene\Submodules\EditorShell.cpp" />
+    <ClCompile Include="EditorScene\Submodules\EditorTransport.cpp" />
     <ClInclude Include="EditorScene\Submodules\EditorShell.h" />
+    <ClInclude Include="EditorScene\Submodules\EditorTransport.h" />
     <ClCompile Include="EditorScene\Submodules\EditorInput.cpp" />
     <ClCompile Include="EditorScene\Submodules\EditorMenuBar.cpp" />
     <ClInclude Include="EditorScene\Submodules\EditorMenuBar.h" />

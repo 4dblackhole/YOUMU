@@ -411,7 +411,7 @@ void EditorAudioTab::LayoutAudioTracks()
 {
     // Waveform, music and expected hits share the width; heights follow 1.2 : 1 : .8.
     const float left = 24, trackWidth = std::max(1.0F, frame_.width - 48);
-    const float top = editor_layout::BodyTop + 58, bottom = editor_layout::FooterTop - 14;
+    const float top = editor_layout::BodyTop + 58, bottom = editor_layout::BodyBottom - 14;
     const float unit = (bottom - top - 20 - 24) / 3;
     audioTracks_[0] = {left, top, trackWidth, unit * 1.2F};
     audioTracks_[1] = {left, top + unit * 1.2F + 36, trackWidth, unit};

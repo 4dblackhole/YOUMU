@@ -25,7 +25,7 @@ struct EditorModeAreas
     // Current-time x of the realtime lane (the judgement line).
     float judgeX{editor_layout::HeadWidth + editor_layout::JudgeOffset};
     PhantomCore::Rect score{0, editor_layout::TrackTop, editor_layout::BaseWidth,
-                            editor_layout::FooterTop - editor_layout::TrackTop};
+                            editor_layout::BodyBottom - editor_layout::TrackTop};
     // The body between the tab bar and the footer (Metadata).
     PhantomCore::Rect body{0, editor_layout::BodyTop, editor_layout::BaseWidth, editor_layout::BodyHeight};
     // The chart's BG image for Preview and Metadata; none when it has none.

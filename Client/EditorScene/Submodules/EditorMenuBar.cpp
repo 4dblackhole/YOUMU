@@ -1,4 +1,5 @@
 #include "EditorMenuBar.h"
+#include "EditorLayout.h"
 #include "EditorNodes.h"
 #include "EditorSupport.h"
 #include "Presentation/UiColors.h"
@@ -54,11 +55,13 @@ namespace
         MenuItem{EditorMenuAction::Paste, "Editor.menuPaste", "Keys.paste"},
         MenuItem{EditorMenuAction::PasteWithBlanks, "Editor.menuPasteWithBlanks", "Keys.pasteWithBlanks"},
         MenuItem{EditorMenuAction::FindReplace, "Editor.menuFindReplace", "Keys.findReplace"}};
-    // The bar's parts from its left end: File, Edit, then the document; the mode badge at the right end.
-    constexpr float FileWidth = 56, EditWidth = 58, DocumentLeft = 130, DocumentGap = 8, EdgeGap = 16;
+    // The bar's parts from its left end: File, Edit, the tabs, then the document; the mode badge at the right end.
+    constexpr float FileWidth = 56, EditWidth = 58, NameGap = 8, EdgeGap = 16;
+    constexpr float TabsLeft = FileWidth + EditWidth + editor_layout::TabsGap;
     constexpr float BadgeWidth = 93, BadgeHeight = 24, BadgeTop = 6, NewWidth = 40, NewHeight = 18, DotSize = 8;
     constexpr float LineShare = 1.36F;
-    constexpr std::int32_t BarZ = 100;
+    // With the shell's other bars: under the dialog scrim, so an open dialog takes the presses on the tabs.
+    constexpr std::int32_t BarZ = 3;
     constexpr float DotRadius = 4;
 
     [[nodiscard]] std::span<const MenuItem> Items(const EditorMenu menu) noexcept
@@ -88,6 +91,8 @@ void EditorMenuBar::Initialize(Visual2DCanvas &canvas, Visual2DNode &parent, Tex
     const auto &look = theme_->Editor().menuButton;
     file_ = ui_kit::Button(look, *bar_, {0, 0, FileWidth, Height}, L"File", "Editor.Menu.File");
     edit_ = ui_kit::Button(look, *bar_, {FileWidth, 0, EditWidth, Height}, L"Edit", "Editor.Menu.Edit");
+    tabs_ = ui_kit::Tabs(theme_->Editor().tabs, *bar_, editor_layout::TabGap, "Editor.Tabs");
+    tabsRight_ = TabsLeft;
     title_ = CreateLabel(*bar_, {}, L"", "Editor.Document.Title");
     artist_ = CreateLabel(*bar_, {}, L"", "Editor.Document.Artist");
     pattern_ = CreateLabel(*bar_, {}, L"", "Editor.Document.Pattern");
@@ -112,9 +117,10 @@ void EditorMenuBar::Restyle()
     Tint(*modeBadge_, looks.modeBadge);
     for (Visual2DNode *button : {file_.Get(), edit_.Get()})
         button->GetComponent<ButtonStyleComponent>()->SetStyle(looks.menuButton);
+    TabStyle tabs = looks.tabs;
+    tabs.gap = editor_layout::TabGap;
+    ui_kit::TabsOf(*tabs_).SetStyle(std::move(tabs));
 }
-
-
 
 void EditorMenuBar::Resize(const float frameWidth, const float scale)
 {
@@ -131,14 +137,14 @@ void EditorMenuBar::Resize(const float frameWidth, const float scale)
 void EditorMenuBar::LayoutDocument()
 {
     using editor_ui::EstimateTextWidth;
-    // Title · artist [difficulty] and the unsaved dot read left to right after the menus.
+    // Title · artist [difficulty] and the unsaved dot read left to right after the tabs.
     const float right = width_ - EdgeGap - BadgeWidth - EdgeGap;
-    float x = DocumentLeft;
+    float x = tabsRight_ + editor_layout::DocumentGap;
     const auto place = [&](Visual2DNode &node, const std::wstring &text, const float size) {
         const float line = size * LineShare;
         const float w = std::min(EstimateTextWidth(text, size) + 4, std::max(0.0F, right - x));
         node.SetBounds({x, (Height - line) * .5F, w, line});
-        x += w + DocumentGap;
+        x += w + NameGap;
     };
     const auto &looks = theme_->Editor();
     place(*title_, document_.title, looks.title.size);
@@ -149,7 +155,7 @@ void EditorMenuBar::LayoutDocument()
     {
         newBadge_->SetBounds({x, (Height - NewHeight) * .5F, NewWidth, NewHeight});
         newLabel_->SetBounds({0, 1, NewWidth, NewHeight - 2});
-        x += NewWidth + DocumentGap;
+        x += NewWidth + NameGap;
     }
     dirtyDot_->SetBounds({x, (Height - DotSize) * .5F, DotSize, DotSize});
     modeBadge_->SetBounds({width_ - EdgeGap - BadgeWidth, BadgeTop, BadgeWidth, BadgeHeight});
@@ -174,6 +180,19 @@ void EditorMenuBar::Show(const EditorMenuDocument &document, const bool dirty)
     ShowText(fonts, *modeLabel_, document_.mode, looks.mode, TextAlignment::Center);
     ShowText(fonts, *newLabel_, std::wstring(texts_->Get("Editor.newBadge")), looks.newLabel, TextAlignment::Center);
     dirtyDot_->SetVisible(dirty);
+    LayoutDocument();
+}
+
+void EditorMenuBar::ShowTabs(std::vector<Tab> tabs, const std::size_t chosen)
+{
+    if (bar_ == nullptr)
+        return;
+    const float width = editor_nodes::TabsWidth(tabs, editor_layout::TabGap);
+    tabs_->SetBounds({TabsLeft, 0, width, Height});
+    auto &group = ui_kit::TabsOf(*tabs_);
+    group.SetTabs(std::move(tabs));
+    group.SetChosen(chosen);
+    tabsRight_ = TabsLeft + width;
     LayoutDocument();
 }
 
@@ -232,24 +251,30 @@ EditorMenuBar::Answer EditorMenuBar::Handle(const Action &action)
 {
     if (bar_ == nullptr)
         return {};
+    if (action.source == tabs_->Id())
+        return {true, std::nullopt, action.SelectedIndex()};
     for (const EditorMenu menu : {EditorMenu::File, EditorMenu::Edit})
     {
-        if (action.source != ButtonOf(menu).Id())
-            continue;
-        if (action.Type() == ActionType::Clicked)
-            Toggle(menu, false);
-        const auto chosen = action.SelectedIndex();
-        const auto items = Items(menu);
-        if (chosen.has_value() && *chosen < items.size())
-        {
-            open_.reset();
-            return {true, items[*chosen].action};
-        }
-        if (action.Type() == ActionType::Dismissed)
-            open_.reset();
-        return {true, std::nullopt};
+        if (action.source == ButtonOf(menu).Id())
+            return HandleMenu(menu, action);
     }
     return {};
+}
+
+EditorMenuBar::Answer EditorMenuBar::HandleMenu(const EditorMenu menu, const Action &action)
+{
+    if (action.Type() == ActionType::Clicked)
+        Toggle(menu, false);
+    const auto chosen = action.SelectedIndex();
+    const auto items = Items(menu);
+    if (chosen.has_value() && *chosen < items.size())
+    {
+        open_.reset();
+        return {true, items[*chosen].action, std::nullopt};
+    }
+    if (action.Type() == ActionType::Dismissed)
+        open_.reset();
+    return {true, std::nullopt, std::nullopt};
 }
 
 bool EditorMenuBar::Contains(const Visual2DNode &node) const noexcept
@@ -267,6 +292,7 @@ void EditorMenuBar::Shutdown() noexcept
     bar_.Reset();
     file_.Reset();
     edit_.Reset();
+    tabs_.Reset();
     title_.Reset();
     artist_.Reset();
     pattern_.Reset();
