@@ -350,7 +350,8 @@ void MusicSelectView::RefreshPlayOptionsBadge()
 {
     if (parts_)
         parts_->footer.ShowChangedOptions(
-            ChangedPlayOptionCount(selection_.CurrentPlayOptions(), ModeOptionDefinitions(selection_.Mode())));
+            ChangedPlayOptionCount(PlayOptionsIn(selection_.Mode(), selection_.CurrentPlayOptions()),
+                                   ModeOptionDefinitions(selection_.Mode())));
 }
 
 void MusicSelectView::RefreshSearchPresentation()

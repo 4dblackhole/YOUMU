@@ -51,6 +51,18 @@ std::vector<ModeOptionDefinition> ModeOptionDefinitions(std::string_view id)
     return mode ? mode->OptionDefinitions() : std::vector<ModeOptionDefinition>{};
 }
 
+bool CanAutoPlay(std::string_view id)
+{
+    const auto mode = TryCreatePlayGameMode(id);
+    return mode && mode->CanAutoPlay();
+}
+
+PlayOptions PlayOptionsIn(std::string_view id, PlayOptions options)
+{
+    options.autoPlay = options.autoPlay && CanAutoPlay(id);
+    return options;
+}
+
 std::optional<std::size_t> CountPlayableNotes(
     const PatternDocument& pattern, const EffectDocument& effects, std::stop_token stop)
 {

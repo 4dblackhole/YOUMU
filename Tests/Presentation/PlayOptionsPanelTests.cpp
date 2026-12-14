@@ -90,7 +90,7 @@ namespace
     // The song selection's subject: Taiko with its options, and a chart of base BPM 130.
     PlayOptionsSubject Taiko(std::optional<double> baseBpm = 130.0)
     {
-        return {"Taiko", TaikoOptionDefinitions(), baseBpm};
+        return {"Taiko", TaikoOptionDefinitions(), baseBpm, true};
     }
     // A panel on its own Canvas, with the fixture's texts, assets, theme and skin; the panel goes before the Canvas.
     struct Fixture
@@ -167,8 +167,8 @@ namespace
               "The second tab is named after the selected mode, from the texts.");
         for (const auto *general : {"PlayOptions.scrollSpeed.Box", "PlayOptions.accelerate.Box", "PlayOptions.judgeLevel.Box",
                                     "PlayOptions.HpGauge", "PlayOptions.metronome", "PlayOptions.ignoreScroll",
-                                    "PlayOptions.musicPitch", "PlayOptions.hitPitch"})
-            Check(Shown(canvas, general), "General shows the speed, Accelerate, JudgeLevel, HP and Metronome cards.");
+                                    "PlayOptions.musicPitch", "PlayOptions.hitPitch", "PlayOptions.autoPlay"})
+            Check(Shown(canvas, general), "General shows the speed, Accelerate, JudgeLevel, HP, Metronome and Auto cards.");
         for (const auto *mode : {"PlayOptions.mirror", "PlayOptions.random", "PlayOptions.probability.Box",
                                  "PlayOptions.seed.Field", "PlayOptions.MaxStrokes.Tabs"})
             Check(!Shown(canvas, mode), "General hides the mode's options.");
@@ -255,6 +255,68 @@ namespace
         canvas.Update(0.0);
         Check(countNodes(canvas.Root()) == nodesBefore, "Replacing the mode option cards 300 times keeps one set.");
         std::cout << "Play options switch rows: name and switch presses passed." << std::endl;
+    }
+
+    // Auto: the last card of General's right column. It stays on from opening to opening, counts as one on the badge,
+    // Reset turns it off, and in a mode that cannot play itself it shows off, takes no click and keeps its value.
+    void TestAutoPlaySwitch()
+    {
+        Fixture f;
+        auto &canvas = *f.canvas;
+        auto &panel = *f.panel;
+        const auto applied = [&panel] {
+            panel.Close();
+            return panel.TakeApplied().value();
+        };
+        panel.Open({}, Taiko());
+        canvas.Update(0.0);
+        Check(TextOf(canvas, "PlayOptions.autoPlay.Name").empty() &&
+                  Find(Find(canvas.Root(), "PlayOptions.autoPlay"), "Label").GetComponent<TextVisualComponent>()->Text() ==
+                      f.texts.Get("PlayOptions.autoPlay"),
+              "The card's name is its switch's, from the texts.");
+        // Cards of one column under each other at one distance, the last one ending inside the body.
+        const auto boundsOf = [&canvas](const std::string_view name) { return Find(canvas.Root(), name).BoundsInCanvas(); };
+        const auto judge = boundsOf("PlayOptions.overrideJudge.Card"), hp = boundsOf("PlayOptions.hpGauge.Card"),
+                   metronome = boundsOf("PlayOptions.metronome.Card"), autoPlay = boundsOf("PlayOptions.autoPlay.Card");
+        const float step = judge.y - hp.y;
+        Check(std::abs(hp.y - metronome.y - step) < .01F && std::abs(metronome.y - autoPlay.y - step) < .01F &&
+                  autoPlay.x == metronome.x,
+              "Auto stands under Metronome at the column's distance.");
+        Check(autoPlay.height == metronome.height && autoPlay.width == metronome.width && step > autoPlay.height,
+              "The cards do not overlap.");
+        const auto done = boundsOf("PlayOptions.Apply"), whole = boundsOf("PlayOptions.Panel");
+        Check(autoPlay.y >= done.y + done.height && whole.height <= 720, "The last card ends above the buttons.");
+
+        Check(!SwitchOn(canvas, "PlayOptions.autoPlay"), "Auto starts off.");
+        f.Click("PlayOptions.autoPlay");
+        const auto on = applied();
+        Check(on.autoPlay && ChangedPlayOptionCount(on, TaikoOptionDefinitions()) == 1, "Auto alone is one on the badge.");
+        panel.Open(on, Taiko());
+        Check(SwitchOn(canvas, "PlayOptions.autoPlay"), "It is still on the next time.");
+        Check(applied().autoPlay, "And closing again changes nothing.");
+
+        // A mode that cannot play itself.
+        panel.Open(on, {"Other", {}, 130.0, false});
+        Check(!SwitchOn(canvas, "PlayOptions.autoPlay") && !Find(canvas.Root(), "PlayOptions.autoPlay").IsEnabled(),
+              "Without auto play the switch is off and out of reach.");
+        Check(!panel.ProcessAction(ActionFor(canvas, "PlayOptions.autoPlay")), "It takes no click there.");
+        Check(applied().autoPlay, "What was chosen stays for the modes that can.");
+        panel.Open(on, Taiko());
+        Check(SwitchOn(canvas, "PlayOptions.autoPlay") && Find(canvas.Root(), "PlayOptions.autoPlay").IsEnabled(),
+              "Back in such a mode it is on again.");
+        f.Click("PlayOptions.Reset");
+        Check(!SwitchOn(canvas, "PlayOptions.autoPlay") && !applied().autoPlay, "Reset turns it off.");
+        // Short stress: turned 1,001 times, with its mode changing.
+        for (int round = 0; round < 1001; ++round)
+        {
+            panel.Open(panel.TakeApplied().value_or(PlayOptions{}), {"Other", {}, 130.0, false});
+            panel.Close();
+            panel.Open(panel.TakeApplied().value(), Taiko());
+            f.Click("PlayOptions.autoPlay");
+            panel.Close();
+        }
+        Check(panel.TakeApplied().value().autoPlay, "Every turn counts once.");
+        std::cout << "Play options Auto: place, badge, reset, a mode without it passed." << std::endl;
     }
 
     // BPM and x turn into each other through the selected chart's base BPM (130 BPM at x1.20 is 156), and the value in
@@ -590,7 +652,14 @@ namespace
             Check(Find(canvas_->Root(), "PlayOptions.Badge").IsVisible() &&
                       Find(Find(canvas_->Root(), "PlayOptions.Badge"), "Count").GetComponent<TextVisualComponent>()->Text() == L"1",
                   "A changed scroll speed shows a badge of one.");
+            // Taiko can play itself, so song select's panel offers Auto; the badge counts it with the speed.
+            Click("PlayOptions.autoPlay"); Click("PlayOptions.Apply");
+            Check(selection_.CurrentPlayOptions().autoPlay &&
+                      Find(Find(canvas_->Root(), "PlayOptions.Badge"), "Count").GetComponent<TextVisualComponent>()->Text() == L"2",
+                  "Auto is chosen in song select and counted on the badge.");
+            Click("PlayOptions"); static_cast<void>(view_->Update({}, .2));
             Click("PlayOptions.Reset"); Click("PlayOptions.Apply");
+            Check(!selection_.CurrentPlayOptions().autoPlay, "Reset turns Auto off there too.");
             Check(selection_.CurrentPlayOptions().scrollSpeed == 1 && !Find(canvas_->Root(), "PlayOptions.Overlay").IsVisible(),
                   "Actual pointer Reset then Close applies the default.");
             // F1 opens the panel straight from song selection; inside it F2 resets and F1 closes and applies.
@@ -682,6 +751,7 @@ void TestPlayOptionsPanel()
 {
     TestSwitchRowPress();
     TestPanes();
+    TestAutoPlaySwitch();
     TestUnits();
     TestUntouchedValuesKept();
     TestPitchSwitches();

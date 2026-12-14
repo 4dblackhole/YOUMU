@@ -19,6 +19,8 @@ struct ModeLoadResult
     bool cancelled{};
 
     [[nodiscard]] bool Succeeded() const noexcept;
+    // Why a load that did not succeed failed (UTF-8): its first diagnostic.
+    [[nodiscard]] std::string Problem() const;
     [[nodiscard]] static ModeLoadResult Cancelled()
     {
         ModeLoadResult result;
@@ -50,6 +52,8 @@ class IPlayGameMode
     // and options (Mode/Replay/AutoPlay.h). It uses the mode's default keys (InputLayout), not the player's. Nothing
     // for a mode that cannot play itself.
     [[nodiscard]] virtual std::optional<AttemptReplay> CreateAutoPlay(const PlaySession &session) const;
+    // Whether CreateAutoPlay gives one, asked before there is a session; a mode overrides both or neither.
+    [[nodiscard]] virtual bool CanAutoPlay() const noexcept;
     // The integer play options this mode declares for itself (ModeOptionDefinition). The option panels, record
     // filters and records show and store exactly these; a mode without any keeps the empty default.
     [[nodiscard]] virtual std::vector<ModeOptionDefinition> OptionDefinitions() const;

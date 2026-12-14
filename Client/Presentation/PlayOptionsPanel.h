@@ -12,7 +12,7 @@
 
 // Options that differ from a plain play, counted by group as the Play options badge shows them: scroll speed or
 // unit, Accelerate, either pitch setting, JudgeLevel override, Mirror, Random, NSV (ignore scroll effects),
-// Metronome, a non-default HP gauge, and each of the current mode's options (`modeOptions`) away from its default.
+// Metronome, a non-default HP gauge, Auto, and each of the current mode's options (`modeOptions`) away from its default.
 [[nodiscard]] inline std::size_t ChangedPlayOptionCount(const PlayOptions &options,
                                                         std::span<const ModeOptionDefinition> modeOptions)
 {
@@ -23,7 +23,7 @@
                        options.preserveHitSoundPitch != plain.preserveHitSoundPitch;
     const std::array changed{scroll, rate, pitch, options.judgeLevel.has_value(),
                              options.mirror, options.random.enabled, options.ignoreScrollEffects, options.metronome,
-                             options.hpGauge != plain.hpGauge};
+                             options.hpGauge != plain.hpGauge, options.autoPlay};
     const auto modeChanged = std::ranges::count_if(modeOptions, [&options](const ModeOptionDefinition &definition)
                                                    { return ModeOptionValue(options.modeOptions, definition) !=
                                                             definition.defaultValue; });
@@ -37,6 +37,8 @@ struct PlayOptionsSubject
     std::string mode;
     std::vector<ModeOptionDefinition> modeOptions;
     std::optional<double> baseBpm;
+    // Whether the mode can play itself; without it the Auto switch stays off and takes no input.
+    bool canAutoPlay{};
 };
 
 // Play options (UI-02 flat modal, Docs/Features/Gameplay/PlayOptions.md): a General tab with the options of every
@@ -81,8 +83,19 @@ class PlayOptionsPanel final
     static constexpr std::array<float, 2> UnitTabWidths{33.1F, 11.3F};
     static constexpr float UnitTabGap = 16, ModeTabGap = 8, BoxWidth = 72;
     enum Box : std::size_t { Speed, Rate, Judge, Probability, BoxCount };
-    enum Flag : std::size_t { Mirror, Random, Nsv, Metronome, MusicPitch, HitPitch, OverrideJudge, FlagCount };
-    enum Card : std::size_t { SpeedCard, RateCard, JudgeCard, HpCard, MetronomeCard, MirrorCard, RandomCard, CardCount };
+    enum Flag : std::size_t { Mirror, Random, Nsv, Metronome, MusicPitch, HitPitch, OverrideJudge, AutoPlay, FlagCount };
+    enum Card : std::size_t
+    {
+        SpeedCard,
+        RateCard,
+        JudgeCard,
+        HpCard,
+        MetronomeCard,
+        MirrorCard,
+        RandomCard,
+        AutoPlayCard,
+        CardCount
+    };
     // A card: its fill and frame lines, its icon and, for a card that is not a switch, its name.
     struct CardNodes
     {
@@ -135,8 +148,11 @@ class PlayOptionsPanel final
     void ToggleFlag(std::size_t index);
     bool &FlagValue(Flag flag);
     // Whether a flag's switch shows on. A Pitch switch is on when the pitch follows Accelerate, the opposite of its
-    // saved preserve value (PlayOptions::preserveMusicPitch, preserveHitSoundPitch); the others show their value.
+    // saved preserve value (PlayOptions::preserveMusicPitch, preserveHitSoundPitch), and one out of reach shows off;
+    // the others show their value.
     [[nodiscard]] bool SwitchOn(Flag flag);
+    // Whether a flag's switch takes input: Auto only in a mode that can play itself.
+    [[nodiscard]] bool SwitchReachable(Flag flag) const noexcept { return flag != AutoPlay || subject_.canAutoPlay; }
     [[nodiscard]] PlayOptions::ScrollUnit &UnitOf(Box box);
     [[nodiscard]] double &ValueOf(Box box);
 

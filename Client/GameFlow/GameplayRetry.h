@@ -11,7 +11,8 @@
 
 // Retry from the result screen (after a play or from a record) starts the play the way song select does:
 // PlaySessionLoader opens the chart on a worker and the play Scene is entered only with that validated
-// session (GameplayLaunchStore::SetValidated). A chart that no longer opens stays on the result screen.
+// session (GameplayLaunchStore::SetValidated). A chart that no longer opens stays on the result screen. The options are
+// the attempt's, so a retry of an auto play is an auto play.
 class GameplayRetry final : public IResultLaunch
 {
   public:
@@ -35,10 +36,9 @@ class GameplayRetry final : public IResultLaunch
         auto loaded = loader_.Poll();
         if (!loaded)
             return {};
-        if (!loaded->Succeeded())
-            return {Progress::State::Failed,
-                    loaded->diagnostics.empty() ? std::string{} : loaded->diagnostics.front().message};
-        store_.SetValidated(played_, std::move(loaded->session));
+        if (auto *const problem = std::get_if<std::string>(&*loaded))
+            return {Progress::State::Failed, std::move(*problem)};
+        store_.SetValidated(played_, std::get<PreparedPlay>(std::move(*loaded)));
         if (!scenes.ChangeScene(RhythmTestSceneId))
             throw std::runtime_error("Failed to retry the completed pattern.");
         return {Progress::State::Entered, {}};

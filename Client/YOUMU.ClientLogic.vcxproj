@@ -27,6 +27,8 @@
     <ClCompile Include="Screenshots\ScreenshotNotice.cpp" />
     <ClInclude Include="GameFlow\GameplayLaunchStore.h" />
     <ClInclude Include="GameFlow\ReplayLaunch.h" />
+    <ClInclude Include="GameFlow\AutoPlayLaunch.h" />
+    <ClCompile Include="GameFlow\AutoPlayLaunch.cpp" />
     <ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorTool.h" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongSelectionState.h" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\MusicPlayerState.h" />

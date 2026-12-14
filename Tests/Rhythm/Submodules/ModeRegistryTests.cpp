@@ -23,12 +23,28 @@ namespace tests
             Require(!layout.bindings.empty(), "A playable mode must declare at least one input binding.");
             Require(std::holds_alternative<ModeInputLayout>(ResolveInputLayout(layout, {})),
                     "A mode's default layout must resolve: " + layout.modeId);
+            // Whether Auto can be chosen and whether there is a play to show are one answer.
+            PatternDocument pattern;
+            pattern.mode = layout.modeId;
+            const auto opened = mode->CreateSession(pattern);
+            Require(opened.Succeeded() && mode->CreateAutoPlay(*opened.session).has_value() == CanAutoPlay(layout.modeId),
+                    "A mode says it can play itself exactly when it does: " + layout.modeId);
+            PlayOptions options;
+            options.autoPlay = options.mirror = true;
+            Require(PlayOptionsIn(layout.modeId, options).autoPlay == CanAutoPlay(layout.modeId) &&
+                        !PlayOptionsIn(layout.modeId, {}).autoPlay,
+                    "Auto stays as chosen in a mode that can play itself: " + layout.modeId);
         }
 
         for (const std::string_view unknown : {"", "Unknown", "taiko"})
         {
             Require(!IsSupportedPlayGameMode(unknown), "Mode ids are exact registry keys.");
             Require(!TryCreatePlayGameMode(unknown), "Creating an unregistered mode must fail before a session exists.");
+            PlayOptions options;
+            options.autoPlay = options.mirror = true;
+            const auto there = PlayOptionsIn(unknown, options);
+            Require(!CanAutoPlay(unknown) && !there.autoPlay && there.mirror,
+                    "Only Auto is off where the mode cannot play itself.");
         }
 
         PatternDocument unregistered;

@@ -46,6 +46,21 @@ double RecordedHp::PercentAt(const RhythmTime time) const noexcept
     return next == curve_.begin() ? 0.0 : std::prev(next)->percent;
 }
 
+ReplayScript MakeReplayScript(const PlayResultSummary &played, std::vector<AttemptJudgedStep> steps,
+                              const RhythmDuration localOffsetChange)
+{
+    ReplayScript script;
+    script.steps = InPlayOrder(std::move(steps));
+    script.hp = RecordedHp(played);
+    script.controls = played.controls;
+    script.start = played.initialTime;
+    // Retire after a Resume ends the attempt before the latest time it reached.
+    script.end = script.steps.empty() ? played.endTime : std::max(played.endTime, script.steps.back().playsAt);
+    script.endReason = played.endReason;
+    script.localOffsetChange = localOffsetChange;
+    return script;
+}
+
 std::variant<ReplayScript, ReplayProblem> OpenReplay(PlaySession &session, const AttemptReplay &replay,
                                                      const IPlayResult &recorded)
 {
@@ -53,17 +68,7 @@ std::variant<ReplayScript, ReplayProblem> OpenReplay(PlaySession &session, const
     if (const auto *problem = std::get_if<ReplayProblem>(&run))
         return *problem;
     auto &played = std::get<ReplayRun>(run);
-    const auto &summary = played.result->Summary();
-    ReplayScript script;
-    script.steps = InPlayOrder(std::move(played.steps));
-    script.hp = RecordedHp(summary);
-    script.controls = summary.controls;
-    script.start = summary.initialTime;
-    // Retire after a Resume ends the attempt before the latest time it reached.
-    script.end = script.steps.empty() ? summary.endTime : std::max(summary.endTime, script.steps.back().playsAt);
-    script.endReason = summary.endReason;
-    script.localOffsetChange = replay.localOffsetChange;
-    return script;
+    return MakeReplayScript(played.result->Summary(), std::move(played.steps), replay.localOffsetChange);
 }
 
 std::optional<ReplayPlayback::Played> ReplayPlayback::Next(PlaySession &session, const RhythmTime time)

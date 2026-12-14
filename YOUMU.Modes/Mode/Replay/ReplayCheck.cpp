@@ -50,24 +50,6 @@ namespace
                           summary.processedNotes,   summary.maximumCombo, summary.pauseMenuUsed,
                           summary.IsCleared()};
     }
-
-    // Plays the whole replay (see RunReplay); nothing when its keys do not fit the session's mode.
-    [[nodiscard]] std::optional<ReplayRun> RunWhole(PlaySession &session, const AttemptReplay &replay,
-                                                    const PlayResultSummary &recorded)
-    {
-        if (!UseReplayKeys(session, replay))
-            return std::nullopt;
-        const auto gauge = CreateSessionHpGauge(session);
-        session.SetHpGauges(std::array{std::ref(*gauge)});
-        session.SetResultInitialTime(recorded.initialTime);
-        for (const auto &step : replay.log.Steps())
-            RunAttemptStep(session, step);
-        ReplayRun run;
-        run.steps = session.JudgedSteps();
-        run.result = session.TakeResult(recorded.endReason, recorded.endTime, replay.localOffsetChange);
-        session.SetHpGauges({}); // The session must not keep the gauge that ends here.
-        return run;
-    }
 } // namespace
 
 void RunAttemptStep(PlaySession &session, const AttemptStep &step)
@@ -86,27 +68,36 @@ bool UseReplayKeys(PlaySession &session, const AttemptReplay &replay)
     return true;
 }
 
-std::variant<std::unique_ptr<IPlayResult>, ReplayProblem> RunReplay(PlaySession &session, const AttemptReplay &replay,
-                                                                    const PlayResultSummary &recorded)
+std::variant<ReplayRun, ReplayProblem> RunReplay(PlaySession &session, const AttemptReplay &replay,
+                                                 const PlayResultSummary &recorded)
 {
-    auto run = RunWhole(session, replay, recorded);
-    if (!run)
+    if (!UseReplayKeys(session, replay))
         return ReplayProblem::Damaged;
-    return std::move(run->result);
+    const auto gauge = CreateSessionHpGauge(session);
+    session.SetHpGauges(std::array{std::ref(*gauge)});
+    session.SetResultInitialTime(recorded.initialTime);
+    for (const auto &step : replay.log.Steps())
+        RunAttemptStep(session, step);
+    ReplayRun run;
+    run.steps = session.JudgedSteps();
+    run.result = session.TakeResult(recorded.endReason, recorded.endTime, replay.localOffsetChange);
+    session.SetHpGauges({}); // The session must not keep the gauge that ends here.
+    return run;
 }
 
 std::variant<ReplayRun, ReplayProblem> RunCheckedReplay(PlaySession &session, const AttemptReplay &replay,
                                                         const IPlayResult &recorded)
 {
-    auto run = RunWhole(session, replay, recorded.Summary());
-    if (!run)
-        return ReplayProblem::Damaged;
-    const auto &played = *run->result;
+    auto run = RunReplay(session, replay, recorded.Summary());
+    const auto *whole = std::get_if<ReplayRun>(&run);
+    if (whole == nullptr)
+        return run;
+    const auto &played = *whole->result;
     const bool same = JudgedColumns(played.Summary()) == JudgedColumns(recorded.Summary()) &&
                       played.SaveDetail() == recorded.SaveDetail();
     if (!same)
         return ReplayProblem::ResultDiffers;
-    return std::move(*run);
+    return run;
 }
 
 std::optional<ReplayProblem> CheckReplay(PlaySession &session, const AttemptReplay &replay,

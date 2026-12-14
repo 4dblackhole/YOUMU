@@ -4533,21 +4533,22 @@ int main()
         sessions.Start({pattern.patternPath, pattern.effectPath, playable->audioPath, pattern.pattern.mode});
         Check(sessions.Busy(), "A session worker must retain its job until publication.");
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
-        std::optional<ModeLoadResult> loaded;
+        std::optional<PlaySessionLoader::Result> loaded;
         while (!(loaded = sessions.Poll()) && std::chrono::steady_clock::now() < deadline)
             std::this_thread::sleep_for(std::chrono::milliseconds{1});
-        Check(loaded && loaded->Succeeded() && !sessions.Busy(),
+        Check(loaded && std::holds_alternative<PreparedPlay>(*loaded) && !sessions.Busy(),
               "The worker must create and transfer a real playable session without loading on Poll.");
-        Check(!loaded->session->Gear().Lanes().empty(),
+        const auto &session = std::get<std::unique_ptr<PlaySession>>(std::get<PreparedPlay>(*loaded));
+        Check(!session->Gear().Lanes().empty(),
               "The worker must create and transfer a real playable session without loading on Poll.");
-        Check(pattern.noteCount == loaded->session->PlayableNoteCount(),
+        Check(pattern.noteCount == session->PlayableNoteCount(),
               "Displayed catalog counts must equal the playable session logical note objects.");
         sessions.Start({"missing-regression.ymp", {}, "missing.mp3", "Taiko"});
         loaded.reset();
         while (!(loaded = sessions.Poll()) && std::chrono::steady_clock::now() < deadline)
             std::this_thread::sleep_for(std::chrono::milliseconds{1});
-        Check(loaded && !loaded->Succeeded() && !loaded->diagnostics.empty(),
-              "A failed pattern worker must return diagnostics instead of throwing on the UI thread.");
+        Check(loaded && std::holds_alternative<std::string>(*loaded) && !std::get<std::string>(*loaded).empty(),
+              "A failed pattern worker must return its cause instead of throwing on the UI thread.");
         loader.Refresh(assets.UserSongsRoot());
         const auto repeated = AwaitCatalog(loader);
         Check(first.songs.size() == repeated.songs.size() && first.PatternCount() == repeated.PatternCount(),
