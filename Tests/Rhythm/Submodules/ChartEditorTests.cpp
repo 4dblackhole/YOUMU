@@ -353,7 +353,7 @@ namespace tests
 
         PatternDocument p;
         p.baseBpm = 120;
-        p.makers = {"테스트"};
+        p.makers = {PatternMaker{"테스트", "Test"}, PatternMaker{"둘째", "Second"}};
         p.tags = {"editor"};
         ChartEditor editor(p);
         RequireEdit(editor.AddNote({0, {1, 4}}, 1));

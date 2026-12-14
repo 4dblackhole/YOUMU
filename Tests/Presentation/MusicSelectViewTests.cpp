@@ -745,7 +745,7 @@ namespace
         EditCatalog(state, [&](auto &catalog) { catalog.songs[0].music.names = {"Alpha", "Alpha Alias"}; });
         EditCatalog(state, [&](auto &catalog) { catalog.songs[0].patterns[0].pattern.name = "Konpaku Sariel Extremely Long Inner Oni Remix Edition"; });
         EditCatalog(state, [&](auto &catalog) { catalog.songs[1].patterns[0].pattern.name = "EXTREME"; });
-        EditCatalog(state, [&](auto &catalog) { catalog.songs[1].patterns[0].pattern.makers = {"MAKER"}; });
+        EditCatalog(state, [&](auto &catalog) { catalog.songs[1].patterns[0].pattern.makers = {PatternMaker{"MAKER"}}; });
         EditCatalog(state, [&](auto &catalog) { catalog.songs[2].patterns[0].pattern.name = "Oni"; });
         state.RebuildVisibleSongs();
         SkinSetSelection skinSelection{assets};
@@ -1748,8 +1748,8 @@ namespace
             song.music.names = {"Angel Dream", "", "天使の夢", "천사의 꿈", "Alias four", "Alias five"};
             song.music.artists = {"Artist A", "Artist B", "Artist C", "Artist D", "Artist E"};
             song.patterns.resize(2);
-            song.patterns[0].pattern.makers = {"Maker A", "Maker B", "Maker C", "Maker D"};
-            song.patterns[1].pattern.makers = {"Other maker"};
+            song.patterns[0].pattern.makers = {PatternMaker{"Maker A"}, PatternMaker{"Maker B"}, PatternMaker{"Maker C"}, PatternMaker{"Maker D"}};
+            song.patterns[1].pattern.makers = {PatternMaker{"Other maker"}};
             EditCatalog(state, [&](auto &catalog) { catalog.songs.push_back(song); });
             for (int i = 0; i < 20; ++i)
             {
@@ -4394,8 +4394,7 @@ namespace
         kana.patterns[0].patternPath = "build/notation/kana.ymp";
         kana.patterns[0].pattern.name = "\xE3\x82\xBD";
         kana.patterns[0].pattern.romanizedName = "Soflan";
-        kana.patterns[0].pattern.makers = {"\xE9\xAD\x82"};
-        kana.patterns[0].pattern.romanizedMaker = "Tamashii";
+        kana.patterns[0].pattern.makers = {PatternMaker{"\xE9\xAD\x82", "Tamashii"}};
         latin.metadataPath = "build/notation/latin.ymm";
         latin.music.names = {"Middle"};
         latin.patterns.resize(1);

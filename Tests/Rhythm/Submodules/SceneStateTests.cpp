@@ -511,13 +511,13 @@ namespace tests
         kana.patterns.resize(1);
         kana.patterns[0].pattern.name = "\xE3\x82\xBD";
         kana.patterns[0].pattern.romanizedName = "Soflan";
-        kana.patterns[0].pattern.makers = {"\xE9\xAD\x82", "Guest"};
+        kana.patterns[0].pattern.makers = {PatternMaker{"\xE9\xAD\x82"}, PatternMaker{"Guest"}};
         latin.metadataPath = "latin/Music/latin.ymm";
         latin.music.names = {"Middle"};
         latin.music.artists = {"Artist"};
         latin.patterns.resize(1);
         latin.patterns[0].pattern.name = "Oni";
-        latin.patterns[0].pattern.makers = {"Maker"};
+        latin.patterns[0].pattern.makers = {PatternMaker{"Maker"}};
 
         using enum TextNotation;
         Require(SongTitle(kana, First) == L"\u30AA\u30E2\u30A4" && SongTitle(kana, Romanized) == L"Aaa" &&
@@ -531,18 +531,29 @@ namespace tests
         // Makers are different people, so another maker never stands in for the first one's romanization.
         Require(MakerName(kana.patterns[0], Romanized) == L"\u9B42" && MakerName(kana.patterns[0], First) == L"\u9B42",
                 "Without a romanized line the representative maker is shown as written.");
-        kana.patterns[0].pattern.romanizedMaker = "Tamashii";
+        kana.patterns[0].pattern.makers[0].romanized = "Tamashii";
         Require(MakerName(kana.patterns[0], Romanized) == L"Tamashii" && MakerName(kana.patterns[0], First) == L"\u9B42",
-                "The makers' romanized line replaces the representative maker.");
+                "The maker's own romanized name replaces the representative maker.");
+        // The tooltip names everybody once in the chosen notation; who has no romanized name stays as written.
+        kana.patterns[0].pattern.makers.push_back({"\xE5\xB9\xBD", "Yuu"});
+        kana.patterns[0].pattern.makers.push_back({});
+        Require(AllMakers(kana.patterns[0], Romanized) == L"Tamashii \u00B7 Guest \u00B7 Yuu" &&
+                    AllMakers(kana.patterns[0], First) == L"\u9B42 \u00B7 Guest \u00B7 \u5E7D" &&
+                    AllMakers(SongCatalogPattern{}, First).empty(),
+                "The makers' tooltip follows the chosen notation.");
         SongCatalogEntry unnamed;
         unnamed.metadataPath = "x/Music/file name.ymm";
         Require(SongTitle(unnamed, Romanized) == L"file name" && SongArtist(unnamed, Romanized) == L"\u2014" &&
                     ArtistName(unnamed, First).empty(),
                 "A song without names still shows its file name and a dash for the artist.");
-        Require(AllNames(kana.music.names, kana.music.romanizedName) == L"Aaa \u00B7 \u30AA\u30E2\u30A4" &&
+        Require(AllNames({"", "A", "R", "B"}, "R") == L"A \u00B7 R \u00B7 B" && AllNames({"R"}, "R") == L"R",
+                "The romanized line follows the first notation and is named once.");
+        Require(AllNames({"A", "B"}, {}) == L"A \u00B7 B" && AllNames({}, "R") == L"R",
+                "A block without a romanized line or without notations lists what it has.");
+        Require(AllNames(kana.music.names, kana.music.romanizedName) == L"\u30AA\u30E2\u30A4 \u00B7 Aaa" &&
                     NameCount(kana.music.names, kana.music.romanizedName) == 2 &&
                     NameCount(latin.music.names, latin.music.romanizedName) == 1,
-                "Tooltips list the romanized line before the notations.");
+                "Tooltips list the romanized line after the first notation.");
 
         SongSelectionState state;
         EditCatalog(state, [&](auto &catalog) { catalog.songs = {latin, kana}; });

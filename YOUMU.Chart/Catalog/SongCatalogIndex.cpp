@@ -139,10 +139,12 @@ namespace
     {
         out.Number(doc.version); out.Path(doc.effectFile);
         out.Path(doc.backgroundFile); out.Number(doc.backgroundOffsetX); out.Number(doc.backgroundOffsetY);
-        out.Strings(doc.makers); out.Strings(doc.tags); out.Text(doc.name); out.Text(doc.mode);
+        out.Count(doc.makers.size());
+        for (const auto &maker : doc.makers) { out.Text(maker.name); out.Text(maker.romanized); }
+        out.Strings(doc.tags); out.Text(doc.name); out.Text(doc.mode);
         out.Number(doc.patternOffsetMilliseconds); out.Number(doc.baseBpm); out.Number(doc.judgementLevel.Value());
         out.Number(doc.hpLevel.Value());
-        out.Text(doc.romanizedName); out.Text(doc.romanizedMaker);
+        out.Text(doc.romanizedName);
         out.Number(static_cast<std::uint8_t>(doc.previewMilliseconds.has_value()));
         if (doc.previewMilliseconds) out.Number(*doc.previewMilliseconds);
     }
@@ -150,11 +152,17 @@ namespace
     {
         doc.version = in.Number<int>(); doc.effectFile = in.Path();
         doc.backgroundFile = in.Path(); doc.backgroundOffsetX = in.Number<double>(); doc.backgroundOffsetY = in.Number<double>();
-        doc.makers = in.Strings(); doc.tags = in.Strings(); doc.name = in.Text(); doc.mode = in.Text();
+        const auto makers = in.Count();
+        for (std::uint32_t i = 0; i < makers; ++i)
+        {
+            auto name = in.Text();
+            doc.makers.push_back({std::move(name), in.Text()});
+        }
+        doc.tags = in.Strings(); doc.name = in.Text(); doc.mode = in.Text();
         doc.patternOffsetMilliseconds = in.Number<double>(); doc.baseBpm = in.Number<double>();
         doc.judgementLevel = JudgeLevel{in.Number<double>()};
         doc.hpLevel = HpLevel{in.Number<double>()};
-        doc.romanizedName = in.Text(); doc.romanizedMaker = in.Text();
+        doc.romanizedName = in.Text();
         if (in.Number<std::uint8_t>() != 0) doc.previewMilliseconds = in.Number<std::int64_t>();
     }
     // Effect bodies aren't needed by song selection; their parse diagnostics are.
