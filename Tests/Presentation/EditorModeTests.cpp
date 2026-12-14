@@ -1534,7 +1534,8 @@ Singular: 1/(u-0.1)^2
         state.Initialize();
         // The Volume head shows the value at the cursor, which sits on the failing point.
         Accept(state.Seek(200));
-        EditorView view(visuals, state, texts, skin, theme);
+        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme);
+        EditorView &view = *viewOwner;
         view.Initialize(services);
         Check(state.Status() == "curve-failure.yme:4 [HitSound] Interpolation result must be finite.",
               "A curve failure must reach the status line with its YME line instead of failing the build.");
