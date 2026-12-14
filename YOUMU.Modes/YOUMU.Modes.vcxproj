@@ -54,6 +54,8 @@
     <ClCompile Include="Taiko\TaikoAutoPlay.cpp" />
     <ClInclude Include="Mode\Replay\ReplayCheck.h" />
     <ClCompile Include="Mode\Replay\ReplayCheck.cpp" />
+    <ClInclude Include="Mode\Replay\ReplayPlayback.h" />
+    <ClCompile Include="Mode\Replay\ReplayPlayback.cpp" />
     <ClInclude Include="Mode\Replay\ReplayFormat.h" />
     <ClCompile Include="Mode\Replay\ReplayFormat.cpp" />
     <ClInclude Include="Mode\Replay\ReplayProblem.h" />

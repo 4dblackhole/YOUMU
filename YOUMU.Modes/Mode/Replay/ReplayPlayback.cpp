@@ -1,0 +1,108 @@
+#include "ReplayPlayback.h"
+#include "Mode/Submodules/PlaySession.h"
+#include <algorithm>
+#include <iterator>
+#include <utility>
+
+namespace
+{
+    // Steps with the latest time reached so far, so playing never goes back.
+    [[nodiscard]] std::vector<ReplayStep> InPlayOrder(std::vector<AttemptJudgedStep> judged)
+    {
+        std::vector<ReplayStep> steps;
+        steps.reserve(judged.size());
+        RhythmTime reached = RhythmTime::min();
+        for (auto &step : judged)
+        {
+            reached = std::max(reached, StepTime(step.step));
+            steps.push_back({reached, std::move(step)});
+        }
+        return steps;
+    }
+
+    [[nodiscard]] bool TurnsHpOff(const PlayControlEvent &control) noexcept
+    {
+        return control.pauseMenuShown || control.type == PlayControlType::Rewind;
+    }
+} // namespace
+
+RecordedHp::RecordedHp(const PlayResultSummary &summary)
+{
+    if (!summary.hpGauges.empty())
+        clearPercent_ = summary.hpGauges.front().clearPercent;
+    if (summary.hpHistory)
+        curve_ = *summary.hpHistory;
+    // A local offset change moves the clock back, and a point may then be earlier than the one before it.
+    for (std::size_t i = 1; i < curve_.size(); ++i)
+        curve_[i].time = std::max(curve_[i].time, curve_[i - 1].time);
+    const auto off = std::ranges::find_if(summary.controls, TurnsHpOff);
+    if (off != summary.controls.end())
+        offFrom_ = off->from;
+}
+
+double RecordedHp::PercentAt(const RhythmTime time) const noexcept
+{
+    const auto next = std::ranges::upper_bound(curve_, time, {}, &HpHistoryPoint::time);
+    return next == curve_.begin() ? 0.0 : std::prev(next)->percent;
+}
+
+std::variant<ReplayScript, ReplayProblem> OpenReplay(PlaySession &session, const AttemptReplay &replay,
+                                                     const IPlayResult &recorded)
+{
+    auto run = RunCheckedReplay(session, replay, recorded);
+    if (const auto *problem = std::get_if<ReplayProblem>(&run))
+        return *problem;
+    auto &played = std::get<ReplayRun>(run);
+    const auto &summary = played.result->Summary();
+    ReplayScript script;
+    script.steps = InPlayOrder(std::move(played.steps));
+    script.hp = RecordedHp(summary);
+    script.controls = summary.controls;
+    script.start = summary.initialTime;
+    // Retire after a Resume ends the attempt before the latest time it reached.
+    script.end = script.steps.empty() ? summary.endTime : std::max(summary.endTime, script.steps.back().playsAt);
+    script.endReason = summary.endReason;
+    script.localOffsetChange = replay.localOffsetChange;
+    return script;
+}
+
+std::optional<ReplayPlayback::Played> ReplayPlayback::Next(PlaySession &session, const RhythmTime time)
+{
+    if (next_ == steps_.size() || steps_[next_].playsAt > time)
+        return std::nullopt;
+    return Run(session, steps_[next_++]);
+}
+
+void ReplayPlayback::MoveTo(PlaySession &session, const RhythmTime time)
+{
+    const bool back = next_ > 0 && steps_[next_ - 1].playsAt > time;
+    if (back)
+    {
+        session.Reset();
+        next_ = 0;
+        held_.Clear();
+    }
+    while (Next(session, time))
+    {
+    }
+}
+
+ReplayPlayback::Played ReplayPlayback::Run(PlaySession &session, const ReplayStep &step)
+{
+    const auto &attempt = step.judged.step;
+    const auto *input = std::get_if<AttemptInput>(&attempt);
+    Played played;
+    if (input == nullptr)
+        held_ = std::get<AttemptClock>(attempt).heldKeys;
+    else if (input->edge == InputEdge::Released)
+        held_.Erase(input->key);
+    else
+    {
+        held_.Insert(input->key);
+        played.pressedKey = input->key;
+    }
+    played.result = session.Repeat(step.judged);
+    if (StepTime(attempt) < step.playsAt)
+        played.result.audioCues.clear();
+    return played;
+}

@@ -1,0 +1,21 @@
+param(
+    [ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug',
+    [string]$FmodRoot = $env:FMOD_ROOT
+)
+$ErrorActionPreference = 'Stop'
+if (-not $FmodRoot) { throw 'Set FMOD_ROOT or pass -FmodRoot with the installed SDK path.' }
+$runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
+$units = @('Pch', 'TaikoResultHero', 'TaikoResultRing', 'ResultScene', 'RecordWriter', 'UiAlert', 'ResultViewFactory', 'TaikoResultView', 'TaikoResultGraphs', 'ResultTexts', 'UiTheme', 'UiKit',
+    'TaikoResultPanels', 'TaikoResultGraphView',
+    'RhythmTestScene', 'GameplayReplay', 'UiErrorLine', 'GameplayScreenFade', 'GameplayOffsetNotice', 'GameplaySkipButton', 'GameplayLoadingSettings', 'LoadingStartWait', 'OptionSettings', 'GameDataPaths', 'GameplaySessionController', 'GameplaySessionFactory', 'GameplayInput', 'KeyboardInputSource', 'ReplayInputSource', 'ReplayStage', 'ReplayControls', 'ReplayMarks', 'GameplayAudioSession', 'ModePresentation',
+    'GameplayState', 'GameplayPause', 'GameplayPauseMenu', 'GameplayPauseLayout', 'PauseTexts',
+    'GameplayPresenter', 'PlayBackground', 'ScreenImageRead', 'GameplayLayout', 'GameplayNoteView', 'NoteParts', 'TintedNoteLook', 'RollNoteLook', 'BuzzNoteLook', 'BalloonNoteLook', 'DengDengNoteLook', 'NoteLooks', 'GameplayNoteVisibility', 'GameplayFeedbackVisuals', 'GameplayInputView', 'GameplayHighlightView',
+    'GameplayJudgementView', 'GameplayProgressView', 'GameplayHpView', 'GameplayStatisticsView', 'LaneKeyBeam', 'GameplayTexts', 'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent', 'GameLog', 'GameplayAudioRouter', 'ContinuingMusic')
+$objects = $units | ForEach-Object { "build/obj/YOUMU.Client/x64/$Configuration/$_.obj" }
+$libraries = @('Rhythm', 'Chart', 'Modes', 'ClientLogic', 'Assets') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
+$objectDirectory = "build/obj/ReplaySceneTests/$Configuration"
+New-Item -ItemType Directory -Path $objectDirectory -Force | Out-Null
+& cl /nologo /utf-8 /std:c++20 /EHsc /W4 /analyze @runtime /DNOMINMAX /IClient /IYOUMU.Rhythm /IYOUMU.Chart /IYOUMU.Modes /IYOUMU.Assets/Public /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/ReplaySceneTests.cpp @objects @libraries "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" "/Fo$objectDirectory/" "/Febin/x64/$Configuration/ReplaySceneTests.exe" /link /OPT:NOICF /OPT:NOREF "/LIBPATH:$FmodRoot/api/core/lib/x64" "build/obj/YOUMU.Assets/x64/$Configuration/YOUMU.Assets.res" user32.lib gdi32.lib ole32.lib mfplat.lib mfreadwrite.lib mfuuid.lib
+if ($LASTEXITCODE -ne 0) { throw 'Replay scene test build failed.' }
+& "./bin/x64/$Configuration/ReplaySceneTests.exe"
+if ($LASTEXITCODE -ne 0) { throw 'Replay scene test failed.' }

@@ -437,7 +437,7 @@
 
 ## PAUSE-01 일시정지와 복원
 
-근거: 프로젝트 계약 + 사용자 확정. 구현: 구현(리플레이 재생은 미구현).
+근거: 프로젝트 계약 + 사용자 확정. 구현: 구현.
 
 - 플레이 중 ESC는 그 QPC 시각까지 판정한다. 모든 레인에 다음 타겟이 없으면 바로 정상 종료 결과로 가고,
   남아 있으면 일시정지 메뉴를 연다. 이후 입력과 held 전이는 판정에서 뺀다.
@@ -602,7 +602,7 @@
 
 ## UI-02 UI 리디자인
 
-근거: 사용자 확정. 구현: 구현([UI 리디자인](UI.md)의 "미구현" 항목과 리플레이 제외).
+근거: 사용자 확정. 구현: 구현([UI 리디자인](UI.md)의 "미구현" 항목 제외).
 
 - 타이틀, 곡 선택, 에디터 곡 선택, 플레이 옵션, 옵션, 로딩, 플레이 HUD, 일시정지, 결과, 차트 에디터, 공용 부품,
   경고 대화상자의 화면 설계가 확정이다. 설계는 [UI 리디자인](UI.md), 지금의 동작 계약은 각 기능 문서다.
@@ -661,7 +661,6 @@
 - 음악을 불러오는 방식(한꺼번에 / 더블 버퍼링)을 옵션에서 고른다. 더블 버퍼링은 음악을 6분 칸으로 나눠
   한 칸을 재생하는 동안 다음 칸을 1분에 걸쳐 불러오고, 로딩 때 첫 6분을 모두 불러온다. 프레임이 떨어지면 안 된다.
   플레이·미리듣기·에디터가 같은 코드를 쓴다.
-- 리플레이는 버튼만 있고 재생은 미구현이다([DATA-01](#data-01-결과와-기록)).
 - 한글·일본어 조합 글자의 전용 표시는 범위 밖이다(입력은 Windows 편집기).
 - 움직임 줄이기 설정은 두지 않는다.
 
@@ -672,7 +671,7 @@ SceneStateTests, SkinTests, TitlePlayerTests, EditorAudioViewTests, 화면 캡�
 
 ## DATA-01 결과와 기록
 
-근거: 사용자 확정 + 프로젝트 계약. 구현: 결과·로컬 기록과 리플레이의 저장·일치 검사 구현, 리플레이 재생·화면 미구현.
+근거: 사용자 확정 + 프로젝트 계약. 구현: 구현(리플레이 파일 내보내기 제외).
 
 - 실제 시도의 정확도·판정·오차·그룹 통계·옵션을 결과로 넘긴다. 논리 노트 평균과 개별 입력 판정 개수의 분모를 섞지 않는다.
 - 결과 화면은 HP 판정이 가능한 정상 종료 실패만 HP 그래프 안에 표시한다. HP가 꺼진 완주는 실패가 아니다.
@@ -686,9 +685,9 @@ SceneStateTests, SkinTests, TitlePlayerTests, EditorAudioViewTests, 화면 캡�
   - 기록되는 플레이 모두(Retire 포함)를 기록 DB 안에 기록과 함께 저장하고 함께 지운다.
   - 채보를 고치면 그 전의 리플레이는 재생하지 않는다. 그때의 채보는 보관하지 않고 해시로만 확인한다.
   - 다시 판정한 결과가 기록과 다르면(규칙 변경 등) 재생하지 않는다. 정식 버전을 확정한 뒤 다시 고려한다.
-  - 재생(미구현): Rewind로 취소한 연주는 보이지 않고 위치만 표시한다. 속도를 바꾸면 음높이도 함께 변한다. 이동은 시간
+  - 재생: Rewind로 취소한 연주는 보이지 않고 위치만 표시한다. 속도를 바꾸면 음높이도 함께 변한다. 이동은 시간
     단위이고 진행 막대를 끌어서 할 수 있다.
-- 기록에 SCORE·최대 콤보·결과 상세를 저장한다. 기록을 누르면 결과 화면을 다시 보고, 그 화면에는 Back과 Retry가 있다.
+- 기록에 SCORE·최대 콤보·결과 상세를 저장한다. 기록을 누르면 결과 화면을 다시 보고, 그 화면에는 Back, Retry, Replay가 있다.
 - 기록 필터: 옵션, 결과 상태(Completed·Cleared·Pause menu used), 범위, 시드, Max strokes(Any/1~4)를 지정한 것만 AND로 결합한다.
   미지정은 제한 없음이다. 끈 줄은 값을 남긴 채 조건에서 빠진다. 적용 전에는 조건이 바뀌지 않고
   닫기·Escape·Scene 숨김은 편집을 취소한다.
@@ -703,7 +702,8 @@ SceneStateTests, SkinTests, TitlePlayerTests, EditorAudioViewTests, 화면 캡�
   전체 재판정으로 통계를 다시 만들지 않는다.
 
 상세: [Results](../Features/Gameplay/Results.md), [PlayOptions](../Features/Gameplay/PlayOptions.md), [Replay](../Features/Gameplay/Replay.md).
-검증: PlayResultTests, PlayPauseTests, ReplayTests, ReplayRecordTests, MusicSelectViewTests, ResultPresentationTests.
+검증: PlayResultTests, PlayPauseTests, ReplayTests, ReplayRecordTests, MusicSelectViewTests, ResultPresentationTests,
+ReplaySceneTests.
 
 ## HP-01 기본 HP 설계
 
@@ -746,7 +746,7 @@ SceneStateTests, SkinTests, TitlePlayerTests, EditorAudioViewTests, 화면 캡�
 | 항목 | 상태 |
 | --- | --- |
 | 추가 HP 게이지(플로팅 등) | 미정 |
-| 리플레이 재생·화면, 리플레이 파일 내보내기 | 미구현(저장과 일치 검사는 구현, [리플레이](../Features/Gameplay/Replay.md)) |
+| 리플레이 파일 내보내기 | 미구현 |
 | 계산 난이도 | 미정(표시는 `—`) |
 | 랭크 콘텐츠, 서버·라이선스 인증, 공용 미디어 ID, BGA | [검토 제안](Proposals/RankedContent.md), 미구현. 공용 미디어 저장소는 채택하지 않음(곡 폴더가 확정) |
 | 예전 배치 Songs의 이전 도구 | 미구현. 예전 배치 곡은 목록에 나오지 않음 |

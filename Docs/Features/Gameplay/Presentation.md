@@ -26,7 +26,8 @@
 | `GameplayStatisticsView` / `GameplayProgressView` / `GameplayHpView` / `GameplayHighlightView` | 콤보·점수·판정 수 / 진행바 / HP 게이지 / Highlight |
 | `GameplayLoadingSettings`, `LoadingStartWait` | 로딩 화면의 플레이 설정 판, 시작 대기 |
 | `GameplaySkipButton` | [SKIP](#skip) 버튼 그림과 클릭(이동 여부와 이동은 컨트롤러) |
-| `ReplayControls`, `ReplayMarks` | [리플레이 조작 부품](Replay.md#조작-부품)(아직 Scene이 쓰지 않음) |
+| `ReplayStage` | [리플레이](Replay.md#재생)일 때만: 조작 부품의 명령을 컨트롤러에 넘기고, 기록된 HP를 갖고, 끝난 뒤 갈 곳을 정함 |
+| `ReplayControls`, `ReplayMarks` | [리플레이 조작 부품](Replay.md#조작-부품) |
 | `PlayBackground` | 로딩·플레이 화면이 함께 그리는 채보 BG의 읽기와 handle([로딩 배경](#로딩-화면)) |
 | `LaneKeyBeam`, `UiErrorLine`(`Client/Presentation`) | 키빔, 화면 오류 줄 |
 

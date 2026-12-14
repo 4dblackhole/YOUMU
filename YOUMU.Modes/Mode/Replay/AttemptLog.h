@@ -56,6 +56,15 @@ using AttemptStep = std::variant<AttemptInput, AttemptClock, AttemptPause, Attem
 // When the step happened on the chart clock: where it started from when it moved the clock.
 [[nodiscard]] RhythmTime StepTime(const AttemptStep &step) noexcept;
 
+// An input or clock step that the attempt's judgements still come from: Rewind takes out the ones it undoes.
+struct AttemptJudgedStep
+{
+    AttemptStep step;
+    // Whether the input's action was held after it. The steps a Rewind removed may have pressed another key of the
+    // action, so judging the input again cannot work it out.
+    bool actionHeldAfter{};
+};
+
 // Everything that decided the outcome of one attempt, in the order it happened. Times are not sorted: Resume and
 // Rewind move the clock back. Who made the steps (a player's keys or anything else) is not part of it.
 class AttemptLog final

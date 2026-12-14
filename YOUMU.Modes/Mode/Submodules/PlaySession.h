@@ -84,6 +84,8 @@ class PlaySession final
         RhythmTime time, std::span<const PhysicalKey> heldPhysicalKeys = {});
     // Update with the held keys as a set, as an attempt's clock step keeps them.
     [[nodiscard]] NoteProcessResult UpdateHolding(RhythmTime time, const PhysicalKeySet &heldKeys);
+    // Judges a step of an earlier attempt on the same chart (JudgedSteps), with its sounds.
+    [[nodiscard]] NoteProcessResult Repeat(const AttemptJudgedStep &judged);
     // The reference remains valid until the next evaluation or SetEffects.
     [[nodiscard]] const std::vector<AutomationValue> &EvaluateAutomation(
         RhythmTime time) const;
@@ -129,6 +131,8 @@ class PlaySession final
     }
     void SetResultCollector(std::unique_ptr<IPlayResultCollector> collector);
     void SetResultInitialTime(RhythmTime time) noexcept;
+    // The steps the judgements come from now, in the order they ran. TakeResult lets go of them.
+    [[nodiscard]] std::vector<AttemptJudgedStep> JudgedSteps() const;
     // localOffsetChange: how far the local offset moved after this session was compiled (AttemptReplay).
     std::unique_ptr<IPlayResult> TakeResult(PlayEndReason reason, RhythmTime time,
                                             RhythmDuration localOffsetChange = {});
@@ -154,6 +158,8 @@ class PlaySession final
         // the action, so judging the input again cannot work it out.
         bool actionHeldAfter{};
     };
+    // Judges a key edge; actionHeldAfter is worked out from the held keys unless the caller knows it.
+    NoteProcessResult JudgeInput(const AttemptInput &input, std::optional<bool> actionHeldAfter);
     // Passes one step of judgementHistory_ to the notes again.
     class HistoryStep;
     void ResetNoteState(bool resetHp = true) noexcept;

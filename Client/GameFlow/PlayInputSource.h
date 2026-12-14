@@ -1,9 +1,11 @@
 #pragma once
 #include "Common/RhythmTypes.h"
+#include "Mode/Results/IPlayResult.h"
 #include "Note/Submodules/NoteTypes.h"
 #include "PhantomCore.h"
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 class PlaySession;
 class RhythmTimer;
@@ -23,12 +25,10 @@ struct PlayStretch
     // The frame's input events [firstEvent, endEvent) belong to this part.
     std::size_t firstEvent{};
     std::size_t endEvent{};
-    // The keys held at `until` are the ones held just before this event.
-    std::size_t heldBeforeEvent{};
     const RhythmTimer &timer;
     // Events before this QPC time, while the clock did not run, are not judged.
     std::int64_t startTicks{};
-    // Where the clock stands at the end of the part.
+    // Where the clock stands at the end of the part, with the keys held just before endEvent.
     RhythmTime until{};
 };
 
@@ -42,6 +42,13 @@ class IPlayStepReceiver
     ~IPlayStepReceiver() = default;
 };
 
+// When a play that knows its end is over, and how it ended.
+struct PlayEnd
+{
+    RhythmTime time{};
+    PlayEndReason reason{PlayEndReason::Completed};
+};
+
 // Where a play's input comes from. The source makes every call that judges a running play (PlaySession::ProcessInput
 // and UpdateHolding), the clock's included: a recorded play runs its own clock steps, and one more update would judge
 // notes before their recorded input. The controls (ESC, SKIP, restart, the Debug freeze) are the controller's.
@@ -53,4 +60,9 @@ class IPlayInputSource
     virtual void Judge(const PlayStretch &stretch, PlaySession &session, IPlayStepReceiver &receiver) = 0;
     // The keys of the last frame judged.
     [[nodiscard]] virtual const PlayKeyState &Keys() const noexcept = 0;
+    // The end of a recorded play. Nothing for a player's, which ends some time after its last note.
+    [[nodiscard]] virtual std::optional<PlayEnd> End() const noexcept = 0;
+    // Puts the session where this input leaves it at `time`, earlier or later, without sounds or effects. False, with
+    // nothing changed, when the input is not known beforehand (a player's).
+    virtual bool MoveTo(PlaySession &session, RhythmTime time) = 0;
 };

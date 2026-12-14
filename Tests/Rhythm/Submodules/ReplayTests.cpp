@@ -61,6 +61,7 @@ namespace tests
         {
             const auto pattern = MixedPattern();
             RequireReplayMatches(*SessionOf(pattern), result, name);
+            RequirePlaybackMatches([&pattern] { return SessionOf(pattern); }, result, name);
             const auto &replay = *result.Summary().replay;
             Require(!CheckReplay(*SessionOf(pattern), replay, result), name + ": the check must accept the replay.");
             Require(CheckReplay(*SessionOf(pattern), WithoutClock(replay), result) == ReplayProblem::ResultDiffers,
@@ -226,6 +227,7 @@ namespace tests
             constexpr RhythmDuration change{15'000};
             const auto result = attempt.End(PlayEndReason::Completed, Finish, change);
             RequireReplayMatches(*SessionOf(pattern), *result, "offset change and skip");
+            RequirePlaybackMatches([&pattern] { return SessionOf(pattern); }, *result, "offset change and skip");
             const auto decoded = DecodeReplay(EncodeReplay(*result->Summary().replay));
             Require(std::get<AttemptReplay>(decoded).localOffsetChange == change,
                     "The replay keeps how far the local offset moved.");
@@ -265,6 +267,104 @@ namespace tests
                 "A retired attempt ends every note and keeps HP off.");
         Require(!result->Summary().hpHistory->empty() && result->Summary().hpHistory->back().time < RhythmTime{1'200'000},
                 "HP stays where the first pause froze it.");
+    }
+
+    // Playing a replay shows at every time what the attempt showed there: the steps up to a time, run one after another,
+    // are the reference. Sounds come from the steps that play on time only.
+    void TestReplayPlaybackStates()
+    {
+        const auto pattern = MixedPattern();
+        ScriptedAttempt attempt(SessionOf(pattern));
+        attempt.Run(Start, RhythmTime{-20'000});
+        attempt.Tap('C', RhythmTime{-9'000});
+        attempt.Run(RhythmTime{50'000}, RhythmTime{480'000});
+        attempt.Tap('C', RhythmTime{500'000});
+        attempt.Run(RhythmTime{560'000}, BuzzHead - RhythmDuration{20'000});
+        attempt.Press('M', BuzzHead);
+        attempt.Run(BuzzHead + FrameStep, Finish);
+        const auto result = attempt.End(PlayEndReason::Completed, Finish);
+        auto opened = OpenReplay(*SessionOf(pattern), *result->Summary().replay, *result);
+        const auto &script = std::get<ReplayScript>(opened);
+        const auto played = SessionOf(pattern), reference = SessionOf(pattern);
+        ReplayPlayback playback(script.steps);
+        const auto steps = result->Summary().replay->log.Steps();
+        std::size_t done = 0, cues = 0, presses = 0;
+        for (auto now = Start; now <= Finish; now += RhythmDuration{7'001})
+        {
+            while (const auto step = playback.Next(*played, now))
+            {
+                cues += step->result.audioCues.size();
+                presses += step->pressedKey ? 1 : 0;
+            }
+            for (; done < steps.size() && StepTime(steps[done]) <= now; ++done)
+                RunAttemptStep(*reference, steps[done]);
+            Require(JudgedState(*played) == JudgedState(*reference),
+                    std::format("The state at {} us must be the attempt's.", now.count()));
+        }
+        Require(presses == 3 && cues != 0, "Each press is told with its key, and its sounds play.");
+
+        // Resume 1.5 s back over the judged note: its steps play at the latest time reached, silent and at once.
+        ScriptedAttempt resumed(SessionOf(pattern));
+        resumed.Run(Start, RhythmTime{-20'000});
+        resumed.Tap('C', {});
+        resumed.Run(RhythmTime{50'000}, RhythmTime{480'000});
+        resumed.Tap('D', RhythmTime{500'000});
+        resumed.Run(RhythmTime{560'000}, RhythmTime{900'000});
+        resumed.Pause(RhythmTime{900'000});
+        resumed.Session().RecordResume(RhythmTime{900'000}, RhythmTime{-600'000});
+        resumed.Tap('C', RhythmTime{520'000}); // Earlier than the last judged step, the release at 540 ms.
+        resumed.Run(RhythmTime{750'000}, Finish);
+        const auto second = resumed.End(PlayEndReason::Completed, Finish);
+        RequirePlaybackMatches([&pattern] { return SessionOf(pattern); }, *second, "resume over judged notes");
+        auto reopened = OpenReplay(*SessionOf(pattern), *second->Summary().replay, *second);
+        const auto &late = std::get<ReplayScript>(reopened).steps;
+        Require(std::ranges::is_sorted(late, {}, &ReplayStep::playsAt), "Steps play in time order.");
+        ReplayPlayback again(late);
+        const auto session = SessionOf(pattern);
+        std::size_t lateSteps = 0;
+        for (const auto &step : late)
+        {
+            const auto shown = again.Next(*session, step.playsAt);
+            if (StepTime(step.judged.step) == step.playsAt)
+                continue;
+            ++lateSteps;
+            Require(shown->result.audioCues.empty(), "A step that plays late is silent.");
+        }
+        Require(lateSteps != 0, "The lead-in's press plays late.");
+    }
+
+    // HP of a replay is the attempt's own curve: nothing before the first point, each point from its time on, and off
+    // from the first pause menu or Rewind.
+    void TestRecordedHp()
+    {
+        PlayResultSummary summary;
+        HpGaugeState gauge;
+        gauge.clearPercent = 70.0;
+        summary.hpGauges.push_back(gauge);
+        summary.hpHistory = std::vector<HpHistoryPoint>{{RhythmTime{100}, 1.0}, {RhythmTime{300}, 3.0},
+                                                        {RhythmTime{200}, 2.0}, {RhythmTime{400}, 4.0}};
+        const auto control = [](const PlayControlType type, const std::int64_t at, const bool menu)
+        {
+            PlayControlEvent event;
+            event.type = type;
+            event.from = event.to = RhythmTime{at};
+            event.pauseMenuShown = menu;
+            return event;
+        };
+        summary.controls = {control(PlayControlType::Skip, 50, false), control(PlayControlType::Pause, 350, true)};
+        const RecordedHp hp(summary);
+        Require(hp.ClearPercent() == 70.0 && hp.PercentAt(RhythmTime{99}) == 0.0, "HP starts empty.");
+        Require(hp.PercentAt(RhythmTime{100}) == 1.0 && hp.PercentAt(RhythmTime{299}) == 1.0,
+                "A point holds until the next.");
+        Require(hp.PercentAt(RhythmTime{300}) == 2.0, "A point the clock went back for counts with the one before it.");
+        Require(hp.PercentAt(RhythmTime{1'000}) == 4.0, "The last point stays.");
+        Require(!hp.OffAt(RhythmTime{349}) && hp.OffAt(RhythmTime{350}),
+                "The first pause menu turns HP off; SKIP does not.");
+        summary.controls = {control(PlayControlType::Rewind, 500, false)};
+        Require(RecordedHp(summary).OffAt(RhythmTime{500}), "So does a Rewind.");
+        summary.controls.clear();
+        Require(!RecordedHp(summary).OffAt(FarthestTime), "Without one HP stays on.");
+        Require(RecordedHp(PlayResultSummary{}).PercentAt({}) == 0.0, "A result without HP shows none.");
     }
 
     // A new attempt of the same session starts a new log, and a play whose clock a Debug seek moved keeps none.

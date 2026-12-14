@@ -1,8 +1,24 @@
 #pragma once
-#include "Mode/Replay/ReplayProblem.h"
+#include "Mode/Replay/ReplayPlayback.h"
+#include "Mode/Submodules/PlaySession.h"
 #include "Records/PlayRecordStore.h"
 #include <filesystem>
+#include <memory>
 #include <optional>
+#include <stop_token>
+#include <variant>
+
+// A record's replay, checked and ready to play: the script and the new session it plays on, with the replay's keys.
+struct OpenedReplay
+{
+    ReplayScript script;
+    std::unique_ptr<PlaySession> session;
+};
+
+// Opens the replay `record` keeps, with its detail, when it still plays exactly the recorded result; otherwise why not
+// (see CheckRecordReplay). Nothing when `stop` cancelled it.
+[[nodiscard]] std::optional<std::variant<OpenedReplay, ReplayProblem>> OpenRecordReplay(
+    const PlayRecord &record, const std::optional<std::filesystem::path> &effectPath, std::stop_token stop);
 
 // Whether a record's replay still plays exactly the recorded result: the chart file is the one that was played, and
 // judging the whole log again gives the record's columns and detail. Nothing when it does. A record of an earlier build

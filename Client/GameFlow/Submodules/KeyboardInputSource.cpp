@@ -71,5 +71,5 @@ void KeyboardInputSource::Judge(const PlayStretch &stretch, PlaySession &session
         const bool pressed = event.Type() == InputEventType::KeyPressed;
         receiver.Receive(session.ProcessInput(*key, pressed ? InputEdge::Pressed : InputEdge::Released, time), pressed);
     }
-    receiver.Receive(session.UpdateHolding(stretch.until, HeldBefore(input, stretch.heldBeforeEvent, mapping)), false);
+    receiver.Receive(session.UpdateHolding(stretch.until, HeldBefore(input, stretch.endEvent, mapping)), false);
 }

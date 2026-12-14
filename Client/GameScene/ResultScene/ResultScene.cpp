@@ -39,18 +39,21 @@ namespace
 ResultScene::ResultScene(std::unique_ptr<IPlayResult> result,
                          ScreenVisual2DManager &visuals, const TextCatalog &texts, const SkinSetSelection &skin,
                          const UiTheme &theme, RecordWriter &records, ResultViewContext context,
-                         std::unique_ptr<IResultRetry> retry, const ResultMusic music)
-    : result_(std::move(result)), retry_(std::move(retry)), records_(records), music_(music), visuals_(visuals),
+                         std::unique_ptr<IResultLaunch> retry, const ResultMusic music,
+                         std::unique_ptr<IResultLaunch> replay)
+    : result_(std::move(result)), retry_{std::move(retry), "Result.retryFailed"},
+      replay_{std::move(replay), "Result.replayFailed"}, records_(records), music_(music), visuals_(visuals),
       texts_(texts),
       skin_(skin), theme_(theme), fonts_(theme.Fonts()),
-      retryError_(visuals, skin, theme.Fonts())
+      launchError_(visuals, skin, theme.Fonts())
 {
     if (!result_)
         throw std::invalid_argument("Result Scene requires a play result.");
     recordPath_ = context.recordDatabase;
     if (recordPath_)
         StartRecordWrite();
-    context.canRetry = context.canRetry && static_cast<bool>(retry_);
+    context.canRetry = context.canRetry && retry_.run != nullptr;
+    context.canReplay = replay_.run != nullptr;
     view_ = CreateResultView(*result_, visuals, texts, skin, theme, std::move(context));
 }
 ResultScene::~ResultScene() = default;
@@ -83,10 +86,9 @@ void ResultScene::BeginScene()
 }
 void ResultScene::EndScene() noexcept
 {
-    if (retry_)
-        retry_->Cancel();
-    retrying_ = false;
-    retryError_.Hide();
+    retry_.Cancel();
+    replay_.Cancel();
+    launchError_.Hide();
     view_->SetVisible(false);
     static_cast<void>(recordStatusCanvas_.SetVisible(false));
 }
@@ -160,46 +162,64 @@ void ResultScene::Update(const UpdateContext &context, SceneManager &scenes)
         return;
     }
     UpdateRecordStatus();
-    if (AdvanceRetry(scenes, context.deltaSeconds))
+    if (AdvanceLaunches(scenes, context.deltaSeconds))
         return;
     if (const auto command = view_->Update(context.input, context.deltaSeconds))
         std::visit([&](const auto kind) { Run(kind, scenes); }, *command);
 }
 void ResultScene::Run(ResultCommand::Retry, SceneManager &scenes)
 {
-    if (!retry_)
+    Start(retry_, scenes);
+}
+void ResultScene::Run(ResultCommand::Replay, SceneManager &scenes)
+{
+    Start(replay_, scenes);
+}
+void ResultScene::Start(Launch &launch, SceneManager &scenes)
+{
+    if (launch.run == nullptr)
         return;
-    retryError_.Hide();
-    retrying_ = true;
-    static_cast<void>(AdvanceRetry(scenes, 0.0));
+    launchError_.Hide();
+    launch.loading = true;
+    static_cast<void>(Advance(launch, scenes, 0.0));
+}
+void ResultScene::Launch::Cancel() noexcept
+{
+    if (loading)
+        run->Cancel();
+    loading = false;
+}
+bool ResultScene::AdvanceLaunches(SceneManager &scenes, const double deltaSeconds)
+{
+    if (retry_.loading)
+        return Advance(retry_, scenes, deltaSeconds);
+    return replay_.loading && Advance(replay_, scenes, deltaSeconds);
 }
 void ResultScene::Run(ResultCommand::Back, SceneManager &scenes)
 {
     if (!scenes.ChangeScene(LobbySceneId))
         throw std::runtime_error("Failed to return from Result to song select.");
 }
-bool ResultScene::AdvanceRetry(SceneManager &scenes, const double deltaSeconds)
+bool ResultScene::Advance(Launch &launch, SceneManager &scenes, const double deltaSeconds)
 {
-    if (!retrying_)
-        return false;
-    const auto progress = retry_->Advance(scenes);
+    const auto progress = launch.run->Advance(scenes, result_);
     switch (progress.state)
     {
-    case IResultRetry::Progress::State::Loading:
+    case IResultLaunch::Progress::State::Loading:
         // The result keeps animating but takes no input while the chart opens.
         static_cast<void>(view_->Update(InputState{}, deltaSeconds));
         return true;
-    case IResultRetry::Progress::State::Entered:
-        retrying_ = false;
+    case IResultLaunch::Progress::State::Entered:
+        launch.loading = false;
         return true;
-    case IResultRetry::Progress::State::Failed:
+    case IResultLaunch::Progress::State::Failed:
         break;
     }
-    retrying_ = false;
+    launch.loading = false;
     const auto window = window_.Size();
-    retryError_.Present({std::wstring(texts_->Get("Result.retryFailed")), {}, DecodeError(progress.error)},
-                        window.width,
-                        window.height);
+    launchError_.Present({std::wstring(texts_->Get(launch.failedKey)), {}, DecodeError(progress.error)},
+                         window.width,
+                         window.height);
     return false;
 }
 void ResultScene::Render(const RenderContext &)
@@ -208,7 +228,7 @@ void ResultScene::Render(const RenderContext &)
 void ResultScene::OnResize(std::uint32_t width, std::uint32_t height)
 {
     recordAlertInput_.InvalidateHitTest();
-    retryError_.OnResize(width, height);
+    launchError_.OnResize(width, height);
     view_->OnResize(width, height);
 }
 void ResultScene::Shutdown() noexcept
@@ -217,9 +237,9 @@ void ResultScene::Shutdown() noexcept
     if (auto *canvas = recordStatusCanvas_.Get())
         recordAlertInput_.Reset(*canvas);
     recordAlert_.reset();
-    if (retry_)
-        retry_->Cancel();
-    retryError_.Shutdown();
+    retry_.Cancel();
+    replay_.Cancel();
+    launchError_.Shutdown();
     recordStatus_.Reset();
     recordStatusCanvas_.Reset();
     view_->Shutdown();
