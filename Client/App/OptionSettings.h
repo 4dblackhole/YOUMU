@@ -2,6 +2,7 @@
 
 #include "App/AudioVolumes.h"
 #include "App/ControlKeys.h"
+#include "App/EditorLayoutSettings.h"
 #include "App/MusicLoading.h"
 #include "App/SavedAudioDriver.h"
 #include "Model/Submodules/NotationText.h"
@@ -79,6 +80,9 @@ struct OptionValues
     // A missing or out-of-range entry reads as the default without failing the rest of the file.
     int pauseResumeLeadInMs{DefaultPauseResumeLeadInMs};
     int pauseRewindMeasures{DefaultPauseRewindMeasures};
+    // [Editor] The chart editor's arrangement. An entry that cannot be used is made usable without a warning: a height
+    // becomes the nearest usable one, an unknown row is dropped and a missing row follows in the default order.
+    EditorLayoutSettings editor;
     // [Diagnostics] DeviceRemovedData, 0 or 1. On, the graphics backend remembers which operation the GPU
     // finished last (D3D12 DRED), which costs a little on every draw; it is for chasing a lost device. The
     // engine reads it when it starts. It has no control in the options panel.

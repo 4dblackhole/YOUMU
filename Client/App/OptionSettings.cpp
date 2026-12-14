@@ -417,6 +417,9 @@ namespace
             return "The Resume lead-in must be 0..3000 ms in 500 ms steps.";
         if (!IsValidPauseRewindMeasures(values.pauseRewindMeasures))
             return "The Rewind measure count must be 1..65535.";
+        if (values.editor.splitHeight != FitEditorSplitHeight(values.editor.splitHeight))
+            return std::format("The editor split height must be {}..{} in steps of {}.", MinEditorSplitHeight,
+                               MaxEditorSplitHeight, EditorSplitHeightStep);
         if (auto problem = ValidateGraphicsSwitches(values.graphics))
             return problem;
         const auto overrideHz = values.renderRateOverrideHz;
@@ -605,25 +608,68 @@ namespace
         return std::nullopt;
     }
 
+    // The parts between the commas, trimmed; an empty value has one empty part.
+    [[nodiscard]] std::vector<std::string_view> CommaParts(std::string_view value)
+    {
+        std::vector<std::string_view> parts;
+        for (;;)
+        {
+            const auto comma = value.find(',');
+            parts.push_back(Trim(value.substr(0, comma)));
+            if (comma == std::string_view::npos)
+                return parts;
+            value.remove_prefix(comma + 1);
+        }
+    }
+
     // [Keys.<mode>] <binding>=<key>,<key>...
     [[nodiscard]] Problem ReadKeys(OptionValues &values, const std::string_view mode, const std::string_view key,
                                    const std::string_view value)
     {
         std::vector<std::uint16_t> keys;
-        auto remaining = value;
-        for (;;)
+        for (const std::string_view part : CommaParts(value))
         {
-            const auto comma = remaining.find(',');
-            const auto number = ReadInteger<std::uint16_t>(Trim(remaining.substr(0, comma)));
+            const auto number = ReadInteger<std::uint16_t>(part);
             if (!number)
                 return InvalidInteger;
             keys.push_back(*number);
-            if (comma == std::string_view::npos)
-                break;
-            remaining.remove_prefix(comma + 1);
         }
         values.modeKeys[std::string(mode)][std::string(key)] = std::move(keys);
         return std::nullopt;
+    }
+
+    // The rows named in the list; a name this build does not know is dropped.
+    [[nodiscard]] EditorRowOrder ReadRowOrder(const std::string_view value)
+    {
+        std::vector<EditorEffectRow> rows;
+        for (const std::string_view part : CommaParts(value))
+        {
+            const auto known = std::ranges::find(EditorEffectRowNames, part, &EditorEffectRowName::name);
+            if (known != EditorEffectRowNames.end())
+                rows.push_back(known->row);
+        }
+        return EditorRowOrder(rows);
+    }
+
+    // The list ReadRowOrder reads back.
+    [[nodiscard]] std::string RowOrderSetting(const EditorRowOrder &order)
+    {
+        std::string names;
+        for (const EditorEffectRow row : order.FromTop())
+        {
+            names += names.empty() ? "" : ",";
+            names += std::ranges::find(EditorEffectRowNames, row, &EditorEffectRowName::row)->name;
+        }
+        return names;
+    }
+
+    // Nothing here fails the file: the arrangement is not worth a warning.
+    void ReadEditor(EditorLayoutSettings &editor, const std::string_view key, const std::string_view value)
+    {
+        if (key == "SplitHeight")
+            editor.splitHeight = FitEditorSplitHeight(ReadInteger<int>(value).value_or(DefaultEditorSplitHeight));
+        else if (key == "RowOrder")
+            editor.rowOrder = ReadRowOrder(value);
     }
 
     [[nodiscard]] Problem ReadDiagnostics(OptionValues &values, const std::string_view key,
@@ -708,6 +754,11 @@ namespace
                 ReadPauseValue(values.pauseResumeLeadInMs, value, IsValidPauseResumeLeadInMs);
             else if (key == "RewindMeasures")
                 ReadPauseValue(values.pauseRewindMeasures, value, IsValidPauseRewindMeasures);
+            return std::nullopt;
+        }
+        if (section == "Editor")
+        {
+            ReadEditor(values.editor, key, value);
             return std::nullopt;
         }
         if (section.starts_with("Keys."))
@@ -899,7 +950,9 @@ std::optional<std::string> OptionSettings::Save(const OptionValues &values)
              << std::ranges::find(MusicLoadingChoices, values.musicLoading, &MusicLoadingChoice::value)->name
              << "\r\n\r\n[Controls]\r\nRestartKey=" << values.restartKey << "\r\nSkipKey=" << values.skipKey
              << "\r\n\r\n[Pause]\r\nResumeLeadInMs=" << values.pauseResumeLeadInMs
-             << "\r\nRewindMeasures=" << values.pauseRewindMeasures << DiagnosticsSection(values);
+             << "\r\nRewindMeasures=" << values.pauseRewindMeasures
+             << "\r\n\r\n[Editor]\r\nSplitHeight=" << values.editor.splitHeight
+             << "\r\nRowOrder=" << RowOrderSetting(values.editor.rowOrder) << DiagnosticsSection(values);
         for (const auto &[mode, bindings] : values.modeKeys)
         {
             file << "\r\n[Keys." << mode << "]\r\n";
