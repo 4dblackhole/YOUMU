@@ -555,8 +555,8 @@ namespace
         canvas.rectangles.clear();
         canvas.rectangleColors.clear();
         state.Mode().DrawTools(canvas, state, catalogs.Get(Language::English));
-        // Roll, tick roll and balloon buttons draw a gold long-note body; the buzz body takes its Don/Kat colour
-        // (play's note colours).
+        // Roll and tick roll buttons draw a gold long-note body, the balloon a Don red one; the buzz body takes its
+        // Don/Kat colour (play's note colours).
         const auto bodies = [&canvas](float red, float green) {
             return std::ranges::count_if(std::views::iota(std::size_t{}, canvas.rectangles.size()), [&](std::size_t i) {
                 const auto &color = canvas.rectangleColors[i];
@@ -564,7 +564,7 @@ namespace
                 return wide && std::abs(color.red - red) < .01F && std::abs(color.green - green) < .01F;
             });
         };
-        Check(bodies(1, .64F) == 3 && bodies(.95F, .25F) == 1, "Long-note tool buttons must show a long-note body.");
+        Check(bodies(1, .64F) == 2 && bodies(.95F, .25F) == 2, "Long-note tool buttons must show a long-note body.");
         canvas.actions.front()();
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
         Accept(state.Mode().EditScore(state, {700, LaneY}, false));
@@ -2366,9 +2366,10 @@ namespace
             Accept(state.Seek(0));
             RecordingCanvas canvas;
             state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
+            // A body is long and thinner than the notes' part of the lane, which tells it from the lane's own fill.
             std::optional<Color> body;
             for (const auto &[rect, color] : canvas.boxes)
-                if (rect.width >= 100 && rect.height >= 20 && rect.height < 100)
+                if (rect.width >= 50 && rect.height >= 20 && rect.height < editor_layout::LaneNotesHeight)
                     body = color;
             return body;
         };
