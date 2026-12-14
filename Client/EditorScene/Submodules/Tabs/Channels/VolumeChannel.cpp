@@ -1,46 +1,71 @@
 #include "VolumeChannel.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
+#include <string_view>
+#include <utility>
+#include <vector>
 using namespace PhantomCore;
 
 using namespace editor_ui;
+
+namespace
+{
+    // The targets in the form's order, each with its curve's colour.
+    struct BusCurve
+    {
+        std::string_view target;
+        Color color;
+    };
+    constexpr std::array Targets{BusCurve{"HitSound", ui_colors::Rgb(0x2A93E8)},
+                                 BusCurve{"TickSound", ui_colors::Rgb(0xE39A1E)},
+                                 BusCurve{"UserInputFeedback", ui_colors::Rgb(0x7C8DA6)}};
+} // namespace
 
 std::wstring VolumeChannel::HeadValue(MusicalPosition) const
 {
     return std::format(L"{}%", std::lround(AutomationValueAt(EffectCommandType::BusVolume, "HitSound", 1) * 100));
 }
 
-void VolumeChannel::DrawLane(const ComposeLane &lane)
+void VolumeChannel::DrawGraph(const ComposeGraph &graph)
 {
-    struct BusCurve
+    const auto scale = Scale(graph, 0, 1, false);
+    for (std::size_t k = 0; k < Targets.size(); ++k)
     {
-        std::string_view target;
-        Color color;
-    };
-    const std::array targets{BusCurve{"HitSound", ui_colors::Rgb(0x2A93E8)}, BusCurve{"TickSound", ui_colors::Rgb(0xE39A1E)},
-                             BusCurve{"UserInputFeedback", ui_colors::Rgb(0x7C8DA6)}};
-    const auto scale = Scale(0, 1, false);
-    for (std::size_t k = 0; k < targets.size(); ++k)
-    {
-        const auto track = BuildAutomationTrack(state_->Document(), EffectCommandType::BusVolume, targets[k].target, false);
+        const auto track =
+            BuildAutomationTrack(state_->Document(), EffectCommandType::BusVolume, Targets[k].target, false);
         if (k != 0 && track.commands.empty())
             continue;
-        PlotCurve(lane, track, 1, targets[k].color, scale);
+        PlotCurve(graph, track, 1, Targets[k].color, scale);
     }
+}
+
+std::wstring VolumeChannel::TargetName(const std::string_view target) const
+{
+    return target == "UserInputFeedback" ? std::wstring(texts_->Get("Editor.feedbackBus")) : Wide(std::string(target));
 }
 
 std::wstring VolumeChannel::KindCell(const EffectCommand &command) const
 {
-    return Wide(std::string(EffectTarget(command)));
+    return TargetName(EffectTarget(command));
 }
 
-void VolumeChannel::DrawBusRow(Rect row)
+std::optional<EditorForm::Id> VolumeChannel::DeclareBus(EditorForm &form, const Rect body, const float y) const
 {
-    const std::array<std::wstring, 3> names{L"HitSound", L"TickSound", L"UserInputFeedback"};
-    const auto found = std::ranges::find(names, Wide(state_->EffectForm().audioBus));
-    Segmented(row, names, static_cast<std::size_t>(found - names.begin()), [names](const EditorActionContext &context, std::size_t i) {
-        context.state.EditEffectForm([&](auto &form) { form.audioBus = Utf8(names[i]); });
-        context.state.RequestRebuild();
-    });
+    std::vector<std::wstring> names;
+    for (const auto &target : Targets)
+        names.push_back(TargetName(target.target));
+    return PanelChoice(form, {body.x, y, body.width, PanelRow}, std::move(names),
+                       [](const EditorActionContext &context, const std::size_t index) {
+                           context.state.EditEffectForm(
+                               [index](auto &form) { form.audioBus = std::string(Targets[index].target); });
+                       });
+}
+
+void VolumeChannel::ShowBus(EditorForm &form, const EditorForm::Id bus) const
+{
+    const auto found = std::ranges::find(Targets, state_->EffectForm().audioBus, &BusCurve::target);
+    if (found != Targets.end())
+        form.SetChosen(bus, static_cast<std::size_t>(found - Targets.begin()));
 }

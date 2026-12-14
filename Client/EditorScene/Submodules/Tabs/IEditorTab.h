@@ -26,8 +26,6 @@ class IEditorTab
     virtual void BuildFailed() noexcept {}
     // After the body is drawn: whether the tab's input nodes take the pointer.
     virtual void SyncInput(bool usable) { static_cast<void>(usable); }
-    // Whether the right panel narrows the content of this build.
-    [[nodiscard]] virtual bool HasInspector() const noexcept { return false; }
     // Keys after the shared shortcuts, without Ctrl or Alt, while no field types and no modal is open.
     virtual void UpdateKeys(const PhantomCore::InputState &input) { static_cast<void>(input); }
     // One wheel step (+1 later) over the frame; the shell rebuilds afterwards.
@@ -68,6 +66,12 @@ class IEditorTab
     {
         static_cast<void>(node);
         return false;
+    }
+    // The action of a press area the tab drew on a surface of its own, over the view's.
+    [[nodiscard]] virtual std::optional<EditorAction> ActionAt(PhantomCore::Point point) const
+    {
+        static_cast<void>(point);
+        return std::nullopt;
     }
     // A left press that no shared control took.
     virtual void Press(const PhantomCore::InputState &input, PhantomCore::Point point, bool doubleClick)

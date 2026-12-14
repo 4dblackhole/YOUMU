@@ -12,20 +12,20 @@ std::wstring ScrollSpeedChannel::HeadValue(MusicalPosition cursor) const
                        texts_->Get(display_text::MultiplierSuffixKey));
 }
 
-void ScrollSpeedChannel::DrawLane(const ComposeLane &lane)
+void ScrollSpeedChannel::DrawGraph(const ComposeGraph &graph)
 {
     const auto &document = state_->Document();
     const auto whole = BuildAutomationTrack(document, EffectCommandType::ScrollSpeed, {}, true);
-    const auto scale = Scale(.4F, 2, false);
-    PlotCurve(lane, whole, 1, theme::Brand, scale);
+    const auto scale = Scale(graph, .4F, 2, false);
+    PlotCurve(graph, whole, 1, theme::Brand, scale);
     const float one = scale.Y(1);
-    for (float x = lane.left; x < lane.right; x += 6)
+    for (float x = graph.Left(); x < graph.Right(); x += 6)
         Box({x, one, 3, 1}, ui_colors::Faded(ui_colors::theme::Brand, .35F));
     const auto separate = BuildAutomationTrack(document, EffectCommandType::NoteSpeed, {}, true);
     for (std::size_t i = 0; i < separate.commands.size(); ++i)
     {
-        const float x = lane.axis.X(separate.spans[i].first);
-        if (!lane.Visible(x, 40))
+        const float x = graph.axis.X(separate.spans[i].first);
+        if (!graph.Visible(x, 40))
             continue;
         const auto &command = *separate.commands[i];
         const float y = scale.Y(command.beginValue);

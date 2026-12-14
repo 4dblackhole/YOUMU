@@ -5,6 +5,7 @@
 #include "IEditorContext.h"
 #include "IEditorModeForm.h"
 #include "../EditorLayout.h"
+#include "App/EditorLayoutSettings.h"
 #include "../EditorPatternCreation.h"
 #include "PhantomCore.h"
 #include "Texts/TextCatalog.h"
@@ -18,25 +19,27 @@
 // Places the common view lends a mode for one build, in frame coordinates.
 struct EditorModeAreas
 {
-    PhantomCore::Rect tools{editor_layout::ToolStripLeft, editor_layout::BodyTop, editor_layout::ToolStripWidth,
-                            editor_layout::ToolRowHeight};
-    PhantomCore::Rect lane{editor_layout::HeadWidth, editor_layout::LaneTop,
-                           editor_layout::BaseWidth - editor_layout::HeadWidth, editor_layout::LaneHeight};
+    PhantomCore::Rect tools{0, editor_layout::BodyTop, editor_layout::SideWidth, editor_layout::ToolStripHeight};
+    PhantomCore::Rect lane{DefaultPlaces().lane};
     // Where the lane's notes are: under their captions and over the waveform, which the common view draws over the lane.
-    PhantomCore::Rect laneNotes{editor_layout::HeadWidth, editor_layout::LaneNotesTop,
-                                editor_layout::BaseWidth - editor_layout::HeadWidth, editor_layout::LaneNotesHeight};
+    PhantomCore::Rect laneNotes{DefaultPlaces().LaneNotes()};
     // Current-time x of the realtime lane (the judgement line).
     float judgeX{editor_layout::HeadWidth + editor_layout::JudgeOffset};
-    PhantomCore::Rect score{0, editor_layout::TrackTop, editor_layout::BaseWidth,
-                            editor_layout::BodyBottom - editor_layout::TrackTop};
-    // The body between the tab bar and the footer (Metadata).
+    PhantomCore::Rect score{editor_layout::ScorePlaces(editor_layout::BaseWidth).score};
+    // The whole body (Metadata); the play screen's 1280x720 for Preview (DrawPreview).
     PhantomCore::Rect body{0, editor_layout::BodyTop, editor_layout::BaseWidth, editor_layout::BodyHeight};
     // The chart's BG image for Preview and Metadata; none when it has none.
     std::optional<std::filesystem::path> background;
     // The YMM of the song folder being edited; none when it has none.
     std::optional<std::filesystem::path> musicMetadata;
-    // Body of the open note panel; none while it is closed.
+    // The Inspector's inside while it edits the notes; none while it edits an effect row.
     std::optional<PhantomCore::Rect> inspector;
+
+  private:
+    [[nodiscard]] static constexpr editor_layout::ComposePlaces DefaultPlaces() noexcept
+    {
+        return editor_layout::RealtimePlaces(editor_layout::BaseWidth, DefaultEditorSplitHeight);
+    }
 };
 
 // Drawing supplied by the common view for one build. A mode owns its layout and hit testing; it never retains this
@@ -162,7 +165,10 @@ class IEditorMode : public IEditorAudioSource
     virtual void EndSelectionDrag() noexcept {}
     // The tool strip: the mode draws its buttons into Areas().tools and presses them through Regions.
     virtual void DrawTools(IEditorModeDrawing &, IEditorContext &, const TextCatalog &) = 0;
-    virtual void DrawChart(IEditorModeCanvas &, const IEditorContext &, const TextCatalog &) = 0;
+    // The realtime lane's or the score's content (EditorScoreState::View), in Areas().lane or Areas().score.
+    virtual void DrawChart(IEditorModeDrawing &, const IEditorContext &, const TextCatalog &) = 0;
+    // The play screen at the cursor with an automatic performance, in Areas().body (1280x720); it takes no press.
+    virtual void DrawPreview(IEditorModeDrawing &, const IEditorContext &, const TextCatalog &) = 0;
     // The variants of the tool button under point (frame coordinates, as the last DrawTools placed them); none when
     // it has no variants. ChooseToolVariant makes item index of that menu the tool.
     [[nodiscard]] virtual std::optional<EditorToolMenu> ToolMenuAt(PhantomCore::Point point, const TextCatalog &catalog) const

@@ -86,8 +86,8 @@ void TaikoEditorMode::DrawTools(IEditorModeDrawing &canvas, IEditorContext &stat
         return r;
     };
     const auto select = drawButton(0, tool_ == 0, L'Q');
-    canvas.Image({select.x + 12, select.y + 10, 24, 24}, canvas.Skin().Resolve(L"Editor/SelectionTool.png"),
-                 White);
+    canvas.Image({select.x + (select.width - 24) * .5F, select.y + 10, 24, 24},
+                 canvas.Skin().Resolve(L"Editor/SelectionTool.png"), White);
     canvas.Region(select, [&state] { state.SelectTool(0); });
     for (std::size_t i = 0; i < groupTools_.size(); ++i)
     {

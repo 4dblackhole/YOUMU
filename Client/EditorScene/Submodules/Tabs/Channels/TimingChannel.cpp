@@ -7,11 +7,13 @@
 using namespace PhantomCore;
 
 using namespace editor_ui;
-namespace layout = editor_layout;
 namespace theme = ui_colors::theme;
 
 namespace
 {
+    // The warning that a negative delay cuts a section.
+    constexpr float WarningSize = 12, WarningHeight = 68;
+
     std::wstring PositionCell(MusicalPosition position)
     {
         return std::format(L"{} · {}", position.measure + 1, Wide(Fraction(position.fraction)));
@@ -41,18 +43,18 @@ std::wstring TimingChannel::HeadValue(MusicalPosition cursor) const
     return std::format(L"{:g} · {}", bpm, Wide(MeasureLengthText(timeline.MeasureLength(cursor.measure))));
 }
 
-void TimingChannel::DrawLane(const ComposeLane &lane)
+void TimingChannel::DrawGraph(const ComposeGraph &graph)
 {
     // BPM and length chips, delay chips (red cuts the section before it, dark gold pushes).
     const auto &document = state_->Document();
     const auto &timeline = document.Timeline();
-    constexpr float top = layout::ChannelTop(layout::Channel::Timing), h = layout::ChannelHeight(layout::Channel::Timing);
+    const float top = graph.area.y, h = graph.area.height;
     const auto &timing = document.Timing();
     for (std::size_t i = 0; i < timing.size(); ++i)
     {
         const auto &directive = timing[i];
-        const float x = lane.axis.X(timeline.Compile(directive.position));
-        if (!lane.Visible(x, 120))
+        const float x = graph.axis.X(timeline.Compile(directive.position));
+        if (!graph.Visible(x, 120))
             continue;
         const bool delay = directive.type == TimingDirectiveType::DelayMilliseconds;
         const bool cut = delay && directive.value < 0;
@@ -66,106 +68,121 @@ void TimingChannel::DrawLane(const ComposeLane &lane)
                           : directive.type == TimingDirectiveType::MeasureLength
                               ? Wide(MeasureLengthText(directive.ratio))
                               : delayText;
-        const bool selected = state_->Panel() == EditorPanel::Timing && state_->IsListRowSelected(i);
-        Chip(x, top + h * .5F, text, color, selected);
+        Chip(x, top + h * .5F, text, color, SelectedRow(i));
     }
 }
 
-void TimingChannel::DrawPanel(Rect body)
+std::size_t TimingChannel::ListSize() const
+{
+    return state_->Document().Timing().size();
+}
+
+void TimingChannel::DrawList(const Rect list)
+{
+    const auto &timing = state_->Document().Timing();
+    const auto read = [&](const std::size_t index) -> ListRow {
+        const auto &text = Texts();
+        const auto &directive = timing[index];
+        const auto position = PositionCell(directive.position);
+        if (directive.type == TimingDirectiveType::Bpm)
+            return {index, position, std::wstring(texts_->Get("Editor.bpm")), Decimal(directive.value)};
+        if (directive.type == TimingDirectiveType::MeasureLength)
+            return {index, position, std::wstring(text.measureType), Wide(MeasureLengthText(directive.ratio))};
+        const bool cut = directive.value < 0;
+        return {index, position, std::wstring(text.delayType),
+                std::format(L"{}{:g}{}", cut ? display_text::Minus : display_text::Plus, std::abs(directive.value),
+                            texts_->Get(display_text::MillisecondsSuffixKey)),
+                cut ? theme::Danger : theme::Ink};
+    };
+    DrawRows(list, timing.size(), read, [](const EditorActionContext &context, const std::size_t row) {
+        auto &state = context.state;
+        if (state.ReportRefusal(
+                state.SelectListRow(row, context.view.ToggleSelection(), context.view.RangeSelection())))
+            return;
+        const auto directive = state.Document().Timing()[row];
+        state.EditTimingForm([&directive](auto &edited) {
+            edited.measure = std::to_string(directive.position.measure + 1);
+            edited.fraction = Fraction(directive.position.fraction);
+            edited.kind = TimingKindOf(directive.type);
+            TimingKind(edited.kind).Load(edited, directive);
+        });
+    });
+}
+
+void TimingChannel::ShowPanel(EditorForm &form, const Rect body)
+{
+    const auto &draft = state_->TimingForm();
+    const auto &kind = TimingKind(draft.kind);
+    const PanelShape shape{texts_->Revision(), draft.kind, kind.Cuts(draft)};
+    const bool declared = panel_.has_value() && form.Node(panel_->actions.remove) != nullptr;
+    if (!declared || panel_->shape != shape)
+    {
+        form.Reset();
+        panel_ = Declare(form, body, shape);
+    }
+    std::size_t selected = 0;
+    for (std::size_t row = 0; row < ListSize(); ++row)
+        selected += state_->IsListRowSelected(row) ? 1 : 0;
+    ShowActions(form, panel_->actions, selected);
+    form.SetChosen(panel_->kinds, static_cast<std::size_t>(draft.kind));
+    form.SetText(panel_->position.measure, Wide(draft.measure));
+    if (kind.HasBeat())
+        form.SetText(panel_->position.beat, Wide(draft.fraction));
+    form.SetText(panel_->value, Wide(draft.*kind.ValueField()));
+    if (!shape.cut)
+        return;
+    // The field may hold a half-typed value such as "-"; it then reads as no cut.
+    const auto delay = TryNumber(draft.delay);
+    form.SetText(panel_->warning,
+                 WrapCaption(texts_->Format("Editor.delayCutFormat", delay ? -*delay : 0.0), WarningSize, body.width));
+}
+
+TimingChannel::Panel TimingChannel::Declare(EditorForm &form, const Rect body, const PanelShape &shape) const
 {
     const auto &text = Texts();
-    const auto &timing = state_->Document().Timing();
-    const auto &form = state_->TimingForm();
-    const auto &kind = TimingKind(form.kind);
-    const bool cut = kind.Cuts(form);
-    // The form keeps its height; the list takes what remains above it.
-    const float formHeight = 36 + 54 * 2 + (cut ? 34 : 0) + ActionHeight + 18;
-    const auto visibleRows = static_cast<std::size_t>(std::max(3.0F, (body.height - formHeight - 26) / RowHeight));
-    const float typeWidth = 84, positionWidth = 96;
-    const std::array<std::pair<std::wstring_view, float>, 3> columns{
-        std::pair{texts_->Get("Editor.position"), positionWidth}, std::pair{texts_->Get("Editor.type"), typeWidth},
-        std::pair{texts_->Get("Editor.value"), body.width - positionWidth - typeWidth}};
-    DrawListHeader(body, columns);
-    float y = body.y + 26;
-    std::size_t selected = 0;
-    for (std::size_t i = 0; i < timing.size(); ++i)
-    {
-        selected += state_->IsListRowSelected(i) ? 1 : 0;
-        if (i < state_->ListOffset() || i >= state_->ListOffset() + visibleRows)
-            continue;
-        const auto &t = timing[i];
-        const auto type = t.type == TimingDirectiveType::Bpm             ? std::wstring(texts_->Get("Editor.bpm"))
-                          : t.type == TimingDirectiveType::MeasureLength ? std::wstring(text.measureType)
-                                                                         : std::wstring(text.delayType);
-        const bool removes = t.type == TimingDirectiveType::DelayMilliseconds && t.value < 0;
-        const auto value = t.type == TimingDirectiveType::MeasureLength ? Wide(MeasureLengthText(t.ratio))
-                           : t.type == TimingDirectiveType::Bpm
-                               ? Decimal(t.value)
-                               : std::format(L"{}{:g}{}", t.value > 0 ? display_text::Plus : display_text::Minus,
-                                             std::abs(t.value), texts_->Get(display_text::MillisecondsSuffixKey));
-        const std::array<std::pair<std::wstring, float>, 3> cells{
-            std::pair{PositionCell(t.position), positionWidth}, std::pair{type, typeWidth},
-            std::pair{value, body.width - positionWidth - typeWidth}};
-        DrawListRow({body.x, y, body.width, RowHeight}, cells, state_->IsListRowSelected(i), state_->ListAnchor() == i,
-                    [t, i](const EditorActionContext &context) {
-                        auto &state = context.state;
-                        if (state.ReportRefusal(state.SelectListRow(i, context.view.ToggleSelection(), context.view.RangeSelection())))
-                            return;
-                        state.EditTimingForm([&t](auto &edited) {
-                            edited.measure = std::to_string(t.position.measure + 1);
-                            edited.fraction = Fraction(t.position.fraction);
-                            edited.kind = TimingKindOf(t.type);
-                            TimingKind(edited.kind).Load(edited, t);
-                        });
-                        state.RequestRebuild();
-                    },
-                    removes ? theme::Danger : theme::Ink);
-        y += RowHeight;
-    }
-    if (timing.empty())
-        Label({body.x + 8, y, body.width, RowHeight}, std::wstring(display_text::NoValue), {15, theme::Caption});
-
-    float formTop = body.y + 26 + RowHeight * static_cast<float>(visibleRows) + 12;
-    const std::array<std::wstring, 3> kinds{std::wstring(texts_->Get("Editor.bpm")), std::wstring(text.measureType),
-                                            std::wstring(text.delayType)};
-    Segmented({body.x, formTop, body.width, 30}, kinds, static_cast<std::size_t>(form.kind), [](const EditorActionContext &context, std::size_t i) {
-        context.state.EditTimingForm([i](auto &edited) { edited.kind = static_cast<EditorTimingKind>(i); });
-        context.state.RequestRebuild();
-    });
-    formTop += 36 + 18;
-    const float half = (body.width - 8) * .5F;
-    // Measure and beat leave room for the current-position button at the row's end.
-    const float position = (body.width - 8 - 8 - PositionButtonWidth) * .5F;
-    const auto field = [this, &form](Rect r, std::wstring_view label, std::string EditorTimingForm::*member) {
-        DraftField(r, label, form.*member, [member](EditorWorkspace &state, const std::string &typed) {
-            state.EditTimingForm([&](auto &edited) { edited.*member = typed; });
-        });
+    const auto &kind = TimingKind(shape.kind);
+    // What is typed goes into the draft as it is; Add and Apply check it.
+    const auto field = [](std::string EditorTimingForm::*const member) -> EditorFieldCommit {
+        return [member](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
+            context.state.EditTimingForm([&](auto &edited) { edited.*member = typed; });
+            return std::nullopt;
+        };
     };
-    field({body.x, formTop, position, 32}, text.startMeasure, &EditorTimingForm::measure);
-    const bool lengthOnly = !kind.HasBeat();
-    if (!lengthOnly)
-        field({body.x + position + 8, formTop, position, 32}, text.changePosition, &EditorTimingForm::fraction);
+    Panel panel;
+    panel.shape = shape;
+    float y = body.y;
+    panel.kinds = PanelChoice(form, {body.x, y, body.width, PanelRow},
+                              {std::wstring(texts_->Get("Editor.bpm")), std::wstring(text.measureType),
+                               std::wstring(text.delayType)},
+                              [](const EditorActionContext &context, const std::size_t index) {
+                                  context.state.EditTimingForm(
+                                      [index](auto &edited) { edited.kind = static_cast<EditorTimingKind>(index); });
+                              });
+    y += PanelRow + PanelGap;
+    PanelCaptionAt(form, body, y, std::wstring(texts_->Get("Editor.position")));
     // A measure length starts its measure, so only the measure is typed then.
-    CursorPositionButton({body.x + (position + 8) * (lengthOnly ? 1.0F : 2.0F), formTop, PositionButtonWidth, 32},
-                         [](EditorWorkspace &state, const std::string &measure, const std::string &fraction) {
-                             state.EditTimingForm([&](auto &edited) {
-                                 edited.measure = measure;
-                                 if (TimingKind(edited.kind).HasBeat())
-                                     edited.fraction = fraction;
-                             });
-                         });
-    formTop += 54;
-    field({body.x, formTop, half, 32}, kind.ValueCaption(*texts_, text), kind.ValueField());
-    if (cut)
+    panel.position = PanelPosition(form, PanelCell(body, y), field(&EditorTimingForm::measure),
+                                   kind.HasBeat() ? std::optional{field(&EditorTimingForm::fraction)} : std::nullopt,
+                                   [](EditorWorkspace &state, const std::string &measure, const std::string &fraction) {
+                                       state.EditTimingForm([&](auto &edited) {
+                                           edited.measure = measure;
+                                           if (TimingKind(edited.kind).HasBeat())
+                                               edited.fraction = fraction;
+                                       });
+                                   });
+    y += PanelRow;
+    PanelCaptionAt(form, body, y, std::wstring(kind.ValueCaption(*texts_, text)));
+    panel.value = form.Field(PanelCell(body, y), L"", true, field(kind.ValueField()));
+    y += PanelRow + PanelGap;
+    if (shape.cut)
     {
-        // The field may hold a half-typed value such as "-"; it then reads as no cut.
-        const auto delay = TryNumber(form.delay);
-        const double removed = delay ? -*delay : 0;
-        Icon({body.x, formTop + 42, 15, 15}, L"alert", theme::Danger);
-        Text({body.x + 20, formTop + 40, body.width - 20, 34},
-             WrapCaption(texts_->Format("Editor.delayCutFormat", removed), 12, body.width - 20), 12, theme::Danger);
+        auto look = view_.Theme().Compose().panelCaption;
+        look.size = WarningSize;
+        look.color = theme::Danger;
+        panel.warning = form.Label({body.x, y, body.width, WarningHeight}, L"", look);
     }
-    DrawPanelActions(body, selected, [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.DeleteSelection()); },
-                     [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.AddTiming()); },
-                     [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.ApplyTimingRow()); });
+    panel.actions = DeclareActions(
+        form, body, [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.AddTiming()); },
+        [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.ApplyTimingRow()); });
+    return panel;
 }

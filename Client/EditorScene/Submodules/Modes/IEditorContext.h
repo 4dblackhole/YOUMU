@@ -8,14 +8,13 @@
 #include <span>
 #include <string>
 
-// The Compose views, in view tab order: the realtime lane, the score rows and the read-only play Preview.
+// The Compose views, in view tab order: the realtime lane with Preview over it, and the score rows.
 enum class ComposeView
 {
     Realtime,
-    Score,
-    Preview
+    Score
 };
-inline constexpr std::size_t ComposeViewCount = 3;
+inline constexpr std::size_t ComposeViewCount = 2;
 
 struct EditorScoreState
 {

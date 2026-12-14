@@ -7,16 +7,19 @@ class VolumeChannel final : public EffectChannel
 {
   public:
     VolumeChannel(EditorView &view, EditorWorkspace &state, TextCatalog &texts) noexcept
-        : EffectChannel(view, state, texts, editor_layout::Channel::Volume, L"volume", "Editor.channelVolume")
+        : EffectChannel(view, state, texts, editor_layout::Channel::Volume, "Editor.channelVolume")
     {
     }
     [[nodiscard]] std::wstring HeadValue(MusicalPosition cursor) const override;
-    void DrawLane(const ComposeLane &lane) override;
+    void DrawGraph(const ComposeGraph &graph) override;
 
   private:
-    [[nodiscard]] float KindColumnWidth() const noexcept override { return 120; }
-    [[nodiscard]] std::string_view KindColumnKey() const noexcept override { return "Editor.target"; }
     [[nodiscard]] std::wstring KindCell(const EffectCommand &command) const override;
-    [[nodiscard]] bool ChoosesBus() const noexcept override { return true; }
-    void DrawBusRow(PhantomCore::Rect row) override;
+    [[nodiscard]] std::optional<EditorForm::Id> DeclareBus(EditorForm &form, PhantomCore::Rect body,
+                                                           float y) const override;
+    void ShowBus(EditorForm &form, EditorForm::Id bus) const override;
+
+  private:
+    // What the list and the form call a target; the file's own name but for the long one.
+    [[nodiscard]] std::wstring TargetName(std::string_view target) const;
 };

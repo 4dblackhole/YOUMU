@@ -131,8 +131,6 @@ class EditorWorkspace final : public IEditorContext
     // A YMP system break (---) makes the cursor's measure start a new score row; measure 1 always starts one.
     [[nodiscard]] bool HasSystemBreakAtCursor() const;
     [[nodiscard]] std::optional<EditError> ToggleSystemBreak();
-    // Compose views: Realtime, Score or Preview (read-only).
-    void SetPreview();
     // Every part changed (the mode's requests and what is not yet narrowed): the whole screen redraws.
     void RequestRebuild() noexcept override
     {
@@ -174,13 +172,21 @@ class EditorWorkspace final : public IEditorContext
     // that draws the same curve again.
     void ReportAutomationError();
     void SelectTab(EditorTab value);
-    // The right panel of Compose. Opening one moves Copy/Paste/Delete to its list.
+    // What the Inspector edits, and with it Copy, Paste and Delete: an effect row's changes, or the notes (none, or
+    // Notes). Opening an effect row also chooses it; closing goes back to the notes and keeps the row.
     const std::optional<EditorPanel> &Panel() const noexcept
     {
         return panel_;
     }
     void OpenPanel(EditorPanel panel);
     void ClosePanel();
+    // The effect row the Inspector edits; none while it edits the notes.
+    [[nodiscard]] std::optional<EditorPanel> InspectedRow() const noexcept
+    {
+        return panel_ == EditorPanel::Notes ? std::nullopt : panel_;
+    }
+    // The effect row whose graph and list Compose shows; never Notes.
+    [[nodiscard]] EditorPanel Row() const noexcept { return row_; }
     EditorFocus Focus() const noexcept
     {
         return panel_ ? FocusOf(*panel_) : EditorFocus::Notes;
@@ -252,27 +258,29 @@ class EditorWorkspace final : public IEditorContext
         audioWindow_ = std::max(.25, audioWindow_ / 2);
         Changed(EditorChange::Transport);
     }
-    // The first shown row of the open panel's list; the wheel moves it, a new panel or tab starts at the top.
+    // The first shown row of the chosen effect row's list; the wheel moves it up to last, another row or tab starts at
+    // the top.
     [[nodiscard]] std::size_t ListOffset() const noexcept { return listOffset_; }
-    void ScrollList(int direction) noexcept
+    void ScrollList(int direction, std::size_t last) noexcept
     {
-        listOffset_ = static_cast<std::size_t>(std::max<std::int64_t>(0, static_cast<std::int64_t>(listOffset_) + direction));
-        revisions_.Raise(EditorChange::Lists);
+        const auto next = static_cast<std::int64_t>(std::min(listOffset_, last)) + direction;
+        listOffset_ = std::min(static_cast<std::size_t>(std::max<std::int64_t>(0, next)), last);
+        Changed(EditorChange::Lists);
     }
     // The Timing and effect panels' drafts. They are the workspace's so that a field's commit, which runs after
     // the build that declared it, can write them (EditorAction.h); Add and Apply read them.
     [[nodiscard]] const EditorTimingForm &TimingForm() const noexcept { return timingForm_; }
     [[nodiscard]] const EditorEffectForm &EffectForm() const noexcept { return effectForm_; }
-    // edit(form) changes a draft and raises Forms; the caller asks for a rebuild when the panel shows it.
+    // edit(form) changes a draft; the Inspector shows it again.
     template <class Edit> void EditTimingForm(const Edit &edit)
     {
         edit(timingForm_);
-        revisions_.Raise(EditorChange::Forms);
+        Changed(EditorChange::Forms);
     }
     template <class Edit> void EditEffectForm(const Edit &edit)
     {
         edit(effectForm_);
-        revisions_.Raise(EditorChange::Forms);
+        Changed(EditorChange::Forms);
     }
 
   private:
@@ -366,6 +374,7 @@ class EditorWorkspace final : public IEditorContext
     void DocumentChanged();
     EditorTab tab_{EditorTab::Compose};
     std::optional<EditorPanel> panel_;
+    EditorPanel row_{EditorPanel::Timing};
     bool rebuild_{true};
     std::string status_;
     // The last failure ReportAutomationError showed; the same text is not shown again.
@@ -401,7 +410,7 @@ class EditorWorkspace final : public IEditorContext
     [[msvc::no_unique_address]] PhantomCore::BorrowAnchor borrows_;
 };
 
-// The pattern offset's controls, which the Audio tab and the Music panel share: a step of milliseconds from the offset
+// The pattern offset's controls on the Audio tab: a step of milliseconds from the offset
 // now, and the typed offset.
 [[nodiscard]] EditorAction PatternOffsetStep(double milliseconds);
 [[nodiscard]] EditorFieldCommit PatternOffsetCommit();

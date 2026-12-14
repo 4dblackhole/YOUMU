@@ -328,13 +328,6 @@ void EditorWorkspace::SetRealtime(bool realtime)
     score_.Show(realtime ? ComposeView::Realtime : ComposeView::Score);
     Changed(EditorChange::Layout);
 }
-void EditorWorkspace::SetPreview()
-{
-    score_.Show(ComposeView::Preview);
-    mode_->CancelInteraction();
-    Changed(EditorChange::Layout);
-    Changed(EditorChange::Mode);
-}
 void EditorWorkspace::SelectTab(EditorTab value)
 {
     if (creating_ && !OpensWhileCreating(value))
@@ -347,8 +340,11 @@ void EditorWorkspace::SelectTab(EditorTab value)
 }
 void EditorWorkspace::OpenPanel(EditorPanel panel)
 {
-    if (panel_ != panel)
+    const bool row = panel != EditorPanel::Notes;
+    if (row && row_ != panel)
         listOffset_ = 0;
+    if (row)
+        row_ = panel;
     panel_ = panel;
     tab_ = EditorTab::Compose;
     mode_->EndSelectionDrag();
@@ -358,7 +354,6 @@ void EditorWorkspace::OpenPanel(EditorPanel panel)
 void EditorWorkspace::ClosePanel()
 {
     panel_.reset();
-    listOffset_ = 0;
     Changed(EditorChange::Layout);
 }
 void EditorWorkspace::SelectTimingPosition(MusicalPosition p)

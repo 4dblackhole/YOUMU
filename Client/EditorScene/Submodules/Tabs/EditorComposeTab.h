@@ -1,30 +1,29 @@
 #pragma once
 #include "../EditorRevisions.h"
+#include "../EditorSurface.h"
 #include "Channels/AudioEffectsChannel.h"
 #include "Channels/HitSoundsChannel.h"
-#include "Channels/NotesChannel.h"
 #include "Channels/ScrollSpeedChannel.h"
 #include "Channels/TimingChannel.h"
 #include "Channels/VolumeChannel.h"
 #include "Channels/ZonesChannel.h"
 #include "EditorFormTab.h"
+#include "EditorLaneHead.h"
+#include "EditorPreviewPane.h"
 #include <array>
 #include <optional>
 
-// Compose: the tool row and the channel heads are engine controls (the tab's form and its heads form); the stage under
-// them is drawn each build: the mode's tool strip, the ruler, the realtime channel rows, the mode's chart and the right
-// panel. Each channel (Channels/) owns its head controls, its realtime row and its panel. A right press on a tool button
-// with variants opens them as an engine popup menu.
+// Compose: the tools, Preview and the Inspector over the time axis with its heads and the chosen effect row's list; the
+// score in place of Preview and the time axis (editor_layout::ComposePlaces). The controls are engine controls on the
+// tab's forms. What is drawn has a surface per part (the tools' strip, the chart, the list, Preview), each redrawn only
+// when its own numbers moved. Each effect row (Channels/) owns its head, graph, list and Inspector form. A right press
+// on a tool button with variants opens them as an engine popup menu.
 class EditorComposeTab final : public EditorFormTab
 {
   public:
-    EditorComposeTab(EditorView &view, EditorWorkspace &state, TextCatalog &texts) noexcept
-        : EditorFormTab(view, state, texts), notes_(view, state, texts),
-          timing_(view, state, texts), scrollSpeed_(view, state, texts), volume_(view, state, texts),
-          audioEffects_(view, state, texts), hitSounds_(view, state, texts), zones_(view, state, texts),
-          channels_{&notes_, &timing_, &scrollSpeed_, &volume_, &audioEffects_, &hitSounds_, &zones_}
-    {
-    }
+    // visuals: the game's, which outlives every scene.
+    EditorComposeTab(EditorView &view, EditorWorkspace &state, TextCatalog &texts,
+                     PhantomCore::ScreenVisual2DManager &visuals) noexcept;
     // channels_ points into this tab's own members.
     EditorComposeTab(const EditorComposeTab &) = delete;
     EditorComposeTab &operator=(const EditorComposeTab &) = delete;
@@ -33,65 +32,91 @@ class EditorComposeTab final : public EditorFormTab
     void Shutdown() noexcept override;
     void Resize() override;
     void Show(bool current) override;
+    void BuildFailed() noexcept override;
     void Build() override;
-    [[nodiscard]] bool HasInspector() const noexcept override { return state_->Panel().has_value(); }
     void UpdateKeys(const PhantomCore::InputState &input) override;
     void Wheel(int direction, std::optional<PhantomCore::Point> point, bool control) override;
     bool UpdatePointer(const PhantomCore::InputState &input, PhantomCore::Point point) override;
+    [[nodiscard]] std::optional<EditorAction> ActionAt(PhantomCore::Point point) const override;
     void Press(const PhantomCore::InputState &input, PhantomCore::Point point, bool doubleClick) override;
     [[nodiscard]] Answer Handle(const PhantomCore::Action &action, const EditorActionContext &context) override;
+    [[nodiscard]] std::optional<std::string> UpdateFields(const EditorActionContext &context) override;
+    [[nodiscard]] bool Editing() const override;
+    // The drawn parts, in the order a press asks them; how many times each was drawn (a test sees that unrelated
+    // changes leave a part alone).
+    enum class Part : std::uint8_t
+    {
+        Tools,   // The mode's strip: Mode, Layout.
+        Chart,   // The time axis or the score: Time, Document, Selection, Layout, Score, Mode.
+        List,    // The chosen row's list: Document, Selection, Layout, Lists.
+        Preview, // Time, Document, Layout.
+        Count,
+    };
+    [[nodiscard]] std::size_t Redraws(const Part part) const noexcept { return parts_.Redraws(part); }
+    // The Inspector's form while it edits an effect row (a test reads and presses it).
+    [[nodiscard]] EditorForm &Inspector() noexcept { return *inspector_; }
 
   private:
-    // The tool row's controls and the heads, declared once (again after a skin change).
+    // The tool rows' controls and the heads, declared once (again after a skin change).
     void Declare();
     void DeclareTools();
-    // The tool row: the Beat caption, division and field, and Line break; Preview hides all of it.
+    void ForgetAll() noexcept;
+    // The surfaces' clips and Preview's place for the current view.
+    void PlaceParts();
     void ShowTools();
     void ShowLineBreak();
     void ShowHeads();
-    // The tool row's and the heads' backgrounds and the mode's tool strip, drawn on the stage.
-    void DrawToolRow();
-    void DrawHeads();
-    void DrawRuler();
-    void DrawPanelHeader(std::wstring title);
-    void DrawPanel();
+    void ShowInspector();
+    // The fills under the tools, the heads and the Inspector, and the notes' Inspector: drawn on the view's surface.
+    void DrawPanels();
+    void DrawToolStrip();
+    // The chart's surface: the ruler, the lane with its waveform and the chosen row's graph, or the score.
+    void DrawTimeAxis();
+    void DrawRuler(const EditorTimeAxis &axis);
+    void DrawWaveform(const EditorTimeAxis &axis);
+    void DrawCutsAndRange(const EditorTimeAxis &axis);
+    void DrawPreview();
+    [[nodiscard]] IComposeChannel &Row() const;
     // The cursor's position at 1/1024-note steps, for the head values.
     [[nodiscard]] MusicalPosition HeadPosition() const;
     void OpenToolMenu(const EditorToolMenu &menu);
     void CloseToolMenu() noexcept;
 
-    // The music's waveform along the lane's bottom, over the mode's chart (EditorComposeChannels).
-    void DrawWaveform();
-    // Realtime channels under the lane, negative-delay cuts and the dragged beat range (EditorComposeChannels).
-    void DrawChannels();
-    void DrawCutsAndRange();
-
-    NotesChannel notes_;
+    EditorLaneHead laneHead_;
     TimingChannel timing_;
     ScrollSpeedChannel scrollSpeed_;
     VolumeChannel volume_;
     AudioEffectsChannel audioEffects_;
     HitSoundsChannel hitSounds_;
     ZonesChannel zones_;
-    // The channels above in editor_layout::Channel order (borrowed from this tab's own members).
-    const std::array<IComposeChannel *, editor_layout::ChannelCount> channels_;
+    // The rows above in editor_layout::EffectRows order (borrowed from this tab's own members).
+    const std::array<IComposeChannel *, editor_layout::EffectRows.size()> channels_;
 
     struct Tools
     {
         EditorForm::Id beatCaption, division, prefix, customDivision, lineBreak, menuAnchor;
     };
     Tools tools_{};
-    // The heads shown only in Realtime: on their own node under the form's, owned by the Canvas from Initialize until
-    // Shutdown.
-    PhantomCore::Borrowed<PhantomCore::Visual2DNode> headsNode_;
-    std::optional<EditorForm> heads_;
+    PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
+    // On the Canvas from Initialize until Shutdown: the surfaces' nodes, and the heads' (Realtime only) and the
+    // Inspector's under the form's.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> toolsNode_, chartNode_, listNode_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> headsNode_, inspectorNode_;
+    EditorSurface toolStrip_, chart_, list_;
+    EditorPreviewPane preview_;
+    std::optional<EditorForm> heads_, inspector_;
     EditorForm::Id rulerPosition_{};
+    // The effect row the Inspector's form was last shown for; the form starts empty for another.
+    std::optional<EditorPanel> inspected_;
+    EditorPartWatches<Part> parts_;
     // Beat follows the view and the division; Line break the cursor's measure; the heads the time, the document, the
-    // open panel and the spacing.
+    // chosen row and the spacing; the Inspector the draft and the selected rows.
     EditorRevisionWatch toolsWatch_{EditorChange::Layout, EditorChange::Score};
     EditorRevisionWatch lineBreakWatch_{EditorChange::Time, EditorChange::Document, EditorChange::Layout};
     EditorRevisionWatch headsWatch_{EditorChange::Time, EditorChange::Document, EditorChange::Layout,
                                     EditorChange::Score};
+    EditorRevisionWatch inspectorWatch_{EditorChange::Document, EditorChange::Selection, EditorChange::Layout,
+                                        EditorChange::Forms};
     // The open variant menu: its group and its overlay; a tab or panel change closes it.
     struct ToolMenu
     {

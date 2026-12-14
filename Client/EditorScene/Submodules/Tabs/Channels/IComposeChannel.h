@@ -2,36 +2,43 @@
 #include "../../EditorForm.h"
 #include "../../EditorTimeAxis.h"
 #include "PhantomCore.h"
+#include <cstddef>
 #include <string>
 #include <string_view>
 
-// The time axis the realtime channel rows share in one build, between the heads and the content's right edge.
-struct ComposeLane
+// The graph of the chosen effect row in one redraw: the time axis it shares with the ruler and the lane, and its place.
+struct ComposeGraph
 {
     EditorTimeAxis axis;
-    float left{}, right{};
+    PhantomCore::Rect area;
+    [[nodiscard]] float Left() const noexcept { return area.x; }
+    [[nodiscard]] float Right() const noexcept { return area.x + area.width; }
     [[nodiscard]] bool Visible(float x, float margin) const noexcept
     {
-        return x >= left - margin && x <= right + margin;
+        return x >= Left() - margin && x <= Right() + margin;
     }
 };
 
-// One Compose channel (editor_layout::Channel): its head value, its row on the realtime time axis and the
-// right panel that edits it. The Compose tab keeps one per channel and draws them in channel order.
+// One effect row of Compose (editor_layout::EffectRows): its head under the lane, the graph and the list it shows while
+// it is the chosen row, and the Inspector's form for its changes. The Compose tab keeps one per row.
 class IComposeChannel
 {
   public:
     virtual ~IComposeChannel() = default;
-    // Text key of the head caption and the panel title.
+    // Text key of the head's caption and the list's title.
     [[nodiscard]] virtual std::string_view CaptionKey() const noexcept = 0;
-    // The value beside the caption in the channel head; `cursor` is the cursor's position.
+    // The value beside the caption in the head; `cursor` is the cursor's position.
     [[nodiscard]] virtual std::wstring HeadValue(MusicalPosition cursor) const = 0;
-    // The head row left of the time axis: declared once on the Compose tab's heads form, then shown again with the value
-    // at the cursor and whether the channel's panel is open. A press on the row opens or closes the panel.
-    virtual void DeclareHead(EditorForm &heads) = 0;
+    // The head at row: declared once on the Compose tab's heads form, then shown again with the value at the cursor and
+    // whether the row is the chosen one. A press on it chooses the row.
+    virtual void DeclareHead(EditorForm &heads, PhantomCore::Rect row) = 0;
     virtual void ShowHead(EditorForm &heads, MusicalPosition cursor) = 0;
-    // The channel's row on the realtime time axis.
-    virtual void DrawLane(const ComposeLane &lane) = 0;
-    // The open panel's body under its header.
-    virtual void DrawPanel(PhantomCore::Rect body) = 0;
+    // Draws the row's changes on the time axis.
+    virtual void DrawGraph(const ComposeGraph &graph) = 0;
+    // Draws the list of the row's changes into list; ListSize is how many it has.
+    virtual void DrawList(PhantomCore::Rect list) = 0;
+    [[nodiscard]] virtual std::size_t ListSize() const = 0;
+    // The Inspector's form for the row's changes, inside body: declared again when its controls change (another kind,
+    // an Area turned on) or the form was emptied, otherwise shown again with the draft's values.
+    virtual void ShowPanel(EditorForm &form, PhantomCore::Rect body) = 0;
 };

@@ -1,7 +1,6 @@
 #include "EditorView.h"
 #include "App/AssetPaths.h"
 #include "Catalog/SongLayout.h"
-#include "Presentation/BackgroundLayout.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiKit.h"
 #include "Presentation/UiTheme.h"
@@ -22,9 +21,10 @@ namespace theme = ui_colors::theme;
 EditorView::EditorView(ScreenVisual2DManager &manager, EditorWorkspace &state, TextCatalog &texts,
                        const SkinSetSelection &skin, const UiTheme &theme)
     : visuals(manager), state_(state), texts_(texts), skin_(skin), theme_(theme),
-      shell_(theme), fields_(theme), textContents_(theme.Fonts())
+      shell_(theme), fields_(theme), base_(skin, theme.Fonts()), dialog_(skin, theme.Fonts()), target_(base_)
 {
-    tabs_[static_cast<std::size_t>(EditorTab::Compose)] = std::make_unique<EditorComposeTab>(*this, state, texts);
+    tabs_[static_cast<std::size_t>(EditorTab::Compose)] =
+        std::make_unique<EditorComposeTab>(*this, state, texts, manager);
     tabs_[static_cast<std::size_t>(EditorTab::Audio)] = std::make_unique<EditorAudioTab>(*this, state, texts, manager);
     tabs_[static_cast<std::size_t>(EditorTab::Metadata)] = std::make_unique<EditorMetadataTab>(*this, state, texts);
 }
@@ -51,7 +51,7 @@ void EditorView::Initialize(const EngineServices &services)
     // the sliders still take the pointer through it. Spectrum tiles sit above the surface.
     auto &surface = node->CreateChild("Editor.Surface");
     surface.SetZIndex(1);
-    stage_.Attach(surface.AddComponent<EditorVisual>());
+    base_.Attach(*visuals, surface);
     // While Curves or Find is open the scrim stands above the shell and the tabs' controls and takes every press
     // under it; the dialog draws on its own surface above the scrim and its fields stand above that.
     dialogScrim_ = CreatePanel(*node, {}, "Editor.DialogScrim");
@@ -61,7 +61,7 @@ void EditorView::Initialize(const EngineServices &services)
     dialogScrim_->SetVisible(false);
     auto &dialogSurface = node->CreateChild("Editor.DialogSurface");
     dialogSurface.SetZIndex(DialogSurfaceZ);
-    dialogVisual_ = Borrowed<EditorVisual>(dialogSurface.AddComponent<EditorVisual>());
+    dialog_.Attach(*visuals, dialogSurface);
     // The beat division slider stands where the Compose tab's tool row places it, above the surface.
     divisionSliderNode_ = ui_kit::Slider(theme_->Editor().division, *node, {}, {1, MaximumSliderDivision, 1},
                                           static_cast<float>(std::min(state_->Score().division, MaximumSliderDivision)),
@@ -85,7 +85,6 @@ void EditorView::Initialize(const EngineServices &services)
 void EditorView::Shutdown() noexcept
 {
     window_.Release();
-    stage_.Detach();
     if (canvas.Get())
     {
         keyboard_.Reset();
@@ -95,19 +94,17 @@ void EditorView::Shutdown() noexcept
     shell_.Shutdown();
     fields_.Shutdown();
     fieldsNode_.Reset();
-    textContents_.Clear();
     fieldRects_.clear();
     for (auto &tab : tabs_)
         tab->Shutdown();
-    // The dialog's visual and the view's nodes are on the Canvas: their borrows end before the Canvas destroys them.
-    dialogVisual_.Reset();
+    // The surfaces' visuals and the view's nodes are on the Canvas: their borrows end before the Canvas destroys them.
+    base_.Detach();
+    dialog_.Detach();
     node.Reset();
     divisionSliderNode_.Reset();
     dialogScrim_.Reset();
     canvas.Reset();
-    // With the Canvas gone nothing draws the build images or the icons any more.
-    buildImages_.clear();
-    drawnImages_.clear();
+    // With the Canvas gone nothing draws the icons any more.
     iconImages_.clear();
     divisionRect_.reset();
 }
@@ -122,16 +119,10 @@ void EditorView::PlaceNode(Visual2DNode &target, Rect r) const
     target.SetBounds(ToNode(r));
 }
 
-float EditorView::ContentRight() const noexcept
+void EditorView::PlaceCompose() noexcept
 {
-    return layout::ContentRight(frame_.width, CurrentTab().HasInspector());
-}
-
-Rect EditorView::PanelBody() const noexcept
-{
-    const float left = frame_.width - layout::InspectorWidth;
-    return {left + 20, layout::TrackTop + 48 + 12, layout::InspectorWidth - 40,
-            layout::BodyBottom - layout::TrackTop - 48 - 12 - 16};
+    const bool realtime = state_->Score().View() == ComposeView::Realtime;
+    places_ = realtime ? layout::RealtimePlaces(frame_.width, SplitHeight()) : layout::ScorePlaces(frame_.width);
 }
 
 std::optional<Point> EditorView::DesignPoint(const InputState &input) const
@@ -148,6 +139,10 @@ void EditorView::ReloadSize()
 {
     frame_ = layout::CalculateFrame(canvas.Get()->LogicalSize().width);
     node->Transform().SetScale(frame_.scale, frame_.scale, 1);
+    const float pixelScale = std::max(.001F, canvas.Get()->PixelScale() * frame_.scale);
+    for (EditorSurface *surface : {&base_, &dialog_})
+        surface->SetSpace({frame_.width, layout::Height}, pixelScale);
+    PlaceCompose();
     shell_.Resize(frame_.width, frame_.scale);
     for (auto &tab : tabs_)
         tab->Resize();
@@ -163,93 +158,12 @@ void EditorView::DrawLetterbox()
     const float frameHalf = frame_.width * .5F, frameTop = layout::Height * .5F;
     const auto band = [this](Rect r) {
         if (r.width > .01F && r.height > .01F)
-            stage_.Visual().AddRectangle(r, ui_colors::theme::Letterbox, 0);
+            base_.Band(r, ui_colors::theme::Letterbox);
     };
     band({-halfWidth, frameTop, halfWidth * 2, halfHeight - frameTop});
     band({-halfWidth, -halfHeight, halfWidth * 2, halfHeight - frameTop});
     band({-halfWidth, -frameTop, halfWidth - frameHalf, frameTop * 2});
     band({frameHalf, -frameTop, halfWidth - frameHalf, frameTop * 2});
-}
-
-void EditorView::Box(Rect r, Color color, float radius)
-{
-    Surface().AddRectangle(ToNode(r), color, radius);
-}
-
-float EditorView::PixelScale() const noexcept
-{
-    const auto *surface = canvas.Get();
-    return surface ? std::max(.001F, surface->PixelScale() * frame_.scale) : 1;
-}
-
-void EditorView::Image(Rect r, const std::filesystem::path &path, Color tint)
-{
-    // A skin image that does not decode in a user skin shows the Default Skin's image of the same name; without
-    // either the box stays empty (the game log names the file).
-    const ImageHandle image = LeaseSkinForBuild(path);
-    if (image)
-        DrawImage(r, image, tint);
-}
-
-void EditorView::DrawImage(const Rect r, const ImageHandle image, const Color tint)
-{
-    DrawPacket packet{};
-    packet.bounds = ToNode(r);
-    packet.color = tint;
-    packet.content = ImagePacket{image};
-    Surface().AddPacket(std::move(packet));
-}
-
-void EditorView::ContainedImage(Rect r, const std::filesystem::path &image, Color tint)
-{
-    DrawContained(r, LeaseForBuild(image, {}), tint);
-}
-
-void EditorView::ContainedThumbnail(Rect r, const std::filesystem::path &image, Color tint)
-{
-    // Read just large enough for the box on screen; a larger window reads it again at the next size step.
-    DrawContained(r, LeaseForBuild(image, ImageFitFor({r.width, r.height}, PixelScale())), tint);
-}
-
-const EditorView::BuildImage *EditorView::FindBuilt(const std::vector<BuildImage> &images,
-                                                    const std::filesystem::path &path, const std::uint32_t step)
-{
-    const auto found =
-        std::ranges::find_if(images, [&](const BuildImage &built) { return built.step == step && built.path == path; });
-    return found == images.end() ? nullptr : &*found;
-}
-
-ImageHandle EditorView::LeaseForBuild(const std::filesystem::path &path, const ImageFit fit)
-{
-    const std::uint32_t step = ImageFitStep(fit);
-    if (const BuildImage *const built = FindBuilt(buildImages_, path, step))
-        return built->image.Get();
-    // The previous build's lease of the same image ends only after this one is taken (EndBuild), so it stays loaded.
-    buildImages_.push_back({path, step, visuals->LeaseImage(path, fit)});
-    return buildImages_.back().image.Get();
-}
-
-ImageHandle EditorView::LeaseSkinForBuild(const std::filesystem::path &path)
-{
-    if (const BuildImage *const built = FindBuilt(buildImages_, path, 0))
-        return built->image.Get();
-    // A skin image the shown build could not load is not read (nor logged) again by every build after it.
-    const BuildImage *const drawn = FindBuilt(drawnImages_, path, 0);
-    ImageLease lease = drawn != nullptr && !drawn->image ? ImageLease{} : LeaseSkinImage(*visuals, *skin_, path);
-    buildImages_.push_back({path, 0, std::move(lease)});
-    return buildImages_.back().image.Get();
-}
-
-void EditorView::DrawContained(const Rect r, const ImageHandle handle, const Color tint)
-{
-    if (handle.value == 0)
-        throw std::runtime_error("The chart background image could not be loaded.");
-    DrawImage(ContainedImageBounds(r, visuals->GetImageSize(handle)), handle, tint);
-}
-
-void EditorView::Icon(Rect r, std::wstring_view name, Color tint)
-{
-    Image(r, Common(*skin_, L"Icons." + std::wstring(name)), tint);
 }
 
 ImageHandle EditorView::IconImage(const std::wstring_view name)
@@ -270,39 +184,9 @@ Visual2DOverlayLayer &EditorView::Overlays()
     return canvas.Get()->Overlays();
 }
 
-void EditorView::Text(Rect r, std::wstring text, float size, Color color)
-{
-    DrawPacket p{};
-    p.bounds = ToNode(r);
-    p.color = color;
-    p.content = TextPacket{textContents_.Get(text, {size, TextAlignment::Leading, 600, false})};
-    Surface().AddPacket(std::move(p));
-}
-
-TextContentHandle EditorView::SharedText(std::wstring_view text, const EditorTextStyle &style)
-{
-    return textContents_.Get(text, {style.size, style.alignment, style.weight, style.number});
-}
-
-void EditorView::Label(Rect r, std::wstring text, EditorTextStyle style)
-{
-    // Captions are laid out from the top of their box; centre one line in the rectangle.
-    const float line = style.size * 1.36F;
-    DrawPacket p{};
-    p.bounds = ToNode({r.x, r.y + (r.height - line) * .5F, r.width, line});
-    p.color = style.color;
-    p.content = TextPacket{SharedText(text, style)};
-    Surface().AddPacket(std::move(p));
-}
-
 EditorTextSet EditorView::Texts() const noexcept
 {
     return Editor(*texts_);
-}
-
-void EditorView::Control(Rect r, EditorAction action)
-{
-    stage_.Region(r, std::move(action));
 }
 
 void EditorView::Button(Rect r, std::wstring text, EditorAction action, bool selected)
@@ -315,11 +199,6 @@ void EditorView::Button(Rect r, std::wstring text, std::function<void()> action,
 {
     DrawButton(r, std::move(text), selected);
     Region(r, std::move(action));
-}
-
-void EditorView::Region(Rect r, std::function<void()> action)
-{
-    Control(r, [action = std::move(action)](const EditorActionContext &) { action(); });
 }
 
 void EditorView::TextField(Rect r, std::wstring label, std::wstring text, FieldCommit commit, bool number)
@@ -398,33 +277,28 @@ void EditorView::InputField(Rect r, std::wstring label, std::wstring text, Edito
 EditorModeAreas EditorView::Areas() const noexcept
 {
     EditorModeAreas areas;
-    const float right = ContentRight();
-    areas.lane = {layout::HeadWidth, layout::LaneTop, right - layout::HeadWidth, layout::LaneHeight};
-    areas.laneNotes = {areas.lane.x, layout::LaneNotesTop, areas.lane.width, layout::LaneNotesHeight};
+    areas.tools = {places_.tools.x, places_.tools.y, places_.tools.width, layout::ToolStripHeight};
+    areas.lane = places_.lane;
+    areas.laneNotes = places_.LaneNotes();
     areas.judgeX = layout::HeadWidth + layout::JudgeOffset;
-    areas.score = {0, layout::TrackTop, right, layout::BodyBottom - layout::TrackTop};
+    areas.score = places_.score;
     areas.body = {0, layout::BodyTop, frame_.width, layout::BodyHeight};
     areas.background = buildBackground_;
     areas.musicMetadata = buildMusicMetadata_;
-    areas.tools.y = layout::BodyTop;
-    if (state_->Panel() == EditorPanel::Notes)
-        areas.inspector = PanelBody();
+    const Rect &panel = places_.inspector;
+    constexpr float Pad = layout::SidePadding;
+    if (!state_->InspectedRow())
+        areas.inspector = Rect{panel.x + Pad, panel.y + Pad, panel.width - Pad * 2, panel.height - Pad * 2};
     return areas;
 }
 
 void EditorView::BeginBuild()
 {
-    buildImages_.clear();
     divisionRect_.reset();
     fieldRects_.clear();
     fields_.Begin();
-    stage_.Begin();
-    dialogVisual_->Clear();
-}
-
-EditorVisual &EditorView::Surface() noexcept
-{
-    return drawingDialog_ ? *dialogVisual_ : stage_.Visual();
+    base_.Begin();
+    dialog_.Begin();
 }
 
 void EditorView::SyncDialogScrim()
@@ -446,14 +320,10 @@ void EditorView::SyncDialogScrim()
 
 void EditorView::EndBuild()
 {
-    // The new packets replace the shown ones, so the images only the shown build drew are released now.
-    drawnImages_ = std::move(buildImages_);
-    buildImages_.clear();
     DrawLetterbox();
     fields_.End();
-    stage_.Finish();
-    dialogVisual_->Finish();
-    textContents_.EndBuild();
+    base_.End();
+    dialog_.End();
     textRevision_ = texts_->Revision();
     state_->FinishBuild();
 }
@@ -472,6 +342,7 @@ void EditorView::FindChartFiles()
 void EditorView::BuildContent()
 {
     FindChartFiles();
+    PlaceCompose();
     const auto current = static_cast<std::size_t>(state_->Tab());
     for (std::size_t index = 0; index < tabs_.size(); ++index)
         tabs_[index]->Show(index == current);
@@ -484,10 +355,10 @@ void EditorView::BuildContent()
     state_->ReportAutomationError();
     SyncInputControls();
     fieldsCovered_ = alert_->IsOpen();
-    drawingDialog_ = true;
-    DrawCurvesDialog();
-    DrawFindDialog();
-    drawingDialog_ = false;
+    DrawInto(dialog_, [this] {
+        DrawCurvesDialog();
+        DrawFindDialog();
+    });
     SyncDialogScrim();
     EndBuild();
 }

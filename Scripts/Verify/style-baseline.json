@@ -69,8 +69,7 @@
   "throw": 4
  },
  "Client/EditorScene/Submodules/EditorView.cpp": {
-  "catch": 1,
-  "throw": 1
+  "catch": 1
  },
  "Client/EditorScene/Submodules/EditorWorkspace.cpp": {
   "catch": 1,
