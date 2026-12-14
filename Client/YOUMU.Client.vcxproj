@@ -239,7 +239,7 @@
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorLaneHead.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorPreviewPane.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorComposeChannels.cpp" />
-    <ClCompile Include="EditorScene\Submodules\Tabs\Channels\ComposeAutomationTrack.cpp" />
+    <ClCompile Include="EditorScene\Submodules\ComposeAutomationTrack.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\ComposeChannel.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\TimingChannel.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\EffectChannel.cpp" />
@@ -277,7 +277,7 @@
     <ClInclude Include="EditorScene\Submodules\Tabs\EditorLaneHead.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\EditorPreviewPane.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\IComposeChannel.h" />
-    <ClInclude Include="EditorScene\Submodules\Tabs\Channels\ComposeAutomationTrack.h" />
+    <ClInclude Include="EditorScene\Submodules\ComposeAutomationTrack.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\ComposeChannel.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\TimingChannel.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\EffectChannel.h" />
@@ -553,7 +553,9 @@
   <ImportGroup Label="ExtensionTargets" />
   <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorPlacement.h" /></ItemGroup>
   <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorNoteInspector.h" /></ItemGroup>
+<ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorNotePanel.h" /></ItemGroup>
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorNoteInspector.cpp" /></ItemGroup>
+<ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorNotePanel.cpp" /></ItemGroup>
   <ItemGroup>
     <ClCompile Include="GameScene\ResultScene\ResultScene.cpp" />
     <ClInclude Include="Records\RecordWriter.h" />

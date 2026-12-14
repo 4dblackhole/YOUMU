@@ -13,7 +13,7 @@
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorPlacement.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorTool.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoPlayableNotes.h"
-#include "EditorScene/Submodules/Tabs/Channels/ComposeAutomationTrack.h"
+#include "EditorScene/Submodules/ComposeAutomationTrack.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "GameScene/MusicSelectScene/Submodules/EditorDocumentLoader.h"
 #include "Parsing/ChartParser.h"

@@ -147,7 +147,7 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, 
         const float radius = big ? bigRadius : normalRadius;
         if (x < lane.x + radius || x > right - radius)
             continue;
-        if (mode.inspector_.IsSelected(n.note.sourceOrder) || state.SelectedNoteIds().contains(n.note.sourceOrder))
+        if (state.SelectedNoteIds().contains(n.note.sourceOrder))
             canvas.Box({x - radius - SelectionRing, centerY - radius - SelectionRing,
                         (radius + SelectionRing) * 2, (radius + SelectionRing) * 2},
                        ui_colors::theme::Sun, radius + SelectionRing);

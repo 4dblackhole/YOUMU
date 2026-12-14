@@ -22,7 +22,7 @@
 
 // The editor's screen: the shell (EditorShell: menu bar, tab bar, footer), the modals (alert, Curves, Find/Replace)
 // and the order of one frame. The page under the tab bar belongs to the current IEditorTab.
-class EditorView final : public IEditorModeCanvas
+class EditorView final : public IEditorModeDrawing
 {
   public:
     // The layers: the surface and over it the parts a tab draws on surfaces of their own (1), fields, the shell's bars
@@ -106,7 +106,7 @@ class EditorView final : public IEditorModeCanvas
     // True while the last build failed and only the error, tab bar and footer are shown.
     [[nodiscard]] bool BuildFailed() const noexcept { return buildFailed_; }
 
-    // IEditorModeCanvas
+    // IEditorModeDrawing
     EditorModeAreas Areas() const noexcept override;
     [[nodiscard]] const SkinSetSelection &Skin() const noexcept override { return *skin_; }
     // The fonts this view was lent; the tabs draw their own text packets with them.
@@ -142,14 +142,10 @@ class EditorView final : public IEditorModeCanvas
     {
         target_->Text(r, std::move(text), size, color);
     }
-    // A mode's callbacks capture the mode and its context, which the view does not own (IEditorModeCanvas).
-    void Button(PhantomCore::Rect r, std::wstring text, std::function<void()> action, bool selected = false) override;
     void Region(const PhantomCore::Rect r, std::function<void()> action) override
     {
         target_->Region(r, std::move(action));
     }
-    void TextField(PhantomCore::Rect r, std::wstring label, std::wstring text, FieldCommit commit,
-                   bool number) override;
 
   private:
     [[nodiscard]] EditorActionContext ActionContext() noexcept { return {*this, *state_, *texts_}; }

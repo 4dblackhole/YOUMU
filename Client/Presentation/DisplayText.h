@@ -17,6 +17,8 @@ namespace display_text
     inline constexpr std::wstring_view Plus = L"+", Minus = L"−", PlusMinus = L"±";
     // Between a departure and an arrival.
     inline constexpr std::wstring_view To = L" → ";
+    // Between the ends of a range, and before how many times.
+    inline constexpr std::wstring_view Range = L"–", Times = L"× ";
 
     // Plus above zero, Minus below it, nothing at zero.
     template <typename Number> [[nodiscard]] constexpr std::wstring_view SignOf(const Number value) noexcept

@@ -61,8 +61,7 @@ std::variant<GameplayLaunchRequest, CreationFailure> TaikoEditorMode::CreateDocu
 
 bool TaikoEditorMode::CancelInteraction() noexcept
 {
-    const bool hadSelection = inspector_.Clear();
-    const bool hadInteraction = pending_.has_value() || hadSelection || selectionDrag_.has_value();
+    const bool hadInteraction = pending_.has_value() || selectionDrag_.has_value();
     selectionDrag_.reset();
     pending_.reset();
     return hadInteraction;

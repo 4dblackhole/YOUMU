@@ -7,6 +7,7 @@
 #include "Channels/TimingChannel.h"
 #include "Channels/VolumeChannel.h"
 #include "Channels/ZonesChannel.h"
+#include "../EditorModeForm.h"
 #include "EditorFormTab.h"
 #include "EditorLaneHead.h"
 #include "EditorPreviewPane.h"
@@ -35,6 +36,7 @@ class EditorComposeTab final : public EditorFormTab
     void BuildFailed() noexcept override;
     void Build() override;
     void UpdateKeys(const PhantomCore::InputState &input) override;
+    void UpdateTypingKeys(const PhantomCore::InputState &input) override;
     void Wheel(int direction, std::optional<PhantomCore::Point> point, bool control) override;
     bool UpdatePointer(const PhantomCore::InputState &input, PhantomCore::Point point) override;
     [[nodiscard]] std::optional<EditorAction> ActionAt(PhantomCore::Point point) const override;
@@ -53,7 +55,7 @@ class EditorComposeTab final : public EditorFormTab
         Count,
     };
     [[nodiscard]] std::size_t Redraws(const Part part) const noexcept { return parts_.Redraws(part); }
-    // The Inspector's form while it edits an effect row (a test reads and presses it).
+    // The Inspector's form (a test reads and presses it).
     [[nodiscard]] EditorForm &Inspector() noexcept { return *inspector_; }
 
   private:
@@ -67,7 +69,7 @@ class EditorComposeTab final : public EditorFormTab
     void ShowLineBreak();
     void ShowHeads();
     void ShowInspector();
-    // The fills under the tools, the heads and the Inspector, and the notes' Inspector: drawn on the view's surface.
+    // The fills under the tools, the heads and the Inspector: drawn on the view's surface.
     void DrawPanels();
     void DrawToolStrip();
     // The chart's surface: the ruler, the lane with its waveform and the chosen row's graph, or the score.
@@ -103,20 +105,24 @@ class EditorComposeTab final : public EditorFormTab
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> toolsNode_, chartNode_, listNode_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> headsNode_, inspectorNode_;
     EditorSurface toolStrip_, chart_, list_;
+    // Over the Inspector's controls: the pictures a mode draws on its blank ones.
+    EditorSurface inspectorArt_;
     EditorPreviewPane preview_;
     std::optional<EditorForm> heads_, inspector_;
+    // The Inspector's form as the mode is lent it while the notes are edited; it borrows the form.
+    std::optional<EditorModeForm> noteForm_;
     EditorForm::Id rulerPosition_{};
-    // The effect row the Inspector's form was last shown for; the form starts empty for another.
+    // What the Inspector's form was last shown for (an effect row, or the notes); it starts empty for another.
     std::optional<EditorPanel> inspected_;
     EditorPartWatches<Part> parts_;
     // Beat follows the view and the division; Line break the cursor's measure; the heads the time, the document, the
-    // chosen row and the spacing; the Inspector the draft and the selected rows.
+    // chosen row and the spacing; the Inspector the draft, the selected rows or notes, and the chart's length.
     EditorRevisionWatch toolsWatch_{EditorChange::Layout, EditorChange::Score};
     EditorRevisionWatch lineBreakWatch_{EditorChange::Time, EditorChange::Document, EditorChange::Layout};
     EditorRevisionWatch headsWatch_{EditorChange::Time, EditorChange::Document, EditorChange::Layout,
                                     EditorChange::Score};
     EditorRevisionWatch inspectorWatch_{EditorChange::Document, EditorChange::Selection, EditorChange::Layout,
-                                        EditorChange::Forms};
+                                        EditorChange::Forms, EditorChange::Timeline};
     // The open variant menu: its group and its overlay; a tab or panel change closes it.
     struct ToolMenu
     {
