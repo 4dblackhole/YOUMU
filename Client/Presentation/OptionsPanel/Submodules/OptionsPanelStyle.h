@@ -56,6 +56,9 @@ namespace options_ui
 
     constexpr auto DrawerColor = ui_colors::Rgb(0xF3F8FE);
     constexpr auto RailColor = ui_colors::theme::BrandDeep;
+    // The screen behind the open drawer: half as bright, and moved right by this share of the drawer's width.
+    constexpr PhantomCore::Color ScreenDim{0.0F, 0.0F, 0.0F, 0.5F};
+    constexpr float ScreenShiftShare = 0.05F;
     // The field colours, number boxes and segmented tabs are the light panels' shared form looks.
     using ui_form::FieldColor, ui_form::FieldHoverColor, ui_form::FieldPressedColor, ui_form::FieldDisabledColor;
     using ui_form::FieldLineColor, ui_form::NumberBoxLook, ui_form::SegmentedTabsLook, ui_form::SegmentBorder;

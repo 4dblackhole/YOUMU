@@ -465,8 +465,19 @@ namespace
 
         ToggleOptions(view);
         Check(Need(Find(canvas.Root(), "Options.Panel"), "Options panel missing.").IsVisible(), "Ctrl+O opens the options.");
+        // osu!lazer: the wheel beside the open drawer scrolls the list; over the drawer it is the drawer's.
         Wheel(view, input, onCard, -1);
-        Check(content.Bounds().y == top, "While the options drawer is shown the wheel does not scroll the list.");
+        Check(content.Bounds().y - top == 64.0F, "The wheel beside the open options drawer scrolls the list.");
+        Wheel(view, input, onCard, 1);
+        auto &drawerView = Need(Find(canvas.Root(), "Options.Viewport"), "The drawer must have its body.");
+        const auto drawerOffset = [&] { return drawerView.GetComponent<ScrollViewComponent>()->Offset(); };
+        const float body = drawerOffset();
+        Wheel(view, input, Centre(drawerView), -1);
+        static_cast<void>(view.Update(InputState{}, .2));
+        Check(content.Bounds().y == top && drawerOffset() - body == drawerView.GetComponent<ScrollViewComponent>()->WheelStep(),
+              "The wheel over the drawer scrolls the drawer one step and not the list.");
+        Wheel(view, input, Centre(drawerView), 1);
+        Check(Need(Find(canvas.Root(), "Options.ScreenDim"), "The dim must exist.").IsEnabled(), "The wheel closes nothing.");
         ToggleOptions(view);
 
         // A press on the bar, a move far left of the list and down, a release there: the list follows the whole drag
@@ -1759,7 +1770,11 @@ namespace
             input = {};
             InputStateTestAccess::Mouse(input, point, -1);
             static_cast<void>(view.Update(input, .3));
-            Check(content->Bounds().y == originalY, "Global options prevent background list scrolling.");
+            Check(content->Bounds().y != originalY, "The wheel beside the open options drawer scrolls the list.");
+            input = {};
+            InputStateTestAccess::Mouse(input, point, 1);
+            static_cast<void>(view.Update(input, .3));
+            Check(content->Bounds().y == originalY, "A turn back returns it.");
             input = {};
             InputStateTestAccess::Key(input, VK_LCONTROL, true);
             InputStateTestAccess::Key(input, 'O', true);
