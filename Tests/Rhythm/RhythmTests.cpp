@@ -194,6 +194,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestOutOfMeasureEntriesAreIgnored", TestOutOfMeasureEntriesAreIgnored},
         {"TestTimingMicrosecondsAndEffects", TestTimingMicrosecondsAndEffects},
         {"TestRomanizedNotation", TestRomanizedNotation},
+        {"TestRomanizedMakers", TestRomanizedMakers},
         {"TestPreviewTimeField", TestPreviewTimeField},
         {"TestSongCatalogPreviewTime", TestSongCatalogPreviewTime},
         {"TestPreviewStartMicroseconds", TestPreviewStartMicroseconds},

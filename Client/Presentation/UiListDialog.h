@@ -94,7 +94,6 @@ class UiListDialog final
     // Nodes of the modal's body, which owns them.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> headRule_, view_, scrollbar_, add_;
     std::vector<PhantomCore::Borrowed<PhantomCore::Visual2DNode>> captions_;
-    std::vector<EditableListColumn> columns_;
     bool starred_{};
     std::vector<Row> rows_;
     std::optional<PhantomCore::NodeId> focusRequest_;

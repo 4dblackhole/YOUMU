@@ -106,8 +106,10 @@
 - 곡 선택 미리듣기의 시작 위치는 YMP(난이도 단위) `Preview Time`이다. 없으면 처음부터다. 이미 가져온 곡은 그대로 두고
   채우는 도구는 만들지 않는다. 타이틀 플레이어는 쓰지 않는다. 이유: osu!처럼 난이도마다 미리듣기 지점을 가진다(사용자 결정).
   동작: [곡 선택](../Features/SongSelect.md#미리듣기와-타이틀-플레이어).
-- YMM의 곡명·아티스트, YMP의 난이도명·제작자 묶음은 맨 윗줄이 로마자 전용 줄이다
-  (`Romanized Music Name`·`Romanized Artist`·`Romanized Pattern Name`·`Romanized Pattern Maker`).
+- YMM의 곡명·아티스트와 YMP의 난이도명·제작자에는 로마자 전용 줄이 있고 원어 바로 밑에 둔다
+  (`Romanized Music Name`·`Romanized Artist`·`Romanized Pattern Name`·`Romanized Pattern Maker`, 사용자 확정 12-15).
+  곡명·아티스트는 묶음에 한 줄이고 첫 원어 줄 밑이다. 제작자는 서로 다른 사람이라 저마다 한 줄이다(사용자 확정 12-15).
+  화면의 입력칸과 이름 목록도 원어 다음에 로마자다.
   옵션에서 로마자 표시와 첫 표기 표시를 고른다. 로마자 줄이 비면 이미 로마자인 표기가 대신한다.
 
 **곡 폴더**
