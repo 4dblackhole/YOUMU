@@ -37,7 +37,7 @@
 
 | 작업 | 소유 코드 | 회귀 |
 | --- | --- | --- |
-| 옵션 패널·키 편집·Option.ini | OptionsPanel(+`Submodules`), `App/OptionSettings` | RunOptionsPanelTests, OptionTimingTests |
+| 옵션 패널·키 편집·Option.ini | OptionsPanel(+`Submodules`), `App/OptionSettings`, `App/EditorLayoutSettings.h`(에디터 배치) | RunOptionsPanelTests, OptionTimingTests |
 | 옵션 패널이 열린 동안의 뒤 화면, 읽는 동안의 진입 취소 | OptionsPanel(`CloseOnOutsideClick`, `ScreenShift`), MusicSelectView(`OptionsOpen`)·SongSelectInput·SongSelectBoard, MusicSelectScene, LogoView | RunSongSelectOptionsTests, RunMusicSelectViewTests, RunTitlePlayerTests(OptionsHoldTheTitle) |
 | 음량 | `App/AudioVolumes.h`(200%·상대값), VolumeOverlay, OptionsPercentSlider, SceneWheel.h, `Audio/GameplayAudioRouter`, SongPreviewController, EditorPlayback | RunOptionsPanelTests, RunGameplayAudioRetirementTests, EditorPlaybackTests, 청음 |
 | 경고 대화상자 | UiAlert, 엔진 Modal·ScrollView·Text/TextWrap·Button(밑줄), UiTheme(Dialog·AlertButton·DangerButton), EditorAlerts.cpp | RunOptionsPanelTests, RunResultPresentationTests, RunMusicSelectViewTests, EditorAudioViewTests |

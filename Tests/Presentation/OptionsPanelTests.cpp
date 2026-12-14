@@ -391,6 +391,71 @@ namespace
         Check(settings.Save(values).has_value(), "Saving a Resume lead-in between half-second steps is refused.");
     }
 
+    // [Editor] keeps the chart editor's split height and row order. Every entry reads as something usable without a
+    // warning and leaves the rest of the file as it was.
+    void TestEditorEntries(const std::filesystem::path &path)
+    {
+        using enum EditorEffectRow;
+        using Rows = EditorRowOrder::Rows;
+        constexpr Rows Default{Timing, Speed, Volume, AudioEffects, HitSounds, Zones};
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings settings(path, assets);
+        const std::string others = "[General]\nLanguage=en\nGlobalOffsetMs=-7\n\n[Pause]\nRewindMeasures=12\n"
+                                   "\n[Keys.Taiko]\nLeftKat=68,70\n";
+        // Reads the other options with the given [Editor] lines after them.
+        const auto read = [&](const std::string &entries) {
+            { std::ofstream file(path); file << others << entries; }
+            Check(!settings.Load() && !settings.LoadWarning(), "An [Editor] entry never warns.");
+            const OptionValues &values = settings.Values();
+            Check(values.language == Language::English && values.globalOffsetMs == -7 && values.pauseRewindMeasures == 12,
+                  "An [Editor] entry keeps the other options.");
+            Check(values.modeKeys.at("Taiko").at("LeftKat") == std::vector<std::uint16_t>{68, 70},
+                  "An [Editor] entry keeps the saved play keys.");
+            return values.editor;
+        };
+        const EditorLayoutSettings defaults;
+        Check(defaults.splitHeight == 360 && defaults.rowOrder.FromTop() == Default, "The editor defaults.");
+        Check(read("") == defaults, "An Option.ini without [Editor] reads as the defaults.");
+
+        struct HeightCase { std::string text; int height; };
+        for (const auto &item : std::vector<HeightCase>{
+                 {"240", 240}, {"248", 248}, {"392", 392}, {"396", 396},       // Usable as they are.
+                 {"239", 240}, {"397", 396}, {"-1", 240}, {"2147483647", 396}, // Just outside, and far.
+                 {"243", 240}, {"244", 248}, {"395", 392},                     // Between two steps.
+                 {"", 360}, {"abc", 360}, {"300.5", 360}, {"99999999999", 360}})
+            Check(read("[Editor]\nSplitHeight=" + item.text + "\n").splitHeight == item.height, item.text.c_str());
+
+        struct OrderCase { std::string text; Rows rows; };
+        for (const auto &item : std::vector<OrderCase>{
+                 {"Zones,HitSounds,AudioFX,Volume,Speed,Timing", {Zones, HitSounds, AudioEffects, Volume, Speed, Timing}},
+                 {" Zones , Timing ", {Zones, Timing, Speed, Volume, AudioEffects, HitSounds}}, // Missing rows follow.
+                 {"Later,Volume,,speed", {Volume, Timing, Speed, AudioEffects, HitSounds, Zones}}, // Unknown names.
+                 {"Speed,Speed,Timing,Speed", {Speed, Timing, Volume, AudioEffects, HitSounds, Zones}}, // Repeated.
+                 {"", Default}, {",", Default}, {"Later", Default}})
+            Check(read("[Editor]\nRowOrder=" + item.text + "\n").rowOrder.FromTop() == item.rows, item.text.c_str());
+        // A list as long as a line may be.
+        std::string longest;
+        while (longest.size() < 8000)
+            longest += "Zones,";
+        Check(read("[Editor]\nRowOrder=" + longest + "\n").rowOrder.FromTop() ==
+                  Rows{Zones, Timing, Speed, Volume, AudioEffects, HitSounds},
+              "A long list of one row reads as that row first.");
+
+        // Both come back after a save, and after the next save that changes another option.
+        auto values = settings.Values();
+        values.editor.splitHeight = MaxEditorSplitHeight;
+        values.editor.rowOrder = EditorRowOrder(Rows{HitSounds, Timing, Zones, Speed, AudioEffects, Volume});
+        Check(!settings.Save(values), "The editor arrangement must save.");
+        values.globalOffsetMs = 5;
+        Check(!settings.Save(values), "Another option must save.");
+        OptionSettings reloaded(path, assets);
+        Check(!reloaded.Load() && reloaded.Values().editor == values.editor && reloaded.Values().globalOffsetMs == 5,
+              "The saved arrangement reads back.");
+        values.editor.splitHeight = 250;
+        Check(settings.Save(values).has_value() && settings.Values().editor.splitHeight == MaxEditorSplitHeight,
+              "A height between two steps is refused and the one in use stays.");
+    }
+
     void TestInvalidOptionFallback(const std::filesystem::path &folder)
     {
         const auto path = folder / L"설정 오류.ini";
@@ -446,6 +511,7 @@ namespace
         }
         Check(settings.Values().restartKey == VK_F8, "Refusing the skip key keeps a valid restart key.");
         TestPauseChoiceEntries(path);
+        TestEditorEntries(path);
         OptionSettings unavailable(folder / "missing-directory" / "Option.ini", assets);
         Check(unavailable.Load().has_value() && unavailable.Values().audioDriver == SavedAudioDriver{} &&
               unavailable.LoadWarning().has_value(),
