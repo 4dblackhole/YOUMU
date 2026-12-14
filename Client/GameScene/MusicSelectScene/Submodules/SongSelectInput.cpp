@@ -21,10 +21,11 @@ PointerInput MusicSelectView::CanvasPointerInput(const InputState &input)
     pointer.leftButtonDown = input.IsMouseButtonDown(MouseButton::Left);
     pointer.leftButtonPressed = input.WasMouseButtonPressed(MouseButton::Left);
     pointer.leftButtonReleased = input.WasMouseButtonReleased(MouseButton::Left);
-    // The wheel reaches the scroll views under the pointer (the song list, the folder tabs, an open drop-down list)
-    // unless a panel or the options drawer owns it; the drawer and the panels' lists read the wheel themselves.
+    // The wheel reaches the scroll views under the pointer (the song list, the folder tabs, an open drop-down list),
+    // also beside the open options drawer, unless a panel or the drawer under the pointer owns it; the drawer and the
+    // panels' lists read the wheel themselves.
     const bool listOpen = canvas_->Overlays().KeyboardHeldBy(OverlayTier::Popup);
-    const bool wheelOwned = !listOpen && (IsSelectionModalVisible() || options_->IsVisible());
+    const bool wheelOwned = !listOpen && (IsSelectionModalVisible() || options_->TakesWheelAt(canvasPointer_));
     pointer.wheelDelta = wheelOwned ? 0.0F : SceneWheelDelta(input);
     pointer.timestampTicks = LatestPointerTimestamp(input);
     return pointer;
@@ -80,7 +81,7 @@ std::optional<bool> MusicSelectView::ProcessAction(const Action &action)
         return true;
     if (const auto answer = ProcessOptionsAction(action))
         return answer;
-    if (options_->IsVisible())
+    if (options_->IsOpen())
         return std::nullopt;
     if (const auto answer = ProcessBrowserAction(action))
         return answer;
@@ -246,7 +247,7 @@ void MusicSelectView::OpenPlayOptions()
     LeaveSearch();
     // The panel shows the options of the mode the selector names besides the common ones, and turns BPM and
     // multipliers into each other through the selected chart's base BPM.
-    if (!options_->IsVisible())
+    if (!options_->IsOpen())
     {
         const SongCatalogPattern *const pattern = selection_.SelectedPattern();
         PlayOptionsSubject subject{selection_.Mode(), ModeOptionDefinitions(selection_.Mode()), std::nullopt};
@@ -259,7 +260,7 @@ void MusicSelectView::OpenPlayOptions()
 
 bool MusicSelectView::ProcessKeyboard(const InputState &input)
 {
-    if (options_->IsVisible())
+    if (options_->IsOpen())
     {
         return false;
     }

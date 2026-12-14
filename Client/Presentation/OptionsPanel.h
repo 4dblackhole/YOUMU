@@ -17,6 +17,10 @@
 // The left options drawer (UI-02): a category rail and one scrolling body in which the General, Display,
 // Audio and Input sections follow each other. Every choice applies and saves at once.
 //
+// While it is open the screen behind it takes no click and no key, as in osu!lazer: it is dimmed and moved a little
+// right, a press and release outside the drawer only closes the drawer, and the wheel outside it scrolls what is
+// there. The host skips its own keys and clicks while IsOpen and moves its board by ScreenShift.
+//
 // The panel owns the drawer: its frame, the rail, section layout and scrolling, the slide animation, input
 // distribution, saving and the footer notice. Each section is a category class (OptionsGeneral,
 // OptionsDisplay, OptionsAudio, OptionsInput under OptionsPanel/Submodules) that creates, refreshes and
@@ -45,6 +49,12 @@ class OptionsPanel final : private OptionsContext
     // A number being typed or a key being captured in any category.
     [[nodiscard]] bool OwnsKeyboard() const noexcept;
     [[nodiscard]] bool IsVisible() const noexcept;
+    // Whether the drawer holds the screen's input: from the opening on until it closes, not while it slides out.
+    [[nodiscard]] bool IsOpen() const noexcept override { return targetOpen_; }
+    // Whether the open drawer is under pointer and so takes the wheel itself.
+    [[nodiscard]] bool TakesWheelAt(std::optional<PhantomCore::Point> pointer) const noexcept;
+    // How far right the host's board stands now, in Canvas units; it moves with the drawer.
+    [[nodiscard]] float ScreenShift() const noexcept;
 
   private:
     static constexpr std::size_t SectionCount = 4; // General, Display, Audio, Input.
@@ -67,7 +77,6 @@ class OptionsPanel final : private OptionsContext
     [[nodiscard]] PhantomCore::Visual2DCanvas &Canvas() const noexcept override { return *canvas_; }
     [[nodiscard]] PhantomCore::Visual2DNode &Content() const noexcept override { return *content_; }
     [[nodiscard]] float ContentHeight() const noexcept override { return contentHeight_; }
-    [[nodiscard]] bool IsOpen() const noexcept override { return targetOpen_; }
     [[nodiscard]] float NextField(float controlHeight) override;
     [[nodiscard]] float NextInlineRows(std::size_t rows) override;
     bool Save(const OptionValues &candidate) override;
@@ -97,7 +106,6 @@ class OptionsPanel final : private OptionsContext
     void UpdateRailExpansion(double deltaSeconds);
     void ApplyRailWidth();
     void ScrollToSection(std::size_t index);
-    void StepSection(int delta);
     void SpySection();
     void UpdateContentLayout();
     void UpdateScrollbar();
@@ -119,11 +127,16 @@ class OptionsPanel final : private OptionsContext
     void LayoutFooter();
 
     void Close(PhantomCore::Visual2DInputRouter *inputRouter);
+    // How far the drawer is out, 0 to 1, eased.
+    [[nodiscard]] float SlideShare() const noexcept;
     void ApplyAnimationPosition();
+    // Closes the drawer when a mouse button went down and up again outside it.
+    void CloseOnOutsideClick(const PhantomCore::InputState &input, PhantomCore::NodeId hoveredNode,
+                             PhantomCore::Visual2DInputRouter &inputRouter);
     void ApplyScrollOffset(PhantomCore::Visual2DInputRouter &inputRouter);
     // Drags of the categories, then the scrollbar, the wheel and the body drag.
     bool ProcessPointer(const PhantomCore::InputState &input, std::optional<PhantomCore::Point> canvasPointer,
-                        PhantomCore::NodeId hoveredNode, PhantomCore::Visual2DInputRouter &inputRouter, bool consumedKey);
+                        PhantomCore::NodeId hoveredNode, PhantomCore::Visual2DInputRouter &inputRouter);
 
     static constexpr float AnimationSeconds = 0.2F;
     static constexpr float RailExpandDelaySeconds = 0.3F;
@@ -132,7 +145,8 @@ class OptionsPanel final : private OptionsContext
     std::array<std::unique_ptr<OptionsCategory>, SectionCount> categories_;
 
     // Frame. These and the other node pointers (sections_, icons_) borrow nodes of the Canvas, which owns them.
-    PhantomCore::Borrowed<PhantomCore::Visual2DNode> panel_, rail_, title_, close_, headerRule_;
+    // dim_ covers the screen behind the drawer and takes every press there.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> dim_, panel_, rail_, title_, close_, headerRule_;
     // viewport_ is the body's scroll view and scrollbar_ its bar. content_ holds the sections in their own top-down
     // layout, as tall as the body; it hangs from the top of the view's content node, which the view moves.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> viewport_, content_, scrollbar_;
@@ -155,7 +169,7 @@ class OptionsPanel final : private OptionsContext
     float layoutCursor_{};
     // The view's revision the body layout last took up.
     std::uint64_t followedRevision_{};
-    bool railPointerInside_{}, railKeyboard_{}, railExpanded_{};
+    bool railPointerInside_{}, railExpanded_{};
     float railHoverSeconds_{};
     // Layout changes outside ProcessInput invalidate the router's hit test on its next call.
     bool hitTestDirty_{};
@@ -179,6 +193,8 @@ class OptionsPanel final : private OptionsContext
     float animationProgress_{};
     bool targetOpen_{};
     bool dragging_{};
+    // The mouse button that went down outside the drawer and is still held.
+    std::optional<PhantomCore::MouseButton> outsidePress_;
     std::uint64_t optionRevision_{};
     std::uint64_t themeRevision_{};
 };

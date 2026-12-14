@@ -81,13 +81,14 @@ LogoCommand LogoView::Update(const InputState &rawInput, const double deltaSecon
     if (textRevision_ != texts_->Revision())
         ApplyTexts();
     options_->Update(deltaSeconds);
+    ShiftBoard();
     AnimateFeathers(deltaSeconds);
     const bool controlDown =
         input.IsKeyDown(VK_LCONTROL) || input.IsKeyDown(VK_RCONTROL);
     if (!options_->OwnsKeyboard() && controlDown && input.WasKeyPressed(static_cast<std::uint16_t>('O')))
         options_->Toggle();
     ProcessPointer(rawInput);
-    tooltip_->Update(deltaSeconds, input, inputRouter_.HoveredNode(), !options_->IsVisible());
+    tooltip_->Update(deltaSeconds, input, inputRouter_.HoveredNode(), !options_->IsOpen());
     if (options_->ProcessInput(input, canvasPointer_, inputRouter_.HoveredNode().value_or(NodeId{}), inputRouter_))
     {
         player_.CancelSeek();
@@ -97,7 +98,7 @@ LogoCommand LogoView::Update(const InputState &rawInput, const double deltaSecon
         return command_;
     }
     const bool handled = ApplyMenuActions();
-    if (options_->IsVisible())
+    if (options_->IsOpen())
     {
         player_.CancelSeek();
         return command_;

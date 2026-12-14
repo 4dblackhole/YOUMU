@@ -57,6 +57,8 @@ class LogoView final
     LogoCommand command_;
     void ApplyTexts();
     void UpdateLayout();
+    // The board follows the options drawer's slide (OptionsPanel::ScreenShift).
+    void ShiftBoard();
     void LayoutMenu();
     void AnimateFeathers(double deltaSeconds);
     void RefreshSkinImages();

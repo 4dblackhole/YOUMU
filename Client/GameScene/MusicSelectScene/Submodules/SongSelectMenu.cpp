@@ -8,7 +8,7 @@ using namespace song_select;
 bool MusicSelectView::ProcessSongMenu(const InputState &input)
 {
     const bool rightPressed = input.WasMouseButtonPressed(MouseButton::Right);
-    const bool canOpen = rightPressed && !options_->IsVisible() && !selection_.CatalogLoading();
+    const bool canOpen = rightPressed && !options_->IsOpen() && !selection_.CatalogLoading();
     if (canOpen)
     {
         // A record row has no menu: the right-click asks at once whether to delete that record (user request).
