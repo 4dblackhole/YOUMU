@@ -560,6 +560,63 @@ namespace
         Check(!at(0, 79) && !at(0, 91),
               "Pointer lookup returns the slice under the band and nothing inside or outside it.");
     }
+    // The percent sign follows the number's drawn width: for a narrow and a wide value, at 16:9 and at 21:9, it starts
+    // the same 4 after the number's end and never overlaps it. The renderer publishes a width only once it drew the
+    // number, so the test publishes the widths itself (the number is widest at 100.00 and narrowest at 0.00).
+    void TestAccuracyPercentFollowsNumber()
+    {
+        struct Case
+        {
+            std::uint32_t units;
+            float width;
+        };
+        constexpr std::array<Case, 4> cases{{{0, 38.0F}, {11'110'000, 71.0F}, {23'080'000, 63.0F}, {100'000'000, 112.0F}}};
+        constexpr std::array<std::pair<std::uint32_t, std::uint32_t>, 2> windows{{{1280, 720}, {1680, 720}}};
+        for (const auto &test : cases)
+        {
+            TaikoPlayResult result;
+            result.summary.totalNotes = result.summary.processedNotes = 1;
+            result.summary.accuracy = AccuracyScore::FromUnits(test.units);
+            NullRenderer renderer;
+            ScreenVisual2DManager visuals;
+            visuals.Initialize(renderer, {1280, 720});
+            const BuiltInAssets assets = InstallTestAssets();
+            TextCatalog texts{assets};
+            MeshRenderSystem meshes;
+            TextRenderSystem textRendering;
+            AudioSystem audio;
+            FixedWindowSize windowSize{{1280, 720}};
+            SkinSetSelection skin{assets};
+            const UiFonts fonts{assets};
+            const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+            auto view = CreateResultView(result, visuals, texts, skin, *theme);
+            view->Initialize({meshes, textRendering, renderer, audio, windowSize});
+            auto *canvas = visuals.FindCanvas(1);
+            if (!canvas)
+                throw std::runtime_error("Accuracy view must own a result Canvas.");
+            for (const auto [width, height] : windows)
+            {
+                windowSize.SetClientSize({width, height});
+                visuals.OnResize(width, height);
+                view->OnResize(width, height);
+                const auto *number = FindNode(canvas->Root(), "Result.Accuracy");
+                const auto *percent = FindText(canvas->Root(), L"%");
+                if (!number || !percent)
+                    throw std::runtime_error("The accuracy number and its percent sign must exist.");
+                std::vector<DrawPacket> packets;
+                number->GetComponent<TextVisualComponent>()->AppendDrawPackets(packets);
+                for (const auto &packet : packets)
+                    if (const auto *text = std::get_if<TextPacket>(&packet.content); text != nullptr && text->measurement)
+                        text->measurement->size = Size{test.width, 44.0F};
+                InputState input;
+                static_cast<void>(view->Update(input, 0.0));
+                const float end = number->Bounds().x + test.width;
+                Check(std::abs(percent->Bounds().x - (end + 4.0F)) < .01F && percent->Bounds().x >= end,
+                      "The percent sign starts 4 after the number's drawn end and never overlaps it.");
+            }
+            view->Shutdown();
+        }
+    }
     void TestAccuracyRanks()
     {
         struct RankCase
@@ -1503,6 +1560,7 @@ int main()
         TestInitialWindowSize();
         TestAccuracyText();
         TestJudgementRing();
+        TestAccuracyPercentFollowsNumber();
         TestAccuracyRanks();
         TestMillisecondHistogram();
         TestHistogramJudgementColors();
