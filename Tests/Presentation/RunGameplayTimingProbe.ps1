@@ -12,7 +12,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if (-not $FmodRoot) { throw 'Set FMOD_ROOT or pass -FmodRoot.' }
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
-$units = @('Pch', 'GameplaySessionController', 'GameplaySessionFactory', 'GameplayInput', 'KeyboardInputSource', 'GameplayAudioSession', 'ModePresentation',
+$units = @('Pch', 'GameplaySessionController', 'GameplaySessionFactory', 'GameplayInput', 'KeyboardInputSource', 'ReplayInputSource', 'ReplayStage', 'ReplayControls', 'ReplayMarks', 'UiKit', 'UiTheme', 'GameplayAudioSession', 'ModePresentation',
     'GameplayState', 'GameplayPause', 'GameplayPauseMenu', 'GameplayPauseLayout', 'PauseTexts', 'GameplayAudioRouter', 'ContinuingMusic', 'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent', 'GameLog',
     'RhythmTestScene', 'UiErrorLine', 'GameplayScreenFade', 'GameplayOffsetNotice', 'GameplaySkipButton', 'GameplayLoadingSettings', 'LoadingStartWait', 'OptionSettings', 'GameDataPaths', 'GameplayPresenter', 'PlayBackground', 'ScreenImageRead', 'GameplayLayout', 'GameplayNoteView', 'NoteParts', 'TintedNoteLook', 'RollNoteLook', 'BuzzNoteLook', 'BalloonNoteLook', 'DengDengNoteLook', 'NoteLooks', 'GameplayNoteVisibility', 'GameplayFeedbackVisuals',
     'GameplayInputView', 'GameplayHighlightView', 'GameplayJudgementView', 'GameplayProgressView', 'GameplayHpView', 'GameplayStatisticsView', 'LaneKeyBeam', 'GameplayTexts')

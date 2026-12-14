@@ -265,6 +265,10 @@
     <ClInclude Include="GameFlow\PlayInputSource.h"><Filter>GameFlow</Filter></ClInclude>
     <ClInclude Include="GameFlow\Submodules\KeyboardInputSource.h"><Filter>GameFlow\Submodules</Filter></ClInclude>
     <ClCompile Include="GameFlow\Submodules\KeyboardInputSource.cpp"><Filter>GameFlow\Submodules</Filter></ClCompile>
+    <ClInclude Include="GameFlow\Submodules\ReplayInputSource.h"><Filter>GameFlow\Submodules</Filter></ClInclude>
+    <ClCompile Include="GameFlow\Submodules\ReplayInputSource.cpp"><Filter>GameFlow\Submodules</Filter></ClCompile>
+    <ClInclude Include="GameFlow\GameplayReplay.h"><Filter>GameFlow</Filter></ClInclude>
+    <ClCompile Include="GameFlow\GameplayReplay.cpp"><Filter>GameFlow</Filter></ClCompile>
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayInputView.cpp"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClCompile>
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayHighlightView.cpp"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClCompile>
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayLayout.cpp"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClCompile>
@@ -301,6 +305,7 @@
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayOffsetNotice.cpp"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClCompile>
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplaySkipButton.cpp"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClCompile>
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\ReplayControls.cpp"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClCompile>
+    <ClCompile Include="GameScene\RhythmTestScene\Submodules\ReplayStage.cpp"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClCompile>
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\ReplayMarks.cpp"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClCompile>
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayLoadingSettings.cpp"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClCompile>
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\LoadingStartWait.cpp"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClCompile>
@@ -310,6 +315,7 @@
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayOffsetNotice.h"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClInclude>
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplaySkipButton.h"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClInclude>
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\ReplayControls.h"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClInclude>
+    <ClInclude Include="GameScene\RhythmTestScene\Submodules\ReplayStage.h"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClInclude>
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\ReplayControlValues.h"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClInclude>
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\ReplayMarks.h"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClInclude>
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayLoadingSettings.h"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClInclude>
@@ -420,7 +426,7 @@
     <ClCompile Include="GameScene\ResultScene\ResultScene.cpp"><Filter>GameScene\ResultScene</Filter></ClCompile>
     <ClInclude Include="Records\RecordWriter.h"><Filter>Records</Filter></ClInclude>
     <ClCompile Include="Records\RecordWriter.cpp"><Filter>Records</Filter></ClCompile>
-    <ClInclude Include="GameScene\ResultScene\IResultRetry.h"><Filter>GameScene\ResultScene</Filter></ClInclude>
+    <ClInclude Include="GameScene\ResultScene\IResultLaunch.h"><Filter>GameScene\ResultScene</Filter></ClInclude>
     <ClInclude Include="GameScene\ResultScene\ResultScene.h"><Filter>GameScene\ResultScene</Filter></ClInclude>
     <ClInclude Include="GameScene\ResultScene\Submodules\IResultView.h"><Filter>GameScene\ResultScene\Submodules</Filter></ClInclude>
     <ClCompile Include="GameScene\ResultScene\Submodules\ResultViewFactory.cpp"><Filter>GameScene\ResultScene\Submodules</Filter></ClCompile>

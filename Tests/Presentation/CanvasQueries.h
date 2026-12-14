@@ -9,7 +9,7 @@
 #include <string_view>
 
 // Every Canvas id the Scenes and screens of one test can take; ids are issued from 1 upward.
-inline constexpr PhantomCore::ScreenCanvasId MaximumTestCanvasId = 64;
+inline constexpr PhantomCore::ScreenCanvasId MaximumTestCanvasId = 512;
 
 // The first node of that name in node's tree (node included); null when there is none.
 [[nodiscard]] inline const PhantomCore::Visual2DNode *FindNamedNode(const PhantomCore::Visual2DNode &node,

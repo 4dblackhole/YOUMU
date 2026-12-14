@@ -150,6 +150,12 @@ void GameplayProgressView::Update(const RhythmTime time)
     }
 }
 
+void GameplayProgressView::SetVisible(const bool visible)
+{
+    if (root_)
+        root_->SetVisible(visible);
+}
+
 void GameplayProgressView::Shutdown() noexcept
 {
     root_.Reset();

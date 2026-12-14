@@ -4,7 +4,7 @@
 #include "App/OptionSettings.h"
 #include "GameFlow/PlayResultSlot.h"
 #include "Presentation/LiveWindow.h"
-#include "IResultRetry.h"
+#include "IResultLaunch.h"
 #include "Mode/Results/IPlayResult.h"
 #include "Presentation/UiAlert.h"
 #include "Presentation/UiErrorLine.h"
@@ -17,6 +17,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 class IResultView;
 // The music a completed play left playing, which the result screen keeps going: the game client's slot that holds it
 // and its options (the music volume). Both outlive every Scene; null when there is no such music (tests, records).
@@ -33,7 +34,8 @@ class ResultScene final : public PhantomCore::GameScene
     // which also outlives every Scene; the save is queued there, so leaving this Scene never waits for it.
     ResultScene(std::unique_ptr<IPlayResult> result, PhantomCore::ScreenVisual2DManager &visuals,
                 const TextCatalog &texts, const SkinSetSelection &skin, const UiTheme &theme, RecordWriter &records,
-                ResultViewContext context = {}, std::unique_ptr<IResultRetry> retry = {}, ResultMusic music = {});
+                ResultViewContext context = {}, std::unique_ptr<IResultLaunch> retry = {}, ResultMusic music = {},
+                std::unique_ptr<IResultLaunch> replay = {});
     ~ResultScene() override;
     void Initialize(const PhantomCore::EngineServices &services) override;
     void BeginScene() override;
@@ -52,10 +54,10 @@ class ResultScene final : public PhantomCore::GameScene
     {
         return *recordAlert_;
     }
-    // The line that says why a Retry did not start, for regression tests.
-    [[nodiscard]] const UiErrorLine &RetryError() const noexcept
+    // The line that says why a Retry or a Replay did not start, for regression tests.
+    [[nodiscard]] const UiErrorLine &LaunchError() const noexcept
     {
-        return retryError_;
+        return launchError_;
     }
 
   private:
@@ -63,16 +65,27 @@ class ResultScene final : public PhantomCore::GameScene
     void PollRecordWrite();
     void UpdateRecordStatus();
     void UpdateRecordAlert(const PhantomCore::InputState &input);
-    // True while the Retry loads or after it requested the play Scene; this Update then ends.
     void Run(ResultCommand::Retry, PhantomCore::SceneManager &scenes);
+    void Run(ResultCommand::Replay, PhantomCore::SceneManager &scenes);
     void Run(ResultCommand::Back, PhantomCore::SceneManager &scenes);
-    [[nodiscard]] bool AdvanceRetry(PhantomCore::SceneManager &scenes, double deltaSeconds);
+    // What a button starts and how the error line names it when it does not.
+    struct Launch
+    {
+        std::unique_ptr<IResultLaunch> run; // Null when its button is off.
+        std::string_view failedKey;
+        bool loading{}; // From the button until it entered the play Scene or failed; never both at once.
 
-    // The view observes immutable data owned by this Scene. It is destroyed first.
+        void Cancel() noexcept;
+    };
+    void Start(Launch &launch, PhantomCore::SceneManager &scenes);
+    // True while a launch loads or after it requested the play Scene; this Update then ends.
+    [[nodiscard]] bool AdvanceLaunches(PhantomCore::SceneManager &scenes, double deltaSeconds);
+    [[nodiscard]] bool Advance(Launch &launch, PhantomCore::SceneManager &scenes, double deltaSeconds);
+
+    // The view observes immutable data owned by this Scene, or by the replay that took it along. It is destroyed first.
     std::unique_ptr<IPlayResult> result_;
     std::unique_ptr<IResultView> view_;
-    std::unique_ptr<IResultRetry> retry_;
-    bool retrying_{};
+    Launch retry_, replay_;
     PhantomCore::Borrowed<RecordWriter> records_;
     ResultMusic music_; // See the constructor.
     // The queued save of this result; empty when there is nothing to save. Polled each Update.
@@ -91,6 +104,6 @@ class ResultScene final : public PhantomCore::GameScene
     // A failed save asks on the record status Canvas, above the result, until it is answered.
     std::optional<UiAlert> recordAlert_; // On recordStatusCanvas_; a result that saves nothing has none.
     PhantomCore::Visual2DInputRouter recordAlertInput_;
-    UiErrorLine retryError_;
+    UiErrorLine launchError_;
     LiveWindow window_;
 };

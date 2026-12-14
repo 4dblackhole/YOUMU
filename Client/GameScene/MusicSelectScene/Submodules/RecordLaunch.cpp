@@ -14,8 +14,11 @@ void RecordLaunch::Start(GameplayLaunchRequest request, std::filesystem::path da
                       [database = std::move(database), record = std::move(record), name = std::move(patternName)]() mutable
                       {
                           const PhantomCore::BackgroundWork work("open record");
-                          record.detail = PlayRecordStore(database).LoadDetail(record.id);
-                          return record.LoadKeptResult(std::move(name));
+                          const PlayRecordStore store(database);
+                          record.detail = store.LoadDetail(record.id);
+                          record.replay = store.LoadReplay(record.id);
+                          auto result = record.LoadKeptResult(std::move(name));
+                          return Read{std::move(result), std::move(record)};
                       });
 }
 
@@ -24,10 +27,10 @@ std::optional<RecordLaunch::Finished> RecordLaunch::Poll()
     if (!job_.valid() || job_.wait_for(std::chrono::seconds{0}) != std::future_status::ready)
         return std::nullopt;
     auto request = std::exchange(request_, std::nullopt);
-    std::unique_ptr<IPlayResult> result;
+    Read read;
     try
     {
-        result = job_.get();
+        read = job_.get();
     }
     catch (const std::exception &error) // style-allow(catch): LoadDetail and the future report a damaged record by throwing; shown as a value here.
     {
@@ -36,7 +39,7 @@ std::optional<RecordLaunch::Finished> RecordLaunch::Poll()
     }
     if (!request)
         return std::nullopt;
-    if (!result)
+    if (!read.result)
         return Finished{"This record keeps no result detail."};
-    return Finished{Opened{std::move(*request), std::move(result)}};
+    return Finished{Opened{std::move(*request), std::move(read.result), std::move(read.record)}};
 }

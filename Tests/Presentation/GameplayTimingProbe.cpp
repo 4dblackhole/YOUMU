@@ -375,7 +375,7 @@ namespace
             request.timingProbe = &results_.recorder;
             GameplayLaunchStore store;
             store.SetValidated(request, std::move(loaded.session));
-            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false, texts_, result_);
+            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, theme_, assets_, false, texts_, result_);
             scene_->Initialize(services);
             scene_->BeginScene();
         }
@@ -617,6 +617,7 @@ namespace
         // before what borrows them.
         const BuiltInAssets assets_ = InstallTestAssets();
         const UiFonts fonts_{assets_};
+        const UiTheme theme_{fonts_};
         SkinSetSelection skins_{assets_};
         AudioPlaybackManager playback_;
         SceneManager scenes_;

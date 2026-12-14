@@ -50,6 +50,24 @@ namespace
                           summary.processedNotes,   summary.maximumCombo, summary.pauseMenuUsed,
                           summary.IsCleared()};
     }
+
+    // Plays the whole replay (see RunReplay); nothing when its keys do not fit the session's mode.
+    [[nodiscard]] std::optional<ReplayRun> RunWhole(PlaySession &session, const AttemptReplay &replay,
+                                                    const PlayResultSummary &recorded)
+    {
+        if (!UseReplayKeys(session, replay))
+            return std::nullopt;
+        const auto gauge = CreateSessionHpGauge(session);
+        session.SetHpGauges(std::array{std::ref(*gauge)});
+        session.SetResultInitialTime(recorded.initialTime);
+        for (const auto &step : replay.log.Steps())
+            RunAttemptStep(session, step);
+        ReplayRun run;
+        run.steps = session.JudgedSteps();
+        run.result = session.TakeResult(recorded.endReason, recorded.endTime, replay.localOffsetChange);
+        session.SetHpGauges({}); // The session must not keep the gauge that ends here.
+        return run;
+    }
 } // namespace
 
 void RunAttemptStep(PlaySession &session, const AttemptStep &step)
@@ -57,33 +75,44 @@ void RunAttemptStep(PlaySession &session, const AttemptStep &step)
     std::visit(StepRunner{session}, step);
 }
 
-std::variant<std::unique_ptr<IPlayResult>, ReplayProblem> RunReplay(PlaySession &session, const AttemptReplay &replay,
-                                                                    const PlayResultSummary &recorded)
+bool UseReplayKeys(PlaySession &session, const AttemptReplay &replay)
 {
     auto layout = LayoutOf(replay, session.InputLayout());
     if (!layout)
-        return ReplayProblem::Damaged;
+        return false;
     auto mapping = InputMappingOf(*layout);
     session.SetInputLayout(std::move(*layout));
     session.SetInputMapping(std::move(mapping));
-    const auto gauge = CreateSessionHpGauge(session);
-    session.SetHpGauges(std::array{std::ref(*gauge)});
-    session.SetResultInitialTime(recorded.initialTime);
-    for (const auto &step : replay.log.Steps())
-        RunAttemptStep(session, step);
-    auto result = session.TakeResult(recorded.endReason, recorded.endTime, replay.localOffsetChange);
-    session.SetHpGauges({}); // The session must not keep the gauge that ends here.
-    return result;
+    return true;
+}
+
+std::variant<std::unique_ptr<IPlayResult>, ReplayProblem> RunReplay(PlaySession &session, const AttemptReplay &replay,
+                                                                    const PlayResultSummary &recorded)
+{
+    auto run = RunWhole(session, replay, recorded);
+    if (!run)
+        return ReplayProblem::Damaged;
+    return std::move(run->result);
+}
+
+std::variant<ReplayRun, ReplayProblem> RunCheckedReplay(PlaySession &session, const AttemptReplay &replay,
+                                                        const IPlayResult &recorded)
+{
+    auto run = RunWhole(session, replay, recorded.Summary());
+    if (!run)
+        return ReplayProblem::Damaged;
+    const auto &played = *run->result;
+    const bool same = JudgedColumns(played.Summary()) == JudgedColumns(recorded.Summary()) &&
+                      played.SaveDetail() == recorded.SaveDetail();
+    if (!same)
+        return ReplayProblem::ResultDiffers;
+    return std::move(*run);
 }
 
 std::optional<ReplayProblem> CheckReplay(PlaySession &session, const AttemptReplay &replay,
                                          const IPlayResult &recorded)
 {
-    const auto run = RunReplay(session, replay, recorded.Summary());
-    if (const auto *problem = std::get_if<ReplayProblem>(&run))
-        return *problem;
-    const auto &played = *std::get<std::unique_ptr<IPlayResult>>(run);
-    const bool same = JudgedColumns(played.Summary()) == JudgedColumns(recorded.Summary()) &&
-                      played.SaveDetail() == recorded.SaveDetail();
-    return same ? std::nullopt : std::optional{ReplayProblem::ResultDiffers};
+    const auto run = RunCheckedReplay(session, replay, recorded);
+    const auto *problem = std::get_if<ReplayProblem>(&run);
+    return problem ? std::optional{*problem} : std::nullopt;
 }

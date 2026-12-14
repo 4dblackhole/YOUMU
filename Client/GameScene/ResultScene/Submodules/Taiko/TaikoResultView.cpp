@@ -253,11 +253,13 @@ void TaikoResultView::BuildActions(Visual2DNode &root)
     constexpr float retryWidth = 240, retryHeight = 84, replayWidth = 125;
     auto &replay = Button(root, {width - retryWidth - replayWidth, Height - BottomBarHeight, replayWidth, BottomBarHeight},
                           "Result.Replay", std::wstring(text.replay), 16,
-                          {BrandText.red, BrandText.green, BrandText.blue, .4F}, images_.replayIcon.Get(), 23);
-    // Replay playback is not implemented; the button stays visible but disabled.
-    replay.SetEnabled(false);
+                          {BrandText.red, BrandText.green, BrandText.blue, context_.canReplay ? 1.0F : .4F},
+                          images_.replayIcon.Get(), 23);
+    // A result without a replay keeps the button, disabled.
+    replay.SetEnabled(context_.canReplay);
     for (const auto &child : replay.Children())
-        child->SetEnabled(false);
+        child->SetEnabled(context_.canReplay);
+    replayId_ = replay.Id();
     auto &retry = Button(root, {width - retryWidth, Height - retryHeight, retryWidth, retryHeight}, "Result.Retry",
                          std::wstring(text.retry), 22, White, images_.retryIcon.Get(), 82);
     retry.SetEnabled(context_.canRetry);
@@ -311,6 +313,8 @@ std::optional<ResultCommand::Any> TaikoResultView::Update(const InputState &inpu
             return ResultCommand::Back{};
         if (action.source == retryId_ && context_.canRetry)
             return ResultCommand::Retry{};
+        if (action.source == replayId_ && context_.canReplay)
+            return ResultCommand::Replay{};
     }
     if (input.WasKeyPressed(VK_ESCAPE) || input.WasKeyPressed(VK_RETURN))
         return ResultCommand::Back{};
@@ -332,7 +336,7 @@ void TaikoResultView::Shutdown() noexcept
     if (canvas_.Get())
         router_.Reset(*canvas_);
     tooltip_.reset();
-    contentId_ = backId_ = retryId_ = backdropId_ = backgroundId_ = frameId_ = tooltipId_ = 0;
+    contentId_ = backId_ = retryId_ = replayId_ = backdropId_ = backgroundId_ = frameId_ = tooltipId_ = 0;
     canvas_.Reset();
     canvasHandle_.Reset();
     // The nodes that drew the images are gone.

@@ -1,8 +1,10 @@
 #pragma once
 #include "GameFlow/GameplayLaunchRequest.h"
+#include "GameFlow/ReplayLaunch.h"
 #include "Editing/IEditorDocument.h"
 #include "Mode/Submodules/PlaySession.h"
 #include <memory>
+#include <optional>
 #include <utility>
 
 // Used on the Scene thread. Consumers take a value snapshot on entry so a
@@ -14,7 +16,14 @@ class GameplayLaunchStore final
     {
         preparedSession_.reset();
         preparedDocument_.reset();
+        replay_.reset();
         request_ = std::move(request);
+    }
+    // A replay of the play this store still holds the request of; its screen, music and Retry stay that play's.
+    void SetReplay(ReplayLaunch replay)
+    {
+        preparedSession_.reset();
+        replay_ = std::move(replay);
     }
     void SetValidated(GameplayLaunchRequest request, std::unique_ptr<PlaySession> session)
     {
@@ -31,6 +40,11 @@ class GameplayLaunchStore final
     {
         return std::move(preparedSession_);
     }
+    // Nothing for an ordinary play.
+    [[nodiscard]] std::optional<ReplayLaunch> TakeReplay() noexcept
+    {
+        return std::exchange(replay_, std::nullopt);
+    }
     [[nodiscard]] std::unique_ptr<IEditorDocument> TakeValidatedDocument() noexcept
     {
         return std::move(preparedDocument_);
@@ -44,6 +58,8 @@ class GameplayLaunchStore final
     GameplayLaunchRequest request_;
     // Single-use transfer; the gameplay controller owns it after Scene entry.
     std::unique_ptr<PlaySession> preparedSession_;
+    // Single-use transfer; the play Scene owns it after its entry.
+    std::optional<ReplayLaunch> replay_;
     // Single-use transfer; the editor workspace owns it after Scene entry.
     std::unique_ptr<IEditorDocument> preparedDocument_;
 };

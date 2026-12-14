@@ -2,7 +2,7 @@
 #include "GameFlow/GameplayLaunchStore.h"
 #include "GameFlow/PlaySessionLoader.h"
 #include "GameFlow/YOUMUSceneIds.h"
-#include "GameScene/ResultScene/IResultRetry.h"
+#include "GameScene/ResultScene/IResultLaunch.h"
 #include "Records/LocalOffsetStore.h"
 #include "PhantomCore.h"
 #include <filesystem>
@@ -12,7 +12,7 @@
 // Retry from the result screen (after a play or from a record) starts the play the way song select does:
 // PlaySessionLoader opens the chart on a worker and the play Scene is entered only with that validated
 // session (GameplayLaunchStore::SetValidated). A chart that no longer opens stays on the result screen.
-class GameplayRetry final : public IResultRetry
+class GameplayRetry final : public IResultLaunch
 {
   public:
     // store: the game client's launch store, which the play Scene reads the next launch from. workers: the game
@@ -24,7 +24,7 @@ class GameplayRetry final : public IResultRetry
     {
     }
 
-    [[nodiscard]] Progress Advance(PhantomCore::SceneManager &scenes) override
+    [[nodiscard]] Progress Advance(PhantomCore::SceneManager &scenes, std::unique_ptr<IPlayResult> &) override
     {
         if (!loader_.Busy())
         {

@@ -5,8 +5,13 @@
 #include <memory>
 #include <optional>
 #include <variant>
+#include <vector>
 
 class PlaySession;
+
+// Gives the session the replay's keys (PlaySession::InputLayout) instead of the ones it was made with. False, with the
+// session as it was, when the replay's columns are not the session's mode's.
+[[nodiscard]] bool UseReplayKeys(PlaySession &session, const AttemptReplay &replay);
 
 // Passes one step to the session, as the attempt did.
 void RunAttemptStep(PlaySession &session, const AttemptStep &step);
@@ -17,6 +22,17 @@ void RunAttemptStep(PlaySession &session, const AttemptStep &step);
 // the replay's columns are not the session's mode's.
 [[nodiscard]] std::variant<std::unique_ptr<IPlayResult>, ReplayProblem> RunReplay(
     PlaySession &session, const AttemptReplay &replay, const PlayResultSummary &recorded);
+
+// What a whole run of a replay leaves: its result and the steps that still count at its end.
+struct ReplayRun
+{
+    std::unique_ptr<IPlayResult> result;
+    std::vector<AttemptJudgedStep> steps;
+};
+
+// RunReplay, when it gives exactly the result `recorded` (see CheckReplay); otherwise why it does not.
+[[nodiscard]] std::variant<ReplayRun, ReplayProblem> RunCheckedReplay(PlaySession &session, const AttemptReplay &replay,
+                                                                     const IPlayResult &recorded);
 
 // Whether playing `replay` on `session` (see RunReplay) gives exactly the result `recorded`: the mode's whole detail
 // (IPlayResult::SaveDetail) and the summary a record keeps in columns. Nothing when it does.

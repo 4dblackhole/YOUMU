@@ -66,13 +66,12 @@ namespace
         void Frame(const std::initializer_list<Edge> edges, const std::int64_t until)
         {
             Begin(edges);
-            Judge(0, edges.size(), edges.size(), until);
+            Judge(0, edges.size(), until);
         }
         // One part of the frame Begin filled.
-        void Judge(const std::size_t first, const std::size_t end, const std::size_t heldBefore,
-                   const std::int64_t until)
+        void Judge(const std::size_t first, const std::size_t end, const std::int64_t until)
         {
-            source_.Judge({input_, first, end, heldBefore, timer_, startTicks, RhythmTime{until}}, *session_, *this);
+            source_.Judge({input_, first, end, timer_, startTicks, RhythmTime{until}}, *session_, *this);
         }
         void Begin(const std::initializer_list<Edge> edges)
         {
@@ -199,11 +198,27 @@ namespace
         Fixture play(Buzz());
         play.Frame({{Second, DonKey, true}}, Second + 500);
         play.Begin({{exit, VK_ESCAPE, true}, {exit + 1, DonKey, false}, {exit + 2, KatKey, true}});
-        play.Judge(0, 0, 0, exit);
+        play.Judge(0, 0, exit);
         const auto &accuracy = play.Session().Gear().Lanes().front().Notes().front().Accuracy();
         Check(accuracy.acceptedTicks == 2, "Both Buzz ticks up to ESC must be accepted, the one at its time included.");
         CheckSteps(play, {Input(Second, DonKey, true), Clock(exit, Keys({DonKey}))},
                    "The last clock step must hold the keys held before ESC, and nothing after ESC may be judged.");
+    }
+
+    // ESC twice in one frame: the held keys are the ones before the first, so a release between the two cannot fail the
+    // Buzz tick at the exit time.
+    void TestDoubleExit()
+    {
+        constexpr std::int64_t exit = 1'500'000;
+        Fixture play(Buzz());
+        play.Frame({{Second, DonKey, true}}, Second + 500);
+        play.Begin({{exit, VK_ESCAPE, true}, {exit + 1, DonKey, false}, {exit + 2, VK_ESCAPE, false},
+                    {exit + 3, VK_ESCAPE, true}});
+        play.Judge(0, 0, exit);
+        const auto &accuracy = play.Session().Gear().Lanes().front().Notes().front().Accuracy();
+        Check(accuracy.acceptedTicks == 2, "A release between two ESC presses must not fail the tick at the first.");
+        CheckSteps(play, {Input(Second, DonKey, true), Clock(exit, Keys({DonKey}))},
+                   "Two ESC presses in a frame end it at the first, with the keys held there.");
     }
 
     // A control key inside a frame splits it: the clock runs to just before it, also after a key of the same part.
@@ -212,9 +227,9 @@ namespace
         constexpr std::int64_t control = 2 * Second + 200'000;
         Fixture play({Don(1, 4), Don(2, 4), Don(3, 4)});
         play.Begin({{Second, DonKey, true}, {control, VK_SPACE, true}, {3 * Second, OtherDonKey, true}});
-        play.Judge(0, 1, 1, control - 1);
+        play.Judge(0, 1, control - 1);
         Check(play.Session().FinalizedNoteCount() == 2, "The part before the control key must miss the note it passed.");
-        play.Judge(2, 3, 3, 3 * Second);
+        play.Judge(2, 3, 3 * Second);
         CheckSteps(play,
                    {Input(Second, DonKey, true), Clock(control - 1, Keys({DonKey})),
                     Input(3 * Second, OtherDonKey, true)},
@@ -255,6 +270,7 @@ int main()
         TestClockBeforeKey();
         TestHeldFromBefore();
         TestExit();
+        TestDoubleExit();
         TestSplitFrame();
         TestUnmappedKey();
         TestKeys();

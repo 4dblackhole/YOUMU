@@ -62,6 +62,11 @@ class GameplayPresenter final
     {
         static_cast<void>(canvasHandle_.SetVisible(visible));
     }
+    // The song's progress at the top; a replay shows its own bar instead.
+    void SetProgressVisible(bool visible)
+    {
+        progressView_.SetVisible(visible);
+    }
     void AdvanceEffects(double delta)
     {
         keyBeam_.Update(delta);

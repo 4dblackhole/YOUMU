@@ -5,6 +5,7 @@
 #include "EngineWindow.h"
 #include "DrawPacketQueries.h"
 #include "GameFlow/GameplaySessionController.h"
+#include "GameFlow/Submodules/ReplayInputSource.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayLoadingSettings.h"
 #include "GameScene/RhythmTestScene/Submodules/LoadingStartWait.h"
@@ -833,7 +834,7 @@ namespace
                 ScreenImageFit({static_cast<float>(services.window.ClientSize().width),
                                 static_cast<float>(services.window.ClientSize().height)}));
             store.SetValidated(request, std::move(loaded.session));
-            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false, texts_, result_);
+            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, theme_, assets_, false, texts_, result_);
             sampleDelayMs = 400;
             const EngineServices wrapped{services.meshRendering, services.textRendering, *rendering_, services.audio,
                 services.window};
@@ -947,6 +948,7 @@ namespace
         // before what borrows them.
         const BuiltInAssets assets_ = InstallTestAssets();
         const UiFonts fonts_{assets_};
+        const UiTheme theme_{fonts_};
         SkinSetSelection skins_{assets_};
         AudioPlaybackManager playback_;
         SceneManager scenes_;
@@ -1044,7 +1046,7 @@ namespace
             Check(loaded.Succeeded(), "Broken image fixture must load.");
             GameplayLaunchStore store;
             store.SetValidated(request, std::move(loaded.session));
-            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false, texts_, result_);
+            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, theme_, assets_, false, texts_, result_);
             const EngineServices wrapped{services.meshRendering, services.textRendering, *rendering_, services.audio,
                                          services.window};
             scene_->Initialize(wrapped);
@@ -1197,6 +1199,7 @@ namespace
         // before what borrows them.
         const BuiltInAssets assets_ = InstallTestAssets();
         const UiFonts fonts_{assets_};
+        const UiTheme theme_{fonts_};
         SkinSetSelection skins_{assets_};
         AudioPlaybackManager playback_;
         SceneManager scenes_;
@@ -1869,8 +1872,108 @@ namespace
                 throw std::runtime_error("The record of a real play must hold its replay.");
             Check(!CheckRecordReplay(records.front(), *replay),
                   "The replay of a real play must judge to exactly its record.");
+            records.front().replay = *replay;
+            CheckReplayOnTheClock(ctx, request, records.front(), *result);
             std::printf("Real replay: %zu steps, %zu bytes, score %u, %zu controls\n", summary.replay->log.Steps().size(),
                         replay->data.size(), summary.score, summary.controls.size());
+        }
+        // The record's replay on the running game clock, as the replay screen plays it: to the end it gives the record's
+        // score, and stopping, going elsewhere and another speed change the clock but never what a time shows.
+        void CheckReplayOnTheClock(const UpdateContext &ctx, const GameplayLaunchRequest &request,
+                                   const PlayRecord &record, const IPlayResult &recorded)
+        {
+            const auto open = [&record]
+            {
+                auto opened = OpenRecordReplay(record, std::nullopt, {});
+                Check(opened && std::holds_alternative<OpenedReplay>(*opened), "The record's replay must open.");
+                return std::get<OpenedReplay>(std::move(*opened));
+            };
+            auto shown = open();
+            ReplayPlayback shownPlayback(shown.script.steps);
+            auto opened = open();
+            const auto start = opened.script.start, end = opened.script.end;
+            GameplaySessionController controller(
+                request, playback_, skins_, workers_, false, std::move(opened.session),
+                std::make_unique<ReplayInputSource>(ReplayPlayback(std::move(opened.script.steps)),
+                                                    PlayEnd{end, opened.script.endReason}));
+            controller.InitializeSession();
+            const auto gauge = CreateSessionHpGauge(controller.Session());
+            controller.SetHpGauges(std::array{std::ref(*gauge)});
+            controller.SetMusicLead(opened.script.localOffsetChange);
+            const InputState none;
+            const auto frame = [&]
+            { controller.Update({0.0, ctx.totalSeconds, ctx.updateIndex, none, ctx.audio, {}}); };
+            const auto checkShown = [&](const char *message)
+            {
+                shownPlayback.MoveTo(*shown.session, controller.Time());
+                const auto &played = controller.Session();
+                const auto expected = shown.session->Statistics(), actual = played.Statistics();
+                const bool counts = expected.combo == actual.combo && expected.judgements == actual.judgements;
+                Check(counts && played.Score() == shown.session->Score(), message);
+                Check(controller.Keys().held == shownPlayback.HeldKeys(), message);
+            };
+            const auto runFor = [&](const std::chrono::milliseconds time)
+            {
+                const auto until = std::chrono::steady_clock::now() + time;
+                while (std::chrono::steady_clock::now() < until && !controller.ShouldShowResult())
+                {
+                    frame();
+                    std::this_thread::sleep_for(std::chrono::milliseconds{2});
+                }
+            };
+            controller.Start(*services_, start);
+            WaitForGameplay(controller, ctx);
+            runFor(std::chrono::milliseconds{500});
+            checkShown("A replay on the clock shows what the attempt had at that time.");
+
+            controller.Stop(ctx);
+            const auto stopped = controller.Time();
+            runFor(std::chrono::milliseconds{60});
+            Check(controller.Time() == stopped && !controller.PauseMenuOpen(),
+                  "A stopped replay stands still, with no menu.");
+            // Every place of the bar, stopped: the far end and back, in consecutive frames.
+            const auto voices = playback_.PlaybackCount();
+            for (int i = 0; i < 100; ++i)
+            {
+                const auto target = i % 2 == 0 ? end - RhythmDuration{i * 9'000} : start + RhythmDuration{i * 13'000};
+                controller.MoveTo(ctx, target, false);
+                frame();
+                Check(controller.Time() == target && controller.CurrentState() == PlayState::Pause,
+                      "A stopped replay goes to the place asked for and stays stopped.");
+                checkShown("Every place shows the attempt's state there.");
+            }
+            Check(playback_.PlaybackCount() <= voices + 1, "Going elsewhere a hundred times leaves no voices behind.");
+
+            constexpr double Fast = 2.0;
+            controller.SetSpeed(ctx, Fast);
+            controller.MoveTo(ctx, start, true);
+            Check(controller.Time() == start, "Going back to the start while it plays.");
+            WaitForGameplay(controller, ctx);
+            const auto from = controller.Time();
+            const auto begin = std::chrono::steady_clock::now();
+            runFor(std::chrono::milliseconds{600});
+            const std::chrono::duration<double> wall = std::chrono::steady_clock::now() - begin;
+            const double moved = std::chrono::duration<double>(controller.Time() - from).count();
+            const double rate = moved / wall.count(), expectedRate = Fast * request.playOptions.accelerate;
+            Check(std::abs(rate - expectedRate) < expectedRate * 0.15,
+                  "Speed 2 runs twice as fast as the original play.");
+            checkShown("Another speed shows the same states.");
+
+            controller.SetSpeed(ctx, 1.0);
+            WaitForGameplay(controller, ctx);
+            for (int i = 0; i < 1000 && !controller.ShouldShowResult(); ++i)
+                runFor(std::chrono::milliseconds{10});
+            Check(controller.ShouldShowResult() && controller.Time() >= end, "The replay ends at the attempt's end.");
+            const auto again = controller.TakeResult();
+            Check(again && again->Summary().endReason == recorded.Summary().endReason,
+                  "It ends the way the attempt did.");
+            Check(again->Summary().maximumCombo == recorded.Summary().maximumCombo, "It ends with the maximum combo.");
+            const bool completed = recorded.Summary().endReason == PlayEndReason::Completed;
+            Check(!completed || again->Summary().score == recorded.Summary().score, "It ends with the recorded score.");
+            Check(controller.TakeContinuingMusic().has_value() == completed,
+                  "Only a completed play's music goes on after its replay.");
+            Check(!controller.LocalOffsetChanged(), "A replay never changes the local offset.");
+            controller.Shutdown();
         }
         // A chart whose only note is at position; started at -2 s and running.
         [[nodiscard]] std::unique_ptr<GameplaySessionController> RunningWithNoteAt(const UpdateContext &ctx,
@@ -2933,8 +3036,8 @@ namespace
                 struct Record
                 {
                     std::size_t calls{};
-                    // The last part: its events and the keys its end holds.
-                    std::array<std::size_t, 3> range{};
+                    // The last part's events.
+                    std::array<std::size_t, 2> range{};
                     RhythmTime until{};
                     bool judges{};
                 };
@@ -2942,12 +3045,14 @@ namespace
                 void Judge(const PlayStretch &stretch, PlaySession &session, IPlayStepReceiver &receiver) override
                 {
                     ++record_.calls;
-                    record_.range = {stretch.firstEvent, stretch.endEvent, stretch.heldBeforeEvent};
+                    record_.range = {stretch.firstEvent, stretch.endEvent};
                     record_.until = stretch.until;
                     if (record_.judges)
                         receiver.Receive(session.UpdateHolding(stretch.until, {}), false);
                 }
                 const PlayKeyState &Keys() const noexcept override { return keys_; }
+                std::optional<PlayEnd> End() const noexcept override { return std::nullopt; }
+                bool MoveTo(PlaySession &, RhythmTime) override { return false; }
 
               private:
                 Record &record_;
@@ -2984,9 +3089,11 @@ namespace
             InputStateTestAccess::Press(input, 'D', ticks);
             InputStateTestAccess::Press(input, VK_ESCAPE, ticks + 1);
             InputStateTestAccess::Release(input, 'D', ticks + 2);
+            InputStateTestAccess::Release(input, VK_ESCAPE, ticks + 3);
+            InputStateTestAccess::Press(input, VK_ESCAPE, ticks + 4);
             frame();
-            Check(record.range == std::array<std::size_t, 3>{0, 1, 1} && record.until == controller.Time(),
-                  "A frame with ESC must end before it: no later key, and no later release of a held one.");
+            Check(record.range == std::array<std::size_t, 2>{0, 1} && record.until == controller.Time(),
+                  "A frame with ESC must end before the first one: no later key, and no later release of a held one.");
             Check(controller.ShouldShowResult(), "ESC is the controller's with any source.");
         }
         void CheckConfirmedRewindExample(const UpdateContext &ctx)
@@ -3018,6 +3125,7 @@ namespace
         // before what borrows them.
         const BuiltInAssets assets_ = InstallTestAssets();
         const UiFonts fonts_{assets_};
+        const UiTheme theme_{fonts_};
         SkinSetSelection skins_{assets_};
         AudioPlaybackManager playback_;
         ScreenVisual2DManager visuals_;
@@ -3318,7 +3426,7 @@ namespace
             request.backgroundPath = background_;
             GameplayLaunchStore store;
             store.SetValidated(request, std::move(loaded.session));
-            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false,
+            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, theme_, assets_, false,
                                                        texts_, result_);
             const EngineServices wrapped{services_->meshRendering, services_->textRendering, *rendering_, services_->audio,
                                          window_};
@@ -3496,6 +3604,7 @@ namespace
         ChartLoadWorkers workers_;
         const BuiltInAssets assets_ = InstallTestAssets();
         const UiFonts fonts_{assets_};
+        const UiTheme theme_{fonts_};
         SkinSetSelection skins_{assets_};
         AudioPlaybackManager playback_;
         SceneManager scenes_;
@@ -3597,7 +3706,7 @@ namespace
             request.loadingStartWait = false;
             GameplayLaunchStore store;
             store.SetValidated(request, std::move(loaded.session));
-            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false, texts_, result_);
+            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, theme_, assets_, false, texts_, result_);
             const EngineServices wrapped{services.meshRendering, services.textRendering, *rendering_, services.audio,
                                          services.window};
             scene_->Initialize(wrapped);
@@ -3714,6 +3823,7 @@ namespace
         ChartLoadWorkers workers_;
         const BuiltInAssets assets_ = InstallTestAssets();
         const UiFonts fonts_{assets_};
+        const UiTheme theme_{fonts_};
         SkinSetSelection skins_{assets_};
         AudioPlaybackManager playback_;
         SceneManager scenes_;
@@ -3833,7 +3943,7 @@ namespace
             request.backgroundPath = background;
             GameplayLaunchStore store;
             store.SetValidated(request, std::move(loaded.session));
-            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false,
+            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, theme_, assets_, false,
                                                        texts_, result_);
             scene_->Initialize(*services_);
             scene_->BeginScene();
@@ -3853,6 +3963,7 @@ namespace
         ChartLoadWorkers workers_;
         const BuiltInAssets assets_ = InstallTestAssets();
         const UiFonts fonts_{assets_};
+        const UiTheme theme_{fonts_};
         SkinSetSelection skins_{assets_};
         AudioPlaybackManager playback_;
         SceneManager scenes_;
@@ -3910,7 +4021,7 @@ namespace
             Check(!loadWarning, "A new Option.ini loads with defaults.");
             Check(scenes_.RegisterScene<RhythmTestScene>(std::string(RhythmTestSceneId), SceneRetention::DestroyOnExit,
                                                          std::ref(store_), std::ref(playback_), std::ref(workers_),
-                                                         std::ref(visuals_), std::cref(skins_), std::cref(fonts_),
+                                                         std::ref(visuals_), std::cref(skins_), std::cref(theme_),
                                                          std::cref(assets_), false, std::ref(texts_),
                                                          std::ref(result_), std::ref(options_)),
                   "Register the play Scene.");
@@ -4209,6 +4320,7 @@ namespace
         ChartLoadWorkers workers_;
         const BuiltInAssets assets_ = InstallTestAssets();
         const UiFonts fonts_{assets_};
+        const UiTheme theme_{fonts_};
         SkinSetSelection skins_{assets_};
         AudioPlaybackManager playback_;
         TextCatalog texts_{assets_};
@@ -4237,7 +4349,7 @@ namespace
             visuals_.Initialize(services.visual2DRendering, {1280, 720});
             GameplayLaunchStore store;
             store.Set({"youmu no such chart.ymp", {}, "unused.mp3", "Taiko"});
-            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, fonts_, assets_, false, texts_, result_);
+            scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, theme_, assets_, false, texts_, result_);
             scene_->Initialize(services);
             scene_->BeginScene();
         }
@@ -4303,6 +4415,7 @@ namespace
         ChartLoadWorkers workers_;
         const BuiltInAssets assets_ = InstallTestAssets();
         const UiFonts fonts_{assets_};
+        const UiTheme theme_{fonts_};
         SkinSetSelection skins_{assets_};
         AudioPlaybackManager playback_;
         SceneManager scenes_;
