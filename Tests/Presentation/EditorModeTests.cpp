@@ -2340,7 +2340,6 @@ namespace
               "Invalid inspector edits must preserve the document.");
     }
 
-    // A long body selected in either view resolves its head and keeps the audio cursor.
     // A balloon is red like a Don note in every view, which all read one colour table; a roll and a DengDeng are gold
     // and a buzz takes the colour of its drum side.
     void TestBalloonColors(const BuiltInAssets &assets, const TestCatalogs &catalogs)
@@ -2379,6 +2378,8 @@ namespace
         Check(same(*rollBody, ColorOf(roll)) && same(*balloonBody, ColorOf(don)) && same(*dengDengBody, ColorOf(roll)),
               "A balloon's Realtime body is red; a roll's and a DengDeng's stay gold.");
     }
+
+    // A long body selected in either view resolves its head and keeps the audio cursor.
     void TestLongBodySelection(const BuiltInAssets &assets, const TestCatalogs &catalogs)
     {
         PatternDocument pattern;
