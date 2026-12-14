@@ -42,7 +42,7 @@ namespace
         ModeNoteColor{NoteVisualKind::Kat, KatBlue},       ModeNoteColor{NoteVisualKind::BigKat, KatBlue},
         ModeNoteColor{NoteVisualKind::KatBuzz, KatBlue},   ModeNoteColor{NoteVisualKind::Purple, PurpleNote},
         ModeNoteColor{NoteVisualKind::Roll, RollGold},     ModeNoteColor{NoteVisualKind::BigRoll, RollGold},
-        ModeNoteColor{NoteVisualKind::Balloon, RollGold},  ModeNoteColor{NoteVisualKind::DengDeng, RollGold}};
+        ModeNoteColor{NoteVisualKind::Balloon, DonRed},    ModeNoteColor{NoteVisualKind::DengDeng, RollGold}};
 } // namespace
 
 const ModePresentation TaikoPresentation{"Taiko", L"TaikoMode", TaikoHitSounds, &TaikoKeyOverlay, TaikoCaptions,
