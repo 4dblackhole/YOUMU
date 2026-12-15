@@ -757,7 +757,7 @@ namespace
         Accept(state.PlaceNote({0, {3, 4}}));
         const auto &notes = state.Document().Notes();
         const auto firstId = notes.front().note.sourceOrder, secondId = notes.back().note.sourceOrder;
-        Check(state.SelectedNoteIds() == std::set<std::size_t>{secondId}, "The note placed last is the one selected.");
+        Check(state.SelectedNoteIds().empty(), "Placing selects nothing.");
         state.SelectTool(0);
         state.SelectNotes({});
         Accept(state.Seek(0));
@@ -848,7 +848,76 @@ namespace
     }
 
     // A placement replaces every note whose span shares a position with it (Taiko has
-    // one lane). The replacement is one Undo step; the same ordinary note is kept.
+    // one lane). The replacement is one Undo step; the same ordinary note is placed anew too.
+    // A long note between its two presses (Score): the body and the end follow the pointer on the Beat grid, faded;
+    // the notes it would replace are faded; an end before the start places from the end; Escape and another tool
+    // cancel; the placement is one Undo. Over two measures the body runs in both cells.
+    void TestLongPlacementPreview()
+    {
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        const TestCatalogs catalogs{assets};
+        PatternDocument pattern;
+        pattern.baseBpm = 120;
+        pattern.notes = {{{1, {1, 4}}, 1, 0}, {{1, {3, 4}}, 2, 0}};
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        state.SetRealtime(false);
+        RecordingCanvas canvas;
+        const auto draw = [&] {
+            canvas.rectangles.clear();
+            canvas.rectangleColors.clear();
+            canvas.boxes.clear();
+            state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
+        };
+        const auto at = [](const std::int64_t measure, const Rational fraction) {
+            return Point{ScoreLeft + MeasureWidth * static_cast<float>(measure + fraction.Value()), ScoreY};
+        };
+        const auto alphaBoxes = [&](const float alpha) {
+            return std::ranges::count_if(canvas.boxes, [alpha](const auto &box) {
+                return std::abs(box.second.alpha - alpha) < .01F;
+            });
+        };
+        state.SelectTool(11);
+        draw();
+        Accept(state.Mode().EditScore(state, at(1, {}), false));
+        Check(state.Mode().HasPendingPlacement(), "The first press waits for the end.");
+        // The pointer at measure 2's 1/2: the body runs from 1 to 2·1/2, both notes on its way faded.
+        state.Mode().TrackPointer(state, at(2, {1, 2}));
+        draw();
+        Check(alphaBoxes(.6F) >= 3, "The body and both ends show, faded, as they would be placed.");
+        Check(alphaBoxes(.3F) >= 4, "The notes it would replace show faded.");
+        const auto bodyBoxes = alphaBoxes(.6F);
+        // Further on, the preview follows; a pointer before the start places from it to the start.
+        state.Mode().TrackPointer(state, at(0, {1, 2}));
+        draw();
+        Check(alphaBoxes(.3F) == 0, "Nothing is in the way before the start.");
+        Accept(state.Mode().EditScore(state, at(0, {1, 2}), false));
+        const auto &notes = state.Document().Notes();
+        Check(notes.size() == 4 && notes.front().note.position == MusicalPosition{0, {1, 2}} &&
+                  notes.front().note.keyType == 11,
+              "An end before the start places the roll from the end to the start.");
+        Check(alphaBoxes(.6F) > 0 && bodyBoxes > 0, "The preview was drawn.");
+        state.Undo();
+        Check(state.Document().Notes().size() == 2, "One Undo takes the roll back.");
+        // Over measures 2 and 3 the body runs in both cells.
+        draw();
+        Accept(state.Mode().EditScore(state, at(2, {}), false));
+        state.Mode().TrackPointer(state, at(3, {3, 4}));
+        draw();
+        const auto oneRow = alphaBoxes(.6F);
+        Check(oneRow >= 4, "Two cells of one row and both ends.");
+        // Escape and another tool cancel: no preview is left.
+        Check(state.Mode().CancelInteraction() && !state.Mode().HasPendingPlacement(), "Escape cancels the placement.");
+        draw();
+        Check(alphaBoxes(.6F) == 0 && alphaBoxes(.3F) == 0, "A cancelled placement leaves nothing drawn.");
+        Accept(state.Mode().EditScore(state, at(1, {}), false));
+        state.SelectTool(1);
+        draw();
+        Check(!state.Mode().HasPendingPlacement() && alphaBoxes(.6F) == 0, "Another tool cancels the placement.");
+        std::cout << "Long placement preview: follows, fades, reverses, two cells, cancels, one Undo passed."
+                  << std::endl;
+    }
+
     void TestTaikoPlacementConflicts()
     {
         const BuiltInAssets assets = InstallTestAssets();
@@ -866,10 +935,11 @@ namespace
         using Notes = std::vector<std::pair<MusicalPosition, int>>;
         state.SelectTool(1);
         Accept(state.PlaceNote({0, {}}));
-        const auto revision = state.Document().Revision();
+        const auto first = state.Document().Notes().front().note.sourceOrder;
         Accept(state.PlaceNote({0, {}}));
-        Check(state.Document().Revision() == revision && keys() == Notes{{{0, {}}, 1}},
-              "Placing the same note on itself must keep the existing note.");
+        Check(keys() == Notes{{{0, {}}, 1}} && state.Document().Notes().front().note.sourceOrder != first &&
+                  state.SelectedNoteIds().empty(),
+              "Placing the same note on itself places it anew and selects nothing.");
         state.SelectTool(2);
         Accept(state.PlaceNote({0, {}}));
         Check(keys() == Notes{{{0, {}}, 2}}, "A note placed on an existing note must replace it, not stack.");
@@ -2888,27 +2958,13 @@ namespace
                   !form.Shows(texts.Get("MusicSelect.durationLabel")),
               "Several notes show their counts, without the chart's length.");
 
-        // A placed note is the one selected, the same note placed again too; a long note after its end.
-        const auto selectedHead = [&] {
-            const auto note = state.Document().FindNote(*state.SelectedNoteIds().begin());
-            return note ? note->head.note : PatternNote{};
-        };
+        // Placing selects nothing: the selection stays as it was (selecting is the Select tool's).
         state.SelectTool(1);
         Accept(state.PlaceNote({3, {}}));
-        Check(state.SelectedNoteIds().size() == 1 && selectedHead().position == MusicalPosition{3, {}},
-              "A placed note is selected.");
-        state.SelectNotes({});
-        Accept(state.PlaceNote({3, {}}));
-        Check(state.SelectedNoteIds().size() == 1 && selectedHead().keyType == 1, "Placing it again selects it.");
         state.SelectTool(11);
         Accept(state.PlaceNote({4, {}}));
-        Check(selectedHead().position == MusicalPosition{3, {}}, "A long note's start leaves the selection.");
         Accept(state.PlaceNote({4, {1, 2}}));
-        Check(state.SelectedNoteIds().size() == 2 && selectedHead().position == MusicalPosition{4, {}} &&
-                  selectedHead().keyType == 11,
-              "A placed long note is selected with both ends.");
-        show();
-        Check(form.Shows(text.toolVariants[5]), "The Inspector shows the placed note.");
+        Check(state.SelectedNoteIds() == std::set<std::size_t>{ids(0), ids(1)}, "Placing selects nothing.");
 
         // Stress: 500 selections over two kinds declare the rows only when the kind changes.
         PatternDocument many;
@@ -3072,6 +3128,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestBalloonColors(assets, catalogs);
     TestTaikoEditing();
     TestTaikoPlacementConflicts();
+    TestLongPlacementPreview();
     TestFindReplacePatterns();
     TestTaikoScoreInteractions();
     TestPreviewMatchesPlay();
