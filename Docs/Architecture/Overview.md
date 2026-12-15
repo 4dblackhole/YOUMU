@@ -35,6 +35,10 @@ flowchart LR
 화살표는 `.vcxproj`의 `ProjectReference`다. exe 표시가 없는 프로젝트는 정적 라이브러리다.
 
 - 아래 층은 위 층을 모른다: `Rhythm` ← `Chart` ← `Modes` ← Client. `Rhythm`·`Editor`·`Assets`는 아무것도 참조하지 않는다.
+- `YOUMU.Contract/`는 프로젝트가 아닌 헤더 폴더로 모든 층의 아래에 있다(include 경로만, `ProjectReference` 없음).
+  계약 위반 처리 `FailContract`를 두고 표준 라이브러리만 include한다. 보고 함수 `ReportContractFailure`는 실행 파일마다
+  정의한다(게임: `Client/Diagnostics`, 로직 테스트: `Tests/Rhythm`). 폴더를 그대로 정적 라이브러리로 감쌀 수 있게 둔다
+  ([ERR-01](../Design/Decisions.md#err-01-계약-위반)).
 - 엔진은 Client만 쓴다(`PhantomCore.h` include, `PhantomCore.vcxproj` 참조). 도메인 라이브러리는 엔진 없이 빌드되므로
   도메인 CI는 FMOD 없이 돈다.
 - `YOUMU.ClientLogic`은 엔진 없이 로직 테스트로 검사하는 Client 코드다(기록 DB·기록 필터, 곡 필터·즐겨찾기·선택 상태,

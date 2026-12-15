@@ -46,6 +46,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestSongFilters", TestSongFilters},
         {"TestSongFavoritesPersistence", TestSongFavoritesPersistence},
         {"TestSongFavoritesMigration", TestSongFavoritesMigration},
+        {"TestContractReport", TestContractReport},
         {"TestSongFavoriteSelection", TestSongFavoriteSelection},
         {"TestSongDeletionPlan", TestSongDeletionPlan},
         {"TestHpFormat", TestHpFormat},

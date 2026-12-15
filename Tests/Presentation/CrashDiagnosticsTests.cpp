@@ -85,6 +85,7 @@ namespace
             {L"game.exe --smoke-lobby --crash-test=stall", CrashTest::StallMainLoop, "stall"},
             {L"game.exe --crash-test=exception --smoke-lobby", CrashTest::ThrowException, "exception"},
             {L"game.exe --crash-test=crash", CrashTest::Crash, "crash"},
+            {L"game.exe --crash-test=contract --smoke-lobby", CrashTest::BrokenContract, "contract"},
         });
         for (const OneCrashTest &one : singles)
         {
@@ -108,7 +109,7 @@ namespace
         Check(!unknown.crashTest && unknown.crashTestError, "An unknown crash test name must be an error.");
         Check(*unknown.crashTestError ==
                   "--crash-test=devices is not a crash test; a run takes one of device, gpu-hang, stall, exception, "
-                  "crash or borrow",
+                  "crash, borrow or contract",
               "An unknown crash test name must be named with the ones there are.");
 
         // borrow runs only where borrows are checked (Debug, QA); elsewhere it is an error that runs nothing.

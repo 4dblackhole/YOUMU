@@ -78,6 +78,10 @@ foreach ($source in $sources) {
         $body -match '#include\s*[<"](?:PhantomCore|.*(?:Client/|Client\\|Dependencies/|Engine/))') {
         $problems.Add("Domain includes Client/engine: $source")
     }
+    # YOUMU.Contract may become a static library unchanged: its headers include the standard library only.
+    if ($source -match '[\\/]YOUMU\.Contract[\\/]' -and $body -match '#include\s*(?:"|<(?:Windows|PhantomCore)\.h>)') {
+        $problems.Add("YOUMU.Contract includes more than the standard library: $source")
+    }
     if ($source -match '[\\/]Client[\\/]' -and
         $body -match '#include\s*[<"][^">]*(?:PhantomCore[/\\]|Engine/|Engine\\)[^">]*[">]') {
         $problems.Add("Client bypasses PhantomCore.h: $source")
