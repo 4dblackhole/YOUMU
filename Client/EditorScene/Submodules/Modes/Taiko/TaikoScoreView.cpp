@@ -355,7 +355,7 @@ void TaikoScoreView::DrawPlacement(TaikoEditorMode &mode, IEditorModeDrawing &ca
     auto color = ColorOf(tool);
     color.alpha *= TaikoEditorMode::PlacementAlpha;
     DrawBar(canvas, timeline, begin, end, radius * 2 * .82F, color, std::nullopt, mode);
-    for (const auto position : {end, begin})
+    for (const auto &position : {end, begin})
         if (const auto point = PointOf(timeline, position))
             canvas.Box({point->x - radius, point->y - radius, radius * 2, radius * 2}, color, radius);
 }
