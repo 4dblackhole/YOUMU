@@ -289,15 +289,48 @@ void TaikoEditorMode::LongNoteIcon(IEditorModeDrawing &canvas, Rect place, int t
     Circle(canvas, headX, y, type, radius);
 }
 
+namespace
+{
+    // The tools drawn by a skin picture instead of a note: the picture stands on the button's centre.
+    struct ToolPicture
+    {
+        TaikoNoteType note;
+        std::wstring_view file;
+    };
+    constexpr std::array ToolPictures{ToolPicture{TaikoNoteType::Balloon, L"Editor/ToolBalloon.png"},
+                                      ToolPicture{TaikoNoteType::DengDeng, L"Editor/ToolDengDeng.png"}};
+    // The pictures are square and draw the note's radius 1/PictureRadiusShare of their side.
+    constexpr float PictureRadiusShare = 2.8F;
+    // A Tick Roll's head carries a white dot of this share of its radius.
+    constexpr float TickDotShare = .3F;
+} // namespace
+
 void TaikoEditorMode::ToolArt(IEditorModeDrawing &canvas, const Rect place, const int tool, const float radius)
 {
     constexpr float BigScale = 1.4F, LongInset = 4;
     const float size = IsBig(tool) ? radius * BigScale : radius;
     const Tool *const known = Find(tool);
-    if (known != nullptr && FindTaikoNote(static_cast<int>(known->note))->longNote)
-        LongNoteIcon(canvas, {place.x + LongInset, place.y, place.width - LongInset * 2, place.height}, tool, size);
-    else
+    const auto picture = known == nullptr ? ToolPictures.end()
+                                          : std::ranges::find(ToolPictures, known->note, &ToolPicture::note);
+    if (picture != ToolPictures.end())
+    {
+        const float side = radius * PictureRadiusShare;
+        canvas.Image({place.x + (place.width - side) * .5F, place.y + (place.height - side) * .5F, side, side},
+                     canvas.Skin().Resolve(std::filesystem::path{picture->file}), White);
+        return;
+    }
+    if (known == nullptr || !FindTaikoNote(static_cast<int>(known->note))->longNote)
+    {
         Circle(canvas, place.x + place.width * .5F, place.y + place.height * .5F, tool, size);
+        return;
+    }
+    const Rect inset{place.x + LongInset, place.y, place.width - LongInset * 2, place.height};
+    LongNoteIcon(canvas, inset, tool, size);
+    if (UsesTickDivision(tool) && !LookOf(tool).buzz)
+    {
+        const float dot = size * TickDotShare;
+        canvas.Box({inset.x + size - dot, place.y + (place.height - dot * 2) * .5F, dot * 2, dot * 2}, White, dot);
+    }
 }
 
 void TaikoEditorMode::DrawNotePanel(IEditorModeDrawing &drawing)
