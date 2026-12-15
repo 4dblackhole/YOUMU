@@ -99,10 +99,10 @@ void EditorComposeTab::ShowRowGhost(const EditorPanel row, const Rect at)
 
 bool EditorComposeTab::CancelGesture() noexcept
 {
-    if (!rowDrag_.has_value())
-        return false;
+    const bool gesture = rowDrag_.has_value() || splitDrag_.has_value();
     CancelRowDrag();
-    return true;
+    CancelSplitDrag();
+    return gesture;
 }
 
 bool EditorComposeTab::UpdateRowMenu(const InputState &input, const Point point)

@@ -22,6 +22,7 @@
 #include "TestAssets.h"
 #include <algorithm>
 #include <array>
+#include <tuple>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -827,7 +828,18 @@ namespace
                 if (FitEditorSplitHeight(split) != split)
                     continue;
                 const auto at = layout::RealtimePlaces(width, static_cast<float>(split));
-                fits({at.tools, at.previewColumn, at.inspector, at.heads, at.ruler, at.lane, at.graph, at.list}, width);
+                fits({at.tools, at.previewColumn, at.inspector, at.heads, at.ruler, at.lane, at.strip, at.graph,
+                      at.list},
+                     width);
+                // The divider's press area spans its line, over the panels and the ruler; its grip is in the middle.
+                const float line = at.tools.y + at.tools.height;
+                const bool centred = at.split.y + at.split.height * .5F == line && at.ruler.y == line;
+                Check(centred && at.split.width == width && at.split.height == layout::SplitHit * 2,
+                      "The divider's press area lies across its line.");
+                const bool gripInside = at.splitGrip.y >= at.split.y &&
+                                        at.splitGrip.y + at.splitGrip.height <= at.split.y + at.split.height;
+                Check(gripInside && std::abs(at.splitGrip.x + at.splitGrip.width * .5F - width * .5F) < .01F,
+                      "The divider's grip is in its middle.");
                 const bool sides = at.tools.width == 288 && at.inspector.width == 288 && at.list.width == 288;
                 Check(sides && at.lane.height == 96, "The sides and the lane keep their size.");
                 const bool inside = at.preview.x >= at.previewColumn.x &&
@@ -844,6 +856,27 @@ namespace
         }
         Check(layout::VisibleListRows(layout::RealtimePlaces(1280, DefaultEditorSplitHeight).list.height) == 5,
               "Five rows at the default divider.");
+        // A drag moves the divider in 8-pixel steps (half a step rounds on), within 240..396.
+        constexpr std::array<std::tuple<int, float, int>, 10> drags{{{360, 0.0F, 360},
+                                                                      {360, 3.0F, 360},
+                                                                      {360, 4.0F, 368},
+                                                                      {360, -4.0F, 360},
+                                                                      {360, -5.0F, 352},
+                                                                      {360, -1000.0F, MinEditorSplitHeight},
+                                                                      {360, 1000.0F, MaxEditorSplitHeight},
+                                                                      {392, 4.0F, MaxEditorSplitHeight},
+                                                                      {240, -3.0F, MinEditorSplitHeight},
+                                                                      {240, 156.0F, MaxEditorSplitHeight}}};
+        for (const auto &[pressed, travel, expected] : drags)
+            Check(layout::DraggedSplitHeight(pressed, travel) == expected, "A drag moves the divider by steps.");
+        // Stress: 1000 drags between the ends, each giving a height whose places all fit.
+        for (int round = 0; round < 1000; ++round)
+        {
+            const int height = layout::DraggedSplitHeight(round % 2 == 0 ? MinEditorSplitHeight : MaxEditorSplitHeight,
+                                                          round % 2 == 0 ? 1000.0F : -1000.0F);
+            const auto at = layout::RealtimePlaces(1280, static_cast<float>(height));
+            Check(at.graph.height > 0 && at.list.height > 0, "Every end of a drag leaves the effects room.");
+        }
         std::cout << "Compose places: " << checked << " divider heights and widths passed." << std::endl;
     }
 

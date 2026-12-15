@@ -126,6 +126,7 @@
     <ClCompile Include="EditorScene\Submodules\EditorPreviewPlay.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorComposeChannels.cpp"><Filter>EditorScene\Submodules\Tabs</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorComposeRowOrder.cpp"><Filter>EditorScene\Submodules\Tabs</Filter></ClCompile>
+    <ClCompile Include="EditorScene\Submodules\Tabs\EditorComposeSplit.cpp"><Filter>EditorScene\Submodules\Tabs</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\ComposeAutomationTrack.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\EditorChangeMarks.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\ComposeChannel.cpp"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClCompile>

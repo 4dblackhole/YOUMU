@@ -80,8 +80,18 @@ class EditorView final : public IEditorModeDrawing
         previewLive_ = live;
         state_->RequestRebuild();
     }
-    // The height over Compose's divider.
-    [[nodiscard]] static constexpr float SplitHeight() noexcept { return static_cast<float>(DefaultEditorSplitHeight); }
+    // The height over Compose's divider (Option.ini [Editor] SplitHeight): the dragged one while the divider moves,
+    // otherwise the settled one. The Score view keeps it for Realtime.
+    [[nodiscard]] int SplitHeight() const noexcept { return draggedSplit_.value_or(splitHeight_); }
+    [[nodiscard]] int SettledSplitHeight() const noexcept { return splitHeight_; }
+    // Settles the nearest usable height and ends a drag.
+    void SetSplitHeight(int height) noexcept;
+    // Shows the nearest usable height while the divider is dragged; none shows the settled one again.
+    void DragSplit(std::optional<int> height) noexcept;
+    // View → Reset layout: the default height and the default effect rows' order.
+    void ResetLayout();
+    // Whether the left press of this pointer update is the second of a double click.
+    [[nodiscard]] bool DoubleClicked() const noexcept { return doubleClick_; }
     void PlaceNode(PhantomCore::Visual2DNode &, PhantomCore::Rect) const;
     // Draws into surface for the time of draw: every drawing call below goes to it.
     template <class Draw> void DrawInto(EditorSurface &surface, const Draw &draw)
@@ -292,6 +302,8 @@ class EditorView final : public IEditorModeDrawing
     PhantomCore::Borrowed<PhantomCore::Visual2DRenderSystem> rendering_; // The engine's, from Initialize.
     PlayLook playLook_;
     bool previewLive_{true};
+    int splitHeight_{DefaultEditorSplitHeight};
+    std::optional<int> draggedSplit_;
     // EditorScene declares its workspace before this view, so the workspace is destroyed after it.
     PhantomCore::Borrowed<EditorWorkspace> state_;
     PhantomCore::Borrowed<TextCatalog> texts_;
@@ -382,7 +394,7 @@ class EditorView final : public IEditorModeDrawing
     };
     std::optional<PointerPress> lastPress_;
     [[nodiscard]] bool IsDoubleClick(const PhantomCore::InputState &, PhantomCore::Point);
-    bool toggleSelection_{}, rangeSelection_{}, shiftDown_{};
+    bool toggleSelection_{}, rangeSelection_{}, shiftDown_{}, doubleClick_{};
     // The pointer of this Update in the Canvas, as the router takes it; wheel only while the alert is open.
     [[nodiscard]] PhantomCore::PointerInput PointerOf(const PhantomCore::InputState &input, float wheel) const;
     // Ends a press on the editor's own controls (a slider hidden, a failed build, an open menu). An open alert keeps
