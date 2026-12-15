@@ -15,6 +15,9 @@ namespace
 {
     // Order of the record failure alert's buttons: Close (Esc) then Retry (Enter).
     constexpr std::size_t RetryButton = 1;
+    // The save line in the bottom bar, right after the Back block.
+    constexpr Rect RecordStatusBounds{156, 0, 560, 64};
+    constexpr float RecordStatusFontSize = 13;
 
     // SQLite reports UTF-8; standard library errors may use the system code page.
     std::wstring DecodeError(const std::string &text)
@@ -60,11 +63,10 @@ void ResultScene::Initialize(const EngineServices &services)
     recordStatusCanvas_ = visuals_->CreateOwnedCanvas({ui_canvas::ReferenceSize, CanvasScaleMode::FixedHeight});
     auto *canvas = recordStatusCanvas_.Get();
     if (!canvas) throw std::runtime_error("Failed to create the record status canvas.");
-    // Save line in the bottom bar, right after the Back block.
-    recordStatus_ = CreateLabel(canvas->AnchorNode(Anchor::BottomLeft), {156, 0, 560, 64},
+    recordStatus_ = CreateLabel(canvas->AnchorNode(Anchor::BottomLeft), RecordStatusBounds,
         std::wstring(texts_->Get("Records.saving")), "Result.RecordStatus");
     auto &text = *recordStatus_->GetComponent<TextVisualComponent>();
-    text.SetFontSize(13); text.SetTextColor(ui_colors::theme::Caption);
+    text.SetFontSize(RecordStatusFontSize); text.SetTextColor(ui_colors::theme::Caption);
     recordStatus_->SetVisible(ShowsSavedRecord);
     recordAlert_.emplace(*canvas, *skin_, *theme_, visuals_.Get());
 }
