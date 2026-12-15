@@ -1138,7 +1138,8 @@ namespace
         const auto pressButton = [&](const std::wstring_view caption) {
             auto *button = NodeWithText(*inspector, "Button", caption);
             if (button == nullptr)
-                throw std::runtime_error("The Inspector has the button " + editor_ui::Utf8(std::wstring(caption)) + ".");
+                throw std::runtime_error("The Inspector has the button " + editor_ui::Utf8(std::wstring(caption)) +
+                                         ".");
             PressNode(canvas, view, input, audio, *button);
         };
         const std::wstring notesCaption(texts.Get("Editor.channelNotes"));
@@ -1234,6 +1235,44 @@ namespace
                   state.TimeMilliseconds() == cursor,
               "A tick on the strip selects its change and keeps the cursor.");
 
+        // Shift takes the changes between two in the list's time order, not the file's: three added out of order.
+        const std::size_t before3 = commands();
+        for (const std::int64_t measure : {12, 10, 11})
+        {
+            seek({measure, {}});
+            view.Build();
+            pressAdd();
+        }
+        const auto rowAt = [&](const std::int64_t measure) {
+            return static_cast<std::size_t>(atMeasure(measure) - state.Document().Effects().commands.data());
+        };
+        Accept(state.SelectListRow(rowAt(10), false, false));
+        Accept(state.SelectListRow(rowAt(12), false, true));
+        Check(state.IsListRowSelected(rowAt(11)) && state.IsListRowSelected(rowAt(10)) &&
+                  state.IsListRowSelected(rowAt(12)) && !state.IsListRowSelected(rowAt(6)),
+              "Shift selects the changes between in time order.");
+        Check(commands() == before3 + 3, "Three added.");
+        // A chip on the Timing graph selects its change and scrolls the list to it.
+        pressHead(EditorPanel::Timing);
+        seek({40, {}});
+        view.Build();
+        pressAdd();
+        const std::size_t timed = *state.ListAnchor();
+        state.ScrollList(-1, 0);
+        seek({39, {}});
+        view.Build();
+        const auto chipAxis = EditorTimeAxis::Realtime(state.Document().Timeline(), state.Score().realtimeZoom,
+                                                       view.Areas().judgeX, state.TimeMilliseconds());
+        Accept(state.SelectListRow(0, false, false));
+        view.Build();
+        pressAt(chipAxis.X(state.Document().Timeline().Compile({40, {}})) + 12,
+                places.graph.y + places.graph.height * .5F);
+        Check(state.ListAnchor() == timed &&
+                  state.TimeMilliseconds() == state.Document().Timeline().Compile({39, {}}).count() / 1000.0,
+              "A chip selects its change without moving the cursor.");
+        pressHead(EditorPanel::Volume);
+        view.Build();
+
         // Redraws: a list selection leaves Preview and the tools; a seek leaves the list and the tools.
         const auto &compose = static_cast<const EditorComposeTab &>(view.TabOf(EditorTab::Compose));
         const auto redraws = [&compose] {
@@ -1327,6 +1366,37 @@ namespace
         Check(!state.InspectedRow() && state.Row() == EditorPanel::Timing &&
                   NodeWithText(*inspector, "Label", notesCaption) != nullptr,
               "A press on the lane goes back to the notes and keeps the row.");
+
+        // The timeline over the transport shows the marks in the timeline's own place.
+        const auto *marks = FindNode(canvas.Root(), "Editor.Timeline.Marks");
+        Check(marks != nullptr && marks->BoundsInCanvas().width > 0, "The timeline has its marks.");
+
+        // Stress: a thousand Volume changes; the cursor moving through them redraws the list's cursor rows and the
+        // strip, and the time it takes stays small.
+        EffectDocument crowded = state.Document().Effects();
+        for (std::int64_t i = 0; i < 1000; ++i)
+        {
+            EffectCommand command;
+            command.position = {100 + i / 4, {i % 4, 4}};
+            command.kind = MakeEffectKind(EffectCommandType::BusVolume);
+            SetEffectBus(command.kind, "HitSound");
+            command.beginValue = command.endValue = static_cast<double>(i % 10) / 10;
+            command.curve = AutomationCurve::Step;
+            crowded.commands.push_back(std::move(command));
+        }
+        Accept(state.Replace(state.Document().Pattern(), std::move(crowded)));
+        pressHead(EditorPanel::Volume);
+        const auto crowdedBegan = std::chrono::steady_clock::now();
+        for (int step = 0; step < 100; ++step)
+        {
+            seek({100 + step * 2, {}});
+            view.Build();
+        }
+        const auto crowdedMs =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - crowdedBegan).count() / 100;
+        Check(crowdedMs < 50, "A thousand changes keep a build under 50 ms.");
+        std::cout << "Effect rows: 1000 changes, a seek's build " << crowdedMs << " ms." << std::endl;
+        state.Undo();
 
         // Every row's form at once, three hundred times: the nodes come back to the same count.
         for (const EditorPanel row : layout::EffectRows)
