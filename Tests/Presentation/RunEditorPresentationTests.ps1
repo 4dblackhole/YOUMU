@@ -6,7 +6,7 @@ $runtime = if ($configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/
 $editorUnits = @($clientProject.Project.ItemGroup.ClCompile | Where-Object { $_.Include -match '^(EditorScene\\|Texts\\EditorScene\\)' } | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_.Include) })
 $testObjectDirectory = "build/obj/EditorPresentationTests/$configuration"
 New-Item -ItemType Directory -Path $testObjectDirectory -Force | Out-Null
-$objects = Get-ClientObjects $configuration ($editorUnits + @('Pch', 'UiAlert', 'UiModal', 'UiListDialog', 'UiKit', 'UiTheme', 'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent', 'GameLog', 'SongPreviewController', 'ContinuingMusic', 'ModePresentation',
+$objects = Get-ClientObjects $configuration ($editorUnits + @('Pch', 'UiAlert', 'UiModal', 'UiListDialog', 'UiKit', 'UiTheme', 'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent', 'SongPreviewController', 'ContinuingMusic', 'ModePresentation',
     # Preview shows the play screen's gear and BG.
     'GameplayGearView', 'GameplayNoteView', 'GameplayNoteVisibility', 'GameplayHighlightView', 'GameplayInputView',
     'GameplayStatisticsView', 'LaneKeyBeam', 'PlayBackground', 'ScreenImageRead', 'NoteParts', 'NoteLooks', 'TintedNoteLook',

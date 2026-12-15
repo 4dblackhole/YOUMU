@@ -173,10 +173,12 @@
     <ClInclude Include="App\GameDataPaths.h" />
     <ClCompile Include="App\FolderOpener.cpp" />
     <ClInclude Include="App\FolderOpener.h" />
-    <!-- A self-contained folder (Overview): compiled here without the Client's precompiled header. -->
+    <!-- A self-contained folder (Overview): compiled here without the Client's precompiled header, into an object named
+         after its folder (the runners link it by that name, and it never shares a name with a Client source's object). -->
     <ClCompile Include="..\YOUMU.Diagnostics\GameLog\GameLog.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
+      <ObjectFileName>$(IntDir)YOUMU.Diagnostics.GameLog.obj</ObjectFileName>
     </ClCompile>
     <ClInclude Include="..\YOUMU.Diagnostics\GameLog\GameLog.h" />
     <ClCompile Include="Diagnostics\RecentStatistics.cpp" />
