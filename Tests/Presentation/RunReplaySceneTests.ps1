@@ -3,6 +3,7 @@ param(
     [string]$FmodRoot = $env:FMOD_ROOT
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ClientObjects.ps1')
 if (-not $FmodRoot) { throw 'Set FMOD_ROOT or pass -FmodRoot with the installed SDK path.' }
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
 $units = @('Pch', 'TaikoResultHero', 'TaikoResultRing', 'ResultScene', 'RecordWriter', 'UiAlert', 'ResultViewFactory', 'TaikoResultView', 'TaikoResultGraphs', 'ResultTexts', 'UiTheme', 'UiKit',
@@ -11,7 +12,7 @@ $units = @('Pch', 'TaikoResultHero', 'TaikoResultRing', 'ResultScene', 'RecordWr
     'GameplayState', 'GameplayPause', 'GameplayPauseMenu', 'GameplayPauseLayout', 'PauseTexts',
     'GameplayPresenter', 'PlayBackground', 'ScreenImageRead', 'GameplayLayout', 'GameplayNoteView', 'NoteParts', 'TintedNoteLook', 'RollNoteLook', 'BuzzNoteLook', 'BalloonNoteLook', 'DengDengNoteLook', 'NoteLooks', 'GameplayNoteVisibility', 'GameplayFeedbackVisuals', 'GameplayInputView', 'GameplayHighlightView', 'GameplayGearView',
     'GameplayJudgementView', 'GameplayProgressView', 'GameplayHpView', 'GameplayStatisticsView', 'LaneKeyBeam', 'GameplayTexts', 'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent', 'GameLog', 'GameplayAudioRouter', 'ContinuingMusic')
-$objects = $units | ForEach-Object { "build/obj/YOUMU.Client/x64/$Configuration/$_.obj" }
+$objects = Get-ClientObjects $Configuration $units
 $libraries = @('Rhythm', 'Chart', 'Modes', 'ClientLogic', 'Assets') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
 $objectDirectory = "build/obj/ReplaySceneTests/$Configuration"
 New-Item -ItemType Directory -Path $objectDirectory -Force | Out-Null

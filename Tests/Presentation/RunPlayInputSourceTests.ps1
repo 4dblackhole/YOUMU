@@ -1,7 +1,8 @@
 param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug')
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ClientObjects.ps1')
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
-$objects = @('Pch', 'KeyboardInputSource') | ForEach-Object { "build/obj/YOUMU.Client/x64/$Configuration/$_.obj" }
+$objects = Get-ClientObjects $Configuration @('Pch', 'KeyboardInputSource')
 $libraries = @('Rhythm', 'Chart', 'Modes') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
 $directory = "build/obj/PlayInputSourceTests/$Configuration"
 New-Item -ItemType Directory -Force $directory | Out-Null

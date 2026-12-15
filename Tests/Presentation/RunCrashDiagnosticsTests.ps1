@@ -6,6 +6,7 @@ param([ValidateSet('Debug', 'Release', 'QA')][string]$Configuration = 'Debug')
 # QA는 늘 감시 모드라 정상 실행이 mode: watch (QA build)이고, 장치 제거 실행이 -gpu-process.dmp를 남깁니다.
 # 로그와 덤프는 --log-dir로 build/ 아래 임시 폴더에 쓰므로 게임 폴더의 Data/Logs·Data/Crash를 건드리지 않습니다.
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ClientObjects.ps1')
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $testRoot = Join-Path $repoRoot ('build/crash-diagnostics-tests/' + $Configuration + '-' + [guid]::NewGuid().ToString('N'))
 $objects = Join-Path $testRoot 'obj'
@@ -16,7 +17,7 @@ if ($Configuration -eq 'QA') { $runtime += @('/DPHANTOMCORE_CHECK_BORROWS=1', '/
 $libraryConfiguration = if ($Configuration -eq 'QA') { 'Release' } else { $Configuration }
 $checksBorrows = $Configuration -ne 'Release'
 $units = @('Pch', 'GameLog', 'RecentStatistics', 'BackgroundWorkLog', 'GameDiagnostics', 'CrashDumpLog', 'LaunchDiagnostics')
-$clientObjects = $units | ForEach-Object { "build/obj/YOUMU.Client/x64/$Configuration/$_.obj" }
+$clientObjects = Get-ClientObjects $Configuration $units
 $testExe = Join-Path $testRoot 'CrashDiagnosticsTests.exe'
 
 # 로그 한 개를 읽어, 있어야 할 줄과 없어야 할 글자를 확인합니다.

@@ -1,5 +1,6 @@
 param([ValidateSet('Debug','Release')][string]$Configuration='Debug')
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot 'ClientObjects.ps1')
 # Every literal UI key must have an English default in the authoritative INI.
 $defaults = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 $section = ''
@@ -17,7 +18,7 @@ foreach ($folder in 'App','EditorScene','GameScene','Presentation','Texts') {
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd','/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
 $units = @('Pch','TextCatalog','LanguageFile','LogoTexts','OptionTexts', 'ModePresentation','EditorTexts','TaikoEditorTexts',
     'MusicSelectTexts','GameplayTexts','PauseTexts','ResultTexts')
-$objects = $units | ForEach-Object { "build/obj/YOUMU.Client/x64/$Configuration/$_.obj" }
+$objects = Get-ClientObjects $Configuration $units
 $directory = "build/obj/LanguageFileTests/$Configuration"
 New-Item -ItemType Directory -Force $directory | Out-Null
 & cl /nologo /W4 /analyze /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IDependencies/PhantomCore/Engine/SDK `
