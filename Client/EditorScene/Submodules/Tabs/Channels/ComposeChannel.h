@@ -40,6 +40,9 @@ class ComposeChannel : public IComposeChannel, protected EditorTabDrawing
     }
     // The automation value of `type` (and `target`, or any target when empty) at the cursor.
     [[nodiscard]] double AutomationValueAt(EffectCommandType type, std::string_view target, double fallback) const;
+    // The same at time at.
+    [[nodiscard]] double AutomationValueAt(EffectCommandType type, std::string_view target, double fallback,
+                                           RhythmTime at) const;
     // Whether list row `row` is selected and the Inspector edits this effect row.
     [[nodiscard]] bool SelectedRow(std::size_t row) const;
     // Effect list rows are the commands, then the hit sound changes.

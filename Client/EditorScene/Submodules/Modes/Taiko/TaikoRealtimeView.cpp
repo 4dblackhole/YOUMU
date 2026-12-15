@@ -16,6 +16,8 @@ using namespace taiko_note_look;
 namespace
 {
     constexpr float CaptionInset = 4, CaptionWidth = 220, CaptionHeight = 16, SelectionRing = 3;
+    // A long note's ticks closer than this on screen are drawn once (as play thins them, PERF-01).
+    constexpr float MinimumNoteTickGap = 2;
 
     Color RealtimeTickColor(const Rational &fraction)
     {
@@ -122,16 +124,7 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, 
         {
             const float left = std::max(*headX, lane.x), end = std::min(x, right);
             const bool big = IsBigRoll(realtimeHead->keyType);
-            const float thickness = (big ? bigRadius : normalRadius) * 1.5F;
-            if (end > left)
-            {
-                const Rect body{left, centerY - thickness * .5F, end - left, thickness};
-                auto color = ColorOf(TaikoEditorMode::VisualTool(*realtimeHead));
-                color.alpha *= mode.Replacing(realtimeHead->sourceOrder) ? TaikoEditorMode::ReplacedAlpha : 1;
-                canvas.Box(body, color, thickness * .5F);
-                if (realtimeHead)
-                    mode.bodyHits_.push_back({body, realtimeHead->sourceOrder});
-            }
+            DrawLongNote(mode, canvas, state, *realtimeHead, n.note, {left, end, x, centerY});
             // Its caption runs over the notes from the head's left edge.
             const float headRadius = big ? bigRadius : normalRadius;
             if (realtimeHead && *headX >= lane.x - headRadius && *headX <= right)
@@ -162,7 +155,7 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, 
 void TaikoRealtimeView::DrawPlacement(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const IEditorContext &state,
                                       const MusicalPosition begin, const MusicalPosition end, const int tool)
 {
-    // The same axis Draw used.
+    // The same axis Draw used; the long note's pictures as DrawLongNote draws them, faded, and its head.
     const auto &timeline = state.Document().Timeline();
     const auto axis =
         EditorTimeAxis::Realtime(timeline, state.Score().realtimeZoom, mode.areas_.judgeX, state.TimeMilliseconds());
@@ -170,14 +163,51 @@ void TaikoRealtimeView::DrawPlacement(TaikoEditorMode &mode, IEditorModeDrawing 
     const float centerY = notes.y + notes.height * .5F, right = lane.x + lane.width;
     const float head = axis.X(timeline.Compile(begin)), tail = axis.X(timeline.Compile(end));
     const float radius = EditorTimeAxis::NormalHeadDiameter * .5F * (IsBig(tool) ? 1.5F : 1.0F);
-    const float thickness = radius * 1.5F, left = std::max(head, lane.x), stop = std::min(tail, right);
-    auto color = ColorOf(tool);
-    color.alpha *= TaikoEditorMode::PlacementAlpha;
-    if (stop > left)
-        canvas.Box({left, centerY - thickness * .5F, stop - left, thickness}, color, thickness * .5F);
-    for (const float x : {tail, head})
-        if (x >= lane.x && x <= right)
-            mode.Circle(canvas, x, centerY, tool, radius, TaikoEditorMode::PlacementAlpha);
+    const float left = std::max(head, lane.x), stop = std::min(tail, right);
+    const bool tailShown = !LookOf(tool).focus && tail >= lane.x - radius && tail <= right;
+    static_cast<void>(mode.LongNoteParts(canvas, left, stop, centerY, tool, radius * 2, tailShown,
+                                         TaikoEditorMode::PlacementAlpha));
+    if (head >= lane.x && head <= right)
+        mode.Circle(canvas, head, centerY, tool, radius, TaikoEditorMode::PlacementAlpha);
+}
+
+void TaikoRealtimeView::DrawLongNote(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const IEditorContext &state,
+                                     const PatternNote &head, const PatternNote &tail, const LongNoteSpan span)
+{
+    // As the score draws it (TaikoEditorMode::LongNoteParts): the body over the lane, the tail where its end is in
+    // view (none for the notes play processes in the middle of the screen), and the ticks in the lane.
+    const auto lane = mode.areas_.lane;
+    const float right = lane.x + lane.width;
+    const float radius = EditorTimeAxis::NormalHeadDiameter * .5F * (IsBig(head.keyType) ? 1.5F : 1);
+    const float diameter = radius * 2;
+    const int visual = TaikoEditorMode::VisualTool(head);
+    // The tail stands at the end; an end past the lane's right edge (clipped to it) has none drawn there.
+    const bool tailShown = !LookOf(head.keyType).focus && span.end >= lane.x - radius && span.end <= right;
+    // A note the long note being placed would replace is faded.
+    const float alpha = mode.Replacing(head.sourceOrder) ? TaikoEditorMode::ReplacedAlpha : 1;
+    const float across =
+        mode.LongNoteParts(canvas, span.left, span.right, span.y, visual, diameter, tailShown, alpha);
+    if (span.right > span.left)
+        mode.bodyHits_.push_back({{span.left, span.y - across * .5F, span.right - span.left, across}, head.sourceOrder});
+    const auto step = TaikoEditorMode::TickStep(head);
+    if (!step)
+        return;
+    const auto &timeline = state.Document().Timeline();
+    const auto axis =
+        EditorTimeAxis::Realtime(timeline, state.Score().realtimeZoom, mode.areas_.judgeX, state.TimeMilliseconds());
+    float drawn = -std::numeric_limits<float>::infinity();
+    const auto tickSize = mode.LongNoteTickSize(canvas, visual, diameter);
+    auto position = timeline.AddWholeNotes(head.position, *step);
+    for (int count = 0; position <= tail.position && count < TaikoEditorMode::MaximumTicks; ++count)
+    {
+        const float x = axis.X(timeline.Compile(position));
+        position = timeline.AddWholeNotes(position, *step);
+        const bool inLane = x >= lane.x && x <= right;
+        if (!inLane || x - drawn < MinimumNoteTickGap)
+            continue;
+        mode.LongNoteTick(canvas, x, span.y, visual, tickSize, alpha);
+        drawn = x;
+    }
 }
 
 float TaikoRealtimeView::HitRadius() const noexcept
