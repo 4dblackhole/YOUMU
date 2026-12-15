@@ -7,6 +7,7 @@
 #include "TaikoEditorLayout.h"
 #include "TaikoEditorMode.h"
 #include "TaikoEditorNoteLook.h"
+#include "TaikoEditorPlacement.h"
 #include "TaikoEditorTool.h"
 #include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
 #include <algorithm>
@@ -36,7 +37,14 @@ void TaikoEditorMode::DrawChart(IEditorModeDrawing &canvas, const IEditorContext
     rangeEdgeHits_.clear();
     for (auto *view : views_)
         view->ClearGrid();
+    // A long note waiting for its end: from its first press to the pointer, and the notes it would replace faded.
+    replacing_.clear();
+    const auto end = hover_ ? hover_ : pending_;
+    if (pending_)
+        replacing_ = OverlappedNotes(state.Document(), std::min(*pending_, *end), std::max(*pending_, *end));
     View(state).Draw(*this, canvas, state, catalog);
+    if (pending_)
+        View(state).DrawPlacement(*this, canvas, state, std::min(*pending_, *end), std::max(*pending_, *end), tool_);
 }
 
 std::optional<Point> TaikoEditorMode::PickPoint(const IEditorContext &state, const Point point) const
@@ -163,7 +171,7 @@ const std::filesystem::path &TaikoEditorMode::SkinImage(const SkinSetSelection &
     return skinImagePaths_.emplace(std::wstring(file), InGame(skin, file)).first->second;
 }
 
-void TaikoEditorMode::Circle(IEditorModeDrawing &canvas, float x, float y, int type, float radius)
+void TaikoEditorMode::Circle(IEditorModeDrawing &canvas, float x, float y, int type, float radius, const float alpha)
 {
     const auto look = LookOf(type);
     const bool custom = look.focus;
@@ -176,9 +184,13 @@ void TaikoEditorMode::Circle(IEditorModeDrawing &canvas, float x, float y, int t
     // Balloon/DengDeng art is the plate as its top square with the knot or handle below (128 x 160).
     const float height = custom ? radius * 2.5F : radius * 2;
     const Rect bounds{x - radius, y - radius, radius * 2, height};
-    canvas.Image(bounds, SkinImage(canvas.Skin(), file), custom ? White : color);
+    const auto faded = [alpha](Color tint) {
+        tint.alpha *= alpha;
+        return tint;
+    };
+    canvas.Image(bounds, SkinImage(canvas.Skin(), file), faded(custom ? White : color));
     if (!custom)
-        canvas.Image(bounds, SkinImage(canvas.Skin(), big ? L"bigcircleoverlay" : L"noteoverlay"), White);
+        canvas.Image(bounds, SkinImage(canvas.Skin(), big ? L"bigcircleoverlay" : L"noteoverlay"), faded(White));
 }
 
 namespace
@@ -195,7 +207,7 @@ namespace
 } // namespace
 
 float TaikoEditorMode::LongNoteParts(IEditorModeDrawing &canvas, const float from, const float to, const float y,
-                                     const int type, const float diameter, const bool tail)
+                                     const int type, const float diameter, const bool tail, const float alpha)
 {
     // As play joins them (GameplayNoteView): the body from the head's centre stretched to the end, its overlay over it,
     // and the tail whose near edge is half a head before the end. Each part's size is the skin picture's at the scale
@@ -208,14 +220,16 @@ float TaikoEditorMode::LongNoteParts(IEditorModeDrawing &canvas, const float fro
         const auto size = scale > 0 ? canvas.SkinImageSize(part) : std::nullopt;
         return size ? PhantomCore::Size{size->width * scale, size->height * scale} : PhantomCore::Size{diameter, diameter};
     };
-    const auto color = ColorOf(type);
+    auto color = ColorOf(type);
+    color.alpha *= alpha;
+    const Color overlay{1, 1, 1, alpha};
     const auto &body = SkinImage(skin, big ? L"BigLNBody" : L"LNBody");
     const float across = sized(body).width;
     if (to > from)
     {
         const Rect bounds{from, y - across * .5F, to - from, across};
         canvas.TurnedImage(bounds, body, color, AcrossLane);
-        canvas.TurnedImage(bounds, SkinImage(skin, big ? L"BigLNBodyOverlay" : L"LNBodyOverlay"), White, AcrossLane);
+        canvas.TurnedImage(bounds, SkinImage(skin, big ? L"BigLNBodyOverlay" : L"LNBodyOverlay"), overlay, AcrossLane);
     }
     if (!tail)
         return across;
@@ -224,7 +238,7 @@ float TaikoEditorMode::LongNoteParts(IEditorModeDrawing &canvas, const float fro
     // Turned, the picture's height lies along the lane and its width across it.
     const Rect bounds{to - diameter * .5F, y - size.width * .5F, size.height, size.width};
     canvas.TurnedImage(bounds, end, color, AcrossLane);
-    canvas.TurnedImage(bounds, SkinImage(skin, big ? L"BigLNTailOverlay" : L"LNTailOverlay"), White, AcrossLane);
+    canvas.TurnedImage(bounds, SkinImage(skin, big ? L"BigLNTailOverlay" : L"LNTailOverlay"), overlay, AcrossLane);
     return across;
 }
 
@@ -243,10 +257,10 @@ PhantomCore::Size TaikoEditorMode::LongNoteTickSize(IEditorModeDrawing &canvas, 
 }
 
 void TaikoEditorMode::LongNoteTick(IEditorModeDrawing &canvas, const float x, const float y, const int type,
-                                   const PhantomCore::Size size)
+                                   const PhantomCore::Size size, const float alpha)
 {
     canvas.TurnedImage({x - size.width * .5F, y - size.height * .5F, size.width, size.height},
-                       SkinImage(canvas.Skin(), TickPicture(type)), White, AcrossLane);
+                       SkinImage(canvas.Skin(), TickPicture(type)), {1, 1, 1, alpha}, AcrossLane);
 }
 
 std::optional<Rational> TaikoEditorMode::TickStep(const PatternNote &head)
