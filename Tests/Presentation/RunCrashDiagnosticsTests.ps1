@@ -16,7 +16,7 @@ $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/
 if ($Configuration -eq 'QA') { $runtime += @('/DPHANTOMCORE_CHECK_BORROWS=1', '/DYOUMU_QA_BUILD=1') }
 $libraryConfiguration = if ($Configuration -eq 'QA') { 'Release' } else { $Configuration }
 $checksBorrows = $Configuration -ne 'Release'
-$units = @('Pch', 'GameLog', 'RecentStatistics', 'BackgroundWorkLog', 'GameDiagnostics', 'CrashDumpLog', 'LaunchDiagnostics')
+$units = @('Pch', 'RecentStatistics', 'BackgroundWorkLog', 'GameDiagnostics', 'CrashDumpLog', 'LaunchDiagnostics')
 $clientObjects = Get-ClientObjects $Configuration $units
 $testExe = Join-Path $testRoot 'CrashDiagnosticsTests.exe'
 

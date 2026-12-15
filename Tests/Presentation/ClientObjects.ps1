@@ -58,8 +58,11 @@ function Find-ClientObjectChanges([string]$ObjectPath, [string]$Key, $ReadGroups
 function Get-ClientObjects {
     param([Parameter(Mandatory)][string]$Configuration, [Parameter(Mandatory)][string[]]$Units)
     $directory = "build/obj/YOUMU.Client/x64/$Configuration"
-    # Code that calls FailContract (YOUMU.Diagnostics/Contract) needs the program's ReportContractFailure: every runner links the game's.
-    if ($Units -notcontains 'ContractFailureReport') { $Units = @($Units) + 'ContractFailureReport' }
+    # Every runner links the game's diagnostics: the game log (YOUMU.Diagnostics/GameLog, built by the Client under its folder's
+    # name) and the game's ReportContractFailure, which code calling FailContract (YOUMU.Diagnostics/Contract) needs.
+    foreach ($always in 'YOUMU.Diagnostics.GameLog', 'ContractFailureReport') {
+        if ($Units -notcontains $always) { $Units = @($Units) + $always }
+    }
     $paths = @($Units | ForEach-Object { "$directory/$_.obj" })
     $fullDirectory = [IO.Path]::GetFullPath((Join-Path $script:ClientObjectRoot $directory))
     $recordDirectory = Join-Path $fullDirectory 'YOUMU.Client.tlog'
