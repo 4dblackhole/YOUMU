@@ -1,12 +1,12 @@
 #include "RecordFilter.h"
 #include "RecordCondition.h"
+#include "Contract/ContractFailure.h"
 #include "Mode/PlayOptions.h"
 #include <algorithm>
 #include <cctype>
 #include <charconv>
 #include <cmath>
 #include <format>
-#include <stdexcept>
 #include <string_view>
 #include <type_traits>
 #include <variant>
@@ -88,7 +88,7 @@ std::optional<std::string> RecordFilter::Problem(const std::span<const ModeOptio
 }
 std::string RecordFilter::Query(const std::span<const ModeOptionDefinition> definitions) const
 {
-    if (auto problem = Problem(definitions)) throw std::invalid_argument(*problem);
+    if (auto problem = Problem(definitions)) FailContract(*problem); // Callers check Problem first.
     return ConditionText();
 }
 std::string RecordFilter::ConditionText() const
