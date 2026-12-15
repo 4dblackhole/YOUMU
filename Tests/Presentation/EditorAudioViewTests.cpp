@@ -24,6 +24,7 @@
 #include "QuietTextHost.h"
 #include "ScopedTestFolder.h"
 #include "TestAssets.h"
+#include "Taiko/Submodules/TaikoNoteDefinition.h"
 #include <chrono>
 #include <cmath>
 #include <atomic>
@@ -1546,8 +1547,23 @@ namespace
             PressNode(canvas, view, input, audio, *plus);
         state.SetRealtime(true);
         view.Build();
-        std::cout << "Editor score strip: wheel, rail press and drag, Alt+drag, Alt tap, zoom buttons, Ctrl+wheel "
-                     "passed."
+        // Through the view a long note's skin parts reach the chart's surface turned across the lane (L9b).
+        state.SetRealtime(false);
+        Accept(state.AddNote({1, {}}, static_cast<int>(TaikoNoteType::Roll), MusicalPosition{1, {1, 2}}));
+        view.Build();
+        std::vector<DrawPacket> chart;
+        if (auto *node = FindNode(canvas.Root(), "Compose.Chart"))
+            if (auto *drawn = node->GetComponent<EditorVisual>())
+                drawn->AppendDrawPackets(chart);
+        Check(std::ranges::any_of(chart, [](const DrawPacket &packet) {
+                  const auto *image = std::get_if<ImagePacket>(&packet.content);
+                  return image != nullptr && image->quarterTurns == 1;
+              }), "The score's long notes reach the surface as turned skin pictures.");
+        state.Undo();
+        state.SetRealtime(true);
+        view.Build();
+        std::cout << "Editor score strip: wheel, rail press and drag, Alt+drag, Alt tap, zoom buttons, Ctrl+wheel, "
+                     "turned long notes passed."
                   << std::endl;
     }
 
