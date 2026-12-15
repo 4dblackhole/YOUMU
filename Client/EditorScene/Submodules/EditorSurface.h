@@ -75,8 +75,8 @@ class EditorSurface final : public IEditorModeDrawing
     void TurnedImage(PhantomCore::Rect r, const std::filesystem::path &path, PhantomCore::Color tint,
                      std::uint8_t quarterTurns) override;
     [[nodiscard]] std::optional<PhantomCore::Size> SkinImageSize(const std::filesystem::path &path) override;
-    void ContainedImage(PhantomCore::Rect r, const std::filesystem::path &image, PhantomCore::Color tint) override;
-    void ContainedThumbnail(PhantomCore::Rect r, const std::filesystem::path &image, PhantomCore::Color tint) override;
+    void CoveredThumbnail(PhantomCore::Rect r, const std::filesystem::path &image, PhantomCore::Point offset,
+                          PhantomCore::Color tint) override;
     void Region(PhantomCore::Rect r, std::function<void()> action) override;
 
   private:
@@ -93,8 +93,7 @@ class EditorSurface final : public IEditorModeDrawing
                                                 const std::filesystem::path &path, std::uint32_t step);
     void DrawImage(PhantomCore::Rect r, PhantomCore::ImageHandle image, PhantomCore::Color tint,
                    std::uint8_t quarterTurns = 0);
-    // The chart background, kept to its ratio inside r (ContainedImage, ContainedThumbnail).
-    void DrawContained(PhantomCore::Rect r, PhantomCore::ImageHandle image, PhantomCore::Color tint);
+
     // The image of path read for fit, leased for the redraw under way.
     [[nodiscard]] PhantomCore::ImageHandle Lease(const std::filesystem::path &path, PhantomCore::ImageFit fit);
     // A skin image (LeaseSkinImage) leased for the redraw under way; empty when neither it nor the Default Skin's
