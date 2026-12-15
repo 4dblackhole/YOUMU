@@ -1270,7 +1270,9 @@ namespace
             return found;
         };
         Accept(state.SelectListRow(start, false, false));
-        state.EditEffectForm([&](auto &form) { form.Load(state.Document().Effects(), start); });
+        state.EditEffectForm([&](auto &form) {
+            Check(!form.Load(state.Document().Effects(), start), "The row loads.");
+        });
         state.EditEffectForm([](auto &form) { form.endMeasure = "9"; form.endFraction = "0/1"; });
         seek({3, {1, 8}});
         view.Build();

@@ -205,6 +205,8 @@ bool EditorView::Update(const UpdateContext &context)
         if (auto request = state_->TakeListRequest())
             OpenList(std::move(*request));
     }
+    // Editor actions reach YOUMU.Chart, which reports a refused edit or a failed write by throwing.
+    // style-allow(catch): an action's real error goes to the status line, not out of the editor.
     catch (const std::exception &e)
     {
         state_->SetStatus(e.what());
@@ -413,15 +415,29 @@ void EditorView::ExecuteMenuAction(EditorMenuAction action)
         command->run(*this);
 }
 
+namespace
+{
+    // Opens the folder that holds the file in Explorer, or returns why it did not.
+    std::optional<std::string> ShowFolderOf(const std::filesystem::path &path)
+    {
+        if (path.empty())
+            return "The current document has no file location.";
+        std::error_code error;
+        const auto directory = std::filesystem::absolute(path, error).parent_path();
+        if (error || !std::filesystem::is_directory(directory, error))
+            return "The current document folder does not exist.";
+        // ShellExecute returns a value above 32 when it succeeds.
+        constexpr INT_PTR LastShellError = 32;
+        const auto result = reinterpret_cast<INT_PTR>(
+            ShellExecuteW(GetActiveWindow(), L"open", directory.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+        if (result <= LastShellError)
+            return "Could not open the document folder (ShellExecute error " + std::to_string(result) + ").";
+        return std::nullopt;
+    }
+} // namespace
+
 void EditorView::OpenDocumentFolder(const std::filesystem::path &path)
 {
-    if (path.empty())
-        throw std::runtime_error("The current document has no file location.");
-    const auto directory = std::filesystem::absolute(path).parent_path();
-    if (!std::filesystem::is_directory(directory))
-        throw std::runtime_error("The current document folder does not exist.");
-    const auto result = reinterpret_cast<INT_PTR>(
-        ShellExecuteW(GetActiveWindow(), L"open", directory.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
-    if (result <= 32)
-        throw std::runtime_error("Could not open the document folder (ShellExecute error " + std::to_string(result) + ").");
+    if (auto failed = ShowFolderOf(path))
+        state_->SetStatus(std::move(*failed));
 }

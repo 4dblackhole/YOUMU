@@ -81,7 +81,7 @@ bool EditorView::SaveDocument()
     {
         refused = state_->Save();
     }
-    catch (const std::exception &error)
+    catch (const std::exception &error) // style-allow(catch): ChartEditor::Save reports a failed write by throwing.
     {
         // An I/O failure stops the save like the document's refusal does.
         showStopped(error.what());
@@ -93,6 +93,11 @@ bool EditorView::SaveDocument()
     if (!failure)
     {
         showStopped(std::get<EditError>(*refused).message);
+        return false;
+    }
+    if (failure->reason == Failure::WriteFailed)
+    {
+        showStopped(failure->detail);
         return false;
     }
     // A name or folder the user can change is a field problem, not a stopped operation.
@@ -115,7 +120,7 @@ void EditorView::Paste(bool includeBlanks)
     {
         refused = state_->PasteSelection(includeBlanks);
     }
-    catch (const std::exception &error)
+    catch (const std::exception &error) // style-allow(catch): YOUMU.Chart throws on a pasted block it cannot compile.
     {
         refused = EditError{error.what()};
     }

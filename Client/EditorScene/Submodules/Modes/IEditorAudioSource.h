@@ -18,6 +18,13 @@ struct AudioMarkerList
     // Why the chart cannot give its markers yet (an option play would reject); there are then no markers.
     std::optional<std::string> error;
 };
+struct AudioFileList
+{
+    // Sound ID -> file to analyse.
+    std::map<std::string, std::filesystem::path> files;
+    // Why the song's sounds cannot be listed (its YMM does not parse); there are then no files.
+    std::optional<std::string> error;
+};
 
 // Analysis depends only on immutable audio queries, not mode UI or Workspace.
 class IEditorAudioSource
@@ -25,7 +32,7 @@ class IEditorAudioSource
   public:
     virtual ~IEditorAudioSource() = default;
     // The skin supplies the mode's built-in hit sounds.
-    virtual std::map<std::string, std::filesystem::path> AudioFiles(
-        const IEditorDocument &, const GameplayLaunchRequest &, const SkinSetSelection &skin) const = 0;
+    [[nodiscard]] virtual AudioFileList AudioFiles(const IEditorDocument &, const GameplayLaunchRequest &,
+                                                   const SkinSetSelection &skin) const = 0;
     [[nodiscard]] virtual AudioMarkerList AudioMarkers(const IEditorDocument &) const = 0;
 };

@@ -308,6 +308,7 @@
     <ClInclude Include="EditorScene\Submodules\EditorWorkspace.h" />
     <ClInclude Include="EditorScene\Submodules\EditorTimingKinds.h" />
     <ClInclude Include="EditorScene\Submodules\EditorFindReplace.h" />
+    <ClInclude Include="EditorScene\Submodules\EditorNoteIds.h" />
     <ClCompile Include="EditorScene\Submodules\EditorPlayback.cpp" />
     <ClInclude Include="EditorScene\Submodules\EditorPlayback.h" />
     <ClInclude Include="GameFlow\YOUMUSceneIds.h" />

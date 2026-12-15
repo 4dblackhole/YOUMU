@@ -18,7 +18,7 @@ class EditorDocumentLoader final
 {
   public:
     // The opened chart (never null), or why it did not open.
-    using Result = std::variant<std::unique_ptr<IEditorDocument>, std::string>;
+    using Result = EditorDocumentOpen;
 
     // The workers belong to the game client, which outlives every loader (see ChartLoadWorkers).
     explicit EditorDocumentLoader(ChartLoadWorkers &workers) noexcept : workers_(workers) {}
@@ -60,7 +60,11 @@ class EditorDocumentLoader final
         try
         {
             // The parser and ChartEditor are domain code; the mode object is this worker's own.
-            return CreateEditorMode(request.mode)->OpenDocument(request);
+            const auto mode = CreateEditorMode(request.mode);
+            auto opened = mode ? mode->OpenDocument(request) : Result{"Unsupported editor mode: " + request.mode};
+            if (std::holds_alternative<std::string>(opened))
+                work.Failed();
+            return opened;
         }
         catch (const std::exception &error)
         {
