@@ -39,7 +39,7 @@ class EditorComposeTab final : public EditorFormTab
     void UpdateKeys(const PhantomCore::InputState &input) override;
     // Alt+↑/↓ moves the chosen effect row up or down.
     void UpdateAltKeys(const PhantomCore::InputState &input) override;
-    // Escape ends a row being moved; the order stays.
+    // Escape ends a row being moved (the order stays) or a divider being dragged (the settled height comes back).
     [[nodiscard]] bool CancelGesture() noexcept override;
     // A right press on an effect row's head opens its menu at the release.
     [[nodiscard]] bool TakesRightPress(PhantomCore::Point point) const override;
@@ -61,6 +61,14 @@ class EditorComposeTab final : public EditorFormTab
         Count,
     };
     [[nodiscard]] std::size_t Redraws(const Part part) const noexcept { return parts_.Redraws(part); }
+    // The divider under Preview as the pointer finds it (EditorComposeSplit.cpp): what its grip shows.
+    enum class SplitState : std::uint8_t
+    {
+        Rest,
+        Hovered,
+        Dragged,
+    };
+    [[nodiscard]] SplitState Split() const noexcept;
     // Preview (a test reads its play).
     [[nodiscard]] const EditorPreviewPane &Preview() const noexcept { return preview_; }
     // The Inspector's form (a test reads and presses it).
@@ -86,6 +94,13 @@ class EditorComposeTab final : public EditorFormTab
     void ChooseRowMenuItem(EditorPanel row, std::size_t item);
     void CloseRowMenu() noexcept;
     void CancelRowDrag() noexcept;
+    // The divider under Preview (Realtime, EditorComposeSplit.cpp): a drag moves it by 8-pixel steps and Preview, the
+    // lane and the effect rows follow at once; the release settles it (saved), a double press gives the default.
+    // Escape, another view or tab, a release missed away from the window, or Shutdown put the settled height back.
+    [[nodiscard]] bool UpdateSplit(const PhantomCore::InputState &input, PhantomCore::Point point);
+    void CancelSplitDrag() noexcept;
+    // The grip's look: dragged (with a line across), hovered, or at rest.
+    void ShowSplit() noexcept;
     [[nodiscard]] IComposeChannel &ChannelOf(EditorPanel row) const;
     void ForgetAll() noexcept;
     // The surfaces' clips and Preview's place for the current view.
@@ -182,8 +197,23 @@ class EditorComposeTab final : public EditorFormTab
     // Shows the ghost at rect with row's caption and the veil over row's head, or hides them with the drop line.
     void ShowRowGhost(EditorPanel row, PhantomCore::Rect at);
     void HideRowMarks() noexcept;
-    // The order the heads were declared in; another order declares them again.
+    // The order and the divider height the heads were declared for; another declares them again.
     EditorRowOrder headsOrder_;
+    int headsSplit_{};
+    // A press on the divider: the settled height and where the press was.
+    struct SplitDrag
+    {
+        int pressed{};
+        float startY{};
+    };
+    std::optional<SplitDrag> splitDrag_;
+    bool splitHovered_{};
+    // On the heads' form: the line across while dragged, the grip's ring and the grip in each look.
+    struct SplitMarks
+    {
+        EditorForm::Id line, ring, rest, hovered, dragged;
+    };
+    SplitMarks splitMarks_{};
     // The open row menu: its row and its overlay; and the row a right press began over.
     struct RowMenu
     {

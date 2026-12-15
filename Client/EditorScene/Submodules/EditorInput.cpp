@@ -81,10 +81,13 @@ void EditorView::UpdateMenuKeys(const InputState &input, const bool typing)
     const bool dialog = DialogOpen();
     const bool fileKey = input.WasKeyPressed(VK_F10) || (alt && input.WasKeyPressed('F'));
     const bool editKey = alt && input.WasKeyPressed('E');
+    const bool viewKey = alt && input.WasKeyPressed('V');
     if (!dialog && fileKey)
         shell_.Menus().Toggle(EditorMenu::File, true);
     else if (!dialog && editKey)
         shell_.Menus().Toggle(EditorMenu::Edit, true);
+    else if (!dialog && viewKey)
+        shell_.Menus().Toggle(EditorMenu::View, true);
     const auto shortcut = EditorShortcut(input, typing);
     if (!shortcut)
         return;
@@ -297,12 +300,13 @@ void EditorView::UpdatePointer(const UpdateContext &context)
             (*action)(ActionContext());
         return;
     }
+    // Before the tab's gestures, which may read it (a double press on Compose's divider).
+    doubleClick_ = input.WasMouseButtonPressed(MouseButton::Left) && IsDoubleClick(input, *point);
     // A failed build shows no tab body, so only the shell takes the pointer.
     if (!buildFailed_ && CurrentTab().UpdatePointer(input, *point))
         return;
     if (!input.WasMouseButtonPressed(MouseButton::Left))
         return;
-    const bool doubleClick = IsDoubleClick(input, *point);
     if (std::ranges::none_of(fieldRects_, [&](const Rect &r) { return r.Contains(*point); }))
     {
         if (auto rejected = fields_.EndEditing(ActionContext(), keyboard_))
@@ -317,7 +321,7 @@ void EditorView::UpdatePointer(const UpdateContext &context)
         return;
     }
     if (!buildFailed_)
-        CurrentTab().Press(input, *point, doubleClick);
+        CurrentTab().Press(input, *point, doubleClick_);
 }
 
 std::optional<EditorAction> EditorView::ActionAt(const Point point) const
@@ -383,6 +387,7 @@ void EditorView::ExecuteMenuAction(EditorMenuAction action)
         MenuCommand{EditorMenuAction::Paste, [](EditorView &view) { view.Paste(false); }},
         MenuCommand{EditorMenuAction::PasteWithBlanks, [](EditorView &view) { view.Paste(true); }},
         MenuCommand{EditorMenuAction::FindReplace, [](EditorView &view) { view.OpenFind(); }},
+        MenuCommand{EditorMenuAction::ResetLayout, [](EditorView &view) { view.ResetLayout(); }},
         MenuCommand{EditorMenuAction::OpenYmmFolder,
                     [](EditorView &view) { view.OpenDocumentFolder(view.state_->MusicMetadataPath().value_or(std::filesystem::path{})); }},
         MenuCommand{EditorMenuAction::OpenYmpFolder,

@@ -11,13 +11,15 @@
 enum class EditorMenuAction
 {
     Save, OpenYmmFolder, OpenYmpFolder, OpenYmeFolder,
-    Undo, Redo, Copy, Paste, PasteWithBlanks, FindReplace
+    Undo, Redo, Copy, Paste, PasteWithBlanks, FindReplace,
+    ResetLayout
 };
 
 enum class EditorMenu : std::uint8_t
 {
     File,
-    Edit
+    Edit,
+    View
 };
 
 // The menu action a Ctrl shortcut pressed in this Update names. While a text field holds the keys (typing), only
@@ -34,9 +36,9 @@ struct EditorMenuDocument
     [[nodiscard]] friend bool operator==(const EditorMenuDocument &, const EditorMenuDocument &) = default;
 };
 
-// The navy bar at the top: File and Edit (engine buttons that open engine popup menus in the Canvas's overlays, each
-// item with its key at the right end), the editor's tabs, and the document's names, mode and unsaved dot. It only names
-// the chosen action or tab; the editor runs it.
+// The navy bar at the top: File, Edit and View (engine buttons that open engine popup menus in the Canvas's overlays,
+// each item with its key at the right end), the editor's tabs, and the document's names, mode and unsaved dot. It only
+// names the chosen action or tab; the editor runs it.
 class EditorMenuBar final
 {
   public:
@@ -65,7 +67,7 @@ class EditorMenuBar final
     [[nodiscard]] PhantomCore::Visual2DNode *OpenList() noexcept;
     // The tabs' node, for a test that reads and presses them; null outside Initialize and Shutdown.
     [[nodiscard]] PhantomCore::Visual2DNode *Tabs() const noexcept { return tabs_.Get(); }
-    // An action of the bar's nodes: a click on File or Edit opens its menu, a menu's choice names its action, a
+    // An action of the bar's nodes: a click on File, Edit or View opens its menu, a menu's choice names its action, a
     // press on another tab its index.
     struct Answer
     {
@@ -89,7 +91,7 @@ class EditorMenuBar final
     PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
     PhantomCore::Borrowed<TextCatalog> texts_;
     // Nodes created under the frame node, owned by the Canvas.
-    PhantomCore::Borrowed<PhantomCore::Visual2DNode> bar_, file_, edit_, tabs_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> bar_, file_, edit_, view_, tabs_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> title_, artist_, pattern_, dirtyDot_, modeBadge_, modeLabel_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> newBadge_, newLabel_;
     EditorMenuDocument document_;

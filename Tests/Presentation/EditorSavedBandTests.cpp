@@ -175,7 +175,8 @@ namespace
         screen.State().SetRealtime(true);
         screen.PressSave();
         const Rect ruler = editor_layout::RealtimePlaces(1280, DefaultEditorSplitHeight).ruler;
-        const float pressY = ruler.y + 4;
+        // Below the divider's press area, which reaches SplitHit into the ruler.
+        const float pressY = ruler.y + editor_layout::SplitHit + 2;
         Check(pressY > 312 && pressY < 408, "The ruler's top lies under the band.");
         const double before = screen.State().TimeMilliseconds();
         screen.PressAt(static_cast<int>(ruler.x + ruler.width * .5F), static_cast<int>(pressY));

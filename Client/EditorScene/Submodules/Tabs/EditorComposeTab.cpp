@@ -99,7 +99,8 @@ void EditorComposeTab::Declare()
 
 void EditorComposeTab::DeclareHeads()
 {
-    const auto places = layout::RealtimePlaces(frame_.width, view_.SplitHeight());
+    headsSplit_ = view_.SplitHeight();
+    const auto places = layout::RealtimePlaces(frame_.width, static_cast<float>(headsSplit_));
     const auto &looks = view_.Theme().Compose();
     laneHead_.Declare(*heads_, {places.heads.x, places.lane.y, places.heads.width, places.lane.height});
     headsOrder_ = state_->RowOrder();
@@ -108,6 +109,16 @@ void EditorComposeTab::DeclareHeads()
     rulerPosition_ =
         heads_->Label({places.heads.x, places.ruler.y, places.heads.width - PositionInset, places.ruler.height}, L"",
                       looks.rulerPosition, TextAlignment::Trailing);
+    // The divider's marks over everything under it (Preview, the ruler, the panels).
+    const Rect &grip = places.splitGrip;
+    constexpr float Ring = 1, LineHeight = 2;
+    splitMarks_.line = heads_->Box({0, places.ruler.y - LineHeight * .5F, frame_.width, LineHeight}, theme::Sun);
+    splitMarks_.ring =
+        heads_->Box({grip.x - Ring, grip.y - Ring, grip.width + Ring * 2, grip.height + Ring * 2}, looks.splitRing);
+    splitMarks_.rest = heads_->Box(grip, looks.splitGrip);
+    splitMarks_.hovered = heads_->Box(grip, theme::Brand);
+    splitMarks_.dragged = heads_->Box(grip, theme::Sun);
+    ShowSplit();
     // Over the heads, shown while a row moves (UpdateRowDrag).
     rowDrag_.reset();
     rowGhost_ = {heads_->Box({}, looks.headMoved), heads_->Box({}, looks.headGhostEdge), heads_->Box({}, looks.headGhost),
@@ -182,6 +193,8 @@ void EditorComposeTab::Shutdown() noexcept
     listNode_.Reset();
     stripNode_.Reset();
     scoreDrag_.reset();
+    splitDrag_.reset();
+    splitHovered_ = false;
     EditorFormTab::Shutdown();
 }
 
@@ -218,9 +231,14 @@ void EditorComposeTab::PlaceParts()
     FormOf().SetVisible(tools_.zoomIn, !realtime);
     FormOf().SetVisible(tools_.zoomOut, !realtime);
     if (realtime)
+    {
         scoreDrag_.reset();
+    }
     else
+    {
         CancelRowDrag();
+        CancelSplitDrag();
+    }
     preview_.SetVisible(realtime);
     if (realtime)
         preview_.Place(chart_.ToNode(places.previewColumn), chart_.ToNode(places.preview), PixelScale());
@@ -243,6 +261,7 @@ void EditorComposeTab::Show(const bool current)
     {
         CloseRowMenu();
         CancelRowDrag();
+        CancelSplitDrag();
         scoreDrag_.reset();
     }
 }
@@ -267,9 +286,16 @@ void EditorComposeTab::Build()
         inspector_->Reset();
         Declare();
     }
-    else if (headsOrder_ != state_->RowOrder())
+    else if (headsOrder_ != state_->RowOrder() || headsSplit_ != view_.SplitHeight())
     {
-        // The heads take their new places; what they show comes again below.
+        // The heads take their new places, and after the divider moved the Inspector's controls their new bottom; what
+        // they show comes again below.
+        if (headsSplit_ != view_.SplitHeight())
+        {
+            inspector_->Reset();
+            inspected_.reset();
+            inspectorWatch_.Forget();
+        }
         heads_->Reset();
         DeclareHeads();
         headsWatch_.Forget();
@@ -521,6 +547,8 @@ bool EditorComposeTab::UpdatePointer(const InputState &input, Point point)
 {
     state_->Mode().TrackPointer(*state_, point);
     if (UpdateRowDrag(input, point))
+        return true;
+    if (UpdateSplit(input, point))
         return true;
     if (UpdateRowMenu(input, point))
         return true;
