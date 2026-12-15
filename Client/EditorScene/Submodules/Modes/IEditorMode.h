@@ -70,6 +70,21 @@ class IEditorModeDrawing
     {
         ContainedImage(r, image, tint);
     }
+    // A skin part made for a vertical lane, turned clockwise by quarterTurns quarters (ImagePacket::quarterTurns); r is
+    // where it lies on screen after the turn. A canvas that cannot turn images draws it as Image does.
+    virtual void TurnedImage(PhantomCore::Rect r, const std::filesystem::path &path, PhantomCore::Color tint,
+                             std::uint8_t quarterTurns)
+    {
+        static_cast<void>(quarterTurns);
+        Image(r, path, tint);
+    }
+    // A skin image's size in its own pixels (the Default Skin's where the skin's does not decode); none where neither
+    // decodes or the canvas reads no images.
+    [[nodiscard]] virtual std::optional<PhantomCore::Size> SkinImageSize(const std::filesystem::path &path)
+    {
+        static_cast<void>(path);
+        return std::nullopt;
+    }
     // A press area over artwork the mode drew itself; it runs when pressed.
     virtual void Region(PhantomCore::Rect r, std::function<void()> action) = 0;
 
