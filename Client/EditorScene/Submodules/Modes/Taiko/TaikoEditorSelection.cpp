@@ -64,6 +64,7 @@ std::optional<EditError> TaikoEditorMode::ActivateScore(IEditorContext &state, P
             position = note->head.note.position;
     if (!position)
         return std::nullopt;
+    HoldScorePlace(state);
     if (auto refused = state.Seek(static_cast<double>(state.Document().Timeline().Compile(*position).count()) / 1000.0))
         return refused;
     state.RequestRebuild();

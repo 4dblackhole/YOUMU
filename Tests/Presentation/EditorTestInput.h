@@ -23,6 +23,8 @@ struct InputStateTestAccess
         Wheel(input, delta);
         input.SetMousePosition(x, y, true);
     }
+    // Holds a key down in the frame as it is (a press with Alt or Ctrl held).
+    static void Hold(InputState &input, std::uint16_t key) { input.SetKey(key, true, 1); }
     static void Key(InputState &input, std::uint16_t key)
     {
         Reset(input);

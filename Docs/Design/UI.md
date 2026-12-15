@@ -255,7 +255,7 @@ F7 FPS 띠는 [타이틀 메뉴 조작](../Features/Title.md#타이틀-메뉴-�
 - 저장 알림: 화면 가운데의 반투명 검은 띠. osu!와 같다(사용자 결정).
 - Compose의 보기는 Realtime·Score다. Realtime은 위에 Tools·Preview·Inspector, 아래에 줄 머리·시간축(눈금자·레인·고른 효과 행의
   그래프)·목록을 둔다. 레인은 플레이와 같은 에셋이고 [EDIT-01](Decisions.md#edit-01-에디터)대로 등속 축이다.
-  Score는 Preview를 접고 Inspector를 Tools 아래에 두어 악보를 넓힌다.
+  Score는 Preview를 접고 Inspector를 Tools 아래에 두어 악보를 넓힌다. 악보 오른쪽에 스크롤 띠와 확대 버튼이 있다.
 
 ## 스킨 부품
 

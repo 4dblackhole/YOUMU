@@ -62,6 +62,22 @@ class TaikoEditorMode final : public IEditorMode
     }
     std::optional<EditError> EditScore(IEditorContext &, PhantomCore::Point, bool erase) override;
     std::optional<EditError> ScrollScore(IEditorContext &, int direction) override;
+    [[nodiscard]] std::optional<EditorScoreScroll> ScoreScroll() const override { return score_.Scroll(); }
+    void ScrollScoreView(IEditorContext &state, double offset) override
+    {
+        if (score_.ScrollTo(offset))
+            state.ChartViewMoved();
+    }
+    void ZoomScoreView(IEditorContext &state, int direction, std::optional<PhantomCore::Point> anchor) override
+    {
+        if (score_.ZoomBy(direction, anchor))
+            state.ChartViewMoved();
+    }
+    void PanScoreView(IEditorContext &state, PhantomCore::Point delta) override
+    {
+        if (score_.Pan(delta))
+            state.ChartViewMoved();
+    }
     bool BeginScoreSelection(IEditorContext &, PhantomCore::Point) override;
     bool UpdateScoreSelection(IEditorContext &, PhantomCore::Point, bool released) override;
     std::optional<EditError> ActivateScore(IEditorContext &, PhantomCore::Point) override;
@@ -172,6 +188,12 @@ class TaikoEditorMode final : public IEditorMode
     [[nodiscard]] std::optional<PhantomCore::Point> PickPoint(const IEditorContext &, PhantomCore::Point) const;
     [[nodiscard]] const NoteHit *NoteHitAt(const IEditorContext &, PhantomCore::Point) const;
     [[nodiscard]] std::optional<std::size_t> NoteAt(const IEditorContext &, PhantomCore::Point) const;
+    // A press on the score keeps its view (TaikoScoreView::HoldPlace); the realtime lane has none to keep.
+    void HoldScorePlace(const IEditorContext &state) noexcept
+    {
+        if (state.Score().View() == ComposeView::Score)
+            score_.HoldPlace();
+    }
     std::optional<MusicalPosition> pending_;
     int tool_{0};
     void ActivateGroup(IEditorContext &, std::size_t);
