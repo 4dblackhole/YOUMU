@@ -1,5 +1,7 @@
 #include "YOUMUAssets.h"
 
+#include "AssetPack.h"
+
 #include <Windows.h>
 #include <ShlObj.h>
 
@@ -27,60 +29,58 @@
 
 namespace
 {
-    constexpr std::string_view PackMagic = "FDRPAK01";
-    constexpr std::uint32_t PackVersion = 1;
-    constexpr std::size_t MaximumEntryCount = 16'384;
-    constexpr std::size_t MaximumPathBytes = 32'768;
     constexpr std::wstring_view DefaultSkinRelative =
         L"assets\\skins\\Default Skin";
+    constexpr DWORD PackIdentityResourceId = 102;
+    constexpr std::size_t PackIdentityBytes = 16;
+    constexpr std::size_t MaximumExecutablePathChars = 32'768;
 
-    struct PackEntry
-    {
-        std::filesystem::path relativePath;
-        std::uint64_t offset{};
-        std::uint64_t size{};
-    };
-
+    // Holds the installation lock from Acquire until it is destroyed. Moving it hands the lock on.
     class ScopedMutex final
     {
     public:
-        explicit ScopedMutex(const wchar_t* name)
+        [[nodiscard]] static AssetResult<ScopedMutex> Acquire(const wchar_t* name)
         {
-            handle_ = CreateMutexW(nullptr, FALSE, name);
-            if (handle_ == nullptr)
+            using Result = AssetResult<ScopedMutex>;
+            HANDLE handle = CreateMutexW(nullptr, FALSE, name);
+            if (handle == nullptr)
             {
-                throw std::runtime_error(
-                    "Unable to create the built-in asset installation lock.");
+                return Result::Failure("Unable to create the built-in asset installation lock.");
             }
-            const DWORD wait = WaitForSingleObject(handle_, INFINITE);
+            const DWORD wait = WaitForSingleObject(handle, INFINITE);
             if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED)
             {
-                CloseHandle(handle_);
-                handle_ = nullptr;
-                throw std::runtime_error(
-                    "Unable to acquire the built-in asset installation lock.");
+                CloseHandle(handle);
+                return Result::Failure("Unable to acquire the built-in asset installation lock.");
             }
-            ownsMutex_ = true;
+            return Result::Success(ScopedMutex(handle));
+        }
+
+        ScopedMutex(ScopedMutex&& other) noexcept
+            : handle_(std::exchange(other.handle_, nullptr))
+        {
         }
 
         ~ScopedMutex()
         {
-            if (ownsMutex_)
-            {
-                ReleaseMutex(handle_);
-            }
             if (handle_ != nullptr)
             {
+                ReleaseMutex(handle_);
                 CloseHandle(handle_);
             }
         }
 
         ScopedMutex(const ScopedMutex&) = delete;
         ScopedMutex& operator=(const ScopedMutex&) = delete;
+        ScopedMutex& operator=(ScopedMutex&&) = delete;
 
     private:
-        HANDLE handle_{};
-        bool ownsMutex_{};
+        explicit ScopedMutex(HANDLE ownedHandle) noexcept
+            : handle_(ownedHandle)
+        {
+        }
+
+        HANDLE handle_{}; // Always a mutex this object has acquired.
     };
 
     struct CoTaskMemDeleter
@@ -107,15 +107,9 @@ namespace
             {
                 return;
             }
-            try
-            {
-                std::error_code ignored;
-                std::filesystem::remove_all(path_, ignored);
-            }
-            catch (...)
-            {
-                // Cleanup is best effort; the failure that stopped the installation is the one reported.
-            }
+            // Cleanup is best effort; the failure that stopped the installation is the one reported.
+            std::error_code ignored;
+            std::filesystem::remove_all(path_, ignored);
         }
 
         StagingDirectory(const StagingDirectory&) = delete;
@@ -136,8 +130,9 @@ namespace
         bool published_{};
     };
 
-    [[nodiscard]] std::filesystem::path FindAssetExecutableDirectory()
+    [[nodiscard]] AssetResult<std::filesystem::path> FindAssetExecutableDirectory()
     {
+        using Result = AssetResult<std::filesystem::path>;
         std::wstring buffer(512, L'\0');
         while (true)
         {
@@ -147,23 +142,22 @@ namespace
                 static_cast<DWORD>(buffer.size()));
             if (length == 0)
             {
-                throw std::runtime_error(
-                    "Unable to determine the executable path.");
+                return Result::Failure("Unable to determine the executable path.");
             }
             if (static_cast<std::size_t>(length) < buffer.size() - 1)
             {
                 buffer.resize(length);
-                return std::filesystem::path(buffer).parent_path();
+                return Result::Success(std::filesystem::path(buffer).parent_path());
             }
-            if (buffer.size() >= 32'768)
+            if (buffer.size() >= MaximumExecutablePathChars)
             {
-                throw std::runtime_error("The executable path is too long.");
+                return Result::Failure("The executable path is too long.");
             }
             buffer.resize(buffer.size() * 2);
         }
     }
 
-    [[nodiscard]] std::filesystem::path LocalApplicationDataDirectory()
+    [[nodiscard]] AssetResult<std::filesystem::path> LocalApplicationDataDirectory()
     {
         PWSTR value = nullptr;
         const HRESULT result = SHGetKnownFolderPath(
@@ -175,14 +169,15 @@ namespace
         const std::unique_ptr<wchar_t, CoTaskMemDeleter> owned(value);
         if (FAILED(result) || owned == nullptr)
         {
-            throw std::runtime_error(
+            return AssetResult<std::filesystem::path>::Failure(
                 "Unable to locate the local application-data directory.");
         }
-        return std::filesystem::path(owned.get());
+        return AssetResult<std::filesystem::path>::Success(std::filesystem::path(owned.get()));
     }
 
-    [[nodiscard]] std::span<const std::byte> EmbeddedPack()
+    [[nodiscard]] AssetResult<std::span<const std::byte>> EmbeddedPack()
     {
+        using Result = AssetResult<std::span<const std::byte>>;
         HMODULE module = GetModuleHandleW(nullptr);
         HRSRC resource = FindResourceW(
             module,
@@ -190,28 +185,18 @@ namespace
             RT_RCDATA);
         if (resource == nullptr)
         {
-            throw std::runtime_error(
-                "The built-in asset RCDATA resource is missing.");
+            return Result::Failure("The built-in asset RCDATA resource is missing.");
         }
         HGLOBAL loaded = LoadResource(module, resource);
         const DWORD size = SizeofResource(module, resource);
         const void* data = loaded != nullptr ? LockResource(loaded) : nullptr;
         if (data == nullptr || size == 0)
         {
-            throw std::runtime_error(
-                "The built-in asset RCDATA resource is empty.");
+            return Result::Failure("The built-in asset RCDATA resource is empty.");
         }
-        return {
+        return Result::Success(std::span<const std::byte>(
             static_cast<const std::byte*>(data),
-            static_cast<std::size_t>(size)};
-    }
-
-    [[nodiscard]] bool HasRemainingBytes(
-        const std::span<const std::byte> bytes,
-        const std::size_t cursor,
-        const std::size_t count) noexcept
-    {
-        return cursor <= bytes.size() && bytes.size() - cursor >= count;
+            static_cast<std::size_t>(size)));
     }
 
     [[nodiscard]] bool IsLowerHexDigit(const char c) noexcept
@@ -223,159 +208,27 @@ namespace
         return c >= 'a' && c <= 'f';
     }
 
-    template <typename Integer>
-    [[nodiscard]] Integer ReadUnsigned(
-        const std::span<const std::byte> bytes,
-        std::size_t& cursor)
+    [[nodiscard]] AssetResult<std::string> PackHash()
     {
-        static_assert(std::is_unsigned_v<Integer>);
-        if (!HasRemainingBytes(bytes, cursor, sizeof(Integer)))
-        {
-            throw std::runtime_error(
-                "The built-in asset pack header is truncated.");
-        }
-        Integer value{};
-        for (std::size_t index = 0; index < sizeof(Integer); ++index)
-        {
-            value |= static_cast<Integer>(
-                std::to_integer<unsigned char>(bytes[cursor + index]))
-                << (index * 8);
-        }
-        cursor += sizeof(Integer);
-        return value;
-    }
-
-    [[nodiscard]] std::wstring Utf8ToWide(const std::string_view value)
-    {
-        if (value.empty())
-        {
-            return {};
-        }
-        const int length = MultiByteToWideChar(
-            CP_UTF8,
-            MB_ERR_INVALID_CHARS,
-            value.data(),
-            static_cast<int>(value.size()),
-            nullptr,
-            0);
-        if (length <= 0)
-        {
-            throw std::runtime_error(
-                "The built-in asset pack contains an invalid UTF-8 path.");
-        }
-        std::wstring result(static_cast<std::size_t>(length), L'\0');
-        MultiByteToWideChar(
-            CP_UTF8,
-            MB_ERR_INVALID_CHARS,
-            value.data(),
-            static_cast<int>(value.size()),
-            result.data(),
-            length);
-        return result;
-    }
-
-    void ValidateRelativePath(const std::filesystem::path& path)
-    {
-        if (path.empty() || path.is_absolute() || path.has_root_path())
-        {
-            throw std::runtime_error(
-                "A built-in asset path must be relative.");
-        }
-        for (const std::filesystem::path& component : path)
-        {
-            if (component.empty() || component == L"." ||
-                component == L"..")
-            {
-                throw std::runtime_error(
-                    "A built-in asset path escapes its asset root.");
-            }
-        }
-    }
-
-    [[nodiscard]] std::vector<PackEntry> ParsePack(
-        const std::span<const std::byte> bytes)
-    {
-        if (bytes.size() < PackMagic.size() ||
-            !std::equal(
-                PackMagic.begin(),
-                PackMagic.end(),
-                bytes.begin(),
-                [](const char expected, const std::byte actual)
-                {
-                    return static_cast<unsigned char>(expected) ==
-                        std::to_integer<unsigned char>(actual);
-                }))
-        {
-            throw std::runtime_error(
-                "The built-in asset pack has an invalid signature.");
-        }
-        std::size_t cursor = PackMagic.size();
-        if (ReadUnsigned<std::uint32_t>(bytes, cursor) != PackVersion)
-        {
-            throw std::runtime_error(
-                "The built-in asset pack version is unsupported.");
-        }
-        const std::uint32_t count =
-            ReadUnsigned<std::uint32_t>(bytes, cursor);
-        if (count == 0 || count > MaximumEntryCount)
-        {
-            throw std::runtime_error(
-                "The built-in asset pack entry count is invalid.");
-        }
-
-        std::vector<PackEntry> entries;
-        entries.reserve(count);
-        for (std::uint32_t index = 0; index < count; ++index)
-        {
-            const std::uint32_t pathSize =
-                ReadUnsigned<std::uint32_t>(bytes, cursor);
-            if (pathSize == 0 || pathSize > MaximumPathBytes ||
-                !HasRemainingBytes(bytes, cursor, pathSize))
-            {
-                throw std::runtime_error(
-                    "The built-in asset pack path is invalid.");
-            }
-            const std::string_view utf8Path(
-                reinterpret_cast<const char*>(bytes.data() + cursor),
-                pathSize);
-            cursor += pathSize;
-            PackEntry entry;
-            entry.relativePath = std::filesystem::path(
-                Utf8ToWide(utf8Path));
-            ValidateRelativePath(entry.relativePath);
-            entry.offset = ReadUnsigned<std::uint64_t>(bytes, cursor);
-            entry.size = ReadUnsigned<std::uint64_t>(bytes, cursor);
-            if (entry.offset > bytes.size() ||
-                entry.size > bytes.size() - entry.offset)
-            {
-                throw std::runtime_error(
-                    "The built-in asset pack data range is invalid.");
-            }
-            entries.push_back(std::move(entry));
-        }
-        return entries;
-    }
-
-    [[nodiscard]] std::string PackHash()
-    {
+        using Result = AssetResult<std::string>;
         // Cache identity is computed at build time; startup need not scan
         // every font/skin byte. Pack format and existing cache paths stay intact.
         const auto module = GetModuleHandleW(nullptr);
-        const auto resource = FindResourceW(module, MAKEINTRESOURCEW(102), RT_RCDATA);
+        const auto resource = FindResourceW(module, MAKEINTRESOURCEW(PackIdentityResourceId), RT_RCDATA);
         const auto loaded = resource ? LoadResource(module, resource) : nullptr;
         const auto data = loaded ? LockResource(loaded) : nullptr;
-        if (!data || SizeofResource(module, resource) != 16)
-            throw std::runtime_error("The built-in asset cache identity is missing.");
-        const std::string hash(static_cast<const char *>(data), 16);
+        if (!data || SizeofResource(module, resource) != PackIdentityBytes)
+            return Result::Failure("The built-in asset cache identity is missing.");
+        std::string hash(static_cast<const char *>(data), PackIdentityBytes);
         if (!std::ranges::all_of(hash, IsLowerHexDigit))
-            throw std::runtime_error("The built-in asset cache identity is invalid.");
-        return hash;
+            return Result::Failure("The built-in asset cache identity is invalid.");
+        return Result::Success(std::move(hash));
     }
 
     [[nodiscard]] bool InstallationIsComplete(
         const std::filesystem::path& root,
         const std::string_view hash,
-        const std::vector<PackEntry>& entries)
+        const std::vector<AssetPackEntry>& entries)
     {
         std::ifstream marker(root / ".complete", std::ios::binary);
         std::string markerHash;
@@ -384,7 +237,7 @@ namespace
         {
             return false;
         }
-        for (const PackEntry& entry : entries)
+        for (const AssetPackEntry& entry : entries)
         {
             const std::filesystem::path target = root / entry.relativePath;
             std::error_code error;
@@ -400,77 +253,134 @@ namespace
         return true;
     }
 
-    void WriteEntry(
+    // Why a file system call failed, for the message shown with the step that failed.
+    [[nodiscard]] std::string FailureWith(const char* step, const std::error_code& error)
+    {
+        return std::string(step) + ": " + error.message();
+    }
+
+    // Nothing when the entry was written; otherwise why not.
+    [[nodiscard]] std::optional<std::string> WriteEntry(
         const std::filesystem::path& target,
         const std::span<const std::byte> bytes,
-        const PackEntry& entry)
+        const AssetPackEntry& entry)
     {
-        std::filesystem::create_directories(target.parent_path());
+        std::error_code error;
+        std::filesystem::create_directories(target.parent_path(), error);
+        if (error)
+        {
+            return FailureWith("Unable to create a built-in asset cache folder", error);
+        }
         std::ofstream stream(target, std::ios::binary | std::ios::trunc);
         if (!stream)
         {
-            throw std::runtime_error(
-                "Unable to create a built-in asset cache file.");
+            return "Unable to create a built-in asset cache file.";
         }
         if (entry.size >
             static_cast<std::uint64_t>(
                 std::numeric_limits<std::streamsize>::max()))
         {
-            throw std::runtime_error(
-                "A built-in asset is too large to extract.");
+            return "A built-in asset is too large to extract.";
         }
         stream.write(
             reinterpret_cast<const char*>(bytes.data() + entry.offset),
             static_cast<std::streamsize>(entry.size));
         if (!stream)
         {
-            throw std::runtime_error(
-                "Unable to write a built-in asset cache file.");
+            return "Unable to write a built-in asset cache file.";
         }
+        return std::nullopt;
     }
 
-    [[nodiscard]] std::filesystem::path InstallPack(
+    // Nothing when the marker was written (the staging folder is then a complete install); otherwise why not.
+    [[nodiscard]] std::optional<std::string> WriteCompleteMarker(
+        const std::filesystem::path& folder, const std::string& hash)
+    {
+        std::ofstream marker(
+            folder / ".complete",
+            std::ios::binary | std::ios::trunc);
+        marker << hash << '\n';
+        if (!marker)
+        {
+            return "Unable to finalize the built-in asset cache.";
+        }
+        return std::nullopt;
+    }
+
+    // Writes every entry and the marker into the staging folder, then renames the folder to destination.
+    [[nodiscard]] std::optional<std::string> PublishPack(
+        StagingDirectory& staging,
+        const std::filesystem::path& destination,
         const std::span<const std::byte> bytes,
-        const std::vector<PackEntry>& entries,
+        const std::vector<AssetPackEntry>& entries,
         const std::string& hash)
     {
-        const std::filesystem::path cache =
-            LocalApplicationDataDirectory() /
-            L"YOUMU" / L"BuiltInAssets";
+        std::error_code error;
+        std::filesystem::create_directories(destination.parent_path(), error);
+        if (error)
+        {
+            return FailureWith("Unable to create the built-in asset cache", error);
+        }
+        std::filesystem::remove_all(staging.Path(), error);
+        std::filesystem::create_directories(staging.Path(), error);
+        if (error)
+        {
+            return FailureWith("Unable to create the built-in asset staging folder", error);
+        }
+        for (const AssetPackEntry& entry : entries)
+        {
+            if (std::optional<std::string> failure = WriteEntry(staging.Path() / entry.relativePath, bytes, entry))
+            {
+                return failure;
+            }
+        }
+        if (std::optional<std::string> failure = WriteCompleteMarker(staging.Path(), hash))
+        {
+            return failure;
+        }
+        std::filesystem::remove_all(destination, error);
+        std::filesystem::rename(staging.Path(), destination, error);
+        if (error)
+        {
+            return FailureWith("Unable to publish the built-in asset cache", error);
+        }
+        staging.MarkPublished();
+        return std::nullopt;
+    }
+
+    [[nodiscard]] AssetResult<std::filesystem::path> InstallPack(
+        const std::span<const std::byte> bytes,
+        const std::vector<AssetPackEntry>& entries,
+        const std::string& hash)
+    {
+        using Result = AssetResult<std::filesystem::path>;
+        AssetResult<std::filesystem::path> appData = LocalApplicationDataDirectory();
+        if (!appData.value)
+        {
+            return appData;
+        }
+        const std::filesystem::path cache = *appData.value / L"YOUMU" / L"BuiltInAssets";
         const std::filesystem::path destination = cache / hash;
 
-        const ScopedMutex installationMutex(
+        const AssetResult<ScopedMutex> installationMutex = ScopedMutex::Acquire(
             L"Local\\YOUMU.BuiltInAssets.Install");
+        if (!installationMutex.value)
+        {
+            return Result::Failure(installationMutex.error);
+        }
 
         if (InstallationIsComplete(destination, hash, entries))
         {
-            return destination;
+            return Result::Success(destination);
         }
 
         StagingDirectory staging(cache /
             (hash + ".tmp." + std::to_string(GetCurrentProcessId())));
-        std::filesystem::create_directories(cache);
-        std::filesystem::remove_all(staging.Path());
-        std::filesystem::create_directories(staging.Path());
-        for (const PackEntry& entry : entries)
+        if (std::optional<std::string> failure = PublishPack(staging, destination, bytes, entries, hash))
         {
-            WriteEntry(staging.Path() / entry.relativePath, bytes, entry);
+            return Result::Failure(std::move(*failure));
         }
-        {
-            std::ofstream marker(
-                staging.Path() / ".complete",
-                std::ios::binary | std::ios::trunc);
-            marker << hash << '\n';
-            if (!marker)
-            {
-                throw std::runtime_error(
-                    "Unable to finalize the built-in asset cache.");
-            }
-        }
-        std::filesystem::remove_all(destination);
-        std::filesystem::rename(staging.Path(), destination);
-        staging.MarkPublished();
-        return destination;
+        return Result::Success(destination);
     }
 
     void StoreInitializationError(std::string &output, const char *message) noexcept
@@ -479,10 +389,26 @@ namespace
         {
             output = message;
         }
-        catch (...)
+        catch (...) // style-allow(catch): reporting an allocation failure must not turn a failed initialization into termination.
         {
-            // Reporting allocation failure must not turn a failed initialization into termination.
             output.clear();
+        }
+    }
+
+    // Install's way out: the reason goes to the caller's string by a move, which cannot throw.
+    std::nullopt_t Fail(std::string& error, std::string&& why) noexcept
+    {
+        error = std::move(why);
+        return std::nullopt;
+    }
+
+    // The path stays inside its root: a relative path with no "." or ".." part. Callers pass literal paths,
+    // so a path that breaks this is a mistake in the calling code, not a condition of the player's data.
+    void RequireRelativePath(const std::filesystem::path& path)
+    {
+        if (const std::optional<std::string_view> problem = FindAssetPathProblem(path))
+        {
+            throw std::runtime_error(std::string(*problem)); // style-allow(throw): a calling-code mistake (see above), not a runtime condition.
         }
     }
 
@@ -490,11 +416,12 @@ namespace
         const std::filesystem::path& root,
         const std::filesystem::path& relativePath)
     {
-        ValidateRelativePath(relativePath);
+        RequireRelativePath(relativePath);
         const std::filesystem::path path = root / relativePath;
         std::error_code error;
         if (!std::filesystem::is_regular_file(path, error) || error)
         {
+            // style-allow(throw): Install checked the cache complete, so only a cache damaged during the run gets here.
             throw std::runtime_error(
                 "A required built-in asset is missing from the cache.");
         }
@@ -504,15 +431,8 @@ namespace
 
 std::filesystem::path FindExecutableDirectory() noexcept
 {
-    try
-    {
-        return FindAssetExecutableDirectory();
-    }
-    catch (...)
-    {
-        // The callers (the log's hidden folders, the log's own folder) carry on without it.
-        return {};
-    }
+    // The callers (the log's hidden folders, the log's own folder) carry on without it.
+    return FindAssetExecutableDirectory().value.value_or(std::filesystem::path{});
 }
 
 std::filesystem::path FindUserAssetRoot(const std::filesystem::path &executableDirectory)
@@ -525,34 +445,43 @@ std::filesystem::path FindUserAssetRoot(const std::filesystem::path &executableD
     return executableDirectory / L"Asset";
 }
 
+// The steps report their failures as values, so what can still throw here is the standard library running out of memory
+// (every message is a std::string). Install is noexcept and stays a returned nothing then, which FailureBoundaryTests checks.
 std::optional<BuiltInAssets> BuiltInAssets::Install(std::string &error) noexcept
 {
     try
     {
-        const std::span<const std::byte> bytes = EmbeddedPack();
-        const std::vector<PackEntry> entries = ParsePack(bytes);
-        const std::string hash = PackHash();
-        std::filesystem::path root = InstallPack(bytes, entries, hash);
-        std::filesystem::path executableDirectory = FindAssetExecutableDirectory();
-        std::filesystem::path userAssetRoot = FindUserAssetRoot(executableDirectory);
+        AssetResult<std::span<const std::byte>> pack = EmbeddedPack();
+        if (!pack.value)
+            return Fail(error, std::move(pack.error));
+        const std::span<const std::byte> bytes = *pack.value;
+        AssetResult<std::vector<AssetPackEntry>> parsed = ParseAssetPack(bytes);
+        if (!parsed.value)
+            return Fail(error, std::move(parsed.error));
+        const std::vector<AssetPackEntry> &entries = *parsed.value;
+        AssetResult<std::string> hash = PackHash();
+        if (!hash.value)
+            return Fail(error, std::move(hash.error));
+        AssetResult<std::filesystem::path> root = InstallPack(bytes, entries, *hash.value);
+        if (!root.value)
+            return Fail(error, std::move(root.error));
+        AssetResult<std::filesystem::path> executableDirectory = FindAssetExecutableDirectory();
+        if (!executableDirectory.value)
+            return Fail(error, std::move(executableDirectory.error));
+        std::filesystem::path userAssetRoot = FindUserAssetRoot(*executableDirectory.value);
         std::vector<EmbeddedFile> embedded;
         embedded.reserve(entries.size());
-        // ParsePack checked that every range lies inside the pack.
-        for (const PackEntry &entry : entries)
+        // ParseAssetPack checked that every range lies inside the pack.
+        for (const AssetPackEntry &entry : entries)
             embedded.push_back({entry.relativePath, bytes.subspan(static_cast<std::size_t>(entry.offset),
                                                                   static_cast<std::size_t>(entry.size))});
         error.clear();
-        return BuiltInAssets(std::move(root), std::move(executableDirectory), std::move(userAssetRoot),
+        return BuiltInAssets(std::move(*root.value), std::move(*executableDirectory.value), std::move(userAssetRoot),
                              std::move(embedded));
     }
-    catch (const std::exception &exception)
+    catch (const std::exception &exception) // style-allow(catch): out of memory (see above) must not end the process; a nothing with the text if it fits.
     {
         StoreInitializationError(error, exception.what());
-        return std::nullopt;
-    }
-    catch (...)
-    {
-        StoreInitializationError(error, "Unknown built-in asset initialization error.");
         return std::nullopt;
     }
 }
@@ -576,18 +505,18 @@ std::filesystem::path BuiltInAssets::Resolve(const std::filesystem::path &relati
 
 std::span<const std::byte> BuiltInAssets::Embedded(const std::filesystem::path &relativePath) const
 {
-    ValidateRelativePath(relativePath);
+    RequireRelativePath(relativePath);
     // Paths compare element by element, so either separator finds the pack's forward-slash path.
     const auto found = std::ranges::find(embedded_, relativePath, &EmbeddedFile::relativePath);
     if (found == embedded_.end())
-        throw std::runtime_error("A required built-in asset is missing from the pack.");
+        throw std::runtime_error("A required built-in asset is missing from the pack."); // style-allow(throw): the pack is fixed at build time; a name it lacks is a mistake in the calling code.
     return found->bytes;
 }
 
 std::filesystem::path BuiltInAssets::ResolveSkin(const std::filesystem::path &preferredSkinRoot,
                                                  const std::filesystem::path &relativePath) const
 {
-    ValidateRelativePath(relativePath);
+    RequireRelativePath(relativePath);
     if (!preferredSkinRoot.empty())
     {
         const std::filesystem::path preferred =

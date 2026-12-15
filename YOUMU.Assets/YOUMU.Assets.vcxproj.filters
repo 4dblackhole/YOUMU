@@ -48,7 +48,9 @@
     <Filter Include="Assets\Skins\Default Skin\Editor\Timeline" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Public\AssetPack.h"><Filter>Public</Filter></ClInclude>
     <ClInclude Include="Public\YOUMUAssets.h"><Filter>Public</Filter></ClInclude>
+    <ClCompile Include="Source\AssetPack.cpp"><Filter>Source</Filter></ClCompile>
     <ClCompile Include="Source\YOUMUAssets.cpp"><Filter>Source</Filter></ClCompile>
     <None Include="Scripts\GenerateAssetPack.ps1"><Filter>Scripts</Filter></None>
     <None Include="Assets\Fonts\*.*"><Filter>Assets\Fonts</Filter></None>
