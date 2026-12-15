@@ -26,8 +26,6 @@ namespace
     constexpr float PositionInset = 8;
     // Preview's switch in its picture's top-right corner.
     constexpr float PreviewLiveWidth = 56, PreviewLiveHeight = 22, PreviewLiveInset = 8;
-    // A press that moves this far is a drag (the score's Alt+drag), as the selection drag counts it.
-    constexpr float DragThreshold = 4;
     // The cursor's row on the score's strip: a gold line inset from the strip's sides.
     constexpr float StripNowInset = 4, StripNowHeight = 2;
     constexpr Color PanelFill = ui_colors::Rgb(0xF4F8FD);
@@ -95,14 +93,27 @@ void EditorComposeTab::ForgetAll() noexcept
 void EditorComposeTab::Declare()
 {
     DeclareTools();
+    DeclareHeads();
+    ForgetAll();
+}
+
+void EditorComposeTab::DeclareHeads()
+{
     const auto places = layout::RealtimePlaces(frame_.width, view_.SplitHeight());
+    const auto &looks = view_.Theme().Compose();
     laneHead_.Declare(*heads_, {places.heads.x, places.lane.y, places.heads.width, places.lane.height});
+    headsOrder_ = state_->RowOrder();
     for (std::size_t index = 0; index < channels_.size(); ++index)
-        channels_[index]->DeclareHead(*heads_, places.EffectHead(index));
+        ChannelOf(state_->RowAt(index)).DeclareHead(*heads_, places.EffectHead(index));
     rulerPosition_ =
         heads_->Label({places.heads.x, places.ruler.y, places.heads.width - PositionInset, places.ruler.height}, L"",
-                      view_.Theme().Compose().rulerPosition, TextAlignment::Trailing);
-    ForgetAll();
+                      looks.rulerPosition, TextAlignment::Trailing);
+    // Over the heads, shown while a row moves (UpdateRowDrag).
+    rowDrag_.reset();
+    rowGhost_ = {heads_->Box({}, looks.headMoved), heads_->Box({}, looks.headGhostEdge), heads_->Box({}, looks.headGhost),
+                 heads_->Label({}, L"", looks.headCaption)};
+    dropLine_ = heads_->Box({}, theme::Sun);
+    HideRowMarks();
 }
 
 void EditorComposeTab::DeclareTools()
@@ -134,6 +145,8 @@ void EditorComposeTab::DeclareTools()
                                    });
     tools_.selection =
         form.Label({Left, layout::BodyTop + SelectionTop, Width, SelectionHeight}, L"", looks.selection);
+    // Where an effect row's menu opens: placed over its head (OpenRowMenu); it shows nothing.
+    tools_.rowMenuAnchor = form.Box({}, {0, 0, 0, 0});
     // The score's zoom steps under its strip (placed with the strip, PlaceParts).
     const auto zoom = [&](const std::wstring_view caption, const int direction) {
         return form.Button({}, std::wstring(caption), looks.toggle, [direction](const EditorActionContext &context) {
@@ -151,6 +164,8 @@ void EditorComposeTab::DeclareTools()
 
 void EditorComposeTab::Shutdown() noexcept
 {
+    CloseRowMenu();
+    rowDrag_.reset();
     heads_.reset();
     noteForm_.reset();
     inspector_.reset();
@@ -204,6 +219,8 @@ void EditorComposeTab::PlaceParts()
     FormOf().SetVisible(tools_.zoomOut, !realtime);
     if (realtime)
         scoreDrag_.reset();
+    else
+        CancelRowDrag();
     preview_.SetVisible(realtime);
     if (realtime)
         preview_.Place(chart_.ToNode(places.previewColumn), chart_.ToNode(places.preview), PixelScale());
@@ -223,7 +240,11 @@ void EditorComposeTab::Show(const bool current)
         node->SetVisible(current);
     preview_.SetVisible(current);
     if (!current)
+    {
+        CloseRowMenu();
+        CancelRowDrag();
         scoreDrag_.reset();
+    }
 }
 
 void EditorComposeTab::BuildFailed() noexcept
@@ -240,9 +261,18 @@ void EditorComposeTab::Build()
 {
     if (Restyled())
     {
+        // The menu's anchor went with the form, which closed the menu.
+        rowMenu_.reset();
         heads_->Reset();
         inspector_->Reset();
         Declare();
+    }
+    else if (headsOrder_ != state_->RowOrder())
+    {
+        // The heads take their new places; what they show comes again below.
+        heads_->Reset();
+        DeclareHeads();
+        headsWatch_.Forget();
     }
     PlaceParts();
     DrawPanels();
@@ -278,6 +308,9 @@ void EditorComposeTab::Build()
     // The engine slider (UiTheme::Editor().division): its 6-wide thumb's middle travels over the row's width.
     view_.PlaceDivisionSlider({Left, layout::BodyTop + SliderTop, Width, SliderHeight});
 
+    // A menu the overlay layer closed by itself (a tier closed under it) is gone.
+    if (rowMenu_.has_value() && !view_.Overlays().IsOpen(rowMenu_->overlay))
+        rowMenu_.reset();
     // The controls show again only when what they show changed.
     if (toolsWatch_.Moved(revisions, texts, width))
         ShowTools();
@@ -308,7 +341,12 @@ void EditorComposeTab::StepDivision(const int direction)
 
 IComposeChannel &EditorComposeTab::Row() const
 {
-    const auto found = std::ranges::find(layout::EffectRows, state_->Row());
+    return ChannelOf(state_->Row());
+}
+
+IComposeChannel &EditorComposeTab::ChannelOf(const EditorPanel row) const
+{
+    const auto found = std::ranges::find(layout::EffectRows, row);
     return *channels_[static_cast<std::size_t>(found - layout::EffectRows.begin())];
 }
 
@@ -482,6 +520,10 @@ void EditorComposeTab::Wheel(int direction, std::optional<Point> point, bool con
 bool EditorComposeTab::UpdatePointer(const InputState &input, Point point)
 {
     state_->Mode().TrackPointer(*state_, point);
+    if (UpdateRowDrag(input, point))
+        return true;
+    if (UpdateRowMenu(input, point))
+        return true;
     if (UpdateScoreView(input, point))
         return true;
     if (state_->Mode().UpdateScoreSelection(*state_, point, !input.IsMouseButtonDown(MouseButton::Left)))
@@ -509,8 +551,34 @@ void EditorComposeTab::Press(const InputState &input, Point point, bool doubleCl
         state_->ReportRefusal(state_->Mode().ActivateScore(*state_, point));
 }
 
+OverlayId EditorComposeTab::OpenMenuBelow(const EditorForm::Id anchorId, const Rect at,
+                                          const std::vector<PopupMenuItem> &items)
+{
+    EditorForm &form = FormOf();
+    form.Place(anchorId, at);
+    Visual2DNode *anchor = form.Node(anchorId);
+    if (anchor == nullptr)
+        return 0;
+    const float scale = view_.FrameLayout().scale;
+    PopupMenuStyle style = view_.Theme().Editor().menu;
+    style.list = style.list.Scaled(scale);
+    style.width *= scale;
+    // Below the place's left end (Canvas coordinates, Y up).
+    const Rect bounds = anchor->BoundsInCanvas();
+    return OpenPopupMenu(view_.Overlays(), *anchor, {bounds.x, bounds.y}, items, style);
+}
+
 IEditorTab::Answer EditorComposeTab::Handle(const Action &action, const EditorActionContext &context)
 {
+    // The row menu reports from its anchor: Up, Down or Reset move its row; a dismissal only closes it.
+    const Visual2DNode *rowAnchor = FormOf().Node(tools_.rowMenuAnchor);
+    if (rowAnchor != nullptr && action.source == rowAnchor->Id())
+    {
+        const std::optional<RowMenu> menu = std::exchange(rowMenu_, std::nullopt);
+        if (const auto chosen = action.SelectedIndex(); chosen.has_value() && menu.has_value())
+            ChooseRowMenuItem(menu->row, *chosen);
+        return {true, {}};
+    }
     if (auto answer = EditorFormTab::Handle(action, context); answer.handled)
         return answer;
     for (auto *form : {&heads_, &inspector_})
@@ -621,7 +689,7 @@ bool EditorComposeTab::UpdateScoreView(const InputState &input, const Point poin
             dragTo(drag.grab);
         if (!drag.rail)
         {
-            drag.moved |= std::hypot(point.x - drag.start.x, point.y - drag.start.y) >= DragThreshold;
+            drag.moved |= std::hypot(point.x - drag.start.x, point.y - drag.start.y) >= layout::DragThreshold;
             if (drag.moved)
                 state_->Mode().PanScoreView(*state_, {point.x - drag.last.x, point.y - drag.last.y});
             drag.last = point;

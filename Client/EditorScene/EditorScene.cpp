@@ -1,5 +1,4 @@
 #include "EditorScene.h"
-#include "Diagnostics/GameLog.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include <stdexcept>
 
@@ -11,9 +10,9 @@ EditorScene::EditorScene(ScreenVisual2DManager &visuals,
                          OptionSettings &options, ChartLoadWorkers &workers)
     : workspace_(skin, request.Snapshot(), nullptr, request.TakeValidatedDocument()), analysis_(analysis),
       view_(visuals, workspace_, texts, skin, theme, workers), options_(options),
-      appliedVolumes_(workspace_.StartVolumes()), previewLiveSaved_(options.Values().editor.previewLive)
+      appliedVolumes_(workspace_.StartVolumes()), layout_(options, texts)
 {
-    view_.SetPreviewLive(previewLiveSaved_);
+    layout_.Open(workspace_, view_);
 }
 EditorScene::~EditorScene() = default;
 void EditorScene::Initialize(const EngineServices &services)
@@ -51,14 +50,7 @@ void EditorScene::SyncOptions()
         workspace_.SetVolumes(appliedVolumes_);
     }
     view_.SetPlayLook({values.backgroundBrightness, values.keyBeamOpacity});
-    if (view_.PreviewLive() == previewLiveSaved_)
-        return;
-    previewLiveSaved_ = view_.PreviewLive();
-    auto candidate = values;
-    candidate.editor.previewLive = previewLiveSaved_;
-    // A switch that could not be saved still works until the editor closes; it is not tried again until turned.
-    if (const auto error = options_->Save(candidate))
-        game_log::Write("The Preview switch was not saved: " + *error);
+    layout_.Save(workspace_, view_);
 }
 void EditorScene::OnResize(std::uint32_t, std::uint32_t)
 {

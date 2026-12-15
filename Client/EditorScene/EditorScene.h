@@ -1,5 +1,6 @@
 #pragma once
 #include "App/OptionSettings.h"
+#include "EditorLayoutSetting.h"
 #include "App/SkinSetSelection.h"
 #include "GameFlow/ChartLoadJob.h"
 #include "Presentation/UiTheme.h"
@@ -16,7 +17,7 @@ class EditorScene final : public PhantomCore::GameScene
   public:
     // request is read only here: the launch and its validated document are taken on construction.
     // analysis: the game client's audio analysis worker, skin and theme its skin selection and UI theme, options its
-    // settings (the Preview switch saves into them), workers its chart workers (all outlive every Scene).
+    // settings (the editor arrangement saves into them, EditorLayoutSetting), workers its chart workers (all outlive every Scene).
     EditorScene(PhantomCore::ScreenVisual2DManager &visuals,
                 GameplayLaunchStore &request, AudioAnalysisWorker &analysis,
                 TextCatalog &texts, const SkinSetSelection &skin, const UiTheme &theme,
@@ -37,9 +38,8 @@ class EditorScene final : public PhantomCore::GameScene
     EditorView view_;
     // Volume changes saved while editing (Alt+wheel) reach the playback; it started with the launch request's.
     PhantomCore::Borrowed<OptionSettings> options_; // The game client's (see the constructor).
-    // Takes the options the editor shows from Option.ini, and saves the Preview switch when it was turned.
+    // Takes the options the editor shows from Option.ini, and saves the editor arrangement when it changed.
     void SyncOptions();
     AudioVolumes appliedVolumes_;
-    // The Preview switch as Option.ini has it, or as it was last asked to be saved.
-    bool previewLiveSaved_{true};
+    EditorLayoutSetting layout_;
 };
