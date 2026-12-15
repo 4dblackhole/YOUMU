@@ -9,15 +9,10 @@ using namespace PhantomCore;
 
 Color TimingColor(const TimingDirective &directive, const UiTheme::ComposeLooks &looks)
 {
-    switch (directive.type)
-    {
-    case TimingDirectiveType::Bpm:
-        return looks.kinds.bpm;
-    case TimingDirectiveType::MeasureLength:
-        return looks.kinds.length;
-    default:
-        return looks.kinds.delay;
-    }
+    const std::array colors{std::pair{TimingDirectiveType::Bpm, looks.kinds.bpm},
+                            std::pair{TimingDirectiveType::MeasureLength, looks.kinds.length}};
+    const auto found = std::ranges::find(colors, directive.type, &std::pair<TimingDirectiveType, Color>::first);
+    return found == colors.end() ? looks.kinds.delay : found->second;
 }
 
 Color EffectColor(const EffectCommand &command, const UiTheme::ComposeLooks &looks)
