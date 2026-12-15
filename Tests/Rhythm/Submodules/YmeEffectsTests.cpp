@@ -285,7 +285,7 @@ Singular: 1/(u-0.1)^2
         session.Reset();
         Require(session.AutomationError().empty() && volume(200'000, "HitSound") == 1,
                 "Reset clears history; first-sample failure uses the validated From anchor.");
-        session.SetEffects({});
+        Require(!session.SetEffects({}), "Effects without a Whole scroll track always compile.");
         Require(session.AutomationError().empty() && session.EvaluateAutomation({}).empty(),
                 "Replacing tracks must discard all previous history and errors.");
 
@@ -516,6 +516,164 @@ Ramp: From+(To-From)*u
                 "Editor and gameplay must recompile edited formulas from the same document.");
     }
 
+    // Each rejected YME line is one diagnostic on its own line with the words the editor shows, and the lines after
+    // it still read.
+    void TestYmeLineDiagnostics()
+    {
+        struct Case
+        {
+            std::string_view text;
+            std::string_view message;
+            std::size_t line;
+        };
+        constexpr std::string_view speed = "[Speed]\n";
+        constexpr std::string_view sounds = "[Sounds]\n";
+        constexpr std::string_view zone = "[Zone]\n";
+        const std::vector<std::pair<std::string_view, Case>> cases{
+            {speed, {"1,0/4", "An effect requires measure, N/D and command.", 3}},
+            {speed, {"0,0/4,#ScrollSpeed Whole,Value=1", "Expected a one-based measure and N/D position.", 3}},
+            {speed, {"1,0/4,Area,2,0/4", "Area requires end measure, N/D and command.", 3}},
+            {speed, {"1,0/4,Area,x,0/4,#ScrollSpeed Whole,From=1,To=2,Curve=Linear",
+                     "Expected a one-based measure and N/D position.", 3}},
+            {speed, {"2,0/4,Area,1,0/4,#ScrollSpeed Whole,From=1,To=2,Curve=Linear",
+                     "Area end must follow its start.", 3}},
+            {speed, {"1,0/4,#ScrollSpeed Whole extra,Value=1", "Unexpected effect command argument.", 3}},
+            {speed, {"1,0/4,#ScrollSpeed BMS,Value=1", "Unknown command or wrong effect section.", 3}},
+            {speed, {"1,0/4,#ScrollSpeed Whole,Value", "Effect options require Name=Value.", 3}},
+            {speed, {"1,0/4,#ScrollSpeed Whole,Value=1,Value=2", "Duplicate effect option.", 3}},
+            {speed, {"1,0/4,#ScrollSpeed Whole,Value=x", "Effect value must be finite.", 3}},
+            {speed, {"1,0/4,#ScrollSpeed Whole,Speed=1", "Unsupported option for this effect.", 3}},
+            {speed, {"1,0/4,#ScrollSpeed Whole", "Point requires Value; Area requires From, To and Curve.", 3}},
+            {speed, {"1,0/4,#ScrollSpeed Whole,Value=0", "Scroll speed must be positive.", 3}},
+            {speed, {"1,0/4,Area,2,0/4,#ScrollSpeed Whole,From=1,To=2,Curve=Missing",
+                     "Undefined interpolation function.", 3}},
+            {sounds, {"1,0/4,#Volume Music,Value=1",
+                      "Volume targets hit sounds: HitSound, TickSound or UserInputFeedback.", 3}},
+            {sounds, {"1,0/4,#ReverbSend Nowhere,Value=1", "Unknown audio bus.", 3}},
+            {sounds, {"1,0/4,#HitSound Kat", "HitSound requires Don/Kat and a table index.", 3}},
+            {zone, {"1,0/4,#Syncopation MAYBE", "Zone state requires a point and ON/OFF.", 3}},
+            {zone, {"1,0/4,#Syncopation ON,Exclude=0", "Exclude requires beat divisors 1..1024 separated by |.", 3}},
+            {zone, {"1,0/4,#Syncopation ON,Exclude=1024|1025",
+                    "Exclude requires beat divisors 1..1024 separated by |.", 3}},
+            {zone, {"1,0/4,#MeasureLineVisible ON", "MeasureLineVisible has no target.", 3}},
+            {"[HitSounds]\n1: a.wav\n", {"1: b.wav", "A hit sound requires a unique index and path.", 4}},
+            {"[Interpolation]\n", {"Linear: From",
+                                    "An interpolation requires a unique non-reserved name and expression.", 3}},
+            {"[Interpolation]\n", {"Open: (u", "Missing interpolation closing parenthesis.", 3}},
+            {"", {"[Effects]", "Unknown YME section.", 2}},
+        };
+        const ChartParser parser;
+        for (const auto &[section, c] : cases)
+        {
+            // A valid command follows the rejected line, in the section the case needs for it.
+            const bool commandSection = section == speed || section == sounds || section == zone;
+            const std::string after = commandSection ? std::string(section.substr(1, section.size() - 3)) : "Zone";
+            const std::string valid = after == "Speed" ? "3,0/4,#ScrollSpeed Whole,Value=1"
+                                      : after == "Sounds" ? "3,0/4,#Volume HitSound,Value=1"
+                                                          : "3,0/4,#Highlight ON";
+            const std::string text = "Version: 1\n" + std::string(section) + std::string(c.text) + "\n[" + after +
+                                     "]\n" + valid;
+            const auto parsed = parser.ParseEffect(text, "line.yme");
+            const auto &diagnostics = parsed.diagnostics;
+            const bool one = diagnostics.size() == 1 && diagnostics.front().severity == DiagnosticSeverity::Error;
+            Require(one && diagnostics.front().message == c.message && diagnostics.front().location.line == c.line,
+                    "A rejected YME line must report its own diagnostic: " + std::string(c.text));
+            Require(std::ranges::count(parsed.document.commands, c.line + 2, [](const EffectCommand &command) {
+                        return command.source.line;
+                    }) == 1,
+                    "The valid line after a rejected one must still read: " + std::string(c.text));
+        }
+        const auto version = parser.ParseEffect("Version: 2\n[Zone]\n1,0/4,#Highlight ON", "version.yme");
+        const bool reported =
+            version.diagnostics.size() == 1 && version.diagnostics.front().message == "YME Version must be 1.";
+        Require(reported && version.document.version == 2 && version.document.commands.size() == 1,
+                "An unsupported version is reported, kept, and does not stop the commands.");
+    }
+
+    // ScrollAutomation reports a Whole scroll track it cannot compile as a value; a good track compiles after it.
+    void TestScrollAutomationFailures()
+    {
+        const auto ramp = [](double from, double to, long long begin) {
+            EffectCommand command;
+            command.kind = MakeEffectKind(EffectCommandType::ScrollSpeed);
+            command.beginValue = from;
+            command.endValue = to;
+            command.endPosition = MusicalPosition{1, {}};
+            command.curve = AutomationCurve::Linear;
+            return CompiledEffectCommand{command, RhythmTime{begin}, RhythmDuration{1'000}};
+        };
+        const auto error = [](const std::vector<CompiledEffectCommand> &commands) -> std::string {
+            const auto created = ScrollAutomation::TryCreate(commands);
+            const auto *failure = std::get_if<EditError>(&created);
+            return failure ? failure->message : std::string{};
+        };
+        Require(error({ramp(1, -1, 0)}) == "Whole scroll interpolation must remain positive and finite.",
+                "A Whole scroll ramp through zero has no playable speed.");
+        auto unresolved = ramp(1, 2, 0);
+        unresolved.command.curve = NamedCurve{"Missing", nullptr};
+        Require(error({unresolved}) == "Unresolved interpolation function.",
+                "A curve without its compiled definition reports the evaluation fault.");
+        const auto good = ScrollAutomation::TryCreate({ramp(2, 2, 0)});
+        Require(std::holds_alternative<ScrollAutomation>(good) &&
+                    std::abs(std::get<ScrollAutomation>(good).Distance(RhythmTime{1'000}, RhythmTime{}) - 2'000) < 1e-6,
+                "A good track compiles after a rejected one.");
+
+        // A linear ramp is one piece, so the 65,536th ramp fills the track and the next one is refused.
+        constexpr std::size_t capacity = 65'536;
+        std::vector<CompiledEffectCommand> full;
+        full.reserve(capacity + 1);
+        for (std::size_t i = 0; i < capacity; ++i)
+            full.push_back(ramp(1, 2, static_cast<long long>(i) * 1'000));
+        Require(error(full).empty(), "A track of exactly the piece limit compiles.");
+        full.push_back(ramp(1, 2, static_cast<long long>(capacity) * 1'000));
+        Require(error(full) == "Whole scroll curve exceeds the compilation limit.",
+                "One piece past the limit is refused.");
+
+        PlaySession session;
+        Require(!session.SetEffects({ramp(2, 2, 0)}) && session.Effects().size() == 1,
+                "A session takes a playable track.");
+        Require(session.SetEffects({ramp(1, -1, 0), ramp(1, 2, 5'000)}).has_value() && session.Effects().size() == 1,
+                "A session keeps its previous effects when the new track cannot be played.");
+    }
+
+    // The expression evaluator: precedence, associativity, the size limit and each fault with its words.
+    void TestInterpolationOperators()
+    {
+        const auto value = [](std::string_view text, double u, double from, double to) {
+            const auto parsed = InterpolationExpression::Parse(text);
+            Require(std::holds_alternative<InterpolationExpression>(parsed), "Parse: " + std::string(text));
+            return std::get<InterpolationExpression>(parsed).TryEvaluate(u, from, to);
+        };
+        const auto near = [](const InterpolationResult &result, double expected) {
+            return std::holds_alternative<double>(result) && std::abs(std::get<double>(result) - expected) < 1e-12;
+        };
+        Require(near(value("-(u + 1) * 2 / 4 ^ 2 - From + To", .5, 1, 3), 1.8125),
+                "Power binds before products, products before sums, and unary minus applies to its group.");
+        Require(near(value("2^3^2", 0, 0, 0), 512) && near(value("-2^2", 0, 0, 0), -4) &&
+                    near(value("+u", .25, 0, 0), .25),
+                "Power is right-associative and binds before unary minus.");
+        Require(std::get<InterpolationFault>(value("1/(u-u)", .5, 0, 0)) == InterpolationFault::NonFinite &&
+                    std::get<InterpolationFault>(value("Bezier(u,2,0,1,1)", .5, 0, 0)) ==
+                        InterpolationFault::BezierControlX,
+                "A division by zero and a Bezier X outside [0,1] are faults, not values.");
+        std::string sum = "u";
+        for (int term = 1; term < 128; ++term)
+            sum += "+u";
+        Require(near(value(sum, .5, 0, 0), 64), "128 terms (255 instructions) fit.");
+        const auto tooLong = InterpolationExpression::Parse(sum + "+u");
+        const auto *issue = std::get_if<InterpolationSyntaxIssue>(&tooLong);
+        Require(issue && issue->message == "Interpolation expression is too complex.",
+                "The 129th term passes the instruction limit.");
+        const std::string_view bezier = "Bezier control point X must be in [0,1].";
+        const std::string_view unresolved = "Unresolved interpolation function.";
+        const bool named = InterpolationFaultMessage(InterpolationFault::BezierControlX) == bezier &&
+                           InterpolationFaultMessage(InterpolationFault::Unresolved) == unresolved;
+        const std::string_view nonFinite = "Interpolation result must be finite.";
+        Require(named && InterpolationFaultMessage(InterpolationFault::NonFinite) == nonFinite &&
+                    InterpolationFaultMessage(static_cast<InterpolationFault>(7)) == nonFinite,
+                "Each fault has its words; a value outside the enum reads as NonFinite.");
+    }
+
 // Numbers in the chart files are written as the shortest text that reads back as the same double.
 void TestShortestNumberText()
 {
@@ -633,13 +791,14 @@ Bad: From+(To-From)*Bezier(u,-1,0,1,1)
     c.beginValue = 1;
     c.endValue = 4;
     c.curve = AutomationCurve::Exponential;
-    Require(std::abs(EvaluateInterpolation(c, .5) - 2) < 1e-12,
+    Require(std::abs(std::get<double>(TryEvaluateInterpolation(c, .5)) - 2) < 1e-12,
             "Exponential must interpolate values geometrically.");
     c.curve = AutomationCurve::Harmonic;
-    Require(std::abs(EvaluateInterpolation(c, .5) - 1.6) < 1e-12,
+    Require(std::abs(std::get<double>(TryEvaluateInterpolation(c, .5)) - 1.6) < 1e-12,
             "Harmonic must match reciprocal RPG interpolation.");
-    InterpolationExpression expression("From+(To-From)*Bezier(u,0.25,0.1,0.25,1)");
-    Require(std::abs(expression.Evaluate(.5, 0, 1) - .8024033876) < 1e-9,
+    const auto expression = InterpolationExpression::Parse("From+(To-From)*Bezier(u,0.25,0.1,0.25,1)");
+    Require(std::abs(std::get<double>(std::get<InterpolationExpression>(expression).TryEvaluate(.5, 0, 1)) -
+                     .8024033876) < 1e-9,
             "Bezier must solve X(time) before evaluating Y, rather than using u "
             "as its parameter.");
     AccuracyRange normal("level100", 100);

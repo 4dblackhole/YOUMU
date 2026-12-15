@@ -13,10 +13,11 @@ class IEffectCommandKind
   public:
     virtual ~IEffectCommandKind() = default;
 
-    // Parsing: takes the token after the command name (empty without one) into the command. A zone state turns its
-    // ON/OFF into the value here.
-    virtual void AcceptParsedTarget(EffectCommand &, std::string_view) const
+    // Parsing: takes the token after the command name (empty without one) into the command, or the error for a
+    // token this kind does not take. A zone state turns its ON/OFF into the value here.
+    [[nodiscard]] virtual std::optional<EditError> AcceptParsedTarget(EffectCommand &, std::string_view) const
     {
+        return std::nullopt;
     }
     // A zone state is ON/OFF only; every other kind takes Value, or From, To and Curve on an Area.
     [[nodiscard]] virtual bool TakesValues() const noexcept

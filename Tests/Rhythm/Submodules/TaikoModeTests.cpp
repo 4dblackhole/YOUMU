@@ -693,9 +693,10 @@ Mode: Taiko
             auto other = volume;
             SetEffectBus(other.kind, "HitSound");
             other.beginValue = other.endValue = .8;
-            session.SetEffects({{volume, RhythmTime{0}, {}},
-                                {ramp, RhythmTime{100'000}, RhythmDuration{100'000}},
-                                {other, RhythmTime{100'000}, {}}});
+            Require(!session.SetEffects({{volume, RhythmTime{0}, {}},
+                                         {ramp, RhythmTime{100'000}, RhythmDuration{100'000}},
+                                         {other, RhythmTime{100'000}, {}}}),
+                    "Effects without a Whole scroll track always compile.");
             const auto &values = session.EvaluateAutomation(RhythmTime{150'000});
             Require(values.size() == 2 && std::abs(values[0].value - .75) < 1e-9 &&
                     std::abs(values[1].value - .8) < 1e-9,
