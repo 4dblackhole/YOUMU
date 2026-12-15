@@ -130,6 +130,8 @@ class UiTheme final
         PhantomCore::Color bundleOff, bundleTarget;
         // An effect row's grip dots, and the row as it follows the pointer while it is moved: its fill and its edge.
         PhantomCore::Color headGrip, headGhost, headGhostEdge;
+        // Laid over the moved row's own head while it moves, so that head shows faint (30%).
+        PhantomCore::Color headMoved;
         // The Inspector: a row's caption, one of a few options, a small switch, Delete, and an Exclude preset that is
         // on.
         PhantomCore::ControlTextStyle panelCaption;

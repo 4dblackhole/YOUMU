@@ -1573,12 +1573,27 @@ namespace
             return rows;
         };
         const std::vector<P> defaults(layout::EffectRows.begin(), layout::EffectRows.end());
-        // The moved row's ghost (its edge first) and the drop line: the heads form's last four controls.
+        // The veil over the moved row's head, its ghost (edge first) and the drop line: the heads form's last five
+        // controls.
         Visual2DNode *heads = FindNode(canvas.Root(), "Compose.Heads");
         const auto marks = [&]() -> std::pair<const Visual2DNode *, const Visual2DNode *> {
             heads = FindNode(canvas.Root(), "Compose.Heads");
             const auto &children = heads->Children();
             return {children[children.size() - 4].get(), children.back().get()};
+        };
+        const auto veil = [&]() -> const Visual2DNode & {
+            const auto &children = FindNode(canvas.Root(), "Compose.Heads")->Children();
+            return *children[children.size() - 5];
+        };
+        // The veil covers the head at index (Canvas Y up) under the ghost, and lets 30% of it show.
+        const auto veils = [&](const std::size_t index) {
+            const Rect head = places.EffectHead(index), at = veil().BoundsInCanvas();
+            const bool top = std::abs(at.y + at.height - (360 - head.y)) < .5F;
+            const bool over = top && std::abs(at.height - head.height) < .5F;
+            const Color look = view.Theme().Compose().headMoved;
+            const bool faint = HasTint(veil(), look) && std::abs(look.alpha - .7F) < .01F;
+            const bool shown = veil().IsVisible() && DrawsBelow(veil(), *marks().first);
+            return shown && over && faint;
         };
         const auto lineTop = [&] { return 360 - marks().second->BoundsInCanvas().y - marks().second->BoundsInCanvas().height; };
         Check(heads != nullptr && !marks().first->IsVisible() && !marks().second->IsVisible(),
@@ -1604,15 +1619,18 @@ namespace
         // line marks gap 0; the drop puts Zones first and the heads follow.
         press(5);
         hold(gripX, rowY(5) - layout::DragThreshold + 1);
-        Check(!marks().first->IsVisible(), "A grip press that moved less than the threshold shows no ghost.");
+        Check(!marks().first->IsVisible() && !veil().IsVisible(),
+              "A grip press that moved less than the threshold shows no ghost and leaves its head as it is.");
         hold(gripX, gapY(0) + 2);
+        Check(veils(5), "While Zones moves, its own head shows faint.");
         Check(marks().first->IsVisible() && marks().second->IsVisible() && std::abs(lineTop() - gapY(0) + 1) < .5F,
               "Past the threshold the ghost follows and the gold line marks the gap above the first row.");
         Check(order() == defaults, "The other rows move only on the drop.");
         release(gripX, gapY(0) + 2);
         Check(order() == std::vector<P>{P::Zones, P::Timing, P::ScrollSpeed, P::Volume, P::AudioEffects, P::HitSounds},
               "The drop puts Zones first.");
-        Check(!marks().first->IsVisible() && !marks().second->IsVisible(), "The drop hides the ghost and the line.");
+        Check(!marks().first->IsVisible() && !marks().second->IsVisible() && !veil().IsVisible(),
+              "The drop hides the ghost and the line, and the heads show plain.");
         PressAt(canvas, view, input, audio, {captionX - 640, 360 - rowY(0)});
         Check(state.Row() == P::Zones, "The first head is Zones now.");
         PressAt(canvas, view, input, audio, {gripX - 640, 360 - rowY(1)});
@@ -1630,9 +1648,11 @@ namespace
             const auto before = order();
             press(0);
             hold(gripX, gapY(4) + 2);
+            Check(veils(0), (how + ": the moved row's head is faint before it.").c_str());
             cancel();
             release(gripX, gapY(4) + 2);
-            Check(order() == before && !marks().first->IsVisible() && !marks().second->IsVisible(), (how + " cancels.").c_str());
+            const bool marked = marks().first->IsVisible() || marks().second->IsVisible() || veil().IsVisible();
+            Check(order() == before && !marked, (how + " cancels and the head shows plain again.").c_str());
         };
         cancels("Escape", [&] {
             InputStateTestAccess::Hold(input, px(gripX), px(gapY(4) + 2));

@@ -431,6 +431,7 @@ namespace
         looks.headGrip = ui_colors::Rgb(0x7C8DA6);
         looks.headGhost = ui_colors::Faded(ui_colors::White, .8F);
         looks.headGhostEdge = theme::Brand;
+        looks.headMoved = ui_colors::Faded(ui_colors::White, .7F);
 
         looks.panelCaption = Text(fonts, PanelCaptionSize, PanelCaptionWeight, theme::Caption);
         TabStyle &segments = looks.segments;

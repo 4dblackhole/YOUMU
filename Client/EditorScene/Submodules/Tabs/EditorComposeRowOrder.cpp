@@ -81,14 +81,15 @@ void EditorComposeTab::CancelRowDrag() noexcept
 
 void EditorComposeTab::HideRowMarks() noexcept
 {
-    for (const EditorForm::Id id : {rowGhost_.edge, rowGhost_.fill, rowGhost_.caption, dropLine_})
+    for (const EditorForm::Id id : {rowGhost_.veil, rowGhost_.edge, rowGhost_.fill, rowGhost_.caption, dropLine_})
         heads_->SetVisible(id, false);
 }
 
 void EditorComposeTab::ShowRowGhost(const EditorPanel row, const Rect at)
 {
-    for (const EditorForm::Id id : {rowGhost_.edge, rowGhost_.fill, rowGhost_.caption})
+    for (const EditorForm::Id id : {rowGhost_.veil, rowGhost_.edge, rowGhost_.fill, rowGhost_.caption})
         heads_->SetVisible(id, true);
+    heads_->Place(rowGhost_.veil, view_.Places().EffectHead(state_->RowIndex(row)));
     heads_->Place(rowGhost_.edge, at);
     heads_->Place(rowGhost_.fill, {at.x + GhostEdge, at.y + GhostEdge, at.width - GhostEdge * 2, at.height - GhostEdge * 2});
     heads_->Place(rowGhost_.caption,
