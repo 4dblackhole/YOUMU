@@ -267,20 +267,12 @@ namespace
         view.Build();
         Check(offsetNow() == offset && field.Text() == editor_nodes::NumberText(offset), "Undo brings the offset back.");
 
-        // The Music panel's offset field shows the same digits as the Audio tab (fixed point, not {:g}).
+        // A long offset shows in fixed point, not {:g}.
         Accept(state.SetPatternOffset(1234567.5));
-        state.SelectTab(EditorTab::Compose);
-        state.OpenPanel(EditorPanel::Music);
         view.Build();
-        bool shown = false;
-        for (const auto &child : FindNode(canvas->Root(), "Editor.Fields")->Children())
-        {
-            const auto *music = child->GetComponent<TextFieldComponent>();
-            shown = shown || (music != nullptr && music->Text() == L"1234567.5");
-        }
-        Check(shown, "The Music panel shows the offset as 1234567.5.");
+        Check(field.Text() == L"1234567.5", "The field shows the offset as 1234567.5.");
         state.Undo();
-        state.ClosePanel();
+        view.Build();
 
         // The Compose Beat field (C-14, C-15): a division past 1/1024 is refused with its reason and changes nothing;
         // 1/24 goes in and the division shows it.
@@ -330,9 +322,10 @@ namespace
               "After a skin change the Audio tool row is declared again.");
         Check(window->Text() == std::format(L"{:.1f} s", state.AudioWindow()), "The tool row shows the range again.");
         view.Shutdown();
-        std::cout << "Editor audio offset field: press anywhere in the box, Enter, refusal, Escape, Undo, Music panel and "
-                     "skin change passed."
-                  << std::endl;
+        std::cout
+            << "Editor audio offset field: press anywhere in the box, Enter, refusal, Escape, Undo, a long offset "
+               "and skin change passed."
+            << std::endl;
     }
 
     // With pixel images each spectrum tile is one texture; rectangles remain when slots run out.
@@ -1894,7 +1887,7 @@ int main(int argc, char** argv)
             clickAt(layout::HeadButtonWidth + 30, layout::LaneTop + 20);
             Check(state.Panel() == EditorPanel::Notes, "The lane caption must open the Notes panel.");
             const double zoom = state.Score().realtimeZoom;
-            clickAt(layout::HeadButtonWidth + 8 + 15, layout::LaneTop + layout::LaneHeight - 28);
+            clickAt(layout::HeadWidth - 8 - 24 - 44 - 12, layout::LaneTop + layout::LaneHeight - 24);
             Check(state.Panel() == EditorPanel::Notes && state.Score().realtimeZoom < zoom,
                   "The lane head's spacing − must keep its own click.");
             Accept(state.SetRealtimeZoom(zoom));
@@ -1999,8 +1992,8 @@ int main(int argc, char** argv)
             Accept(state.Seek(noteMs + 5));
             view.Build();
             // Judge line and lane centre of the 16:9 frame with no panel open, in window pixels.
-            const int judgeX = static_cast<int>((184 + 152 * .62F) * 1.5F);
-            const int laneY = static_cast<int>((editor_layout::LaneTop + 76) * 1.5F);
+            const int judgeX = static_cast<int>((editor_layout::HeadWidth + editor_layout::JudgeOffset) * 1.5F);
+            const int laneY = static_cast<int>((editor_layout::LaneNotesTop + 31) * 1.5F);
             const auto press = [&](std::int64_t ticks) {
                 InputStateTestAccess::ClickAt(input, judgeX, laneY, ticks, 10'000'000);
                 static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));

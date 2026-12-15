@@ -17,6 +17,12 @@ class TaikoComposeView
                       const TextCatalog &catalog) = 0;
     // Where presses edit the chart; none while the view is read-only.
     [[nodiscard]] virtual std::optional<PhantomCore::Rect> EditArea(const EditorModeAreas &areas) const noexcept = 0;
+    // Where a press at point looks for a note to pick or erase: the point itself, or the notes' row of a view with one
+    // row, where only the time counts.
+    [[nodiscard]] virtual PhantomCore::Point PickPoint(const EditorModeAreas &, PhantomCore::Point point) const noexcept
+    {
+        return point;
+    }
     // How near a drawn head a point picks it.
     [[nodiscard]] virtual float HitRadius() const noexcept = 0;
     // The drawn grid position a click at the point places on; none off the grid.

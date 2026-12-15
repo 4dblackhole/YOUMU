@@ -51,12 +51,13 @@ bool TaikoEditorMode::UpdateScoreSelection(IEditorContext &state, Point point, b
 
 std::optional<EditError> TaikoEditorMode::ActivateScore(IEditorContext &state, Point point)
 {
-    // A read-only view (Preview) has no notes to pick.
-    if (!View(state).EditArea(areas_))
+    // A read-only view (Preview) and a press outside the drawn chart have no notes to pick.
+    const auto picked = PickPoint(state, point);
+    if (!picked)
         return std::nullopt;
     // A head or tail moves the cursor to that endpoint; a long-note body to its head.
     std::optional<MusicalPosition> position;
-    if (const auto *hit = NoteHitAt(state, point))
+    if (const auto *hit = NoteHitAt(state, *picked))
         position = hit->position;
     else if (const auto order = NoteAt(state, point))
         if (const auto note = state.Document().FindNote(*order))
@@ -71,9 +72,6 @@ std::optional<EditError> TaikoEditorMode::ActivateScore(IEditorContext &state, P
 
 void TaikoEditorMode::ToggleScoreNote(IEditorContext &state, Point point)
 {
-    // A read-only view (Preview) has no notes to pick.
-    if (!View(state).EditArea(areas_))
-        return;
     const auto order = NoteAt(state, point);
     const auto note = order ? state.Document().FindNote(*order) : std::nullopt;
     if (!note)

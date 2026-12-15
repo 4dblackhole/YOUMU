@@ -32,7 +32,7 @@ enum class EditorFocus
 {
     if (panel == EditorPanel::Timing)
         return EditorFocus::Timing;
-    if (panel == EditorPanel::Notes || panel == EditorPanel::Music)
+    if (panel == EditorPanel::Notes)
         return EditorFocus::Notes;
     return EditorFocus::Effects;
 }

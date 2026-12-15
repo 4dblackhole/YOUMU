@@ -23,7 +23,7 @@ class NotesChannel final : public ComposeChannel
   private:
     struct LaneHead
     {
-        EditorForm::Id column, mark, caption, value, spacingCaption, narrower, spacing, wider;
+        EditorForm::Id row, mark, caption, value, spacingCaption, narrower, spacing, wider;
     };
     LaneHead lane_{};
 };

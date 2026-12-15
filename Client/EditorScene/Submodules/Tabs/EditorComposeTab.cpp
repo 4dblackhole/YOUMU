@@ -135,6 +135,7 @@ void EditorComposeTab::Build()
     state_->Mode().DrawChart(view_, *state_, *texts_);
     if (realtime)
     {
+        DrawWaveform();
         DrawCutsAndRange();
         // The current time crosses the ruler, lane and channels at the judgement line.
         const auto areas = Areas();
@@ -254,7 +255,7 @@ void EditorComposeTab::DrawRuler()
     const int division = state_->Score().division;
     const auto first = MeasureNearTime(timeline, axis.TimeAt(ruler.x).count() / 1000.0);
     const auto last = MeasureNearTime(timeline, axis.TimeAt(right).count() / 1000.0);
-    constexpr float channelsTop = layout::ChannelTop(Channel::Music);
+    constexpr float channelsTop = layout::ChannelTop(Channel::Timing);
     for (auto m = std::max<std::int64_t>(0, first - 1); m <= std::min(last + 1, MaximumMeasureCount - 1); ++m)
     {
         const auto span = timeline.MeasureSpan(m);
@@ -273,7 +274,7 @@ void EditorComposeTab::DrawRuler()
                 continue;
             lastX = x;
             const bool measureStart = i == 0, beat = i % division == 0;
-            const float top = measureStart ? 4.0F : beat ? 14.0F : 19.0F;
+            const float top = measureStart ? 3.0F : beat ? 10.0F : 14.0F;
             Box({x, ruler.y + top, measureStart ? 2.0F : 1.0F, layout::RulerHeight - top - 1},
                 measureStart ? theme::Brand : ui_colors::Faded(ui_colors::theme::Brand, beat ? .55F : .25F));
             if (beat)
