@@ -5,7 +5,7 @@
 
 struct TaikoEditorTextSet
 {
-    std::array<std::wstring_view, 7> toolGroups;
+    std::array<std::wstring_view, 2> selectTools;
     std::array<std::wstring_view, 13> toolVariants;
     std::wstring_view effectsHelp;
     std::wstring_view don;

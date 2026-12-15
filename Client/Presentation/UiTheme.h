@@ -110,9 +110,9 @@ class UiTheme final
     // The Compose screen of the chart editor (editor_layout places it).
     struct ComposeLooks
     {
-        // The tools: the Beat row (its caption, the division, the 1/ before the field) and a button off and on (Line
-        // break, the Inspector's).
-        PhantomCore::ControlTextStyle beatCaption, beatValue, beatPrefix;
+        // The tools: the Beat row (its caption, the division, the 1/ before the field), the selection's range and a
+        // button off and on (Line break, the Inspector's).
+        PhantomCore::ControlTextStyle beatCaption, beatValue, beatPrefix, selection;
         PhantomCore::ButtonStyle toggle, toggleOn;
         // An effect row's head: the whole row as a button, lit while it is the chosen one, its caption, its value, the
         // chosen row's mark and the rule under each; the cursor's position over the heads.
