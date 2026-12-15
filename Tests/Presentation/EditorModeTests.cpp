@@ -1810,8 +1810,14 @@ namespace
             return inToolColumn && rect.width == 3 && litColor;
         });
         Check(selectLit && !tools.actions.empty(), "Selection must start active and display the cursor/eraser icon.");
-        Check(std::ranges::any_of(tools.images, [](const auto &path) { return path.filename() == L"SelectionTool.png" && std::filesystem::is_regular_file(path); }),
-              "Selection must start active and display the cursor/eraser icon.");
+        const auto drawsPicture = [&tools](const std::wstring_view name)
+        {
+            return std::ranges::any_of(tools.images, [name](const auto &path)
+                                       { return path.filename() == name && std::filesystem::is_regular_file(path); });
+        };
+        Check(drawsPicture(L"ToolCursor.png"), "Selection must start active and display the cursor icon.");
+        Check(drawsPicture(L"ToolMarquee.png") && drawsPicture(L"ToolDraw.png"),
+              "The tools' two sides show the marquee and the pencil.");
         const std::array cases{
             std::pair{1, Color{1, 1, 1, 1}}, std::pair{2, Color{1, .2F, .2F, 1}},
             std::pair{4, Color{.2F, .5F, 1, 1}}, std::pair{8, Color{1, .9F, .1F, 1}},

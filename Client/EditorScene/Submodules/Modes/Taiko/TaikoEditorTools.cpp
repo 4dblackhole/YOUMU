@@ -131,8 +131,8 @@ void TaikoEditorMode::DrawToolButtons(IEditorModeDrawing &canvas, IEditorContext
     canvas.Box(tools, theme::ToolStrip);
     // The sides: a lit one joins the strip of its tools.
     const bool notes = PlacesNotes();
-    const std::array<std::filesystem::path, 2> sideIcons{canvas.Skin().Resolve(L"Editor/SelectionTool.png"),
-                                                         Common(canvas.Skin(), L"Icons.pencil")};
+    const std::array<std::filesystem::path, 2> sideIcons{canvas.Skin().Resolve(L"Editor/ToolMarquee.png"),
+                                                         canvas.Skin().Resolve(L"Editor/ToolDraw.png")};
     for (std::size_t index = 0; index < sideIcons.size(); ++index)
     {
         const auto r = ButtonAt(sides, index);
@@ -145,7 +145,7 @@ void TaikoEditorMode::DrawToolButtons(IEditorModeDrawing &canvas, IEditorContext
     // The current side's tools.
     const std::size_t count = notes ? groupTools_.size() : SelectTools.size();
     const std::array<std::filesystem::path, SelectTools.size()> selectIcons{
-        canvas.Skin().Resolve(L"Editor/SelectionTool.png"), Common(canvas.Skin(), L"Icons.search")};
+        canvas.Skin().Resolve(L"Editor/ToolCursor.png"), Common(canvas.Skin(), L"Icons.search")};
     for (std::size_t index = 0; index < count; ++index)
     {
         const auto r = ButtonAt(tools, index);

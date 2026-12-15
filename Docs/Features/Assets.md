@@ -355,6 +355,7 @@ Songs/
 - `Default Skin/Editor`의 `MetronomeBeat.wav`·`MetronomeAccent.wav`: 내장 클릭 샘플. 48kHz 모노 PCM16, 50ms의 감쇠 정현파
   (일반 1400Hz, 마디 첫 박자 2200Hz). 외부 소스·라이선스 의존이 없다.
 - `AssetPaths`의 `EditorSound`로 선택 스킨의 같은 상대 경로를 찾고 없으면 내장본을 쓴다. 재생 cue 전용이고 FFT 분석에는 넣지 않는다.
-- `Editor/SelectionTool.png`: 선택 도구 아이콘(투명 PNG 128×128, 프로젝트에서 직접 제작).
+- `Editor/ToolMarquee.png`·`ToolDraw.png`·`ToolCursor.png`: 도구 막대의 Q 쪽(점선 사각형)·W 쪽(연필)·Select(커서) 아이콘
+  (흰색 투명 PNG 96×96, 프로젝트에서 직접 제작). 막대가 켜짐·꺼짐 색으로 칠한다. Inspect는 `Common/Icons`의 `Icons.search`다.
 - `Editor/ToolBalloon.png`·`Editor/ToolDengDeng.png`: 노트 도구의 풍선·뎅뎅 아이콘(투명 PNG 140×140, 프로젝트에서 직접 제작).
   노트 반지름의 2.8배 정사각형으로 그려진다. 풍선은 Don 노트가 보이는 색(노트 면 × Don 색)이다.
