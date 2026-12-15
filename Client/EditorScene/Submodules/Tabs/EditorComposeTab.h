@@ -103,7 +103,7 @@ class EditorComposeTab final : public EditorFormTab
     // On the Canvas from Initialize until Shutdown: the surfaces' nodes, and the heads' (Realtime only) and the
     // Inspector's under the form's.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> toolsNode_, chartNode_, listNode_;
-    PhantomCore::Borrowed<PhantomCore::Visual2DNode> headsNode_, inspectorNode_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> headsNode_, inspectorNode_, inspectorArtNode_;
     EditorSurface toolStrip_, chart_, list_;
     // Over the Inspector's controls: the pictures a mode draws on its blank ones.
     EditorSurface inspectorArt_;

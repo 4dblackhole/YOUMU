@@ -78,6 +78,6 @@ EditorFormId EditorModeForm::Switch(const Rect row, std::wstring caption, std::f
 EditorFormId EditorModeForm::Choice(const Rect row, std::vector<std::wstring> options,
                                     std::function<void(std::size_t)> choose)
 {
-    return form_->Choice(row, std::move(options), theme_->CompactTabs(),
+    return form_->Choice(row, std::move(options), theme_->Compose().segments,
                         [choose = std::move(choose)](const EditorActionContext &, const std::size_t index) { choose(index); });
 }
